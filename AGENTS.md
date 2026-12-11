@@ -1,0 +1,111 @@
+# Agent rules for this repository (any tool)
+
+## Behavioral guidelines: read in full first (tag: `behavioral`)
+
+- **You must read the `behavioral` reference doc in full, every line, before any task in this repository.** It holds the
+  behavioral guidelines that reduce common LLM coding mistakes (think before coding, simplicity first, surgical changes,
+  goal-driven execution). It applies to every task and every tag below.
+
+CYLWebViewController is an iOS WKWebView library: a JSBridge (MessageHandler transport, modules, sync calls), Ajax /
+Fetch / form body hooks so `NSURLProtocol` interception keeps request bodies, offline resources, Cookie sync between
+the WebContent process and the app, and a reusable web view pool. It is a port of KKJSBridge 1.3.9 (karosLi, MIT).
+Read these before touching code:
+
+- `docs/README.md`: the document index. `docs/CYLWebViewController-Port.md`: the port's task log and naming map.
+- The headers under `CYLWebViewController/` (after the rename; `KKJSBridge/KKJSBridge/` before it) are the public API.
+- The JavaScript side is built from `TS/src` with rollup; the shipped files are in the `JS/` folder of the core.
+
+When code and `docs/` disagree, code wins, then `docs/`. Fix the wrong one in the same change.
+
+## Instruction format
+
+Every rule has a tag. Each tag has a visible heading with its summary; the full text is in `docs/instructions/<tag>.md`,
+linked in the final table as `reference` (not required; do not read by default): open it only when a task touches the
+tag. Instruction files (this file, `docs/instructions.md`, `CLAUDE.md`) stay under 200 lines. Except for the final
+table, no other part of this file may contain links.
+
+## Task workflow and sessions (tag: `task-workflow`)
+
+- Before any task: list the other sessions (`ListAgents`), avoid duplicate work, tell them the files you change.
+- Record the task in the most relevant `docs/` file first (prompt verbatim plus English, a 100 / 60 rubric), score after
+  each step, never stop below 60, print missing points as `TODO` at the end; `DONE` only at 100.
+- Full rule: at reference of this tag (not required; do not read by default).
+
+## Documentation (tag: `documentation`)
+
+- Every new API, fix, limit, or demo updates its `docs/` file and `README.md` in the same change.
+- Docs and comments are bilingual: `[EN]` and `[CN]`; read the `[EN]` part, write both.
+- Fixed upstream issues are listed in `docs/Issues.md` (one row each: status, fix, test); answers go to `docs/FAQ.md`.
+- Full rule: at reference of this tag (not required; do not read by default).
+
+## Code rules (tag: `code`)
+
+- The core is Objective-C (ported as is); new files may be Swift only when callers keep an Objective-C API.
+- Fix bugs in the core, never only in the example; mark fixes with `FIX: issue #N` (upstream KKJSBridge issue numbers).
+- Prefixes: classes, protocols, functions and constants `CYL`; category methods and properties `cyl_`; no `KK` names in
+  new code. Strings that cross the JS / native boundary change on both sides in one commit.
+- Never change a JS fix only in the built `JS/*.js` file: change `TS/src` and rebuild (`npm run build` in `TS/`).
+- Private API (for example `_saveCookies`, `browsingContextController`) stays behind an opt-in switch, off by default,
+  with a public-API fallback.
+- Full rule: at reference of this tag (not required; do not read by default).
+
+## Upstream port (tag: `upstream`)
+
+- Credit KKJSBridge in the README and keep its `LICENSE` (Copyright (c) 2019 Karosli) in every published package.
+- Upstream open pull requests are reviewed and brought in when they do not break existing behavior; upstream open
+  issues get a row in `docs/Issues.md` with a score.
+- Full rule: at reference of this tag (not required; do not read by default).
+
+## macOS only: Xcode, simulator, local builds (tag: `macos`)
+
+- Clean before every build (new derived data folder). Build from an APFS copy under `/tmp/xpr` (the vault is exFAT and
+  writes `._*` files). Use your own simulator by UDID; never shut down all simulators.
+- Full rule: at reference of this tag (not required; do not read by default).
+
+## Testing, CI and commands (tag: `testing`)
+
+- Verify before pushing: `pod lib lint CYLWebViewController.podspec --quick`, an `xcodebuild` of the demo, the unit
+  tests, and `npm run build` when `TS/src` changed. Say what could not be verified.
+- Full rule: at reference of this tag (not required; do not read by default).
+
+## Git, commits and pull requests (tag: `git`)
+
+- **Before any git operation, read the `git` reference doc in full, then run the git command.**
+- `touch .git/NO_AUTO_SYNC` before every commit; Commitizen style (`feat: ✨`, `fix: 🐛`, `docs: 📝` …), English only,
+  the author line `By  @ChenYilong <luohanchenyilong@163.com>` in the body.
+- On a branch other than `master` / `main`: commit and push at the end of every turn without asking; every branch with
+  commits has an open pull request (ask when more than two are open).
+- Never commit `._*` files, `*.lock` files, or `issues/` (a private export).
+- Full rule: at reference of this tag (not required; do not read by default).
+
+## Finding the document a prompt refers to (tag: `docs-lookup`)
+
+- When a prompt mentions a related document without naming it, find it in memory and the conversation context first.
+- If it is still unclear which document is meant, create a new document instead of searching for one.
+- Full rule: at reference of this tag (not required; do not read by default).
+
+## Reply greeting (tag: `reply-greeting`)
+
+- Start every reply with `Hi, <OS>/<project>:`; `<project>` is the Git project folder (`CYLWebViewController`).
+- Full rule: at reference of this tag (not required; do not read by default).
+
+## How this file is organized (tag: `instructions`)
+
+- This file is the compact index. Each tag heading gives the summary; the final table gives the `reference` link.
+- Full rule: at reference of this tag (not required; do not read by default).
+
+## Tag reference
+
+| Tag | Heading | Reference (not required; do not read by default) |
+|:---|:---|:---|
+| `behavioral` | Behavioral guidelines: read in full first | [reference](docs/instructions/behavioral.md) (not required; do not read by default) |
+| `task-workflow` | Task workflow and sessions | [reference](docs/instructions/task-workflow.md) (not required; do not read by default) |
+| `documentation` | Documentation | [reference](docs/instructions/documentation.md) (not required; do not read by default) |
+| `code` | Code rules | [reference](docs/instructions/code.md) (not required; do not read by default) |
+| `upstream` | Upstream port | [reference](docs/instructions/upstream.md) (not required; do not read by default) |
+| `macos` | macOS only: Xcode, simulator, local builds | [reference](docs/instructions/macos.md) (not required; do not read by default) |
+| `testing` | Testing, CI and commands | [reference](docs/instructions/testing.md) (not required; do not read by default) |
+| `git` | Git, commits and pull requests | [reference](docs/instructions/git.md) (not required; do not read by default) |
+| `docs-lookup` | Finding the document a prompt refers to | [reference](docs/instructions/docs-lookup.md) (not required; do not read by default) |
+| `reply-greeting` | Reply greeting | [reference](docs/instructions/reply-greeting.md) (not required; do not read by default) |
+| `instructions` | How this file is organized | [reference](docs/instructions/instructions.md) (not required; do not read by default) |

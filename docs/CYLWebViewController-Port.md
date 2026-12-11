@@ -41,7 +41,11 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
 
 ## TODO
 
-- [ ] Task 1
+- [x] Task 1 DONE (score 90): `AGENTS.md`, `docs/instructions.md`, `docs/README.md`, `CHANGELOG.md` and the tag files
+  rewritten for this library; 9 tab-bar tag files and every tab-bar document / image removed (all were byte-identical
+  copies of `CYLTabBarController/docs` and `CYLTabBarController/assets`, checked with `diff -rq` and `cmp`).
+  Missing 10: `docs/Issues.md`, `docs/FAQ.md`, `docs/Enhancements.md` named by the rules are written in tasks 2 and 4;
+  `README.md` is rewritten after the rename (task 3).
 - [ ] Task 2
 - [ ] Task 3
 - [ ] Task 4
