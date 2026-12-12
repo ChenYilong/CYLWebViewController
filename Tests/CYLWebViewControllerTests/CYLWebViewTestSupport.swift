@@ -159,10 +159,23 @@ final class CYLSpyURLProtocol: URLProtocol {
     }
 }
 
-/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /dir/page, /echo, /tall, /landing, /r302, /r307, /r307c, /setc, /delc, /emptyc, /cookies, /syncpage, /app, /idp/login, /app/ticket, /app/home, /idp/login/check, /slow, /json, /hold, /poster, /cookieframe, /cached.js, /nocache.js, /usecached, /prefetch. A request with an `Origin` header gets the CORS headers; OPTIONS is answered as a preflight.
-/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/dir/page、/echo、/tall、/landing、/r302、/r307、/r307c、/setc、/delc、/emptyc、/cookies、/syncpage、/app、/idp/login、/app/ticket、/app/home、/idp/login/check、/slow、/json。
+/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /dir/page, /echo, /tall, /landing, /r302, /r307, /r307c, /setc, /delc, /emptyc, /cookies, /syncpage, /app, /idp/login, /app/ticket, /app/home, /idp/login/check, /slow, /json, /hold, /poster, /cookieframe, /cached.js, /nocache.js, /usecached, /prefetch.
+///      While `answersCORSForEveryRoute` is on (the default), a request with an `Origin` header gets the CORS headers and
+///      an OPTIONS is answered as an allowed preflight. For the origin rules a second server, with the switch off, is
+///      another origin (its port differs) and answers per route: /cors, /credcors, /auth, /rauth (to `redirectOrigin`),
+///      /pf, /pfno, /bin; any other route there sends no CORS header.
+/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/dir/page、/echo、/tall、/landing、/r302、/r307、/r307c、/setc、/delc、/emptyc、/cookies、/syncpage、/app、/idp/login、/app/ticket、/app/home、/idp/login/check、/slow、/json、/hold、/poster、/cookieframe、/cached.js、/nocache.js、/usecached、/prefetch。
+///      `answersCORSForEveryRoute` 开启时（默认），带 `Origin` 头的请求会得到 CORS 头，OPTIONS 按允许的预检应答。
+///      用于源规则的第二个服务关闭该开关，端口不同，即为另一个源，按路由应答：/cors、/credcors、/auth、/rauth（到 `redirectOrigin`）、
+///      /pf、/pfno、/bin；那里的其他路由不发送 CORS 头。
 final class CYLLocalHTTPServer {
     private(set) var port: UInt16 = 0
+    /// [EN] Every route answers CORS (the asking origin, with credentials) and every preflight is allowed. Off for the
+    ///      origin-rule tests, whose routes give their own answers and whose other routes must refuse another origin.
+    /// [CN] 每个路由都应答 CORS（发起请求的源，允许凭据），每个预检都被允许。源规则测试关闭它：其路由自行应答，其他路由必须拒绝其他源。
+    var answersCORSForEveryRoute = true
+    /// [EN] Where /rauth redirects to ("http://127.0.0.1:port"). [CN] /rauth 重定向的目标（"http://127.0.0.1:port"）。
+    var redirectOrigin = ""
     private var listenSocket: Int32 = -1
     // [EN] Signalled when the accept loop has ended, so `stop()` can wait for it before the descriptor is freed.
     // [CN] accept 循环结束时发出信号，`stop()` 在释放描述符前等待它。
@@ -287,6 +300,12 @@ final class CYLLocalHTTPServer {
         let path = requestLine[1].components(separatedBy: "?").first ?? ""
         let query = requestLine[1].components(separatedBy: "?").dropFirst().joined(separator: "?")
         let body = String(decoding: data[end.upperBound...], as: UTF8.self)
+        var headers = [String: String]()
+        for line in head.components(separatedBy: "\r\n").dropFirst() {
+            if let colon = line.firstIndex(of: ":") {
+                headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            }
+        }
         lock.lock()
         recorded.append("\(method) \(path)|\(body)")
         recordedHeads.append(head)
@@ -309,17 +328,22 @@ final class CYLLocalHTTPServer {
             }
             return nil
         }
-        // [EN] CORS: the other origin of the tests is the same server under the name `localhost`.
-        // [CN] CORS：测试中的另一个来源是同一服务的 `localhost` 名称。
-        if let origin = header("Origin") {
+        // [EN] CORS: the other origin of the tests is the same server under the name `localhost` (or a sandboxed frame);
+        //      the origin-rule tests turn this off on their second server (`answersCORSForEveryRoute`).
+        // [CN] CORS：测试中的另一个来源是同一服务的 `localhost` 名称（或 sandbox 框架）；源规则测试在第二个服务上关闭它
+        //      （`answersCORSForEveryRoute`）。
+        let answersCORS = answersCORSForEveryRoute
+        if answersCORS, let origin = header("Origin") {
             extraHeaders += "Access-Control-Allow-Origin: \(origin)\r\nAccess-Control-Allow-Credentials: true\r\n"
         }
-        if method == "OPTIONS", header("Access-Control-Request-Method") != nil {
+        if answersCORS, method == "OPTIONS", header("Access-Control-Request-Method") != nil {
             extraHeaders += "Access-Control-Allow-Methods: GET, POST, PUT, DELETE\r\n"
                 + "Access-Control-Allow-Headers: \(header("Access-Control-Request-Headers") ?? "*")\r\nAccess-Control-Max-Age: 0\r\n"
-            sendResponse(client, status: "204 No Content", cacheControl: cacheControl, extraHeaders: extraHeaders, body: "")
+            sendResponse(client, status: "204 No Content", cacheControl: cacheControl, extraHeaders: extraHeaders, body: Data())
             return
         }
+        var binaryBody: Data?
+        var contentType = "text/html; charset=utf-8"
         switch path {
         case "/hold":
             // [EN] Answers after half a second, so parallel requests overlap. [CN] 半秒后应答，使并行请求互相重叠。
@@ -334,7 +358,7 @@ final class CYLLocalHTTPServer {
             cacheControl = "no-cache"
             extraHeaders += "ETag: \"v1\"\r\n"
             if header("If-None-Match") != nil {
-                sendResponse(client, status: "304 Not Modified", cacheControl: cacheControl, extraHeaders: extraHeaders, body: "")
+                sendResponse(client, status: "304 Not Modified", cacheControl: cacheControl, extraHeaders: extraHeaders, body: Data())
                 return
             }
             responseBody = "window.cylNoCache = (window.cylNoCache || 0) + 1;"
@@ -438,15 +462,44 @@ final class CYLLocalHTTPServer {
         case "/json":
             extraHeaders = "X-CYL-Trace: json-1\r\n"
             responseBody = "{\"a\":[1,2]}"
+        case "/cors":
+            extraHeaders = "Access-Control-Allow-Origin: *\r\n"
+            responseBody = "cors:cookie=\(headers["cookie"] ?? "")"
+        case "/credcors":
+            // [EN] Allows the asking origin with credentials. [CN] 允许发起请求的源携带凭据。
+            extraHeaders = "Access-Control-Allow-Origin: \(headers["origin"] ?? "")\r\nAccess-Control-Allow-Credentials: true\r\n"
+            responseBody = "credcors:cookie=\(headers["cookie"] ?? "")"
+        case "/auth":
+            extraHeaders = "Access-Control-Allow-Origin: *\r\n"
+            responseBody = "auth=\(headers["authorization"] ?? "")"
+        case "/rauth":
+            status = "302 Found"
+            extraHeaders = "Location: \(redirectOrigin)/auth\r\n"
+        case "/pf":
+            extraHeaders = "Access-Control-Allow-Origin: *\r\n"
+            if method == "OPTIONS" {
+                extraHeaders += "Access-Control-Allow-Methods: PUT, DELETE\r\nAccess-Control-Allow-Headers: X-Test, Content-Type\r\n"
+            } else {
+                responseBody = "pf:\(method):\(body)"
+            }
+        case "/pfno":
+            extraHeaders = "Access-Control-Allow-Origin: *\r\n"
+            responseBody = method == "OPTIONS" ? "" : "reached"
+        case "/bin":
+            contentType = "application/octet-stream"
+            binaryBody = Data((0..<256).map { UInt8($0) })
         default:
             status = "404 Not Found"
         }
-        sendResponse(client, status: status, cacheControl: cacheControl, extraHeaders: extraHeaders, body: responseBody)
+        if extraHeaders.contains("Content-Type-Override: js") {
+            contentType = "application/javascript"
+        }
+        sendResponse(client, status: status, cacheControl: cacheControl, contentType: contentType, extraHeaders: extraHeaders,
+                     body: binaryBody ?? Data(responseBody.utf8))
     }
 
-    private func sendResponse(_ client: Int32, status: String, cacheControl: String, extraHeaders: String, body: String) {
-        let bodyData = Data(body.utf8)
-        let contentType = extraHeaders.contains("Content-Type-Override: js") ? "application/javascript" : "text/html; charset=utf-8"
+    private func sendResponse(_ client: Int32, status: String, cacheControl: String, contentType: String = "text/html; charset=utf-8",
+                              extraHeaders: String, body bodyData: Data) {
         var response = Data("HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nCache-Control: \(cacheControl)\r\nConnection: close\r\n\(extraHeaders)\r\n".utf8)
         response.append(bodyData)
         response.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in

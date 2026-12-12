@@ -97,6 +97,12 @@ class CYLJSBridgeAjaxModuleTest {
                 "/cors" -> { extra = "Access-Control-Allow-Origin: *\r\n"; response = "cors:$described".toByteArray() }
                 "/auth" -> { extra = "Access-Control-Allow-Origin: *\r\n"; response = "auth=${headers["authorization"] ?: ""}".toByteArray() }
                 "/rauth" -> { status = "302 Found"; extra = "Location: http://localhost:$port/auth\r\n" }
+                "/pf" -> {
+                    extra = if (method == "OPTIONS") "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: PUT, DELETE\r\nAccess-Control-Allow-Headers: X-Test, Content-Type\r\n"
+                        else "Access-Control-Allow-Origin: *\r\n"
+                    if (method != "OPTIONS") response = "pf:$described".toByteArray()
+                }
+                "/pfno" -> { extra = "Access-Control-Allow-Origin: *\r\n"; if (method != "OPTIONS") response = "reached".toByteArray() }
                 "/bin" -> { contentType = "application/octet-stream"; response = ByteArray(256) { it.toByte() } }
                 else -> { status = "404 Not Found"; response = "nope".toByteArray() }
             }
@@ -322,6 +328,51 @@ class CYLJSBridgeAjaxModuleTest {
         call("setRequestHeader", JSONObject().put("id", redirected).put("headerName", "Authorization").put("headerValue", "Bearer t"))
         send(redirected)
         assertEquals("auth=", done(redirected).getString("responseText"))
+    }
+
+    @Test
+    fun aNonSimpleRequestToAnotherOriginIsPreflighted() {
+        val id = open("PUT", "http://localhost:${server.port}/pf")
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "X-Test").put("headerValue", "1"))
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "Content-Type").put("headerValue", "application/json"))
+        send(id, value = "{}")
+        assertTrue(done(id).getString("responseText").startsWith("pf:PUT:{}"))
+        assertEquals(listOf("OPTIONS /pf|", "PUT /pf|{}"), server.requests.toList())
+    }
+
+    @Test
+    fun aRefusedPreflightStopsTheRequest() {
+        val id = open("DELETE", "http://localhost:${server.port}/pfno")
+        send(id)
+        assertEquals("error", done(id).getString("errorType"))
+        // [EN] The request itself never left. [CN] 请求本身从未发出。
+        assertEquals(listOf("OPTIONS /pfno|"), server.requests.toList())
+    }
+
+    @Test
+    fun simpleOrSameOriginRequestsHaveNoPreflight() {
+        val cross = open("POST", "http://localhost:${server.port}/cors")
+        call("setRequestHeader", JSONObject().put("id", cross).put("headerName", "Content-Type").put("headerValue", "text/plain;charset=UTF-8"))
+        send(cross, value = "a")
+        done(cross)
+        val same = open("PUT", "/echo")
+        call("setRequestHeader", JSONObject().put("id", same).put("headerName", "X-Test").put("headerValue", "1"))
+        send(same, value = "b")
+        done(same)
+        assertEquals(listOf("POST /cors|a", "PUT /echo|b"), server.requests.toList())
+    }
+
+    @Test
+    fun thePreflightRulesFollowTheFetchStandard() {
+        val names = CYLJSBridgeXMLHttpRequest.unsafeHeaderNames(mapOf("User-Agent" to "u", "Accept" to "*/*", "X-B" to "1", "Authorization" to "t"), "application/json")
+        assertEquals(listOf("authorization", "content-type", "x-b"), names)
+        assertTrue(CYLJSBridgeXMLHttpRequest.unsafeHeaderNames(emptyMap(), "multipart/form-data; boundary=x").isEmpty())
+        val star = mapOf<String?, List<String>>("Access-Control-Allow-Origin" to listOf("*"), "Access-Control-Allow-Methods" to listOf("*"), "Access-Control-Allow-Headers" to listOf("*"))
+        assertTrue(CYLJSBridgeXMLHttpRequest.preflightAllows(star, "http://a:80", false, "PATCH", listOf("x-b")))
+        // [EN] `*` never covers `Authorization`. [CN] `*` 不包括 `Authorization`。
+        assertFalse(CYLJSBridgeXMLHttpRequest.preflightAllows(star, "http://a:80", false, "GET", listOf("authorization")))
+        assertEquals("http://127.0.0.1:8080", CYLJSBridgeXMLHttpRequest.originHeaderOf("http://127.0.0.1:8080/p?q"))
+        assertEquals("https://a.b", CYLJSBridgeXMLHttpRequest.originHeaderOf("https://A.b:443/"))
     }
 
     @Test

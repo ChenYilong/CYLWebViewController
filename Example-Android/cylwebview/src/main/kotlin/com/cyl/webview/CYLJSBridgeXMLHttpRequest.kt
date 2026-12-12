@@ -80,6 +80,8 @@ class CYLJSBridgeXMLHttpRequest(
     private val headers = LinkedHashMap<String, String>()
     private var responseCharset: String? = null
     private var pageOrigin: String? = null
+    // [EN] The page's origin as an `Origin` header (no default port). [CN] 作为 `Origin` 请求头的页面源（不写默认端口）。
+    private var originHeader: String? = null
     private var withCredentials = false
 
     @Volatile
@@ -111,6 +113,7 @@ class CYLJSBridgeXMLHttpRequest(
         val upper = method?.uppercase(Locale.ROOT)
         this.async = async
         this.pageOrigin = originOf(pageUrl)
+        this.originHeader = originHeaderOf(pageUrl)
         this.withCredentials = withCredentials
         if (upper == null || upper !in METHODS || url == null) {
             finish(errorProperties(405, "Method Not Allowed", "error"), null)
@@ -226,10 +229,23 @@ class CYLJSBridgeXMLHttpRequest(
         val requestHeaders = LinkedHashMap(headers)
         val origin = synchronized(this) { pageOrigin }
         val credentials = synchronized(this) { withCredentials }
+        val originHeader = synchronized(this) { originHeader }
         var currentBody = try {
             CYLJSBridgeAjaxBodyHelper.body(body, environment.base64Decoder)
         } catch (e: Exception) {
             return errorProperties(0, e.toString(), "error")
+        }
+        // [EN] As a browser: a request to another origin that is not "simple" is first allowed by an OPTIONS preflight.
+        // [CN] 与浏览器一致：发往其他源的非"简单"请求，先由 OPTIONS 预检允许。
+        if (!isSameOrigin(url, origin)) {
+            val bodyType = currentBody?.contentType?.takeIf { method != "GET" && method != "HEAD" }
+            val contentType = if (currentBody?.overridesContentType == true) bodyType
+                else requestHeaders.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value ?: bodyType
+            val unsafe = unsafeHeaderNames(requestHeaders, contentType)
+            if (method !in SIMPLE_METHODS || unsafe.isNotEmpty()) {
+                val refusal = preflight(url, method, unsafe, originHeader, origin, credentials, timeout)
+                if (refusal != null) return refusal
+            }
         }
         var statusCode = 0
         try {
@@ -263,6 +279,8 @@ class CYLJSBridgeXMLHttpRequest(
                 // [EN] As a browser: cookies go with a same-origin request, and with another origin only for `withCredentials`.
                 // [CN] 与浏览器一致：同源请求携带 Cookie，跨源请求仅在 `withCredentials` 时携带。
                 val sendsCookies = credentials || isSameOrigin(currentUrl, origin)
+                // [EN] Another origin learns who asks. [CN] 让其他源知道请求来自哪个源。
+                if (!isSameOrigin(currentUrl, origin) && originHeader != null) connection.setRequestProperty("Origin", originHeader)
                 if (sendsCookies) environment.cookieStore.cookieHeader(currentUrl)?.let { connection.setRequestProperty("Cookie", it) }
                 if (sent != null) {
                     connection.doOutput = true
@@ -308,8 +326,8 @@ class CYLJSBridgeXMLHttpRequest(
                 val statusText = connection.responseMessage ?: ""
                 if (aborted) return errorProperties(0, "aborted", "abort")
                 // [EN] As a browser: the answer of another origin reaches the page only when its
-                //      `Access-Control-Allow-Origin` allows the page (no preflight is sent, see docs/AjaxHook.md).
-                // [CN] 与浏览器一致：其他源的应答只有在其 `Access-Control-Allow-Origin` 允许本页面时才交给页面（不发送预检，见 docs/AjaxHook.md）。
+                //      `Access-Control-Allow-Origin` allows the page (a non-simple request was already allowed by its preflight).
+                // [CN] 与浏览器一致：其他源的应答只有在其 `Access-Control-Allow-Origin` 允许本页面时才交给页面（非简单请求已先通过预检）。
                 if (!isSameOrigin(currentUrl, origin) && !corsAllows(responseHeaders, origin, credentials)) {
                     return errorProperties(0, "blocked by CORS: $currentUrl", "error")
                 }
@@ -339,6 +357,37 @@ class CYLJSBridgeXMLHttpRequest(
         } finally {
             connection?.disconnect()
             connection = null
+        }
+    }
+
+    // [EN] The OPTIONS preflight of [url]: null when the server allows the request, else the error message (`error`).
+    // [CN] [url] 的 OPTIONS 预检：服务端允许时返回 null，否则返回错误消息（`error`）。
+    private fun preflight(url: String, method: String, unsafeHeaders: List<String>, originHeader: String?, origin: String?, credentials: Boolean, timeout: Long): JSONObject? {
+        val connection = URL(url).openConnection() as? HttpURLConnection ?: return errorProperties(0, "not an HTTP URL: $url", "error")
+        this.connection = connection
+        try {
+            val milliseconds = if (timeout > 0) timeout.coerceAtLeast(1000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else DEFAULT_TIMEOUT_MS
+            connection.connectTimeout = milliseconds
+            connection.readTimeout = milliseconds
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.requestMethod = "OPTIONS"
+            // [EN] No cookies and no page headers: only what the preflight asks for.
+            // [CN] 不带 Cookie 和页面的请求头：只带预检所需的内容。
+            if (originHeader != null) connection.setRequestProperty("Origin", originHeader)
+            connection.setRequestProperty("Access-Control-Request-Method", method)
+            if (unsafeHeaders.isNotEmpty()) connection.setRequestProperty("Access-Control-Request-Headers", unsafeHeaders.joinToString(","))
+            val status = connection.responseCode
+            val headers = connection.headerFields
+            drain(connection)
+            if (aborted) return errorProperties(0, "aborted", "abort")
+            if (status !in 200..299 || !preflightAllows(headers, origin, credentials, method, unsafeHeaders)) {
+                return errorProperties(0, "blocked by CORS preflight: $url", "error")
+            }
+            return null
+        } finally {
+            connection.disconnect()
+            this.connection = null
         }
     }
 
@@ -420,6 +469,57 @@ class CYLJSBridgeXMLHttpRequest(
             if (originOf(allowed) != pageOrigin) return false
             return !withCredentials || header("Access-Control-Allow-Credentials").equals("true", ignoreCase = true)
         }
+
+        // [EN] The origin as the `Origin` header writes it: "scheme://host" plus the port only when it is not the default.
+        // [CN] `Origin` 请求头的写法："scheme://host"，端口仅在非默认时写出。
+        internal fun originHeaderOf(url: String?): String? = try {
+            val uri = URI(url ?: return null)
+            val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+            val default = (scheme == "http" && uri.port == 80) || (scheme == "https" && uri.port == 443)
+            if (uri.port >= 0 && !default) "$scheme://$host:${uri.port}" else "$scheme://$host"
+        } catch (e: Exception) {
+            null
+        }
+
+        // [EN] The lowercase names of the page's headers that are not CORS-safelisted, sorted, as a browser lists them
+        //      in `Access-Control-Request-Headers`. `User-Agent` and `Referer` are set by the bridge, not the page
+        //      (a page cannot set them), so they never ask for a preflight.
+        // [CN] 页面请求头中不在 CORS 安全名单内的名称（小写、排序），与浏览器在 `Access-Control-Request-Headers` 中的写法一致。
+        //      `User-Agent` 与 `Referer` 由桥设置而非页面设置（页面不能设置它们），因此不会触发预检。
+        internal fun unsafeHeaderNames(headers: Map<String, String>, contentType: String?): List<String> {
+            val names = sortedSetOf<String>()
+            for ((name, value) in headers) {
+                val lower = name.lowercase(Locale.ROOT)
+                when (lower) {
+                    "user-agent", "referer", "cookie", "origin", "host", "content-length", "connection" -> {}
+                    "accept", "accept-language", "content-language" -> if (value.length > 128) names.add(lower)
+                    "content-type" -> {}
+                    else -> names.add(lower)
+                }
+            }
+            if (contentType != null && contentType.substringBefore(";").trim().lowercase(Locale.ROOT) !in SIMPLE_CONTENT_TYPES) {
+                names.add("content-type")
+            }
+            return names.toList()
+        }
+
+        // [EN] The answer of a preflight allows the origin (as [corsAllows]), the method and every header.
+        // [CN] 预检的应答允许该源（同 [corsAllows]）、该方法和每一个请求头。
+        internal fun preflightAllows(headers: Map<String?, List<String>>, pageOrigin: String?, withCredentials: Boolean, method: String, unsafeHeaders: List<String>): Boolean {
+            if (!corsAllows(headers, pageOrigin, withCredentials)) return false
+            fun list(name: String) = headers.entries.filter { it.key?.equals(name, ignoreCase = true) == true }
+                .flatMap { it.value }.flatMap { it.split(",") }.map { it.trim() }.filter { it.isNotEmpty() }
+            val methods = list("Access-Control-Allow-Methods")
+            val methodAllowed = method in SIMPLE_METHODS || methods.contains(method) || (!withCredentials && "*" in methods)
+            if (!methodAllowed) return false
+            val allowedHeaders = list("Access-Control-Allow-Headers").map { it.lowercase(Locale.ROOT) }
+            // [EN] `*` never covers `Authorization`. [CN] `*` 不包括 `Authorization`。
+            return unsafeHeaders.all { it in allowedHeaders || (!withCredentials && "*" in allowedHeaders && it != "authorization") }
+        }
+
+        private val SIMPLE_METHODS = setOf("GET", "HEAD", "POST")
+        private val SIMPLE_CONTENT_TYPES = setOf("application/x-www-form-urlencoded", "multipart/form-data", "text/plain")
 
         private const val BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
