@@ -39,7 +39,10 @@ class CYLWebViewPoolInstrumentedTest {
             while (!server.isClosed) {
                 val client = runCatching { server.accept() }.getOrNull() ?: break
                 thread(isDaemon = true) {
-                    client.use {
+                    // [EN] A web view that is destroyed closes its connection; the write then throws, and an exception
+                    //      that leaves this thread would end the whole test process.
+                    // [CN] WebView 被销毁时会关闭连接，此时写入会抛出异常；异常若离开本线程，整个测试进程会结束。
+                    runCatching { client.use {
                         val line = it.getInputStream().bufferedReader().readLine().orEmpty()
                         val path = line.split(" ").getOrElse(1) { "/" }
                         requests.add(path)
@@ -50,7 +53,7 @@ class CYLWebViewPoolInstrumentedTest {
                             write(body)
                             flush()
                         }
-                    }
+                    } }
                 }
             }
         }

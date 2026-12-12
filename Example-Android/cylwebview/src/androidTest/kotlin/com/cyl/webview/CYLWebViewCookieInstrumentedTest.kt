@@ -43,7 +43,7 @@ class CYLWebViewCookieInstrumentedTest {
         thread(isDaemon = true) {
             while (!server.isClosed) {
                 val client = try { server.accept() } catch (e: Exception) { break }
-                thread(isDaemon = true) { client.use { serve(it) } }
+                thread(isDaemon = true) { runCatching { client.use { serve(it) } } }
             }
         }
         val removed = CountDownLatch(1)
