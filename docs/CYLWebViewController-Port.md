@@ -326,6 +326,13 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   after going back without moving the offset; a `ResizeObserver` reporting through a module). Android:
   `CYLWebViewContentHeightInstrumentedTest`, 3 tests on a real WebView. One FAQ sentence was wrong (load callbacks of
   a page with iframes) and is corrected. Missing for 100: HarmonyOS, Flutter and React Native are not run on a device.
+- [ ] Task 21 TODO (added 2026-12-13). Owner prompt (verbatim): "…/issues/enhancement 结合我上面的对单个文件的质疑， 遍历该文件夹下
+  所有的文件， 重新评估todo 已经全部完成的说法， 要么补充所有细节， 要么继续修复， 并重新标记todo" [EN] With the doubts raised on
+  the single notes in mind, go through every note of the folder, re-evaluate the claim that every TODO is done, then
+  either add all the details or keep fixing, and mark the TODOs again.
+  Rubric: 100 = every note has a review section (each item of the note: how it is handled per platform, code,
+  acceptance standard, test), every step whose evidence is not a test or code that ran is marked TODO again or is
+  shown to need none, and every defect found is fixed; 60 = every note is reviewed and marked again, open items named.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
