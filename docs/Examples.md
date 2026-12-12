@@ -10,7 +10,11 @@ Rules: [docs/instructions/examples.md](instructions/examples.md) (tag `examples`
 ## The design / 设计
 
 **[EN]** Four screens, the same on every platform. Data: `Example-Shared/Configurations/cyl_tabbar_configuration.json` (tabs and
-plus button), `Example-Shared/catalog/cyl_webview_catalog.json` (the demo tags), `Example-Shared/web/index.html` (the page).
+plus button), `Example-Shared/catalog/cyl_webview_catalog.json` (the demo tags), `Example-Shared/web/index.html` (the page),
+`Example-Shared/catalog/cyl_webview_addresses.json` (added 2026-12-13; key `popular`: the popular addresses of the Browser tab's
+second-level page, in order. An entry without a scheme, `web/index.html`, is a file of `Example-Shared`, as the catalog's `page` is: each
+platform turns it into the address of its bundled copy. The two `localhost:8765` entries are pages of `scripts/origin-test-server.js`
+on its default port. Read by the Android example; the other platforms read the same file when they build the page.)
 
 | Screen | Uses | What it shows |
 |:---|:---|:---|
@@ -38,7 +42,7 @@ The mechanism is copied from `CYLSearchViewController/android/merged/settings.gr
 
 | Platform | Root tab bar | Browser + search bar | Demos tag list | Self-check | Evidence |
 |:---|:---|:---|:---|:---|:---|
-| Android (`Example-Android/app`) | done: `CYLTabBarController.tabBarControllerWithConfigurationFile` on the shared file, four tabs and the plus button with its page: on the emulator | the core's container in a tab (`CYLWebViewFragment`, address field of rules 10, 11, 13, progress HUD, error page, pull to refresh, [Lifecycle.md](Lifecycle.md)): on the emulator. TODO: the second-level page (rule 4) | the catalog as a `CYLTagListView`, three sections, long press shows the subtitle, a tap opens the page in `CYLWebViewActivity`: on the emulator. TODO: the gradient, the icons, the fold (no section has more than 3 rows); the page does not read `#<id>` | behind the plus button, the results as a tag list (rule 14): on the emulator, 6 of 6 | local screenshots (`ex-android-*.png`), not yet in the image repository |
+| Android (`Example-Android/app`) | done: `CYLTabBarController.tabBarControllerWithConfigurationFile` on the shared file, four tabs and the plus button with its page: on the emulator | the core's container in a tab (`CYLWebViewFragment`, address field of rules 10, 11, 13, progress HUD, error page, pull to refresh, [Lifecycle.md](Lifecycle.md)): on the emulator. A tap on the field opens the second-level page (rule 4): CYLSearch's `CYLSearchView` with the URL field, its history as Recent and the shared file as Popular, two sections of one tag list: on the emulator (log of 2026-12-13, "the pages still missing") | the catalog as a `CYLTagListView`, three sections, long press shows the subtitle, a tap opens the page in `CYLWebViewActivity`: on the emulator. TODO: the gradient (the Mac session's colours), the icons (no Android image under the catalog's names in the libraries), the fold (no section has more than 3 rows); the page does not read `#<id>` | behind the plus button, the results as a tag list (rule 14): on the emulator, 6 of 6 | local screenshots (`ex-android-*.png`, `ex2-android-*.png`), not yet in the image repository. About tab: a `CYLSearchBarView` above the list filters the catalog titles: on the emulator |
 | HarmonyOS (`CrossPlatform/harmonyos-cylwebview/entry`) | TODO | address field only, the core's (`CYLWebViewContainer`, `cylWebViewAddressBar()`, rules 10, 11, 13; one screen, no tab, no second-level page), with the core's progress HUD, error page, pull to refresh and page lifecycle (one logging cleanup per page; [Lifecycle.md](Lifecycle.md), "HarmonyOS", log of 2026-12-13; built with one line changed in the vendored CYLSearch `1db382ce`, which does not compile alone): on the emulator | TODO | the results as a tag list below the web view (`CYLTagListView`, rule 14), not yet behind a plus button; passed and failed differ by shape, not colour (SVG images are tinted; TODO: bitmaps): on the emulator | local screenshots (`life-harmony-*.jpeg`, `life-harmony2-*.jpeg`), not yet in the image repository |
 | Flutter (`CrossPlatform/flutter_cylwebview/example`) | TODO | address field only, the core's (the plugin hosts `CYLWebViewContainer`, rules 10, 11, 13; one screen, no tab, no second-level page), with the core's HUD, error page and pull to refresh ([Lifecycle.md](Lifecycle.md), log of 2026-12-13): on the emulator | TODO | the results as a tag list below the web view (`CylTagListView` of CollectionViewClassifyMenu's Flutter package, rule 14), not yet behind a plus button; passed and failed differ by shape, not colour (the icons are tinted): on the emulator, 6 of 6 and 7 of 7 over http | local screenshots (`life-flutter-*.png`), not yet in the image repository |
 | React Native (`CrossPlatform/react-native-cylwebview/example`) | TODO | address field only, the core's (the Fabric view hosts `CYLWebViewContainer`, rules 10, 11, 13; one screen, no tab, no second-level page), with the core's HUD, error page and pull to refresh ([Lifecycle.md](Lifecycle.md), log of 2026-12-13): on the emulator | TODO | the results as a tag list below the web view (`CylTagListView` of CollectionViewClassifyMenu's React Native package, rule 14), not yet behind a plus button; passed and failed differ by shape, not colour (the icons are tinted): on the emulator, 6 of 6 and 7 of 7 over http | local screenshots (`life-rn-*.png`), not yet in the image repository |
@@ -192,6 +196,53 @@ Status (2026-12-12): rule written 20 of 20; address field 30 of 50 (the 60 level
     file differs in the wrappers and the Android library (`git diff --stat`).
   - TODO, both: the tab bar root, the Demos tab, the plus button, the second-level page (rules 1 to 4); screenshots in the image repository (rule 8).
 
+- 2026-12-13, Android, the pages still missing from the design (`Example-Android/app/.../CYLExamplePages.kt`, `Example-Shared/catalog/cyl_webview_addresses.json`;
+  the core `Example-Android/cylwebview` and the pins are unchanged; not committed by this session).
+  **[CN]** Android：补齐设计中尚缺的页面（仅改动示例应用与新增的共用地址文件；核心与固定提交未改动；本会话未提交）。
+  - Browser, second-level page (rule 4). The library's own example builds its page by hand (`CYLSearchDiscoverFragment`, recents in memory,
+    `CYLSearchTagListStyle`); the library's page class is `CYLSearchView`, used here: `searchBarView.applyURLFieldInput()` (the URL field),
+    `suggestionCacheName` (the library's history, a database), `suggestions` (the popular addresses, for the matches while typing),
+    `submitsOnSuggestionSelection`, `clearsQueryOnClose`, and a `launchView`: one `CYLTagListView` (`cylExampleTagList`: the default style with
+    the default Liquid Glass, nothing else) with the sections Recent (`suggestionCache.cachedQueries()`, the list's own clear button) and Popular. A
+    tap on a tag calls `setQuery(text, true)`, so the page records it; `searchViewDidSubmitText` hands the text to the container's own Go handling
+    (`searchBarViewSearchButtonClicked`: `addressForInput`, the load). The first-level field refuses editing
+    (`searchBarViewShouldBeginEditing` false) and opens the page from `searchBarViewDidTapWhileNotEditable`. "Pushes" on Android: the page opens
+    over the whole screen (`showSearch(activity)`), tab bar included; Cancel, its back arrow and Back close it.
+  - About: a `CYLSearchBarView` (navigation preset, in a `CYLSearchNavigationBar`) above the list, which is still the page. Empty field: the sections
+    About and Catalog (the nine titles). While typing: only the catalog titles that contain the text, any case (reading of "a search over the catalog
+    titles": the version and origin tags are not searched). A tap on a title opens its page, as on the Demos tab. No platform text field
+    (rule 17 search of `Example-Android` for `EditText`, `SearchView`, `Chip`, `AutoCompleteTextView`: none).
+  - Icons: the catalog names nine SF Symbols. Searched at the pinned commits (CYLTabBarController `d4d9f76c`, CollectionViewClassifyMenu `a9158eb8`,
+    file names with `arrow up right`, `bolt`, `bell`, `network`, `doc text`, `hexagongrid`, `exclamationmark`, `lock`, `checkmark`, `seal`):
+    the Android library modules (`cyltabbar`, `cylbadge`, `cylanimateditem`, `classifymenu`) ship none. The only hits are files of those
+    repositories' own examples, not of a library: `Example-Shared/DemoList/icons/doc_text.png`, `exclamationmark_triangle.png`, `checkmark.png`
+    (CYLTabBarController) and `android/merged/example/.../cyl_system_circle_hexagongrid.xml`, `ic_query_network.xml` (CollectionViewClassifyMenu).
+    Nothing was copied, drawn or downloaded: the tags stay without icons.
+  - Ran: `gradle -p Example-Android :cylwebview:testDebugUnitTest :app:assembleDebug` (Gradle 9.4.1, JDK 17): `BUILD SUCCESSFUL in 7s` (the unit test
+    task was up to date); then `:cylwebview:testDebugUnitTest --rerun`: `BUILD SUCCESSFUL in 3s`, 27 tests, 0 failed (13, 6 and 8 in the three result files).
+  - Emulator (`emulator-5558`, API 37; `node scripts/origin-test-server.js 8765`, `adb reverse tcp:8765 tcp:8765`; after `pm clear`), each line seen:
+    - Launch: `report {"globals":true,"syncCall":true,"ajaxHookOff":true,"call":true,"failure":true,"event":true}`.
+    - A tap on the field: the page with the back arrow, the empty field ("Enter an address"), the search button, Cancel, the URL keyboard, and
+      Popular with the four addresses on a glass board (no Recent: the history was empty).
+    - A tap on `http://localhost:8765/index.html`: the page closes, the Browser field shows that address,
+      `report {"globals":true,"cookie":true,"syncCall":true,"ajaxHookOff":true,"call":true,"failure":true,"event":true}`.
+    - The next visit: Recent (with the clear button) holds `http://localhost:8765/index.html`, above Popular. Cancel: the page closes, the address is
+      unchanged. Back: the first press hides the keyboard (`dumpsys input_method`: `mInputShown=false`) and the page stays, the second closes the page; the app stays.
+    - Typed `localhost:8765/tall.html`: the library lists the matching popular address; Enter loads `http://localhost:8765/tall.html` (the server
+      printed `REQUEST GET /tall.html`). The field's back button then went back to `index.html`.
+    - After a force stop and a new launch: Recent holds `localhost:8765/tall.html` (as typed) and `http://localhost:8765/index.html`; the clear button
+      empties it and only Popular is left. The tap on the clear button also ends editing: the keyboard goes down and Cancel, which the URL field
+      shows only while editing, goes away; the back arrow and one Back press still close the page.
+    - With the server stopped, a tap on `http://localhost:8765/tall.html`: the core's error page ("This page couldn't be loaded",
+      `net::ERR_EMPTY_RESPONSE`, Retry) under the field, which shows that address; the address is under Recent on the next visit.
+    - About: the field above About (three tags) and Catalog (nine tags). Typed `co`: Catalog with `Cookie` only. Typed on to `cozzz`: no section, an
+      empty page (what the list shows for no sections: nothing). `sync`: `syncCall`; a tap opens `CYLExampleDemoActivity`, the six checks true.
+    - Screenshots (local): `ex2-android-address-page.png`, `ex2-android-address-recent.png`, `ex2-android-about-search.png` (and
+      `-address-loaded`, `-address-typing`, `-address-cleared`, `-address-failed`, `-about`, `-about-empty`), each looked at. Nothing overlaps; the tag lists have the default glass look.
+  - Not run: a rotation or a recreated activity with the page open; dark mode; a long list of recents (the fold); `https://example.com` and the
+    bundled-page tag; a long press on an address tag; the stop button and Retry with the field as a button; the Flutter and React Native
+    examples (the core did not change); a release build; a phone.
+
 TODO (gaps, to be added in CYLSearch as a URL field style, rule 12; then pinned here):
 
 - Closed on Android 2026-12-13 (`CYLSearchURLCompletion`, CYLSearchViewController pull request 60, pinned at `1db382ce`, an unmerged branch commit; [Lifecycle.md](Lifecycle.md), log); other platforms TODO. Was: scheme. `CYLSearchBarView` has no API that turns a text without a scheme into an address; the core does it in
@@ -202,9 +253,20 @@ TODO (gaps, to be added in CYLSearch as a URL field style, rule 12; then pinned 
   no way to stop a load.
 - Closed on Android 2026-12-13 (`applyURLFieldInput()`); other platforms TODO. Was: one URL preset. The keyboard, capitalisation, correction and Go are four separate properties that take Android
   constants; a URL field style would set them together.
-- TODO: Android (the tab bar, the Demos tab and the plus button are done, log above): the second-level page of the Browser tab with recent and
-  popular addresses as tag lists (rule 4); the gradient page (the Mac session's colours); the catalog's icons (SF Symbol names, no Android
-  images); the search over the catalog on the About tab; screenshots in the image repository (rule 8).
+- TODO: Android (the tab bar, the Demos tab and the plus button are done, log above). Closed 2026-12-13 (log above, "the pages still missing"): the
+  second-level page of the Browser tab with recent and popular addresses as tags (rule 4); the search over the catalog on the About tab. Still open:
+  the gradient page (it needs the Mac session's colours; none is invented); the catalog's icons (SF Symbol names; searched 2026-12-13 at the pinned
+  commits: the Android libraries of CYLTabBarController and CollectionViewClassifyMenu ship no image under those names, log above); screenshots in
+  the image repository (rule 8).
+- TODO: CYLSearchViewController, Android, seen while building the second-level page with `CYLSearchView` (rule 12; recorded, not worked around):
+  1. Its built-in launch view (`showsSuggestionsLaunchView`) lists the history or else `suggestions`, never both, so "recent and popular" needs a
+     `launchView` of the app. A launch view with the two sections would belong in the library.
+  2. A launch view is hidden while the field has text, so the page cannot open with the current address in the field and selected (rule 11, "focus
+     selects the whole text") and show the two lists at the same time: the example opens it with an empty field.
+  3. The suggestion cache records the text as typed (`localhost:8765/tall.html`), before `CYLSearchURLCompletion` completes it; a URL field's
+     history would hold the completed address.
+  4. The tags it lists while the person types (`suggestionsTagView`) have the library's flat look on a white board, not CollectionViewClassifyMenu's
+     default Liquid Glass of the lists around them (rule 18: the library's to decide and fix).
 - TODO: CollectionViewClassifyMenu, Android: a `CYLTagListView` with no tags and no title still draws its board (an empty rounded bar). The
   example hides its check list (`GONE`) until the report arrives; whether the list should take no space by itself is that library's to decide.
   HarmonyOS, Flutter, React Native, Mini Program: all of this task. iOS: Mac session.

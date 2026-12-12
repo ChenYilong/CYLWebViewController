@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "popular": [
+    "web/index.html",
+    "http://localhost:8765/index.html",
+    "http://localhost:8765/tall.html",
+    "https://example.com"
+  ]
+}

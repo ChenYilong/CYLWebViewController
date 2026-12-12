@@ -1,5 +1,6 @@
 package com.cyl.webview.example
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -33,7 +34,12 @@ import com.cyl.classifymenu.CYLTagBackgroundStyle
 import com.cyl.classifymenu.CYLTagListView
 import com.cyl.classifymenu.CYLTagLongPressActions
 import com.cyl.classifymenu.cyl_imageWithRenderingModeAlwaysOriginal
+import com.cyl.search.CYLSearchBarPreset
 import com.cyl.search.CYLSearchBarView
+import com.cyl.search.CYLSearchBarViewDelegate
+import com.cyl.search.CYLSearchNavigationBar
+import com.cyl.search.CYLSearchView
+import com.cyl.search.CYLSearchViewDelegate
 import com.cyl.tabbar.cylClearBadge
 import com.cyl.tabbar.cylShowBadgeValue
 import com.cyl.webview.CYLJSBridgeConfig
@@ -48,6 +54,19 @@ import org.json.JSONObject
 
 /** [EN] The shared demo page, in the app's assets (Example-Shared). [CN] 共用演示页面，位于应用的 assets（Example-Shared）。 */
 const val CYL_EXAMPLE_PAGE = "file:///android_asset/web/index.html"
+
+// [EN] The demo catalog every platform shares (Example-Shared/catalog/cyl_webview_catalog.json). [CN] 各平台共用的示例目录（Example-Shared/catalog/cyl_webview_catalog.json）。
+private fun cylExampleCatalog(context: Context): JSONObject =
+    JSONObject(context.assets.open("catalog/cyl_webview_catalog.json").bufferedReader().use { it.readText() })
+
+// [EN] The popular addresses every platform shares (Example-Shared/catalog/cyl_webview_addresses.json, key `popular`). An entry
+//      without a scheme is a file of Example-Shared, as the catalog's `page` is: here it is in the app's assets.
+// [CN] 各平台共用的热门地址（Example-Shared/catalog/cyl_webview_addresses.json 的 `popular` 键）。不带协议的条目是 Example-Shared 中的
+//      文件（与目录的 `page` 相同）：在这里它位于应用的 assets 中。
+private fun cylExamplePopularAddresses(context: Context): List<String> {
+    val popular = JSONObject(context.assets.open("catalog/cyl_webview_addresses.json").bufferedReader().use { it.readText() }).getJSONArray("popular")
+    return (0 until popular.length()).map { popular.getString(it) }.map { if ("://" in it) it else "file:///android_asset/$it" }
+}
 
 /**
  * [EN] The module the shared demo page (Example-Shared/web/index.html) talks to.
@@ -146,15 +165,129 @@ internal fun cylExampleTagList(context: Context): CYLTagListView = CYLTagListVie
 }
 
 /**
+ * [EN] The second-level page of the Browser tab (rule 4): CYLSearchViewController's own search page ([CYLSearchView]),
+ *      opened over the whole screen. Its field is the URL field (`applyURLFieldInput()`); its history is the library's
+ *      suggestion cache (a database, kept between launches), which records every submitted text. While the field is empty
+ *      the page shows this example's `launchView`: one tag list (rules 16 and 18) with the sections Recent (the cache,
+ *      newest first, with the list's clear button) and Popular (the shared file). A tap on a tag submits it through the
+ *      page, so it is recorded like a typed address; Go submits what was typed; Cancel and Back close the page and load
+ *      nothing. While the person types, the library lists the matching recent and popular addresses itself.
+ *      Limits of the library, not worked around: the launch view is hidden while the field has text, so the page opens
+ *      with an empty field, not with the current address selected; the cache records the text as typed, before the
+ *      scheme is completed.
+ * [CN] Browser 页的二级页面（规则 4）：CYLSearchViewController 自带的搜索页（[CYLSearchView]），覆盖整个屏幕打开。
+ *      其输入框为 URL 输入框（`applyURLFieldInput()`）；历史记录使用库的建议缓存（数据库，重启后仍在），每次提交的文本都会被记录。
+ *      输入框为空时，页面显示本示例的 `launchView`：一个标签列表（规则 16 与 18），含 Recent（缓存，最新在前，带列表自带的清除按钮）
+ *      与 Popular（共用文件）两个分组。点击标签会通过该页面提交，因此与输入的地址一样被记录；“前往”提交输入的内容；
+ *      取消与返回键关闭页面且不加载任何内容。输入过程中，匹配的最近与热门地址由库自行列出。
+ *      库的限制（未在示例中绕过）：输入框有文字时 launch view 会隐藏，因此页面打开时输入框为空，而不是选中当前地址；
+ *      缓存记录的是输入的原文，即补全协议之前的文本。
+ *
+ * @param addressChosen [EN] Gets the submitted text; the page then closes. [CN] 接收提交的文本；随后页面关闭。
+ */
+private class CYLExampleAddressPage(private val activity: Activity, private val addressChosen: (String) -> Unit) :
+    CYLSearchViewDelegate, CYLMenuDataSource, CYLMenuDelegate {
+    private val popular = cylExamplePopularAddresses(activity)
+    private var sections: List<Pair<String, List<String>>> = emptyList()
+    private val list = cylExampleTagList(activity).apply {
+        // [EN] The list is the page under the field: it scrolls by itself. [CN] 列表即输入框下方的页面：自行滚动。
+        isScrollEnabled = true
+        menuDataSource = this@CYLExampleAddressPage
+        menuDelegate = this@CYLExampleAddressPage
+    }
+    private val searchView = CYLSearchView(activity).apply {
+        delegate = this@CYLExampleAddressPage
+        searchBarView.applyURLFieldInput()
+        searchBarView.placeholder = "Enter an address"
+        suggestionCacheName = "CYLWebViewExampleAddresses"
+        suggestions = popular
+        submitsOnSuggestionSelection = true
+        // [EN] The next visit starts with an empty field, so with the two sections. [CN] 下次进入时输入框为空，因而显示两个分组。
+        clearsQueryOnClose = true
+        launchView = list
+        addHistoryDidChangeListener { reloadSections() }
+    }
+
+    fun show() {
+        reloadSections()
+        searchView.showSearch(activity)
+    }
+
+    /** [EN] The host's view goes away. [CN] 宿主的视图销毁。 */
+    fun remove() {
+        searchView.closeSearch(false)
+        (searchView.parent as? ViewGroup)?.removeView(searchView)
+    }
+
+    private fun reloadSections() {
+        val recent = searchView.suggestionCache?.cachedQueries().orEmpty()
+        sections = listOf("Recent" to recent, "Popular" to popular).filter { it.second.isNotEmpty() }
+        list.reloadMenuData()
+    }
+
+    // region CYLSearchViewDelegate
+
+    // [EN] Go, or a tag: the page has recorded the text; false lets it close. [CN] “前往”或点击标签：页面已记录该文本；返回 false 让页面关闭。
+    override fun searchViewDidSubmitText(searchView: CYLSearchView, text: String): Boolean {
+        addressChosen(text.trim())
+        return false
+    }
+
+    // endregion
+
+    // region CYLMenuDataSource, CYLMenuDelegate
+
+    override fun numberOfSectionsInMenu() = sections.size
+    override fun menuNumberOfItemsInSection(section: Int) = sections[section].second.size
+    override fun menuTitleForSection(section: Int): String = sections[section].first
+    override fun menuTitleForItemAtIndexPath(indexPath: CYLIndexPath): String = sections[indexPath.section].second[indexPath.item]
+    override fun menuShowsClearButtonForSection(section: Int) = sections[section].first == "Recent"
+
+    override fun menuDidSelectItemAtIndexPath(menu: Any, indexPath: CYLIndexPath) =
+        searchView.setQuery(sections[indexPath.section].second[indexPath.item], true)
+
+    override fun menuDidTapClearButtonInSection(menu: Any, section: Int) {
+        searchView.clearSuggestionCache()
+        reloadSections()
+    }
+
+    // endregion
+}
+
+/**
  * [EN] The Browser tab (docs/Examples.md): the core's container, with its address field. On a debug build the extras
  *      `url` and `origins` of the launch intent choose the first page and the origins that get the bridge.
- *      TODO (rule 4): a tap on the field edits it in place; the second-level page with recent and popular addresses as
- *      tag lists is not built yet.
+ *      Rule 4: a tap on the field does not edit it in place; it opens the second-level page ([CYLExampleAddressPage]),
+ *      and the address chosen or typed there is loaded here, by the core's own Go handling.
  * [CN] Browser 页（docs/Examples.md）：核心的容器及其地址栏。调试版中，启动 intent 的 `url` 与 `origins` 两个 extra 决定首个页面
- *      与可以使用桥的来源。TODO（规则 4）：目前点击地址栏为原地编辑；以标签列表展示最近与热门地址的二级页面尚未实现。
+ *      与可以使用桥的来源。规则 4：点击地址栏不再原地编辑，而是打开二级页面（[CYLExampleAddressPage]）；
+ *      在那里选择或输入的地址由核心自身的“前往”逻辑在此加载。
  */
 class CYLExampleBrowserFragment : CYLWebViewFragment() {
+    private var addressPage: CYLExampleAddressPage? = null
+
+    override fun onDestroyView() {
+        addressPage?.remove()
+        addressPage = null
+        super.onDestroyView()
+    }
+
     override fun createContainer(context: Context): CYLWebViewContainer = object : CYLWebViewContainer(context) {
+        // [EN] The field of this tab is the button that opens the second-level page (CYLSearchBarViewDelegate): it refuses
+        //      editing and reports the tap. Its back, forward and stop buttons are not part of the field and work as before.
+        // [CN] 本页的地址栏是打开二级页面的按钮（CYLSearchBarViewDelegate）：拒绝编辑并上报点击。
+        //      它的后退、前进与停止按钮不属于输入框，仍照常工作。
+        override fun searchBarViewShouldBeginEditing(searchBarView: CYLSearchBarView): Boolean = false
+
+        override fun searchBarViewDidTapWhileNotEditable(searchBarView: CYLSearchBarView) {
+            val page = addressPage ?: CYLExampleAddressPage(requireActivity()) { text ->
+                // [EN] The same path as Go in the field: scheme completion, the field's text, the load. [CN] 与在地址栏中按“前往”相同的路径：补全协议、更新地址栏文本、加载。
+                searchBarView.text = text
+                searchBarViewSearchButtonClicked(searchBarView)
+            }.also { addressPage = it }
+            page.show()
+        }
+
         override fun createBridgeConfig(): CYLJSBridgeConfig =
             MainActivity.testOrigins?.let { CYLJSBridgeConfig(it.split(",").toSet()) } ?: CYLJSBridgeConfig()
 
@@ -182,15 +315,18 @@ class CYLExampleBrowserFragment : CYLWebViewFragment() {
 /**
  * [EN] The Demos tab (rule 2): Example-Shared/catalog/cyl_webview_catalog.json as a tag list, one section per catalog
  *      section, folded after `foldRows` rows behind the tail control. A long press shows the subtitle; a tap opens the
- *      item's page in [CYLExampleDemoActivity]. TODO: the catalog's icons are SF Symbol names, not shown here.
+ *      item's page in [CYLExampleDemoActivity]. TODO: the catalog's icons are SF Symbol names, not shown here: the Android
+ *      libraries of CYLTabBarController and CollectionViewClassifyMenu ship no image under those names (searched at the
+ *      pinned commits, 2026-12-13; docs/Examples.md), and none is drawn or downloaded for the example.
  * [CN] Demos 页（规则 2）：把 Example-Shared/catalog/cyl_webview_catalog.json 展示为标签列表，目录的每个分组对应一个 section，
  *      超过 `foldRows` 行后折叠，末尾为展开控件。长按显示副标题；点击在 [CYLExampleDemoActivity] 中打开该项的页面。
- *      TODO：目录中的图标是 SF Symbol 名称，这里未显示。
+ *      TODO：目录中的图标是 SF Symbol 名称，这里未显示：CYLTabBarController 与 CollectionViewClassifyMenu 的 Android 库中
+ *      没有以这些名称提供的图片（2026-12-13 在固定提交上搜索；见 docs/Examples.md），示例也不自行绘制或下载。
  */
 class CYLExampleDemosFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
-        val catalog = JSONObject(context.assets.open("catalog/cyl_webview_catalog.json").bufferedReader().use { it.readText() })
+        val catalog = cylExampleCatalog(context)
         val sections = catalog.getJSONArray("sections")
         fun item(indexPath: CYLIndexPath): JSONObject = sections.getJSONObject(indexPath.section).getJSONArray("items").getJSONObject(indexPath.item)
         val list = cylExampleTagList(context).apply {
@@ -333,24 +469,91 @@ class CYLExampleSelfCheckFragment : CYLWebViewFragment() {
 }
 
 /**
- * [EN] The About tab: the app's version, the platform id and the origin rules in force (of the Browser tab), as tags.
- *      TODO: the search over the catalog titles (CYLSearchBarView) is not built yet.
- * [CN] About 页：以标签展示应用版本、平台标识与当前生效的来源规则（Browser 页的）。TODO：对目录标题的搜索（CYLSearchBarView）尚未实现。
+ * [EN] The About tab: a search field (CYLSearchBarView, rule 15) above one tag list that is the page. With an empty field
+ *      the list has the section About (the app's version, the platform id, the origin rules in force on the Browser tab)
+ *      and the section Catalog (every title of the shared catalog). While the person types, only the catalog titles that
+ *      contain the text (any case) are listed; with no match the list has no section and shows what the library shows
+ *      for an empty list. A long press shows the subtitle; a tap on a catalog title opens its page, as on the Demos tab.
+ * [CN] About 页：搜索框（CYLSearchBarView，规则 15）位于作为页面的标签列表上方。搜索框为空时，列表包含 About 分组
+ *      （应用版本、平台标识、Browser 页当前生效的来源规则）与 Catalog 分组（共用目录的全部标题）。输入时只列出包含该文本
+ *      （不区分大小写）的目录标题；没有匹配时列表没有分组，显示库对空列表的默认表现。长按显示副标题；
+ *      点击目录标题打开其页面，与 Demos 页相同。
  */
-class CYLExampleAboutFragment : Fragment() {
+class CYLExampleAboutFragment : Fragment(), CYLSearchBarViewDelegate, CYLMenuDataSource, CYLMenuDelegate {
+    // [EN] One tag: its title, the subtitle for the long press and, for a catalog title, its page. [CN] 一个标签：标题、长按显示的副标题，目录标题另有其页面。
+    private class Tag(val title: String, val subtitle: String?, val page: String? = null)
+
+    private var about: List<Tag> = emptyList()
+    private var catalog: List<Tag> = emptyList()
+    private var sections: List<Pair<String, List<Tag>>> = emptyList()
+    private lateinit var list: CYLTagListView
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         val origins = MainActivity.testOrigins?.split(",")?.toSet() ?: CYLJSBridgeConfig().allowedOriginRules
-        val list = cylExampleTagList(context).apply {
-            title = "About"
-            replaceTags(listOf(
-                CYLTag("version $version").apply { subtitle = "The version of the example app" },
-                CYLTag("platform android").apply { subtitle = "The platform id the demo module reports (deviceInfo)" },
-            ) + origins.map { CYLTag("origin $it").apply { subtitle = "allowedOriginRules: pages of this origin get the bridge" } })
+        about = listOf(
+            Tag("version $version", "The version of the example app"),
+            Tag("platform android", "The platform id the demo module reports (deviceInfo)"),
+        ) + origins.map { Tag("origin $it", "allowedOriginRules: pages of this origin get the bridge") }
+        val catalogSections = cylExampleCatalog(context).getJSONArray("sections")
+        catalog = (0 until catalogSections.length()).map { catalogSections.getJSONObject(it).getJSONArray("items") }
+            .flatMap { items -> (0 until items.length()).map { items.getJSONObject(it) } }
+            .map { Tag(it.getString("title"), it.optString("subtitle").takeIf { subtitle -> subtitle.isNotEmpty() }, it.getString("page")) }
+        // [EN] The list is the page: it takes the space under the field and scrolls by itself, so its background is the page's background.
+        // [CN] 列表即页面：占据搜索框下方的空间并自行滚动，列表的背景就是页面的背景。
+        list = cylExampleTagList(context).apply {
+            isScrollEnabled = true
+            menuDataSource = this@CYLExampleAboutFragment
+            menuDelegate = this@CYLExampleAboutFragment
         }
-        // [EN] The list is the page: it fills the tab and scrolls by itself, so its background is the page's background.
-        // [CN] 列表即页面：铺满整个标签页并自行滚动，列表的背景就是页面的背景。
-        return list.apply { isScrollEnabled = true }
+        showTags("")
+        // [EN] The field, in CYLSearchViewController's toolbar above the list, as the core's container places its address field.
+        // [CN] 搜索框放在列表上方 CYLSearchViewController 的工具栏中，与核心容器放置地址栏的方式相同。
+        val toolbar = CYLSearchNavigationBar(context)
+        CYLSearchBarView(context).apply {
+            applyPreset(CYLSearchBarPreset.NavigationField)
+            placeholder = "Search the catalog"
+            delegate = this@CYLExampleAboutFragment
+            embedInToolbar(toolbar)
+        }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
     }
+
+    private fun showTags(query: String) {
+        val text = query.trim()
+        sections = (if (text.isEmpty()) listOf("About" to about, "Catalog" to catalog)
+        else listOf("Catalog" to catalog.filter { it.title.contains(text, ignoreCase = true) })).filter { it.second.isNotEmpty() }
+        list.reloadMenuData()
+    }
+
+    private fun tag(indexPath: CYLIndexPath): Tag = sections[indexPath.section].second[indexPath.item]
+
+    // region CYLSearchBarViewDelegate
+
+    override fun searchBarViewTextDidChange(searchBarView: CYLSearchBarView, text: String) = showTags(text)
+
+    // [EN] The search button and the return key: the list already shows the matches. [CN] 搜索按钮与回车键：列表已显示匹配项。
+    override fun searchBarViewSearchButtonClicked(searchBarView: CYLSearchBarView) = searchBarView.hideKeyboard()
+
+    // endregion
+
+    // region CYLMenuDataSource, CYLMenuDelegate
+
+    override fun numberOfSectionsInMenu() = sections.size
+    override fun menuNumberOfItemsInSection(section: Int) = sections[section].second.size
+    override fun menuTitleForSection(section: Int): String = sections[section].first
+    override fun menuTitleForItemAtIndexPath(indexPath: CYLIndexPath): String = tag(indexPath).title
+    override fun menuSubtitleForItemAtIndexPath(indexPath: CYLIndexPath): String? = tag(indexPath).subtitle
+
+    override fun menuDidSelectItemAtIndexPath(menu: Any, indexPath: CYLIndexPath) {
+        val page = tag(indexPath).page ?: return
+        startActivity(Intent(requireContext(), CYLExampleDemoActivity::class.java).putExtra(CYLWebViewActivity.EXTRA_URL, "file:///android_asset/$page"))
+    }
+
+    // endregion
 }
