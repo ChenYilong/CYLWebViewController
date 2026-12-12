@@ -61,3 +61,34 @@ work on an example or a demo of any platform** (owner, 2026-12-12; [instructions
     the icon and the subtitle. The page itself runs unchanged (rule 7). (Reading of "check list": the self-check list;
     this session's, 2026-12-12.)
 
+## Every input box and every tag (added 2026-12-13, owner)
+
+- Prompt (verbatim, 2026-12-13): "UPDATE EXAMPLE TAG IN AGENT.MD, ALL INPUT BOX SHOULD REUSE CYLSEARCH , AND ALL TAGS SHOULD REUSE CVVM."
+- Reading (this session's, 2026-12-13): "AGENT.MD" is `AGENTS.md` (summary) with this file (full text); "CVVM" is CVCM,
+  CollectionViewClassifyMenu, as in the prompts above.
+- Skill: `cyl-example-address-field` (`.agents/skills`).
+
+15. **Every input box reuses CYLSearch.** In every example, demo and container of every platform, each native box the user
+    types into (the address field, a search over the catalog, a filter, a field for an event name or a parameter, any
+    later one) is CYLSearch's field (`CYLSearchBarView`; Mini Program: `cyl-search-bar`) with the preset that fits. Never a
+    platform text field (`EditText`, `TextField`, `TextInput`, `<input>` in a Mini Program page), never a system search bar,
+    never a field of your own. A style CYLSearch lacks is added in CYLSearch (rule 12), not worked around.
+16. **Every tag reuses the CVCM component.** Each tag-shaped item an example shows natively (the catalog, the check list,
+    recent and popular addresses, history, filters, states, any chip or pill) is a CollectionViewClassifyMenu tag in its tag
+    list. Never a chip of the platform, never a rounded label or button drawn by hand. A look CVCM lacks is added in CVCM (rule 6).
+17. **Outside these rules: the web page.** The shared self-check page (`Example-Shared/web/index.html`) is page content
+    and runs unchanged (rule 7); its own HTML `<input>` is what the `textInput` check tests. Check before a commit that
+    touches an example: search the example and the container sources for platform text fields and chips; each hit is
+    replaced or is a TODO row in [docs/Examples.md](../Examples.md) that names the missing library part.
+
+## Default look of the libraries (added 2026-12-13, owner)
+
+- Prompt (verbatim, 2026-12-13): "MAKE SURE TO USE DEFAULT LIQUIDGLASS STYPLE OF CVCM , IF THIS BUG STILL EXIST , YOU SHOULD FIX IN THE CORE OF CVCM TO MAKE SURE IT SHOWS RIGHT BY DEFAULT OF CVCM INSTEAD OF FIXING IT IN EXAMPLE"
+- Prompt (English): "Make sure to use the default Liquid Glass style of CVCM. If the bug still exists, fix it in the core of CVCM, so that
+  it shows right by CVCM's default, instead of fixing it in the example."
+
+18. **A tag list in an example uses CVCM's default style with its default Liquid Glass**, and sets nothing else of the
+    look (no header height, inset, spacing, font or colour of the example's own, and not another library's tag-list defaults).
+    **A look that is wrong with the defaults is a defect of CVCM: fix it in CVCM's core** (branch and pull request there, then pin
+    the commit, rule 5), never with a value set in the example. The same holds for CYLSearch's field and CYLTabBarController's bar.
+    What an example may decide is layout: where a list is, and whether it is the whole page.

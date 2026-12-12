@@ -1,0 +1,395 @@
+package com.cyl.webview
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import com.cyl.search.CYLSearchBarBackForwardButtonStyle
+import com.cyl.search.CYLSearchBarPreset
+import com.cyl.search.CYLSearchBarView
+import com.cyl.search.CYLSearchBarViewDelegate
+import com.cyl.search.CYLSearchNavigationBar
+import com.cyl.search.CYLSearchPageLoadCoordinator
+import com.cyl.search.CYLSearchURLCompletion
+
+/**
+ * [EN] The container of the core: one [CYLWebView] with the parts of docs/instructions/lifecycle.md. CYLSearchViewController
+ *      coordinates them ([pageLoadCoordinator], a [CYLSearchPageLoadCoordinator]): the container reports the page's events
+ *      to it and names no class of CYLTableViewPlaceHolder (this file is the only one of the core that needs the
+ *      libraries; the engine, the dispatcher and [CYLWebView] compile without):
+ *      - the address field: CYLSearchViewController's [CYLSearchBarView] in a toolbar above the page ([createAddressBar]),
+ *        with a stop button while a page loads;
+ *      - loading progress: CYLTableViewPlaceHolder's HUD as a thin bar along the top edge of the page ([onLoadProgressChanged]);
+ *      - a failed load of the main frame: CYLTableViewPlaceHolder's "page load failed" placeholder with the error, the
+ *        address and a Retry button ([onPageLoadFailed]);
+ *      - pull to refresh: CYLRefresh, started only by a drag that began at the top of the page; it reloads ([onPullToRefresh]);
+ *      - the lifecycle of the page: [pageLifecycle], kept with CYLDeallocBlockExecutor.
+ *      It is a plain object with a view ([createView]), so every host shows the same container: [CYLWebViewActivity] (a
+ *      whole screen) and [CYLWebViewFragment] (a page of a tab bar, or any other fragment host). Subclass it and register
+ *      modules in [onWebViewCreated]. The web view's `WebViewClient` and `WebChromeClient` are the container's: override
+ *      the `on…` methods here instead of replacing them. The host calls [destroy] when its view goes away.
+ * [CN] 核心的容器：一个 [CYLWebView]，加上 docs/instructions/lifecycle.md 规定的各部分。它们由 CYLSearchViewController 协调
+ *      （[pageLoadCoordinator]，即 [CYLSearchPageLoadCoordinator]）：容器只向它上报页面的各个时刻，不直接引用 CYLTableViewPlaceHolder 的类
+ *      （核心中只有本文件需要这些库；引擎、分发器与 [CYLWebView] 不依赖它们即可编译）：
+ *      - 地址栏：CYLSearchViewController 的 [CYLSearchBarView]，位于页面上方的工具栏中（[createAddressBar]），页面加载期间显示停止按钮；
+ *      - 加载进度：CYLTableViewPlaceHolder 的 HUD，以页面顶部的细进度条显示（[onLoadProgressChanged]）；
+ *      - 主 frame 加载失败：CYLTableViewPlaceHolder 的“页面加载失败”占位页，含错误信息、地址与“重试”按钮（[onPageLoadFailed]）；
+ *      - 下拉刷新：CYLRefresh，只有从页面顶部开始的拖动才会触发；触发后重新加载（[onPullToRefresh]）；
+ *      - 页面生命周期：[pageLifecycle]，由 CYLDeallocBlockExecutor 管理。
+ *      它是一个带视图（[createView]）的普通对象，因此各种宿主展示的是同一个容器：[CYLWebViewActivity]（整屏）与
+ *      [CYLWebViewFragment]（TabBar 的一个页面，或其他 Fragment 宿主）。继承后在 [onWebViewCreated] 中注册模块。WebView 的
+ *      `WebViewClient` 与 `WebChromeClient` 由容器持有：请重写这里的 `on…` 方法，不要替换它们。宿主在其视图销毁时调用 [destroy]。
+ */
+open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate {
+    lateinit var webView: CYLWebView
+        private set
+
+    /**
+     * [EN] The container's view: a vertical column with the toolbar of the address field and the page, which takes the
+     *      space that is left. A subclass may add its own views to it in [onWebViewCreated].
+     * [CN] 容器的视图：纵向排列，依次为地址栏所在的工具栏与网页区域（占据剩余空间）。子类可在 [onWebViewCreated] 中向其中添加自己的视图。
+     */
+    lateinit var contentView: LinearLayout
+        private set
+
+    /** [EN] The address field, or null when [createAddressBar] returned none. [CN] 地址栏；[createAddressBar] 返回 null 时为 null。 */
+    var addressBar: CYLSearchBarView? = null
+        private set
+
+    /**
+     * [EN] The lifecycle of the pages of [webView]. A module that keeps something for the page that is shown (a listener,
+     *      a timer, a pending answer) registers its release here: `pageLifecycle.addPageCleanup { … }`.
+     * [CN] [webView] 中各页面的生命周期。模块若为当前页面保留了内容（监听器、定时器、待应答的回调），在此注册其释放动作：
+     *      `pageLifecycle.addPageCleanup { … }`。
+     */
+    val pageLifecycle = CYLWebViewPageLifecycle()
+
+    /** [EN] True after [createView]. [CN] 调用 [createView] 之后为 true。 */
+    val isViewCreated: Boolean get() = ::contentView.isInitialized
+
+    /**
+     * [EN] CYLSearchViewController's coordinator of the page load, available after [createView]: it drives the address field
+     *      (text, stop button, back and forward buttons), the progress bar, the error page and pull to refresh from the
+     *      events the container reports. Change the look through it (`progressHUD`), read the load through its `state`.
+     * [CN] CYLSearchViewController 的页面加载协调器，[createView] 之后可用：它根据容器上报的事件驱动地址栏（文本、停止按钮、
+     *      前进后退按钮）、进度条、错误页与下拉刷新。可通过它调整外观（`progressHUD`），通过其 `state` 读取加载状态。
+     */
+    lateinit var pageLoadCoordinator: CYLSearchPageLoadCoordinator
+        private set
+
+    private lateinit var pageContainer: FrameLayout
+
+    // [EN] True from a tap on the stop button until the next load starts (see searchBarViewStopButtonClicked).
+    // [CN] 从点击停止按钮起，到下一次加载开始为止为 true（见 searchBarViewStopButtonClicked）。
+    private var loadWasStopped = false
+
+    /**
+     * [EN] Builds the web view and the container's view, then calls [onWebViewCreated]. Call it once; the host shows the
+     *      view it returns ([contentView]).
+     * [CN] 创建 WebView 与容器的视图，然后调用 [onWebViewCreated]。只调用一次；宿主展示返回的视图（[contentView]）。
+     */
+    fun createView(): LinearLayout {
+        check(!isViewCreated) { "createView() was already called" }
+        webView = CYLWebView(context, null, createBridgeConfig())
+        webView.webViewClient = object : CYLWebViewClient() {
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                this@CYLWebViewContainer.onPageStarted(url)
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                super.onPageFinished(view, url)
+                this@CYLWebViewContainer.onPageFinished(url)
+            }
+
+            // [EN] Called for every committed navigation, also after a redirect and for Back. [CN] 每次导航提交时调用，包括重定向之后与后退。
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                onAddressChanged(url)
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                super.onReceivedError(view, request, error)
+                if (request.isForMainFrame) onPageLoadFailed(request.url?.toString(), error.description?.toString())
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (request.isForMainFrame) onPageLoadFailed(request.url?.toString(), "HTTP " + errorResponse.statusCode)
+            }
+        }
+        webView.webChromeClient = object : CYLWebChromeClient() {
+            override fun onProgressChanged(view: WebView, newProgress: Int) = onLoadProgressChanged(newProgress)
+
+            override fun onReceivedTitle(view: WebView, title: String?) = this@CYLWebViewContainer.onReceivedTitle(title)
+        }
+        pageContainer = FrameLayout(context).apply {
+            addView(webView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        contentView = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(pageContainer, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        addressBar = createAddressBar()?.also {
+            it.delegate = addressBarDelegate
+            embedAddressBar(it)
+        }
+        // [EN] CYLSearchViewController coordinates the rest: the field's text and stop button, the progress bar at the top edge
+        //      (CYLTableViewPlaceHolder's HUD), the error page with Retry (its PageLoadFailed placeholder) and pull to refresh
+        //      (its CYLRefresh with CYLRefreshTriggerMode.OnEdge: only a drag that started with the page at its top becomes a
+        //      pull). Setting refreshHandler moves the web view into the refresh layout, so the web view has its parent first.
+        // [CN] 其余部分由 CYLSearchViewController 协调：地址栏的文本与停止按钮、顶部的进度条（CYLTableViewPlaceHolder 的 HUD）、
+        //      带“重试”的错误页（其 PageLoadFailed 占位页）以及下拉刷新（其 CYLRefresh，使用 CYLRefreshTriggerMode.OnEdge：
+        //      只有开始时页面位于顶部的拖动才会成为下拉）。设置 refreshHandler 会把 WebView 移入刷新布局，因此须先让 WebView 有父视图。
+        pageLoadCoordinator = CYLSearchPageLoadCoordinator(pageContainer, webView, addressBar).apply {
+            retryHandler = {
+                loadWasStopped = false
+                onRetryLoad()
+            }
+            refreshHandler = {
+                loadWasStopped = false
+                onPullToRefresh()
+            }
+        }
+        // [EN] The page has the focus at the start, not the address field (outside touch mode the first focusable view would take it).
+        // [CN] 启动时焦点在网页上，而不是地址栏（非触摸模式下，第一个可获得焦点的视图会取得焦点）。
+        webView.requestFocus()
+        registerEngineCleanup()
+        onWebViewCreated(webView)
+        return contentView
+    }
+
+    /**
+     * [EN] Goes back in the page's history. Returns false when there is no page to go back to (the host then leaves).
+     * [CN] 在网页历史中后退。没有可后退的页面时返回 false（由宿主决定离开）。
+     */
+    fun goBack(): Boolean {
+        if (!isViewCreated || !webView.canGoBack()) return false
+        loadWasStopped = false
+        webView.goBack()
+        return true
+    }
+
+    /**
+     * [EN] The host's view goes away: the cleanups of the current page run, the web view is destroyed. Call it once.
+     * [CN] 宿主的视图销毁：执行当前页面的清理动作并销毁 WebView。只调用一次。
+     */
+    fun destroy() {
+        pageLifecycle.destroy()
+        if (!isViewCreated) return
+        pageLoadCoordinator.pageLeft()
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.destroy()
+    }
+
+    /**
+     * [EN] The settings of the bridge, asked for once, before the web view is created. Override it to name the origins that get the bridge.
+     * [CN] 桥的设置，在创建 WebView 之前取一次。重写它以指定可以使用桥的来源。
+     */
+    protected open fun createBridgeConfig(): CYLJSBridgeConfig = CYLJSBridgeConfig()
+
+    /** [EN] Register modules and change settings here, before the page loads. [CN] 在此注册模块、修改设置（页面加载之前）。 */
+    protected open fun onWebViewCreated(webView: CYLWebView) {}
+
+    /** [EN] The page's title changed (`WebChromeClient.onReceivedTitle`). Nothing by default. [CN] 网页标题变化（`WebChromeClient.onReceivedTitle`）。默认不处理。 */
+    protected open fun onReceivedTitle(title: String?) {}
+
+    /** [EN] The delegate given to the address field: the container. [CN] 交给地址栏的 delegate：容器自身。 */
+    protected open val addressBarDelegate: CYLSearchBarViewDelegate get() = this
+
+    /**
+     * [EN] Puts the address field into the container: by default into a toolbar of CYLSearchViewController
+     *      ([CYLSearchNavigationBar]) added at the top of [contentView].
+     * [CN] 把地址栏放入容器：默认放进 CYLSearchViewController 的工具栏（[CYLSearchNavigationBar]），该工具栏添加在 [contentView] 顶部。
+     */
+    protected open fun embedAddressBar(addressBar: CYLSearchBarView) {
+        val toolbar = CYLSearchNavigationBar(context)
+        contentView.addView(toolbar, 0, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addressBar.embedInToolbar(toolbar)
+    }
+
+    // region [EN] Address field (docs/instructions/examples.md, rules 10 to 13) [CN] 地址栏（docs/instructions/examples.md 规则 10 至 13）
+
+    /**
+     * [EN] Creates the address field, asked for once. The default is a [CYLSearchBarView] with the navigation preset and
+     *      CYLSearchViewController's URL field input (`applyURLFieldInput()`: the URL keyboard, no capitalisation, no
+     *      correction, Go as the return key, Cancel while editing, the whole text selected on focus). Override it to change the field (`super.createAddressBar()?.apply { … }`) or return null
+     *      for a page without one. [addressBarDelegate] is its delegate.
+     * [CN] 创建地址栏，只调用一次。默认是 [CYLSearchBarView]：导航栏预设，加上 CYLSearchViewController 的 URL 输入设置
+     *      （`applyURLFieldInput()`：URL 键盘、不自动大写、不自动纠错、回车键为“前往”、编辑时显示取消、获得焦点时全选）。重写它可修改地址栏（`super.createAddressBar()?.apply { … }`），返回 null 则不显示。
+     *      它的 delegate 是 [addressBarDelegate]。
+     */
+    protected open fun createAddressBar(): CYLSearchBarView? = CYLSearchBarView(context).apply {
+        applyPreset(CYLSearchBarPreset.NavigationField)
+        applyURLFieldInput()
+        // [EN] Back before the field and forward after it, enabled from the web view's history (updateBackForwardButtons).
+        // [CN] 后退按钮在地址栏之前、前进按钮在其之后，根据 web view 的历史启用（updateBackForwardButtons）。
+        showsBackForwardButtons = true
+        backForwardButtonStyle = backForwardButtonStyle()
+    }
+
+    /**
+     * [EN] The look of the back and forward buttons: `Flat` (a solid circle) or `LiquidGlass` (translucent). Override it to
+     *      switch the look, or set `addressBar.backForwardButtonStyle` at any time.
+     * [CN] 前进后退按钮的外观：`Flat`（实心圆）或 `LiquidGlass`（半透明）。重写它以切换外观，也可随时设置
+     *      `addressBar.backForwardButtonStyle`。
+     */
+    protected open fun backForwardButtonStyle(): CYLSearchBarBackForwardButtonStyle = CYLSearchBarBackForwardButtonStyle.Flat
+
+    /**
+     * [EN] Enables the back and forward buttons from the history of the web view (`canGoBack`, `canGoForward`).
+     * [CN] 根据 web view 的历史（`canGoBack`、`canGoForward`）启用前进后退按钮。
+     */
+    protected open fun updateBackForwardButtons() {
+        pageLoadCoordinator.historyChanged(webView.canGoBack(), webView.canGoForward())
+    }
+
+    // [EN] The buttons of the bar go through the history of the web view. [CN] 地址栏的按钮在 web view 的历史中前进后退。
+    override fun searchBarViewBackButtonClicked(searchBarView: CYLSearchBarView) {
+        goBack()
+    }
+
+    override fun searchBarViewForwardButtonClicked(searchBarView: CYLSearchBarView) {
+        if (!webView.canGoForward()) return
+        loadWasStopped = false
+        webView.goForward()
+    }
+
+    // [EN] The stop button the field shows while a page loads. Kept in the container, because the coordinator has no "stopped"
+    //      event (docs/Lifecycle.md, gaps). Seen on the emulator (WebView 145) for a load stopped before its response was
+    //      committed: the WebView reports onPageFinished with the address that never loaded, and then one more progress below
+    //      100, which the coordinator reads as a new load (the stop button stayed). So the container ends the loading state
+    //      itself, drops the progress reports until the next load, and puts the address of the page that is still shown back.
+    // [CN] 页面加载期间地址栏显示的停止按钮。保留在容器中处理，因为协调器没有“已停止”事件（见 docs/Lifecycle.md 的缺口）。
+    //      在模拟器（WebView 145）上看到：停止一个响应尚未提交的加载时，WebView 会以从未加载成功的地址上报 onPageFinished，
+    //      随后还会再上报一次小于 100 的进度，协调器把它当作新的加载（停止按钮一直显示）。因此由容器自行结束加载状态，
+    //      在下一次加载之前丢弃进度上报，并把地址栏恢复为仍在显示的页面的地址。
+    override fun searchBarViewStopButtonClicked(searchBarView: CYLSearchBarView) {
+        webView.stopLoading()
+        loadWasStopped = true
+        pageLoadCoordinator.pageFinished(webView.url)
+    }
+
+    /**
+     * [EN] Turns what the user typed into the address to load. The default is CYLSearchViewController's scheme completion
+     *      (`CYLSearchURLCompletion.completedURL`): a text without a scheme gets http for `localhost` and IP literals
+     *      (127.0.0.1, 10.0.2.2), https otherwise. Override it for another rule (a search for a text that is no address).
+     * [CN] 把用户输入的文本变为要加载的地址。默认使用 CYLSearchViewController 的协议补全（`CYLSearchURLCompletion.completedURL`）：
+     *      没有协议的文本，`localhost` 与 IP 字面量（127.0.0.1、10.0.2.2）补 http，其余补 https。
+     *      需要其他规则时重写它（例如把不是地址的文本变为搜索）。
+     */
+    protected open fun addressForInput(text: String): String = CYLSearchURLCompletion.completedURL(text)
+
+    /**
+     * [EN] The address of the page changed (a navigation was committed, also after a redirect and for Back): the field
+     *      shows it, unless the user is typing.
+     * [CN] 页面地址发生变化（导航已提交，包括重定向之后与后退）：地址栏显示新地址，用户正在输入时除外。
+     */
+    protected open fun onAddressChanged(url: String?) {
+        pageLifecycle.addressChanged(url)
+        pageLoadCoordinator.addressChanged(url)
+        updateBackForwardButtons()
+    }
+
+    // [EN] Go (the return key) and the search button: load the text. [CN] “前往”（回车键）与搜索按钮：加载输入的文本。
+    override fun searchBarViewSearchButtonClicked(searchBarView: CYLSearchBarView) {
+        val text = searchBarView.text.orEmpty().trim()
+        if (text.isEmpty()) return
+        val address = addressForInput(text)
+        searchBarView.hideKeyboard()
+        searchBarView.text = address
+        loadWasStopped = false
+        webView.loadUrl(address)
+    }
+
+    // [EN] Cancel, or leaving the field in any other way, puts the address of the current page back.
+    // [CN] 点击取消或以其他方式离开输入框时，恢复当前页面的地址。
+    override fun searchBarViewCancelButtonClicked(searchBarView: CYLSearchBarView) {
+        searchBarView.text = webView.url
+    }
+
+    override fun searchBarViewDidEndEditing(searchBarView: CYLSearchBarView) {
+        searchBarView.text = webView.url
+    }
+
+    // endregion
+
+    // region [EN] Load lifecycle (docs/instructions/lifecycle.md) [CN] 加载生命周期（docs/instructions/lifecycle.md）
+
+    /**
+     * [EN] A page starts to load (`WebViewClient.onPageStarted`; a reload too). The page before it is gone: its cleanups
+     *      run ([pageLifecycle]); the coordinator removes an error page, shows the progress bar and the field's stop button.
+     * [CN] 页面开始加载（`WebViewClient.onPageStarted`；刷新也是）。上一个页面已离开：执行其清理动作（[pageLifecycle]）；
+     *      协调器移除错误页、显示进度条与地址栏的停止按钮。
+     */
+    protected open fun onPageStarted(url: String?) {
+        loadWasStopped = false
+        pageLifecycle.pageStarted(url)
+        registerEngineCleanup()
+        pageLoadCoordinator.pageStarted(url)
+        // [EN] The field shows the address that loads; a load that fails never reaches doUpdateVisitedHistory.
+        // [CN] 地址栏显示正在加载的地址；加载失败时不会走到 doUpdateVisitedHistory。
+        onAddressChanged(url)
+    }
+
+    /**
+     * [EN] The load ended (`WebViewClient.onPageFinished`; it is also called after a failed load): the progress bar, the
+     *      refresh indicator and the field's stop button go away.
+     * [CN] 加载结束（`WebViewClient.onPageFinished`；加载失败之后也会调用）：隐藏进度条、刷新指示与地址栏的停止按钮。
+     */
+    protected open fun onPageFinished(url: String?) {
+        pageLifecycle.pageFinished(url)
+        pageLoadCoordinator.pageFinished(url)
+        // [EN] After a stop, [url] can be the address that never loaded: the field shows the page that is still there.
+        // [CN] 停止之后，[url] 可能是从未加载成功的地址：地址栏显示仍在的页面的地址。
+        if (loadWasStopped) pageLoadCoordinator.addressChanged(webView.url)
+    }
+
+    /**
+     * [EN] The load progress, 0 to 100 (`WebChromeClient.onProgressChanged`): shown as the thin bar of
+     *      CYLTableViewPlaceHolder's HUD along the top edge while a page loads; not during a pull to refresh, which has its
+     *      own indicator.
+     * [CN] 加载进度，0 到 100（`WebChromeClient.onProgressChanged`）：页面加载期间以 CYLTableViewPlaceHolder 的 HUD 顶部细进度条显示；
+     *      下拉刷新期间不显示（它有自己的指示）。
+     */
+    protected open fun onLoadProgressChanged(progress: Int) {
+        if (loadWasStopped) return
+        pageLoadCoordinator.progressChanged(progress / 100f)
+    }
+
+    /**
+     * [EN] The main frame could not be loaded (`onReceivedError`, or `onReceivedHttpError` with a status of 400 or
+     *      more): CYLTableViewPlaceHolder's "page load failed" placeholder covers the page, with [description] and [url];
+     *      its Retry button calls [onRetryLoad].
+     * [CN] 主 frame 加载失败（`onReceivedError`，或状态码不小于 400 的 `onReceivedHttpError`）：用 CYLTableViewPlaceHolder 的
+     *      “页面加载失败”占位页盖住网页，显示 [description] 与 [url]；其“重试”按钮调用 [onRetryLoad]。
+     */
+    protected open fun onPageLoadFailed(url: String?, description: String?) {
+        pageLifecycle.pageFailed(url, description)
+        pageLoadCoordinator.pageFailed(url, description)
+    }
+
+    /** [EN] Retry on the error page: loads the failed address again. [CN] 错误页上的“重试”：重新加载失败的地址。 */
+    protected open fun onRetryLoad() = webView.reload()
+
+    /** [EN] The user pulled the page down at its top: reloads it. [CN] 用户在页面顶部下拉：重新加载。 */
+    protected open fun onPullToRefresh() = webView.reload()
+
+    // endregion
+
+    // [EN] What the engine keeps for a page is released with that page, through CYLDeallocBlockExecutor. [CN] 引擎为页面保留的内容随该页面一起释放，经由 CYLDeallocBlockExecutor。
+    private fun registerEngineCleanup() {
+        pageLifecycle.addPageCleanup(ENGINE_CLEANUP_KEY) { webView.engine.releasePageResources() }
+    }
+
+    private companion object {
+        const val ENGINE_CLEANUP_KEY = "com.cyl.webview.engine"
+    }
+}

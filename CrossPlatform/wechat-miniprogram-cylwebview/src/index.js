@@ -7,6 +7,8 @@ const { CYLJSBridgeModuleRegister } = require('./cyl-web-view/cyl_jsbridge_modul
 const { CYLJSBridgeMessageDispatcher } = require('./cyl-web-view/cyl_jsbridge_message_dispatcher')
 const { CYLJSBridgeEngine } = require('./cyl-web-view/cyl_jsbridge_engine')
 const { cylEncodeHash, cylDecodeHash, cylStripHash } = require('./cyl-web-view/cyl_jsbridge_hash')
+const { cylAddressForInput, cylAddressOfPage } = require('./core/cyl_web_address')
+const { CYLWebAddressHistory, CYLWebAddressMemoryCache } = require('./core/cyl_web_address_history')
 
 module.exports = {
   CYLJSBridgeModuleRegister,
@@ -15,4 +17,8 @@ module.exports = {
   cylEncodeHash,
   cylDecodeHash,
   cylStripHash,
+  cylAddressForInput,
+  cylAddressOfPage,
+  CYLWebAddressHistory,
+  CYLWebAddressMemoryCache,
 }

@@ -1,4 +1,5 @@
 {
+  "exclude": ["**/node_modules", "lib", "example/vendor"],
   "compilerOptions": {
     "rootDir": ".",
     "paths": {
@@ -8,6 +9,7 @@
     "allowUnusedLabels": false,
     "customConditions": [
       "react-native-cylwebview-source",
+      "react-native-cyl-tag-list-source",
       "react-native-strict-api"
     ],
     "esModuleInterop": true,

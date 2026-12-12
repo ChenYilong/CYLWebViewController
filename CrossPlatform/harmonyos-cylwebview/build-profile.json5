@@ -41,6 +41,34 @@
     {
       "name": "cylwebview",
       "srcPath": "./cylwebview"
+    },
+    {
+      "name": "cylsearch",
+      "srcPath": "./vendor/CYLSearchViewController/cylsearch"
+    },
+    {
+      "name": "cylplaceholder",
+      "srcPath": "./vendor/CYLSearchViewController/vendor/cylplaceholder"
+    },
+    {
+      "name": "classifymenu",
+      "srcPath": "./vendor/CYLSearchViewController/vendor/classifymenu"
+    },
+    {
+      "name": "cylbadge",
+      "srcPath": "./vendor/CYLSearchViewController/vendor/cylbadge"
+    },
+    {
+      "name": "cylutils",
+      "srcPath": "./vendor/CYLSearchViewController/vendor/cylutils"
+    },
+    {
+      "name": "cylanimateditem",
+      "srcPath": "./vendor/CYLSearchViewController/vendor/cylanimateditem"
+    },
+    {
+      "name": "cyldeallocblockexecutor",
+      "srcPath": "./vendor/CYLSearchViewController/vendor/cyldeallocblockexecutor"
     }
   ]
 }

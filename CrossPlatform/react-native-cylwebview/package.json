@@ -34,7 +34,7 @@
     "clean": "del-cli android/build example/android/build example/android/app/build lib",
     "prepare": "bob build",
     "typecheck": "tsc",
-    "test": "node --test --experimental-strip-types src/__tests__/CYLJSBridgeMessageDispatcher.test.mjs"
+    "test": "node --test --experimental-strip-types src/__tests__/CYLJSBridgeMessageDispatcher.test.mjs src/__tests__/CYLWebViewLoadState.test.mjs"
   },
   "keywords": [
     "react-native",

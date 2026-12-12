@@ -1,10 +1,18 @@
 package com.cylwebview
 
+import android.content.Context
+import android.util.TypedValue
+import android.view.ContextThemeWrapper
+import android.view.View
+import android.widget.FrameLayout
+import com.cyl.refresh.layout.CYLRefreshLayout
+import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeMessageDispatcher
 import com.cyl.webview.CYLJSBridgeMethod
 import com.cyl.webview.CYLJSBridgeModule
 import com.cyl.webview.CYLJSBridgeResponseCallback
 import com.cyl.webview.CYLWebView
+import com.cyl.webview.CYLWebViewContainer
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil
@@ -16,13 +24,61 @@ import org.json.JSONObject
 import java.util.concurrent.Executor
 
 /**
- * [EN] The Fabric view of `cyl-web-view-controller-react-native` on Android: the core's [CYLWebView] with React Native
- *      events. The core routes every message of the page; the modules registered in JavaScript appear in its register
- *      as [CylwebviewJSModule], whose methods forward the call to JavaScript (`onBridgeMessage`).
- * [CN] `cyl-web-view-controller-react-native` 在 Android 上的 Fabric 视图：核心的 [CYLWebView] 加上 React Native 事件。页面的所有消息
+ * [EN] The Fabric view of `cyl-web-view-controller-react-native` on Android: the core's container ([CYLWebViewContainer]:
+ *      its [CYLWebView] with the address field, the progress HUD, the error page, pull to refresh and the page lifecycle
+ *      of docs/instructions/lifecycle.md) with React Native events. The core routes every message of the page; the
+ *      modules registered in JavaScript appear in its register as [CylwebviewJSModule], whose methods forward the call
+ *      to JavaScript (`onBridgeMessage`).
+ * [CN] `cyl-web-view-controller-react-native` 在 Android 上的 Fabric 视图：核心的容器（[CYLWebViewContainer]：[CYLWebView] 加上
+ *      docs/instructions/lifecycle.md 规定的地址栏、进度 HUD、错误页、下拉刷新与页面生命周期）加上 React Native 事件。页面的所有消息
  *      仍由核心分发；JavaScript 中注册的模块以 [CylwebviewJSModule] 出现在核心的注册表中，其方法把调用转发给 JavaScript（`onBridgeMessage`）。
  */
-class CylwebviewView(private val reactContext: ThemedReactContext) : CYLWebView(reactContext, null, CYLWebViewHost.config) {
+class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout(reactContext) {
+  // [EN] The container of this view: its hooks become the events `onAddressChange` and `onLoadStateChange`.
+  // [CN] 本视图的容器：其钩子即事件 `onAddressChange` 与 `onLoadStateChange`。
+  private inner class Container(context: Context) : CYLWebViewContainer(context) {
+    override fun createBridgeConfig() = CYLWebViewHost.config
+
+    override fun onWebViewCreated(webView: CYLWebView) {
+      CYLWebViewHost.onWebViewCreated?.invoke(webView)
+    }
+
+    override fun onAddressChanged(url: String?) {
+      super.onAddressChanged(url)
+      dispatch(AddressChangeEvent(surfaceId(), id, url.orEmpty()))
+    }
+
+    override fun onPageStarted(url: String?) {
+      super.onPageStarted(url)
+      sendLoadState("started", url = url)
+    }
+
+    override fun onLoadProgressChanged(progress: Int) {
+      super.onLoadProgressChanged(progress)
+      sendLoadState("progress", progress = progress)
+    }
+
+    override fun onPageFinished(url: String?) {
+      super.onPageFinished(url)
+      sendLoadState("finished", url = url)
+    }
+
+    override fun onPageLoadFailed(url: String?, description: String?) {
+      super.onPageLoadFailed(url, description)
+      sendLoadState("failed", url = url, description = description)
+    }
+
+    private fun sendLoadState(state: String, url: String? = null, progress: Int = 0, description: String? = null) {
+      dispatch(LoadStateChangeEvent(surfaceId(), id, state, url.orEmpty(), progress, description.orEmpty()))
+    }
+  }
+
+  private val container = Container(appCompatContext(reactContext))
+
+  /** [EN] The core's web view inside the container. [CN] 容器中的核心 WebView。 */
+  val webView: CYLWebView get() = container.webView
+  private val engine: CYLJSBridgeEngine get() = webView.engine
+
   // [EN] The callbacks of the calls forwarded to JavaScript, by the token sent with them. [CN] 已转发给 JavaScript 的调用的回调，按随调用发出的令牌索引。
   private val pendingCallbacks = HashMap<String, CYLJSBridgeResponseCallback>()
   private val answerTimeouts = HashMap<String, Runnable>()
@@ -32,7 +88,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : CYLWebView(
   private var loadedSource: List<String?>? = null
 
   init {
-    CYLWebViewHost.onWebViewCreated?.invoke(this)
+    addView(container.createView(), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     val hostCallback = engine.bridgeReadyCallback
     engine.bridgeReadyCallback = {
       hostCallback?.invoke(it)
@@ -59,10 +115,52 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : CYLWebView(
     loadedSource = value
     val (uri, html, baseUrl) = value ?: return
     if (html != null) {
-      loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
+      webView.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
     } else if (!uri.isNullOrEmpty()) {
-      loadUrl(uri)
+      webView.loadUrl(uri)
     }
+  }
+
+  /** [EN] The command `loadUrl`. [CN] 命令 `loadUrl`。 */
+  fun loadUrl(url: String) = webView.loadUrl(url)
+
+  /**
+   * [EN] The prop `addressBarVisible`. The field sits in a toolbar of its own at the top of the container
+   *      (`CYLWebViewContainer.embedAddressBar`): hiding the toolbar gives its height to the page.
+   * [CN] 属性 `addressBarVisible`。地址栏位于容器顶部它自己的工具栏中（`CYLWebViewContainer.embedAddressBar`）：隐藏该工具栏后其高度归网页。
+   */
+  fun applyAddressBarVisible(visible: Boolean) {
+    (container.addressBar?.parent as? View)?.visibility = if (visible) View.VISIBLE else View.GONE
+  }
+
+  /**
+   * [EN] The prop `refreshEnabled`: `CYLSearchView.setRefreshHandler` (called by the container) put the web view into a `CYLRefreshLayout`.
+   * [CN] 属性 `refreshEnabled`：容器调用的 `CYLSearchView.setRefreshHandler` 已把 WebView 放入 `CYLRefreshLayout`。
+   */
+  fun applyRefreshEnabled(enabled: Boolean) {
+    (webView.parent as? CYLRefreshLayout)?.setEnableRefresh(enabled)
+  }
+
+  // [EN] React Native lays out its own views only, and a requestLayout of a native child stops here: the container's
+  //      views (the toolbar, the HUD, the error page, the refresh header) are measured and laid out whenever one asks
+  //      (CollectionViewClassifyMenu's React Native view does the same for its native list).
+  // [CN] React Native 只布局它自己的视图，原生子视图的 requestLayout 到这里为止：容器中的视图（工具栏、HUD、错误页、刷新头）
+  //      一旦请求布局，就在此测量并布局（CollectionViewClassifyMenu 的 React Native 视图对其原生列表做法相同）。
+  private val measureAndLayout = Runnable {
+    measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+    layout(left, top, right, bottom)
+  }
+
+  override fun requestLayout() {
+    super.requestLayout()
+    // [EN] The first call comes from the constructor of View, before this property exists. [CN] 第一次调用来自 View 的构造函数，此时该属性尚未初始化。
+    @Suppress("SENSELESS_COMPARISON")
+    if (measureAndLayout != null) post(measureAndLayout)
+  }
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    super.onSizeChanged(w, h, oldw, oldh)
+    post(measureAndLayout)
   }
 
   /**
@@ -139,7 +237,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : CYLWebView(
   /** [EN] The view is dropped by React Native. [CN] 视图被 React Native 回收。 */
   fun drop() {
     clearPending()
-    destroy()
+    container.destroy()
   }
 
   // [EN] JSON text of an object; anything else ("null", an array) is null, as the core carries objects only. [CN] 对象的 JSON 文本；其他（"null"、数组）为 null，核心只传递对象。
@@ -180,6 +278,42 @@ class BridgeMessageEvent(surfaceId: Int, viewId: Int, private val message: Strin
   override fun canCoalesce() = false
   override fun getEventData(): WritableMap = Arguments.createMap().apply { putString("message", message) }
 }
+
+/** [EN] The event `onAddressChange`: `url` is "" when there is none. [CN] 事件 `onAddressChange`：没有地址时 `url` 为 ""。 */
+class AddressChangeEvent(surfaceId: Int, viewId: Int, private val url: String) : Event<AddressChangeEvent>(surfaceId, viewId) {
+  override fun getEventName() = "topAddressChange"
+  override fun getEventData(): WritableMap = Arguments.createMap().apply { putString("url", url) }
+}
+
+/**
+ * [EN] The event `onLoadStateChange`: `state` is "started", "progress", "finished" or "failed"; a text that does not apply is "", `progress` is 0 to 100.
+ * [CN] 事件 `onLoadStateChange`：`state` 为 "started"、"progress"、"finished" 或 "failed"；不适用的文本为 ""，`progress` 为 0 到 100。
+ */
+class LoadStateChangeEvent(
+  surfaceId: Int,
+  viewId: Int,
+  private val state: String,
+  private val url: String,
+  private val progress: Int,
+  private val description: String,
+) : Event<LoadStateChangeEvent>(surfaceId, viewId) {
+  override fun getEventName() = "topLoadStateChange"
+
+  // [EN] Every step must arrive ("started" and "failed" are not replaced by a later "finished"). [CN] 每一步都必须送达（"started" 与 "failed" 不会被之后的 "finished" 取代）。
+  override fun canCoalesce() = false
+  override fun getEventData(): WritableMap = Arguments.createMap().apply {
+    putString("state", state)
+    putString("url", url)
+    putInt("progress", progress)
+    putString("description", description)
+  }
+}
+
+// [EN] The container's address field, HUD and error page are AppCompat views: a host whose theme is not an AppCompat theme gets one (DayNight follows the system setting).
+// [CN] 容器的地址栏、HUD 与错误页是 AppCompat 视图：宿主主题不是 AppCompat 主题时在此补上（DayNight 跟随系统设置）。
+private fun appCompatContext(context: Context): Context =
+  if (context.theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, TypedValue(), true)) context
+  else ContextThemeWrapper(context, androidx.appcompat.R.style.Theme_AppCompat_DayNight_NoActionBar)
 
 class BridgeReadyEvent(surfaceId: Int, viewId: Int) : Event<BridgeReadyEvent>(surfaceId, viewId) {
   override fun getEventName() = "topBridgeReady"

@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><script src="/ajaxhook.js"></script><script>
+var R = {}, errors = [];
+window.onerror = function (m) { errors.push(String(m)); };
+var hooks = [];
+var p1 = ah.proxy({
+  onFilter: function (c) { return c.url.indexOf('bypass') === -1; },
+  onRequest: function (c, h) { hooks.push('req ' + c.url); try { R.configJson = JSON.parse(JSON.stringify(c)).url; } catch (e) { R.configJson = 'THROW ' + e.message; } h.next(c); },
+  onResponse: function (r, h) { hooks.push('res ' + r.config.url + ' ' + r.status); if (r.config.url === '/ok') r.response += ' world'; h.next(r); },
+  onError: function (e, h) { hooks.push('err ' + e.type + ' ' + (e.error && e.error.type)); h.next(); }
+});
+var Origin = p1.originXhr;
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function run(url, setup) { return new Promise(function (resolve) { var x = new XMLHttpRequest(); x.open('GET', url); var log = []; setup(x, log); x.send(); setTimeout(function () { resolve(log); }, 1200); }); }
+(async function () {
+  R.version = ah.version;
+  R.a = await run('/ok', function (x, log) { x.onload = function (e) { log.push(x.status + ' ' + x.responseText + ' ' + (e.target === x)); }; });
+  R.b = await run('http://127.0.0.1:1/refused', function (x, log) { x.onreadystatechange = function () { log.push(x.readyState + ':' + x.status); }; });
+  R.c = await run('http://127.0.0.1:1/refused2', function (x, log) { var gone = function () { log.push('removed'); }; x.addEventListener('error', gone); x.addEventListener('error', function (e) { log.push(e.type); }); x.addEventListener('loadend', function (e) { log.push(e.type); }); x.removeEventListener('error', gone); });
+  var keep; R.d = await run('/ok', function (x, log) { keep = x; x.onload = function () { try { JSON.stringify({request: x}); log.push('stringify ok'); } catch (e) { log.push('THROW ' + e.message); } }; });
+  R.e = await run('/ok?bypass', function (x, log) { x.onload = function () { log.push(x.responseText); }; });
+  R.f = await new Promise(function (resolve) { var x = new XMLHttpRequest(); x.open('GET', '/slow'); x.onabort = function () {}; x.onload = function () {}; x.send(); setTimeout(function () { x.onabort = x.onload = null; try { x.abort(); resolve('abort ok'); } catch (e) { resolve('THROW ' + e.message); } }, 200); });
+  R.g = await new Promise(function (resolve) { var log = []; keep.withCredentials = true; keep.open('GET', '/json'); log.push('rs ' + keep.readyState); keep.onload = function () { log.push(keep.responseText); }; try { keep.send(); } catch (e) { log.push('THROW ' + e.message); } setTimeout(function () { resolve(log); }, 800); });
+  R.h = await run('/json', function (x, log) { x.responseType = 'json'; x.onload = function () { log.push(JSON.stringify(x.response)); }; });
+  R.i = await run('/slow', function (x, log) { x.timeout = 200; x.onloadend = function () { log.push('loadend ' + x.readyState + ':' + x.status); }; });
+  R.j = await new Promise(function (resolve) { var C = XMLHttpRequest, open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send; var x = new C(); x.open = function () { return open.apply(this, arguments); }; x.send = function () { return send.apply(this, arguments); }; try { x.open('GET', '/ok'); x.onload = function () { resolve(x.responseText); }; x.send(); } catch (e) { resolve('THROW ' + e.message); } });
+  R.k = [new Origin() instanceof XMLHttpRequest, new XMLHttpRequest() instanceof Origin, Origin.prototype.constructor === Origin, XMLHttpRequest.DONE];
+  R.hooks = hooks.slice(); hooks.length = 0;
+  ah.proxy({ onRequest: function (c, h) { hooks.push('req2'); h.next(c); }, onResponse: function (r, h) { hooks.push('res2'); r.response += '!'; h.next(r); } });
+  R.l = await run('/ok', function (x, log) { x.addEventListener('load', function () { log.push(x.responseText); }); });
+  R.hooks2 = hooks.slice();
+  R.errors = errors;
+  var x = new Origin(); x.open('POST', '/report'); x.send(JSON.stringify(R));
+})();
+</script>

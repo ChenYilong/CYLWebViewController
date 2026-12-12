@@ -1,3 +1,4 @@
+import 'package:cyl_collection_view_classify_menu/cyl_collection_view_classify_menu.dart';
 import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
 import 'package:flutter/widgets.dart';
 
@@ -8,6 +9,12 @@ void main() => runApp(const DemoPage());
 ///      and maps the other methods to the Dart module "demoDart" below.
 /// [CN] 展示共用演示页面（Example-Shared/web/index.html）。页面调用 "demo" 模块：同名原生模块（android/.../MainActivity.kt）
 ///      自己应答 `deviceInfo`（页面同步调用它），并把其余方法映射到下面的 Dart 模块 "demoDart"。
+///
+/// [EN] The address field above the page is the native one of the core's container (CYLSearch's `CYLSearchBarView`), so
+///      there is no Dart text field. The self-check results are shown as a CollectionViewClassifyMenu tag list below the
+///      page ([cylCheckListConfiguration]; docs/instructions/examples.md, rule 14).
+/// [CN] 网页上方的地址栏是核心容器的原生地址栏（CYLSearch 的 `CYLSearchBarView`），因此没有 Dart 输入框。自检结果以
+///      CollectionViewClassifyMenu 标签列表显示在网页下方（[cylCheckListConfiguration]；docs/instructions/examples.md 规则 14）。
 class DemoPage extends StatefulWidget {
   const DemoPage({super.key});
 
@@ -15,14 +22,52 @@ class DemoPage extends StatefulWidget {
   State<DemoPage> createState() => _DemoPageState();
 }
 
+/// [EN] The configuration of the tag list for the page's `report` data: one tag per check, its state in the icon (the
+///      app's drawables `cyl_check_passed` and `cyl_check_failed`) and in the subtitle, which a long press shows; the
+///      section title has the pass count. The look is the library's default style with its default Liquid Glass (tags and
+///      section board) and nothing else (docs/instructions/examples.md, rule 18: a wrong look is fixed in the library).
+/// [CN] 由页面 `report` 数据生成的标签列表配置：每项检查一个标签，状态体现在图标（App 的 drawable `cyl_check_passed` 与
+///      `cyl_check_failed`）与副标题（长按显示）中；分区标题含通过数量。外观为库的默认样式加其默认液态玻璃（标签与分组底板），
+///      不设置其他任何值（docs/instructions/examples.md 规则 18：外观不对在库中修复）。
+Map<String, Object?> cylCheckListConfiguration(Map<String, Object?> report) {
+  final passed = report.values.where((value) => value == true).length;
+  return {
+    'selectionMode': 'none',
+    'longPressAction': 'callout',
+    'style': {'backgroundStyle': 'liquidGlass', 'sectionBackgroundStyle': 'liquidGlass'},
+    'sections': [
+      {
+        'title': 'Self-check: $passed of ${report.length} passed',
+        'items': [
+          for (final check in report.entries)
+            {
+              'title': check.key,
+              'subtitle': check.value == true ? '${check.key}: passed' : '${check.key}: failed',
+              'image': check.value == true ? 'cyl_check_passed' : 'cyl_check_failed',
+            },
+        ],
+      },
+    ],
+  };
+}
+
 class _DemoPageState extends State<DemoPage> {
   final CYLWebViewController _controller = CYLWebViewController();
   String _status = 'waiting for the bridge';
+  Map<String, Object?>? _report;
 
   @override
   void initState() {
     super.initState();
     _controller.onBridgeReady = () => setState(() => _status = 'bridge ready');
+    // [EN] What the native container reports; also in the log (`adb logcat -s flutter`). [CN] 原生容器报告的内容；同时写入日志（`adb logcat -s flutter`）。
+    _controller.onAddressChanged = (address) => debugPrint('CYLWebViewDemo address $address');
+    _controller.onLoadStateChanged = (state) {
+      if (state.phase == CYLWebViewLoadPhase.progress) return;
+      debugPrint('CYLWebViewDemo load ${state.phase.name} ${state.url} ${state.description ?? ''}');
+      // [EN] A new page: the results of the page before it go away. [CN] 新页面：上一个页面的结果不再显示。
+      if (state.phase == CYLWebViewLoadPhase.started) setState(() => _report = null);
+    };
     _controller.registerModule(CYLJSBridgeModule(name: 'demoDart', methods: {
       'echo': (params) => params,
       'sendEvent': (params) async {
@@ -34,7 +79,10 @@ class _DemoPageState extends State<DemoPage> {
       'report': (params) {
         debugPrint('CYLWebViewDemo report $params');
         final passed = params?.values.where((value) => value == true).length ?? 0;
-        setState(() => _status = '$passed of ${params?.length ?? 0} checks pass');
+        setState(() {
+          _status = '$passed of ${params?.length ?? 0} checks pass';
+          _report = params;
+        });
         return null;
       },
     }));
@@ -55,6 +103,8 @@ class _DemoPageState extends State<DemoPage> {
               child: Text('CYLWebView: $_status', style: const TextStyle(color: Color(0xFF222222), fontSize: 16)),
             ),
             Expanded(child: CYLWebView(controller: _controller)),
+            if (_report case final report?)
+              CylTagListView(configuration: cylCheckListConfiguration(report), sizesToContent: true),
           ]),
         ),
       ),

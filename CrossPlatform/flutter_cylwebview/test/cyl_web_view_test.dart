@@ -78,6 +78,44 @@ void main() {
     expect(ready, 2);
   });
 
+  test('the address and the load state follow what native code reports', () async {
+    final addresses = <String?>[];
+    final states = <CYLWebViewLoadState>[];
+    final controller = CYLWebViewController()
+      ..onAddressChanged = addresses.add
+      ..onLoadStateChanged = states.add;
+    controller.attach(7);
+    expect(controller.address, isNull);
+    expect(controller.loadState, isNull);
+    await fromNative('addressChanged', {'url': 'http://localhost/a'});
+    await fromNative('addressChanged', {'url': 'http://localhost/a'});
+    await fromNative('loadStateChanged', {'state': 'started', 'url': 'http://localhost/a', 'progress': null, 'description': null});
+    await fromNative('loadStateChanged', {'state': 'progress', 'url': null, 'progress': 40, 'description': null});
+    await fromNative('loadStateChanged', {'state': 'failed', 'url': 'http://localhost/a', 'progress': null, 'description': 'HTTP 404'});
+    await fromNative('loadStateChanged', {'state': 'unknown'});
+    await fromNative('loadStateChanged', 'text');
+    expect(addresses, ['http://localhost/a']);
+    expect(controller.address, 'http://localhost/a');
+    expect(states, const [
+      CYLWebViewLoadState(phase: CYLWebViewLoadPhase.started, url: 'http://localhost/a'),
+      CYLWebViewLoadState(phase: CYLWebViewLoadPhase.progress, progress: 40),
+      CYLWebViewLoadState(phase: CYLWebViewLoadPhase.failed, url: 'http://localhost/a', description: 'HTTP 404'),
+    ]);
+    expect(controller.loadState, states.last);
+  });
+
+  test('the switches of the address field and of pull to refresh are sent to the native view', () async {
+    final controller = CYLWebViewController();
+    controller.setAddressBarVisible(false);
+    expect(sent, isEmpty);
+    controller.attach(7);
+    controller.setAddressBarVisible(false);
+    controller.setRefreshEnabled(false);
+    expect(sent.map((call) => call.method), ['setAddressBarVisible', 'setRefreshEnabled']);
+    expect(sent[0].arguments, {'visible': false});
+    expect(sent[1].arguments, {'enabled': false});
+  });
+
   test('a detached controller sends and receives nothing', () async {
     final controller = CYLWebViewController()..attach(7);
     controller.detach(8);
