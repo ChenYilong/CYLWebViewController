@@ -388,6 +388,39 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         XCTAssertTrue(server.requests.contains("POST /echo|a=1") && server.requests.contains("POST /echo|b=2"), "\(server.requests)")
     }
 
+    /// [EN] A `FormData` body (with a file) and a `Blob` body are read asynchronously before they go to native code.
+    /// [CN] `FormData`（含文件）与 `Blob` 的 body 先异步读取，再交给原生。
+    func testAjaxHookFormDataBodyIsSentAsMultipart() {
+        let result = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', '/echo', true);
+        cylTrack(xhr);
+        var fd = new FormData();
+        fd.append('a', '1');
+        fd.append('f', new Blob(['hello'], { type: 'text/plain' }), 'f.txt');
+        xhr.send(fd)
+        """)
+        XCTAssertEqual(result?["events"] as? [String], ["readystatechange", "load", "loadend"])
+        XCTAssertEqual(result?["status"] as? Int, 200)
+        let body = server.requests.first { $0.hasPrefix("POST /echo|") } ?? ""
+        XCTAssertTrue(body.contains("Content-Disposition: form-data; name=\"a\"\r\n\r\n1\r\n"), body)
+        XCTAssertTrue(body.contains("filename=\"f.txt\""), body)
+        XCTAssertTrue(body.contains("\r\n\r\nhello\r\n"), body)
+    }
+
+    func testAjaxHookBlobBodyIsSentAsBytes() {
+        let result = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', '/echo', true);
+        xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+        cylTrack(xhr, function (result) { result.text = xhr.responseText; });
+        xhr.send(new Blob(['a=1&', 'b=2']))
+        """)
+        XCTAssertEqual(result?["events"] as? [String], ["readystatechange", "load", "loadend"])
+        XCTAssertEqual(result?["text"] as? String, "echo:POST:a=1&b=2")
+        XCTAssertTrue(server.requests.contains("POST /echo|a=1&b=2"), "\(server.requests)")
+    }
+
     /// [EN] A synchronous request is done when `send` returns.
     /// [CN] 同步请求在 `send` 返回时已完成。
     func testAjaxHookSynchronousRequest() {

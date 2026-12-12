@@ -1757,7 +1757,14 @@
               //      status 0.
               // [CN] `errorType` 决定页面收到哪个事件；没有该字段的旧原生代码以 status 0 表示失败。
               if (state.errorType || state.status === 0) {
-                  finishWithError(xhr, state.errorType || eventError, state.statusText);
+                  var type = state.errorType || eventError;
+                  // [EN] A page which set no `xhr.timeout` has no timeout: when native code gives up on its own, the page
+                  //      gets `error`, as in a browser.
+                  // [CN] 页面没有设置 `xhr.timeout` 时不存在超时：原生自行放弃时，页面收到 `error`，与浏览器一致。
+                  if (type === eventTimeout && !requestState(record.config).timeout) {
+                      type = eventError;
+                  }
+                  finishWithError(xhr, type, state.statusText);
                   return;
               }
               var body = state.responseText;
@@ -1866,6 +1873,7 @@
           // [CN] `open(method, url)` 不传第三个参数时是异步请求。
           var requestAsync = config.async !== false;
           var timeout = requestAsync ? (Number(xhrProxy.timeout) || 0) : 0;
+          state.timeout = timeout;
           window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'open', {
               "id": id,
               "method": config.method,

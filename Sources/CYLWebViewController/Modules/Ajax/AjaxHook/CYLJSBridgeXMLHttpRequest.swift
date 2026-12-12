@@ -527,6 +527,10 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         properties["status"] = statusCode
         properties["statusText"] = statusText
         properties["errorType"] = errorType
+        // [EN] The page passes a message on to its iframes only when it holds `ajaxType`: without it a failed request
+        //      of an iframe never ended.
+        // [CN] 页面只把含有 `ajaxType` 的消息转发给 iframe：缺少它时 iframe 内失败的请求永远不会结束。
+        properties["ajaxType"] = 1
 
         state = .done
 

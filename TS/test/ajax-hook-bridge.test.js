@@ -190,12 +190,24 @@ test('a timeout reported by native code: timeout, loadend', async function () {
   const p = page();
   const xhr = new p.window.XMLHttpRequest();
   xhr.open('GET', '/slow', true);
+  xhr.timeout = 60000;
   const log = record(xhr);
   xhr.send();
   await tick();
   p.answer({ id: p.last('open').params.id, readyState: 4, status: 0, statusText: 'timed out', errorType: 'timeout' });
   assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'timeout', 'loadend']);
   assert.deepStrictEqual(log.listeners, ['readystatechange:4', 'timeout', 'loadend']);
+});
+
+test('native code gives up on its own, the page set no xhr.timeout: error, as in a browser', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/slow', true);
+  const log = record(xhr);
+  xhr.send();
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 0, statusText: 'timed out', errorType: 'timeout' });
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'error', 'loadend']);
 });
 
 test('xhr.timeout: the value goes to native code, the page gets timeout after it and native code is told to abort', async function () {

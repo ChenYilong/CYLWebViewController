@@ -47,34 +47,34 @@ text and the rubric are there. This document holds what was merged, the case tab
 ## Case table / 场景表
 
 "Before" is the hook before this merge. Engine tests: `cyl-ajax-hook/test/unit.js` run on the merged file by
-`TS/test/ajax-hook-engine.test.js` (18 tests). Bridge tests: `TS/test/ajax-hook-bridge.test.js` (21 tests, a fake
+`TS/test/ajax-hook-engine.test.js` (18 tests). Bridge tests: `TS/test/ajax-hook-bridge.test.js` (22 tests, a fake
 page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` (the simulator, a local HTTP server).
 
 | # | Case | Before | Now (`.ajaxHook` bundle) | Protocol hook bundle | Test |
 |:--|:---|:---|:---|:---|:---|
-| 1 | `load` through `addEventListener` and `onload` | fired | fired, event target is the proxy xhr | browser | bridge 1; iOS `testAjaxHookLoadAndLoadendReachListeners` |
-| 2 | `loadend` | never fired | fired after load, error, timeout and abort | browser | bridge 1, 2, 5, 8; iOS (all six) |
-| 3 | `addEventListener('readystatechange')` | never fired | fired | browser | bridge 1 |
-| 4 | Network error (#33 #88 #112 #134) | only `onreadystatechange`; no `error` event | readystatechange (4), `error`, `loadend`, status 0 | browser | engine; bridge 2, 3, 4; iOS `testAjaxHookNetworkErrorReachesThePage` |
-| 5 | Timeout, `xhr.timeout` | `timeout` not sent to native code (30 s fixed), no `timeout` event | the value goes to native code; `timeout`, `loadend` after it | browser | engine; bridge 5, 6, 7; iOS `testAjaxHookTimeoutReachesThePage` |
-| 6 | `abort()` | native request cancelled, the page got no event | `abort`, `loadend`, state UNSENT; nothing before `send` or after the end | browser | bridge 8, 9, 10; iOS `testAjaxHookAbortReachesThePage` |
-| 7 | An xhr used again (#97) | results of two requests could mix (same id until DONE) | a new id per `send`, the old result is cleared at `open` | browser | engine; bridge 11; iOS `testAjaxHookXHRIsUsedAgain` |
-| 8 | `open(method, url)` without `async` | sent to native code as synchronous | asynchronous | browser | bridge 1; iOS `testAjaxHookLoadAndLoadendReachListeners` |
-| 9 | `removeEventListener`, the same listener twice, `{once: true}` | not handled | handled | browser | engine; bridge 12 |
+| 1 | `load` through `addEventListener` and `onload` | fired | fired, event target is the proxy xhr | browser | bridge; iOS `testAjaxHookLoadAndLoadendReachListeners` |
+| 2 | `loadend` | never fired | fired after load, error, timeout and abort | browser | bridge; iOS (all six) |
+| 3 | `addEventListener('readystatechange')` | never fired | fired | browser | bridge |
+| 4 | Network error (#33 #88 #112 #134) | only `onreadystatechange`; no `error` event | readystatechange (4), `error`, `loadend`, status 0 | browser | engine; bridge; iOS `testAjaxHookNetworkErrorReachesThePage` |
+| 5 | Timeout, `xhr.timeout` | `timeout` not sent to native code (30 s fixed), no `timeout` event | the value goes to native code; `timeout`, `loadend` after it. Without `xhr.timeout`, native code giving up after its 30 s is an `error` | browser | engine; bridge; iOS `testAjaxHookTimeoutReachesThePage` |
+| 6 | `abort()` | native request cancelled, the page got no event | `abort`, `loadend`, state UNSENT; nothing before `send` or after the end | browser | bridge; iOS `testAjaxHookAbortReachesThePage` |
+| 7 | An xhr used again (#97) | results of two requests could mix (same id until DONE) | a new id per `send`, the old result is cleared at `open` | browser | engine; bridge; iOS `testAjaxHookXHRIsUsedAgain` |
+| 8 | `open(method, url)` without `async` | sent to native code as synchronous | asynchronous | browser | bridge; iOS `testAjaxHookLoadAndLoadendReachListeners` |
+| 9 | `removeEventListener`, the same listener twice, `{once: true}` | not handled | handled | browser | engine; bridge |
 | 10 | A callback set to `null` (jQuery, #29 #40) | threw when the event fired | no error | n/a | engine |
 | 11 | The page already wraps `XMLHttpRequest` (#98 #105) | attributes not hooked | hooked by name | n/a (no proxy) | engine |
 | 12 | `Illegal invocation` (#130); a request ending after unhook (#132) | threw | no error | n/a | engine |
 | 13 | `XMLHttpRequest.prototype.open / send` applied to a proxy xhr, patches by monitoring libraries (#133) | shadowed; native `prototype.constructor` changed | work; the native prototype is left alone | n/a (the real prototype) | engine |
 | 14 | `JSON.stringify` of the proxy xhr or `config` (#95 #116) | circular reference | works | n/a | engine |
-| 15 | `onFilter` (#118) | no such hook | used: a `blob:` or `data:` URL stays with the page's own xhr | n/a | engine; bridge 17 |
-| 16 | `handler.next()` without argument (#53), two `proxy()` calls (#91), `version` (#137) | n/a | in the engine, on the page as `window._CYLJSBridgeAjaxProxy` | n/a | engine; bridge 21 |
-| 17 | Response header lookup | case-insensitive | case-insensitive (names stored in lower case) | browser | bridge 1; iOS `testAjaxHookLoadAndLoadendReachListeners` |
-| 18 | `responseType = 'json'` | `response` was the text | `response` is the parsed object, `null` for bad JSON | browser | bridge 13; iOS same test |
-| 19 | `onprogress` at LOADING | `onprogress` only | `onprogress` and `addEventListener('progress')` | browser | bridge 14 |
-| 20 | `overrideMimeType` | sent at once | sent with the request | browser | bridge 15 |
-| 21 | Bodies: typed array (#82), `ArrayBuffer`, `Blob`, `FormData`, text | handled | handled, plus `URLSearchParams` and `Document` | handled | bridge 16; iOS `testIssue82TypedArrayBodyIsSentByNativeCode` |
-| 22 | Synchronous request | worked | works: done when `send` returns | browser | bridge 18, 19; iOS `testAjaxHookSynchronousRequest` |
-| 23 | `enableAjaxHook(true)` twice, `false` | second call hooked again | hooks once; `false` gives the page its `XMLHttpRequest` back | flag only | bridge 20 |
+| 15 | `onFilter` (#118) | no such hook | used: a `blob:` or `data:` URL stays with the page's own xhr | n/a | engine; bridge |
+| 16 | `handler.next()` without argument (#53), two `proxy()` calls (#91), `version` (#137) | n/a | in the engine, on the page as `window._CYLJSBridgeAjaxProxy` | n/a | engine; bridge |
+| 17 | Response header lookup | case-insensitive | case-insensitive (names stored in lower case) | browser | bridge; iOS `testAjaxHookLoadAndLoadendReachListeners` |
+| 18 | `responseType = 'json'` | `response` was the text | `response` is the parsed object, `null` for bad JSON | browser | bridge; iOS same test |
+| 19 | `onprogress` at LOADING | `onprogress` only | `onprogress` and `addEventListener('progress')` | browser | bridge |
+| 20 | `overrideMimeType` | sent at once | sent with the request | browser | bridge |
+| 21 | Bodies: typed array (#82), `ArrayBuffer`, `Blob`, `FormData`, text | handled | handled, plus `URLSearchParams` and `Document` | handled | bridge (bodies); iOS `testIssue82TypedArrayBodyIsSentByNativeCode`, `testAjaxHookFormDataBodyIsSentAsMultipart`, `testAjaxHookBlobBodyIsSentAsBytes` |
+| 22 | Synchronous request | worked | works: done when `send` returns | browser | bridge; iOS `testAjaxHookSynchronousRequest` |
+| 23 | `enableAjaxHook(true)` twice, `false` | second call hooked again | hooks once; `false` gives the page its `XMLHttpRequest` back | flag only | bridge |
 
 ## Native adaptation (iOS) / 原生适配（iOS）
 
@@ -84,7 +84,8 @@ page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` (the simulator, a loca
     `xhr.timeout` counts the whole request and `URLSession`'s interval counts idle time.
   - `setProperties` of a failed request carries `errorType`: `timeout` (`NSURLErrorTimedOut`), `abort`
     (`NSURLErrorCancelled`) or `error`. The hook fires that event. Without the field (older native code) status 0 at
-    DONE counts as `error`.
+    DONE counts as `error`. The message also carries `ajaxType`, so the page passes it on to its iframes (before, a
+    failed request inside an iframe never ended).
   - `open`, `setRequestHeader` and `overrideMimeType` are sent when the page calls `send`, in that order, no longer one
     by one as the page calls them; `async` is always a boolean. Header names arrive in lower case.
   - The request id is new for every `send`.
