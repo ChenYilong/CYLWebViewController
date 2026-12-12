@@ -20,6 +20,7 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
 | [docs/FAQ.md](docs/FAQ.md) | Answers to common questions | 常见问题 |
 | [docs/Enhancements.md](docs/Enhancements.md) | Form submit, cookie and redirect improvements | 表单提交、Cookie、重定向等改进 |
 | [docs/CYLWebViewController-Port.md](docs/CYLWebViewController-Port.md) | Port log and the `KK` to `CYL` name map | 移植记录与改名对照表 |
+| [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md) | The skill for third-party integrators: install, code, use with the sibling projects | 给第三方集成方的 skill：安装、写法、与同系列项目一起使用 |
 
 - **[EN]** The page API is `window.CYLJSBridge` (event `CYLJSBridgeReady`, handler `CYLJSBridgeMessage`, prompt key `CYLJSBridge`,
   URL key `CYLJSBridge-RequestId`). Pages written for KKJSBridge keep working: `window.KKJSBridge` and the event `KKJSBridgeReady`
@@ -181,6 +182,24 @@ console.log('receive vc title：', res.title);
 ```
 
 
+
+## 用编码助手集成 / Integrating with a coding assistant
+
+- **[EN]** A third-party app or library can have its coding assistant (Claude Code, Codex, Cursor and others) integrate
+  this library by [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md): the SwiftPM
+  install, the web view pool, the engine and a module, the origin rules, the Ajax hook modes, the KKJSBridge migration,
+  and how to compose it with CYLTabBarController, CollectionViewClassifyMenu, CYLSearchViewController and
+  CYLTableViewPlaceHolder, with a checklist. **Claude Code**: copy the folder to `.claude/skills/cyl-integrate-webview/`
+  in your project, then tell the assistant "integrate CYLWebViewController with cyl-integrate-webview". **Other
+  assistants**: paste the address or the content of `SKILL.md`. The snippets are not yet compiled on a Mac; build once
+  after integrating.
+- **[CN]** 第三方 App 或库可以让编码助手（Claude Code、Codex、Cursor 等）按
+  [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md) 集成本库：SwiftPM 安装、
+  WebView 复用池、引擎与模块、来源规则、两种 Ajax hook 模式、从 KKJSBridge 迁移，以及与 CYLTabBarController、
+  CollectionViewClassifyMenu、CYLSearchViewController、CYLTableViewPlaceHolder 组合使用的写法和检查清单。
+  **Claude Code**：把文件夹复制到你工程的 `.claude/skills/cyl-integrate-webview/`，然后对助手说
+  “用 cyl-integrate-webview 集成 CYLWebViewController”。**其他助手**：把 `SKILL.md` 的地址或内容贴给它。
+  片段尚未在 Mac 上编译，集成后请自己编译一次。
 
 ## 安装 / Installation
 

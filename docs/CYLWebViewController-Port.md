@@ -113,6 +113,23 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   green macOS run at the branch head (it was queued); the 20 PR 1 threads answered "open" (shared URL session,
   localised panel titles, `sendBeacon` before `pagehide`, test isolation); owner decisions: revoke the Qiniu keys,
   `BinaryCookieReader.py`, the task 5 Android record, the `"*"` origin default.
+- [ ] Task 10 (score 80, added 2026-12-12). Owner prompt (verbatim): "advisor 继续 学习 本项目如何应用在CYLTabBar cvcm
+  cylplaceholder cylsearchviewController 生成人供第三方使用的skills 文件，生成新的skills文件到docs文件夹，并更新readme
+  告知集成方如何使用该skills来集成本仓库。 commit push 创建分支". [EN] With the advisor, learn how this project is used
+  together with CYLTabBarController, CollectionViewClassifyMenu, CYLTableViewPlaceHolder and CYLSearchViewController,
+  write a skill file for third parties into `docs/`, and update the README to tell integrators how to use it; commit,
+  push, on a new branch. Rubric: 100 = `docs/skills/cyl-integrate-webview/SKILL.md` covers install, core code,
+  security and the four siblings with symbols checked against their sources, the README and `docs/README.md` link it,
+  and the snippets are compiled on a Mac; 60 = the skill and the README section exist. Done: modelled on
+  CYLTableViewPlaceHolder's `docs/skills/cyl-integrate-placeholder`; the siblings were read at `4ef01dc` (tab bar),
+  `c8e913f` (classify menu), `cc393f6` (search), `ed84673` (placeholder); every sibling symbol in the snippets was
+  found in their sources (`CYLTabBarPageRegistry.shared.register(_:forPageIdentifier:)`,
+  `tabBarController(withConfigurationFile:)`, `CYLSearchBarView.applyNavigationFieldStyle()` /
+  `embedInNavigationBar(of:)`, the four required `CYLMenuDataSource` methods, `cylHeader`, `endRefreshing()`,
+  `CYLPlaceholderHUD`). Findings written into the skill: `master` has no Swift package and there are no tags, so the
+  install pins a `revision:`; the siblings need tools 6.1; the web view pool's `_removeAllItems` has no off switch,
+  against the `code` rule on private API. TODO (−20): compile the snippets on a Mac; change the install line to
+  `branch: "master"` or a version once the pull requests merge; an off switch for the pool's private API call.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
