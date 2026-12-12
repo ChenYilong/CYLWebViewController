@@ -1,0 +1,13 @@
+{
+  "CYLTabBarControllerTabBarItemsAttributes": [
+    { "CYLTabBarItemIdentifier": "browser", "CYLTabBarItemPageIdentifier": "browser", "CYLTabBarItemTitle": "Browser", "CYLTabBarItemImage": "tab_browser", "CYLTabBarItemSelectedImage": "tab_browser_selected" },
+    { "CYLTabBarItemIdentifier": "demos", "CYLTabBarItemPageIdentifier": "demos", "CYLTabBarItemTitle": "Demos", "CYLTabBarItemImage": "tab_demos", "CYLTabBarItemSelectedImage": "tab_demos_selected" },
+    { "CYLTabBarItemIdentifier": "events", "CYLTabBarItemPageIdentifier": "events", "CYLTabBarItemTitle": "Events", "CYLTabBarItemImage": "tab_events", "CYLTabBarItemSelectedImage": "tab_events_selected" },
+    { "CYLTabBarItemIdentifier": "about", "CYLTabBarItemPageIdentifier": "about", "CYLTabBarItemTitle": "About", "CYLTabBarItemImage": "tab_about", "CYLTabBarItemSelectedImage": "tab_about_selected" }
+  ],
+  "CYLTabBarControllerPlusButton": {
+    "CYLTabBarItemTitle": "Self-check",
+    "CYLTabBarItemImage": "tab_selfcheck",
+    "CYLTabBarItemPageIdentifier": "selfcheck"
+  }
+}
