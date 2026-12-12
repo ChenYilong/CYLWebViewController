@@ -83,8 +83,15 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         let module = CYLJSBridgeModuleCookie(engine: engine, context: nil)
         let urls: [Any] = ["https://example.com/?city=北 京", NSNull(), "", 123]
         for url in urls {
+            // [EN] The module answers on the main queue (since 746a4b3 it reads the page URL there), so wait for it.
+            // [CN] 模块在主队列应答（自 746a4b3 起它在主队列读取页面 URL），因此需要等待。
             var response: [String: Any]?
-            module.cookie(engine, params: ["url": url]) { response = $0 }
+            let answered = expectation(description: "cookie for \(url)")
+            module.cookie(engine, params: ["url": url]) {
+                response = $0
+                answered.fulfill()
+            }
+            wait(for: [answered], timeout: 5)
             XCTAssertNotNil(response?["cookie"], "url \(url)")
         }
     }
