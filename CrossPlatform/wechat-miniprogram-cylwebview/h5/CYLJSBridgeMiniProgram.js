@@ -144,9 +144,27 @@
   // [EN] A hash change that only carries messages is not a navigation of the page: listeners added after this one (a
   //      hash router) do not see it.
   // [CN] 仅携带消息的 hash 变化不是页面的导航：在本监听之后添加的监听（如 hash 路由）不会看到它。
+  // [EN] In the capture phase: at the target (window) a capture listener runs before the bubbling listeners registered earlier by a
+  //      hash router, whatever the order of the scripts.
+  // [CN] 在捕获阶段监听：在目标（window）上，捕获监听先于较早注册的冒泡监听（如 hash 路由）执行，与脚本顺序无关。
   window.addEventListener('hashchange', function (event) {
     if (deliver() && event && typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation()
-  })
+  }, true)
+
+  // [EN] A link in the page content (a comment, rendered markdown) must not deliver messages: only the Mini Program sets
+  //      this fragment. A click on an anchor whose address carries the key is cancelled. Script of the page itself can still
+  //      set location.hash; it can call the bridge directly anyway.
+  // [CN] 页面内容中的链接（评论、渲染后的 markdown）不得投递消息：只有小程序会设置该片段。点击地址带有该 key 的锚点会被取消。
+  //      页面自己的脚本仍可设置 location.hash，但它本来就能直接调用桥。
+  window.document.addEventListener('click', function (event) {
+    var node = event.target
+    while (node && node.nodeType === 1 && node.tagName !== 'A' && node.tagName !== 'AREA') node = node.parentNode
+    var href = node && node.nodeType === 1 ? String(node.getAttribute('href') || '') : ''
+    if (href.indexOf(HASH_KEY) >= 0) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }, true)
   window.document.addEventListener('CYLJSBridgeReady', deliver)
   deliver()
 })(window);

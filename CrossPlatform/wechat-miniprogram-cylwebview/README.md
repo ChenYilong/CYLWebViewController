@@ -7,7 +7,7 @@ behaviour as the Android library. The bridge is a port of [KKJSBridge](https://g
 (karosLi, MIT, see [LICENSE](LICENSE)). Decisions and the feature table: [docs/CrossPlatform.md](../../docs/CrossPlatform.md).
 
 **[CN]** CYLWebViewController 的微信小程序包：`cyl-web-view`（带 JSBridge 引擎的 `web-view` 组件）与页面端传输文件
-`h5/CYLJSBridgeMiniProgram.js`。页面使用与 iOS、Android 相同的 `window.CYLJSBridge`（别名 `window.CYLJSBridge`）；小程序端的模块与分发器行为
+`h5/CYLJSBridgeMiniProgram.js`。页面使用与 iOS、Android 相同的 `window.CYLJSBridge`（旧别名 `window.KKJSBridge`）；小程序端的模块与分发器行为
 与 Android 库一致。桥移植自 KKJSBridge（karosLi，MIT，见 LICENSE）。决策与功能表见 docs/CrossPlatform.md。
 
 **[EN]** Read "Limits" first. The `web-view` component gives a Mini Program very little, so this is a queued bridge,

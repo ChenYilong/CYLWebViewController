@@ -1,7 +1,7 @@
 /*
  * [EN] Injected after the bridge script on the platforms that are not iOS. The Cookie hooks exist because WKWebView
  *      keeps its cookies in another process; the other web views share one cookie store with the app, so the hooks
- *      are switched off. window.CYLJSBridge is the alias of decision 7.
+ *      are switched off. window.KKJSBridge is the legacy alias of decision 7.
  *      The Ajax hook is switched off for good: it sends every XHR, fetch, form and beacon body to the native module
  *      "ajax" first and sends the request only when that module has answered. Only the iOS core has that module (and
  *      the request interception the cached body is for), so on these platforms a page that turned the hook on would

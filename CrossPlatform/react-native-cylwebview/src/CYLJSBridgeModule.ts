@@ -47,6 +47,21 @@ export class CYLJSBridgeModuleRegister {
    */
   version = 0;
 
+  private listeners = new Set<() => void>();
+
+  /**
+   * [EN] Calls `listener` after every `registerModule`; returns the function that stops it. `CYLWebView` uses it to render
+   *      again, so a module registered after the first render (in an effect) reaches the native side.
+   * [CN] 每次 `registerModule` 之后调用 `listener`；返回停止监听的函数。`CYLWebView` 借此重新渲染，使首次渲染之后（如在 effect 中）
+   *      注册的模块也能到达原生端。
+   */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
   registerModule(
     moduleName: string,
     methods: Record<string, CYLJSBridgeMethod>,
@@ -54,6 +69,7 @@ export class CYLJSBridgeModuleRegister {
   ): void {
     this.modules.set(moduleName, { moduleName, methods, methodInvokeMapper });
     this.version += 1;
+    this.listeners.forEach((listener) => listener());
   }
 
   getModule(moduleName: string): CYLJSBridgeModule | undefined {

@@ -25,6 +25,7 @@ import java.util.concurrent.Executor
 class CylwebviewView(private val reactContext: ThemedReactContext) : CYLWebView(reactContext, null, CYLWebViewHost.config) {
   // [EN] The callbacks of the calls forwarded to JavaScript, by the token sent with them. [CN] 已转发给 JavaScript 的调用的回调，按随调用发出的令牌索引。
   private val pendingCallbacks = HashMap<String, CYLJSBridgeResponseCallback>()
+  private val answerTimeouts = HashMap<String, Runnable>()
   private var lastCallbackId = 0
   private var jsModuleNames = emptySet<String>()
   private var source: List<String?>? = null
@@ -42,7 +43,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : CYLWebView(
     val hostPageStarted = engine.pageStartedCallback
     engine.pageStartedCallback = {
       hostPageStarted?.invoke(it)
-      synchronized(pendingCallbacks) { pendingCallbacks.clear() }
+      clearPending()
     }
   }
 
@@ -98,10 +99,12 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : CYLWebView(
     //      [ANSWER_TIMEOUT_MS] the page is answered with the error "failed", so neither side waits for ever.
     // [CN] JavaScript 可能永远不应答（方法一直持有回调、JavaScript 上下文重载）：超过 [ANSWER_TIMEOUT_MS] 后以错误 "failed" 应答页面，双方都不会一直等待。
     if (callbackId != null) {
-      postDelayed({
-        synchronized(pendingCallbacks) { pendingCallbacks.remove(callbackId) }
+      val timeout = Runnable {
+        synchronized(pendingCallbacks) { answerTimeouts.remove(callbackId); pendingCallbacks.remove(callbackId) }
           ?.invoke(CYLJSBridgeMessageDispatcher.errorData(CYLJSBridgeMessageDispatcher.ERROR_FAILED, "$moduleName.$methodName: no answer from JavaScript"))
-      }, ANSWER_TIMEOUT_MS)
+      }
+      synchronized(pendingCallbacks) { answerTimeouts[callbackId] = timeout }
+      postDelayed(timeout, ANSWER_TIMEOUT_MS)
     }
     val message = JSONObject()
       .put("module", moduleName)
@@ -113,9 +116,18 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : CYLWebView(
     UiThreadUtil.runOnUiThread { dispatch(BridgeMessageEvent(surfaceId(), id, message)) }
   }
 
+  private fun clearPending() {
+    synchronized(pendingCallbacks) {
+      answerTimeouts.values.forEach { removeCallbacks(it) }
+      answerTimeouts.clear()
+      pendingCallbacks.clear()
+    }
+  }
+
   /** [EN] The command `respond`: the answer of JavaScript to a forwarded call. [CN] 命令 `respond`：JavaScript 对被转发调用的应答。 */
   fun respond(callbackId: String, dataJson: String?) {
-    val callback = synchronized(pendingCallbacks) { pendingCallbacks.remove(callbackId) } ?: return
+    // [EN] JavaScript answered in time: the timeout runnable is removed, so a page that calls often leaves none in the queue. [CN] JavaScript 及时应答：移除超时任务，频繁调用的页面不会在消息队列中堆积任务。
+    val callback = synchronized(pendingCallbacks) { answerTimeouts.remove(callbackId)?.let { removeCallbacks(it) }; pendingCallbacks.remove(callbackId) } ?: return
     callback.invoke(jsonObject(dataJson))
   }
 
@@ -126,7 +138,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : CYLWebView(
 
   /** [EN] The view is dropped by React Native. [CN] 视图被 React Native 回收。 */
   fun drop() {
-    synchronized(pendingCallbacks) { pendingCallbacks.clear() }
+    clearPending()
     destroy()
   }
 

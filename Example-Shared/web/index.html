@@ -33,12 +33,24 @@ function log(text, ok) {
   line.textContent = text;
   document.getElementById('log').appendChild(line);
 }
+var expected = ['globals', 'call', 'syncCall', 'failure', 'event'], reported = false;
+// [EN] Reports once every expected check has an answer (the echo and the event come back in any order), or after a timeout
+//      that counts the missing ones as failures. [CN] 所有预期检查都有结果后上报一次（echo 与事件的返回顺序不定）；超时则把缺少的记为失败。
+function maybeReport(force) {
+  if (reported) return;
+  var missing = expected.filter(function (n) { return !(n in results); });
+  if (missing.length && !force) return;
+  reported = true;
+  missing.forEach(function (n) { results[n] = false; log('FAIL ' + n + ': no answer', false); });
+  report();
+}
 function record(name, ok, detail) {
   results[name] = ok;
   log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''), ok);
   var names = Object.keys(results);
   var passed = names.filter(function (n) { return results[n]; }).length;
   document.getElementById('summary').textContent = passed + ' of ' + names.length + ' checks pass';
+  if (window.CYLJSBridge) maybeReport(false);
 }
 function callEcho() {
   CYLJSBridge.call('demo', 'echo', { text: 'hello "bridge" \n 你好' }, function (data) {
@@ -80,7 +92,7 @@ function askEvent() {
   CYLJSBridge.call('demo', 'sendEvent', { name: 'demoEvent' });
 }
 function selfTest() {
-  record('globals', window.CYLJSBridge === window.CYLJSBridge && !!window.CYLJSBridgeConfig);
+  record('globals', (!window.KKJSBridge || window.KKJSBridge === window.CYLJSBridge) && !!window.CYLJSBridgeConfig);
   // [EN] Local pages (file:, resource:) have no cookies, so the check only runs on http and https.
   // [CN] 本地页面（file:、resource:）没有 cookie，因此仅在 http 与 https 页面检查。
   if (/^https?:$/.test(location.protocol)) {
@@ -91,13 +103,13 @@ function selfTest() {
   }
   CYLJSBridge.on('demoEvent', function (data) {
     record('event', !!data && data.from === 'native', JSON.stringify(data));
-    report();
   });
   callEcho();
   var info = callSync();
   platformChecks(info);
   callMissing();
   askEvent();
+  setTimeout(function () { maybeReport(true); }, 8000);
   log('platform: ' + (info ? JSON.stringify(info) : 'unknown'));
 }
 function report() {

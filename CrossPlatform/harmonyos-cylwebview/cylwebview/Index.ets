@@ -1,5 +1,5 @@
 // [EN] cylwebview: the JSBridge of CYLWebViewController on ArkWeb. The page side is the script of the iOS core
-//      (window.CYLJSBridge, alias window.CYLJSBridge), so one page runs on every platform (docs/CrossPlatform.md).
+//      (window.CYLJSBridge, legacy alias window.KKJSBridge), so one page runs on every platform (docs/CrossPlatform.md).
 // [CN] cylwebview：CYLWebViewController 在 ArkWeb 上的 JSBridge。页面一侧使用 iOS 核心的脚本（window.CYLJSBridge，别名
 //      window.CYLJSBridge），同一个页面可在所有平台运行（docs/CrossPlatform.md）。
 export {

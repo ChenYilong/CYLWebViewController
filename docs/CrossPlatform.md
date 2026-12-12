@@ -51,9 +51,9 @@ of the answer is `{"error": code, "message": text}`:
 | `failed` | the method threw; React Native: also no answer from JavaScript within 30 s / 方法抛出异常；React Native 还包括 JavaScript 30 秒内未应答 |
 
 A method's own answers should therefore not use the key `error` for anything else. A call without a callback gets no
-answer. A sync call that cannot be done returns `null`, as on iOS. iOS itself sends no answer in these cases; whether
+answer. A sync call that cannot be done returns `null` here (the prompt is cancelled). Whether iOS does the same is not checked: its completion handler may be dropped; whether
 it should is a question for pull request 1. **[CN]** 带回调的页面调用无法完成时也会得到应答，页面不会一直等待；应答数据为
-`{"error": 代码, "message": 文本}`。模块方法自己的应答因此不应把 `error` 键另作他用。不带回调的调用不应答。无法完成的同步调用返回 `null`，与 iOS 相同。
+`{"error": 代码, "message": 文本}`。模块方法自己的应答因此不应把 `error` 键另作他用。不带回调的调用不应答。无法完成的同步调用在这里返回 `null`（prompt 被取消）；iOS 是否相同尚未核对：其 completion handler 可能被丢弃。
 iOS 在这些情况下不应答；是否改为应答由 PR 1 决定。
 
 **Which pages may call native.** The default on every platform is the default of iOS: every frame of every page the
@@ -106,10 +106,17 @@ WeChat documentation, which could not be fetched.
 
 ## TODO
 
-- [x] Android: demo page on the emulator, 5 of 5
-- [x] HarmonyOS: demo page on the emulator, 4 of 4
-- [x] Flutter (Android side): demo page on the emulator, 5 of 5
-- [x] React Native (Android side): demo page on the emulator, 5 of 5
+- [x] Android: demo page on the emulator, all its checks then (the run is older than the change of the cookie check, see the next TODO)
+- [x] HarmonyOS: demo page on the emulator, 4 of 4 (no cookie check on a resource: page)
+- [x] Flutter (Android side): demo page on the emulator, all its checks then (older than the cookie check change)
+- [x] React Native (Android side): demo page on the emulator, all its checks then (older than the cookie check change)
+- [ ] The cookie hook is not exercised on any platform: the earlier runs passed `cookie` only through the `file:` exemption, and the
+      current page skips it on local pages (4 checks and a SKIP). Serve the page over http and run it again; the reports above are not
+      repeated with the current page.
+- [ ] A sync call from a cross-origin iframe on an allowed page: whether `onJsPrompt` (Android) and `onPrompt` (HarmonyOS) give the
+      URL of the frame or of the top page is not shown by a test with a second origin; Android is expected to give the frame's.
+- [ ] Default `allowedOriginRules = setOf("*")` (Android) and `scriptRules = ["*"]` (HarmonyOS) are the iOS default: whether they
+      should be narrower is the owner's decision. Android defaults `requiresOriginScoping` to true once origins are named.
 - [ ] The origin limit is not tested on a device on any platform (the demo page is a local page); the rule matcher
       for sync calls has unit tests (Android, HarmonyOS)
 - [x] HarmonyOS: a `prompt()` that is not a sync call returns null on the emulator (`promptCancelled`)

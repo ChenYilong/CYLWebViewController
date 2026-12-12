@@ -26,6 +26,8 @@ jobs:
           node-version: 22
       - name: The generated copies are up to date
         run: node scripts/sync-bridge-js.js --check
+      - name: The committed bundles are what TS/src builds
+        run: bash scripts/ts-bundle-check.sh
       - name: Conformance of the wire protocol
         run: node --test CrossPlatform/bridge-js/test/conformance.test.js
       - name: HarmonyOS dispatcher and origin rules

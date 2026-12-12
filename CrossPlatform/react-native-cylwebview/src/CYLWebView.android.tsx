@@ -1,4 +1,4 @@
-import { useImperativeHandle, useMemo, useRef, type ComponentRef, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useReducer, useRef, type ComponentRef, type Ref } from 'react';
 import type { ViewProps } from 'react-native';
 import NativeWebView, { Commands } from './CylwebviewViewNativeComponent';
 import { CYLJSBridgeMessageDispatcher, type CYLJSBridgeNativeMessage } from './CYLJSBridgeMessageDispatcher';
@@ -55,7 +55,7 @@ export type CYLWebViewProps = ViewProps & {
 
 /**
  * [EN] A web view with the JSBridge engine of CYLWebViewController (Android: the core's `CYLWebView`). The same pages as
- *      on iOS run in it: `window.CYLJSBridge` (alias `window.CYLJSBridge`), event `CYLJSBridgeReady`.
+ *      on iOS run in it: `window.CYLJSBridge` (legacy alias `window.KKJSBridge`), event `CYLJSBridgeReady`.
  * [CN] 带有 CYLWebViewController JSBridge 引擎的 WebView（Android：核心的 `CYLWebView`）。与 iOS 运行相同的页面。
  */
 export function CYLWebView({ url, source, moduleRegister, onMessage, onBridgeReady, ref, ...rest }: CYLWebViewProps) {
@@ -78,6 +78,10 @@ export function CYLWebView({ url, source, moduleRegister, onMessage, onBridgeRea
 
   // [EN] A new array on every render would make the native side register every module again.
   // [CN] 每次渲染都生成新数组会让原生端重新注册所有模块。
+  // [EN] A module registered after this render bumps the register's version; subscribe so that it renders again.
+  // [CN] 本次渲染之后注册的模块会使注册表的 version 增加；订阅它，以便重新渲染。
+  const [, rerender] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => moduleRegister?.subscribe(rerender), [moduleRegister]);
   const moduleVersion = moduleRegister?.version;
   const moduleMethods = useMemo(
     () => moduleRegister?.moduleMethods(),

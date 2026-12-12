@@ -1492,7 +1492,7 @@
       }());
       // 初始化 CYLJSBridge 并设为全局对象
       window.CYLJSBridge = new CYLJSBridge();
-      // [EN] `window.KKJSBridge` is the legacy name of the upstream library; it is only an alias so old pages keep working.
+      // [EN] `window.KKJSBridge` is the legacy name of the upstream library; it is an alias so old pages keep working.
       // [CN] `window.KKJSBridge` 是上游库的旧名称，仅作别名，旧页面无需修改。
       window.KKJSBridge = window.CYLJSBridge;
       // 设置 CYLJSBridgeConfig 为全局对象
