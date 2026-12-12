@@ -162,6 +162,12 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
     private var webView: CYLWebView?
     private var engine: CYLJSBridgeEngine?
     private let waiter = CYLNavigationWaiter()
+    // [EN] The web view is shown in a window: WebKit suspends the web content process of a web view that is in no
+    //      window once it is idle for about a second, and an evaluation after that never answered (the abort test
+    //      waits one second; it failed in some runs and the test after it with it).
+    // [CN] WebView 放在 window 中显示：不在任何 window 中的 WebView，其 WebContent 进程空闲约一秒后会被 WebKit 挂起，
+    //      此后的脚本执行得不到应答（abort 测试会等待一秒；它在部分运行中失败，并连带其后的测试失败）。
+    private var window: UIWindow?
 
     override func setUp() {
         super.setUp()
@@ -172,6 +178,10 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         CYLSpyURLProtocol.reset()
 
         let webView = makeWebView()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        window.isHidden = false
+        self.window = window
         let engine = CYLJSBridgeEngine.bridge(for: webView)
         engine.config.enableAjaxHook = true
         self.webView = webView
@@ -185,6 +195,8 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         engine?.config.enableAjaxHook = false
         CYLJSBridgeEngine.ajaxHookMode = .protocolHook
         URLProtocol.unregisterClass(CYLSpyURLProtocol.self)
+        window?.isHidden = true
+        window = nil
         webView?.navigationDelegate = nil
         webView = nil
         engine = nil
