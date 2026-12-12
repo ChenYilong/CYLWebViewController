@@ -49,7 +49,7 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 |:---|:---|:---|:---|:---|
 | How the XHR is wrapped | ES6 `Proxy` on the class and on each instance | a class `HookXMLHttpRequest`; `Object.defineProperty` getter / setter per attribute, methods on its own prototype | built on `hook()` | no wrapper: `XMLHttpRequest.prototype.open` / `send` patched |
 | Hook map shape | `{ attr: { getter, setter }, onload(xhr), open(args, xhr) }` | the same shape: `{ attr: { getter, setter }, onload(xhr, e), open(args, xhr) }` | `{ onRequest, onResponse, onError }` with a `handler` | none |
-| Stop a method / replace its args | return `true` / new args | return a truthy value: it is returned instead of the call | `handler.resolve(response)` answers without the network | not needed |
+| Stop a method / replace its args | return `true` / new args | return a truthy value: it is returned instead of the call; change the `args` array in place to replace the arguments | `handler.resolve(response)` answers without the network | not needed |
 | Override a read-only value | `setter: true`, kept as `_name` **on the library object** | kept as `name_` **on each request** | the response state is set by `handler.resolve` | not needed |
 | Events given to the page's handler | the handler is called **without the event** | a copy of the event whose target is the proxy xhr | `load`, `loadend`, `error`, `timeout`, `abort`, `readystatechange` made by the engine, also through `addEventListener` | the browser's own |
 | `instanceof XMLHttpRequest` | true (the `Proxy` forwards `prototype`) | true (`Symbol.hasInstance`) | true | true |
@@ -112,7 +112,8 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
   `CYLJSBridgeAjaxHook.ts` identical to that folder; accepted only if `node TS/test/ajax-hook-engine.test.js` (18),
   `TS/test/ajax-hook-bridge.test.js` (22) and the iOS `CYLWebViewControllerAjaxHookModeTests` stay green and the probe
   above shows no change. Nothing else in ajax-proxy is new to us: per-request context through `xhr` is `config.xhr` /
-  `cylRequest`, stop-a-method is `hookFunction`'s truthy return, `unProxyAjax` is `unHook`.
+  `cylRequest`, stop-a-method is `hookFunction`'s truthy return, replacing arguments is changing its `args` array in place (it then
+  calls `xhr[fun].apply(xhr, args)`), `unProxyAjax` is `unHook`.
 - **[CN]** 只有一个思路值得做实验，而且应放在引擎内部而不是另起一套：`hook()` 的实例包装改用 `Proxy`，代替逐个属性的
   `defineProperty`。好处：去掉 `standardAttrs` 列表与属性遍历（浏览器以后新增的属性会自动转发），减少 `Symbol.hasInstance`
   与原型相关代码。必须保留（ajax-proxy 在这些地方出错）：每个请求单独保存覆盖值、把事件对象传下去、每个方法只有一个稳定的函数、
@@ -120,7 +121,7 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
   规定 `CYLJSBridgeAjaxHook.ts` 的引擎部分与该文件夹保持一致；只有 `node TS/test/ajax-hook-engine.test.js`（18 个）、
   `TS/test/ajax-hook-bridge.test.js`（22 个）与 iOS `CYLWebViewControllerAjaxHookModeTests` 全部通过，且上面的实测结果不变，才采用。
   ajax-proxy 的其他部分对我们并不新：通过 `xhr` 保存请求上下文即 `config.xhr` / `cylRequest`，终止方法即 `hookFunction` 的
-  真值返回，`unProxyAjax` 即 `unHook`。
+  真值返回，替换参数即原地修改其 `args` 数组（之后调用 `xhr[fun].apply(xhr, args)`），`unProxyAjax` 即 `unHook`。
 
 ## TODO
 
