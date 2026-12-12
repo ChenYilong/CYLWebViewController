@@ -94,6 +94,10 @@ class CYLJSBridgeAjaxModuleTest {
                 "/r307" -> { status = "307 Temporary Redirect"; extra = "Location: /echo\r\n" }
                 "/cookies" -> { extra = "Set-Cookie: a=1; Path=/\r\nSet-Cookie: b=2; Path=/; HttpOnly\r\n"; response = "set".toByteArray() }
                 "/gbk" -> { contentType = "text/html"; response = "中文".toByteArray(charset("GBK")) }
+                "/cors" -> { extra = "Access-Control-Allow-Origin: *\r\n"; response = "cors:$described".toByteArray() }
+                "/auth" -> { extra = "Access-Control-Allow-Origin: *\r\n"; response = "auth=${headers["authorization"] ?: ""}".toByteArray() }
+                "/rauth" -> { status = "302 Found"; extra = "Location: http://localhost:$port/auth\r\n" }
+                "/bin" -> { contentType = "application/octet-stream"; response = ByteArray(256) { it.toByte() } }
                 else -> { status = "404 Not Found"; response = "nope".toByteArray() }
             }
             val out = client.getOutputStream()
@@ -119,15 +123,16 @@ class CYLJSBridgeAjaxModuleTest {
         module.methods.getValue(method).invoke(params, callback)
     }
 
-    private fun open(method: String, url: String, async: Boolean = true): Int {
+    private fun open(method: String, url: String, async: Boolean = true, withCredentials: Boolean = false): Int {
         val id = nextId++
         call("open", JSONObject().put("id", id).put("method", method).put("url", url).put("href", href)
-            .put("useragent", "TestAgent/1").put("referer", JSONObject.NULL).put("async", async))
+            .put("useragent", "TestAgent/1").put("referer", JSONObject.NULL).put("async", async).put("withCredentials", withCredentials))
         return id
     }
 
-    private fun send(id: Int, bodyType: String = "String", value: Any? = null, timeout: Int = 0, enctype: String? = null) {
+    private fun send(id: Int, bodyType: String = "String", value: Any? = null, timeout: Int = 0, enctype: String? = null, responseType: String? = null) {
         val body = JSONObject().put("id", id).put("bodyType", bodyType).put("value", value ?: JSONObject.NULL).put("timeout", timeout)
+        if (responseType != null) body.put("responseType", responseType)
         if (enctype != null) body.put("formEnctype", enctype)
         call("send", body)
     }
@@ -270,14 +275,74 @@ class CYLJSBridgeAjaxModuleTest {
     }
 
     @Test
-    fun aNewPageCancelsItsRequests() {
+    fun aNewPageCancelsItsRequestsWithoutAMessage() {
         val id = open("GET", "/slow")
         send(id)
         Thread.sleep(300)
+        val before = states(id).size
         module.cancelAll()
-        assertEquals("abort", done(id).getString("errorType"))
+        // [EN] The new page may use the same id: no late `abort` of the old request may reach it (PR 4 review).
+        // [CN] 新页面可能使用相同 id：旧请求迟到的 `abort` 不能到达新页面（PR 4 评审）。
+        Thread.sleep(3500)
+        assertEquals(before, states(id).size)
+        assertTrue(states(id).none { it.getInt("readyState") == 4 })
         // [EN] The id belongs to the new page now. [CN] 该 id 现在属于新页面。
         call("abort", JSONObject().put("id", id))
+    }
+
+    @Test
+    fun anotherOriginGetsNoCookiesWithoutWithCredentials() {
+        cookies.setCookie("http://127.0.0.1/", "sid=9; Path=/")
+        val plain = open("GET", "http://localhost:${server.port}/cors")
+        send(plain)
+        assertTrue(done(plain).getString("responseText").contains("|cookie=|"))
+        val credentialed = open("GET", "http://localhost:${server.port}/cors", withCredentials = true)
+        send(credentialed)
+        // [EN] `*` does not allow a credentialed request, as in a browser. [CN] 与浏览器一致：`*` 不允许携带凭据的请求。
+        assertEquals("error", done(credentialed).getString("errorType"))
+        assertEquals(2, server.requests.size)
+    }
+
+    @Test
+    fun anAnswerOfAnotherOriginNeedsCors() {
+        val id = open("GET", "http://localhost:${server.port}/echo")
+        send(id)
+        val result = done(id)
+        assertEquals("error", result.getString("errorType"))
+        assertFalse(result.has("responseText"))
+    }
+
+    @Test
+    fun authorizationIsDroppedOnARedirectToAnotherOrigin() {
+        val same = open("GET", "/auth")
+        call("setRequestHeader", JSONObject().put("id", same).put("headerName", "Authorization").put("headerValue", "Bearer t"))
+        send(same)
+        assertEquals("auth=Bearer t", done(same).getString("responseText"))
+        val redirected = open("GET", "/rauth")
+        call("setRequestHeader", JSONObject().put("id", redirected).put("headerName", "Authorization").put("headerValue", "Bearer t"))
+        send(redirected)
+        assertEquals("auth=", done(redirected).getString("responseText"))
+    }
+
+    @Test
+    fun aBinaryAnswerStaysBytes() {
+        val id = open("GET", "/bin")
+        send(id, responseType = "arraybuffer")
+        val result = done(id)
+        assertEquals("", result.getString("responseText"))
+        assertTrue(Base64.getDecoder().decode(result.getString("responseBase64")).contentEquals(ByteArray(256) { it.toByte() }))
+        for (size in 0..5) {
+            val bytes = ByteArray(size) { (it * 37).toByte() }
+            assertEquals(Base64.getEncoder().encodeToString(bytes), CYLJSBridgeXMLHttpRequest.encodeBase64(bytes))
+        }
+    }
+
+    @Test
+    fun synchronousRequestsRunOffTheCallingThread() {
+        val register = CYLJSBridgeModuleRegister().apply { registerModule(module) }
+        val dispatcher = CYLJSBridgeMessageDispatcher(register, { it.run() }) { }
+        assertTrue(dispatcher.syncCallExecutor("""{"module":"ajax","method":"send","data":{}}""") != null)
+        assertNull(dispatcher.syncCallExecutor("""{"module":"none","method":"send","data":{}}"""))
     }
 
     @Test

@@ -105,28 +105,44 @@ Task 13 (2026-12-13, owner: "Android 也实现原生 ajax 模块").
   registers `CYLJSBridgeModuleXMLHttpRequestDispatcher` as the module `ajax`. The page's `XMLHttpRequest`, and
   `fetch`, which the hook builds on it, are sent by `CYLJSBridgeXMLHttpRequest` (Kotlin, `HttpURLConnection`).
   The messages are those of iOS, listed above.
-  - **Trust:** native code sends the request with the WebView's cookies and makes no same-origin / CORS check.
-    Turn the flag on only for pages the app fully trusts, as with `.ajaxHook` on iOS ([FAQ.md](FAQ.md)).
+  - **Origins (PR 4 review):** as a browser, a request to another origin than the page (`href` of `open`) carries
+    no cookies and saves none unless the page set `withCredentials`; its answer reaches the page only when
+    `Access-Control-Allow-Origin` allows the page (`*` not with credentials, which also need
+    `Access-Control-Allow-Credentials: true`), else the page gets `error`. `Authorization` is dropped on a redirect
+    to another origin. No preflight `OPTIONS` is sent, so the server still receives a non-simple cross-origin request:
+    turn the flag on only for pages the app trusts ([FAQ.md](FAQ.md)).
   - **Cookies:** read from and saved to `android.webkit.CookieManager`, at every redirect hop
     (`CYLJSBridgeWebKitCookieStore`); `Set-Cookie` does not reach the page as a header.
+  - **Binary answers:** with `responseType` `arraybuffer` or `blob` (sent with `send`), the answer carries
+    `responseBase64` and the page gets an `ArrayBuffer` or a `Blob`. iOS does not send `responseBase64` yet, so there
+    the page still gets text.
   - **Redirects** are followed by the module, as a browser does: 301 / 302 turn a POST into a GET, 303 everything but
     HEAD, 307 / 308 keep the method and the body; 20 at most.
   - **Bodies:** text, typed array / `ArrayBuffer` / `Blob` (base64), `FormData` as multipart with its files, or
     urlencoded / text.
-  - **Synchronous requests** (`open(…, false)`): the page waits inside `window.prompt`; the request runs on a worker
-    thread and the answer is the result of the sync call (60 seconds at most).
-  - **A new page** (`onPageStarted`) cancels the requests of the old one.
+  - **Synchronous requests** (`open(…, false)`): the page waits inside `window.prompt`; the module's
+    `syncCallExecutor` runs the call off the main thread and the engine confirms the prompt afterwards, so the app
+    stays responsive (60 seconds at most).
+  - **A new page** (`onPageStarted`) cancels the requests of the old one; no message of them reaches the new page.
+  - **Request ids** start at a random value below 10^9 in every frame, so the ids of two frames do not overlap in
+    practice (native code keys requests by id).
   - **Wrappers:** Flutter `CYLWebView(enableAjaxHook: true)`; React Native
     `CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)`. Both only pass the flag to this core.
 - **[CN]** `CYLJSBridgeConfig(enableAjaxHook = true)`（默认 false）。开启后引擎注入 `assets/cylwebview/CYLJSBridgeAjaxHook.js`
   （由 `scripts/sync-bridge-js.js` 生成：垫片、`CYLJSBridgeAJAXHook.js`、开启 hook 的 `CYLJSBridgeAjaxHookTail.js`），并把
   `CYLJSBridgeModuleXMLHttpRequestDispatcher` 注册为 `ajax` 模块。页面的 `XMLHttpRequest` 以及 hook 基于它实现的 `fetch`
-  由 `CYLJSBridgeXMLHttpRequest`（Kotlin，`HttpURLConnection`）发送，消息与 iOS 相同。**信任**：原生发送请求时带着 WebView 的
-  Cookie，且不做同源 / CORS 检查，只应对 App 完全信任的页面开启。**Cookie**：每一跳重定向都从
+  由 `CYLJSBridgeXMLHttpRequest`（Kotlin，`HttpURLConnection`）发送，消息与 iOS 相同。**源（PR 4 评审）**：与浏览器一致，
+  发往与页面（`open` 的 `href`）不同源的请求，只有页面设置了 `withCredentials` 才携带和保存 Cookie；其应答只有在
+  `Access-Control-Allow-Origin` 允许本页面时才交给页面（带凭据时不接受 `*`，且需要 `Access-Control-Allow-Credentials: true`），
+  否则页面收到 `error`；重定向到其他源时去掉 `Authorization`。不发送预检 `OPTIONS`，服务端仍会收到非简单的跨源请求，
+  因此只应对 App 信任的页面开启。**二进制应答**：`responseType` 为 `arraybuffer` 或 `blob`（随 `send` 发送）时应答带
+  `responseBase64`，页面得到 `ArrayBuffer` 或 `Blob`；iOS 尚未发送 `responseBase64`，页面仍得到文本。**Cookie**：每一跳重定向都从
   `android.webkit.CookieManager` 读取并保存；`Set-Cookie` 不会作为响应头到达页面。**重定向**由模块按浏览器规则处理：
   301 / 302 把 POST 变为 GET，303 把 HEAD 以外的方法变为 GET，307 / 308 保留方法与 body，最多 20 次。**Body**：文本、
   类型化数组 / `ArrayBuffer` / `Blob`（base64）、`FormData`（带文件的 multipart，或 urlencoded / text）。**同步请求**：页面在
-  `window.prompt` 中等待，请求在工作线程执行，最长 60 秒。**新页面**（`onPageStarted`）会取消旧页面的请求。
+  `window.prompt` 中等待，模块的 `syncCallExecutor` 在主线程之外执行，引擎随后确认 prompt，App 保持可响应，最长 60 秒。
+  **新页面**（`onPageStarted`）会取消旧页面的请求，且它们的消息不会到达新页面。**请求 id** 在每个 frame 中从 10^9 以下的
+  随机值开始，两个 frame 的 id 实际上不会重叠（原生按 id 存放请求）。
   **封装**：Flutter `CYLWebView(enableAjaxHook: true)`；React Native `CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)`，
   两者都只是把开关传给本核心。
 
@@ -134,7 +150,7 @@ Tests / 测试:
 
 | Where | What | Result |
 |:---|:---|:---|
-| JVM, `CYLJSBridgeAjaxModuleTest` (19 tests, a local HTTP server) | POST body and headers, every state, relative URL, typed array, `Blob`, `FormData` (multipart, urlencoded), GET without body, 404, network error, timeout, abort, a new page, 302, 307, cookies, charset of `overrideMimeType`, synchronous request and failure, unknown method, messages without a request | `gradle :cylwebview:testDebugUnitTest`: 45 tests, 0 failures (2026-12-13) |
+| JVM, `CYLJSBridgeAjaxModuleTest` (24 tests, a local HTTP server) | POST body and headers, every state, relative URL, typed array, `Blob`, `FormData` (multipart, urlencoded), GET without body, 404, network error, timeout, abort, a new page (no late message), 302, 307, cookies, another origin (cookies, CORS, `Authorization` on redirect), binary answer, sync calls off the calling thread, charset of `overrideMimeType`, synchronous request and failure, unknown method, messages without a request | `gradle :cylwebview:testDebugUnitTest`: 45 tests, 0 failures (2026-12-13) |
 | Node, `CrossPlatform/bridge-js/test/ajax-hook-script.test.js` (4 tests) | the generated script in a fake page: hook on, messages through `CYLJSBridgeNative`, sync through `window.prompt`, the answer ends the request | pass |
 | Emulator (Android 15, API 35, WebView 124.0.6367.219), the demo with `--ez ajaxHook true`, page `/ajax.html` of `scripts/origin-test-server.js` | 18 checks in a real WebView | all true (2026-12-13): `report {"hooked":true,"sync":true,"responseHeader":true,"json":true,"typedArray":true,"sentByNative":true,"post":true,"patch":true,"redirect302":true,"networkError":true,"blob":true,"fetch":true,"redirect307":true,"cookie":true,"formData":true,"reuse":true,"abort":true,"timeout":true}` |
 | The same page with the hook off (control) | the WebView itself sends the requests | `"hooked":false,"sentByNative":false`, the request checks still true |
@@ -160,11 +176,15 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 
 ## TODO
 
-- [ ] **[EN]** Android limits of the native module, not built: a response reaches the page as text (as on iOS);
-  no upload progress; `HttpURLConnection` has no HTTP/2; a request of an iframe is answered through the top page
+- [ ] **[EN]** Android limits of the native module, not built: no CORS preflight; `responseType` `document` still
+  gets text; no upload progress; `HttpURLConnection` has no HTTP/2; a request of an iframe is answered through the top page
   (`ajaxType` forwarding), which was checked on iOS only by reading the code, on neither platform by a test.
-  **[CN]** Android 原生模块的限制（未实现）：响应以文本到达页面（与 iOS 相同）；没有上传进度；`HttpURLConnection` 不支持
+  **[CN]** Android 原生模块的限制（未实现）：没有 CORS 预检；`responseType` 为 `document` 时仍得到文本；没有上传进度；`HttpURLConnection` 不支持
   HTTP/2；iframe 内的请求经顶层页面转发应答（`ajaxType`），两个平台都没有针对它的测试。
+- [ ] **[EN]** iOS `.ajaxHook` mode has none of the PR 4 review fixes above yet (origins, `withCredentials`, binary
+  answers); the page already sends `withCredentials` and `responseType`, so the iOS module can follow the Kotlin one.
+  **[CN]** iOS `.ajaxHook` 模式尚未包含上述 PR 4 评审修复（源规则、`withCredentials`、二进制应答）；页面已发送
+  `withCredentials` 与 `responseType`，iOS 模块可按 Kotlin 版跟进。
 - [ ] **[EN]** HarmonyOS: no native `ajax` module; verdict: not written in this task (the owner asked for Android), the
   ArkTS port would follow the Kotlin one file by file (`CYLJSBridgeXMLHttpRequest.kt`, `CYLJSBridgeAjaxBodyHelper.kt`).
   Mini Program: n/a, a `web-view` component runs no injected script. Flutter and React Native on iOS: their iOS sides

@@ -206,6 +206,17 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
             result.cancel()
             return true
         }
+        // [EN] A module with a `syncCallExecutor` (the `ajax` module) runs there; the page keeps waiting in its prompt
+        //      while the main thread is free, and the answer is confirmed on the main thread.
+        // [CN] 带 `syncCallExecutor` 的模块（`ajax` 模块）在该线程执行；页面仍在 prompt 中等待，主线程保持空闲，应答在主线程确认。
+        val executor = dispatcher.syncCallExecutor(defaultValue)
+        if (executor != null) {
+            executor.execute {
+                val answer = try { dispatcher.handleSyncCall(defaultValue) } catch (e: Exception) { null }
+                mainHandler.post { result.confirm(answer ?: "") }
+            }
+            return true
+        }
         result.confirm(dispatcher.handleSyncCall(defaultValue) ?: "")
         return true
     }

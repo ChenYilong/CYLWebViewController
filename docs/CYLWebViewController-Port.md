@@ -308,6 +308,18 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   - Forwarded to the Mac session (`CYLWebViewController`, Remote Control, offline: queued) to say whether the −10 means other Swift
     tests or a newer commit, and to run `xcodebuild test` and `node scripts/sync-bridge-js.js` on the Mac.
   Missing: the Mac session's answer; until then the score stays at 60 (checked on Windows and on GitHub CI, not by the owner's session).
+- [ ] Task 24 (score 85, added 2026-12-12). Owner prompt (verbatim): "watch ci for 3hours for all open pr and keep fix ci
+  error and fix pr review comments and reply every comment". [CN] 监视所有打开的 PR 的 CI 三小时，持续修复 CI 错误、
+  修复 PR 评审意见并回复每一条评论。Rubric: 100 = for three hours every open pull request merges cleanly, its CI is
+  green, and every review comment is fixed (or answered with a reason) and replied to; 60 = the conflicts are resolved
+  and every comment has a reply. Done: pull requests 4 and 6 had conflicts with `master` (the alias removal of task
+  23): `master` was merged into both and the bridge copies regenerated. The six comments of the pull request 4 review
+  are fixed on `feat/ajax-hook-merge` (docs/AjaxHook.md, Android section): a new page's cancel sends no message; ids
+  start below 10^9; the `ajax` module's sync calls run on its `syncCallExecutor` and the engine confirms the prompt
+  later; cookies, CORS and `Authorization` follow the browser's origin rules; `responseBase64` for `arraybuffer` /
+  `blob`. Checked here: the 24 JVM tests of `CYLJSBridgeAjaxModuleTest` in a scratch Gradle project, the node suites.
+  TODO (−15): the Android build of `CYLJSBridgeEngine.kt` and the emulator page on CI / a device; iOS `.ajaxHook` has
+  none of these fixes yet; no CORS preflight.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 

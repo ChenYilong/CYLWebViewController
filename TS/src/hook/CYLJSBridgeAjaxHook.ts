@@ -668,7 +668,11 @@ function finishWithError(xhr: any, type: string, message?: any) {
 export class _CYLJSBridgeXHR {
 	// 静态属性和方法
 	public static readonly moduleName: string = 'ajax';
-	public static globalId: number = Math.floor(Math.random() * 1000);
+	// [EN] A random start in a large range: every frame (and every page) counts from its own start, and native code
+	//      keys requests by id, so two frames must not pick overlapping ranges (PR 4 review).
+	// [CN] 在较大范围内随机起始：每个 frame（以及每个页面）从各自的起点计数，而原生按 id 存放请求，因此两个 frame
+	//      不能选到重叠的区间（PR 4 评审）。
+	public static globalId: number = Math.floor(Math.random() * 1000000000);
 	// [EN] The requests native code has not finished yet, by id: {id, xhr, handler, config}.
 	// [CN] 原生尚未完成的请求，按 id 存放：{id, xhr, handler, config}。
 	public static cache: any = {};
@@ -724,7 +728,17 @@ export class _CYLJSBridgeXHR {
 				return;
 			}
 			let body: any = state.responseText;
-			if (xhrProxy.responseType === 'json') {
+			if (typeof state.responseBase64 === 'string') {
+				// [EN] A binary answer (native code that knows `responseType`): bytes, not a decoded string.
+				// [CN] 二进制应答（支持 `responseType` 的原生代码）：字节，而不是解码后的字符串。
+				let binary: string = window.atob(state.responseBase64);
+				let bytes: Uint8Array = new Uint8Array(binary.length);
+				for (let i = 0; i < binary.length; i++) {
+					bytes[i] = binary.charCodeAt(i);
+				}
+				let headers: any = lowerCaseHeaders(state.headers) || {};
+				body = xhrProxy.responseType === 'blob' ? new Blob([bytes], {type: headers['content-type'] || ''}) : bytes.buffer;
+			} else if (xhrProxy.responseType === 'json') {
 				try {
 					body = JSON.parse(state.responseText);
 				} catch (e) {
@@ -847,7 +861,8 @@ export class _CYLJSBridgeXHR {
 			"href" : window.location.href,
 			"referer" : document.referrer != "" ? document.referrer : null,
 			"useragent" : navigator.userAgent,
-			"async" : requestAsync
+			"async" : requestAsync,
+			"withCredentials" : !!config.withCredentials
 		});
 
 		for (let headerName in config.headers) {
@@ -885,7 +900,8 @@ export class _CYLJSBridgeXHR {
 			id: id,
 			bodyType: "String",
 			value: null,
-			timeout: timeout
+			timeout: timeout,
+			responseType: xhrProxy.responseType || ""
 		};
 
 		function sendBody(bodyRequest: CYL.AJAXBodySendRequest, requestAsync: boolean = true) {
