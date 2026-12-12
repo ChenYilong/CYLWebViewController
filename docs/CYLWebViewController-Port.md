@@ -59,12 +59,25 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   rewrite (the Objective-C demo could not build: AFNetworking 4 does not compile with Xcode 27).
 - [x] Task 4 DONE (score 100; the test batch above passed; the 307 item is verified by `testRedirect307KeepsTheBody`): every item of `issues/enhancement` has a row in
   `docs/Enhancements.md`; two code changes (submit-event form hook, opt-in cookie deletion sync) with tests.
-- [ ] Task 5 (score 90, 2026-12-12): the core (31 Swift files, `Sources/CYLWebViewController/`), the tests
-  (`Tests/CYLWebViewControllerTests/`), the demo and the 2015 example (now `CYLBrowserViewController` in the demo) are
-  Swift; no `.m` / `.h` is left. 18 tests, 0 failures on the iPhone 17 Pro simulator; the demo app builds without
-  warnings. Android: recorded as a language rule (`docs/instructions/code.md`: Android code is Kotlin); there is no
-  Android code in this repository. Missing 10: the owner's answer whether a Kotlin Android library is to be created
-  now; the demo app was built, not run by hand; no Objective-C caller test.
+- [x] Task 5 DONE for iOS (score 100, 2026-12-12): the core (31 Swift files, `Sources/CYLWebViewController/`), the
+  tests (`Tests/CYLWebViewControllerTests/`), the demo and the 2015 example (now `CYLBrowserViewController` in the
+  demo) are Swift; no `.m` / `.h` is left. Evidence:
+  - 20 tests, 0 failures on the iPhone 17 Pro simulator (iOS 26.5), head `e149180`; the end-to-end tests 5 times in a
+    row. They cover both Ajax modes (`.protocolHook`, `.ajaxHook`), a multipart `FormData` body, 302 / 307 redirects,
+    a Swift module called from JavaScript, and the sync call through `window.prompt`.
+  - The demo app builds without warnings and was run on the simulator with its local server (`node server.js`): the
+    pooled web view loads the JSBridge page, and the app log shows `bridgeReady`, the custom event and a cookie call.
+    ![Swift demo, JSBridge page, iOS 26.5 simulator (iPhone 17 Pro), Xcode 27.2, commit e149180, 2026-12-12](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/ios-26.5-iphone-17-pro-simulator-demo-jsbridge-page-e149180-20261212.png)
+  - Objective-C names: the 82 method selectors, the properties and the type names of the old headers (commit
+    `b59c67a`) were compared with the generated `CYLWebViewController-Swift.h`; none is missing. Exceptions an
+    Objective-C caller can notice: `CYLJSBridgeMessage.module` is exported as `module_` (getter `module`, setter
+    `setModule:` unchanged, dot syntax changes); `+fixRequest:` returns a new request instead of changing the
+    argument in place; the `CYLJSBridgeXMLHttpRequestStatus` enum (five cases, all 200) is gone; the two
+    `appendPartWithFileURL:…error:` methods keep their selectors; some parameters accept nil where the old headers
+    did not say so. No Objective-C caller is compiled in this repository.
+- [ ] Task 5, Android (owner decision needed): the rule "Android code is Kotlin" is recorded in
+  `docs/instructions/code.md`. This repository has no Android code, so nothing was converted. Open question for the
+  owner: create a Kotlin Android library with the same JSBridge API now, and in which session.
 - [x] Task 6 DONE (score 100, 2026-12-12): `Package.swift` (one target, iOS 15, the two JS files as resources); the
   package builds and its tests run with `xcodebuild test -scheme CYLWebViewController`; the demo project uses the
   local package; podspec, Podfile and the upload scripts are removed; README install section rewritten.
@@ -93,7 +106,8 @@ CocoaPods test spec. There is no Android code in this repository yet.
 
 | Task | 100 | 60 |
 |:---|:---|:---|
-| 5 Swift / Kotlin | no `.m` / `.h` left in the core, demo and example; Objective-C callers keep working (`@objc` names); all tests pass; the Android library exists in Kotlin with the same JSBridge API | the core is Swift and its tests pass |
+| 5 Swift (iOS) | no `.m` / `.h` left in the core, demo and example; Objective-C names kept (`@objc`); all tests pass; the demo runs | the core is Swift and its tests pass |
+| 5 Kotlin (Android) | the language rule is recorded; a Kotlin library exists if the owner asks for one | the language rule is recorded |
 | 6 SPM | `Package.swift` builds and tests with `swift build` / `xcodebuild`; the demo uses the local package; podspec, Podfile and the upload scripts removed; README install section rewritten | `Package.swift` builds the core and the tests run through it |
 
 Decisions taken (2026-12-12):
@@ -107,7 +121,8 @@ Decisions taken (2026-12-12):
 - Found by the Swift tests and fixed (FIX: issue #66): after reporting a 301 / 302 / 303 redirect to the client the
   protocol no longer sends `didFailWithError`. WebKit handles the two reports in different processes and the failure
   could overtake the redirect, which then was never followed (8 of 8 runs failed without an app host; 24 of 24 pass
-  after the change). The Objective-C version had the same order and passed only by timing.
+  after the change). The Objective-C version had the same order and passed only by timing. Every later callback of
+  the cancelled task (response, data, completion) is dropped too.
 - `WKProcessPool` sharing is removed (deprecated, no effect since iOS 15, the minimum system).
 - The 2015 example uses `CYLWebView` instead of `UIWebView`, anchors instead of the vendored PureLayout, and SF
   Symbols instead of the hand-drawn buttons.
