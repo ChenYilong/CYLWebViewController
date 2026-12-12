@@ -73,7 +73,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.14.3
+          gradle-version: 9.4.1
       # [EN] Maven Central sometimes answers 429 Too Many Requests to shared runners (seen in CYLTabBarController's CI): retry only
       #      then; Gradle keeps what it downloaded. A build error does not match and fails at once.
       # [CN] Maven Central 有时会对共享 runner 返回 429 Too Many Requests（CYLTabBarController 的 CI 中出现过）：只在这种情况下重试；
