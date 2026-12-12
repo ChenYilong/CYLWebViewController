@@ -184,7 +184,7 @@ CollectionViewClassifyMenu `d2fd13be…`（PR 78：绘制列表标题并贴近�
 `d2fd13be` 自己的 `harmony/cyltabbar.pin` 写的是 CYLTabBarController `65cb3437`；这里与 CYLSearch 一样，用 `b10d4702` 的 `cylanimateditem`、`cylbadge`、`cylutils`
 编译它：可编译、可运行。运行 `sync-sub-repositories.sh` 之后须再次运行 `ohpm install --all`（脚本会替换 `vendor/` 下的目录，否则构建报 `"cyl-badge" … could not be resolved`）。
 
-**[EN]** `cylSearchViewControllerCommit` is `7ddd00c32ea1fe83488c201bd2b379bd86da933b` (since 2026-12-13, later the same day; it is `1db382ce` plus the one-line compile fix of `isDark()` described below, so the build needs no change in `vendor/` any more: `hvigorw assembleHap` `BUILD SUCCESSFUL`, `node --test` 47 pass with Node 22.23, not run again on the emulator); the three other pins are unchanged, and they equal the pins of
+**[EN]** `cylSearchViewControllerCommit` is `cd867e1d4cdf0ac43cdabd699a0117b9c3e6dcdb` since the third pin move of 2026-12-13 (pull request 60 with its base merged in, the CYLTableViewPlaceHolder pin at `5a3224d1` and the CollectionViewClassifyMenu pin at `d2fd13be`; see the log). Before that it was `7ddd00c32ea1fe83488c201bd2b379bd86da933b`, which the rest of this paragraph describes (since 2026-12-13, later the same day; it is `1db382ce` plus the one-line compile fix of `isDark()` described below, so the build needs no change in `vendor/` any more: `hvigorw assembleHap` `BUILD SUCCESSFUL`, `node --test` 47 pass with Node 22.23, not run again on the emulator); the three other pins are unchanged, and they equal the pins of
 CYLSearchViewController's own `harmonyos/oh-package.json5` at that commit (`cyl-utils`, its new dependency, is the `cylutils` folder the sync script
 already checked out). **`1db382ce` did not compile alone** (fixed in `7ddd00c3`, and in `70a42ef0` on the back and forward buttons branch). `hvigorw assembleHap` stopped with:
 
@@ -198,7 +198,7 @@ made with this one line changed in the git-ignored `vendor/` copy only (CYLSearc
     +    const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
 
 With it the build passed, so the re-exports themselves compile. TODO (CYLSearch): the same fix on `feat/webview-support`, then pin that commit here and build without a change.
-**[CN]** `cylSearchViewControllerCommit` 为 `7ddd00c3…`（2026-12-13 稍后更新：即 `1db382ce` 加上下文所述 `isDark()` 的一行编译修复，构建不再需要改动 `vendor/`：`hvigorw assembleHap` 成功，Node 22.23 下 `node --test` 47 项通过，未在模拟器上重跑）；其余三个固定提交不变，且与该提交下 CYLSearchViewController 自己的 `harmonyos/oh-package.json5` 相同。
+**[CN]** `cylSearchViewControllerCommit` 自 2026-12-13 第三次更新起为 `cd867e1d…`（PR 60 合入其基线分支，CYLTableViewPlaceHolder 固定为 `5a3224d1`，CollectionViewClassifyMenu 固定为 `d2fd13be`；见记录）。此前为 `7ddd00c3…`，本段其余内容描述的是它（2026-12-13 稍后更新：即 `1db382ce` 加上下文所述 `isDark()` 的一行编译修复，构建不再需要改动 `vendor/`：`hvigorw assembleHap` 成功，Node 22.23 下 `node --test` 47 项通过，未在模拟器上重跑）；其余三个固定提交不变，且与该提交下 CYLSearchViewController 自己的 `harmonyos/oh-package.json5` 相同。
 **`1db382ce` 单独无法编译**（已在 `7ddd00c3` 修复，前进后退按钮分支为 `70a42ef0`）（错误见上，位于前进后退按钮的 `isDark()`，不在重新导出部分）。2026-12-13 的构建、模拟器运行与截图，均是在 git 忽略的 `vendor/` 拷贝中
 改动上述一行后完成的（未改动 CYLSearchViewController 仓库；同步脚本会还原该改动）。改动后构建通过，说明重新导出本身可以编译。
 TODO（CYLSearch）：在 `feat/webview-support` 上做同样的修复，然后在此固定该提交并不加改动地构建。
