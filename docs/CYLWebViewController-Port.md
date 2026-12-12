@@ -92,6 +92,16 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   image repository and every attachment line (`AGENTS.md`, `docs/instructions.md`, `documentation.md`, `git.md`)
   names it; 60 = folder exists. Done: image repository commit `b20bd22` (folder with a `README.md`), four files
   updated. Not part of this task: the six demo `.gif` files in the repository root stay where they are.
+- [ ] Task 8 (score 90, added 2026-12-12). Owner prompt (verbatim): "修改KKJSBridge 符合本项目命名规范，并创建匹配的spm库。在example中引入spm 导入库". [EN] Rename KKJSBridge to this project's naming rules, create the matching
+  Swift package library, and make the example import it through Swift Package Manager. Rubric: 100 = no `KK` name is
+  left except credits and the two documented aliases, `Package.swift` declares the `CYLWebViewController` library,
+  the demo links that product through a local package reference, and the macOS `spm` and `demo` CI jobs pass at the
+  branch head; 60 = the code is in place. Found already done, so nothing new was written: the rename is in commit
+  `fe51396` (wire names included) plus task 3; the library is task 6; the demo has `XCLocalSwiftPackageReference ".."`,
+  the product in its Frameworks phase, and `import CYLWebViewController` in four files. A search found no other `KK`
+  names. The `spm` and `demo` jobs passed at `51b9a08`. TODO (−10): a green `spm` / `demo` run at the branch head.
+  Kept on purpose (decision 7): the alias `window.KKJSBridge` and the event `KKJSBridgeReady`; the owner can ask to
+  remove them, which breaks pages written for the upstream library.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
