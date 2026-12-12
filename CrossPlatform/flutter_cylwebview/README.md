@@ -42,6 +42,8 @@ CYLWebView(controller: controller)
   native dispatcher applies it, so the other module may be a Dart or a native one.
 - `CYLWebView(allowedOriginRules: {'https://example.com'})` limits the bridge to those origins
   (`CYLJSBridgeConfig.allowedOriginRules` of the Android library, with the same condition: `isOriginScoped`).
+- `CYLWebView(enableAjaxHook: true)` lets native code send the page's `XMLHttpRequest` and `fetch`
+  (`CYLJSBridgeConfig.enableAjaxHook` of the Android library). No same-origin / CORS check: trusted pages only.
 - The widget shows the container of the Android library (`CYLWebViewContainer`): above the page the native address field
   (CYLSearch's `CYLSearchBarView`: URL keyboard, Go loads the text, a text without a scheme gets one, the text follows the
   page), over the page the progress HUD and, after a failed load, the error page with Retry; a pull at the top reloads.
@@ -62,6 +64,8 @@ CYLWebView(controller: controller)
   所以目标模块可以是 Dart 模块，也可以是原生模块。
 - `CYLWebView(allowedOriginRules: {'https://example.com'})` 把桥限制在这些来源
   （Android 库的 `CYLJSBridgeConfig.allowedOriginRules`，生效条件相同：`isOriginScoped`）。
+- `CYLWebView(enableAjaxHook: true)` 让原生代码发送页面的 `XMLHttpRequest` 与 `fetch`
+  （Android 库的 `CYLJSBridgeConfig.enableAjaxHook`）。不做同源 / CORS 检查：仅用于受信任的页面。
 - 组件展示 Android 库的容器（`CYLWebViewContainer`）：网页上方是原生地址栏（CYLSearch 的 `CYLSearchBarView`：URL 键盘、“前往”加载输入的文本、
   没有协议的文本自动补上、文本跟随页面），网页之上是进度 HUD，加载失败后是带“重试”的错误页；在顶部下拉会重新加载。
   `CYLWebView(addressBarVisible: false, refreshEnabled: false)` 关闭地址栏与下拉（默认均为 true，组件存在期间可更改）。HUD 与错误页没有开关。
@@ -124,7 +128,7 @@ class MainActivity : FlutterActivity() {
 ## Method channel / 通道协议
 
 **[EN]** For the iOS side. Platform view `com.cyl.webview/CYLWebView`, creation parameters `allowedOriginRules` (list of
-strings or null), `addressBarVisible` and `refreshEnabled` (booleans, default true); one method channel per view, `com.cyl.webview/CYLWebView/<viewId>`. `data` is JSON text or null.
+strings or null), `enableAjaxHook` (boolean, default false), `addressBarVisible` and `refreshEnabled` (booleans, default true); one method channel per view, `com.cyl.webview/CYLWebView/<viewId>`. `data` is JSON text or null.
 
 **[CN]** 供 iOS 侧参考。平台视图 `com.cyl.webview/CYLWebView`，创建参数 `allowedOriginRules`（字符串列表或 null）、
 `addressBarVisible` 与 `refreshEnabled`（布尔值，默认 true）；

@@ -102,6 +102,23 @@ class CYLJSBridgeMessageDispatcher(
      * [CN] 同步调用：页面传给 `window.prompt("CYLJSBridge", text)` 的文本。方法在调用线程执行，且必须在返回前调用回调。
      *      返回给页面的 JSON 文本；无模块、无应答或应答为空时返回 null（与 iOS 相同）。
      */
+    /**
+     * [EN] The [CYLJSBridgeModule.syncCallExecutor] of the module a sync call names (after its `methodInvokeMapper`);
+     *      null when the call runs on the calling thread.
+     * [CN] 同步调用所指模块（经 `methodInvokeMapper` 映射后）的 [CYLJSBridgeModule.syncCallExecutor]；在调用线程执行时为 null。
+     */
+    fun syncCallExecutor(text: String?): Executor? {
+        val message = try {
+            JSONObject(text ?: return null)
+        } catch (e: Exception) {
+            return null
+        }
+        val module = moduleRegister.getModule(message.optString("module", "")) ?: return null
+        val mapped = module.methodInvokeMapper[message.optString("method", "")]?.split(".")
+        if (mapped != null && mapped.size == 2) return moduleRegister.getModule(mapped[0])?.syncCallExecutor
+        return module.syncCallExecutor
+    }
+
     fun handleSyncCall(text: String?): String? {
         val message = try {
             JSONObject(text ?: return null)

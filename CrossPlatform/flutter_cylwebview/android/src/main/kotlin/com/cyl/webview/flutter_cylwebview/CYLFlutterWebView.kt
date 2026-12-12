@@ -55,7 +55,12 @@ internal class CYLFlutterWebView(
 
     init {
         val rules = (params["allowedOriginRules"] as? List<*>)?.filterIsInstance<String>()?.toSet()
-        container = Container(context, if (rules == null) CYLJSBridgeConfig() else CYLJSBridgeConfig(rules))
+        val enableAjaxHook = params["enableAjaxHook"] as? Boolean ?: false
+        container = Container(
+            context,
+            if (rules == null) CYLJSBridgeConfig(enableAjaxHook = enableAjaxHook)
+            else CYLJSBridgeConfig(rules, enableAjaxHook = enableAjaxHook),
+        )
         container.createView()
         setAddressBarVisible(params["addressBarVisible"] as? Boolean ?: true)
         setRefreshEnabled(params["refreshEnabled"] as? Boolean ?: true)
