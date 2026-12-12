@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **[EN]** Android, native `ajax` module (pull request 4 review). Breaking for pages that call another origin through
+  it: such a request carries cookies only with `withCredentials`, and its answer needs `Access-Control-Allow-Origin`
+  (as in a browser); `Authorization` is dropped on a cross-origin redirect. Also: `responseType` `arraybuffer` /
+  `blob` get bytes (`responseBase64`); a synchronous XMLHttpRequest no longer blocks the main thread (new
+  `CYLJSBridgeModule.syncCallExecutor`); a new page gets no late message of the old page's requests; request ids start
+  at a random value below 10^9 in every frame.
+- **[CN]** Android 原生 `ajax` 模块（PR 4 评审）。对经它访问其他源的页面是破坏性变更：这类请求只在 `withCredentials`
+  时携带 cookie，应答需要 `Access-Control-Allow-Origin`（与浏览器一致）；跨源重定向时去掉 `Authorization`。另外：
+  `responseType` 为 `arraybuffer` / `blob` 时得到字节（`responseBase64`）；同步 XMLHttpRequest 不再阻塞主线程（新增
+  `CYLJSBridgeModule.syncCallExecutor`）；新页面不会收到旧页面请求迟到的消息；每个 frame 的请求 id 从 10^9 以下的随机值开始。
 - **[EN]** Breaking: removed the legacy alias `window.KKJSBridge` and the event `KKJSBridgeReady` on every platform. Only
   `window.CYLJSBridge` and `CYLJSBridgeReady` exist; a page written for KKJSBridge must switch to them.
 - **[CN]** 破坏性变更：各平台删除旧别名 `window.KKJSBridge` 与事件 `KKJSBridgeReady`，只保留 `window.CYLJSBridge` 与
