@@ -50,13 +50,13 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   copies of `CYLTabBarController/docs` and `CYLTabBarController/assets`, checked with `diff -rq` and `cmp`).
   Missing 10: `docs/Issues.md`, `docs/FAQ.md`, `docs/Enhancements.md` named by the rules are written in tasks 2 and 4;
   `README.md` is rewritten after the rename (task 3).
-- [ ] Task 2 (score 90; Evidence 2026-12-12: `xcodebuild test`, scheme `CYLWebViewController-Unit-Tests`, iPhone 17 Pro simulator, 13 tests, 0 failures. Missing 10: the redirect changes (#66, #71) and the scheme registration (#87) have no end-to-end test with a real HTTP server yet): 9 code fixes (#64 #65 #66 #75 #78 #81 #87, plus
+- [x] Task 2 DONE (score 100; Evidence 2026-12-12: `xcodebuild test`, scheme `CYLWebViewController-Unit-Tests`, iPhone 17 Pro simulator, 13 tests, 0 failures. End to end, same day: `Tests/CYLWebViewControllerEndToEndTests.m` runs a local HTTP server; 17 tests, 0 failures: requests pass through `NSURLProtocol` on the iOS 26 runtime (#87), the POST body arrives, 302 goes back to the web view with its cookie saved (#66, #71), 307 keeps the body): 9 code fixes (#64 #65 #66 #75 #78 #81 #87, plus
   #71 / #79 hardening), upstream PR #72 ported, 3 more defects; every issue has a row in `docs/Issues.md`; answers in
   `docs/FAQ.md`; tests in `Tests/CYLWebViewControllerIssueTests.m`. TypeScript toolchain pinned (TypeScript 4.9,
   rollup 2.79, plugin-typescript 8.5; the 2020 versions no longer build), `TS/dist` and `JS/` rebuilt from `TS/src`.
 - [ ] Task 3 (score 90; the test batch above passed after the rename. Missing 10: the `CYLWebViewControllerDemo` app scheme is not built yet): `scripts/rename-kk-to-cyl.py` (re-runnable) renamed 79
   paths; no `KK` identifier is left in `.h` / `.m` / project files; see "Rename map" below.
-- [ ] Task 4 (score 90; the test batch above passed. Missing 10: the 307 redirect item is the unchanged upstream behaviour and is not verified end to end): every item of `issues/enhancement` has a row in
+- [x] Task 4 DONE (score 100; the test batch above passed; the 307 item is verified by `testRedirect307KeepsTheBody`): every item of `issues/enhancement` has a row in
   `docs/Enhancements.md`; two code changes (submit-event form hook, opt-in cookie deletion sync) with tests.
 - [ ] Task 5 (added 2026-12-12)
 - [ ] Task 6 (added 2026-12-12)
