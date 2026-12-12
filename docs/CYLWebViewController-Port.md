@@ -15,7 +15,7 @@ and turned into `DONE` with its evidence at the end.
 
 ## Owner prompt (verbatim) / 负责人原话
 
-> 任务1 ， 将从CYLTabBarController copy  过来的docs 以及instructions相关文件（agents claude ）将其改造为CYLWebViewController 专属。 任务2 ， 根据 issues 文件夹， 修复里面所有的issues。 任务3， 根据命名规范， 完成文件名， 方法名的修改。任务4， 更具 enhancement/Volumes/obsidian/chenyilong/chenyilong/CYLWebViewController/issues/enhancement 文件夹完成里面的待修复部分。以及优化部分。
+> 任务1 ， 将从CYLTabBarController copy  过来的docs 以及instructions相关文件（agents claude ）将其改造为CYLWebViewController 专属。 任务2 ， 根据 issues 文件夹， 修复里面所有的issues。 任务3， 根据命名规范， 完成文件名， 方法名的修改。任务4， 更具 the local enhancement issues folder完成里面的待修复部分。以及优化部分。
 
 English: Task 1, turn the docs and instruction files (AGENTS, CLAUDE) copied from CYLTabBarController into
 CYLWebViewController-specific ones. Task 2, fix all issues in the `issues` folder. Task 3, rename files and methods

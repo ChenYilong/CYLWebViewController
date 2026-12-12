@@ -29,7 +29,7 @@ public class CYLJSBridgeJSExecutor: NSObject {
         if Thread.current.isMainThread {
             evaluate()
         } else {
-            DispatchQueue.main.async(execute: evaluate)
+            DispatchQueue.main.async { evaluate() }
         }
     }
 

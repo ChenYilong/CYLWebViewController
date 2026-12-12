@@ -128,3 +128,8 @@ issues/
 .build/
 .swiftpm/
 xcuserdata/
+
+# Secrets and local tooling
+.env
+.env.*
+node_modules/
