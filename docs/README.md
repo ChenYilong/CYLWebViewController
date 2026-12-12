@@ -7,3 +7,4 @@
 | [instructions/](instructions/) | Agent rules by tag (index: `AGENTS.md`) | 按标签划分的 Agent 规则（索引：`AGENTS.md`） |
 | [Issues.md](Issues.md) | Upstream issues and pull requests: status, fix, test | 上游 issue 与 PR：状态、修复、测试 |
 | [FAQ.md](FAQ.md) | Answers to upstream questions | 上游问题解答 |
+| [Enhancements.md](Enhancements.md) | Items from the owner's WKWebView notes: status and what was done | 负责人 WKWebView 笔记中的条目：状态与处理 |

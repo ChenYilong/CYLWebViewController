@@ -125,3 +125,6 @@ CrossPlatform/LottieWMC/
 node_modules/
 # Personal Notion export and saved upstream issue pages (see docs/CYLWebViewController-Port.md)
 issues/
+.build/
+.swiftpm/
+xcuserdata/

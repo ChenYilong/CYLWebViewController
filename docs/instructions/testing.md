@@ -2,9 +2,11 @@
 
 Full text of the `testing` rules; [AGENTS.md](../../AGENTS.md) keeps the summary.
 
-- Before pushing code: `pod lib lint CYLWebViewController.podspec --quick --allow-warnings`, an `xcodebuild build` of
-  the demo workspace, and the unit tests (`xcodebuild test`) on your own simulator.
-- When `TS/src` changed: `npm run build` in `TS/` and copy `dist/*.js` into the core's `JS/` folder; the JS unit checks
-  under `TS/test/` run with `node`.
+- Before pushing code, in an APFS copy of the repository: the package tests on your own simulator
+  (`xcodebuild test -scheme CYLWebViewController -destination 'id=<your UDID>'`; the tests need WebKit, so
+  `swift test` on macOS does not run them) and an `xcodebuild build` of the demo project, which uses the local
+  package. CocoaPods is not used (owner, 2026-12-12: "iOS端上 移除 cocoapods 改为spm").
+- When `TS/src` changed: `npm run build` in `TS/` (it copies the two built files into
+  `Sources/CYLWebViewController/Resources/`), then run the package tests: the JavaScript is tested through them.
 - Every fixed issue has a test or a written reproduction in [Issues.md](../Issues.md).
 - Say what could not be verified (for example a live third-party site) in the final message and in the task document.
