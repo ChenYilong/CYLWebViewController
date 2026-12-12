@@ -5,6 +5,15 @@ import { _CYLJSBridgeFormData } from "../hook/CYLJSBridgeFormDataHook"
  * CYLJSBridge 工具
  */
 export class CYLJSBridgeUtil {
+	/**
+	 * FIX: issue #82
+	 * [EN] A typed array or DataView body (reCAPTCHA sends a Uint8Array) is binary too: copy the bytes it shows.
+	 * [CN] 类型化数组或 DataView 的 body（reCAPTCHA 发送 Uint8Array）同样是二进制：复制它所表示的字节。
+	 */
+	public static convertArrayBufferViewToArrayBuffer(view: ArrayBufferView): ArrayBuffer {
+		return view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength) as ArrayBuffer;
+	}
+
     
 	/**
 	 * 把 arraybuffer 转成 base64

@@ -54,6 +54,25 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         XCTAssertEqual(answer?["value"] as? Int, 42)
     }
 
+    // MARK: - Swift port: a message sent after the weak proxy's target is released is swallowed
+
+    func testWeakProxySwallowsMessagesAfterItsTargetIsReleased() {
+        let selector = NSSelectorFromString("removeAllObjects")
+        var proxy = CYLJSBridgeWeakProxy(target: nil)
+        autoreleasepool {
+            let target = NSMutableArray()
+            proxy = CYLJSBridgeWeakProxy(target: target)
+            XCTAssertTrue(proxy.responds(to: selector))
+            _ = proxy.perform(selector)
+        }
+        XCTAssertNil(proxy.target)
+        XCTAssertFalse(proxy.responds(to: selector))
+        // [EN] URLSession asks `responds(to:)` once and may call later: neither call may raise.
+        // [CN] URLSession 只询问一次 `responds(to:)`，之后仍可能调用：两次调用都不能抛出异常。
+        XCTAssertNil(proxy.perform(selector))
+        XCTAssertNil(proxy.perform(NSSelectorFromString("URLSession:task:didCompleteWithError:"), with: nil, with: nil))
+    }
+
     // MARK: - Issue #81: -[__NSArrayM bytes] crash
 
     func testIssue81ArrayBodyIsSerializedAsJSON() {

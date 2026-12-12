@@ -214,6 +214,9 @@ export class _CYLJSBridgeXHR {
         request.bodyType = "String";
         request.formEnctype = "application/x-www-form-urlencoded";
         request.value = body.toString();
+      } else if (ArrayBuffer.isView(body)) {// FIX: issue #82 [EN] typed array / DataView [CN] 类型化数组 / DataView
+        request.bodyType = "ArrayBuffer";
+        request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(CYLJSBridgeUtil.convertArrayBufferViewToArrayBuffer(body));
       } else if (body instanceof ArrayBuffer) {// 说明是 ArrayBuffer，转成 base64
         request.bodyType = "ArrayBuffer";
         request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(body);

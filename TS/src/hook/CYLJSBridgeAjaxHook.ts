@@ -346,7 +346,10 @@ export class _CYLJSBridgeXHR {
 					_CYLJSBridgeXHR.setProperties(response);
 				}
 
-				if (body instanceof ArrayBuffer) {// 说明是 ArrayBuffer，转成 base64
+				if (ArrayBuffer.isView(body)) {// FIX: issue #82 [EN] typed array / DataView [CN] 类型化数组 / DataView
+					bodyRequest.bodyType = "ArrayBuffer";
+					bodyRequest.value = CYLJSBridgeUtil.convertArrayBufferToBase64(CYLJSBridgeUtil.convertArrayBufferViewToArrayBuffer(body));
+				} else if (body instanceof ArrayBuffer) {// 说明是 ArrayBuffer，转成 base64
 					bodyRequest.bodyType = "ArrayBuffer";
 					bodyRequest.value = CYLJSBridgeUtil.convertArrayBufferToBase64(body);
 				} else if (body instanceof Blob) {// 说明是 Blob，转成 base64

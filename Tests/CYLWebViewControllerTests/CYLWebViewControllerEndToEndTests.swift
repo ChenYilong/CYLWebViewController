@@ -36,7 +36,9 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
 
         waiter.expectation = expectation(description: "page")
         webView.load(URLRequest(url: url(forPath: "/page")))
-        waitForExpectations(timeout: 30)
+        // [EN] The first page load of a test run starts the WebContent process; on a loaded Mac that took over 30 s.
+        // [CN] 一次测试运行中的首次页面加载会启动 WebContent 进程；在高负载的 Mac 上曾超过 30 秒。
+        waitForExpectations(timeout: 120)
     }
 
     override func tearDown() {
@@ -108,6 +110,27 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
         XCTAssertTrue(body.hasSuffix("--\r\n"), "the closing boundary is missing: \(body)")
     }
 
+    // MARK: - Issue #82: a typed array body is sent as bytes
+
+    func testIssue82TypedArrayBodyReachesTheServerAsBytes() {
+        // [EN] A view into the middle of a buffer: only the bytes of the view are the body.
+        // [CN] 指向缓冲区中段的视图：只有视图内的字节是 body。
+        let send = "xhr.send(new Uint8Array([120, 97, 61, 49, 38, 98, 61, 50, 120]).subarray(1, 8));"
+        let result = postWithXHR(toPath: "/echo", send: send)
+        XCTAssertEqual(result["status"] as? Int, 200)
+        XCTAssertTrue(server.requests.contains("POST /echo|a=1&b=2"), "\(server.requests)")
+    }
+
+    func testIssue82SendBeaconTypedArrayReachesTheServerAsBytes() {
+        guard let webView else { return XCTFail("no web view") }
+        evaluate("navigator.sendBeacon('/echo', new Uint8Array([120, 97, 61, 49, 38, 98, 61, 50, 120]).subarray(1, 8)); 1", in: webView)
+        let deadline = Date(timeIntervalSinceNow: 30)
+        while !server.requests.contains("POST /echo|a=1&b=2"), deadline.timeIntervalSinceNow > 0 {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        XCTAssertTrue(server.requests.contains("POST /echo|a=1&b=2"), "\(server.requests)")
+    }
+
     // MARK: - Issue #66 / #71: a 302 goes back to the web view
 
     func testIssue66Redirect302IsFollowedByTheWebView() {
@@ -161,7 +184,9 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         waiter.expectation = expectation(description: "page")
         webView.navigationDelegate = waiter
         webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/page") ?? URL(fileURLWithPath: "/")))
-        waitForExpectations(timeout: 30)
+        // [EN] The first page load of a test run starts the WebContent process; on a loaded Mac that took over 30 s.
+        // [CN] 一次测试运行中的首次页面加载会启动 WebContent 进程；在高负载的 Mac 上曾超过 30 秒。
+        waitForExpectations(timeout: 120)
     }
 
     override func tearDown() {
@@ -197,6 +222,32 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         XCTAssertEqual(result?["status"] as? Int, 200)
         XCTAssertEqual(result?["text"] as? String, "echo:POST:a=1")
         XCTAssertTrue(server.requests.contains("POST /echo|a=1"), "\(server.requests)")
+        // [EN] The web view itself made no request for /echo. [CN] WebView 自身没有发出 /echo 请求。
+        XCTAssertFalse(CYLSpyURLProtocol.seenURLs.contains { $0.contains("CYLJSBridge-RequestId") })
+    }
+
+    func testIssue82TypedArrayBodyIsSentByNativeCode() {
+        guard let webView else { return XCTFail("no web view") }
+        let script = """
+        window.cylResult = null;
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', '/echo', true);
+        xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+        xhr.onreadystatechange = function () { if (xhr.readyState === 4) { window.cylResult = JSON.stringify({ status: xhr.status, text: xhr.responseText }); } };
+        xhr.send(new Uint8Array([120, 97, 61, 49, 38, 98, 61, 50, 120]).subarray(1, 8)); 1
+        """
+        evaluate(script, in: webView)
+        var result: [String: Any]?
+        let deadline = Date(timeIntervalSinceNow: 30)
+        while result == nil, deadline.timeIntervalSinceNow > 0 {
+            if let json = evaluate("window.cylResult || ''", in: webView) as? String, let data = json.data(using: .utf8), !json.isEmpty {
+                result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        XCTAssertEqual(result?["status"] as? Int, 200)
+        XCTAssertEqual(result?["text"] as? String, "echo:POST:a=1&b=2")
+        XCTAssertTrue(server.requests.contains("POST /echo|a=1&b=2"), "\(server.requests)")
         // [EN] The web view itself made no request for /echo. [CN] WebView 自身没有发出 /echo 请求。
         XCTAssertFalse(CYLSpyURLProtocol.seenURLs.contains { $0.contains("CYLJSBridge-RequestId") })
     }

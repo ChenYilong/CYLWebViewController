@@ -27,5 +27,12 @@ let package = Package(
             dependencies: ["CYLWebViewController"],
             path: "Tests/CYLWebViewControllerTests"
         ),
+        // [EN] One Objective-C test: an Objective-C caller of the Swift package (class names and selectors unchanged).
+        // [CN] 一个 Objective-C 测试：以 Objective-C 调用该 Swift Package（类名与 selector 保持不变）。
+        .testTarget(
+            name: "CYLWebViewControllerObjCTests",
+            dependencies: ["CYLWebViewController"],
+            path: "Tests/CYLWebViewControllerObjCTests"
+        ),
     ]
 )

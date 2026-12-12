@@ -8,6 +8,8 @@ Full text of the `code` rules; [AGENTS.md](../../AGENTS.md) keeps the summary.
   following CYLTabBarController's choice).** The sources are under `Sources/CYLWebViewController/`, one SwiftPM target.
   Write every new class, extension, test and example in Swift. Keep the public API usable from Objective-C: every
   public type carries `@objc(CYLName)`, every public method an explicit `@objc(selector:)`.
+  Exception (2026-12-12, owner's TODO "Objective-C callers: none compiled"): one Objective-C test file,
+  `Tests/CYLWebViewControllerObjCTests/`, calls the package by its Objective-C names.
 - **Android code is Kotlin (owner, 2026-12-12: "Android用kotlin").** No Java in new Android code.
 - **Swift names.** Types keep `CYL`; a member of our own type has no prefix; a member added to a system type in an
   extension is `cylFoo` with `@objc(cyl_foo)`; a global function or constant is `cylFoo`. Never write `func cyl_foo`.

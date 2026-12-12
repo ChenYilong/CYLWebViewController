@@ -67,22 +67,22 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
 ## Demo
 ### demo 概览
 
-![模块化调用 JSAPI](Demo0.gif)
+![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo0.gif)
 
 ### 模块化调用 JSAPI
 
-![模块化调用 JSAPI](Demo1.gif)
+![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo1.gif)
 
 ### ajax hook 演示
 
-![ajax hook 演示](Demo2.gif)
+![ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo2.gif)
 
 ### 淘宝 ajax hook 演示
 
-![淘宝 ajax hook 演示](Demo3.gif)
+![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo3.gif)
 
 ### ajax 发送表单 演示
-![淘宝 ajax hook 演示](Demo4.gif)
+![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo4.gif)
 
 ## 用法 / Usage
 
@@ -163,6 +163,9 @@ final class ModuleB: NSObject, CYLJSBridgeModule {
 
 [CN] 完整示例见 `CYLWebViewControllerDemo/`（Swift，使用本地 Swift Package）。  
 [EN] The full example is in `CYLWebViewControllerDemo/` (Swift, uses the local Swift package).
+
+[CN] 示例 App 的启动参数：`-CYLDemoOpenURL <url>` 直接用带 hook 的页面打开该地址，`-CYLDemoOpenBrowser <url>` 用带工具栏的浏览器页面打开。  
+[EN] Launch arguments of the demo app: `-CYLDemoOpenURL <url>` opens the address in the page with the hook on, `-CYLDemoOpenBrowser <url>` opens it in the browser screen with the toolbar.
 
 JS 侧调用方式
 
@@ -311,7 +314,7 @@ navigationController?.pushViewController(browser, animated: true)
 ```
 
 the Demo of [WebViewController](https://github.com/mergesort/WebViewController)
-![Example screenshot](webViewDemo.gif)
+![Example screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-webViewDemo.gif)
 
 Check out [my weibo](http://weibo.com/luohanchenyilong/) for more info.
 

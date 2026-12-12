@@ -32,7 +32,11 @@ export class _CYLJSBridgeSendBeaconHook {
           return originalBeacon.call(window.navigator, requestUrl, data);
         }, [], request);
       };
-      if (data instanceof ArrayBuffer) {
+      if (ArrayBuffer.isView(data)) {// FIX: issue #82 [EN] typed array / DataView [CN] 类型化数组 / DataView
+        request.bodyType = "ArrayBuffer";
+        request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(CYLJSBridgeUtil.convertArrayBufferViewToArrayBuffer(data));
+        send();
+      } else if (data instanceof ArrayBuffer) {
         request.bodyType = "ArrayBuffer";
         request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(data);
         send();
