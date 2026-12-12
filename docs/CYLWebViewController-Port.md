@@ -116,7 +116,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   both since the baseline, and need a Mac; the PR 1 replies were corrected; the 20 PR 1 threads answered "open" (shared URL session,
   localised panel titles, `sendBeacon` before `pagehide`, test isolation); owner decisions: revoke the Qiniu keys,
   `BinaryCookieReader.py`, the task 5 Android record, the `"*"` origin default.
-- [ ] Task 10 TODO (numbered 8 on `feat/cylwebview-port`, renumbered at the merge of the three branches; score 95: #70 video playback not observed, see point 4; added 2026-12-12). Owner prompt (verbatim): "fix todo", with the pasted TODO list of the previous
+- [x] Task 10 DONE (numbered 8 on `feat/cylwebview-port`, renumbered at the merge of the three branches; score 100 since the 2026-12-13 retest of #70 with a Safari control, see point 4; added 2026-12-12). Owner prompt (verbatim): "fix todo", with the pasted TODO list of the previous
   reply (Objective-C callers; demo rows; weak proxy sink; live sites and CI; gif files). [EN] Fix every item of that
   list. Context: tasks 1 to 7 are done on `feat/cylwebview-port` (PR #1); the list is what was left unverified.
   Rubric, 20 points each (100 = all five, 60 = three):
@@ -139,6 +139,16 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   4. Live sites: rows 83, 82 and 70 of [Issues.md](Issues.md). #83 opens. #82 reproduced and fixed (a `Uint8Array`
      request body was sent as text; three tests). #70: the three Baidu pages open; a playing video was not observed
      (TODO: needs a Baidu page whose video plays in a mobile web view without the app).
+     Retest 2026-12-13 (iOS 26.5 simulator, commit `1655007`, page `https://haokan.baidu.com/v?vid=11107078539178434241`):
+     (a) a temporary XCTest (not committed), hook on in protocol mode: the `<video>` element loads (`readyState` 3 to 4,
+     1024 x 576, duration 723 s, up to 30 s buffered, no error, `paused` false); with the hook off the values are the
+     same. `currentTime` stayed between 0 and 0.004 s in both runs.
+     (b) the demo app (`-CYLDemoOpenURL`), play button tapped: the poster is replaced by the video's first frame, and
+     two screenshots 8 s apart are identical.
+     (c) control, Safari on the same simulator, same tap: the same result (first frame, two identical screenshots).
+     Verdict: the video loads with the hook on, exactly as in Safari; the frame does not advance on this simulator in
+     Safari either, so that part is a limit of the headless simulator (or of the site), not of the hook. Seeing moving
+     pictures needs a real device.
      Workflow: `.github/workflows/ios.yml` (package tests and demo build, runner `vars.MACOS_RUNNER` or `macos-26`);
      first run green on `a9f91ea` (2026-12-12, 18 minutes, 13 of them the package tests):
      [run 48952055426](https://github.com/ChenYilong/CYLWebViewController/actions/runs/48952055426).
@@ -159,6 +169,86 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   from `TS/src`; [Issues.md](Issues.md) rows 83 and 82 from PR 1 with the `CYL` names of PR 3; both task lists kept
   here (PR 1's task 8 is task 10 now). Not squashed: two of the branches belong to other sessions and already hold
   each other's commits.
+- [ ] Task 12 TODO (added 2026-12-13; branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "继续尝试合并所有pr， 等待ci 全绿后合并，
+  合并后你会发现我们有两个ajax hook 引擎， 一个位于 TS/src/hook/CYLJSBridgeAjaxHook.ts 另一个位于 本项目的cyl-ajax-hook文件夹下的完整，
+  请尝试保留不改动 cyl-ajax-hook文件夹 的基础上， 将 cyl-ajax-hook文件夹下的代码， merge到 TS/src/hook/CYLJSBridgeAjaxHook.ts ，
+  以保证我们的项目所使用的ajax hook 包含， 将 cyl-ajax-hook文件夹下的代码的所有逻辑， 整体而言， 将 cyl-ajax-hook文件夹下的代码，
+  所覆盖的场景更加全面， 我们的 TS/src/hook/CYLJSBridgeAjaxHook.ts 仅仅覆盖了一部分场景， 难免会有疏漏。 当你merge后 ，
+  你需要对native端的代码做适配， 以支持该改动。 ts js的代码改动， 会影响全平台的表现， 包括但不限于iOS Android flutter rn 鸿蒙os 小程序。
+  注意，我们依然模仿cyltab cyltabbarcontroller 的做法， 主要实现iOS Android， flutter rn应该采用component 的形式集成到里面。"
+  [EN] Keep merging every open pull request once its CI is all green. After the merge there are two Ajax hook engines:
+  `TS/src/hook/CYLJSBridgeAjaxHook.ts` and the complete one in the folder `cyl-ajax-hook` (ajax-hook 3.1.0 with its
+  open issues and pull requests applied). Without changing the folder `cyl-ajax-hook`, merge its code into
+  `TS/src/hook/CYLJSBridgeAjaxHook.ts`, so that the hook this project uses holds all of its logic: the folder covers
+  more cases, ours covers only a part. Then adapt the native code to the change. A TS / JS change affects every
+  platform (iOS, Android, Flutter, React Native, HarmonyOS, Mini Program). As in CYLTabBarController, iOS and Android
+  are the main implementations; Flutter and React Native integrate them as components.
+  Which bundle the file reaches (decides what "native adaptation" means): `CYLJSBridgeAjaxHook.ts` is built by
+  `rollup.old.config.js` into `CYLJSBridgeAJAXHook.js` only, the script of the iOS `.ajaxHook` mode (the request is
+  sent by `CYLJSBridgeXMLHttpRequest`). The default iOS mode and every other platform inject
+  `CYLJSBridgeAJAXProtocolHook.js` (`scripts/sync-bridge-js.js`), where the real `XMLHttpRequest` sends the request.
+  Rubric: 100 = (1) pull request 2 merged with every check green; (2) `git diff master -- cyl-ajax-hook` empty;
+  (3) the engine of the folder (`hook`, `proxy`, `version`) is in `CYLJSBridgeAjaxHook.ts` and the folder's own
+  `test/unit.js` passes against it; (4) the bridge hook runs on that engine, one test per row of the case table
+  (error, timeout, abort, `loadend`, listeners, an xhr used again, `open` with two arguments, header case, json);
+  (5) the native `ajax` module sends what the hook needs (error type, timeout), with end-to-end tests on the
+  simulator; (6) both bundles and the generated copies rebuilt, `sync-bridge-js.js --check` and `ts-bundle-check.sh`
+  clean; (7) the case table has one column per bundle and says what applies to the other platforms; (8) CI green.
+  60 = points 2 to 4 done and tested in Node.
+  Progress 2026-12-13 (score 85; details and the case table: [AjaxHook.md](AjaxHook.md)): points 2 to 7 done.
+  Evidence: `node TS/test/ajax-hook-engine.test.js` 18/18 (the folder's `test/unit.js` on the merged file);
+  `node --test TS/test/ajax-hook-bridge.test.js` 22/22; `xcodebuild test` on the iPhone simulator, clean derived data:
+  38 tests, 0 failures, with 8 new end-to-end tests of the `.ajaxHook` mode (load / loadend, network error, timeout,
+  abort, an xhr used again, a synchronous request, a `FormData` body, a `Blob` body); the demo app builds; `node scripts/sync-bridge-js.js --check` clean; `npm run build`
+  without TypeScript diagnostics; `git diff -- cyl-ajax-hook` empty. Missing: point 1 (pull request 2: its iOS checks
+  were still queued on GitHub and its branch got a new commit, `1a22453`) and point 8 (CI of pull request 4).
+  Finding: Android, HarmonyOS, Flutter, React Native and the Mini Program load the protocol hook bundle and have no
+  native `ajax` module (`enableAjaxHook` does nothing there), so no native code of theirs needed a change; running the
+  merged hook there is a new feature, listed as TODO in [AjaxHook.md](AjaxHook.md) for the owner to decide.
+- [ ] Task 13 TODO (added 2026-12-13; branch `feat/ajax-hook-merge`, stacked on task 12 because the module implements
+  its messages). Owner prompt (verbatim): "Android 也实现原生 ajax 模块". [EN] Implement the native `ajax` module on
+  Android too. Decisions (owner may overrule): (1) opt-in, off by default, as `.ajaxHook` on iOS:
+  `CYLJSBridgeConfig(enableAjaxHook = true)`; native code then sends the page's requests with the WebView's cookies
+  and without a same-origin / CORS check, so it is for pages the app trusts. (2) With the flag on, Android injects a
+  second generated script: shim, `CYLJSBridgeAJAXHook.js`, and a tail that turns the hook on
+  (`scripts/sync-bridge-js.js`); with the flag off nothing changes, the existing copies stay byte-identical.
+  (3) The Kotlin module mirrors the Swift messages (`open`, `send`, `setRequestHeader`, `overrideMimeType`, `abort`;
+  `setProperties` with `errorType` and `ajaxType`). (4) Flutter and React Native pass the flag to the Android core;
+  HarmonyOS and the Mini Program get a verdict, no code.
+  Rubric: 100 = (1) the module and the flag exist, default off; (2) JVM unit tests against a local HTTP server: POST
+  body, headers, response headers, error, timeout, abort, redirects 302 / 307, cookies, `FormData`, `Blob`, typed
+  array, a synchronous request; (3) the generated script is checked by `sync-bridge-js.js --check` and a Node test;
+  (4) one pass on an Android emulator with the demo page, hook on, the report in the task log; (5) Flutter and React
+  Native pass the flag; (6) documents updated (tail comment, [CrossPlatform.md](CrossPlatform.md) row,
+  [AjaxHook.md](AjaxHook.md), CHANGELOG); (7) CI green. 60 = points 1 to 3.
+  Progress 2026-12-13 (score 90): points 1 to 6 done; evidence in [AjaxHook.md](AjaxHook.md), section "Android":
+  `gradle :cylwebview:testDebugUnitTest` 45 tests, 0 failures (19 new); `:app:assembleDebug` builds; the Node test of
+  the generated script 4/4; the emulator pass (Android 15, WebView 124) 18 of 18 checks true, and the control run
+  with the hook off shows `"sentByNative":false`. Missing: point 7 (CI of pull request 4). Flutter: the flag is
+  passed in Dart and Kotlin, `flutter analyze` / `flutter test` run in CI only (not run locally). HarmonyOS and the
+  Mini Program: verdict in [AjaxHook.md](AjaxHook.md), no code.
+- [ ] Task 14 TODO (added 2026-12-13). Owner prompt (verbatim): "fix", with the pasted TODO list of the previous
+  reply: pull request 2 (merge when its iOS checks are green; task 11), pull request 4 (base `master`, CI; task 12),
+  the other platforms' native `ajax` module (task 13), task 10 (issue 70, video playback not observed).
+  [EN] Fix every item of that list. Rubric: 100 = tasks 10, 11, 12 and 13 are DONE; 60 = task 13 at 60 or more and
+  each of the others either DONE or blocked only by a GitHub runner or a remote site, with the evidence written down.
+- [x] Task 15 DONE (added 2026-12-13). Owner prompt (verbatim): "fix", with the pasted Gradle error of the job
+  "Android demo app build" ([run 48974586684](https://github.com/ChenYilong/CYLWebViewController/actions/runs/48974586684/job/150632913369),
+  pull request 4, commit `73f0037`): "Could not resolve com.github.ChenYilong.CYLDeallocBlockExecutor:cyl-dealloc-block-executor-core:131411e… >
+  Could not GET 'https://repo.maven.apache.org/maven2/com/github/ChenYilong/…pom'. Received status code 429 from server: Too Many Requests …
+  Maven Central rate limit (attempt 3); retrying in 135 s". [EN] Fix this CI error. Rubric: 100 = the cause is fixed in
+  `Example-Android`, checked locally, and the job is green on GitHub; 60 = fixed and checked locally.
+  Cause: the artifact is on JitPack only, but Gradle asked the repositories in order (Google, the Maven Central
+  mirror, Maven Central) before JitPack; Maven Central answered 429 instead of 404 for a file it never had, which
+  Gradle treats as an error, so all three attempts failed at the same file.
+  Progress 2026-12-13 (score 60): `Example-Android/settings.gradle.kts` declares JitPack with `exclusiveContent` for the
+  groups `com.github.ChenYilong` and `com.github.ChenYilong.*`, so no other repository is asked for them. Local check
+  (`--refresh-dependencies --info`): 0 requests to Maven Central, its mirror or Google for these groups; `:app:assembleDebug`
+  builds; `:cylwebview:testDebugUnitTest` passes. Missing: the job on GitHub.
+  Done 2026-12-13 (score 100, commit `1655007`): the same check on the merge commit GitHub builds (`refs/pull/4/merge`,
+  base `31fd419`): 0 requests outside JitPack for these groups, `:app:assembleDebug` builds; the failed artifact
+  (`…-core:131411e…`) answers 200 on JitPack; the job "Android demo app build" is green on `1655007`. Other artifacts
+  still come from Maven Central (223 requests on a fresh resolve), so the retry on 429 stays.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 

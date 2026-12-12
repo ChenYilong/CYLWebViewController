@@ -1,0 +1,134 @@
+'use strict';
+/*
+ * [EN] The Ajax hook variant of the bridge script (shim, CYLJSBridgeAJAXHook.js of the iOS core, CYLJSBridgeAjaxHookTail.js),
+ *      as Android injects it with CYLJSBridgeConfig(enableAjaxHook = true), in a fake page: the hook is on after the
+ *      script ran, a request of the page goes to the native module "ajax" through window.CYLJSBridgeNative, a
+ *      synchronous one through window.prompt, and the answer of native code ends the request.
+ * [CN] 在模拟页面中运行桥接脚本的 Ajax hook 版本（垫片、iOS 核心的 CYLJSBridgeAJAXHook.js、CYLJSBridgeAjaxHookTail.js），
+ *      即 Android 在 CYLJSBridgeConfig(enableAjaxHook = true) 时注入的内容：脚本执行后 hook 已开启，页面的请求经
+ *      window.CYLJSBridgeNative 交给原生 "ajax" 模块，同步请求经 window.prompt，原生的应答结束该请求。
+ */
+const test = require('node:test');
+const assert = require('node:assert');
+const path = require('path');
+const vm = require('vm');
+
+const root = path.join(__dirname, '..', '..', '..');
+const script = require(path.join(root, 'scripts/sync-bridge-js.js')).buildAjaxHookScript();
+
+function page() {
+  const sent = [];
+  const cookies = [];
+  function Doc() {}
+  Object.defineProperty(Doc.prototype, 'cookie', { configurable: true, get() { return cookies.join('; '); }, set(v) { cookies.push(v); } });
+  const document = new Doc();
+  Object.assign(document, {
+    referrer: '',
+    createEvent() { return { initEvent(name) { this.type = name; } }; },
+    dispatchEvent() {}, addEventListener() {}, querySelectorAll() { return []; }, getElementsByTagName() { return []; },
+    createElement() { return { setAttribute() {}, style: {} }; },
+    createDocumentFragment() { return new EventTarget(); },
+  });
+  // [EN] The page's own XMLHttpRequest: it must stay unused. [CN] 页面自己的 XMLHttpRequest：不应被使用。
+  function OriginXhr() { this.timeout = 0; this.responseType = ''; this.withCredentials = false; OriginXhr.count += 1; }
+  OriginXhr.count = 0;
+  OriginXhr.used = [];
+  ['open', 'send', 'setRequestHeader', 'abort', 'overrideMimeType', 'addEventListener', 'removeEventListener', 'dispatchEvent'].forEach((name) => {
+    OriginXhr.prototype[name] = function () { OriginXhr.used.push(name); };
+  });
+  OriginXhr.prototype.getAllResponseHeaders = () => '';
+  OriginXhr.prototype.getResponseHeader = () => null;
+  ['readyState', 'status'].forEach((name) => Object.defineProperty(OriginXhr.prototype, name, { get() { return 0; }, enumerable: true, configurable: true }));
+  ['statusText', 'response', 'responseText'].forEach((name) => Object.defineProperty(OriginXhr.prototype, name, { get() { return ''; }, enumerable: true, configurable: true }));
+
+  const window = {
+    document, Document: Doc, HTMLDocument: Doc, console,
+    location: { href: 'https://example.com/dir/a.html', origin: 'https://example.com', protocol: 'https:', hostname: 'example.com', port: '' },
+    navigator: { userAgent: 'test' },
+    addEventListener() {}, postMessage() {},
+    setTimeout, clearTimeout, JSON, Promise, Date, Math, Event, EventTarget, ArrayBuffer, Uint8Array, Object, Symbol, String, Number, Array, Error, TypeError,
+    XMLHttpRequest: OriginXhr, FormData: function () {}, Blob: function () {}, File: function () {},
+    FileReader: function () {}, HTMLFormElement: function () {}, HTMLIFrameElement: function () {},
+    Element: function () {}, Node: function () {},
+    prompt(key, text) { return window.__prompt ? window.__prompt(key, text) : null; },
+    CYLJSBridgeNative: { postMessage(text) { sent.push(JSON.parse(text)); } },
+  };
+  window.window = window; window.self = window; window.top = window; window.parent = window;
+  document.location = window.location;
+  vm.runInNewContext(script, window, { filename: 'CYLJSBridgeAjaxHook.js' });
+  const ajax = () => sent.filter((message) => message.module === 'ajax');
+  return { window, sent, ajax, OriginXhr };
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+test('the Ajax hook is on after the script ran, the cookie hooks are off', () => {
+  const p = page();
+  assert.ok(p.window.CYLJSBridge, 'window.CYLJSBridge');
+  assert.ok(p.window._CYLJSBridgeXHR, 'window._CYLJSBridgeXHR');
+  assert.notStrictEqual(p.window.XMLHttpRequest, p.OriginXhr, 'XMLHttpRequest is the hooked class');
+  assert.strictEqual(p.window.CYLJSBridgeConfig.cookieSetHook, false);
+  assert.strictEqual(p.window.CYLJSBridgeConfig.cookieGetHook, false);
+  assert.strictEqual(p.window._CYLJSBridgeAjaxProxy.version, require(path.join(root, 'cyl-ajax-hook/package.json')).version);
+});
+
+test('a request goes to the native module "ajax" and its answer ends it', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  const events = [];
+  xhr.open('POST', '/echo');
+  xhr.setRequestHeader('Content-Type', 'text/plain');
+  xhr.onreadystatechange = () => { if (xhr.readyState === 4) events.push('readystatechange'); };
+  ['load', 'error', 'loadend'].forEach((type) => xhr.addEventListener(type, () => events.push(type)));
+  xhr.send('a=1');
+  await tick();
+
+  const messages = p.ajax();
+  assert.deepStrictEqual(messages.map((message) => message.method), ['open', 'setRequestHeader', 'send']);
+  const open = messages[0].data;
+  assert.strictEqual(open.method, 'POST');
+  assert.strictEqual(open.url, '/echo');
+  assert.strictEqual(open.href, 'https://example.com/dir/a.html');
+  assert.strictEqual(open.async, true);
+  assert.deepStrictEqual(messages[1].data, { id: open.id, headerName: 'content-type', headerValue: 'text/plain' });
+  assert.deepStrictEqual(messages[2].data, { id: open.id, bodyType: 'String', value: 'a=1', timeout: 0 });
+  assert.deepStrictEqual(p.OriginXhr.used, [], 'the page\'s own XMLHttpRequest is not used');
+
+  // [EN] As the Kotlin module answers: a JSON string. [CN] 与 Kotlin 模块的应答方式相同：JSON 字符串。
+  p.window._CYLJSBridgeXHR.setProperties(JSON.stringify({ id: open.id, readyState: 4, status: 200, statusText: 'OK', ajaxType: 1, headers: { 'Content-Type': 'text/plain' }, responseText: 'echo' }));
+  assert.deepStrictEqual(events, ['readystatechange', 'load', 'loadend']);
+  assert.strictEqual(xhr.status, 200);
+  assert.strictEqual(xhr.responseText, 'echo');
+  assert.strictEqual(xhr.getResponseHeader('content-TYPE'), 'text/plain');
+  p.window._CYLJSBridgeXHR.deleteObject(String(open.id));
+});
+
+test('a failure of native code reaches the page as its error event', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  const events = [];
+  xhr.open('GET', 'https://down.example/', true);
+  ['load', 'error', 'timeout', 'abort', 'loadend'].forEach((type) => xhr.addEventListener(type, () => events.push(type)));
+  xhr.send();
+  await tick();
+  const id = p.ajax()[0].data.id;
+  p.window._CYLJSBridgeXHR.setProperties(JSON.stringify({ id, readyState: 4, status: 0, statusText: 'java.net.ConnectException', ajaxType: 1, errorType: 'error' }));
+  assert.deepStrictEqual(events, ['error', 'loadend']);
+});
+
+test('a synchronous request goes through window.prompt and is done when send returns', () => {
+  const p = page();
+  let asked;
+  p.window.__prompt = (key, text) => {
+    const message = JSON.parse(text);
+    asked = [key, message.module, message.method];
+    return JSON.stringify({ id: message.data.id, readyState: 4, status: 200, statusText: 'OK', ajaxType: 1, headers: {}, responseText: 'sync' });
+  };
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/echo', false);
+  xhr.send('s=1');
+  assert.deepStrictEqual(asked, ['CYLJSBridge', 'ajax', 'send']);
+  assert.strictEqual(p.ajax()[0].data.async, false);
+  assert.strictEqual(xhr.readyState, 4);
+  assert.strictEqual(xhr.responseText, 'sync');
+});

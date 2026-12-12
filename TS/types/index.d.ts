@@ -61,7 +61,11 @@ declare namespace CYL {
 		/**
 		 * body 具体值
 		 */
-		value: any
+		value: any,
+		/**
+		 * [EN] `xhr.timeout` in milliseconds, 0 when not set. [CN] `xhr.timeout`（毫秒），未设置时为 0。
+		 */
+		timeout?: number
 	}
 
 	interface FormDataFile {

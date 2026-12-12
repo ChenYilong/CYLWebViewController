@@ -214,6 +214,7 @@ class CYLWebView extends StatefulWidget {
     super.key,
     required this.controller,
     this.allowedOriginRules,
+    this.enableAjaxHook = false,
     this.gestureRecognizers,
     this.addressBarVisible = true,
     this.refreshEnabled = true,
@@ -225,6 +226,13 @@ class CYLWebView extends StatefulWidget {
   ///      is the library's default, every frame. Read once, when the native view is created.
   /// [CN] 可以使用桥的来源（Android 库的 `CYLJSBridgeConfig.allowedOriginRules`）；null 为库的默认值，即所有 frame。仅在创建原生视图时读取一次。
   final Set<String>? allowedOriginRules;
+
+  /// [EN] true: the page's `XMLHttpRequest` and `fetch` are sent by native code (`CYLJSBridgeConfig.enableAjaxHook` of the
+  ///      Android library, the module `ajax`). Native code sends the request with the WebView's cookies and makes no
+  ///      same-origin / CORS check: only for pages the app fully trusts. Read once, when the native view is created.
+  /// [CN] 为 true 时，页面的 `XMLHttpRequest` 与 `fetch` 由原生代码发送（Android 库的 `CYLJSBridgeConfig.enableAjaxHook`，即 `ajax` 模块）。
+  ///      原生发送请求时带着 WebView 的 Cookie，且不做同源 / CORS 检查：只用于 App 完全信任的页面。仅在创建原生视图时读取一次。
+  final bool enableAjaxHook;
 
   /// [EN] Whether the native address field (CYLSearch's `CYLSearchBarView`) is shown above the page. May change while the widget lives.
   /// [CN] 是否在网页上方显示原生地址栏（CYLSearch 的 `CYLSearchBarView`）。组件存在期间可以更改。
@@ -267,6 +275,7 @@ class _CYLWebViewState extends State<CYLWebView> {
       viewType: cylWebViewType,
       creationParams: {
         'allowedOriginRules': widget.allowedOriginRules?.toList(),
+        'enableAjaxHook': widget.enableAjaxHook,
         'addressBarVisible': widget.addressBarVisible,
         'refreshEnabled': widget.refreshEnabled,
       },

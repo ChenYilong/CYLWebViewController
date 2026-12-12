@@ -1,0 +1,173 @@
+# The Ajax hook engine: cyl-ajax-hook merged / Ajax hook 引擎：合并 cyl-ajax-hook
+
+Task 12 of [CYLWebViewController-Port.md](CYLWebViewController-Port.md) (2026-12-13): the owner prompt, its English
+text and the rubric are there. This document holds what was merged, the case table and what it means per platform.
+
+## What was merged / 合并了什么
+
+- **[EN]** The repository had two Ajax hook engines: the 2019 copy of ajax-hook inside
+  `TS/src/hook/CYLJSBridgeAjaxHook.ts` (about 90 lines, with one local change), and the folder `cyl-ajax-hook`:
+  ajax-hook 3.1.0 with its open issues and pull requests applied (`cyl-ajax-hook/change-list.md`).
+  Now `CYLJSBridgeAjaxHook.ts` has two parts:
+  1. **The engine**: `cyl-ajax-hook/src/version.js`, `xhr-hook.js` and `xhr-proxy.js`, as the folder has them (the only
+     differences: three `: any` annotations the TypeScript build needs). No bridge code inside.
+  2. **The bridge hook**, written on the engine's `proxy()`: `onRequest` hands the request to the native `ajax` module
+     and the answer of native code ends in `handler.resolve` or `handler.reject`.
+  The folder `cyl-ajax-hook` is not changed (`git diff master -- cyl-ajax-hook` is empty). When the folder changes,
+  bring its `src` over into part 1; `node TS/test/ajax-hook-engine.test.js` then says whether the merged file still
+  passes the folder's own tests.
+- **[CN]** 仓库里原有两个 Ajax hook 引擎：`TS/src/hook/CYLJSBridgeAjaxHook.ts` 内 2019 年的 ajax-hook 拷贝（约 90 行，
+  带一处本地修改），以及 `cyl-ajax-hook` 文件夹：应用了未关闭 issue 与 PR 的 ajax-hook 3.1.0。现在
+  `CYLJSBridgeAjaxHook.ts` 分为两部分：（1）**引擎**，即文件夹的 `src/version.js`、`xhr-hook.js`、`xhr-proxy.js`，
+  与文件夹保持一致（唯一差异是 TypeScript 构建需要的三处 `: any`），内部不含桥接代码；（2）**桥接 hook**，基于引擎的
+  `proxy()` 编写：`onRequest` 把请求交给原生 `ajax` 模块，原生的结果通过 `handler.resolve` / `handler.reject` 结束。
+  `cyl-ajax-hook` 文件夹未改动。文件夹有更新时，把其 `src` 同步到第一部分，再运行
+  `node TS/test/ajax-hook-engine.test.js` 检查合并后的文件是否仍通过文件夹自带的测试。
+
+## Which bundle, which platform / 哪个包、哪个平台
+
+| Bundle | Built from | Who loads it | What sends the request |
+|:---|:---|:---|:---|
+| `CYLJSBridgeAJAXHook.js` | `src/indexold.ts` → `hook/CYLJSBridgeAjaxHook.ts` (this merge) | iOS, `CYLJSBridgeEngine.ajaxHookMode = .ajaxHook`; Android, `CYLJSBridgeConfig(enableAjaxHook = true)` (task 13, see below) | native code (iOS: `CYLJSBridgeXMLHttpRequest`, `URLSession`; Android: `CYLJSBridgeXMLHttpRequest`, `HttpURLConnection`) |
+| `CYLJSBridgeAJAXProtocolHook.js` | `src/index.ts` → `hook/CYLJSBridgeAjaxProtocolHook.ts` (not changed) | iOS default mode (`.protocolHook`); Android, HarmonyOS, Flutter, React Native, Mini Program through `scripts/sync-bridge-js.js` | the web view's own `XMLHttpRequest` |
+
+- **[EN]** The merge changes what a page sees where native code sends the request: iOS in `.ajaxHook` mode, and
+  Android with `enableAjaxHook = true` (added by task 13). In the protocol hook bundle the page keeps the browser's own
+  `XMLHttpRequest`: only `open` and `send` of its prototype are patched (to cache the body), there is no proxy object,
+  and the browser fires every event; the cases of the table below cannot happen there. On Android by default, and on
+  HarmonyOS, Flutter, React Native and the Mini Program, `enableAjaxHook` of the page does nothing
+  ([CrossPlatform.md](CrossPlatform.md), row "Ajax / Fetch / form body hook"). The generated copies of the protocol
+  hook script changed only in the comment and the console text of `CYLJSBridgeTail.js`.
+- **[CN]** 本次合并改变的是“由原生发送请求”时页面看到的行为：iOS 的 `.ajaxHook` 模式，以及 Android 的
+  `enableAjaxHook = true`（任务 13 新增）。protocol hook 包中页面仍使用浏览器自己的 `XMLHttpRequest`：只修改了原型上的
+  `open` 与 `send`（用于缓存 body），没有代理对象，事件全部由浏览器触发，下表的场景在那里不会出现。Android 默认情况，
+  以及 HarmonyOS、Flutter、React Native、小程序上，页面的 `enableAjaxHook` 不做任何事（见 [CrossPlatform.md](CrossPlatform.md)）。
+  protocol hook 脚本的生成拷贝只有 `CYLJSBridgeTail.js` 的注释与控制台文字发生变化。
+
+## Case table / 场景表
+
+"Before" is the hook before this merge. Engine tests: `cyl-ajax-hook/test/unit.js` run on the merged file by
+`TS/test/ajax-hook-engine.test.js` (18 tests). Bridge tests: `TS/test/ajax-hook-bridge.test.js` (22 tests, a fake
+page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` (the simulator, a local HTTP server).
+
+| # | Case | Before | Now (`.ajaxHook` bundle) | Protocol hook bundle | Test |
+|:--|:---|:---|:---|:---|:---|
+| 1 | `load` through `addEventListener` and `onload` | fired | fired, event target is the proxy xhr | browser | bridge; iOS `testAjaxHookLoadAndLoadendReachListeners` |
+| 2 | `loadend` | never fired | fired after load, error, timeout and abort | browser | bridge; iOS (all six) |
+| 3 | `addEventListener('readystatechange')` | never fired | fired | browser | bridge |
+| 4 | Network error (#33 #88 #112 #134) | only `onreadystatechange`; no `error` event | readystatechange (4), `error`, `loadend`, status 0 | browser | engine; bridge; iOS `testAjaxHookNetworkErrorReachesThePage` |
+| 5 | Timeout, `xhr.timeout` | `timeout` not sent to native code (30 s fixed), no `timeout` event | the value goes to native code; `timeout`, `loadend` after it. Without `xhr.timeout`, native code giving up after its 30 s is an `error` | browser | engine; bridge; iOS `testAjaxHookTimeoutReachesThePage` |
+| 6 | `abort()` | native request cancelled, the page got no event | `abort`, `loadend`, state UNSENT; nothing before `send` or after the end | browser | bridge; iOS `testAjaxHookAbortReachesThePage` |
+| 7 | An xhr used again (#97) | results of two requests could mix (same id until DONE) | a new id per `send`, the old result is cleared at `open` | browser | engine; bridge; iOS `testAjaxHookXHRIsUsedAgain` |
+| 8 | `open(method, url)` without `async` | sent to native code as synchronous | asynchronous | browser | bridge; iOS `testAjaxHookLoadAndLoadendReachListeners` |
+| 9 | `removeEventListener`, the same listener twice, `{once: true}` | not handled | handled | browser | engine; bridge |
+| 10 | A callback set to `null` (jQuery, #29 #40) | threw when the event fired | no error | n/a | engine |
+| 11 | The page already wraps `XMLHttpRequest` (#98 #105) | attributes not hooked | hooked by name | n/a (no proxy) | engine |
+| 12 | `Illegal invocation` (#130); a request ending after unhook (#132) | threw | no error | n/a | engine |
+| 13 | `XMLHttpRequest.prototype.open / send` applied to a proxy xhr, patches by monitoring libraries (#133) | shadowed; native `prototype.constructor` changed | work; the native prototype is left alone | n/a (the real prototype) | engine |
+| 14 | `JSON.stringify` of the proxy xhr or `config` (#95 #116) | circular reference | works | n/a | engine |
+| 15 | `onFilter` (#118) | no such hook | used: a `blob:` or `data:` URL stays with the page's own xhr | n/a | engine; bridge |
+| 16 | `handler.next()` without argument (#53), two `proxy()` calls (#91), `version` (#137) | n/a | in the engine, on the page as `window._CYLJSBridgeAjaxProxy` | n/a | engine; bridge |
+| 17 | Response header lookup | case-insensitive | case-insensitive (names stored in lower case) | browser | bridge; iOS `testAjaxHookLoadAndLoadendReachListeners` |
+| 18 | `responseType = 'json'` | `response` was the text | `response` is the parsed object, `null` for bad JSON | browser | bridge; iOS same test |
+| 19 | `onprogress` at LOADING | `onprogress` only | `onprogress` and `addEventListener('progress')` | browser | bridge |
+| 20 | `overrideMimeType` | sent at once | sent with the request | browser | bridge |
+| 21 | Bodies: typed array (#82), `ArrayBuffer`, `Blob`, `FormData`, text | handled | handled, plus `URLSearchParams` and `Document` | handled | bridge (bodies); iOS `testIssue82TypedArrayBodyIsSentByNativeCode`, `testAjaxHookFormDataBodyIsSentAsMultipart`, `testAjaxHookBlobBodyIsSentAsBytes` |
+| 22 | Synchronous request | worked | works: done when `send` returns | browser | bridge; iOS `testAjaxHookSynchronousRequest` |
+| 23 | `enableAjaxHook(true)` twice, `false` | second call hooked again | hooks once; `false` gives the page its `XMLHttpRequest` back | flag only | bridge |
+
+## Native adaptation (iOS) / 原生适配（iOS）
+
+- **[EN]** The messages between the hook and the native `ajax` module changed on both sides in one commit:
+  - `send` carries `timeout` (milliseconds, 0 when not set). `CYLJSBridgeXMLHttpRequest` uses it as the request's
+    timeout interval instead of the fixed 30 seconds. The `timeout` event itself is fired by the hook, because
+    `xhr.timeout` counts the whole request and `URLSession`'s interval counts idle time.
+  - `setProperties` of a failed request carries `errorType`: `timeout` (`NSURLErrorTimedOut`), `abort`
+    (`NSURLErrorCancelled`) or `error`. The hook fires that event. Without the field (older native code) status 0 at
+    DONE counts as `error`. The message also carries `ajaxType`, so the page passes it on to its iframes (before, a
+    failed request inside an iframe never ended).
+  - `open`, `setRequestHeader` and `overrideMimeType` are sent when the page calls `send`, in that order, no longer one
+    by one as the page calls them; `async` is always a boolean. Header names arrive in lower case.
+  - The request id is new for every `send`.
+- **[CN]** hook 与原生 `ajax` 模块之间的消息在同一次提交中两端同时修改：`send` 携带 `timeout`（毫秒，未设置为 0），
+  `CYLJSBridgeXMLHttpRequest` 用它代替固定的 30 秒；`timeout` 事件由 hook 自己触发（`xhr.timeout` 计的是整个请求时间，
+  `URLSession` 的间隔计的是空闲时间）。失败请求的 `setProperties` 携带 `errorType`：`timeout`、`abort` 或 `error`，
+  hook 触发对应事件；没有该字段时（旧原生代码），DONE 时 status 0 视为 `error`。`open`、`setRequestHeader`、
+  `overrideMimeType` 在页面调用 `send` 时按顺序发送；`async` 始终是布尔值；头名为小写。每次 `send` 使用新的请求 id。
+
+## Android: the native `ajax` module / Android：原生 `ajax` 模块
+
+Task 13 (2026-12-13, owner: "Android 也实现原生 ajax 模块").
+
+- **[EN]** `CYLJSBridgeConfig(enableAjaxHook = true)` (default false). The engine then injects
+  `assets/cylwebview/CYLJSBridgeAjaxHook.js` (generated by `scripts/sync-bridge-js.js`: the shim,
+  `CYLJSBridgeAJAXHook.js`, `CrossPlatform/bridge-js/CYLJSBridgeAjaxHookTail.js`, which turns the hook on) and
+  registers `CYLJSBridgeModuleXMLHttpRequestDispatcher` as the module `ajax`. The page's `XMLHttpRequest`, and
+  `fetch`, which the hook builds on it, are sent by `CYLJSBridgeXMLHttpRequest` (Kotlin, `HttpURLConnection`).
+  The messages are those of iOS, listed above.
+  - **Trust:** native code sends the request with the WebView's cookies and makes no same-origin / CORS check.
+    Turn the flag on only for pages the app fully trusts, as with `.ajaxHook` on iOS ([FAQ.md](FAQ.md)).
+  - **Cookies:** read from and saved to `android.webkit.CookieManager`, at every redirect hop
+    (`CYLJSBridgeWebKitCookieStore`); `Set-Cookie` does not reach the page as a header.
+  - **Redirects** are followed by the module, as a browser does: 301 / 302 turn a POST into a GET, 303 everything but
+    HEAD, 307 / 308 keep the method and the body; 20 at most.
+  - **Bodies:** text, typed array / `ArrayBuffer` / `Blob` (base64), `FormData` as multipart with its files, or
+    urlencoded / text.
+  - **Synchronous requests** (`open(…, false)`): the page waits inside `window.prompt`; the request runs on a worker
+    thread and the answer is the result of the sync call (60 seconds at most).
+  - **A new page** (`onPageStarted`) cancels the requests of the old one.
+  - **Wrappers:** Flutter `CYLWebView(enableAjaxHook: true)`; React Native
+    `CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)`. Both only pass the flag to this core.
+- **[CN]** `CYLJSBridgeConfig(enableAjaxHook = true)`（默认 false）。开启后引擎注入 `assets/cylwebview/CYLJSBridgeAjaxHook.js`
+  （由 `scripts/sync-bridge-js.js` 生成：垫片、`CYLJSBridgeAJAXHook.js`、开启 hook 的 `CYLJSBridgeAjaxHookTail.js`），并把
+  `CYLJSBridgeModuleXMLHttpRequestDispatcher` 注册为 `ajax` 模块。页面的 `XMLHttpRequest` 以及 hook 基于它实现的 `fetch`
+  由 `CYLJSBridgeXMLHttpRequest`（Kotlin，`HttpURLConnection`）发送，消息与 iOS 相同。**信任**：原生发送请求时带着 WebView 的
+  Cookie，且不做同源 / CORS 检查，只应对 App 完全信任的页面开启。**Cookie**：每一跳重定向都从
+  `android.webkit.CookieManager` 读取并保存；`Set-Cookie` 不会作为响应头到达页面。**重定向**由模块按浏览器规则处理：
+  301 / 302 把 POST 变为 GET，303 把 HEAD 以外的方法变为 GET，307 / 308 保留方法与 body，最多 20 次。**Body**：文本、
+  类型化数组 / `ArrayBuffer` / `Blob`（base64）、`FormData`（带文件的 multipart，或 urlencoded / text）。**同步请求**：页面在
+  `window.prompt` 中等待，请求在工作线程执行，最长 60 秒。**新页面**（`onPageStarted`）会取消旧页面的请求。
+  **封装**：Flutter `CYLWebView(enableAjaxHook: true)`；React Native `CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)`，
+  两者都只是把开关传给本核心。
+
+Tests / 测试:
+
+| Where | What | Result |
+|:---|:---|:---|
+| JVM, `CYLJSBridgeAjaxModuleTest` (19 tests, a local HTTP server) | POST body and headers, every state, relative URL, typed array, `Blob`, `FormData` (multipart, urlencoded), GET without body, 404, network error, timeout, abort, a new page, 302, 307, cookies, charset of `overrideMimeType`, synchronous request and failure, unknown method, messages without a request | `gradle :cylwebview:testDebugUnitTest`: 45 tests, 0 failures (2026-12-13) |
+| Node, `CrossPlatform/bridge-js/test/ajax-hook-script.test.js` (4 tests) | the generated script in a fake page: hook on, messages through `CYLJSBridgeNative`, sync through `window.prompt`, the answer ends the request | pass |
+| Emulator (Android 15, API 35, WebView 124.0.6367.219), the demo with `--ez ajaxHook true`, page `/ajax.html` of `scripts/origin-test-server.js` | 18 checks in a real WebView | all true (2026-12-13): `report {"hooked":true,"sync":true,"responseHeader":true,"json":true,"typedArray":true,"sentByNative":true,"post":true,"patch":true,"redirect302":true,"networkError":true,"blob":true,"fetch":true,"redirect307":true,"cookie":true,"formData":true,"reuse":true,"abort":true,"timeout":true}` |
+| The same page with the hook off (control) | the WebView itself sends the requests | `"hooked":false,"sentByNative":false`, the request checks still true |
+
+How to run the emulator pass / 模拟器测试的运行方式:
+
+```sh
+node scripts/origin-test-server.js 8765 &
+adb reverse tcp:8765 tcp:8765
+adb shell am start -n com.cyl.webview.example/.MainActivity --es url http://localhost:8765/ajax.html --ez ajaxHook true
+adb logcat -d -s CYLWebViewDemo        # report {…}
+```
+
+## Limits / 限制
+
+- **[EN]** Still as before in `.ajaxHook` mode: the response reaches the page as text, so `responseType`
+  `arraybuffer` / `blob` do not give binary data; `withCredentials` is not used (cookies come from
+  `HTTPCookieStorage`); no upload progress; no same-origin / CORS check ([FAQ.md](FAQ.md)). Setting one request header
+  twice keeps the last value (the engine does the same).
+- **[CN]** `.ajaxHook` 模式下仍与之前相同：响应以文本到达页面，`responseType` 为 `arraybuffer` / `blob` 时拿不到二进制
+  数据；不使用 `withCredentials`（Cookie 来自 `HTTPCookieStorage`）；没有上传进度；不做同源 / CORS 检查。同一个请求头
+  设置两次时保留最后一次的值（引擎本身如此）。
+
+## TODO
+
+- [ ] **[EN]** Android limits of the native module, not built: a response reaches the page as text (as on iOS);
+  no upload progress; `HttpURLConnection` has no HTTP/2; a request of an iframe is answered through the top page
+  (`ajaxType` forwarding), which was checked on iOS only by reading the code, on neither platform by a test.
+  **[CN]** Android 原生模块的限制（未实现）：响应以文本到达页面（与 iOS 相同）；没有上传进度；`HttpURLConnection` 不支持
+  HTTP/2；iframe 内的请求经顶层页面转发应答（`ajaxType`），两个平台都没有针对它的测试。
+- [ ] **[EN]** HarmonyOS: no native `ajax` module; verdict: not written in this task (the owner asked for Android), the
+  ArkTS port would follow the Kotlin one file by file (`CYLJSBridgeXMLHttpRequest.kt`, `CYLJSBridgeAjaxBodyHelper.kt`).
+  Mini Program: n/a, a `web-view` component runs no injected script. Flutter and React Native on iOS: their iOS sides
+  are not written yet ([CrossPlatform.md](CrossPlatform.md), decision 4).
+  **[CN]** HarmonyOS：没有原生 `ajax` 模块；结论：本任务未编写（负责人要求的是 Android），ArkTS 版可按 Kotlin 版逐文件移植。
+  小程序：不适用，`web-view` 组件不能注入脚本。Flutter 与 React Native 的 iOS 侧尚未编写。

@@ -1,0 +1,371 @@
+package com.cyl.webview
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URI
+import java.util.Base64
+import java.util.Collections
+import kotlin.concurrent.thread
+
+/**
+ * [EN] The native `ajax` module against a local HTTP server: what the Ajax hook sends (`open`, `setRequestHeader`,
+ *      `send`, `abort`) and what the page gets back (`window._CYLJSBridgeXHR.setProperties`). The cases are those of
+ *      the iOS end-to-end tests (docs/AjaxHook.md).
+ * [CN] 用本地 HTTP 服务测试原生 `ajax` 模块：Ajax hook 发来的消息（`open`、`setRequestHeader`、`send`、`abort`）以及页面
+ *      收到的内容（`window._CYLJSBridgeXHR.setProperties`）。场景与 iOS 端到端测试相同（docs/AjaxHook.md）。
+ */
+class CYLJSBridgeAjaxModuleTest {
+    private val scripts = Collections.synchronizedList(ArrayList<String>())
+    private val cookies = FakeCookieStore()
+    private val module = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) })
+    private lateinit var server: LocalServer
+    private var nextId = 100
+
+    private class FakeCookieStore : CYLJSBridgeAjaxCookieStore {
+        val saved = Collections.synchronizedList(ArrayList<String>())
+        override fun cookieHeader(url: String): String? =
+            synchronized(saved) { saved.map { it.substringAfter("|").substringBefore(";") } }.takeIf { it.isNotEmpty() }?.joinToString("; ")
+
+        override fun setCookie(url: String, setCookieHeader: String) {
+            saved.add(URI(url).path + "|" + setCookieHeader)
+        }
+    }
+
+    /** [EN] HTTP/1.1 on 127.0.0.1, one request per connection. [CN] 127.0.0.1 上的 HTTP/1.1 服务，每个连接处理一个请求。 */
+    private class LocalServer {
+        private val socket = ServerSocket(0)
+        val port: Int get() = socket.localPort
+        val requests = Collections.synchronizedList(ArrayList<String>())
+
+        init {
+            thread(isDaemon = true) {
+                while (!socket.isClosed) {
+                    val client = try { socket.accept() } catch (e: Exception) { break }
+                    thread(isDaemon = true) { try { serve(client) } catch (e: Exception) { } finally { client.close() } }
+                }
+            }
+        }
+
+        fun stop() = socket.close()
+
+        private fun serve(client: Socket) {
+            val input = client.getInputStream()
+            val head = ByteArrayOutputStream()
+            while (!head.toString("ISO-8859-1").endsWith("\r\n\r\n")) {
+                val byte = input.read()
+                if (byte < 0) return
+                head.write(byte)
+            }
+            val lines = head.toString("ISO-8859-1").trim().split("\r\n")
+            val (method, target) = lines[0].split(" ")
+            val headers = lines.drop(1).associate { it.substringBefore(":").lowercase() to it.substringAfter(":").trim() }
+            val body = ByteArray(headers["content-length"]?.toInt() ?: 0)
+            var read = 0
+            while (read < body.size) {
+                val count = input.read(body, read, body.size - read)
+                if (count < 0) break
+                read += count
+            }
+            val text = String(body, Charsets.UTF_8)
+            val path = target.substringBefore("?")
+            requests.add("$method $path|$text")
+            val described = "$method:$text|ct=${headers["content-type"] ?: ""}|cookie=${headers["cookie"] ?: ""}|x=${headers["x-test"] ?: ""}|ua=${headers["user-agent"] ?: ""}|referer=${headers["referer"] ?: ""}"
+
+            var status = "200 OK"
+            var extra = ""
+            var contentType = "text/plain; charset=utf-8"
+            var response = ByteArray(0)
+            when (path) {
+                "/echo" -> response = "echo:$described".toByteArray()
+                "/landing" -> response = "landing:$described".toByteArray()
+                "/json" -> { contentType = "application/json"; extra = "X-CYL-Trace: json-1\r\n"; response = "{\"a\":[1,2]}".toByteArray() }
+                "/slow" -> { Thread.sleep(3000); response = "slow".toByteArray() }
+                "/r302" -> { status = "302 Found"; extra = "Location: /landing\r\nSet-Cookie: hop=1; Path=/\r\n" }
+                "/r307" -> { status = "307 Temporary Redirect"; extra = "Location: /echo\r\n" }
+                "/cookies" -> { extra = "Set-Cookie: a=1; Path=/\r\nSet-Cookie: b=2; Path=/; HttpOnly\r\n"; response = "set".toByteArray() }
+                "/gbk" -> { contentType = "text/html"; response = "中文".toByteArray(charset("GBK")) }
+                else -> { status = "404 Not Found"; response = "nope".toByteArray() }
+            }
+            val out = client.getOutputStream()
+            out.write("HTTP/1.1 $status\r\nContent-Type: $contentType\r\nContent-Length: ${response.size}\r\nConnection: close\r\n$extra\r\n".toByteArray(Charsets.ISO_8859_1))
+            if (method != "HEAD") out.write(response)
+            out.flush()
+        }
+    }
+
+    @Before
+    fun setUp() {
+        server = LocalServer()
+    }
+
+    @After
+    fun tearDown() {
+        server.stop()
+    }
+
+    private val href: String get() = "http://127.0.0.1:${server.port}/dir/page.html"
+
+    private fun call(method: String, params: JSONObject, callback: CYLJSBridgeResponseCallback? = null) {
+        module.methods.getValue(method).invoke(params, callback)
+    }
+
+    private fun open(method: String, url: String, async: Boolean = true): Int {
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", method).put("url", url).put("href", href)
+            .put("useragent", "TestAgent/1").put("referer", JSONObject.NULL).put("async", async))
+        return id
+    }
+
+    private fun send(id: Int, bodyType: String = "String", value: Any? = null, timeout: Int = 0, enctype: String? = null) {
+        val body = JSONObject().put("id", id).put("bodyType", bodyType).put("value", value ?: JSONObject.NULL).put("timeout", timeout)
+        if (enctype != null) body.put("formEnctype", enctype)
+        call("send", body)
+    }
+
+    // [EN] The states the page got for one request, in order. [CN] 页面收到的某个请求的状态，按顺序排列。
+    private fun states(id: Int): List<JSONObject> {
+        val prefix = "window._CYLJSBridgeXHR&&window._CYLJSBridgeXHR.setProperties("
+        return synchronized(scripts) { scripts.toList() }.filter { it.startsWith(prefix) }.map {
+            JSONObject(JSONObject("{\"v\":" + it.substring(prefix.length, it.length - 1) + "}").getString("v"))
+        }.filter { it.getInt("id") == id }
+    }
+
+    private fun done(id: Int, timeoutMs: Long = 8000): JSONObject {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            states(id).firstOrNull { it.getInt("readyState") == 4 }?.let { return it }
+            Thread.sleep(10)
+        }
+        throw AssertionError("request $id did not finish: " + states(id))
+    }
+
+    @Test
+    fun aPostReachesTheServerAndThePageGetsEveryState() {
+        val id = open("post", "/echo")
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "content-type").put("headerValue", "application/x-www-form-urlencoded"))
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "x-test").put("headerValue", 7))
+        send(id, value = "a=1")
+        val result = done(id)
+        assertEquals(200, result.getInt("status"))
+        assertEquals("OK", result.getString("statusText"))
+        assertEquals("echo:POST:a=1|ct=application/x-www-form-urlencoded|cookie=|x=7|ua=TestAgent/1|referer=", result.getString("responseText"))
+        assertFalse(result.has("errorType"))
+        val all = states(id)
+        assertEquals(listOf(1, 2, 3, 4), all.map { it.getInt("readyState") })
+        assertTrue(all.all { it.getInt("ajaxType") == 1 })
+        assertEquals(200, all[1].getInt("status"))
+        assertTrue(all[1].getJSONObject("headers").toString(), all[1].getJSONObject("headers").keys().asSequence().any { it.equals("Content-Type", ignoreCase = true) })
+        assertEquals(listOf("POST /echo|a=1"), server.requests.toList())
+        // [EN] The page is told to forget the request. [CN] 通知页面删除该请求。
+        val deadline = System.currentTimeMillis() + 2000
+        while (scripts.none { it.contains("deleteObject(\"$id\")") } && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertTrue(scripts.any { it.contains("deleteObject(\"$id\")") })
+    }
+
+    @Test
+    fun aRelativeUrlIsResolvedAgainstThePage() {
+        assertEquals("http://h:8/dir/x?y=1", CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl("x?y=1", "http://h:8/dir/page.html"))
+        assertEquals("http://h:8/x", CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl("/x", "http://h:8/dir/page.html"))
+        assertEquals("http://h:8/x", CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl("../x", "http://h:8/dir/page.html"))
+        assertEquals("http://other/x", CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl("//other/x", "http://h:8/dir/page.html"))
+        assertEquals("https://other/x", CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl("https://other/x", "http://h:8/dir/page.html"))
+        val id = open("GET", "../json")
+        send(id)
+        assertEquals("{\"a\":[1,2]}", done(id).getString("responseText"))
+        assertEquals(listOf("GET /json|"), server.requests.toList())
+    }
+
+    @Test
+    fun aTypedArrayAndABlobAreSentAsBytes() {
+        val encoded = Base64.getEncoder().encodeToString("a=1&b=2".toByteArray())
+        val first = open("POST", "/echo")
+        send(first, bodyType = "ArrayBuffer", value = encoded.trimEnd('='))
+        assertTrue(done(first).getString("responseText").startsWith("echo:POST:a=1&b=2|"))
+        val second = open("POST", "/echo")
+        send(second, bodyType = "Blob", value = "data:application/octet-stream;base64,$encoded")
+        assertTrue(done(second).getString("responseText").startsWith("echo:POST:a=1&b=2|"))
+    }
+
+    @Test
+    fun formDataIsSentAsMultipartWithItsFiles() {
+        val file = JSONObject().put("name", "f.txt").put("type", "text/plain").put("size", 5)
+            .put("data", "data:text/plain;base64," + Base64.getEncoder().encodeToString("hello".toByteArray()))
+        val value = JSONObject().put("fileKeys", JSONArray().put("f"))
+            .put("formData", JSONArray().put(JSONArray().put("a").put("1")).put(JSONArray().put("f").put(file)))
+        val id = open("POST", "/echo")
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "content-type").put("headerValue", "multipart/form-data"))
+        send(id, bodyType = "FormData", value = value, enctype = "multipart/form-data")
+        val text = done(id).getString("responseText")
+        assertTrue(text, text.contains("Content-Disposition: form-data; name=\"a\"\r\n\r\n1\r\n"))
+        assertTrue(text, text.contains("Content-Disposition: form-data; name=\"f\"; filename=\"f.txt\"\r\nContent-Type: text/plain\r\n\r\nhello\r\n"))
+        val boundary = Regex("ct=multipart/form-data; boundary=([^|]+)").find(text)?.groupValues?.get(1)
+        assertTrue(text, boundary != null && text.contains("--$boundary--\r\n"))
+    }
+
+    @Test
+    fun formDataIsSentUrlEncodedWithoutMultipart() {
+        val value = JSONObject().put("fileKeys", JSONArray())
+            .put("formData", JSONArray().put(JSONArray().put("a b").put("1&2")).put(JSONArray().put("c").put("中")))
+        val id = open("POST", "/echo")
+        send(id, bodyType = "FormData", value = value, enctype = "application/x-www-form-urlencoded")
+        assertTrue(done(id).getString("responseText").startsWith("echo:POST:a%20b=1%262&c=%E4%B8%AD|ct=application/x-www-form-urlencoded|"))
+    }
+
+    @Test
+    fun aGetHasNoBodyAndStaysAGet() {
+        val id = open("GET", "/echo")
+        send(id, value = "ignored")
+        assertTrue(done(id).getString("responseText").startsWith("echo:GET:|"))
+    }
+
+    @Test
+    fun aStatusOf404IsAResultNotAnError() {
+        val id = open("GET", "/missing")
+        send(id)
+        val result = done(id)
+        assertEquals(404, result.getInt("status"))
+        assertEquals("nope", result.getString("responseText"))
+        assertFalse(result.has("errorType"))
+    }
+
+    @Test
+    fun aNetworkErrorIsReportedAsError() {
+        val closed = ServerSocket(0).use { it.localPort }
+        val id = open("GET", "http://127.0.0.1:$closed/refused")
+        send(id)
+        val result = done(id)
+        assertEquals("error", result.getString("errorType"))
+        assertEquals(0, result.getInt("status"))
+        assertEquals(1, result.getInt("ajaxType"))
+    }
+
+    @Test
+    fun aTimeoutIsReportedAsTimeout() {
+        val start = System.currentTimeMillis()
+        val id = open("GET", "/slow")
+        send(id, timeout = 1000)
+        assertEquals("timeout", done(id).getString("errorType"))
+        assertTrue(System.currentTimeMillis() - start < 2800)
+    }
+
+    @Test
+    fun abortEndsTheRequest() {
+        val start = System.currentTimeMillis()
+        val id = open("GET", "/slow")
+        send(id)
+        Thread.sleep(300)
+        call("abort", JSONObject().put("id", id))
+        assertEquals("abort", done(id).getString("errorType"))
+        assertTrue(System.currentTimeMillis() - start < 2800)
+    }
+
+    @Test
+    fun aNewPageCancelsItsRequests() {
+        val id = open("GET", "/slow")
+        send(id)
+        Thread.sleep(300)
+        module.cancelAll()
+        assertEquals("abort", done(id).getString("errorType"))
+        // [EN] The id belongs to the new page now. [CN] 该 id 现在属于新页面。
+        call("abort", JSONObject().put("id", id))
+    }
+
+    @Test
+    fun aRedirect302TurnsAPostIntoAGetAndKeepsItsCookie() {
+        val id = open("POST", "/r302")
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "Content-Type").put("headerValue", "text/plain"))
+        send(id, value = "a=1")
+        val result = done(id)
+        assertEquals(200, result.getInt("status"))
+        assertTrue(result.getString("responseText"), result.getString("responseText").startsWith("landing:GET:|ct=|cookie=hop=1|"))
+        assertEquals(listOf("POST /r302|a=1", "GET /landing|"), server.requests.toList())
+        // [EN] Only the final answer reaches the page. [CN] 只有最终的应答到达页面。
+        assertEquals(listOf(1, 2, 3, 4), states(id).map { it.getInt("readyState") })
+    }
+
+    @Test
+    fun aRedirect307KeepsTheMethodAndTheBody() {
+        val id = open("POST", "/r307")
+        send(id, value = "a=1")
+        assertTrue(done(id).getString("responseText").startsWith("echo:POST:a=1|"))
+        assertEquals(listOf("POST /r307|a=1", "POST /echo|a=1"), server.requests.toList())
+    }
+
+    @Test
+    fun cookiesAreSentFromTheStoreAndSavedToIt() {
+        cookies.setCookie("http://127.0.0.1/", "sid=9; Path=/")
+        val id = open("GET", "/cookies")
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "Cookie").put("headerValue", "page=1"))
+        send(id)
+        val result = done(id)
+        // [EN] A set: the order of two `Set-Cookie` headers is the HTTP stack's (the JVM gives them reversed).
+        // [CN] 用集合比较：两条 `Set-Cookie` 的顺序由 HTTP 栈决定（JVM 返回的是倒序）。
+        assertEquals(setOf("/|sid=9; Path=/", "/cookies|a=1; Path=/", "/cookies|b=2; Path=/; HttpOnly"), cookies.saved.toSet())
+        val headers = result.getJSONObject("headers")
+        assertFalse(headers.toString(), headers.keys().asSequence().any { it.lowercase().startsWith("set-cookie") })
+
+        val next = open("GET", "/echo")
+        send(next)
+        val sent = done(next).getString("responseText").substringAfter("|cookie=").substringBefore("|").split("; ").toSet()
+        assertEquals(setOf("sid=9", "a=1", "b=2"), sent)
+    }
+
+    @Test
+    fun overrideMimeTypeDecidesTheCharset() {
+        val plain = open("GET", "/gbk")
+        send(plain)
+        assertFalse(done(plain).getString("responseText") == "中文")
+        val id = open("GET", "/gbk")
+        call("overrideMimeType", JSONObject().put("id", id).put("mimetype", "text/html;charset=gbk"))
+        send(id)
+        assertEquals("中文", done(id).getString("responseText"))
+    }
+
+    @Test
+    fun aSynchronousRequestAnswersThroughItsCallback() {
+        val id = open("POST", "/echo", async = false)
+        var answer: JSONObject? = null
+        call("send", JSONObject().put("id", id).put("bodyType", "String").put("value", "s=1").put("timeout", 0)) { answer = it }
+        assertEquals(4, answer?.getInt("readyState"))
+        assertEquals(200, answer?.getInt("status"))
+        assertTrue(answer?.getString("responseText")?.startsWith("echo:POST:s=1|") == true)
+        assertEquals(emptyList<JSONObject>(), states(id))
+    }
+
+    @Test
+    fun aSynchronousFailureAnswersThroughItsCallback() {
+        val closed = ServerSocket(0).use { it.localPort }
+        val id = open("GET", "http://127.0.0.1:$closed/refused", async = false)
+        var answer: JSONObject? = null
+        call("send", JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL)) { answer = it }
+        assertEquals("error", answer?.getString("errorType"))
+    }
+
+    @Test
+    fun anUnknownMethodEndsWith405() {
+        val id = open("BREW", "/echo")
+        val result = done(id)
+        assertEquals(405, result.getInt("status"))
+        assertEquals("error", result.getString("errorType"))
+        assertTrue(server.requests.isEmpty())
+    }
+
+    @Test
+    fun aMessageWithoutARequestIsIgnored() {
+        call("send", JSONObject().put("id", 1))
+        call("abort", JSONObject().put("id", 2))
+        call("setRequestHeader", JSONObject().put("id", 3).put("headerName", "a").put("headerValue", "b"))
+        call("open", JSONObject().put("method", "GET").put("url", "/echo"))
+        assertNull(scripts.firstOrNull())
+    }
+}

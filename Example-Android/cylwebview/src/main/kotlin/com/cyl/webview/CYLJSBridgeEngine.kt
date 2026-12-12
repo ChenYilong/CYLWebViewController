@@ -33,10 +33,19 @@ import java.util.concurrent.Executor
  *   而不是“所有 frame 都能发消息”。含 `"*"` 时默认为 false（与 iOS 相同，所有 frame）。
  *   [CN] 为 true 时：在无法按 [allowedOriginRules] 限制桥的 WebView 上完全不安装桥，而不是开放给所有 frame。
  *   App 展示非自有页面时，请与具体的来源规则一起使用。
+ * @property enableAjaxHook [EN] true: the page's `XMLHttpRequest` and `fetch` are sent by native code (the module
+ *   `ajax`, [CYLJSBridgeModuleXMLHttpRequestDispatcher]), as in the `.ajaxHook` mode on iOS; the engine then injects the
+ *   Ajax hook script instead of the default one. Off by default: native code sends the request with the WebView's
+ *   cookies and makes no same-origin / CORS check, so turn it on only for pages the app fully trusts
+ *   (docs/AjaxHook.md).
+ *   [CN] 为 true 时，页面的 `XMLHttpRequest` 与 `fetch` 由原生代码发送（`ajax` 模块，
+ *   [CYLJSBridgeModuleXMLHttpRequestDispatcher]），与 iOS 的 `.ajaxHook` 模式相同；引擎此时注入 Ajax hook 脚本而不是默认脚本。
+ *   默认关闭：原生发送请求时带着 WebView 的 Cookie，且不做同源 / CORS 检查，只应对 App 完全信任的页面开启（docs/AjaxHook.md）。
  */
 class CYLJSBridgeConfig @JvmOverloads constructor(
     val allowedOriginRules: Set<String> = setOf("*"),
     val requiresOriginScoping: Boolean = !allowedOriginRules.contains("*"),
+    val enableAjaxHook: Boolean = false,
 )
 
 /**
@@ -87,9 +96,19 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         mainExecutor.execute { webView.evaluateJavascript(script, null) }
     }
     private val bridgeScript: String =
-        webView.context.assets.open("cylwebview/CYLJSBridge.js").bufferedReader().use { it.readText() }
+        webView.context.assets.open(if (config.enableAjaxHook) "cylwebview/CYLJSBridgeAjaxHook.js" else "cylwebview/CYLJSBridge.js")
+            .bufferedReader().use { it.readText() }
+
+    // [EN] The native `ajax` module; null unless `config.enableAjaxHook`. [CN] 原生 `ajax` 模块；未开启 `config.enableAjaxHook` 时为 null。
+    private val ajaxModule: CYLJSBridgeModuleXMLHttpRequestDispatcher? = if (!config.enableAjaxHook) null else
+        CYLJSBridgeModuleXMLHttpRequestDispatcher(
+            { script -> mainExecutor.execute { webView.evaluateJavascript(script, null) } },
+            CYLJSBridgeWebKitCookieStore(),
+            { text -> android.util.Base64.decode(text, android.util.Base64.DEFAULT) },
+        )
 
     init {
+        ajaxModule?.let { moduleRegister.registerModule(it) }
         dispatcher.onFirstMessage = {
             isBridgeReady = true
             bridgeReadyCallback?.invoke(this)
@@ -136,6 +155,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
      */
     fun onPageStarted() {
         isBridgeReady = false
+        ajaxModule?.cancelAll()
         dispatcher.pageStarted()
         pageStartedCallback?.invoke(this)
         injectOnOldWebView()
