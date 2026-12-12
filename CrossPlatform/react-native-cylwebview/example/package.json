@@ -27,7 +27,7 @@
     "react-native-monorepo-config": "^0.4.0"
   },
   "cylCommits": {
-    "CollectionViewClassifyMenu": "f12d50b2083d991f71a522db4db16a666ab849fe"
+    "CollectionViewClassifyMenu": "d2fd13bee3471e157421bbfa9630274a6887fd95"
   },
   "engines": {
     "node": ">= 22.11.0"

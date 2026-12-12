@@ -1,7 +1,5 @@
 <!-- [EN] The address field is the core's (CYLSearch's cyl-search-bar); the history and the self-check results are CollectionViewClassifyMenu tag lists.
      [CN] 地址栏来自核心（CYLSearch 的 cyl-search-bar）；历史与自检结果是 CollectionViewClassifyMenu 的标签列表。 -->
 <cyl-web-address-bar address="{{address}}" placeholder="Enter an address" bind:go="onGo" />
-<cyl-tag-list wx:if="{{historyTags.length}}" tags="{{historyTags}}" shows-section-headers="{{true}}" section-title="History"
-  shows-clear-button="{{true}}" default-visible-rows="{{3}}" bind:tagtap="onHistoryTap" bind:clearbuttontap="onClearHistory" />
-<cyl-tag-list wx:if="{{checkTags.length}}" tags="{{checkTags}}" shows-section-headers="{{true}}" section-title="{{checkTitle}}"
-  long-press-action="callout" />
+<cyl-tag-list wx:if="{{historyList}}" configuration="{{historyList}}" bind:tagtap="onHistoryTap" />
+<cyl-tag-list wx:if="{{checkList}}" configuration="{{checkList}}" />

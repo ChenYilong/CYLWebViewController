@@ -33,9 +33,9 @@ test('report -> tags: one tag per check, the state in the image and the subtitle
   const checks = cylReportTags({ globals: true, syncCall: false, call: true })
   assert.strictEqual(checks.title, 'Self-check: 2 of 3 passed')
   assert.deepStrictEqual(checks.tags, [
-    { identifier: 0, title: 'globals', isEnabled: true, isDeletable: false, subtitle: 'passed', image: CYL_CHECK_PASSED_IMAGE },
-    { identifier: 1, title: 'syncCall', isEnabled: true, isDeletable: false, subtitle: 'failed', image: CYL_CHECK_FAILED_IMAGE },
-    { identifier: 2, title: 'call', isEnabled: true, isDeletable: false, subtitle: 'passed', image: CYL_CHECK_PASSED_IMAGE },
+    { title: 'globals', subtitle: 'passed', image: CYL_CHECK_PASSED_IMAGE },
+    { title: 'syncCall', subtitle: 'failed', image: CYL_CHECK_FAILED_IMAGE },
+    { title: 'call', subtitle: 'passed', image: CYL_CHECK_PASSED_IMAGE },
   ])
   ;[CYL_CHECK_PASSED_IMAGE, CYL_CHECK_FAILED_IMAGE].forEach((image) => assert.ok(fs.existsSync(path.join(miniprogram, image)), image))
 })
@@ -51,10 +51,24 @@ test('report -> tags: values that are not true or false are not checks; no check
 test('history -> tags: one tag per address, in order', () => {
   const { cylHistoryTags } = require('../example/miniprogram/utils/cyl_demo_tags')
   assert.deepStrictEqual(cylHistoryTags(['https://b.example', 'https://a.example']), [
-    { identifier: 0, title: 'https://b.example', isEnabled: true, isDeletable: false },
-    { identifier: 1, title: 'https://a.example', isEnabled: true, isDeletable: false },
+    { title: 'https://b.example' },
+    { title: 'https://a.example' },
   ])
   assert.deepStrictEqual(cylHistoryTags(undefined), [])
+})
+
+test('a tag list configuration sets the two Liquid Glass keys and nothing else of the look (rule 18)', () => {
+  const { cylTagListConfiguration } = require('../example/miniprogram/utils/cyl_demo_tags')
+  assert.deepStrictEqual(cylTagListConfiguration('History', [{ title: 'https://a.example' }], { defaultVisibleRows: 3 }), {
+    style: { backgroundStyle: 'liquidGlass', sectionBackgroundStyle: 'liquidGlass' },
+    sections: [{ title: 'History', items: [{ title: 'https://a.example' }] }],
+    defaultVisibleRows: 3,
+  })
+  // [EN] The page's template passes the configuration only: no look attribute on a tag list. [CN] 页面模板只传入配置：标签列表上没有外观属性。
+  const wxml = fs.readFileSync(path.join(miniprogram, 'pages/address/index.wxml'), 'utf8')
+  ;(wxml.match(/<cyl-tag-list[^>]*>/g) || []).forEach((tag) => {
+    assert.deepStrictEqual((tag.match(/ [a-z:-]+=/g) || []).filter((name) => ![' wx:if=', ' configuration=', ' bind:tagtap='].includes(name)), [], tag)
+  })
 })
 
 test('the session tells its listeners, and a removed listener hears nothing', () => {
@@ -214,37 +228,44 @@ test('installed: the address page opens an address, keeps the history, shows a l
     page.onLoad()
     page.onShow()
     assert.strictEqual(cylDemoSession.listenerCount(), before + 1)
-    assert.deepStrictEqual(page.data.historyTags, [])
+    assert.strictEqual(page.data.historyList, null)
     page.onGo({ detail: { url: 'https://example.com/cylwebview/index.html' } })
-    page.onHistoryTap({ detail: { position: 0, tag: { title: 'http://localhost:8765/index.html' } } })
+    page.onHistoryTap({ detail: { section: 0, item: 0, title: 'http://localhost:8765/index.html' } })
     assert.deepStrictEqual(calls, [
       ['navigateTo', '/pages/index/index?url=' + encodeURIComponent('https://example.com/cylwebview/index.html')],
       ['navigateTo', '/pages/index/index?url=' + encodeURIComponent('http://localhost:8765/index.html')],
     ])
-    assert.deepStrictEqual(page.data.historyTags.map((tag) => tag.title), ['http://localhost:8765/index.html', 'https://example.com/cylwebview/index.html'])
+    assert.deepStrictEqual(page.data.historyList.sections[0].items.map((tag) => tag.title), ['http://localhost:8765/index.html', 'https://example.com/cylwebview/index.html'])
     assert.strictEqual(page.data.address, 'http://localhost:8765/index.html')
     // [EN] The page of the web-view reports the page it shows, then the self-check results, without onShow in between.
     // [CN] web-view 所在页面先报告所显示的页面，再报告自检结果，其间没有 onShow。
     cylDemoSession.set({ address: 'http://localhost:8765/frame.html' })
     cylDemoSession.set({ report: { globals: true, syncCall: false } })
     assert.strictEqual(page.data.address, 'http://localhost:8765/frame.html')
-    assert.strictEqual(page.data.checkTitle, 'Self-check: 1 of 2 passed')
-    assert.deepStrictEqual(page.data.checkTags.map((tag) => tag.title + ':' + tag.subtitle), ['globals:passed', 'syncCall:failed'])
-    // [EN] The tags are what the library's own model makes of them. [CN] 这些标签与库自身模型生成的一致。
-    const tagModel = require(path.join(npmRoot, 'cyl-tag-list-miniprogram', 'cyl-tag-list', 'tag-model.js'))
-    page.data.checkTags.forEach((tag) => assert.deepStrictEqual(tagModel.makeTag(tag.title, { identifier: tag.identifier, subtitle: tag.subtitle, image: tag.image }), tag))
+    assert.strictEqual(page.data.checkList.sections[0].title, 'Self-check: 1 of 2 passed')
+    assert.deepStrictEqual(page.data.checkList.sections[0].items.map((tag) => tag.title + ':' + tag.subtitle), ['globals:passed', 'syncCall:failed'])
+    // [EN] What the library's own model reads from the two configurations: the glass keys, the items, the long press, the fold.
+    // [CN] 库自身的模型从两个配置中读到的内容：玻璃键、条目、长按、折叠。
+    const model = require(path.join(npmRoot, 'cyl-tag-list-miniprogram', 'cyl-tag-list', 'model.js'))
+    const checks = model.normalize(page.data.checkList)
+    assert.strictEqual(checks.style.backgroundStyle, 'liquidGlass')
+    assert.strictEqual(checks.style.sectionBackgroundStyle, 'liquidGlass')
+    assert.deepStrictEqual(checks.sections[0].items.map((item) => [item.title, item.subtitle, item.image]),
+      page.data.checkList.sections[0].items.map((tag) => [tag.title, tag.subtitle, tag.image]))
+    assert.strictEqual(model.longPressDecision(checks.longPressActions, true), 'callout')
+    const history = model.normalize(page.data.historyList)
+    assert.strictEqual(history.defaultVisibleRows, 3)
+    assert.strictEqual(history.foldControl.position, 'tail')
     // [EN] The history is in CYLSearch's suggestion cache: a new page instance reads it from storage. [CN] 历史保存在 CYLSearch 的建议缓存中：新的页面实例从 storage 读到它。
     const again = load('pages/address/index')
     again.onLoad()
-    assert.deepStrictEqual(again.data.historyTags.map((tag) => tag.title), ['http://localhost:8765/index.html', 'https://example.com/cylwebview/index.html'])
-    again.onClearHistory()
-    assert.deepStrictEqual(again.data.historyTags, [])
+    assert.deepStrictEqual(again.data.historyList.sections[0].items.map((tag) => tag.title), ['http://localhost:8765/index.html', 'https://example.com/cylwebview/index.html'])
     again.onUnload()
     page.onUnload()
     assert.strictEqual(cylDemoSession.listenerCount(), before, 'CYLDeallocBlockExecutor ran the teardown blocks')
     assert.strictEqual(page.cylController.isDetached, true)
     cylDemoSession.set({ report: null })
-    assert.strictEqual(page.data.checkTags.length, 2, 'an unloaded page is not updated')
+    assert.strictEqual(page.data.checkList.sections[0].items.length, 2, 'an unloaded page is not updated')
   })
 })
 
