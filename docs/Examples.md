@@ -38,7 +38,7 @@ The mechanism is copied from `CYLSearchViewController/android/merged/settings.gr
 
 | Platform | Root tab bar | Browser + search bar | Demos tag list | Self-check | Evidence |
 |:---|:---|:---|:---|:---|:---|
-| Android (`Example-Android/app`) | TODO | TODO | TODO | exists (plain page) | none yet |
+| Android (`Example-Android/app`) | TODO | address field only (rules 10, 11; one screen, no tab, no second-level page): on the emulator | TODO | the results as a tag list below the web view (rule 14), not yet behind a plus button: on the emulator | two local screenshots, not yet in the image repository |
 | HarmonyOS (`CrossPlatform/harmonyos-cylwebview/entry`) | TODO | TODO | TODO | exists (plain page) | none yet |
 | Flutter (`CrossPlatform/flutter_cylwebview/example`) | TODO | TODO | TODO | exists (plain page) | none yet |
 | React Native (`CrossPlatform/react-native-cylwebview/example`) | TODO | TODO | TODO | exists (plain page) | none yet |
@@ -60,4 +60,62 @@ SPM products of the three libraries for the iOS demo; the Mini Program tab bar a
 | Address field (50) | every item of rule 11 on every non-iOS platform, shown on an emulator; gaps added in CYLSearch and pinned | Android: the field is `CYLSearchBarView`, typing an address and Go loads it, the text follows the page, shown on the emulator |
 | Check list (30) | a tag list on every non-iOS platform, with screenshots | Android: the results as a tag list on the emulator |
 
-Status: rule written (20 of 20). Address field and check list: TODO, see the log in this section.
+Status (2026-12-12): rule written 20 of 20; address field 30 of 50 (the 60 level: Android, on the emulator); check list 18 of 30
+(the 60 level: Android, on the emulator). 68 of 100. TODO: the lines below.
+
+### Log / 记录
+
+- 2026-12-12, Android (`Example-Android/app` only; the library `Example-Android/cylwebview` is unchanged and has no new
+  dependency. Rule 13 allows a dependency of the core on CYLSearch; it was not needed for the example and was not added.)
+  **[CN]** 仅改动 Android 演示应用；库 `cylwebview` 未改动、未新增依赖（规则 13 允许但不要求核心依赖 CYLSearch）。
+  - Build: AGP 9.2.1, Kotlin 2.2.20, Gradle 9.4.1 (was 8.7.3, 2.0.21, 8.14.3; `cross-platform.yml` follows).
+    `settings.gradle.kts` has CYLSearchViewController's `pinnedCheckout` (from its `android/merged/settings.gradle.kts` at
+    `76024bdb`) and checks CYLSearchViewController out into `.cyl-deps/`. Its Android project is then an included build, as
+    in its own Flutter and React Native examples, not a set of modules of this build: `cylsearch/build.gradle.kts` reads
+    `rootProject.file("../../CYLSearchViewController.podspec")`, which only exists under its own root. That build's settings
+    file checks out the three other libraries with the same `pinnedCheckout`; the commits come from this project's
+    `gradle.properties`, passed on as project properties.
+  - Commits pinned (the newest commit on any branch of each repository, by committer date, read from GitHub on 2026-12-12 at about 08:35 UTC):
+    CYLSearchViewController `76024bdb9ab8d39a550c64da42cb7bdfe8e8063a`, CYLTabBarController
+    `d4d9f76caaa3e8121fb721b3ed61c6dfb4c37eac`, CollectionViewClassifyMenu `e9d73509c87500e6db347943af9a98d301cf0b03`,
+    CYLTableViewPlaceHolder `37c520610a4efc9a493ae977e693a71334447dec`. After the build each checkout's `HEAD` was that commit.
+  - Ran: `gradle -p Example-Android :cylwebview:testDebugUnitTest :app:assembleDebug`: build successful, 18 tests, 0 failed.
+  - Address field (rule 11), each item with the public API of `CYLSearchBarView` that does it:
+
+    | Item | API | On the emulator (`emulator-5558`, API 37) |
+    |:---|:---|:---|
+    | The field, navigation preset | `applyPreset(CYLSearchBarPreset.NavigationField)`, `embedInToolbar(activity, content)` | shown above the web view |
+    | URL keyboard | `keyboardType` (`TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_URI`) | the keyboard with `/` and `.` keys was shown |
+    | No autocorrection, no capitalisation | `autocorrectionType = No`, `autocapitalizationType = None` | set; not observable with `adb shell input text` |
+    | Return key is Go and loads the text | `returnKeyType = IME_ACTION_GO`, `searchBarViewSearchButtonClicked`, `hideKeyboard()` | Enter loaded the typed address |
+    | A text without a scheme gets one | none in CYLSearch: done in the example's delegate (http for localhost, https otherwise) | `localhost:8765/index.html` became `http://localhost:8765/index.html` |
+    | The text follows the page | `text`, set from `doUpdateVisitedHistory` unless `isActive` | followed the first page, a typed page and Back; a redirect was not tried |
+    | Focus selects the whole text | no property: the public `textField` (`setSelectAllOnFocus`) | typing after a tap replaced the whole address |
+    | Cancel puts the current address back | `showsCancelButtonWhenEditing`, `searchBarViewCancelButtonClicked`, `searchBarViewDidEndEditing` | Cancel after typing `example.org` restored the address |
+    | Loading state with a way to stop | none | left out (the progress bar of `CYLWebViewActivity` is unchanged in code; not observed) |
+
+  - Check list (rule 14): the `report` data becomes one `CYLTag` per check in a `CYLTagListView` below the web view
+    (`replaceTags`); the state is the tag's `image` (a green check or a red cross, kept in its own colours with
+    `cyl_imageWithRenderingModeAlwaysOriginal()`) and its `subtitle`; the list's `title` has the pass count. The page is unchanged.
+  - Emulator run: the bundled page: `report {"globals":true,"syncCall":true,"ajaxHookOff":true,"call":true,"failure":true,"event":true}`,
+    six tags. After a tap on the field, `adb shell input text "localhost:8765/index.html"` and Enter (with
+    `scripts/origin-test-server.js` and `adb reverse`): the field shows `http://localhost:8765/index.html`,
+    `report {"globals":true,"cookie":true,"syncCall":true,"ajaxHookOff":true,"call":true,"failure":true,"event":true}`, seven tags.
+    `/frame.html` the same way: the field shows it; Back: the field shows `http://localhost:8765/index.html` again. The debug
+    extras `url` and `origins` still work: with `origins = http://localhost:8765` the page from `localhost` loaded and reported;
+    the page from `127.0.0.1` loaded and logcat had no `bridge ready` and no `report` line.
+  - Not run: the workflow on GitHub with Gradle 9.4.1 (its Android job now clones the four repositories while the settings
+    file is evaluated); a release build; the Flutter and React Native examples (they compile the library's sources, which did
+    not change); a failing check (the red tag was not seen); a long press on a tag; dark mode; a phone.
+
+TODO (gaps, to be added in CYLSearch as a URL field style, rule 12; then pinned here):
+
+- TODO: scheme. `CYLSearchBarView` has no API that turns a text without a scheme into an address; the example does it in
+  `searchBarViewSearchButtonClicked`.
+- TODO: select all on focus. `CYLSearchBarView` has no property for it; the example sets it on the public `textField`.
+- TODO: loading state. `CYLSearchBarView` has no loading state (no progress or activity indicator in the field, no stop / reload
+  button that follows it). Left out of the example.
+- TODO: one URL preset. The keyboard, capitalisation, correction and Go are four separate properties that take Android
+  constants; a URL field style would set them together.
+- TODO: Android: the tab bar, the Demos tab, the second-level page, the plus button (rules 1 to 4); screenshots in the image
+  repository (rule 8). HarmonyOS, Flutter, React Native, Mini Program: all of this task. iOS: Mac session.
