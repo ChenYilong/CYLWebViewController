@@ -156,7 +156,8 @@ internal fun cylExampleTagList(context: Context): CYLTagListView = CYLTagListVie
 class CYLExampleBrowserFragment : CYLWebViewFragment() {
     override fun createContainer(context: Context): CYLWebViewContainer = object : CYLWebViewContainer(context) {
         override fun createBridgeConfig(): CYLJSBridgeConfig =
-            MainActivity.testOrigins?.let { CYLJSBridgeConfig(it.split(",").toSet()) } ?: CYLJSBridgeConfig()
+            MainActivity.testOrigins?.let { CYLJSBridgeConfig(it.split(",").toSet(), enableAjaxHook = MainActivity.testAjaxHook) }
+                ?: CYLJSBridgeConfig(enableAjaxHook = MainActivity.testAjaxHook)
 
         // [EN] The core's address field, with the demo's placeholder text. [CN] 核心提供的地址栏，加上演示应用的占位文字。
         override fun createAddressBar(): CYLSearchBarView? = super.createAddressBar()?.apply { placeholder = "Enter an address" }

@@ -35,7 +35,7 @@ jobs:
       - name: Ajax hook, the bridge hook
         run: node --test TS/test/ajax-hook-bridge.test.js
       - name: Conformance of the wire protocol
-        run: node --test CrossPlatform/bridge-js/test/conformance.test.js
+        run: node --test CrossPlatform/bridge-js/test/conformance.test.js CrossPlatform/bridge-js/test/ajax-hook-script.test.js
       - name: HarmonyOS dispatcher and origin rules
         working-directory: CrossPlatform/harmonyos-cylwebview/cylwebview
         run: node --test

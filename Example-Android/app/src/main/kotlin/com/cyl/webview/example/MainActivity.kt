@@ -30,6 +30,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         testUrl = if (isDebuggable) intent.getStringExtra("url") else null
         testOrigins = if (isDebuggable) intent.getStringExtra("origins") else null
+        // [EN] `--ez ajaxHook true`: the Browser tab turns the native Ajax hook on (scripts/origin-test-server.js, /ajax.html).
+        // [CN] `--ez ajaxHook true`：Browser 页开启原生 Ajax hook（scripts/origin-test-server.js 的 /ajax.html）。
+        testAjaxHook = isDebuggable && intent.getBooleanExtra("ajaxHook", false)
         // [EN] Before super.onCreate: a recreated activity restores its fragments there. [CN] 在 super.onCreate 之前：重建的 Activity 会在其中恢复 Fragment。
         CYLTabBarPageRegistry.sharedRegistry.apply {
             registerPageProvider({ _, _ -> CYLExampleBrowserFragment() }, "browser")
@@ -61,6 +64,10 @@ class MainActivity : AppCompatActivity() {
 
         /** [EN] The debug extra `origins`: the origins that get the bridge on the Browser tab, comma separated. [CN] 调试用 extra `origins`：Browser 页中可以使用桥的来源，以逗号分隔。 */
         var testOrigins: String? = null
+            private set
+
+        /** [EN] The debug extra `ajaxHook`: the Browser tab sends the page's requests by native code. [CN] 调试用 extra `ajaxHook`：Browser 页由原生代码发送页面的请求。 */
+        var testAjaxHook: Boolean = false
             private set
     }
 }
