@@ -186,6 +186,13 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   `docs/FAQ.md` speaks of "the switches that turn the private API off"). None of the four siblings uses
   CYLWebViewController today, so the section on using them together is a design from `docs/Examples.md` and their
   public API, not learned from existing use.
+  Follow-up, 2026-12-12. Owner prompt (verbatim): "请确保skills文件已经生成 并加入readme，因为我花了5分钟，在readme中我没找到
+  用skills集成，将该章节尽可能往前放置，尽可能放在所有集成方式最前端。作为首选方式。尽可能2分钟内找到该章节。" [EN] Make sure the skill
+  file exists and is in the README; the owner spent 5 minutes and did not find it. Put the section as early as possible,
+  first of all integration methods, as the recommended way, findable within 2 minutes. Done: the section is now the
+  first `##` heading of the README (right after the intro, before Features), marked as the recommended way, with a
+  copy-paste install command; the Installation section links back to it. The owner could not find it on `master`
+  because PR 5 is not merged yet.
 - [ ] Task 13 (score 90, added 2026-12-12). Owner prompt (verbatim): "关于你的问题删除删掉别名 保留一份 更规范命名方式".
   [EN] About your question: delete the aliases and keep one name, the more standard naming. Rubric: 100 = no page,
   bundle, platform copy, test or document offers `window.KKJSBridge` or `KKJSBridgeReady` (credits excepted), the

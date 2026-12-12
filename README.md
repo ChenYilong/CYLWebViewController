@@ -9,6 +9,37 @@
 - **[CN]** iOS 的 WKWebView 工具库：模块化 JSBridge（异步与同步调用）；Ajax / Fetch / 表单 / `sendBeacon` 的 body hook，
   使 `NSURLProtocol` 拦截后请求 body 不丢失；离线资源；WebContent 进程与 App 之间的 Cookie 同步；WebView 复用池。
 
+## ⭐ 首选集成方式：用 Skill 让编码助手集成 / Recommended: integrate with the skill
+
+> **[CN]** 这是**首选**的集成方式，排在 SwiftPM 手动集成之前。Skill 文件：
+> [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md)。
+> **[EN]** This is the **recommended** way to integrate, ahead of the manual SwiftPM steps. Skill file:
+> [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md).
+
+**Claude Code**（在你的工程根目录执行 / run in your project root）:
+
+```bash
+mkdir -p .claude/skills/cyl-integrate-webview
+curl -fsSL https://raw.githubusercontent.com/ChenYilong/CYLWebViewController/master/docs/skills/cyl-integrate-webview/SKILL.md \
+  -o .claude/skills/cyl-integrate-webview/SKILL.md
+```
+
+然后对助手说 / then tell the assistant: “用 cyl-integrate-webview 集成 CYLWebViewController” / "integrate
+CYLWebViewController with cyl-integrate-webview".
+
+**其他助手 / Other assistants**（Codex、Cursor …）：把 `SKILL.md` 的地址或内容贴给它 / paste the address or the content
+of `SKILL.md`.
+
+- **[CN]** Skill 内容：SwiftPM 安装、WebView 复用池、引擎与模块、来源规则、两种 Ajax hook 模式、从 KKJSBridge 迁移，
+  以及与 CYLTabBarController、CollectionViewClassifyMenu、CYLSearchViewController、CYLTableViewPlaceHolder
+  组合使用的写法和检查清单。片段尚未在 Mac 上编译，集成后请自己编译一次。
+- **[EN]** What the skill covers: the SwiftPM install, the web view pool, the engine and a module, the origin rules, the
+  Ajax hook modes, the KKJSBridge migration, composing it with CYLTabBarController, CollectionViewClassifyMenu,
+  CYLSearchViewController and CYLTableViewPlaceHolder, and a checklist. The snippets are not yet compiled on a Mac;
+  build once after integrating.
+- **[CN]** 不用编码助手？见下方 [安装](#安装--installation)。**[EN]** No coding assistant? See
+  [Installation](#安装--installation) below.
+
 **Credit / 致谢**: this library is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge) 1.3.9 by karosLi (MIT,
 see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed. 本库移植自 karosLi 的
 [KKJSBridge](https://github.com/karosLi/KKJSBridge) 1.3.9（MIT），改用 `CYL` 前缀并修复了其未关闭的 issue。
@@ -186,25 +217,10 @@ console.log('receive vc title：', res.title);
 
 
 
-## 用编码助手集成 / Integrating with a coding assistant
-
-- **[EN]** A third-party app or library can have its coding assistant (Claude Code, Codex, Cursor and others) integrate
-  this library by [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md): the SwiftPM
-  install, the web view pool, the engine and a module, the origin rules, the Ajax hook modes, the KKJSBridge migration,
-  and how to compose it with CYLTabBarController, CollectionViewClassifyMenu, CYLSearchViewController and
-  CYLTableViewPlaceHolder, with a checklist. **Claude Code**: copy the folder to `.claude/skills/cyl-integrate-webview/`
-  in your project, then tell the assistant "integrate CYLWebViewController with cyl-integrate-webview". **Other
-  assistants**: paste the address or the content of `SKILL.md`. The snippets are not yet compiled on a Mac; build once
-  after integrating.
-- **[CN]** 第三方 App 或库可以让编码助手（Claude Code、Codex、Cursor 等）按
-  [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md) 集成本库：SwiftPM 安装、
-  WebView 复用池、引擎与模块、来源规则、两种 Ajax hook 模式、从 KKJSBridge 迁移，以及与 CYLTabBarController、
-  CollectionViewClassifyMenu、CYLSearchViewController、CYLTableViewPlaceHolder 组合使用的写法和检查清单。
-  **Claude Code**：把文件夹复制到你工程的 `.claude/skills/cyl-integrate-webview/`，然后对助手说
-  “用 cyl-integrate-webview 集成 CYLWebViewController”。**其他助手**：把 `SKILL.md` 的地址或内容贴给它。
-  片段尚未在 Mac 上编译，集成后请自己编译一次。
-
 ## 安装 / Installation
+
+[CN] 首选方式是上方的 [Skill 集成](#-首选集成方式用-skill-让编码助手集成--recommended-integrate-with-the-skill)；以下为手动安装。  
+[EN] The recommended way is the [skill](#-首选集成方式用-skill-让编码助手集成--recommended-integrate-with-the-skill) above; below is the manual install.
 
 [CN] 仅支持 Swift Package Manager（iOS 15+，Swift 5.9+）。CocoaPods 已移除。  
 [EN] Swift Package Manager only (iOS 15+, Swift 5.9+). CocoaPods support was removed.
