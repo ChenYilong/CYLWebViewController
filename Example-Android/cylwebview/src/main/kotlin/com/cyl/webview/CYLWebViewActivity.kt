@@ -27,7 +27,7 @@ open class CYLWebViewActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
-        webView = CYLWebView(this)
+        webView = CYLWebView(this, null, createBridgeConfig())
         webView.webChromeClient = object : CYLWebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 progressBar.progress = newProgress
@@ -59,6 +59,12 @@ open class CYLWebViewActivity : AppCompatActivity() {
         onWebViewCreated(webView)
         intent.getStringExtra(EXTRA_URL)?.let { webView.loadUrl(it) }
     }
+
+    /**
+     * [EN] The settings of the bridge, asked for once, before the web view is created. Override it to name the origins that get the bridge.
+     * [CN] 桥的设置，在创建 WebView 之前取一次。重写它以指定可以使用桥的来源。
+     */
+    protected open fun createBridgeConfig(): CYLJSBridgeConfig = CYLJSBridgeConfig()
 
     /** [EN] Register modules and change settings here, before the page loads. [CN] 在此注册模块、修改设置（页面加载之前）。 */
     protected open fun onWebViewCreated(webView: CYLWebView) {}

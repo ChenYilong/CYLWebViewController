@@ -162,9 +162,9 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
      *      the page gets null. [CYLWebChromeClient] does.
      * [EN] The `url` is the one that `WebChromeClient.onJsPrompt` receives. The Android documentation calls it "the url of the
      *      page requesting the dialog"; Chromium is expected to pass the requesting frame's URL (not verified), so a cross-origin iframe on
-     *      an allowed page is refused. This is not yet shown by a test page from a second origin (docs/CrossPlatform.md, TODO).
+     *      an allowed page is refused. Seen on the API 37 emulator (WebView 145) with `scripts/origin-test-server.js`: the prompt of a cross-origin iframe arrives with the URL of the iframe and is refused (docs/CrossPlatform.md, log).
      * [CN] `url` 即 `WebChromeClient.onJsPrompt` 收到的参数。Android 文档称其为“请求弹窗的页面的 url”；Chromium 预期传入发起请求的 frame（未验证）的 URL；旧文本：frame
-     *      最后提交的 URL，因此允许页面中的跨域 iframe 会被拒绝。尚未用第二个来源的测试页面验证（docs/CrossPlatform.md，TODO）。
+     *      最后提交的 URL，因此允许页面中的跨域 iframe 会被拒绝。已在 API 37 模拟器（WebView 145）上用 `scripts/origin-test-server.js` 确认：跨域 iframe 的 prompt 带着 iframe 自身的 URL 到达并被拒绝（docs/CrossPlatform.md，记录）。
      * [CN] 自定义 `WebChromeClient` 时，在 `onJsPrompt` 中调用（传入该方法收到的 `url`），返回 true 时直接返回 true。用于应答页面的同步调用。
      *      URL 不符合 [CYLJSBridgeConfig.allowedOriginRules] 的 frame 发起的同步调用不会执行任何模块：其 prompt 被取消，页面得到 null。
      */
