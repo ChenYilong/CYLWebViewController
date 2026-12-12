@@ -1,0 +1,10 @@
+.idea
+.DS_Store
+/node_modules
+/test/hook.js
+/test/proxy.js
+/test/dist
+
+/issues
+/pr
+yarn.lock
