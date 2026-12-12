@@ -9,3 +9,5 @@ export { CYLJSBridgeMessageDispatcher, cylJSBridgeError } from './src/main/ets/C
 export { cylOriginMatches } from './src/main/ets/CYLJSBridgeOriginRules';
 export { CYLJSBridgeConfig, CYLJSBridgeEngine } from './src/main/ets/CYLJSBridgeEngine';
 export { CYLWebView } from './src/main/ets/CYLWebView';
+export { cylAddressForInput } from './src/main/ets/CYLWebViewAddress';
+export { CYLWebViewContainer, cylWebViewAddressBar } from './src/main/ets/CYLWebViewContainer';

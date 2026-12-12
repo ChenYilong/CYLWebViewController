@@ -14,12 +14,17 @@ side is the script of the iOS core, so a page written for iOS runs here unchange
 **[EN]** Run on 2026-12-12: the unit tests below (Node), `hvigorw assembleHap`, and the example on the Mate 70 Pro
 emulator, where the shared demo page reported `globals`, `syncCall`, `ajaxHookOff`, `promptCancelled`, `call`,
 `failure` and `event` as true, and over http (`scripts/origin-test-server.js`) `cookie` too. The origin limit
-(`scriptRules` with `proxyPermission`) was run there with two origins (docs/CrossPlatform.md, log). Not run: a phone,
+(`scriptRules` with `proxyPermission`) was run there with two origins (docs/CrossPlatform.md, log). `CYLWebViewContainer` (address field, error page, pull to refresh) was run on the HarmonyOS emulator of this machine
+(`const.product.model` reads `emulator`, API 21); it draws no progress HUD and has no
+page lifecycle through CYLDeallocBlockExecutor, because CYLSearchViewController's HarmonyOS library exposes neither
+([docs/Lifecycle.md](../../docs/Lifecycle.md), "HarmonyOS"). Not run: a phone,
 `scriptRules` narrowed with `proxyPermission` left empty, a change of `src` after the first load.
 
 **[CN]** 2026-12-12 已运行：下述单元测试（Node）、`hvigorw assembleHap`，以及在 Mate 70 Pro 模拟器上运行示例，共用演示页面报告
 `globals`、`syncCall`、`ajaxHookOff`、`promptCancelled`、`call`、`failure`、`event` 均为 true（见 docs/CrossPlatform.md 记录）。
 经 http（`scripts/origin-test-server.js`）时 `cookie` 也为 true；来源限制（`scriptRules` 加 `proxyPermission`）已用两个来源在该模拟器上运行。
+`CYLWebViewContainer`（地址栏、错误页、下拉刷新）已在本机的鸿蒙模拟器上运行（`const.product.model` 为 `emulator`，API 21）；它不绘制进度 HUD，也没有经由 CYLDeallocBlockExecutor 的页面生命周期，
+因为 CYLSearchViewController 的鸿蒙库没有公开这两项（见 [docs/Lifecycle.md](../../docs/Lifecycle.md)「HarmonyOS」）。
 未运行：真机、只收窄 `scriptRules` 而 `proxyPermission` 为空、首次加载后修改 `src`。
 
 ## Use / 用法
@@ -62,6 +67,34 @@ CYLWebView({
 | `CYLJSBridgeConfig.scriptRules` | The pages that get the bridge script and may make sync calls (default `"*"`). | 注入桥接脚本并可发起同步调用的页面（默认 `"*"`）。 |
 | `CYLJSBridgeConfig.proxyPermission` | The `permission` JSON of `registerJavaScriptProxy`: the URLs allowed to call native. Empty (the default) is every frame of every page, whatever `scriptRules` says; an app that shows pages it does not own must set both. | `registerJavaScriptProxy` 的 `permission` JSON：允许调用原生的 URL。默认为空，即所有页面的所有 frame，与 `scriptRules` 无关；展示非自有页面的 App 必须两项都设置。 |
 
+### Container with an address field / 带地址栏的容器
+
+```ts
+import { CYLWebViewContainer, cylWebViewAddressBar } from 'cyl-web-view-controller';
+
+// in build(): the address field, the page, the error page with Retry, pull to refresh
+CYLWebViewContainer({
+  src: 'https://example.com',
+  controller: this.controller,
+  addressBar: cylWebViewAddressBar(),         // a CYLSearchBarView; null hides the field / 传 null 则不显示地址栏
+  onEngineCreated: (engine: CYLJSBridgeEngine): void => {
+    engine.moduleRegister.registerModule(new DemoModule());
+  },
+  onPageLoadFailed: (url: string, description: string): void => {}
+})
+```
+
+**[EN]** `CYLWebViewContainer` is the counterpart of Android's `CYLWebViewActivity`: `CYLWebView` with the address field
+(`CYLSearchBarView` of CYLSearchViewController: URL keyboard, Go, Cancel; `addressForInput` completes the scheme), an error
+page with Retry for a failed main-frame load, and pull to refresh. It is the only file that imports
+`cyl-search-view-controller`, the one dependency of this library; `CYLWebView` alone uses none. Back stays with the page
+(`controller.accessBackward()`, `backward()` in `onBackPress`). What it does not have, and why: docs/Lifecycle.md, "HarmonyOS".
+
+**[CN]** `CYLWebViewContainer` 对应 Android 的 `CYLWebViewActivity`：`CYLWebView` 加地址栏（CYLSearchViewController 的
+`CYLSearchBarView`：URL 键盘、前往、取消；`addressForInput` 补全协议）、主 frame 加载失败时带“重试”的错误页，以及下拉刷新。
+只有它引用本库唯一的依赖 `cyl-search-view-controller`；单独使用 `CYLWebView` 不需要任何库。返回键由页面处理。
+缺少的部分及原因见 docs/Lifecycle.md「HarmonyOS」。
+
 **[EN]** With your own `Web` component, wire the engine yourself; the five lines are in the comment of `CYLJSBridgeEngine`.
 Pages on the network need `ohos.permission.INTERNET` in the app's `module.json5`.
 
@@ -97,17 +130,22 @@ node --test          # run with Node 22.23; Node must strip TypeScript types its
 ```
 
 **[EN]** `test/CYLJSBridgeMessageDispatcher.test.mjs`: the dispatcher, case for case with the Android tests.
+`test/CYLWebViewAddress.test.mjs`: the scheme completion of the address field.
 `test/CYLJSBridgePage.test.mjs`: the injected script in a fake page against the dispatcher (call, sync call, event),
 and that the example's page equals `Example-Shared/web/index.html` (after a change there, copy it to
 `entry/src/main/resources/rawfile/web/index.html`).
 
 **[CN]** `test/CYLJSBridgeMessageDispatcher.test.mjs`：分发器，与 Android 的测试逐条对应。
+`test/CYLWebViewAddress.test.mjs`：地址栏的协议补全。
 `test/CYLJSBridgePage.test.mjs`：被注入的脚本在模拟页面中与分发器联调（调用、同步调用、事件），并检查示例页面与
 `Example-Shared/web/index.html` 相同（该文件修改后，请拷贝到 `entry/src/main/resources/rawfile/web/index.html`）。
 
 ## Build and run / 构建与运行
 
-**[EN]** HarmonyOS 6.0.1 (API 21), minimum 5.0.0 (API 12), DevEco Studio 6.0. Open this folder in DevEco Studio, or run
+**[EN]** HarmonyOS 6.0.1 (API 21), minimum 5.0.0 (API 12), DevEco Studio 6.0. First run
+`sh scripts/sync-sub-repositories.sh`: it checks CYLSearchViewController's HarmonyOS library and its dependencies out into the
+git-ignored `vendor/`, at the commits written in `oh-package.json5` (by commit, never by version). Then `ohpm install --all`, and
+open this folder in DevEco Studio, or run
 `hvigorw assembleHap`; hvigor refuses paths with spaces or non-ASCII characters. The page reports its checks to the
 `demo` module: `hdc shell hilog | grep CYLWebViewDemo`. A debug build of the example takes two test parameters, `url`
 and `origins` (`entry/src/main/ets/entryability/EntryAbility.ets`): with `node scripts/origin-test-server.js 8765` and
@@ -115,7 +153,8 @@ and `origins` (`entry/src/main/ets/entryability/EntryAbility.ets`): with `node s
 `hdc shell "aa start -a EntryAbility -b com.cyl.webview.harmony --ps url 'http://localhost:8765/frame.html' --ps origins 'http://localhost:8765'"`.
 Cleartext http to `localhost` needed no setting.
 
-**[CN]** HarmonyOS 6.0.1（API 21），最低 5.0.0（API 12），DevEco Studio 6.0。用 DevEco Studio 打开本目录，或运行
+**[CN]** HarmonyOS 6.0.1（API 21），最低 5.0.0（API 12），DevEco Studio 6.0。先运行 `sh scripts/sync-sub-repositories.sh`：它把 CYLSearchViewController 的鸿蒙库及其依赖按 `oh-package.json5` 中写明的提交检出到
+git 忽略的 `vendor/`（按提交，不按版本）。然后 `ohpm install --all`，再用 DevEco Studio 打开本目录，或运行
 `hvigorw assembleHap`；hvigor 不接受含空格或非 ASCII 字符的路径。页面把自检结果报告给 `demo` 模块：
 `hdc shell hilog | grep CYLWebViewDemo`。示例的调试版接受两个测试参数 `url` 与 `origins`（见 `entry/src/main/ets/entryability/EntryAbility.ets`）：
 配合 `node scripts/origin-test-server.js 8765` 与 `hdc rport tcp:8765 tcp:8765`，命令见上。访问 `localhost` 的明文 http 无需额外设置。

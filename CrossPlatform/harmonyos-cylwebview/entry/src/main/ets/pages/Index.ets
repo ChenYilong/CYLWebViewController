@@ -1,6 +1,10 @@
 import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { CYLJSBridgeConfig, CYLJSBridgeEngine, CYLWebView } from 'cyl-web-view-controller';
+import { CYLJSBridgeConfig, CYLJSBridgeEngine, CYLWebViewContainer, cylWebViewAddressBar } from 'cyl-web-view-controller';
+import {
+  CYLImage, CYLIndexPath, CYLMenuDataSource, CYLMenuDelegate, CYLMenuSelectionMode, CYLTagListState, CYLTagListView,
+  CYLTagLongPressActions
+} from 'cyl-collection-view-classify-menu';
 import { DemoModule } from '../demo/DemoModule';
 
 /**
@@ -40,20 +44,74 @@ function cylTestConfig(origins: string | undefined): CYLJSBridgeConfig {
 }
 
 /**
- * [EN] The container of the example: the page's title, a progress bar while loading, and Back goes back in the
- *      page's history first. The page is rawfile/web/index.html, a copy of Example-Shared/web/index.html.
- * [CN] 示例的容器：网页标题、加载时的进度条，返回键先在网页历史中后退。页面为 rawfile/web/index.html，
- *      即 Example-Shared/web/index.html 的拷贝。
+ * [EN] The data of the check list: one tag per check of the page's `report`; its state is the icon and the subtitle
+ *      (shown on a long press).
+ * [CN] 检查列表的数据：页面 `report` 中的每项检查对应一个标签；状态体现在图标与副标题（长按显示）上。
+ */
+class CYLCheckListSource implements CYLMenuDataSource {
+  names: string[] = [];
+  passed: boolean[] = [];
+
+  numberOfSectionsInMenu(): number {
+    return 1;
+  }
+
+  menuNumberOfItemsInSection(section: number): number {
+    return this.names.length;
+  }
+
+  menuTitleForSection(section: number): string {
+    return '';
+  }
+
+  menuTitleForItem(indexPath: CYLIndexPath): string {
+    return this.names[indexPath.item];
+  }
+
+  menuSubtitleForItem = (indexPath: CYLIndexPath): string | undefined =>
+  this.passed[indexPath.item] ? 'passed' : 'failed';
+
+  menuImageForItem = (indexPath: CYLIndexPath): CYLImage | undefined =>
+  this.passed[indexPath.item] ? $r('app.media.cyl_check_passed') : $r('app.media.cyl_check_failed');
+}
+
+/**
+ * [EN] The demo's one screen (docs/instructions/examples.md, rules 10, 11 and 14). The address field, the error page and
+ *      pull to refresh are the library's (`CYLWebViewContainer`); this page only sets the field's placeholder text and
+ *      shows the page's self-check results below the web view as CollectionViewClassifyMenu's `CYLTagListView`, set up
+ *      through its public API only. Back goes back in the page's history first. The page is rawfile/web/index.html, a
+ *      copy of Example-Shared/web/index.html.
+ * [CN] 演示应用的唯一页面（docs/instructions/examples.md 规则 10、11、14）。地址栏、错误页与下拉刷新都来自库
+ *      （`CYLWebViewContainer`）；本页面只设置地址栏的占位文字，并在 WebView 下方用 CollectionViewClassifyMenu 的
+ *      `CYLTagListView` 展示页面的自检结果（只通过其公开 API 配置）。返回键先在网页历史中后退。页面为
+ *      rawfile/web/index.html，即 Example-Shared/web/index.html 的拷贝。
  */
 @Entry
 @Component
 struct Index {
-  @State pageTitle: string = 'CYLWebView';
-  @State progress: number = 0;
+  @State checkListHeight: number = 0;
   private controller: webview.WebviewController = new webview.WebviewController();
   // [EN] Set by EntryAbility from the test parameters of a debug build; undefined otherwise. [CN] 由 EntryAbility 根据调试版的测试参数设置；否则为 undefined。
   private testUrl: string | undefined = AppStorage.get<string>('cylTestUrl');
   private config: CYLJSBridgeConfig = cylTestConfig(AppStorage.get<string>('cylTestOrigins'));
+  // [EN] The library's address field, with the demo's placeholder text. [CN] 库提供的地址栏，加上演示应用的占位文字。
+  private addressBar = cylWebViewAddressBar();
+  private checkSource: CYLCheckListSource = new CYLCheckListSource();
+  private checkList: CYLTagListState = new CYLTagListState();
+
+  aboutToAppear(): void {
+    this.addressBar.placeholder = 'Enter an address';
+    this.checkList.selectionMode = CYLMenuSelectionMode.none;
+    this.checkList.isScrollEnabled = false;
+    this.checkList.longPressAction = CYLTagLongPressActions.callout;
+    this.checkList.menuDataSource = this.checkSource;
+    const delegate: CYLMenuDelegate = {
+      menuDidChangeContentHeight: (menu: Object, height: number): void => {
+        this.checkListHeight = this.checkSource.names.length > 0 ? height : 0;
+      }
+    };
+    this.checkList.menuDelegate = delegate;
+  }
 
   onBackPress(): boolean {
     if (this.controller.accessBackward()) {
@@ -63,37 +121,66 @@ struct Index {
     return false;
   }
 
+  // [EN] Rule 14: one tag per check. The probe pages of scripts/origin-test-server.js also call `report`, with values
+  //      that are not check results: those are not shown.
+  // [CN] 规则 14：每项检查一个标签。scripts/origin-test-server.js 的探测页面也会调用 `report`，但其值不是检查结果，这里不展示。
+  private showReport(results: Record<string, Object>): void {
+    const names: string[] = Object.keys(results).filter((name: string): boolean => typeof results[name] === 'boolean');
+    if (names.length === 0) {
+      return;
+    }
+    const passed: boolean[] = names.map((name: string): boolean => results[name] === true);
+    this.checkSource.names = names;
+    this.checkSource.passed = passed;
+    this.checkList.title = 'Self-check: ' + passed.filter((value: boolean): boolean => value).length + ' of ' + names.length + ' passed';
+    this.checkList.reloadMenuData();
+  }
+
+  // [EN] The check list belongs to one page. [CN] 检查列表只属于当前页面。
+  private clearReport(): void {
+    this.checkSource.names = [];
+    this.checkSource.passed = [];
+    this.checkList.title = undefined;
+    this.checkList.reloadMenuData();
+    this.checkListHeight = 0;
+  }
+
   build() {
     Column() {
-      Text(this.pageTitle)
-        .fontSize(17)
-        .fontWeight(FontWeight.Medium)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
-        .height(44)
-        .padding({ left: 16, right: 16 })
-      Progress({ value: this.progress, total: 100, type: ProgressType.Linear })
-        .width('100%')
-        .visibility(this.progress >= 100 ? Visibility.Hidden : Visibility.Visible)
-      CYLWebView({
+      CYLWebViewContainer({
         src: this.testUrl ?? $rawfile('web/index.html'),
         controller: this.controller,
         config: this.config,
+        addressBar: this.addressBar,
         onEngineCreated: (engine: CYLJSBridgeEngine): void => {
-          engine.moduleRegister.registerModule(new DemoModule(engine));
+          engine.moduleRegister.registerModule(new DemoModule(engine, (results: Record<string, Object>): void => {
+            this.showReport(results);
+          }));
           engine.bridgeReadyCallback = (ready: CYLJSBridgeEngine): void => {
             hilog.info(0x0000, 'CYLWebViewDemo', 'bridge ready');
           };
         },
-        onTitleChange: (title: string): void => {
-          this.pageTitle = title;
+        onPageBegin: (url: string): void => {
+          hilog.info(0x0000, 'CYLWebViewDemo', 'page begin %{public}s', url);
+          this.clearReport();
+        },
+        onPageEnd: (url: string): void => {
+          hilog.info(0x0000, 'CYLWebViewDemo', 'page end %{public}s', url);
+        },
+        onAddressChange: (url: string): void => {
+          hilog.info(0x0000, 'CYLWebViewDemo', 'address %{public}s', url);
+        },
+        onPageLoadFailed: (url: string, description: string): void => {
+          hilog.info(0x0000, 'CYLWebViewDemo', 'load failed %{public}s %{public}s', url, description);
         },
         onProgressChange: (progress: number): void => {
-          this.progress = progress;
+          hilog.info(0x0000, 'CYLWebViewDemo', 'progress %{public}d', progress);
         }
       })
         .layoutWeight(1)
+      CYLTagListView({ tagList: this.checkList })
+        .width('100%')
+        .height(this.checkListHeight)
     }
     .width('100%')
     .height('100%')

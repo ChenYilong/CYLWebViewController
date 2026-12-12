@@ -38,11 +38,11 @@ The mechanism is copied from `CYLSearchViewController/android/merged/settings.gr
 
 | Platform | Root tab bar | Browser + search bar | Demos tag list | Self-check | Evidence |
 |:---|:---|:---|:---|:---|:---|
-| Android (`Example-Android/app`) | TODO | address field only, now the core's (`CYLWebViewActivity.createAddressBar()`, rules 10, 11, 13; one screen, no tab, no second-level page), with the core's progress HUD, error page and pull to refresh ([Lifecycle.md](Lifecycle.md)): on the emulator | TODO | the results as a tag list below the web view (rule 14), not yet behind a plus button: on the emulator | local screenshots, not yet in the image repository |
-| HarmonyOS (`CrossPlatform/harmonyos-cylwebview/entry`) | TODO | TODO | TODO | exists (plain page) | none yet |
+| Android (`Example-Android/app`) | done: `CYLTabBarController.tabBarControllerWithConfigurationFile` on the shared file, four tabs and the plus button with its page: on the emulator | the core's container in a tab (`CYLWebViewFragment`, address field of rules 10, 11, 13, progress HUD, error page, pull to refresh, [Lifecycle.md](Lifecycle.md)): on the emulator. TODO: the second-level page (rule 4) | the catalog as a `CYLTagListView`, three sections, long press shows the subtitle, a tap opens the page in `CYLWebViewActivity`: on the emulator. TODO: the gradient, the icons, the fold (no section has more than 3 rows); the page does not read `#<id>` | behind the plus button, the results as a tag list (rule 14): on the emulator, 6 of 6 | local screenshots (`ex-android-*.png`), not yet in the image repository |
+| HarmonyOS (`CrossPlatform/harmonyos-cylwebview/entry`) | TODO | address field only, the core's (`CYLWebViewContainer`, `cylWebViewAddressBar()`, rules 10, 11, 13; one screen, no tab, no second-level page), with the core's error page and pull to refresh; no progress HUD ([Lifecycle.md](Lifecycle.md), "HarmonyOS"): on the emulator | TODO | the results as a tag list below the web view (`CYLTagListView`, rule 14), not yet behind a plus button; passed and failed differ by shape, not colour (SVG images are tinted; TODO: bitmaps): on the emulator | local screenshots (`life-harmony-*.jpeg`), not yet in the image repository |
 | Flutter (`CrossPlatform/flutter_cylwebview/example`) | TODO | TODO | TODO | exists (plain page) | none yet |
 | React Native (`CrossPlatform/react-native-cylwebview/example`) | TODO | TODO | TODO | exists (plain page) | none yet |
-| Mini Program (`CrossPlatform/wechat-miniprogram-cylwebview/example`) | TODO | TODO | TODO | exists (plain page) | none yet |
+| Mini Program (`CrossPlatform/wechat-miniprogram-cylwebview/example`) | TODO | written, not run: an address page with the core's `cyl-web-address-bar` (CYLSearch's `cyl-search-bar`; Go, scheme, Cancel) and the history as a tag list; the web view is on the next page, because a `web-view` fills its page; a failed load shows a page with `cyl-placeholder` and Retry ([Lifecycle.md](Lifecycle.md), "Mini Program"). No tab, no second-level page | TODO | written, not run: the results as a tag list on the address page after the return (rule 14); the report arrives when the page of the web-view is left | none: it needs a real AppID and a business domain; node tests only |
 | iOS (`CYLWebViewControllerDemo`) | TODO (Mac) | TODO (Mac) | TODO (Mac) | exists | none yet |
 
 TODO (open, owner or Mac): the gradient colours of the page (the Mac session's values, not invented); the iOS rows; the
@@ -119,15 +119,76 @@ Status (2026-12-12): rule written 20 of 20; address field 30 of 50 (the 60 level
   - Emulator, the Android example: the bundled page reports the six checks true; typing `localhost:8765/tall.html` and Enter loads it and
     the field shows `http://localhost:8765/tall.html`; Cancel after typing restores the address.
 
+- 2026-12-12, HarmonyOS, rules 10, 11, 13 and 14 (`CrossPlatform/harmonyos-cylwebview`; details, gaps and results in
+  [Lifecycle.md](Lifecycle.md), "HarmonyOS" and its log; not committed by this session).
+  **[CN]** 鸿蒙：落实规则 10、11、13、14（细节、缺口与结果见 Lifecycle.md「HarmonyOS」及其记录；本会话未提交）。
+  - The address field is the core's (`CYLWebViewContainer`, `cylWebViewAddressBar()`: `CYLSearchBarView` with the navigation preset,
+    `keyboardType = InputType.URL`, `returnKeyType = EnterKeyType.Go`, `showsCancelButtonWhenEditing`); the example sets the placeholder
+    text only. On the emulator: the URL keyboard; Enter loaded `localhost:8766/tall.html` as `http://localhost:8766/tall.html`; the text
+    followed the first page, a typed page and Back; typing after a tap replaced the whole address; Cancel restored it.
+    Not in CYLSearch's HarmonyOS library: scheme completion and select all on focus (both done in the core), properties for
+    autocorrection and autocapitalisation, a loading state, a URL preset.
+  - Check list (rule 14): one tag per check in CollectionViewClassifyMenu's `CYLTagListView` below the web view (`CYLMenuDataSource`:
+    title, image, subtitle for the long press; the list's `title` has the pass count). On the emulator: "Self-check: 7 of 7 passed" with
+    seven tags for the bundled page, eight over http. A failing check and a long press were not seen.
+  - The debug parameters `url` and `origins` still work (Lifecycle.md, log).
+
+- 2026-12-12, Android, the design of this document (rules 1 to 4) in `Example-Android/app`; not committed by this session.
+  **[CN]** Android：在 `Example-Android/app` 中实现本文档的设计（规则 1 至 4）；本会话未提交。
+  - Root: `CYLTabBarController.tabBarControllerWithConfigurationFile(activity, "Configurations/cyl_tabbar_configuration.json")`: the shared file itself (the
+    assets root is `Example-Shared`), as CYLSearchViewController's Android example does with its own file. Pages by page identifier in
+    `CYLTabBarPageRegistry` (`browser`, `demos`, `events`, `about`, `selfcheck`). `:cyltabbar` comes from the pinned checkout: one substitution line in
+    `cyl-search.settings.gradle.kts` (`io.github.chenyilong:cyl-tab-bar-controller`), no commit changed. The file names nine images; they are new vector
+    drawables of the app (`tab_*.xml`, grey and blue), drawn for this example: the other platforms need images of the same names.
+  - Core: a tab page is a fragment, the container was an activity. It is now a class, `CYLWebViewContainer`, shown by `CYLWebViewActivity` and by the new
+    `CYLWebViewFragment` ([Lifecycle.md](Lifecycle.md)). The Flutter and React Native examples were built again.
+  - Browser: `CYLWebViewFragment`, the container with its address field. A tap on the field edits in place; the second-level page is TODO. The debug
+    extras `url` and `origins` act on this tab; `--ei tab <index>` (debug only) selects a tab.
+  - Demos: the catalog as one `CYLTagListView` (`CYLMenuDataSource`: three sections), `CYLSearchTagListStyle` defaults with the Liquid Glass
+    background, `defaultVisibleRows` = `foldRows`, the tail fold control, `CYLTagLongPressActions.callout`. The page background is the library's default.
+    A tap starts `CYLExampleDemoActivity` (a `CYLWebViewActivity`) with `file:///android_asset/web/index.html#<id>`.
+  - Events: a button calls `engine.dispatchEvent("demoEvent", {from, count})`; the shared page below logs what its `on()` listener got. The badge
+    (`cylShowBadgeValue`) counts the events dispatched since the tab was last opened; opening the tab clears it (`cylClearBadge`). The page asks for one
+    event when it loads, and the tab bar creates every tab's page at the start, so the badge shows 1 after the launch.
+  - Self-check (plus button): the shared page and, below it, the check list of rule 14; the list is `GONE` until the report arrives.
+  - About: tags with the version, `platform android` and one tag per origin rule in force.
+  - Ran: `gradle -p Example-Android :cylwebview:testDebugUnitTest :app:assembleDebug`: `BUILD SUCCESSFUL in 1m 2s`, 26 tests, 0 failed.
+  - Emulator (`emulator-5558`, API 37; `scripts/origin-test-server.js`, `adb reverse`), each line seen:
+    - Launch: the Browser tab with the bundled page, four tabs, the plus button above the bar's top edge, badge 1 on Events;
+      `report {"globals":true,"syncCall":true,"ajaxHookOff":true,"call":true,"failure":true,"event":true}`.
+    - Demos: three sections, nine tags; a long press on `call` shows "Page calls a native module and gets the answer in a callback"; a tap on
+      `syncCall` opens `CYLExampleDemoActivity`, its field shows `file:///android_asset/web/index.html#syncCall`, the same six checks true; Back returns.
+    - Events: opening the tab removes the badge; three taps on the button: badge 3 (accessibility text "3 new messages"), the page's log has
+      `PASS event: {"from":"native","count":2}`, `3` and `4`.
+    - Self-check: `Self-check: 6 of 6 passed`, six tags with green icons, the same `report` line.
+    - About: `version 1.0`, `platform android`, `origin *`; with `--es origins http://localhost:8765`: `origin http://localhost:8765`.
+    - Browser, typed `localhost:8765/index.html` and Enter: the field shows `http://localhost:8765/index.html`,
+      `report {"globals":true,"cookie":true,"syncCall":true,"ajaxHookOff":true,"call":true,"failure":true,"event":true}`; Back: the field shows the page before.
+    - `--es url http://localhost:8765/index.html --es origins http://localhost:8765`: `bridge ready` and the seven checks true; with the page from
+      `127.0.0.1`: the field shows it, no `bridge ready`, no `report`.
+    - Screenshots (local): `ex-android-browser.png`, `ex-android-demos.png`, `ex-android-events.png`, `ex-android-selfcheck.png`, `ex-android-about.png`.
+  - Gaps and limits (recorded, not worked around):
+    - The shared page does not read `location.hash`: `index.html#<id>` runs every check, not one demo. The page is shared and stays unchanged (rule 7).
+    - The catalog's `icon` values are SF Symbol names; there is no Android image for them, so the tags have no icon.
+    - No section of the catalog has more than `foldRows` rows of tags on this screen, so the tail control was not seen.
+    - The shared configuration has no key for how far the plus button is raised; the library's default was used.
+    - The Events button is an `android.widget.Button`; the `report` line is logged by the Browser, Self-check and pushed demo pages, not by the Events page.
+  - Not run: a failing check (the red tag); dark mode; a rotation (the activity is recreated); the Flutter and React Native examples on the emulator; a
+    release build; the workflow on GitHub; a phone.
+
 TODO (gaps, to be added in CYLSearch as a URL field style, rule 12; then pinned here):
 
 - TODO: scheme. `CYLSearchBarView` has no API that turns a text without a scheme into an address; the core does it in
-  `CYLWebViewActivity.addressForInput`.
+  `CYLWebViewContainer.addressForInput`.
 - TODO: select all on focus. `CYLSearchBarView` has no property for it; the core sets it on the public `textField`.
 - TODO: loading state. `CYLSearchBarView` has no loading state (no progress or activity indicator in the field, no stop / reload
   button that follows it). The progress is shown by CYLTableViewPlaceHolder's HUD over the page ([Lifecycle.md](Lifecycle.md)); there is
   no way to stop a load.
 - TODO: one URL preset. The keyboard, capitalisation, correction and Go are four separate properties that take Android
   constants; a URL field style would set them together.
-- TODO: Android: the tab bar, the Demos tab, the second-level page, the plus button (rules 1 to 4); screenshots in the image
-  repository (rule 8). HarmonyOS, Flutter, React Native, Mini Program: all of this task. iOS: Mac session.
+- TODO: Android (the tab bar, the Demos tab and the plus button are done, log above): the second-level page of the Browser tab with recent and
+  popular addresses as tag lists (rule 4); the gradient page (the Mac session's colours); the catalog's icons (SF Symbol names, no Android
+  images); the search over the catalog on the About tab; screenshots in the image repository (rule 8).
+- TODO: CollectionViewClassifyMenu, Android: a `CYLTagListView` with no tags and no title still draws its board (an empty rounded bar). The
+  example hides its check list (`GONE`) until the report arrives; whether the list should take no space by itself is that library's to decide.
+  HarmonyOS, Flutter, React Native, Mini Program: all of this task. iOS: Mac session.
