@@ -1,11 +1,11 @@
-platform :ios, '8.0'
+platform :ios, '15.0'
 
 target 'KKJSBridgeDemo' do
   
   # 默认是 ajax protocol hook
-  pod 'KKJSBridge/AjaxProtocolHook', :path => '../'
+  pod 'CYLWebViewController/AjaxProtocolHook', :path => '../', :testspecs => ['Tests']
   
-#  pod 'KKJSBridge/AjaxHook', :path => '../'
+#  pod 'CYLWebViewController/AjaxHook', :path => '../'
   pod 'AFNetworking'
 
 end

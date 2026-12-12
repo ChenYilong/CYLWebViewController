@@ -1,8 +1,8 @@
 (function (global, factory) {
   typeof exports === 'object' && typeof module !== 'undefined' ? module.exports = factory() :
   typeof define === 'function' && define.amd ? define('lib/fetch.js', factory) :
-  (global = global || self, global.KKJSBridge = factory());
-}(this, (function () { 'use strict';
+  (global = typeof globalThis !== 'undefined' ? globalThis : global || self, global.KKJSBridge = factory());
+})(this, (function () { 'use strict';
 
   var support = {
     searchParams: 'URLSearchParams' in self,
@@ -579,31 +579,37 @@
     }
   }
 
-  /*! *****************************************************************************
-  Copyright (c) Microsoft Corporation. All rights reserved.
-  Licensed under the Apache License, Version 2.0 (the "License"); you may not use
-  this file except in compliance with the License. You may obtain a copy of the
-  License at http://www.apache.org/licenses/LICENSE-2.0
+  /******************************************************************************
+  Copyright (c) Microsoft Corporation.
 
-  THIS CODE IS PROVIDED ON AN *AS IS* BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-  KIND, EITHER EXPRESS OR IMPLIED, INCLUDING WITHOUT LIMITATION ANY IMPLIED
-  WARRANTIES OR CONDITIONS OF TITLE, FITNESS FOR A PARTICULAR PURPOSE,
-  MERCHANTABLITY OR NON-INFRINGEMENT.
+  Permission to use, copy, modify, and/or distribute this software for any
+  purpose with or without fee is hereby granted.
 
-  See the Apache Version 2.0 License for specific language governing permissions
-  and limitations under the License.
+  THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+  REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+  AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+  INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+  LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+  OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+  PERFORMANCE OF THIS SOFTWARE.
   ***************************************************************************** */
 
   function __values(o) {
-      var m = typeof Symbol === "function" && o[Symbol.iterator], i = 0;
+      var s = typeof Symbol === "function" && Symbol.iterator, m = s && o[s], i = 0;
       if (m) return m.call(o);
-      return {
+      if (o && typeof o.length === "number") return {
           next: function () {
               if (o && i >= o.length) o = void 0;
               return { value: o && o[i++], done: !o };
           }
       };
+      throw new TypeError(s ? "Object is not iterable." : "Symbol.iterator is not defined.");
   }
+
+  typeof SuppressedError === "function" ? SuppressedError : function (error, suppressed, message) {
+      var e = new Error(message);
+      return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
+  };
 
   var _KKJSBridgeFormData = /** @class */ (function () {
       function _KKJSBridgeFormData() {
@@ -886,7 +892,10 @@
    */
   var KKJSBridge = /** @class */ (function () {
       function KKJSBridge() {
-          this.uniqueId = 1;
+          // [CN] 每个 frame 从随机值开始，避免主页面与 iframe 的 callbackId 相同而互相消费回调（issue #79）。
+          // [EN] Start each frame at a random value so the main page and its iframes never share a callbackId and
+          // [EN] consume each other's callbacks (issue #79).
+          this.uniqueId = Math.floor(Math.random() * 1000000) + 1;
           this.callbackCache = {};
           this.eventCallbackCache = {};
       }
@@ -921,7 +930,7 @@
        */
       KKJSBridge.prototype._handleMessageFromNative = function (messageString) {
           var callbackMessage = JSON.parse(messageString);
-          if (callbackMessage.messageType === "callback" /* Callback */) { // 回调消息
+          if (callbackMessage.messageType === "callback" /* KK.MessageType.Callback */) { // 回调消息
               var callback = this.callbackCache[callbackMessage.callbackId];
               if (callback) { // 执行 callback 回调，并删除缓存的 callback
                   callback(callbackMessage.data);
@@ -929,7 +938,7 @@
                   delete this.callbackCache[callbackMessage.callbackId];
               }
           }
-          else if (callbackMessage.messageType === "event" /* Event */) { // 事件消息
+          else if (callbackMessage.messageType === "event" /* KK.MessageType.Event */) { // 事件消息
               // 支持批量事件调用
               var obsevers = this.eventCallbackCache[callbackMessage.eventName];
               if (obsevers) {
@@ -1364,6 +1373,7 @@
                       "referer": document.referrer != "" ? document.referrer : null,
                       "useragent": navigator.userAgent,
                       "async": async,
+                      // "timeout" : this.timeout
                   });
                   return true;
               },
@@ -1551,4 +1561,4 @@
 
   return indexold;
 
-})));
+}));

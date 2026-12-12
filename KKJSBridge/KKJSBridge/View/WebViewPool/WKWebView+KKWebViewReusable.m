@@ -58,9 +58,22 @@
 
 #pragma mark -
 
+- (void)setNeedsClearBackForwardListOnCommit:(BOOL)needsClearBackForwardListOnCommit {
+    objc_setAssociatedObject(self, @selector(setNeedsClearBackForwardListOnCommit:), @(needsClearBackForwardListOnCommit), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+- (BOOL)needsClearBackForwardListOnCommit {
+    return [objc_getAssociatedObject(self, @selector(setNeedsClearBackForwardListOnCommit:)) boolValue];
+}
+
 - (void)componentViewWillLeavePool {
     self.reusedTimes += 1;
     [self _clearBackForwardList];
+    // FIX: issue #78
+    // [CN] 当前项仍是复用池的占位页，首个新页面提交后再清一次，否则 goBack 会回到空白页。
+    // [EN] The current item is still the pool's placeholder page; clear again after the first new page commits,
+    // [EN] or goBack returns to a blank page.
+    self.needsClearBackForwardListOnCommit = YES;
 }
 
 - (void)componentViewWillEnterPool {

@@ -115,13 +115,21 @@ H5 控制台执行如下语句
 
 */
 - (void)cookie:(KKJSBridgeEngine *)engine params:(NSDictionary *)params responseCallback:(void (^)(NSDictionary *responseData))responseCallback {
+    // FIX: issue #75
+    // [CN] url 可能不是字符串，或含中文/空格导致 URLWithString 返回 nil，cookiesForURL:nil 会崩溃。
+    // [EN] The url may not be a string, or contain characters (Chinese, spaces) that make URLWithString return nil;
+    // [EN] cookiesForURL: crashes on nil.
     NSString *url = params[@"url"];
-    if (!url) {
+    NSURL *cookieURL = [url isKindOfClass:NSString.class] ? [NSURL URLWithString:url] : nil;
+    if (!cookieURL && [url isKindOfClass:NSString.class]) {
+        cookieURL = [NSURL URLWithString:[url stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLFragmentAllowedCharacterSet]];
+    }
+    if (!cookieURL) {
         responseCallback ? responseCallback(@{@"cookie": @""}) : nil;
         return;
     }
     
-    NSArray<NSHTTPCookie *> *availableCookie = [[NSHTTPCookieStorage sharedHTTPCookieStorage] cookiesForURL:[NSURL URLWithString:url]];
+    NSArray<NSHTTPCookie *> *availableCookie = [[NSHTTPCookieStorage sharedHTTPCookieStorage] cookiesForURL:cookieURL];
     if (availableCookie.count > 0) {
         NSDictionary *reqHeader = [NSHTTPCookie requestHeaderFieldsWithCookies:availableCookie];
         NSString *cookieStr = [reqHeader objectForKey:@"Cookie"];

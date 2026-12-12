@@ -17,6 +17,8 @@
 
 /// A real delegate of the class.
 @property (nonatomic, weak) id<WKNavigationDelegate> realNavigationDelegate;
+/// The cookie script added by the last loadRequest.
+@property (nonatomic, strong, nullable) WKUserScript *cookieUserScript;
 
 @end
 
@@ -61,8 +63,22 @@
  */
 - (void)syncAjaxCookie {
     if (!(self.kk_engine && self.kk_engine.config.isEnableAjaxHook)) {// 当开启 ajax hook 时，Cookie 处理都会被 NSHTTPCookieStorage 接管，这里就不用注入脚本了
+        // [CN] 每次 loadRequest 都追加一个新脚本会让旧的 cookie 脚本越积越多（Cookie 重复）；先移除上一次的脚本。
+        // [EN] Adding a new script on every loadRequest piled up old cookie scripts (duplicate cookies); drop the
+        // [EN] previous one first.
+        WKUserContentController *controller = self.configuration.userContentController;
+        if (self.cookieUserScript && [controller.userScripts containsObject:self.cookieUserScript]) {
+            NSArray<WKUserScript *> *scripts = controller.userScripts;
+            [controller removeAllUserScripts];
+            for (WKUserScript *script in scripts) {
+                if (script != self.cookieUserScript) {
+                    [controller addUserScript:script];
+                }
+            }
+        }
         WKUserScript *cookieScript = [[WKUserScript alloc] initWithSource:[KKWebViewCookieManager ajaxCookieScripts] injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO];
-        [self.configuration.userContentController addUserScript:cookieScript];
+        [controller addUserScript:cookieScript];
+        self.cookieUserScript = cookieScript;
     }
 }
 
@@ -107,6 +123,20 @@
         [mainDelegate webView:webView decidePolicyForNavigationResponse:navigationResponse decisionHandler:decisionHandler];
     } else {
         decisionHandler(WKNavigationResponsePolicyAllow);
+    }
+}
+
+// 页面内容开始返回时调用
+- (void)webView:(WKWebView *)webView didCommitNavigation:(null_unspecified WKNavigation *)navigation {
+    // FIX: issue #78
+    if (self.needsClearBackForwardListOnCommit) {
+        self.needsClearBackForwardListOnCommit = NO;
+        [self _clearBackForwardList];
+    }
+    
+    id<WKNavigationDelegate> mainDelegate = self.realNavigationDelegate;
+    if ([mainDelegate respondsToSelector:@selector(webView:didCommitNavigation:)]) {
+        [mainDelegate webView:webView didCommitNavigation:navigation];
     }
 }
 
@@ -198,13 +228,17 @@
 // webView 中的输入框
 - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(nullable NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString * _Nullable result))completionHandler {
     
-    if (![self canShowPanelWithWebView:webView]) {
-        completionHandler(nil);
+    // FIX: issue #64
+    // [CN] 同步调用不弹框，必须在 canShowPanelWithWebView 之前处理；否则页面在 push 动画期间发起的同步调用会返回 null。
+    // [EN] A sync call shows no panel, so handle it before canShowPanelWithWebView; otherwise a sync call made while the
+    // [EN] holder view controller is being pushed returned null.
+    // 处理来自 KKJSBridge 的同步调用
+    if ([self handleSyncCallWithPrompt:prompt defaultText:defaultText completionHandler:completionHandler]) {
         return;
     }
     
-    // 处理来自 KKJSBridge 的同步调用
-    if ([self handleSyncCallWithPrompt:prompt defaultText:defaultText completionHandler:completionHandler]) {
+    if (![self canShowPanelWithWebView:webView]) {
+        completionHandler(nil);
         return;
     }
     

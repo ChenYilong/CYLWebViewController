@@ -49,14 +49,19 @@
         [self setFormData:value formEnctype:formEnctype toRequest:request];
         return;
     } else {//String
-        if ([value isKindOfClass:NSDictionary.class]) {
+        // FIX: issue #81
+        // [CN] body 也可能是 JSON 数组或数字，不能直接当作 NSData 赋值（-[__NSArrayM bytes] 崩溃）。
+        // [EN] The body may also be a JSON array or a number; assigning it as NSData crashed (-[__NSArrayM bytes]).
+        if ([value isKindOfClass:NSDictionary.class] || [value isKindOfClass:NSArray.class]) {
             // application/json
-            data = [NSJSONSerialization dataWithJSONObject:value options:0 error:nil];
+            data = [NSJSONSerialization isValidJSONObject:value] ? [NSJSONSerialization dataWithJSONObject:value options:0 error:nil] : nil;
         } else if ([value isKindOfClass:NSString.class]) {
             // application/x-www-form-urlencoded
             // name1=value1&name2=value2
             data = [value dataUsingEncoding:NSUTF8StringEncoding];
-        } else {
+        } else if ([value isKindOfClass:NSNumber.class]) {
+            data = [[value stringValue] dataUsingEncoding:NSUTF8StringEncoding];
+        } else if ([value isKindOfClass:NSData.class]) {
             data = value;
         }
     }
@@ -65,7 +70,7 @@
 }
 
 + (NSData *)dataFromBase64:(NSString *)base64 {
-    if (!base64) {
+    if (![base64 isKindOfClass:NSString.class]) {
         return [NSData data];
     }
     
@@ -79,7 +84,9 @@
         splitBase64 = base64;
     }
     
-    NSUInteger paddedLength = splitBase64.length + (splitBase64.length % 4);
+    // [CN] 补齐到 4 的倍数（原实现对长度余 1、3 的字符串补错）。
+    // [EN] Pad to a multiple of 4 (the old code padded wrongly when length % 4 was 1 or 3).
+    NSUInteger paddedLength = splitBase64.length + (4 - splitBase64.length % 4) % 4;
     NSString *fixBase64 = [splitBase64 stringByPaddingToLength:paddedLength withString:@"=" startingAtIndex:0];
     NSData *data = [[NSData alloc] initWithBase64EncodedString:fixBase64 options:NSDataBase64DecodingIgnoreUnknownCharacters];
     

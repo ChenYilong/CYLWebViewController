@@ -28,7 +28,10 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
 3. Tab-bar documents copied into `docs/` (202 MB with images) are not committed; they stay in CYLTabBarController.
 4. The core stays Objective-C (surgical port); no Swift rewrite was asked for.
 5. Renaming `KK` to `CYL` keeps the old JS global `window.KKJSBridge` as an alias so existing H5 pages keep working.
-6. Private-API Cookie Hook ideas from `issues/enhancement` ship opt-in, off by default.
+6. The iOS deployment target is raised from 8.0 to 15.0: current Xcode cannot build below it.
+7. Wire strings (`KKJSBridgeMessage` handler, `window.prompt` key `KKJSBridge`, `KKJSBridge-RequestId`, the
+   `window.KKJSBridge` global) stay unchanged in the rename; `window.CYLJSBridge` is added as an alias.
+8. Private-API Cookie Hook ideas from `issues/enhancement` ship opt-in, off by default.
 
 ## Rubric / 评分
 
@@ -46,6 +49,9 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   copies of `CYLTabBarController/docs` and `CYLTabBarController/assets`, checked with `diff -rq` and `cmp`).
   Missing 10: `docs/Issues.md`, `docs/FAQ.md`, `docs/Enhancements.md` named by the rules are written in tasks 2 and 4;
   `README.md` is rewritten after the rename (task 3).
-- [ ] Task 2
+- [ ] Task 2 (code written, score 70 until the test batch passes): 9 code fixes (#64 #65 #66 #75 #78 #81 #87, plus
+  #71 / #79 hardening), upstream PR #72 ported, 3 more defects; every issue has a row in `docs/Issues.md`; answers in
+  `docs/FAQ.md`; tests in `Tests/CYLWebViewControllerIssueTests.m`. TypeScript toolchain pinned (TypeScript 4.9,
+  rollup 2.79, plugin-typescript 8.5; the 2020 versions no longer build), `TS/dist` and `JS/` rebuilt from `TS/src`.
 - [ ] Task 3
 - [ ] Task 4

@@ -120,6 +120,9 @@ static NSString * const kKKJSBridgeAjaxResponseHeaderAC = @"Access-Control-Allow
     } else {
         NSURLSession *session = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration defaultSessionConfiguration] delegate:(id<NSURLSessionDelegate>)[KKJSBridgeWeakProxy proxyWithTarget:self] delegateQueue:nil];
         self.customTask = [session dataTaskWithRequest:mutableReqeust];
+        // [CN] 每个请求一个 session，任务结束后必须失效，否则 session 与其代理永远不会释放。
+        // [EN] One session per request: invalidate it once its task ends, or the session and its delegate leak.
+        [session finishTasksAndInvalidate];
     }
     
     [self.customTask resume];
@@ -161,11 +164,40 @@ static NSString * const kKKJSBridgeAjaxResponseHeaderAC = @"Access-Control-Allow
     // 清除缓存
     [self clearRequestBody];
     
+    if (error.code == NSURLErrorCancelled && [error.domain isEqualToString:NSURLErrorDomain]) {
+        // [CN] 被取消（重定向或 stopLoading），client 已收到通知。
+        // [EN] Cancelled (a redirect or stopLoading): the client was already told.
+        return;
+    }
     if (error) {
         [self.client URLProtocol:self didFailWithError:error];
     } else {
         [self.client URLProtocolDidFinishLoading:self];
     }
+}
+
+/**
+ FIX: issue #66, issue #71
+ [CN] 302/301/303 重定向交给 WebView 处理：通知 client 重定向，取消当前任务。这样页面 URL、Set-Cookie 与原生 WKWebView 一致；
+ [CN] 307/308 需要保留 body，仍由 session 跟随。
+ [EN] Hand 301 / 302 / 303 redirects to the web view: report the redirect to the client and cancel this task, so the
+ [EN] page URL and Set-Cookie behave as in a plain WKWebView. 307 / 308 keep the body and are still followed here.
+ */
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest * _Nullable))completionHandler {
+    if (response.statusCode == 307 || response.statusCode == 308) {
+        completionHandler(request);
+        return;
+    }
+    NSArray<NSHTTPCookie *> *cookies = [NSHTTPCookie cookiesWithResponseHeaderFields:response.allHeaderFields forURL:response.URL];
+    for (NSHTTPCookie *cookie in cookies) {
+        [[NSHTTPCookieStorage sharedHTTPCookieStorage] setCookie:cookie];
+    }
+    NSMutableURLRequest *redirectRequest = [request mutableCopy];
+    [NSURLProtocol removePropertyForKey:kKKJSBridgeNSURLProtocolKey inRequest:redirectRequest];
+    [self.client URLProtocol:self wasRedirectedToRequest:redirectRequest redirectResponse:response];
+    completionHandler(nil);
+    [task cancel];
+    [self.client URLProtocol:self didFailWithError:[NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]];
 }
 
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)dataTask didReceiveResponse:(NSURLResponse *)response completionHandler:(void (^)(NSURLSessionResponseDisposition))completionHandler {

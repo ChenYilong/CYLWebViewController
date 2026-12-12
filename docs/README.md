@@ -5,3 +5,5 @@
 | [CYLWebViewController-Port.md](CYLWebViewController-Port.md) | Port of KKJSBridge: task log, decisions, rename map | KKJSBridge 移植：任务记录、决策、改名对照表 |
 | [instructions.md](instructions.md) | Rules for this folder | 本文件夹规则 |
 | [instructions/](instructions/) | Agent rules by tag (index: `AGENTS.md`) | 按标签划分的 Agent 规则（索引：`AGENTS.md`） |
+| [Issues.md](Issues.md) | Upstream issues and pull requests: status, fix, test | 上游 issue 与 PR：状态、修复、测试 |
+| [FAQ.md](FAQ.md) | Answers to upstream questions | 上游问题解答 |

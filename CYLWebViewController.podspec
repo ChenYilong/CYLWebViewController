@@ -6,12 +6,12 @@ Pod::Spec.new do |s|
                    One-stop solution for WKWebView to support offline resource，ajax/fetch request and cookie sync issues
                    DESC
 
-  s.homepage     = " "
+  s.homepage     = "https://github.com/ChenYilong/CYLWebViewController"
   s.license      = { :type => 'MIT', :file => 'LICENSE' }
   s.author             = { "Karosli" => "karosli1314@gmail.com" }
   s.platform     = :ios
-  s.ios.deployment_target = "8.0"
-  s.source       = { :git => "。。。？？？/KKJSBridge.git", :tag => "#{s.version}" }
+  s.ios.deployment_target = "15.0"
+  s.source       = { :git => "https://github.com/ChenYilong/CYLWebViewController.git", :tag => "#{s.version}" }
 
   s.subspec 'Core' do |sub|
     sub.source_files  = "KKJSBridge/KKJSBridge/**/*.{h,m}"
@@ -21,7 +21,7 @@ Pod::Spec.new do |s|
   s.subspec 'AjaxHook' do |sub|
     sub.source_files  = "KKJSBridge/KKJSBridge/Modules/Ajax/AjaxHook/**/*.{h,m}"
     sub.resources = "KKJSBridge/KKJSBridge/JS/KKJSBridgeAJAXHook.js"
-    sub.dependency "KKJSBridge/Core"
+    sub.dependency "CYLWebViewController/Core"
     sub.user_target_xcconfig = {
         'GCC_PREPROCESSOR_DEFINITIONS' => '$(inherited) KKAjaxHook=1'
     }
@@ -33,7 +33,7 @@ Pod::Spec.new do |s|
   s.subspec 'AjaxProtocolHook' do |sub|
     sub.source_files  = "KKJSBridge/KKJSBridge/Modules/Ajax/AjaxProtocolHook/**/*.{h,m}"
     sub.resources = "KKJSBridge/KKJSBridge/JS/KKJSBridgeAJAXProtocolHook.js"
-    sub.dependency "KKJSBridge/Core"
+    sub.dependency "CYLWebViewController/Core"
     sub.user_target_xcconfig = {
         'GCC_PREPROCESSOR_DEFINITIONS' => '$(inherited) KKAjaxProtocolHook=1'
     }
@@ -43,6 +43,12 @@ Pod::Spec.new do |s|
   end
 
   s.default_subspecs = 'AjaxProtocolHook'
+
+  # [EN] Regression tests for the fixed upstream issues (docs/Issues.md).
+  s.test_spec 'Tests' do |t|
+    t.source_files = 'Tests/**/*.{h,m}'
+    t.requires_app_host = true
+  end
   s.frameworks = "WebKit", "UIKit"
   s.requires_arc = true
 

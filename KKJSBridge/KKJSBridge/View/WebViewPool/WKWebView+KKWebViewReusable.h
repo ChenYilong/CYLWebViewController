@@ -24,6 +24,13 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign, readwrite) NSInteger reusedTimes;
 @property (nonatomic, assign, readwrite) BOOL invalid;
 
+/*!
+ * [EN] YES after the web view left the pool, until its first navigation commits; the placeholder page it showed in
+ * [EN] the pool is then removed from the back list (FIX: issue #78).
+ * [CN] 离开复用池后为 YES，直到首个导航提交；届时把复用池里的占位页从返回列表移除（FIX: issue #78）。
+ */
+@property (nonatomic, assign, readwrite) BOOL needsClearBackForwardListOnCommit;
+
 - (void)componentViewWillLeavePool __attribute__((objc_requires_super));   //即将离开回收池
 - (void)componentViewWillEnterPool __attribute__((objc_requires_super));   //即将进入回收池
 

@@ -10,7 +10,10 @@ export class KKJSBridge {
   private eventCallbackCache: { [key: string]: [KK.EventCallback] }; // 用于处理来自 Native 的事件
 
   constructor() {
-    this.uniqueId = 1;
+    // [CN] 每个 frame 从随机值开始，避免主页面与 iframe 的 callbackId 相同而互相消费回调（issue #79）。
+    // [EN] Start each frame at a random value so the main page and its iframes never share a callbackId and
+    // [EN] consume each other's callbacks (issue #79).
+    this.uniqueId = Math.floor(Math.random() * 1000000) + 1;
     this.callbackCache = {};
     this.eventCallbackCache = {};
   }

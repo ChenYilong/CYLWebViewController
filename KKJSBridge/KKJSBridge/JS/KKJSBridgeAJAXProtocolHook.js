@@ -1,8 +1,8 @@
 (function (global, factory) {
   typeof exports === 'object' && typeof module !== 'undefined' ? module.exports = factory() :
   typeof define === 'function' && define.amd ? define('lib/fetch.js', factory) :
-  (global = global || self, global.KKJSBridge = factory());
-}(this, (function () { 'use strict';
+  (global = typeof globalThis !== 'undefined' ? globalThis : global || self, global.KKJSBridge = factory());
+})(this, (function () { 'use strict';
 
   var support = {
     searchParams: 'URLSearchParams' in self,
@@ -579,31 +579,37 @@
     }
   }
 
-  /*! *****************************************************************************
-  Copyright (c) Microsoft Corporation. All rights reserved.
-  Licensed under the Apache License, Version 2.0 (the "License"); you may not use
-  this file except in compliance with the License. You may obtain a copy of the
-  License at http://www.apache.org/licenses/LICENSE-2.0
+  /******************************************************************************
+  Copyright (c) Microsoft Corporation.
 
-  THIS CODE IS PROVIDED ON AN *AS IS* BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-  KIND, EITHER EXPRESS OR IMPLIED, INCLUDING WITHOUT LIMITATION ANY IMPLIED
-  WARRANTIES OR CONDITIONS OF TITLE, FITNESS FOR A PARTICULAR PURPOSE,
-  MERCHANTABLITY OR NON-INFRINGEMENT.
+  Permission to use, copy, modify, and/or distribute this software for any
+  purpose with or without fee is hereby granted.
 
-  See the Apache Version 2.0 License for specific language governing permissions
-  and limitations under the License.
+  THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+  REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+  AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+  INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+  LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+  OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+  PERFORMANCE OF THIS SOFTWARE.
   ***************************************************************************** */
 
   function __values(o) {
-      var m = typeof Symbol === "function" && o[Symbol.iterator], i = 0;
+      var s = typeof Symbol === "function" && Symbol.iterator, m = s && o[s], i = 0;
       if (m) return m.call(o);
-      return {
+      if (o && typeof o.length === "number") return {
           next: function () {
               if (o && i >= o.length) o = void 0;
               return { value: o && o[i++], done: !o };
           }
       };
+      throw new TypeError(s ? "Object is not iterable." : "Symbol.iterator is not defined.");
   }
+
+  typeof SuppressedError === "function" ? SuppressedError : function (error, suppressed, message) {
+      var e = new Error(message);
+      return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
+  };
 
   var _KKJSBridgeFormData = /** @class */ (function () {
       function _KKJSBridgeFormData() {
@@ -886,7 +892,10 @@
    */
   var KKJSBridge = /** @class */ (function () {
       function KKJSBridge() {
-          this.uniqueId = 1;
+          // [CN] 每个 frame 从随机值开始，避免主页面与 iframe 的 callbackId 相同而互相消费回调（issue #79）。
+          // [EN] Start each frame at a random value so the main page and its iframes never share a callbackId and
+          // [EN] consume each other's callbacks (issue #79).
+          this.uniqueId = Math.floor(Math.random() * 1000000) + 1;
           this.callbackCache = {};
           this.eventCallbackCache = {};
       }
@@ -921,7 +930,7 @@
        */
       KKJSBridge.prototype._handleMessageFromNative = function (messageString) {
           var callbackMessage = JSON.parse(messageString);
-          if (callbackMessage.messageType === "callback" /* Callback */) { // 回调消息
+          if (callbackMessage.messageType === "callback" /* KK.MessageType.Callback */) { // 回调消息
               var callback = this.callbackCache[callbackMessage.callbackId];
               if (callback) { // 执行 callback 回调，并删除缓存的 callback
                   callback(callbackMessage.data);
@@ -929,7 +938,7 @@
                   delete this.callbackCache[callbackMessage.callbackId];
               }
           }
-          else if (callbackMessage.messageType === "event" /* Event */) { // 事件消息
+          else if (callbackMessage.messageType === "event" /* KK.MessageType.Event */) { // 事件消息
               // 支持批量事件调用
               var obsevers = this.eventCallbackCache[callbackMessage.eventName];
               if (obsevers) {
@@ -1095,8 +1104,8 @@
           // 通过 a 标签来辅助拼接新的 action
           var aTag = document.createElement("a");
           aTag.href = orignAction;
-          var search = aTag.search ? aTag.search : "";
-          var hash = aTag.hash ? aTag.hash : "";
+          aTag.search ? aTag.search : "";
+          aTag.hash ? aTag.hash : "";
           if (/KKJSBridge-RequestId/.test(orignAction)) { // 防止重复追加 requestId
               aTag.search = aTag.search.replace(/KKJSBridge-RequestId=(\d+)/, "KKJSBridge-RequestId=" + requestId);
           }
@@ -1112,12 +1121,11 @@
           else {
               aTag.search = "?KKJSBridge-RequestId=" + requestId;
           }
-          url = orignAction.replace(search, "").replace(hash, "");
-          if ("#" === url.trim()) {
-              url = "";
-          }
-          var newAction = url + aTag.search + aTag.hash;
-          return newAction;
+          // FIX: issue #65
+          // [CN] aTag.search 是编码后的值，原 url 含中文时 replace 找不到它，结果 url 里出现两份参数。直接使用 a 标签序列化后的地址。
+          // [EN] aTag.search is percent-encoded, so with Chinese characters in the url the old replace() found nothing and
+          // [EN] the query was appended twice. Use the anchor's serialized address instead.
+          return aTag.href;
       };
       /**
        * 给 open url 生成带请求 id 的新 url
@@ -1130,7 +1138,7 @@
           // 通过 a 标签来辅助拼接新的 action
           var aTag = document.createElement("a");
           aTag.href = url;
-          var hash = aTag.hash ? aTag.hash : "";
+          aTag.hash ? aTag.hash : "";
           if (openUrlReuestReg.test(aTag.hash)) {
               aTag.hash = aTag.hash.replace(openUrlReuestReg, getOpenUrlReuestId(requestId));
           }
@@ -1140,12 +1148,8 @@
           else {
               aTag.hash = getOpenUrlReuestId(requestId);
           }
-          url = url.replace(hash, "");
-          if ("#" === url.trim()) {
-              url = "";
-          }
-          var newUrl = url + aTag.hash;
-          return newUrl;
+          // FIX: issue #65 (same encoding problem for the hash)
+          return aTag.href;
       };
       /**
        * 是否是非正常的 http 请求。比如 url: blob:https:// 场景下，去发送 XMLHTTPRequest，会导致请求失败
@@ -1255,8 +1259,13 @@
               if (!window.KKJSBridgeConfig.ajaxHook) { // 如果没有开启 ajax hook，则调用原始 send
                   return originSend.apply(xhr, args);
               }
-              if (!body) { // 没有 body，调用原始 send
+              if (!body || body instanceof Document) { // 没有 body 或 body 是 Document，调用原始 send（来自上游 PR #72）
                   return originSend.apply(xhr, args);
+              }
+              else if (body instanceof URLSearchParams) { // [EN] URLSearchParams: send as a form-urlencoded string (upstream PR #72)
+                  request.bodyType = "String";
+                  request.formEnctype = "application/x-www-form-urlencoded";
+                  request.value = body.toString();
               }
               else if (body instanceof ArrayBuffer) { // 说明是 ArrayBuffer，转成 base64
                   request.bodyType = "ArrayBuffer";
@@ -1324,6 +1333,77 @@
       return _KKJSBridgeXHR;
   }());
 
+  /// <reference path="../../types/index.d.ts" />
+  /**
+   * [EN] Hook navigator.sendBeacon so its body survives NSURLProtocol interception, like XMLHttpRequest.
+   * [EN] Ported from upstream KKJSBridge pull request #72 (sendBeacon hook).
+   * [CN] hook navigator.sendBeacon，使其 body 与 XMLHttpRequest 一样在 NSURLProtocol 拦截后不丢失。
+   * [CN] 移植自上游 KKJSBridge PR #72。
+   */
+  var _KKJSBridgeSendBeaconHook = /** @class */ (function () {
+      function _KKJSBridgeSendBeaconHook() {
+      }
+      _KKJSBridgeSendBeaconHook.setupHook = function () {
+          if (typeof window.navigator.sendBeacon !== 'function') {
+              return;
+          }
+          var originalBeacon = window.navigator.sendBeacon;
+          window.navigator.sendBeacon = function (url, data) {
+              if (!data || !window.KKJSBridgeConfig.ajaxHook) {
+                  return originalBeacon.call(window.navigator, url, data);
+              }
+              var target = { requestId: _KKJSBridgeXHR.generateXHRRequestId() };
+              var requestUrl = _KKJSBridgeXHR.generateNewUrlWithRequestId(url, target.requestId);
+              var request = {
+                  requestId: target.requestId,
+                  requestHref: document.location.href,
+                  requestUrl: url,
+                  bodyType: "String",
+                  value: null
+              };
+              var send = function () {
+                  _KKJSBridgeXHR.sendBodyToNativeForCache("AJAX", target, function () {
+                      return originalBeacon.call(window.navigator, requestUrl, data);
+                  }, [], request);
+              };
+              if (data instanceof ArrayBuffer) {
+                  request.bodyType = "ArrayBuffer";
+                  request.value = KKJSBridgeUtil.convertArrayBufferToBase64(data);
+                  send();
+              }
+              else if (data instanceof Blob) {
+                  request.bodyType = "Blob";
+                  var fileReader = new FileReader();
+                  fileReader.onload = function (ev) {
+                      request.value = ev.target.result;
+                      send();
+                  };
+                  fileReader.readAsDataURL(data);
+              }
+              else if (data instanceof FormData) {
+                  request.bodyType = "FormData";
+                  request.formEnctype = "multipart/form-data";
+                  KKJSBridgeUtil.convertFormDataToJson(data, function (json) {
+                      request.value = json;
+                      send();
+                  });
+              }
+              else if (data instanceof URLSearchParams) {
+                  request.formEnctype = "application/x-www-form-urlencoded";
+                  request.value = data.toString();
+                  send();
+              }
+              else {
+                  request.value = String(data);
+                  send();
+              }
+              // [EN] The beacon is queued; report success like the browser does.
+              return true;
+          };
+      };
+      return _KKJSBridgeSendBeaconHook;
+  }());
+
   /// <reference path="../types/index.d.ts" />
   var init = function () {
       if (window.KKJSBridge) {
@@ -1389,6 +1469,8 @@
       _KKJSBridgeFormData.setupHook();
       // 安装 cookie hook
       _KKJSBridgeCOOKIE.setupHook();
+      // 安装 sendBeacon hook（上游 PR #72）
+      _KKJSBridgeSendBeaconHook.setupHook();
       // 安装 ajax hook
       _KKJSBridgeXHR.setupHook();
       // JSBridge 安装完毕
@@ -1399,4 +1481,4 @@
 
   return index;
 
-})));
+}));

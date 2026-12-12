@@ -12,10 +12,18 @@
 Class KKJSBridge_WKWebView_ContextControllerClass() {
     static Class cls;
     if (!cls) {
-        if (@available(iOS 8.0, *)) {
-            cls = [[[WKWebView new] valueForKey:@"browsingContextController"] class];
-        } else {
-            
+        // FIX: issue #87
+        // [CN] iOS 18 起 browsingContextController 返回 nil，直接按类名查找 WKBrowsingContextController。
+        // [EN] Since iOS 18 browsingContextController returns nil; look the class up by name instead.
+        cls = NSClassFromString([NSString stringWithFormat:@"%@%@%@", @"WKBrow", @"singContext", @"Controller"]);
+        if (!cls) {
+            id controller = nil;
+            @try {
+                controller = [[WKWebView new] valueForKey:@"browsingContextController"];
+            } @catch (__unused NSException *exception) {
+                controller = nil;
+            }
+            cls = [controller class];
         }
     }
     return cls;

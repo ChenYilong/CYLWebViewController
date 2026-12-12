@@ -50,13 +50,11 @@ export class _KKJSBridgeXHR {
 			aTag.search = "?KKJSBridge-RequestId=" + requestId;
 		}
 
-		url = orignAction.replace(search, "").replace(hash, "");
-		if ("#" === url.trim()) {
-			url = "";
-		}
-
-		let newAction: string = url + aTag.search + aTag.hash;
-		return newAction;
+		// FIX: issue #65
+		// [CN] aTag.search 是编码后的值，原 url 含中文时 replace 找不到它，结果 url 里出现两份参数。直接使用 a 标签序列化后的地址。
+		// [EN] aTag.search is percent-encoded, so with Chinese characters in the url the old replace() found nothing and
+		// [EN] the query was appended twice. Use the anchor's serialized address instead.
+		return aTag.href;
 	}
 
 	/**
@@ -80,13 +78,8 @@ export class _KKJSBridgeXHR {
 			aTag.hash = getOpenUrlReuestId(requestId);
 		}
 
-		url = url.replace(hash, "");
-		if ("#" === url.trim()) {
-			url = "";
-		}
-
-		let newUrl: string = url + aTag.hash;
-		return newUrl;
+		// FIX: issue #65 (same encoding problem for the hash)
+		return aTag.href;
 	}
 
 	/**
@@ -215,8 +208,12 @@ export class _KKJSBridgeXHR {
         return originSend.apply(xhr, args);
       }
 
-      if (!body) {// 没有 body，调用原始 send
+      if (!body || body instanceof Document) {// 没有 body 或 body 是 Document，调用原始 send（来自上游 PR #72）
         return originSend.apply(xhr, args);
+      } else if (body instanceof URLSearchParams) {// [EN] URLSearchParams: send as a form-urlencoded string (upstream PR #72)
+        request.bodyType = "String";
+        request.formEnctype = "application/x-www-form-urlencoded";
+        request.value = body.toString();
       } else if (body instanceof ArrayBuffer) {// 说明是 ArrayBuffer，转成 base64
         request.bodyType = "ArrayBuffer";
         request.value = KKJSBridgeUtil.convertArrayBufferToBase64(body);
