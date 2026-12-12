@@ -21,8 +21,22 @@ export class _CYLJSBridgeXHR {
 	 * 给表单生成新的 action
 	 */
 	public static generateNewActionForForm: Function = (form: HTMLFormElement, requestId: string) => {
-		let orignAction: string = form.action;
-		form.action = _CYLJSBridgeXHR.generateNewUrlWithRequestId(orignAction, requestId);
+		let orignAction: string = _CYLJSBridgeXHR.formProperty(form, "action");
+		// [EN] setAttribute, not `form.action =`: an <input name="action"> shadows the property (DOM clobbering).
+		// [CN] 用 setAttribute 而不是 `form.action =`：<input name="action"> 会遮盖该属性（DOM clobbering）。
+		form.setAttribute("action", _CYLJSBridgeXHR.generateNewUrlWithRequestId(orignAction, requestId));
+	}
+
+	/**
+	 * [EN] Reads `action`, `method` or `enctype` through the HTMLFormElement getter, so an <input name="action"> or
+	 * [EN] <input name="method"> in the form (DOM clobbering, common in older PHP forms) cannot replace the value.
+	 * [CN] 通过 HTMLFormElement 的 getter 读取 `action`、`method` 或 `enctype`，表单中的 <input name="action"> 或
+	 * [CN] <input name="method">（DOM clobbering，旧 PHP 表单常见）无法替换这些值。
+	 */
+	public static formProperty: Function = (form: HTMLFormElement, name: "action" | "method" | "enctype"): string => {
+		let descriptor: any = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, name);
+		let value: any = descriptor && descriptor.get ? descriptor.get.call(form) : (form as any)[name];
+		return typeof value === "string" ? value : "";
 	}
 
 	/**
@@ -208,15 +222,22 @@ export class _CYLJSBridgeXHR {
         return originSend.apply(xhr, args);
       }
 
-      if (!body || body instanceof Document) {// 没有 body 或 body 是 Document，调用原始 send（来自上游 PR #72）
+      if (!body) {// 没有 body，调用原始 send（来自上游 PR #72）
         return originSend.apply(xhr, args);
+      } else if (body instanceof Document) {
+        // [EN] A Document is sent as its serialised markup; without the cache NSURLProtocol would drop it.
+        // [CN] Document 以序列化后的标记发送；不缓存的话 NSURLProtocol 会丢掉它。
+        request.bodyType = "String";
+        request.value = new XMLSerializer().serializeToString(body);
+      } else if (ArrayBuffer.isView(body)) {// FIX: issue #82
+        // [EN] A typed array or DataView: only its own bytes, as an ArrayBuffer.
+        // [CN] 类型化数组或 DataView：只取它自己的字节，按 ArrayBuffer 处理。
+        request.bodyType = "ArrayBuffer";
+        request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength));
       } else if (body instanceof URLSearchParams) {// [EN] URLSearchParams: send as a form-urlencoded string (upstream PR #72)
         request.bodyType = "String";
         request.formEnctype = "application/x-www-form-urlencoded";
         request.value = body.toString();
-      } else if (ArrayBuffer.isView(body)) {// FIX: issue #82 [EN] typed array / DataView [CN] 类型化数组 / DataView
-        request.bodyType = "ArrayBuffer";
-        request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(CYLJSBridgeUtil.convertArrayBufferViewToArrayBuffer(body));
       } else if (body instanceof ArrayBuffer) {// 说明是 ArrayBuffer，转成 base64
         request.bodyType = "ArrayBuffer";
         request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(body);
@@ -237,6 +258,8 @@ export class _CYLJSBridgeXHR {
         CYLJSBridgeUtil.convertFormDataToJson(body, (json: any) => {
           request.value = json; 
           _CYLJSBridgeXHR.sendBodyToNativeForCache("AJAX", xhr, originSend, args, request);
+        }, () => {
+          originSend.apply(xhr, args);
         });
         return;
       } else {// 说明是字符串或者json
@@ -254,7 +277,7 @@ export class _CYLJSBridgeXHR {
     let originSubmit = HTMLFormElement.prototype.submit;
     let submitAction = function(form: HTMLFormElement, args: any, submitter?: any) {
       form.requestId = _CYLJSBridgeXHR.generateXHRRequestId();
-      form.requestUrl = form.action;
+      form.requestUrl = _CYLJSBridgeXHR.formProperty(form, "action");
       form.requestHref = document.location.href;
 
       let request: CYL.AJAXBodyCacheRequest = {
@@ -262,7 +285,7 @@ export class _CYLJSBridgeXHR {
         requestHref: form.requestHref,
         requestUrl: form.requestUrl,
         bodyType: "FormData",
-        formEnctype: form.enctype,
+        formEnctype: _CYLJSBridgeXHR.formProperty(form, "enctype"),
         value: null
       };
 
@@ -270,7 +293,7 @@ export class _CYLJSBridgeXHR {
         return originSubmit.apply(form, args);
       }
 
-      let action: string = form.action;
+      let action: string = _CYLJSBridgeXHR.formProperty(form, "action");
       if (!action) {// 如果 action 本身是空，则调用原始 submit
         return originSubmit.apply(form, args);
       }
@@ -284,6 +307,10 @@ export class _CYLJSBridgeXHR {
       CYLJSBridgeUtil.convertFormDataToJson(formData, (json: any) => {
         request.value = json;
         _CYLJSBridgeXHR.sendBodyToNativeForCache("FORM", form, originSubmit, args, request);
+      }, () => {
+        // [EN] The body could not be read (a file input failed): submit natively rather than not at all.
+        // [CN] 无法读取 body（例如文件读取失败）：使用原生提交，而不是不提交。
+        originSubmit.apply(form, args);
       });
     };
     HTMLFormElement.prototype.submit = function() {
@@ -299,6 +326,10 @@ export class _CYLJSBridgeXHR {
      * [CN] 通过 <input type="submit">（或提交按钮、回车、requestSubmit）提交的表单不会调用 form.submit()，原 hook 拦截不到，
      * [CN] POST body 会丢失。在冒泡阶段的最后一站 window 上监听 submit 事件，让页面自己的监听先执行；都没有阻止默认行为时，
      * [CN] 接管本次提交并走已 hook 的 submit。
+     * [EN] Limit: a submit listener the page adds to window after this script runs comes after this one, so its
+     * [EN] preventDefault() is too late and the form is still sent. Listeners on the form or its ancestors are fine.
+     * [CN] 限制：页面在本脚本之后添加到 window 上的 submit 监听在本监听之后执行，其 preventDefault() 已来不及，
+     * [CN] 表单仍会提交。添加在表单或其祖先元素上的监听不受影响。
      */
     window.addEventListener('submit', function(e: any) {
       let form: any = e.target;
@@ -306,10 +337,13 @@ export class _CYLJSBridgeXHR {
         return;
       }
       let submitter: any = e.submitter;
-      // [EN] GET forms carry no body; a button with its own formaction / formmethod is left to the browser.
-      // [CN] GET 表单没有 body；带 formaction / formmethod 的按钮交给浏览器处理。
-      if ((form.method || "get").toLowerCase() === "get" || !form.action
-        || (submitter && (submitter.hasAttribute("formaction") || submitter.hasAttribute("formmethod")))) {
+      // [EN] Only POST forms carry a body (GET has none, and method="dialog" closes a <dialog>). A button with its
+      // [EN] own formaction / formmethod / formenctype / formtarget is left to the browser, which honours them.
+      // [CN] 只有 POST 表单带 body（GET 没有，method="dialog" 用于关闭 <dialog>）。带 formaction / formmethod /
+      // [CN] formenctype / formtarget 的按钮交给浏览器处理，由浏览器使用这些属性。
+      if (_CYLJSBridgeXHR.formProperty(form, "method").toLowerCase() !== "post" || !_CYLJSBridgeXHR.formProperty(form, "action")
+        || (submitter && (submitter.hasAttribute("formaction") || submitter.hasAttribute("formmethod")
+          || submitter.hasAttribute("formenctype") || submitter.hasAttribute("formtarget")))) {
         return;
       }
       e.preventDefault();

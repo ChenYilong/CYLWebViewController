@@ -14,6 +14,13 @@ import WebKit
 // [CN] Objective-C 用强引用的静态变量保存 manager（属性只是声明为 `weak`）；这里保持同样的强引用。
 private var globalAjaxDelegateManager: CYLJSBridgeAjaxDelegateManager?
 
+// [EN] The http / https registration with WebKit is process-wide, while `enableAjaxHook` belongs to one engine: count
+//      the configs that have it on, and unregister only when none has.
+// [CN] 向 WebKit 注册 http / https 是进程级的，而 `enableAjaxHook` 属于单个 engine：记录开启它的 config 数量，
+//      只有全部关闭时才取消注册。
+private var ajaxHookEnabledCount = 0
+private let ajaxHookCountLock = NSLock()
+
 /**
  [EN] Configures the behaviour of the JSBridge; manages the JSBridge configuration of the native side and the H5 side
  in one place.
@@ -24,6 +31,9 @@ public class CYLJSBridgeConfig: NSObject {
 
     private weak var engine: CYLJSBridgeEngine?
     private var storedEnableAjaxHook = false
+    // [EN] Whether this config is counted in `ajaxHookEnabledCount`.
+    // [CN] 该 config 是否计入 `ajaxHookEnabledCount`。
+    private var countedInAjaxHook = false
     private var storedEnableCookieSetHook = true
     private var storedEnableCookieGetHook = true
 
@@ -31,6 +41,16 @@ public class CYLJSBridgeConfig: NSObject {
     public init(engine: CYLJSBridgeEngine) {
         self.engine = engine
         super.init()
+    }
+
+    deinit {
+        // [EN] A released config no longer counts; the schemes stay registered until a config turns the hook off.
+        // [CN] 释放的 config 不再计数；scheme 保持注册，直到有 config 关闭 hook。
+        ajaxHookCountLock.lock()
+        if countedInAjaxHook {
+            ajaxHookEnabledCount -= 1
+        }
+        ajaxHookCountLock.unlock()
     }
 
     // MARK: - [EN] records the outside settings [CN] 用于记录外部设置
@@ -57,11 +77,24 @@ public class CYLJSBridgeConfig: NSObject {
         set {
             storedEnableAjaxHook = newValue
 
+            ajaxHookCountLock.lock()
+            if newValue && !countedInAjaxHook {
+                ajaxHookEnabledCount += 1
+                countedInAjaxHook = true
+            } else if !newValue && countedInAjaxHook {
+                ajaxHookEnabledCount -= 1
+                countedInAjaxHook = false
+            }
+            let othersEnabled = ajaxHookEnabledCount > 0
+            ajaxHookCountLock.unlock()
+
             if CYLJSBridgeEngine.ajaxHookMode == .protocolHook {
                 if newValue {
                     URLProtocol.cylRegisterScheme("https")
                     URLProtocol.cylRegisterScheme("http")
-                } else {
+                } else if !othersEnabled {
+                    // [EN] Another engine still has the hook on: keep the schemes, or its bodies would be lost.
+                    // [CN] 仍有其他 engine 开启 hook 时保留注册，否则它的 body 会丢失。
                     URLProtocol.cylUnregisterScheme("https")
                     URLProtocol.cylUnregisterScheme("http")
                 }

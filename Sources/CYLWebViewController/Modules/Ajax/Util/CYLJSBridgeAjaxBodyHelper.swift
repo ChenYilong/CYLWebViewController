@@ -109,6 +109,9 @@ public class CYLJSBridgeAjaxBodyHelper: NSObject {
         // [EN] An `NSMutableDictionary`, so `allKeys` has the same order as in the Objective-C implementation.
         // [CN] 使用 `NSMutableDictionary`，使 `allKeys` 的顺序与 Objective-C 实现一致。
         let params = NSMutableDictionary()
+        // [EN] The fields in the page's order, repeated names included (`params` keeps only the last value of a name).
+        // [CN] 按页面顺序保存的字段，包括重复的名称（`params` 对同名字段只保留最后一个值）。
+        var orderedFields: [(String, Any)] = []
         var fileDatas: [CYLJSBridgeFormDataFile] = []
 
         for item in formData ?? [] {
@@ -147,9 +150,11 @@ public class CYLJSBridgeAjaxBodyHelper: NSObject {
                     fileDatas.append(fileData)
                 } else {
                     params[key] = fileData.fileName
+                    orderedFields.append((key, fileData.fileName))
                 }
             } else {
                 params[key] = pair[1]
+                orderedFields.append((key, pair[1]))
             }
         }
 
@@ -161,26 +166,16 @@ public class CYLJSBridgeAjaxBodyHelper: NSObject {
                 }
             }, error: nil)
         } else if formEnctype == "text/plain" {
-            var string = ""
-            let lastKey = params.allKeys.last as? String
-            for case let key as String in params.allKeys {
-                string += "\(percentEscapedString(from: key))=\(percentEscapedString(from: cylJSBridgeDescription(params[key])))"
-                if key != lastKey {
-                    string += "\r\n"
-                }
-            }
+            let string = orderedFields
+                .map { "\(percentEscapedString(from: $0.0))=\(percentEscapedString(from: cylJSBridgeDescription($0.1)))" }
+                .joined(separator: "\r\n")
 
             let data = string.data(using: .utf8)
             request.httpBody = data
         } else { // application/x-www-form-urlencoded
-            var string = ""
-            let lastKey = params.allKeys.last as? String
-            for case let key as String in params.allKeys {
-                string += "\(percentEscapedString(from: key))=\(percentEscapedString(from: cylJSBridgeDescription(params[key])))"
-                if key != lastKey {
-                    string += "&"
-                }
-            }
+            let string = orderedFields
+                .map { "\(percentEscapedString(from: $0.0))=\(percentEscapedString(from: cylJSBridgeDescription($0.1)))" }
+                .joined(separator: "&")
 
             let data = string.data(using: .utf8)
             request.httpBody = data

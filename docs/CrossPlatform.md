@@ -51,10 +51,11 @@ of the answer is `{"error": code, "message": text}`:
 | `failed` | the method threw; React Native: also no answer from JavaScript within 30 s / 方法抛出异常；React Native 还包括 JavaScript 30 秒内未应答 |
 
 A method's own answers should therefore not use the key `error` for anything else. A call without a callback gets no
-answer. A sync call that cannot be done returns `null` here (the prompt is cancelled). Whether iOS does the same is not checked: its completion handler may be dropped; whether
-it should is a question for pull request 1. **[CN]** 带回调的页面调用无法完成时也会得到应答，页面不会一直等待；应答数据为
-`{"error": 代码, "message": 文本}`。模块方法自己的应答因此不应把 `error` 键另作他用。不带回调的调用不应答。无法完成的同步调用在这里返回 `null`（prompt 被取消）；iOS 是否相同尚未核对：其 completion handler 可能被丢弃。
-iOS 在这些情况下不应答；是否改为应答由 PR 1 决定。
+answer. A sync call that cannot be done returns `null` here (the prompt is cancelled). iOS does the same since `746a4b3`:
+every exit of its dispatcher answers the prompt with `nil`, once, on the main thread (not yet run on a device). Asynchronous calls
+with a callback that cannot be done get no answer on iOS; whether they should is a question for pull request 1. **[CN]** 带回调的页面调用无法完成时也会得到应答，页面不会一直等待；应答数据为
+`{"error": 代码, "message": 文本}`。模块方法自己的应答因此不应把 `error` 键另作他用。不带回调的调用不应答。无法完成的同步调用在这里返回 `null`（prompt 被取消）；iOS 自 `746a4b3` 起相同：其 dispatcher 的每个出口都在主线程上
+以 `nil` 应答 prompt 一次（尚未在设备上运行）。无法完成的带回调异步调用在 iOS 上不应答；是否改为应答由 PR 1 决定。
 
 **Which pages may call native.** The default on every platform is the default of iOS: every frame of every page the
 web view shows can call every registered module. **An app that shows pages it does not own (links from users, ads in

@@ -24,7 +24,7 @@ REPLACEMENTS = [
     ('KKJSBridge', 'CYLJSBridge'),
     ('KKWebView', 'CYLWebView'),
     ('KKAjax', 'CYLAjax'),
-    ('kk_', 'cyl_'),
+    (r'\bkk_', 'cyl_'),
     ('setKk_', 'setCyl_'),
     ('KKJS_', 'CYLJS_'),
 ]
@@ -36,7 +36,12 @@ def convert(text):
     for i, p in enumerate(PROTECTED):
         text = text.replace(p, '\x00%d\x00' % i)
     for old, new in REPLACEMENTS:
-        text = text.replace(old, new)
+        # [EN] Entries that start with \b are regular expressions (word boundary), the rest are plain text.
+        # [CN] 以 \b 开头的条目是正则表达式（单词边界），其余是普通文本。
+        if old.startswith('\\b'):
+            text = re.sub(old, new, text)
+        else:
+            text = text.replace(old, new)
     for i, p in enumerate(PROTECTED):
         text = text.replace('\x00%d\x00' % i, p)
     return text

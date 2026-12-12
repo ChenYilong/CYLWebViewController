@@ -15,7 +15,7 @@ and turned into `DONE` with its evidence at the end.
 
 ## Owner prompt (verbatim) / 负责人原话
 
-> 任务1 ， 将从CYLTabBarController copy  过来的docs 以及instructions相关文件（agents claude ）将其改造为CYLWebViewController 专属。 任务2 ， 根据 issues 文件夹， 修复里面所有的issues。 任务3， 根据命名规范， 完成文件名， 方法名的修改。任务4， 更具 enhancement/Volumes/obsidian/chenyilong/chenyilong/CYLWebViewController/issues/enhancement 文件夹完成里面的待修复部分。以及优化部分。
+> 任务1 ， 将从CYLTabBarController copy  过来的docs 以及instructions相关文件（agents claude ）将其改造为CYLWebViewController 专属。 任务2 ， 根据 issues 文件夹， 修复里面所有的issues。 任务3， 根据命名规范， 完成文件名， 方法名的修改。任务4， 更具 the local enhancement issues folder完成里面的待修复部分。以及优化部分。
 
 English: Task 1, turn the docs and instruction files (AGENTS, CLAUDE) copied from CYLTabBarController into
 CYLWebViewController-specific ones. Task 2, fix all issues in the `issues` folder. Task 3, rename files and methods
@@ -92,7 +92,31 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   image repository and every attachment line (`AGENTS.md`, `docs/instructions.md`, `documentation.md`, `git.md`)
   names it; 60 = folder exists. Done: image repository commit `b20bd22` (folder with a `README.md`), four files
   updated. Not part of this task: the six demo `.gif` files in the repository root stay where they are.
-- [ ] Task 8 TODO (score 95: #70 video playback not observed, see point 4; added 2026-12-12). Owner prompt (verbatim): "fix todo", with the pasted TODO list of the previous
+- [ ] Task 8 (score 90, added 2026-12-12). Owner prompt (verbatim): "修改KKJSBridge 符合本项目命名规范，并创建匹配的spm库。在example中引入spm 导入库". [EN] Rename KKJSBridge to this project's naming rules, create the matching
+  Swift package library, and make the example import it through Swift Package Manager. Rubric: 100 = no `KK` name is
+  left except credits and the two documented aliases, `Package.swift` declares the `CYLWebViewController` library,
+  the demo links that product through a local package reference, and the macOS `spm` and `demo` CI jobs pass at the
+  branch head; 60 = the code is in place. Found already done, so nothing new was written: the rename is in commit
+  `fe51396` (wire names included) plus task 3; the library is task 6; the demo has `XCLocalSwiftPackageReference ".."`,
+  the product in its Frameworks phase, and `import CYLWebViewController` in four files. A search found no other `KK`
+  names. The `spm` and `demo` jobs passed at `51b9a08`. TODO (−10): a green `spm` / `demo` run at the branch head.
+  Kept on purpose (decision 7): the alias `window.KKJSBridge` and the event `KKJSBridgeReady`; the owner can ask to
+  remove them, which breaks pages written for the upstream library.
+- [ ] Task 9 (score 80, added 2026-12-12). Owner prompt (verbatim): "Continue processing the review information in all
+  pending pull requests, fix the code, complete the reviews, and respond to comments." [CN] 继续处理所有待处理 PR
+  中的评审信息，修复代码，完成评审并回复评论。Rubric: 100 = every open review thread of PR 1 and PR 2 has an answer,
+  the code fixes are on this branch with tests, PR 3 has a review of its new commits, and the macOS `spm`, `unit-tests`
+  and `demo` jobs pass at the branch head; 60 = the fixes are pushed and every thread is answered. Done: fixes in
+  `301012a` and `f3d536a`, the issue 75 test waits for the asynchronous cookie answer in `662257a`; 119 replies on
+  PR 1 (fixed / partly / open / owner), 50 on PR 2, a COMMENT review on PR 3 (IPv6 origin rules, the cookie getter's
+  child-domain and frame checks, `max-age` deletion of dot domains, the test helper's expectations). macOS run at
+  `33a8943`: the SwiftPM build and the demo pass; unit tests went from 5 failures (baseline `a3aa41e`) to 2, and the
+  redirect, issue 75 and new sync-null tests pass. TODO (−20): `testXHRPostIsSentByNativeCode` (the page does not load
+  in `.ajaxHook` mode) and `testFormDataBodyReachesTheServerAsMultipart` (`window.cylResult` times out) still fail,
+  both since the baseline, and need a Mac; the PR 1 replies were corrected; the 20 PR 1 threads answered "open" (shared URL session,
+  localised panel titles, `sendBeacon` before `pagehide`, test isolation); owner decisions: revoke the Qiniu keys,
+  `BinaryCookieReader.py`, the task 5 Android record, the `"*"` origin default.
+- [ ] Task 10 TODO (numbered 8 on `feat/cylwebview-port`, renumbered at the merge of the three branches; score 95: #70 video playback not observed, see point 4; added 2026-12-12). Owner prompt (verbatim): "fix todo", with the pasted TODO list of the previous
   reply (Objective-C callers; demo rows; weak proxy sink; live sites and CI; gif files). [EN] Fix every item of that
   list. Context: tasks 1 to 7 are done on `feat/cylwebview-port` (PR #1); the list is what was left unverified.
   Rubric, 20 points each (100 = all five, 60 = three):
@@ -126,6 +150,15 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   with a new web view every 20 seconds (cold simulator: 30 seconds for all tests instead of 10 minutes). The hang
   happens in a plain `WKWebView` before any library code runs. `npm run build` built only one of
   the two JavaScript files; it builds both now.
+- [ ] Task 11 TODO (added 2026-12-12). Owner prompt (verbatim): "合并三个分支到master". [EN] Merge the three branches
+  into `master`: `feat/cylwebview-port` (PR 1), `feat/cross-platform` (PR 2) and `claude/inspiring-heisenberg-jch9mw`
+  (PR 3). Rubric: 100 = one merged head holds all three, the package tests, the demo build and the bundle check pass
+  locally, both workflows are green on that head, `master` points at it and the three pull requests show as merged;
+  60 = the merged head is pushed and tested locally. Conflicts (7) and how they were resolved: `ios.yml` and the test
+  helpers from PR 3; the page loads of the end-to-end tests through `loadPage`; the generated bridge copies built again
+  from `TS/src`; [Issues.md](Issues.md) rows 83 and 82 from PR 1 with the `CYL` names of PR 3; both task lists kept
+  here (PR 1's task 8 is task 10 now). Not squashed: two of the branches belong to other sessions and already hold
+  each other's commits.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 

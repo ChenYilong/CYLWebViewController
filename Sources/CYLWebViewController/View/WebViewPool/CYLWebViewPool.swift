@@ -185,7 +185,7 @@ public class CYLWebViewPool: NSObject {
         }
         lock.wait()
 
-        let webViewClassString = NSStringFromClass(type(of: webView))
+        let webViewClassString = poolKey(of: webView)
 
         if let viewSet = dequeueWebViews[webViewClassString] {
             viewSet.remove(webView)
@@ -237,17 +237,25 @@ public class CYLWebViewPool: NSObject {
     // MARK: - private method
 
     private func tryCompactWeakHolderOfWebView() {
-        let dequeueWebViewsTmp = dequeueWebViews
-        if !dequeueWebViewsTmp.isEmpty {
-            for viewSet in dequeueWebViewsTmp.values {
-                let webViewSetTmp = viewSet.allObjects
-                for case let webView as WKWebView in webViewSetTmp {
-                    if webView.cylHolderObject == nil {
-                        enqueueWebView(webView)
-                    }
-                }
+        // [EN] Snapshot the sets under the lock (other threads change them under it), then enqueue without it,
+        //      because `enqueueWebView` takes the lock itself.
+        // [CN] 在锁内拍下集合的快照（其他线程在锁内修改它们），再在锁外回收，因为 `enqueueWebView` 自己会加锁。
+        lock.wait()
+        let webViewsTmp = dequeueWebViews.values.flatMap { $0.allObjects }
+        lock.signal()
+        for case let webView as WKWebView in webViewsTmp {
+            if webView.cylHolderObject == nil {
+                enqueueWebView(webView)
             }
         }
+    }
+
+    /// [EN] The pool key of a web view. `type(of:)` returns the KVO subclass (`NSKVONotifying_…`) of an observed web
+    ///      view; `classForCoder` returns the class the pool knows, like `[self class]` in Objective-C.
+    /// [CN] webView 在池中的 key。被 KVO 观察的 webView，`type(of:)` 返回 KVO 子类（`NSKVONotifying_…`）；
+    ///      `classForCoder` 返回池所知道的类，与 Objective-C 的 `[self class]` 相同。
+    private func poolKey(of webView: WKWebView) -> String {
+        return NSStringFromClass(webView.classForCoder)
     }
 
     private func recycleWebView(_ webView: WKWebView?) {
@@ -262,13 +270,13 @@ public class CYLWebViewPool: NSObject {
         }
 
         lock.wait()
-        let webViewClassString = NSStringFromClass(type(of: webView))
+        let webViewClassString = poolKey(of: webView)
         if let viewSet = dequeueWebViews[webViewClassString] {
             viewSet.remove(webView)
         } else {
-            // [EN] Ported as is: the lock is released here and once more at the end of the method.
-            // [CN] 按原样移植：这里释放一次锁，方法末尾还会再释放一次。
-            lock.signal()
+            // [EN] The lock is released once, at the end of the method (the Objective-C code also released it here,
+            //      which let two threads into the pool from then on).
+            // [CN] 锁只在方法末尾释放一次（Objective-C 代码在这里也释放了一次，此后两个线程可以同时进入）。
 #if DEBUG
             NSLog("CYLWebViewPool recycle invalid view")
 #endif
@@ -307,9 +315,10 @@ public class CYLWebViewPool: NSObject {
 #if DEBUG
                         NSLog("CYLWebViewPool webViewClassString: %@ already has webview of class:%@, params is %@", webViewClassString, NSStringFromClass(type(of: webView)), NSStringFromClass(webViewClass))
 #endif
-                        // [EN] Ported as is: this return does not release the lock. The sets are keyed by class
-                        //      name, so a web view of another class is not expected here.
-                        // [CN] 按原样移植：这里返回时没有释放锁。集合以类名为 key，正常情况下不会出现其他类的 webView。
+                        // [EN] Release the lock before returning (the Objective-C code kept it, so the next call
+                        //      blocked forever).
+                        // [CN] 返回前释放锁（Objective-C 代码没有释放，下一次调用会永远阻塞）。
+                        lock.signal()
                         return nil
                     }
                     viewSet.remove(webView)

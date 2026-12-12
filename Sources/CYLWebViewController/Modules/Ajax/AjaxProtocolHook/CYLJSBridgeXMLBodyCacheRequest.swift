@@ -89,6 +89,11 @@ public class CYLJSBridgeXMLBodyCacheRequest: NSObject, CYLJSBridgeModule {
     func cacheAJAXBody(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
         _ = CYLJSBridgeXMLBodyCacheRequest.once
         guard let params = params, let requestId = params["requestId"], let key = (requestId as AnyObject) as? NSCopying else {
+            // [EN] Answer anyway: the page sends the XMLHttpRequest only after this callback, so without an answer
+            //      the request would wait forever. It is then sent without the cached body.
+            // [CN] 无论如何都要回调：页面在收到回调后才发送 XMLHttpRequest，不回调请求会一直等待。此时请求不带缓存的 body。
+            responseCallback?(["requestId": params?["requestId"] ?? "",
+                               "requestUrl": params?["requestUrl"] ?? ""])
             return
         }
         CYLJSBridgeXMLBodyCacheRequest.bodyCache.setObject(params, forKey: key)

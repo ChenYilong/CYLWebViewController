@@ -6,6 +6,7 @@ import { CYLJSBridgeIframe } from "../util/CYLJSBridgeUtil"
  */
 export class CYLJSBridge {
   private uniqueId: number; // 用于记录标记唯一的函数回调
+  private framePrefix: string; // [EN] random per frame [CN] 每个 frame 随机生成
   private callbackCache: { [key: string]: CYL.Callback }; // 用于 H5 监听来自 Native 的回调
   private eventCallbackCache: { [key: string]: [CYL.EventCallback] }; // 用于处理来自 Native 的事件
 
@@ -14,6 +15,9 @@ export class CYLJSBridge {
     // [EN] Start each frame at a random value so the main page and its iframes never share a callbackId and
     // [EN] consume each other's callbacks (issue #79).
     this.uniqueId = Math.floor(Math.random() * 1000000) + 1;
+    // [EN] A random prefix per frame plus the counter makes the id unique, not only unlikely to collide.
+    // [CN] 每个 frame 的随机前缀加上计数器，使 id 唯一，而不仅仅是不太可能冲突。
+    this.framePrefix = Math.random().toString(36).slice(2, 10);
     this.callbackCache = {};
     this.eventCallbackCache = {};
   }
@@ -35,7 +39,7 @@ export class CYLJSBridge {
 
     if (callback) {
       // 拼装 callbackId
-      const callbackId: string =  'cb_' + message.module + '_' + method + '_' + (this.uniqueId++) + '_' + new Date().getTime();
+      const callbackId: string =  'cb_' + message.module + '_' + method + '_' + this.framePrefix + '_' + (this.uniqueId++) + '_' + new Date().getTime();
       // 缓存 callback，用于在 Native 处理完消息后，通知 H5
       this.callbackCache[callbackId] = callback;
       // 追加 callbackId 属性

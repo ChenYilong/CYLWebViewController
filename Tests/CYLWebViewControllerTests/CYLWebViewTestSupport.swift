@@ -21,16 +21,24 @@ final class CYLNavigationWaiter: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        // [EN] A navigation that `loadPage` cancelled to try again is not a failure. [CN] `loadPage` 为重试而取消的导航不算失败。
+        if (error as NSError).code == NSURLErrorCancelled { return }
         XCTFail("\(error)")
         expectation?.fulfill()
         expectation = nil
     }
 }
 
-/// [EN] Starts the WebKit processes once per test run. On a cold simulator of a loaded Mac the first launch took
-/// about 2 minutes, longer than any wait of a single test; later web views start in under a second.
-/// [CN] 每次测试运行只启动一次 WebKit 进程。在高负载 Mac 的冷启动模拟器上，首次启动约需 2 分钟，
-/// 超过单个测试的等待时间；之后的 WebView 不到一秒即可启动。
+/// [EN] Starts WebKit once per test run. On a simulator that has just booted (the hosted CI runner, run 48948761425)
+///      the first page loads of a run do not finish for several minutes: each of the first three tests used up its 4
+///      attempts and failed, and the tests after them passed in seconds. This loads one page from a local server
+///      before the first test web view is made, with a new web view every 20 seconds or after a failure, for 15
+///      minutes at most; the tests start when a load has finished. The stall happens in a plain `WKWebView`, before
+///      any library code runs.
+/// [CN] 每次测试运行只启动一次 WebKit。在刚启动的模拟器上（托管 CI runner，运行 48948761425），一次运行中最初的页面加载
+///      在几分钟内无法完成：前三个测试各自用完 4 次尝试后失败，之后的测试几秒内通过。这里在创建第一个测试 WebView 之前
+///      从本地服务加载一个页面，每 20 秒或失败后换一个新的 WebView，最多 15 分钟；有一次加载完成后测试才开始。
+///      停滞发生在普通的 `WKWebView` 中，早于任何库代码。
 enum CYLWebKitWarmUp {
     private static var done = false
 
@@ -47,13 +55,6 @@ enum CYLWebKitWarmUp {
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed = true }
     }
 
-    /// [EN] Loads one page over HTTP from a local server, so the WebContent and the networking process are both
-    /// running. On a cold simulator the first load of a run can hang (seen locally and on the GitHub runner: the
-    /// whole 10 minutes passed while later web views loaded in under a second), so every 20 seconds, or after a
-    /// failure, a new web view tries again; 10 minutes at most.
-    /// [CN] 通过 HTTP 从本地服务加载一个页面，使 WebContent 与网络进程都已启动。在冷启动的模拟器上，
-    /// 一次运行的首次加载可能卡住（本地与 GitHub runner 都出现过：10 分钟耗尽，而之后的 WebView 不到一秒即可加载），
-    /// 因此每 20 秒或失败后换一个新的 WebView 重试；最多 10 分钟。
     static func runOnce() {
         guard !done else { return }
         done = true
@@ -61,7 +62,8 @@ enum CYLWebKitWarmUp {
         guard server.start(), let url = URL(string: "http://127.0.0.1:\(server.port)/page") else { return }
         let delegate = Delegate()
         var webViews: [WKWebView] = []
-        let deadline = Date(timeIntervalSinceNow: 600)
+        let start = Date()
+        let deadline = Date(timeIntervalSinceNow: 900)
         var attemptEnd = Date.distantPast
         while !delegate.finished, deadline.timeIntervalSinceNow > 0 {
             if delegate.failed || attemptEnd.timeIntervalSinceNow <= 0 {
@@ -74,12 +76,29 @@ enum CYLWebKitWarmUp {
             }
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
         }
+        print("CYLWebKitWarmUp: finished=\(delegate.finished) attempts=\(webViews.count) seconds=\(Int(Date().timeIntervalSince(start)))")
         webViews.forEach { $0.navigationDelegate = nil }
         server.stop()
     }
 }
 
 extension XCTestCase {
+    /// [EN] Loads a page and waits for it. A first load on a cold WebKit network process can stall for a long time on a hosted CI
+    ///      runner (run 48930761142: 30 s timeouts at the first test of two classes), so it is cancelled and repeated a few times.
+    /// [CN] 加载页面并等待完成。托管 CI runner 上 WebKit 网络进程冷启动后的第一次加载可能长时间停滞（运行 48930761142：两个类的第一个测试
+    ///      各超时 30 秒），因此取消并重试几次。
+    func loadPage(_ url: URL, in webView: WKWebView, waiter: CYLNavigationWaiter, attempts: Int = 4, timeout: TimeInterval = 20) {
+        for attempt in 1...attempts {
+            let page = expectation(description: "page, attempt \(attempt)")
+            waiter.expectation = page
+            webView.load(URLRequest(url: url))
+            if XCTWaiter().wait(for: [page], timeout: timeout) == .completed { return }
+            waiter.expectation = nil
+            webView.stopLoading()
+        }
+        XCTFail("the page \(url) did not load in \(attempts) attempts")
+    }
+
     func makeWebView() -> CYLWebView {
         CYLWebKitWarmUp.runOnce()
         return CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: WKWebViewConfiguration())
@@ -145,6 +164,9 @@ final class CYLSpyURLProtocol: URLProtocol {
 final class CYLLocalHTTPServer {
     private(set) var port: UInt16 = 0
     private var listenSocket: Int32 = -1
+    // [EN] Signalled when the accept loop has ended, so `stop()` can wait for it before the descriptor is freed.
+    // [CN] accept 循环结束时发出信号，`stop()` 在释放描述符前等待它。
+    private let acceptLoopEnded = DispatchSemaphore(value: 0)
     private let lock = NSLock()
     private var recorded: [String] = []
 
@@ -170,6 +192,7 @@ final class CYLLocalHTTPServer {
         }
         guard bound == 0, listen(listenSocket, 16) == 0 else {
             close(listenSocket)
+            listenSocket = -1
             return false
         }
         var length = socklen_t(MemoryLayout<sockaddr_in>.size)
@@ -178,7 +201,9 @@ final class CYLLocalHTTPServer {
         }
         port = UInt16(bigEndian: address.sin_port)
         let listening = listenSocket
+        let loopEnded = acceptLoopEnded
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            defer { loopEnded.signal() }
             while true {
                 let client = accept(listening, nil, nil)
                 if client < 0 { break }
@@ -193,8 +218,18 @@ final class CYLLocalHTTPServer {
         return true
     }
 
+    /// [EN] `close` alone does not reliably wake a thread blocked in `accept` on Darwin, and the next test's server
+    ///      usually gets the same descriptor number: the old loop then took its connections and closed them without an
+    ///      answer, so a page "did not load". `shutdown` wakes the loop, and the descriptor is closed only after the
+    ///      loop has ended.
+    /// [CN] 在 Darwin 上只调用 `close` 不能可靠地唤醒阻塞在 `accept` 中的线程，而下一个测试的服务通常拿到相同的描述符
+    ///      编号：旧循环会抢走它的连接并直接关闭，页面因此“无法加载”。`shutdown` 唤醒循环，循环结束后才关闭描述符。
     func stop() {
+        guard listenSocket >= 0 else { return }
+        shutdown(listenSocket, SHUT_RDWR)
+        _ = acceptLoopEnded.wait(timeout: .now() + 5)
         close(listenSocket)
+        listenSocket = -1
     }
 
     private func serve(_ client: Int32) {

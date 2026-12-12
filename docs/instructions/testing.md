@@ -15,3 +15,6 @@ Full text of the `testing` rules; [AGENTS.md](../../AGENTS.md) keeps the summary
 - The demo opens a page at launch with `-CYLDemoOpenURL <url>`, the browser screen with `-CYLDemoOpenBrowser <url>`.
 - Every fixed issue has a test or a written reproduction in [Issues.md](../Issues.md).
 - Say what could not be verified (for example a live third-party site) in the final message and in the task document.
+- CI (docs/CI.md): `.github/workflows/ios.yml` (package tests, demo build, JavaScript bundle, CI scripts) and
+  `.github/workflows/cross-platform.yml` (the other platforms). Run a changed CI script's step locally before pushing;
+  `bash scripts/tests/ci-docs-only-test.sh` tests the documents-only rule.

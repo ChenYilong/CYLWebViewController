@@ -1,9 +1,22 @@
-# [EN] iOS CI on a GitHub-hosted macOS runner (free for this public repository).
-#      Runner: `macos-26`. To use another runner without editing this file, set the repository variable MACOS_RUNNER
-#      (Settings → Secrets and variables → Actions → Variables).
-# [CN] 在 GitHub 托管的 macOS runner 上运行 iOS CI（本公开仓库免费）。
-#      Runner：`macos-26`。想换 runner 而不改本文件时，设置仓库变量 MACOS_RUNNER
-#      （Settings → Secrets and variables → Actions → Variables）。
+# [EN] iOS CI on GitHub-hosted runners, following CYLTabBarController's ios.yml (owner, 2026-12-12: "模仿cyltabbarcontroller
+#      结合所有分支的新增功能，追加ci yaml 测试用例", "imitate CYLTabBarController, combine the new features of all branches, add CI
+#      yaml test cases"). See docs/CI.md.
+#      - changes: a push that changed only documents skips the jobs below (scripts/ci-changes.sh, scripts/ci-docs-only.sh).
+#      - shellcheck: the CI scripts, and the test cases of scripts/ci-docs-only.sh.
+#      - js-bundle: the JavaScript the package ships is what TS/src builds (scripts/ts-bundle-check.sh).
+#      - spm: the package manifest parses and the library builds for the iOS simulator.
+#      - unit-tests: the package tests on an iOS simulator (scripts/unit-tests.sh).
+#      - demo: the demo app, which uses the local package (scripts/ci-build-example.sh).
+#      Runner: `macos-26`; set the repository variable MACOS_RUNNER to use another one without editing this file.
+# [CN] 在 GitHub 托管 runner 上运行 iOS CI，参照 CYLTabBarController 的 ios.yml（owner，2026-12-12："模仿cyltabbarcontroller
+#      结合所有分支的新增功能，追加ci yaml 测试用例"）。见 docs/CI.md。
+#      - changes：只改文档的推送跳过下面的任务（scripts/ci-changes.sh、scripts/ci-docs-only.sh）。
+#      - shellcheck：CI 脚本，以及 scripts/ci-docs-only.sh 的测试用例。
+#      - js-bundle：包内发布的 JavaScript 与 TS/src 的构建结果一致（scripts/ts-bundle-check.sh）。
+#      - spm：包的 manifest 可解析，库可为 iOS 模拟器编译。
+#      - unit-tests：在 iOS 模拟器上运行包测试（scripts/unit-tests.sh）。
+#      - demo：使用本地包的 Demo App（scripts/ci-build-example.sh）。
+#      Runner：`macos-26`；设置仓库变量 MACOS_RUNNER 可在不改本文件的情况下更换。
 name: iOS
 
 on:
@@ -15,46 +28,146 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ios-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  test:
-    name: Package tests and demo build
+  # [EN] Decides per push (before to head) whether the jobs below run: only documents changed since a commit whose run of this workflow
+  #      succeeded → skip; every other case runs them. Never use a skip marker in a commit message.
+  # [CN] 按每次推送（before 到 head）决定下面的任务是否运行：自某个本 workflow 运行成功的提交以来只改了文档 → 跳过；其他情况都运行。
+  #      提交信息中不要使用跳过标记。
+  changes:
+    name: changes (documents only?)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      code: ${{ steps.decide.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ci-changes.sh ios.yml >> "$GITHUB_OUTPUT"
+
+  # [EN] Concurrency is per job, not per workflow (as in CYLTabBarController): a workflow-level group would keep a whole new run, `changes`
+  #      included, pending behind an older run; a skipped job gets a group of its own run. Never cancel.
+  # [CN] 并发按任务而不是按 workflow 设置（与 CYLTabBarController 相同）：workflow 级别的组会让整个新运行（含 `changes`）排在旧运行后面；
+  #      被跳过的任务使用自己运行的组。从不取消。
+  shellcheck:
+    name: shellcheck and CI script tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    concurrency:
+      group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-shellcheck', github.ref) || format('ios-skip-{0}-shellcheck', github.run_id) }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck scripts/*.sh scripts/tests/*.sh
+      - name: Test cases of scripts/ci-docs-only.sh
+        run: bash scripts/tests/ci-docs-only-test.sh
+
+  js-bundle:
+    name: JavaScript bundle is what TS/src builds
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    concurrency:
+      group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-js-bundle', github.ref) || format('ios-skip-{0}-js-bundle', github.run_id) }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bash scripts/ts-bundle-check.sh
+
+  spm:
+    name: SwiftPM manifest and library build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    concurrency:
+      group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-spm', github.ref) || format('ios-skip-{0}-spm', github.run_id) }}
+      cancel-in-progress: false
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versions
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphone
+      - name: The manifest parses
+        run: swift package dump-package > /dev/null
+      - name: Build the library for the iOS simulator
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild build \
+            -scheme CYLWebViewController \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData/spm \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/spm.log
+      - name: Warnings summary
+        if: always()
+        run: |
+          {
+            echo "### Library warnings"
+            echo
+            echo '```'
+            grep -h ': warning: ' build/spm.log 2>/dev/null | grep "Sources/CYLWebViewController" | sed "s|$PWD/||" | sort -u | head -200 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  unit-tests:
+    name: Unit tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    concurrency:
+      group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-unit-tests', github.ref) || format('ios-skip-{0}-unit-tests', github.run_id) }}
+      cancel-in-progress: false
     runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-
-      # [EN] The first available iPhone simulator of the runner image; the tests need WebKit, so `swift test` on
-      #      macOS does not run them.
-      # [CN] 使用 runner 镜像中第一个可用的 iPhone 模拟器；测试需要 WebKit，macOS 上的 `swift test` 无法运行。
-      - name: Pick a simulator
-        id: sim
-        run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID"
-
-      - name: Package tests
-        run: |
-          set -o pipefail
-          xcodebuild test -scheme CYLWebViewController -destination "id=${{ steps.sim.outputs.udid }}" \
-            -derivedDataPath "$RUNNER_TEMP/dd-package" | tee "$RUNNER_TEMP/test.log" | grep -E "error:|Test Case .*(passed|failed)|Executed [0-9]+ tests|\*\* "
-
-      - name: Demo build
-        working-directory: CYLWebViewControllerDemo
-        run: |
-          set -o pipefail
-          xcodebuild build -project CYLWebViewControllerDemo.xcodeproj -scheme CYLWebViewControllerDemo \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd-demo" \
-            CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/demo.log" | grep -E "error:|\*\* "
-
-      - name: Upload logs
-        if: failure()
-        uses: actions/upload-artifact@v4
+      - name: xcodebuild test
+        run: scripts/unit-tests.sh
+      - uses: actions/upload-artifact@v4
+        # [EN] A log that cannot be uploaded (GitHub's artifact service timing out) must not fail the job.
+        # [CN] 日志上传失败（GitHub 的 artifact 服务超时）不应让任务失败。
+        continue-on-error: true
+        if: always()
         with:
-          name: xcodebuild-logs
-          path: ${{ runner.temp }}/*.log
+          name: unit-tests-log
+          path: build/unit-tests.log
+          if-no-files-found: ignore
+
+  demo:
+    name: Demo CYLWebViewControllerDemo
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    concurrency:
+      group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-demo', github.ref) || format('ios-skip-{0}-demo', github.run_id) }}
+      cancel-in-progress: false
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: scripts/ci-build-example.sh CYLWebViewControllerDemo
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "| Demo | Scheme | Build | Warnings |"
+            echo "|:---|:---|:---:|---:|"
+            cat build/summary.md 2>/dev/null || echo "| CYLWebViewControllerDemo | - | ❌ | - |"
+          } >> "$GITHUB_STEP_SUMMARY"

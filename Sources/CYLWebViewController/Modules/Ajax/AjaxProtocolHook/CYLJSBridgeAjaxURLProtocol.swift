@@ -5,20 +5,19 @@
 //  Created by karos li on 2020/6/20.
 //
 
-import CFNetwork
-import CoreFoundation
 import Foundation
-
-private typealias CYLJSBridgeURLResponseGetHTTPResponse = @convention(c) (UnsafeRawPointer) -> UnsafeRawPointer?
 
 private let cylJSBridgeNSURLProtocolKey = "kCYLJSBridgeNSURLProtocolKey"
 private let cylJSBridgeRequestId = "CYLJSBridge-RequestId"
-private let cylJSBridgeUrlRequestIdRegex = "^.*?[&|\\?|%3f]?CYLJSBridge-RequestId[=|%3d](\\d+).*?$"
-private let cylJSBridgeUrlRequestIdPairRegex = "^.*?([&|\\?|%3f]?CYLJSBridge-RequestId[=|%3d]\\d+).*?$"
+// [EN] `(?:&|\?|%3f)` and `(?:=|%3d)` are alternations (the regexes are case-insensitive). The Objective-C code
+//      used the character classes `[&|\?|%3f]` and `[=|%3d]`, which match one character of the set, so the
+//      encoded forms `%3f` / `%3d` were never matched as a whole.
+// [CN] `(?:&|\?|%3f)` 与 `(?:=|%3d)` 是“或”分支（正则不区分大小写）。Objective-C 代码用的是字符集 `[&|\?|%3f]` 与
+//      `[=|%3d]`，只匹配集合中的一个字符，编码后的 `%3f` / `%3d` 从未被整体匹配。
+private let cylJSBridgeUrlRequestIdRegex = "^.*?(?:&|\\?|%3f)?CYLJSBridge-RequestId(?:=|%3d)(\\d+).*?$"
+private let cylJSBridgeUrlRequestIdPairRegex = "^.*?((?:&|\\?|%3f)?CYLJSBridge-RequestId(?:=|%3d)\\d+).*?$"
 private let cylJSBridgeOpenUrlRequestIdRegex = "^.*#%5E%5E%5E%5E(\\d+)%5E%5E%5E%5E$"
 private let cylJSBridgeOpenUrlRequestIdPairRegex = "^.*(#%5E%5E%5E%5E\\d+%5E%5E%5E%5E)$"
-private let cylJSBridgeAjaxRequestHeaderAC = "Access-Control-Request-Headers"
-private let cylJSBridgeAjaxResponseHeaderAC = "Access-Control-Allow-Headers"
 
 /**
  [EN] The URLProtocol of the Ajax protocol hook: it takes the requests that carry a request id, puts the cached
@@ -34,7 +33,6 @@ private let cylJSBridgeAjaxResponseHeaderAC = "Access-Control-Allow-Headers"
 public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
     private var customTask: URLSessionDataTask?
     private var requestId: String?
-    private var requestHTTPMethod: String?
     // [EN] Set once a redirect was reported to the client: every later callback of the cancelled task is dropped.
     //      Read and written only on the session's serial delegate queue.
     // [CN] 向 client 报告重定向后置位：被取消任务之后的所有回调都被丢弃。只在 session 的串行 delegate 队列上读写。
@@ -73,6 +71,9 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
 
     override public func startLoading() {
         guard let mutableReqeust = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest else {
+            // [EN] Every exit must tell the client, or the load in WebKit stays pending forever.
+            // [CN] 每个出口都必须通知 client，否则 WebKit 中的加载会一直挂起。
+            client?.urlProtocol(self, didFailWithError: NSError(domain: NSURLErrorDomain, code: NSURLErrorUnknown, userInfo: nil))
             return
         }
         // [EN] Mark the request we handled, to prevent an endless loop.
@@ -92,7 +93,6 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
         }
 
         self.requestId = requestId
-        self.requestHTTPMethod = mutableReqeust.httpMethod
 
         /**
          [EN] The shared understanding: NSHTTPCookieStorage is the only store Cookies are read from and saved to. The
@@ -181,14 +181,12 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
          http://www.webdav.org/specs/rfc4918.html#http.methods.for.distributed.authoring
          */
 
-        // [EN] Clear the cache.
-        // [EN] Only methods with a body need their body cache cleared.
-        // [CN] 清除缓存
-        // [CN] 针对有 body 的 method，才需要清除 body 缓存
-        let methods = ["POST", "PUT", "DELETE", "PATCH", "LOCK", "PROPFIND", "PROPPATCH", "SEARCH"]
-        if let requestHTTPMethod = requestHTTPMethod, !requestHTTPMethod.isEmpty, methods.contains(requestHTTPMethod) {
-            CYLJSBridgeXMLBodyCacheRequest.deleteRequestBody(requestId)
-        }
+        // [EN] Clear the cache for every method. The Objective-C code cleared it only for eight named methods, while a
+        //      body is attached for every method but GET, so the body of any other method (REPORT, MKCOL, custom
+        //      verbs) stayed in the cache for the life of the process.
+        // [CN] 对所有 method 都清除缓存。Objective-C 代码只对 8 个指定的 method 清除，而除 GET 外的 method 都会附加
+        //      body，其他 method（REPORT、MKCOL、自定义方法）的 body 会在进程生命周期内一直留在缓存中。
+        CYLJSBridgeXMLBodyCacheRequest.deleteRequestBody(requestId)
     }
 
     // MARK: - NSURLSessionDelegate
@@ -203,8 +201,8 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
             return
         }
         if let error = error as NSError?, error.code == NSURLErrorCancelled && error.domain == NSURLErrorDomain {
-            // [CN] 被取消（重定向或 stopLoading），client 已收到通知。
-            // [EN] Cancelled (a redirect or stopLoading): the client was already told.
+            // [CN] 被我们取消（上面已处理重定向，或 stopLoading），不再通知 client。
+            // [EN] Cancelled by us (the redirect was handled above, or stopLoading): don't report it.
             return
         }
         if let error = error {
@@ -338,73 +336,5 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
         }
 
         return content
-    }
-
-    private class func validateRequestId(_ url: String, withRegex regexString: String) -> Bool {
-        let predicate = NSPredicate(format: "SELF MATCHES %@", regexString)
-        return predicate.evaluate(with: url)
-    }
-
-    // MARK: - [EN] Private methods [CN] 私有方法
-
-    private func appendRequestIdToResponseHeader(_ response: URLResponse) -> URLResponse {
-        guard let res = response as? HTTPURLResponse, let url = res.url else {
-            return response
-        }
-        var headers = [String: String]()
-        for (key, value) in res.allHeaderFields {
-            if let key = key as? String, let value = value as? String {
-                headers[key] = value
-            }
-        }
-
-        if let string = headers[cylJSBridgeAjaxResponseHeaderAC] {
-            headers[cylJSBridgeAjaxResponseHeaderAC] = string + "," + cylJSBridgeRequestId
-        } else {
-            headers[cylJSBridgeAjaxResponseHeaderAC] = cylJSBridgeRequestId
-        }
-        headers["Access-Control-Allow-Credentials"] = "true"
-        headers["Access-Control-Allow-Origin"] = "*"
-        headers["Access-Control-Allow-Methods"] = "OPTIONS,GET,POST,PUT,DELETE"
-
-        guard let updateRes = HTTPURLResponse(url: url, statusCode: res.statusCode, httpVersion: getHttpVersion(from: res), headerFields: headers) else {
-            return response
-        }
-        return updateRes
-    }
-
-    private func getHttpVersion(from response: URLResponse) -> String {
-        var version: String?
-        // [EN] Get the implementation of the function CFURLResponseGetHTTPResponse.
-        // [CN] 获取CFURLResponseGetHTTPResponse的函数实现
-        let funName = "CFURLResponseGetHTTPResponse"
-        // [EN] RTLD_DEFAULT is a macro Swift does not import: ((void *) -2).
-        // [CN] RTLD_DEFAULT 是 Swift 不导入的宏：((void *) -2)。
-        let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), funName)
-
-        let theSelector = NSSelectorFromString("_CFURLResponse")
-        if response.responds(to: theSelector), let symbol = symbol {
-            let originURLResponseGetHTTPResponse = unsafeBitCast(symbol, to: CYLJSBridgeURLResponseGetHTTPResponse.self)
-            // [EN] Get the _CFURLResponse of the NSURLResponse.
-            // [CN] 获取NSURLResponse的_CFURLResponse
-            if let cfResponse = response.perform(theSelector)?.takeUnretainedValue() {
-                // [EN] Convert the CFURLResponseRef to a CFHTTPMessageRef.
-                // [CN] 将CFURLResponseRef转化为CFHTTPMessageRef
-                if let messagePointer = originURLResponseGetHTTPResponse(UnsafeRawPointer(Unmanaged.passUnretained(cfResponse).toOpaque())) {
-                    let message = Unmanaged<CFHTTPMessage>.fromOpaque(messagePointer).takeUnretainedValue()
-                    // [EN] Get the version of the http protocol.
-                    // [CN] 获取http协议版本
-                    version = CFHTTPMessageCopyVersion(message).takeRetainedValue() as String
-                }
-            }
-        }
-
-        // [EN] Use a default value when it could not be read.
-        // [CN] 获取失败的话则设置一个默认值
-        guard let result = version, !result.isEmpty else {
-            return "HTTP/1.1"
-        }
-
-        return result
     }
 }
