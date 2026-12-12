@@ -70,6 +70,9 @@ includeBuild(File(cylSearchDir, "android/merged")) {
     dependencySubstitution {
         substitute(module("io.github.chenyilong:cyl-search-view-controller")).using(project(":cylsearch"))
         substitute(module("io.github.chenyilong:cyl-collection-view-classify-menu")).using(project(":classifymenu"))
+        // [EN] The demo's root is CYLTabBarController (docs/instructions/examples.md, rules 1 and 3): its module of the same checkout.
+        // [CN] 演示应用的根是 CYLTabBarController（docs/instructions/examples.md 规则 1、3）：使用同一检出中的模块。
+        substitute(module("io.github.chenyilong:cyl-tab-bar-controller")).using(project(":cyltabbar"))
         // [EN] CollectionViewClassifyMenu and CYLTableViewPlaceHolder name CYLTabBarController's modules by these coordinates.
         // [CN] CollectionViewClassifyMenu 与 CYLTableViewPlaceHolder 通过这两个坐标引用 CYLTabBarController 的模块。
         substitute(module("io.github.chenyilong:cyl-animated-item")).using(project(":cylanimateditem"))

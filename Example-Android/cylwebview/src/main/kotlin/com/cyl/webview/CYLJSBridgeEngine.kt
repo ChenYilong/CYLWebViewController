@@ -153,10 +153,10 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
     /**
      * [EN] Releases what the engine keeps for the page that goes away: the callbacks of its calls that are not answered
      *      yet (their late answers are dropped instead of reaching the next page). Call it when the page is left
-     *      (navigation, reload) and before the web view is destroyed. [CYLWebViewActivity] does, as a cleanup of the page
+     *      (navigation, reload) and before the web view is destroyed. [CYLWebViewContainer] does, as a cleanup of the page
      *      registered with CYLDeallocBlockExecutor; the engine itself has no dependency on that library.
      * [CN] 释放引擎为即将离开的页面保留的内容：其尚未应答的调用回调（迟到的应答会被丢弃，不会到达下一个页面）。在离开页面
-     *      （导航、刷新）时以及销毁 WebView 之前调用。[CYLWebViewActivity] 已调用：它把这一步作为页面的清理动作注册到
+     *      （导航、刷新）时以及销毁 WebView 之前调用。[CYLWebViewContainer] 已调用：它把这一步作为页面的清理动作注册到
      *      CYLDeallocBlockExecutor；引擎自身不依赖该库。
      */
     fun releasePageResources() = dispatcher.releasePageCallbacks()

@@ -75,7 +75,7 @@ class CYLWebViewPageLifecycleTest {
         assertTrue(released.isEmpty())
     }
 
-    /** What CYLWebViewActivity registers: the dispatcher's pending callbacks are released with the page. */
+    /** What CYLWebViewContainer registers: the dispatcher's pending callbacks are released with the page. */
     @Test
     fun theDispatchersPendingCallbacksAreReleasedWithThePage() {
         val scripts = ArrayList<String>()
