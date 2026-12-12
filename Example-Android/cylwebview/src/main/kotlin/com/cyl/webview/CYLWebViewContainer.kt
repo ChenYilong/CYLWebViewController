@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.webkit.PermissionRequest
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -207,6 +208,8 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             override fun onProgressChanged(view: WebView, newProgress: Int) = onLoadProgressChanged(newProgress)
 
             override fun onReceivedTitle(view: WebView, title: String?) = this@CYLWebViewContainer.onReceivedTitle(title)
+
+            override fun onPermissionRequest(request: PermissionRequest) = this@CYLWebViewContainer.onPermissionRequest(request)
         }
         pageContainer.addView(webView, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
@@ -254,12 +257,41 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     }
 
     /**
-     * [EN] Makes the web view of this container. Override it together with [destroyWebView] to take it from
-     *      [CYLWebViewPool] (`CYLWebViewPool.take(context)`; the pool's configuration applies, not [config]).
-     * [CN] 创建本容器的 WebView。与 [destroyWebView] 一起重写即可从 [CYLWebViewPool] 取用
-     *      （`CYLWebViewPool.take(context)`；此时使用复用池的配置，而不是 [config]）。
+     * [EN] Makes the web view of this container: a new one, or one of [CYLWebViewPool] when [usesWebViewPool] is true.
+     * [CN] 创建本容器的 WebView：新建，或在 [usesWebViewPool] 为 true 时取自 [CYLWebViewPool]。
      */
-    protected open fun createWebView(config: CYLJSBridgeConfig): CYLWebView = CYLWebView(context, null, config)
+    protected open fun createWebView(config: CYLJSBridgeConfig): CYLWebView {
+        val pool = CYLWebViewPool.config
+        // [EN] A pooled web view was created with the pool's configuration. The origin rules cannot change afterwards, so
+        //      the pool is used only when they are the same; the Ajax hook switch can, and is set to this container's value.
+        // [CN] 池中的 WebView 是按复用池的配置创建的。来源规则之后无法修改，因此只有规则相同时才使用复用池；
+        //      Ajax hook 开关可以修改，这里设置为本容器的值。
+        if (usesWebViewPool && pool.allowedOriginRules == config.allowedOriginRules && pool.requiresOriginScoping == config.requiresOriginScoping &&
+            pool.ajaxConnectionFactory === config.ajaxConnectionFactory
+        ) {
+            return CYLWebViewPool.take(context).also { it.engine.isAjaxHookEnabled = config.enableAjaxHook }
+        }
+        return CYLWebView(context, null, config)
+    }
+
+    /**
+     * [EN] true: the web view of this container comes from [CYLWebViewPool] and goes back to it in [destroy] (also after
+     *      the render process was lost: the dead one is dropped by the pool, the new one is taken from it). The pool is
+     *      used when [createBridgeConfig] names the same origin rules as `CYLWebViewPool.config`; otherwise a web view
+     *      is made as usual. Default false.
+     * [CN] 为 true 时，本容器的 WebView 取自 [CYLWebViewPool]，并在 [destroy] 时归还（渲染进程丢失后同样如此：失效的那个被复用池丢弃，
+     *      新的仍从池中取）。仅当 [createBridgeConfig] 的来源规则与 `CYLWebViewPool.config` 相同时才使用复用池，否则照常新建。默认 false。
+     */
+    protected open val usesWebViewPool: Boolean get() = false
+
+    /**
+     * [EN] The page asks for the camera, the microphone or another protected resource (`WebChromeClient.onPermissionRequest`).
+     *      Refused by default. Override it to ask the user and call `request.grant(request.resources)`; the app needs the
+     *      Android permission itself.
+     * [CN] 页面请求摄像头、麦克风或其他受保护资源（`WebChromeClient.onPermissionRequest`）。默认拒绝。
+     *      重写它以询问用户并调用 `request.grant(request.resources)`；App 自身需要相应的 Android 权限。
+     */
+    protected open fun onPermissionRequest(request: PermissionRequest) = request.deny()
 
     /**
      * [EN] Ends the web view when the container is destroyed. Override it to give a pooled web view back
@@ -267,6 +299,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      * [CN] 容器销毁时结束 WebView。重写它以归还复用池中的 WebView（`CYLWebViewPool.give(webView)`）。
      */
     protected open fun destroyWebView(webView: CYLWebView) {
+        // [EN] `give` keeps a web view that came from the pool and destroys any other. [CN] `give` 保留取自复用池的 WebView，其余的销毁。
+        if (usesWebViewPool) {
+            CYLWebViewPool.give(webView)
+            return
+        }
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.destroy()
     }

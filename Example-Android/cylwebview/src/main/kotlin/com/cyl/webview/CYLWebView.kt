@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.util.AttributeSet
 import android.os.Build
 import android.webkit.JsPromptResult
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -105,7 +106,20 @@ open class CYLWebViewClient : WebViewClient() {
     }
 }
 
+/**
+ * [EN] The `WebChromeClient` of a [CYLWebView]: answers the sync calls of the page. A page that asks for the camera or
+ *      the microphone (`getUserMedia`) is refused, which is also what the system does without a client; override
+ *      [onPermissionRequest] to ask the user and call `request.grant(request.resources)` (the app then needs the
+ *      Android permission itself, `CAMERA` / `RECORD_AUDIO`). The iOS counterpart is
+ *      `webView(_:requestMediaCapturePermissionFor:initiatedByFrame:type:decisionHandler:)` of the host's `uiDelegate`.
+ * [CN] [CYLWebView] 的 `WebChromeClient`：应答页面的同步调用。页面请求摄像头或麦克风（`getUserMedia`）时一律拒绝，这也是没有 client 时
+ *      系统的做法；重写 [onPermissionRequest] 以询问用户并调用 `request.grant(request.resources)`（App 自身还需要 Android 权限
+ *      `CAMERA` / `RECORD_AUDIO`）。iOS 的对应位置是宿主 `uiDelegate` 的
+ *      `webView(_:requestMediaCapturePermissionFor:initiatedByFrame:type:decisionHandler:)`。
+ */
 open class CYLWebChromeClient : WebChromeClient() {
+    override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+
     override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean {
         if (CYLJSBridgeEngine.engineOf(view)?.handleJsPrompt(url, message, defaultValue, result) == true) return true
         return super.onJsPrompt(view, url, message, defaultValue, result)

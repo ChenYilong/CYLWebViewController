@@ -396,21 +396,11 @@ class CYLExampleEventsFragment : CYLWebViewFragment() {
 
         // [EN] This page takes its web view from the pool (prepared in MainActivity) and gives it back when it closes.
         // [CN] 本页的 WebView 取自复用池（在 MainActivity 中提前创建），页面关闭时归还。
-        override fun createWebView(config: CYLJSBridgeConfig): CYLWebView {
-            val idleBefore = CYLWebViewPool.idleCount
-            return CYLWebViewPool.take(context).also {
-                Log.d("CYLWebViewPool", "take: idleBefore=$idleBefore canGoBack=${it.canGoBack()} modules=${it.engine.moduleRegister.moduleNames()}")
-            }
-        }
-
-        override fun destroyWebView(webView: CYLWebView) {
-            val kept = CYLWebViewPool.give(webView)
-            Log.d("CYLWebViewPool", "give: kept=$kept idle=${CYLWebViewPool.idleCount} modules=${webView.engine.moduleRegister.moduleNames()}")
-        }
+        override val usesWebViewPool: Boolean get() = true
 
         override fun onPageFinished(url: String?) {
             super.onPageFinished(url)
-            webView.post { Log.d("CYLWebViewPool", "page: url=$url canGoBack=${webView.canGoBack()}") }
+            webView.post { Log.d("CYLWebViewPool", "page: url=$url canGoBack=${webView.canGoBack()} idle=${CYLWebViewPool.idleCount}") }
         }
 
         override fun onWebViewCreated(webView: CYLWebView) {
