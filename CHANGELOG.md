@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **[EN]** Android, Flutter, React Native: the web view pool refills itself. A pooled `CYLWebViewContainer`
+  (`usesWebViewPool`, Flutter `useWebViewPool`, React Native `CYLWebViewHost.usesWebViewPool`) that leaves the pool
+  empty makes a spare when the main thread is idle; the app no longer needs `CYLWebViewPool.prepare`. Turn it off with
+  `CYLWebViewPool.refillsWhenIdle = false`.
+- **[CN]** Android、Flutter、React Native：WebView 复用池自行补充。使用复用池的 `CYLWebViewContainer`（`usesWebViewPool`、Flutter
+  `useWebViewPool`、React Native `CYLWebViewHost.usesWebViewPool`）在取用使复用池变空时，会在主线程空闲时补充一个；App 不再需要调用
+  `CYLWebViewPool.prepare`。用 `CYLWebViewPool.refillsWhenIdle = false` 关闭。
 - **[EN]** Android, Flutter, React Native, third pass over the notes (task 21, 2026-12-13; run on an API 35
   emulator).
   - New (Android): `CYLJSBridgeEngine.isAjaxHookEnabled` (run-time switch, from the next page);

@@ -110,7 +110,7 @@
 | Pool timing / 复用池耗时 | first web view of a process 210–302 ms, later 11–25 ms, a prepared one 0–1 ms | `takingAPreparedWebViewIsNotSlowerThanMakingOne` |
 | Main-thread switch / 切回主线程 | no change | `workFromAnotherThreadRunsOnTheMainThreadAndWorkOnTheMainThreadRunsAtOnce` |
 | HTTPDNS entry point / HTTPDNS 接入点 | `CYLJSBridgeAjaxConnectionFactory` (https to an IP address is the app's work, not tested) | `theConnectionFactoryOpensEveryHopAndCookiesKeepThePageUrl`, `withoutAConnectionFactoryAnUnknownHostFails` |
-| Pooled container, preloader / 使用复用池的容器、预加载 | `CYLWebViewContainer.usesWebViewPool`, `CYLWebViewPreloader.preload`, `prerender` / `takePrerenderedWebView`. On WebView 124 a page of another site also got the cached script (the note's "one site" rule was not confirmed) | `aContainerTakesItsWebViewFromThePoolAndGivesItBack`, `aResourceThePreloaderFetchedIsNotFetchedAgainByTheRealPage`, `anEmptyListPreloadsNothing`, `aPrerenderedPageIsHandedOutLoaded` |
+| Pooled container, preloader / 使用复用池的容器、预加载 | `CYLWebViewContainer.usesWebViewPool` (since the review of 2026-12-12 the core refills the pool by itself, `CYLWebViewPool.refillsWhenIdle`, default true: the examples call no `prepare`), `CYLWebViewPreloader.preload`, `prerender` / `takePrerenderedWebView`. On WebView 124 a page of another site also got the cached script (the note's "one site" rule was not confirmed) | `aContainerTakesItsWebViewFromThePoolAndGivesItBack`, `aResourceThePreloaderFetchedIsNotFetchedAgainByTheRealPage`, `anEmptyListPreloadsNothing`, `aPrerenderedPageIsHandedOutLoaded` |
 | Flutter, React Native: pool and lost render process / 复用池与渲染进程丢失 | `useWebViewPool`, `CYLWebViewHost.usesWebViewPool`; defect fixed: modules and callbacks were only on the first web view | both example apps on the emulator: six checks true before and after `kill -9` of the render process; prerender: one page request, the prerendered web view shown (`aContainerShowsThePrerenderedPageWithoutASecondRequest` in the core); content height: 3000, then 4500; `flutter test` 19, `npm test` 11 |
 
 - **[EN]** iOS limits that stay (documented, no code): a hooked and an un-hooked web view on one screen (the
@@ -141,3 +141,31 @@
   - Flutter 与 React Native：本轮已关闭（接入预渲染、内容高度用例，均已在模拟器上运行）。两者的 iOS 侧尚未编写（属于包的范围，见 CrossPlatform.md）。
   - 笔记链接的两个视频（2 步）：未观看；字幕无法下载。
   - 单点登录（1 步）：笔记自身的失败变体需要原登录系统。
+
+## Review of pull request 6: code moved from the examples into the core (2026-12-12) / PR 6 评审：示例代码移入核心
+
+- **[EN]** Owner prompt (verbatim): "review https://github.com/ChenYilong/CYLWebViewController/pull/6 give comment ,
+  move code To core to fix issues by default as many as possible instead of Example". The only work the examples
+  did for the core was the pool warm-up: `CYLWebViewPool.prepare` in three app entry points (Android demo, Flutter
+  and React Native examples). The core now does it: a pooled `CYLWebViewContainer` (and so Flutter's
+  `useWebViewPool` and React Native's `CYLWebViewHost.usesWebViewPool`) that leaves the pool empty makes a spare when
+  the main thread is idle (`CYLWebViewPool.refillsWhenIdle`, default true; `clear()` drops a pending refill). The
+  three `prepare` calls are gone from the examples. Kept opt-in, with the reason:
+  - `usesWebViewPool` stays false: a pooled web view keeps the `settings` (and a module that replaced a built-in one)
+    of its last screen, and its `sessionStorage` is cleared on reuse; on by default this would carry one screen's
+    settings into another without the app knowing.
+  - `cylAllowsPrivateWebKitAPI` stays false: private API stays behind an opt-in switch (AGENTS.md, `code`).
+  - `removesCookiesMissingInWebView` stays NO: with the Ajax hook on, cookies set by intercepted answers exist only in
+    `NSHTTPCookieStorage`.
+  - Android `enableAjaxHook` stays false: native requests run outside WebView's own checks; trusted pages only.
+  Score 70 / 100: TODO (-30): the Android build and unit tests of the change are CI's; the new instrumented test and
+  the three example apps were not run on an emulator in this Linux session.
+- **[CN]** 负责人原话见上。示例替核心做的唯一工作是复用池预热：三个 App 入口（Android demo、Flutter 与 React Native 示例）中的
+  `CYLWebViewPool.prepare`。现在由核心完成：使用复用池的 `CYLWebViewContainer`（因此也包括 Flutter 的 `useWebViewPool` 与 React Native
+  的 `CYLWebViewHost.usesWebViewPool`）在取用使复用池变空时，会在主线程空闲时补充一个（`CYLWebViewPool.refillsWhenIdle`，默认 true；
+  `clear()` 会取消尚未执行的补充）。示例中的三处 `prepare` 已删除。仍保持需手动开启的项及原因：`usesWebViewPool` 默认 false（复用的
+  WebView 保留上一个页面的 `settings` 与替换了内置模块的模块，复用时清空 `sessionStorage`，默认开启会在 App 不知情时把一个页面的设置
+  带到另一个页面）；`cylAllowsPrivateWebKitAPI` 默认 false（私有 API 必须由开关开启，见 AGENTS.md `code`）；
+  `removesCookiesMissingInWebView` 默认 NO（Ajax hook 开启时，被拦截应答设置的 cookie 只存在于 `NSHTTPCookieStorage`）；Android
+  `enableAjaxHook` 默认 false（原生请求不经过 WebView 自身的检查，只用于受信任页面）。评分 70 / 100：TODO（−30）：Android 构建与单元测试
+  由 CI 验证；新的仪器测试与三个示例 App 未在本 Linux 会话中的模拟器上运行。

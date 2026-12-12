@@ -100,6 +100,33 @@ object CYLWebViewPool {
     /** [EN] How many web views wait in the pool. [CN] 池中等待的 WebView 数量。 */
     val idleCount: Int get() = pool?.idleCount ?: 0
 
+    /**
+     * [EN] true (default): when a [CYLWebViewContainer] that uses the pool takes the last idle web view, the core makes
+     *      a new one the next time the main thread is idle, so the next pooled screen opens fast without the app
+     *      calling [prepare]. Set it to false to keep the pool exactly as the app fills it.
+     * [CN] 为 true（默认）时，使用复用池的 [CYLWebViewContainer] 取走最后一个空闲 WebView 后，核心会在主线程下次空闲时再创建一个，
+     *      下一个使用复用池的页面因此无需 App 调用 [prepare] 也能快速打开。设为 false 则复用池只保留 App 自己准备的 WebView。
+     */
+    var refillsWhenIdle: Boolean = true
+
+    // [EN] One refill at a time; [clear] drops a refill that has not run yet.
+    // [CN] 同一时间只安排一次补充；[clear] 会取消尚未执行的补充。
+    private var refillScheduled = false
+    private var generation = 0
+
+    internal fun refillWhenIdle(context: Context) {
+        checkMainThread()
+        if (!refillsWhenIdle || refillScheduled || idleCount > 0) return
+        refillScheduled = true
+        val application = context.applicationContext
+        val scheduledIn = generation
+        Looper.myQueue().addIdleHandler {
+            refillScheduled = false
+            if (refillsWhenIdle && scheduledIn == generation && idleCount == 0) prepare(application, 1)
+            false
+        }
+    }
+
     /** [EN] Creates web views ahead of time until [count] are idle. [CN] 提前创建 WebView，直到有 [count] 个空闲。 */
     fun prepare(context: Context, count: Int = 1) {
         checkMainThread()
@@ -132,6 +159,7 @@ object CYLWebViewPool {
     /** [EN] Destroys the idle web views, for example in `onTrimMemory`. [CN] 销毁空闲的 WebView，例如在 `onTrimMemory` 中。 */
     fun clear() {
         checkMainThread()
+        generation++
         pool?.clear()
     }
 

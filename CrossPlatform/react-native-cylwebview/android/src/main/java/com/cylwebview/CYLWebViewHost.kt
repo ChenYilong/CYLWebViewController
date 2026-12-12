@@ -29,11 +29,11 @@ object CYLWebViewHost {
 
   /**
    * [EN] true: every web view React Native creates afterwards is taken from the core's `CYLWebViewPool` and given back
-   *      when its view is dropped, so a web view the app made ahead of time (`CYLWebViewPool.prepare` in
-   *      `Application.onCreate`) is used. The pool is used only when [config] names the origin rules of
+   *      when its view is dropped; the core keeps a spare web view ready by itself (`CYLWebViewPool.refillsWhenIdle`),
+   *      and `CYLWebViewPool.prepare` in `Application.onCreate` only makes the very first view faster too. The pool is used only when [config] names the origin rules of
    *      `CYLWebViewPool.config`; otherwise a web view is made as usual. Default false.
-   * [CN] 为 true 时，之后 React Native 创建的每个 WebView 都取自核心的 `CYLWebViewPool`，视图被回收时归还，因此会用到 App 提前创建的
-   *      WebView（在 `Application.onCreate` 中调用 `CYLWebViewPool.prepare`）。仅当 [config] 的来源规则与 `CYLWebViewPool.config`
+   * [CN] 为 true 时，之后 React Native 创建的每个 WebView 都取自核心的 `CYLWebViewPool`，视图被回收时归还；核心会自行准备一个备用 WebView
+   *      （`CYLWebViewPool.refillsWhenIdle`），在 `Application.onCreate` 中调用 `CYLWebViewPool.prepare` 只会让第一个视图也更快。仅当 [config] 的来源规则与 `CYLWebViewPool.config`
    *      相同时才使用复用池，否则照常新建。默认 false。
    */
   @JvmStatic

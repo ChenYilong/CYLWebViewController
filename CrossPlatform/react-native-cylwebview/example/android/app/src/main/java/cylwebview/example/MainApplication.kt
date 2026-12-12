@@ -44,13 +44,12 @@ class MainApplication : Application(), ReactApplication {
   override fun onCreate() {
     super.onCreate()
     // [EN] Native modules are registered with each web view the React Native component creates. [CN] React Native 组件每创建一个 WebView，就为其注册原生模块。
-    // [EN] A web view made ahead of time, which the component takes (`CYLWebViewHost.usesWebViewPool`). The log line of
-    //      each web view shows it: idle is 1 after `prepare` and 0 once the component took the web view.
-    // [CN] 提前创建一个 WebView，由组件取用（`CYLWebViewHost.usesWebViewPool`）。每个 WebView 的日志行可以看出这一点：
-    //      `prepare` 之后 idle 为 1，组件取走后为 0。
-    CYLWebViewPool.prepare(this)
+    // [EN] The component takes its web view from the core's pool (`CYLWebViewHost.usesWebViewPool`); the core makes a
+    //      spare by itself when the main thread is idle, so the app calls no `prepare`. The log line of each web view
+    //      shows the pool.
+    // [CN] 组件的 WebView 取自核心的复用池（`CYLWebViewHost.usesWebViewPool`）；核心会在主线程空闲时自行补充一个，
+    //      App 无需调用 `prepare`。每个 WebView 的日志行可以看出复用池的状态。
     CYLWebViewHost.usesWebViewPool = true
-    Log.i("CYLWebViewDemo", "pool prepared: idle=${CYLWebViewPool.idleCount}")
     CYLWebViewHost.onWebViewCreated = { webView ->
       Log.i("CYLWebViewDemo", "web view wired: idle=${CYLWebViewPool.idleCount} webView=${System.identityHashCode(webView)}")
       webView.engine.moduleRegister.registerModule(DemoNativeModule(webView.engine))
