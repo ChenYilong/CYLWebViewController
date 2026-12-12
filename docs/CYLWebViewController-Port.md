@@ -100,8 +100,10 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   `fe51396` (wire names included) plus task 3; the library is task 6; the demo has `XCLocalSwiftPackageReference ".."`,
   the product in its Frameworks phase, and `import CYLWebViewController` in four files. A search found no other `KK`
   names. The `spm` and `demo` jobs passed at `51b9a08`. TODO (−10): a green `spm` / `demo` run at the branch head.
-  Kept on purpose (decision 7): the alias `window.KKJSBridge` and the event `KKJSBridgeReady`; the owner can ask to
-  remove them, which breaks pages written for the upstream library.
+  Kept on purpose (decision 7): the alias `window.KKJSBridge` and the event `KKJSBridgeReady`. Settled 2026-12-12: the
+  owner said to decide by the naming rules ("阅读agent 命名规范 以命名规范为准 解决你的问题", [EN] "read the agent naming
+  rules and settle your questions by them"), and `docs/instructions/code.md` (Naming) says the old global stays as an
+  alias so pages written for KKJSBridge keep working: both aliases stay, and the question is closed.
 - [ ] Task 9 (score 80, added 2026-12-12). Owner prompt (verbatim): "Continue processing the review information in all
   pending pull requests, fix the code, complete the reviews, and respond to comments." [CN] 继续处理所有待处理 PR
   中的评审信息，修复代码，完成评审并回复评论。Rubric: 100 = every open review thread of PR 1 and PR 2 has an answer,
@@ -176,7 +178,9 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   `CYLPlaceholderHUD`). Findings written into the skill: there are no tags, so the install follows `branch: "master"`
   (first written as a pinned `revision:` while `master` had no Swift package; changed after PR 1 and PR 3 merged into
   `master` at `56f41c8`); the siblings need tools 6.1; the web view pool's `_removeAllItems` has no off switch,
-  against the `code` rule on private API. TODO (−15): compile the snippets on a Mac; an off switch for the pool's private API call (`cylClearBackForwardList()` runs unconditionally, while
+  against the `code` rule on private API; the `lifecycle` rule's plan (the core depends on CYLSearch, which coordinates
+  the placeholder library) is noted as not implemented. The KKJSBridge alias question is settled by the naming rule
+  (task 8). TODO (−15): compile the snippets on a Mac; rewrite sections 4.2 and 4.4 once the core depends on CYLSearch; an off switch for the pool's private API call (`cylClearBackForwardList()` runs unconditionally, while
   `docs/FAQ.md` speaks of "the switches that turn the private API off"). None of the four siblings uses
   CYLWebViewController today, so the section on using them together is a design from `docs/Examples.md` and their
   public API, not learned from existing use.
