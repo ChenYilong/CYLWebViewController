@@ -18,7 +18,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.Fragment
 import com.cyl.classifymenu.CYLIndexPath
@@ -215,7 +214,9 @@ class CYLExampleDemosFragment : Fragment() {
             }
             reloadMenuData()
         }
-        return ScrollView(context).apply { addView(list, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        // [EN] The list is the page: it fills the tab and scrolls by itself, so its background is the page's background.
+        // [CN] 列表即页面：铺满整个标签页并自行滚动，列表的背景就是页面的背景。
+        return list.apply { isScrollEnabled = true }
     }
 }
 
@@ -348,6 +349,8 @@ class CYLExampleAboutFragment : Fragment() {
                 CYLTag("platform android").apply { subtitle = "The platform id the demo module reports (deviceInfo)" },
             ) + origins.map { CYLTag("origin $it").apply { subtitle = "allowedOriginRules: pages of this origin get the bridge" } })
         }
-        return ScrollView(context).apply { addView(list, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        // [EN] The list is the page: it fills the tab and scrolls by itself, so its background is the page's background.
+        // [CN] 列表即页面：铺满整个标签页并自行滚动，列表的背景就是页面的背景。
+        return list.apply { isScrollEnabled = true }
     }
 }
