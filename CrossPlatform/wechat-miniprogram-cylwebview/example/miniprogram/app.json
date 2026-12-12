@@ -1,6 +1,8 @@
 {
   "pages": [
-    "pages/index/index"
+    "pages/address/index",
+    "pages/index/index",
+    "pages/error/index"
   ],
   "window": {
     "navigationBarTitleText": "CYLWebViewController"

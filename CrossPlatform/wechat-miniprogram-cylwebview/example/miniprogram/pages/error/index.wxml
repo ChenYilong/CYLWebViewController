@@ -1,0 +1,7 @@
+<!-- [EN] CYLTableViewPlaceHolder's placeholder with Retry, inside its pull to refresh: a pull retries too.
+     [CN] CYLTableViewPlaceHolder 带“重试”的占位页，放在其下拉刷新之内：下拉同样会重试。 -->
+<view style="height: 100vh">
+  <cyl-refresh footer="none" bind:refresh="onRetry">
+    <cyl-placeholder components="{{components}}" bind:action="onAction" />
+  </cyl-refresh>
+</view>

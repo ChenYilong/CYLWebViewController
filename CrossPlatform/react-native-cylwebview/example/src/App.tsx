@@ -6,15 +6,24 @@
  * [CN] React Native 示例：加载各平台共用的演示页面（Example-Shared/web/index.html，由 android/app/build.gradle 打包进 App 的 assets），
  *      并实现页面自检所用的 "demo" 模块。echo、sendEvent、report 是 JavaScript 方法；deviceInfo 是原生方法
  *      （android/.../MainApplication.kt），因为页面用 syncCall 调用它，而只有原生方法才能应答同步调用。
+ *      The address field above the page is the native one of the core's container (CYLSearch's CYLSearchBarView), so there
+ *      is no JavaScript text field. The self-check results are a CollectionViewClassifyMenu tag list below the page
+ *      (src/checkList.ts; docs/instructions/examples.md, rule 14).
+ * [CN] 网页上方的地址栏是核心容器的原生地址栏（CYLSearch 的 CYLSearchBarView），因此没有 JavaScript 输入框。自检结果以
+ *      CollectionViewClassifyMenu 标签列表显示在网页下方（src/checkList.ts；docs/instructions/examples.md 规则 14）。
  */
 import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CylTagListView } from 'cyl-collection-view-classify-menu-react-native';
 import { CYLJSBridgeModuleRegister, CYLWebView, type CYLWebViewHandle } from 'cyl-web-view-controller-react-native';
+import { cylCheckListConfiguration } from './checkList';
 
 export default function App() {
   const webView = useRef<CYLWebViewHandle>(null);
   const [status, setStatus] = useState('waiting for the bridge…');
+  const [report, setReport] = useState<Record<string, unknown> | null>(null);
+  const [checkListHeight, setCheckListHeight] = useState(1);
 
   const moduleRegister = useMemo(() => {
     const register = new CYLJSBridgeModuleRegister();
@@ -28,6 +37,7 @@ export default function App() {
       report: (params) => {
         console.log('CYLWebViewDemo report ' + JSON.stringify(params));
         setStatus('report ' + JSON.stringify(params));
+        setReport(params);
       },
     });
     return register;
@@ -42,7 +52,26 @@ export default function App() {
         url="file:///android_asset/web/index.html"
         moduleRegister={moduleRegister}
         onBridgeReady={() => setStatus('bridge ready')}
+        // [EN] What the native container reports; also in the log. [CN] 原生容器报告的内容；同时写入日志。
+        onAddressChange={(address) => console.log('CYLWebViewDemo address ' + address)}
+        onLoadStateChange={(state) => {
+          if (state.state === 'progress') {
+            return;
+          }
+          console.log('CYLWebViewDemo load ' + state.state + ' ' + state.url + ' ' + (state.description ?? ''));
+          // [EN] A new page: the results of the page before it go away. [CN] 新页面：上一个页面的结果不再显示。
+          if (state.state === 'started') {
+            setReport(null);
+          }
+        }}
       />
+      {report ? (
+        <CylTagListView
+          style={{ height: checkListHeight }}
+          configuration={cylCheckListConfiguration(report)}
+          onContentHeightChange={setCheckListHeight}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

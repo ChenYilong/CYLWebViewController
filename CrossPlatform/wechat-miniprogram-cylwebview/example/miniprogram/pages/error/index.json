@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "CYLWebViewController",
+  "disableScroll": true,
+  "usingComponents": {
+    "cyl-placeholder": "cyl-placeholder-miniprogram/cyl-placeholder/index",
+    "cyl-refresh": "cyl-placeholder-miniprogram/cyl-refresh/index"
+  }
+}

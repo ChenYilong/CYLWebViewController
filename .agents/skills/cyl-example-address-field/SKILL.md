@@ -1,11 +1,11 @@
 ---
 name: cyl-example-address-field
-description: "Use when an example, a demo or a container of CYLWebViewController shows or changes the URL address field or the self-check list, on any platform: the field is CYLSearch's CYLSearchBarView (URL style, added in CYLSearch when missing), the check list is a CollectionViewClassifyMenu tag list."
+description: "Use when an example, a demo or a container of CYLWebViewController shows or changes the URL address field or the self-check list, or any other input box or tag, on any platform: every input box is CYLSearch's CYLSearchBarView (URL style, added in CYLSearch when missing), the check list and every other tag is a CollectionViewClassifyMenu tag list."
 ---
 
 # URL address field and check list
 
-Full rule: [docs/instructions/examples.md](../../../docs/instructions/examples.md), rules 10 to 14 (tag: `examples`).
+Full rule: [docs/instructions/examples.md](../../../docs/instructions/examples.md), rules 10 to 17 (tag: `examples`).
 
 ## Steps
 
@@ -20,4 +20,8 @@ Full rule: [docs/instructions/examples.md](../../../docs/instructions/examples.m
    change the page for it.
 6. Verify on an emulator: type an address with real input, press Go, see the page load (`scripts/origin-test-server.js`
    prints each load); navigate and go Back, the text follows. Then take the screenshots of rule 8 and update the status table.
-7. iOS is the Mac session's: leave its rows TODO and tell it.
+7. Any other input box is also CYLSearch's field and any other tag is also a CollectionViewClassifyMenu tag (rules 15 and
+   16). Before the commit, search the example and container sources for platform text fields and chips (`EditText`,
+   `TextField`, `TextInput`, `<input>` in a Mini Program page, `Chip`); replace each hit or record it as a TODO row that
+   names the missing library part. The shared web page's own `<input>` is page content (rule 17).
+8. iOS is the Mac session's: leave its rows TODO and tell it.

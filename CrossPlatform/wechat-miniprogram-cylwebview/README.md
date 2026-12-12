@@ -1,12 +1,13 @@
 # cyl-web-view-controller-miniprogram
 
-CYLWebViewController for WeChat Mini Program: `cyl-web-view`, a `web-view` component with a JSBridge engine, and
+CYLWebViewController for WeChat Mini Program: `cyl-web-view`, a `web-view` component with a JSBridge engine,
+`cyl-web-address-bar`, the address field for a page before it, and
 `h5/CYLJSBridgeMiniProgram.js`, the transport file for the page. The page uses the same `window.CYLJSBridge` (alias
 `window.CYLJSBridge`) as on iOS and Android; the Mini Program side has the same modules and the same dispatcher
 behaviour as the Android library. The bridge is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge)
 (karosLi, MIT, see [LICENSE](LICENSE)). Decisions and the feature table: [docs/CrossPlatform.md](../../docs/CrossPlatform.md).
 
-**[CN]** CYLWebViewController 的微信小程序包：`cyl-web-view`（带 JSBridge 引擎的 `web-view` 组件）与页面端传输文件
+**[CN]** CYLWebViewController 的微信小程序包：`cyl-web-view`（带 JSBridge 引擎的 `web-view` 组件）、`cyl-web-address-bar`（放在前一页面的地址栏）与页面端传输文件
 `h5/CYLJSBridgeMiniProgram.js`。页面使用与 iOS、Android 相同的 `window.CYLJSBridge`（旧别名 `window.KKJSBridge`）；小程序端的模块与分发器行为
 与 Android 库一致。桥移植自 KKJSBridge（karosLi，MIT，见 LICENSE）。决策与功能表见 docs/CrossPlatform.md。
 
@@ -39,8 +40,10 @@ into events either: the fragment is part of the address until the page file has 
 ## Status / 状态
 
 - **[EN]** Run: `npm test` (node --test; the dispatcher, the hash encoding in both directions, the component's logic
-  with WeChat stubbed, and the whole loop with the real bridge script in a fake page).
-  **[CN]** 已运行：`npm test`（分发器、双向 hash 编解码、以桩替代微信的组件逻辑、在模拟页面中用真实桥接脚本跑通的完整回路）。
+  with WeChat stubbed, the whole loop with the real bridge script in a fake page, the address rules, the history, the
+  address field with a stand-in for `cyl-search-bar`, and the example's pages with WeChat stubbed).
+  **[CN]** 已运行：`npm test`（分发器、双向 hash 编解码、以桩替代微信的组件逻辑、在模拟页面中用真实桥接脚本跑通的完整回路、
+  地址规则、历史、以替身代替 `cyl-search-bar` 的地址栏，以及以桩替代微信的示例页面）。
 - **[EN]** Not run: anything in WeChat. A `web-view` needs a Mini Program with a non-tourist AppID (the WeChat
   documentation, quoted from memory and not re-read for this change, also excludes personal accounts) and a configured business domain; the example has the placeholder
   AppID `touristappid`. So the behaviour of WeChat that the design depends on is unverified: see "Unverified".
@@ -65,7 +68,7 @@ into events either: the fragment is part of the address until the page file has 
 | Script injection | None. The page loads the JSSDK, the page file and the bridge script itself (below). A page you do not own cannot get the bridge. | 不支持。页面自己加载 JSSDK、页面端文件与桥接脚本（见下）。非自有页面无法获得桥。 |
 | Bridge ready | `bridgeready` / `engine.isBridgeReady` mean "the first queue of the shown page arrived", not "the page has loaded". Once per page: when `bindload` reports another page, the next queue fires `bridgeready` again. | `bridgeready` / `engine.isBridgeReady` 的含义是“当前页面的第一批消息已到达”，而不是“页面已加载”。每个页面一次：`bindload` 报告另一个页面后，下一批消息会再次触发 `bridgeready`。 |
 | Failures | A call with a callback for an unknown module or method, or whose method throws, is answered with `{error: "moduleNotFound" \| "methodNotFound" \| "failed", message}` (docs/CrossPlatform.md, "Failures"), when an answer can reach the page at all. | 带回调的调用若模块或方法不存在、或方法抛出异常，会以 `{error: "moduleNotFound" \| "methodNotFound" \| "failed", message}` 应答（前提是应答还能到达页面）。 |
-| Layout | A `web-view` fills its page and covers every other component. | `web-view` 铺满页面并覆盖其他所有组件。 |
+| Layout | A `web-view` fills its page and covers every other component. So the address field, a progress HUD, an error page, pull to refresh and the check list cannot be on the page of the `cyl-web-view`: see "Address field, error page, check list". | `web-view` 铺满页面并覆盖其他所有组件。因此地址栏、进度 HUD、错误页、下拉刷新与检查列表都不能放在 `cyl-web-view` 所在页面：见“地址栏、错误页、检查列表”。 |
 | Not included | Ajax hook, Cookie sync, web view pool: not applicable (docs/CrossPlatform.md). | 不包含 Ajax hook、Cookie 同步、WebView 池：不适用。 |
 
 ## Unverified / 未验证
@@ -94,6 +97,29 @@ into events either: the fragment is part of the address until the page file has 
    the bridge script adds its `CYLJSBridgeMessage` handler to that object; the fake page of the tests has no `webkit`.
    **[CN]** iOS 微信用 WKWebView 显示页面，其中存在真实的 `window.webkit.messageHandlers`。桥接脚本的垫片要把 `CYLJSBridgeMessage`
    加到该对象上；测试中的模拟页面没有 `webkit`。
+
+7. **[EN]** The order of `bindmessage`, the `onUnload` of the page of the web-view and the `onShow` of the page before it
+   when the user goes back. The example does not depend on it: the report goes to an object of the app, and the
+   address page reads it in `onShow` and also listens for a later arrival. **[CN]** 用户后退时 `bindmessage`、web-view 所在页面的 `onUnload`
+   与前一页面的 `onShow` 之间的先后顺序。示例不依赖该顺序：report 交给应用级对象，地址页面在 `onShow` 中读取，并监听之后才到达的情况。
+8. **[EN]** `binderror` fires for a page that cannot be loaded. Which field of its `detail` names the address is not
+   known here (the example takes `url`, `fullUrl` or `src`, whichever is there, else the address it was given). What counts as a failure (an HTTP error status, a domain that is not a business domain)
+   is WeChat's decision. **[CN]** 页面无法加载时触发 `binderror`。其 `detail` 中哪个字段是地址，这里无从确认（示例依次取 `url`、`fullUrl`、`src` 中存在的一个，都没有时使用传入的地址）。
+   哪些情况算失败（HTTP 错误状态、非业务域名）由微信决定。
+9. **[EN]** The libraries' components in WeChat: `cyl-search-bar`, `cyl-tag-list`, `cyl-placeholder` and `cyl-refresh` at
+   the pinned commits were not rendered here. CYLSearchViewController at its pinned commit names older commits of its two
+   sub-dependencies than the ones pinned here; every component path and `require` resolves (a test), nothing more is known.
+   Whether a tag keeps the green and red of the check images is not known either. CYLDeallocBlockExecutor's files at the
+   pinned commit use object spread (`withLifecycle`) and `WeakRef` (`deref()`), and CollectionViewClassifyMenu's `makeTag` uses
+   object spread; whether the DevTools compile and the base library in use accept them was not seen here. **[CN]** 各库的组件在微信中的表现：固定提交下的
+   `cyl-search-bar`、`cyl-tag-list`、`cyl-placeholder` 与 `cyl-refresh` 未在此渲染过。CYLSearchViewController 在其固定提交中所指的两个子依赖的提交
+   比这里固定的更早；全部组件路径与 `require` 均可解析（有测试），除此之外一无所知。标签是否保留检查图标的红绿颜色也未知。
+   固定提交下 CYLDeallocBlockExecutor 的文件使用了对象展开（`withLifecycle`）与 `WeakRef`（`deref()`），CollectionViewClassifyMenu 的 `makeTag` 也使用对象展开；
+   开发者工具的编译与所用基础库是否接受它们，这里未见到。
+10. **[EN]** A Mini Program that uses only `cyl-web-view` and does not install CYLSearchViewController: whether DevTools
+    accepts the package's unused `cyl-web-address-bar`, whose `usingComponents` path then does not resolve.
+    **[CN]** 只使用 `cyl-web-view` 且未安装 CYLSearchViewController 的小程序：开发者工具是否接受本包中未被使用的 `cyl-web-address-bar`
+    （此时其 `usingComponents` 路径无法解析）。
 
 ## Use / 使用
 
@@ -145,28 +171,111 @@ from the page there. **[CN]** `CYLJSBridge.js` 不在本包内。它是 `scripts
 `Example-Android/cylwebview/src/main/assets/cylwebview/CYLJSBridge.js` 的一份拷贝。在自行注入桥的 WebView（Android、HarmonyOS、Flutter、React Native）中，
 `CYLJSBridgeMiniProgram.js` 什么都不做，但那里不要再由页面加载 `CYLJSBridge.js`。
 
+## Address field, error page, check list / 地址栏、错误页、检查列表
+
+**[EN]** Written on 2026-12-12, not run in WeChat (see "Status"). On Android the address field, the progress HUD, the error
+page and pull to refresh sit around the web view on one screen ([docs/Lifecycle.md](../../docs/Lifecycle.md)). A `web-view`
+fills its page, so on a Mini Program each part is where it can be:
+
+**[CN]** 写于 2026-12-12，未在微信中运行（见“状态”）。在 Android 上，地址栏、进度 HUD、错误页与下拉刷新都围绕 WebView 位于同一屏
+（见 docs/Lifecycle.md）。`web-view` 铺满所在页面，因此在小程序上各部分只能放在它们可以存在的位置：
+
+| Part / 部分 | On the page of the web-view / 与 web-view 同页 | Where it is / 实际位置 |
+|:---|:---|:---|
+| Address field / 地址栏 | No / 不能 | A page before it: `cyl-web-address-bar` of this package, which is CYLSearchViewController's `cyl-search-bar`. / 前一个页面：本包的 `cyl-web-address-bar`，即 CYLSearchViewController 的 `cyl-search-bar`。 |
+| Progress HUD / 进度 HUD | No / 不能 | Nowhere. A `web-view` reports no start and no progress, only `bindload` when the page is there; a HUD on another page would show nothing true. / 不提供。`web-view` 不报告开始与进度，只在页面就绪时触发 `bindload`；放在其他页面的 HUD 显示不了任何真实信息。 |
+| Error page / 错误页 | No / 不能 | `bind:error` (`binderror`) of `cyl-web-view`: the app replaces the page (`wx.redirectTo`) with a page that holds CYLTableViewPlaceHolder's `cyl-placeholder` and its Retry button. / `cyl-web-view` 的 `bind:error`（`binderror`）：应用用 `wx.redirectTo` 把页面替换为含 CYLTableViewPlaceHolder 的 `cyl-placeholder` 及其“重试”按钮的页面。 |
+| Pull to refresh / 下拉刷新 | No / 不能 | Not for the web page. The example has CYLTableViewPlaceHolder's `cyl-refresh` on the error page only: a pull retries. / 网页本身无法下拉刷新。示例只在错误页使用 CYLTableViewPlaceHolder 的 `cyl-refresh`：下拉即重试。 |
+| Check list / 检查列表 | No / 不能 | The address page, after the user came back: the `report` arrives through `bindmessage` when the page of the web-view is left (see "Limits"); CollectionViewClassifyMenu's `cyl-tag-list` shows it. / 用户返回后的地址页面：`report` 在离开 web-view 所在页面时经 `bindmessage` 到达（见“限制”），由 CollectionViewClassifyMenu 的 `cyl-tag-list` 显示。 |
+| Page lifecycle / 页面生命周期 | Yes (code only) / 可以（仅代码） | CYLDeallocBlockExecutor's `withLifecycle` around `Page({...})`: the teardown blocks a page registered run in its `onUnload`. / 用 CYLDeallocBlockExecutor 的 `withLifecycle` 包装 `Page({...})`：页面注册的销毁回调在其 `onUnload` 中执行。 |
+
+```json
+{ "usingComponents": { "cyl-web-address-bar": "cyl-web-view-controller-miniprogram/cyl-web-address-bar/index" } }
+```
+
+```html
+<cyl-web-address-bar address="{{address}}" placeholder="Enter an address" bind:go="onGo" />
+```
+
+```js
+const { CYLWebAddressHistory, cylAddressForInput, cylAddressOfPage } = require('cyl-web-view-controller-miniprogram')
+// onGo(event): event.detail.url is the text as an address; open the page of the cyl-web-view with it.
+```
+
+| | [EN] | [CN] |
+|:---|:---|:---|
+| `cyl-web-address-bar` | Properties `address` (the text: the address of the page that is shown), `placeholder`. Event `go`, `detail.url`: Go (the return key) or the search button, the text as an address; nothing for an empty text. Cancel puts `address` back. | 属性 `address`（文本：当前页面的地址）、`placeholder`。事件 `go`，`detail.url`：按下“前往”（回车键）或搜索按钮，文本按地址规则处理；空文本不触发。点击取消恢复 `address`。 |
+| `cylAddressForInput(text)` | A text without a scheme gets one: http for `localhost`, `127.0.0.1`, `10.0.2.2`; https otherwise (the rule of the Android core). | 给没有协议的文本补上协议：`localhost`、`127.0.0.1`、`10.0.2.2` 用 http，其余用 https（与 Android 核心规则相同）。 |
+| `cylAddressOfPage(src)` | The address in `bind:load`'s `detail.src` without the bridge's messages. | `bind:load` 的 `detail.src` 中去掉桥消息后的地址。 |
+| `CYLWebAddressHistory(cache)` | `add(text)`, `addresses()` (newest first, no duplicates), `remove(address)`, `clear()`. `cache` has the four methods of CYLSearch's `CYLSearchSuggestionCache` (for example `CYLSearchResources.suggestionCache(policy, name)`); without one the history stays in memory. | `add(text)`、`addresses()`（最新在前，不重复）、`remove(address)`、`clear()`。`cache` 具有 CYLSearch 的 `CYLSearchSuggestionCache` 的四个方法（例如 `CYLSearchResources.suggestionCache(policy, name)`）；不传则只保存在内存中。 |
+
+**[EN]** What the field cannot do (rule 11 of [docs/instructions/examples.md](../../docs/instructions/examples.md)): a URL
+keyboard and select-all on focus (`cyl-search-bar` passes no keyboard type and no selection to its `input`, and, from memory
+of the WeChat documentation, `input` has no URL type); a loading state with a way to stop; following the page while it is
+shown (the field is on another page: it shows the last address `bind:load` reported once the user is back). The list with
+the API behind each item is in [docs/Lifecycle.md](../../docs/Lifecycle.md), "Mini Program".
+
+**[CN]** 该输入框做不到的各项（docs/instructions/examples.md 规则 11）：URL 键盘与获得焦点时全选（`cyl-search-bar` 不向其 `input`
+传递键盘类型与选区；且凭对微信文档的记忆，`input` 没有 URL 类型）；带停止按钮的加载状态；页面显示期间跟随页面
+（输入框在另一个页面：用户返回后才显示 `bind:load` 最后报告的地址）。各项对应的 API 见 docs/Lifecycle.md 的“Mini Program”一节。
+
+### Dependencies / 依赖
+
+**[EN]** `cyl-web-view` needs no other package. `cyl-web-address-bar` needs `cyl-search-view-controller-miniprogram`
+(an optional peer dependency) with its own two sub-dependencies. None of them is on the npm registry, so they are taken
+by commit, with the mechanism of CYLSearchViewController's own mini program package: the commit keys in `package.json`
+and a script that makes a sparse, shallow checkout of each commit and copies the folders into `miniprogram_npm/`
+(`example/scripts/cyl_install_components.js`; `example/vendor/` and `miniprogram_npm/` are git-ignored).
+
+**[CN]** `cyl-web-view` 不需要其他包。`cyl-web-address-bar` 需要 `cyl-search-view-controller-miniprogram`（可选的 peer 依赖）及其两个子依赖。
+它们都不在 npm 上，因此按提交获取，机制与 CYLSearchViewController 自己的小程序包相同：`package.json` 中的提交键，加上一个脚本，
+对每个提交做稀疏、浅检出并把目录复制到 `miniprogram_npm/`（`example/scripts/cyl_install_components.js`；`example/vendor/` 与 `miniprogram_npm/` 被 git 忽略）。
+
+| Key in `package.json` | Repository, folder | Installed as (`miniprogram_npm/`) | Used for / 用途 |
+|:---|:---|:---|:---|
+| `cylSearchViewControllerCommit` | CYLSearchViewController, `CrossPlatform/wechat-miniprogram-cylsearch/src` | `cyl-search-view-controller-miniprogram` | `cyl-search-bar` (the address field / 地址栏), the suggestion cache (the history / 历史) |
+| `cylTableViewPlaceHolderCommit` | CYLTableViewPlaceHolder, `CrossPlatform/wechat-miniprogram-cylplaceholder/src` | `cyl-placeholder-miniprogram` | `cyl-placeholder`, `cyl-refresh` (the error page / 错误页); `cyl-search` names this folder |
+| `collectionViewClassifyMenuCommit` | CollectionViewClassifyMenu, `CrossPlatform/wechat-miniprogram/packages/cyl-tag-list-miniprogram/miniprogram_dist` | `cyl-tag-list-miniprogram` | `cyl-tag-list` (the history and the check list / 历史与检查列表); `cyl-search-bar` names this folder |
+| `cylDeallocBlockExecutorCommit` | CYLDeallocBlockExecutor, `MiniProgram` | `cyl-dealloc-block-executor-miniprogram` | `withLifecycle` (the example's pages / 示例页面) |
+
 ## Example / 示例
 
-`example/` is a Mini Program with one page that shows the shared demo page (`Example-Shared/web/index.html`) and the
-`demo` module (`echo`, `deviceInfo`, `sendEvent`, `report`). It was not run. To run it:
+`example/` is a Mini Program with three pages. `pages/address` (the first page): the address field, the history of
+addresses as a tag list, and, after the return from the next page, the self-check results as a tag list (one tag per
+check, the state in its image and in its subtitle, which a long press shows). `pages/index`: the `cyl-web-view` with the
+address it was given (the shared demo page, `Example-Shared/web/index.html`, by default) and the `demo` module (`echo`,
+`deviceInfo`, `sendEvent`, `report`). `pages/error`: shown in its place when the page cannot be loaded, with Retry.
+It was not run: a `web-view` needs a real AppID and a business domain (see "Status"). To run it:
 
 1. Host `Example-Shared/web/index.html` with the three script tags above added before its own script, next to the two
    script files, on an HTTPS domain; add the domain to the business domains of your Mini Program.
 2. Put your AppID in `example/project.config.json` and the page's address in `CYL_DEMO_URL`
-   (`example/miniprogram/pages/index/index.js`).
-3. `cd example && npm run install-components`, then import `example/` in WeChat DevTools.
-4. Open the page, then share it from the "..." menu: the queued calls run, and `call` and `event` should turn to PASS.
-   `syncCall` is expected to FAIL (see Limits). The `report` appears in the console after the next share or on leaving.
+   (`example/miniprogram/utils/cyl_demo_url.js`).
+3. `cd example && npm run install-components` (it fetches the four libraries from GitHub at the pinned commits), then
+   import `example/` in WeChat DevTools.
+4. On the first page press Go (or the search button): the page of the web-view opens. Share it from the "..." menu:
+   the queued calls run, and `call` and `event` should turn to PASS. `syncCall` is expected to FAIL (see Limits).
+5. Go back: the `report` arrives (it is also in the console), and the first page should show the check list, with a red
+   tag for `syncCall`. An address that cannot be loaded should show the error page instead; Retry opens it again.
 
-**[CN]** `example/` 是只有一个页面的小程序，展示共用演示页面并实现 `demo` 模块。未运行过。运行方法：1. 把
+**[CN]** `example/` 是有三个页面的小程序。`pages/address`（首页）：地址栏、以标签列表显示的地址历史，以及从下一页返回后以标签列表显示的自检结果
+（每项检查一个标签，状态体现在图标与副标题上，长按显示副标题）。`pages/index`：`cyl-web-view`，显示传入的地址（默认是共用演示页面），并实现 `demo` 模块。
+`pages/error`：页面无法加载时取代它，带“重试”。未运行过：`web-view` 需要真实的 AppID 与业务域名（见“状态”）。运行方法：1. 把
 `Example-Shared/web/index.html`（在其脚本之前加入上面三个 script 标签）与两个脚本文件一起托管在 HTTPS 域名下，并把该域名加入小程序的业务域名；
-2. 在 `example/project.config.json` 中填入你的 AppID，在 `CYL_DEMO_URL` 中填入页面地址；3. `cd example && npm run install-components`，
-再用微信开发者工具导入 `example/`；4. 打开页面后从“...”菜单分享：排队的调用被执行，`call` 与 `event` 应变为 PASS；`syncCall` 预期为 FAIL（见“限制”）；
-`report` 在下一次分享或离开页面后出现在 console 中。
+2. 在 `example/project.config.json` 中填入你的 AppID，在 `CYL_DEMO_URL` 中填入页面地址；3. `cd example && npm run install-components`（会从 GitHub 按固定提交获取四个库），
+再用微信开发者工具导入 `example/`；4. 在首页按“前往”（或搜索按钮）打开 web-view 所在页面，从“...”菜单分享：排队的调用被执行，`call` 与 `event` 应变为 PASS；
+`syncCall` 预期为 FAIL（见“限制”）；5. 后退：`report` 到达（console 中也有），首页应显示检查列表，其中 `syncCall` 为红色标签。
+无法加载的地址应显示错误页；点击“重试”会再次打开。
 
 ## Tests / 测试
 
 `npm test` (Node 18+, no dependencies). `test/cyl_end_to_end.test.js` reads the synced bridge script from
-`Example-Android/`, so it runs inside this repository.
+`Example-Android/`, so it runs inside this repository. Four tests of `test/cyl_example_pages.test.js` need the libraries
+in `example/miniprogram/miniprogram_npm` (`npm run install-components` in `example/`) and are skipped without them: they
+check that every component path and `require` the pages reach resolves, and run the three pages with `Page()` and `wx`
+replaced by stubs and the libraries' real JavaScript. No test renders a template or creates a component of a library.
 
 **[CN]** `npm test`（Node 18+，无依赖）。`test/cyl_end_to_end.test.js` 读取 `Example-Android/` 中同步的桥接脚本，因此需在本仓库内运行。
+`test/cyl_example_pages.test.js` 中有四个测试需要 `example/miniprogram/miniprogram_npm` 中已安装各库（在 `example/` 中执行 `npm run install-components`），
+未安装时跳过：它们检查页面所涉及的全部组件路径与 `require` 均可解析，并以桩替换 `Page()` 与 `wx`、使用各库真实的 JavaScript 运行三个页面。
+没有任何测试渲染模板或创建各库的组件。

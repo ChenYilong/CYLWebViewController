@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "CYLWebViewController",
+  "usingComponents": {
+    "cyl-web-address-bar": "cyl-web-view-controller-miniprogram/cyl-web-address-bar/index",
+    "cyl-tag-list": "cyl-tag-list-miniprogram/cyl-tag-list/cyl-tag-list"
+  }
+}
