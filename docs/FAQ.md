@@ -110,6 +110,9 @@ override func viewDidDisappear(_ animated: Bool) {
     CYLJSBridgeConfig.resumeAjaxHookInterception()
 }
 ```
+- **[EN]** Android: `CYLJSBridgeEngine.isAjaxHookEnabled` turns the native Ajax module on and off while the app
+  runs; the change holds from the next page.
+- **[CN]** Android：`CYLJSBridgeEngine.isAjaxHookEnabled` 可在运行期间开关原生 Ajax 模块，自下一个页面起生效。
 
 ## Synchronous calls / 同步调用
 
@@ -229,6 +232,11 @@ override func viewDidDisappear(_ animated: Bool) {
   `CookieManager` and flushes them to disk.
 - **[CN]** Android 与 HarmonyOS 中 App 与 WebView 共用一个 cookie 存储（`CookieManager`、`WebCookieManager`），无需同步。
   Android 原生 `ajax` 模块把收到的 cookie 写入 `CookieManager` 并立即落盘。
+- **[EN]** Android: a cookie received by a native request is on disk at once (`CookieManager.flush()`): it survived
+  a killed process, and a cookie that was not flushed did not (`scripts/android-cookie-restart-test.sh`; a device
+  reboot was not tried).
+- **[CN]** Android：原生请求收到的 Cookie 立即落盘（`CookieManager.flush()`）：进程被杀死后仍然存在，而未 flush 的 Cookie 丢失
+  （`scripts/android-cookie-restart-test.sh`；未试过设备重启）。
 
 ## Single sign-on pages / 单点登录页面
 
@@ -293,6 +301,11 @@ override func viewDidDisappear(_ animated: Bool) {
   只被读取、从未被设置），并在真实 delegate 未实现该回调时重新加载页面。测试：不在屏幕上的 WebView 的进程在进入后台与
   回到前台的通知之间结束，WebView 再次显示时页面已恢复；在复用池中等待时失去进程的 WebView 不会被发放。测试无法做到的是
   让系统自己结束被挂起 App 的进程；测试用 SIGKILL 结束它。
+- **[EN]** Flutter and React Native (Android): after a lost render process the container makes a new web view and
+  the package puts its modules and callbacks on it again (before 2026-12-13 they stayed on the first web view, so
+  the recovered page could not reach them). Run on an emulator with a killed render process.
+- **[CN]** Flutter 与 React Native（Android）：渲染进程丢失后容器新建 WebView，包会把自己的模块与回调重新放到新 WebView 上
+  （2026-12-13 之前它们只在第一个 WebView 上，恢复后的页面调不到）。已在模拟器上杀死渲染进程运行。
 
 ## Content height / 内容高度
 
@@ -363,6 +376,22 @@ override func viewDidDisappear(_ animated: Bool) {
     数值只代表这台机器；差距的量级即启动 WebContent 进程的开销。
   - `Cache-Control`：带 `max-age` 的资源不会再次请求，App 也就无从拦截；带 `no-cache` 的资源每次都会请求（重新校验）
     （测试 `testNoCacheResourcesAreRequestedEveryTimeAndCachedOnesAreNot`）。
+- **[EN]** Android: `CYLWebViewPreloader.preload` opens preloader pages in a hidden web view and destroys it; in the
+  next process the real page got the script from the HTTP cache (0 requests). It does not help answers that cannot
+  be cached. `CYLWebViewPreloader.prerender` loads one page in a hidden web view of the pool and
+  `takePrerenderedWebView` hands it out loaded (the page's scripts run while it is hidden). On WebView 124 a page of another site also got the cached script; keep the
+  preloader page and the real page on one site anyway. Measured on the API 35 emulator: the first web view of a
+  process takes 210–302 ms to create, later ones 11–25 ms, a prepared one is taken in 0–1 ms; the first page finishes
+  in 338–578 ms cold and 107–135 ms with a prepared web view.
+- **[CN]** Android：`CYLWebViewPreloader.preload` 在隐藏的 WebView 中打开预加载页后销毁；下一个进程中正式页面从 HTTP 缓存取得脚本
+  （0 次请求）。对不可缓存的应答无效。`CYLWebViewPreloader.prerender` 在取自复用池的隐藏 WebView 中加载一个页面，
+  `takePrerenderedWebView` 交出已加载好的 WebView（页面脚本在隐藏期间就会运行）。在 WebView 124 上，另一个站点的页面同样拿到了缓存的脚本；但仍建议让预加载页与正式
+  页面同站。API 35 模拟器实测：进程中首个 WebView 创建耗时 210–302 ms，之后为 11–25 ms，取出提前创建的只需 0–1 ms；首个页面加载完成
+  冷启动为 338–578 ms，使用提前创建的 WebView 为 107–135 ms。
+- **[EN]** Flutter (`useWebViewPool`) and React Native (`CYLWebViewHost.usesWebViewPool`) take their web view from
+  the core pool on Android. Their iOS sides are not written.
+- **[CN]** Flutter（`useWebViewPool`）与 React Native（`CYLWebViewHost.usesWebViewPool`）在 Android 上从核心复用池取 WebView。
+  两者的 iOS 侧尚未编写。
 
 ## Camera and microphone / 摄像头与麦克风
 
@@ -378,6 +407,11 @@ override func viewDidDisappear(_ animated: Bool) {
   后由 App 决定，例如只允许自有来源（测试 `testThePermissionHandlerDecidesAMediaCaptureRequest`：handler 收到来源与类型，
   其拒绝以 `NotAllowedError` 传达给页面）。App 仍需声明 `NSCameraUsageDescription` / `NSMicrophoneUsageDescription`。
   Android：`CYLWebChromeClient.onPermissionRequest`，见 Android 包的 README。
+- **[EN]** Android: a page that asks for the camera or microphone is refused by default; override
+  `onPermissionRequest` of `CYLWebChromeClient` or `CYLWebViewContainer` to grant (the Flutter widget forwards to the
+  same hook).
+- **[CN]** Android：页面请求摄像头或麦克风时默认拒绝；重写 `CYLWebChromeClient` 或 `CYLWebViewContainer` 的
+  `onPermissionRequest` 以授权（Flutter 的 widget 转发到同一个入口）。
 
 ## Debugging a page / 调试页面
 
@@ -397,6 +431,10 @@ override func viewDidDisappear(_ animated: Bool) {
   HTTPDNS：设置 `CYLJSBridgeConfig.ajaxDelegateManager`，它会拿到每个被拦截的请求并用 App 自己的网络代码发送，
   主机解析即在其中完成（测试 `testTheNetworkLibraryDelegateSendsTheRequest`；此时重定向由该网络代码跟随，
   见协议的注释）。Android：`CYLJSBridgeXMLHttpRequest` 有对应的接入点，见该包的 README。
+- **[EN]** Android HTTPDNS: `CYLJSBridgeAjaxConnectionFactory` (`CYLJSBridgeConfig.ajaxConnectionFactory`) opens
+  every hop of a native request. For https to an IP address the app sets SNI and host name verification itself.
+- **[CN]** Android HTTPDNS：`CYLJSBridgeAjaxConnectionFactory`（`CYLJSBridgeConfig.ajaxConnectionFactory`）为原生请求的每一跳
+  打开连接。对 IP 发起 https 时，SNI 与主机名校验由 App 自行设置。
 
 ## User agent / 用户代理
 

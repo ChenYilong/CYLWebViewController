@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **[EN]** Android, Flutter, React Native, third pass over the notes (task 21, 2026-12-13; run on an API 35
+  emulator).
+  - New (Android): `CYLJSBridgeEngine.isAjaxHookEnabled` (run-time switch, from the next page);
+    `CYLWebViewPreloader.preload`, `prerender`, `takePrerenderedWebView`; `CYLJSBridgeAjaxConnectionFactory` / `CYLJSBridgeConfig.ajaxConnectionFactory`
+    (HTTPDNS entry point); `CYLWebViewContainer.usesWebViewPool`; `onPermissionRequest` of `CYLWebChromeClient` and
+    `CYLWebViewContainer` (camera and microphone are refused by default); `scripts/android-cookie-restart-test.sh`.
+  - New (Flutter, React Native, Android side): `useWebViewPool` / `CYLWebViewHost.usesWebViewPool`.
+  - Fixed (Flutter, React Native): after a lost render process the modules and callbacks were only on the first web
+    view, so the recovered page could not reach them.
+  - Fixed (all platforms but iOS): the shared tail script turned the Ajax hook off with a call that now goes to native
+    code first (`enableAjaxHook(false, true)`).
+- **[CN]** Android、Flutter、React Native，笔记第三轮复核（任务 21，2026-12-13；在 API 35 模拟器上运行）。
+  - 新增（Android）：`CYLJSBridgeEngine.isAjaxHookEnabled`（运行期开关，自下一个页面起生效）；`CYLWebViewPreloader.preload`、`prerender`、`takePrerenderedWebView`；
+    `CYLJSBridgeAjaxConnectionFactory` / `CYLJSBridgeConfig.ajaxConnectionFactory`（HTTPDNS 接入点）；
+    `CYLWebViewContainer.usesWebViewPool`；`CYLWebChromeClient` 与 `CYLWebViewContainer` 的 `onPermissionRequest`
+    （摄像头与麦克风默认拒绝）；`scripts/android-cookie-restart-test.sh`。
+  - 新增（Flutter、React Native 的 Android 侧）：`useWebViewPool` / `CYLWebViewHost.usesWebViewPool`。
+  - 修复（Flutter、React Native）：渲染进程丢失后模块与回调只在第一个 WebView 上，恢复后的页面调不到。
+  - 修复（iOS 之外的所有平台）：共用的收尾脚本关闭 Ajax hook 的调用现在会先发给原生，已改为 `enableAjaxHook(false, true)`。
 - **[EN]** iOS, third pass over the notes (task 21, 2026-12-13; every row below has a test in
   `CYLWebViewControllerSecondPassTests` or `CYLWebViewControllerAjaxHookSwitchTests`).
   - Breaking, private API: `_removeAllItems`, `_clear` (back list) and `_userAgent` are now only called with

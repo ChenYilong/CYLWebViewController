@@ -13,8 +13,8 @@ import android.webkit.WebViewClient
  * [EN] Fills the HTTP cache before the first H5 page is opened: a web view that is in no window opens each preloader
  *      page of [preload] in turn (a small page of the H5 project that names the scripts, styles and images the real
  *      pages need) and is destroyed afterwards. The real page then gets those resources from the cache.
- *      What it does not do: it does not render the real page ahead of time, and it does not help API requests whose
- *      answers are not cacheable. Keep the preloader page on the same site as the real page: Chromium may keep its
+ *      What [preload] does not do: it does not render the real page ahead of time ([prerender] does), and it does not
+ *      help API requests whose answers are not cacheable. Keep the preloader page on the same site as the real page: Chromium may keep its
  *      cache per top-level site, and then a resource cached under another site is fetched again. On the emulator this
  *      was measured on (WebView 124) a page of another site did get the cached script, so this is the WebView's
  *      policy of the day, not something to build on
@@ -22,7 +22,7 @@ import android.webkit.WebViewClient
  *      what its server sent; an empty list does nothing. Main thread only.
  * [CN] 在打开首个 H5 页面之前填充 HTTP 缓存：一个不在任何 window 中的 WebView 依次打开 [preload] 中的每个预加载页
  *      （H5 工程提供的小页面，列出正式页面所需的脚本、样式与图片），随后销毁。正式页面即可从缓存取得这些资源。
- *      不包含的能力：不会提前渲染正式页面；对应答不可缓存的 API 请求没有帮助。预加载页应与正式页面同站：Chromium 可能按顶层站点
+ *      [preload] 不包含的能力：不会提前渲染正式页面（[prerender] 负责）；对应答不可缓存的 API 请求没有帮助。预加载页应与正式页面同站：Chromium 可能按顶层站点
  *      划分缓存，此时缓存在其他站点名下的资源会被重新请求。在实测所用的模拟器（WebView 124）上，其他站点的页面同样拿到了缓存的脚本，
  *      因此这属于 WebView 当前的策略，不应依赖（`CYLWebViewCookieRestartInstrumentedTest`）。页面列表（以及是否预加载）
  *      由 App 决定：传入其服务端下发的内容；空列表不做任何事。仅限主线程。
@@ -105,5 +105,84 @@ object CYLWebViewPreloader {
         }
         next()
         return true
+    }
+
+    private class Prerendered(val webView: CYLWebView) {
+        var finished = false
+    }
+
+    private val prerendered = LinkedHashMap<String, Prerendered>()
+
+    /** [EN] How many pages [prerender] may hold at once; the oldest is destroyed for a new one. Default 1. [CN] [prerender] 同时保留的页面数量上限；超出时销毁最早的。默认 1。 */
+    @JvmStatic
+    var maximumPrerenderedPages: Int = 1
+
+    /**
+     * [EN] Off-screen prerender: loads [url] in a web view from [CYLWebViewPool] that is in no window, and keeps it
+     *      until [takePrerenderedWebView] hands it out with the page already loaded. The page's scripts run while
+     *      it is hidden (requests, timers, statistics), so use it for a page the user is about to open. Returns
+     *      false when [url] is prerendered already. Call [discardPrerenderedPages] in `onTrimMemory`.
+     * [CN] 离屏预渲染：在取自 [CYLWebViewPool]、不在任何 window 中的 WebView 里加载 [url] 并保留，
+     *      直到 [takePrerenderedWebView] 把已加载好页面的 WebView 交出。页面脚本在隐藏期间就会运行（请求、定时器、统计），
+     *      因此只用于用户即将打开的页面。[url] 已在预渲染时返回 false。请在 `onTrimMemory` 中调用 [discardPrerenderedPages]。
+     *
+     * @param configure [EN] runs before the page loads: register modules here. [CN] 在页面加载之前执行：在这里注册模块。
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun prerender(context: Context, url: String, configure: ((CYLWebView) -> Unit)? = null): Boolean {
+        check(Looper.myLooper() == Looper.getMainLooper()) { "CYLWebViewPreloader is used on the main thread only" }
+        if (prerendered.containsKey(url)) return false
+        while (prerendered.size >= maximumPrerenderedPages.coerceAtLeast(1)) {
+            val oldest = prerendered.keys.first()
+            prerendered.remove(oldest)?.let { CYLWebViewPool.give(it.webView) }
+        }
+        val webView = CYLWebViewPool.take(context.applicationContext)
+        val entry = Prerendered(webView)
+        webView.webViewClient = object : CYLWebViewClient() {
+            override fun onPageFinished(view: WebView, url: String?) {
+                super.onPageFinished(view, url)
+                if (url != null && url != "about:blank") entry.finished = true
+            }
+        }
+        configure?.invoke(webView)
+        prerendered[url] = entry
+        webView.loadUrl(url)
+        return true
+    }
+
+    /** [EN] True when the page of [url] has finished loading in its hidden web view. [CN] [url] 的页面在隐藏的 WebView 中加载完成后为 true。 */
+    @JvmStatic
+    fun hasFinishedPrerendering(url: String): Boolean = prerendered[url]?.let { it.finished && !it.webView.isRenderProcessGone } ?: false
+
+    /**
+     * [EN] The web view that holds the page of [url], for [context] (an activity), or null when [url] was not
+     *      prerendered or its render process is gone. The page may still be loading ([hasFinishedPrerendering]).
+     *      The web view has a plain [CYLWebViewClient] again: set your own. Give it back with [CYLWebViewPool.give].
+     * [CN] 返回保存着 [url] 页面的 WebView，用于 [context]（Activity）；[url] 未预渲染或其渲染进程已退出时返回 null。
+     *      页面可能仍在加载（见 [hasFinishedPrerendering]）。WebView 的 client 恢复为普通的 [CYLWebViewClient]：请设置自己的。
+     *      用完后通过 [CYLWebViewPool.give] 归还。
+     */
+    @JvmStatic
+    fun takePrerenderedWebView(context: Context, url: String): CYLWebView? {
+        check(Looper.myLooper() == Looper.getMainLooper()) { "CYLWebViewPreloader is used on the main thread only" }
+        val entry = prerendered.remove(url) ?: return null
+        val webView = entry.webView
+        if (webView.isRenderProcessGone) {
+            CYLWebViewPool.give(webView)
+            return null
+        }
+        webView.webViewClient = CYLWebViewClient()
+        (webView.context as? android.content.MutableContextWrapper)?.baseContext = context
+        return webView
+    }
+
+    /** [EN] Gives every prerendered page that was not taken back to the pool. [CN] 把所有未被取走的预渲染页面归还复用池。 */
+    @JvmStatic
+    fun discardPrerenderedPages() {
+        check(Looper.myLooper() == Looper.getMainLooper()) { "CYLWebViewPreloader is used on the main thread only" }
+        val entries = prerendered.values.toList()
+        prerendered.clear()
+        entries.forEach { CYLWebViewPool.give(it.webView) }
     }
 }

@@ -56,6 +56,7 @@ class CYLWebViewPreloadInstrumentedTest {
     @After
     fun tearDown() {
         onMain {
+            CYLWebViewPreloader.discardPrerenderedPages()
             made.forEach { it.destroy() }
             CYLWebViewPool.clear()
         }
@@ -63,6 +64,37 @@ class CYLWebViewPreloadInstrumentedTest {
     }
 
     private fun count(path: String) = server.requests.count { it.path == path }
+
+    // [EN] "Off-screen prerender": the page is loaded in a hidden web view from the pool; the web view that is handed
+    //      out already shows it (its script has run), and the server saw the page once. A page that was not
+    //      prerendered gives null; a page that was not taken goes back to the pool.
+    // [CN] “离屏预渲染”：页面在取自复用池的隐藏 WebView 中加载；交出的 WebView 已显示该页面（脚本已执行），服务端只收到一次页面请求。
+    //      未预渲染的页面返回 null；未被取走的页面回到复用池。
+    @Test
+    fun aPrerenderedPageIsHandedOutLoaded() {
+        val url = "$a/real.html"
+        assertTrue(onMain { CYLWebViewPreloader.prerender(instrumentation.targetContext, url) })
+        assertFalse("the same page twice", onMain { CYLWebViewPreloader.prerender(instrumentation.targetContext, url) })
+        assertTrue("the hidden page did not finish", waitUntil { onMain { CYLWebViewPreloader.hasFinishedPrerendering(url) } })
+        assertEquals(null, onMain { CYLWebViewPreloader.takePrerenderedWebView(instrumentation.targetContext, "$a/never.html") })
+        val webView = onMain { CYLWebViewPreloader.takePrerenderedWebView(instrumentation.targetContext, url) }!!
+        made.add(webView)
+        onMain { show(webView) }
+        assertEquals("1", js(webView, "window.cylBig"))
+        assertEquals(url, js(webView, "location.href"))
+        assertEquals("true", js(webView, "!!window.CYLJSBridge"))
+        assertEquals(1, count("/real.html"))
+        assertEquals("taken once", null, onMain { CYLWebViewPreloader.takePrerenderedWebView(instrumentation.targetContext, url) })
+        // [EN] A second page pushes the first out (one page is kept by default); what is not taken is given back.
+        // [CN] 第二个页面会挤掉第一个（默认只保留一个）；未被取走的归还复用池。
+        assertTrue(onMain { CYLWebViewPreloader.prerender(instrumentation.targetContext, "$a/one.html") })
+        assertTrue(onMain { CYLWebViewPreloader.prerender(instrumentation.targetContext, "$a/two.html") })
+        assertEquals(null, onMain { CYLWebViewPreloader.takePrerenderedWebView(instrumentation.targetContext, "$a/one.html") })
+        val idleBefore = onMain { CYLWebViewPool.idleCount }
+        onMain { CYLWebViewPreloader.discardPrerenderedPages() }
+        assertEquals(idleBefore + 1, onMain { CYLWebViewPool.idleCount })
+        assertEquals(null, onMain { CYLWebViewPreloader.takePrerenderedWebView(instrumentation.targetContext, "$a/two.html") })
+    }
 
     // [EN] "Native preloads for the first H5 page": the preloader page is opened in a hidden web view, which is then
     //      destroyed; the real page of the same site gets the script from the cache (the server sees one request).
