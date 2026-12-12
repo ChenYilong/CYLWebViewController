@@ -27,6 +27,32 @@ dependencies:
       ref: d2fd13bee3471e157421bbfa9630274a6887fd95
       path: flutter/cyl_tag_list
 
+  # [EN] CYLTabBarController's Flutter tab bar, the root of the example (docs/instructions/examples.md, rules 1, 3 and 5): by
+  #      commit, the one the dependency matrix of docs/Examples.md names. Inside its git checkout the plugin compiles the
+  #      tab bar's Android sources of the same commit; CYLAnimatedItem and CYLBadge come from the included build of
+  #      android/settings.gradle.kts at cyl.tabbar.commit (Example-Android/gradle.properties), a different commit: docs/Examples.md.
+  # [CN] CYLTabBarController 的 Flutter TabBar，示例的根（docs/instructions/examples.md 规则 1、3、5）：按提交依赖，
+  #      取 docs/Examples.md 依赖矩阵中写明的提交。在其 git 检出内，插件编译同一提交的 TabBar Android 源码；
+  #      CYLAnimatedItem 与 CYLBadge 来自 android/settings.gradle.kts 的 included build，提交为 cyl.tabbar.commit
+  #      （Example-Android/gradle.properties），两者不是同一个提交：见 docs/Examples.md。
+  cyl_tab_bar_controller:
+    git:
+      url: https://github.com/ChenYilong/CYLTabBarController.git
+      ref: 4ef01dc2dee398c90bd050b3aa54b1adac22e467
+      path: CrossPlatform/flutter_cyltabbar
+
+  # [EN] CYLSearchViewController's Flutter package: the second-level page of the Browser tab (`CYLSearchView`) and the search
+  #      field of the About tab (`CYLSearchBarView`; rules 4 and 15). By commit: cyl.search.commit of
+  #      Example-Android/gradle.properties, so the Dart side and the Android core that android/settings.gradle.kts builds are one commit.
+  # [CN] CYLSearchViewController 的 Flutter 包：Browser 页的二级页面（`CYLSearchView`）与 About 页的搜索框
+  #      （`CYLSearchBarView`；规则 4、15）。按提交依赖：取 Example-Android/gradle.properties 的 cyl.search.commit，
+  #      使 Dart 侧与 android/settings.gradle.kts 构建的 Android 核心为同一个提交。
+  cyl_search_view_controller:
+    git:
+      url: https://github.com/ChenYilong/CYLSearchViewController.git
+      ref: 1db382ce90ca8fb3500deec98a004c2db26040a7
+      path: CrossPlatform/flutter_cylsearch
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

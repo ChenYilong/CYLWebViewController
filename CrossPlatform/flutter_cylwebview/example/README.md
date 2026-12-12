@@ -1,12 +1,46 @@
 # cyl_web_view_controller_example
 
-**[EN]** Shows the shared demo page (`Example-Shared/web/index.html`) in a `CYLWebView`. The page is an Android asset:
-`android/app/build.gradle.kts` adds `Example-Shared` as an assets folder, as `Example-Android/app` does. The `demo` module
-is in `android/app/src/main/kotlin/.../MainActivity.kt` (`deviceInfo`, answered synchronously) and in `lib/main.dart`
-(`echo`, `sendEvent`, `report`, reached through the native module's method mapper). Run on Android: `flutter run`.
-There is no `ios` folder yet (docs/CrossPlatform.md, decision 4).
+**[EN]** The example design of docs/Examples.md (docs/instructions/examples.md, rules 1 to 4) on Flutter, Android side:
 
-**[CN]** 在 `CYLWebView` 中展示共用演示页面（`Example-Shared/web/index.html`）。页面是 Android asset：
-`android/app/build.gradle.kts` 把 `Example-Shared` 加为 assets 目录，与 `Example-Android/app` 相同。`demo` 模块分两处：
-`MainActivity.kt`（`deviceInfo`，同步应答）与 `lib/main.dart`（`echo`、`sendEvent`、`report`，经原生模块的方法映射到达）。
-在 Android 上运行：`flutter run`。目前没有 `ios` 目录（docs/CrossPlatform.md 决策 4）。
+- Root: CYLTabBarController's `CYLTabBar` (package `cyl_tab_bar_controller`) made from the shared file
+  `Example-Shared/Configurations/cyl_tabbar_configuration.json` (`configurationRoute`): Browser, Demos, Events, About and
+  the plus button with its Self-check page. `MainActivity` is a `FlutterFragmentActivity`, which the tab bar needs.
+  TODO: the images the shared file names are in no library, so the tabs show titles only and the plus button is given
+  again with CYLTabBarController's own `cyl_tab_more` image (`lib/main.dart`; docs/Examples.md).
+- Browser: `CYLWebView`, the plugin's native container with its address field. A tap on the field opens the second-level
+  page: CYLSearch's `CYLSearchView` (package `cyl_search_view_controller`) with recent and popular addresses as a
+  CollectionViewClassifyMenu tag list (`cyl_collection_view_classify_menu`).
+- Demos: `Example-Shared/catalog/cyl_webview_catalog.json` as a tag list; a tap opens the page in a pushed `CYLWebView`.
+- Events: a tag dispatches `demoEvent`; what the core reports is listed as tags; the tab's badge counts unread events.
+- Self-check (plus button): the shared page and its `report` as a tag list.
+- About: CYLSearch's `CYLSearchBarView` above a tag list; typing filters the catalog titles.
+
+The three libraries are taken by commit (`pubspec.yaml`: git `ref` and `path`). `Example-Shared` is an Android assets
+folder of the app (`android/app/build.gradle.kts`, as in `Example-Android/app`): the page is
+`file:///android_asset/web/index.html`, the tab bar reads its file from there, and Dart reads the catalog and the
+addresses through the method channel of `MainActivity.kt`, so no file is copied. The `demo` module is in
+`MainActivity.kt` (`deviceInfo`, answered synchronously) and in `lib/cyl_example_pages.dart` (`echo`, `sendEvent`,
+`report`, reached through the native module's method mapper). Run on Android: `flutter run`; tests: `flutter test`.
+There is no `ios` folder yet (docs/CrossPlatform.md, decision 4). Open points and library gaps: docs/Examples.md,
+"Flutter example design".
+
+**[CN]** docs/Examples.md 的示例设计（docs/instructions/examples.md 规则 1 至 4）在 Flutter（Android 侧）上的实现：
+
+- 根：CYLTabBarController 的 `CYLTabBar`（包 `cyl_tab_bar_controller`），由共用文件
+  `Example-Shared/Configurations/cyl_tabbar_configuration.json` 创建（`configurationRoute`）：Browser、Demos、Events、About
+  以及带 Self-check 页面的 PlusButton。`MainActivity` 是 TabBar 所需的 `FlutterFragmentActivity`。
+  TODO：共用文件引用的图片各库都没有提供，因此 Tab 只显示标题，PlusButton 改用 CYLTabBarController 自带的 `cyl_tab_more`
+  图片再传一次（`lib/main.dart`；docs/Examples.md）。
+- Browser：`CYLWebView`，即插件的原生容器及其地址栏。点击地址栏打开二级页面：CYLSearch 的 `CYLSearchView`
+  （包 `cyl_search_view_controller`），最近与热门地址以 CollectionViewClassifyMenu 标签列表（`cyl_collection_view_classify_menu`）展示。
+- Demos：`Example-Shared/catalog/cyl_webview_catalog.json` 以标签列表展示；点击在推入的 `CYLWebView` 中打开页面。
+- Events：一个标签派发 `demoEvent`；核心报告的内容以标签列出；Tab 角标显示未读事件数。
+- Self-check（PlusButton）：共用页面及其 `report` 的标签列表。
+- About：CYLSearch 的 `CYLSearchBarView` 位于标签列表上方；输入时筛选目录标题。
+
+三个库均按提交依赖（`pubspec.yaml`：git `ref` 与 `path`）。`Example-Shared` 是本 App 的 Android assets 目录
+（`android/app/build.gradle.kts`，与 `Example-Android/app` 相同）：页面为 `file:///android_asset/web/index.html`，
+TabBar 从那里读取其配置文件，Dart 通过 `MainActivity.kt` 的 method channel 读取示例目录与地址，因此不复制任何文件。
+`demo` 模块分两处：`MainActivity.kt`（`deviceInfo`，同步应答）与 `lib/cyl_example_pages.dart`（`echo`、`sendEvent`、`report`，
+经原生模块的方法映射到达）。在 Android 上运行：`flutter run`；测试：`flutter test`。目前没有 `ios` 目录
+（docs/CrossPlatform.md 决策 4）。未完成项与各库的缺口：docs/Examples.md「Flutter example design」。
