@@ -220,7 +220,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   again. `feat/enhancement-notes` holds that merge too: the Android container was rebuilt on the new structure of
   `master` (the page load coordinator of CYLSearch) with the recovery after a lost render process; iOS 94 tests and
   Android 13 instrumented + 56 unit tests pass on the merged tree.
-- [ ] Task 12 TODO (added 2026-12-13; branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "继续尝试合并所有pr， 等待ci 全绿后合并，
+- [x] Task 12 DONE 2026-12-13 (added 2026-12-13; branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "继续尝试合并所有pr， 等待ci 全绿后合并，
   合并后你会发现我们有两个ajax hook 引擎， 一个位于 TS/src/hook/CYLJSBridgeAjaxHook.ts 另一个位于 本项目的cyl-ajax-hook文件夹下的完整，
   请尝试保留不改动 cyl-ajax-hook文件夹 的基础上， 将 cyl-ajax-hook文件夹下的代码， merge到 TS/src/hook/CYLJSBridgeAjaxHook.ts ，
   以保证我们的项目所使用的ajax hook 包含， 将 cyl-ajax-hook文件夹下的代码的所有逻辑， 整体而言， 将 cyl-ajax-hook文件夹下的代码，
@@ -256,7 +256,12 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   Finding: Android, HarmonyOS, Flutter, React Native and the Mini Program load the protocol hook bundle and have no
   native `ajax` module (`enableAjaxHook` does nothing there), so no native code of theirs needed a change; running the
   merged hook there is a new feature, listed as TODO in [AjaxHook.md](AjaxHook.md) for the owner to decide.
-- [ ] Task 13 TODO (added 2026-12-13; branch `feat/ajax-hook-merge`, stacked on task 12 because the module implements
+  Done 2026-12-13: the two missing points are closed. Pull request 2 was merged earlier (`8809779`). Pull request 4:
+  all 11 checks green on head `04259ca` (iOS unit tests, demo, SwiftPM, Android unit tests and demo, bundle check,
+  bridge script tests, Flutter, React Native, shellcheck), merged into `master` as `27d4b39`; pull request 6
+  (`feat/enhancement-notes`) now has `master` as its base. / 2026-12-13 完成：PR 2 此前已合并（`8809779`）；PR 4 在
+  `04259ca` 上 11 项检查全绿，已合并入 `master`（`27d4b39`）；PR 6 的 base 改为 `master`。
+- [x] Task 13 DONE 2026-12-13 (added 2026-12-13; branch `feat/ajax-hook-merge`, stacked on task 12 because the module implements
   its messages). Owner prompt (verbatim): "Android 也实现原生 ajax 模块". [EN] Implement the native `ajax` module on
   Android too. Decisions (owner may overrule): (1) opt-in, off by default, as `.ajaxHook` on iOS:
   `CYLJSBridgeConfig(enableAjaxHook = true)`; native code then sends the page's requests with the WebView's cookies
@@ -278,6 +283,9 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   with the hook off shows `"sentByNative":false`. Missing: point 7 (CI of pull request 4). Flutter: the flag is
   passed in Dart and Kotlin, `flutter analyze` / `flutter test` run in CI only (not run locally). HarmonyOS and the
   Mini Program: verdict in [AjaxHook.md](AjaxHook.md), no code.
+  Done 2026-12-13: point 7 is closed. CI of pull request 4 was green on head `04259ca` (Android unit tests, Android
+  demo app build, and the nine other checks) and the pull request is merged (`27d4b39`). / 2026-12-13 完成：第 7 点关闭，
+  PR 4 在 `04259ca` 上 CI 全绿并已合并（`27d4b39`）。
 - [ ] Task 14 TODO (added 2026-12-13). Owner prompt (verbatim): "fix", with the pasted TODO list of the previous
   reply: pull request 2 (merge when its iOS checks are green; task 11), pull request 4 (base `master`, CI; task 12),
   the other platforms' native `ajax` module (task 13), task 10 (issue 70, video playback not observed).
@@ -365,6 +373,16 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   `clearSessionCookieSync`); nothing was run on a device (the package has no device test project). Flutter and
   React Native: the Android core; their iOS sides are not usable yet. Mini Program: not applicable. Missing for 100:
   the HarmonyOS cases on a device; a restart test for `flush()` on Android; Flutter / React Native tests of their own.
+  Progress 2026-12-13, third pass (score 90): Android: the restart test exists and ran
+  (`scripts/android-cookie-restart-test.sh`: the cookie of a native request is there in a new process, a cookie that
+  was not flushed is gone). HarmonyOS: an unsigned HAP ran on the Mate 70 Pro emulator against a recording server:
+  page and server share one store, `HttpOnly` is hidden from the page, hooks off. Flutter and React Native: their
+  examples ran on the Android emulator (six checks true). Missing for 100: on HarmonyOS the cookies (also one with
+  `max-age=3600`) were gone after `aa force-stop`; the cause is not established (needs a build that calls
+  `WebCookieManager.saveCookieAsync()`; that package belongs to another session).
+  / 进度 2026-12-13，第三轮（90 分）：Android 重启测试已有并已运行；HarmonyOS 未签名 HAP 在 Mate 70 Pro 模拟器上运行（页面与服务端
+  共用一个存储，`HttpOnly` 对页面不可见）；Flutter 与 React Native 示例已在 Android 模拟器上运行。距 100 分：HarmonyOS 上
+  `aa force-stop` 之后 cookie 丢失，原因未确定（需要调用 `saveCookieAsync()` 的构建；该包属于另一个会话）。
 - [ ] Task 20 TODO (added 2026-12-13). Owner prompt (verbatim): "…/issues/enhancement/WKWebView 高度判断KVO法与JS脚本法对比/
   WKWebView 高度判断KVO法与JS脚本法对比.md 同样要求， 处理该文件。怎么处理的， 代码演示， 验收标准， 所有平台， 你需要更新到该文档中"
   [EN] The same for the content-height note: how it is handled, code, acceptance standards, all platforms, written
@@ -377,6 +395,13 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   after going back without moving the offset; a `ResizeObserver` reporting through a module). Android:
   `CYLWebViewContentHeightInstrumentedTest`, 3 tests on a real WebView. One FAQ sentence was wrong (load callbacks of
   a page with iframes) and is corrected. Missing for 100: HarmonyOS, Flutter and React Native are not run on a device.
+  Progress 2026-12-13, third pass (score 85): HarmonyOS ran on the Mate 70 Pro emulator: for a page 3000 px high
+  `getPageHeight()` at `onPageEnd` gave 3000 (equal to the page's `scrollHeight`); for a short page it gave 1811,
+  which is not the content height; `FIT_CONTENT` was not run. Missing for 100: the HarmonyOS recipe checked with
+  `FIT_CONTENT` and after late content; Flutter and React Native (the examples have no height case).
+  / 进度 2026-12-13，第三轮（85 分）：HarmonyOS 在 Mate 70 Pro 模拟器上运行：3000 px 的页面 `getPageHeight()` 返回 3000；短页面返回
+  1811，不是内容高度；`FIT_CONTENT` 未运行。距 100 分：HarmonyOS 的 `FIT_CONTENT` 与内容变化后的取值；Flutter 与 React Native
+  （示例中没有高度用例）。
 - [ ] Task 21 TODO (added 2026-12-13). Owner prompt (verbatim): "…/issues/enhancement 结合我上面的对单个文件的质疑， 遍历该文件夹下
   所有的文件， 重新评估todo 已经全部完成的说法， 要么补充所有细节， 要么继续修复， 并重新标记todo" [EN] With the doubts raised on
   the single notes in mind, go through every note of the folder, re-evaluate the claim that every TODO is done, then
@@ -413,6 +438,36 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
          page, `flush()` across a restart.
       4. HarmonyOS: nothing was run on a device. Flutter and React Native: no run of the note cases; the view is not
          made again after a lost render process.
+  - Progress 2026-12-13, third pass, score **92 / 100**, not done. / 进度 2026-12-13，第三轮，**92 / 100**，未完成。
+    - **[EN]** 253 steps, 21 open (11 steps and the 10 rows that close their notes); the second pass had 90 open.
+      Every iOS and Android row of the second-pass list has code and a test that ran. New defects found by the new
+      tests and fixed: a CORS preflight took the cached body of its POST; one session per request (40 connections);
+      synchronous bodies over 512 KB through `prompt`; `cylInvalid` never set; a cookie set in an iframe got the top
+      page's address; a cookie copy that never completed; `main.sync` in the multipart stream; the safe dictionary's
+      enumerator; an engine released off the main thread; the pool calling web views under its lock; the shared tail
+      script turned the hook off through native code on the other platforms; Flutter / React Native modules missing
+      on the web view made after a lost render process. Private WebKit API is behind
+      `WKWebView.cylAllowsPrivateWebKitAPI` (off by default). Evidence on the merged head `f5408c1`: iOS 26.5
+      simulator 127 tests, 0 failures, demo builds; Android API 35 emulator 28 instrumented (24 run, 4 two-process
+      phases run by `scripts/android-cookie-restart-test.sh`) + 63 JVM, 0 failures; JS 36; Flutter 18, React Native
+      11, both examples on the emulator; HarmonyOS unsigned HAP on the Mate 70 Pro emulator (cookies, height, render
+      process exit, POST bodies). The five slide files (198 pages) were read as pictures.
+    - **[CN]** 253 步，21 步未完成（11 个步骤，加上 10 个“关闭本笔记”的行）；第二轮为 90 步。第二轮列表中 iOS 与 Android 的每一行
+      都有代码和实际运行过的测试。新测试发现并已修复的缺陷见上（预检拿走 body、每请求一个 session、大同步 body 走 prompt、
+      `cylInvalid` 未设置、iframe cookie 地址、cookie 复制不回调、`main.sync`、安全字典枚举器、engine 后台释放、复用池持锁回调、
+      其他平台收尾脚本经原生关闭 hook、Flutter / React Native 渲染进程丢失后模块缺失）。WebKit 私有 API 均在
+      `WKWebView.cylAllowsPrivateWebKitAPI`（默认关闭）之后。证据（合并后的 `f5408c1`）：iOS 127 项 0 失败、demo 可构建；Android
+      28 项仪器测试 + 63 项 JVM 0 失败；JS 36 项；Flutter 18、React Native 11，两个示例在模拟器上运行；HarmonyOS 未签名 HAP 在
+      Mate 70 Pro 模拟器上运行。五个幻灯片文件（198 页）已按图片阅读。
+    - TODO (missing 8 points; each row says what it needs / 每一行写明所需):
+      1. HarmonyOS (7 steps; the package belongs to another session, so nothing was committed there): `onRenderExited`
+         is not handled (measured: white page, no callback; a temporary handler with `loadUrl` recovered); cookies
+         are gone after `aa force-stop`; no pool / `prepareForPageLoad` / `prefetchPage`; `FIT_CONTENT` height not run.
+      2. Flutter and React Native (2 steps): the widget / component is not wired to a prerendered web view; no
+         content-height case in the examples.
+      3. Two videos (2 steps): the memory talk (42 min) and the salon recording (3 h 54 min) were not watched; their
+         captions could not be downloaded. Needs a person, or a transcript.
+      4. Single sign-on (1 step): the note's own failing variant needs the original login system.
 - [ ] Task 16 (pull request 4; the Windows session's entry, the number is also used above) TODO (added 2026-12-13; pull request 4, branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "转发任务TODO（−10）
   • 在 macOS CI 上跑通新的 Swift 测试。
   • 重新生成 PR #4 的 Android bundle 副本。", then "记录到文档，commit push 转发任务TODO（−10）…".

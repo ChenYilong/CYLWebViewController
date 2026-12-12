@@ -314,7 +314,7 @@ override func viewDidDisappear(_ animated: Bool) {
   - Native. iOS: observe `scrollView.contentSize` (`webView.scrollView.observe(\.contentSize)`); it follows the page
     as it grows; the web view must be in a window. Android: `webView.contentHeight` (CSS pixels; times the display
     density for view pixels), read when needed: there is no observer, and right after the load it can still be the old
-    value. HarmonyOS (from the SDK, not run): `WebviewController.getPageHeight()`, or
+    value. HarmonyOS (run once on an emulator, 2026-12-13: 3000 for a page 3000 px high at `onPageEnd`, but 1811 for a short page, which is not its content height; `FIT_CONTENT` was not run): `WebviewController.getPageHeight()`, or
     `.layoutMode(WebLayoutMode.FIT_CONTENT)` on the `Web` component.
   - From the page, the same on every platform:
     `new ResizeObserver(function () { CYLJSBridge.call('page', 'height', { height: document.documentElement.scrollHeight }) }).observe(document.documentElement)`
@@ -328,7 +328,7 @@ override func viewDidDisappear(_ animated: Bool) {
     `navigationAction.sourceFrame.isMainFrame`. Moving the content offset by one point after going back is not needed.
 - **[CN]** 本库不提供高度 API，这是承载页面的职责。三种做法，均已在 iOS 与真实 Android WebView 上用测试验证（2026-12-13）：
   - 原生。iOS：观察 `scrollView.contentSize`，它会随页面增长而变化；WebView 必须在 window 中。Android：`webView.contentHeight`
-    （CSS 像素，乘以屏幕密度得到视图像素），需要时读取：没有观察者，刚加载完时可能还是旧值。HarmonyOS（来自 SDK，未运行）：
+    （CSS 像素，乘以屏幕密度得到视图像素），需要时读取：没有观察者，刚加载完时可能还是旧值。HarmonyOS（2026-12-13 在模拟器上运行过一次：3000 px 高的页面在 `onPageEnd` 时为 3000，短页面为 1811，并非其内容高度；`FIT_CONTENT` 未运行）：
     `WebviewController.getPageHeight()`，或在 `Web` 组件上使用 `.layoutMode(WebLayoutMode.FIT_CONTENT)`。
   - 由页面上报，各平台写法相同：在页面中用 `ResizeObserver` 调用
     `CYLJSBridge.call('page', 'height', { height: document.documentElement.scrollHeight })`，App 注册 `page` 模块。
