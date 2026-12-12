@@ -21,6 +21,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         if let url = UserDefaults.standard.string(forKey: "CYLDemoOpenURL") {
             navigationController.pushViewController(WebViewController(url: url), animated: false)
         }
+        // [EN] `-CYLDemoOpenBrowser <url>` opens the browser screen with the toolbar in the same way.
+        // [CN] 启动参数 `-CYLDemoOpenBrowser <url>` 以同样方式打开带工具栏的浏览器页面。
+        if let url = UserDefaults.standard.string(forKey: "CYLDemoOpenBrowser") {
+            let browser = CYLBrowserViewController()
+            browser.url = URL(string: url)
+            navigationController.pushViewController(browser, animated: false)
+        }
         window.makeKeyAndVisible()
         self.window = window
         return true

@@ -65,22 +65,22 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
 ## Demo
 ### demo 概览
 
-![模块化调用 JSAPI](Demo0.gif)
+![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo0.gif)
 
 ### 模块化调用 JSAPI
 
-![模块化调用 JSAPI](Demo1.gif)
+![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo1.gif)
 
 ### ajax hook 演示
 
-![ajax hook 演示](Demo2.gif)
+![ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo2.gif)
 
 ### 淘宝 ajax hook 演示
 
-![淘宝 ajax hook 演示](Demo3.gif)
+![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo3.gif)
 
 ### ajax 发送表单 演示
-![淘宝 ajax hook 演示](Demo4.gif)
+![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo4.gif)
 
 ## 用法 / Usage
 
@@ -309,7 +309,7 @@ navigationController?.pushViewController(browser, animated: true)
 ```
 
 the Demo of [WebViewController](https://github.com/mergesort/WebViewController)
-![Example screenshot](webViewDemo.gif)
+![Example screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-webViewDemo.gif)
 
 Check out [my weibo](http://weibo.com/luohanchenyilong/) for more info.
 

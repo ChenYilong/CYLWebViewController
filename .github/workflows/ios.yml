@@ -1,0 +1,60 @@
+# [EN] iOS CI on a GitHub-hosted macOS runner (free for this public repository).
+#      Runner: `macos-26`. To use another runner without editing this file, set the repository variable MACOS_RUNNER
+#      (Settings → Secrets and variables → Actions → Variables).
+# [CN] 在 GitHub 托管的 macOS runner 上运行 iOS CI（本公开仓库免费）。
+#      Runner：`macos-26`。想换 runner 而不改本文件时，设置仓库变量 MACOS_RUNNER
+#      （Settings → Secrets and variables → Actions → Variables）。
+name: iOS
+
+on:
+  pull_request:
+  push:
+    branches: [ master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Package tests and demo build
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # [EN] The first available iPhone simulator of the runner image; the tests need WebKit, so `swift test` on
+      #      macOS does not run them.
+      # [CN] 使用 runner 镜像中第一个可用的 iPhone 模拟器；测试需要 WebKit，macOS 上的 `swift test` 无法运行。
+      - name: Pick a simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID"
+
+      - name: Package tests
+        run: |
+          set -o pipefail
+          xcodebuild test -scheme CYLWebViewController -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd-package" | tee "$RUNNER_TEMP/test.log" | grep -E "error:|Test Case .*(passed|failed)|Executed [0-9]+ tests|\*\* "
+
+      - name: Demo build
+        working-directory: CYLWebViewControllerDemo
+        run: |
+          set -o pipefail
+          xcodebuild build -project CYLWebViewControllerDemo.xcodeproj -scheme CYLWebViewControllerDemo \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd-demo" \
+            CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/demo.log" | grep -E "error:|\*\* "
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-logs
+          path: ${{ runner.temp }}/*.log

@@ -36,7 +36,9 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
 
         waiter.expectation = expectation(description: "page")
         webView.load(URLRequest(url: url(forPath: "/page")))
-        waitForExpectations(timeout: 30)
+        // [EN] The first page load of a test run starts the WebContent process; on a loaded Mac that took over 30 s.
+        // [CN] 一次测试运行中的首次页面加载会启动 WebContent 进程；在高负载的 Mac 上曾超过 30 秒。
+        waitForExpectations(timeout: 120)
     }
 
     override func tearDown() {
@@ -161,7 +163,9 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         waiter.expectation = expectation(description: "page")
         webView.navigationDelegate = waiter
         webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/page") ?? URL(fileURLWithPath: "/")))
-        waitForExpectations(timeout: 30)
+        // [EN] The first page load of a test run starts the WebContent process; on a loaded Mac that took over 30 s.
+        // [CN] 一次测试运行中的首次页面加载会启动 WebContent 进程；在高负载的 Mac 上曾超过 30 秒。
+        waitForExpectations(timeout: 120)
     }
 
     override func tearDown() {
