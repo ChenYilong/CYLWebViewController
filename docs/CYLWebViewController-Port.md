@@ -54,12 +54,20 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   #71 / #79 hardening), upstream PR #72 ported, 3 more defects; every issue has a row in `docs/Issues.md`; answers in
   `docs/FAQ.md`; tests in `Tests/CYLWebViewControllerIssueTests.m`. TypeScript toolchain pinned (TypeScript 4.9,
   rollup 2.79, plugin-typescript 8.5; the 2020 versions no longer build), `TS/dist` and `JS/` rebuilt from `TS/src`.
-- [ ] Task 3 (score 90; the test batch above passed after the rename. Missing 10: the `CYLWebViewControllerDemo` app scheme is not built yet): `scripts/rename-kk-to-cyl.py` (re-runnable) renamed 79
-  paths; no `KK` identifier is left in `.h` / `.m` / project files; see "Rename map" below.
+- [x] Task 3 DONE (score 100): `scripts/rename-kk-to-cyl.py` (re-runnable) renamed 79 paths; no `KK` identifier is left in the sources (the
+  wire strings in the rename map stay); the tests passed after the rename; the demo app builds since its Swift
+  rewrite (the Objective-C demo could not build: AFNetworking 4 does not compile with Xcode 27).
 - [x] Task 4 DONE (score 100; the test batch above passed; the 307 item is verified by `testRedirect307KeepsTheBody`): every item of `issues/enhancement` has a row in
   `docs/Enhancements.md`; two code changes (submit-event form hook, opt-in cookie deletion sync) with tests.
-- [ ] Task 5 (added 2026-12-12)
-- [ ] Task 6 (added 2026-12-12)
+- [ ] Task 5 (score 90, 2026-12-12): the core (31 Swift files, `Sources/CYLWebViewController/`), the tests
+  (`Tests/CYLWebViewControllerTests/`), the demo and the 2015 example (now `CYLBrowserViewController` in the demo) are
+  Swift; no `.m` / `.h` is left. 18 tests, 0 failures on the iPhone 17 Pro simulator; the demo app builds without
+  warnings. Android: recorded as a language rule (`docs/instructions/code.md`: Android code is Kotlin); there is no
+  Android code in this repository. Missing 10: the owner's answer whether a Kotlin Android library is to be created
+  now; the demo app was built, not run by hand; no Objective-C caller test.
+- [x] Task 6 DONE (score 100, 2026-12-12): `Package.swift` (one target, iOS 15, the two JS files as resources); the
+  package builds and its tests run with `xcodebuild test -scheme CYLWebViewController`; the demo project uses the
+  local package; podspec, Podfile and the upload scripts are removed; README install section rewritten.
 - [x] Task 7 DONE (score 100, added 2026-12-12). Owner prompt (verbatim): "创建 https://github.com/ChenYilong/ChenYilong/CYLWebViewController/docs/assets 附件存这里。 微微调整 instructions中相关的附件描述， 指向该文件夹". [EN] Create the folder
   `CYLWebViewController/docs/assets` in the image repository `ChenYilong/ChenYilong`, store attachments there, and
   adjust the attachment lines of the instruction files to point at it. Rubric: 100 = folder exists on `master` of the
@@ -88,7 +96,24 @@ CocoaPods test spec. There is no Android code in this repository yet.
 | 5 Swift / Kotlin | no `.m` / `.h` left in the core, demo and example; Objective-C callers keep working (`@objc` names); all tests pass; the Android library exists in Kotlin with the same JSBridge API | the core is Swift and its tests pass |
 | 6 SPM | `Package.swift` builds and tests with `swift build` / `xcodebuild`; the demo uses the local package; podspec, Podfile and the upload scripts removed; README install section rewritten | `Package.swift` builds the core and the tests run through it |
 
-Open points to settle when the tasks start (recorded, not yet decided):
+Decisions taken (2026-12-12):
+
+- Tasks 5 and 6 land together: a SwiftPM target cannot mix Objective-C and Swift, so the port went straight into the
+  package and the Objective-C sources were removed once the Swift tests passed.
+- The two Ajax variants are one runtime switch, `CYLJSBridgeEngine.ajaxHookMode` (`.protocolHook` by default).
+- No Objective-C target is kept: `NSProxy` / `forwardInvocation:` became `responds(to:)` + `forwardingTarget(for:)`
+  (a message sent after the proxy's target is released goes to `CYLJSBridgeMessageSink`, which answers nil);
+  `+initialize` became a `static let`; `objc_msgSend` casts became IMP calls.
+- Found by the Swift tests and fixed (FIX: issue #66): after reporting a 301 / 302 / 303 redirect to the client the
+  protocol no longer sends `didFailWithError`. WebKit handles the two reports in different processes and the failure
+  could overtake the redirect, which then was never followed (8 of 8 runs failed without an app host; 24 of 24 pass
+  after the change). The Objective-C version had the same order and passed only by timing.
+- `WKProcessPool` sharing is removed (deprecated, no effect since iOS 15, the minimum system).
+- The 2015 example uses `CYLWebView` instead of `UIWebView`, anchors instead of the vendored PureLayout, and SF
+  Symbols instead of the hand-drawn buttons.
+- `TS/` moved to the repository root; `npm run build` copies the two files into the package resources.
+
+Open points recorded before the tasks started (kept for history):
 
 - "Android uses Kotlin": this repository has no Android code. Reading: an Android version of the library is to be
   written in Kotlin (as CYLTabBarController has one), not only a language rule for later.

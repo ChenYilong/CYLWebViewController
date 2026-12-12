@@ -1,0 +1,206 @@
+//
+//  CYLWebViewTestSupport.swift
+//  CYLWebViewControllerTests
+//
+//  [EN] Shared helpers: a navigation waiter, a JavaScript evaluator, a local HTTP server and a spy URLProtocol.
+//  [CN] 公共辅助：导航等待、JavaScript 求值、本地 HTTP 服务与用于观察的 URLProtocol。
+//
+
+import WebKit
+import XCTest
+@testable import CYLWebViewController
+
+/// [EN] Fulfils an expectation when a navigation finishes or fails.
+/// [CN] 导航完成或失败时完成 expectation。
+final class CYLNavigationWaiter: NSObject, WKNavigationDelegate {
+    var expectation: XCTestExpectation?
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        expectation?.fulfill()
+        expectation = nil
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        XCTFail("\(error)")
+        expectation?.fulfill()
+        expectation = nil
+    }
+}
+
+extension XCTestCase {
+    func makeWebView() -> CYLWebView {
+        CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: WKWebViewConfiguration())
+    }
+
+    func loadHTML(_ html: String, baseURL: String, in webView: WKWebView, waiter: CYLNavigationWaiter) {
+        waiter.expectation = expectation(description: html)
+        webView.navigationDelegate = waiter
+        webView.loadHTMLString(html, baseURL: URL(string: baseURL))
+        waitForExpectations(timeout: 30)
+    }
+
+    @discardableResult
+    func evaluate(_ script: String, in webView: WKWebView) -> Any? {
+        var value: Any?
+        let done = expectation(description: script)
+        webView.evaluateJavaScript(script) { result, error in
+            XCTAssertNil(error, "\(String(describing: error))")
+            value = result
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 20)
+        return value
+    }
+}
+
+/// [EN] Takes no request; it only records what WebKit hands to URLProtocol.
+/// [CN] 不接管任何请求，只记录 WebKit 交给 URLProtocol 的 URL。
+final class CYLSpyURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var urls: [String] = []
+
+    static func reset() {
+        lock.lock()
+        urls.removeAll()
+        lock.unlock()
+    }
+
+    static var seenURLs: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return urls
+    }
+
+    static func sawPath(_ path: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return urls.contains { $0.contains(path) }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        lock.lock()
+        urls.append(request.url?.absoluteString ?? "")
+        lock.unlock()
+        return false
+    }
+}
+
+/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /echo, /landing, /r302, /r307.
+/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/echo、/landing、/r302、/r307。
+final class CYLLocalHTTPServer {
+    private(set) var port: UInt16 = 0
+    private var listenSocket: Int32 = -1
+    private let lock = NSLock()
+    private var recorded: [String] = []
+
+    /// [EN] One entry per request: "METHOD path|body". [CN] 每个请求一条记录："METHOD path|body"。
+    var requests: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    func start() -> Bool {
+        listenSocket = socket(AF_INET, SOCK_STREAM, 0)
+        guard listenSocket >= 0 else { return false }
+        var yes: Int32 = 1
+        setsockopt(listenSocket, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = 0
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listenSocket, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard bound == 0, listen(listenSocket, 16) == 0 else {
+            close(listenSocket)
+            return false
+        }
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(listenSocket, $0, &length) }
+        }
+        port = UInt16(bigEndian: address.sin_port)
+        let listening = listenSocket
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            while true {
+                let client = accept(listening, nil, nil)
+                if client < 0 { break }
+                var noSigPipe: Int32 = 1
+                setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
+                DispatchQueue.global(qos: .userInitiated).async {
+                    self?.serve(client)
+                    close(client)
+                }
+            }
+        }
+        return true
+    }
+
+    func stop() {
+        close(listenSocket)
+    }
+
+    private func serve(_ client: Int32) {
+        var data = Data()
+        let separator = Data("\r\n\r\n".utf8)
+        var headerEnd: Range<Data.Index>?
+        var contentLength = 0
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while true {
+            if let end = headerEnd, data.count >= end.upperBound + contentLength { break }
+            let count = recv(client, &buffer, buffer.count, 0)
+            if count <= 0 { break }
+            data.append(buffer, count: count)
+            if headerEnd == nil, let end = data.range(of: separator) {
+                headerEnd = end
+                let head = String(decoding: data[..<end.lowerBound], as: UTF8.self)
+                for line in head.components(separatedBy: "\r\n") where line.lowercased().hasPrefix("content-length:") {
+                    contentLength = Int(line.dropFirst(15).trimmingCharacters(in: .whitespaces)) ?? 0
+                }
+            }
+        }
+        guard let end = headerEnd else { return }
+        let head = String(decoding: data[..<end.lowerBound], as: UTF8.self)
+        let requestLine = (head.components(separatedBy: "\r\n").first ?? "").components(separatedBy: " ")
+        guard requestLine.count >= 2 else { return }
+        let method = requestLine[0]
+        let path = requestLine[1].components(separatedBy: "?").first ?? ""
+        let body = String(decoding: data[end.upperBound...], as: UTF8.self)
+        lock.lock()
+        recorded.append("\(method) \(path)|\(body)")
+        lock.unlock()
+
+        var status = "200 OK"
+        var extraHeaders = ""
+        var responseBody = ""
+        switch path {
+        case "/page":
+            responseBody = "<html><head><title>page</title></head><body>page</body></html>"
+        case "/echo":
+            responseBody = "echo:\(method):\(body)"
+        case "/landing":
+            responseBody = "landing:\(method):\(body)"
+        case "/r302":
+            status = "302 Found"
+            extraHeaders = "Location: /landing\r\nSet-Cookie: cyl302=1; Path=/\r\n"
+        case "/r307":
+            status = "307 Temporary Redirect"
+            extraHeaders = "Location: /echo\r\n"
+        default:
+            status = "404 Not Found"
+        }
+        let bodyData = Data(responseBody.utf8)
+        var response = Data("HTTP/1.1 \(status)\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(bodyData.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\(extraHeaders)\r\n".utf8)
+        response.append(bodyData)
+        response.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            var sent = 0
+            while sent < bytes.count {
+                let count = send(client, bytes.baseAddress?.advanced(by: sent), bytes.count - sent, 0)
+                if count <= 0 { break }
+                sent += count
+            }
+        }
+    }
+}

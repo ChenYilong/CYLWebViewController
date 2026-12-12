@@ -12,8 +12,9 @@ the WebContent process and the app, and a reusable web view pool. It is a port o
 Read these before touching code:
 
 - `docs/README.md`: the document index. `docs/CYLWebViewController-Port.md`: the port's task log and naming map.
-- The headers under `CYLWebViewController/` (after the rename; `KKJSBridge/KKJSBridge/` before it) are the public API.
-- The JavaScript side is built from `TS/src` with rollup; the shipped files are in the `JS/` folder of the core.
+- The `public` declarations under `Sources/CYLWebViewController/` are the public API.
+- The JavaScript side is built from `TS/src` with rollup; the shipped files are in
+  `Sources/CYLWebViewController/Resources/`.
 
 When code and `docs/` disagree, code wins, then `docs/`. Fix the wrong one in the same change.
 
@@ -42,11 +43,13 @@ table, no other part of this file may contain links.
 
 ## Code rules (tag: `code`)
 
-- The core is Objective-C (ported as is); new files may be Swift only when callers keep an Objective-C API.
+- The iOS core, tests and examples are Swift (one SwiftPM target, `Sources/CYLWebViewController/`); public API keeps
+  its Objective-C names (`@objc(CYL…)`, explicit selectors). Android code is Kotlin.
 - Fix bugs in the core, never only in the example; mark fixes with `FIX: issue #N` (upstream KKJSBridge issue numbers).
 - Prefixes: classes, protocols, functions and constants `CYL`; category methods and properties `cyl_`; no `KK` names in
   new code. Strings that cross the JS / native boundary change on both sides in one commit.
-- Never change a JS fix only in the built `JS/*.js` file: change `TS/src` and rebuild (`npm run build` in `TS/`).
+- Never change a JS fix only in the built `.js` file: change `TS/src` and rebuild (`npm run build` in `TS/`; it
+  copies the result into `Sources/CYLWebViewController/Resources/`).
 - Private API (for example `_saveCookies`, `browsingContextController`) stays behind an opt-in switch, off by default,
   with a public-API fallback.
 - Full rule: at reference of this tag (not required; do not read by default).
@@ -66,8 +69,8 @@ table, no other part of this file may contain links.
 
 ## Testing, CI and commands (tag: `testing`)
 
-- Verify before pushing: `pod lib lint CYLWebViewController.podspec --quick`, an `xcodebuild` of the demo, the unit
-  tests, and `npm run build` when `TS/src` changed. Say what could not be verified.
+- Verify before pushing: the package tests (`xcodebuild test -scheme CYLWebViewController`), an `xcodebuild` of the
+  demo, and `npm run build` when `TS/src` changed. Say what could not be verified.
 - Full rule: at reference of this tag (not required; do not read by default).
 
 ## Git, commits and pull requests (tag: `git`)
