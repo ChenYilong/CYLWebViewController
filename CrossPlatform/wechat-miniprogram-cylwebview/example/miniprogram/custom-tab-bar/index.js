@@ -10,14 +10,19 @@ const cylShared = require('../shared/cyl_shared')
  *      app.json's tabBar.list (test/cyl_example_pages.test.js checks that the two agree).
  *      WeChat creates one instance per tab page, so what the bar shows beyond the configuration (the unread count on
  *      the Events tab) lives in the session, and every instance follows it.
- *      TODO: the configuration names nine images (tab_browser, ...). Neither Example-Shared nor a library ships them,
- *      and none is drawn or downloaded here (docs/Examples.md): the bar has no icons until the owner's images exist.
+ *      The nine images the configuration names (tab_browser, ...) are the PNG files of Example-Shared/images, copied to
+ *      shared/images by the install script; index.wxml gives that folder as imageBasePath.
+ *      TODO (CYLTabBarController, cyl-tab-bar/cyl_configuration.js, cylImagePath): a name without an extension becomes
+ *      "/shared/images/tab_browser", and the file is tab_browser.png, so no image loads until the library resolves such
+ *      a name (docs/Examples.md, "Mini Program: DevTools run"). Not worked around here; not seen in WeChat.
  * [CN] 示例的根（docs/instructions/examples.md 规则 1 与 3）：小程序的自定义 TabBar（app.json："tabBar": {"custom": true}）
  *      是 CYLTabBarController 的 cyl-tab-bar，由各平台共用的配置文件构建（Example-Shared/Configurations/cyl_tabbar_configuration.json，
  *      由 scripts/cyl_install_components.js 复制到 shared/cyl_shared.js）：四个 Tab 与带独立页面（Self-check）的加号按钮。
  *      页面标识对应的页面为 pages/<pageIdentifier>/index；微信要求 app.json 的 tabBar.list 中有相同的页面（test/cyl_example_pages.test.js 检查两者一致）。
  *      微信为每个 Tab 页面各创建一个实例，因此配置之外的显示内容（Events 的未读数）保存在会话中，每个实例跟随它。
- *      TODO：配置中写有九个图片名（tab_browser 等）。Example-Shared 与各库均未提供，这里也不自行绘制或下载（见 docs/Examples.md）：在所有者提供图片之前 TabBar 没有图标。
+ *      配置引用的九张图片（tab_browser 等）是 Example-Shared/images 中的 PNG 文件，由安装脚本复制到 shared/images；index.wxml 把该目录作为 imageBasePath 传入。
+ *      TODO（CYLTabBarController，cyl-tab-bar/cyl_configuration.js 的 cylImagePath）：无扩展名的名称得到 "/shared/images/tab_browser"，而文件是 tab_browser.png，
+ *      因此在该库能解析这类名称之前图片无法加载（见 docs/Examples.md「Mini Program: DevTools run」）。这里不做绕行；未在微信中查看。
  */
 Component({
   data: {

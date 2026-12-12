@@ -89,9 +89,9 @@ test('a tag list configuration sets the two Liquid Glass keys and nothing else o
     assert.ok(!fs.existsSync(path.join(miniprogram, page + '.wxss')), page + '.wxss')
   })
   assert.strictEqual(lists, 5, 'one tag list on each tab page')
-  // [EN] The tab bar gets the shared configuration and nothing of the look. [CN] TabBar 只接收共用配置，不设置任何外观。
+  // [EN] The tab bar gets the shared configuration, the folder of its images, and nothing of the look. [CN] TabBar 只接收共用配置及其图片目录，不设置任何外观。
   const bar = fs.readFileSync(path.join(miniprogram, 'custom-tab-bar/index.wxml'), 'utf8').match(/<cyl-tab-bar[^>]*>/)[0]
-  assert.deepStrictEqual(bar.match(/ [a-z:-]+=/g), [' id=', ' configuration=', ' bind:select='])
+  assert.deepStrictEqual(bar.match(/ [a-z:-]+=/g), [' id=', ' configuration=', ' image-base-path=', ' bind:select='])
   assert.ok(!fs.existsSync(path.join(miniprogram, 'app.wxss')))
 })
 
@@ -236,6 +236,27 @@ test('the pages name only components of the package and of the installed librari
 })
 
 // ---- [EN] With the libraries installed. [CN] 以下需要已安装各库。
+
+// [EN] The nine image names of the shared configuration: the library's own cylImagePath puts each under the folder
+//      index.wxml names, and the install script has copied <name>.png there. The library adds no extension, so the
+//      path it gives is not that file (a TODO for CYLTabBarController, docs/Examples.md). The test holds today's path:
+//      it fails when the library starts to add an extension, and is then changed to check that the path is the file.
+// [CN] 共用配置中的九个图片名：库自身的 cylImagePath 把每个名称放到 index.wxml 指定的目录之下，安装脚本已把 <name>.png 复制到该目录。
+//      库不添加扩展名，因此它给出的路径并不是该文件（CYLTabBarController 的 TODO，见 docs/Examples.md）。本测试固定当前的路径：
+//      库开始添加扩展名时它会失败，届时改为检查该路径就是该文件。
+test('installed: the tab image names resolve under shared/images, where the install script copied their PNG files', { skip }, () => {
+  const { cylImagePath } = require(path.join(npmRoot, 'cyl-tab-bar-controller-miniprogram', 'cyl-tab-bar', 'cyl_configuration.js'))
+  const base = fs.readFileSync(path.join(miniprogram, 'custom-tab-bar/index.wxml'), 'utf8').match(/ image-base-path="([^"]+)"/)[1]
+  assert.strictEqual(base, '/shared/images')
+  const names = SHARED.tabBar.CYLTabBarControllerTabBarItemsAttributes
+    .flatMap((item) => [item.CYLTabBarItemImage, item.CYLTabBarItemSelectedImage])
+    .concat(SHARED.tabBar.CYLTabBarControllerPlusButton.CYLTabBarItemImage)
+  assert.strictEqual(names.length, 9)
+  names.forEach((name) => {
+    assert.strictEqual(cylImagePath(name, { imageBasePath: base }), base + '/' + name)
+    assert.ok(fs.existsSync(path.join(miniprogram, base, name + '.png')), name + '.png')
+  })
+})
 
 // [EN] A component path: relative to the file, from the mini program root ("/"), or a package of miniprogram_npm.
 // [CN] 组件路径：相对当前文件、相对小程序根目录（"/"），或 miniprogram_npm 中的包。
