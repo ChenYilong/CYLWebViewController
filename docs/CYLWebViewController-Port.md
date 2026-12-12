@@ -159,6 +159,32 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   from `TS/src`; [Issues.md](Issues.md) rows 83 and 82 from PR 1 with the `CYL` names of PR 3; both task lists kept
   here (PR 1's task 8 is task 10 now). Not squashed: two of the branches belong to other sessions and already hold
   each other's commits.
+- [ ] Task 12 TODO (added 2026-12-13; branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "继续尝试合并所有pr， 等待ci 全绿后合并，
+  合并后你会发现我们有两个ajax hook 引擎， 一个位于 TS/src/hook/CYLJSBridgeAjaxHook.ts 另一个位于 本项目的cyl-ajax-hook文件夹下的完整，
+  请尝试保留不改动 cyl-ajax-hook文件夹 的基础上， 将 cyl-ajax-hook文件夹下的代码， merge到 TS/src/hook/CYLJSBridgeAjaxHook.ts ，
+  以保证我们的项目所使用的ajax hook 包含， 将 cyl-ajax-hook文件夹下的代码的所有逻辑， 整体而言， 将 cyl-ajax-hook文件夹下的代码，
+  所覆盖的场景更加全面， 我们的 TS/src/hook/CYLJSBridgeAjaxHook.ts 仅仅覆盖了一部分场景， 难免会有疏漏。 当你merge后 ，
+  你需要对native端的代码做适配， 以支持该改动。 ts js的代码改动， 会影响全平台的表现， 包括但不限于iOS Android flutter rn 鸿蒙os 小程序。
+  注意，我们依然模仿cyltab cyltabbarcontroller 的做法， 主要实现iOS Android， flutter rn应该采用component 的形式集成到里面。"
+  [EN] Keep merging every open pull request once its CI is all green. After the merge there are two Ajax hook engines:
+  `TS/src/hook/CYLJSBridgeAjaxHook.ts` and the complete one in the folder `cyl-ajax-hook` (ajax-hook 3.1.0 with its
+  open issues and pull requests applied). Without changing the folder `cyl-ajax-hook`, merge its code into
+  `TS/src/hook/CYLJSBridgeAjaxHook.ts`, so that the hook this project uses holds all of its logic: the folder covers
+  more cases, ours covers only a part. Then adapt the native code to the change. A TS / JS change affects every
+  platform (iOS, Android, Flutter, React Native, HarmonyOS, Mini Program). As in CYLTabBarController, iOS and Android
+  are the main implementations; Flutter and React Native integrate them as components.
+  Which bundle the file reaches (decides what "native adaptation" means): `CYLJSBridgeAjaxHook.ts` is built by
+  `rollup.old.config.js` into `CYLJSBridgeAJAXHook.js` only, the script of the iOS `.ajaxHook` mode (the request is
+  sent by `CYLJSBridgeXMLHttpRequest`). The default iOS mode and every other platform inject
+  `CYLJSBridgeAJAXProtocolHook.js` (`scripts/sync-bridge-js.js`), where the real `XMLHttpRequest` sends the request.
+  Rubric: 100 = (1) pull request 2 merged with every check green; (2) `git diff master -- cyl-ajax-hook` empty;
+  (3) the engine of the folder (`hook`, `proxy`, `version`) is in `CYLJSBridgeAjaxHook.ts` and the folder's own
+  `test/unit.js` passes against it; (4) the bridge hook runs on that engine, one test per row of the case table
+  (error, timeout, abort, `loadend`, listeners, an xhr used again, `open` with two arguments, header case, json);
+  (5) the native `ajax` module sends what the hook needs (error type, timeout), with end-to-end tests on the
+  simulator; (6) both bundles and the generated copies rebuilt, `sync-bridge-js.js --check` and `ts-bundle-check.sh`
+  clean; (7) the case table has one column per bundle and says what applies to the other platforms; (8) CI green.
+  60 = points 2 to 4 done and tested in Node.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
