@@ -1,0 +1,1 @@
+<cyl-web-view id="web" src="{{url}}" bind:bridgeready="onBridgeReady" bind:message="onPageMessage" />

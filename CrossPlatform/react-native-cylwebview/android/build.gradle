@@ -1,0 +1,61 @@
+ext.Cylwebview = [
+  minSdkVersion: 24,
+  compileSdkVersion: 36
+]
+
+ext.getExtOrDefault = { prop ->
+  if (rootProject.ext.has(prop)) {
+    return rootProject.ext.get(prop)
+  }
+
+  return Cylwebview[prop]
+}
+
+// [EN] The Android core (Example-Android/cylwebview of the CYLWebViewController repository) is compiled here from its
+//      sources, as CYLTabBarController's React Native package does inside its repository. The core is not published to
+//      Maven yet, so outside the repository the build needs the path: -PcylAndroidRoot=<.../Example-Android>.
+//      TODO: use the published library when there is one.
+// [CN] 这里直接编译 Android 核心（CYLWebViewController 仓库的 Example-Android/cylwebview）的源码，与 CYLTabBarController 的 React Native 包
+//      在其仓库内的做法相同。核心尚未发布到 Maven，因此在仓库之外构建时需要给出路径：-PcylAndroidRoot=<.../Example-Android>。
+//      TODO：核心发布后改用已发布的库。
+def cylAndroidRoot = file(project.findProperty("cylAndroidRoot") ?: "${projectDir}/../../../Example-Android")
+def cylCore = new File(cylAndroidRoot, "cylwebview/src/main")
+if (!new File(cylCore, "kotlin").exists()) {
+  throw new GradleException("cyl-web-view-controller-react-native: the Android core was not found at ${cylCore}. " +
+    "Set cylAndroidRoot (gradle.properties or -PcylAndroidRoot) to the Example-Android folder of CYLWebViewController.")
+}
+
+apply plugin: "com.android.library"
+
+if (project.extensions.findByName("kotlin") == null) {
+  apply plugin: "kotlin-android"
+}
+
+apply plugin: "com.facebook.react"
+
+android {
+  // [EN] The core's sources use com.cyl.webview.R. [CN] 核心源码使用 com.cyl.webview.R。
+  namespace "com.cyl.webview"
+
+  compileSdkVersion getExtOrDefault("compileSdkVersion")
+
+  defaultConfig {
+    minSdkVersion getExtOrDefault("minSdkVersion")
+  }
+
+  sourceSets {
+    main {
+      java.srcDirs += ["${cylCore}/kotlin"]
+      res.srcDirs += ["${cylCore}/res"]
+      // [EN] The bridge script the engine injects (cylwebview/CYLJSBridge.js). [CN] 引擎注入的桥接脚本（cylwebview/CYLJSBridge.js）。
+      assets.srcDirs += ["${cylCore}/assets"]
+    }
+  }
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+  // [EN] The versions of Example-Android/gradle/libs.versions.toml. [CN] 版本与 Example-Android/gradle/libs.versions.toml 相同。
+  api "androidx.webkit:webkit:1.12.1"
+  implementation "androidx.appcompat:appcompat:1.7.0"
+}

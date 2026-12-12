@@ -1,0 +1,29 @@
+package com.cylwebview
+
+import com.cyl.webview.CYLJSBridgeConfig
+import com.cyl.webview.CYLWebView
+
+/**
+ * [EN] The hook of the host app. Set it before React Native creates the first web view, for example in
+ *      `Application.onCreate`. A sync call of the page (`window.KKJSBridge.syncCall`, through `window.prompt`) must be
+ *      answered before `WebChromeClient.onJsPrompt` returns, and JavaScript modules answer through an asynchronous
+ *      event, so only a module registered here can answer one.
+ * [CN] 宿主 App 的钩子。须在 React Native 创建第一个 WebView 之前设置，例如在 `Application.onCreate` 中。页面的同步调用
+ *      （`window.KKJSBridge.syncCall`，经 `window.prompt`）必须在 `WebChromeClient.onJsPrompt` 返回之前应答，而 JavaScript 模块
+ *      通过异步事件应答，因此只有在此注册的模块才能应答同步调用。
+ */
+object CYLWebViewHost {
+  /** [EN] The engine settings of every web view created after it is set. [CN] 设置之后创建的每个 WebView 的引擎设置。 */
+  @JvmStatic
+  var config: CYLJSBridgeConfig = CYLJSBridgeConfig()
+
+  /**
+   * [EN] Called with each new web view, before its props and its page: register native modules
+   *      (`webView.engine.moduleRegister.registerModule`) and change settings here. A JavaScript module of the same name
+   *      is merged with the native one; for a method both have, the native one runs.
+   * [CN] 每个新 WebView 创建后调用，早于其属性与页面：在此注册原生模块（`webView.engine.moduleRegister.registerModule`）、修改设置。
+   *      同名的 JavaScript 模块会与原生模块合并；两边都有的方法执行原生的。
+   */
+  @JvmStatic
+  var onWebViewCreated: ((CYLWebView) -> Unit)? = null
+}

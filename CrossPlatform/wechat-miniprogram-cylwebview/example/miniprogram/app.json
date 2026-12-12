@@ -1,0 +1,10 @@
+{
+  "pages": [
+    "pages/index/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "CYLWebViewController"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

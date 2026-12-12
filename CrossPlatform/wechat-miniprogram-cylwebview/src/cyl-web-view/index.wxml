@@ -1,0 +1,2 @@
+<!-- [EN] A web-view always fills its page; nothing else of the page is visible. [CN] web-view 总是铺满所在页面，页面的其他内容不可见。 -->
+<web-view wx:if="{{currentSrc}}" src="{{currentSrc}}" bindmessage="onMessage" bindload="onLoad" binderror="onError"></web-view>

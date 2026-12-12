@@ -1,0 +1,19 @@
+name: cyl_web_view_controller_example
+description: "Demonstrates the cyl_web_view_controller plugin with the shared demo page."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cyl_web_view_controller:
+    path: ../
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

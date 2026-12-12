@@ -1,0 +1,13 @@
+{
+  "name": "cyl-webview-miniprogram-example",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The example mini program of cyl-web-view-controller-miniprogram (placeholder AppID; a web-view needs a non-tourist AppID and a business domain)",
+  "license": "MIT",
+  "dependencies": {
+    "cyl-web-view-controller-miniprogram": "file:.."
+  },
+  "scripts": {
+    "install-components": "node scripts/cyl_install_components.js"
+  }
+}

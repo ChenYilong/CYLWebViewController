@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- [EN] The core's manifest is not merged when its sources are compiled here, so its two entries are repeated.
+         [CN] 在此编译核心源码时不会合并核心的 manifest，故重复其中的两项。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application>
+        <activity android:name="com.cyl.webview.CYLWebViewActivity" android:exported="false" />
+    </application>
+</manifest>

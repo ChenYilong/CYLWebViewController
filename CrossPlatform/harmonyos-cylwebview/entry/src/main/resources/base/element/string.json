@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "CYLWebViewController example"
+    },
+    {
+      "name": "ability_desc",
+      "value": "CYLWebViewController example"
+    },
+    {
+      "name": "app_name",
+      "value": "CYLWebView"
+    }
+  ]
+}
