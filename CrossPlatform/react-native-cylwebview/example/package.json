@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "cyl-collection-view-classify-menu-react-native": "portal:./vendor/CollectionViewClassifyMenu/react-native/react-native-cyl-tag-list",
+    "cyl-search-view-controller-react-native": "portal:./vendor/CYLSearchViewController/CrossPlatform/react-native-cylsearch",
+    "cyl-tab-bar-controller-react-native": "portal:./vendor/CYLTabBarController/CrossPlatform/react-native-cyltabbar",
     "react": "19.3.0",
     "react-native": "0.88.0",
     "react-native-safe-area-context": "^5.11.1"
@@ -27,7 +29,9 @@
     "react-native-monorepo-config": "^0.4.0"
   },
   "cylCommits": {
-    "CollectionViewClassifyMenu": "d2fd13bee3471e157421bbfa9630274a6887fd95"
+    "CollectionViewClassifyMenu": "d2fd13bee3471e157421bbfa9630274a6887fd95",
+    "CYLSearchViewController": "1db382ce90ca8fb3500deec98a004c2db26040a7",
+    "CYLTabBarController": "d4d9f76caaa3e8121fb721b3ed61c6dfb4c37eac"
   },
   "engines": {
     "node": ">= 22.11.0"

@@ -28,6 +28,11 @@ export type CYLJSBridgeMessage = {
  */
 export type CYLWebViewHandle = {
   loadUrl: (url: string) => void;
+  /**
+   * [EN] Loads a text as if it were typed into the address field and Go were pressed (the core completes the scheme).
+   * [CN] 像在地址栏中输入并按下“前往”一样加载一段文本（核心补全协议）。
+   */
+  loadAddress: (text: string) => void;
   /** [EN] Sends an event to the page: `window.CYLJSBridge.on(eventName, callback)`. [CN] 向页面发送事件。 */
   dispatchEvent: (eventName: string, data?: CYLJSBridgeData | null) => void;
   /**
@@ -59,6 +64,15 @@ export type CYLWebViewProps = ViewProps & {
   /** [EN] Whether a pull at the top of the page reloads it. Default true. [CN] 在页面顶部下拉是否重新加载。默认 true。 */
   refreshEnabled?: boolean;
   /**
+   * [EN] Whether a tap on the native address field edits it. Default true. False makes the field a button that calls
+   *      `onAddressBarPress`: show your own address page there and load its result with `loadAddress`.
+   * [CN] 点击原生地址栏是否进入编辑。默认 true。为 false 时地址栏是一个调用 `onAddressBarPress` 的按钮：
+   *      在其中展示自己的地址页面，并用 `loadAddress` 加载其结果。
+   */
+  addressBarEditable?: boolean;
+  /** [EN] The address field was tapped while `addressBarEditable` is false. [CN] `addressBarEditable` 为 false 时地址栏被点击。 */
+  onAddressBarPress?: () => void;
+  /**
    * [EN] The address the address field shows changed: the page that loads or is shown (navigation, redirects, Back). Null: none.
    * [CN] 地址栏显示的地址发生变化：正在加载或已展示的页面（导航、重定向、后退）。null 表示没有地址。
    */
@@ -81,6 +95,7 @@ export function CYLWebView({
   onMessage,
   onBridgeReady,
   onAddressChange,
+  onAddressBarPress,
   onLoadStateChange,
   ref,
   ...rest
@@ -123,6 +138,11 @@ export function CYLWebView({
           Commands.loadUrl(nativeRef.current, value);
         }
       },
+      loadAddress: (text) => {
+        if (nativeRef.current) {
+          Commands.loadAddress(nativeRef.current, text);
+        }
+      },
       dispatchEvent: (eventName, data) => dispatcher.dispatchEvent(eventName, data),
       respond: (callbackId, data) => sendToPage({ messageType: 'callback', callbackId, data: data ?? null }),
     }),
@@ -150,6 +170,7 @@ export function CYLWebView({
         dispatcher.dispatchMessage(message);
       }}
       onBridgeReady={onBridgeReady ? () => onBridgeReady() : undefined}
+      onAddressBarPress={onAddressBarPress ? () => onAddressBarPress() : undefined}
       onAddressChange={onAddressChange ? (event) => onAddressChange(event.nativeEvent.url || null) : undefined}
       onLoadStateChange={
         onLoadStateChange
