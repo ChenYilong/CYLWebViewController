@@ -124,7 +124,7 @@ test('a request goes to native code and the page gets every state, load and load
   assert.strictEqual(open.href, 'https://example.com/a');
   assert.strictEqual(open.useragent, 'test-agent');
   assert.deepStrictEqual(p.last('setRequestHeader').params, { id: open.id, headerName: 'content-type', headerValue: 'text/plain' });
-  assert.deepStrictEqual(p.last('send').params, { id: open.id, bodyType: 'String', value: 'a=1', timeout: 0 });
+  assert.deepStrictEqual(p.last('send').params, { id: open.id, bodyType: 'String', value: 'a=1', timeout: 0, responseType: '' });
   assert.deepStrictEqual(p.OriginXhr.instances[0].calls, [], 'the origin xhr is not used');
 
   const headers = { 'Content-Type': 'text/plain', 'X-Trace': 'abc' };
