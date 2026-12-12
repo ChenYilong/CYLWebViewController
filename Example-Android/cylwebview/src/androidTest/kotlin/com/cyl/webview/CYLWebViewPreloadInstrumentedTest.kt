@@ -218,6 +218,65 @@ class CYLWebViewPreloadInstrumentedTest {
         assertEquals(1, onMain { CYLWebViewPool.idleCount })
     }
 
+    private inner class PrerenderContainer(context: Context) : CYLWebViewContainer(context) {
+        val created = ArrayList<CYLWebView>()
+        val started = ArrayList<String?>()
+        val finished = ArrayList<String?>()
+        override val usesPrerenderedPages: Boolean get() = true
+        override fun onWebViewCreated(webView: CYLWebView) {
+            created.add(webView)
+        }
+        override fun onPageStarted(url: String?) {
+            super.onPageStarted(url)
+            started.add(url)
+        }
+        override fun onPageFinished(url: String?) {
+            super.onPageFinished(url)
+            finished.add(url)
+        }
+    }
+
+    // [EN] What the Flutter and React Native packages use: a container with `usesPrerenderedPages` that is asked to
+    //      load a prerendered address shows the hidden web view (the server saw the page once), `onWebViewCreated`
+    //      ran for it, the load events are reported, and the web view goes back to the pool when the container is
+    //      destroyed. An address that was not prerendered is loaded the normal way.
+    // [CN] Flutter 与 React Native 包所用的能力：开启 `usesPrerenderedPages` 的容器在加载已预渲染的地址时直接显示那个隐藏的 WebView
+    //      （服务端只收到一次页面请求），并为它调用 `onWebViewCreated`、补报加载事件；容器销毁时该 WebView 归还复用池。
+    //      未预渲染的地址按普通方式加载。
+    @Test
+    fun aContainerShowsThePrerenderedPageWithoutASecondRequest() {
+        val url = "$a/real.html"
+        assertTrue(onMain { CYLWebViewPreloader.prerender(instrumentation.targetContext, url) })
+        assertTrue("the hidden page did not finish", waitUntil { onMain { CYLWebViewPreloader.hasFinishedPrerendering(url) } })
+        val container = onMain { PrerenderContainer(themed()).also { show(it.createView()) } }
+        val own = onMain { container.webView }
+        assertEquals(listOf(own), container.created)
+        onMain { container.loadPage(url) }
+        val shown = onMain { container.webView }
+        assertNotSame(own, shown)
+        assertEquals("onWebViewCreated did not run for the prerendered web view", listOf(own, shown), container.created)
+        assertEquals(url, js(shown, "location.href"))
+        assertEquals("1", js(shown, "window.cylBig"))
+        assertEquals("true", js(shown, "!!window.CYLJSBridge"))
+        assertTrue("the web view is not in the container", onMain { shown.parent != null && own.parent == null })
+        assertEquals(listOf<String?>(url), container.started)
+        assertEquals(listOf<String?>(url), container.finished)
+        Thread.sleep(500)
+        assertEquals("the page was requested again", 1, count("/real.html"))
+        assertEquals(null, onMain { CYLWebViewPreloader.takePrerenderedWebView(instrumentation.targetContext, url) })
+
+        // [EN] Not prerendered: the web view stays and loads the page itself. [CN] 未预渲染：WebView 不变，自己加载页面。
+        onMain { container.loadPage("$a/plain.html") }
+        assertTrue(waitUntil { js(shown, "location.href") == "$a/plain.html" })
+        assertSame(shown, onMain { container.webView })
+        assertEquals(1, count("/plain.html"))
+        assertEquals(2, container.created.size)
+
+        val idleBefore = onMain { CYLWebViewPool.idleCount }
+        onMain { container.destroy() }
+        assertEquals("the prerendered web view did not go back to the pool", idleBefore + 1, onMain { CYLWebViewPool.idleCount })
+    }
+
     // [EN] A pooled web view whose Ajax hook was turned on by its user comes out with the pool's setting again.
     // [CN] 使用者打开过 Ajax hook 的池中 WebView，再次取出时恢复为复用池的设置。
     @Test

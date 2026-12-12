@@ -65,6 +65,7 @@ internal class CYLFlutterWebView(
     private val dartModules = LinkedHashMap<String, Pair<List<String>, Map<String, String>>>()
     private var refreshEnabled = params["refreshEnabled"] as? Boolean ?: true
     private val usesWebViewPool = params["useWebViewPool"] as? Boolean ?: false
+    private val usesPrerenderedPages = params["usePrerenderedPage"] as? Boolean ?: false
 
     init {
         val rules = (params["allowedOriginRules"] as? List<*>)?.filterIsInstance<String>()?.toSet()
@@ -131,6 +132,10 @@ internal class CYLFlutterWebView(
         // [EN] The creation parameter `useWebViewPool`: the web view comes from the core's `CYLWebViewPool`.
         // [CN] 创建参数 `useWebViewPool`：WebView 取自核心的 `CYLWebViewPool`。
         override val usesWebViewPool: Boolean get() = this@CYLFlutterWebView.usesWebViewPool
+
+        // [EN] The creation parameter `usePrerenderedPage`: `loadUrl` shows the web view `CYLWebViewPreloader.prerender` holds for the address.
+        // [CN] 创建参数 `usePrerenderedPage`：`loadUrl` 直接显示 `CYLWebViewPreloader.prerender` 为该地址保存的 WebView。
+        override val usesPrerenderedPages: Boolean get() = this@CYLFlutterWebView.usesPrerenderedPages
 
         override fun onWebViewCreated(webView: CYLWebView) {
             wire(webView)
@@ -199,7 +204,7 @@ internal class CYLFlutterWebView(
             }
             "loadUrl" -> {
                 val url = call.argument<String>("url") ?: return result.error("argument", "loadUrl needs a url", null)
-                webView.loadUrl(url)
+                container.loadPage(url)
                 result.success(null)
             }
             "dispatchEvent" -> {

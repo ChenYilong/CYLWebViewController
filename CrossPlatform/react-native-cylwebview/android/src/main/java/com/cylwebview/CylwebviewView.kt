@@ -42,6 +42,9 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     // [EN] `CYLWebViewHost.usesWebViewPool`: the web view comes from the core's `CYLWebViewPool`. [CN] `CYLWebViewHost.usesWebViewPool`：WebView 取自核心的 `CYLWebViewPool`。
     override val usesWebViewPool: Boolean get() = CYLWebViewHost.usesWebViewPool
 
+    // [EN] `CYLWebViewHost.usesPrerenderedPages`: a prerendered page is shown instead of loaded again. [CN] `CYLWebViewHost.usesPrerenderedPages`：直接显示预渲染好的页面，不再加载。
+    override val usesPrerenderedPages: Boolean get() = CYLWebViewHost.usesPrerenderedPages
+
     // [EN] Called for the first web view and for each one the container makes after the render process of the last one
     //      was lost: everything this view puts on a web view is put on the new one, so the page that comes back finds
     //      its modules again.
@@ -147,12 +150,12 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     if (html != null) {
       webView.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
     } else if (!uri.isNullOrEmpty()) {
-      webView.loadUrl(uri)
+      container.loadPage(uri)
     }
   }
 
   /** [EN] The command `loadUrl`. [CN] 命令 `loadUrl`。 */
-  fun loadUrl(url: String) = webView.loadUrl(url)
+  fun loadUrl(url: String) = container.loadPage(url)
 
   /**
    * [EN] The prop `addressBarVisible`. The field sits in a toolbar of its own at the top of the container

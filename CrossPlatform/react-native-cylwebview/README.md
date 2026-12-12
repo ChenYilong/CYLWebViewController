@@ -145,6 +145,10 @@ method both have, the native one runs.
   next page starts to load. No Cookie sync is needed on Android (the page and the app share `CookieManager`).
   `CYLWebViewHost.usesWebViewPool = true` takes every web view from the core's `CYLWebViewPool` (call
   `CYLWebViewPool.prepare` in `Application.onCreate`, as the example does) and gives it back when the view is dropped.
+  Off-screen prerender: with `CYLWebViewHost.usesPrerenderedPages = true`, a page the host loaded ahead of time with the
+  core's `CYLWebViewPreloader.prerender(context, url)` is shown by the component whose `url` is the same address, and is
+  not requested again; the page ran before the JavaScript modules were registered, so a page that calls a module while
+  it loads must be ready to call it again.
   When the render process of a web view is lost (a white page), the container makes a new web view and loads the page
   again (a page given as `html` is given again); `CYLWebViewHost.onWebViewCreated` runs for the new web view and the
   JavaScript modules are registered on it, so JavaScript needs to do nothing. A page that asks for the camera or the
@@ -153,7 +157,9 @@ method both have, the native one runs.
   and nothing imports the copy. **[CN]** JavaScript 在 30 秒（`CylwebviewView.ANSWER_TIMEOUT_MS`）内未应答的调用以错误 `failed` 应答；抛出异常的方法立即以该错误应答；
   下一个页面开始加载时丢弃上一个页面的回调。Android 上不需要 Cookie 同步（页面与 App 共用 `CookieManager`）。
   `CYLWebViewHost.usesWebViewPool = true` 让每个 WebView 取自核心的 `CYLWebViewPool`（在 `Application.onCreate` 中调用
-  `CYLWebViewPool.prepare`，见示例），视图被回收时归还。WebView 的渲染进程丢失（白屏）时，容器新建 WebView 并重新加载页面
+  `CYLWebViewPool.prepare`，见示例），视图被回收时归还。离屏预渲染：设置 `CYLWebViewHost.usesPrerenderedPages = true` 后，宿主用核心的
+  `CYLWebViewPreloader.prerender(context, url)` 提前加载的页面，会由 `url` 为同一地址的组件直接显示，不会再次请求；页面在 JavaScript
+  模块注册之前就已运行，因此加载过程中就调用模块的页面需要能够重新调用。WebView 的渲染进程丢失（白屏）时，容器新建 WebView 并重新加载页面
   （以 `html` 给出的页面会重新给出）；`CYLWebViewHost.onWebViewCreated` 会对新的 WebView 再次执行，JavaScript 模块也会注册到它上面，
   JavaScript 侧无需处理。页面请求摄像头或麦克风时一律拒绝（核心的默认行为）。
   `src/CYLJSBridgeScript.ts` 是生成的桥接脚本副本，供需要从 JavaScript 取得脚本的原生端使用；Android 读取核心的 asset，目前没有代码引用该副本。
@@ -187,6 +193,10 @@ set to false; a release build; a phone.
 example takes its web view from the pool (log: idle 1 after `prepare`, 0 when the web view is wired); after the render
 process was killed (`kill -9` of the sandboxed process) a new web view was wired, the page loaded again and all six
 checks were true again through the JavaScript module. `npm test` 11 pass, `tsc` no errors.
+2026-12-13, third run (same emulator and Metro port; `adb shell am start -n cylwebview.example/.MainActivity --es cylDemoPage
+http://127.0.0.1:<port>/height.html --ez cylDemoPrerender true`): the host started the prerender before React Native
+started, the local server saw one request for the page, and the JavaScript module received the content height 3000 and,
+after the page grew, 4500 (`Example-Shared/web/height.html`).
 
 **[CN]** 2026-12-12 在 Windows 上运行：`npm test`（7 个测试通过）；`tsc` 6.0.3 检查 `src` 与 `example/src`（React Native 0.88.0 类型，无错误）；
 对组件规范运行 React Native codegen（Kotlin 视图管理器按生成的接口编写）；`node scripts/sync-bridge-js.js --check`。
@@ -197,6 +207,9 @@ checks were true again through the JavaScript module. `npm test` 11 pass, `tsc` 
 2026-12-13 第二次运行（模拟器 API 35，WebView 124，Metro 端口 8099，`-PreactNativeArchitectures=arm64-v8a`）：示例的 WebView 取自复用池
 （日志：`prepare` 之后 idle 为 1，WebView 接好时为 0）；杀死渲染进程（对 sandboxed 进程 `kill -9`）后，新的 WebView 被接好、页面重新加载，
 六项检查经 JavaScript 模块再次全部为 true。`npm test` 11 个通过，`tsc` 无错误。
+2026-12-13 第三次运行（同一模拟器与 Metro 端口；`adb shell am start -n cylwebview.example/.MainActivity --es cylDemoPage
+http://127.0.0.1:<端口>/height.html --ez cylDemoPrerender true`）：宿主在 React Native 启动之前开始预渲染，本地服务器只收到一次页面请求，
+JavaScript 模块收到内容高度 3000，页面增高后收到 4500（`Example-Shared/web/height.html`）。
 
 ## License
 

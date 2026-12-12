@@ -38,4 +38,15 @@ object CYLWebViewHost {
    */
   @JvmStatic
   var usesWebViewPool: Boolean = false
+
+  /**
+   * [EN] true: a web view whose `source.uri` (or `loadUrl` command) names an address the host prerendered with the
+   *      core's `CYLWebViewPreloader.prerender(context, url)` shows that web view, already loaded, and the page is not
+   *      requested again. The JavaScript modules are registered on it when it is shown, after the page loaded.
+   *      Default false.
+   * [CN] 为 true 时，若 `source.uri`（或 `loadUrl` 命令）的地址已由宿主通过核心的 `CYLWebViewPreloader.prerender(context, url)`
+   *      预渲染，则直接显示那个已加载好的 WebView，不会再次请求页面。JavaScript 模块在显示时（页面加载之后）注册到它上面。默认 false。
+   */
+  @JvmStatic
+  var usesPrerenderedPages: Boolean = false
 }

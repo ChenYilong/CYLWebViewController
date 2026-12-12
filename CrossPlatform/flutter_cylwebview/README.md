@@ -109,6 +109,13 @@ class MainActivity : FlutterActivity() {
   takes the native web view from the Android library's `CYLWebViewPool` (the host app calls `CYLWebViewPool.prepare`
   ahead of time, as `example/android/.../MainActivity.kt` does) and gives it back when the widget is disposed; the pool
   is used only when `allowedOriginRules` are those of the pool's configuration.
+- Off-screen prerender: `await CYLWebViewPreloader.prerender(url)` loads a page in a hidden web view of the pool
+  (`hasFinishedPrerendering(url)`, `discardPrerenderedPages()`); a `CYLWebView(usePrerenderedPage: true)` whose
+  controller loads the same address shows that web view and the page is not requested again. The page ran before the
+  modules were registered, so a page that calls a module while it loads must be ready to call it again. Run on an
+  emulator (API 35, WebView 124, 2026-12-13) with `--dart-define=CYL_DEMO_PAGE=http://127.0.0.1:<port>/height.html
+  --dart-define=CYL_DEMO_PRERENDER=true`: the local server saw one request for the page, and the Dart module received
+  the content height 3000 and, after the page grew, 4500 (`Example-Shared/web/height.html`).
 - When the render process of the web view is lost (a white page), the container makes a new web view and loads the page
   again; the native modules and the modules registered in Dart are put on the new engine, so Dart needs to do nothing.
   Run on an emulator (API 35, WebView 124, 2026-12-13): the render process of the example was killed, the page came
@@ -130,6 +137,12 @@ class MainActivity : FlutterActivity() {
 - Android 上不需要 Cookie 同步（页面与 App 共用 `CookieManager`）。`CYLWebView(useWebViewPool: true)` 从 Android 库的
   `CYLWebViewPool` 取原生 WebView（宿主 App 提前调用 `CYLWebViewPool.prepare`，见 `example/android/.../MainActivity.kt`），
   组件销毁时归还；仅当 `allowedOriginRules` 与复用池配置相同时才使用复用池。
+- 离屏预渲染：`await CYLWebViewPreloader.prerender(url)` 在取自复用池的隐藏 WebView 中加载页面
+  （另有 `hasFinishedPrerendering(url)`、`discardPrerenderedPages()`）；设置了 `CYLWebView(usePrerenderedPage: true)` 的组件在其
+  controller 加载同一地址时直接显示该 WebView，页面不会再次请求。页面在模块注册之前就已运行，因此加载过程中就调用模块的页面需要能够重新调用。
+  已在模拟器（API 35，WebView 124，2026-12-13）上以 `--dart-define=CYL_DEMO_PAGE=http://127.0.0.1:<端口>/height.html
+  --dart-define=CYL_DEMO_PRERENDER=true` 运行：本地服务器只收到一次页面请求，Dart 模块收到内容高度 3000，页面增高后收到 4500
+  （`Example-Shared/web/height.html`）。
 - WebView 的渲染进程丢失（白屏）时，容器新建 WebView 并重新加载页面；原生模块与 Dart 注册的模块会放到新的引擎上，Dart 侧无需处理。
   已在模拟器（API 35，WebView 124，2026-12-13）上运行：杀死示例的渲染进程后页面恢复，演示页面的六项检查经 Dart 模块再次全部为 true。
 - 页面请求摄像头或麦克风时一律拒绝（核心的默认行为）；没有用于授权的 Dart API。`WebView.setWebContentsDebuggingEnabled(true)`
@@ -142,11 +155,12 @@ class MainActivity : FlutterActivity() {
 ## Method channel / 通道协议
 
 **[EN]** For the iOS side. Platform view `com.cyl.webview/CYLWebView`, creation parameters `allowedOriginRules` (list of
-strings or null), `enableAjaxHook` and `useWebViewPool` (booleans, default false), `addressBarVisible` and `refreshEnabled` (booleans, default true); one method channel per view, `com.cyl.webview/CYLWebView/<viewId>`. `data` is JSON text or null.
+strings or null), `enableAjaxHook`, `useWebViewPool` and `usePrerenderedPage` (booleans, default false), `addressBarVisible` and `refreshEnabled` (booleans, default true); one method channel per view, `com.cyl.webview/CYLWebView/<viewId>`, and one for the preloader, `com.cyl.webview/CYLWebViewPreloader` (`prerender`, `hasFinishedPrerendering`, both with `url` and a boolean result; `discardPrerenderedPages`). `data` is JSON text or null.
 
 **[CN]** 供 iOS 侧参考。平台视图 `com.cyl.webview/CYLWebView`，创建参数 `allowedOriginRules`（字符串列表或 null）、
-`addressBarVisible` 与 `refreshEnabled`（布尔值，默认 true）；
-每个视图一个 method channel：`com.cyl.webview/CYLWebView/<viewId>`。`data` 为 JSON 文本或 null。
+`enableAjaxHook`、`useWebViewPool` 与 `usePrerenderedPage`（布尔值，默认 false）、`addressBarVisible` 与 `refreshEnabled`（布尔值，默认 true）；
+每个视图一个 method channel：`com.cyl.webview/CYLWebView/<viewId>`；预加载器另有一个：`com.cyl.webview/CYLWebViewPreloader`
+（`prerender`、`hasFinishedPrerendering`，参数均为 `url`，返回布尔值；`discardPrerenderedPages`）。`data` 为 JSON 文本或 null。
 
 | Direction | Method | Arguments | Result |
 |:---|:---|:---|:---|

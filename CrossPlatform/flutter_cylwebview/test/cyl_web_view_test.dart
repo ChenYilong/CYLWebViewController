@@ -144,7 +144,37 @@ void main() {
     final view = tester.widget<AndroidView>(find.byType(AndroidView));
     expect((view.creationParams as Map)['useWebViewPool'], true);
     expect((view.creationParams as Map)['enableAjaxHook'], false);
+    expect((view.creationParams as Map)['usePrerenderedPage'], false);
     await tester.pumpWidget(const SizedBox());
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  // [EN] The preloader's calls go over its own channel; the widget passes the switch as a creation parameter.
+  // [CN] 预加载器的调用走它自己的 channel；组件把开关作为创建参数传给原生。
+  testWidgets('prerender goes to the preloader channel and the widget passes usePrerenderedPage', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    const preloader = MethodChannel('com.cyl.webview/CYLWebViewPreloader');
+    messenger.setMockMethodCallHandler(preloader, (call) async {
+      calls.add(call);
+      return call.method == 'discardPrerenderedPages' ? null : true;
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async => call.method == 'create' ? 1 : null);
+    expect(await CYLWebViewPreloader.prerender('https://example.com/a'), true);
+    expect(await CYLWebViewPreloader.hasFinishedPrerendering('https://example.com/a'), true);
+    await CYLWebViewPreloader.discardPrerenderedPages();
+    expect(calls.map((c) => c.method).toList(), ['prerender', 'hasFinishedPrerendering', 'discardPrerenderedPages']);
+    expect((calls.first.arguments as Map)['url'], 'https://example.com/a');
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: CYLWebView(controller: CYLWebViewController(), usePrerenderedPage: true),
+    ));
+    final view = tester.widget<AndroidView>(find.byType(AndroidView));
+    expect((view.creationParams as Map)['usePrerenderedPage'], true);
+    await tester.pumpWidget(const SizedBox());
+    messenger.setMockMethodCallHandler(preloader, null);
     messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
     debugDefaultTargetPlatformOverride = null;
   });

@@ -165,10 +165,53 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         if (again) onPageLoadFailed(address, "The page ended its process again") else webView.loadUrl(address)
     }
 
+    // [EN] The prerendered web view [loadPage] took, until [installWebView] uses it; and the one that is shown now
+    //      (it came from the pool and goes back to it).
+    // [CN] [loadPage] 取到的预渲染 WebView，在 [installWebView] 使用之前暂存于此；以及当前正在显示的那个（它取自复用池，用完归还）。
+    private var prerenderedForInstall: CYLWebView? = null
+    private var shownPrerenderedWebView: CYLWebView? = null
+
+    /**
+     * [EN] Loads [url]. With [usesPrerenderedPages], and when `CYLWebViewPreloader.prerender` holds a web view for
+     *      exactly this address, that web view takes the place of the container's own one instead: the page is there
+     *      already and is not requested again. [onWebViewCreated] runs for it, so modules are registered on it; the
+     *      page was loaded before that, so a page that calls a module while it loads must be ready to call it later.
+     *      Call it after [createView], on the main thread.
+     * [CN] 加载 [url]。开启 [usesPrerenderedPages] 且 `CYLWebViewPreloader.prerender` 正好保存着该地址的 WebView 时，
+     *      改为用那个 WebView 替换容器自己的：页面已经在其中，不会再次请求。会为它调用 [onWebViewCreated]，因此模块会注册到它上面；
+     *      但页面在此之前已加载，加载过程中就调用模块的页面需要能在之后再调用。须在 [createView] 之后、主线程上调用。
+     */
+    fun loadPage(url: String) {
+        check(isViewCreated) { "loadPage() is called after createView()" }
+        val finished = usesPrerenderedPages && CYLWebViewPreloader.hasFinishedPrerendering(url)
+        val prerendered = if (usesPrerenderedPages) CYLWebViewPreloader.takePrerenderedWebView(context, url) else null
+        if (prerendered == null) {
+            webView.loadUrl(url)
+            return
+        }
+        val old = webView
+        pageLoadCoordinator.pageLeft()
+        pageContainer.removeAllViews()
+        destroyWebView(old)
+        prerenderedForInstall = prerendered
+        installWebView()
+        installPageLoadCoordinator()
+        registerEngineCleanup()
+        onWebViewCreated(webView)
+        lastCommittedAddress = url
+        // [EN] The load events of this page went to the preloader: they are reported here, so the field, the progress
+        //      bar and the page lifecycle see the page. A page that still loads reports its own end later.
+        // [CN] 该页面的加载事件发生在预加载器中：在这里补报，使地址栏、进度条与页面生命周期得知该页面。仍在加载的页面稍后自行报告结束。
+        onPageStarted(url)
+        if (finished) onPageFinished(url)
+    }
+
     // [EN] Makes the web view, wires it to the container and puts it at the back of the page area.
     // [CN] 创建 WebView，与容器接好，并放在页面区域的最底层。
     private fun installWebView() {
-        webView = createWebView(createBridgeConfig())
+        webView = prerenderedForInstall ?: createWebView(createBridgeConfig())
+        if (prerenderedForInstall != null) shownPrerenderedWebView = webView
+        prerenderedForInstall = null
         // [EN] Posted: the dead web view must not be destroyed inside its own callback. To the main looper, not to
         //      the view: `View.post` of a view that is in no window waits until it is attached.
         // [CN] 延后执行：不能在失效 WebView 自己的回调中销毁它。投递到主线程 Looper 而不是 view：
@@ -285,6 +328,15 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     protected open val usesWebViewPool: Boolean get() = false
 
     /**
+     * [EN] true: [loadPage] shows the web view `CYLWebViewPreloader.prerender` holds for the address, when there is
+     *      one. That web view was made with `CYLWebViewPool.config`, not with [createBridgeConfig], and goes back to
+     *      the pool in [destroy]. Default false.
+     * [CN] 为 true 时，若 `CYLWebViewPreloader.prerender` 保存着该地址的 WebView，[loadPage] 会直接显示它。该 WebView 是按
+     *      `CYLWebViewPool.config` 创建的（而不是 [createBridgeConfig]），并在 [destroy] 时归还复用池。默认 false。
+     */
+    protected open val usesPrerenderedPages: Boolean get() = false
+
+    /**
      * [EN] The page asks for the camera, the microphone or another protected resource (`WebChromeClient.onPermissionRequest`).
      *      Refused by default. Override it to ask the user and call `request.grant(request.resources)`; the app needs the
      *      Android permission itself.
@@ -300,7 +352,8 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      */
     protected open fun destroyWebView(webView: CYLWebView) {
         // [EN] `give` keeps a web view that came from the pool and destroys any other. [CN] `give` 保留取自复用池的 WebView，其余的销毁。
-        if (usesWebViewPool) {
+        if (usesWebViewPool || webView === shownPrerenderedWebView) {
+            if (webView === shownPrerenderedWebView) shownPrerenderedWebView = null
             CYLWebViewPool.give(webView)
             return
         }
