@@ -2,12 +2,11 @@
 
 **[EN]** CYLWebViewController for HarmonyOS (ArkTS / ArkWeb): the `cylwebview` library (HAR) and the example `entry`
 (HAP). The JSBridge is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge) (MIT, see `LICENSE`). The page
-side is the script of the iOS core, so a page written for iOS runs here unchanged: `window.CYLJSBridge` (alias
-`window.CYLJSBridge`), the event `CYLJSBridgeReady`. Decisions and the feature table: [docs/CrossPlatform.md](../../docs/CrossPlatform.md).
+side is the script of the iOS core, so a page written for iOS runs here unchanged: `window.CYLJSBridge`, the event `CYLJSBridgeReady`. Decisions and the feature table: [docs/CrossPlatform.md](../../docs/CrossPlatform.md).
 
 **[CN]** 鸿蒙版 CYLWebViewController（ArkTS / ArkWeb）：`cylwebview` 库（HAR）与示例 `entry`（HAP）。JSBridge 移植自
 [KKJSBridge](https://github.com/karosLi/KKJSBridge)（MIT，见 `LICENSE`）。页面一侧使用 iOS 核心的脚本，为 iOS 编写的页面无需修改即可运行：
-`window.CYLJSBridge`（旧别名 `window.KKJSBridge`）、事件 `CYLJSBridgeReady`。决策与功能表见 [docs/CrossPlatform.md](../../docs/CrossPlatform.md)。
+`window.CYLJSBridge`、事件 `CYLJSBridgeReady`。决策与功能表见 [docs/CrossPlatform.md](../../docs/CrossPlatform.md)。
 
 ## Status / 状态
 

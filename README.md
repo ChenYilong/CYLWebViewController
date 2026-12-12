@@ -23,10 +23,10 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
 | [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md) | The skill for third-party integrators: install, code, use with the sibling projects | 给第三方集成方的 skill：安装、写法、与同系列项目一起使用 |
 
 - **[EN]** The page API is `window.CYLJSBridge` (event `CYLJSBridgeReady`, handler `CYLJSBridgeMessage`, prompt key `CYLJSBridge`,
-  URL key `CYLJSBridge-RequestId`). Pages written for KKJSBridge keep working: `window.KKJSBridge` and the event `KKJSBridgeReady`
-  stay as aliases.
+  URL key `CYLJSBridge-RequestId`). There is one name only: the legacy
+  alias `window.KKJSBridge` and the event `KKJSBridgeReady` were removed, so a page written for KKJSBridge must switch to `CYLJSBridge`.
 - **[CN]** 页面 API 为 `window.CYLJSBridge`（事件 `CYLJSBridgeReady`，消息处理器 `CYLJSBridgeMessage`，prompt 键 `CYLJSBridge`，
-  URL 键 `CYLJSBridge-RequestId`）。为 KKJSBridge 编写的页面无需修改：保留 `window.KKJSBridge` 与事件 `KKJSBridgeReady` 作为别名。
+  URL 键 `CYLJSBridge-RequestId`）。只保留一个名称：旧别名 `window.KKJSBridge` 与事件 `KKJSBridgeReady` 已删除，为 KKJSBridge 编写的页面需改用 `CYLJSBridge`。
 
 ## 支持的功能 / Features
 - JSBridge 相关

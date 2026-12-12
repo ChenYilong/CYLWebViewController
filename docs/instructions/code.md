@@ -35,8 +35,9 @@ Full text of the `code` rules; [AGENTS.md](../../AGENTS.md) keeps the summary.
   `cyl_` in Objective-C selectors (Swift: see "Swift names" above); the file is named after its main type
   (`CYLWebView.swift`, `WKWebView+CYLWebViewReusable.swift`).
 - Code copied from elsewhere loses its prefix (`KK`, `XX`, `My` …) and gets `CYL`; credit the source in a comment.
-- JavaScript names: global objects `CYLJSBridge`, `CYLJSBridgeConfig`; private helpers `_CYLJSBridge…`. The old global
-  `window.KKJSBridge` stays as an alias so pages written for KKJSBridge keep working.
+- JavaScript names: global objects `CYLJSBridge`, `CYLJSBridgeConfig`; private helpers `_CYLJSBridge…`. There is one name
+  only: the legacy alias `window.KKJSBridge` and the event `KKJSBridgeReady` were removed by the owner on 2026-12-12
+  ("关于你的问题删除删掉别名 保留一份 更规范命名方式"); do not add aliases back.
 - Strings that cross the JS / native boundary (message handler name, `window.prompt` key, request id key, module names,
   resource file names, preprocessor macros) change on both sides in the same commit.
 - The rename map is in [CYLWebViewController-Port.md](../CYLWebViewController-Port.md).
