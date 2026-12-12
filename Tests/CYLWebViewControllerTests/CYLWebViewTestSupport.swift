@@ -48,27 +48,33 @@ enum CYLWebKitWarmUp {
     }
 
     /// [EN] Loads one page over HTTP from a local server, so the WebContent and the networking process are both
-    /// running; a load that fails (request timeout on a cold simulator) is tried again, for 10 minutes at most.
-    /// [CN] 通过 HTTP 从本地服务加载一个页面，使 WebContent 与网络进程都已启动；加载失败
-    /// （冷启动模拟器上的请求超时）会重试，最多 10 分钟。
+    /// running. On a cold simulator the first load of a run can hang (seen locally and on the GitHub runner: the
+    /// whole 10 minutes passed while later web views loaded in under a second), so every 20 seconds, or after a
+    /// failure, a new web view tries again; 10 minutes at most.
+    /// [CN] 通过 HTTP 从本地服务加载一个页面，使 WebContent 与网络进程都已启动。在冷启动的模拟器上，
+    /// 一次运行的首次加载可能卡住（本地与 GitHub runner 都出现过：10 分钟耗尽，而之后的 WebView 不到一秒即可加载），
+    /// 因此每 20 秒或失败后换一个新的 WebView 重试；最多 10 分钟。
     static func runOnce() {
         guard !done else { return }
         done = true
         let server = CYLLocalHTTPServer()
         guard server.start(), let url = URL(string: "http://127.0.0.1:\(server.port)/page") else { return }
-        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         let delegate = Delegate()
-        webView.navigationDelegate = delegate
+        var webViews: [WKWebView] = []
         let deadline = Date(timeIntervalSinceNow: 600)
-        webView.load(URLRequest(url: url))
+        var attemptEnd = Date.distantPast
         while !delegate.finished, deadline.timeIntervalSinceNow > 0 {
-            if delegate.failed {
+            if delegate.failed || attemptEnd.timeIntervalSinceNow <= 0 {
                 delegate.failed = false
+                attemptEnd = Date(timeIntervalSinceNow: 20)
+                let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+                webView.navigationDelegate = delegate
                 webView.load(URLRequest(url: url))
+                webViews.append(webView)
             }
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
         }
-        webView.navigationDelegate = nil
+        webViews.forEach { $0.navigationDelegate = nil }
         server.stop()
     }
 }

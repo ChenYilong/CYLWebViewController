@@ -121,6 +121,16 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
         XCTAssertTrue(server.requests.contains("POST /echo|a=1&b=2"), "\(server.requests)")
     }
 
+    func testIssue82SendBeaconTypedArrayReachesTheServerAsBytes() {
+        guard let webView else { return XCTFail("no web view") }
+        evaluate("navigator.sendBeacon('/echo', new Uint8Array([120, 97, 61, 49, 38, 98, 61, 50, 120]).subarray(1, 8)); 1", in: webView)
+        let deadline = Date(timeIntervalSinceNow: 30)
+        while !server.requests.contains("POST /echo|a=1&b=2"), deadline.timeIntervalSinceNow > 0 {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        XCTAssertTrue(server.requests.contains("POST /echo|a=1&b=2"), "\(server.requests)")
+    }
+
     // MARK: - Issue #66 / #71: a 302 goes back to the web view
 
     func testIssue66Redirect302IsFollowedByTheWebView() {
