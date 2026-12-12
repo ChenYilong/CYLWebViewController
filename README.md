@@ -216,6 +216,18 @@ CYLJSBridgeEngine.ajaxHookMode = .protocolHook   // [EN] default [CN] 默认
 [CN] `.ajaxHook` 模式的 hook 引擎是 ajax-hook 3.1.0（`cyl-ajax-hook` 文件夹，已合并进 `TS/src/hook/CYLJSBridgeAjaxHook.ts`）：页面能收到 `error`、`timeout`、`abort`、`loadend`，`xhr.timeout` 生效。场景表见 [docs/AjaxHook.md](docs/AjaxHook.md)。  
 [EN] The hook engine of `.ajaxHook` mode is ajax-hook 3.1.0 (the folder `cyl-ajax-hook`, merged into `TS/src/hook/CYLJSBridgeAjaxHook.ts`): a page gets `error`, `timeout`, `abort` and `loadend`, and `xhr.timeout` is honoured. Case table: [docs/AjaxHook.md](docs/AjaxHook.md).
 
+[CN] 默认模式的拦截作用于整个进程：只要有一个开启 hook 的 WebView 存活，未注入 hook 脚本的页面（其他 SDK 的 WebView）发出的 POST 就会丢失 body。hook 关闭的 `CYLWebView` 在显示期间会自动暂停拦截；其他 WebView 由 App 调用下面两个方法（成对，计数）。限制与同屏并存的情况见 [FAQ](docs/FAQ.md)。  
+[EN] In the default mode the interception is process-wide: while one hooked web view is alive, a page without the hook script (another SDK's web view) loses its POST bodies. A `CYLWebView` whose hook is off pauses the interception while it is shown; for any other web view the app calls the two methods below (in pairs, counted). Limits, and both kinds on one screen: [FAQ](docs/FAQ.md).
+
+```swift
+CYLJSBridgeConfig.pauseAjaxHookInterception()    // [EN] before the other web view is shown [CN] 另一个 WebView 显示之前
+CYLJSBridgeConfig.resumeAjaxHookInterception()   // [EN] after it is gone [CN] 它消失之后
+// CYLJSBridgeConfig.pausesAjaxHookForShownUnhookedWebView = false   // [EN] turn the automatic pause off [CN] 关闭自动暂停
+```
+
+[CN] Android：渲染进程退出后，`CYLWebViewContainer` 会新建 WebView 并重新加载原页面（`renderProcessRebuildCount`，可重写 `onWebViewRenderProcessGone`）；`CYLWebViewPool` 不再发放这类 WebView。  
+[EN] Android: after the render process is gone, `CYLWebViewContainer` makes a new web view and loads the page again (`renderProcessRebuildCount`; override `onWebViewRenderProcessGone`); `CYLWebViewPool` no longer hands such a web view out.
+
 [CN] Objective-C 工程仍可使用：`@import CYLWebViewController;`，类名与 selector 保持不变（`CYLJSBridgeEngine`、`bridgeForWebView:` …）。旧头文件中的 selector 已与生成的 `CYLWebViewController-Swift.h` 逐一比对；例外见 `docs/CYLWebViewController-Port.md`。本仓库没有编译 Objective-C 调用方。  
 [EN] Objective-C projects can still use it: `@import CYLWebViewController;`; class names and selectors are unchanged (`CYLJSBridgeEngine`, `bridgeForWebView:` …). The selectors of the old headers were compared with the generated `CYLWebViewController-Swift.h`; the exceptions are listed in `docs/CYLWebViewController-Port.md`. No Objective-C caller is compiled in this repository.
 

@@ -75,7 +75,7 @@
     implemented); cross-origin POST with a preflight, sandboxed iframes, file inputs (no test); `Secure` cookies over
     https; a cookie set inside an iframe uses the top page's address; a preloader page and a timing test for the pool;
     the app coming back from the background after the process ended; private selectors without an opt-in switch
-    (`_userAgent`, `_removeAllItems`, `_clear`); `DispatchQueue.main.sync` in the multipart builder; threading of
+    (`_userAgent`, `_removeAllItems`, and `_clear`, which this pass added for the back-list fix); `DispatchQueue.main.sync` in the multipart builder; threading of
     `ajaxDelegateManager`; documents for web view debugging and HTTPDNS.
   - Android: a redirect chain over two hosts on a real WebView; the `ajax` module driven from a page in a repository
     test; `flush()` across a restart.
@@ -86,7 +86,7 @@
   - iOS：页面自己关闭 hook（预期失败的测试）；同一屏内同时存在 hook 与未 hook 的 WebView；第二篇 Ajax hook 笔记中的黑白名单、
     上报等线上功能（未实现）；带预检的跨域 POST、sandbox iframe、文件字段（无测试）；https 下的 `Secure` cookie；iframe 内设置的
     cookie 使用的是顶层页面地址；预加载页面与复用池的耗时测试；进程结束后 App 从后台返回；未加开关的私有 selector
-    （`_userAgent`、`_removeAllItems`、`_clear`）；multipart 构造中的 `DispatchQueue.main.sync`；`ajaxDelegateManager` 的线程安全；
+    （`_userAgent`、`_removeAllItems`，以及本轮为修复返回列表而新增的 `_clear`）；multipart 构造中的 `DispatchQueue.main.sync`；`ajaxDelegateManager` 的线程安全；
     WebView 调试与 HTTPDNS 的文档。
   - Android：真实 WebView 上跨两个主机的重定向链；仓库测试中由页面驱动 `ajax` 模块；`flush()` 在重启后的效果。
   - HarmonyOS：全部单元格（未在设备上运行；该包由另一个会话负责）。

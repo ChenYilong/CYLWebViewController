@@ -336,7 +336,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   - Progress 2026-12-13, score **70 / 100**, not done. / 进度 2026-12-13，**70 / 100**，未完成。
     - **[EN]** Done: all 19 notes have a review section (items, handling per platform, code, acceptance standard, the
       test that ran) and a re-marked step table. Rule: a step is closed only by a test that ran, or by the document row
-      for a pure "record" step. Result: 252 steps, 86 open (the first pass claimed 2 open). The tests written to replay
+      for a pure "record" step. Result: 252 steps, 90 open (the first pass claimed 2 open). The tests written to replay
       the notes found 11 defects, all fixed in the core: iOS 8 (stale `Cookie` header across redirects, native XHR
       cookies missing in the web view's store, hook switch lost on the next page, bridge script lost when a user
       script is replaced, un-hooked page loses its body while a hooked web view is alive, registration kept after the
@@ -345,7 +345,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
       `sessionStorage` kept on reuse). Evidence: iOS 26.5 simulator, 94 tests, 0 failures (1 expected failure);
       Android API 35 emulator, 13 instrumented + 55 unit tests, twice; JS 35 tests.
     - **[CN]** 已完成：19 篇笔记都有“复核”一节（条目、各平台处理、代码、验收标准、实际运行过的测试）和重新标记的步骤表。
-      规则：只有实际运行过的测试（或纯“记录”类步骤的文档行）才能关闭步骤。结果：252 步，86 步未完成（第一轮称只剩 2 步）。
+      规则：只有实际运行过的测试（或纯“记录”类步骤的文档行）才能关闭步骤。结果：252 步，90 步未完成（第一轮称只剩 2 步）。
       为重放笔记而写的测试发现 11 个缺陷，全部在内核中修复：iOS 8 个（重定向后沿用旧 `Cookie` 头、原生 XHR 的 cookie 不进入
       WebView 存储、hook 开关在下一个页面失效、替换 user script 时 bridge 脚本丢失、未 hook 的页面在已 hook 的 WebView 存活时
       丢 body、最后一个已 hook 的 WebView 释放后注册仍保留、cookie 缺省 path、复用的 WebView 的第一个页面不在返回列表中）；
@@ -356,7 +356,8 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
          `testThePageTurnsTheHookOffAndKeepsItsBody`); white / black lists, reporting, remote switch.
       2. iOS, no test yet: cross-origin POST with a preflight, `Secure` cookies over https, the app coming back from
          the background, pool timing and a preloader page, `main.sync` in the multipart builder, threading of
-         `ajaxDelegateManager`, private selectors without an opt-in switch (`_userAgent`, `_removeAllItems`, `_clear`).
+         `ajaxDelegateManager`, private selectors without an opt-in switch (`_userAgent`, `_removeAllItems`, and
+         `_clear`, which this pass itself added for the back-list fix).
       3. Android, no test yet: a redirect chain over two hosts on a real WebView, the `ajax` module driven from a
          page, `flush()` across a restart.
       4. HarmonyOS: nothing was run on a device. Flutter and React Native: no run of the note cases; the view is not
