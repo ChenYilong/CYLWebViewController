@@ -110,8 +110,11 @@ object CYLWebViewPool {
      * [EN] Gives a web view back when its screen is closed. It is removed from its parent, its page, history and
      *      listener are cleared, and its context becomes the application context again, so the activity is not kept
      *      alive. Only a web view from [take] goes back to the pool; any other is destroyed.
+     *      Not cleared: the modules registered on its engine and its settings. Register the modules a pooled web view
+     *      needs once (for example right after [take], guarded by a tag), not on every use.
      * [CN] 页面关闭时归还 WebView。它会被从父视图移除，页面、历史和监听被清空，context 换回 application context，
      *      因此不会使 Activity 无法释放。只有通过 [take] 取得的 WebView 才会回到池中，其他的会被销毁。
+     *      不会清理：其 engine 上已注册的模块以及 settings。池中 WebView 需要的模块请只注册一次，不要每次使用都注册。
      */
     fun give(webView: CYLWebView): Boolean {
         checkMainThread()

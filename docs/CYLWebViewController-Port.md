@@ -267,7 +267,12 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   TODO per finished step, until none is left.
   Rubric: 100 = no TODO is left in the notes and every deleted TODO has evidence (a test, a build or a document);
   60 = every note is marked and the steps that need no other session, device or runner are done.
-  Progress 2026-12-13: 19 notes marked, 201 steps. Result per item and per platform:
+  Progress 2026-12-13 (score 90): 19 notes marked, 201 steps; 200 closed with evidence, 1 left (the Android demo does
+  not use `CYLWebViewPool` yet: a reused web view keeps the modules registered on its engine). Local runs: iOS package
+  tests 45, 0 failures (7 new, iOS 26.5 simulator); the iOS demo builds; Android 53 unit tests, 0 failures (8 new);
+  `:app:assembleDebug` builds. Not run: GitHub CI (no pull request yet: two are open), a real WebView for the pool and
+  for a lost render process. Recorded as open for other packages: HarmonyOS (`onRenderExited`, preloading), the
+  Flutter and React Native wrappers (rebuild after a lost render process, pooled web view). Result per item and per platform:
   [Enhancements.md](Enhancements.md), section "All platforms". Branch `feat/enhancement-notes` (on top of
   `feat/ajax-hook-merge`).
 
