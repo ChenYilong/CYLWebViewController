@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **[EN]** iOS `.ajaxHook` mode and Android's native `ajax` module (task 25). Breaking on iOS for pages that call
+  another origin through the mode: as on Android, such a request carries cookies only with `withCredentials`, its
+  answer needs `Access-Control-Allow-Origin`, and `Authorization` is dropped on a cross-origin redirect. Both
+  platforms now send a CORS preflight (`OPTIONS`) before a non-simple request to another origin, and the `Origin`
+  header with every cross-origin request. iOS: `responseType` `arraybuffer` / `blob` get bytes (`responseBase64`);
+  new `CYLJSBridgeXMLHttpRequest.open(_:url:userAgent:referer:async:pageUrl:withCredentials:)`.
+- **[CN]** iOS `.ajaxHook` 模式与 Android 原生 `ajax` 模块（任务 25）。对经该模式访问其他源的 iOS 页面是破坏性变更：与
+  Android 一致，这类请求只在 `withCredentials` 时携带 cookie，应答需要 `Access-Control-Allow-Origin`，跨源重定向时去掉
+  `Authorization`。两个平台在发往其他源的非简单请求之前都会发送 CORS 预检（`OPTIONS`），所有跨源请求都带 `Origin` 头。
+  iOS：`responseType` 为 `arraybuffer` / `blob` 时得到字节（`responseBase64`）；新增
+  `CYLJSBridgeXMLHttpRequest.open(_:url:userAgent:referer:async:pageUrl:withCredentials:)`。
 - **[EN]** Android, native `ajax` module (pull request 4 review). Breaking for pages that call another origin through
   it: such a request carries cookies only with `withCredentials`, and its answer needs `Access-Control-Allow-Origin`
   (as in a browser); `Authorization` is dropped on a cross-origin redirect. Also: `responseType` `arraybuffer` /

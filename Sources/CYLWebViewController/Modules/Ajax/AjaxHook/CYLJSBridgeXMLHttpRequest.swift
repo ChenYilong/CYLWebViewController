@@ -98,6 +98,17 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     private var request: NSMutableURLRequest?
     // for example: gbk, gb2312, etc.
     private var responseCharset: String?
+    // [EN] The origin rules of a browser (docs/AjaxHook.md): the page's origin ("scheme://host:port"), the same as an
+    //      `Origin` header, `xhr.withCredentials`, and the `responseType` that asks for bytes.
+    // [CN] 浏览器的源规则（docs/AjaxHook.md）：页面的源（"scheme://host:port"）、对应的 `Origin` 请求头、
+    //      `xhr.withCredentials`，以及要求字节的 `responseType`。
+    private var pageOrigin: String?
+    private var originHeader: String?
+    private var withCredentials = false
+    private var responseType = ""
+    private var responseBase64: String?
+    private var blockedByCors = false
+    private var preflightTask: URLSessionDataTask?
     private var receiveData: NSMutableData?
 
     private var headerProperties: [String: Any]?
@@ -202,6 +213,24 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
      */
     @objc(open:url:userAgent:referer:async:)
     public func open(_ method: String?, url: String?, userAgent: String?, referer: String?, async: Bool) {
+        open(method, url: url, userAgent: userAgent, referer: referer, async: async, pageUrl: nil, withCredentials: false)
+    }
+
+    /**
+     [EN] `open` with the origin rules of a browser. `pageUrl` is the page's own URL (`location.href`): a request to
+     [EN] another origin carries no cookies unless `withCredentials` is set, a non-simple one is first allowed by an
+     [EN] OPTIONS preflight, and its answer reaches the page only when the server allows it by CORS. A nil `pageUrl`
+     [EN] keeps the request same-origin (the five-argument `open`).
+     [CN] 带浏览器源规则的 `open`。`pageUrl` 为页面自身的 URL（`location.href`）：发往其他源的请求只在 `withCredentials`
+     [CN] 为 true 时携带 Cookie，非简单请求先由 OPTIONS 预检允许，且只有服务端以 CORS 允许时应答才会交给页面。
+     [CN] `pageUrl` 为 nil 时按同源处理（五个参数的 `open`）。
+     */
+    @objc(open:url:userAgent:referer:async:pageUrl:withCredentials:)
+    public func open(_ method: String?, url: String?, userAgent: String?, referer: String?, async: Bool, pageUrl: String?, withCredentials: Bool) {
+        let page = pageUrl.flatMap { URL(string: $0) }
+        pageOrigin = CYLJSBridgeXMLHttpRequest.originOf(page)
+        originHeader = CYLJSBridgeXMLHttpRequest.originHeaderOf(page)
+        self.withCredentials = withCredentials
         createHttpRequest(withMethod: method, url: url)
         if let request = request {
             self.async = async
@@ -260,7 +289,15 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
          [CN] 虽然会产生重复设置，但是这里只要认准 NSHTTPCookieStorage 是唯一读取和存储 Cookie 的仓库事实就好了。
          [CN] 唯一不能处理的是，有些 H5 会通过 document.cookie 去获取 cookie 并做一些逻辑的时候。目前可以通过 hook document.cookie.get 方法可以从 NSHTTPCookieStorage 读取最新的 Cookie 了。
          */
-        CYLWebViewCookieManager.syncRequestCookie(request)
+        // [EN] As a browser: cookies go with a same-origin request, and with another origin only for `withCredentials`.
+        //      `httpShouldHandleCookies` stops URLSession from adding (and saving) them by itself.
+        // [CN] 与浏览器一致：同源请求携带 Cookie，跨源请求仅在 `withCredentials` 时携带。
+        //      `httpShouldHandleCookies` 阻止 URLSession 自行添加（和保存）Cookie。
+        prepareCookiesAndOrigin(of: request)
+
+        responseType = (body?["responseType"] as? String)?.lowercased() ?? ""
+        responseBase64 = nil
+        blockedByCors = false
 
         if let body = body {
             CYLJSBridgeAjaxBodyHelper.setBodyRequest(body, to: request)
@@ -273,6 +310,22 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             request.timeoutInterval = max(timeout.doubleValue / 1000, 1)
         }
 
+        // [EN] As a browser: a request to another origin that is not "simple" is first allowed by an OPTIONS preflight.
+        // [CN] 与浏览器一致：发往其他源的非"简单"请求，先由 OPTIONS 预检允许。
+        if !CYLJSBridgeXMLHttpRequest.isSameOrigin(request.url, pageOrigin: pageOrigin) {
+            let method = request.httpMethod.uppercased()
+            let unsafeHeaders = CYLJSBridgeXMLHttpRequest.unsafeHeaderNames(request.allHTTPHeaderFields ?? [:])
+            if !CYLJSBridgeXMLHttpRequest.simpleMethods.contains(method) || !unsafeHeaders.isEmpty {
+                preflight(request, method: method, unsafeHeaders: unsafeHeaders)
+                return
+            }
+        }
+        start(request)
+    }
+
+    // [EN] Sends the request itself (after its preflight, if any).
+    // [CN] 发送请求本身（如有预检，则在预检之后）。
+    private func start(_ request: NSMutableURLRequest) {
         receiveData = NSMutableData()
         if let manager = CYLJSBridgeConfig.ajaxDelegateManager,
            manager.responds(to: #selector(CYLJSBridgeAjaxDelegateManager.dataTask(with:callbackDelegate:))) {
@@ -399,6 +452,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     }
 
     private func cancelTask() {
+        preflightTask?.cancel()
+        preflightTask = nil
         if dataTask != nil {
             dataTask?.cancel()
             dataTask = nil
@@ -471,11 +526,29 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     // MARK: - [EN] Handles the response headers and the returned data in one place [CN] 统一处理请求头和回来的数据
 
     private func handleReceivedResponse(_ response: URLResponse?) {
+        // [EN] As a browser: the answer of another origin reaches the page only when its `Access-Control-Allow-Origin`
+        //      allows the page; nothing of it (not even its headers) goes to the page otherwise.
+        // [CN] 与浏览器一致：其他源的应答只有在其 `Access-Control-Allow-Origin` 允许本页面时才交给页面；
+        //      否则它的任何内容（包括响应头）都不会交给页面。
+        if let http = response as? HTTPURLResponse,
+           !CYLJSBridgeXMLHttpRequest.isSameOrigin(http.url, pageOrigin: pageOrigin),
+           !CYLJSBridgeXMLHttpRequest.corsAllows(http.allHeaderFields, pageOrigin: pageOrigin, withCredentials: withCredentials) {
+            blockedByCors = true
+            returnError(0, statusText: "blocked by CORS: \(http.url?.absoluteString ?? "")", errorType: "error")
+            // [EN] Later data and the completion of the cancelled task are dropped.
+            // [CN] 之后的数据与被取消任务的完成回调都被丢弃。
+            aborted = true
+            notifyFetchFailed()
+            return
+        }
         self.response = response
         returnReadySate(.headerReceived)
     }
 
     private func handleCompletion(_ responseData: Data?, error: Error?) {
+        if blockedByCors {
+            return
+        }
         if let error = error {
             #if DEBUG
             NSLog("ajax didCompleteWithError %@ %@", request?.url?.absoluteString ?? "(null)", error.localizedDescription)
@@ -494,8 +567,15 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
                 }
             }
 
-            let responseString = NSString(data: responseData ?? Data(), encoding: stringEncoding)
-            responseText = responseString as String?
+            if responseType == "arraybuffer" || responseType == "blob" {
+                // [EN] Binary answers stay bytes: the page turns `responseBase64` into an ArrayBuffer or a Blob.
+                // [CN] 二进制应答保持为字节：页面把 `responseBase64` 转为 ArrayBuffer 或 Blob。
+                responseText = ""
+                responseBase64 = (responseData ?? Data()).base64EncodedString()
+            } else {
+                let responseString = NSString(data: responseData ?? Data(), encoding: stringEncoding)
+                responseText = responseString as String?
+            }
             returnReadySate(.done)
             notifyFetchComplete()
         }
@@ -619,7 +699,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             // [EN] NSURLSession saves Set-Cookie late, so the next request of the JS side may miss the latest Cookie
             // [EN] and fail; the AJAX Set-Cookie is therefore synced to NSHTTPCookieStorage here.
             // [CN] 因为 NSURLSession 会延迟保存 Set-Cookie，那么会造成 JS 侧的下一次请求可能带不上最新的 Cookie 而报错，所以这里需要主动同步 AJAX Set-Cookie 到 NSHTTPCookieStorage 里
-            if let url = httpResponse.url {
+            if let url = httpResponse.url, sendsCookies(to: url) {
                 var headerFields = [String: String]()
                 for (key, value) in httpResponse.allHeaderFields {
                     if let key = key as? String, let value = value as? String {
@@ -639,6 +719,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             properties["status"] = headerProperties?["status"] ?? properties["status"]
             properties["statusText"] = headerProperties?["statusText"] ?? properties["statusText"]
             properties["responseText"] = responseText
+            if let responseBase64 = responseBase64 {
+                properties["responseBase64"] = responseBase64
+            }
             properties["headers"] = headerProperties?["headers"]
             CYLJSBridgeLogger.log("Ajax Callback", module: "_XHR", method: "setProperties", data: properties)
         }
@@ -671,6 +754,193 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         delegate?.notifyDispatcherFetchFailed(self)
     }
 
+    // MARK: - [EN] Origin rules [CN] 源规则
+
+    private func sendsCookies(to url: URL?) -> Bool {
+        return withCredentials || CYLJSBridgeXMLHttpRequest.isSameOrigin(url, pageOrigin: pageOrigin)
+    }
+
+    private func prepareCookiesAndOrigin(of request: NSMutableURLRequest) {
+        if sendsCookies(to: request.url) {
+            request.httpShouldHandleCookies = true
+            CYLWebViewCookieManager.syncRequestCookie(request)
+        } else {
+            request.httpShouldHandleCookies = false
+            request.setValue(nil, forHTTPHeaderField: "Cookie")
+        }
+        // [EN] Another origin learns who asks. [CN] 让其他源知道请求来自哪个源。
+        let crossOrigin = !CYLJSBridgeXMLHttpRequest.isSameOrigin(request.url, pageOrigin: pageOrigin)
+        request.setValue(crossOrigin ? originHeader : nil, forHTTPHeaderField: "Origin")
+    }
+
+    /**
+     [EN] The next hop of a redirect: `Authorization` is not sent on to another origin, and the cookies and the
+     [EN] `Origin` header are decided again for the new URL. A request handed to `CYLJSBridgeConfig.ajaxDelegateManager`
+     [EN] follows that library's redirects: only the first hop and the CORS check of the answer apply there.
+     [CN] 重定向的下一跳：`Authorization` 不会被带到其他源，Cookie 与 `Origin` 请求头按新 URL 重新决定。交给
+     [CN] `CYLJSBridgeConfig.ajaxDelegateManager` 的请求由该库处理重定向：那里只适用第一跳与应答的 CORS 检查。
+     */
+    @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
+    public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let next = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest else {
+            completionHandler(request)
+            return
+        }
+        if CYLJSBridgeXMLHttpRequest.originOf(response.url) != CYLJSBridgeXMLHttpRequest.originOf(request.url) {
+            next.setValue(nil, forHTTPHeaderField: "Authorization")
+        }
+        next.setValue(nil, forHTTPHeaderField: "Cookie")
+        prepareCookiesAndOrigin(of: next)
+        completionHandler(next as URLRequest)
+    }
+
+    // [EN] The OPTIONS preflight of `request`; the request itself starts only when the server allows it.
+    // [CN] `request` 的 OPTIONS 预检；服务端允许时才发送请求本身。
+    private func preflight(_ request: NSMutableURLRequest, method: String, unsafeHeaders: [String]) {
+        guard let url = request.url else {
+            return
+        }
+        var options = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: request.timeoutInterval)
+        options.httpMethod = "OPTIONS"
+        // [EN] No cookies and no page headers: only what the preflight asks for.
+        // [CN] 不带 Cookie 和页面的请求头：只带预检所需的内容。
+        options.httpShouldHandleCookies = false
+        options.setValue(originHeader, forHTTPHeaderField: "Origin")
+        options.setValue(method, forHTTPHeaderField: "Access-Control-Request-Method")
+        if !unsafeHeaders.isEmpty {
+            options.setValue(unsafeHeaders.joined(separator: ","), forHTTPHeaderField: "Access-Control-Request-Headers")
+        }
+        options.setValue(request.value(forHTTPHeaderField: "User-Agent"), forHTTPHeaderField: "User-Agent")
+        let session = URLSession(configuration: .ephemeral, delegate: CYLJSBridgePreflightDelegate(), delegateQueue: nil)
+        let task = session.dataTask(with: options) { [weak self] _, response, error in
+            guard let self = self else {
+                return
+            }
+            self.preflightTask = nil
+            if let error = error {
+                self.returnError(0, statusText: error.localizedDescription, errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
+                self.notifyFetchFailed()
+                return
+            }
+            if self.aborted {
+                self.returnError(0, statusText: "aborted", errorType: "abort")
+                self.notifyFetchFailed()
+                return
+            }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  CYLJSBridgeXMLHttpRequest.preflightAllows(http.allHeaderFields, pageOrigin: self.pageOrigin, withCredentials: self.withCredentials, method: method, unsafeHeaders: unsafeHeaders) else {
+                self.returnError(0, statusText: "blocked by CORS preflight: \(url.absoluteString)", errorType: "error")
+                self.notifyFetchFailed()
+                return
+            }
+            self.start(request)
+        }
+        preflightTask = task
+        session.finishTasksAndInvalidate()
+        task.resume()
+    }
+
+    static let simpleMethods: Set<String> = ["GET", "HEAD", "POST"]
+    static let simpleContentTypes: Set<String> = ["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"]
+
+    // [EN] "scheme://host:port" with the default port made explicit; nil for a URL without a host.
+    // [CN] "scheme://host:port"，默认端口写明；没有主机的 URL 返回 nil。
+    static func originOf(_ url: URL?) -> String? {
+        guard let url = url, let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), !host.isEmpty else {
+            return nil
+        }
+        let port = url.port ?? (scheme == "http" ? 80 : (scheme == "https" ? 443 : -1))
+        return "\(scheme)://\(host):\(port)"
+    }
+
+    // [EN] The origin as the `Origin` header writes it: the port only when it is not the default.
+    // [CN] `Origin` 请求头的写法：端口仅在非默认时写出。
+    static func originHeaderOf(_ url: URL?) -> String? {
+        guard let url = url, let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), !host.isEmpty else {
+            return nil
+        }
+        if let port = url.port, !(scheme == "http" && port == 80), !(scheme == "https" && port == 443) {
+            return "\(scheme)://\(host):\(port)"
+        }
+        return "\(scheme)://\(host)"
+    }
+
+    // [EN] No page origin is known: the request counts as same-origin, as before.
+    // [CN] 不知道页面的源时按同源处理（与之前一致）。
+    static func isSameOrigin(_ url: URL?, pageOrigin: String?) -> Bool {
+        return pageOrigin == nil || originOf(url) == pageOrigin
+    }
+
+    private static func headerValues(_ name: String, in headers: [AnyHashable: Any]) -> [String] {
+        var values = [String]()
+        for (key, value) in headers {
+            if let key = key as? String, key.caseInsensitiveCompare(name) == .orderedSame, let value = value as? String {
+                values.append(value.trimmingCharacters(in: .whitespaces))
+            }
+        }
+        return values
+    }
+
+    static func corsAllows(_ headers: [AnyHashable: Any], pageOrigin: String?, withCredentials: Bool) -> Bool {
+        guard let allowed = headerValues("Access-Control-Allow-Origin", in: headers).first else {
+            return false
+        }
+        if allowed == "*" {
+            return !withCredentials
+        }
+        if originOf(URL(string: allowed)) != pageOrigin {
+            return false
+        }
+        return !withCredentials || headerValues("Access-Control-Allow-Credentials", in: headers).first?.lowercased() == "true"
+    }
+
+    // [EN] The lowercase names of the request's headers that are not CORS-safelisted, sorted, as a browser lists them
+    //      in `Access-Control-Request-Headers`. `User-Agent` and `Referer` are set by the bridge, not the page (a page
+    //      cannot set them), so they never ask for a preflight.
+    // [CN] 请求头中不在 CORS 安全名单内的名称（小写、排序），与浏览器在 `Access-Control-Request-Headers` 中的写法一致。
+    //      `User-Agent` 与 `Referer` 由桥设置而非页面设置（页面不能设置它们），因此不会触发预检。
+    static func unsafeHeaderNames(_ headers: [String: String]) -> [String] {
+        var names = Set<String>()
+        for (name, value) in headers {
+            let lower = name.lowercased()
+            switch lower {
+            case "user-agent", "referer", "cookie", "origin", "host", "content-length", "connection":
+                continue
+            case "accept", "accept-language", "content-language":
+                if value.count > 128 {
+                    names.insert(lower)
+                }
+            case "content-type":
+                let essence = (value.components(separatedBy: ";").first ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+                if !simpleContentTypes.contains(essence) {
+                    names.insert(lower)
+                }
+            default:
+                names.insert(lower)
+            }
+        }
+        return names.sorted()
+    }
+
+    // [EN] The answer of a preflight allows the origin (as `corsAllows`), the method and every header; `*` never
+    //      covers `Authorization`, nor anything of a credentialed request.
+    // [CN] 预检的应答允许该源（同 `corsAllows`）、该方法和每一个请求头；`*` 不包括 `Authorization`，也不适用于携带凭据的请求。
+    static func preflightAllows(_ headers: [AnyHashable: Any], pageOrigin: String?, withCredentials: Bool, method: String, unsafeHeaders: [String]) -> Bool {
+        if !corsAllows(headers, pageOrigin: pageOrigin, withCredentials: withCredentials) {
+            return false
+        }
+        func list(_ name: String) -> [String] {
+            return headerValues(name, in: headers).flatMap { $0.components(separatedBy: ",") }
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        let methods = list("Access-Control-Allow-Methods")
+        if !(simpleMethods.contains(method) || methods.contains(method) || (!withCredentials && methods.contains("*"))) {
+            return false
+        }
+        let allowedHeaders = Set(list("Access-Control-Allow-Headers").map { $0.lowercased() })
+        return unsafeHeaders.allSatisfy { allowedHeaders.contains($0) || (!withCredentials && allowedHeaders.contains("*") && $0 != "authorization") }
+    }
+
     // MARK: - util
 
     /**
@@ -695,5 +965,17 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             return
         }
         CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window._CYLJSBridgeXHR.setProperties", withJson: json, in: webView, completionHandler: nil)
+    }
+}
+
+/**
+ [EN] The delegate of a preflight session: a preflight does not follow redirects (a browser fails it), so the 3xx
+ [EN] answer itself refuses the request.
+ [CN] 预检 session 的代理：预检不跟随重定向（浏览器会使其失败），因此 3xx 应答本身即拒绝该请求。
+ */
+private final class CYLJSBridgePreflightDelegate: NSObject, URLSessionTaskDelegate {
+    @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }

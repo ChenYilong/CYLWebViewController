@@ -159,10 +159,16 @@ final class CYLSpyURLProtocol: URLProtocol {
     }
 }
 
-/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /echo, /landing, /r302, /r307, /slow, /json.
-/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/echo、/landing、/r302、/r307、/slow、/json。
+/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /echo, /landing, /r302, /r307, /slow, /json,
+///      and for the origin rules (a second server is another origin, its port differs): /cors, /credcors, /auth,
+///      /rauth (to `redirectOrigin`), /pf, /pfno, /bin.
+/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/echo、/landing、/r302、/r307、/slow、/json，
+///      以及用于源规则的路由（第二个服务端口不同，即为另一个源）：/cors、/credcors、/auth、/rauth（到 `redirectOrigin`）、
+///      /pf、/pfno、/bin。
 final class CYLLocalHTTPServer {
     private(set) var port: UInt16 = 0
+    /// [EN] Where /rauth redirects to ("http://127.0.0.1:port"). [CN] /rauth 重定向的目标（"http://127.0.0.1:port"）。
+    var redirectOrigin = ""
     private var listenSocket: Int32 = -1
     // [EN] Signalled when the accept loop has ended, so `stop()` can wait for it before the descriptor is freed.
     // [CN] accept 循环结束时发出信号，`stop()` 在释放描述符前等待它。
@@ -258,6 +264,12 @@ final class CYLLocalHTTPServer {
         let method = requestLine[0]
         let path = requestLine[1].components(separatedBy: "?").first ?? ""
         let body = String(decoding: data[end.upperBound...], as: UTF8.self)
+        var headers = [String: String]()
+        for line in head.components(separatedBy: "\r\n").dropFirst() {
+            if let colon = line.firstIndex(of: ":") {
+                headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            }
+        }
         lock.lock()
         recorded.append("\(method) \(path)|\(body)")
         lock.unlock()
@@ -265,6 +277,8 @@ final class CYLLocalHTTPServer {
         var status = "200 OK"
         var extraHeaders = ""
         var responseBody = ""
+        var binaryBody: Data?
+        var contentType = "text/html; charset=utf-8"
         switch path {
         case "/page":
             responseBody = "<html><head><title>page</title></head><body>page</body></html>"
@@ -285,11 +299,37 @@ final class CYLLocalHTTPServer {
         case "/json":
             extraHeaders = "X-CYL-Trace: json-1\r\n"
             responseBody = "{\"a\":[1,2]}"
+        case "/cors":
+            extraHeaders = "Access-Control-Allow-Origin: *\r\n"
+            responseBody = "cors:cookie=\(headers["cookie"] ?? "")"
+        case "/credcors":
+            // [EN] Allows the asking origin with credentials. [CN] 允许发起请求的源携带凭据。
+            extraHeaders = "Access-Control-Allow-Origin: \(headers["origin"] ?? "")\r\nAccess-Control-Allow-Credentials: true\r\n"
+            responseBody = "credcors:cookie=\(headers["cookie"] ?? "")"
+        case "/auth":
+            extraHeaders = "Access-Control-Allow-Origin: *\r\n"
+            responseBody = "auth=\(headers["authorization"] ?? "")"
+        case "/rauth":
+            status = "302 Found"
+            extraHeaders = "Location: \(redirectOrigin)/auth\r\n"
+        case "/pf":
+            extraHeaders = "Access-Control-Allow-Origin: *\r\n"
+            if method == "OPTIONS" {
+                extraHeaders += "Access-Control-Allow-Methods: PUT, DELETE\r\nAccess-Control-Allow-Headers: X-Test, Content-Type\r\n"
+            } else {
+                responseBody = "pf:\(method):\(body)"
+            }
+        case "/pfno":
+            extraHeaders = "Access-Control-Allow-Origin: *\r\n"
+            responseBody = method == "OPTIONS" ? "" : "reached"
+        case "/bin":
+            contentType = "application/octet-stream"
+            binaryBody = Data((0..<256).map { UInt8($0) })
         default:
             status = "404 Not Found"
         }
-        let bodyData = Data(responseBody.utf8)
-        var response = Data("HTTP/1.1 \(status)\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(bodyData.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\(extraHeaders)\r\n".utf8)
+        let bodyData = binaryBody ?? Data(responseBody.utf8)
+        var response = Data("HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\(extraHeaders)\r\n".utf8)
         response.append(bodyData)
         response.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
             var sent = 0

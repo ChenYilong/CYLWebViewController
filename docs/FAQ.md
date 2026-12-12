@@ -73,21 +73,18 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
 
 ## `.ajaxHook` mode: trusted pages only / `.ajaxHook` 模式：仅用于受信任的页面
 
-- **[EN]** In `.ajaxHook` mode the page's XMLHttpRequest is sent by native `URLSession`, with the cookies of
-  `HTTPCookieStorage` for the target URL, and the response goes back to the page. No same-origin or CORS check is
-  made: a script on any loaded page or iframe can read an authenticated answer from another site. Use this mode only
-  for pages the app fully trusts, and name them with `allowedOriginRules`. Limits of the mode, not yet changed:
-  responses are passed as text (`responseType` `arraybuffer` / `blob` does not work, invalid UTF-8 arrives empty),
-  `xhr.timeout` is not passed on (30 s), and `withCredentials` is ignored (cookies are always sent). `Set-Cookie` is
-  never shown to the page. `.protocolHook` mode (the default) leaves CORS to WebKit. Android's native `ajax` module
-  (`enableAjaxHook = true`) follows the browser's rules instead: cookies go to another origin only with
-  `withCredentials`, the answer of another origin needs `Access-Control-Allow-Origin`, `Authorization` is dropped on
-  a cross-origin redirect, and `arraybuffer` / `blob` get bytes; it sends no CORS preflight ([AjaxHook.md](AjaxHook.md)).
-- **[CN]** `.ajaxHook` 模式下，页面的 XMLHttpRequest 由原生 `URLSession` 发送，带着 `HTTPCookieStorage` 中目标 URL
-  的 cookie，响应交回页面。期间不做同源或 CORS 检查：任何已加载页面或 iframe 中的脚本都能读取其他站点的已登录响应。
-  只对 App 完全信任的页面使用此模式，并用 `allowedOriginRules` 列出它们。该模式尚未改变的限制：响应按文本传递
-  （`responseType` 为 `arraybuffer` / `blob` 不可用，无效的 UTF-8 得到空响应），不传递 `xhr.timeout`（固定 30 秒），
-  忽略 `withCredentials`（总是发送 cookie）。`Set-Cookie` 不会提供给页面。`.protocolHook` 模式（默认）由 WebKit 处理 CORS。
-  Android 的原生 `ajax` 模块（`enableAjaxHook = true`）则按浏览器规则处理：只有 `withCredentials` 时才向其他源发送
-  cookie，其他源的应答需要 `Access-Control-Allow-Origin`，跨源重定向时去掉 `Authorization`，`arraybuffer` / `blob`
-  得到字节；不发送 CORS 预检（[AjaxHook.md](AjaxHook.md)）。
+- **[EN]** In `.ajaxHook` mode (iOS) and with Android's native `ajax` module (`enableAjaxHook = true`) the page's
+  XMLHttpRequest is sent by native code, and the response goes back to the page. Since task 25 both follow the
+  browser's origin rules: cookies go to another origin only with `withCredentials`; a non-simple request to another
+  origin is first allowed by an `OPTIONS` preflight; the answer of another origin needs `Access-Control-Allow-Origin`;
+  `Authorization` is dropped on a cross-origin redirect; `arraybuffer` / `blob` get bytes; `Set-Cookie` is never shown
+  to the page. This is a breaking change for pages that read other origins through the mode without CORS headers.
+  Native code still sends the request, outside WebKit's own checks (see the differences listed in
+  [AjaxHook.md](AjaxHook.md), "Limits"), so use the mode only for pages the app trusts, named with
+  `allowedOriginRules`. `.protocolHook` mode (the default) leaves CORS to WebKit.
+- **[CN]** `.ajaxHook` 模式（iOS）与 Android 原生 `ajax` 模块（`enableAjaxHook = true`）下，页面的 XMLHttpRequest 由原生
+  代码发送，响应交回页面。自任务 25 起两者都遵循浏览器的源规则：只有 `withCredentials` 时才向其他源发送 cookie；发往其他源
+  的非简单请求先由 `OPTIONS` 预检允许；其他源的应答需要 `Access-Control-Allow-Origin`；跨源重定向时去掉 `Authorization`；
+  `arraybuffer` / `blob` 得到字节；`Set-Cookie` 不会提供给页面。对通过该模式读取其他源、而服务端没有 CORS 头的页面，这是
+  破坏性变更。请求仍由原生代码在 WebKit 自身检查之外发送（差异见 [AjaxHook.md](AjaxHook.md) 的"限制"），因此只对 App
+  信任的页面使用此模式，并用 `allowedOriginRules` 列出它们。`.protocolHook` 模式（默认）由 WebKit 处理 CORS。
