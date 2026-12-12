@@ -11,6 +11,8 @@ import android.widget.FrameLayout
 import android.widget.ProgressBar
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 /**
  * [EN] A page that shows one URL in a [CYLWebView]: the page's title in the action bar, a progress bar while loading,
@@ -36,10 +38,18 @@ open class CYLWebViewActivity : AppCompatActivity() {
                 if (intent.getStringExtra(EXTRA_TITLE) == null) supportActionBar?.title = title
             }
         }
-        setContentView(FrameLayout(this).apply {
+        val root = FrameLayout(this).apply {
             addView(webView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(progressBar, FrameLayout.LayoutParams(MATCH_PARENT, (3 * resources.displayMetrics.density).toInt(), Gravity.TOP))
-        })
+        }
+        setContentView(root)
+        // [EN] With target SDK 35 the window is edge to edge: keep the page clear of the system bars and the cutout.
+        // [CN] 目标 SDK 35 起窗口为全面屏布局：让页面避开系统栏与刘海区域。
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
         intent.getStringExtra(EXTRA_TITLE)?.let { supportActionBar?.title = it }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

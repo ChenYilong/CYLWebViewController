@@ -33,17 +33,17 @@ The iOS core has five parts. "n/a" means the problem the part solves does not ex
 
 | Part | iOS | Android | HarmonyOS | Flutter | React Native | Mini Program |
 |:---|:---|:---|:---|:---|:---|:---|
-| JSBridge: modules, callbacks, events | yes | yes | written, not run | written (Android side), not run | written (Android side), not run | written, not run; one-way and delayed, see below |
-| Sync call (`syncCall`, through `window.prompt`) | yes | yes | written (`onPrompt`), not run | modules registered in Kotlin only: a Dart method answers after `onJsPrompt` must return | modules registered in Kotlin only, same reason | no: `web-view` has no prompt hook; `syncCall` returns null |
-| Script injected before the page's scripts | yes | yes with the two WebView features (`isOriginScoped`), else at page start | `javaScriptOnDocumentStart`, not run | as Android | as Android | no: the page loads the script itself |
+| JSBridge: modules, callbacks, events | yes | yes | yes | yes (Android side) | yes (Android side) | written, not run; one-way and delayed, see below |
+| Sync call (`syncCall`, through `window.prompt`) | yes | yes | yes (`onPrompt`) | modules registered in Kotlin only: a Dart method answers after `onJsPrompt` must return | modules registered in Kotlin only, same reason | no: `web-view` has no prompt hook; `syncCall` returns null |
+| Script injected before the page's scripts | yes | yes with the two WebView features (`isOriginScoped`), else at page start | yes, `javaScriptOnDocumentStart` | as Android | as Android | no: the page loads the script itself |
 | Bridge limited to chosen origins | no (every frame) | yes, `allowedOriginRules` | `registerJavaScriptProxy` permission, not run | one process-wide setting | one process-wide setting | the business domains of the Mini Program |
 | Ajax / Fetch / form body hook | yes | TODO: only needed for offline packages | TODO | TODO | TODO | n/a |
 | Cookie sync | yes | n/a: `CookieManager` is shared with the app | n/a | n/a | n/a | n/a |
 | Web view pool | yes | TODO | TODO | TODO | TODO | n/a |
 | Container (title, progress, back) | example only | `CYLWebViewActivity` | `CYLWebView` component | `CYLWebView` widget | `CYLWebView` component | `cyl-web-view` |
 
-"Written, not run" means: the logic has unit tests that pass, and the platform code (ArkTS, Kotlin glue) has not been
-compiled or run on a device yet. iOS for Flutter and React Native is a stub (decision 4).
+"Yes" means the shared demo page reported it on an emulator (log below). "Not run" means the code is written and has
+not been exercised. iOS for Flutter and React Native is a stub (decision 4).
 
 Mini Program: the `web-view` component delivers the page's `postMessage` only when the user goes back, shares, or the
 component is destroyed, and the Mini Program cannot run script in the page. The package therefore queues the page's
@@ -62,10 +62,12 @@ WeChat documentation, which could not be fetched.
 
 ## TODO
 
-- [ ] Android: run the demo page on an emulator (60 now)
-- [ ] HarmonyOS: build with hvigor, run on the emulator (below 60: ArkTS not compiled)
-- [ ] Flutter: compile the Kotlin side, run the example (below 60)
-- [ ] React Native: compile the Kotlin side, run the example (below 60)
+- [x] Android: demo page on the emulator, 5 of 5
+- [x] HarmonyOS: demo page on the emulator, 4 of 4
+- [x] Flutter (Android side): demo page on the emulator, 5 of 5
+- [x] React Native (Android side): demo page on the emulator, 5 of 5
+- [ ] The origin limit is not tested on any platform (the demo page is a local page)
+- [ ] React Native example: the report line is drawn under the status bar
 - [ ] WeChat Mini Program: run in DevTools with a real AppID and a business domain (below 60)
 - [ ] Publishing: the Android library is not on Maven, so the Flutter and React Native packages build only inside this repository
 - [ ] README, `docs/README.md`, AGENTS.md (after the Mac session agrees), CI workflow
@@ -80,3 +82,14 @@ WeChat documentation, which could not be fetched.
   21 pass. Flutter: `flutter test` 15 pass, `flutter analyze` clean. React Native: `npm test` 7 pass, `tsc` clean.
   Mini Program: `npm test` 44 pass. Bridge conformance 8 pass, `sync-bridge-js.js --check` passes. Not done: any
   native build of these four, any device, emulator or DevTools run (the shared build lock of this PC was held).
+- 2026-12-12, emulator batch. The shared demo page checks globals, cookie, sync call, call with callback, event from
+  native, and reports through the `demo` module.
+  - Android (`CYL_Second_API_37`): `report {"globals":true,"cookie":true,"syncCall":true,"call":true,"event":true}`.
+    Found and fixed: the action bar covered the top of the page (window insets in `CYLWebViewActivity`).
+  - Flutter example, same emulator (`flutter build apk --debug`): the same five true.
+  - React Native example, same emulator (`:app:assembleDebug`, Metro): the same five true.
+  - HarmonyOS (Mate 70 Pro emulator, `hvigorw assembleHap`): `globals`, `syncCall`, `call`, `event` true. The cookie
+    check failed there because a `resource:` page has no cookies; in the three runs above it passed only through the
+    page's exemption for `file:`. The page now skips the check on pages that are not http or https, and HarmonyOS
+    reports 4 of 4. The Android, Flutter and React Native runs were not repeated with the changed page.
+  - Not run: WeChat DevTools; anything on iOS.

@@ -51,8 +51,14 @@ function askEvent() {
 }
 function selfTest() {
   record('globals', window.CYLJSBridge === window.KKJSBridge && !!window.KKJSBridgeConfig);
-  document.cookie = 'cyl_demo=1';
-  record('cookie', document.cookie.indexOf('cyl_demo=1') !== -1 || location.protocol === 'file:', document.cookie);
+  // [EN] Local pages (file:, resource:) have no cookies, so the check only runs on http and https.
+  // [CN] 本地页面（file:、resource:）没有 cookie，因此仅在 http 与 https 页面检查。
+  if (/^https?:$/.test(location.protocol)) {
+    document.cookie = 'cyl_demo=1';
+    record('cookie', document.cookie.indexOf('cyl_demo=1') !== -1, document.cookie);
+  } else {
+    log('SKIP cookie: no cookies on ' + location.protocol + ' pages');
+  }
   KKJSBridge.on('demoEvent', function (data) {
     record('event', !!data && data.from === 'native', JSON.stringify(data));
     report();
