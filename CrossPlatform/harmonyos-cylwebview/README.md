@@ -14,17 +14,17 @@ side is the script of the iOS core, so a page written for iOS runs here unchange
 **[EN]** Run on 2026-12-12: the unit tests below (Node), `hvigorw assembleHap`, and the example on the Mate 70 Pro
 emulator, where the shared demo page reported `globals`, `syncCall`, `ajaxHookOff`, `promptCancelled`, `call`,
 `failure` and `event` as true, and over http (`scripts/origin-test-server.js`) `cookie` too. The origin limit
-(`scriptRules` with `proxyPermission`) was run there with two origins (docs/CrossPlatform.md, log). `CYLWebViewContainer` (address field, error page, pull to refresh) was run on the HarmonyOS emulator of this machine
-(`const.product.model` reads `emulator`, API 21); it draws no progress HUD and has no
-page lifecycle through CYLDeallocBlockExecutor, because CYLSearchViewController's HarmonyOS library exposes neither
-([docs/Lifecycle.md](../../docs/Lifecycle.md), "HarmonyOS"). Not run: a phone,
+(`scriptRules` with `proxyPermission`) was run there with two origins (docs/CrossPlatform.md, log). `CYLWebViewContainer` (address field, progress HUD, error page, pull to refresh, page lifecycle through CYLDeallocBlockExecutor) was run on the HarmonyOS emulator of this machine
+(`const.product.model` reads `emulator`, API 21) on 2026-12-13
+([docs/Lifecycle.md](../../docs/Lifecycle.md), "HarmonyOS" and its log). That run used CYLSearchViewController `1db382ce` with one line changed in the git-ignored `vendor/` copy; the pin is now `7ddd00c3`, which
+contains that line: it builds alone (`hvigorw assembleHap`), and was not run again on the emulator. Not run: a phone,
 `scriptRules` narrowed with `proxyPermission` left empty, a change of `src` after the first load.
 
 **[CN]** 2026-12-12 已运行：下述单元测试（Node）、`hvigorw assembleHap`，以及在 Mate 70 Pro 模拟器上运行示例，共用演示页面报告
 `globals`、`syncCall`、`ajaxHookOff`、`promptCancelled`、`call`、`failure`、`event` 均为 true（见 docs/CrossPlatform.md 记录）。
 经 http（`scripts/origin-test-server.js`）时 `cookie` 也为 true；来源限制（`scriptRules` 加 `proxyPermission`）已用两个来源在该模拟器上运行。
-`CYLWebViewContainer`（地址栏、错误页、下拉刷新）已在本机的鸿蒙模拟器上运行（`const.product.model` 为 `emulator`，API 21）；它不绘制进度 HUD，也没有经由 CYLDeallocBlockExecutor 的页面生命周期，
-因为 CYLSearchViewController 的鸿蒙库没有公开这两项（见 [docs/Lifecycle.md](../../docs/Lifecycle.md)「HarmonyOS」）。
+`CYLWebViewContainer`（地址栏、进度 HUD、错误页、下拉刷新、经由 CYLDeallocBlockExecutor 的页面生命周期）已于 2026-12-13 在本机的鸿蒙模拟器上运行（`const.product.model` 为 `emulator`，API 21；
+见 [docs/Lifecycle.md](../../docs/Lifecycle.md)「HarmonyOS」及其记录）。该次运行使用 CYLSearchViewController `1db382ce`，并在 git 忽略的 `vendor/` 拷贝中改了一行；现在固定的提交为 `7ddd00c3`，已包含这一行：可单独构建（`hvigorw assembleHap`），未在模拟器上重跑。
 未运行：真机、只收窄 `scriptRules` 而 `proxyPermission` 为空、首次加载后修改 `src`。
 
 ## Use / 用法
@@ -70,13 +70,21 @@ CYLWebView({
 ### Container with an address field / 带地址栏的容器
 
 ```ts
-import { CYLWebViewContainer, cylWebViewAddressBar } from 'cyl-web-view-controller';
+import { CYLWebViewContainer, cylWebViewAddressBar, cylWebViewPageLifecycle } from 'cyl-web-view-controller';
 
-// in build(): the address field, the page, the error page with Retry, pull to refresh
+private pageLifecycle = cylWebViewPageLifecycle();   // keep it: the cleanups of the page that is shown / 保存它：当前页面的清理动作
+
+// in build(): the address field, the page, the progress HUD, the error page with Retry, pull to refresh
 CYLWebViewContainer({
   src: 'https://example.com',
   controller: this.controller,
   addressBar: cylWebViewAddressBar(),         // a CYLSearchBarView; null hides the field / 传 null 则不显示地址栏
+  pageLifecycle: this.pageLifecycle,
+  onPageBegin: (url: string): void => {
+    // runs once, when this page is left: a navigation, a reload, the end of the component / 离开该页面时执行一次：导航、刷新、组件消失
+    const identifier = this.pageLifecycle.addPageCleanup((): void => { /* release what this page holds */ });
+    // this.pageLifecycle.cancelPageCleanup(identifier) removes it without running it / 移除且不执行
+  },
   onEngineCreated: (engine: CYLJSBridgeEngine): void => {
     engine.moduleRegister.registerModule(new DemoModule());
   },
@@ -85,13 +93,21 @@ CYLWebViewContainer({
 ```
 
 **[EN]** `CYLWebViewContainer` is the counterpart of Android's `CYLWebViewActivity`: `CYLWebView` with the address field
-(`CYLSearchBarView` of CYLSearchViewController: URL keyboard, Go, Cancel; `addressForInput` completes the scheme), an error
-page with Retry for a failed main-frame load, and pull to refresh. It is the only file that imports
+(`CYLSearchBarView` of CYLSearchViewController: URL keyboard, Go, Cancel; `addressForInput` completes the scheme), the progress
+HUD of CYLTableViewPlaceHolder while a page loads (`CYLPlaceholderHUD`: a box in the centre of the window with the percentage; there is
+no thin bar at the top on HarmonyOS), an error page with Retry for a failed main-frame load, pull to refresh (only a drag that started
+with the page at its top reloads), and the page lifecycle (`pageLifecycle`, a `CYLWebViewPageLifecycle` kept with
+CYLDeallocBlockExecutor's `LifecycleRegistry`: `addPageCleanup`, `cancelPageCleanup`, `currentPage`, `pageCleanupCount`). The HUD
+and the registry reach this library through the re-exports of `cyl-search-view-controller`. It is the only file that imports
 `cyl-search-view-controller`, the one dependency of this library; `CYLWebView` alone uses none. Back stays with the page
 (`controller.accessBackward()`, `backward()` in `onBackPress`). What it does not have, and why: docs/Lifecycle.md, "HarmonyOS".
 
 **[CN]** `CYLWebViewContainer` 对应 Android 的 `CYLWebViewActivity`：`CYLWebView` 加地址栏（CYLSearchViewController 的
-`CYLSearchBarView`：URL 键盘、前往、取消；`addressForInput` 补全协议）、主 frame 加载失败时带“重试”的错误页，以及下拉刷新。
+`CYLSearchBarView`：URL 键盘、前往、取消；`addressForInput` 补全协议）、页面加载期间 CYLTableViewPlaceHolder 的进度 HUD
+（`CYLPlaceholderHUD`：窗口中央带百分比的方框；鸿蒙上没有顶部细进度条）、主 frame 加载失败时带“重试”的错误页、下拉刷新
+（只有开始时网页位于顶部的拖动才会刷新），以及页面生命周期（`pageLifecycle`，即由 CYLDeallocBlockExecutor 的 `LifecycleRegistry`
+管理的 `CYLWebViewPageLifecycle`：`addPageCleanup`、`cancelPageCleanup`、`currentPage`、`pageCleanupCount`）。HUD 与注册表经由
+`cyl-search-view-controller` 的重新导出到达本库。
 只有它引用本库唯一的依赖 `cyl-search-view-controller`；单独使用 `CYLWebView` 不需要任何库。返回键由页面处理。
 缺少的部分及原因见 docs/Lifecycle.md「HarmonyOS」。
 
@@ -131,12 +147,16 @@ node --test          # run with Node 22.23; Node must strip TypeScript types its
 
 **[EN]** `test/CYLJSBridgeMessageDispatcher.test.mjs`: the dispatcher, case for case with the Android tests.
 `test/CYLWebViewAddress.test.mjs`: the scheme completion of the address field.
+`test/CYLWebViewPageLifecycle.test.mjs`: the page lifecycle, case for case with the Android tests; every case runs with a stand-in
+and with the real registry of CYLDeallocBlockExecutor from `vendor/` (skipped when `vendor/` is absent).
 `test/CYLJSBridgePage.test.mjs`: the injected script in a fake page against the dispatcher (call, sync call, event),
 and that the example's page equals `Example-Shared/web/index.html` (after a change there, copy it to
 `entry/src/main/resources/rawfile/web/index.html`).
 
 **[CN]** `test/CYLJSBridgeMessageDispatcher.test.mjs`：分发器，与 Android 的测试逐条对应。
 `test/CYLWebViewAddress.test.mjs`：地址栏的协议补全。
+`test/CYLWebViewPageLifecycle.test.mjs`：页面生命周期，与 Android 的测试逐条对应；每条用替身运行一次，再用 `vendor/` 中
+CYLDeallocBlockExecutor 的真实注册表运行一次（没有 `vendor/` 时跳过）。
 `test/CYLJSBridgePage.test.mjs`：被注入的脚本在模拟页面中与分发器联调（调用、同步调用、事件），并检查示例页面与
 `Example-Shared/web/index.html` 相同（该文件修改后，请拷贝到 `entry/src/main/resources/rawfile/web/index.html`）。
 

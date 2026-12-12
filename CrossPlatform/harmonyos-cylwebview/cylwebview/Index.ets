@@ -10,4 +10,5 @@ export { cylOriginMatches } from './src/main/ets/CYLJSBridgeOriginRules';
 export { CYLJSBridgeConfig, CYLJSBridgeEngine } from './src/main/ets/CYLJSBridgeEngine';
 export { CYLWebView } from './src/main/ets/CYLWebView';
 export { cylAddressForInput } from './src/main/ets/CYLWebViewAddress';
-export { CYLWebViewContainer, cylWebViewAddressBar } from './src/main/ets/CYLWebViewContainer';
+export { CYLWebViewPage, CYLWebViewPageCleanups, CYLWebViewPageLifecycle } from './src/main/ets/CYLWebViewPageLifecycle';
+export { CYLWebViewContainer, cylWebViewAddressBar, cylWebViewPageLifecycle } from './src/main/ets/CYLWebViewContainer';

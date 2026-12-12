@@ -1,6 +1,8 @@
 import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { CYLJSBridgeConfig, CYLJSBridgeEngine, CYLWebViewContainer, cylWebViewAddressBar } from 'cyl-web-view-controller';
+import {
+  CYLJSBridgeConfig, CYLJSBridgeEngine, CYLWebViewContainer, cylWebViewAddressBar, cylWebViewPageLifecycle
+} from 'cyl-web-view-controller';
 import {
   CYLImage, CYLIndexPath, CYLMenuDataSource, CYLMenuDelegate, CYLMenuSelectionMode, CYLTagListState, CYLTagListView,
   CYLTagLongPressActions
@@ -96,6 +98,8 @@ struct Index {
   private config: CYLJSBridgeConfig = cylTestConfig(AppStorage.get<string>('cylTestOrigins'));
   // [EN] The library's address field, with the demo's placeholder text. [CN] 库提供的地址栏，加上演示应用的占位文字。
   private addressBar = cylWebViewAddressBar();
+  // [EN] The library's page lifecycle (CYLDeallocBlockExecutor): the demo registers one cleanup per page, which logs. [CN] 库提供的页面生命周期（CYLDeallocBlockExecutor）：演示应用为每个页面注册一个清理动作，执行时写日志。
+  private pageLifecycle = cylWebViewPageLifecycle();
   private checkSource: CYLCheckListSource = new CYLCheckListSource();
   private checkList: CYLTagListState = new CYLTagListState();
 
@@ -152,6 +156,7 @@ struct Index {
         controller: this.controller,
         config: this.config,
         addressBar: this.addressBar,
+        pageLifecycle: this.pageLifecycle,
         onEngineCreated: (engine: CYLJSBridgeEngine): void => {
           engine.moduleRegister.registerModule(new DemoModule(engine, (results: Record<string, Object>): void => {
             this.showReport(results);
@@ -162,6 +167,11 @@ struct Index {
         },
         onPageBegin: (url: string): void => {
           hilog.info(0x0000, 'CYLWebViewDemo', 'page begin %{public}s', url);
+          // [EN] Runs once, when this page is left: a navigation, a reload, or the end of this screen. [CN] 在离开该页面时执行一次：导航、刷新，或本页面结束。
+          const index = this.pageLifecycle.currentPage.index;
+          this.pageLifecycle.addPageCleanup((): void => {
+            hilog.info(0x0000, 'CYLWebViewDemo', 'page cleanup %{public}d %{public}s', index, url);
+          });
           this.clearReport();
         },
         onPageEnd: (url: string): void => {
