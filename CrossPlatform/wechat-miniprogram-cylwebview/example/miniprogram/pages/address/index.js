@@ -2,7 +2,7 @@ const { withLifecycle } = require('cyl-dealloc-block-executor-miniprogram/index'
 const { CYLSearchResources, CYLSearchSuggestionCachePolicy } = require('cyl-search-view-controller-miniprogram')
 const { CYLWebAddressHistory } = require('cyl-web-view-controller-miniprogram')
 const { cylDemoSession } = require('../../utils/cyl_demo_session')
-const { cylReportTags, cylHistoryTags } = require('../../utils/cyl_demo_tags')
+const { cylTagListConfiguration, cylReportTags, cylHistoryTags } = require('../../utils/cyl_demo_tags')
 const { CYL_DEMO_URL } = require('../../utils/cyl_demo_url')
 
 /*
@@ -16,9 +16,9 @@ const { CYL_DEMO_URL } = require('../../utils/cyl_demo_url')
 Page(withLifecycle({
   data: {
     address: CYL_DEMO_URL,
-    historyTags: [],
-    checkTitle: '',
-    checkTags: [],
+    // [EN] The configurations of the two tag lists; null: the list is not shown. [CN] 两个标签列表的配置；null 表示不显示该列表。
+    historyList: null,
+    checkList: null,
   },
 
   onLoad() {
@@ -41,13 +41,17 @@ Page(withLifecycle({
     this.setData({
       // [EN] The text follows the page: the address the web-view reported last. [CN] 文本跟随页面：web-view 最后报告的地址。
       address: state.address || this.data.address,
-      checkTitle: checks ? checks.title : '',
-      checkTags: checks ? checks.tags : [],
+      checkList: checks ? cylTagListConfiguration(checks.title, checks.tags, { longPressAction: 'callout' }) : null,
     })
   },
 
   showHistory() {
-    this.setData({ historyTags: cylHistoryTags(this.history.addresses()) })
+    // [EN] Folds at 3 rows with the tail control (rule 2). The section's clear button (section key showsClearButton) fires clearbuttontap.
+    // [CN] 超过 3 行时折叠，尾部为折叠控件（规则 2）。分组的清空按钮（分组键 showsClearButton）触发 clearbuttontap。
+    const tags = cylHistoryTags(this.history.addresses())
+    this.setData({
+      historyList: tags.length ? cylTagListConfiguration('History', tags, { defaultVisibleRows: 3, foldControl: 'tail' }, { showsClearButton: true }) : null,
+    })
   },
 
   onGo(event) {
@@ -55,9 +59,10 @@ Page(withLifecycle({
   },
 
   onHistoryTap(event) {
-    this.open(event.detail.tag.title)
+    this.open(event.detail.title)
   },
 
+  // [EN] clearbuttontap {section, sectionTitle}: the list has one section, the history. [CN] clearbuttontap {section, sectionTitle}：列表只有一个分组，即历史。
   onClearHistory() {
     this.history.clear()
     this.showHistory()

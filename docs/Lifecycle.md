@@ -15,10 +15,10 @@ Rules: [docs/instructions/lifecycle.md](instructions/lifecycle.md) (tag `lifecyc
 
 | Platform | Core depends on CYLSearch | Address field in the core | Progress HUD | Error page | Pull to refresh | Lifecycle through CYLDealloc |
 |:---|:---|:---|:---|:---|:---|:---|
-| Android | done: `:cylwebview` names CYLSearch only; built | done: `CYLWebViewContainer.createAddressBar()` (shown by `CYLWebViewActivity` and `CYLWebViewFragment`); on the emulator | done: `CYLPlaceholderHUD.showProgress`; on the emulator | done: `CYLPlaceholderStackView`, `RetryOutlinedButton`; connection refused and HTTP 404, Retry; on the emulator | done: `CYLSearchView.setRefreshHandler`; only a drag that started with the page at its top reloads (the container's guard, see the `OnEdge` gap); on the emulator | done in `CYLWebViewContainer` (`CYLWebViewPageLifecycle`): JVM unit tests; not observed on the emulator |
-| HarmonyOS | done: the HAR `cylwebview` names `cyl-search-view-controller` only (`file:` under `vendor/`, by commit); built | done: `cylWebViewAddressBar()` in `CYLWebViewContainer` (URL keyboard, Go, scheme, Cancel, the text follows the page); on the emulator | TODO, nothing drawn: `CYLPlaceholderHUD` cannot be reached through CYLSearch's HarmonyOS library (gap below); `/slow.html` showed a blank page for 4 seconds | done with the "no results" look: `CYLSearchTableView.showEmptyView` with Retry; connection refused and HTTP 404, Retry; on the emulator | done: `CYLSearchView.setRefreshHandler` and `CYLSearchRefreshComponent`; a pull at the top reloads; on the emulator | TODO, nothing implemented: `LifecycleRegistry` cannot be reached through CYLSearch's HarmonyOS library (gap below) |
+| Android | done: `:cylwebview` names CYLSearch only; built (pins of 2026-12-13: unmerged branch commits, see the log) | done: `CYLWebViewContainer.createAddressBar()` with CYLSearch's `applyURLFieldInput()`, `CYLSearchURLCompletion` and the stop button (`isLoading`), driven by `CYLSearchPageLoadCoordinator`; on the emulator | done: the coordinator's HUD with `CYLPlaceholderHUDProgressStyle.TopBar` (a thin bar at the top edge); on the emulator | done: the coordinator's `PageLoadFailed` page (error text, address, Retry); connection refused, and Retry made a request; on the emulator | done: the coordinator's refresh with `CYLRefreshTriggerMode.OnEdge`; a pull at the top reloads, a drag from mid-page past the top does not (the container's own guard is removed); on the emulator | done: `CYLWebViewPageLifecycle` is a thin use of CYLDealloc's `WebPageController`; JVM unit tests, and on the emulator each page's cleanup ran once (navigation, reload, destroyed) |
+| HarmonyOS | done: the HAR `cylwebview` names `cyl-search-view-controller` only (`file:` under `vendor/`, by commit `cd867e1d`, an unmerged branch commit of [pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60)); built from the pin alone and run on the emulator (2026-12-13, log "HarmonyOS: top bar and `PageLoadFailed`") | done: `cylWebViewAddressBar()` in `CYLWebViewContainer` (URL keyboard, Go, scheme, Cancel, the text follows the page); on the emulator | done: one `CYLPlaceholderHUD` per container with `CYLPlaceholderHUDProgressStyle.TopBar`, drawn by a `CYLPlaceholderHUDTopBarView` in the container's own `Stack` above the `Web` component (a thin bar at the top edge of the page area); `/slow.html` showed it at 10%; on the emulator | done: the `PageLoadFailed` scenario (`CYLPlaceholderScenarioCatalog.componentsForPageLoadFailed`: icon, localized title, the address and the error text, Retry) in a `CYLPlaceholderStackView`; connection refused and HTTP 404, and Retry made a request; on the emulator | done: `CYLSearchView.setRefreshHandler` and `CYLSearchRefreshComponent`; only a drag that started with the page at its top reloads (the container's guard at touch down); on the emulator | done in `CYLWebViewContainer` (`pageLifecycle`, a `CYLWebViewPageLifecycle` on the re-exported `LifecycleRegistry`): node tests; a navigation and a reload ran the cleanup once on the emulator; the end of the component not observed |
 | Flutter (Android side) | done: the plugin compiles the core's sources and names CYLSearch only; built | done: the platform view hosts `CYLWebViewContainer` (widget parameter `addressBarVisible`, default true); a typed address loaded; on the emulator | done (the container's); `/slow.html`; on the emulator | done (the container's); connection refused; on the emulator. Retry not tapped | done (the container's; widget parameter `refreshEnabled`, default true); a pull at the top of `/tall.html` made a second request; on the emulator | the container's (`CYLWebViewPageLifecycle`); no Dart API; not observed |
-| React Native (Android side) | done: the package compiles the core's sources and names CYLSearch only; built | done: the Fabric view hosts `CYLWebViewContainer` (prop `addressBarVisible`, default true); a typed address loaded; on the emulator | done (the container's); `/slow.html`; on the emulator | done (the container's); connection refused; on the emulator. Retry not tapped | done (the container's; prop `refreshEnabled`, default true); a pull at the top of `/tall.html` made a second request; on the emulator | the container's (`CYLWebViewPageLifecycle`); no JavaScript API; not observed |
+| React Native (Android side) | done: the package compiles the core's sources and names CYLSearch only; built | done: the Fabric view hosts `CYLWebViewContainer` (prop `addressBarVisible`, default true); a typed address loaded; on the emulator | done (the container's); `/slow.html`: the thin bar at the top edge and the stop button in the field (the coordinator-based core, 2026-12-13); on the emulator | done (the container's); connection refused and HTTP 404, Retry made a second request (2026-12-13); on the emulator | done (the container's; prop `refreshEnabled`, default true); a pull at the top of `/tall.html` made a second request; on the emulator | the container's (`CYLWebViewPageLifecycle`); no JavaScript API; not observed |
 | Mini Program | written, not run: `cyl-web-address-bar` of the package uses CYLSearch's `cyl-search-bar` (commit key in `package.json`, optional peer dependency); `cyl-web-view` names no library | written, not run: `cyl-web-address-bar`, on a page before the page of the web-view (a `web-view` fills its page) | impossible on the page of the web-view, and a `web-view` reports no progress; not used | written, not run: `binderror` replaces the page with a page that holds `cyl-placeholder` and Retry | impossible for the web page; written, not run on the error page only (`cyl-refresh`, a pull retries) | written, not run in WeChat: `withLifecycle` on the example's pages; node tests with the library's JavaScript |
 | iOS | TODO (Mac) | TODO (Mac) | TODO (Mac) | TODO (Mac) | TODO (Mac) | TODO (Mac) |
 
@@ -56,11 +56,11 @@ the action bar's title; its protected open methods are the container's, forwarde
 
 | Part | API of the library used | In `CYLWebViewContainer` (protected open, for a subclass; `CYLWebViewActivity` forwards each to a method of the same name) |
 |:---|:---|:---|
-| Address field | `CYLSearchBarView`, navigation preset, in a toolbar (`embedInToolbar`) | `createAddressBar()` (null hides it), `addressForInput(text)` (scheme), `onAddressChanged(url)`, the `CYLSearchBarViewDelegate` methods (Go, Cancel, end of editing) |
-| Progress | `CYLPlaceholderHUD(context, pageContainer)`: `showProgress(progress / 100f)`, `dismiss()` | `onLoadProgressChanged(progress)`; the old `ProgressBar` is removed |
-| Failed main-frame load | `CYLPlaceholderStackView(context, CYLPlaceholderScenario.RetryOutlinedButton, mapOf(CYLPlaceholderAction.Retry to …))` over the page | `onPageLoadFailed(url, description)` (from `onReceivedError` and `onReceivedHttpError`, main frame only), `onRetryLoad()` (`reload()`) |
-| Pull to refresh | `CYLSearchView.setRefreshHandler(handler, webView)`, `endRefreshing(webView)`, `isRefreshing(webView)` | `onPullToRefresh()` (`reload()`); the HUD is not shown during a pull. Only a drag that started with the page scrolled to its top may become a pull: the container records `!webView.canScrollVertically(-1)` at `ACTION_DOWN` (in the frame around the refresh layout) and answers the layout's public `CYLRefreshLayout.setScrollBoundaryDecider` (`canRefresh` = started at the top and at the top now) |
-| Page lifecycle | `LifecycleRegistry.of(page).addDeallocCallback`, `cancelDeallocCallback`, `runDealloc()`, `blockCount` | `pageLifecycle` (`CYLWebViewPageLifecycle`): `addPageCleanup(key) { … }`, `cancelPageCleanup`, `currentPage`; run from `onPageStarted(url)` and `onDestroy`. The activity registers `engine.releasePageResources()` for every page: the dispatcher drops the answers of calls a page made once that page is gone (`releasePageCallbacks()`) |
+| Address field | `CYLSearchBarView`, navigation preset, `applyURLFieldInput()`, in a toolbar (`embedInToolbar`); `CYLSearchURLCompletion.completedURL`; `isLoading` and `searchBarViewStopButtonClicked`; text and back / forward buttons through `CYLSearchPageLoadCoordinator.addressChanged` / `historyChanged` | `createAddressBar()` (null hides it), `addressForInput(text)` (delegates to the completion), `onAddressChanged(url)`, the `CYLSearchBarViewDelegate` methods (Go, Cancel, end of editing, Stop, Back, Forward); `pageLoadCoordinator` (public, after `createView()`) |
+| Progress | `CYLSearchPageLoadCoordinator.pageStarted`, `progressChanged(progress / 100f)`, `pageFinished` (its `progressHUD`, top bar style) | `onPageStarted(url)`, `onLoadProgressChanged(progress)`, `onPageFinished(url)`; the container names no HUD class |
+| Failed main-frame load | `CYLSearchPageLoadCoordinator.pageFailed(url, description)`, `retryHandler` (its `PageLoadFailed` page) | `onPageLoadFailed(url, description)` (from `onReceivedError` and `onReceivedHttpError`, main frame only), `onRetryLoad()` (`reload()`) |
+| Pull to refresh | `CYLSearchPageLoadCoordinator.refreshHandler` (`CYLSearchView.setRefreshHandler(handler, webView, CYLRefreshTriggerMode.OnEdge)`) | `onPullToRefresh()` (`reload()`); no bar during a pull. The container's own `ACTION_DOWN` record and `ScrollBoundaryDecider` are removed: `OnEdge` does it (emulator, log of 2026-12-13) |
+| Page lifecycle | `WebPageController`: `pageStarted(url)`, `pageFinished`, `pageFailed`, `historyUpdated`, `destroy()`; `WebPage.document` (`addCleanup`, `cancelCleanup`, `cleanupCount`) | `pageLifecycle` (`CYLWebViewPageLifecycle`): `addPageCleanup(key) { … }`, `cancelPageCleanup`, `pageCleanupCount`, `currentPage` (`CYLWebViewPage` is now a type alias of `WebPage`), `controller` (its `registry` takes blocks for `webPageDidStart` … `webPageDidLeave`); fed from the container's hooks and `destroy()`. The container registers `engine.releasePageResources()` for every page |
 
 The web view's `WebViewClient` and `WebChromeClient` are now the container's; a subclass overrides `onPageStarted`, `onPageFinished`,
 `onLoadProgressChanged`, `onPageLoadFailed` instead of replacing them (the example did replace the client before).
@@ -119,9 +119,9 @@ page. `cyl-web-view` renders the `web-view` only once `src` is set; from then on
 |:---|:---|:---|
 | Dependencies by commit | The mechanism of CYLSearchViewController's `scripts/sync-example.js` (its `checkout()`: sparse, shallow, one commit, HTTP/1.1; copies with licenses; its folder names) | Keys `cylSearchViewControllerCommit`, `cylTableViewPlaceHolderCommit`, `collectionViewClassifyMenuCommit`, `cylDeallocBlockExecutorCommit` in the package's `package.json`; `example/scripts/cyl_install_components.js`; `example/vendor/` and `miniprogram_npm/` git-ignored |
 | Address field (core) | `cyl-search-bar`: `value`, `placeholder`, `return-key-type="go"`, `shows-cancel-button-when-editing`, its default navigation field look and search button; events `submit`, `cancel`; methods `setText`, `hideKeyboard` | `src/cyl-web-address-bar` (properties `address`, `placeholder`; event `go` {url}); `src/core/cyl_web_address.js` (`cylAddressForInput`, `cylAddressOfPage`) |
-| History of addresses | `CYLSearchResources.suggestionCache(CYLSearchSuggestionCachePolicy.database, 'CYLWebViewAddress')`; `cyl-tag-list` flat `tags`, `shows-section-headers`, `section-title`, `shows-clear-button`, `default-visible-rows`, events `tagtap`, `clearbuttontap` | `src/core/cyl_web_address_history.js` (`CYLWebAddressHistory`, any cache with the four methods); `pages/address` |
+| History of addresses | `CYLSearchResources.suggestionCache(CYLSearchSuggestionCachePolicy.database, 'CYLWebViewAddress')`; a sectioned `cyl-tag-list` (`configuration`: one section "History", `style` with the two Liquid Glass keys only, `defaultVisibleRows` 3, `foldControl` `tail`), event `tagtap` {title}; the section's clear button (section key `showsClearButton`, event `clearbuttontap` {section, sectionTitle}, since CollectionViewClassifyMenu `da216876`; `onClearHistory` calls `CYLWebAddressHistory.clear()`) | `src/core/cyl_web_address_history.js` (`CYLWebAddressHistory`, any cache with the four methods); `pages/address` |
 | Load and failure | `cyl-web-view`'s `bind:load` and `bind:error`; `cyl-placeholder` `components`, event `action`, `CYLPlaceholderScenarioCatalog.componentsForScenario`, `CYLPlaceholderAction.Retry`; `cyl-refresh` `footer="none"`, event `refresh` | `pages/index` (`onPageLoad`: the address for the field; `onPageError`: `wx.redirectTo` the error page; which field of `binderror`'s detail names the address is unverified, the page takes `url`, `fullUrl` or `src`), `pages/error` |
-| Check list (rule 14 of `examples`) | `cyl-tag-list` flat `tags` with `image` and `subtitle`, `long-press-action="callout"`, `section-title` with the pass count | `example/miniprogram/utils/cyl_demo_tags.js` (`cylReportTags`), `utils/cyl_demo_session.js`, `pages/address` |
+| Check list (rule 14 of `examples`) | a sectioned `cyl-tag-list` (`configuration`): items with `image` and `subtitle`, `longPressAction` `callout`, the section title with the pass count, `style` with the two Liquid Glass keys only (rule 18 of `examples`) | `example/miniprogram/utils/cyl_demo_tags.js` (`cylReportTags`), `utils/cyl_demo_session.js`, `pages/address` |
 | Page lifecycle | `withLifecycle`, `this.cylController.registry.addDeallocCallback` | `pages/address`: the listener of the session is removed on unload. `pages/index`: `engine.reset()` on unload (Android: `releasePageResources()`); the modules stay, so a queue handed over after the unload still delivers `report` |
 
 The address field against rule 11 of `examples`:
@@ -152,18 +152,62 @@ The address field against rule 11 of `examples`:
   CYLDeallocBlockExecutor are used by the example's pages, not by the core (a component cannot own the other pages). CYLSearch's package
   pulls the first three in; CYLDeallocBlockExecutor is pinned by a key of its own.
 - TODO (pins): CYLSearchViewController at `76024bdb` names `8af9bfcc` (CYLTableViewPlaceHolder) and `c8e913ff` (CollectionViewClassifyMenu) in its own
-  `package.json`; this package pins the newer `37c52061` and `596bf98d` (rule 5 of `examples`). Between them (`git diff --stat`):
+  `package.json`; this package pins the newer `37c52061` and `596bf98d` (rule 5 of `examples`; since 2026-12-13 CollectionViewClassifyMenu `da216876`, not compared again). Between them (`git diff --stat`):
   `cyl-tag-button` is unchanged; `cyl-tag-list`, `cyl-placeholder` and `cyl-refresh` are among the folders that changed. Every path resolves; not rendered in WeChat.
 - TODO: run in WeChat DevTools and on a phone with a real AppID and a business domain; rules 1 to 4 of `examples` (tab bar, Demos tab,
   second-level page, glass tags on the gradient whose colours come from the Mac session) are not started on this platform.
 
 ## HarmonyOS (2026-12-12) / 鸿蒙
 
-**[EN]** Package `CrossPlatform/harmonyos-cylwebview`. Built, unit tests run, and run on the HarmonyOS emulator (`127.0.0.1:5555`, API 21; log below). Two parts
-are not implemented, because the one library the core may depend on does not expose them on HarmonyOS: the progress HUD and the page
-lifecycle through CYLDealloc. Nothing was written in their place.
-**[CN]** 包 `CrossPlatform/harmonyos-cylwebview`。已构建、已运行单元测试，并在鸿蒙模拟器（`127.0.0.1:5555`，API 21）上运行（见记录）。有两部分未实现：进度 HUD
-与经由 CYLDealloc 的页面生命周期，原因是核心唯一可依赖的库在鸿蒙上没有公开它们；也没有另写替代实现。
+**[EN]** Package `CrossPlatform/harmonyos-cylwebview`. Built, unit tests run, and run on the HarmonyOS emulator (`127.0.0.1:5555`, API 21; log below).
+Since 2026-12-13 the progress HUD and the page lifecycle through CYLDealloc are implemented: CYLSearchViewController `1db382ce`
+(branch `feat/webview-support`, its pull request 60) re-exports the HUD, the stack view and the lifecycle registry from its HarmonyOS library.
+The inventory below was read at `76024bdb`; its row (d) and the first gaps describe that commit.
+**[CN]** 包 `CrossPlatform/harmonyos-cylwebview`。已构建、已运行单元测试，并在鸿蒙模拟器（`127.0.0.1:5555`，API 21）上运行（见记录）。自 2026-12-13 起，进度 HUD
+与经由 CYLDealloc 的页面生命周期已实现：CYLSearchViewController `1db382ce`（分支 `feat/webview-support`，其 PR 60）在鸿蒙库中重新导出了 HUD、
+stack view 与生命周期注册表。下面的清单读自 `76024bdb`，其中 (d) 行与前几条缺口描述的是该提交。
+
+### The pin (2026-12-13) / 固定的提交
+
+**[EN]** Pins after the third change of 2026-12-13 (current except `collectionViewClassifyMenuCommit`: see "Fourth change" at the end of this paragraph; the paragraphs below are the history): `cylSearchViewControllerCommit`
+`cd867e1d4cdf0ac43cdabd699a0117b9c3e6dcdb` (branch `feat/webview-support`, draft [pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60)),
+and the three other pins are the ones that commit's own `harmonyos/oh-package.json5` names: `cylTableViewPlaceHolderCommit`
+`5a3224d1d1c7b64ef69945d0d09a1d055668334f` ([pull request 82](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/82): the HUD top bar and `PageLoadFailed` on HarmonyOS),
+`collectionViewClassifyMenuCommit` `d2fd13bee3471e157421bbfa9630274a6887fd95` ([pull request 78](https://github.com/ChenYilong/CollectionViewClassifyMenu/pull/78): the list title is drawn, close to its board),
+`cylTabBarControllerCommit` `b10d4702` (unchanged). All three new ones are commits of unmerged branches: move them after the merges.
+**Fourth change of 2026-12-13:** `collectionViewClassifyMenuCommit` is `da21687617f3f5cd7b0156d9941638c9a8abe52f` (the same pull request 78, round 3: the default Liquid Glass of a list whose background the app never set
+is not sampled, so tags and board show their rim). It no longer equals CYLSearchViewController's own file: at `cd867e1d` its `harmonyos/oh-package.json5` still names `d2fd13be`. `scripts/sync-sub-repositories.sh` reads only
+this package's keys, so the build needs nothing equal: `cylsearch` of `cd867e1d` compiled against `classifymenu` of `da216876` and ran (log, "HarmonyOS: CollectionViewClassifyMenu `da216876`").
+TODO (CYLSearchViewController, pull request 60): move its HarmonyOS pin of CollectionViewClassifyMenu to `da216876` (or to the merge commit), then the two files name the same commit again. Not edited from this session.
+CollectionViewClassifyMenu at `d2fd13be` names CYLTabBarController `65cb3437` in its own `harmony/cyltabbar.pin`; here its module is compiled against the
+`cylanimateditem`, `cylbadge` and `cylutils` of `b10d4702`, as CYLSearch does: it compiled and ran. After `sync-sub-repositories.sh` run `ohpm install --all`
+again: the script replaces the folders under `vendor/`, and without it the build stops with `"cyl-badge" is imported by … could not be resolved`.
+**[CN]** 2026-12-13 第三次变更后的固定提交（除 `collectionViewClassifyMenuCommit` 外仍为当前值，见本段末「第四次变更」；下面各段为历史）：`cylSearchViewControllerCommit` 为 `cd867e1d…`（分支 `feat/webview-support`，草稿 PR 60），
+其余三个与该提交自己的 `harmonyos/oh-package.json5` 一致：CYLTableViewPlaceHolder `5a3224d1…`（PR 82：鸿蒙上的 HUD 顶部进度条与 `PageLoadFailed`）、
+CollectionViewClassifyMenu `d2fd13be…`（PR 78：绘制列表标题并贴近面板）、CYLTabBarController `b10d4702`（不变）。三个新提交都在尚未合并的分支上，合并后须更新。
+`d2fd13be` 自己的 `harmony/cyltabbar.pin` 写的是 CYLTabBarController `65cb3437`；这里与 CYLSearch 一样，用 `b10d4702` 的 `cylanimateditem`、`cylbadge`、`cylutils`
+编译它：可编译、可运行。运行 `sync-sub-repositories.sh` 之后须再次运行 `ohpm install --all`（脚本会替换 `vendor/` 下的目录，否则构建报 `"cyl-badge" … could not be resolved`）。
+**2026-12-13 第四次变更：**`collectionViewClassifyMenuCommit` 改为 `da216876…`（同一 PR 78 的第 3 轮）。它不再与 CYLSearchViewController 自己的文件一致：`cd867e1d` 的 `harmonyos/oh-package.json5` 仍写 `d2fd13be`。
+同步脚本只读取本包的键，构建不要求二者相同：已编译并运行。TODO（CYLSearchViewController，PR 60）：把其鸿蒙的 CollectionViewClassifyMenu 固定提交改为 `da216876`（或合并后的提交）；本会话未修改该仓库。
+
+**[EN]** `cylSearchViewControllerCommit` is `cd867e1d4cdf0ac43cdabd699a0117b9c3e6dcdb` since the third pin move of 2026-12-13 (pull request 60 with its base merged in, the CYLTableViewPlaceHolder pin at `5a3224d1` and the CollectionViewClassifyMenu pin at `d2fd13be`; see the log). Before that it was `7ddd00c32ea1fe83488c201bd2b379bd86da933b`, which the rest of this paragraph describes (since 2026-12-13, later the same day; it is `1db382ce` plus the one-line compile fix of `isDark()` described below, so the build needs no change in `vendor/` any more: `hvigorw assembleHap` `BUILD SUCCESSFUL`, `node --test` 47 pass with Node 22.23, not run again on the emulator); the three other pins are unchanged, and they equal the pins of
+CYLSearchViewController's own `harmonyos/oh-package.json5` at that commit (`cyl-utils`, its new dependency, is the `cylutils` folder the sync script
+already checked out). **`1db382ce` did not compile alone** (fixed in `7ddd00c3`, and in `70a42ef0` on the back and forward buttons branch). `hvigorw assembleHap` stopped with:
+
+    ERROR: 10505001 ArkTS Compiler Error
+    Error Message: Property 'config' does not exist on type 'Context'. At File: …/vendor/CYLSearchViewController/cylsearch/src/main/ets/CYLSearchBarView.ets:3745:21
+
+The line is in `isDark()` (the back and forward buttons), not in the re-exports. The build, the emulator runs and the screenshots of 2026-12-13 were
+made with this one line changed in the git-ignored `vendor/` copy only (CYLSearchViewController itself was not edited; the sync script removes the change):
+
+    -    const context = this.getUIContext().getHostContext();
+    +    const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+
+With it the build passed, so the re-exports themselves compile. TODO (CYLSearch): the same fix on `feat/webview-support`, then pin that commit here and build without a change.
+**[CN]** `cylSearchViewControllerCommit` 自 2026-12-13 第三次更新起为 `cd867e1d…`（PR 60 合入其基线分支，CYLTableViewPlaceHolder 固定为 `5a3224d1`，CollectionViewClassifyMenu 固定为 `d2fd13be`；见记录）。此前为 `7ddd00c3…`，本段其余内容描述的是它（2026-12-13 稍后更新：即 `1db382ce` 加上下文所述 `isDark()` 的一行编译修复，构建不再需要改动 `vendor/`：`hvigorw assembleHap` 成功，Node 22.23 下 `node --test` 47 项通过，未在模拟器上重跑）；其余三个固定提交不变，且与该提交下 CYLSearchViewController 自己的 `harmonyos/oh-package.json5` 相同。
+**`1db382ce` 单独无法编译**（已在 `7ddd00c3` 修复，前进后退按钮分支为 `70a42ef0`）（错误见上，位于前进后退按钮的 `isDark()`，不在重新导出部分）。2026-12-13 的构建、模拟器运行与截图，均是在 git 忽略的 `vendor/` 拷贝中
+改动上述一行后完成的（未改动 CYLSearchViewController 仓库；同步脚本会还原该改动）。改动后构建通过，说明重新导出本身可以编译。
+TODO（CYLSearch）：在 `feat/webview-support` 上做同样的修复，然后在此固定该提交并不加改动地构建。
 
 ### Inventory of the libraries' HarmonyOS packages / 各库鸿蒙包的清单
 
@@ -190,33 +234,39 @@ are not Android's pins (`37c52061`, `e9d73509`, `d4d9f76c`): `cylsearch/oh-packa
 | Part | API of the library used | In `CYLWebViewContainer` (a `@Component`; the counterpart of Android's `CYLWebViewActivity`) |
 |:---|:---|:---|
 | Address field | `CYLSearchBarView` with the navigation preset, `InputType.URL`, `EnterKeyType.Go`, `showsCancelButtonWhenEditing`; `CYLSearchBarComponent`; `CYLSearchBarViewDelegate` | `addressBar` (default `cylWebViewAddressBar()`, null hides it), `addressForInput` (default `cylAddressForInput`, plain TypeScript with node tests: `https://`, or `http://` for `localhost` and `127.0.0.1`), `onAddressChange`. Go loads the text; Cancel or the end of editing puts the page's address back; focus selects all through `textField.setTextSelection`, 100 ms after the focus |
-| Progress | none | nothing is drawn; `onProgressChange` still reports the number |
-| Failed main-frame load | `CYLSearchTableView.showEmptyView(title, description, 'Retry', action)`, `hideEmptyView()`, `CYLSearchTableComponent` over the page | `onPageLoadFailed(url, description)` (from `Web.onErrorReceive` and, for a status of 400 or more, `Web.onHttpErrorReceive`; main frame only), `retryLoad()` (`controller.refresh()`), `loadFailedTitle`, `retryTitle` |
-| Pull to refresh | `CYLSearchView.setRefreshHandler(handler, scroller)`, `isRefreshingIn`, `endRefreshingIn`, `CYLSearchRefreshComponent` | The `Web` is inside a `Scroll` that never moves and exists only to give the library its `Scroller`. The handler is set while the page is at its top (`Web.onScroll`, `yOffset` 0) and removed otherwise; a pull calls `controller.refresh()`; the header ends at the page end or at a failure |
-| Page lifecycle | none | nothing; `onPageBegin`, `onPageEnd` are plain callbacks of `CYLWebView` |
+| Progress | `CYLPlaceholderHUD(null)`, one per container, with `progressStyle = CYLPlaceholderHUDProgressStyle.TopBar`: `showProgress(progress / 100)`, `dismiss()`; `CYLPlaceholderHUDTopBarView({ hud })`, the last child of the container's `Stack`, above the `Web` component and the error page (re-exported by CYLSearch at `cd867e1d`). No window overlay: the HUD has no `containerView` | a thin bar at the top edge of the page area, from `Web.onProgressChange`: shown below 100, dismissed at 100 (the HUD fills the bar and fades it out), at the page end, at a failure and when the component goes; not during a pull to refresh, and not for ArkWeb's own error page after a failure. `onProgressChange` still reports the number |
+| Failed main-frame load | `CYLPlaceholderStackViewModel.initWithComponents(CYLPlaceholderScenarioCatalog.componentsForPageLoadFailed(url + '\n' + description), actions)` with a handler for `CYLPlaceholderActions.Retry`; `CYLPlaceholderStackView` over the page (the `PageLoadFailed` scenario; re-exported by CYLSearch at `cd867e1d`) | `onPageLoadFailed(url, description)` (from `Web.onErrorReceive` and, for a status of 400 or more, `Web.onHttpErrorReceive`; main frame only), `retryLoad()` (`controller.refresh()`). The title and Retry are the library's localized texts; the properties `loadFailedTitle` and `retryTitle` are removed (2026-12-13) |
+| Pull to refresh | `CYLSearchView.setRefreshHandler(handler, scroller)`, `isRefreshingIn`, `endRefreshingIn`, `CYLSearchRefreshComponent` | The `Web` is inside a `Scroll` that never moves and exists only to give the library its `Scroller`. The handler is set while the page is at its top (`Web.onScroll`, `yOffset` 0) and the last touch down found it there, and removed otherwise; a pull calls `controller.refresh()`; the header ends at the page end or at a failure. At touch down (`onTouch` of the frame around the page) the container reads `WebviewController.getScrollOffset().y` (API 13, in a `try`; the `onScroll` value otherwise): on the emulator 0 at the top and 157 after scrolling down |
+| Page lifecycle | `LifecycleRegistry.of(page)`: `addDeallocCallback`, `cancelDeallocCallback`, `runDealloc()`, `blockCount` (re-exported by CYLSearch) | `pageLifecycle` (`CYLWebViewPageLifecycle`, plain TypeScript with node tests; `cylWebViewPageLifecycle()` binds it to the registry): `addPageCleanup(cleanup, key?)`, `cancelPageCleanup(identifier)`, `currentPage`, `pageCleanupCount`; the container calls `pageStarted()` from `Web.onPageBegin`, before the app's `onPageBegin`, and `destroy()` from `aboutToDisappear`. The container is a struct, so the app keeps the object and passes it in, as with `addressBar` |
 
 New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`, `onAddressChange`, `onPageLoadFailed`, `onPageScroll`.
 
 ### Gaps, HarmonyOS / 鸿蒙的缺口
 
-- TODO (CYLSearch): the HUD. `CYLPlaceholderHUD` exists in `cyl-table-view-place-holder`, but `cylsearch/Index.ets` at `76024bdb` does not
+- Closed 2026-12-13 by the re-export at `1db382ce` (was: TODO (CYLSearch)): the HUD. `CYLPlaceholderHUD` exists in `cyl-table-view-place-holder`, but `cylsearch/Index.ets` at `76024bdb` does not
   re-export it, and a HAR cannot import a module it does not declare: a probe file in `cylwebview` with
   `import { CYLPlaceholderHUD } from 'cyl-table-view-place-holder'` failed in `hvigorw assembleHap` with
-  `Cannot find module 'cyl-table-view-place-holder'`. Rule 6 allows one dependency, so nothing is drawn while a page loads. Closing it:
-  a loading / progress API in CYLSearch's HarmonyOS library, or a re-export of the HUD.
-- TODO (CYLSearch): the page lifecycle. The same probe with `import { LifecycleRegistry } from 'cyl-dealloc-block-executor'` failed with
+  `Cannot find module 'cyl-table-view-place-holder'`. Rule 6 allows one dependency, so nothing was drawn while a page loaded until the re-export.
+  Still open: a loading / progress API in CYLSearch's HarmonyOS library that drives the HUD (the core calls the HUD itself, as on Android).
+- CLOSED 2026-12-13 ([pull request 82](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/82), `5a3224d1`: `CYLPlaceholderHUDProgressStyle.TopBar`, `CYLPlaceholderHUDTopBarView`, and `graceTimeInterval` also delays `showProgress`; re-exported by CYLSearch [pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60), `cd867e1d`; the core shows the bar in its own `Stack`, one HUD per container, seen on the emulator; the grace time is left at its default 0 and was not observed). Was: TODO (cylplaceholder): the HUD on HarmonyOS is drawn in the window's `OverlayManager`, sized to the display: a box in the centre of the
+  window, not of the page area, and the same HUD for every container in the window. There is no thin bar at the top edge (the Android gap
+  too) and no grace time for `showProgress`, so a page that loads at once shows the box for a moment. The core shows the centred box.
+- TODO (this core): the dispatcher has no `releasePageCallbacks()` as on Android, so the container registers no cleanup of its own; an app
+  registers its own with `pageLifecycle.addPageCleanup`.
+- Closed 2026-12-13 by the re-export at `1db382ce` (was: TODO (CYLSearch)): the page lifecycle. The same probe with `import { LifecycleRegistry } from 'cyl-dealloc-block-executor'` failed with
   `Cannot find module 'cyl-dealloc-block-executor'`. On Android the jar comes along through `api` dependencies; here the import of a
   module that the HAR does not declare failed in the build.
-  So no page scope and no teardown blocks exist on HarmonyOS, and the dispatcher's `releasePageCallbacks()` of Android has no
-  counterpart here. Closing it: a re-export in CYLSearch's library (or the owner allows this core a second dependency).
-- TODO (CYLSearch): no failure state. The error page is the empty view of `CYLSearchTableView`: the "no results" magnifier icon, the
+  So no page scope and no teardown blocks existed on HarmonyOS until the re-export.
+- CLOSED 2026-12-13 for the look ([pull request 82](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/82): `CYLPlaceholderScenario.PageLoadFailed`, `componentsForPageLoadFailed(detail)`; [pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60), `cd867e1d`, re-exports `CYLPlaceholderScenarioCatalog`; the core shows it in a `CYLPlaceholderStackView` with the address and the error text, seen on the emulator). Still open (CYLSearch): its HarmonyOS library has no coordinator and no failure state of its own, so the core builds the page and drives the HUD itself. Was: TODO (CYLSearch): no failure state. The error page is the empty view of `CYLSearchTableView`: the "no results" magnifier icon, the
   core's own title "The page could not be loaded", the error text of ArkWeb (`ERR_CONNECTION_REFUSED`, `HTTP 404`) and Retry. `CYLSearchTableView.showEmptyViewScenario(scenario)` exists,
-  but its parameter type `CYLPlaceholderScenario` (`LoadFailedWithHint`, `RetryOutlinedButton`, …) is not re-exported, so this core cannot
-  name one, and the method takes no Retry handler. Closing it: re-export the type, and a failure state with a retry handler.
+  but its parameter type `CYLPlaceholderScenario` (`LoadFailedWithHint`, `RetryOutlinedButton`, …) was not re-exported at `76024bdb`, so this core could not
+  name one, and the method takes no Retry handler. At `1db382ce` the type, `CYLPlaceholderStackView` and `CYLPlaceholderStackViewModel` are re-exported;
+  the error page still uses the empty view (TODO, this core: not switched on 2026-12-13). Closing it in CYLSearch: a failure state with a retry handler.
 - TODO (CYLSearch, cylplaceholder): refresh for content without a `Scroller`. `CYLSearchRefreshComponent` decides "at the top" from
   `scroller.currentOffset()`. The core gives it a `Scroll` that never moves and switches the handler from `Web.onScroll`. A drag that
-  starts with the page scrolled down and goes past the top ends in a reload (seen on the emulator; the Android `OnEdge` gap).
-  Closing it: an "is at the top" callback in the refresh API, and the start of the drag recorded.
+  starts with the page scrolled down and goes past the top ended in a reload (seen on the emulator; the Android `OnEdge` gap).
+  Since 2026-12-13 the core guards it itself with public API (the scroll offset at touch down, table above; on the emulator such a drag no
+  longer reloads). Still open in the library: an "is at the top" callback in the refresh API, and the start of the drag recorded.
 - TODO (CYLSearch): the field has no select-all-on-focus property. The core calls `textField.setTextSelection` 100 ms after
   `searchBarViewDidBeginEditing`: at once, the selection was dropped and typed text was inserted into the old address (seen on the
   emulator: `http://localholocalhost:8766/tall.htmlst:8766/missing.html`). Also missing, as on Android: scheme completion (in the core),
@@ -229,7 +279,8 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
 ### Limits, HarmonyOS / 鸿蒙的已知限制
 
 - `Web.onPageBegin` arrives when the response is committed: during the 4 seconds of `/slow.html` the page was blank, and the field
-  showed its placeholder (first load) with no sign of loading.
+  showed its placeholder (first load); since 2026-12-13 the HUD shows during that time (`progress 10` arrives at once): first the box with "10%", now the top bar at a tenth of the width.
+  A page's cleanups therefore run when the next page's response is committed, not when its load is asked for.
 - For a refused connection the order was `onPageBegin`, `onErrorReceive`, `onPageEnd`; for HTTP 404 it was `onHttpErrorReceive`,
   `onPageBegin`, `onPageEnd`. The container keeps the error page through a page start that follows a failure of the same address.
 - ArkWeb loads its own error page under the placeholder, and the bridge script runs in it (`bridge ready` in the log).
@@ -240,14 +291,14 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
 
 **cylplaceholder (CYLTableViewPlaceHolder)**
 
-- TODO: `CYLPlaceholderScenario` has no scenario for a page that could not be loaded. The core uses `RetryOutlinedButton` ("Something went
+- CLOSED ([pull request 82](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/82), `1b728942`: `CYLPlaceholderScenario.PageLoadFailed`, `componentsForPageLoadFailed(context, detail)`; used through the coordinator, seen on the emulator). Was: `CYLPlaceholderScenario` has no scenario for a page that could not be loaded. The core uses `RetryOutlinedButton` ("Something went
   wrong", Retry). Closing it: a scenario (or a component factory) whose title can carry the failing address or the error text, with the
   Retry action.
-- TODO: `CYLPlaceholderHUD.showProgress` has no grace time (`graceTimeInterval` is read by `showWithStatus` only), so a page that loads
+- CLOSED in the library ([pull request 82](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/82): `graceTimeInterval` also delays `showProgress`; the core leaves it at the coordinator's default and did not observe it). Was: `CYLPlaceholderHUD.showProgress` has no grace time (`graceTimeInterval` is read by `showWithStatus` only), so a page that loads
   at once still shows the box for a moment. Closing it: apply `graceTimeInterval` to `showProgress` as well.
-- TODO: `CYLPlaceholderHUD` has one look, a box in the centre. A thin progress bar at the top edge of the container (the usual look in a
+- CLOSED ([pull request 82](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/82): `CYLPlaceholderHUDProgressStyle.TopBar`, `progressStyle`, `topBarHeight`; seen on the emulator). Was: `CYLPlaceholderHUD` has one look, a box in the centre. A thin progress bar at the top edge of the container (the usual look in a
   browser) does not exist. Closing it: a HUD style or mask type for an edge bar. The core shows the centred box.
-- TODO: `CYLRefreshTriggerMode.OnEdge` is implemented for a `RecyclerView` only (`CYLRefreshBridge.dragStart` is a
+- CLOSED ([pull request 82](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/82): `OnEdge` for any content view; the core's guard is removed, and on the emulator a drag from mid-page past the top made no request while a pull at the top did). Was: `CYLRefreshTriggerMode.OnEdge` is implemented for a `RecyclerView` only (`CYLRefreshBridge.dragStart` is a
   `RecyclerView.SimpleOnItemTouchListener`). With a WebView, a drag that starts in the middle of the page and reaches the top carries
   on into the pull (seen on the emulator). Closing it: record the start of a drag for any content view. Still open in the library. Until then
   the core guards it itself, with public API only (`CYLWebViewContainer`: the scroll position of the web view at `ACTION_DOWN` and
@@ -258,30 +309,57 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
 
 **CYLSearch (CYLSearchViewController)**
 
-- TODO: `:cylsearch` exposes no HUD API. The core calls `CYLPlaceholderHUD` itself (a class of `:placeholder`, reached through
+- CLOSED ([pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60), `1db382ce`: `CYLSearchPageLoadCoordinator` drives the HUD). Was: `:cylsearch` exposes no HUD API. The core calls `CYLPlaceholderHUD` itself (a class of `:placeholder`, reached through
   `:cylsearch`'s `api` dependency). Closing it: a loading / progress API in CYLSearch's core that drives the HUD.
-- TODO: `:cylsearch` has no error state for content that failed to load: `emptyResultsScenario`, `showEmptyView` and `emptyPlaceholder`
+- CLOSED ([pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60): `CYLSearchPageLoadCoordinator.pageFailed`, `retryHandler`). Was: `:cylsearch` has no error state for content that failed to load: `emptyResultsScenario`, `showEmptyView` and `emptyPlaceholder`
   are for empty results. The core builds the `CYLPlaceholderStackView` itself. Closing it: an API such as "show this failure scenario
   over the content, with a retry handler".
-- TODO: nothing in `:cylsearch` coordinates the four parts (rule 2): the field, progress, failure and refresh are wired together in
+- CLOSED ([pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60): `CYLSearchPageLoadCoordinator`, `CYLSearchPageLoadState`, `CYLSearchPageLoadPhase`; the container reports the page's events to it). Was: nothing in `:cylsearch` coordinates the four parts (rule 2): the field, progress, failure and refresh are wired together in
   `CYLWebViewActivity`. Closing it: one object in CYLSearch's core that takes "started, progress, finished, failed" and drives the field's
   loading state, the HUD, the error page and the end of the refresh.
-- TODO: `CYLSearchView.setRefreshHandler(handler, scrollView)` works with a WebView, but its comment names `RecyclerView`, `ScrollView`,
+- CLOSED for the API ([pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60): `setRefreshHandler(handler, scrollView, triggerMode)`); still open: no test of the library runs the gesture with a WebView. Was: `CYLSearchView.setRefreshHandler(handler, scrollView)` works with a WebView, but its comment names `RecyclerView`, `ScrollView`,
   `ListView` and `NestedScrollView` only, and no test covers a WebView.
-- TODO (already in `docs/Examples.md`): the URL field style: scheme completion, select all on focus, a loading state with a way to
+- CLOSED on Android ([pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60): `applyURLFieldInput()`, `selectsAllOnFocus`, `isLoading` with `searchBarViewStopButtonClicked`, `CYLSearchURLCompletion`; the core's own keyboard setup and regular expressions are removed). Was (already in `docs/Examples.md`): the URL field style: scheme completion, select all on focus, a loading state with a way to
   stop, one URL preset. The first two are done in the core today (`addressForInput`, `textField.setSelectAllOnFocus`).
 
 **CYLDealloc (CYLDeallocBlockExecutor)**
 
 - No gap blocked this task: a page is an owner object, its cleanups are teardown blocks, `runDealloc()` runs them.
-- TODO: no names for the moments of a web page. `LifecycleEvent` is a fixed list of view events; page started, finished, failed and left
+- CLOSED ([pull request 80](https://github.com/ChenYilong/CYLDeallocBlockExecutor/pull/80), `131411e4`: `LifecycleEvent.webPageDidStart`, `webPageDidCommit`, `webPageDidFinish`, `webPageDidFail`, `webPageDidLeave`, fired by `WebPageController`; the core feeds start, finish, fail and leave, not commit). Was: no names for the moments of a web page. `LifecycleEvent` is a fixed list of view events; page started, finished, failed and left
   could be custom events (`addCustomCallback`, `postLifecycleEvent`), but no names are defined (as `AnimationEvents` and `BadgeEvents`
   are at `c85c10c0`). The core posts none.
-- TODO: no binding for a WebView in its `binding` module; `CYLWebViewPageLifecycle` of this project does it. If CYLDealloc gets one, that class
+- CLOSED in the library ([pull request 80](https://github.com/ChenYilong/CYLDeallocBlockExecutor/pull/80): `WebPage`, `WebPageScope`, `WebPageController` in the core jar, `AndroidBinding.observeWebView` → `WebViewPageBinding` in the Android artifact). The core uses `WebPageController`; see the open item below for `WebViewPageBinding`. Was: no binding for a WebView in its `binding` module; `CYLWebViewPageLifecycle` of this project does it. If CYLDealloc gets one, that class
   becomes a thin wrapper.
 - TODO: the JavaScript side (listeners a page registered with `window.CYLJSBridge.on`, timers) lives in the page and goes away with its
   document; nothing native is kept for it today, so nothing is registered for it. A module that keeps native state for a page uses
   `pageLifecycle.addPageCleanup`.
+
+**Open after the web view API (2026-12-13) / 引入 web view API 之后仍未解决**
+
+- TODO (pins): `cyl.search.commit` `1db382ce`, `cyl.placeholder.commit` `1b728942` and `cyl.dealloc.commit` `131411e4` in
+  `Example-Android/gradle.properties` are commits of unmerged branches (`feat/webview-support` of each repository, draft pull requests
+  60, 82 and 80). They must move to the merge commits after the merges.
+  **[CN]** 这三个固定提交都在尚未合并的分支上（各仓库的 `feat/webview-support`，草稿 PR 60、82、80）；合并之后须改为合并提交。
+- TODO (CYLSearch): the coordinator has no "stopped" event, and it reads progress below 1 after `pageFinished` as a new load. On the
+  emulator (WebView 145), `stopLoading()` on `/slow.html` before the response was followed by `onPageFinished(<the address that never
+  loaded>)` and then `onProgressChanged(10)`: the stop button stayed and the field showed the stopped address. Kept in the container
+  for this one item (`searchBarViewStopButtonClicked`, `loadWasStopped`): it reports the end itself, drops progress until the next load
+  starts (Go, Back, Forward, Retry, a pull, or `onPageStarted`) and puts the shown page's address back. A host that calls
+  `webView.loadUrl` itself after a stop gets no bar until `onPageStarted`. Closing it: `pageStopped(currentURL)` in the coordinator.
+- TODO (CYLSearch): `:cylsearch` at `1db382ce` still names CYLDeallocBlockExecutor `c85c10c0` in its version catalog (CYLTabBarController's
+  modules come from the same catalog). `cyl-search.settings.gradle.kts` forces `cyl.dealloc.commit` for the projects of the build that
+  applies it, so the runtime classpath of each app has one version (`dependencyInsight`: "selected by rule"); the modules of the included
+  build are still COMPILED against `c85c10c0` (a rule of the root build does not reach an included build). No source file of the four
+  checkouts constructs `LifecycleInfo(` (grep), and the three apps ran; they are not recompiled against the new core. Closing it: the
+  catalog of CYLSearch names the new commit.
+- TODO (CYLSearch or the owner): `WebViewPageBinding` (`AndroidBinding.observeWebView`) is not used. It is in the artifact
+  `cyl-dealloc-block-executor-android`, which no library under CYLSearch declares (only `cyl-dealloc-block-executor-core` arrives through
+  the `api` chain), and the core may name CYLSearch only (rule 6). `CYLWebViewPageLifecycle` uses `WebPageController` of the core jar
+  (what the binding wraps), which also keeps its tests on the JVM. Closing it: CYLSearch exposes the Android artifact, or the owner
+  allows the core that one more dependency.
+- TODO (this core): a failure reported before the start of its page (an HTTP error) is not passed to `WebPageController.pageFailed`
+  (it would open a page that `onPageStarted` opens again), so `webPageDidFail` does not fire for an HTTP error; `webPageDidCommit` is
+  not fed (`onPageCommitVisible` is not forwarded).
 
 ## Limits / 已知限制
 
@@ -459,3 +537,154 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
     - Screenshots (local): `life-flutter-1-launch.png` to `life-flutter-7-tall-after-pull.png`, `life-rn-1-launch.png` to `life-rn-6-tall-after-pull.png`.
   - Not run: `addressBarVisible` false and `refreshEnabled` false on the emulator (unit tests cover only the Dart calls); Retry; an HTTP 404; a pull that starts in the middle of the page;
     Back; a redirect; a sync call to a Dart or JavaScript module (the guard); dark mode; the lifecycle cleanups (no Dart or JavaScript API for them); a release build; a phone; anything on iOS.
+
+- 2026-12-13, HarmonyOS, the progress HUD and the page lifecycle (`CrossPlatform/harmonyos-cylwebview`; branch `feat/cross-platform`, not committed by this session).
+  Details in "HarmonyOS" above ("The pin", the table, the gaps). The score line is unchanged: it is another session's to recount.
+  **[CN]** 鸿蒙：进度 HUD 与页面生命周期（本会话未提交）；细节见上文“HarmonyOS”一节（“The pin”、表格、缺口）。评分行未改动。
+  - Pin: `cylSearchViewControllerCommit` `76024bdb` to `1db382ce`. `sh scripts/sync-sub-repositories.sh` with `CYL_SEARCH_DIR` (a local worktree at that commit);
+    the three other libraries were fetched over the network this time (seven lines, `cylsearch 1db382ce9 -> vendor/CYLSearchViewController/cylsearch` first). `ohpm install --all`: `install completed`.
+  - First build of that commit: failed, `Property 'config' does not exist on type 'Context'` at `CYLSearchBarView.ets:3745:21`. With the one-line change in the
+    vendored copy ("The pin"): `BUILD SUCCESSFUL`. Everything below ran with that change.
+  - Added: `CYLWebViewPageLifecycle.ts` and its test; in `CYLWebViewContainer.ets` the HUD, `pageLifecycle`, `cylWebViewPageLifecycle()` and the touch-down guard of
+    the pull. Example: one cleanup per page that logs `page cleanup <index> <url>`.
+  - Ran (Windows, DevEco Studio's hvigor and ohpm; Node 22.23.5): `hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon`:
+    `BUILD SUCCESSFUL` (no new warning in this package's files: `getScrollOffset` is API 13 and the compatible version is 12, but the call is inside a `try`, and the final build did not warn about it).
+    `node --test` in `cylwebview`: `# tests 47`, `# pass 47`, `# fail 0` (33 before; 7 lifecycle cases, each with a stand-in and with the vendored registry).
+  - Emulator (`127.0.0.1:5555`, API 21, started by another session; `scripts/origin-test-server.js 8772`, `hdc rport tcp:8772 tcp:8772`; hilog tag `CYLWebViewDemo`;
+    input with `uitest uiInput`, each one only after `aa dump -l` showed this example's bundle in the foreground). With the final build unless a line says otherwise:
+    - The bundled page: `report {"globals":true,"syncCall":true,"ajaxHookOff":true,"promptCancelled":true,"call":true,"failure":true,"event":true}`,
+      "Self-check: 7 of 7 passed" (the screenshot is of the build before the last one, same report).
+    - `--ps url http://localhost:8772/slow.html`: after 2.5 seconds the HUD, a box in the centre with a spinner and "10%" (screenshot); after 8 seconds the page,
+      no HUD. Log: `progress 10`, 4 seconds later `page begin`, `progress 70`, `page end`, `progress 100`. (The build before the last one; the HUD code did not change after it.)
+    - Then typing `localhost:8772/tall.html` and Enter: `page cleanup 1 http://localhost:8772/slow.html` once, then `page begin http://localhost:8772/tall.html`;
+      the field shows `http://localhost:8772/tall.html` (screenshot). (The same build.)
+    - `/tall.html`, the count of `REQUEST GET /tall.html`: loaded, 5; scrolled down, then one long drag down that started mid-page and passed the top, 5 (no reload);
+      a drag down that started at the top, 6, with `page cleanup 1 http://localhost:8772/tall.html` once before the `page begin` of the reload.
+      In the run before, with a debug line: touch down logged `y=0` at the top and `y=157` after the scroll.
+    - Typing `localhost:8799/` (nothing listens): `page cleanup 2 …/tall.html`, `load failed http://localhost:8799/ ERR_CONNECTION_REFUSED`, the error page with Retry, no HUD left (screenshot).
+    - `--ps url http://localhost:8772/missing.html`: `load failed … HTTP 404`, the error page (screenshot); a tap on Retry: `REQUEST GET /missing.html` 1 to 2,
+      `page cleanup 1 …/missing.html` once, the error page again.
+  - Screenshots (local, not in the image repository): `life-harmony2-default.jpeg`, `-slow-hud`, `-slow-loaded`, `-typed-tall`, `-pull-top`, `-scrolled`, `-mid-drag`,
+    `-error`, `-error-404`, `-error-retry`. `-pull-top` and `-mid-drag` were taken after the gesture ended: the refresh header is not in them.
+  - Not run: the cleanup when the component disappears (`aboutToDisappear`; the node tests cover `destroy()` only); `cancelPageCleanup` on the emulator; the HUD with two
+    containers in one window, in dark mode, or on a system without `getScrollOffset` (API 12); Cancel, Back and the origin limit again (the code for them did not change);
+    a phone; a release build; the pin without the vendored change (it does not compile).
+
+- 2026-12-13, Android: the pins move to the libraries' web view API and the core uses it (branch `feat/cross-platform`, not committed by this session).
+  **[CN]** Android：固定提交改为各库带 web view API 的提交，核心改用这些 API（本会话未提交）。这些提交位于尚未合并的分支，合并后须再次更新。
+  - Pins (`Example-Android/gradle.properties`; the Flutter and React Native examples read the same file through `cyl-search.settings.gradle.kts`, they
+    repeat no pin): `cyl.search.commit` `1db382ce90ca8fb3500deec98a004c2db26040a7` ([pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60)), `cyl.placeholder.commit`
+    `1b728942a143e0671ae7b54c73c11efd0fce9b40` ([pull request 82](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/82)), new key `cyl.dealloc.commit`
+    `131411e44a3e50d9fc351d777b9db9e733416e4c` ([pull request 80](https://github.com/ChenYilong/CYLDeallocBlockExecutor/pull/80)); `cyl.tabbar.commit` and `cyl.classifymenu.commit` unchanged.
+    All three are commits of unmerged branches: move them after the merges. CYLDeallocBlockExecutor stays a JitPack artifact by commit: the
+    build was requested from JitPack and its API answered `"status" : "ok"` with the modules `cyl-dealloc-block-executor-android` and
+    `cyl-dealloc-block-executor-core`. One version: a rule in `cyl-search.settings.gradle.kts` (`useVersion` for the group
+    `com.github.ChenYilong.CYLDeallocBlockExecutor`). `:app:dependencyInsight --configuration debugRuntimeClasspath` (Example-Android, and the React Native
+    example): `…cyl-dealloc-block-executor-core:131411e4… (selected by rule)`, `c85c10c0… -> 131411e4…`. `:merged:cylsearch` and `:merged:cylutils`
+    (included build) still compile against `c85c10c0` (gap above). After the build the checkouts were at `1db382ce`, `1b728942`, `d4d9f76c`, `e9d73509`.
+  - Core: `CYLWebViewContainer` reports to `CYLSearchPageLoadCoordinator` (new public `pageLoadCoordinator`) and imports nothing of
+    `com.cyl.placeholder` or `com.cyl.refresh`; `createAddressBar()` uses `applyURLFieldInput()`; `addressForInput` delegates to
+    `CYLSearchURLCompletion.completedURL`; the stop button stops the load; the `ACTION_DOWN` guard and the `ScrollBoundaryDecider` are removed.
+    `CYLWebViewPageLifecycle` wraps `WebPageController` (same members; new: `controller`, `pageFinished`, `pageFailed`, `addressChanged`,
+    `pageStarted(url)`). `CYLWebViewActivity` now forwards Stop, Back and Forward of the field to the container (Back and Forward were not
+    forwarded before). No longer called: the synthetic `onLoadProgressChanged` at every page start. The Flutter and React Native plugins are unchanged.
+  - Ran (Gradle 9.4.1, JDK 17): `gradle :cylwebview:testDebugUnitTest :app:assembleDebug` in `Example-Android`: `BUILD SUCCESSFUL`; 27 tests, 0 failed
+    (`CYLJSBridgeMessageDispatcherTest` 13, `CYLJSBridgeOriginRulesTest` 6, `CYLWebViewPageLifecycleTest` 8: the 7 old ones unchanged, 1 new).
+    `flutter build apk --debug --target-platform android-x64`: `√ Built build\app\outputs\flutter-apk\app-debug.apk`.
+    `./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64` (React Native example): `BUILD SUCCESSFUL in 1m 12s`.
+  - Emulator (`emulator-5558`, API 37, WebView 145; `scripts/origin-test-server.js 8793`, `adb reverse`; the Browser tab; addresses typed with
+    `adb shell input text` and Enter; the last build):
+    - The bundled page: `report {"globals":true,"syncCall":true,"ajaxHookOff":true,"call":true,"failure":true,"event":true}`.
+    - Typed `localhost:8793/index.html`: `report {"globals":true,"cookie":true,"syncCall":true,"ajaxHookOff":true,"call":true,"failure":true,"event":true}`.
+    - Typed `localhost:8793/slow.html`: after 1.5 seconds a thin bar at the top edge of the page and the stop button (a cross) in the field
+      (screenshot). A tap on it: the old page stays, the search button is back, the field shows the old page's address, still so 6 seconds later.
+      With the first build the stop button stayed (gap above); fixed in the container.
+    - Typed `localhost:8799/` (nothing listens): "This page couldn't be loaded", `net::ERR_CONNECTION_REFUSED`, the address, Retry (screenshot).
+      Then a listener was started on 8799 and Retry tapped: it printed `REQUEST GET /`, and its page showed.
+    - `/tall.html`, count of `REQUEST GET /tall.html`: loaded, 1; a pull at the top, 2; scrolled down (`input swipe 540 1500 540 700 400`), then
+      `input swipe 540 500 540 2000 2500` (down, past the top), 2; the same drag again, now from the top, 3. The same counts in two runs, and 1, 2, 2 in a third.
+    - Typed `localhost:8793/missing.html` (HTTP 404, the error arrives before the page start): the error page with `HTTP 404` and the address stayed
+      (screenshot); Retry: `REQUEST GET /missing.html` 1, then 2, the error page again.
+    - The field's back button: `http://localhost:8793/index.html` with its report, the forward button enabled; the forward button: `/tall.html`.
+    - Page cleanups (the example registers one log line per page): `page cleanup 1 navigation file:///android_asset/web/index.html`, …,
+      `page cleanup 3 reload http://localhost:8793/tall.html`, …, and after Back until the activity finished
+      `page cleanup 12 destroyed file:///android_asset/web/index.html`: indexes 1 to 12, each once.
+    - The Flutter example, run once: `CYLWebViewDemo report {globals: true, syncCall: true, ajaxHookOff: true, call: true, failure: true, event: true}`;
+      uninstalled after the run. The React Native example: built, not run.
+  - Screenshots (local, not in the image repository): `repin-android-1-bundled.png`, `-2-typed-cookie`, `-3-slow-topbar-stop`, `-4-after-stop`,
+    `-5-failed`, `-6-retry-loaded`, `-7-tall-pull`, `-8a-tall-scrolled`, `-8b-tall-after-mid-drag`, `-9-back-button`, `-10-forward-button`, `-11-flutter`, `-12-http-404`, `-13-http-404-after-retry`.
+  - Not run: the React Native example on the emulator; in the Flutter example anything but the launch; a stop
+    after the response was committed; `CYLWebViewActivity`'s field buttons (the Demos pages were not driven); the grace time of the bar; a redirect;
+    dark mode; a release build; a phone; the workflow on GitHub.
+
+- 2026-12-13, Flutter and React Native (Android side) again: the pin `d2fd13be` of CollectionViewClassifyMenu, rule 18 of `examples`, and the React Native example's first run on the
+  coordinator-based core (branch `feat/cross-platform`, not committed by this session; the plugins and the core are unchanged; details of the pin and of rule 18 in [Examples.md](Examples.md), log of the same day).
+  **[CN]** Flutter 与 React Native（Android 侧）再次运行：CollectionViewClassifyMenu 固定为 `d2fd13be`，落实 `examples` 规则 18，React Native 示例首次在基于 coordinator 的核心上运行
+  （本会话未提交；插件与核心未改动；固定提交与规则 18 的细节见 Examples.md 同日记录）。
+  - Flutter. `flutter pub get` in `example`: `cyl_collection_view_classify_menu 1.0.6 from git … at d2fd13 … (was … at f12d50 …)`. `flutter test` in the package: `+17: All tests passed!`.
+    `flutter build apk --debug --target-platform android-x64` in `example` (JDK 17; Flutter warns about Gradle 9.4.1 and AGP 9.2.1 as before): `√ Built build\app\outputs\flutter-apk\app-debug.apk` (138 MB;
+    it installed without `pm trim-caches` this time).
+    Emulator (`emulator-5558`, API 37), launch: `CYLWebViewDemo report {globals: true, syncCall: true, ajaxHookOff: true, call: true, failure: true, event: true}`; "Self-check: 6 of 6 passed" right above its
+    glass board with six glass tags (screenshot `r18-flutter-1-launch.png`). Nothing else was driven. Uninstalled after the run.
+  - React Native. `sh example/scripts/fetch-classifymenu.sh`: `CollectionViewClassifyMenu d2fd13be… in vendor/CollectionViewClassifyMenu` (its `HEAD` is that commit); `yarn install`; `npm test`: `# tests 11`,
+    `# pass 11`, `# fail 0`; `yarn tsc`: exit code 0, no output. `./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64` in `example/android`: `BUILD SUCCESSFUL in 22s`.
+    Emulator: `yarn start --port 8089` in `example` (Metro), `adb reverse tcp:8089 tcp:8089`, and `debug_http_host` = `localhost:8089` written into the app's default shared preferences with `run-as` before
+    the first start; `node scripts/origin-test-server.js 8797` with `adb reverse tcp:8797 tcp:8797`; addresses typed into the native field with `adb shell input text` and Enter. The first start asked for the
+    nearby-devices permission (the system dialog of a debug build); "Don't allow" was tapped. Each line seen:
+    - The bundled page: `CYLWebViewDemo report {"globals":true,"syncCall":true,"ajaxHookOff":true,"failure":true,"call":true,"event":true}`; "Self-check: 6 of 6 passed" right above its glass board.
+    - `localhost:8797/index.html`: `CYLWebViewDemo report {"globals":true,"cookie":true,"syncCall":true,"ajaxHookOff":true,"failure":true,"call":true,"event":true}`; the field shows
+      `http://localhost:8797/index.html`, "Self-check: 7 of 7 passed".
+    - `localhost:8797/slow.html`, 1.5 seconds after Enter: a thin bar at the top edge of the page and the stop button (accessibility text "Stop") in the field, over the old page (screenshot);
+      `load started` and `load finished` arrive only with the answer (23 ms apart in logcat), then the page shows and the search button is back (screenshot). The stop button was not tapped.
+    - `localhost:8799/` (nothing listens): "This page couldn't be loaded", `net::ERR_CONNECTION_REFUSED`, the address, Retry (screenshot); `load failed http://localhost:8799/ net::ERR_CONNECTION_REFUSED`.
+    - `localhost:8797/missing.html`: the error page with `HTTP 404`; a tap on Retry: `REQUEST GET /missing.html` 1, then 2, the error page again; no `AndroidRuntime` line in logcat.
+    - Screenshots (local): `r18-rn-1-launch.png`, `-2-http-cookie`, `-3-slow-topbar-stop`, `-3b-slow-loaded`, `-4-failed`, `-5-404-after-retry`. Metro and the server were stopped, the two `adb reverse`
+      entries removed and the example uninstalled after the run.
+  - Not run: the stop button's tap, pull to refresh, Back and Forward of the field, and the page cleanups in the React Native example; in the Flutter example anything but the launch; `addressBarVisible` and
+    `refreshEnabled` false; dark mode; a release build; a phone; anything on iOS.
+
+- 2026-12-13, HarmonyOS: top bar and `PageLoadFailed` (`CrossPlatform/harmonyos-cylwebview`; branch `feat/cross-platform`, not committed by this session).
+  **[CN]** 鸿蒙：进度改为容器内的顶部细进度条，错误页改为 `PageLoadFailed` 场景，检查列表使用 CollectionViewClassifyMenu 的默认样式加液态玻璃（本会话未提交）。
+  - CYLSearchViewController first (rule 4): its branch `feat/webview-support` got the merge of its base (`462eb0ba`) and `cd867e1d4cdf0ac43cdabd699a0117b9c3e6dcdb`
+    ([pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60), pushed): HarmonyOS pins CYLTableViewPlaceHolder `5a3224d1` and CollectionViewClassifyMenu
+    `d2fd13be`, and `harmonyos/cylsearch/Index.ets` also re-exports `CYLPlaceholderHUDProgressStyle`, `CYLPlaceholderHUDTopBarView` and `CYLPlaceholderScenarioCatalog`.
+    There: `bash scripts/ci-platforms.sh harmonyos` passed (128 host tests, `checked 711: 711 match`, `non-iOS pins: ok`); its own example built
+    (`hvigorw assembleHap … module=entry@emulator`: `BUILD SUCCESSFUL`), not run; `local-ci.sh --quick`: 22 passed, 1 failed (React Native `bob build`, a file of its base branch).
+  - Here: the four pins as in "The pin" above. `CYLWebViewContainer`: one `CYLPlaceholderHUD(null)` per container with `progressStyle = TopBar`, and
+    `CYLPlaceholderHUDTopBarView({ hud })` as the last child of its `Stack`; the error page is `componentsForPageLoadFailed(url + '\n' + description)` with a Retry handler in a
+    `CYLPlaceholderStackView`. Removed: `loadFailedTitle`, `retryTitle` (the texts are the library's, localized), the `CYLSearchTableView` empty view, the overlay presenter
+    check. Example: the check list has `CYLMenuStyle.defaultStyle()` with `backgroundStyle` and `sectionBackgroundStyle` `liquidGlass` and nothing else of the look
+    (`docs/instructions/examples.md`, rule 18), and `showsSectionHeaders = false` (its one section has no header; with headers on, an empty header line stood between the
+    title and the board, seen in the first run).
+  - Ran: `node --test` in `cylwebview` with the system Node 22.23.5: 47 pass, 0 fail. `ohpm install --all`, `hvigorw assembleHap` (DevEco Studio's hvigor): `BUILD SUCCESSFUL`,
+    from the pins alone, nothing changed under `vendor/`.
+  - Emulator (`127.0.0.1:5555`, API 21, 1316 × 2832 px, started by another session and left running; `scripts/origin-test-server.js 8774`, `hdc rport`; input with
+    `uitest uiInput`, each only after `aa dump -l` showed this example's bundle in the foreground; hilog tag `CYLWebViewDemo`):
+    - The bundled page: `report {"globals":true,"syncCall":true,"ajaxHookOff":true,"promptCancelled":true,"call":true,"failure":true,"event":true}`; the list shows
+      "Self-check: 7 of 7 passed" right above its board, seven tags.
+    - `--ps url http://localhost:8774/slow.html`: 2 seconds after the start a thin blue bar at the top edge of the page area, right below the address field, a tenth of the
+      width, no box (screenshot); log `progress 10`, 4 seconds later `page begin`, `progress 70`, `page end`, `progress 100`; then the page and no bar.
+    - Typed `localhost:8774/tall.html` and Enter: `page cleanup 1 http://localhost:8774/slow.html` once, then `page begin http://localhost:8774/tall.html`; the field shows the address.
+    - `/tall.html`, count of `REQUEST GET /tall.html`: loaded, 1; a drag down from the top, 2 (`page cleanup 2` once); scrolled down, then a drag down from mid-page
+      past the top, 2; a drag down from the top again, 3 (`page cleanup 3` once).
+    - Typed `localhost:8799/` (nothing listens): `page cleanup 4` once, `load failed http://localhost:8799/ ERR_CONNECTION_REFUSED`; the page shows the library's icon, the title
+      "网页无法加载" (the system language is Chinese), `http://localhost:8799/`, `ERR_CONNECTION_REFUSED` and "重试" (screenshot). Then a server was started on 8799 and
+      "重试" tapped: it printed `REQUEST GET /` (it has no page there: `load failed http://localhost:8799/ HTTP 404`, the same page with `HTTP 404`; `page cleanup 5` once).
+    - Typed `localhost:8774/missing.html`: the `PageLoadFailed` page with that address and `HTTP 404` (screenshot).
+    - After the last build (the pin `cd867e1d`; the runs above were on `25f94f7f`, the same tree of `harmonyos/cylsearch` before its documents were added to the commit):
+      the bundled page again, the same report line.
+  - Screenshots (local, each looked at; not in the image repository): `life-harmony3-default.jpeg`, `-slow-topbar`, `-slow-loaded`, `-typed-tall`, `-pull-top`, `-scrolled`,
+    `-mid-drag`, `-page-failed`, `-retry-requested-404`, `-page-failed-404`. `-pull-top` and `-mid-drag` were taken after the gesture: the refresh header is not in them.
+  - Seen and recorded, not worked around (rule 18): the list keeps an opaque grey background under the glass ([Examples.md](Examples.md), CollectionViewClassifyMenu gap, HarmonyOS).
+  - Not run: the end of the bar (fill and fade) was not captured, only "bar" and "no bar"; the grace time; two containers in one window; dark mode; a system in English (the
+    library's texts); Retry that ends in a page that loads; Cancel, Back and the origin limit again; the cleanup at `aboutToDisappear`; a release build; a phone.
+- 2026-12-13, HarmonyOS: CollectionViewClassifyMenu `da216876`, and the Mini Program at the same pin (`CrossPlatform/harmonyos-cylwebview`, `CrossPlatform/wechat-miniprogram-cylwebview`; branch `feat/cross-platform`, not committed by this session).
+  **[CN]** 鸿蒙与小程序：CollectionViewClassifyMenu 固定为 `da216876`（PR 78 第 3 轮）；鸿蒙示例改用标题加 `replaceTags` 填充检查列表并移除 `showsSectionHeaders = false`，小程序的历史列表恢复清空按钮（本会话未提交）。
+  - HarmonyOS: `collectionViewClassifyMenuCommit` `da21687617f3f5cd7b0156d9941638c9a8abe52f` ("The pin" above, with the TODO for CYLSearchViewController pull request 60, which still names `d2fd13be`). The example's check list is filled with `title` and
+    `replaceTags`, as the Android example's; `showsSectionHeaders = false` and the data source class are removed. Ran: the sync script, `ohpm install --all`, `node --test` (47 pass, 0 fail), `hvigorw assembleHap --no-daemon` (`BUILD SUCCESSFUL`),
+    the emulator `127.0.0.1:5555`: `report {"globals":true,"syncCall":true,"ajaxHookOff":true,"promptCancelled":true,"call":true,"failure":true,"event":true}`; screenshot `life-harmony4-default.jpeg` (local, looked at):
+    glass pills with a rim on a glass board with a rim, the title right above the board. What was seen, the pixels and what still differs from Android: [Examples.md](Examples.md), "Tag list", round 3 bullet.
+  - Mini Program: `collectionViewClassifyMenuCommit` `da216876`; the History section sets `showsClearButton`, the page binds `clearbuttontap` to `onClearHistory`. `npm test` with the libraries installed at the pin: 73 pass, 0 fail, 0 skipped.
+    WeChat DevTools: `open_project_window` answered `APPID_ERROR` twice for a temporary copy with the placeholder AppID; nothing rendered ([Examples.md](Examples.md), the same bullet).
+  - Android, Flutter and React Native keep `d2fd13be` (no file under `android`, `flutter` or `react-native` differs between the two commits); not rebuilt.
+  - Not run: dark mode, a long press and a failing check on HarmonyOS; the origin and failed-page runs again at this pin; anything of the Mini Program in WeChat.

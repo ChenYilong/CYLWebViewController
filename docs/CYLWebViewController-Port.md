@@ -160,7 +160,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   with a new web view every 20 seconds (cold simulator: 30 seconds for all tests instead of 10 minutes). The hang
   happens in a plain `WKWebView` before any library code runs. `npm run build` built only one of
   the two JavaScript files; it builds both now.
-- [ ] Task 11 TODO (added 2026-12-12). Owner prompt (verbatim): "合并三个分支到master". [EN] Merge the three branches
+- [x] Task 11 DONE (2026-12-13: pull requests 1, 2 and 3 show as merged; added 2026-12-12). Owner prompt (verbatim): "合并三个分支到master". [EN] Merge the three branches
   into `master`: `feat/cylwebview-port` (PR 1), `feat/cross-platform` (PR 2) and `claude/inspiring-heisenberg-jch9mw`
   (PR 3). Rubric: 100 = one merged head holds all three, the package tests, the demo build and the bundle check pass
   locally, both workflows are green on that head, `master` points at it and the three pull requests show as merged;
@@ -169,6 +169,12 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   from `TS/src`; [Issues.md](Issues.md) rows 83 and 82 from PR 1 with the `CYL` names of PR 3; both task lists kept
   here (PR 1's task 8 is task 10 now). Not squashed: two of the branches belong to other sessions and already hold
   each other's commits.
+  Progress 2026-12-13: pull request 2 was merged into `master` (merge commit `8809779`) after all 11 checks were green
+  on its head `ba1f56a`. Pull request 4 (`feat/ajax-hook-merge`, tasks 12 and 13) now targets `master`; `master` is
+  merged into it (`713f469`, no conflict, `git diff origin/master -- cyl-ajax-hook` is empty) and its checks run
+  again. `feat/enhancement-notes` holds that merge too: the Android container was rebuilt on the new structure of
+  `master` (the page load coordinator of CYLSearch) with the recovery after a lost render process; iOS 94 tests and
+  Android 13 instrumented + 56 unit tests pass on the merged tree.
 - [ ] Task 12 TODO (added 2026-12-13; branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "继续尝试合并所有pr， 等待ci 全绿后合并，
   合并后你会发现我们有两个ajax hook 引擎， 一个位于 TS/src/hook/CYLJSBridgeAjaxHook.ts 另一个位于 本项目的cyl-ajax-hook文件夹下的完整，
   请尝试保留不改动 cyl-ajax-hook文件夹 的基础上， 将 cyl-ajax-hook文件夹下的代码， merge到 TS/src/hook/CYLJSBridgeAjaxHook.ts ，
@@ -362,6 +368,20 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
          page, `flush()` across a restart.
       4. HarmonyOS: nothing was run on a device. Flutter and React Native: no run of the note cases; the view is not
          made again after a lost render process.
+- [ ] Task 16 (pull request 4; the Windows session's entry, the number is also used above) TODO (added 2026-12-13; pull request 4, branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "转发任务TODO（−10）
+  • 在 macOS CI 上跑通新的 Swift 测试。
+  • 重新生成 PR #4 的 Android bundle 副本。", then "记录到文档，commit push 转发任务TODO（−10）…".
+  [EN] Forward the task: (1) the new Swift tests pass on macOS CI; (2) regenerate the Android bundle copy of pull request 4.
+  Rubric: 100 = both items checked on the head of the pull request and written down here; the owner's −10 is cleared;
+  60 = checked on Windows only.
+  Windows check 2026-12-13 on head `93dc6fb` (nothing needed changing, nothing was regenerated):
+  - macOS CI: the iOS workflow run on `93dc6fb` is green, "Executed 38 tests, with 0 failures"; the iOS failure on this
+    branch was on `1655007` (before the fix).
+  - Android bundle copies: `node scripts/sync-bridge-js.js --check` passes (`CYLJSBridge.js` and `CYLJSBridgeAjaxHook.js` under
+    `Example-Android/cylwebview/src/main/assets/cylwebview/`), and `scripts/ts-bundle-check.sh` passes.
+  - Forwarded to the Mac session (`CYLWebViewController`, Remote Control, offline: queued) to say whether the −10 means other Swift
+    tests or a newer commit, and to run `xcodebuild test` and `node scripts/sync-bridge-js.js` on the Mac.
+  Missing: the Mac session's answer; until then the score stays at 60 (checked on Windows and on GitHub CI, not by the owner's session).
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
