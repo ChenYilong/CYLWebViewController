@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Content height</title>
+<style>
+html, body { margin: 0; }
+#block { height: 3000px; background: linear-gradient(#cfe3ff, #ffe9c9); font: 16px sans-serif; }
+</style>
+</head>
+<body>
+<!-- [EN] The content height case of the Flutter and React Native examples. The block is 3000 CSS px high; the page
+          reports `document.documentElement.scrollHeight` to the method `contentHeight` of the "demo" module on every
+          size change (ResizeObserver), and makes the block 4500 px high 3 seconds after the first report was answered.
+          A report that was not answered is sent again: a prerendered page runs before the modules are registered.
+     [CN] Flutter 与 React Native 示例的“内容高度”用例。色块高 3000 CSS px；页面在每次尺寸变化时（ResizeObserver）把
+          `document.documentElement.scrollHeight` 报告给 "demo" 模块的 `contentHeight` 方法，并在第一次报告得到应答 3 秒后把色块
+          增高到 4500 px。未得到应答的报告会重发：预渲染的页面在模块注册之前就已运行。 -->
+<div id="block">3000 px, then 4500 px</div>
+<script>
+var answered = -1, grown = false;
+function send() {
+  var height = document.documentElement.scrollHeight;
+  if (!window.CYLJSBridge || height === answered) return;
+  CYLJSBridge.call('demo', 'contentHeight', { height: height }, function (data) {
+    if (!data || data.height !== height) return;
+    answered = height;
+    if (grown) return;
+    grown = true;
+    setTimeout(function () { document.getElementById('block').style.height = '4500px'; }, 3000);
+  });
+}
+new ResizeObserver(send).observe(document.documentElement);
+setInterval(send, 500);
+</script>
+</body>
+</html>

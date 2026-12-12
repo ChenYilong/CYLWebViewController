@@ -30,6 +30,7 @@ class DemoModule(private val engine: CYLJSBridgeEngine) : CYLJSBridgeModule {
         "echo" to "demoDart.echo",
         "sendEvent" to "demoDart.sendEvent",
         "report" to "demoDart.report",
+        "contentHeight" to "demoDart.contentHeight",
     )
 }
 
