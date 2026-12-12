@@ -30,12 +30,11 @@ import com.cyl.classifymenu.CYLMenuFoldControlPosition
 import com.cyl.classifymenu.CYLMenuSelectionMode
 import com.cyl.classifymenu.CYLMenuStyle
 import com.cyl.classifymenu.CYLTag
+import com.cyl.classifymenu.CYLTagBackgroundStyle
 import com.cyl.classifymenu.CYLTagListView
 import com.cyl.classifymenu.CYLTagLongPressActions
-import com.cyl.classifymenu.CYLTagTitleMaxLines
 import com.cyl.classifymenu.cyl_imageWithRenderingModeAlwaysOriginal
 import com.cyl.search.CYLSearchBarView
-import com.cyl.search.CYLSearchTagListStyle
 import com.cyl.tabbar.cylClearBadge
 import com.cyl.tabbar.cylShowBadgeValue
 import com.cyl.webview.CYLJSBridgeConfig
@@ -128,17 +127,19 @@ private class CYLCheckResultDrawable(private val passed: Boolean, private val si
 }
 
 /**
- * [EN] A tag list with the look every list of the example has: CYLSearchViewController's defaults for a tag list with the
- *      Liquid Glass background, no selection, a long press shows the subtitle in a callout. The page background is the
- *      library's default: the gradient is TODO (its colours come from the Mac session, docs/instructions/examples.md, rule 2).
- * [CN] 示例中所有列表共用外观的标签列表：CYLSearchViewController 的标签列表默认样式加液态玻璃背景，不可选中，长按以气泡显示副标题。
+ * [EN] A tag list with the look every list of the example has: CollectionViewClassifyMenu's default style with its
+ *      default Liquid Glass (tags and section board), nothing else changed, so what the library shows by default is what
+ *      the example shows (owner, 2026-12-13: a wrong look is fixed in the library's core, never here). No selection; a
+ *      long press shows the subtitle in a callout. The page background is the library's default: the gradient is TODO
+ *      (its colours come from the Mac session, docs/instructions/examples.md, rule 2).
+ * [CN] 示例中所有列表共用外观的标签列表：CollectionViewClassifyMenu 的默认样式加其默认液态玻璃（标签与分组底板），不改其他任何值，
+ *      库默认显示什么示例就显示什么（所有者，2026-12-13：外观不对应在库的核心中修复，绝不在这里修）。不可选中；长按以气泡显示副标题。
  *      页面背景为库的默认值：渐变色为 TODO（颜色由 Mac 会话提供，见 docs/instructions/examples.md 规则 2）。
  */
 internal fun cylExampleTagList(context: Context): CYLTagListView = CYLTagListView(context).apply {
-    style = CYLMenuStyle().apply {
-        CYLSearchTagListStyle.applyDefaults(this, context)
-        titleMaxLines = CYLTagTitleMaxLines.UNLIMITED
-        CYLSearchTagListStyle.applyBackgroundStyle("liquidGlass", this)
+    style = CYLMenuStyle.defaultStyle().apply {
+        backgroundStyle = CYLTagBackgroundStyle.CYLTagBackgroundStyleLiquidGlass
+        sectionBackgroundStyle = CYLTagBackgroundStyle.CYLTagBackgroundStyleLiquidGlass
     }
     selectionMode = CYLMenuSelectionMode.CYLMenuSelectionModeNone
     isScrollEnabled = false
@@ -165,6 +166,16 @@ class CYLExampleBrowserFragment : CYLWebViewFragment() {
             webView.engine.moduleRegister.registerModule(DemoModule(webView.engine))
             webView.engine.bridgeReadyCallback = { Log.i("CYLWebViewDemo", "bridge ready") }
             webView.loadUrl(MainActivity.testUrl ?: CYL_EXAMPLE_PAGE)
+        }
+
+        // [EN] What is registered for a page is released once, when that page goes away (CYLDeallocBlockExecutor, through
+        //      pageLifecycle): the demo registers a line for logcat (`adb logcat -s CYLWebViewDemo`).
+        // [CN] 为页面注册的内容在该页面离开时释放一次（经由 pageLifecycle 交给 CYLDeallocBlockExecutor）：
+        //      演示应用注册一行 logcat 输出（`adb logcat -s CYLWebViewDemo`）。
+        override fun onPageStarted(url: String?) {
+            super.onPageStarted(url)
+            val page = pageLifecycle.currentPage
+            pageLifecycle.addPageCleanup { Log.i("CYLWebViewDemo", "page cleanup " + page.index + " " + page.leaveReason + " " + page.url) }
         }
     }
 }

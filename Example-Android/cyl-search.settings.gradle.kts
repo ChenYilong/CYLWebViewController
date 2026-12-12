@@ -53,6 +53,24 @@ fun pinnedCheckout(name: String, url: String, commitProperty: String, dirPropert
     return dir
 }
 
+// [EN] One version of CYLDeallocBlockExecutor on every classpath of this build. It is a JitPack artifact named by commit; the
+//      libraries name different ones (CYLSearchViewController's version catalog a commit, CYLTabBarController's a release), and the
+//      core needs the web page API of cyl.dealloc.commit (WebPageController). The rule covers the projects of the build that applies
+//      this file (Example-Android, the Flutter example, the React Native example). The modules of the included build below are
+//      compiled by that build with its own catalog: see docs/Lifecycle.md, log of 2026-12-13.
+// [CN] 让本构建的每个 classpath 上只有一个版本的 CYLDeallocBlockExecutor。它是按提交命名的 JitPack 制品；各库写的版本不同
+//      （CYLSearchViewController 的版本目录写提交，CYLTabBarController 的写正式版本），而核心需要 cyl.dealloc.commit 中的网页 API
+//      （WebPageController）。该规则作用于应用本文件的构建中的各工程（Example-Android、Flutter 示例、React Native 示例）。
+//      下面 included build 的模块由该构建按它自己的版本目录编译：见 docs/Lifecycle.md 2026-12-13 的记录。
+val cylDeallocCommit: String = cylCommit("cyl.dealloc.commit")
+gradle.beforeProject {
+    configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "com.github.ChenYilong.CYLDeallocBlockExecutor") useVersion(cylDeallocCommit)
+        }
+    }
+}
+
 val cylSearchDir = pinnedCheckout("CYLSearchViewController", "https://github.com/ChenYilong/CYLSearchViewController.git",
     "cyl.search.commit", "cyl.search.dir", "CYL_SEARCH_DIR", "android")
 

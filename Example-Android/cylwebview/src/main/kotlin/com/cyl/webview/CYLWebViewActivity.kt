@@ -127,6 +127,13 @@ open class CYLWebViewActivity : AppCompatActivity(), CYLSearchBarViewDelegate {
 
     override fun searchBarViewDidEndEditing(searchBarView: CYLSearchBarView) = host.searchBarViewDidEndEditing(searchBarView)
 
+    // [EN] The stop button and the back and forward buttons of the field: the container's behaviour. [CN] 地址栏的停止按钮与前进后退按钮：沿用容器的行为。
+    override fun searchBarViewStopButtonClicked(searchBarView: CYLSearchBarView) = host.searchBarViewStopButtonClicked(searchBarView)
+
+    override fun searchBarViewBackButtonClicked(searchBarView: CYLSearchBarView) = host.searchBarViewBackButtonClicked(searchBarView)
+
+    override fun searchBarViewForwardButtonClicked(searchBarView: CYLSearchBarView) = host.searchBarViewForwardButtonClicked(searchBarView)
+
     /** [EN] [CYLWebViewContainer.onPageStarted]. [CN] 同 [CYLWebViewContainer.onPageStarted]。 */
     protected open fun onPageStarted(url: String?) = host.defaultOnPageStarted(url)
 
