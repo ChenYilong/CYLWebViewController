@@ -12,20 +12,20 @@
 
 | Item / 项目 | Points | Status at the end of this change / 本次改动后的状态 |
 |:---|---:|:---|
-| Every feature of the branches has a CI job that tests or builds it (table below) | 30 | 30: written |
+| Every feature of the branches has a CI job that tests or builds it (table below) | 30 | 25: written; the HarmonyOS ArkTS build, WeChat DevTools and emulator runs have none (TODO) |
 | The conventions of CYLTabBarController's CI: `changes` job, per-job concurrency, `MACOS_RUNNER`, retries, bilingual comments | 15 | 15 |
 | Test cases for the CI's own rules (`scripts/tests/ci-docs-only-test.sh`) | 10 | 10: 9 of 9 pass |
-| Every Linux step was run before it was added; `actionlint` and `shellcheck` clean | 20 | 20 (Android demo build: not run, see TODO) |
+| Every Linux step was run before it was added; `actionlint` and `shellcheck` clean | 20 | 17: the Android demo build was not run (no Android SDK here) |
 | Every job green on GitHub's runners | 25 | 0: no run yet (the workflows run on a pull request or on `master`) |
-| **Total** | **100** | **75** |
+| **Total** | **100** | **67** |
 
 ## Workflows / 工作流
 
 | Workflow | Job | What it checks / 检查内容 | Verified here (Linux) / 本地验证 |
 |:---|:---|:---|:---|
-| `ios.yml` | `changes` | a push that changed only documents skips the jobs below (`scripts/ci-changes.sh`, `scripts/ci-docs-only.sh`, copied from CYLTabBarController) | ran: `code=true` |
+| `ios.yml` | `changes` | a push that changed only documents skips the jobs below (`scripts/ci-changes.sh`, `scripts/ci-docs-only.sh`, copied from CYLTabBarController) | ran once: `code=true`, through the fallback for a failed run lookup (this workflow has no run yet); the documents-only skip itself is covered by the test cases of `ci-docs-only.sh` |
 | `ios.yml` | `shellcheck` | `shellcheck scripts/*.sh scripts/tests/*.sh`; the 9 test cases of `ci-docs-only.sh` | ran: clean, 9/9 |
-| `ios.yml` | `js-bundle` | `Sources/CYLWebViewController/Resources/*.js` and `TS/dist` are what `TS/src` builds (`scripts/ts-bundle-check.sh`); fails after a change of `TS/src` without a rebuild | ran: passes on `368cdc2`, fails after an edit of `TS/src/index.ts` |
+| `ios.yml` | `js-bundle` | both bundles (`CYLJSBridgeAJAXProtocolHook.js` from `src/index.ts`, `CYLJSBridgeAJAXHook.js` from `src/indexold.ts`) in `TS/dist` and `Sources/CYLWebViewController/Resources/` are what `TS/src` builds (`scripts/ts-bundle-check.sh`) | ran: passes on `368cdc2`; fails after a code change in `src/index.ts`, and after one in `src/indexold.ts` |
 | `ios.yml` | `spm` | `swift package dump-package`; `xcodebuild build -scheme CYLWebViewController` for the iOS simulator | macOS only: not run |
 | `ios.yml` | `unit-tests` | the package tests (`scripts/unit-tests.sh`, 20 tests at `74b97cf` per the port log) on the newest iPhone simulator | macOS only: not run |
 | `ios.yml` | `demo` | `CYLWebViewControllerDemo` builds with the local package (`scripts/ci-build-example.sh`) | macOS only: not run |
@@ -46,7 +46,7 @@ Carthage framework, no release workflow and no screenshot tests yet).
 
 ## TODO
 
-- **Status: 75 / 100.** Remaining: a green run of every job on GitHub's runners (25 points). The macOS jobs (`spm`,
+- **Status: 67 / 100.** Remaining: a green run of every job on GitHub's runners (25 points), the Android demo build run once (3), a job for the HarmonyOS build (5). The macOS jobs (`spm`,
   `unit-tests`, `demo`) and `android-demo` have never run; the first pull request or `master` push that carries these
   files runs them. Fix what fails there before calling this DONE.
 - `unit-tests`: the review of pull request 1 asks for tests that are not written yet (sync call to an unknown module,
