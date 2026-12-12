@@ -56,6 +56,17 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
 
 ## App Store review / 审核
 
-- **[EN]** (#77) The private API is reached through split strings and checked with `respondsToSelector:` before use;
-  upstream apps passed review with it. Review decisions can change; keep the switches that turn private API off.
-- **[CN]** （#77）私有 API 通过拆分字符串访问，并在调用前检查 `respondsToSelector:`；上游的 App 曾通过审核，但审核结果可能变化。
+- **[EN]** (#77) This package uses private WebKit API: the class `WKBrowsingContextController` and its
+  `registerSchemeForCustomProtocol:` / `unregisterSchemeForCustomProtocol:` (only in `.protocolHook` mode with
+  `enableAjaxHook` on), and `_removeAllItems` on the back-forward list (web view pool, issue #78). App Store Review
+  Guideline 2.5.1 forbids non-public API. The names are written out in full (the split strings of the Objective-C code
+  are gone, because hiding private API is treated more harshly than using it) and checked with `responds(to:)`
+  before use. Upstream apps passed review with them, but review decisions can change: decide before you ship, and
+  keep the switches that turn the private API off. If WebKit renames `_removeAllItems`, the call is skipped and the
+  back list keeps the pool's placeholder page again.
+- **[CN]** （#77）本包使用 WebKit 私有 API：`WKBrowsingContextController` 类及其
+  `registerSchemeForCustomProtocol:` / `unregisterSchemeForCustomProtocol:`（仅在 `.protocolHook` 模式且开启
+  `enableAjaxHook` 时），以及返回列表的 `_removeAllItems`（WebView 复用池，issue #78）。App Store 审核指南 2.5.1
+  禁止使用非公开 API。名称已完整写出（去掉了 Objective-C 代码中的拆分字符串，因为隐藏私有 API 比直接使用处理更严），
+  并在调用前用 `responds(to:)` 检查。上游的 App 曾通过审核，但审核结果可能变化：发布前自行决定，并保留关闭私有 API 的开关。
+  如果 WebKit 把 `_removeAllItems` 改名，此调用会被跳过，返回列表会重新保留复用池的占位页。

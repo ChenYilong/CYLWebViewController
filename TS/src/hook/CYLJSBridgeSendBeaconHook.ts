@@ -18,6 +18,15 @@ export class _CYLJSBridgeSendBeaconHook {
       if (!data || !window.CYLJSBridgeConfig.ajaxHook) {
         return originalBeacon.call(window.navigator, url, data);
       }
+      // [EN] Keep the browser's contract: a payload over the 64 KiB beacon quota is refused with false, so the
+      // [EN] caller can fall back to fetch(..., {keepalive: true}).
+      // [CN] 保持浏览器的约定：超过 64 KiB beacon 配额的数据返回 false，调用方可以改用 fetch(..., {keepalive: true})。
+      const size: number = data instanceof Blob ? data.size
+        : (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) ? data.byteLength
+        : typeof data === "string" ? data.length : 0;
+      if (size > 65536) {
+        return false;
+      }
       const target: any = { requestId: _CYLJSBridgeXHR.generateXHRRequestId() };
       const requestUrl: string = _CYLJSBridgeXHR.generateNewUrlWithRequestId(url, target.requestId);
       const request: CYL.AJAXBodyCacheRequest = {
@@ -36,6 +45,12 @@ export class _CYLJSBridgeSendBeaconHook {
         request.bodyType = "ArrayBuffer";
         request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(data);
         send();
+      } else if (ArrayBuffer.isView(data)) {
+        // [EN] A typed array or DataView: only its own bytes (String(view) would send "1,2,3").
+        // [CN] 类型化数组或 DataView：只取它自己的字节（String(view) 会发送 "1,2,3"）。
+        request.bodyType = "ArrayBuffer";
+        request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
+        send();
       } else if (data instanceof Blob) {
         request.bodyType = "Blob";
         const fileReader: FileReader = new FileReader();
@@ -50,6 +65,8 @@ export class _CYLJSBridgeSendBeaconHook {
         CYLJSBridgeUtil.convertFormDataToJson(data, (json: any) => {
           request.value = json;
           send();
+        }, () => {
+          originalBeacon.call(window.navigator, url, data);
         });
       } else if (data instanceof URLSearchParams) {
         request.formEnctype = "application/x-www-form-urlencoded";

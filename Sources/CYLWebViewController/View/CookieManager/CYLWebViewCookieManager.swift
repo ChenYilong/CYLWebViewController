@@ -56,37 +56,42 @@ public class CYLWebViewCookieManager: NSObject {
     /// [CN] 用于同步 ajax 请求的 cookie
     @objc(ajaxCookieScripts)
     public class func ajaxCookieScripts() -> String {
-        var cookieScript = ""
+        var cookieStrings = [String]()
         for cookie in HTTPCookieStorage.shared.cookies ?? [] {
-            // Skip cookies that will break our script
-            if cookie.value.contains("'") {
+            // [EN] HttpOnly cookies are left out: a cookie written by `document.cookie` with the HttpOnly attribute is
+            //      ignored entirely (RFC 6265, section 5.3, step 10); only WKHTTPCookieStore can set them.
+            // [CN] 不包括 HttpOnly cookie：通过 `document.cookie` 写入并带 HttpOnly 属性的 cookie 会被整体忽略
+            //      （RFC 6265 第 5.3 节第 10 步）；只能通过 WKHTTPCookieStore 设置。
+            if cookie.isHTTPOnly {
                 continue
             }
-            // Create a line that appends this cookie to the web view's document's cookies
-            cookieScript += "document.cookie='\(cookie.name)=\(cookie.value);"
+            var cookieString = "\(cookie.name)=\(cookie.value);"
             // [EN] `domain` and `path` are never nil in Swift, so both are always written (the Objective-C checks
             //      `cookie.domain || …` and `cookie.path || …` only skipped nil).
             // [CN] Swift 中 `domain` 与 `path` 不会为 nil，因此总是写入（Objective-C 的 `cookie.domain || …`、
             //      `cookie.path || …` 判断只跳过 nil）。
-            cookieScript += "domain=\(cookie.domain);"
-            cookieScript += "path=\(cookie.path);"
+            cookieString += "domain=\(cookie.domain);"
+            cookieString += "path=\(cookie.path);"
             if let expiresDate = cookie.expiresDate {
-                cookieScript += "expires=\(cookieDateFormatter().string(from: expiresDate));"
+                cookieString += "expires=\(cookieDateFormatter().string(from: expiresDate));"
             }
             if cookie.isSecure {
                 // [EN] Only https requests can carry this cookie.
                 // [CN] 只有 https 请求才能携带该 cookie
-                cookieScript += "Secure;"
+                cookieString += "Secure;"
             }
-            if cookie.isHTTPOnly {
-                // [EN] Keeps the native cookie complete; with HTTPOnly the cookie cannot be read through document.cookie.
-                // [CN] 保持 native 的 cookie 完整性，当 HTTPOnly 时，不能通过 document.cookie 来读取该 cookie。
-                cookieScript += "HTTPOnly;"
-            }
-            cookieScript += "'\n"
+            cookieStrings.append(cookieString)
         }
-
-        return cookieScript
+        // [EN] The strings go into the script as a JSON array, so no character of a name, value, domain or path can
+        //      end the string literal (the Objective-C code skipped values with `'` and did not check names).
+        // [CN] 这些字符串以 JSON 数组写入脚本，名称、值、domain 或 path 中的任何字符都无法结束字符串字面量
+        //      （Objective-C 代码只跳过含 `'` 的值，没有检查名称）。
+        guard !cookieStrings.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: cookieStrings, options: []),
+              let json = String(data: data, encoding: .utf8) else {
+            return ""
+        }
+        return "(function(){var c=\(json);for(var i=0;i<c.length;i++){document.cookie=c[i];}})();\n"
     }
 
     /// [EN] Syncs the cookies of a redirected request. Returns a mutable copy with the `Cookie` header set (a Swift
@@ -127,13 +132,17 @@ public class CYLWebViewCookieManager: NSObject {
             completion?()
             return
         }
+        // [EN] The completions of `setCookie` are not ordered, so a group calls `completion` after all of them.
+        // [CN] `setCookie` 的回调没有固定顺序，因此用 group 在全部完成后再调用 `completion`。
+        let group = DispatchGroup()
         for cookie in cookies {
+            group.enter()
             cookieStroe.setCookie(cookie) {
-                if cookies.last == cookie {
-                    completion?()
-                    return
-                }
+                group.leave()
             }
+        }
+        group.notify(queue: .main) {
+            completion?()
         }
     }
 
@@ -153,10 +162,22 @@ public class CYLWebViewCookieManager: NSObject {
         cookieStroe.getAllCookies { cookies in
             if CYLWebViewCookieManager.removesCookiesMissingInWebView, let pageURL = pageURL {
                 let storage = HTTPCookieStorage.shared
+                // [EN] The two stores may disagree on a leading dot of the domain.
+                // [CN] 两个存储对 domain 开头的点可能不一致。
+                func bareDomain(_ domain: String) -> String {
+                    return domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
+                }
                 for stored in storage.cookies(for: pageURL) ?? [] {
+                    // [EN] HttpOnly cookies are kept: they are usually set natively and never reach the web view
+                    //      through the document.cookie script, so missing there does not mean deleted.
+                    // [CN] 保留 HttpOnly cookie：它们通常由原生代码设置，不会通过 document.cookie 脚本进入 WebView，
+                    //      在那里不存在并不表示已被删除。
+                    if stored.isHTTPOnly {
+                        continue
+                    }
                     var found = false
                     for cookie in cookies {
-                        if cookie.name == stored.name && cookie.domain == stored.domain && cookie.path == stored.path {
+                        if cookie.name == stored.name && bareDomain(cookie.domain) == bareDomain(stored.domain) && cookie.path == stored.path {
                             found = true
                             break
                         }

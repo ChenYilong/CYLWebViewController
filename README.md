@@ -28,7 +28,7 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
   URL 键 `CYLJSBridge-RequestId`）。为 KKJSBridge 编写的页面无需修改：保留 `window.KKJSBridge` 与事件 `KKJSBridgeReady` 作为别名。
 
 ## 支持的功能 / Features
-- JSBrdige 相关
+- JSBridge 相关
 
     - 基于 MessageHandler 搭建通信层
 
@@ -243,7 +243,7 @@ CYLJSBridgeEngine.ajaxHookMode = .protocolHook   // [EN] default [CN] 默认
 缺点：
 
 - 需要 hook XMLHttpRequest 的所有方法。
-- 请求结果是通过 JSBrdige 来进行传输的，性能上肯定没有原生的性能好。
+- 请求结果是通过 JSBridge 来进行传输的，性能上肯定没有原生的性能好。
 - 不能支持 ajax 获取二进制的数据。要想支持的话，还需要额外的序列化工作。
 
 

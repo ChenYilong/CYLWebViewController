@@ -380,8 +380,11 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         // [EN] Only when the pool holds this web view class was this web view created by the pool; only then is the
         //      next web view instance preloaded.
         // [CN] 只有当 WebViewPool 里包含 WebView class 类型，说明当前 WebView 是通过 WebViewPool 创建出来的，此时才需要预加载下一个 WebView 实例
-        if CYLWebViewPool.sharedInstance().containsReusableWebView(with: type(of: self)) {
-            CYLWebViewPool.sharedInstance().enqueueWebView(with: type(of: self))
+        // [EN] `classForCoder`, not `type(of: self)`: with KVO on the web view the latter is the KVO subclass.
+        // [CN] 用 `classForCoder` 而不是 `type(of: self)`：webView 被 KVO 观察时后者是 KVO 子类。
+        let webViewClass: AnyClass = classForCoder
+        if CYLWebViewPool.sharedInstance().containsReusableWebView(with: webViewClass) {
+            CYLWebViewPool.sharedInstance().enqueueWebView(with: webViewClass)
         }
     }
 

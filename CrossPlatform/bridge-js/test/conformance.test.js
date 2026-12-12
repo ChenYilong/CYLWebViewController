@@ -69,7 +69,9 @@ test('call: the message format, and the callback answered through _handleMessage
   assert.strictEqual(message.module, 'demo');
   assert.strictEqual(message.method, 'echo');
   assert.deepStrictEqual(message.data, { text: 'hi' });
-  assert.match(message.callbackId, /^cb_demo_echo_\d+_\d+$/);
+  // [EN] cb_<module>_<method>_<random frame prefix>_<counter>_<time>: the prefix keeps ids of two frames apart (issue #79).
+  // [CN] cb_<模块>_<方法>_<frame 随机前缀>_<计数>_<时间>：前缀使两个 frame 的 id 不会相同（issue #79）。
+  assert.match(message.callbackId, /^cb_demo_echo_[a-z0-9]+_\d+_\d+$/);
   p.window.CYLJSBridge._handleMessageFromNative(JSON.stringify({ messageType: 'callback', callbackId: message.callbackId, data: { text: 'hi' } }));
   assert.deepStrictEqual(answer, { text: 'hi' });
   answer = undefined;

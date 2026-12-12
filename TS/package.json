@@ -5,7 +5,7 @@
   "main": "",
   "module": "",
   "umd": "",
-  "private": false,
+  "private": true,
   "scope": "",
   "scripts": {
     "build": "rollup -c rollup.config.js && cp dist/CYLJSBridgeAJAXHook.js dist/CYLJSBridgeAJAXProtocolHook.js ../Sources/CYLWebViewController/Resources/",
@@ -16,7 +16,7 @@
   "repository": {},
   "keywords": [],
   "homepage": "http://xxx.com",
-  "license": "ISC",
+  "license": "MIT",
   "devDependencies": {
     "@rollup/plugin-buble": "^0.21.0",
     "@rollup/plugin-commonjs": "^11.0.1",

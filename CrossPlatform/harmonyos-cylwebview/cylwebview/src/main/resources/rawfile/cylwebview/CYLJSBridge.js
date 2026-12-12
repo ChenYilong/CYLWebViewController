@@ -725,7 +725,7 @@
        * @param formData
        * @param callback
        */
-      CYLJSBridgeUtil.convertFormDataToJson = function (formData, callback) {
+      CYLJSBridgeUtil.convertFormDataToJson = function (formData, callback, onError) {
           var allPromise = [];
           _CYLJSBridgeFormData.traversalEntries(formData, function (key, value, fileName) {
               allPromise.push(CYLJSBridgeUtil.convertSingleFormDataRecordToArray(key, value, fileName));
@@ -745,6 +745,11 @@
               callback(formDataJson);
           }).catch(function (error) {
               console.log(error);
+              // [EN] The caller has already taken the submission over; let it fall back instead of sending nothing.
+              // [CN] 调用方已经接管了本次提交；让它回退到原始发送，而不是什么都不发。
+              if (onError) {
+                  onError(error);
+              }
           });
       };
       /**
@@ -924,6 +929,9 @@
           // [EN] Start each frame at a random value so the main page and its iframes never share a callbackId and
           // [EN] consume each other's callbacks (issue #79).
           this.uniqueId = Math.floor(Math.random() * 1000000) + 1;
+          // [EN] A random prefix per frame plus the counter makes the id unique, not only unlikely to collide.
+          // [CN] 每个 frame 的随机前缀加上计数器，使 id 唯一，而不仅仅是不太可能冲突。
+          this.framePrefix = Math.random().toString(36).slice(2, 10);
           this.callbackCache = {};
           this.eventCallbackCache = {};
       }
@@ -943,7 +951,7 @@
           };
           if (callback) {
               // 拼装 callbackId
-              var callbackId = 'cb_' + message.module + '_' + method + '_' + (this.uniqueId++) + '_' + new Date().getTime();
+              var callbackId = 'cb_' + message.module + '_' + method + '_' + this.framePrefix + '_' + (this.uniqueId++) + '_' + new Date().getTime();
               // 缓存 callback，用于在 Native 处理完消息后，通知 H5
               this.callbackCache[callbackId] = callback;
               // 追加 callbackId 属性
@@ -1121,8 +1129,21 @@
        * 给表单生成新的 action
        */
       _CYLJSBridgeXHR.generateNewActionForForm = function (form, requestId) {
-          var orignAction = form.action;
-          form.action = _CYLJSBridgeXHR.generateNewUrlWithRequestId(orignAction, requestId);
+          var orignAction = _CYLJSBridgeXHR.formProperty(form, "action");
+          // [EN] setAttribute, not `form.action =`: an <input name="action"> shadows the property (DOM clobbering).
+          // [CN] 用 setAttribute 而不是 `form.action =`：<input name="action"> 会遮盖该属性（DOM clobbering）。
+          form.setAttribute("action", _CYLJSBridgeXHR.generateNewUrlWithRequestId(orignAction, requestId));
+      };
+      /**
+       * [EN] Reads `action`, `method` or `enctype` through the HTMLFormElement getter, so an <input name="action"> or
+       * [EN] <input name="method"> in the form (DOM clobbering, common in older PHP forms) cannot replace the value.
+       * [CN] 通过 HTMLFormElement 的 getter 读取 `action`、`method` 或 `enctype`，表单中的 <input name="action"> 或
+       * [CN] <input name="method">（DOM clobbering，旧 PHP 表单常见）无法替换这些值。
+       */
+      _CYLJSBridgeXHR.formProperty = function (form, name) {
+          var descriptor = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, name);
+          var value = descriptor && descriptor.get ? descriptor.get.call(form) : form[name];
+          return typeof value === "string" ? value : "";
       };
       /**
        * 利用 requestId 生成新的 url
@@ -1287,8 +1308,20 @@
               if (!window.CYLJSBridgeConfig.ajaxHook) { // 如果没有开启 ajax hook，则调用原始 send
                   return originSend.apply(xhr, args);
               }
-              if (!body || body instanceof Document) { // 没有 body 或 body 是 Document，调用原始 send（来自上游 PR #72）
+              if (!body) { // 没有 body，调用原始 send（来自上游 PR #72）
                   return originSend.apply(xhr, args);
+              }
+              else if (body instanceof Document) {
+                  // [EN] A Document is sent as its serialised markup; without the cache NSURLProtocol would drop it.
+                  // [CN] Document 以序列化后的标记发送；不缓存的话 NSURLProtocol 会丢掉它。
+                  request.bodyType = "String";
+                  request.value = new XMLSerializer().serializeToString(body);
+              }
+              else if (ArrayBuffer.isView(body)) {
+                  // [EN] A typed array or DataView: only its own bytes, as an ArrayBuffer.
+                  // [CN] 类型化数组或 DataView：只取它自己的字节，按 ArrayBuffer 处理。
+                  request.bodyType = "ArrayBuffer";
+                  request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength));
               }
               else if (body instanceof URLSearchParams) { // [EN] URLSearchParams: send as a form-urlencoded string (upstream PR #72)
                   request.bodyType = "String";
@@ -1316,6 +1349,8 @@
                   CYLJSBridgeUtil.convertFormDataToJson(body, function (json) {
                       request.value = json;
                       _CYLJSBridgeXHR.sendBodyToNativeForCache("AJAX", xhr, originSend, args, request);
+                  }, function () {
+                      originSend.apply(xhr, args);
                   });
                   return;
               }
@@ -1332,20 +1367,20 @@
           var originSubmit = HTMLFormElement.prototype.submit;
           var submitAction = function (form, args, submitter) {
               form.requestId = _CYLJSBridgeXHR.generateXHRRequestId();
-              form.requestUrl = form.action;
+              form.requestUrl = _CYLJSBridgeXHR.formProperty(form, "action");
               form.requestHref = document.location.href;
               var request = {
                   requestId: form.requestId,
                   requestHref: form.requestHref,
                   requestUrl: form.requestUrl,
                   bodyType: "FormData",
-                  formEnctype: form.enctype,
+                  formEnctype: _CYLJSBridgeXHR.formProperty(form, "enctype"),
                   value: null
               };
               if (!window.CYLJSBridgeConfig.ajaxHook) { // 如果没有开启 ajax hook，则调用原始 submit
                   return originSubmit.apply(form, args);
               }
-              var action = form.action;
+              var action = _CYLJSBridgeXHR.formProperty(form, "action");
               if (!action) { // 如果 action 本身是空，则调用原始 submit
                   return originSubmit.apply(form, args);
               }
@@ -1358,6 +1393,10 @@
               CYLJSBridgeUtil.convertFormDataToJson(formData, function (json) {
                   request.value = json;
                   _CYLJSBridgeXHR.sendBodyToNativeForCache("FORM", form, originSubmit, args, request);
+              }, function () {
+                  // [EN] The body could not be read (a file input failed): submit natively rather than not at all.
+                  // [CN] 无法读取 body（例如文件读取失败）：使用原生提交，而不是不提交。
+                  originSubmit.apply(form, args);
               });
           };
           HTMLFormElement.prototype.submit = function () {
@@ -1372,6 +1411,10 @@
            * [CN] 通过 <input type="submit">（或提交按钮、回车、requestSubmit）提交的表单不会调用 form.submit()，原 hook 拦截不到，
            * [CN] POST body 会丢失。在冒泡阶段的最后一站 window 上监听 submit 事件，让页面自己的监听先执行；都没有阻止默认行为时，
            * [CN] 接管本次提交并走已 hook 的 submit。
+           * [EN] Limit: a submit listener the page adds to window after this script runs comes after this one, so its
+           * [EN] preventDefault() is too late and the form is still sent. Listeners on the form or its ancestors are fine.
+           * [CN] 限制：页面在本脚本之后添加到 window 上的 submit 监听在本监听之后执行，其 preventDefault() 已来不及，
+           * [CN] 表单仍会提交。添加在表单或其祖先元素上的监听不受影响。
            */
           window.addEventListener('submit', function (e) {
               var form = e.target;
@@ -1379,10 +1422,13 @@
                   return;
               }
               var submitter = e.submitter;
-              // [EN] GET forms carry no body; a button with its own formaction / formmethod is left to the browser.
-              // [CN] GET 表单没有 body；带 formaction / formmethod 的按钮交给浏览器处理。
-              if ((form.method || "get").toLowerCase() === "get" || !form.action
-                  || (submitter && (submitter.hasAttribute("formaction") || submitter.hasAttribute("formmethod")))) {
+              // [EN] Only POST forms carry a body (GET has none, and method="dialog" closes a <dialog>). A button with its
+              // [EN] own formaction / formmethod / formenctype / formtarget is left to the browser, which honours them.
+              // [CN] 只有 POST 表单带 body（GET 没有，method="dialog" 用于关闭 <dialog>）。带 formaction / formmethod /
+              // [CN] formenctype / formtarget 的按钮交给浏览器处理，由浏览器使用这些属性。
+              if (_CYLJSBridgeXHR.formProperty(form, "method").toLowerCase() !== "post" || !_CYLJSBridgeXHR.formProperty(form, "action")
+                  || (submitter && (submitter.hasAttribute("formaction") || submitter.hasAttribute("formmethod")
+                      || submitter.hasAttribute("formenctype") || submitter.hasAttribute("formtarget")))) {
                   return;
               }
               e.preventDefault();
@@ -1411,6 +1457,15 @@
               if (!data || !window.CYLJSBridgeConfig.ajaxHook) {
                   return originalBeacon.call(window.navigator, url, data);
               }
+              // [EN] Keep the browser's contract: a payload over the 64 KiB beacon quota is refused with false, so the
+              // [EN] caller can fall back to fetch(..., {keepalive: true}).
+              // [CN] 保持浏览器的约定：超过 64 KiB beacon 配额的数据返回 false，调用方可以改用 fetch(..., {keepalive: true})。
+              var size = data instanceof Blob ? data.size
+                  : (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) ? data.byteLength
+                      : typeof data === "string" ? data.length : 0;
+              if (size > 65536) {
+                  return false;
+              }
               var target = { requestId: _CYLJSBridgeXHR.generateXHRRequestId() };
               var requestUrl = _CYLJSBridgeXHR.generateNewUrlWithRequestId(url, target.requestId);
               var request = {
@@ -1430,6 +1485,13 @@
                   request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(data);
                   send();
               }
+              else if (ArrayBuffer.isView(data)) {
+                  // [EN] A typed array or DataView: only its own bytes (String(view) would send "1,2,3").
+                  // [CN] 类型化数组或 DataView：只取它自己的字节（String(view) 会发送 "1,2,3"）。
+                  request.bodyType = "ArrayBuffer";
+                  request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
+                  send();
+              }
               else if (data instanceof Blob) {
                   request.bodyType = "Blob";
                   var fileReader = new FileReader();
@@ -1445,6 +1507,8 @@
                   CYLJSBridgeUtil.convertFormDataToJson(data, function (json) {
                       request.value = json;
                       send();
+                  }, function () {
+                      originalBeacon.call(window.navigator, url, data);
                   });
               }
               else if (data instanceof URLSearchParams) {

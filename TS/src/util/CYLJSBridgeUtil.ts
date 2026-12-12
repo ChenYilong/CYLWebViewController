@@ -26,7 +26,7 @@ export class CYLJSBridgeUtil {
 	 * @param formData 
 	 * @param callback 
 	 */
-	public static convertFormDataToJson(formData: any, callback: (json: any) => void) {
+	public static convertFormDataToJson(formData: any, callback: (json: any) => void, onError?: (error: Error) => void) {
 		let allPromise: Array<Promise<Array<any>>> = [];
 		
 		_CYLJSBridgeFormData.traversalEntries(formData, (key: string, value: any, fileName?: string) => {
@@ -48,6 +48,11 @@ export class CYLJSBridgeUtil {
 			callback(formDataJson);
 		}).catch(function (error: Error) {
 			console.log(error);
+			// [EN] The caller has already taken the submission over; let it fall back instead of sending nothing.
+			// [CN] 调用方已经接管了本次提交；让它回退到原始发送，而不是什么都不发。
+			if (onError) {
+				onError(error);
+			}
 		});
 	}
 

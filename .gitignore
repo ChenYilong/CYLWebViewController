@@ -1,6 +1,5 @@
 
 .DS_Store 
-CYLTabBarController.xcodeproj/project.xcworkspace/xcuserdata/chenyilong.xcuserdatad/UserInterfaceState.xcuserstate
 build/ 
 *.pbxuser 
 !default.pbxuser 
@@ -23,7 +22,6 @@ Pods
 *.xcworkspace
 
 
-CYLTabBarController.xcodeproj/xcuserdata/chenyilong.xcuserdatad/xcdebugger/Breakpoints_v2.xcbkptlist
 *.xcuserstate
 *.xcbkptlist
 *.xcuserstate
