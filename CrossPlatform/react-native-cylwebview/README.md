@@ -48,7 +48,7 @@ function Page() {
 | `url`, `source={{ uri }}`, `source={{ html, baseUrl }}` | **[EN]** The page; `source` wins. A changed value loads again. **[CN]** 页面；以 `source` 为准，值变化时重新加载。 |
 | `moduleRegister` | **[EN]** The JavaScript modules: `registerModule(name, methods, methodInvokeMapper?)`. Register before the component renders. **[CN]** JavaScript 模块；须在组件渲染前注册。 |
 | `onMessage` | **[EN]** Every call forwarded to JavaScript, `{module, method, data, callbackId}`. **[CN]** 每一次转发到 JavaScript 的调用。 |
-| `onBridgeReady` | **[EN]** The page's first message arrived. **[CN]** 收到页面的第一条消息。 |
+| `onBridgeReady` | **[EN]** The first message of a page arrived; once per page. **[CN]** 收到页面的第一条消息；每个页面一次。 |
 | `ref`: `loadUrl(url)`, `dispatchEvent(eventName, data?)`, `respond(callbackId, data?)` | **[EN]** Commands; the event reaches `window.KKJSBridge.on(eventName, callback)`; `respond` answers a call seen in `onMessage` (a module method answers through its `responseCallback` instead). **[CN]** 命令；事件到达 `window.KKJSBridge.on`；`respond` 应答 `onMessage` 中看到的调用（模块方法则通过 `responseCallback` 应答）。 |
 
 **[EN]** The native component (`src/CylwebviewViewNativeComponent.ts`, name `CylwebviewView`) has the props `source` and
@@ -62,14 +62,15 @@ function Page() {
 
 **[EN]** The wire protocol is the core's and is not implemented again here. On Android the core's `CYLJSBridgeEngine`
 injects the bridge script, receives every message of the page and routes it with its own dispatcher (the first message
-makes the bridge ready; an unknown module or method is ignored; `methodInvokeMapper` one level; a sync call without an
+of each page makes the bridge ready; an unknown module or method is answered with an error when the call has a callback
+(docs/CrossPlatform.md, "Failures"); `methodInvokeMapper` one level; a sync call without an
 answer gives null). For each `"module.method"` registered in JavaScript, this package puts a method into the engine's
 `CYLJSBridgeModuleRegister` that forwards the call as the event `onBridgeMessage`;
 `src/CYLJSBridgeMessageDispatcher.ts` (no React Native import; tested with `node --test`) routes it to the JavaScript
 method with the same rules, and the answer returns with the command `respond`, after which the core answers the page.
 
 **[CN]** 通信协议由核心实现，这里不再重复实现。在 Android 上，核心的 `CYLJSBridgeEngine` 注入桥接脚本、接收页面的全部消息，并用自己的分发器分发
-（第一条消息即桥就绪；未知模块或方法被忽略；`methodInvokeMapper` 只映射一层；同步调用无应答时为 null）。对 JavaScript 中注册的每个
+（每个页面的第一条消息即桥就绪；未知模块或方法在调用带回调时以错误应答；`methodInvokeMapper` 只映射一层；同步调用无应答时为 null）。对 JavaScript 中注册的每个
 `"module.method"`，本包在引擎的 `CYLJSBridgeModuleRegister` 中放入一个方法，把调用作为 `onBridgeMessage` 事件转发；
 `src/CYLJSBridgeMessageDispatcher.ts`（不引用 React Native，用 `node --test` 测试）按相同规则分发给 JavaScript 方法，
 应答经命令 `respond` 返回，再由核心应答页面。
@@ -105,8 +106,8 @@ method both have, the native one runs.
   `CYLJSBridgeMethod` 得到的是回调而不是 id。
 - **[EN]** Data is a JSON object or null; an answer or event data of another type reaches the page as null (the core's
   `CYLJSBridgeResponseCallback` takes `JSONObject?`). **[CN]** 数据为 JSON 对象或 null；其他类型的应答或事件数据到达页面时为 null。
-- **[EN]** `onBridgeReady` fires once per view, not once per page (`CYLJSBridgeEngine.bridgeReadyCallback`). **[CN]** `onBridgeReady`
-  每个视图触发一次，而不是每个页面一次。
+- **[EN]** `onBridgeReady` fires once per page (`CYLJSBridgeEngine.bridgeReadyCallback`), as on every platform of this
+  library. **[CN]** `onBridgeReady` 每个页面触发一次，本库各平台一致。
 - **[EN]** The `methodInvokeMapper` of a JavaScript module reaches JavaScript modules only. **[CN]** JavaScript 模块的
   `methodInvokeMapper` 只能映射到 JavaScript 模块。
 - **[EN]** A JavaScript module registered after the component rendered is not known to the native side until the next
@@ -114,10 +115,13 @@ method both have, the native one runs.
   **[CN]** 组件渲染之后注册的 JavaScript 模块要到下一次渲染原生端才知道；被移除的模块仍保留注册，但不含 JavaScript 方法。
 - **[EN]** `allowedOriginRules` is set for all web views in `CYLWebViewHost.config`, not per component (it is a
   constructor argument of the core's `CYLWebView`). **[CN]** `allowedOriginRules` 通过 `CYLWebViewHost.config` 对所有 WebView 设置，不能按组件设置。
-- **[EN]** A callback the JavaScript method never calls is kept until the view is dropped. No Ajax hook, Cookie sync or
+- **[EN]** A call JavaScript does not answer within 30 seconds (`CylwebviewView.ANSWER_TIMEOUT_MS`) is answered with
+  the error `failed`; a method that throws is answered with it at once; the callbacks of a page are dropped when the
+  next page starts to load. No Ajax hook, Cookie sync or
   web view pool (`docs/CrossPlatform.md`). `src/CYLJSBridgeScript.ts` is the generated copy of the bridge script
   (`scripts/sync-bridge-js.js`), for a native side that needs the script from JavaScript; Android reads the core's asset
-  and nothing imports the copy. **[CN]** JavaScript 方法从未调用的回调会保留到视图被回收。没有 Ajax hook、Cookie 同步与 WebView 复用池。
+  and nothing imports the copy. **[CN]** JavaScript 在 30 秒（`CylwebviewView.ANSWER_TIMEOUT_MS`）内未应答的调用以错误 `failed` 应答；抛出异常的方法立即以该错误应答；
+  下一个页面开始加载时丢弃上一个页面的回调。没有 Ajax hook、Cookie 同步与 WebView 复用池。
   `src/CYLJSBridgeScript.ts` 是生成的桥接脚本副本，供需要从 JavaScript 取得脚本的原生端使用；Android 读取核心的 asset，目前没有代码引用该副本。
 
 ## Example / 示例

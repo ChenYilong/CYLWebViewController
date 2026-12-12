@@ -3,6 +3,7 @@ import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CYLJSBridgeData, CYLJSBridgeModuleRegister, CYLJSBridgeResponseCallback } from './CYLJSBridgeModule';
 import { CYLJSBridgeMessageDispatcher } from './CYLJSBridgeMessageDispatcher';
+import { cylOriginMatches } from './CYLJSBridgeOriginRules';
 
 const NATIVE_OBJECT_NAME: string = 'CYLJSBridgeNative';
 const SYNC_CALL_PROMPT: string = 'KKJSBridge';
@@ -15,17 +16,23 @@ const BRIDGE_SCRIPT_RAWFILE: string = 'cylwebview/CYLJSBridge.js';
 export class CYLJSBridgeConfig {
   /**
    * [EN] The pages that get the bridge script: `ScriptItem.scriptRules` of `javaScriptOnDocumentStart`. The default `"*"`
-   *      is every page, as on iOS; an app that shows pages it does not own should name its origins.
+   *      is every page, as on iOS; an app that shows pages it does not own should name its origins, for example
+   *      `"https://example.com"` or `"https://*.example.com"`. The engine checks the sync calls (`Web.onPrompt`) against
+   *      the same rules (`cylOriginMatches`). The rules do not limit `window.CYLJSBridgeNative`: that is `proxyPermission`.
    * [CN] 注入桥接脚本的页面：`javaScriptOnDocumentStart` 的 `ScriptItem.scriptRules`。默认 `"*"` 与 iOS 相同，即所有页面；
-   *      展示非自有页面的 App 应指定来源。
+   *      展示非自有页面的 App 应指定来源，例如 `"https://example.com"` 或 `"https://*.example.com"`。引擎按同样的规则
+   *      （`cylOriginMatches`）检查同步调用（`Web.onPrompt`）。这些规则不限制 `window.CYLJSBridgeNative`：那由 `proxyPermission` 决定。
    */
   scriptRules: Array<string> = ['*'];
 
   /**
    * [EN] The `permission` argument of `WebviewController.registerJavaScriptProxy`: JSON text that names the URLs allowed
-   *      to call the native object. Empty (the default) allows every frame of every page.
+   *      to call the native object. Empty (the default) allows every frame of every page, whatever `scriptRules` says:
+   *      a frame that `scriptRules` leaves out gets no bridge script, but it can still post messages to the modules by
+   *      calling `window.CYLJSBridgeNative.postMessage` itself. An app that shows pages it does not own must set both.
    * [CN] `WebviewController.registerJavaScriptProxy` 的 `permission` 参数：以 JSON 文本指定可调用原生对象的 URL。
-   *      默认为空，即允许所有页面的所有 frame。
+   *      默认为空，即允许所有页面的所有 frame，与 `scriptRules` 无关：被 `scriptRules` 排除的 frame 得不到桥接脚本，
+   *      但仍可自行调用 `window.CYLJSBridgeNative.postMessage` 向模块发消息。展示非自有页面的 App 必须两项都设置。
    */
   proxyPermission: string = '';
 }
@@ -49,6 +56,7 @@ class CYLJSBridgeNativeObject {
  *      `KKJSBridgeReady`. `CYLWebView` does the wiring below; with your own `Web` component:
  *      `.javaScriptAccess(true)`, `.javaScriptOnDocumentStart(engine.documentStartScripts())`,
  *      `.onControllerAttached(() => { engine.onControllerAttached(); controller.loadUrl(url); })`,
+ *      `.onPageBegin(() => engine.onPageBegin())`,
  *      `.onPrompt((event) => engine.handlePrompt(event))`, and `engine.destroy()` in `aboutToDisappear`.
  * [CN] 一个 Web 组件的 JSBridge 引擎：提供待注入的桥接脚本、接收页面消息、管理模块。与 iOS 运行相同的页面。
  *      `CYLWebView` 已完成下列接线；使用自己的 `Web` 组件时需自行接线（见上）。
@@ -58,9 +66,16 @@ export class CYLJSBridgeEngine {
   readonly config: CYLJSBridgeConfig;
   readonly moduleRegister: CYLJSBridgeModuleRegister = new CYLJSBridgeModuleRegister();
 
-  /** [EN] True after the page's first message. [CN] 收到页面第一条消息后为 true。 */
+  /**
+   * [EN] True after the first message of the page that is shown; false again when the next page starts to load.
+   * [CN] 收到当前页面的第一条消息后为 true；下一个页面开始加载时重新变为 false。
+   */
   isBridgeReady: boolean = false;
 
+  /**
+   * [EN] Called once per page, with the page's first message (every platform of this library: once per page).
+   * [CN] 每个页面调用一次：收到该页面第一条消息时（本库各平台一致：每个页面一次）。
+   */
   bridgeReadyCallback: ((engine: CYLJSBridgeEngine) => void) | null = null;
 
   private dispatcher: CYLJSBridgeMessageDispatcher;
@@ -118,13 +133,33 @@ export class CYLJSBridgeEngine {
   }
 
   /**
+   * [EN] Call it from `Web.onPageBegin`. The next message is the first one of the new page, so `bridgeReadyCallback`
+   *      runs again.
+   * [CN] 在 `Web.onPageBegin` 中调用。之后的第一条消息属于新页面，因此 `bridgeReadyCallback` 会再次执行。
+   */
+  onPageBegin(): void {
+    this.isBridgeReady = false;
+    this.dispatcher.pageStarted();
+  }
+
+  /**
    * [EN] Call it from `Web.onPrompt` and return its value. It answers the sync calls of the page
-   *      (`window.KKJSBridge.syncCall`); for any other prompt it returns false, which ArkWeb treats as a cancelled prompt.
-   * [CN] 在 `Web.onPrompt` 中调用并返回其结果。用于应答页面的同步调用；其他 prompt 返回 false，ArkWeb 视为取消。
+   *      (`window.KKJSBridge.syncCall`). A sync call from a frame whose URL does not match
+   *      `CYLJSBridgeConfig.scriptRules` runs no module: its prompt is cancelled, so the page gets null.
+   *      For any other prompt it returns false. The SDK (`web.d.ts`, `onPrompt`) says of false: "the pop-up window
+   *      processing result is considered as a cancellation"; this was not checked on a device.
+   * [CN] 在 `Web.onPrompt` 中调用并返回其结果。用于应答页面的同步调用。URL 不符合 `CYLJSBridgeConfig.scriptRules` 的 frame
+   *      发起的同步调用不会执行任何模块：其 prompt 被取消，页面得到 null。其他 prompt 返回 false；SDK（`web.d.ts` 的 `onPrompt`）
+   *      对 false 的说明是“弹窗的处理结果视为取消”，未在设备上验证。
    */
   handlePrompt(event: OnPromptEvent): boolean {
     if (event.message !== SYNC_CALL_PROMPT) {
       return false;
+    }
+    if (!cylOriginMatches(this.config.scriptRules, event.url)) {
+      hilog.warn(0x0000, 'CYLJSBridge', 'sync call refused: the frame URL is not in scriptRules');
+      event.result.handleCancel();
+      return true;
     }
     // [EN] The page waits inside prompt(), so it is answered even when a module method throws. [CN] 页面阻塞在 prompt() 中，模块方法抛出异常时也必须应答。
     let answer: string | null = null;

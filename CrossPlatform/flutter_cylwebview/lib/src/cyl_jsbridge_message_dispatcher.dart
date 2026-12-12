@@ -15,9 +15,10 @@ class CYLJSBridgeMessageDispatcher {
 
   /// [EN] A page call forwarded by native code: `{module, method, data}`, `data` being JSON text or null. Returns the
   ///      answer as JSON text (`"null"` when the method returns null), or null when there is no such module or method:
-  ///      then native code sends nothing to the page, as for any unknown module.
+  ///      then native code answers the page with the error `methodNotFound`. A method that throws makes the channel
+  ///      call fail, and native code answers the page with the error `failed`.
   /// [CN] 原生转发的页面调用：`{module, method, data}`，`data` 为 JSON 文本或 null。返回 JSON 文本形式的应答（方法返回 null 时为 `"null"`）；
-  ///      没有该模块或方法时返回 null：此时原生不向页面发送任何内容，与未知模块相同。
+  ///      没有该模块或方法时返回 null：此时原生以错误 `methodNotFound` 应答页面。方法抛出异常时通道调用失败，原生以错误 `failed` 应答页面。
   Future<String?> handleCall(Object? arguments) async {
     if (arguments is! Map) return null;
     final module = arguments['module'];

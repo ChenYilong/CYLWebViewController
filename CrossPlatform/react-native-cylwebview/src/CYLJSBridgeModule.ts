@@ -41,12 +41,19 @@ export type CYLJSBridgeModule = {
 export class CYLJSBridgeModuleRegister {
   private modules = new Map<string, CYLJSBridgeModule>();
 
+  /**
+   * [EN] Grows by one with every `registerModule`: `CYLWebView` sends the names to the native side again only when it changed.
+   * [CN] 每次 `registerModule` 加一：`CYLWebView` 仅在其变化时才重新把名称发给原生端。
+   */
+  version = 0;
+
   registerModule(
     moduleName: string,
     methods: Record<string, CYLJSBridgeMethod>,
     methodInvokeMapper: Record<string, string> = {}
   ): void {
     this.modules.set(moduleName, { moduleName, methods, methodInvokeMapper });
+    this.version += 1;
   }
 
   getModule(moduleName: string): CYLJSBridgeModule | undefined {

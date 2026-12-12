@@ -31,7 +31,7 @@ void main() {
     expect(await dispatcher.handleCall({'module': 'demo', 'method': 'echo', 'data': null}), 'null');
   });
 
-  test('unknown module, unknown method and broken arguments are ignored', () async {
+  test('unknown module, unknown method and broken arguments return null (native answers the error)', () async {
     expect(await dispatcher.handleCall({'module': 'none', 'method': 'echo', 'data': '{}'}), isNull);
     expect(await dispatcher.handleCall({'module': 'demo', 'method': 'none', 'data': '{}'}), isNull);
     expect(await dispatcher.handleCall({'module': 'demo'}), isNull);

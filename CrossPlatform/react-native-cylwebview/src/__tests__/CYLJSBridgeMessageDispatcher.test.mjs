@@ -41,17 +41,43 @@ test('a call without a callbackId runs and sends nothing back', () => {
   assert.deepStrictEqual(sent, []);
 });
 
-test('an unknown module, an unknown method and broken JSON are ignored', () => {
+test('an unknown module or method is answered with an error', () => {
   const { sent, dispatcher } = setup();
   dispatcher.dispatchMessageFromJS('{"module":"none","method":"echo","callbackId":"a"}');
-  dispatcher.dispatchMessageFromJS('{"module":"demo","method":"none","callbackId":"a"}');
-  dispatcher.dispatchMessageFromJS('{"module":"demo","method":"toString","callbackId":"a"}');
-  dispatcher.dispatchMessageFromJS('{"method":"echo","callbackId":"a"}');
-  dispatcher.dispatchMessageFromJS('{"module":"demo","callbackId":"a"}');
+  dispatcher.dispatchMessageFromJS('{"module":"demo","method":"none","callbackId":"b"}');
+  dispatcher.dispatchMessageFromJS('{"module":"demo","method":"toString","callbackId":"c"}');
+  dispatcher.dispatchMessageFromJS('{"method":"echo","callbackId":"d"}');
+  dispatcher.dispatchMessageFromJS('{"module":"demo","callbackId":"e"}');
+  assert.deepStrictEqual(sent.map((m) => [m.callbackId, m.data.error, m.data.message]), [
+    ['a', 'moduleNotFound', 'none'],
+    ['b', 'methodNotFound', 'demo.none'],
+    ['c', 'methodNotFound', 'demo.toString'],
+    ['d', 'moduleNotFound', 'the message names no module or no method'],
+    ['e', 'moduleNotFound', 'the message names no module or no method'],
+  ]);
+});
+
+test('without a callbackId an unknown module sends nothing, and broken JSON is ignored', () => {
+  const { sent, dispatcher } = setup();
+  dispatcher.dispatchMessageFromJS('{"module":"none","method":"echo","callbackId":null}');
   dispatcher.dispatchMessageFromJS('not json');
   dispatcher.dispatchMessageFromJS('[1]');
   dispatcher.dispatchMessageFromJS('null');
+  dispatcher.dispatchMessage('text');
   assert.deepStrictEqual(sent, []);
+});
+
+test('a method that throws, or whose promise rejects, is answered as failed', async () => {
+  const { sent, register, dispatcher } = setup();
+  register.registerModule('bad', {
+    boom: () => { throw new Error('boom'); },
+    later: () => Promise.reject(new Error('later')),
+  });
+  dispatcher.dispatchMessage({ module: 'bad', method: 'boom', callbackId: 'x' });
+  dispatcher.dispatchMessage({ module: 'bad', method: 'later', callbackId: 'y' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepStrictEqual(sent.map((m) => [m.callbackId, m.data.error]), [['x', 'failed'], ['y', 'failed']]);
+  assert.match(sent[0].data.message, /^bad\.boom: Error: boom$/);
 });
 
 test('a mapped method runs in the other module, one level only', () => {
@@ -62,7 +88,10 @@ test('a mapped method runs in the other module, one level only', () => {
   // [CN] "deep" 映射到 other.again，而 other 又对它做了映射：第二层映射不会被跟随，other 也没有名为 "again" 的方法。
   dispatcher.dispatchMessageFromJS('{"module":"demo","method":"deep","callbackId":"y"}');
   dispatcher.dispatchMessageFromJS('{"module":"demo","method":"broken","callbackId":"z"}');
-  assert.strictEqual(sent.length, 1);
+  assert.deepStrictEqual(sent.slice(1).map((m) => [m.callbackId, m.data.error, m.data.message]), [
+    ['y', 'methodNotFound', 'other.again'],
+    ['z', 'methodNotFound', 'demo.broken'],
+  ]);
 });
 
 test('data that is not an object is null, in the call and in the answer', () => {
@@ -90,6 +119,8 @@ test('the register lists every callable name and replaces a module registered ag
   assert.deepStrictEqual(register.moduleMethods(), [
     'demo.echo', 'demo.silent', 'demo.list', 'demo.oldName', 'demo.deep', 'demo.broken', 'other.newName', 'other.again',
   ]);
+  const version = register.version;
   register.registerModule('demo', { only: () => {} });
+  assert.strictEqual(register.version, version + 1);
   assert.deepStrictEqual(register.moduleMethods(), ['demo.only', 'other.newName', 'other.again']);
 });

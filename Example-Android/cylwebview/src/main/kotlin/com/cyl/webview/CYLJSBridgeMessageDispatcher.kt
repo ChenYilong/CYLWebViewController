@@ -8,7 +8,12 @@ import java.util.concurrent.Executor
  *      The message formats are those of the iOS core (TS/types/index.d.ts): the page sends
  *      `{module, method, data, callbackId}`; native answers `{messageType: "callback", callbackId, data}` or sends
  *      `{messageType: "event", eventName, data}` through `window.KKJSBridge._handleMessageFromNative(string)`.
+ *      A call that cannot be done is answered too, when the page gave a callback: the data is
+ *      `{"error": "moduleNotFound" | "methodNotFound" | "failed", "message": text}`, the same on every platform that is
+ *      not iOS (iOS sends nothing). A sync call that cannot be done returns null, as on iOS.
  * [CN] 在页面与模块之间分发消息。不依赖任何 Android 类，可在 JVM 上测试。消息格式与 iOS 核心一致。
+ *      无法完成的调用在页面带回调时也会应答：数据为 `{"error": "moduleNotFound" | "methodNotFound" | "failed", "message": 文本}`，
+ *      非 iOS 各平台一致（iOS 不应答）。无法完成的同步调用返回 null，与 iOS 相同。
  *
  * @param mainExecutor [EN] runs module methods that name no executor. [CN] 执行未指定线程的模块方法。
  * @param evaluateJavaScript [EN] runs a script in the page; called from any thread. [CN] 在页面中执行脚本；可能在任意线程调用。
@@ -18,9 +23,18 @@ class CYLJSBridgeMessageDispatcher(
     private val mainExecutor: Executor,
     private val evaluateJavaScript: (String) -> Unit,
 ) {
-    /** [EN] Called once, with the first message of the page (the bridge is ready). [CN] 收到页面第一条消息时调用一次（桥已就绪）。 */
+    /**
+     * [EN] Called with the first message of each page (the bridge of that page is ready): the first message at all, and
+     *      the first one after every [pageStarted].
+     * [CN] 每个页面的第一条消息到达时调用（该页面的桥已就绪）：即最初的第一条消息，以及每次 [pageStarted] 之后的第一条。
+     */
     var onFirstMessage: (() -> Unit)? = null
     private var receivedMessage = false
+
+    /** [EN] A new page starts to load: its first message makes the bridge ready again. [CN] 新页面开始加载：它的第一条消息会再次触发桥就绪。 */
+    fun pageStarted() {
+        receivedMessage = false
+    }
 
     /** [EN] A message the page posted, as JSON text. [CN] 页面发来的消息（JSON 文本）。 */
     fun dispatchMessageFromJS(messageJson: String) {
@@ -80,23 +94,42 @@ class CYLJSBridgeMessageDispatcher(
     }
 
     private fun invoke(moduleName: String, methodName: String, data: JSONObject?, callback: CYLJSBridgeResponseCallback?, sync: Boolean) {
-        if (moduleName.isEmpty() || methodName.isEmpty()) return
-        var module = moduleRegister.getModule(moduleName) ?: return
+        if (moduleName.isEmpty() || methodName.isEmpty()) return fail(callback, sync, ERROR_MODULE_NOT_FOUND, "the message names no module or no method")
+        var module = moduleRegister.getModule(moduleName) ?: return fail(callback, sync, ERROR_MODULE_NOT_FOUND, moduleName)
         var method = methodName
         val mapped = module.methodInvokeMapper[methodName]?.split(".")
         if (mapped != null && mapped.size == 2) {
-            module = moduleRegister.getModule(mapped[0]) ?: return
+            module = moduleRegister.getModule(mapped[0]) ?: return fail(callback, sync, ERROR_MODULE_NOT_FOUND, mapped[0])
             method = mapped[1]
         }
-        val target = module.methods[method] ?: return
-        if (sync) {
-            target.invoke(data, callback)
-        } else {
-            (module.methodInvokeExecutor ?: mainExecutor).execute { target.invoke(data, callback) }
+        val target = module.methods[method] ?: return fail(callback, sync, ERROR_METHOD_NOT_FOUND, module.moduleName + "." + method)
+        // [EN] A method that throws is answered as failed: the page must not wait for ever. [CN] 方法抛出异常时按失败应答：页面不能一直等待。
+        val run = Runnable {
+            try {
+                target.invoke(data, callback)
+            } catch (e: Exception) {
+                fail(callback, sync, ERROR_FAILED, module.moduleName + "." + method + ": " + e)
+            }
         }
+        if (sync) run.run() else (module.methodInvokeExecutor ?: mainExecutor).execute(run)
+    }
+
+    // [EN] A sync call keeps the iOS behaviour: no answer, the page gets null. [CN] 同步调用保持 iOS 的行为：不应答，页面得到 null。
+    private fun fail(callback: CYLJSBridgeResponseCallback?, sync: Boolean, error: String, message: String) {
+        if (!sync) callback?.invoke(errorData(error, message))
     }
 
     private fun sendToJS(message: JSONObject) {
         evaluateJavaScript("window.KKJSBridge&&window.KKJSBridge._handleMessageFromNative(" + JSONObject.quote(message.toString()) + ")")
+    }
+
+    companion object {
+        const val ERROR_MODULE_NOT_FOUND = "moduleNotFound"
+        const val ERROR_METHOD_NOT_FOUND = "methodNotFound"
+        const val ERROR_FAILED = "failed"
+
+        /** [EN] The data of an answer that reports a failure. [CN] 报告失败的应答数据。 */
+        @JvmStatic
+        fun errorData(error: String, message: String): JSONObject = JSONObject().put("error", error).put("message", message)
     }
 }

@@ -1,5 +1,6 @@
 package com.cylwebview
 
+import com.cyl.webview.CYLJSBridgeMessageDispatcher
 import com.cyl.webview.CYLJSBridgeMethod
 import com.cyl.webview.CYLJSBridgeModule
 import com.cyl.webview.CYLJSBridgeResponseCallback
@@ -35,6 +36,13 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : CYLWebView(
     engine.bridgeReadyCallback = {
       hostCallback?.invoke(it)
       dispatch(BridgeReadyEvent(surfaceId(), id))
+    }
+    // [EN] The page that asked is gone: its callbacks would answer nobody and would stay here for ever.
+    // [CN] 发起调用的页面已不存在：它的回调无人接收，留着只会一直占用内存。
+    val hostPageStarted = engine.pageStartedCallback
+    engine.pageStartedCallback = {
+      hostPageStarted?.invoke(it)
+      synchronized(pendingCallbacks) { pendingCallbacks.clear() }
     }
   }
 
@@ -86,6 +94,15 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : CYLWebView(
     val callbackId = responseCallback?.let { callback ->
       synchronized(pendingCallbacks) { "rn_${++lastCallbackId}".also { pendingCallbacks[it] = callback } }
     }
+    // [EN] JavaScript may never answer (a method that keeps its callback, a reload of the JavaScript context): after
+    //      [ANSWER_TIMEOUT_MS] the page is answered with the error "failed", so neither side waits for ever.
+    // [CN] JavaScript 可能永远不应答（方法一直持有回调、JavaScript 上下文重载）：超过 [ANSWER_TIMEOUT_MS] 后以错误 "failed" 应答页面，双方都不会一直等待。
+    if (callbackId != null) {
+      postDelayed({
+        synchronized(pendingCallbacks) { pendingCallbacks.remove(callbackId) }
+          ?.invoke(CYLJSBridgeMessageDispatcher.errorData(CYLJSBridgeMessageDispatcher.ERROR_FAILED, "$moduleName.$methodName: no answer from JavaScript"))
+      }, ANSWER_TIMEOUT_MS)
+    }
     val message = JSONObject()
       .put("module", moduleName)
       .put("method", methodName)
@@ -117,6 +134,11 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : CYLWebView(
   private fun jsonObject(text: String?): JSONObject? = text?.let { runCatching { JSONObject(it) }.getOrNull() }
 
   private fun surfaceId() = UIManagerHelper.getSurfaceId(this)
+
+  companion object {
+    /** [EN] How long a call forwarded to JavaScript may stay unanswered. [CN] 转发给 JavaScript 的调用最长可等待应答的时间。 */
+    const val ANSWER_TIMEOUT_MS = 30_000L
+  }
 
   private fun dispatch(event: Event<*>) {
     UIManagerHelper.getEventDispatcher(reactContext)?.dispatchEvent(event)

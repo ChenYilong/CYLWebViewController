@@ -48,7 +48,7 @@ export type CYLWebViewProps = ViewProps & {
   moduleRegister?: CYLJSBridgeModuleRegister;
   /** [EN] Every call forwarded to JavaScript, before its module method runs. [CN] 每一次转发到 JavaScript 的调用，在模块方法执行之前。 */
   onMessage?: (message: CYLJSBridgeMessage) => void;
-  /** [EN] The page's first message arrived. Once per view, not once per page. [CN] 收到页面的第一条消息。每个视图一次，而不是每个页面一次。 */
+  /** [EN] The first message of a page arrived. Once per page (every platform of this library). [CN] 收到页面的第一条消息。每个页面一次（本库各平台一致）。 */
   onBridgeReady?: () => void;
   ref?: Ref<CYLWebViewHandle>;
 };
@@ -76,6 +76,15 @@ export function CYLWebView({ url, source, moduleRegister, onMessage, onBridgeRea
     [moduleRegister, sendToPage]
   );
 
+  // [EN] A new array on every render would make the native side register every module again.
+  // [CN] 每次渲染都生成新数组会让原生端重新注册所有模块。
+  const moduleVersion = moduleRegister?.version;
+  const moduleMethods = useMemo(
+    () => moduleRegister?.moduleMethods(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [moduleRegister, moduleVersion]
+  );
+
   useImperativeHandle(
     ref,
     () => ({
@@ -95,11 +104,20 @@ export function CYLWebView({ url, source, moduleRegister, onMessage, onBridgeRea
       {...rest}
       ref={nativeRef}
       source={source ?? (url ? { uri: url } : undefined)}
-      moduleMethods={moduleRegister?.moduleMethods()}
+      moduleMethods={moduleMethods}
       onBridgeMessage={(event) => {
-        const text = event.nativeEvent.message;
-        onMessage?.(JSON.parse(text) as CYLJSBridgeMessage);
-        dispatcher.dispatchMessageFromJS(text);
+        // [EN] Parsed once; text that is not a JSON object is dropped here. [CN] 只解析一次；不是 JSON 对象的文本在此丢弃。
+        let message: unknown;
+        try {
+          message = JSON.parse(event.nativeEvent.message);
+        } catch {
+          return;
+        }
+        if (typeof message !== 'object' || message === null || Array.isArray(message)) {
+          return;
+        }
+        onMessage?.(message as CYLJSBridgeMessage);
+        dispatcher.dispatchMessage(message);
       }}
       onBridgeReady={onBridgeReady ? () => onBridgeReady() : undefined}
     />

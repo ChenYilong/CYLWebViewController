@@ -53,10 +53,11 @@ CYLWebView({
 | `engine.moduleRegister.registerModule(module)` | The page calls `KKJSBridge.call(module, method, data, callback)`. | 页面调用 `KKJSBridge.call(module, method, data, callback)`。 |
 | `engine.dispatchEvent(name, data)` | The page listens with `KKJSBridge.on(name, callback)`. | 页面用 `KKJSBridge.on(name, callback)` 监听。 |
 | `engine.dispatchCall(module, method, data, callback)` | Calls a module method from native code. | 从原生代码调用模块方法。 |
-| `engine.isBridgeReady`, `engine.bridgeReadyCallback` | Set by the page's first message. | 由页面的第一条消息触发。 |
+| `engine.isBridgeReady`, `engine.bridgeReadyCallback` | Set by the first message of each page: once per page. | 由每个页面的第一条消息触发：每个页面一次。 |
+| a call that cannot be done | An unknown module or method, or a method that throws: a call with a callback gets `{error, message}` (docs/CrossPlatform.md, "Failures"). | 未知模块或方法、方法抛出异常：带回调的调用收到 `{error, message}`（docs/CrossPlatform.md「失败」）。 |
 | sync call | `KKJSBridge.syncCall(module, method, data)`; the method must call its callback before it returns. | `KKJSBridge.syncCall(module, method, data)`；方法必须在返回前调用回调。 |
-| `CYLJSBridgeConfig.scriptRules` | The pages that get the bridge script (default `"*"`). | 注入桥接脚本的页面（默认 `"*"`）。 |
-| `CYLJSBridgeConfig.proxyPermission` | The `permission` JSON of `registerJavaScriptProxy`: the URLs allowed to call native. | `registerJavaScriptProxy` 的 `permission` JSON：允许调用原生的 URL。 |
+| `CYLJSBridgeConfig.scriptRules` | The pages that get the bridge script and may make sync calls (default `"*"`). | 注入桥接脚本并可发起同步调用的页面（默认 `"*"`）。 |
+| `CYLJSBridgeConfig.proxyPermission` | The `permission` JSON of `registerJavaScriptProxy`: the URLs allowed to call native. Empty (the default) is every frame of every page, whatever `scriptRules` says; an app that shows pages it does not own must set both. | `registerJavaScriptProxy` 的 `permission` JSON：允许调用原生的 URL。默认为空，即所有页面的所有 frame，与 `scriptRules` 无关；展示非自有页面的 App 必须两项都设置。 |
 
 **[EN]** With your own `Web` component, wire the engine yourself; the five lines are in the comment of `CYLJSBridgeEngine`.
 Pages on the network need `ohos.permission.INTERNET` in the app's `module.json5`.
@@ -78,9 +79,9 @@ Pages on the network need `ohos.permission.INTERNET` in the app's `module.json5`
 
 | API | [EN] | [CN] |
 |:---|:---|:---|
-| `WebviewController.registerJavaScriptProxy` | The object appears in the page at the next load only, and the call throws 17100001 before the controller is attached. `CYLWebView` therefore registers in `onControllerAttached` and loads `src` after it; `src` is not reactive. | 对象在下一次加载时才出现在页面中，controller 绑定之前调用会抛出 17100001。因此 `CYLWebView` 在 `onControllerAttached` 中注册，随后才加载 `src`；`src` 不响应状态变化。 |
+| `WebviewController.registerJavaScriptProxy` | The object appears in the page at the next load only, and the call throws 17100001 before the controller is attached. `CYLWebView` therefore registers in `onControllerAttached` and loads `src` after it; a later change of `src` loads the new page. | 对象在下一次加载时才出现在页面中，controller 绑定之前调用会抛出 17100001。因此 `CYLWebView` 在 `onControllerAttached` 中注册，随后才加载 `src`；之后 `src` 变化时会加载新页面。 |
 | `WebviewController.registerJavaScriptProxy` | The object is registered into every frame; limiting it needs the `permission` JSON (`proxyPermission`). Not tried. | 对象注册到所有 frame；限制来源需使用 `permission` JSON（`proxyPermission`）。未实测。 |
-| `Web.onPrompt` | Returning false is a cancelled prompt, so with `CYLWebView` a `window.prompt` of the page that is not a sync call returns null without a dialog. | 返回 false 即取消，因此在 `CYLWebView` 中，页面里非同步调用的 `window.prompt` 不弹窗并返回 null。 |
+| `Web.onPrompt` | For a `window.prompt` that is not a sync call the engine returns false. The SDK (`web.d.ts`) says false means "the pop-up window processing result is considered as a cancellation", so the page should get null without a dialog. Not checked on a device. | 对不属于同步调用的 `window.prompt`，引擎返回 false。SDK（`web.d.ts`）对 false 的说明为“弹窗的处理结果视为取消”，因此页面应不弹窗并得到 null。未在设备上验证。 |
 | `Web.javaScriptOnDocumentStart` | Several items run in lexicographic order, not array order; the bridge is one item. Whether it runs in iframes, and whether `CYLJSBridgeNative` already exists when it runs (the script posts `cookie.bridgeReady` at once), is not verified. | 多项按字典序而非数组顺序执行；桥接脚本为单独一项。是否在 iframe 中执行、执行时 `CYLJSBridgeNative` 是否已存在（脚本会立即发送 `cookie.bridgeReady`），均未验证。 |
 | `$rawfile` page | The example loads `resource://rawfile/web/index.html`. The demo page's cookie check passes on its own only for `file:` pages; whether `document.cookie` works on `resource:` is not verified. | 示例加载 `resource://rawfile/web/index.html`。演示页面的 cookie 检查只对 `file:` 页面自动通过；`resource:` 下 `document.cookie` 是否可用未验证。 |
 | not ported | Ajax / Fetch / form body hook, web view pool. Cookie sync is not needed: ArkWeb's cookie store (`webview.WebCookieManager`) is in the app. | 未移植：Ajax / Fetch / 表单 body hook、WebView 复用池。无需 Cookie 同步：ArkWeb 的 Cookie 存储（`webview.WebCookieManager`）就在应用内。 |

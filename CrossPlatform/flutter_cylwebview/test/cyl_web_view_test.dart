@@ -63,7 +63,7 @@ void main() {
     expect(await fromNative('unknown'), 'not implemented');
   });
 
-  test('the first message of the page makes the bridge ready', () async {
+  test('the first message of each page makes the bridge ready', () async {
     var ready = 0;
     final controller = CYLWebViewController()..onBridgeReady = () => ready++;
     controller.attach(7);
@@ -71,6 +71,11 @@ void main() {
     await fromNative('bridgeReady');
     expect(controller.isBridgeReady, isTrue);
     expect(ready, 1);
+    await fromNative('pageStarted');
+    expect(controller.isBridgeReady, isFalse);
+    await fromNative('bridgeReady');
+    expect(controller.isBridgeReady, isTrue);
+    expect(ready, 2);
   });
 
   test('a detached controller sends and receives nothing', () async {

@@ -20,6 +20,15 @@ function cylData(value: Object | null | undefined): CYLJSBridgeData {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, Object> : null;
 }
 
+/**
+ * [EN] The data of an answer that reports a failure, the same on every platform that is not iOS:
+ *      `{error: "moduleNotFound" | "methodNotFound" | "failed", message}` (docs/CrossPlatform.md, "Failures").
+ * [CN] 报告失败的应答数据，非 iOS 各平台一致：`{error: "moduleNotFound" | "methodNotFound" | "failed", message}`。
+ */
+export function cylJSBridgeError(error: string, message: string): Record<string, Object> {
+  return { 'error': error, 'message': message };
+}
+
 function cylText(value: Object | null | undefined): string {
   if (typeof value === 'string') {
     return value;
@@ -33,10 +42,17 @@ function cylText(value: Object | null | undefined): string {
  *      `{messageType: "callback", callbackId, data}` or sends `{messageType: "event", eventName, data}` through
  *      `window.KKJSBridge._handleMessageFromNative(string)`. The behaviour is that of the Android dispatcher
  *      (Example-Android/cylwebview, CYLJSBridgeMessageDispatcher.kt).
+ *      A call that cannot be done (unknown module or method, a method that throws) is answered with
+ *      `cylJSBridgeError` when the page gave a callback; a sync call that cannot be done returns null, as on iOS.
  * [CN] 在页面与模块之间分发消息。消息格式与 iOS 核心一致；行为与 Android 的分发器相同。
+ *      无法完成的调用（未知模块或方法、方法抛出异常）在页面带回调时以 `cylJSBridgeError` 应答；无法完成的同步调用返回 null，与 iOS 相同。
  */
 export class CYLJSBridgeMessageDispatcher {
-  /** [EN] Called once, with the first message of the page (the bridge is ready). [CN] 收到页面第一条消息时调用一次（桥已就绪）。 */
+  /**
+   * [EN] Called with the first message of each page (the bridge of that page is ready): the first message at all, and
+   *      the first one after every `pageStarted()`.
+   * [CN] 每个页面的第一条消息到达时调用（该页面的桥已就绪）：即最初的第一条消息，以及每次 `pageStarted()` 之后的第一条。
+   */
   onFirstMessage: (() => void) | null = null;
   private receivedMessage: boolean = false;
   private moduleRegister: CYLJSBridgeModuleRegister;
@@ -51,6 +67,11 @@ export class CYLJSBridgeMessageDispatcher {
     this.moduleRegister = moduleRegister;
     this.mainExecutor = mainExecutor;
     this.evaluateJavaScript = evaluateJavaScript;
+  }
+
+  /** [EN] A new page starts to load: its first message makes the bridge ready again. [CN] 新页面开始加载：它的第一条消息会再次触发桥就绪。 */
+  pageStarted(): void {
+    this.receivedMessage = false;
   }
 
   /** [EN] A message the page posted, as JSON text. [CN] 页面发来的消息（JSON 文本）。 */
@@ -104,10 +125,12 @@ export class CYLJSBridgeMessageDispatcher {
 
   private invoke(moduleName: string, methodName: string, data: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, sync: boolean): void {
     if (moduleName === '' || methodName === '') {
+      this.fail(callback, sync, 'moduleNotFound', 'the message names no module or no method');
       return;
     }
     let module = this.moduleRegister.getModule(moduleName);
     if (module === undefined) {
+      this.fail(callback, sync, 'moduleNotFound', moduleName);
       return;
     }
     let method = methodName;
@@ -115,18 +138,36 @@ export class CYLJSBridgeMessageDispatcher {
     if (mapped !== undefined && mapped.length === 2) {
       module = this.moduleRegister.getModule(mapped[0]);
       if (module === undefined) {
+        this.fail(callback, sync, 'moduleNotFound', mapped[0]);
         return;
       }
       method = mapped[1];
     }
+    const name = module.moduleName + '.' + method;
     const target = module.methods.get(method);
     if (target === undefined) {
+      this.fail(callback, sync, 'methodNotFound', name);
       return;
     }
+    // [EN] A method that throws is answered as failed: the page must not wait for ever. [CN] 方法抛出异常时按失败应答：页面不能一直等待。
+    const run = (): void => {
+      try {
+        target(data, callback);
+      } catch (error) {
+        this.fail(callback, sync, 'failed', name + ': ' + String(error));
+      }
+    };
     if (sync) {
-      target(data, callback);
+      run();
     } else {
-      (module.methodInvokeExecutor ?? this.mainExecutor)((): void => target(data, callback));
+      (module.methodInvokeExecutor ?? this.mainExecutor)(run);
+    }
+  }
+
+  // [EN] A sync call keeps the iOS behaviour: no answer, the page gets null. [CN] 同步调用保持 iOS 的行为：不应答，页面得到 null。
+  private fail(callback: CYLJSBridgeResponseCallback | null, sync: boolean, error: string, message: string): void {
+    if (!sync && callback !== null) {
+      callback(cylJSBridgeError(error, message));
     }
   }
 

@@ -58,21 +58,50 @@ class CYLJSBridgeMessageDispatcherTest {
     }
 
     @Test
-    fun unknownModuleMethodAndBrokenJsonAreIgnored() {
+    fun anUnknownModuleOrMethodIsAnsweredWithAnError() {
         register.registerModule(Demo())
         dispatcher.dispatchMessageFromJS("""{"module":"none","method":"echo","callbackId":"a"}""")
-        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"none","callbackId":"a"}""")
+        assertEquals("a", sent().getString("callbackId"))
+        assertEquals("moduleNotFound", sent().getJSONObject("data").getString("error"))
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"none","callbackId":"b"}""")
+        assertEquals("methodNotFound", sent().getJSONObject("data").getString("error"))
+        assertEquals("demo.none", sent().getJSONObject("data").getString("message"))
+        // The mapper of Demo points at a module that is not registered.
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"oldName","callbackId":"c"}""")
+        assertEquals("moduleNotFound", sent().getJSONObject("data").getString("error"))
+        assertEquals(3, scripts.size)
+    }
+
+    @Test
+    fun withoutACallbackAnUnknownModuleAndBrokenJsonSendNothing() {
+        dispatcher.dispatchMessageFromJS("""{"module":"none","method":"echo","callbackId":null}""")
         dispatcher.dispatchMessageFromJS("not json")
         assertTrue(scripts.isEmpty())
     }
 
     @Test
-    fun theFirstMessageMakesTheBridgeReadyOnce() {
+    fun aMethodThatThrowsIsAnsweredAsFailed() {
+        register.registerModule(object : CYLJSBridgeModule {
+            override val moduleName = "bad"
+            override val methods = mapOf("boom" to CYLJSBridgeMethod { _, _ -> throw IllegalStateException("boom") })
+        })
+        dispatcher.dispatchMessageFromJS("""{"module":"bad","method":"boom","callbackId":"x"}""")
+        assertEquals("failed", sent().getJSONObject("data").getString("error"))
+        assertNull(dispatcher.handleSyncCall("""{"module":"bad","method":"boom","data":{}}"""))
+    }
+
+    @Test
+    fun theFirstMessageOfEachPageMakesTheBridgeReady() {
         var ready = 0
         dispatcher.onFirstMessage = { ready++ }
         dispatcher.dispatchMessageFromJS("""{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}""")
         dispatcher.dispatchMessageFromJS("""{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}""")
         assertEquals(1, ready)
+        dispatcher.pageStarted()
+        assertEquals(1, ready)
+        dispatcher.dispatchMessageFromJS("""{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}""")
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"echo","data":{},"callbackId":null}""")
+        assertEquals(2, ready)
     }
 
     @Test
@@ -127,6 +156,8 @@ class CYLJSBridgeMessageDispatcherTest {
         var answer: JSONObject? = null
         dispatcher.dispatchCall("demo", "echo", JSONObject().put("a", 2)) { answer = it }
         assertEquals(2, answer!!.getInt("a"))
+        dispatcher.dispatchCall("none", "echo", null) { answer = it }
+        assertEquals("moduleNotFound", answer!!.getString("error"))
         assertTrue(scripts.isEmpty())
     }
 }

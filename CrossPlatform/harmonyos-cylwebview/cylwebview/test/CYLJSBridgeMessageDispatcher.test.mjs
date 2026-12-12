@@ -58,14 +58,35 @@ test('a call without a callback id sends nothing back', () => {
   assert.deepEqual(t.mainRuns, ['main']);
 });
 
-test('unknown module, unknown method and broken JSON are ignored', () => {
+test('an unknown module or method is answered with an error', () => {
   const t = setup();
   t.register.registerModule(demo());
   t.dispatcher.dispatchMessageFromJS('{"module":"none","method":"echo","callbackId":"a"}');
-  t.dispatcher.dispatchMessageFromJS('{"module":"demo","method":"none","callbackId":"a"}');
+  assert.equal(t.sent().callbackId, 'a');
+  assert.equal(t.sent().data.error, 'moduleNotFound');
+  t.dispatcher.dispatchMessageFromJS('{"module":"demo","method":"none","callbackId":"b"}');
+  assert.equal(t.sent().data.error, 'methodNotFound');
+  assert.equal(t.sent().data.message, 'demo.none');
+  // The mapper of demo points at a module that is not registered.
+  t.dispatcher.dispatchMessageFromJS('{"module":"demo","method":"oldName","callbackId":"c"}');
+  assert.equal(t.sent().data.error, 'moduleNotFound');
+  assert.equal(t.scripts.length, 3);
+  assert.equal(t.mainRuns.length, 0);
+});
+
+test('without a callback an unknown module and broken JSON send nothing', () => {
+  const t = setup();
+  t.dispatcher.dispatchMessageFromJS('{"module":"none","method":"echo","callbackId":null}');
   t.dispatcher.dispatchMessageFromJS('not json');
   assert.equal(t.scripts.length, 0);
-  assert.equal(t.mainRuns.length, 0);
+});
+
+test('a method that throws is answered as failed', () => {
+  const t = setup();
+  t.register.registerModule({ moduleName: 'bad', methods: new Map([['boom', () => { throw new Error('boom'); }]]) });
+  t.dispatcher.dispatchMessageFromJS('{"module":"bad","method":"boom","callbackId":"x"}');
+  assert.equal(t.sent().data.error, 'failed');
+  assert.equal(t.dispatcher.handleSyncCall('{"module":"bad","method":"boom","data":{}}'), null);
 });
 
 test('names every JavaScript object inherits are not modules or methods', () => {
@@ -76,17 +97,23 @@ test('names every JavaScript object inherits are not modules or methods', () => 
     t.dispatcher.dispatchMessageFromJS(JSON.stringify({ module: name, method: 'echo', callbackId: 'a' }));
     assert.equal(t.dispatcher.handleSyncCall(JSON.stringify({ module: 'demo', method: name })), null);
   }
-  assert.equal(t.scripts.length, 0);
+  assert.equal(t.scripts.length, 8);
+  assert.ok(t.scripts.every((script) => /NotFound/.test(script)));
   assert.equal(t.mainRuns.length, 0);
 });
 
-test('the first message makes the bridge ready once', () => {
+test('the first message of each page makes the bridge ready', () => {
   const t = setup();
   let ready = 0;
   t.dispatcher.onFirstMessage = () => { ready++; };
   t.dispatcher.dispatchMessageFromJS('{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}');
   t.dispatcher.dispatchMessageFromJS('{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}');
   assert.equal(ready, 1);
+  t.dispatcher.pageStarted();
+  assert.equal(ready, 1);
+  t.dispatcher.dispatchMessageFromJS('{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}');
+  t.dispatcher.dispatchMessageFromJS('{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}');
+  assert.equal(ready, 2);
 });
 
 test('JSON that is not an object, sync calls and native calls do not make the bridge ready', () => {
@@ -111,11 +138,13 @@ test('a mapped method runs in the other module', () => {
   assert.equal(t.sent().data.from, 'other');
 });
 
-test('a mapped method whose module is missing is ignored', () => {
+test('a mapped method whose module is missing is answered with an error', () => {
   const t = setup();
   t.register.registerModule(demo());
   t.dispatcher.dispatchMessageFromJS('{"module":"demo","method":"oldName","callbackId":"x"}');
-  assert.equal(t.scripts.length, 0);
+  assert.equal(t.scripts.length, 1);
+  assert.equal(t.sent().data.error, 'moduleNotFound');
+  assert.equal(t.sent().data.message, 'other');
 });
 
 test('a module executor is used instead of the main one', () => {

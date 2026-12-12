@@ -35,7 +35,9 @@ CYLWebView(controller: controller)
 **[EN]**
 
 - A method gets the `data` object of the call and returns the answer (a map, or null for an answer without data). It
-  may be `async`. When it throws, the page gets no answer.
+  may be `async`. When it throws, or the module has no such method, a page call with a callback is answered with
+  `{"error": "failed" | "methodNotFound", "message": text}` (docs/CrossPlatform.md, "Failures").
+- A module the host registered in Kotlin under the same name keeps its methods; they win over the Dart ones.
 - `methodInvokeMapper` sends a method to another module (`{'old': 'other.new'}`), one level, as on iOS and Android. The
   native dispatcher applies it, so the other module may be a Dart or a native one.
 - `CYLWebView(allowedOriginRules: {'https://example.com'})` limits the bridge to those origins
@@ -45,7 +47,9 @@ CYLWebView(controller: controller)
 
 **[CN]**
 
-- 方法收到调用中的 `data` 对象，返回值即应答（map；返回 null 表示无数据的应答）。可以是 `async`。方法抛出异常时页面收不到应答。
+- 方法收到调用中的 `data` 对象，返回值即应答（map；返回 null 表示无数据的应答）。可以是 `async`。方法抛出异常或模块没有该方法时，带回调的页面调用会收到
+  `{"error": "failed" | "methodNotFound", "message": 文本}`（docs/CrossPlatform.md「失败」）。
+- 宿主在 Kotlin 中以同名注册的模块保留其方法，且优先于 Dart 方法。
 - `methodInvokeMapper` 把方法映射到其他模块（`{'old': 'other.new'}`），只映射一层，与 iOS、Android 相同。映射由原生分发器执行，
   所以目标模块可以是 Dart 模块，也可以是原生模块。
 - `CYLWebView(allowedOriginRules: {'https://example.com'})` 把桥限制在这些来源
@@ -110,8 +114,9 @@ strings or null); one method channel per view, `com.cyl.webview/CYLWebView/<view
 | Dart to native | `registerModule` | `{name, methods: [String], mapper: {String: String}}` | null |
 | Dart to native | `loadUrl` | `{url}` | null |
 | Dart to native | `dispatchEvent` | `{eventName, data}` | null |
-| native to Dart | `call` | `{module, method, data}` (after the mapper) | JSON text of the answer (`"null"`: no data); null: no such method, send nothing |
-| native to Dart | `bridgeReady` | none | null |
+| native to Dart | `call` | `{module, method, data}` (after the mapper) | JSON text of the answer (`"null"`: no data); null: no such method (the page gets `methodNotFound`); an error: the page gets `failed` |
+| native to Dart | `pageStarted` | none: a page starts to load, the bridge is not ready | null |
+| native to Dart | `bridgeReady` | none: the first message of the page, once per page | null |
 
 ## Files / 文件
 

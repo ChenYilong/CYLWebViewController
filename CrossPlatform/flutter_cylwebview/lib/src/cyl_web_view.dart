@@ -20,16 +20,20 @@ class CYLWebViewController {
   int? _viewId;
   String? _pendingUrl;
 
-  /// [EN] True after the first message of the page in the current native view. [CN] 当前原生视图收到页面第一条消息后为 true。
+  /// [EN] True after the first message of the page that is shown; false again when the next page starts to load.
+  /// [CN] 收到当前页面的第一条消息后为 true；下一个页面开始加载时重新变为 false。
   bool get isBridgeReady => _isBridgeReady;
   bool _isBridgeReady = false;
 
-  /// [EN] Called once per native view, with the page's first message. [CN] 每个原生视图调用一次：收到页面第一条消息时。
+  /// [EN] Called once per page, with the page's first message (the same on every platform of this library).
+  /// [CN] 每个页面调用一次：收到该页面第一条消息时（本库各平台一致）。
   VoidCallback? onBridgeReady;
 
-  /// [EN] Registers a Dart module; a module of the same name (Dart or native) is replaced. Register before the page
-  ///      that calls it loads.
-  /// [CN] 注册 Dart 模块；同名模块（Dart 或原生）会被替换。请在调用它的页面加载之前注册。
+  /// [EN] Registers a Dart module; a Dart module of the same name is replaced. A module the host registered natively
+  ///      under the same name keeps its methods, and they win over the Dart ones (the React Native package does the
+  ///      same). Register before the page that calls it loads.
+  /// [CN] 注册 Dart 模块；同名的 Dart 模块会被替换。宿主以同名注册的原生模块保留其方法，且优先于 Dart 方法（与 React Native 包一致）。
+  ///      请在调用它的页面加载之前注册。
   void registerModule(CYLJSBridgeModule module) {
     moduleRegister.registerModule(module);
     _channel?.invokeMethod<void>('registerModule', CYLJSBridgeMessageDispatcher.encodeModule(module));
@@ -77,6 +81,9 @@ class CYLWebViewController {
     switch (call.method) {
       case 'call':
         return _dispatcher.handleCall(call.arguments);
+      case 'pageStarted':
+        _isBridgeReady = false;
+        return null;
       case 'bridgeReady':
         _isBridgeReady = true;
         onBridgeReady?.call();
