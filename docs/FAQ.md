@@ -129,14 +129,15 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
 ## White screen / 白屏
 
 - **[EN]** A page turns white when the system ends the web content process, often while the app is in the background.
-  iOS: `CYLWebView` reloads the page (`reloadsWhenWebContentProcessTerminates`, default YES; at most 3 reloads without
-  a finished load). A navigation delegate that implements `webViewWebContentProcessDidTerminate:` is called and no
-  reload is made. Android: `CYLWebViewClient` handles `onRenderProcessGone`, so the app is not ended. Such a WebView
-  cannot be used again: set `CYLWebView.onRenderProcessGone` and replace the web view there; without a listener it is
-  removed from its parent.
-- **[CN]** 系统结束 Web 内容进程时页面会变白，常见于 App 处于后台期间。iOS：`CYLWebView` 自动重新加载
-  （`reloadsWhenWebContentProcessTerminates`，默认 YES；在没有加载完成的情况下最多刷新 3 次）。若 navigation delegate
-  实现了 `webViewWebContentProcessDidTerminate:`，则调用它且不再刷新。Android：`CYLWebViewClient` 处理
+  iOS: WebKit loads the page again by itself when the navigation delegate does not implement
+  `webViewWebContentProcessDidTerminate:`; this also holds for `CYLWebView` (a test kills the process and sees the
+  page requested again). A delegate that implements the callback has taken the job: call `webView.reload()` there.
+  Android: `CYLWebViewClient` handles `onRenderProcessGone`, so the app is not ended. Such a WebView cannot be used
+  again: set `CYLWebView.onRenderProcessGone` and replace the web view there; without a listener it is removed from
+  its parent.
+- **[CN]** 系统结束 Web 内容进程时页面会变白，常见于 App 处于后台期间。iOS：navigation delegate 未实现
+  `webViewWebContentProcessDidTerminate:` 时 WebKit 会自行重新加载，`CYLWebView` 同样如此（有测试：杀掉进程后页面被再次请求）。
+  实现了该回调的 delegate 即接管了这件事：请在其中调用 `webView.reload()`。Android：`CYLWebViewClient` 处理
   `onRenderProcessGone`，App 不会被结束；该 WebView 已不可再用，请设置 `CYLWebView.onRenderProcessGone` 并在其中更换
   WebView；未设置监听时它会被从父视图移除。
 
@@ -167,10 +168,11 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
 ## User agent / 用户代理
 
 - **[EN]** To read the user agent without an asynchronous script call: iOS, set `customUserAgent` yourself (then you
-  know it), or read `webView.value(forKey: "userAgent")` once and keep it; Android,
+  know it); there is no public synchronous getter for the default value, so read `navigator.userAgent` once by script
+  and keep it; Android,
   `WebSettings.getDefaultUserAgent(context)` or `webView.settings.userAgentString`; HarmonyOS,
   `WebviewController.getUserAgent()`.
-- **[CN]** 不通过异步脚本读取 UA：iOS 自行设置 `customUserAgent`（即已知），或读取一次 `webView.value(forKey: "userAgent")`
+- **[CN]** 不通过异步脚本读取 UA：iOS 自行设置 `customUserAgent`（即已知）；默认值没有公开的同步读取接口，请用脚本读取一次 `navigator.userAgent`
   并保存；Android 使用 `WebSettings.getDefaultUserAgent(context)` 或 `webView.settings.userAgentString`；HarmonyOS 使用
   `WebviewController.getUserAgent()`。
 

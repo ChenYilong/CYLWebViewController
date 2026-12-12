@@ -54,48 +54,33 @@ final class CYLWebViewControllerEnhancementTests: XCTestCase {
         ["a", "b", "c"].forEach { CYLJSBridgeXMLBodyCacheRequest.deleteRequestBody(prefix + $0) }
     }
 
-    // MARK: - White screen: the page is loaded again when the web content process ends
+    // MARK: - White screen: after the web content process is really killed, the page is loaded again
 
-    private final class TerminationDelegate: NSObject, WKNavigationDelegate {
-        var terminations = 0
-        var finishes = 0
-        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { terminations += 1 }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finishes += 1 }
-    }
-
-    func testEndedWebContentProcessReloadsThePage() {
+    // [EN] WebKit reloads by itself when the navigation delegate does not implement
+    //      `webViewWebContentProcessDidTerminate:`. `CYLWebView` is always its own navigation delegate, so this checks
+    //      that its forwarding does not claim the callback. The process id is read by a private key, in this test only.
+    // [CN] navigation delegate 未实现 `webViewWebContentProcessDidTerminate:` 时 WebKit 会自行刷新。`CYLWebView`
+    //      始终是自己的 navigation delegate，这里验证它的转发不会占用该回调。进程号通过私有 key 读取，仅用于本测试。
+    func testKilledWebContentProcessReloadsThePage() throws {
         let server = CYLLocalHTTPServer()
         XCTAssertTrue(server.start())
         defer { server.stop() }
         let webView = makeWebView()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        window.isHidden = false
         webView.navigationDelegate = waiter
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        loadPage(try XCTUnwrap(URL(string: "http://127.0.0.1:\(server.port)/page")), in: webView, waiter: waiter)
         let pageRequests = { server.requests.filter { $0.contains("/page") }.count }
         let before = pageRequests()
-
-        // [EN] The delegate (the waiter) does not implement the callback: the web view reloads.
-        // [CN] delegate（waiter）未实现该回调：WebView 自行刷新。
-        let reloaded = expectation(description: "reload")
-        waiter.expectation = reloaded
-        webView.webViewWebContentProcessDidTerminate(webView)
-        wait(for: [reloaded], timeout: 60)
-        XCTAssertEqual(pageRequests(), before + 1)
-
-        // [EN] Switched off: nothing is loaded. [CN] 关闭开关：不加载。
-        webView.reloadsWhenWebContentProcessTerminates = false
-        webView.webViewWebContentProcessDidTerminate(webView)
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
-        XCTAssertEqual(pageRequests(), before + 1)
-
-        // [EN] A delegate that implements the callback decides by itself. [CN] 实现了该回调的 delegate 自行决定。
-        webView.reloadsWhenWebContentProcessTerminates = true
-        let delegate = TerminationDelegate()
-        webView.navigationDelegate = delegate
-        webView.webViewWebContentProcessDidTerminate(webView)
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
-        XCTAssertEqual(delegate.terminations, 1)
-        XCTAssertEqual(pageRequests(), before + 1)
-        webView.navigationDelegate = nil
+        let pid = try XCTUnwrap((webView.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value)
+        XCTAssertGreaterThan(pid, 0)
+        XCTAssertEqual(kill(pid, SIGKILL), 0)
+        let deadline = Date(timeIntervalSinceNow: 30)
+        while deadline.timeIntervalSinceNow > 0, pageRequests() == before {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        }
+        XCTAssertEqual(pageRequests(), before + 1, "the page is requested again after the process was killed")
     }
 
     // MARK: - Cookies: a session cookie set by the page reaches the app's store without a made-up expiry date

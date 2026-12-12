@@ -33,6 +33,16 @@ open class CYLWebView @JvmOverloads constructor(
      */
     var onRenderProcessGone: ((webView: CYLWebView, didCrash: Boolean) -> Unit)? = null
 
+    // [EN] Set by CYLWebViewPool when the web view goes back to the pool: the history is cleared when the first page
+    //      of the next use has finished (`clearHistory` keeps the current entry, so it must not run on the blank page).
+    // [CN] WebView 归还复用池时由 CYLWebViewPool 设置：下一次使用的第一个页面加载完成时清空历史
+    //      （`clearHistory` 会保留当前条目，因此不能在空白页上执行）。
+    internal var clearsHistoryOnNextPage = false
+
+    // [EN] The modules the engine registered itself; a pooled web view keeps only these between uses.
+    // [CN] 引擎自己注册的模块；池中的 WebView 在两次使用之间只保留这些。
+    internal val builtInModuleNames: Set<String> = engine.moduleRegister.moduleNames()
+
     init {
         settings.domStorageEnabled = true
         webViewClient = CYLWebViewClient()
@@ -63,6 +73,10 @@ open class CYLWebViewClient : WebViewClient() {
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
         CYLJSBridgeEngine.engineOf(view)?.onPageFinished()
+        if (view is CYLWebView && view.clearsHistoryOnNextPage && url != null && url != "about:blank") {
+            view.clearsHistoryOnNextPage = false
+            view.clearHistory()
+        }
     }
 
     // [EN] Without this override a gone render process ends the whole app (API 26 and later).

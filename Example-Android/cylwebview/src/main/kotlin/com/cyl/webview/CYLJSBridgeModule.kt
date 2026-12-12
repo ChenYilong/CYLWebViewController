@@ -56,4 +56,14 @@ class CYLJSBridgeModuleRegister {
 
     @Synchronized
     fun getModule(moduleName: String): CYLJSBridgeModule? = modules[moduleName]
+
+    /** [EN] The names of the registered modules. [CN] 已注册模块的名称。 */
+    @Synchronized
+    fun moduleNames(): Set<String> = modules.keys.toSet()
+
+    /** [EN] Removes a module; later calls to it answer `moduleNotFound`. [CN] 移除模块；之后对它的调用返回 `moduleNotFound`。 */
+    @Synchronized
+    fun unregisterModule(moduleName: String) {
+        modules.remove(moduleName)
+    }
 }

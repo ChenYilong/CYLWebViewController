@@ -436,4 +436,25 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         XCTAssertEqual(text, "4:200:echo:POST:s=1")
     }
 
+    /// [EN] The order of the "Ajax hook open problems" note: the callback of a synchronous request (1) runs before the
+    ///      line after `send` (2, 3). The default mode does not keep this order (see CYLWebViewControllerAjaxNoteCaseTests).
+    /// [CN] “Ajax hook 待解决问题”笔记中的顺序：同步请求的回调 (1) 先于 `send` 之后的语句 (2、3) 执行。
+    ///      默认模式不能保持该顺序（见 CYLWebViewControllerAjaxNoteCaseTests）。
+    func testAjaxHookSynchronousRequestOrder() {
+        guard let webView else { return XCTFail("no web view") }
+        let order = evaluate("""
+        (function () {
+          var log = [];
+          var xhr = new XMLHttpRequest();
+          xhr.open('POST', '/echo', false);
+          xhr.onreadystatechange = function () { if (xhr.readyState === 4) { log.push('1'); } };
+          xhr.send('bodyData');
+          log.push('2:' + xhr.responseText);
+          log.push('3');
+          return log.join(',');
+        })()
+        """, in: webView) as? String
+        XCTAssertEqual(order, "1,2:echo:POST:bodyData,3")
+    }
+
 }

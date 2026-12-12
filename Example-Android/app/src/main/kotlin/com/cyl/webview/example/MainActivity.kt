@@ -33,6 +33,8 @@ class MainActivity : AppCompatActivity() {
         // [EN] `--ez ajaxHook true`: the Browser tab turns the native Ajax hook on (scripts/origin-test-server.js, /ajax.html).
         // [CN] `--ez ajaxHook true`：Browser 页开启原生 Ajax hook（scripts/origin-test-server.js 的 /ajax.html）。
         testAjaxHook = isDebuggable && intent.getBooleanExtra("ajaxHook", false)
+        // [EN] One web view is created ahead of time; the Events page takes it. [CN] 提前创建一个 WebView，Events 页会取用它。
+        com.cyl.webview.CYLWebViewPool.prepare(applicationContext)
         // [EN] Before super.onCreate: a recreated activity restores its fragments there. [CN] 在 super.onCreate 之前：重建的 Activity 会在其中恢复 Fragment。
         CYLTabBarPageRegistry.sharedRegistry.apply {
             registerPageProvider({ _, _ -> CYLExampleBrowserFragment() }, "browser")

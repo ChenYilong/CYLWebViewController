@@ -103,7 +103,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      */
     fun createView(): LinearLayout {
         check(!isViewCreated) { "createView() was already called" }
-        webView = CYLWebView(context, null, createBridgeConfig())
+        webView = createWebView(createBridgeConfig())
         webView.webViewClient = object : CYLWebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
@@ -201,6 +201,23 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         pageLifecycle.destroy()
         if (!isViewCreated) return
         progressHUD.dismiss()
+        destroyWebView(webView)
+    }
+
+    /**
+     * [EN] Makes the web view of this container. Override it together with [destroyWebView] to take it from
+     *      [CYLWebViewPool] (`CYLWebViewPool.take(context)`; the pool's configuration applies, not [config]).
+     * [CN] 创建本容器的 WebView。与 [destroyWebView] 一起重写即可从 [CYLWebViewPool] 取用
+     *      （`CYLWebViewPool.take(context)`；此时使用复用池的配置，而不是 [config]）。
+     */
+    protected open fun createWebView(config: CYLJSBridgeConfig): CYLWebView = CYLWebView(context, null, config)
+
+    /**
+     * [EN] Ends the web view when the container is destroyed. Override it to give a pooled web view back
+     *      (`CYLWebViewPool.give(webView)`).
+     * [CN] 容器销毁时结束 WebView。重写它以归还复用池中的 WebView（`CYLWebViewPool.give(webView)`）。
+     */
+    protected open fun destroyWebView(webView: CYLWebView) {
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.destroy()
     }

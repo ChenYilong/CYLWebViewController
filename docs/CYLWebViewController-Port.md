@@ -267,14 +267,34 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   TODO per finished step, until none is left.
   Rubric: 100 = no TODO is left in the notes and every deleted TODO has evidence (a test, a build or a document);
   60 = every note is marked and the steps that need no other session, device or runner are done.
-  Progress 2026-12-13 (score 90): 19 notes marked, 201 steps; 200 closed with evidence, 1 left (the Android demo does
-  not use `CYLWebViewPool` yet: a reused web view keeps the modules registered on its engine). Local runs: iOS package
-  tests 45, 0 failures (7 new, iOS 26.5 simulator); the iOS demo builds; Android 53 unit tests, 0 failures (8 new);
-  `:app:assembleDebug` builds. Not run: GitHub CI (no pull request yet: two are open), a real WebView for the pool and
-  for a lost render process. Recorded as open for other packages: HarmonyOS (`onRenderExited`, preloading), the
-  Flutter and React Native wrappers (rebuild after a lost render process, pooled web view). Result per item and per platform:
-  [Enhancements.md](Enhancements.md), section "All platforms". Branch `feat/enhancement-notes` (on top of
-  `feat/ajax-hook-merge`).
+  Progress 2026-12-13 (score 70, lowered after the owner's review; the earlier "score 90, 200 of 201 closed" counted
+  document-only steps as done): 19 notes marked, 203 steps. 23 steps have a test or code as evidence, 180 have a
+  document only (90 of these are in nine notes with nothing to integrate). 1 step is open: a synchronous request in
+  the default hook mode runs its callback after the code that follows `send` (kept in the suite as an expected
+  failure). Not run: GitHub CI (no pull request yet: two are open). The full iOS suite is not stable on this Mac at
+  the moment (load average over 200 on 10 cores: the timing tests of the `.ajaxHook` mode pass in one run and fail in
+  the next, also on the commit before this branch); the last full run: 56 tests, 0 unexpected failures, 1 expected
+  failure (iOS 26.5 simulator). Android: 54 unit tests, 0 failures; on an emulator the pool gave
+  the same web view back with its history and added modules cleared, and `chrome://crash` ended the render process
+  while the app stayed alive. Recorded as open for other packages: HarmonyOS (`onRenderExited`, preloading), the
+  Flutter and React Native wrappers (rebuild after a lost render process, pooled web view), `CYLWebViewContainer`
+  (blank after a lost render process). Result per item and per platform: [Enhancements.md](Enhancements.md), section
+  "All platforms". Branch `feat/enhancement-notes` (on top of `feat/ajax-hook-merge`).
+- [ ] Task 18 TODO (added 2026-12-13). Owner prompt (verbatim): "我不相信你已经全部整合完毕， 举例说明， 如果你整合完毕，
+  那么你就更新下面的文件， 在文件中标注你是如何解决这一系列问题的，并且验收标准， 以及代码解释 …/issues/enhancement/Ajax hook待解决问题总计/
+  Ajax hook待解决问题总计.md 。 据此你需要重新评估你所谓的， 全部解决， 是否属实。" [EN] The owner does not believe everything
+  is integrated: write into the "open problems of the Ajax hook" note how each problem is solved, the acceptance
+  standard and the code explanation, and re-evaluate whether "all solved" is true.
+  Rubric: 100 = every problem of the note has a test that replays the note's own case, the note states solution,
+  acceptance standard, code and real status per problem, and no problem is open; 60 = every case is replayed and the
+  real status is written, open ones named.
+  Progress 2026-12-13 (score 80): "all solved" was not true. `CYLWebViewControllerAjaxNoteCaseTests` replays the
+  cases against the local server (default mode): submit-button form, multipart form, a page that sends the form by
+  XMLHttpRequest itself, a form through a 307, the cookie of a 307 response, an XMLHttpRequest in a script-appended
+  iframe, a deleting and an emptying `Set-Cookie` pass; the order of a synchronous request does not (a plain
+  WKWebView and the `.ajaxHook` mode give 1, 2, 3; the default mode gives 2, 3 first). The note has the review
+  section; its step 14 stays TODO. Missing for 100: the synchronous order in the default mode; cross-origin and
+  sandboxed iframes, file inputs, HttpOnly cookies and Android on a real WebView are not replayed.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 

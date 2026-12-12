@@ -110,11 +110,11 @@ object CYLWebViewPool {
      * [EN] Gives a web view back when its screen is closed. It is removed from its parent, its page, history and
      *      listener are cleared, and its context becomes the application context again, so the activity is not kept
      *      alive. Only a web view from [take] goes back to the pool; any other is destroyed.
-     *      Not cleared: the modules registered on its engine and its settings. Register the modules a pooled web view
-     *      needs once (for example right after [take], guarded by a tag), not on every use.
+     *      Also cleared: the modules, callbacks and unanswered calls the last user put on its engine. Not cleared:
+     *      its `settings`, and a module that replaced one of the engine's own.
      * [CN] 页面关闭时归还 WebView。它会被从父视图移除，页面、历史和监听被清空，context 换回 application context，
      *      因此不会使 Activity 无法释放。只有通过 [take] 取得的 WebView 才会回到池中，其他的会被销毁。
-     *      不会清理：其 engine 上已注册的模块以及 settings。池中 WebView 需要的模块请只注册一次，不要每次使用都注册。
+     *      同时清除：上一个使用者放在 engine 上的模块、回调与未应答的调用。不会清除：`settings`，以及替换了引擎自带模块的模块。
      */
     fun give(webView: CYLWebView): Boolean {
         checkMainThread()
@@ -149,10 +149,18 @@ object CYLWebViewPool {
         webView.onRenderProcessGone = null
         webView.webViewClient = CYLWebViewClient()
         webView.webChromeClient = CYLWebChromeClient()
-        // [EN] The blank page first, then the history: `clearHistory` keeps the current entry.
-        // [CN] 先加载空白页再清历史：`clearHistory` 会保留当前条目。
+        // [EN] What the last user put on the engine goes away, or it would keep that screen alive: its modules, its
+        //      callbacks and the unanswered calls of its page.
+        // [CN] 上一个使用者放在引擎上的内容需要清除，否则会使其页面无法释放：模块、回调以及其页面尚未应答的调用。
+        val register = webView.engine.moduleRegister
+        (register.moduleNames() - webView.builtInModuleNames).forEach { register.unregisterModule(it) }
+        webView.engine.bridgeReadyCallback = null
+        webView.engine.pageStartedCallback = null
+        webView.engine.releasePageResources()
+        // [EN] The old page goes away now; its history entries go when the first page of the next use has finished.
+        // [CN] 旧页面立即离开；其历史条目在下一次使用的第一个页面加载完成时清除。
         webView.loadUrl("about:blank")
-        webView.clearHistory()
+        webView.clearsHistoryOnNextPage = true
         wrapper.baseContext = application
         return true
     }

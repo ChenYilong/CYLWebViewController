@@ -159,8 +159,8 @@ final class CYLSpyURLProtocol: URLProtocol {
     }
 }
 
-/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /echo, /landing, /r302, /r307, /slow, /json.
-/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/echo、/landing、/r302、/r307、/slow、/json。
+/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /echo, /landing, /r302, /r307, /r307c, /setc, /delc, /emptyc, /cookies, /slow, /json.
+/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/echo、/landing、/r302、/r307、/r307c、/setc、/delc、/emptyc、/cookies、/slow、/json。
 final class CYLLocalHTTPServer {
     private(set) var port: UInt16 = 0
     private var listenSocket: Int32 = -1
@@ -278,6 +278,27 @@ final class CYLLocalHTTPServer {
         case "/r307":
             status = "307 Temporary Redirect"
             extraHeaders = "Location: /echo\r\n"
+        case "/r307c":
+            status = "307 Temporary Redirect"
+            extraHeaders = "Location: /echo\r\nSet-Cookie: cyl307=1; Path=/\r\n"
+        case "/setc":
+            extraHeaders = "Set-Cookie: cylDel=1; Path=/\r\n"
+            responseBody = "set"
+        case "/delc":
+            // [EN] Deletes the cookie. [CN] 删除该 cookie。
+            extraHeaders = "Set-Cookie: cylDel=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT\r\n"
+            responseBody = "deleted"
+        case "/emptyc":
+            // [EN] Keeps the cookie with an empty value. [CN] 保留该 cookie，值为空。
+            extraHeaders = "Set-Cookie: cylDel=; Path=/\r\n"
+            responseBody = "emptied"
+        case "/cookies":
+            // [EN] Answers with the Cookie header of the request. [CN] 应答内容为请求的 Cookie 头。
+            var cookieHeader = ""
+            for line in head.components(separatedBy: "\r\n") where line.lowercased().hasPrefix("cookie:") {
+                cookieHeader = line.dropFirst(7).trimmingCharacters(in: .whitespaces)
+            }
+            responseBody = "cookies:\(cookieHeader)"
         case "/slow":
             // [EN] Answers after 3 seconds: for the timeout and abort tests. [CN] 3 秒后应答：用于超时与中止测试。
             Thread.sleep(forTimeInterval: 3)

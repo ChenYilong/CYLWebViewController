@@ -45,6 +45,7 @@ import com.cyl.webview.CYLJSBridgeModule
 import com.cyl.webview.CYLWebView
 import com.cyl.webview.CYLWebViewActivity
 import com.cyl.webview.CYLWebViewContainer
+import com.cyl.webview.CYLWebViewPool
 import com.cyl.webview.CYLWebViewFragment
 import org.json.JSONObject
 
@@ -244,6 +245,25 @@ class CYLExampleEventsFragment : CYLWebViewFragment() {
     override fun createContainer(context: Context): CYLWebViewContainer = object : CYLWebViewContainer(context) {
         // [EN] No address field on this page. [CN] 本页不显示地址栏。
         override fun createAddressBar(): CYLSearchBarView? = null
+
+        // [EN] This page takes its web view from the pool (prepared in MainActivity) and gives it back when it closes.
+        // [CN] 本页的 WebView 取自复用池（在 MainActivity 中提前创建），页面关闭时归还。
+        override fun createWebView(config: CYLJSBridgeConfig): CYLWebView {
+            val idleBefore = CYLWebViewPool.idleCount
+            return CYLWebViewPool.take(context).also {
+                Log.d("CYLWebViewPool", "take: idleBefore=$idleBefore canGoBack=${it.canGoBack()} modules=${it.engine.moduleRegister.moduleNames()}")
+            }
+        }
+
+        override fun destroyWebView(webView: CYLWebView) {
+            val kept = CYLWebViewPool.give(webView)
+            Log.d("CYLWebViewPool", "give: kept=$kept idle=${CYLWebViewPool.idleCount} modules=${webView.engine.moduleRegister.moduleNames()}")
+        }
+
+        override fun onPageFinished(url: String?) {
+            super.onPageFinished(url)
+            webView.post { Log.d("CYLWebViewPool", "page: url=$url canGoBack=${webView.canGoBack()}") }
+        }
 
         override fun onWebViewCreated(webView: CYLWebView) {
             val button = Button(context).apply {
