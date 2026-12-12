@@ -109,8 +109,11 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   and `demo` jobs pass at the branch head; 60 = the fixes are pushed and every thread is answered. Done: fixes in
   `301012a` and `f3d536a`, the issue 75 test waits for the asynchronous cookie answer in `662257a`; 119 replies on
   PR 1 (fixed / partly / open / owner), 50 on PR 2, a COMMENT review on PR 3 (IPv6 origin rules, the cookie getter's
-  child-domain and frame checks, `max-age` deletion of dot domains, the test helper's expectations). TODO (−20): a
-  green macOS run at the branch head (it was queued); the 20 PR 1 threads answered "open" (shared URL session,
+  child-domain and frame checks, `max-age` deletion of dot domains, the test helper's expectations). macOS run at
+  `33a8943`: the SwiftPM build and the demo pass; unit tests went from 5 failures (baseline `a3aa41e`) to 2, and the
+  redirect, issue 75 and new sync-null tests pass. TODO (−20): `testXHRPostIsSentByNativeCode` (the page does not load
+  in `.ajaxHook` mode) and `testFormDataBodyReachesTheServerAsMultipart` (`window.cylResult` times out) still fail,
+  both since the baseline, and need a Mac; the PR 1 replies were corrected; the 20 PR 1 threads answered "open" (shared URL session,
   localised panel titles, `sendBeacon` before `pagehide`, test isolation); owner decisions: revoke the Qiniu keys,
   `BinaryCookieReader.py`, the task 5 Android record, the `"*"` origin default.
 
