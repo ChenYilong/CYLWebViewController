@@ -51,6 +51,11 @@ declare namespace CYL {
 		 */
 		id: number,
 		/**
+		 * [EN] `xhr.responseType` of the page; with "arraybuffer" or "blob" native code may answer `responseBase64`.
+		 * [CN] 页面的 `xhr.responseType`；为 "arraybuffer" 或 "blob" 时原生可以用 `responseBase64` 应答。
+		 */
+		responseType?: string,
+		/**
 		 * body 类型
 		 */
 		bodyType: BodyType,
@@ -61,7 +66,11 @@ declare namespace CYL {
 		/**
 		 * body 具体值
 		 */
-		value: any
+		value: any,
+		/**
+		 * [EN] `xhr.timeout` in milliseconds, 0 when not set. [CN] `xhr.timeout`（毫秒），未设置时为 0。
+		 */
+		timeout?: number
 	}
 
 	interface FormDataFile {

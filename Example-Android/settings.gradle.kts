@@ -15,8 +15,15 @@ dependencyResolutionManagement {
         maven("https://maven-central.storage-download.googleapis.com/maven2")
         mavenCentral()
         // [EN] CYLDeallocBlockExecutor, a dependency of CYLTabBarController's modules (which the address field's library uses), is only on JitPack.
+        //      FIX: exclusive content: the `com.github.ChenYilong…` groups are asked from JitPack only. Before, Gradle asked the
+        //      repositories above first, and a 429 (Too Many Requests) from Maven Central for a file it never had failed the build.
         // [CN] CYLDeallocBlockExecutor 是 CYLTabBarController 各模块的依赖（地址栏所在的库用到它们），只发布在 JitPack。
-        maven("https://jitpack.io") { content { includeGroup("com.github.ChenYilong"); includeGroup("com.github.ChenYilong.CYLDeallocBlockExecutor") } }
+        //      FIX：独占内容：`com.github.ChenYilong…` 各 group 只向 JitPack 请求。此前 Gradle 先请求上面的仓库，
+        //      Maven Central 对它从未有过的文件返回 429（Too Many Requests）时构建直接失败。
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeGroupByRegex("com\\.github\\.ChenYilong(\\..+)?") }
+        }
     }
 }
 rootProject.name = "CYLWebViewControllerAndroid"

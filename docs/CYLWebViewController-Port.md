@@ -28,12 +28,13 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
 3. Tab-bar documents copied into `docs/` (202 MB with images) are not committed; they stay in CYLTabBarController.
 4. ~~The core stays Objective-C (surgical port); no Swift rewrite was asked for.~~ Overruled by the owner on
    2026-12-12: see task 5 (all Objective-C becomes Swift) and task 6 (Swift Package Manager replaces CocoaPods).
-5. Renaming `KK` to `CYL` keeps the old JS global `window.KKJSBridge` as an alias so existing H5 pages keep working.
+5. ~~Renaming `KK` to `CYL` keeps the old JS global `window.KKJSBridge` as an alias.~~ Overruled by the owner on
+   2026-12-12 (task 23): the alias is removed.
 6. The iOS deployment target is raised from 8.0 to 15.0: current Xcode cannot build below it.
 7. ~~Wire strings stay unchanged.~~ Overruled by the owner on 2026-12-12: the wire strings follow the `CYL` prefix too
    (`CYLJSBridgeMessage` handler, `window.prompt` key `CYLJSBridge`, `CYLJSBridge-RequestId`, `window.CYLJSBridge`,
-   `window.CYLJSBridgeConfig`, `window._CYLJSBridgeXHR`, event `CYLJSBridgeReady`). Only `window.KKJSBridge` and the event
-   `KKJSBridgeReady` stay, as aliases for pages written for the upstream library.
+   `window.CYLJSBridgeConfig`, `window._CYLJSBridgeXHR`, event `CYLJSBridgeReady`). The aliases `window.KKJSBridge` and
+   `KKJSBridgeReady` were removed too (task 23).
 8. Private-API Cookie Hook ideas from `issues/enhancement` ship opt-in, off by default.
 
 ## Rubric / 评分
@@ -42,7 +43,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
 |:---|:---|:---|
 | 1 docs + instructions | AGENTS/CLAUDE/instructions describe this library only; every path they name exists; no tab-bar terms left | AGENTS/CLAUDE rewritten; tab-bar docs removed |
 | 2 issues | every one of 22 issues has a row: fixed with a test, or answered in FAQ, or not reproducible with reason | every real defect (#65 #75 #81 #87 #79 #67 #71) fixed or documented |
-| 3 naming | no `KK` prefix in file, class, method names; builds; JS global aliased | core classes and files renamed; builds |
+| 3 naming | no `KK` prefix in file, class, method names; builds; one JS global, no alias | core classes and files renamed; builds |
 | 4 enhancement | each to-fix item implemented or recorded as out of scope with reason | form-submit body loss + cookie notes handled |
 
 ## TODO
@@ -94,14 +95,17 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   updated. Not part of this task: the six demo `.gif` files in the repository root stay where they are.
 - [ ] Task 8 (score 90, added 2026-12-12). Owner prompt (verbatim): "修改KKJSBridge 符合本项目命名规范，并创建匹配的spm库。在example中引入spm 导入库". [EN] Rename KKJSBridge to this project's naming rules, create the matching
   Swift package library, and make the example import it through Swift Package Manager. Rubric: 100 = no `KK` name is
-  left except credits and the two documented aliases, `Package.swift` declares the `CYLWebViewController` library,
+  left except credits, `Package.swift` declares the `CYLWebViewController` library,
   the demo links that product through a local package reference, and the macOS `spm` and `demo` CI jobs pass at the
   branch head; 60 = the code is in place. Found already done, so nothing new was written: the rename is in commit
   `fe51396` (wire names included) plus task 3; the library is task 6; the demo has `XCLocalSwiftPackageReference ".."`,
   the product in its Frameworks phase, and `import CYLWebViewController` in four files. A search found no other `KK`
   names. The `spm` and `demo` jobs passed at `51b9a08`. TODO (−10): a green `spm` / `demo` run at the branch head.
-  Kept on purpose (decision 7): the alias `window.KKJSBridge` and the event `KKJSBridgeReady`; the owner can ask to
-  remove them, which breaks pages written for the upstream library.
+  Kept on purpose (decision 7): the alias `window.KKJSBridge` and the event `KKJSBridgeReady`. Settled 2026-12-12: the
+  owner said to decide by the naming rules ("阅读agent 命名规范 以命名规范为准 解决你的问题", [EN] "read the agent naming
+  rules and settle your questions by them"), and `docs/instructions/code.md` (Naming) says the old global stays as an
+  alias so pages written for KKJSBridge keep working: both aliases stay, and the question is closed. Reversed by the
+  owner the same day: the aliases are removed (task 23).
 - [ ] Task 9 (score 80, added 2026-12-12). Owner prompt (verbatim): "Continue processing the review information in all
   pending pull requests, fix the code, complete the reviews, and respond to comments." [CN] 继续处理所有待处理 PR
   中的评审信息，修复代码，完成评审并回复评论。Rubric: 100 = every open review thread of PR 1 and PR 2 has an answer,
@@ -116,7 +120,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   both since the baseline, and need a Mac; the PR 1 replies were corrected; the 20 PR 1 threads answered "open" (shared URL session,
   localised panel titles, `sendBeacon` before `pagehide`, test isolation); owner decisions: revoke the Qiniu keys,
   `BinaryCookieReader.py`, the task 5 Android record, the `"*"` origin default.
-- [ ] Task 10 TODO (numbered 8 on `feat/cylwebview-port`, renumbered at the merge of the three branches; score 95: #70 video playback not observed, see point 4; added 2026-12-12). Owner prompt (verbatim): "fix todo", with the pasted TODO list of the previous
+- [x] Task 10 DONE (numbered 8 on `feat/cylwebview-port`, renumbered at the merge of the three branches; score 100 since the 2026-12-13 retest of #70 with a Safari control, see point 4; added 2026-12-12). Owner prompt (verbatim): "fix todo", with the pasted TODO list of the previous
   reply (Objective-C callers; demo rows; weak proxy sink; live sites and CI; gif files). [EN] Fix every item of that
   list. Context: tasks 1 to 7 are done on `feat/cylwebview-port` (PR #1); the list is what was left unverified.
   Rubric, 20 points each (100 = all five, 60 = three):
@@ -139,6 +143,16 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   4. Live sites: rows 83, 82 and 70 of [Issues.md](Issues.md). #83 opens. #82 reproduced and fixed (a `Uint8Array`
      request body was sent as text; three tests). #70: the three Baidu pages open; a playing video was not observed
      (TODO: needs a Baidu page whose video plays in a mobile web view without the app).
+     Retest 2026-12-13 (iOS 26.5 simulator, commit `1655007`, page `https://haokan.baidu.com/v?vid=11107078539178434241`):
+     (a) a temporary XCTest (not committed), hook on in protocol mode: the `<video>` element loads (`readyState` 3 to 4,
+     1024 x 576, duration 723 s, up to 30 s buffered, no error, `paused` false); with the hook off the values are the
+     same. `currentTime` stayed between 0 and 0.004 s in both runs.
+     (b) the demo app (`-CYLDemoOpenURL`), play button tapped: the poster is replaced by the video's first frame, and
+     two screenshots 8 s apart are identical.
+     (c) control, Safari on the same simulator, same tap: the same result (first frame, two identical screenshots).
+     Verdict: the video loads with the hook on, exactly as in Safari; the frame does not advance on this simulator in
+     Safari either, so that part is a limit of the headless simulator (or of the site), not of the hook. Seeing moving
+     pictures needs a real device.
      Workflow: `.github/workflows/ios.yml` (package tests and demo build, runner `vars.MACOS_RUNNER` or `macos-26`);
      first run green on `a9f91ea` (2026-12-12, 18 minutes, 13 of them the package tests):
      [run 48952055426](https://github.com/ChenYilong/CYLWebViewController/actions/runs/48952055426).
@@ -159,6 +173,159 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   from `TS/src`; [Issues.md](Issues.md) rows 83 and 82 from PR 1 with the `CYL` names of PR 3; both task lists kept
   here (PR 1's task 8 is task 10 now). Not squashed: two of the branches belong to other sessions and already hold
   each other's commits.
+- [ ] Task 22 (score 85, added 2026-12-12; written as task 10 on its branch, then task 12 on `master`; renumbered to 22 when pull request 6 brought its own tasks 12 and 13; first renumbered when `master` already had
+  tasks 10 and 11). Owner prompt (verbatim): "advisor 继续 学习 本项目如何应用在CYLTabBar cvcm
+  cylplaceholder cylsearchviewController 生成人供第三方使用的skills 文件，生成新的skills文件到docs文件夹，并更新readme
+  告知集成方如何使用该skills来集成本仓库。 commit push 创建分支". [EN] With the advisor, learn how this project is used
+  together with CYLTabBarController, CollectionViewClassifyMenu, CYLTableViewPlaceHolder and CYLSearchViewController,
+  write a skill file for third parties into `docs/`, and update the README to tell integrators how to use it; commit,
+  push, on a new branch. Rubric: 100 = `docs/skills/cyl-integrate-webview/SKILL.md` covers install, core code,
+  security and the four siblings with symbols checked against their sources, the README and `docs/README.md` link it,
+  and the snippets are compiled on a Mac; 60 = the skill and the README section exist. Done: modelled on
+  CYLTableViewPlaceHolder's `docs/skills/cyl-integrate-placeholder`; the siblings were read at `4ef01dc` (tab bar),
+  `c8e913f` (classify menu), `cc393f6` (search), `ed84673` (placeholder); every sibling symbol in the snippets was
+  found in their sources (`CYLTabBarPageRegistry.shared.register(_:forPageIdentifier:)`,
+  `tabBarController(withConfigurationFile:)`, `CYLSearchBarView.applyNavigationFieldStyle()` /
+  `embedInNavigationBar(of:)`, the four required `CYLMenuDataSource` methods, `cylHeader`, `endRefreshing()`,
+  `CYLPlaceholderHUD`). Findings written into the skill: there are no tags, so the install follows `branch: "master"`
+  (first written as a pinned `revision:` while `master` had no Swift package; changed after PR 1 and PR 3 merged into
+  `master` at `56f41c8`); the siblings need tools 6.1; the web view pool's `_removeAllItems` has no off switch,
+  against the `code` rule on private API; the `lifecycle` rule's plan (the core depends on CYLSearch, which coordinates
+  the placeholder library) is noted as not implemented. The KKJSBridge aliases are removed
+  (task 23); the skill's migration row says pages must switch to `CYLJSBridge`. TODO (−15): compile the snippets on a Mac; rewrite sections 4.2 and 4.4 once the core depends on CYLSearch; an off switch for the pool's private API call (`cylClearBackForwardList()` runs unconditionally, while
+  `docs/FAQ.md` speaks of "the switches that turn the private API off"). None of the four siblings uses
+  CYLWebViewController today, so the section on using them together is a design from `docs/Examples.md` and their
+  public API, not learned from existing use.
+  Follow-up, 2026-12-12. Owner prompt (verbatim): "请确保skills文件已经生成 并加入readme，因为我花了5分钟，在readme中我没找到
+  用skills集成，将该章节尽可能往前放置，尽可能放在所有集成方式最前端。作为首选方式。尽可能2分钟内找到该章节。" [EN] Make sure the skill
+  file exists and is in the README; the owner spent 5 minutes and did not find it. Put the section as early as possible,
+  first of all integration methods, as the recommended way, findable within 2 minutes. Done: the section is now the
+  first `##` heading of the README (right after the intro, before Features), marked as the recommended way, with a
+  copy-paste install command; the Installation section links back to it. The owner could not find it on `master`
+  because PR 5 is not merged yet.
+- [ ] Task 23 (score 90, task 13 on `master` until pull request 6 brought its own task 13; added 2026-12-12). Owner prompt (verbatim): "关于你的问题删除删掉别名 保留一份 更规范命名方式".
+  [EN] About your question: delete the aliases and keep one name, the more standard naming. Rubric: 100 = no page,
+  bundle, platform copy, test or document offers `window.KKJSBridge` or `KKJSBridgeReady` (credits excepted), the
+  tests assert that the alias is gone, the cross-platform node tests and the bundle sync check pass, and the macOS
+  `unit-tests` job runs the new Swift test; 60 = the alias is gone from `TS/src` and the shipped bundles. Done:
+  `TS/src/index.ts` and `indexold.ts` no longer set the alias or fire `KKJSBridgeReady`, the bundles were rebuilt and
+  the four platform copies regenerated; `testLegacyKKJSBridgeAliasIsGone` replaces the alias test; the Mini Program
+  test now asserts no `KK` identifier at all; the shared example page checks `!window.KKJSBridge`; README, CHANGELOG
+  (breaking), the `code` naming rule, the platform READMEs and the skill's migration row are updated. TODO (−10): run
+  the new Swift test on macOS CI; PR 4's branch carries its own Android bundle copy with the alias and must be
+  regenerated after this lands.
+- [ ] Task 12 TODO (added 2026-12-13; branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "继续尝试合并所有pr， 等待ci 全绿后合并，
+  合并后你会发现我们有两个ajax hook 引擎， 一个位于 TS/src/hook/CYLJSBridgeAjaxHook.ts 另一个位于 本项目的cyl-ajax-hook文件夹下的完整，
+  请尝试保留不改动 cyl-ajax-hook文件夹 的基础上， 将 cyl-ajax-hook文件夹下的代码， merge到 TS/src/hook/CYLJSBridgeAjaxHook.ts ，
+  以保证我们的项目所使用的ajax hook 包含， 将 cyl-ajax-hook文件夹下的代码的所有逻辑， 整体而言， 将 cyl-ajax-hook文件夹下的代码，
+  所覆盖的场景更加全面， 我们的 TS/src/hook/CYLJSBridgeAjaxHook.ts 仅仅覆盖了一部分场景， 难免会有疏漏。 当你merge后 ，
+  你需要对native端的代码做适配， 以支持该改动。 ts js的代码改动， 会影响全平台的表现， 包括但不限于iOS Android flutter rn 鸿蒙os 小程序。
+  注意，我们依然模仿cyltab cyltabbarcontroller 的做法， 主要实现iOS Android， flutter rn应该采用component 的形式集成到里面。"
+  [EN] Keep merging every open pull request once its CI is all green. After the merge there are two Ajax hook engines:
+  `TS/src/hook/CYLJSBridgeAjaxHook.ts` and the complete one in the folder `cyl-ajax-hook` (ajax-hook 3.1.0 with its
+  open issues and pull requests applied). Without changing the folder `cyl-ajax-hook`, merge its code into
+  `TS/src/hook/CYLJSBridgeAjaxHook.ts`, so that the hook this project uses holds all of its logic: the folder covers
+  more cases, ours covers only a part. Then adapt the native code to the change. A TS / JS change affects every
+  platform (iOS, Android, Flutter, React Native, HarmonyOS, Mini Program). As in CYLTabBarController, iOS and Android
+  are the main implementations; Flutter and React Native integrate them as components.
+  Which bundle the file reaches (decides what "native adaptation" means): `CYLJSBridgeAjaxHook.ts` is built by
+  `rollup.old.config.js` into `CYLJSBridgeAJAXHook.js` only, the script of the iOS `.ajaxHook` mode (the request is
+  sent by `CYLJSBridgeXMLHttpRequest`). The default iOS mode and every other platform inject
+  `CYLJSBridgeAJAXProtocolHook.js` (`scripts/sync-bridge-js.js`), where the real `XMLHttpRequest` sends the request.
+  Rubric: 100 = (1) pull request 2 merged with every check green; (2) `git diff master -- cyl-ajax-hook` empty;
+  (3) the engine of the folder (`hook`, `proxy`, `version`) is in `CYLJSBridgeAjaxHook.ts` and the folder's own
+  `test/unit.js` passes against it; (4) the bridge hook runs on that engine, one test per row of the case table
+  (error, timeout, abort, `loadend`, listeners, an xhr used again, `open` with two arguments, header case, json);
+  (5) the native `ajax` module sends what the hook needs (error type, timeout), with end-to-end tests on the
+  simulator; (6) both bundles and the generated copies rebuilt, `sync-bridge-js.js --check` and `ts-bundle-check.sh`
+  clean; (7) the case table has one column per bundle and says what applies to the other platforms; (8) CI green.
+  60 = points 2 to 4 done and tested in Node.
+  Progress 2026-12-13 (score 85; details and the case table: [AjaxHook.md](AjaxHook.md)): points 2 to 7 done.
+  Evidence: `node TS/test/ajax-hook-engine.test.js` 18/18 (the folder's `test/unit.js` on the merged file);
+  `node --test TS/test/ajax-hook-bridge.test.js` 22/22; `xcodebuild test` on the iPhone simulator, clean derived data:
+  38 tests, 0 failures, with 8 new end-to-end tests of the `.ajaxHook` mode (load / loadend, network error, timeout,
+  abort, an xhr used again, a synchronous request, a `FormData` body, a `Blob` body); the demo app builds; `node scripts/sync-bridge-js.js --check` clean; `npm run build`
+  without TypeScript diagnostics; `git diff -- cyl-ajax-hook` empty. Missing: point 1 (pull request 2: its iOS checks
+  were still queued on GitHub and its branch got a new commit, `1a22453`) and point 8 (CI of pull request 4).
+  Finding: Android, HarmonyOS, Flutter, React Native and the Mini Program load the protocol hook bundle and have no
+  native `ajax` module (`enableAjaxHook` does nothing there), so no native code of theirs needed a change; running the
+  merged hook there is a new feature, listed as TODO in [AjaxHook.md](AjaxHook.md) for the owner to decide.
+- [ ] Task 13 TODO (added 2026-12-13; branch `feat/ajax-hook-merge`, stacked on task 12 because the module implements
+  its messages). Owner prompt (verbatim): "Android 也实现原生 ajax 模块". [EN] Implement the native `ajax` module on
+  Android too. Decisions (owner may overrule): (1) opt-in, off by default, as `.ajaxHook` on iOS:
+  `CYLJSBridgeConfig(enableAjaxHook = true)`; native code then sends the page's requests with the WebView's cookies
+  and without a same-origin / CORS check, so it is for pages the app trusts. (2) With the flag on, Android injects a
+  second generated script: shim, `CYLJSBridgeAJAXHook.js`, and a tail that turns the hook on
+  (`scripts/sync-bridge-js.js`); with the flag off nothing changes, the existing copies stay byte-identical.
+  (3) The Kotlin module mirrors the Swift messages (`open`, `send`, `setRequestHeader`, `overrideMimeType`, `abort`;
+  `setProperties` with `errorType` and `ajaxType`). (4) Flutter and React Native pass the flag to the Android core;
+  HarmonyOS and the Mini Program get a verdict, no code.
+  Rubric: 100 = (1) the module and the flag exist, default off; (2) JVM unit tests against a local HTTP server: POST
+  body, headers, response headers, error, timeout, abort, redirects 302 / 307, cookies, `FormData`, `Blob`, typed
+  array, a synchronous request; (3) the generated script is checked by `sync-bridge-js.js --check` and a Node test;
+  (4) one pass on an Android emulator with the demo page, hook on, the report in the task log; (5) Flutter and React
+  Native pass the flag; (6) documents updated (tail comment, [CrossPlatform.md](CrossPlatform.md) row,
+  [AjaxHook.md](AjaxHook.md), CHANGELOG); (7) CI green. 60 = points 1 to 3.
+  Progress 2026-12-13 (score 90): points 1 to 6 done; evidence in [AjaxHook.md](AjaxHook.md), section "Android":
+  `gradle :cylwebview:testDebugUnitTest` 45 tests, 0 failures (19 new); `:app:assembleDebug` builds; the Node test of
+  the generated script 4/4; the emulator pass (Android 15, WebView 124) 18 of 18 checks true, and the control run
+  with the hook off shows `"sentByNative":false`. Missing: point 7 (CI of pull request 4). Flutter: the flag is
+  passed in Dart and Kotlin, `flutter analyze` / `flutter test` run in CI only (not run locally). HarmonyOS and the
+  Mini Program: verdict in [AjaxHook.md](AjaxHook.md), no code.
+- [ ] Task 14 TODO (added 2026-12-13). Owner prompt (verbatim): "fix", with the pasted TODO list of the previous
+  reply: pull request 2 (merge when its iOS checks are green; task 11), pull request 4 (base `master`, CI; task 12),
+  the other platforms' native `ajax` module (task 13), task 10 (issue 70, video playback not observed).
+  [EN] Fix every item of that list. Rubric: 100 = tasks 10, 11, 12 and 13 are DONE; 60 = task 13 at 60 or more and
+  each of the others either DONE or blocked only by a GitHub runner or a remote site, with the evidence written down.
+- [x] Task 15 DONE (added 2026-12-13). Owner prompt (verbatim): "fix", with the pasted Gradle error of the job
+  "Android demo app build" ([run 48974586684](https://github.com/ChenYilong/CYLWebViewController/actions/runs/48974586684/job/150632913369),
+  pull request 4, commit `73f0037`): "Could not resolve com.github.ChenYilong.CYLDeallocBlockExecutor:cyl-dealloc-block-executor-core:131411e… >
+  Could not GET 'https://repo.maven.apache.org/maven2/com/github/ChenYilong/…pom'. Received status code 429 from server: Too Many Requests …
+  Maven Central rate limit (attempt 3); retrying in 135 s". [EN] Fix this CI error. Rubric: 100 = the cause is fixed in
+  `Example-Android`, checked locally, and the job is green on GitHub; 60 = fixed and checked locally.
+  Cause: the artifact is on JitPack only, but Gradle asked the repositories in order (Google, the Maven Central
+  mirror, Maven Central) before JitPack; Maven Central answered 429 instead of 404 for a file it never had, which
+  Gradle treats as an error, so all three attempts failed at the same file.
+  Progress 2026-12-13 (score 60): `Example-Android/settings.gradle.kts` declares JitPack with `exclusiveContent` for the
+  groups `com.github.ChenYilong` and `com.github.ChenYilong.*`, so no other repository is asked for them. Local check
+  (`--refresh-dependencies --info`): 0 requests to Maven Central, its mirror or Google for these groups; `:app:assembleDebug`
+  builds; `:cylwebview:testDebugUnitTest` passes. Missing: the job on GitHub.
+  Done 2026-12-13 (score 100, commit `1655007`): the same check on the merge commit GitHub builds (`refs/pull/4/merge`,
+  base `31fd419`): 0 requests outside JitPack for these groups, `:app:assembleDebug` builds; the failed artifact
+  (`…-core:131411e…`) answers 200 on JitPack; the job "Android demo app build" is green on `1655007`. Other artifacts
+  still come from Maven Central (223 requests on a fresh resolve), so the retry on 429 stays.
+- [ ] Task 16 TODO (added 2026-12-13; pull request 4, branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "转发任务TODO（−10）
+  • 在 macOS CI 上跑通新的 Swift 测试。
+  • 重新生成 PR #4 的 Android bundle 副本。", then "记录到文档，commit push 转发任务TODO（−10）…".
+  [EN] Forward the task: (1) the new Swift tests pass on macOS CI; (2) regenerate the Android bundle copy of pull request 4.
+  Rubric: 100 = both items checked on the head of the pull request and written down here; the owner's −10 is cleared;
+  60 = checked on Windows only.
+  Windows check 2026-12-13 on head `93dc6fb` (nothing needed changing, nothing was regenerated):
+  - macOS CI: the iOS workflow run on `93dc6fb` is green, "Executed 38 tests, with 0 failures"; the iOS failure on this
+    branch was on `1655007` (before the fix).
+  - Android bundle copies: `node scripts/sync-bridge-js.js --check` passes (`CYLJSBridge.js` and `CYLJSBridgeAjaxHook.js` under
+    `Example-Android/cylwebview/src/main/assets/cylwebview/`), and `scripts/ts-bundle-check.sh` passes.
+  - Forwarded to the Mac session (`CYLWebViewController`, Remote Control, offline: queued) to say whether the −10 means other Swift
+    tests or a newer commit, and to run `xcodebuild test` and `node scripts/sync-bridge-js.js` on the Mac.
+  Missing: the Mac session's answer; until then the score stays at 60 (checked on Windows and on GitHub CI, not by the owner's session).
+- [ ] Task 24 (score 85, added 2026-12-12). Owner prompt (verbatim): "watch ci for 3hours for all open pr and keep fix ci
+  error and fix pr review comments and reply every comment". [CN] 监视所有打开的 PR 的 CI 三小时，持续修复 CI 错误、
+  修复 PR 评审意见并回复每一条评论。Rubric: 100 = for three hours every open pull request merges cleanly, its CI is
+  green, and every review comment is fixed (or answered with a reason) and replied to; 60 = the conflicts are resolved
+  and every comment has a reply. Done: pull requests 4 and 6 had conflicts with `master` (the alias removal of task
+  23): `master` was merged into both and the bridge copies regenerated. The six comments of the pull request 4 review
+  are fixed on `feat/ajax-hook-merge` (docs/AjaxHook.md, Android section): a new page's cancel sends no message; ids
+  start below 10^9; the `ajax` module's sync calls run on its `syncCallExecutor` and the engine confirms the prompt
+  later; cookies, CORS and `Authorization` follow the browser's origin rules; `responseBase64` for `arraybuffer` /
+  `blob`. Checked here: the 24 JVM tests of `CYLJSBridgeAjaxModuleTest` in a scratch Gradle project, the node suites.
+  TODO (−15): the Android build of `CYLJSBridgeEngine.kt` and the emulator page on CI / a device; iOS `.ajaxHook` has
+  none of these fixes yet; no CORS preflight.
+  End of the watch (2026-12-12 20:38 UTC, score 90): the Android unit tests and build passed at `c46bb3c`; the bridge
+  test that compared the `send` message exactly was fixed (`d80835e`); the iOS `.ajaxHook` failures of `d80835e` came
+  from a web view in no window (the owner's `9dc546b`; 11 of 11 checks green after it); the same fix for the
+  end-to-end class is `7ee2756`, whose iOS run was still going at the end. Pull request 7 (opened during the watch)
+  failed only in those end-to-end cases, outside its diff. TODO (−10): the iOS result of `7ee2756`; iOS parity and
+  the CORS preflight as above.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
@@ -227,7 +394,7 @@ Open points recorded before the tasks started (kept for history):
 
 Not renamed, on purpose / 有意保留:
 
-- `window.KKJSBridge` and the event `KKJSBridgeReady`: aliases for pages written for the upstream library (decision 7).
+- ~~`window.KKJSBridge` and the event `KKJSBridgeReady`~~: removed in task 23; no alias is left.
   Everything else, including the wire strings and the identifiers inside `TS/src`, now carries the `CYL` prefix.
 - `componentViewWillLeavePool` / `componentViewWillEnterPool`: protocol methods that subclasses override.
 - `CYLWebViewControllerExample/` (the 2015 demo: `BackArrowButton`, `CustomButton`, PureLayout) is renamed with the

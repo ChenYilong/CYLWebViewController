@@ -4,6 +4,6 @@
   "description": "Transport shim of CYLWebViewController for the platforms that are not iOS, and its conformance test",
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/conformance.test.js"
+    "test": "node --test test/conformance.test.js test/ajax-hook-script.test.js"
   }
 }
