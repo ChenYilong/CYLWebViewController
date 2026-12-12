@@ -85,12 +85,20 @@ table, no other part of this file may contain links.
 
 ## Examples and demos (tag: `examples`)
 
+- **Before any work on an example or a demo, read the `examples` reference doc in full, then do the work.**
 - Every platform's example follows one design: a CYLTabBarController root from a configuration file, a Browser tab with a
   CYLSearchBarView, a Demos tab that is a CollectionViewClassifyMenu tag list, a self-check page behind the plus button.
 - The three libraries are taken by commit, never by version; a missing capability goes into the core that owns it. iOS is the Mac session's.
-- The URL address field is CYLSearch's `CYLSearchBarView` (a missing URL style is added in CYLSearch; the core's container may
-  depend on CYLSearch for the default field); the self-check list is a CollectionViewClassifyMenu tag list. Skill: `cyl-example-address-field`.
+- The URL address field is CYLSearch's `CYLSearchBarView` (a missing URL style is added in CYLSearch; the core depends on
+  CYLSearch for the default field); the self-check list is a CollectionViewClassifyMenu tag list. Skill: `cyl-example-address-field`.
 - Full rule: at reference of this tag (not required; do not read by default).
+
+## Page load lifecycle and its libraries (tag: `lifecycle`)
+
+- What the web view shows while a page loads, fails or refreshes comes from CYLTableViewPlaceHolder (HUD, error page,
+  CYLRefresh), coordinated by CYLSearch together with the address field; a missing style is added there, cylplaceholder first.
+- Page and HTML / JavaScript lifecycles go through CYLDeallocBlockExecutor. The core depends directly on CYLSearch only.
+- Full rule: at reference of this tag (not required; do not read by default). Skill: `cyl-webview-lifecycle`.
 
 ## Finding the document a prompt refers to (tag: `docs-lookup`)
 
@@ -121,6 +129,7 @@ table, no other part of this file may contain links.
 | `testing` | Testing, CI and commands | [reference](docs/instructions/testing.md) (not required; do not read by default) |
 | `git` | Git, commits and pull requests | [reference](docs/instructions/git.md) (not required; do not read by default) |
 | `examples` | Examples and demos | [reference](docs/instructions/examples.md) (not required; do not read by default) |
+| `lifecycle` | Page load lifecycle and its libraries | [reference](docs/instructions/lifecycle.md) (not required; do not read by default) |
 | `docs-lookup` | Finding the document a prompt refers to | [reference](docs/instructions/docs-lookup.md) (not required; do not read by default) |
 | `reply-greeting` | Reply greeting | [reference](docs/instructions/reply-greeting.md) (not required; do not read by default) |
 | `instructions` | How this file is organized | [reference](docs/instructions/instructions.md) (not required; do not read by default) |

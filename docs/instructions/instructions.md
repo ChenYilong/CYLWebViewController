@@ -21,7 +21,10 @@ with content of its own).
    matching file in `docs/instructions/` first.
 6. **Read a tag file in full before its operations (added 2026-11-22, owner).** Before any git operation (commit,
    push, pull, rebase, merge, branch, tag, reset, pull request), read [git.md](git.md) (tag `git`) in full, every line,
-   then run the git command. The `git` heading of `AGENTS.md` repeats this.
+   then run the git command. The `git` heading of `AGENTS.md` repeats this. The same holds for examples (added
+   2026-12-12, owner: "执行example 操作前，必须全文阅读example 对应的tag文件。再进行example操作。"): before any work on an example
+   or a demo of any platform (code, configuration, build, run, screenshot), read [examples.md](examples.md) (tag
+   `examples`) in full, every line, then do the work. The `examples` heading of `AGENTS.md` repeats this.
 7. **Check.** `wc -l AGENTS.md docs/instructions.md` prints no file above 200 lines.
 
 Current tags and files: the table at the top of [AGENTS.md](../../AGENTS.md).
