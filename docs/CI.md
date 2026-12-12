@@ -29,9 +29,9 @@
 | `ios.yml` | `spm` | `swift package dump-package`; `xcodebuild build -scheme CYLWebViewController` for the iOS simulator | macOS only: not run |
 | `ios.yml` | `unit-tests` | the package tests (`scripts/unit-tests.sh`, 20 tests at `74b97cf` per the port log) on the newest iPhone simulator | macOS only: not run |
 | `ios.yml` | `demo` | `CYLWebViewControllerDemo` builds with the local package (`scripts/ci-build-example.sh`) | macOS only: not run |
-| `cross-platform.yml` | `bridge-script` | bridge script copies, wire protocol, HarmonyOS, Mini Program and React Native dispatcher tests (pull request 2) | green on GitHub at `368cdc2` |
+| `cross-platform.yml` | `bridge-script` | bridge script copies, wire protocol, HarmonyOS, Mini Program and React Native dispatcher tests (pull request 2); since 2026-12-13 also the Ajax hook: the unit tests of `cyl-ajax-hook` on the merged engine (`TS/test/ajax-hook-engine.test.js`, 18 tests) and the bridge hook (`TS/test/ajax-hook-bridge.test.js`, 22 tests), and the generated Ajax hook script of Android (`CrossPlatform/bridge-js/test/ajax-hook-script.test.js`, 4 tests), see [AjaxHook.md](AjaxHook.md); the `android` job runs the 19 tests of the native `ajax` module (`CYLJSBridgeAjaxModuleTest`) | green on GitHub at `368cdc2` |
 | `cross-platform.yml` | `android` | `:cylwebview:testDebugUnitTest` (pull request 2) | green on GitHub at `368cdc2` |
-| `cross-platform.yml` | `android-demo` | `:app:assembleDebug`, retried only on a Maven Central 429 | not run (no Android SDK here) |
+| `cross-platform.yml` | `android-demo` | `:app:assembleDebug`, retried only on a Maven Central 429 (the JitPack-only groups `com.github.ChenYilong…` are never asked from Maven Central: `exclusiveContent` in `Example-Android/settings.gradle.kts`) | not run (no Android SDK here) |
 | `cross-platform.yml` | `react-native-types` | `tsc -p tsconfig.build.json` (the library without `example/`) and the dispatcher tests | ran: clean, 9/9 |
 | `cross-platform.yml` | `flutter` | `flutter pub get`, `flutter analyze`, `flutter test` | ran (Flutter 3.50.3): no issues, 15/15 |
 

@@ -40,6 +40,15 @@ interface CYLJSBridgeModule {
      * [CN] 方法执行所在的线程；null 表示主线程（iOS：`methodInvokeQueue`）。同步调用始终在调用线程执行。
      */
     val methodInvokeExecutor: Executor? get() = null
+
+    /**
+     * [EN] Where the sync calls of this module run (`window.CYLJSBridge.syncCall`). Null: on the main thread, answered
+     *      before `onJsPrompt` returns. An executor: the call runs there and the prompt is answered afterwards on the
+     *      main thread, so a slow method (a network request) does not block the app while the page waits.
+     * [CN] 本模块同步调用（`window.CYLJSBridge.syncCall`）的执行位置。null：在主线程执行，`onJsPrompt` 返回前应答。
+     *      非 null：在该 executor 上执行，之后在主线程应答 prompt，因此耗时方法（网络请求）不会在页面等待期间阻塞 App。
+     */
+    val syncCallExecutor: Executor? get() = null
 }
 
 /**

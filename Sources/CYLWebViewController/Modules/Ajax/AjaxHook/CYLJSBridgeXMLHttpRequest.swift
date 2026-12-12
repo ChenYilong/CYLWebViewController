@@ -171,11 +171,11 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             } else if method.caseInsensitiveCompare("SEARCH") == .orderedSame {
                 request.httpMethod = "SEARCH"
             } else {
-                returnError(405, statusText: "Method Not Allowed")
+                returnError(405, statusText: "Method Not Allowed", errorType: "error")
                 notifyFetchFailed()
             }
         } else {
-            returnError(405, statusText: "Method Not Allowed")
+            returnError(405, statusText: "Method Not Allowed", errorType: "error")
             notifyFetchFailed()
         }
 
@@ -264,6 +264,13 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
         if let body = body {
             CYLJSBridgeAjaxBodyHelper.setBodyRequest(body, to: request)
+        }
+        // [EN] `xhr.timeout` of the page, in milliseconds. The JavaScript hook fires the `timeout` event itself (the
+        //      value counts the whole request); here the request only must not give up before it.
+        // [CN] 页面的 `xhr.timeout`（毫秒）。`timeout` 事件由 JavaScript hook 自己触发（该值计的是整个请求的时间）；
+        //      这里只需保证请求不会更早放弃。
+        if let timeout = body?["timeout"] as? NSNumber, timeout.doubleValue > 0 {
+            request.timeoutInterval = max(timeout.doubleValue / 1000, 1)
         }
 
         receiveData = NSMutableData()
@@ -473,7 +480,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             #if DEBUG
             NSLog("ajax didCompleteWithError %@ %@", request?.url?.absoluteString ?? "(null)", error.localizedDescription)
             #endif
-            returnError(httpResponse?.statusCode ?? 0, statusText: error.localizedDescription)
+            returnError(httpResponse?.statusCode ?? 0, statusText: error.localizedDescription, errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
             notifyFetchFailed()
         } else {
             // [EN] Work out the encoding of the response.
@@ -496,12 +503,34 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     // MARK: - js result handle
 
-    private func returnError(_ statusCode: Int, statusText: String) {
+    // [EN] The event the page gets for a failed request, as the JavaScript hook names it (`errorType` of
+    //      `setProperties`; the string changes on both sides together): `timeout`, `abort`, or `error`.
+    // [CN] 请求失败时页面收到的事件，名称与 JavaScript hook 一致（`setProperties` 的 `errorType`；该字符串两端需同时修改）：
+    //      `timeout`、`abort` 或 `error`。
+    static func errorType(of error: Error) -> String {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain {
+            if nsError.code == NSURLErrorTimedOut {
+                return "timeout"
+            }
+            if nsError.code == NSURLErrorCancelled {
+                return "abort"
+            }
+        }
+        return "error"
+    }
+
+    private func returnError(_ statusCode: Int, statusText: String, errorType: String) {
         var properties = [String: Any]()
         properties["id"] = objectId
         properties["readyState"] = CYLJSBridgeXMLHttpRequestState.done.rawValue
         properties["status"] = statusCode
         properties["statusText"] = statusText
+        properties["errorType"] = errorType
+        // [EN] The page passes a message on to its iframes only when it holds `ajaxType`: without it a failed request
+        //      of an iframe never ended.
+        // [CN] 页面只把含有 `ajaxType` 的消息转发给 iframe：缺少它时 iframe 内失败的请求永远不会结束。
+        properties["ajaxType"] = 1
 
         state = .done
 

@@ -17,8 +17,7 @@ WeChat Mini Program, Flutter and React Native.
 1. **[EN]** The layout is CYLTabBarController's: the Android library and demo in `Example-Android/`, the other packages
    in `CrossPlatform/`, shared demo files in `Example-Shared/`. **[CN]** 目录结构与 CYLTabBarController 相同。
 2. **[EN]** One bridge script. Every platform injects the script the iOS core builds from `TS/src`, with a transport
-   shim before it (`CrossPlatform/bridge-js`), so the wire protocol cannot drift: `window.CYLJSBridge` (alias
-   `window.CYLJSBridge`), the handler `CYLJSBridgeMessage`, the sync-call prompt key `CYLJSBridge`, the event
+   shim before it (`CrossPlatform/bridge-js`), so the wire protocol cannot drift: `window.CYLJSBridge`, the handler `CYLJSBridgeMessage`, the sync-call prompt key `CYLJSBridge`, the event
    `CYLJSBridgeReady` (decision 7 of the port). `scripts/sync-bridge-js.js` writes the copies from
    `Sources/CYLWebViewController/Resources/CYLJSBridgeAJAXProtocolHook.js`, the file the iOS core ships; `--check`
    fails on a stale one, and the workflow `.github/workflows/cross-platform.yml` runs it on every pull request. **[CN]** 只有一份桥接脚本：各平台注入 iOS 核心由 `TS/src` 构建的脚本，前接传输垫片，通信协议不会分叉。
@@ -80,7 +79,7 @@ The iOS core has five parts. "n/a" means the problem the part solves does not ex
 | Sync call (`syncCall`, through `window.prompt`) | yes | yes | yes (`onPrompt`) | modules registered in Kotlin only: a Dart method answers after `onJsPrompt` must return | modules registered in Kotlin only, same reason | no: `web-view` has no prompt hook; `syncCall` returns null |
 | Script injected before the page's scripts | yes | yes with the two WebView features (`isOriginScoped`), else at page start | yes, `javaScriptOnDocumentStart` | as Android | as Android | no: the page loads the script itself |
 | Bridge limited to chosen origins (default: every frame, see above) | no (every frame) | `allowedOriginRules`, sync calls included; not tried with a second origin | `scriptRules` and `proxyPermission`, both needed; run with two origins | as Android, set per widget | as Android, one process-wide setting | the business domains of the Mini Program |
-| Ajax / Fetch / form body hook | yes | no: `enableAjaxHook` does nothing here (`CYLJSBridgeTail.js`), requests go out as the web view sends them. A native side is a TODO, only needed for offline packages | as Android | as Android | as Android | n/a |
+| Ajax / Fetch / form body hook | yes | opt-in since 2026-12-13: `CYLJSBridgeConfig(enableAjaxHook = true)` injects the Ajax hook script and the native module `ajax` sends the page's `XMLHttpRequest` and `fetch` ([AjaxHook.md](AjaxHook.md)). Off by default: `enableAjaxHook` of the page does nothing (`CYLJSBridgeTail.js`), requests go out as the web view sends them | no (as Android's default); a native module is not written | Android: `CYLWebView(enableAjaxHook: true)` passes the flag to the Android core | Android: `CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)` | n/a |
 | Cookie sync | yes | n/a: `CookieManager` is shared with the app | n/a | n/a | n/a | n/a |
 | Web view pool | yes | TODO | TODO | TODO | TODO | n/a |
 | Container (title, progress, back) | example only | `CYLWebViewActivity` | `CYLWebView` component | `CYLWebView` widget | `CYLWebView` component | `cyl-web-view` |

@@ -1,12 +1,11 @@
 # cyl-web-view-controller-react-native
 
 **[EN]** CYLWebViewController for React Native: a Fabric component, `CYLWebView`, that hosts the web view and JSBridge
-engine of the native core, so the pages written for the iOS library run unchanged (`window.CYLJSBridge`, alias
-`window.CYLJSBridge`, event `KKJSBridgeReady`). The core is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge)
+engine of the native core, so the pages written for the iOS library run unchanged (`window.CYLJSBridge`, event `CYLJSBridgeReady`). The core is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge)
 (karosLi, MIT; see `LICENSE`).
 
 **[CN]** CYLWebViewController 的 React Native 版：Fabric 组件 `CYLWebView` 承载原生核心的 WebView 与 JSBridge 引擎，为 iOS 库编写的页面
-无需改动即可运行（`window.CYLJSBridge`，旧别名 `window.KKJSBridge`，事件 `CYLJSBridgeReady`）。核心移植自
+无需改动即可运行（`window.CYLJSBridge`，事件 `CYLJSBridgeReady`）。核心移植自
 [KKJSBridge](https://github.com/karosLi/KKJSBridge)（karosLi，MIT，见 `LICENSE`）。
 
 ## Status / 状态
@@ -139,6 +138,9 @@ method both have, the native one runs.
   **[CN]** 组件渲染之后注册的 JavaScript 模块要到下一次渲染原生端才知道；被移除的模块仍保留注册，但不含 JavaScript 方法。
 - **[EN]** `allowedOriginRules` is set for all web views in `CYLWebViewHost.config`, not per component (it is a
   constructor argument of the core's `CYLWebView`). **[CN]** `allowedOriginRules` 通过 `CYLWebViewHost.config` 对所有 WebView 设置，不能按组件设置。
+- **[EN]** The Ajax hook (native code sends the page's `XMLHttpRequest` and `fetch`; trusted pages only) is set the
+  same way: `CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)`. **[CN]** Ajax hook（由原生代码发送页面的
+  `XMLHttpRequest` 与 `fetch`；仅用于受信任的页面）以同样的方式设置：`CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)`。
 - **[EN]** A call JavaScript does not answer within 30 seconds (`CylwebviewView.ANSWER_TIMEOUT_MS`) is answered with
   the error `failed`; a method that throws is answered with it at once; the callbacks of a page are dropped when the
   next page starts to load. No Ajax hook, Cookie sync or

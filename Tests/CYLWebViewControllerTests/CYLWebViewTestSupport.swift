@@ -159,8 +159,8 @@ final class CYLSpyURLProtocol: URLProtocol {
     }
 }
 
-/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /echo, /landing, /r302, /r307.
-/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/echo、/landing、/r302、/r307。
+/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /echo, /landing, /r302, /r307, /slow, /json.
+/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/echo、/landing、/r302、/r307、/slow、/json。
 final class CYLLocalHTTPServer {
     private(set) var port: UInt16 = 0
     private var listenSocket: Int32 = -1
@@ -278,6 +278,13 @@ final class CYLLocalHTTPServer {
         case "/r307":
             status = "307 Temporary Redirect"
             extraHeaders = "Location: /echo\r\n"
+        case "/slow":
+            // [EN] Answers after 3 seconds: for the timeout and abort tests. [CN] 3 秒后应答：用于超时与中止测试。
+            Thread.sleep(forTimeInterval: 3)
+            responseBody = "slow"
+        case "/json":
+            extraHeaders = "X-CYL-Trace: json-1\r\n"
+            responseBody = "{\"a\":[1,2]}"
         default:
             status = "404 Not Found"
         }

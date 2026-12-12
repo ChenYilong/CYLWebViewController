@@ -40,12 +40,11 @@ test('the example uses the placeholder AppID, and the package keeps the CYLJSBri
   assert.match(fs.readFileSync(path.join(root, 'src/LICENSE'), 'utf8'), /Copyright \(c\) 2019 Karosli/)
 })
 
-test('no identifier starts with KK: only the two legacy aliases of the upstream library appear', () => {
+test('no identifier starts with KK: the upstream names and their aliases are gone', () => {
   const files = ['src/index.js', 'src/cyl-web-view/index.js', 'src/cyl-web-view/cyl_jsbridge_engine.js', 'src/cyl-web-view/cyl_jsbridge_hash.js',
     'src/cyl-web-view/cyl_jsbridge_module.js', 'src/cyl-web-view/cyl_jsbridge_message_dispatcher.js', 'h5/CYLJSBridgeMiniProgram.js']
-  const wire = ['KKJSBridge', 'KKJSBridgeReady']
   files.forEach((file) => {
     const names = fs.readFileSync(path.join(root, file), 'utf8').match(/\bKK\w*/g) || []
-    names.forEach((name) => assert.ok(wire.includes(name), file + ': ' + name))
+    assert.deepStrictEqual(names, [], file)
   })
 })
