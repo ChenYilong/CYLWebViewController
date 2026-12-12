@@ -247,9 +247,11 @@ class CYLWebView extends StatefulWidget {
 
   /// [EN] true: when [CYLWebViewController.loadUrl] names an address that [CYLWebViewPreloader.prerender] holds, the
   ///      web view that already loaded it is shown and the page is not requested again. Modules are registered on it
-  ///      when it is shown, after the page loaded. Read once, when the native view is created.
+  ///      when it is shown, after the page loaded. Used only when [allowedOriginRules] and [enableAjaxHook] are those
+  ///      of the pool's configuration (the hidden web view was made with it). Read once, when the native view is created.
   /// [CN] 为 true 时，若 [CYLWebViewController.loadUrl] 的地址已由 [CYLWebViewPreloader.prerender] 预渲染，则直接显示那个已加载好的
-  ///      WebView，不会再次请求页面。模块在显示时（页面加载之后）注册到它上面。仅在创建原生视图时读取一次。
+  ///      WebView，不会再次请求页面。模块在显示时（页面加载之后）注册到它上面。仅当 [allowedOriginRules] 与 [enableAjaxHook]
+  ///      和复用池配置相同时才使用（隐藏的 WebView 按该配置创建）。仅在创建原生视图时读取一次。
   final bool usePrerenderedPage;
 
   /// [EN] Whether the native address field (CYLSearch's `CYLSearchBarView`) is shown above the page. May change while the widget lives.

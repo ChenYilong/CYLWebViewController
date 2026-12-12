@@ -183,8 +183,13 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      */
     fun loadPage(url: String) {
         check(isViewCreated) { "loadPage() is called after createView()" }
-        val finished = usesPrerenderedPages && CYLWebViewPreloader.hasFinishedPrerendering(url)
-        val prerendered = if (usesPrerenderedPages) CYLWebViewPreloader.takePrerenderedWebView(context, url) else null
+        // [EN] A prerendered web view was made with the pool's configuration and its page has run with it: it is shown
+        //      only when this container asks for the same origin rules and the same Ajax hook switch.
+        // [CN] 预渲染的 WebView 是按复用池配置创建的，页面也已按该配置运行：只有本容器要求相同的来源规则与相同的 Ajax hook 开关时才显示它。
+        val config = createBridgeConfig()
+        val usable = usesPrerenderedPages && hasPoolOriginRules(config) && CYLWebViewPool.config.enableAjaxHook == config.enableAjaxHook
+        val finished = usable && CYLWebViewPreloader.hasFinishedPrerendering(url)
+        val prerendered = if (usable) CYLWebViewPreloader.takePrerenderedWebView(context, url) else null
         if (prerendered == null) {
             webView.loadUrl(url)
             return
@@ -304,17 +309,21 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      * [CN] 创建本容器的 WebView：新建，或在 [usesWebViewPool] 为 true 时取自 [CYLWebViewPool]。
      */
     protected open fun createWebView(config: CYLJSBridgeConfig): CYLWebView {
-        val pool = CYLWebViewPool.config
         // [EN] A pooled web view was created with the pool's configuration. The origin rules cannot change afterwards, so
         //      the pool is used only when they are the same; the Ajax hook switch can, and is set to this container's value.
         // [CN] 池中的 WebView 是按复用池的配置创建的。来源规则之后无法修改，因此只有规则相同时才使用复用池；
         //      Ajax hook 开关可以修改，这里设置为本容器的值。
-        if (usesWebViewPool && pool.allowedOriginRules == config.allowedOriginRules && pool.requiresOriginScoping == config.requiresOriginScoping &&
-            pool.ajaxConnectionFactory === config.ajaxConnectionFactory
-        ) {
+        if (usesWebViewPool && hasPoolOriginRules(config)) {
             return CYLWebViewPool.take(context).also { it.engine.isAjaxHookEnabled = config.enableAjaxHook }
         }
         return CYLWebView(context, null, config)
+    }
+
+    // [EN] True when a web view of the pool has what [config] asks for and cannot be changed later. [CN] 池中 WebView 具备 [config] 所要求且之后无法修改的设置时为 true。
+    private fun hasPoolOriginRules(config: CYLJSBridgeConfig): Boolean {
+        val pool = CYLWebViewPool.config
+        return pool.allowedOriginRules == config.allowedOriginRules && pool.requiresOriginScoping == config.requiresOriginScoping &&
+            pool.ajaxConnectionFactory === config.ajaxConnectionFactory
     }
 
     /**
@@ -329,10 +338,12 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
 
     /**
      * [EN] true: [loadPage] shows the web view `CYLWebViewPreloader.prerender` holds for the address, when there is
-     *      one. That web view was made with `CYLWebViewPool.config`, not with [createBridgeConfig], and goes back to
-     *      the pool in [destroy]. Default false.
+     *      one. That web view was made with `CYLWebViewPool.config`, so it is shown only when [createBridgeConfig]
+     *      has the pool's origin rules and Ajax hook switch (otherwise the page is loaded the normal way); it goes
+     *      back to the pool in [destroy]. Default false.
      * [CN] 为 true 时，若 `CYLWebViewPreloader.prerender` 保存着该地址的 WebView，[loadPage] 会直接显示它。该 WebView 是按
-     *      `CYLWebViewPool.config` 创建的（而不是 [createBridgeConfig]），并在 [destroy] 时归还复用池。默认 false。
+     *      `CYLWebViewPool.config` 创建的，因此只有 [createBridgeConfig] 的来源规则与 Ajax hook 开关和复用池相同时才显示它
+     *      （否则按普通方式加载页面）；它在 [destroy] 时归还复用池。默认 false。
      */
     protected open val usesPrerenderedPages: Boolean get() = false
 

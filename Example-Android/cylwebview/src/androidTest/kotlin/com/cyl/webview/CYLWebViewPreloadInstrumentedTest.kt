@@ -218,7 +218,7 @@ class CYLWebViewPreloadInstrumentedTest {
         assertEquals(1, onMain { CYLWebViewPool.idleCount })
     }
 
-    private inner class PrerenderContainer(context: Context) : CYLWebViewContainer(context) {
+    private open inner class PrerenderContainer(context: Context) : CYLWebViewContainer(context) {
         val created = ArrayList<CYLWebView>()
         val started = ArrayList<String?>()
         val finished = ArrayList<String?>()
@@ -275,6 +275,25 @@ class CYLWebViewPreloadInstrumentedTest {
         val idleBefore = onMain { CYLWebViewPool.idleCount }
         onMain { container.destroy() }
         assertEquals("the prerendered web view did not go back to the pool", idleBefore + 1, onMain { CYLWebViewPool.idleCount })
+
+        // [EN] Other origin rules than the pool's: the prerendered web view (made with the pool's rules) is not shown;
+        //      the container keeps its own web view and loads the page itself. The hidden page stays with the preloader.
+        // [CN] 来源规则与复用池不同：不显示预渲染的 WebView（它按复用池的规则创建）；容器保留自己的 WebView 并自行加载页面。隐藏页面仍留在预加载器中。
+        val other = "$a/pre.html"
+        assertTrue(onMain { CYLWebViewPreloader.prerender(instrumentation.targetContext, other) })
+        assertTrue(waitUntil { onMain { CYLWebViewPreloader.hasFinishedPrerendering(other) } })
+        val scoped = onMain {
+            object : PrerenderContainer(themed()) {
+                override fun createBridgeConfig() = CYLJSBridgeConfig(setOf("https://example.com"))
+            }.also { show(it.createView()) }
+        }
+        val scopedOwn = onMain { scoped.webView }
+        onMain { scoped.loadPage(other) }
+        assertSame(scopedOwn, onMain { scoped.webView })
+        assertTrue(waitUntil { js(scopedOwn, "location.href") == other })
+        assertEquals("the page is loaded by the container itself", 2, count("/pre.html"))
+        assertTrue("the hidden page was taken", onMain { CYLWebViewPreloader.hasFinishedPrerendering(other) })
+        onMain { scoped.destroy() }
     }
 
     // [EN] A pooled web view whose Ajax hook was turned on by its user comes out with the pool's setting again.
