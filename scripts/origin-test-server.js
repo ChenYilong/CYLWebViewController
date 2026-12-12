@@ -5,7 +5,9 @@
  *        node scripts/origin-test-server.js [port]          (default 8765; every result a page sends is printed)
  *        adb reverse tcp:8765 tcp:8765                      (Android) / hdc rport tcp:8765 tcp:8765 (HarmonyOS)
  *      Pages: /index.html (the shared demo page), /probe.html?name=x (reports whether the bridge is there and what a
- *      raw sync call returns), /frame.html (a probe, and a probe from the other origin in an iframe).
+ *      raw sync call returns; where the native object is there it also posts a raw message to demo.report, which the
+ *      app logs as "report {"rawPost":name}" when it arrives), /frame.html (a probe, and a probe from the other origin
+ *      in an iframe).
  * [CN] 测试服务器，用于本地页面做不了的检查：cookie（仅 http）与桥的来源限制。
  *      "localhost" 与 "127.0.0.1" 是同一进程提供的两个来源，无需第二台机器。
  */
@@ -25,6 +27,11 @@ const probeScript = `
     try { result.syncCall = window.prompt('CYLJSBridge', JSON.stringify({ module: 'demo', method: 'deviceInfo', data: {} })); }
     catch (error) { result.syncCall = 'threw: ' + error.message; }
     send(result);
+    // A raw message, as a frame without the bridge script could post it. It arrived when the app logs report {"rawPost":name}.
+    if (window.CYLJSBridgeNative) {
+      try { window.CYLJSBridgeNative.postMessage(JSON.stringify({ module: 'demo', method: 'report', data: { rawPost: name } })); send({ rawPost: 'sent' }); }
+      catch (error) { send({ rawPost: 'threw: ' + error.message }); }
+    }
     if (window.CYLJSBridge) window.CYLJSBridge.call('demo', 'echo', { from: name }, function (data) { send({ callAnswered: data }); });
     document.body.appendChild(document.createTextNode(name + ' ' + JSON.stringify(result)));
   }
