@@ -1,3 +1,5 @@
 node_modules/
 miniprogram/miniprogram_npm/
+# [EN] The libraries' checkouts at the commits pinned in ../package.json (scripts/cyl_install_components.js). [CN] 各依赖库按 ../package.json 中固定提交的检出。
+vendor/
 project.private.config.json

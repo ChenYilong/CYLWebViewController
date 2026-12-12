@@ -1,0 +1,134 @@
+'use strict'
+/*
+ * [EN] The address rules, the history and the address field component (with Component() and WeChat's instance methods
+ *      replaced by stubs, and a stand-in for CYLSearch's cyl-search-bar). It shows the logic is right, not that WeChat
+ *      or the real cyl-search-bar behaves as assumed.
+ * [CN] 地址规则、历史与地址栏组件（用桩替换 Component() 与微信提供的实例方法，并用替身代替 CYLSearch 的 cyl-search-bar）。
+ *      它只说明逻辑正确，不说明微信或真实的 cyl-search-bar 的行为与假设一致。
+ */
+const test = require('node:test')
+const assert = require('node:assert')
+const fs = require('fs')
+const path = require('path')
+const { cylAddressForInput, cylAddressOfPage, CYLWebAddressHistory, CYLWebAddressMemoryCache, cylEncodeHash } = require('../src/index')
+
+test('a text without a scheme gets one: http for this machine, https otherwise', () => {
+  assert.strictEqual(cylAddressForInput('example.org'), 'https://example.org')
+  assert.strictEqual(cylAddressForInput('  example.org/a?b=1#c  '), 'https://example.org/a?b=1#c')
+  assert.strictEqual(cylAddressForInput('localhost:8765/index.html'), 'http://localhost:8765/index.html')
+  assert.strictEqual(cylAddressForInput('localhost'), 'http://localhost')
+  assert.strictEqual(cylAddressForInput('127.0.0.1/x'), 'http://127.0.0.1/x')
+  assert.strictEqual(cylAddressForInput('10.0.2.2:80'), 'http://10.0.2.2:80')
+  assert.strictEqual(cylAddressForInput('localhost.example.org'), 'https://localhost.example.org')
+})
+
+test('a text with a scheme is kept; an empty text gives nothing', () => {
+  assert.strictEqual(cylAddressForInput('http://example.org'), 'http://example.org')
+  assert.strictEqual(cylAddressForInput('HTTPS://Example.org/A'), 'HTTPS://Example.org/A')
+  assert.strictEqual(cylAddressForInput('ftp://example.org'), 'ftp://example.org')
+  assert.strictEqual(cylAddressForInput(''), '')
+  assert.strictEqual(cylAddressForInput('   '), '')
+  assert.strictEqual(cylAddressForInput(null), '')
+  assert.strictEqual(cylAddressForInput(undefined), '')
+})
+
+test('the address of a page reported by bindload has no bridge messages, and keeps its own fragment', () => {
+  const messages = cylEncodeHash([{ seq: 1, sid: 's', message: { messageType: 'event', eventName: 'tick', data: {} } }])
+  assert.strictEqual(cylAddressOfPage('https://example.com/a.html?x=1'), 'https://example.com/a.html?x=1')
+  assert.strictEqual(cylAddressOfPage('https://example.com/a.html#' + messages), 'https://example.com/a.html')
+  assert.strictEqual(cylAddressOfPage('https://example.com/a.html#section-2&' + messages), 'https://example.com/a.html#section-2')
+  assert.strictEqual(cylAddressOfPage('https://example.com/a.html#section-2'), 'https://example.com/a.html#section-2')
+  assert.strictEqual(cylAddressOfPage(''), '')
+})
+
+test('the history is newest first, has no duplicates and stores addresses, not what was typed', () => {
+  const history = new CYLWebAddressHistory()
+  assert.deepStrictEqual(history.addresses(), [])
+  assert.strictEqual(history.add('example.org'), 'https://example.org')
+  assert.strictEqual(history.add('localhost:8765'), 'http://localhost:8765')
+  assert.strictEqual(history.add('https://example.org'), 'https://example.org')
+  assert.deepStrictEqual(history.addresses(), ['https://example.org', 'http://localhost:8765'])
+  assert.strictEqual(history.add('   '), '')
+  assert.strictEqual(history.addresses().length, 2)
+  history.remove('http://localhost:8765')
+  assert.deepStrictEqual(history.addresses(), ['https://example.org'])
+  history.clear()
+  assert.deepStrictEqual(history.addresses(), [])
+})
+
+test('the memory cache keeps at most maximumCount addresses; addresses() is a copy', () => {
+  const history = new CYLWebAddressHistory(new CYLWebAddressMemoryCache(3))
+  ;['a', 'b', 'c', 'd'].forEach((name) => history.add(name + '.example'))
+  assert.deepStrictEqual(history.addresses(), ['https://d.example', 'https://c.example', 'https://b.example'])
+  history.addresses().push('x')
+  assert.strictEqual(history.addresses().length, 3)
+})
+
+test('the history uses any cache with the four methods of CYLSearchSuggestionCache', () => {
+  const calls = []
+  const cache = {
+    cachedQueries: () => ['https://kept.example'],
+    addQuery: (query) => calls.push(['add', query]),
+    removeQuery: (query) => calls.push(['remove', query]),
+    removeAllQueries: () => calls.push(['clear']),
+  }
+  const history = new CYLWebAddressHistory(cache)
+  assert.deepStrictEqual(history.addresses(), ['https://kept.example'])
+  history.add('new.example')
+  history.remove('https://kept.example')
+  history.clear()
+  assert.deepStrictEqual(calls, [['add', 'https://new.example'], ['remove', 'https://kept.example'], ['clear']])
+})
+
+function addressBar() {
+  const file = path.join(__dirname, '..', 'src', 'cyl-web-address-bar', 'index.js')
+  delete require.cache[require.resolve(file)]
+  let options
+  global.Component = (definition) => { options = definition }
+  try {
+    require(file)
+  } finally {
+    delete global.Component
+  }
+  const events = []
+  const bar = { calls: [], hideKeyboard() { this.calls.push(['hideKeyboard']) }, setText(text, submit) { this.calls.push(['setText', text, submit]) } }
+  const component = Object.assign({
+    data: { address: 'https://shown.example/', placeholder: '' },
+    selectComponent(selector) { return selector === '#bar' ? bar : null },
+    triggerEvent(name, detail) { events.push([name, detail]) },
+  }, options.methods)
+  return { options, component, events, bar }
+}
+
+test('address bar: Go sends the text as an address, shows it and lowers the keyboard', () => {
+  const t = addressBar()
+  t.component.onSubmit({ detail: { text: ' localhost:8765/index.html ' } })
+  assert.deepStrictEqual(t.events, [['go', { url: 'http://localhost:8765/index.html' }]])
+  assert.deepStrictEqual(t.bar.calls, [['hideKeyboard'], ['setText', 'http://localhost:8765/index.html', false]])
+})
+
+test('address bar: an empty text sends nothing; Cancel puts the address back', () => {
+  const t = addressBar()
+  t.component.onSubmit({ detail: { text: '  ' } })
+  t.component.onSubmit({})
+  assert.deepStrictEqual(t.events, [])
+  assert.deepStrictEqual(t.bar.calls, [])
+  t.component.onCancel()
+  assert.deepStrictEqual(t.bar.calls, [['setText', 'https://shown.example/', false]])
+})
+
+test('address bar: the template is cyl-search-bar with Go and Cancel while editing, and binds what the code handles', () => {
+  const folder = path.join(__dirname, '..', 'src', 'cyl-web-address-bar')
+  const wxml = fs.readFileSync(path.join(folder, 'index.wxml'), 'utf8')
+  const using = JSON.parse(fs.readFileSync(path.join(folder, 'index.json'), 'utf8')).usingComponents
+  assert.strictEqual(using['cyl-search-bar'], 'cyl-search-view-controller-miniprogram/cyl-search-bar/index')
+  assert.match(wxml, /<cyl-search-bar id="bar" value="\{\{address\}\}"/)
+  assert.match(wxml, /return-key-type="go"/)
+  assert.match(wxml, /shows-cancel-button-when-editing="\{\{true\}\}"/)
+  const t = addressBar()
+  ;(wxml.match(/bind:[a-z]+="[A-Za-z]+"/g) || []).forEach((binding) => {
+    const handler = binding.split('"')[1]
+    assert.strictEqual(typeof t.options.methods[handler], 'function', binding)
+  })
+  assert.doesNotMatch(wxml, /<input|<textarea/, 'no text field of its own')
+})

@@ -1,7 +1,7 @@
 {
   "name": "cyl-web-view-controller-miniprogram",
   "version": "0.1.0",
-  "description": "CYLWebViewController for WeChat Mini Program: the cyl-web-view component (a web-view with a queued JSBridge: modules, callbacks, events) and the page-side transport file",
+  "description": "CYLWebViewController for WeChat Mini Program: the cyl-web-view component (a web-view with a queued JSBridge: modules, callbacks, events), the cyl-web-address-bar component (the address field, CYLSearchViewController's cyl-search-bar) and the page-side transport file",
   "license": "MIT",
   "author": "ChenYilong <luohanchenyilong@163.com>",
   "homepage": "https://github.com/ChenYilong/CYLWebViewController/tree/master/CrossPlatform/wechat-miniprogram-cylwebview",
@@ -26,5 +26,17 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.js"
-  }
+  },
+  "peerDependencies": {
+    "cyl-search-view-controller-miniprogram": "*"
+  },
+  "peerDependenciesMeta": {
+    "cyl-search-view-controller-miniprogram": {
+      "optional": true
+    }
+  },
+  "cylSearchViewControllerCommit": "76024bdb9ab8d39a550c64da42cb7bdfe8e8063a",
+  "cylTableViewPlaceHolderCommit": "37c520610a4efc9a493ae977e693a71334447dec",
+  "collectionViewClassifyMenuCommit": "596bf98d4237b51d7d30da409af05ef7022442e5",
+  "cylDeallocBlockExecutorCommit": "91fcc49fd38de8d8219dbeb5bf8a5b8449b6390d"
 }

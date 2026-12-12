@@ -1,0 +1,6 @@
+{
+  "component": true,
+  "usingComponents": {
+    "cyl-search-bar": "cyl-search-view-controller-miniprogram/cyl-search-bar/index"
+  }
+}
