@@ -20,7 +20,7 @@ emulator, where the shared demo page reported `globals`, `syncCall`, `ajaxHookOf
 CollectionViewClassifyMenu `d2fd13be` (commits of unmerged branches): built from the pins alone (`hvigorw assembleHap`) and run again on that emulator with the top bar,
 the `PageLoadFailed` page and the check list in CollectionViewClassifyMenu's default style with Liquid Glass (log "HarmonyOS: top bar and `PageLoadFailed`"). Later again CollectionViewClassifyMenu moved to `da216876`
 (the default Liquid Glass shows rimmed pills on a rimmed board; the example fills the check list with `title` and `replaceTags`): built and the bundled page run on that emulator, 7 checks true (log "HarmonyOS: CollectionViewClassifyMenu `da216876`"). Not run: a phone,
-`scriptRules` narrowed with `proxyPermission` left empty, a change of `src` after the first load.
+`scriptRules` narrowed with `proxyPermission` left empty, a change of `src` after the first load. On 2026-12-13 the example became the example design of [docs/Examples.md](../../docs/Examples.md): a `CYLTabBarController` root from the shared configuration file (Browser, Demos, the plus button with Self-check, Events, About), a second-level address page with Recent and Popular as tag lists, and search on About; `hvigorw assembleHap` for both targets and every page on the emulator (that document, "HarmonyOS example design"). The x86_64 emulator needs the target `emulator` (`-p module=entry@emulator`, HAP `entry/build/default/outputs/emulator/entry-emulator-unsigned.hap`), which leaves out the arm64 library of `@ohos/rive`.
 
 **[CN]** 2026-12-12 已运行：下述单元测试（Node）、`hvigorw assembleHap`，以及在 Mate 70 Pro 模拟器上运行示例，共用演示页面报告
 `globals`、`syncCall`、`ajaxHookOff`、`promptCancelled`、`call`、`failure`、`event` 均为 true（见 docs/CrossPlatform.md 记录）。
@@ -30,7 +30,7 @@ the `PageLoadFailed` page and the check list in CollectionViewClassifyMenu's def
 CollectionViewClassifyMenu `d2fd13be`（均在尚未合并的分支上）：仅凭固定的提交即可构建（`hvigorw assembleHap`），并已在该模拟器上重新运行（顶部进度条、`PageLoadFailed` 页面、
 使用 CollectionViewClassifyMenu 默认样式加液态玻璃的检查列表；见记录「HarmonyOS: top bar and `PageLoadFailed`」）。
 其后 CollectionViewClassifyMenu 改为 `da216876`（默认液态玻璃显示带描边的标签与面板；示例用标题加 `replaceTags` 填充检查列表）：已构建并在该模拟器上运行内置页面，7 项检查为 true。
-未运行：真机、只收窄 `scriptRules` 而 `proxyPermission` 为空、首次加载后修改 `src`。
+未运行：真机、只收窄 `scriptRules` 而 `proxyPermission` 为空、首次加载后修改 `src`。 2026-12-13 示例改为 [docs/Examples.md](../../docs/Examples.md) 的示例设计：由共用配置文件生成的 `CYLTabBarController` 根页面（Browser、Demos、加号按钮即 Self-check、Events、About）、以标签列表显示最近与常用地址的二级地址页、About 页的搜索；两个 target 均已 `hvigorw assembleHap`，各页面均已在模拟器上运行（见该文档「HarmonyOS example design」）。x86_64 模拟器需使用 target `emulator`（`-p module=entry@emulator`，HAP 为 `entry/build/default/outputs/emulator/entry-emulator-unsigned.hap`），它不包含 `@ohos/rive` 的 arm64 库。
 
 ## Use / 用法
 
@@ -176,8 +176,8 @@ CYLDeallocBlockExecutor 的真实注册表运行一次（没有 `vendor/` 时跳
 git-ignored `vendor/`, at the commits written in `oh-package.json5` (by commit, never by version). Then `ohpm install --all` (again after every sync), and
 open this folder in DevEco Studio, or run
 `hvigorw assembleHap`; hvigor refuses paths with spaces or non-ASCII characters. The page reports its checks to the
-`demo` module: `hdc shell hilog | grep CYLWebViewDemo`. A debug build of the example takes two test parameters, `url`
-and `origins` (`entry/src/main/ets/entryability/EntryAbility.ets`): with `node scripts/origin-test-server.js 8765` and
+`demo` module: `hdc shell hilog | grep CYLWebViewDemo`. A debug build of the example takes three test parameters, `url`,
+`origins` and `tab` (`--pi tab 3` starts on the fourth tab; `entry/src/main/ets/entryability/EntryAbility.ets`): with `node scripts/origin-test-server.js 8765` and
 `hdc rport tcp:8765 tcp:8765`, run
 `hdc shell "aa start -a EntryAbility -b com.cyl.webview.harmony --ps url 'http://localhost:8765/frame.html' --ps origins 'http://localhost:8765'"`.
 Cleartext http to `localhost` needed no setting.
@@ -185,5 +185,5 @@ Cleartext http to `localhost` needed no setting.
 **[CN]** HarmonyOS 6.0.1（API 21），最低 5.0.0（API 12），DevEco Studio 6.0。先运行 `sh scripts/sync-sub-repositories.sh`：它把 CYLSearchViewController 的鸿蒙库及其依赖按 `oh-package.json5` 中写明的提交检出到
 git 忽略的 `vendor/`（按提交，不按版本）。然后 `ohpm install --all`，再用 DevEco Studio 打开本目录，或运行
 `hvigorw assembleHap`；hvigor 不接受含空格或非 ASCII 字符的路径。页面把自检结果报告给 `demo` 模块：
-`hdc shell hilog | grep CYLWebViewDemo`。示例的调试版接受两个测试参数 `url` 与 `origins`（见 `entry/src/main/ets/entryability/EntryAbility.ets`）：
+`hdc shell hilog | grep CYLWebViewDemo`。示例的调试版接受三个测试参数 `url`、`origins` 与 `tab`（`--pi tab 3` 从第四个 Tab 启动；见 `entry/src/main/ets/entryability/EntryAbility.ets`）：
 配合 `node scripts/origin-test-server.js 8765` 与 `hdc rport tcp:8765 tcp:8765`，命令见上。访问 `localhost` 的明文 http 无需额外设置。
