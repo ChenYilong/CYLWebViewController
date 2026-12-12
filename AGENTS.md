@@ -88,6 +88,8 @@ table, no other part of this file may contain links.
 - Every platform's example follows one design: a CYLTabBarController root from a configuration file, a Browser tab with a
   CYLSearchBarView, a Demos tab that is a CollectionViewClassifyMenu tag list, a self-check page behind the plus button.
 - The three libraries are taken by commit, never by version; a missing capability goes into the core that owns it. iOS is the Mac session's.
+- The URL address field is CYLSearch's `CYLSearchBarView` (a missing URL style is added in CYLSearch; the core's container may
+  depend on CYLSearch for the default field); the self-check list is a CollectionViewClassifyMenu tag list. Skill: `cyl-example-address-field`.
 - Full rule: at reference of this tag (not required; do not read by default).
 
 ## Finding the document a prompt refers to (tag: `docs-lookup`)

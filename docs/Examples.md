@@ -15,10 +15,10 @@ plus button), `Example-Shared/catalog/cyl_webview_catalog.json` (the demo tags),
 | Screen | Uses | What it shows |
 |:---|:---|:---|
 | Root | CYLTabBarController | Four tabs (Browser, Demos, Events, About) and a raised plus button with its own page (Self-check), built from the configuration file. |
-| Browser | CYLSearchBarView, the web view | The navigation bar holds the whole search bar with the default search button; its text is the address. Tapping it pushes the second-level page (recent and popular addresses as tag lists, CollectionViewClassifyMenu); choosing one loads it in the web view of CYLWebViewController. |
+| Browser | CYLSearchBarView, the web view | The navigation bar holds the whole search bar with the default search button; its text is the address, with the URL field behaviour of rule 11 (URL keyboard, Go, the text follows the page). Tapping it pushes the second-level page (recent and popular addresses as tag lists, CollectionViewClassifyMenu); choosing one loads it in the web view of CYLWebViewController. |
 | Demos | CollectionViewClassifyMenu | The catalog as a tag list: Liquid Glass tags on a gradient page, 3 rows then the tail control, long press shows the subtitle. A tap opens `Example-Shared/web/index.html#<id>` in a pushed web view page that runs that one demo. |
 | Events | CYLTabBarController badge, the web view | `dispatchEvent` from native (a button and the badge count) and the page's `on()` log; the tab badge shows the unread events. |
-| Self-check (plus) | CYLWebViewController | Runs every check of the shared page and shows the pass count (`CYLWebViewDemo` log tag). |
+| Self-check (plus) | CYLWebViewController, CollectionViewClassifyMenu | Runs every check of the shared page; the results are a tag list, one tag per check (rule 14), with the pass count (`CYLWebViewDemo` log tag). |
 | About | CYLSearchBarView | The version, the platform id, the origin rules in force and a search over the catalog titles. |
 
 **[CN]** 四个页面，所有平台一致。数据文件：tab 配置、示例目录（标签）、共用网页，均放在 `Example-Shared/`。
@@ -47,3 +47,17 @@ The mechanism is copied from `CYLSearchViewController/android/merged/settings.gr
 
 TODO (open, owner or Mac): the gradient colours of the page (the Mac session's values, not invented); the iOS rows; the
 SPM products of the three libraries for the iOS demo; the Mini Program tab bar and tag list components, if they do not exist.
+
+## Task: address field and check list (2026-12-12)
+
+> Owner prompt (verbatim): "example tag更新，如下， URL 地址输入框，使用CYLSearch， 如有必要更新CYLSearch 增加URL输入框样式，如有必要，可以在本项目的core层面， 依赖CYLSearch以方便完成默认地址输入框展示，以及后续行为继承。 以满足 URL地址输入框完整需求。 check list复用 CVCM组件，"
+>
+> English: in [instructions/examples.md](instructions/examples.md), rules 10 to 14. The owner also asked to carry the rule out once in this task.
+
+| | 100 | 60 |
+|:---|:---|:---|
+| Rule written (20) | tag file, `AGENTS.md` summary, skill file, this document | tag file |
+| Address field (50) | every item of rule 11 on every non-iOS platform, shown on an emulator; gaps added in CYLSearch and pinned | Android: the field is `CYLSearchBarView`, typing an address and Go loads it, the text follows the page, shown on the emulator |
+| Check list (30) | a tag list on every non-iOS platform, with screenshots | Android: the results as a tag list on the emulator |
+
+Status: rule written (20 of 20). Address field and check list: TODO, see the log in this section.
