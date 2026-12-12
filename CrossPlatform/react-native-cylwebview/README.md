@@ -1,12 +1,11 @@
 # cyl-web-view-controller-react-native
 
 **[EN]** CYLWebViewController for React Native: a Fabric component, `CYLWebView`, that hosts the web view and JSBridge
-engine of the native core, so the pages written for the iOS library run unchanged (`window.CYLJSBridge`, alias
-`window.CYLJSBridge`, event `KKJSBridgeReady`). The core is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge)
+engine of the native core, so the pages written for the iOS library run unchanged (`window.CYLJSBridge`, event `CYLJSBridgeReady`). The core is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge)
 (karosLi, MIT; see `LICENSE`).
 
 **[CN]** CYLWebViewController 的 React Native 版：Fabric 组件 `CYLWebView` 承载原生核心的 WebView 与 JSBridge 引擎，为 iOS 库编写的页面
-无需改动即可运行（`window.CYLJSBridge`，旧别名 `window.KKJSBridge`，事件 `CYLJSBridgeReady`）。核心移植自
+无需改动即可运行（`window.CYLJSBridge`，事件 `CYLJSBridgeReady`）。核心移植自
 [KKJSBridge](https://github.com/karosLi/KKJSBridge)（karosLi，MIT，见 `LICENSE`）。
 
 ## Status / 状态

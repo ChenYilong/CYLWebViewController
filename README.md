@@ -9,6 +9,37 @@
 - **[CN]** iOS 的 WKWebView 工具库：模块化 JSBridge（异步与同步调用）；Ajax / Fetch / 表单 / `sendBeacon` 的 body hook，
   使 `NSURLProtocol` 拦截后请求 body 不丢失；离线资源；WebContent 进程与 App 之间的 Cookie 同步；WebView 复用池。
 
+## ⭐ 首选集成方式：用 Skill 让编码助手集成 / Recommended: integrate with the skill
+
+> **[CN]** 这是**首选**的集成方式，排在 SwiftPM 手动集成之前。Skill 文件：
+> [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md)。
+> **[EN]** This is the **recommended** way to integrate, ahead of the manual SwiftPM steps. Skill file:
+> [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md).
+
+**Claude Code**（在你的工程根目录执行 / run in your project root）:
+
+```bash
+mkdir -p .claude/skills/cyl-integrate-webview
+curl -fsSL https://raw.githubusercontent.com/ChenYilong/CYLWebViewController/master/docs/skills/cyl-integrate-webview/SKILL.md \
+  -o .claude/skills/cyl-integrate-webview/SKILL.md
+```
+
+然后对助手说 / then tell the assistant: “用 cyl-integrate-webview 集成 CYLWebViewController” / "integrate
+CYLWebViewController with cyl-integrate-webview".
+
+**其他助手 / Other assistants**（Codex、Cursor …）：把 `SKILL.md` 的地址或内容贴给它 / paste the address or the content
+of `SKILL.md`.
+
+- **[CN]** Skill 内容：SwiftPM 安装、WebView 复用池、引擎与模块、来源规则、两种 Ajax hook 模式、从 KKJSBridge 迁移，
+  以及与 CYLTabBarController、CollectionViewClassifyMenu、CYLSearchViewController、CYLTableViewPlaceHolder
+  组合使用的写法和检查清单。片段尚未在 Mac 上编译，集成后请自己编译一次。
+- **[EN]** What the skill covers: the SwiftPM install, the web view pool, the engine and a module, the origin rules, the
+  Ajax hook modes, the KKJSBridge migration, composing it with CYLTabBarController, CollectionViewClassifyMenu,
+  CYLSearchViewController and CYLTableViewPlaceHolder, and a checklist. The snippets are not yet compiled on a Mac;
+  build once after integrating.
+- **[CN]** 不用编码助手？见下方 [安装](#安装--installation)。**[EN]** No coding assistant? See
+  [Installation](#安装--installation) below.
+
 **Credit / 致谢**: this library is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge) 1.3.9 by karosLi (MIT,
 see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed. 本库移植自 karosLi 的
 [KKJSBridge](https://github.com/karosLi/KKJSBridge) 1.3.9（MIT），改用 `CYL` 前缀并修复了其未关闭的 issue。
@@ -20,12 +51,13 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
 | [docs/FAQ.md](docs/FAQ.md) | Answers to common questions | 常见问题 |
 | [docs/Enhancements.md](docs/Enhancements.md) | Form submit, cookie and redirect improvements | 表单提交、Cookie、重定向等改进 |
 | [docs/CYLWebViewController-Port.md](docs/CYLWebViewController-Port.md) | Port log and the `KK` to `CYL` name map | 移植记录与改名对照表 |
+| [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md) | The skill for third-party integrators: install, code, use with the sibling projects | 给第三方集成方的 skill：安装、写法、与同系列项目一起使用 |
 
 - **[EN]** The page API is `window.CYLJSBridge` (event `CYLJSBridgeReady`, handler `CYLJSBridgeMessage`, prompt key `CYLJSBridge`,
-  URL key `CYLJSBridge-RequestId`). Pages written for KKJSBridge keep working: `window.KKJSBridge` and the event `KKJSBridgeReady`
-  stay as aliases.
+  URL key `CYLJSBridge-RequestId`). There is one name only: the legacy
+  alias `window.KKJSBridge` and the event `KKJSBridgeReady` were removed, so a page written for KKJSBridge must switch to `CYLJSBridge`.
 - **[CN]** 页面 API 为 `window.CYLJSBridge`（事件 `CYLJSBridgeReady`，消息处理器 `CYLJSBridgeMessage`，prompt 键 `CYLJSBridge`，
-  URL 键 `CYLJSBridge-RequestId`）。为 KKJSBridge 编写的页面无需修改：保留 `window.KKJSBridge` 与事件 `KKJSBridgeReady` 作为别名。
+  URL 键 `CYLJSBridge-RequestId`）。只保留一个名称：旧别名 `window.KKJSBridge` 与事件 `KKJSBridgeReady` 已删除，为 KKJSBridge 编写的页面需改用 `CYLJSBridge`。
 
 ## 支持的功能 / Features
 - JSBridge 相关
@@ -186,6 +218,9 @@ console.log('receive vc title：', res.title);
 
 
 ## 安装 / Installation
+
+[CN] 首选方式是上方的 [Skill 集成](#-首选集成方式用-skill-让编码助手集成--recommended-integrate-with-the-skill)；以下为手动安装。  
+[EN] The recommended way is the [skill](#-首选集成方式用-skill-让编码助手集成--recommended-integrate-with-the-skill) above; below is the manual install.
 
 [CN] 仅支持 Swift Package Manager（iOS 15+，Swift 5.9+）。CocoaPods 已移除。  
 [EN] Swift Package Manager only (iOS 15+, Swift 5.9+). CocoaPods support was removed.

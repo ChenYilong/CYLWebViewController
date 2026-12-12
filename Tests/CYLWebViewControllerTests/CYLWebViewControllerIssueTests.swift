@@ -137,14 +137,15 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         XCTAssertEqual(plain, "https://example.com/api?CYLJSBridge-RequestId=7")
     }
 
-    // MARK: - Rename: window.CYLJSBridge is the same object as window.CYLJSBridge
+    // MARK: - Rename: the page API is window.CYLJSBridge only; the upstream name window.KKJSBridge is gone
 
-    func testCYLJSBridgeAliasExists() {
+    // [EN] The owner removed the legacy alias (2026-12-12): one name, `CYLJSBridge`. [CN] 负责人删除了旧别名（2026-12-12）：只保留 `CYLJSBridge` 一个名称。
+    func testLegacyKKJSBridgeAliasIsGone() {
         let webView = makeWebView()
         _ = CYLJSBridgeEngine.bridge(for: webView)
         loadHTML("<html><body>alias</body></html>", baseURL: "https://example.com/", in: webView, waiter: waiter)
-        let same = evaluate("window.CYLJSBridge === window.CYLJSBridge && typeof window.CYLJSBridge.call === 'function'", in: webView) as? Bool
-        XCTAssertEqual(same, true)
+        let only = evaluate("typeof window.CYLJSBridge.call === 'function' && typeof window.KKJSBridge === 'undefined'", in: webView) as? Bool
+        XCTAssertEqual(only, true)
     }
 
     // MARK: - Upstream PR #72: sendBeacon hook
