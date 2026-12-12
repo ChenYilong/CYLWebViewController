@@ -5,11 +5,11 @@ import { CYLJSBridgeConfig, CYLJSBridgeEngine } from './CYLJSBridgeEngine';
  * [EN] A Web component with its JSBridge engine (iOS: `CYLWebView`). Register modules in `onEngineCreated`; it runs
  *      before the page loads. `src` is loaded when the controller is attached, and again whenever the parent gives
  *      another value. A `window.prompt` of the page that is not a sync call of the bridge gets false from `onPrompt`
- *      (the SDK: "considered as a cancellation"; not checked on a device);
+ *      (the SDK: "considered as a cancellation"; on the emulator the page got null);
  *      for your own prompt dialog use a `Web` component and wire the engine yourself (see `CYLJSBridgeEngine`).
  * [CN] 自带 JSBridge 引擎的 Web 组件（iOS：`CYLWebView`）。在 `onEngineCreated` 中注册模块，它在页面加载之前执行。
  *      `src` 在 controller 绑定时加载，父组件传入新值时再次加载。页面中不属于桥同步调用的 `window.prompt`
- *      在 `onPrompt` 中得到 false（SDK 的说明为“视为取消”，未在设备上验证）；需要自己的 prompt 弹窗时，请使用 `Web` 组件并自行接线引擎（见 `CYLJSBridgeEngine`）。
+ *      在 `onPrompt` 中得到 false（SDK 的说明为“视为取消”，模拟器上页面得到 null）；需要自己的 prompt 弹窗时，请使用 `Web` 组件并自行接线引擎（见 `CYLJSBridgeEngine`）。
  */
 @Component
 export struct CYLWebView {

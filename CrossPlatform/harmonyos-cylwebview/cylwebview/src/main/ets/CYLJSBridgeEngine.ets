@@ -147,10 +147,10 @@ export class CYLJSBridgeEngine {
    *      (`window.KKJSBridge.syncCall`). A sync call from a frame whose URL does not match
    *      `CYLJSBridgeConfig.scriptRules` runs no module: its prompt is cancelled, so the page gets null.
    *      For any other prompt it returns false. The SDK (`web.d.ts`, `onPrompt`) says of false: "the pop-up window
-   *      processing result is considered as a cancellation"; this was not checked on a device.
+   *      processing result is considered as a cancellation"; on the Mate 70 Pro emulator the page got null.
    * [CN] 在 `Web.onPrompt` 中调用并返回其结果。用于应答页面的同步调用。URL 不符合 `CYLJSBridgeConfig.scriptRules` 的 frame
    *      发起的同步调用不会执行任何模块：其 prompt 被取消，页面得到 null。其他 prompt 返回 false；SDK（`web.d.ts` 的 `onPrompt`）
-   *      对 false 的说明是“弹窗的处理结果视为取消”，未在设备上验证。
+   *      对 false 的说明是“弹窗的处理结果视为取消”，在 Mate 70 Pro 模拟器上页面得到 null。
    */
   handlePrompt(event: OnPromptEvent): boolean {
     if (event.message !== SYNC_CALL_PROMPT) {

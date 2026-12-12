@@ -11,13 +11,14 @@ side is the script of the iOS core, so a page written for iOS runs here unchange
 
 ## Status / 状态
 
-**[EN]** Written statically on 2026-12-12. Run: the unit tests below (Node), and `tsc --strict` on the two `.ts` files.
-**Not run: no hvigor build, no device, no emulator.** The `.ets` files (`CYLJSBridgeEngine`, `CYLWebView`, the example)
-have not been compiled; their API names were checked against the SDK's `.d.ts` files (API 21).
+**[EN]** Run on 2026-12-12: the unit tests below (Node), `hvigorw assembleHap`, and the example on the Mate 70 Pro
+emulator, where the shared demo page reported `globals`, `syncCall`, `ajaxHookOff`, `promptCancelled`, `call`,
+`failure` and `event` as true (docs/CrossPlatform.md, log). Not run: a phone, `proxyPermission`, a page of a second
+origin, a change of `src` after the first load.
 
-**[CN]** 2026-12-12 静态编写。已运行：下述单元测试（Node），以及对两个 `.ts` 文件的 `tsc --strict`。
-**未运行：没有 hvigor 构建，没有真机，没有模拟器。** `.ets` 文件（`CYLJSBridgeEngine`、`CYLWebView`、示例）尚未编译；
-其 API 名称已对照 SDK 的 `.d.ts` 文件（API 21）核对。
+**[CN]** 2026-12-12 已运行：下述单元测试（Node）、`hvigorw assembleHap`，以及在 Mate 70 Pro 模拟器上运行示例，共用演示页面报告
+`globals`、`syncCall`、`ajaxHookOff`、`promptCancelled`、`call`、`failure`、`event` 均为 true（见 docs/CrossPlatform.md 记录）。
+未运行：真机、`proxyPermission`、第二个来源的页面、首次加载后修改 `src`。
 
 ## Use / 用法
 
@@ -81,7 +82,7 @@ Pages on the network need `ohos.permission.INTERNET` in the app's `module.json5`
 |:---|:---|:---|
 | `WebviewController.registerJavaScriptProxy` | The object appears in the page at the next load only, and the call throws 17100001 before the controller is attached. `CYLWebView` therefore registers in `onControllerAttached` and loads `src` after it; a later change of `src` loads the new page. | 对象在下一次加载时才出现在页面中，controller 绑定之前调用会抛出 17100001。因此 `CYLWebView` 在 `onControllerAttached` 中注册，随后才加载 `src`；之后 `src` 变化时会加载新页面。 |
 | `WebviewController.registerJavaScriptProxy` | The object is registered into every frame; limiting it needs the `permission` JSON (`proxyPermission`). Not tried. | 对象注册到所有 frame；限制来源需使用 `permission` JSON（`proxyPermission`）。未实测。 |
-| `Web.onPrompt` | For a `window.prompt` that is not a sync call the engine returns false. The SDK (`web.d.ts`) says false means "the pop-up window processing result is considered as a cancellation", so the page should get null without a dialog. Not checked on a device. | 对不属于同步调用的 `window.prompt`，引擎返回 false。SDK（`web.d.ts`）对 false 的说明为“弹窗的处理结果视为取消”，因此页面应不弹窗并得到 null。未在设备上验证。 |
+| `Web.onPrompt` | For a `window.prompt` that is not a sync call the engine returns false. The SDK (`web.d.ts`) says false means "the pop-up window processing result is considered as a cancellation", so the page gets null without a dialog; seen on the Mate 70 Pro emulator (the demo page's `promptCancelled`). | 对不属于同步调用的 `window.prompt`，引擎返回 false。SDK（`web.d.ts`）对 false 的说明为“弹窗的处理结果视为取消”，因此页面不弹窗并得到 null；已在 Mate 70 Pro 模拟器上确认（演示页面的 `promptCancelled`）。 |
 | `Web.javaScriptOnDocumentStart` | Several items run in lexicographic order, not array order; the bridge is one item. Whether it runs in iframes, and whether `CYLJSBridgeNative` already exists when it runs (the script posts `cookie.bridgeReady` at once), is not verified. | 多项按字典序而非数组顺序执行；桥接脚本为单独一项。是否在 iframe 中执行、执行时 `CYLJSBridgeNative` 是否已存在（脚本会立即发送 `cookie.bridgeReady`），均未验证。 |
 | `$rawfile` page | The example loads `resource://rawfile/web/index.html`. The demo page's cookie check passes on its own only for `file:` pages; whether `document.cookie` works on `resource:` is not verified. | 示例加载 `resource://rawfile/web/index.html`。演示页面的 cookie 检查只对 `file:` 页面自动通过；`resource:` 下 `document.cookie` 是否可用未验证。 |
 | not ported | Ajax / Fetch / form body hook, web view pool. Cookie sync is not needed: ArkWeb's cookie store (`webview.WebCookieManager`) is in the app. | 未移植：Ajax / Fetch / 表单 body hook、WebView 复用池。无需 Cookie 同步：ArkWeb 的 Cookie 存储（`webview.WebCookieManager`）就在应用内。 |
