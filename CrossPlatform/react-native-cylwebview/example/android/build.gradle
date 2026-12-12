@@ -1,0 +1,32 @@
+buildscript {
+    ext {
+        buildToolsVersion = "37.0.0"
+        minSdkVersion = 24
+        compileSdkVersion = 37
+        targetSdkVersion = 36
+        ndkVersion = "27.1.12297006"
+        kotlinVersion = "2.2.0"
+    }
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath("com.android.tools.build:gradle")
+        classpath("com.facebook.react:react-native-gradle-plugin")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+    }
+}
+
+apply plugin: "com.facebook.react.rootproject"
+
+// [EN] CYLDeallocBlockExecutor, a dependency of the libraries under CYLSearchViewController, is only on JitPack.
+// [CN] CYLDeallocBlockExecutor 是 CYLSearchViewController 之下各库的依赖，只发布在 JitPack。
+allprojects {
+    repositories {
+        maven {
+            url "https://jitpack.io"
+            content { includeGroup "com.github.ChenYilong"; includeGroup "com.github.ChenYilong.CYLDeallocBlockExecutor" }
+        }
+    }
+}

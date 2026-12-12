@@ -1,0 +1,30 @@
+{
+  "name": "cyl-web-view-controller-miniprogram",
+  "version": "0.1.0",
+  "description": "CYLWebViewController for WeChat Mini Program: the cyl-web-view component (a web-view with a queued JSBridge: modules, callbacks, events) and the page-side transport file",
+  "license": "MIT",
+  "author": "ChenYilong <luohanchenyilong@163.com>",
+  "homepage": "https://github.com/ChenYilong/CYLWebViewController/tree/master/CrossPlatform/wechat-miniprogram-cylwebview",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChenYilong/CYLWebViewController.git",
+    "directory": "CrossPlatform/wechat-miniprogram-cylwebview"
+  },
+  "keywords": [
+    "miniprogram",
+    "web-view",
+    "jsbridge",
+    "CYLWebViewController"
+  ],
+  "miniprogram": "src",
+  "main": "src/index.js",
+  "files": [
+    "src",
+    "h5",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

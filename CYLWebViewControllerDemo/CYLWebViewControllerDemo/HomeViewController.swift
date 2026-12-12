@@ -1,0 +1,76 @@
+//
+//  HomeViewController.swift
+//  CYLWebViewControllerDemo
+//
+//  [EN] The list of demo pages. [CN] 示例页面列表。
+//
+
+import CYLWebViewController
+import UIKit
+
+final class HomeViewController: UITableViewController {
+    private struct Row {
+        let title: String
+        let detail: String
+        let open: (UINavigationController) -> Void
+    }
+
+    /// [EN] How to run the local pages:
+    ///      1. `cd CYLWebViewControllerDemo/Software/Server`
+    ///      2. `node server.js`
+    ///      3. run this app on the simulator of the same Mac.
+    /// [CN] 运行本地页面的步骤：
+    ///      1. `cd CYLWebViewControllerDemo/Software/Server`
+    ///      2. `node server.js`
+    ///      3. 在同一台 Mac 的模拟器上运行本 App。
+    private let rows: [Row] = [
+        Row(title: "JSBridge + Ajax hook", detail: "http://127.0.0.1:50000/index (node server.js)") { navigation in
+            navigation.pushViewController(WebViewController(url: "http://127.0.0.1:50000/index"), animated: true)
+        },
+        Row(title: "Third-party page", detail: "https://www.baidu.com") { navigation in
+            navigation.pushViewController(WebViewController(url: "https://www.baidu.com"), animated: true)
+        },
+        Row(title: "Browser with toolbar", detail: "CYLBrowserViewController (the 2015 example)") { navigation in
+            let browser = CYLBrowserViewController()
+            browser.url = URL(string: "https://github.com/ChenYilong")
+            navigation.pushViewController(browser, animated: true)
+        },
+    ]
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "CYLWebViewController"
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
+
+        // [EN] The offline-package protocol sees every request the web view hands to URLProtocol.
+        //      With the Ajax hook in `.ajaxHook` mode nobody registers the schemes, so the demo does it here.
+        // [CN] 离线包协议可以看到 WebView 交给 URLProtocol 的每个请求。
+        //      Ajax hook 处于 `.ajaxHook` 模式时没有人注册 scheme，因此示例在这里注册。
+        if CYLJSBridgeEngine.ajaxHookMode == .ajaxHook {
+            URLProtocol.cylRegisterScheme("http")
+            URLProtocol.cylRegisterScheme("https")
+        }
+        URLProtocol.registerClass(HtmlURLProtocol.self)
+    }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        rows.count
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
+        var content = cell.defaultContentConfiguration()
+        content.text = rows[indexPath.row].title
+        content.secondaryText = rows[indexPath.row].detail
+        cell.contentConfiguration = content
+        cell.accessoryType = .disclosureIndicator
+        return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        if let navigationController {
+            rows[indexPath.row].open(navigationController)
+        }
+    }
+}

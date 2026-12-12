@@ -1,0 +1,5 @@
+{
+  "usingComponents": {
+    "cyl-web-view": "cyl-web-view-controller-miniprogram/cyl-web-view/index"
+  }
+}

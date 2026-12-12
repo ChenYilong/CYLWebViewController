@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "title": "CYLWebViewController demos",
+  "foldRows": 3,
+  "sections": [
+    {
+      "id": "calls",
+      "title": "Calls",
+      "items": [
+        { "id": "call", "title": "call", "icon": "arrow.up.right", "subtitle": "Page calls a native module and gets the answer in a callback", "page": "web/index.html#call" },
+        { "id": "syncCall", "title": "syncCall", "icon": "bolt", "subtitle": "Page asks and gets the answer before the next line runs", "page": "web/index.html#syncCall" },
+        { "id": "events", "title": "events", "icon": "bell", "subtitle": "Native dispatches an event, the page listens with on()", "page": "web/index.html#events" }
+      ]
+    },
+    {
+      "id": "network",
+      "title": "Network hooks",
+      "items": [
+        { "id": "ajax", "title": "Ajax body", "icon": "network", "subtitle": "XMLHttpRequest and fetch bodies reach the server (iOS hook)", "page": "web/index.html#ajax" },
+        { "id": "form", "title": "FormData", "icon": "doc.text", "subtitle": "A multipart body keeps its text fields and files", "page": "web/index.html#form" },
+        { "id": "cookie", "title": "Cookie", "icon": "circle.hexagongrid", "subtitle": "Cookies set in the page and in the app stay in sync", "page": "web/index.html#cookie" }
+      ]
+    },
+    {
+      "id": "safety",
+      "title": "Failures and origins",
+      "items": [
+        { "id": "failure", "title": "failures", "icon": "exclamationmark.triangle", "subtitle": "moduleNotFound, methodNotFound and failed come back as answers", "page": "web/index.html#failure" },
+        { "id": "origins", "title": "origin rules", "icon": "lock", "subtitle": "Sync calls from a page outside allowedOriginRules are refused", "page": "web/index.html#origins" },
+        { "id": "ready", "title": "bridge ready", "icon": "checkmark.seal", "subtitle": "CYLJSBridgeReady fires once per page", "page": "web/index.html#ready" }
+      ]
+    }
+  ]
+}

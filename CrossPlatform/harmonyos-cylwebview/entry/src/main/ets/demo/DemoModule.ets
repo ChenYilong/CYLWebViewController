@@ -1,0 +1,35 @@
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { CYLJSBridgeData, CYLJSBridgeEngine, CYLJSBridgeMethod, CYLJSBridgeModule, CYLJSBridgeResponseCallback } from 'cyl-web-view-controller';
+
+/**
+ * [EN] The module the shared demo page (Example-Shared/web/index.html) talks to.
+ * [CN] 共用演示页面（Example-Shared/web/index.html）所调用的模块。
+ */
+export class DemoModule implements CYLJSBridgeModule {
+  moduleName: string = 'demo';
+  methods: Map<string, CYLJSBridgeMethod> = new Map<string, CYLJSBridgeMethod>();
+
+  constructor(engine: CYLJSBridgeEngine) {
+    this.methods.set('echo', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null): void => {
+      if (callback !== null) {
+        callback(params);
+      }
+    });
+    this.methods.set('deviceInfo', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null): void => {
+      if (callback !== null) {
+        const info: Record<string, Object> = { 'platform': 'harmonyos', 'model': deviceInfo.productModel, 'sdk': deviceInfo.sdkApiVersion };
+        callback(info);
+      }
+    });
+    this.methods.set('sendEvent', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null): void => {
+      const name = params !== null && typeof params['name'] === 'string' ? params['name'] as string : 'demoEvent';
+      const data: Record<string, Object> = { 'from': 'native' };
+      engine.dispatchEvent(name, data);
+    });
+    // [EN] The page's self-check; read it with `hdc shell hilog | grep CYLWebViewDemo`. [CN] 页面自检结果；用 `hdc shell hilog | grep CYLWebViewDemo` 查看。
+    this.methods.set('report', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null): void => {
+      hilog.info(0x0000, 'CYLWebViewDemo', 'report %{public}s', JSON.stringify(params));
+    });
+  }
+}

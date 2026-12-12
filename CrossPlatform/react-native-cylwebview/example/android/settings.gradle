@@ -1,0 +1,12 @@
+pluginManagement { includeBuild("../node_modules/@react-native/gradle-plugin") }
+plugins { id("com.facebook.react.settings") }
+extensions.configure(com.facebook.react.ReactSettingsExtension){ ex -> ex.autolinkLibrariesFromCommand() }
+rootProject.name = 'cylwebview.example'
+include ':app'
+includeBuild('../node_modules/@react-native/gradle-plugin')
+
+// [EN] The package compiles the Android core's sources, and the core depends on CYLSearchViewController (docs/instructions/examples.md,
+//      rule 13): this builds it from the commits pinned in Example-Android/gradle.properties, as Example-Android does.
+// [CN] 本包直接编译 Android 核心的源码，而核心依赖 CYLSearchViewController（docs/instructions/examples.md 规则 13）：
+//      这里按 Example-Android/gradle.properties 中固定的提交从源码构建它，与 Example-Android 相同。
+apply from: '../../../../Example-Android/cyl-search.settings.gradle.kts'

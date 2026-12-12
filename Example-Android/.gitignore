@@ -1,0 +1,6 @@
+.gradle/
+.cyl-deps/
+build/
+local.properties
+.kotlin/
+*.iml

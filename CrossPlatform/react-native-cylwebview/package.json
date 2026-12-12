@@ -1,0 +1,107 @@
+{
+  "name": "cyl-web-view-controller-react-native",
+  "version": "0.1.0",
+  "description": "CYLWebViewController (a web view with a JSBridge; a port of KKJSBridge) as a React Native Fabric component",
+  "main": "./lib/module/index.js",
+  "types": "./lib/typescript/src/index.d.ts",
+  "exports": {
+    ".": {
+      "react-native-cylwebview-source": "./src/index.tsx",
+      "types": "./lib/typescript/src/index.d.ts",
+      "default": "./lib/module/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "lib",
+    "android",
+    "ios",
+    "react-native.config.js",
+    "!ios/build",
+    "!android/build",
+    "!android/gradle",
+    "!android/gradlew",
+    "!android/gradlew.bat",
+    "!android/local.properties",
+    "!**/__tests__",
+    "!**/__fixtures__",
+    "!**/__mocks__",
+    "!**/.*"
+  ],
+  "scripts": {
+    "example": "yarn workspace react-native-cylwebview-example",
+    "clean": "del-cli android/build example/android/build example/android/app/build lib",
+    "prepare": "bob build",
+    "typecheck": "tsc",
+    "test": "node --test --experimental-strip-types src/__tests__/CYLJSBridgeMessageDispatcher.test.mjs"
+  },
+  "keywords": [
+    "react-native",
+    "android",
+    "webview",
+    "jsbridge"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChenYilong/CYLWebViewController.git"
+  },
+  "author": "ChenYilong <luohanchenyilong@gmail.com> (https://github.com/ChenYilong)",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/ChenYilong/CYLWebViewController/issues"
+  },
+  "homepage": "https://github.com/ChenYilong/CYLWebViewController#readme",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/"
+  },
+  "devDependencies": {
+    "@react-native/babel-preset": "0.88.0",
+    "@types/react": "^19.2.0",
+    "del-cli": "^8.0.1",
+    "react": "19.3.0",
+    "react-native": "0.88.0",
+    "react-native-builder-bob": "^0.44.1",
+    "turbo": "^2.11.10",
+    "typescript": "^6.0.3"
+  },
+  "peerDependencies": {
+    "react": "*",
+    "react-native": "*"
+  },
+  "workspaces": [
+    "example"
+  ],
+  "packageManager": "yarn@4.18.1",
+  "react-native-builder-bob": {
+    "source": "src",
+    "output": "lib",
+    "targets": [
+      [
+        "module",
+        {
+          "esm": true
+        }
+      ],
+      [
+        "typescript",
+        {
+          "project": "tsconfig.build.json"
+        }
+      ]
+    ]
+  },
+  "codegenConfig": {
+    "name": "CylwebviewViewSpec",
+    "type": "all",
+    "jsSrcsDir": "src",
+    "android": {
+      "javaPackageName": "com.cylwebview"
+    }
+  },
+  "create-react-native-library": {
+    "type": "fabric-view",
+    "languages": "kotlin-objc",
+    "version": "0.64.0"
+  }
+}

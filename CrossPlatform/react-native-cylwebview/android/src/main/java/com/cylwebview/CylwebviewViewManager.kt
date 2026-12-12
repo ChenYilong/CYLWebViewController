@@ -1,0 +1,64 @@
+package com.cylwebview
+
+import com.facebook.react.bridge.ReadableArray
+import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.module.annotations.ReactModule
+import com.facebook.react.uimanager.SimpleViewManager
+import com.facebook.react.uimanager.ThemedReactContext
+import com.facebook.react.uimanager.ViewManagerDelegate
+import com.facebook.react.uimanager.annotations.ReactProp
+import com.facebook.react.viewmanagers.CylwebviewViewManagerDelegate
+import com.facebook.react.viewmanagers.CylwebviewViewManagerInterface
+
+@ReactModule(name = CylwebviewViewManager.NAME)
+class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewViewManagerInterface<CylwebviewView> {
+  private val delegate: ViewManagerDelegate<CylwebviewView> = CylwebviewViewManagerDelegate(this)
+
+  override fun getDelegate(): ViewManagerDelegate<CylwebviewView> = delegate
+
+  override fun getName(): String = NAME
+
+  public override fun createViewInstance(context: ThemedReactContext): CylwebviewView = CylwebviewView(context)
+
+  @ReactProp(name = "source")
+  override fun setSource(view: CylwebviewView?, value: ReadableMap?) {
+    view?.applySource(value)
+  }
+
+  @ReactProp(name = "moduleMethods")
+  override fun setModuleMethods(view: CylwebviewView?, value: ReadableArray?) {
+    view?.applyModuleMethods((0 until (value?.size() ?: 0)).map { value?.getString(it).orEmpty() })
+  }
+
+  // [EN] The page loads after all props of the update are applied. [CN] 页面在本次更新的全部属性应用之后加载。
+  override fun onAfterUpdateTransaction(view: CylwebviewView) {
+    super.onAfterUpdateTransaction(view)
+    view.loadSourceIfChanged()
+  }
+
+  override fun loadUrl(view: CylwebviewView?, url: String?) {
+    if (url != null) view?.loadUrl(url)
+  }
+
+  override fun dispatchEvent(view: CylwebviewView?, eventName: String?, data: String?) {
+    if (eventName != null) view?.dispatchEventToPage(eventName, data)
+  }
+
+  override fun respond(view: CylwebviewView?, callbackId: String?, data: String?) {
+    if (callbackId != null) view?.respond(callbackId, data)
+  }
+
+  override fun onDropViewInstance(view: CylwebviewView) {
+    super.onDropViewInstance(view)
+    view.drop()
+  }
+
+  override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> = mutableMapOf(
+    "topBridgeMessage" to mapOf("registrationName" to "onBridgeMessage"),
+    "topBridgeReady" to mapOf("registrationName" to "onBridgeReady"),
+  )
+
+  companion object {
+    const val NAME = "CylwebviewView"
+  }
+}

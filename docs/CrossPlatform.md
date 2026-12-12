@@ -1,0 +1,214 @@
+# Cross-platform support / 全平台支持
+
+Branch: `feat/cross-platform` (from `feat/cylwebview-port`; that branch was merged in again at `74b97cf`, the Swift
+port, on 2026-12-12). Task log (AGENTS.md, tag `task-workflow`).
+
+## Owner prompt (verbatim) / 负责人原话
+
+> 模仿CYLTabBarController项目，创建所有平台支持。
+
+> 请支持鸿蒙os， Android， iOS ， 微信小程序， flutter rn
+
+English: Following the CYLTabBarController project, create support for every platform. Support HarmonyOS, Android, iOS,
+WeChat Mini Program, Flutter and React Native.
+
+## Decisions (owner may overrule) / 决策
+
+1. **[EN]** The layout is CYLTabBarController's: the Android library and demo in `Example-Android/`, the other packages
+   in `CrossPlatform/`, shared demo files in `Example-Shared/`. **[CN]** 目录结构与 CYLTabBarController 相同。
+2. **[EN]** One bridge script. Every platform injects the script the iOS core builds from `TS/src`, with a transport
+   shim before it (`CrossPlatform/bridge-js`), so the wire protocol cannot drift: `window.CYLJSBridge` (alias
+   `window.CYLJSBridge`), the handler `CYLJSBridgeMessage`, the sync-call prompt key `CYLJSBridge`, the event
+   `CYLJSBridgeReady` (decision 7 of the port). `scripts/sync-bridge-js.js` writes the copies from
+   `Sources/CYLWebViewController/Resources/CYLJSBridgeAJAXProtocolHook.js`, the file the iOS core ships; `--check`
+   fails on a stale one, and the workflow `.github/workflows/cross-platform.yml` runs it on every pull request. **[CN]** 只有一份桥接脚本：各平台注入 iOS 核心由 `TS/src` 构建的脚本，前接传输垫片，通信协议不会分叉。
+3. **[EN]** New code uses the `CYL` names the iOS rename (task 3 of the port) will give: `CYLJSBridgeEngine`,
+   `CYLJSBridgeModuleRegister`, `CYLWebView`. **[CN]** 新代码使用 iOS 重命名后的 `CYL` 名称。
+4. **[EN]** Flutter and React Native wrap the native cores, as CYLTabBarController's packages do. Their iOS side waits for
+   the iOS rename and is the Mac session's. **[CN]** Flutter 与 React Native 封装原生核心；其 iOS 部分等 iOS 重命名完成，由 Mac 会话负责。
+5. **[EN]** iOS itself is the port on `feat/cylwebview-port` (pull request 1), not this branch.
+   **[CN]** iOS 本身即 `feat/cylwebview-port` 上的移植（PR 1），不在本分支。
+6. **[EN]** Where the five packages are new code, they agree with each other, also where iOS does otherwise (review of
+   pull request 2): the bridge is ready once per page, and a call that cannot be done is answered (both below).
+   **[CN]** 五个包作为新代码彼此保持一致，即使与 iOS 不同（PR 2 的评审）：桥就绪每个页面一次；无法完成的调用会得到应答（均见下文）。
+
+## Behaviour all five packages share / 五个包的共同行为
+
+**Bridge ready.** `bridgeReadyCallback` (Flutter and React Native: `onBridgeReady`; Mini Program: `bridgeready`) runs
+once per page, with the page's first message, and `isBridgeReady` is false again while the next page loads. The engine
+learns of a new page from `onPageStarted` (Android, and through it Flutter and React Native), `onPageBegin`
+(HarmonyOS) or `bindload` reporting another address (Mini Program); a host with its own client forwards that call.
+**[CN]** 桥就绪：`bridgeReadyCallback`（Flutter 与 React Native 为 `onBridgeReady`，小程序为 `bridgeready`）每个页面执行一次，
+即收到该页面第一条消息时；下一个页面加载期间 `isBridgeReady` 重新为 false。
+
+**Failures.** A page call with a callback that cannot be done is answered, so the page never waits for ever. The data
+of the answer is `{"error": code, "message": text}`:
+
+| `error` | When / 何时 |
+|:---|:---|
+| `moduleNotFound` | no module of that name (also the target of a `methodInvokeMapper` entry) / 没有该名称的模块（包括方法映射的目标） |
+| `methodNotFound` | the module has no such method / 模块没有该方法 |
+| `failed` | the method threw; React Native: also no answer from JavaScript within 30 s / 方法抛出异常；React Native 还包括 JavaScript 30 秒内未应答 |
+
+A method's own answers should therefore not use the key `error` for anything else. A call without a callback gets no
+answer. A sync call that cannot be done returns `null` here (the prompt is cancelled). iOS does the same since `746a4b3`:
+every exit of its dispatcher answers the prompt with `nil`, once, on the main thread (not yet run on a device). Asynchronous calls
+with a callback that cannot be done get no answer on iOS; whether they should is a question for pull request 1. **[CN]** 带回调的页面调用无法完成时也会得到应答，页面不会一直等待；应答数据为
+`{"error": 代码, "message": 文本}`。模块方法自己的应答因此不应把 `error` 键另作他用。不带回调的调用不应答。无法完成的同步调用在这里返回 `null`（prompt 被取消）；iOS 自 `746a4b3` 起相同：其 dispatcher 的每个出口都在主线程上
+以 `nil` 应答 prompt 一次（尚未在设备上运行）。无法完成的带回调异步调用在 iOS 上不应答；是否改为应答由 PR 1 决定。
+
+**Which pages may call native.** The default on every platform is the default of iOS: every frame of every page the
+web view shows can call every registered module. **An app that shows pages it does not own (links from users, ads in
+iframes, third-party sites) must name its origins**, and what that takes differs per platform:
+
+| | Setting / 设置 | What it limits / 限制范围 |
+|:---|:---|:---|
+| Android, Flutter, React Native | `CYLJSBridgeConfig.allowedOriginRules`, with `requiresOriginScoping = true` | script injection, messages and sync calls. On a WebView without `DOCUMENT_START_SCRIPT` and `WEB_MESSAGE_LISTENER` (`isOriginScoped` false) messages cannot be limited: by default a warning is logged and every frame can post; with `requiresOriginScoping` the bridge is not installed there. Sync calls are checked against the rules on every WebView. |
+| HarmonyOS | `CYLJSBridgeConfig.scriptRules` **and** `proxyPermission` | `scriptRules`: script injection and sync calls. `proxyPermission`: `window.CYLJSBridgeNative` (a frame outside it still sees the object; its `postMessage` throws `Jsb Permission Denied`). With only `scriptRules` set, a frame outside the rules still reaches the modules by calling `CYLJSBridgeNative.postMessage` itself (with the permission empty and `scriptRules = ["*"]`, a cross-origin iframe's raw `postMessage` arrived; narrowed `scriptRules` with an empty permission is not run). |
+| Mini Program | the business domains of the Mini Program | which pages the `web-view` may show. The data that reaches the page is untrusted (the package's README, "Trust"). |
+
+**[CN]** 哪些页面可以调用原生：各平台的默认值与 iOS 相同，即 WebView 展示的所有页面的所有 frame 都能调用全部已注册模块。
+**展示非自有页面（用户提供的链接、iframe 中的广告、第三方站点）的 App 必须指定来源**，各平台的做法见上表。
+
+## Features per platform / 各平台功能
+
+The iOS core has five parts. "n/a" means the problem the part solves does not exist on that platform.
+
+| Part | iOS | Android | HarmonyOS | Flutter | React Native | Mini Program |
+|:---|:---|:---|:---|:---|:---|:---|
+| JSBridge: modules, callbacks, events | yes | yes | yes | yes (Android side) | yes (Android side) | written, not run; events to the page and one-way messages from it, see below |
+| Sync call (`syncCall`, through `window.prompt`) | yes | yes | yes (`onPrompt`) | modules registered in Kotlin only: a Dart method answers after `onJsPrompt` must return | modules registered in Kotlin only, same reason | no: `web-view` has no prompt hook; `syncCall` returns null |
+| Script injected before the page's scripts | yes | yes with the two WebView features (`isOriginScoped`), else at page start | yes, `javaScriptOnDocumentStart` | as Android | as Android | no: the page loads the script itself |
+| Bridge limited to chosen origins (default: every frame, see above) | no (every frame) | `allowedOriginRules`, sync calls included; not tried with a second origin | `scriptRules` and `proxyPermission`, both needed; run with two origins | as Android, set per widget | as Android, one process-wide setting | the business domains of the Mini Program |
+| Ajax / Fetch / form body hook | yes | no: `enableAjaxHook` does nothing here (`CYLJSBridgeTail.js`), requests go out as the web view sends them. A native side is a TODO, only needed for offline packages | as Android | as Android | as Android | n/a |
+| Cookie sync | yes | n/a: `CookieManager` is shared with the app | n/a | n/a | n/a | n/a |
+| Web view pool | yes | TODO | TODO | TODO | TODO | n/a |
+| Container (title, progress, back) | example only | `CYLWebViewActivity` | `CYLWebView` component | `CYLWebView` widget | `CYLWebView` component | `cyl-web-view` |
+
+"Yes" means the shared demo page reported it on an emulator (log below). "Not run" means the code is written and has
+not been exercised. iOS for Flutter and React Native is a stub (decision 4).
+
+Mini Program: the `web-view` component delivers the page's `postMessage` only when the user goes back, shares, or the
+component is destroyed, and the Mini Program cannot run script in the page. The package therefore queues the page's
+calls until one of those moments and answers through the hash of `src`, the only channel towards the page (after the
+page's own fragment, which the page file puts back). What that gives in practice is events from the Mini Program to the
+page and one-way messages from the page; a call with a callback completes only on a share and is not something to
+build on. None of this has been run in WeChat; the facts about `web-view` are from memory of the
+WeChat documentation, which could not be fetched.
+
+## Rubric / 评分
+
+| | 100 | 60 |
+|:---|:---|:---|
+| Each of the five non-iOS platforms (15 points each, 75) | library + demo; unit tests pass; the shared demo page (`Example-Shared/web/index.html`) reports all its checks on a device, emulator or DevTools; README | library + demo written, builds, unit tests pass |
+| One protocol (10) | every platform injects the synced iOS script; the conformance test and `--check` pass | the script is shared |
+| Docs (10) | this table has no TODO left; README, `docs/README.md`, AGENTS.md say "every platform"; a CI workflow runs the tests | this document |
+| iOS side of Flutter and React Native (5) | written and run by the Mac session | handed over with what is needed |
+
+## TODO
+
+- [x] Android: demo page on the emulator, all its checks then (the run is older than the change of the cookie check, see the next TODO)
+- [x] HarmonyOS: demo page on the emulator, 4 of 4 (no cookie check on a resource: page)
+- [x] Flutter (Android side): demo page on the emulator, all its checks then (older than the cookie check change)
+- [x] React Native (Android side): demo page on the emulator, all its checks then (older than the cookie check change)
+- [x] Android: the `cookie` check over http (`http://localhost:8765/index.html` from `scripts/origin-test-server.js`): true
+- [x] HarmonyOS: the `cookie` check over http (`http://localhost:8765/index.html`, the test parameter `url`): true
+- [ ] The `cookie` check over http is not run in the Flutter and React Native examples (the same Android library):
+      their examples load only the bundled page
+- [x] Android: a sync call from a cross-origin iframe on an allowed page arrives in `onJsPrompt` with the URL of the iframe and is
+      refused (log below)
+- [x] HarmonyOS: a sync call from a cross-origin iframe on an allowed page arrives in `onPrompt` with the URL of the iframe and
+      is refused (log below)
+- [ ] Default `allowedOriginRules = setOf("*")` (Android) and `scriptRules = ["*"]` (HarmonyOS) are the iOS default: whether they
+      should be narrower is the owner's decision. Android defaults `requiresOriginScoping` to true once origins are named.
+- [x] Android: the origin limit on the emulator, with two origins (log below)
+- [x] HarmonyOS: the origin limit on the emulator, with two origins, `scriptRules` and `proxyPermission` together (log below).
+      Not run: `scriptRules` narrowed with `proxyPermission` empty; a phone
+- [x] HarmonyOS: a `prompt()` that is not a sync call returns null on the emulator (`promptCancelled`)
+- [x] Flutter: text input in the page with `AndroidView` works on the emulator (`textInput`); not tried on a phone
+- [ ] React Native example: the status bar icons are white on the light page (the report line is below the status bar, not
+      under it, as an earlier line of this list said)
+- [ ] WeChat Mini Program: run in DevTools with a real AppID and a business domain (below 60)
+- [ ] Publishing: the Android library is not on Maven, so the Flutter and React Native packages build only inside this repository
+- [ ] README, `docs/README.md`, AGENTS.md (after the Mac session agrees)
+- [x] CI workflow: `.github/workflows/cross-platform.yml` (the copies, the conformance test, the JavaScript unit
+      tests, the Android unit tests). No job builds Flutter, React Native or HarmonyOS yet
+- [ ] iOS side of Flutter and React Native (Mac session)
+
+## Log / 记录
+
+- 2026-12-12: branch created. `CrossPlatform/bridge-js` (shim, tail, conformance test: 8 of 8 pass against the iOS
+  script of `9dc18f5`). Android: `Example-Android/cylwebview` and `app`; `:cylwebview:testDebugUnitTest` 10 tests, 0
+  failed; `:app:assembleDebug` builds (Gradle 8.14.3, JDK 17, Windows).
+- 2026-12-12: the four other packages written (one sub-agent each, then tests re-run here). HarmonyOS: `node --test`
+  21 pass. Flutter: `flutter test` 15 pass, `flutter analyze` clean. React Native: `npm test` 7 pass, `tsc` clean.
+  Mini Program: `npm test` 44 pass. Bridge conformance 8 pass, `sync-bridge-js.js --check` passes. Not done: any
+  native build of these four, any device, emulator or DevTools run (the shared build lock of this PC was held).
+- 2026-12-12, emulator batch. The shared demo page checks globals, cookie, sync call, call with callback, event from
+  native, and reports through the `demo` module.
+  - Android (`CYL_Second_API_37`): `report {"globals":true,"cookie":true,"syncCall":true,"call":true,"event":true}`.
+    Found and fixed: the action bar covered the top of the page (window insets in `CYLWebViewActivity`).
+  - Flutter example, same emulator (`flutter build apk --debug`): the same five true.
+  - React Native example, same emulator (`:app:assembleDebug`, Metro): the same five true.
+  - HarmonyOS (Mate 70 Pro emulator, `hvigorw assembleHap`): `globals`, `syncCall`, `call`, `event` true. The cookie
+    check failed there because a `resource:` page has no cookies; in the three runs above it passed only through the
+    page's exemption for `file:`. The page now skips the check on pages that are not http or https, and HarmonyOS
+    reports 4 of 4. The Android, Flutter and React Native runs were not repeated with the changed page.
+  - Not run: WeChat DevTools; anything on iOS.
+- 2026-12-12, review of pull request 2 (31 threads). `feat/cylwebview-port` (`74b97cf`, the Swift port) merged in; the
+  four copies of the bridge script regenerated from `Sources/CYLWebViewController/Resources`. Changes: origin rules on
+  sync calls (Android, HarmonyOS), `requiresOriginScoping`, failure answers, bridge ready once per page, the Ajax hook
+  switched off outside iOS, the Mini Program hash channel (no replay after a reload, the page fragment kept, read only
+  inside a Mini Program), the workflow `cross-platform.yml`.
+  - Unit tests: conformance 9, Android 18 (12 dispatcher, 6 origin rules), HarmonyOS `node --test` 29, Mini Program 52,
+    React Native 9 and `tsc` clean, Flutter 15 and `flutter analyze` clean. All pass.
+  - Builds: `:app:assembleDebug` (Android), `flutter build apk --debug`, the React Native example, `hvigorw assembleHap`.
+  - Emulators, the shared demo page with its new checks (`failure`: the answer for an unknown method; `ajaxHookOff`;
+    `textInput`: a tap on the page's input, then `adb shell input text`; HarmonyOS `promptCancelled`).
+    Android, Flutter and React Native on `CYL_Second_API_37` (WebView 145.0.7632.218), each:
+    `globals`, `syncCall`, `ajaxHookOff`, `call`, `failure`, `event`, `textInput` true (`cookie` is skipped on `file:`).
+    HarmonyOS (Mate 70 Pro emulator): `globals`, `syncCall`, `ajaxHookOff`, `promptCancelled`, `call`, `failure`,
+    `event` true: a `prompt()` that is not a sync call returned null there.
+  - Not run: the origin limit with a page of a second origin; the injection fallback of an old WebView (the emulator's
+    WebView has both features); a change of `src` on HarmonyOS; text input on a phone; WeChat DevTools; anything on iOS.
+- 2026-12-12, origin and cookie runs on Android (`emulator-5558`, API 37, WebView 145; debug build of `Example-Android/app`,
+  which takes the test extras `url` and `origins`; `scripts/origin-test-server.js` serves `localhost:8765` and
+  `127.0.0.1:8765`, two origins, through `adb reverse`). Each page sends what it sees to the server, so a page without
+  the bridge reports too.
+  - Every origin, `http://localhost:8765/index.html`:
+    `report {"globals":true,"cookie":true,"syncCall":true,"ajaxHookOff":true,"call":true,"failure":true,"event":true}`.
+  - `origins = http://localhost:8765`, page `localhost` with an iframe from `127.0.0.1`: the page has the bridge, its sync
+    call and its call are answered; the iframe has no `CYLJSBridge` and no `CYLJSBridgeNative`, its raw
+    `prompt('CYLJSBridge', …)` returns null, and logcat has `sync call refused`. So the WebView delivers the prompt of a
+    cross-origin iframe, with the iframe's URL.
+  - `origins = http://localhost:8765`, page from `127.0.0.1`: no bridge, the raw sync call returns null, refused in logcat.
+  - `origins = *`, the same page and iframe: both have the bridge and both get answers (the iOS behaviour).
+  - Also: `CYLWebViewActivity.createBridgeConfig()` added (the activity had no way to pass a config). Android unit
+    tests pass. React Native example rebuilt and run: 6 checks true; its status line was never under the status bar.
+  - Not run: the same on HarmonyOS; the Flutter and React Native examples over http.
+- 2026-12-12, origin and cookie runs on HarmonyOS (Mate 70 Pro emulator `127.0.0.1:5555`, API 21; `hvigorw assembleHap`,
+  `entry-default-unsigned.hap`). The example's ability takes the test parameters `url` and `origins` when
+  `applicationInfo.debug` is true (hilog: `debug build, test parameters: …`), started with
+  `aa start -a EntryAbility -b com.cyl.webview.harmony --ps url … --ps origins …`. `origins` sets `scriptRules` and, unless it
+  is `*`, the `proxyPermission` JSON for the same origins. The server is reached through `hdc rport tcp:8765 tcp:8765`
+  (its RESULT lines arrived); cleartext http to `localhost` and `127.0.0.1` needed no setting. The probe page now also
+  posts a raw message to `demo.report` where `CYLJSBridgeNative` exists.
+  - The bundled page, no parameter:
+    `report {"globals":true,"syncCall":true,"ajaxHookOff":true,"promptCancelled":true,"call":true,"failure":true,"event":true}`.
+  - Every origin, `http://localhost:8765/index.html`:
+    `report {"globals":true,"cookie":true,"syncCall":true,"ajaxHookOff":true,"promptCancelled":true,"call":true,"failure":true,"event":true}`.
+  - `origins = http://localhost:8765`, page `localhost` with an iframe from `127.0.0.1`: the page has the bridge, its sync
+    call and its call are answered and its raw message arrives (`report {"rawPost":"top"}`). The iframe:
+    `RESULT {"bridge":false,"nativeObject":true,"syncCall":null,"name":"iframe","origin":"http://127.0.0.1:8765"}`,
+    `RESULT {"rawPost":"threw: Jsb Permission Denied",…}`, and hilog (tag `CYLJSBridge`)
+    `sync call refused: the frame URL is not in scriptRules: http://127.0.0.1:8765/probe.html`; no `report` from it.
+    So ArkWeb delivers the prompt of a cross-origin iframe to `onPrompt`, with the iframe's URL, as Android does.
+  - `origins = http://localhost:8765`, page `http://127.0.0.1:8765/probe.html?name=denied`: the same three lines for
+    `denied` (no bridge, sync call null and refused in hilog, `postMessage` throws); no `bridge ready`.
+  - `origins = *`, the same page and iframe: both have the bridge, both sync calls and calls are answered, both raw
+    messages arrive (`report {"rawPost":"top"}`, `report {"rawPost":"iframe"}`): the iOS behaviour.
+  - Different from Android: a frame outside the limit still sees `window.CYLJSBridgeNative` (`nativeObject` true); the
+    call is what fails. The refused line now names the URL without query and fragment. No defect found in the library.
+  - Unit tests: HarmonyOS `node --test` 29 pass; `sync-bridge-js.js --check` passes.
+  - Not run: `scriptRules` narrowed with `proxyPermission` empty (the example sets both); a release build ignoring the
+    parameters; a phone; the Android runs again with the changed probe page; the Flutter and React Native examples over http.

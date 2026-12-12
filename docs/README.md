@@ -1,0 +1,13 @@
+# CYLWebViewController documents / 文档索引
+
+| Document | [EN] | [CN] |
+|:---|:---|:---|
+| [CYLWebViewController-Port.md](CYLWebViewController-Port.md) | Port of KKJSBridge: task log, decisions, rename map | KKJSBridge 移植：任务记录、决策、改名对照表 |
+| [CI.md](CI.md) | CI workflows, what each job checks, what was verified | CI 工作流、各任务的检查内容与验证情况 |
+| [instructions.md](instructions.md) | Rules for this folder | 本文件夹规则 |
+| [instructions/](instructions/) | Agent rules by tag (index: `AGENTS.md`) | 按标签划分的 Agent 规则（索引：`AGENTS.md`） |
+| [Issues.md](Issues.md) | Upstream issues and pull requests: status, fix, test | 上游 issue 与 PR：状态、修复、测试 |
+| [FAQ.md](FAQ.md) | Answers to upstream questions | 上游问题解答 |
+| [Enhancements.md](Enhancements.md) | Items from the owner's WKWebView notes: status and what was done | 负责人 WKWebView 笔记中的条目：状态与处理 |
+| [Lifecycle.md](Lifecycle.md) | Page load lifecycle: visuals from cylplaceholder through CYLSearch, lifecycles through CYLDealloc, status | 网页加载生命周期：经 CYLSearch 使用 cylplaceholder 的视觉展示、经 CYLDealloc 管理生命周期、状态 |
+| [Examples.md](Examples.md) | One example design for every platform, dependency matrix, status | 所有平台的统一示例设计、依赖矩阵与状态 |

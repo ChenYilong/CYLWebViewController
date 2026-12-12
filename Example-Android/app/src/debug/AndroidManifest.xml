@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [EN] Debug builds only: lets the demo load the test server of scripts/origin-test-server.js over http.
+     [CN] 仅调试版：允许演示应用通过 http 加载 scripts/origin-test-server.js 的测试服务器。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/cyl_debug_network_security" />
+</manifest>

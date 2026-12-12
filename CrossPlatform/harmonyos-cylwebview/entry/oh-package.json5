@@ -1,0 +1,11 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "The example of cylwebview: the shared demo page of CYLWebViewController on HarmonyOS.",
+  "main": "",
+  "author": "ChenYilong",
+  "license": "MIT",
+  "dependencies": {
+    "cyl-web-view-controller": "file:../cylwebview"
+  }
+}

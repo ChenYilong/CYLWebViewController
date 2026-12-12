@@ -1,0 +1,234 @@
+# CYLWebViewController port of KKJSBridge / KKJSBridge 移植任务
+
+Branch: `feat/cylwebview-port`. Task log (AGENTS.md, tag `task-workflow`): every task is written here before it starts,
+and turned into `DONE` with its evidence at the end.
+
+## Context / 背景
+
+- **[EN]** The repository used to hold the 2015 CYLWebViewController demo (Safari-like toolbar, PureLayout). The owner
+  copied in KKJSBridge 1.3.9 (karosLi/KKJSBridge, MIT, upstream HEAD `477e62e`, byte-identical except `README.md`), the
+  old demo now lives in `CYLWebViewControllerExample/`, and the instruction files (`AGENTS.md`, `CLAUDE.md`, `docs/`)
+  were copied from CYLTabBarController. `issues/` holds 22 saved upstream issue pages and a Notion export of the
+  owner's WKWebView talks (`issues/enhancement/`); it stays out of git (personal export, third-party slides).
+- **[CN]** 仓库原为 2015 年的 CYLWebViewController 示例。负责人拷入了 KKJSBridge 1.3.9（MIT），旧示例移到
+  `CYLWebViewControllerExample/`，说明文件从 CYLTabBarController 拷来。`issues/` 不入库。
+
+## Owner prompt (verbatim) / 负责人原话
+
+> 任务1 ， 将从CYLTabBarController copy  过来的docs 以及instructions相关文件（agents claude ）将其改造为CYLWebViewController 专属。 任务2 ， 根据 issues 文件夹， 修复里面所有的issues。 任务3， 根据命名规范， 完成文件名， 方法名的修改。任务4， 更具 the local enhancement issues folder完成里面的待修复部分。以及优化部分。
+
+English: Task 1, turn the docs and instruction files (AGENTS, CLAUDE) copied from CYLTabBarController into
+CYLWebViewController-specific ones. Task 2, fix all issues in the `issues` folder. Task 3, rename files and methods
+by the naming rules. Task 4, implement the to-fix and optimization parts of `issues/enhancement`.
+
+## Decisions (owner may overrule) / 决策
+
+1. Work on `feat/cylwebview-port`, never on `master`; one pull request.
+2. Baseline commit = upstream code unchanged + upstream `LICENSE` (MIT, Copyright (c) 2019 Karosli) kept verbatim.
+3. Tab-bar documents copied into `docs/` (202 MB with images) are not committed; they stay in CYLTabBarController.
+4. ~~The core stays Objective-C (surgical port); no Swift rewrite was asked for.~~ Overruled by the owner on
+   2026-12-12: see task 5 (all Objective-C becomes Swift) and task 6 (Swift Package Manager replaces CocoaPods).
+5. Renaming `KK` to `CYL` keeps the old JS global `window.KKJSBridge` as an alias so existing H5 pages keep working.
+6. The iOS deployment target is raised from 8.0 to 15.0: current Xcode cannot build below it.
+7. ~~Wire strings stay unchanged.~~ Overruled by the owner on 2026-12-12: the wire strings follow the `CYL` prefix too
+   (`CYLJSBridgeMessage` handler, `window.prompt` key `CYLJSBridge`, `CYLJSBridge-RequestId`, `window.CYLJSBridge`,
+   `window.CYLJSBridgeConfig`, `window._CYLJSBridgeXHR`, event `CYLJSBridgeReady`). Only `window.KKJSBridge` and the event
+   `KKJSBridgeReady` stay, as aliases for pages written for the upstream library.
+8. Private-API Cookie Hook ideas from `issues/enhancement` ship opt-in, off by default.
+
+## Rubric / 评分
+
+| Task | 100 | 60 |
+|:---|:---|:---|
+| 1 docs + instructions | AGENTS/CLAUDE/instructions describe this library only; every path they name exists; no tab-bar terms left | AGENTS/CLAUDE rewritten; tab-bar docs removed |
+| 2 issues | every one of 22 issues has a row: fixed with a test, or answered in FAQ, or not reproducible with reason | every real defect (#65 #75 #81 #87 #79 #67 #71) fixed or documented |
+| 3 naming | no `KK` prefix in file, class, method names; builds; JS global aliased | core classes and files renamed; builds |
+| 4 enhancement | each to-fix item implemented or recorded as out of scope with reason | form-submit body loss + cookie notes handled |
+
+## TODO
+
+- [x] Task 1 DONE (score 100): `AGENTS.md`, `docs/instructions.md`, `docs/README.md`, `CHANGELOG.md` and the tag files
+  rewritten for this library; 9 tab-bar tag files and every tab-bar document / image removed (all were byte-identical
+  copies of `CYLTabBarController/docs` and `CYLTabBarController/assets`, checked with `diff -rq` and `cmp`).
+  `docs/Issues.md`, `docs/FAQ.md`, `docs/Enhancements.md` and the README exist since tasks 2 to 4. Re-checked on
+  2026-12-12 after the Swift port: every repository path named in `AGENTS.md` and `docs/instructions*` exists (two
+  stale ones fixed: `TS/test/`, `package.json`).
+- [x] Task 2 DONE (score 100; Evidence 2026-12-12: `xcodebuild test`, scheme `CYLWebViewController-Unit-Tests`, iPhone 17 Pro simulator, 13 tests, 0 failures. End to end, same day: `Tests/CYLWebViewControllerEndToEndTests.m` runs a local HTTP server; 17 tests, 0 failures: requests pass through `NSURLProtocol` on the iOS 26 runtime (#87), the POST body arrives, 302 goes back to the web view with its cookie saved (#66, #71), 307 keeps the body): 9 code fixes (#64 #65 #66 #75 #78 #81 #87, plus
+  #71 / #79 hardening), upstream PR #72 ported, 3 more defects; every issue has a row in `docs/Issues.md`; answers in
+  `docs/FAQ.md`; tests in `Tests/CYLWebViewControllerIssueTests.m`. TypeScript toolchain pinned (TypeScript 4.9,
+  rollup 2.79, plugin-typescript 8.5; the 2020 versions no longer build), `TS/dist` and `JS/` rebuilt from `TS/src`.
+- [x] Task 3 DONE (score 100): `scripts/rename-kk-to-cyl.py` (re-runnable) renamed 79 paths; no `KK` identifier is left in the sources (the
+  wire strings in the rename map stay); the tests passed after the rename; the demo app builds since its Swift
+  rewrite (the Objective-C demo could not build: AFNetworking 4 does not compile with Xcode 27).
+- [x] Task 4 DONE (score 100; the test batch above passed; the 307 item is verified by `testRedirect307KeepsTheBody`): every item of `issues/enhancement` has a row in
+  `docs/Enhancements.md`; two code changes (submit-event form hook, opt-in cookie deletion sync) with tests.
+- [x] Task 5 DONE for iOS (score 100, 2026-12-12): the core (31 Swift files, `Sources/CYLWebViewController/`), the
+  tests (`Tests/CYLWebViewControllerTests/`), the demo and the 2015 example (now `CYLBrowserViewController` in the
+  demo) are Swift; no `.m` / `.h` is left. Evidence:
+  - 20 tests, 0 failures on the iPhone 17 Pro simulator (iOS 26.5), head `e149180`; the end-to-end tests 5 times in a
+    row. They cover both Ajax modes (`.protocolHook`, `.ajaxHook`), a multipart `FormData` body, 302 / 307 redirects,
+    a Swift module called from JavaScript, and the sync call through `window.prompt`.
+  - The demo app builds without warnings and was run on the simulator with its local server (`node server.js`): the
+    pooled web view loads the JSBridge page, and the app log shows `bridgeReady`, the custom event and a cookie call.
+    ![Swift demo, JSBridge page, iOS 26.5 simulator (iPhone 17 Pro), Xcode 27.2, commit e149180, 2026-12-12](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/ios-26.5-iphone-17-pro-simulator-demo-jsbridge-page-e149180-20261212.png)
+  - Objective-C names: the 82 method selectors, the properties and the type names of the old headers (commit
+    `b59c67a`) were compared with the generated `CYLWebViewController-Swift.h`; none is missing. Exceptions an
+    Objective-C caller can notice: `CYLJSBridgeMessage.module` is exported as `module_` (getter `module`, setter
+    `setModule:` unchanged, dot syntax changes); `+fixRequest:` returns a new request instead of changing the
+    argument in place; the `CYLJSBridgeXMLHttpRequestStatus` enum (five cases, all 200) is gone; the two
+    `appendPartWithFileURL:…error:` methods keep their selectors; some parameters accept nil where the old headers
+    did not say so. No Objective-C caller is compiled in this repository.
+- [x] Task 5, Android DONE (score 100, 2026-12-12): "Android用kotlin" is read as a language rule and is recorded in
+  `docs/instructions/code.md` ("Android code is Kotlin"). Reasons: the owner's message is about language choice
+  ("选型"), its only conversion verb applies to the existing Objective-C ("现有的所有objc"), and this repository has no
+  Android code to convert. No Android library was created. Decided without asking (advisor review, 2026-12-12); the
+  owner can overrule it with "创建 Android Kotlin 库".
+- [x] Task 6 DONE (score 100, 2026-12-12): `Package.swift` (one target, iOS 15, the two JS files as resources); the
+  package builds and its tests run with `xcodebuild test -scheme CYLWebViewController`; the demo project uses the
+  local package; podspec, Podfile and the upload scripts are removed; README install section rewritten.
+- [x] Task 7 DONE (score 100, added 2026-12-12). Owner prompt (verbatim): "创建 https://github.com/ChenYilong/ChenYilong/CYLWebViewController/docs/assets 附件存这里。 微微调整 instructions中相关的附件描述， 指向该文件夹". [EN] Create the folder
+  `CYLWebViewController/docs/assets` in the image repository `ChenYilong/ChenYilong`, store attachments there, and
+  adjust the attachment lines of the instruction files to point at it. Rubric: 100 = folder exists on `master` of the
+  image repository and every attachment line (`AGENTS.md`, `docs/instructions.md`, `documentation.md`, `git.md`)
+  names it; 60 = folder exists. Done: image repository commit `b20bd22` (folder with a `README.md`), four files
+  updated. Not part of this task: the six demo `.gif` files in the repository root stay where they are.
+- [ ] Task 8 (score 90, added 2026-12-12). Owner prompt (verbatim): "修改KKJSBridge 符合本项目命名规范，并创建匹配的spm库。在example中引入spm 导入库". [EN] Rename KKJSBridge to this project's naming rules, create the matching
+  Swift package library, and make the example import it through Swift Package Manager. Rubric: 100 = no `KK` name is
+  left except credits and the two documented aliases, `Package.swift` declares the `CYLWebViewController` library,
+  the demo links that product through a local package reference, and the macOS `spm` and `demo` CI jobs pass at the
+  branch head; 60 = the code is in place. Found already done, so nothing new was written: the rename is in commit
+  `fe51396` (wire names included) plus task 3; the library is task 6; the demo has `XCLocalSwiftPackageReference ".."`,
+  the product in its Frameworks phase, and `import CYLWebViewController` in four files. A search found no other `KK`
+  names. The `spm` and `demo` jobs passed at `51b9a08`. TODO (−10): a green `spm` / `demo` run at the branch head.
+  Kept on purpose (decision 7): the alias `window.KKJSBridge` and the event `KKJSBridgeReady`; the owner can ask to
+  remove them, which breaks pages written for the upstream library.
+- [ ] Task 9 (score 80, added 2026-12-12). Owner prompt (verbatim): "Continue processing the review information in all
+  pending pull requests, fix the code, complete the reviews, and respond to comments." [CN] 继续处理所有待处理 PR
+  中的评审信息，修复代码，完成评审并回复评论。Rubric: 100 = every open review thread of PR 1 and PR 2 has an answer,
+  the code fixes are on this branch with tests, PR 3 has a review of its new commits, and the macOS `spm`, `unit-tests`
+  and `demo` jobs pass at the branch head; 60 = the fixes are pushed and every thread is answered. Done: fixes in
+  `301012a` and `f3d536a`, the issue 75 test waits for the asynchronous cookie answer in `662257a`; 119 replies on
+  PR 1 (fixed / partly / open / owner), 50 on PR 2, a COMMENT review on PR 3 (IPv6 origin rules, the cookie getter's
+  child-domain and frame checks, `max-age` deletion of dot domains, the test helper's expectations). macOS run at
+  `33a8943`: the SwiftPM build and the demo pass; unit tests went from 5 failures (baseline `a3aa41e`) to 2, and the
+  redirect, issue 75 and new sync-null tests pass. TODO (−20): `testXHRPostIsSentByNativeCode` (the page does not load
+  in `.ajaxHook` mode) and `testFormDataBodyReachesTheServerAsMultipart` (`window.cylResult` times out) still fail,
+  both since the baseline, and need a Mac; the PR 1 replies were corrected; the 20 PR 1 threads answered "open" (shared URL session,
+  localised panel titles, `sendBeacon` before `pagehide`, test isolation); owner decisions: revoke the Qiniu keys,
+  `BinaryCookieReader.py`, the task 5 Android record, the `"*"` origin default.
+- [ ] Task 10 TODO (numbered 8 on `feat/cylwebview-port`, renumbered at the merge of the three branches; score 95: #70 video playback not observed, see point 4; added 2026-12-12). Owner prompt (verbatim): "fix todo", with the pasted TODO list of the previous
+  reply (Objective-C callers; demo rows; weak proxy sink; live sites and CI; gif files). [EN] Fix every item of that
+  list. Context: tasks 1 to 7 are done on `feat/cylwebview-port` (PR #1); the list is what was left unverified.
+  Rubric, 20 points each (100 = all five, 60 = three):
+  1. an Objective-C caller compiles against the package and its test passes;
+  2. the third-party page row and the browser screen of the demo are opened on the simulator, with screenshots;
+  3. the weak proxy's message sink has a test;
+  4. the live sites named in upstream issues are retested (result recorded per site), and a GitHub workflow runs the
+     package tests;
+  5. the six `.gif` files live in the image repository and the README links them there; `webViewDemo.gif` shows no
+     local change.
+  Done (2026-12-12, commits `0e31aa8` and `94e38c2`; 25 tests pass on the iOS 26.5 simulator, 24 Swift +
+  1 Objective-C):
+  1. `Tests/CYLWebViewControllerObjCTests/CYLWebViewControllerObjCCallerTests.m` (test target
+     `CYLWebViewControllerObjCTests`, the one Objective-C file of the repository: it exists to prove the old names
+     still compile from Objective-C) passes.
+  2. Both rows opened by tapping them: third-party page ([screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/ios-26.5-iphone-17-pro-simulator-demo-row-tap-third-party-page-0e31aa8-20261212.png)),
+     browser screen ([screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/ios-26.5-iphone-17-pro-simulator-demo-row-tap-browser-screen-0e31aa8-20261212.png)); also by launch argument
+     (`-CYLDemoOpenURL <url>`, new `-CYLDemoOpenBrowser <url>`).
+  3. `testWeakProxySwallowsMessagesAfterItsTargetIsReleased` passes.
+  4. Live sites: rows 83, 82 and 70 of [Issues.md](Issues.md). #83 opens. #82 reproduced and fixed (a `Uint8Array`
+     request body was sent as text; three tests). #70: the three Baidu pages open; a playing video was not observed
+     (TODO: needs a Baidu page whose video plays in a mobile web view without the app).
+     Workflow: `.github/workflows/ios.yml` (package tests and demo build, runner `vars.MACOS_RUNNER` or `macos-26`);
+     first run green on `a9f91ea` (2026-12-12, 18 minutes, 13 of them the package tests):
+     [run 48952055426](https://github.com/ChenYilong/CYLWebViewController/actions/runs/48952055426).
+  5. Image repository commit `a9a1d92` (`legacy-kkjsbridge-*.gif`); README links the raw URLs; the six files are
+     removed here.
+  Found on the way: on a cold simulator of a loaded Mac the first WebKit launch took about 2 minutes and failed the
+  first test, and in later runs (also on the GitHub runner) the first page load hung for the whole wait while later
+  web views loaded in under a second; `CYLWebKitWarmUp` in the test helpers starts WebKit once per run and retries
+  with a new web view every 20 seconds (cold simulator: 30 seconds for all tests instead of 10 minutes). The hang
+  happens in a plain `WKWebView` before any library code runs. `npm run build` built only one of
+  the two JavaScript files; it builds both now.
+- [ ] Task 11 TODO (added 2026-12-12). Owner prompt (verbatim): "合并三个分支到master". [EN] Merge the three branches
+  into `master`: `feat/cylwebview-port` (PR 1), `feat/cross-platform` (PR 2) and `claude/inspiring-heisenberg-jch9mw`
+  (PR 3). Rubric: 100 = one merged head holds all three, the package tests, the demo build and the bundle check pass
+  locally, both workflows are green on that head, `master` points at it and the three pull requests show as merged;
+  60 = the merged head is pushed and tested locally. Conflicts (7) and how they were resolved: `ios.yml` and the test
+  helpers from PR 3; the page loads of the end-to-end tests through `loadPage`; the generated bridge copies built again
+  from `TS/src`; [Issues.md](Issues.md) rows 83 and 82 from PR 1 with the `CYL` names of PR 3; both task lists kept
+  here (PR 1's task 8 is task 10 now). Not squashed: two of the branches belong to other sessions and already hold
+  each other's commits.
+
+## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
+
+Owner prompts (verbatim) / 负责人原话:
+
+> 变成语言， 选择上， 参考 CYLTabBarController 的选型， 将本项目现有的所有objc全部修改为Swift。 Android用kotlin ，
+
+> iOS端上 移除 cocoapods 改为spm
+
+English: (5) For the programming languages, follow CYLTabBarController's choices: change all existing Objective-C of
+this project to Swift; Android uses Kotlin. (6) On iOS remove CocoaPods and use Swift Package Manager.
+
+Order: after tasks 2 to 4 (tasks run in the owner's order). Context: the core is about 5,500 lines of Objective-C in
+`CYLJSBridge/CYLJSBridge` (after the rename), the demo and `CYLWebViewControllerExample/` are Objective-C too, the pod
+has three subspecs (`Core`, `AjaxHook`, `AjaxProtocolHook`) chosen by a preprocessor macro, and the tests run through a
+CocoaPods test spec. There is no Android code in this repository yet.
+
+| Task | 100 | 60 |
+|:---|:---|:---|
+| 5 Swift (iOS) | no `.m` / `.h` left in the core, demo and example; Objective-C names kept (`@objc`); all tests pass; the demo runs | the core is Swift and its tests pass |
+| 5 Kotlin (Android) | the language rule is recorded (a Kotlin library is a new task if the owner asks for one) | the language rule is recorded |
+| 6 SPM | `Package.swift` builds and tests with `swift build` / `xcodebuild`; the demo uses the local package; podspec, Podfile and the upload scripts removed; README install section rewritten | `Package.swift` builds the core and the tests run through it |
+
+Decisions taken (2026-12-12):
+
+- Tasks 5 and 6 land together: a SwiftPM target cannot mix Objective-C and Swift, so the port went straight into the
+  package and the Objective-C sources were removed once the Swift tests passed.
+- The two Ajax variants are one runtime switch, `CYLJSBridgeEngine.ajaxHookMode` (`.protocolHook` by default).
+- No Objective-C target is kept: `NSProxy` / `forwardInvocation:` became `responds(to:)` + `forwardingTarget(for:)`
+  (a message sent after the proxy's target is released goes to `CYLJSBridgeMessageSink`, which answers nil);
+  `+initialize` became a `static let`; `objc_msgSend` casts became IMP calls.
+- Found by the Swift tests and fixed (FIX: issue #66): after reporting a 301 / 302 / 303 redirect to the client the
+  protocol no longer sends `didFailWithError`. WebKit handles the two reports in different processes and the failure
+  could overtake the redirect, which then was never followed (8 of 8 runs failed without an app host; 24 of 24 pass
+  after the change). The Objective-C version had the same order and passed only by timing. Every later callback of
+  the cancelled task (response, data, completion) is dropped too.
+- `WKProcessPool` sharing is removed (deprecated, no effect since iOS 15, the minimum system).
+- The 2015 example uses `CYLWebView` instead of `UIWebView`, anchors instead of the vendored PureLayout, and SF
+  Symbols instead of the hand-drawn buttons.
+- `TS/` moved to the repository root; `npm run build` copies the two files into the package resources.
+
+Open points recorded before the tasks started (kept for history):
+
+- "Android uses Kotlin": this repository has no Android code. Reading: an Android version of the library is to be
+  written in Kotlin (as CYLTabBarController has one), not only a language rule for later. (Superseded on 2026-12-12:
+  read as a language rule, see "Task 5, Android" above.)
+- The two Ajax variants are picked by a macro today; Swift has no preprocessor macros across package boundaries, so
+  they become two library products (or a runtime option).
+- `+load`-time swizzling and `NSProxy` subclasses have no Swift form; CYLTabBarController keeps such pieces in a small
+  Objective-C target with the reason written down.
+
+## Rename map (task 3) / 改名对照表
+
+| Before | After | Scope |
+|:---|:---|:---|
+| `KKJSBridge…` (classes, protocols, functions, constants, files, folders) | `CYLJSBridge…` | Objective-C, project files, podspec, JS file names |
+| `KKWebView…` | `CYLWebView…` | same |
+| `KKJSBridgeDemo` | `CYLWebViewControllerDemo` | demo project and folder |
+| `KKAjaxHook`, `KKAjaxProtocolHook` (preprocessor macros) | `CYLAjaxHook`, `CYLAjaxProtocolHook` | podspec and sources |
+| `KKJS_LOCK`, `KKJS_UNLOCK`, `KKJS_SAFE_DISPATCH_ASYNC_MAIN` | `CYLJS_…` | macros |
+| `kk_engine` | `cyl_engine` | category property |
+| `holderObject`, `reusedTimes`, `invalid` (category properties on `WKWebView`) | `cyl_holderObject`, `cyl_reusedTimes`, `cyl_invalid` | category properties |
+| `_clearBackForwardList`, `handleSyncCallWithPrompt:…`, `configCustomUAWithType:…`, `safeClearAllCacheIncludeiOS8:` | `cyl_clearBackForwardList`, `cyl_handleSyncCallWithPrompt:…`, `cyl_configCustomUAWithType:…`, `cyl_safeClearAllCacheIncludeiOS8:` | category methods |
+| `+KKJSBridgeRegisterScheme:`, `+KKJSBridgeUnregisterScheme:` | `+cyl_registerScheme:`, `+cyl_unregisterScheme:` | category methods on `NSURLProtocol` |
+| pod `KKJSBridge` | pod `CYLWebViewController` | podspec |
+
+Not renamed, on purpose / 有意保留:
+
+- `window.KKJSBridge` and the event `KKJSBridgeReady`: aliases for pages written for the upstream library (decision 7).
+  Everything else, including the wire strings and the identifiers inside `TS/src`, now carries the `CYL` prefix.
+- `componentViewWillLeavePool` / `componentViewWillEnterPool`: protocol methods that subclasses override.
+- `CYLWebViewControllerExample/` (the 2015 demo: `BackArrowButton`, `CustomButton`, PureLayout) is renamed with the
+  Swift rewrite of task 5, not twice.

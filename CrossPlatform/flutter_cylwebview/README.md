@@ -1,0 +1,126 @@
+# cyl_web_view_controller (folder `flutter_cylwebview`)
+
+**[EN]** CYLWebViewController as a Flutter widget: a web view with the JSBridge of the native libraries. The page uses
+the same script as on iOS and Android (`window.CYLJSBridge`, legacy alias `window.KKJSBridge`), so one page runs everywhere.
+The bridge is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge) (MIT, see LICENSE).
+
+**[CN]** CYLWebViewController 的 Flutter 组件：带原生库 JSBridge 的 WebView。页面使用与 iOS、Android 相同的脚本
+（`window.CYLJSBridge`，旧别名 `window.KKJSBridge`），同一个页面可在各平台运行。桥移植自
+[KKJSBridge](https://github.com/karosLi/KKJSBridge)（MIT，见 LICENSE）。
+
+## Status / 状态
+
+| | |
+|:---|:---|
+| Android | **[EN]** written; the Dart side is unit-tested, the Kotlin side and the example have not been built or run yet. **[CN]** 已编写；Dart 侧有单元测试，Kotlin 侧与示例尚未构建、运行。 |
+| iOS | **[EN]** TODO: `ios/` has a plugin class that registers nothing; the widget shows a text. Written by the Mac session after the iOS rename (docs/CrossPlatform.md, decision 4). **[CN]** TODO：`ios/` 中的插件类不注册任何内容，组件只显示一段文字。iOS 重命名后由 Mac 会话编写（docs/CrossPlatform.md 决策 4）。 |
+
+## Use / 用法
+
+```dart
+import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
+
+final controller = CYLWebViewController();
+controller.registerModule(CYLJSBridgeModule(name: 'user', methods: {
+  // window.CYLJSBridge.call('user', 'profile', {id: 1}, function (data) { ... })
+  'profile': (params) async => {'id': params?['id'], 'name': 'Ada'},
+}));
+controller.onBridgeReady = () => controller.dispatchEvent('login', {'ok': true}); // window.CYLJSBridge.on('login', ...)
+controller.loadUrl('https://example.com/');
+
+// in build():
+CYLWebView(controller: controller)
+```
+
+**[EN]**
+
+- A method gets the `data` object of the call and returns the answer (a map, or null for an answer without data). It
+  may be `async`. When it throws, or the module has no such method, a page call with a callback is answered with
+  `{"error": "failed" | "methodNotFound", "message": text}` (docs/CrossPlatform.md, "Failures").
+- A module the host registered in Kotlin under the same name keeps its methods; they win over the Dart ones.
+- `methodInvokeMapper` sends a method to another module (`{'old': 'other.new'}`), one level, as on iOS and Android. The
+  native dispatcher applies it, so the other module may be a Dart or a native one.
+- `CYLWebView(allowedOriginRules: {'https://example.com'})` limits the bridge to those origins
+  (`CYLJSBridgeConfig.allowedOriginRules` of the Android library, with the same condition: `isOriginScoped`).
+- Calls on the controller before the native view exists are kept and sent when it does: the modules first, then the
+  last `loadUrl`. Events sent without a native view are dropped.
+
+**[CN]**
+
+- 方法收到调用中的 `data` 对象，返回值即应答（map；返回 null 表示无数据的应答）。可以是 `async`。方法抛出异常或模块没有该方法时，带回调的页面调用会收到
+  `{"error": "failed" | "methodNotFound", "message": 文本}`（docs/CrossPlatform.md「失败」）。
+- 宿主在 Kotlin 中以同名注册的模块保留其方法，且优先于 Dart 方法。
+- `methodInvokeMapper` 把方法映射到其他模块（`{'old': 'other.new'}`），只映射一层，与 iOS、Android 相同。映射由原生分发器执行，
+  所以目标模块可以是 Dart 模块，也可以是原生模块。
+- `CYLWebView(allowedOriginRules: {'https://example.com'})` 把桥限制在这些来源
+  （Android 库的 `CYLJSBridgeConfig.allowedOriginRules`，生效条件相同：`isOriginScoped`）。
+- 原生视图创建之前对 controller 的调用会被保留，创建后发送：先模块，后最近一次 `loadUrl`。没有原生视图时发送的事件会被丢弃。
+
+## Sync calls need a native module / 同步调用需要原生模块
+
+**[EN]** `window.CYLJSBridge.syncCall` arrives as `window.prompt("CYLJSBridge", json)`. The Android library answers it
+inside the call: `CYLJSBridgeEngine.handleJsPrompt` calls `JsPromptResult.confirm` with what the module has answered by
+then. A Dart method is reached with `MethodChannel.invokeMethod`, whose answer arrives later. So a Dart module cannot
+answer a sync call: its method is not run and the page gets `null`. (`JsPromptResult.confirm` may be called later, so a
+change in the library could lift this limit; the page would stay blocked until Dart answers.) Register the module (or only its sync methods, with a mapper for the rest, as the example does) in the host
+app's Kotlin, before the widget is created:
+
+**[CN]** `window.CYLJSBridge.syncCall` 以 `window.prompt("CYLJSBridge", json)` 的形式到达。Android 库在该调用之内应答：
+`CYLJSBridgeEngine.handleJsPrompt` 用模块此时已给出的应答调用 `JsPromptResult.confirm`。调用 Dart 方法要经过
+`MethodChannel.invokeMethod`，其应答稍后才到。所以 Dart 模块无法应答同步调用：方法不会执行，页面得到 `null`。
+（`JsPromptResult.confirm` 可以稍后调用，所以修改库可以解除这一限制；在 Dart 应答之前页面会一直阻塞。）请在宿主 App 的 Kotlin 中、
+组件创建之前注册模块（或只注册其中的同步方法，其余用方法映射，示例即如此）：
+
+```kotlin
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        // com.cyl.webview.flutter_cylwebview.CYLFlutterWebViewPlugin
+        CYLFlutterWebViewPlugin.registerNativeModule("demo") { engine -> DemoModule(engine) } // a com.cyl.webview.CYLJSBridgeModule
+        super.configureFlutterEngine(flutterEngine)
+    }
+}
+```
+
+## Limits / 限制
+
+**[EN]**
+
+- Android build: the plugin compiles `Example-Android/cylwebview` of this repository (`android/build.gradle.kts`). The
+  library is not on Maven yet, so the plugin builds only inside the repository or with `-PcylAndroidRoot=<Example-Android>`.
+- Native modules are registered for the whole process (every `CYLWebView` of every Flutter engine).
+- No Ajax hook, Cookie sync, web view pool or container page (docs/CrossPlatform.md). `CYLWebViewActivity` of the
+  Android library is compiled but not declared in the plugin's manifest.
+- The demo page is loaded as an Android asset (`file:///android_asset/...`), not as a Flutter asset.
+
+**[CN]**
+
+- Android 构建：插件直接编译本仓库的 `Example-Android/cylwebview`（`android/build.gradle.kts`）。该库尚未发布到 Maven，
+  所以插件只能在仓库内构建，或使用 `-PcylAndroidRoot=<Example-Android>`。
+- 原生模块按进程注册（对所有 Flutter 引擎的所有 `CYLWebView` 生效）。
+- 没有 Ajax hook、Cookie 同步、WebView 复用池与容器页面（docs/CrossPlatform.md）。Android 库的 `CYLWebViewActivity`
+  会被编译，但未在插件的 manifest 中声明。
+- 演示页面作为 Android asset 加载（`file:///android_asset/...`），而不是 Flutter asset。
+
+## Method channel / 通道协议
+
+**[EN]** For the iOS side. Platform view `com.cyl.webview/CYLWebView`, creation parameter `allowedOriginRules` (list of
+strings or null); one method channel per view, `com.cyl.webview/CYLWebView/<viewId>`. `data` is JSON text or null.
+
+**[CN]** 供 iOS 侧参考。平台视图 `com.cyl.webview/CYLWebView`，创建参数 `allowedOriginRules`（字符串列表或 null）；
+每个视图一个 method channel：`com.cyl.webview/CYLWebView/<viewId>`。`data` 为 JSON 文本或 null。
+
+| Direction | Method | Arguments | Result |
+|:---|:---|:---|:---|
+| Dart to native | `registerModule` | `{name, methods: [String], mapper: {String: String}}` | null |
+| Dart to native | `loadUrl` | `{url}` | null |
+| Dart to native | `dispatchEvent` | `{eventName, data}` | null |
+| native to Dart | `call` | `{module, method, data}` (after the mapper) | JSON text of the answer (`"null"`: no data); null: no such method (the page gets `methodNotFound`); an error: the page gets `failed` |
+| native to Dart | `pageStarted` | none: a page starts to load, the bridge is not ready | null |
+| native to Dart | `bridgeReady` | none: the first message of the page, once per page | null |
+
+## Files / 文件
+
+- `lib/src/cyl_jsbridge_script.dart`: **[EN]** written by `node scripts/sync-bridge-js.js`; do not edit. Android injects
+  its own copy (an asset of the Android library); the Dart constant is for a side that injects from Dart.
+  **[CN]** 由 `node scripts/sync-bridge-js.js` 生成，请勿修改。Android 注入的是 Android 库 asset 中的副本；Dart 常量留给从 Dart 注入的平台。
+- `test/`: `flutter test`. `example/`: **[EN]** the shared demo page. **[CN]** 共用演示页面。

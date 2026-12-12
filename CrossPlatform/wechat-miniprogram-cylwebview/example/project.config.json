@@ -1,0 +1,32 @@
+{
+  "appid": "touristappid",
+  "projectname": "cyl-webview-miniprogram-example",
+  "description": "The example of cyl-web-view-controller-miniprogram (CYLWebViewController for WeChat Mini Program)",
+  "compileType": "miniprogram",
+  "miniprogramRoot": "miniprogram/",
+  "libVersion": "latest",
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "packNpmManually": true,
+    "packNpmRelationList": [
+      {
+        "packageJsonPath": "./package.json",
+        "miniprogramNpmDistDir": "./miniprogram/"
+      }
+    ]
+  },
+  "packOptions": {
+    "ignore": [
+      {
+        "type": "regexp",
+        "value": "(^|/)\\._"
+      }
+    ],
+    "include": []
+  },
+  "condition": {}
+}

@@ -1,35 +1,328 @@
 # CYLWebViewController
-WebViewControllerDemo,类似 Safari 的效果，能随着滑动隐藏底部工具栏，支持下拉刷新
+
+[![iOS](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/ios.yml/badge.svg)](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/ios.yml)
+[![Cross-platform](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/cross-platform.yml/badge.svg)](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/cross-platform.yml)
+
+- **[EN]** A WKWebView toolkit for iOS: a modular JSBridge (async and sync calls), Ajax / Fetch / form / `sendBeacon`
+  body hooks so `NSURLProtocol` interception keeps request bodies, offline resources, Cookie sync between the
+  WebContent process and the app, and a reusable web view pool.
+- **[CN]** iOS 的 WKWebView 工具库：模块化 JSBridge（异步与同步调用）；Ajax / Fetch / 表单 / `sendBeacon` 的 body hook，
+  使 `NSURLProtocol` 拦截后请求 body 不丢失；离线资源；WebContent 进程与 App 之间的 Cookie 同步；WebView 复用池。
+
+**Credit / 致谢**: this library is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge) 1.3.9 by karosLi (MIT,
+see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed. 本库移植自 karosLi 的
+[KKJSBridge](https://github.com/karosLi/KKJSBridge) 1.3.9（MIT），改用 `CYL` 前缀并修复了其未关闭的 issue。
+[原作者的详细介绍](http://karosli.com/2019/08/30/%E4%B8%80%E7%AB%99%E5%BC%8F%E8%A7%A3%E5%86%B3WKWebView%E5%90%84%E7%B1%BB%E9%97%AE%E9%A2%98/)
+
+| Document | [EN] | [CN] |
+|:---|:---|:---|
+| [docs/Issues.md](docs/Issues.md) | Fixed upstream issues, with tests | 已修复的上游 issue 与测试 |
+| [docs/FAQ.md](docs/FAQ.md) | Answers to common questions | 常见问题 |
+| [docs/Enhancements.md](docs/Enhancements.md) | Form submit, cookie and redirect improvements | 表单提交、Cookie、重定向等改进 |
+| [docs/CYLWebViewController-Port.md](docs/CYLWebViewController-Port.md) | Port log and the `KK` to `CYL` name map | 移植记录与改名对照表 |
+
+- **[EN]** The page API is `window.CYLJSBridge` (event `CYLJSBridgeReady`, handler `CYLJSBridgeMessage`, prompt key `CYLJSBridge`,
+  URL key `CYLJSBridge-RequestId`). Pages written for KKJSBridge keep working: `window.KKJSBridge` and the event `KKJSBridgeReady`
+  stay as aliases.
+- **[CN]** 页面 API 为 `window.CYLJSBridge`（事件 `CYLJSBridgeReady`，消息处理器 `CYLJSBridgeMessage`，prompt 键 `CYLJSBridge`，
+  URL 键 `CYLJSBridge-RequestId`）。为 KKJSBridge 编写的页面无需修改：保留 `window.KKJSBridge` 与事件 `KKJSBridgeReady` 作为别名。
+
+## 支持的功能 / Features
+- JSBridge 相关
+
+    - 基于 MessageHandler 搭建通信层
+
+    - 支持模块化的管理 JSAPI
+
+    - 支持模块共享上下文信息
+
+    - 支持模块消息转发
+
+    - 支持 JSBridge 同步调用
+    
+    - 兼容 WebViewJavascriptBridge
+
+- 请求相关
+
+    - 支持离线资源
+
+    - 支持 ajax/fetch hook 避免 body 丢失
+    
+    - 支持 ajax/fetch 同步请求
+
+    - Native 侧控制 ajax/fetch hook
+
+    - 支持表单数据，支持图片上传
+
+    - 支持 ajax/fetch 请求外部代理
+    
+    - 分别提供了 ajax hook 和 ajax urlprotocol hook 两种方案，可以根据具体需求自由选择
+     
+
+- WebView 相关
+
+    - Cookie 统一管理
+
+    - WKWebView 复用
 
 
-How to use：
 
-``` Objective-C
-- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
-    self.window = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
-    WebViewController *vc = [[WebViewController alloc] init];
- NSURL *baseURL = [NSURL URLWithString:@"http://weibo.com"];
-    vc.URL = baseURL;
-    [self.window addSubview:vc.view];
-    vc.toolbar.hidden = NO;
-    self.window.rootViewController = vc;
-    self.window.backgroundColor = [UIColor whiteColor];
-    [self.window makeKeyAndVisible];
-    return YES;
+## Demo
+### demo 概览
+
+![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo0.gif)
+
+### 模块化调用 JSAPI
+
+![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo1.gif)
+
+### ajax hook 演示
+
+![ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo2.gif)
+
+### 淘宝 ajax hook 演示
+
+![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo3.gif)
+
+### ajax 发送表单 演示
+![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo4.gif)
+
+## 用法 / Usage
+
+[CN] 从复用池取出缓存的 WKWebView，并开启 ajax hook。  
+[EN] Take a cached WKWebView from the pool and turn the Ajax hook on.
+
+```swift
+import CYLWebViewController
+import WebKit
+
+// [EN] Once at launch: cache one web view. [CN] 启动时执行一次：预先缓存一个 WebView。
+func prepareWebView() {
+    CYLWebView.cylConfigCustomUA(withType: .append, uaString: "MyApp/1.0.0")
+    CYLWebViewPool.sharedInstance().makeWebViewConfiguration { configuration in
+        // [EN] Must be set before the web view exists. [CN] 必须前置配置，否则不生效。
+        configuration.allowsInlineMediaPlayback = true
+    }
+    CYLWebViewPool.sharedInstance().enqueueWebView(with: CYLWebView.self)
+}
+
+final class WebViewController: UIViewController, WKNavigationDelegate {
+    private var webView: CYLWebView?
+    private var engine: CYLJSBridgeEngine?
+
+    deinit {
+        // [EN] Give the web view back to the pool. [CN] 把 WebView 放回复用池。
+        if let webView {
+            CYLWebViewPool.sharedInstance().enqueueWebView(webView)
+        }
+    }
+
+    func setUpWebView() {
+        guard let webView = CYLWebViewPool.sharedInstance().dequeueWebView(with: CYLWebView.self, webViewHolder: self) as? CYLWebView else { return }
+        webView.navigationDelegate = self
+        // [EN] The web view holds the engine weakly: keep it in a property. [CN] WebView 弱引用引擎：请用属性持有它。
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        engine.config.enableAjaxHook = true
+        engine.bridgeReadyCallback = { engine in
+            engine.dispatchEvent("customEvent", data: ["action": "testAction", "data": true])
+        }
+
+        let context = ModuleContext()
+        context.viewController = self
+        engine.moduleRegister.registerModuleClass(ModuleA.self)
+        engine.moduleRegister.registerModuleClass(ModuleB.self, withContext: context)
+
+        self.webView = webView
+        self.engine = engine
+    }
 }
 ```
-if you want toolBar to be hidden all the time ,you can do like this
- 
-``` Objective-C
-    [self.window addSubview:vc.view];
-    vc.toolbar.hidden = YES;
-```
-require  [PureLayout](https://github.com/smileyborg/PureLayout)
 
+[CN] 模块定义。JavaScript 通过 selector `<方法名>:params:responseCallback:` 查找方法，因此每个可调用方法都必须带上这个 `@objc` 名称。  
+[EN] A module. JavaScript finds a method by the selector `<method>:params:responseCallback:`, so every callable method needs exactly that `@objc` name.
+
+```swift
+@objc(ModuleB)
+final class ModuleB: NSObject, CYLJSBridgeModule {
+    private weak var context: ModuleContext?
+
+    static func moduleName() -> String { "b" }
+
+    // [EN] One instance per engine. [CN] 每个引擎一个实例。
+    static func isSingleton() -> Bool { true }
+
+    @objc(initWithEngine:context:)
+    init(engine: CYLJSBridgeEngine, context: Any?) {
+        self.context = context as? ModuleContext
+        super.init()
+    }
+
+    @objc(callToGetVCTitle:params:responseCallback:)
+    func callToGetVCTitle(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
+        responseCallback?(["title": context?.viewController?.navigationItem.title ?? ""])
+    }
+}
+```
+
+[CN] 完整示例见 `CYLWebViewControllerDemo/`（Swift，使用本地 Swift Package）。  
+[EN] The full example is in `CYLWebViewControllerDemo/` (Swift, uses the local Swift package).
+
+[CN] 示例 App 的启动参数：`-CYLDemoOpenURL <url>` 直接用带 hook 的页面打开该地址，`-CYLDemoOpenBrowser <url>` 用带工具栏的浏览器页面打开。  
+[EN] Launch arguments of the demo app: `-CYLDemoOpenURL <url>` opens the address in the page with the hook on, `-CYLDemoOpenBrowser <url>` opens it in the browser screen with the toolbar.
+
+JS 侧调用方式
+
+```javascript
+// 异步调用
+window.CYLJSBridge.call('b', 'callToGetVCTitle', {}, function(res) {
+    console.log('receive vc title：', res.title);
+});
+
+// 同步调用
+var res = window.CYLJSBridge.syncCall('b', 'callToGetVCTitle', {});
+console.log('receive vc title：', res.title);
+```
+
+
+
+## 安装 / Installation
+
+[CN] 仅支持 Swift Package Manager（iOS 15+，Swift 5.9+）。CocoaPods 已移除。  
+[EN] Swift Package Manager only (iOS 15+, Swift 5.9+). CocoaPods support was removed.
+
+- Xcode: File > Add Package Dependencies… > `https://github.com/ChenYilong/CYLWebViewController.git`
+- `Package.swift`:
+
+  ```swift
+  dependencies: [
+      .package(url: "https://github.com/ChenYilong/CYLWebViewController.git", branch: "master"),
+  ],
+  targets: [
+      .target(name: "MyApp", dependencies: ["CYLWebViewController"]),
+  ]
+  ```
+
+[CN] 两种 Ajax hook 方案（原 `AjaxProtocolHook` / `AjaxHook` 子库）现在是一个运行时开关，在创建第一个引擎之前设置：  
+[EN] The two Ajax hook variants (the former `AjaxProtocolHook` / `AjaxHook` subspecs) are one runtime switch now; set it before the first engine is created:
+
+```swift
+CYLJSBridgeEngine.ajaxHookMode = .protocolHook   // [EN] default [CN] 默认
+// CYLJSBridgeEngine.ajaxHookMode = .ajaxHook
+```
+
+[CN] `.ajaxHook` 模式不做同源 / CORS 检查，只能用于 App 完全信任的页面；限制见 [FAQ](docs/FAQ.md)。本包使用 WebKit 私有 API（见 FAQ 的审核一节）。  
+[EN] `.ajaxHook` mode makes no same-origin / CORS check: use it only for pages the app fully trusts; limits in the [FAQ](docs/FAQ.md). The package uses private WebKit API (see the App Store section of the FAQ).
+
+[CN] Objective-C 工程仍可使用：`@import CYLWebViewController;`，类名与 selector 保持不变（`CYLJSBridgeEngine`、`bridgeForWebView:` …）。旧头文件中的 selector 已与生成的 `CYLWebViewController-Swift.h` 逐一比对；例外见 `docs/CYLWebViewController-Port.md`。本仓库没有编译 Objective-C 调用方。  
+[EN] Objective-C projects can still use it: `@import CYLWebViewController;`; class names and selectors are unchanged (`CYLJSBridgeEngine`, `bridgeForWebView:` …). The selectors of the old headers were compared with the generated `CYLWebViewController-Swift.h`; the exceptions are listed in `docs/CYLWebViewController-Port.md`. No Objective-C caller is compiled in this repository.
+
+## Ajax Hook 方案对比
+
+这里只对比方案间相互比较的优缺点，共同的优点，就不赘述了。如果对私有 API 不敏感的，我是比较推荐使用方案一的。
+
+### 方案一：Ajax Hook 部分 API + NSURLProtocol 
+这个方案对应的是这里的 `CYLWebViewController/AjaxProtocolHook`。
+
+原理介绍：此种方案，是只需要 hook ajax 中的 open/send 方法，在 hook 的 send 方法里，先把要发送的 body 通过 JSBridge 发送到 Native 侧去缓存起来。缓存成功后，再去执行真实的 send 方法，NSURLProtocol 此时会拦截到该请求，然后取出之前缓存的 body 数据，重新拼接请求，就可以发送出去了，然后通过 NSURLProtocol 把请求结果返回给 WebView 内核。
+
+优点：
+
+- 兼容性会更好，网络请求都是走 webview 原生的方式。
+- hook 的逻辑会更少，会更加稳定。
+- 可以更好的支持 ajax 获取二进制的数据。例如 H5 小游戏场景（白鹭引擎是通过异步获取图片资源）。
+
+缺点：
+
+- 需要使用到私有 API browsingContextController 去注册 http/https。（其实现在大部分的离线包方案也是使用了这个私有 API 了）
+                                                                                                                                          
+
+### 方案二：Ajax Hook 全部 API
+这个方案对应的是这里的 `CYLWebViewController/AjaxHook`。
+
+原理介绍：此种方案，是使用 hook 的 XMLHttpRequest 对象来代理真实的 XMLHttpRequest 去发送请求，相当于是需要 hook ajax 中的所有方法，在 hook 的 open 方法里，调用 JSBridge 让 Native 去创建一个 NSMutableRequest 对象，然后在 hook 的 send 方法，把要发送的 body 通过 JSBridge 发送到 Native 侧，并把 body 设置给刚才创建的 NSMutableRequest 对象，并在 Native 侧完成请求后，通过 JS 执行函数，把请求结果通知给 JS 侧，JS 侧找到 hook 的 XMLHttpRequest 对象，最后调用 onreadystatechange 函数，让 H5 知道有请求结果了。
+
+优点：
+
+- 没有使用私有 API。
+
+
+缺点：
+
+- 需要 hook XMLHttpRequest 的所有方法。
+- 请求结果是通过 JSBridge 来进行传输的，性能上肯定没有原生的性能好。
+- 不能支持 ajax 获取二进制的数据。要想支持的话，还需要额外的序列化工作。
+
+
+## 更新历史
+### 2020.11.24 (1.3.5)
+- 模块化管理 TS，方便代码阅读和维护
+- 移除 await 关键字，优化表单转 base64 的 js 代码
+
+### 2020.11.21 (1.3.4)
+- 支持 JSBridge 同步调用
+- 支持 ajax 同步请求
+- 支持通过 document.cookie 同步从 NSHTTPCookieStorage 读取最新的 Cookie
+
+### 2020.10.21 (1.2.1)
+- 正式版本，分别提供了 ajax hook 和 ajax urlprotocol hook 两种方案，可以根据具体需求自由选择。
+
+### 2020.7.14 (1.1.5-beta9)
+- 可以根据需求选择是 ajax hook 还是 ajax urlprotocol hook
+
+### 2020.6.23 (1.1.5-beta2)
+
+- 使用新的 hook 方式，提升 hook 兼容性 
+- 支持 iframe 和 form 标签
+
+### 2020.6.18 (1.1.0)
+- 支持 fetch hook
+
+### 2020.5.18
+- 支持通过 off 方法取消事件监听
+
+### 2020.3.3
+- 回收 webView 到复用池时，清除 sessionStorage
+- 支持 on 事件广播，让 H5 可以在多个地方注册事件监听
+
+### 2019.10.23
+- 提供统一配置 configuration 方法，有些属性必须前置配置，否则会不生效
+
+### 2019.10.22
+- 增加模块注册支持首次初始化
+
+### 2019.9.29
+- 仅保留 Native 侧控制 ajax hook，主要是避免 ajax hook 时机不对时，会造成首次 hook 失败
+- 支持表单数据，支持图片上传
+- 支持 ajax 请求外部代理
+
+
+## 参考
+
+- [Ajax-hook](https://github.com/wendux/Ajax-hook)
+
+- [Fetch](https://github.com/github/fetch)
+
+- [HybridPageKit](https://github.com/dequan1331/HybridPageKit)
+
+- [kerkee_ios](https://github.com/kercer/kerkee_ios)
+
+## The 2015 demo / 2015 年的示例
+
+[CN] 类似 Safari 的浏览器页面：滑动时隐藏底部工具栏，支持下拉刷新。它现在是示例 App 中的 `CYLBrowserViewController`（Swift，`WKWebView`，Auto Layout）。  
+[EN] A Safari-like browser screen: the bottom toolbar hides while scrolling, with pull to refresh. It is now `CYLBrowserViewController` in the demo app (Swift, `WKWebView`, Auto Layout).
+
+```swift
+let browser = CYLBrowserViewController()
+browser.url = URL(string: "https://github.com/ChenYilong")
+// [EN] Hide the toolbar all the time. [CN] 始终隐藏工具栏。
+// browser.toolbar.isHidden = true
+navigationController?.pushViewController(browser, animated: true)
+```
 
 the Demo of [WebViewController](https://github.com/mergesort/WebViewController)
-![Example screenshot](https://github.com/ChenYilong/CYLWebViewController/blob/master/webViewDemo.gif)
+![Example screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-webViewDemo.gif)
 
 Check out [my weibo](http://weibo.com/luohanchenyilong/) for more info.
 
 Check out [my twitter](https://twitter.com/stevechen1010) for more info.
+
