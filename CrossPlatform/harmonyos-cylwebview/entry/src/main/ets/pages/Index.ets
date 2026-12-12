@@ -19,17 +19,17 @@ import {
  *      `resultWithConfiguration`) and draws the bar (`CYLTabBarController`); the pages are found here by the page
  *      identifiers of the file, each in its own navigation stack, as in CYLSearchViewController's HarmonyOS example.
  *      They are in example/CYLExamplePages.ets and use the public API of the libraries only.
- *      TODO: the file names nine images (`tab_browser` and the like). No HarmonyOS library and no file of
- *      Example-Shared ships them, and none is drawn or downloaded here (docs/Examples.md), so the library's default image
- *      resolver gets names that load nothing: the tabs and the plus button show their titles only.
+ *      The file names nine images (`tab_browser` and the like): Example-Shared/images has them, entry/hvigorfile.ts
+ *      copies their SVG files into rawfile/images on every build, and the library's image resolver
+ *      (`CYLTabBarConfiguration.imageResolver`) is set here to read them by name.
  *      The second-level page of the Browser tab (`CYLExampleAddressPage`) is drawn over the whole screen, tab bar included.
  * [CN] 演示应用（docs/Examples.md；docs/instructions/examples.md 规则 1 至 4）：由
  *      Example-Shared/Configurations/cyl_tabbar_configuration.json 创建的 CYLTabBarController（Browser、Demos、Events、About 四个 Tab，
  *      以及带 Self-check 页面的 PlusButton）。鸿蒙库读取该文件（`CYLTabBarConfiguration.configurationWithRawFile`、
  *      `resultWithConfiguration`）并绘制 TabBar（`CYLTabBarController`）；各页面在此按文件中的页面标识查找，每个页面有自己的导航栈，
  *      与 CYLSearchViewController 的鸿蒙示例相同。页面都在 example/CYLExamplePages.ets 中，且只使用各库的公开 API。
- *      TODO：该文件指定了九张图片（`tab_browser` 等）。鸿蒙各库与 Example-Shared 都没有提供这些图片，这里也不自行绘制或下载
- *      （见 docs/Examples.md），因此库的默认图片解析器得到的名称加载不出任何图片：Tab 与 PlusButton 只显示标题。
+ *      该文件指定了九张图片（`tab_browser` 等）：它们在 Example-Shared/images 中，entry/hvigorfile.ts 每次构建时把其 SVG 文件
+ *      拷贝到 rawfile/images，这里把库的图片解析器（`CYLTabBarConfiguration.imageResolver`）设为按名称读取这些文件。
  *      Browser 页的二级页面（`CYLExampleAddressPage`）覆盖整个屏幕绘制，包括 TabBar。
  */
 @Entry
@@ -52,6 +52,9 @@ struct Index {
     try {
       // [EN] Copied from Example-Shared by entry/hvigorfile.ts: the shared file itself. [CN] 由 entry/hvigorfile.ts 从 Example-Shared 拷贝：即共用文件本身。
       const configuration = CYLTabBarConfiguration.configurationWithRawFile(context, 'Configurations/cyl_tabbar_configuration.json');
+      // [EN] The library's route for a named image: the names of the file are the shared images in rawfile/images.
+      // [CN] 库为按名称取图片提供的途径：文件中的名称即 rawfile/images 中的共用图片。
+      CYLTabBarConfiguration.imageResolver = (name: string): ResourceStr => $rawfile('images/' + name + '.svg');
       const version = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName;
       const result = CYLTabBarConfiguration.resultWithConfiguration(configuration, version, false);
       this.result = result;

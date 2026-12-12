@@ -18,3 +18,30 @@ export function cylAddressForInput(text: string): string {
   }
   return 'https://' + trimmed;
 }
+
+/**
+ * [EN] Whether a committed navigation is the top page's. `Web.onRefreshAccessedHistory` also fires when a frame inside
+ *      the page commits (seen on the emulator: an iframe of another origin), with the frame's URL, and its event has
+ *      no main-frame flag. `committed` is the event's URL, `topPage` is `WebviewController.getUrl()` at that moment
+ *      (the address of the top page). An empty or undefined `topPage` (the controller could not be asked) is true:
+ *      the event is all there is.
+ * [CN] 已提交的导航是否属于顶层页面。页面内的 frame 提交导航时 `Web.onRefreshAccessedHistory` 也会触发（模拟器上确认：
+ *      另一个来源的 iframe），事件中是 frame 的 URL，且没有主 frame 标志。`committed` 为事件的 URL，`topPage` 为当时的
+ *      `WebviewController.getUrl()`（顶层页面的地址）。`topPage` 为空或 undefined（无法询问 controller）时返回 true：只能以事件为准。
+ */
+export function cylIsTopPageAddress(committed: string, topPage: string | undefined): boolean {
+  return topPage === undefined || topPage.length === 0 || committed === topPage;
+}
+
+/**
+ * [EN] A text that is equal for two `src` values of `CYLWebView` that name the same page. A string is itself; a resource
+ *      (`$rawfile('web/index.html')`) is its JSON text: every evaluation of `$rawfile` gives a new object, so a parent
+ *      that builds again (a colour mode change, for one) hands over another object for the same file, and comparing
+ *      the objects would load the page again.
+ * [CN] 对于指向同一页面的两个 `CYLWebView` `src` 值，返回相同的文本。字符串即其本身；资源（`$rawfile('web/index.html')`）
+ *      为其 JSON 文本：每次执行 `$rawfile` 都得到新对象，父组件重新 build（例如深浅色切换）时会为同一文件传入另一个对象，
+ *      若比较对象本身就会重新加载页面。
+ */
+export function cylSourceKey(src: string | object): string {
+  return typeof src === 'string' ? src : JSON.stringify(src);
+}
