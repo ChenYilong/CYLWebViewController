@@ -136,8 +136,9 @@ page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` (the simulator, a loca
   的请求由该库处理重定向：那里只适用第一跳的 Cookie、预检与应答的 CORS 检查。
 
 iOS tests / iOS 测试: `CYLJSBridgeXMLHttpRequestOriginTests` (the rules) and four cases of
-`CYLWebViewControllerAjaxHookModeTests` (the page on `127.0.0.1`, another origin on `localhost`: cookies and CORS,
-preflight allowed and refused, `Authorization` on a redirect, `arraybuffer` / `blob`). Swift is not compiled in the
+`CYLWebViewControllerAjaxHookModeTests` (the page on one local server, another origin on a second one at another
+port: cookies and CORS, a credentialed request that the server allows, preflight allowed and refused,
+`Authorization` kept for the same origin and dropped on a redirect to another, `arraybuffer` / `blob`). Swift is not compiled in the
 Linux session that wrote them; CI runs them.
 
 ## Android: the native `ajax` module / Android：原生 `ajax` 模块

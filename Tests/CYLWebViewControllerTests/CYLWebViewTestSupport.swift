@@ -160,12 +160,15 @@ final class CYLSpyURLProtocol: URLProtocol {
 }
 
 /// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /echo, /landing, /r302, /r307, /slow, /json,
-///      and for the origin rules (reached as `localhost`, another origin than the page on 127.0.0.1): /cors, /auth,
-///      /rauth, /pf, /pfno, /bin.
+///      and for the origin rules (a second server is another origin, its port differs): /cors, /credcors, /auth,
+///      /rauth (to `redirectOrigin`), /pf, /pfno, /bin.
 /// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/echo、/landing、/r302、/r307、/slow、/json，
-///      以及用于源规则的路由（以 `localhost` 访问，与 127.0.0.1 上的页面不同源）：/cors、/auth、/rauth、/pf、/pfno、/bin。
+///      以及用于源规则的路由（第二个服务端口不同，即为另一个源）：/cors、/credcors、/auth、/rauth（到 `redirectOrigin`）、
+///      /pf、/pfno、/bin。
 final class CYLLocalHTTPServer {
     private(set) var port: UInt16 = 0
+    /// [EN] Where /rauth redirects to ("http://127.0.0.1:port"). [CN] /rauth 重定向的目标（"http://127.0.0.1:port"）。
+    var redirectOrigin = ""
     private var listenSocket: Int32 = -1
     // [EN] Signalled when the accept loop has ended, so `stop()` can wait for it before the descriptor is freed.
     // [CN] accept 循环结束时发出信号，`stop()` 在释放描述符前等待它。
@@ -299,12 +302,16 @@ final class CYLLocalHTTPServer {
         case "/cors":
             extraHeaders = "Access-Control-Allow-Origin: *\r\n"
             responseBody = "cors:cookie=\(headers["cookie"] ?? "")"
+        case "/credcors":
+            // [EN] Allows the asking origin with credentials. [CN] 允许发起请求的源携带凭据。
+            extraHeaders = "Access-Control-Allow-Origin: \(headers["origin"] ?? "")\r\nAccess-Control-Allow-Credentials: true\r\n"
+            responseBody = "credcors:cookie=\(headers["cookie"] ?? "")"
         case "/auth":
             extraHeaders = "Access-Control-Allow-Origin: *\r\n"
             responseBody = "auth=\(headers["authorization"] ?? "")"
         case "/rauth":
             status = "302 Found"
-            extraHeaders = "Location: http://localhost:\(port)/auth\r\n"
+            extraHeaders = "Location: \(redirectOrigin)/auth\r\n"
         case "/pf":
             extraHeaders = "Access-Control-Allow-Origin: *\r\n"
             if method == "OPTIONS" {

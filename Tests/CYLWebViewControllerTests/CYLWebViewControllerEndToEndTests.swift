@@ -173,6 +173,8 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
 /// [CN] `.ajaxHook` 模式：XMLHttpRequest 在 JavaScript 中被替换，请求由原生代码（CYLJSBridgeXMLHttpRequest）发送，不经过 URLProtocol。
 final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
     private var server = CYLLocalHTTPServer()
+    // [EN] Another origin: same host, another port. [CN] 另一个源：同一主机，不同端口。
+    private var otherServer = CYLLocalHTTPServer()
     private var webView: CYLWebView?
     private var engine: CYLJSBridgeEngine?
     private let waiter = CYLNavigationWaiter()
@@ -187,6 +189,9 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         super.setUp()
         server = CYLLocalHTTPServer()
         XCTAssertTrue(server.start())
+        otherServer = CYLLocalHTTPServer()
+        XCTAssertTrue(otherServer.start())
+        server.redirectOrigin = "http://127.0.0.1:\(otherServer.port)"
         CYLJSBridgeEngine.ajaxHookMode = .ajaxHook
         URLProtocol.registerClass(CYLSpyURLProtocol.self)
         CYLSpyURLProtocol.reset()
@@ -215,6 +220,7 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         webView = nil
         engine = nil
         server.stop()
+        otherServer.stop()
         super.tearDown()
     }
 
@@ -447,23 +453,23 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         XCTAssertTrue(server.requests.contains("POST /echo|a=1&b=2"), "\(server.requests)")
     }
 
-    // MARK: - [EN] Origin rules (docs/AjaxHook.md): the page is on 127.0.0.1, `localhost` is another origin
-    //          [CN] 源规则（docs/AjaxHook.md）：页面在 127.0.0.1 上，`localhost` 是另一个源
+    // MARK: - [EN] Origin rules (docs/AjaxHook.md): the page is on `server`, `otherServer` (another port) is another origin
+    //          [CN] 源规则（docs/AjaxHook.md）：页面在 `server` 上，`otherServer`（另一个端口）是另一个源
 
-    private var otherOrigin: String { "http://localhost:\(server.port)" }
+    private var otherOrigin: String { "http://127.0.0.1:\(otherServer.port)" }
 
     private func requests(of path: String) -> [String] {
-        return server.requests.filter { $0.contains(" \(path)|") }
+        return otherServer.requests.filter { $0.contains(" \(path)|") }
     }
 
     /// [EN] Cookies go with a same-origin request, not with another origin without `withCredentials`; `*` does not
     ///      allow a credentialed request; an answer without `Access-Control-Allow-Origin` does not reach the page.
+    ///      Cookies ignore the port, so the cookie of the page's host is one the other origin could get.
     /// [CN] 同源请求携带 Cookie，跨源请求在没有 `withCredentials` 时不携带；`*` 不允许携带凭据的请求；
-    ///      没有 `Access-Control-Allow-Origin` 的应答不会交给页面。
+    ///      没有 `Access-Control-Allow-Origin` 的应答不会交给页面。Cookie 不区分端口，因此页面主机的 Cookie 本可发给另一个源。
     func testAjaxHookCookiesAndCorsFollowTheOrigin() {
-        let cookies = [("127.0.0.1", "cylsame"), ("localhost", "cylother")].compactMap { domain, name in
-            HTTPCookie(properties: [.domain: domain, .path: "/", .name: name, .value: "1"])
-        }
+        let cookies = [HTTPCookie(properties: [.domain: "127.0.0.1", .path: "/", .name: "cylsame", .value: "1"])].compactMap { $0 }
+        XCTAssertEqual(cookies.count, 1)
         cookies.forEach { HTTPCookieStorage.shared.setCookie($0) }
         defer { cookies.forEach { HTTPCookieStorage.shared.deleteCookie($0) } }
 
@@ -492,6 +498,17 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         xhr.send()
         """)
         XCTAssertEqual(credentialed?["events"] as? [String], ["readystatechange", "error", "loadend"])
+
+        // [EN] A server that allows the page with credentials gets the cookie (and the `Origin` it echoes).
+        // [CN] 允许本页面携带凭据的服务端能收到 Cookie（并回显 `Origin`）。
+        let allowed = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '\(otherOrigin)/credcors', true);
+        xhr.withCredentials = true;
+        cylTrack(xhr, function (result) { result.text = xhr.responseText; });
+        xhr.send()
+        """)
+        XCTAssertTrue((allowed?["text"] as? String ?? "").contains("cylsame=1"), "\(String(describing: allowed))")
 
         let noCors = result(of: """
         var xhr = new XMLHttpRequest();
@@ -532,6 +549,17 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
     /// [EN] `Authorization` is not sent on to another origin by a redirect.
     /// [CN] 重定向不会把 `Authorization` 带到其他源。
     func testAjaxHookAuthorizationIsDroppedOnARedirectToAnotherOrigin() {
+        // [EN] Control: URLSession sends the page's `Authorization` to the same origin.
+        // [CN] 对照：URLSession 会把页面的 `Authorization` 发给同源。
+        let same = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '/auth', true);
+        xhr.setRequestHeader('Authorization', 'Bearer t');
+        cylTrack(xhr, function (result) { result.text = xhr.responseText; });
+        xhr.send()
+        """)
+        XCTAssertEqual(same?["text"] as? String, "auth=Bearer t", "\(String(describing: same))")
+
         let redirected = result(of: """
         var xhr = new XMLHttpRequest();
         xhr.open('GET', '/rauth', true);
