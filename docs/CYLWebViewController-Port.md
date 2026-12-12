@@ -139,6 +139,11 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   4. Live sites: rows 83, 82 and 70 of [Issues.md](Issues.md). #83 opens. #82 reproduced and fixed (a `Uint8Array`
      request body was sent as text; three tests). #70: the three Baidu pages open; a playing video was not observed
      (TODO: needs a Baidu page whose video plays in a mobile web view without the app).
+     Retest 2026-12-13 (a temporary XCTest on the iOS 26.5 simulator, not committed; page
+     `https://haokan.baidu.com/v?vid=11107078539178434241`, hook on in protocol mode): the `<video>` element loads
+     (`readyState` 3 to 4, 1024 x 576, duration 723 s, 30 s buffered, no error, `paused` false). The control run with the
+     hook off gives the same values. In both runs `currentTime` stayed at 0 in the test host, so moving pictures were
+     not observed; the hook makes no difference to that.
      Workflow: `.github/workflows/ios.yml` (package tests and demo build, runner `vars.MACOS_RUNNER` or `macos-26`);
      first run green on `a9f91ea` (2026-12-12, 18 minutes, 13 of them the package tests):
      [run 48952055426](https://github.com/ChenYilong/CYLWebViewController/actions/runs/48952055426).
@@ -222,6 +227,19 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   the other platforms' native `ajax` module (task 13), task 10 (issue 70, video playback not observed).
   [EN] Fix every item of that list. Rubric: 100 = tasks 10, 11, 12 and 13 are DONE; 60 = task 13 at 60 or more and
   each of the others either DONE or blocked only by a GitHub runner or a remote site, with the evidence written down.
+- [ ] Task 15 TODO (added 2026-12-13). Owner prompt (verbatim): "fix", with the pasted Gradle error of the job
+  "Android demo app build" ([run 48974586684](https://github.com/ChenYilong/CYLWebViewController/actions/runs/48974586684/job/150632913369),
+  pull request 4, commit `73f0037`): "Could not resolve com.github.ChenYilong.CYLDeallocBlockExecutor:cyl-dealloc-block-executor-core:131411e… >
+  Could not GET 'https://repo.maven.apache.org/maven2/com/github/ChenYilong/…pom'. Received status code 429 from server: Too Many Requests …
+  Maven Central rate limit (attempt 3); retrying in 135 s". [EN] Fix this CI error. Rubric: 100 = the cause is fixed in
+  `Example-Android`, checked locally, and the job is green on GitHub; 60 = fixed and checked locally.
+  Cause: the artifact is on JitPack only, but Gradle asked the repositories in order (Google, the Maven Central
+  mirror, Maven Central) before JitPack; Maven Central answered 429 instead of 404 for a file it never had, which
+  Gradle treats as an error, so all three attempts failed at the same file.
+  Progress 2026-12-13 (score 60): `Example-Android/settings.gradle.kts` declares JitPack with `exclusiveContent` for the
+  groups `com.github.ChenYilong` and `com.github.ChenYilong.*`, so no other repository is asked for them. Local check
+  (`--refresh-dependencies --info`): 0 requests to Maven Central, its mirror or Google for these groups; `:app:assembleDebug`
+  builds; `:cylwebview:testDebugUnitTest` passes. Missing: the job on GitHub.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
