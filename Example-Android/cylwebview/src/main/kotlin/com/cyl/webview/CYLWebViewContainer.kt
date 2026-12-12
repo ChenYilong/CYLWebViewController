@@ -23,6 +23,7 @@ import com.cyl.placeholder.CYLPlaceholderScenario
 import com.cyl.placeholder.CYLPlaceholderStackView
 import com.cyl.refresh.layout.CYLRefreshLayout
 import com.cyl.refresh.layout.listener.ScrollBoundaryDecider
+import com.cyl.search.CYLSearchBarBackForwardButtonStyle
 import com.cyl.search.CYLSearchBarPreset
 import com.cyl.search.CYLSearchBarView
 import com.cyl.search.CYLSearchBarViewDelegate
@@ -248,8 +249,40 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         autocorrectionType = CYLTextAutocorrectionType.No
         returnKeyType = EditorInfo.IME_ACTION_GO
         showsCancelButtonWhenEditing = true
+        // [EN] Back before the field and forward after it, enabled from the web view's history (updateBackForwardButtons).
+        // [CN] 后退按钮在地址栏之前、前进按钮在其之后，根据 web view 的历史启用（updateBackForwardButtons）。
+        showsBackForwardButtons = true
+        backForwardButtonStyle = backForwardButtonStyle()
         // [EN] The bar has no property for it; `textField` is its public text field (docs/Lifecycle.md, gaps). [CN] 搜索栏没有对应属性；`textField` 是它公开的输入框（见 docs/Lifecycle.md 的缺口）。
         textField.setSelectAllOnFocus(true)
+    }
+
+    /**
+     * [EN] The look of the back and forward buttons: `Flat` (a solid circle) or `LiquidGlass` (translucent). Override it to
+     *      switch the look, or set `addressBar.backForwardButtonStyle` at any time.
+     * [CN] 前进后退按钮的外观：`Flat`（实心圆）或 `LiquidGlass`（半透明）。重写它以切换外观，也可随时设置
+     *      `addressBar.backForwardButtonStyle`。
+     */
+    protected open fun backForwardButtonStyle(): CYLSearchBarBackForwardButtonStyle = CYLSearchBarBackForwardButtonStyle.Flat
+
+    /**
+     * [EN] Enables the back and forward buttons from the history of the web view (`canGoBack`, `canGoForward`).
+     * [CN] 根据 web view 的历史（`canGoBack`、`canGoForward`）启用前进后退按钮。
+     */
+    protected open fun updateBackForwardButtons() {
+        addressBar?.let {
+            it.canGoBack = webView.canGoBack()
+            it.canGoForward = webView.canGoForward()
+        }
+    }
+
+    // [EN] The buttons of the bar go through the history of the web view. [CN] 地址栏的按钮在 web view 的历史中前进后退。
+    override fun searchBarViewBackButtonClicked(searchBarView: CYLSearchBarView) {
+        if (webView.canGoBack()) webView.goBack()
+    }
+
+    override fun searchBarViewForwardButtonClicked(searchBarView: CYLSearchBarView) {
+        if (webView.canGoForward()) webView.goForward()
     }
 
     /**
@@ -271,6 +304,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      */
     protected open fun onAddressChanged(url: String?) {
         addressBar?.let { if (!it.isActive) it.text = url }
+        updateBackForwardButtons()
     }
 
     // [EN] Go (the return key) and the search button: load the text. [CN] “前往”（回车键）与搜索按钮：加载输入的文本。

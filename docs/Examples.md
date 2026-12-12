@@ -192,3 +192,9 @@ TODO (gaps, to be added in CYLSearch as a URL field style, rule 12; then pinned 
 - TODO: CollectionViewClassifyMenu, Android: a `CYLTagListView` with no tags and no title still draws its board (an empty rounded bar). The
   example hides its check list (`GONE`) until the report arrives; whether the list should take no space by itself is that library's to decide.
   HarmonyOS, Flutter, React Native, Mini Program: all of this task. iOS: Mac session.
+
+## Address field: back and forward buttons
+
+- Owner prompt (verbatim, 2026-12-12): "update cylsearch url style add left and right button to action go back and go forward action to webview those button should support liquidglass style and flatdesign switch"
+- Android: CYLSearchViewController `5804fbfa` (PR 59) adds `showsBackForwardButtons`, `canGoBack`, `canGoForward`, `backForwardButtonStyle` (`Flat` or `LiquidGlass`) and the delegate methods `searchBarViewBackButtonClicked` / `searchBarViewForwardButtonClicked`. `CYLWebViewContainer` shows both buttons, enables them from the web view's history in `onAddressChanged`, calls `goBack` / `goForward`, and `backForwardButtonStyle()` is the override that switches the look. Built and the unit tests ran (Gradle 9.4.1, `:cylwebview:testDebugUnitTest :app:assembleDebug`); not run on an emulator, no screenshot yet.
+- TODO: HarmonyOS, Flutter, React Native, Mini Program: the same wiring (the library has the API on each); iOS: Mac session.
