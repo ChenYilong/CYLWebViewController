@@ -71,7 +71,7 @@ export type CYLWebViewProps = ViewProps & {
 /**
  * [EN] A web view with the JSBridge engine of CYLWebViewController (Android: the core's container, `CYLWebViewContainer`:
  *      its `CYLWebView` with the native address field, progress HUD, error page with Retry and pull to refresh). The same pages as
- *      on iOS run in it: `window.CYLJSBridge` (legacy alias `window.KKJSBridge`), event `CYLJSBridgeReady`.
+ *      on iOS run in it: `window.CYLJSBridge`, event `CYLJSBridgeReady`.
  * [CN] 带有 CYLWebViewController JSBridge 引擎的 WebView（Android：核心的 `CYLWebView`）。与 iOS 运行相同的页面。
  */
 export function CYLWebView({

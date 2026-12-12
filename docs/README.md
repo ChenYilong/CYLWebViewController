@@ -12,3 +12,4 @@
 | [Lifecycle.md](Lifecycle.md) | Page load lifecycle: visuals from cylplaceholder through CYLSearch, lifecycles through CYLDealloc, status | 网页加载生命周期：经 CYLSearch 使用 cylplaceholder 的视觉展示、经 CYLDealloc 管理生命周期、状态 |
 | [AjaxHook.md](AjaxHook.md) | The Ajax hook engine: cyl-ajax-hook (ajax-hook 3.1.0) merged, case table, what it means per platform | Ajax hook 引擎：合并 cyl-ajax-hook（ajax-hook 3.1.0）、场景表、对各平台的影响 |
 | [Examples.md](Examples.md) | One example design for every platform, dependency matrix, status | 所有平台的统一示例设计、依赖矩阵与状态 |
+| [skills/cyl-integrate-webview/SKILL.md](skills/cyl-integrate-webview/SKILL.md) | The skill for third-party integrators (with the sibling projects) | 给第三方集成方的 skill（含与同系列项目组合） |
