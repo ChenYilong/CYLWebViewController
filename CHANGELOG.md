@@ -14,6 +14,10 @@
 - **[CN]** 整个项目改为 Swift（核心、测试、示例；2015 年的示例成为示例 App 中的 `CYLBrowserViewController`）。仅支持
   Swift Package Manager 安装；podspec 与 CocoaPods 支持已移除。两种 Ajax 方案通过 `CYLJSBridgeEngine.ajaxHookMode`
   选择。Objective-C 类名与 selector 保持不变。
+- **[EN]** Tests: an Objective-C caller test and a weak proxy test; GitHub workflow `ios.yml` (package tests, demo
+  build). The demo gif files moved to the image repository. Demo launch argument `-CYLDemoOpenBrowser <url>`.
+- **[CN]** 测试：新增 Objective-C 调用方测试与弱引用代理测试；新增 GitHub workflow `ios.yml`（包测试、示例构建）。
+  示例 gif 文件移到图片仓库。示例启动参数 `-CYLDemoOpenBrowser <url>`。
 - **[EN]** Fix (KKJSBridge #66): a 301 / 302 / 303 redirect of a hooked request could be dropped, ending the
   XMLHttpRequest with status 0; the protocol no longer reports a failure after reporting the redirect.
 - **[CN]** 修复（KKJSBridge #66）：被 hook 的请求遇到 301 / 302 / 303 重定向时可能被丢弃，XMLHttpRequest 以 status 0

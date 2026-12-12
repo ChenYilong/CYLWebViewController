@@ -90,7 +90,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   image repository and every attachment line (`AGENTS.md`, `docs/instructions.md`, `documentation.md`, `git.md`)
   names it; 60 = folder exists. Done: image repository commit `b20bd22` (folder with a `README.md`), four files
   updated. Not part of this task: the six demo `.gif` files in the repository root stay where they are.
-- [ ] Task 8 TODO (added 2026-12-12). Owner prompt (verbatim): "fix todo", with the pasted TODO list of the previous
+- [x] Task 8 DONE (score 100, added 2026-12-12). Owner prompt (verbatim): "fix todo", with the pasted TODO list of the previous
   reply (Objective-C callers; demo rows; weak proxy sink; live sites and CI; gif files). [EN] Fix every item of that
   list. Context: tasks 1 to 7 are done on `feat/cylwebview-port` (PR #1); the list is what was left unverified.
   Rubric, 20 points each (100 = all five, 60 = three):
@@ -101,6 +101,21 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
      package tests;
   5. the six `.gif` files live in the image repository and the README links them there; `webViewDemo.gif` shows no
      local change.
+  Done (2026-12-12, commit `0e31aa8`; 22 tests pass on the iOS 26.5 simulator, 21 Swift + 1 Objective-C):
+  1. `Tests/CYLWebViewControllerObjCTests/CYLWebViewControllerObjCCallerTests.m` (test target
+     `CYLWebViewControllerObjCTests`, the one Objective-C file of the repository: it exists to prove the old names
+     still compile from Objective-C) passes.
+  2. Demo opened with `-CYLDemoOpenURL https://www.baidu.com` ([screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/ios-26.5-iphone-17-pro-simulator-demo-third-party-page-baidu-0e31aa8-20261212.png)) and
+     with the new `-CYLDemoOpenBrowser https://github.com/ChenYilong`
+     ([screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/ios-26.5-iphone-17-pro-simulator-demo-browser-screen-0e31aa8-20261212.png)). Both by launch argument, not by tapping the rows.
+  3. `testWeakProxySwallowsMessagesAfterItsTargetIsReleased` passes.
+  4. Live sites: rows 83, 82 and 70 of [Issues.md](Issues.md) hold the result and a screenshot each. Not checked:
+     solving a reCAPTCHA challenge, playing a Baidu news video. Workflow: `.github/workflows/ios.yml` (package tests
+     and demo build, runner `vars.MACOS_RUNNER` or `macos-26`).
+  5. Image repository commit `a9a1d92` (`legacy-kkjsbridge-*.gif`); README links the raw URLs; the six files are
+     removed here.
+  Found on the way: on a cold simulator of a loaded Mac the first WebKit launch took about 2 minutes and failed the
+  first test; `CYLWebKitWarmUp` in the test helpers now starts WebKit once per run.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
