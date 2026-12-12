@@ -1,18 +1,21 @@
 'use strict';
 /*
  * [EN] Runs the real bridge script of the iOS core, wrapped as every other platform injects it (shim, script, tail),
- *      in a fake page, and checks the wire protocol the native sides implement.
+ *      in a fake page, and checks the wire protocol the native sides implement. The script is built in memory from
+ *      what the iOS core ships today (scripts/sync-bridge-js.js, buildScript), not read from a generated copy, so a
+ *      stale copy cannot hide a change of the protocol; the first test says whether the copies are stale.
  * [CN] 在模拟页面中运行 iOS 核心的真实桥接脚本（按其他平台的注入方式：垫片、脚本、收尾），检查各原生端实现的通信协议。
+ *      脚本由 iOS 核心当前发布的内容在内存中生成（scripts/sync-bridge-js.js 的 buildScript），而不是读取生成的拷贝，
+ *      因此过期的拷贝不会掩盖协议变化；第一个测试负责检查拷贝是否过期。
  */
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { execFileSync } = require('child_process');
 
 const root = path.join(__dirname, '..', '..', '..');
-const built = path.join(root, 'Example-Android/cylwebview/src/main/assets/cylwebview/CYLJSBridge.js');
+const script = require(path.join(root, 'scripts/sync-bridge-js.js')).buildScript();
 
 function page(extra) {
   const sent = [];
@@ -41,7 +44,8 @@ function page(extra) {
   };
   Object.assign(window, extra || {});
   window.window = window; window.self = window; window.top = window; window.parent = window;
-  vm.runInNewContext(fs.readFileSync(built, 'utf8'), window, { filename: 'CYLJSBridge.js' });
+  document.location = window.location;
+  vm.runInNewContext(script, window, { filename: 'CYLJSBridge.js' });
   return { window, sent, events, cookies };
 }
 
@@ -113,4 +117,23 @@ test('an existing iOS handler is not replaced', () => {
   p.window.KKJSBridge.call('demo', 'echo', {});
   assert.strictEqual(p.sent.length, 0);
   assert.strictEqual(posted[posted.length - 1].method, 'echo');
+});
+
+test('the Ajax hook cannot be turned on: a request is sent as the web view sends it', () => {
+  // The hooks replace XMLHttpRequest.prototype.open and send when the script is installed; with the hook off they
+  // call the originals. With the hook on they would wait for the native module "ajax", which only iOS has.
+  const calls = [];
+  function XHR() {}
+  XHR.prototype.open = function (method, url) { calls.push(['open', method, url]); };
+  XHR.prototype.send = function (body) { calls.push(['send', body]); };
+  XHR.prototype.setRequestHeader = function () {};
+  const p = page({ XMLHttpRequest: XHR });
+  const before = p.sent.length;
+  p.window.KKJSBridgeConfig.enableAjaxHook(true);
+  assert.strictEqual(p.window.KKJSBridgeConfig.ajaxHook, false, 'enableAjaxHook(true) is ignored');
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', 'https://example.com/api');
+  xhr.send('a=1');
+  assert.deepStrictEqual(calls, [['open', 'POST', 'https://example.com/api'], ['send', 'a=1']]);
+  assert.strictEqual(p.sent.length, before, 'no message for the module "ajax"');
 });

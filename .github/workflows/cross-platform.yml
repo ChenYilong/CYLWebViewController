@@ -1,0 +1,54 @@
+# [EN] The checks of the packages that are not iOS which need no device: the copies of the bridge script are those the
+#      iOS core ships, the wire protocol holds, and the dispatchers of every platform pass their unit tests.
+# [CN] 非 iOS 各包中无需设备的检查：桥接脚本的拷贝与 iOS 核心发布的一致、通信协议成立、各平台分发器的单元测试通过。
+name: Cross-platform
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-platform-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bridge-script:
+    name: Bridge script and JavaScript tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The generated copies are up to date
+        run: node scripts/sync-bridge-js.js --check
+      - name: Conformance of the wire protocol
+        run: node --test CrossPlatform/bridge-js/test/conformance.test.js
+      - name: HarmonyOS dispatcher and origin rules
+        working-directory: CrossPlatform/harmonyos-cylwebview/cylwebview
+        run: node --test
+      - name: Mini Program
+        working-directory: CrossPlatform/wechat-miniprogram-cylwebview
+        run: npm test
+      - name: React Native dispatcher
+        working-directory: CrossPlatform/react-native-cylwebview
+        run: node --test --experimental-strip-types src/__tests__/CYLJSBridgeMessageDispatcher.test.mjs
+
+  android:
+    name: Android unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - name: Unit tests of the Android library
+        run: gradle -p Example-Android --console=plain :cylwebview:testDebugUnitTest

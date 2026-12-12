@@ -7,6 +7,7 @@
 <style>
   body { font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 16px; color: #222; }
   button { font: inherit; padding: 8px 12px; margin: 4px 4px 4px 0; }
+  #typed { display: block; width: 100%; box-sizing: border-box; height: 40px; font: inherit; padding: 0 8px; }
   #log { white-space: pre-wrap; background: #f4f4f4; padding: 8px; border-radius: 6px; min-height: 120px; }
   .ok { color: #1a7f37; } .fail { color: #cf222e; }
 </style>
@@ -14,6 +15,10 @@
 <body>
 <!-- [EN] The demo page of every platform. It checks itself when it loads and reports to the "demo" module.
      [CN] 各平台共用的演示页面。加载后自检，并把结果报告给 "demo" 模块。 -->
+<!-- [EN] First on the page, so a test can tap it without knowing the layout: typing into it shows that the web view
+          takes text input (a known weak point of web views inside Flutter). It is reported as "textInput".
+     [CN] 放在页面最前面，测试无需了解布局即可点到它：能输入文字说明 WebView 的文本输入正常（Flutter 内嵌 WebView 的已知薄弱点）。结果记为 "textInput"。 -->
+<input id="typed" placeholder="type here / 在此输入" oninput="typed(this.value)">
 <h3>CYLWebViewController</h3>
 <p id="summary">waiting for the bridge…</p>
 <button onclick="callEcho()">call demo.echo</button>
@@ -46,6 +51,31 @@ function callSync() {
   record('syncCall', !!info && !!info.platform, JSON.stringify(info));
   return info;
 }
+// [EN] Platforms that are not iOS answer a call that cannot be done with {error, message} (docs/CrossPlatform.md, "Failures").
+// [CN] 非 iOS 平台对无法完成的调用以 {error, message} 应答（docs/CrossPlatform.md「失败」）。
+function callMissing() {
+  KKJSBridge.call('demo', 'noSuchMethod', {}, function (data) {
+    record('failure', !!data && data.error === 'methodNotFound', JSON.stringify(data));
+  });
+}
+// [EN] Only where the platform has said what it is, and is not iOS: there the Ajax hook cannot be turned on, and on
+//      HarmonyOS a prompt that is not a sync call is expected to return null without a dialog (the SDK's words; this
+//      line is how it is seen on a device).
+// [CN] 仅在平台已报告自身且不是 iOS 时检查：这些平台上 Ajax hook 无法开启；鸿蒙上不属于同步调用的 prompt 预期不弹窗并返回 null
+//      （SDK 的说法；此处用于在设备上确认）。
+function platformChecks(info) {
+  if (!info || !info.platform || /^ios/i.test(info.platform)) return;
+  KKJSBridgeConfig.enableAjaxHook(true);
+  record('ajaxHookOff', KKJSBridgeConfig.ajaxHook === false);
+  if (/^harmonyos/i.test(info.platform)) {
+    var answer = window.prompt('CYLWebViewController demo: a prompt that is not a sync call', 'default');
+    record('promptCancelled', answer === null, JSON.stringify(answer));
+  }
+}
+function typed(value) {
+  record('textInput', value.length > 0, value);
+  if (window.KKJSBridge) report();
+}
 function askEvent() {
   KKJSBridge.call('demo', 'sendEvent', { name: 'demoEvent' });
 }
@@ -65,6 +95,8 @@ function selfTest() {
   });
   callEcho();
   var info = callSync();
+  platformChecks(info);
+  callMissing();
   askEvent();
   log('platform: ' + (info ? JSON.stringify(info) : 'unknown'));
 }

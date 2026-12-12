@@ -29,7 +29,7 @@
 (function (global, factory) {
   typeof exports === 'object' && typeof module !== 'undefined' ? module.exports = factory() :
   typeof define === 'function' && define.amd ? define('lib/fetch.js', factory) :
-  (global = typeof globalThis !== 'undefined' ? globalThis : global || self, global.KKJSBridge = factory());
+  (global = typeof globalThis !== 'undefined' ? globalThis : global || self, global.CYLJSBridge = factory());
 })(this, (function () { 'use strict';
 
   var support = {
@@ -1330,9 +1330,7 @@
            * hook form submit 方法
            */
           var originSubmit = HTMLFormElement.prototype.submit;
-          HTMLFormElement.prototype.submit = function () {
-              var args = [].slice.call(arguments);
-              var form = this;
+          var submitAction = function (form, args, submitter) {
               form.requestId = _KKJSBridgeXHR.generateXHRRequestId();
               form.requestUrl = form.action;
               form.requestHref = document.location.href;
@@ -1352,11 +1350,44 @@
                   return originSubmit.apply(form, args);
               }
               var formData = new FormData(form);
+              if (submitter && submitter.name) {
+                  // [EN] A native submit includes the clicked button's name and value; FormData(form) does not.
+                  // [CN] 原生提交会带上被点击按钮的 name / value，FormData(form) 不会，这里补上。
+                  formData.append(submitter.name, submitter.value || "");
+              }
               KKJSBridgeUtil.convertFormDataToJson(formData, function (json) {
                   request.value = json;
                   _KKJSBridgeXHR.sendBodyToNativeForCache("FORM", form, originSubmit, args, request);
               });
           };
+          HTMLFormElement.prototype.submit = function () {
+              var args = [].slice.call(arguments);
+              return submitAction(this, args);
+          };
+          /**
+           * [EN] A form sent by <input type="submit"> (or a submit button, Enter, requestSubmit) never calls form.submit(),
+           * [EN] so the hook above missed it and the POST body was lost. Listen for the submit event on window, the last
+           * [EN] stop of the bubble phase, so the page's own listeners run first: when none of them prevented the default,
+           * [EN] take the submission over and send it through the hooked submit. (issues/enhancement, "Ajax hook" notes)
+           * [CN] 通过 <input type="submit">（或提交按钮、回车、requestSubmit）提交的表单不会调用 form.submit()，原 hook 拦截不到，
+           * [CN] POST body 会丢失。在冒泡阶段的最后一站 window 上监听 submit 事件，让页面自己的监听先执行；都没有阻止默认行为时，
+           * [CN] 接管本次提交并走已 hook 的 submit。
+           */
+          window.addEventListener('submit', function (e) {
+              var form = e.target;
+              if (e.defaultPrevented || !window.KKJSBridgeConfig.ajaxHook || !(form instanceof HTMLFormElement)) {
+                  return;
+              }
+              var submitter = e.submitter;
+              // [EN] GET forms carry no body; a button with its own formaction / formmethod is left to the browser.
+              // [CN] GET 表单没有 body；带 formaction / formmethod 的按钮交给浏览器处理。
+              if ((form.method || "get").toLowerCase() === "get" || !form.action
+                  || (submitter && (submitter.hasAttribute("formaction") || submitter.hasAttribute("formmethod")))) {
+                  return;
+              }
+              e.preventDefault();
+              submitAction(form, [], submitter);
+          }, false);
       };
       return _KKJSBridgeXHR;
   }());
@@ -1485,6 +1516,9 @@
       }());
       // 初始化 KKJSBridge 并设为全局对象
       window.KKJSBridge = new KKJSBridge();
+      // [EN] CYLJSBridge is the new name; KKJSBridge stays so pages written for KKJSBridge keep working.
+      // [CN] CYLJSBridge 为新名称；保留 KKJSBridge，已有页面无需修改。
+      window.CYLJSBridge = window.KKJSBridge;
       // 设置 KKJSBridgeConfig 为全局对象
       window.KKJSBridgeConfig = KKJSBridgeConfig;
       // 设置 _KKJSBridgeXHR 为全局对象
@@ -1516,12 +1550,24 @@
  * [EN] Injected after the bridge script on the platforms that are not iOS. The Cookie hooks exist because WKWebView
  *      keeps its cookies in another process; the other web views share one cookie store with the app, so the hooks
  *      are switched off. window.CYLJSBridge is the alias of decision 7.
+ *      The Ajax hook is switched off for good: it sends every XHR, fetch, form and beacon body to the native module
+ *      "ajax" first and sends the request only when that module has answered. Only the iOS core has that module (and
+ *      the request interception the cached body is for), so on these platforms a page that turned the hook on would
+ *      never send its requests. enableAjaxHook is therefore a function that does nothing here; requests go out as the
+ *      web view sends them.
  * [CN] 非 iOS 平台在桥接脚本之后注入。Cookie hook 是为 WKWebView 的跨进程 Cookie 而设；其他 WebView 与 App 共用 Cookie 存储，故关闭。
+ *      Ajax hook 被永久关闭：它会先把每个 XHR、fetch、表单与 beacon 的 body 交给原生模块 "ajax"，待其应答后才发送请求。
+ *      只有 iOS 核心有该模块（以及缓存 body 所服务的请求拦截），在这些平台上开启 hook 的页面将永远发不出请求。
+ *      因此这里的 enableAjaxHook 是空函数；请求按 WebView 原本的方式发出。
  */
 (function () {
   if (window.KKJSBridgeConfig) {
     window.KKJSBridgeConfig.enableCookieSetHook(false);
     window.KKJSBridgeConfig.enableCookieGetHook(false);
+    window.KKJSBridgeConfig.enableAjaxHook(false);
+    window.KKJSBridgeConfig.enableAjaxHook = function (enable) {
+      if (enable && window.console) console.log('CYLJSBridge: the Ajax hook exists on iOS only; enableAjaxHook(true) is ignored');
+    };
   }
   if (window.KKJSBridge && !window.CYLJSBridge) window.CYLJSBridge = window.KKJSBridge;
 })();
