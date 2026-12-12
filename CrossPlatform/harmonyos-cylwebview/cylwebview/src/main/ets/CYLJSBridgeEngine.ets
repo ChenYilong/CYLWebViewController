@@ -52,7 +52,7 @@ class CYLJSBridgeNativeObject {
 
 /**
  * [EN] The JSBridge engine of one Web component: gives the bridge script to inject, receives the page's messages, owns
- *      the modules. The same pages as on iOS run on it: `window.CYLJSBridge` (legacy alias `window.KKJSBridge`), event
+ *      the modules. The same pages as on iOS run on it: `window.CYLJSBridge`, event
  *      `CYLJSBridgeReady`. `CYLWebView` does the wiring below; with your own `Web` component:
  *      `.javaScriptAccess(true)`, `.javaScriptOnDocumentStart(engine.documentStartScripts())`,
  *      `.onControllerAttached(() => { engine.onControllerAttached(); controller.loadUrl(url); })`,
