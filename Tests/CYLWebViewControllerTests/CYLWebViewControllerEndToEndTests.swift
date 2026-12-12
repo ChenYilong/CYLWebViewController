@@ -17,6 +17,14 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
     private var webView: CYLWebView?
     private var engine: CYLJSBridgeEngine?
     private let waiter = CYLNavigationWaiter()
+    // [EN] Shown in a window, as in `CYLWebViewControllerAjaxHookModeTests`: WebKit suspends the web content process of
+    //      a web view in no window once it is idle, and the page or an evaluation then never answered (seen in
+    //      `testFormDataBodyReachesTheServerAsMultipart` and `testIssue66Redirect302IsFollowedByTheWebView` on several
+    //      branches whose diff does not touch them).
+    // [CN] 与 `CYLWebViewControllerAjaxHookModeTests` 相同，放在 window 中显示：不在 window 中的 WebView 空闲后其 WebContent
+    //      进程会被 WebKit 挂起，页面或脚本执行便得不到应答（在多个未改动这些测试的分支上出现于
+    //      `testFormDataBodyReachesTheServerAsMultipart` 与 `testIssue66Redirect302IsFollowedByTheWebView`）。
+    private var window: UIWindow?
 
     override func setUp() {
         super.setUp()
@@ -26,6 +34,10 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
         CYLSpyURLProtocol.reset()
 
         let webView = makeWebView()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        window.isHidden = false
+        self.window = window
         webView.navigationDelegate = waiter
         let engine = CYLJSBridgeEngine.bridge(for: webView)
         // [EN] Registers http / https for URLProtocol in WebKit and turns the JS hook on.
@@ -42,6 +54,8 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
         URLProtocol.cylUnregisterScheme("http")
         URLProtocol.cylUnregisterScheme("https")
         URLProtocol.unregisterClass(CYLSpyURLProtocol.self)
+        window?.isHidden = true
+        window = nil
         webView?.navigationDelegate = nil
         webView = nil
         engine = nil
