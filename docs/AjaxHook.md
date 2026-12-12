@@ -158,6 +158,26 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
   数据；不使用 `withCredentials`（Cookie 来自 `HTTPCookieStorage`）；没有上传进度；不做同源 / CORS 检查。同一个请求头
   设置两次时保留最后一次的值（引擎本身如此）。
 
+- **[EN]** Size: a body crosses the bridge as text (base64 for binary data), and the bridge answers no other call
+  meanwhile. The owner's notes measured about 30 ms for 1 MB of base64 on an old phone; keep request bodies near 1 MB.
+  In the default mode a cached body waits at most `CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyAge` seconds (300)
+  for its request, and at most `maximumCachedBodyCount` (256) bodies wait.
+- **[CN]** 大小：body 以文本形式通过 bridge（二进制为 base64），其间 bridge 不响应其他调用。负责人的笔记在旧机型上测得 1 MB
+  base64 约 30 ms；请求 body 建议控制在 1 MB 左右。默认模式下，缓存的 body 最多等待其请求
+  `CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyAge` 秒（300），最多同时等待 `maximumCachedBodyCount`（256）个。
+
+### Switch names in the owner's notes / 笔记中的开关名称
+
+- **[EN]** The design notes use other names than the code. **[CN]** 设计笔记中的名称与代码不同。
+
+| In the notes / 笔记 | In the core / 内核 |
+|:---|:---|
+| cookie hook on / off (`enableCookieHook`) | `CYLJSBridgeConfig.enableCookieSetHook`, `enableCookieGetHook` |
+| synchronous `document.cookie` get from the app's store | `enableCookieGetHook` with the Ajax hook on (a sync call) |
+| synchronous `document.cookie` set | not a separate switch: `enableCookieSetHook` sends the value asynchronously |
+| black list of pages, hook off by notification | `enableAjaxHook = false` on that web view's engine; the URL protocol is unregistered when no engine has the hook on |
+| synchronous request white list | no list: a synchronous request with a text body is handled when the hook is on |
+
 ## TODO
 
 - [ ] **[EN]** Android limits of the native module, not built: a response reaches the page as text (as on iOS);

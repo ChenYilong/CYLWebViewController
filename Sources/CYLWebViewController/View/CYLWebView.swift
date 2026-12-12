@@ -96,6 +96,21 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     /// The cookie script added by the last loadRequest.
     private var cookieUserScript: WKUserScript?
 
+    /**
+     [EN] Reloads the page when the web content process ends (the page turns white, often after the app was in the
+          background). Default YES. A navigation delegate that implements `webViewWebContentProcessDidTerminate:`
+          decides by itself and no reload is made here.
+     [CN] Web 内容进程终止时（页面变白，常见于 App 从后台回来之后）重新加载页面，默认 YES。若 navigation delegate 实现了
+          `webViewWebContentProcessDidTerminate:`，则由它决定，这里不再刷新。
+     */
+    @objc public var reloadsWhenWebContentProcessTerminates = true
+
+    /// [EN] Reloads made for an ended process since the last finished load; stops a page that ends the process on
+    ///      every load from reloading for ever.
+    /// [CN] 自上次加载完成以来因进程终止而做的刷新次数；避免每次加载都使进程终止的页面无限刷新。
+    private var processTerminationReloadCount = 0
+    private static let maximumProcessTerminationReloads = 3
+
     // [EN] The Objective-C code replaced a nil configuration and a nil userContentController with new objects; both
     //      are non-optional in Swift, so those two checks have nothing to do here.
     // [CN] Objective-C 代码会在 configuration 或 userContentController 为 nil 时新建对象；在 Swift 中两者都不是可选值，
@@ -218,11 +233,29 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     open func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         let mainDelegate = realNavigationDelegate
 
+        processTerminationReloadCount = 0
         mainDelegate?.webView?(webView, didFinish: navigation)
 
         // [EN] Preload the next web view.
         // [CN] 预加载下一个 WebView
         prepareNextWebViewIfNeed()
+    }
+
+    // [EN] The web content process ended: the page is blank until it is loaded again.
+    // [CN] Web 内容进程已终止：重新加载之前页面是空白的。
+    @objc(webViewWebContentProcessDidTerminate:)
+    open func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if let mainDelegate = realNavigationDelegate,
+           mainDelegate.responds(to: #selector(WKNavigationDelegate.webViewWebContentProcessDidTerminate(_:))) {
+            mainDelegate.webViewWebContentProcessDidTerminate?(webView)
+            return
+        }
+        guard reloadsWhenWebContentProcessTerminates,
+              processTerminationReloadCount < CYLWebView.maximumProcessTerminationReloads else {
+            return
+        }
+        processTerminationReloadCount += 1
+        webView.reload()
     }
 
     // [EN] 4. Called when the server's trust has to be checked.

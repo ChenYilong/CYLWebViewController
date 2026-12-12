@@ -3,7 +3,9 @@ package com.cyl.webview
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.AttributeSet
+import android.os.Build
 import android.webkit.JsPromptResult
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -22,11 +24,34 @@ open class CYLWebView @JvmOverloads constructor(
 ) : WebView(context, attrs) {
     val engine: CYLJSBridgeEngine = CYLJSBridgeEngine.bridgeForWebView(this, config)
 
+    /**
+     * [EN] Called when the render process of this web view is gone (a white page). The web view can no longer be
+     *      used: remove it from its parent, destroy it and create a new one. `didCrash` is false when the system
+     *      ended the process to free memory. Without a listener the web view is removed from its parent only.
+     * [CN] 当本 WebView 的渲染进程消失（白屏）时调用。该 WebView 已不可再用：请从父视图移除、销毁并新建。
+     *      系统为回收内存而结束进程时 `didCrash` 为 false。未设置监听时只把 WebView 从父视图移除。
+     */
+    var onRenderProcessGone: ((webView: CYLWebView, didCrash: Boolean) -> Unit)? = null
+
     init {
         settings.domStorageEnabled = true
         webViewClient = CYLWebViewClient()
         webChromeClient = CYLWebChromeClient()
     }
+}
+
+/**
+ * [EN] What to do when a render process is gone. No Android class in it, so it is tested on the JVM.
+ * [CN] 渲染进程消失时的处理决定。不含 Android 类，可在 JVM 上测试。
+ */
+object CYLRenderProcessGonePolicy {
+    /**
+     * [EN] True when the callback is handled and the app must not be ended by the system: the gone process belonged
+     *      to a [CYLWebView] (it is told, or removed from its parent). False for any other WebView: its owner decides.
+     * [CN] 返回 true 表示已处理，系统不应结束 App：消失的进程属于某个 [CYLWebView]（通知它，或把它从父视图移除）。
+     *      其他 WebView 返回 false，由其所有者决定。
+     */
+    fun handles(isCYLWebView: Boolean): Boolean = isCYLWebView
 }
 
 open class CYLWebViewClient : WebViewClient() {
@@ -38,6 +63,21 @@ open class CYLWebViewClient : WebViewClient() {
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
         CYLJSBridgeEngine.engineOf(view)?.onPageFinished()
+    }
+
+    // [EN] Without this override a gone render process ends the whole app (API 26 and later).
+    // [CN] 不重写该方法时，渲染进程消失会使整个 App 被结束（API 26 及以上）。
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        if (!CYLRenderProcessGonePolicy.handles(view is CYLWebView)) return super.onRenderProcessGone(view, detail)
+        val webView = view as CYLWebView
+        val didCrash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail.didCrash()
+        val listener = webView.onRenderProcessGone
+        if (listener != null) {
+            listener(webView, didCrash)
+        } else {
+            (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+        }
+        return true
     }
 }
 

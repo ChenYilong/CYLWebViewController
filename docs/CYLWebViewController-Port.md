@@ -249,6 +249,27 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   base `31fd419`): 0 requests outside JitPack for these groups, `:app:assembleDebug` builds; the failed artifact
   (`…-core:131411e…`) answers 200 on JitPack; the job "Android demo app build" is green on `1655007`. Other artifacts
   still come from Maven Central (223 requests on a fresh resolve), so the retry on 429 stays.
+- [x] Task 16 DONE (added 2026-12-13). Owner prompt (in short; the full prompt is a long style guide for Mermaid
+  diagrams): "…/issues/enhancement 遍历该文件夹下所有文件 … 找到 .xmind 相关文件， 尝试将该文件转为mermaid格式代码 … 并将mermaid代码
+  追加到同一级文件夹下的上一级的markdown文件中 … 在 mermaid文件所在文件夹下也存在有我的png图片， 每一张图片， 也转换为一张mermaid代码
+  … 追加mermaid代码的位置为原图片的正下方。" [EN] Convert every `.xmind` file under `issues/enhancement` to a Mermaid
+  diagram (flowchart, left to right, one word per line, vivid colours, rounded corners, English), put it in the
+  markdown file one level above, below the embedded file; do the same for the PNG pictures in the same folder.
+  Rubric: 100 = every xmind and every picture beside it has a diagram below it that renders; 60 = the xmind files.
+  Done: two xmind files and seven pictures, nine diagrams, all rendered with Mermaid 11 in a browser. The folder is
+  private and not in git; nothing of it is committed.
+- [ ] Task 17 TODO (added 2026-12-13). Owner prompt (verbatim): "等你转换完成mermaid 代码后， 开始…/issues/enhancement
+  阅读里面所有的markdown文件， 进行任务汇总， 将每一个文件的顶部， 标记一个todo， 评估如下将文件里的内容， 整合到项目中， 要求是应用到所有平台。
+  并列出详细的实施步骤， 要求实施步骤不少于10个， 重点是制作表格， 每一个步骤一行， 最后一列标记todo。对所有文档标记完成后， 将…下面所有的
+  文件里的包含todo项的文件， 开始按照步骤实施。 没完成一步骤， 删除一个todo，一直到没有todo为止。" [EN] Read every markdown note
+  there, put a TODO at the top of each with an evaluation of how to bring its content into the project on all
+  platforms and a table of at least ten steps (one row each, last column TODO); then carry the steps out, deleting a
+  TODO per finished step, until none is left.
+  Rubric: 100 = no TODO is left in the notes and every deleted TODO has evidence (a test, a build or a document);
+  60 = every note is marked and the steps that need no other session, device or runner are done.
+  Progress 2026-12-13: 19 notes marked, 201 steps. Result per item and per platform:
+  [Enhancements.md](Enhancements.md), section "All platforms". Branch `feat/enhancement-notes` (on top of
+  `feat/ajax-hook-merge`).
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 

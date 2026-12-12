@@ -21,6 +21,12 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
   `WKURLSchemeHandler`）把 URL（真实或虚拟域名）映射到沙盒文件。Demo 的百度页面没有被存储，所以断网打不开。使用虚拟域名时，
   页面中的 Ajax / Fetch body 仍由本库处理。
 
+- **[EN]** Browser cache: a resource the web view still holds as fresh is not requested at all, so native code gets
+  no chance to answer it from a newer offline package. Serve package resources with `Cache-Control: no-cache` (the
+  web view then asks every time and native code answers), or put a version in the file name.
+- **[CN]** 浏览器缓存：WebView 认为仍然新鲜的资源根本不会发出请求，原生代码也就没有机会用更新的离线包来响应。离线包资源请使用
+  `Cache-Control: no-cache`（WebView 每次都会请求，由原生代码响应），或在文件名中带上版本号。
+
 ## Hook only some domains / 只 hook 部分域名
 
 - **[EN]** (#60, #82) The hook is switched per web view: `engine.config.enableAjaxHook = NO` before loading a page
@@ -85,3 +91,97 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
   只对 App 完全信任的页面使用此模式，并用 `allowedOriginRules` 列出它们。该模式尚未改变的限制：响应按文本传递
   （`responseType` 为 `arraybuffer` / `blob` 不可用，无效的 UTF-8 得到空响应），不传递 `xhr.timeout`（固定 30 秒），
   忽略 `withCredentials`（总是发送 cookie）。`Set-Cookie` 不会提供给页面。`.protocolHook` 模式（默认）由 WebKit 处理 CORS。
+
+## Cookie sync limits / Cookie 同步的限制
+
+- **[EN]** What WKWebView does not give an app: since iOS 11 a response's `Set-Cookie` header is hidden from the
+  navigation delegate, and a `WKHTTPCookieStoreObserver` is told about the first HTML request, not about Ajax responses
+  or redirects. The core therefore does not use the observer. It copies the web view's cookie store to
+  `HTTPCookieStorage` when a navigation response is decided, hooks `document.cookie` (`enableCookieSetHook`,
+  `enableCookieGetHook`), and, with the Ajax hook on, the requests are sent by the app, so their `Set-Cookie` is
+  stored by `URLSession` directly. Session cookies are copied as they are. A cookie the page deleted is removed from
+  the app's store only with `CYLWebViewCookieManager.removesCookiesMissingInWebView = true`.
+- **[CN]** WKWebView 不提供给 App 的内容：自 iOS 11 起 navigation delegate 看不到响应的 `Set-Cookie`；
+  `WKHTTPCookieStoreObserver` 只在首个 HTML 请求时通知，Ajax 响应与重定向不通知。因此内核不使用 observer：在决定
+  navigation response 时把 WebView 的 cookie store 复制到 `HTTPCookieStorage`，hook `document.cookie`
+  （`enableCookieSetHook`、`enableCookieGetHook`）；开启 Ajax hook 后请求由 App 发出，`Set-Cookie` 由 `URLSession`
+  直接保存。Session cookie 原样复制。页面删除的 cookie 只有在 `CYLWebViewCookieManager.removesCookiesMissingInWebView = true`
+  时才会从 App 的存储中删除。
+- **[EN]** Android and HarmonyOS have one cookie store for the app and the web view (`CookieManager`,
+  `WebCookieManager`), so nothing has to be synced. The Android native `ajax` module writes the cookies it receives to
+  `CookieManager` and flushes them to disk.
+- **[CN]** Android 与 HarmonyOS 中 App 与 WebView 共用一个 cookie 存储（`CookieManager`、`WebCookieManager`），无需同步。
+  Android 原生 `ajax` 模块把收到的 cookie 写入 `CookieManager` 并立即落盘。
+
+## Single sign-on pages / 单点登录页面
+
+- **[EN]** A login that jumps through several hosts depends on every cookie of every hop. With the Ajax hook on, the
+  app sends the requests: each request gets the cookies `HTTPCookieStorage` holds for its URL (path matching included,
+  a cookie for `/cas` and one for `/cas/` both go to `/cas/login`), and the `Set-Cookie` of every redirect hop is
+  stored. If a login still fails with the hook on, load that page in a web view whose engine has
+  `enableAjaxHook = false`: WebKit then does the whole login itself, and the cookies are copied to the app when the
+  navigation ends.
+- **[CN]** 在多个域名之间跳转的登录依赖每一跳的全部 cookie。开启 Ajax hook 后请求由 App 发出：每个请求带上
+  `HTTPCookieStorage` 中与其 URL 匹配的 cookie（包含路径匹配，`/cas` 与 `/cas/` 的 cookie 都会发往 `/cas/login`），
+  每一跳重定向的 `Set-Cookie` 都会保存。若开启 hook 后登录仍失败，请在 `enableAjaxHook = false` 的 WebView 中加载该页面：
+  整个登录由 WebKit 自行完成，导航结束时 cookie 会复制到 App。
+
+## White screen / 白屏
+
+- **[EN]** A page turns white when the system ends the web content process, often while the app is in the background.
+  iOS: `CYLWebView` reloads the page (`reloadsWhenWebContentProcessTerminates`, default YES; at most 3 reloads without
+  a finished load). A navigation delegate that implements `webViewWebContentProcessDidTerminate:` is called and no
+  reload is made. Android: `CYLWebViewClient` handles `onRenderProcessGone`, so the app is not ended. Such a WebView
+  cannot be used again: set `CYLWebView.onRenderProcessGone` and replace the web view there; without a listener it is
+  removed from its parent.
+- **[CN]** 系统结束 Web 内容进程时页面会变白，常见于 App 处于后台期间。iOS：`CYLWebView` 自动重新加载
+  （`reloadsWhenWebContentProcessTerminates`，默认 YES；在没有加载完成的情况下最多刷新 3 次）。若 navigation delegate
+  实现了 `webViewWebContentProcessDidTerminate:`，则调用它且不再刷新。Android：`CYLWebViewClient` 处理
+  `onRenderProcessGone`，App 不会被结束；该 WebView 已不可再用，请设置 `CYLWebView.onRenderProcessGone` 并在其中更换
+  WebView；未设置监听时它会被从父视图移除。
+
+## Content height / 内容高度
+
+- **[EN]** The library has no height API; it is the hosting screen's job. iOS: observe `scrollView.contentSize`
+  (`webView.scrollView.observe(\.contentSize)`); it follows the page as it grows. A script
+  (`document.body.scrollHeight`) is weak when the page has iframes: the load callbacks it waits for may not come for
+  a frame. An iframe navigation is `navigationAction.targetFrame?.isMainFrame == false` with
+  `navigationAction.sourceFrame.isMainFrame`. Android: `webView.contentHeight` times the display density, read in
+  `onPageFinished` and again on layout changes. HarmonyOS: `WebviewController.getPageHeight()`.
+- **[CN]** 本库不提供高度 API，这是承载页面的职责。iOS：观察 `scrollView.contentSize`，它会随页面增长而变化。脚本方式
+  （`document.body.scrollHeight`）在页面含 iframe 时不可靠：它等待的加载回调对某些 frame 可能不会到来。iframe 导航的判断：
+  `navigationAction.targetFrame?.isMainFrame == false` 且 `navigationAction.sourceFrame.isMainFrame`。Android：
+  `webView.contentHeight` 乘以屏幕密度，在 `onPageFinished` 以及布局变化时读取。HarmonyOS：`WebviewController.getPageHeight()`。
+
+## Prefetch / 预取
+
+- **[EN]** `<link rel="prefetch">` in a small page that native code loads ahead of time warms the cache for static
+  resources. Two rules: the preloader page and the resources must have the same origin, or the resource is requested
+  again when it is used; it does nothing for API requests. Decide what to prefetch by state (for example the login
+  page's resources only for a user who is not logged in). The web view pool does not render the target page ahead of
+  time; it only has a web view ready.
+- **[CN]** 由原生提前加载的一个小页面中使用 `<link rel="prefetch">`，可以预热静态资源缓存。两条规则：预加载页面与资源必须同源，
+  否则资源在使用时会再次请求；对接口请求无效。按状态决定预取内容（例如仅对未登录用户预取登录页资源）。WebView 复用池不会提前渲染
+  目标页面，只是提前准备好 WebView。
+
+## User agent / 用户代理
+
+- **[EN]** To read the user agent without an asynchronous script call: iOS, set `customUserAgent` yourself (then you
+  know it), or read `webView.value(forKey: "userAgent")` once and keep it; Android,
+  `WebSettings.getDefaultUserAgent(context)` or `webView.settings.userAgentString`; HarmonyOS,
+  `WebviewController.getUserAgent()`.
+- **[CN]** 不通过异步脚本读取 UA：iOS 自行设置 `customUserAgent`（即已知），或读取一次 `webView.value(forKey: "userAgent")`
+  并保存；Android 使用 `WebSettings.getDefaultUserAgent(context)` 或 `webView.settings.userAgentString`；HarmonyOS 使用
+  `WebviewController.getUserAgent()`。
+
+## Questions from the talk / 分享答疑
+
+- **[EN]** Many bridge methods: group them in modules (`moduleName`, one method per call, one parameter object); a
+  page calls `CYLJSBridge.call(module, method, params)`. Web views in list cells: take them from the web view pool and
+  give them back when the cell goes away; the pool clears the page and its state, so old content does not show in the
+  next cell. A screenshot made by the page: send the image data through a bridge module; a page cannot hand a file
+  path to native code. Another rendering engine or server-side rendering is outside this library.
+- **[CN]** 大量 bridge 方法：按模块组织（`moduleName`，每次调用一个方法、一个参数对象），页面调用
+  `CYLJSBridge.call(module, method, params)`。列表 cell 中的 WebView：从复用池取出，cell 消失时归还；复用池会清理页面及其状态，
+  旧内容不会出现在下一个 cell。页面生成的截图：通过 bridge 模块传递图片数据；页面无法把文件路径交给原生代码。更换渲染引擎或
+  服务端渲染不属于本库范围。

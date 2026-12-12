@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **[EN]** From the owner's notes, on all platforms (`docs/Enhancements.md`, section "All platforms"). iOS: the
+  Ajax body cache is bounded (`maximumCachedBodyAge`, `maximumCachedBodyCount`); `CYLWebView` reloads when the web
+  content process ends (`reloadsWhenWebContentProcessTerminates`, default YES; a delegate that implements the
+  callback decides by itself). Android: `CYLWebViewPool` (web views created ahead of time), `onRenderProcessGone` is
+  handled (`CYLWebView.onRenderProcessGone`), cookies received by the native `ajax` module are flushed to disk. New
+  FAQ answers: cookie limits, single sign-on, white screen, content height, prefetch, user agent.
+- **[CN]** 来自负责人笔记、面向所有平台的改进（`docs/Enhancements.md`“所有平台”一节）。iOS：Ajax body 缓存设上限
+  （`maximumCachedBodyAge`、`maximumCachedBodyCount`）；Web 内容进程终止时 `CYLWebView` 自动刷新
+  （`reloadsWhenWebContentProcessTerminates`，默认 YES；实现了该回调的 delegate 自行决定）。Android：新增 `CYLWebViewPool`
+  （提前创建 WebView），处理 `onRenderProcessGone`（`CYLWebView.onRenderProcessGone`），原生 `ajax` 模块收到的 cookie 立即落盘。
+  FAQ 新增：cookie 限制、单点登录、白屏、内容高度、预取、UA。
 - **[EN]** Android: the native `ajax` module. `CYLJSBridgeConfig(enableAjaxHook = true)` (off by default) lets native
   code send the page's `XMLHttpRequest` and `fetch`, as `.ajaxHook` does on iOS: WebView cookies, redirects,
   multipart bodies, timeout, abort, synchronous requests. No same-origin / CORS check: trusted pages only. Flutter:

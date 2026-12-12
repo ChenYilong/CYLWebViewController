@@ -16,6 +16,54 @@ import Foundation
 public class CYLJSBridgeXMLBodyCacheRequest: NSObject, CYLJSBridgeModule {
     private static let bodyCache = CYLJSBridgeSafeDictionary()
 
+    // [EN] When each body was cached, oldest first. A body is removed when its request has been answered; a body
+    //      whose request never reaches URLProtocol (the page left, the request was cancelled) would stay for ever,
+    //      so the cache is bounded by age and by count.
+    // [CN] 各 body 的缓存时间，最旧的在前。请求完成后 body 会被删除；但请求若始终没有到达 URLProtocol（页面离开、请求取消），
+    //      body 会一直留在内存里，因此缓存按时间和数量设上限。
+    private static var cachedAt: [(requestId: String, date: Date)] = []
+    private static let cachedAtLock = NSLock()
+
+    /**
+     [EN] How long a cached body waits for its request, in seconds. Default 300. Older bodies are dropped when the
+          next body is cached; their requests are then sent without a body.
+     [CN] 缓存的 body 等待其请求的最长时间（秒），默认 300。缓存下一个 body 时丢弃更旧的；对应请求将不带 body 发出。
+     */
+    @objc public static var maximumCachedBodyAge: TimeInterval = 300
+
+    /**
+     [EN] How many bodies the cache holds. Default 256. The oldest is dropped first.
+     [CN] 缓存最多保存的 body 数量，默认 256。先丢弃最旧的。
+     */
+    @objc public static var maximumCachedBodyCount: Int = 256
+
+    /**
+     [EN] How many bodies wait in the cache now.
+     [CN] 当前缓存中等待的 body 数量。
+     */
+    @objc public static var cachedBodyCount: Int {
+        cachedAtLock.lock()
+        defer { cachedAtLock.unlock() }
+        return cachedAt.count
+    }
+
+    /// [EN] Stores a body and drops the ones over the limits. `now` is a parameter for the tests.
+    /// [CN] 保存一个 body，并丢弃超出上限的。`now` 作为参数供测试使用。
+    static func storeRequestBody(_ params: [String: Any], requestId: String, now: Date = Date()) {
+        var dropped: [String] = []
+        cachedAtLock.lock()
+        cachedAt.removeAll { $0.requestId == requestId }
+        cachedAt.append((requestId, now))
+        while let oldest = cachedAt.first, cachedAt.count > 1,
+              cachedAt.count > max(1, maximumCachedBodyCount) || now.timeIntervalSince(oldest.date) > maximumCachedBodyAge {
+            dropped.append(oldest.requestId)
+            cachedAt.removeFirst()
+        }
+        cachedAtLock.unlock()
+        bodyCache.setObject(params, forKey: requestId as NSString)
+        dropped.forEach { bodyCache.removeObject(forKey: $0) }
+    }
+
     // [EN] Stands in for `+initialize`: registers the URLProtocol class once, before the first use of this class.
     // [CN] 代替 `+initialize`：在首次使用本类之前注册一次 URLProtocol 类。
     private static let once: Void = {
@@ -88,7 +136,7 @@ public class CYLJSBridgeXMLBodyCacheRequest: NSObject, CYLJSBridgeModule {
     @objc(cacheAJAXBody:params:responseCallback:)
     func cacheAJAXBody(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
         _ = CYLJSBridgeXMLBodyCacheRequest.once
-        guard let params = params, let requestId = params["requestId"], let key = (requestId as AnyObject) as? NSCopying else {
+        guard let params = params, let requestId = params["requestId"] else {
             // [EN] Answer anyway: the page sends the XMLHttpRequest only after this callback, so without an answer
             //      the request would wait forever. It is then sent without the cached body.
             // [CN] 无论如何都要回调：页面在收到回调后才发送 XMLHttpRequest，不回调请求会一直等待。此时请求不带缓存的 body。
@@ -96,7 +144,9 @@ public class CYLJSBridgeXMLBodyCacheRequest: NSObject, CYLJSBridgeModule {
                                "requestUrl": params?["requestUrl"] ?? ""])
             return
         }
-        CYLJSBridgeXMLBodyCacheRequest.bodyCache.setObject(params, forKey: key)
+        // [EN] The key is always the string form: `getRequestBody` looks the body up by the string in the URL.
+        // [CN] key 统一用字符串形式：`getRequestBody` 按 URL 中的字符串查找 body。
+        CYLJSBridgeXMLBodyCacheRequest.storeRequestBody(params, requestId: "\(requestId)")
 
         if let responseCallback = responseCallback {
             responseCallback(["requestId": requestId,
@@ -129,6 +179,9 @@ public class CYLJSBridgeXMLBodyCacheRequest: NSObject, CYLJSBridgeModule {
             return
         }
 
+        cachedAtLock.lock()
+        cachedAt.removeAll { $0.requestId == requestId }
+        cachedAtLock.unlock()
         bodyCache.removeObject(forKey: requestId)
     }
 }
