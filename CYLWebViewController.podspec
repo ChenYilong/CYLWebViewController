@@ -14,31 +14,31 @@ Pod::Spec.new do |s|
   s.source       = { :git => "https://github.com/ChenYilong/CYLWebViewController.git", :tag => "#{s.version}" }
 
   s.subspec 'Core' do |sub|
-    sub.source_files  = "KKJSBridge/KKJSBridge/**/*.{h,m}"
-    sub.exclude_files = "KKJSBridge/KKJSBridge/Modules/Ajax/AjaxHook/**/*.{h,m}","KKJSBridge/KKJSBridge/Modules/Ajax/AjaxProtocolHook/**/*.{h,m}"
+    sub.source_files  = "CYLJSBridge/CYLJSBridge/**/*.{h,m}"
+    sub.exclude_files = "CYLJSBridge/CYLJSBridge/Modules/Ajax/AjaxHook/**/*.{h,m}","CYLJSBridge/CYLJSBridge/Modules/Ajax/AjaxProtocolHook/**/*.{h,m}"
   end
 
   s.subspec 'AjaxHook' do |sub|
-    sub.source_files  = "KKJSBridge/KKJSBridge/Modules/Ajax/AjaxHook/**/*.{h,m}"
-    sub.resources = "KKJSBridge/KKJSBridge/JS/KKJSBridgeAJAXHook.js"
+    sub.source_files  = "CYLJSBridge/CYLJSBridge/Modules/Ajax/AjaxHook/**/*.{h,m}"
+    sub.resources = "CYLJSBridge/CYLJSBridge/JS/CYLJSBridgeAJAXHook.js"
     sub.dependency "CYLWebViewController/Core"
     sub.user_target_xcconfig = {
-        'GCC_PREPROCESSOR_DEFINITIONS' => '$(inherited) KKAjaxHook=1'
+        'GCC_PREPROCESSOR_DEFINITIONS' => '$(inherited) CYLAjaxHook=1'
     }
     sub.pod_target_xcconfig = {
-        'GCC_PREPROCESSOR_DEFINITIONS' => 'KKAjaxHook=1'
+        'GCC_PREPROCESSOR_DEFINITIONS' => 'CYLAjaxHook=1'
     }
   end
 
   s.subspec 'AjaxProtocolHook' do |sub|
-    sub.source_files  = "KKJSBridge/KKJSBridge/Modules/Ajax/AjaxProtocolHook/**/*.{h,m}"
-    sub.resources = "KKJSBridge/KKJSBridge/JS/KKJSBridgeAJAXProtocolHook.js"
+    sub.source_files  = "CYLJSBridge/CYLJSBridge/Modules/Ajax/AjaxProtocolHook/**/*.{h,m}"
+    sub.resources = "CYLJSBridge/CYLJSBridge/JS/CYLJSBridgeAJAXProtocolHook.js"
     sub.dependency "CYLWebViewController/Core"
     sub.user_target_xcconfig = {
-        'GCC_PREPROCESSOR_DEFINITIONS' => '$(inherited) KKAjaxProtocolHook=1'
+        'GCC_PREPROCESSOR_DEFINITIONS' => '$(inherited) CYLAjaxProtocolHook=1'
     }
     sub.pod_target_xcconfig = {
-        'GCC_PREPROCESSOR_DEFINITIONS' => 'KKAjaxProtocolHook=1'
+        'GCC_PREPROCESSOR_DEFINITIONS' => 'CYLAjaxProtocolHook=1'
     }
   end
 
@@ -49,7 +49,7 @@ Pod::Spec.new do |s|
     t.source_files = 'Tests/**/*.{h,m}'
     t.requires_app_host = true
   end
-  s.frameworks = "WebKit", "UIKit"
+  s.frameworks = "WebKit", "UIKit", "UniformTypeIdentifiers"
   s.requires_arc = true
 
 end

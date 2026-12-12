@@ -1,0 +1,11 @@
+platform :ios, '15.0'
+
+target 'CYLWebViewControllerDemo' do
+  
+  # 默认是 ajax protocol hook
+  pod 'CYLWebViewController', :path => '../', :subspecs => ['AjaxProtocolHook'], :testspecs => ['Tests']
+  
+#  pod 'CYLWebViewController/AjaxHook', :path => '../'
+  pod 'AFNetworking'
+
+end

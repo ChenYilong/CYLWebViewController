@@ -1,12 +1,28 @@
-# KKJSBridge
+# CYLWebViewController
 
-[![GitHub stars](https://img.shields.io/github/stars/karosLi/KKJSBridge)](https://github.com/karosLi/KKJSBridge/stargazers) [![GitHub forks](https://img.shields.io/github/forks/karosLi/KKJSBridge)](https://github.com/karosLi/KKJSBridge/network) [![GitHub issues](https://img.shields.io/github/issues/karosLi/KKJSBridge)](https://github.com/karosLi/KKJSBridge/issues) [![GitHub license](https://img.shields.io/github/license/karosLi/KKJSBridge)](https://github.com/karosLi/KKJSBridge/blob/master/LICENSE)
+- **[EN]** A WKWebView toolkit for iOS: a modular JSBridge (async and sync calls), Ajax / Fetch / form / `sendBeacon`
+  body hooks so `NSURLProtocol` interception keeps request bodies, offline resources, Cookie sync between the
+  WebContent process and the app, and a reusable web view pool.
+- **[CN]** iOS 的 WKWebView 工具库：模块化 JSBridge（异步与同步调用）；Ajax / Fetch / 表单 / `sendBeacon` 的 body hook，
+  使 `NSURLProtocol` 拦截后请求 body 不丢失；离线资源；WebContent 进程与 App 之间的 Cookie 同步；WebView 复用池。
 
-一站式解决 WKWebView 支持离线包，Ajax/Fetch 请求和 Cookie 同步的问题 (基于 Ajax Hook，Fetch Hook 和 Cookie Hook)
+**Credit / 致谢**: this library is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge) 1.3.9 by karosLi (MIT,
+see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed. 本库移植自 karosLi 的
+[KKJSBridge](https://github.com/karosLi/KKJSBridge) 1.3.9（MIT），改用 `CYL` 前缀并修复了其未关闭的 issue。
+[原作者的详细介绍](http://karosli.com/2019/08/30/%E4%B8%80%E7%AB%99%E5%BC%8F%E8%A7%A3%E5%86%B3WKWebView%E5%90%84%E7%B1%BB%E9%97%AE%E9%A2%98/)
 
-[更详细的介绍](http://karosli.com/2019/08/30/%E4%B8%80%E7%AB%99%E5%BC%8F%E8%A7%A3%E5%86%B3WKWebView%E5%90%84%E7%B1%BB%E9%97%AE%E9%A2%98/)
+| Document | [EN] | [CN] |
+|:---|:---|:---|
+| [docs/Issues.md](docs/Issues.md) | Fixed upstream issues, with tests | 已修复的上游 issue 与测试 |
+| [docs/FAQ.md](docs/FAQ.md) | Answers to common questions | 常见问题 |
+| [docs/Enhancements.md](docs/Enhancements.md) | Form submit, cookie and redirect improvements | 表单提交、Cookie、重定向等改进 |
+| [docs/CYLWebViewController-Port.md](docs/CYLWebViewController-Port.md) | Port log and the `KK` to `CYL` name map | 移植记录与改名对照表 |
 
-## KKJSBridge 支持的功能
+- **[EN]** Pages written for KKJSBridge keep working: `window.KKJSBridge` stays, and `window.CYLJSBridge` is the same
+  object under the new name.
+- **[CN]** 为 KKJSBridge 编写的页面无需修改：保留 `window.KKJSBridge`，`window.CYLJSBridge` 是同一个对象的新名称。
+
+## 支持的功能 / Features
 - JSBrdige 相关
 
     - 基于 MessageHandler 搭建通信层
@@ -49,22 +65,22 @@
 ## Demo
 ### demo 概览
 
-![模块化调用 JSAPI](https://github.com/karosLi/KKJSBridge/blob/master/Demo0.gif)
+![模块化调用 JSAPI](Demo0.gif)
 
 ### 模块化调用 JSAPI
 
-![模块化调用 JSAPI](https://github.com/karosLi/KKJSBridge/blob/master/Demo1.gif)
+![模块化调用 JSAPI](Demo1.gif)
 
 ### ajax hook 演示
 
-![ajax hook 演示](https://github.com/karosLi/KKJSBridge/blob/master/Demo2.gif)
+![ajax hook 演示](Demo2.gif)
 
 ### 淘宝 ajax hook 演示
 
-![淘宝 ajax hook 演示](https://github.com/karosLi/KKJSBridge/blob/master/Demo3.gif)
+![淘宝 ajax hook 演示](Demo3.gif)
 
 ### ajax 发送表单 演示
-![淘宝 ajax hook 演示](https://github.com/karosLi/KKJSBridge/blob/master/Demo4.gif)
+![淘宝 ajax hook 演示](Demo4.gif)
 
 ## 用法
 
@@ -80,32 +96,32 @@
 
 + (void)prepareWebView {
     // 预先缓存一个 webView
-    [KKWebView configCustomUAWithType:KKWebViewConfigUATypeAppend UAString:@"KKJSBridge/1.0.0"];
-    [[KKWebViewPool sharedInstance] makeWebViewConfiguration:^(WKWebViewConfiguration * _Nonnull configuration) {
+    [CYLWebView cyl_configCustomUAWithType:CYLWebViewConfigUATypeAppend UAString:@"CYLJSBridge/1.0.0"];
+    [[CYLWebViewPool sharedInstance] makeWebViewConfiguration:^(WKWebViewConfiguration * _Nonnull configuration) {
         // 必须前置配置，否则会造成属性不生效的问题
         configuration.allowsInlineMediaPlayback = YES;
         configuration.preferences.minimumFontSize = 12;
     }];
-    [[KKWebViewPool sharedInstance] enqueueWebViewWithClass:KKWebView.class];
-    KKJSBridgeConfig.ajaxDelegateManager = (id<KKJSBridgeAjaxDelegateManager>)self; // 请求外部代理处理，可以借助 AFN 网络库来发送请求
+    [[CYLWebViewPool sharedInstance] enqueueWebViewWithClass:CYLWebView.class];
+    CYLJSBridgeConfig.ajaxDelegateManager = (id<CYLJSBridgeAjaxDelegateManager>)self; // 请求外部代理处理，可以借助 AFN 网络库来发送请求
 }
 
 - (void)dealloc {
     // 回收到复用池
-    [[KKWebViewPool sharedInstance] enqueueWebView:self.webView];
+    [[CYLWebViewPool sharedInstance] enqueueWebView:self.webView];
 }
 
 - (void)commonInit {
-    _webView = [[KKWebViewPool sharedInstance] dequeueWebViewWithClass:KKWebView.class webViewHolder:self];
+    _webView = [[CYLWebViewPool sharedInstance] dequeueWebViewWithClass:CYLWebView.class webViewHolder:self];
     _webView.navigationDelegate = self;
-    _jsBridgeEngine = [KKJSBridgeEngine bridgeForWebView:self.webView];
+    _jsBridgeEngine = [CYLJSBridgeEngine bridgeForWebView:self.webView];
     _jsBridgeEngine.config.enableAjaxHook = YES; // 开启 ajax hook
 
     [self registerModule];
 }
 
-#pragma mark - KKJSBridgeAjaxDelegateManager
-+ (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request callbackDelegate:(NSObject<KKJSBridgeAjaxDelegate> *)callbackDelegate {
+#pragma mark - CYLJSBridgeAjaxDelegateManager
++ (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request callbackDelegate:(NSObject<CYLJSBridgeAjaxDelegate> *)callbackDelegate {
     return [[self ajaxSesstionManager] dataTaskWithRequest:request uploadProgress:nil downloadProgress:nil completionHandler:^(NSURLResponse * _Nonnull response, id  _Nullable responseObject, NSError * _Nullable error) {
         // 处理响应数据
         [callbackDelegate JSBridgeAjax:callbackDelegate didReceiveResponse:response];
@@ -146,7 +162,7 @@
 模块定义
 
 ```objectivec
-@interface ModuleB()<KKJSBridgeModule>
+@interface ModuleB()<CYLJSBridgeModule>
 
 @property (nonatomic, weak) ModuleContext *context;
 
@@ -165,7 +181,7 @@
 }
 
 // 模块初始化方法，支持上下文带入
-- (instancetype)initWithEngine:(KKJSBridgeEngine *)engine context:(id)context {
+- (instancetype)initWithEngine:(CYLJSBridgeEngine *)engine context:(id)context {
     if (self = [super init]) {
         _context = context;
         NSLog(@"ModuleB 初始化并带上 %@", self.context.name);
@@ -175,7 +191,7 @@
 }
 
 // 模块提供的方法
-- (void)callToGetVCTitle:(KKJSBridgeEngine *)engine params:(NSDictionary *)params responseCallback:(void (^)(NSDictionary *responseData))responseCallback {
+- (void)callToGetVCTitle:(CYLJSBridgeEngine *)engine params:(NSDictionary *)params responseCallback:(void (^)(NSDictionary *responseData))responseCallback {
     responseCallback ? responseCallback(@{@"title": self.context.vc.navigationItem.title ? self.context.vc.navigationItem.title : @""}) : nil;
 }
 ```
@@ -204,8 +220,8 @@ console.log('receive vc title：', res.title);
    
    # 分别提供了 ajax hook 和 ajax urlprotocol hook 两种方案，可以根据具体需求自由选择。
    # 只能选择其中一个方案，默认是 ajax protocol hook。
-   pod 'KKJSBridge/AjaxProtocolHook'
-   pod 'KKJSBridge/AjaxHook'
+   pod 'CYLWebViewController/AjaxProtocolHook', :git => 'https://github.com/ChenYilong/CYLWebViewController.git'
+   pod 'CYLWebViewController/AjaxHook', :git => 'https://github.com/ChenYilong/CYLWebViewController.git'
 
    ```
   
@@ -214,7 +230,7 @@ console.log('receive vc title：', res.title);
 这里只对比方案间相互比较的优缺点，共同的优点，就不赘述了。如果对私有 API 不敏感的，我是比较推荐使用方案一的。
 
 ### 方案一：Ajax Hook 部分 API + NSURLProtocol 
-这个方案对应的是这里的 `KKJSBridge/AjaxProtocolHook`。
+这个方案对应的是这里的 `CYLWebViewController/AjaxProtocolHook`。
 
 原理介绍：此种方案，是只需要 hook ajax 中的 open/send 方法，在 hook 的 send 方法里，先把要发送的 body 通过 JSBridge 发送到 Native 侧去缓存起来。缓存成功后，再去执行真实的 send 方法，NSURLProtocol 此时会拦截到该请求，然后取出之前缓存的 body 数据，重新拼接请求，就可以发送出去了，然后通过 NSURLProtocol 把请求结果返回给 WebView 内核。
 
@@ -230,7 +246,7 @@ console.log('receive vc title：', res.title);
                                                                                                                                           
 
 ### 方案二：Ajax Hook 全部 API
-这个方案对应的是这里的 `KKJSBridge/AjaxHook`。
+这个方案对应的是这里的 `CYLWebViewController/AjaxHook`。
 
 原理介绍：此种方案，是使用 hook 的 XMLHttpRequest 对象来代理真实的 XMLHttpRequest 去发送请求，相当于是需要 hook ajax 中的所有方法，在 hook 的 open 方法里，调用 JSBridge 让 Native 去创建一个 NSMutableRequest 对象，然后在 hook 的 send 方法，把要发送的 body 通过 JSBridge 发送到 Native 侧，并把 body 设置给刚才创建的 NSMutableRequest 对象，并在 Native 侧完成请求后，通过 JS 执行函数，把请求结果通知给 JS 侧，JS 侧找到 hook 的 XMLHttpRequest 对象，最后调用 onreadystatechange 函数，让 H5 知道有请求结果了。
 
@@ -299,7 +315,7 @@ console.log('receive vc title：', res.title);
 
 - [kerkee_ios](https://github.com/kercer/kerkee_ios)
 
-# CYLWebViewController
+## The 2015 demo / 2015 年的示例（`CYLWebViewControllerExample/`）
 WebViewControllerDemo,类似 Safari 的效果，能随着滑动隐藏底部工具栏，支持下拉刷新
 
 
@@ -329,7 +345,7 @@ require  [PureLayout](https://github.com/smileyborg/PureLayout)
 
 
 the Demo of [WebViewController](https://github.com/mergesort/WebViewController)
-![Example screenshot](https://github.com/ChenYilong/CYLWebViewController/blob/master/webViewDemo.gif)
+![Example screenshot](webViewDemo.gif)
 
 Check out [my weibo](http://weibo.com/luohanchenyilong/) for more info.
 

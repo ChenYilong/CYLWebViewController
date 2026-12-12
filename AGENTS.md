@@ -35,6 +35,8 @@ table, no other part of this file may contain links.
 
 - Every new API, fix, limit, or demo updates its `docs/` file and `README.md` in the same change.
 - Docs and comments are bilingual: `[EN]` and `[CN]`; read the `[EN]` part, write both.
+- Attachments are not committed here: they go to the image repository `ChenYilong/ChenYilong`, folder
+  `CYLWebViewController/docs/assets` (sibling clone `../ChenYilong`), and are linked by raw URL.
 - Fixed upstream issues are listed in `docs/Issues.md` (one row each: status, fix, test); answers go to `docs/FAQ.md`.
 - Full rule: at reference of this tag (not required; do not read by default).
 

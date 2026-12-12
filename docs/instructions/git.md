@@ -45,7 +45,7 @@ by tag and kept under 200 lines: see [instructions.md](instructions.md)).
   ```
 
   For each hit about a feature: test it (build, unit tests, run it on the simulator or emulator), then update the
-  document with what was verified and the test screenshots (`docs/assets/`, layout as `docs/instructions/documentation.md` says), and
+  document with what was verified and the test screenshots (image repository folder `CYLWebViewController/docs/assets`, as `docs/instructions/documentation.md` says), and
   `README.md` when its section is affected. A finished TODO becomes DONE with its evidence; a TODO that only the
   maintainer can do (a repository setting, a release) stays, with what was checked and when. A bug found while testing
   is fixed in the same change.
