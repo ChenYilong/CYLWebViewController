@@ -19,6 +19,15 @@ function cylText(value) {
   return value === undefined || value === null ? '' : String(value)
 }
 
+/**
+ * [EN] The data of an answer that reports a failure, the same on every platform that is not iOS:
+ *      {error: "moduleNotFound" | "methodNotFound" | "failed", message} (docs/CrossPlatform.md, "Failures").
+ * [CN] 报告失败的应答数据，非 iOS 各平台一致：{error: "moduleNotFound" | "methodNotFound" | "failed", message}。
+ */
+function cylJSBridgeError(error, message) {
+  return { error, message }
+}
+
 function cylOwn(object, key) {
   return cylIsObject(object) && Object.prototype.hasOwnProperty.call(object, key) ? object[key] : undefined
 }
@@ -35,8 +44,17 @@ class CYLJSBridgeMessageDispatcher {
     this._moduleRegister = moduleRegister
     this._mainExecutor = mainExecutor
     this._sendToPage = sendToPage
-    /** [EN] Called once, with the first message of the page (the bridge is ready). [CN] 收到页面第一条消息时调用一次（桥已就绪）。 */
+    /**
+     * [EN] Called with the first message of each page (the bridge of that page is ready): the first message at all,
+     *      and the first one after every pageStarted().
+     * [CN] 每个页面的第一条消息到达时调用（该页面的桥已就绪）：即最初的第一条消息，以及每次 pageStarted() 之后的第一条。
+     */
     this.onFirstMessage = null
+    this._receivedMessage = false
+  }
+
+  /** [EN] Another page is shown: its first message makes the bridge ready again. [CN] 已显示另一个页面：它的第一条消息会再次触发桥就绪。 */
+  pageStarted() {
     this._receivedMessage = false
   }
 
@@ -97,22 +115,32 @@ class CYLJSBridgeMessageDispatcher {
   }
 
   _invoke(moduleName, methodName, data, callback, sync) {
-    if (moduleName === '' || methodName === '') return
+    // [EN] A sync call keeps the iOS behaviour: no answer, the caller gets null. [CN] 同步调用保持 iOS 的行为：不应答，调用方得到 null。
+    const fail = (error, message) => { if (!sync && callback) callback(cylJSBridgeError(error, message)) }
+    if (moduleName === '' || methodName === '') return fail('moduleNotFound', 'the message names no module or no method')
     let module = this._moduleRegister.getModule(moduleName)
-    if (!module) return
+    if (!module) return fail('moduleNotFound', moduleName)
     let method = methodName
     const mapped = cylOwn(module.methodInvokeMapper, methodName)
     const parts = typeof mapped === 'string' ? mapped.split('.') : []
     if (parts.length === 2) {
       module = this._moduleRegister.getModule(parts[0])
-      if (!module) return
+      if (!module) return fail('moduleNotFound', parts[0])
       method = parts[1]
     }
+    const name = cylText(module.moduleName) + '.' + method
     // [EN] Own properties only: "constructor" or "toString" are unknown methods. [CN] 只查自有属性："constructor"、"toString" 属于未知方法。
     const target = cylOwn(module.methods, method)
-    if (typeof target !== 'function') return
+    if (typeof target !== 'function') return fail('methodNotFound', name)
     const params = cylIsObject(data) ? data : null
-    const run = () => target.call(module.methods, params, callback)
+    // [EN] A method that throws is answered as failed: the page must not wait for ever. [CN] 方法抛出异常时按失败应答：页面不能一直等待。
+    const run = () => {
+      try {
+        target.call(module.methods, params, callback)
+      } catch (error) {
+        fail('failed', name + ': ' + String(error))
+      }
+    }
     if (sync) {
       run()
     } else {
@@ -121,4 +149,4 @@ class CYLJSBridgeMessageDispatcher {
   }
 }
 
-module.exports = { CYLJSBridgeMessageDispatcher }
+module.exports = { CYLJSBridgeMessageDispatcher, cylJSBridgeError }

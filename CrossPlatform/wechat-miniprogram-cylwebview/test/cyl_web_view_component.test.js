@@ -99,3 +99,30 @@ test('nothing is shown or sent before src is set, and nothing is sent after deta
   t.component.dispatchEvent('late', {})
   assert.strictEqual(t.component.data.currentSrc, shown)
 })
+
+test('the fragment of src is kept in front of the messages', () => {
+  const t = instance()
+  t.options.observers.src.call(t.component, 'https://example.com/a.html#section-2')
+  assert.strictEqual(t.component.data.currentSrc, 'https://example.com/a.html#section-2')
+  t.component.dispatchEvent('tick', {})
+  const src = t.component.data.currentSrc
+  assert.ok(src.startsWith('https://example.com/a.html#section-2&cyljsbridge='), src)
+  assert.deepStrictEqual(cylDecodeHash(src.split('#')[1]).map((entry) => entry.message.eventName), ['tick'])
+  // bindload reports the address with the messages in it: the same page, the same fragment.
+  t.component.onLoad({ detail: { src } })
+  t.component.dispatchEvent('tock', {})
+  assert.ok(t.component.data.currentSrc.startsWith('https://example.com/a.html#section-2&cyljsbridge='))
+  assert.strictEqual(cylDecodeHash(t.component.data.currentSrc.split('#')[1]).length, 2)
+})
+
+test('bridgeready fires once per page', () => {
+  const t = instance()
+  const ready = '{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}'
+  t.options.observers.src.call(t.component, 'https://example.com/a.html')
+  t.component.onMessage({ detail: { data: [{ cyljsbridge: ready }] } })
+  t.component.onMessage({ detail: { data: [{ cyljsbridge: ready }] } })
+  t.component.onLoad({ detail: { src: 'https://example.com/b.html' } })
+  assert.strictEqual(t.component.engine.isBridgeReady, false)
+  t.component.onMessage({ detail: { data: [{ cyljsbridge: ready }] } })
+  assert.deepStrictEqual(t.events.map((entry) => entry[0]), ['bridgeready', 'load', 'bridgeready'])
+})

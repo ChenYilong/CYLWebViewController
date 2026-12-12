@@ -9,7 +9,7 @@ const assert = require('node:assert')
 const fs = require('fs')
 const path = require('path')
 const vm = require('vm')
-const { cylEncodeHash, cylDecodeHash, cylStripHash } = require('../src/cyl-web-view/cyl_jsbridge_hash')
+const { cylEncodeHash, cylDecodeHash, cylStripHash, cylPageFragment, cylJoinFragment } = require('../src/cyl-web-view/cyl_jsbridge_hash')
 const { CYLJSBridgeEngine, CYL_MAX_PENDING } = require('../src/cyl-web-view/cyl_jsbridge_engine')
 
 const h5 = fs.readFileSync(path.join(__dirname, '..', 'h5', 'CYLJSBridgeMiniProgram.js'), 'utf8')
@@ -21,8 +21,21 @@ function fakePage(options) {
   const posted = []
   const handled = []
   const prompts = []
+  const replaced = []
+  const store = options.storage || {}
   const window = {
-    location: { hash: options.hash || '' },
+    location: { hash: options.hash || '', href: 'https://example.com/page.html' + (options.hash || '') },
+    history: {
+      state: null,
+      replaceState(state, title, url) {
+        replaced.push(url)
+        window.location.hash = url.charAt(0) === '#' ? url : ''
+      },
+    },
+    sessionStorage: {
+      getItem(key) { return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null },
+      setItem(key, value) { store[key] = String(value) },
+    },
     navigator: { userAgent: options.userAgent === undefined ? 'Mozilla/5.0 MicroMessenger/8.0 miniProgram' : options.userAgent },
     console: { log() {} },
     prompt(message, text) { prompts.push([message, text]); return 'typed' },
@@ -36,8 +49,8 @@ function fakePage(options) {
   if (options.bridge !== false) window.KKJSBridge = bridge
   vm.runInNewContext(h5, { window }, { filename: 'CYLJSBridgeMiniProgram.js' })
   return {
-    window, posted, handled, prompts, bridge, listeners,
-    setHash(hash) { window.location.hash = '#' + hash; listeners.window.hashchange() },
+    window, posted, handled, prompts, bridge, listeners, replaced, store,
+    setHash(hash, event) { window.location.hash = '#' + hash; listeners.window.hashchange(event) },
   }
 }
 
@@ -214,4 +227,60 @@ test('page: other hashes and broken ones are ignored', () => {
   page.setHash('cyljsbridge=%7Bbroken')
   page.setHash('cyljsbridge=' + encodeURIComponent('[null,{"seq":"x","message":{}},{"seq":1}]'))
   assert.deepStrictEqual(page.handled, [])
+})
+
+test('fragment helpers: the page fragment stays in front of the bridge part', () => {
+  const bridge = cylEncodeHash([{ seq: 1, sid: 'e', message: event }])
+  assert.strictEqual(cylJoinFragment('', bridge), bridge)
+  assert.strictEqual(cylJoinFragment('section-2', bridge), 'section-2&' + bridge)
+  assert.strictEqual(cylJoinFragment('section-2', ''), 'section-2')
+  assert.strictEqual(cylPageFragment('https://example.com/a.html'), '')
+  assert.strictEqual(cylPageFragment('https://example.com/a.html#section-2'), 'section-2')
+  assert.strictEqual(cylPageFragment('https://example.com/a.html#' + bridge), '')
+  assert.strictEqual(cylPageFragment('https://example.com/a.html#/route?a=1&b=2&' + bridge), '/route?a=1&b=2')
+  assert.deepStrictEqual(cylDecodeHash('#/route?a=1&b=2&' + bridge).map((entry) => entry.seq), [1])
+  assert.deepStrictEqual(cylDecodeHash('#section-2'), [])
+})
+
+test('page: the page fragment is put back after the messages are read, and a router does not see the change', () => {
+  const page = fakePage()
+  let stopped = 0
+  page.setHash('section-2&' + cylEncodeHash([{ seq: 1, sid: 'e', message: event }]), { stopImmediatePropagation() { stopped++ } })
+  assert.deepStrictEqual(page.handled, [event])
+  assert.deepStrictEqual(page.replaced, ['#section-2'])
+  assert.strictEqual(stopped, 1)
+  page.setHash('other-anchor', { stopImmediatePropagation() { stopped++ } })
+  assert.strictEqual(stopped, 1, 'a hash change of the page itself is left alone')
+  const plain = fakePage()
+  plain.setHash(cylEncodeHash([{ seq: 1, sid: 'e', message: event }]))
+  assert.deepStrictEqual(plain.replaced, ['https://example.com/page.html'], 'no fragment of its own: the hash is removed')
+})
+
+test('page: a reload does not deliver the same messages again, and a new engine starts over', () => {
+  const storage = {}
+  const hash = '#' + cylEncodeHash([{ seq: 1, sid: 'e1', message: event }, { seq: 2, sid: 'e1', message: event }])
+  const first = fakePage({ hash, storage })
+  assert.strictEqual(first.handled.length, 2)
+  const reloaded = fakePage({ hash, storage })
+  assert.deepStrictEqual(reloaded.handled, [], 'the web-view loaded its src, hash included, again')
+  reloaded.setHash(cylEncodeHash([{ seq: 2, sid: 'e1', message: event }, { seq: 3, sid: 'e1', message: event }]))
+  assert.strictEqual(reloaded.handled.length, 1, 'only the new seq')
+  const otherEngine = fakePage({ hash: '#' + cylEncodeHash([{ seq: 1, sid: 'e2', message: event }]), storage })
+  assert.strictEqual(otherEngine.handled.length, 1, 'seq 1 of another engine is new')
+})
+
+test('page: without sessionStorage each message is still delivered once per load', () => {
+  const page = fakePage()
+  delete page.window.sessionStorage
+  page.setHash(cylEncodeHash([{ seq: 1, sid: 'e', message: event }]))
+  page.setHash(cylEncodeHash([{ seq: 1, sid: 'e', message: event }]))
+  assert.strictEqual(page.handled.length, 1)
+})
+
+test('page: outside a Mini Program the hash is not read (a crafted link does nothing)', () => {
+  const page = fakePage({ userAgent: 'Mozilla/5.0', native: undefined, hash: '#' + cylEncodeHash([{ seq: 1, sid: 'x', message: event }]) })
+  assert.deepStrictEqual(page.handled, [])
+  page.setHash(cylEncodeHash([{ seq: 2, sid: 'x', message: event }]))
+  assert.deepStrictEqual(page.handled, [])
+  assert.deepStrictEqual(page.replaced, [])
 })

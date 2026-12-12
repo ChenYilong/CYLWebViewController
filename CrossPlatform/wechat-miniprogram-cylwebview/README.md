@@ -13,6 +13,29 @@ behaviour as the Android library. The bridge is a port of [KKJSBridge](https://g
 **[EN]** Read "Limits" first. The `web-view` component gives a Mini Program very little, so this is a queued bridge,
 not a live one. **[CN]** 请先阅读“限制”一节。`web-view` 组件给小程序的能力很少，因此这是一个排队的桥，而不是实时的桥。
 
+## What to use it for / 适用范围
+
+| | [EN] | [CN] |
+|:---|:---|:---|
+| Works while the page is shown | Events from the Mini Program to the page: `engine.dispatchEvent(name, data)` → `KKJSBridge.on(name, ...)`. | 小程序发给页面的事件：`engine.dispatchEvent(name, data)` → `KKJSBridge.on(name, ...)`。 |
+| Works, late | One-way messages from the page to the Mini Program: `KKJSBridge.call(module, method, data)` without a callback. The method runs when WeChat hands over the queue (back, share, destroy). | 页面发给小程序的单向消息：不带回调的 `KKJSBridge.call(module, method, data)`。方法在微信交出队列时（后退、分享、销毁）才执行。 |
+| Do not build on it | A call with a callback. Its answer reaches the page only when the queue was handed over by a share; after a back or a destroy the page is gone. | 带回调的调用。只有因分享而交出的队列，其应答才能回到页面；后退或销毁之后页面已不存在。 |
+| Not available | `syncCall` (returns `null`). | `syncCall`（返回 `null`）。 |
+
+## Trust / 信任
+
+**[EN]** The messages for the page travel in the fragment of its address, and anyone can write an address. The page file
+reads the fragment only inside a Mini Program, so a crafted link does nothing in a browser; inside a Mini Program it
+cannot tell a message of the Mini Program from one in a link that the Mini Program was made to open (a path parameter,
+a shared card). Treat the data of `KKJSBridge.on(...)` and of callbacks as untrusted input on this platform: never take
+a login state, a payment result or anything else that matters from it without asking your server. Do not put secrets
+into events either: the fragment is part of the address until the page file has read it.
+
+**[CN]** 发给页面的消息放在页面地址的片段中，而地址谁都可以构造。页面端文件只在小程序内读取片段，所以构造的链接在浏览器中无效；
+但在小程序内，它无法区分“小程序发来的消息”与“小程序被诱导打开的链接中自带的消息”（路径参数、分享卡片）。
+在本平台上请把 `KKJSBridge.on(...)` 与回调得到的数据视为不可信输入：登录状态、支付结果等关键信息必须向你的服务器确认。
+也不要在事件中放敏感信息：在页面端文件读取之前，片段是地址的一部分。
+
 ## Status / 状态
 
 - **[EN]** Run: `npm test` (node --test; the dispatcher, the hash encoding in both directions, the component's logic
@@ -36,11 +59,12 @@ not a live one. **[CN]** 请先阅读“限制”一节。`web-view` 组件给�
 |:---|:---|:---|
 | Page to Mini Program | `wx.miniProgram.postMessage` only queues. WeChat fires `bindmessage` with the whole queue when the user goes back, shares (or copies the link, on newer base libraries), or the component is destroyed. A module method therefore runs late, not when the page calls it. | `wx.miniProgram.postMessage` 只是排队。微信在用户后退、分享（较新基础库还包括复制链接）或组件销毁时，才通过 `bindmessage` 一次交出全部消息。因此模块方法是延迟执行的。 |
 | Callbacks | After a back or a destroy the page is gone. Only the answers to a queue that arrived on a share (or copy link) can reach the page. | 后退或销毁之后页面已不存在。只有在分享（或复制链接）时到达的那批消息，其应答才能回到页面。 |
-| Mini Program to page | No API runs script in the page or posts to it. The only channel is `src`: callback answers and events travel in its hash, `#cyljsbridge=<encoded JSON array of {seq, message}>`. The hash of your own `src` is replaced, so a page that routes by hash cannot use the bridge. The hash holds the last 16 messages; keep answers small, a URL has a length limit. | 没有在页面中执行脚本或向页面发消息的接口。唯一通道是 `src`：回调应答与事件放在 hash 中。你自己的 `src` 中的 hash 会被替换，所以用 hash 做路由的页面不能使用本桥。hash 保留最近 16 条消息；应答请保持精简，URL 有长度限制。 |
-| Reload | A reload keeps the URL and its hash, and the new page has handled nothing: the events still in the hash (up to 16) are delivered again. Old callback answers are ignored, their ids are unknown to the new page. | 重新加载会保留 URL 及其 hash，而新页面尚未处理任何消息：仍在 hash 中的事件（最多 16 条）会再次送达。旧的回调应答会被忽略，因为新页面不认识这些 id。 |
+| Mini Program to page | No API runs script in the page or posts to it. The only channel is `src`: callback answers and events travel in its hash, `#cyljsbridge=<encoded JSON array of {seq, sid, message}>`. The fragment of your own `src` stays in front (`#section-2&cyljsbridge=...`), and the page file puts it back once it has read the messages (`history.replaceState`), hiding that one `hashchange` from listeners added after it. So an anchor is kept, and a hash router should not see a route change; the router case was not run. Each message adds an entry to the page's history. The hash holds the last 16 messages; keep data small, a URL has a length limit. | 没有在页面中执行脚本或向页面发消息的接口。唯一通道是 `src`：回调应答与事件放在 hash 中。你自己的 `src` 中的片段保留在前（`#section-2&cyljsbridge=...`），页面端文件读完消息后会把它恢复（`history.replaceState`），并对在它之后添加的监听隐藏这一次 `hashchange`。因此锚点得以保留，hash 路由理应看不到路由变化；路由场景未运行验证。每条消息会在页面历史中增加一条记录。hash 保留最近 16 条消息；数据请保持精简，URL 有长度限制。 |
+| Reload | The page file remembers, in `sessionStorage`, the last message it handled from this engine, and it removes the messages from the address after reading them. A reload, or a return to the address from the history, therefore delivers nothing twice. Without `sessionStorage` a reload of an address that still holds messages delivers them again. | 页面端文件在 `sessionStorage` 中记住已处理的本引擎的最后一条消息，并在读取后把消息从地址中移除。因此重新加载或从历史记录回到该地址时不会重复送达。没有 `sessionStorage` 时，重新加载仍带有消息的地址会再次送达。 |
 | `syncCall` | Cannot work: `web-view` has no hook for `window.prompt`. Inside a Mini Program `KKJSBridge.syncCall` returns `null` (the page file answers the prompt with an empty text, so no dialog is shown). | 无法支持：`web-view` 没有 `window.prompt` 的钩子。在小程序内 `KKJSBridge.syncCall` 返回 `null`（页面端文件以空文本应答，不会弹出对话框）。 |
 | Script injection | None. The page loads the JSSDK, the page file and the bridge script itself (below). A page you do not own cannot get the bridge. | 不支持。页面自己加载 JSSDK、页面端文件与桥接脚本（见下）。非自有页面无法获得桥。 |
-| Bridge ready | `bridgeready` / `engine.isBridgeReady` mean "the first queue arrived", not "the page has loaded". | `bridgeready` / `engine.isBridgeReady` 的含义是“第一批消息已到达”，而不是“页面已加载”。 |
+| Bridge ready | `bridgeready` / `engine.isBridgeReady` mean "the first queue of the shown page arrived", not "the page has loaded". Once per page: when `bindload` reports another page, the next queue fires `bridgeready` again. | `bridgeready` / `engine.isBridgeReady` 的含义是“当前页面的第一批消息已到达”，而不是“页面已加载”。每个页面一次：`bindload` 报告另一个页面后，下一批消息会再次触发 `bridgeready`。 |
+| Failures | A call with a callback for an unknown module or method, or whose method throws, is answered with `{error: "moduleNotFound" \| "methodNotFound" \| "failed", message}` (docs/CrossPlatform.md, "Failures"), when an answer can reach the page at all. | 带回调的调用若模块或方法不存在、或方法抛出异常，会以 `{error: "moduleNotFound" \| "methodNotFound" \| "failed", message}` 应答（前提是应答还能到达页面）。 |
 | Layout | A `web-view` fills its page and covers every other component. | `web-view` 铺满页面并覆盖其他所有组件。 |
 | Not included | Ajax hook, Cookie sync, web view pool: not applicable (docs/CrossPlatform.md). | 不包含 Ajax hook、Cookie 同步、WebView 池：不适用。 |
 
@@ -50,16 +74,21 @@ not a live one. **[CN]** 请先阅读“限制”一节。`web-view` 组件给�
 **[CN]** 以下是对微信行为的假设，这里的测试无法验证：
 
 1. **[EN]** Changing only the hash of `src` does not reload the page and fires `hashchange` in it (a same-document
-   navigation). If a client reloads instead, the page file still reads the hash at load, so events arrive, but the
-   callbacks of the reloaded page are lost. **[CN]** 只改变 `src` 的 hash 不会重新加载页面，并在页面中触发 `hashchange`。
+   navigation). This is what the whole channel towards the page rests on, and it must be seen in DevTools and on a
+   phone before the package is relied on. If a client reloads instead, the page file still reads the hash at load, so
+   events arrive, but every message reloads the page and the callbacks of the reloaded page are lost. **[CN]** 只改变 `src` 的 hash 不会重新加载页面，并在页面中触发 `hashchange`。
    若某个客户端改为重新加载，页面端文件在加载时仍会读取 hash，事件可以送达，但页面重载前的回调会丢失。
 2. **[EN]** `bindload` reports the URL of the page the user navigated to (`detail.src`); the component adds the hash to
    that URL. **[CN]** `bindload` 会报告用户跳转到的页面地址（`detail.src`）；组件把 hash 加在该地址上。
 3. **[EN]** Module objects with functions pass through the `modules` property unchanged. The example does not depend on
    it: it registers in code. **[CN]** 含函数的模块对象经 `modules` 属性传入时保持不变。示例不依赖这一点：它用代码注册。
 4. **[EN]** The Mini Program detection in the page file (`window.__wxjs_environment === 'miniprogram'` or
-   `miniProgram` in the user agent) and that `window.prompt` would otherwise show a dialog.
-   **[CN]** 页面端文件对小程序环境的判断，以及不拦截时 `window.prompt` 会弹出对话框。
+   `miniProgram` in the user agent) and that `window.prompt` would otherwise show a dialog. The page file reads the
+   hash only when this detection says "Mini Program": if it is wrong in some client, no message reaches the page there.
+   **[CN]** 页面端文件对小程序环境的判断，以及不拦截时 `window.prompt` 会弹出对话框。页面端文件仅在判断为小程序时读取 hash：
+   若某个客户端判断有误，消息在那里无法到达页面。
+6. **[EN]** `history.replaceState` and `sessionStorage` behave in the `web-view` as in a browser.
+   **[CN]** `history.replaceState` 与 `sessionStorage` 在 `web-view` 中的行为与浏览器一致。
 
 5. **[EN]** WeChat on iOS shows the page in a WKWebView, which has a real `window.webkit.messageHandlers`. The shim of
    the bridge script adds its `KKJSBridgeMessage` handler to that object; the fake page of the tests has no `webkit`.
@@ -86,7 +115,8 @@ then DevTools "Build npm", or `example/scripts/cyl_install_components.js`):
 const engine = this.selectComponent('#web').engine            // CYLJSBridgeEngine
 engine.moduleRegister.registerModule({
   moduleName: 'demo',
-  methods: { echo(params, responseCallback) { if (responseCallback) responseCallback(params) } },
+  // One-way: runs when WeChat hands over the page's queue (back, share, destroy).
+  methods: { track(params) { console.log('page said', params) } },
 })
 engine.dispatchEvent('demoEvent', { from: 'native' })          // window.KKJSBridge.on('demoEvent', ...)
 ```
@@ -95,7 +125,7 @@ engine.dispatchEvent('demoEvent', { from: 'native' })          // window.KKJSBri
 |:---|:---|:---|
 | `src` | the page | 页面地址 |
 | `modules` | a list of module objects (or register in code, as above) | 模块对象列表（或如上用代码注册） |
-| `bind:bridgeready` | the first queue of the page's messages arrived | 页面的第一批消息已到达 |
+| `bind:bridgeready` | the first queue of a page's messages arrived (once per page) | 页面的第一批消息已到达（每个页面一次） |
 | `bind:message` | `detail.data`: what the page posted with `wx.miniProgram.postMessage` that is not a bridge message | `detail.data`：页面用 `wx.miniProgram.postMessage` 发来的非桥消息 |
 | `bind:load`, `bind:error` | those of `web-view` | `web-view` 原有事件 |
 | `dispatchEvent(eventName, data)`, `engine` | sends an event; the `CYLJSBridgeEngine` | 发送事件；`CYLJSBridgeEngine` 实例 |

@@ -10,9 +10,14 @@
  *      - page to Mini Program: installs window.CYLJSBridgeNative.postMessage(text), the object the bridge script's shim
  *        sends to; it calls wx.miniProgram.postMessage({data: {cyljsbridge: text}}). WeChat queues these and hands them
  *        to the Mini Program only when the user goes back, shares, or the web-view is destroyed;
- *      - Mini Program to page: reads the messages from location.hash (#cyljsbridge=..., see
- *        src/cyl-web-view/cyl_jsbridge_hash.js), when the page loads and on every hashchange, and gives each one once
- *        to window.KKJSBridge._handleMessageFromNative;
+ *      - Mini Program to page: reads the messages from location.hash (#cyljsbridge=..., or after the page's own
+ *        fragment, #section-2&cyljsbridge=...; see src/cyl-web-view/cyl_jsbridge_hash.js), when the page loads and on
+ *        every hashchange, and gives each one once to window.KKJSBridge._handleMessageFromNative. "Once" holds across
+ *        reloads: the last handled seq of the engine (sid) is kept in sessionStorage, and the bridge part is taken
+ *        out of the address after it was read. Only inside a Mini Program: elsewhere the hash is not read;
+ *      - trust: the hash is part of the address, so whoever makes the link can put messages in it. The data of
+ *        KKJSBridge.on(...) and of callbacks is therefore untrusted input on this platform: never use it for a
+ *        decision about security (a login state, a payment result) without asking your server;
  *      - syncCall: there is no way to answer window.prompt from a Mini Program. Inside a Mini Program,
  *        window.prompt("KKJSBridge", ...) returns '' at once, so KKJSBridge.syncCall returns null without a dialog.
  *      In a web view that already has window.CYLJSBridgeNative (Android, HarmonyOS, Flutter) or
@@ -24,8 +29,11 @@
  *      本文件的作用：
  *      - 页面到小程序：提供 window.CYLJSBridgeNative.postMessage(text)（桥接脚本的垫片向它发送），内部调用
  *        wx.miniProgram.postMessage({data: {cyljsbridge: text}})。微信把这些消息排队，只在用户后退、分享或 web-view 销毁时交给小程序；
- *      - 小程序到页面：在页面加载时以及每次 hashchange 时，从 location.hash（#cyljsbridge=...）读取消息，
- *        每条只交给 window.KKJSBridge._handleMessageFromNative 一次；
+ *      - 小程序到页面：在页面加载时以及每次 hashchange 时，从 location.hash（#cyljsbridge=...，或位于页面自己的片段之后：
+ *        #section-2&cyljsbridge=...）读取消息，每条只交给 window.KKJSBridge._handleMessageFromNative 一次。“一次”跨重载成立：
+ *        引擎（sid）已处理的最后一个 seq 保存在 sessionStorage 中，读取之后桥的部分会从地址中移除。仅在小程序内读取，其他环境不读 hash；
+ *      - 信任：hash 是地址的一部分，构造链接的人可以把消息放进去。因此在本平台上，KKJSBridge.on(...) 与回调得到的数据属于不可信输入：
+ *        未向你的服务器确认之前，不要用它做安全相关的判断（登录状态、支付结果）；
  *      - syncCall：小程序无法应答 window.prompt。在小程序内，window.prompt("KKJSBridge", ...) 立即返回 ''，
  *        因此 KKJSBridge.syncCall 返回 null，且不会弹出对话框。
  *      在已经有 window.CYLJSBridgeNative（Android、HarmonyOS、Flutter）或 window.ReactNativeWebView（React Native）的 WebView 中，
@@ -35,8 +43,8 @@
   // [EN] Another container owns the transport; the shim would otherwise prefer the object made here. [CN] 传输由其他容器提供；否则垫片会优先使用这里创建的对象。
   if (window.CYLJSBridgeNative || window.ReactNativeWebView) return
 
-  var HASH_PREFIX = 'cyljsbridge='
-  var lastSeq = 0
+  var HASH_KEY = 'cyljsbridge='
+  var STORAGE_KEY = 'cyljsbridge.seq'
 
   // [EN] Asked at call time: WeChat may set __wxjs_environment after this file has run.
   // [CN] 在调用时判断：微信可能在本文件执行之后才设置 __wxjs_environment。
@@ -62,32 +70,83 @@
     return originalPrompt ? originalPrompt.apply(window, arguments) : null
   }
 
-  function decodeHash(hash) {
-    var text = String(hash || '').replace(/^#/, '')
-    if (text.indexOf(HASH_PREFIX) !== 0) return []
+  // [EN] The last seq handled, per engine (sid). It is kept in sessionStorage as well: a reload, or a return to this
+  //      address from the history, must not deliver the events again.
+  // [CN] 每个引擎（sid）已处理的最后一个 seq。同时保存在 sessionStorage 中：重新加载或从历史记录回到该地址时，不能再次送达事件。
+  var handled = { sid: '', seq: 0 }
+  try {
+    var saved = JSON.parse(window.sessionStorage.getItem(STORAGE_KEY))
+    if (saved && typeof saved.sid === 'string' && typeof saved.seq === 'number') handled = saved
+  } catch (e) { /* [EN] no storage: this load only. [CN] 无存储：仅对本次加载有效。 */ }
+
+  function remember() {
+    try { window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(handled)) } catch (e) { /* as above */ }
+  }
+
+  // [EN] Where the bridge part starts in the fragment: at its start, or after the last "&" followed by the key.
+  // [CN] 桥的部分在片段中的起始位置：开头，或最后一个其后紧跟 key 的 "&" 之后。
+  function bridgeStart(fragment) {
+    if (fragment.indexOf(HASH_KEY) === 0 && fragment.indexOf('&' + HASH_KEY) < 0) return 0
+    var index = fragment.lastIndexOf('&' + HASH_KEY)
+    return index < 0 ? -1 : index + 1
+  }
+
+  function decodeHash(fragment, start) {
     try {
-      var entries = JSON.parse(decodeURIComponent(text.slice(HASH_PREFIX.length)))
+      var entries = JSON.parse(decodeURIComponent(fragment.slice(start + HASH_KEY.length)))
       return Object.prototype.toString.call(entries) === '[object Array]' ? entries : []
     } catch (e) {
       return []
     }
   }
 
-  // [EN] Without the bridge nothing is marked as handled, so the same hash is read again when the bridge is ready.
-  // [CN] 桥尚未安装时不标记任何消息为已处理，待桥就绪后会再次读取同一个 hash。
-  function deliver() {
-    var bridge = window.KKJSBridge
-    if (!bridge) return
-    var entries = decodeHash(window.location.hash)
-    for (var i = 0; i < entries.length; i++) {
-      var entry = entries[i]
-      if (!entry || typeof entry.seq !== 'number' || entry.seq <= lastSeq || !entry.message) continue
-      lastSeq = entry.seq
-      bridge._handleMessageFromNative(JSON.stringify(entry.message))
-    }
+  // [EN] Puts the page's own fragment back, so the address holds no message any more: a reload has nothing to replay,
+  //      and an anchor or a hash route of the page is what it was. replaceState fires no hashchange.
+  // [CN] 恢复页面自己的片段，地址中不再带消息：重新加载时无可重放，页面的锚点或 hash 路由也恢复原样。replaceState 不触发 hashchange。
+  function restoreFragment(fragment, start) {
+    var history = window.history
+    if (!history || typeof history.replaceState !== 'function') return
+    var own = fragment.slice(0, start).replace(/&$/, '')
+    try {
+      history.replaceState(history.state, '', own ? '#' + own : String(window.location.href || '').split('#')[0])
+    } catch (e) { /* [EN] the address stays as it is. [CN] 地址保持不变。 */ }
   }
 
-  window.addEventListener('hashchange', deliver)
+  /*
+   * [EN] Returns true when the fragment carried bridge messages. Nothing is read outside a Mini Program: there, a link
+   *      someone crafted (page.html#cyljsbridge=...) must not reach the page's handlers. Without the bridge nothing is
+   *      marked as handled, so the same hash is read again when the bridge is ready.
+   * [CN] 片段中带有桥消息时返回 true。不在小程序内时不读取：此时他人构造的链接（page.html#cyljsbridge=...）不得触达页面的处理函数。
+   *      桥尚未安装时不标记任何消息为已处理，待桥就绪后会再次读取同一个 hash。
+   */
+  function deliver() {
+    var fragment = String(window.location.hash || '').replace(/^#/, '')
+    var start = bridgeStart(fragment)
+    if (start < 0) return false
+    if (!inMiniProgram()) return true
+    var bridge = window.KKJSBridge
+    if (!bridge) return true
+    var entries = decodeHash(fragment, start)
+    for (var i = 0; i < entries.length; i++) {
+      var entry = entries[i]
+      if (!entry || typeof entry.seq !== 'number' || !entry.message) continue
+      var sid = typeof entry.sid === 'string' ? entry.sid : ''
+      if (sid !== handled.sid) handled = { sid: sid, seq: 0 }
+      if (entry.seq <= handled.seq) continue
+      handled.seq = entry.seq
+      remember()
+      bridge._handleMessageFromNative(JSON.stringify(entry.message))
+    }
+    restoreFragment(fragment, start)
+    return true
+  }
+
+  // [EN] A hash change that only carries messages is not a navigation of the page: listeners added after this one (a
+  //      hash router) do not see it.
+  // [CN] 仅携带消息的 hash 变化不是页面的导航：在本监听之后添加的监听（如 hash 路由）不会看到它。
+  window.addEventListener('hashchange', function (event) {
+    if (deliver() && event && typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation()
+  })
   window.document.addEventListener('KKJSBridgeReady', deliver)
   deliver()
 })(window);

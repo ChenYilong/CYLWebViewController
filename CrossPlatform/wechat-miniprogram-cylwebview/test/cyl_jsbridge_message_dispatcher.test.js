@@ -50,7 +50,7 @@ test('a call without callback id sends nothing back', () => {
   assert.deepStrictEqual(t.mainRuns, ['main', 'main', 'main'])
 })
 
-test('unknown module, unknown method and broken JSON are ignored', () => {
+test('broken JSON is ignored; an unknown module or method is answered with an error', () => {
   const t = setup()
   let ready = 0
   t.dispatcher.onFirstMessage = () => { ready++ }
@@ -64,8 +64,22 @@ test('unknown module, unknown method and broken JSON are ignored', () => {
   t.dispatcher.dispatchMessageFromJS('{"module":"demo","method":"none","callbackId":"a"}')
   t.dispatcher.dispatchMessageFromJS('{"method":"echo","callbackId":"a"}')
   t.dispatcher.dispatchMessageFromJS('{"module":"demo","callbackId":"a"}')
-  assert.deepStrictEqual(t.sent, [])
+  t.dispatcher.dispatchMessageFromJS('{"module":"none","method":"echo","callbackId":null}')
+  assert.deepStrictEqual(t.sent.map((m) => [m.messageType, m.callbackId, m.data.error, m.data.message]), [
+    ['callback', 'a', 'moduleNotFound', 'none'],
+    ['callback', 'a', 'methodNotFound', 'demo.none'],
+    ['callback', 'a', 'moduleNotFound', 'the message names no module or no method'],
+    ['callback', 'a', 'moduleNotFound', 'the message names no module or no method'],
+  ])
   assert.deepStrictEqual(t.mainRuns, [])
+})
+
+test('a method that throws is answered as failed', () => {
+  const t = setup()
+  t.register.registerModule({ moduleName: 'bad', methods: { boom() { throw new Error('boom') } } })
+  t.dispatcher.dispatchMessageFromJS('{"module":"bad","method":"boom","callbackId":"x"}')
+  assert.deepStrictEqual(t.sent[0].data, { error: 'failed', message: 'bad.boom: Error: boom' })
+  assert.strictEqual(t.dispatcher.handleSyncCall('{"module":"bad","method":"boom","data":{}}'), null)
 })
 
 test('names inherited from Object are unknown modules and methods', () => {
@@ -74,17 +88,21 @@ test('names inherited from Object are unknown modules and methods', () => {
   t.dispatcher.dispatchMessageFromJS('{"module":"demo","method":"constructor","callbackId":"a"}')
   t.dispatcher.dispatchMessageFromJS('{"module":"demo","method":"toString","callbackId":"a"}')
   t.dispatcher.dispatchMessageFromJS('{"module":"constructor","method":"echo","callbackId":"a"}')
-  assert.deepStrictEqual(t.sent, [])
+  assert.deepStrictEqual(t.sent.map((m) => m.data.error), ['methodNotFound', 'methodNotFound', 'moduleNotFound'])
   assert.deepStrictEqual(t.mainRuns, [])
 })
 
-test('the first message makes the bridge ready once', () => {
+test('the first message of each page makes the bridge ready', () => {
   const t = setup()
   let ready = 0
   t.dispatcher.onFirstMessage = () => { ready++ }
   t.dispatcher.dispatchMessageFromJS('{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}')
   t.dispatcher.dispatchMessageFromJS('{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}')
   assert.strictEqual(ready, 1)
+  t.dispatcher.pageStarted()
+  t.dispatcher.dispatchMessageFromJS('{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}')
+  t.dispatcher.dispatchMessageFromJS('{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}')
+  assert.strictEqual(ready, 2)
 })
 
 test('a mapped method runs in the other module, one level only', () => {
@@ -96,14 +114,14 @@ test('a mapped method runs in the other module, one level only', () => {
   // the mapper of the target module is not followed
   t.register.registerModule({ moduleName: 'other', methods: {}, methodInvokeMapper: { newName: 'demo.echo' } })
   t.dispatcher.dispatchMessageFromJS('{"module":"demo","method":"oldName","callbackId":"y"}')
-  assert.strictEqual(t.sent.length, 1)
+  assert.deepStrictEqual(t.sent[1].data, { error: 'methodNotFound', message: 'other.newName' })
 })
 
-test('a mapped method whose module is missing is ignored', () => {
+test('a mapped method whose module is missing is answered with an error', () => {
   const t = setup()
   t.register.registerModule(demo())
   t.dispatcher.dispatchMessageFromJS('{"module":"demo","method":"oldName","callbackId":"x"}')
-  assert.deepStrictEqual(t.sent, [])
+  assert.deepStrictEqual(t.sent[0].data, { error: 'moduleNotFound', message: 'other' })
 })
 
 test('a module executor is used instead of the main one', () => {
