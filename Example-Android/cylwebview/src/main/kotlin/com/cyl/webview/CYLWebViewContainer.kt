@@ -269,7 +269,12 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         if (usesWebViewPool && pool.allowedOriginRules == config.allowedOriginRules && pool.requiresOriginScoping == config.requiresOriginScoping &&
             pool.ajaxConnectionFactory === config.ajaxConnectionFactory
         ) {
-            return CYLWebViewPool.take(context).also { it.engine.isAjaxHookEnabled = config.enableAjaxHook }
+            return CYLWebViewPool.take(context).also {
+                it.engine.isAjaxHookEnabled = config.enableAjaxHook
+                // [EN] The next pooled screen gets a web view made ahead of time, without a `prepare` call of the app.
+                // [CN] 下一个使用复用池的页面拿到提前创建的 WebView，App 无需调用 `prepare`。
+                CYLWebViewPool.refillWhenIdle(context)
+            }
         }
         return CYLWebView(context, null, config)
     }
@@ -278,9 +283,15 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      * [EN] true: the web view of this container comes from [CYLWebViewPool] and goes back to it in [destroy] (also after
      *      the render process was lost: the dead one is dropped by the pool, the new one is taken from it). The pool is
      *      used when [createBridgeConfig] names the same origin rules as `CYLWebViewPool.config`; otherwise a web view
-     *      is made as usual. Default false.
+     *      is made as usual. The pool fills itself: the first pooled screen makes its web view, and every take that
+     *      leaves the pool empty makes a spare when the main thread is idle (`CYLWebViewPool.refillsWhenIdle`); calling
+     *      `CYLWebViewPool.prepare` early only makes the very first screen faster too. Default false: a pooled web
+     *      view keeps the `settings` of its last screen, so turn it on for screens that do not change them.
      * [CN] 为 true 时，本容器的 WebView 取自 [CYLWebViewPool]，并在 [destroy] 时归还（渲染进程丢失后同样如此：失效的那个被复用池丢弃，
-     *      新的仍从池中取）。仅当 [createBridgeConfig] 的来源规则与 `CYLWebViewPool.config` 相同时才使用复用池，否则照常新建。默认 false。
+     *      新的仍从池中取）。仅当 [createBridgeConfig] 的来源规则与 `CYLWebViewPool.config` 相同时才使用复用池，否则照常新建。复用池会自行补充：
+     *      第一个使用复用池的页面自己创建 WebView，此后每次取用使复用池变空时，都会在主线程空闲时补充一个
+     *      （`CYLWebViewPool.refillsWhenIdle`）；提前调用 `CYLWebViewPool.prepare` 只会让第一个页面也更快。默认 false：
+     *      复用的 WebView 保留上一个页面设置的 `settings`，因此只对不修改它们的页面开启。
      */
     protected open val usesWebViewPool: Boolean get() = false
 

@@ -143,8 +143,8 @@ method both have, the native one runs.
 - **[EN]** A call JavaScript does not answer within 30 seconds (`CylwebviewView.ANSWER_TIMEOUT_MS`) is answered with
   the error `failed`; a method that throws is answered with it at once; the callbacks of a page are dropped when the
   next page starts to load. No Cookie sync is needed on Android (the page and the app share `CookieManager`).
-  `CYLWebViewHost.usesWebViewPool = true` takes every web view from the core's `CYLWebViewPool` (call
-  `CYLWebViewPool.prepare` in `Application.onCreate`, as the example does) and gives it back when the view is dropped.
+  `CYLWebViewHost.usesWebViewPool = true` takes every web view from the core's `CYLWebViewPool` (the core keeps a spare
+  web view ready by itself; `CYLWebViewPool.prepare` in `Application.onCreate` only makes the very first view faster too) and gives it back when the view is dropped.
   When the render process of a web view is lost (a white page), the container makes a new web view and loads the page
   again (a page given as `html` is given again); `CYLWebViewHost.onWebViewCreated` runs for the new web view and the
   JavaScript modules are registered on it, so JavaScript needs to do nothing. A page that asks for the camera or the
@@ -152,8 +152,8 @@ method both have, the native one runs.
   (`scripts/sync-bridge-js.js`), for a native side that needs the script from JavaScript; Android reads the core's asset
   and nothing imports the copy. **[CN]** JavaScript 在 30 秒（`CylwebviewView.ANSWER_TIMEOUT_MS`）内未应答的调用以错误 `failed` 应答；抛出异常的方法立即以该错误应答；
   下一个页面开始加载时丢弃上一个页面的回调。Android 上不需要 Cookie 同步（页面与 App 共用 `CookieManager`）。
-  `CYLWebViewHost.usesWebViewPool = true` 让每个 WebView 取自核心的 `CYLWebViewPool`（在 `Application.onCreate` 中调用
-  `CYLWebViewPool.prepare`，见示例），视图被回收时归还。WebView 的渲染进程丢失（白屏）时，容器新建 WebView 并重新加载页面
+  `CYLWebViewHost.usesWebViewPool = true` 让每个 WebView 取自核心的 `CYLWebViewPool`（核心会自行准备一个备用 WebView；
+  在 `Application.onCreate` 中调用 `CYLWebViewPool.prepare` 只会让第一个视图也更快），视图被回收时归还。WebView 的渲染进程丢失（白屏）时，容器新建 WebView 并重新加载页面
   （以 `html` 给出的页面会重新给出）；`CYLWebViewHost.onWebViewCreated` 会对新的 WebView 再次执行，JavaScript 模块也会注册到它上面，
   JavaScript 侧无需处理。页面请求摄像头或麦克风时一律拒绝（核心的默认行为）。
   `src/CYLJSBridgeScript.ts` 是生成的桥接脚本副本，供需要从 JavaScript 取得脚本的原生端使用；Android 读取核心的 asset，目前没有代码引用该副本。

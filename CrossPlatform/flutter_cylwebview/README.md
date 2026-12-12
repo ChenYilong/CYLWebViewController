@@ -106,8 +106,8 @@ class MainActivity : FlutterActivity() {
   library is not on Maven yet, so the plugin builds only inside the repository or with `-PcylAndroidRoot=<Example-Android>`.
 - Native modules are registered for the whole process (every `CYLWebView` of every Flutter engine).
 - No Cookie sync is needed on Android (the page and the app share `CookieManager`). `CYLWebView(useWebViewPool: true)`
-  takes the native web view from the Android library's `CYLWebViewPool` (the host app calls `CYLWebViewPool.prepare`
-  ahead of time, as `example/android/.../MainActivity.kt` does) and gives it back when the widget is disposed; the pool
+  takes the native web view from the Android library's `CYLWebViewPool` (the core keeps a spare web view ready by itself
+  once the pool is used; `CYLWebViewPool.prepare` in the host app only makes the very first widget faster too) and gives it back when the widget is disposed; the pool
   is used only when `allowedOriginRules` are those of the pool's configuration.
 - When the render process of the web view is lost (a white page), the container makes a new web view and loads the page
   again; the native modules and the modules registered in Dart are put on the new engine, so Dart needs to do nothing.
@@ -128,7 +128,7 @@ class MainActivity : FlutterActivity() {
   所以插件只能在仓库内构建，或使用 `-PcylAndroidRoot=<Example-Android>`。
 - 原生模块按进程注册（对所有 Flutter 引擎的所有 `CYLWebView` 生效）。
 - Android 上不需要 Cookie 同步（页面与 App 共用 `CookieManager`）。`CYLWebView(useWebViewPool: true)` 从 Android 库的
-  `CYLWebViewPool` 取原生 WebView（宿主 App 提前调用 `CYLWebViewPool.prepare`，见 `example/android/.../MainActivity.kt`），
+  `CYLWebViewPool` 取原生 WebView（使用复用池后核心会自行准备一个备用 WebView；宿主 App 调用 `CYLWebViewPool.prepare` 只会让第一个组件也更快），
   组件销毁时归还；仅当 `allowedOriginRules` 与复用池配置相同时才使用复用池。
 - WebView 的渲染进程丢失（白屏）时，容器新建 WebView 并重新加载页面；原生模块与 Dart 注册的模块会放到新的引擎上，Dart 侧无需处理。
   已在模拟器（API 35，WebView 124，2026-12-13）上运行：杀死示例的渲染进程后页面恢复，演示页面的六项检查经 Dart 模块再次全部为 true。

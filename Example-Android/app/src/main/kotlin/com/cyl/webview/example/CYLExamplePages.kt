@@ -394,8 +394,8 @@ class CYLExampleEventsFragment : CYLWebViewFragment() {
         // [EN] No address field on this page. [CN] 本页不显示地址栏。
         override fun createAddressBar(): CYLSearchBarView? = null
 
-        // [EN] This page takes its web view from the pool (prepared in MainActivity) and gives it back when it closes.
-        // [CN] 本页的 WebView 取自复用池（在 MainActivity 中提前创建），页面关闭时归还。
+        // [EN] This page takes its web view from the pool and gives it back when it closes; the core keeps a spare ready.
+        // [CN] 本页的 WebView 取自复用池，页面关闭时归还；核心会自行准备一个备用 WebView。
         override val usesWebViewPool: Boolean get() = true
 
         override fun onPageFinished(url: String?) {

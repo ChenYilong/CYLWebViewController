@@ -50,6 +50,9 @@ class CYLWebViewPreloadInstrumentedTest {
         onMain {
             CYLWebViewPool.clear()
             CYLWebViewPool.config = CYLJSBridgeConfig()
+            // [EN] These tests count the idle web views exactly: no spare made by the core in between (one test turns it on).
+            // [CN] 这些测试精确计算空闲 WebView 的数量：不让核心在其间补充（有一个测试会开启它）。
+            CYLWebViewPool.refillsWhenIdle = false
         }
     }
 
@@ -59,6 +62,7 @@ class CYLWebViewPreloadInstrumentedTest {
             CYLWebViewPreloader.discardPrerenderedPages()
             made.forEach { it.destroy() }
             CYLWebViewPool.clear()
+            CYLWebViewPool.refillsWhenIdle = true
         }
         server.close()
     }
@@ -173,6 +177,25 @@ class CYLWebViewPreloadInstrumentedTest {
         Log.i("CYLPoolTiming", "have a web view, ms per round: new=$makeNew pooled=$takePooled; medians new=${median(makeNew)} pooled=${median(takePooled)}")
         Log.i("CYLPoolTiming", "first page finished, ms per round: new=$pageNew pooled=$pagePooled; medians new=${median(pageNew)} pooled=${median(pagePooled)}")
         assertTrue("taking (${median(takePooled)} ms) is slower than making (${median(makeNew)} ms)", median(takePooled) <= median(makeNew))
+    }
+
+    // [EN] The core refills the pool: a pooled container that took the last idle web view leaves a spare once the main
+    //      thread is idle, without a `prepare` call, and the next pooled container gets it.
+    // [CN] 核心补充复用池：使用复用池的容器取走最后一个空闲 WebView 后，主线程空闲时会留下一个备用 WebView，无需调用 `prepare`；
+    //      下一个使用复用池的容器拿到它。
+    @Test
+    fun aPooledContainerLeavesASpareWithoutPrepare() {
+        onMain { CYLWebViewPool.refillsWhenIdle = true }
+        assertEquals(0, onMain { CYLWebViewPool.idleCount })
+        val first = onMain { PooledContainer(themed()).also { show(it.createView()) } }
+        assertTrue("no spare was made", waitUntil { onMain { CYLWebViewPool.idleCount } == 1 })
+        val second = onMain { PooledContainer(themed()).also { show(it.createView()) } }
+        assertNotSame(onMain { first.webView }, onMain { second.webView })
+        assertTrue("no spare was made again", waitUntil { onMain { CYLWebViewPool.idleCount } == 1 })
+        onMain {
+            first.destroy()
+            second.destroy()
+        }
     }
 
     private open inner class PooledContainer(context: Context) : CYLWebViewContainer(context) {
