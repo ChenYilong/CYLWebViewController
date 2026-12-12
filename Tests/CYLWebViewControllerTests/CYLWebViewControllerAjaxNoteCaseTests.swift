@@ -207,15 +207,49 @@ final class CYLWebViewControllerAjaxNoteCaseTests: XCTestCase {
     func testSynchronousRequestOrderInTheDefaultMode() {
         guard let webView else { return XCTFail("no web view") }
         let result = evaluate(synchronousSnippet, in: webView) as? String
-        // [EN] Open problem, kept visible: in the default mode the body goes to native code through `prompt`, and the
-        //      callback of the request then runs after the code that follows `send` ("2,3", then 1). The response
-        //      itself is ready when `send` returns. The `.ajaxHook` mode keeps the order
-        //      (`testAjaxHookSynchronousRequestOrder`). Strict: this test fails as soon as the order is right.
-        // [CN] 未解决的问题，保持可见：默认模式下 body 通过 `prompt` 交给原生，请求的回调在 `send` 之后的代码之后才执行
-        //      （先 "2,3"，后 1）；`send` 返回时响应本身已就绪。`.ajaxHook` 模式能保持顺序
-        //      （`testAjaxHookSynchronousRequestOrder`）。strict：顺序一旦正确，本测试即失败。
-        XCTExpectFailure("default mode: the callback of a synchronous request runs late", strict: true)
         XCTAssertEqual(result, "1,2:echo:POST:bodyData,3")
+    }
+
+    /// [EN] Every event of the synchronous request arrives once and before `send` returns; nothing comes later; the
+    ///      carrier request of the body is answered by native code and does not reach the server.
+    /// [CN] 同步请求的每个事件只到达一次，且在 `send` 返回之前；之后不再有事件；承载 body 的请求由原生应答，不会到达服务器。
+    func testSynchronousRequestEventsArriveOnceBeforeSendReturns() {
+        guard let webView else { return XCTFail("no web view") }
+        let during = evaluate("""
+        (function () {
+          window.cylLog = [];
+          var xhr = new XMLHttpRequest();
+          ['readystatechange', 'load', 'loadend', 'error'].forEach(function (name) {
+            xhr.addEventListener(name, function () { window.cylLog.push(name + xhr.readyState); });
+          });
+          xhr.open('POST', '/echo', false);
+          xhr.send('bodyData');
+          window.cylLog.push('returned:' + xhr.responseText);
+          return window.cylLog.join(',');
+        })()
+        """, in: webView) as? String
+        let expected = "readystatechange1,readystatechange4,load4,loadend4,returned:echo:POST:bodyData"
+        XCTAssertEqual(during, expected)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
+        XCTAssertEqual(evaluate("window.cylLog.join(',')", in: webView) as? String, expected)
+        XCTAssertEqual(server.requests.filter { $0.contains("/echo") }, ["POST /echo|bodyData"])
+        XCTAssertFalse(server.requests.contains { $0.contains("CYLJSBridgeBodyCache") }, "\(server.requests)")
+    }
+
+    /// [EN] A body over the header limit still arrives (through `prompt`, the old way).
+    /// [CN] 超过请求头上限的 body 仍然到达（走原来的 `prompt` 方式）。
+    func testSynchronousRequestWithALargeBodyKeepsItsBody() {
+        guard let webView else { return XCTFail("no web view") }
+        let length = evaluate("""
+        (function () {
+          var body = new Array(600 * 1024 + 1).join('a');
+          var xhr = new XMLHttpRequest();
+          xhr.open('POST', '/echo', false);
+          xhr.send(body);
+          return xhr.status + ':' + xhr.responseText.length;
+        })()
+        """, in: webView) as? String
+        XCTAssertEqual(length, "200:\(600 * 1024 + "echo:POST:".count)")
     }
 
     /// [EN] Control: the same snippet in a plain WKWebView, without the bridge and without the hook.

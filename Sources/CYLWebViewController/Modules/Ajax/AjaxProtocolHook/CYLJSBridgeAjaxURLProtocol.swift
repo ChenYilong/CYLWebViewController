@@ -9,6 +9,13 @@ import Foundation
 
 private let cylJSBridgeNSURLProtocolKey = "kCYLJSBridgeNSURLProtocolKey"
 private let cylJSBridgeRequestId = "CYLJSBridge-RequestId"
+// [EN] The carrier request of a synchronous body (see `cacheBodyWithSyncRequest` in CYLJSBridgeAjaxProtocolHook.ts,
+//      which has the same three strings: change both sides together).
+// [CN] 同步请求 body 的载体请求（见 CYLJSBridgeAjaxProtocolHook.ts 的 `cacheBodyWithSyncRequest`，其中有相同的三个字符串：
+//      两端必须同时修改）。
+private let cylJSBridgeBodyCachePath = "/CYLJSBridgeBodyCache"
+private let cylJSBridgeBodyCacheHeader = "CYLJSBridge-Body"
+private let cylJSBridgeBodyCacheAnswer = "CYLJSBridgeBodyCached"
 // [EN] `(?:&|\?|%3f)` and `(?:=|%3d)` are alternations (the regexes are case-insensitive). The Objective-C code
 //      used the character classes `[&|\?|%3f]` and `[=|%3d]`, which match one character of the set, so the
 //      encoded forms `%3f` / `%3d` were never matched as a whole.
@@ -54,7 +61,41 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
             return true
         }
 
+        if isBodyCarrier(request) {
+            return true
+        }
+
         return false
+    }
+
+    private class func isBodyCarrier(_ request: URLRequest) -> Bool {
+        return request.url?.path == cylJSBridgeBodyCachePath && request.value(forHTTPHeaderField: cylJSBridgeBodyCacheHeader) != nil
+    }
+
+    /**
+     FIX: a synchronous XMLHttpRequest ran its callback after the code that follows `send`.
+     [EN] The page hands the body of a synchronous request over in a header of this second request instead of through
+     [EN] `window.prompt`. It is answered here and never reaches a server.
+     [CN] 页面把同步请求的 body 放在这个第二请求的请求头里交给原生，而不是通过 `window.prompt`。该请求在此直接应答，不会到达服务器。
+     */
+    private func answerBodyCarrier() {
+        var stored = false
+        if let payload = request.value(forHTTPHeaderField: cylJSBridgeBodyCacheHeader)?.removingPercentEncoding,
+           let data = payload.data(using: .utf8),
+           let params = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let requestId = params["requestId"] {
+            CYLJSBridgeXMLBodyCacheRequest.storeRequestBody(params, requestId: "\(requestId)")
+            stored = true
+        }
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: stored ? 200 : 400, httpVersion: "HTTP/1.1",
+                                             headerFields: ["Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"]) else {
+            client?.urlProtocol(self, didFailWithError: NSError(domain: NSURLErrorDomain, code: NSURLErrorUnknown, userInfo: nil))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data((stored ? cylJSBridgeBodyCacheAnswer : "").utf8))
+        client?.urlProtocolDidFinishLoading(self)
     }
 
     override public class func canonicalRequest(for request: URLRequest) -> URLRequest {
@@ -70,6 +111,10 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
     }
 
     override public func startLoading() {
+        if CYLJSBridgeAjaxURLProtocol.isBodyCarrier(request) {
+            answerBodyCarrier()
+            return
+        }
         guard let mutableReqeust = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest else {
             // [EN] Every exit must tell the client, or the load in WebKit stays pending forever.
             // [CN] 每个出口都必须通知 client，否则 WebKit 中的加载会一直挂起。

@@ -268,10 +268,10 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   Rubric: 100 = no TODO is left in the notes and every deleted TODO has evidence (a test, a build or a document);
   60 = every note is marked and the steps that need no other session, device or runner are done.
   Progress 2026-12-13 (score 70, lowered after the owner's review; the earlier "score 90, 200 of 201 closed" counted
-  document-only steps as done): 19 notes marked, 203 steps. 23 steps have a test or code as evidence, 180 have a
-  document only (90 of these are in nine notes with nothing to integrate). 1 step is open: a synchronous request in
-  the default hook mode runs its callback after the code that follows `send` (kept in the suite as an expected
-  failure). Not run: GitHub CI (no pull request yet: two are open). The full iOS suite is not stable on this Mac at
+  document-only steps as done): 19 notes marked, 205 steps. About 26 steps have a test or code as evidence, the rest have a
+  document only (90 of these are in nine notes with nothing to integrate). 1 step is open: the cookie cases are not run on a HarmonyOS
+  device (task 19). A synchronous request in the default hook mode ran its callback after the code that follows
+  `send`: fixed and tested (task 18). Not run: GitHub CI (no pull request yet: two are open). The full iOS suite is not stable on this Mac at
   the moment (load average over 200 on 10 cores: the timing tests of the `.ajaxHook` mode pass in one run and fail in
   the next, also on the commit before this branch); the last full run: 56 tests, 0 unexpected failures, 1 expected
   failure (iOS 26.5 simulator). Android: 54 unit tests, 0 failures; on an emulator the pool gave
@@ -288,13 +288,32 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   Rubric: 100 = every problem of the note has a test that replays the note's own case, the note states solution,
   acceptance standard, code and real status per problem, and no problem is open; 60 = every case is replayed and the
   real status is written, open ones named.
-  Progress 2026-12-13 (score 80): "all solved" was not true. `CYLWebViewControllerAjaxNoteCaseTests` replays the
-  cases against the local server (default mode): submit-button form, multipart form, a page that sends the form by
-  XMLHttpRequest itself, a form through a 307, the cookie of a 307 response, an XMLHttpRequest in a script-appended
-  iframe, a deleting and an emptying `Set-Cookie` pass; the order of a synchronous request does not (a plain
-  WKWebView and the `.ajaxHook` mode give 1, 2, 3; the default mode gives 2, 3 first). The note has the review
-  section; its step 14 stays TODO. Missing for 100: the synchronous order in the default mode; cross-origin and
-  sandboxed iframes, file inputs, HttpOnly cookies and Android on a real WebView are not replayed.
+  Progress 2026-12-13 (score 90): "all solved" was not true. `CYLWebViewControllerAjaxNoteCaseTests` (12 tests)
+  replays the cases against the local server in the default mode. Passed at once: submit-button form, multipart
+  form, a page that sends the form by XMLHttpRequest itself, a form through a 307, the cookie of a 307 response, an
+  XMLHttpRequest in a script-appended iframe, a deleting and an emptying `Set-Cookie`. Failed: the order of a
+  synchronous request (a plain WKWebView gave 1, 2, 3; the default mode 2, 3, 1). Cause found by probes: a
+  `window.prompt` holds back the events of every XMLHttpRequest that exists during it. Fixed in the core: the body
+  goes in a header of a second synchronous request that `CYLJSBridgeAjaxURLProtocol` answers
+  (`cacheBodyWithSyncRequest` in `TS/src`, bundle rebuilt). The note has the review section (solution, acceptance
+  standard, code, status per problem). Missing for 100: GitHub CI has not run this branch; cross-origin and
+  sandboxed iframes, file inputs, HttpOnly cookies and Android on a real WebView are not replayed; bodies over
+  512 KB keep the late callback.
+- [ ] Task 19 TODO (added 2026-12-13). Owner prompt (verbatim): "…/issues/enhancement/WKWebView适配-基于磁盘文件系统的
+  Cookie Hook 方案@iTeaTime.md 该文件里面的代码是iOS端的代码， 那么其他端你怎么处理的， 你需要更新到该文档中，
+  补充其他端是否也存在文件中说的问题， 以及你是如何解决的， 需要有代码演示， 以及验收标准， 以及测试用例。" [EN] The code in
+  the cookie hook note is iOS code: write into the note how the other platforms are handled, whether they have the
+  same problems, how they are solved, with code, acceptance standards and test cases.
+  Rubric: 100 = every platform has its answer in the note with code, acceptance standard and a test that ran on that
+  platform's real web view; 60 = every platform has its answer, and the ones without a device test say so.
+  Progress 2026-12-13 (score 75): the note has the section. Android: `CYLWebViewCookieInstrumentedTest`, 7 tests on
+  a real WebView (Android 15 emulator, WebView 124), 0 failures: the page and the app share `CookieManager` in both
+  directions, a session cookie stays a session cookie, a request sent by the native `ajax` module shares cookies with
+  the page, a deleting `Set-Cookie` works, the cookie hooks of the iOS core are off. HarmonyOS: the API names are
+  checked against the local SDK (`fetchCookieSync`, `configCookieSync`, `saveCookieAsync`,
+  `clearSessionCookieSync`); nothing was run on a device (the package has no device test project). Flutter and
+  React Native: the Android core; their iOS sides are not usable yet. Mini Program: not applicable. Missing for 100:
+  the HarmonyOS cases on a device; a restart test for `flush()` on Android; Flutter / React Native tests of their own.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 

@@ -41,9 +41,16 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
   `window.prompt`. Blob and FormData bodies cannot be read synchronously in the main thread, so they stay
   asynchronous. The prompt is answered by `CYLWebView`; if your web view is a plain `WKWebView`, call
   `-handleSyncCallWithPrompt:defaultText:completionHandler:` first in your `UIDelegate`'s text input method.
+  Since 2026-12-13 the body of an `async: false` request goes to the app in a header of a second synchronous request
+  that `CYLJSBridgeAjaxURLProtocol` answers itself, not through the prompt: a prompt made WebKit hold back the
+  request's events, so `onreadystatechange` ran after the code that follows `send`. A body over 512 KB after
+  encoding still uses the prompt.
 - **[CN]** （#43、#64）文本 body 的 `async: false` 请求与 `CYLJSBridge.syncCall` 通过 `window.prompt` 实现。Blob 与
   FormData 无法在主线程同步读取，仍为异步。prompt 由 `CYLWebView` 处理；使用普通 `WKWebView` 时，在 `UIDelegate` 的输入框方法中先调用
   `-handleSyncCallWithPrompt:defaultText:completionHandler:`。
+  自 2026-12-13 起，`async: false` 请求的 body 放在第二个同步请求的请求头里交给 App（由 `CYLJSBridgeAjaxURLProtocol`
+  直接应答），不再经过 prompt：prompt 会让 WebKit 推迟该请求的事件，导致 `onreadystatechange` 在 `send` 之后的代码之后才执行。
+  编码后超过 512 KB 的 body 仍使用 prompt。
 
 ## Upload progress / 上传进度
 
