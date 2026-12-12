@@ -4,8 +4,8 @@ import {
   CYLJSBridgeConfig, CYLJSBridgeEngine, CYLWebViewContainer, cylWebViewAddressBar, cylWebViewPageLifecycle
 } from 'cyl-web-view-controller';
 import {
-  CYLImage, CYLIndexPath, CYLMenuDataSource, CYLMenuDelegate, CYLMenuSelectionMode, CYLMenuStyle, CYLTagBackgroundStyle,
-  CYLTagListState, CYLTagListView, CYLTagLongPressActions
+  CYLMenuDelegate, CYLMenuSelectionMode, CYLMenuStyle, CYLTag, CYLTagBackgroundStyle, CYLTagListState, CYLTagListView,
+  CYLTagLongPressActions
 } from 'cyl-collection-view-classify-menu';
 import { DemoModule } from '../demo/DemoModule';
 
@@ -46,38 +46,6 @@ function cylTestConfig(origins: string | undefined): CYLJSBridgeConfig {
 }
 
 /**
- * [EN] The data of the check list: one tag per check of the page's `report`; its state is the icon and the subtitle
- *      (shown on a long press).
- * [CN] 检查列表的数据：页面 `report` 中的每项检查对应一个标签；状态体现在图标与副标题（长按显示）上。
- */
-class CYLCheckListSource implements CYLMenuDataSource {
-  names: string[] = [];
-  passed: boolean[] = [];
-
-  numberOfSectionsInMenu(): number {
-    return 1;
-  }
-
-  menuNumberOfItemsInSection(section: number): number {
-    return this.names.length;
-  }
-
-  menuTitleForSection(section: number): string {
-    return '';
-  }
-
-  menuTitleForItem(indexPath: CYLIndexPath): string {
-    return this.names[indexPath.item];
-  }
-
-  menuSubtitleForItem = (indexPath: CYLIndexPath): string | undefined =>
-  this.passed[indexPath.item] ? 'passed' : 'failed';
-
-  menuImageForItem = (indexPath: CYLIndexPath): CYLImage | undefined =>
-  this.passed[indexPath.item] ? $r('app.media.cyl_check_passed') : $r('app.media.cyl_check_failed');
-}
-
-/**
  * [EN] The demo's one screen (docs/instructions/examples.md, rules 10, 11 and 14). The address field, the error page and
  *      pull to refresh are the library's (`CYLWebViewContainer`); this page only sets the field's placeholder text and
  *      shows the page's self-check results below the web view as CollectionViewClassifyMenu's `CYLTagListView`, set up
@@ -100,7 +68,6 @@ struct Index {
   private addressBar = cylWebViewAddressBar();
   // [EN] The library's page lifecycle (CYLDeallocBlockExecutor): the demo registers one cleanup per page, which logs. [CN] 库提供的页面生命周期（CYLDeallocBlockExecutor）：演示应用为每个页面注册一个清理动作，执行时写日志。
   private pageLifecycle = cylWebViewPageLifecycle();
-  private checkSource: CYLCheckListSource = new CYLCheckListSource();
   private checkList: CYLTagListState = new CYLTagListState();
 
   aboutToAppear(): void {
@@ -111,16 +78,12 @@ struct Index {
     style.backgroundStyle = CYLTagBackgroundStyle.liquidGlass;
     style.sectionBackgroundStyle = CYLTagBackgroundStyle.liquidGlass;
     this.checkList.style = style;
-    // [EN] Content, not look: the one section has no header, so the list's title is the header of its board.
-    // [CN] 属于内容而非外观：唯一的分组没有标题栏，因此列表标题就是其面板的标题。
-    this.checkList.showsSectionHeaders = false;
     this.checkList.selectionMode = CYLMenuSelectionMode.none;
     this.checkList.isScrollEnabled = false;
     this.checkList.longPressAction = CYLTagLongPressActions.callout;
-    this.checkList.menuDataSource = this.checkSource;
     const delegate: CYLMenuDelegate = {
       menuDidChangeContentHeight: (menu: Object, height: number): void => {
-        this.checkListHeight = this.checkSource.names.length > 0 ? height : 0;
+        this.checkListHeight = this.checkList.tags.length > 0 ? height : 0;
       }
     };
     this.checkList.menuDelegate = delegate;
@@ -134,27 +97,31 @@ struct Index {
     return false;
   }
 
-  // [EN] Rule 14: one tag per check. The probe pages of scripts/origin-test-server.js also call `report`, with values
-  //      that are not check results: those are not shown.
-  // [CN] 规则 14：每项检查一个标签。scripts/origin-test-server.js 的探测页面也会调用 `report`，但其值不是检查结果，这里不展示。
+  // [EN] Rule 14: one tag per check; its state is the icon and the subtitle (shown on a long press). The list is filled as
+  //      in the Android example: the title and `replaceTags`, so the title is the header of the board. The probe pages
+  //      of scripts/origin-test-server.js also call `report`, with values that are not check results: those are not shown.
+  // [CN] 规则 14：每项检查一个标签；状态体现在图标与副标题（长按显示）上。与 Android 示例相同，用标题加 `replaceTags` 填充列表，
+  //      因此列表标题就是面板的标题。scripts/origin-test-server.js 的探测页面也会调用 `report`，但其值不是检查结果，这里不展示。
   private showReport(results: Record<string, Object>): void {
     const names: string[] = Object.keys(results).filter((name: string): boolean => typeof results[name] === 'boolean');
     if (names.length === 0) {
       return;
     }
-    const passed: boolean[] = names.map((name: string): boolean => results[name] === true);
-    this.checkSource.names = names;
-    this.checkSource.passed = passed;
-    this.checkList.title = 'Self-check: ' + passed.filter((value: boolean): boolean => value).length + ' of ' + names.length + ' passed';
-    this.checkList.reloadMenuData();
+    const passedCount: number = names.filter((name: string): boolean => results[name] === true).length;
+    this.checkList.title = 'Self-check: ' + passedCount + ' of ' + names.length + ' passed';
+    this.checkList.replaceTags(names.map((name: string): CYLTag => {
+      const passed: boolean = results[name] === true;
+      const tag = new CYLTag(0, name);
+      tag.subtitle = passed ? 'passed' : 'failed';
+      tag.image = passed ? $r('app.media.cyl_check_passed') : $r('app.media.cyl_check_failed');
+      return tag;
+    }));
   }
 
   // [EN] The check list belongs to one page. [CN] 检查列表只属于当前页面。
   private clearReport(): void {
-    this.checkSource.names = [];
-    this.checkSource.passed = [];
     this.checkList.title = undefined;
-    this.checkList.reloadMenuData();
+    this.checkList.replaceTags([]);
     this.checkListHeight = 0;
   }
 

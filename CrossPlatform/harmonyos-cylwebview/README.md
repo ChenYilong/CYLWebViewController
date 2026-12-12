@@ -18,7 +18,8 @@ emulator, where the shared demo page reported `globals`, `syncCall`, `ajaxHookOf
 (`const.product.model` reads `emulator`, API 21) on 2026-12-13
 ([docs/Lifecycle.md](../../docs/Lifecycle.md), "HarmonyOS" and its log). Since later that day the pins are CYLSearchViewController `cd867e1d`, CYLTableViewPlaceHolder `5a3224d1` and
 CollectionViewClassifyMenu `d2fd13be` (commits of unmerged branches): built from the pins alone (`hvigorw assembleHap`) and run again on that emulator with the top bar,
-the `PageLoadFailed` page and the check list in CollectionViewClassifyMenu's default style with Liquid Glass (log "HarmonyOS: top bar and `PageLoadFailed`"). Not run: a phone,
+the `PageLoadFailed` page and the check list in CollectionViewClassifyMenu's default style with Liquid Glass (log "HarmonyOS: top bar and `PageLoadFailed`"). Later again CollectionViewClassifyMenu moved to `da216876`
+(the default Liquid Glass shows rimmed pills on a rimmed board; the example fills the check list with `title` and `replaceTags`): built and the bundled page run on that emulator, 7 checks true (log "HarmonyOS: CollectionViewClassifyMenu `da216876`"). Not run: a phone,
 `scriptRules` narrowed with `proxyPermission` left empty, a change of `src` after the first load.
 
 **[CN]** 2026-12-12 已运行：下述单元测试（Node）、`hvigorw assembleHap`，以及在 Mate 70 Pro 模拟器上运行示例，共用演示页面报告
@@ -28,6 +29,7 @@ the `PageLoadFailed` page and the check list in CollectionViewClassifyMenu's def
 见 [docs/Lifecycle.md](../../docs/Lifecycle.md)「HarmonyOS」及其记录）。当日稍后固定的提交改为 CYLSearchViewController `cd867e1d`、CYLTableViewPlaceHolder `5a3224d1`、
 CollectionViewClassifyMenu `d2fd13be`（均在尚未合并的分支上）：仅凭固定的提交即可构建（`hvigorw assembleHap`），并已在该模拟器上重新运行（顶部进度条、`PageLoadFailed` 页面、
 使用 CollectionViewClassifyMenu 默认样式加液态玻璃的检查列表；见记录「HarmonyOS: top bar and `PageLoadFailed`」）。
+其后 CollectionViewClassifyMenu 改为 `da216876`（默认液态玻璃显示带描边的标签与面板；示例用标题加 `replaceTags` 填充检查列表）：已构建并在该模拟器上运行内置页面，7 项检查为 true。
 未运行：真机、只收窄 `scriptRules` 而 `proxyPermission` 为空、首次加载后修改 `src`。
 
 ## Use / 用法

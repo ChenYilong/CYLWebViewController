@@ -119,7 +119,7 @@ page. `cyl-web-view` renders the `web-view` only once `src` is set; from then on
 |:---|:---|:---|
 | Dependencies by commit | The mechanism of CYLSearchViewController's `scripts/sync-example.js` (its `checkout()`: sparse, shallow, one commit, HTTP/1.1; copies with licenses; its folder names) | Keys `cylSearchViewControllerCommit`, `cylTableViewPlaceHolderCommit`, `collectionViewClassifyMenuCommit`, `cylDeallocBlockExecutorCommit` in the package's `package.json`; `example/scripts/cyl_install_components.js`; `example/vendor/` and `miniprogram_npm/` git-ignored |
 | Address field (core) | `cyl-search-bar`: `value`, `placeholder`, `return-key-type="go"`, `shows-cancel-button-when-editing`, its default navigation field look and search button; events `submit`, `cancel`; methods `setText`, `hideKeyboard` | `src/cyl-web-address-bar` (properties `address`, `placeholder`; event `go` {url}); `src/core/cyl_web_address.js` (`cylAddressForInput`, `cylAddressOfPage`) |
-| History of addresses | `CYLSearchResources.suggestionCache(CYLSearchSuggestionCachePolicy.database, 'CYLWebViewAddress')`; a sectioned `cyl-tag-list` (`configuration`: one section "History", `style` with the two Liquid Glass keys only, `defaultVisibleRows` 3, `foldControl` `tail`), event `tagtap` {title}. No clear button since 2026-12-13: the sectioned list has none ([Examples.md](Examples.md), log) | `src/core/cyl_web_address_history.js` (`CYLWebAddressHistory`, any cache with the four methods); `pages/address` |
+| History of addresses | `CYLSearchResources.suggestionCache(CYLSearchSuggestionCachePolicy.database, 'CYLWebViewAddress')`; a sectioned `cyl-tag-list` (`configuration`: one section "History", `style` with the two Liquid Glass keys only, `defaultVisibleRows` 3, `foldControl` `tail`), event `tagtap` {title}; the section's clear button (section key `showsClearButton`, event `clearbuttontap` {section, sectionTitle}, since CollectionViewClassifyMenu `da216876`; `onClearHistory` calls `CYLWebAddressHistory.clear()`) | `src/core/cyl_web_address_history.js` (`CYLWebAddressHistory`, any cache with the four methods); `pages/address` |
 | Load and failure | `cyl-web-view`'s `bind:load` and `bind:error`; `cyl-placeholder` `components`, event `action`, `CYLPlaceholderScenarioCatalog.componentsForScenario`, `CYLPlaceholderAction.Retry`; `cyl-refresh` `footer="none"`, event `refresh` | `pages/index` (`onPageLoad`: the address for the field; `onPageError`: `wx.redirectTo` the error page; which field of `binderror`'s detail names the address is unverified, the page takes `url`, `fullUrl` or `src`), `pages/error` |
 | Check list (rule 14 of `examples`) | a sectioned `cyl-tag-list` (`configuration`): items with `image` and `subtitle`, `longPressAction` `callout`, the section title with the pass count, `style` with the two Liquid Glass keys only (rule 18 of `examples`) | `example/miniprogram/utils/cyl_demo_tags.js` (`cylReportTags`), `utils/cyl_demo_session.js`, `pages/address` |
 | Page lifecycle | `withLifecycle`, `this.cylController.registry.addDeallocCallback` | `pages/address`: the listener of the session is removed on unload. `pages/index`: `engine.reset()` on unload (Android: `releasePageResources()`); the modules stay, so a queue handed over after the unload still delivers `report` |
@@ -152,7 +152,7 @@ The address field against rule 11 of `examples`:
   CYLDeallocBlockExecutor are used by the example's pages, not by the core (a component cannot own the other pages). CYLSearch's package
   pulls the first three in; CYLDeallocBlockExecutor is pinned by a key of its own.
 - TODO (pins): CYLSearchViewController at `76024bdb` names `8af9bfcc` (CYLTableViewPlaceHolder) and `c8e913ff` (CollectionViewClassifyMenu) in its own
-  `package.json`; this package pins the newer `37c52061` and `596bf98d` (rule 5 of `examples`; since 2026-12-13 CollectionViewClassifyMenu `d2fd13be`, not compared again). Between them (`git diff --stat`):
+  `package.json`; this package pins the newer `37c52061` and `596bf98d` (rule 5 of `examples`; since 2026-12-13 CollectionViewClassifyMenu `da216876`, not compared again). Between them (`git diff --stat`):
   `cyl-tag-button` is unchanged; `cyl-tag-list`, `cyl-placeholder` and `cyl-refresh` are among the folders that changed. Every path resolves; not rendered in WeChat.
 - TODO: run in WeChat DevTools and on a phone with a real AppID and a business domain; rules 1 to 4 of `examples` (tab bar, Demos tab,
   second-level page, glass tags on the gradient whose colours come from the Mac session) are not started on this platform.
@@ -169,20 +169,26 @@ stack view 与生命周期注册表。下面的清单读自 `76024bdb`，其中 
 
 ### The pin (2026-12-13) / 固定的提交
 
-**[EN]** Current pins (2026-12-13, third change of that day; the paragraphs below are the history): `cylSearchViewControllerCommit`
+**[EN]** Pins after the third change of 2026-12-13 (current except `collectionViewClassifyMenuCommit`: see "Fourth change" at the end of this paragraph; the paragraphs below are the history): `cylSearchViewControllerCommit`
 `cd867e1d4cdf0ac43cdabd699a0117b9c3e6dcdb` (branch `feat/webview-support`, draft [pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60)),
 and the three other pins are the ones that commit's own `harmonyos/oh-package.json5` names: `cylTableViewPlaceHolderCommit`
 `5a3224d1d1c7b64ef69945d0d09a1d055668334f` ([pull request 82](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/82): the HUD top bar and `PageLoadFailed` on HarmonyOS),
 `collectionViewClassifyMenuCommit` `d2fd13bee3471e157421bbfa9630274a6887fd95` ([pull request 78](https://github.com/ChenYilong/CollectionViewClassifyMenu/pull/78): the list title is drawn, close to its board),
 `cylTabBarControllerCommit` `b10d4702` (unchanged). All three new ones are commits of unmerged branches: move them after the merges.
+**Fourth change of 2026-12-13:** `collectionViewClassifyMenuCommit` is `da21687617f3f5cd7b0156d9941638c9a8abe52f` (the same pull request 78, round 3: the default Liquid Glass of a list whose background the app never set
+is not sampled, so tags and board show their rim). It no longer equals CYLSearchViewController's own file: at `cd867e1d` its `harmonyos/oh-package.json5` still names `d2fd13be`. `scripts/sync-sub-repositories.sh` reads only
+this package's keys, so the build needs nothing equal: `cylsearch` of `cd867e1d` compiled against `classifymenu` of `da216876` and ran (log, "HarmonyOS: CollectionViewClassifyMenu `da216876`").
+TODO (CYLSearchViewController, pull request 60): move its HarmonyOS pin of CollectionViewClassifyMenu to `da216876` (or to the merge commit), then the two files name the same commit again. Not edited from this session.
 CollectionViewClassifyMenu at `d2fd13be` names CYLTabBarController `65cb3437` in its own `harmony/cyltabbar.pin`; here its module is compiled against the
 `cylanimateditem`, `cylbadge` and `cylutils` of `b10d4702`, as CYLSearch does: it compiled and ran. After `sync-sub-repositories.sh` run `ohpm install --all`
 again: the script replaces the folders under `vendor/`, and without it the build stops with `"cyl-badge" is imported by … could not be resolved`.
-**[CN]** 当前固定的提交（2026-12-13，当日第三次变更；下面各段为历史）：`cylSearchViewControllerCommit` 为 `cd867e1d…`（分支 `feat/webview-support`，草稿 PR 60），
+**[CN]** 2026-12-13 第三次变更后的固定提交（除 `collectionViewClassifyMenuCommit` 外仍为当前值，见本段末「第四次变更」；下面各段为历史）：`cylSearchViewControllerCommit` 为 `cd867e1d…`（分支 `feat/webview-support`，草稿 PR 60），
 其余三个与该提交自己的 `harmonyos/oh-package.json5` 一致：CYLTableViewPlaceHolder `5a3224d1…`（PR 82：鸿蒙上的 HUD 顶部进度条与 `PageLoadFailed`）、
 CollectionViewClassifyMenu `d2fd13be…`（PR 78：绘制列表标题并贴近面板）、CYLTabBarController `b10d4702`（不变）。三个新提交都在尚未合并的分支上，合并后须更新。
 `d2fd13be` 自己的 `harmony/cyltabbar.pin` 写的是 CYLTabBarController `65cb3437`；这里与 CYLSearch 一样，用 `b10d4702` 的 `cylanimateditem`、`cylbadge`、`cylutils`
 编译它：可编译、可运行。运行 `sync-sub-repositories.sh` 之后须再次运行 `ohpm install --all`（脚本会替换 `vendor/` 下的目录，否则构建报 `"cyl-badge" … could not be resolved`）。
+**2026-12-13 第四次变更：**`collectionViewClassifyMenuCommit` 改为 `da216876…`（同一 PR 78 的第 3 轮）。它不再与 CYLSearchViewController 自己的文件一致：`cd867e1d` 的 `harmonyos/oh-package.json5` 仍写 `d2fd13be`。
+同步脚本只读取本包的键，构建不要求二者相同：已编译并运行。TODO（CYLSearchViewController，PR 60）：把其鸿蒙的 CollectionViewClassifyMenu 固定提交改为 `da216876`（或合并后的提交）；本会话未修改该仓库。
 
 **[EN]** `cylSearchViewControllerCommit` is `cd867e1d4cdf0ac43cdabd699a0117b9c3e6dcdb` since the third pin move of 2026-12-13 (pull request 60 with its base merged in, the CYLTableViewPlaceHolder pin at `5a3224d1` and the CollectionViewClassifyMenu pin at `d2fd13be`; see the log). Before that it was `7ddd00c32ea1fe83488c201bd2b379bd86da933b`, which the rest of this paragraph describes (since 2026-12-13, later the same day; it is `1db382ce` plus the one-line compile fix of `isDark()` described below, so the build needs no change in `vendor/` any more: `hvigorw assembleHap` `BUILD SUCCESSFUL`, `node --test` 47 pass with Node 22.23, not run again on the emulator); the three other pins are unchanged, and they equal the pins of
 CYLSearchViewController's own `harmonyos/oh-package.json5` at that commit (`cyl-utils`, its new dependency, is the `cylutils` folder the sync script
@@ -672,3 +678,13 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
   - Seen and recorded, not worked around (rule 18): the list keeps an opaque grey background under the glass ([Examples.md](Examples.md), CollectionViewClassifyMenu gap, HarmonyOS).
   - Not run: the end of the bar (fill and fade) was not captured, only "bar" and "no bar"; the grace time; two containers in one window; dark mode; a system in English (the
     library's texts); Retry that ends in a page that loads; Cancel, Back and the origin limit again; the cleanup at `aboutToDisappear`; a release build; a phone.
+- 2026-12-13, HarmonyOS: CollectionViewClassifyMenu `da216876`, and the Mini Program at the same pin (`CrossPlatform/harmonyos-cylwebview`, `CrossPlatform/wechat-miniprogram-cylwebview`; branch `feat/cross-platform`, not committed by this session).
+  **[CN]** 鸿蒙与小程序：CollectionViewClassifyMenu 固定为 `da216876`（PR 78 第 3 轮）；鸿蒙示例改用标题加 `replaceTags` 填充检查列表并移除 `showsSectionHeaders = false`，小程序的历史列表恢复清空按钮（本会话未提交）。
+  - HarmonyOS: `collectionViewClassifyMenuCommit` `da21687617f3f5cd7b0156d9941638c9a8abe52f` ("The pin" above, with the TODO for CYLSearchViewController pull request 60, which still names `d2fd13be`). The example's check list is filled with `title` and
+    `replaceTags`, as the Android example's; `showsSectionHeaders = false` and the data source class are removed. Ran: the sync script, `ohpm install --all`, `node --test` (47 pass, 0 fail), `hvigorw assembleHap --no-daemon` (`BUILD SUCCESSFUL`),
+    the emulator `127.0.0.1:5555`: `report {"globals":true,"syncCall":true,"ajaxHookOff":true,"promptCancelled":true,"call":true,"failure":true,"event":true}`; screenshot `life-harmony4-default.jpeg` (local, looked at):
+    glass pills with a rim on a glass board with a rim, the title right above the board. What was seen, the pixels and what still differs from Android: [Examples.md](Examples.md), "Tag list", round 3 bullet.
+  - Mini Program: `collectionViewClassifyMenuCommit` `da216876`; the History section sets `showsClearButton`, the page binds `clearbuttontap` to `onClearHistory`. `npm test` with the libraries installed at the pin: 73 pass, 0 fail, 0 skipped.
+    WeChat DevTools: `open_project_window` answered `APPID_ERROR` twice for a temporary copy with the placeholder AppID; nothing rendered ([Examples.md](Examples.md), the same bullet).
+  - Android, Flutter and React Native keep `d2fd13be` (no file under `android`, `flutter` or `react-native` differs between the two commits); not rebuilt.
+  - Not run: dark mode, a long press and a failing check on HarmonyOS; the origin and failed-page runs again at this pin; anything of the Mini Program in WeChat.

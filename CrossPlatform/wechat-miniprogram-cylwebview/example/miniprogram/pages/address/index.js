@@ -46,10 +46,12 @@ Page(withLifecycle({
   },
 
   showHistory() {
-    // [EN] Folds at 3 rows with the tail control (rule 2). No clear button: a sectioned cyl-tag-list has none (docs/Examples.md, TODO).
-    // [CN] 超过 3 行时折叠，尾部为折叠控件（规则 2）。没有清空按钮：分组形式的 cyl-tag-list 不提供（docs/Examples.md，TODO）。
+    // [EN] Folds at 3 rows with the tail control (rule 2). The section's clear button (section key showsClearButton) fires clearbuttontap.
+    // [CN] 超过 3 行时折叠，尾部为折叠控件（规则 2）。分组的清空按钮（分组键 showsClearButton）触发 clearbuttontap。
     const tags = cylHistoryTags(this.history.addresses())
-    this.setData({ historyList: tags.length ? cylTagListConfiguration('History', tags, { defaultVisibleRows: 3, foldControl: 'tail' }) : null })
+    this.setData({
+      historyList: tags.length ? cylTagListConfiguration('History', tags, { defaultVisibleRows: 3, foldControl: 'tail' }, { showsClearButton: true }) : null,
+    })
   },
 
   onGo(event) {
@@ -58,6 +60,12 @@ Page(withLifecycle({
 
   onHistoryTap(event) {
     this.open(event.detail.title)
+  },
+
+  // [EN] clearbuttontap {section, sectionTitle}: the list has one section, the history. [CN] clearbuttontap {section, sectionTitle}：列表只有一个分组，即历史。
+  onClearHistory() {
+    this.history.clear()
+    this.showHistory()
   },
 
   open(text) {

@@ -64,10 +64,12 @@ test('a tag list configuration sets the two Liquid Glass keys and nothing else o
     sections: [{ title: 'History', items: [{ title: 'https://a.example' }] }],
     defaultVisibleRows: 3,
   })
+  // [EN] The fourth argument: keys of the section (the clear button). [CN] 第四个参数：分组的键（清空按钮）。
+  assert.deepStrictEqual(cylTagListConfiguration('History', [], undefined, { showsClearButton: true }).sections, [{ title: 'History', items: [], showsClearButton: true }])
   // [EN] The page's template passes the configuration only: no look attribute on a tag list. [CN] 页面模板只传入配置：标签列表上没有外观属性。
   const wxml = fs.readFileSync(path.join(miniprogram, 'pages/address/index.wxml'), 'utf8')
   ;(wxml.match(/<cyl-tag-list[^>]*>/g) || []).forEach((tag) => {
-    assert.deepStrictEqual((tag.match(/ [a-z:-]+=/g) || []).filter((name) => ![' wx:if=', ' configuration=', ' bind:tagtap='].includes(name)), [], tag)
+    assert.deepStrictEqual((tag.match(/ [a-z:-]+=/g) || []).filter((name) => ![' wx:if=', ' configuration=', ' bind:tagtap=', ' bind:clearbuttontap='].includes(name)), [], tag)
   })
 })
 
@@ -256,10 +258,22 @@ test('installed: the address page opens an address, keeps the history, shows a l
     const history = model.normalize(page.data.historyList)
     assert.strictEqual(history.defaultVisibleRows, 3)
     assert.strictEqual(history.foldControl.position, 'tail')
+    // [EN] The clear button is the History section's only: the library reads the section key, and such a section shows a header.
+    // [CN] 清空按钮只属于 History 分组：库读取该分组键，带按钮的分组显示标题栏。
+    assert.strictEqual(history.sections[0].showsClearButton, true)
+    assert.strictEqual(model.sectionShowsHeader(history, history.sections[0]), true)
+    assert.strictEqual(checks.sections[0].showsClearButton, false)
     // [EN] The history is in CYLSearch's suggestion cache: a new page instance reads it from storage. [CN] 历史保存在 CYLSearch 的建议缓存中：新的页面实例从 storage 读到它。
     const again = load('pages/address/index')
     again.onLoad()
     assert.deepStrictEqual(again.data.historyList.sections[0].items.map((tag) => tag.title), ['http://localhost:8765/index.html', 'https://example.com/cylwebview/index.html'])
+    // [EN] The event of the section's clear button empties the history, in storage too. [CN] 分组清空按钮的事件会清空历史，storage 中的也一并清空。
+    again.onClearHistory({ detail: { section: 0, sectionTitle: 'History' } })
+    assert.strictEqual(again.data.historyList, null)
+    const cleared = load('pages/address/index')
+    cleared.onLoad()
+    assert.strictEqual(cleared.data.historyList, null)
+    cleared.onUnload()
     again.onUnload()
     page.onUnload()
     assert.strictEqual(cylDemoSession.listenerCount(), before, 'CYLDeallocBlockExecutor ran the teardown blocks')
