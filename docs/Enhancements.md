@@ -96,10 +96,11 @@
 | Threading risks / 线程风险 | `DispatchQueue.main.sync` removed from the multipart builder; `CYLJSBridgeSafeDictionary` enumerates a copy of its keys; the engine removes its handler on the main thread; the pool calls web views outside its lock | `testMultipartBodyIsReadWhileTheMainThreadWaits`, `testSafeDictionaryIsEnumeratedWhileItIsWritten`, `testAnEngineReleasedOnABackgroundThreadCleansUpOnTheMainThread`, `testThePoolDoesNotHoldItsLockWhileItCallsAWebView` |
 | Media permission, debugging, console / 媒体权限、调试、console | `CYLWebView.mediaCapturePermissionHandler`; FAQ sections for web view debugging, packet capture, HTTPDNS; `console` is not hooked | `testThePermissionHandlerDecidesAMediaCaptureRequest`, `testConsoleIsNotHooked` |
 
-- **[EN]** Android, Flutter and React Native in the third pass (API 35 emulator, WebView 124): 28 instrumented
-  cases (after the Flutter / React Native prerender work: 33, 29 run; before it 24 run, 4 are the two-process phases run by `scripts/android-cookie-restart-test.sh`), 63 JVM tests.
-- **[CN]** 第三轮中的 Android、Flutter 与 React Native（API 35 模拟器，WebView 124）：28 项仪器测试（运行 24 项，另外 4 项是由
-  `scripts/android-cookie-restart-test.sh` 运行的跨进程阶段），63 项 JVM 测试。
+- **[EN]** Android, Flutter and React Native in the third pass (API 35 emulator, WebView 124): 34 instrumented
+  cases on `4badc01` (30 run, 4 are the two-process phases run by `scripts/android-cookie-restart-test.sh`; 28 before the
+  Flutter / React Native prerender work and the pool refill), 63 JVM tests.
+- **[CN]** 第三轮中的 Android、Flutter 与 React Native（API 35 模拟器，WebView 124）：`4badc01` 上 34 项仪器测试（运行 30 项，另外 4 项是由
+  `scripts/android-cookie-restart-test.sh` 运行的跨进程阶段；接入 Flutter / React Native 预渲染与复用池自行补充之前为 28 项），63 项 JVM 测试。
 
 | Item / 条目 | What was done / 处理 | Test |
 |:---|:---|:---|
@@ -169,3 +170,14 @@
   `removesCookiesMissingInWebView` 默认 NO（Ajax hook 开启时，被拦截应答设置的 cookie 只存在于 `NSHTTPCookieStorage`）；Android
   `enableAjaxHook` 默认 false（原生请求不经过 WebView 自身的检查，只用于受信任页面）。评分 70 / 100：TODO（−30）：Android 构建与单元测试
   由 CI 验证；新的仪器测试与三个示例 App 未在本 Linux 会话中的模拟器上运行。
+- **[EN]** Run by the Mac session, 2026-12-13, on `4badc01` (API 35 emulator, WebView 124): 34 instrumented tests
+  (30 run, the new refill test among them; 4 two-process phases run by the restart script), twice, 0 failures; 63
+  JVM tests; the Android demo builds. Flutter and React Native examples, no `prepare` call: six bridge checks true,
+  the prerendered page requested once and shown, content height 3000 then 4500; `flutter test` 19, `npm test` 11.
+  The refill has no log line of its own in the two examples; `dumpsys meminfo` showed `WebViews: 2` with one web
+  view on screen, which is indirect evidence only. The Android demo app was built, not opened by hand.
+- **[CN]** Mac 会话于 2026-12-13 在 `4badc01` 上运行（API 35 模拟器，WebView 124）：34 项仪器测试（运行 30 项，包含新的补充测试；
+  另 4 项双进程阶段由重启脚本运行），连续两次 0 失败；63 项 JVM 测试；Android demo 可构建。Flutter 与 React Native 示例（不调用
+  `prepare`）：六项 bridge 检查为 true，预渲染页面只请求一次并被显示，内容高度先 3000 后 4500；`flutter test` 19 项，`npm test`
+  11 项。两个示例中补充动作没有自己的日志行；`dumpsys meminfo` 显示 `WebViews: 2` 而屏幕上只有一个 WebView，仅为间接证据。
+  Android demo 只做了构建，未手动打开。

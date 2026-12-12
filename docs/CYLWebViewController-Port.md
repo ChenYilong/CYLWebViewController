@@ -504,6 +504,17 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
       API 35 模拟器 34 项仪器测试（运行 30 项，另 4 项双进程阶段由重启脚本运行：PASS），连续两次 0 失败；63 项 JVM；demo 可构建；JS 36 项。
     - TODO (missing 7 points / 距 100 分还差 7 分): rows 1, 3 and 4 of the list above (HarmonyOS 7 steps, videos 2 steps,
       single sign-on 1 step). / 上表第 1、3、4 行（HarmonyOS 7 步、视频 2 步、单点登录 1 步）。
+    - Forward to the HarmonyOS session (the package `CrossPlatform/harmonyos-cylwebview` is that session's; this
+      session committed nothing there). Prompt to paste / 转发给 HarmonyOS 会话的提示词：
+      "In `CrossPlatform/harmonyos-cylwebview`, on a branch of your own: (1) handle `onRenderExited`: make a new web
+      component, register the modules again and load the page again; today the page stays white and the app gets no
+      callback. (2) Find why cookies are gone after `aa force-stop` and keep them (save the cookie store before the
+      process ends, or state the system limit with the test that shows it). (3) Add a pool of web controllers,
+      `prepareForPageLoad` and `prefetchPage`, or write down why the system has no use for them. (4) Content height:
+      run `getPageHeight()` with `FIT_CONTENT` layout and after content is added late; for a short page it returned
+      1811, the viewport height, so report the page's `scrollHeight` through the bridge when the two differ.
+      Acceptance: each item has a test that ran on the Mate 70 Pro emulator with an unsigned HAP, and the seven
+      HarmonyOS rows of `docs/Enhancements.md` ('Open after the third pass') are closed with the test names."
 - [ ] Task 16 (pull request 4; the Windows session's entry, the number is also used above) TODO (added 2026-12-13; pull request 4, branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "转发任务TODO（−10）
   • 在 macOS CI 上跑通新的 Swift 测试。
   • 重新生成 PR #4 的 Android bundle 副本。", then "记录到文档，commit push 转发任务TODO（−10）…".
