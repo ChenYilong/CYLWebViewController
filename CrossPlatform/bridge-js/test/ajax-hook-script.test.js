@@ -50,6 +50,7 @@ function page() {
     XMLHttpRequest: OriginXhr, FormData: function () {}, Blob: function () {}, File: function () {},
     FileReader: function () {}, HTMLFormElement: function () {}, HTMLIFrameElement: function () {},
     Element: function () {}, Node: function () {},
+    atob: (text) => Buffer.from(text, 'base64').toString('binary'),
     prompt(key, text) { return window.__prompt ? window.__prompt(key, text) : null; },
     CYLJSBridgeNative: { postMessage(text) { sent.push(JSON.parse(text)); } },
   };
@@ -90,8 +91,9 @@ test('a request goes to the native module "ajax" and its answer ends it', async 
   assert.strictEqual(open.url, '/echo');
   assert.strictEqual(open.href, 'https://example.com/dir/a.html');
   assert.strictEqual(open.async, true);
+  assert.strictEqual(open.withCredentials, false);
   assert.deepStrictEqual(messages[1].data, { id: open.id, headerName: 'content-type', headerValue: 'text/plain' });
-  assert.deepStrictEqual(messages[2].data, { id: open.id, bodyType: 'String', value: 'a=1', timeout: 0 });
+  assert.deepStrictEqual(messages[2].data, { id: open.id, bodyType: 'String', value: 'a=1', timeout: 0, responseType: '' });
   assert.deepStrictEqual(p.OriginXhr.used, [], 'the page\'s own XMLHttpRequest is not used');
 
   // [EN] As the Kotlin module answers: a JSON string. [CN] 与 Kotlin 模块的应答方式相同：JSON 字符串。
@@ -131,4 +133,21 @@ test('a synchronous request goes through window.prompt and is done when send ret
   assert.strictEqual(p.ajax()[0].data.async, false);
   assert.strictEqual(xhr.readyState, 4);
   assert.strictEqual(xhr.responseText, 'sync');
+});
+
+test('a binary answer (responseBase64) reaches the page as an ArrayBuffer', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/bin');
+  xhr.responseType = 'arraybuffer';
+  let loaded = false;
+  xhr.addEventListener('load', () => { loaded = true; });
+  xhr.send();
+  await tick();
+  const send = p.ajax().find((message) => message.method === 'send').data;
+  assert.strictEqual(send.responseType, 'arraybuffer');
+  p.window._CYLJSBridgeXHR.setProperties(JSON.stringify({ id: send.id, readyState: 4, status: 200, statusText: 'OK', ajaxType: 1, headers: {}, responseText: '', responseBase64: Buffer.from([0, 1, 255]).toString('base64') }));
+  assert.ok(loaded);
+  assert.ok(xhr.response instanceof ArrayBuffer, typeof xhr.response);
+  assert.deepStrictEqual(Array.from(new Uint8Array(xhr.response)), [0, 1, 255]);
 });

@@ -31,6 +31,13 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
 
     override val moduleName = "ajax"
 
+    // [EN] A synchronous XMLHttpRequest waits for the network: never on the main thread. Its own pool, so a bounded
+    //      [networkExecutor] cannot deadlock with it.
+    // [CN] 同步 XMLHttpRequest 要等待网络：不在主线程执行。使用独立线程池，避免与有界的 [networkExecutor] 互相等待。
+    override val syncCallExecutor: Executor = Executors.newCachedThreadPool { runnable ->
+        Thread(runnable, "CYLJSBridgeAjaxSync").apply { isDaemon = true }
+    }
+
     override val methods: Map<String, CYLJSBridgeMethod> = mapOf(
         "create" to CYLJSBridgeMethod { params, _ -> request(params, create = true) },
         "open" to CYLJSBridgeMethod { params, _ ->
@@ -42,6 +49,8 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
                 params?.string("useragent"),
                 params?.string("referer"),
                 params?.opt("async") != false,
+                href,
+                params?.optBoolean("withCredentials", false) == true,
             )
         },
         "setRequestHeader" to CYLJSBridgeMethod { params, _ ->
@@ -56,13 +65,14 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
     )
 
     /**
-     * [EN] A new page: its requests are over, and the ids start again.
-     * [CN] 新页面：旧页面的请求全部结束，id 重新开始。
+     * [EN] A new page: its requests are over, and the ids start again. No message of an old request reaches the new
+     *      page, which may use the same ids.
+     * [CN] 新页面：旧页面的请求全部结束，id 重新开始。旧请求的消息不会到达可能使用相同 id 的新页面。
      */
     fun cancelAll() {
         val current = ArrayList(requests.values)
         requests.clear()
-        current.forEach { it.abort() }
+        current.forEach { it.cancel() }
     }
 
     override fun sendProperties(properties: JSONObject) {
