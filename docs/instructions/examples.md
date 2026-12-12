@@ -1,8 +1,8 @@
 # Examples and demos (tag: `examples`)
 
 Full text of the `examples` rules. [AGENTS.md](../../AGENTS.md) keeps the summary; the design, the dependency matrix and the
-status per platform are in [docs/Examples.md](../Examples.md). Added 2026-12-12 by the owner. Read this file when a task
-touches an example or a demo of any platform.
+status per platform are in [docs/Examples.md](../Examples.md). Added 2026-12-12 by the owner. **Read this file in full, every line, before any
+work on an example or a demo of any platform** (owner, 2026-12-12; [instructions.md](instructions.md), rule 6).
 
 - Prompt (verbatim, 2026-12-12): "advisor 为各个平台设计example 演示，最大限度地利用Example 中使用CYLTabBar，CVCM， CYLSearch 。为instructions文件更新example tag 新增或者更新该tag文档，为所有平台设计example"
 - Prompt (English): "Advisor: design example demos for every platform that use CYLTabBar, CVCM and CYLSearch as much as possible in the
@@ -35,3 +35,29 @@ touches an example or a demo of any platform.
    the self-check result, taken on an emulator or simulator; images go to the image repository (documentation tag).
 9. **iOS belongs to the Mac session.** A Windows session writes the iOS parts as TODO rows and tells the Mac session; it
    does not edit the demo project.
+
+## Address field and check list (added 2026-12-12, owner)
+
+- Prompt (verbatim, 2026-12-12): "example tag更新，如下， URL 地址输入框，使用CYLSearch， 如有必要更新CYLSearch 增加URL输入框样式，如有必要，可以在本项目的core层面， 依赖CYLSearch以方便完成默认地址输入框展示，以及后续行为继承。 以满足 URL地址输入框完整需求。 check list复用 CVCM组件，"
+- Prompt (English): "Update the example tag as follows. The URL address field uses CYLSearch. If necessary, update CYLSearch and add a
+  URL field style. If necessary, the core of this project may depend on CYLSearch, so that the default address field is shown
+  and its behaviour can be inherited later, to meet the full needs of a URL address field. The check list reuses the CVCM component."
+- Skill: `cyl-example-address-field` (`.agents/skills`).
+
+10. **The URL address field is CYLSearch's field** (`CYLSearchBarView`) on every platform, in every example and in any
+    container the core ships. Never a text field of your own, never a system search bar.
+11. **What a complete address field does** (check each item against CYLSearch's public API of the platform before writing code):
+    the URL keyboard; no autocorrection and no capitalisation; the return key is Go and loads the text; a text without a
+    scheme gets one; the text follows the page (navigation, redirects, Back); focus selects the whole text; cancel puts the
+    current address back; a loading state with a way to stop.
+12. **A missing item goes into CYLSearch as a URL field style**, in its core, on a branch of its repository with a pull
+    request; this project then pins that commit (rule 5). It is not worked around in the example (rule 6).
+13. **The core of this project depends on CYLSearch directly** (owner, 2026-12-12, second prompt of that day: tag
+    `lifecycle`, [lifecycle.md](lifecycle.md), rule 6, which replaces this session's earlier reading "may depend, container
+    only"). The default address field is the core's, and an app inherits its behaviour. Every package that compiles the
+    core's sources (the Flutter and React Native plugins do) gets the dependency in the same change, and each is built again.
+14. **The check list reuses the CVCM component.** The self-check results (the `report` data of
+    `Example-Shared/web/index.html`) are shown natively as a CollectionViewClassifyMenu tag list: one tag per check, its state in
+    the icon and the subtitle. The page itself runs unchanged (rule 7). (Reading of "check list": the self-check list;
+    this session's, 2026-12-12.)
+

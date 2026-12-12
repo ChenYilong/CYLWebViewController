@@ -229,7 +229,7 @@ export class _CYLJSBridgeXHR {
         // [CN] Document 以序列化后的标记发送；不缓存的话 NSURLProtocol 会丢掉它。
         request.bodyType = "String";
         request.value = new XMLSerializer().serializeToString(body);
-      } else if (ArrayBuffer.isView(body)) {
+      } else if (ArrayBuffer.isView(body)) {// FIX: issue #82
         // [EN] A typed array or DataView: only its own bytes, as an ArrayBuffer.
         // [CN] 类型化数组或 DataView：只取它自己的字节，按 ArrayBuffer 处理。
         request.bodyType = "ArrayBuffer";

@@ -31,4 +31,10 @@ android {
 dependencies {
     implementation(project(":cylwebview"))
     implementation(libs.androidx.appcompat)
+    // [EN] The address field (CYLSearchBarView) and the check list (CYLTagListView): built from the pinned commits by the
+    //      included build of settings.gradle.kts, which replaces these coordinates; the version is not read.
+    // [CN] 地址栏（CYLSearchBarView）与检查列表（CYLTagListView）：由 settings.gradle.kts 的 included build 按固定提交构建，
+    //      并替换这两个坐标；版本号不会被读取。
+    implementation("io.github.chenyilong:cyl-search-view-controller:pinned")
+    implementation("io.github.chenyilong:cyl-collection-view-classify-menu:pinned")
 }

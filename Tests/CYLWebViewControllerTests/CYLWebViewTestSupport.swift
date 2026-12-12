@@ -29,6 +29,59 @@ final class CYLNavigationWaiter: NSObject, WKNavigationDelegate {
     }
 }
 
+/// [EN] Starts WebKit once per test run. On a simulator that has just booted (the hosted CI runner, run 48948761425)
+///      the first page loads of a run do not finish for several minutes: each of the first three tests used up its 4
+///      attempts and failed, and the tests after them passed in seconds. This loads one page from a local server
+///      before the first test web view is made, with a new web view every 20 seconds or after a failure, for 15
+///      minutes at most; the tests start when a load has finished. The stall happens in a plain `WKWebView`, before
+///      any library code runs.
+/// [CN] 每次测试运行只启动一次 WebKit。在刚启动的模拟器上（托管 CI runner，运行 48948761425），一次运行中最初的页面加载
+///      在几分钟内无法完成：前三个测试各自用完 4 次尝试后失败，之后的测试几秒内通过。这里在创建第一个测试 WebView 之前
+///      从本地服务加载一个页面，每 20 秒或失败后换一个新的 WebView，最多 15 分钟；有一次加载完成后测试才开始。
+///      停滞发生在普通的 `WKWebView` 中，早于任何库代码。
+enum CYLWebKitWarmUp {
+    private static var done = false
+
+    private final class Delegate: NSObject, WKNavigationDelegate {
+        var finished = false
+        var failed = false
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finished = true }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            failed = true
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed = true }
+    }
+
+    static func runOnce() {
+        guard !done else { return }
+        done = true
+        let server = CYLLocalHTTPServer()
+        guard server.start(), let url = URL(string: "http://127.0.0.1:\(server.port)/page") else { return }
+        let delegate = Delegate()
+        var webViews: [WKWebView] = []
+        let start = Date()
+        let deadline = Date(timeIntervalSinceNow: 900)
+        var attemptEnd = Date.distantPast
+        while !delegate.finished, deadline.timeIntervalSinceNow > 0 {
+            if delegate.failed || attemptEnd.timeIntervalSinceNow <= 0 {
+                delegate.failed = false
+                attemptEnd = Date(timeIntervalSinceNow: 20)
+                let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+                webView.navigationDelegate = delegate
+                webView.load(URLRequest(url: url))
+                webViews.append(webView)
+            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        print("CYLWebKitWarmUp: finished=\(delegate.finished) attempts=\(webViews.count) seconds=\(Int(Date().timeIntervalSince(start)))")
+        webViews.forEach { $0.navigationDelegate = nil }
+        server.stop()
+    }
+}
+
 extension XCTestCase {
     /// [EN] Loads a page and waits for it. A first load on a cold WebKit network process can stall for a long time on a hosted CI
     ///      runner (run 48930761142: 30 s timeouts at the first test of two classes), so it is cancelled and repeated a few times.
@@ -47,14 +100,17 @@ extension XCTestCase {
     }
 
     func makeWebView() -> CYLWebView {
-        CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: WKWebViewConfiguration())
+        CYLWebKitWarmUp.runOnce()
+        return CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: WKWebViewConfiguration())
     }
 
     func loadHTML(_ html: String, baseURL: String, in webView: WKWebView, waiter: CYLNavigationWaiter) {
         waiter.expectation = expectation(description: html)
         webView.navigationDelegate = waiter
         webView.loadHTMLString(html, baseURL: URL(string: baseURL))
-        waitForExpectations(timeout: 30)
+        // [EN] The first page load of a test run starts the WebContent process; on a loaded Mac that took over 30 s.
+        // [CN] 一次测试运行中的首次页面加载会启动 WebContent 进程；在高负载的 Mac 上曾超过 30 秒。
+        waitForExpectations(timeout: 120)
     }
 
     @discardableResult

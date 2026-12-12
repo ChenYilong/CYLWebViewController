@@ -109,11 +109,58 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   and `demo` jobs pass at the branch head; 60 = the fixes are pushed and every thread is answered. Done: fixes in
   `301012a` and `f3d536a`, the issue 75 test waits for the asynchronous cookie answer in `662257a`; 119 replies on
   PR 1 (fixed / partly / open / owner), 50 on PR 2, a COMMENT review on PR 3 (IPv6 origin rules, the cookie getter's
-  child-domain and frame checks, `max-age` deletion of dot domains, the test helper's expectations). TODO (−20): a
-  green macOS run at the branch head (it was queued); the 20 PR 1 threads answered "open" (shared URL session,
+  child-domain and frame checks, `max-age` deletion of dot domains, the test helper's expectations). macOS run at
+  `33a8943`: the SwiftPM build and the demo pass; unit tests went from 5 failures (baseline `a3aa41e`) to 2, and the
+  redirect, issue 75 and new sync-null tests pass. TODO (−20): `testXHRPostIsSentByNativeCode` (the page does not load
+  in `.ajaxHook` mode) and `testFormDataBodyReachesTheServerAsMultipart` (`window.cylResult` times out) still fail,
+  both since the baseline, and need a Mac; the PR 1 replies were corrected; the 20 PR 1 threads answered "open" (shared URL session,
   localised panel titles, `sendBeacon` before `pagehide`, test isolation); owner decisions: revoke the Qiniu keys,
   `BinaryCookieReader.py`, the task 5 Android record, the `"*"` origin default.
-- [ ] Task 10 (score 80, added 2026-12-12). Owner prompt (verbatim): "advisor 继续 学习 本项目如何应用在CYLTabBar cvcm
+- [ ] Task 10 TODO (numbered 8 on `feat/cylwebview-port`, renumbered at the merge of the three branches; score 95: #70 video playback not observed, see point 4; added 2026-12-12). Owner prompt (verbatim): "fix todo", with the pasted TODO list of the previous
+  reply (Objective-C callers; demo rows; weak proxy sink; live sites and CI; gif files). [EN] Fix every item of that
+  list. Context: tasks 1 to 7 are done on `feat/cylwebview-port` (PR #1); the list is what was left unverified.
+  Rubric, 20 points each (100 = all five, 60 = three):
+  1. an Objective-C caller compiles against the package and its test passes;
+  2. the third-party page row and the browser screen of the demo are opened on the simulator, with screenshots;
+  3. the weak proxy's message sink has a test;
+  4. the live sites named in upstream issues are retested (result recorded per site), and a GitHub workflow runs the
+     package tests;
+  5. the six `.gif` files live in the image repository and the README links them there; `webViewDemo.gif` shows no
+     local change.
+  Done (2026-12-12, commits `0e31aa8` and `94e38c2`; 25 tests pass on the iOS 26.5 simulator, 24 Swift +
+  1 Objective-C):
+  1. `Tests/CYLWebViewControllerObjCTests/CYLWebViewControllerObjCCallerTests.m` (test target
+     `CYLWebViewControllerObjCTests`, the one Objective-C file of the repository: it exists to prove the old names
+     still compile from Objective-C) passes.
+  2. Both rows opened by tapping them: third-party page ([screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/ios-26.5-iphone-17-pro-simulator-demo-row-tap-third-party-page-0e31aa8-20261212.png)),
+     browser screen ([screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/ios-26.5-iphone-17-pro-simulator-demo-row-tap-browser-screen-0e31aa8-20261212.png)); also by launch argument
+     (`-CYLDemoOpenURL <url>`, new `-CYLDemoOpenBrowser <url>`).
+  3. `testWeakProxySwallowsMessagesAfterItsTargetIsReleased` passes.
+  4. Live sites: rows 83, 82 and 70 of [Issues.md](Issues.md). #83 opens. #82 reproduced and fixed (a `Uint8Array`
+     request body was sent as text; three tests). #70: the three Baidu pages open; a playing video was not observed
+     (TODO: needs a Baidu page whose video plays in a mobile web view without the app).
+     Workflow: `.github/workflows/ios.yml` (package tests and demo build, runner `vars.MACOS_RUNNER` or `macos-26`);
+     first run green on `a9f91ea` (2026-12-12, 18 minutes, 13 of them the package tests):
+     [run 48952055426](https://github.com/ChenYilong/CYLWebViewController/actions/runs/48952055426).
+  5. Image repository commit `a9a1d92` (`legacy-kkjsbridge-*.gif`); README links the raw URLs; the six files are
+     removed here.
+  Found on the way: on a cold simulator of a loaded Mac the first WebKit launch took about 2 minutes and failed the
+  first test, and in later runs (also on the GitHub runner) the first page load hung for the whole wait while later
+  web views loaded in under a second; `CYLWebKitWarmUp` in the test helpers starts WebKit once per run and retries
+  with a new web view every 20 seconds (cold simulator: 30 seconds for all tests instead of 10 minutes). The hang
+  happens in a plain `WKWebView` before any library code runs. `npm run build` built only one of
+  the two JavaScript files; it builds both now.
+- [ ] Task 11 TODO (added 2026-12-12). Owner prompt (verbatim): "合并三个分支到master". [EN] Merge the three branches
+  into `master`: `feat/cylwebview-port` (PR 1), `feat/cross-platform` (PR 2) and `claude/inspiring-heisenberg-jch9mw`
+  (PR 3). Rubric: 100 = one merged head holds all three, the package tests, the demo build and the bundle check pass
+  locally, both workflows are green on that head, `master` points at it and the three pull requests show as merged;
+  60 = the merged head is pushed and tested locally. Conflicts (7) and how they were resolved: `ios.yml` and the test
+  helpers from PR 3; the page loads of the end-to-end tests through `loadPage`; the generated bridge copies built again
+  from `TS/src`; [Issues.md](Issues.md) rows 83 and 82 from PR 1 with the `CYL` names of PR 3; both task lists kept
+  here (PR 1's task 8 is task 10 now). Not squashed: two of the branches belong to other sessions and already hold
+  each other's commits.
+- [ ] Task 12 (score 85, added 2026-12-12; written as task 10 on its branch, renumbered when `master` already had
+  tasks 10 and 11). Owner prompt (verbatim): "advisor 继续 学习 本项目如何应用在CYLTabBar cvcm
   cylplaceholder cylsearchviewController 生成人供第三方使用的skills 文件，生成新的skills文件到docs文件夹，并更新readme
   告知集成方如何使用该skills来集成本仓库。 commit push 创建分支". [EN] With the advisor, learn how this project is used
   together with CYLTabBarController, CollectionViewClassifyMenu, CYLTableViewPlaceHolder and CYLSearchViewController,
@@ -126,10 +173,10 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   found in their sources (`CYLTabBarPageRegistry.shared.register(_:forPageIdentifier:)`,
   `tabBarController(withConfigurationFile:)`, `CYLSearchBarView.applyNavigationFieldStyle()` /
   `embedInNavigationBar(of:)`, the four required `CYLMenuDataSource` methods, `cylHeader`, `endRefreshing()`,
-  `CYLPlaceholderHUD`). Findings written into the skill: `master` has no Swift package and there are no tags, so the
-  install pins a `revision:`; the siblings need tools 6.1; the web view pool's `_removeAllItems` has no off switch,
-  against the `code` rule on private API. TODO (−20): compile the snippets on a Mac; change the install line to
-  `branch: "master"` or a version once the pull requests merge; an off switch for the pool's private API call (`cylClearBackForwardList()` runs unconditionally, while
+  `CYLPlaceholderHUD`). Findings written into the skill: there are no tags, so the install follows `branch: "master"`
+  (first written as a pinned `revision:` while `master` had no Swift package; changed after PR 1 and PR 3 merged into
+  `master` at `56f41c8`); the siblings need tools 6.1; the web view pool's `_removeAllItems` has no off switch,
+  against the `code` rule on private API. TODO (−15): compile the snippets on a Mac; an off switch for the pool's private API call (`cylClearBackForwardList()` runs unconditionally, while
   `docs/FAQ.md` speaks of "the switches that turn the private API off"). None of the four siblings uses
   CYLWebViewController today, so the section on using them together is a design from `docs/Examples.md` and their
   public API, not learned from existing use.

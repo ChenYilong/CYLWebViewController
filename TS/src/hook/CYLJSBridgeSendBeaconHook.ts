@@ -41,15 +41,13 @@ export class _CYLJSBridgeSendBeaconHook {
           return originalBeacon.call(window.navigator, requestUrl, data);
         }, [], request);
       };
-      if (data instanceof ArrayBuffer) {
+      if (ArrayBuffer.isView(data)) {// FIX: issue #82 [EN] typed array / DataView [CN] 类型化数组 / DataView
+        request.bodyType = "ArrayBuffer";
+        request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(CYLJSBridgeUtil.convertArrayBufferViewToArrayBuffer(data));
+        send();
+      } else if (data instanceof ArrayBuffer) {
         request.bodyType = "ArrayBuffer";
         request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(data);
-        send();
-      } else if (ArrayBuffer.isView(data)) {
-        // [EN] A typed array or DataView: only its own bytes (String(view) would send "1,2,3").
-        // [CN] 类型化数组或 DataView：只取它自己的字节（String(view) 会发送 "1,2,3"）。
-        request.bodyType = "ArrayBuffer";
-        request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
         send();
       } else if (data instanceof Blob) {
         request.bodyType = "Blob";

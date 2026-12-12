@@ -1,7 +1,9 @@
 # Git, commits and pull requests (tag: `git`)
 
 **Read this file in full, every line, before any git operation** (commit, push, pull, rebase, merge, branch, tag, reset,
-pull request): rule added by the owner on 2026-11-22 ([instructions.md](instructions.md), rule 6).
+pull request): rule added by the owner on 2026-11-22 ([instructions.md](instructions.md), rule 6), and said again on
+2026-12-12 (verbatim: "执行git 操作前，必须全文阅读git 对应的tag文件。再进行git操作。"; English: "Before a git operation, read the tag file
+of git in full. Then do the git operation.").
 
 Full text of the `git` rules. [AGENTS.md](../../AGENTS.md#git-commits-and-pull-requests-tag-git) keeps the summary of this tag;
 read this file when a task touches the tag. Moved verbatim from AGENTS.md on 2026-11-22 (instruction files are organized

@@ -160,4 +160,22 @@ class CYLJSBridgeMessageDispatcherTest {
         assertEquals("moduleNotFound", answer!!.getString("error"))
         assertTrue(scripts.isEmpty())
     }
+
+    @Test
+    fun anAnswerGivenAfterThePageWasReleasedIsDropped() {
+        var late: CYLJSBridgeResponseCallback? = null
+        register.registerModule(object : CYLJSBridgeModule {
+            override val moduleName = "slow"
+            override val methods = mapOf("later" to CYLJSBridgeMethod { _, callback -> late = callback })
+        })
+        dispatcher.dispatchMessageFromJS("""{"module":"slow","method":"later","callbackId":"cb_1"}""")
+        dispatcher.releasePageCallbacks()
+        late!!.invoke(JSONObject().put("page", "old"))
+        assertTrue(scripts.isEmpty())
+        // The next page's call with the same callback id is answered.
+        dispatcher.dispatchMessageFromJS("""{"module":"slow","method":"later","callbackId":"cb_1"}""")
+        late!!.invoke(JSONObject().put("page", "new"))
+        assertEquals(1, scripts.size)
+        assertEquals("new", sent().getJSONObject("data").getString("page"))
+    }
 }

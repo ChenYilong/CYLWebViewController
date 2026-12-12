@@ -64,7 +64,7 @@ iframes, third-party sites) must name its origins**, and what that takes differs
 | | Setting / 设置 | What it limits / 限制范围 |
 |:---|:---|:---|
 | Android, Flutter, React Native | `CYLJSBridgeConfig.allowedOriginRules`, with `requiresOriginScoping = true` | script injection, messages and sync calls. On a WebView without `DOCUMENT_START_SCRIPT` and `WEB_MESSAGE_LISTENER` (`isOriginScoped` false) messages cannot be limited: by default a warning is logged and every frame can post; with `requiresOriginScoping` the bridge is not installed there. Sync calls are checked against the rules on every WebView. |
-| HarmonyOS | `CYLJSBridgeConfig.scriptRules` **and** `proxyPermission` | `scriptRules`: script injection and sync calls. `proxyPermission`: `window.CYLJSBridgeNative`. With only `scriptRules` set, a frame outside the rules still reaches the modules by calling `CYLJSBridgeNative.postMessage` itself. |
+| HarmonyOS | `CYLJSBridgeConfig.scriptRules` **and** `proxyPermission` | `scriptRules`: script injection and sync calls. `proxyPermission`: `window.CYLJSBridgeNative` (a frame outside it still sees the object; its `postMessage` throws `Jsb Permission Denied`). With only `scriptRules` set, a frame outside the rules still reaches the modules by calling `CYLJSBridgeNative.postMessage` itself (with the permission empty and `scriptRules = ["*"]`, a cross-origin iframe's raw `postMessage` arrived; narrowed `scriptRules` with an empty permission is not run). |
 | Mini Program | the business domains of the Mini Program | which pages the `web-view` may show. The data that reaches the page is untrusted (the package's README, "Trust"). |
 
 **[CN]** 哪些页面可以调用原生：各平台的默认值与 iOS 相同，即 WebView 展示的所有页面的所有 frame 都能调用全部已注册模块。
@@ -79,7 +79,7 @@ The iOS core has five parts. "n/a" means the problem the part solves does not ex
 | JSBridge: modules, callbacks, events | yes | yes | yes | yes (Android side) | yes (Android side) | written, not run; events to the page and one-way messages from it, see below |
 | Sync call (`syncCall`, through `window.prompt`) | yes | yes | yes (`onPrompt`) | modules registered in Kotlin only: a Dart method answers after `onJsPrompt` must return | modules registered in Kotlin only, same reason | no: `web-view` has no prompt hook; `syncCall` returns null |
 | Script injected before the page's scripts | yes | yes with the two WebView features (`isOriginScoped`), else at page start | yes, `javaScriptOnDocumentStart` | as Android | as Android | no: the page loads the script itself |
-| Bridge limited to chosen origins (default: every frame, see above) | no (every frame) | `allowedOriginRules`, sync calls included; not tried with a second origin | `scriptRules` and `proxyPermission`, both needed; not run | as Android, set per widget | as Android, one process-wide setting | the business domains of the Mini Program |
+| Bridge limited to chosen origins (default: every frame, see above) | no (every frame) | `allowedOriginRules`, sync calls included; not tried with a second origin | `scriptRules` and `proxyPermission`, both needed; run with two origins | as Android, set per widget | as Android, one process-wide setting | the business domains of the Mini Program |
 | Ajax / Fetch / form body hook | yes | no: `enableAjaxHook` does nothing here (`CYLJSBridgeTail.js`), requests go out as the web view sends them. A native side is a TODO, only needed for offline packages | as Android | as Android | as Android | n/a |
 | Cookie sync | yes | n/a: `CookieManager` is shared with the app | n/a | n/a | n/a | n/a |
 | Web view pool | yes | TODO | TODO | TODO | TODO | n/a |
@@ -111,18 +111,23 @@ WeChat documentation, which could not be fetched.
 - [x] HarmonyOS: demo page on the emulator, 4 of 4 (no cookie check on a resource: page)
 - [x] Flutter (Android side): demo page on the emulator, all its checks then (older than the cookie check change)
 - [x] React Native (Android side): demo page on the emulator, all its checks then (older than the cookie check change)
-- [ ] The cookie hook is not exercised on any platform: the earlier runs passed `cookie` only through the `file:` exemption, and the
-      current page skips it on local pages (4 checks and a SKIP). Serve the page over http and run it again; the reports above are not
-      repeated with the current page.
-- [ ] A sync call from a cross-origin iframe on an allowed page: whether `onJsPrompt` (Android) and `onPrompt` (HarmonyOS) give the
-      URL of the frame or of the top page is not shown by a test with a second origin; Android is expected to give the frame's.
+- [x] Android: the `cookie` check over http (`http://localhost:8765/index.html` from `scripts/origin-test-server.js`): true
+- [x] HarmonyOS: the `cookie` check over http (`http://localhost:8765/index.html`, the test parameter `url`): true
+- [ ] The `cookie` check over http is not run in the Flutter and React Native examples (the same Android library):
+      their examples load only the bundled page
+- [x] Android: a sync call from a cross-origin iframe on an allowed page arrives in `onJsPrompt` with the URL of the iframe and is
+      refused (log below)
+- [x] HarmonyOS: a sync call from a cross-origin iframe on an allowed page arrives in `onPrompt` with the URL of the iframe and
+      is refused (log below)
 - [ ] Default `allowedOriginRules = setOf("*")` (Android) and `scriptRules = ["*"]` (HarmonyOS) are the iOS default: whether they
       should be narrower is the owner's decision. Android defaults `requiresOriginScoping` to true once origins are named.
-- [ ] The origin limit is not tested on a device on any platform (the demo page is a local page); the rule matcher
-      for sync calls has unit tests (Android, HarmonyOS)
+- [x] Android: the origin limit on the emulator, with two origins (log below)
+- [x] HarmonyOS: the origin limit on the emulator, with two origins, `scriptRules` and `proxyPermission` together (log below).
+      Not run: `scriptRules` narrowed with `proxyPermission` empty; a phone
 - [x] HarmonyOS: a `prompt()` that is not a sync call returns null on the emulator (`promptCancelled`)
 - [x] Flutter: text input in the page with `AndroidView` works on the emulator (`textInput`); not tried on a phone
-- [ ] React Native example: the report line is drawn under the status bar
+- [ ] React Native example: the status bar icons are white on the light page (the report line is below the status bar, not
+      under it, as an earlier line of this list said)
 - [ ] WeChat Mini Program: run in DevTools with a real AppID and a business domain (below 60)
 - [ ] Publishing: the Android library is not on Maven, so the Flutter and React Native packages build only inside this repository
 - [ ] README, `docs/README.md`, AGENTS.md (after the Mac session agrees)
@@ -166,3 +171,44 @@ WeChat documentation, which could not be fetched.
     `event` true: a `prompt()` that is not a sync call returned null there.
   - Not run: the origin limit with a page of a second origin; the injection fallback of an old WebView (the emulator's
     WebView has both features); a change of `src` on HarmonyOS; text input on a phone; WeChat DevTools; anything on iOS.
+- 2026-12-12, origin and cookie runs on Android (`emulator-5558`, API 37, WebView 145; debug build of `Example-Android/app`,
+  which takes the test extras `url` and `origins`; `scripts/origin-test-server.js` serves `localhost:8765` and
+  `127.0.0.1:8765`, two origins, through `adb reverse`). Each page sends what it sees to the server, so a page without
+  the bridge reports too.
+  - Every origin, `http://localhost:8765/index.html`:
+    `report {"globals":true,"cookie":true,"syncCall":true,"ajaxHookOff":true,"call":true,"failure":true,"event":true}`.
+  - `origins = http://localhost:8765`, page `localhost` with an iframe from `127.0.0.1`: the page has the bridge, its sync
+    call and its call are answered; the iframe has no `CYLJSBridge` and no `CYLJSBridgeNative`, its raw
+    `prompt('CYLJSBridge', …)` returns null, and logcat has `sync call refused`. So the WebView delivers the prompt of a
+    cross-origin iframe, with the iframe's URL.
+  - `origins = http://localhost:8765`, page from `127.0.0.1`: no bridge, the raw sync call returns null, refused in logcat.
+  - `origins = *`, the same page and iframe: both have the bridge and both get answers (the iOS behaviour).
+  - Also: `CYLWebViewActivity.createBridgeConfig()` added (the activity had no way to pass a config). Android unit
+    tests pass. React Native example rebuilt and run: 6 checks true; its status line was never under the status bar.
+  - Not run: the same on HarmonyOS; the Flutter and React Native examples over http.
+- 2026-12-12, origin and cookie runs on HarmonyOS (Mate 70 Pro emulator `127.0.0.1:5555`, API 21; `hvigorw assembleHap`,
+  `entry-default-unsigned.hap`). The example's ability takes the test parameters `url` and `origins` when
+  `applicationInfo.debug` is true (hilog: `debug build, test parameters: …`), started with
+  `aa start -a EntryAbility -b com.cyl.webview.harmony --ps url … --ps origins …`. `origins` sets `scriptRules` and, unless it
+  is `*`, the `proxyPermission` JSON for the same origins. The server is reached through `hdc rport tcp:8765 tcp:8765`
+  (its RESULT lines arrived); cleartext http to `localhost` and `127.0.0.1` needed no setting. The probe page now also
+  posts a raw message to `demo.report` where `CYLJSBridgeNative` exists.
+  - The bundled page, no parameter:
+    `report {"globals":true,"syncCall":true,"ajaxHookOff":true,"promptCancelled":true,"call":true,"failure":true,"event":true}`.
+  - Every origin, `http://localhost:8765/index.html`:
+    `report {"globals":true,"cookie":true,"syncCall":true,"ajaxHookOff":true,"promptCancelled":true,"call":true,"failure":true,"event":true}`.
+  - `origins = http://localhost:8765`, page `localhost` with an iframe from `127.0.0.1`: the page has the bridge, its sync
+    call and its call are answered and its raw message arrives (`report {"rawPost":"top"}`). The iframe:
+    `RESULT {"bridge":false,"nativeObject":true,"syncCall":null,"name":"iframe","origin":"http://127.0.0.1:8765"}`,
+    `RESULT {"rawPost":"threw: Jsb Permission Denied",…}`, and hilog (tag `CYLJSBridge`)
+    `sync call refused: the frame URL is not in scriptRules: http://127.0.0.1:8765/probe.html`; no `report` from it.
+    So ArkWeb delivers the prompt of a cross-origin iframe to `onPrompt`, with the iframe's URL, as Android does.
+  - `origins = http://localhost:8765`, page `http://127.0.0.1:8765/probe.html?name=denied`: the same three lines for
+    `denied` (no bridge, sync call null and refused in hilog, `postMessage` throws); no `bridge ready`.
+  - `origins = *`, the same page and iframe: both have the bridge, both sync calls and calls are answered, both raw
+    messages arrive (`report {"rawPost":"top"}`, `report {"rawPost":"iframe"}`): the iOS behaviour.
+  - Different from Android: a frame outside the limit still sees `window.CYLJSBridgeNative` (`nativeObject` true); the
+    call is what fails. The refused line now names the URL without query and fragment. No defect found in the library.
+  - Unit tests: HarmonyOS `node --test` 29 pass; `sync-bridge-js.js --check` passes.
+  - Not run: `scriptRules` narrowed with `proxyPermission` empty (the example sets both); a release build ignoring the
+    parameters; a phone; the Android runs again with the changed probe page; the Flutter and React Native examples over http.

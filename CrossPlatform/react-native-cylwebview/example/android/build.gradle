@@ -19,3 +19,14 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// [EN] CYLDeallocBlockExecutor, a dependency of the libraries under CYLSearchViewController, is only on JitPack.
+// [CN] CYLDeallocBlockExecutor 是 CYLSearchViewController 之下各库的依赖，只发布在 JitPack。
+allprojects {
+    repositories {
+        maven {
+            url "https://jitpack.io"
+            content { includeGroup "com.github.ChenYilong"; includeGroup "com.github.ChenYilong.CYLDeallocBlockExecutor" }
+        }
+    }
+}

@@ -162,7 +162,8 @@ export class CYLJSBridgeEngine {
       return false;
     }
     if (!cylOriginMatches(this.config.scriptRules, event.url)) {
-      hilog.warn(0x0000, 'CYLJSBridge', 'sync call refused: the frame URL is not in scriptRules');
+      // [EN] The URL without query and fragment: they can hold private data. [CN] 记录的 URL 不含查询与片段：其中可能有隐私数据。
+      hilog.warn(0x0000, 'CYLJSBridge', 'sync call refused: the frame URL is not in scriptRules: %{public}s', event.url.split(/[?#]/)[0]);
       event.result.handleCancel();
       return true;
     }

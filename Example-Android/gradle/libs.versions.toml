@@ -1,7 +1,7 @@
 # Versions of the Android library and demo, in one place. Android 库与演示的版本号，集中在此。
 [versions]
-agp = "8.7.3"
-kotlin = "2.0.21"
+agp = "9.2.1"
+kotlin = "2.2.20"
 appcompat = "1.7.0"
 webkit = "1.12.1"
 json = "20240303"
