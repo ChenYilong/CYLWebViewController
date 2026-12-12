@@ -195,6 +195,27 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   Finding: Android, HarmonyOS, Flutter, React Native and the Mini Program load the protocol hook bundle and have no
   native `ajax` module (`enableAjaxHook` does nothing there), so no native code of theirs needed a change; running the
   merged hook there is a new feature, listed as TODO in [AjaxHook.md](AjaxHook.md) for the owner to decide.
+- [ ] Task 13 TODO (added 2026-12-13; branch `feat/ajax-hook-merge`, stacked on task 12 because the module implements
+  its messages). Owner prompt (verbatim): "Android 也实现原生 ajax 模块". [EN] Implement the native `ajax` module on
+  Android too. Decisions (owner may overrule): (1) opt-in, off by default, as `.ajaxHook` on iOS:
+  `CYLJSBridgeConfig(enableAjaxHook = true)`; native code then sends the page's requests with the WebView's cookies
+  and without a same-origin / CORS check, so it is for pages the app trusts. (2) With the flag on, Android injects a
+  second generated script: shim, `CYLJSBridgeAJAXHook.js`, and a tail that turns the hook on
+  (`scripts/sync-bridge-js.js`); with the flag off nothing changes, the existing copies stay byte-identical.
+  (3) The Kotlin module mirrors the Swift messages (`open`, `send`, `setRequestHeader`, `overrideMimeType`, `abort`;
+  `setProperties` with `errorType` and `ajaxType`). (4) Flutter and React Native pass the flag to the Android core;
+  HarmonyOS and the Mini Program get a verdict, no code.
+  Rubric: 100 = (1) the module and the flag exist, default off; (2) JVM unit tests against a local HTTP server: POST
+  body, headers, response headers, error, timeout, abort, redirects 302 / 307, cookies, `FormData`, `Blob`, typed
+  array, a synchronous request; (3) the generated script is checked by `sync-bridge-js.js --check` and a Node test;
+  (4) one pass on an Android emulator with the demo page, hook on, the report in the task log; (5) Flutter and React
+  Native pass the flag; (6) documents updated (tail comment, [CrossPlatform.md](CrossPlatform.md) row,
+  [AjaxHook.md](AjaxHook.md), CHANGELOG); (7) CI green. 60 = points 1 to 3.
+- [ ] Task 14 TODO (added 2026-12-13). Owner prompt (verbatim): "fix", with the pasted TODO list of the previous
+  reply: pull request 2 (merge when its iOS checks are green; task 11), pull request 4 (base `master`, CI; task 12),
+  the other platforms' native `ajax` module (task 13), task 10 (issue 70, video playback not observed).
+  [EN] Fix every item of that list. Rubric: 100 = tasks 10, 11, 12 and 13 are DONE; 60 = task 13 at 60 or more and
+  each of the others either DONE or blocked only by a GitHub runner or a remote site, with the evidence written down.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
