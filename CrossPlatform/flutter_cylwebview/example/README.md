@@ -5,8 +5,10 @@
 - Root: CYLTabBarController's `CYLTabBar` (package `cyl_tab_bar_controller`) made from the shared file
   `Example-Shared/Configurations/cyl_tabbar_configuration.json` (`configurationRoute`): Browser, Demos, Events, About and
   the plus button with its Self-check page. `MainActivity` is a `FlutterFragmentActivity`, which the tab bar needs.
-  TODO: the images the shared file names are in no library, so the tabs show titles only and the plus button is given
-  again with CYLTabBarController's own `cyl_tab_more` image (`lib/main.dart`; docs/Examples.md).
+  The images the shared file names are `Example-Shared/images`, put into the app's resources by the build
+  (`android/app/build.gradle.kts`, task `cylCopySharedTabImages`), so no copy is kept. TODO (CYLTabBarController): the
+  plus button of the shared file is given again, unchanged, because the host reports a tap only for a plus button
+  given to it directly (`lib/main.dart`; docs/Examples.md).
 - Browser: `CYLWebView`, the plugin's native container with its address field. A tap on the field opens the second-level
   page: CYLSearch's `CYLSearchView` (package `cyl_search_view_controller`) with recent and popular addresses as a
   CollectionViewClassifyMenu tag list (`cyl_collection_view_classify_menu`).
@@ -29,8 +31,9 @@ There is no `ios` folder yet (docs/CrossPlatform.md, decision 4). Open points an
 - 根：CYLTabBarController 的 `CYLTabBar`（包 `cyl_tab_bar_controller`），由共用文件
   `Example-Shared/Configurations/cyl_tabbar_configuration.json` 创建（`configurationRoute`）：Browser、Demos、Events、About
   以及带 Self-check 页面的 PlusButton。`MainActivity` 是 TabBar 所需的 `FlutterFragmentActivity`。
-  TODO：共用文件引用的图片各库都没有提供，因此 Tab 只显示标题，PlusButton 改用 CYLTabBarController 自带的 `cyl_tab_more`
-  图片再传一次（`lib/main.dart`；docs/Examples.md）。
+  共用文件引用的图片即 `Example-Shared/images`，由构建放入 App 资源（`android/app/build.gradle.kts`，任务
+  `cylCopySharedTabImages`），因此不保留副本。TODO（CYLTabBarController）：共用文件的 PlusButton 原样再传一次，
+  因为宿主只对直接传入的 PlusButton 上报点击（`lib/main.dart`；docs/Examples.md）。
 - Browser：`CYLWebView`，即插件的原生容器及其地址栏。点击地址栏打开二级页面：CYLSearch 的 `CYLSearchView`
   （包 `cyl_search_view_controller`），最近与热门地址以 CollectionViewClassifyMenu 标签列表（`cyl_collection_view_classify_menu`）展示。
 - Demos：`Example-Shared/catalog/cyl_webview_catalog.json` 以标签列表展示；点击在推入的 `CYLWebView` 中打开页面。

@@ -58,10 +58,15 @@ class _CYLExampleTagListViewState extends State<CYLExampleTagListView> {
       );
 }
 
-/// [EN] The colour behind a page before its native views are drawn: white, as the example had before. TODO: the gradient
-///      (docs/instructions/examples.md, rule 2; its colours come from the Mac session).
-/// [CN] 原生视图绘制之前页面的底色：白色，与示例此前一致。TODO：渐变（docs/instructions/examples.md 规则 2；颜色由 Mac 会话提供）。
-const Color cylExamplePageColor = Color(0xFFFFFFFF);
+/// [EN] Whether the system is in dark mode. [CN] 系统是否处于深色模式。
+bool cylExampleIsDark(BuildContext context) => MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+
+/// [EN] The colour behind a page and around its native views: white, as the example had before, and black in dark mode
+///      (the native lists and the search bar follow the system, so a page that stayed white showed white bands around
+///      them). TODO: the gradient (docs/instructions/examples.md, rule 2; its colours come from the Mac session).
+/// [CN] 页面背后及原生视图四周的底色：白色（与示例此前一致），深色模式下为黑色（原生列表与搜索栏跟随系统，页面若保持白色，
+///      其四周会出现白色条带）。TODO：渐变（docs/instructions/examples.md 规则 2；颜色由 Mac 会话提供）。
+Color cylExamplePageColor(BuildContext context) => cylExampleIsDark(context) ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
 
 /// [EN] A full screen route of the example, without a transition of its own. [CN] 示例的全屏路由，不带自己的转场。
 PageRoute<T> cylExampleRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(pageBuilder: (context, _, _) => builder(context));
@@ -195,7 +200,7 @@ class _CYLExampleAddressPageState extends State<CYLExampleAddressPage> {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-        color: cylExamplePageColor,
+        color: cylExamplePageColor(context),
         child: CYLSearchView(
           controller: _controller,
           placeholder: 'Enter an address',
@@ -264,7 +269,7 @@ class _CYLExampleDemoPageState extends State<CYLExampleDemoPage> {
 
   @override
   Widget build(BuildContext context) =>
-      ColoredBox(color: cylExamplePageColor, child: SafeArea(child: CYLWebView(controller: _controller)));
+      ColoredBox(color: cylExamplePageColor(context), child: SafeArea(child: CYLWebView(controller: _controller)));
 }
 
 /// [EN] The Events tab: a tag dispatches `demoEvent` from native (`controller.dispatchEvent`), the shared page below

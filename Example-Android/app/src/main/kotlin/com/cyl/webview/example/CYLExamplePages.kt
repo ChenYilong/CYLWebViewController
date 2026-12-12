@@ -3,6 +3,7 @@ package com.cyl.webview.example
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -143,6 +144,10 @@ private class CYLCheckResultDrawable(private val passed: Boolean, private val si
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
+
+/** [EN] Whether the system is in dark mode. [CN] 系统是否处于深色模式。 */
+internal fun cylExampleIsDark(context: Context): Boolean =
+    context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
 /**
  * [EN] A tag list with the look every list of the example has: CollectionViewClassifyMenu's default style with its
@@ -330,7 +335,7 @@ class CYLExampleDemosFragment : Fragment() {
  */
 class CYLExampleDemoActivity : CYLWebViewActivity() {
     override fun onWebViewCreated(webView: CYLWebView) {
-        WindowCompat.getInsetsController(window, webView).isAppearanceLightStatusBars = true
+        WindowCompat.getInsetsController(window, webView).isAppearanceLightStatusBars = !cylExampleIsDark(this)
         webView.engine.moduleRegister.registerModule(DemoModule(webView.engine))
     }
 }

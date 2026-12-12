@@ -5,17 +5,15 @@
  *      the pages are React views, found by the page identifier the bar reports, as CYLTabBarPageRegistry does in the
  *      Android example. Every page is created at the start and stays (the Android tab bar does the same), so a web view
  *      keeps its page while another tab is shown. The pages are in src/CYLExamplePages.tsx.
- *      TODO: the tab images. The shared configuration names nine images (`tab_browser`, …); no library and no file of
- *      Example-Shared ships them (the Android example's are drawables of its own app), so the tabs show their titles only,
- *      and the plus button shows CYLTabBarController's own image (src/CYLExampleShared.ts).
+ *      The nine tab images the shared configuration names (`tab_browser`, …) are those of Example-Shared/images: the build
+ *      copies them into the app's drawables (android/app/build.gradle), where the tab bar finds them by name.
  * [CN] React Native 示例（docs/Examples.md；docs/instructions/examples.md 规则 1 至 4）：根部是 CYLTabBarController（其 React Native 包）
  *      的标签栏，由 Example-Shared/Configurations/cyl_tabbar_configuration.json 创建（Browser、Demos、Events、About 四个 Tab，
  *      以及带 Self-check 页面的 PlusButton）。标签栏只绘制自身：各页面是 React 视图，按标签栏上报的页面标识查找，
  *      与 Android 示例中的 CYLTabBarPageRegistry 相同。所有页面在启动时创建并一直保留（Android 的标签栏也是如此），
  *      因此显示其他 Tab 时 WebView 仍保留其页面。各页面在 src/CYLExamplePages.tsx 中。
- *      TODO：Tab 图片。共用配置引用了九张图片（`tab_browser` 等）；各库与 Example-Shared 都没有提供
- *      （Android 示例的图片是其 App 自己的 drawable），因此 Tab 只显示标题，
- *      PlusButton 显示 CYLTabBarController 自带的图片（见 src/CYLExampleShared.ts）。
+ *      共用配置引用的九张 Tab 图片（`tab_browser` 等）来自 Example-Shared/images：构建时复制为 App 的 drawable
+ *      （android/app/build.gradle），标签栏按名称找到它们。
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, StatusBar, StyleSheet, useColorScheme, View } from 'react-native';

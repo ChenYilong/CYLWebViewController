@@ -1,4 +1,8 @@
 import 'package:cyl_tab_bar_controller/cyl_tab_bar_controller.dart';
+// [EN] Only for the theme CYLSearch's widgets read; newer Flutter versions mark this library as deprecated. [CN] 仅用于 CYLSearch 组件读取的主题；较新的 Flutter 版本将此库标为弃用。
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show Theme, ThemeData;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'cyl_example_data.dart';
@@ -19,8 +23,16 @@ class CYLExampleApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WidgetsApp(
-        color: cylExamplePageColor,
+        color: cylExamplePageColor(context),
         home: const CYLExampleRoot(),
+        // [EN] CYLSearch's widgets take their light or dark colours from the app's theme (`Theme.of(context).brightness`),
+        //      and without a theme they are light in dark mode: the theme given here has the system's brightness and nothing else.
+        // [CN] CYLSearch 的组件按 App 主题（`Theme.of(context).brightness`）决定深浅色，没有主题时在深色模式下仍为浅色：
+        //      这里给出的主题只带有系统的明暗，不设置其他任何值。
+        builder: (context, child) => Theme(
+          data: ThemeData(brightness: MediaQuery.platformBrightnessOf(context)),
+          child: child ?? const SizedBox.shrink(),
+        ),
         pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(settings: settings, pageBuilder: (context, _, _) => builder(context)),
       );
 }
@@ -39,10 +51,10 @@ class CYLExampleRoot extends StatefulWidget {
   State<CYLExampleRoot> createState() => _CYLExampleRootState();
 }
 
-/// [EN] The page identifiers of the tabs of a tab bar configuration, in order, and the page identifier and the title of
-///      its plus button (null: none).
-/// [CN] TabBar 配置中各 Tab 的页面标识（按顺序），以及 PlusButton 的页面标识与标题（null 表示没有）。
-({List<String> tabs, String? plus, String? plusTitle}) cylPageIdentifiers(Map<String, Object?> configuration) {
+/// [EN] The page identifiers of the tabs of a tab bar configuration, in order, and the page identifier, the title and
+///      the image name of its plus button (null: none).
+/// [CN] TabBar 配置中各 Tab 的页面标识（按顺序），以及 PlusButton 的页面标识、标题与图片名（null 表示没有）。
+({List<String> tabs, String? plus, String? plusTitle, String? plusImage}) cylPageIdentifiers(Map<String, Object?> configuration) {
   final plus = configuration['CYLTabBarControllerPlusButton'] as Map?;
   return (
     tabs: [
@@ -51,6 +63,7 @@ class CYLExampleRoot extends StatefulWidget {
     ],
     plus: plus?['CYLTabBarItemPageIdentifier'] as String?,
     plusTitle: plus?['CYLTabBarItemTitle'] as String?,
+    plusImage: plus?['CYLTabBarItemImage'] as String?,
   );
 }
 
@@ -58,6 +71,7 @@ class _CYLExampleRootState extends State<CYLExampleRoot> {
   List<String> _tabs = const [];
   String? _plus;
   String? _plusTitle;
+  String? _plusImage;
   CYLExampleCatalog? _catalog;
   List<String> _popular = const [];
   String _version = '';
@@ -80,6 +94,7 @@ class _CYLExampleRootState extends State<CYLExampleRoot> {
       _tabs = pages.tabs;
       _plus = pages.plus;
       _plusTitle = pages.plusTitle;
+      _plusImage = pages.plusImage;
       _catalog = catalog;
       _popular = popular;
       _version = version;
@@ -104,11 +119,19 @@ class _CYLExampleRootState extends State<CYLExampleRoot> {
   @override
   Widget build(BuildContext context) {
     final catalog = _catalog;
-    if (catalog == null) return const ColoredBox(color: cylExamplePageColor);
+    final pageColor = cylExamplePageColor(context);
+    if (catalog == null) return ColoredBox(color: pageColor);
     final pages = [..._tabs, ?_plus];
     final selectedTab = _tabs.indexOf(_selected ?? '');
-    return ColoredBox(
-      color: cylExamplePageColor,
+    final plus = _plus;
+    final plusImage = _plusImage;
+    // [EN] The status bar is over the page colour (there is no app bar): dark icons on the light page, light icons on
+    //      the dark page. Without this the icons stay light and cannot be seen on the white page.
+    // [CN] 状态栏位于页面底色之上（没有导航栏）：浅色页面用深色图标，深色页面用浅色图标。不设置时图标始终为浅色，在白色页面上看不见。
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: cylExampleIsDark(context) ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: ColoredBox(
+      color: pageColor,
       child: Column(children: [
         Expanded(
           child: SafeArea(
@@ -122,19 +145,20 @@ class _CYLExampleRootState extends State<CYLExampleRoot> {
         // [EN] The bar takes its own height, bottom safe area and the rise of the plus button included. [CN] TabBar 自行决定高度，包含底部安全区与 PlusButton 高出的部分。
         CYLTabBar(
           configurationRoute: cylExampleTabBarRoute,
-          // [EN] TODO, to be removed when the shared images exist. The shared file names nine images (`tab_browser`, ...,
-          //      `tab_selfcheck`) that no library and no file of Example-Shared ships (the Android example's are drawables
-          //      of its own app), so the tabs show their titles only. A plus button without an image is not registered at
-          //      all (CYLTabBarController, `CYLConfigurationPlusButton`), and the Self-check page could not be opened:
-          //      the plus button of the shared file is given here again with CYLTabBarController's own `cyl_tab_more`
-          //      as its image (a key given here replaces the same key of the routed file). No image is drawn here.
-          // [CN] TODO：共用图片出现后移除。共用文件引用了九张图片（`tab_browser`……`tab_selfcheck`），各库与 Example-Shared
-          //      都没有提供（Android 示例的图片是其 App 自己的 drawable），因此 Tab 只显示标题。没有图片的 PlusButton 根本不会被注册
-          //      （CYLTabBarController，`CYLConfigurationPlusButton`），Self-check 页将无法打开：因此这里把共用文件中的 PlusButton
-          //      再传一次，图片改用 CYLTabBarController 自带的 `cyl_tab_more`（这里给出的键会替换路由文件中的同名键）。这里不自行绘制图片。
-          plusButton: _plus == null
+          // [EN] TODO (CYLTabBarController, `CYLTabBarHostView.buildIfReady`): the host sets the plus button's action
+          //      only when the plus button is in the configuration given to it, not when it comes from the routed
+          //      file, so a tap on the plus button of the routed file alone is not reported (run: the button is
+          //      highlighted, the page does not change). Until the library reads the routed file's plus button too,
+          //      the plus button of the shared file is given here again, unchanged: its own title, image name and
+          //      page identifier, read from the shared file. The images themselves are Example-Shared/images, put
+          //      into the app's resources by the build (android/app/build.gradle.kts).
+          // [CN] TODO（CYLTabBarController，`CYLTabBarHostView.buildIfReady`）：宿主只在 PlusButton 位于直接传入的配置中时
+          //      才设置其点击动作，来自路由文件的不会设置，因此只靠路由文件时点击 PlusButton 不会上报（实测：按钮高亮，页面不切换）。
+          //      在库也读取路由文件中的 PlusButton 之前，这里把共用文件的 PlusButton 原样再传一次：标题、图片名与页面标识
+          //      都读自共用文件。图片本身来自 Example-Shared/images，由构建放入 App 资源（android/app/build.gradle.kts）。
+          plusButton: plus == null || plusImage == null
               ? null
-              : CYLTabBarPlusButton(image: const CYLTabBarImage.name('cyl_tab_more'), title: _plusTitle, pageIdentifier: _plus),
+              : CYLTabBarPlusButton(image: CYLTabBarImage.name(plusImage), title: _plusTitle, pageIdentifier: plus),
           selectedIndex: selectedTab < 0 ? null : selectedTab,
           // [EN] The Events tab shows the events dispatched since it was last opened. [CN] Events Tab 显示自上次打开以来派发的事件数。
           badgeValues: [for (final identifier in _tabs) identifier == 'events' && _eventsUnread > 0 ? '$_eventsUnread' : ''],
@@ -142,6 +166,7 @@ class _CYLExampleRootState extends State<CYLExampleRoot> {
           onTabSelect: (index, identifier) => setState(() => _selected = index < 0 ? _plus : _tabs.elementAtOrNull(index)),
         ),
       ]),
+      ),
     );
   }
 }

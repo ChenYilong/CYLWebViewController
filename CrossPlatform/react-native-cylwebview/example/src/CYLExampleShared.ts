@@ -56,23 +56,20 @@ export const CYL_EXAMPLE_TAB_BAR_ROUTE = 'bundle:Configurations?name=cyl_tabbar_
 export const cylExamplePlusButtonPageIdentifier: string = tabBar.CYLTabBarControllerPlusButton.CYLTabBarItemPageIdentifier;
 
 /**
- * [EN] The plus button of the shared configuration, given to the tab bar a second time as a configuration key. TODO, two
- *      gaps of CYLTabBarController recorded in docs/Examples.md, to be removed with them:
- *      1. The Android host view of the React Native package sets the plus button's action from the configuration it is
- *         given, before the routed file is read: a plus button that is only in the routed file reports no tap
- *         (`CYLTabBarHostView.buildIfReady`). So the same keys are passed here.
- *      2. A plus button without an image is not registered, and the image the shared file names (`tab_selfcheck`) is
- *         shipped by no library and by no file of Example-Shared (the Android example's is a drawable of its own app).
- *         The image is CYLTabBarController's own `cyl_tab_more` until the shared image exists; none is drawn here.
- * [CN] 共用配置中的 PlusButton，以配置键的形式再次交给标签栏。TODO：CYLTabBarController 的两个缺口（记录在 docs/Examples.md），
- *      缺口修复后移除：
- *      1. React Native 包的 Android 宿主视图在读取路由文件之前，就根据传入的配置设置 PlusButton 的点击动作：只存在于路由文件中的
- *         PlusButton 不会上报点击（`CYLTabBarHostView.buildIfReady`）。因此这里再传一次相同的键。
- *      2. 没有图片的 PlusButton 不会被注册，而共用文件引用的图片（`tab_selfcheck`）各库与 Example-Shared 都没有提供
- *         （Android 示例的图片是其 App 自己的 drawable）。在共用图片出现之前使用 CYLTabBarController 自带的 `cyl_tab_more`；这里不自行绘制。
+ * [EN] The plus button of the shared configuration, given to the tab bar a second time as a configuration key, unchanged
+ *      (its image is the shared file's `tab_selfcheck`, a drawable the build makes from Example-Shared/images:
+ *      android/app/build.gradle). TODO, a gap of CYLTabBarController recorded in docs/Examples.md, to be removed with it:
+ *      the Android host view of the React Native package sets the plus button's action only from the configuration it
+ *      is given, before the routed file is read (`CYLTabBarHostView.buildIfReady`): a plus button that is only in the
+ *      routed file shows, but reports no tap. So the same keys are passed here.
+ * [CN] 共用配置中的 PlusButton，以配置键的形式原样再次交给标签栏（图片即共用文件中的 `tab_selfcheck`，
+ *      由构建根据 Example-Shared/images 生成的 drawable：见 android/app/build.gradle）。TODO：CYLTabBarController 的一个缺口
+ *      （记录在 docs/Examples.md），缺口修复后移除：React Native 包的 Android 宿主视图只根据传入的配置设置 PlusButton 的点击动作，
+ *      且早于读取路由文件（`CYLTabBarHostView.buildIfReady`）：只存在于路由文件中的 PlusButton 会显示，但不会上报点击。
+ *      因此这里再传一次相同的键。
  */
 export const cylExamplePlusButtonConfiguration = {
-  CYLTabBarControllerPlusButton: { ...tabBar.CYLTabBarControllerPlusButton, CYLTabBarItemImage: 'cyl_tab_more' },
+  CYLTabBarControllerPlusButton: tabBar.CYLTabBarControllerPlusButton,
 };
 
 /**
