@@ -21,6 +21,8 @@ final class CYLNavigationWaiter: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        // [EN] A navigation that `loadPage` cancelled to try again is not a failure. [CN] `loadPage` 为重试而取消的导航不算失败。
+        if (error as NSError).code == NSURLErrorCancelled { return }
         XCTFail("\(error)")
         expectation?.fulfill()
         expectation = nil
@@ -28,6 +30,22 @@ final class CYLNavigationWaiter: NSObject, WKNavigationDelegate {
 }
 
 extension XCTestCase {
+    /// [EN] Loads a page and waits for it. A first load on a cold WebKit network process can stall for a long time on a hosted CI
+    ///      runner (run 48930761142: 30 s timeouts at the first test of two classes), so it is cancelled and repeated a few times.
+    /// [CN] 加载页面并等待完成。托管 CI runner 上 WebKit 网络进程冷启动后的第一次加载可能长时间停滞（运行 48930761142：两个类的第一个测试
+    ///      各超时 30 秒），因此取消并重试几次。
+    func loadPage(_ url: URL, in webView: WKWebView, waiter: CYLNavigationWaiter, attempts: Int = 4, timeout: TimeInterval = 20) {
+        for attempt in 1...attempts {
+            let page = expectation(description: "page, attempt \(attempt)")
+            waiter.expectation = page
+            webView.load(URLRequest(url: url))
+            if XCTWaiter().wait(for: [page], timeout: timeout) == .completed { return }
+            waiter.expectation = nil
+            webView.stopLoading()
+        }
+        XCTFail("the page \(url) did not load in \(attempts) attempts")
+    }
+
     func makeWebView() -> CYLWebView {
         CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: WKWebViewConfiguration())
     }
