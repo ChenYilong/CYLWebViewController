@@ -492,6 +492,16 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
       一次，显示的是预渲染出的 WebView；内容高度页面先后向 Dart / JS 模块上报 3000 与 4500。证据（`6850873`）：Android 33 项仪器
       测试（运行 29 项，另 4 项为双进程阶段，由重启脚本运行）+ 63 项 JVM，0 失败；Flutter 19、React Native 11、JS 36。iOS 源码与
       测试自 `f5408c1` 的 127 项测试之后未改动。
+    - **[EN]** Merge 2026-12-13: another session pushed `dfc1c8b` to this branch (the Android pool refills itself,
+      `CYLWebViewPool.refillsWhenIdle`; the examples call no `prepare`). Merged as `3259bad` (three conflicts, both
+      sides kept). The first emulator run on the merged head ended after 27 of 34 tests: a local test server wrote
+      to a connection a destroyed web view had closed, and the exception ended the test process. Fixed in the test
+      servers (`4badc01`). Evidence on `4badc01`: Android API 35 emulator, 34 instrumented (30 run, 4 two-process
+      phases run by the restart script: PASS), twice, 0 failures; 63 JVM; demo builds; JS 36.
+    - **[CN]** 合并 2026-12-13：另一个会话向本分支推送了 `dfc1c8b`（Android 复用池自行补充，`CYLWebViewPool.refillsWhenIdle`；示例不再
+      调用 `prepare`）。已合并为 `3259bad`（三处冲突，两边内容都保留）。合并后第一次模拟器运行在 34 项中的第 27 项后结束：本地测试
+      服务器向已被销毁的 WebView 关闭的连接写入，异常结束了测试进程。已在测试服务器中修复（`4badc01`）。证据（`4badc01`）：Android
+      API 35 模拟器 34 项仪器测试（运行 30 项，另 4 项双进程阶段由重启脚本运行：PASS），连续两次 0 失败；63 项 JVM；demo 可构建；JS 36 项。
     - TODO (missing 7 points / 距 100 分还差 7 分): rows 1, 3 and 4 of the list above (HarmonyOS 7 steps, videos 2 steps,
       single sign-on 1 step). / 上表第 1、3、4 行（HarmonyOS 7 步、视频 2 步、单点登录 1 步）。
 - [ ] Task 16 (pull request 4; the Windows session's entry, the number is also used above) TODO (added 2026-12-13; pull request 4, branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "转发任务TODO（−10）
