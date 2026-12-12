@@ -30,8 +30,10 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
    2026-12-12: see task 5 (all Objective-C becomes Swift) and task 6 (Swift Package Manager replaces CocoaPods).
 5. Renaming `KK` to `CYL` keeps the old JS global `window.KKJSBridge` as an alias so existing H5 pages keep working.
 6. The iOS deployment target is raised from 8.0 to 15.0: current Xcode cannot build below it.
-7. Wire strings (`KKJSBridgeMessage` handler, `window.prompt` key `KKJSBridge`, `KKJSBridge-RequestId`, the
-   `window.KKJSBridge` global) stay unchanged in the rename; `window.CYLJSBridge` is added as an alias.
+7. ~~Wire strings stay unchanged.~~ Overruled by the owner on 2026-12-12: the wire strings follow the `CYL` prefix too
+   (`CYLJSBridgeMessage` handler, `window.prompt` key `CYLJSBridge`, `CYLJSBridge-RequestId`, `window.CYLJSBridge`,
+   `window.CYLJSBridgeConfig`, `window._CYLJSBridgeXHR`, event `CYLJSBridgeReady`). Only `window.KKJSBridge` and the event
+   `KKJSBridgeReady` stay, as aliases for pages written for the upstream library.
 8. Private-API Cookie Hook ideas from `issues/enhancement` ship opt-in, off by default.
 
 ## Rubric / 评分
@@ -158,10 +160,8 @@ Open points recorded before the tasks started (kept for history):
 
 Not renamed, on purpose / 有意保留:
 
-- Wire strings shared by the built JS and native code, and globals that existing H5 pages call: the message handler
-  name `KKJSBridgeMessage`, the `window.prompt` key `KKJSBridge`, the URL key `KKJSBridge-RequestId`,
-  `window.KKJSBridge`, `window.KKJSBridgeConfig`, `window._KKJSBridgeXHR`. `window.CYLJSBridge` is added as an alias.
-- Identifiers inside `TS/src` (they produce those globals); only the TypeScript file names changed.
+- `window.KKJSBridge` and the event `KKJSBridgeReady`: aliases for pages written for the upstream library (decision 7).
+  Everything else, including the wire strings and the identifiers inside `TS/src`, now carries the `CYL` prefix.
 - `componentViewWillLeavePool` / `componentViewWillEnterPool`: protocol methods that subclasses override.
 - `CYLWebViewControllerExample/` (the 2015 demo: `BackArrowButton`, `CustomButton`, PureLayout) is renamed with the
   Swift rewrite of task 5, not twice.

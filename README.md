@@ -18,9 +18,11 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
 | [docs/Enhancements.md](docs/Enhancements.md) | Form submit, cookie and redirect improvements | 表单提交、Cookie、重定向等改进 |
 | [docs/CYLWebViewController-Port.md](docs/CYLWebViewController-Port.md) | Port log and the `KK` to `CYL` name map | 移植记录与改名对照表 |
 
-- **[EN]** Pages written for KKJSBridge keep working: `window.KKJSBridge` stays, and `window.CYLJSBridge` is the same
-  object under the new name.
-- **[CN]** 为 KKJSBridge 编写的页面无需修改：保留 `window.KKJSBridge`，`window.CYLJSBridge` 是同一个对象的新名称。
+- **[EN]** The page API is `window.CYLJSBridge` (event `CYLJSBridgeReady`, handler `CYLJSBridgeMessage`, prompt key `CYLJSBridge`,
+  URL key `CYLJSBridge-RequestId`). Pages written for KKJSBridge keep working: `window.KKJSBridge` and the event `KKJSBridgeReady`
+  stay as aliases.
+- **[CN]** 页面 API 为 `window.CYLJSBridge`（事件 `CYLJSBridgeReady`，消息处理器 `CYLJSBridgeMessage`，prompt 键 `CYLJSBridge`，
+  URL 键 `CYLJSBridge-RequestId`）。为 KKJSBridge 编写的页面无需修改：保留 `window.KKJSBridge` 与事件 `KKJSBridgeReady` 作为别名。
 
 ## 支持的功能 / Features
 - JSBrdige 相关
@@ -166,12 +168,12 @@ JS 侧调用方式
 
 ```javascript
 // 异步调用
-window.KKJSBridge.call('b', 'callToGetVCTitle', {}, function(res) {
+window.CYLJSBridge.call('b', 'callToGetVCTitle', {}, function(res) {
     console.log('receive vc title：', res.title);
 });
 
 // 同步调用
-var res = window.KKJSBridge.syncCall('b', 'callToGetVCTitle', {});
+var res = window.CYLJSBridge.syncCall('b', 'callToGetVCTitle', {});
 console.log('receive vc title：', res.title);
 ```
 

@@ -1,21 +1,21 @@
 /// <reference path="../types/index.d.ts" />
 import * as FetchHook from "./lib/fetch.js"
-import { KKJSBridgeIframe } from "./util/CYLJSBridgeUtil"
-import { KKJSBridge } from "./bridge/CYLJSBridge"
-import { _KKJSBridgeFormData } from "./hook/CYLJSBridgeFormDataHook"
-import { _KKJSBridgeCOOKIE } from "./hook/CYLJSBridgeCookieHook"
-import { _KKJSBridgeXHR } from "./hook/CYLJSBridgeAjaxProtocolHook"
-import { _KKJSBridgeSendBeaconHook } from "./hook/CYLJSBridgeSendBeaconHook"
+import { CYLJSBridgeIframe } from "./util/CYLJSBridgeUtil"
+import { CYLJSBridge } from "./bridge/CYLJSBridge"
+import { _CYLJSBridgeFormData } from "./hook/CYLJSBridgeFormDataHook"
+import { _CYLJSBridgeCOOKIE } from "./hook/CYLJSBridgeCookieHook"
+import { _CYLJSBridgeXHR } from "./hook/CYLJSBridgeAjaxProtocolHook"
+import { _CYLJSBridgeSendBeaconHook } from "./hook/CYLJSBridgeSendBeaconHook"
 
 var init = function() {
-  if (window.KKJSBridge) {
+  if (window.CYLJSBridge) {
     return;
   }
 
   /**
-   * KKJSBridge 配置
+   * CYLJSBridge 配置
    */
-  class KKJSBridgeConfig {
+  class CYLJSBridgeConfig {
     public static ajaxHook: boolean = false;
     public static cookieSetHook: boolean = true;
     public static cookieGetHook: boolean = true;
@@ -25,10 +25,10 @@ var init = function() {
      */
     public static enableAjaxHook: Function = (enable: boolean) => {
       if (enable) {
-        KKJSBridgeConfig.ajaxHook = true;
+        CYLJSBridgeConfig.ajaxHook = true;
         FetchHook.enableFetchHook(true);
       } else {
-        KKJSBridgeConfig.ajaxHook = false;
+        CYLJSBridgeConfig.ajaxHook = false;
         FetchHook.enableFetchHook(false);
       }
     };
@@ -37,57 +37,61 @@ var init = function() {
      * 开启 cookie set hook
      */
     public static enableCookieSetHook: Function = (enable: boolean) => {
-      KKJSBridgeConfig.cookieSetHook = enable;
+      CYLJSBridgeConfig.cookieSetHook = enable;
     };
 
     /**
      * 开启 cookie get hook
      */
     public static enableCookieGetHook: Function = (enable: boolean) => {
-      KKJSBridgeConfig.cookieGetHook = enable;
+      CYLJSBridgeConfig.cookieGetHook = enable;
     };
 
     /**
      * bridge Ready
      */
     public static bridgeReady: Function = () => {
-      _KKJSBridgeCOOKIE.ready();
-      // 告诉 H5 新的 KKJSBridge 已经 ready
-      let KKJSBridgeReadyEvent: Event = document.createEvent("Events");
-      KKJSBridgeReadyEvent.initEvent("KKJSBridgeReady");
-      document.dispatchEvent(KKJSBridgeReadyEvent);
+      _CYLJSBridgeCOOKIE.ready();
+      // 告诉 H5 新的 CYLJSBridge 已经 ready
+      let CYLJSBridgeReadyEvent: Event = document.createEvent("Events");
+      CYLJSBridgeReadyEvent.initEvent("CYLJSBridgeReady");
+      document.dispatchEvent(CYLJSBridgeReadyEvent);
+      // [EN] Legacy event name of the upstream library. [CN] 上游库的旧事件名。
+      let legacyReadyEvent: Event = document.createEvent("Events");
+      legacyReadyEvent.initEvent("KKJSBridgeReady");
+      document.dispatchEvent(legacyReadyEvent);
     };
   }
 
-  // 初始化 KKJSBridge 并设为全局对象
-  window.KKJSBridge = new KKJSBridge();
-  // [EN] CYLJSBridge is the new name; KKJSBridge stays so pages written for KKJSBridge keep working.
-  // [CN] CYLJSBridge 为新名称；保留 KKJSBridge，已有页面无需修改。
-  (window as any).CYLJSBridge = window.KKJSBridge;
-  // 设置 KKJSBridgeConfig 为全局对象
-  window.KKJSBridgeConfig = KKJSBridgeConfig;
-  // 设置 _KKJSBridgeXHR 为全局对象
-  window._KKJSBridgeXHR = _KKJSBridgeXHR;
+  // 初始化 CYLJSBridge 并设为全局对象
+  window.CYLJSBridge = new CYLJSBridge();
+  // [EN] `window.KKJSBridge` is the legacy name of the upstream library; it is an alias so old pages keep working.
+  // [CN] `window.KKJSBridge` 是上游库的旧名称，仅作别名，旧页面无需修改。
+  (window as any).KKJSBridge = window.CYLJSBridge;
+  // 设置 CYLJSBridgeConfig 为全局对象
+  window.CYLJSBridgeConfig = CYLJSBridgeConfig;
+  // 设置 _CYLJSBridgeXHR 为全局对象
+  window._CYLJSBridgeXHR = _CYLJSBridgeXHR;
 
   // iframe 内处理来自父 window 的消息
-  KKJSBridgeIframe.addMessageListener();
+  CYLJSBridgeIframe.addMessageListener();
   // 安装 iframe hook： 设置 iframe 的 sandbox 属性
-  KKJSBridgeIframe.setupHook();
+  CYLJSBridgeIframe.setupHook();
 
   // 安装 formData hook
-  _KKJSBridgeFormData.setupHook();
+  _CYLJSBridgeFormData.setupHook();
 
   // 安装 cookie hook
-  _KKJSBridgeCOOKIE.setupHook();
+  _CYLJSBridgeCOOKIE.setupHook();
 
   // 安装 sendBeacon hook（上游 PR #72）
-  _KKJSBridgeSendBeaconHook.setupHook();
+  _CYLJSBridgeSendBeaconHook.setupHook();
 
   // 安装 ajax hook
-  _KKJSBridgeXHR.setupHook();
+  _CYLJSBridgeXHR.setupHook();
   
   // JSBridge 安装完毕
-  window.KKJSBridgeConfig.bridgeReady();
+  window.CYLJSBridgeConfig.bridgeReady();
 };
 init();
-export default window.KKJSBridge;
+export default window.CYLJSBridge;

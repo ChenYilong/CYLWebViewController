@@ -1,10 +1,10 @@
 /// <reference path="../../types/index.d.ts" />
-import { _KKJSBridgeFormData } from "../hook/CYLJSBridgeFormDataHook"
+import { _CYLJSBridgeFormData } from "../hook/CYLJSBridgeFormDataHook"
 
 /**
- * KKJSBridge 工具
+ * CYLJSBridge 工具
  */
-export class KKJSBridgeUtil {
+export class CYLJSBridgeUtil {
     
 	/**
 	 * 把 arraybuffer 转成 base64
@@ -29,8 +29,8 @@ export class KKJSBridgeUtil {
 	public static convertFormDataToJson(formData: any, callback: (json: any) => void) {
 		let allPromise: Array<Promise<Array<any>>> = [];
 		
-		_KKJSBridgeFormData.traversalEntries(formData, (key: string, value: any, fileName?: string) => {
-			allPromise.push(KKJSBridgeUtil.convertSingleFormDataRecordToArray(key, value, fileName));
+		_CYLJSBridgeFormData.traversalEntries(formData, (key: string, value: any, fileName?: string) => {
+			allPromise.push(CYLJSBridgeUtil.convertSingleFormDataRecordToArray(key, value, fileName));
 		});
 
 		Promise.all(allPromise).then((formDatas: Array<Array<any>>) => {
@@ -66,7 +66,7 @@ export class KKJSBridgeUtil {
 				reader.readAsDataURL(value);
 				reader.onload = function(this: FileReader, ev: ProgressEvent) {
 					let base64: string = (ev.target as any).result;
-					let formDataFile: KK.FormDataFile = {
+					let formDataFile: CYL.FormDataFile = {
 						name: fileName ? fileName : (value instanceof File ? (value as File).name : ''),
 						lastModified: value instanceof File ? (value as File).lastModified : 0,
 						size: value.size,
@@ -92,13 +92,13 @@ export class KKJSBridgeUtil {
 	 * 读取单个文件数据，并转成 base64，最后返回 json 对象
 	 * @param file 
 	 */
-	public static convertFileToJson(file: File | Blob): Promise<KK.FormDataFile> {
-		return new Promise<KK.FormDataFile>((resolve, reject) => {
+	public static convertFileToJson(file: File | Blob): Promise<CYL.FormDataFile> {
+		return new Promise<CYL.FormDataFile>((resolve, reject) => {
 			let reader: FileReader = new FileReader();
 			reader.readAsDataURL(file);
 			reader.onload = function(this: FileReader, ev: ProgressEvent) {
 				let base64: string = (ev.target as any).result;
-				let formDataFile: KK.FormDataFile = {
+				let formDataFile: CYL.FormDataFile = {
 					name: file instanceof File ? (file as File).name : '',
 					lastModified: file instanceof File ? (file as File).lastModified : 0,
 					size: file.size,
@@ -119,7 +119,7 @@ export class KKJSBridgeUtil {
 /**
  * 处理 iframe 相关
  */
-export class KKJSBridgeIframe {
+export class CYLJSBridgeIframe {
   /**
    * 分发消息
    * @param messageString
@@ -146,7 +146,7 @@ export class KKJSBridgeIframe {
       if (typeof data == "string") {
         let str: string = data as string;
         if (str.indexOf("messageType") != -1) {
-          window.KKJSBridge._handleMessageFromNative(str);
+          window.CYLJSBridge._handleMessageFromNative(str);
         }
       }
     });
@@ -162,7 +162,7 @@ export class KKJSBridgeIframe {
 			if (typeof data == "string") {
 				let str: string = data as string;
 				if (str.indexOf("ajaxType") != -1) {
-					window._KKJSBridgeXHR.setProperties(str);
+					window._CYLJSBridgeXHR.setProperties(str);
 				}
 			}
 		});

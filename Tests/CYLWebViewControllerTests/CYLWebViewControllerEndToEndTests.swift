@@ -198,6 +198,6 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         XCTAssertEqual(result?["text"] as? String, "echo:POST:a=1")
         XCTAssertTrue(server.requests.contains("POST /echo|a=1"), "\(server.requests)")
         // [EN] The web view itself made no request for /echo. [CN] WebView 自身没有发出 /echo 请求。
-        XCTAssertFalse(CYLSpyURLProtocol.seenURLs.contains { $0.contains("KKJSBridge-RequestId") })
+        XCTAssertFalse(CYLSpyURLProtocol.seenURLs.contains { $0.contains("CYLJSBridge-RequestId") })
     }
 }

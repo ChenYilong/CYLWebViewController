@@ -82,7 +82,7 @@ class CYLJSBridgeMessageDispatcher {
     this._invoke(module, method, data, callback || null, false)
   }
 
-  /** [EN] Sends an event to the page: window.KKJSBridge.on(eventName, callback). [CN] 向页面发送事件。 */
+  /** [EN] Sends an event to the page: window.CYLJSBridge.on(eventName, callback). [CN] 向页面发送事件。 */
   dispatchEvent(eventName, data) {
     this._sendToPage({ messageType: 'event', eventName, data: data === undefined ? null : data })
   }

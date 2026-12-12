@@ -4,12 +4,12 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
 
 ## Your own NSURLProtocol / 自定义 NSURLProtocol
 
-- **[EN]** (#33) The body fix needs the engine (`[KKJSBridgeEngine bridgeForWebView:]`) with the Ajax hook on. For
-  resource interception (offline files) register your own protocol next to it, as `KKJSBridgeDemo/HtmlURLProtocol.m`
-  does: skip requests already marked by your protocol, and leave requests that carry `KKJSBridge-RequestId` to the
+- **[EN]** (#33) The body fix needs the engine (`[CYLJSBridgeEngine bridgeForWebView:]`) with the Ajax hook on. For
+  resource interception (offline files) register your own protocol next to it, as `CYLJSBridgeDemo/HtmlURLProtocol.m`
+  does: skip requests already marked by your protocol, and leave requests that carry `CYLJSBridge-RequestId` to the
   library's protocol.
 - **[CN]** （#33）修复 body 丢失需要接入 engine 并开启 Ajax hook。资源拦截（离线包）另外注册自己的 protocol，参考
-  `KKJSBridgeDemo/HtmlURLProtocol.m`：跳过自己已标记的请求，带 `KKJSBridge-RequestId` 的请求交给本库处理。
+  `CYLJSBridgeDemo/HtmlURLProtocol.m`：跳过自己已标记的请求，带 `CYLJSBridge-RequestId` 的请求交给本库处理。
 
 ## Offline resources / 离线资源
 
@@ -31,12 +31,12 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
 
 ## Synchronous calls / 同步调用
 
-- **[EN]** (#43, #64) `async: false` Ajax requests with a text body and `KKJSBridge.syncCall` work through
+- **[EN]** (#43, #64) `async: false` Ajax requests with a text body and `CYLJSBridge.syncCall` work through
   `window.prompt`. Blob and FormData bodies cannot be read synchronously in the main thread, so they stay
-  asynchronous. The prompt is answered by `KKWebView`; if your web view is a plain `WKWebView`, call
+  asynchronous. The prompt is answered by `CYLWebView`; if your web view is a plain `WKWebView`, call
   `-handleSyncCallWithPrompt:defaultText:completionHandler:` first in your `UIDelegate`'s text input method.
-- **[CN]** （#43、#64）文本 body 的 `async: false` 请求与 `KKJSBridge.syncCall` 通过 `window.prompt` 实现。Blob 与
-  FormData 无法在主线程同步读取，仍为异步。prompt 由 `KKWebView` 处理；使用普通 `WKWebView` 时，在 `UIDelegate` 的输入框方法中先调用
+- **[CN]** （#43、#64）文本 body 的 `async: false` 请求与 `CYLJSBridge.syncCall` 通过 `window.prompt` 实现。Blob 与
+  FormData 无法在主线程同步读取，仍为异步。prompt 由 `CYLWebView` 处理；使用普通 `WKWebView` 时，在 `UIDelegate` 的输入框方法中先调用
   `-handleSyncCallWithPrompt:defaultText:completionHandler:`。
 
 ## Upload progress / 上传进度

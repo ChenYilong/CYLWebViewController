@@ -37,7 +37,7 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
 
 /**
  * [EN] The JSBridge engine of one WebView: injects the bridge script, receives the page's messages, owns the modules.
- *      The same pages as on iOS run on it: `window.KKJSBridge` (alias `window.CYLJSBridge`), event `KKJSBridgeReady`.
+ *      The same pages as on iOS run on it: `window.CYLJSBridge` (alias `window.CYLJSBridge`), event `CYLJSBridgeReady`.
  * [CN] 一个 WebView 的 JSBridge 引擎：注入桥接脚本、接收页面消息、管理模块。与 iOS 运行相同的页面。
  */
 class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CYLJSBridgeConfig) {
@@ -148,12 +148,12 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
 
     private fun injectOnOldWebView() {
         if (isOriginScoped || !isInstalled) return
-        webView.evaluateJavascript("if(!window.KKJSBridge){$bridgeScript\n}", null)
+        webView.evaluateJavascript("if(!window.CYLJSBridge){$bridgeScript\n}", null)
     }
 
     /**
      * [EN] For a custom `WebChromeClient`: call it from `onJsPrompt`, with the `url` that method gets, and return true
-     *      when it does. It answers the sync calls of the page (`window.KKJSBridge.syncCall`). A sync call from a frame
+     *      when it does. It answers the sync calls of the page (`window.CYLJSBridge.syncCall`). A sync call from a frame
      *      whose URL does not match [CYLJSBridgeConfig.allowedOriginRules] runs no module: its prompt is cancelled, so
      *      the page gets null. [CYLWebChromeClient] does.
      * [CN] 自定义 `WebChromeClient` 时，在 `onJsPrompt` 中调用（传入该方法收到的 `url`），返回 true 时直接返回 true。用于应答页面的同步调用。
@@ -172,7 +172,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
 
     companion object {
         private const val NATIVE_OBJECT_NAME = "CYLJSBridgeNative"
-        private const val SYNC_CALL_PROMPT = "KKJSBridge"
+        private const val SYNC_CALL_PROMPT = "CYLJSBridge"
         private const val TAG = "CYLJSBridge"
 
         /** [EN] Creates the engine of a WebView. Call it before the first page is loaded. [CN] 为 WebView 创建引擎。须在加载第一个页面之前调用。 */

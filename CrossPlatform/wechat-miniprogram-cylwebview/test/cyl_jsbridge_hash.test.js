@@ -46,7 +46,7 @@ function fakePage(options) {
   if (options.native) window.CYLJSBridgeNative = options.native
   if (options.reactNative) window.ReactNativeWebView = options.reactNative
   const bridge = { _handleMessageFromNative(text) { handled.push(JSON.parse(text)) } }
-  if (options.bridge !== false) window.KKJSBridge = bridge
+  if (options.bridge !== false) window.CYLJSBridge = bridge
   vm.runInNewContext(h5, { window }, { filename: 'CYLJSBridgeMiniProgram.js' })
   return {
     window, posted, handled, prompts, bridge, listeners, replaced, store,
@@ -160,26 +160,26 @@ test('page: an existing native transport is left alone, and so are prompt and th
   const native = { postMessage() {} }
   const page = fakePage({ native })
   assert.strictEqual(page.window.CYLJSBridgeNative, native)
-  assert.strictEqual(page.window.prompt('KKJSBridge', '{}'), 'typed')
+  assert.strictEqual(page.window.prompt('CYLJSBridge', '{}'), 'typed')
   assert.deepStrictEqual(page.listeners.window, {})
 })
 
 test('page: in a React Native web view nothing is installed', () => {
   const page = fakePage({ reactNative: { postMessage() {} } })
   assert.strictEqual(page.window.CYLJSBridgeNative, undefined)
-  assert.strictEqual(page.window.prompt('KKJSBridge', '{}'), 'typed')
+  assert.strictEqual(page.window.prompt('CYLJSBridge', '{}'), 'typed')
   assert.deepStrictEqual(page.listeners.window, {})
 })
 
 test('page: the sync call prompt is answered with an empty text inside a Mini Program only', () => {
   const page = fakePage()
-  assert.strictEqual(page.window.prompt('KKJSBridge', '{}'), '')
+  assert.strictEqual(page.window.prompt('CYLJSBridge', '{}'), '')
   assert.deepStrictEqual(page.prompts, [], 'no dialog')
   assert.strictEqual(page.window.prompt('Your name?', ''), 'typed')
   const browser = fakePage({ userAgent: 'Mozilla/5.0' })
-  assert.strictEqual(browser.window.prompt('KKJSBridge', '{}'), 'typed')
+  assert.strictEqual(browser.window.prompt('CYLJSBridge', '{}'), 'typed')
   browser.window.__wxjs_environment = 'miniprogram'
-  assert.strictEqual(browser.window.prompt('KKJSBridge', '{}'), '')
+  assert.strictEqual(browser.window.prompt('CYLJSBridge', '{}'), '')
 })
 
 test('page: a hashchange delivers each message once, in order', () => {
@@ -211,8 +211,8 @@ test('page: text with quotes, line breaks, Chinese and URL characters arrives un
 test('page: a hash present at load waits for the bridge', () => {
   const page = fakePage({ bridge: false, hash: '#' + cylEncodeHash([{ seq: 1, message: event }]) })
   assert.deepStrictEqual(page.handled, [])
-  page.window.KKJSBridge = page.bridge
-  page.listeners.document.KKJSBridgeReady()
+  page.window.CYLJSBridge = page.bridge
+  page.listeners.document.CYLJSBridgeReady()
   assert.deepStrictEqual(page.handled, [event])
 })
 

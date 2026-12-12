@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **[EN]** Renamed the remaining `KKJSBridge` names to `CYLJSBridge` on every platform: `window.CYLJSBridge`, `window.CYLJSBridgeConfig`,
+  `window._CYLJSBridgeXHR`, the handler `CYLJSBridgeMessage`, the prompt key, `CYLJSBridge-RequestId` and the event `CYLJSBridgeReady`.
+  `window.KKJSBridge` and `KKJSBridgeReady` stay as aliases. A page that talks to the bridge through its own handler name or URL key must change.
+- **[CN]** 各平台剩余的 `KKJSBridge` 名称统一改为 `CYLJSBridge`：`window.CYLJSBridge`、`window.CYLJSBridgeConfig`、`window._CYLJSBridgeXHR`、
+  消息处理器 `CYLJSBridgeMessage`、prompt 键、`CYLJSBridge-RequestId` 与事件 `CYLJSBridgeReady`。保留 `window.KKJSBridge` 与 `KKJSBridgeReady` 作为别名。
+  自行使用处理器名或 URL 键的页面需要修改。
+
 - **[EN]** CYLWebViewController is now based on KKJSBridge 1.3.9 (karosLi, MIT): JSBridge, Ajax / Fetch / form body
   hooks, offline resources, Cookie sync and a web view pool. The 2015 demo moved to `CYLWebViewControllerExample/`.
   Details: `docs/CYLWebViewController-Port.md`.

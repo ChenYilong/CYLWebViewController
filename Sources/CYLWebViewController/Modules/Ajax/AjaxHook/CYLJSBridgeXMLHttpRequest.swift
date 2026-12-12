@@ -636,7 +636,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         guard let webView = webView else {
             return
         }
-        CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window._KKJSBridgeXHR.deleteObject", with: objectId, in: webView, completionHandler: nil)
+        CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window._CYLJSBridgeXHR.deleteObject", with: objectId, in: webView, completionHandler: nil)
     }
 
     /**
@@ -648,6 +648,6 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         guard let webView = webView else {
             return
         }
-        CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window._KKJSBridgeXHR.setProperties", withJson: json, in: webView, completionHandler: nil)
+        CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window._CYLJSBridgeXHR.setProperties", withJson: json, in: webView, completionHandler: nil)
     }
 }

@@ -34,16 +34,16 @@ test('the component path of the page resolves to src through the package name', 
   assert.ok(Object.keys(require(path.join(root, manifest.main))).includes('CYLJSBridgeEngine'))
 })
 
-test('the example uses the placeholder AppID, and the package keeps the KKJSBridge license', () => {
+test('the example uses the placeholder AppID, and the package keeps the CYLJSBridge license', () => {
   assert.strictEqual(json('example/project.config.json').appid, 'touristappid')
   assert.match(fs.readFileSync(path.join(root, 'LICENSE'), 'utf8'), /Copyright \(c\) 2019 Karosli/)
   assert.match(fs.readFileSync(path.join(root, 'src/LICENSE'), 'utf8'), /Copyright \(c\) 2019 Karosli/)
 })
 
-test('no new identifier starts with KK: only the fixed wire strings appear', () => {
+test('no identifier starts with KK: only the two legacy aliases of the upstream library appear', () => {
   const files = ['src/index.js', 'src/cyl-web-view/index.js', 'src/cyl-web-view/cyl_jsbridge_engine.js', 'src/cyl-web-view/cyl_jsbridge_hash.js',
     'src/cyl-web-view/cyl_jsbridge_module.js', 'src/cyl-web-view/cyl_jsbridge_message_dispatcher.js', 'h5/CYLJSBridgeMiniProgram.js']
-  const wire = ['KKJSBridge', 'KKJSBridgeReady', 'KKJSBridgeMessage', 'KKJSBridgeConfig']
+  const wire = ['KKJSBridge', 'KKJSBridgeReady']
   files.forEach((file) => {
     const names = fs.readFileSync(path.join(root, file), 'utf8').match(/\bKK\w*/g) || []
     names.forEach((name) => assert.ok(wire.includes(name), file + ': ' + name))

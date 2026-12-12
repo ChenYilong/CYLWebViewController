@@ -6,7 +6,7 @@ import { CYLJSBridgeMessageDispatcher } from './CYLJSBridgeMessageDispatcher';
 import { cylOriginMatches } from './CYLJSBridgeOriginRules';
 
 const NATIVE_OBJECT_NAME: string = 'CYLJSBridgeNative';
-const SYNC_CALL_PROMPT: string = 'KKJSBridge';
+const SYNC_CALL_PROMPT: string = 'CYLJSBridge';
 const BRIDGE_SCRIPT_RAWFILE: string = 'cylwebview/CYLJSBridge.js';
 
 /**
@@ -52,8 +52,8 @@ class CYLJSBridgeNativeObject {
 
 /**
  * [EN] The JSBridge engine of one Web component: gives the bridge script to inject, receives the page's messages, owns
- *      the modules. The same pages as on iOS run on it: `window.KKJSBridge` (alias `window.CYLJSBridge`), event
- *      `KKJSBridgeReady`. `CYLWebView` does the wiring below; with your own `Web` component:
+ *      the modules. The same pages as on iOS run on it: `window.CYLJSBridge` (alias `window.CYLJSBridge`), event
+ *      `CYLJSBridgeReady`. `CYLWebView` does the wiring below; with your own `Web` component:
  *      `.javaScriptAccess(true)`, `.javaScriptOnDocumentStart(engine.documentStartScripts())`,
  *      `.onControllerAttached(() => { engine.onControllerAttached(); controller.loadUrl(url); })`,
  *      `.onPageBegin(() => engine.onPageBegin())`,
@@ -144,7 +144,7 @@ export class CYLJSBridgeEngine {
 
   /**
    * [EN] Call it from `Web.onPrompt` and return its value. It answers the sync calls of the page
-   *      (`window.KKJSBridge.syncCall`). A sync call from a frame whose URL does not match
+   *      (`window.CYLJSBridge.syncCall`). A sync call from a frame whose URL does not match
    *      `CYLJSBridgeConfig.scriptRules` runs no module: its prompt is cancelled, so the page gets null.
    *      For any other prompt it returns false. The SDK (`web.d.ts`, `onPrompt`) says of false: "the pop-up window
    *      processing result is considered as a cancellation"; on the Mate 70 Pro emulator the page got null.

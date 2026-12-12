@@ -17,9 +17,9 @@ WeChat Mini Program, Flutter and React Native.
 1. **[EN]** The layout is CYLTabBarController's: the Android library and demo in `Example-Android/`, the other packages
    in `CrossPlatform/`, shared demo files in `Example-Shared/`. **[CN]** 目录结构与 CYLTabBarController 相同。
 2. **[EN]** One bridge script. Every platform injects the script the iOS core builds from `TS/src`, with a transport
-   shim before it (`CrossPlatform/bridge-js`), so the wire protocol cannot drift: `window.KKJSBridge` (alias
-   `window.CYLJSBridge`), the handler `KKJSBridgeMessage`, the sync-call prompt key `KKJSBridge`, the event
-   `KKJSBridgeReady` (decision 7 of the port). `scripts/sync-bridge-js.js` writes the copies from
+   shim before it (`CrossPlatform/bridge-js`), so the wire protocol cannot drift: `window.CYLJSBridge` (alias
+   `window.CYLJSBridge`), the handler `CYLJSBridgeMessage`, the sync-call prompt key `CYLJSBridge`, the event
+   `CYLJSBridgeReady` (decision 7 of the port). `scripts/sync-bridge-js.js` writes the copies from
    `Sources/CYLWebViewController/Resources/CYLJSBridgeAJAXProtocolHook.js`, the file the iOS core ships; `--check`
    fails on a stale one, and the workflow `.github/workflows/cross-platform.yml` runs it on every pull request. **[CN]** 只有一份桥接脚本：各平台注入 iOS 核心由 `TS/src` 构建的脚本，前接传输垫片，通信协议不会分叉。
 3. **[EN]** New code uses the `CYL` names the iOS rename (task 3 of the port) will give: `CYLJSBridgeEngine`,

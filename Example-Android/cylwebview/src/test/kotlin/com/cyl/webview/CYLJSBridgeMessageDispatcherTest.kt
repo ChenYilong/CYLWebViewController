@@ -32,7 +32,7 @@ class CYLJSBridgeMessageDispatcherTest {
     /** The JSON text the page would get from `_handleMessageFromNative`. */
     private fun sent(index: Int = scripts.size - 1): JSONObject {
         val script = scripts[index]
-        val prefix = "window.KKJSBridge&&window.KKJSBridge._handleMessageFromNative("
+        val prefix = "window.CYLJSBridge&&window.CYLJSBridge._handleMessageFromNative("
         assertTrue(script, script.startsWith(prefix) && script.endsWith(")"))
         val literal = script.substring(prefix.length, script.length - 1)
         return JSONObject(JSONObject("{\"v\":$literal}").getString("v"))

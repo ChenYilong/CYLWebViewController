@@ -21,10 +21,10 @@ export type CYLJSBridgeMethod = (
 ) => void;
 
 /**
- * [EN] A JSBridge module written in JavaScript: the page calls `window.KKJSBridge.call(moduleName, method, data, callback)`.
+ * [EN] A JSBridge module written in JavaScript: the page calls `window.CYLJSBridge.call(moduleName, method, data, callback)`.
  *      `methodInvokeMapper` sends a method of this module to another JavaScript module, `{ method: 'otherModule.otherMethod' }`,
  *      one level only, as in the native cores.
- * [CN] 用 JavaScript 编写的 JSBridge 模块：页面调用 `window.KKJSBridge.call(moduleName, method, data, callback)`。
+ * [CN] 用 JavaScript 编写的 JSBridge 模块：页面调用 `window.CYLJSBridge.call(moduleName, method, data, callback)`。
  *      `methodInvokeMapper` 把本模块的方法映射到另一个 JavaScript 模块，`{ method: 'otherModule.otherMethod' }`，与原生核心相同，只映射一层。
  */
 export type CYLJSBridgeModule = {

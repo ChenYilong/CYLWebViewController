@@ -1,11 +1,11 @@
 # cyl_web_view_controller (folder `flutter_cylwebview`)
 
 **[EN]** CYLWebViewController as a Flutter widget: a web view with the JSBridge of the native libraries. The page uses
-the same script as on iOS and Android (`window.KKJSBridge`, alias `window.CYLJSBridge`), so one page runs everywhere.
+the same script as on iOS and Android (`window.CYLJSBridge`, alias `window.CYLJSBridge`), so one page runs everywhere.
 The bridge is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge) (MIT, see LICENSE).
 
 **[CN]** CYLWebViewController 的 Flutter 组件：带原生库 JSBridge 的 WebView。页面使用与 iOS、Android 相同的脚本
-（`window.KKJSBridge`，别名 `window.CYLJSBridge`），同一个页面可在各平台运行。桥移植自
+（`window.CYLJSBridge`，别名 `window.CYLJSBridge`），同一个页面可在各平台运行。桥移植自
 [KKJSBridge](https://github.com/karosLi/KKJSBridge)（MIT，见 LICENSE）。
 
 ## Status / 状态
@@ -22,10 +22,10 @@ import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
 
 final controller = CYLWebViewController();
 controller.registerModule(CYLJSBridgeModule(name: 'user', methods: {
-  // window.KKJSBridge.call('user', 'profile', {id: 1}, function (data) { ... })
+  // window.CYLJSBridge.call('user', 'profile', {id: 1}, function (data) { ... })
   'profile': (params) async => {'id': params?['id'], 'name': 'Ada'},
 }));
-controller.onBridgeReady = () => controller.dispatchEvent('login', {'ok': true}); // window.KKJSBridge.on('login', ...)
+controller.onBridgeReady = () => controller.dispatchEvent('login', {'ok': true}); // window.CYLJSBridge.on('login', ...)
 controller.loadUrl('https://example.com/');
 
 // in build():
@@ -58,14 +58,14 @@ CYLWebView(controller: controller)
 
 ## Sync calls need a native module / 同步调用需要原生模块
 
-**[EN]** `window.KKJSBridge.syncCall` arrives as `window.prompt("KKJSBridge", json)`. The Android library answers it
+**[EN]** `window.CYLJSBridge.syncCall` arrives as `window.prompt("CYLJSBridge", json)`. The Android library answers it
 inside the call: `CYLJSBridgeEngine.handleJsPrompt` calls `JsPromptResult.confirm` with what the module has answered by
 then. A Dart method is reached with `MethodChannel.invokeMethod`, whose answer arrives later. So a Dart module cannot
 answer a sync call: its method is not run and the page gets `null`. (`JsPromptResult.confirm` may be called later, so a
 change in the library could lift this limit; the page would stay blocked until Dart answers.) Register the module (or only its sync methods, with a mapper for the rest, as the example does) in the host
 app's Kotlin, before the widget is created:
 
-**[CN]** `window.KKJSBridge.syncCall` 以 `window.prompt("KKJSBridge", json)` 的形式到达。Android 库在该调用之内应答：
+**[CN]** `window.CYLJSBridge.syncCall` 以 `window.prompt("CYLJSBridge", json)` 的形式到达。Android 库在该调用之内应答：
 `CYLJSBridgeEngine.handleJsPrompt` 用模块此时已给出的应答调用 `JsPromptResult.confirm`。调用 Dart 方法要经过
 `MethodChannel.invokeMethod`，其应答稍后才到。所以 Dart 模块无法应答同步调用：方法不会执行，页面得到 `null`。
 （`JsPromptResult.confirm` 可以稍后调用，所以修改库可以解除这一限制；在 Dart 应答之前页面会一直阻塞。）请在宿主 App 的 Kotlin 中、

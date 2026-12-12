@@ -5,11 +5,11 @@ import com.cyl.webview.CYLWebView
 
 /**
  * [EN] The hook of the host app. Set it before React Native creates the first web view, for example in
- *      `Application.onCreate`. A sync call of the page (`window.KKJSBridge.syncCall`, through `window.prompt`) must be
+ *      `Application.onCreate`. A sync call of the page (`window.CYLJSBridge.syncCall`, through `window.prompt`) must be
  *      answered before `WebChromeClient.onJsPrompt` returns, and JavaScript modules answer through an asynchronous
  *      event, so only a module registered here can answer one.
  * [CN] 宿主 App 的钩子。须在 React Native 创建第一个 WebView 之前设置，例如在 `Application.onCreate` 中。页面的同步调用
- *      （`window.KKJSBridge.syncCall`，经 `window.prompt`）必须在 `WebChromeClient.onJsPrompt` 返回之前应答，而 JavaScript 模块
+ *      （`window.CYLJSBridge.syncCall`，经 `window.prompt`）必须在 `WebChromeClient.onJsPrompt` 返回之前应答，而 JavaScript 模块
  *      通过异步事件应答，因此只有在此注册的模块才能应答同步调用。
  */
 object CYLWebViewHost {

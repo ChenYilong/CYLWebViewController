@@ -13,13 +13,13 @@
  *      因此这里的 enableAjaxHook 是空函数；请求按 WebView 原本的方式发出。
  */
 (function () {
-  if (window.KKJSBridgeConfig) {
-    window.KKJSBridgeConfig.enableCookieSetHook(false);
-    window.KKJSBridgeConfig.enableCookieGetHook(false);
-    window.KKJSBridgeConfig.enableAjaxHook(false);
-    window.KKJSBridgeConfig.enableAjaxHook = function (enable) {
+  if (window.CYLJSBridgeConfig) {
+    window.CYLJSBridgeConfig.enableCookieSetHook(false);
+    window.CYLJSBridgeConfig.enableCookieGetHook(false);
+    window.CYLJSBridgeConfig.enableAjaxHook(false);
+    window.CYLJSBridgeConfig.enableAjaxHook = function (enable) {
       if (enable && window.console) console.log('CYLJSBridge: the Ajax hook exists on iOS only; enableAjaxHook(true) is ignored');
     };
   }
-  if (window.KKJSBridge && !window.CYLJSBridge) window.CYLJSBridge = window.KKJSBridge;
+  if (window.CYLJSBridge && !window.CYLJSBridge) window.CYLJSBridge = window.CYLJSBridge;
 })();

@@ -67,7 +67,7 @@ public class CYLJSBridgeConfig: NSObject {
                 }
             }
 
-            let script = "window.KKJSBridgeConfig.enableAjaxHook(\(newValue ? 1 : 0))"
+            let script = "window.CYLJSBridgeConfig.enableAjaxHook(\(newValue ? 1 : 0))"
             evaluateConfigScript(script)
         }
     }
@@ -103,7 +103,7 @@ public class CYLJSBridgeConfig: NSObject {
         set {
             storedEnableCookieSetHook = newValue
 
-            let script = "window.KKJSBridgeConfig.enableCookieSetHook(\(newValue ? 1 : 0))"
+            let script = "window.CYLJSBridgeConfig.enableCookieSetHook(\(newValue ? 1 : 0))"
             evaluateConfigScript(script)
         }
     }
@@ -133,7 +133,7 @@ public class CYLJSBridgeConfig: NSObject {
         set {
             storedEnableCookieGetHook = newValue
 
-            let script = "window.KKJSBridgeConfig.enableCookieGetHook(\(newValue ? 1 : 0))"
+            let script = "window.CYLJSBridgeConfig.enableCookieGetHook(\(newValue ? 1 : 0))"
             evaluateConfigScript(script)
         }
     }

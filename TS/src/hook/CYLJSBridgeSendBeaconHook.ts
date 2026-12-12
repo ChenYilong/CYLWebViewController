@@ -1,6 +1,6 @@
 /// <reference path="../../types/index.d.ts" />
-import { KKJSBridgeUtil } from "../util/CYLJSBridgeUtil"
-import { _KKJSBridgeXHR } from "./CYLJSBridgeAjaxProtocolHook"
+import { CYLJSBridgeUtil } from "../util/CYLJSBridgeUtil"
+import { _CYLJSBridgeXHR } from "./CYLJSBridgeAjaxProtocolHook"
 
 /**
  * [EN] Hook navigator.sendBeacon so its body survives NSURLProtocol interception, like XMLHttpRequest.
@@ -8,19 +8,19 @@ import { _KKJSBridgeXHR } from "./CYLJSBridgeAjaxProtocolHook"
  * [CN] hook navigator.sendBeacon，使其 body 与 XMLHttpRequest 一样在 NSURLProtocol 拦截后不丢失。
  * [CN] 移植自上游 KKJSBridge PR #72。
  */
-export class _KKJSBridgeSendBeaconHook {
+export class _CYLJSBridgeSendBeaconHook {
   public static setupHook() {
     if (typeof window.navigator.sendBeacon !== 'function') {
       return;
     }
     const originalBeacon = window.navigator.sendBeacon;
     window.navigator.sendBeacon = function (url: string, data?: any): boolean {
-      if (!data || !window.KKJSBridgeConfig.ajaxHook) {
+      if (!data || !window.CYLJSBridgeConfig.ajaxHook) {
         return originalBeacon.call(window.navigator, url, data);
       }
-      const target: any = { requestId: _KKJSBridgeXHR.generateXHRRequestId() };
-      const requestUrl: string = _KKJSBridgeXHR.generateNewUrlWithRequestId(url, target.requestId);
-      const request: KK.AJAXBodyCacheRequest = {
+      const target: any = { requestId: _CYLJSBridgeXHR.generateXHRRequestId() };
+      const requestUrl: string = _CYLJSBridgeXHR.generateNewUrlWithRequestId(url, target.requestId);
+      const request: CYL.AJAXBodyCacheRequest = {
         requestId: target.requestId,
         requestHref: document.location.href,
         requestUrl: url,
@@ -28,13 +28,13 @@ export class _KKJSBridgeSendBeaconHook {
         value: null
       };
       const send = function () {
-        _KKJSBridgeXHR.sendBodyToNativeForCache("AJAX", target, function () {
+        _CYLJSBridgeXHR.sendBodyToNativeForCache("AJAX", target, function () {
           return originalBeacon.call(window.navigator, requestUrl, data);
         }, [], request);
       };
       if (data instanceof ArrayBuffer) {
         request.bodyType = "ArrayBuffer";
-        request.value = KKJSBridgeUtil.convertArrayBufferToBase64(data);
+        request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(data);
         send();
       } else if (data instanceof Blob) {
         request.bodyType = "Blob";
@@ -47,7 +47,7 @@ export class _KKJSBridgeSendBeaconHook {
       } else if (data instanceof FormData) {
         request.bodyType = "FormData";
         request.formEnctype = "multipart/form-data";
-        KKJSBridgeUtil.convertFormDataToJson(data, (json: any) => {
+        CYLJSBridgeUtil.convertFormDataToJson(data, (json: any) => {
           request.value = json;
           send();
         });

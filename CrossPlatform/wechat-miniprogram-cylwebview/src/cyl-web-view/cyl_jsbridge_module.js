@@ -1,6 +1,6 @@
 /*
  * [EN] A JSBridge module (CYLJSBridgeModule) is a plain object; the page calls
- *      window.KKJSBridge.call(moduleName, method, data, callback):
+ *      window.CYLJSBridge.call(moduleName, method, data, callback):
  *
  *        {
  *          moduleName: 'demo',
@@ -13,7 +13,7 @@
  *          methodInvokeExecutor: (run) => setTimeout(run, 0),
  *        }
  *
- * [CN] JSBridge 模块（CYLJSBridgeModule）是一个普通对象；页面通过 window.KKJSBridge.call(moduleName, method, data, callback) 调用。
+ * [CN] JSBridge 模块（CYLJSBridgeModule）是一个普通对象；页面通过 window.CYLJSBridge.call(moduleName, method, data, callback) 调用。
  *      methods 中的方法签名为 method(params, responseCallback)：params 为页面传来的对象或 null；页面未传回调时
  *      responseCallback 为 null。methodInvokeMapper（可选）把本模块的方法映射到其他模块，与 iOS、Android 相同，只映射一层。
  *      methodInvokeExecutor（可选）决定方法在何处执行；不提供则立即执行（Android 上为主线程）。

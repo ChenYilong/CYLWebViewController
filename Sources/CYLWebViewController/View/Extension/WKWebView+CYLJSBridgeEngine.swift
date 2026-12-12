@@ -43,7 +43,7 @@ extension WKWebView {
     /// [CN] `completionHandler` 可以原样传入。
     @objc(cyl_handleSyncCallWithPrompt:defaultText:completionHandler:)
     public func cylHandleSyncCall(withPrompt prompt: String?, defaultText: String?, completionHandler: (@MainActor (String?) -> Void)?) -> Bool {
-        if prompt != "KKJSBridge" {
+        if prompt != "CYLJSBridge" {
             return false
         }
 
