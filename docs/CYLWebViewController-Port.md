@@ -320,6 +320,12 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   `blob`. Checked here: the 24 JVM tests of `CYLJSBridgeAjaxModuleTest` in a scratch Gradle project, the node suites.
   TODO (−15): the Android build of `CYLJSBridgeEngine.kt` and the emulator page on CI / a device; iOS `.ajaxHook` has
   none of these fixes yet; no CORS preflight.
+  End of the watch (2026-12-12 20:38 UTC, score 90): the Android unit tests and build passed at `c46bb3c`; the bridge
+  test that compared the `send` message exactly was fixed (`d80835e`); the iOS `.ajaxHook` failures of `d80835e` came
+  from a web view in no window (the owner's `9dc546b`; 11 of 11 checks green after it); the same fix for the
+  end-to-end class is `7ee2756`, whose iOS run was still going at the end. Pull request 7 (opened during the watch)
+  failed only in those end-to-end cases, outside its diff. TODO (−10): the iOS result of `7ee2756`; iOS parity and
+  the CORS preflight as above.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
