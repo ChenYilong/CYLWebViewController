@@ -28,6 +28,10 @@
     views it made ahead; a web view that has shown a page is not reused. `cylConfigCustomUA(.append)` reads the user
     agent with JavaScript and registers a moment later (new variant with `completion`); when the system value cannot
     be read nothing is registered (it was " <custom>").
+  - Breaking, page script: `window.CYLJSBridgeConfig.enableAjaxHook(value)` with one argument no longer changes the
+    page flag by itself; it asks the app (see "New" below). An app that evaluated `enableAjaxHook(true)` in JavaScript
+    to turn the hook on sets `CYLJSBridgeEngine.bridge(for:).config.enableAjaxHook = true` instead; with the app's
+    switch off the page's call is refused.
   - New: a page can turn the hook of its web view off and on (`window.CYLJSBridgeConfig.enableAjaxHook(0 / 1)`
     reaches `CYLJSBridgeConfig.pageRequestedAjaxHook`); page white list / black list
     (`ajaxHookIncludedPageRules`, `ajaxHookExcludedPageRules`, `cookieHookExcludedPageRules`,
@@ -50,6 +54,9 @@
     `WKWebView.cylAllowsPrivateWebKitAPI = true` 时调用（默认 false）。默认情况下复用池只发放提前创建的 WebView，
     展示过页面的 WebView 不再复用。`cylConfigCustomUA(.append)` 改用 JavaScript 读取 user agent，稍后完成注册
     （新增带 `completion` 的方法）；读不到系统值时不注册任何内容（此前会注册 " <自定义>"）。
+  - 不兼容变更，页面脚本：只带一个参数的 `window.CYLJSBridgeConfig.enableAjaxHook(value)` 不再自行修改页面标志，而是先询问 App
+    （见下方“新增”）。此前通过执行 JavaScript `enableAjaxHook(true)` 开启 hook 的 App 请改为设置
+    `CYLJSBridgeEngine.bridge(for:).config.enableAjaxHook = true`；App 的开关关闭时，页面的调用会被拒绝。
   - 新增：页面可以关闭并重新开启所在 WebView 的 hook（`window.CYLJSBridgeConfig.enableAjaxHook(0 / 1)` 会到达
     `CYLJSBridgeConfig.pageRequestedAjaxHook`）；页面白名单 / 黑名单（`ajaxHookIncludedPageRules`、
     `ajaxHookExcludedPageRules`、`cookieHookExcludedPageRules`、`isAjaxHookActive`、`applyPageRules(forPageURL:)`）；
