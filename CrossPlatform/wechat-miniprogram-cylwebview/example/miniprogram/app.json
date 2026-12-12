@@ -5,6 +5,7 @@
     "pages/selfcheck/index",
     "pages/events/index",
     "pages/about/index",
+    "pages/address/index",
     "pages/index/index",
     "pages/error/index"
   ],

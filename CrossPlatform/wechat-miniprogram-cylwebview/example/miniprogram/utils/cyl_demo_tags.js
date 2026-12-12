@@ -90,9 +90,4 @@ function cylReportTags(report) {
   }
 }
 
-/** [EN] One tag per address of the history; the title is the address. [CN] 历史中每个地址一个标签；标题即地址。 */
-function cylHistoryTags(addresses) {
-  return (addresses || []).map((address) => ({ title: String(address) }))
-}
-
-module.exports = { cylTagListConfiguration, cylTagListSections, cylCatalogSections, cylCatalogMatches, cylEventTags, cylReportTags, cylHistoryTags, CYL_CHECK_PASSED_IMAGE, CYL_CHECK_FAILED_IMAGE }
+module.exports = { cylTagListConfiguration, cylTagListSections, cylCatalogSections, cylCatalogMatches, cylEventTags, cylReportTags, CYL_CHECK_PASSED_IMAGE, CYL_CHECK_FAILED_IMAGE }

@@ -1,15 +1,17 @@
 'use strict'
 /*
- * [EN] The example's pages (five tab pages, the page of the web-view, the error page) and its custom tab bar. First its plain JavaScript (the session, the report -> tags mapping) and static
+ * [EN] The example's pages (five tab pages, the second-level address page, the page of the web-view, the error page) and its custom tab bar. First its plain JavaScript (the session, the report -> tags mapping) and static
  *      checks, which need nothing installed. Then, only when example/scripts/cyl_install_components.js has installed
  *      the libraries into example/miniprogram/miniprogram_npm (git-ignored; skipped otherwise): every component path and
  *      require resolves, and the pages run with Page() and wx replaced by stubs but with the libraries' real JavaScript
  *      (CYLDeallocBlockExecutor's withLifecycle, CYLSearch's suggestion cache, the placeholder catalog, the tag model).
- *      Nothing here runs in WeChat: no template is rendered, no component of the libraries is created.
- * [CN] 示例的各个页面（五个 Tab 页面、web-view 所在页面、错误页）及其自定义 TabBar。先是无需安装任何依赖的纯 JavaScript 部分（会话、report -> 标签的映射）与静态检查。
+ *      Nothing here runs in WeChat: no template is rendered. Two tests create CYLSearch's cyl-search and cyl-search-bar
+ *      with Component() replaced, as that library's own tests do.
+ * [CN] 示例的各个页面（五个 Tab 页面、二级地址页面、web-view 所在页面、错误页）及其自定义 TabBar。先是无需安装任何依赖的纯 JavaScript 部分（会话、report -> 标签的映射）与静态检查。
  *      然后，仅当 example/scripts/cyl_install_components.js 已把各库安装到 example/miniprogram/miniprogram_npm 时（该目录被 git 忽略；否则跳过）：
  *      检查所有组件路径与 require 均可解析，并以桩替换 Page() 与 wx、但使用各库真实的 JavaScript 运行页面。
- *      这里没有任何内容在微信中运行：不渲染模板，也不创建各库的组件。
+ *      这里没有任何内容在微信中运行：不渲染模板。有两个测试以替换 Component() 的方式创建 CYLSearch 的 cyl-search 与 cyl-search-bar，
+ *      与该库自身的测试相同。
  */
 const test = require('node:test')
 const assert = require('node:assert')
@@ -58,15 +60,6 @@ test('report -> tags: values that are not true or false are not checks; no check
   assert.strictEqual(cylReportTags(undefined), null)
 })
 
-test('history -> tags: one tag per address, in order', () => {
-  const { cylHistoryTags } = require('../example/miniprogram/utils/cyl_demo_tags')
-  assert.deepStrictEqual(cylHistoryTags(['https://b.example', 'https://a.example']), [
-    { title: 'https://b.example' },
-    { title: 'https://a.example' },
-  ])
-  assert.deepStrictEqual(cylHistoryTags(undefined), [])
-})
-
 test('a tag list configuration sets the two Liquid Glass keys and nothing else of the look (rule 18)', () => {
   const { cylTagListConfiguration } = require('../example/miniprogram/utils/cyl_demo_tags')
   assert.deepStrictEqual(cylTagListConfiguration('History', [{ title: 'https://a.example' }], { defaultVisibleRows: 3 }), {
@@ -88,7 +81,7 @@ test('a tag list configuration sets the two Liquid Glass keys and nothing else o
     assert.doesNotMatch(wxml, /<(input|textarea|button|text|scroll-view)\b/, page)
     assert.ok(!fs.existsSync(path.join(miniprogram, page + '.wxss')), page + '.wxss')
   })
-  assert.strictEqual(lists, 5, 'one tag list on each tab page')
+  assert.strictEqual(lists, 4, 'one tag list on each tab page but Browser: its recent and popular addresses are the launch view of the library\'s cyl-search on pages/address')
   // [EN] The tab bar gets the shared configuration, the folder of its images, and nothing of the look. [CN] TabBar 只接收共用配置及其图片目录，不设置任何外观。
   const bar = fs.readFileSync(path.join(miniprogram, 'custom-tab-bar/index.wxml'), 'utf8').match(/<cyl-tab-bar[^>]*>/)[0]
   assert.deepStrictEqual(bar.match(/ [a-z:-]+=/g), [' id=', ' configuration=', ' image-base-path=', ' bind:select='])
@@ -230,10 +223,38 @@ test('the pages name only components of the package and of the installed librari
   // [EN] The custom tab bar: the library's component only, and a handler for what it binds. [CN] 自定义 TabBar：只有库的组件，且绑定的处理函数存在。
   assert.deepStrictEqual(json(path.join(miniprogram, 'custom-tab-bar/index.json')).usingComponents, { 'cyl-tab-bar': 'cyl-tab-bar-controller-miniprogram/cyl-tab-bar/index' })
   assert.match(fs.readFileSync(path.join(miniprogram, 'custom-tab-bar/index.js'), 'utf8'), /\n    cyl_onSelect\(/)
-  assert.strictEqual(json(path.join(miniprogram, 'app.json')).pages[0], 'pages/browser/index', 'the Browser tab (the address page) is the first page')
+  assert.strictEqual(json(path.join(miniprogram, 'app.json')).pages[0], 'pages/browser/index', 'the Browser tab is the first page')
   assert.doesNotMatch(fs.readFileSync(path.join(miniprogram, 'pages/index/index.wxml'), 'utf8'), /cyl-(search|tag|placeholder|refresh)/,
     'nothing but the web-view on its page')
 })
+
+test('the second-level address page is a page of app.json but no tab, and its template is the library\'s cyl-search with behaviour attributes only', () => {
+  const app = json(path.join(miniprogram, 'app.json'))
+  assert.ok(app.pages.includes('pages/address/index'))
+  assert.ok(!app.tabBar.list.some((entry) => entry.pagePath === 'pages/address/index'), 'not a tab: WeChat opens it with navigateTo')
+  assert.deepStrictEqual(json(path.join(miniprogram, 'pages/address/index.json')).usingComponents, { 'cyl-search': 'cyl-search-view-controller-miniprogram/cyl-search/index' })
+  const wxml = fs.readFileSync(path.join(miniprogram, 'pages/address/index.wxml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+  assert.deepStrictEqual(wxml.match(/<[a-z][a-z-]*/g), ['<view', '<cyl-search'], 'no list, field or text of the example\'s own (rules 15, 16)')
+  // [EN] The URL field preset, the library's launch view with two sections and where its data comes from; nothing of the look (rule 18).
+  // [CN] URL 输入框预设、库自带的两分组 launch view 及其数据来源；不含任何外观（规则 18）。
+  assert.deepStrictEqual(Object.keys(cylAttributes(wxml.match(/<cyl-search\b[^>]*>/)[0], {})), ['id', 'placeholder', 'closesOnSubmit',
+    'urlFieldInput', 'showsHistoryAndSuggestionsLaunchView', 'showsLaunchViewUntilTextChanges', 'cacheName', 'recentTitle', 'suggestionsSectionTitle', 'suggestions',
+    'bind:submit', 'bind:suggestionselect', 'bind:close'])
+  // [EN] The Browser tab's field is the first-level field: a button that sends fieldtap. [CN] Browser 页的地址栏是一级输入框：作为按钮，点击触发 fieldtap。
+  const browser = fs.readFileSync(path.join(miniprogram, 'pages/browser/index.wxml'), 'utf8')
+  assert.match(browser, /<cyl-web-address-bar [^>]*editable="\{\{false\}\}" bind:fieldtap="onFieldTap"/)
+})
+
+// [EN] The attributes of a tag as values: "{{true}}" / "{{false}}" are booleans, "{{name}}" is data[name], anything else is the text.
+// [CN] 把标签的属性读成值："{{true}}" / "{{false}}" 为布尔值，"{{name}}" 为 data[name]，其余为文本本身。
+function cylAttributes(tag, data) {
+  const attributes = {}
+  for (const match of tag.matchAll(/ ([A-Za-z:-]+)="([^"]*)"/g)) {
+    const binding = /^\{\{(.*)\}\}$/.exec(match[2])
+    attributes[match[1]] = !binding ? match[2] : binding[1] === 'true' ? true : binding[1] === 'false' ? false : data[binding[1]]
+  }
+  return attributes
+}
 
 // ---- [EN] With the libraries installed. [CN] 以下需要已安装各库。
 
@@ -325,9 +346,13 @@ function withMiniProgram(storage, run) {
   global.wx = {
     getStorageSync: (key) => storage[key],
     setStorageSync: (key, value) => { storage[key] = value },
+    removeStorageSync: (key) => { delete storage[key] },
+    getAppBaseInfo: () => ({ language: 'en' }),
+    nextTick: (run) => run(),
     navigateTo: (options) => calls.push(['navigateTo', options.url]),
     redirectTo: (options) => calls.push(['redirectTo', options.url]),
     switchTab: (options) => calls.push(['switchTab', options.url]),
+    navigateBack: () => calls.push(['navigateBack']),
   }
   const load = (page, more) => {
     const file = path.join(miniprogram, page + '.js')
@@ -351,63 +376,163 @@ function withMiniProgram(storage, run) {
   }
 }
 
-test('installed: the Browser tab opens an address, keeps the recent ones above the popular ones, follows the page, and its unload releases the listener', { skip }, () => {
-  const storage = {}
-  withMiniProgram(storage, (load, calls) => {
+// [EN] Creates a component of an installed library with Component() replaced, as that library's own tests do: its real
+//      JavaScript (properties, lifetimes, methods, the model), no template. `properties`: the attributes a page gives it.
+// [CN] 以替换 Component() 的方式创建已安装库的组件，与该库自身的测试相同：运行其真实的 JavaScript（属性、生命周期、方法、模型），不渲染模板。
+//      `properties`：页面传给它的属性。
+function cylCreateComponent(folder, properties) {
+  const file = path.join(npmRoot, folder, 'index.js')
+  delete require.cache[require.resolve(file)]
+  let definition
+  const keep = global.Component
+  global.Component = (options) => { definition = options }
+  try {
+    require(file)
+  } finally {
+    global.Component = keep
+  }
+  const instance = { data: JSON.parse(JSON.stringify(definition.data)), properties: {}, events: [] }
+  Object.keys(definition.properties).forEach((key) => { instance.properties[key] = definition.properties[key].value })
+  Object.assign(instance.properties, properties)
+  Object.assign(instance, definition.methods)
+  instance.setData = (values) => Object.keys(values).forEach((key) => {
+    instance.data[key] = values[key]
+    if (key in instance.properties) instance.properties[key] = values[key]
+  })
+  instance.triggerEvent = (name, detail) => { instance.events.push([name, detail]) }
+  instance.selectComponent = () => null
+  definition.lifetimes.created.call(instance)
+  definition.lifetimes.attached.call(instance)
+  return { instance, definition }
+}
+
+test('installed: the Browser tab is the first-level field: a tap opens the second-level page with the current address, the search button opens the page, the text follows the page, and its unload releases the listener', { skip }, () => {
+  withMiniProgram({}, (load, calls) => {
     const { cylDemoSession } = require('../example/miniprogram/utils/cyl_demo_session')
-    const { cylSharedPageAddress } = require('../example/miniprogram/utils/cyl_demo_url')
+    const { CYL_DEMO_URL } = require('../example/miniprogram/utils/cyl_demo_url')
     cylDemoSession.set({ address: '', report: null })
     const before = cylDemoSession.listenerCount()
-    const popular = SHARED.addresses.popular.map(cylSharedPageAddress)
-    const titles = (page) => page.data.addressList.sections.map((section) => [section.title, section.items.map((tag) => tag.title)])
     const page = load('pages/browser/index')
     page.onLoad()
     page.onShow()
     assert.deepStrictEqual(calls, [['syncTabBar', 'pages/browser/index']])
     calls.length = 0
     assert.strictEqual(cylDemoSession.listenerCount(), before + 1)
-    // [EN] No history yet: only the popular addresses of the shared file. [CN] 尚无历史：只有共用文件中的热门地址。
-    assert.deepStrictEqual(titles(page), [['Popular', popular]])
-    page.onGo({ detail: { url: 'https://example.com/cylwebview/index.html' } })
-    page.onAddressTap({ detail: { section: 0, item: 1, title: 'http://localhost:8765/index.html' } })
-    assert.deepStrictEqual(calls, [
-      ['navigateTo', '/pages/index/index?url=' + encodeURIComponent('https://example.com/cylwebview/index.html')],
-      ['navigateTo', '/pages/index/index?url=' + encodeURIComponent('http://localhost:8765/index.html')],
-    ])
-    assert.deepStrictEqual(titles(page), [['Recent', ['http://localhost:8765/index.html', 'https://example.com/cylwebview/index.html']], ['Popular', popular]])
-    assert.strictEqual(page.data.address, 'http://localhost:8765/index.html')
+    assert.strictEqual(page.data.address, CYL_DEMO_URL)
+    page.onFieldTap()
     // [EN] The page of the web-view reports the page it shows, without onShow in between. [CN] web-view 所在页面报告所显示的页面，其间没有 onShow。
     cylDemoSession.set({ address: 'http://localhost:8765/frame.html' })
     assert.strictEqual(page.data.address, 'http://localhost:8765/frame.html')
-    // [EN] What the library's own model reads from the configuration: the glass keys, the fold, the clear button of Recent only.
-    // [CN] 库自身的模型从配置中读到的内容：玻璃键、折叠、仅 Recent 分组有清空按钮。
-    const model = require(path.join(npmRoot, 'cyl-tag-list-miniprogram', 'cyl-tag-list', 'model.js'))
-    const list = model.normalize(page.data.addressList)
-    assert.strictEqual(list.style.backgroundStyle, 'liquidGlass')
-    assert.strictEqual(list.style.sectionBackgroundStyle, 'liquidGlass')
-    assert.strictEqual(list.defaultVisibleRows, SHARED.catalog.foldRows)
-    assert.strictEqual(list.foldControl.position, 'tail')
-    assert.deepStrictEqual(list.sections.map((section) => section.showsClearButton), [true, false])
-    assert.strictEqual(model.sectionShowsHeader(list, list.sections[0]), true)
-    assert.strictEqual(model.sectionShowsHeader(list, list.sections[1]), true)
-    // [EN] The history is in CYLSearch's suggestion cache: a new page instance reads it from storage. [CN] 历史保存在 CYLSearch 的建议缓存中：新的页面实例从 storage 读到它。
-    const again = load('pages/browser/index')
-    again.onLoad()
-    assert.deepStrictEqual(titles(again)[0], ['Recent', ['http://localhost:8765/index.html', 'https://example.com/cylwebview/index.html']])
-    // [EN] The event of the section's clear button empties the history, in storage too. [CN] 分组清空按钮的事件会清空历史，storage 中的也一并清空。
-    again.onClearHistory({ detail: { section: 0, sectionTitle: 'Recent' } })
-    assert.deepStrictEqual(titles(again), [['Popular', popular]])
-    const cleared = load('pages/browser/index')
-    cleared.onLoad()
-    assert.deepStrictEqual(titles(cleared), [['Popular', popular]])
-    cleared.onUnload()
-    again.onUnload()
+    page.onFieldTap()
+    page.onGo({ detail: { url: 'http://localhost:8765/frame.html' } })
+    assert.deepStrictEqual(calls, [
+      ['navigateTo', '/pages/address/index?address=' + encodeURIComponent(CYL_DEMO_URL)],
+      ['navigateTo', '/pages/address/index?address=' + encodeURIComponent('http://localhost:8765/frame.html')],
+      ['navigateTo', '/pages/index/index?url=' + encodeURIComponent('http://localhost:8765/frame.html')],
+    ])
+    // [EN] The core's field passes the library's own names on: the URL preset, the button mode and its tap. [CN] 核心的地址栏把库自身的名称传下去：URL 预设、按钮模式及其点击事件。
+    const bar = cylCreateComponent('cyl-search-view-controller-miniprogram/cyl-search-bar', { urlFieldInput: true, editable: false })
+    assert.strictEqual(bar.instance.model.isURLField, true)
+    assert.strictEqual(bar.instance.data.returnKeyType, 'go')
+    assert.strictEqual(bar.definition.properties.editable.value, true)
+    bar.instance.onNotEditableTap()
+    assert.deepStrictEqual(bar.instance.events.map((event) => event[0]), ['tapwhilenoteditable'])
     page.onUnload()
     assert.strictEqual(cylDemoSession.listenerCount(), before, 'CYLDeallocBlockExecutor ran the teardown blocks')
     assert.strictEqual(page.cylController.isDetached, true)
     cylDemoSession.set({ address: 'https://example.com/later.html' })
     assert.strictEqual(page.data.address, 'http://localhost:8765/frame.html', 'an unloaded page is not updated')
     cylDemoSession.set({ address: '', report: null })
+  })
+})
+
+test('installed: the second-level address page gives the library\'s cyl-search only properties it declares; Go and a tag replace the page with the web-view, the history records the completed address, Recent has the clear button, closing goes back', { skip }, () => {
+  const storage = {}
+  withMiniProgram(storage, (load, calls) => {
+    const { cylDemoSession } = require('../example/miniprogram/utils/cyl_demo_session')
+    const { cylSharedPageAddress } = require('../example/miniprogram/utils/cyl_demo_url')
+    cylDemoSession.set({ address: '', report: null })
+    const popular = SHARED.addresses.popular.map(cylSharedPageAddress)
+    let search = null
+    const page = load('pages/address/index', { selectComponent: (selector) => (selector === '#search' ? search : null) })
+    assert.deepStrictEqual(page.data.popular, popular)
+    // [EN] The template's attributes, as the values WeChat would hand the component. [CN] 模板中的属性，即微信会交给组件的值。
+    const tag = fs.readFileSync(path.join(miniprogram, 'pages/address/index.wxml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '').match(/<cyl-search\b[^>]*>/)[0]
+    const attributes = cylAttributes(tag, page.data)
+    const properties = {}
+    Object.keys(attributes).filter((name) => name !== 'id' && !name.startsWith('bind:')).forEach((name) => { properties[name] = attributes[name] })
+    const created = cylCreateComponent('cyl-search-view-controller-miniprogram/cyl-search', properties)
+    search = created.instance
+    Object.keys(properties).forEach((name) => assert.ok(name in created.definition.properties, 'cyl-search declares ' + name))
+    const source = fs.readFileSync(path.join(npmRoot, 'cyl-search-view-controller-miniprogram', 'cyl-search', 'index.js'), 'utf8')
+    Object.keys(attributes).filter((name) => name.startsWith('bind:')).forEach((name) => assert.ok(source.includes("triggerEvent('" + name.slice(5) + "'"), 'cyl-search sends ' + name.slice(5)))
+    assert.strictEqual(typeof search.setQuery, 'function')
+    assert.strictEqual(search.model.searchBarView.isURLField, true, 'urlFieldInput marks the field as an address field')
+    assert.strictEqual(search.model.isSearchOpen, false)
+    const sections = () => search.data.launchSections.map((section) => [section.title, section.isHistory, section.configuration.sections[0].items.map((item) => item.title)])
+    // [EN] The page opens with the current address in the field, over the launch view. [CN] 页面打开时输入框中是当前地址，launch view 仍然显示。
+    page.onLoad({ address: encodeURIComponent('https://example.com/cylwebview/index.html') })
+    page.onReady()
+    assert.strictEqual(search.model.isSearchOpen, true)
+    assert.strictEqual(search.data.query, 'https://example.com/cylwebview/index.html')
+    assert.deepStrictEqual(sections(), [['Popular', false, popular]])
+    // [EN] The library's default look: Liquid Glass tags on a Liquid Glass board, set by the library (rule 18). [CN] 库的默认外观：液态玻璃标签与液态玻璃底板，由库设置（规则 18）。
+    assert.strictEqual(search.data.launchSections[0].configuration.style.backgroundStyle, 'liquidGlass')
+    assert.strictEqual(search.data.launchSections[0].configuration.style.sectionBackgroundStyle, 'liquidGlass')
+    // [EN] Typed without a scheme, then Go: what the component sends is handed to the page as WeChat would.
+    // [CN] 输入不带协议的文本后按“前往”：把组件发出的事件按微信的方式交给页面。
+    const deliver = (name, handler) => {
+      const event = search.events.filter((sent) => sent[0] === name).pop()
+      search.events.length = 0
+      page[handler]({ detail: event[1] })
+    }
+    search.onTextChange({ detail: { text: 'localhost:8765/tall.html' } })
+    assert.deepStrictEqual(search.data.launchSections, [], 'the person changed the text: the launch view goes')
+    search.onSubmit({ detail: { text: 'localhost:8765/tall.html' } })
+    deliver('submit', 'onSubmit')
+    assert.deepStrictEqual(calls, [['redirectTo', '/pages/index/index?url=' + encodeURIComponent('http://localhost:8765/tall.html')]])
+    assert.strictEqual(search.model.isSearchOpen, true, 'Go does not close the search: the page is replaced')
+    assert.strictEqual(cylDemoSession.state.address, 'http://localhost:8765/tall.html')
+    assert.deepStrictEqual(search.history(), ['http://localhost:8765/tall.html'], 'the completed address, the one that was opened')
+    calls.length = 0
+    // [EN] The next visit: Recent above Popular; a tap on a Popular tag is submitted through the library. [CN] 下次进入：Recent 在 Popular 之上；点击 Popular 标签时通过库提交。
+    search.onTextChange({ detail: { text: '' } })
+    assert.deepStrictEqual(sections(), [['Recent', true, ['http://localhost:8765/tall.html']], ['Popular', false, popular]])
+    search.onLaunchTagTap({ currentTarget: { dataset: { section: 1 } }, detail: { item: 1 } })
+    deliver('suggestionselect', 'onSuggestionSelect')
+    deliver('submit', 'onSubmit')
+    assert.deepStrictEqual(calls, [['redirectTo', '/pages/index/index?url=' + encodeURIComponent(popular[1])]])
+    assert.deepStrictEqual(search.history(), [popular[1], 'http://localhost:8765/tall.html'])
+    // [EN] The history is in CYLSearch's store of that name: the one the core's CYLWebAddressHistory reads. [CN] 历史保存在 CYLSearch 该名称的存储中：核心的 CYLWebAddressHistory 读取的就是它。
+    const { CYLSearchResources, CYLSearchSuggestionCachePolicy } = require('cyl-search-view-controller-miniprogram')
+    assert.deepStrictEqual(CYLSearchResources.suggestionCache(CYLSearchSuggestionCachePolicy.database, 'CYLWebViewAddress').cachedQueries(), search.history())
+    // [EN] The clear button of Recent (the library's own handler). [CN] Recent 的清空按钮（库自身的处理函数）。
+    search.onTextChange({ detail: { text: '' } })
+    search.onClear()
+    assert.deepStrictEqual(sections(), [['Popular', false, popular]])
+    // [EN] An empty text opens nothing. [CN] 空文本不打开任何页面。
+    calls.length = 0
+    page.onSubmit({ detail: { text: '  ' } })
+    assert.deepStrictEqual(calls, [])
+    // [EN] The search closed without an address (the library's back arrow, Cancel or Back): the page goes back.
+    // [CN] 搜索在未选择地址的情况下关闭（库的返回箭头、取消或返回手势）：页面后退。
+    search.events.length = 0
+    search.onBarClose()
+    assert.strictEqual(search.model.isSearchOpen, false)
+    deliver('close', 'onClose')
+    assert.deepStrictEqual(calls, [['navigateBack']])
+    cylDemoSession.set({ address: '', report: null })
+  })
+})
+
+test('installed: the address the page opens is the one the library records: the core\'s rule and CYLSearchURLCompletion agree on the popular addresses and on plain inputs', { skip }, () => {
+  withMiniProgram({}, () => {
+    const { CYLSearchURLCompletion } = require('cyl-search-view-controller-miniprogram')
+    const { cylAddressForInput } = require('../src/index')
+    const { cylSharedPageAddress } = require('../example/miniprogram/utils/cyl_demo_url')
+    SHARED.addresses.popular.map(cylSharedPageAddress).concat('localhost:8765/tall.html', 'example.com', ' https://a.example/x ', '127.0.0.1:8765/index.html', '10.0.2.2/x').forEach((text) => {
+      assert.strictEqual(CYLSearchURLCompletion.completedURL(text), cylAddressForInput(text), text)
+    })
   })
 })
 

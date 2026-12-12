@@ -5,8 +5,8 @@ import {
   CYLJSBridgeConfig, CYLJSBridgeEngine, CYLWebViewContainer, cylWebViewAddressBar, cylWebViewPageLifecycle
 } from 'cyl-web-view-controller';
 import {
-  CYLSearchBarPreset, CYLSearchBarView, CYLSearchBarViewDelegate, CYLSearchNavigationTitleBar, CYLSearchResources,
-  CYLSearchSuggestionCache, CYLSearchView, CYLSearchViewDelegate
+  CYLSearchBarPreset, CYLSearchBarView, CYLSearchBarViewDelegate, CYLSearchNavigationTitleBar, CYLSearchView,
+  CYLSearchViewDelegate
 } from 'cyl-search-view-controller';
 import {
   CYLIndexPath, CYLMenuDelegate, CYLMenuFoldControl, CYLMenuFoldControlContent, CYLMenuFoldControlPosition, CYLTag,
@@ -19,110 +19,68 @@ import {
   cylExamplePopularAddresses, cylExampleTagList, cylTestConfig
 } from './CYLExampleShared';
 
-// [EN] The launch view of the address page: a builder that takes the search view (`CYLSearchView.launchView`), so the
-//      list it draws is the one of the page that is shown.
-// [CN] 地址页的 launch view：以搜索视图为参数的 builder（`CYLSearchView.launchView`），因此它绘制的是当前所显示地址页的列表。
-@Builder
-function cylExampleAddressLaunchView(searchView: CYLSearchView) {
-  CYLTagListView({ tagList: CYLExampleAddressPage.shown?.list })
-    .width('100%')
-    .height('100%')
-}
-
 /**
  * [EN] The second-level page of the Browser tab (docs/instructions/examples.md, rule 4): CYLSearchViewController's own
- *      search page (`CYLSearchView`, drawn by `CYLSearchComponent` over the whole screen in pages/Index). Its field has
- *      the URL keyboard and Go; its history is the library's suggestion cache (a database, kept between launches),
- *      which records every submitted text. While the field is empty the page shows this example's `launchView`: one tag
- *      list (rules 16 and 18) with the sections Recent (the cache, newest first, with the list's clear button) and
- *      Popular (the shared file). A tap on a tag submits it through the page, so it is recorded like a typed address; Go
- *      submits what was typed; Cancel, the back arrow and Back close the page and load nothing. While the person types,
- *      the library lists the matching recent and popular addresses itself.
- *      Limits of the library, not worked around: the launch view is hidden while the field has text, so the page opens
- *      with an empty field, not with the current address selected; the cache records the text as typed, before the
- *      scheme is completed; the HarmonyOS library has no `applyURLFieldInput()`, so the keyboard and the enter key are
- *      set one by one, as the core's own field does (docs/Examples.md).
+ *      search page (`CYLSearchView`, drawn by `CYLSearchComponent` over the whole screen in pages/Index), as in the
+ *      Android example. Its field is the library's URL field (`applyURLFieldInput()`: the URL keyboard, Go, the whole
+ *      text selected on focus, Cancel while editing); its history is the library's suggestion cache (a database, kept
+ *      between launches), which records every submitted text as the completed address. The launch view is the library's
+ *      own, with two sections (`showsHistoryAndSuggestionsLaunchView`): the history as Recent, with the list's clear
+ *      button, and the shared file as Popular; the example builds no list and sets nothing of the look (rules 16 and
+ *      18). The page opens with the current address in the field, over the launch view
+ *      (`showsLaunchViewUntilTextChanges`). A tap on a tag submits it (`submitsOnSuggestionSelection`), so it is
+ *      recorded like a typed address; Go submits what was typed; Cancel, the back arrow and Back close the page and load
+ *      nothing. While the person types, the library lists the matching recent and popular addresses itself.
  * [CN] Browser 页的二级页面（docs/instructions/examples.md 规则 4）：CYLSearchViewController 自带的搜索页（`CYLSearchView`，
- *      由 pages/Index 中的 `CYLSearchComponent` 覆盖整个屏幕绘制）。输入框使用 URL 键盘与“前往”；历史记录使用库的建议缓存
- *      （数据库，重启后仍在），每次提交的文本都会被记录。输入框为空时，页面显示本示例的 `launchView`：一个标签列表
- *      （规则 16 与 18），含 Recent（缓存，最新在前，带列表自带的清除按钮）与 Popular（共用文件）两个分组。点击标签会通过该页面提交，
- *      因此与输入的地址一样被记录；“前往”提交输入的内容；取消、返回箭头与返回键关闭页面且不加载任何内容。输入过程中，
- *      匹配的最近与热门地址由库自行列出。
- *      库的限制（未在示例中绕过）：输入框有文字时 launch view 会隐藏，因此页面打开时输入框为空，而不是选中当前地址；
- *      缓存记录的是输入的原文，即补全协议之前的文本；鸿蒙库没有 `applyURLFieldInput()`，因此键盘与回车键逐项设置，
- *      与核心自带的地址栏相同（见 docs/Examples.md）。
+ *      由 pages/Index 中的 `CYLSearchComponent` 覆盖整个屏幕绘制），与 Android 示例相同。输入框是库的 URL 输入框
+ *      （`applyURLFieldInput()`：URL 键盘、“前往”、获得焦点时全选、编辑时显示取消）；历史记录使用库的建议缓存
+ *      （数据库，重启后仍在），每次提交的文本都按补全后的地址记录。launch view 是库自带的两分组视图
+ *      （`showsHistoryAndSuggestionsLaunchView`）：历史记录为 Recent（带列表自带的清除按钮），共用文件为 Popular；
+ *      示例不自建列表，也不设置任何外观（规则 16 与 18）。页面打开时输入框中是当前地址，launch view 仍然显示
+ *      （`showsLaunchViewUntilTextChanges`）。点击标签即提交（`submitsOnSuggestionSelection`），因此与输入的地址一样被记录；
+ *      “前往”提交输入的内容；取消、返回箭头与返回键关闭页面且不加载任何内容。输入过程中，匹配的最近与热门地址由库自行列出。
  */
 export class CYLExampleAddressPage {
-  /** [EN] The page that is shown, for the launch view's builder. [CN] 当前显示的页面，供 launch view 的 builder 使用。 */
-  static shown: CYLExampleAddressPage | undefined = undefined;
   readonly searchView: CYLSearchView = new CYLSearchView();
-  readonly list: CYLTagListState = cylExampleTagList();
-  private source: CYLExampleSections = new CYLExampleSections();
-  private popular: string[] = [];
   private addressChosen: (text: string) => void = (text: string): void => {};
   private closed: () => void = (): void => {};
 
   /** [EN] Reads the shared popular addresses and sets the page up; once, before the first `show`. [CN] 读取共用的热门地址并配置页面；在首次 `show` 之前调用一次。 */
   configure(context: common.Context): void {
-    this.popular = cylExamplePopularAddresses(context);
     const bar = this.searchView.searchBarView;
-    bar.keyboardType = InputType.URL;
-    bar.returnKeyType = EnterKeyType.Go;
+    bar.applyURLFieldInput();
     bar.placeholder = 'Enter an address';
     this.searchView.suggestionCacheName = 'CYLWebViewExampleAddresses';
-    this.searchView.suggestions = this.popular;
+    this.searchView.suggestions = cylExamplePopularAddresses(context);
     this.searchView.submitsOnSuggestionSelection = true;
-    // [EN] The next visit starts with an empty field, so with the two sections. [CN] 下次进入时输入框为空，因而显示两个分组。
-    this.searchView.clearsQueryOnClose = true;
-    this.searchView.launchView = wrapBuilder(cylExampleAddressLaunchView);
+    this.searchView.suggestionCacheTitle = 'Recent';
+    this.searchView.suggestionsSectionTitle = 'Popular';
+    this.searchView.showsHistoryAndSuggestionsLaunchView = true;
+    this.searchView.showsLaunchViewUntilTextChanges = true;
     const delegate: CYLSearchViewDelegate = {
-      // [EN] Go, or a tag: the page has recorded the text; false lets it close. [CN] “前往”或点击标签：页面已记录该文本；返回 false 让页面关闭。
+      // [EN] Go, or a tag: the page has recorded the address; false lets it close. [CN] “前往”或点击标签：页面已记录该地址；返回 false 让页面关闭。
       searchViewDidSubmitText: (searchView: CYLSearchView, text: string): boolean => {
         this.addressChosen(text.trim());
         return false;
       },
+      // [EN] Closed, with or without an address: the bar under the page is on screen again. [CN] 页面已关闭（无论是否选择了地址）：页面下方的搜索栏重新出现在屏幕上。
       searchViewDidClose: (searchView: CYLSearchView): void => {
         this.closed();
       }
     };
     this.searchView.delegate = delegate;
-    // [EN] The list is the page under the field: it scrolls by itself. [CN] 列表即输入框下方的页面：自行滚动。
-    this.list.isScrollEnabled = true;
-    this.list.menuDataSource = this.source;
-    const listDelegate: CYLMenuDelegate = {
-      menuDidSelectItem: (menu: Object, indexPath: CYLIndexPath): void => {
-        this.searchView.setQuery(this.source.tag(indexPath).title, true);
-      },
-      menuDidTapClearButtonInSection: (menu: Object, section: number): void => {
-        this.searchView.clearSuggestionCache();
-        this.reloadSections();
-      }
-    };
-    this.list.menuDelegate = listDelegate;
-    // [EN] The history changed (a submitted address, a clear, the stored addresses read at the start). [CN] 历史记录发生变化（提交地址、清除、启动时读出已保存的地址）。
-    CYLSearchResources.observeHistory((): CYLSearchSuggestionCache | undefined => this.searchView.suggestionCache, (): void => {
-      this.reloadSections();
-    });
   }
 
   /**
-   * [EN] Opens the page. `addressChosen` gets the submitted text, then the page closes; `closed` is called after it closed.
-   * [CN] 打开页面。`addressChosen` 接收提交的文本，随后页面关闭；页面关闭后调用 `closed`。
+   * [EN] Opens the page with `currentAddress` in the field. `addressChosen` gets the submitted text, then the page closes.
+   *      `closed` runs each time the page has closed.
+   * [CN] 打开页面，输入框中为 `currentAddress`。`addressChosen` 接收提交的文本，随后页面关闭。每次页面关闭后调用 `closed`。
    */
-  show(addressChosen: (text: string) => void, closed: () => void): void {
+  show(currentAddress: string, addressChosen: (text: string) => void, closed: () => void): void {
     this.addressChosen = addressChosen;
     this.closed = closed;
-    CYLExampleAddressPage.shown = this;
-    this.reloadSections();
+    this.searchView.setQuery(currentAddress, false);
     this.searchView.showSearch(true);
-  }
-
-  private reloadSections(): void {
-    const recent: string[] = this.searchView.suggestionCache?.cachedQueries() ?? [];
-    const tags = (addresses: string[]): CYLExampleTag[] => addresses.map((address: string): CYLExampleTag => new CYLExampleTag(address));
-    this.source.sections = [new CYLExampleSection('Recent', tags(recent), true), new CYLExampleSection('Popular', tags(this.popular))]
-      .filter((section: CYLExampleSection): boolean => section.tags.length > 0);
-    this.list.reloadMenuData();
   }
 }
 
@@ -153,14 +111,20 @@ export struct CYLExampleBrowserPage {
     this.addressBar.placeholder = 'Enter an address';
     this.addressBar.pushesOnTap = true;
     this.addressBar.onFirstLevelTap = (): void => {
-      this.addressPage.show((text: string): void => {
+      this.addressPage.show(this.addressBar.text, (text: string): void => {
         // [EN] The same path as Go in the field: scheme completion, the field's text, the load. [CN] 与在地址栏中按“前往”相同的路径：补全协议、更新地址栏文本、加载。
         this.addressBar.setText(text, true);
       }, (): void => {
-        // [EN] A first-level bar takes the next tap only when its back button is out again; in a navigation bar the
-        //      title bar does this from the stack, here the page closed without one.
-        // [CN] 一级搜索栏只有在返回按钮收回之后才响应下一次点击；在导航栏中由标题栏根据导航栈完成，这里的页面关闭时没有导航栈。
-        this.addressBar.hideBackButton(false);
+        // [EN] The library's own call for "the bar is on screen again" (a host calls it, as from onPageShow): the
+        //      component hears of it only through onVisibleAreaChange, which a page drawn over the bar in the same
+        //      page does not fire, and without it the next tap opens nothing (seen on the emulator, 2026-12-13).
+        //      TODO (CYLSearchViewController, CYLSearchBarView.ets, resetBackButtonOnReappear and the
+        //      onVisibleAreaChange of the component): reset when the search view the tap opened closes.
+        // [CN] 库自带的“搜索栏重新出现在屏幕上”调用（由宿主调用，如在 onPageShow 中）：组件只通过 onVisibleAreaChange 得知，
+        //      而同一页面内覆盖在搜索栏之上的页面不会触发它；不调用则下一次点击打不开任何页面（2026-12-13 在模拟器上见到）。
+        //      TODO（CYLSearchViewController，CYLSearchBarView.ets 的 resetBackButtonOnReappear 与组件的
+        //      onVisibleAreaChange）：点击所打开的搜索视图关闭时自动复位。
+        this.addressBar.resetBackButtonOnReappear();
       });
     };
   }

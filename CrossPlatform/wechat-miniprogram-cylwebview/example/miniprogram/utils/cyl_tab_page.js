@@ -14,11 +14,16 @@ function cylSyncTabBar(page) {
 /**
  * [EN] Opens the page of the web-view with this address. The check list of the Self-check page belongs to one page: the
  *      report of the page shown before is dropped, and the list shows the report of this one when it arrives.
+ *      `replace`: the page takes the place of the current one (wx.redirectTo), so Back skips the current page (the
+ *      second-level address page).
  * [CN] 用该地址打开 web-view 所在页面。Self-check 页的检查列表只属于一个页面：丢弃之前页面的 report，新页面的 report 到达后列表显示它。
+ *      `replace`：用该页面替换当前页面（wx.redirectTo），后退时跳过当前页面（二级地址页面）。
  */
-function cylOpenWebPage(address) {
+function cylOpenWebPage(address, replace) {
   cylDemoSession.set({ report: null })
-  wx.navigateTo({ url: '/pages/index/index?url=' + encodeURIComponent(address) })
+  const url = '/pages/index/index?url=' + encodeURIComponent(address)
+  if (replace) wx.redirectTo({ url })
+  else wx.navigateTo({ url })
 }
 
 module.exports = { cylSyncTabBar, cylOpenWebPage }

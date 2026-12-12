@@ -4,7 +4,8 @@
 /**
  * [EN] Turns what the user typed in the address field into the address to load (Android: `CYLWebViewActivity.addressForInput`).
  *      A text without a scheme gets one: http for this machine (localhost, 127.0.0.1), https otherwise. The text is
- *      trimmed first. CYLSearchBarView has no API for it yet (docs/Lifecycle.md, gaps).
+ *      trimmed first. Since CYLSearchViewController 4b8e0123 the container's default is the library's
+ *      CYLSearchURLCompletion.completedURL; this function stays exported, with its node tests, for apps that pass it as addressForInput.
  * [CN] 把用户在地址栏输入的文本变为要加载的地址（Android：`CYLWebViewActivity.addressForInput`）。没有协议的文本会补上协议：
  *      本机（localhost、127.0.0.1）用 http，其余用 https。先去掉首尾空白。CYLSearchBarView 暂无对应 API（见 docs/Lifecycle.md 的缺口）。
  */

@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "CYLWebViewController",
+  "usingComponents": {
+    "cyl-search": "cyl-search-view-controller-miniprogram/cyl-search/index"
+  }
+}

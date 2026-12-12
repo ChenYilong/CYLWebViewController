@@ -14,12 +14,12 @@ import {
   CYLSearchBarView,
   CYLSearchBarViewDelegate,
   CYLSearchRefreshComponent,
+  CYLSearchURLCompletion,
   CYLSearchView,
   LifecycleRegistry
 } from 'cyl-search-view-controller';
 import { CYLJSBridgeConfig, CYLJSBridgeEngine } from './CYLJSBridgeEngine';
 import { CYLWebView } from './CYLWebView';
-import { cylAddressForInput } from './CYLWebViewAddress';
 import { CYLWebViewPage, CYLWebViewPageCleanups, CYLWebViewPageLifecycle } from './CYLWebViewPageLifecycle';
 
 // [EN] The teardown blocks of a page are those of CYLDeallocBlockExecutor's registry for it (`LifecycleRegistry`,
@@ -57,18 +57,17 @@ export function cylWebViewPageLifecycle(): CYLWebViewPageLifecycle {
 
 /**
  * [EN] The default address field of `CYLWebViewContainer` (Android: `CYLWebViewActivity.createAddressBar()`):
- *      CYLSearchViewController's `CYLSearchBarView` with the navigation preset, the URL keyboard (`InputType.URL`), Go as
- *      the enter key and Cancel while editing. Change the bar it returns, or give the container a bar of your own.
+ *      CYLSearchViewController's `CYLSearchBarView` with the navigation preset and the library's URL field preset
+ *      (`applyURLFieldInput()`: the URL keyboard, Go as the enter key, the whole text selected on focus, Cancel while
+ *      editing). Change the bar it returns, or give the container a bar of your own.
  * [CN] `CYLWebViewContainer` 的默认地址栏（Android：`CYLWebViewActivity.createAddressBar()`）：CYLSearchViewController 的
- *      `CYLSearchBarView`，导航栏预设、URL 键盘（`InputType.URL`）、回车键为“前往”、编辑时显示取消。可修改返回的搜索栏，
- *      或给容器传入自己的搜索栏。
+ *      `CYLSearchBarView`，导航栏预设加上库的 URL 输入框预设（`applyURLFieldInput()`：URL 键盘、回车键为“前往”、
+ *      获得焦点时全选、编辑时显示取消）。可修改返回的搜索栏，或给容器传入自己的搜索栏。
  */
 export function cylWebViewAddressBar(): CYLSearchBarView {
   const bar = new CYLSearchBarView();
   bar.applyPreset(CYLSearchBarPreset.navigationField);
-  bar.keyboardType = InputType.URL;
-  bar.returnKeyType = EnterKeyType.Go;
-  bar.showsCancelButtonWhenEditing = true;
+  bar.applyURLFieldInput();
   return bar;
 }
 
@@ -76,7 +75,8 @@ export function cylWebViewAddressBar(): CYLSearchBarView {
  * [EN] A container that shows one URL in a `CYLWebView` (the counterpart of Android's `CYLWebViewActivity`), with the
  *      parts of docs/instructions/lifecycle.md that CYLSearchViewController's HarmonyOS library (`cyl-search-view-controller`,
  *      the only dependency of this library) exposes, each through its public API only:
- *      - the address field: `CYLSearchBarView`, drawn by `CYLSearchBarComponent` above the page (`addressBar`);
+ *      - the address field: `CYLSearchBarView`, drawn by `CYLSearchBarComponent` above the page (`addressBar`); while a
+ *        page loads its search button is the stop button (`isLoading`, `searchBarViewStopButtonClicked`);
  *      - a failed load of the main frame: CYLTableViewPlaceHolder's `PageLoadFailed` scenario
  *        (`CYLPlaceholderScenarioCatalog.componentsForPageLoadFailed`: its icon and localized title, the address and the
  *        error text as the detail, and its Retry button), drawn by `CYLPlaceholderStackView` over the page;
@@ -89,7 +89,8 @@ export function cylWebViewAddressBar(): CYLSearchBarView {
  *      `CYLWebView` stays usable alone. Back is the page's: call `controller.accessBackward()` / `backward()` in `onBackPress`.
  * [CN] 用 `CYLWebView` 展示一个 URL 的容器（对应 Android 的 `CYLWebViewActivity`），包含 docs/instructions/lifecycle.md 中
  *      CYLSearchViewController 鸿蒙库（`cyl-search-view-controller`，本库唯一的依赖）已公开的各部分，且只使用其公开 API：
- *      - 地址栏：`CYLSearchBarView`，由 `CYLSearchBarComponent` 绘制在页面上方（`addressBar`）；
+ *      - 地址栏：`CYLSearchBarView`，由 `CYLSearchBarComponent` 绘制在页面上方（`addressBar`）；页面加载期间其搜索按钮为
+ *        停止按钮（`isLoading`、`searchBarViewStopButtonClicked`）；
  *      - 主 frame 加载失败：CYLTableViewPlaceHolder 的 `PageLoadFailed` 场景
  *        （`CYLPlaceholderScenarioCatalog.componentsForPageLoadFailed`：其图标与本地化标题，地址与错误文字作为说明，以及
  *        “重试”按钮），由 `CYLPlaceholderStackView` 绘制并盖住网页；
@@ -118,10 +119,14 @@ export struct CYLWebViewContainer {
   addressBar: CYLSearchBarView | null = cylWebViewAddressBar();
 
   /**
-   * [EN] Turns what the user typed into the address to load. The default is `cylAddressForInput` (scheme completion).
-   * [CN] 把用户输入的文本变为要加载的地址。默认是 `cylAddressForInput`（补全协议）。
+   * [EN] Turns what the user typed into the address to load. The default is CYLSearchViewController's scheme completion
+   *      (`CYLSearchURLCompletion.completedURL`, as on Android): a text without a scheme gets http for `localhost` and
+   *      IP literals, https otherwise. It is the rule a `CYLSearchView` records a URL field's history with.
+   * [CN] 把用户输入的文本变为要加载的地址。默认使用 CYLSearchViewController 的协议补全
+   *      （`CYLSearchURLCompletion.completedURL`，与 Android 相同）：没有协议的文本，`localhost` 与 IP 字面量补 http，
+   *      其余补 https。`CYLSearchView` 记录 URL 输入框的历史时用的也是这条规则。
    */
-  addressForInput: (text: string) => string = cylAddressForInput;
+  addressForInput: (text: string) => string = (text: string): string => CYLSearchURLCompletion.completedURL(text);
 
   /** [EN] A page starts to load (a reload too). [CN] 页面开始加载（刷新也是）。 */
   onPageBegin: (url: string) => void = (url: string): void => {};
@@ -174,17 +179,11 @@ export struct CYLWebViewContainer {
       searchBarViewSearchButtonClicked: (bar: CYLSearchBarView): void => {
         this.loadTypedAddress(bar);
       },
-      // [EN] Focus selects the whole text. The bar has no property for it; `textField` is its public controller
-      //      (docs/Lifecycle.md, gaps). Later, not now: the tap that gave the focus then puts the caret under the finger,
-      //      which drops a selection made at once (seen on the emulator).
-      // [CN] 获得焦点时全选。搜索栏没有对应属性；`textField` 是它公开的 controller（见 docs/Lifecycle.md 的缺口）。
-      //      需稍后执行：带来焦点的那次点击随后会把光标放到手指位置，立即设置的选区会被取消（模拟器上确认）。
-      searchBarViewDidBeginEditing: (bar: CYLSearchBarView): void => {
-        setTimeout((): void => {
-          if (bar.isEditing) {
-            bar.textField.setTextSelection(0, bar.text.length);
-          }
-        }, 100);
+      // [EN] The stop button the field shows while a page loads (`isLoading`): stops the load and puts the address of
+      //      the page that is still shown back.
+      // [CN] 页面加载期间地址栏显示的停止按钮（`isLoading`）：停止加载，并把地址栏恢复为仍在显示的页面的地址。
+      searchBarViewStopButtonClicked: (bar: CYLSearchBarView): void => {
+        this.stopLoad();
       },
       // [EN] Cancel, or leaving the field in any other way, puts the address of the current page back.
       // [CN] 点击取消或以其他方式离开输入框时，恢复当前页面的地址。
@@ -211,6 +210,26 @@ export struct CYLWebViewContainer {
   /** [EN] Loads again what failed (the Retry button of the error page). [CN] 重新加载失败的地址（错误页的“重试”按钮）。 */
   retryLoad(): void {
     this.controller.refresh();
+  }
+
+  // [EN] The loading state of the address field (CYLSearchViewController's `isLoading`): its search button is a stop button.
+  // [CN] 地址栏的加载状态（CYLSearchViewController 的 `isLoading`）：其搜索按钮变为停止按钮。
+  private setLoading(loading: boolean): void {
+    if (this.addressBar !== null && this.addressBar.isLoading !== loading) {
+      this.addressBar.isLoading = loading;
+    }
+  }
+
+  private stopLoad(): void {
+    this.controller.stop();
+    this.setLoading(false);
+    this.progressHUD.dismiss();
+    this.endRefreshing();
+    try {
+      this.showAddress(this.controller.getUrl());
+    } catch (error) {
+      // [EN] The controller is not attached: the field keeps its text. [CN] controller 尚未绑定：地址栏保持原有文本。
+    }
   }
 
   private loadTypedAddress(bar: CYLSearchBarView): void {
@@ -242,8 +261,12 @@ export struct CYLWebViewContainer {
   private showProgress(progress: number): void {
     if (progress >= 100) {
       this.progressHUD.dismiss();
-    } else if (!this.failedLoadEnding && !CYLSearchView.isRefreshingIn(this.scroller)) {
-      this.progressHUD.showProgress(progress / 100);
+      this.setLoading(false);
+    } else if (!this.failedLoadEnding) {
+      this.setLoading(true);
+      if (!CYLSearchView.isRefreshingIn(this.scroller)) {
+        this.progressHUD.showProgress(progress / 100);
+      }
     }
   }
 
@@ -300,6 +323,7 @@ export struct CYLWebViewContainer {
   private pageFailed(url: string, description: string): void {
     this.failedBeforeBegin = url;
     this.failedLoadEnding = true;
+    this.setLoading(false);
     this.progressHUD.dismiss();
     this.endRefreshing();
     const actions: Map<CYLPlaceholderAction, CYLPlaceholderActionHandler> = new Map();
@@ -335,6 +359,7 @@ export struct CYLWebViewContainer {
               onPageEnd: (url: string): void => {
                 this.failedBeforeBegin = undefined;
                 this.failedLoadEnding = false;
+                this.setLoading(false);
                 this.progressHUD.dismiss();
                 this.endRefreshing();
                 this.onPageEnd(url);

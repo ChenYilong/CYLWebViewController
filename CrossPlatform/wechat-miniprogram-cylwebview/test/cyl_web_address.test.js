@@ -117,14 +117,25 @@ test('address bar: an empty text sends nothing; Cancel puts the address back', (
   assert.deepStrictEqual(t.bar.calls, [['setText', 'https://shown.example/', false]])
 })
 
-test('address bar: the template is cyl-search-bar with Go and Cancel while editing, and binds what the code handles', () => {
+test('address bar: a tap on the field while it is a button sends fieldtap', () => {
+  const t = addressBar()
+  assert.strictEqual(t.options.properties.editable.value, true, 'a field by default')
+  t.component.onFieldTap()
+  assert.deepStrictEqual(t.events, [['fieldtap', undefined]])
+})
+
+test('address bar: the template is cyl-search-bar with the library\'s URL field preset, and binds what the code handles', () => {
   const folder = path.join(__dirname, '..', 'src', 'cyl-web-address-bar')
   const wxml = fs.readFileSync(path.join(folder, 'index.wxml'), 'utf8')
   const using = JSON.parse(fs.readFileSync(path.join(folder, 'index.json'), 'utf8')).usingComponents
   assert.strictEqual(using['cyl-search-bar'], 'cyl-search-view-controller-miniprogram/cyl-search-bar/index')
   assert.match(wxml, /<cyl-search-bar id="bar" value="\{\{address\}\}"/)
-  assert.match(wxml, /return-key-type="go"/)
-  assert.match(wxml, /shows-cancel-button-when-editing="\{\{true\}\}"/)
+  // [EN] The URL behaviour is the library's preset (Go, select all on focus, Cancel while editing), not values set here.
+  // [CN] URL 行为来自库的预设（“前往”、获得焦点时全选、编辑时显示取消），而不是在这里逐项设置。
+  assert.match(wxml, /url-field-input="\{\{true\}\}"/)
+  assert.doesNotMatch(wxml, /return-key-type|shows-cancel-button-when-editing/)
+  assert.match(wxml, /editable="\{\{editable\}\}"/)
+  assert.match(wxml, /bind:tapwhilenoteditable="onFieldTap"/)
   const t = addressBar()
   ;(wxml.match(/bind:[a-z]+="[A-Za-z]+"/g) || []).forEach((binding) => {
     const handler = binding.split('"')[1]
