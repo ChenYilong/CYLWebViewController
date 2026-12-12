@@ -52,3 +52,77 @@ jobs:
           gradle-version: 8.14.3
       - name: Unit tests of the Android library
         run: gradle -p Example-Android --console=plain :cylwebview:testDebugUnitTest
+
+  # [EN] Added 2026-12-12 (docs/CI.md, after CYLTabBarController's CI): the demo app, the React Native types and the Flutter
+  #      package, which no job built or tested before. Each step was run on Linux before it was added (Flutter 3.50.3,
+  #      Node 22); the Android demo build was not (no Android SDK there): it is the build the task log records.
+  # [CN] 2026-12-12 新增（docs/CI.md，参照 CYLTabBarController 的 CI）：此前没有任务构建或测试的 Android Demo、React Native 类型检查与
+  #      Flutter 包。每一步加入前都在 Linux 上运行过（Flutter 3.50.3、Node 22）；Android Demo 构建除外（那里没有 Android SDK），
+  #      它是任务记录中已运行过的构建。
+  android-demo:
+    name: Android demo app build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      # [EN] Maven Central sometimes answers 429 Too Many Requests to shared runners (seen in CYLTabBarController's CI): retry only
+      #      then; Gradle keeps what it downloaded. A build error does not match and fails at once.
+      # [CN] Maven Central 有时会对共享 runner 返回 429 Too Many Requests（CYLTabBarController 的 CI 中出现过）：只在这种情况下重试；
+      #      Gradle 会保留已下载的内容。构建错误不会匹配，会立即失败。
+      - name: assembleDebug (retried on a rate limit)
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if gradle -p Example-Android --console=plain :app:assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+              exit 0
+            fi
+            if ! grep -q "Too Many Requests" "$RUNNER_TEMP/gradle.log"; then
+              exit 1
+            fi
+            echo "Maven Central rate limit (attempt ${attempt}); retrying in $((attempt * 45)) s"
+            sleep $((attempt * 45))
+          done
+          exit 1
+
+  react-native-types:
+    name: React Native typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: CrossPlatform/react-native-cylwebview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # [EN] The library alone (tsconfig.build.json leaves out example/, whose packages come from the Yarn workspace). npm, no lock
+      #      file (AGENTS.md: lock files are not committed).
+      # [CN] 只检查库本身（tsconfig.build.json 排除 example/，其依赖来自 Yarn workspace）。使用 npm，没有锁文件（AGENTS.md：不提交锁文件）。
+      - run: npm install --ignore-scripts --no-audit --no-fund --workspaces=false --legacy-peer-deps
+      - run: npx tsc -p tsconfig.build.json --noEmit
+      - run: npm test
+
+  flutter:
+    name: Flutter analyze and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: CrossPlatform/flutter_cylwebview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test

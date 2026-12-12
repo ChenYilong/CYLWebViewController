@@ -1,5 +1,8 @@
 # CYLWebViewController
 
+[![iOS](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/ios.yml/badge.svg)](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/ios.yml)
+[![Cross-platform](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/cross-platform.yml/badge.svg)](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/cross-platform.yml)
+
 - **[EN]** A WKWebView toolkit for iOS: a modular JSBridge (async and sync calls), Ajax / Fetch / form / `sendBeacon`
   body hooks so `NSURLProtocol` interception keeps request bodies, offline resources, Cookie sync between the
   WebContent process and the app, and a reusable web view pool.
