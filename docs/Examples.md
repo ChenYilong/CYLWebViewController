@@ -28,7 +28,7 @@ plus button), `Example-Shared/catalog/cyl_webview_catalog.json` (the demo tags),
 | Library | Commit | Android | HarmonyOS | Flutter | React Native | Mini Program | iOS |
 |:---|:---|:---|:---|:---|:---|:---|:---|
 | CYLTabBarController `4ef01dc2` | `git log --remotes -1` | `:cyltabbar` by `pinnedCheckout` | `cyltabbar` (`file:` vendor) | `flutter_cyltabbar` (git ref + path) | `react-native-cyltabbar` (`portal:`) | TODO: check its mini program component | Mac |
-| CollectionViewClassifyMenu `2e6ff2f7` | | `:classifymenu` by `pinnedCheckout` | `@cyl/classifymenu` (`file:` vendor) | TODO: its Flutter package | TODO: its React Native package | glass tag style (its mini program) | Mac |
+| CollectionViewClassifyMenu `2e6ff2f7` | | `:classifymenu` by `pinnedCheckout` | `@cyl/classifymenu` (`file:` vendor) | `cyl_collection_view_classify_menu` (git ref `f12d50b2` + path `flutter/cyl_tag_list`) | `cyl-collection-view-classify-menu-react-native` (`portal:` under `vendor/`, `f12d50b2`) | glass tag style (its mini program) | Mac |
 | CYLSearchViewController `730aee37` | | `:cylsearch` (android/merged) | `cylsearch` | `flutter_cylsearch` | `react-native-cylsearch` | `cyl-search-bar` | Mac |
 
 The mechanism is copied from `CYLSearchViewController/android/merged/settings.gradle.kts` (`pinnedCheckout`) and from its
@@ -40,8 +40,8 @@ The mechanism is copied from `CYLSearchViewController/android/merged/settings.gr
 |:---|:---|:---|:---|:---|:---|
 | Android (`Example-Android/app`) | done: `CYLTabBarController.tabBarControllerWithConfigurationFile` on the shared file, four tabs and the plus button with its page: on the emulator | the core's container in a tab (`CYLWebViewFragment`, address field of rules 10, 11, 13, progress HUD, error page, pull to refresh, [Lifecycle.md](Lifecycle.md)): on the emulator. TODO: the second-level page (rule 4) | the catalog as a `CYLTagListView`, three sections, long press shows the subtitle, a tap opens the page in `CYLWebViewActivity`: on the emulator. TODO: the gradient, the icons, the fold (no section has more than 3 rows); the page does not read `#<id>` | behind the plus button, the results as a tag list (rule 14): on the emulator, 6 of 6 | local screenshots (`ex-android-*.png`), not yet in the image repository |
 | HarmonyOS (`CrossPlatform/harmonyos-cylwebview/entry`) | TODO | address field only, the core's (`CYLWebViewContainer`, `cylWebViewAddressBar()`, rules 10, 11, 13; one screen, no tab, no second-level page), with the core's error page and pull to refresh; no progress HUD ([Lifecycle.md](Lifecycle.md), "HarmonyOS"): on the emulator | TODO | the results as a tag list below the web view (`CYLTagListView`, rule 14), not yet behind a plus button; passed and failed differ by shape, not colour (SVG images are tinted; TODO: bitmaps): on the emulator | local screenshots (`life-harmony-*.jpeg`), not yet in the image repository |
-| Flutter (`CrossPlatform/flutter_cylwebview/example`) | TODO | TODO | TODO | exists (plain page) | none yet |
-| React Native (`CrossPlatform/react-native-cylwebview/example`) | TODO | TODO | TODO | exists (plain page) | none yet |
+| Flutter (`CrossPlatform/flutter_cylwebview/example`) | TODO | address field only, the core's (the plugin hosts `CYLWebViewContainer`, rules 10, 11, 13; one screen, no tab, no second-level page), with the core's HUD, error page and pull to refresh ([Lifecycle.md](Lifecycle.md), log of 2026-12-13): on the emulator | TODO | the results as a tag list below the web view (`CylTagListView` of CollectionViewClassifyMenu's Flutter package, rule 14), not yet behind a plus button; passed and failed differ by shape, not colour (the icons are tinted): on the emulator, 6 of 6 and 7 of 7 over http | local screenshots (`life-flutter-*.png`), not yet in the image repository |
+| React Native (`CrossPlatform/react-native-cylwebview/example`) | TODO | address field only, the core's (the Fabric view hosts `CYLWebViewContainer`, rules 10, 11, 13; one screen, no tab, no second-level page), with the core's HUD, error page and pull to refresh ([Lifecycle.md](Lifecycle.md), log of 2026-12-13): on the emulator | TODO | the results as a tag list below the web view (`CylTagListView` of CollectionViewClassifyMenu's React Native package, rule 14), not yet behind a plus button; passed and failed differ by shape, not colour (the icons are tinted): on the emulator, 6 of 6 and 7 of 7 over http | local screenshots (`life-rn-*.png`), not yet in the image repository |
 | Mini Program (`CrossPlatform/wechat-miniprogram-cylwebview/example`) | TODO | written, not run: an address page with the core's `cyl-web-address-bar` (CYLSearch's `cyl-search-bar`; Go, scheme, Cancel) and the history as a tag list; the web view is on the next page, because a `web-view` fills its page; a failed load shows a page with `cyl-placeholder` and Retry ([Lifecycle.md](Lifecycle.md), "Mini Program"). No tab, no second-level page | TODO | written, not run: the results as a tag list on the address page after the return (rule 14); the report arrives when the page of the web-view is left | none: it needs a real AppID and a business domain; node tests only |
 | iOS (`CYLWebViewControllerDemo`) | TODO (Mac) | TODO (Mac) | TODO (Mac) | exists | none yet |
 
@@ -175,6 +175,22 @@ Status (2026-12-12): rule written 20 of 20; address field 30 of 50 (the 60 level
     - The Events button is an `android.widget.Button`; the `report` line is logged by the Browser, Self-check and pushed demo pages, not by the Events page.
   - Not run: a failing check (the red tag); dark mode; a rotation (the activity is recreated); the Flutter and React Native examples on the emulator; a
     release build; the workflow on GitHub; a phone.
+
+- 2026-12-13, Flutter and React Native (Android side), rules 5, 10, 13 and 14 (details and results in [Lifecycle.md](Lifecycle.md), log of 2026-12-13; not committed by this session).
+  **[CN]** Flutter 与 React Native（Android 侧）：落实规则 5、10、13、14（细节与结果见 Lifecycle.md 2026-12-13 的记录；本会话未提交）。
+  - Address field: the core container's native field, shown by the plugin; the examples add no Dart or JavaScript text field. Typing `localhost:8791/index.html` and
+    Enter loaded `http://localhost:8791/index.html` in both; focus selected the whole text and showed Cancel. Back and a redirect were not tried.
+  - Check list (rule 14): one tag per check in CollectionViewClassifyMenu's `CylTagListView` (Flutter: `cylCheckListConfiguration` in `example/lib/main.dart`,
+    `sizesToContent`; React Native: `example/src/checkList.ts`, sized by `onContentHeightChange`): title, `image` (the app's drawables `cyl_check_passed` and
+    `cyl_check_failed`, drawn for these examples), `subtitle` for the long press (`longPressAction: callout`); the section title has the pass count. Seen: "Self-check: 6 of 6 passed"
+    and, over http, "7 of 7". The list tints the icons, so the colours of the drawables are not shown. A failing check and a long press were not seen.
+  - Pinned (rule 5): the wrappers at CollectionViewClassifyMenu `f12d50b2083d991f71a522db4db16a666ab849fe` (the newest commit on any branch, `feat/api-parity`, read from the
+    local clone and `git ls-remote` on 2026-12-12). Flutter: git `ref` and `path` in `example/pubspec.yaml`. React Native: `portal:` under `example/vendor/`
+    (not committed), fetched by `example/scripts/fetch-classifymenu.sh` from the commit in `example/package.json` (`cylCommits`), with Metro reading its sources, as
+    CYLSearchViewController's React Native example does with CYLTabBarController. Both wrappers name the Android library by its Maven coordinate, which
+    `Example-Android/cyl-search.settings.gradle.kts` replaces with the source build at `cyl.classifymenu.commit` (`e9d73509`); between the two commits only a test
+    file differs in the wrappers and the Android library (`git diff --stat`).
+  - TODO, both: the tab bar root, the Demos tab, the plus button, the second-level page (rules 1 to 4); screenshots in the image repository (rule 8).
 
 TODO (gaps, to be added in CYLSearch as a URL field style, rule 12; then pinned here):
 

@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- [EN] Debug builds only: lets the example load the test server of scripts/origin-test-server.js over http (as Example-Android/app does).
+         [CN] 仅调试版：允许示例通过 http 加载 scripts/origin-test-server.js 的测试服务器（与 Example-Android/app 相同）。 -->
+    <application android:networkSecurityConfig="@xml/cyl_debug_network_security" />
 </manifest>

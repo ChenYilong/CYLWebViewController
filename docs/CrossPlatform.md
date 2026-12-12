@@ -112,8 +112,8 @@ WeChat documentation, which could not be fetched.
 - [x] React Native (Android side): demo page on the emulator, all its checks then (older than the cookie check change)
 - [x] Android: the `cookie` check over http (`http://localhost:8765/index.html` from `scripts/origin-test-server.js`): true
 - [x] HarmonyOS: the `cookie` check over http (`http://localhost:8765/index.html`, the test parameter `url`): true
-- [ ] The `cookie` check over http is not run in the Flutter and React Native examples (the same Android library):
-      their examples load only the bundled page
+- [x] Flutter and React Native (Android side): the `cookie` check over http: true in both (`http://localhost:8791/index.html`, typed into
+      the native address field of the core's container, which both plugins now host; log of 2026-12-13)
 - [x] Android: a sync call from a cross-origin iframe on an allowed page arrives in `onJsPrompt` with the URL of the iframe and is
       refused (log below)
 - [x] HarmonyOS: a sync call from a cross-origin iframe on an allowed page arrives in `onPrompt` with the URL of the iframe and
@@ -211,3 +211,14 @@ WeChat documentation, which could not be fetched.
   - Unit tests: HarmonyOS `node --test` 29 pass; `sync-bridge-js.js --check` passes.
   - Not run: `scriptRules` narrowed with `proxyPermission` empty (the example sets both); a release build ignoring the
     parameters; a phone; the Android runs again with the changed probe page; the Flutter and React Native examples over http.
+- 2026-12-13, Flutter and React Native (Android side): both plugins host the core's container (`CYLWebViewContainer`) instead of the bare
+  `CYLWebView`; details in [Lifecycle.md](Lifecycle.md) (log of 2026-12-13) and [Examples.md](Examples.md).
+  - Builds: `flutter build apk --debug`; `./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64` (React Native example, Metro on port 8089).
+    Unit tests: Flutter 17, React Native 11 and `tsc` clean.
+  - Emulator (`emulator-5558`, API 37; `scripts/origin-test-server.js 8791`). The bundled page, Flutter:
+    `report {globals: true, syncCall: true, ajaxHookOff: true, call: true, failure: true, event: true}`, and `textInput: true` after typing into the page's input;
+    React Native: `report {"globals":true,"syncCall":true,"ajaxHookOff":true,"failure":true,"call":true,"event":true}`, and `"textInput":true` the same way.
+    `http://localhost:8791/index.html`: `cookie` true and the six other checks true in both.
+  - The debug APK of the Flutter example (144 MB) needed `pm trim-caches` on the emulator before it installed (`INSTALL_FAILED_INSUFFICIENT_STORAGE` with 559 MB free);
+    both examples were uninstalled after the run.
+  - Not run: the origin limit in these two examples; a release build; a phone; anything on iOS.

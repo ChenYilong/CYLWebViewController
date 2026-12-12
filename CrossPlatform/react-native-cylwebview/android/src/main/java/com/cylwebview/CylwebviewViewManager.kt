@@ -30,6 +30,16 @@ class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewVie
     view?.applyModuleMethods((0 until (value?.size() ?: 0)).map { value?.getString(it).orEmpty() })
   }
 
+  @ReactProp(name = "addressBarVisible", defaultBoolean = true)
+  override fun setAddressBarVisible(view: CylwebviewView?, value: Boolean) {
+    view?.applyAddressBarVisible(value)
+  }
+
+  @ReactProp(name = "refreshEnabled", defaultBoolean = true)
+  override fun setRefreshEnabled(view: CylwebviewView?, value: Boolean) {
+    view?.applyRefreshEnabled(value)
+  }
+
   // [EN] The page loads after all props of the update are applied. [CN] 页面在本次更新的全部属性应用之后加载。
   override fun onAfterUpdateTransaction(view: CylwebviewView) {
     super.onAfterUpdateTransaction(view)
@@ -56,6 +66,8 @@ class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewVie
   override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> = mutableMapOf(
     "topBridgeMessage" to mapOf("registrationName" to "onBridgeMessage"),
     "topBridgeReady" to mapOf("registrationName" to "onBridgeReady"),
+    "topAddressChange" to mapOf("registrationName" to "onAddressChange"),
+    "topLoadStateChange" to mapOf("registrationName" to "onLoadStateChange"),
   )
 
   companion object {

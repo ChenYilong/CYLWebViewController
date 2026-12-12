@@ -8,6 +8,7 @@
     "build:android": "react-native build-android --extra-params \"--no-daemon --console=plain -PreactNativeArchitectures=arm64-v8a\""
   },
   "dependencies": {
+    "cyl-collection-view-classify-menu-react-native": "portal:./vendor/CollectionViewClassifyMenu/react-native/react-native-cyl-tag-list",
     "react": "19.3.0",
     "react-native": "0.88.0",
     "react-native-safe-area-context": "^5.11.1"
@@ -24,6 +25,9 @@
     "@types/react": "^19.2.0",
     "react-native-builder-bob": "^0.44.1",
     "react-native-monorepo-config": "^0.4.0"
+  },
+  "cylCommits": {
+    "CollectionViewClassifyMenu": "f12d50b2083d991f71a522db4db16a666ab849fe"
   },
   "engines": {
     "node": ">= 22.11.0"

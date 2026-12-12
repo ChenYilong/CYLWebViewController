@@ -13,7 +13,7 @@ engine of the native core, so the pages written for the iOS library run unchange
 
 | | |
 |:---|:---|
-| Android | **[EN]** Written; not built and not run on a device yet (see "Verified"). **[CN]** 已编写；尚未构建，尚未在设备上运行（见「已验证」）。 |
+| Android | **[EN]** Built and run on an emulator (see "Verified"). **[CN]** 已构建并在模拟器上运行（见「已验证」）。 |
 | iOS | **[EN]** TODO, the Mac session's, after the iOS rename: `ios/README.md`. `CYLWebView` throws on iOS. **[CN]** TODO，由 Mac 会话在 iOS 重命名后完成，见 `ios/README.md`；`CYLWebView` 在 iOS 上抛出错误。 |
 | npm | **[EN]** Not publishable yet: the Android core is not on Maven, so `android/build.gradle` compiles its sources from `Example-Android/cylwebview` of this repository (or `-PcylAndroidRoot=<path to Example-Android>`) and fails with a message when they are missing. **[CN]** 尚不能发布：Android 核心未发布到 Maven，`android/build.gradle` 从本仓库的 `Example-Android/cylwebview` 编译其源码（或用 `-PcylAndroidRoot` 指定），找不到时报错。 |
 
@@ -49,14 +49,28 @@ function Page() {
 | `moduleRegister` | **[EN]** The JavaScript modules: `registerModule(name, methods, methodInvokeMapper?)`. Register before the component renders. **[CN]** JavaScript 模块；须在组件渲染前注册。 |
 | `onMessage` | **[EN]** Every call forwarded to JavaScript, `{module, method, data, callbackId}`. **[CN]** 每一次转发到 JavaScript 的调用。 |
 | `onBridgeReady` | **[EN]** The first message of a page arrived; once per page. **[CN]** 收到页面的第一条消息；每个页面一次。 |
+| `addressBarVisible`, `refreshEnabled` | **[EN]** Switches of the core's container the component shows (below); both default true. **[CN]** 组件所展示的核心容器的开关（见下）；默认均为 true。 |
+| `onAddressChange` | **[EN]** The address the native field shows changed (`string`, or null). **[CN]** 原生地址栏显示的地址发生变化（`string` 或 null）。 |
+| `onLoadStateChange` | **[EN]** Every step of a load: `{state: 'started' \| 'progress' \| 'finished' \| 'failed', url, progress, description}` (`CYLWebViewLoadState`); `finished` also follows `failed`. **[CN]** 加载的每一步（`CYLWebViewLoadState`）；`failed` 之后也会有 `finished`。 |
 | `ref`: `loadUrl(url)`, `dispatchEvent(eventName, data?)`, `respond(callbackId, data?)` | **[EN]** Commands; the event reaches `window.CYLJSBridge.on(eventName, callback)`; `respond` answers a call seen in `onMessage` (a module method answers through its `responseCallback` instead). **[CN]** 命令；事件到达 `window.CYLJSBridge.on`；`respond` 应答 `onMessage` 中看到的调用（模块方法则通过 `responseCallback` 应答）。 |
 
-**[EN]** The native component (`src/CylwebviewViewNativeComponent.ts`, name `CylwebviewView`) has the props `source` and
-`moduleMethods`, the events `onBridgeMessage` and `onBridgeReady`, and the commands `loadUrl`, `dispatchEvent` and
+**[EN]** On Android the component shows the container of the core (`CYLWebViewContainer`): above the page the native address
+field (CYLSearch's `CYLSearchBarView`: URL keyboard, Go loads the text, a text without a scheme gets one, the text follows
+the page), over the page the progress HUD and, after a failed load, the error page with Retry; a pull at the top reloads.
+`addressBarVisible={false}` and `refreshEnabled={false}` switch the field and the pull off; the HUD and the error page have
+no switch.
+
+**[CN]** 在 Android 上组件展示核心的容器（`CYLWebViewContainer`）：网页上方是原生地址栏（CYLSearch 的 `CYLSearchBarView`：URL 键盘、
+“前往”加载输入的文本、没有协议的文本自动补上、文本跟随页面），网页之上是进度 HUD，加载失败后是带“重试”的错误页；在顶部下拉会重新加载。
+`addressBarVisible={false}` 与 `refreshEnabled={false}` 关闭地址栏与下拉；HUD 与错误页没有开关。
+
+**[EN]** The native component (`src/CylwebviewViewNativeComponent.ts`, name `CylwebviewView`) has the props `source`,
+`moduleMethods`, `addressBarVisible` and `refreshEnabled`, the events `onBridgeMessage`, `onBridgeReady`, `onAddressChange`
+and `onLoadStateChange`, and the commands `loadUrl`, `dispatchEvent` and
 `respond(callbackId, data)`; `CYLWebView` wraps it.
 
-**[CN]** 原生组件（`src/CylwebviewViewNativeComponent.ts`，名称 `CylwebviewView`）有属性 `source`、`moduleMethods`，事件
-`onBridgeMessage`、`onBridgeReady`，命令 `loadUrl`、`dispatchEvent`、`respond(callbackId, data)`；`CYLWebView` 是它的封装。
+**[CN]** 原生组件（`src/CylwebviewViewNativeComponent.ts`，名称 `CylwebviewView`）有属性 `source`、`moduleMethods`、
+`addressBarVisible`、`refreshEnabled`，事件 `onBridgeMessage`、`onBridgeReady`、`onAddressChange`、`onLoadStateChange`，命令 `loadUrl`、`dispatchEvent`、`respond(callbackId, data)`；`CYLWebView` 是它的封装。
 
 ## How a call travels / 调用的路径
 
@@ -101,11 +115,20 @@ method both have, the native one runs.
 ## Limits / 限制
 
 - **[EN]** Sync calls: native modules only (`WebChromeClient.onJsPrompt`, above). **[CN]** 同步调用仅限原生模块（见上）。
+- **[EN]** The Android view `CylwebviewView` is a `FrameLayout` that holds the container (until 2026-12-13 it was a subclass
+  of the core's `CYLWebView`); its web view is `CylwebviewView.webView`, and `CYLWebViewHost.onWebViewCreated` gets it as
+  before. The app's Android build must provide CYLSearchViewController (the core's dependency), as the example does
+  (`example/android/settings.gradle`). The page lifecycle of the container has no JavaScript API.
+  **[CN]** Android 视图 `CylwebviewView` 是承载容器的 `FrameLayout`（2026-12-13 之前是核心 `CYLWebView` 的子类）；其 WebView 为
+  `CylwebviewView.webView`，`CYLWebViewHost.onWebViewCreated` 照旧得到它。App 的 Android 构建须提供 CYLSearchViewController（核心的依赖），
+  做法见示例（`example/android/settings.gradle`）。容器的页面生命周期没有 JavaScript API。
 - **[EN]** `callbackId` in `onMessage` is a token of the native side (`rn_1`, …), not the page's id: the core's
   `CYLJSBridgeMethod` gets a callback, not the id. **[CN]** `onMessage` 中的 `callbackId` 是原生端的令牌，而不是页面的 id：核心的
   `CYLJSBridgeMethod` 得到的是回调而不是 id。
 - **[EN]** Data is a JSON object or null; an answer or event data of another type reaches the page as null (the core's
   `CYLJSBridgeResponseCallback` takes `JSONObject?`). **[CN]** 数据为 JSON 对象或 null；其他类型的应答或事件数据到达页面时为 null。
+- **[EN]** `onAddressChange` can fire twice with the same address for one navigation (the start of the load and its commit); it is not
+  deduplicated. **[CN]** 一次导航中 `onAddressChange` 可能以同一地址触发两次（开始加载与导航提交）；未做去重。
 - **[EN]** `onBridgeReady` fires once per page (`CYLJSBridgeEngine.bridgeReadyCallback`), as on every platform of this
   library. **[CN]** `onBridgeReady` 每个页面触发一次，本库各平台一致。
 - **[EN]** The `methodInvokeMapper` of a JavaScript module reaches JavaScript modules only. **[CN]** JavaScript 模块的
@@ -128,23 +151,34 @@ method both have, the native one runs.
 
 **[EN]** `example/` loads the shared demo page `Example-Shared/web/index.html` and implements its `demo` module:
 `echo`, `sendEvent` and `report` in `example/src/App.tsx`, `deviceInfo` (called with `syncCall`) in
-`example/android/app/src/main/java/cylwebview/example/MainApplication.kt`. From this folder: `yarn`, then
-`yarn example android`.
+`example/android/app/src/main/java/cylwebview/example/MainApplication.kt`. The self-check results are shown as a tag list of
+CollectionViewClassifyMenu's React Native package (`example/src/checkList.ts`), taken by commit: `"portal:"` under
+`example/vendor/`, which `sh example/scripts/fetch-classifymenu.sh` checks out (the commit is `cylCommits` in
+`example/package.json`). From this folder: `sh example/scripts/fetch-classifymenu.sh`, `yarn`, then `yarn example android`.
 
 **[CN]** `example/` 加载共用演示页面 `Example-Shared/web/index.html` 并实现其 `demo` 模块：`echo`、`sendEvent`、`report` 在
-`example/src/App.tsx`，`deviceInfo`（以 `syncCall` 调用）在 `MainApplication.kt`。在本目录执行 `yarn`，再执行 `yarn example android`。
+`example/src/App.tsx`，`deviceInfo`（以 `syncCall` 调用）在 `MainApplication.kt`。自检结果用 CollectionViewClassifyMenu 的 React Native 包
+显示为标签列表（`example/src/checkList.ts`），按提交依赖：`example/vendor/` 下的 `"portal:"`，由 `sh example/scripts/fetch-classifymenu.sh`
+检出（提交写在 `example/package.json` 的 `cylCommits` 中）。在本目录依次执行 `sh example/scripts/fetch-classifymenu.sh`、`yarn`、`yarn example android`。
 
 ## Verified / 已验证
 
 **[EN]** Run on Windows, 2026-12-12: `npm test` (`node --test --experimental-strip-types`, 7 tests pass);
 `tsc` 6.0.3 on `src` and `example/src` against React Native 0.88.0 types (no errors); React Native codegen on the
 component spec (the Kotlin view manager is written against the generated interface); `node scripts/sync-bridge-js.js --check`.
-Not run: `yarn` install, Gradle, the Kotlin compiler, the example on a device or emulator. The Kotlin code, both
-`build.gradle` files and the demo page inside the example are therefore unverified.
+Not run then: `yarn` install, Gradle, the Kotlin compiler, the example on a device or emulator.
+2026-12-13: `npm test` (11 tests pass), `yarn tsc` (no errors), `yarn` install,
+`./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64` (build successful), and the example on an emulator (API 37,
+Metro on port 8089): every check of the demo page true, also over http with `cookie`; the address field, the HUD, the error
+page and pull to refresh were seen (`docs/Lifecycle.md`, log of 2026-12-13). Not run: `addressBarVisible` and `refreshEnabled`
+set to false; a release build; a phone.
 
 **[CN]** 2026-12-12 在 Windows 上运行：`npm test`（7 个测试通过）；`tsc` 6.0.3 检查 `src` 与 `example/src`（React Native 0.88.0 类型，无错误）；
 对组件规范运行 React Native codegen（Kotlin 视图管理器按生成的接口编写）；`node scripts/sync-bridge-js.js --check`。
-未运行：`yarn` 安装、Gradle、Kotlin 编译、在设备或模拟器上运行示例。因此 Kotlin 代码、两个 `build.gradle` 与示例中的演示页面均未验证。
+当时未运行：`yarn` 安装、Gradle、Kotlin 编译、在设备或模拟器上运行示例。
+2026-12-13：`npm test`（11 个测试通过）、`yarn tsc`（无错误）、`yarn` 安装、`./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64`（构建成功），
+并在模拟器（API 37，Metro 端口 8089）上运行示例：演示页面各项检查均为 true，经 http 加载时含 `cookie`；地址栏、HUD、错误页与下拉刷新均已看到
+（`docs/Lifecycle.md` 2026-12-13 的记录）。未运行：把 `addressBarVisible`、`refreshEnabled` 设为 false；发布版构建；真机。
 
 ## License
 
