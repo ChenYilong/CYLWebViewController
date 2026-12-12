@@ -2,10 +2,10 @@
   "modelVersion": "6.0.1",
   "description": "CYLWebViewController for HarmonyOS: the cylwebview library and its example.",
   "dependencies": {},
-  "cylSearchViewControllerCommit": "cd867e1d4cdf0ac43cdabd699a0117b9c3e6dcdb",
+  "cylSearchViewControllerCommit": "5c071776976f87d02a1ef11460892136c53069c8",
   "cylTabBarControllerCommit": "b10d47028f4a5e19f3ba60a362534cfe3fa86a4b",
   "cylTableViewPlaceHolderCommit": "5a3224d1d1c7b64ef69945d0d09a1d055668334f",
-  "collectionViewClassifyMenuCommit": "da21687617f3f5cd7b0156d9941638c9a8abe52f",
+  "collectionViewClassifyMenuCommit": "fa6a034a17dec2ad6fb43a12e964dd88f3a0e8d4",
   "overrides": {
     "@ohos/lottie": "2.0.38",
     "@ohos/rive": "1.0.4"
