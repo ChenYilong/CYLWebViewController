@@ -153,6 +153,23 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         withExtendedLifetime(holder) {}
     }
 
+    // MARK: - Review of PR 1: a sync call that cannot be done is answered (WebKit raises on a dropped handler)
+
+    func testSyncCallThatCannotBeDoneAnswersNull() {
+        let webView = makeWebView()
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        defer { withExtendedLifetime(engine) {} }
+        loadHTML("<html><body>sync</body></html>", baseURL: "https://example.com/", in: webView, waiter: waiter)
+        // [EN] An unknown module, and a method that never answers (`cookie.setCookie`): both must get null, and the app
+        //      must not raise "Completion handler … was not called".
+        // [CN] 未知模块，以及从不应答的方法（`cookie.setCookie`）：都必须得到 null，App 不能抛出
+        //      "Completion handler … was not called"。
+        let unknown = evaluate("String(window.CYLJSBridge.syncCall('nope', 'x', {}))", in: webView) as? String
+        XCTAssertEqual(unknown, "null")
+        let silent = evaluate("String(window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylSync=1; max-age=0' }))", in: webView) as? String
+        XCTAssertEqual(silent, "null")
+    }
+
     // MARK: - Issue #78: reused web view goes back to a blank page
 
     func testIssue78ReusedWebViewHasNoPlaceholderInBackList() {

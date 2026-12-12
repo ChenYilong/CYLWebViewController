@@ -108,6 +108,9 @@ final class CYLSpyURLProtocol: URLProtocol {
 final class CYLLocalHTTPServer {
     private(set) var port: UInt16 = 0
     private var listenSocket: Int32 = -1
+    // [EN] Signalled when the accept loop has ended, so `stop()` can wait for it before the descriptor is freed.
+    // [CN] accept 循环结束时发出信号，`stop()` 在释放描述符前等待它。
+    private let acceptLoopEnded = DispatchSemaphore(value: 0)
     private let lock = NSLock()
     private var recorded: [String] = []
 
@@ -133,6 +136,7 @@ final class CYLLocalHTTPServer {
         }
         guard bound == 0, listen(listenSocket, 16) == 0 else {
             close(listenSocket)
+            listenSocket = -1
             return false
         }
         var length = socklen_t(MemoryLayout<sockaddr_in>.size)
@@ -141,7 +145,9 @@ final class CYLLocalHTTPServer {
         }
         port = UInt16(bigEndian: address.sin_port)
         let listening = listenSocket
+        let loopEnded = acceptLoopEnded
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            defer { loopEnded.signal() }
             while true {
                 let client = accept(listening, nil, nil)
                 if client < 0 { break }
@@ -156,8 +162,18 @@ final class CYLLocalHTTPServer {
         return true
     }
 
+    /// [EN] `close` alone does not reliably wake a thread blocked in `accept` on Darwin, and the next test's server
+    ///      usually gets the same descriptor number: the old loop then took its connections and closed them without an
+    ///      answer, so a page "did not load". `shutdown` wakes the loop, and the descriptor is closed only after the
+    ///      loop has ended.
+    /// [CN] 在 Darwin 上只调用 `close` 不能可靠地唤醒阻塞在 `accept` 中的线程，而下一个测试的服务通常拿到相同的描述符
+    ///      编号：旧循环会抢走它的连接并直接关闭，页面因此“无法加载”。`shutdown` 唤醒循环，循环结束后才关闭描述符。
     func stop() {
+        guard listenSocket >= 0 else { return }
+        shutdown(listenSocket, SHUT_RDWR)
+        _ = acceptLoopEnded.wait(timeout: .now() + 5)
         close(listenSocket)
+        listenSocket = -1
     }
 
     private func serve(_ client: Int32) {

@@ -97,7 +97,11 @@ extension WKWebView {
             return true
         }
 
-        if let frame = frame, !engine.isFrameAllowed(frame) {
+        // [EN] A call without a frame (the overload without `initiatedBy`) passes only when the rules hold "*", as
+        //      `isFrameAllowed` documents; skipping the check for a nil frame let it bypass narrowed rules.
+        // [CN] 没有 frame 的调用（不带 `initiatedBy` 的重载）只有在规则含 "*" 时才放行，与 `isFrameAllowed` 的说明一致；
+        //      frame 为 nil 时跳过检查会绕过收窄后的规则。
+        if !engine.isFrameAllowed(frame) {
             NSLog("CYLJSBridge Warning: a sync call from a frame outside allowedOriginRules was refused")
             reply.answer(nil)
             return true

@@ -145,7 +145,7 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
      func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
          // [EN] Handle the synchronous call coming from CYLJSBridge
          // [CN] 处理来自 CYLJSBridge 的同步调用
-         if webView.cylHandleSyncCall(withPrompt: prompt, defaultText: defaultText, completionHandler: completionHandler) {
+         if webView.cylHandleSyncCall(withPrompt: prompt, defaultText: defaultText, initiatedBy: frame, completionHandler: completionHandler) {
              return
          }
      }
