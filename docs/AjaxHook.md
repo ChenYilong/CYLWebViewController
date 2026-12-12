@@ -138,8 +138,8 @@ page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` (the simulator, a loca
 iOS tests / iOS 测试: `CYLJSBridgeXMLHttpRequestOriginTests` (the rules) and four cases of
 `CYLWebViewControllerAjaxHookModeTests` (the page on one local server, another origin on a second one at another
 port: cookies and CORS, a credentialed request that the server allows, preflight allowed and refused,
-`Authorization` kept for the same origin and dropped on a redirect to another, `arraybuffer` / `blob`). Swift is not compiled in the
-Linux session that wrote them; CI runs them.
+`Authorization` kept for the same origin and dropped on a redirect to another, `arraybuffer` / `blob`). Written in a
+Linux session without Swift; all pass on CI (iOS unit tests, SwiftPM build and demo build green at `10d7769`, 2026-12-12).
 
 ## Android: the native `ajax` module / Android：原生 `ajax` 模块
 
@@ -234,9 +234,9 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
   **[CN]** Android 原生模块的限制（未实现）：`responseType` 为 `document` 时仍得到文本；没有上传进度；`HttpURLConnection` 不支持
   HTTP/2；iframe 内的请求经顶层页面转发应答（`ajaxType`），两个平台都没有针对它的测试。
 - [x] **[EN]** iOS `.ajaxHook` mode follows the PR 4 review fixes (origins, `withCredentials`, binary answers) and
-  both platforms send a CORS preflight (task 25, "Origin rules" above). Still open: the iOS run on CI.
+  both platforms send a CORS preflight (task 25, "Origin rules" above). iOS and Android CI green at `10d7769`.
   **[CN]** iOS `.ajaxHook` 模式已跟进 PR 4 评审修复（源规则、`withCredentials`、二进制应答），两个平台都发送 CORS 预检
-  （任务 25，见上文"源规则"）。仍待完成：iOS 在 CI 上的运行结果。
+  （任务 25，见上文"源规则"）。iOS 与 Android 的 CI 在 `10d7769` 上均已通过。
 - [ ] **[EN]** HarmonyOS: no native `ajax` module; verdict: not written in this task (the owner asked for Android), the
   ArkTS port would follow the Kotlin one file by file (`CYLJSBridgeXMLHttpRequest.kt`, `CYLJSBridgeAjaxBodyHelper.kt`).
   Mini Program: n/a, a `web-view` component runs no injected script. Flutter and React Native on iOS: their iOS sides
