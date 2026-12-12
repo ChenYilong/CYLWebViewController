@@ -7,9 +7,12 @@
  *      Pages: /index.html (the shared demo page), /probe.html?name=x (reports whether the bridge is there and what a
  *      raw sync call returns; where the native object is there it also posts a raw message to demo.report, which the
  *      app logs as "report {"rawPost":name}" when it arrives), /frame.html (a probe, and a probe from the other origin
- *      in an iframe).
+ *      in an iframe), /slow.html (answers after 4 seconds: the loading state), /tall.html (taller than the screen:
+ *      pull to refresh only at the top). Every request is printed ("REQUEST GET /path"): a reload shows as a second line.
  * [CN] 测试服务器，用于本地页面做不了的检查：cookie（仅 http）与桥的来源限制。
  *      "localhost" 与 "127.0.0.1" 是同一进程提供的两个来源，无需第二台机器。
+ *      /slow.html 4 秒后才应答（加载状态），/tall.html 比屏幕高（只在顶部才能下拉刷新）；每个请求都会打印
+ *      （"REQUEST GET /path"），刷新表现为第二行。
  */
 'use strict';
 const http = require('http');
@@ -43,6 +46,7 @@ const page = (body) => '<!doctype html><meta charset="utf-8"><meta name="viewpor
 http.createServer((request, response) => {
   const url = new URL(request.url, 'http://' + request.headers.host);
   const other = (request.headers.host.startsWith('localhost') ? '127.0.0.1' : 'localhost') + ':' + port;
+  if (url.pathname !== '/log') console.log('REQUEST ' + request.method + ' ' + url.pathname);
   if (url.pathname === '/log') {
     console.log('RESULT ' + decodeURIComponent(url.search.slice(1)));
     response.end('ok');
@@ -55,6 +59,12 @@ http.createServer((request, response) => {
   } else if (url.pathname === '/frame.html') {
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
     response.end(page('<script>' + probeScript + '</script><iframe style="width:100%;height:200px" src="http://' + other + '/probe.html?name=iframe"></iframe>'));
+  } else if (url.pathname === '/slow.html') {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    setTimeout(() => response.end(page('slow page, answered after 4 seconds')), 4000);
+  } else if (url.pathname === '/tall.html') {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    response.end(page('top of the tall page<div style="height:3000px"></div>bottom'));
   } else {
     response.statusCode = 404;
     response.end('not found');

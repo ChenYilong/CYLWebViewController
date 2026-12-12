@@ -38,7 +38,7 @@ The mechanism is copied from `CYLSearchViewController/android/merged/settings.gr
 
 | Platform | Root tab bar | Browser + search bar | Demos tag list | Self-check | Evidence |
 |:---|:---|:---|:---|:---|:---|
-| Android (`Example-Android/app`) | TODO | address field only (rules 10, 11; one screen, no tab, no second-level page): on the emulator | TODO | the results as a tag list below the web view (rule 14), not yet behind a plus button: on the emulator | two local screenshots, not yet in the image repository |
+| Android (`Example-Android/app`) | TODO | address field only, now the core's (`CYLWebViewActivity.createAddressBar()`, rules 10, 11, 13; one screen, no tab, no second-level page), with the core's progress HUD, error page and pull to refresh ([Lifecycle.md](Lifecycle.md)): on the emulator | TODO | the results as a tag list below the web view (rule 14), not yet behind a plus button: on the emulator | local screenshots, not yet in the image repository |
 | HarmonyOS (`CrossPlatform/harmonyos-cylwebview/entry`) | TODO | TODO | TODO | exists (plain page) | none yet |
 | Flutter (`CrossPlatform/flutter_cylwebview/example`) | TODO | TODO | TODO | exists (plain page) | none yet |
 | React Native (`CrossPlatform/react-native-cylwebview/example`) | TODO | TODO | TODO | exists (plain page) | none yet |
@@ -108,13 +108,25 @@ Status (2026-12-12): rule written 20 of 20; address field 30 of 50 (the 60 level
     file is evaluated); a release build; the Flutter and React Native examples (they compile the library's sources, which did
     not change); a failing check (the red tag was not seen); a long press on a tag; dark mode; a phone.
 
+- 2026-12-12, Android, rule 13 carried out (tag `lifecycle`; details and results in [Lifecycle.md](Lifecycle.md), log).
+  **[CN]** Android：落实规则 13（标签 `lifecycle`；细节与结果见 Lifecycle.md 的记录）。
+  - The library `Example-Android/cylwebview` now depends on CYLSearchViewController (one `api` line). The address field moved from the
+    example into `CYLWebViewActivity`: `createAddressBar()` (default shown; null hides it), `addressForInput(text)`, `onAddressChanged(url)`
+    and the `CYLSearchBarViewDelegate` methods, all open. `MainActivity` only sets the placeholder text, adds the check list to
+    `contentView` and clears it in `onPageStarted`.
+  - The Flutter and React Native plugins have the same dependency; both examples were built again (`flutter build apk --debug`,
+    `:app:assembleDebug`). Not run on the emulator after this change.
+  - Emulator, the Android example: the bundled page reports the six checks true; typing `localhost:8765/tall.html` and Enter loads it and
+    the field shows `http://localhost:8765/tall.html`; Cancel after typing restores the address.
+
 TODO (gaps, to be added in CYLSearch as a URL field style, rule 12; then pinned here):
 
-- TODO: scheme. `CYLSearchBarView` has no API that turns a text without a scheme into an address; the example does it in
-  `searchBarViewSearchButtonClicked`.
-- TODO: select all on focus. `CYLSearchBarView` has no property for it; the example sets it on the public `textField`.
+- TODO: scheme. `CYLSearchBarView` has no API that turns a text without a scheme into an address; the core does it in
+  `CYLWebViewActivity.addressForInput`.
+- TODO: select all on focus. `CYLSearchBarView` has no property for it; the core sets it on the public `textField`.
 - TODO: loading state. `CYLSearchBarView` has no loading state (no progress or activity indicator in the field, no stop / reload
-  button that follows it). Left out of the example.
+  button that follows it). The progress is shown by CYLTableViewPlaceHolder's HUD over the page ([Lifecycle.md](Lifecycle.md)); there is
+  no way to stop a load.
 - TODO: one URL preset. The keyboard, capitalisation, correction and Go are four separate properties that take Android
   constants; a URL field style would set them together.
 - TODO: Android: the tab bar, the Demos tab, the second-level page, the plus button (rules 1 to 4); screenshots in the image

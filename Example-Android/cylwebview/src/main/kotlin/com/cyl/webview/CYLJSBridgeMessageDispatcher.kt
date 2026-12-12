@@ -31,9 +31,28 @@ class CYLJSBridgeMessageDispatcher(
     var onFirstMessage: (() -> Unit)? = null
     private var receivedMessage = false
 
+    // [EN] Stands for the page whose calls are being answered; a callback keeps the one of the page that made the call.
+    // [CN] 代表当前正在应答其调用的页面；每个回调持有发起调用的那个页面的标记。
+    @Volatile
+    private var pageToken = Any()
+
     /** [EN] A new page starts to load: its first message makes the bridge ready again. [CN] 新页面开始加载：它的第一条消息会再次触发桥就绪。 */
     fun pageStarted() {
         receivedMessage = false
+    }
+
+    /**
+     * [EN] Releases what is kept for the page that goes away (navigation, reload, the web view's destruction): the
+     *      callbacks of its calls that are not answered yet. An answer a module gives later is dropped; it would
+     *      otherwise be evaluated in the next page, where the same callback id can belong to another call. The dispatcher
+     *      does not call this itself: the owner of the page's lifecycle does (CYLWebViewActivity, through
+     *      CYLDeallocBlockExecutor; docs/Lifecycle.md).
+     * [CN] 释放为即将离开的页面（导航、刷新、WebView 销毁）保留的内容：其尚未应答的调用回调。模块之后给出的应答会被丢弃；
+     *      否则它会在下一个页面中执行，而同一个回调 id 在那里可能属于另一次调用。分发器自身不调用本方法：由页面生命周期的
+     *      持有者调用（CYLWebViewActivity，经由 CYLDeallocBlockExecutor；见 docs/Lifecycle.md）。
+     */
+    fun releasePageCallbacks() {
+        pageToken = Any()
     }
 
     /** [EN] A message the page posted, as JSON text. [CN] 页面发来的消息（JSON 文本）。 */
@@ -48,8 +67,10 @@ class CYLJSBridgeMessageDispatcher(
             onFirstMessage?.invoke()
         }
         val callbackId = message.optString("callbackId", "").takeIf { it.isNotEmpty() && !message.isNull("callbackId") }
+        val token = pageToken
         val callback = callbackId?.let { id ->
             CYLJSBridgeResponseCallback { responseData ->
+                if (token !== pageToken) return@CYLJSBridgeResponseCallback
                 val response = JSONObject()
                 response.put("messageType", "callback")
                 response.put("callbackId", id)

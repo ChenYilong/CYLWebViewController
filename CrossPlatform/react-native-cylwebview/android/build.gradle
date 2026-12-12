@@ -57,5 +57,13 @@ dependencies {
   implementation "com.facebook.react:react-android"
   // [EN] The versions of Example-Android/gradle/libs.versions.toml. [CN] 版本与 Example-Android/gradle/libs.versions.toml 相同。
   api "androidx.webkit:webkit:1.12.1"
+  // [EN] The core's one dependency on the CYL libraries (docs/instructions/lifecycle.md, rule 6; examples.md, rule 13), as in
+  //      Example-Android/cylwebview: CYLSearchViewController, and through it CYLTableViewPlaceHolder and CYLDeallocBlockExecutor.
+  //      The app's settings file builds it from the pinned commit and replaces this coordinate (example/android/settings.gradle
+  //      applies Example-Android/cyl-search.settings.gradle.kts); the version is not read.
+  // [CN] 核心对 CYL 各库唯一的依赖（docs/instructions/lifecycle.md 规则 6；examples.md 规则 13），与 Example-Android/cylwebview 相同：
+  //      CYLSearchViewController，并经由它得到 CYLTableViewPlaceHolder 与 CYLDeallocBlockExecutor。App 的 settings 文件按固定提交
+  //      从源码构建并替换该坐标（example/android/settings.gradle 应用 Example-Android/cyl-search.settings.gradle.kts）；版本号不会被读取。
+  api "io.github.chenyilong:cyl-search-view-controller:pinned"
   implementation "androidx.appcompat:appcompat:1.7.0"
 }
