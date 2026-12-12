@@ -28,6 +28,12 @@ jobs:
         run: node scripts/sync-bridge-js.js --check
       - name: The committed bundles are what TS/src builds
         run: bash scripts/ts-bundle-check.sh
+      # [EN] Needs TS/node_modules (typescript), installed by the step above.
+      # [CN] 需要上一步安装的 TS/node_modules（typescript）。
+      - name: Ajax hook, the unit tests of cyl-ajax-hook on the merged engine
+        run: node TS/test/ajax-hook-engine.test.js
+      - name: Ajax hook, the bridge hook
+        run: node --test TS/test/ajax-hook-bridge.test.js
       - name: Conformance of the wire protocol
         run: node --test CrossPlatform/bridge-js/test/conformance.test.js
       - name: HarmonyOS dispatcher and origin rules

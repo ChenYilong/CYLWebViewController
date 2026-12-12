@@ -10,4 +10,5 @@
 | [FAQ.md](FAQ.md) | Answers to upstream questions | 上游问题解答 |
 | [Enhancements.md](Enhancements.md) | Items from the owner's WKWebView notes: status and what was done | 负责人 WKWebView 笔记中的条目：状态与处理 |
 | [Lifecycle.md](Lifecycle.md) | Page load lifecycle: visuals from cylplaceholder through CYLSearch, lifecycles through CYLDealloc, status | 网页加载生命周期：经 CYLSearch 使用 cylplaceholder 的视觉展示、经 CYLDealloc 管理生命周期、状态 |
+| [AjaxHook.md](AjaxHook.md) | The Ajax hook engine: cyl-ajax-hook (ajax-hook 3.1.0) merged, case table, what it means per platform | Ajax hook 引擎：合并 cyl-ajax-hook（ajax-hook 3.1.0）、场景表、对各平台的影响 |
 | [Examples.md](Examples.md) | One example design for every platform, dependency matrix, status | 所有平台的统一示例设计、依赖矩阵与状态 |

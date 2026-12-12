@@ -1089,6 +1089,626 @@
   }());
 
   /// <reference path="../../types/index.d.ts" />
+  // ===========================================================================
+  // [EN] Part 1: the hook engine. It is the code of the folder `cyl-ajax-hook` (`src/xhr-hook.js`, `src/xhr-proxy.js`,
+  //      `src/version.js`): ajax-hook 3.1.0 by wendux (https://github.com/wendux/Ajax-hook, MIT) with its open issues and
+  //      pull requests applied. Kept as the folder has it, with no bridge code inside, so that the folder's own
+  //      `test/unit.js` runs against this file (`node TS/test/ajax-hook-engine.test.js`). A change of the folder is
+  //      brought over here; the bridge code is in part 2. The only differences from the folder: three `: any`
+  //      annotations the TypeScript build needs.
+  // [CN] 第一部分：hook 引擎。即 `cyl-ajax-hook` 文件夹的代码（`src/xhr-hook.js`、`src/xhr-proxy.js`、`src/version.js`）：
+  //      wendux 的 ajax-hook 3.1.0（https://github.com/wendux/Ajax-hook，MIT），并应用了其未关闭的 issue 与 PR。
+  //      保持与文件夹一致，内部不含桥接代码，因此文件夹自带的 `test/unit.js` 可直接对本文件运行
+  //      （`node TS/test/ajax-hook-engine.test.js`）。文件夹有改动时同步到这里；桥接代码在第二部分。
+  //      与文件夹的唯一差异：TypeScript 构建所需的三处 `: any` 标注。
+  // ===========================================================================
+  // ---- cyl-ajax-hook/src/version.js
+  // Keep in sync with "version" in package.json (checked by test/unit.js).
+  var version = '3.1.0';
+  // ---- cyl-ajax-hook/src/xhr-hook.js
+  var events = ['load', 'loadend', 'timeout', 'error', 'readystatechange', 'abort'];
+  var OriginXhr = '__origin_xhr';
+  // Standard attributes of XMLHttpRequest. `for...in` does not list them when the
+  // page has already wrapped XMLHttpRequest with non-enumerable accessors
+  // (see #98, #105), so they are checked by name as well.
+  var standardAttrs = [
+      'readyState', 'status', 'statusText', 'response', 'responseText', 'responseType',
+      'responseURL', 'responseXML', 'timeout', 'upload', 'withCredentials',
+      'onloadstart', 'onprogress'
+  ];
+  for (var n = 0; n < events.length; ++n)
+      standardAttrs.push('on' + events[n]);
+  function isEventHandlerName(attr) {
+      return attr.substring(0, 2) === 'on';
+  }
+  function configEvent(event, xhrProxy) {
+      var e = {};
+      for (var attr in event)
+          e[attr] = event[attr];
+      // xhrProxy instead
+      e.target = e.currentTarget = xhrProxy;
+      return e;
+  }
+  function hook(proxy, win) {
+      win = win || window;
+      var originXhr = win.XMLHttpRequest;
+      // `originXhr` is cleared by unHook, the hooked class still needs the real one.
+      var RealXhr = originXhr;
+      var hooking = true;
+      var HookXMLHttpRequest = function () {
+          // We shouldn't hookAjax XMLHttpRequest.prototype because we can't
+          // guarantee that all attributes are on the prototype。
+          // Instead, hooking XMLHttpRequest instance can avoid this problem.
+          var xhr = new RealXhr();
+          var that = this;
+          var defined = Object.create(null);
+          // Generate all callbacks(eg. onload) are enumerable (not undefined).
+          for (var i = 0; i < events.length; ++i) {
+              var key = 'on' + events[i];
+              try {
+                  if (xhr[key] === undefined)
+                      xhr[key] = null;
+              }
+              catch (e) {
+              }
+          }
+          function define(attr) {
+              if (attr === OriginXhr || defined[attr])
+                  return;
+              defined[attr] = true;
+              var type = "";
+              try {
+                  type = typeof xhr[attr]; // May cause exception on some browser
+              }
+              catch (e) {
+              }
+              // Event handlers are told apart by name: when the wrapped object already
+              // holds a callback, `typeof` says "function" for them too (#130).
+              if (type === "function" && !isEventHandlerName(attr)) {
+                  // Methods of the prototype are inherited from the hooked prototype,
+                  // so that a patch put on `XMLHttpRequest.prototype` later (monitoring
+                  // libraries do so) is not shadowed by a copy on the instance.
+                  if (prototypeMethods[attr])
+                      return;
+                  // hookAjax methods of xhr, such as `open`、`send` ...
+                  // Defined, not assigned: an assignment may reach an accessor of the
+                  // native prototype and throw "Illegal invocation" (#130).
+                  Object.defineProperty(that, attr, {
+                      value: hookFunction(attr),
+                      writable: true,
+                      enumerable: true,
+                      configurable: true
+                  });
+              }
+              else {
+                  Object.defineProperty(that, attr, {
+                      get: getterFactory(attr),
+                      set: setterFactory(attr),
+                      enumerable: true,
+                      configurable: true
+                  });
+              }
+          }
+          for (var attr in xhr)
+              define(attr);
+          for (var j = 0; j < standardAttrs.length; ++j) {
+              if (standardAttrs[j] in xhr)
+                  define(standardAttrs[j]);
+          }
+          xhr.getProxy = function () {
+              return that;
+          };
+          // Not enumerable, so that serializing the proxy xhr (eg. axios
+          // `response.request`) does not walk into the origin xhr (#95).
+          Object.defineProperty(this, OriginXhr, { value: xhr, writable: true, configurable: true });
+          Object.defineProperty(this, 'xhr', { value: xhr, writable: true, configurable: true });
+      };
+      // The hooked class gets a prototype of its own. Methods read from
+      // `XMLHttpRequest.prototype` (eg. `XMLHttpRequest.prototype.open`) and applied
+      // to a proxy xhr are forwarded to the origin xhr (#133), and the native
+      // prototype (its `constructor`) is left untouched.
+      var originPrototype = RealXhr.prototype;
+      var hookPrototype = Object.create(originPrototype);
+      var prototypeMethods = Object.create(null);
+      Object.defineProperty(hookPrototype, 'constructor', {
+          value: HookXMLHttpRequest,
+          writable: true,
+          configurable: true
+      });
+      for (var name in originPrototype) {
+          var type = "";
+          try {
+              type = typeof originPrototype[name]; // accessors throw on the prototype
+          }
+          catch (e) {
+          }
+          if (type === "function" && !isEventHandlerName(name)) {
+              prototypeMethods[name] = true;
+              Object.defineProperty(hookPrototype, name, {
+                  value: hookFunction(name),
+                  writable: true,
+                  enumerable: true,
+                  configurable: true
+              });
+          }
+      }
+      HookXMLHttpRequest.prototype = hookPrototype;
+      // `new originXhr() instanceof XMLHttpRequest` stays true while hooking.
+      if (typeof Symbol === 'function' && Symbol.hasInstance) {
+          Object.defineProperty(HookXMLHttpRequest, Symbol.hasInstance, {
+              value: function (obj) {
+                  return obj instanceof RealXhr;
+              },
+              configurable: true
+          });
+      }
+      win.XMLHttpRequest = HookXMLHttpRequest;
+      Object.assign(win.XMLHttpRequest, { UNSENT: 0, OPENED: 1, HEADERS_RECEIVED: 2, LOADING: 3, DONE: 4 });
+      // Generate getter for attributes of xhr
+      function getterFactory(attr) {
+          return function () {
+              var originValue = this[OriginXhr][attr];
+              if (hooking) {
+                  var v = this.hasOwnProperty(attr + "_") ? this[attr + "_"] : originValue;
+                  var attrGetterHook = (proxy[attr] || {})["getter"];
+                  return attrGetterHook && attrGetterHook(v, this) || v;
+              }
+              else {
+                  return originValue;
+              }
+          };
+      }
+      // Generate setter for attributes of xhr; by this we have an opportunity
+      // to hookAjax event callbacks （eg: `onload`） of xhr;
+      function setterFactory(attr) {
+          return function (v) {
+              var xhr = this[OriginXhr];
+              if (hooking) {
+                  var that = this;
+                  var hook = proxy[attr];
+                  // hookAjax  event callbacks such as `onload`、`onreadystatechange`...
+                  if (isEventHandlerName(attr)) {
+                      that[attr + "_"] = v;
+                      xhr[attr] = function (e) {
+                          e = configEvent(e, that);
+                          var ret = proxy[attr] && proxy[attr].call(that, xhr, e);
+                          // The callback may have been reset to null, jQuery does so
+                          // when a request completes (#29, #40).
+                          ret || (typeof v === 'function' && v.call(that, e));
+                      };
+                  }
+                  else {
+                      //If the attribute isn't writable, generate proxy attribute
+                      var attrSetterHook = (hook || {})["setter"];
+                      v = attrSetterHook && attrSetterHook(v, that) || v;
+                      this[attr + "_"] = v;
+                      try {
+                          // Not all attributes of xhr are writable(setter may undefined).
+                          xhr[attr] = v;
+                      }
+                      catch (e) {
+                      }
+                  }
+              }
+              else {
+                  try {
+                      // A request still in flight after unHook may write a readonly
+                      // attribute such as `readyState` (#132).
+                      xhr[attr] = v;
+                  }
+                  catch (e) {
+                  }
+              }
+          };
+      }
+      // Hook methods of xhr.
+      function hookFunction(fun) {
+          return function () {
+              var xhr = this && this[OriginXhr];
+              if (!xhr)
+                  throw new TypeError('Illegal invocation');
+              var args = [].slice.call(arguments);
+              if (proxy[fun] && hooking) {
+                  var ret = proxy[fun].call(this, args, xhr);
+                  // If the proxy return value exists, return it directly,
+                  // otherwise call the function of xhr.
+                  if (ret)
+                      return ret;
+              }
+              return xhr[fun].apply(xhr, args);
+          };
+      }
+      function unHook() {
+          hooking = false;
+          if (win.XMLHttpRequest === HookXMLHttpRequest) {
+              win.XMLHttpRequest = originXhr;
+              originXhr = undefined;
+          }
+      }
+      // Return the real XMLHttpRequest and unHook func
+      return { originXhr: originXhr, unHook: unHook };
+  }
+  // ---- cyl-ajax-hook/src/xhr-proxy.js
+  var eventLoad = events[0], eventLoadEnd = events[1], eventTimeout = events[2], eventError = events[3], eventReadyStateChange = events[4], eventAbort = events[5];
+  var prototype = 'prototype';
+  // Response state kept on the proxy xhr, cleared when the xhr is opened again.
+  var responseAttrs = ['readyState', 'status', 'statusText', 'response', 'responseText'];
+  function proxy(proxy, win) {
+      win = win || window;
+      return proxyAjax(proxy, win);
+  }
+  function trim(str) {
+      return str.replace(/^\s+|\s+$/g, '');
+  }
+  function getEventTarget(xhr) {
+      // A DocumentFragment is an EventTarget which is cheaper than an element.
+      return xhr.watcher || (xhr.watcher = typeof document.createDocumentFragment === 'function' ?
+          document.createDocumentFragment() : document.createElement('a'));
+  }
+  // Listeners added by `addEventListener`, by event type: [{listener, wrapper}]
+  function getListeners(xhr, type) {
+      var all = xhr.listeners || (xhr.listeners = {});
+      return all[type] || (all[type] = []);
+  }
+  function indexOfListener(list, listener) {
+      for (var i = 0; i < list.length; ++i) {
+          if (list[i].listener === listener)
+              return i;
+      }
+      return -1;
+  }
+  function triggerListener(xhr, name) {
+      var xhrProxy = xhr.getProxy();
+      var callback = 'on' + name + '_';
+      var event = configEvent({ type: name }, xhrProxy);
+      typeof xhrProxy[callback] === 'function' && xhrProxy[callback](event);
+      var evt;
+      if (typeof (Event) === 'function') {
+          evt = new Event(name, { bubbles: false });
+      }
+      else {
+          // https://stackoverflow.com/questions/27176983/dispatchevent-not-working-in-ie11
+          evt = document.createEvent('Event');
+          evt.initEvent(name, false, true);
+      }
+      getEventTarget(xhr).dispatchEvent(evt);
+  }
+  function Handler(xhr, arg) {
+      this.xhr = xhr;
+      this.xhrProxy = xhr.getProxy();
+      // The value the hook was called with, `next()` falls back to it (#53).
+      this.arg = arg;
+  }
+  Handler[prototype] = Object.create({
+      resolve: function resolve(response) {
+          var xhrProxy = this.xhrProxy;
+          var xhr = this.xhr;
+          response = response || {};
+          xhrProxy.readyState = 4;
+          xhr.resHeader = response.headers || {};
+          xhrProxy.response = xhrProxy.responseText = response.response;
+          xhrProxy.statusText = response.statusText;
+          xhrProxy.status = response.status;
+          triggerListener(xhr, eventReadyStateChange);
+          triggerListener(xhr, eventLoad);
+          triggerListener(xhr, eventLoadEnd);
+      },
+      reject: function reject(error) {
+          var xhrProxy = this.xhrProxy;
+          var xhr = this.xhr;
+          xhrProxy.readyState = 4;
+          xhrProxy.status = 0;
+          // Same order as the browser: readystatechange(4), then the error event.
+          // Callers which only listen to `onreadystatechange` (eg. SockJS) would
+          // wait forever otherwise (#88, #112, #134).
+          triggerListener(xhr, eventReadyStateChange);
+          triggerListener(xhr, (error && error.type) || eventError);
+          triggerListener(xhr, eventLoadEnd);
+      }
+  });
+  function makeHandler(next) {
+      function sub(xhr, arg) {
+          Handler.call(this, xhr, arg);
+      }
+      sub[prototype] = Object.create(Handler[prototype]);
+      sub[prototype].next = next;
+      return sub;
+  }
+  var RequestHandler = makeHandler(function (rq) {
+      var xhr = this.xhr;
+      rq = rq || xhr.config;
+      // The origin xhr is opened now, its own readyState is valid from here on.
+      delete this.xhrProxy['readyState_'];
+      xhr.open(rq.method, rq.url, rq.async !== false, rq.user, rq.password);
+      // After `open`: the state is OPENED again, so the assignment is also legal
+      // when the xhr is reused or `next` is called a second time (#97).
+      if (rq.withCredentials !== undefined && xhr.withCredentials !== rq.withCredentials) {
+          xhr.withCredentials = rq.withCredentials;
+      }
+      for (var key in rq.headers) {
+          xhr.setRequestHeader(key, rq.headers[key]);
+      }
+      xhr.send(rq.body);
+  });
+  var ResponseHandler = makeHandler(function (response) {
+      this.resolve(response || this.arg);
+  });
+  var ErrorHandler = makeHandler(function (error) {
+      this.reject(error || this.arg);
+  });
+  function proxyAjax(proxy, win) {
+      var onFilter = proxy.onFilter, onRequest = proxy.onRequest, onResponse = proxy.onResponse, onError = proxy.onError;
+      function getResponseData(xhrProxy) {
+          var responseType = xhrProxy.responseType;
+          if (!responseType || responseType === 'text') {
+              return xhrProxy.responseText;
+          }
+          // reference: https://shanabrian.com/web/html-css-js-technics/js-ie10-ie11-xhr-json-string.php
+          // reference: https://github.com/axios/axios/issues/2390
+          // json - W3C standard - xhrProxy.response = JSON object; responseText is unobtainable
+          // For details, see https://github.com/wendux/ajax-hook/issues/117
+          // IE 9, 10 & 11 - only responseText
+          var response = xhrProxy.response;
+          if (responseType === 'json' && !response) {
+              try {
+                  return JSON.parse(xhrProxy.responseText);
+              }
+              catch (e) {
+                  console.warn(e);
+              }
+          }
+          return response;
+      }
+      function handleResponse(xhr, xhrProxy) {
+          var ret = {
+              response: getResponseData(xhrProxy),
+              status: xhrProxy.status,
+              statusText: xhrProxy.statusText,
+              config: xhr.config,
+              headers: xhr.resHeader || xhr.getAllResponseHeaders().split('\r\n').reduce(function (ob, str) {
+                  if (str === "")
+                      return ob;
+                  var m = str.split(":");
+                  ob[m.shift()] = trim(m.join(':'));
+                  return ob;
+              }, {})
+          };
+          var handler = new ResponseHandler(xhr, ret);
+          if (!onResponse || xhr.bypass)
+              return handler.resolve(ret);
+          onResponse(ret, handler);
+      }
+      function onerror(xhr, xhrProxy, error, errorType) {
+          error = { config: xhr.config, error: error, type: errorType };
+          var handler = new ErrorHandler(xhr, error);
+          if (onError && !xhr.bypass) {
+              onError(error, handler);
+          }
+          else {
+              handler.next(error);
+          }
+      }
+      function preventXhrProxyCallback() {
+          return true;
+      }
+      function errorCallback(errorType) {
+          return function (xhr, e) {
+              onerror(xhr, this, e, errorType);
+              return true;
+          };
+      }
+      function stateChangeCallback(xhr, xhrProxy) {
+          if (xhr.readyState === 4 && xhr.status !== 0) {
+              handleResponse(xhr, xhrProxy);
+          }
+          else if (xhr.readyState !== 4) {
+              triggerListener(xhr, eventReadyStateChange);
+          }
+          return true;
+      }
+      // The hooks only see an event of the origin xhr when a callback is set for
+      // it. Callbacks the page did not set are set here, otherwise a network
+      // error, a timeout or an abort would never reach `onError` nor the page
+      // (#33, #88, #112, #134).
+      function watchOriginXhr(xhr, xhrProxy) {
+          var evName = 'on' + eventReadyStateChange;
+          if (!xhr[evName]) {
+              xhr[evName] = function () {
+                  return stateChangeCallback(xhr, xhrProxy);
+              };
+          }
+          var errorEvents = [eventError, eventTimeout, eventAbort];
+          for (var i = 0; i < errorEvents.length; ++i) {
+              (function (errorType) {
+                  if (!xhr['on' + errorType]) {
+                      xhr['on' + errorType] = function (e) {
+                          onerror(xhr, xhrProxy, e, errorType);
+                      };
+                  }
+              })(errorEvents[i]);
+          }
+      }
+      // Whether `onRequest` takes over this request.
+      function intercepted(xhr) {
+          return !!onRequest && !xhr.bypass;
+      }
+      var _a = hook({
+          onload: preventXhrProxyCallback,
+          onloadend: preventXhrProxyCallback,
+          onerror: errorCallback(eventError),
+          ontimeout: errorCallback(eventTimeout),
+          onabort: errorCallback(eventAbort),
+          onreadystatechange: function (xhr) {
+              return stateChangeCallback(xhr, this);
+          },
+          open: function open(args, xhr) {
+              var _this = this;
+              var config = xhr.config = { headers: {} };
+              config.method = args[0];
+              config.url = args[1];
+              config.async = args[2];
+              config.user = args[3];
+              config.password = args[4];
+              // Not enumerable: `config` and `xhr` reference each other, which made
+              // `JSON.stringify(config)` throw (#95, #116).
+              Object.defineProperty(config, 'xhr', {
+                  value: xhr,
+                  writable: true,
+                  enumerable: false,
+                  configurable: true
+              });
+              // The xhr may be opened again, drop the result of the previous request.
+              for (var i = 0; i < responseAttrs.length; ++i) {
+                  delete _this[responseAttrs[i] + '_'];
+              }
+              xhr.resHeader = null;
+              // `onFilter` returning false hands the request back untouched: none of
+              // onRequest, onResponse, onError is called for it (#118).
+              xhr.bypass = !!onFilter && onFilter(config) === false;
+              watchOriginXhr(xhr, _this);
+              // 如果有请求拦截器，则在调用onRequest后再打开链接。因为onRequest最佳调用时机是在send前，
+              // 所以我们在send拦截函数中再手动调用open，因此返回true阻止xhr.open调用。
+              //
+              // 如果没有请求拦截器，则不用阻断xhr.open调用
+              if (intercepted(xhr)) {
+                  // The origin xhr is not opened before `handler.next`, the page
+                  // nevertheless expects OPENED after calling `open`.
+                  _this['readyState_'] = 1;
+                  return true;
+              }
+          },
+          send: function (args, xhr) {
+              var config = xhr.config;
+              if (!config)
+                  return;
+              // Read from the proxy xhr: a value set while the origin xhr could not
+              // take it (not opened yet, or done) is only kept there (#97).
+              config.withCredentials = this.withCredentials;
+              config.body = args[0];
+              if (intercepted(xhr)) {
+                  // In 'onRequest', we may call XHR's event handler, such as `xhr.onload`.
+                  // However, XHR's event handler may not be set until xhr.send is called in
+                  // the user's code, so we use `setTimeout` to avoid this situation
+                  var req = function () {
+                      onRequest(config, new RequestHandler(xhr, config));
+                  };
+                  config.async === false ? req() : setTimeout(req);
+                  return true;
+              }
+          },
+          setRequestHeader: function (args, xhr) {
+              if (!xhr.config)
+                  return;
+              // Collect request headers
+              xhr.config.headers[args[0].toLowerCase()] = args[1];
+              if (intercepted(xhr))
+                  return true;
+          },
+          addEventListener: function (args, xhr) {
+              // args = (type: string, listener: EventListener, options?: any)
+              var _this = this;
+              var type = args[0];
+              if (events.indexOf(type) !== -1) {
+                  var listener = args[1];
+                  var options = args[2];
+                  if (!listener)
+                      return true;
+                  var list = getListeners(xhr, type);
+                  // The same listener is only added once, as the browser does.
+                  if (indexOfListener(list, listener) !== -1)
+                      return true;
+                  var target = getEventTarget(xhr);
+                  var wrapper = function (e) {
+                      var event = configEvent(e, _this);
+                      event.type = type;
+                      event.isTrusted = true;
+                      if (options && typeof options === 'object' && options.once) {
+                          var index = indexOfListener(list, listener);
+                          if (index !== -1)
+                              list.splice(index, 1);
+                          target.removeEventListener(type, wrapper, false);
+                      }
+                      if (typeof listener === 'function') {
+                          listener.call(_this, event);
+                      }
+                      else if (typeof listener.handleEvent === 'function') {
+                          listener.handleEvent(event);
+                      }
+                  };
+                  list.push({ listener: listener, wrapper: wrapper });
+                  target.addEventListener(type, wrapper, false);
+                  return true;
+              }
+          },
+          removeEventListener: function (args, xhr) {
+              // args = (type: string, listener: EventListener, options?: any)
+              var type = args[0];
+              if (events.indexOf(type) !== -1) {
+                  var list = getListeners(xhr, type);
+                  var index = indexOfListener(list, args[1]);
+                  if (index !== -1) {
+                      getEventTarget(xhr).removeEventListener(type, list[index].wrapper, false);
+                      list.splice(index, 1);
+                  }
+                  return true;
+              }
+          },
+          getAllResponseHeaders: function (_, xhr) {
+              var headers = xhr.resHeader;
+              if (headers) {
+                  var header = "";
+                  for (var key in headers) {
+                      header += key + ': ' + headers[key] + '\r\n';
+                  }
+                  return header;
+              }
+          },
+          getResponseHeader: function (args, xhr) {
+              var headers = xhr.resHeader;
+              if (headers) {
+                  return headers[(args[0] || '').toLowerCase()];
+              }
+          }
+      }, win), originXhr = _a.originXhr, unHook = _a.unHook;
+      return {
+          originXhr: originXhr,
+          unProxy: unHook
+      };
+  }
+  // ===========================================================================
+  // [EN] Part 2: the bridge hook. It runs on the engine above (`proxy`): `onRequest` hands the request to the native
+  //      `ajax` module instead of the origin xhr, and the answer of native code ends in `handler.resolve` or
+  //      `handler.reject`, so the page sees the same events as with a browser request: readystatechange, load, error,
+  //      timeout, abort and loadend, through `on…` callbacks and through `addEventListener`.
+  // [CN] 第二部分：桥接 hook。它运行在上面的引擎（`proxy`）之上：`onRequest` 把请求交给原生 `ajax` 模块而不是原始 xhr，
+  //      原生的结果通过 `handler.resolve` 或 `handler.reject` 结束，页面收到的事件与浏览器请求一致：readystatechange、load、
+  //      error、timeout、abort、loadend，`on…` 回调与 `addEventListener` 都能收到。
+  // ===========================================================================
+  // [EN] What the bridge keeps for one request, on its `config` (a new `config` is made by every `open`). Not enumerable:
+  //      `JSON.stringify(config)` stays what the engine promises.
+  // [CN] 桥接为一次请求保存的状态，挂在 `config` 上（每次 `open` 都会新建 `config`）。不可枚举：`JSON.stringify(config)`
+  //      的结果保持引擎承诺的样子。
+  function requestState(config) {
+      if (!config.cylRequest) {
+          Object.defineProperty(config, 'cylRequest', { value: {}, writable: true, enumerable: false, configurable: true });
+      }
+      return config.cylRequest;
+  }
+  // [EN] Header names in lower case: the engine looks a response header up by its lower-case name.
+  // [CN] 头名转为小写：引擎按小写名查找响应头。
+  function lowerCaseHeaders(headers) {
+      var result = {};
+      for (var name in (headers || {})) {
+          result[String(name).toLowerCase()] = headers[name];
+      }
+      return result;
+  }
+  // [EN] Ends a request with an error event (`error`, `timeout` or `abort`): readystatechange (4), the event, loadend.
+  // [CN] 以错误事件（`error`、`timeout` 或 `abort`）结束请求：readystatechange (4)、该事件、loadend。
+  function finishWithError(xhr, type, message) {
+      var error = { config: xhr.config, error: message, type: type };
+      new ErrorHandler(xhr, error).reject(error);
+  }
   /**
    * AJAX 相关方法
    */
@@ -1098,7 +1718,12 @@
       // 静态属性和方法
       _CYLJSBridgeXHR.moduleName = 'ajax';
       _CYLJSBridgeXHR.globalId = Math.floor(Math.random() * 1000);
-      _CYLJSBridgeXHR.cache = [];
+      // [EN] The requests native code has not finished yet, by id: {id, xhr, handler, config}.
+      // [CN] 原生尚未完成的请求，按 id 存放：{id, xhr, handler, config}。
+      _CYLJSBridgeXHR.cache = {};
+      // [EN] Takes the hook off again; set while the hook is installed.
+      // [CN] 卸载 hook 的函数；hook 安装期间有值。
+      _CYLJSBridgeXHR.unProxy = null;
       /**
        * 用于处理来自 native 的异步回调
        */
@@ -1110,33 +1735,87 @@
           else {
               jsonObj = response;
           }
-          var id = jsonObj.id;
-          var xhr = _CYLJSBridgeXHR.cache[id];
-          if (xhr) {
-              if (jsonObj.readyState === xhr.DONE) {
-                  // 防止重复利用 xhr 对象发送请求而导致 id 不变的问题
-                  xhr.isCached = false;
-              }
-              // 保存回调对象，对象子属性的处理放在了 hook 里。因为 xhr 代理对象的可读属性（readyState,status,statusText,responseText）都是从实际 xhr 拷贝过来的，相应的我们也是不能直接对这些可读属性赋值的
-              xhr.callbackProperties = jsonObj;
-              if (xhr.onreadystatechange) {
-                  xhr.onreadystatechange();
-              }
-              // 因为不能直接赋值给 xhr 的可读属性，所以这里是使用回调对象的属性来判断
-              if (xhr.callbackProperties.readyState === xhr.LOADING && xhr.onprogress) {
-                  xhr.onprogress();
-              }
-              if (xhr.callbackProperties.readyState === xhr.DONE) {
-                  if (xhr.onload) {
-                      xhr.onload();
-                  }
-                  var load = document.createEvent("Events");
-                  load.initEvent("load");
-                  xhr.dispatchEvent(load);
-              }
+          var record = jsonObj ? _CYLJSBridgeXHR.cache[jsonObj.id] : null;
+          if (record) {
+              _CYLJSBridgeXHR.applyNativeState(record, jsonObj);
           }
           // 处理有 iframe 的情况
           CYLJSBridgeIframe.dispatchMessage(response);
+      };
+      /**
+       * [EN] One state of a request, as native code reports it: {id, readyState, status, statusText, headers,
+       *      responseText, errorType}.
+       * [CN] 原生上报的一次请求状态：{id, readyState, status, statusText, headers, responseText, errorType}。
+       */
+      _CYLJSBridgeXHR.applyNativeState = function (record, state) {
+          var xhr = record.xhr;
+          var xhrProxy = record.handler.xhrProxy;
+          var readyState = state.readyState;
+          if (readyState === 4) {
+              _CYLJSBridgeXHR.forget(record);
+              // [EN] `errorType` says which event the page gets; native code older than this field reports a failure as
+              //      status 0.
+              // [CN] `errorType` 决定页面收到哪个事件；没有该字段的旧原生代码以 status 0 表示失败。
+              if (state.errorType || state.status === 0) {
+                  finishWithError(xhr, state.errorType || eventError, state.statusText);
+                  return;
+              }
+              var body = state.responseText;
+              if (xhrProxy.responseType === 'json') {
+                  try {
+                      body = JSON.parse(state.responseText);
+                  }
+                  catch (e) {
+                      body = null;
+                  }
+              }
+              record.handler.resolve({
+                  config: record.config,
+                  response: body,
+                  status: state.status,
+                  statusText: state.statusText,
+                  headers: lowerCaseHeaders(state.headers)
+              });
+              return;
+          }
+          // [EN] OPENED, HEADERS_RECEIVED and LOADING: the engine has no step for them, because with a browser request
+          //      the origin xhr reports them itself.
+          // [CN] OPENED、HEADERS_RECEIVED、LOADING：引擎没有对应步骤，因为浏览器请求时由原始 xhr 自己上报。
+          if (readyState >= 2) {
+              xhrProxy.status = state.status;
+              xhrProxy.statusText = state.statusText;
+              if (state.headers) {
+                  xhr.resHeader = lowerCaseHeaders(state.headers);
+              }
+          }
+          xhrProxy.readyState = readyState;
+          triggerListener(xhr, eventReadyStateChange);
+          if (readyState === 3) {
+              // [EN] `progress` is not one of the engine's events: its callbacks and listeners are on the origin xhr.
+              // [CN] `progress` 不在引擎的事件列表里：它的回调与监听都在原始 xhr 上。
+              var progress = void 0;
+              if (typeof (Event) === 'function') {
+                  progress = new Event('progress');
+              }
+              else {
+                  progress = document.createEvent('Event');
+                  progress.initEvent('progress', false, true);
+              }
+              xhr.dispatchEvent(progress);
+          }
+      };
+      /**
+       * [EN] The request is over for the page: no later message of native code reaches it.
+       * [CN] 对页面而言请求已结束：之后原生的消息不再送达。
+       */
+      _CYLJSBridgeXHR.forget = function (record) {
+          delete _CYLJSBridgeXHR.cache[record.id];
+          var state = requestState(record.config);
+          state.done = true;
+          if (state.timer) {
+              clearTimeout(state.timer);
+              state.timer = null;
+          }
       };
       /**
        * 删除已经已经处理过的请求
@@ -1147,361 +1826,237 @@
           }
       };
       /**
-       * 缓存 ajax 代理对象
-       */
-      _CYLJSBridgeXHR.cacheXHRIfNeed = function (xhr) {
-          // 添加属性，并缓存 xhr
-          if (!xhr.hasOwnProperty('id')) {
-              Object.defineProperties(xhr, {
-                  'id': {
-                      value: 0,
-                      writable: true,
-                      enumerable: true
-                  },
-                  'callbackProperties': {
-                      value: {},
-                      writable: true,
-                      enumerable: true
-                  },
-                  'isCached': {
-                      value: false,
-                      writable: true,
-                      enumerable: true
-                  }
-              });
-              // readyState,status,statusText,responseText,headers
-              Object.defineProperties(xhr.callbackProperties, {
-                  'readyState': {
-                      value: 0,
-                      writable: true,
-                      enumerable: true
-                  },
-                  'status': {
-                      value: 0,
-                      writable: true,
-                      enumerable: true
-                  },
-                  'statusText': {
-                      value: '',
-                      writable: true,
-                      enumerable: true
-                  },
-                  'responseText': {
-                      value: '',
-                      writable: true,
-                      enumerable: true
-                  },
-                  'headers': {
-                      value: {},
-                      writable: true,
-                      enumerable: true
-                  },
-              });
-          }
-          if (!xhr.isCached) { // 避免重复缓存
-              xhr.id = _CYLJSBridgeXHR.globalId++; // 请求 id 计数加 1
-              _CYLJSBridgeXHR.cache[xhr.id] = xhr;
-              xhr.isCached = true;
-          }
-      };
-      /**
        * 安装 AJAX Proxy
-       * https://github.com/wendux/Ajax-hook/blob/master/src/ajaxhook.js
+       * [EN] The engine is ajax-hook 3.1.0 with its open issues and pull requests applied (the folder `cyl-ajax-hook`),
+       *      also reachable for the page as `window._CYLJSBridgeAjaxProxy` ({hook, proxy, version}).
+       * [CN] 引擎为 ajax-hook 3.1.0 并应用了其未关闭的 issue 与 PR（即 `cyl-ajax-hook` 文件夹），页面也可通过
+       *      `window._CYLJSBridgeAjaxProxy`（{hook, proxy, version}）使用。
        */
       _CYLJSBridgeXHR.setupHook = function () {
-          var ob = {};
-          //Save original XMLHttpRequest as RealXMLHttpRequest
-          var realXhr = "RealXMLHttpRequest";
-          //Call this function will override the `XMLHttpRequest` object
-          ob.hookAjax = function (proxy) {
-              // Avoid double hook
-              window[realXhr] = window[realXhr] || XMLHttpRequest;
-              window.XMLHttpRequest = function () {
-                  var xhr = new window[realXhr];
-                  // We shouldn't hook XMLHttpRequest.prototype because we can't
-                  // guarantee that all attributes are on the prototype。
-                  // Instead, hooking XMLHttpRequest instance can avoid this problem.
-                  for (var attr in xhr) {
-                      var type = "";
-                      try {
-                          type = typeof xhr[attr]; // May cause exception on some browser
-                      }
-                      catch (e) {
-                      }
-                      if (type === "function") {
-                          // hook methods of xhr, such as `open`、`send` ...
-                          this[attr] = hookFunction(attr);
-                      }
-                      else {
-                          Object.defineProperty(this, attr, {
-                              get: getterFactory(attr),
-                              set: setterFactory(attr),
-                              enumerable: true
-                          });
-                      }
+          window._CYLJSBridgeAjaxProxy = {
+              hook: hook,
+              proxy: proxy,
+              version: version
+          };
+      };
+      /**
+       * [EN] A request the bridge leaves to the origin xhr (`onFilter`): native code cannot read a `blob:` URL of the
+       *      page, and a `data:` URL needs no network.
+       * [CN] 桥接交还给原始 xhr 的请求（`onFilter`）：原生无法读取页面的 `blob:` URL，`data:` URL 不需要网络。
+       */
+      _CYLJSBridgeXHR.isLeftToThePage = function (url) {
+          return /^\s*(blob|data):/i.test(String(url));
+      };
+      /**
+       * [EN] Hands one request to native code. Called by the engine after the page called `send`.
+       * [CN] 把一次请求交给原生。页面调用 `send` 之后由引擎调用。
+       */
+      _CYLJSBridgeXHR.sendToNative = function (config, handler) {
+          var xhr = handler.xhr;
+          var xhrProxy = handler.xhrProxy;
+          var state = requestState(config);
+          if (state.aborted) { // [EN] aborted between `send` and now [CN] 在 `send` 之后、此刻之前已被中止
+              return;
+          }
+          var id = _CYLJSBridgeXHR.globalId++; // 请求 id 计数加 1；同一个 xhr 再次发送时使用新的 id
+          var record = { id: id, xhr: xhr, handler: handler, config: config };
+          state.id = id;
+          _CYLJSBridgeXHR.cache[id] = record;
+          // [EN] `open(method, url)` without the third argument is an asynchronous request.
+          // [CN] `open(method, url)` 不传第三个参数时是异步请求。
+          var requestAsync = config.async !== false;
+          var timeout = requestAsync ? (Number(xhrProxy.timeout) || 0) : 0;
+          window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'open', {
+              "id": id,
+              "method": config.method,
+              "url": String(config.url),
+              "scheme": window.location.protocol,
+              "host": window.location.hostname,
+              "port": window.location.port,
+              "href": window.location.href,
+              "referer": document.referrer != "" ? document.referrer : null,
+              "useragent": navigator.userAgent,
+              "async": requestAsync
+          });
+          for (var headerName in config.headers) {
+              window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'setRequestHeader', {
+                  "id": id,
+                  "headerName": headerName,
+                  "headerValue": config.headers[headerName]
+              });
+          }
+          if (state.mimeType) {
+              window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'overrideMimeType', {
+                  "id": id,
+                  "mimetype": state.mimeType
+              });
+          }
+          if (timeout > 0) {
+              // [EN] `xhr.timeout` counts the whole request, so the timer runs here; native code gets the value too and
+              //      does not give up earlier.
+              // [CN] `xhr.timeout` 计的是整个请求的时间，因此计时器放在这里；该值也会传给原生，使其不会更早放弃。
+              state.timer = setTimeout(function () {
+                  state.timer = null;
+                  if (state.done) {
+                      return;
                   }
-                  this.xhr = xhr;
+                  _CYLJSBridgeXHR.forget(record);
+                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', { "id": id });
+                  finishWithError(xhr, eventTimeout);
+              }, timeout);
+          }
+          var body = config.body;
+          var bodyRequest = {
+              id: id,
+              bodyType: "String",
+              value: null,
+              timeout: timeout
+          };
+          function sendBody(bodyRequest, requestAsync) {
+              if (requestAsync === void 0) { requestAsync = true; }
+              /*
+                  ajax 同步请求只支持纯文本数据，不支持 Blob 和 FormData 数据。
+                  如果要支持的话，必须使用 FileReaderSync 对象，但是该对象只在 workers 里可用，
+                  因为在主线程里进行同步 I/O 操作可能会阻塞用户界面。
+                  https://developer.mozilla.org/zh-CN/docs/Web/API/FileReaderSync
+              */
+              if (state.done) { // [EN] aborted or timed out while the body was read [CN] 读取 body 期间已中止或超时
+                  return;
+              }
+              if (requestAsync) { // 异步 send 请求
+                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'send', bodyRequest);
+                  return;
+              }
+              // 同步 send 请求
+              var response = window.CYLJSBridge.syncCall(_CYLJSBridgeXHR.moduleName, 'send', bodyRequest);
+              // 处理请求回来的结果
+              _CYLJSBridgeXHR.setProperties(response);
+          }
+          if (body === undefined || body === null) {
+              bodyRequest.value = null;
+          }
+          else if (typeof Document !== 'undefined' && body instanceof Document) {
+              // [EN] A Document is sent as its serialised markup. [CN] Document 以序列化后的标记发送。
+              bodyRequest.value = new XMLSerializer().serializeToString(body);
+          }
+          else if (ArrayBuffer.isView(body)) { // FIX: issue #82 [EN] typed array / DataView [CN] 类型化数组 / DataView
+              bodyRequest.bodyType = "ArrayBuffer";
+              bodyRequest.value = CYLJSBridgeUtil.convertArrayBufferToBase64(CYLJSBridgeUtil.convertArrayBufferViewToArrayBuffer(body));
+          }
+          else if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
+              // [EN] URLSearchParams: a form-urlencoded string. [CN] URLSearchParams：form-urlencoded 字符串。
+              bodyRequest.formEnctype = "application/x-www-form-urlencoded";
+              bodyRequest.value = body.toString();
+          }
+          else if (body instanceof ArrayBuffer) { // 说明是 ArrayBuffer，转成 base64
+              bodyRequest.bodyType = "ArrayBuffer";
+              bodyRequest.value = CYLJSBridgeUtil.convertArrayBufferToBase64(body);
+          }
+          else if (body instanceof Blob) { // 说明是 Blob，转成 base64
+              bodyRequest.bodyType = "Blob";
+              var fileReader = new FileReader();
+              fileReader.onload = function (ev) {
+                  var base64 = ev.target.result;
+                  bodyRequest.value = base64;
+                  sendBody(bodyRequest);
               };
-              // Generate getter for attributes of xhr
-              function getterFactory(attr) {
-                  return function () {
-                      var v = this.hasOwnProperty(attr + "_") ? this[attr + "_"] : this.xhr[attr];
-                      var attrGetterHook = (proxy[attr] || {})["getter"];
-                      return attrGetterHook && attrGetterHook(v, this) || v;
-                  };
+              fileReader.readAsDataURL(body);
+              return;
+          }
+          else if (body instanceof FormData) { // 说明是表单
+              bodyRequest.bodyType = "FormData";
+              bodyRequest.formEnctype = "multipart/form-data";
+              CYLJSBridgeUtil.convertFormDataToJson(body, function (json) {
+                  bodyRequest.value = json;
+                  sendBody(bodyRequest);
+              });
+              return;
+          }
+          else { // 说明是字符串或者json
+              bodyRequest.value = body;
+          }
+          sendBody(bodyRequest, requestAsync);
+      };
+      /**
+       * [EN] `abort` and `overrideMimeType` of a request native code sends. The engine has no hook for them; its
+       *      prototype is made so that a method put on `XMLHttpRequest.prototype` after hooking runs (#133).
+       * [CN] 由原生发送的请求的 `abort` 与 `overrideMimeType`。引擎没有它们的 hook；引擎的原型保证 hook 之后放到
+       *      `XMLHttpRequest.prototype` 上的方法会被执行（#133）。
+       */
+      _CYLJSBridgeXHR.patchPrototype = function () {
+          var hookedPrototype = window.XMLHttpRequest.prototype;
+          var engineAbort = hookedPrototype.abort;
+          var engineOverrideMimeType = hookedPrototype.overrideMimeType;
+          // [EN] The request of this proxy xhr when native code sends it, else null (not opened, or left to the page).
+          // [CN] 该代理 xhr 由原生发送时返回其请求配置，否则返回 null（未 open，或交还给页面）。
+          function nativeConfig(xhrProxy) {
+              var xhr = xhrProxy && xhrProxy.xhr;
+              return (_CYLJSBridgeXHR.unProxy && xhr && xhr.config && !xhr.bypass) ? xhr.config : null;
+          }
+          hookedPrototype.abort = function () {
+              var config = nativeConfig(this);
+              if (!config) {
+                  return engineAbort.apply(this, arguments);
               }
-              // Generate setter for attributes of xhr; by this we have an opportunity
-              // to hook event callbacks （eg: `onload`） of xhr;
-              function setterFactory(attr) {
-                  return function (v) {
-                      var xhr = this.xhr;
-                      var that = this;
-                      var hook = proxy[attr];
-                      if (typeof hook === "function") {
-                          // hook  event callbacks such as `onload`、`onreadystatechange`...
-                          xhr[attr] = function () {
-                              proxy[attr](that) || v.apply(xhr, arguments);
-                          };
-                      }
-                      else {
-                          //If the attribute isn't writable, generate proxy attribute
-                          var attrSetterHook = (hook || {})["setter"];
-                          v = attrSetterHook && attrSetterHook(v, that) || v;
-                          try {
-                              xhr[attr] = v;
-                          }
-                          catch (e) {
-                              this[attr + "_"] = v;
-                          }
-                      }
-                  };
+              var state = requestState(config);
+              // [EN] Only a request in flight has something to abort: `send` was called (the engine then sets
+              //      `config.body`) and no result has reached the page.
+              // [CN] 只有进行中的请求才需要中止：已调用 `send`（引擎此时会设置 `config.body`）且结果尚未到达页面。
+              if (!('body' in config) || state.done || state.aborted) {
+                  return;
               }
-              // Hook methods of xhr.
-              function hookFunction(fun) {
-                  return function () {
-                      var args = [].slice.call(arguments);
-                      /**
-                      if (proxy[fun] && proxy[fun].call(this, args, this.xhr)) {
-                              return;
-                      }
-
-                      需求上是需要在方法代理时，也把代理的值返回出去，所以这里修改了源码。
-                          */
-                      if (proxy[fun]) {
-                          return proxy[fun].call(this, args, this.xhr);
-                      }
-                      return this.xhr[fun].apply(this.xhr, args);
-                  };
+              state.aborted = true;
+              var record = _CYLJSBridgeXHR.cache[state.id];
+              if (record) {
+                  _CYLJSBridgeXHR.forget(record);
+                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', { "id": state.id });
               }
-              // Return the real XMLHttpRequest
-              return window[realXhr];
+              state.done = true;
+              finishWithError(this.xhr, eventAbort);
+              // [EN] After the events of an abort the state is UNSENT. [CN] abort 的事件之后状态为 UNSENT。
+              this.readyState = 0;
           };
-          // Cancel hook
-          ob.unHookAjax = function () {
-              if (window[realXhr])
-                  XMLHttpRequest = window[realXhr];
-              window[realXhr] = undefined;
+          hookedPrototype.overrideMimeType = function () {
+              var config = nativeConfig(this);
+              if (!config) {
+                  return engineOverrideMimeType.apply(this, arguments);
+              }
+              requestState(config).mimeType = arguments[0];
           };
-          window._CYLJSBridgeAjaxProxy = ob;
       };
       /**
        * 是否开启 ajax hook
        */
       _CYLJSBridgeXHR.enableAjaxHook = function (enable) {
           if (!enable) {
-              window._CYLJSBridgeAjaxProxy.unHookAjax();
+              if (_CYLJSBridgeXHR.unProxy) {
+                  var unProxy = _CYLJSBridgeXHR.unProxy;
+                  _CYLJSBridgeXHR.unProxy = null;
+                  unProxy();
+              }
+              return;
+          }
+          if (_CYLJSBridgeXHR.unProxy) { // Avoid double hook
               return;
           }
           /**
            * https://developer.mozilla.org/zh-CN/docs/Web/API/XMLHttpRequest
            *
            * 1、hook 之后，每个 XMLHttpRequest 代理对象里面都会对应一个真正的 XMLHttpRequest 对象。
-           * 2、支持基本属性 hook，事件属性回调 hook 和函数 hook。
-           * 3、基本属性和事件属性 hook 里的入参 xhr 参数是一个 XMLHttpRequest 代理对象。而函数 hook 里的入参 xhr 是一个实际 XMLHttpRequest。 所以可以给代理对象添加属性，然后在其他 hook 方法里共享属性。
-           * 4、函数 hook 返回 true 时，将会阻断真正的 XMLHttpRequest 的实际函数请求。
-           *
+           * 2、onFilter 返回 false 的请求交还给真正的 XMLHttpRequest，不经过原生。
+           * 3、其余请求在 send 之后进入 onRequest：真正的 XMLHttpRequest 不会被 open，请求由原生发送，
+           *    结果经 setProperties 回到 handler.resolve / handler.reject。
            **/
-          window._CYLJSBridgeAjaxProxy.hookAjax({
-              // 拦截属性
-              readyState: {
-                  getter: function (v, xhr) {
-                      if (xhr.callbackProperties) {
-                          return xhr.callbackProperties.readyState;
-                      }
-                      return false;
-                  }
+          var result = proxy({
+              onFilter: function (config) {
+                  return !_CYLJSBridgeXHR.isLeftToThePage(config.url);
               },
-              status: {
-                  getter: function (v, xhr) {
-                      if (xhr.callbackProperties) {
-                          return xhr.callbackProperties.status;
-                      }
-                      return false;
-                  }
-              },
-              statusText: {
-                  getter: function (v, xhr) {
-                      if (xhr.callbackProperties) {
-                          return xhr.callbackProperties.statusText;
-                      }
-                      return false;
-                  }
-              },
-              responseText: {
-                  getter: function (v, xhr) {
-                      if (xhr.callbackProperties) {
-                          return xhr.callbackProperties.responseText;
-                      }
-                      return false;
-                  }
-              },
-              response: {
-                  getter: function (v, xhr) {
-                      if (xhr.callbackProperties) {
-                          return xhr.callbackProperties.responseText;
-                      }
-                      return false;
-                  }
-              },
-              //拦截回调
-              onreadystatechange: function (xhr) {
-                  // nothing
-              },
-              onload: function (xhr) {
-                  // nothing
-              },
-              //拦截方法
-              open: function (arg, xhr) {
-                  console.log("open called: method:%s,url:%s,async:%s", arg[0], arg[1], arg[2]);
-                  var method = arg[0];
-                  var url = arg[1];
-                  var async = arg[2];
-                  this.requestAsync = async;
-                  _CYLJSBridgeXHR.cacheXHRIfNeed(this);
-                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'open', {
-                      "id": this.id,
-                      "method": method,
-                      "url": url,
-                      "scheme": window.location.protocol,
-                      "host": window.location.hostname,
-                      "port": window.location.port,
-                      "href": window.location.href,
-                      "referer": document.referrer != "" ? document.referrer : null,
-                      "useragent": navigator.userAgent,
-                      "async": async,
-                      // "timeout" : this.timeout
-                  });
-                  return true;
-              },
-              send: function (arg, xhr) {
-                  console.log("send called:", arg[0]);
-                  var body = arg[0];
-                  var requestAsync = this.requestAsync;
-                  var bodyRequest = {
-                      id: this.id,
-                      bodyType: "String",
-                      value: null
-                  };
-                  function sendBody(bodyRequest, requestAsync) {
-                      /*
-                          ajax 同步请求只支持纯文本数据，不支持 Blob 和 FormData 数据。
-                          如果要支持的话，必须使用 FileReaderSync 对象，但是该对象只在 workers 里可用，
-                          因为在主线程里进行同步 I/O 操作可能会阻塞用户界面。
-                          https://developer.mozilla.org/zh-CN/docs/Web/API/FileReaderSync
-                      */
-                      if (requestAsync === void 0) { requestAsync = true; }
-                      if (requestAsync) { // 异步 send 请求
-                          window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'send', bodyRequest);
-                          return;
-                      }
-                      // 同步 send 请求
-                      var response = window.CYLJSBridge.syncCall(_CYLJSBridgeXHR.moduleName, 'send', bodyRequest);
-                      // 处理请求回来的结果
-                      _CYLJSBridgeXHR.setProperties(response);
-                  }
-                  if (ArrayBuffer.isView(body)) { // FIX: issue #82 [EN] typed array / DataView [CN] 类型化数组 / DataView
-                      bodyRequest.bodyType = "ArrayBuffer";
-                      bodyRequest.value = CYLJSBridgeUtil.convertArrayBufferToBase64(CYLJSBridgeUtil.convertArrayBufferViewToArrayBuffer(body));
-                  }
-                  else if (body instanceof ArrayBuffer) { // 说明是 ArrayBuffer，转成 base64
-                      bodyRequest.bodyType = "ArrayBuffer";
-                      bodyRequest.value = CYLJSBridgeUtil.convertArrayBufferToBase64(body);
-                  }
-                  else if (body instanceof Blob) { // 说明是 Blob，转成 base64
-                      bodyRequest.bodyType = "Blob";
-                      var fileReader = new FileReader();
-                      fileReader.onload = function (ev) {
-                          var base64 = ev.target.result;
-                          bodyRequest.value = base64;
-                          sendBody(bodyRequest);
-                      };
-                      fileReader.readAsDataURL(body);
-                      return true;
-                  }
-                  else if (body instanceof FormData) { // 说明是表单
-                      bodyRequest.bodyType = "FormData";
-                      bodyRequest.formEnctype = "multipart/form-data";
-                      CYLJSBridgeUtil.convertFormDataToJson(body, function (json) {
-                          bodyRequest.value = json;
-                          sendBody(bodyRequest);
-                      });
-                      return true;
-                  }
-                  else { // 说明是字符串或者json
-                      bodyRequest.bodyType = "String";
-                      bodyRequest.value = body;
-                  }
-                  sendBody(bodyRequest, requestAsync);
-                  return true;
-              },
-              overrideMimeType: function (arg, xhr) {
-                  // console.log("overrideMimeType called:", arg[0]);
-                  _CYLJSBridgeXHR.cacheXHRIfNeed(this);
-                  var mimetype = arg[0];
-                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'overrideMimeType', {
-                      "id": this.id,
-                      "mimetype": mimetype
-                  });
-                  return true;
-              },
-              abort: function (arg, xhr) {
-                  console.log("abort called");
-                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {
-                      "id": this.id
-                  });
-                  return true;
-              },
-              setRequestHeader: function (arg, xhr) {
-                  // console.log("setRequestHeader called:", arg[0], arg[1]);
-                  var headerName = arg[0];
-                  var headerValue = arg[1];
-                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'setRequestHeader', {
-                      "id": this.id,
-                      "headerName": headerName,
-                      "headerValue": headerValue
-                  });
-                  return true;
-              },
-              getAllResponseHeaders: function (arg, xhr) {
-                  // console.log("getAllResponseHeaders called");
-                  var strHeaders = '';
-                  for (var name_1 in this.callbackProperties.headers) {
-                      strHeaders += (name_1 + ": " + this.callbackProperties.headers[name_1] + "\r\n");
-                  }
-                  return strHeaders;
-              },
-              getResponseHeader: function (arg, xhr) {
-                  console.log("getResponseHeader called:", arg[0]);
-                  var headerName = arg[0];
-                  var strHeaders = '';
-                  var upperCaseHeaderName = headerName.toUpperCase();
-                  for (var name_2 in this.callbackProperties.headers) {
-                      if (upperCaseHeaderName == name_2.toUpperCase())
-                          strHeaders = this.callbackProperties.headers[name_2];
-                  }
-                  return strHeaders;
-              },
-          });
+              onRequest: function (config, handler) {
+                  _CYLJSBridgeXHR.sendToNative(config, handler);
+              }
+          }, window);
+          _CYLJSBridgeXHR.unProxy = result.unProxy;
+          _CYLJSBridgeXHR.patchPrototype();
       };
       return _CYLJSBridgeXHR;
   }());

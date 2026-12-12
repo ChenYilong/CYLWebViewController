@@ -1,0 +1,448 @@
+'use strict';
+/*
+ * [EN] The bridge hook of TS/src/hook/CYLJSBridgeAjaxHook.ts (the `.ajaxHook` mode) in a fake page: what it sends to
+ *      the native `ajax` module, and which events the page gets for what native code answers. One test per row of the
+ *      case table in docs/AjaxHook.md. Run: `node --test TS/test/ajax-hook-bridge.test.js`.
+ * [CN] 在模拟页面中测试 TS/src/hook/CYLJSBridgeAjaxHook.ts 的桥接 hook（`.ajaxHook` 模式）：它发给原生 `ajax` 模块的内容，
+ *      以及原生应答后页面收到的事件。docs/AjaxHook.md 场景表的每一行对应一个测试。
+ *      运行：`node --test TS/test/ajax-hook-bridge.test.js`。
+ */
+const test = require('node:test');
+const assert = require('node:assert');
+const { ajaxHookSource } = require('./ajax-hook-source');
+
+const source = ajaxHookSource();
+
+// [EN] The origin xhr of the fake page. It records what reaches it: a request native code sends never opens it.
+// [CN] 模拟页面的原始 xhr。它记录到达自己的调用：由原生发送的请求不会 open 它。
+function createOriginXhr() {
+  function OriginXhr() {
+    this.responseType = ''; this.timeout = 0; this.withCredentials = false; this.upload = {};
+    this.onprogress = null;
+    this.calls = []; this.listeners = {};
+    OriginXhr.instances.push(this);
+  }
+  OriginXhr.instances = [];
+  // [EN] As in a browser, the response attributes have no setter. [CN] 与浏览器一致，响应属性没有 setter。
+  const readOnly = { readyState: 0, status: 0, statusText: '', response: '', responseText: '' };
+  Object.keys(readOnly).forEach(function (name) {
+    Object.defineProperty(OriginXhr.prototype, name, { get() { return readOnly[name]; }, enumerable: true, configurable: true });
+  });
+  ['open', 'send', 'setRequestHeader', 'abort', 'overrideMimeType'].forEach(function (name) {
+    OriginXhr.prototype[name] = function () { this.calls.push([name].concat([].slice.call(arguments))); };
+  });
+  OriginXhr.prototype.getAllResponseHeaders = function () { return ''; };
+  OriginXhr.prototype.getResponseHeader = function () { return null; };
+  OriginXhr.prototype.addEventListener = function (type, listener) {
+    (this.listeners[type] || (this.listeners[type] = [])).push(listener);
+  };
+  OriginXhr.prototype.removeEventListener = function () {};
+  OriginXhr.prototype.dispatchEvent = function (event) {
+    const self = this;
+    if (typeof this['on' + event.type] === 'function') this['on' + event.type](event);
+    (this.listeners[event.type] || []).forEach(function (listener) { listener.call(self, event); });
+  };
+  return OriginXhr;
+}
+
+// [EN] A page with the hook enabled. `native` lists the calls to the bridge; `answer(state)` is native code calling back.
+// [CN] 已开启 hook 的页面。`native` 记录对桥的调用；`answer(state)` 相当于原生回调。
+function page(options) {
+  const native = [];
+  const OriginXhr = createOriginXhr();
+  const window = {
+    XMLHttpRequest: OriginXhr,
+    location: { protocol: 'https:', hostname: 'example.com', port: '', href: 'https://example.com/a' },
+    CYLJSBridge: {
+      call(module, method, params) { native.push({ module, method, params }); },
+      syncCall(module, method, params) {
+        native.push({ module, method, params, sync: true });
+        return options && options.syncAnswer ? options.syncAnswer(params) : null;
+      },
+    },
+  };
+  const document = {
+    referrer: '',
+    createDocumentFragment() { return new EventTarget(); },
+    createElement() { return new EventTarget(); },
+  };
+  const util = {
+    convertArrayBufferToBase64(buffer) { return Buffer.from(buffer).toString('base64'); },
+    convertArrayBufferViewToArrayBuffer(view) { return view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength); },
+    convertFormDataToJson() {},
+  };
+  const forwarded = [];
+  const iframe = { dispatchMessage(message) { forwarded.push(message); } };
+  const XHR = new Function('window', 'document', 'navigator', 'CYLJSBridgeUtil', 'CYLJSBridgeIframe',
+    source + '\nreturn _CYLJSBridgeXHR;')(window, document, { userAgent: 'test-agent' }, util, iframe);
+  XHR.setupHook();
+  XHR.enableAjaxHook(true);
+  return {
+    window, native, XHR, OriginXhr, forwarded,
+    methods() { return native.map(function (call) { return call.method; }); },
+    last(method) { return native.filter(function (call) { return call.method === method; }).pop(); },
+    answer(state) { XHR.setProperties(JSON.stringify(state)); },
+  };
+}
+
+function tick(ms) {
+  return new Promise(function (resolve) { setTimeout(resolve, ms || 5); });
+}
+
+// [EN] Records every event of an xhr, from the `on…` callbacks and from `addEventListener`.
+// [CN] 记录一个 xhr 的全部事件，来自 `on…` 回调与 `addEventListener`。
+function record(xhr) {
+  const log = { callbacks: [], listeners: [] };
+  ['readystatechange', 'load', 'error', 'timeout', 'abort', 'loadend'].forEach(function (type) {
+    xhr['on' + type] = function (event) {
+      assert.strictEqual(event.target, xhr, 'the event target is the proxy xhr');
+      log.callbacks.push(type === 'readystatechange' ? 'readystatechange:' + xhr.readyState : type);
+    };
+    xhr.addEventListener(type, function () {
+      log.listeners.push(type === 'readystatechange' ? 'readystatechange:' + xhr.readyState : type);
+    });
+  });
+  return log;
+}
+
+test('a request goes to native code and the page gets every state, load and loadend', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/echo');
+  assert.strictEqual(xhr.readyState, 1, 'OPENED after open');
+  xhr.setRequestHeader('Content-Type', 'text/plain');
+  const log = record(xhr);
+  xhr.send('a=1');
+  assert.deepStrictEqual(p.native, [], 'the request leaves after send returned');
+  await tick();
+
+  assert.deepStrictEqual(p.methods(), ['open', 'setRequestHeader', 'send']);
+  const open = p.last('open').params;
+  assert.strictEqual(open.method, 'POST');
+  assert.strictEqual(open.url, '/echo');
+  assert.strictEqual(open.async, true, 'open(method, url) is asynchronous');
+  assert.strictEqual(open.href, 'https://example.com/a');
+  assert.strictEqual(open.useragent, 'test-agent');
+  assert.deepStrictEqual(p.last('setRequestHeader').params, { id: open.id, headerName: 'content-type', headerValue: 'text/plain' });
+  assert.deepStrictEqual(p.last('send').params, { id: open.id, bodyType: 'String', value: 'a=1', timeout: 0 });
+  assert.deepStrictEqual(p.OriginXhr.instances[0].calls, [], 'the origin xhr is not used');
+
+  const headers = { 'Content-Type': 'text/plain', 'X-Trace': 'abc' };
+  p.answer({ id: open.id, readyState: 1, status: 0, statusText: '' });
+  p.answer({ id: open.id, readyState: 2, status: 200, statusText: 'OK', headers });
+  assert.strictEqual(xhr.status, 200, 'status at HEADERS_RECEIVED');
+  assert.strictEqual(xhr.getResponseHeader('x-trace'), 'abc', 'headers at HEADERS_RECEIVED');
+  p.answer({ id: open.id, readyState: 3, status: 200, statusText: 'OK' });
+  p.answer({ id: open.id, readyState: 4, status: 200, statusText: 'OK', headers, responseText: 'echo' });
+
+  const expected = ['readystatechange:1', 'readystatechange:2', 'readystatechange:3', 'readystatechange:4', 'load', 'loadend'];
+  assert.deepStrictEqual(log.callbacks, expected);
+  assert.deepStrictEqual(log.listeners, expected);
+  assert.strictEqual(xhr.readyState, 4);
+  assert.strictEqual(xhr.status, 200);
+  assert.strictEqual(xhr.statusText, 'OK');
+  assert.strictEqual(xhr.responseText, 'echo');
+  assert.strictEqual(xhr.response, 'echo');
+  assert.strictEqual(xhr.getResponseHeader('CONTENT-TYPE'), 'text/plain', 'header names are not case sensitive');
+  assert.strictEqual(xhr.getAllResponseHeaders(), 'content-type: text/plain\r\nx-trace: abc\r\n');
+  assert.strictEqual(p.forwarded.length, 4, 'every message is passed on to the iframes');
+  assert.deepStrictEqual(Object.keys(p.XHR.cache), [], 'nothing is kept after the request');
+});
+
+test('a network error: readystatechange (4), error, loadend, status 0', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', 'https://down.example/', true);
+  const log = record(xhr);
+  xhr.send();
+  await tick();
+  const id = p.last('open').params.id;
+  p.answer({ id, readyState: 4, status: 0, statusText: 'offline', errorType: 'error' });
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'error', 'loadend']);
+  assert.deepStrictEqual(log.listeners, ['readystatechange:4', 'error', 'loadend']);
+  assert.strictEqual(xhr.status, 0);
+});
+
+test('a page which only sets onreadystatechange is told about a failure (#134)', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  const states = [];
+  xhr.open('GET', '/x', true);
+  xhr.onreadystatechange = function () { states.push(xhr.readyState + ':' + xhr.status); };
+  xhr.send();
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 502, statusText: 'cut', errorType: 'error' });
+  assert.deepStrictEqual(states, ['4:0']);
+});
+
+test('native code without errorType: status 0 at DONE is an error', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/x', true);
+  const log = record(xhr);
+  xhr.send();
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 0, statusText: 'failed' });
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'error', 'loadend']);
+});
+
+test('a timeout reported by native code: timeout, loadend', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/slow', true);
+  const log = record(xhr);
+  xhr.send();
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 0, statusText: 'timed out', errorType: 'timeout' });
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'timeout', 'loadend']);
+  assert.deepStrictEqual(log.listeners, ['readystatechange:4', 'timeout', 'loadend']);
+});
+
+test('xhr.timeout: the value goes to native code, the page gets timeout after it and native code is told to abort', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/slow', true);
+  xhr.timeout = 30;
+  const log = record(xhr);
+  xhr.send();
+  await tick();
+  const id = p.last('open').params.id;
+  assert.strictEqual(p.last('send').params.timeout, 30);
+  assert.deepStrictEqual(log.callbacks, []);
+  await tick(60);
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'timeout', 'loadend']);
+  assert.deepStrictEqual(p.last('abort').params, { id });
+  p.answer({ id, readyState: 4, status: 200, statusText: 'OK', responseText: 'late' });
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'timeout', 'loadend'], 'a late answer is dropped');
+});
+
+test('a request which finishes in time is not timed out later', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/fast', true);
+  xhr.timeout = 30;
+  const log = record(xhr);
+  xhr.send();
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', responseText: 'ok' });
+  await tick(60);
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'load', 'loadend']);
+  assert.strictEqual(p.last('abort'), undefined);
+});
+
+test('abort of a request in flight: native code is told, the page gets abort and loadend', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/long', true);
+  const log = record(xhr);
+  xhr.send();
+  await tick();
+  const id = p.last('open').params.id;
+  xhr.abort();
+  assert.deepStrictEqual(p.last('abort').params, { id });
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'abort', 'loadend']);
+  assert.deepStrictEqual(log.listeners, ['readystatechange:4', 'abort', 'loadend']);
+  assert.strictEqual(xhr.readyState, 0, 'UNSENT after abort');
+  assert.strictEqual(xhr.status, 0);
+  // [EN] What native code still says about the cancelled task does not reach the page.
+  p.answer({ id, readyState: 4, status: 0, statusText: 'cancelled', errorType: 'abort' });
+  xhr.abort();
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'abort', 'loadend']);
+  assert.strictEqual(p.native.filter(function (call) { return call.method === 'abort'; }).length, 1);
+});
+
+test('abort right after send: nothing is sent to native code', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/x', true);
+  const log = record(xhr);
+  xhr.send();
+  xhr.abort();
+  await tick();
+  assert.deepStrictEqual(p.native, []);
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'abort', 'loadend']);
+});
+
+test('abort of an xhr which was not sent, or is done, fires nothing', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.abort();
+  xhr.open('GET', '/x', true);
+  const log = record(xhr);
+  xhr.abort();
+  xhr.send();
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', responseText: 'ok' });
+  xhr.abort();
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'load', 'loadend']);
+  assert.strictEqual(p.last('abort'), undefined);
+});
+
+test('an xhr used again gets a new id and a clean state (#97)', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/one', true);
+  xhr.send();
+  await tick();
+  const first = p.last('open').params.id;
+  p.answer({ id: first, readyState: 4, status: 404, statusText: 'Not Found', headers: { A: '1' }, responseText: 'one' });
+  assert.strictEqual(xhr.status, 404);
+
+  xhr.open('GET', '/two', true);
+  assert.strictEqual(xhr.readyState, 1);
+  assert.strictEqual(xhr.status, 0, 'the result of the first request is gone');
+  assert.strictEqual(xhr.getResponseHeader('a'), null);
+  const log = record(xhr);
+  xhr.send();
+  await tick();
+  const second = p.last('open').params.id;
+  assert.notStrictEqual(second, first);
+  p.answer({ id: first, readyState: 4, status: 200, statusText: 'OK', responseText: 'stale' });
+  assert.deepStrictEqual(log.callbacks, [], 'a message for the first request is dropped');
+  p.answer({ id: second, readyState: 4, status: 200, statusText: 'OK', responseText: 'two' });
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'load', 'loadend']);
+  assert.strictEqual(xhr.responseText, 'two');
+});
+
+test('removeEventListener and {once} listeners', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  const seen = [];
+  function removed() { seen.push('removed'); }
+  function once() { seen.push('once'); }
+  xhr.addEventListener('loadend', removed);
+  xhr.removeEventListener('loadend', removed);
+  xhr.addEventListener('loadend', once, { once: true });
+  for (let i = 0; i < 2; ++i) {
+    xhr.open('GET', '/x', true);
+    xhr.send();
+    await tick();
+    p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', responseText: '' });
+  }
+  assert.deepStrictEqual(seen, ['once']);
+});
+
+test('responseType json: response is the parsed object, null when the text is not JSON', async function () {
+  const p = page();
+  for (const [text, expected] of [['{"a":[1,2]}', { a: [1, 2] }], ['<html>', null]]) {
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', '/json', true);
+    xhr.responseType = 'json';
+    xhr.send();
+    await tick();
+    p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', responseText: text });
+    assert.deepStrictEqual(xhr.response, expected);
+  }
+});
+
+test('onprogress at LOADING', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  let progress = 0;
+  xhr.open('GET', '/x', true);
+  xhr.onprogress = function () { progress += 1; };
+  xhr.addEventListener('progress', function () { progress += 10; });
+  xhr.send();
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 3, status: 200, statusText: 'OK' });
+  assert.strictEqual(progress, 11);
+});
+
+test('overrideMimeType goes to native code with the request', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/gbk', true);
+  xhr.overrideMimeType('text/html;charset=gbk');
+  xhr.send();
+  await tick();
+  assert.deepStrictEqual(p.methods(), ['open', 'overrideMimeType', 'send']);
+  assert.deepStrictEqual(p.last('overrideMimeType').params, { id: p.last('open').params.id, mimetype: 'text/html;charset=gbk' });
+});
+
+test('bodies: typed array (#82), ArrayBuffer, URLSearchParams, none', async function () {
+  const p = page();
+  async function sent(body) {
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('POST', '/echo', true);
+    xhr.send(body);
+    await tick();
+    const params = p.last('send').params;
+    return [params.bodyType, params.value, params.formEnctype];
+  }
+  assert.deepStrictEqual(await sent(new Uint8Array([120, 97, 61, 49, 120]).subarray(1, 4)), ['ArrayBuffer', 'YT0x', undefined]);
+  assert.deepStrictEqual(await sent(new Uint8Array([97, 61, 49]).buffer), ['ArrayBuffer', 'YT0x', undefined]);
+  assert.deepStrictEqual(await sent(new URLSearchParams({ a: '1', b: 'x y' })), ['String', 'a=1&b=x+y', 'application/x-www-form-urlencoded']);
+  assert.deepStrictEqual(await sent(), ['String', null, undefined]);
+});
+
+test('a blob: or data: URL is left to the origin xhr (#118, onFilter)', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', 'blob:https://example.com/1234', true);
+  xhr.setRequestHeader('A', '1');
+  xhr.send();
+  xhr.abort();
+  await tick();
+  assert.deepStrictEqual(p.native, []);
+  assert.deepStrictEqual(p.OriginXhr.instances[0].calls.map(function (call) { return call[0]; }), ['open', 'setRequestHeader', 'send', 'abort']);
+
+  const next = new p.window.XMLHttpRequest();
+  next.open('GET', '/after', true);
+  next.send();
+  await tick();
+  assert.deepStrictEqual(p.methods(), ['open', 'send'], 'the next request is hooked again');
+});
+
+test('a synchronous request is done when send returns', function () {
+  const p = page({
+    syncAnswer(params) {
+      return { id: params.id, readyState: 4, status: 200, statusText: 'OK', headers: { 'Content-Type': 'text/plain' }, responseText: 'sync' };
+    },
+  });
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/echo', false);
+  xhr.timeout = 0;
+  const log = record(xhr);
+  xhr.send('a=1');
+  assert.strictEqual(p.last('open').params.async, false);
+  assert.strictEqual(p.last('send').sync, true);
+  assert.strictEqual(xhr.readyState, 4);
+  assert.strictEqual(xhr.responseText, 'sync');
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'load', 'loadend']);
+});
+
+test('a synchronous request which fails', function () {
+  const p = page({
+    syncAnswer(params) { return { id: params.id, readyState: 4, status: 0, statusText: 'offline', errorType: 'error' }; },
+  });
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/x', false);
+  const log = record(xhr);
+  xhr.send();
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'error', 'loadend']);
+});
+
+test('enableAjaxHook: twice hooks once, false gives the page its XMLHttpRequest back', async function () {
+  const p = page();
+  const Hooked = p.window.XMLHttpRequest;
+  assert.notStrictEqual(Hooked, p.OriginXhr);
+  p.XHR.enableAjaxHook(true);
+  assert.strictEqual(p.window.XMLHttpRequest, Hooked);
+  p.XHR.enableAjaxHook(false);
+  assert.strictEqual(p.window.XMLHttpRequest, p.OriginXhr);
+  p.XHR.enableAjaxHook(false);
+  p.XHR.enableAjaxHook(true);
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/again', true);
+  xhr.send();
+  await tick();
+  assert.deepStrictEqual(p.methods(), ['open', 'send']);
+});
+
+test('the engine is on the page as window._CYLJSBridgeAjaxProxy', function () {
+  const p = page();
+  const engine = p.window._CYLJSBridgeAjaxProxy;
+  assert.strictEqual(typeof engine.hook, 'function');
+  assert.strictEqual(typeof engine.proxy, 'function');
+  assert.strictEqual(engine.version, require('../../cyl-ajax-hook/package.json').version);
+});

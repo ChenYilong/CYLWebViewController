@@ -243,4 +243,164 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         // [EN] The web view itself made no request for /echo. [CN] WebView 自身没有发出 /echo 请求。
         XCTAssertFalse(CYLSpyURLProtocol.seenURLs.contains { $0.contains("CYLJSBridge-RequestId") })
     }
+
+    // MARK: - [EN] The cases of the merged ajax-hook engine (cyl-ajax-hook, docs/AjaxHook.md) [CN] 合并后的 ajax-hook 引擎覆盖的场景
+
+    // [EN] JavaScript shared by the tests below: `cylTrack(xhr)` records readystatechange at DONE (through the `on…`
+    //      callback) and load / error / timeout / abort / loadend (through `addEventListener`), and puts the result
+    //      into `window.cylResult` after loadend.
+    // [CN] 以下测试共用的 JavaScript：`cylTrack(xhr)` 记录 DONE 时的 readystatechange（通过 `on…` 回调）以及
+    //      load / error / timeout / abort / loadend（通过 `addEventListener`），并在 loadend 之后把结果写入 `window.cylResult`。
+    private let trackScript = """
+    window.cylResult = null;
+    function cylTrack(xhr, extra) {
+      var log = [];
+      xhr.onreadystatechange = function () { if (xhr.readyState === 4) { log.push('readystatechange'); } };
+      ['load', 'error', 'timeout', 'abort', 'loadend'].forEach(function (type) {
+        xhr.addEventListener(type, function () { log.push(type); });
+      });
+      xhr.addEventListener('loadend', function () {
+        setTimeout(function () {
+          var result = { events: log, status: xhr.status, readyState: xhr.readyState };
+          if (extra) { extra(result); }
+          window.cylResult = JSON.stringify(result);
+        }, 0);
+      });
+      return log;
+    }
+
+    """
+
+    private func result(of script: String, timeout: TimeInterval = 30) -> [String: Any]? {
+        guard let webView else {
+            XCTFail("no web view")
+            return nil
+        }
+        evaluate(trackScript + script + "; 1", in: webView)
+        var result: [String: Any]?
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while result == nil, deadline.timeIntervalSinceNow > 0 {
+            if let json = evaluate("window.cylResult || ''", in: webView) as? String, let data = json.data(using: .utf8), !json.isEmpty {
+                result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        return result
+    }
+
+    /// [EN] A finished request: `load` and `loadend` reach `addEventListener` listeners, `open` with two arguments is
+    ///      asynchronous, and a response header is found whatever the case of its name.
+    /// [CN] 请求完成：`addEventListener` 的监听能收到 `load` 与 `loadend`，只传两个参数的 `open` 为异步请求，
+    ///      响应头的查找不区分大小写。
+    func testAjaxHookLoadAndLoadendReachListeners() {
+        let result = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '/json');
+        xhr.responseType = 'json';
+        cylTrack(xhr, function (result) {
+          result.a = xhr.response && xhr.response.a;
+          result.trace = xhr.getResponseHeader('x-cyl-TRACE');
+          result.all = xhr.getAllResponseHeaders().toLowerCase();
+        });
+        xhr.send()
+        """)
+        XCTAssertEqual(result?["events"] as? [String], ["readystatechange", "load", "loadend"])
+        XCTAssertEqual(result?["status"] as? Int, 200)
+        XCTAssertEqual(result?["a"] as? [Int], [1, 2])
+        XCTAssertEqual(result?["trace"] as? String, "json-1")
+        XCTAssertTrue((result?["all"] as? String ?? "").contains("x-cyl-trace: json-1"), "\(String(describing: result))")
+        XCTAssertTrue(server.requests.contains("GET /json|"), "\(server.requests)")
+    }
+
+    /// [EN] A request which cannot connect: readystatechange (4), `error`, `loadend`, status 0.
+    /// [CN] 无法连接的请求：readystatechange (4)、`error`、`loadend`，status 为 0。
+    func testAjaxHookNetworkErrorReachesThePage() {
+        let result = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', 'http://127.0.0.1:1/refused', true);
+        cylTrack(xhr);
+        xhr.send()
+        """)
+        XCTAssertEqual(result?["events"] as? [String], ["readystatechange", "error", "loadend"])
+        XCTAssertEqual(result?["status"] as? Int, 0)
+        XCTAssertEqual(result?["readyState"] as? Int, 4)
+    }
+
+    /// [EN] `xhr.timeout` shorter than the answer: `timeout` and `loadend`, long before the server answers.
+    /// [CN] `xhr.timeout` 短于应答时间：服务应答之前就收到 `timeout` 与 `loadend`。
+    func testAjaxHookTimeoutReachesThePage() {
+        let start = Date()
+        let result = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '/slow', true);
+        xhr.timeout = 400;
+        cylTrack(xhr);
+        xhr.send()
+        """)
+        XCTAssertEqual(result?["events"] as? [String], ["readystatechange", "timeout", "loadend"])
+        XCTAssertEqual(result?["status"] as? Int, 0)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2.5)
+    }
+
+    /// [EN] `abort` of a request in flight: `abort` and `loadend`, the state back to UNSENT, and nothing more when the
+    ///      cancelled native request ends.
+    /// [CN] 中止进行中的请求：收到 `abort` 与 `loadend`，状态回到 UNSENT；被取消的原生请求结束时不再有任何事件。
+    func testAjaxHookAbortReachesThePage() {
+        guard let webView else { return XCTFail("no web view") }
+        let result = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '/slow', true);
+        window.cylAbortLog = cylTrack(xhr);
+        xhr.send();
+        setTimeout(function () { xhr.abort(); }, 400)
+        """)
+        XCTAssertEqual(result?["events"] as? [String], ["readystatechange", "abort", "loadend"])
+        XCTAssertEqual(result?["status"] as? Int, 0)
+        XCTAssertEqual(result?["readyState"] as? Int, 0)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertEqual(evaluate("window.cylAbortLog.join(',')", in: webView) as? String, "readystatechange,abort,loadend")
+    }
+
+    /// [EN] One xhr used for two requests: the second one has its own result and its own events.
+    /// [CN] 同一个 xhr 发送两次请求：第二次请求有自己的结果与事件。
+    func testAjaxHookXHRIsUsedAgain() {
+        let result = result(of: """
+        var xhr = new XMLHttpRequest();
+        var first = null;
+        xhr.open('POST', '/echo', true);
+        xhr.onload = function () {
+          if (first !== null) { return; }
+          first = xhr.responseText;
+          // [EN] After the loadend of the first request. [CN] 在第一次请求的 loadend 之后。
+          setTimeout(function () {
+            xhr.open('POST', '/echo', true);
+            var state = xhr.readyState + ':' + xhr.status;
+            cylTrack(xhr, function (result) { result.first = first; result.second = xhr.responseText; result.state = state; });
+            xhr.send('b=2');
+          }, 0);
+        };
+        xhr.send('a=1')
+        """)
+        XCTAssertEqual(result?["first"] as? String, "echo:POST:a=1")
+        XCTAssertEqual(result?["second"] as? String, "echo:POST:b=2")
+        XCTAssertEqual(result?["state"] as? String, "1:0")
+        XCTAssertEqual(result?["events"] as? [String], ["readystatechange", "load", "loadend"])
+        XCTAssertTrue(server.requests.contains("POST /echo|a=1") && server.requests.contains("POST /echo|b=2"), "\(server.requests)")
+    }
+
+    /// [EN] A synchronous request is done when `send` returns.
+    /// [CN] 同步请求在 `send` 返回时已完成。
+    func testAjaxHookSynchronousRequest() {
+        guard let webView else { return XCTFail("no web view") }
+        let text = evaluate("""
+        (function () {
+          var xhr = new XMLHttpRequest();
+          xhr.open('POST', '/echo', false);
+          xhr.send('s=1');
+          return xhr.readyState + ':' + xhr.status + ':' + xhr.responseText;
+        })()
+        """, in: webView) as? String
+        XCTAssertEqual(text, "4:200:echo:POST:s=1")
+    }
+
 }

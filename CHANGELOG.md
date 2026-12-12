@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **[EN]** `.ajaxHook` mode (iOS): the hook now runs on ajax-hook 3.1.0 with its open issues and pull requests
+  applied (the folder `cyl-ajax-hook`, merged into `TS/src/hook/CYLJSBridgeAjaxHook.ts`). A page now gets `error`,
+  `timeout`, `abort` and `loadend`, also through `addEventListener`; `xhr.timeout` is honoured; an xhr can be used
+  again; `open(method, url)` is asynchronous. The native `ajax` module reports `errorType` and takes `timeout`.
+  The default mode and the other platforms are not affected. Details: `docs/AjaxHook.md`.
+- **[CN]** `.ajaxHook` 模式（iOS）：hook 改为运行在应用了未关闭 issue 与 PR 的 ajax-hook 3.1.0 之上（`cyl-ajax-hook`
+  文件夹，已合并进 `TS/src/hook/CYLJSBridgeAjaxHook.ts`）。页面现在能收到 `error`、`timeout`、`abort`、`loadend`
+  （包括通过 `addEventListener`）；`xhr.timeout` 生效；同一个 xhr 可以重复使用；`open(method, url)` 为异步。原生 `ajax`
+  模块上报 `errorType` 并接收 `timeout`。默认模式与其他平台不受影响。详见 `docs/AjaxHook.md`。
+
 - **[EN]** Renamed the remaining `KKJSBridge` names to `CYLJSBridge` on every platform: `window.CYLJSBridge`, `window.CYLJSBridgeConfig`,
   `window._CYLJSBridgeXHR`, the handler `CYLJSBridgeMessage`, the prompt key, `CYLJSBridge-RequestId` and the event `CYLJSBridgeReady`.
   `window.KKJSBridge` and `KKJSBridgeReady` stay as aliases. A page that talks to the bridge through its own handler name or URL key must change.
