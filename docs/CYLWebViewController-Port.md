@@ -326,6 +326,25 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   end-to-end class is `7ee2756`, whose iOS run was still going at the end. Pull request 7 (opened during the watch)
   failed only in those end-to-end cases, outside its diff. TODO (−10): the iOS result of `7ee2756`; iOS parity and
   the CORS preflight as above.
+- [ ] Task 25 (score 70, added 2026-12-12). Owner prompt (verbatim): "fix todo 还没完成的 TODO • 这条要你看一下： 7ee2756
+  的 iOS 单元测试还没跑完，监视结束后我不会再收到 CI 通知。请看一下它的结果。 • PR #7 要等这个修复合进 master 再合并回来，
+  iOS 测试才会稳定。 • iOS 的 .ajaxHook 模式还没有跟进 Android 这次的修复（同源规则、withCredentials、二进制应答）。 •
+  跨源请求还没有 CORS 预检。 • Android 的 CORS 和 Cookie 规则是破坏性变更，如果不同意可以否决". English: finish the open
+  TODOs: check the iOS result of `7ee2756`; merge `master` back into pull request 7 once the fix is in; bring the
+  Android origin rules, `withCredentials` and binary answers to the iOS `.ajaxHook` mode; send a CORS preflight for
+  cross-origin requests; the Android CORS and cookie rules are a breaking change the owner may veto. Rubric: 100 =
+  `7ee2756` green; `master` merged into pull request 7 with green CI; iOS `.ajaxHook` and Android both follow the
+  origin rules, `withCredentials`, binary answers and the preflight, each with tests green on CI; docs, FAQ and
+  CHANGELOG updated. 60 = the first two items and either the iOS parity or the preflight on one platform, tested.
+  Done: `7ee2756` iOS unit tests green; `master` merged into pull request 7 (`8353467`). Android: CORS preflight
+  (`OPTIONS` with `Origin`, `Access-Control-Request-Method` / `-Headers`; method, header and origin checks), `Origin`
+  on cross-origin requests; 28 of 28 JVM tests of `CYLJSBridgeAjaxModuleTest` pass in the scratch Gradle project.
+  iOS: the same origin rules, `withCredentials`, preflight and `responseBase64` in `CYLJSBridgeXMLHttpRequest.swift`,
+  with unit tests and four `.ajaxHook` end-to-end cases; docs/AjaxHook.md, FAQ, CHANGELOG, README updated. The
+  Android breaking change stays (the owner did not veto it). TODO (-30): Swift is not compiled here, so the iOS build
+  and tests are CI's; the Android CI run; the conflict with pull request 6, which adds its own
+  `willPerformHTTPRedirection` to the same file (the merge must keep both: cookie copy to the web view store and
+  the origin rules).
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 

@@ -245,8 +245,8 @@ CYLJSBridgeEngine.ajaxHookMode = .protocolHook   // [EN] default [CN] 默认
 // CYLJSBridgeEngine.ajaxHookMode = .ajaxHook
 ```
 
-[CN] `.ajaxHook` 模式不做同源 / CORS 检查，只能用于 App 完全信任的页面；限制见 [FAQ](docs/FAQ.md)。本包使用 WebKit 私有 API（见 FAQ 的审核一节）。  
-[EN] `.ajaxHook` mode makes no same-origin / CORS check: use it only for pages the app fully trusts; limits in the [FAQ](docs/FAQ.md). The package uses private WebKit API (see the App Store section of the FAQ).
+[CN] `.ajaxHook` 模式由原生代码发送请求，遵循浏览器的源规则（`withCredentials`、CORS、预检，见 [docs/AjaxHook.md](docs/AjaxHook.md)），但仍只能用于 App 完全信任的页面；限制见 [FAQ](docs/FAQ.md)。本包使用 WebKit 私有 API（见 FAQ 的审核一节）。  
+[EN] In `.ajaxHook` mode native code sends the request and follows the browser's origin rules (`withCredentials`, CORS, preflight; see [docs/AjaxHook.md](docs/AjaxHook.md)); still use it only for pages the app fully trusts; limits in the [FAQ](docs/FAQ.md). The package uses private WebKit API (see the App Store section of the FAQ).
 
 [CN] `.ajaxHook` 模式的 hook 引擎是 ajax-hook 3.1.0（`cyl-ajax-hook` 文件夹，已合并进 `TS/src/hook/CYLJSBridgeAjaxHook.ts`）：页面能收到 `error`、`timeout`、`abort`、`loadend`，`xhr.timeout` 生效。场景表见 [docs/AjaxHook.md](docs/AjaxHook.md)。  
 [EN] The hook engine of `.ajaxHook` mode is ajax-hook 3.1.0 (the folder `cyl-ajax-hook`, merged into `TS/src/hook/CYLJSBridgeAjaxHook.ts`): a page gets `error`, `timeout`, `abort` and `loadend`, and `xhr.timeout` is honoured. Case table: [docs/AjaxHook.md](docs/AjaxHook.md).

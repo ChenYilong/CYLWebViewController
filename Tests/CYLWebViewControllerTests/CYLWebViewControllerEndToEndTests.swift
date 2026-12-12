@@ -447,6 +447,127 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         XCTAssertTrue(server.requests.contains("POST /echo|a=1&b=2"), "\(server.requests)")
     }
 
+    // MARK: - [EN] Origin rules (docs/AjaxHook.md): the page is on 127.0.0.1, `localhost` is another origin
+    //          [CN] 源规则（docs/AjaxHook.md）：页面在 127.0.0.1 上，`localhost` 是另一个源
+
+    private var otherOrigin: String { "http://localhost:\(server.port)" }
+
+    private func requests(of path: String) -> [String] {
+        return server.requests.filter { $0.contains(" \(path)|") }
+    }
+
+    /// [EN] Cookies go with a same-origin request, not with another origin without `withCredentials`; `*` does not
+    ///      allow a credentialed request; an answer without `Access-Control-Allow-Origin` does not reach the page.
+    /// [CN] 同源请求携带 Cookie，跨源请求在没有 `withCredentials` 时不携带；`*` 不允许携带凭据的请求；
+    ///      没有 `Access-Control-Allow-Origin` 的应答不会交给页面。
+    func testAjaxHookCookiesAndCorsFollowTheOrigin() {
+        let cookies = [("127.0.0.1", "cylsame"), ("localhost", "cylother")].compactMap { domain, name in
+            HTTPCookie(properties: [.domain: domain, .path: "/", .name: name, .value: "1"])
+        }
+        cookies.forEach { HTTPCookieStorage.shared.setCookie($0) }
+        defer { cookies.forEach { HTTPCookieStorage.shared.deleteCookie($0) } }
+
+        let same = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '/cors', true);
+        cylTrack(xhr, function (result) { result.text = xhr.responseText; });
+        xhr.send()
+        """)
+        XCTAssertTrue((same?["text"] as? String ?? "").contains("cylsame=1"), "\(String(describing: same))")
+
+        let other = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '\(otherOrigin)/cors', true);
+        cylTrack(xhr, function (result) { result.text = xhr.responseText; });
+        xhr.send()
+        """)
+        XCTAssertEqual(other?["status"] as? Int, 200)
+        XCTAssertEqual(other?["text"] as? String, "cors:cookie=")
+
+        let credentialed = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '\(otherOrigin)/cors', true);
+        xhr.withCredentials = true;
+        cylTrack(xhr);
+        xhr.send()
+        """)
+        XCTAssertEqual(credentialed?["events"] as? [String], ["readystatechange", "error", "loadend"])
+
+        let noCors = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '\(otherOrigin)/echo', true);
+        cylTrack(xhr, function (result) { result.text = xhr.responseText; });
+        xhr.send()
+        """)
+        XCTAssertEqual(noCors?["events"] as? [String], ["readystatechange", "error", "loadend"])
+        XCTAssertEqual(noCors?["status"] as? Int, 0)
+        XCTAssertEqual(noCors?["text"] as? String, "")
+    }
+
+    /// [EN] A non-simple request to another origin is sent only after its OPTIONS preflight allows it.
+    /// [CN] 发往其他源的非简单请求，只有在 OPTIONS 预检允许后才会发送。
+    func testAjaxHookPreflightGuardsANonSimpleRequest() {
+        let allowed = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('PUT', '\(otherOrigin)/pf', true);
+        xhr.setRequestHeader('X-Test', '1');
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        cylTrack(xhr, function (result) { result.text = xhr.responseText; });
+        xhr.send('{}')
+        """)
+        XCTAssertEqual(allowed?["text"] as? String, "pf:PUT:{}", "\(String(describing: allowed))")
+        XCTAssertEqual(requests(of: "/pf"), ["OPTIONS /pf|", "PUT /pf|{}"])
+
+        let refused = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('DELETE', '\(otherOrigin)/pfno', true);
+        cylTrack(xhr);
+        xhr.send()
+        """)
+        XCTAssertEqual(refused?["events"] as? [String], ["readystatechange", "error", "loadend"])
+        // [EN] The request itself never left. [CN] 请求本身从未发出。
+        XCTAssertEqual(requests(of: "/pfno"), ["OPTIONS /pfno|"])
+    }
+
+    /// [EN] `Authorization` is not sent on to another origin by a redirect.
+    /// [CN] 重定向不会把 `Authorization` 带到其他源。
+    func testAjaxHookAuthorizationIsDroppedOnARedirectToAnotherOrigin() {
+        let redirected = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '/rauth', true);
+        xhr.setRequestHeader('Authorization', 'Bearer t');
+        cylTrack(xhr, function (result) { result.text = xhr.responseText; });
+        xhr.send()
+        """)
+        XCTAssertEqual(redirected?["text"] as? String, "auth=", "\(String(describing: redirected))")
+    }
+
+    /// [EN] `arraybuffer` and `blob` answers keep their bytes. [CN] `arraybuffer` 与 `blob` 应答保持原始字节。
+    func testAjaxHookBinaryAnswerStaysBytes() {
+        let buffer = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '/bin', true);
+        xhr.responseType = 'arraybuffer';
+        cylTrack(xhr, function (result) {
+          var bytes = new Uint8Array(xhr.response);
+          result.length = bytes.length; result.first = bytes[0]; result.last = bytes[255];
+        });
+        xhr.send()
+        """)
+        XCTAssertEqual(buffer?["length"] as? Int, 256, "\(String(describing: buffer))")
+        XCTAssertEqual(buffer?["first"] as? Int, 0)
+        XCTAssertEqual(buffer?["last"] as? Int, 255)
+
+        let blob = result(of: """
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', '/bin', true);
+        xhr.responseType = 'blob';
+        cylTrack(xhr, function (result) { result.size = xhr.response && xhr.response.size; });
+        xhr.send()
+        """)
+        XCTAssertEqual(blob?["size"] as? Int, 256, "\(String(describing: blob))")
+    }
+
     /// [EN] A synchronous request is done when `send` returns.
     /// [CN] 同步请求在 `send` 返回时已完成。
     func testAjaxHookSynchronousRequest() {
