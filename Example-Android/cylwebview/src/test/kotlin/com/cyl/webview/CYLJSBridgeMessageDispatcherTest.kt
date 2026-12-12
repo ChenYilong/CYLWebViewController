@@ -1,0 +1,132 @@
+package com.cyl.webview
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.Executor
+
+class CYLJSBridgeMessageDispatcherTest {
+    private val scripts = ArrayList<String>()
+    private val mainRuns = ArrayList<String>()
+    private val register = CYLJSBridgeModuleRegister()
+    private val dispatcher = CYLJSBridgeMessageDispatcher(register, Executor { mainRuns.add("main"); it.run() }) { scripts.add(it) }
+
+    private class Demo(private val executor: Executor? = null) : CYLJSBridgeModule {
+        override val moduleName = "demo"
+        override val methods = mapOf(
+            "echo" to CYLJSBridgeMethod { params, callback -> callback?.invoke(params) },
+            "silent" to CYLJSBridgeMethod { _, _ -> },
+            "empty" to CYLJSBridgeMethod { _, callback -> callback?.invoke(JSONObject()) },
+        )
+        override val methodInvokeMapper = mapOf("oldName" to "other.newName")
+        override val methodInvokeExecutor: Executor? get() = executor
+    }
+
+    private class Other : CYLJSBridgeModule {
+        override val moduleName = "other"
+        override val methods = mapOf("newName" to CYLJSBridgeMethod { _, callback -> callback?.invoke(JSONObject().put("from", "other")) })
+    }
+
+    /** The JSON text the page would get from `_handleMessageFromNative`. */
+    private fun sent(index: Int = scripts.size - 1): JSONObject {
+        val script = scripts[index]
+        val prefix = "window.KKJSBridge&&window.KKJSBridge._handleMessageFromNative("
+        assertTrue(script, script.startsWith(prefix) && script.endsWith(")"))
+        val literal = script.substring(prefix.length, script.length - 1)
+        return JSONObject(JSONObject("{\"v\":$literal}").getString("v"))
+    }
+
+    @Test
+    fun aCallIsAnsweredWithItsCallbackId() {
+        register.registerModule(Demo())
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"echo","data":{"text":"it's \"quoted\"\n"},"callbackId":"cb_demo_echo_1_2"}""")
+        val message = sent()
+        assertEquals("callback", message.getString("messageType"))
+        assertEquals("cb_demo_echo_1_2", message.getString("callbackId"))
+        assertEquals("it's \"quoted\"\n", message.getJSONObject("data").getString("text"))
+        assertEquals(listOf("main"), mainRuns)
+    }
+
+    @Test
+    fun aCallWithoutCallbackIdSendsNothingBack() {
+        register.registerModule(Demo())
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"echo","data":{},"callbackId":null}""")
+        assertTrue(scripts.isEmpty())
+        assertEquals(listOf("main"), mainRuns)
+    }
+
+    @Test
+    fun unknownModuleMethodAndBrokenJsonAreIgnored() {
+        register.registerModule(Demo())
+        dispatcher.dispatchMessageFromJS("""{"module":"none","method":"echo","callbackId":"a"}""")
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"none","callbackId":"a"}""")
+        dispatcher.dispatchMessageFromJS("not json")
+        assertTrue(scripts.isEmpty())
+    }
+
+    @Test
+    fun theFirstMessageMakesTheBridgeReadyOnce() {
+        var ready = 0
+        dispatcher.onFirstMessage = { ready++ }
+        dispatcher.dispatchMessageFromJS("""{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}""")
+        dispatcher.dispatchMessageFromJS("""{"module":"cookie","method":"bridgeReady","data":{},"callbackId":null}""")
+        assertEquals(1, ready)
+    }
+
+    @Test
+    fun aMappedMethodRunsInTheOtherModule() {
+        register.registerModule(Demo())
+        register.registerModule(Other())
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"oldName","callbackId":"x"}""")
+        assertEquals("other", sent().getJSONObject("data").getString("from"))
+    }
+
+    @Test
+    fun aModuleExecutorIsUsedInsteadOfTheMainOne() {
+        val own = ArrayList<String>()
+        register.registerModule(Demo(Executor { own.add("own"); it.run() }))
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"echo","data":{},"callbackId":"x"}""")
+        assertEquals(listOf("own"), own)
+        assertTrue(mainRuns.isEmpty())
+    }
+
+    @Test
+    fun anEventCarriesItsNameAndData() {
+        dispatcher.dispatchEvent("tick", JSONObject().put("n", 1))
+        val message = sent()
+        assertEquals("event", message.getString("messageType"))
+        assertEquals("tick", message.getString("eventName"))
+        assertEquals(1, message.getJSONObject("data").getInt("n"))
+        dispatcher.dispatchEvent("empty", null)
+        assertTrue(sent().isNull("data"))
+    }
+
+    @Test
+    fun aSyncCallReturnsTheAnswerOnTheCallingThread() {
+        register.registerModule(Demo())
+        assertEquals("""{"a":1}""", dispatcher.handleSyncCall("""{"module":"demo","method":"echo","data":{"a":1}}"""))
+        assertTrue(mainRuns.isEmpty())
+        assertTrue(scripts.isEmpty())
+    }
+
+    @Test
+    fun aSyncCallWithoutAnAnswerReturnsNull() {
+        register.registerModule(Demo())
+        assertNull(dispatcher.handleSyncCall("""{"module":"demo","method":"silent","data":{}}"""))
+        assertNull(dispatcher.handleSyncCall("""{"module":"demo","method":"empty","data":{}}"""))
+        assertNull(dispatcher.handleSyncCall("""{"module":"none","method":"echo","data":{}}"""))
+        assertNull(dispatcher.handleSyncCall("not json"))
+        assertNull(dispatcher.handleSyncCall(null))
+    }
+
+    @Test
+    fun aNativeCallGetsItsAnswerWithoutTouchingThePage() {
+        register.registerModule(Demo())
+        var answer: JSONObject? = null
+        dispatcher.dispatchCall("demo", "echo", JSONObject().put("a", 2)) { answer = it }
+        assertEquals(2, answer!!.getInt("a"))
+        assertTrue(scripts.isEmpty())
+    }
+}

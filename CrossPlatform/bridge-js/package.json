@@ -1,0 +1,9 @@
+{
+  "name": "cylwebview-bridge-js",
+  "private": true,
+  "description": "Transport shim of CYLWebViewController for the platforms that are not iOS, and its conformance test",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/conformance.test.js"
+  }
+}

@@ -1,0 +1,59 @@
+package com.cyl.webview
+
+import org.json.JSONObject
+import java.util.concurrent.Executor
+
+/**
+ * [EN] Hands the result of a module method back to the caller (the page, or native code that called `dispatchCall`).
+ * [CN] 把模块方法的结果交还调用方（页面，或调用 `dispatchCall` 的原生代码）。
+ */
+fun interface CYLJSBridgeResponseCallback {
+    fun invoke(responseData: JSONObject?)
+}
+
+/**
+ * [EN] One method of a module. On iOS this is `- (void)method:(CYLJSBridgeEngine *)engine params:responseCallback:`;
+ *      here a module that needs the engine takes it in its constructor. `responseCallback` is null when the page gave none.
+ * [CN] 模块的一个方法。iOS 上为 `method:params:responseCallback:`；此处需要引擎的模块在构造时取得。页面未传回调时 `responseCallback` 为 null。
+ */
+fun interface CYLJSBridgeMethod {
+    fun invoke(params: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?)
+}
+
+/**
+ * [EN] A JSBridge module: the page calls `window.KKJSBridge.call(moduleName, method, data, callback)`.
+ * [CN] JSBridge 模块：页面调用 `window.KKJSBridge.call(moduleName, method, data, callback)`。
+ */
+interface CYLJSBridgeModule {
+    val moduleName: String
+
+    val methods: Map<String, CYLJSBridgeMethod>
+
+    /**
+     * [EN] Sends a method of this module to another one, `"method" to "otherModule.otherMethod"`. One level only, as on iOS.
+     * [CN] 把本模块的方法映射到其他模块，`"method" to "otherModule.otherMethod"`。与 iOS 相同，只映射一层。
+     */
+    val methodInvokeMapper: Map<String, String> get() = emptyMap()
+
+    /**
+     * [EN] Where the methods run; null is the main thread (iOS: `methodInvokeQueue`). Sync calls always run on the calling thread.
+     * [CN] 方法执行所在的线程；null 表示主线程（iOS：`methodInvokeQueue`）。同步调用始终在调用线程执行。
+     */
+    val methodInvokeExecutor: Executor? get() = null
+}
+
+/**
+ * [EN] The modules of one engine, by name. Registering a name again replaces the module.
+ * [CN] 一个引擎的全部模块，按名称索引。同名再次注册会替换。
+ */
+class CYLJSBridgeModuleRegister {
+    private val modules = HashMap<String, CYLJSBridgeModule>()
+
+    @Synchronized
+    fun registerModule(module: CYLJSBridgeModule) {
+        modules[module.moduleName] = module
+    }
+
+    @Synchronized
+    fun getModule(moduleName: String): CYLJSBridgeModule? = modules[moduleName]
+}
