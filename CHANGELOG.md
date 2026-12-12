@@ -14,6 +14,10 @@
 - **[CN]** 整个项目改为 Swift（核心、测试、示例；2015 年的示例成为示例 App 中的 `CYLBrowserViewController`）。仅支持
   Swift Package Manager 安装；podspec 与 CocoaPods 支持已移除。两种 Ajax 方案通过 `CYLJSBridgeEngine.ajaxHookMode`
   选择。Objective-C 类名与 selector 保持不变。
+- **[EN]** Fix (KKJSBridge #82): a typed array or `DataView` request body (`XMLHttpRequest.send`, `sendBeacon`) was
+  sent as text; it is sent as bytes now, in both hook modes. Google reCAPTCHA works with the hook on.
+- **[CN]** 修复（KKJSBridge #82）：类型化数组或 `DataView` 的请求 body（`XMLHttpRequest.send`、`sendBeacon`）曾被当作
+  文本发送；现在两种 hook 模式下都按字节发送。开启 hook 时 Google reCAPTCHA 可正常使用。
 - **[EN]** Tests: an Objective-C caller test and a weak proxy test; GitHub workflow `ios.yml` (package tests, demo
   build). The demo gif files moved to the image repository. Demo launch argument `-CYLDemoOpenBrowser <url>`.
 - **[CN]** 测试：新增 Objective-C 调用方测试与弱引用代理测试；新增 GitHub workflow `ios.yml`（包测试、示例构建）。

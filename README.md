@@ -162,6 +162,9 @@ final class ModuleB: NSObject, CYLJSBridgeModule {
 [CN] 完整示例见 `CYLWebViewControllerDemo/`（Swift，使用本地 Swift Package）。  
 [EN] The full example is in `CYLWebViewControllerDemo/` (Swift, uses the local Swift package).
 
+[CN] 示例 App 的启动参数：`-CYLDemoOpenURL <url>` 直接用带 hook 的页面打开该地址，`-CYLDemoOpenBrowser <url>` 用带工具栏的浏览器页面打开。  
+[EN] Launch arguments of the demo app: `-CYLDemoOpenURL <url>` opens the address in the page with the hook on, `-CYLDemoOpenBrowser <url>` opens it in the browser screen with the toolbar.
+
 JS 侧调用方式
 
 ```javascript

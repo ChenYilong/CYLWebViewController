@@ -45,6 +45,7 @@ table, no other part of this file may contain links.
 
 - The iOS core, tests and examples are Swift (one SwiftPM target, `Sources/CYLWebViewController/`); public API keeps
   its Objective-C names (`@objc(CYL…)`, explicit selectors). Android code is Kotlin.
+  One Objective-C test file calls the package by those names (`Tests/CYLWebViewControllerObjCTests/`).
 - Fix bugs in the core, never only in the example; mark fixes with `FIX: issue #N` (upstream KKJSBridge issue numbers).
 - Prefixes: classes, protocols, functions and constants `CYL`; category methods and properties `cyl_`; no `KK` names in
   new code. Strings that cross the JS / native boundary change on both sides in one commit.

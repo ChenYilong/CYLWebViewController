@@ -101,21 +101,25 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
      package tests;
   5. the six `.gif` files live in the image repository and the README links them there; `webViewDemo.gif` shows no
      local change.
-  Done (2026-12-12, commit `0e31aa8`; 22 tests pass on the iOS 26.5 simulator, 21 Swift + 1 Objective-C):
+  Done (2026-12-12, commits `0e31aa8` and `94e38c2`; 24 tests pass on the iOS 26.5 simulator, 23 Swift +
+  1 Objective-C):
   1. `Tests/CYLWebViewControllerObjCTests/CYLWebViewControllerObjCCallerTests.m` (test target
      `CYLWebViewControllerObjCTests`, the one Objective-C file of the repository: it exists to prove the old names
      still compile from Objective-C) passes.
-  2. Demo opened with `-CYLDemoOpenURL https://www.baidu.com` ([screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/ios-26.5-iphone-17-pro-simulator-demo-third-party-page-baidu-0e31aa8-20261212.png)) and
-     with the new `-CYLDemoOpenBrowser https://github.com/ChenYilong`
-     ([screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/ios-26.5-iphone-17-pro-simulator-demo-browser-screen-0e31aa8-20261212.png)). Both by launch argument, not by tapping the rows.
+  2. Both rows opened by tapping them: third-party page ([screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/ios-26.5-iphone-17-pro-simulator-demo-row-tap-third-party-page-0e31aa8-20261212.png)),
+     browser screen ([screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/ios-26.5-iphone-17-pro-simulator-demo-row-tap-browser-screen-0e31aa8-20261212.png)); also by launch argument
+     (`-CYLDemoOpenURL <url>`, new `-CYLDemoOpenBrowser <url>`).
   3. `testWeakProxySwallowsMessagesAfterItsTargetIsReleased` passes.
-  4. Live sites: rows 83, 82 and 70 of [Issues.md](Issues.md) hold the result and a screenshot each. Not checked:
-     solving a reCAPTCHA challenge, playing a Baidu news video. Workflow: `.github/workflows/ios.yml` (package tests
-     and demo build, runner `vars.MACOS_RUNNER` or `macos-26`).
+  4. Live sites: rows 83, 82 and 70 of [Issues.md](Issues.md). #83 opens. #82 reproduced and fixed (a `Uint8Array`
+     request body was sent as text; two tests). #70: the three Baidu pages open; a playing video was not observed.
+     Workflow: `.github/workflows/ios.yml` (package tests and demo build, runner `vars.MACOS_RUNNER` or `macos-26`);
+     first run green on `a9f91ea` (2026-12-12, 18 minutes, 13 of them the package tests):
+     [run 48952055426](https://github.com/ChenYilong/CYLWebViewController/actions/runs/48952055426).
   5. Image repository commit `a9a1d92` (`legacy-kkjsbridge-*.gif`); README links the raw URLs; the six files are
      removed here.
   Found on the way: on a cold simulator of a loaded Mac the first WebKit launch took about 2 minutes and failed the
-  first test; `CYLWebKitWarmUp` in the test helpers now starts WebKit once per run.
+  first test; `CYLWebKitWarmUp` in the test helpers now starts WebKit once per run. `npm run build` built only one of
+  the two JavaScript files; it builds both now.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
