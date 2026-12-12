@@ -102,7 +102,7 @@ class _DemoPageState extends State<DemoPage> {
               padding: const EdgeInsets.all(8),
               child: Text('CYLWebView: $_status', style: const TextStyle(color: Color(0xFF222222), fontSize: 16)),
             ),
-            Expanded(child: CYLWebView(controller: _controller)),
+            Expanded(child: CYLWebView(controller: _controller, useWebViewPool: true)),
             if (_report case final report?)
               CylTagListView(configuration: cylCheckListConfiguration(report), sizesToContent: true),
           ]),

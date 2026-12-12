@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.View
 import android.webkit.JsPromptResult
+import android.webkit.PermissionRequest
 import android.webkit.WebView
 import com.cyl.webview.CYLJSBridgeConfig
 import com.cyl.webview.CYLJSBridgeMessageDispatcher
@@ -28,6 +29,10 @@ import java.util.concurrent.Executor
  * [EN] One `CYLWebView` widget: the library's container ([CYLWebViewContainer]: the web view with the address field, the
  *      progress HUD, the error page, pull to refresh and the page lifecycle of docs/instructions/lifecycle.md) and the
  *      method channel `com.cyl.webview/CYLWebView/<viewId>`.
+ *      When the render process of the web view is lost, the container makes a new web view and loads the page again
+ *      (the core's recovery); the native modules and the modules Dart registered are put on the new engine, so Dart
+ *      needs to do nothing. With the creation parameter `useWebViewPool` the web view comes from the core's
+ *      `CYLWebViewPool` and goes back to it when the widget is disposed.
  *      Dart to native: `registerModule {name, methods, mapper}`, `loadUrl {url}`, `dispatchEvent {eventName, data}`,
  *      `setAddressBarVisible {visible}`, `setRefreshEnabled {enabled}`.
  *      Native to Dart: `call {module, method, data}` (answered with JSON text, or null when Dart has no such method),
@@ -35,6 +40,8 @@ import java.util.concurrent.Executor
  *      `loadStateChanged {state, url, progress, description}`. `data` is JSON text or null in both directions.
  * [CN] 一个 `CYLWebView` 组件：库的容器（[CYLWebViewContainer]：WebView 加上 docs/instructions/lifecycle.md 规定的地址栏、进度 HUD、
  *      错误页、下拉刷新与页面生命周期）与 method channel `com.cyl.webview/CYLWebView/<viewId>`。
+ *      WebView 的渲染进程丢失时，容器新建 WebView 并重新加载页面（核心的恢复逻辑）；原生模块与 Dart 注册的模块会放到新的引擎上，
+ *      Dart 侧无需处理。创建参数 `useWebViewPool` 为 true 时，WebView 取自核心的 `CYLWebViewPool`，组件销毁时归还。
  *      Dart 到原生：`registerModule`、`loadUrl`、`dispatchEvent`、`setAddressBarVisible`、`setRefreshEnabled`。
  *      原生到 Dart：`call`（以 JSON 文本应答；Dart 没有该方法时为 null）、`pageStarted` 与 `bridgeReady`（每个页面各一次）、
  *      `addressChanged`、`loadStateChanged`。两个方向的 `data` 均为 JSON 文本或 null。
@@ -53,6 +60,12 @@ internal class CYLFlutterWebView(
     private var inJsPrompt = false
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    // [EN] The modules Dart registered, by name: registered again on the web view the container makes after the render
+    //      process of the old one was lost. [CN] Dart 注册的模块（按名称）：旧 WebView 的渲染进程丢失后，容器新建 WebView 时重新注册。
+    private val dartModules = LinkedHashMap<String, Pair<List<String>, Map<String, String>>>()
+    private var refreshEnabled = params["refreshEnabled"] as? Boolean ?: true
+    private val usesWebViewPool = params["useWebViewPool"] as? Boolean ?: false
+
     init {
         val rules = (params["allowedOriginRules"] as? List<*>)?.filterIsInstance<String>()?.toSet()
         val enableAjaxHook = params["enableAjaxHook"] as? Boolean ?: false
@@ -63,14 +76,30 @@ internal class CYLFlutterWebView(
         )
         container.createView()
         setAddressBarVisible(params["addressBarVisible"] as? Boolean ?: true)
-        setRefreshEnabled(params["refreshEnabled"] as? Boolean ?: true)
+        channel.setMethodCallHandler(this)
+    }
+
+    // [EN] Everything this widget puts on a web view and its engine. Called for the first web view and for each one the
+    //      container makes after a lost render process, so the page that comes back finds its modules again.
+    // [CN] 本组件放在 WebView 及其引擎上的全部内容。首个 WebView 以及渲染进程丢失后容器新建的每个 WebView 都会调用，
+    //      因此恢复后的页面仍能找到它的模块。
+    private fun wire(webView: CYLWebView) {
         val engine = webView.engine
         for (factory in CYLFlutterWebViewPlugin.nativeModuleFactories()) {
             engine.moduleRegister.registerModule(factory.create(engine))
         }
+        for ((name, module) in dartModules) registerDartModule(webView, name, module.first, module.second)
         engine.pageStartedCallback = { channel.invokeMethod("pageStarted", null) }
         engine.bridgeReadyCallback = { channel.invokeMethod("bridgeReady", null) }
-        channel.setMethodCallHandler(this)
+        (webView.parent as? CYLRefreshLayout)?.setEnableRefresh(refreshEnabled)
+    }
+
+    private fun registerDartModule(webView: CYLWebView, name: String, methods: List<String>, mapper: Map<String, String>) {
+        // [EN] A module the host registered natively under the same name keeps its methods, as in the React Native package.
+        // [CN] 宿主以同名注册的原生模块保留其方法，与 React Native 包一致。
+        val registered = webView.engine.moduleRegister.getModule(name)
+        val nativeModule = if (registered is DartModule) registered.nativeModule else registered
+        webView.engine.moduleRegister.registerModule(DartModule(name, nativeModule, methods, mapper))
     }
 
     override fun getView(): View = container.contentView
@@ -88,6 +117,7 @@ internal class CYLFlutterWebView(
 
     // [EN] CYLSearchView.setRefreshHandler (called by the container) put the web view into a CYLRefreshLayout. [CN] 容器调用的 CYLSearchView.setRefreshHandler 已把 WebView 放入 CYLRefreshLayout。
     private fun setRefreshEnabled(enabled: Boolean) {
+        refreshEnabled = enabled
         (webView.parent as? CYLRefreshLayout)?.setEnableRefresh(enabled)
     }
 
@@ -98,7 +128,12 @@ internal class CYLFlutterWebView(
     private inner class Container(context: Context, private val bridgeConfig: CYLJSBridgeConfig) : CYLWebViewContainer(context) {
         override fun createBridgeConfig() = bridgeConfig
 
+        // [EN] The creation parameter `useWebViewPool`: the web view comes from the core's `CYLWebViewPool`.
+        // [CN] 创建参数 `useWebViewPool`：WebView 取自核心的 `CYLWebViewPool`。
+        override val usesWebViewPool: Boolean get() = this@CYLFlutterWebView.usesWebViewPool
+
         override fun onWebViewCreated(webView: CYLWebView) {
+            wire(webView)
             // [EN] The container's WebChromeClient, with one addition: [inJsPrompt]. It forwards what the container's own
             //      client forwards (progress and title), to the same hooks.
             // [CN] 即容器的 WebChromeClient，只多了 [inJsPrompt]。它转发的内容与容器自己的 client 相同（进度与标题），目标也是同样的钩子。
@@ -115,6 +150,8 @@ internal class CYLFlutterWebView(
                 override fun onProgressChanged(view: WebView, newProgress: Int) = onLoadProgressChanged(newProgress)
 
                 override fun onReceivedTitle(view: WebView, title: String?) = this@Container.onReceivedTitle(title)
+
+                override fun onPermissionRequest(request: PermissionRequest) = this@Container.onPermissionRequest(request)
             }
         }
 
@@ -156,11 +193,8 @@ internal class CYLFlutterWebView(
                 val methods = call.argument<List<*>>("methods")?.filterIsInstance<String>() ?: emptyList()
                 val mapper = HashMap<String, String>()
                 call.argument<Map<*, *>>("mapper")?.forEach { (key, value) -> if (key is String && value is String) mapper[key] = value }
-                // [EN] A module the host registered natively under the same name keeps its methods, as in the React Native package.
-                // [CN] 宿主以同名注册的原生模块保留其方法，与 React Native 包一致。
-                val registered = webView.engine.moduleRegister.getModule(name)
-                val nativeModule = if (registered is DartModule) registered.nativeModule else registered
-                webView.engine.moduleRegister.registerModule(DartModule(name, nativeModule, methods, mapper))
+                dartModules[name] = methods to mapper
+                registerDartModule(webView, name, methods, mapper)
                 result.success(null)
             }
             "loadUrl" -> {
