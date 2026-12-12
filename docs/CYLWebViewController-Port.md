@@ -90,6 +90,17 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   image repository and every attachment line (`AGENTS.md`, `docs/instructions.md`, `documentation.md`, `git.md`)
   names it; 60 = folder exists. Done: image repository commit `b20bd22` (folder with a `README.md`), four files
   updated. Not part of this task: the six demo `.gif` files in the repository root stay where they are.
+- [ ] Task 8 TODO (added 2026-12-12). Owner prompt (verbatim): "fix todo", with the pasted TODO list of the previous
+  reply (Objective-C callers; demo rows; weak proxy sink; live sites and CI; gif files). [EN] Fix every item of that
+  list. Context: tasks 1 to 7 are done on `feat/cylwebview-port` (PR #1); the list is what was left unverified.
+  Rubric, 20 points each (100 = all five, 60 = three):
+  1. an Objective-C caller compiles against the package and its test passes;
+  2. the third-party page row and the browser screen of the demo are opened on the simulator, with screenshots;
+  3. the weak proxy's message sink has a test;
+  4. the live sites named in upstream issues are retested (result recorded per site), and a GitHub workflow runs the
+     package tests;
+  5. the six `.gif` files live in the image repository and the README links them there; `webViewDemo.gif` shows no
+     local change.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
