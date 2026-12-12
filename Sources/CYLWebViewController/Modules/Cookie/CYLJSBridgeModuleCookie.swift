@@ -49,7 +49,7 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
      > Python BinaryCookieReader.py ./Cookies.binarycookies
      Cookie : qq=55 x; domain=172.16.12.72; path=/; expires=Mon, 01 Aug 2050; Secure
 
-     > Python BinaryCookieReader.py ./com.xxx.KKWebview.binarycookies
+     > Python BinaryCookieReader.py ./com.xxx.CYLWebview.binarycookies
      Cookie : qq=55 x; domain=172.16.12.72; path=/; expires=Mon, 01 Aug 2050; Secure
 
      [CN] Hook cookie 修改操作，把 WKWebView cookie 同步给 NSHTTPCookieStorage
@@ -62,7 +62,7 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
      > Python BinaryCookieReader.py ./Cookies.binarycookies
      Cookie : qq=55 x; domain=172.16.12.72; path=/; expires=Mon, 01 Aug 2050; Secure
 
-     > Python BinaryCookieReader.py ./com.xxx.KKWebview.binarycookies
+     > Python BinaryCookieReader.py ./com.xxx.CYLWebview.binarycookies
      Cookie : qq=55 x; domain=172.16.12.72; path=/; expires=Mon, 01 Aug 2050; Secure
 
      */

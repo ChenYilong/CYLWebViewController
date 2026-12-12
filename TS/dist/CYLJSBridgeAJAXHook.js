@@ -611,14 +611,14 @@
       return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
   };
 
-  var _KKJSBridgeFormData = /** @class */ (function () {
-      function _KKJSBridgeFormData() {
+  var _CYLJSBridgeFormData = /** @class */ (function () {
+      function _CYLJSBridgeFormData() {
       }
       /**
        * Hook FormData，由于低版本的 FormData 没有支持 entries() 等遍历 api，所以只是在 ajax send 里遍历，是无法获取到具体的值的，
        * 所以针对低版本的 iOS 系统做 Hook FormData 处理。
        */
-      _KKJSBridgeFormData.setupHook = function () {
+      _CYLJSBridgeFormData.setupHook = function () {
           var originAppend = window.FormData.prototype['append'];
           var originEntries = window.FormData.prototype['entries'];
           if (!originEntries) {
@@ -634,7 +634,7 @@
       /**
        * 遍历表单记录
        */
-      _KKJSBridgeFormData.traversalEntries = function (formData, traversal) {
+      _CYLJSBridgeFormData.traversalEntries = function (formData, traversal) {
           var e_1, _a;
           if (formData._entries) { // 低版本的 iOS 系统，并不支持 entries() 方法，所以这里做兼容处理
               for (var i = 0; i < formData._entries.length; i++) {
@@ -668,21 +668,21 @@
               }
           }
       };
-      return _KKJSBridgeFormData;
+      return _CYLJSBridgeFormData;
   }());
 
   /// <reference path="../../types/index.d.ts" />
   /**
-   * KKJSBridge 工具
+   * CYLJSBridge 工具
    */
-  var KKJSBridgeUtil = /** @class */ (function () {
-      function KKJSBridgeUtil() {
+  var CYLJSBridgeUtil = /** @class */ (function () {
+      function CYLJSBridgeUtil() {
       }
       /**
        * 把 arraybuffer 转成 base64
        * @param arraybuffer
        */
-      KKJSBridgeUtil.convertArrayBufferToBase64 = function (arraybuffer) {
+      CYLJSBridgeUtil.convertArrayBufferToBase64 = function (arraybuffer) {
           var uint8Array = new Uint8Array(arraybuffer);
           var charCode = "";
           var length = uint8Array.byteLength;
@@ -697,10 +697,10 @@
        * @param formData
        * @param callback
        */
-      KKJSBridgeUtil.convertFormDataToJson = function (formData, callback) {
+      CYLJSBridgeUtil.convertFormDataToJson = function (formData, callback) {
           var allPromise = [];
-          _KKJSBridgeFormData.traversalEntries(formData, function (key, value, fileName) {
-              allPromise.push(KKJSBridgeUtil.convertSingleFormDataRecordToArray(key, value, fileName));
+          _CYLJSBridgeFormData.traversalEntries(formData, function (key, value, fileName) {
+              allPromise.push(CYLJSBridgeUtil.convertSingleFormDataRecordToArray(key, value, fileName));
           });
           Promise.all(allPromise).then(function (formDatas) {
               var formDataJson = {};
@@ -725,7 +725,7 @@
        * @param value
        * @param fileName
        */
-      KKJSBridgeUtil.convertSingleFormDataRecordToArray = function (key, value, fileName) {
+      CYLJSBridgeUtil.convertSingleFormDataRecordToArray = function (key, value, fileName) {
           return new Promise(function (resolve, reject) {
               var singleKeyValue = [];
               singleKeyValue.push(key);
@@ -760,7 +760,7 @@
        * 读取单个文件数据，并转成 base64，最后返回 json 对象
        * @param file
        */
-      KKJSBridgeUtil.convertFileToJson = function (file) {
+      CYLJSBridgeUtil.convertFileToJson = function (file) {
           return new Promise(function (resolve, reject) {
               var reader = new FileReader();
               reader.readAsDataURL(file);
@@ -782,19 +782,19 @@
               };
           });
       };
-      return KKJSBridgeUtil;
+      return CYLJSBridgeUtil;
   }());
   /**
    * 处理 iframe 相关
    */
-  var KKJSBridgeIframe = /** @class */ (function () {
-      function KKJSBridgeIframe() {
+  var CYLJSBridgeIframe = /** @class */ (function () {
+      function CYLJSBridgeIframe() {
       }
       /**
        * 分发消息
        * @param messageString
        */
-      KKJSBridgeIframe.dispatchMessage = function (messageString) {
+      CYLJSBridgeIframe.dispatchMessage = function (messageString) {
           // 处理有 iframe 的情况
           var iframes = document.querySelectorAll("iframe");
           if (iframes) {
@@ -808,14 +808,14 @@
       /**
        * 添加消息监听处理
        */
-      KKJSBridgeIframe.addMessageListener = function () {
+      CYLJSBridgeIframe.addMessageListener = function () {
           // iframe 内处理来自父 window 的消息
           window.addEventListener('message', function (e) {
               var data = e.data;
               if (typeof data == "string") {
                   var str = data;
                   if (str.indexOf("messageType") != -1) {
-                      window.KKJSBridge._handleMessageFromNative(str);
+                      window.CYLJSBridge._handleMessageFromNative(str);
                   }
               }
           });
@@ -823,14 +823,14 @@
       /**
        * 添加 ajax 消息监听处理
        */
-      KKJSBridgeIframe.addAjaxMessageListener = function () {
+      CYLJSBridgeIframe.addAjaxMessageListener = function () {
           // iframe 内处理来自父 window ajax 回调消息
           window.addEventListener('message', function (e) {
               var data = e.data;
               if (typeof data == "string") {
                   var str = data;
                   if (str.indexOf("ajaxType") != -1) {
-                      window._KKJSBridgeXHR.setProperties(str);
+                      window._CYLJSBridgeXHR.setProperties(str);
                   }
               }
           });
@@ -838,7 +838,7 @@
       /**
        * 让 iframe 能够注入 app 里面的脚本
        */
-      KKJSBridgeIframe.setupHook = function () {
+      CYLJSBridgeIframe.setupHook = function () {
           // 设置 iframe 标签 的 sandbox 属性
           document.addEventListener('DOMContentLoaded', function () {
               var iframes = document.querySelectorAll("iframe");
@@ -883,15 +883,15 @@
               return element;
           };
       };
-      return KKJSBridgeIframe;
+      return CYLJSBridgeIframe;
   }());
 
   /// <reference path="../../types/index.d.ts" />
   /**
    * 建立与 native 的数据通信
    */
-  var KKJSBridge = /** @class */ (function () {
-      function KKJSBridge() {
+  var CYLJSBridge = /** @class */ (function () {
+      function CYLJSBridge() {
           // [CN] 每个 frame 从随机值开始，避免主页面与 iframe 的 callbackId 相同而互相消费回调（issue #79）。
           // [EN] Start each frame at a random value so the main page and its iframes never share a callbackId and
           // [EN] consume each other's callbacks (issue #79).
@@ -906,7 +906,7 @@
        * @param data 数据
        * @param callback 调用回调
        */
-      KKJSBridge.prototype.callNative = function (module, method, data, callback) {
+      CYLJSBridge.prototype.callNative = function (module, method, data, callback) {
           var message = {
               module: module || 'default',
               method: method,
@@ -922,15 +922,15 @@
               message.callbackId = callbackId;
           }
           // 发送消息给 Native
-          window.webkit.messageHandlers.KKJSBridgeMessage.postMessage(message);
+          window.webkit.messageHandlers.CYLJSBridgeMessage.postMessage(message);
       };
       /**
        * 用于处理来自 Native 的消息
        * @param callbackMessage 回调消息
        */
-      KKJSBridge.prototype._handleMessageFromNative = function (messageString) {
+      CYLJSBridge.prototype._handleMessageFromNative = function (messageString) {
           var callbackMessage = JSON.parse(messageString);
-          if (callbackMessage.messageType === "callback" /* KK.MessageType.Callback */) { // 回调消息
+          if (callbackMessage.messageType === "callback" /* CYL.MessageType.Callback */) { // 回调消息
               var callback = this.callbackCache[callbackMessage.callbackId];
               if (callback) { // 执行 callback 回调，并删除缓存的 callback
                   callback(callbackMessage.data);
@@ -938,7 +938,7 @@
                   delete this.callbackCache[callbackMessage.callbackId];
               }
           }
-          else if (callbackMessage.messageType === "event" /* KK.MessageType.Event */) { // 事件消息
+          else if (callbackMessage.messageType === "event" /* CYL.MessageType.Event */) { // 事件消息
               // 支持批量事件调用
               var obsevers = this.eventCallbackCache[callbackMessage.eventName];
               if (obsevers) {
@@ -951,7 +951,7 @@
               }
           }
           // 处理有 iframe 的情况
-          KKJSBridgeIframe.dispatchMessage(messageString);
+          CYLJSBridgeIframe.dispatchMessage(messageString);
       };
       /**
        * 异步调用方法
@@ -960,7 +960,7 @@
        * @param data 数据
        * @param callback 调用回调
        */
-      KKJSBridge.prototype.call = function (module, method, data, callback) {
+      CYLJSBridge.prototype.call = function (module, method, data, callback) {
           this.callNative(module, method, data, callback);
       };
       /**
@@ -969,7 +969,7 @@
        * @param method 方法
        * @param data 数据
        */
-      KKJSBridge.prototype.syncCall = function (module, method, data) {
+      CYLJSBridge.prototype.syncCall = function (module, method, data) {
           function call() {
               var message = {
                   module: module || 'default',
@@ -977,7 +977,7 @@
                   data: data,
               };
               var messageString = JSON.stringify(message);
-              var response = window.prompt("KKJSBridge", messageString);
+              var response = window.prompt("CYLJSBridge", messageString);
               return response ? JSON.parse(response) : null;
           }
           try {
@@ -994,7 +994,7 @@
        * @param eventName 事件名字
        * @param callback 事件回调
        */
-      KKJSBridge.prototype.on = function (eventName, callback) {
+      CYLJSBridge.prototype.on = function (eventName, callback) {
           // 使用数组，支持多个观察者
           var obsevers = this.eventCallbackCache[eventName];
           if (obsevers) {
@@ -1009,31 +1009,31 @@
        * 取消监听事件
        * @param eventName 事件名字
        */
-      KKJSBridge.prototype.off = function (eventName) {
+      CYLJSBridge.prototype.off = function (eventName) {
           var obsevers = this.eventCallbackCache[eventName];
           if (obsevers && obsevers.length > 0) {
               obsevers.splice(0, obsevers.length);
           }
       };
-      return KKJSBridge;
+      return CYLJSBridge;
   }());
 
   /// <reference path="../../types/index.d.ts" />
   /**
    * hook document.cookie
    */
-  var _KKJSBridgeCOOKIE = /** @class */ (function () {
-      function _KKJSBridgeCOOKIE() {
+  var _CYLJSBridgeCOOKIE = /** @class */ (function () {
+      function _CYLJSBridgeCOOKIE() {
       }
-      _KKJSBridgeCOOKIE.ready = function () {
-          window.KKJSBridge.call(_KKJSBridgeCOOKIE.moduleName, 'bridgeReady', {});
+      _CYLJSBridgeCOOKIE.ready = function () {
+          window.CYLJSBridge.call(_CYLJSBridgeCOOKIE.moduleName, 'bridgeReady', {});
       };
       // 静态属性和方法
-      _KKJSBridgeCOOKIE.moduleName = 'cookie';
+      _CYLJSBridgeCOOKIE.moduleName = 'cookie';
       /**
        * 通过重新定义 cookie 属性来进行 cookie hook
        */
-      _KKJSBridgeCOOKIE.setupHook = function () {
+      _CYLJSBridgeCOOKIE.setupHook = function () {
           try {
               var cookieDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie') ||
                   Object.getOwnPropertyDescriptor(HTMLDocument.prototype, 'cookie');
@@ -1045,8 +1045,8 @@
                           // console.log('getCookie');
                           // 当同时开启了 ajax hook 和 cookie get hook，才需要把 document.cookie 的读取通过同步 JSBridge 调用从 NSHTTPCookieStorage 中读取 cookie。
                           // 因为当非 ajax hook 情况下，说明是纯 WKWebView 的场景，那么 ajax 响应头里 Set-Cookie 只会存储在 WKCookie 里，所以此时是只能直接从 WKCookie 里读取 cookie 的。
-                          if (window.KKJSBridgeConfig.ajaxHook && window.KKJSBridgeConfig.cookieGetHook) {
-                              var cookieJson = window.KKJSBridge.syncCall(_KKJSBridgeCOOKIE.moduleName, 'cookie', {
+                          if (window.CYLJSBridgeConfig.ajaxHook && window.CYLJSBridgeConfig.cookieGetHook) {
+                              var cookieJson = window.CYLJSBridge.syncCall(_CYLJSBridgeCOOKIE.moduleName, 'cookie', {
                                   "url": window.location.href
                               });
                               return cookieJson.cookie;
@@ -1055,8 +1055,8 @@
                       },
                       set: function (val) {
                           // console.log('setCookie');
-                          if (window.KKJSBridgeConfig.cookieSetHook) { // 如果开启 cookie set hook，则需要把 cookie 同步给 Native
-                              window.KKJSBridge.call(_KKJSBridgeCOOKIE.moduleName, 'setCookie', {
+                          if (window.CYLJSBridgeConfig.cookieSetHook) { // 如果开启 cookie set hook，则需要把 cookie 同步给 Native
+                              window.CYLJSBridge.call(_CYLJSBridgeCOOKIE.moduleName, 'setCookie', {
                                   "cookie": val
                               });
                           }
@@ -1069,24 +1069,24 @@
               console.log('this browser does not support reconfigure document.cookie property', e);
           }
       };
-      return _KKJSBridgeCOOKIE;
+      return _CYLJSBridgeCOOKIE;
   }());
 
   /// <reference path="../../types/index.d.ts" />
   /**
    * AJAX 相关方法
    */
-  var _KKJSBridgeXHR = /** @class */ (function () {
-      function _KKJSBridgeXHR() {
+  var _CYLJSBridgeXHR = /** @class */ (function () {
+      function _CYLJSBridgeXHR() {
       }
       // 静态属性和方法
-      _KKJSBridgeXHR.moduleName = 'ajax';
-      _KKJSBridgeXHR.globalId = Math.floor(Math.random() * 1000);
-      _KKJSBridgeXHR.cache = [];
+      _CYLJSBridgeXHR.moduleName = 'ajax';
+      _CYLJSBridgeXHR.globalId = Math.floor(Math.random() * 1000);
+      _CYLJSBridgeXHR.cache = [];
       /**
        * 用于处理来自 native 的异步回调
        */
-      _KKJSBridgeXHR.setProperties = function (response) {
+      _CYLJSBridgeXHR.setProperties = function (response) {
           var jsonObj;
           if (typeof response == "string") {
               jsonObj = JSON.parse(response);
@@ -1095,7 +1095,7 @@
               jsonObj = response;
           }
           var id = jsonObj.id;
-          var xhr = _KKJSBridgeXHR.cache[id];
+          var xhr = _CYLJSBridgeXHR.cache[id];
           if (xhr) {
               if (jsonObj.readyState === xhr.DONE) {
                   // 防止重复利用 xhr 对象发送请求而导致 id 不变的问题
@@ -1120,20 +1120,20 @@
               }
           }
           // 处理有 iframe 的情况
-          KKJSBridgeIframe.dispatchMessage(response);
+          CYLJSBridgeIframe.dispatchMessage(response);
       };
       /**
        * 删除已经已经处理过的请求
        */
-      _KKJSBridgeXHR.deleteObject = function (id) {
-          if (_KKJSBridgeXHR.cache[id]) {
-              delete _KKJSBridgeXHR.cache[id];
+      _CYLJSBridgeXHR.deleteObject = function (id) {
+          if (_CYLJSBridgeXHR.cache[id]) {
+              delete _CYLJSBridgeXHR.cache[id];
           }
       };
       /**
        * 缓存 ajax 代理对象
        */
-      _KKJSBridgeXHR.cacheXHRIfNeed = function (xhr) {
+      _CYLJSBridgeXHR.cacheXHRIfNeed = function (xhr) {
           // 添加属性，并缓存 xhr
           if (!xhr.hasOwnProperty('id')) {
               Object.defineProperties(xhr, {
@@ -1183,8 +1183,8 @@
               });
           }
           if (!xhr.isCached) { // 避免重复缓存
-              xhr.id = _KKJSBridgeXHR.globalId++; // 请求 id 计数加 1
-              _KKJSBridgeXHR.cache[xhr.id] = xhr;
+              xhr.id = _CYLJSBridgeXHR.globalId++; // 请求 id 计数加 1
+              _CYLJSBridgeXHR.cache[xhr.id] = xhr;
               xhr.isCached = true;
           }
       };
@@ -1192,7 +1192,7 @@
        * 安装 AJAX Proxy
        * https://github.com/wendux/Ajax-hook/blob/master/src/ajaxhook.js
        */
-      _KKJSBridgeXHR.setupHook = function () {
+      _CYLJSBridgeXHR.setupHook = function () {
           var ob = {};
           //Save original XMLHttpRequest as RealXMLHttpRequest
           var realXhr = "RealXMLHttpRequest";
@@ -1286,14 +1286,14 @@
                   XMLHttpRequest = window[realXhr];
               window[realXhr] = undefined;
           };
-          window._KKJSBridgeAjaxProxy = ob;
+          window._CYLJSBridgeAjaxProxy = ob;
       };
       /**
        * 是否开启 ajax hook
        */
-      _KKJSBridgeXHR.enableAjaxHook = function (enable) {
+      _CYLJSBridgeXHR.enableAjaxHook = function (enable) {
           if (!enable) {
-              window._KKJSBridgeAjaxProxy.unHookAjax();
+              window._CYLJSBridgeAjaxProxy.unHookAjax();
               return;
           }
           /**
@@ -1305,7 +1305,7 @@
            * 4、函数 hook 返回 true 时，将会阻断真正的 XMLHttpRequest 的实际函数请求。
            *
            **/
-          window._KKJSBridgeAjaxProxy.hookAjax({
+          window._CYLJSBridgeAjaxProxy.hookAjax({
               // 拦截属性
               readyState: {
                   getter: function (v, xhr) {
@@ -1361,8 +1361,8 @@
                   var url = arg[1];
                   var async = arg[2];
                   this.requestAsync = async;
-                  _KKJSBridgeXHR.cacheXHRIfNeed(this);
-                  window.KKJSBridge.call(_KKJSBridgeXHR.moduleName, 'open', {
+                  _CYLJSBridgeXHR.cacheXHRIfNeed(this);
+                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'open', {
                       "id": this.id,
                       "method": method,
                       "url": url,
@@ -1395,17 +1395,17 @@
                       */
                       if (requestAsync === void 0) { requestAsync = true; }
                       if (requestAsync) { // 异步 send 请求
-                          window.KKJSBridge.call(_KKJSBridgeXHR.moduleName, 'send', bodyRequest);
+                          window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'send', bodyRequest);
                           return;
                       }
                       // 同步 send 请求
-                      var response = window.KKJSBridge.syncCall(_KKJSBridgeXHR.moduleName, 'send', bodyRequest);
+                      var response = window.CYLJSBridge.syncCall(_CYLJSBridgeXHR.moduleName, 'send', bodyRequest);
                       // 处理请求回来的结果
-                      _KKJSBridgeXHR.setProperties(response);
+                      _CYLJSBridgeXHR.setProperties(response);
                   }
                   if (body instanceof ArrayBuffer) { // 说明是 ArrayBuffer，转成 base64
                       bodyRequest.bodyType = "ArrayBuffer";
-                      bodyRequest.value = KKJSBridgeUtil.convertArrayBufferToBase64(body);
+                      bodyRequest.value = CYLJSBridgeUtil.convertArrayBufferToBase64(body);
                   }
                   else if (body instanceof Blob) { // 说明是 Blob，转成 base64
                       bodyRequest.bodyType = "Blob";
@@ -1421,7 +1421,7 @@
                   else if (body instanceof FormData) { // 说明是表单
                       bodyRequest.bodyType = "FormData";
                       bodyRequest.formEnctype = "multipart/form-data";
-                      KKJSBridgeUtil.convertFormDataToJson(body, function (json) {
+                      CYLJSBridgeUtil.convertFormDataToJson(body, function (json) {
                           bodyRequest.value = json;
                           sendBody(bodyRequest);
                       });
@@ -1436,9 +1436,9 @@
               },
               overrideMimeType: function (arg, xhr) {
                   // console.log("overrideMimeType called:", arg[0]);
-                  _KKJSBridgeXHR.cacheXHRIfNeed(this);
+                  _CYLJSBridgeXHR.cacheXHRIfNeed(this);
                   var mimetype = arg[0];
-                  window.KKJSBridge.call(_KKJSBridgeXHR.moduleName, 'overrideMimeType', {
+                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'overrideMimeType', {
                       "id": this.id,
                       "mimetype": mimetype
                   });
@@ -1446,7 +1446,7 @@
               },
               abort: function (arg, xhr) {
                   console.log("abort called");
-                  window.KKJSBridge.call(_KKJSBridgeXHR.moduleName, 'abort', {
+                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {
                       "id": this.id
                   });
                   return true;
@@ -1455,7 +1455,7 @@
                   // console.log("setRequestHeader called:", arg[0], arg[1]);
                   var headerName = arg[0];
                   var headerValue = arg[1];
-                  window.KKJSBridge.call(_KKJSBridgeXHR.moduleName, 'setRequestHeader', {
+                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'setRequestHeader', {
                       "id": this.id,
                       "headerName": headerName,
                       "headerValue": headerValue
@@ -1483,84 +1483,88 @@
               },
           });
       };
-      return _KKJSBridgeXHR;
+      return _CYLJSBridgeXHR;
   }());
 
   /// <reference path="../types/index.d.ts" />
   var init = function () {
-      if (window.KKJSBridge) {
+      if (window.CYLJSBridge) {
           return;
       }
       /**
-       * KKJSBridge 配置
+       * CYLJSBridge 配置
        */
-      var KKJSBridgeConfig = /** @class */ (function () {
-          function KKJSBridgeConfig() {
+      var CYLJSBridgeConfig = /** @class */ (function () {
+          function CYLJSBridgeConfig() {
           }
-          KKJSBridgeConfig.cookieSetHook = true;
-          KKJSBridgeConfig.cookieGetHook = true;
+          CYLJSBridgeConfig.cookieSetHook = true;
+          CYLJSBridgeConfig.cookieGetHook = true;
           /**
            * 开启 ajax hook
            */
-          KKJSBridgeConfig.enableAjaxHook = function (enable) {
+          CYLJSBridgeConfig.enableAjaxHook = function (enable) {
               if (enable) {
-                  window._KKJSBridgeXHR.enableAjaxHook(true);
+                  window._CYLJSBridgeXHR.enableAjaxHook(true);
                   enableFetchHook(true);
               }
               else {
-                  window._KKJSBridgeXHR.enableAjaxHook(false);
+                  window._CYLJSBridgeXHR.enableAjaxHook(false);
                   enableFetchHook(false);
               }
           };
           /**
            * 开启 cookie set hook
            */
-          KKJSBridgeConfig.enableCookieSetHook = function (enable) {
-              KKJSBridgeConfig.cookieSetHook = enable;
+          CYLJSBridgeConfig.enableCookieSetHook = function (enable) {
+              CYLJSBridgeConfig.cookieSetHook = enable;
           };
           /**
            * 开启 cookie get hook
            */
-          KKJSBridgeConfig.enableCookieGetHook = function (enable) {
-              KKJSBridgeConfig.cookieGetHook = enable;
+          CYLJSBridgeConfig.enableCookieGetHook = function (enable) {
+              CYLJSBridgeConfig.cookieGetHook = enable;
           };
           /**
            * bridge Ready
            */
-          KKJSBridgeConfig.bridgeReady = function () {
-              _KKJSBridgeCOOKIE.ready();
-              // 告诉 H5 新的 KKJSBridge 已经 ready
-              var KKJSBridgeReadyEvent = document.createEvent("Events");
-              KKJSBridgeReadyEvent.initEvent("KKJSBridgeReady");
-              document.dispatchEvent(KKJSBridgeReadyEvent);
+          CYLJSBridgeConfig.bridgeReady = function () {
+              _CYLJSBridgeCOOKIE.ready();
+              // 告诉 H5 新的 CYLJSBridge 已经 ready
+              var CYLJSBridgeReadyEvent = document.createEvent("Events");
+              CYLJSBridgeReadyEvent.initEvent("CYLJSBridgeReady");
+              document.dispatchEvent(CYLJSBridgeReadyEvent);
+              // [EN] Legacy event name of the upstream library. [CN] 上游库的旧事件名。
+              var legacyReadyEvent = document.createEvent("Events");
+              legacyReadyEvent.initEvent("KKJSBridgeReady");
+              document.dispatchEvent(legacyReadyEvent);
           };
-          return KKJSBridgeConfig;
+          return CYLJSBridgeConfig;
       }());
-      // 初始化 KKJSBridge 并设为全局对象
-      window.KKJSBridge = new KKJSBridge();
-      // [EN] CYLJSBridge is the new name; KKJSBridge stays so pages written for KKJSBridge keep working.
-      // [CN] CYLJSBridge 为新名称；保留 KKJSBridge，已有页面无需修改。
-      window.CYLJSBridge = window.KKJSBridge;
-      // 设置 KKJSBridgeConfig 为全局对象
-      window.KKJSBridgeConfig = KKJSBridgeConfig;
-      // 设置 _KKJSBridgeXHR 为全局对象
-      window._KKJSBridgeXHR = _KKJSBridgeXHR;
+      // 初始化 CYLJSBridge 并设为全局对象
+      window.CYLJSBridge = new CYLJSBridge();
+      // [EN] `window.KKJSBridge` is the legacy name of the upstream library; it is an alias so old pages keep working.
+      // [CN] `window.KKJSBridge` 是上游库的旧名称，仅作别名，旧页面无需修改。
+      window.KKJSBridge = window.CYLJSBridge;
+      // 设置 CYLJSBridgeConfig 为全局对象
+      window.CYLJSBridgeConfig = CYLJSBridgeConfig;
+      // 设置 _CYLJSBridgeXHR 为全局对象
+      window._CYLJSBridgeXHR = _CYLJSBridgeXHR;
       // iframe 内处理来自父 window 的消息
-      KKJSBridgeIframe.addMessageListener();
-      KKJSBridgeIframe.addAjaxMessageListener();
+      CYLJSBridgeIframe.addMessageListener();
+      CYLJSBridgeIframe.addAjaxMessageListener();
       // 安装 iframe hook： 设置 iframe 的 sandbox 属性
-      KKJSBridgeIframe.setupHook();
+      CYLJSBridgeIframe.setupHook();
       // 安装 formData hook
-      _KKJSBridgeFormData.setupHook();
+      _CYLJSBridgeFormData.setupHook();
       // 安装 cookie hook
-      _KKJSBridgeCOOKIE.setupHook();
+      _CYLJSBridgeCOOKIE.setupHook();
       // 安装 ajax hook
-      _KKJSBridgeXHR.setupHook();
+      _CYLJSBridgeXHR.setupHook();
       // JSBridge 安装完毕
-      window.KKJSBridgeConfig.bridgeReady();
+      window.CYLJSBridgeConfig.bridgeReady();
   };
   init();
-  var indexold = window.KKJSBridge;
+  var indexold = window.CYLJSBridge;
 
   return indexold;
 

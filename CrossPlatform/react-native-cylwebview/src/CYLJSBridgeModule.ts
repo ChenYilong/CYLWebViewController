@@ -21,10 +21,10 @@ export type CYLJSBridgeMethod = (
 ) => void;
 
 /**
- * [EN] A JSBridge module written in JavaScript: the page calls `window.KKJSBridge.call(moduleName, method, data, callback)`.
+ * [EN] A JSBridge module written in JavaScript: the page calls `window.CYLJSBridge.call(moduleName, method, data, callback)`.
  *      `methodInvokeMapper` sends a method of this module to another JavaScript module, `{ method: 'otherModule.otherMethod' }`,
  *      one level only, as in the native cores.
- * [CN] 用 JavaScript 编写的 JSBridge 模块：页面调用 `window.KKJSBridge.call(moduleName, method, data, callback)`。
+ * [CN] 用 JavaScript 编写的 JSBridge 模块：页面调用 `window.CYLJSBridge.call(moduleName, method, data, callback)`。
  *      `methodInvokeMapper` 把本模块的方法映射到另一个 JavaScript 模块，`{ method: 'otherModule.otherMethod' }`，与原生核心相同，只映射一层。
  */
 export type CYLJSBridgeModule = {
@@ -47,6 +47,21 @@ export class CYLJSBridgeModuleRegister {
    */
   version = 0;
 
+  private listeners = new Set<() => void>();
+
+  /**
+   * [EN] Calls `listener` after every `registerModule`; returns the function that stops it. `CYLWebView` uses it to render
+   *      again, so a module registered after the first render (in an effect) reaches the native side.
+   * [CN] 每次 `registerModule` 之后调用 `listener`；返回停止监听的函数。`CYLWebView` 借此重新渲染，使首次渲染之后（如在 effect 中）
+   *      注册的模块也能到达原生端。
+   */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
   registerModule(
     moduleName: string,
     methods: Record<string, CYLJSBridgeMethod>,
@@ -54,6 +69,7 @@ export class CYLJSBridgeModuleRegister {
   ): void {
     this.modules.set(moduleName, { moduleName, methods, methodInvokeMapper });
     this.version += 1;
+    this.listeners.forEach((listener) => listener());
   }
 
   getModule(moduleName: string): CYLJSBridgeModule | undefined {

@@ -69,8 +69,8 @@ test('the demo page flow: call, event and report go round; syncCall is null with
   engine.moduleRegister.registerModule(cylDemoModule(engine, () => ({ model: 'test' }), (text) => logs.push(text)))
 
   // what Example-Shared/web/index.html does when it loads
-  const bridge = p.window.KKJSBridge
-  assert.ok(bridge, 'window.KKJSBridge')
+  const bridge = p.window.CYLJSBridge
+  assert.ok(bridge, 'window.CYLJSBridge')
   assert.strictEqual(p.window.CYLJSBridge, bridge)
   let echoed
   let eventData
@@ -107,7 +107,7 @@ test('a callback runs once even when the hash is read again', () => {
   engine.onHashChange = (hash) => p.setHash(hash)
   engine.moduleRegister.registerModule(cylDemoModule(engine, () => ({}), () => {}))
   let count = 0
-  p.window.KKJSBridge.call('demo', 'echo', {}, () => { count++ })
+  p.window.CYLJSBridge.call('demo', 'echo', {}, () => { count++ })
   engine.handleWebViewMessages(p.takeQueue())
   p.setHash(engine.hash)
   engine.dispatchEvent('other', {})

@@ -33,20 +33,32 @@ function log(text, ok) {
   line.textContent = text;
   document.getElementById('log').appendChild(line);
 }
+var expected = ['globals', 'call', 'syncCall', 'failure', 'event'], reported = false;
+// [EN] Reports once every expected check has an answer (the echo and the event come back in any order), or after a timeout
+//      that counts the missing ones as failures. [CN] 所有预期检查都有结果后上报一次（echo 与事件的返回顺序不定）；超时则把缺少的记为失败。
+function maybeReport(force) {
+  if (reported) return;
+  var missing = expected.filter(function (n) { return !(n in results); });
+  if (missing.length && !force) return;
+  reported = true;
+  missing.forEach(function (n) { results[n] = false; log('FAIL ' + n + ': no answer', false); });
+  report();
+}
 function record(name, ok, detail) {
   results[name] = ok;
   log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''), ok);
   var names = Object.keys(results);
   var passed = names.filter(function (n) { return results[n]; }).length;
   document.getElementById('summary').textContent = passed + ' of ' + names.length + ' checks pass';
+  if (window.CYLJSBridge) maybeReport(false);
 }
 function callEcho() {
-  KKJSBridge.call('demo', 'echo', { text: 'hello "bridge" \n 你好' }, function (data) {
+  CYLJSBridge.call('demo', 'echo', { text: 'hello "bridge" \n 你好' }, function (data) {
     record('call', !!data && data.text === 'hello "bridge" \n 你好', JSON.stringify(data));
   });
 }
 function callSync() {
-  var info = KKJSBridge.syncCall('demo', 'deviceInfo', {});
+  var info = CYLJSBridge.syncCall('demo', 'deviceInfo', {});
   // [EN] supportsSyncCall is false where the platform cannot answer window.prompt (see docs/CrossPlatform.md).
   record('syncCall', !!info && !!info.platform, JSON.stringify(info));
   return info;
@@ -54,7 +66,7 @@ function callSync() {
 // [EN] Platforms that are not iOS answer a call that cannot be done with {error, message} (docs/CrossPlatform.md, "Failures").
 // [CN] 非 iOS 平台对无法完成的调用以 {error, message} 应答（docs/CrossPlatform.md「失败」）。
 function callMissing() {
-  KKJSBridge.call('demo', 'noSuchMethod', {}, function (data) {
+  CYLJSBridge.call('demo', 'noSuchMethod', {}, function (data) {
     record('failure', !!data && data.error === 'methodNotFound', JSON.stringify(data));
   });
 }
@@ -65,8 +77,8 @@ function callMissing() {
 //      （SDK 的说法；此处用于在设备上确认）。
 function platformChecks(info) {
   if (!info || !info.platform || /^ios/i.test(info.platform)) return;
-  KKJSBridgeConfig.enableAjaxHook(true);
-  record('ajaxHookOff', KKJSBridgeConfig.ajaxHook === false);
+  CYLJSBridgeConfig.enableAjaxHook(true);
+  record('ajaxHookOff', CYLJSBridgeConfig.ajaxHook === false);
   if (/^harmonyos/i.test(info.platform)) {
     var answer = window.prompt('CYLWebViewController demo: a prompt that is not a sync call', 'default');
     record('promptCancelled', answer === null, JSON.stringify(answer));
@@ -74,13 +86,13 @@ function platformChecks(info) {
 }
 function typed(value) {
   record('textInput', value.length > 0, value);
-  if (window.KKJSBridge) report();
+  if (window.CYLJSBridge) report();
 }
 function askEvent() {
-  KKJSBridge.call('demo', 'sendEvent', { name: 'demoEvent' });
+  CYLJSBridge.call('demo', 'sendEvent', { name: 'demoEvent' });
 }
 function selfTest() {
-  record('globals', window.CYLJSBridge === window.KKJSBridge && !!window.KKJSBridgeConfig);
+  record('globals', (!window.KKJSBridge || window.KKJSBridge === window.CYLJSBridge) && !!window.CYLJSBridgeConfig);
   // [EN] Local pages (file:, resource:) have no cookies, so the check only runs on http and https.
   // [CN] 本地页面（file:、resource:）没有 cookie，因此仅在 http 与 https 页面检查。
   if (/^https?:$/.test(location.protocol)) {
@@ -89,22 +101,22 @@ function selfTest() {
   } else {
     log('SKIP cookie: no cookies on ' + location.protocol + ' pages');
   }
-  KKJSBridge.on('demoEvent', function (data) {
+  CYLJSBridge.on('demoEvent', function (data) {
     record('event', !!data && data.from === 'native', JSON.stringify(data));
-    report();
   });
   callEcho();
   var info = callSync();
   platformChecks(info);
   callMissing();
   askEvent();
+  setTimeout(function () { maybeReport(true); }, 8000);
   log('platform: ' + (info ? JSON.stringify(info) : 'unknown'));
 }
 function report() {
-  KKJSBridge.call('demo', 'report', results);
+  CYLJSBridge.call('demo', 'report', results);
 }
-if (window.KKJSBridge) selfTest(); else document.addEventListener('KKJSBridgeReady', selfTest);
-setTimeout(function () { if (!window.KKJSBridge) document.getElementById('summary').textContent = 'no bridge in this web view'; }, 2000);
+if (window.CYLJSBridge) selfTest(); else document.addEventListener('CYLJSBridgeReady', selfTest);
+setTimeout(function () { if (!window.CYLJSBridge) document.getElementById('summary').textContent = 'no bridge in this web view'; }, 2000);
 </script>
 </body>
 </html>

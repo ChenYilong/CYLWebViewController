@@ -12,7 +12,7 @@ export default {
 		name: "CYLJSBridge",
 		amd: {
 			id: 'lib/fetch.js',
-			name: "KKFetch",
+			name: "CYLFetch",
 		}
 	}
 };

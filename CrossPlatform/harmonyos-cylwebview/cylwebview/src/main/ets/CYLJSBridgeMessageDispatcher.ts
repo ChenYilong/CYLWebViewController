@@ -40,7 +40,7 @@ function cylText(value: Object | null | undefined): string {
  * [EN] Routes messages between the page and the modules. The message formats are those of the iOS core
  *      (TS/types/index.d.ts): the page sends `{module, method, data, callbackId}`; native answers
  *      `{messageType: "callback", callbackId, data}` or sends `{messageType: "event", eventName, data}` through
- *      `window.KKJSBridge._handleMessageFromNative(string)`. The behaviour is that of the Android dispatcher
+ *      `window.CYLJSBridge._handleMessageFromNative(string)`. The behaviour is that of the Android dispatcher
  *      (Example-Android/cylwebview, CYLJSBridgeMessageDispatcher.kt).
  *      A call that cannot be done (unknown module or method, a method that throws) is answered with
  *      `cylJSBridgeError` when the page gave a callback; a sync call that cannot be done returns null, as on iOS.
@@ -98,16 +98,16 @@ export class CYLJSBridgeMessageDispatcher {
     this.invoke(module, method, data, callback, false);
   }
 
-  /** [EN] Sends an event to the page: `window.KKJSBridge.on(eventName, callback)`. [CN] 向页面发送事件。 */
+  /** [EN] Sends an event to the page: `window.CYLJSBridge.on(eventName, callback)`. [CN] 向页面发送事件。 */
   dispatchEvent(eventName: string, data: CYLJSBridgeData): void {
     this.sendToJS({ 'messageType': 'event', 'eventName': eventName, 'data': data ?? null });
   }
 
   /**
-   * [EN] A sync call: the text the page gave to `window.prompt("KKJSBridge", text)`. The method runs in the caller and
+   * [EN] A sync call: the text the page gave to `window.prompt("CYLJSBridge", text)`. The method runs in the caller and
    *      must call its callback before it returns. Returns the JSON text for the page, or null (no module, no answer,
    *      an empty answer: the same as iOS).
-   * [CN] 同步调用：页面传给 `window.prompt("KKJSBridge", text)` 的文本。方法在调用方执行，且必须在返回前调用回调。
+   * [CN] 同步调用：页面传给 `window.prompt("CYLJSBridge", text)` 的文本。方法在调用方执行，且必须在返回前调用回调。
    *      返回给页面的 JSON 文本；无模块、无应答或应答为空时返回 null（与 iOS 相同）。
    */
   handleSyncCall(text: string | null | undefined): string | null {
@@ -174,6 +174,6 @@ export class CYLJSBridgeMessageDispatcher {
   private sendToJS(message: Record<string, Object | null>): void {
     // [EN] JSON text is a JavaScript string literal once U+2028 and U+2029 are escaped. [CN] 转义 U+2028 与 U+2029 后，JSON 文本即 JavaScript 字符串字面量。
     const literal = JSON.stringify(JSON.stringify(message)).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-    this.evaluateJavaScript('window.KKJSBridge&&window.KKJSBridge._handleMessageFromNative(' + literal + ')');
+    this.evaluateJavaScript('window.CYLJSBridge&&window.CYLJSBridge._handleMessageFromNative(' + literal + ')');
   }
 }

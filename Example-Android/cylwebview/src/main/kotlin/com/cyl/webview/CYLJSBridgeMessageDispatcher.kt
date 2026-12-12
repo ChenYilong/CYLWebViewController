@@ -7,7 +7,7 @@ import java.util.concurrent.Executor
  * [EN] Routes messages between the page and the modules. It has no Android class in it, so it is tested on the JVM.
  *      The message formats are those of the iOS core (TS/types/index.d.ts): the page sends
  *      `{module, method, data, callbackId}`; native answers `{messageType: "callback", callbackId, data}` or sends
- *      `{messageType: "event", eventName, data}` through `window.KKJSBridge._handleMessageFromNative(string)`.
+ *      `{messageType: "event", eventName, data}` through `window.CYLJSBridge._handleMessageFromNative(string)`.
  *      A call that cannot be done is answered too, when the page gave a callback: the data is
  *      `{"error": "moduleNotFound" | "methodNotFound" | "failed", "message": text}`, the same on every platform that is
  *      not iOS (iOS sends nothing). A sync call that cannot be done returns null, as on iOS.
@@ -65,7 +65,7 @@ class CYLJSBridgeMessageDispatcher(
         invoke(module, method, data, callback, sync = false)
     }
 
-    /** [EN] Sends an event to the page: `window.KKJSBridge.on(eventName, callback)`. [CN] 向页面发送事件。 */
+    /** [EN] Sends an event to the page: `window.CYLJSBridge.on(eventName, callback)`. [CN] 向页面发送事件。 */
     fun dispatchEvent(eventName: String, data: JSONObject?) {
         val message = JSONObject()
         message.put("messageType", "event")
@@ -75,10 +75,10 @@ class CYLJSBridgeMessageDispatcher(
     }
 
     /**
-     * [EN] A sync call: the text the page gave to `window.prompt("KKJSBridge", text)`. The method runs on the calling
+     * [EN] A sync call: the text the page gave to `window.prompt("CYLJSBridge", text)`. The method runs on the calling
      *      thread and must call its callback before it returns. Returns the JSON text for the page, or null (no module,
      *      no answer, an empty answer: the same as iOS).
-     * [CN] 同步调用：页面传给 `window.prompt("KKJSBridge", text)` 的文本。方法在调用线程执行，且必须在返回前调用回调。
+     * [CN] 同步调用：页面传给 `window.prompt("CYLJSBridge", text)` 的文本。方法在调用线程执行，且必须在返回前调用回调。
      *      返回给页面的 JSON 文本；无模块、无应答或应答为空时返回 null（与 iOS 相同）。
      */
     fun handleSyncCall(text: String?): String? {
@@ -120,7 +120,7 @@ class CYLJSBridgeMessageDispatcher(
     }
 
     private fun sendToJS(message: JSONObject) {
-        evaluateJavaScript("window.KKJSBridge&&window.KKJSBridge._handleMessageFromNative(" + JSONObject.quote(message.toString()) + ")")
+        evaluateJavaScript("window.CYLJSBridge&&window.CYLJSBridge._handleMessageFromNative(" + JSONObject.quote(message.toString()) + ")")
     }
 
     companion object {

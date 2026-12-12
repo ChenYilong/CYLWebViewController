@@ -2,12 +2,12 @@
 
 **[EN]** CYLWebViewController for HarmonyOS (ArkTS / ArkWeb): the `cylwebview` library (HAR) and the example `entry`
 (HAP). The JSBridge is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge) (MIT, see `LICENSE`). The page
-side is the script of the iOS core, so a page written for iOS runs here unchanged: `window.KKJSBridge` (alias
-`window.CYLJSBridge`), the event `KKJSBridgeReady`. Decisions and the feature table: [docs/CrossPlatform.md](../../docs/CrossPlatform.md).
+side is the script of the iOS core, so a page written for iOS runs here unchanged: `window.CYLJSBridge` (alias
+`window.CYLJSBridge`), the event `CYLJSBridgeReady`. Decisions and the feature table: [docs/CrossPlatform.md](../../docs/CrossPlatform.md).
 
 **[CN]** 鸿蒙版 CYLWebViewController（ArkTS / ArkWeb）：`cylwebview` 库（HAR）与示例 `entry`（HAP）。JSBridge 移植自
 [KKJSBridge](https://github.com/karosLi/KKJSBridge)（MIT，见 `LICENSE`）。页面一侧使用 iOS 核心的脚本，为 iOS 编写的页面无需修改即可运行：
-`window.KKJSBridge`（别名 `window.CYLJSBridge`）、事件 `KKJSBridgeReady`。决策与功能表见 [docs/CrossPlatform.md](../../docs/CrossPlatform.md)。
+`window.CYLJSBridge`（旧别名 `window.KKJSBridge`）、事件 `CYLJSBridgeReady`。决策与功能表见 [docs/CrossPlatform.md](../../docs/CrossPlatform.md)。
 
 ## Status / 状态
 
@@ -51,12 +51,12 @@ CYLWebView({
 
 | | [EN] | [CN] |
 |:---|:---|:---|
-| `engine.moduleRegister.registerModule(module)` | The page calls `KKJSBridge.call(module, method, data, callback)`. | 页面调用 `KKJSBridge.call(module, method, data, callback)`。 |
-| `engine.dispatchEvent(name, data)` | The page listens with `KKJSBridge.on(name, callback)`. | 页面用 `KKJSBridge.on(name, callback)` 监听。 |
+| `engine.moduleRegister.registerModule(module)` | The page calls `CYLJSBridge.call(module, method, data, callback)`. | 页面调用 `CYLJSBridge.call(module, method, data, callback)`。 |
+| `engine.dispatchEvent(name, data)` | The page listens with `CYLJSBridge.on(name, callback)`. | 页面用 `CYLJSBridge.on(name, callback)` 监听。 |
 | `engine.dispatchCall(module, method, data, callback)` | Calls a module method from native code. | 从原生代码调用模块方法。 |
 | `engine.isBridgeReady`, `engine.bridgeReadyCallback` | Set by the first message of each page: once per page. | 由每个页面的第一条消息触发：每个页面一次。 |
 | a call that cannot be done | An unknown module or method, or a method that throws: a call with a callback gets `{error, message}` (docs/CrossPlatform.md, "Failures"). | 未知模块或方法、方法抛出异常：带回调的调用收到 `{error, message}`（docs/CrossPlatform.md「失败」）。 |
-| sync call | `KKJSBridge.syncCall(module, method, data)`; the method must call its callback before it returns. | `KKJSBridge.syncCall(module, method, data)`；方法必须在返回前调用回调。 |
+| sync call | `CYLJSBridge.syncCall(module, method, data)`; the method must call its callback before it returns. | `CYLJSBridge.syncCall(module, method, data)`；方法必须在返回前调用回调。 |
 | `CYLJSBridgeConfig.scriptRules` | The pages that get the bridge script and may make sync calls (default `"*"`). | 注入桥接脚本并可发起同步调用的页面（默认 `"*"`）。 |
 | `CYLJSBridgeConfig.proxyPermission` | The `permission` JSON of `registerJavaScriptProxy`: the URLs allowed to call native. Empty (the default) is every frame of every page, whatever `scriptRules` says; an app that shows pages it does not own must set both. | `registerJavaScriptProxy` 的 `permission` JSON：允许调用原生的 URL。默认为空，即所有页面的所有 frame，与 `scriptRules` 无关；展示非自有页面的 App 必须两项都设置。 |
 
@@ -72,8 +72,8 @@ Pages on the network need `ohos.permission.INTERNET` in the app's `module.json5`
 |:---|:---|:---|
 | Injection | `Web.javaScriptOnDocumentStart` with the rawfile `cylwebview/CYLJSBridge.js`, written by `scripts/sync-bridge-js.js` (never edit it). | `Web.javaScriptOnDocumentStart` 注入 rawfile `cylwebview/CYLJSBridge.js`，该文件由 `scripts/sync-bridge-js.js` 生成（不要手改）。 |
 | Page to native | `WebviewController.registerJavaScriptProxy`: the object `CYLJSBridgeNative`, method `postMessage(jsonText)`. | `WebviewController.registerJavaScriptProxy`：对象 `CYLJSBridgeNative`，方法 `postMessage(jsonText)`。 |
-| Native to page | `WebviewController.runJavaScript` of `window.KKJSBridge&&window.KKJSBridge._handleMessageFromNative(...)`. | 通过 `WebviewController.runJavaScript` 执行 `window.KKJSBridge&&window.KKJSBridge._handleMessageFromNative(...)`。 |
-| Sync call | `Web.onPrompt`: the message `"KKJSBridge"` is answered with `JsResult.handlePromptConfirm`. | `Web.onPrompt`：消息为 `"KKJSBridge"` 时用 `JsResult.handlePromptConfirm` 应答。 |
+| Native to page | `WebviewController.runJavaScript` of `window.CYLJSBridge&&window.CYLJSBridge._handleMessageFromNative(...)`. | 通过 `WebviewController.runJavaScript` 执行 `window.CYLJSBridge&&window.CYLJSBridge._handleMessageFromNative(...)`。 |
+| Sync call | `Web.onPrompt`: the message `"CYLJSBridge"` is answered with `JsResult.handlePromptConfirm`. | `Web.onPrompt`：消息为 `"CYLJSBridge"` 时用 `JsResult.handlePromptConfirm` 应答。 |
 | Routing | `CYLJSBridgeMessageDispatcher.ts`, plain TypeScript, the behaviour of the Android dispatcher. | `CYLJSBridgeMessageDispatcher.ts`，纯 TypeScript，行为与 Android 的分发器相同。 |
 
 ## Limits / 限制

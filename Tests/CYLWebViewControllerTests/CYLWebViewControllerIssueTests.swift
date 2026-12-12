@@ -44,7 +44,7 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         let engine = CYLJSBridgeEngine.bridge(for: webView)
         engine.moduleRegister.registerModuleClass(CYLTestCounterModule.self)
         loadHTML("<html><body>module</body></html>", baseURL: "https://example.com/", in: webView, waiter: waiter)
-        evaluate("window.cylCounter = null; window.KKJSBridge.call('counter', 'addOne', { value: 41 }, function (r) { window.cylCounter = r; }); 1", in: webView)
+        evaluate("window.cylCounter = null; window.CYLJSBridge.call('counter', 'addOne', { value: 41 }, function (r) { window.cylCounter = r; }); 1", in: webView)
         var answer: [String: Any]?
         let deadline = Date(timeIntervalSinceNow: 20)
         while answer == nil, deadline.timeIntervalSinceNow > 0 {
@@ -103,21 +103,21 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         let webView = makeWebView()
         _ = CYLJSBridgeEngine.bridge(for: webView)
         loadHTML("<html><body>65</body></html>", baseURL: "https://example.com/", in: webView, waiter: waiter)
-        let url = evaluate("window._KKJSBridgeXHR.generateNewUrlWithRequestId('https://aa.com/p?city=北京#top', '123')", in: webView) as? String
-        XCTAssertEqual(url, "https://aa.com/p?city=%E5%8C%97%E4%BA%AC&KKJSBridge-RequestId=123#top")
-        let again = evaluate("window._KKJSBridgeXHR.generateNewUrlWithRequestId('\(url ?? "")', '456')", in: webView) as? String
-        XCTAssertEqual(again, "https://aa.com/p?city=%E5%8C%97%E4%BA%AC&KKJSBridge-RequestId=456#top")
-        let plain = evaluate("window._KKJSBridgeXHR.generateNewUrlWithRequestId('/api', '7')", in: webView) as? String
-        XCTAssertEqual(plain, "https://example.com/api?KKJSBridge-RequestId=7")
+        let url = evaluate("window._CYLJSBridgeXHR.generateNewUrlWithRequestId('https://aa.com/p?city=北京#top', '123')", in: webView) as? String
+        XCTAssertEqual(url, "https://aa.com/p?city=%E5%8C%97%E4%BA%AC&CYLJSBridge-RequestId=123#top")
+        let again = evaluate("window._CYLJSBridgeXHR.generateNewUrlWithRequestId('\(url ?? "")', '456')", in: webView) as? String
+        XCTAssertEqual(again, "https://aa.com/p?city=%E5%8C%97%E4%BA%AC&CYLJSBridge-RequestId=456#top")
+        let plain = evaluate("window._CYLJSBridgeXHR.generateNewUrlWithRequestId('/api', '7')", in: webView) as? String
+        XCTAssertEqual(plain, "https://example.com/api?CYLJSBridge-RequestId=7")
     }
 
-    // MARK: - Rename: window.CYLJSBridge is the same object as window.KKJSBridge
+    // MARK: - Rename: window.CYLJSBridge is the same object as window.CYLJSBridge
 
     func testCYLJSBridgeAliasExists() {
         let webView = makeWebView()
         _ = CYLJSBridgeEngine.bridge(for: webView)
         loadHTML("<html><body>alias</body></html>", baseURL: "https://example.com/", in: webView, waiter: waiter)
-        let same = evaluate("window.CYLJSBridge === window.KKJSBridge && typeof window.CYLJSBridge.call === 'function'", in: webView) as? Bool
+        let same = evaluate("window.CYLJSBridge === window.CYLJSBridge && typeof window.CYLJSBridge.call === 'function'", in: webView) as? Bool
         XCTAssertEqual(same, true)
     }
 
@@ -145,7 +145,7 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         //      WKUIDelegate 方法。
         let holder = CYLMovingViewController()
         webView.cylHolderObject = holder
-        let answer = evaluate("JSON.stringify(window.KKJSBridge.syncCall('cookie', 'cookie', { url: 'https://example.com/' }))", in: webView) as? String
+        let answer = evaluate("JSON.stringify(window.CYLJSBridge.syncCall('cookie', 'cookie', { url: 'https://example.com/' }))", in: webView) as? String
         XCTAssertTrue(answer?.contains("cookie") ?? false, "\(String(describing: answer))")
         // [EN] A plain prompt is refused in the same state. [CN] 相同状态下普通的 prompt 被拒绝。
         let plain = evaluate("String(window.prompt('question', 'default'))", in: webView) as? String
@@ -182,7 +182,7 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         loadHTML(html, baseURL: "https://example.com/", in: webView, waiter: waiter)
         // [EN] Only the JS switch: the native scheme registration is process-wide and is not needed here.
         // [CN] 只打开 JS 开关：原生的 scheme 注册是进程级的，这里不需要。
-        evaluate("window.KKJSBridgeConfig.enableAjaxHook(true); document.getElementById('getButton').click(); document.getElementById('postButton').click(); 1", in: webView)
+        evaluate("window.CYLJSBridgeConfig.enableAjaxHook(true); document.getElementById('getButton').click(); document.getElementById('postButton').click(); 1", in: webView)
         let seen = evaluate("window.cylSeen", in: webView) as? [String: Any]
         XCTAssertEqual(seen?["post"] as? Bool, true, "the POST form is taken over by the hook")
         XCTAssertEqual(seen?["get"] as? Bool, false, "a GET form has no body and is left to the browser")

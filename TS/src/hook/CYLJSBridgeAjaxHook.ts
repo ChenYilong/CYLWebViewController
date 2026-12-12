@@ -1,10 +1,10 @@
 /// <reference path="../../types/index.d.ts" />
-import { KKJSBridgeUtil, KKJSBridgeIframe } from "../util/CYLJSBridgeUtil"
+import { CYLJSBridgeUtil, CYLJSBridgeIframe } from "../util/CYLJSBridgeUtil"
 
 /**
  * AJAX 相关方法
  */
-export class _KKJSBridgeXHR {
+export class _CYLJSBridgeXHR {
 	// 静态属性和方法
 	public static readonly moduleName: string = 'ajax';
 	public static globalId: number = Math.floor(Math.random() * 1000);
@@ -23,7 +23,7 @@ export class _KKJSBridgeXHR {
 		}
 
 		let id: any = jsonObj.id;
-		let xhr: any = _KKJSBridgeXHR.cache[id];
+		let xhr: any = _CYLJSBridgeXHR.cache[id];
 		if (xhr) {
 			if (jsonObj.readyState === xhr.DONE) {
 				// 防止重复利用 xhr 对象发送请求而导致 id 不变的问题
@@ -52,15 +52,15 @@ export class _KKJSBridgeXHR {
 		}
 
 		// 处理有 iframe 的情况
-		KKJSBridgeIframe.dispatchMessage(response);
+		CYLJSBridgeIframe.dispatchMessage(response);
 	};
 
 	/**
 	 * 删除已经已经处理过的请求
 	 */
 	public static deleteObject: Function = (id: any) => {
-		if (_KKJSBridgeXHR.cache[id]) {
-			delete _KKJSBridgeXHR.cache[id];
+		if (_CYLJSBridgeXHR.cache[id]) {
+			delete _CYLJSBridgeXHR.cache[id];
 		}
 	}
 
@@ -118,8 +118,8 @@ export class _KKJSBridgeXHR {
 		}
 
 		if (!xhr.isCached) { // 避免重复缓存
-			xhr.id = _KKJSBridgeXHR.globalId++; // 请求 id 计数加 1
-			_KKJSBridgeXHR.cache[xhr.id] = xhr;
+			xhr.id = _CYLJSBridgeXHR.globalId++; // 请求 id 计数加 1
+			_CYLJSBridgeXHR.cache[xhr.id] = xhr;
 			xhr.isCached = true;
 		}
 	}
@@ -218,7 +218,7 @@ export class _KKJSBridgeXHR {
 			if (window[realXhr]) XMLHttpRequest = window[realXhr];
 			window[realXhr] = undefined;
 		}
-		window._KKJSBridgeAjaxProxy = ob;
+		window._CYLJSBridgeAjaxProxy = ob;
 	}
 
 	/**
@@ -226,7 +226,7 @@ export class _KKJSBridgeXHR {
 	 */
 	public static enableAjaxHook: Function = (enable: boolean) => {
 		if (!enable) {
-			window._KKJSBridgeAjaxProxy.unHookAjax();
+			window._CYLJSBridgeAjaxProxy.unHookAjax();
 			return;
 		}
 
@@ -239,7 +239,7 @@ export class _KKJSBridgeXHR {
 		 * 4、函数 hook 返回 true 时，将会阻断真正的 XMLHttpRequest 的实际函数请求。
 		 * 
 		 **/ 
-		window._KKJSBridgeAjaxProxy.hookAjax({
+		window._CYLJSBridgeAjaxProxy.hookAjax({
 			// 拦截属性
 			readyState: {
 				getter: function(v: any, xhr: any) {
@@ -300,8 +300,8 @@ export class _KKJSBridgeXHR {
 				const url: string = arg[1];
 				const async: boolean = arg[2];
 				this.requestAsync = async;
-				_KKJSBridgeXHR.cacheXHRIfNeed(this);
-				window.KKJSBridge.call(_KKJSBridgeXHR.moduleName, 'open', {
+				_CYLJSBridgeXHR.cacheXHRIfNeed(this);
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'open', {
 					"id" : this.id,
 					"method" : method,
 					"url" : url,
@@ -321,13 +321,13 @@ export class _KKJSBridgeXHR {
 				console.log("send called:", arg[0]);
 				let body: any = arg[0];
 				let requestAsync: boolean = this.requestAsync;
-				let bodyRequest: KK.AJAXBodySendRequest = {
+				let bodyRequest: CYL.AJAXBodySendRequest = {
 					id: this.id,
 					bodyType: "String",
 					value: null
 				};
 
-				function sendBody(bodyRequest: KK.AJAXBodySendRequest, requestAsync: boolean = true) {
+				function sendBody(bodyRequest: CYL.AJAXBodySendRequest, requestAsync: boolean = true) {
 					/* 
 						ajax 同步请求只支持纯文本数据，不支持 Blob 和 FormData 数据。
 						如果要支持的话，必须使用 FileReaderSync 对象，但是该对象只在 workers 里可用，
@@ -336,19 +336,19 @@ export class _KKJSBridgeXHR {
 					*/
 
 					if (requestAsync) {// 异步 send 请求
-						window.KKJSBridge.call(_KKJSBridgeXHR.moduleName, 'send', bodyRequest);
+						window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'send', bodyRequest);
 						return;
 					}
 
 					// 同步 send 请求
-					let response: any = window.KKJSBridge.syncCall(_KKJSBridgeXHR.moduleName, 'send', bodyRequest);
+					let response: any = window.CYLJSBridge.syncCall(_CYLJSBridgeXHR.moduleName, 'send', bodyRequest);
 					// 处理请求回来的结果
-					_KKJSBridgeXHR.setProperties(response);
+					_CYLJSBridgeXHR.setProperties(response);
 				}
 
 				if (body instanceof ArrayBuffer) {// 说明是 ArrayBuffer，转成 base64
 					bodyRequest.bodyType = "ArrayBuffer";
-					bodyRequest.value = KKJSBridgeUtil.convertArrayBufferToBase64(body);
+					bodyRequest.value = CYLJSBridgeUtil.convertArrayBufferToBase64(body);
 				} else if (body instanceof Blob) {// 说明是 Blob，转成 base64
 					bodyRequest.bodyType = "Blob";
 					let fileReader: FileReader = new FileReader();
@@ -363,7 +363,7 @@ export class _KKJSBridgeXHR {
 				} else if (body instanceof FormData) {// 说明是表单
 					bodyRequest.bodyType = "FormData";
 					bodyRequest.formEnctype = "multipart/form-data";
-					KKJSBridgeUtil.convertFormDataToJson(body, (json: any) => {
+					CYLJSBridgeUtil.convertFormDataToJson(body, (json: any) => {
 						bodyRequest.value = json; 
 						sendBody(bodyRequest);
 					});
@@ -378,9 +378,9 @@ export class _KKJSBridgeXHR {
 			},
 			overrideMimeType: function(arg: any[], xhr: any) {
 				// console.log("overrideMimeType called:", arg[0]);
-				_KKJSBridgeXHR.cacheXHRIfNeed(this);
+				_CYLJSBridgeXHR.cacheXHRIfNeed(this);
 				let mimetype : string = arg[0];
-				window.KKJSBridge.call(_KKJSBridgeXHR.moduleName, 'overrideMimeType', {
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'overrideMimeType', {
 					"id" : this.id,
 					"mimetype" : mimetype
 				});
@@ -389,7 +389,7 @@ export class _KKJSBridgeXHR {
 			},
 			abort: function(arg: any[], xhr: any) {
 				console.log("abort called");
-				window.KKJSBridge.call(_KKJSBridgeXHR.moduleName, 'abort', {
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {
 					"id" : this.id
 				});
 
@@ -399,7 +399,7 @@ export class _KKJSBridgeXHR {
 				// console.log("setRequestHeader called:", arg[0], arg[1]);
 				let headerName : string = arg[0];
 				let headerValue : string = arg[1];
-				window.KKJSBridge.call(_KKJSBridgeXHR.moduleName, 'setRequestHeader', {
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'setRequestHeader', {
 					"id" : this.id,
 					"headerName" : headerName,
 					"headerValue" : headerValue

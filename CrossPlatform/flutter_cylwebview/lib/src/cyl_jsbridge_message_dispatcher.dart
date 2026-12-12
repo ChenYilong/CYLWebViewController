@@ -48,7 +48,7 @@ class CYLJSBridgeMessageDispatcher {
         'mapper': module.methodInvokeMapper,
       };
 
-  /// [EN] An event for the page: `window.KKJSBridge.on(eventName, callback)`. [CN] 发给页面的事件。
+  /// [EN] An event for the page: `window.CYLJSBridge.on(eventName, callback)`. [CN] 发给页面的事件。
   static Map<String, Object?> encodeEvent(String eventName, Map<String, Object?>? data) => {
         'eventName': eventName,
         'data': data == null ? null : jsonEncode(data),

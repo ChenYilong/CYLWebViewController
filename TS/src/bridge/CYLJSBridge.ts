@@ -1,13 +1,13 @@
 /// <reference path="../../types/index.d.ts" />
-import { KKJSBridgeIframe } from "../util/CYLJSBridgeUtil"
+import { CYLJSBridgeIframe } from "../util/CYLJSBridgeUtil"
 
 /**
  * 建立与 native 的数据通信
  */
-export class KKJSBridge {
+export class CYLJSBridge {
   private uniqueId: number; // 用于记录标记唯一的函数回调
-  private callbackCache: { [key: string]: KK.Callback }; // 用于 H5 监听来自 Native 的回调
-  private eventCallbackCache: { [key: string]: [KK.EventCallback] }; // 用于处理来自 Native 的事件
+  private callbackCache: { [key: string]: CYL.Callback }; // 用于 H5 监听来自 Native 的回调
+  private eventCallbackCache: { [key: string]: [CYL.EventCallback] }; // 用于处理来自 Native 的事件
 
   constructor() {
     // [CN] 每个 frame 从随机值开始，避免主页面与 iframe 的 callbackId 相同而互相消费回调（issue #79）。
@@ -25,8 +25,8 @@ export class KKJSBridge {
    * @param data 数据
    * @param callback 调用回调
    */
-  private callNative(module: string, method: string, data: {}, callback?: KK.Callback) {
-    let message: KK.SendMessage = {
+  private callNative(module: string, method: string, data: {}, callback?: CYL.Callback) {
+    let message: CYL.SendMessage = {
       module: module || 'default',
       method,
       data : data,
@@ -43,7 +43,7 @@ export class KKJSBridge {
     }
 
     // 发送消息给 Native
-    window.webkit.messageHandlers.KKJSBridgeMessage.postMessage(message);
+    window.webkit.messageHandlers.CYLJSBridgeMessage.postMessage(message);
   }
 
   /**
@@ -51,20 +51,20 @@ export class KKJSBridge {
    * @param callbackMessage 回调消息
    */
   public _handleMessageFromNative(messageString: string) {
-    let callbackMessage: KK.CallbackMessage = JSON.parse(messageString);
-    if (callbackMessage.messageType === KK.MessageType.Callback) { // 回调消息
-      let callback: KK.Callback = this.callbackCache[callbackMessage.callbackId];
+    let callbackMessage: CYL.CallbackMessage = JSON.parse(messageString);
+    if (callbackMessage.messageType === CYL.MessageType.Callback) { // 回调消息
+      let callback: CYL.Callback = this.callbackCache[callbackMessage.callbackId];
       if (callback) { // 执行 callback 回调，并删除缓存的 callback
         callback(callbackMessage.data);
         this.callbackCache[callbackMessage.callbackId] = null;
         delete this.callbackCache[callbackMessage.callbackId];
       }
-    } else if (callbackMessage.messageType === KK.MessageType.Event) { // 事件消息
+    } else if (callbackMessage.messageType === CYL.MessageType.Event) { // 事件消息
       // 支持批量事件调用
-      let obsevers: [KK.EventCallback] = this.eventCallbackCache[callbackMessage.eventName];
+      let obsevers: [CYL.EventCallback] = this.eventCallbackCache[callbackMessage.eventName];
       if (obsevers) {
         for(let i = 0; i < obsevers.length; i++) {
-          let eventCallback: KK.EventCallback = obsevers[i];
+          let eventCallback: CYL.EventCallback = obsevers[i];
           if (eventCallback) {
             eventCallback(callbackMessage.data);
           }
@@ -73,7 +73,7 @@ export class KKJSBridge {
     }
 
     // 处理有 iframe 的情况
-    KKJSBridgeIframe.dispatchMessage(messageString);
+    CYLJSBridgeIframe.dispatchMessage(messageString);
   }
 
   /**
@@ -83,7 +83,7 @@ export class KKJSBridge {
    * @param data 数据
    * @param callback 调用回调
    */
-  public call(module: string, method: string, data: {}, callback?: KK.Callback) {
+  public call(module: string, method: string, data: {}, callback?: CYL.Callback) {
     this.callNative(module, method, data, callback);
   }
 
@@ -95,14 +95,14 @@ export class KKJSBridge {
    */
   public syncCall(module: string, method: string, data: {}) : any {
     function call() : any {
-      let message: KK.SendMessage = {
+      let message: CYL.SendMessage = {
         module: module || 'default',
         method,
         data : data,
       };
   
       const messageString: string = JSON.stringify(message);
-      let response: any = window.prompt("KKJSBridge", messageString);
+      let response: any = window.prompt("CYLJSBridge", messageString);
       return response ? JSON.parse(response) : null;
     }
 
@@ -120,9 +120,9 @@ export class KKJSBridge {
    * @param eventName 事件名字
    * @param callback 事件回调
    */
-  public on(eventName: string, callback: KK.EventCallback) {
+  public on(eventName: string, callback: CYL.EventCallback) {
     // 使用数组，支持多个观察者
-    let obsevers: [KK.EventCallback] = this.eventCallbackCache[eventName];
+    let obsevers: [CYL.EventCallback] = this.eventCallbackCache[eventName];
     if (obsevers) {
       obsevers.push(callback);
     } else {
@@ -136,7 +136,7 @@ export class KKJSBridge {
    * @param eventName 事件名字
    */
   public off(eventName: string) {
-    let obsevers: [KK.EventCallback] = this.eventCallbackCache[eventName];
+    let obsevers: [CYL.EventCallback] = this.eventCallbackCache[eventName];
     if (obsevers && obsevers.length > 0) {
       obsevers.splice(0, obsevers.length);
     }

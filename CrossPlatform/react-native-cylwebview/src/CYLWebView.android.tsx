@@ -1,4 +1,4 @@
-import { useImperativeHandle, useMemo, useRef, type ComponentRef, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useReducer, useRef, type ComponentRef, type Ref } from 'react';
 import type { ViewProps } from 'react-native';
 import NativeWebView, { Commands } from './CylwebviewViewNativeComponent';
 import { CYLJSBridgeMessageDispatcher, type CYLJSBridgeNativeMessage } from './CYLJSBridgeMessageDispatcher';
@@ -27,7 +27,7 @@ export type CYLJSBridgeMessage = {
  */
 export type CYLWebViewHandle = {
   loadUrl: (url: string) => void;
-  /** [EN] Sends an event to the page: `window.KKJSBridge.on(eventName, callback)`. [CN] 向页面发送事件。 */
+  /** [EN] Sends an event to the page: `window.CYLJSBridge.on(eventName, callback)`. [CN] 向页面发送事件。 */
   dispatchEvent: (eventName: string, data?: CYLJSBridgeData | null) => void;
   /**
    * [EN] Answers a call seen in `onMessage` whose module method does not answer itself. A token is answered once.
@@ -41,9 +41,9 @@ export type CYLWebViewProps = ViewProps & {
   url?: string;
   source?: CYLWebViewSource;
   /**
-   * [EN] The JavaScript modules the page can call. Sync calls (`window.KKJSBridge.syncCall`) never reach them: only a
+   * [EN] The JavaScript modules the page can call. Sync calls (`window.CYLJSBridge.syncCall`) never reach them: only a
    *      module registered natively can answer one (README, "Sync calls").
-   * [CN] 页面可以调用的 JavaScript 模块。同步调用（`window.KKJSBridge.syncCall`）不会得到它们的应答：只有原生注册的模块才能应答（见 README「同步调用」）。
+   * [CN] 页面可以调用的 JavaScript 模块。同步调用（`window.CYLJSBridge.syncCall`）不会得到它们的应答：只有原生注册的模块才能应答（见 README「同步调用」）。
    */
   moduleRegister?: CYLJSBridgeModuleRegister;
   /** [EN] Every call forwarded to JavaScript, before its module method runs. [CN] 每一次转发到 JavaScript 的调用，在模块方法执行之前。 */
@@ -55,7 +55,7 @@ export type CYLWebViewProps = ViewProps & {
 
 /**
  * [EN] A web view with the JSBridge engine of CYLWebViewController (Android: the core's `CYLWebView`). The same pages as
- *      on iOS run in it: `window.KKJSBridge` (alias `window.CYLJSBridge`), event `KKJSBridgeReady`.
+ *      on iOS run in it: `window.CYLJSBridge` (legacy alias `window.KKJSBridge`), event `CYLJSBridgeReady`.
  * [CN] 带有 CYLWebViewController JSBridge 引擎的 WebView（Android：核心的 `CYLWebView`）。与 iOS 运行相同的页面。
  */
 export function CYLWebView({ url, source, moduleRegister, onMessage, onBridgeReady, ref, ...rest }: CYLWebViewProps) {
@@ -78,6 +78,10 @@ export function CYLWebView({ url, source, moduleRegister, onMessage, onBridgeRea
 
   // [EN] A new array on every render would make the native side register every module again.
   // [CN] 每次渲染都生成新数组会让原生端重新注册所有模块。
+  // [EN] A module registered after this render bumps the register's version; subscribe so that it renders again.
+  // [CN] 本次渲染之后注册的模块会使注册表的 version 增加；订阅它，以便重新渲染。
+  const [, rerender] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => moduleRegister?.subscribe(rerender), [moduleRegister]);
   const moduleVersion = moduleRegister?.version;
   const moduleMethods = useMemo(
     () => moduleRegister?.moduleMethods(),

@@ -2,10 +2,10 @@
 //  DemoModules.swift
 //  CYLWebViewControllerDemo
 //
-//  [EN] Example JSBridge modules. JavaScript calls `window.KKJSBridge.call('<module>', '<method>', data, callback)`;
+//  [EN] Example JSBridge modules. JavaScript calls `window.CYLJSBridge.call('<module>', '<method>', data, callback)`;
 //       the engine finds the method by the selector `<method>:params:responseCallback:`, so every callable method
 //       needs that exact `@objc` name.
-//  [CN] JSBridge 模块示例。JavaScript 调用 `window.KKJSBridge.call('<module>', '<method>', data, callback)`；
+//  [CN] JSBridge 模块示例。JavaScript 调用 `window.CYLJSBridge.call('<module>', '<method>', data, callback)`；
 //       引擎通过 selector `<method>:params:responseCallback:` 查找方法，因此每个可调用方法都需要这个 `@objc` 名称。
 //
 

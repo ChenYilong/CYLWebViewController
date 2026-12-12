@@ -1,12 +1,12 @@
 # cyl-web-view-controller-react-native
 
 **[EN]** CYLWebViewController for React Native: a Fabric component, `CYLWebView`, that hosts the web view and JSBridge
-engine of the native core, so the pages written for the iOS library run unchanged (`window.KKJSBridge`, alias
+engine of the native core, so the pages written for the iOS library run unchanged (`window.CYLJSBridge`, alias
 `window.CYLJSBridge`, event `KKJSBridgeReady`). The core is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge)
 (karosLi, MIT; see `LICENSE`).
 
 **[CN]** CYLWebViewController 的 React Native 版：Fabric 组件 `CYLWebView` 承载原生核心的 WebView 与 JSBridge 引擎，为 iOS 库编写的页面
-无需改动即可运行（`window.KKJSBridge`，别名 `window.CYLJSBridge`，事件 `KKJSBridgeReady`）。核心移植自
+无需改动即可运行（`window.CYLJSBridge`，旧别名 `window.KKJSBridge`，事件 `CYLJSBridgeReady`）。核心移植自
 [KKJSBridge](https://github.com/karosLi/KKJSBridge)（karosLi，MIT，见 `LICENSE`）。
 
 ## Status / 状态
@@ -25,7 +25,7 @@ import { CYLJSBridgeModuleRegister, CYLWebView, type CYLWebViewHandle } from 'cy
 
 const moduleRegister = new CYLJSBridgeModuleRegister();
 moduleRegister.registerModule('demo', {
-  // window.KKJSBridge.call('demo', 'echo', data, callback)
+  // window.CYLJSBridge.call('demo', 'echo', data, callback)
   echo: (params, responseCallback) => responseCallback?.(params),
 });
 
@@ -49,7 +49,7 @@ function Page() {
 | `moduleRegister` | **[EN]** The JavaScript modules: `registerModule(name, methods, methodInvokeMapper?)`. Register before the component renders. **[CN]** JavaScript 模块；须在组件渲染前注册。 |
 | `onMessage` | **[EN]** Every call forwarded to JavaScript, `{module, method, data, callbackId}`. **[CN]** 每一次转发到 JavaScript 的调用。 |
 | `onBridgeReady` | **[EN]** The first message of a page arrived; once per page. **[CN]** 收到页面的第一条消息；每个页面一次。 |
-| `ref`: `loadUrl(url)`, `dispatchEvent(eventName, data?)`, `respond(callbackId, data?)` | **[EN]** Commands; the event reaches `window.KKJSBridge.on(eventName, callback)`; `respond` answers a call seen in `onMessage` (a module method answers through its `responseCallback` instead). **[CN]** 命令；事件到达 `window.KKJSBridge.on`；`respond` 应答 `onMessage` 中看到的调用（模块方法则通过 `responseCallback` 应答）。 |
+| `ref`: `loadUrl(url)`, `dispatchEvent(eventName, data?)`, `respond(callbackId, data?)` | **[EN]** Commands; the event reaches `window.CYLJSBridge.on(eventName, callback)`; `respond` answers a call seen in `onMessage` (a module method answers through its `responseCallback` instead). **[CN]** 命令；事件到达 `window.CYLJSBridge.on`；`respond` 应答 `onMessage` 中看到的调用（模块方法则通过 `responseCallback` 应答）。 |
 
 **[EN]** The native component (`src/CylwebviewViewNativeComponent.ts`, name `CylwebviewView`) has the props `source` and
 `moduleMethods`, the events `onBridgeMessage` and `onBridgeReady`, and the commands `loadUrl`, `dispatchEvent` and
@@ -77,12 +77,12 @@ method with the same rules, and the answer returns with the command `respond`, a
 
 ## Sync calls: native modules only / 同步调用：仅原生模块
 
-**[EN]** `window.KKJSBridge.syncCall` arrives as `window.prompt("KKJSBridge", text)` and must be answered before
+**[EN]** `window.CYLJSBridge.syncCall` arrives as `window.prompt("CYLJSBridge", text)` and must be answered before
 `WebChromeClient.onJsPrompt` returns. A JavaScript module answers through an asynchronous event, so it cannot: the page
 gets null (the JavaScript method still runs). Register the methods the page calls synchronously in Kotlin, before the
 first web view is created:
 
-**[CN]** `window.KKJSBridge.syncCall` 以 `window.prompt("KKJSBridge", text)` 到达，必须在 `WebChromeClient.onJsPrompt` 返回之前应答。
+**[CN]** `window.CYLJSBridge.syncCall` 以 `window.prompt("CYLJSBridge", text)` 到达，必须在 `WebChromeClient.onJsPrompt` 返回之前应答。
 JavaScript 模块通过异步事件应答，因此做不到：页面得到 null（JavaScript 方法仍会执行）。页面需要同步调用的方法请在第一个 WebView 创建之前用 Kotlin 注册：
 
 ```kotlin

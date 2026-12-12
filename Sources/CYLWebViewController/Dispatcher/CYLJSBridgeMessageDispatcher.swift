@@ -222,7 +222,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
         messageJson["eventName"] = message.eventName
         messageJson["data"] = message.data
 
-        CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window.KKJSBridge._handleMessageFromNative", withJson: messageJson, in: engine?.webView) { _, error in
+        CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window.CYLJSBridge._handleMessageFromNative", withJson: messageJson, in: engine?.webView) { _, error in
             #if DEBUG
             if let error = error {
                 NSLog("CYLJSBridge Error: evaluate JavaScript error %@", error as NSError)

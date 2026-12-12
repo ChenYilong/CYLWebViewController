@@ -1,9 +1,9 @@
 import type { CYLJSBridgeData, CYLJSBridgeModuleRegister, CYLJSBridgeResponseCallback } from './CYLJSBridgeModule';
 
 /**
- * [EN] What the native side sends to the page through `window.KKJSBridge._handleMessageFromNative`: the answer of a
+ * [EN] What the native side sends to the page through `window.CYLJSBridge._handleMessageFromNative`: the answer of a
  *      call, or an event (the formats of the iOS core, TS/types/index.d.ts).
- * [CN] 原生端通过 `window.KKJSBridge._handleMessageFromNative` 发给页面的内容：调用的应答，或事件（格式与 iOS 核心一致）。
+ * [CN] 原生端通过 `window.CYLJSBridge._handleMessageFromNative` 发给页面的内容：调用的应答，或事件（格式与 iOS 核心一致）。
  */
 export type CYLJSBridgeNativeMessage =
   | { messageType: 'callback'; callbackId: string; data: CYLJSBridgeData | null }
@@ -89,8 +89,8 @@ export class CYLJSBridgeMessageDispatcher {
   }
 
   /**
-   * [EN] Sends an event to the page: `window.KKJSBridge.on(eventName, callback)`.
-   * [CN] 向页面发送事件：`window.KKJSBridge.on(eventName, callback)`。
+   * [EN] Sends an event to the page: `window.CYLJSBridge.on(eventName, callback)`.
+   * [CN] 向页面发送事件：`window.CYLJSBridge.on(eventName, callback)`。
    */
   dispatchEvent(eventName: string, data?: CYLJSBridgeData | null): void {
     this.sendToPage({ messageType: 'event', eventName, data: object(data) });

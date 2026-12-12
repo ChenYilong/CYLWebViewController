@@ -43,10 +43,10 @@ open class CYLWebViewActivity : AppCompatActivity() {
             addView(progressBar, FrameLayout.LayoutParams(MATCH_PARENT, (3 * resources.displayMetrics.density).toInt(), Gravity.TOP))
         }
         setContentView(root)
-        // [EN] With target SDK 35 the window is edge to edge: keep the page clear of the system bars and the cutout.
-        // [CN] 目标 SDK 35 起窗口为全面屏布局：让页面避开系统栏与刘海区域。
+        // [EN] With target SDK 35 the window is edge to edge: keep the page clear of the system bars, the cutout and the keyboard (the window no longer resizes for it).
+        // [CN] 目标 SDK 35 起窗口为全面屏布局：让页面避开系统栏、刘海区域与输入法（窗口不再随输入法调整大小）。
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }

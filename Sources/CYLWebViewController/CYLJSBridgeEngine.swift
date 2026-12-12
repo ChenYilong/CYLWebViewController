@@ -9,7 +9,7 @@
 import Foundation
 import WebKit
 
-private let cylJSBridgeMessageName = "KKJSBridgeMessage"
+private let cylJSBridgeMessageName = "CYLJSBridgeMessage"
 
 public typealias CYLJSBridgeReadyCallback = (CYLJSBridgeEngine) -> Void
 

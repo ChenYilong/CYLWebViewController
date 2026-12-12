@@ -1,10 +1,10 @@
 /// <reference path="../../types/index.d.ts" />
-import { KKJSBridgeUtil } from "../util/CYLJSBridgeUtil"
+import { CYLJSBridgeUtil } from "../util/CYLJSBridgeUtil"
 
 /**
  * AJAX 相关方法
  */
-export class _KKJSBridgeXHR {
+export class _CYLJSBridgeXHR {
 	// 静态属性和方法
 	public static readonly moduleName: string = 'ajax';
 	public static globalId: number = Math.floor(Math.random() * 100000);
@@ -14,7 +14,7 @@ export class _KKJSBridgeXHR {
 	 * 生成 ajax 请求唯一id
 	 */
 	public static generateXHRRequestId: Function = () => {
-		return (new Date).getTime() + "" + _KKJSBridgeXHR.globalId++; // 时间戳 + 当前上下文唯一id，生成请求id
+		return (new Date).getTime() + "" + _CYLJSBridgeXHR.globalId++; // 时间戳 + 当前上下文唯一id，生成请求id
 	}
 
 	/**
@@ -22,7 +22,7 @@ export class _KKJSBridgeXHR {
 	 */
 	public static generateNewActionForForm: Function = (form: HTMLFormElement, requestId: string) => {
 		let orignAction: string = form.action;
-		form.action = _KKJSBridgeXHR.generateNewUrlWithRequestId(orignAction, requestId);
+		form.action = _CYLJSBridgeXHR.generateNewUrlWithRequestId(orignAction, requestId);
 	}
 
 	/**
@@ -37,17 +37,17 @@ export class _KKJSBridgeXHR {
 		let search: string = aTag.search ? aTag.search : "";
 		let hash: string = aTag.hash ? aTag.hash : "";
 
-		if (/KKJSBridge-RequestId/.test(orignAction)) {// 防止重复追加 requestId
-			aTag.search = aTag.search.replace(/KKJSBridge-RequestId=(\d+)/, "KKJSBridge-RequestId=" + requestId);
+		if (/CYLJSBridge-RequestId/.test(orignAction)) {// 防止重复追加 requestId
+			aTag.search = aTag.search.replace(/CYLJSBridge-RequestId=(\d+)/, "CYLJSBridge-RequestId=" + requestId);
 		} else if (aTag.search && aTag.search.length > 0) {
 			let s: string = aTag.search;
-			if (/KKJSBridge-RequestId/.test(s)) {// 防止重复追加 requestId
-				aTag.search = s.replace(/KKJSBridge-RequestId=(\d+)/, "KKJSBridge-RequestId=" + requestId);
+			if (/CYLJSBridge-RequestId/.test(s)) {// 防止重复追加 requestId
+				aTag.search = s.replace(/CYLJSBridge-RequestId=(\d+)/, "CYLJSBridge-RequestId=" + requestId);
 			} else {
-				aTag.search = s + "&KKJSBridge-RequestId=" + requestId;
+				aTag.search = s + "&CYLJSBridge-RequestId=" + requestId;
 			}
 		} else {
-			aTag.search = "?KKJSBridge-RequestId=" + requestId;
+			aTag.search = "?CYLJSBridge-RequestId=" + requestId;
 		}
 
 		// FIX: issue #65
@@ -101,7 +101,7 @@ export class _KKJSBridgeXHR {
 	public static sendBodyToNativeForCache: Function = (targetType: "AJAX" | "FORM", target: XMLHttpRequest | HTMLFormElement, 
 		originMethod: any, 
 		originArguments: any, 
-		request: KK.AJAXBodyCacheRequest,
+		request: CYL.AJAXBodyCacheRequest,
 		requestAsync: boolean = true) => {
 
 		/* 
@@ -112,17 +112,17 @@ export class _KKJSBridgeXHR {
 		*/
 		
 		let requestId: string = target.requestId;
-		let cacheCallback: KK.AJAXBodyCacheCallback = {
+		let cacheCallback: CYL.AJAXBodyCacheCallback = {
 			requestId: requestId,
 			callback: ()=> {
 				// if (targetType === "AJAX") {// ajax
 				//   // 发送之前设置自定义请求头，好让 native 拦截并从缓存里获取 body
-				//   target.setRequestHeader("KKJSBridge-RequestId", requestId);
+				//   target.setRequestHeader("CYLJSBridge-RequestId", requestId);
 				// }
 				
 				if (targetType === "FORM") {// 表单 submit
 					// 发送之前修改 action，让 action 带上 requestId
-					_KKJSBridgeXHR.generateNewActionForForm(target, requestId);
+					_CYLJSBridgeXHR.generateNewActionForForm(target, requestId);
 				}
 				
 				// 调用原始 send 方法 
@@ -132,19 +132,19 @@ export class _KKJSBridgeXHR {
 
 		if (requestAsync) {// 异步请求
 			// 缓存 callbcak
-			_KKJSBridgeXHR.callbackCache[requestId] = cacheCallback;
+			_CYLJSBridgeXHR.callbackCache[requestId] = cacheCallback;
 			// 发送 body 请求到 native
-			window.KKJSBridge.call(_KKJSBridgeXHR.moduleName, 'cacheAJAXBody', request, (message: any) => {
+			window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'cacheAJAXBody', request, (message: any) => {
 				// 处理 native 侧缓存完毕后的消息
-				let callbackFromNative: KK.AJAXBodyCacheCallback = message;
+				let callbackFromNative: CYL.AJAXBodyCacheCallback = message;
 				let requestId: string = callbackFromNative.requestId;
 				// 通过请求 id，找到原始 send 方法并调用
-				if (_KKJSBridgeXHR.callbackCache[requestId]) {
-					let callbackFromNative: KK.AJAXBodyCacheCallback = _KKJSBridgeXHR.callbackCache[requestId];
+				if (_CYLJSBridgeXHR.callbackCache[requestId]) {
+					let callbackFromNative: CYL.AJAXBodyCacheCallback = _CYLJSBridgeXHR.callbackCache[requestId];
 					if (callbackFromNative && callbackFromNative.callback && typeof callbackFromNative.callback == "function") {
 						callbackFromNative.callback();
 					}
-					delete _KKJSBridgeXHR.callbackCache[requestId];
+					delete _CYLJSBridgeXHR.callbackCache[requestId];
 				}
 			});
 			return;
@@ -152,7 +152,7 @@ export class _KKJSBridgeXHR {
 
 		// 同步请求
 		// 发送 body 请求到 native
-		window.KKJSBridge.syncCall(_KKJSBridgeXHR.moduleName, 'cacheAJAXBody', request);
+		window.CYLJSBridge.syncCall(_CYLJSBridgeXHR.moduleName, 'cacheAJAXBody', request);
 		// 发送完成后继续请求原始 send 方法
 		cacheCallback.callback();
 	}
@@ -169,22 +169,22 @@ export class _KKJSBridgeXHR {
       let args: any = [].slice.call(arguments);
       let xhr: XMLHttpRequest = this;
       // 生成唯一请求id
-      xhr.requestId = _KKJSBridgeXHR.generateXHRRequestId();
+      xhr.requestId = _CYLJSBridgeXHR.generateXHRRequestId();
       xhr.requestUrl = url;
       xhr.requestHref = document.location.href;
       xhr.requestMethod = method;
 			xhr.requestAsync = async;
 			
-			if (_KKJSBridgeXHR.isNonNormalHttpRequest(url, method)) {// 如果是非正常请求，则调用原始 open
+			if (_CYLJSBridgeXHR.isNonNormalHttpRequest(url, method)) {// 如果是非正常请求，则调用原始 open
 				return originOpen.apply(xhr, args);
 			}
 
-      if (!window.KKJSBridgeConfig.ajaxHook) {// 如果没有开启 ajax hook，则调用原始 open
+      if (!window.CYLJSBridgeConfig.ajaxHook) {// 如果没有开启 ajax hook，则调用原始 open
         return originOpen.apply(xhr, args);
       }
       
       // 生成新的 url
-      args[1] = _KKJSBridgeXHR.generateNewUrlWithRequestId(url, xhr.requestId);
+      args[1] = _CYLJSBridgeXHR.generateNewUrlWithRequestId(url, xhr.requestId);
       originOpen.apply(xhr, args);
     } as any;
 
@@ -192,7 +192,7 @@ export class _KKJSBridgeXHR {
     XMLHttpRequest.prototype.send = function(body?: string | Document | Blob | ArrayBufferView | ArrayBuffer | FormData | URLSearchParams | ReadableStream<Uint8Array>) {
       let args: any = [].slice.call(arguments);
       let xhr: XMLHttpRequest = this;
-      let request: KK.AJAXBodyCacheRequest = {
+      let request: CYL.AJAXBodyCacheRequest = {
         requestId: xhr.requestId,
         requestHref: xhr.requestHref,
         requestUrl: xhr.requestUrl,
@@ -200,11 +200,11 @@ export class _KKJSBridgeXHR {
         value: null
 			};
 			
-			if (_KKJSBridgeXHR.isNonNormalHttpRequest(xhr.requestUrl, xhr.requestMethod)) {// 如果是非正常请求，则调用原始 send
+			if (_CYLJSBridgeXHR.isNonNormalHttpRequest(xhr.requestUrl, xhr.requestMethod)) {// 如果是非正常请求，则调用原始 send
 				return originSend.apply(xhr, args);
 			}
       
-      if (!window.KKJSBridgeConfig.ajaxHook) {// 如果没有开启 ajax hook，则调用原始 send
+      if (!window.CYLJSBridgeConfig.ajaxHook) {// 如果没有开启 ajax hook，则调用原始 send
         return originSend.apply(xhr, args);
       }
 
@@ -216,14 +216,14 @@ export class _KKJSBridgeXHR {
         request.value = body.toString();
       } else if (body instanceof ArrayBuffer) {// 说明是 ArrayBuffer，转成 base64
         request.bodyType = "ArrayBuffer";
-        request.value = KKJSBridgeUtil.convertArrayBufferToBase64(body);
+        request.value = CYLJSBridgeUtil.convertArrayBufferToBase64(body);
       } else if (body instanceof Blob) {// 说明是 Blob，转成 base64
         request.bodyType = "Blob";
         let fileReader: FileReader = new FileReader();
         fileReader.onload = function(this: FileReader, ev: ProgressEvent) {
           let base64: string = (ev.target as any).result;
           request.value = base64;
-          _KKJSBridgeXHR.sendBodyToNativeForCache("AJAX", xhr, originSend, args, request);
+          _CYLJSBridgeXHR.sendBodyToNativeForCache("AJAX", xhr, originSend, args, request);
         };
 
         fileReader.readAsDataURL(body);
@@ -231,9 +231,9 @@ export class _KKJSBridgeXHR {
       } else if (body instanceof FormData) {// 说明是表单
         request.bodyType = "FormData";
         request.formEnctype = "multipart/form-data";
-        KKJSBridgeUtil.convertFormDataToJson(body, (json: any) => {
+        CYLJSBridgeUtil.convertFormDataToJson(body, (json: any) => {
           request.value = json; 
-          _KKJSBridgeXHR.sendBodyToNativeForCache("AJAX", xhr, originSend, args, request);
+          _CYLJSBridgeXHR.sendBodyToNativeForCache("AJAX", xhr, originSend, args, request);
         });
         return;
       } else {// 说明是字符串或者json
@@ -242,7 +242,7 @@ export class _KKJSBridgeXHR {
       } 
       
       // 发送到 native 缓存起来
-      _KKJSBridgeXHR.sendBodyToNativeForCache("AJAX", xhr, originSend, args, request, xhr.requestAsync);
+      _CYLJSBridgeXHR.sendBodyToNativeForCache("AJAX", xhr, originSend, args, request, xhr.requestAsync);
     } as any;
 
     /**
@@ -250,11 +250,11 @@ export class _KKJSBridgeXHR {
      */
     let originSubmit = HTMLFormElement.prototype.submit;
     let submitAction = function(form: HTMLFormElement, args: any, submitter?: any) {
-      form.requestId = _KKJSBridgeXHR.generateXHRRequestId();
+      form.requestId = _CYLJSBridgeXHR.generateXHRRequestId();
       form.requestUrl = form.action;
       form.requestHref = document.location.href;
 
-      let request: KK.AJAXBodyCacheRequest = {
+      let request: CYL.AJAXBodyCacheRequest = {
         requestId: form.requestId,
         requestHref: form.requestHref,
         requestUrl: form.requestUrl,
@@ -263,7 +263,7 @@ export class _KKJSBridgeXHR {
         value: null
       };
 
-      if (!window.KKJSBridgeConfig.ajaxHook) {// 如果没有开启 ajax hook，则调用原始 submit
+      if (!window.CYLJSBridgeConfig.ajaxHook) {// 如果没有开启 ajax hook，则调用原始 submit
         return originSubmit.apply(form, args);
       }
 
@@ -278,9 +278,9 @@ export class _KKJSBridgeXHR {
         // [CN] 原生提交会带上被点击按钮的 name / value，FormData(form) 不会，这里补上。
         formData.append(submitter.name, submitter.value || "");
       }
-      KKJSBridgeUtil.convertFormDataToJson(formData, (json: any) => {
+      CYLJSBridgeUtil.convertFormDataToJson(formData, (json: any) => {
         request.value = json;
-        _KKJSBridgeXHR.sendBodyToNativeForCache("FORM", form, originSubmit, args, request);
+        _CYLJSBridgeXHR.sendBodyToNativeForCache("FORM", form, originSubmit, args, request);
       });
     };
     HTMLFormElement.prototype.submit = function() {
@@ -299,7 +299,7 @@ export class _KKJSBridgeXHR {
      */
     window.addEventListener('submit', function(e: any) {
       let form: any = e.target;
-      if (e.defaultPrevented || !window.KKJSBridgeConfig.ajaxHook || !(form instanceof HTMLFormElement)) {
+      if (e.defaultPrevented || !window.CYLJSBridgeConfig.ajaxHook || !(form instanceof HTMLFormElement)) {
         return;
       }
       let submitter: any = e.submitter;

@@ -1,4 +1,4 @@
-export class _KKJSBridgeFormData {
+export class _CYLJSBridgeFormData {
 	/**
 	 * Hook FormData，由于低版本的 FormData 没有支持 entries() 等遍历 api，所以只是在 ajax send 里遍历，是无法获取到具体的值的，
 	 * 所以针对低版本的 iOS 系统做 Hook FormData 处理。

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="X-UA-Compatible" content="ie=edge">
-<title>KKJSBridge JSBridge Demo</title>
+<title>CYLJSBridge JSBridge Demo</title>
 <style>
     button {
         background:#000;
@@ -28,39 +28,39 @@
 <script>eruda.init();</script>
 <script type="text/javascript">
     /**
-     KKJSBridge.prototype.call = function (module, method, data, callback) {
+     CYLJSBridge.prototype.call = function (module, method, data, callback) {
         this.callNative(module, method, data, callback);
      };
      
-     KKJSBridge.prototype.on = function (eventName, callback) {
+     CYLJSBridge.prototype.on = function (eventName, callback) {
         this.eventCallbackCache[eventName] = callback;
      };
      **/
 
     function invokeModuleDefaultFunction() {
-        window.KKJSBridge.on('triggerEvent', function(data) {
+        window.CYLJSBridge.on('triggerEvent', function(data) {
             console.log('receive triggerEvent：', data);
         });
         
-        window.KKJSBridge.call(null, 'callToTriggerEvent', {}, function(res) {
+        window.CYLJSBridge.call(null, 'callToTriggerEvent', {}, function(res) {
             
         });
     }
 
     function invokeModuleDefaultFunctionToTransferMsg() {
-        window.KKJSBridge.call('default', 'method', {a:4}, function(res) {
+        window.CYLJSBridge.call('default', 'method', {a:4}, function(res) {
             console.log('receive method desc of default module：', res.desc);
         });
     }
 
     function invokeModuleAFunction() {
-        window.KKJSBridge.call('a', 'callToAddOneForA', {a:4}, function(res) {
+        window.CYLJSBridge.call('a', 'callToAddOneForA', {a:4}, function(res) {
             console.log('receive callToAddOneForA res 4+1=：', res.a);
         });
     }
 
     function invokeModuleBFunction() {
-        window.KKJSBridge.call('b', 'callToGetVCTitle', {}, function(res) {
+        window.CYLJSBridge.call('b', 'callToGetVCTitle', {}, function(res) {
             console.log('receive vc title：', res.title);
         });
     }

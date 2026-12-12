@@ -83,6 +83,13 @@ table, no other part of this file may contain links.
 - Never commit `._*` files, `*.lock` files, or `issues/` (a private export).
 - Full rule: at reference of this tag (not required; do not read by default).
 
+## Examples and demos (tag: `examples`)
+
+- Every platform's example follows one design: a CYLTabBarController root from a configuration file, a Browser tab with a
+  CYLSearchBarView, a Demos tab that is a CollectionViewClassifyMenu tag list, a self-check page behind the plus button.
+- The three libraries are taken by commit, never by version; a missing capability goes into the core that owns it. iOS is the Mac session's.
+- Full rule: at reference of this tag (not required; do not read by default).
+
 ## Finding the document a prompt refers to (tag: `docs-lookup`)
 
 - When a prompt mentions a related document without naming it, find it in memory and the conversation context first.
@@ -111,6 +118,7 @@ table, no other part of this file may contain links.
 | `macos` | macOS only: Xcode, simulator, local builds | [reference](docs/instructions/macos.md) (not required; do not read by default) |
 | `testing` | Testing, CI and commands | [reference](docs/instructions/testing.md) (not required; do not read by default) |
 | `git` | Git, commits and pull requests | [reference](docs/instructions/git.md) (not required; do not read by default) |
+| `examples` | Examples and demos | [reference](docs/instructions/examples.md) (not required; do not read by default) |
 | `docs-lookup` | Finding the document a prompt refers to | [reference](docs/instructions/docs-lookup.md) (not required; do not read by default) |
 | `reply-greeting` | Reply greeting | [reference](docs/instructions/reply-greeting.md) (not required; do not read by default) |
 | `instructions` | How this file is organized | [reference](docs/instructions/instructions.md) (not required; do not read by default) |

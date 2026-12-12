@@ -8,10 +8,10 @@
      init: function (func) {
      },
      registerHandler: function (handlerName, handler) {
-       window.KKJSBridge.on(handlerName, handler);
+       window.CYLJSBridge.on(handlerName, handler);
      },
      callHandler: function (handlerName, data, responseCallback) {
-       window.KKJSBridge.call(null, handlerName, data, responseCallback);
+       window.CYLJSBridge.call(null, handlerName, data, responseCallback);
      }
    };
    window.WebViewJavascriptBridge = WebViewJavascriptBridge;

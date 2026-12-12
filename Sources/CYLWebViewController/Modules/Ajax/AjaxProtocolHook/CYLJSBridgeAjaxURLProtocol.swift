@@ -12,9 +12,9 @@ import Foundation
 private typealias CYLJSBridgeURLResponseGetHTTPResponse = @convention(c) (UnsafeRawPointer) -> UnsafeRawPointer?
 
 private let cylJSBridgeNSURLProtocolKey = "kCYLJSBridgeNSURLProtocolKey"
-private let cylJSBridgeRequestId = "KKJSBridge-RequestId"
-private let cylJSBridgeUrlRequestIdRegex = "^.*?[&|\\?|%3f]?KKJSBridge-RequestId[=|%3d](\\d+).*?$"
-private let cylJSBridgeUrlRequestIdPairRegex = "^.*?([&|\\?|%3f]?KKJSBridge-RequestId[=|%3d]\\d+).*?$"
+private let cylJSBridgeRequestId = "CYLJSBridge-RequestId"
+private let cylJSBridgeUrlRequestIdRegex = "^.*?[&|\\?|%3f]?CYLJSBridge-RequestId[=|%3d](\\d+).*?$"
+private let cylJSBridgeUrlRequestIdPairRegex = "^.*?([&|\\?|%3f]?CYLJSBridge-RequestId[=|%3d]\\d+).*?$"
 private let cylJSBridgeOpenUrlRequestIdRegex = "^.*#%5E%5E%5E%5E(\\d+)%5E%5E%5E%5E$"
 private let cylJSBridgeOpenUrlRequestIdPairRegex = "^.*(#%5E%5E%5E%5E\\d+%5E%5E%5E%5E)$"
 private let cylJSBridgeAjaxRequestHeaderAC = "Access-Control-Request-Headers"
@@ -48,7 +48,7 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
         }
 
         /**
-         //?KKJSBridge-RequestId=159274166292276828
+         //?CYLJSBridge-RequestId=159274166292276828
          [EN] The URL carries a RequestId.
          [CN] 链接有 RequestId
          */
@@ -80,7 +80,7 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
         URLProtocol.setProperty(true, forKey: cylJSBridgeNSURLProtocolKey, in: mutableReqeust)
 
         var requestId: String?
-        //?KKJSBridge-RequestId=159274166292276828
+        //?CYLJSBridge-RequestId=159274166292276828
         if let absoluteString = mutableReqeust.url?.absoluteString, absoluteString.contains(cylJSBridgeRequestId) {
             requestId = fetchRequestId(absoluteString)
             // [EN] Remove the temporary request id key-value pair.

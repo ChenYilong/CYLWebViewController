@@ -1,7 +1,7 @@
 /*
  * [EN] Injected after the bridge script on the platforms that are not iOS. The Cookie hooks exist because WKWebView
  *      keeps its cookies in another process; the other web views share one cookie store with the app, so the hooks
- *      are switched off. window.CYLJSBridge is the alias of decision 7.
+ *      are switched off. window.KKJSBridge is the legacy alias of decision 7.
  *      The Ajax hook is switched off for good: it sends every XHR, fetch, form and beacon body to the native module
  *      "ajax" first and sends the request only when that module has answered. Only the iOS core has that module (and
  *      the request interception the cached body is for), so on these platforms a page that turned the hook on would
@@ -13,13 +13,13 @@
  *      因此这里的 enableAjaxHook 是空函数；请求按 WebView 原本的方式发出。
  */
 (function () {
-  if (window.KKJSBridgeConfig) {
-    window.KKJSBridgeConfig.enableCookieSetHook(false);
-    window.KKJSBridgeConfig.enableCookieGetHook(false);
-    window.KKJSBridgeConfig.enableAjaxHook(false);
-    window.KKJSBridgeConfig.enableAjaxHook = function (enable) {
+  if (window.CYLJSBridgeConfig) {
+    window.CYLJSBridgeConfig.enableCookieSetHook(false);
+    window.CYLJSBridgeConfig.enableCookieGetHook(false);
+    window.CYLJSBridgeConfig.enableAjaxHook(false);
+    window.CYLJSBridgeConfig.enableAjaxHook = function (enable) {
       if (enable && window.console) console.log('CYLJSBridge: the Ajax hook exists on iOS only; enableAjaxHook(true) is ignored');
     };
   }
-  if (window.KKJSBridge && !window.CYLJSBridge) window.CYLJSBridge = window.KKJSBridge;
+  if (window.CYLJSBridge && !window.CYLJSBridge) window.CYLJSBridge = window.CYLJSBridge;
 })();

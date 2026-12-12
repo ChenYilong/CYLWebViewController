@@ -81,7 +81,7 @@ void main() {
   });
 
   test('the synced bridge script has the wire names', () {
-    for (final name in ['KKJSBridgeMessage', 'CYLJSBridgeNative', '_handleMessageFromNative', 'KKJSBridgeReady']) {
+    for (final name in ['CYLJSBridgeMessage', 'CYLJSBridgeNative', '_handleMessageFromNative', 'CYLJSBridgeReady']) {
       expect(cylJSBridgeScript, contains(name));
     }
   });

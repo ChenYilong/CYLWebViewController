@@ -27,17 +27,21 @@ import java.util.concurrent.Executor
  * @property requiresOriginScoping [EN] true: on a WebView that cannot limit the bridge to [allowedOriginRules] (see
  *   [CYLJSBridgeEngine.isOriginScoped]) the bridge is not installed at all, instead of being given to every frame.
  *   Use it together with named origins when the app shows pages it does not own.
+ *   [EN] The default is true when [allowedOriginRules] names origins (no `"*"`): an app that named its origins wants "not installed"
+ *   rather than "every frame can post" on an old WebView. With `"*"` the default is false (every frame, as on iOS).
+ *   [CN] 默认值：[allowedOriginRules] 指定了具体来源（不含 `"*"`）时为 true：指定了来源的 App 在旧版 WebView 上要的是“不安装”，
+ *   而不是“所有 frame 都能发消息”。含 `"*"` 时默认为 false（与 iOS 相同，所有 frame）。
  *   [CN] 为 true 时：在无法按 [allowedOriginRules] 限制桥的 WebView 上完全不安装桥，而不是开放给所有 frame。
  *   App 展示非自有页面时，请与具体的来源规则一起使用。
  */
 class CYLJSBridgeConfig @JvmOverloads constructor(
     val allowedOriginRules: Set<String> = setOf("*"),
-    val requiresOriginScoping: Boolean = false,
+    val requiresOriginScoping: Boolean = !allowedOriginRules.contains("*"),
 )
 
 /**
  * [EN] The JSBridge engine of one WebView: injects the bridge script, receives the page's messages, owns the modules.
- *      The same pages as on iOS run on it: `window.KKJSBridge` (alias `window.CYLJSBridge`), event `KKJSBridgeReady`.
+ *      The same pages as on iOS run on it: `window.CYLJSBridge` (legacy alias `window.KKJSBridge`), event `CYLJSBridgeReady`.
  * [CN] 一个 WebView 的 JSBridge 引擎：注入桥接脚本、接收页面消息、管理模块。与 iOS 运行相同的页面。
  */
 class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CYLJSBridgeConfig) {
@@ -148,14 +152,19 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
 
     private fun injectOnOldWebView() {
         if (isOriginScoped || !isInstalled) return
-        webView.evaluateJavascript("if(!window.KKJSBridge){$bridgeScript\n}", null)
+        webView.evaluateJavascript("if(!window.CYLJSBridge){$bridgeScript\n}", null)
     }
 
     /**
      * [EN] For a custom `WebChromeClient`: call it from `onJsPrompt`, with the `url` that method gets, and return true
-     *      when it does. It answers the sync calls of the page (`window.KKJSBridge.syncCall`). A sync call from a frame
+     *      when it does. It answers the sync calls of the page (`window.CYLJSBridge.syncCall`). A sync call from a frame
      *      whose URL does not match [CYLJSBridgeConfig.allowedOriginRules] runs no module: its prompt is cancelled, so
      *      the page gets null. [CYLWebChromeClient] does.
+     * [EN] The `url` is the one that `WebChromeClient.onJsPrompt` receives. The Android documentation calls it "the url of the
+     *      page requesting the dialog"; Chromium is expected to pass the requesting frame's URL (not verified), so a cross-origin iframe on
+     *      an allowed page is refused. This is not yet shown by a test page from a second origin (docs/CrossPlatform.md, TODO).
+     * [CN] `url` 即 `WebChromeClient.onJsPrompt` 收到的参数。Android 文档称其为“请求弹窗的页面的 url”；Chromium 预期传入发起请求的 frame（未验证）的 URL；旧文本：frame
+     *      最后提交的 URL，因此允许页面中的跨域 iframe 会被拒绝。尚未用第二个来源的测试页面验证（docs/CrossPlatform.md，TODO）。
      * [CN] 自定义 `WebChromeClient` 时，在 `onJsPrompt` 中调用（传入该方法收到的 `url`），返回 true 时直接返回 true。用于应答页面的同步调用。
      *      URL 不符合 [CYLJSBridgeConfig.allowedOriginRules] 的 frame 发起的同步调用不会执行任何模块：其 prompt 被取消，页面得到 null。
      */
@@ -172,7 +181,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
 
     companion object {
         private const val NATIVE_OBJECT_NAME = "CYLJSBridgeNative"
-        private const val SYNC_CALL_PROMPT = "KKJSBridge"
+        private const val SYNC_CALL_PROMPT = "CYLJSBridge"
         private const val TAG = "CYLJSBridge"
 
         /** [EN] Creates the engine of a WebView. Call it before the first page is loaded. [CN] 为 WebView 创建引擎。须在加载第一个页面之前调用。 */

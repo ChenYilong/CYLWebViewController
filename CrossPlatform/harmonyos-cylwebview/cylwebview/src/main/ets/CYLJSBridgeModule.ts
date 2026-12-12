@@ -28,8 +28,8 @@ export type CYLJSBridgeMethod = (params: CYLJSBridgeData, responseCallback: CYLJ
 export type CYLJSBridgeExecutor = (run: () => void) => void;
 
 /**
- * [EN] A JSBridge module: the page calls `window.KKJSBridge.call(moduleName, method, data, callback)`.
- * [CN] JSBridge 模块：页面调用 `window.KKJSBridge.call(moduleName, method, data, callback)`。
+ * [EN] A JSBridge module: the page calls `window.CYLJSBridge.call(moduleName, method, data, callback)`.
+ * [CN] JSBridge 模块：页面调用 `window.CYLJSBridge.call(moduleName, method, data, callback)`。
  */
 export interface CYLJSBridgeModule {
   moduleName: string;

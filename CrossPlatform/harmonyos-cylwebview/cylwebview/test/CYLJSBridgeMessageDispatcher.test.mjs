@@ -16,7 +16,7 @@ function setup() {
   // The JSON the page would get from _handleMessageFromNative.
   const sent = (index = scripts.length - 1) => {
     const script = scripts[index];
-    const prefix = 'window.KKJSBridge&&window.KKJSBridge._handleMessageFromNative(';
+    const prefix = 'window.CYLJSBridge&&window.CYLJSBridge._handleMessageFromNative(';
     assert.ok(script.startsWith(prefix) && script.endsWith(')'), script);
     return JSON.parse(JSON.parse(script.slice(prefix.length, -1)));
   };

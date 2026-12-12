@@ -40,12 +40,12 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
 
         /**
          * [EN] Registers a module written in Kotlin or Java for every `CYLWebView` widget created afterwards. Only such
-         *      a module can answer a sync call (`window.KKJSBridge.syncCall`): the library answers `window.prompt`
+         *      a module can answer a sync call (`window.CYLJSBridge.syncCall`): the library answers `window.prompt`
          *      inside the call, and a method channel answers later. Call it from the host app, for example in
          *      `FlutterActivity.configureFlutterEngine`. Registering [moduleName] again replaces the factory; a Dart
          *      module of the same name replaces the native module in its web view.
          * [CN] 为之后创建的每个 `CYLWebView` 组件注册一个用 Kotlin 或 Java 编写的模块。只有这样的模块才能应答同步调用
-         *      （`window.KKJSBridge.syncCall`）：库在 `window.prompt` 调用之内应答，而 method channel 只能稍后应答。
+         *      （`window.CYLJSBridge.syncCall`）：库在 `window.prompt` 调用之内应答，而 method channel 只能稍后应答。
          *      由宿主 App 调用，例如在 `FlutterActivity.configureFlutterEngine` 中。同名 [moduleName] 再次注册会替换工厂；
          *      同名的 Dart 模块会在其 WebView 中替换原生模块。
          */

@@ -1,6 +1,6 @@
 /// <reference path="global.d.ts" />
 
-declare namespace KK {
+declare namespace CYL {
 
 	type BodyType = "String" | "Blob" | "FormData" | "ArrayBuffer";
 	type FormEnctype = "application/x-www-form-urlencoded" | "text/plain" | "multipart/form-data" | string;

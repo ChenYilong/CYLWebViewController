@@ -27,7 +27,11 @@ object CYLJSBridgeOriginRules {
     private fun matchesRule(rule: String, origin: Origin): Boolean {
         val pattern = parse(rule) ?: return false
         if (pattern.scheme != origin.scheme) return false
-        // [EN] A scheme alone: every URL of that scheme. [CN] 只有协议：该协议的所有 URL。
+        // [EN] A scheme alone: every URL of that scheme. For `"file://"` that includes every HTML file the app ever downloads or
+        //      caches, not only the bundled pages: serve bundled pages through `WebViewAssetLoader` (`https://appassets.androidplatform.net`)
+        //      and name that origin (or an exact path-less host) instead.
+        // [CN] 只有协议：该协议的所有 URL。对 `"file://"` 而言包括应用下载或缓存的任何 HTML 文件，而不只是内置页面：
+        //      请通过 `WebViewAssetLoader`（`https://appassets.androidplatform.net`）提供内置页面，并指定该来源。
         if (pattern.host.isEmpty()) return true
         if (pattern.port != origin.port) return false
         return if (pattern.host.startsWith("*.")) {

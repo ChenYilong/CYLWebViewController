@@ -12,14 +12,14 @@
  *        to the Mini Program only when the user goes back, shares, or the web-view is destroyed;
  *      - Mini Program to page: reads the messages from location.hash (#cyljsbridge=..., or after the page's own
  *        fragment, #section-2&cyljsbridge=...; see src/cyl-web-view/cyl_jsbridge_hash.js), when the page loads and on
- *        every hashchange, and gives each one once to window.KKJSBridge._handleMessageFromNative. "Once" holds across
+ *        every hashchange, and gives each one once to window.CYLJSBridge._handleMessageFromNative. "Once" holds across
  *        reloads: the last handled seq of the engine (sid) is kept in sessionStorage, and the bridge part is taken
  *        out of the address after it was read. Only inside a Mini Program: elsewhere the hash is not read;
  *      - trust: the hash is part of the address, so whoever makes the link can put messages in it. The data of
- *        KKJSBridge.on(...) and of callbacks is therefore untrusted input on this platform: never use it for a
+ *        CYLJSBridge.on(...) and of callbacks is therefore untrusted input on this platform: never use it for a
  *        decision about security (a login state, a payment result) without asking your server;
  *      - syncCall: there is no way to answer window.prompt from a Mini Program. Inside a Mini Program,
- *        window.prompt("KKJSBridge", ...) returns '' at once, so KKJSBridge.syncCall returns null without a dialog.
+ *        window.prompt("CYLJSBridge", ...) returns '' at once, so CYLJSBridge.syncCall returns null without a dialog.
  *      In a web view that already has window.CYLJSBridgeNative (Android, HarmonyOS, Flutter) or
  *      window.ReactNativeWebView (React Native) this file does nothing.
  * [CN] CYLWebViewController 的页面端传输脚本，用于在微信小程序 web-view（cyl-web-view 组件）中显示的页面。小程序不会向页面注入
@@ -30,12 +30,12 @@
  *      - 页面到小程序：提供 window.CYLJSBridgeNative.postMessage(text)（桥接脚本的垫片向它发送），内部调用
  *        wx.miniProgram.postMessage({data: {cyljsbridge: text}})。微信把这些消息排队，只在用户后退、分享或 web-view 销毁时交给小程序；
  *      - 小程序到页面：在页面加载时以及每次 hashchange 时，从 location.hash（#cyljsbridge=...，或位于页面自己的片段之后：
- *        #section-2&cyljsbridge=...）读取消息，每条只交给 window.KKJSBridge._handleMessageFromNative 一次。“一次”跨重载成立：
+ *        #section-2&cyljsbridge=...）读取消息，每条只交给 window.CYLJSBridge._handleMessageFromNative 一次。“一次”跨重载成立：
  *        引擎（sid）已处理的最后一个 seq 保存在 sessionStorage 中，读取之后桥的部分会从地址中移除。仅在小程序内读取，其他环境不读 hash；
- *      - 信任：hash 是地址的一部分，构造链接的人可以把消息放进去。因此在本平台上，KKJSBridge.on(...) 与回调得到的数据属于不可信输入：
+ *      - 信任：hash 是地址的一部分，构造链接的人可以把消息放进去。因此在本平台上，CYLJSBridge.on(...) 与回调得到的数据属于不可信输入：
  *        未向你的服务器确认之前，不要用它做安全相关的判断（登录状态、支付结果）；
- *      - syncCall：小程序无法应答 window.prompt。在小程序内，window.prompt("KKJSBridge", ...) 立即返回 ''，
- *        因此 KKJSBridge.syncCall 返回 null，且不会弹出对话框。
+ *      - syncCall：小程序无法应答 window.prompt。在小程序内，window.prompt("CYLJSBridge", ...) 立即返回 ''，
+ *        因此 CYLJSBridge.syncCall 返回 null，且不会弹出对话框。
  *      在已经有 window.CYLJSBridgeNative（Android、HarmonyOS、Flutter）或 window.ReactNativeWebView（React Native）的 WebView 中，
  *      本文件什么都不做。
  */
@@ -66,7 +66,7 @@
 
   var originalPrompt = window.prompt
   window.prompt = function (message) {
-    if (message === 'KKJSBridge' && inMiniProgram()) return ''
+    if (message === 'CYLJSBridge' && inMiniProgram()) return ''
     return originalPrompt ? originalPrompt.apply(window, arguments) : null
   }
 
@@ -124,7 +124,7 @@
     var start = bridgeStart(fragment)
     if (start < 0) return false
     if (!inMiniProgram()) return true
-    var bridge = window.KKJSBridge
+    var bridge = window.CYLJSBridge
     if (!bridge) return true
     var entries = decodeHash(fragment, start)
     for (var i = 0; i < entries.length; i++) {
@@ -144,9 +144,27 @@
   // [EN] A hash change that only carries messages is not a navigation of the page: listeners added after this one (a
   //      hash router) do not see it.
   // [CN] 仅携带消息的 hash 变化不是页面的导航：在本监听之后添加的监听（如 hash 路由）不会看到它。
+  // [EN] In the capture phase: at the target (window) a capture listener runs before the bubbling listeners registered earlier by a
+  //      hash router, whatever the order of the scripts.
+  // [CN] 在捕获阶段监听：在目标（window）上，捕获监听先于较早注册的冒泡监听（如 hash 路由）执行，与脚本顺序无关。
   window.addEventListener('hashchange', function (event) {
     if (deliver() && event && typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation()
-  })
-  window.document.addEventListener('KKJSBridgeReady', deliver)
+  }, true)
+
+  // [EN] A link in the page content (a comment, rendered markdown) must not deliver messages: only the Mini Program sets
+  //      this fragment. A click on an anchor whose address carries the key is cancelled. Script of the page itself can still
+  //      set location.hash; it can call the bridge directly anyway.
+  // [CN] 页面内容中的链接（评论、渲染后的 markdown）不得投递消息：只有小程序会设置该片段。点击地址带有该 key 的锚点会被取消。
+  //      页面自己的脚本仍可设置 location.hash，但它本来就能直接调用桥。
+  window.document.addEventListener('click', function (event) {
+    var node = event.target
+    while (node && node.nodeType === 1 && node.tagName !== 'A' && node.tagName !== 'AREA') node = node.parentNode
+    var href = node && node.nodeType === 1 ? String(node.getAttribute('href') || '') : ''
+    if (href.indexOf(HASH_KEY) >= 0) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }, true)
+  window.document.addEventListener('CYLJSBridgeReady', deliver)
   deliver()
 })(window);
