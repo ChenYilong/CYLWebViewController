@@ -137,10 +137,12 @@ const ajaxScript = `
       setTimeout(function () { xhr.abort(); }, 400);
     });
     check('reuse', function (end) {
+      var first = null;
       var xhr = request('POST', '/ajax/echo', 'first', null, function () {
-        var first = JSON.parse(xhr.responseText).body;
+        // [EN] The listeners of the first request stay on the xhr: this runs again after the second one. [CN] 第一次请求的监听仍在 xhr 上：第二次请求结束后会再次执行到这里。
+        if (first !== null) { end(first === 'first' && JSON.parse(xhr.responseText).body === 'second'); return; }
+        first = JSON.parse(xhr.responseText).body;
         xhr.open('POST', '/ajax/echo');
-        xhr.onloadend = function () { end(first === 'first' && JSON.parse(xhr.responseText).body === 'second'); };
         xhr.send('second');
       });
     });
@@ -191,7 +193,7 @@ function ajaxRoute(request, response, url) {
   });
 }
 
-const page = (body) => '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font:14px sans-serif">' + body;
+const page = (body) => '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font:14px sans-serif;word-break:break-all">' + body;
 
 http.createServer((request, response) => {
   const url = new URL(request.url, 'http://' + request.headers.host);

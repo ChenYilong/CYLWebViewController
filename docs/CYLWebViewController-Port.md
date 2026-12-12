@@ -211,6 +211,12 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   (4) one pass on an Android emulator with the demo page, hook on, the report in the task log; (5) Flutter and React
   Native pass the flag; (6) documents updated (tail comment, [CrossPlatform.md](CrossPlatform.md) row,
   [AjaxHook.md](AjaxHook.md), CHANGELOG); (7) CI green. 60 = points 1 to 3.
+  Progress 2026-12-13 (score 90): points 1 to 6 done; evidence in [AjaxHook.md](AjaxHook.md), section "Android":
+  `gradle :cylwebview:testDebugUnitTest` 45 tests, 0 failures (19 new); `:app:assembleDebug` builds; the Node test of
+  the generated script 4/4; the emulator pass (Android 15, WebView 124) 18 of 18 checks true, and the control run
+  with the hook off shows `"sentByNative":false`. Missing: point 7 (CI of pull request 4). Flutter: the flag is
+  passed in Dart and Kotlin, `flutter analyze` / `flutter test` run in CI only (not run locally). HarmonyOS and the
+  Mini Program: verdict in [AjaxHook.md](AjaxHook.md), no code.
 - [ ] Task 14 TODO (added 2026-12-13). Owner prompt (verbatim): "fix", with the pasted TODO list of the previous
   reply: pull request 2 (merge when its iOS checks are green; task 11), pull request 4 (base `master`, CI; task 12),
   the other platforms' native `ajax` module (task 13), task 10 (issue 70, video playback not observed).
