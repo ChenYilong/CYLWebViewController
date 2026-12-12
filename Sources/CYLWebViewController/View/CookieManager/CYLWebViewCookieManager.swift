@@ -38,14 +38,17 @@ public class CYLWebViewCookieManager: NSObject {
 
         let availableCookie = HTTPCookieStorage.shared.cookies(for: url) ?? []
         if !availableCookie.isEmpty {
-            var cookieStr = request.value(forHTTPHeaderField: "Cookie") ?? ""
-            for cookie in availableCookie {
-                if !cookie.isHTTPOnly {
-                    continue
-                }
-                cookieStr += "\(cookie.name)=\(cookie.value);"
+            // [EN] Joined with "; " and without a name that the header already holds (`a=1b=2;` corrupted both cookies).
+            // [CN] 用 "; " 连接，且不重复添加请求头中已有的名称（`a=1b=2;` 会破坏两个 cookie）。
+            var pairs = (request.value(forHTTPHeaderField: "Cookie") ?? "")
+                .components(separatedBy: ";")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            let names = Set(pairs.map { $0.components(separatedBy: "=").first ?? "" })
+            for cookie in availableCookie where cookie.isHTTPOnly && !names.contains(cookie.name) {
+                pairs.append("\(cookie.name)=\(cookie.value)")
             }
-            request.setValue(cookieStr, forHTTPHeaderField: "Cookie")
+            request.setValue(pairs.joined(separator: "; "), forHTTPHeaderField: "Cookie")
         }
     }
 
@@ -92,8 +95,16 @@ public class CYLWebViewCookieManager: NSObject {
     /// [CN] 因此不会原地修改传入的请求）。
     @objc(fixRequest:)
     public class func fixRequest(_ request: URLRequest) -> NSMutableURLRequest {
+        // [EN] The copy of an NSURLRequest cannot fail in practice; if it did, the request is rebuilt from its parts
+        //      instead of becoming a request to nothing.
+        // [CN] NSURLRequest 的拷贝实际上不会失败；万一失败，用请求的各部分重建，而不是变成一个没有 URL 的请求。
         guard let fixedRequest = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest else {
-            return NSMutableURLRequest()
+            let rebuilt = NSMutableURLRequest()
+            rebuilt.url = request.url
+            rebuilt.httpMethod = request.httpMethod ?? "GET"
+            rebuilt.allHTTPHeaderFields = request.allHTTPHeaderFields
+            rebuilt.httpBody = request.httpBody
+            return rebuilt
         }
 
         var array: [String] = []
@@ -172,8 +183,11 @@ public class CYLWebViewCookieManager: NSObject {
     private static let formatter: DateFormatter = {
         // expires=Mon, 01 Aug 2050 06:44:35 GMT
         let formatter = DateFormatter()
+        // [EN] A fixed locale: on a zh_CN device "EEE" / "MMM" would give "周一" / "8月" and the cookie date could not be parsed.
+        // [CN] 固定 locale：在 zh_CN 设备上 "EEE" / "MMM" 会得到 "周一" / "8月"，cookie 的日期无法解析。
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(abbreviation: "UTC")
-        formatter.dateFormat = "EEE, d MMM yyyy HH:mm:ss zzz"
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
         return formatter
     }()
 

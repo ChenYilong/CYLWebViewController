@@ -264,12 +264,13 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
             completionHandler()
         }))
 
-        let topPresentedViewController = self.topPresentedViewController()
-        if topPresentedViewController?.presentingViewController != nil {
+        // [EN] Without a view controller to present on, WebKit's handler must still be called (it raises when released).
+        // [CN] 没有可用来弹出的 view controller 时也必须调用 WebKit 的 handler（未调用就释放会抛异常）。
+        guard let topPresentedViewController = self.topPresentedViewController(), topPresentedViewController.presentingViewController == nil else {
             completionHandler()
-        } else {
-            topPresentedViewController?.present(alertController, animated: true, completion: nil)
+            return
         }
+        topPresentedViewController.present(alertController, animated: true, completion: nil)
     }
 
     // [EN] The confirm panel of the web view.
@@ -290,12 +291,11 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
             completionHandler(true)
         }))
 
-        let topPresentedViewController = self.topPresentedViewController()
-        if topPresentedViewController?.presentingViewController != nil {
+        guard let topPresentedViewController = self.topPresentedViewController(), topPresentedViewController.presentingViewController == nil else {
             completionHandler(false)
-        } else {
-            topPresentedViewController?.present(alertController, animated: true, completion: nil)
+            return
         }
+        topPresentedViewController.present(alertController, animated: true, completion: nil)
     }
 
     // [EN] The text input panel of the web view.
@@ -309,7 +309,7 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         // [CN] 同步调用不弹框，必须在 canShowPanelWithWebView 之前处理；否则页面在 push 动画期间发起的同步调用会返回 null。
         // [EN] Handle the sync call from CYLJSBridge.
         // [CN] 处理来自 CYLJSBridge 的同步调用
-        if cylHandleSyncCall(withPrompt: prompt, defaultText: defaultText, completionHandler: completionHandler) {
+        if cylHandleSyncCall(withPrompt: prompt, defaultText: defaultText, initiatedBy: frame, completionHandler: completionHandler) {
             return
         }
 
@@ -341,12 +341,11 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
             completionHandler(nil)
         }))
 
-        let topPresentedViewController = self.topPresentedViewController()
-        if topPresentedViewController?.presentingViewController != nil {
+        guard let topPresentedViewController = self.topPresentedViewController(), topPresentedViewController.presentingViewController == nil else {
             completionHandler(nil)
-        } else {
-            topPresentedViewController?.present(alertController, animated: true, completion: nil)
+            return
         }
+        topPresentedViewController.present(alertController, animated: true, completion: nil)
     }
 
     private func canShowPanel(with webView: WKWebView) -> Bool {
@@ -359,7 +358,16 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func topPresentedViewController() -> UIViewController? {
-        var viewController = UIApplication.shared.delegate?.window??.rootViewController
+        // [EN] The root of the window that holds this web view; in a scene-based app (the norm since iOS 13) the app
+        //      delegate has no window. Then the key window of a foreground scene.
+        // [CN] 承载该 webView 的 window 的根控制器；基于 scene 的 App（iOS 13 起为常态）的 app delegate 没有 window。
+        //      其次是处于前台的 scene 的 key window。
+        let keyWindow = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState == .foregroundActive }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }
+        var viewController = self.window?.rootViewController ?? keyWindow?.rootViewController ?? UIApplication.shared.delegate?.window??.rootViewController
         while let presentedViewController = viewController?.presentedViewController {
             viewController = presentedViewController
         }

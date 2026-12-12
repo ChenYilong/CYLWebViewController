@@ -64,12 +64,43 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
     // [CN] jsbridge ready callback
     @objc public var bridgeReadyCallback: CYLJSBridgeReadyCallback?
 
+    /// [EN] The pages that may use the bridge, as origin rules: "*" (the default, every frame of every page, as before),
+    ///      "https://example.com", "https://*.example.com", or a scheme alone ("https://"). A message or sync call from a
+    ///      frame outside them is dropped (a sync call is answered with nil). The same rules as `allowedOriginRules` of the
+    ///      Android library, so the platforms match. An app that shows pages it does not own should name its origins.
+    /// [CN] 可以使用桥的页面，以来源规则表示："*"（默认，所有页面的所有 frame，与之前一致）、"https://example.com"、
+    ///      "https://*.example.com"，或只有协议（"https://"）。规则之外的 frame 发来的消息会被丢弃（同步调用应答 nil）。
+    ///      与 Android 库的 `allowedOriginRules` 规则相同，各平台一致。展示非自有页面的 App 应指定来源。
+    @objc public var allowedOriginRules: [String] = ["*"]
+
+    /// [EN] Whether a frame may use the bridge (`allowedOriginRules`). A call without frame information is allowed only
+    ///      when the rules hold "*".
+    /// [CN] frame 是否可以使用桥（`allowedOriginRules`）。没有 frame 信息的调用仅在规则含 "*" 时允许。
+    @objc(isFrameAllowed:)
+    public func isFrameAllowed(_ frame: WKFrameInfo?) -> Bool {
+        if allowedOriginRules.contains("*") {
+            return true
+        }
+        guard let origin = frame?.securityOrigin else {
+            return false
+        }
+        return CYLJSBridgeOriginRules.matches(allowedOriginRules, scheme: origin.protocol, host: origin.host, port: origin.port)
+    }
+
     deinit {
         #if DEBUG
         NSLog("CYLJSBridgeEngine dealloc")
         #endif
 
-        webView?.configuration.userContentController.removeScriptMessageHandler(forName: cylJSBridgeMessageName)
+        // [EN] Only while no other engine has taken over the web view: the handler has one name, and removing it by name
+        //      would silence the bridge of a newer engine (a second `bridge(for:)`, or a pool web view bridged again).
+        //      A weak reference to this object is already nil here, so a nil `cylEngine` means nobody took over.
+        // [CN] 仅在没有其他 engine 接管该 webView 时移除：handler 只有一个名字，按名字移除会让较新 engine 的桥失声
+        //      （第二次 `bridge(for:)`，或再次被桥接的复用池 webView）。指向本对象的弱引用此时已为 nil，
+        //      所以 `cylEngine` 为 nil 表示没有其他 engine。
+        if webView?.cylEngine == nil {
+            webView?.configuration.userContentController.removeScriptMessageHandler(forName: cylJSBridgeMessageName)
+        }
     }
 
     /**
@@ -81,6 +112,12 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
      */
     @objc(bridgeForWebView:)
     public class func bridge(for webView: WKWebView) -> CYLJSBridgeEngine {
+        // [EN] A second bridge on the same web view would inject the script again (XHR, fetch and document.cookie hooked
+        //      twice): the engine that is already there is returned.
+        // [CN] 在同一个 webView 上再桥接一次会重复注入脚本（XHR、fetch、document.cookie 被 hook 两次）：返回已有的 engine。
+        if let existing = webView.cylEngine {
+            return existing
+        }
         let bridge = self.init(webView: webView)
         webView.cylEngine = bridge
         return bridge
@@ -177,6 +214,12 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
         if let url = Bundle.module.url(forResource: bridgeJSName, withExtension: "js"),
            let string = try? String(contentsOf: url, encoding: .utf8) {
             bridgeJSString = string
+        } else {
+            // [EN] Without the script there is no bridge and nothing else to do: say so (the resource list of Package.swift
+            //      and the file names drifted apart).
+            // [CN] 没有脚本就没有桥，也无法继续：明确报错（Package.swift 的资源列表与文件名不一致）。
+            NSLog("CYLJSBridge Error: the script %@.js is not in the package resources", bridgeJSName)
+            assertionFailure("CYLJSBridge: \(bridgeJSName).js is missing from the package resources")
         }
         let userScript = WKUserScript(source: bridgeJSString, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         userContentController.removeScriptMessageHandler(forName: cylJSBridgeMessageName)
@@ -200,9 +243,13 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
 
     public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.name == cylJSBridgeMessageName {
+            guard isFrameAllowed(message.frameInfo) else {
+                NSLog("CYLJSBridge Warning: a message from a frame outside allowedOriginRules was dropped")
+                return
+            }
             let messageJson = message.body as? [String: Any] ?? [:]
             let messageInstance = dispatcher.convertMessage(fromMessageJson: messageJson)
-            dispatcher.dispatchCallbackMessage(messageInstance)
+            dispatcher.dispatchPageMessage(messageInstance)
         }
     }
 }

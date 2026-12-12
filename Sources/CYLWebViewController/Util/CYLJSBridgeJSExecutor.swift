@@ -23,10 +23,13 @@ public class CYLJSBridgeJSExecutor: NSObject {
                 completionHandler?(result, error)
             }
         }
+        // [EN] `main.async`, not `main.sync`: a dispatcher queue that blocks the main thread (or the main thread waiting for
+        //      that queue) would deadlock. The calls keep their order.
+        // [CN] 用 `main.async` 而不是 `main.sync`：阻塞主线程的 dispatcher 队列（或主线程等待该队列）会死锁。调用顺序保持不变。
         if Thread.current.isMainThread {
             evaluate()
         } else {
-            DispatchQueue.main.sync(execute: evaluate)
+            DispatchQueue.main.async(execute: evaluate)
         }
     }
 
@@ -39,7 +42,7 @@ public class CYLJSBridgeJSExecutor: NSObject {
 
     @objc(evaluateJavaScriptFunction:withString:inWebView:completionHandler:)
     public class func evaluateJavaScriptFunction(_ function: String, with string: String, in webView: WKWebView?, completionHandler: ((Any?, Error?) -> Void)?) {
-        let jsString = "\(function)('\(string)')"
+        let jsString = "\(function)('\(escapeForSingleQuotedLiteral(string))')"
         evaluateJavaScript(jsString, in: webView, completionHandler: completionHandler)
     }
 
@@ -55,7 +58,14 @@ public class CYLJSBridgeJSExecutor: NSObject {
     // [CN] 序列化成 JS 可以执行的字符串
     @objc(jsSerializeWithJson:)
     public class func jsSerialize(withJson json: [String: Any]?) -> String {
-        var messageJSON = serialize(withJson: json ?? [:], pretty: false)
+        return escapeForSingleQuotedLiteral(serialize(withJson: json ?? [:], pretty: false))
+    }
+
+    /// [EN] Escapes text for a single-quoted JavaScript string literal: a quote, a backslash or a line break would end the
+    ///      literal or inject script.
+    /// [CN] 把文本转义为单引号 JavaScript 字符串字面量：引号、反斜杠或换行会提前结束字面量或注入脚本。
+    class func escapeForSingleQuotedLiteral(_ text: String) -> String {
+        var messageJSON = text
         messageJSON = messageJSON.replacingOccurrences(of: "\\", with: "\\\\")
         messageJSON = messageJSON.replacingOccurrences(of: "\"", with: "\\\"")
         messageJSON = messageJSON.replacingOccurrences(of: "'", with: "\\'")

@@ -62,16 +62,23 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
      */
     @objc(dispatchCallbackMessage:)
     public func dispatchCallbackMessage(_ message: CYLJSBridgeMessage) {
-        // [EN] Receiving a message means the bridge is ready.
-        // [CN] 收到消息表示已经准备好了
+        dispatchQueue.addOperation { [weak self] in
+            self?.dispatchCallbackMessageInQueue(message)
+        }
+    }
+
+    /// [EN] A message that the page posted (`WKScriptMessageHandler`). Only a message of the page means the bridge is
+    ///      ready: a native call (`CYLJSBridgeEngine.dispatchCall`) may come before the page's script has run, and must
+    ///      not fire `bridgeReadyCallback` or switch `CYLJSBridgeConfig` to evaluating scripts in a page without the bridge.
+    /// [CN] 页面通过 `WKScriptMessageHandler` 发来的消息。只有页面的消息才表示桥已就绪：原生调用
+    ///      （`CYLJSBridgeEngine.dispatchCall`）可能早于页面脚本执行，不能触发 `bridgeReadyCallback`，
+    ///      也不能让 `CYLJSBridgeConfig` 改为向尚无桥的页面执行脚本。
+    func dispatchPageMessage(_ message: CYLJSBridgeMessage) {
         if let engine = engine, !engine.bridgeReady {
             engine.bridgeReady = true
             engine.bridgeReadyCallback?(engine)
         }
-
-        dispatchQueue.addOperation { [weak self] in
-            self?.dispatchCallbackMessageInQueue(message)
-        }
+        dispatchCallbackMessage(message)
     }
 
     private func dispatchCallbackMessageInQueue(_ message: CYLJSBridgeMessage) {
@@ -80,6 +87,9 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
             #if DEBUG
             NSLog("CYLJSBridge Error: module or method is not found")
             #endif
+            // [EN] A native caller (the sync call of a prompt) waits for an answer: every way out answers, with nil.
+            // [CN] 原生调用方（prompt 的同步调用）在等待应答：每个出口都要应答，应答 nil。
+            message.callback?(nil)
             return
         }
 
@@ -87,6 +97,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
             #if DEBUG
             NSLog("CYLJSBridge Error: module %@ is not registered", moduleName)
             #endif
+            message.callback?(nil)
             return
         }
 
@@ -109,6 +120,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
                         #if DEBUG
                         NSLog("CYLJSBridge Error: module %@ is not registered", moduleName)
                         #endif
+                        message.callback?(nil)
                         return
                     }
                     metaClass = mappedMetaClass
@@ -121,6 +133,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
          [CN] 模块初始化
          */
         guard let generatedInstance = engine?.moduleRegister.generateInstance(from: metaClass) else {
+            message.callback?(nil)
             return
         }
         let instance = generatedInstance as AnyObject
@@ -173,6 +186,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
                 //      engine, so the call is skipped once the engine is gone.
                 // [CN] Objective-C 会把 nil engine 传给模块；Swift 模块方法的 engine 参数非可选，因此 engine 释放后跳过调用。
                 guard let engine = self.engine else {
+                    message.callback?(nil)
                     return
                 }
                 #if DEBUG
@@ -193,6 +207,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
             #if DEBUG
             NSLog("CYLJSBridge Error: method %@ is not defined in module %@", methodName, moduleName)
             #endif
+            message.callback?(nil)
         }
     }
 
