@@ -222,6 +222,10 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
   其他源的同源请求只在应答时做 CORS 检查；页面的源来自它的 `href`，因此沙箱 iframe 中的页面（源为 `null`）按其 URL 的源处理。
   请求仍由原生代码发送，因此该模式只用于受信任的页面（[FAQ.md](FAQ.md)）。
 
+- **[EN]** An ES6 `Proxy` based hook (ajax-proxy) was compared with this engine: not integrated; see
+  [AjaxHook-Proxy-Research.md](AjaxHook-Proxy-Research.md). **[CN]** 基于 ES6 `Proxy` 的 hook（ajax-proxy）已与本引擎对比：不集成，见
+  [AjaxHook-Proxy-Research.md](AjaxHook-Proxy-Research.md)。
+
 ## TODO
 
 - [ ] **[EN]** Android limits of the native module, not built: `responseType` `document` still
