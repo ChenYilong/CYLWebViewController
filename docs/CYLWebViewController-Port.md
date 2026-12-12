@@ -346,7 +346,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   `willPerformHTTPRedirection` to the same file (the merge must keep both: cookie copy to the web view store and
   the origin rules).
 
-- [ ] Task 26 (score 85, added 2026-12-12). Owner prompt (verbatim): "新建docs文档调研 下面的ajax hook 基于es6 的proxy方案，集成到本项目后的可行性，以及以什么形式集成，是以不同的hook方式，还是新增hook方式，还是说我们现在的方式与该方案有重叠相似的地方，看看能不能借鉴https://juejin.cn/post/6844903984327557134?from=search-suggest https://github.com/LazyDuke/ajax-proxy". English: research the ES6 Proxy Ajax hook ajax-proxy: can it be integrated, in what form, does it overlap ours, what to borrow. Result, rubric and TODO: [AjaxHook-Proxy-Research.md](AjaxHook-Proxy-Research.md) (verdict: not integrated).
+- [ ] Task 26 (score 90, added 2026-12-12; the owner sent the article as a PDF, prompt repeated with "（我已经打印为pdf见附件）", "(I printed it to a PDF, see the attachment)"). Owner prompt (verbatim): "新建docs文档调研 下面的ajax hook 基于es6 的proxy方案，集成到本项目后的可行性，以及以什么形式集成，是以不同的hook方式，还是新增hook方式，还是说我们现在的方式与该方案有重叠相似的地方，看看能不能借鉴https://juejin.cn/post/6844903984327557134?from=search-suggest https://github.com/LazyDuke/ajax-proxy". English: research the ES6 Proxy Ajax hook ajax-proxy: can it be integrated, in what form, does it overlap ours, what to borrow. Result, rubric and TODO: [AjaxHook-Proxy-Research.md](AjaxHook-Proxy-Research.md) (verdict: not integrated).
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 

@@ -15,12 +15,12 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 
 | Item | Points | Got | Evidence |
 |:---|---:|---:|:---|
-| Sources read: the library's code and README, the article | 20 | 15 | Code and README read (npm `@lazyduke/ajax-proxy` 1.0.2 and `src/index.ts` on GitHub). The juejin article could not be fetched: the session's network does not resolve `juejin.cn` (-5). The README calls the article its guide to the same 100 lines. |
+| Sources read: the library's code and README, the article | 20 | 20 | Code and README read (npm `@lazyduke/ajax-proxy` 1.0.2 and `src/index.ts` on GitHub). The juejin article was read from the owner's PDF print of it (this session's network does not resolve `juejin.cn`): [The article](#the-article--文章). |
 | Our engine and both hook modes compared, line by line | 20 | 20 | [Overlap](#overlap--重叠) |
 | Claims checked by running code, not only by reading | 20 | 15 | Both libraries run in Node against one fake XHR ([Probe](#probe--实测)). Not run in WKWebView or Android WebView (-5). |
 | Feasibility and form decided, with reasons | 25 | 25 | [Verdict](#verdict--结论) |
 | What to borrow, as concrete next steps | 15 | 10 | [Borrow](#what-to-borrow--可借鉴之处). The `Proxy` experiment inside the engine is not written (-5). |
-| **Total** | **100** | **85** | |
+| **Total** | **100** | **90** | |
 
 ## The library / 该库
 
@@ -42,6 +42,31 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
   `() => hook.call(xhr, proxy) || handler.call(proxy)`；对只读属性（`response`、`status`）配置 `setter: true` 时，值保存为
   `_name` 并由 `get` 返回。只 hook `XMLHttpRequest`：不处理 `fetch`，不缓存请求体，也不能在不走网络的情况下应答请求。
   其 README 说明它是受 [Ajax-hook](https://github.com/wendux/Ajax-hook) 启发、用 `Proxy` 重写的。
+
+## The article / 文章
+
+- **[EN]** "基于 ES6 的 Proxy，100 行代码实现一个 XMLHttpRequest 的拦截核心 ajax-proxy" ("An XMLHttpRequest interception
+  core in 100 lines with ES6 Proxy"), by 懒成铁 (the library's author), juejin, 2019-10-31; read from the owner's PDF
+  print. What it adds to the code:
+  - The author met Ajax-hook while **adapting WKWebView** in a project, where a shared team used it, and rewrote its
+    idea with `Proxy` after reading wendux's "Ajax-hook 原理解析". The same setting as this project.
+  - `Proxy` has no IE support and needs Safari 10 or later (WKWebView on iOS 10 or later).
+  - Its table of XHR property descriptors: `readyState`, `response`, `responseText`, `responseURL`, `responseXML`,
+    `status`, `statusText` and `upload` have a getter and no setter. That is why a read-only override is cached as `_name`.
+  - "Like Ajax-hook, a proxy pattern": `construct` makes the real XHR and wraps it in a second `Proxy`; `get`
+    handles plain properties and methods; `set` handles event properties and plain properties. The code shown is the
+    code of `src/index.ts`, line for line.
+  - The repository has test pages for plain XHR, jQuery's Ajax and axios.
+  It does not discuss concurrent requests, the event object, `addEventListener`, `fetch`, or answering a request
+  without the network: the points where the [Probe](#probe--实测) and the [Overlap](#overlap--重叠) table find it short.
+- **[CN]** 《基于 ES6 的 Proxy，100 行代码实现一个 XMLHttpRequest 的拦截核心 ajax-proxy》，作者懒成铁（即库作者），掘金，
+  2019-10-31；根据负责人打印的 PDF 阅读。相对代码补充的内容：作者是在项目**适配 WKWebView** 时接触到公共能力组使用的 Ajax-hook，
+  读了 wendux 的《Ajax-hook 原理解析》后用 `Proxy` 重写，与本项目的场景相同；`Proxy` 不支持 IE，Safari 10 起才支持；文中的
+  XHR 属性描述符表说明 `readyState`、`response`、`responseText`、`responseURL`、`responseXML`、`status`、`statusText`、
+  `upload` 只有 getter 没有 setter，这就是只读覆盖值缓存为 `_name` 的原因；"和 Ajax-hook 一样，采用代理模式"：`construct` 创建
+  真实 XHR 并再包一层 `Proxy`，`get` 处理普通属性与方法，`set` 处理事件属性与普通属性，文中代码与 `src/index.ts` 逐行一致；仓库带有
+  原生 XHR、jQuery Ajax 与 axios 的测试页。文章没有讨论并发请求、事件对象、`addEventListener`、`fetch`，也没有讨论不经网络应答请求，
+  而[实测](#probe--实测)与[重叠](#overlap--重叠)表正是在这些地方发现它的不足。
 
 ## Overlap / 重叠
 
@@ -125,9 +150,8 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 
 ## TODO
 
-- [ ] **[EN]** Read the juejin article (https://juejin.cn/post/6844903984327557134) once a session can reach
-  `juejin.cn`, and correct this document if it says more than the library's code and README. **[CN]** 在能访问 `juejin.cn`
-  的会话中阅读掘金文章，如有代码与 README 之外的内容则更新本文。
+- [x] **[EN]** The juejin article, read from the owner's PDF on 2026-12-12 ([The article](#the-article--文章)); the PDF is
+  not committed. **[CN]** 掘金文章已根据负责人提供的 PDF 阅读（2026-12-12，见[文章](#the-article--文章)），PDF 未提交。
 - [ ] **[EN]** The `Proxy` wrapper experiment in `cyl-ajax-hook` (above), only if the owner wants it. **[CN]** 在
   `cyl-ajax-hook` 中做 `Proxy` 包装实验（见上），需负责人决定。
 - [ ] **[EN]** The probe ran in Node with a fake XHR, not in WKWebView or Android WebView. **[CN]** 实测在 Node 中用模拟
