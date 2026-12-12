@@ -338,6 +338,12 @@ override func viewDidDisappear(_ animated: Bool) {
   - 三种做法共同的限制：iframe 自身文档增加的高度不计入页面高度；页面比视图矮时得到的是视图的高度。
   - iOS 上 iframe 导航的判断：`navigationAction.targetFrame?.isMainFrame == false` 且 `navigationAction.sourceFrame.isMainFrame`。
     返回上一页后把内容偏移移动 1 pt 的做法已不需要。
+- **[EN]** Flutter and React Native: the page reports `document.documentElement.scrollHeight` from a
+  `ResizeObserver` to a module (`Example-Shared/web/height.html`, method `demo.contentHeight`); the Dart or
+  JavaScript module receives the number in CSS px (3000, then 4500 after the page grew; API 35 emulator).
+- **[CN]** Flutter 与 React Native：页面通过 `ResizeObserver` 把 `document.documentElement.scrollHeight` 报告给模块
+  （`Example-Shared/web/height.html`，方法 `demo.contentHeight`）；Dart 或 JavaScript 模块收到以 CSS px 为单位的数值
+  （API 35 模拟器上为 3000，页面增高后为 4500）。
 
 ## Prefetch / 预取
 
@@ -392,6 +398,17 @@ override func viewDidDisappear(_ animated: Bool) {
   the core pool on Android. Their iOS sides are not written.
 - **[CN]** Flutter（`useWebViewPool`）与 React Native（`CYLWebViewHost.usesWebViewPool`）在 Android 上从核心复用池取 WebView。
   两者的 iOS 侧尚未编写。
+- **[EN]** Flutter and React Native can show a page that was loaded off screen (Android). Flutter:
+  `await CYLWebViewPreloader.prerender(url)`, then `CYLWebView(usePrerenderedPage: true)` whose controller loads the
+  same address. React Native: `CYLWebViewHost.usesPrerenderedPages = true` and the host calls
+  `CYLWebViewPreloader.prerender(context, url)`. The page is not requested again. It is used only when the view's
+  origin rules and Ajax hook switch are those of `CYLWebViewPool.config`. The page runs before modules are
+  registered, so a page that calls a module while it loads must call it again.
+- **[CN]** Flutter 与 React Native 可以显示离屏加载好的页面（Android）。Flutter：`await CYLWebViewPreloader.prerender(url)`，然后使用
+  `CYLWebView(usePrerenderedPage: true)` 并由其 controller 加载同一地址。React Native：设置
+  `CYLWebViewHost.usesPrerenderedPages = true`，宿主调用 `CYLWebViewPreloader.prerender(context, url)`。页面不会再次请求。
+  仅当视图的来源规则与 Ajax hook 开关和 `CYLWebViewPool.config` 相同时才使用。页面在模块注册之前就已运行，因此加载过程中调用模块的
+  页面需要重新调用。
 
 ## Camera and microphone / 摄像头与麦克风
 

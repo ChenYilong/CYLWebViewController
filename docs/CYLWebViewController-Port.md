@@ -402,6 +402,13 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   / 进度 2026-12-13，第三轮（85 分）：HarmonyOS 在 Mate 70 Pro 模拟器上运行：3000 px 的页面 `getPageHeight()` 返回 3000；短页面返回
   1811，不是内容高度；`FIT_CONTENT` 未运行。距 100 分：HarmonyOS 的 `FIT_CONTENT` 与内容变化后的取值；Flutter 与 React Native
   （示例中没有高度用例）。
+  Progress 2026-12-13, third pass continued (score 92): Flutter and React Native ran on the API 35 emulator: the page
+  `Example-Shared/web/height.html` reports `scrollHeight` through the module `demo.contentHeight` with a
+  `ResizeObserver`; the Dart and JavaScript modules received 3000 and then 4500. Their iOS sides are not written
+  (package scope). Missing for 100: the HarmonyOS recipe checked with `FIT_CONTENT` and after late content.
+  / 进度 2026-12-13，第三轮续（92 分）：Flutter 与 React Native 已在 API 35 模拟器上运行：页面用 `ResizeObserver` 经模块
+  `demo.contentHeight` 上报 `scrollHeight`，Dart 与 JS 模块先后收到 3000 与 4500。距 100 分：HarmonyOS 的 `FIT_CONTENT` 与内容
+  变化后的取值。
 - [ ] Task 21 TODO (added 2026-12-13). Owner prompt (verbatim): "…/issues/enhancement 结合我上面的对单个文件的质疑， 遍历该文件夹下
   所有的文件， 重新评估todo 已经全部完成的说法， 要么补充所有细节， 要么继续修复， 并重新标记todo" [EN] With the doubts raised on
   the single notes in mind, go through every note of the folder, re-evaluate the claim that every TODO is done, then
@@ -468,6 +475,25 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
       3. Two videos (2 steps): the memory talk (42 min) and the salon recording (3 h 54 min) were not watched; their
          captions could not be downloaded. Needs a person, or a transcript.
       4. Single sign-on (1 step): the note's own failing variant needs the original login system.
+  - Progress 2026-12-13, third pass continued, score **93 / 100**, not done. / 进度 2026-12-13，第三轮续，**93 / 100**，未完成。
+    - **[EN]** 253 steps, 20 open (10 steps and the 10 rows that close their notes). Row 2 of the list above is
+      closed: the Android core has `CYLWebViewContainer.loadPage` and `usesPrerenderedPages`
+      (`aContainerShowsThePrerenderedPageWithoutASecondRequest`); Flutter has `CYLWebViewPreloader.prerender` and
+      `usePrerenderedPage`; React Native has `CYLWebViewHost.usesPrerenderedPages`. Both examples ran on the API 35
+      emulator: the page was requested once and the prerendered web view is the one shown; the content-height page
+      (`Example-Shared/web/height.html`) reported 3000 and then 4500 to the Dart and JavaScript modules. Evidence on
+      `6850873`: Android 33 instrumented (29 run, 4 two-process phases run by the restart script) + 63 JVM, 0
+      failures; Flutter 19, React Native 11, JS 36. iOS sources and tests are unchanged since the 127-test run on
+      `f5408c1`. Also fixed: a one-argument `enableAjaxHook(false)` in the shared tail script (CHANGELOG has the
+      breaking note).
+    - **[CN]** 253 步，20 步未完成（10 个步骤，加上 10 个“关闭本笔记”的行）。上表第 2 行已关闭：Android 内核新增
+      `CYLWebViewContainer.loadPage` 与 `usesPrerenderedPages`；Flutter 新增 `CYLWebViewPreloader.prerender` 与
+      `usePrerenderedPage`；React Native 新增 `CYLWebViewHost.usesPrerenderedPages`。两个示例已在 API 35 模拟器上运行：页面只请求
+      一次，显示的是预渲染出的 WebView；内容高度页面先后向 Dart / JS 模块上报 3000 与 4500。证据（`6850873`）：Android 33 项仪器
+      测试（运行 29 项，另 4 项为双进程阶段，由重启脚本运行）+ 63 项 JVM，0 失败；Flutter 19、React Native 11、JS 36。iOS 源码与
+      测试自 `f5408c1` 的 127 项测试之后未改动。
+    - TODO (missing 7 points / 距 100 分还差 7 分): rows 1, 3 and 4 of the list above (HarmonyOS 7 steps, videos 2 steps,
+      single sign-on 1 step). / 上表第 1、3、4 行（HarmonyOS 7 步、视频 2 步、单点登录 1 步）。
 - [ ] Task 16 (pull request 4; the Windows session's entry, the number is also used above) TODO (added 2026-12-13; pull request 4, branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "转发任务TODO（−10）
   • 在 macOS CI 上跑通新的 Swift 测试。
   • 重新生成 PR #4 的 Android bundle 副本。", then "记录到文档，commit push 转发任务TODO（−10）…".

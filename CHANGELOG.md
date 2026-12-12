@@ -8,7 +8,12 @@
     `CYLWebViewPreloader.preload`, `prerender`, `takePrerenderedWebView`; `CYLJSBridgeAjaxConnectionFactory` / `CYLJSBridgeConfig.ajaxConnectionFactory`
     (HTTPDNS entry point); `CYLWebViewContainer.usesWebViewPool`; `onPermissionRequest` of `CYLWebChromeClient` and
     `CYLWebViewContainer` (camera and microphone are refused by default); `scripts/android-cookie-restart-test.sh`.
-  - New (Flutter, React Native, Android side): `useWebViewPool` / `CYLWebViewHost.usesWebViewPool`.
+  - New (Flutter, React Native, Android side): `useWebViewPool` / `CYLWebViewHost.usesWebViewPool`;
+    `CYLWebViewContainer.loadPage(url)` with the opt-in `usesPrerenderedPages` shows the web view
+    `CYLWebViewPreloader.prerender` holds for the address (no second page request); Flutter
+    `CYLWebView(usePrerenderedPage:)` and the Dart class `CYLWebViewPreloader`; React Native
+    `CYLWebViewHost.usesPrerenderedPages`; examples: a content height page (`Example-Shared/web/height.html`) and a
+    prerender case.
   - Fixed (Flutter, React Native): after a lost render process the modules and callbacks were only on the first web
     view, so the recovered page could not reach them.
   - Fixed (all platforms but iOS): the shared tail script turned the Ajax hook off with a call that now goes to native
@@ -18,7 +23,10 @@
     `CYLJSBridgeAjaxConnectionFactory` / `CYLJSBridgeConfig.ajaxConnectionFactory`（HTTPDNS 接入点）；
     `CYLWebViewContainer.usesWebViewPool`；`CYLWebChromeClient` 与 `CYLWebViewContainer` 的 `onPermissionRequest`
     （摄像头与麦克风默认拒绝）；`scripts/android-cookie-restart-test.sh`。
-  - 新增（Flutter、React Native 的 Android 侧）：`useWebViewPool` / `CYLWebViewHost.usesWebViewPool`。
+  - 新增（Flutter、React Native 的 Android 侧）：`useWebViewPool` / `CYLWebViewHost.usesWebViewPool`；
+    `CYLWebViewContainer.loadPage(url)` 与可选开关 `usesPrerenderedPages` 直接显示 `CYLWebViewPreloader.prerender` 为该地址保存的
+    WebView（不会再次请求页面）；Flutter `CYLWebView(usePrerenderedPage:)` 与 Dart 类 `CYLWebViewPreloader`；React Native
+    `CYLWebViewHost.usesPrerenderedPages`；示例：新增内容高度页面（`Example-Shared/web/height.html`）与预渲染用例。
   - 修复（Flutter、React Native）：渲染进程丢失后模块与回调只在第一个 WebView 上，恢复后的页面调不到。
   - 修复（iOS 之外的所有平台）：共用的收尾脚本关闭 Ajax hook 的调用现在会先发给原生，已改为 `enableAjaxHook(false, true)`。
 - **[EN]** iOS, third pass over the notes (task 21, 2026-12-13; every row below has a test in
