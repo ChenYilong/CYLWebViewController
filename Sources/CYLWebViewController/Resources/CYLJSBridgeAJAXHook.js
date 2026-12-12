@@ -679,6 +679,14 @@
       function KKJSBridgeUtil() {
       }
       /**
+       * FIX: issue #82
+       * [EN] A typed array or DataView body (reCAPTCHA sends a Uint8Array) is binary too: copy the bytes it shows.
+       * [CN] 类型化数组或 DataView 的 body（reCAPTCHA 发送 Uint8Array）同样是二进制：复制它所表示的字节。
+       */
+      KKJSBridgeUtil.convertArrayBufferViewToArrayBuffer = function (view) {
+          return view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength);
+      };
+      /**
        * 把 arraybuffer 转成 base64
        * @param arraybuffer
        */
@@ -1403,7 +1411,11 @@
                       // 处理请求回来的结果
                       _KKJSBridgeXHR.setProperties(response);
                   }
-                  if (body instanceof ArrayBuffer) { // 说明是 ArrayBuffer，转成 base64
+                  if (ArrayBuffer.isView(body)) { // FIX: issue #82 [EN] typed array / DataView [CN] 类型化数组 / DataView
+                      bodyRequest.bodyType = "ArrayBuffer";
+                      bodyRequest.value = KKJSBridgeUtil.convertArrayBufferToBase64(KKJSBridgeUtil.convertArrayBufferViewToArrayBuffer(body));
+                  }
+                  else if (body instanceof ArrayBuffer) { // 说明是 ArrayBuffer，转成 base64
                       bodyRequest.bodyType = "ArrayBuffer";
                       bodyRequest.value = KKJSBridgeUtil.convertArrayBufferToBase64(body);
                   }
