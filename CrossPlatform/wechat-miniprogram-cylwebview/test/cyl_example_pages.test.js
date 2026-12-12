@@ -1,12 +1,12 @@
 'use strict'
 /*
- * [EN] The example's three pages. First its plain JavaScript (the session, the report -> tags mapping) and static
+ * [EN] The example's pages (five tab pages, the page of the web-view, the error page) and its custom tab bar. First its plain JavaScript (the session, the report -> tags mapping) and static
  *      checks, which need nothing installed. Then, only when example/scripts/cyl_install_components.js has installed
  *      the libraries into example/miniprogram/miniprogram_npm (git-ignored; skipped otherwise): every component path and
  *      require resolves, and the pages run with Page() and wx replaced by stubs but with the libraries' real JavaScript
  *      (CYLDeallocBlockExecutor's withLifecycle, CYLSearch's suggestion cache, the placeholder catalog, the tag model).
  *      Nothing here runs in WeChat: no template is rendered, no component of the libraries is created.
- * [CN] 示例的三个页面。先是无需安装任何依赖的纯 JavaScript 部分（会话、report -> 标签的映射）与静态检查。
+ * [CN] 示例的各个页面（五个 Tab 页面、web-view 所在页面、错误页）及其自定义 TabBar。先是无需安装任何依赖的纯 JavaScript 部分（会话、report -> 标签的映射）与静态检查。
  *      然后，仅当 example/scripts/cyl_install_components.js 已把各库安装到 example/miniprogram/miniprogram_npm 时（该目录被 git 忽略；否则跳过）：
  *      检查所有组件路径与 require 均可解析，并以桩替换 Page() 与 wx、但使用各库真实的 JavaScript 运行页面。
  *      这里没有任何内容在微信中运行：不渲染模板，也不创建各库的组件。
@@ -22,8 +22,18 @@ const root = path.join(__dirname, '..')
 const miniprogram = path.join(root, 'example', 'miniprogram')
 const npmRoot = path.join(miniprogram, 'miniprogram_npm')
 const json = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
-const LIBRARIES = ['cyl-search-view-controller-miniprogram', 'cyl-placeholder-miniprogram', 'cyl-tag-list-miniprogram', 'cyl-dealloc-block-executor-miniprogram']
+const LIBRARIES = ['cyl-search-view-controller-miniprogram', 'cyl-placeholder-miniprogram', 'cyl-tag-list-miniprogram', 'cyl-dealloc-block-executor-miniprogram', 'cyl-tab-bar-controller-miniprogram']
+// [EN] The data every platform shares, read from Example-Shared itself; the example loads the copy the install script writes (shared/cyl_shared.js, git-ignored).
+// [CN] 各平台共用的数据，直接读取 Example-Shared；示例加载的是安装脚本写出的副本（shared/cyl_shared.js，被 git 忽略）。
+const sharedRoot = path.join(root, '..', '..', 'Example-Shared')
+const SHARED = {
+  tabBar: json(path.join(sharedRoot, 'Configurations', 'cyl_tabbar_configuration.json')),
+  catalog: json(path.join(sharedRoot, 'catalog', 'cyl_webview_catalog.json')),
+  addresses: json(path.join(sharedRoot, 'catalog', 'cyl_webview_addresses.json')),
+}
+const TAB_PAGES = ['pages/browser/index', 'pages/demos/index', 'pages/selfcheck/index', 'pages/events/index', 'pages/about/index']
 const installed = LIBRARIES.concat('cyl-web-view-controller-miniprogram').every((name) => fs.existsSync(path.join(npmRoot, name)))
+  && fs.existsSync(path.join(miniprogram, 'shared', 'cyl_shared.js'))
 const skip = installed ? false : 'the libraries are not installed: run "node scripts/cyl_install_components.js" in example/'
 
 // ---- [EN] Plain JavaScript. [CN] 纯 JavaScript 部分。
@@ -67,10 +77,101 @@ test('a tag list configuration sets the two Liquid Glass keys and nothing else o
   // [EN] The fourth argument: keys of the section (the clear button). [CN] 第四个参数：分组的键（清空按钮）。
   assert.deepStrictEqual(cylTagListConfiguration('History', [], undefined, { showsClearButton: true }).sections, [{ title: 'History', items: [], showsClearButton: true }])
   // [EN] The page's template passes the configuration only: no look attribute on a tag list. [CN] 页面模板只传入配置：标签列表上没有外观属性。
-  const wxml = fs.readFileSync(path.join(miniprogram, 'pages/address/index.wxml'), 'utf8')
-  ;(wxml.match(/<cyl-tag-list[^>]*>/g) || []).forEach((tag) => {
-    assert.deepStrictEqual((tag.match(/ [a-z:-]+=/g) || []).filter((name) => ![' wx:if=', ' configuration=', ' bind:tagtap=', ' bind:clearbuttontap='].includes(name)), [], tag)
+  let lists = 0
+  json(path.join(miniprogram, 'app.json')).pages.forEach((page) => {
+    const wxml = fs.readFileSync(path.join(miniprogram, page + '.wxml'), 'utf8')
+    ;(wxml.match(/<cyl-tag-list[^>]*>/g) || []).forEach((tag) => {
+      lists += 1
+      assert.deepStrictEqual((tag.match(/ [a-z:-]+=/g) || []).filter((name) => ![' wx:if=', ' configuration=', ' bind:tagtap=', ' bind:clearbuttontap='].includes(name)), [], page + ': ' + tag)
+    })
+    // [EN] Rules 15 to 17: no input box, button or text of the platform in a page; no style sheet of the example. [CN] 规则 15 至 17：页面中没有平台的输入框、按钮或文本；示例没有样式表。
+    assert.doesNotMatch(wxml, /<(input|textarea|button|text|scroll-view)\b/, page)
+    assert.ok(!fs.existsSync(path.join(miniprogram, page + '.wxss')), page + '.wxss')
   })
+  assert.strictEqual(lists, 5, 'one tag list on each tab page')
+  // [EN] The tab bar gets the shared configuration and nothing of the look. [CN] TabBar 只接收共用配置，不设置任何外观。
+  const bar = fs.readFileSync(path.join(miniprogram, 'custom-tab-bar/index.wxml'), 'utf8').match(/<cyl-tab-bar[^>]*>/)[0]
+  assert.deepStrictEqual(bar.match(/ [a-z:-]+=/g), [' id=', ' configuration=', ' bind:select='])
+  assert.ok(!fs.existsSync(path.join(miniprogram, 'app.wxss')))
+})
+
+test('sections -> configuration: a section without items is left out, and no section gives null', () => {
+  const { cylTagListSections } = require('../example/miniprogram/utils/cyl_demo_tags')
+  assert.deepStrictEqual(cylTagListSections([{ title: 'Recent', items: [], showsClearButton: true }, { title: 'Popular', items: [{ title: 'https://a.example' }] }], { foldControl: 'tail' }), {
+    style: { backgroundStyle: 'liquidGlass', sectionBackgroundStyle: 'liquidGlass' },
+    sections: [{ title: 'Popular', items: [{ title: 'https://a.example' }] }],
+    foldControl: 'tail',
+  })
+  assert.strictEqual(cylTagListSections([{ title: 'Recent', items: [] }]), null)
+})
+
+test('the shared catalog -> sections of tags with subtitle and page, and the search over its titles', () => {
+  const { cylCatalogSections, cylCatalogMatches } = require('../example/miniprogram/utils/cyl_demo_tags')
+  const sections = cylCatalogSections(SHARED.catalog)
+  assert.deepStrictEqual(sections.map((section) => section.title), SHARED.catalog.sections.map((section) => section.title))
+  assert.deepStrictEqual(sections.map((section) => section.items.length), SHARED.catalog.sections.map((section) => section.items.length))
+  const first = SHARED.catalog.sections[0].items[0]
+  assert.deepStrictEqual(sections[0].items[0], { title: first.title, subtitle: first.subtitle, page: first.page })
+  const count = SHARED.catalog.sections.reduce((sum, section) => sum + section.items.length, 0)
+  assert.strictEqual(cylCatalogMatches(SHARED.catalog, '').length, count)
+  assert.strictEqual(cylCatalogMatches(SHARED.catalog, '  ').length, count)
+  assert.deepStrictEqual(cylCatalogMatches(SHARED.catalog, 'CO').map((tag) => tag.title), ['Cookie'])
+  assert.deepStrictEqual(cylCatalogMatches(SHARED.catalog, 'sync').map((tag) => tag.title), ['syncCall'])
+  assert.deepStrictEqual(cylCatalogMatches(SHARED.catalog, 'cozzz'), [])
+  assert.deepStrictEqual(cylCatalogSections(undefined), [])
+})
+
+test('a page of Example-Shared -> the hosted copy with the entry\'s fragment; an address with a scheme stays', () => {
+  const { CYL_DEMO_URL, cylSharedPageAddress } = require('../example/miniprogram/utils/cyl_demo_url')
+  assert.strictEqual(cylSharedPageAddress('web/index.html'), CYL_DEMO_URL)
+  assert.strictEqual(cylSharedPageAddress('web/index.html#syncCall'), CYL_DEMO_URL + '#syncCall')
+  assert.strictEqual(cylSharedPageAddress('http://localhost:8765/tall.html'), 'http://localhost:8765/tall.html')
+  SHARED.addresses.popular.concat(SHARED.catalog.sections[0].items.map((item) => item.page)).forEach((entry) => assert.match(cylSharedPageAddress(entry), /^https?:\/\//, entry))
+})
+
+test('events -> tags: numbered, in order, the detail in the subtitle', () => {
+  const { cylEventTags } = require('../example/miniprogram/utils/cyl_demo_tags')
+  assert.deepStrictEqual(cylEventTags([{ name: 'load', detail: 'https://a.example' }, { name: 'bridgeready', detail: '' }]), [
+    { title: '1 load', subtitle: 'https://a.example' },
+    { title: '2 bridgeready', subtitle: 'bridgeready' },
+  ])
+  assert.deepStrictEqual(cylEventTags(undefined), [])
+})
+
+test('the session counts the events the cyl-web-view reported, marks them read and clears them', () => {
+  const { cylCreateDemoSession } = require('../example/miniprogram/utils/cyl_demo_session')
+  const session = cylCreateDemoSession()
+  let calls = 0
+  session.subscribe(() => { calls += 1 })
+  session.markEventsRead()
+  assert.strictEqual(calls, 0, 'nothing unread: the listeners are not told')
+  session.addEvent('load', 'https://a.example')
+  session.addEvent('bridgeready')
+  assert.deepStrictEqual(session.state.events, [{ name: 'load', detail: 'https://a.example' }, { name: 'bridgeready', detail: '' }])
+  assert.strictEqual(session.state.unreadEvents, 2)
+  session.markEventsRead()
+  assert.strictEqual(session.state.unreadEvents, 0)
+  assert.strictEqual(session.state.events.length, 2)
+  session.clearEvents()
+  assert.deepStrictEqual(session.state.events, [])
+  assert.strictEqual(calls, 4)
+})
+
+test('app.json has the tab pages the shared tab bar configuration names, the plus button\'s page in the middle', () => {
+  const app = json(path.join(miniprogram, 'app.json'))
+  const page = (attributes) => 'pages/' + attributes.CYLTabBarItemPageIdentifier + '/index'
+  const tabs = SHARED.tabBar.CYLTabBarControllerTabBarItemsAttributes.map(page)
+  const plus = page(SHARED.tabBar.CYLTabBarControllerPlusButton)
+  assert.strictEqual(app.tabBar.custom, true)
+  assert.deepStrictEqual(app.tabBar.list.map((entry) => entry.pagePath), tabs.slice(0, 2).concat(plus, tabs.slice(2)))
+  assert.deepStrictEqual(app.tabBar.list.map((entry) => entry.pagePath), TAB_PAGES)
+  assert.deepStrictEqual(app.tabBar.list.map((entry) => entry.text), SHARED.tabBar.CYLTabBarControllerTabBarItemsAttributes.slice(0, 2).map((item) => item.CYLTabBarItemTitle)
+    .concat(SHARED.tabBar.CYLTabBarControllerPlusButton.CYLTabBarItemTitle, SHARED.tabBar.CYLTabBarControllerTabBarItemsAttributes.slice(2).map((item) => item.CYLTabBarItemTitle)))
+  TAB_PAGES.forEach((tab) => assert.ok(app.pages.includes(tab), tab))
+  // [EN] The copy of the shared files is written by the install script and git-ignored: never kept by hand. [CN] 共用文件的副本由安装脚本写出并被 git 忽略：绝不手工维护。
+  assert.ok(fs.readFileSync(path.join(root, 'example', '.gitignore'), 'utf8').split(/\r?\n/).includes('miniprogram/shared/'))
+  const script = fs.readFileSync(path.join(root, 'example', 'scripts', 'cyl_install_components.js'), 'utf8')
+  ;['Configurations/cyl_tabbar_configuration.json', 'catalog/cyl_webview_catalog.json', 'catalog/cyl_webview_addresses.json'].forEach((file) => assert.ok(script.includes("'" + file + "'"), file))
 })
 
 test('the session tells its listeners, and a removed listener hears nothing', () => {
@@ -80,7 +181,7 @@ test('the session tells its listeners, and a removed listener hears nothing', ()
   const stop = session.subscribe((state) => seen.push(Object.assign({}, state)))
   session.set({ address: 'https://a.example' })
   session.set({ report: { call: true } })
-  assert.deepStrictEqual(seen, [{ address: 'https://a.example', report: null }, { address: 'https://a.example', report: { call: true } }])
+  assert.deepStrictEqual(seen.map((state) => [state.address, state.report]), [['https://a.example', null], ['https://a.example', { call: true }]])
   assert.strictEqual(session.listenerCount(), 1)
   stop()
   session.set({ report: null })
@@ -102,7 +203,7 @@ test('a report in a queue that arrives after the engine was reset (the teardown 
 
 test('the libraries are pinned by a full commit in package.json, and the copies are git-ignored', () => {
   const manifest = json(path.join(root, 'package.json'))
-  ;['cylSearchViewControllerCommit', 'cylTableViewPlaceHolderCommit', 'collectionViewClassifyMenuCommit', 'cylDeallocBlockExecutorCommit'].forEach((key) => {
+  ;['cylSearchViewControllerCommit', 'cylTableViewPlaceHolderCommit', 'collectionViewClassifyMenuCommit', 'cylDeallocBlockExecutorCommit', 'cylTabBarControllerCommit'].forEach((key) => {
     assert.match(String(manifest[key]), /^[0-9a-f]{40}$/, key)
   })
   const ignored = fs.readFileSync(path.join(root, 'example', '.gitignore'), 'utf8').split(/\r?\n/)
@@ -126,7 +227,10 @@ test('the pages name only components of the package and of the installed librari
       assert.match(source, new RegExp('\\n  ' + binding.split('"')[1] + '\\('), page + ': ' + binding)
     })
   })
-  assert.strictEqual(json(path.join(miniprogram, 'app.json')).pages[0], 'pages/address/index', 'the address page is the first page')
+  // [EN] The custom tab bar: the library's component only, and a handler for what it binds. [CN] 自定义 TabBar：只有库的组件，且绑定的处理函数存在。
+  assert.deepStrictEqual(json(path.join(miniprogram, 'custom-tab-bar/index.json')).usingComponents, { 'cyl-tab-bar': 'cyl-tab-bar-controller-miniprogram/cyl-tab-bar/index' })
+  assert.match(fs.readFileSync(path.join(miniprogram, 'custom-tab-bar/index.js'), 'utf8'), /\n    cyl_onSelect\(/)
+  assert.strictEqual(json(path.join(miniprogram, 'app.json')).pages[0], 'pages/browser/index', 'the Browser tab (the address page) is the first page')
   assert.doesNotMatch(fs.readFileSync(path.join(miniprogram, 'pages/index/index.wxml'), 'utf8'), /cyl-(search|tag|placeholder|refresh)/,
     'nothing but the web-view on its page')
 })
@@ -175,10 +279,10 @@ test('installed: every component path and every require the pages reach resolves
       else missing.push(path.relative(miniprogram, base) + '.json: ' + target)
     })
   }
-  json(path.join(miniprogram, 'app.json')).pages.forEach((page) => visitComponent(path.join(miniprogram, page)))
+  json(path.join(miniprogram, 'app.json')).pages.concat('custom-tab-bar/index').forEach((page) => visitComponent(path.join(miniprogram, page)))
   assert.deepStrictEqual(missing, [])
   const reached = (name) => Array.from(components).some((base) => base.startsWith(path.join(npmRoot, name) + path.sep))
-  ;['cyl-web-view-controller-miniprogram', 'cyl-search-view-controller-miniprogram', 'cyl-placeholder-miniprogram', 'cyl-tag-list-miniprogram'].forEach((name) => {
+  ;['cyl-web-view-controller-miniprogram', 'cyl-search-view-controller-miniprogram', 'cyl-placeholder-miniprogram', 'cyl-tag-list-miniprogram', 'cyl-tab-bar-controller-miniprogram'].forEach((name) => {
     assert.ok(reached(name), 'a page reaches a component of ' + name)
   })
   assert.ok(Array.from(scripts).some((file) => file.startsWith(path.join(npmRoot, 'cyl-dealloc-block-executor-miniprogram') + path.sep)))
@@ -202,14 +306,19 @@ function withMiniProgram(storage, run) {
     setStorageSync: (key, value) => { storage[key] = value },
     navigateTo: (options) => calls.push(['navigateTo', options.url]),
     redirectTo: (options) => calls.push(['redirectTo', options.url]),
+    switchTab: (options) => calls.push(['switchTab', options.url]),
   }
   const load = (page, more) => {
     const file = path.join(miniprogram, page + '.js')
     delete require.cache[require.resolve(file)]
     let options
     global.Page = (definition) => { options = definition }
+    // [EN] The custom tab bar is a Component: its methods are called as a page's are. [CN] 自定义 TabBar 是 Component：其方法与页面方法一样调用。
+    global.Component = (definition) => { options = Object.assign({}, definition, definition.methods) }
     require(file)
-    return Object.assign({ data: JSON.parse(JSON.stringify(options.data)), setData(data) { Object.assign(this.data, data) } }, options, more)
+    // [EN] A tab page finds its tab bar with getTabBar(); the stub records the route it is told. [CN] Tab 页面通过 getTabBar() 找到自己的 TabBar；桩记录它收到的路由。
+    return Object.assign({ data: JSON.parse(JSON.stringify(options.data)), setData(data) { Object.assign(this.data, data) }, route: page,
+      getTabBar: () => ({ cyl_syncWithRoute: (route) => calls.push(['syncTabBar', route]) }) }, options, more)
   }
   try {
     return run(load, calls)
@@ -217,69 +326,208 @@ function withMiniProgram(storage, run) {
     Module._resolveFilename = resolve
     delete global.wx
     delete global.Page
+    delete global.Component
   }
 }
 
-test('installed: the address page opens an address, keeps the history, shows a late report, and its unload releases the listener', { skip }, () => {
+test('installed: the Browser tab opens an address, keeps the recent ones above the popular ones, follows the page, and its unload releases the listener', { skip }, () => {
   const storage = {}
   withMiniProgram(storage, (load, calls) => {
     const { cylDemoSession } = require('../example/miniprogram/utils/cyl_demo_session')
+    const { cylSharedPageAddress } = require('../example/miniprogram/utils/cyl_demo_url')
     cylDemoSession.set({ address: '', report: null })
     const before = cylDemoSession.listenerCount()
-    const page = load('pages/address/index')
+    const popular = SHARED.addresses.popular.map(cylSharedPageAddress)
+    const titles = (page) => page.data.addressList.sections.map((section) => [section.title, section.items.map((tag) => tag.title)])
+    const page = load('pages/browser/index')
     page.onLoad()
     page.onShow()
+    assert.deepStrictEqual(calls, [['syncTabBar', 'pages/browser/index']])
+    calls.length = 0
     assert.strictEqual(cylDemoSession.listenerCount(), before + 1)
-    assert.strictEqual(page.data.historyList, null)
+    // [EN] No history yet: only the popular addresses of the shared file. [CN] 尚无历史：只有共用文件中的热门地址。
+    assert.deepStrictEqual(titles(page), [['Popular', popular]])
     page.onGo({ detail: { url: 'https://example.com/cylwebview/index.html' } })
-    page.onHistoryTap({ detail: { section: 0, item: 0, title: 'http://localhost:8765/index.html' } })
+    page.onAddressTap({ detail: { section: 0, item: 1, title: 'http://localhost:8765/index.html' } })
     assert.deepStrictEqual(calls, [
       ['navigateTo', '/pages/index/index?url=' + encodeURIComponent('https://example.com/cylwebview/index.html')],
       ['navigateTo', '/pages/index/index?url=' + encodeURIComponent('http://localhost:8765/index.html')],
     ])
-    assert.deepStrictEqual(page.data.historyList.sections[0].items.map((tag) => tag.title), ['http://localhost:8765/index.html', 'https://example.com/cylwebview/index.html'])
+    assert.deepStrictEqual(titles(page), [['Recent', ['http://localhost:8765/index.html', 'https://example.com/cylwebview/index.html']], ['Popular', popular]])
     assert.strictEqual(page.data.address, 'http://localhost:8765/index.html')
-    // [EN] The page of the web-view reports the page it shows, then the self-check results, without onShow in between.
-    // [CN] web-view 所在页面先报告所显示的页面，再报告自检结果，其间没有 onShow。
+    // [EN] The page of the web-view reports the page it shows, without onShow in between. [CN] web-view 所在页面报告所显示的页面，其间没有 onShow。
     cylDemoSession.set({ address: 'http://localhost:8765/frame.html' })
-    cylDemoSession.set({ report: { globals: true, syncCall: false } })
     assert.strictEqual(page.data.address, 'http://localhost:8765/frame.html')
-    assert.strictEqual(page.data.checkList.sections[0].title, 'Self-check: 1 of 2 passed')
-    assert.deepStrictEqual(page.data.checkList.sections[0].items.map((tag) => tag.title + ':' + tag.subtitle), ['globals:passed', 'syncCall:failed'])
-    // [EN] What the library's own model reads from the two configurations: the glass keys, the items, the long press, the fold.
-    // [CN] 库自身的模型从两个配置中读到的内容：玻璃键、条目、长按、折叠。
+    // [EN] What the library's own model reads from the configuration: the glass keys, the fold, the clear button of Recent only.
+    // [CN] 库自身的模型从配置中读到的内容：玻璃键、折叠、仅 Recent 分组有清空按钮。
     const model = require(path.join(npmRoot, 'cyl-tag-list-miniprogram', 'cyl-tag-list', 'model.js'))
-    const checks = model.normalize(page.data.checkList)
-    assert.strictEqual(checks.style.backgroundStyle, 'liquidGlass')
-    assert.strictEqual(checks.style.sectionBackgroundStyle, 'liquidGlass')
-    assert.deepStrictEqual(checks.sections[0].items.map((item) => [item.title, item.subtitle, item.image]),
-      page.data.checkList.sections[0].items.map((tag) => [tag.title, tag.subtitle, tag.image]))
-    assert.strictEqual(model.longPressDecision(checks.longPressActions, true), 'callout')
-    const history = model.normalize(page.data.historyList)
-    assert.strictEqual(history.defaultVisibleRows, 3)
-    assert.strictEqual(history.foldControl.position, 'tail')
-    // [EN] The clear button is the History section's only: the library reads the section key, and such a section shows a header.
-    // [CN] 清空按钮只属于 History 分组：库读取该分组键，带按钮的分组显示标题栏。
-    assert.strictEqual(history.sections[0].showsClearButton, true)
-    assert.strictEqual(model.sectionShowsHeader(history, history.sections[0]), true)
-    assert.strictEqual(checks.sections[0].showsClearButton, false)
+    const list = model.normalize(page.data.addressList)
+    assert.strictEqual(list.style.backgroundStyle, 'liquidGlass')
+    assert.strictEqual(list.style.sectionBackgroundStyle, 'liquidGlass')
+    assert.strictEqual(list.defaultVisibleRows, SHARED.catalog.foldRows)
+    assert.strictEqual(list.foldControl.position, 'tail')
+    assert.deepStrictEqual(list.sections.map((section) => section.showsClearButton), [true, false])
+    assert.strictEqual(model.sectionShowsHeader(list, list.sections[0]), true)
+    assert.strictEqual(model.sectionShowsHeader(list, list.sections[1]), true)
     // [EN] The history is in CYLSearch's suggestion cache: a new page instance reads it from storage. [CN] 历史保存在 CYLSearch 的建议缓存中：新的页面实例从 storage 读到它。
-    const again = load('pages/address/index')
+    const again = load('pages/browser/index')
     again.onLoad()
-    assert.deepStrictEqual(again.data.historyList.sections[0].items.map((tag) => tag.title), ['http://localhost:8765/index.html', 'https://example.com/cylwebview/index.html'])
+    assert.deepStrictEqual(titles(again)[0], ['Recent', ['http://localhost:8765/index.html', 'https://example.com/cylwebview/index.html']])
     // [EN] The event of the section's clear button empties the history, in storage too. [CN] 分组清空按钮的事件会清空历史，storage 中的也一并清空。
-    again.onClearHistory({ detail: { section: 0, sectionTitle: 'History' } })
-    assert.strictEqual(again.data.historyList, null)
-    const cleared = load('pages/address/index')
+    again.onClearHistory({ detail: { section: 0, sectionTitle: 'Recent' } })
+    assert.deepStrictEqual(titles(again), [['Popular', popular]])
+    const cleared = load('pages/browser/index')
     cleared.onLoad()
-    assert.strictEqual(cleared.data.historyList, null)
+    assert.deepStrictEqual(titles(cleared), [['Popular', popular]])
     cleared.onUnload()
     again.onUnload()
     page.onUnload()
     assert.strictEqual(cylDemoSession.listenerCount(), before, 'CYLDeallocBlockExecutor ran the teardown blocks')
     assert.strictEqual(page.cylController.isDetached, true)
+    cylDemoSession.set({ address: 'https://example.com/later.html' })
+    assert.strictEqual(page.data.address, 'http://localhost:8765/frame.html', 'an unloaded page is not updated')
+    cylDemoSession.set({ address: '', report: null })
+  })
+})
+
+test('installed: the Demos tab lists the shared catalog with the library\'s model, and a tap opens the item\'s page', { skip }, () => {
+  withMiniProgram({}, (load, calls) => {
+    const { CYL_DEMO_URL } = require('../example/miniprogram/utils/cyl_demo_url')
+    const page = load('pages/demos/index')
+    page.onShow()
+    const model = require(path.join(npmRoot, 'cyl-tag-list-miniprogram', 'cyl-tag-list', 'model.js'))
+    const list = model.normalize(page.data.catalogList)
+    assert.deepStrictEqual(list.sections.map((section) => [section.title, section.items.map((item) => [item.title, item.subtitle])]),
+      SHARED.catalog.sections.map((section) => [section.title, section.items.map((item) => [item.title, item.subtitle])]))
+    assert.strictEqual(list.style.backgroundStyle, 'liquidGlass')
+    assert.strictEqual(list.style.sectionBackgroundStyle, 'liquidGlass')
+    assert.strictEqual(list.defaultVisibleRows, SHARED.catalog.foldRows)
+    assert.strictEqual(list.foldControl.position, 'tail')
+    assert.strictEqual(model.longPressDecision(list.longPressActions, true), 'callout')
+    page.onDemoTap({ detail: { section: 0, item: 1, title: 'syncCall' } })
+    page.onDemoTap({ detail: { section: 9, item: 0, title: '' } })
+    assert.deepStrictEqual(calls, [['syncTabBar', 'pages/demos/index'], ['navigateTo', '/pages/index/index?url=' + encodeURIComponent(CYL_DEMO_URL + '#syncCall')]])
+  })
+})
+
+test('installed: the Self-check page runs the shared page and lists a late report as tags', { skip }, () => {
+  withMiniProgram({}, (load, calls) => {
+    const { cylDemoSession } = require('../example/miniprogram/utils/cyl_demo_session')
+    const { CYL_DEMO_URL } = require('../example/miniprogram/utils/cyl_demo_url')
+    cylDemoSession.set({ address: '', report: { old: true } })
+    const before = cylDemoSession.listenerCount()
+    const page = load('pages/selfcheck/index')
+    page.onLoad()
+    page.onShow()
+    assert.strictEqual(page.data.checkList.sections.length, 2)
+    page.onCheckTap({ detail: { section: 1, item: 0, title: 'old' } })
+    page.onCheckTap({ detail: { section: 0, item: 0, title: 'Run the self-check' } })
+    assert.deepStrictEqual(calls, [['syncTabBar', 'pages/selfcheck/index'], ['navigateTo', '/pages/index/index?url=' + encodeURIComponent(CYL_DEMO_URL)]])
+    assert.deepStrictEqual(page.data.checkList.sections.map((section) => section.title), ['Self-check'], 'the check list belongs to one run')
+    cylDemoSession.set({ report: { globals: true, syncCall: false } })
+    assert.strictEqual(page.data.checkList.sections[1].title, 'Self-check: 1 of 2 passed')
+    const model = require(path.join(npmRoot, 'cyl-tag-list-miniprogram', 'cyl-tag-list', 'model.js'))
+    const checks = model.normalize(page.data.checkList)
+    assert.strictEqual(checks.style.backgroundStyle, 'liquidGlass')
+    assert.strictEqual(checks.style.sectionBackgroundStyle, 'liquidGlass')
+    assert.deepStrictEqual(checks.sections[1].items.map((item) => [item.title, item.subtitle, item.image]),
+      page.data.checkList.sections[1].items.map((tag) => [tag.title, tag.subtitle, tag.image]))
+    assert.deepStrictEqual(checks.sections[1].items.map((item) => item.title + ':' + item.subtitle), ['globals:passed', 'syncCall:failed'])
+    assert.strictEqual(model.longPressDecision(checks.longPressActions, true), 'callout')
+    page.onUnload()
+    assert.strictEqual(cylDemoSession.listenerCount(), before)
     cylDemoSession.set({ report: null })
-    assert.strictEqual(page.data.checkList.sections[0].items.length, 2, 'an unloaded page is not updated')
+    assert.strictEqual(page.data.checkList.sections.length, 2, 'an unloaded page is not updated')
+  })
+})
+
+test('installed: the Events tab lists what the cyl-web-view reported, marks it read when shown, and clears it', { skip }, () => {
+  withMiniProgram({}, (load, calls) => {
+    const { cylDemoSession } = require('../example/miniprogram/utils/cyl_demo_session')
+    cylDemoSession.clearEvents()
+    const page = load('pages/events/index')
+    page.onLoad()
+    assert.strictEqual(page.data.eventList, null)
+    cylDemoSession.addEvent('load', 'https://example.com/a.html')
+    cylDemoSession.addEvent('bridgeready', 'https://example.com/a.html')
+    assert.strictEqual(cylDemoSession.state.unreadEvents, 2)
+    assert.deepStrictEqual(page.data.eventList.sections[0].items.map((tag) => tag.title), ['1 load', '2 bridgeready'])
+    const model = require(path.join(npmRoot, 'cyl-tag-list-miniprogram', 'cyl-tag-list', 'model.js'))
+    assert.strictEqual(model.normalize(page.data.eventList).sections[0].showsClearButton, true)
+    page.onShow()
+    assert.strictEqual(cylDemoSession.state.unreadEvents, 0)
+    assert.strictEqual(page.data.eventList.sections[0].items.length, 2)
+    page.onClearEvents({ detail: { section: 0, sectionTitle: 'Events' } })
+    assert.strictEqual(page.data.eventList, null)
+    page.onUnload()
+    assert.deepStrictEqual(calls, [['syncTabBar', 'pages/events/index']])
+  })
+})
+
+test('installed: the About tab lists About and Catalog, searches the catalog titles, and a catalog tag opens its page', { skip }, () => {
+  withMiniProgram({}, (load, calls) => {
+    const { CYL_DEMO_URL } = require('../example/miniprogram/utils/cyl_demo_url')
+    let hidden = 0
+    const page = load('pages/about/index', { selectComponent: (selector) => (selector === '#bar' ? { hideKeyboard() { hidden += 1 } } : null) })
+    const titles = () => (page.data.aboutList ? page.data.aboutList.sections.map((section) => [section.title, section.items.map((tag) => tag.title)]) : null)
+    const all = SHARED.catalog.sections.reduce((list, section) => list.concat(section.items.map((item) => item.title)), [])
+    assert.deepStrictEqual(titles(), [['About', ['version ' + json(path.join(root, 'example', 'package.json')).version, 'platform wechat-miniprogram', 'origin business domains']], ['Catalog', all]])
+    page.onTagTap({ detail: { section: 0, item: 1, title: 'platform wechat-miniprogram' } })
+    assert.deepStrictEqual(calls, [], 'an About tag has no page')
+    page.onSearchText({ detail: { text: 'co' } })
+    assert.deepStrictEqual(titles(), [['Catalog', ['Cookie']]])
+    page.onTagTap({ detail: { section: 0, item: 0, title: 'Cookie' } })
+    assert.deepStrictEqual(calls, [['navigateTo', '/pages/index/index?url=' + encodeURIComponent(CYL_DEMO_URL + '#cookie')]])
+    page.onSearchText({ detail: { text: 'cozzz' } })
+    assert.strictEqual(titles(), null)
+    page.onSearchText({ detail: { text: '' } })
+    assert.strictEqual(titles().length, 2)
+    page.onSearchSubmit()
+    assert.strictEqual(hidden, 1)
+  })
+})
+
+test('installed: the custom tab bar hands the shared configuration to the library, which reads four tabs and the plus button with its page', { skip }, () => {
+  withMiniProgram({}, (load, calls) => {
+    const { cylDemoSession } = require('../example/miniprogram/utils/cyl_demo_session')
+    cylDemoSession.clearEvents()
+    const before = cylDemoSession.listenerCount()
+    const barCalls = []
+    const bar = {
+      cylSelectPage: (pageIdentifier) => { barCalls.push(['select', pageIdentifier]); return true },
+      cylShowBadgeValue: (identifier, value) => barCalls.push(['badge', identifier, value]),
+      cylClearBadge: (identifier) => barCalls.push(['clear', identifier]),
+    }
+    let mounted = false
+    const tabBar = load('custom-tab-bar/index', { selectComponent: (selector) => (mounted && selector === '#bar' ? bar : null) })
+    assert.deepStrictEqual(tabBar.data.configuration, SHARED.tabBar, 'the shared file, unchanged')
+    // [EN] The library's own reader: the tabs in order, the plus button with a page (so a tap selects it and sends select).
+    // [CN] 库自身的读取函数：按顺序的各 Tab，以及带页面的加号按钮（因此点击会选中它并发送 select）。
+    const { cylReadConfiguration } = require(path.join(npmRoot, 'cyl-tab-bar-controller-miniprogram', 'cyl-tab-bar', 'cyl_configuration.js'))
+    const model = cylReadConfiguration(tabBar.data.configuration, {})
+    assert.deepStrictEqual(model.items.map((item) => [item.identifier, item.pageIdentifier, item.title]),
+      [['browser', 'browser', 'Browser'], ['demos', 'demos', 'Demos'], ['events', 'events', 'Events'], ['about', 'about', 'About']])
+    assert.deepStrictEqual([model.plusButton.pageIdentifier, model.plusButton.hasPage, model.plusButton.title], ['selfcheck', true, 'Self-check'])
+    tabBar.lifetimes.attached.call(tabBar)
+    // [EN] A page shown before the bar is mounted waits until ready. [CN] 在 TabBar 挂载之前显示的页面等到 ready。
+    tabBar.cyl_syncWithRoute('pages/demos/index')
+    assert.deepStrictEqual(barCalls, [])
+    mounted = true
+    tabBar.lifetimes.ready.call(tabBar)
+    assert.deepStrictEqual(barCalls, [['select', 'demos'], ['clear', 'events']])
+    barCalls.length = 0
+    cylDemoSession.addEvent('load', 'https://example.com/a.html')
+    cylDemoSession.set({ address: 'https://example.com/a.html' })
+    cylDemoSession.addEvent('bridgeready')
+    cylDemoSession.markEventsRead()
+    assert.deepStrictEqual(barCalls, [['badge', 'events', '1'], ['badge', 'events', '2'], ['clear', 'events']], 'only a new count draws the bar')
+    tabBar.cyl_onSelect({ detail: { pageIdentifier: 'selfcheck', isPlusButton: true } })
+    tabBar.cyl_onSelect({ detail: { pageIdentifier: 'about', isPlusButton: false } })
+    assert.deepStrictEqual(calls, [['switchTab', '/pages/selfcheck/index'], ['switchTab', '/pages/about/index']])
+    tabBar.lifetimes.detached.call(tabBar)
+    assert.strictEqual(cylDemoSession.listenerCount(), before)
+    cylDemoSession.clearEvents()
+    cylDemoSession.set({ address: '' })
   })
 })
 
@@ -287,6 +535,7 @@ test('installed: the page of the web-view reports the address, hands the report 
   withMiniProgram({}, (load, calls) => {
     const { cylDemoSession } = require('../example/miniprogram/utils/cyl_demo_session')
     cylDemoSession.set({ address: '', report: null })
+    cylDemoSession.clearEvents()
     const engine = new CYLJSBridgeEngine()
     const page = load('pages/index/index', { selectComponent: (selector) => (selector === '#web' ? { engine } : null) })
     page.onLoad({ url: encodeURIComponent('https://example.com/a.html?x=1#top') })
@@ -294,6 +543,10 @@ test('installed: the page of the web-view reports the address, hands the report 
     engine.dispatchEvent('tick', {})
     page.onPageLoad({ detail: { src: 'https://example.com/b.html#top&' + engine.hash } })
     assert.strictEqual(cylDemoSession.state.address, 'https://example.com/b.html#top')
+    page.onBridgeReady()
+    page.onPageMessage({ detail: { data: [{ hello: 1 }] } })
+    assert.deepStrictEqual(cylDemoSession.state.events.map((event) => event.name + ' ' + event.detail),
+      ['load https://example.com/b.html#top', 'bridgeready https://example.com/a.html?x=1#top', 'message [{"hello":1}]'], 'the Events tab lists them')
     assert.notStrictEqual(engine.hash, '')
     page.onUnload()
     assert.strictEqual(engine.hash, '', 'the teardown block reset the engine')
@@ -308,6 +561,8 @@ test('installed: the page of the web-view reports the address, hands the report 
       ['redirectTo', '/pages/error/index?url=' + encodeURIComponent('https://example.com/missing.html')],
       ['redirectTo', '/pages/error/index?url=' + encodeURIComponent('https://example.com/other.html')],
     ])
+    assert.deepStrictEqual(cylDemoSession.state.events.slice(-2).map((event) => event.name + ' ' + event.detail), ['error https://example.com/missing.html', 'error https://example.com/other.html'])
+    cylDemoSession.clearEvents()
     cylDemoSession.set({ address: '', report: null })
   })
 })

@@ -6,4 +6,17 @@
  */
 const CYL_DEMO_URL = 'https://example.com/cylwebview/index.html'
 
-module.exports = { CYL_DEMO_URL }
+/**
+ * [EN] The address of a page of Example-Shared on this platform. The catalog's `page` and the popular addresses name the
+ *      shared page as a file (web/index.html, web/index.html#call): a web-view loads no file of the package, so it is the
+ *      hosted copy, CYL_DEMO_URL, with the entry's fragment. An entry with a scheme is returned as it is.
+ * [CN] Example-Shared 中的页面在本平台上的地址。目录的 `page` 与热门地址以文件名指向共用页面（web/index.html、web/index.html#call）：
+ *      web-view 无法加载代码包内的文件，因此使用托管的副本 CYL_DEMO_URL，并保留条目的片段。带协议的条目原样返回。
+ */
+function cylSharedPageAddress(page) {
+  const text = String(page)
+  if (text.includes('://')) return text
+  return CYL_DEMO_URL + (text.includes('#') ? text.slice(text.indexOf('#')) : '')
+}
+
+module.exports = { CYL_DEMO_URL, cylSharedPageAddress }

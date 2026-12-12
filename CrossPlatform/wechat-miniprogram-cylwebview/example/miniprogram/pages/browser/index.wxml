@@ -1,0 +1,6 @@
+<!-- [EN] The address field is the core's (CYLSearch's cyl-search-bar); the recent and popular addresses are one CollectionViewClassifyMenu tag list. The padding keeps the list clear of the tab bar (layout only).
+     [CN] 地址栏来自核心（CYLSearch 的 cyl-search-bar）；最近与热门地址是一个 CollectionViewClassifyMenu 标签列表。底部留白使列表不被 TabBar 遮挡（仅布局）。 -->
+<view style="padding-bottom: calc(120px + env(safe-area-inset-bottom))">
+  <cyl-web-address-bar address="{{address}}" placeholder="Enter an address" bind:go="onGo" />
+  <cyl-tag-list wx:if="{{addressList}}" configuration="{{addressList}}" bind:tagtap="onAddressTap" bind:clearbuttontap="onClearHistory" />
+</view>

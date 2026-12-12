@@ -1,0 +1,3 @@
+<!-- [EN] The root tab bar: CYLTabBarController's cyl-tab-bar with the configuration every platform shares, and nothing of the look set here (rule 18).
+     [CN] 根 TabBar：CYLTabBarController 的 cyl-tab-bar，使用各平台共用的配置，这里不设置任何外观（规则 18）。 -->
+<cyl-tab-bar id="bar" configuration="{{configuration}}" bind:select="cyl_onSelect" />

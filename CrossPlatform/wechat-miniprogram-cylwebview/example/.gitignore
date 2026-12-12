@@ -2,4 +2,6 @@ node_modules/
 miniprogram/miniprogram_npm/
 # [EN] The libraries' checkouts at the commits pinned in ../package.json (scripts/cyl_install_components.js). [CN] 各依赖库按 ../package.json 中固定提交的检出。
 vendor/
+# [EN] The files of Example-Shared as JavaScript modules, written by scripts/cyl_install_components.js. [CN] 由 scripts/cyl_install_components.js 生成的 Example-Shared 文件的 JavaScript 模块。
+miniprogram/shared/
 project.private.config.json

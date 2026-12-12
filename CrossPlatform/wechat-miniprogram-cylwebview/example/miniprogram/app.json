@@ -1,11 +1,40 @@
 {
   "pages": [
-    "pages/address/index",
+    "pages/browser/index",
+    "pages/demos/index",
+    "pages/selfcheck/index",
+    "pages/events/index",
+    "pages/about/index",
     "pages/index/index",
     "pages/error/index"
   ],
   "window": {
     "navigationBarTitleText": "CYLWebViewController"
+  },
+  "tabBar": {
+    "custom": true,
+    "list": [
+      {
+        "pagePath": "pages/browser/index",
+        "text": "Browser"
+      },
+      {
+        "pagePath": "pages/demos/index",
+        "text": "Demos"
+      },
+      {
+        "pagePath": "pages/selfcheck/index",
+        "text": "Self-check"
+      },
+      {
+        "pagePath": "pages/events/index",
+        "text": "Events"
+      },
+      {
+        "pagePath": "pages/about/index",
+        "text": "About"
+      }
+    ]
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json"

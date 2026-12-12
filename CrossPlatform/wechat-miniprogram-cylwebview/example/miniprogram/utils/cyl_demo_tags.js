@@ -1,15 +1,18 @@
 /*
- * [EN] The data of the two tag lists of the address page, as the `configuration` of CollectionViewClassifyMenu's
- *      cyl-tag-list: one section, its items with the keys title, subtitle and image. The look is the library's default
+ * [EN] The data of the tag lists of the example's pages, as the `configuration` of CollectionViewClassifyMenu's
+ *      cyl-tag-list: sections, their items with the keys title, subtitle and image. The look is the library's default
  *      style with its default Liquid Glass (tags and section board) and nothing else (docs/instructions/examples.md,
  *      rule 18: a wrong look is fixed in the library). The two glass keys exist only in a configuration's `style`, so the
  *      lists are sectioned lists, not the flat `tags` of the same component. The History section has the library's
  *      clear button (section key `showsClearButton`, event `clearbuttontap`).
+ *      TODO: the gradient page of rule 2 (its colours come from the Mac session; none is invented) and the catalog's icons
+ *      (SF Symbol names; no library ships an image under those names, docs/Examples.md).
  *      Plain JavaScript: no wx call, no other library.
- * [CN] 地址页面两个标签列表的数据，格式为 CollectionViewClassifyMenu 的 cyl-tag-list 的 `configuration`：一个分组，
+ * [CN] 示例各页面标签列表的数据，格式为 CollectionViewClassifyMenu 的 cyl-tag-list 的 `configuration`：一个分组，
  *      条目含 title、subtitle、image。外观为库的默认样式加其默认液态玻璃（标签与分组底板），不设置其他任何值
  *      （docs/instructions/examples.md 规则 18：外观不对在库中修复）。这两个玻璃键只存在于 configuration 的 `style` 中，
- *      因此两个列表是分组列表，而不是同一组件的扁平 `tags`。History 分组带库的清空按钮（分组键 `showsClearButton`，事件 `clearbuttontap`）。纯 JavaScript：不调用 wx，不依赖其他库。
+ *      因此两个列表是分组列表，而不是同一组件的扁平 `tags`。History 分组带库的清空按钮（分组键 `showsClearButton`，事件 `clearbuttontap`）。
+ *      TODO：规则 2 的渐变页面（颜色由 Mac 会话提供，不自行设定）与目录图标（SF Symbol 名称；没有库提供这些名称的图片，见 docs/Examples.md）。纯 JavaScript：不调用 wx，不依赖其他库。
  */
 const CYL_CHECK_PASSED_IMAGE = '/assets/cyl_check_passed.svg'
 const CYL_CHECK_FAILED_IMAGE = '/assets/cyl_check_failed.svg'
@@ -24,6 +27,47 @@ function cylTagListConfiguration(title, items, more, section) {
     style: { backgroundStyle: 'liquidGlass', sectionBackgroundStyle: 'liquidGlass' },
     sections: [Object.assign({ title, items }, section)],
   }, more)
+}
+
+/**
+ * [EN] The configuration of a list with several sections ({title, items} and keys of behaviour); a section without
+ *      items is left out, and no section at all gives null (the page then shows no list). `more`: keys of behaviour of the list.
+ * [CN] 含多个分组（{title, items} 及行为键）的列表配置；没有条目的分组被省略，一个分组都没有时返回 null（页面此时不显示列表）。`more`：列表的行为键。
+ */
+function cylTagListSections(sections, more) {
+  const shown = sections.filter((section) => section.items && section.items.length)
+  if (!shown.length) return null
+  return Object.assign({
+    style: { backgroundStyle: 'liquidGlass', sectionBackgroundStyle: 'liquidGlass' },
+    sections: shown,
+  }, more)
+}
+
+/**
+ * [EN] Rule 2: the shared catalog as sections of tags. A tag keeps its subtitle (shown on a long press) and its page.
+ *      The catalog's icons are not passed on (TODO above).
+ * [CN] 规则 2：把共用目录变为标签分组。标签保留副标题（长按显示）与页面。目录的图标未传入（见上方 TODO）。
+ */
+function cylCatalogSections(catalog) {
+  return ((catalog && catalog.sections) || []).map((section) => ({
+    title: section.title,
+    items: (section.items || []).map((item) => ({ title: item.title, subtitle: item.subtitle, page: item.page })),
+  }))
+}
+
+/**
+ * [EN] The About tab's search: every tag of the catalog whose title contains the text, any case (Android: CYLExampleAboutFragment).
+ * [CN] About 页的搜索：目录中标题包含该文本（不区分大小写）的全部标签（Android：CYLExampleAboutFragment）。
+ */
+function cylCatalogMatches(catalog, text) {
+  const query = String(text || '').trim().toLowerCase()
+  const tags = cylCatalogSections(catalog).reduce((all, section) => all.concat(section.items), [])
+  return query ? tags.filter((tag) => String(tag.title).toLowerCase().includes(query)) : tags
+}
+
+/** [EN] One tag per event the cyl-web-view reported, in order; the detail is the subtitle. [CN] cyl-web-view 报告的每个事件一个标签，按顺序；detail 为副标题。 */
+function cylEventTags(events) {
+  return (events || []).map((event, index) => ({ title: (index + 1) + ' ' + event.name, subtitle: event.detail || event.name }))
 }
 
 /**
@@ -51,4 +95,4 @@ function cylHistoryTags(addresses) {
   return (addresses || []).map((address) => ({ title: String(address) }))
 }
 
-module.exports = { cylTagListConfiguration, cylReportTags, cylHistoryTags, CYL_CHECK_PASSED_IMAGE, CYL_CHECK_FAILED_IMAGE }
+module.exports = { cylTagListConfiguration, cylTagListSections, cylCatalogSections, cylCatalogMatches, cylEventTags, cylReportTags, cylHistoryTags, CYL_CHECK_PASSED_IMAGE, CYL_CHECK_FAILED_IMAGE }

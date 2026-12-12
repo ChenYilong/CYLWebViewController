@@ -1,0 +1,5 @@
+<!-- [EN] One CollectionViewClassifyMenu tag list: the tag that runs the self-check and, after the return, its results. The padding keeps it clear of the tab bar (layout only).
+     [CN] 一个 CollectionViewClassifyMenu 标签列表：运行自检的标签，以及返回后的自检结果。底部留白使其不被 TabBar 遮挡（仅布局）。 -->
+<view style="padding-bottom: calc(120px + env(safe-area-inset-bottom))">
+  <cyl-tag-list configuration="{{checkList}}" bind:tagtap="onCheckTap" />
+</view>

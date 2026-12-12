@@ -100,8 +100,8 @@ into events either: the fragment is part of the address until the page file has 
 
 7. **[EN]** The order of `bindmessage`, the `onUnload` of the page of the web-view and the `onShow` of the page before it
    when the user goes back. The example does not depend on it: the report goes to an object of the app, and the
-   address page reads it in `onShow` and also listens for a later arrival. **[CN]** 用户后退时 `bindmessage`、web-view 所在页面的 `onUnload`
-   与前一页面的 `onShow` 之间的先后顺序。示例不依赖该顺序：report 交给应用级对象，地址页面在 `onShow` 中读取，并监听之后才到达的情况。
+   Self-check page reads it when it loads and listens for a later arrival. **[CN]** 用户后退时 `bindmessage`、web-view 所在页面的 `onUnload`
+   与前一页面的 `onShow` 之间的先后顺序。示例不依赖该顺序：report 交给应用级对象，Self-check 页面在加载时读取，并监听之后才到达的情况。
 8. **[EN]** `binderror` fires for a page that cannot be loaded. Which field of its `detail` names the address is not
    known here (the example takes `url`, `fullUrl` or `src`, whichever is there, else the address it was given). What counts as a failure (an HTTP error status, a domain that is not a business domain)
    is WeChat's decision. **[CN]** 页面无法加载时触发 `binderror`。其 `detail` 中哪个字段是地址，这里无从确认（示例依次取 `url`、`fullUrl`、`src` 中存在的一个，都没有时使用传入的地址）。
@@ -186,7 +186,7 @@ fills its page, so on a Mini Program each part is where it can be:
 | Progress HUD / 进度 HUD | No / 不能 | Nowhere. A `web-view` reports no start and no progress, only `bindload` when the page is there; a HUD on another page would show nothing true. / 不提供。`web-view` 不报告开始与进度，只在页面就绪时触发 `bindload`；放在其他页面的 HUD 显示不了任何真实信息。 |
 | Error page / 错误页 | No / 不能 | `bind:error` (`binderror`) of `cyl-web-view`: the app replaces the page (`wx.redirectTo`) with a page that holds CYLTableViewPlaceHolder's `cyl-placeholder` and its Retry button. / `cyl-web-view` 的 `bind:error`（`binderror`）：应用用 `wx.redirectTo` 把页面替换为含 CYLTableViewPlaceHolder 的 `cyl-placeholder` 及其“重试”按钮的页面。 |
 | Pull to refresh / 下拉刷新 | No / 不能 | Not for the web page. The example has CYLTableViewPlaceHolder's `cyl-refresh` on the error page only: a pull retries. / 网页本身无法下拉刷新。示例只在错误页使用 CYLTableViewPlaceHolder 的 `cyl-refresh`：下拉即重试。 |
-| Check list / 检查列表 | No / 不能 | The address page, after the user came back: the `report` arrives through `bindmessage` when the page of the web-view is left (see "Limits"); CollectionViewClassifyMenu's `cyl-tag-list` shows it. / 用户返回后的地址页面：`report` 在离开 web-view 所在页面时经 `bindmessage` 到达（见“限制”），由 CollectionViewClassifyMenu 的 `cyl-tag-list` 显示。 |
+| Check list / 检查列表 | No / 不能 | The Self-check page (behind the plus button of the tab bar), after the user came back: the `report` arrives through `bindmessage` when the page of the web-view is left (see "Limits"); CollectionViewClassifyMenu's `cyl-tag-list` shows it. / 用户返回后的 Self-check 页面（TabBar 加号按钮之后）：`report` 在离开 web-view 所在页面时经 `bindmessage` 到达（见“限制”），由 CollectionViewClassifyMenu 的 `cyl-tag-list` 显示。 |
 | Page lifecycle / 页面生命周期 | Yes (code only) / 可以（仅代码） | CYLDeallocBlockExecutor's `withLifecycle` around `Page({...})`: the teardown blocks a page registered run in its `onUnload`. / 用 CYLDeallocBlockExecutor 的 `withLifecycle` 包装 `Page({...})`：页面注册的销毁回调在其 `onUnload` 中执行。 |
 
 ```json
@@ -237,45 +237,64 @@ and a script that makes a sparse, shallow checkout of each commit and copies the
 | `cylTableViewPlaceHolderCommit` | CYLTableViewPlaceHolder, `CrossPlatform/wechat-miniprogram-cylplaceholder/src` | `cyl-placeholder-miniprogram` | `cyl-placeholder`, `cyl-refresh` (the error page / 错误页); `cyl-search` names this folder |
 | `collectionViewClassifyMenuCommit` | CollectionViewClassifyMenu, `CrossPlatform/wechat-miniprogram/packages/cyl-tag-list-miniprogram/miniprogram_dist` | `cyl-tag-list-miniprogram` | `cyl-tag-list` (the history and the check list / 历史与检查列表); `cyl-search-bar` names this folder |
 | `cylDeallocBlockExecutorCommit` | CYLDeallocBlockExecutor, `MiniProgram` | `cyl-dealloc-block-executor-miniprogram` | `withLifecycle` (the example's pages / 示例页面) |
+| `cylTabBarControllerCommit` | CYLTabBarController, `CrossPlatform/wechat-miniprogram-cyltabbar/src` | `cyl-tab-bar-controller-miniprogram` | `cyl-tab-bar` (the example's root tab bar, in its `custom-tab-bar` / 示例的根 TabBar，位于其 `custom-tab-bar`); the example only / 仅示例使用 |
 
 ## Example / 示例
 
-`example/` is a Mini Program with three pages. `pages/address` (the first page): the address field, the history of
-addresses as a tag list, and, after the return from the next page, the self-check results as a tag list (one tag per
-check, the state in its image and in its subtitle, which a long press shows). `pages/index`: the `cyl-web-view` with the
-address it was given (the shared demo page, `Example-Shared/web/index.html`, by default) and the `demo` module (`echo`,
-`deviceInfo`, `sendEvent`, `report`). `pages/error`: shown in its place when the page cannot be loaded, with Retry.
+`example/` follows the example design of every platform ([docs/Examples.md](../../docs/Examples.md)): a root tab bar,
+CYLTabBarController's `cyl-tab-bar` in the Mini Program's `custom-tab-bar`, built from the shared configuration
+(`Example-Shared/Configurations/cyl_tabbar_configuration.json`): four tabs and the plus button with its own page. The
+shared files (that configuration, the catalog, the popular addresses) are copied into `miniprogram/shared/cyl_shared.js`
+by `example/scripts/cyl_install_components.js` (git-ignored; never kept by hand). A `web-view` fills its page, tab bar
+included, so no tab page holds one: the web view is always the next page.
+`pages/browser` (the first page, the Browser tab): the address field and one tag list with the recent addresses (with
+the list's clear button) and the popular ones. `pages/demos`: the shared catalog as a tag list; a tap opens the item's
+page, a long press shows its subtitle. `pages/selfcheck` (behind the plus button): a tag that opens the shared page and,
+after the return, the self-check results as tags (one tag per check, the state in its image and in its subtitle, which
+a long press shows). `pages/events`: what the `cyl-web-view` reported (`bridgeready`, `load`, `message`, `error`) as
+tags; the tab's badge counts the unread ones. `pages/about`: a `cyl-search-bar` that searches the catalog titles, above
+a tag list. `pages/index`: the `cyl-web-view` with the address it was given (the shared demo page,
+`Example-Shared/web/index.html`, by default) and the `demo` module (`echo`, `deviceInfo`, `sendEvent`, `report`).
+`pages/error`: shown in its place when the page cannot be loaded, with Retry.
+TODO: the tab bar's and the catalog's icons (the shared files name images no library ships), the gradient page, the
+second-level address page ([docs/Examples.md](../../docs/Examples.md), "Mini Program example design").
 It was not run: a `web-view` needs a real AppID and a business domain (see "Status"). To run it:
 
 1. Host `Example-Shared/web/index.html` with the three script tags above added before its own script, next to the two
    script files, on an HTTPS domain; add the domain to the business domains of your Mini Program.
 2. Put your AppID in `example/project.config.json` and the page's address in `CYL_DEMO_URL`
    (`example/miniprogram/utils/cyl_demo_url.js`).
-3. `cd example && npm run install-components` (it fetches the four libraries from GitHub at the pinned commits), then
+3. `cd example && npm run install-components` (it fetches the five libraries from GitHub at the pinned commits), then
    import `example/` in WeChat DevTools.
-4. On the first page press Go (or the search button): the page of the web-view opens. Share it from the "..." menu:
+4. Tap the plus button, then the tag "Run the self-check": the page of the web-view opens. Share it from the "..." menu:
    the queued calls run, and `call` and `event` should turn to PASS. `syncCall` is expected to FAIL (see Limits).
-5. Go back: the `report` arrives (it is also in the console), and the first page should show the check list, with a red
+5. Go back: the `report` arrives (it is also in the console), and the Self-check page should show the check list, with a red
    tag for `syncCall`. An address that cannot be loaded should show the error page instead; Retry opens it again.
 
-**[CN]** `example/` 是有三个页面的小程序。`pages/address`（首页）：地址栏、以标签列表显示的地址历史，以及从下一页返回后以标签列表显示的自检结果
-（每项检查一个标签，状态体现在图标与副标题上，长按显示副标题）。`pages/index`：`cyl-web-view`，显示传入的地址（默认是共用演示页面），并实现 `demo` 模块。
+**[CN]** `example/` 遵循各平台统一的示例设计（docs/Examples.md）：根 TabBar 是 CYLTabBarController 的 `cyl-tab-bar`（位于小程序的 `custom-tab-bar`），
+由共用配置（`Example-Shared/Configurations/cyl_tabbar_configuration.json`）构建：四个 Tab 与带独立页面的加号按钮。共用文件（该配置、目录、热门地址）由
+`example/scripts/cyl_install_components.js` 复制到 `miniprogram/shared/cyl_shared.js`（被 git 忽略，绝不手工维护）。`web-view` 铺满所在页面（包括 TabBar），
+因此任何 Tab 页面都不放置它：web view 始终在下一页。`pages/browser`（首页，Browser）：地址栏，以及一个含最近地址（带列表自带的清空按钮）与热门地址的标签列表。
+`pages/demos`：共用目录的标签列表，点击打开该项页面，长按显示副标题。`pages/selfcheck`（加号按钮之后）：一个打开共用页面的标签，以及返回后以标签显示的自检结果
+（每项检查一个标签，状态体现在图标与副标题上，长按显示副标题）。`pages/events`：`cyl-web-view` 报告的事件（`bridgeready`、`load`、`message`、`error`），该 Tab 的角标显示未读数。
+`pages/about`：用 `cyl-search-bar` 搜索目录标题，下方为标签列表。TODO：TabBar 与目录的图标（共用文件中的图片名没有任何库提供）、渐变页面、二级地址页面
+（见 docs/Examples.md “Mini Program example design”）。`pages/index`：`cyl-web-view`，显示传入的地址（默认是共用演示页面），并实现 `demo` 模块。
 `pages/error`：页面无法加载时取代它，带“重试”。未运行过：`web-view` 需要真实的 AppID 与业务域名（见“状态”）。运行方法：1. 把
 `Example-Shared/web/index.html`（在其脚本之前加入上面三个 script 标签）与两个脚本文件一起托管在 HTTPS 域名下，并把该域名加入小程序的业务域名；
-2. 在 `example/project.config.json` 中填入你的 AppID，在 `CYL_DEMO_URL` 中填入页面地址；3. `cd example && npm run install-components`（会从 GitHub 按固定提交获取四个库），
-再用微信开发者工具导入 `example/`；4. 在首页按“前往”（或搜索按钮）打开 web-view 所在页面，从“...”菜单分享：排队的调用被执行，`call` 与 `event` 应变为 PASS；
-`syncCall` 预期为 FAIL（见“限制”）；5. 后退：`report` 到达（console 中也有），首页应显示检查列表，其中 `syncCall` 为红色标签。
+2. 在 `example/project.config.json` 中填入你的 AppID，在 `CYL_DEMO_URL` 中填入页面地址；3. `cd example && npm run install-components`（会从 GitHub 按固定提交获取五个库），
+再用微信开发者工具导入 `example/`；4. 点击加号按钮，再点击标签“Run the self-check”打开 web-view 所在页面，从“...”菜单分享：排队的调用被执行，`call` 与 `event` 应变为 PASS；
+`syncCall` 预期为 FAIL（见“限制”）；5. 后退：`report` 到达（console 中也有），Self-check 页应显示检查列表，其中 `syncCall` 为红色标签。
 无法加载的地址应显示错误页；点击“重试”会再次打开。
 
 ## Tests / 测试
 
 `npm test` (Node 18+, no dependencies). `test/cyl_end_to_end.test.js` reads the synced bridge script from
-`Example-Android/`, so it runs inside this repository. Four tests of `test/cyl_example_pages.test.js` need the libraries
-in `example/miniprogram/miniprogram_npm` (`npm run install-components` in `example/`) and are skipped without them: they
-check that every component path and `require` the pages reach resolves, and run the three pages with `Page()` and `wx`
+`Example-Android/`, so it runs inside this repository. Nine tests of `test/cyl_example_pages.test.js` need the libraries
+in `example/miniprogram/miniprogram_npm` and the copy of the shared files (`npm run install-components` in `example/`) and are skipped without them: they
+check that every component path and `require` the pages and the custom tab bar reach resolves, and run the pages and the custom tab bar with `Page()`, `Component()` and `wx`
 replaced by stubs and the libraries' real JavaScript. No test renders a template or creates a component of a library.
 
 **[CN]** `npm test`（Node 18+，无依赖）。`test/cyl_end_to_end.test.js` 读取 `Example-Android/` 中同步的桥接脚本，因此需在本仓库内运行。
-`test/cyl_example_pages.test.js` 中有四个测试需要 `example/miniprogram/miniprogram_npm` 中已安装各库（在 `example/` 中执行 `npm run install-components`），
-未安装时跳过：它们检查页面所涉及的全部组件路径与 `require` 均可解析，并以桩替换 `Page()` 与 `wx`、使用各库真实的 JavaScript 运行三个页面。
+`test/cyl_example_pages.test.js` 中有九个测试需要 `example/miniprogram/miniprogram_npm` 中已安装各库以及共用文件的副本（在 `example/` 中执行 `npm run install-components`），
+未安装时跳过：它们检查页面与自定义 TabBar 所涉及的全部组件路径与 `require` 均可解析，并以桩替换 `Page()`、`Component()` 与 `wx`、使用各库真实的 JavaScript 运行各页面与自定义 TabBar。
 没有任何测试渲染模板或创建各库的组件。
