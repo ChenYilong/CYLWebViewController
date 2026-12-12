@@ -102,6 +102,17 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   names. The `spm` and `demo` jobs passed at `51b9a08`. TODO (−10): a green `spm` / `demo` run at the branch head.
   Kept on purpose (decision 7): the alias `window.KKJSBridge` and the event `KKJSBridgeReady`; the owner can ask to
   remove them, which breaks pages written for the upstream library.
+- [ ] Task 9 (score 80, added 2026-12-12). Owner prompt (verbatim): "Continue processing the review information in all
+  pending pull requests, fix the code, complete the reviews, and respond to comments." [CN] 继续处理所有待处理 PR
+  中的评审信息，修复代码，完成评审并回复评论。Rubric: 100 = every open review thread of PR 1 and PR 2 has an answer,
+  the code fixes are on this branch with tests, PR 3 has a review of its new commits, and the macOS `spm`, `unit-tests`
+  and `demo` jobs pass at the branch head; 60 = the fixes are pushed and every thread is answered. Done: fixes in
+  `301012a` and `f3d536a`, the issue 75 test waits for the asynchronous cookie answer in `662257a`; 119 replies on
+  PR 1 (fixed / partly / open / owner), 50 on PR 2, a COMMENT review on PR 3 (IPv6 origin rules, the cookie getter's
+  child-domain and frame checks, `max-age` deletion of dot domains, the test helper's expectations). TODO (−20): a
+  green macOS run at the branch head (it was queued); the 20 PR 1 threads answered "open" (shared URL session,
+  localised panel titles, `sendBeacon` before `pagehide`, test isolation); owner decisions: revoke the Qiniu keys,
+  `BinaryCookieReader.py`, the task 5 Android record, the `"*"` origin default.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
