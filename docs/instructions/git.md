@@ -57,7 +57,7 @@ by tag and kept under 200 lines: see [instructions.md](instructions.md)).
 - **Every commit message carries the author line** `By  @ChenYilong <luohanchenyilong@163.com>` (exactly as written,
   two spaces after `By`) on its own line in the body, after the description and before any trailers such as
   `Claude-Session:` or `Co-authored-by:`. A commit without it is incomplete: amend it before pushing.
-- Commit messages are in English, Conventional Commits as configured for commitizen in `package.json`
+- Commit messages are in English, Conventional Commits in the Commitizen format
   (`feat: ✨ …`, `fix: 🐛 …`, `docs: 📝 …`).
 - Follow the Commitizen defaults: emojis are enabled and the format is
   `{type}{scope}: {emoji}{subject}`. Scope is optional and there are no

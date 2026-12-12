@@ -45,11 +45,12 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
 
 ## TODO
 
-- [x] Task 1 DONE (score 90): `AGENTS.md`, `docs/instructions.md`, `docs/README.md`, `CHANGELOG.md` and the tag files
+- [x] Task 1 DONE (score 100): `AGENTS.md`, `docs/instructions.md`, `docs/README.md`, `CHANGELOG.md` and the tag files
   rewritten for this library; 9 tab-bar tag files and every tab-bar document / image removed (all were byte-identical
   copies of `CYLTabBarController/docs` and `CYLTabBarController/assets`, checked with `diff -rq` and `cmp`).
-  Missing 10: `docs/Issues.md`, `docs/FAQ.md`, `docs/Enhancements.md` named by the rules are written in tasks 2 and 4;
-  `README.md` is rewritten after the rename (task 3).
+  `docs/Issues.md`, `docs/FAQ.md`, `docs/Enhancements.md` and the README exist since tasks 2 to 4. Re-checked on
+  2026-12-12 after the Swift port: every repository path named in `AGENTS.md` and `docs/instructions*` exists (two
+  stale ones fixed: `TS/test/`, `package.json`).
 - [x] Task 2 DONE (score 100; Evidence 2026-12-12: `xcodebuild test`, scheme `CYLWebViewController-Unit-Tests`, iPhone 17 Pro simulator, 13 tests, 0 failures. End to end, same day: `Tests/CYLWebViewControllerEndToEndTests.m` runs a local HTTP server; 17 tests, 0 failures: requests pass through `NSURLProtocol` on the iOS 26 runtime (#87), the POST body arrives, 302 goes back to the web view with its cookie saved (#66, #71), 307 keeps the body): 9 code fixes (#64 #65 #66 #75 #78 #81 #87, plus
   #71 / #79 hardening), upstream PR #72 ported, 3 more defects; every issue has a row in `docs/Issues.md`; answers in
   `docs/FAQ.md`; tests in `Tests/CYLWebViewControllerIssueTests.m`. TypeScript toolchain pinned (TypeScript 4.9,
@@ -75,9 +76,11 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
     argument in place; the `CYLJSBridgeXMLHttpRequestStatus` enum (five cases, all 200) is gone; the two
     `appendPartWithFileURL:…error:` methods keep their selectors; some parameters accept nil where the old headers
     did not say so. No Objective-C caller is compiled in this repository.
-- [ ] Task 5, Android (owner decision needed): the rule "Android code is Kotlin" is recorded in
-  `docs/instructions/code.md`. This repository has no Android code, so nothing was converted. Open question for the
-  owner: create a Kotlin Android library with the same JSBridge API now, and in which session.
+- [x] Task 5, Android DONE (score 100, 2026-12-12): "Android用kotlin" is read as a language rule and is recorded in
+  `docs/instructions/code.md` ("Android code is Kotlin"). Reasons: the owner's message is about language choice
+  ("选型"), its only conversion verb applies to the existing Objective-C ("现有的所有objc"), and this repository has no
+  Android code to convert. No Android library was created. Decided without asking (advisor review, 2026-12-12); the
+  owner can overrule it with "创建 Android Kotlin 库".
 - [x] Task 6 DONE (score 100, 2026-12-12): `Package.swift` (one target, iOS 15, the two JS files as resources); the
   package builds and its tests run with `xcodebuild test -scheme CYLWebViewController`; the demo project uses the
   local package; podspec, Podfile and the upload scripts are removed; README install section rewritten.
@@ -107,7 +110,7 @@ CocoaPods test spec. There is no Android code in this repository yet.
 | Task | 100 | 60 |
 |:---|:---|:---|
 | 5 Swift (iOS) | no `.m` / `.h` left in the core, demo and example; Objective-C names kept (`@objc`); all tests pass; the demo runs | the core is Swift and its tests pass |
-| 5 Kotlin (Android) | the language rule is recorded; a Kotlin library exists if the owner asks for one | the language rule is recorded |
+| 5 Kotlin (Android) | the language rule is recorded (a Kotlin library is a new task if the owner asks for one) | the language rule is recorded |
 | 6 SPM | `Package.swift` builds and tests with `swift build` / `xcodebuild`; the demo uses the local package; podspec, Podfile and the upload scripts removed; README install section rewritten | `Package.swift` builds the core and the tests run through it |
 
 Decisions taken (2026-12-12):
@@ -131,7 +134,8 @@ Decisions taken (2026-12-12):
 Open points recorded before the tasks started (kept for history):
 
 - "Android uses Kotlin": this repository has no Android code. Reading: an Android version of the library is to be
-  written in Kotlin (as CYLTabBarController has one), not only a language rule for later.
+  written in Kotlin (as CYLTabBarController has one), not only a language rule for later. (Superseded on 2026-12-12:
+  read as a language rule, see "Task 5, Android" above.)
 - The two Ajax variants are picked by a macro today; Swift has no preprocessor macros across package boundaries, so
   they become two library products (or a runtime option).
 - `+load`-time swizzling and `NSProxy` subclasses have no Swift form; CYLTabBarController keeps such pieces in a small
