@@ -154,6 +154,10 @@ final class CYLWebViewControllerNoteReviewTests: XCTestCase {
     ///      is gone when the web view is taken again.
     /// [CN] Q&A 笔记中的列表复用问题：再次取出 WebView 时，上一个使用者留下的内容（页面、历史、sessionStorage、engine）已清除。
     func testAWebViewTakenAgainFromThePoolIsClean() throws {
+        // [EN] A web view that has shown a page is reused only with the private API allowed (see the test below).
+        // [CN] 展示过页面的 WebView 只有在允许私有 API 时才会被复用（见下一个测试）。
+        WKWebView.cylAllowsPrivateWebKitAPI = true
+        defer { WKWebView.cylAllowsPrivateWebKitAPI = false }
         let pool = CYLWebViewPool.sharedInstance()
         pool.clearAllReusableWebViews()
         defer { pool.clearAllReusableWebViews() }

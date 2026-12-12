@@ -280,16 +280,11 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             // [CN] 实际请求代理外部网络库处理
             dataTask = manager.dataTask(with: request as URLRequest, callbackDelegate: self)
         } else {
-            let sessionConfiguration = URLSessionConfiguration.default
-            // [EN] A weak proxy prevents a memory leak; it is not declared as a URLSessionDelegate, hence the bit
-            // [EN] cast (the Objective-C code used a plain pointer cast).
-            // [CN] 防止内存泄露；弱代理没有声明遵守 URLSessionDelegate，因此按位转换（Objective-C 中是指针强转）。
-            let proxy = CYLJSBridgeWeakProxy(target: self)
-            let session = URLSession(configuration: sessionConfiguration, delegate: unsafeBitCast(proxy, to: URLSessionDelegate.self), delegateQueue: nil)
-            dataTask = session.dataTask(with: request as URLRequest)
-            // [EN] One session per request: invalidate it once its task ends, or the session and its delegate leak.
-            // [CN] 每个请求一个 session，任务结束后必须失效，否则 session 与其代理永远不会释放。
-            session.finishTasksAndInvalidate()
+            // [EN] The shared session of the library, so the limit of connections per host holds for all requests
+            //      (see `CYLJSBridgeAjaxSessionRouter`; before: one session per request, without a limit).
+            // [CN] 使用库内共享的 session，单主机连接数上限因此对全部请求生效（见 `CYLJSBridgeAjaxSessionRouter`；
+            //      此前每个请求一个 session，没有上限）。
+            dataTask = CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: request as URLRequest, for: self)
         }
 
         dataTask?.resume()
@@ -723,3 +718,5 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window._CYLJSBridgeXHR.setProperties", withJson: json, in: webView, completionHandler: nil)
     }
 }
+
+extension CYLJSBridgeXMLHttpRequest: CYLJSBridgeAjaxSessionTarget {}

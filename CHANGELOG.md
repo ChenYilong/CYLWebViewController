@@ -2,6 +2,49 @@
 
 ## Unreleased
 
+- **[EN]** iOS, third pass over the notes (task 21, 2026-12-13; every row below has a test in
+  `CYLWebViewControllerSecondPassTests` or `CYLWebViewControllerAjaxHookSwitchTests`).
+  - Breaking, private API: `_removeAllItems`, `_clear` (back list) and `_userAgent` are now only called with
+    `WKWebView.cylAllowsPrivateWebKitAPI = true` (default false). With the default the pool hands out only the web
+    views it made ahead; a web view that has shown a page is not reused. `cylConfigCustomUA(.append)` reads the user
+    agent with JavaScript and registers a moment later (new variant with `completion`); when the system value cannot
+    be read nothing is registered (it was " <custom>").
+  - New: a page can turn the hook of its web view off and on (`window.CYLJSBridgeConfig.enableAjaxHook(0 / 1)`
+    reaches `CYLJSBridgeConfig.pageRequestedAjaxHook`); page white list / black list
+    (`ajaxHookIncludedPageRules`, `ajaxHookExcludedPageRules`, `cookieHookExcludedPageRules`,
+    `isAjaxHookActive`, `applyPageRules(forPageURL:)`); reporting (`ajaxHookEventHandler`,
+    `ajaxHookBodySizeReportThreshold`); `syncsCookiesForInterceptedRequests`; `maximumConnectionsPerHost`;
+    `CYLWebViewPreloader` (HTTP cache preload, off-screen prerender); `CYLWebView.mediaCapturePermissionHandler`;
+    `CYLWebViewCookieManager.cookieCopyTimeout`; `CYLWebViewPool.isWaitingInPool`, `waitingWebViewCount(with:)`.
+  - Fixed: a CORS preflight took the cached body of the POST that followed it (the POST then went out empty); forty
+    requests of a page opened forty connections (one session per request; now one shared session, six per host);
+    a synchronous body over 512 KB went through `prompt` and its callback came late (now sent in parts);
+    `cylInvalid` was never set, so the pool handed out web views without a web content process; a cookie set inside
+    an iframe got the top page's host and path; a copy between the cookie stores never completed when WebKit did not
+    answer; the multipart body stream hopped to the main thread with `main.sync` (deadlock when the main thread
+    waited for the reader); `CYLJSBridgeSafeDictionary` handed its own enumerator out of its queue; an engine
+    released on a background thread touched WebKit there; `ajaxDelegateManager` was an unguarded global;
+    `reloadAllReusableWebViews` called the web views while it held the pool's lock.
+- **[CN]** iOS，笔记第三轮复核（任务 21，2026-12-13；以下每一项在 `CYLWebViewControllerSecondPassTests` 或
+  `CYLWebViewControllerAjaxHookSwitchTests` 中都有测试）。
+  - 破坏性变更，私有 API：`_removeAllItems`、`_clear`（返回列表）与 `_userAgent` 现在只在
+    `WKWebView.cylAllowsPrivateWebKitAPI = true` 时调用（默认 false）。默认情况下复用池只发放提前创建的 WebView，
+    展示过页面的 WebView 不再复用。`cylConfigCustomUA(.append)` 改用 JavaScript 读取 user agent，稍后完成注册
+    （新增带 `completion` 的方法）；读不到系统值时不注册任何内容（此前会注册 " <自定义>"）。
+  - 新增：页面可以关闭并重新开启所在 WebView 的 hook（`window.CYLJSBridgeConfig.enableAjaxHook(0 / 1)` 会到达
+    `CYLJSBridgeConfig.pageRequestedAjaxHook`）；页面白名单 / 黑名单（`ajaxHookIncludedPageRules`、
+    `ajaxHookExcludedPageRules`、`cookieHookExcludedPageRules`、`isAjaxHookActive`、`applyPageRules(forPageURL:)`）；
+    上报（`ajaxHookEventHandler`、`ajaxHookBodySizeReportThreshold`）；`syncsCookiesForInterceptedRequests`；
+    `maximumConnectionsPerHost`；`CYLWebViewPreloader`（HTTP 缓存预加载、离屏预渲染）；
+    `CYLWebView.mediaCapturePermissionHandler`；`CYLWebViewCookieManager.cookieCopyTimeout`；
+    `CYLWebViewPool.isWaitingInPool`、`waitingWebViewCount(with:)`。
+  - 修复：CORS 预检取走了随后 POST 的缓存 body（POST 因此不带 body）；一个页面的四十个请求会打开四十个连接
+    （每个请求一个 session；现为一个共享 session，单主机六个）；超过 512 KB 的同步请求 body 走 `prompt`，回调变晚
+    （现改为分段传递）；`cylInvalid` 从未被设置，复用池会发放没有 WebContent 进程的 WebView；iframe 内设置的 cookie
+    使用了顶层页面的主机与 path；WebKit 不应答时 cookie 存储之间的复制永远不会完成；multipart body 流用 `main.sync`
+    切到主线程（主线程等待读取线程时死锁）；`CYLJSBridgeSafeDictionary` 把自身的枚举器交到队列之外；在后台线程释放的
+    engine 在该线程访问 WebKit；`ajaxDelegateManager` 是无保护的全局变量；`reloadAllReusableWebViews` 在持有复用池锁时
+    调用 WebView。
 - **[EN]** Android, native `ajax` module (pull request 4 review). Breaking for pages that call another origin through
   it: such a request carries cookies only with `withCredentials`, and its answer needs `Access-Control-Allow-Origin`
   (as in a browser); `Authorization` is dropped on a cross-origin redirect. Also: `responseType` `arraybuffer` /

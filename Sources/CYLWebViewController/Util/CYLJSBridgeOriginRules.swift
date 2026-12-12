@@ -24,6 +24,27 @@ enum CYLJSBridgeOriginRules {
         return rules.contains { matchesRule($0, scheme: scheme, host: host, port: effectivePort) }
     }
 
+    /// [EN] True when the host of one rule matches `host` (a cookie domain, with or without a leading dot); scheme
+    ///      and port are not compared. "*" and a scheme alone match nothing here.
+    /// [CN] 任一规则的主机部分匹配 `host`（cookie 的 domain，可带前导点）时为 true；不比较协议与端口。
+    ///      "*" 与只有协议的规则在这里不匹配任何主机。
+    static func hostMatches(_ rules: [String], host: String) -> Bool {
+        var host = host.lowercased()
+        if host.hasPrefix(".") {
+            host.removeFirst()
+        }
+        return rules.contains { rule in
+            guard let pattern = parse(rule), !pattern.host.isEmpty else {
+                return false
+            }
+            if pattern.host.hasPrefix("*.") {
+                let suffix = String(pattern.host.dropFirst(1))
+                return host.hasSuffix(suffix) && host.count > suffix.count
+            }
+            return pattern.host == host
+        }
+    }
+
     private static func matchesRule(_ rule: String, scheme: String, host: String, port: Int) -> Bool {
         guard let pattern = parse(rule), pattern.scheme == scheme else {
             return false

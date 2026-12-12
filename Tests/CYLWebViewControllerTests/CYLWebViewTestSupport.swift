@@ -159,7 +159,7 @@ final class CYLSpyURLProtocol: URLProtocol {
     }
 }
 
-/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /dir/page, /echo, /tall, /landing, /r302, /r307, /r307c, /setc, /delc, /emptyc, /cookies, /syncpage, /app, /idp/login, /app/ticket, /app/home, /idp/login/check, /slow, /json.
+/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /dir/page, /echo, /tall, /landing, /r302, /r307, /r307c, /setc, /delc, /emptyc, /cookies, /syncpage, /app, /idp/login, /app/ticket, /app/home, /idp/login/check, /slow, /json, /hold, /poster, /cookieframe, /cached.js, /nocache.js, /usecached, /prefetch. A request with an `Origin` header gets the CORS headers; OPTIONS is answered as a preflight.
 /// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/dir/page、/echo、/tall、/landing、/r302、/r307、/r307c、/setc、/delc、/emptyc、/cookies、/syncpage、/app、/idp/login、/app/ticket、/app/home、/idp/login/check、/slow、/json。
 final class CYLLocalHTTPServer {
     private(set) var port: UInt16 = 0
@@ -170,6 +170,15 @@ final class CYLLocalHTTPServer {
     private let lock = NSLock()
     private var recorded: [String] = []
     private var recordedHeads: [String] = []
+    private var active = 0
+    private var peak = 0
+
+    /// [EN] The most requests that were being served at one moment. [CN] 同一时刻正在处理的请求数的最大值。
+    var peakConcurrentRequests: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return peak
+    }
 
     /// [EN] The request line and headers of every request, as sent. [CN] 每个请求的请求行与请求头，原样记录。
     var heads: [String] {
@@ -281,12 +290,71 @@ final class CYLLocalHTTPServer {
         lock.lock()
         recorded.append("\(method) \(path)|\(body)")
         recordedHeads.append(head)
+        active += 1
+        peak = max(peak, active)
         lock.unlock()
+        defer {
+            lock.lock()
+            active -= 1
+            lock.unlock()
+        }
 
         var status = "200 OK"
         var extraHeaders = ""
         var responseBody = ""
+        var cacheControl = "no-store"
+        func header(_ name: String) -> String? {
+            for line in head.components(separatedBy: "\r\n") where line.lowercased().hasPrefix(name.lowercased() + ":") {
+                return line.dropFirst(name.count + 1).trimmingCharacters(in: .whitespaces)
+            }
+            return nil
+        }
+        // [EN] CORS: the other origin of the tests is the same server under the name `localhost`.
+        // [CN] CORS：测试中的另一个来源是同一服务的 `localhost` 名称。
+        if let origin = header("Origin") {
+            extraHeaders += "Access-Control-Allow-Origin: \(origin)\r\nAccess-Control-Allow-Credentials: true\r\n"
+        }
+        if method == "OPTIONS", header("Access-Control-Request-Method") != nil {
+            extraHeaders += "Access-Control-Allow-Methods: GET, POST, PUT, DELETE\r\n"
+                + "Access-Control-Allow-Headers: \(header("Access-Control-Request-Headers") ?? "*")\r\nAccess-Control-Max-Age: 0\r\n"
+            sendResponse(client, status: "204 No Content", cacheControl: cacheControl, extraHeaders: extraHeaders, body: "")
+            return
+        }
         switch path {
+        case "/hold":
+            // [EN] Answers after half a second, so parallel requests overlap. [CN] 半秒后应答，使并行请求互相重叠。
+            Thread.sleep(forTimeInterval: 0.5)
+            responseBody = "held"
+        case "/cached.js":
+            cacheControl = "public, max-age=3600"
+            extraHeaders += "Content-Type-Override: js\r\n"
+            responseBody = "window.cylCached = (window.cylCached || 0) + 1;"
+        case "/nocache.js":
+            // [EN] `no-cache`: stored, but checked with the server before every use. [CN] `no-cache`：可存储，但每次使用前都要向服务端校验。
+            cacheControl = "no-cache"
+            extraHeaders += "ETag: \"v1\"\r\n"
+            if header("If-None-Match") != nil {
+                sendResponse(client, status: "304 Not Modified", cacheControl: cacheControl, extraHeaders: extraHeaders, body: "")
+                return
+            }
+            responseBody = "window.cylNoCache = (window.cylNoCache || 0) + 1;"
+        case "/poster":
+            // [EN] A page for an iframe: it posts to the 127.0.0.1 origin and tells its parent the answer.
+            // [CN] 用于 iframe 的页面：向 127.0.0.1 来源发送 POST，并把应答告诉父页面。
+            responseBody = """
+            <html><body><script>
+            var x = new XMLHttpRequest(); x.open('POST', 'http://127.0.0.1:\(port)/echo', true);
+            x.onloadend = function () { parent.postMessage(x.status + ':' + x.responseText, '*'); };
+            x.send('a=frame');
+            </script>poster</body></html>
+            """
+        case "/cookieframe":
+            // [EN] A page for an iframe: it sets a cookie without a domain and a path. [CN] 用于 iframe 的页面：设置不带 domain 与 path 的 cookie。
+            responseBody = "<html><body><script>document.cookie = 'cylFrame=1'; parent.postMessage('set', '*');</script>frame</body></html>"
+        case "/usecached":
+            responseBody = "<html><head><script src='/cached.js'></script><script src='/nocache.js'></script></head><body>use</body></html>"
+        case "/prefetch":
+            responseBody = "<html><head><link rel='prefetch' href='/cached.js'><link rel='preload' as='script' href='/nocache.js'></head><body>prefetch</body></html>"
         case "/page", "/dir/page":
             responseBody = "<html><head><title>page</title></head><body>page</body></html>"
         case "/echo":
@@ -373,8 +441,13 @@ final class CYLLocalHTTPServer {
         default:
             status = "404 Not Found"
         }
-        let bodyData = Data(responseBody.utf8)
-        var response = Data("HTTP/1.1 \(status)\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(bodyData.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\(extraHeaders)\r\n".utf8)
+        sendResponse(client, status: status, cacheControl: cacheControl, extraHeaders: extraHeaders, body: responseBody)
+    }
+
+    private func sendResponse(_ client: Int32, status: String, cacheControl: String, extraHeaders: String, body: String) {
+        let bodyData = Data(body.utf8)
+        let contentType = extraHeaders.contains("Content-Type-Override: js") ? "application/javascript" : "text/html; charset=utf-8"
+        var response = Data("HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nCache-Control: \(cacheControl)\r\nConnection: close\r\n\(extraHeaders)\r\n".utf8)
         response.append(bodyData)
         response.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
             var sent = 0

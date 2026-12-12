@@ -59,6 +59,10 @@ test('the script installs both globals and tells the page and native that it is 
   assert.strictEqual(p.window.CYLJSBridge, p.window.CYLJSBridge, 'window.CYLJSBridge is the alias');
   assert.ok(p.events.includes('CYLJSBridgeReady'), 'CYLJSBridgeReady event');
   assert.deepStrictEqual(p.sent[0], { module: 'cookie', method: 'bridgeReady', data: {}, callbackId: null });
+  // [EN] The tail turns the Ajax hook off in the page itself: nothing is sent to a native side that has no module "ajax".
+  // [CN] 收尾脚本直接在页面内关闭 Ajax hook：不会向没有 "ajax" 模块的原生端发送任何消息。
+  assert.ok(!p.sent.some((m) => m.method === 'setAjaxHookEnabled'), 'no setAjaxHookEnabled message at load');
+  assert.strictEqual(p.window.CYLJSBridgeConfig.ajaxHook, false);
 });
 
 test('call: the message format, and the callback answered through _handleMessageFromNative', () => {

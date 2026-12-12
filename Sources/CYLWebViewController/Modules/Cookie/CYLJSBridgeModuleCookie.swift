@@ -134,16 +134,19 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
         // [EN] `document.cookie = 'a=1'` has no domain: the cookie belongs to the page's own address (`originURL`). With
         //      no path it gets the directory of the page (RFC 6265 5.1.4), as WebKit does for its own copy: with "/"
         //      the app held a second cookie of the same name once the web view's store was copied. The address is
-        //      read on the main thread; it is the address of the top page, also for a cookie set inside an iframe.
+        //      read on the main thread. A cookie set inside an iframe belongs to the address of that iframe, which the
+        //      engine adds to the message (before, the address of the top page was used).
         //      A cookie set from JavaScript is never HttpOnly (RFC 6265 5.3), so that attribute is ignored.
         // [CN] `document.cookie = 'a=1'` 没有 domain：该 cookie 属于页面自身的地址（`originURL`）。未指定 path 时取页面
         //      所在目录（RFC 6265 5.1.4），与 WebKit 对自己那份 cookie 的处理一致：若取 "/"，复制 WebView 的存储后
-        //      App 中会出现同名的第二个 cookie。地址在主线程读取；它是顶层页面的地址，iframe 内设置的 cookie 也是如此。
+        //      App 中会出现同名的第二个 cookie。地址在主线程读取。iframe 内设置的 cookie 属于该 iframe 的地址，
+        //      由 engine 写入消息（此前使用的是顶层页面的地址）。
         //      由 JavaScript 设置的 cookie 不可能是 HttpOnly（RFC 6265 5.3），因此忽略该属性。
         let parsed = properties
+        let frameURL = (params?[CYLJSBridgeEngine.frameURLKey] as? String).flatMap { URL(string: $0) }
         DispatchQueue.main.async { [weak engine] in
             var properties = parsed
-            let pageURL = engine?.webView?.url
+            let pageURL = frameURL ?? engine?.webView?.url
             if properties[.domain] == nil {
                 guard let pageURL = pageURL else {
                     return

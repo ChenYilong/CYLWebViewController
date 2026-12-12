@@ -42,7 +42,11 @@ public class CYLJSBridgeSafeDictionary: NSMutableDictionary {
     }
 
     public override func keyEnumerator() -> NSEnumerator {
-        return readWriteQuene.sync { storage.keyEnumerator() }
+        // [EN] An enumerator of a copy of the keys: the enumerator of `storage` itself would be read outside the
+        //      queue while a barrier write changes the dictionary ("mutated while being enumerated").
+        // [CN] 返回键的副本的枚举器：`storage` 自身的枚举器会在队列之外被读取，而 barrier 写入同时在修改字典
+        //      （“mutated while being enumerated”）。
+        return readWriteQuene.sync { (storage.allKeys as NSArray).objectEnumerator() }
     }
 
     public override func setObject(_ anObject: Any, forKey aKey: NSCopying) {

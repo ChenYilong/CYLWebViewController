@@ -186,6 +186,10 @@ export class _CYLJSBridgeXHR {
 	public static readonly bodyCacheAnswer: string = "CYLJSBridgeBodyCached";
 	// [EN] Longer bodies (after encoding) go through `prompt`. [CN] 更长的 body（编码后）走 `prompt`。
 	public static maximumSyncBodyHeaderLength: number = 512 * 1024;
+	// [EN] A longer body is handed over in several carrier requests, at most this many (64 x 512 KB).
+	// [CN] 更长的 body 分多个载体请求传递，最多这么多个（64 x 512 KB）。
+	public static readonly bodyCachePartHeader: string = "CYLJSBridge-Body-Part";
+	public static maximumSyncBodyParts: number = 64;
 
 	/**
 	 * [EN] Hands the body of a synchronous request to native code in a header of a second synchronous request, which
@@ -204,14 +208,25 @@ export class _CYLJSBridgeXHR {
 				return false;
 			}
 			let payload: string = encodeURIComponent(JSON.stringify(request));
-			if (payload.length > _CYLJSBridgeXHR.maximumSyncBodyHeaderLength) {
+			let size: number = _CYLJSBridgeXHR.maximumSyncBodyHeaderLength;
+			let count: number = Math.ceil(payload.length / size) || 1;
+			if (count > _CYLJSBridgeXHR.maximumSyncBodyParts) {
 				return false;
 			}
-			let carrier: XMLHttpRequest = new XMLHttpRequest();
-			_CYLJSBridgeXHR.originOpen.call(carrier, "GET", document.location.protocol + "//" + document.location.host + _CYLJSBridgeXHR.bodyCachePath, false);
-			carrier.setRequestHeader(_CYLJSBridgeXHR.bodyCacheHeader, payload);
-			_CYLJSBridgeXHR.originSend.call(carrier);
-			return carrier.status === 200 && carrier.responseText === _CYLJSBridgeXHR.bodyCacheAnswer;
+			let url: string = document.location.protocol + "//" + document.location.host + _CYLJSBridgeXHR.bodyCachePath;
+			for (let index = 0; index < count; index++) {
+				let carrier: XMLHttpRequest = new XMLHttpRequest();
+				_CYLJSBridgeXHR.originOpen.call(carrier, "GET", url, false);
+				carrier.setRequestHeader(_CYLJSBridgeXHR.bodyCacheHeader, payload.substr(index * size, size));
+				if (count > 1) {
+					carrier.setRequestHeader(_CYLJSBridgeXHR.bodyCachePartHeader, request.requestId + ":" + index + ":" + count);
+				}
+				_CYLJSBridgeXHR.originSend.call(carrier);
+				if (!(carrier.status === 200 && carrier.responseText === _CYLJSBridgeXHR.bodyCacheAnswer)) {
+					return false;
+				}
+			}
+			return true;
 		} catch (e) {
 			return false;
 		}

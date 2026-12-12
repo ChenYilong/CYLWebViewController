@@ -126,12 +126,36 @@ extension WKWebView: CYLWebViewReusableProtocol {
 
     // MARK: - clear backForwardList
 
+    /// [EN] Whether the library may call WebKit selectors that are not public (`_removeAllItems` and `_clear` of the
+    /// [EN] back list, `_userAgent` of the web view). Default false. While it is false the pool does not hand out a
+    /// [EN] web view that has shown a page (its back list cannot be emptied with public API): it only keeps the web
+    /// [EN] views it made ahead, and `cylConfigCustomUA` reads the user agent with JavaScript.
+    /// [CN] 是否允许本库调用 WebKit 的非公开 selector（返回列表的 `_removeAllItems` 与 `_clear`、WebView 的 `_userAgent`）。
+    /// [CN] 默认 false。为 false 时，复用池不会再次发放展示过页面的 WebView（公开 API 无法清空其返回列表），
+    /// [CN] 只保留提前创建的 WebView；`cylConfigCustomUA` 改用 JavaScript 读取 user agent。
+    @objc(cyl_allowsPrivateWebKitAPI)
+    public static var cylAllowsPrivateWebKitAPI: Bool = false
+
+    /// [EN] Whether the pool may hand this web view out again: always with the private API allowed, otherwise only
+    /// [EN] while it has never shown a page.
+    /// [CN] 复用池能否再次发放该 WebView：允许私有 API 时始终可以，否则仅当它从未展示过页面。
+    @objc(cyl_canBeReused)
+    public var cylCanBeReused: Bool {
+        if cylInvalid {
+            return false
+        }
+        return WKWebView.cylAllowsPrivateWebKitAPI || backForwardList.currentItem == nil
+    }
+
     @objc(cyl_clearBackForwardList)
     public func cylClearBackForwardList() {
-        // [EN] Private WebKit API, written out in full (see docs/FAQ.md). If a later WebKit renames it, the call is
-        //      skipped and the back list keeps the placeholder page again (issue #78).
-        // [CN] WebKit 私有 API，完整写出（见 docs/FAQ.md）。如果之后的 WebKit 改名，此调用会被跳过，返回列表会重新
-        //      保留占位页（issue #78）。
+        // [EN] Private WebKit API, only behind `cylAllowsPrivateWebKitAPI` (see docs/FAQ.md). If a later WebKit
+        //      renames it, the call is skipped and the back list keeps the placeholder page again (issue #78).
+        // [CN] WebKit 私有 API，仅在 `cylAllowsPrivateWebKitAPI` 开启时调用（见 docs/FAQ.md）。如果之后的 WebKit 改名，
+        //      此调用会被跳过，返回列表会重新保留占位页（issue #78）。
+        guard WKWebView.cylAllowsPrivateWebKitAPI else {
+            return
+        }
         let sel = NSSelectorFromString("_removeAllItems")
         if backForwardList.responds(to: sel) {
             _ = backForwardList.perform(sel)
@@ -140,10 +164,14 @@ extension WKWebView: CYLWebViewReusableProtocol {
 
     /// [EN] Removes every item of the back list except the page shown now. Used when the first page after the pool
     /// [EN] commits: `_removeAllItems` there also removed the new page, so the page opened after it had no way back.
+    /// [EN] Does nothing unless `cylAllowsPrivateWebKitAPI` is on.
     /// [CN] 移除返回列表中除当前页面以外的所有项。用于离开复用池后首个页面提交时：此时用 `_removeAllItems`
-    /// [CN] 会把新页面也移除，之后打开的页面无法返回到它。
+    /// [CN] 会把新页面也移除，之后打开的页面无法返回到它。`cylAllowsPrivateWebKitAPI` 未开启时不做任何事。
     @objc(cyl_clearBackForwardListKeepingCurrentItem)
     public func cylClearBackForwardListKeepingCurrentItem() {
+        guard WKWebView.cylAllowsPrivateWebKitAPI else {
+            return
+        }
         // [EN] Private WebKit API (`_clear` keeps the current item). Without it the old call is used.
         // [CN] WebKit 私有 API（`_clear` 保留当前项）。不存在时使用原来的调用。
         let sel = NSSelectorFromString("_clear")

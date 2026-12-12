@@ -59,9 +59,59 @@ public class CYLJSBridgeXMLBodyCacheRequest: NSObject, CYLJSBridgeModule {
             dropped.append(oldest.requestId)
             cachedAt.removeFirst()
         }
+        droppedIds.append(contentsOf: dropped)
+        if droppedIds.count > 256 {
+            droppedIds.removeFirst(droppedIds.count - 256)
+        }
         cachedAtLock.unlock()
         bodyCache.setObject(params, forKey: requestId as NSString)
-        dropped.forEach { bodyCache.removeObject(forKey: $0) }
+        dropped.forEach {
+            bodyCache.removeObject(forKey: $0)
+            CYLJSBridgeConfig.reportAjaxHookEvent(.bodyDropped, info: ["requestId": $0])
+        }
+        let threshold = CYLJSBridgeConfig.ajaxHookBodySizeReportThreshold
+        if threshold > 0, CYLJSBridgeConfig.ajaxHookEventHandler != nil {
+            var size = 0
+            if let text = params["value"] as? String {
+                size = text.utf8.count
+            } else if let value = params["value"], JSONSerialization.isValidJSONObject(value),
+                      let data = try? JSONSerialization.data(withJSONObject: value) {
+                size = data.count
+            }
+            if size > threshold {
+                CYLJSBridgeConfig.reportAjaxHookEvent(.bodyOverThreshold, info: ["requestId": requestId,
+                                                                                "url": params["requestUrl"] ?? "",
+                                                                                "size": size])
+            }
+        }
+    }
+
+    // [EN] The ids of the last bodies the limits dropped (at most 256), so a request that arrives without its body
+    //      can be reported.
+    // [CN] 最近因上限被丢弃的 body 的 id（最多 256 个），用于上报到达时已没有 body 的请求。
+    private static var droppedIds: [String] = []
+
+    static func wasBodyDropped(_ requestId: String?) -> Bool {
+        guard let requestId = requestId else {
+            return false
+        }
+        cachedAtLock.lock()
+        defer { cachedAtLock.unlock() }
+        return droppedIds.contains(requestId)
+    }
+
+    /**
+     [EN] The page asks to turn the hook of its web view off or on again: `params["enable"]`. See
+     [EN] `CYLJSBridgeConfig.pageRequestedAjaxHook(_:)`.
+     [CN] 页面要求关闭或重新开启所在 WebView 的 hook：`params["enable"]`。见 `CYLJSBridgeConfig.pageRequestedAjaxHook(_:)`。
+     */
+    @objc(setAjaxHookEnabled:params:responseCallback:)
+    func setAjaxHookEnabled(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
+        let enable = (params?["enable"] as? NSNumber)?.boolValue ?? false
+        DispatchQueue.main.async {
+            engine.config.pageRequestedAjaxHook(enable)
+            responseCallback?(["enabled": engine.config.isAjaxHookActive])
+        }
     }
 
     // [EN] Stands in for `+initialize`: registers the URLProtocol class once, before the first use of this class.

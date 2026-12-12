@@ -23,7 +23,18 @@ var init = function() {
     /**
      * 开启 ajax hook
      */
-    public static enableAjaxHook: Function = (enable: boolean) => {
+    public static enableAjaxHook: Function = (enable: boolean, fromNative?: boolean) => {
+      // [EN] A call made by the page (one argument) goes to the app first: the app stops or restarts the
+      // [EN] interception of this web view and then calls back with the second argument set. Until then the page
+      // [EN] keeps its hook, so a request sent in between keeps its body. (Before, the flag changed in the page only,
+      // [EN] the app went on intercepting, and every POST after it lost its body.)
+      // [CN] 页面自己的调用（一个参数）先发给 App：App 停止或恢复对本 WebView 的拦截，然后带着第二个参数回调。
+      // [CN] 在此之前页面保持 hook，期间发出的请求仍保留 body。（此前只有页面内的标志改变，App 继续拦截，
+      // [CN] 之后的每个 POST 都丢失 body。）
+      if (!fromNative) {
+        window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'setAjaxHookEnabled', { enable: enable ? 1 : 0 });
+        return;
+      }
       if (enable) {
         CYLJSBridgeConfig.ajaxHook = true;
         FetchHook.enableFetchHook(true);

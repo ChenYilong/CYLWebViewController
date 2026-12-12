@@ -245,8 +245,8 @@ CYLJSBridgeEngine.ajaxHookMode = .protocolHook   // [EN] default [CN] 默认
 // CYLJSBridgeEngine.ajaxHookMode = .ajaxHook
 ```
 
-[CN] `.ajaxHook` 模式不做同源 / CORS 检查，只能用于 App 完全信任的页面；限制见 [FAQ](docs/FAQ.md)。本包使用 WebKit 私有 API（见 FAQ 的审核一节）。  
-[EN] `.ajaxHook` mode makes no same-origin / CORS check: use it only for pages the app fully trusts; limits in the [FAQ](docs/FAQ.md). The package uses private WebKit API (see the App Store section of the FAQ).
+[CN] `.ajaxHook` 模式不做同源 / CORS 检查，只能用于 App 完全信任的页面；限制见 [FAQ](docs/FAQ.md)。本包可以使用 WebKit 私有 API，每一处都有默认关闭的开关（`enableAjaxHook`、`WKWebView.cylAllowsPrivateWebKitAPI`，见 FAQ 的审核一节）。  
+[EN] `.ajaxHook` mode makes no same-origin / CORS check: use it only for pages the app fully trusts; limits in the [FAQ](docs/FAQ.md). The package can use private WebKit API; each use has a switch that is off by default (`enableAjaxHook`, `WKWebView.cylAllowsPrivateWebKitAPI`; see the App Store section of the FAQ).
 
 [CN] `.ajaxHook` 模式的 hook 引擎是 ajax-hook 3.1.0（`cyl-ajax-hook` 文件夹，已合并进 `TS/src/hook/CYLJSBridgeAjaxHook.ts`）：页面能收到 `error`、`timeout`、`abort`、`loadend`，`xhr.timeout` 生效。场景表见 [docs/AjaxHook.md](docs/AjaxHook.md)。  
 [EN] The hook engine of `.ajaxHook` mode is ajax-hook 3.1.0 (the folder `cyl-ajax-hook`, merged into `TS/src/hook/CYLJSBridgeAjaxHook.ts`): a page gets `error`, `timeout`, `abort` and `loadend`, and `xhr.timeout` is honoured. Case table: [docs/AjaxHook.md](docs/AjaxHook.md).
@@ -258,6 +258,22 @@ CYLJSBridgeEngine.ajaxHookMode = .protocolHook   // [EN] default [CN] 默认
 CYLJSBridgeConfig.pauseAjaxHookInterception()    // [EN] before the other web view is shown [CN] 另一个 WebView 显示之前
 CYLJSBridgeConfig.resumeAjaxHookInterception()   // [EN] after it is gone [CN] 它消失之后
 // CYLJSBridgeConfig.pausesAjaxHookForShownUnhookedWebView = false   // [EN] turn the automatic pause off [CN] 关闭自动暂停
+```
+
+[CN] 不适合 hook 的页面还可以这样排除：页面自己调用 `window.CYLJSBridgeConfig.enableAjaxHook(0)`；App 设置页面黑名单 / 白名单（可用服务端下发的名单）。上报、预加载与离屏预渲染见下方代码与 [FAQ](docs/FAQ.md)。  
+[EN] More ways to leave a page out of the hook: the page calls `window.CYLJSBridgeConfig.enableAjaxHook(0)` itself; the app sets a black list / white list of pages (for example from a list its server sends). Reporting, preloading and off-screen prerendering: the code below and the [FAQ](docs/FAQ.md).
+
+```swift
+CYLJSBridgeConfig.ajaxHookExcludedPageRules = ["https://pay.example.com"]       // [EN] black list [CN] 黑名单
+CYLJSBridgeConfig.ajaxHookIncludedPageRules = ["https://*.example.com"]         // [EN] white list, default ["*"] [CN] 白名单，默认 ["*"]
+CYLJSBridgeConfig.cookieHookExcludedPageRules = ["https://ads.example.net"]     // [EN] no cookie hook, no cookie copy [CN] 不 hook cookie，也不复制其 cookie
+CYLJSBridgeConfig.ajaxHookEventHandler = { event, info in /* [EN] report [CN] 上报 */ }
+CYLWebViewPreloader.shared.preload([preloaderPageURL]) { loaded in }           // [EN] fill the HTTP cache [CN] 填充 HTTP 缓存
+CYLWebViewPreloader.shared.prerender(URLRequest(url: pageURL), webViewClass: CYLWebView.self) { webView in
+    CYLJSBridgeEngine.bridge(for: webView).config.enableAjaxHook = true
+}
+let webView = CYLWebViewPreloader.shared.takePrerenderedWebView(for: pageURL, holder: self)
+// WKWebView.cylAllowsPrivateWebKitAPI = true   // [EN] reuse web views that have shown a page (private WebKit API) [CN] 复用展示过页面的 WebView（WebKit 私有 API）
 ```
 
 [CN] Android：渲染进程退出后，`CYLWebViewContainer` 会新建 WebView 并重新加载原页面（`renderProcessRebuildCount`，可重写 `onWebViewRenderProcessGone`）；`CYLWebViewPool` 不再发放这类 WebView。  
