@@ -1581,18 +1581,11 @@
               var CYLJSBridgeReadyEvent = document.createEvent("Events");
               CYLJSBridgeReadyEvent.initEvent("CYLJSBridgeReady");
               document.dispatchEvent(CYLJSBridgeReadyEvent);
-              // [EN] Legacy event name of the upstream library. [CN] 上游库的旧事件名。
-              var legacyReadyEvent = document.createEvent("Events");
-              legacyReadyEvent.initEvent("KKJSBridgeReady");
-              document.dispatchEvent(legacyReadyEvent);
           };
           return CYLJSBridgeConfig;
       }());
       // 初始化 CYLJSBridge 并设为全局对象
       window.CYLJSBridge = new CYLJSBridge();
-      // [EN] `window.KKJSBridge` is the legacy name of the upstream library; it is an alias so old pages keep working.
-      // [CN] `window.KKJSBridge` 是上游库的旧名称，仅作别名，旧页面无需修改。
-      window.KKJSBridge = window.CYLJSBridge;
       // 设置 CYLJSBridgeConfig 为全局对象
       window.CYLJSBridgeConfig = CYLJSBridgeConfig;
       // 设置 _CYLJSBridgeXHR 为全局对象
@@ -1623,7 +1616,7 @@
 /*
  * [EN] Injected after the bridge script on the platforms that are not iOS. The Cookie hooks exist because WKWebView
  *      keeps its cookies in another process; the other web views share one cookie store with the app, so the hooks
- *      are switched off. window.KKJSBridge is the legacy alias of decision 7.
+ *      are switched off.
  *      The Ajax hook is switched off for good: it sends every XHR, fetch, form and beacon body to the native module
  *      "ajax" first and sends the request only when that module has answered. Only the iOS core has that module (and
  *      the request interception the cached body is for), so on these platforms a page that turned the hook on would
@@ -1643,5 +1636,4 @@
       if (enable && window.console) console.log('CYLJSBridge: the Ajax hook exists on iOS only; enableAjaxHook(true) is ignored');
     };
   }
-  if (window.CYLJSBridge && !window.CYLJSBridge) window.CYLJSBridge = window.CYLJSBridge;
 })();

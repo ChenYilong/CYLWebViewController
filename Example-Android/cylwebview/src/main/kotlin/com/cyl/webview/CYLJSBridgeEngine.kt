@@ -41,7 +41,7 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
 
 /**
  * [EN] The JSBridge engine of one WebView: injects the bridge script, receives the page's messages, owns the modules.
- *      The same pages as on iOS run on it: `window.CYLJSBridge` (legacy alias `window.KKJSBridge`), event `CYLJSBridgeReady`.
+ *      The same pages as on iOS run on it: `window.CYLJSBridge`, event `CYLJSBridgeReady`.
  * [CN] 一个 WebView 的 JSBridge 引擎：注入桥接脚本、接收页面消息、管理模块。与 iOS 运行相同的页面。
  */
 class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CYLJSBridgeConfig) {
