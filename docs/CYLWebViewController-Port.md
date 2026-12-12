@@ -268,9 +268,9 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   Rubric: 100 = no TODO is left in the notes and every deleted TODO has evidence (a test, a build or a document);
   60 = every note is marked and the steps that need no other session, device or runner are done.
   Progress 2026-12-13 (score 70, lowered after the owner's review; the earlier "score 90, 200 of 201 closed" counted
-  document-only steps as done): 19 notes marked, 205 steps. About 26 steps have a test or code as evidence, the rest have a
-  document only (90 of these are in nine notes with nothing to integrate). 1 step is open: the cookie cases are not run on a HarmonyOS
-  device (task 19). A synchronous request in the default hook mode ran its callback after the code that follows
+  document-only steps as done): 19 notes marked, 207 steps. About 27 steps have a test or code as evidence, the rest have a
+  document only (90 of these are in nine notes with nothing to integrate). 2 steps are open: the cookie cases are not run on a HarmonyOS
+  device (task 19); the content-height recipe is not run on HarmonyOS, Flutter and React Native (task 20). A synchronous request in the default hook mode ran its callback after the code that follows
   `send`: fixed and tested (task 18). Not run: GitHub CI (no pull request yet: two are open). The full iOS suite is not stable on this Mac at
   the moment (load average over 200 on 10 cores: the timing tests of the `.ajaxHook` mode pass in one run and fail in
   the next, also on the commit before this branch); the last full run: 56 tests, 0 unexpected failures, 1 expected
@@ -314,6 +314,18 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   `clearSessionCookieSync`); nothing was run on a device (the package has no device test project). Flutter and
   React Native: the Android core; their iOS sides are not usable yet. Mini Program: not applicable. Missing for 100:
   the HarmonyOS cases on a device; a restart test for `flush()` on Android; Flutter / React Native tests of their own.
+- [ ] Task 20 TODO (added 2026-12-13). Owner prompt (verbatim): "…/issues/enhancement/WKWebView 高度判断KVO法与JS脚本法对比/
+  WKWebView 高度判断KVO法与JS脚本法对比.md 同样要求， 处理该文件。怎么处理的， 代码演示， 验收标准， 所有平台， 你需要更新到该文档中"
+  [EN] The same for the content-height note: how it is handled, code, acceptance standards, all platforms, written
+  into the note.
+  Rubric: 100 = every platform has its answer in the note with code, an acceptance standard and a test that ran on
+  that platform's real web view; 60 = every platform has its answer, and the ones without a device test say so.
+  Progress 2026-12-13 (score 75): the note has the section. iOS: `CYLWebViewControllerContentHeightTests`, 5 tests
+  (the observed height follows the page while a height read once goes stale; a page with an iframe does get
+  `didFinish`, and the iframe's own content is not in the page height; the iframe check of the note; the content size
+  after going back without moving the offset; a `ResizeObserver` reporting through a module). Android:
+  `CYLWebViewContentHeightInstrumentedTest`, 3 tests on a real WebView. One FAQ sentence was wrong (load callbacks of
+  a page with iframes) and is corrected. Missing for 100: HarmonyOS, Flutter and React Native are not run on a device.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 

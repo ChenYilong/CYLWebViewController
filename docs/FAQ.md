@@ -150,16 +150,35 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
 
 ## Content height / 内容高度
 
-- **[EN]** The library has no height API; it is the hosting screen's job. iOS: observe `scrollView.contentSize`
-  (`webView.scrollView.observe(\.contentSize)`); it follows the page as it grows. A script
-  (`document.body.scrollHeight`) is weak when the page has iframes: the load callbacks it waits for may not come for
-  a frame. An iframe navigation is `navigationAction.targetFrame?.isMainFrame == false` with
-  `navigationAction.sourceFrame.isMainFrame`. Android: `webView.contentHeight` times the display density, read in
-  `onPageFinished` and again on layout changes. HarmonyOS: `WebviewController.getPageHeight()`.
-- **[CN]** 本库不提供高度 API，这是承载页面的职责。iOS：观察 `scrollView.contentSize`，它会随页面增长而变化。脚本方式
-  （`document.body.scrollHeight`）在页面含 iframe 时不可靠：它等待的加载回调对某些 frame 可能不会到来。iframe 导航的判断：
-  `navigationAction.targetFrame?.isMainFrame == false` 且 `navigationAction.sourceFrame.isMainFrame`。Android：
-  `webView.contentHeight` 乘以屏幕密度，在 `onPageFinished` 以及布局变化时读取。HarmonyOS：`WebviewController.getPageHeight()`。
+- **[EN]** The library has no height API; it is the hosting screen's job. Three ways, all checked by tests on iOS
+  and on a real Android WebView (2026-12-13):
+  - Native. iOS: observe `scrollView.contentSize` (`webView.scrollView.observe(\.contentSize)`); it follows the page
+    as it grows; the web view must be in a window. Android: `webView.contentHeight` (CSS pixels; times the display
+    density for view pixels), read when needed: there is no observer, and right after the load it can still be the old
+    value. HarmonyOS (from the SDK, not run): `WebviewController.getPageHeight()`, or
+    `.layoutMode(WebLayoutMode.FIT_CONTENT)` on the `Web` component.
+  - From the page, the same on every platform:
+    `new ResizeObserver(function () { CYLJSBridge.call('page', 'height', { height: document.documentElement.scrollHeight }) }).observe(document.documentElement)`
+    with a module `page` registered in the app. Flutter and React Native size their view from that value.
+  - A script read once when the page finished (`document.documentElement.scrollHeight`) is stale as soon as the page
+    grows. (An earlier text here said the load callbacks may not come for a page with iframes: a test showed
+    `didFinish` does come.)
+  - Limits of all three: what an iframe's own document adds is not part of the page's height; a page shorter than
+    the view reports the height of the view.
+  - An iframe navigation on iOS is `navigationAction.targetFrame?.isMainFrame == false` with
+    `navigationAction.sourceFrame.isMainFrame`. Moving the content offset by one point after going back is not needed.
+- **[CN]** 本库不提供高度 API，这是承载页面的职责。三种做法，均已在 iOS 与真实 Android WebView 上用测试验证（2026-12-13）：
+  - 原生。iOS：观察 `scrollView.contentSize`，它会随页面增长而变化；WebView 必须在 window 中。Android：`webView.contentHeight`
+    （CSS 像素，乘以屏幕密度得到视图像素），需要时读取：没有观察者，刚加载完时可能还是旧值。HarmonyOS（来自 SDK，未运行）：
+    `WebviewController.getPageHeight()`，或在 `Web` 组件上使用 `.layoutMode(WebLayoutMode.FIT_CONTENT)`。
+  - 由页面上报，各平台写法相同：在页面中用 `ResizeObserver` 调用
+    `CYLJSBridge.call('page', 'height', { height: document.documentElement.scrollHeight })`，App 注册 `page` 模块。
+    Flutter 与 React Native 用该值设置视图高度。
+  - 页面加载完成时用脚本读一次（`document.documentElement.scrollHeight`）：页面一变高就过期。（此处旧文称含 iframe 的页面
+    可能收不到加载回调：测试表明 `didFinish` 会到来。）
+  - 三种做法共同的限制：iframe 自身文档增加的高度不计入页面高度；页面比视图矮时得到的是视图的高度。
+  - iOS 上 iframe 导航的判断：`navigationAction.targetFrame?.isMainFrame == false` 且 `navigationAction.sourceFrame.isMainFrame`。
+    返回上一页后把内容偏移移动 1 pt 的做法已不需要。
 
 ## Prefetch / 预取
 

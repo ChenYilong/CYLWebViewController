@@ -159,8 +159,8 @@ final class CYLSpyURLProtocol: URLProtocol {
     }
 }
 
-/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /echo, /landing, /r302, /r307, /r307c, /setc, /delc, /emptyc, /cookies, /slow, /json.
-/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/echo、/landing、/r302、/r307、/r307c、/setc、/delc、/emptyc、/cookies、/slow、/json。
+/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /echo, /tall, /landing, /r302, /r307, /r307c, /setc, /delc, /emptyc, /cookies, /slow, /json.
+/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/echo、/tall、/landing、/r302、/r307、/r307c、/setc、/delc、/emptyc、/cookies、/slow、/json。
 final class CYLLocalHTTPServer {
     private(set) var port: UInt16 = 0
     private var listenSocket: Int32 = -1
@@ -270,6 +270,9 @@ final class CYLLocalHTTPServer {
             responseBody = "<html><head><title>page</title></head><body>page</body></html>"
         case "/echo":
             responseBody = "echo:\(method):\(body)"
+        case "/tall":
+            // [EN] A page 3000 px high. [CN] 高 3000 px 的页面。
+            responseBody = "<html><head><meta name='viewport' content='width=device-width'></head><body style='margin:0'><div style='height:3000px'>tall</div></body></html>"
         case "/landing":
             responseBody = "landing:\(method):\(body)"
         case "/r302":
