@@ -129,7 +129,10 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   `CYLPlaceholderHUD`). Findings written into the skill: `master` has no Swift package and there are no tags, so the
   install pins a `revision:`; the siblings need tools 6.1; the web view pool's `_removeAllItems` has no off switch,
   against the `code` rule on private API. TODO (−20): compile the snippets on a Mac; change the install line to
-  `branch: "master"` or a version once the pull requests merge; an off switch for the pool's private API call.
+  `branch: "master"` or a version once the pull requests merge; an off switch for the pool's private API call (`cylClearBackForwardList()` runs unconditionally, while
+  `docs/FAQ.md` speaks of "the switches that turn the private API off"). None of the four siblings uses
+  CYLWebViewController today, so the section on using them together is a design from `docs/Examples.md` and their
+  public API, not learned from existing use.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
