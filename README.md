@@ -1,5 +1,8 @@
 # CYLWebViewController
 
+[![iOS](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/ios.yml/badge.svg)](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/ios.yml)
+[![Cross-platform](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/cross-platform.yml/badge.svg)](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/cross-platform.yml)
+
 - **[EN]** A WKWebView toolkit for iOS: a modular JSBridge (async and sync calls), Ajax / Fetch / form / `sendBeacon`
   body hooks so `NSURLProtocol` interception keeps request bodies, offline resources, Cookie sync between the
   WebContent process and the app, and a reusable web view pool.
@@ -25,7 +28,7 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
   URL 键 `CYLJSBridge-RequestId`）。为 KKJSBridge 编写的页面无需修改：保留 `window.KKJSBridge` 与事件 `KKJSBridgeReady` 作为别名。
 
 ## 支持的功能 / Features
-- JSBrdige 相关
+- JSBridge 相关
 
     - 基于 MessageHandler 搭建通信层
 
@@ -207,6 +210,9 @@ CYLJSBridgeEngine.ajaxHookMode = .protocolHook   // [EN] default [CN] 默认
 // CYLJSBridgeEngine.ajaxHookMode = .ajaxHook
 ```
 
+[CN] `.ajaxHook` 模式不做同源 / CORS 检查，只能用于 App 完全信任的页面；限制见 [FAQ](docs/FAQ.md)。本包使用 WebKit 私有 API（见 FAQ 的审核一节）。  
+[EN] `.ajaxHook` mode makes no same-origin / CORS check: use it only for pages the app fully trusts; limits in the [FAQ](docs/FAQ.md). The package uses private WebKit API (see the App Store section of the FAQ).
+
 [CN] Objective-C 工程仍可使用：`@import CYLWebViewController;`，类名与 selector 保持不变（`CYLJSBridgeEngine`、`bridgeForWebView:` …）。旧头文件中的 selector 已与生成的 `CYLWebViewController-Swift.h` 逐一比对；例外见 `docs/CYLWebViewController-Port.md`。本仓库没有编译 Objective-C 调用方。  
 [EN] Objective-C projects can still use it: `@import CYLWebViewController;`; class names and selectors are unchanged (`CYLJSBridgeEngine`, `bridgeForWebView:` …). The selectors of the old headers were compared with the generated `CYLWebViewController-Swift.h`; the exceptions are listed in `docs/CYLWebViewController-Port.md`. No Objective-C caller is compiled in this repository.
 
@@ -243,7 +249,7 @@ CYLJSBridgeEngine.ajaxHookMode = .protocolHook   // [EN] default [CN] 默认
 缺点：
 
 - 需要 hook XMLHttpRequest 的所有方法。
-- 请求结果是通过 JSBrdige 来进行传输的，性能上肯定没有原生的性能好。
+- 请求结果是通过 JSBridge 来进行传输的，性能上肯定没有原生的性能好。
 - 不能支持 ajax 获取二进制的数据。要想支持的话，还需要额外的序列化工作。
 
 

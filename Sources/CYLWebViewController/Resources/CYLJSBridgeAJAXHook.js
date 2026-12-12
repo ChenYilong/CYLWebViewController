@@ -705,7 +705,7 @@
        * @param formData
        * @param callback
        */
-      CYLJSBridgeUtil.convertFormDataToJson = function (formData, callback) {
+      CYLJSBridgeUtil.convertFormDataToJson = function (formData, callback, onError) {
           var allPromise = [];
           _CYLJSBridgeFormData.traversalEntries(formData, function (key, value, fileName) {
               allPromise.push(CYLJSBridgeUtil.convertSingleFormDataRecordToArray(key, value, fileName));
@@ -725,6 +725,11 @@
               callback(formDataJson);
           }).catch(function (error) {
               console.log(error);
+              // [EN] The caller has already taken the submission over; let it fall back instead of sending nothing.
+              // [CN] 调用方已经接管了本次提交；让它回退到原始发送，而不是什么都不发。
+              if (onError) {
+                  onError(error);
+              }
           });
       };
       /**
@@ -904,6 +909,9 @@
           // [EN] Start each frame at a random value so the main page and its iframes never share a callbackId and
           // [EN] consume each other's callbacks (issue #79).
           this.uniqueId = Math.floor(Math.random() * 1000000) + 1;
+          // [EN] A random prefix per frame plus the counter makes the id unique, not only unlikely to collide.
+          // [CN] 每个 frame 的随机前缀加上计数器，使 id 唯一，而不仅仅是不太可能冲突。
+          this.framePrefix = Math.random().toString(36).slice(2, 10);
           this.callbackCache = {};
           this.eventCallbackCache = {};
       }
@@ -923,7 +931,7 @@
           };
           if (callback) {
               // 拼装 callbackId
-              var callbackId = 'cb_' + message.module + '_' + method + '_' + (this.uniqueId++) + '_' + new Date().getTime();
+              var callbackId = 'cb_' + message.module + '_' + method + '_' + this.framePrefix + '_' + (this.uniqueId++) + '_' + new Date().getTime();
               // 缓存 callback，用于在 Native 处理完消息后，通知 H5
               this.callbackCache[callbackId] = callback;
               // 追加 callbackId 属性

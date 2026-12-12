@@ -76,19 +76,29 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
         let segements = cookieString.components(separatedBy: ";")
         for (i, seg) in segements.enumerated() {
             let trimSeg = seg.trimmingCharacters(in: .whitespaces)
-            let keyWithValues = trimSeg.components(separatedBy: "=")
+            // [EN] Split at the first "=" only: a value may hold "=" (base64 padding, a JWT, "a=b=c").
+            // [CN] 只在第一个 "=" 处拆分：值中可以含有 "="（base64 补位、JWT、"a=b=c"）。
+            let keyWithValues: [String]
+            if let equals = trimSeg.firstIndex(of: "=") {
+                keyWithValues = [String(trimSeg[trimSeg.startIndex..<equals]), String(trimSeg[trimSeg.index(after: equals)...])]
+            } else {
+                keyWithValues = [trimSeg]
+            }
             if keyWithValues.count == 2 && !keyWithValues[0].isEmpty {
                 let trimKey = keyWithValues[0].trimmingCharacters(in: .whitespaces)
                 let trimValue = keyWithValues[1].trimmingCharacters(in: .whitespaces)
+                let lowerKey = trimKey.lowercased()
 
                 if i == 0 {
                     properties[.name] = trimKey
                     properties[.value] = trimValue
-                } else if trimKey == "domain" {
+                } else if lowerKey == "domain" {
                     properties[.domain] = trimValue
-                } else if trimKey == "path" {
+                } else if lowerKey == "path" {
                     properties[.path] = trimValue
-                } else if trimKey == "expires" && !trimValue.isEmpty {
+                } else if lowerKey == "max-age" {
+                    properties[.maximumAge] = trimValue
+                } else if lowerKey == "expires" && !trimValue.isEmpty {
                     properties[.expires] = CYLWebViewCookieManager.cookieDateFormatter().date(from: trimValue)
                 } else {
                     // [EN] Setting it may have no effect, but this is the fallback: only constants such as
@@ -100,7 +110,7 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
                 // [EN] This is an attribute with a single key.
                 // [CN] 说明是单个 key 的属性
                 let trimKey = keyWithValues[0].trimmingCharacters(in: .whitespaces)
-                if trimKey == "Secure" {
+                if trimKey.lowercased() == "secure" {
                     properties[.secure] = true
                 } else {
                     // [EN] NSHTTPCookie does not support setting the HTTPOnly attribute; it is still set as a
@@ -111,8 +121,33 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
             }
         }
 
-        if !properties.isEmpty, let cookieObject = HTTPCookie(properties: properties) {
-            HTTPCookieStorage.shared.setCookie(cookieObject)
+        // [EN] `document.cookie = 'a=1'` has no domain: the cookie belongs to the page's own address (`originURL`) and, by
+        //      default, to the path "/". The address is read on the main thread. A cookie set from JavaScript is never
+        //      HttpOnly (RFC 6265 5.3), so that attribute is ignored.
+        // [CN] `document.cookie = 'a=1'` 没有 domain：该 cookie 属于页面自身的地址（`originURL`），path 默认为 "/"。
+        //      地址在主线程读取。由 JavaScript 设置的 cookie 不可能是 HttpOnly（RFC 6265 5.3），因此忽略该属性。
+        let parsed = properties
+        DispatchQueue.main.async { [weak engine] in
+            var properties = parsed
+            if properties[.domain] == nil {
+                guard let pageURL = engine?.webView?.url else {
+                    return
+                }
+                properties[.originURL] = pageURL
+            }
+            if properties[.path] == nil {
+                properties[.path] = "/"
+            }
+            properties[HTTPCookiePropertyKey("HttpOnly")] = nil
+            guard properties[.name] != nil, let cookieObject = HTTPCookie(properties: properties) else {
+                return
+            }
+            // [EN] max-age <= 0 is how a page deletes a cookie. [CN] max-age <= 0 是页面删除 cookie 的方式。
+            if let maxAge = (properties[.maximumAge] as? String).flatMap({ Int($0) }), maxAge <= 0 {
+                HTTPCookieStorage.shared.deleteCookie(cookieObject)
+            } else {
+                HTTPCookieStorage.shared.setCookie(cookieObject)
+            }
         }
     }
 
@@ -149,13 +184,29 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
             return
         }
 
-        let availableCookie = HTTPCookieStorage.shared.cookies(for: cookieURL) ?? []
-        if !availableCookie.isEmpty {
-            let reqHeader = HTTPCookie.requestHeaderFields(with: availableCookie)
-            let cookieStr = reqHeader["Cookie"]
-            responseCallback?(["cookie": cookieStr ?? ""])
-        } else {
-            responseCallback?(["cookie": ""])
+        // [EN] What `document.cookie` shows in a browser: the url must belong to the page that is shown (the same host, or
+        //      its parent or child domain), HttpOnly cookies are never given, and Secure cookies only for https. Otherwise
+        //      any script could read the session cookies of every domain in HTTPCookieStorage.
+        // [CN] 与浏览器中 `document.cookie` 一致：url 必须属于当前显示的页面（同一主机，或其父域/子域），不返回 HttpOnly
+        //      cookie，Secure cookie 只用于 https。否则任何脚本都能读取 HTTPCookieStorage 中所有域的会话 cookie。
+        DispatchQueue.main.async { [weak engine] in
+            let pageHost = engine?.webView?.url?.host?.lowercased()
+            let host = cookieURL.host?.lowercased()
+            guard let pageHost = pageHost, let host = host,
+                  host == pageHost || pageHost.hasSuffix("." + host) || host.hasSuffix("." + pageHost) else {
+                responseCallback?(["cookie": ""])
+                return
+            }
+            let isSecureURL = cookieURL.scheme?.lowercased() == "https"
+            let availableCookie = (HTTPCookieStorage.shared.cookies(for: cookieURL) ?? []).filter { cookie in
+                !cookie.isHTTPOnly && (isSecureURL || !cookie.isSecure)
+            }
+            if !availableCookie.isEmpty {
+                let reqHeader = HTTPCookie.requestHeaderFields(with: availableCookie)
+                responseCallback?(["cookie": reqHeader["Cookie"] ?? ""])
+            } else {
+                responseCallback?(["cookie": ""])
+            }
         }
     }
 }

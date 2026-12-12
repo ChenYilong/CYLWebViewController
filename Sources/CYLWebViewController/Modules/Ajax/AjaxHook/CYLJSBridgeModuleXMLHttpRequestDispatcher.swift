@@ -192,7 +192,9 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
     }
 
     private func uniqueId(with webView: WKWebView?, objectId: NSNumber?) -> String {
-        return "\(UInt(bitPattern: webView?.hash ?? 0))\(objectId?.stringValue ?? "(null)")"
+        // [EN] A `:` between the two parts, so "12" + "3" and "1" + "23" are different keys.
+        // [CN] 两部分之间加 `:`，使 "12" + "3" 与 "1" + "23" 成为不同的 key。
+        return "\(UInt(bitPattern: webView?.hash ?? 0)):\(objectId?.stringValue ?? "(null)")"
     }
 
     // [EN] What `%@` prints for a string that may be nil.

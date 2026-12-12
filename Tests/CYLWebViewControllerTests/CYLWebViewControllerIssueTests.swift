@@ -102,8 +102,15 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         let module = CYLJSBridgeModuleCookie(engine: engine, context: nil)
         let urls: [Any] = ["https://example.com/?city=北 京", NSNull(), "", 123]
         for url in urls {
+            // [EN] The module answers on the main queue (since 746a4b3 it reads the page URL there), so wait for it.
+            // [CN] 模块在主队列应答（自 746a4b3 起它在主队列读取页面 URL），因此需要等待。
             var response: [String: Any]?
-            module.cookie(engine, params: ["url": url]) { response = $0 }
+            let answered = expectation(description: "cookie for \(url)")
+            module.cookie(engine, params: ["url": url]) {
+                response = $0
+                answered.fulfill()
+            }
+            wait(for: [answered], timeout: 5)
             XCTAssertNotNil(response?["cookie"], "url \(url)")
         }
     }
@@ -170,6 +177,23 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         let plain = evaluate("String(window.prompt('question', 'default'))", in: webView) as? String
         XCTAssertEqual(plain, "null")
         withExtendedLifetime(holder) {}
+    }
+
+    // MARK: - Review of PR 1: a sync call that cannot be done is answered (WebKit raises on a dropped handler)
+
+    func testSyncCallThatCannotBeDoneAnswersNull() {
+        let webView = makeWebView()
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        defer { withExtendedLifetime(engine) {} }
+        loadHTML("<html><body>sync</body></html>", baseURL: "https://example.com/", in: webView, waiter: waiter)
+        // [EN] An unknown module, and a method that never answers (`cookie.setCookie`): both must get null, and the app
+        //      must not raise "Completion handler … was not called".
+        // [CN] 未知模块，以及从不应答的方法（`cookie.setCookie`）：都必须得到 null，App 不能抛出
+        //      "Completion handler … was not called"。
+        let unknown = evaluate("String(window.CYLJSBridge.syncCall('nope', 'x', {}))", in: webView) as? String
+        XCTAssertEqual(unknown, "null")
+        let silent = evaluate("String(window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylSync=1; max-age=0' }))", in: webView) as? String
+        XCTAssertEqual(silent, "null")
     }
 
     // MARK: - Issue #78: reused web view goes back to a blank page

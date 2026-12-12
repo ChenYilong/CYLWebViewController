@@ -128,7 +128,11 @@ extension WKWebView: CYLWebViewReusableProtocol {
 
     @objc(cyl_clearBackForwardList)
     public func cylClearBackForwardList() {
-        let sel = NSSelectorFromString("_re" + "moveA" + "llIte" + "ms")
+        // [EN] Private WebKit API, written out in full (see docs/FAQ.md). If a later WebKit renames it, the call is
+        //      skipped and the back list keeps the placeholder page again (issue #78).
+        // [CN] WebKit 私有 API，完整写出（见 docs/FAQ.md）。如果之后的 WebKit 改名，此调用会被跳过，返回列表会重新
+        //      保留占位页（issue #78）。
+        let sel = NSSelectorFromString("_removeAllItems")
         if backForwardList.responds(to: sel) {
             _ = backForwardList.perform(sel)
         }

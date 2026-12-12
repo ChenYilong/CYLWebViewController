@@ -5,11 +5,11 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
 ## Your own NSURLProtocol / 自定义 NSURLProtocol
 
 - **[EN]** (#33) The body fix needs the engine (`[CYLJSBridgeEngine bridgeForWebView:]`) with the Ajax hook on. For
-  resource interception (offline files) register your own protocol next to it, as `CYLJSBridgeDemo/HtmlURLProtocol.m`
+  resource interception (offline files) register your own protocol next to it, as `CYLWebViewControllerDemo/CYLWebViewControllerDemo/HtmlURLProtocol.swift`
   does: skip requests already marked by your protocol, and leave requests that carry `CYLJSBridge-RequestId` to the
   library's protocol.
 - **[CN]** （#33）修复 body 丢失需要接入 engine 并开启 Ajax hook。资源拦截（离线包）另外注册自己的 protocol，参考
-  `CYLJSBridgeDemo/HtmlURLProtocol.m`：跳过自己已标记的请求，带 `CYLJSBridge-RequestId` 的请求交给本库处理。
+  `CYLWebViewControllerDemo/CYLWebViewControllerDemo/HtmlURLProtocol.swift`：跳过自己已标记的请求，带 `CYLJSBridge-RequestId` 的请求交给本库处理。
 
 ## Offline resources / 离线资源
 
@@ -56,6 +56,32 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
 
 ## App Store review / 审核
 
-- **[EN]** (#77) The private API is reached through split strings and checked with `respondsToSelector:` before use;
-  upstream apps passed review with it. Review decisions can change; keep the switches that turn private API off.
-- **[CN]** （#77）私有 API 通过拆分字符串访问，并在调用前检查 `respondsToSelector:`；上游的 App 曾通过审核，但审核结果可能变化。
+- **[EN]** (#77) This package uses private WebKit API: the class `WKBrowsingContextController` and its
+  `registerSchemeForCustomProtocol:` / `unregisterSchemeForCustomProtocol:` (only in `.protocolHook` mode with
+  `enableAjaxHook` on), and `_removeAllItems` on the back-forward list (web view pool, issue #78). App Store Review
+  Guideline 2.5.1 forbids non-public API. The names are written out in full (the split strings of the Objective-C code
+  are gone, because hiding private API is treated more harshly than using it) and checked with `responds(to:)`
+  before use. Upstream apps passed review with them, but review decisions can change: decide before you ship, and
+  keep the switches that turn the private API off. If WebKit renames `_removeAllItems`, the call is skipped and the
+  back list keeps the pool's placeholder page again.
+- **[CN]** （#77）本包使用 WebKit 私有 API：`WKBrowsingContextController` 类及其
+  `registerSchemeForCustomProtocol:` / `unregisterSchemeForCustomProtocol:`（仅在 `.protocolHook` 模式且开启
+  `enableAjaxHook` 时），以及返回列表的 `_removeAllItems`（WebView 复用池，issue #78）。App Store 审核指南 2.5.1
+  禁止使用非公开 API。名称已完整写出（去掉了 Objective-C 代码中的拆分字符串，因为隐藏私有 API 比直接使用处理更严），
+  并在调用前用 `responds(to:)` 检查。上游的 App 曾通过审核，但审核结果可能变化：发布前自行决定，并保留关闭私有 API 的开关。
+  如果 WebKit 把 `_removeAllItems` 改名，此调用会被跳过，返回列表会重新保留复用池的占位页。
+
+## `.ajaxHook` mode: trusted pages only / `.ajaxHook` 模式：仅用于受信任的页面
+
+- **[EN]** In `.ajaxHook` mode the page's XMLHttpRequest is sent by native `URLSession`, with the cookies of
+  `HTTPCookieStorage` for the target URL, and the response goes back to the page. No same-origin or CORS check is
+  made: a script on any loaded page or iframe can read an authenticated answer from another site. Use this mode only
+  for pages the app fully trusts, and name them with `allowedOriginRules`. Limits of the mode, not yet changed:
+  responses are passed as text (`responseType` `arraybuffer` / `blob` does not work, invalid UTF-8 arrives empty),
+  `xhr.timeout` is not passed on (30 s), and `withCredentials` is ignored (cookies are always sent). `Set-Cookie` is
+  never shown to the page. `.protocolHook` mode (the default) leaves CORS to WebKit.
+- **[CN]** `.ajaxHook` 模式下，页面的 XMLHttpRequest 由原生 `URLSession` 发送，带着 `HTTPCookieStorage` 中目标 URL
+  的 cookie，响应交回页面。期间不做同源或 CORS 检查：任何已加载页面或 iframe 中的脚本都能读取其他站点的已登录响应。
+  只对 App 完全信任的页面使用此模式，并用 `allowedOriginRules` 列出它们。该模式尚未改变的限制：响应按文本传递
+  （`responseType` 为 `arraybuffer` / `blob` 不可用，无效的 UTF-8 得到空响应），不传递 `xhr.timeout`（固定 30 秒），
+  忽略 `withCredentials`（总是发送 cookie）。`Set-Cookie` 不会提供给页面。`.protocolHook` 模式（默认）由 WebKit 处理 CORS。

@@ -280,6 +280,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             let proxy = CYLJSBridgeWeakProxy(target: self)
             let session = URLSession(configuration: sessionConfiguration, delegate: unsafeBitCast(proxy, to: URLSessionDelegate.self), delegateQueue: nil)
             dataTask = session.dataTask(with: request as URLRequest)
+            // [EN] One session per request: invalidate it once its task ends, or the session and its delegate leak.
+            // [CN] 每个请求一个 session，任务结束后必须失效，否则 session 与其代理永远不会释放。
+            session.finishTasksAndInvalidate()
         }
 
         dataTask?.resume()
@@ -502,8 +505,11 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
         state = .done
 
-        CYLJSBridgeXMLHttpRequest.evaluateJSToSetAjaxProperties(properties, in: webView)
-
+        // [EN] The properties go to the page once: in the callback of a synchronous request, or by script for an
+        //      asynchronous one (the Objective-C code also sent them by script first, so an asynchronous failure
+        //      reached the page twice).
+        // [CN] 属性只发给页面一次：同步请求通过回调，异步请求通过脚本（Objective-C 代码还会先用脚本发送一次，
+        //      异步请求失败时页面会收到两次）。
         if !async, let responseCallback = responseCallback {
             // [EN] The callback of a synchronous ajax.
             // [CN] 同步 ajax 回调
@@ -567,7 +573,18 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             // [CN] 状态会被响应头重写
             properties["status"] = status
             properties["statusText"] = statusText
-            properties["headers"] = httpResponse.allHeaderFields
+            // [EN] `Set-Cookie` / `Set-Cookie2` are never shown to page scripts, as in a browser: they carry HttpOnly
+            //      cookies. The cookies are stored natively below.
+            // [CN] 与浏览器一样，`Set-Cookie` / `Set-Cookie2` 不提供给页面脚本：其中有 HttpOnly cookie。
+            //      cookie 在下面由原生代码保存。
+            var pageHeaders = [AnyHashable: Any]()
+            for (key, value) in httpResponse.allHeaderFields {
+                let name = (key as? String)?.lowercased()
+                if name != "set-cookie" && name != "set-cookie2" {
+                    pageHeaders[key] = value
+                }
+            }
+            properties["headers"] = pageHeaders
             headerProperties = properties
 
             // [EN] NSURLSession saves Set-Cookie late, so the next request of the JS side may miss the latest Cookie

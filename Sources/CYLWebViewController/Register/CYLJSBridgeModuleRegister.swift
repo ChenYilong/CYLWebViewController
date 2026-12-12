@@ -146,6 +146,10 @@ public class CYLJSBridgeModuleRegister: NSObject {
 
         let moduleMetaClass = CYLJSBridgeModuleMetaClass(moduleName: moduleName, moduleClass: moduleClass, isSingleton: isSingleton, context: context)
         moduleMetaClassMap.setObject(moduleMetaClass, forKey: moduleName as NSString)
+        // [EN] A new registration replaces the cached singleton too, or the old instance (with the old context and
+        //      class) would keep answering.
+        // [CN] 重新注册时同时移除缓存的单例，否则旧实例（带着旧的 context 与类）会继续响应。
+        singletonMetaClassMap.removeObject(forKey: moduleName as NSString)
 
         if initialize {
             _ = generateInstance(from: moduleMetaClass)
