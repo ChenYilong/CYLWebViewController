@@ -2,6 +2,47 @@
 
 ## Unreleased
 
+- **[EN]** Fixed, found when every note was replayed by tests (`docs/Enhancements.md`):
+  - iOS, redirects: the `Cookie` header written for the first URL stayed on the redirected request, so a cookie of one
+    host went to another host, and the hop after a redirect missed the cookies that the redirect set (default mode
+    and `.ajaxHook` mode). The header is written again for the new URL at every hop.
+  - iOS, `.ajaxHook` mode: a cookie received by a native `XMLHttpRequest` is also written to the web view's store, so
+    the next page load carries it. Default mode: when the hook is switched off, the app's cookies are copied to the
+    web view's store.
+  - iOS, hook switch: a value of `enableAjaxHook` set after the first page was ready was lost on the next page;
+    replacing one user script removed all the others (the bridge script too); the schemes stayed registered after the
+    last hooked web view was released.
+  - iOS, pages that must not be hooked: new `CYLJSBridgeConfig.pauseAjaxHookInterception()` /
+    `resumeAjaxHookInterception()`; a `CYLWebView` whose hook is off pauses the interception while it is shown
+    (`pausesAjaxHookForShownUnhookedWebView`). Before, such a page lost its POST bodies while a hooked web view was
+    alive.
+  - iOS, cookie hook: `document.cookie = 'a=1'` without a path gets the page's directory as its path (it was "/").
+  - iOS, pool: the first page a reused web view opened was missing from the back list, so the page after it had no
+    way back (the issue #78 clean-up removed the current item too; it now keeps it, private `_clear`, with the old
+    call as the fallback).
+  - Android: `CYLWebViewContainer` makes a new web view and loads the page again after the render process is gone
+    (`renderProcessRebuildCount`, `onWebViewRenderProcessGone`); `CYLWebViewPool` drops such web views
+    (`CYLWebView.isRenderProcessGone`) and clears `sessionStorage` on reuse.
+  - Tests: `CYLWebViewControllerLoginRedirectTests` (both modes), `CYLWebViewControllerAjaxHookSwitchTests`,
+    `CYLWebViewControllerNoteReviewTests`; Android `CYLWebViewPoolInstrumentedTest`.
+- **[CN]** 修复（用测试重放每篇笔记时发现，见 `docs/Enhancements.md`）：
+  - iOS，重定向：按第一个 URL 写入的 `Cookie` 头被留在重定向后的请求上，导致某个主机的 cookie 被发往另一个主机，
+    且重定向后的下一跳不带重定向刚设置的 cookie（默认模式与 `.ajaxHook` 模式）。现在每一跳都按新 URL 重新写入。
+  - iOS，`.ajaxHook` 模式：原生 `XMLHttpRequest` 收到的 cookie 同时写入 WebView 的存储，下一次页面加载即可带上。
+    默认模式：关闭 hook 时把 App 的 cookie 复制到 WebView 的存储。
+  - iOS，hook 开关：第一个页面就绪后设置的 `enableAjaxHook` 在下一个页面丢失；替换一个用户脚本时其余脚本（包括 bridge 脚本）
+    全部被移除；最后一个被 hook 的 WebView 释放后 scheme 仍保持注册。
+  - iOS，不应被 hook 的页面：新增 `CYLJSBridgeConfig.pauseAjaxHookInterception()` / `resumeAjaxHookInterception()`；
+    hook 关闭的 `CYLWebView` 在显示期间自动暂停拦截（`pausesAjaxHookForShownUnhookedWebView`）。此前只要有被 hook 的
+    WebView 存活，这类页面的 POST body 就会丢失。
+  - iOS，cookie hook：未指定 path 的 `document.cookie = 'a=1'` 以页面所在目录为 path（此前为 "/"）。
+  - iOS，复用池：复用的 WebView 打开的第一个页面不在返回列表中，之后的页面无法返回到它（issue #78 的清理把当前项也
+    移除了；现在保留当前项，使用私有的 `_clear`，不存在时回退到原来的调用）。
+  - Android：渲染进程退出后 `CYLWebViewContainer` 新建 WebView 并重新加载页面（`renderProcessRebuildCount`、
+    `onWebViewRenderProcessGone`）；`CYLWebViewPool` 丢弃这类 WebView（`CYLWebView.isRenderProcessGone`），复用时清除
+    `sessionStorage`。
+  - 测试：`CYLWebViewControllerLoginRedirectTests`（两种模式）、`CYLWebViewControllerAjaxHookSwitchTests`、
+    `CYLWebViewControllerNoteReviewTests`；Android `CYLWebViewPoolInstrumentedTest`。
 - **[EN]** From the owner's notes, on all platforms (`docs/Enhancements.md`, section "All platforms"). iOS: the
   Ajax body cache is bounded (`maximumCachedBodyAge`, `maximumCachedBodyCount`). Android: `CYLWebViewPool` (web views created ahead of time), `onRenderProcessGone` is
   handled (`CYLWebView.onRenderProcessGone`), cookies received by the native `ajax` module are flushed to disk. New

@@ -15,12 +15,14 @@ import android.view.ViewGroup
  * @param create [EN] Makes a new item. [CN] 创建新项。
  * @param reset [EN] Clears an item that is given back; false means it cannot be used again and is destroyed. [CN] 清理归还的项；返回 false 表示不可复用，将被销毁。
  * @param destroy [EN] Ends an item for good. [CN] 彻底销毁一项。
+ * @param isUsable [EN] Asked for an idle item before it is handed out; false means it broke while it waited and is destroyed. [CN] 空闲项被取出前询问；返回 false 表示它在等待期间已损坏，将被销毁。
  */
 class CYLReusePool<T : Any>(
     val maximumSize: Int,
     private val create: () -> T,
     private val reset: (T) -> Boolean,
     private val destroy: (T) -> Unit,
+    private val isUsable: (T) -> Boolean = { true },
 ) {
     private val idle = ArrayDeque<T>()
 
@@ -33,7 +35,13 @@ class CYLReusePool<T : Any>(
     }
 
     /** [EN] An idle item, or a new one when the pool is empty. [CN] 取出一个空闲项；池为空时新建。 */
-    fun take(): T = idle.removeFirstOrNull() ?: create()
+    fun take(): T {
+        while (true) {
+            val item = idle.removeFirstOrNull() ?: return create()
+            if (isUsable(item)) return item
+            destroy(item)
+        }
+    }
 
     /**
      * [EN] Gives an item back. True when it was kept for the next use, false when it was destroyed (the reset failed,
@@ -42,7 +50,7 @@ class CYLReusePool<T : Any>(
      */
     fun give(item: T): Boolean {
         if (idle.any { it === item }) return false
-        if (idle.size >= maximumSize || !reset(item)) {
+        if (idle.size >= maximumSize || !isUsable(item) || !reset(item)) {
             destroy(item)
             return false
         }
@@ -139,6 +147,10 @@ object CYLWebViewPool {
                 (webView.parent as? ViewGroup)?.removeView(webView)
                 webView.destroy()
             },
+            // [EN] A web view whose render process is gone shows nothing any more: it never goes back into the pool
+            //      and never comes out of it.
+            // [CN] 渲染进程已退出的 WebView 不再显示任何内容：它不会回到池中，也不会从池中被取出。
+            isUsable = { webView -> !webView.isRenderProcessGone },
         ).also { pool = it }
     }
 
@@ -159,6 +171,10 @@ object CYLWebViewPool {
         webView.engine.releasePageResources()
         // [EN] The old page goes away now; its history entries go when the first page of the next use has finished.
         // [CN] 旧页面立即离开；其历史条目在下一次使用的第一个页面加载完成时清除。
+        // [EN] `sessionStorage` belongs to the web view, not to the page: without this the next user's page of the
+        //      same origin would read the last user's values.
+        // [CN] `sessionStorage` 属于 WebView 而不是页面：不清除的话，下一个使用者的同源页面会读到上一个使用者的值。
+        webView.evaluateJavascript("try { sessionStorage.clear() } catch (e) {}", null)
         webView.loadUrl("about:blank")
         webView.clearsHistoryOnNextPage = true
         wrapper.baseContext = application

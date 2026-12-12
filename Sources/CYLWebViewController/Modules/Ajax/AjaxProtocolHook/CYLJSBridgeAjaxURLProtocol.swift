@@ -266,27 +266,29 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
      */
     @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
     public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        if response.statusCode == 307 || response.statusCode == 308 {
+        // [EN] The cookies of this hop are saved first (for every redirect status), so the next hop can carry them.
+        // [CN] 先保存本跳的 cookie（所有重定向状态码），下一跳才能带上它们。
+        CYLWebViewCookieManager.storeCookies(of: response)
+        // [EN] The `Cookie` header was written for the URL of the first request. Left on the redirected request it
+        //      would go to another host (a login cookie of site B sent to site A), and the cookies this response
+        //      just set would be missing. It is taken off, and written again from the store for the new URL.
+        // [CN] `Cookie` 头是按第一个请求的 URL 写入的。若留在重定向后的请求上，它会被发往另一个主机（站点 B 的登录 cookie
+        //      被发给站点 A），而本响应刚设置的 cookie 却不在其中。这里先移除，再按新 URL 从存储中重新写入。
+        guard let mutableRequest = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest else {
             completionHandler(request)
             return
         }
-        if let url = response.url {
-            var headerFields = [String: String]()
-            for (key, value) in response.allHeaderFields {
-                if let key = key as? String, let value = value as? String {
-                    headerFields[key] = value
-                }
-            }
-            let cookies = HTTPCookie.cookies(withResponseHeaderFields: headerFields, for: url)
-            for cookie in cookies {
-                HTTPCookieStorage.shared.setCookie(cookie)
-            }
+        mutableRequest.setValue(nil, forHTTPHeaderField: "Cookie")
+        if response.statusCode == 307 || response.statusCode == 308 {
+            CYLWebViewCookieManager.syncRequestCookie(mutableRequest)
+            completionHandler(mutableRequest as URLRequest)
+            return
         }
-        var redirectRequest = request
-        if let mutableRequest = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest {
-            URLProtocol.removeProperty(forKey: cylJSBridgeNSURLProtocolKey, in: mutableRequest)
-            redirectRequest = mutableRequest as URLRequest
-        }
+        // [EN] The web view loads the redirected request itself: its loader reads the cookies from the store at
+        //      every further hop, so no header is written here.
+        // [CN] 重定向后的请求由 WebView 自己加载：其加载器在之后的每一跳都从存储读取 cookie，因此这里不写请求头。
+        URLProtocol.removeProperty(forKey: cylJSBridgeNSURLProtocolKey, in: mutableRequest)
+        let redirectRequest = mutableRequest as URLRequest
         redirectReported = true
         client?.urlProtocol(self, wasRedirectedTo: redirectRequest, redirectResponse: response)
         completionHandler(nil)

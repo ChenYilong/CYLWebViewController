@@ -27,13 +27,58 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
 - **[CN]** 浏览器缓存：WebView 认为仍然新鲜的资源根本不会发出请求，原生代码也就没有机会用更新的离线包来响应。离线包资源请使用
   `Cache-Control: no-cache`（WebView 每次都会请求，由原生代码响应），或在文件名中带上版本号。
 
+- **[EN]** Offline package and the Ajax hook go together. An offline package served by your `NSURLProtocol` needs
+  `http` / `https` registered for WKWebView, and that registration is what makes request bodies disappear. So a page
+  that uses the offline package needs the Ajax hook on, and a page with the hook off (or paused) gets no offline
+  package: WebKit loads it from the network by itself.
+- **[CN]** 离线包与 Ajax hook 必须同开同关。由 `NSURLProtocol` 提供的离线包需要为 WKWebView 注册 `http` / `https`，
+  而正是这一注册导致请求 body 丢失。因此使用离线包的页面必须开启 Ajax hook；hook 关闭（或暂停）的页面也就没有离线包：
+  WebKit 自己从网络加载。
+
 ## Hook only some domains / 只 hook 部分域名
 
-- **[EN]** (#60, #82) The hook is switched per web view: `engine.config.enableAjaxHook = NO` before loading a page
-  whose domain you do not want intercepted (for example third-party pages such as reCAPTCHA). Keep a list of such
-  domains in your app and decide when you create the web view.
-- **[CN]** （#60、#82）hook 按 WebView 开关：加载不想拦截的域名（例如 reCAPTCHA 等第三方页面）前设置
-  `engine.config.enableAjaxHook = NO`。在 App 中维护域名名单，创建 WebView 时决定。
+- **[EN]** (#60, #82) The switch is per web view: `engine.config.enableAjaxHook = NO` before loading a page whose
+  domain you do not want intercepted (for example third-party pages such as reCAPTCHA). Keep a list of such domains
+  in your app and decide when you create the web view. The value holds for the page that is shown and for every page
+  loaded after it (a value set after the first page was ready used to be lost on the next page; fixed 2026-12-13).
+- **[CN]** （#60、#82）开关按 WebView 设置：加载不想拦截的域名（例如 reCAPTCHA 等第三方页面）前设置
+  `engine.config.enableAjaxHook = NO`。在 App 中维护域名名单，创建 WebView 时决定。该值对当前页面以及之后加载的每个页面都有效
+  （此前在第一个页面就绪后设置的值会在下一个页面丢失；2026-12-13 已修复）。
+- **[EN]** The interception itself is not per web view. WebKit registers `http` / `https` for the whole process, so
+  while one hooked web view is alive, the requests of every other web view pass the app too, and a page without the
+  hook script has nothing that keeps its body: its POST bodies were lost. Since 2026-12-13:
+  - a `CYLWebView` whose hook is off pauses the interception while it is in a window, and resumes it when it leaves
+    (`CYLJSBridgeConfig.pausesAjaxHookForShownUnhookedWebView`, default true);
+  - for a plain `WKWebView` or a web view of another SDK, call `CYLJSBridgeConfig.pauseAjaxHookInterception()` when
+    its screen appears and `resumeAjaxHookInterception()` when it goes away (the calls are counted);
+  - the registration ends when the last hooked web view is released.
+  Limits: while paused, a hooked web view behind that screen is not intercepted either, so a request it sends in that
+  time goes out without its body; a hooked and an un-hooked web view cannot both work on one screen. A page that
+  turns the hook off by itself (`CYLJSBridgeConfig.enableAjaxHook(0)` in JavaScript) is not supported: the app keeps
+  intercepting and the page's bodies are lost (open, covered by an expected-failure test).
+- **[CN]** 拦截本身并不按 WebView 生效。WebKit 对 `http` / `https` 的注册作用于整个进程：只要有一个被 hook 的 WebView 存活，
+  其他所有 WebView 的请求同样经过 App，而没有 hook 脚本的页面无法保留 body，其 POST body 会丢失。自 2026-12-13 起：
+  - hook 关闭的 `CYLWebView` 在 window 中显示期间暂停拦截，离开时恢复
+    （`CYLJSBridgeConfig.pausesAjaxHookForShownUnhookedWebView`，默认 true）；
+  - 普通 `WKWebView` 或其他 SDK 的 WebView：其界面出现时调用 `CYLJSBridgeConfig.pauseAjaxHookInterception()`，
+    消失时调用 `resumeAjaxHookInterception()`（按次数计）；
+  - 最后一个被 hook 的 WebView 释放时取消注册。
+  限制：暂停期间，被盖在后面的已 hook WebView 同样不被拦截，它在此期间发出的请求不带 body；同一屏内无法让 hook 与
+  未 hook 的 WebView 同时正常工作。页面自己关闭 hook（JavaScript 中调用 `CYLJSBridgeConfig.enableAjaxHook(0)`）尚不支持：
+  App 仍在拦截，页面的 body 会丢失（未解决，由一个“预期失败”的测试覆盖）。
+
+```swift
+// [EN] A screen of another SDK with its own WKWebView. [CN] 其他 SDK 的界面，内含它自己的 WKWebView。
+override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    CYLJSBridgeConfig.pauseAjaxHookInterception()
+}
+
+override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    CYLJSBridgeConfig.resumeAjaxHookInterception()
+}
+```
 
 ## Synchronous calls / 同步调用
 
@@ -71,7 +116,7 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
 
 - **[EN]** (#77) This package uses private WebKit API: the class `WKBrowsingContextController` and its
   `registerSchemeForCustomProtocol:` / `unregisterSchemeForCustomProtocol:` (only in `.protocolHook` mode with
-  `enableAjaxHook` on), and `_removeAllItems` on the back-forward list (web view pool, issue #78). App Store Review
+  `enableAjaxHook` on), and `_removeAllItems` / `_clear` on the back-forward list (web view pool, issue #78). App Store Review
   Guideline 2.5.1 forbids non-public API. The names are written out in full (the split strings of the Objective-C code
   are gone, because hiding private API is treated more harshly than using it) and checked with `responds(to:)`
   before use. Upstream apps passed review with them, but review decisions can change: decide before you ship, and
@@ -79,7 +124,7 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
   back list keeps the pool's placeholder page again.
 - **[CN]** （#77）本包使用 WebKit 私有 API：`WKBrowsingContextController` 类及其
   `registerSchemeForCustomProtocol:` / `unregisterSchemeForCustomProtocol:`（仅在 `.protocolHook` 模式且开启
-  `enableAjaxHook` 时），以及返回列表的 `_removeAllItems`（WebView 复用池，issue #78）。App Store 审核指南 2.5.1
+  `enableAjaxHook` 时），以及返回列表的 `_removeAllItems` / `_clear`（WebView 复用池，issue #78）。App Store 审核指南 2.5.1
   禁止使用非公开 API。名称已完整写出（去掉了 Objective-C 代码中的拆分字符串，因为隐藏私有 API 比直接使用处理更严），
   并在调用前用 `responds(to:)` 检查。上游的 App 曾通过审核，但审核结果可能变化：发布前自行决定，并保留关闭私有 API 的开关。
   如果 WebKit 把 `_removeAllItems` 改名，此调用会被跳过，返回列表会重新保留复用池的占位页。
@@ -108,12 +153,24 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
   `enableCookieGetHook`), and, with the Ajax hook on, the requests are sent by the app, so their `Set-Cookie` is
   stored by `URLSession` directly. Session cookies are copied as they are. A cookie the page deleted is removed from
   the app's store only with `CYLWebViewCookieManager.removesCookiesMissingInWebView = true`.
+- **[EN]** Which store is used (checked by `CYLWebViewControllerLoginRedirectTests`, 2026-12-13). Default mode, hook
+  on: the app's `HTTPCookieStorage` is the only store that is read and written; the web view's own store is not
+  written. When the hook is switched off, the app's cookies are copied to the web view's store once (asynchronous),
+  because WebKit loads by itself from then on. `.ajaxHook` mode: WebKit loads pages with its own store, so a cookie
+  that a native XMLHttpRequest received is written to both stores. `document.cookie = 'a=1'` without a path gets the
+  directory of the page as its path, as in a browser (it was "/" before, which left two cookies of one name in the
+  app after the next copy); inside an iframe the address of the top page is used (open).
 - **[CN]** WKWebView 不提供给 App 的内容：自 iOS 11 起 navigation delegate 看不到响应的 `Set-Cookie`；
   `WKHTTPCookieStoreObserver` 只在首个 HTML 请求时通知，Ajax 响应与重定向不通知。因此内核不使用 observer：在决定
   navigation response 时把 WebView 的 cookie store 复制到 `HTTPCookieStorage`，hook `document.cookie`
   （`enableCookieSetHook`、`enableCookieGetHook`）；开启 Ajax hook 后请求由 App 发出，`Set-Cookie` 由 `URLSession`
   直接保存。Session cookie 原样复制。页面删除的 cookie 只有在 `CYLWebViewCookieManager.removesCookiesMissingInWebView = true`
   时才会从 App 的存储中删除。
+- **[CN]** 使用哪个存储（由 `CYLWebViewControllerLoginRedirectTests` 验证，2026-12-13）。默认模式且 hook 开启：只读写 App 的
+  `HTTPCookieStorage`，WebView 自己的存储不被写入。关闭 hook 时，App 的 cookie 会（异步）复制到 WebView 的存储一次，
+  因为此后由 WebKit 自己加载。`.ajaxHook` 模式：页面由 WebKit 用自己的存储加载，因此原生 XMLHttpRequest 收到的 cookie
+  会同时写入两个存储。未指定 path 的 `document.cookie = 'a=1'` 以页面所在目录为 path，与浏览器一致（此前为 "/"，
+  下一次复制后 App 中会出现两个同名 cookie）；iframe 内使用的是顶层页面的地址（未解决）。
 - **[EN]** Android and HarmonyOS have one cookie store for the app and the web view (`CookieManager`,
   `WebCookieManager`), so nothing has to be synced. The Android native `ajax` module writes the cookies it receives to
   `CookieManager` and flushes them to disk.
@@ -122,31 +179,53 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
 
 ## Single sign-on pages / 单点登录页面
 
-- **[EN]** A login that jumps through several hosts depends on every cookie of every hop. With the Ajax hook on, the
-  app sends the requests: each request gets the cookies `HTTPCookieStorage` holds for its URL (path matching included,
-  a cookie for `/cas` and one for `/cas/` both go to `/cas/login`), and the `Set-Cookie` of every redirect hop is
-  stored. If a login still fails with the hook on, load that page in a web view whose engine has
-  `enableAjaxHook = false`: WebKit then does the whole login itself, and the cookies are copied to the app when the
-  navigation ends.
-- **[CN]** 在多个域名之间跳转的登录依赖每一跳的全部 cookie。开启 Ajax hook 后请求由 App 发出：每个请求带上
-  `HTTPCookieStorage` 中与其 URL 匹配的 cookie（包含路径匹配，`/cas` 与 `/cas/` 的 cookie 都会发往 `/cas/login`），
-  每一跳重定向的 `Set-Cookie` 都会保存。若开启 hook 后登录仍失败，请在 `enableAjaxHook = false` 的 WebView 中加载该页面：
-  整个登录由 WebKit 自行完成，导航结束时 cookie 会复制到 App。
+- **[EN]** A login that jumps through several hosts depends on every cookie of every hop. Replayed by
+  `CYLWebViewControllerLoginRedirectTests` (both hook modes, redirect status 301 / 302 / 303 / 307 / 308): the app's
+  site redirects to the identity provider on another host, the login form answers with a redirect back that sets an
+  HttpOnly cookie for the path `/idp/`, one for `/`, one with `Secure` and an `Expires` date, and a later request to
+  the identity provider must carry them. Two defects were found and fixed on 2026-12-13:
+  - the `Cookie` header written for the first URL stayed on the redirected request, so a cookie of the identity
+    provider was sent to the app's site, and the hop after a redirect carried the old header instead of the cookies
+    that the redirect had just set. The header is now written again for the new URL at every hop;
+  - in the `.ajaxHook` mode a login sent by XMLHttpRequest left its cookies in the app's store only, so the next page
+    load (WebKit's own) went out without them. They are now also written to the web view's store.
+  Also checked: a cookie for `/idp` and one for `/idp/` both go to `/idp/login`; HttpOnly cookies are not in
+  `document.cookie`; a `Secure` cookie is not sent over http. Not checked: `Secure` cookies over https (the test
+  server has no TLS). If a login still fails with the hook on, load it in a web view whose engine has
+  `enableAjaxHook = false`: WebKit then does the whole login itself.
+- **[CN]** 在多个域名之间跳转的登录依赖每一跳的全部 cookie。`CYLWebViewControllerLoginRedirectTests` 重放了该流程
+  （两种 hook 模式，重定向状态码 301 / 302 / 303 / 307 / 308）：业务站点重定向到另一个主机上的身份提供方，登录表单以重定向作答，
+  并在该重定向上设置 path 为 `/idp/` 的 HttpOnly cookie、path 为 `/` 的 cookie、带 `Secure` 与 `Expires` 的 cookie，
+  之后访问身份提供方的请求必须带上它们。2026-12-13 发现并修复了两个缺陷：
+  - 按第一个 URL 写入的 `Cookie` 头被留在重定向后的请求上：身份提供方的 cookie 被发给了业务站点，重定向后的下一跳带的是旧请求头，
+    而不是重定向刚设置的 cookie。现在每一跳都按新 URL 重新写入；
+  - `.ajaxHook` 模式下用 XMLHttpRequest 发送的登录，其 cookie 只进入 App 的存储，下一次页面加载（由 WebKit 完成）不带它们。
+    现在同时写入 WebView 的存储。
+  同时验证：`/idp` 与 `/idp/` 的 cookie 都会发往 `/idp/login`；HttpOnly cookie 不出现在 `document.cookie` 中；`Secure` cookie
+  不会经 http 发送。未验证：https 下的 `Secure` cookie（测试服务没有 TLS）。若开启 hook 后登录仍失败，请在
+  `enableAjaxHook = false` 的 WebView 中加载：整个登录由 WebKit 自行完成。
 
 ## White screen / 白屏
 
 - **[EN]** A page turns white when the system ends the web content process, often while the app is in the background.
   iOS: WebKit loads the page again by itself when the navigation delegate does not implement
   `webViewWebContentProcessDidTerminate:`; this also holds for `CYLWebView` (a test kills the process and sees the
-  page requested again). A delegate that implements the callback has taken the job: call `webView.reload()` there.
+  page requested again). A delegate that implements the callback has taken the job: call `webView.reload()` there
+  (a test kills the process, sees the delegate called once and no reload by WebKit, then reloads).
   Android: `CYLWebViewClient` handles `onRenderProcessGone`, so the app is not ended. Such a WebView cannot be used
-  again: set `CYLWebView.onRenderProcessGone` and replace the web view there; without a listener it is removed from
-  its parent.
+  again (`CYLWebView.isRenderProcessGone`). `CYLWebViewContainer` destroys it, makes a new one in its place and loads
+  the address that was shown (`renderProcessRebuildCount`; a second loss within 10 seconds shows the error page with
+  its retry button instead); `CYLWebViewPool` never keeps or hands out such a web view. With a `CYLWebView` of your
+  own, set `onRenderProcessGone` and replace the web view there; without a listener it is removed from its parent.
+  Not replayed by a test: the app coming back from the background (the tests end the process of a shown web view).
 - **[CN]** 系统结束 Web 内容进程时页面会变白，常见于 App 处于后台期间。iOS：navigation delegate 未实现
   `webViewWebContentProcessDidTerminate:` 时 WebKit 会自行重新加载，`CYLWebView` 同样如此（有测试：杀掉进程后页面被再次请求）。
-  实现了该回调的 delegate 即接管了这件事：请在其中调用 `webView.reload()`。Android：`CYLWebViewClient` 处理
-  `onRenderProcessGone`，App 不会被结束；该 WebView 已不可再用，请设置 `CYLWebView.onRenderProcessGone` 并在其中更换
-  WebView；未设置监听时它会被从父视图移除。
+  实现了该回调的 delegate 即接管了这件事：请在其中调用 `webView.reload()`
+  （有测试：杀掉进程后 delegate 收到一次回调、WebKit 不再自行刷新，随后手动 reload）。Android：`CYLWebViewClient` 处理
+  `onRenderProcessGone`，App 不会被结束；该 WebView 已不可再用（`CYLWebView.isRenderProcessGone`）。`CYLWebViewContainer`
+  会销毁它，在原位新建一个并加载原先显示的地址（`renderProcessRebuildCount`；10 秒内再次退出则改为显示带重试按钮的错误页）；
+  `CYLWebViewPool` 不会保留或发放这样的 WebView。自行使用 `CYLWebView` 时，请设置 `onRenderProcessGone` 并在其中更换
+  WebView；未设置监听时它会被从父视图移除。未由测试重放：App 从后台返回的场景（测试结束的是正在显示的 WebView 的进程）。
 
 ## Content height / 内容高度
 
@@ -191,25 +270,43 @@ Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). /
   否则资源在使用时会再次请求；对接口请求无效。按状态决定预取内容（例如仅对未登录用户预取登录页资源）。WebView 复用池不会提前渲染
   目标页面，只是提前准备好 WebView。
 
+## Debugging a page / 调试页面
+
+- **[EN]** Web inspector: iOS 16.4 and later, set `webView.isInspectable = true` (the library does not set it; do it
+  in debug builds), then Safari's Develop menu shows the page; Android, `WebView.setWebContentsDebuggingEnabled(true)`
+  and `chrome://inspect`. Packet capture: with the Ajax hook on, the page's requests are sent by the app with a
+  default `URLSession` configuration, so a proxy set in the system settings sees them like any other request of the
+  app. Not written yet: HTTPDNS (the place for it is `CYLJSBridgeConfig.ajaxDelegateManager`, which hands every
+  intercepted request to the app's own network code; no test covers it).
+- **[CN]** Web 检查器：iOS 16.4 及以上设置 `webView.isInspectable = true`（本库不会设置，请在 Debug 构建中自行设置），
+  之后 Safari 的“开发”菜单可看到页面；Android 调用 `WebView.setWebContentsDebuggingEnabled(true)` 并打开
+  `chrome://inspect`。抓包：开启 Ajax hook 后页面请求由 App 用默认 `URLSession` 配置发出，系统设置中的代理可以像抓取 App
+  其他请求一样看到它们。尚未编写：HTTPDNS（接入点是 `CYLJSBridgeConfig.ajaxDelegateManager`，它把每个被拦截的请求交给
+  App 自己的网络代码；尚无测试覆盖）。
+
 ## User agent / 用户代理
 
 - **[EN]** To read the user agent without an asynchronous script call: iOS, set `customUserAgent` yourself (then you
   know it); there is no public synchronous getter for the default value, so read `navigator.userAgent` once by script
-  and keep it; Android,
+  and keep it (the core's own `cylConfigCustomUA(.append)` reads the default value through a private selector; an
+  opt-in switch for it is still to do); Android,
   `WebSettings.getDefaultUserAgent(context)` or `webView.settings.userAgentString`; HarmonyOS,
   `WebviewController.getUserAgent()`.
 - **[CN]** 不通过异步脚本读取 UA：iOS 自行设置 `customUserAgent`（即已知）；默认值没有公开的同步读取接口，请用脚本读取一次 `navigator.userAgent`
-  并保存；Android 使用 `WebSettings.getDefaultUserAgent(context)` 或 `webView.settings.userAgentString`；HarmonyOS 使用
+  并保存（内核自己的 `cylConfigCustomUA(.append)` 通过私有 selector 读取默认值；为它加上显式开关尚待完成）；Android 使用 `WebSettings.getDefaultUserAgent(context)` 或 `webView.settings.userAgentString`；HarmonyOS 使用
   `WebviewController.getUserAgent()`。
 
 ## Questions from the talk / 分享答疑
 
 - **[EN]** Many bridge methods: group them in modules (`moduleName`, one method per call, one parameter object); a
   page calls `CYLJSBridge.call(module, method, params)`. Web views in list cells: take them from the web view pool and
-  give them back when the cell goes away; the pool clears the page and its state, so old content does not show in the
-  next cell. A screenshot made by the page: send the image data through a bridge module; a page cannot hand a file
+  give them back when the cell goes away; the pool clears the page and its state (page, history, `sessionStorage`,
+  modules), so old content does not show in the next cell (tested on both platforms:
+  `testAWebViewTakenAgainFromThePoolIsClean`, `aWebViewGivenBackComesOutClean`; `localStorage` and cookies are kept).
+  A screenshot made by the page: send the image data through a bridge module; a page cannot hand a file
   path to native code. Another rendering engine or server-side rendering is outside this library.
 - **[CN]** 大量 bridge 方法：按模块组织（`moduleName`，每次调用一个方法、一个参数对象），页面调用
-  `CYLJSBridge.call(module, method, params)`。列表 cell 中的 WebView：从复用池取出，cell 消失时归还；复用池会清理页面及其状态，
-  旧内容不会出现在下一个 cell。页面生成的截图：通过 bridge 模块传递图片数据；页面无法把文件路径交给原生代码。更换渲染引擎或
+  `CYLJSBridge.call(module, method, params)`。列表 cell 中的 WebView：从复用池取出，cell 消失时归还；复用池会清理页面及其状态（页面、历史、`sessionStorage`、模块），
+  旧内容不会出现在下一个 cell（两端均有测试：`testAWebViewTakenAgainFromThePoolIsClean`、`aWebViewGivenBackComesOutClean`；
+  `localStorage` 与 cookie 会保留）。页面生成的截图：通过 bridge 模块传递图片数据；页面无法把文件路径交给原生代码。更换渲染引擎或
   服务端渲染不属于本库范围。

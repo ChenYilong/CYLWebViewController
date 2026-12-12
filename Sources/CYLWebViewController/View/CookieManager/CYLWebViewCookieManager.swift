@@ -28,6 +28,29 @@ public class CYLWebViewCookieManager: NSObject {
         }
     }
 
+    /// [EN] Saves the `Set-Cookie` headers of `response` in `HTTPCookieStorage.shared`, and returns the cookies.
+    ///      URLSession saves them too, but later: the next request could miss them.
+    /// [CN] 把 `response` 的 `Set-Cookie` 保存到 `HTTPCookieStorage.shared`，并返回这些 cookie。
+    ///      URLSession 也会保存，但时机更晚：下一个请求可能拿不到。
+    @discardableResult
+    @objc(storeCookiesOfResponse:)
+    public class func storeCookies(of response: HTTPURLResponse) -> [HTTPCookie] {
+        guard let url = response.url else {
+            return []
+        }
+        var headerFields = [String: String]()
+        for (key, value) in response.allHeaderFields {
+            if let key = key as? String, let value = value as? String {
+                headerFields[key] = value
+            }
+        }
+        let cookies = HTTPCookie.cookies(withResponseHeaderFields: headerFields, for: url)
+        for cookie in cookies {
+            HTTPCookieStorage.shared.setCookie(cookie)
+        }
+        return cookies
+    }
+
     /// [EN] Syncs only the HttpOnly cookies of a request.
     /// [CN] 仅用于用于同步请求的 htp only cookie
     @objc(onlySyncRequestHttpOnlyCookie:)

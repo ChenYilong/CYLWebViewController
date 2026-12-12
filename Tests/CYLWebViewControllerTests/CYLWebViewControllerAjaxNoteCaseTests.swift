@@ -28,6 +28,7 @@ final class CYLWebViewControllerAjaxNoteCaseTests: XCTestCase {
     }
 
     override func tearDown() {
+        deleteTestCookies()
         engine?.config.enableAjaxHook = false
         URLProtocol.cylUnregisterScheme("http")
         URLProtocol.cylUnregisterScheme("https")

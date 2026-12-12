@@ -11,6 +11,16 @@ import Foundation
 @objc(CYLJSBridgeModuleCookie)
 public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
 
+    /// [EN] The default path of a cookie set by a page at `url` (RFC 6265 5.1.4): the path up to, not including, its
+    ///      last "/"; "/" when that is empty.
+    /// [CN] 位于 `url` 的页面所设置 cookie 的默认 path（RFC 6265 5.1.4）：取到最后一个 "/" 之前；为空时为 "/"。
+    static func defaultCookiePath(for url: URL?) -> String {
+        guard let path = url?.path, path.hasPrefix("/"), let lastSlash = path.lastIndex(of: "/"), lastSlash != path.startIndex else {
+            return "/"
+        }
+        return String(path[..<lastSlash])
+    }
+
     private let queue: OperationQueue
 
     @objc public class func moduleName() -> String {
@@ -121,22 +131,27 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
             }
         }
 
-        // [EN] `document.cookie = 'a=1'` has no domain: the cookie belongs to the page's own address (`originURL`) and, by
-        //      default, to the path "/". The address is read on the main thread. A cookie set from JavaScript is never
-        //      HttpOnly (RFC 6265 5.3), so that attribute is ignored.
-        // [CN] `document.cookie = 'a=1'` 没有 domain：该 cookie 属于页面自身的地址（`originURL`），path 默认为 "/"。
-        //      地址在主线程读取。由 JavaScript 设置的 cookie 不可能是 HttpOnly（RFC 6265 5.3），因此忽略该属性。
+        // [EN] `document.cookie = 'a=1'` has no domain: the cookie belongs to the page's own address (`originURL`). With
+        //      no path it gets the directory of the page (RFC 6265 5.1.4), as WebKit does for its own copy: with "/"
+        //      the app held a second cookie of the same name once the web view's store was copied. The address is
+        //      read on the main thread; it is the address of the top page, also for a cookie set inside an iframe.
+        //      A cookie set from JavaScript is never HttpOnly (RFC 6265 5.3), so that attribute is ignored.
+        // [CN] `document.cookie = 'a=1'` 没有 domain：该 cookie 属于页面自身的地址（`originURL`）。未指定 path 时取页面
+        //      所在目录（RFC 6265 5.1.4），与 WebKit 对自己那份 cookie 的处理一致：若取 "/"，复制 WebView 的存储后
+        //      App 中会出现同名的第二个 cookie。地址在主线程读取；它是顶层页面的地址，iframe 内设置的 cookie 也是如此。
+        //      由 JavaScript 设置的 cookie 不可能是 HttpOnly（RFC 6265 5.3），因此忽略该属性。
         let parsed = properties
         DispatchQueue.main.async { [weak engine] in
             var properties = parsed
+            let pageURL = engine?.webView?.url
             if properties[.domain] == nil {
-                guard let pageURL = engine?.webView?.url else {
+                guard let pageURL = pageURL else {
                     return
                 }
                 properties[.originURL] = pageURL
             }
             if properties[.path] == nil {
-                properties[.path] = "/"
+                properties[.path] = CYLJSBridgeModuleCookie.defaultCookiePath(for: pageURL)
             }
             properties[HTTPCookiePropertyKey("HttpOnly")] = nil
             guard properties[.name] != nil, let cookieObject = HTTPCookie(properties: properties) else {

@@ -619,18 +619,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             // [EN] NSURLSession saves Set-Cookie late, so the next request of the JS side may miss the latest Cookie
             // [EN] and fail; the AJAX Set-Cookie is therefore synced to NSHTTPCookieStorage here.
             // [CN] 因为 NSURLSession 会延迟保存 Set-Cookie，那么会造成 JS 侧的下一次请求可能带不上最新的 Cookie 而报错，所以这里需要主动同步 AJAX Set-Cookie 到 NSHTTPCookieStorage 里
-            if let url = httpResponse.url {
-                var headerFields = [String: String]()
-                for (key, value) in httpResponse.allHeaderFields {
-                    if let key = key as? String, let value = value as? String {
-                        headerFields[key] = value
-                    }
-                }
-                let cookies = HTTPCookie.cookies(withResponseHeaderFields: headerFields, for: url)
-                for cookie in cookies {
-                    HTTPCookieStorage.shared.setCookie(cookie)
-                }
-            }
+            copyToWebViewStore(CYLWebViewCookieManager.storeCookies(of: httpResponse))
         }
 
         if readyState == .done {
@@ -672,6 +661,43 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     }
 
     // MARK: - util
+
+    // [EN] In this mode the web view loads pages itself, with its own cookie store: a cookie that a native request
+    //      received (a login sent by XMLHttpRequest) must be put there too, or the next page load goes out without it.
+    // [CN] 此模式下页面由 WebView 自己加载，使用它自己的 cookie 存储：原生请求收到的 cookie（例如用 XMLHttpRequest
+    //      发送的登录）也必须写入其中，否则下一次页面加载不会带上它。
+    private func copyToWebViewStore(_ cookies: [HTTPCookie]) {
+        guard !cookies.isEmpty else {
+            return
+        }
+        DispatchQueue.main.async { [weak webView] in
+            guard let store = webView?.configuration.websiteDataStore.httpCookieStore else {
+                return
+            }
+            for cookie in cookies {
+                store.setCookie(cookie, completionHandler: nil)
+            }
+        }
+    }
+
+    /**
+     [EN] A redirect of a request that native code sends. The cookies of the hop are saved, and the `Cookie` header
+     [EN] (written for the first URL) is written again for the new URL: left alone it would go to another host and
+     [EN] miss the cookies that the redirect itself set.
+     [CN] 原生代码所发请求的重定向。保存本跳的 cookie，并按新 URL 重写 `Cookie` 头（它原本是按第一个 URL 写入的）：
+     [CN] 不处理的话，它会被发往另一个主机，并且缺少重定向本身设置的 cookie。
+     */
+    @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
+    public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        copyToWebViewStore(CYLWebViewCookieManager.storeCookies(of: response))
+        guard let mutableRequest = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest else {
+            completionHandler(request)
+            return
+        }
+        mutableRequest.setValue(nil, forHTTPHeaderField: "Cookie")
+        CYLWebViewCookieManager.syncRequestCookie(mutableRequest)
+        completionHandler(mutableRequest as URLRequest)
+    }
 
     /**
      [EN] Deletes the JavaScript cache of the object `objectId` in `webView`.

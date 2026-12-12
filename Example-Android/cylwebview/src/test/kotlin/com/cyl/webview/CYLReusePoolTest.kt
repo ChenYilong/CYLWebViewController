@@ -13,6 +13,7 @@ class CYLReusePoolTest {
         var resets = 0
         var destroyed = false
         var usable = true
+        var broken = false
     }
 
     private var created = 0
@@ -21,6 +22,7 @@ class CYLReusePoolTest {
         create = { Item(++created) },
         reset = { it.resets += 1; it.usable },
         destroy = { it.destroyed = true },
+        isUsable = { !it.broken },
     )
 
     @Test fun prepareCreatesAheadOfTimeUpToTheMaximum() {
@@ -83,6 +85,24 @@ class CYLReusePoolTest {
         pool.give(item)
         pool.clear()
         assertTrue(item.destroyed)
+        assertEquals(0, pool.idleCount)
+    }
+
+    @Test fun anItemThatBrokeWhileItWaitedIsNotHandedOut() {
+        val pool = pool()
+        pool.prepare(2)
+        val first = pool.take()
+        pool.give(first)
+        // [EN] Idle order is now 2, 1. Both break while they wait. [CN] 此时空闲顺序为 2、1；两者在等待期间损坏。
+        first.broken = true
+        val second = pool.take()
+        second.broken = true
+        assertFalse(pool.give(second))
+        assertTrue(second.destroyed)
+        assertEquals(0, second.resets)
+        val next = pool.take()
+        assertTrue(first.destroyed)
+        assertEquals(3, next.number)
         assertEquals(0, pool.idleCount)
     }
 

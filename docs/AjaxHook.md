@@ -175,7 +175,7 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 | cookie hook on / off (`enableCookieHook`) | `CYLJSBridgeConfig.enableCookieSetHook`, `enableCookieGetHook` |
 | synchronous `document.cookie` get from the app's store | `enableCookieGetHook` with the Ajax hook on (a sync call) |
 | synchronous `document.cookie` set | not a separate switch: `enableCookieSetHook` sends the value asynchronously |
-| black list of pages, hook off by notification | `enableAjaxHook = false` on that web view's engine; the URL protocol is unregistered when no engine has the hook on |
+| black list of pages, hook off by notification (`ForceUnregisterNSURLProtocol` / `ForceRegisterNSURLProtocol`) | no list and no notification. `enableAjaxHook = false` on that web view's engine; a `CYLWebView` whose hook is off pauses the interception while it is shown; `CYLJSBridgeConfig.pauseAjaxHookInterception()` / `resumeAjaxHookInterception()` for a plain `WKWebView` or another SDK's screen. The URL protocol is unregistered when no engine has the hook on, or while paused |
 | synchronous request white list | no list: a synchronous request with a text body is handled when the hook is on |
 
 ## TODO

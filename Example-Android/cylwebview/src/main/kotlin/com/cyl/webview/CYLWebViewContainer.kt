@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.text.InputType
 import android.util.TypedValue
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -103,7 +106,87 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      */
     fun createView(): LinearLayout {
         check(!isViewCreated) { "createView() was already called" }
+        // [EN] The frame sees every touch before the refresh layout inside it does: it records where the drag starts.
+        // [CN] 该容器先于其中的刷新布局收到每次触摸：在此记录拖动的起点。
+        pageContainer = object : FrameLayout(context) {
+            override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) dragStartedAtTop = !webView.canScrollVertically(-1)
+                return super.onInterceptTouchEvent(event)
+            }
+        }
+        installWebView()
+        contentView = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(pageContainer, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        addressBar = createAddressBar()?.also {
+            it.delegate = addressBarDelegate
+            embedAddressBar(it)
+        }
+        progressHUD = CYLPlaceholderHUD(context, pageContainer)
+        // [EN] The page has the focus at the start, not the address field (outside touch mode the first focusable view would take it).
+        // [CN] 启动时焦点在网页上，而不是地址栏（非触摸模式下，第一个可获得焦点的视图会取得焦点）。
+        webView.requestFocus()
+        registerEngineCleanup()
+        onWebViewCreated(webView)
+        return contentView
+    }
+
+    /**
+     * [EN] How many times the web view was made again because its render process was gone.
+     * [CN] 因渲染进程退出而重新创建 WebView 的次数。
+     */
+    var renderProcessRebuildCount: Int = 0
+        private set
+
+    // [EN] The address of the last committed page: what a new web view loads after the render process was gone.
+    // [CN] 最近一次提交的页面地址：渲染进程退出后，新的 WebView 加载它。
+    private var lastCommittedAddress: String? = null
+
+    // [EN] When the last rebuild happened: a page that ends its render process on every load must not loop.
+    // [CN] 上一次重建的时间：每次加载都会使渲染进程退出的页面不能造成死循环。
+    private var lastRebuildUptime = 0L
+
+    /**
+     * [EN] The render process of the web view is gone (it crashed, or the system took its memory while the app was
+     *      in the background): the screen would stay blank. The dead web view is destroyed, a new one takes its
+     *      place and loads the address that was shown. A second loss within [REBUILD_QUIET_MILLIS] shows the error
+     *      page with its retry button instead, so a page that crashes on load does not loop.
+     * [CN] WebView 的渲染进程已退出（崩溃，或 App 在后台时被系统回收内存）：屏幕会一直空白。销毁失效的 WebView，
+     *      新建一个放回原位并加载原先显示的地址。在 [REBUILD_QUIET_MILLIS] 内再次退出时改为显示带重试按钮的错误页，
+     *      避免“一加载就崩溃”的页面造成死循环。
+     */
+    protected open fun onWebViewRenderProcessGone(didCrash: Boolean) {
+        val address = lastCommittedAddress
+        val now = SystemClock.uptimeMillis()
+        val again = lastRebuildUptime != 0L && now - lastRebuildUptime < REBUILD_QUIET_MILLIS
+        lastRebuildUptime = now
+        val dead = webView
+        // [EN] The refresh layout that wraps the web view goes with it. [CN] 包裹 WebView 的刷新布局随它一起移除。
+        var wrapper: View = dead
+        while (wrapper.parent is View && wrapper.parent !== pageContainer) wrapper = wrapper.parent as View
+        if (wrapper !== dead && wrapper.parent === pageContainer) pageContainer.removeView(wrapper)
+        progressHUD.dismiss()
+        destroyWebView(dead)
+        installWebView()
+        renderProcessRebuildCount += 1
+        registerEngineCleanup()
+        onWebViewCreated(webView)
+        if (address == null) return
+        if (again) onPageLoadFailed(address, "The page ended its process again") else webView.loadUrl(address)
+    }
+
+    // [EN] Makes the web view, wires it to the container and puts it at the back of the page area.
+    // [CN] 创建 WebView，与容器接好，并放在页面区域的最底层。
+    private fun installWebView() {
         webView = createWebView(createBridgeConfig())
+        // [EN] Posted: the dead web view must not be destroyed inside its own callback. To the main looper, not to
+        //      the view: `View.post` of a view that is in no window waits until it is attached.
+        // [CN] 延后执行：不能在失效 WebView 自己的回调中销毁它。投递到主线程 Looper 而不是 view：
+        //      不在任何 window 中的 view，其 `View.post` 会一直等到被添加为止。
+        webView.onRenderProcessGone = { gone, didCrash ->
+            Handler(Looper.getMainLooper()).post { if (isViewCreated && gone === webView) onWebViewRenderProcessGone(didCrash) }
+        }
         webView.webViewClient = object : CYLWebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
@@ -118,6 +201,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             // [EN] Called for every committed navigation, also after a redirect and for Back. [CN] 每次导航提交时调用，包括重定向之后与后退。
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
+                if (url != null && url != "about:blank") lastCommittedAddress = url
                 onAddressChanged(url)
             }
 
@@ -136,24 +220,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
 
             override fun onReceivedTitle(view: WebView, title: String?) = this@CYLWebViewContainer.onReceivedTitle(title)
         }
-        // [EN] The frame sees every touch before the refresh layout inside it does: it records where the drag starts.
-        // [CN] 该容器先于其中的刷新布局收到每次触摸：在此记录拖动的起点。
-        pageContainer = object : FrameLayout(context) {
-            override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) dragStartedAtTop = !webView.canScrollVertically(-1)
-                return super.onInterceptTouchEvent(event)
-            }
-        }.apply {
-            addView(webView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        }
-        contentView = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(pageContainer, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        }
-        addressBar = createAddressBar()?.also {
-            it.delegate = addressBarDelegate
-            embedAddressBar(it)
-        }
+        pageContainer.addView(webView, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // [EN] Pull to refresh: CYLSearchView moves the web view into CYLTableViewPlaceHolder's CYLRefreshLayout, which lets
         //      a pull start only while the web view cannot scroll up (the page is at its top).
         // [CN] 下拉刷新：CYLSearchView 把 WebView 移入 CYLTableViewPlaceHolder 的 CYLRefreshLayout；只有 WebView 无法再向上滚动
@@ -174,13 +241,6 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             // [EN] The container has no footer. [CN] 容器没有上拉加载。
             override fun canLoadMore(content: View): Boolean = false
         })
-        progressHUD = CYLPlaceholderHUD(context, pageContainer)
-        // [EN] The page has the focus at the start, not the address field (outside touch mode the first focusable view would take it).
-        // [CN] 启动时焦点在网页上，而不是地址栏（非触摸模式下，第一个可获得焦点的视图会取得焦点）。
-        webView.requestFocus()
-        registerEngineCleanup()
-        onWebViewCreated(webView)
-        return contentView
     }
 
     /**
@@ -411,7 +471,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     }
 
     /** [EN] Retry on the error page: loads the failed address again. [CN] 错误页上的“重试”：重新加载失败的地址。 */
-    protected open fun onRetryLoad() = webView.reload()
+    protected open fun onRetryLoad() {
+        // [EN] A web view that was made again after its render process was gone has no page to reload. [CN] 渲染进程退出后重建的 WebView 没有可重新加载的页面。
+        val address = lastCommittedAddress
+        if (webView.url == null && address != null) webView.loadUrl(address) else webView.reload()
+    }
 
     /** [EN] The user pulled the page down at its top: reloads it. [CN] 用户在页面顶部下拉：重新加载。 */
     protected open fun onPullToRefresh() = webView.reload()
@@ -430,5 +494,6 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
 
     private companion object {
         const val ENGINE_CLEANUP_KEY = "com.cyl.webview.engine"
+        const val REBUILD_QUIET_MILLIS = 10_000L
     }
 }

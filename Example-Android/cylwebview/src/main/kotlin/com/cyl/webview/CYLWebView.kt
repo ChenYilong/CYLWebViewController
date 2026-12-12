@@ -33,6 +33,15 @@ open class CYLWebView @JvmOverloads constructor(
      */
     var onRenderProcessGone: ((webView: CYLWebView, didCrash: Boolean) -> Unit)? = null
 
+    /**
+     * [EN] True once the render process of this web view is gone (crashed, or ended by the system to free memory).
+     *      Such a web view shows nothing and cannot load a page: make a new one. [CYLWebViewPool] drops it.
+     * [CN] 本 WebView 的渲染进程退出（崩溃，或被系统回收内存）后为 true。此时它不再显示内容，也无法加载页面：
+     *      需要新建。[CYLWebViewPool] 会丢弃它。
+     */
+    var isRenderProcessGone: Boolean = false
+        internal set
+
     // [EN] Set by CYLWebViewPool when the web view goes back to the pool: the history is cleared when the first page
     //      of the next use has finished (`clearHistory` keeps the current entry, so it must not run on the blank page).
     // [CN] WebView 归还复用池时由 CYLWebViewPool 设置：下一次使用的第一个页面加载完成时清空历史
@@ -84,6 +93,7 @@ open class CYLWebViewClient : WebViewClient() {
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
         if (!CYLRenderProcessGonePolicy.handles(view is CYLWebView)) return super.onRenderProcessGone(view, detail)
         val webView = view as CYLWebView
+        webView.isRenderProcessGone = true
         val didCrash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail.didCrash()
         val listener = webView.onRenderProcessGone
         if (listener != null) {

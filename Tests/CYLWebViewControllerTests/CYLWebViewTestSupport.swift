@@ -159,8 +159,8 @@ final class CYLSpyURLProtocol: URLProtocol {
     }
 }
 
-/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /echo, /tall, /landing, /r302, /r307, /r307c, /setc, /delc, /emptyc, /cookies, /slow, /json.
-/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/echo、/tall、/landing、/r302、/r307、/r307c、/setc、/delc、/emptyc、/cookies、/slow、/json。
+/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /dir/page, /echo, /tall, /landing, /r302, /r307, /r307c, /setc, /delc, /emptyc, /cookies, /syncpage, /app, /idp/login, /app/ticket, /app/home, /idp/login/check, /slow, /json.
+/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/dir/page、/echo、/tall、/landing、/r302、/r307、/r307c、/setc、/delc、/emptyc、/cookies、/syncpage、/app、/idp/login、/app/ticket、/app/home、/idp/login/check、/slow、/json。
 final class CYLLocalHTTPServer {
     private(set) var port: UInt16 = 0
     private var listenSocket: Int32 = -1
@@ -169,6 +169,25 @@ final class CYLLocalHTTPServer {
     private let acceptLoopEnded = DispatchSemaphore(value: 0)
     private let lock = NSLock()
     private var recorded: [String] = []
+    private var recordedHeads: [String] = []
+
+    /// [EN] The request line and headers of every request, as sent. [CN] 每个请求的请求行与请求头，原样记录。
+    var heads: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedHeads
+    }
+
+    /// [EN] The `Cookie` header of the first request whose request line starts with `prefix` ("" when it has none;
+    ///      nil when there is no such request).
+    /// [CN] 请求行以 `prefix` 开头的第一个请求的 `Cookie` 头（没有该头时为 ""；没有这样的请求时为 nil）。
+    func cookieHeader(ofRequest prefix: String) -> String? {
+        guard let head = heads.first(where: { $0.hasPrefix(prefix) }) else { return nil }
+        for line in head.components(separatedBy: "\r\n") where line.lowercased().hasPrefix("cookie:") {
+            return line.dropFirst(7).trimmingCharacters(in: .whitespaces)
+        }
+        return ""
+    }
 
     /// [EN] One entry per request: "METHOD path|body". [CN] 每个请求一条记录："METHOD path|body"。
     var requests: [String] {
@@ -257,16 +276,18 @@ final class CYLLocalHTTPServer {
         guard requestLine.count >= 2 else { return }
         let method = requestLine[0]
         let path = requestLine[1].components(separatedBy: "?").first ?? ""
+        let query = requestLine[1].components(separatedBy: "?").dropFirst().joined(separator: "?")
         let body = String(decoding: data[end.upperBound...], as: UTF8.self)
         lock.lock()
         recorded.append("\(method) \(path)|\(body)")
+        recordedHeads.append(head)
         lock.unlock()
 
         var status = "200 OK"
         var extraHeaders = ""
         var responseBody = ""
         switch path {
-        case "/page":
+        case "/page", "/dir/page":
             responseBody = "<html><head><title>page</title></head><body>page</body></html>"
         case "/echo":
             responseBody = "echo:\(method):\(body)"
@@ -302,6 +323,46 @@ final class CYLLocalHTTPServer {
                 cookieHeader = line.dropFirst(7).trimmingCharacters(in: .whitespaces)
             }
             responseBody = "cookies:\(cookieHeader)"
+        case "/syncpage":
+            // [EN] A page whose inline script sends synchronous GETs while the page is parsed (absolute and relative URL).
+            // [CN] 页面内联脚本在解析期间发送同步 GET（绝对与相对 URL）。
+            responseBody = """
+            <html><body><script>
+            var a = new XMLHttpRequest(); a.open('GET', 'http://127.0.0.1:\(port)/echo', false); a.send();
+            var b = new XMLHttpRequest(); b.open('GET', '/echo', false); b.send();
+            window.cylParseTime = a.responseText + '|' + b.responseText;
+            </script>sync</body></html>
+            """
+        // [EN] A login chain over two host names (127.0.0.1 = the app's site, localhost = the identity provider).
+        // [CN] 跨两个主机名的登录链（127.0.0.1 = 业务站点，localhost = 身份提供方）。
+        case "/app":
+            status = "302 Found"
+            extraHeaders = "Location: http://localhost:\(port)/idp/login\r\n"
+        case "/idp/login":
+            if method == "GET" {
+                extraHeaders = "Set-Cookie: cylSess=1; Path=/idp; HttpOnly\r\n"
+                responseBody = "<html><body>login</body></html>"
+            } else {
+                var code = "302"
+                for pair in query.components(separatedBy: "&") where pair.hasPrefix("s=") { code = String(pair.dropFirst(2).prefix(3)) }
+                status = "\(code) Redirect"
+                let location = query.contains("to=same") ? "/idp/login/check" : "http://127.0.0.1:\(port)/app/ticket"
+                extraHeaders = "Location: \(location)\r\n"
+                    + "Set-Cookie: cylTicket=1; Path=/idp/; HttpOnly; Expires=Wed, 01 Jan 2031 00:00:00 GMT\r\n"
+                    + "Set-Cookie: cylProxy=1; Path=/; HttpOnly; Max-Age=3600\r\n"
+                    + "Set-Cookie: cylSecure=1; Path=/; Secure\r\n"
+            }
+        case "/app/ticket":
+            status = "303 See Other"
+            extraHeaders = "Location: /app/home\r\nSet-Cookie: cylApp=1; Path=/; HttpOnly\r\n"
+        case "/app/home":
+            responseBody = "<html><body>home</body></html>"
+        case "/idp/login/check":
+            var cookieHeader = ""
+            for line in head.components(separatedBy: "\r\n") where line.lowercased().hasPrefix("cookie:") {
+                cookieHeader = line.dropFirst(7).trimmingCharacters(in: .whitespaces)
+            }
+            responseBody = "<html><body>cookies:\(cookieHeader)</body></html>"
         case "/slow":
             // [EN] Answers after 3 seconds: for the timeout and abort tests. [CN] 3 秒后应答：用于超时与中止测试。
             Thread.sleep(forTimeInterval: 3)

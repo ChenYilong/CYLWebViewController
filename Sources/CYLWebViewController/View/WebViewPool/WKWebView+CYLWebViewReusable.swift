@@ -137,4 +137,20 @@ extension WKWebView: CYLWebViewReusableProtocol {
             _ = backForwardList.perform(sel)
         }
     }
+
+    /// [EN] Removes every item of the back list except the page shown now. Used when the first page after the pool
+    /// [EN] commits: `_removeAllItems` there also removed the new page, so the page opened after it had no way back.
+    /// [CN] 移除返回列表中除当前页面以外的所有项。用于离开复用池后首个页面提交时：此时用 `_removeAllItems`
+    /// [CN] 会把新页面也移除，之后打开的页面无法返回到它。
+    @objc(cyl_clearBackForwardListKeepingCurrentItem)
+    public func cylClearBackForwardListKeepingCurrentItem() {
+        // [EN] Private WebKit API (`_clear` keeps the current item). Without it the old call is used.
+        // [CN] WebKit 私有 API（`_clear` 保留当前项）。不存在时使用原来的调用。
+        let sel = NSSelectorFromString("_clear")
+        if backForwardList.responds(to: sel) {
+            _ = backForwardList.perform(sel)
+        } else {
+            cylClearBackForwardList()
+        }
+    }
 }
