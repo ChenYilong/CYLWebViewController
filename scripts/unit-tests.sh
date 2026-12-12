@@ -27,6 +27,11 @@ for runtime in sorted(devices, reverse=True):
             print(device["udid"]); sys.exit(0)
 sys.exit(1)' "$DEVICE_NAME") || { echo "No iPhone simulator${DEVICE_NAME:+ named $DEVICE_NAME}"; xcrun simctl list devices available; exit 1; }
 echo "Simulator: $DEVICE_ID"
+# [EN] Boot the simulator and wait until it has finished booting: xcodebuild would boot it on its own, and the tests
+#      would then start while the system is still starting its services. [CN] 先启动模拟器并等待启动完成：否则由 xcodebuild
+#      启动，测试会在系统服务仍在启动时开始。
+xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
+xcrun simctl bootstatus "$DEVICE_ID" > /dev/null
 xcodebuild -version
 
 DERIVED_DATA=$(mktemp -d "${TMPDIR:-/tmp}/cyl-unit-tests.XXXXXX")
@@ -41,7 +46,7 @@ xcodebuild test \
 STATUS=$?
 set -e
 # [EN] The result of every test case, then the failures with their reasons. [CN] 每个测试用例的结果，然后是失败原因。
-grep -E "^Test Case .*(passed|failed)|error: -\[|Executed [0-9]+ tests" build/unit-tests.log || true
+grep -E "^Test Case .*(passed|failed)|error: -\[|Executed [0-9]+ tests|^CYLWebKitWarmUp" build/unit-tests.log || true
 if [ "$STATUS" -ne 0 ]; then
   echo "xcodebuild test failed ($STATUS). Last lines:"
   tail -n 40 build/unit-tests.log
