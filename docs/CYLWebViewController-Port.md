@@ -185,6 +185,16 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   simulator; (6) both bundles and the generated copies rebuilt, `sync-bridge-js.js --check` and `ts-bundle-check.sh`
   clean; (7) the case table has one column per bundle and says what applies to the other platforms; (8) CI green.
   60 = points 2 to 4 done and tested in Node.
+  Progress 2026-12-13 (score 85; details and the case table: [AjaxHook.md](AjaxHook.md)): points 2 to 7 done.
+  Evidence: `node TS/test/ajax-hook-engine.test.js` 18/18 (the folder's `test/unit.js` on the merged file);
+  `node --test TS/test/ajax-hook-bridge.test.js` 21/21; `xcodebuild test` on the iPhone simulator, clean derived data:
+  36 tests, 0 failures, with 6 new end-to-end tests of the `.ajaxHook` mode (load / loadend, network error, timeout,
+  abort, an xhr used again, a synchronous request); `node scripts/sync-bridge-js.js --check` clean; `npm run build`
+  without TypeScript diagnostics; `git diff -- cyl-ajax-hook` empty. Missing: point 1 (pull request 2: its iOS checks
+  were still queued on GitHub and its branch got a new commit, `1a22453`) and point 8 (CI of pull request 4).
+  Finding: Android, HarmonyOS, Flutter, React Native and the Mini Program load the protocol hook bundle and have no
+  native `ajax` module (`enableAjaxHook` does nothing there), so no native code of theirs needed a change; running the
+  merged hook there is a new feature, listed as TODO in [AjaxHook.md](AjaxHook.md) for the owner to decide.
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
