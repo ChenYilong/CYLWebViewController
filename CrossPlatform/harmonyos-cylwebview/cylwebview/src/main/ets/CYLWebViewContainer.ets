@@ -1,14 +1,19 @@
 import { webview } from '@kit.ArkWeb';
 import {
+  CYLPlaceholderAction,
+  CYLPlaceholderActionHandler,
+  CYLPlaceholderActions,
   CYLPlaceholderHUD,
-  CYLPlaceholderHUDInstallOverlayPresenter,
+  CYLPlaceholderHUDProgressStyle,
+  CYLPlaceholderHUDTopBarView,
+  CYLPlaceholderScenarioCatalog,
+  CYLPlaceholderStackView,
+  CYLPlaceholderStackViewModel,
   CYLSearchBarComponent,
   CYLSearchBarPreset,
   CYLSearchBarView,
   CYLSearchBarViewDelegate,
   CYLSearchRefreshComponent,
-  CYLSearchTableComponent,
-  CYLSearchTableView,
   CYLSearchView,
   LifecycleRegistry
 } from 'cyl-search-view-controller';
@@ -72,23 +77,27 @@ export function cylWebViewAddressBar(): CYLSearchBarView {
  *      parts of docs/instructions/lifecycle.md that CYLSearchViewController's HarmonyOS library (`cyl-search-view-controller`,
  *      the only dependency of this library) exposes, each through its public API only:
  *      - the address field: `CYLSearchBarView`, drawn by `CYLSearchBarComponent` above the page (`addressBar`);
- *      - a failed load of the main frame: the empty view of `CYLSearchTableView` (`showEmptyView`: CYLTableViewPlaceHolder's
- *        placeholder with a Retry button), drawn by `CYLSearchTableComponent` over the page;
+ *      - a failed load of the main frame: CYLTableViewPlaceHolder's `PageLoadFailed` scenario
+ *        (`CYLPlaceholderScenarioCatalog.componentsForPageLoadFailed`: its icon and localized title, the address and the
+ *        error text as the detail, and its Retry button), drawn by `CYLPlaceholderStackView` over the page;
  *      - pull to refresh: CYLRefresh through `CYLSearchView.setRefreshHandler` and `CYLSearchRefreshComponent`; it reloads.
  *        Only a drag that started with the page at its top may become a pull;
- *      - loading progress: CYLTableViewPlaceHolder's HUD (`CYLPlaceholderHUD.showProgress`), a box in the centre of the
- *        window (the HUD has no other look on HarmonyOS; docs/Lifecycle.md, HarmonyOS gaps); not during a pull;
+ *      - loading progress: CYLTableViewPlaceHolder's HUD (`CYLPlaceholderHUD.showProgress`) with
+ *        `CYLPlaceholderHUDProgressStyle.TopBar`: a thin bar at the top edge of the page area, drawn by a
+ *        `CYLPlaceholderHUDTopBarView` in this container's own Stack, above the Web component; not during a pull;
  *      - the lifecycle of the page: `pageLifecycle`, kept with CYLDeallocBlockExecutor (`LifecycleRegistry`).
  *      `CYLWebView` stays usable alone. Back is the page's: call `controller.accessBackward()` / `backward()` in `onBackPress`.
  * [CN] 用 `CYLWebView` 展示一个 URL 的容器（对应 Android 的 `CYLWebViewActivity`），包含 docs/instructions/lifecycle.md 中
  *      CYLSearchViewController 鸿蒙库（`cyl-search-view-controller`，本库唯一的依赖）已公开的各部分，且只使用其公开 API：
  *      - 地址栏：`CYLSearchBarView`，由 `CYLSearchBarComponent` 绘制在页面上方（`addressBar`）；
- *      - 主 frame 加载失败：`CYLSearchTableView` 的空视图（`showEmptyView`：CYLTableViewPlaceHolder 带“重试”按钮的占位页），
- *        由 `CYLSearchTableComponent` 绘制并盖住网页；
+ *      - 主 frame 加载失败：CYLTableViewPlaceHolder 的 `PageLoadFailed` 场景
+ *        （`CYLPlaceholderScenarioCatalog.componentsForPageLoadFailed`：其图标与本地化标题，地址与错误文字作为说明，以及
+ *        “重试”按钮），由 `CYLPlaceholderStackView` 绘制并盖住网页；
  *      - 下拉刷新：CYLRefresh，经由 `CYLSearchView.setRefreshHandler` 与 `CYLSearchRefreshComponent`；触发后重新加载。
  *        只有开始时网页位于顶部的拖动才会成为下拉；
- *      - 加载进度：CYLTableViewPlaceHolder 的 HUD（`CYLPlaceholderHUD.showProgress`），位于窗口中央的方框（鸿蒙上该 HUD
- *        没有其他样式，见 docs/Lifecycle.md 的鸿蒙缺口）；下拉刷新期间不显示；
+ *      - 加载进度：CYLTableViewPlaceHolder 的 HUD（`CYLPlaceholderHUD.showProgress`），样式为
+ *        `CYLPlaceholderHUDProgressStyle.TopBar`：网页区域顶边的细进度条，由本容器自己的 Stack 中、位于 Web 组件之上的
+ *        `CYLPlaceholderHUDTopBarView` 绘制；下拉刷新期间不显示；
  *      - 页面生命周期：`pageLifecycle`，由 CYLDeallocBlockExecutor（`LifecycleRegistry`）管理。
  *      `CYLWebView` 仍可单独使用。返回键由页面处理：在 `onBackPress` 中调用 `controller.accessBackward()` / `backward()`。
  */
@@ -135,13 +144,11 @@ export struct CYLWebViewContainer {
    */
   pageLifecycle: CYLWebViewPageLifecycle = cylWebViewPageLifecycle();
 
-  /** [EN] The title of the error page. [CN] 错误页的标题。 */
-  loadFailedTitle: string = 'The page could not be loaded';
-  /** [EN] The title of the button of the error page. [CN] 错误页按钮的标题。 */
-  retryTitle: string = 'Retry';
-
-  @State private failed: boolean = false;
-  private errorTable: CYLSearchTableView = new CYLSearchTableView();
+  // [EN] The error page while a load has failed, else null: CYLTableViewPlaceHolder's `PageLoadFailed` components with
+  //      the address and the error text as the detail. The title and Retry are the library's localized texts.
+  // [CN] 加载失败期间的错误页，否则为 null：CYLTableViewPlaceHolder 的 `PageLoadFailed` 组件，地址与错误文字作为说明。
+  //      标题与“重试”为库的本地化文字。
+  @State private failure: CYLPlaceholderStackViewModel | null = null;
   // [EN] Bound to the Scroll around the page: CYLSearchView keeps the refresh state per scroller. [CN] 绑定到网页外层的 Scroll：CYLSearchView 按 scroller 保存刷新状态。
   private scroller: Scroller = new Scroller();
   private currentAddress: string = '';
@@ -149,8 +156,11 @@ export struct CYLWebViewContainer {
   // [EN] Whether the page was at its top when the finger went down: only such a drag may become a pull.
   // [CN] 手指按下时网页是否位于顶部：只有这样的拖动才可以成为下拉。
   private dragStartedAtTop: boolean = true;
-  // [EN] CYLTableViewPlaceHolder's HUD, in the window of this component. [CN] CYLTableViewPlaceHolder 的 HUD，位于本组件所在的窗口。
-  private progressHUD: CYLPlaceholderHUD | null = null;
+  // [EN] CYLTableViewPlaceHolder's HUD, one per container, with the top bar style: the `CYLPlaceholderHUDTopBarView` of
+  //      build() draws its bar, so it needs no window (`containerView`).
+  // [CN] CYLTableViewPlaceHolder 的 HUD，每个容器一个，样式为顶部进度条：进度条由 build() 中的
+  //      `CYLPlaceholderHUDTopBarView` 绘制，因此不需要窗口（`containerView`）。
+  private progressHUD: CYLPlaceholderHUD = new CYLPlaceholderHUD(null);
   // [EN] A load failed and has not ended yet: ArkWeb then loads its own error page, whose progress is not shown.
   // [CN] 加载已失败但尚未结束：此后 ArkWeb 会加载它自己的错误页，其进度不显示。
   private failedLoadEnding: boolean = false;
@@ -189,16 +199,12 @@ export struct CYLWebViewContainer {
       this.addressBar.delegate = delegate;
     }
     this.updateRefreshHandler();
-    // [EN] The HUD draws through its presenter; the library installs one when its module loads. [CN] HUD 由 presenter 绘制；库在模块加载时会安装一个。
-    if (CYLPlaceholderHUD.presenter === null) {
-      CYLPlaceholderHUDInstallOverlayPresenter();
-    }
-    this.progressHUD = new CYLPlaceholderHUD(this.getUIContext());
+    this.progressHUD.progressStyle = CYLPlaceholderHUDProgressStyle.TopBar;
   }
 
   aboutToDisappear(): void {
     this.pageLifecycle.destroy();
-    this.progressHUD?.dismiss();
+    this.progressHUD.dismiss();
     CYLSearchView.setRefreshHandler(undefined, this.scroller);
   }
 
@@ -228,15 +234,16 @@ export struct CYLWebViewContainer {
     }
   }
 
-  // [EN] The load progress, 0 to 100 (`Web.onProgressChange`): the HUD while a page loads; not during a pull to
-  //      refresh, which has its own indicator, and not for ArkWeb's own error page after a failure.
-  // [CN] 加载进度，0 到 100（`Web.onProgressChange`）：页面加载期间显示 HUD；下拉刷新期间不显示（它有自己的指示），
-  //      失败之后 ArkWeb 自己的错误页也不显示。
+  // [EN] The load progress, 0 to 100 (`Web.onProgressChange`): the HUD's top bar while a page loads; at 100 the HUD
+  //      fills the bar and fades it out. Not during a pull to refresh, which has its own indicator, and not for
+  //      ArkWeb's own error page after a failure.
+  // [CN] 加载进度，0 到 100（`Web.onProgressChange`）：页面加载期间显示 HUD 的顶部进度条；到 100 时 HUD 把进度条填满并淡出。
+  //      下拉刷新期间不显示（它有自己的指示），失败之后 ArkWeb 自己的错误页也不显示。
   private showProgress(progress: number): void {
     if (progress >= 100) {
-      this.progressHUD?.dismiss();
+      this.progressHUD.dismiss();
     } else if (!this.failedLoadEnding && !CYLSearchView.isRefreshingIn(this.scroller)) {
-      this.progressHUD?.showProgress(progress / 100);
+      this.progressHUD.showProgress(progress / 100);
     }
   }
 
@@ -280,8 +287,7 @@ export struct CYLWebViewContainer {
     // [EN] The page before this one is gone: its cleanups run, then the app hears of the new page. [CN] 上一个页面已离开：先执行其清理动作，再通知应用新页面开始。
     this.pageLifecycle.pageStarted();
     if (url !== this.failedBeforeBegin) {
-      this.failed = false;
-      this.errorTable.hideEmptyView();
+      this.failure = null;
     }
     this.failedBeforeBegin = undefined;
     this.pageAtTop = true;
@@ -294,12 +300,14 @@ export struct CYLWebViewContainer {
   private pageFailed(url: string, description: string): void {
     this.failedBeforeBegin = url;
     this.failedLoadEnding = true;
-    this.progressHUD?.dismiss();
+    this.progressHUD.dismiss();
     this.endRefreshing();
-    this.errorTable.showEmptyView(this.loadFailedTitle, description, this.retryTitle, (): void => {
+    const actions: Map<CYLPlaceholderAction, CYLPlaceholderActionHandler> = new Map();
+    actions.set(CYLPlaceholderActions.Retry, (placeholder: CYLPlaceholderStackViewModel, action: CYLPlaceholderAction): void => {
       this.retryLoad();
     });
-    this.failed = true;
+    this.failure = CYLPlaceholderStackViewModel.initWithComponents(
+      CYLPlaceholderScenarioCatalog.componentsForPageLoadFailed(url + '\n' + description), actions);
     this.onPageLoadFailed(url, description);
   }
 
@@ -327,7 +335,7 @@ export struct CYLWebViewContainer {
               onPageEnd: (url: string): void => {
                 this.failedBeforeBegin = undefined;
                 this.failedLoadEnding = false;
-                this.progressHUD?.dismiss();
+                this.progressHUD.dismiss();
                 this.endRefreshing();
                 this.onPageEnd(url);
               },
@@ -352,14 +360,17 @@ export struct CYLWebViewContainer {
           .width('100%')
           .height('100%')
         }
-        if (this.failed) {
+        if (this.failure !== null) {
           Column() {
-            CYLSearchTableComponent({ searchTable: this.errorTable })
+            CYLPlaceholderStackView({ model: this.failure })
           }
           .width('100%')
           .height('100%')
           .backgroundColor($r('sys.color.background_primary'))
         }
+        // [EN] Last, so above the page and the error page: the HUD's bar at the top edge of this Stack; it takes no touch.
+        // [CN] 放在最后，位于网页与错误页之上：HUD 的进度条画在该 Stack 的顶边；它不拦截触摸。
+        CYLPlaceholderHUDTopBarView({ hud: this.progressHUD })
       }
       .width('100%')
       .layoutWeight(1)

@@ -16,15 +16,18 @@ emulator, where the shared demo page reported `globals`, `syncCall`, `ajaxHookOf
 `failure` and `event` as true, and over http (`scripts/origin-test-server.js`) `cookie` too. The origin limit
 (`scriptRules` with `proxyPermission`) was run there with two origins (docs/CrossPlatform.md, log). `CYLWebViewContainer` (address field, progress HUD, error page, pull to refresh, page lifecycle through CYLDeallocBlockExecutor) was run on the HarmonyOS emulator of this machine
 (`const.product.model` reads `emulator`, API 21) on 2026-12-13
-([docs/Lifecycle.md](../../docs/Lifecycle.md), "HarmonyOS" and its log). That run used CYLSearchViewController `1db382ce` with one line changed in the git-ignored `vendor/` copy; the pin is now `7ddd00c3`, which
-contains that line: it builds alone (`hvigorw assembleHap`), and was not run again on the emulator. Not run: a phone,
+([docs/Lifecycle.md](../../docs/Lifecycle.md), "HarmonyOS" and its log). Since later that day the pins are CYLSearchViewController `cd867e1d`, CYLTableViewPlaceHolder `5a3224d1` and
+CollectionViewClassifyMenu `d2fd13be` (commits of unmerged branches): built from the pins alone (`hvigorw assembleHap`) and run again on that emulator with the top bar,
+the `PageLoadFailed` page and the check list in CollectionViewClassifyMenu's default style with Liquid Glass (log "HarmonyOS: top bar and `PageLoadFailed`"). Not run: a phone,
 `scriptRules` narrowed with `proxyPermission` left empty, a change of `src` after the first load.
 
 **[CN]** 2026-12-12 已运行：下述单元测试（Node）、`hvigorw assembleHap`，以及在 Mate 70 Pro 模拟器上运行示例，共用演示页面报告
 `globals`、`syncCall`、`ajaxHookOff`、`promptCancelled`、`call`、`failure`、`event` 均为 true（见 docs/CrossPlatform.md 记录）。
 经 http（`scripts/origin-test-server.js`）时 `cookie` 也为 true；来源限制（`scriptRules` 加 `proxyPermission`）已用两个来源在该模拟器上运行。
 `CYLWebViewContainer`（地址栏、进度 HUD、错误页、下拉刷新、经由 CYLDeallocBlockExecutor 的页面生命周期）已于 2026-12-13 在本机的鸿蒙模拟器上运行（`const.product.model` 为 `emulator`，API 21；
-见 [docs/Lifecycle.md](../../docs/Lifecycle.md)「HarmonyOS」及其记录）。该次运行使用 CYLSearchViewController `1db382ce`，并在 git 忽略的 `vendor/` 拷贝中改了一行；现在固定的提交为 `7ddd00c3`，已包含这一行：可单独构建（`hvigorw assembleHap`），未在模拟器上重跑。
+见 [docs/Lifecycle.md](../../docs/Lifecycle.md)「HarmonyOS」及其记录）。当日稍后固定的提交改为 CYLSearchViewController `cd867e1d`、CYLTableViewPlaceHolder `5a3224d1`、
+CollectionViewClassifyMenu `d2fd13be`（均在尚未合并的分支上）：仅凭固定的提交即可构建（`hvigorw assembleHap`），并已在该模拟器上重新运行（顶部进度条、`PageLoadFailed` 页面、
+使用 CollectionViewClassifyMenu 默认样式加液态玻璃的检查列表；见记录「HarmonyOS: top bar and `PageLoadFailed`」）。
 未运行：真机、只收窄 `scriptRules` 而 `proxyPermission` 为空、首次加载后修改 `src`。
 
 ## Use / 用法
@@ -94,8 +97,10 @@ CYLWebViewContainer({
 
 **[EN]** `CYLWebViewContainer` is the counterpart of Android's `CYLWebViewActivity`: `CYLWebView` with the address field
 (`CYLSearchBarView` of CYLSearchViewController: URL keyboard, Go, Cancel; `addressForInput` completes the scheme), the progress
-HUD of CYLTableViewPlaceHolder while a page loads (`CYLPlaceholderHUD`: a box in the centre of the window with the percentage; there is
-no thin bar at the top on HarmonyOS), an error page with Retry for a failed main-frame load, pull to refresh (only a drag that started
+HUD of CYLTableViewPlaceHolder while a page loads (one `CYLPlaceholderHUD` per container with `CYLPlaceholderHUDProgressStyle.TopBar`: a thin bar
+at the top edge of the page area, drawn by a `CYLPlaceholderHUDTopBarView` in the container's own `Stack` above the `Web` component), its
+`PageLoadFailed` page for a failed main-frame load (the library's icon and localized title, the address and the error text, Retry; the
+properties `loadFailedTitle` and `retryTitle` were removed on 2026-12-13, the texts are the library's), pull to refresh (only a drag that started
 with the page at its top reloads), and the page lifecycle (`pageLifecycle`, a `CYLWebViewPageLifecycle` kept with
 CYLDeallocBlockExecutor's `LifecycleRegistry`: `addPageCleanup`, `cancelPageCleanup`, `currentPage`, `pageCleanupCount`). The HUD
 and the registry reach this library through the re-exports of `cyl-search-view-controller`. It is the only file that imports
@@ -104,7 +109,9 @@ and the registry reach this library through the re-exports of `cyl-search-view-c
 
 **[CN]** `CYLWebViewContainer` 对应 Android 的 `CYLWebViewActivity`：`CYLWebView` 加地址栏（CYLSearchViewController 的
 `CYLSearchBarView`：URL 键盘、前往、取消；`addressForInput` 补全协议）、页面加载期间 CYLTableViewPlaceHolder 的进度 HUD
-（`CYLPlaceholderHUD`：窗口中央带百分比的方框；鸿蒙上没有顶部细进度条）、主 frame 加载失败时带“重试”的错误页、下拉刷新
+（每个容器一个 `CYLPlaceholderHUD`，样式为 `CYLPlaceholderHUDProgressStyle.TopBar`：网页区域顶边的细进度条，由容器自己的 `Stack` 中位于 `Web` 组件之上的
+`CYLPlaceholderHUDTopBarView` 绘制）、主 frame 加载失败时的 `PageLoadFailed` 页面（库的图标与本地化标题、地址与错误文字、“重试”；属性 `loadFailedTitle`
+与 `retryTitle` 已于 2026-12-13 移除，文字由库提供）、下拉刷新
 （只有开始时网页位于顶部的拖动才会刷新），以及页面生命周期（`pageLifecycle`，即由 CYLDeallocBlockExecutor 的 `LifecycleRegistry`
 管理的 `CYLWebViewPageLifecycle`：`addPageCleanup`、`cancelPageCleanup`、`currentPage`、`pageCleanupCount`）。HUD 与注册表经由
 `cyl-search-view-controller` 的重新导出到达本库。
@@ -164,7 +171,7 @@ CYLDeallocBlockExecutor 的真实注册表运行一次（没有 `vendor/` 时跳
 
 **[EN]** HarmonyOS 6.0.1 (API 21), minimum 5.0.0 (API 12), DevEco Studio 6.0. First run
 `sh scripts/sync-sub-repositories.sh`: it checks CYLSearchViewController's HarmonyOS library and its dependencies out into the
-git-ignored `vendor/`, at the commits written in `oh-package.json5` (by commit, never by version). Then `ohpm install --all`, and
+git-ignored `vendor/`, at the commits written in `oh-package.json5` (by commit, never by version). Then `ohpm install --all` (again after every sync), and
 open this folder in DevEco Studio, or run
 `hvigorw assembleHap`; hvigor refuses paths with spaces or non-ASCII characters. The page reports its checks to the
 `demo` module: `hdc shell hilog | grep CYLWebViewDemo`. A debug build of the example takes two test parameters, `url`

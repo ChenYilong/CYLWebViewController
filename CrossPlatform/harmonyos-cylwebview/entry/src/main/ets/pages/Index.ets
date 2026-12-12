@@ -4,8 +4,8 @@ import {
   CYLJSBridgeConfig, CYLJSBridgeEngine, CYLWebViewContainer, cylWebViewAddressBar, cylWebViewPageLifecycle
 } from 'cyl-web-view-controller';
 import {
-  CYLImage, CYLIndexPath, CYLMenuDataSource, CYLMenuDelegate, CYLMenuSelectionMode, CYLTagListState, CYLTagListView,
-  CYLTagLongPressActions
+  CYLImage, CYLIndexPath, CYLMenuDataSource, CYLMenuDelegate, CYLMenuSelectionMode, CYLMenuStyle, CYLTagBackgroundStyle,
+  CYLTagListState, CYLTagListView, CYLTagLongPressActions
 } from 'cyl-collection-view-classify-menu';
 import { DemoModule } from '../demo/DemoModule';
 
@@ -105,6 +105,15 @@ struct Index {
 
   aboutToAppear(): void {
     this.addressBar.placeholder = 'Enter an address';
+    // [EN] Rule 18: CollectionViewClassifyMenu's default style with its Liquid Glass, and nothing else of the look.
+    // [CN] 规则 18：CollectionViewClassifyMenu 的默认样式加上它的液态玻璃，不设置任何其他外观。
+    const style = CYLMenuStyle.defaultStyle();
+    style.backgroundStyle = CYLTagBackgroundStyle.liquidGlass;
+    style.sectionBackgroundStyle = CYLTagBackgroundStyle.liquidGlass;
+    this.checkList.style = style;
+    // [EN] Content, not look: the one section has no header, so the list's title is the header of its board.
+    // [CN] 属于内容而非外观：唯一的分组没有标题栏，因此列表标题就是其面板的标题。
+    this.checkList.showsSectionHeaders = false;
     this.checkList.selectionMode = CYLMenuSelectionMode.none;
     this.checkList.isScrollEnabled = false;
     this.checkList.longPressAction = CYLTagLongPressActions.callout;
