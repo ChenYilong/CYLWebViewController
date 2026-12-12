@@ -249,6 +249,20 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   base `31fd419`): 0 requests outside JitPack for these groups, `:app:assembleDebug` builds; the failed artifact
   (`…-core:131411e…`) answers 200 on JitPack; the job "Android demo app build" is green on `1655007`. Other artifacts
   still come from Maven Central (223 requests on a fresh resolve), so the retry on 429 stays.
+- [ ] Task 16 TODO (added 2026-12-13; pull request 4, branch `feat/ajax-hook-merge`). Owner prompt (verbatim): "转发任务TODO（−10）
+  • 在 macOS CI 上跑通新的 Swift 测试。
+  • 重新生成 PR #4 的 Android bundle 副本。", then "记录到文档，commit push 转发任务TODO（−10）…".
+  [EN] Forward the task: (1) the new Swift tests pass on macOS CI; (2) regenerate the Android bundle copy of pull request 4.
+  Rubric: 100 = both items checked on the head of the pull request and written down here; the owner's −10 is cleared;
+  60 = checked on Windows only.
+  Windows check 2026-12-13 on head `93dc6fb` (nothing needed changing, nothing was regenerated):
+  - macOS CI: the iOS workflow run on `93dc6fb` is green, "Executed 38 tests, with 0 failures"; the iOS failure on this
+    branch was on `1655007` (before the fix).
+  - Android bundle copies: `node scripts/sync-bridge-js.js --check` passes (`CYLJSBridge.js` and `CYLJSBridgeAjaxHook.js` under
+    `Example-Android/cylwebview/src/main/assets/cylwebview/`), and `scripts/ts-bundle-check.sh` passes.
+  - Forwarded to the Mac session (`CYLWebViewController`, Remote Control, offline: queued) to say whether the −10 means other Swift
+    tests or a newer commit, and to run `xcodebuild test` and `node scripts/sync-bridge-js.js` on the Mac.
+  Missing: the Mac session's answer; until then the score stays at 60 (checked on Windows and on GitHub CI, not by the owner's session).
 
 ## Tasks 5 and 6 (added 2026-12-12) / 任务 5 与 6
 
