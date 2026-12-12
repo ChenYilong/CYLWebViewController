@@ -1,9 +1,11 @@
 package com.cyl.webview.flutter_cylwebview_example
 
 import android.os.Build
+import android.util.Log
 import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeMethod
 import com.cyl.webview.CYLJSBridgeModule
+import com.cyl.webview.CYLWebViewPool
 import com.cyl.webview.flutter_cylwebview.CYLFlutterWebViewPlugin
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -33,7 +35,16 @@ class DemoModule(private val engine: CYLJSBridgeEngine) : CYLJSBridgeModule {
 
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        CYLFlutterWebViewPlugin.registerNativeModule("demo") { engine -> DemoModule(engine) }
+        // [EN] A web view made ahead of time; the widget takes it (`useWebViewPool` in example/lib/main.dart). The log line
+        //      of each web view shows it: idle is 1 after `prepare` and 0 once the widget took the web view.
+        // [CN] 提前创建一个 WebView，由组件取用（example/lib/main.dart 中的 `useWebViewPool`）。每个 WebView 的日志行可以看出这一点：
+        //      `prepare` 之后 idle 为 1，组件取走后为 0。
+        CYLWebViewPool.prepare(applicationContext)
+        Log.i("CYLWebViewDemo", "pool prepared: idle=${CYLWebViewPool.idleCount}")
+        CYLFlutterWebViewPlugin.registerNativeModule("demo") { engine ->
+            Log.i("CYLWebViewDemo", "web view wired: idle=${CYLWebViewPool.idleCount} webView=${System.identityHashCode(engine.webView)}")
+            DemoModule(engine)
+        }
         super.configureFlutterEngine(flutterEngine)
     }
 }

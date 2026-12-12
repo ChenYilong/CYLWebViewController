@@ -142,11 +142,20 @@ method both have, the native one runs.
   `XMLHttpRequest` 与 `fetch`；仅用于受信任的页面）以同样的方式设置：`CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)`。
 - **[EN]** A call JavaScript does not answer within 30 seconds (`CylwebviewView.ANSWER_TIMEOUT_MS`) is answered with
   the error `failed`; a method that throws is answered with it at once; the callbacks of a page are dropped when the
-  next page starts to load. No Ajax hook, Cookie sync or
-  web view pool (`docs/CrossPlatform.md`). `src/CYLJSBridgeScript.ts` is the generated copy of the bridge script
+  next page starts to load. No Cookie sync is needed on Android (the page and the app share `CookieManager`).
+  `CYLWebViewHost.usesWebViewPool = true` takes every web view from the core's `CYLWebViewPool` (call
+  `CYLWebViewPool.prepare` in `Application.onCreate`, as the example does) and gives it back when the view is dropped.
+  When the render process of a web view is lost (a white page), the container makes a new web view and loads the page
+  again (a page given as `html` is given again); `CYLWebViewHost.onWebViewCreated` runs for the new web view and the
+  JavaScript modules are registered on it, so JavaScript needs to do nothing. A page that asks for the camera or the
+  microphone is refused (the core's default). `src/CYLJSBridgeScript.ts` is the generated copy of the bridge script
   (`scripts/sync-bridge-js.js`), for a native side that needs the script from JavaScript; Android reads the core's asset
   and nothing imports the copy. **[CN]** JavaScript 在 30 秒（`CylwebviewView.ANSWER_TIMEOUT_MS`）内未应答的调用以错误 `failed` 应答；抛出异常的方法立即以该错误应答；
-  下一个页面开始加载时丢弃上一个页面的回调。没有 Ajax hook、Cookie 同步与 WebView 复用池。
+  下一个页面开始加载时丢弃上一个页面的回调。Android 上不需要 Cookie 同步（页面与 App 共用 `CookieManager`）。
+  `CYLWebViewHost.usesWebViewPool = true` 让每个 WebView 取自核心的 `CYLWebViewPool`（在 `Application.onCreate` 中调用
+  `CYLWebViewPool.prepare`，见示例），视图被回收时归还。WebView 的渲染进程丢失（白屏）时，容器新建 WebView 并重新加载页面
+  （以 `html` 给出的页面会重新给出）；`CYLWebViewHost.onWebViewCreated` 会对新的 WebView 再次执行，JavaScript 模块也会注册到它上面，
+  JavaScript 侧无需处理。页面请求摄像头或麦克风时一律拒绝（核心的默认行为）。
   `src/CYLJSBridgeScript.ts` 是生成的桥接脚本副本，供需要从 JavaScript 取得脚本的原生端使用；Android 读取核心的 asset，目前没有代码引用该副本。
 
 ## Example / 示例
@@ -174,6 +183,10 @@ Not run then: `yarn` install, Gradle, the Kotlin compiler, the example on a devi
 Metro on port 8089): every check of the demo page true, also over http with `cookie`; the address field, the HUD, the error
 page and pull to refresh were seen (`docs/Lifecycle.md`, log of 2026-12-13). Not run: `addressBarVisible` and `refreshEnabled`
 set to false; a release build; a phone.
+2026-12-13, second run (emulator API 35, WebView 124, Metro on port 8099, `-PreactNativeArchitectures=arm64-v8a`): the
+example takes its web view from the pool (log: idle 1 after `prepare`, 0 when the web view is wired); after the render
+process was killed (`kill -9` of the sandboxed process) a new web view was wired, the page loaded again and all six
+checks were true again through the JavaScript module. `npm test` 11 pass, `tsc` no errors.
 
 **[CN]** 2026-12-12 在 Windows 上运行：`npm test`（7 个测试通过）；`tsc` 6.0.3 检查 `src` 与 `example/src`（React Native 0.88.0 类型，无错误）；
 对组件规范运行 React Native codegen（Kotlin 视图管理器按生成的接口编写）；`node scripts/sync-bridge-js.js --check`。
@@ -181,6 +194,9 @@ set to false; a release build; a phone.
 2026-12-13：`npm test`（11 个测试通过）、`yarn tsc`（无错误）、`yarn` 安装、`./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64`（构建成功），
 并在模拟器（API 37，Metro 端口 8089）上运行示例：演示页面各项检查均为 true，经 http 加载时含 `cookie`；地址栏、HUD、错误页与下拉刷新均已看到
 （`docs/Lifecycle.md` 2026-12-13 的记录）。未运行：把 `addressBarVisible`、`refreshEnabled` 设为 false；发布版构建；真机。
+2026-12-13 第二次运行（模拟器 API 35，WebView 124，Metro 端口 8099，`-PreactNativeArchitectures=arm64-v8a`）：示例的 WebView 取自复用池
+（日志：`prepare` 之后 idle 为 1，WebView 接好时为 0）；杀死渲染进程（对 sandboxed 进程 `kill -9`）后，新的 WebView 被接好、页面重新加载，
+六项检查经 JavaScript 模块再次全部为 true。`npm test` 11 个通过，`tsc` 无错误。
 
 ## License
 

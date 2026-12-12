@@ -164,6 +164,9 @@ object CYLWebViewPool {
         // [EN] What the last user put on the engine goes away, or it would keep that screen alive: its modules, its
         //      callbacks and the unanswered calls of its page.
         // [CN] 上一个使用者放在引擎上的内容需要清除，否则会使其页面无法释放：模块、回调以及其页面尚未应答的调用。
+        // [EN] The Ajax hook switch goes back to the pool's configuration (a user may have changed it while the app ran).
+        // [CN] Ajax hook 开关恢复为复用池的配置（使用者可能在运行期间修改过）。
+        webView.engine.isAjaxHookEnabled = webView.engine.config.enableAjaxHook
         val register = webView.engine.moduleRegister
         (register.moduleNames() - webView.builtInModuleNames).forEach { register.unregisterModule(it) }
         webView.engine.bridgeReadyCallback = null

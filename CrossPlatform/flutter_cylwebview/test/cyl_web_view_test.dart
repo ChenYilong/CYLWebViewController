@@ -1,6 +1,7 @@
 import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -130,6 +131,21 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await tester.pumpWidget(CYLWebView(controller: CYLWebViewController()));
     expect(find.textContaining('only Android'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('on Android the creation parameters carry the pool switch', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async => call.method == 'create' ? 1 : null);
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: CYLWebView(controller: CYLWebViewController(), useWebViewPool: true),
+    ));
+    final view = tester.widget<AndroidView>(find.byType(AndroidView));
+    expect((view.creationParams as Map)['useWebViewPool'], true);
+    expect((view.creationParams as Map)['enableAjaxHook'], false);
+    await tester.pumpWidget(const SizedBox());
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
     debugDefaultTargetPlatformOverride = null;
   });
 }
