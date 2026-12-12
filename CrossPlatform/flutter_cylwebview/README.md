@@ -12,7 +12,7 @@ The bridge is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge) (MIT
 
 | | |
 |:---|:---|
-| Android | **[EN]** written; the Dart side is unit-tested, the Kotlin side and the example have not been built or run yet. **[CN]** 已编写；Dart 侧有单元测试，Kotlin 侧与示例尚未构建、运行。 |
+| Android | **[EN]** built and run on an emulator (2026-12-13, API 37): the example reports every check true, also over http with `cookie`; the address field, the HUD, the error page and pull to refresh were seen (docs/Lifecycle.md, log). The Dart side is unit-tested (`flutter test`). **[CN]** 已构建并在模拟器上运行（2026-12-13，API 37）：示例的各项检查均为 true，经 http 加载时含 `cookie`；地址栏、HUD、错误页与下拉刷新均已看到（docs/Lifecycle.md 的记录）。Dart 侧有单元测试（`flutter test`）。 |
 | iOS | **[EN]** TODO: `ios/` has a plugin class that registers nothing; the widget shows a text. Written by the Mac session after the iOS rename (docs/CrossPlatform.md, decision 4). **[CN]** TODO：`ios/` 中的插件类不注册任何内容，组件只显示一段文字。iOS 重命名后由 Mac 会话编写（docs/CrossPlatform.md 决策 4）。 |
 
 ## Use / 用法
@@ -42,6 +42,14 @@ CYLWebView(controller: controller)
   native dispatcher applies it, so the other module may be a Dart or a native one.
 - `CYLWebView(allowedOriginRules: {'https://example.com'})` limits the bridge to those origins
   (`CYLJSBridgeConfig.allowedOriginRules` of the Android library, with the same condition: `isOriginScoped`).
+- The widget shows the container of the Android library (`CYLWebViewContainer`): above the page the native address field
+  (CYLSearch's `CYLSearchBarView`: URL keyboard, Go loads the text, a text without a scheme gets one, the text follows the
+  page), over the page the progress HUD and, after a failed load, the error page with Retry; a pull at the top reloads.
+  `CYLWebView(addressBarVisible: false, refreshEnabled: false)` switches the field and the pull off (both default true; they
+  may change while the widget lives). There is no switch for the HUD and the error page.
+- `controller.address` and `controller.onAddressChanged` follow the address the field shows; `controller.loadState` and
+  `controller.onLoadStateChanged` give every step of a load (`CYLWebViewLoadState`: `started`, `progress` with 0 to 100,
+  `finished`, `failed` with a description; `finished` also follows `failed`).
 - Calls on the controller before the native view exists are kept and sent when it does: the modules first, then the
   last `loadUrl`. Events sent without a native view are dropped.
 
@@ -54,6 +62,11 @@ CYLWebView(controller: controller)
   所以目标模块可以是 Dart 模块，也可以是原生模块。
 - `CYLWebView(allowedOriginRules: {'https://example.com'})` 把桥限制在这些来源
   （Android 库的 `CYLJSBridgeConfig.allowedOriginRules`，生效条件相同：`isOriginScoped`）。
+- 组件展示 Android 库的容器（`CYLWebViewContainer`）：网页上方是原生地址栏（CYLSearch 的 `CYLSearchBarView`：URL 键盘、“前往”加载输入的文本、
+  没有协议的文本自动补上、文本跟随页面），网页之上是进度 HUD，加载失败后是带“重试”的错误页；在顶部下拉会重新加载。
+  `CYLWebView(addressBarVisible: false, refreshEnabled: false)` 关闭地址栏与下拉（默认均为 true，组件存在期间可更改）。HUD 与错误页没有开关。
+- `controller.address` 与 `controller.onAddressChanged` 跟随地址栏显示的地址；`controller.loadState` 与 `controller.onLoadStateChanged`
+  给出加载的每一步（`CYLWebViewLoadState`：`started`、带 0 到 100 的 `progress`、`finished`、带原因的 `failed`；`failed` 之后也会有 `finished`）。
 - 原生视图创建之前对 controller 的调用会被保留，创建后发送：先模块，后最近一次 `loadUrl`。没有原生视图时发送的事件会被丢弃。
 
 ## Sync calls need a native module / 同步调用需要原生模块
@@ -88,8 +101,12 @@ class MainActivity : FlutterActivity() {
 - Android build: the plugin compiles `Example-Android/cylwebview` of this repository (`android/build.gradle.kts`). The
   library is not on Maven yet, so the plugin builds only inside the repository or with `-PcylAndroidRoot=<Example-Android>`.
 - Native modules are registered for the whole process (every `CYLWebView` of every Flutter engine).
-- No Ajax hook, Cookie sync, web view pool or container page (docs/CrossPlatform.md). `CYLWebViewActivity` of the
+- No Ajax hook, Cookie sync or web view pool (docs/CrossPlatform.md). `CYLWebViewActivity` of the
   Android library is compiled but not declared in the plugin's manifest.
+- The app's Android build must provide CYLSearchViewController (the core's dependency), as the example does
+  (`example/android/settings.gradle.kts`). The native views get `Theme.AppCompat.DayNight.NoActionBar`: they follow the
+  system's dark mode, not the Flutter app's brightness.
+- The page lifecycle of the container (`CYLWebViewPageLifecycle`) has no Dart API.
 - The demo page is loaded as an Android asset (`file:///android_asset/...`), not as a Flutter asset.
 
 **[CN]**
@@ -97,16 +114,20 @@ class MainActivity : FlutterActivity() {
 - Android 构建：插件直接编译本仓库的 `Example-Android/cylwebview`（`android/build.gradle.kts`）。该库尚未发布到 Maven，
   所以插件只能在仓库内构建，或使用 `-PcylAndroidRoot=<Example-Android>`。
 - 原生模块按进程注册（对所有 Flutter 引擎的所有 `CYLWebView` 生效）。
-- 没有 Ajax hook、Cookie 同步、WebView 复用池与容器页面（docs/CrossPlatform.md）。Android 库的 `CYLWebViewActivity`
+- 没有 Ajax hook、Cookie 同步与 WebView 复用池（docs/CrossPlatform.md）。Android 库的 `CYLWebViewActivity`
   会被编译，但未在插件的 manifest 中声明。
+- App 的 Android 构建须提供 CYLSearchViewController（核心的依赖），做法见示例（`example/android/settings.gradle.kts`）。
+  原生视图使用 `Theme.AppCompat.DayNight.NoActionBar`：跟随系统的深色模式，而不是 Flutter App 的亮度。
+- 容器的页面生命周期（`CYLWebViewPageLifecycle`）没有 Dart API。
 - 演示页面作为 Android asset 加载（`file:///android_asset/...`），而不是 Flutter asset。
 
 ## Method channel / 通道协议
 
-**[EN]** For the iOS side. Platform view `com.cyl.webview/CYLWebView`, creation parameter `allowedOriginRules` (list of
-strings or null); one method channel per view, `com.cyl.webview/CYLWebView/<viewId>`. `data` is JSON text or null.
+**[EN]** For the iOS side. Platform view `com.cyl.webview/CYLWebView`, creation parameters `allowedOriginRules` (list of
+strings or null), `addressBarVisible` and `refreshEnabled` (booleans, default true); one method channel per view, `com.cyl.webview/CYLWebView/<viewId>`. `data` is JSON text or null.
 
-**[CN]** 供 iOS 侧参考。平台视图 `com.cyl.webview/CYLWebView`，创建参数 `allowedOriginRules`（字符串列表或 null）；
+**[CN]** 供 iOS 侧参考。平台视图 `com.cyl.webview/CYLWebView`，创建参数 `allowedOriginRules`（字符串列表或 null）、
+`addressBarVisible` 与 `refreshEnabled`（布尔值，默认 true）；
 每个视图一个 method channel：`com.cyl.webview/CYLWebView/<viewId>`。`data` 为 JSON 文本或 null。
 
 | Direction | Method | Arguments | Result |
@@ -117,10 +138,16 @@ strings or null); one method channel per view, `com.cyl.webview/CYLWebView/<view
 | native to Dart | `call` | `{module, method, data}` (after the mapper) | JSON text of the answer (`"null"`: no data); null: no such method (the page gets `methodNotFound`); an error: the page gets `failed` |
 | native to Dart | `pageStarted` | none: a page starts to load, the bridge is not ready | null |
 | native to Dart | `bridgeReady` | none: the first message of the page, once per page | null |
+| Dart to native | `setAddressBarVisible` | `{visible}` | null |
+| Dart to native | `setRefreshEnabled` | `{enabled}` | null |
+| native to Dart | `addressChanged` | `{url}` (string or null): the address the field shows | null |
+| native to Dart | `loadStateChanged` | `{state, url, progress, description}`: `state` is `started`, `progress`, `finished` or `failed`; the others are null where they do not apply | null |
 
 ## Files / 文件
 
 - `lib/src/cyl_jsbridge_script.dart`: **[EN]** written by `node scripts/sync-bridge-js.js`; do not edit. Android injects
   its own copy (an asset of the Android library); the Dart constant is for a side that injects from Dart.
   **[CN]** 由 `node scripts/sync-bridge-js.js` 生成，请勿修改。Android 注入的是 Android 库 asset 中的副本；Dart 常量留给从 Dart 注入的平台。
-- `test/`: `flutter test`. `example/`: **[EN]** the shared demo page. **[CN]** 共用演示页面。
+- `test/`: `flutter test`. `example/`: **[EN]** the shared demo page; its self-check results are shown as a tag list of
+  CollectionViewClassifyMenu's Flutter package, taken by commit (`example/pubspec.yaml`; docs/Examples.md).
+  **[CN]** 共用演示页面；自检结果用 CollectionViewClassifyMenu 的 Flutter 包显示为标签列表，按提交依赖（`example/pubspec.yaml`；docs/Examples.md）。

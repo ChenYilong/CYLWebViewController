@@ -15,7 +15,7 @@ android {
         versionName = "1.0"
     }
 
-    // [EN] The demo page is shared by every platform. [CN] 演示页面由各平台共用。
+    // [EN] The demo page, the tab bar configuration and the catalog are shared by every platform. [CN] 演示页面、TabBar 配置与示例目录由各平台共用。
     sourceSets["main"].assets.srcDir("../../Example-Shared")
 
     compileOptions {
@@ -31,10 +31,11 @@ android {
 dependencies {
     implementation(project(":cylwebview"))
     implementation(libs.androidx.appcompat)
-    // [EN] The address field (CYLSearchBarView) and the check list (CYLTagListView): built from the pinned commits by the
-    //      included build of settings.gradle.kts, which replaces these coordinates; the version is not read.
-    // [CN] 地址栏（CYLSearchBarView）与检查列表（CYLTagListView）：由 settings.gradle.kts 的 included build 按固定提交构建，
-    //      并替换这两个坐标；版本号不会被读取。
+    // [EN] The tab bar (CYLTabBarController), the address field (CYLSearchBarView) and the tag lists (CYLTagListView): built from
+    //      the pinned commits by the included build of settings.gradle.kts, which replaces these coordinates; the version is not read.
+    // [CN] TabBar（CYLTabBarController）、地址栏（CYLSearchBarView）与标签列表（CYLTagListView）：由 settings.gradle.kts 的
+    //      included build 按固定提交构建，并替换这些坐标；版本号不会被读取。
+    implementation("io.github.chenyilong:cyl-tab-bar-controller:pinned")
     implementation("io.github.chenyilong:cyl-search-view-controller:pinned")
     implementation("io.github.chenyilong:cyl-collection-view-classify-menu:pinned")
 }

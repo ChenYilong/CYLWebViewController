@@ -1,6 +1,7 @@
 package com.cyl.webview.flutter_cylwebview
 
 import android.content.Context
+import android.view.ContextThemeWrapper
 import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeModule
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -17,17 +18,23 @@ fun interface CYLFlutterNativeModuleFactory {
 }
 
 /**
- * [EN] Registers the platform view `com.cyl.webview/CYLWebView`: the `CYLWebView` of the Android library with its
- *      JSBridge engine. Modules registered in Dart are reached over a method channel; see [registerNativeModule] for
+ * [EN] Registers the platform view `com.cyl.webview/CYLWebView`: the container of the Android library
+ *      (`CYLWebViewContainer`) with its `CYLWebView` and JSBridge engine. Modules registered in Dart are reached over a method channel; see [registerNativeModule] for
  *      the modules that must answer sync calls.
- * [CN] 注册平台视图 `com.cyl.webview/CYLWebView`：Android 库的 `CYLWebView` 及其 JSBridge 引擎。Dart 中注册的模块通过
+ * [CN] 注册平台视图 `com.cyl.webview/CYLWebView`：Android 库的容器（`CYLWebViewContainer`）及其 `CYLWebView` 与 JSBridge 引擎。Dart 中注册的模块通过
  *      method channel 调用；需要应答同步调用的模块见 [registerNativeModule]。
  */
 class CYLFlutterWebViewPlugin : FlutterPlugin {
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         binding.platformViewRegistry.registerViewFactory(VIEW_TYPE, object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
-            override fun create(context: Context, viewId: Int, args: Any?): PlatformView =
-                CYLFlutterWebView(context, viewId, args as? Map<*, *> ?: emptyMap<String, Any?>(), binding.binaryMessenger)
+            override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
+                // [EN] The container's address field, HUD and error page are AppCompat views; Flutter's context has no AppCompat
+                //      theme (CYLSearchViewController's flutter_cylsearch wraps its context the same way). DayNight follows the system setting.
+                // [CN] 容器的地址栏、HUD 与错误页是 AppCompat 视图；Flutter 的 context 没有 AppCompat 主题
+                //      （CYLSearchViewController 的 flutter_cylsearch 以同样方式包装 context）。DayNight 跟随系统设置。
+                val themed = ContextThemeWrapper(context, androidx.appcompat.R.style.Theme_AppCompat_DayNight_NoActionBar)
+                return CYLFlutterWebView(themed, viewId, args as? Map<*, *> ?: emptyMap<String, Any?>(), binding.binaryMessenger)
+            }
         })
     }
 

@@ -26,10 +26,10 @@ android {
 dependencies {
     api(libs.androidx.webkit)
     // [EN] The one direct dependency of the core on the CYL libraries (docs/instructions/lifecycle.md, rule 6): CYLSearchViewController.
-    //      The container (CYLWebViewActivity) uses its address field; CYLTableViewPlaceHolder (HUD, error page, CYLRefresh) and
+    //      The container (CYLWebViewContainer) uses its address field; CYLTableViewPlaceHolder (HUD, error page, CYLRefresh) and
     //      CYLDeallocBlockExecutor are reached through its `api` dependencies and are not named here. settings.gradle.kts builds it
     //      from the pinned commit and replaces this coordinate; the version is not read.
-    // [CN] 核心对 CYL 各库唯一的直接依赖（docs/instructions/lifecycle.md 规则 6）：CYLSearchViewController。容器（CYLWebViewActivity）
+    // [CN] 核心对 CYL 各库唯一的直接依赖（docs/instructions/lifecycle.md 规则 6）：CYLSearchViewController。容器（CYLWebViewContainer）
     //      使用它的地址栏；CYLTableViewPlaceHolder（HUD、错误页、CYLRefresh）与 CYLDeallocBlockExecutor 经由它的 `api` 依赖得到，
     //      这里不单独声明。settings.gradle.kts 按固定提交从源码构建并替换该坐标；版本号不会被读取。
     api("io.github.chenyilong:cyl-search-view-controller:pinned")

@@ -6,6 +6,7 @@
   "author": "ChenYilong",
   "license": "MIT",
   "dependencies": {
-    "cyl-web-view-controller": "file:../cylwebview"
+    "cyl-web-view-controller": "file:../cylwebview",
+    "cyl-collection-view-classify-menu": "file:../vendor/CYLSearchViewController/vendor/classifymenu"
   }
 }

@@ -9,5 +9,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- [EN] One demo of the catalog, opened from the Demos tab. [CN] 示例目录中的单个示例，从 Demos 页打开。 -->
+        <activity android:name=".CYLExampleDemoActivity" android:exported="false" />
     </application>
 </manifest>

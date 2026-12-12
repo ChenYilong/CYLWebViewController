@@ -45,11 +45,11 @@ class CYLJSBridgeMessageDispatcher(
      * [EN] Releases what is kept for the page that goes away (navigation, reload, the web view's destruction): the
      *      callbacks of its calls that are not answered yet. An answer a module gives later is dropped; it would
      *      otherwise be evaluated in the next page, where the same callback id can belong to another call. The dispatcher
-     *      does not call this itself: the owner of the page's lifecycle does (CYLWebViewActivity, through
+     *      does not call this itself: the owner of the page's lifecycle does (CYLWebViewContainer, through
      *      CYLDeallocBlockExecutor; docs/Lifecycle.md).
      * [CN] 释放为即将离开的页面（导航、刷新、WebView 销毁）保留的内容：其尚未应答的调用回调。模块之后给出的应答会被丢弃；
      *      否则它会在下一个页面中执行，而同一个回调 id 在那里可能属于另一次调用。分发器自身不调用本方法：由页面生命周期的
-     *      持有者调用（CYLWebViewActivity，经由 CYLDeallocBlockExecutor；见 docs/Lifecycle.md）。
+     *      持有者调用（CYLWebViewContainer，经由 CYLDeallocBlockExecutor；见 docs/Lifecycle.md）。
      */
     fun releasePageCallbacks() {
         pageToken = Any()

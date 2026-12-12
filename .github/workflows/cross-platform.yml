@@ -109,6 +109,12 @@ jobs:
       # [EN] The library alone (tsconfig.build.json leaves out example/, whose packages come from the Yarn workspace). npm, no lock
       #      file (AGENTS.md: lock files are not committed).
       # [CN] 只检查库本身（tsconfig.build.json 排除 example/，其依赖来自 Yarn workspace）。使用 npm，没有锁文件（AGENTS.md：不提交锁文件）。
+      # [EN] npm reads the example workspace even with --workspaces=false, and the example links a sibling package with
+      #      Yarn's "portal:" protocol, which npm rejects (EUNSUPPORTEDPROTOCOL). The job checks the library alone, so the
+      #      workspace entry is removed in the runner's copy only.
+      # [CN] 即使加了 --workspaces=false，npm 仍会读取 example 工作区，而 example 用 Yarn 的 "portal:" 协议链接同级包，
+      #      npm 不支持（EUNSUPPORTEDPROTOCOL）。本任务只检查库本身，因此仅在 runner 的副本中删除 workspaces 字段。
+      - run: npm pkg delete workspaces
       - run: npm install --ignore-scripts --no-audit --no-fund --workspaces=false --legacy-peer-deps
       - run: npx tsc -p tsconfig.build.json --noEmit
       - run: npm test

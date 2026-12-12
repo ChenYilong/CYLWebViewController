@@ -1,0 +1,4 @@
+<!-- [EN] CYLSearch's cyl-search-bar as the URL field: its default look (the navigation field, the default search button), Go as the return key, Cancel while editing.
+     [CN] 以 CYLSearch 的 cyl-search-bar 作为 URL 输入框：使用其默认外观（导航栏输入框、默认搜索按钮），回车键为“前往”，编辑时显示取消。 -->
+<cyl-search-bar id="bar" value="{{address}}" placeholder="{{placeholder}}" return-key-type="go"
+  shows-cancel-button-when-editing="{{true}}" bind:submit="onSubmit" bind:cancel="onCancel" />

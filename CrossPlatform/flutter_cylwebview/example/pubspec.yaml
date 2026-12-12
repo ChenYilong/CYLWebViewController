@@ -13,6 +13,20 @@ dependencies:
   cyl_web_view_controller:
     path: ../
 
+  # [EN] CollectionViewClassifyMenu's Flutter tag list, for the self-check results (docs/instructions/examples.md, rules 5 and 14):
+  #      by commit, the newest on any branch on 2026-12-13 (fix/title-board-gap, pull request 78: an unmerged branch commit; move it
+  #      after the merge). Its Kotlin side names the Android library by a Maven
+  #      coordinate, which android/settings.gradle.kts replaces with the source build at cyl.classifymenu.commit
+  #      (Example-Android/gradle.properties).
+  # [CN] CollectionViewClassifyMenu 的 Flutter 标签列表，用于展示自检结果（docs/instructions/examples.md 规则 5、14）：按提交依赖，
+  #      取 2026-12-13 所有分支中最新的提交（fix/title-board-gap，PR 78：尚未合并的分支提交，合并后须更新）。其 Kotlin 侧通过 Maven 坐标引用 Android 库，
+  #      android/settings.gradle.kts 把该坐标替换为 cyl.classifymenu.commit（Example-Android/gradle.properties）处的源码构建。
+  cyl_collection_view_classify_menu:
+    git:
+      url: https://github.com/ChenYilong/CollectionViewClassifyMenu.git
+      ref: d2fd13bee3471e157421bbfa9630274a6887fd95
+      path: flutter/cyl_tag_list
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

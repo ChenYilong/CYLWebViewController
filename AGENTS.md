@@ -92,6 +92,10 @@ table, no other part of this file may contain links.
 - The three libraries are taken by commit, never by version; a missing capability goes into the core that owns it. iOS is the Mac session's.
 - The URL address field is CYLSearch's `CYLSearchBarView` (a missing URL style is added in CYLSearch; the core depends on
   CYLSearch for the default field); the self-check list is a CollectionViewClassifyMenu tag list. Skill: `cyl-example-address-field`.
+- **Every input box reuses CYLSearch, and every tag reuses the CVCM component** (owner, 2026-12-13): no platform text
+  field, no system search bar, no chip or pill of your own; a missing style goes into the library that owns it.
+- A tag list uses CVCM's default style with its default Liquid Glass and sets nothing else of the look; a wrong look is
+  fixed in the library's core, never in the example (owner, 2026-12-13).
 - Full rule: at reference of this tag (not required; do not read by default).
 
 ## Page load lifecycle and its libraries (tag: `lifecycle`)

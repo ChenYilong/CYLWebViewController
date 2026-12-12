@@ -75,7 +75,22 @@ class CYLWebViewPageLifecycleTest {
         assertTrue(released.isEmpty())
     }
 
-    /** What CYLWebViewActivity registers: the dispatcher's pending callbacks are released with the page. */
+    /** An HTTP error arrives before the start of its page: it must not fail (or replace) the page that is still shown. */
+    @Test
+    fun aFailureReportedBeforeThePageStartIsNotPassedOn() {
+        lifecycle.pageStarted("http://a/")
+        lifecycle.pageFinished("http://a/")
+        lifecycle.pageFailed("http://b/", "HTTP 404")
+        assertEquals(1, lifecycle.currentPage.index)
+        assertFalse(lifecycle.currentPage.isFailed)
+        lifecycle.pageStarted("http://c/")
+        lifecycle.pageFailed("http://c/", "net::ERR_CONNECTION_REFUSED")
+        assertEquals(2, lifecycle.currentPage.index)
+        assertTrue(lifecycle.currentPage.isFailed)
+        assertEquals("http://c/", lifecycle.currentPage.url)
+    }
+
+    /** What CYLWebViewContainer registers: the dispatcher's pending callbacks are released with the page. */
     @Test
     fun theDispatchersPendingCallbacksAreReleasedWithThePage() {
         val scripts = ArrayList<String>()

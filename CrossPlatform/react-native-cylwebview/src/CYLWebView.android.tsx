@@ -3,6 +3,7 @@ import type { ViewProps } from 'react-native';
 import NativeWebView, { Commands } from './CylwebviewViewNativeComponent';
 import { CYLJSBridgeMessageDispatcher, type CYLJSBridgeNativeMessage } from './CYLJSBridgeMessageDispatcher';
 import { CYLJSBridgeModuleRegister, type CYLJSBridgeData } from './CYLJSBridgeModule';
+import { cylWebViewLoadState, type CYLWebViewLoadState } from './CYLWebViewLoadState';
 
 /**
  * [EN] The page to show: `uri`, or `html` (with `baseUrl` as its address).
@@ -50,15 +51,40 @@ export type CYLWebViewProps = ViewProps & {
   onMessage?: (message: CYLJSBridgeMessage) => void;
   /** [EN] The first message of a page arrived. Once per page (every platform of this library). [CN] 收到页面的第一条消息。每个页面一次（本库各平台一致）。 */
   onBridgeReady?: () => void;
+  /**
+   * [EN] Whether the native address field of the core's container (CYLSearch's `CYLSearchBarView`) is shown above the page. Default true.
+   * [CN] 是否在网页上方显示核心容器的原生地址栏（CYLSearch 的 `CYLSearchBarView`）。默认 true。
+   */
+  addressBarVisible?: boolean;
+  /** [EN] Whether a pull at the top of the page reloads it. Default true. [CN] 在页面顶部下拉是否重新加载。默认 true。 */
+  refreshEnabled?: boolean;
+  /**
+   * [EN] The address the address field shows changed: the page that loads or is shown (navigation, redirects, Back). Null: none.
+   * [CN] 地址栏显示的地址发生变化：正在加载或已展示的页面（导航、重定向、后退）。null 表示没有地址。
+   */
+  onAddressChange?: (url: string | null) => void;
+  /** [EN] Every step of a page load: started, progress, finished, failed. [CN] 页面加载的每一步：开始、进度、结束、失败。 */
+  onLoadStateChange?: (state: CYLWebViewLoadState) => void;
   ref?: Ref<CYLWebViewHandle>;
 };
 
 /**
- * [EN] A web view with the JSBridge engine of CYLWebViewController (Android: the core's `CYLWebView`). The same pages as
+ * [EN] A web view with the JSBridge engine of CYLWebViewController (Android: the core's container, `CYLWebViewContainer`:
+ *      its `CYLWebView` with the native address field, progress HUD, error page with Retry and pull to refresh). The same pages as
  *      on iOS run in it: `window.CYLJSBridge` (legacy alias `window.KKJSBridge`), event `CYLJSBridgeReady`.
  * [CN] 带有 CYLWebViewController JSBridge 引擎的 WebView（Android：核心的 `CYLWebView`）。与 iOS 运行相同的页面。
  */
-export function CYLWebView({ url, source, moduleRegister, onMessage, onBridgeReady, ref, ...rest }: CYLWebViewProps) {
+export function CYLWebView({
+  url,
+  source,
+  moduleRegister,
+  onMessage,
+  onBridgeReady,
+  onAddressChange,
+  onLoadStateChange,
+  ref,
+  ...rest
+}: CYLWebViewProps) {
   const nativeRef = useRef<ComponentRef<typeof NativeWebView>>(null);
   const sendToPage = useRef((message: CYLJSBridgeNativeMessage) => {
     const view = nativeRef.current;
@@ -124,6 +150,17 @@ export function CYLWebView({ url, source, moduleRegister, onMessage, onBridgeRea
         dispatcher.dispatchMessage(message);
       }}
       onBridgeReady={onBridgeReady ? () => onBridgeReady() : undefined}
+      onAddressChange={onAddressChange ? (event) => onAddressChange(event.nativeEvent.url || null) : undefined}
+      onLoadStateChange={
+        onLoadStateChange
+          ? (event) => {
+              const state = cylWebViewLoadState(event.nativeEvent);
+              if (state) {
+                onLoadStateChange(state);
+              }
+            }
+          : undefined
+      }
     />
   );
 }

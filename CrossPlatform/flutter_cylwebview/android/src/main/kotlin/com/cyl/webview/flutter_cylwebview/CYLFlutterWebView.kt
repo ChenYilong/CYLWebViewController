@@ -12,8 +12,10 @@ import com.cyl.webview.CYLJSBridgeMessageDispatcher
 import com.cyl.webview.CYLJSBridgeMethod
 import com.cyl.webview.CYLJSBridgeModule
 import com.cyl.webview.CYLJSBridgeResponseCallback
+import com.cyl.refresh.layout.CYLRefreshLayout
 import com.cyl.webview.CYLWebChromeClient
 import com.cyl.webview.CYLWebView
+import com.cyl.webview.CYLWebViewContainer
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -23,13 +25,19 @@ import org.json.JSONTokener
 import java.util.concurrent.Executor
 
 /**
- * [EN] One `CYLWebView` widget: the library's web view and the method channel `com.cyl.webview/CYLWebView/<viewId>`.
- *      Dart to native: `registerModule {name, methods, mapper}`, `loadUrl {url}`, `dispatchEvent {eventName, data}`.
+ * [EN] One `CYLWebView` widget: the library's container ([CYLWebViewContainer]: the web view with the address field, the
+ *      progress HUD, the error page, pull to refresh and the page lifecycle of docs/instructions/lifecycle.md) and the
+ *      method channel `com.cyl.webview/CYLWebView/<viewId>`.
+ *      Dart to native: `registerModule {name, methods, mapper}`, `loadUrl {url}`, `dispatchEvent {eventName, data}`,
+ *      `setAddressBarVisible {visible}`, `setRefreshEnabled {enabled}`.
  *      Native to Dart: `call {module, method, data}` (answered with JSON text, or null when Dart has no such method),
- *      `pageStarted` and `bridgeReady` (each once per page). `data` is JSON text or null in both directions.
- * [CN] 一个 `CYLWebView` 组件：库的 WebView 与 method channel `com.cyl.webview/CYLWebView/<viewId>`。
- *      Dart 到原生：`registerModule`、`loadUrl`、`dispatchEvent`。原生到 Dart：`call`（以 JSON 文本应答；Dart 没有该方法时为 null）
- *      、`pageStarted` 与 `bridgeReady`（每个页面各一次）。两个方向的 `data` 均为 JSON 文本或 null。
+ *      `pageStarted` and `bridgeReady` (each once per page), `addressChanged {url}`,
+ *      `loadStateChanged {state, url, progress, description}`. `data` is JSON text or null in both directions.
+ * [CN] 一个 `CYLWebView` 组件：库的容器（[CYLWebViewContainer]：WebView 加上 docs/instructions/lifecycle.md 规定的地址栏、进度 HUD、
+ *      错误页、下拉刷新与页面生命周期）与 method channel `com.cyl.webview/CYLWebView/<viewId>`。
+ *      Dart 到原生：`registerModule`、`loadUrl`、`dispatchEvent`、`setAddressBarVisible`、`setRefreshEnabled`。
+ *      原生到 Dart：`call`（以 JSON 文本应答；Dart 没有该方法时为 null）、`pageStarted` 与 `bridgeReady`（每个页面各一次）、
+ *      `addressChanged`、`loadStateChanged`。两个方向的 `data` 均为 JSON 文本或 null。
  */
 internal class CYLFlutterWebView(
     context: Context,
@@ -38,7 +46,8 @@ internal class CYLFlutterWebView(
     messenger: BinaryMessenger,
 ) : PlatformView, MethodChannel.MethodCallHandler {
     private val channel = MethodChannel(messenger, CYLFlutterWebViewPlugin.VIEW_TYPE + "/" + viewId)
-    private val webView: CYLWebView
+    private val container: Container
+    private val webView: CYLWebView get() = container.webView
 
     // [EN] True while the engine answers a window.prompt: a sync call in progress (main thread only). [CN] 引擎应答 window.prompt 期间为 true：同步调用进行中（仅主线程）。
     private var inJsPrompt = false
@@ -46,17 +55,10 @@ internal class CYLFlutterWebView(
 
     init {
         val rules = (params["allowedOriginRules"] as? List<*>)?.filterIsInstance<String>()?.toSet()
-        webView = CYLWebView(context, null, if (rules == null) CYLJSBridgeConfig() else CYLJSBridgeConfig(rules))
-        webView.webChromeClient = object : CYLWebChromeClient() {
-            override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean {
-                inJsPrompt = true
-                try {
-                    return super.onJsPrompt(view, url, message, defaultValue, result)
-                } finally {
-                    inJsPrompt = false
-                }
-            }
-        }
+        container = Container(context, if (rules == null) CYLJSBridgeConfig() else CYLJSBridgeConfig(rules))
+        container.createView()
+        setAddressBarVisible(params["addressBarVisible"] as? Boolean ?: true)
+        setRefreshEnabled(params["refreshEnabled"] as? Boolean ?: true)
         val engine = webView.engine
         for (factory in CYLFlutterWebViewPlugin.nativeModuleFactories()) {
             engine.moduleRegister.registerModule(factory.create(engine))
@@ -66,11 +68,79 @@ internal class CYLFlutterWebView(
         channel.setMethodCallHandler(this)
     }
 
-    override fun getView(): View = webView
+    override fun getView(): View = container.contentView
 
     override fun dispose() {
         channel.setMethodCallHandler(null)
-        webView.destroy()
+        container.destroy()
+    }
+
+    // [EN] The field sits in a toolbar of its own at the top of the container (CYLWebViewContainer.embedAddressBar): hiding the toolbar gives its height to the page.
+    // [CN] 地址栏位于容器顶部它自己的工具栏中（CYLWebViewContainer.embedAddressBar）：隐藏该工具栏后其高度归网页。
+    private fun setAddressBarVisible(visible: Boolean) {
+        (container.addressBar?.parent as? View)?.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    // [EN] CYLSearchView.setRefreshHandler (called by the container) put the web view into a CYLRefreshLayout. [CN] 容器调用的 CYLSearchView.setRefreshHandler 已把 WebView 放入 CYLRefreshLayout。
+    private fun setRefreshEnabled(enabled: Boolean) {
+        (webView.parent as? CYLRefreshLayout)?.setEnableRefresh(enabled)
+    }
+
+    /**
+     * [EN] The container of this widget: its hooks report the address and the load state to Dart.
+     * [CN] 本组件的容器：通过各个钩子把地址与加载状态报告给 Dart。
+     */
+    private inner class Container(context: Context, private val bridgeConfig: CYLJSBridgeConfig) : CYLWebViewContainer(context) {
+        override fun createBridgeConfig() = bridgeConfig
+
+        override fun onWebViewCreated(webView: CYLWebView) {
+            // [EN] The container's WebChromeClient, with one addition: [inJsPrompt]. It forwards what the container's own
+            //      client forwards (progress and title), to the same hooks.
+            // [CN] 即容器的 WebChromeClient，只多了 [inJsPrompt]。它转发的内容与容器自己的 client 相同（进度与标题），目标也是同样的钩子。
+            webView.webChromeClient = object : CYLWebChromeClient() {
+                override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean {
+                    inJsPrompt = true
+                    try {
+                        return super.onJsPrompt(view, url, message, defaultValue, result)
+                    } finally {
+                        inJsPrompt = false
+                    }
+                }
+
+                override fun onProgressChanged(view: WebView, newProgress: Int) = onLoadProgressChanged(newProgress)
+
+                override fun onReceivedTitle(view: WebView, title: String?) = this@Container.onReceivedTitle(title)
+            }
+        }
+
+        override fun onAddressChanged(url: String?) {
+            super.onAddressChanged(url)
+            channel.invokeMethod("addressChanged", mapOf("url" to url))
+        }
+
+        override fun onPageStarted(url: String?) {
+            super.onPageStarted(url)
+            sendLoadState("started", url = url)
+        }
+
+        override fun onLoadProgressChanged(progress: Int) {
+            super.onLoadProgressChanged(progress)
+            sendLoadState("progress", progress = progress)
+        }
+
+        override fun onPageFinished(url: String?) {
+            super.onPageFinished(url)
+            sendLoadState("finished", url = url)
+        }
+
+        override fun onPageLoadFailed(url: String?, description: String?) {
+            super.onPageLoadFailed(url, description)
+            sendLoadState("failed", url = url, description = description)
+        }
+
+        private fun sendLoadState(state: String, url: String? = null, progress: Int? = null, description: String? = null) {
+            channel.invokeMethod("loadStateChanged", mapOf("state" to state, "url" to url, "progress" to progress, "description" to description))
+        }
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -96,6 +166,14 @@ internal class CYLFlutterWebView(
             "dispatchEvent" -> {
                 val eventName = call.argument<String>("eventName") ?: return result.error("argument", "dispatchEvent needs an eventName", null)
                 webView.engine.dispatchEvent(eventName, parseObject(call.argument<String>("data")))
+                result.success(null)
+            }
+            "setAddressBarVisible" -> {
+                setAddressBarVisible(call.argument<Boolean>("visible") ?: true)
+                result.success(null)
+            }
+            "setRefreshEnabled" -> {
+                setRefreshEnabled(call.argument<Boolean>("enabled") ?: true)
                 result.success(null)
             }
             else -> result.notImplemented()

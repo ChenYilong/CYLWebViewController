@@ -10,6 +10,72 @@ import 'cyl_jsbridge_module.dart';
 /// [CN] 平台视图类型；每个视图的 method channel 为 `'$cylWebViewType/$viewId'`。
 const String cylWebViewType = 'com.cyl.webview/CYLWebView';
 
+/// [EN] Where the load of a page is ([CYLWebViewLoadState.phase]).
+/// [CN] 页面加载所处的阶段（[CYLWebViewLoadState.phase]）。
+enum CYLWebViewLoadPhase {
+  /// [EN] A page starts to load (a reload too). [CN] 页面开始加载（刷新也是）。
+  started,
+
+  /// [EN] The progress changed ([CYLWebViewLoadState.progress]). [CN] 进度变化（[CYLWebViewLoadState.progress]）。
+  progress,
+
+  /// [EN] The load ended; Android also sends it after [failed]. [CN] 加载结束；Android 在 [failed] 之后也会发送。
+  finished,
+
+  /// [EN] The main frame could not be loaded: the native error page is shown. [CN] 主 frame 加载失败：显示原生错误页。
+  failed,
+}
+
+/// [EN] One step of a page load, as the native container reports it (`loadStateChanged` of the method channel).
+/// [CN] 原生容器报告的一次加载状态（method channel 的 `loadStateChanged`）。
+@immutable
+class CYLWebViewLoadState {
+  const CYLWebViewLoadState({required this.phase, this.url, this.progress, this.description});
+
+  final CYLWebViewLoadPhase phase;
+
+  /// [EN] The address of the page; null with [CYLWebViewLoadPhase.progress]. [CN] 页面地址；[CYLWebViewLoadPhase.progress] 时为 null。
+  final String? url;
+
+  /// [EN] 0 to 100, with [CYLWebViewLoadPhase.progress] only. [CN] 0 到 100，仅 [CYLWebViewLoadPhase.progress] 时有值。
+  final int? progress;
+
+  /// [EN] What failed (`net::ERR_…` or `HTTP 404`), with [CYLWebViewLoadPhase.failed] only. [CN] 失败原因，仅 [CYLWebViewLoadPhase.failed] 时有值。
+  final String? description;
+
+  /// [EN] Reads the arguments of `loadStateChanged`; null when they are not a map with a known `state`.
+  /// [CN] 解析 `loadStateChanged` 的参数；不是带有已知 `state` 的 map 时返回 null。
+  static CYLWebViewLoadState? fromArguments(Object? arguments) {
+    if (arguments is! Map) return null;
+    final state = arguments['state'];
+    final phase = CYLWebViewLoadPhase.values.where((value) => value.name == state).firstOrNull;
+    if (phase == null) return null;
+    final url = arguments['url'];
+    final progress = arguments['progress'];
+    final description = arguments['description'];
+    return CYLWebViewLoadState(
+      phase: phase,
+      url: url is String ? url : null,
+      progress: progress is int ? progress : null,
+      description: description is String ? description : null,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CYLWebViewLoadState &&
+      other.phase == phase &&
+      other.url == url &&
+      other.progress == progress &&
+      other.description == description;
+
+  @override
+  int get hashCode => Object.hash(phase, url, progress, description);
+
+  @override
+  String toString() => 'CYLWebViewLoadState(${phase.name}, url: $url, progress: $progress, description: $description)';
+}
+
 /// [EN] Controls one [CYLWebView]. Create it, register modules, call [loadUrl], then give it to the widget: what is
 ///      called before the native view exists is sent when it does, the modules first, then the page.
 /// [CN] 控制一个 [CYLWebView]。创建后注册模块、调用 [loadUrl]，再交给组件：原生视图创建之前的调用会在创建后发送，先模块，后页面。
@@ -28,6 +94,23 @@ class CYLWebViewController {
   /// [EN] Called once per page, with the page's first message (the same on every platform of this library).
   /// [CN] 每个页面调用一次：收到该页面第一条消息时（本库各平台一致）。
   VoidCallback? onBridgeReady;
+
+  /// [EN] The address the native address field shows: the page that loads or is shown (it follows navigation, redirects
+  ///      and Back). Null before the first page.
+  /// [CN] 原生地址栏显示的地址：正在加载或已展示的页面（随导航、重定向与后退变化）。第一个页面之前为 null。
+  String? get address => _address;
+  String? _address;
+
+  /// [EN] Called when [address] changes. [CN] [address] 变化时调用。
+  ValueChanged<String?>? onAddressChanged;
+
+  /// [EN] The last step of the page load the native container reported; null before the first page.
+  /// [CN] 原生容器最近一次报告的加载状态；第一个页面之前为 null。
+  CYLWebViewLoadState? get loadState => _loadState;
+  CYLWebViewLoadState? _loadState;
+
+  /// [EN] Called with every step of a page load (started, progress, finished, failed). [CN] 页面加载的每一步都会调用（开始、进度、结束、失败）。
+  ValueChanged<CYLWebViewLoadState>? onLoadStateChanged;
 
   /// [EN] Registers a Dart module; a Dart module of the same name is replaced. A module the host registered natively
   ///      under the same name keeps its methods, and they win over the Dart ones (the React Native package does the
@@ -51,6 +134,16 @@ class CYLWebViewController {
   /// [EN] Sends an event to the page. Without a native view nothing is sent. [CN] 向页面发送事件。没有原生视图时不发送。
   Future<void> dispatchEvent(String eventName, [Map<String, Object?>? data]) async {
     await _channel?.invokeMethod<void>('dispatchEvent', CYLJSBridgeMessageDispatcher.encodeEvent(eventName, data));
+  }
+
+  /// [EN] Called by [CYLWebView] when its `addressBarVisible` changes. [CN] [CYLWebView] 的 `addressBarVisible` 变化时由其调用。
+  void setAddressBarVisible(bool visible) {
+    _channel?.invokeMethod<void>('setAddressBarVisible', {'visible': visible});
+  }
+
+  /// [EN] Called by [CYLWebView] when its `refreshEnabled` changes. [CN] [CYLWebView] 的 `refreshEnabled` 变化时由其调用。
+  void setRefreshEnabled(bool enabled) {
+    _channel?.invokeMethod<void>('setRefreshEnabled', {'enabled': enabled});
   }
 
   /// [EN] Called by [CYLWebView] when its native view exists. [CN] 原生视图创建后由 [CYLWebView] 调用。
@@ -88,19 +181,43 @@ class CYLWebViewController {
         _isBridgeReady = true;
         onBridgeReady?.call();
         return null;
+      case 'addressChanged':
+        final arguments = call.arguments;
+        final url = arguments is Map ? arguments['url'] : null;
+        final address = url is String ? url : null;
+        if (address != _address) {
+          _address = address;
+          onAddressChanged?.call(address);
+        }
+        return null;
+      case 'loadStateChanged':
+        final state = CYLWebViewLoadState.fromArguments(call.arguments);
+        if (state != null) {
+          _loadState = state;
+          onLoadStateChanged?.call(state);
+        }
+        return null;
       default:
         throw MissingPluginException();
     }
   }
 }
 
-/// [EN] A web view with the JSBridge (Android: the `CYLWebView` of the Android library in a platform view). The
+/// [EN] A web view with the JSBridge (Android: the container of the Android library in a platform view: its `CYLWebView`
+///      with the native address field, progress HUD, error page with Retry and pull to refresh). The
 ///      [controller] belongs to one widget and is not exchanged while the widget lives. On other platforms the widget
 ///      shows a text: the iOS side is not written yet.
-/// [CN] 带 JSBridge 的 WebView（Android：平台视图中的 Android 库 `CYLWebView`）。[controller] 属于一个组件，组件存在期间不可更换。
+/// [CN] 带 JSBridge 的 WebView（Android：平台视图中的 Android 库容器：`CYLWebView` 加上原生地址栏、进度 HUD、带“重试”的错误页与下拉刷新）。[controller] 属于一个组件，组件存在期间不可更换。
 ///      其他平台上组件只显示一段文字：iOS 侧尚未编写。
 class CYLWebView extends StatefulWidget {
-  const CYLWebView({super.key, required this.controller, this.allowedOriginRules, this.gestureRecognizers});
+  const CYLWebView({
+    super.key,
+    required this.controller,
+    this.allowedOriginRules,
+    this.gestureRecognizers,
+    this.addressBarVisible = true,
+    this.refreshEnabled = true,
+  });
 
   final CYLWebViewController controller;
 
@@ -108,6 +225,14 @@ class CYLWebView extends StatefulWidget {
   ///      is the library's default, every frame. Read once, when the native view is created.
   /// [CN] 可以使用桥的来源（Android 库的 `CYLJSBridgeConfig.allowedOriginRules`）；null 为库的默认值，即所有 frame。仅在创建原生视图时读取一次。
   final Set<String>? allowedOriginRules;
+
+  /// [EN] Whether the native address field (CYLSearch's `CYLSearchBarView`) is shown above the page. May change while the widget lives.
+  /// [CN] 是否在网页上方显示原生地址栏（CYLSearch 的 `CYLSearchBarView`）。组件存在期间可以更改。
+  final bool addressBarVisible;
+
+  /// [EN] Whether a pull at the top of the page reloads it. May change while the widget lives.
+  /// [CN] 在页面顶部下拉是否重新加载。组件存在期间可以更改。
+  final bool refreshEnabled;
 
   /// [EN] As [AndroidView.gestureRecognizers]. [CN] 同 [AndroidView.gestureRecognizers]。
   final Set<Factory<OneSequenceGestureRecognizer>>? gestureRecognizers;
@@ -118,6 +243,13 @@ class CYLWebView extends StatefulWidget {
 
 class _CYLWebViewState extends State<CYLWebView> {
   int? _viewId;
+
+  @override
+  void didUpdateWidget(CYLWebView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.addressBarVisible != widget.addressBarVisible) widget.controller.setAddressBarVisible(widget.addressBarVisible);
+    if (oldWidget.refreshEnabled != widget.refreshEnabled) widget.controller.setRefreshEnabled(widget.refreshEnabled);
+  }
 
   @override
   void dispose() {
@@ -133,7 +265,11 @@ class _CYLWebViewState extends State<CYLWebView> {
     }
     return AndroidView(
       viewType: cylWebViewType,
-      creationParams: {'allowedOriginRules': widget.allowedOriginRules?.toList()},
+      creationParams: {
+        'allowedOriginRules': widget.allowedOriginRules?.toList(),
+        'addressBarVisible': widget.addressBarVisible,
+        'refreshEnabled': widget.refreshEnabled,
+      },
       creationParamsCodec: const StandardMessageCodec(),
       gestureRecognizers: widget.gestureRecognizers,
       onPlatformViewCreated: (viewId) {
