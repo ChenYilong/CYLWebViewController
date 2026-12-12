@@ -138,21 +138,19 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         // [EN] The web view holds its engine weakly: the test keeps it alive. [CN] WebView 弱引用引擎：测试需要持有它。
         let engine = CYLJSBridgeEngine.bridge(for: webView)
         defer { withExtendedLifetime(engine) {} }
+        loadHTML("<html><body>64</body></html>", baseURL: "https://example.com/", in: webView, waiter: waiter)
+        // [EN] While the holder is being pushed no panel may be shown; the sync call (a `window.prompt`) must still
+        //      be answered, through the real WKUIDelegate method of CYLWebView.
+        // [CN] 持有者处于 push 过程中时不能弹出面板；同步调用（`window.prompt`）仍必须得到回答，走 CYLWebView 真实的
+        //      WKUIDelegate 方法。
         let holder = CYLMovingViewController()
         webView.cylHolderObject = holder
-        let message = "{\"module\":\"cookie\",\"method\":\"cookie\",\"data\":{\"url\":\"https://example.com/\"}}"
-        var result: String?
-        // [EN] The sync call path answers before any panel is shown, so no frame is needed.
-        // [CN] 同步调用路径在显示任何面板之前返回，因此不需要 frame。
-        let answered = expectation(description: "sync call")
-        let handled = webView.cylHandleSyncCall(withPrompt: "KKJSBridge", defaultText: message) {
-            result = $0
-            answered.fulfill()
-        }
-        XCTAssertTrue(handled)
-        wait(for: [answered], timeout: 10)
-        XCTAssertTrue(result?.contains("cookie") ?? false, "\(String(describing: result))")
-        _ = holder
+        let answer = evaluate("JSON.stringify(window.KKJSBridge.syncCall('cookie', 'cookie', { url: 'https://example.com/' }))", in: webView) as? String
+        XCTAssertTrue(answer?.contains("cookie") ?? false, "\(String(describing: answer))")
+        // [EN] A plain prompt is refused in the same state. [CN] 相同状态下普通的 prompt 被拒绝。
+        let plain = evaluate("String(window.prompt('question', 'default'))", in: webView) as? String
+        XCTAssertEqual(plain, "null")
+        withExtendedLifetime(holder) {}
     }
 
     // MARK: - Issue #78: reused web view goes back to a blank page

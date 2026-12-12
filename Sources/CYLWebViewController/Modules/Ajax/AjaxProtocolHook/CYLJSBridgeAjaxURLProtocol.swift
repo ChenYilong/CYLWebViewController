@@ -35,6 +35,10 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
     private var customTask: URLSessionDataTask?
     private var requestId: String?
     private var requestHTTPMethod: String?
+    // [EN] Set once a redirect was reported to the client: every later callback of the cancelled task is dropped.
+    //      Read and written only on the session's serial delegate queue.
+    // [CN] 向 client 报告重定向后置位：被取消任务之后的所有回调都被丢弃。只在 session 的串行 delegate 队列上读写。
+    private var redirectReported = false
 
     override public class func canInit(with request: URLRequest) -> Bool {
         // [EN] See whether the request was handled already, to prevent an endless loop.
@@ -195,6 +199,9 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
         // [CN] 清除缓存
         clearRequestBody()
 
+        if redirectReported {
+            return
+        }
         if let error = error as NSError?, error.code == NSURLErrorCancelled && error.domain == NSURLErrorDomain {
             // [CN] 被取消（重定向或 stopLoading），client 已收到通知。
             // [EN] Cancelled (a redirect or stopLoading): the client was already told.
@@ -237,6 +244,7 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
             URLProtocol.removeProperty(forKey: cylJSBridgeNSURLProtocolKey, in: mutableRequest)
             redirectRequest = mutableRequest as URLRequest
         }
+        redirectReported = true
         client?.urlProtocol(self, wasRedirectedTo: redirectRequest, redirectResponse: response)
         completionHandler(nil)
         // [EN] No `didFailWithError` after the redirect report: WebKit handles the two reports in different processes,
@@ -251,12 +259,19 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
 
     @objc(URLSession:dataTask:didReceiveResponse:completionHandler:)
     public func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        if redirectReported {
+            completionHandler(.cancel)
+            return
+        }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .allowed)
         completionHandler(.allow)
     }
 
     @objc(URLSession:dataTask:didReceiveData:)
     public func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        if redirectReported {
+            return
+        }
         client?.urlProtocol(self, didLoad: data)
     }
 

@@ -57,15 +57,14 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
 
     /// [EN] Sends an XMLHttpRequest POST with the body "a=1" and returns { status, text, url } when it finishes.
     /// [CN] 发送 body 为 "a=1" 的 XMLHttpRequest POST，结束后返回 { status, text, url }。
-    private func postWithXHR(toPath path: String) -> [String: Any] {
+    private func postWithXHR(toPath path: String, send: String = "xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded'); xhr.send('a=1');") -> [String: Any] {
         guard let webView else { return [:] }
         let script = """
         window.cylResult = null;
         var xhr = new XMLHttpRequest();
         xhr.open('POST', '\(path)', true);
-        xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
         xhr.onloadend = function () { window.cylResult = { status: xhr.status, text: xhr.responseText, url: xhr.responseURL || '' }; };
-        xhr.send('a=1'); 1
+        \(send) 1
         """
         evaluate(script, in: webView)
         let deadline = Date(timeIntervalSinceNow: 30)
@@ -95,6 +94,20 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
         XCTAssertTrue(server.requests.contains("POST /echo|a=1"), "\(server.requests)")
     }
 
+    // MARK: - A FormData body (a text field and a Blob) is rebuilt as multipart/form-data
+
+    func testFormDataBodyReachesTheServerAsMultipart() {
+        let send = "var fd = new FormData(); fd.append('a', '1'); fd.append('f', new Blob(['hello'], { type: 'text/plain' }), 'f.txt'); fd.append('n', new Blob(['raw']), 'n.bin'); xhr.send(fd);"
+        let result = postWithXHR(toPath: "/echo", send: send)
+        XCTAssertEqual(result["status"] as? Int, 200)
+        let body = server.requests.first { $0.hasPrefix("POST /echo|") } ?? ""
+        XCTAssertTrue(body.contains("Content-Disposition: form-data; name=\"a\"\r\n\r\n1\r\n"), body)
+        XCTAssertTrue(body.contains("Content-Disposition: form-data; name=\"f\"; filename=\"f.txt\"\r\nContent-Type: text/plain\r\n\r\nhello\r\n"), body)
+        XCTAssertTrue(body.contains("filename=\"n.bin\""), body)
+        XCTAssertTrue(body.contains("\r\n\r\nraw\r\n"), body)
+        XCTAssertTrue(body.hasSuffix("--\r\n"), "the closing boundary is missing: \(body)")
+    }
+
     // MARK: - Issue #66 / #71: a 302 goes back to the web view
 
     func testIssue66Redirect302IsFollowedByTheWebView() {
@@ -119,5 +132,72 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
         XCTAssertTrue(requests.contains("POST /echo|a=1"), "\(requests)")
         XCTAssertEqual(result["status"] as? Int, 200)
         XCTAssertEqual(result["text"] as? String, "echo:POST:a=1")
+    }
+}
+
+/// [EN] The `.ajaxHook` mode: XMLHttpRequest is replaced in JavaScript and the request is sent by native code
+///      (CYLJSBridgeXMLHttpRequest), without URLProtocol.
+/// [CN] `.ajaxHook` 模式：XMLHttpRequest 在 JavaScript 中被替换，请求由原生代码（CYLJSBridgeXMLHttpRequest）发送，不经过 URLProtocol。
+final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
+    private var server = CYLLocalHTTPServer()
+    private var webView: CYLWebView?
+    private var engine: CYLJSBridgeEngine?
+    private let waiter = CYLNavigationWaiter()
+
+    override func setUp() {
+        super.setUp()
+        server = CYLLocalHTTPServer()
+        XCTAssertTrue(server.start())
+        CYLJSBridgeEngine.ajaxHookMode = .ajaxHook
+        URLProtocol.registerClass(CYLSpyURLProtocol.self)
+        CYLSpyURLProtocol.reset()
+
+        let webView = makeWebView()
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        engine.config.enableAjaxHook = true
+        self.webView = webView
+        self.engine = engine
+
+        waiter.expectation = expectation(description: "page")
+        webView.navigationDelegate = waiter
+        webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/page") ?? URL(fileURLWithPath: "/")))
+        waitForExpectations(timeout: 30)
+    }
+
+    override func tearDown() {
+        engine?.config.enableAjaxHook = false
+        CYLJSBridgeEngine.ajaxHookMode = .protocolHook
+        URLProtocol.unregisterClass(CYLSpyURLProtocol.self)
+        webView?.navigationDelegate = nil
+        webView = nil
+        engine = nil
+        server.stop()
+        super.tearDown()
+    }
+
+    func testXHRPostIsSentByNativeCode() {
+        guard let webView else { return XCTFail("no web view") }
+        let script = """
+        window.cylResult = null;
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', '/echo', true);
+        xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+        xhr.onreadystatechange = function () { if (xhr.readyState === 4) { window.cylResult = JSON.stringify({ status: xhr.status, text: xhr.responseText }); } };
+        xhr.send('a=1'); 1
+        """
+        evaluate(script, in: webView)
+        var result: [String: Any]?
+        let deadline = Date(timeIntervalSinceNow: 30)
+        while result == nil, deadline.timeIntervalSinceNow > 0 {
+            if let json = evaluate("window.cylResult || ''", in: webView) as? String, let data = json.data(using: .utf8), !json.isEmpty {
+                result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        XCTAssertEqual(result?["status"] as? Int, 200)
+        XCTAssertEqual(result?["text"] as? String, "echo:POST:a=1")
+        XCTAssertTrue(server.requests.contains("POST /echo|a=1"), "\(server.requests)")
+        // [EN] The web view itself made no request for /echo. [CN] WebView 自身没有发出 /echo 请求。
+        XCTAssertFalse(CYLSpyURLProtocol.seenURLs.contains { $0.contains("KKJSBridge-RequestId") })
     }
 }

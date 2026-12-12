@@ -103,7 +103,11 @@ public class CYLJSBridgeStreamingMultipartFormData: NSObject, CYLJSBridgeMultipa
 
         let mutableHeaders = NSMutableDictionary()
         mutableHeaders.setValue("form-data; name=\"\(name)\"; filename=\"\(fileName)\"", forKey: "Content-Disposition")
-        mutableHeaders.setValue(mimeType, forKey: "Content-Type")
+        // [EN] A file without a type has no Content-Type header, as in the Objective-C version (a nil value was skipped).
+        // [CN] 没有类型的文件不带 Content-Type 头，与 Objective-C 版本一致（nil 值被跳过）。
+        if !mimeType.isEmpty {
+            mutableHeaders.setValue(mimeType, forKey: "Content-Type")
+        }
 
         let bodyPart = CYLJSBridgeHTTPBodyPart()
         bodyPart.stringEncoding = stringEncoding
@@ -118,7 +122,11 @@ public class CYLJSBridgeStreamingMultipartFormData: NSObject, CYLJSBridgeMultipa
     public func appendPart(with inputStream: InputStream?, name: String, fileName: String, length: Int64, mimeType: String) {
         let mutableHeaders = NSMutableDictionary()
         mutableHeaders.setValue("form-data; name=\"\(name)\"; filename=\"\(fileName)\"", forKey: "Content-Disposition")
-        mutableHeaders.setValue(mimeType, forKey: "Content-Type")
+        // [EN] A file without a type has no Content-Type header, as in the Objective-C version (a nil value was skipped).
+        // [CN] 没有类型的文件不带 Content-Type 头，与 Objective-C 版本一致（nil 值被跳过）。
+        if !mimeType.isEmpty {
+            mutableHeaders.setValue(mimeType, forKey: "Content-Type")
+        }
 
         let bodyPart = CYLJSBridgeHTTPBodyPart()
         bodyPart.stringEncoding = stringEncoding
@@ -135,7 +143,11 @@ public class CYLJSBridgeStreamingMultipartFormData: NSObject, CYLJSBridgeMultipa
     public func appendPart(withFileData data: Data, name: String, fileName: String, mimeType: String) {
         let mutableHeaders = NSMutableDictionary()
         mutableHeaders.setValue("form-data; name=\"\(name)\"; filename=\"\(fileName)\"", forKey: "Content-Disposition")
-        mutableHeaders.setValue(mimeType, forKey: "Content-Type")
+        // [EN] A file without a type has no Content-Type header, as in the Objective-C version (a nil value was skipped).
+        // [CN] 没有类型的文件不带 Content-Type 头，与 Objective-C 版本一致（nil 值被跳过）。
+        if !mimeType.isEmpty {
+            mutableHeaders.setValue(mimeType, forKey: "Content-Type")
+        }
 
         appendPart(headers: mutableHeaders, body: data)
     }
