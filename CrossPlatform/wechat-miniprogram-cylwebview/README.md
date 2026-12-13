@@ -213,14 +213,22 @@ const { CYLWebAddressHistory, cylAddressForInput, cylAddressOfPage } = require('
 **[EN]** What the field cannot do (rule 11 of [docs/instructions/examples.md](../../docs/instructions/examples.md)): a URL
 keyboard (the library's preset names the keyboard `text` on this platform: `cyl-search-bar` passes no keyboard type to its
 `input`); a loading state with a way to stop (the library has `isLoading` and `stopbuttonclicked` since
-`4b8e0123`, but no field is on screen while a `web-view` loads, so the component does not use them); following the page
+`4b8e0123`, but no field is on screen while a `web-view` loads, so the component does not use them); back and forward
+buttons (the library has `showsBackForwardButtons`, `canGoBack`, `canGoForward`, `backbuttonclicked` and
+`forwardbuttonclicked`, but a `web-view` gives the mini program no history to ask or to step in: WeChat's component page
+lists `src`, `bind:message`, `bind:load` and `bind:error` and nothing else, and says the component fills the whole page
+("会自动铺满整个小程序页面"), so the field is never on screen with it; buttons that could do nothing are not shown, and a
+test checks that the template has none); following the page
 while it is shown (the field is on another page: it shows the last address `bind:load` reported once the user is back).
 Select-all on focus comes with the preset since 2026-12-13 (not seen: nothing was rendered). The list with the API behind
 each item is in [docs/Lifecycle.md](../../docs/Lifecycle.md), "Mini Program".
 
 **[CN]** 该输入框做不到的各项（docs/instructions/examples.md 规则 11）：URL 键盘（库的预设在本平台上把键盘定为 `text`：
 `cyl-search-bar` 不向其 `input` 传递键盘类型）；带停止按钮的加载状态（库自 `4b8e0123` 起提供 `isLoading` 与
-`stopbuttonclicked`，但 `web-view` 加载期间屏幕上没有输入框，因此本组件不使用它们）；页面显示期间跟随页面
+`stopbuttonclicked`，但 `web-view` 加载期间屏幕上没有输入框，因此本组件不使用它们）；后退与前进按钮（库有
+`showsBackForwardButtons`、`canGoBack`、`canGoForward`、`backbuttonclicked` 与 `forwardbuttonclicked`，但 `web-view`
+不向小程序提供历史：微信的组件文档只列出 `src`、`bind:message`、`bind:load`、`bind:error`，并说明它“会自动铺满整个小程序页面”，
+地址栏不会与它同时出现在屏幕上；因此不显示无法起作用的按钮，并有测试检查模板中没有它们）；页面显示期间跟随页面
 （输入框在另一个页面：用户返回后才显示 `bind:load` 最后报告的地址）。获得焦点时全选自 2026-12-13 起由预设提供（未见到：没有渲染过）。
 各项对应的 API 见 docs/Lifecycle.md 的“Mini Program”一节。
 

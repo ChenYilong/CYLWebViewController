@@ -143,3 +143,16 @@ test('address bar: the template is cyl-search-bar with the library\'s URL field 
   })
   assert.doesNotMatch(wxml, /<input|<textarea/, 'no text field of its own')
 })
+
+// [EN] cyl-search-bar has back and forward buttons (showsBackForwardButtons, canGoBack, canGoForward), but a mini program
+//      cannot drive them: <web-view> has src, bind:message, bind:load and bind:error and nothing else (no way to ask
+//      for its history or to step in it), and it fills its page, so the field is never on screen with it. Buttons that
+//      can do nothing are not shown (docs/Examples.md, "Address field: back and forward buttons").
+// [CN] cyl-search-bar 有后退与前进按钮（showsBackForwardButtons、canGoBack、canGoForward），但小程序无法驱动它们：
+//      <web-view> 只有 src、bind:message、bind:load 与 bind:error（无法查询其历史，也无法在其中前进后退），且它铺满所在页面，
+//      地址栏不会与它同时出现在屏幕上。因此不显示无法起作用的按钮（见 docs/Examples.md 的 “Address field: back and forward buttons”）。
+test('address bar: no back and forward buttons, because a web-view gives the mini program no history to drive them', () => {
+  const folder = path.join(__dirname, '..', 'src', 'cyl-web-address-bar')
+  const wxml = fs.readFileSync(path.join(folder, 'index.wxml'), 'utf8')
+  assert.doesNotMatch(wxml, /shows-back-forward-buttons|can-go-back|can-go-forward|backbuttonclicked|forwardbuttonclicked/)
+})

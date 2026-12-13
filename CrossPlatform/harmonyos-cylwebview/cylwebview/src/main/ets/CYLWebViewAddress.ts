@@ -35,6 +35,21 @@ export function cylIsTopPageAddress(committed: string, topPage: string | undefin
 }
 
 /**
+ * [EN] Whether a back or forward button of the address field is enabled: the answer of the web controller
+ *      (`WebviewController.accessBackward()` / `accessForward()`, given as `ask`), and false when it cannot be asked
+ *      (it throws while no Web component is attached). So a button is never enabled without a history entry behind it.
+ * [CN] 地址栏的后退或前进按钮是否可用：即 web controller 的回答（`WebviewController.accessBackward()` /
+ *      `accessForward()`，以 `ask` 传入）；无法询问时（未绑定 Web 组件时会抛出异常）为 false。因此没有历史记录时按钮不会可用。
+ */
+export function cylHistoryStepAllowed(ask: () => boolean): boolean {
+  try {
+    return ask() === true;
+  } catch (error) {
+    return false;
+  }
+}
+
+/**
  * [EN] A text that is equal for two `src` values of `CYLWebView` that name the same page. A string is itself; a resource
  *      (`$rawfile('web/index.html')`) is its JSON text: every evaluation of `$rawfile` gives a new object, so a parent
  *      that builds again (a colour mode change, for one) hands over another object for the same file, and comparing

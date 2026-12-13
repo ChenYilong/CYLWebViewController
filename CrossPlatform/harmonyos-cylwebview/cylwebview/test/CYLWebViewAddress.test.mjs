@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './cyl-ts-import.mjs';
 
-const { cylAddressForInput, cylIsTopPageAddress, cylSourceKey } = await import('../src/main/ets/CYLWebViewAddress.ts');
+const { cylAddressForInput, cylHistoryStepAllowed, cylIsTopPageAddress, cylSourceKey } = await import('../src/main/ets/CYLWebViewAddress.ts');
 
 test('a text with a scheme is kept', () => {
   assert.equal(cylAddressForInput('https://example.com/a?b#c'), 'https://example.com/a?b#c');
@@ -52,4 +52,14 @@ test('two resource objects for the same file have one key', () => {
 test('the key of a string is the string', () => {
   assert.equal(cylSourceKey('http://localhost:8765/index.html'), 'http://localhost:8765/index.html');
   assert.notEqual(cylSourceKey('http://localhost:8765/a.html'), cylSourceKey('http://localhost:8765/b.html'));
+});
+
+// [EN] The back and forward buttons of the address field (CYLWebViewContainer). [CN] 地址栏的后退与前进按钮（CYLWebViewContainer）。
+test('a history button is enabled by the answer of the controller', () => {
+  assert.equal(cylHistoryStepAllowed(() => true), true);
+  assert.equal(cylHistoryStepAllowed(() => false), false);
+});
+
+test('a controller that cannot be asked enables no history button', () => {
+  assert.equal(cylHistoryStepAllowed(() => { throw new Error('the controller is not attached'); }), false);
 });
