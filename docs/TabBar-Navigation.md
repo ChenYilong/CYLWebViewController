@@ -117,11 +117,18 @@ GitHub 依赖下载未完成，CI 为首次编译。TODO：CI 通过；demo 页�
 138 cases passed in the full run; `testSafeDictionaryIsEnumeratedWhileItIsWritten` (already on master) crashed once and
 also fails now and then on the branch without this change, so it is a separate defect of
 `CYLJSBridgeSafeDictionary` under load. The CYLTabBarController and CYLSearch packages were resolved from local mirrors.
-Open: the cross of CYLSearch's icon cancel button is not centred (CYLSearch pull request 63).
+Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left of its circle; CYLSearch `e89afa8d`
+(pull request 63) lays the button out again after sizing it. 139 cases passed on f9e7130, none failed.
+
+| Before (6b8cf6c) | After (f9e7130) |
+| --- | --- |
+| <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_6b8cf6c_pr9-typing-icon-cancel.png" width="300"> | <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_f9e7130_pr9-typing-icon-cancel-fixed.png" width="300"> |
+| 2026-12-13 · iOS 26.5 · 6b8cf6c | 2026-12-13 · iOS 26.5 · f9e7130 |
 
 **[CN]** 模拟器（iPhone 17 Pro，iOS 26.5，Xcode 27.2）上两种样式都可用：点链接后后退为深色、前进为灰色；后退回到首页；
 `+` 新增页面，页数变为 2。全量单测 138 个通过；master 上已有的 `testSafeDictionaryIsEnumeratedWhileItIsWritten` 崩溃一次，
-不含本改动的分支上也偶发失败，属 `CYLJSBridgeSafeDictionary` 的独立缺陷。遗留：CYLSearch 图标取消按钮的叉未居中（其 pull request 63）。
+不含本改动的分支上也偶发失败，属 `CYLJSBridgeSafeDictionary` 的独立缺陷。图标取消按钮的叉未居中一事已在 f9e7130 修复（CYLSearch `e89afa8d`），
+该提交全量单测 139 个通过。
 
 | Tab bar (`tabBar`) | Search bar (`searchBar`) |
 |:---:|:---:|
