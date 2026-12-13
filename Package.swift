@@ -20,7 +20,7 @@ let package = Package(
         // [CN] 浏览器的扁平 TabBar（`traits: []`：不带 Lottie）与地址栏。CYLSearch 按提交固定（其 pull request 63，尚未合并）：
         //      本包发布前需要 CYLSearch 打 tag。
         .package(url: "https://github.com/ChenYilong/CYLTabBarController-Swift.git", from: "1.101.2", traits: []),
-        .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "90c5e37fff582b3f7f3e64ae13dc904039587b77"),
+        .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "97ef59324fb608bc9e12eb57ac657e37e1abe15e"),
     ],
     targets: [
         .target(

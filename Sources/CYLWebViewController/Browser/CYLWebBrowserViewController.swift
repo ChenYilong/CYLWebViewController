@@ -62,6 +62,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
 
     private let pageContainer = UIView()
     private var observations: [NSKeyValueObservation] = []
+    private var isOpeningPage = false
 
     @objc public init(navigationStyle: CYLWebNavigationStyle) {
         self.navigationStyle = navigationStyle
@@ -77,8 +78,12 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         addressBar.delegate = self
+        // [EN] As in Chrome: while typing, a cross in a grey circle closes the keyboard. [CN] 与 Chrome 一致：输入时显示灰色圆形的关闭按钮。
+        addressBar.cancelButtonStyle = .icon
+        addressBar.showsCancelButtonWhenEditing = true
         addressBar.showsBackForwardButtons = navigationStyle == .searchBar
         tabBar.delegate = self
+        tabBar.standardAppearance = Self.tabBarAppearance()
         for subview in [addressBar, pageContainer, tabBar] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
@@ -98,7 +103,8 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             tabBar.topAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: -49),
             tabBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        if webViews.isEmpty {
+        // [EN] Not while `openPage` is loading the view: it adds its own page. [CN] `openPage` 触发加载视图时不补空白页。
+        if webViews.isEmpty && !isOpeningPage {
             openPage(nil)
         }
         reloadItems()
@@ -112,7 +118,9 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
      */
     @discardableResult
     @objc public func openPage(_ url: URL?) -> CYLWebView {
+        isOpeningPage = true
         loadViewIfNeeded()
+        isOpeningPage = false
         let webView = makeWebView()
         webViews.append(webView)
         showPage(at: webViews.count - 1)
@@ -163,6 +171,16 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         updateState()
     }
 
+    // [EN] As in Chrome: a usable button is dark, an unusable one (back with no history) is light grey.
+    // [CN] 与 Chrome 一致：可用按钮为深色，不可用（无历史时的后退）为浅灰。
+    private static func tabBarAppearance() -> UITabBarAppearance {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+        appearance.stackedLayoutAppearance.normal.iconColor = .label
+        appearance.stackedLayoutAppearance.disabled.iconColor = .quaternaryLabel
+        return appearance
+    }
+
     private static func item(systemName: String, label: String) -> CYLFlatDesignTabBarItem {
         let image = UIImage(systemName: systemName)
         let item = CYLFlatDesignTabBarItem(title: nil, image: image, selectedImage: image)
@@ -201,9 +219,10 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     // MARK: - CYLSearchBarViewDelegate
 
     public func searchBarViewSearchButtonClicked(_ searchBarView: CYLSearchBarView) {
-        guard let text = searchBarView.text, !text.isEmpty,
-              let url = URL(string: CYLSearchURLCompletion.completedURL(text)) else { return }
-        searchBarView.resignFirstResponder()
+        // [EN] A web address is completed; anything else goes to `addressBar.searchEngineURLTemplate`. [CN] 网址补全；其他内容用默认搜索引擎搜索。
+        let address = searchBarView.submittedAddress
+        guard !address.isEmpty, let url = URL(string: address) else { return }
+        _ = searchBarView.resignFirstResponder()
         _ = currentWebView?.load(URLRequest(url: url))
     }
 

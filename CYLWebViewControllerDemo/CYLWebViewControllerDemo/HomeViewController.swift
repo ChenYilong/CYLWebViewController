@@ -35,7 +35,22 @@ final class HomeViewController: UITableViewController {
             browser.url = URL(string: "https://github.com/ChenYilong")
             navigation.pushViewController(browser, animated: true)
         },
+        Row(title: "Browser with tab bar", detail: "CYLWebBrowserViewController, .tabBar") { navigation in
+            navigation.pushViewController(HomeViewController.browser(.tabBar, url: "https://github.com/ChenYilong"), animated: true)
+        },
+        Row(title: "Browser with search bar buttons", detail: "CYLWebBrowserViewController, .searchBar") { navigation in
+            navigation.pushViewController(HomeViewController.browser(.searchBar, url: "https://github.com/ChenYilong"), animated: true)
+        },
     ]
+
+    /// [EN] A browser page stack with `url` in its first page. [CN] 第一个页面加载 `url` 的浏览器页面栈。
+    static func browser(_ style: CYLWebNavigationStyle, url: String) -> CYLWebBrowserViewController {
+        let browser = CYLWebBrowserViewController(navigationStyle: style)
+        if let url = URL(string: url) {
+            browser.openPage(url)
+        }
+        return browser
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()

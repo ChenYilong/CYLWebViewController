@@ -34,4 +34,19 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertFalse(browser.currentWebView === first)
         XCTAssertNil(first?.superview)
     }
+
+    func testAPageOpenedBeforeTheViewLoadsIsTheOnlyPage() {
+        let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
+        browser.openPage(nil)
+        XCTAssertEqual(browser.webViews.count, 1)
+        XCTAssertTrue(browser.currentWebView === browser.webViews.first)
+    }
+
+    func testTheAddressFieldSearchesTextAndHasTheIconCancelButton() {
+        let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
+        browser.loadViewIfNeeded()
+        XCTAssertEqual(browser.addressBar.cancelButtonStyle, .icon)
+        browser.addressBar.text = "hello world"
+        XCTAssertEqual(browser.addressBar.submittedAddress, "https://www.google.com/search?q=hello%20world")
+    }
 }
