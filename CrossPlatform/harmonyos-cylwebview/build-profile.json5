@@ -35,6 +35,12 @@
           "applyToProducts": [
             "default"
           ]
+        },
+        {
+          "name": "emulator",
+          "applyToProducts": [
+            "default"
+          ]
         }
       ]
     },
@@ -65,6 +71,18 @@
     {
       "name": "cylanimateditem",
       "srcPath": "./vendor/CYLSearchViewController/vendor/cylanimateditem"
+    },
+    {
+      "name": "cyltabbar",
+      "srcPath": "./vendor/CYLSearchViewController/vendor/cyltabbar"
+    },
+    {
+      "name": "cylanimateditem_lottie",
+      "srcPath": "./vendor/CYLSearchViewController/vendor/cylanimateditem_lottie"
+    },
+    {
+      "name": "cylanimateditemrive",
+      "srcPath": "./vendor/CYLSearchViewController/vendor/cylanimateditemrive"
     },
     {
       "name": "cyldeallocblockexecutor",

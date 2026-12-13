@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- [EN] DayNight: the window follows the system's dark mode as the libraries' views do (a Light theme left a light
+              status bar and top bar around the dark lists).
+         [CN] DayNight：窗口与各库的视图一样跟随系统深色模式（使用 Light 主题时，深色列表四周会留下浅色的状态栏与顶栏）。 -->
     <application
         android:label="CYLWebView"
-        android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

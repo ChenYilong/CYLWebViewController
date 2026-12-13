@@ -112,6 +112,13 @@ class CYLWebViewController {
   /// [EN] Called with every step of a page load (started, progress, finished, failed). [CN] 页面加载的每一步都会调用（开始、进度、结束、失败）。
   ValueChanged<CYLWebViewLoadState>? onLoadStateChanged;
 
+  /// [EN] Called when the native address field is tapped while the widget's `addressBarOpensPage` is true: the field
+  ///      does not edit, so open a page of your own (for example CYLSearch's search page with recent and popular
+  ///      addresses) and hand what was chosen there to [submitAddress].
+  /// [CN] 组件的 `addressBarOpensPage` 为 true 时，点击原生地址栏会调用它：地址栏不进入编辑，请打开自己的页面
+  ///      （例如带最近与热门地址的 CYLSearch 搜索页），再把在那里选定的内容交给 [submitAddress]。
+  VoidCallback? onAddressBarTap;
+
   /// [EN] Registers a Dart module; a Dart module of the same name is replaced. A module the host registered natively
   ///      under the same name keeps its methods, and they win over the Dart ones (the React Native package does the
   ///      same). Register before the page that calls it loads.
@@ -129,6 +136,14 @@ class CYLWebViewController {
     } else {
       await channel.invokeMethod<void>('loadUrl', {'url': url});
     }
+  }
+
+  /// [EN] Loads what a person typed or chose, as Go in the native address field does: a text without a scheme gets one,
+  ///      the field shows the address, the page loads. An empty text does nothing. Without a native view nothing is sent.
+  /// [CN] 加载用户输入或选择的内容，与在原生地址栏中按“前往”相同：没有协议的文本自动补上，地址栏显示该地址，页面开始加载。
+  ///      空文本不做任何事。没有原生视图时不发送。
+  Future<void> submitAddress(String text) async {
+    await _channel?.invokeMethod<void>('submitAddress', {'text': text});
   }
 
   /// [EN] Sends an event to the page. Without a native view nothing is sent. [CN] 向页面发送事件。没有原生视图时不发送。
@@ -190,6 +205,9 @@ class CYLWebViewController {
           onAddressChanged?.call(address);
         }
         return null;
+      case 'addressBarTapped':
+        onAddressBarTap?.call();
+        return null;
       case 'loadStateChanged':
         final state = CYLWebViewLoadState.fromArguments(call.arguments);
         if (state != null) {
@@ -219,6 +237,8 @@ class CYLWebView extends StatefulWidget {
     this.usePrerenderedPage = false,
     this.gestureRecognizers,
     this.addressBarVisible = true,
+    this.addressBarPlaceholder,
+    this.addressBarOpensPage = false,
     this.refreshEnabled = true,
   });
 
@@ -257,6 +277,17 @@ class CYLWebView extends StatefulWidget {
   /// [EN] Whether the native address field (CYLSearch's `CYLSearchBarView`) is shown above the page. May change while the widget lives.
   /// [CN] 是否在网页上方显示原生地址栏（CYLSearch 的 `CYLSearchBarView`）。组件存在期间可以更改。
   final bool addressBarVisible;
+
+  /// [EN] The text the native address field shows while it is empty; null is the field's own. Read once, when the native view is created.
+  /// [CN] 原生地址栏为空时显示的占位文字；null 使用地址栏自己的。仅在创建原生视图时读取一次。
+  final String? addressBarPlaceholder;
+
+  /// [EN] True uses the native address field as a button: a tap does not edit it and calls
+  ///      [CYLWebViewController.onAddressBarTap]; its back, forward and stop buttons work as before. Read once, when the
+  ///      native view is created.
+  /// [CN] 为 true 时把原生地址栏当作按钮：点击不进入编辑，而是调用 [CYLWebViewController.onAddressBarTap]；
+  ///      其后退、前进与停止按钮照常工作。仅在创建原生视图时读取一次。
+  final bool addressBarOpensPage;
 
   /// [EN] Whether a pull at the top of the page reloads it. May change while the widget lives.
   /// [CN] 在页面顶部下拉是否重新加载。组件存在期间可以更改。
@@ -299,6 +330,8 @@ class _CYLWebViewState extends State<CYLWebView> {
         'useWebViewPool': widget.useWebViewPool,
         'usePrerenderedPage': widget.usePrerenderedPage,
         'addressBarVisible': widget.addressBarVisible,
+        'addressBarPlaceholder': widget.addressBarPlaceholder,
+        'addressBarOpensPage': widget.addressBarOpensPage,
         'refreshEnabled': widget.refreshEnabled,
       },
       creationParamsCodec: const StandardMessageCodec(),

@@ -99,8 +99,8 @@ into events either: the fragment is part of the address until the page file has 
 
 7. **[EN]** The order of `bindmessage`, the `onUnload` of the page of the web-view and the `onShow` of the page before it
    when the user goes back. The example does not depend on it: the report goes to an object of the app, and the
-   address page reads it in `onShow` and also listens for a later arrival. **[CN]** 用户后退时 `bindmessage`、web-view 所在页面的 `onUnload`
-   与前一页面的 `onShow` 之间的先后顺序。示例不依赖该顺序：report 交给应用级对象，地址页面在 `onShow` 中读取，并监听之后才到达的情况。
+   Self-check page reads it when it loads and listens for a later arrival. **[CN]** 用户后退时 `bindmessage`、web-view 所在页面的 `onUnload`
+   与前一页面的 `onShow` 之间的先后顺序。示例不依赖该顺序：report 交给应用级对象，Self-check 页面在加载时读取，并监听之后才到达的情况。
 8. **[EN]** `binderror` fires for a page that cannot be loaded. Which field of its `detail` names the address is not
    known here (the example takes `url`, `fullUrl` or `src`, whichever is there, else the address it was given). What counts as a failure (an HTTP error status, a domain that is not a business domain)
    is WeChat's decision. **[CN]** 页面无法加载时触发 `binderror`。其 `detail` 中哪个字段是地址，这里无从确认（示例依次取 `url`、`fullUrl`、`src` 中存在的一个，都没有时使用传入的地址）。
@@ -185,7 +185,7 @@ fills its page, so on a Mini Program each part is where it can be:
 | Progress HUD / 进度 HUD | No / 不能 | Nowhere. A `web-view` reports no start and no progress, only `bindload` when the page is there; a HUD on another page would show nothing true. / 不提供。`web-view` 不报告开始与进度，只在页面就绪时触发 `bindload`；放在其他页面的 HUD 显示不了任何真实信息。 |
 | Error page / 错误页 | No / 不能 | `bind:error` (`binderror`) of `cyl-web-view`: the app replaces the page (`wx.redirectTo`) with a page that holds CYLTableViewPlaceHolder's `cyl-placeholder` and its Retry button. / `cyl-web-view` 的 `bind:error`（`binderror`）：应用用 `wx.redirectTo` 把页面替换为含 CYLTableViewPlaceHolder 的 `cyl-placeholder` 及其“重试”按钮的页面。 |
 | Pull to refresh / 下拉刷新 | No / 不能 | Not for the web page. The example has CYLTableViewPlaceHolder's `cyl-refresh` on the error page only: a pull retries. / 网页本身无法下拉刷新。示例只在错误页使用 CYLTableViewPlaceHolder 的 `cyl-refresh`：下拉即重试。 |
-| Check list / 检查列表 | No / 不能 | The address page, after the user came back: the `report` arrives through `bindmessage` when the page of the web-view is left (see "Limits"); CollectionViewClassifyMenu's `cyl-tag-list` shows it. / 用户返回后的地址页面：`report` 在离开 web-view 所在页面时经 `bindmessage` 到达（见“限制”），由 CollectionViewClassifyMenu 的 `cyl-tag-list` 显示。 |
+| Check list / 检查列表 | No / 不能 | The Self-check page (behind the plus button of the tab bar), after the user came back: the `report` arrives through `bindmessage` when the page of the web-view is left (see "Limits"); CollectionViewClassifyMenu's `cyl-tag-list` shows it. / 用户返回后的 Self-check 页面（TabBar 加号按钮之后）：`report` 在离开 web-view 所在页面时经 `bindmessage` 到达（见“限制”），由 CollectionViewClassifyMenu 的 `cyl-tag-list` 显示。 |
 | Page lifecycle / 页面生命周期 | Yes (code only) / 可以（仅代码） | CYLDeallocBlockExecutor's `withLifecycle` around `Page({...})`: the teardown blocks a page registered run in its `onUnload`. / 用 CYLDeallocBlockExecutor 的 `withLifecycle` 包装 `Page({...})`：页面注册的销毁回调在其 `onUnload` 中执行。 |
 
 ```json
@@ -194,6 +194,8 @@ fills its page, so on a Mini Program each part is where it can be:
 
 ```html
 <cyl-web-address-bar address="{{address}}" placeholder="Enter an address" bind:go="onGo" />
+<!-- a first-level field (rule 4): a button whose tap opens your second-level address page -->
+<cyl-web-address-bar address="{{address}}" editable="{{false}}" bind:fieldtap="onFieldTap" bind:go="onGo" />
 ```
 
 ```js
@@ -203,20 +205,32 @@ const { CYLWebAddressHistory, cylAddressForInput, cylAddressOfPage } = require('
 
 | | [EN] | [CN] |
 |:---|:---|:---|
-| `cyl-web-address-bar` | Properties `address` (the text: the address of the page that is shown), `placeholder`. Event `go`, `detail.url`: Go (the return key) or the search button, the text as an address; nothing for an empty text. Cancel puts `address` back. | 属性 `address`（文本：当前页面的地址）、`placeholder`。事件 `go`，`detail.url`：按下“前往”（回车键）或搜索按钮，文本按地址规则处理；空文本不触发。点击取消恢复 `address`。 |
+| `cyl-web-address-bar` | Properties `address` (the text: the address of the page that is shown), `placeholder`, `editable` (true by default; false makes the field a button). Event `go`, `detail.url`: Go (the return key) or the search button, the text as an address; nothing for an empty text. Event `fieldtap`: a tap on the field while `editable` is false. Cancel puts `address` back. The URL behaviour is CYLSearchViewController's preset (`cyl-search-bar`'s `urlFieldInput`: Go, the whole text selected on focus, Cancel while editing). | 属性 `address`（文本：当前页面的地址）、`placeholder`、`editable`（默认 true；false 时输入框成为按钮）。事件 `go`，`detail.url`：按下“前往”（回车键）或搜索按钮，文本按地址规则处理；空文本不触发。事件 `fieldtap`：`editable` 为 false 时点击输入框。点击取消恢复 `address`。URL 行为来自 CYLSearchViewController 的预设（`cyl-search-bar` 的 `urlFieldInput`：“前往”、获得焦点时全选、编辑时显示取消）。 |
 | `cylAddressForInput(text)` | A text without a scheme gets one: http for `localhost`, `127.0.0.1`, `10.0.2.2`; https otherwise (the rule of the Android core). | 给没有协议的文本补上协议：`localhost`、`127.0.0.1`、`10.0.2.2` 用 http，其余用 https（与 Android 核心规则相同）。 |
 | `cylAddressOfPage(src)` | The address in `bind:load`'s `detail.src` without the bridge's messages. | `bind:load` 的 `detail.src` 中去掉桥消息后的地址。 |
 | `CYLWebAddressHistory(cache)` | `add(text)`, `addresses()` (newest first, no duplicates), `remove(address)`, `clear()`. `cache` has the four methods of CYLSearch's `CYLSearchSuggestionCache` (for example `CYLSearchResources.suggestionCache(policy, name)`); without one the history stays in memory. | `add(text)`、`addresses()`（最新在前，不重复）、`remove(address)`、`clear()`。`cache` 具有 CYLSearch 的 `CYLSearchSuggestionCache` 的四个方法（例如 `CYLSearchResources.suggestionCache(policy, name)`）；不传则只保存在内存中。 |
 
 **[EN]** What the field cannot do (rule 11 of [docs/instructions/examples.md](../../docs/instructions/examples.md)): a URL
-keyboard and select-all on focus (`cyl-search-bar` passes no keyboard type and no selection to its `input`, and, from memory
-of the WeChat documentation, `input` has no URL type); a loading state with a way to stop; following the page while it is
-shown (the field is on another page: it shows the last address `bind:load` reported once the user is back). The list with
-the API behind each item is in [docs/Lifecycle.md](../../docs/Lifecycle.md), "Mini Program".
+keyboard (the library's preset names the keyboard `text` on this platform: `cyl-search-bar` passes no keyboard type to its
+`input`); a loading state with a way to stop (the library has `isLoading` and `stopbuttonclicked` since
+`4b8e0123`, but no field is on screen while a `web-view` loads, so the component does not use them); back and forward
+buttons (the library has `showsBackForwardButtons`, `canGoBack`, `canGoForward`, `backbuttonclicked` and
+`forwardbuttonclicked`, but a `web-view` gives the mini program no history to ask or to step in: WeChat's component page
+lists `src`, `bind:message`, `bind:load` and `bind:error` and nothing else, and says the component fills the whole page
+("会自动铺满整个小程序页面"), so the field is never on screen with it; buttons that could do nothing are not shown, and a
+test checks that the template has none); following the page
+while it is shown (the field is on another page: it shows the last address `bind:load` reported once the user is back).
+Select-all on focus comes with the preset since 2026-12-13 (not seen: nothing was rendered). The list with the API behind
+each item is in [docs/Lifecycle.md](../../docs/Lifecycle.md), "Mini Program".
 
-**[CN]** 该输入框做不到的各项（docs/instructions/examples.md 规则 11）：URL 键盘与获得焦点时全选（`cyl-search-bar` 不向其 `input`
-传递键盘类型与选区；且凭对微信文档的记忆，`input` 没有 URL 类型）；带停止按钮的加载状态；页面显示期间跟随页面
-（输入框在另一个页面：用户返回后才显示 `bind:load` 最后报告的地址）。各项对应的 API 见 docs/Lifecycle.md 的“Mini Program”一节。
+**[CN]** 该输入框做不到的各项（docs/instructions/examples.md 规则 11）：URL 键盘（库的预设在本平台上把键盘定为 `text`：
+`cyl-search-bar` 不向其 `input` 传递键盘类型）；带停止按钮的加载状态（库自 `4b8e0123` 起提供 `isLoading` 与
+`stopbuttonclicked`，但 `web-view` 加载期间屏幕上没有输入框，因此本组件不使用它们）；后退与前进按钮（库有
+`showsBackForwardButtons`、`canGoBack`、`canGoForward`、`backbuttonclicked` 与 `forwardbuttonclicked`，但 `web-view`
+不向小程序提供历史：微信的组件文档只列出 `src`、`bind:message`、`bind:load`、`bind:error`，并说明它“会自动铺满整个小程序页面”，
+地址栏不会与它同时出现在屏幕上；因此不显示无法起作用的按钮，并有测试检查模板中没有它们）；页面显示期间跟随页面
+（输入框在另一个页面：用户返回后才显示 `bind:load` 最后报告的地址）。获得焦点时全选自 2026-12-13 起由预设提供（未见到：没有渲染过）。
+各项对应的 API 见 docs/Lifecycle.md 的“Mini Program”一节。
 
 ### Dependencies / 依赖
 
@@ -232,49 +246,72 @@ and a script that makes a sparse, shallow checkout of each commit and copies the
 
 | Key in `package.json` | Repository, folder | Installed as (`miniprogram_npm/`) | Used for / 用途 |
 |:---|:---|:---|:---|
-| `cylSearchViewControllerCommit` | CYLSearchViewController, `CrossPlatform/wechat-miniprogram-cylsearch/src` | `cyl-search-view-controller-miniprogram` | `cyl-search-bar` (the address field / 地址栏), the suggestion cache (the history / 历史) |
+| `cylSearchViewControllerCommit` | CYLSearchViewController, `CrossPlatform/wechat-miniprogram-cylsearch/src` | `cyl-search-view-controller-miniprogram` | `cyl-search-bar` (the address field / 地址栏), `cyl-search` (the example's second-level address page, with its history / 示例的二级地址页面及其历史) |
 | `cylTableViewPlaceHolderCommit` | CYLTableViewPlaceHolder, `CrossPlatform/wechat-miniprogram-cylplaceholder/src` | `cyl-placeholder-miniprogram` | `cyl-placeholder`, `cyl-refresh` (the error page / 错误页); `cyl-search` names this folder |
-| `collectionViewClassifyMenuCommit` | CollectionViewClassifyMenu, `CrossPlatform/wechat-miniprogram/packages/cyl-tag-list-miniprogram/miniprogram_dist` | `cyl-tag-list-miniprogram` | `cyl-tag-list` (the history and the check list / 历史与检查列表); `cyl-search-bar` names this folder |
+| `collectionViewClassifyMenuCommit` | CollectionViewClassifyMenu, `CrossPlatform/wechat-miniprogram/packages/cyl-tag-list-miniprogram/miniprogram_dist` | `cyl-tag-list-miniprogram` | `cyl-tag-list` (the example's lists and the check list / 示例的各列表与检查列表); `cyl-search-bar` and `cyl-search` name this folder |
 | `cylDeallocBlockExecutorCommit` | CYLDeallocBlockExecutor, `MiniProgram` | `cyl-dealloc-block-executor-miniprogram` | `withLifecycle` (the example's pages / 示例页面) |
+| `cylTabBarControllerCommit` | CYLTabBarController, `CrossPlatform/wechat-miniprogram-cyltabbar/src` | `cyl-tab-bar-controller-miniprogram` | `cyl-tab-bar` (the example's root tab bar, in its `custom-tab-bar` / 示例的根 TabBar，位于其 `custom-tab-bar`); the example only / 仅示例使用 |
 
 ## Example / 示例
 
-`example/` is a Mini Program with three pages. `pages/address` (the first page): the address field, the history of
-addresses as a tag list, and, after the return from the next page, the self-check results as a tag list (one tag per
-check, the state in its image and in its subtitle, which a long press shows). `pages/index`: the `cyl-web-view` with the
-address it was given (the shared demo page, `Example-Shared/web/index.html`, by default) and the `demo` module (`echo`,
-`deviceInfo`, `sendEvent`, `report`). `pages/error`: shown in its place when the page cannot be loaded, with Retry.
+`example/` follows the example design of every platform ([docs/Examples.md](../../docs/Examples.md)): a root tab bar,
+CYLTabBarController's `cyl-tab-bar` in the Mini Program's `custom-tab-bar`, built from the shared configuration
+(`Example-Shared/Configurations/cyl_tabbar_configuration.json`): four tabs and the plus button with its own page. The
+shared files (that configuration, the catalog, the popular addresses) are copied into `miniprogram/shared/cyl_shared.js`
+by `example/scripts/cyl_install_components.js` (git-ignored; never kept by hand). A `web-view` fills its page, tab bar
+included, so no tab page holds one: the web view is always the next page.
+`pages/browser` (the first page, the Browser tab): the address field as a first-level field; a tap opens
+`pages/address`, the second-level address page: CYLSearchViewController's `cyl-search` with the URL field and the
+library's launch view with two sections, Recent (its history, with the clear button) and Popular (the shared file); Go
+or a tap on a tag opens the page of the web-view in its place. `pages/demos`: the shared catalog as a tag list; a tap opens the item's
+page, a long press shows its subtitle. `pages/selfcheck` (behind the plus button): a tag that opens the shared page and,
+after the return, the self-check results as tags (one tag per check, the state in its image and in its subtitle, which
+a long press shows). `pages/events`: what the `cyl-web-view` reported (`bridgeready`, `load`, `message`, `error`) as
+tags; the tab's badge counts the unread ones. `pages/about`: a `cyl-search-bar` that searches the catalog titles, above
+a tag list. `pages/index`: the `cyl-web-view` with the address it was given (the shared demo page,
+`Example-Shared/web/index.html`, by default) and the `demo` module (`echo`, `deviceInfo`, `sendEvent`, `report`).
+`pages/error`: shown in its place when the page cannot be loaded, with Retry.
+TODO: the catalog's icons (the shared file names images no library ships), the tab images (copied; the tab bar library
+adds no extension to a name), the gradient page ([docs/Examples.md](../../docs/Examples.md), "Mini Program example design"
+and section "HarmonyOS and Mini Program on CYLSearch 4b8e0123 and CVCM 029cf7fe").
 It was not run: a `web-view` needs a real AppID and a business domain (see "Status"). To run it:
 
 1. Host `Example-Shared/web/index.html` with the three script tags above added before its own script, next to the two
    script files, on an HTTPS domain; add the domain to the business domains of your Mini Program.
 2. Put your AppID in `example/project.config.json` and the page's address in `CYL_DEMO_URL`
    (`example/miniprogram/utils/cyl_demo_url.js`).
-3. `cd example && npm run install-components` (it fetches the four libraries from GitHub at the pinned commits), then
+3. `cd example && npm run install-components` (it fetches the five libraries from GitHub at the pinned commits), then
    import `example/` in WeChat DevTools.
-4. On the first page press Go (or the search button): the page of the web-view opens. Share it from the "..." menu:
+4. Tap the plus button, then the tag "Run the self-check": the page of the web-view opens. Share it from the "..." menu:
    the queued calls run, and `call` and `event` should turn to PASS. `syncCall` is expected to FAIL (see Limits).
-5. Go back: the `report` arrives (it is also in the console), and the first page should show the check list, with a red
+5. Go back: the `report` arrives (it is also in the console), and the Self-check page should show the check list, with a red
    tag for `syncCall`. An address that cannot be loaded should show the error page instead; Retry opens it again.
 
-**[CN]** `example/` 是有三个页面的小程序。`pages/address`（首页）：地址栏、以标签列表显示的地址历史，以及从下一页返回后以标签列表显示的自检结果
-（每项检查一个标签，状态体现在图标与副标题上，长按显示副标题）。`pages/index`：`cyl-web-view`，显示传入的地址（默认是共用演示页面），并实现 `demo` 模块。
+**[CN]** `example/` 遵循各平台统一的示例设计（docs/Examples.md）：根 TabBar 是 CYLTabBarController 的 `cyl-tab-bar`（位于小程序的 `custom-tab-bar`），
+由共用配置（`Example-Shared/Configurations/cyl_tabbar_configuration.json`）构建：四个 Tab 与带独立页面的加号按钮。共用文件（该配置、目录、热门地址）由
+`example/scripts/cyl_install_components.js` 复制到 `miniprogram/shared/cyl_shared.js`（被 git 忽略，绝不手工维护）。`web-view` 铺满所在页面（包括 TabBar），
+因此任何 Tab 页面都不放置它：web view 始终在下一页。`pages/browser`（首页，Browser）：作为一级输入框的地址栏；点击打开二级地址页面 `pages/address`：CYLSearchViewController 的 `cyl-search`，带 URL 输入框与库自带的两分组 launch view，即 Recent（库的历史，带清空按钮）与 Popular（共用文件）；按“前往”或点击标签会用 web-view 所在页面替换它。
+`pages/demos`：共用目录的标签列表，点击打开该项页面，长按显示副标题。`pages/selfcheck`（加号按钮之后）：一个打开共用页面的标签，以及返回后以标签显示的自检结果
+（每项检查一个标签，状态体现在图标与副标题上，长按显示副标题）。`pages/events`：`cyl-web-view` 报告的事件（`bridgeready`、`load`、`message`、`error`），该 Tab 的角标显示未读数。
+`pages/about`：用 `cyl-search-bar` 搜索目录标题，下方为标签列表。TODO：目录的图标（共用文件中的图片名没有任何库提供）、Tab 图片（已复制；TabBar 库不为图片名添加扩展名）、渐变页面
+（见 docs/Examples.md “Mini Program example design”及「HarmonyOS and Mini Program on CYLSearch 4b8e0123 and CVCM 029cf7fe」一节）。`pages/index`：`cyl-web-view`，显示传入的地址（默认是共用演示页面），并实现 `demo` 模块。
 `pages/error`：页面无法加载时取代它，带“重试”。未运行过：`web-view` 需要真实的 AppID 与业务域名（见“状态”）。运行方法：1. 把
 `Example-Shared/web/index.html`（在其脚本之前加入上面三个 script 标签）与两个脚本文件一起托管在 HTTPS 域名下，并把该域名加入小程序的业务域名；
-2. 在 `example/project.config.json` 中填入你的 AppID，在 `CYL_DEMO_URL` 中填入页面地址；3. `cd example && npm run install-components`（会从 GitHub 按固定提交获取四个库），
-再用微信开发者工具导入 `example/`；4. 在首页按“前往”（或搜索按钮）打开 web-view 所在页面，从“...”菜单分享：排队的调用被执行，`call` 与 `event` 应变为 PASS；
-`syncCall` 预期为 FAIL（见“限制”）；5. 后退：`report` 到达（console 中也有），首页应显示检查列表，其中 `syncCall` 为红色标签。
+2. 在 `example/project.config.json` 中填入你的 AppID，在 `CYL_DEMO_URL` 中填入页面地址；3. `cd example && npm run install-components`（会从 GitHub 按固定提交获取五个库），
+再用微信开发者工具导入 `example/`；4. 点击加号按钮，再点击标签“Run the self-check”打开 web-view 所在页面，从“...”菜单分享：排队的调用被执行，`call` 与 `event` 应变为 PASS；
+`syncCall` 预期为 FAIL（见“限制”）；5. 后退：`report` 到达（console 中也有），Self-check 页应显示检查列表，其中 `syncCall` 为红色标签。
 无法加载的地址应显示错误页；点击“重试”会再次打开。
 
 ## Tests / 测试
 
 `npm test` (Node 18+, no dependencies). `test/cyl_end_to_end.test.js` reads the synced bridge script from
-`Example-Android/`, so it runs inside this repository. Four tests of `test/cyl_example_pages.test.js` need the libraries
-in `example/miniprogram/miniprogram_npm` (`npm run install-components` in `example/`) and are skipped without them: they
-check that every component path and `require` the pages reach resolves, and run the three pages with `Page()` and `wx`
-replaced by stubs and the libraries' real JavaScript. No test renders a template or creates a component of a library.
+`Example-Android/`, so it runs inside this repository. Twelve tests of `test/cyl_example_pages.test.js` need the libraries
+in `example/miniprogram/miniprogram_npm` and the copy of the shared files (`npm run install-components` in `example/`) and are skipped without them: they
+check that every component path and `require` the pages and the custom tab bar reach resolves, and run the pages and the custom tab bar with `Page()`, `Component()` and `wx`
+replaced by stubs and the libraries' real JavaScript. Two of them also create CYLSearchViewController's `cyl-search` and `cyl-search-bar` the way that library's own tests do
+(`Component()` replaced, the attributes of the example's templates as properties). No test renders a template.
 
 **[CN]** `npm test`（Node 18+，无依赖）。`test/cyl_end_to_end.test.js` 读取 `Example-Android/` 中同步的桥接脚本，因此需在本仓库内运行。
-`test/cyl_example_pages.test.js` 中有四个测试需要 `example/miniprogram/miniprogram_npm` 中已安装各库（在 `example/` 中执行 `npm run install-components`），
-未安装时跳过：它们检查页面所涉及的全部组件路径与 `require` 均可解析，并以桩替换 `Page()` 与 `wx`、使用各库真实的 JavaScript 运行三个页面。
-没有任何测试渲染模板或创建各库的组件。
+`test/cyl_example_pages.test.js` 中有十二个测试需要 `example/miniprogram/miniprogram_npm` 中已安装各库以及共用文件的副本（在 `example/` 中执行 `npm run install-components`），
+未安装时跳过：它们检查页面与自定义 TabBar 所涉及的全部组件路径与 `require` 均可解析，并以桩替换 `Page()`、`Component()` 与 `wx`、使用各库真实的 JavaScript 运行各页面与自定义 TabBar。
+其中两个测试还按 CYLSearchViewController 自身测试的方式创建其 `cyl-search` 与 `cyl-search-bar`（替换 `Component()`，以示例模板中的属性作为组件属性）。没有任何测试渲染模板。

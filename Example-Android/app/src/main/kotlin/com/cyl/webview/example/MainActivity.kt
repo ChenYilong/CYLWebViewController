@@ -42,7 +42,8 @@ class MainActivity : AppCompatActivity() {
             registerPageProvider({ _, _ -> CYLExampleSelfCheckFragment() }, "selfcheck")
         }
         super.onCreate(savedInstanceState)
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
+        // [EN] Dark status bar icons on the light window, light icons on the dark window. [CN] 浅色窗口用深色状态栏图标，深色窗口用浅色图标。
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !cylExampleIsDark(this)
         // [EN] The assets root is Example-Shared (app/build.gradle.kts), so this is the shared file itself. [CN] assets 根目录即 Example-Shared（见 app/build.gradle.kts），因此读取的就是共用文件本身。
         val controller = CYLTabBarController.tabBarControllerWithConfigurationFile(this, "Configurations/cyl_tabbar_configuration.json")
         val tab = if (isDebuggable) intent.getIntExtra("tab", -1) else -1

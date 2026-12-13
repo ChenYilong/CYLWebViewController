@@ -1,5 +1,8 @@
-<!-- [EN] The address field is the core's (CYLSearch's cyl-search-bar); the history and the self-check results are CollectionViewClassifyMenu tag lists.
-     [CN] 地址栏来自核心（CYLSearch 的 cyl-search-bar）；历史与自检结果是 CollectionViewClassifyMenu 的标签列表。 -->
-<cyl-web-address-bar address="{{address}}" placeholder="Enter an address" bind:go="onGo" />
-<cyl-tag-list wx:if="{{historyList}}" configuration="{{historyList}}" bind:tagtap="onHistoryTap" bind:clearbuttontap="onClearHistory" />
-<cyl-tag-list wx:if="{{checkList}}" configuration="{{checkList}}" />
+<!-- [EN] CYLSearch's search page over the whole page. Behaviour only: the URL field preset, the library's launch view with two sections, their titles, the cache of the history, and no closing on Go (the page is replaced by the page of the web-view).
+     [CN] CYLSearch 的搜索页覆盖整个页面。只设置行为：URL 输入框预设、库自带的两分组 launch view、两个标题、历史记录的缓存，以及“前往”时不关闭（本页会被 web-view 所在页面替换）。 -->
+<view>
+  <cyl-search id="search" placeholder="Enter an address" closesOnSubmit="{{false}}"
+    urlFieldInput="{{true}}" showsHistoryAndSuggestionsLaunchView="{{true}}" showsLaunchViewUntilTextChanges="{{true}}"
+    cacheName="CYLWebViewAddress" recentTitle="Recent" suggestionsSectionTitle="Popular" suggestions="{{popular}}"
+    bind:submit="onSubmit" bind:suggestionselect="onSuggestionSelect" bind:close="onClose" />
+</view>

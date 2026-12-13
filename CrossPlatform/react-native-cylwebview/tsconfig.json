@@ -10,6 +10,8 @@
     "customConditions": [
       "react-native-cylwebview-source",
       "react-native-cyl-tag-list-source",
+      "react-native-cyltabbar-source",
+      "cyl-search-view-controller-react-native-source",
       "react-native-strict-api"
     ],
     "esModuleInterop": true,

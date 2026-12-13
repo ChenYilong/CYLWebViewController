@@ -1,0 +1,6 @@
+<!-- [EN] The search field is CYLSearch's cyl-search-bar (rule 15); the list is one CollectionViewClassifyMenu tag list. The padding keeps it clear of the tab bar (layout only).
+     [CN] 搜索框是 CYLSearch 的 cyl-search-bar（规则 15）；列表是一个 CollectionViewClassifyMenu 标签列表。底部留白使其不被 TabBar 遮挡（仅布局）。 -->
+<view style="padding-bottom: calc(120px + env(safe-area-inset-bottom))">
+  <cyl-search-bar id="bar" placeholder="Search the catalog" bind:textchange="onSearchText" bind:submit="onSearchSubmit" />
+  <cyl-tag-list wx:if="{{aboutList}}" configuration="{{aboutList}}" bind:tagtap="onTagTap" />
+</view>

@@ -50,17 +50,19 @@ function Page() {
 | `onBridgeReady` | **[EN]** The first message of a page arrived; once per page. **[CN]** 收到页面的第一条消息；每个页面一次。 |
 | `addressBarVisible`, `refreshEnabled` | **[EN]** Switches of the core's container the component shows (below); both default true. **[CN]** 组件所展示的核心容器的开关（见下）；默认均为 true。 |
 | `onAddressChange` | **[EN]** The address the native field shows changed (`string`, or null). **[CN]** 原生地址栏显示的地址发生变化（`string` 或 null）。 |
+| `addressBarEditable`, `onAddressBarPress`, `ref`: `loadAddress(text)` | **[EN]** `addressBarEditable={false}` (default true) makes the native field a button: a tap calls `onAddressBarPress` and does not edit. Show your own address page there (the example's second-level page) and hand its result to `loadAddress(text)`, which loads it as Go in the field does (the core completes the scheme, the field shows the address). **[CN]** `addressBarEditable={false}`（默认 true）使原生地址栏成为按钮：点击调用 `onAddressBarPress` 而不进入编辑。在其中展示自己的地址页面（示例的二级页面），并把结果交给 `loadAddress(text)`：与在地址栏中按“前往”相同（核心补全协议，地址栏显示该地址）。 |
 | `onLoadStateChange` | **[EN]** Every step of a load: `{state: 'started' \| 'progress' \| 'finished' \| 'failed', url, progress, description}` (`CYLWebViewLoadState`); `finished` also follows `failed`. **[CN]** 加载的每一步（`CYLWebViewLoadState`）；`failed` 之后也会有 `finished`。 |
 | `ref`: `loadUrl(url)`, `dispatchEvent(eventName, data?)`, `respond(callbackId, data?)` | **[EN]** Commands; the event reaches `window.CYLJSBridge.on(eventName, callback)`; `respond` answers a call seen in `onMessage` (a module method answers through its `responseCallback` instead). **[CN]** 命令；事件到达 `window.CYLJSBridge.on`；`respond` 应答 `onMessage` 中看到的调用（模块方法则通过 `responseCallback` 应答）。 |
 
 **[EN]** On Android the component shows the container of the core (`CYLWebViewContainer`): above the page the native address
 field (CYLSearch's `CYLSearchBarView`: URL keyboard, Go loads the text, a text without a scheme gets one, the text follows
-the page), over the page the progress HUD and, after a failed load, the error page with Retry; a pull at the top reloads.
+the page; CYLSearch's back and forward buttons before and after it, enabled from the page's history, also with
+`addressBarEditable={false}`), over the page the progress HUD and, after a failed load, the error page with Retry; a pull at the top reloads.
 `addressBarVisible={false}` and `refreshEnabled={false}` switch the field and the pull off; the HUD and the error page have
 no switch.
 
 **[CN]** 在 Android 上组件展示核心的容器（`CYLWebViewContainer`）：网页上方是原生地址栏（CYLSearch 的 `CYLSearchBarView`：URL 键盘、
-“前往”加载输入的文本、没有协议的文本自动补上、文本跟随页面），网页之上是进度 HUD，加载失败后是带“重试”的错误页；在顶部下拉会重新加载。
+“前往”加载输入的文本、没有协议的文本自动补上、文本跟随页面；其前后是 CYLSearch 的后退与前进按钮，按页面历史启用，`addressBarEditable={false}` 时同样可用），网页之上是进度 HUD，加载失败后是带“重试”的错误页；在顶部下拉会重新加载。
 `addressBarVisible={false}` 与 `refreshEnabled={false}` 关闭地址栏与下拉；HUD 与错误页没有开关。
 
 **[EN]** The native component (`src/CylwebviewViewNativeComponent.ts`, name `CylwebviewView`) has the props `source`,

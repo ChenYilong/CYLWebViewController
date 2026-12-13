@@ -36,6 +36,8 @@ jobs:
         run: node --test TS/test/ajax-hook-bridge.test.js
       - name: Conformance of the wire protocol
         run: node --test CrossPlatform/bridge-js/test/conformance.test.js CrossPlatform/bridge-js/test/ajax-hook-script.test.js
+      - name: The shared tab images are their Android vector drawables
+        run: node --test scripts/generate-shared-tab-images.test.js
       - name: HarmonyOS dispatcher and origin rules
         working-directory: CrossPlatform/harmonyos-cylwebview/cylwebview
         run: node --test
