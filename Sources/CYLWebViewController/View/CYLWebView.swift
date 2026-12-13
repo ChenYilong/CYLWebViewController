@@ -96,6 +96,39 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     /// The cookie script added by the last loadRequest.
     private var cookieUserScript: WKUserScript?
 
+    // [EN] Whether this web view holds one `CYLJSBridgeConfig.pauseAjaxHookInterception()`.
+    // [CN] 本 WebView 是否持有一次 `CYLJSBridgeConfig.pauseAjaxHookInterception()`。
+    private var pausedAjaxHookInterception = false
+
+    deinit {
+        if pausedAjaxHookInterception {
+            CYLJSBridgeConfig.resumeAjaxHookInterception()
+        }
+    }
+
+    open override func didMoveToWindow() {
+        super.didMoveToWindow()
+        cylUpdateAjaxHookPause()
+    }
+
+    /// [EN] A web view whose hook is off must not be intercepted while it is shown: the interception is for the whole
+    ///      process, and its pages have no script that keeps the body (see `pauseAjaxHookInterception()`).
+    /// [CN] hook 关闭的 WebView 在显示期间不能被拦截：拦截作用于整个进程，而它的页面没有保留 body 的脚本
+    ///      （见 `pauseAjaxHookInterception()`）。
+    func cylUpdateAjaxHookPause() {
+        let hooked = cylEngine?.config.isAjaxHookActive ?? false
+        let wanted = CYLJSBridgeConfig.pausesAjaxHookForShownUnhookedWebView && window != nil && !hooked
+        guard wanted != pausedAjaxHookInterception else {
+            return
+        }
+        pausedAjaxHookInterception = wanted
+        if wanted {
+            CYLJSBridgeConfig.pauseAjaxHookInterception()
+        } else {
+            CYLJSBridgeConfig.resumeAjaxHookInterception()
+        }
+    }
+
     // [EN] The Objective-C code replaced a nil configuration and a nil userContentController with new objects; both
     //      are non-optional in Swift, so those two checks have nothing to do here.
     // [CN] Objective-C 代码会在 configuration 或 userContentController 为 nil 时新建对象；在 Swift 中两者都不是可选值，
@@ -135,13 +168,17 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     private func syncAjaxCookie() {
         // [EN] With the Ajax hook on, NSHTTPCookieStorage takes over all cookie handling, so no script is injected.
         // [CN] 当开启 ajax hook 时，Cookie 处理都会被 NSHTTPCookieStorage 接管，这里就不用注入脚本了
-        if !(cylEngine?.config.enableAjaxHook ?? false) {
+        if !(cylEngine?.config.isAjaxHookActive ?? false) {
             // [EN] Adding a new script on every loadRequest piled up old cookie scripts (duplicate cookies); drop the
             // [EN] previous one first.
             // [CN] 每次 loadRequest 都追加一个新脚本会让旧的 cookie 脚本越积越多（Cookie 重复）；先移除上一次的脚本。
             let controller = configuration.userContentController
             if let cookieUserScript = cookieUserScript, controller.userScripts.contains(where: { $0 === cookieUserScript }) {
-                let scripts = controller.userScripts
+                // [EN] A real copy: `userScripts` hands out WebKit's own array, which `removeAllUserScripts` empties, so
+                //      a plain `let` would be empty too and every other script (the bridge itself) would be lost.
+                // [CN] 必须真正复制：`userScripts` 返回的是 WebKit 自己的数组，`removeAllUserScripts` 会把它清空，
+                //      直接 `let` 得到的也会变空，其余脚本（包括 bridge 本身）都会丢失。
+                let scripts = controller.userScripts.map { $0 }
                 controller.removeAllUserScripts()
                 for script in scripts where script !== cookieUserScript {
                     controller.addUserScript(script)
@@ -172,6 +209,12 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         let requestObject = navigationAction.perform(#selector(getter: WKNavigationAction.request))?.takeUnretainedValue()
         if let mutableRequest = requestObject as? NSMutableURLRequest {
             CYLWebViewCookieManager.syncRequestCookie(mutableRequest)
+        }
+
+        // [EN] The white list / black list of the Ajax hook and of the cookie hook, for the page that is about to load.
+        // [CN] 为即将加载的页面应用 Ajax hook 与 cookie hook 的白名单 / 黑名单。
+        if navigationAction.targetFrame?.isMainFrame ?? false {
+            cylEngine?.config.applyPageRules(forPageURL: navigationAction.request.url)
         }
 
         let mainDelegate = realNavigationDelegate
@@ -205,7 +248,7 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         // FIX: issue #78
         if cylNeedsClearBackForwardListOnCommit {
             cylNeedsClearBackForwardListOnCommit = false
-            cylClearBackForwardList()
+            cylClearBackForwardListKeepingCurrentItem()
         }
 
         let mainDelegate = realNavigationDelegate
@@ -235,7 +278,48 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
+    /// [EN] The web content process ended (memory pressure, a crash, the app back from a long time in the background).
+    /// [EN] The web view is marked `cylInvalid`, so the pool does not hand it out again. A real delegate that
+    /// [EN] implements this method gets the call and decides; otherwise the page is loaded again, as WebKit does for
+    /// [EN] a delegate without this method (a web view that waits in the pool is left alone).
+    /// [CN] WebContent 进程结束（内存压力、崩溃、App 长时间后台后返回）。WebView 被标记为 `cylInvalid`，
+    /// [CN] 复用池不会再次发放它。真实 delegate 实现了本方法时由它处理；否则重新加载页面，与 WebKit 对未实现本方法的
+    /// [CN] delegate 的处理一致（在复用池中等待的 WebView 不做处理）。
+    @objc(webViewWebContentProcessDidTerminate:)
+    open func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        cylInvalid = true
+        if let mainDelegate = realNavigationDelegate,
+           mainDelegate.responds(to: #selector(WKNavigationDelegate.webViewWebContentProcessDidTerminate(_:))) {
+            mainDelegate.webViewWebContentProcessDidTerminate?(webView)
+            return
+        }
+        if CYLWebViewPool.sharedInstance().isWaitingInPool(webView) {
+            return
+        }
+        if webView.url != nil {
+            webView.reload()
+        }
+    }
+
     // MARK: - WKUIDelegate
+
+    /// [EN] Decides a page's request for the camera or the microphone (`getUserMedia`). nil (the default): the system
+    /// [EN] asks the user, as a web view without this delegate method does. Set it to answer in the app, for example
+    /// [EN] to grant only the app's own origins.
+    /// [CN] 决定页面对摄像头或麦克风的请求（`getUserMedia`）。nil（默认）：由系统询问用户，与未实现该 delegate 方法的
+    /// [CN] WebView 相同。设置后由 App 作答，例如只允许自有来源。
+    @objc public var mediaCapturePermissionHandler: ((WKSecurityOrigin, WKFrameInfo, WKMediaCaptureType, @escaping (WKPermissionDecision) -> Void) -> Void)?
+
+    @objc(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:)
+    open func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+        if let handler = mediaCapturePermissionHandler {
+            handler(origin, frame, type) { decision in
+                decisionHandler(decision)
+            }
+        } else {
+            decisionHandler(.prompt)
+        }
+    }
 
     // [EN] Create a new web view.
     // [CN] 创建一个新的 webView

@@ -28,7 +28,16 @@ class CYLExampleTagListView extends StatefulWidget {
 
 class _CYLExampleTagListViewState extends State<CYLExampleTagListView> {
   final CylTagListController _controller = CylTagListController();
-  late String _applied = jsonEncode(widget.configuration);
+  // [EN] Set in initState: a `late` field with an initializer would first be read in didUpdateWidget, with the new
+  //      configuration, and the first change would never be applied.
+  // [CN] 在 initState 中赋值：带初始值的 `late` 字段会在 didUpdateWidget 中才第一次被读取，此时已是新的配置，第一次变化将永远不会被应用。
+  late String _applied;
+
+  @override
+  void initState() {
+    super.initState();
+    _applied = jsonEncode(widget.configuration);
+  }
 
   @override
   void didUpdateWidget(CYLExampleTagListView oldWidget) {
@@ -80,11 +89,13 @@ PageRoute<T> cylExampleRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(pa
 /// [logsReport]: [EN] whether the page's self-check is written to the log (`adb logcat -s flutter`). [CN] 是否把页面自检结果写入日志。
 /// [onEventDispatched]: [EN] called after the page asked for an event and it was dispatched. [CN] 页面请求事件且事件已派发后调用。
 /// [onReport]: [EN] gets the page's self-check results. [CN] 接收页面的自检结果。
+/// [onContentHeight]: [EN] gets the height (CSS px) the content height page reported. [CN] 接收内容高度页面报告的高度（CSS px）。
 void cylRegisterDemoModule(
   CYLWebViewController controller, {
   bool logsReport = true,
   VoidCallback? onEventDispatched,
   ValueChanged<Map<String, Object?>>? onReport,
+  ValueChanged<Object?>? onContentHeight,
 }) {
   controller.registerModule(CYLJSBridgeModule(name: 'demoDart', methods: {
     'echo': (params) => params,
@@ -93,6 +104,14 @@ void cylRegisterDemoModule(
       await controller.dispatchEvent(name is String ? name : 'demoEvent', {'from': 'native'});
       onEventDispatched?.call();
       return null;
+    },
+    // [EN] The content height case (Example-Shared/web/height.html): the page's height in CSS px, answered with the
+    //      same data so that the page knows it arrived.
+    // [CN] 内容高度用例（Example-Shared/web/height.html）：页面高度（CSS px），原样应答，让页面知道已送达。
+    'contentHeight': (params) {
+      debugPrint('CYLWebViewDemo contentHeight ${params?['height']}');
+      onContentHeight?.call(params?['height']);
+      return params;
     },
     'report': (params) {
       if (logsReport) debugPrint('CYLWebViewDemo report $params');
@@ -109,10 +128,25 @@ void cylRegisterDemoModule(
 /// [CN] Browser 页（docs/Examples.md）：插件的原生容器及其地址栏（CYLSearch 的 `CYLSearchBarView`，因此没有 Dart 输入框）。
 ///      规则 4：点击地址栏不再原地编辑，而是打开二级页面（[CYLExampleAddressPage]）；在那里选择或输入的地址
 ///      由核心自身的“前往”逻辑在此加载（`submitAddress`）。
+///
+/// [EN] From master (docs/Examples.md, "Merge of master into feat/cross-platform"): the web view comes from the core's
+///      pool (`useWebViewPool`); [page] is the first page and [usesPrerenderedPage] shows the web view
+///      `CYLWebViewPreloader.prerender` holds for it (lib/main.dart); the height a page reports with `demo.contentHeight`
+///      (Example-Shared/web/height.html) is shown as a tag under the page until the next page starts.
+/// [CN] 来自 master（见 docs/Examples.md「Merge of master into feat/cross-platform」）：WebView 取自核心的复用池（`useWebViewPool`）；
+///      [page] 是第一个页面，[usesPrerenderedPage] 为 true 时直接显示 `CYLWebViewPreloader.prerender` 为它保存的 WebView
+///      （lib/main.dart）；页面通过 `demo.contentHeight` 报告的高度（Example-Shared/web/height.html）以标签形式显示在页面下方，
+///      直到下一个页面开始加载。
 class CYLExampleBrowserPage extends StatefulWidget {
-  const CYLExampleBrowserPage({super.key, required this.popularAddresses});
+  const CYLExampleBrowserPage({super.key, required this.popularAddresses, this.page = cylExamplePage, this.usesPrerenderedPage = false});
 
   final List<String> popularAddresses;
+
+  /// [EN] The first page of the tab. [CN] 该 Tab 的第一个页面。
+  final String page;
+
+  /// [EN] Whether [page] was prerendered before the app started (`CYLWebView.usePrerenderedPage`). [CN] [page] 是否已在 App 启动前预渲染（`CYLWebView.usePrerenderedPage`）。
+  final bool usesPrerenderedPage;
 
   @override
   State<CYLExampleBrowserPage> createState() => _CYLExampleBrowserPageState();
@@ -120,20 +154,27 @@ class CYLExampleBrowserPage extends StatefulWidget {
 
 class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
   final CYLWebViewController _controller = CYLWebViewController();
+  Object? _contentHeight;
+
+  void _setContentHeight(Object? height) {
+    if (mounted && height != _contentHeight) setState(() => _contentHeight = height);
+  }
 
   @override
   void initState() {
     super.initState();
-    cylRegisterDemoModule(_controller);
+    cylRegisterDemoModule(_controller, onContentHeight: _setContentHeight);
     // [EN] What the native container reports; in the log (`adb logcat -s flutter`). [CN] 原生容器报告的内容；写入日志（`adb logcat -s flutter`）。
     _controller.onBridgeReady = () => debugPrint('CYLWebViewDemo bridge ready');
     _controller.onAddressChanged = (address) => debugPrint('CYLWebViewDemo address $address');
     _controller.onLoadStateChanged = (state) {
       if (state.phase == CYLWebViewLoadPhase.progress) return;
       debugPrint('CYLWebViewDemo load ${state.phase.name} ${state.url} ${state.description ?? ''}');
+      // [EN] A new page: the height of the page before it goes away. [CN] 新页面：上一个页面的高度不再显示。
+      if (state.phase == CYLWebViewLoadPhase.started) _setContentHeight(null);
     };
     _controller.onAddressBarTap = _openAddressPage;
-    _controller.loadUrl(cylExamplePage);
+    _controller.loadUrl(widget.page);
   }
 
   Future<void> _openAddressPage() async {
@@ -143,8 +184,26 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      CYLWebView(controller: _controller, addressBarPlaceholder: 'Enter an address', addressBarOpensPage: true);
+  Widget build(BuildContext context) => Column(children: [
+        Expanded(
+          child: CYLWebView(
+            controller: _controller,
+            addressBarPlaceholder: 'Enter an address',
+            addressBarOpensPage: true,
+            useWebViewPool: true,
+            usePrerenderedPage: widget.usesPrerenderedPage,
+          ),
+        ),
+        if (_contentHeight case final height?)
+          CYLExampleTagListView(
+            sizesToContent: true,
+            configuration: cylExampleTagList([
+              CYLExampleTagSection('Reported by the page', [
+                CYLExampleTag('content height $height px', subtitle: 'demo.contentHeight: document.documentElement.scrollHeight in CSS px'),
+              ]),
+            ]),
+          ),
+      ]);
 }
 
 /// [EN] The second-level page of the Browser tab (rule 4): CYLSearchViewController's own search page ([CYLSearchView]),
@@ -236,8 +295,9 @@ void cylOpenDemo(BuildContext context, CYLExampleTag tag) {
 
 /// [EN] One demo of the catalog, pushed from the Demos and About tabs: the plugin's container with the demo module. Its
 ///      address field edits in place. The shared page does not read `location.hash`, so it runs every check (docs/Examples.md).
+///      Its web view comes from the core's pool and goes back to it when the page is closed (`useWebViewPool`).
 /// [CN] 示例目录中的单个示例，从 Demos 页与 About 页打开：插件的容器加上演示模块。其地址栏原地编辑。
-///      共用页面不读取 `location.hash`，因此会执行全部检查（见 docs/Examples.md）。
+///      共用页面不读取 `location.hash`，因此会执行全部检查（见 docs/Examples.md）。其 WebView 取自核心的复用池，页面关闭时归还（`useWebViewPool`）。
 class CYLExampleDemoPage extends StatefulWidget {
   const CYLExampleDemoPage({super.key, required this.url});
 
@@ -259,7 +319,7 @@ class _CYLExampleDemoPageState extends State<CYLExampleDemoPage> {
 
   @override
   Widget build(BuildContext context) =>
-      ColoredBox(color: cylExamplePageColor(context), child: SafeArea(child: CYLWebView(controller: _controller)));
+      ColoredBox(color: cylExamplePageColor(context), child: SafeArea(child: CYLWebView(controller: _controller, useWebViewPool: true)));
 }
 
 /// [EN] The Events tab: a tag dispatches `demoEvent` from native (`controller.dispatchEvent`), the shared page below

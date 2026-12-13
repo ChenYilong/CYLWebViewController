@@ -95,6 +95,52 @@ page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` (the simulator, a loca
   hook 触发对应事件；没有该字段时（旧原生代码），DONE 时 status 0 视为 `error`。`open`、`setRequestHeader`、
   `overrideMimeType` 在页面调用 `send` 时按顺序发送；`async` 始终是布尔值；头名为小写。每次 `send` 使用新的请求 id。
 
+### Origin rules on iOS and Android (task 25) / iOS 与 Android 的源规则（任务 25）
+
+- **[EN]** `CYLJSBridgeXMLHttpRequest` (Swift and Kotlin) follows the browser's origin rules. The page's origin is
+  the `href` of `open`; Swift has the new `open(_:url:userAgent:referer:async:pageUrl:withCredentials:)` (the
+  five-argument `open` keeps the request same-origin, as before).
+  - **Cookies** go with a same-origin request, and with another origin only when the page set `withCredentials`; a
+    `Set-Cookie` of another origin is saved under the same rule. On iOS `httpShouldHandleCookies` is turned off as
+    well, so URLSession adds none by itself. The rule is decided again at every redirect hop.
+  - **`Origin`** is sent with a request to another origin.
+  - **Preflight:** a request to another origin that is not simple (a method other than GET / HEAD / POST, a header
+    outside the CORS safelist, or a `Content-Type` other than `application/x-www-form-urlencoded`,
+    `multipart/form-data`, `text/plain`) first sends `OPTIONS` with `Origin`, `Access-Control-Request-Method` and
+    `Access-Control-Request-Headers`, without cookies. The request itself is sent only when the answer is 2xx,
+    allows the origin, the method (`Access-Control-Allow-Methods`) and every header (`Access-Control-Allow-Headers`;
+    `*` only without credentials and never for `Authorization`); otherwise the page gets `error`. The preflight
+    follows no redirect. `User-Agent` and `Referer` are set by the bridge, not by the page, so they never ask for a
+    preflight.
+  - **CORS of the answer:** the answer of another origin reaches the page only when `Access-Control-Allow-Origin`
+    allows the page (`*` not with credentials, which also need `Access-Control-Allow-Credentials: true`); otherwise
+    the page gets `error` and none of the answer, not even its headers.
+  - **`Authorization`** is dropped on a redirect to another origin.
+  - **Binary answers:** with `responseType` `arraybuffer` or `blob`, the answer carries `responseBase64` and an empty
+    `responseText`; the page gets an `ArrayBuffer` or a `Blob`.
+  - On iOS a request handed to `CYLJSBridgeConfig.ajaxDelegateManager` follows that library's redirects: only the
+    first hop's cookies, the preflight and the CORS check of the answer apply there.
+- **[CN]** `CYLJSBridgeXMLHttpRequest`（Swift 与 Kotlin）遵循浏览器的源规则。页面的源为 `open` 的 `href`；Swift 新增
+  `open(_:url:userAgent:referer:async:pageUrl:withCredentials:)`（五个参数的 `open` 仍按同源处理，与之前一致）。
+  **Cookie**：同源请求携带；发往其他源的请求只有页面设置了 `withCredentials` 才携带；其他源的 `Set-Cookie` 按同一规则保存。
+  iOS 上同时关闭 `httpShouldHandleCookies`，URLSession 不会自行添加。每一跳重定向重新判断。**`Origin`**：发往其他源的请求
+  带上 `Origin`。**预检**：发往其他源的非简单请求（GET / HEAD / POST 以外的方法、CORS 安全名单之外的请求头，或
+  `Content-Type` 不是 `application/x-www-form-urlencoded`、`multipart/form-data`、`text/plain`）先发送不带 Cookie 的
+  `OPTIONS`，带 `Origin`、`Access-Control-Request-Method` 与 `Access-Control-Request-Headers`。只有应答为 2xx，且允许该源、
+  该方法（`Access-Control-Allow-Methods`）和每个请求头（`Access-Control-Allow-Headers`；`*` 只在不带凭据时有效，且不包括
+  `Authorization`）时才发送请求本身，否则页面收到 `error`。预检不跟随重定向。`User-Agent` 与 `Referer` 由桥设置而非页面设置，
+  不会触发预检。**应答的 CORS**：其他源的应答只有在 `Access-Control-Allow-Origin` 允许本页面时才交给页面（带凭据时不接受
+  `*`，且需要 `Access-Control-Allow-Credentials: true`），否则页面收到 `error`，拿不到应答的任何内容（包括响应头）。
+  **`Authorization`**：重定向到其他源时去掉。**二进制应答**：`responseType` 为 `arraybuffer` 或 `blob` 时应答带
+  `responseBase64` 与空的 `responseText`，页面得到 `ArrayBuffer` 或 `Blob`。iOS 上交给 `CYLJSBridgeConfig.ajaxDelegateManager`
+  的请求由该库处理重定向：那里只适用第一跳的 Cookie、预检与应答的 CORS 检查。
+
+iOS tests / iOS 测试: `CYLJSBridgeXMLHttpRequestOriginTests` (the rules) and four cases of
+`CYLWebViewControllerAjaxHookModeTests` (the page on one local server, another origin on a second one at another
+port: cookies and CORS, a credentialed request that the server allows, preflight allowed and refused,
+`Authorization` kept for the same origin and dropped on a redirect to another, `arraybuffer` / `blob`). Written in a
+Linux session without Swift; all pass on CI (iOS unit tests, SwiftPM build and demo build green at `10d7769`, 2026-12-12).
+
 ## Android: the native `ajax` module / Android：原生 `ajax` 模块
 
 Task 13 (2026-12-13, owner: "Android 也实现原生 ajax 模块").
@@ -109,13 +155,12 @@ Task 13 (2026-12-13, owner: "Android 也实现原生 ajax 模块").
     no cookies and saves none unless the page set `withCredentials`; its answer reaches the page only when
     `Access-Control-Allow-Origin` allows the page (`*` not with credentials, which also need
     `Access-Control-Allow-Credentials: true`), else the page gets `error`. `Authorization` is dropped on a redirect
-    to another origin. No preflight `OPTIONS` is sent, so the server still receives a non-simple cross-origin request:
-    turn the flag on only for pages the app trusts ([FAQ.md](FAQ.md)).
+    to another origin. A non-simple request to another origin is first allowed by an `OPTIONS` preflight (task 25,
+    see "Origin rules" above). Turn the flag on only for pages the app trusts ([FAQ.md](FAQ.md)).
   - **Cookies:** read from and saved to `android.webkit.CookieManager`, at every redirect hop
     (`CYLJSBridgeWebKitCookieStore`); `Set-Cookie` does not reach the page as a header.
   - **Binary answers:** with `responseType` `arraybuffer` or `blob` (sent with `send`), the answer carries
-    `responseBase64` and the page gets an `ArrayBuffer` or a `Blob`. iOS does not send `responseBase64` yet, so there
-    the page still gets text.
+    `responseBase64` and the page gets an `ArrayBuffer` or a `Blob` (iOS too since task 25).
   - **Redirects** are followed by the module, as a browser does: 301 / 302 turn a POST into a GET, 303 everything but
     HEAD, 307 / 308 keep the method and the body; 20 at most.
   - **Bodies:** text, typed array / `ArrayBuffer` / `Blob` (base64), `FormData` as multipart with its files, or
@@ -134,9 +179,9 @@ Task 13 (2026-12-13, owner: "Android 也实现原生 ajax 模块").
   由 `CYLJSBridgeXMLHttpRequest`（Kotlin，`HttpURLConnection`）发送，消息与 iOS 相同。**源（PR 4 评审）**：与浏览器一致，
   发往与页面（`open` 的 `href`）不同源的请求，只有页面设置了 `withCredentials` 才携带和保存 Cookie；其应答只有在
   `Access-Control-Allow-Origin` 允许本页面时才交给页面（带凭据时不接受 `*`，且需要 `Access-Control-Allow-Credentials: true`），
-  否则页面收到 `error`；重定向到其他源时去掉 `Authorization`。不发送预检 `OPTIONS`，服务端仍会收到非简单的跨源请求，
-  因此只应对 App 信任的页面开启。**二进制应答**：`responseType` 为 `arraybuffer` 或 `blob`（随 `send` 发送）时应答带
-  `responseBase64`，页面得到 `ArrayBuffer` 或 `Blob`；iOS 尚未发送 `responseBase64`，页面仍得到文本。**Cookie**：每一跳重定向都从
+  否则页面收到 `error`；重定向到其他源时去掉 `Authorization`。发往其他源的非简单请求先由 `OPTIONS` 预检允许（任务 25，
+  见上文"源规则"）。只应对 App 信任的页面开启。**二进制应答**：`responseType` 为 `arraybuffer` 或 `blob`（随 `send` 发送）时应答带
+  `responseBase64`，页面得到 `ArrayBuffer` 或 `Blob`（自任务 25 起 iOS 也是如此）。**Cookie**：每一跳重定向都从
   `android.webkit.CookieManager` 读取并保存；`Set-Cookie` 不会作为响应头到达页面。**重定向**由模块按浏览器规则处理：
   301 / 302 把 POST 变为 GET，303 把 HEAD 以外的方法变为 GET，307 / 308 保留方法与 body，最多 20 次。**Body**：文本、
   类型化数组 / `ArrayBuffer` / `Blob`（base64）、`FormData`（带文件的 multipart，或 urlencoded / text）。**同步请求**：页面在
@@ -150,7 +195,7 @@ Tests / 测试:
 
 | Where | What | Result |
 |:---|:---|:---|
-| JVM, `CYLJSBridgeAjaxModuleTest` (24 tests, a local HTTP server) | POST body and headers, every state, relative URL, typed array, `Blob`, `FormData` (multipart, urlencoded), GET without body, 404, network error, timeout, abort, a new page (no late message), 302, 307, cookies, another origin (cookies, CORS, `Authorization` on redirect), binary answer, sync calls off the calling thread, charset of `overrideMimeType`, synchronous request and failure, unknown method, messages without a request | `gradle :cylwebview:testDebugUnitTest`: 45 tests, 0 failures (2026-12-13, before the PR 4 review fixes); after them, the 24 tests of this class pass in a plain JVM Gradle project (2026-12-12, Linux); the full Android run is CI's |
+| JVM, `CYLJSBridgeAjaxModuleTest` (28 tests, a local HTTP server) | POST body and headers, every state, relative URL, typed array, `Blob`, `FormData` (multipart, urlencoded), GET without body, 404, network error, timeout, abort, a new page (no late message), 302, 307, cookies, another origin (cookies, CORS, `Authorization` on redirect), preflight (allowed, refused, not sent for simple or same-origin requests, the rules), binary answer, sync calls off the calling thread, charset of `overrideMimeType`, synchronous request and failure, unknown method, messages without a request | `gradle :cylwebview:testDebugUnitTest`: 45 tests, 0 failures (2026-12-13, before the PR 4 review fixes); after them, the 28 tests of this class pass in a plain JVM Gradle project (2026-12-12, Linux); the full Android run is CI's |
 | Node, `CrossPlatform/bridge-js/test/ajax-hook-script.test.js` (4 tests) | the generated script in a fake page: hook on, messages through `CYLJSBridgeNative`, sync through `window.prompt`, the answer ends the request | pass |
 | Emulator (Android 15, API 35, WebView 124.0.6367.219), the demo with `--ez ajaxHook true`, page `/ajax.html` of `scripts/origin-test-server.js` | 18 checks in a real WebView | all true (2026-12-13, before the PR 4 review fixes; not run again: its requests are same-origin, the network error excepted): `report {"hooked":true,"sync":true,"responseHeader":true,"json":true,"typedArray":true,"sentByNative":true,"post":true,"patch":true,"redirect302":true,"networkError":true,"blob":true,"fetch":true,"redirect307":true,"cookie":true,"formData":true,"reuse":true,"abort":true,"timeout":true}` |
 | The same page with the hook off (control) | the WebView itself sends the requests | `"hooked":false,"sentByNative":false`, the request checks still true |
@@ -166,25 +211,52 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 
 ## Limits / 限制
 
-- **[EN]** Still as before in `.ajaxHook` mode: the response reaches the page as text, so `responseType`
-  `arraybuffer` / `blob` do not give binary data; `withCredentials` is not used (cookies come from
-  `HTTPCookieStorage`); no upload progress; no same-origin / CORS check ([FAQ.md](FAQ.md)). Setting one request header
-  twice keeps the last value (the engine does the same).
-- **[CN]** `.ajaxHook` 模式下仍与之前相同：响应以文本到达页面，`responseType` 为 `arraybuffer` / `blob` 时拿不到二进制
-  数据；不使用 `withCredentials`（Cookie 来自 `HTTPCookieStorage`）；没有上传进度；不做同源 / CORS 检查。同一个请求头
-  设置两次时保留最后一次的值（引擎本身如此）。
+- **[EN]** Still as before in `.ajaxHook` mode: no upload progress; `responseType` `document` gets text; setting one
+  request header twice keeps the last value (the engine does the same). The origin rules (task 25) differ from a
+  browser in these points: a preflight is not cached and is not sent again after a redirect to another origin; a
+  same-origin request that a redirect takes to another origin is checked by CORS only at its answer; the page's
+  origin comes from its `href`, so a page inside a sandboxed iframe (origin `null`) counts as its URL's origin.
+  Native code still sends the request, so treat the mode as trusted pages only ([FAQ.md](FAQ.md)).
+- **[CN]** `.ajaxHook` 模式下仍与之前相同：没有上传进度；`responseType` 为 `document` 时得到文本；同一个请求头设置两次时
+  保留最后一次的值（引擎本身如此）。源规则（任务 25）与浏览器的不同之处：预检不缓存，重定向到其他源后不再预检；被重定向到
+  其他源的同源请求只在应答时做 CORS 检查；页面的源来自它的 `href`，因此沙箱 iframe 中的页面（源为 `null`）按其 URL 的源处理。
+  请求仍由原生代码发送，因此该模式只用于受信任的页面（[FAQ.md](FAQ.md)）。
+
+- **[EN]** An ES6 `Proxy` based hook (ajax-proxy) was compared with this engine: not integrated; see
+  [AjaxHook-Proxy-Research.md](AjaxHook-Proxy-Research.md). **[CN]** 基于 ES6 `Proxy` 的 hook（ajax-proxy）已与本引擎对比：不集成，见
+  [AjaxHook-Proxy-Research.md](AjaxHook-Proxy-Research.md)。
+
+- **[EN]** Size: a body crosses the bridge as text (base64 for binary data), and the bridge answers no other call
+  meanwhile. The owner's notes measured about 30 ms for 1 MB of base64 on an old phone; keep request bodies near 1 MB.
+  In the default mode a cached body waits at most `CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyAge` seconds (300)
+  for its request, and at most `maximumCachedBodyCount` (256) bodies wait.
+- **[CN]** 大小：body 以文本形式通过 bridge（二进制为 base64），其间 bridge 不响应其他调用。负责人的笔记在旧机型上测得 1 MB
+  base64 约 30 ms；请求 body 建议控制在 1 MB 左右。默认模式下，缓存的 body 最多等待其请求
+  `CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyAge` 秒（300），最多同时等待 `maximumCachedBodyCount`（256）个。
+
+### Switch names in the owner's notes / 笔记中的开关名称
+
+- **[EN]** The design notes use other names than the code. **[CN]** 设计笔记中的名称与代码不同。
+
+| In the notes / 笔记 | In the core / 内核 |
+|:---|:---|
+| cookie hook on / off (`enableCookieHook`) | `CYLJSBridgeConfig.enableCookieSetHook`, `enableCookieGetHook` |
+| synchronous `document.cookie` get from the app's store | `enableCookieGetHook` with the Ajax hook on (a sync call) |
+| synchronous `document.cookie` set | not a separate switch: `enableCookieSetHook` sends the value asynchronously |
+| black list of pages, hook off by notification (`ForceUnregisterNSURLProtocol` / `ForceRegisterNSURLProtocol`) | no list and no notification. `enableAjaxHook = false` on that web view's engine; a `CYLWebView` whose hook is off pauses the interception while it is shown; `CYLJSBridgeConfig.pauseAjaxHookInterception()` / `resumeAjaxHookInterception()` for a plain `WKWebView` or another SDK's screen. The URL protocol is unregistered when no engine has the hook on, or while paused |
+| synchronous request white list | no list: a synchronous request with a text body is handled when the hook is on |
 
 ## TODO
 
-- [ ] **[EN]** Android limits of the native module, not built: no CORS preflight; `responseType` `document` still
+- [ ] **[EN]** Android limits of the native module, not built: `responseType` `document` still
   gets text; no upload progress; `HttpURLConnection` has no HTTP/2; a request of an iframe is answered through the top page
   (`ajaxType` forwarding), which was checked on iOS only by reading the code, on neither platform by a test.
-  **[CN]** Android 原生模块的限制（未实现）：没有 CORS 预检；`responseType` 为 `document` 时仍得到文本；没有上传进度；`HttpURLConnection` 不支持
+  **[CN]** Android 原生模块的限制（未实现）：`responseType` 为 `document` 时仍得到文本；没有上传进度；`HttpURLConnection` 不支持
   HTTP/2；iframe 内的请求经顶层页面转发应答（`ajaxType`），两个平台都没有针对它的测试。
-- [ ] **[EN]** iOS `.ajaxHook` mode has none of the PR 4 review fixes above yet (origins, `withCredentials`, binary
-  answers); the page already sends `withCredentials` and `responseType`, so the iOS module can follow the Kotlin one.
-  **[CN]** iOS `.ajaxHook` 模式尚未包含上述 PR 4 评审修复（源规则、`withCredentials`、二进制应答）；页面已发送
-  `withCredentials` 与 `responseType`，iOS 模块可按 Kotlin 版跟进。
+- [x] **[EN]** iOS `.ajaxHook` mode follows the PR 4 review fixes (origins, `withCredentials`, binary answers) and
+  both platforms send a CORS preflight (task 25, "Origin rules" above). iOS and Android CI green at `10d7769`.
+  **[CN]** iOS `.ajaxHook` 模式已跟进 PR 4 评审修复（源规则、`withCredentials`、二进制应答），两个平台都发送 CORS 预检
+  （任务 25，见上文"源规则"）。iOS 与 Android 的 CI 在 `10d7769` 上均已通过。
 - [ ] **[EN]** HarmonyOS: no native `ajax` module; verdict: not written in this task (the owner asked for Android), the
   ArkTS port would follow the Kotlin one file by file (`CYLJSBridgeXMLHttpRequest.kt`, `CYLJSBridgeAjaxBodyHelper.kt`).
   Mini Program: n/a, a `web-view` component runs no injected script. Flutter and React Native on iOS: their iOS sides

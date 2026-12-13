@@ -37,6 +37,10 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
     /// [CN] Ajax hook 模式，在创建引擎以及设置 `config.enableAjaxHook` 时读取。请在创建第一个引擎之前设置。
     @objc public static var ajaxHookMode: CYLJSBridgeAjaxHookMode = .protocolHook
 
+    /// [EN] The key under which a module finds the address of the iframe that called it (absent for the main frame).
+    /// [CN] 模块据此 key 取得调用它的 iframe 的地址（主 frame 没有该项）。
+    @objc public static let frameURLKey = "cylFrameURL"
+
     // [EN] The web view that belongs to the bridge.
     // [CN] 与桥接器对应的 webView
     @objc public private(set) weak var webView: WKWebView?
@@ -98,8 +102,19 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
         // [CN] 仅在没有其他 engine 接管该 webView 时移除：handler 只有一个名字，按名字移除会让较新 engine 的桥失声
         //      （第二次 `bridge(for:)`，或再次被桥接的复用池 webView）。指向本对象的弱引用此时已为 nil，
         //      所以 `cylEngine` 为 nil 表示没有其他 engine。
-        if webView?.cylEngine == nil {
-            webView?.configuration.userContentController.removeScriptMessageHandler(forName: cylJSBridgeMessageName)
+        // [EN] The last reference can be dropped on a module queue (a block that captured the engine); WebKit objects
+        //      are for the main thread, so the removal goes there.
+        // [CN] 最后一个引用可能在模块队列上释放（捕获了 engine 的 block）；WebKit 对象只能在主线程使用，因此移除操作切到主线程。
+        let webView = self.webView
+        let remove = {
+            if webView?.cylEngine == nil {
+                webView?.configuration.userContentController.removeScriptMessageHandler(forName: cylJSBridgeMessageName)
+            }
+        }
+        if Thread.isMainThread {
+            remove()
+        } else {
+            DispatchQueue.main.async(execute: remove)
         }
     }
 
@@ -247,7 +262,14 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
                 NSLog("CYLJSBridge Warning: a message from a frame outside allowedOriginRules was dropped")
                 return
             }
-            let messageJson = message.body as? [String: Any] ?? [:]
+            var messageJson = message.body as? [String: Any] ?? [:]
+            // [EN] The address of the frame that sent the message, from WebKit (a page cannot set it): the cookie
+            //      module needs it for a cookie set inside an iframe.
+            // [CN] 发送消息的 frame 的地址，来自 WebKit（页面无法伪造）：cookie 模块需要它来处理 iframe 内设置的 cookie。
+            if var data = messageJson["data"] as? [String: Any] {
+                data[CYLJSBridgeEngine.frameURLKey] = message.frameInfo.isMainFrame ? nil : message.frameInfo.request.url?.absoluteString
+                messageJson["data"] = data
+            }
             let messageInstance = dispatcher.convertMessage(fromMessageJson: messageJson)
             dispatcher.dispatchPageMessage(messageInstance)
         }

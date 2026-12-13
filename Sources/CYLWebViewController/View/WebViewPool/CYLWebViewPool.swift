@@ -138,7 +138,11 @@ public class CYLWebViewPool: NSObject {
             return
         }
         webView.removeFromSuperview()
-        if webView.cylReusedTimes >= CYLWebViewPool.sharedInstance().webViewMaxReuseTimes || webView.cylInvalid {
+        // [EN] Not reused: used too often, marked invalid (its web content process ended), or it has shown a page and
+        //      the private API that empties its back list is not allowed (`cylAllowsPrivateWebKitAPI`).
+        // [CN] 不再复用：复用次数已到上限、被标记为无效（WebContent 进程已结束），或它展示过页面而清空返回列表所需的
+        //      私有 API 未被允许（`cylAllowsPrivateWebKitAPI`）。
+        if webView.cylReusedTimes >= CYLWebViewPool.sharedInstance().webViewMaxReuseTimes || !webView.cylCanBeReused {
             removeReusableWebView(webView)
         } else {
             recycleWebView(webView)
@@ -149,17 +153,19 @@ public class CYLWebViewPool: NSObject {
     /// [CN] 重新刷新在回收池中的WebView
     @objc(reloadAllReusableWebViews)
     public func reloadAllReusableWebViews() {
+        // [EN] The web views are called after the lock is given back: an override of `componentViewWillEnterPool`
+        //      that asks the pool something would otherwise wait for the lock this method holds, for ever (the lock
+        //      is a semaphore and the main thread would wait for itself).
+        // [CN] 归还锁之后再调用各 WebView：否则重写的 `componentViewWillEnterPool` 一旦访问复用池，就会永远等待本方法
+        //      持有的锁（该锁是信号量，主线程会等待自己）。
         lock.wait()
-        for viewSet in enqueueWebViews.values {
-            for case let webView as WKWebView in viewSet {
-                webView.componentViewWillEnterPool()
-            }
-        }
+        let waiting = enqueueWebViews.values.flatMap { $0.allObjects }
         lock.signal()
+        for case let webView as WKWebView in waiting {
+            webView.componentViewWillEnterPool()
+        }
     }
 
-    /// [EN] Destroys every web view in the reuse pool.
-    /// [CN] 销毁全部在回收池中的WebView
     @objc(clearAllReusableWebViews)
     public func clearAllReusableWebViews() {
         //auto recycle
@@ -236,6 +242,22 @@ public class CYLWebViewPool: NSObject {
 
     // MARK: - private method
 
+    /// [EN] Whether `webView` waits in the pool (it is not in use). [CN] `webView` 是否在复用池中等待（未被使用）。
+    @objc(isWaitingInPool:)
+    public func isWaitingInPool(_ webView: WKWebView) -> Bool {
+        lock.wait()
+        defer { lock.signal() }
+        return enqueueWebViews[poolKey(of: webView)]?.contains(webView) ?? false
+    }
+
+    /// [EN] How many web views of the class wait in the pool. [CN] 复用池中等待的该类 WebView 数量。
+    @objc(waitingWebViewCountWithClass:)
+    public func waitingWebViewCount(with webViewClass: AnyClass) -> Int {
+        lock.wait()
+        defer { lock.signal() }
+        return enqueueWebViews[NSStringFromClass(webViewClass)]?.count ?? 0
+    }
+
     private func tryCompactWeakHolderOfWebView() {
         // [EN] Snapshot the sets under the lock (other threads change them under it), then enqueue without it,
         //      because `enqueueWebView` takes the lock itself.
@@ -308,6 +330,11 @@ public class CYLWebViewPool: NSObject {
         lock.wait()
 
         if let viewSet = enqueueWebViews[webViewClassString] {
+            // [EN] A web view whose web content process ended while it waited is not handed out.
+            // [CN] 等待期间 WebContent 进程已结束的 WebView 不再发放。
+            for case let waiting as WKWebView in viewSet.allObjects where waiting.cylInvalid {
+                viewSet.remove(waiting)
+            }
             if viewSet.count > 0 {
                 webView = viewSet.anyObject() as? WKWebView
                 if let webView = webView {

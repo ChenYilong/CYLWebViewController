@@ -9,6 +9,18 @@ import Foundation
 
 private let cylJSBridgeNSURLProtocolKey = "kCYLJSBridgeNSURLProtocolKey"
 private let cylJSBridgeRequestId = "CYLJSBridge-RequestId"
+// [EN] The carrier request of a synchronous body (see `cacheBodyWithSyncRequest` in CYLJSBridgeAjaxProtocolHook.ts,
+//      which has the same three strings: change both sides together).
+// [CN] 同步请求 body 的载体请求（见 CYLJSBridgeAjaxProtocolHook.ts 的 `cacheBodyWithSyncRequest`，其中有相同的三个字符串：
+//      两端必须同时修改）。
+private let cylJSBridgeBodyCachePath = "/CYLJSBridgeBodyCache"
+private let cylJSBridgeBodyCacheHeader = "CYLJSBridge-Body"
+private let cylJSBridgeBodyCacheAnswer = "CYLJSBridgeBodyCached"
+// [EN] A body too long for one header comes in parts: "<requestId>:<index>:<count>".
+// [CN] 一个请求头放不下的 body 分段到达："<requestId>:<index>:<count>"。
+private let cylJSBridgeBodyCachePartHeader = "CYLJSBridge-Body-Part"
+private var cylJSBridgeBodyParts: [String: [Int: String]] = [:]
+private let cylJSBridgeBodyPartsLock = NSLock()
 // [EN] `(?:&|\?|%3f)` and `(?:=|%3d)` are alternations (the regexes are case-insensitive). The Objective-C code
 //      used the character classes `[&|\?|%3f]` and `[=|%3d]`, which match one character of the set, so the
 //      encoded forms `%3f` / `%3d` were never matched as a whole.
@@ -37,6 +49,10 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
     //      Read and written only on the session's serial delegate queue.
     // [CN] 向 client 报告重定向后置位：被取消任务之后的所有回调都被丢弃。只在 session 的串行 delegate 队列上读写。
     private var redirectReported = false
+    // [EN] A CORS preflight (OPTIONS) has the URL of the request that follows it, request id included: it must not
+    //      take the cached body, and must not remove it when it ends.
+    // [CN] CORS 预检（OPTIONS）与随后的请求 URL 相同，包含请求 id：它不能取走缓存的 body，结束时也不能删除。
+    private var isPreflight = false
 
     override public class func canInit(with request: URLRequest) -> Bool {
         // [EN] See whether the request was handled already, to prevent an endless loop.
@@ -54,7 +70,70 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
             return true
         }
 
+        if isBodyCarrier(request) {
+            return true
+        }
+
         return false
+    }
+
+    private class func isBodyCarrier(_ request: URLRequest) -> Bool {
+        return request.url?.path == cylJSBridgeBodyCachePath && request.value(forHTTPHeaderField: cylJSBridgeBodyCacheHeader) != nil
+    }
+
+    /**
+     FIX: a synchronous XMLHttpRequest ran its callback after the code that follows `send`.
+     [EN] The page hands the body of a synchronous request over in a header of this second request instead of through
+     [EN] `window.prompt`. It is answered here and never reaches a server.
+     [CN] 页面把同步请求的 body 放在这个第二请求的请求头里交给原生，而不是通过 `window.prompt`。该请求在此直接应答，不会到达服务器。
+     */
+    private func answerBodyCarrier() {
+        var stored = false
+        var payload = request.value(forHTTPHeaderField: cylJSBridgeBodyCacheHeader)
+        // [EN] A body in parts: keep each part; the last one completes the payload. (Before, a body over 512 KB went
+        //      through `window.prompt` and the callbacks of the synchronous request came late again.)
+        // [CN] 分段的 body：保存每一段；最后一段到达时拼出完整内容。（此前超过 512 KB 的 body 改走 `window.prompt`，
+        //      同步请求的回调又会变晚。）
+        if let part = request.value(forHTTPHeaderField: cylJSBridgeBodyCachePartHeader) {
+            let fields = part.components(separatedBy: ":")
+            if fields.count == 3, let index = Int(fields[1]), let count = Int(fields[2]), index >= 0, index < count, count <= 4096 {
+                cylJSBridgeBodyPartsLock.lock()
+                var parts = cylJSBridgeBodyParts[fields[0]] ?? [:]
+                parts[index] = payload ?? ""
+                if parts.count == count {
+                    cylJSBridgeBodyParts[fields[0]] = nil
+                    payload = (0..<count).map { parts[$0] ?? "" }.joined()
+                } else {
+                    // [EN] Parts of a request that never completes must not pile up. [CN] 永不完整的请求的分段不能堆积。
+                    if cylJSBridgeBodyParts.count > 8 {
+                        cylJSBridgeBodyParts.removeAll()
+                    }
+                    cylJSBridgeBodyParts[fields[0]] = parts
+                    payload = nil
+                    stored = true
+                }
+                cylJSBridgeBodyPartsLock.unlock()
+            } else {
+                payload = nil
+            }
+        }
+        if let payload = payload?.removingPercentEncoding,
+           let data = payload.data(using: .utf8),
+           let params = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let requestId = params["requestId"] {
+            CYLJSBridgeXMLBodyCacheRequest.storeRequestBody(params, requestId: "\(requestId)")
+            stored = true
+        }
+
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: stored ? 200 : 400, httpVersion: "HTTP/1.1",
+                                             headerFields: ["Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"]) else {
+            client?.urlProtocol(self, didFailWithError: NSError(domain: NSURLErrorDomain, code: NSURLErrorUnknown, userInfo: nil))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data((stored ? cylJSBridgeBodyCacheAnswer : "").utf8))
+        client?.urlProtocolDidFinishLoading(self)
     }
 
     override public class func canonicalRequest(for request: URLRequest) -> URLRequest {
@@ -70,6 +149,10 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
     }
 
     override public func startLoading() {
+        if CYLJSBridgeAjaxURLProtocol.isBodyCarrier(request) {
+            answerBodyCarrier()
+            return
+        }
         guard let mutableReqeust = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest else {
             // [EN] Every exit must tell the client, or the load in WebKit stays pending forever.
             // [CN] 每个出口都必须通知 client，否则 WebKit 中的加载会一直挂起。
@@ -123,16 +206,31 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
          [CN] 虽然会产生重复设置，但是这里只要认准 NSHTTPCookieStorage 是唯一读取和存储 Cookie 的仓库事实就好了。
          [CN] 唯一不能处理的是，有些 H5 会通过 document.cookie 去获取 cookie 并做一些逻辑的时候。目前可以通过 hook document.cookie.get 方法可以从 NSHTTPCookieStorage 读取最新的 Cookie 了。
          */
-        CYLWebViewCookieManager.syncRequestCookie(mutableReqeust)
+        if CYLJSBridgeConfig.syncsCookiesForInterceptedRequests {
+            CYLWebViewCookieManager.syncRequestCookie(mutableReqeust)
+        } else {
+            // [EN] URLSession would add the cookies of `HTTPCookieStorage` by itself and store the response cookies
+            //      there: with the step off the app's store takes no part.
+            // [CN] URLSession 会自行加入 `HTTPCookieStorage` 的 cookie，并把响应 cookie 存入其中：关闭该步骤后 App 的存储不参与。
+            mutableReqeust.httpShouldHandleCookies = false
+        }
 
         // [EN] Set the body. Methods without a body are left out, the same as a native WebView does.
         // [CN] 设置 body，针对没有 body 的方法，做一道拦截，不去设置 body，保持跟原生 WebView 一致的处理
+        // [EN] A preflight is recognised by its `Access-Control-Request-Method` header (an OPTIONS request the page
+        //      sends itself has none and keeps its body).
+        // [CN] 预检通过 `Access-Control-Request-Method` 请求头识别（页面自己发送的 OPTIONS 请求没有该头，仍保留 body）。
+        isPreflight = mutableReqeust.httpMethod.uppercased() == "OPTIONS"
+            && mutableReqeust.value(forHTTPHeaderField: "Access-Control-Request-Method") != nil
         let methods = ["GET"]
-        if !mutableReqeust.httpMethod.isEmpty && !methods.contains(mutableReqeust.httpMethod) {
+        if !isPreflight && !mutableReqeust.httpMethod.isEmpty && !methods.contains(mutableReqeust.httpMethod) {
             if let bodyReqeust = CYLJSBridgeXMLBodyCacheRequest.getRequestBody(requestId) {
                 // [EN] Give the cached body to the request.
                 // [CN] 从把缓存的 body 设置给 request
                 CYLJSBridgeAjaxBodyHelper.setBodyRequest(bodyReqeust, to: mutableReqeust)
+            } else if CYLJSBridgeXMLBodyCacheRequest.wasBodyDropped(requestId) {
+                CYLJSBridgeConfig.reportAjaxHookEvent(.bodyMissing, info: ["url": mutableReqeust.url?.absoluteString ?? "",
+                                                                          "method": mutableReqeust.httpMethod])
             }
         }
 
@@ -142,17 +240,15 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
             // [CN] 实际请求代理外部网络库处理
             customTask = manager.dataTask(with: mutableReqeust as URLRequest, callbackDelegate: self)
         } else {
-            // [EN] The session keeps its delegate alive, so it gets a weak proxy; the proxy is not declared as a
-            // [EN] URLSessionDelegate, hence the bit cast (the Objective-C code used a plain pointer cast).
-            // [CN] session 会强持有代理，所以传入弱代理；弱代理没有声明遵守 URLSessionDelegate，因此按位转换（Objective-C 中是指针强转）。
-            let proxy = CYLJSBridgeWeakProxy(target: self)
-            let session = URLSession(configuration: URLSessionConfiguration.default, delegate: unsafeBitCast(proxy, to: URLSessionDelegate.self), delegateQueue: nil)
-            customTask = session.dataTask(with: mutableReqeust as URLRequest)
-            // [CN] 每个请求一个 session，任务结束后必须失效，否则 session 与其代理永远不会释放。
-            // [EN] One session per request: invalidate it once its task ends, or the session and its delegate leak.
-            session.finishTasksAndInvalidate()
+            // [EN] One shared session for every intercepted request, so its limit of connections per host holds for
+            //      all of them (before: one session per request, and forty requests of a page opened forty
+            //      connections at once, where WebKit itself opens six). The session calls the router, which hands
+            //      each callback to the protocol object of that task.
+            // [CN] 所有被拦截的请求共用一个 session，其单主机连接数上限因此对全部请求生效（此前每个请求一个 session，
+            //      页面同时发出四十个请求就会同时打开四十个连接，而 WebKit 自身只打开六个）。session 回调路由对象，
+            //      由它把每个回调交给对应任务的 protocol 对象。
+            customTask = CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: mutableReqeust as URLRequest, for: self)
         }
-
         customTask?.resume()
     }
 
@@ -166,6 +262,9 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
     }
 
     private func clearRequestBody() {
+        if isPreflight {
+            return
+        }
         /**
          [EN] References
          [EN] All methods
@@ -206,6 +305,7 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
             return
         }
         if let error = error {
+            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request.url?.absoluteString ?? "", "error": error])
             client?.urlProtocol(self, didFailWithError: error)
         } else {
             client?.urlProtocolDidFinishLoading(self)
@@ -221,27 +321,34 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
      */
     @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
     public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        if response.statusCode == 307 || response.statusCode == 308 {
+        // [EN] The cookies of this hop are saved first (for every redirect status), so the next hop can carry them.
+        // [CN] 先保存本跳的 cookie（所有重定向状态码），下一跳才能带上它们。
+        let syncsCookies = CYLJSBridgeConfig.syncsCookiesForInterceptedRequests
+        if syncsCookies {
+            CYLWebViewCookieManager.storeCookies(of: response)
+        }
+        // [EN] The `Cookie` header was written for the URL of the first request. Left on the redirected request it
+        //      would go to another host (a login cookie of site B sent to site A), and the cookies this response
+        //      just set would be missing. It is taken off, and written again from the store for the new URL.
+        // [CN] `Cookie` 头是按第一个请求的 URL 写入的。若留在重定向后的请求上，它会被发往另一个主机（站点 B 的登录 cookie
+        //      被发给站点 A），而本响应刚设置的 cookie 却不在其中。这里先移除，再按新 URL 从存储中重新写入。
+        guard let mutableRequest = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest else {
             completionHandler(request)
             return
         }
-        if let url = response.url {
-            var headerFields = [String: String]()
-            for (key, value) in response.allHeaderFields {
-                if let key = key as? String, let value = value as? String {
-                    headerFields[key] = value
-                }
+        mutableRequest.setValue(nil, forHTTPHeaderField: "Cookie")
+        if response.statusCode == 307 || response.statusCode == 308 {
+            if syncsCookies {
+                CYLWebViewCookieManager.syncRequestCookie(mutableRequest)
             }
-            let cookies = HTTPCookie.cookies(withResponseHeaderFields: headerFields, for: url)
-            for cookie in cookies {
-                HTTPCookieStorage.shared.setCookie(cookie)
-            }
+            completionHandler(mutableRequest as URLRequest)
+            return
         }
-        var redirectRequest = request
-        if let mutableRequest = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest {
-            URLProtocol.removeProperty(forKey: cylJSBridgeNSURLProtocolKey, in: mutableRequest)
-            redirectRequest = mutableRequest as URLRequest
-        }
+        // [EN] The web view loads the redirected request itself: its loader reads the cookies from the store at
+        //      every further hop, so no header is written here.
+        // [CN] 重定向后的请求由 WebView 自己加载：其加载器在之后的每一跳都从存储读取 cookie，因此这里不写请求头。
+        URLProtocol.removeProperty(forKey: cylJSBridgeNSURLProtocolKey, in: mutableRequest)
+        let redirectRequest = mutableRequest as URLRequest
         redirectReported = true
         client?.urlProtocol(self, wasRedirectedTo: redirectRequest, redirectResponse: response)
         completionHandler(nil)
@@ -300,6 +407,7 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
         clearRequestBody()
 
         if let error = error {
+            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request.url?.absoluteString ?? "", "error": error])
             client?.urlProtocol(self, didFailWithError: error)
         } else {
             client?.urlProtocolDidFinishLoading(self)
@@ -336,5 +444,73 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
         }
 
         return content
+    }
+}
+
+/**
+ [EN] The one URLSession of both Ajax hook modes and the object that hands its callbacks to the protocol object of
+ [EN] each task. The session is made at the first request with `CYLJSBridgeConfig.maximumConnectionsPerHost`.
+ [CN] 两种 Ajax hook 模式共用的唯一 URLSession，以及把回调交给各任务对应 protocol 对象的路由对象。session 在第一个请求时
+ [CN] 按 `CYLJSBridgeConfig.maximumConnectionsPerHost` 创建。
+ */
+protocol CYLJSBridgeAjaxSessionTarget: AnyObject {
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?)
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void)
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void)
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data)
+}
+
+extension CYLJSBridgeAjaxURLProtocol: CYLJSBridgeAjaxSessionTarget {}
+
+final class CYLJSBridgeAjaxSessionRouter: NSObject, URLSessionDataDelegate {
+    static let shared = CYLJSBridgeAjaxSessionRouter()
+
+    private let lock = NSLock()
+    private var targets: [Int: CYLJSBridgeWeakProxy] = [:]
+    private lazy var session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpMaximumConnectionsPerHost = max(1, CYLJSBridgeConfig.maximumConnectionsPerHost)
+        // [EN] The delegate queue is serial (nil): the callbacks of one task keep their order.
+        // [CN] delegate 队列是串行的（nil）：同一任务的回调保持顺序。
+        return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+    }()
+
+    func dataTask(with request: URLRequest, for target: CYLJSBridgeAjaxSessionTarget) -> URLSessionDataTask {
+        let task = session.dataTask(with: request)
+        lock.lock()
+        targets[task.taskIdentifier] = CYLJSBridgeWeakProxy(target: target)
+        lock.unlock()
+        return task
+    }
+
+    private func target(of task: URLSessionTask, remove: Bool = false) -> CYLJSBridgeAjaxSessionTarget? {
+        lock.lock()
+        defer { lock.unlock() }
+        let proxy = remove ? targets.removeValue(forKey: task.taskIdentifier) : targets[task.taskIdentifier]
+        return proxy?.target as? CYLJSBridgeAjaxSessionTarget
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        target(of: task, remove: true)?.urlSession(session, task: task, didCompleteWithError: error)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let target = target(of: task) else {
+            completionHandler(nil)
+            return
+        }
+        target.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request, completionHandler: completionHandler)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let target = target(of: dataTask) else {
+            completionHandler(.cancel)
+            return
+        }
+        target.urlSession(session, dataTask: dataTask, didReceive: response, completionHandler: completionHandler)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        target(of: dataTask)?.urlSession(session, dataTask: dataTask, didReceive: data)
     }
 }

@@ -49,7 +49,7 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
 |:---|:---|:---|
 | [docs/Issues.md](docs/Issues.md) | Fixed upstream issues, with tests | 已修复的上游 issue 与测试 |
 | [docs/FAQ.md](docs/FAQ.md) | Answers to common questions | 常见问题 |
-| [docs/Enhancements.md](docs/Enhancements.md) | Form submit, cookie and redirect improvements | 表单提交、Cookie、重定向等改进 |
+| [docs/Enhancements.md](docs/Enhancements.md) | Form submit, cookie, redirect, white screen and pool improvements, with a table for all platforms | 表单提交、Cookie、重定向、白屏、复用池等改进，附所有平台对照表 |
 | [docs/CYLWebViewController-Port.md](docs/CYLWebViewController-Port.md) | Port log and the `KK` to `CYL` name map | 移植记录与改名对照表 |
 | [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md) | The skill for third-party integrators: install, code, use with the sibling projects | 给第三方集成方的 skill：安装、写法、与同系列项目一起使用 |
 
@@ -245,11 +245,44 @@ CYLJSBridgeEngine.ajaxHookMode = .protocolHook   // [EN] default [CN] 默认
 // CYLJSBridgeEngine.ajaxHookMode = .ajaxHook
 ```
 
-[CN] `.ajaxHook` 模式不做同源 / CORS 检查，只能用于 App 完全信任的页面；限制见 [FAQ](docs/FAQ.md)。本包使用 WebKit 私有 API（见 FAQ 的审核一节）。  
-[EN] `.ajaxHook` mode makes no same-origin / CORS check: use it only for pages the app fully trusts; limits in the [FAQ](docs/FAQ.md). The package uses private WebKit API (see the App Store section of the FAQ).
+[CN] `.ajaxHook` 模式由原生代码发送请求，遵循浏览器的源规则（`withCredentials`、CORS、预检，见 [docs/AjaxHook.md](docs/AjaxHook.md)），但仍只能用于 App 完全信任的页面；限制见 [FAQ](docs/FAQ.md)。本包可以使用 WebKit 私有 API，每一处都有默认关闭的开关（`enableAjaxHook`、`WKWebView.cylAllowsPrivateWebKitAPI`，见 FAQ 的审核一节）。  
+[EN] In `.ajaxHook` mode native code sends the request and follows the browser's origin rules (`withCredentials`, CORS, preflight; see [docs/AjaxHook.md](docs/AjaxHook.md)); still use it only for pages the app fully trusts; limits in the [FAQ](docs/FAQ.md). The package can use private WebKit API; each use has a switch that is off by default (`enableAjaxHook`, `WKWebView.cylAllowsPrivateWebKitAPI`; see the App Store section of the FAQ).
 
 [CN] `.ajaxHook` 模式的 hook 引擎是 ajax-hook 3.1.0（`cyl-ajax-hook` 文件夹，已合并进 `TS/src/hook/CYLJSBridgeAjaxHook.ts`）：页面能收到 `error`、`timeout`、`abort`、`loadend`，`xhr.timeout` 生效。场景表见 [docs/AjaxHook.md](docs/AjaxHook.md)。  
 [EN] The hook engine of `.ajaxHook` mode is ajax-hook 3.1.0 (the folder `cyl-ajax-hook`, merged into `TS/src/hook/CYLJSBridgeAjaxHook.ts`): a page gets `error`, `timeout`, `abort` and `loadend`, and `xhr.timeout` is honoured. Case table: [docs/AjaxHook.md](docs/AjaxHook.md).
+
+[CN] 默认模式的拦截作用于整个进程：只要有一个开启 hook 的 WebView 存活，未注入 hook 脚本的页面（其他 SDK 的 WebView）发出的 POST 就会丢失 body。hook 关闭的 `CYLWebView` 在显示期间会自动暂停拦截；其他 WebView 由 App 调用下面两个方法（成对，计数）。限制与同屏并存的情况见 [FAQ](docs/FAQ.md)。  
+[EN] In the default mode the interception is process-wide: while one hooked web view is alive, a page without the hook script (another SDK's web view) loses its POST bodies. A `CYLWebView` whose hook is off pauses the interception while it is shown; for any other web view the app calls the two methods below (in pairs, counted). Limits, and both kinds on one screen: [FAQ](docs/FAQ.md).
+
+```swift
+CYLJSBridgeConfig.pauseAjaxHookInterception()    // [EN] before the other web view is shown [CN] 另一个 WebView 显示之前
+CYLJSBridgeConfig.resumeAjaxHookInterception()   // [EN] after it is gone [CN] 它消失之后
+// CYLJSBridgeConfig.pausesAjaxHookForShownUnhookedWebView = false   // [EN] turn the automatic pause off [CN] 关闭自动暂停
+```
+
+[CN] 不适合 hook 的页面还可以这样排除：页面自己调用 `window.CYLJSBridgeConfig.enableAjaxHook(0)`；App 设置页面黑名单 / 白名单（可用服务端下发的名单）。上报、预加载与离屏预渲染见下方代码与 [FAQ](docs/FAQ.md)。  
+[EN] More ways to leave a page out of the hook: the page calls `window.CYLJSBridgeConfig.enableAjaxHook(0)` itself; the app sets a black list / white list of pages (for example from a list its server sends). Reporting, preloading and off-screen prerendering: the code below and the [FAQ](docs/FAQ.md).
+
+```swift
+CYLJSBridgeConfig.ajaxHookExcludedPageRules = ["https://pay.example.com"]       // [EN] black list [CN] 黑名单
+CYLJSBridgeConfig.ajaxHookIncludedPageRules = ["https://*.example.com"]         // [EN] white list, default ["*"] [CN] 白名单，默认 ["*"]
+CYLJSBridgeConfig.cookieHookExcludedPageRules = ["https://ads.example.net"]     // [EN] no cookie hook, no cookie copy [CN] 不 hook cookie，也不复制其 cookie
+CYLJSBridgeConfig.ajaxHookEventHandler = { event, info in /* [EN] report [CN] 上报 */ }
+CYLWebViewPreloader.shared.preload([preloaderPageURL]) { loaded in }           // [EN] fill the HTTP cache [CN] 填充 HTTP 缓存
+CYLWebViewPreloader.shared.prerender(URLRequest(url: pageURL), webViewClass: CYLWebView.self) { webView in
+    CYLJSBridgeEngine.bridge(for: webView).config.enableAjaxHook = true
+}
+let webView = CYLWebViewPreloader.shared.takePrerenderedWebView(for: pageURL, holder: self)
+// WKWebView.cylAllowsPrivateWebKitAPI = true   // [EN] reuse web views that have shown a page (private WebKit API) [CN] 复用展示过页面的 WebView（WebKit 私有 API）
+```
+
+[CN] Android：渲染进程退出后，`CYLWebViewContainer` 会新建 WebView 并重新加载原页面（`renderProcessRebuildCount`，可重写 `onWebViewRenderProcessGone`）；`CYLWebViewPool` 不再发放这类 WebView。  
+[EN] Android: after the render process is gone, `CYLWebViewContainer` makes a new web view and loads the page again (`renderProcessRebuildCount`; override `onWebViewRenderProcessGone`); `CYLWebViewPool` no longer hands such a web view out.
+
+[CN] Android：使用复用池的容器（`usesWebViewPool`，Flutter `useWebViewPool`，React Native `CYLWebViewHost.usesWebViewPool`）会自行补充复用池，无需调用 `CYLWebViewPool.prepare`（`CYLWebViewPool.refillsWhenIdle`）。  
+[EN] Android: a pooled container (`usesWebViewPool`, Flutter `useWebViewPool`, React Native `CYLWebViewHost.usesWebViewPool`) refills the pool by itself; no `CYLWebViewPool.prepare` call is needed (`CYLWebViewPool.refillsWhenIdle`).
+[CN] 基于 ES6 `Proxy` 的 hook（ajax-proxy）已与该引擎对比，结论是不集成：调研见 [docs/AjaxHook-Proxy-Research.md](docs/AjaxHook-Proxy-Research.md)。  
+[EN] An ES6 `Proxy` based hook (ajax-proxy) was compared with this engine and is not integrated: research in [docs/AjaxHook-Proxy-Research.md](docs/AjaxHook-Proxy-Research.md).
 
 [CN] Objective-C 工程仍可使用：`@import CYLWebViewController;`，类名与 selector 保持不变（`CYLJSBridgeEngine`、`bridgeForWebView:` …）。旧头文件中的 selector 已与生成的 `CYLWebViewController-Swift.h` 逐一比对；例外见 `docs/CYLWebViewController-Port.md`。本仓库没有编译 Objective-C 调用方。  
 [EN] Objective-C projects can still use it: `@import CYLWebViewController;`; class names and selectors are unchanged (`CYLJSBridgeEngine`, `bridgeForWebView:` …). The selectors of the old headers were compared with the generated `CYLWebViewController-Swift.h`; the exceptions are listed in `docs/CYLWebViewController-Port.md`. No Objective-C caller is compiled in this repository.

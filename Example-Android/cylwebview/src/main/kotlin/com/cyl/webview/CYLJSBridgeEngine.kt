@@ -7,6 +7,7 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.WebView
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
@@ -41,11 +42,17 @@ import java.util.concurrent.Executor
  *   [CN] 为 true 时，页面的 `XMLHttpRequest` 与 `fetch` 由原生代码发送（`ajax` 模块，
  *   [CYLJSBridgeModuleXMLHttpRequestDispatcher]），与 iOS 的 `.ajaxHook` 模式相同；引擎此时注入 Ajax hook 脚本而不是默认脚本。
  *   默认关闭：原生发送请求时带着 WebView 的 Cookie，且不做同源 / CORS 检查，只应对 App 完全信任的页面开启（docs/AjaxHook.md）。
+ *   [EN] This is the value the engine starts with; [CYLJSBridgeEngine.isAjaxHookEnabled] changes it while the app runs.
+ *   [CN] 这是引擎的初始值；运行期间用 [CYLJSBridgeEngine.isAjaxHookEnabled] 修改。
+ * @property ajaxConnectionFactory [EN] opens the connections of the native `ajax` module: the entry point for an app's
+ *   own name lookup (HTTPDNS), see [CYLJSBridgeAjaxConnectionFactory]. The default is `URL.openConnection`.
+ *   [CN] 为原生 `ajax` 模块打开连接：App 自有域名解析（HTTPDNS）的接入点，见 [CYLJSBridgeAjaxConnectionFactory]。默认即 `URL.openConnection`。
  */
 class CYLJSBridgeConfig @JvmOverloads constructor(
     val allowedOriginRules: Set<String> = setOf("*"),
     val requiresOriginScoping: Boolean = !allowedOriginRules.contains("*"),
     val enableAjaxHook: Boolean = false,
+    val ajaxConnectionFactory: CYLJSBridgeAjaxConnectionFactory = CYLJSBridgeAjaxConnectionFactory.Default,
 )
 
 /**
@@ -89,26 +96,66 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
     val isOriginScoped: Boolean
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val mainExecutor = Executor { command ->
+    // [EN] The switch to the main thread of the whole engine: on the main thread the work runs at once (inside the
+    //      call, so the order of two calls is kept), on any other thread it is posted to the main looper.
+    // [CN] 整个引擎切换到主线程的方式：已在主线程时立即执行（在调用之内完成，两次调用的顺序不变）；在其他线程时投递到主线程 Looper。
+    internal val mainExecutor = Executor { command ->
         if (Looper.myLooper() == Looper.getMainLooper()) command.run() else mainHandler.post(command)
     }
     private val dispatcher = CYLJSBridgeMessageDispatcher(moduleRegister, mainExecutor) { script ->
         mainExecutor.execute { webView.evaluateJavascript(script, null) }
     }
-    private val bridgeScript: String =
-        webView.context.assets.open(if (config.enableAjaxHook) "cylwebview/CYLJSBridgeAjaxHook.js" else "cylwebview/CYLJSBridge.js")
+    private fun readScript(ajaxHook: Boolean): String =
+        webView.context.assets.open(if (ajaxHook) "cylwebview/CYLJSBridgeAjaxHook.js" else "cylwebview/CYLJSBridge.js")
             .bufferedReader().use { it.readText() }
 
-    // [EN] The native `ajax` module; null unless `config.enableAjaxHook`. [CN] 原生 `ajax` 模块；未开启 `config.enableAjaxHook` 时为 null。
-    private val ajaxModule: CYLJSBridgeModuleXMLHttpRequestDispatcher? = if (!config.enableAjaxHook) null else
-        CYLJSBridgeModuleXMLHttpRequestDispatcher(
-            { script -> mainExecutor.execute { webView.evaluateJavascript(script, null) } },
-            CYLJSBridgeWebKitCookieStore(),
-            { text -> android.util.Base64.decode(text, android.util.Base64.DEFAULT) },
-        )
+    private var bridgeScript: String = readScript(config.enableAjaxHook)
+
+    // [EN] The document-start script that is installed now; removed when the other script takes its place.
+    // [CN] 当前安装的文档开始脚本；换成另一份脚本时移除。
+    private var bridgeScriptHandler: ScriptHandler? = null
+
+    // [EN] The native `ajax` module; null while the Ajax hook is off. [CN] 原生 `ajax` 模块；Ajax hook 关闭期间为 null。
+    private var ajaxModule: CYLJSBridgeModuleXMLHttpRequestDispatcher? = null
+
+    private fun makeAjaxModule() = CYLJSBridgeModuleXMLHttpRequestDispatcher(
+        { script -> mainExecutor.execute { webView.evaluateJavascript(script, null) } },
+        CYLJSBridgeWebKitCookieStore(),
+        { text -> android.util.Base64.decode(text, android.util.Base64.DEFAULT) },
+        connectionFactory = config.ajaxConnectionFactory,
+    )
+
+    /**
+     * [EN] Whether the page's `XMLHttpRequest` and `fetch` are sent by native code (the module `ajax`). Starts as
+     *      [CYLJSBridgeConfig.enableAjaxHook] and can be changed while the app runs, on the main thread. A change holds
+     *      from the next page that is loaded (also a reload): the page that is shown keeps the script it was loaded
+     *      with. Turning it off ends the requests native code is sending for the page and removes the module, so a
+     *      page still shown with the hook script gets no answer for a new request; reload it.
+     * [CN] 页面的 `XMLHttpRequest` 与 `fetch` 是否由原生代码（`ajax` 模块）发送。初始值为 [CYLJSBridgeConfig.enableAjaxHook]，
+     *      可在运行期间于主线程修改。修改自下一个加载的页面（包括刷新）起生效：当前显示的页面保留其加载时的脚本。
+     *      关闭时会结束原生正在为该页面发送的请求并移除模块，因此仍带着 hook 脚本显示的页面发出新请求将得不到应答；请刷新页面。
+     */
+    var isAjaxHookEnabled: Boolean = config.enableAjaxHook
+        set(value) {
+            check(Looper.myLooper() == Looper.getMainLooper()) { "isAjaxHookEnabled is set on the main thread only" }
+            if (field == value) return
+            field = value
+            ajaxModule?.cancelAll()
+            if (value) {
+                ajaxModule = makeAjaxModule().also { moduleRegister.registerModule(it) }
+            } else {
+                ajaxModule?.let { moduleRegister.unregisterModule(it.moduleName) }
+                ajaxModule = null
+            }
+            bridgeScript = readScript(value)
+            if (isOriginScoped) {
+                bridgeScriptHandler?.remove()
+                bridgeScriptHandler = WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, config.allowedOriginRules)
+            }
+        }
 
     init {
-        ajaxModule?.let { moduleRegister.registerModule(it) }
+        if (config.enableAjaxHook) ajaxModule = makeAjaxModule().also { moduleRegister.registerModule(it) }
         dispatcher.onFirstMessage = {
             isBridgeReady = true
             bridgeReadyCallback?.invoke(this)
@@ -123,7 +170,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
             WebViewCompat.addWebMessageListener(webView, NATIVE_OBJECT_NAME, config.allowedOriginRules) { _, message, _, _, _ ->
                 message.data?.let { dispatcher.dispatchMessageFromJS(it) }
             }
-            WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, config.allowedOriginRules)
+            bridgeScriptHandler = WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, config.allowedOriginRules)
         } else if (isInstalled) {
             // [EN] addJavascriptInterface gives the object to every frame of every origin. [CN] addJavascriptInterface 会把对象开放给所有来源的所有 frame。
             if (!config.allowedOriginRules.contains("*")) {

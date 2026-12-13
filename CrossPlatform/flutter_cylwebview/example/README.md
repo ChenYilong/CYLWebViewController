@@ -22,9 +22,17 @@ folder of the app (`android/app/build.gradle.kts`, as in `Example-Android/app`):
 `file:///android_asset/web/index.html`, the tab bar reads its file from there, and Dart reads the catalog and the
 addresses through the method channel of `MainActivity.kt`, so no file is copied. The `demo` module is in
 `MainActivity.kt` (`deviceInfo`, answered synchronously) and in `lib/cyl_example_pages.dart` (`echo`, `sendEvent`,
-`report`, reached through the native module's method mapper). Run on Android: `flutter run`; tests: `flutter test`.
+`report`, `contentHeight`, reached through the native module's method mapper). Run on Android: `flutter run`; tests: `flutter test`.
 There is no `ios` folder yet (docs/CrossPlatform.md, decision 4). Open points and library gaps: docs/Examples.md,
 "Flutter example design".
+
+From master (merged 2026-12-13; docs/Examples.md, "Merge of master into feat/cross-platform"): the web views of the
+Browser tab and of a pushed demo come from the core's pool (`useWebViewPool`), and two optional cases are chosen when
+the app is built (`lib/main.dart`); both act on the Browser tab. `--dart-define=CYL_DEMO_PAGE=file:///android_asset/web/height.html`
+makes the content height page the tab's first page (the log has `CYLWebViewDemo contentHeight 3000`, then `4500`, and a
+tag under the page shows the value; the same page can be typed on the address page of the normal build), and
+`--dart-define=CYL_DEMO_PRERENDER=true` loads the tab's first page off screen before the first frame
+(`CYLWebViewPreloader.prerender`, `usePrerenderedPage`).
 
 **[CN]** docs/Examples.md 的示例设计（docs/instructions/examples.md 规则 1 至 4）在 Flutter（Android 侧）上的实现：
 
@@ -44,6 +52,12 @@ There is no `ios` folder yet (docs/CrossPlatform.md, decision 4). Open points an
 三个库均按提交依赖（`pubspec.yaml`：git `ref` 与 `path`）。`Example-Shared` 是本 App 的 Android assets 目录
 （`android/app/build.gradle.kts`，与 `Example-Android/app` 相同）：页面为 `file:///android_asset/web/index.html`，
 TabBar 从那里读取其配置文件，Dart 通过 `MainActivity.kt` 的 method channel 读取示例目录与地址，因此不复制任何文件。
-`demo` 模块分两处：`MainActivity.kt`（`deviceInfo`，同步应答）与 `lib/cyl_example_pages.dart`（`echo`、`sendEvent`、`report`，
+`demo` 模块分两处：`MainActivity.kt`（`deviceInfo`，同步应答）与 `lib/cyl_example_pages.dart`（`echo`、`sendEvent`、`report`、`contentHeight`，
 经原生模块的方法映射到达）。在 Android 上运行：`flutter run`；测试：`flutter test`。目前没有 `ios` 目录
 （docs/CrossPlatform.md 决策 4）。未完成项与各库的缺口：docs/Examples.md「Flutter example design」。
+
+来自 master（2026-12-13 合并；见 docs/Examples.md「Merge of master into feat/cross-platform」）：Browser 页与被推入示例页的 WebView
+取自核心的复用池（`useWebViewPool`）；另有两个在构建 App 时选择的可选用例（`lib/main.dart`），均作用于 Browser 页。
+`--dart-define=CYL_DEMO_PAGE=file:///android_asset/web/height.html` 把内容高度页面作为该页的第一个页面
+（日志依次为 `CYLWebViewDemo contentHeight 3000`、`4500`，页面下方的标签显示该数值；普通构建也可以在地址页面中输入同一地址）；
+`--dart-define=CYL_DEMO_PRERENDER=true` 在第一帧之前离屏加载该页的第一个页面（`CYLWebViewPreloader.prerender`、`usePrerenderedPage`）。

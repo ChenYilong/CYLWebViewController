@@ -38,18 +38,24 @@ import {
 
 /**
  * [EN] The "demo" module the shared page (Example-Shared/web/index.html) checks itself against, for one web view. echo,
- *      sendEvent and report are JavaScript methods; deviceInfo is native (android/.../MainApplication.kt), because the page
+ *      sendEvent, report and contentHeight (the content height page, Example-Shared/web/height.html) are JavaScript methods; deviceInfo is native (android/.../MainApplication.kt), because the page
  *      calls it with syncCall and only a native method can answer a sync call.
- * [CN] 共用页面（Example-Shared/web/index.html）自检所用的 "demo" 模块，对应一个 WebView。echo、sendEvent、report 是 JavaScript 方法；
+ * [CN] 共用页面（Example-Shared/web/index.html）自检所用的 "demo" 模块，对应一个 WebView。echo、sendEvent、report 与 contentHeight（内容高度页面 Example-Shared/web/height.html）是 JavaScript 方法；
  *      deviceInfo 是原生方法（android/.../MainApplication.kt），因为页面用 syncCall 调用它，而只有原生方法才能应答同步调用。
  *
  * @param options.logsReport [EN] Whether the self-check is written to the log (`adb logcat -s ReactNativeJS`). Default true. [CN] 是否把自检结果写入日志。默认 true。
  * @param options.onReport [EN] Gets the page's self-check results. [CN] 接收页面的自检结果。
  * @param options.onEventDispatched [EN] Called after the page asked for an event and it was dispatched. [CN] 页面请求事件且事件已派发后调用。
+ * @param options.onContentHeight [EN] Gets the height (CSS px) the content height page reported. [CN] 接收内容高度页面报告的高度（CSS px）。
  */
 function useCYLDemoModule(
   webView: RefObject<CYLWebViewHandle | null>,
-  options: { logsReport?: boolean; onReport?: (report: CYLJSBridgeData) => void; onEventDispatched?: () => void } = {}
+  options: {
+    logsReport?: boolean;
+    onReport?: (report: CYLJSBridgeData) => void;
+    onEventDispatched?: () => void;
+    onContentHeight?: (height: unknown) => void;
+  } = {}
 ): CYLJSBridgeModuleRegister {
   const current = useRef(options);
   current.current = options;
@@ -61,6 +67,14 @@ function useCYLDemoModule(
         const name = typeof params?.name === 'string' ? params.name : 'demoEvent';
         webView.current?.dispatchEvent(name, { from: 'native' });
         current.current.onEventDispatched?.();
+      },
+      // [EN] The content height case (Example-Shared/web/height.html): the page's height in CSS px, answered with the
+      //      same data so that the page knows it arrived.
+      // [CN] 内容高度用例（Example-Shared/web/height.html）：页面高度（CSS px），原样应答，让页面知道已送达。
+      contentHeight: (params, responseCallback) => {
+        console.log('CYLWebViewDemo contentHeight ' + params?.height);
+        current.current.onContentHeight?.(params?.height);
+        responseCallback?.(params);
       },
       report: (params) => {
         if (current.current.logsReport !== false) {
@@ -81,37 +95,67 @@ function useCYLDemoModule(
  *      or typed there is loaded here with `loadAddress`, the core's own Go handling.
  * [CN] Browser 页：核心的容器及其原生地址栏。规则 4：点击地址栏不原地编辑（`addressBarEditable={false}`），而是打开二级页面
  *      （[CYLExampleAddressPage]）；在那里选择或输入的地址通过 `loadAddress`（核心自身的“前往”逻辑）在此加载。
+ *
+ * [EN] From master (docs/Examples.md, "Merge of master into feat/cross-platform"): `page` is the first page when it is not
+ *      the shared demo page (the intent extra `cylDemoPage`; with `cylDemoPrerender` the host loaded it off screen and this
+ *      view shows that web view); the height a page reports with `demo.contentHeight` (Example-Shared/web/height.html) is
+ *      shown as a tag under the page until the next page starts.
+ * [CN] 来自 master（见 docs/Examples.md「Merge of master into feat/cross-platform」）：`page` 是第一个页面（不是共用演示页面时；
+ *      来自 intent extra `cylDemoPage`；带 `cylDemoPrerender` 时宿主已离屏加载它，本视图直接显示那个 WebView）；页面通过
+ *      `demo.contentHeight` 报告的高度（Example-Shared/web/height.html）以标签形式显示在页面下方，直到下一个页面开始加载。
  */
 export function CYLExampleBrowserPage({
   webView,
+  page,
   onAddressBarPress,
   onAddressChange,
 }: {
   webView: RefObject<CYLWebViewHandle | null>;
+  page?: string;
   onAddressBarPress: () => void;
   onAddressChange: (address: string | null) => void;
 }) {
-  const moduleRegister = useCYLDemoModule(webView);
+  const [contentHeight, setContentHeight] = useState<unknown>(null);
+  const [contentHeightListHeight, setContentHeightListHeight] = useState(1);
+  const moduleRegister = useCYLDemoModule(webView, { onContentHeight: setContentHeight });
   return (
-    <CYLWebView
-      ref={webView}
-      style={styles.fill}
-      url={CYL_EXAMPLE_PAGE}
-      moduleRegister={moduleRegister}
-      addressBarEditable={false}
-      onAddressBarPress={onAddressBarPress}
-      onBridgeReady={() => console.log('CYLWebViewDemo bridge ready')}
-      // [EN] What the native container reports; in the log. [CN] 原生容器报告的内容；写入日志。
-      onAddressChange={(address) => {
-        console.log('CYLWebViewDemo address ' + address);
-        onAddressChange(address);
-      }}
-      onLoadStateChange={(state) => {
-        if (state.state !== 'progress') {
-          console.log('CYLWebViewDemo load ' + state.state + ' ' + state.url + ' ' + (state.description ?? ''));
-        }
-      }}
-    />
+    <View style={styles.fill}>
+      <CYLWebView
+        ref={webView}
+        style={styles.fill}
+        url={page ?? CYL_EXAMPLE_PAGE}
+        moduleRegister={moduleRegister}
+        addressBarEditable={false}
+        onAddressBarPress={onAddressBarPress}
+        onBridgeReady={() => console.log('CYLWebViewDemo bridge ready')}
+        // [EN] What the native container reports; in the log. [CN] 原生容器报告的内容；写入日志。
+        onAddressChange={(address) => {
+          console.log('CYLWebViewDemo address ' + address);
+          onAddressChange(address);
+        }}
+        onLoadStateChange={(state) => {
+          if (state.state !== 'progress') {
+            console.log('CYLWebViewDemo load ' + state.state + ' ' + state.url + ' ' + (state.description ?? ''));
+          }
+          // [EN] A new page: the height of the page before it goes away. [CN] 新页面：上一个页面的高度不再显示。
+          if (state.state === 'started') {
+            setContentHeight(null);
+          }
+        }}
+      />
+      {contentHeight != null ? (
+        <CylTagListView
+          style={{ height: contentHeightListHeight }}
+          configuration={cylExampleTagList([
+            {
+              title: 'Reported by the page',
+              items: [{ title: 'content height ' + String(contentHeight) + ' px', subtitle: 'demo.contentHeight: document.documentElement.scrollHeight in CSS px' }],
+            },
+          ])}
+          onContentHeightChange={setContentHeightListHeight}
+        />
+      ) : null}
+    </View>
   );
 }
 
