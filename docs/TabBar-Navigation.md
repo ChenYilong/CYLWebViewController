@@ -280,3 +280,14 @@ only). The library never enumerates pairs. The test now reads values with `objec
 A second cause showed in the next run (iteration 66): the writers had not started when the 300 reads were over, so
 `seen` was 0. The test now stores one key first. / 第二个原因：写线程尚未开始时读循环已结束（`seen == 0`），现在先写入一个 key。
 
+### DONE (2026-12-14): the other open items / 其余未完成项
+
+- **Two chevrons** (`25674fe`): `.searchBar` shows ✕ on the navigation bar. / `.searchBar` 样式导航栏显示 ✕。
+  ![2026-12-14 b8f2268 iOS 26.5 iPhone 17 Pro simulator, Xcode 27.2: the two navigation styles](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_b8f2268_back-buttons.png)
+- **12 demo pages in the app's WKWebView**: all draw their `<cyl-tag-list>`. / 12 个页面在 App 的 WKWebView 中标签全部渲染。
+  ![2026-12-14 b8f2268 iOS 26.5 iPhone 17 Pro simulator, Xcode 27.2: the 12 demo pages](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_b8f2268_12-pages.png)
+- **Search history tab** (`b8f2268`, `175f373`): see [Search-History-Tab.md](Search-History-Tab.md).
+- Found on the way and fixed: the address field capitalized typed addresses (`Http://`). / 顺带修复：地址栏把首字母大写。
+- **Still open:** a device run of the swipes (no connected device); the rim waits for CYLTabBarController#851, which now
+  conflicts with its `master`; a CYLSearch release tag; other platforms. / 仍未完成：真机手势验证、#851、CYLSearch 发版、其他平台。
+
