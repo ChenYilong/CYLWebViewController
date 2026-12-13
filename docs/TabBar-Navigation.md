@@ -244,3 +244,39 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
   `WKWebView` with the gestures on, without this library, does not go back under an XCUITest drag either. Try it by hand on
   a device. / 网页滑动后退、前进本身未验证：`axe` 与 XCUITest 都触发不了（不含本库的纯 `WKWebView` 也一样），需在真机上手动确认。
 
+### DONE (2026-12-14): pull request 9 is merged into `master` (`82ea452`, by the owner)
+
+Both "90" tasks above and the "before merging: squash" note are closed: it was merged with a merge commit.
+上方两个“90 分”任务与“合并前压缩”说明均已结束：owner 已用合并提交合入 `master`。
+
+## TODO (2026-12-14): the open items of pull request 9 / pull request 9 的未完成项
+
+- **Prompts (verbatim):** "merge master 继续其未完成的部分Open A versioned release needs a CYLSearch tag (the pin is a commit). The Liquid Glass tags
+  have no rim light; it waits for a CYLTabBarController release (CYLTabBarController#851). In the search bar buttons style
+  two back chevrons sit side by side. The H5 component is a copy of CollectionViewClassifyMenu's merged file: copy again when
+  it changes. It has no fold control. The 12 demo web pages were checked in headless Chromium; in the app's WKWebView only the
+  index and JSBridge pages. Not tested on a device. The search history tab and other platforms are not written.
+  testSafeDictionaryIsEnumeratedWhileItIsWritten, already on master, fails now and then on a loaded machine." Then:
+  "git pull master ，将master分支变更合并到本分支再执行其待做项目"
+- **Prompt (English):** "Merge master and continue the unfinished parts (the list above). Pull master, merge it into this branch,
+  then do its open items."
+- **Plan (all on this branch, as asked):** flaky test; the 12 pages in the app's WKWebView; the H5 copy (checked: same as
+  CollectionViewClassifyMenu master; the fold control was asked of its session); the search history tab
+  ([Search-History-Tab.md](Search-History-Tab.md)); the two chevrons. Not done here: a CYLSearch release tag, the rim
+  (waits for #851), a device run (no connected device), other platforms.
+  方案（按要求都在本分支）：偶发失败的测试、12 个演示页面、H5 副本、搜索记录 Tab、两个返回箭头；不在此处：CYLSearch 发版、
+  边框提亮、真机、其他平台。
+- **Decision (two chevrons, no owner record; overrule if wrong):** in `.searchBar` style only, the navigation bar's back
+  button shows ✕ (it leaves the browser) and hides while typing; the chevron then means "back in the page" only. The system
+  back button stays, so the swipe to pop is unchanged. / 仅 `.searchBar` 样式：导航栏返回按钮显示 ✕（离开浏览器），输入时隐藏。
+
+### DONE (2026-12-14): the flaky test / 偶发失败的测试
+
+Cause: the test's `for (key, _) in dictionary`. Swift takes the key, then force-unwraps its value; a writer removes the key
+in between → signal trap (simulator: iteration 3 of 150; a macOS program with the class: trap with pairs, clean with keys
+only). The library never enumerates pairs. The test now reads values with `object(forKey:)`, and the class documents the limit.
+原因：测试里的键值对遍历，取到 key 后 value 已被删除 → trap。库内部没有这种遍历；测试与类注释已更新。
+
+A second cause showed in the next run (iteration 66): the writers had not started when the 300 reads were over, so
+`seen` was 0. The test now stores one key first. / 第二个原因：写线程尚未开始时读循环已结束（`seen == 0`），现在先写入一个 key。
+
