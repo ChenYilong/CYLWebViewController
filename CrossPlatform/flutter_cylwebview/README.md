@@ -46,7 +46,8 @@ CYLWebView(controller: controller)
   (`CYLJSBridgeConfig.enableAjaxHook` of the Android library). No same-origin / CORS check: trusted pages only.
 - The widget shows the container of the Android library (`CYLWebViewContainer`): above the page the native address field
   (CYLSearch's `CYLSearchBarView`: URL keyboard, Go loads the text, a text without a scheme gets one, the text follows the
-  page), over the page the progress HUD and, after a failed load, the error page with Retry; a pull at the top reloads.
+  page; CYLSearch's back and forward buttons before and after it, enabled from the page's history, also when the field is
+  a button), over the page the progress HUD and, after a failed load, the error page with Retry; a pull at the top reloads.
   `CYLWebView(addressBarVisible: false, refreshEnabled: false)` switches the field and the pull off (both default true; they
   may change while the widget lives). There is no switch for the HUD and the error page.
   `addressBarPlaceholder` is the field's placeholder text. `addressBarOpensPage: true` uses the field as a button: a tap
@@ -70,7 +71,7 @@ CYLWebView(controller: controller)
 - `CYLWebView(enableAjaxHook: true)` 让原生代码发送页面的 `XMLHttpRequest` 与 `fetch`
   （Android 库的 `CYLJSBridgeConfig.enableAjaxHook`）。不做同源 / CORS 检查：仅用于受信任的页面。
 - 组件展示 Android 库的容器（`CYLWebViewContainer`）：网页上方是原生地址栏（CYLSearch 的 `CYLSearchBarView`：URL 键盘、“前往”加载输入的文本、
-  没有协议的文本自动补上、文本跟随页面），网页之上是进度 HUD，加载失败后是带“重试”的错误页；在顶部下拉会重新加载。
+  没有协议的文本自动补上、文本跟随页面；其前后是 CYLSearch 的后退与前进按钮，按页面历史启用，地址栏作为按钮时同样可用），网页之上是进度 HUD，加载失败后是带“重试”的错误页；在顶部下拉会重新加载。
   `CYLWebView(addressBarVisible: false, refreshEnabled: false)` 关闭地址栏与下拉（默认均为 true，组件存在期间可更改）。HUD 与错误页没有开关。
   `addressBarPlaceholder` 是地址栏的占位文字。`addressBarOpensPage: true` 把地址栏当作按钮：点击不进入编辑，而是调用
   `controller.onAddressBarTap`；随后 `controller.submitAddress(text)` 加载在你的页面中选定的内容，与在地址栏中按“前往”相同

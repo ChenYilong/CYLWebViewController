@@ -24,7 +24,7 @@ dependencies:
   cyl_collection_view_classify_menu:
     git:
       url: https://github.com/ChenYilong/CollectionViewClassifyMenu.git
-      ref: 029cf7fe372501c44a2a412a0c99155825997c05
+      ref: 10dd7c714f2e5c106dbd504fc2c94ef513250fcb
       path: flutter/cyl_tag_list
 
   # [EN] CYLTabBarController's Flutter tab bar, the root of the example (docs/instructions/examples.md, rules 1, 3 and 5): by
@@ -50,7 +50,7 @@ dependencies:
   cyl_search_view_controller:
     git:
       url: https://github.com/ChenYilong/CYLSearchViewController.git
-      ref: 4b8e012353504cc05dd830cdc6fdd1650cdfa811
+      ref: ee2a1d38d82bad47b81b6068c3dbff00c372ccec
       path: CrossPlatform/flutter_cylsearch
 
 dev_dependencies:

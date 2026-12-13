@@ -29,8 +29,8 @@
     "react-native-monorepo-config": "^0.4.0"
   },
   "cylCommits": {
-    "CollectionViewClassifyMenu": "029cf7fe372501c44a2a412a0c99155825997c05",
-    "CYLSearchViewController": "4b8e012353504cc05dd830cdc6fdd1650cdfa811",
+    "CollectionViewClassifyMenu": "10dd7c714f2e5c106dbd504fc2c94ef513250fcb",
+    "CYLSearchViewController": "ee2a1d38d82bad47b81b6068c3dbff00c372ccec",
     "CYLTabBarController": "d4d9f76caaa3e8121fb721b3ed61c6dfb4c37eac"
   },
   "engines": {
