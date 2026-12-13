@@ -78,11 +78,14 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         browser.suggestionView.suggestionCache?.addQuery("https://example.com/a")
         browser.searchBarViewDidBeginEditing(browser.addressBar)
         XCTAssertFalse(browser.suggestionView.isHidden)
+        // A touch on the list (the fold control) must not end editing.
+        XCTAssertFalse(browser.addressBar.dismissesKeyboardOnOutsideTouch)
 
         browser.searchView(browser.suggestionView, didSelectSuggestion: "https://example.com/a", at: 0)
         XCTAssertEqual(browser.addressBar.submittedAddress, "https://example.com/a")
 
         browser.searchBarViewDidEndEditing(browser.addressBar)
         XCTAssertTrue(browser.suggestionView.isHidden)
+        XCTAssertTrue(browser.addressBar.dismissesKeyboardOnOutsideTouch)
     }
 }

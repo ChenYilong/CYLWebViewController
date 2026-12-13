@@ -260,10 +260,13 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     private func showSuggestions(for query: String) {
         suggestionView.setQuery(query, submit: false)
         suggestionView.isHidden = !suggestionView.listsContent
+        // [EN] The list lies outside the bar: a touch on it (a tag, the fold control) must not end editing. [CN] 备选列表在搜索框之外：点击标签或折叠按钮不应结束编辑。
+        addressBar.dismissesKeyboardOnOutsideTouch = suggestionView.isHidden
     }
 
     public func searchBarViewDidEndEditing(_ searchBarView: CYLSearchBarView) {
         suggestionView.isHidden = true
+        searchBarView.dismissesKeyboardOnOutsideTouch = true
     }
 
     // MARK: - CYLSearchViewDelegate
