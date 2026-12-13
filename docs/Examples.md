@@ -835,8 +835,8 @@ to the merge commit after pull request 849 merges.
 ## Pins at the merge commits (2026-12-14) / 固定到合并提交
 
 - **Task:** re-score pull request 7 after the library merges (asked by the Windows session). / 库合并后为 pull request 7 重新打分。
-- Current pins at `9acf248`; this table replaces the commit column of the dependency matrix above, which records 2026-12-12.
-  `9acf248` 的当前固定提交；上方依赖矩阵记录的是 2026-12-12。
+- Current pins at `377f40a`; this table replaces the commit column of the dependency matrix above, which records 2026-12-12.
+  `377f40a` 的当前固定提交；上方依赖矩阵记录的是 2026-12-12。
 
 | Library | Commit | Used by | On the library's `master` |
 |:---|:---|:---|:---|
@@ -846,14 +846,16 @@ to the merge commit after pull request 849 merges.
 | CYLDeallocBlockExecutor | `7f396e06` (merge of PR 80) | Android, Mini Program | yes |
 | CYLTabBarController | `b10d4702` / `4ef01dc2` | HarmonyOS / Mini Program | yes |
 | CYLTabBarController | `3f57232f` | Flutter | yes, since the merge of PR 849 (`5d431d8d`) |
-| CYLTabBarController | `d4d9f76c` | Android, React Native | **no** (PR 813, unmerged) |
+| CYLTabBarController | `5d431d8d` (merge of PR 849; `377f40a`) | Android, React Native | yes |
 
 - Flutter keeps `3f57232f`: moving to `5d431d8d` also brings Android changes to the animated item view and the badge, which
   need an emulator run. / Flutter 保持 `3f57232f`：改到 `5d431d8d` 会带入动画项与角标的 Android 改动，需在模拟器上复测。
-- TODO: try `5d431d8d` for Android and React Native. The examples use no Remote Config API (the content of PR 813), and
-  `5d431d8d` has the plus-button fix, so React Native's second pass may be removable. Not tried.
-  待办：Android 与 React Native 尝试 `5d431d8d`；通过后可去掉 React Native 的第二次传入。尚未尝试。
-- TODO: run React Native and Flutter on an emulator, HarmonyOS hvigor, and the Mini Program in DevTools on the pins above.
+- DONE (2026-12-14, Windows session, `377f40a`): Android and React Native are on `5d431d8d`. Android unit tests and
+  `assembleDebug` pass; React Native typecheck and debug APK pass, and on emulator-5558 one tap on the plus button opens
+  Self-check once (6 of 6). / Android 与 React Native 已固定到 `5d431d8d` 并通过上述检查。
+- TODO: React Native still gives the tab bar the plus button a second time (`example/src/App.tsx`, `CYLExampleShared.ts`);
+  the pinned library has the fix, so remove it and check the tap again. / 库已修复，去掉 React Native 的第二次传入并复测。
+- TODO: run Flutter on an emulator, HarmonyOS hvigor, and the Mini Program in DevTools on the pins above.
   CYLTableViewPlaceHolder's move changed Android code (one line each in two library files, and its example).
   待办：在上述固定提交上运行模拟器、hvigor 与开发者工具。
 
