@@ -41,7 +41,7 @@
   
   
 ## WKWebView 使用 URLProtocol 拦截后的问题汇总
-![Untitled.png](../WKWebView吐槽大会/assets/Untitled.png)
+![Untitled.png](assets/Untitled.png)
   
   
 ## **如何解决 URLProtocol** 拦截请求后 Body 丢失的问题?
@@ -53,42 +53,42 @@
   
 [https://www.youtube.com/watch?v=9egNGGGKET8&ab_channel=iTeaTimeTech-%E6%8A%80%E6%9C%AF%E6%B8%85%E8%B0%88](https://www.youtube.com/watch?v=9egNGGGKET8&ab_channel=iTeaTimeTech-%E6%8A%80%E6%9C%AF%E6%B8%85%E8%B0%88)
 类似: XSS脚本注入
-![Untitled 1.png](<../WKWebView吐槽大会/assets/Untitled 1.png>)
+![Untitled 1.png](<assets/Untitled 1.png>)
   
-![Untitled 2.png](<../WKWebView吐槽大会/assets/Untitled 2.png>)
+![Untitled 2.png](<assets/Untitled 2.png>)
 ## **如何解决 Ajax hook 方案中, 部分请求异常携带 body 的问题?**
 **— Ajax Hook 的 body cache limit 原理 @iTeaTime(技术清谈)**
-![Untitled 3.png](<../WKWebView吐槽大会/assets/Untitled 3.png>)
+![Untitled 3.png](<assets/Untitled 3.png>)
   
 ## **如何解决 Ajax hook 方案中, 部分请求异常携带 body 的问题?**
 **— Ajax Hook 的 body cache limit 原理 @iTeaTime(技术清谈)**
   
-![Untitled 4.png](<../WKWebView吐槽大会/assets/Untitled 4.png>)
+![Untitled 4.png](<assets/Untitled 4.png>)
   
   
 ## **二进制文件上传为什么不能通过直接传输磁盘地址的方式进行?**
 **(详细描述:完全不走序列化反序列化的方案, 如果想通过js传路径给native, native读取这个路径来规避 jsbridge 传输的卡顿问题.)**
 **@iTeaTime(技术清谈)**
-![Untitled 5.png](<../WKWebView吐槽大会/assets/Untitled 5.png>)
+![Untitled 5.png](<assets/Untitled 5.png>)
   
   
 ## **URLProtocol 拦截API不能区分页面, 只能全局拦截导致的问题**
 **— ajax hook 页面与原生 WKWebView 不兼容问题解决方案**
 **@iTeaTime(技术清谈)**
   
-![Untitled 6.png](<../WKWebView吐槽大会/assets/Untitled 6.png>)
+![Untitled 6.png](<assets/Untitled 6.png>)
   
 ## 离线包与 ajax hook 关系处理
-![Untitled 7.png](<../WKWebView吐槽大会/assets/Untitled 7.png>)
+![Untitled 7.png](<assets/Untitled 7.png>)
 ## **如何将 WebKit 进程的 cookie 同步到主进程?**
 **— Cookie Hook 原理 @iTeaTime(技术清谈)**
-![Untitled 8.png](<../WKWebView吐槽大会/assets/Untitled 8.png>)
+![Untitled 8.png](<assets/Untitled 8.png>)
   
 ## **如何解决 Cookie hook 方案中部分 Cookie 同步到主进程失败的问题?**
 **以及同步过程出现 Cookie 重复问题?**
 **— Cookie Hook 参数修复原理 @iTeaTime(技术清谈)**
   
-![Untitled 9.png](<../WKWebView吐槽大会/assets/Untitled 9.png>)
+![Untitled 9.png](<assets/Untitled 9.png>)
 
 <!-- CYL-REVIEW-BEGIN -->
 ## 第三轮复核（2026-12-13，任务 21）
