@@ -26,6 +26,23 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertTrue(browser.addressBar.showsBackForwardButtons)
     }
 
+    func testSearchBarStyleHidesBackForwardWhileEditing() {
+        let browser = CYLWebBrowserViewController(navigationStyle: .searchBar)
+        browser.loadViewIfNeeded()
+        browser.searchBarViewDidBeginEditing(browser.addressBar)
+        XCTAssertFalse(browser.addressBar.showsBackForwardButtons)
+        browser.searchBarViewDidEndEditing(browser.addressBar)
+        XCTAssertTrue(browser.addressBar.showsBackForwardButtons)
+    }
+
+    func testTabBarStyleKeepsBackForwardOffTheAddressBarAfterEditing() {
+        let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
+        browser.loadViewIfNeeded()
+        browser.searchBarViewDidBeginEditing(browser.addressBar)
+        browser.searchBarViewDidEndEditing(browser.addressBar)
+        XCTAssertFalse(browser.addressBar.showsBackForwardButtons)
+    }
+
     func testNewPageItemAddsAndShowsAPage() {
         let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
         browser.loadViewIfNeeded()
