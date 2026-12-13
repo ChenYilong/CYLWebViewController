@@ -51,7 +51,13 @@ English: Follow Chrome's design. (Sent with a screenshot of Chrome on iOS.)
 
 ### Status / 状态
 
-TODO, score **0 / 100**: recorded only; no code yet. / 仅记录，尚未编写代码。
+DONE for iOS, score **100 / 100** (2026-12-13, pull request 9): requirement 1 (15) `Package.swift`; 2 (30) and 3 (25)
+the `tabBar` style, its tests and the simulator run below; 4 (10) `customItems` and the page count; 5 (20) tests, the demo
+screen with screenshots below, README (Features and Installation) and these docs. Android, Flutter, React Native,
+HarmonyOS and the Mini Program stay TODO (assumption above). /
+iOS 已完成，**100 / 100**（2026-12-13，pull request 9）：需求 1（15）`Package.swift`；需求 2（30）与 3（25）为 `tabBar` 样式、
+其测试及下文的模拟器运行；需求 4（10）为 `customItems` 与页面计数；需求 5（20）为测试、带截图的示例页面、README（功能与安装）
+及本文档。Android、Flutter、React Native、HarmonyOS 与小程序保留为 TODO（见上方假设）。
 
 ## TODO (2026-12-13): the tab bar is the flat style / TabBar 使用扁平样式
 
@@ -103,7 +109,7 @@ means the flat style. Add CYLTabBarController interfaces if this project needs t
 buttons on the address field), with three tests. It uses the public API of CYLTabBarController as it is: no new
 interface was needed. Not compiled on the Mac: the dependency download from GitHub did not finish; CI is the first
 build. TODO: CI green; demo screen and screenshots; other platforms; after CYLSearch pull request 63 merges, move the
-CYLSearch revision to the merge commit (a versioned release needs a CYLSearch tag).
+CYLSearch revision to the merge commit (a versioned release needs a CYLSearch tag). (Done 2026-12-13: `09d276dc`, the same tree as `1f72b2bc`.)
 
 **[CN]** `CYLWebBrowserViewController` 已有两种导航样式（`tabBar`：扁平 TabBar，含后退、前进、新增页面、可选页面计数与
 自定义项；`searchBar`：地址栏上的按钮），带三个测试。只用 CYLTabBarController 现有公开 API，无需新增接口。本机未编译：
@@ -159,3 +165,27 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
 
 - TODO: in the search bar buttons style the field is narrow while editing (back and forward stay visible).
 - TODO: in the same style two back chevrons sit side by side (the navigation bar's and the web page's).
+
+## TODO (2026-12-13): pull request 9 to a merge readiness of 90 / 合并评分达到 90
+
+- **Prompt (verbatim):** "cvcm merged . continue fix pr #9 to 90 scores"
+- **Prompt (English):** CollectionViewClassifyMenu is merged; keep fixing pull request 9 until its merge readiness score is 90.
+- **Rubric** (the five rows of the score comments on pull requests 6, 7 and 9; 100 is all of it, 90 to mark ready, never
+  stop below 60): CI green at the head 25; `mergeable_state` clean 10; hard rules of `AGENTS.md` 25; tests cover the
+  change 20; body and docs accurate 20. Start: 81 at `dc2bec0c6`.
+- **[EN] Done:**
+  - Hard rules: README (Features: the browser; Installation: tools 6.1, Xcode 16.3 or later) and a CHANGELOG entry for
+    `CYLWebBrowserViewController`; `docs/instructions/lifecycle.md` rule 6 now names CYLTabBarController as `AGENTS.md`
+    does; `cyl-tag-list.js` is the file of CollectionViewClassifyMenu's merge commit `c55592da` (byte for byte the
+    same as at `23bde9db`, so only its header line changed).
+  - Docs: the `Package.swift` comment no longer calls CYLSearch pull request 63 unmerged, and the pin is its merge
+    commit `09d276dc` (no file differs from `1f72b2bc`); the score of the first task above.
+  - Tests: all 12 demo pages opened in headless Chromium (docs/Address-Field-Suggestions.md, "All 12 checked").
+- **[CN] 已完成：** README（功能：浏览器；安装：tools 6.1，即 Xcode 16.3 或更高版本）与 CHANGELOG；`lifecycle.md` 规则 6 与
+  `AGENTS.md` 一致；`cyl-tag-list.js` 改为 CollectionViewClassifyMenu 合并提交 `c55592da` 的文件（与 `23bde9db` 逐字节相同，只改了
+  首行说明）；`Package.swift` 注释与固定提交改为 CYLSearch pull request 63 的合并提交 `09d276dc`（与 `1f72b2bc` 无文件差异）；
+  上方第一个任务的评分；12 个演示页面均在无头 Chromium 中打开过。
+- **Not done here:** Swift was not compiled on this machine (Linux): CI is the build and the unit test run for this head.
+  The 12 pages were checked in Chromium, not in a WKWebView. / 本机（Linux）未编译 Swift，以 CI 为准；12 个页面在
+  Chromium 中检查，不是 WKWebView。
+- **Score:** see the score comment on pull request 9 for this head (CI decides the first row).

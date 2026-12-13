@@ -32,8 +32,10 @@ its JavaScript, or the dependencies of the core on CYLSearch, CYLTableViewPlaceH
    HTML and JavaScript (what is registered for a page is released when the page goes away: navigation, reload, the web
    view's destruction). What CYLDealloc lacks for the HTML and JavaScript lifecycle is added in CYLDealloc, with a pull
    request there.
-6. **The core of this project depends directly on CYLSearch**, and only through CYLSearch on cylplaceholder (CYLSearch's
-   core depends on it). The core does not name cylplaceholder as a dependency of its own.
+6. **The core of this project depends directly on CYLSearch and on CYLTabBarController** (the flat tab bar of
+   `CYLWebBrowserViewController`, `traits: []`, no Lottie; owner, 2026-12-13, docs/TabBar-Navigation.md), and only through
+   CYLSearch on cylplaceholder (CYLSearch's core depends on it). The core does not name cylplaceholder as a dependency of
+   its own, and CYLSearch never depends on CYLTabBarController.
 7. **Every platform**, in the order core first, then example. A platform where a library has no such part yet stays
    `TODO` in the status table of [docs/Lifecycle.md](../Lifecycle.md); it is not faked. iOS is the Mac session's.
 8. **Other repositories**: work there on a new branch and worktree, follow that repository's own instruction files, tell

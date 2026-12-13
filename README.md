@@ -97,6 +97,12 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
 
     - WKWebView 复用
 
+- 浏览器 / Browser
+
+    - `CYLWebBrowserViewController`：参考 Chrome 的浏览器页面。TabBar（CYLTabBarController 扁平样式）第 1、2 项为后退、前进，第 3 项 `+` 新增页面，其余由 App 自定义；另一种样式把后退、前进放在地址栏（CYLSearch 的 `CYLSearchBarView`）上。输入时以 CollectionViewClassifyMenu 液态玻璃标签展示备选地址。见 [docs/TabBar-Navigation.md](docs/TabBar-Navigation.md)、[docs/Address-Field-Suggestions.md](docs/Address-Field-Suggestions.md)。
+
+    - [EN] `CYLWebBrowserViewController`: a browser screen after Chrome. Tab bar items 1 and 2 (CYLTabBarController's flat style) go back and forward, item 3 (`+`) adds a page, the rest are the app's; a second style puts back and forward on the address field (CYLSearch's `CYLSearchBarView`). While typing, suggested addresses show as CollectionViewClassifyMenu Liquid Glass tags.
+
 
 
 ## Demo
@@ -222,8 +228,8 @@ console.log('receive vc title：', res.title);
 [CN] 首选方式是上方的 [Skill 集成](#-首选集成方式用-skill-让编码助手集成--recommended-integrate-with-the-skill)；以下为手动安装。  
 [EN] The recommended way is the [skill](#-首选集成方式用-skill-让编码助手集成--recommended-integrate-with-the-skill) above; below is the manual install.
 
-[CN] 仅支持 Swift Package Manager（iOS 15+，Swift 5.9+）。CocoaPods 已移除。  
-[EN] Swift Package Manager only (iOS 15+, Swift 5.9+). CocoaPods support was removed.
+[CN] 仅支持 Swift Package Manager（iOS 15+；`Package.swift` 使用 tools 6.1，即 Xcode 16.3 或更高版本，因为依赖 CYLTabBarController 时用到 `traits`；源码仍为 Swift 5 语言模式）。CocoaPods 已移除。  
+[EN] Swift Package Manager only (iOS 15+; `Package.swift` uses tools 6.1, so Xcode 16.3 or later, for the `traits` of the CYLTabBarController dependency; the sources stay in Swift 5 language mode). CocoaPods support was removed.
 
 - Xcode: File > Add Package Dependencies… > `https://github.com/ChenYilong/CYLWebViewController.git`
 - `Package.swift`:
