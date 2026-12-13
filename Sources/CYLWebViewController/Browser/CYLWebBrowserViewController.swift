@@ -24,12 +24,19 @@ public enum CYLWebNavigationStyle: Int {
  [CN] Chrome 布局的浏览器页面栈：地址栏、当前 `CYLWebView`，以及 CYLTabBarController 的扁平 TabBar（后退、前进、新建页面、页面数量与 App 自定义项）。
  */
 @objc(CYLWebBrowserViewController)
-open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelegate, CYLFlatDesignTabBarDelegate {
+open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelegate, CYLSearchViewDelegate, CYLFlatDesignTabBarDelegate {
 
     @objc public let navigationStyle: CYLWebNavigationStyle
 
     @objc public let addressBar = CYLSearchBarView(frame: .zero)
     @objc public let tabBar = CYLFlatDesignTabBar(frame: .zero)
+
+    /**
+     [EN] The suggestions shown while typing: CYLSearch's history (submitted addresses) and its copied-text tag, as
+          CollectionViewClassifyMenu's Liquid Glass tags. Its own bar stays hidden behind `addressBar`.
+     [CN] 输入时的备选框：CYLSearch 的历史记录（提交过的地址）与剪切板标签，使用 CollectionViewClassifyMenu 液态玻璃标签。自带搜索栏隐藏在 `addressBar` 之后。
+     */
+    @objc public let suggestionView = CYLSearchView(frame: .zero)
 
     @objc public private(set) var webViews: [CYLWebView] = []
     @objc public private(set) var currentWebView: CYLWebView?
@@ -82,9 +89,18 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         addressBar.cancelButtonStyle = .icon
         addressBar.showsCancelButtonWhenEditing = true
         addressBar.showsBackForwardButtons = navigationStyle == .searchBar
+        suggestionView.delegate = self
+        suggestionView.searchBarView.isHidden = true
+        suggestionView.dividerView.isHidden = true
+        suggestionView.suggestionCacheName = "CYLWebBrowser"
+        suggestionView.closesOnSubmit = false
+        suggestionView.showsEmptySuggestionsPlaceholder = false
+        suggestionView.showsCopiedTextTag = true
+        CYLSearchTagListStyle.applyDefaultStyle(to: suggestionView.suggestionsTagView)
+        CYLSearchTagListStyle.applyBackgroundStyle(named: "liquidGlass", to: suggestionView.suggestionsTagView)
         tabBar.delegate = self
         tabBar.standardAppearance = Self.tabBarAppearance()
-        for subview in [addressBar, pageContainer, tabBar] {
+        for subview in [pageContainer, suggestionView, addressBar, tabBar] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
@@ -98,6 +114,10 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             pageContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             pageContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             pageContainer.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
+            suggestionView.topAnchor.constraint(equalTo: addressBar.topAnchor),
+            suggestionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            suggestionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            suggestionView.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
             tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tabBar.topAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: -49),
@@ -222,8 +242,38 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         // [EN] A web address is completed; anything else goes to `addressBar.searchEngineURLTemplate`. [CN] 网址补全；其他内容用默认搜索引擎搜索。
         let address = searchBarView.submittedAddress
         guard !address.isEmpty, let url = URL(string: address) else { return }
+        suggestionView.suggestionCache?.addQuery(searchBarView.text ?? address)
         _ = searchBarView.resignFirstResponder()
         _ = currentWebView?.load(URLRequest(url: url))
+    }
+
+    public func searchBarViewDidBeginEditing(_ searchBarView: CYLSearchBarView) {
+        // [EN] As in Chrome: on focus everything is listed; typing filters. [CN] 与 Chrome 一致：聚焦时展示全部，输入后过滤。
+        suggestionView.isHidden = false
+        suggestionView.setQuery("", submit: false)
+    }
+
+    public func searchBarView(_ searchBarView: CYLSearchBarView, textDidChange text: String) {
+        guard !suggestionView.isHidden else { return }
+        suggestionView.setQuery(text, submit: false)
+    }
+
+    public func searchBarViewDidEndEditing(_ searchBarView: CYLSearchBarView) {
+        suggestionView.isHidden = true
+    }
+
+    // MARK: - CYLSearchViewDelegate
+
+    public func searchView(_ searchView: CYLSearchView, didSelectSuggestion suggestion: String, at index: UInt) {
+        addressBar.text = suggestion
+        searchBarViewSearchButtonClicked(addressBar)
+    }
+
+    // [EN] The copied-text tag submits through the view itself. [CN] 剪切板标签经由备选框自身提交。
+    public func searchView(_ searchView: CYLSearchView, didSubmitText text: String) -> Bool {
+        addressBar.text = text
+        searchBarViewSearchButtonClicked(addressBar)
+        return true
     }
 
     public func searchBarViewBackButtonClicked(_ searchBarView: CYLSearchBarView) {

@@ -63,4 +63,19 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertTrue(tapped === item)
         XCTAssertEqual(browser.webViews.count, 1)
     }
+
+    func testTheSuggestionsAreShownWhileTypingAndASuggestionIsLoaded() {
+        let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
+        browser.loadViewIfNeeded()
+        XCTAssertTrue(browser.suggestionView.isHidden)
+
+        browser.searchBarViewDidBeginEditing(browser.addressBar)
+        XCTAssertFalse(browser.suggestionView.isHidden)
+
+        browser.searchView(browser.suggestionView, didSelectSuggestion: "https://example.com/a", at: 0)
+        XCTAssertEqual(browser.addressBar.submittedAddress, "https://example.com/a")
+
+        browser.searchBarViewDidEndEditing(browser.addressBar)
+        XCTAssertTrue(browser.suggestionView.isHidden)
+    }
 }
