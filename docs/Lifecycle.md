@@ -722,7 +722,9 @@ two tag files.
 
 | Platform | Progress to HUD and icon | Animated search icons | `CYLWeb` plus button |
 |:---|:---|:---|:---|
-| iOS | TODO | TODO | TODO |
+| iOS | TODO: waits for cylplaceholder (top bar) and CYLSearch | TODO: in progress in CYLSearch, branch `feat/ios-load-progress-icons` | done, [TabBar-Navigation.md](TabBar-Navigation.md) |
 | Android, HarmonyOS, Flutter, React Native, Mini Program | TODO (other sessions) | TODO | TODO |
 
-**[CN]** 状态：进行中。评分标准：规则与技能 20 分，单一 0→1 进度驱动 25 分，内置动效图标 35 分，`CYLWeb` PlusButton 20 分。
+**[EN]** Score: rules 20, `CYLWeb` plus button 20, progress 0, icons 0: 40 of 100.
+
+**[CN]** 状态：进行中，当前 40/100。评分标准：规则与技能 20 分，单一 0→1 进度驱动 25 分，内置动效图标 35 分，`CYLWeb` PlusButton 20 分。
