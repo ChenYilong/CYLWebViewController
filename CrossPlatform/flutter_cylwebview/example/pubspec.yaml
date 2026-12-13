@@ -50,7 +50,7 @@ dependencies:
   cyl_search_view_controller:
     git:
       url: https://github.com/ChenYilong/CYLSearchViewController.git
-      ref: 4b8e012353504cc05dd830cdc6fdd1650cdfa811
+      ref: e3019a4d364f06a927b400c1148c7b6a1638569c
       path: CrossPlatform/flutter_cylsearch
 
 dev_dependencies:
