@@ -58,14 +58,16 @@ SPM products of the three libraries for the iOS demo; the Mini Program tab bar a
 current state: the images are `Example-Shared/images` (section "Shared tab images (2026-12-13, round 4)"); HarmonyOS,
 Flutter and React Native show them (round 4 sections "HarmonyOS: top-page address, images, dark mode" and the Android,
 Flutter and React Native round); the Mini Program copies them, but `cyl-tab-bar` adds no extension to a name, so they do
-not load yet (TODO for CYLTabBarController). Still open: Flutter and React Native pass the plus button a second time
-(gap 1; the library fix is CYLTabBarController pull request 849, unmerged), and the catalog icons.
+not load yet (TODO for CYLTabBarController). Still open: React Native passes the plus button a second time
+(gap 1; the library fix is CYLTabBarController pull request 849, unmerged), and the catalog icons. Flutter no longer
+does (section "Flutter repin to CYLTabBarController 3f57232f").
 
 **[CN]** 仅为索引，避免把下方设计章节中“titles only”“no tab images”的条目当作当前状态：图片位于
 `Example-Shared/images`（“Shared tab images (2026-12-13, round 4)”一节）；HarmonyOS、Flutter、React Native 已显示
 （round 4 的 HarmonyOS 章节与 Android、Flutter、React Native 章节）；小程序已复制图片，但 `cyl-tab-bar` 不为名称补扩展名，
-因此尚未加载（CYLTabBarController 的 TODO）。仍未完成：Flutter 与 React Native 仍把 PlusButton 再传一次（缺口 1；
-库中的修复为 CYLTabBarController 的 pull request 849，尚未合并），以及目录图标。
+因此尚未加载（CYLTabBarController 的 TODO）。仍未完成：React Native 仍把 PlusButton 再传一次（缺口 1；
+库中的修复为 CYLTabBarController 的 pull request 849，尚未合并），以及目录图标。Flutter 已不再传第二次
+（见“Flutter repin to CYLTabBarController 3f57232f”一节）。
 
 ## Task: address field and check list (2026-12-12)
 
@@ -725,3 +727,18 @@ TODO (gaps, to be added in CYLSearch as a URL field style, rule 12; then pinned 
   - In both prerender runs the log has no `bridge ready` line for the Browser tab (the default runs and the typed `height.html` have one): `onBridgeReady` did not fire for a page shown from a prerender. The same code is on master; the cause was not looked into.
 - Not run: the prerender with a page from a server (so "not requested again" was not counted here, only the 4 and 5 ms loads were seen; master's README has the count); the React Native prerender with `cylDemoPage` naming the shared page itself (three views load `index.html` at the start, so which one gets the prerendered web view is not fixed; `MainActivity.kt` prerenders only when the extra names a page); the Events, About and Self-check lists and the default Flutter build after the `_applied` fix (it changes every tag list of the Flutter example; only the Browser tag was looked at, in the build with the two `--dart-define`s); a lost render process; the Android example, the HarmonyOS example and the Mini Program on a device after the merge; dark mode; a release build; iOS; CI. The Flutter example had to be uninstalled before the second install ("not enough space"); both examples were uninstalled at the end. Screenshots are in the session's scratch folder (`merge/f1` to `f7`, `r1` to `r5`), not in the image repository.
 - TODO: `onBridgeReady` / `isBridgeReady` for a page shown from a prerender (Flutter `CYLFlutterWebView.kt`, `wire`; React Native `CylwebviewView.kt`, `wire`; see the log note above: find the cause first, fix it in the plugins or the core, not in the examples); a "content height" tag on the Demos tab needs a catalog entry that all five examples can answer (`Example-Shared/catalog/cyl_webview_catalog.json`; a `contentHeight` method in the Android, HarmonyOS and Mini Program demo modules; `example/test/cyl_example_data_test.dart` counts 9 tags); screenshots in the image repository (rule 8).
+
+## Flutter repin to CYLTabBarController 3f57232f (2026-12-13)
+
+**[EN]** The Flutter example pins CYLTabBarController `3f57232f3d149b22daba796b5720f9d749fc5ff7` (pull request 849, an
+unmerged branch commit), where the Flutter host reads the plus button of the routed configuration file. The second
+`plusButton` pass, its title and image fields and their two test lines are removed. This replaces the Flutter part of
+gap 1 above and the Flutter `4ef01dc2` pin named in earlier sections. React Native stays on `d4d9f76c`, a commit of
+CYLTabBarController pull request 813 that pull request 849 does not contain, so it keeps the second pass. Not run
+locally: the dependency download from GitHub did not finish. TODO: a tap on the plus button on an emulator; move the pin
+to the merge commit after pull request 849 merges.
+
+**[CN]** Flutter 示例改用 CYLTabBarController `3f57232f`（pull request 849，未合并的分支提交），其 Flutter 宿主会读取路由
+配置文件中的 PlusButton，因此删除了第二次传入、标题与图片字段及两行测试。React Native 仍为 `d4d9f76c`（pull request
+813 上的提交，849 不含它），保留第二次传入。本机未运行：依赖下载未完成。TODO：在模拟器上点按 PlusButton；849 合并后
+改用合并提交。
