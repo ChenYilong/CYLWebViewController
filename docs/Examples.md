@@ -742,3 +742,25 @@ to the merge commit after pull request 849 merges.
 配置文件中的 PlusButton，因此删除了第二次传入、标题与图片字段及两行测试。React Native 仍为 `d4d9f76c`（pull request
 813 上的提交，849 不含它），保留第二次传入。本机未运行：依赖下载未完成。TODO：在模拟器上点按 PlusButton；849 合并后
 改用合并提交。
+
+## Verification of 2026-12-13 afternoon (heads 78da1c6 and 2ea37eb)
+
+**[EN]**
+- CYLSearchViewController: every non-iOS example is now pinned to `e3019a4d`, the merge commit of its pull request 60
+  (`2ea37eb`); it replaces `4b8e0123` in the sections above. Checked on Windows: Flutter `pub get`, `analyze`, `test`
+  (6 of 6) and Mini Program `npm test` (88 of 88). The Android and React Native builds on the new pin are not recorded yet.
+- Flutter at `78da1c6` (Windows): `analyze` clean, tests 6 of 6, debug APK (second try), emulator-5558: one tap on the
+  plus button opens Self-check once, "Self-check: 6 of 6 passed". The library alone wires the button.
+- iOS at `78da1c6` (Mac, simulator): `xcodebuild test` passed (134 test cases, 0 failures) and the demo app built.
+- Tab images: the "titles only" lines in the design sections are records of their date; the images are
+  `Example-Shared/images` (made by `scripts/generate-shared-tab-images.js`).
+- Mini Program: not rendered. WeChat DevTools rejects the project (`APPID_ERROR`) with the owner's AppID and with
+  `touristappid`; the IDE session cannot validate with Tencent and needs a QR login on that machine.
+
+**[CN]**
+- 所有非 iOS 示例的 CYLSearchViewController 改为 `e3019a4d`（其 pull request 60 的合并提交）；Flutter 与小程序测试通过，
+  Android 与 React Native 在新 pin 上的构建尚无记录。
+- Flutter（`78da1c6`）：模拟器上点一次 PlusButton 只打开一次 Self-check（6 of 6），由库完成。
+- iOS（`78da1c6`，Mac 模拟器）：单元测试 134 个通过、0 失败，demo 编译通过。
+- 标签图片：设计章节中的 “titles only” 是当日记录；现在图片位于 `Example-Shared/images`。
+- 小程序：未渲染；开发者工具返回 `APPID_ERROR`，需要在该机器上扫码登录。
