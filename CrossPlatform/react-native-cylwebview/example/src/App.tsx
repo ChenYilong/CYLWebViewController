@@ -31,7 +31,6 @@ import {
 } from './CYLExamplePages';
 import {
   CYL_EXAMPLE_TAB_BAR_ROUTE,
-  cylExamplePlusButtonConfiguration,
   cylExamplePlusButtonPageIdentifier,
   cylExampleTabPageIdentifiers,
 } from './CYLExampleShared';
@@ -98,7 +97,6 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
         <CYLTabBar
           style={styles.tabBar}
           configurationRoute={CYL_EXAMPLE_TAB_BAR_ROUTE}
-          configuration={cylExamplePlusButtonConfiguration}
           badgeValues={cylExampleTabPageIdentifiers.map((identifier) =>
             identifier === 'events' && unreadEvents > 0 ? String(unreadEvents) : ''
           )}

@@ -56,23 +56,6 @@ export const CYL_EXAMPLE_TAB_BAR_ROUTE = 'bundle:Configurations?name=cyl_tabbar_
 export const cylExamplePlusButtonPageIdentifier: string = tabBar.CYLTabBarControllerPlusButton.CYLTabBarItemPageIdentifier;
 
 /**
- * [EN] The plus button of the shared configuration, given to the tab bar a second time as a configuration key, unchanged
- *      (its image is the shared file's `tab_selfcheck`, a drawable the build makes from Example-Shared/images:
- *      android/app/build.gradle). TODO, a gap of CYLTabBarController recorded in docs/Examples.md, to be removed with it:
- *      the Android host view of the React Native package sets the plus button's action only from the configuration it
- *      is given, before the routed file is read (`CYLTabBarHostView.buildIfReady`): a plus button that is only in the
- *      routed file shows, but reports no tap. So the same keys are passed here.
- * [CN] 共用配置中的 PlusButton，以配置键的形式原样再次交给标签栏（图片即共用文件中的 `tab_selfcheck`，
- *      由构建根据 Example-Shared/images 生成的 drawable：见 android/app/build.gradle）。TODO：CYLTabBarController 的一个缺口
- *      （记录在 docs/Examples.md），缺口修复后移除：React Native 包的 Android 宿主视图只根据传入的配置设置 PlusButton 的点击动作，
- *      且早于读取路由文件（`CYLTabBarHostView.buildIfReady`）：只存在于路由文件中的 PlusButton 会显示，但不会上报点击。
- *      因此这里再传一次相同的键。
- */
-export const cylExamplePlusButtonConfiguration = {
-  CYLTabBarControllerPlusButton: tabBar.CYLTabBarControllerPlusButton,
-};
-
-/**
  * [EN] The configuration every tag list of the example starts from: CollectionViewClassifyMenu's default style with its
  *      default Liquid Glass (tags and section board) and nothing else of the look (docs/instructions/examples.md, rule 18:
  *      a wrong look is fixed in the library's core, never here). No selection; a long press shows the subtitle in a callout.
