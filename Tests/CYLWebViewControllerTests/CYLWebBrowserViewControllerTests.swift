@@ -74,6 +74,28 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertTrue(pop.isEnabled, "restored on the way out")
     }
 
+    func testThePlusButtonIsLargerThanTheItemsAndOpensAPage() throws {
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        XCTAssertTrue(browser.tabBar.context?.contains("CYLWeb") ?? false)
+        XCTAssertTrue(browser.tabBar.hasPlusButton())
+        XCTAssertFalse(browser.tabBar.hasPlusChildViewController())
+        let button = try XCTUnwrap(plusButton(in: browser.tabBar))
+        XCTAssertGreaterThan(button.bounds.height, 49, "taller than the bar's items")
+        XCTAssertTrue(type(of: button).tabBarContext().contains("CYLWeb"))
+        let count = browser.webViews.count
+        // [EN] A package test has no application to send the event: call the registered action.
+        // [CN] 包测试没有 application 派发事件：直接调用已注册的 action。
+        let action = try XCTUnwrap(button.actions(forTarget: button, forControlEvent: .touchUpInside)?.first)
+        button.perform(NSSelectorFromString(action))
+        XCTAssertEqual(browser.webViews.count, count + 1)
+    }
+
+    private func plusButton(in view: UIView) -> CYLWebPlusButton? {
+        (view as? CYLWebPlusButton) ?? view.subviews.lazy.compactMap { self.plusButton(in: $0) }.first
+    }
+
     func testSearchBarStyleMovesBackForwardToTheSearchBar() {
         let browser = CYLWebBrowserViewController(navigationStyle: .searchBar)
         browser.loadViewIfNeeded()

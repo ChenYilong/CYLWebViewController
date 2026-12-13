@@ -160,11 +160,17 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         if webViews.isEmpty && !isOpeningPage {
             openPage(nil)
         }
+        let plusButton = navigationStyle == .tabBar ? CYLWebPlusButton.self : CYLWebSearchBarPlusButton.self
+        plusButton.register()
+        tabBar.context = plusButton.tabBarContext()
         reloadItems()
     }
 
     open override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // [EN] Another browser may have taken the shared plus button: lay the bar out again to take it back.
+        // [CN] 共用的 PlusButton 可能被另一个浏览器取走：重新布局以取回。
+        tabBar.setNeedsLayout()
         if navigationStyle == .searchBar {
             showCloseGlyphOnTheBackButton()
         }
@@ -312,12 +318,20 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         } else if item === forwardItem {
             _ = currentWebView?.goForward()
         } else if item === newPageItem {
-            openPage(nil)
+            plusButtonTapped()
         } else if item === pageCountItem {
             showPageList()
         } else {
             customItemHandler?(item)
         }
+    }
+
+    // [EN] The plus button's tap, and the tap of its item where the bar shows no plus button (inside a host's
+    //      CYLTabBarController).
+    // [CN] PlusButton 的点击；当 TabBar 不显示 PlusButton（位于宿主 CYLTabBarController 内）时，也是其按钮的点击。
+    func plusButtonTapped() {
+        addressBar.hideKeyboard()
+        openPage(nil)
     }
 
     private func showPageList() {
