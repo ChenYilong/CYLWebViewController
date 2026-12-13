@@ -28,7 +28,16 @@ class CYLExampleTagListView extends StatefulWidget {
 
 class _CYLExampleTagListViewState extends State<CYLExampleTagListView> {
   final CylTagListController _controller = CylTagListController();
-  late String _applied = jsonEncode(widget.configuration);
+  // [EN] Set in initState: a `late` field with an initializer would first be read in didUpdateWidget, with the new
+  //      configuration, and the first change would never be applied.
+  // [CN] 在 initState 中赋值：带初始值的 `late` 字段会在 didUpdateWidget 中才第一次被读取，此时已是新的配置，第一次变化将永远不会被应用。
+  late String _applied;
+
+  @override
+  void initState() {
+    super.initState();
+    _applied = jsonEncode(widget.configuration);
+  }
 
   @override
   void didUpdateWidget(CYLExampleTagListView oldWidget) {
@@ -80,11 +89,13 @@ PageRoute<T> cylExampleRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(pa
 /// [logsReport]: [EN] whether the page's self-check is written to the log (`adb logcat -s flutter`). [CN] 是否把页面自检结果写入日志。
 /// [onEventDispatched]: [EN] called after the page asked for an event and it was dispatched. [CN] 页面请求事件且事件已派发后调用。
 /// [onReport]: [EN] gets the page's self-check results. [CN] 接收页面的自检结果。
+/// [onContentHeight]: [EN] gets the height (CSS px) the content height page reported. [CN] 接收内容高度页面报告的高度（CSS px）。
 void cylRegisterDemoModule(
   CYLWebViewController controller, {
   bool logsReport = true,
   VoidCallback? onEventDispatched,
   ValueChanged<Map<String, Object?>>? onReport,
+  ValueChanged<Object?>? onContentHeight,
 }) {
   controller.registerModule(CYLJSBridgeModule(name: 'demoDart', methods: {
     'echo': (params) => params,
@@ -93,6 +104,14 @@ void cylRegisterDemoModule(
       await controller.dispatchEvent(name is String ? name : 'demoEvent', {'from': 'native'});
       onEventDispatched?.call();
       return null;
+    },
+    // [EN] The content height case (Example-Shared/web/height.html): the page's height in CSS px, answered with the
+    //      same data so that the page knows it arrived.
+    // [CN] 内容高度用例（Example-Shared/web/height.html）：页面高度（CSS px），原样应答，让页面知道已送达。
+    'contentHeight': (params) {
+      debugPrint('CYLWebViewDemo contentHeight ${params?['height']}');
+      onContentHeight?.call(params?['height']);
+      return params;
     },
     'report': (params) {
       if (logsReport) debugPrint('CYLWebViewDemo report $params');
@@ -109,10 +128,25 @@ void cylRegisterDemoModule(
 /// [CN] Browser 页（docs/Examples.md）：插件的原生容器及其地址栏（CYLSearch 的 `CYLSearchBarView`，因此没有 Dart 输入框）。
 ///      规则 4：点击地址栏不再原地编辑，而是打开二级页面（[CYLExampleAddressPage]）；在那里选择或输入的地址
 ///      由核心自身的“前往”逻辑在此加载（`submitAddress`）。
+///
+/// [EN] From master (docs/Examples.md, "Merge of master into feat/cross-platform"): the web view comes from the core's
+///      pool (`useWebViewPool`); [page] is the first page and [usesPrerenderedPage] shows the web view
+///      `CYLWebViewPreloader.prerender` holds for it (lib/main.dart); the height a page reports with `demo.contentHeight`
+///      (Example-Shared/web/height.html) is shown as a tag under the page until the next page starts.
+/// [CN] 来自 master（见 docs/Examples.md「Merge of master into feat/cross-platform」）：WebView 取自核心的复用池（`useWebViewPool`）；
+///      [page] 是第一个页面，[usesPrerenderedPage] 为 true 时直接显示 `CYLWebViewPreloader.prerender` 为它保存的 WebView
+///      （lib/main.dart）；页面通过 `demo.contentHeight` 报告的高度（Example-Shared/web/height.html）以标签形式显示在页面下方，
+///      直到下一个页面开始加载。
 class CYLExampleBrowserPage extends StatefulWidget {
-  const CYLExampleBrowserPage({super.key, required this.popularAddresses});
+  const CYLExampleBrowserPage({super.key, required this.popularAddresses, this.page = cylExamplePage, this.usesPrerenderedPage = false});
 
   final List<String> popularAddresses;
+
+  /// [EN] The first page of the tab. [CN] 该 Tab 的第一个页面。
+  final String page;
+
+  /// [EN] Whether [page] was prerendered before the app started (`CYLWebView.usePrerenderedPage`). [CN] [page] 是否已在 App 启动前预渲染（`CYLWebView.usePrerenderedPage`）。
+  final bool usesPrerenderedPage;
 
   @override
   State<CYLExampleBrowserPage> createState() => _CYLExampleBrowserPageState();
@@ -120,76 +154,94 @@ class CYLExampleBrowserPage extends StatefulWidget {
 
 class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
   final CYLWebViewController _controller = CYLWebViewController();
+  Object? _contentHeight;
+
+  void _setContentHeight(Object? height) {
+    if (mounted && height != _contentHeight) setState(() => _contentHeight = height);
+  }
 
   @override
   void initState() {
     super.initState();
-    cylRegisterDemoModule(_controller);
+    cylRegisterDemoModule(_controller, onContentHeight: _setContentHeight);
     // [EN] What the native container reports; in the log (`adb logcat -s flutter`). [CN] 原生容器报告的内容；写入日志（`adb logcat -s flutter`）。
     _controller.onBridgeReady = () => debugPrint('CYLWebViewDemo bridge ready');
     _controller.onAddressChanged = (address) => debugPrint('CYLWebViewDemo address $address');
     _controller.onLoadStateChanged = (state) {
       if (state.phase == CYLWebViewLoadPhase.progress) return;
       debugPrint('CYLWebViewDemo load ${state.phase.name} ${state.url} ${state.description ?? ''}');
+      // [EN] A new page: the height of the page before it goes away. [CN] 新页面：上一个页面的高度不再显示。
+      if (state.phase == CYLWebViewLoadPhase.started) _setContentHeight(null);
     };
     _controller.onAddressBarTap = _openAddressPage;
-    _controller.loadUrl(cylExamplePage);
+    _controller.loadUrl(widget.page);
   }
 
   Future<void> _openAddressPage() async {
     final address = await Navigator.of(context).push<String>(
-        cylExampleRoute<String>((_) => CYLExampleAddressPage(popularAddresses: widget.popularAddresses)));
+        cylExampleRoute<String>((_) => CYLExampleAddressPage(popularAddresses: widget.popularAddresses, address: _controller.address)));
     if (address != null && address.isNotEmpty) await _controller.submitAddress(address);
   }
 
   @override
-  Widget build(BuildContext context) =>
-      CYLWebView(controller: _controller, addressBarPlaceholder: 'Enter an address', addressBarOpensPage: true);
+  Widget build(BuildContext context) => Column(children: [
+        Expanded(
+          child: CYLWebView(
+            controller: _controller,
+            addressBarPlaceholder: 'Enter an address',
+            addressBarOpensPage: true,
+            useWebViewPool: true,
+            usePrerenderedPage: widget.usesPrerenderedPage,
+          ),
+        ),
+        if (_contentHeight case final height?)
+          CYLExampleTagListView(
+            sizesToContent: true,
+            configuration: cylExampleTagList([
+              CYLExampleTagSection('Reported by the page', [
+                CYLExampleTag('content height $height px', subtitle: 'demo.contentHeight: document.documentElement.scrollHeight in CSS px'),
+              ]),
+            ]),
+          ),
+      ]);
 }
 
 /// [EN] The second-level page of the Browser tab (rule 4): CYLSearchViewController's own search page ([CYLSearchView]),
-///      pushed as a full screen route. Its history is the library's suggestion cache (a database, kept between
-///      launches), which records every submitted text. While the field is empty the page shows this example's launch
-///      view: one CollectionViewClassifyMenu tag list (rules 16 and 18) with the sections Recent (the cache, newest
-///      first) and Popular (the shared file). A tap on a tag submits it through the page, so it is recorded like a typed
-///      address; the keyboard's search key submits what was typed; the back arrow and system Back close the page and load nothing. While the
-///      person types, the library lists the matching recent and popular addresses itself.
-///      Limits of the libraries, recorded in docs/Examples.md and not worked around:
-///      - `CYLSearchView` of CYLSearch's Flutter package has no URL field input (Android `searchBarView.applyURLFieldInput()`)
-///        and no keyboard, return key, capitalisation or correction parameter for its bar: the field is a plain search field;
-///      - `CylTagListView` of CollectionViewClassifyMenu's Flutter package has no clear button for a section (Android
-///        `menuShowsClearButtonForSection`, `clearButtonHandler`): Recent cannot be cleared from this page;
-///      - the launch view is hidden while the field has text, so the page opens with an empty field, and the cache
-///        records the text as typed, before the scheme is completed (both as on Android).
+///      pushed as a full screen route. Its field is the URL field (`urlFieldInput`); its history is the library's
+///      suggestion cache (a database, kept between launches), which records every submitted text as the completed
+///      address. The page is the library's built-in launch view with two sections
+///      (`showsHistoryAndSuggestionsLaunchView`): the history, newest first, with the list's clear button, under the
+///      library's own title, and Popular (the shared file), one tag list with the library's default look (rules 16 and
+///      18: nothing of the look is set here). It opens with [address] in the field, selected, over the two sections
+///      (`showsLaunchViewUntilTextChanges`). A tap on a tag submits it through the page, so it is recorded like a typed
+///      address; Go submits what was typed; Cancel, the back arrow and system Back close the page and load nothing.
+///      While the person types, the library lists the matching recent and popular addresses itself.
+///      TODO (CYLSearchViewController, Flutter package, docs/Examples.md): [CYLSearchView] has no name for the title of
+///      the history section (Android `suggestionCacheTitleLabel`), so it is the library's "Recent searches", not
+///      "Recent" as in the Android example.
 /// [CN] Browser 页的二级页面（规则 4）：CYLSearchViewController 自带的搜索页（[CYLSearchView]），以全屏路由推入。
-///      历史记录使用库的建议缓存（数据库，重启后仍在），每次提交的文本都会被记录。输入框为空时，页面显示本示例的 launch view：
-///      一个 CollectionViewClassifyMenu 标签列表（规则 16 与 18），含 Recent（缓存，最新在前）与 Popular（共用文件）两个分组。
-///      点击标签会通过该页面提交，因此与输入的地址一样被记录；键盘的搜索键提交输入的内容；返回箭头与系统返回键关闭页面且不加载任何内容。
+///      其输入框为 URL 输入框（`urlFieldInput`）；历史记录使用库的建议缓存（数据库，重启后仍在），每次提交的文本都以补全后的地址记录。
+///      页面内容是库自带的两分组 launch view（`showsHistoryAndSuggestionsLaunchView`）：历史记录（最新在前，带列表自带的清除按钮，
+///      标题为库的默认值）与 Popular（共用文件），同一个标签列表，外观为库的默认值（规则 16 与 18：这里不设置任何外观）。
+///      打开时输入框内是 [address] 并被选中，两个分组同时显示（`showsLaunchViewUntilTextChanges`）。点击标签会通过该页面提交，
+///      因此与输入的地址一样被记录；“前往”提交输入的内容；取消、返回箭头与系统返回键关闭页面且不加载任何内容。
 ///      输入过程中，匹配的最近与热门地址由库自行列出。
-///      各库的限制（记录于 docs/Examples.md，未在示例中绕过）：
-///      - CYLSearch 的 Flutter 包中 `CYLSearchView` 没有 URL 输入设置（Android 为 `searchBarView.applyURLFieldInput()`），
-///        也没有针对其输入框的键盘、回车键、大写或纠错参数：输入框是普通搜索框；
-///      - CollectionViewClassifyMenu 的 Flutter 包中 `CylTagListView` 没有分组清除按钮（Android 为
-///        `menuShowsClearButtonForSection`、`clearButtonHandler`）：无法在本页清除 Recent；
-///      - 输入框有文字时 launch view 会隐藏，因此页面打开时输入框为空；缓存记录的是补全协议之前的原文（两者均与 Android 相同）。
+///      TODO（CYLSearchViewController 的 Flutter 包，见 docs/Examples.md）：[CYLSearchView] 没有设置历史分组标题的名称
+///      （Android 为 `suggestionCacheTitleLabel`），因此标题是库的 “Recent searches”，而不是 Android 示例中的 “Recent”。
 class CYLExampleAddressPage extends StatefulWidget {
-  const CYLExampleAddressPage({super.key, required this.popularAddresses});
+  const CYLExampleAddressPage({super.key, required this.popularAddresses, this.address});
 
   final List<String> popularAddresses;
+
+  /// [EN] The address the Browser tab's field shows. [CN] Browser 页地址栏当前显示的地址。
+  final String? address;
 
   @override
   State<CYLExampleAddressPage> createState() => _CYLExampleAddressPageState();
 }
 
 class _CYLExampleAddressPageState extends State<CYLExampleAddressPage> {
-  final CYLSearchViewWidgetController _controller = CYLSearchViewWidgetController();
   bool _closed = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   // [EN] The route is popped once: with the submitted text, or with nothing. [CN] 路由只弹出一次：带上提交的文本，或不带任何内容。
   void _close([String? address]) {
@@ -202,22 +254,19 @@ class _CYLExampleAddressPageState extends State<CYLExampleAddressPage> {
   Widget build(BuildContext context) => ColoredBox(
         color: cylExamplePageColor(context),
         child: CYLSearchView(
-          controller: _controller,
+          query: widget.address,
           placeholder: 'Enter an address',
+          urlFieldInput: true,
           suggestionCacheName: 'CYLWebViewExampleAddresses',
           suggestions: widget.popularAddresses,
           submitsOnSuggestionSelection: true,
+          // [EN] The title of the second section (text, not look). [CN] 第二个分组的标题（文字内容，不是外观）。
+          suggestionsSectionTitle: 'Popular',
+          showsHistoryAndSuggestionsLaunchView: true,
+          showsLaunchViewUntilTextChanges: true,
           // [EN] The page records the text; the Browser tab loads it. [CN] 页面记录该文本；由 Browser 页加载。
           onSubmitted: (text) => _close(text.trim()),
           onClose: _close,
-          launchViewBuilder: (context, history) {
-            final sections = cylAddressSections(history, widget.popularAddresses);
-            final shown = cylShownSections(sections);
-            return CYLExampleTagListView(
-              configuration: cylExampleTagList(sections),
-              onTap: (tap) => _controller.setQuery(shown[tap.section].tags[tap.item].title, submit: true),
-            );
-          },
         ),
       );
 }
@@ -246,8 +295,9 @@ void cylOpenDemo(BuildContext context, CYLExampleTag tag) {
 
 /// [EN] One demo of the catalog, pushed from the Demos and About tabs: the plugin's container with the demo module. Its
 ///      address field edits in place. The shared page does not read `location.hash`, so it runs every check (docs/Examples.md).
+///      Its web view comes from the core's pool and goes back to it when the page is closed (`useWebViewPool`).
 /// [CN] 示例目录中的单个示例，从 Demos 页与 About 页打开：插件的容器加上演示模块。其地址栏原地编辑。
-///      共用页面不读取 `location.hash`，因此会执行全部检查（见 docs/Examples.md）。
+///      共用页面不读取 `location.hash`，因此会执行全部检查（见 docs/Examples.md）。其 WebView 取自核心的复用池，页面关闭时归还（`useWebViewPool`）。
 class CYLExampleDemoPage extends StatefulWidget {
   const CYLExampleDemoPage({super.key, required this.url});
 
@@ -269,7 +319,7 @@ class _CYLExampleDemoPageState extends State<CYLExampleDemoPage> {
 
   @override
   Widget build(BuildContext context) =>
-      ColoredBox(color: cylExamplePageColor(context), child: SafeArea(child: CYLWebView(controller: _controller)));
+      ColoredBox(color: cylExamplePageColor(context), child: SafeArea(child: CYLWebView(controller: _controller, useWebViewPool: true)));
 }
 
 /// [EN] The Events tab: a tag dispatches `demoEvent` from native (`controller.dispatchEvent`), the shared page below

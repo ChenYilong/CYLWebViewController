@@ -127,14 +127,6 @@ List<String> cylPopularAddresses(Map<String, Object?> json) => [
         address.contains('://') ? address : '$cylExampleSharedRoot$address',
     ];
 
-/// [EN] The two sections of the second-level page of the Browser tab (rule 4): Recent (the history of CYLSearch's
-///      search page, newest first) and Popular (the shared file).
-/// [CN] Browser 页二级页面的两个分组（规则 4）：Recent（CYLSearch 搜索页的历史，最新在前）与 Popular（共用文件）。
-List<CYLExampleTagSection> cylAddressSections(List<String> recent, List<String> popular) => [
-      CYLExampleTagSection('Recent', [for (final address in recent) CYLExampleTag(address)]),
-      CYLExampleTagSection('Popular', [for (final address in popular) CYLExampleTag(address)]),
-    ];
-
 /// [EN] The sections of the About tab. With an empty [query]: About ([about]) and Catalog (every title of the shared
 ///      catalog). While the person types: only the catalog titles that contain the text, any case; the About tags are
 ///      not searched (reading of "a search over the catalog titles", as in the Android example).

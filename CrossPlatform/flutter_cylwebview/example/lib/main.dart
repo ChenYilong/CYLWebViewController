@@ -1,4 +1,5 @@
 import 'package:cyl_tab_bar_controller/cyl_tab_bar_controller.dart';
+import 'package:cyl_web_view_controller/cyl_web_view_controller.dart' show CYLWebViewPreloader;
 // [EN] Only for the theme CYLSearch's widgets read; newer Flutter versions mark this library as deprecated. [CN] 仅用于 CYLSearch 组件读取的主题；较新的 Flutter 版本将此库标为弃用。
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' show Theme, ThemeData;
@@ -8,7 +9,31 @@ import 'package:flutter/widgets.dart';
 import 'cyl_example_data.dart';
 import 'cyl_example_pages.dart';
 
-void main() => runApp(const CYLExampleApp());
+/// [EN] Two optional cases, chosen when the app is built (default: the shared demo page, no prerender); both act on the
+///      Browser tab: `--dart-define=CYL_DEMO_PAGE=<address>` makes that page its first page (the content height case is
+///      `file:///android_asset/web/height.html`, or the same file from a local server), and
+///      `--dart-define=CYL_DEMO_PRERENDER=true` loads it off screen before the first frame.
+/// [CN] 两个可选用例，在构建 App 时选择（默认：共用演示页面，不预渲染），均作用于 Browser 页：`--dart-define=CYL_DEMO_PAGE=<地址>` 把该页面作为其第一个页面
+///      （内容高度用例为 `file:///android_asset/web/height.html`，或由本地服务器提供的同一文件）；
+///      `--dart-define=CYL_DEMO_PRERENDER=true` 在第一帧之前离屏加载它。
+const String cylDemoPage = String.fromEnvironment('CYL_DEMO_PAGE', defaultValue: cylExamplePage);
+const bool cylDemoPrerender = bool.fromEnvironment('CYL_DEMO_PRERENDER');
+
+Future<void> main() async {
+  if (cylDemoPrerender) {
+    WidgetsFlutterBinding.ensureInitialized();
+    final started = await CYLWebViewPreloader.prerender(cylDemoPage);
+    // [EN] The web view screen opens when the hidden page has finished (at most 10 seconds later).
+    // [CN] 隐藏页面加载完成后（最多等 10 秒）才打开 WebView 页面。
+    var finished = false;
+    for (var i = 0; i < 100 && !finished; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      finished = await CYLWebViewPreloader.hasFinishedPrerendering(cylDemoPage);
+    }
+    debugPrint('CYLWebViewDemo prerender started=$started finished=$finished $cylDemoPage');
+  }
+  runApp(const CYLExampleApp());
+}
 
 /// [EN] The demo (docs/Examples.md; docs/instructions/examples.md, rules 1 to 4): CYLTabBarController's tab bar made
 ///      from Example-Shared/Configurations/cyl_tabbar_configuration.json (the tabs Browser, Demos, Events, About and the
@@ -98,7 +123,7 @@ class _CYLExampleRootState extends State<CYLExampleRoot> {
 
   // [EN] The page of a page identifier (the Android example's CYLTabBarPageRegistry). [CN] 页面标识对应的页面（即 Android 示例中的 CYLTabBarPageRegistry）。
   Widget _page(String identifier, CYLExampleCatalog catalog) => switch (identifier) {
-        'browser' => CYLExampleBrowserPage(popularAddresses: _popular),
+        'browser' => CYLExampleBrowserPage(popularAddresses: _popular, page: cylDemoPage, usesPrerenderedPage: cylDemoPrerender),
         'demos' => CYLExampleDemosPage(catalog: catalog),
         'events' => CYLExampleEventsPage(
             isShown: _selected == 'events',

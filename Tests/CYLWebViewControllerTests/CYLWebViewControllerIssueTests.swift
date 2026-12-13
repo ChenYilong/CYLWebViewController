@@ -200,6 +200,10 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
     // MARK: - Issue #78: reused web view goes back to a blank page
 
     func testIssue78ReusedWebViewHasNoPlaceholderInBackList() {
+        // [EN] The back list can only be emptied with WebKit's private API, which is behind a switch (off by default).
+        // [CN] 返回列表只能用 WebKit 的私有 API 清空，该 API 受开关控制（默认关闭）。
+        WKWebView.cylAllowsPrivateWebKitAPI = true
+        defer { WKWebView.cylAllowsPrivateWebKitAPI = false }
         let webView = makeWebView()
         loadHTML("<html><body>placeholder</body></html>", baseURL: "https://example.com/blank", in: webView, waiter: waiter)
         webView.componentViewWillLeavePool()
@@ -226,7 +230,7 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         loadHTML(html, baseURL: "https://example.com/", in: webView, waiter: waiter)
         // [EN] Only the JS switch: the native scheme registration is process-wide and is not needed here.
         // [CN] 只打开 JS 开关：原生的 scheme 注册是进程级的，这里不需要。
-        evaluate("window.CYLJSBridgeConfig.enableAjaxHook(true); document.getElementById('getButton').click(); document.getElementById('postButton').click(); 1", in: webView)
+        evaluate("window.CYLJSBridgeConfig.enableAjaxHook(true, 1); document.getElementById('getButton').click(); document.getElementById('postButton').click(); 1", in: webView)
         let seen = evaluate("window.cylSeen", in: webView) as? [String: Any]
         XCTAssertEqual(seen?["post"] as? Bool, true, "the POST form is taken over by the hook")
         XCTAssertEqual(seen?["get"] as? Bool, false, "a GET form has no body and is left to the browser")

@@ -28,6 +28,29 @@ public class CYLWebViewCookieManager: NSObject {
         }
     }
 
+    /// [EN] Saves the `Set-Cookie` headers of `response` in `HTTPCookieStorage.shared`, and returns the cookies.
+    ///      URLSession saves them too, but later: the next request could miss them.
+    /// [CN] 把 `response` 的 `Set-Cookie` 保存到 `HTTPCookieStorage.shared`，并返回这些 cookie。
+    ///      URLSession 也会保存，但时机更晚：下一个请求可能拿不到。
+    @discardableResult
+    @objc(storeCookiesOfResponse:)
+    public class func storeCookies(of response: HTTPURLResponse) -> [HTTPCookie] {
+        guard let url = response.url else {
+            return []
+        }
+        var headerFields = [String: String]()
+        for (key, value) in response.allHeaderFields {
+            if let key = key as? String, let value = value as? String {
+                headerFields[key] = value
+            }
+        }
+        let cookies = HTTPCookie.cookies(withResponseHeaderFields: headerFields, for: url)
+        for cookie in cookies {
+            HTTPCookieStorage.shared.setCookie(cookie)
+        }
+        return cookies
+    }
+
     /// [EN] Syncs only the HttpOnly cookies of a request.
     /// [CN] 仅用于用于同步请求的 htp only cookie
     @objc(onlySyncRequestHttpOnlyCookie:)
@@ -132,7 +155,11 @@ public class CYLWebViewCookieManager: NSObject {
             completion?()
             return
         }
-        // [EN] The completions of `setCookie` are not ordered, so a group calls `completion` after all of them.
+        // [EN] The completions of `setCookie` are not ordered, so a group calls `completion` after all of them. WebKit
+        //      does not always call them (seen when the web view has no web content process yet, and reported for
+        //      iOS 11+ in the notes): `completion` then runs after `cookieCopyTimeout`, once.
+        // [CN] （补充）WebKit 并不总会回调（WebView 尚无 WebContent 进程时可见，笔记中也提到 iOS 11+ 的这一现象）：
+        //      此时 `completion` 在 `cookieCopyTimeout` 之后执行，且只执行一次。
         // [CN] `setCookie` 的回调没有固定顺序，因此用 group 在全部完成后再调用 `completion`。
         let group = DispatchGroup()
         for cookie in cookies {
@@ -141,9 +168,30 @@ public class CYLWebViewCookieManager: NSObject {
                 group.leave()
             }
         }
-        group.notify(queue: .main) {
-            completion?()
+        cylNotifyOnce(group, timeout: cookieCopyTimeout, completion: completion)
+    }
+
+    /// [EN] How long a copy between the two cookie stores waits for WebKit before its completion is called anyway, in
+    /// [EN] seconds. Default 5.
+    /// [CN] 两个 cookie 存储之间的复制等待 WebKit 的最长时间（秒），超时后仍会调用 completion。默认 5。
+    @objc public static var cookieCopyTimeout: TimeInterval = 5
+
+    /// [EN] Calls `completion` on the main queue when the group is done or after `timeout`, whichever is first; once.
+    /// [CN] 在 group 完成或 `timeout` 到达时（以先到者为准）在主队列调用 `completion`；只调用一次。
+    static func cylNotifyOnce(_ group: DispatchGroup, timeout: TimeInterval, completion: (() -> Void)?) {
+        guard let completion = completion else {
+            return
         }
+        var called = false
+        let call = {
+            // [EN] Both paths run on the main queue, so the flag needs no lock. [CN] 两条路径都在主队列执行，标志无需加锁。
+            if !called {
+                called = true
+                completion()
+            }
+        }
+        group.notify(queue: .main, execute: call)
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: call)
     }
 
     /// [EN] When true, copying the web view's cookies to NSHTTPCookieStorage also removes the cookies of the page's URL
@@ -159,7 +207,13 @@ public class CYLWebViewCookieManager: NSObject {
     public class func copyWKHTTPCookieStoreToNSHTTPCookieStorage(forWebViewOniOS11 webView: WKWebView, withCompletion completion: (() -> Void)?) {
         let cookieStroe = webView.configuration.websiteDataStore.httpCookieStore
         let pageURL = webView.url
+        // [EN] `getAllCookies` does not always answer (see `cookieCopyTimeout`); the completion runs once either way.
+        // [CN] `getAllCookies` 并不总会应答（见 `cookieCopyTimeout`）；无论如何 completion 都只执行一次。
+        let group = DispatchGroup()
+        group.enter()
+        cylNotifyOnce(group, timeout: cookieCopyTimeout, completion: completion)
         cookieStroe.getAllCookies { cookies in
+            defer { group.leave() }
             if CYLWebViewCookieManager.removesCookiesMissingInWebView, let pageURL = pageURL {
                 let storage = HTTPCookieStorage.shared
                 // [EN] The two stores may disagree on a leading dot of the domain.
@@ -187,16 +241,11 @@ public class CYLWebViewCookieManager: NSObject {
                     }
                 }
             }
-            if cookies.isEmpty {
-                completion?()
-                return
-            }
-            for cookie in cookies {
+            // [EN] The cookies of the hosts on the cookie black list stay in the web view.
+            // [CN] cookie 黑名单中主机的 cookie 留在 WebView 中。
+            let excluded = CYLJSBridgeConfig.cookieHookExcludedPageRules
+            for cookie in cookies where excluded.isEmpty || !CYLJSBridgeOriginRules.hostMatches(excluded, host: cookie.domain) {
                 HTTPCookieStorage.shared.setCookie(cookie)
-                if cookies.last == cookie {
-                    completion?()
-                    return
-                }
             }
         }
     }

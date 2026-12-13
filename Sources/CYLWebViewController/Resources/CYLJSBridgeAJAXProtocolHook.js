@@ -1240,9 +1240,69 @@
           }
           // 同步请求
           // 发送 body 请求到 native
-          window.CYLJSBridge.syncCall(_CYLJSBridgeXHR.moduleName, 'cacheAJAXBody', request);
+          // [EN] First through a second synchronous request (see `cacheBodyWithSyncRequest`); `prompt` only when that
+          // [EN] is not possible.
+          // [CN] 优先通过第二个同步请求（见 `cacheBodyWithSyncRequest`）；不可行时才用 `prompt`。
+          if (!_CYLJSBridgeXHR.cacheBodyWithSyncRequest(request)) {
+              window.CYLJSBridge.syncCall(_CYLJSBridgeXHR.moduleName, 'cacheAJAXBody', request);
+          }
           // 发送完成后继续请求原始 send 方法
           cacheCallback.callback();
+      };
+      // [EN] The native `open` and `send`, kept by `setupHook`. [CN] 原生的 `open` 与 `send`，由 `setupHook` 保存。
+      _CYLJSBridgeXHR.originOpen = null;
+      _CYLJSBridgeXHR.originSend = null;
+      // [EN] The two strings below are also in CYLJSBridgeAjaxURLProtocol.swift: change both sides together.
+      // [CN] 下面两个字符串在 CYLJSBridgeAjaxURLProtocol.swift 中也有：两端必须同时修改。
+      _CYLJSBridgeXHR.bodyCachePath = "/CYLJSBridgeBodyCache";
+      _CYLJSBridgeXHR.bodyCacheHeader = "CYLJSBridge-Body";
+      _CYLJSBridgeXHR.bodyCacheAnswer = "CYLJSBridgeBodyCached";
+      // [EN] Longer bodies (after encoding) go through `prompt`. [CN] 更长的 body（编码后）走 `prompt`。
+      _CYLJSBridgeXHR.maximumSyncBodyHeaderLength = 512 * 1024;
+      // [EN] A longer body is handed over in several carrier requests, at most this many (64 x 512 KB).
+      // [CN] 更长的 body 分多个载体请求传递，最多这么多个（64 x 512 KB）。
+      _CYLJSBridgeXHR.bodyCachePartHeader = "CYLJSBridge-Body-Part";
+      _CYLJSBridgeXHR.maximumSyncBodyParts = 64;
+      /**
+       * [EN] Hands the body of a synchronous request to native code in a header of a second synchronous request, which
+       * [EN] URLProtocol answers itself (it never reaches a server). FIX: a body sent through `window.prompt` made WebKit
+       * [EN] hold back the events of every XMLHttpRequest that existed during the prompt, so `onreadystatechange` of the
+       * [EN] page's synchronous request ran after the code that follows `send` (order 2, 3, 1 instead of 1, 2, 3).
+       * [EN] Returns false when it could not be done; the caller then uses `prompt`.
+       * [CN] 把同步请求的 body 放在第二个同步请求的请求头里交给原生，该请求由 URLProtocol 直接应答（不会到达服务器）。
+       * [CN] FIX：通过 `window.prompt` 传 body 时，WebKit 会推迟 prompt 期间已存在的所有 XMLHttpRequest 的事件，导致页面同步请求的
+       * [CN] `onreadystatechange` 在 `send` 之后的代码之后才执行（顺序为 2、3、1，而不是 1、2、3）。
+       * [CN] 无法完成时返回 false，调用方改用 `prompt`。
+       */
+      _CYLJSBridgeXHR.cacheBodyWithSyncRequest = function (request) {
+          try {
+              if (!_CYLJSBridgeXHR.originOpen || !_CYLJSBridgeXHR.originSend || !/^https?:$/.test(document.location.protocol)) {
+                  return false;
+              }
+              var payload = encodeURIComponent(JSON.stringify(request));
+              var size = _CYLJSBridgeXHR.maximumSyncBodyHeaderLength;
+              var count = Math.ceil(payload.length / size) || 1;
+              if (count > _CYLJSBridgeXHR.maximumSyncBodyParts) {
+                  return false;
+              }
+              var url = document.location.protocol + "//" + document.location.host + _CYLJSBridgeXHR.bodyCachePath;
+              for (var index = 0; index < count; index++) {
+                  var carrier = new XMLHttpRequest();
+                  _CYLJSBridgeXHR.originOpen.call(carrier, "GET", url, false);
+                  carrier.setRequestHeader(_CYLJSBridgeXHR.bodyCacheHeader, payload.substr(index * size, size));
+                  if (count > 1) {
+                      carrier.setRequestHeader(_CYLJSBridgeXHR.bodyCachePartHeader, request.requestId + ":" + index + ":" + count);
+                  }
+                  _CYLJSBridgeXHR.originSend.call(carrier);
+                  if (!(carrier.status === 200 && carrier.responseText === _CYLJSBridgeXHR.bodyCacheAnswer)) {
+                      return false;
+                  }
+              }
+              return true;
+          }
+          catch (e) {
+              return false;
+          }
       };
       /**
        * 安装 AJAX Proxy
@@ -1252,6 +1312,7 @@
            * 只 hook open/send 方法
            */
           var originOpen = XMLHttpRequest.prototype.open;
+          _CYLJSBridgeXHR.originOpen = originOpen;
           XMLHttpRequest.prototype.open = function (method, url, async, username, password) {
               var args = [].slice.call(arguments);
               var xhr = this;
@@ -1272,6 +1333,7 @@
               originOpen.apply(xhr, args);
           };
           var originSend = XMLHttpRequest.prototype.send;
+          _CYLJSBridgeXHR.originSend = originSend;
           XMLHttpRequest.prototype.send = function (body) {
               var args = [].slice.call(arguments);
               var xhr = this;
@@ -1522,7 +1584,18 @@
           /**
            * 开启 ajax hook
            */
-          CYLJSBridgeConfig.enableAjaxHook = function (enable) {
+          CYLJSBridgeConfig.enableAjaxHook = function (enable, fromNative) {
+              // [EN] A call made by the page (one argument) goes to the app first: the app stops or restarts the
+              // [EN] interception of this web view and then calls back with the second argument set. Until then the page
+              // [EN] keeps its hook, so a request sent in between keeps its body. (Before, the flag changed in the page only,
+              // [EN] the app went on intercepting, and every POST after it lost its body.)
+              // [CN] 页面自己的调用（一个参数）先发给 App：App 停止或恢复对本 WebView 的拦截，然后带着第二个参数回调。
+              // [CN] 在此之前页面保持 hook，期间发出的请求仍保留 body。（此前只有页面内的标志改变，App 继续拦截，
+              // [CN] 之后的每个 POST 都丢失 body。）
+              if (!fromNative) {
+                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'setAjaxHookEnabled', { enable: enable ? 1 : 0 });
+                  return;
+              }
               if (enable) {
                   CYLJSBridgeConfig.ajaxHook = true;
                   enableFetchHook(true);

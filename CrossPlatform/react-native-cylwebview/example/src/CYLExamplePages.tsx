@@ -38,18 +38,24 @@ import {
 
 /**
  * [EN] The "demo" module the shared page (Example-Shared/web/index.html) checks itself against, for one web view. echo,
- *      sendEvent and report are JavaScript methods; deviceInfo is native (android/.../MainApplication.kt), because the page
+ *      sendEvent, report and contentHeight (the content height page, Example-Shared/web/height.html) are JavaScript methods; deviceInfo is native (android/.../MainApplication.kt), because the page
  *      calls it with syncCall and only a native method can answer a sync call.
- * [CN] 共用页面（Example-Shared/web/index.html）自检所用的 "demo" 模块，对应一个 WebView。echo、sendEvent、report 是 JavaScript 方法；
+ * [CN] 共用页面（Example-Shared/web/index.html）自检所用的 "demo" 模块，对应一个 WebView。echo、sendEvent、report 与 contentHeight（内容高度页面 Example-Shared/web/height.html）是 JavaScript 方法；
  *      deviceInfo 是原生方法（android/.../MainApplication.kt），因为页面用 syncCall 调用它，而只有原生方法才能应答同步调用。
  *
  * @param options.logsReport [EN] Whether the self-check is written to the log (`adb logcat -s ReactNativeJS`). Default true. [CN] 是否把自检结果写入日志。默认 true。
  * @param options.onReport [EN] Gets the page's self-check results. [CN] 接收页面的自检结果。
  * @param options.onEventDispatched [EN] Called after the page asked for an event and it was dispatched. [CN] 页面请求事件且事件已派发后调用。
+ * @param options.onContentHeight [EN] Gets the height (CSS px) the content height page reported. [CN] 接收内容高度页面报告的高度（CSS px）。
  */
 function useCYLDemoModule(
   webView: RefObject<CYLWebViewHandle | null>,
-  options: { logsReport?: boolean; onReport?: (report: CYLJSBridgeData) => void; onEventDispatched?: () => void } = {}
+  options: {
+    logsReport?: boolean;
+    onReport?: (report: CYLJSBridgeData) => void;
+    onEventDispatched?: () => void;
+    onContentHeight?: (height: unknown) => void;
+  } = {}
 ): CYLJSBridgeModuleRegister {
   const current = useRef(options);
   current.current = options;
@@ -61,6 +67,14 @@ function useCYLDemoModule(
         const name = typeof params?.name === 'string' ? params.name : 'demoEvent';
         webView.current?.dispatchEvent(name, { from: 'native' });
         current.current.onEventDispatched?.();
+      },
+      // [EN] The content height case (Example-Shared/web/height.html): the page's height in CSS px, answered with the
+      //      same data so that the page knows it arrived.
+      // [CN] 内容高度用例（Example-Shared/web/height.html）：页面高度（CSS px），原样应答，让页面知道已送达。
+      contentHeight: (params, responseCallback) => {
+        console.log('CYLWebViewDemo contentHeight ' + params?.height);
+        current.current.onContentHeight?.(params?.height);
+        responseCallback?.(params);
       },
       report: (params) => {
         if (current.current.logsReport !== false) {
@@ -81,103 +95,124 @@ function useCYLDemoModule(
  *      or typed there is loaded here with `loadAddress`, the core's own Go handling.
  * [CN] Browser 页：核心的容器及其原生地址栏。规则 4：点击地址栏不原地编辑（`addressBarEditable={false}`），而是打开二级页面
  *      （[CYLExampleAddressPage]）；在那里选择或输入的地址通过 `loadAddress`（核心自身的“前往”逻辑）在此加载。
+ *
+ * [EN] From master (docs/Examples.md, "Merge of master into feat/cross-platform"): `page` is the first page when it is not
+ *      the shared demo page (the intent extra `cylDemoPage`; with `cylDemoPrerender` the host loaded it off screen and this
+ *      view shows that web view); the height a page reports with `demo.contentHeight` (Example-Shared/web/height.html) is
+ *      shown as a tag under the page until the next page starts.
+ * [CN] 来自 master（见 docs/Examples.md「Merge of master into feat/cross-platform」）：`page` 是第一个页面（不是共用演示页面时；
+ *      来自 intent extra `cylDemoPage`；带 `cylDemoPrerender` 时宿主已离屏加载它，本视图直接显示那个 WebView）；页面通过
+ *      `demo.contentHeight` 报告的高度（Example-Shared/web/height.html）以标签形式显示在页面下方，直到下一个页面开始加载。
  */
 export function CYLExampleBrowserPage({
   webView,
+  page,
   onAddressBarPress,
+  onAddressChange,
 }: {
   webView: RefObject<CYLWebViewHandle | null>;
+  page?: string;
   onAddressBarPress: () => void;
+  onAddressChange: (address: string | null) => void;
 }) {
-  const moduleRegister = useCYLDemoModule(webView);
+  const [contentHeight, setContentHeight] = useState<unknown>(null);
+  const [contentHeightListHeight, setContentHeightListHeight] = useState(1);
+  const moduleRegister = useCYLDemoModule(webView, { onContentHeight: setContentHeight });
   return (
-    <CYLWebView
-      ref={webView}
-      style={styles.fill}
-      url={CYL_EXAMPLE_PAGE}
-      moduleRegister={moduleRegister}
-      addressBarEditable={false}
-      onAddressBarPress={onAddressBarPress}
-      onBridgeReady={() => console.log('CYLWebViewDemo bridge ready')}
-      // [EN] What the native container reports; in the log. [CN] 原生容器报告的内容；写入日志。
-      onAddressChange={(address) => console.log('CYLWebViewDemo address ' + address)}
-      onLoadStateChange={(state) => {
-        if (state.state !== 'progress') {
-          console.log('CYLWebViewDemo load ' + state.state + ' ' + state.url + ' ' + (state.description ?? ''));
-        }
-      }}
-    />
+    <View style={styles.fill}>
+      <CYLWebView
+        ref={webView}
+        style={styles.fill}
+        url={page ?? CYL_EXAMPLE_PAGE}
+        moduleRegister={moduleRegister}
+        addressBarEditable={false}
+        onAddressBarPress={onAddressBarPress}
+        onBridgeReady={() => console.log('CYLWebViewDemo bridge ready')}
+        // [EN] What the native container reports; in the log. [CN] 原生容器报告的内容；写入日志。
+        onAddressChange={(address) => {
+          console.log('CYLWebViewDemo address ' + address);
+          onAddressChange(address);
+        }}
+        onLoadStateChange={(state) => {
+          if (state.state !== 'progress') {
+            console.log('CYLWebViewDemo load ' + state.state + ' ' + state.url + ' ' + (state.description ?? ''));
+          }
+          // [EN] A new page: the height of the page before it goes away. [CN] 新页面：上一个页面的高度不再显示。
+          if (state.state === 'started') {
+            setContentHeight(null);
+          }
+        }}
+      />
+      {contentHeight != null ? (
+        <CylTagListView
+          style={{ height: contentHeightListHeight }}
+          configuration={cylExampleTagList([
+            {
+              title: 'Reported by the page',
+              items: [{ title: 'content height ' + String(contentHeight) + ' px', subtitle: 'demo.contentHeight: document.documentElement.scrollHeight in CSS px' }],
+            },
+          ])}
+          onContentHeightChange={setContentHeightListHeight}
+        />
+      ) : null}
+    </View>
   );
 }
 
 /**
  * [EN] The second-level page of the Browser tab (rule 4): CYLSearchViewController's search page (`CYLSearchView`) over the
- *      whole screen. Its history is the library's suggestion cache (a database, kept between launches), which records
- *      every submitted text. While the field is empty the page shows this example's `launchView`: one tag list (rules 16
- *      and 18) with the sections Recent (the cache, newest first) and Popular (the shared file). A tap on a tag adds it to
- *      the cache and loads it; Go submits what was typed; Cancel, the back arrow and Back close the page and load nothing.
- *      While the person types, the library lists the matching recent and popular addresses itself.
- *      TODO (gaps of the libraries' React Native packages, recorded in docs/Examples.md, not worked around): the page's
- *      field has no URL field input (`applyURLFieldInput()` of the Android core: URL keyboard, Go key); there is no
- *      `setQuery(text, submit)` command, so a tag is recorded with `addQuery` and not submitted through the page; the tag
- *      list has no clear button for a section, so Recent cannot be cleared here.
- * [CN] Browser 页的二级页面（规则 4）：CYLSearchViewController 的搜索页（`CYLSearchView`），覆盖整个屏幕。历史记录使用库的建议缓存
- *      （数据库，重启后仍在），每次提交的文本都会被记录。输入框为空时显示本示例的 `launchView`：一个标签列表（规则 16 与 18），
- *      含 Recent（缓存，最新在前）与 Popular（共用文件）两个分组。点击标签把它加入缓存并加载；“前往”提交输入的内容；
- *      取消、返回箭头与返回键关闭页面且不加载任何内容。输入过程中，匹配的最近与热门地址由库自行列出。
- *      TODO（各库 React Native 包的缺口，记录在 docs/Examples.md，未在示例中绕过）：该页面的输入框没有 URL 输入样式
- *      （Android 核心的 `applyURLFieldInput()`：URL 键盘、“前往”键）；没有 `setQuery(text, submit)` 命令，因此标签通过 `addQuery` 记录，
- *      而不是经由页面提交；标签列表没有分组的清除按钮，因此这里无法清空 Recent。
+ *      whole screen. Its field is the URL field (`urlFieldInput`); its history is the library's suggestion cache (a
+ *      database, kept between launches), which records every submitted text as the completed address. The page is the
+ *      library's built-in launch view with two sections (`showsHistoryAndSuggestionsLaunchView`): the history, newest
+ *      first, with the list's clear button, under the library's own title, and Popular (the shared file), one tag list
+ *      with the library's default look (rules 16 and 18: nothing of the look is set here). It opens with `address` in the
+ *      field, selected, over the two sections (`showsLaunchViewUntilTextChanges`). A tap on a tag submits it through the
+ *      page, so it is recorded like a typed address; Go submits what was typed; Cancel, the back arrow and Back close the
+ *      page and load nothing. While the person types, the library lists the matching recent and popular addresses itself.
+ *      TODO (CYLSearchViewController, React Native package, docs/Examples.md): `CYLSearchView` has no name for the title of
+ *      the history section (Android `suggestionCacheTitleLabel`), so it is the library's "Recent searches", not "Recent"
+ *      as in the Android example.
+ * [CN] Browser 页的二级页面（规则 4）：CYLSearchViewController 的搜索页（`CYLSearchView`），覆盖整个屏幕。其输入框为 URL 输入框
+ *      （`urlFieldInput`）；历史记录使用库的建议缓存（数据库，重启后仍在），每次提交的文本都以补全后的地址记录。页面内容是库自带的
+ *      两分组 launch view（`showsHistoryAndSuggestionsLaunchView`）：历史记录（最新在前，带列表自带的清除按钮，标题为库的默认值）
+ *      与 Popular（共用文件），同一个标签列表，外观为库的默认值（规则 16 与 18：这里不设置任何外观）。打开时输入框内是 `address`
+ *      并被选中，两个分组同时显示（`showsLaunchViewUntilTextChanges`）。点击标签会通过该页面提交，因此与输入的地址一样被记录；
+ *      “前往”提交输入的内容；取消、返回箭头与返回键关闭页面且不加载任何内容。输入过程中，匹配的最近与热门地址由库自行列出。
+ *      TODO（CYLSearchViewController 的 React Native 包，见 docs/Examples.md）：`CYLSearchView` 没有设置历史分组标题的名称
+ *      （Android 为 `suggestionCacheTitleLabel`），因此标题是库的 “Recent searches”，而不是 Android 示例中的 “Recent”。
  *
+ * @param address [EN] The address the Browser tab's field shows. [CN] Browser 页地址栏当前显示的地址。
  * @param onChoose [EN] Gets the submitted text; the page then closes. [CN] 接收提交的文本；随后页面关闭。
  */
-export function CYLExampleAddressPage({ onChoose, onClose }: { onChoose: (text: string) => void; onClose: () => void }) {
+export function CYLExampleAddressPage({
+  address,
+  onChoose,
+  onClose,
+}: {
+  address: string | null;
+  onChoose: (text: string) => void;
+  onClose: () => void;
+}) {
   const searchView = useRef<CYLSearchViewHandle>(null);
-  const [recent, setRecent] = useState<string[]>([]);
-  useEffect(() => {
-    let mounted = true;
-    searchView.current?.getState().then((state) => {
-      if (mounted && state) {
-        setRecent(state.history);
-      }
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-  const sections = [
-    { title: 'Recent', addresses: recent },
-    { title: 'Popular', addresses: cylExamplePopularAddresses },
-  ].filter((section) => section.addresses.length > 0);
-  // [EN] The page hides its keyboard when it closes; then it is taken away. [CN] 页面关闭时收起键盘；随后移除页面。
-  const choose = (text: string) => {
-    onChoose(text.trim());
-    searchView.current?.closeSearch(false);
-  };
   return (
     <CYLSearchView
       ref={searchView}
       style={styles.fill}
+      query={address ?? ''}
       placeholder="Enter an address"
+      urlFieldInput
       suggestions={cylExamplePopularAddresses}
       suggestionCacheName="CYLWebViewExampleAddresses"
       submitsOnSuggestionSelection
-      // [EN] The next visit starts with an empty field, so with the two sections. [CN] 下次进入时输入框为空，因而显示两个分组。
-      clearsQueryOnClose
-      launchView={
-        // [EN] The list is the page under the field: it scrolls by itself. [CN] 列表即输入框下方的页面：自行滚动。
-        <CylTagListView
-          style={styles.fill}
-          configuration={cylExampleTagList(
-            sections.map((section) => ({ title: section.title, items: section.addresses.map((address) => ({ title: address })) }))
-          )}
-          onTagTap={(tag) => {
-            searchView.current?.addQuery(tag.title);
-            choose(tag.title);
-          }}
-        />
-      }
-      onSubmit={(event) => choose(event.nativeEvent.text)}
+      // [EN] The title of the second section (text, not look). [CN] 第二个分组的标题（文字内容，不是外观）。
+      suggestionsSectionTitle="Popular"
+      showsHistoryAndSuggestionsLaunchView
+      showsLaunchViewUntilTextChanges
+      onSubmit={(event) => {
+        onChoose(event.nativeEvent.text.trim());
+        // [EN] The page hides its keyboard when it closes; then it is taken away. [CN] 页面关闭时收起键盘；随后移除页面。
+        searchView.current?.closeSearch(false);
+      }}
       onClose={onClose}
     />
   );

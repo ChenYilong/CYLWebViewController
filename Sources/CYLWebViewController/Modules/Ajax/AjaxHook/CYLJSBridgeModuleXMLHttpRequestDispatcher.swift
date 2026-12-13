@@ -103,7 +103,9 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
             }
         }
 
-        xhr.open(method, url: url, userAgent: userAgent, referer: referer, async: async)
+        // [EN] The page's own URL and `xhr.withCredentials` decide the origin rules (cookies, CORS, preflight).
+        // [CN] 页面自身的 URL 与 `xhr.withCredentials` 决定源规则（Cookie、CORS、预检）。
+        xhr.open(method, url: url, userAgent: userAgent, referer: referer, async: async, pageUrl: href, withCredentials: boolValue(params?["withCredentials"]))
     }
 
     @objc(send:params:responseCallback:)

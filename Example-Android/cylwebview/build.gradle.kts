@@ -11,6 +11,8 @@ android {
 
     defaultConfig {
         minSdk = 23
+        // [EN] For the tests that need a real WebView (src/androidTest). [CN] 供需要真实 WebView 的测试（src/androidTest）使用。
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
@@ -37,4 +39,6 @@ dependencies {
     testImplementation(libs.junit)
     // [EN] android.jar only has stubs of org.json; the dispatcher tests need the real classes. [CN] android.jar 中的 org.json 只是桩；分发器测试需要真实实现。
     testImplementation(libs.json)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
 }

@@ -26,4 +26,27 @@ object CYLWebViewHost {
    */
   @JvmStatic
   var onWebViewCreated: ((CYLWebView) -> Unit)? = null
+
+  /**
+   * [EN] true: every web view React Native creates afterwards is taken from the core's `CYLWebViewPool` and given back
+   *      when its view is dropped; the core keeps a spare web view ready by itself (`CYLWebViewPool.refillsWhenIdle`),
+   *      and `CYLWebViewPool.prepare` in `Application.onCreate` only makes the very first view faster too. The pool is used only when [config] names the origin rules of
+   *      `CYLWebViewPool.config`; otherwise a web view is made as usual. Default false.
+   * [CN] 为 true 时，之后 React Native 创建的每个 WebView 都取自核心的 `CYLWebViewPool`，视图被回收时归还；核心会自行准备一个备用 WebView
+   *      （`CYLWebViewPool.refillsWhenIdle`），在 `Application.onCreate` 中调用 `CYLWebViewPool.prepare` 只会让第一个视图也更快。仅当 [config] 的来源规则与 `CYLWebViewPool.config`
+   *      相同时才使用复用池，否则照常新建。默认 false。
+   */
+  @JvmStatic
+  var usesWebViewPool: Boolean = false
+
+  /**
+   * [EN] true: a web view whose `source.uri` (or `loadUrl` command) names an address the host prerendered with the
+   *      core's `CYLWebViewPreloader.prerender(context, url)` shows that web view, already loaded, and the page is not
+   *      requested again. The JavaScript modules are registered on it when it is shown, after the page loaded.
+   *      Default false.
+   * [CN] 为 true 时，若 `source.uri`（或 `loadUrl` 命令）的地址已由宿主通过核心的 `CYLWebViewPreloader.prerender(context, url)`
+   *      预渲染，则直接显示那个已加载好的 WebView，不会再次请求页面。JavaScript 模块在显示时（页面加载之后）注册到它上面。默认 false。
+   */
+  @JvmStatic
+  var usesPrerenderedPages: Boolean = false
 }

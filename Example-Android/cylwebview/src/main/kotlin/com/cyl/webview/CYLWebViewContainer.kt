@@ -2,9 +2,13 @@ package com.cyl.webview
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.webkit.PermissionRequest
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -97,7 +101,129 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      */
     fun createView(): LinearLayout {
         check(!isViewCreated) { "createView() was already called" }
-        webView = CYLWebView(context, null, createBridgeConfig())
+        pageContainer = FrameLayout(context)
+        installWebView()
+        contentView = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(pageContainer, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        addressBar = createAddressBar()?.also {
+            it.delegate = addressBarDelegate
+            embedAddressBar(it)
+        }
+        installPageLoadCoordinator()
+        // [EN] The page has the focus at the start, not the address field (outside touch mode the first focusable view would take it).
+        // [CN] 启动时焦点在网页上，而不是地址栏（非触摸模式下，第一个可获得焦点的视图会取得焦点）。
+        webView.requestFocus()
+        registerEngineCleanup()
+        onWebViewCreated(webView)
+        return contentView
+    }
+
+    /**
+     * [EN] How many times the web view was made again because its render process was gone.
+     * [CN] 因渲染进程退出而重新创建 WebView 的次数。
+     */
+    var renderProcessRebuildCount: Int = 0
+        private set
+
+    // [EN] The address of the last committed page: what a new web view loads after the render process was gone.
+    // [CN] 最近一次提交的页面地址：渲染进程退出后，新的 WebView 加载它。
+    private var lastCommittedAddress: String? = null
+
+    // [EN] When the last rebuild happened: a page that ends its render process on every load must not loop.
+    // [CN] 上一次重建的时间：每次加载都会使渲染进程退出的页面不能造成死循环。
+    private var lastRebuildUptime = 0L
+
+    /**
+     * [EN] The render process of the web view is gone (it crashed, or the system took its memory while the app was
+     *      in the background): the screen would stay blank. The dead web view is destroyed, a new one takes its
+     *      place, with a new [pageLoadCoordinator], and loads the address that was shown. A second loss within
+     *      [REBUILD_QUIET_MILLIS] shows the error page with its retry button instead, so a page that crashes on load
+     *      does not loop.
+     * [CN] WebView 的渲染进程已退出（崩溃，或 App 在后台时被系统回收内存）：屏幕会一直空白。销毁失效的 WebView，
+     *      新建一个放回原位（同时新建 [pageLoadCoordinator]）并加载原先显示的地址。在 [REBUILD_QUIET_MILLIS] 内再次退出时
+     *      改为显示带重试按钮的错误页，避免“一加载就崩溃”的页面造成死循环。
+     */
+    protected open fun onWebViewRenderProcessGone(didCrash: Boolean) {
+        val address = lastCommittedAddress
+        val now = SystemClock.uptimeMillis()
+        val again = lastRebuildUptime != 0L && now - lastRebuildUptime < REBUILD_QUIET_MILLIS
+        lastRebuildUptime = now
+        val dead = webView
+        // [EN] What the coordinator put around and above the dead web view (refresh layout, progress bar, error page)
+        //      goes with it. [CN] 协调器放在失效 WebView 周围与上方的视图（刷新布局、进度条、错误页）随它一起移除。
+        pageLoadCoordinator.pageLeft()
+        pageContainer.removeAllViews()
+        destroyWebView(dead)
+        installWebView()
+        installPageLoadCoordinator()
+        renderProcessRebuildCount += 1
+        registerEngineCleanup()
+        onWebViewCreated(webView)
+        if (address == null) return
+        if (again) onPageLoadFailed(address, "The page ended its process again") else webView.loadUrl(address)
+    }
+
+    // [EN] The prerendered web view [loadPage] took, until [installWebView] uses it; and the one that is shown now
+    //      (it came from the pool and goes back to it).
+    // [CN] [loadPage] 取到的预渲染 WebView，在 [installWebView] 使用之前暂存于此；以及当前正在显示的那个（它取自复用池，用完归还）。
+    private var prerenderedForInstall: CYLWebView? = null
+    private var shownPrerenderedWebView: CYLWebView? = null
+
+    /**
+     * [EN] Loads [url]. With [usesPrerenderedPages], and when `CYLWebViewPreloader.prerender` holds a web view for
+     *      exactly this address, that web view takes the place of the container's own one instead: the page is there
+     *      already and is not requested again. [onWebViewCreated] runs for it, so modules are registered on it; the
+     *      page was loaded before that, so a page that calls a module while it loads must be ready to call it later.
+     *      Call it after [createView], on the main thread.
+     * [CN] 加载 [url]。开启 [usesPrerenderedPages] 且 `CYLWebViewPreloader.prerender` 正好保存着该地址的 WebView 时，
+     *      改为用那个 WebView 替换容器自己的：页面已经在其中，不会再次请求。会为它调用 [onWebViewCreated]，因此模块会注册到它上面；
+     *      但页面在此之前已加载，加载过程中就调用模块的页面需要能在之后再调用。须在 [createView] 之后、主线程上调用。
+     */
+    fun loadPage(url: String) {
+        check(isViewCreated) { "loadPage() is called after createView()" }
+        // [EN] A prerendered web view was made with the pool's configuration and its page has run with it: it is shown
+        //      only when this container asks for the same origin rules and the same Ajax hook switch.
+        // [CN] 预渲染的 WebView 是按复用池配置创建的，页面也已按该配置运行：只有本容器要求相同的来源规则与相同的 Ajax hook 开关时才显示它。
+        val config = createBridgeConfig()
+        val usable = usesPrerenderedPages && hasPoolOriginRules(config) && CYLWebViewPool.config.enableAjaxHook == config.enableAjaxHook
+        val finished = usable && CYLWebViewPreloader.hasFinishedPrerendering(url)
+        val prerendered = if (usable) CYLWebViewPreloader.takePrerenderedWebView(context, url) else null
+        if (prerendered == null) {
+            webView.loadUrl(url)
+            return
+        }
+        val old = webView
+        pageLoadCoordinator.pageLeft()
+        pageContainer.removeAllViews()
+        destroyWebView(old)
+        prerenderedForInstall = prerendered
+        installWebView()
+        installPageLoadCoordinator()
+        registerEngineCleanup()
+        onWebViewCreated(webView)
+        lastCommittedAddress = url
+        // [EN] The load events of this page went to the preloader: they are reported here, so the field, the progress
+        //      bar and the page lifecycle see the page. A page that still loads reports its own end later.
+        // [CN] 该页面的加载事件发生在预加载器中：在这里补报，使地址栏、进度条与页面生命周期得知该页面。仍在加载的页面稍后自行报告结束。
+        onPageStarted(url)
+        if (finished) onPageFinished(url)
+    }
+
+    // [EN] Makes the web view, wires it to the container and puts it at the back of the page area.
+    // [CN] 创建 WebView，与容器接好，并放在页面区域的最底层。
+    private fun installWebView() {
+        webView = prerenderedForInstall ?: createWebView(createBridgeConfig())
+        if (prerenderedForInstall != null) shownPrerenderedWebView = webView
+        prerenderedForInstall = null
+        // [EN] Posted: the dead web view must not be destroyed inside its own callback. To the main looper, not to
+        //      the view: `View.post` of a view that is in no window waits until it is attached.
+        // [CN] 延后执行：不能在失效 WebView 自己的回调中销毁它。投递到主线程 Looper 而不是 view：
+        //      不在任何 window 中的 view，其 `View.post` 会一直等到被添加为止。
+        webView.onRenderProcessGone = { gone, didCrash ->
+            Handler(Looper.getMainLooper()).post { if (isViewCreated && gone === webView) onWebViewRenderProcessGone(didCrash) }
+        }
         webView.webViewClient = object : CYLWebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
@@ -112,6 +238,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             // [EN] Called for every committed navigation, also after a redirect and for Back. [CN] 每次导航提交时调用，包括重定向之后与后退。
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
+                if (url != null && url != "about:blank") lastCommittedAddress = url
                 onAddressChanged(url)
             }
 
@@ -129,18 +256,13 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             override fun onProgressChanged(view: WebView, newProgress: Int) = onLoadProgressChanged(newProgress)
 
             override fun onReceivedTitle(view: WebView, title: String?) = this@CYLWebViewContainer.onReceivedTitle(title)
+
+            override fun onPermissionRequest(request: PermissionRequest) = this@CYLWebViewContainer.onPermissionRequest(request)
         }
-        pageContainer = FrameLayout(context).apply {
-            addView(webView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        }
-        contentView = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(pageContainer, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        }
-        addressBar = createAddressBar()?.also {
-            it.delegate = addressBarDelegate
-            embedAddressBar(it)
-        }
+        pageContainer.addView(webView, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    private fun installPageLoadCoordinator() {
         // [EN] CYLSearchViewController coordinates the rest: the field's text and stop button, the progress bar at the top edge
         //      (CYLTableViewPlaceHolder's HUD), the error page with Retry (its PageLoadFailed placeholder) and pull to refresh
         //      (its CYLRefresh with CYLRefreshTriggerMode.OnEdge: only a drag that started with the page at its top becomes a
@@ -158,12 +280,6 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                 onPullToRefresh()
             }
         }
-        // [EN] The page has the focus at the start, not the address field (outside touch mode the first focusable view would take it).
-        // [CN] 启动时焦点在网页上，而不是地址栏（非触摸模式下，第一个可获得焦点的视图会取得焦点）。
-        webView.requestFocus()
-        registerEngineCleanup()
-        onWebViewCreated(webView)
-        return contentView
     }
 
     /**
@@ -185,6 +301,84 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         pageLifecycle.destroy()
         if (!isViewCreated) return
         pageLoadCoordinator.pageLeft()
+        destroyWebView(webView)
+    }
+
+    /**
+     * [EN] Makes the web view of this container: a new one, or one of [CYLWebViewPool] when [usesWebViewPool] is true.
+     * [CN] 创建本容器的 WebView：新建，或在 [usesWebViewPool] 为 true 时取自 [CYLWebViewPool]。
+     */
+    protected open fun createWebView(config: CYLJSBridgeConfig): CYLWebView {
+        // [EN] A pooled web view was created with the pool's configuration. The origin rules cannot change afterwards, so
+        //      the pool is used only when they are the same; the Ajax hook switch can, and is set to this container's value.
+        // [CN] 池中的 WebView 是按复用池的配置创建的。来源规则之后无法修改，因此只有规则相同时才使用复用池；
+        //      Ajax hook 开关可以修改，这里设置为本容器的值。
+        if (usesWebViewPool && hasPoolOriginRules(config)) {
+            return CYLWebViewPool.take(context).also {
+                it.engine.isAjaxHookEnabled = config.enableAjaxHook
+                // [EN] The next pooled screen gets a web view made ahead of time, without a `prepare` call of the app.
+                // [CN] 下一个使用复用池的页面拿到提前创建的 WebView，App 无需调用 `prepare`。
+                CYLWebViewPool.refillWhenIdle(context)
+            }
+        }
+        return CYLWebView(context, null, config)
+    }
+
+    // [EN] True when a web view of the pool has what [config] asks for and cannot be changed later. [CN] 池中 WebView 具备 [config] 所要求且之后无法修改的设置时为 true。
+    private fun hasPoolOriginRules(config: CYLJSBridgeConfig): Boolean {
+        val pool = CYLWebViewPool.config
+        return pool.allowedOriginRules == config.allowedOriginRules && pool.requiresOriginScoping == config.requiresOriginScoping &&
+            pool.ajaxConnectionFactory === config.ajaxConnectionFactory
+    }
+
+    /**
+     * [EN] true: the web view of this container comes from [CYLWebViewPool] and goes back to it in [destroy] (also after
+     *      the render process was lost: the dead one is dropped by the pool, the new one is taken from it). The pool is
+     *      used when [createBridgeConfig] names the same origin rules as `CYLWebViewPool.config`; otherwise a web view
+     *      is made as usual. The pool fills itself: the first pooled screen makes its web view, and every take that
+     *      leaves the pool empty makes a spare when the main thread is idle (`CYLWebViewPool.refillsWhenIdle`); calling
+     *      `CYLWebViewPool.prepare` early only makes the very first screen faster too. Default false: a pooled web
+     *      view keeps the `settings` of its last screen, so turn it on for screens that do not change them.
+     * [CN] 为 true 时，本容器的 WebView 取自 [CYLWebViewPool]，并在 [destroy] 时归还（渲染进程丢失后同样如此：失效的那个被复用池丢弃，
+     *      新的仍从池中取）。仅当 [createBridgeConfig] 的来源规则与 `CYLWebViewPool.config` 相同时才使用复用池，否则照常新建。复用池会自行补充：
+     *      第一个使用复用池的页面自己创建 WebView，此后每次取用使复用池变空时，都会在主线程空闲时补充一个
+     *      （`CYLWebViewPool.refillsWhenIdle`）；提前调用 `CYLWebViewPool.prepare` 只会让第一个页面也更快。默认 false：
+     *      复用的 WebView 保留上一个页面设置的 `settings`，因此只对不修改它们的页面开启。
+     */
+    protected open val usesWebViewPool: Boolean get() = false
+
+    /**
+     * [EN] true: [loadPage] shows the web view `CYLWebViewPreloader.prerender` holds for the address, when there is
+     *      one. That web view was made with `CYLWebViewPool.config`, so it is shown only when [createBridgeConfig]
+     *      has the pool's origin rules and Ajax hook switch (otherwise the page is loaded the normal way); it goes
+     *      back to the pool in [destroy]. Default false.
+     * [CN] 为 true 时，若 `CYLWebViewPreloader.prerender` 保存着该地址的 WebView，[loadPage] 会直接显示它。该 WebView 是按
+     *      `CYLWebViewPool.config` 创建的，因此只有 [createBridgeConfig] 的来源规则与 Ajax hook 开关和复用池相同时才显示它
+     *      （否则按普通方式加载页面）；它在 [destroy] 时归还复用池。默认 false。
+     */
+    protected open val usesPrerenderedPages: Boolean get() = false
+
+    /**
+     * [EN] The page asks for the camera, the microphone or another protected resource (`WebChromeClient.onPermissionRequest`).
+     *      Refused by default. Override it to ask the user and call `request.grant(request.resources)`; the app needs the
+     *      Android permission itself.
+     * [CN] 页面请求摄像头、麦克风或其他受保护资源（`WebChromeClient.onPermissionRequest`）。默认拒绝。
+     *      重写它以询问用户并调用 `request.grant(request.resources)`；App 自身需要相应的 Android 权限。
+     */
+    protected open fun onPermissionRequest(request: PermissionRequest) = request.deny()
+
+    /**
+     * [EN] Ends the web view when the container is destroyed. Override it to give a pooled web view back
+     *      (`CYLWebViewPool.give(webView)`).
+     * [CN] 容器销毁时结束 WebView。重写它以归还复用池中的 WebView（`CYLWebViewPool.give(webView)`）。
+     */
+    protected open fun destroyWebView(webView: CYLWebView) {
+        // [EN] `give` keeps a web view that came from the pool and destroys any other. [CN] `give` 保留取自复用池的 WebView，其余的销毁。
+        if (usesWebViewPool || webView === shownPrerenderedWebView) {
+            if (webView === shownPrerenderedWebView) shownPrerenderedWebView = null
+            CYLWebViewPool.give(webView)
+            return
+        }
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.destroy()
     }
@@ -377,7 +571,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     }
 
     /** [EN] Retry on the error page: loads the failed address again. [CN] 错误页上的“重试”：重新加载失败的地址。 */
-    protected open fun onRetryLoad() = webView.reload()
+    protected open fun onRetryLoad() {
+        // [EN] A web view that was made again after its render process was gone has no page to reload. [CN] 渲染进程退出后重建的 WebView 没有可重新加载的页面。
+        val address = lastCommittedAddress
+        if (webView.url == null && address != null) webView.loadUrl(address) else webView.reload()
+    }
 
     /** [EN] The user pulled the page down at its top: reloads it. [CN] 用户在页面顶部下拉：重新加载。 */
     protected open fun onPullToRefresh() = webView.reload()
@@ -391,5 +589,6 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
 
     private companion object {
         const val ENGINE_CLEANUP_KEY = "com.cyl.webview.engine"
+        const val REBUILD_QUIET_MILLIS = 10_000L
     }
 }
