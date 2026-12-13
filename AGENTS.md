@@ -102,7 +102,8 @@ table, no other part of this file may contain links.
 
 - What the web view shows while a page loads, fails or refreshes comes from CYLTableViewPlaceHolder (HUD, error page,
   CYLRefresh), coordinated by CYLSearch together with the address field; a missing style is added there, cylplaceholder first.
-- Page and HTML / JavaScript lifecycles go through CYLDeallocBlockExecutor. The core depends directly on CYLSearch only.
+- Page and HTML / JavaScript lifecycles go through CYLDeallocBlockExecutor. The core depends directly on CYLSearch and on
+  CYLTabBarController (flat style, no Lottie; owner, 2026-12-13); CYLSearch never depends on CYLTabBarController.
 - Full rule: at reference of this tag (not required; do not read by default). Skill: `cyl-webview-lifecycle`.
 
 ## Finding the document a prompt refers to (tag: `docs-lookup`)

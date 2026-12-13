@@ -95,3 +95,17 @@ means the flat style. Add CYLTabBarController interfaces if this project needs t
   `CYLTabBarController-Swift` and CYLSearch's Swift package.
 - **[CN]** 目前 `Package.swift` 没有任何依赖，因此需求 1 需同时添加二者：`CYLTabBarController-Swift` 的
   `CYLTabBarController` 产品与 CYLSearch 的 Swift Package。
+
+## Status: first core code (2026-12-13)
+
+**[EN]** `Sources/CYLWebViewController/Browser/CYLWebBrowserViewController.swift` has both navigation styles
+(`tabBar`, the flat tab bar with back, forward, new page, optional page count and custom items; `searchBar`, the
+buttons on the address field), with three tests. It uses the public API of CYLTabBarController as it is: no new
+interface was needed. Not compiled on the Mac: the dependency download from GitHub did not finish; CI is the first
+build. TODO: CI green; demo screen and screenshots; other platforms; after CYLSearch pull request 63 merges, move the
+CYLSearch revision to the merge commit (a versioned release needs a CYLSearch tag).
+
+**[CN]** `CYLWebBrowserViewController` 已有两种导航样式（`tabBar`：扁平 TabBar，含后退、前进、新增页面、可选页面计数与
+自定义项；`searchBar`：地址栏上的按钮），带三个测试。只用 CYLTabBarController 现有公开 API，无需新增接口。本机未编译：
+GitHub 依赖下载未完成，CI 为首次编译。TODO：CI 通过；demo 页面与截图；其他平台；CYLSearch pull request 63 合并后改用
+合并提交（发布带版本号的包需要 CYLSearch 打 tag）。
