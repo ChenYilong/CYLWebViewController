@@ -38,7 +38,7 @@ dependencies:
   cyl_tab_bar_controller:
     git:
       url: https://github.com/ChenYilong/CYLTabBarController.git
-      ref: 4ef01dc2dee398c90bd050b3aa54b1adac22e467
+      ref: 3f57232f3d149b22daba796b5720f9d749fc5ff7
       path: CrossPlatform/flutter_cyltabbar
 
   # [EN] CYLSearchViewController's Flutter package: the second-level page of the Browser tab (`CYLSearchView`) and the search
@@ -50,7 +50,7 @@ dependencies:
   cyl_search_view_controller:
     git:
       url: https://github.com/ChenYilong/CYLSearchViewController.git
-      ref: ee2a1d38d82bad47b81b6068c3dbff00c372ccec
+      ref: e3019a4d364f06a927b400c1148c7b6a1638569c
       path: CrossPlatform/flutter_cylsearch
 
 dev_dependencies:

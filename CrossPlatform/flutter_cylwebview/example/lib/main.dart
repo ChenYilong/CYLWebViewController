@@ -76,10 +76,10 @@ class CYLExampleRoot extends StatefulWidget {
   State<CYLExampleRoot> createState() => _CYLExampleRootState();
 }
 
-/// [EN] The page identifiers of the tabs of a tab bar configuration, in order, and the page identifier, the title and
-///      the image name of its plus button (null: none).
-/// [CN] TabBar 配置中各 Tab 的页面标识（按顺序），以及 PlusButton 的页面标识、标题与图片名（null 表示没有）。
-({List<String> tabs, String? plus, String? plusTitle, String? plusImage}) cylPageIdentifiers(Map<String, Object?> configuration) {
+/// [EN] The page identifiers of the tabs of a tab bar configuration, in order, and the page identifier of its plus button
+///      (null: none).
+/// [CN] TabBar 配置中各 Tab 的页面标识（按顺序），以及 PlusButton 的页面标识（null 表示没有）。
+({List<String> tabs, String? plus}) cylPageIdentifiers(Map<String, Object?> configuration) {
   final plus = configuration['CYLTabBarControllerPlusButton'] as Map?;
   return (
     tabs: [
@@ -87,16 +87,12 @@ class CYLExampleRoot extends StatefulWidget {
         '${tab['CYLTabBarItemPageIdentifier'] ?? tab['CYLTabBarItemIdentifier'] ?? ''}',
     ],
     plus: plus?['CYLTabBarItemPageIdentifier'] as String?,
-    plusTitle: plus?['CYLTabBarItemTitle'] as String?,
-    plusImage: plus?['CYLTabBarItemImage'] as String?,
   );
 }
 
 class _CYLExampleRootState extends State<CYLExampleRoot> {
   List<String> _tabs = const [];
   String? _plus;
-  String? _plusTitle;
-  String? _plusImage;
   CYLExampleCatalog? _catalog;
   List<String> _popular = const [];
   String _version = '';
@@ -118,8 +114,6 @@ class _CYLExampleRootState extends State<CYLExampleRoot> {
     setState(() {
       _tabs = pages.tabs;
       _plus = pages.plus;
-      _plusTitle = pages.plusTitle;
-      _plusImage = pages.plusImage;
       _catalog = catalog;
       _popular = popular;
       _version = version;
@@ -148,8 +142,6 @@ class _CYLExampleRootState extends State<CYLExampleRoot> {
     if (catalog == null) return ColoredBox(color: pageColor);
     final pages = [..._tabs, ?_plus];
     final selectedTab = _tabs.indexOf(_selected ?? '');
-    final plus = _plus;
-    final plusImage = _plusImage;
     // [EN] The status bar is over the page colour (there is no app bar): dark icons on the light page, light icons on
     //      the dark page. Without this the icons stay light and cannot be seen on the white page.
     // [CN] 状态栏位于页面底色之上（没有导航栏）：浅色页面用深色图标，深色页面用浅色图标。不设置时图标始终为浅色，在白色页面上看不见。
@@ -170,20 +162,6 @@ class _CYLExampleRootState extends State<CYLExampleRoot> {
         // [EN] The bar takes its own height, bottom safe area and the rise of the plus button included. [CN] TabBar 自行决定高度，包含底部安全区与 PlusButton 高出的部分。
         CYLTabBar(
           configurationRoute: cylExampleTabBarRoute,
-          // [EN] TODO (CYLTabBarController, `CYLTabBarHostView.buildIfReady`): the host sets the plus button's action
-          //      only when the plus button is in the configuration given to it, not when it comes from the routed
-          //      file, so a tap on the plus button of the routed file alone is not reported (run: the button is
-          //      highlighted, the page does not change). Until the library reads the routed file's plus button too,
-          //      the plus button of the shared file is given here again, unchanged: its own title, image name and
-          //      page identifier, read from the shared file. The images themselves are Example-Shared/images, put
-          //      into the app's resources by the build (android/app/build.gradle.kts).
-          // [CN] TODO（CYLTabBarController，`CYLTabBarHostView.buildIfReady`）：宿主只在 PlusButton 位于直接传入的配置中时
-          //      才设置其点击动作，来自路由文件的不会设置，因此只靠路由文件时点击 PlusButton 不会上报（实测：按钮高亮，页面不切换）。
-          //      在库也读取路由文件中的 PlusButton 之前，这里把共用文件的 PlusButton 原样再传一次：标题、图片名与页面标识
-          //      都读自共用文件。图片本身来自 Example-Shared/images，由构建放入 App 资源（android/app/build.gradle.kts）。
-          plusButton: plus == null || plusImage == null
-              ? null
-              : CYLTabBarPlusButton(image: CYLTabBarImage.name(plusImage), title: _plusTitle, pageIdentifier: plus),
           selectedIndex: selectedTab < 0 ? null : selectedTab,
           // [EN] The Events tab shows the events dispatched since it was last opened. [CN] Events Tab 显示自上次打开以来派发的事件数。
           badgeValues: [for (final identifier in _tabs) identifier == 'events' && _eventsUnread > 0 ? '$_eventsUnread' : ''],
