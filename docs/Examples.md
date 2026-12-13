@@ -831,3 +831,29 @@ to the merge commit after pull request 849 merges.
 - iOS（`78da1c6`，Mac 模拟器）：单元测试 134 个通过、0 失败，demo 编译通过。
 - 标签图片：设计章节中的 “titles only” 是当日记录；现在图片位于 `Example-Shared/images`。
 - 小程序：未渲染；开发者工具返回 `APPID_ERROR`，需要在该机器上扫码登录。
+
+## Pins at the merge commits (2026-12-14) / 固定到合并提交
+
+- **Task:** re-score pull request 7 after the library merges (asked by the Windows session). / 库合并后为 pull request 7 重新打分。
+- Current pins at `9acf248`; this table replaces the commit column of the dependency matrix above, which records 2026-12-12.
+  `9acf248` 的当前固定提交；上方依赖矩阵记录的是 2026-12-12。
+
+| Library | Commit | Used by | On the library's `master` |
+|:---|:---|:---|:---|
+| CYLSearchViewController | `e3019a4d` (merge of PR 60) | all five | yes |
+| CollectionViewClassifyMenu | `6883b4fe` (merge of PR 78) | all five | yes |
+| CYLTableViewPlaceHolder | `16bf80e6` (merge of PR 82) | Android, HarmonyOS, Mini Program | yes |
+| CYLDeallocBlockExecutor | `7f396e06` (merge of PR 80) | Android, Mini Program | yes |
+| CYLTabBarController | `b10d4702` / `4ef01dc2` | HarmonyOS / Mini Program | yes |
+| CYLTabBarController | `3f57232f` | Flutter | yes, since the merge of PR 849 (`5d431d8d`) |
+| CYLTabBarController | `d4d9f76c` | Android, React Native | **no** (PR 813, unmerged) |
+
+- Flutter keeps `3f57232f`: moving to `5d431d8d` also brings Android changes to the animated item view and the badge, which
+  need an emulator run. / Flutter 保持 `3f57232f`：改到 `5d431d8d` 会带入动画项与角标的 Android 改动，需在模拟器上复测。
+- TODO: try `5d431d8d` for Android and React Native. The examples use no Remote Config API (the content of PR 813), and
+  `5d431d8d` has the plus-button fix, so React Native's second pass may be removable. Not tried.
+  待办：Android 与 React Native 尝试 `5d431d8d`；通过后可去掉 React Native 的第二次传入。尚未尝试。
+- TODO: run React Native and Flutter on an emulator, HarmonyOS hvigor, and the Mini Program in DevTools on the pins above.
+  CYLTableViewPlaceHolder's move changed Android code (one line each in two library files, and its example).
+  待办：在上述固定提交上运行模拟器、hvigor 与开发者工具。
+
