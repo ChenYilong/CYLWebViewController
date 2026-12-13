@@ -13,6 +13,23 @@
 
 English: Open a new pull request. Add a CYLTabBar dependency to the CYLWeb core. The first two tab bar items are reserved and control the web view's back and forward. The third item, the plus button, is reserved for adding a new web view page. The other items are customisable.
 
+> 参考chrome设计。
+
+English: Follow Chrome's design. (Sent with a screenshot of Chrome on iOS.)
+
+### Design: the Chrome iOS bottom toolbar / 设计：Chrome iOS 底部工具栏
+
+| # | Chrome | [EN] | [CN] |
+|:---|:---|:---|:---|
+| 1 | Back arrow | Reserved: go back | 保留：后退 |
+| 2 | Forward arrow, grey when disabled | Reserved: go forward | 保留：前进，不可用时置灰 |
+| 3 | `+` in a grey circle, inside the bar | Reserved plus button: new web view page | 保留 PlusButton：新建 WebView 页面 |
+| 4 | Square with the page count | The app's; default: page count, opens the page switcher | 可自定义；默认：显示页面数量，打开页面切换器 |
+| 5 | Assistant button | The app's | 可自定义 |
+
+- **[EN]** Icons only, no titles. The `+` circle does not rise above the bar, unlike the raised plus button of the examples.
+- **[CN]** 只有图标，没有标题。`+` 圆形按钮不凸出 TabBar（与示例中凸起的 PlusButton 不同）。
+
 ### Requirements / 需求
 
 | # | [EN] | [CN] | Points |
@@ -20,7 +37,7 @@ English: Open a new pull request. Add a CYLTabBar dependency to the CYLWeb core.
 | 1 | The iOS core target depends on CYLTabBarController (SwiftPM, the published mirror) | iOS 核心 target 依赖 CYLTabBarController（SwiftPM 发布镜像） | 15 |
 | 2 | Item 1 goes back and item 2 goes forward in the shown web view; neither selects a page; each is disabled when it cannot act | 第 1 项后退、第 2 项前进，作用于当前 WebView；不切换页面；不可用时置灰 | 30 |
 | 3 | Item 3 is the plus button and adds a new web view page | 第 3 项为 PlusButton，新增一个 WebView 页面 | 25 |
-| 4 | The app defines the remaining items | 其余项由 App 自定义 | 10 |
+| 4 | The app defines items 4 and 5; by default item 4 shows the page count and switches pages | 第 4、5 项由 App 自定义；第 4 项默认显示页面数量并可切换页面 | 10 |
 | 5 | Tests in the package, a demo screen run on a simulator with screenshots, README and docs | 包内测试、在模拟器上运行的示例页面与截图、README 与文档 | 20 |
 
 100 = all five; do not stop below 60. / 100 分为五项全部完成；低于 60 分不停止。
