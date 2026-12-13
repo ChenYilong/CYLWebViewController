@@ -52,3 +52,24 @@ English: Follow Chrome's design. (Sent with a screenshot of Chrome on iOS.)
 ### Status / 状态
 
 TODO, score **0 / 100**: recorded only; no code yet. / 仅记录，尚未编写代码。
+
+## TODO (2026-12-13): the tab bar is the flat style / TabBar 使用扁平样式
+
+### Prompt / 原始指令
+
+> 更新文档，https://github.com/ChenYilong/CYLSearchViewController/pull/63 这里提到的使用cyltabbar管理cylweb，特指使用扁平样式。如有必要新增cyltabbar接口以完成本项目需求。
+
+English: Update the documents: the CYLTabBar that manages CYLWeb, mentioned in CYLSearchViewController pull request 63,
+means the flat style. Add CYLTabBarController interfaces if this project needs them.
+
+- **[EN]** The tab bar of this feature is CYLTabBarController's flat style on every iOS version (no Liquid Glass bar):
+  `tabBarStyleType = CYLTabBarStyleTypeFlatDesign`. The tag lists keep CollectionViewClassifyMenu's default Liquid Glass.
+- **[CN]** 本功能的 TabBar 在所有 iOS 版本上使用 CYLTabBarController 的扁平样式（不用液态玻璃 TabBar）：
+  `tabBarStyleType = CYLTabBarStyleTypeFlatDesign`。标签列表仍用 CollectionViewClassifyMenu 的默认液态玻璃。
+- **[EN]** Read in CYLTabBarController's sources, not run: the flat item has `isEnabled` (a disabled item ignores taps) and
+  the plus button's index is configurable (`CYLPlusButtonIndexInTabBar`). So no new interface is expected. If one is
+  missing while implementing (for example items that act without selecting a page), it is added in CYLTabBarController with
+  its own pull request, not worked around here. To check: that the SwiftPM mirror builds the flat style.
+- **[CN]** 仅阅读 CYLTabBarController 源码、尚未运行：扁平样式的 Item 有 `isEnabled`（禁用后忽略点击），PlusButton 的位置可配置
+  （`CYLPlusButtonIndexInTabBar`），因此预计不需要新接口。实现时若确实缺少接口（例如点击 Item 只执行动作、不切换页面），
+  在 CYLTabBarController 中新增并单独开 pull request，不在本项目中绕过。待核实：SwiftPM 镜像能否编译扁平样式。
