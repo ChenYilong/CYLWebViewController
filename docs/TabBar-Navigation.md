@@ -158,3 +158,4 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
 ![address bar in the navigation bar](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_bd17484_address-bar-in-navigation-bar.png)
 
 - TODO: in the search bar buttons style the field is narrow while editing (back and forward stay visible).
+- TODO: in the same style two back chevrons sit side by side (the navigation bar's and the web page's).
