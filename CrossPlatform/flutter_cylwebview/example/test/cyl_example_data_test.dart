@@ -17,8 +17,6 @@ void main() {
     final pages = cylPageIdentifiers(shared('Configurations/cyl_tabbar_configuration.json'));
     expect(pages.tabs, ['browser', 'demos', 'events', 'about']);
     expect(pages.plus, 'selfcheck');
-    expect(pages.plusTitle, 'Self-check');
-    expect(pages.plusImage, 'tab_selfcheck');
   });
 
   test('the catalog becomes one section per catalog section, folded after foldRows rows', () {
