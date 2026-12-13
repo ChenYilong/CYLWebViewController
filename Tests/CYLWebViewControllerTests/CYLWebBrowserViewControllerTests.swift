@@ -82,7 +82,10 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertTrue(browser.tabBar.hasPlusButton())
         XCTAssertFalse(browser.tabBar.hasPlusChildViewController())
         let button = try XCTUnwrap(plusButton(in: browser.tabBar))
-        XCTAssertGreaterThan(button.bounds.height, 49, "taller than the bar's items")
+        let icon = try XCTUnwrap(button.image(for: .normal))
+        let itemIcon = try XCTUnwrap(browser.pageCountItem.image)
+        XCTAssertGreaterThan(icon.size.height, itemIcon.size.height * 1.4, "larger than the bar's items")
+        XCTAssertLessThan(icon.size.height, itemIcon.size.height * 2.2, "but not much larger")
         XCTAssertTrue(type(of: button).tabBarContext().contains("CYLWeb"))
         let count = browser.webViews.count
         // [EN] A package test has no application to send the event: call the registered action.
@@ -102,9 +105,11 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         browser.loadChanged(isLoading: true, progress: 0.4, url: "https://example.com/")
         XCTAssertTrue(browser.pageLoadState.isLoading)
         XCTAssertEqual(browser.pageLoadState.progress, 0.4, accuracy: 0.001)
+        XCTAssertEqual(browser.addressBar.searchIconLoadProgress, 0.4, accuracy: 0.001)
         browser.loadChanged(isLoading: false, progress: 1, url: "https://example.com/")
         XCTAssertFalse(browser.pageLoadState.isLoading)
         XCTAssertEqual(browser.pageLoadState.progress, 1)
+        XCTAssertEqual(browser.addressBar.searchIconLoadProgress, 0, "the icon stops when the load ends")
     }
 
     func testALoadedPageEndsAtProgressOne() throws {

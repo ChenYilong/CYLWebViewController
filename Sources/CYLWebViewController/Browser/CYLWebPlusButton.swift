@@ -8,7 +8,10 @@ import UIKit
 @objc(CYLWebPlusButton)
 open class CYLWebPlusButton: CYLPlusButton, CYLPlusButtonSubclassing {
 
-    static let diameter: CGFloat = 56
+    // [EN] The circle is about 1.75 times an item's icon (about 17 pt); the touch area keeps Apple's 44 pt minimum.
+    // [CN] 圆形图标约为其他按钮图标（约 17 pt）的 1.75 倍；点击区域保持 44 pt。
+    static let diameter: CGFloat = 30
+    static let touchSide: CGFloat = 44
 
     // [EN] `required`: `plusButton()` makes an instance of the subclass it is called on.
     // [CN] `required`：`plusButton()` 按调用它的子类创建实例。
@@ -20,7 +23,7 @@ open class CYLWebPlusButton: CYLPlusButton, CYLPlusButtonSubclassing {
         let configuration = UIImage.SymbolConfiguration(pointSize: diameter)
         let image = UIImage(systemName: "plus.circle.fill", withConfiguration: configuration)?
             .withTintColor(.systemBlue, renderingMode: .alwaysOriginal) ?? UIImage()
-        let button = self.init(frame: CGRect(x: 0, y: 0, width: diameter, height: diameter))
+        let button = self.init(frame: CGRect(x: 0, y: 0, width: touchSide, height: touchSide))
         button.setImage(image, for: .normal)
         button.addTarget(button, action: #selector(tapped), for: .touchUpInside)
         return button
@@ -33,7 +36,7 @@ open class CYLWebPlusButton: CYLPlusButton, CYLPlusButtonSubclassing {
 
     public class func alignsTitleWithTabBarItemTitles() -> Bool { false }
 
-    public class func constantOfPlusButtonCenterYOffset(forTabBarHeight tabBarHeight: CGFloat) -> CGFloat { -8 }
+    public class func constantOfPlusButtonCenterYOffset(forTabBarHeight tabBarHeight: CGFloat) -> CGFloat { -10 }
 
     // [EN] One button serves every browser of its context: the tap goes to the browser that holds it now.
     // [CN] 同一 context 的所有浏览器共用一个按钮：点击交给当前持有它的浏览器。

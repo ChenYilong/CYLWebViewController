@@ -722,7 +722,7 @@ two tag files.
 
 | Platform | Progress to HUD and icon | Animated search icons | `CYLWeb` plus button |
 |:---|:---|:---|:---|
-| iOS | value in `pageLoadState` of the browser; TODO: HUD bar (cylplaceholder) and icon binding (CYLSearch) | TODO: in progress in CYLSearch, branch `feat/ios-load-progress-icons` | done, [TabBar-Navigation.md](TabBar-Navigation.md) |
+| iOS | value in `pageLoadState` of the browser; icon bound (CYLSearch pull request 67), not yet visible: it animates only the leading icon, hidden beside the default search button; TODO: that, and the HUD bar (cylplaceholder pull request 86, through CYLSearch) | TODO: in progress in CYLSearch, branch `feat/ios-load-progress-icons` | done, [TabBar-Navigation.md](TabBar-Navigation.md) |
 | Android, HarmonyOS, Flutter, React Native, Mini Program | TODO (other sessions) | TODO | TODO |
 
 **[EN]** Score: rules 20, `CYLWeb` plus button 20, progress 0, icons 0: 40 of 100.

@@ -171,6 +171,8 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             openPage(nil)
         }
         let plusButton = navigationStyle == .tabBar ? CYLWebPlusButton.self : CYLWebSearchBarPlusButton.self
+        // [EN] The search icon follows the page's load progress. [CN] 搜索图标跟随页面加载进度。
+        addressBar.bindLoadState(pageLoadState)
         _ = Self.registerPlusButtons
         tabBar.context = plusButton.tabBarContext()
         reloadItems()

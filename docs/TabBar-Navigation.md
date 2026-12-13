@@ -305,7 +305,7 @@ A 0.x minor version may break the API, hence the upper bound.
 
 ## DONE (2026-12-14): the `CYLWeb` plus button / `CYLWeb` PlusButton
 
-**[EN]** Rules: [instructions/tabbar.md](instructions/tabbar.md). `CYLWebPlusButton` (56 pt, raised, its own tap, no plus child
+**[EN]** Rules: [instructions/tabbar.md](instructions/tabbar.md). `CYLWebPlusButton` (30 pt icon, about 1.75 times an item's, 44 pt touch area, raised, its own tap, no plus child
 view controller); contexts `CYLWeb.browser` and, in the search bar style, `CYLWeb.browser.searchBar`, set on the button and on
 the tab bar. Inside a host app's CYLTabBarController the browser's bar shows the flat item instead: CYLTabBar gives a plus
 button only to a controller's own bar. Commit `5c2e877` and the one after it (buttons registered once, a test inside a host's
