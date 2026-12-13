@@ -64,6 +64,19 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertEqual(browser.webViews.count, 1)
     }
 
+    func testOnlyATapBesideTheSuggestionTagsEndsEditing() throws {
+        let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
+        browser.loadViewIfNeeded()
+        let recognizer = try XCTUnwrap(browser.suggestionView.gestureRecognizers?.compactMap { $0 as? CYLBesideTagsTapRecognizer }.first)
+        let tag = UICollectionViewCell()
+        let label = UILabel()
+        tag.contentView.addSubview(label)
+        XCTAssertFalse(recognizer.accepts(label))
+        XCTAssertFalse(recognizer.accepts(UIButton()))
+        XCTAssertTrue(recognizer.accepts(browser.suggestionView))
+        XCTAssertTrue(recognizer.accepts(browser.suggestionView.suggestionsTagView))
+    }
+
     func testTheSuggestionsAreShownWhileTypingAndASuggestionIsLoaded() {
         let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
         browser.loadViewIfNeeded()

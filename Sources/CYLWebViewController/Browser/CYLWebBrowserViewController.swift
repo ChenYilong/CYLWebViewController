@@ -96,6 +96,9 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         suggestionView.closesOnSubmit = false
         suggestionView.showsEmptySuggestionsPlaceholder = false
         suggestionView.showsCopiedTextTag = true
+        suggestionView.addGestureRecognizer(CYLBesideTagsTapRecognizer { [weak self] in
+            self?.addressBar.hideKeyboard()
+        })
         CYLSearchTagListStyle.applyDefaultStyle(to: suggestionView.suggestionsTagView)
         CYLSearchTagListStyle.applyBackgroundStyle(named: "liquidGlass", to: suggestionView.suggestionsTagView)
         tabBar.delegate = self
@@ -211,6 +214,8 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     // MARK: - CYLFlatDesignTabBarDelegate
 
     public func tabBar(_ tabBar: CYLFlatDesignTabBar, didSelect item: CYLFlatDesignTabBarItem) {
+        // [EN] A tool bar button leaves the address field. [CN] 点底部按钮即离开地址栏。
+        addressBar.hideKeyboard()
         if item === backItem {
             _ = currentWebView?.goBack()
         } else if item === forwardItem {
@@ -289,5 +294,33 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
 
     public func searchBarViewForwardButtonClicked(_ searchBarView: CYLSearchBarView) {
         _ = currentWebView?.goForward()
+    }
+}
+
+// [EN] A tap on the list beside its tags ends editing; a tag or the fold control does not.
+// [CN] 点标签以外的空白处结束编辑；点标签或折叠按钮不结束。
+final class CYLBesideTagsTapRecognizer: UITapGestureRecognizer, UIGestureRecognizerDelegate {
+    private let action: () -> Void
+
+    init(action: @escaping () -> Void) {
+        self.action = action
+        super.init(target: nil, action: nil)
+        addTarget(self, action: #selector(tapped))
+        cancelsTouchesInView = false
+        delegate = self
+    }
+
+    // [EN] A tag is a collection cell, the trash button a control. Judged at touch-down: folding moves the chevron.
+    // [CN] 标签是集合视图单元格，清空按钮是控件。按下时判定：折叠后箭头会移位。
+    func accepts(_ touched: UIView) -> Bool {
+        !sequence(first: touched, next: \.superview).contains { $0 is UICollectionViewCell || $0 is UIControl }
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        touch.view.map(accepts) ?? true
+    }
+
+    @objc private func tapped() {
+        action()
     }
 }

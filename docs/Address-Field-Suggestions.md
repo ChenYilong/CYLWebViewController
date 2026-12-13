@@ -77,3 +77,5 @@ Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：
 - **Checked** on the iPhone 17 Pro simulator (iOS 26.5): fold, expand, fold; a tag navigates; ✕ closes the list. 140 tests, 0 failures.
 
 <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_74d12c7_pr9-suggestions-fold-expand.png" width="360">
+
+**Correction (19:25) / 更正:** while the list shows, a tap on the blank area or a tool bar button ends editing; a tap on a tag or the fold chevron does not. 列表显示时，点空白处或底部按钮结束编辑；点标签或折叠箭头不结束。141 tests, 0 failures.
