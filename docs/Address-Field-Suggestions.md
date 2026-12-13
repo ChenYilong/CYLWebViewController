@@ -55,11 +55,22 @@ Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：
 
 - **Replaces** the CSS imitation described in the follow-up above: the owner asked for a real H5 version of the tag list.
   取代上一节的 CSS 仿样式：负责人要求做真正的 H5 版标签列表。
-- **Component:** `<cyl-tag-list>`, from [CollectionViewClassifyMenu #80](https://github.com/ChenYilong/CollectionViewClassifyMenu/pull/80) (`23bde9db`, `CrossPlatform/h5/`), copied to `CYLWebViewControllerDemo/Software/Server/cyl-tag-list.js`; `server.js` serves it.
+- **Component:** `<cyl-tag-list>`, from [CollectionViewClassifyMenu #80](https://github.com/ChenYilong/CollectionViewClassifyMenu/pull/80) (`23bde9db`, `CrossPlatform/h5/`; since 2026-12-13 the merge commit `c55592da`, the same file byte for byte), copied to `CYLWebViewControllerDemo/Software/Server/cyl-tag-list.js`; `server.js` serves it.
 - **Pages:** all 12 pages with links or buttons, including `ajaxRelativeTest` and `fetchRelativeTest`, which still had black buttons.
   全部 12 个带链接或按钮的页面，包括此前漏改的两个相对路径页面。
 - **Checked** on the iPhone 17 Pro simulator (iOS 26.5): the index and JSBridge pages; tapping a tag navigates. The other pages were not opened.
   在模拟器上看过首页与 JSBridge 页，点击标签可跳转；其他页面未逐一打开。
+- **All 12 checked in a browser (2026-12-13, Linux, headless Chromium of Playwright, 390 x 844, `node server.js`):** every
+  page defines `<cyl-tag-list>` and draws each list with its shadow root and its tags (index 4, JSBridge 4, ajax 3,
+  ajax hook 7, ajax iframe 4, ajax form data 1 + 1 + 1, ajax relative 4, fetch 3, fetch hook 4, fetch form data 1, fetch
+  relative 4, the local ajax hook file 2). A tap on the first index tag opened `/ajaxIndex`; a tap on
+  `ajax_get_with_cookie` sent `GET /testAjaxGet`. The only error on every page is the debug console script from
+  `cdn.bootcss.com` (`eruda is not defined`), already on `master` and blocked by this machine's network. Not a WKWebView:
+  the simulator check above is the one in the app.
+  **[CN]** 12 个页面均已在浏览器中检查（Linux 上 Playwright 的无头 Chromium，390 x 844，`node server.js`）：每页都定义了
+  `<cyl-tag-list>`，各列表带 shadow root 与标签（数量同上）。点击首页第一个标签打开 `/ajaxIndex`；点击 `ajax_get_with_cookie`
+  发出 `GET /testAjaxGet`。每页唯一的错误是 `cdn.bootcss.com` 的调试控制台脚本（`eruda is not defined`），master 上即已存在，
+  且本机网络不允许该域名。这不是 WKWebView：App 内的检查见上方模拟器一项。
 
 <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_6fb3217_pr9-native-vs-h5-taglist.png" width="420">
 
