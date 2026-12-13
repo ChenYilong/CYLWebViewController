@@ -35,7 +35,35 @@ final class HomeViewController: UITableViewController {
             browser.url = URL(string: "https://github.com/ChenYilong")
             navigation.pushViewController(browser, animated: true)
         },
+        Row(title: "Browser with tab bar", detail: "CYLWebBrowserViewController, .tabBar") { navigation in
+            navigation.pushViewController(HomeViewController.browser(.tabBar, url: "https://github.com/ChenYilong"), animated: true)
+        },
+        Row(title: "Browser with search bar buttons", detail: "CYLWebBrowserViewController, .searchBar") { navigation in
+            navigation.pushViewController(HomeViewController.browser(.searchBar, url: "https://github.com/ChenYilong"), animated: true)
+        },
     ]
+
+    /// [EN] A browser page stack with `url` in its first page. [CN] 第一个页面加载 `url` 的浏览器页面栈。
+    static func browser(_ style: CYLWebNavigationStyle, url: String) -> CYLWebBrowserViewController {
+        let browser = CYLWebBrowserViewController(navigationStyle: style)
+        if let url = URL(string: url) {
+            browser.openPage(url)
+        }
+        // [EN] After the page: a view loaded first would add a blank page. [CN] 放在打开页面之后：先加载视图会多出一个空白页。
+        foldSuggestions(of: browser)
+        return browser
+    }
+
+    /// [EN] Folds the address field's suggestions to one row, with CollectionViewClassifyMenu's tail chevron as its
+    ///      last tag, and fills an empty history so that there is something to unfold.
+    /// [CN] 地址栏备选标签默认只显示一行，末尾是 CollectionViewClassifyMenu 的尾部箭头；历史为空时预置几条，便于展开。
+    private static func foldSuggestions(of browser: CYLWebBrowserViewController) {
+        // [EN] The suggestion cache is named when the view loads. [CN] 备选缓存在视图加载时命名。
+        browser.loadViewIfNeeded()
+        browser.suggestionView.suggestionsFoldedRowCount = 1
+        guard let history = browser.suggestionView.suggestionCache, history.cachedQueries().isEmpty else { return }
+        ["wikipedia.org", "apple.com", "swift.org", "github.com", "baidu.com", "x.com"].forEach { history.addQuery($0) }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()

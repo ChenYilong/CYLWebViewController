@@ -1,0 +1,329 @@
+//
+//  CYLWebBrowserViewController.swift
+//  CYLWebViewController
+//
+
+import CYLSearchViewController
+import CYLTabBarController
+import UIKit
+import WebKit
+
+/**
+ [EN] Where the back and forward buttons are: on the flat tab bar (items 1 and 2) or on the search bar. Never both.
+ [CN] 前进后退按钮的位置：扁平 TabBar（第 1、2 项）或搜索栏两侧，不会同时出现。
+ */
+@objc(CYLWebNavigationStyle)
+public enum CYLWebNavigationStyle: Int {
+    case tabBar
+    case searchBar
+}
+
+/**
+ [EN] A browser page stack in the Chrome layout: an address field, the shown `CYLWebView`, and CYLTabBarController's flat
+      tab bar with back, forward, new page, the page count and the app's own items.
+ [CN] Chrome 布局的浏览器页面栈：地址栏、当前 `CYLWebView`，以及 CYLTabBarController 的扁平 TabBar（后退、前进、新建页面、页面数量与 App 自定义项）。
+ */
+@objc(CYLWebBrowserViewController)
+open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelegate, CYLSearchViewDelegate, CYLFlatDesignTabBarDelegate {
+
+    @objc public let navigationStyle: CYLWebNavigationStyle
+
+    @objc public let addressBar = CYLSearchBarView(frame: .zero)
+    @objc public let tabBar = CYLFlatDesignTabBar(frame: .zero)
+
+    /**
+     [EN] The suggestions shown while typing: CYLSearch's history (submitted addresses) and its copied-text tag, as
+          CollectionViewClassifyMenu's Liquid Glass tags. Its own bar stays hidden behind `addressBar`.
+     [CN] 输入时的备选框：CYLSearch 的历史记录（提交过的地址）与剪切板标签，使用 CollectionViewClassifyMenu 液态玻璃标签。自带搜索栏隐藏在 `addressBar` 之后。
+     */
+    @objc public let suggestionView = CYLSearchView(frame: .zero)
+
+    @objc public private(set) var webViews: [CYLWebView] = []
+    @objc public private(set) var currentWebView: CYLWebView?
+
+    /**
+     [EN] The app's items, after the reserved ones; a tap calls `customItemHandler`.
+     [CN] App 自定义项，排在保留项之后；点击时调用 `customItemHandler`。
+     */
+    @objc public var customItems: [CYLFlatDesignTabBarItem] = [] { didSet { reloadItems() } }
+    @objc public var customItemHandler: ((CYLFlatDesignTabBarItem) -> Void)?
+
+    /**
+     [EN] Whether the item with the page count (it opens the page list) is shown. Default true.
+     [CN] 是否显示页面数量项（点击打开页面列表）。默认显示。
+     */
+    @objc public var showsPageCountItem = true { didSet { reloadItems() } }
+
+    /**
+     [EN] Makes the web view of a new page; replace it to use a configuration or a pool of the app.
+     [CN] 创建新页面的 WebView；需要自定义配置或复用池时替换。
+     */
+    @objc public var makeWebView: () -> CYLWebView = {
+        CYLWebView(frame: .zero, configuration: WKWebViewConfiguration())
+    }
+
+    public private(set) lazy var backItem = Self.item(systemName: "chevron.backward", label: "Back")
+    public private(set) lazy var forwardItem = Self.item(systemName: "chevron.forward", label: "Forward")
+    public private(set) lazy var newPageItem = Self.item(systemName: "plus.circle.fill", label: "New page")
+    public private(set) lazy var pageCountItem = Self.item(systemName: "square", label: "Pages")
+
+    private let pageContainer = UIView()
+    private var observations: [NSKeyValueObservation] = []
+    private var isOpeningPage = false
+
+    @objc public init(navigationStyle: CYLWebNavigationStyle) {
+        self.navigationStyle = navigationStyle
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    public required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    open override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        addressBar.delegate = self
+        // [EN] As in Chrome: while typing, a cross in a grey circle closes the keyboard. [CN] 与 Chrome 一致：输入时显示灰色圆形的关闭按钮。
+        addressBar.cancelButtonStyle = .icon
+        addressBar.showsCancelButtonWhenEditing = true
+        addressBar.showsBackForwardButtons = navigationStyle == .searchBar
+        suggestionView.delegate = self
+        suggestionView.searchBarView.isHidden = true
+        suggestionView.dividerView.isHidden = true
+        suggestionView.suggestionCacheName = "CYLWebBrowser"
+        suggestionView.closesOnSubmit = false
+        suggestionView.showsEmptySuggestionsPlaceholder = false
+        suggestionView.showsCopiedTextTag = true
+        suggestionView.addGestureRecognizer(CYLBesideTagsTapRecognizer { [weak self] in
+            self?.addressBar.hideKeyboard()
+        })
+        CYLSearchTagListStyle.applyDefaultStyle(to: suggestionView.suggestionsTagView)
+        CYLSearchTagListStyle.applyBackgroundStyle(named: "liquidGlass", to: suggestionView.suggestionsTagView)
+        tabBar.delegate = self
+        tabBar.standardAppearance = Self.tabBarAppearance()
+        for subview in [pageContainer, suggestionView, addressBar, tabBar] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(subview)
+        }
+        let safeArea = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            addressBar.topAnchor.constraint(equalTo: safeArea.topAnchor),
+            addressBar.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor),
+            addressBar.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
+            addressBar.heightAnchor.constraint(equalToConstant: 52),
+            pageContainer.topAnchor.constraint(equalTo: addressBar.bottomAnchor),
+            pageContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            pageContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            pageContainer.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
+            suggestionView.topAnchor.constraint(equalTo: addressBar.bottomAnchor),
+            suggestionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            suggestionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            suggestionView.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
+            tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tabBar.topAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: -49),
+            tabBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        // [EN] Not while `openPage` is loading the view: it adds its own page. [CN] `openPage` 触发加载视图时不补空白页。
+        if webViews.isEmpty && !isOpeningPage {
+            openPage(nil)
+        }
+        reloadItems()
+    }
+
+    // MARK: - Pages / 页面
+
+    /**
+     [EN] Adds a page, shows it and loads `url` when there is one.
+     [CN] 新增页面并显示；有 `url` 时加载。
+     */
+    @discardableResult
+    @objc public func openPage(_ url: URL?) -> CYLWebView {
+        isOpeningPage = true
+        loadViewIfNeeded()
+        isOpeningPage = false
+        let webView = makeWebView()
+        webViews.append(webView)
+        showPage(at: webViews.count - 1)
+        if let url {
+            _ = webView.load(URLRequest(url: url))
+        }
+        return webView
+    }
+
+    @objc public func showPage(at index: Int) {
+        guard webViews.indices.contains(index) else { return }
+        let webView = webViews[index]
+        currentWebView?.removeFromSuperview()
+        currentWebView = webView
+        webView.frame = pageContainer.bounds
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        pageContainer.addSubview(webView)
+        observations = [
+            webView.observe(\.canGoBack) { [weak self] _, _ in self?.scheduleStateUpdate() },
+            webView.observe(\.canGoForward) { [weak self] _, _ in self?.scheduleStateUpdate() },
+            webView.observe(\.url) { [weak self] _, _ in self?.scheduleStateUpdate() },
+        ]
+        updateState()
+    }
+
+    private nonisolated func scheduleStateUpdate() {
+        DispatchQueue.main.async { [weak self] in self?.updateState() }
+    }
+
+    private func updateState() {
+        let canGoBack = currentWebView?.canGoBack ?? false
+        let canGoForward = currentWebView?.canGoForward ?? false
+        backItem.isEnabled = canGoBack
+        forwardItem.isEnabled = canGoForward
+        addressBar.canGoBack = canGoBack
+        addressBar.canGoForward = canGoForward
+        addressBar.text = currentWebView?.url?.absoluteString
+        pageCountItem.image = UIImage(systemName: "\(min(max(webViews.count, 1), 50)).square")
+    }
+
+    private func reloadItems() {
+        var items: [CYLFlatDesignTabBarItem] = navigationStyle == .tabBar ? [backItem, forwardItem] : []
+        items.append(newPageItem)
+        if showsPageCountItem {
+            items.append(pageCountItem)
+        }
+        tabBar.items = items + customItems
+        updateState()
+    }
+
+    // [EN] As in Chrome: a usable button is dark, an unusable one (back with no history) is light grey.
+    // [CN] 与 Chrome 一致：可用按钮为深色，不可用（无历史时的后退）为浅灰。
+    private static func tabBarAppearance() -> UITabBarAppearance {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+        appearance.stackedLayoutAppearance.normal.iconColor = .label
+        appearance.stackedLayoutAppearance.disabled.iconColor = .quaternaryLabel
+        return appearance
+    }
+
+    private static func item(systemName: String, label: String) -> CYLFlatDesignTabBarItem {
+        let image = UIImage(systemName: systemName)
+        let item = CYLFlatDesignTabBarItem(title: nil, image: image, selectedImage: image)
+        item.accessibilityLabel = label
+        return item
+    }
+
+    // MARK: - CYLFlatDesignTabBarDelegate
+
+    public func tabBar(_ tabBar: CYLFlatDesignTabBar, didSelect item: CYLFlatDesignTabBarItem) {
+        // [EN] A tool bar button leaves the address field. [CN] 点底部按钮即离开地址栏。
+        addressBar.hideKeyboard()
+        if item === backItem {
+            _ = currentWebView?.goBack()
+        } else if item === forwardItem {
+            _ = currentWebView?.goForward()
+        } else if item === newPageItem {
+            openPage(nil)
+        } else if item === pageCountItem {
+            showPageList()
+        } else {
+            customItemHandler?(item)
+        }
+    }
+
+    private func showPageList() {
+        let list = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        for (index, webView) in webViews.enumerated() {
+            let title = webView.title.flatMap { $0.isEmpty ? nil : $0 } ?? webView.url?.absoluteString ?? "New page"
+            list.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in self?.showPage(at: index) })
+        }
+        list.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        list.popoverPresentationController?.sourceView = tabBar
+        list.popoverPresentationController?.sourceRect = tabBar.bounds
+        present(list, animated: true)
+    }
+
+    // MARK: - CYLSearchBarViewDelegate
+
+    public func searchBarViewSearchButtonClicked(_ searchBarView: CYLSearchBarView) {
+        // [EN] A web address is completed; anything else goes to `addressBar.searchEngineURLTemplate`. [CN] 网址补全；其他内容用默认搜索引擎搜索。
+        let address = searchBarView.submittedAddress
+        guard !address.isEmpty, let url = URL(string: address) else { return }
+        suggestionView.suggestionCache?.addQuery(searchBarView.text ?? address)
+        _ = searchBarView.resignFirstResponder()
+        _ = currentWebView?.load(URLRequest(url: url))
+    }
+
+    public func searchBarViewDidBeginEditing(_ searchBarView: CYLSearchBarView) {
+        // [EN] As in Chrome, the field takes the whole bar while typing. [CN] 与 Chrome 一致：输入时地址框占满整栏。
+        searchBarView.showsBackForwardButtons = false
+        // [EN] As in Chrome: on focus everything is listed; typing filters. [CN] 与 Chrome 一致：聚焦时展示全部，输入后过滤。
+        showSuggestions(for: "")
+    }
+
+    public func searchBarView(_ searchBarView: CYLSearchBarView, textDidChange text: String) {
+        showSuggestions(for: text)
+    }
+
+    // [EN] With nothing to list, the page stays visible. [CN] 没有可展示的内容时保持网页可见。
+    private func showSuggestions(for query: String) {
+        suggestionView.setQuery(query, submit: false)
+        suggestionView.isHidden = !suggestionView.listsContent
+        // [EN] The list lies outside the bar: a touch on it (a tag, the fold control) must not end editing. [CN] 备选列表在搜索框之外：点击标签或折叠按钮不应结束编辑。
+        addressBar.dismissesKeyboardOnOutsideTouch = suggestionView.isHidden
+    }
+
+    public func searchBarViewDidEndEditing(_ searchBarView: CYLSearchBarView) {
+        searchBarView.showsBackForwardButtons = navigationStyle == .searchBar
+        suggestionView.isHidden = true
+        searchBarView.dismissesKeyboardOnOutsideTouch = true
+    }
+
+    // MARK: - CYLSearchViewDelegate
+
+    public func searchView(_ searchView: CYLSearchView, didSelectSuggestion suggestion: String, at index: UInt) {
+        addressBar.text = suggestion
+        searchBarViewSearchButtonClicked(addressBar)
+    }
+
+    // [EN] The copied-text tag submits through the view itself. [CN] 剪切板标签经由备选框自身提交。
+    public func searchView(_ searchView: CYLSearchView, didSubmitText text: String) -> Bool {
+        addressBar.text = text
+        searchBarViewSearchButtonClicked(addressBar)
+        return true
+    }
+
+    public func searchBarViewBackButtonClicked(_ searchBarView: CYLSearchBarView) {
+        _ = currentWebView?.goBack()
+    }
+
+    public func searchBarViewForwardButtonClicked(_ searchBarView: CYLSearchBarView) {
+        _ = currentWebView?.goForward()
+    }
+}
+
+// [EN] A tap on the list beside its tags ends editing; a tag or the fold control does not.
+// [CN] 点标签以外的空白处结束编辑；点标签或折叠按钮不结束。
+final class CYLBesideTagsTapRecognizer: UITapGestureRecognizer, UIGestureRecognizerDelegate {
+    private let action: () -> Void
+
+    init(action: @escaping () -> Void) {
+        self.action = action
+        super.init(target: nil, action: nil)
+        addTarget(self, action: #selector(tapped))
+        cancelsTouchesInView = false
+        delegate = self
+    }
+
+    // [EN] A tag is a collection cell, the trash button a control. Judged at touch-down: folding moves the chevron.
+    // [CN] 标签是集合视图单元格，清空按钮是控件。按下时判定：折叠后箭头会移位。
+    func accepts(_ touched: UIView) -> Bool {
+        !sequence(first: touched, next: \.superview).contains { $0 is UICollectionViewCell || $0 is UIControl }
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        touch.view.map(accepts) ?? true
+    }
+
+    @objc private func tapped() {
+        action()
+    }
+}

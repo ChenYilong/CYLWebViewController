@@ -1,4 +1,4 @@
-// swift-tools-version:5.9
+// swift-tools-version:6.1
 
 import PackageDescription
 
@@ -14,9 +14,22 @@ let package = Package(
     products: [
         .library(name: "CYLWebViewController", targets: ["CYLWebViewController"]),
     ],
+    dependencies: [
+        // [EN] The flat tab bar of the browser (`traits: []`: no Lottie) and the address field. CYLSearch is pinned by commit:
+        //      `96e8b245`, the merge commit of its pull request 64 (the address bar moves into the navigation bar by default);
+        //      a versioned release of this package needs a CYLSearch tag.
+        // [CN] 浏览器的扁平 TabBar（`traits: []`：不带 Lottie）与地址栏。CYLSearch 按提交固定：`96e8b245`，即其 pull request 64 的
+        //      合并提交（地址栏默认移入导航栏）；本包发布带版本号的版本前需要 CYLSearch 打 tag。
+        .package(url: "https://github.com/ChenYilong/CYLTabBarController-Swift.git", from: "1.101.2", traits: []),
+        .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "96e8b245a117893c91b41e1fc6c3d02457fab9ec"),
+    ],
     targets: [
         .target(
             name: "CYLWebViewController",
+            dependencies: [
+                .product(name: "CYLTabBarController", package: "CYLTabBarController-Swift"),
+                .product(name: "CYLSearchViewController", package: "CYLSearchViewController"),
+            ],
             path: "Sources/CYLWebViewController",
             // [EN] The two JavaScript files built from `TS/src` (`npm run build` in `TS/`); loaded through `Bundle.module`.
             // [CN] 由 `TS/src` 构建的两个 JavaScript 文件（在 `TS/` 中运行 `npm run build`）；通过 `Bundle.module` 加载。
@@ -34,5 +47,7 @@ let package = Package(
             dependencies: ["CYLWebViewController"],
             path: "Tests/CYLWebViewControllerObjCTests"
         ),
-    ]
+    ],
+    // [EN] Tools 6.1 is needed for `traits`; the sources stay in Swift 5 mode. [CN] `traits` 需要 6.1；源码仍用 Swift 5 语言模式。
+    swiftLanguageModes: [.v5]
 )

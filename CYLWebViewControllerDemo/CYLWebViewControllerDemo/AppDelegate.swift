@@ -28,6 +28,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             browser.url = URL(string: url)
             navigationController.pushViewController(browser, animated: false)
         }
+        // [EN] `-CYLDemoOpenTabBar <url>` and `-CYLDemoOpenSearchBar <url>` open the two browser styles.
+        // [CN] `-CYLDemoOpenTabBar <url>` 与 `-CYLDemoOpenSearchBar <url>` 打开两种样式的浏览器。
+        if let url = UserDefaults.standard.string(forKey: "CYLDemoOpenTabBar") {
+            navigationController.pushViewController(HomeViewController.browser(.tabBar, url: url), animated: false)
+        }
+        if let url = UserDefaults.standard.string(forKey: "CYLDemoOpenSearchBar") {
+            navigationController.pushViewController(HomeViewController.browser(.searchBar, url: url), animated: false)
+        }
         window.makeKeyAndVisible()
         self.window = window
         return true

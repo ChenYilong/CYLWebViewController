@@ -1,0 +1,219 @@
+# Tab bar navigation in the core / 核心库的 TabBar 导航
+
+## TODO (2026-12-13): CYLTabBarController navigation in the CYLWebViewController core
+
+### Context / 背景
+
+- **[EN]** The core (`Sources/CYLWebViewController/`, one SwiftPM target) has no dependency. It holds the web view, the JSBridge and the pool; it has no view controller with a tab bar. CYLTabBarController is used by the examples only.
+- **[CN]** 核心库（`Sources/CYLWebViewController/`，单一 SwiftPM target）目前没有任何依赖，包含 WebView、JSBridge 与复用池，没有带 TabBar 的视图控制器。CYLTabBarController 目前只用于示例。
+
+### Prompt / 原始指令
+
+> 新建pr，为CYLWeb core核心代码，增加CYLTabBar依赖。通过CYLTabBar前两个tabbar作为保留tabbaritem 控制webview 前进后退。第三个plusbutton为新增webview页面保留按钮。其余可自定义。
+
+English: Open a new pull request. Add a CYLTabBar dependency to the CYLWeb core. The first two tab bar items are reserved and control the web view's back and forward. The third item, the plus button, is reserved for adding a new web view page. The other items are customisable.
+
+> 参考chrome设计。
+
+English: Follow Chrome's design. (Sent with a screenshot of Chrome on iOS.)
+
+### Design: the Chrome iOS bottom toolbar / 设计：Chrome iOS 底部工具栏
+
+| # | Chrome | [EN] | [CN] |
+|:---|:---|:---|:---|
+| 1 | Back arrow | Reserved: go back | 保留：后退 |
+| 2 | Forward arrow, grey when disabled | Reserved: go forward | 保留：前进，不可用时置灰 |
+| 3 | `+` in a grey circle, inside the bar | Reserved plus button: new web view page | 保留 PlusButton：新建 WebView 页面 |
+| 4 | Square with the page count | The app's; default: page count, opens the page switcher | 可自定义；默认：显示页面数量，打开页面切换器 |
+| 5 | Assistant button | The app's | 可自定义 |
+
+- **[EN]** Icons only, no titles. The `+` circle does not rise above the bar, unlike the raised plus button of the examples.
+- **[CN]** 只有图标，没有标题。`+` 圆形按钮不凸出 TabBar（与示例中凸起的 PlusButton 不同）。
+
+### Requirements / 需求
+
+| # | [EN] | [CN] | Points |
+|:---|:---|:---|---:|
+| 1 | The iOS core target depends on CYLTabBarController (SwiftPM, the published mirror) | iOS 核心 target 依赖 CYLTabBarController（SwiftPM 发布镜像） | 15 |
+| 2 | Item 1 goes back and item 2 goes forward in the shown web view; neither selects a page; each is disabled when it cannot act | 第 1 项后退、第 2 项前进，作用于当前 WebView；不切换页面；不可用时置灰 | 30 |
+| 3 | Item 3 is the plus button and adds a new web view page | 第 3 项为 PlusButton，新增一个 WebView 页面 | 25 |
+| 4 | The app defines items 4 and 5; by default item 4 shows the page count and switches pages | 第 4、5 项由 App 自定义；第 4 项默认显示页面数量并可切换页面 | 10 |
+| 5 | Tests in the package, a demo screen run on a simulator with screenshots, README and docs | 包内测试、在模拟器上运行的示例页面与截图、README 与文档 | 20 |
+
+100 = all five; do not stop below 60. / 100 分为五项全部完成；低于 60 分不停止。
+
+### Assumptions to check / 待确认的假设
+
+- **[EN]** The work starts with iOS. Android, Flutter, React Native, HarmonyOS and the Mini Program stay TODO.
+- **[EN]** This dependency overrides the line in `AGENTS.md` (tag `lifecycle`) that the core depends directly on CYLSearch only; that line is updated in the implementing change.
+- **[CN]** 先做 iOS；Android、Flutter、React Native、HarmonyOS、小程序保留为 TODO。
+- **[CN]** 该依赖优先于 `AGENTS.md`（`lifecycle` 标签）中“核心只直接依赖 CYLSearch”的表述；实现时同步修改。
+
+### Status / 状态
+
+DONE for iOS, score **100 / 100** (2026-12-13, pull request 9): requirement 1 (15) `Package.swift`; 2 (30) and 3 (25)
+the `tabBar` style, its tests and the simulator run below; 4 (10) `customItems` and the page count; 5 (20) tests, the demo
+screen with screenshots below, README (Features and Installation) and these docs. Android, Flutter, React Native,
+HarmonyOS and the Mini Program stay TODO (assumption above). /
+iOS 已完成，**100 / 100**（2026-12-13，pull request 9）：需求 1（15）`Package.swift`；需求 2（30）与 3（25）为 `tabBar` 样式、
+其测试及下文的模拟器运行；需求 4（10）为 `customItems` 与页面计数；需求 5（20）为测试、带截图的示例页面、README（功能与安装）
+及本文档。Android、Flutter、React Native、HarmonyOS 与小程序保留为 TODO（见上方假设）。
+
+## TODO (2026-12-13): the tab bar is the flat style / TabBar 使用扁平样式
+
+### Prompt / 原始指令
+
+> 更新文档，https://github.com/ChenYilong/CYLSearchViewController/pull/63 这里提到的使用cyltabbar管理cylweb，特指使用扁平样式。如有必要新增cyltabbar接口以完成本项目需求。
+
+English: Update the documents: the CYLTabBar that manages CYLWeb, mentioned in CYLSearchViewController pull request 63,
+means the flat style. Add CYLTabBarController interfaces if this project needs them.
+
+- **[EN]** The tab bar of this feature is CYLTabBarController's flat style on every iOS version (no Liquid Glass bar):
+  `tabBarStyleType = CYLTabBarStyleTypeFlatDesign`. The tag lists keep CollectionViewClassifyMenu's default Liquid Glass.
+- **[CN]** 本功能的 TabBar 在所有 iOS 版本上使用 CYLTabBarController 的扁平样式（不用液态玻璃 TabBar）：
+  `tabBarStyleType = CYLTabBarStyleTypeFlatDesign`。标签列表仍用 CollectionViewClassifyMenu 的默认液态玻璃。
+- **[EN]** Read in CYLTabBarController's sources, not run: the flat item has `isEnabled` (a disabled item ignores taps) and
+  the plus button's index is configurable (`CYLPlusButtonIndexInTabBar`). So no new interface is expected. If one is
+  missing while implementing (for example items that act without selecting a page), it is added in CYLTabBarController with
+  its own pull request, not worked around here. To check: that the SwiftPM mirror builds the flat style.
+- **[CN]** 仅阅读 CYLTabBarController 源码、尚未运行：扁平样式的 Item 有 `isEnabled`（禁用后忽略点击），PlusButton 的位置可配置
+  （`CYLPlusButtonIndexInTabBar`），因此预计不需要新接口。实现时若确实缺少接口（例如点击 Item 只执行动作、不切换页面），
+  在 CYLTabBarController 中新增并单独开 pull request，不在本项目中绕过。待核实：SwiftPM 镜像能否编译扁平样式。
+
+## TODO (2026-12-13): two navigation styles side by side / 两种并列的导航样式
+
+- **[EN]** Owner: back and forward on the CYLSearch bar is one style; CYLTabBar managing back and forward is the other;
+  the app chooses. The core here exposes that choice (`searchBar` or `tabBar`, never both). Tab bar items 1 and 2 of
+  requirement 2 apply to the `tabBar` style. CYLSearch side: its pull request 63, `docs/back-forward-styles.md`.
+- **[CN]** 负责人：CYLSearch 搜索栏上的前进后退是一种样式，CYLTabBar 管理前进后退是另一种，由 App 选择。本项目核心库
+  提供该选项（`searchBar` 或 `tabBar`，不同时出现）。需求 2 中的 TabBar 第 1、2 项只适用于 `tabBar` 样式。
+  CYLSearch 侧见其 pull request 63 的 `docs/back-forward-styles.md`。
+
+## Dependency rule / 依赖原则 (owner, 2026-12-13)
+
+> 注意原则是CYLWeb依赖CYLTabBar ，CYLSearch。但CYLSearch不依赖CYLTabBar
+
+- **[EN]** The CYLWebViewController core depends on CYLTabBarController and on CYLSearch. CYLSearch never depends on the
+  CYLTabBarController component. Anything that needs both (the `searchBar` / `tabBar` navigation style) lives here.
+- **[CN]** CYLWebViewController 核心库依赖 CYLTabBarController 与 CYLSearch；CYLSearch 不依赖 CYLTabBarController 组件。
+  同时需要二者的功能（`searchBar` / `tabBar` 导航样式）放在本项目。
+- **[EN]** Today `Package.swift` has no dependency at all, so requirement 1 adds both: the `CYLTabBarController` product of
+  `CYLTabBarController-Swift` and CYLSearch's Swift package.
+- **[CN]** 目前 `Package.swift` 没有任何依赖，因此需求 1 需同时添加二者：`CYLTabBarController-Swift` 的
+  `CYLTabBarController` 产品与 CYLSearch 的 Swift Package。
+
+## Status: first core code (2026-12-13)
+
+**[EN]** `Sources/CYLWebViewController/Browser/CYLWebBrowserViewController.swift` has both navigation styles
+(`tabBar`, the flat tab bar with back, forward, new page, optional page count and custom items; `searchBar`, the
+buttons on the address field), with three tests. It uses the public API of CYLTabBarController as it is: no new
+interface was needed. Not compiled on the Mac: the dependency download from GitHub did not finish; CI is the first
+build. TODO: CI green; demo screen and screenshots; other platforms; after CYLSearch pull request 63 merges, move the
+CYLSearch revision to the merge commit (a versioned release needs a CYLSearch tag). (Done 2026-12-13: `09d276dc`, the same tree as `1f72b2bc`.)
+
+**[CN]** `CYLWebBrowserViewController` 已有两种导航样式（`tabBar`：扁平 TabBar，含后退、前进、新增页面、可选页面计数与
+自定义项；`searchBar`：地址栏上的按钮），带三个测试。只用 CYLTabBarController 现有公开 API，无需新增接口。本机未编译：
+GitHub 依赖下载未完成，CI 为首次编译。TODO：CI 通过；demo 页面与截图；其他平台；CYLSearch pull request 63 合并后改用
+合并提交（发布带版本号的包需要 CYLSearch 打 tag）。
+
+## Run on a simulator (2026-12-13, commit 6b8cf6c)
+
+**[EN]** iPhone 17 Pro simulator, iOS 26.5, Xcode 27.2. Both styles run in the demo app: a tapped link makes back usable
+(dark) while forward stays grey; back returns to the first page; `+` adds a page and the count goes to 2. Unit tests:
+138 cases passed in the full run; `testSafeDictionaryIsEnumeratedWhileItIsWritten` (already on master) crashed once and
+also fails now and then on the branch without this change, so it is a separate defect of
+`CYLJSBridgeSafeDictionary` under load. The CYLTabBarController and CYLSearch packages were resolved from local mirrors.
+Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left of its circle; CYLSearch `e89afa8d`
+(pull request 63) lays the button out again after sizing it. 139 cases passed on f9e7130, none failed.
+
+| Before (6b8cf6c) | After (f9e7130) |
+| --- | --- |
+| <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_6b8cf6c_pr9-typing-icon-cancel.png" width="300"> | <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_f9e7130_pr9-typing-icon-cancel-fixed.png" width="300"> |
+| 2026-12-13 · iOS 26.5 · 6b8cf6c | 2026-12-13 · iOS 26.5 · f9e7130 |
+
+**[CN]** 模拟器（iPhone 17 Pro，iOS 26.5，Xcode 27.2）上两种样式都可用：点链接后后退为深色、前进为灰色；后退回到首页；
+`+` 新增页面，页数变为 2。全量单测 138 个通过；master 上已有的 `testSafeDictionaryIsEnumeratedWhileItIsWritten` 崩溃一次，
+不含本改动的分支上也偶发失败，属 `CYLJSBridgeSafeDictionary` 的独立缺陷。图标取消按钮的叉未居中一事已在 f9e7130 修复（CYLSearch `e89afa8d`），
+该提交全量单测 139 个通过。
+
+| Tab bar (`tabBar`) | Search bar (`searchBar`) |
+|:---:|:---:|
+| <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_6b8cf6c_pr9-tabbar-back.png" width="300"> | <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_6b8cf6c_pr9-searchbar-style.png" width="300"> |
+| 2026-12-13 · iOS 26.5 · 6b8cf6c | 2026-12-13 · iOS 26.5 · 6b8cf6c |
+
+## TODO (2026-12-13 19:20): the address bar belongs in the navigation bar by default / 默认让地址栏位于导航栏上
+
+- **Prompt (verbatim):** "检查CYLSearch 组件，我期望默认样式，下，CYLSearchBarView总是在导航栏上。检查为什么在本项目中没有在导航栏上，确保尽量在CYLSearch的core中修复该默认属性，无须集成方额外设置。如有必要更新CYLSearch以满足该需求/Volumes/MacData/Caches/claude-501/s1.png"
+- **Prompt (English):** "Check the CYLSearch component. In the default style I expect CYLSearchBarView to be on the navigation bar always. Check why it is not in this project, and fix that default in CYLSearch's core as far as possible, so integrators set nothing. Update CYLSearch if needed."
+- **Cause:** CYLSearch embeds the bar only on an explicit call, `embedInNavigationBar(of:)`; `CYLWebBrowserViewController` never calls it and pins the bar under the safe area.
+  原因：CYLSearch 只在显式调用时嵌入导航栏；本项目未调用，且把地址栏固定在安全区下方。
+
+### Follow-up (2026-12-13 19:30) / 补充要求
+
+- **Prompt (verbatim):** "发现导航栏搜索框不显示的原因是 CYLSearch 只有显式调用 embedInNavigationBar(of:) 才会嵌入，而本项目没有调用；现在我克隆 CYLSearch，修改其 core 中的默认值。 我预期是：不需要显示在导航栏才需要显式调用不显示在导航栏 。如果没有显示调用调用不显示在导航栏相关接口，同时又不调用embedInNavigationBar(of:) 应通过debug日志或者编辑警告来告知集成方"
+- **Prompt (English):** "I expect: only staying out of the navigation bar needs an explicit call. If the integrator calls neither the opt-out nor embedInNavigationBar(of:), tell them with a debug log or a compile warning."
+- **Plan:** default on, opt-out `embedsInNavigationBar = false`; a DEBUG log whenever neither was called (a missing call cannot raise a compile warning in Swift).
+  方案：默认嵌入；两个接口都未调用时打印 DEBUG 日志（漏调用无法产生 Swift 编译警告）。
+
+### DONE (2026-12-13): the address bar is in the navigation bar
+
+- Fixed in the CYLSearch core (https://github.com/ChenYilong/CYLSearchViewController/pull/64): no setup in this library. This branch
+  repins it, pins the suggestion list below the address bar and adds two geometry tests (143 tests, 0 failures).
+- iPhone 17 Pro simulator, iOS 26.5, Xcode 27.2, 2026-12-13, commit bd17484 (top: tab bar style, bottom: search bar buttons style):
+
+![address bar in the navigation bar](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_bd17484_address-bar-in-navigation-bar.png)
+
+- DONE (2026-12-14): in the search bar buttons style back and forward are hidden while editing, so the field has the whole bar
+  (`testSearchBarStyleHidesBackForwardWhileEditing`).
+- TODO: in the same style two back chevrons sit side by side (the navigation bar's and the web page's).
+
+## TODO (2026-12-13): pull request 9 to a merge readiness of 90 / 合并评分达到 90
+
+- **Prompt (verbatim):** "cvcm merged . continue fix pr #9 to 90 scores"
+- **Prompt (English):** CollectionViewClassifyMenu is merged; keep fixing pull request 9 until its merge readiness score is 90.
+- **Rubric** (the five rows of the score comments on pull requests 6, 7 and 9; 100 is all of it, 90 to mark ready, never
+  stop below 60): CI green at the head 25; `mergeable_state` clean 10; hard rules of `AGENTS.md` 25; tests cover the
+  change 20; body and docs accurate 20. Start: 81 at `dc2bec0c6`.
+- **[EN] Done:**
+  - Hard rules: README (Features: the browser; Installation: tools 6.1, Xcode 16.3 or later) and a CHANGELOG entry for
+    `CYLWebBrowserViewController`; `docs/instructions/lifecycle.md` rule 6 now names CYLTabBarController as `AGENTS.md`
+    does; `cyl-tag-list.js` is the file of CollectionViewClassifyMenu's merge commit `c55592da` (byte for byte the
+    same as at `23bde9db`, so only its header line changed).
+  - Docs: the `Package.swift` comment no longer calls CYLSearch pull request 63 unmerged, and the pin is its merge
+    commit `09d276dc` (no file differs from `1f72b2bc`); the score of the first task above.
+  - Tests: all 12 demo pages opened in headless Chromium (docs/Address-Field-Suggestions.md, "All 12 checked").
+- **[CN] 已完成：** README（功能：浏览器；安装：tools 6.1，即 Xcode 16.3 或更高版本）与 CHANGELOG；`lifecycle.md` 规则 6 与
+  `AGENTS.md` 一致；`cyl-tag-list.js` 改为 CollectionViewClassifyMenu 合并提交 `c55592da` 的文件（与 `23bde9db` 逐字节相同，只改了
+  首行说明）；`Package.swift` 注释与固定提交改为 CYLSearch pull request 63 的合并提交 `09d276dc`（与 `1f72b2bc` 无文件差异）；
+  上方第一个任务的评分；12 个演示页面均在无头 Chromium 中打开过。
+- **Since 2026-12-14:** compiled and tested on macOS (see the 2026-12-14 section below), so the next line is history.
+- **Not done here:** Swift was not compiled on this machine (Linux): CI is the build and the unit test run for this head.
+  The 12 pages were checked in Chromium, not in a WKWebView. / 本机（Linux）未编译 Swift，以 CI 为准；12 个页面在
+  Chromium 中检查，不是 WKWebView。
+- **Score:** see the score comment on pull request 9 for this head (CI decides the first row).
+
+## TODO (2026-12-14): local CI dry run, then merge 10 into 9 / 本地跑 CI 后把 10 合并进 9
+
+- **Prompt (verbatim):** "dry run local ci fix todo ： donnot wait for GitHub ci result： /CYLWebViewController: 还在等 #10 的 CI：iOS 编译、单元测试和 demo 还在排队，Android 正在跑。后台在盯着，跑完我按这个顺序做：1. CI 全绿后，把 #10 合并进 #9；2. 等 #9 合并后的新提交跑完 CI，再给 #9 打分；3. 到 90 分就改为 ready for review，并留一条 review comment。CI 若有失败，我先修好再合并。"
+- **Prompt (English):** "Dry run the CI locally and fix the TODO; do not wait for the GitHub CI result. (Quoted plan:) merge pull request 10 into 9 once CI is green; score 9 on the merged head; at 90 mark it ready for review and leave a review comment. Fix any CI failure before merging."
+- **Plan:** hide back and forward while editing in the search bar buttons style; README line for the address bar's place; run the
+  three macOS jobs of `ios.yml` locally; merge CYLSearch pull request 64 after its own pending jobs pass locally and repin.
+  方案：搜索栏样式编辑时隐藏后退、前进；README 说明地址栏位置；本地运行 `ios.yml` 的三个 macOS 任务；CYLSearch pull request 64
+  的待跑任务本地通过后合并并改固定提交。
+
+### DONE (2026-12-14)
+
+- CYLSearch pull request 64 merged (`96e8b245`) and pinned; pull request 10 merged into 9 (`2b086302`, same tree as `f70e475`).
+  CYLSearch pull request 64 已合并并固定到 `96e8b245`；pull request 10 已合并进 9。
+- Local run instead of GitHub CI (owner, 2026-12-14), on a fresh clone of `f70e475` with dependencies from GitHub, Xcode 27.2,
+  macOS 27, iPhone 17 Pro simulator iOS 26.5: manifest and library build pass (0 warnings in `Sources`), 145 tests, 0 failures,
+  demo build passes (0 warnings). GitHub's runner is `macos-26`; its result was not waited for.
+  按 owner 要求以本地结果代替 GitHub CI：库编译通过、145 个测试 0 失败、Demo 编译通过。
+
+![back and forward hide while typing](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_2b08630_back-forward-while-typing.png)
+- **Rechecked (2026-12-14, the build of `f70e475`):** trash, then a tap on blank space: editing ends and back and forward
+  return. / 点垃圾桶后再点空白处：结束编辑，后退、前进恢复。
+- **Score (2026-12-14):** 90 / 100, see the review on pull request 9. This also closes the 2026-12-13 task "pull request 9
+  to 90" above. Before merging into `master`: squash to one commit and push with `--force-with-lease` (git rules).
+  评分 90；合并到 `master` 前先压缩为一个提交。
+

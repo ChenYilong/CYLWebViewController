@@ -5,24 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="X-UA-Compatible" content="ie=edge">
 <title>CYLJSBridge Ajax iframe</title>
-<style>
-    button {
-        background:#000;
-        color:#fff;
-        padding: 6px 12px;
-        font-size: 14px;
-        display:block;
-        margin-bottom:5px;
-        border:none;
-        border-radius: 3px;
-    }
-</style>
+<meta name="color-scheme" content="light dark">
+<script src="/cyl-tag-list.js"></script>
+<style>cyl-tag-list { margin: 0 -8px; }</style>
 </head>
 <body>
-	<button onclick="ajax_iframe_get_with_cookie()">ajax_iframe_get_with_cookie</button>
-	<button onclick="ajax_iframe_post_with_cookie()">ajax_iframe_post_with_cookie</button>
-	<button onclick="ajax_iframe_get_image()">ajax_iframe_get_image</button>
-	<button onclick="ajax_iframe_get_html()">ajax_iframe_get_html</button>
+	<cyl-tag-list>
+        <button onclick="ajax_iframe_get_with_cookie()">ajax_iframe_get_with_cookie</button>
+        <button onclick="ajax_iframe_post_with_cookie()">ajax_iframe_post_with_cookie</button>
+        <button onclick="ajax_iframe_get_image()">ajax_iframe_get_image</button>
+        <button onclick="ajax_iframe_get_html()">ajax_iframe_get_html</button>
+	</cyl-tag-list>
 	<div id="ajax_get_html_div"></div>
 </body>
 <script src="https://cdn.bootcss.com/eruda/1.5.2/eruda.min.js"></script>

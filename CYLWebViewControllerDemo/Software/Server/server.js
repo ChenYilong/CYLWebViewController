@@ -163,6 +163,14 @@ server.on('request', function (req,res) {
             }
             res.end(data)
         })
+    } else if (req.url === '/cyl-tag-list.js') { // CYLTagList web component
+        fs.readFile(path.join(__dirname,'cyl-tag-list.js'),function (err,data) {
+            if (err) {
+                throw err;
+            }
+            res.setHeader('Content-Type', 'text/javascript');
+            res.end(data)
+        })
     } else if (req.url === '/fetch.umd.js') {
         fs.readFile(path.join(__dirname,'fetch.umd.js'),function (err,data) {
             if (err) {
