@@ -1,0 +1,37 @@
+import CYLTabBarController
+import XCTest
+@testable import CYLWebViewController
+
+/**
+ [EN] The browser's tab bar items and pages in both navigation styles.
+ [CN] 两种导航样式下浏览器的 TabBar 项与页面。
+ */
+@MainActor
+final class CYLWebBrowserViewControllerTests: XCTestCase {
+
+    func testTabBarStyleReservesBackForwardAndNewPage() {
+        let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
+        browser.loadViewIfNeeded()
+        XCTAssertEqual(browser.tabBar.items, [browser.backItem, browser.forwardItem, browser.newPageItem, browser.pageCountItem])
+        XCTAssertFalse(browser.backItem.isEnabled)
+        XCTAssertFalse(browser.forwardItem.isEnabled)
+        XCTAssertFalse(browser.addressBar.showsBackForwardButtons)
+    }
+
+    func testSearchBarStyleMovesBackForwardToTheSearchBar() {
+        let browser = CYLWebBrowserViewController(navigationStyle: .searchBar)
+        browser.loadViewIfNeeded()
+        XCTAssertEqual(browser.tabBar.items, [browser.newPageItem, browser.pageCountItem])
+        XCTAssertTrue(browser.addressBar.showsBackForwardButtons)
+    }
+
+    func testNewPageItemAddsAndShowsAPage() {
+        let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
+        browser.loadViewIfNeeded()
+        let first = browser.currentWebView
+        browser.tabBar(browser.tabBar, didSelect: browser.newPageItem)
+        XCTAssertEqual(browser.webViews.count, 2)
+        XCTAssertFalse(browser.currentWebView === first)
+        XCTAssertNil(first?.superview)
+    }
+}

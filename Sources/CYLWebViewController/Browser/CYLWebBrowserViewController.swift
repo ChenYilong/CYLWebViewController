@@ -1,0 +1,217 @@
+//
+//  CYLWebBrowserViewController.swift
+//  CYLWebViewController
+//
+
+import CYLSearchViewController
+import CYLTabBarController
+import UIKit
+import WebKit
+
+/**
+ [EN] Where the back and forward buttons are: on the flat tab bar (items 1 and 2) or on the search bar. Never both.
+ [CN] 前进后退按钮的位置：扁平 TabBar（第 1、2 项）或搜索栏两侧，不会同时出现。
+ */
+@objc(CYLWebNavigationStyle)
+public enum CYLWebNavigationStyle: Int {
+    case tabBar
+    case searchBar
+}
+
+/**
+ [EN] A browser page stack in the Chrome layout: an address field, the shown `CYLWebView`, and CYLTabBarController's flat
+      tab bar with back, forward, new page, the page count and the app's own items.
+ [CN] Chrome 布局的浏览器页面栈：地址栏、当前 `CYLWebView`，以及 CYLTabBarController 的扁平 TabBar（后退、前进、新建页面、页面数量与 App 自定义项）。
+ */
+@objc(CYLWebBrowserViewController)
+open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelegate, CYLFlatDesignTabBarDelegate {
+
+    @objc public let navigationStyle: CYLWebNavigationStyle
+
+    @objc public let addressBar = CYLSearchBarView(frame: .zero)
+    @objc public let tabBar = CYLFlatDesignTabBar(frame: .zero)
+
+    @objc public private(set) var webViews: [CYLWebView] = []
+    @objc public private(set) var currentWebView: CYLWebView?
+
+    /**
+     [EN] The app's items, after the reserved ones; a tap calls `customItemHandler`.
+     [CN] App 自定义项，排在保留项之后；点击时调用 `customItemHandler`。
+     */
+    @objc public var customItems: [CYLFlatDesignTabBarItem] = [] { didSet { reloadItems() } }
+    @objc public var customItemHandler: ((CYLFlatDesignTabBarItem) -> Void)?
+
+    /**
+     [EN] Whether the item with the page count (it opens the page list) is shown. Default true.
+     [CN] 是否显示页面数量项（点击打开页面列表）。默认显示。
+     */
+    @objc public var showsPageCountItem = true { didSet { reloadItems() } }
+
+    /**
+     [EN] Makes the web view of a new page; replace it to use a configuration or a pool of the app.
+     [CN] 创建新页面的 WebView；需要自定义配置或复用池时替换。
+     */
+    @objc public var makeWebView: () -> CYLWebView = {
+        CYLWebView(frame: .zero, configuration: WKWebViewConfiguration())
+    }
+
+    public private(set) lazy var backItem = Self.item(systemName: "chevron.backward", label: "Back")
+    public private(set) lazy var forwardItem = Self.item(systemName: "chevron.forward", label: "Forward")
+    public private(set) lazy var newPageItem = Self.item(systemName: "plus.circle.fill", label: "New page")
+    public private(set) lazy var pageCountItem = Self.item(systemName: "square", label: "Pages")
+
+    private let pageContainer = UIView()
+    private var observations: [NSKeyValueObservation] = []
+
+    @objc public init(navigationStyle: CYLWebNavigationStyle) {
+        self.navigationStyle = navigationStyle
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    public required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    open override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        addressBar.delegate = self
+        addressBar.showsBackForwardButtons = navigationStyle == .searchBar
+        tabBar.delegate = self
+        for subview in [addressBar, pageContainer, tabBar] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(subview)
+        }
+        let safeArea = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            addressBar.topAnchor.constraint(equalTo: safeArea.topAnchor),
+            addressBar.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor),
+            addressBar.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
+            addressBar.heightAnchor.constraint(equalToConstant: 52),
+            pageContainer.topAnchor.constraint(equalTo: addressBar.bottomAnchor),
+            pageContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            pageContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            pageContainer.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
+            tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tabBar.topAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: -49),
+            tabBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        if webViews.isEmpty {
+            openPage(nil)
+        }
+        reloadItems()
+    }
+
+    // MARK: - Pages / 页面
+
+    /**
+     [EN] Adds a page, shows it and loads `url` when there is one.
+     [CN] 新增页面并显示；有 `url` 时加载。
+     */
+    @discardableResult
+    @objc public func openPage(_ url: URL?) -> CYLWebView {
+        loadViewIfNeeded()
+        let webView = makeWebView()
+        webViews.append(webView)
+        showPage(at: webViews.count - 1)
+        if let url {
+            _ = webView.load(URLRequest(url: url))
+        }
+        return webView
+    }
+
+    @objc public func showPage(at index: Int) {
+        guard webViews.indices.contains(index) else { return }
+        let webView = webViews[index]
+        currentWebView?.removeFromSuperview()
+        currentWebView = webView
+        webView.frame = pageContainer.bounds
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        pageContainer.addSubview(webView)
+        observations = [
+            webView.observe(\.canGoBack) { [weak self] _, _ in self?.scheduleStateUpdate() },
+            webView.observe(\.canGoForward) { [weak self] _, _ in self?.scheduleStateUpdate() },
+            webView.observe(\.url) { [weak self] _, _ in self?.scheduleStateUpdate() },
+        ]
+        updateState()
+    }
+
+    private nonisolated func scheduleStateUpdate() {
+        DispatchQueue.main.async { [weak self] in self?.updateState() }
+    }
+
+    private func updateState() {
+        let canGoBack = currentWebView?.canGoBack ?? false
+        let canGoForward = currentWebView?.canGoForward ?? false
+        backItem.isEnabled = canGoBack
+        forwardItem.isEnabled = canGoForward
+        addressBar.canGoBack = canGoBack
+        addressBar.canGoForward = canGoForward
+        addressBar.text = currentWebView?.url?.absoluteString
+        pageCountItem.image = UIImage(systemName: "\(min(max(webViews.count, 1), 50)).square")
+    }
+
+    private func reloadItems() {
+        var items: [CYLFlatDesignTabBarItem] = navigationStyle == .tabBar ? [backItem, forwardItem] : []
+        items.append(newPageItem)
+        if showsPageCountItem {
+            items.append(pageCountItem)
+        }
+        tabBar.items = items + customItems
+        updateState()
+    }
+
+    private static func item(systemName: String, label: String) -> CYLFlatDesignTabBarItem {
+        let image = UIImage(systemName: systemName)
+        let item = CYLFlatDesignTabBarItem(title: nil, image: image, selectedImage: image)
+        item.accessibilityLabel = label
+        return item
+    }
+
+    // MARK: - CYLFlatDesignTabBarDelegate
+
+    public func tabBar(_ tabBar: CYLFlatDesignTabBar, didSelect item: CYLFlatDesignTabBarItem) {
+        if item === backItem {
+            _ = currentWebView?.goBack()
+        } else if item === forwardItem {
+            _ = currentWebView?.goForward()
+        } else if item === newPageItem {
+            openPage(nil)
+        } else if item === pageCountItem {
+            showPageList()
+        } else {
+            customItemHandler?(item)
+        }
+    }
+
+    private func showPageList() {
+        let list = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        for (index, webView) in webViews.enumerated() {
+            let title = webView.title.flatMap { $0.isEmpty ? nil : $0 } ?? webView.url?.absoluteString ?? "New page"
+            list.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in self?.showPage(at: index) })
+        }
+        list.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        list.popoverPresentationController?.sourceView = tabBar
+        list.popoverPresentationController?.sourceRect = tabBar.bounds
+        present(list, animated: true)
+    }
+
+    // MARK: - CYLSearchBarViewDelegate
+
+    public func searchBarViewSearchButtonClicked(_ searchBarView: CYLSearchBarView) {
+        guard let text = searchBarView.text, !text.isEmpty,
+              let url = URL(string: CYLSearchURLCompletion.completedURL(text)) else { return }
+        searchBarView.resignFirstResponder()
+        _ = currentWebView?.load(URLRequest(url: url))
+    }
+
+    public func searchBarViewBackButtonClicked(_ searchBarView: CYLSearchBarView) {
+        _ = currentWebView?.goBack()
+    }
+
+    public func searchBarViewForwardButtonClicked(_ searchBarView: CYLSearchBarView) {
+        _ = currentWebView?.goForward()
+    }
+}
