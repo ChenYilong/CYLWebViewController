@@ -50,3 +50,15 @@ Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：
 |:---:|:---:|:---:|
 | <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3348310_pr9-glass-page-matched.png" width="240"> | <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3348310_pr9-copied-tag-no-history.png" width="240"> | <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3348310_pr9-copied-tag-paste-prompt.png" width="240"> |
 | 2026-12-13 · iOS 26.5 · 3348310 | 2026-12-13 · iOS 26.5 · 3348310 | 2026-12-13 · iOS 26.5 · 3348310 |
+
+### The demo pages use the CVCM H5 tag list (2026-12-13, 6fb3217) / 演示页面改用 CVCM 的 H5 标签列表
+
+- **Replaces** the CSS imitation described in the follow-up above: the owner asked for a real H5 version of the tag list.
+  取代上一节的 CSS 仿样式：负责人要求做真正的 H5 版标签列表。
+- **Component:** `<cyl-tag-list>`, from [CollectionViewClassifyMenu #80](https://github.com/ChenYilong/CollectionViewClassifyMenu/pull/80) (`d9f02c1a`, `CrossPlatform/h5/`), copied to `CYLWebViewControllerDemo/Software/Server/cyl-tag-list.js`; `server.js` serves it.
+- **Pages:** all 12 pages with links or buttons, including `ajaxRelativeTest` and `fetchRelativeTest`, which still had black buttons.
+  全部 12 个带链接或按钮的页面，包括此前漏改的两个相对路径页面。
+- **Checked** on the iPhone 17 Pro simulator (iOS 26.5): the index and JSBridge pages; tapping a tag navigates. The other pages were not opened.
+  在模拟器上看过首页与 JSBridge 页，点击标签可跳转；其他页面未逐一打开。
+
+<img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_6fb3217_pr9-native-vs-h5-taglist.png" width="420">
