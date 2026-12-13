@@ -61,14 +61,6 @@ void main() {
     ]);
   });
 
-  test('the address page lists Recent above Popular, and no Recent while the history is empty', () {
-    final shown = cylShownSections(cylAddressSections(const [], const ['https://example.com']));
-    expect(shown.map((section) => section.title), ['Popular']);
-    final both = cylShownSections(cylAddressSections(const ['b', 'a'], const ['https://example.com']));
-    expect(both.map((section) => section.title), ['Recent', 'Popular']);
-    expect(both.first.tags.map((tag) => tag.title), ['b', 'a']);
-  });
-
   test('the About search lists only the catalog titles that contain the text, any case', () {
     const about = [CYLExampleTag('version 1.0.0')];
     expect(cylAboutSections(about, catalog.tags, ' ').map((section) => section.title), ['About', 'Catalog']);

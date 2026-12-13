@@ -138,7 +138,7 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
 
   Future<void> _openAddressPage() async {
     final address = await Navigator.of(context).push<String>(
-        cylExampleRoute<String>((_) => CYLExampleAddressPage(popularAddresses: widget.popularAddresses)));
+        cylExampleRoute<String>((_) => CYLExampleAddressPage(popularAddresses: widget.popularAddresses, address: _controller.address)));
     if (address != null && address.isNotEmpty) await _controller.submitAddress(address);
   }
 
@@ -148,48 +148,41 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
 }
 
 /// [EN] The second-level page of the Browser tab (rule 4): CYLSearchViewController's own search page ([CYLSearchView]),
-///      pushed as a full screen route. Its history is the library's suggestion cache (a database, kept between
-///      launches), which records every submitted text. While the field is empty the page shows this example's launch
-///      view: one CollectionViewClassifyMenu tag list (rules 16 and 18) with the sections Recent (the cache, newest
-///      first) and Popular (the shared file). A tap on a tag submits it through the page, so it is recorded like a typed
-///      address; the keyboard's search key submits what was typed; the back arrow and system Back close the page and load nothing. While the
-///      person types, the library lists the matching recent and popular addresses itself.
-///      Limits of the libraries, recorded in docs/Examples.md and not worked around:
-///      - `CYLSearchView` of CYLSearch's Flutter package has no URL field input (Android `searchBarView.applyURLFieldInput()`)
-///        and no keyboard, return key, capitalisation or correction parameter for its bar: the field is a plain search field;
-///      - `CylTagListView` of CollectionViewClassifyMenu's Flutter package has no clear button for a section (Android
-///        `menuShowsClearButtonForSection`, `clearButtonHandler`): Recent cannot be cleared from this page;
-///      - the launch view is hidden while the field has text, so the page opens with an empty field, and the cache
-///        records the text as typed, before the scheme is completed (both as on Android).
+///      pushed as a full screen route. Its field is the URL field (`urlFieldInput`); its history is the library's
+///      suggestion cache (a database, kept between launches), which records every submitted text as the completed
+///      address. The page is the library's built-in launch view with two sections
+///      (`showsHistoryAndSuggestionsLaunchView`): the history, newest first, with the list's clear button, under the
+///      library's own title, and Popular (the shared file), one tag list with the library's default look (rules 16 and
+///      18: nothing of the look is set here). It opens with [address] in the field, selected, over the two sections
+///      (`showsLaunchViewUntilTextChanges`). A tap on a tag submits it through the page, so it is recorded like a typed
+///      address; Go submits what was typed; Cancel, the back arrow and system Back close the page and load nothing.
+///      While the person types, the library lists the matching recent and popular addresses itself.
+///      TODO (CYLSearchViewController, Flutter package, docs/Examples.md): [CYLSearchView] has no name for the title of
+///      the history section (Android `suggestionCacheTitleLabel`), so it is the library's "Recent searches", not
+///      "Recent" as in the Android example.
 /// [CN] Browser 页的二级页面（规则 4）：CYLSearchViewController 自带的搜索页（[CYLSearchView]），以全屏路由推入。
-///      历史记录使用库的建议缓存（数据库，重启后仍在），每次提交的文本都会被记录。输入框为空时，页面显示本示例的 launch view：
-///      一个 CollectionViewClassifyMenu 标签列表（规则 16 与 18），含 Recent（缓存，最新在前）与 Popular（共用文件）两个分组。
-///      点击标签会通过该页面提交，因此与输入的地址一样被记录；键盘的搜索键提交输入的内容；返回箭头与系统返回键关闭页面且不加载任何内容。
+///      其输入框为 URL 输入框（`urlFieldInput`）；历史记录使用库的建议缓存（数据库，重启后仍在），每次提交的文本都以补全后的地址记录。
+///      页面内容是库自带的两分组 launch view（`showsHistoryAndSuggestionsLaunchView`）：历史记录（最新在前，带列表自带的清除按钮，
+///      标题为库的默认值）与 Popular（共用文件），同一个标签列表，外观为库的默认值（规则 16 与 18：这里不设置任何外观）。
+///      打开时输入框内是 [address] 并被选中，两个分组同时显示（`showsLaunchViewUntilTextChanges`）。点击标签会通过该页面提交，
+///      因此与输入的地址一样被记录；“前往”提交输入的内容；取消、返回箭头与系统返回键关闭页面且不加载任何内容。
 ///      输入过程中，匹配的最近与热门地址由库自行列出。
-///      各库的限制（记录于 docs/Examples.md，未在示例中绕过）：
-///      - CYLSearch 的 Flutter 包中 `CYLSearchView` 没有 URL 输入设置（Android 为 `searchBarView.applyURLFieldInput()`），
-///        也没有针对其输入框的键盘、回车键、大写或纠错参数：输入框是普通搜索框；
-///      - CollectionViewClassifyMenu 的 Flutter 包中 `CylTagListView` 没有分组清除按钮（Android 为
-///        `menuShowsClearButtonForSection`、`clearButtonHandler`）：无法在本页清除 Recent；
-///      - 输入框有文字时 launch view 会隐藏，因此页面打开时输入框为空；缓存记录的是补全协议之前的原文（两者均与 Android 相同）。
+///      TODO（CYLSearchViewController 的 Flutter 包，见 docs/Examples.md）：[CYLSearchView] 没有设置历史分组标题的名称
+///      （Android 为 `suggestionCacheTitleLabel`），因此标题是库的 “Recent searches”，而不是 Android 示例中的 “Recent”。
 class CYLExampleAddressPage extends StatefulWidget {
-  const CYLExampleAddressPage({super.key, required this.popularAddresses});
+  const CYLExampleAddressPage({super.key, required this.popularAddresses, this.address});
 
   final List<String> popularAddresses;
+
+  /// [EN] The address the Browser tab's field shows. [CN] Browser 页地址栏当前显示的地址。
+  final String? address;
 
   @override
   State<CYLExampleAddressPage> createState() => _CYLExampleAddressPageState();
 }
 
 class _CYLExampleAddressPageState extends State<CYLExampleAddressPage> {
-  final CYLSearchViewWidgetController _controller = CYLSearchViewWidgetController();
   bool _closed = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   // [EN] The route is popped once: with the submitted text, or with nothing. [CN] 路由只弹出一次：带上提交的文本，或不带任何内容。
   void _close([String? address]) {
@@ -202,22 +195,19 @@ class _CYLExampleAddressPageState extends State<CYLExampleAddressPage> {
   Widget build(BuildContext context) => ColoredBox(
         color: cylExamplePageColor(context),
         child: CYLSearchView(
-          controller: _controller,
+          query: widget.address,
           placeholder: 'Enter an address',
+          urlFieldInput: true,
           suggestionCacheName: 'CYLWebViewExampleAddresses',
           suggestions: widget.popularAddresses,
           submitsOnSuggestionSelection: true,
+          // [EN] The title of the second section (text, not look). [CN] 第二个分组的标题（文字内容，不是外观）。
+          suggestionsSectionTitle: 'Popular',
+          showsHistoryAndSuggestionsLaunchView: true,
+          showsLaunchViewUntilTextChanges: true,
           // [EN] The page records the text; the Browser tab loads it. [CN] 页面记录该文本；由 Browser 页加载。
           onSubmitted: (text) => _close(text.trim()),
           onClose: _close,
-          launchViewBuilder: (context, history) {
-            final sections = cylAddressSections(history, widget.popularAddresses);
-            final shown = cylShownSections(sections);
-            return CYLExampleTagListView(
-              configuration: cylExampleTagList(sections),
-              onTap: (tap) => _controller.setQuery(shown[tap.section].tags[tap.item].title, submit: true),
-            );
-          },
         ),
       );
 }

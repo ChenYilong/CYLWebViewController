@@ -43,6 +43,8 @@ export default function App() {
   // [EN] The pages over the whole screen: a demo of the catalog, the second-level address page. [CN] 覆盖整个屏幕的页面：目录中的示例、二级地址页面。
   const [demoPage, setDemoPage] = useState<string | null>(null);
   const [addressPageOpen, setAddressPageOpen] = useState(false);
+  // [EN] The address the Browser tab's field shows, for the second-level page. [CN] Browser 页地址栏当前显示的地址，供二级页面使用。
+  const [address, setAddress] = useState<string | null>(null);
   const browser = useRef<CYLWebViewHandle>(null);
   const dark = useColorScheme() === 'dark';
 
@@ -66,7 +68,7 @@ export default function App() {
 
   // [EN] The pages by page identifier (the shared configuration's CYLTabBarItemPageIdentifier). [CN] 按页面标识（共用配置的 CYLTabBarItemPageIdentifier）索引的页面。
   const pages: Record<string, ReactNode> = {
-    browser: <CYLExampleBrowserPage webView={browser} onAddressBarPress={openAddressPage} />,
+    browser: <CYLExampleBrowserPage webView={browser} onAddressBarPress={openAddressPage} onAddressChange={setAddress} />,
     demos: <CYLExampleDemosPage onOpenDemo={setDemoPage} />,
     events: <CYLExampleEventsPage active={shown === 'events'} onUnreadChange={setUnreadEvents} />,
     about: <CYLExampleAboutPage onOpenDemo={setDemoPage} />,
@@ -106,6 +108,7 @@ export default function App() {
         // [EN] No top edge here: the search page keeps clear of the status bar itself. [CN] 此处不加顶部边距：搜索页自己避开状态栏。
         <SafeAreaView style={overlay} edges={['bottom', 'left', 'right']}>
           <CYLExampleAddressPage
+            address={address}
             onChoose={(text) => browser.current?.loadAddress(text)}
             onClose={() => setAddressPageOpen(false)}
           />

@@ -85,9 +85,11 @@ function useCYLDemoModule(
 export function CYLExampleBrowserPage({
   webView,
   onAddressBarPress,
+  onAddressChange,
 }: {
   webView: RefObject<CYLWebViewHandle | null>;
   onAddressBarPress: () => void;
+  onAddressChange: (address: string | null) => void;
 }) {
   const moduleRegister = useCYLDemoModule(webView);
   return (
@@ -100,7 +102,10 @@ export function CYLExampleBrowserPage({
       onAddressBarPress={onAddressBarPress}
       onBridgeReady={() => console.log('CYLWebViewDemo bridge ready')}
       // [EN] What the native container reports; in the log. [CN] 原生容器报告的内容；写入日志。
-      onAddressChange={(address) => console.log('CYLWebViewDemo address ' + address)}
+      onAddressChange={(address) => {
+        console.log('CYLWebViewDemo address ' + address);
+        onAddressChange(address);
+      }}
       onLoadStateChange={(state) => {
         if (state.state !== 'progress') {
           console.log('CYLWebViewDemo load ' + state.state + ' ' + state.url + ' ' + (state.description ?? ''));
@@ -112,72 +117,58 @@ export function CYLExampleBrowserPage({
 
 /**
  * [EN] The second-level page of the Browser tab (rule 4): CYLSearchViewController's search page (`CYLSearchView`) over the
- *      whole screen. Its history is the library's suggestion cache (a database, kept between launches), which records
- *      every submitted text. While the field is empty the page shows this example's `launchView`: one tag list (rules 16
- *      and 18) with the sections Recent (the cache, newest first) and Popular (the shared file). A tap on a tag adds it to
- *      the cache and loads it; Go submits what was typed; Cancel, the back arrow and Back close the page and load nothing.
- *      While the person types, the library lists the matching recent and popular addresses itself.
- *      TODO (gaps of the libraries' React Native packages, recorded in docs/Examples.md, not worked around): the page's
- *      field has no URL field input (`applyURLFieldInput()` of the Android core: URL keyboard, Go key); there is no
- *      `setQuery(text, submit)` command, so a tag is recorded with `addQuery` and not submitted through the page; the tag
- *      list has no clear button for a section, so Recent cannot be cleared here.
- * [CN] Browser 页的二级页面（规则 4）：CYLSearchViewController 的搜索页（`CYLSearchView`），覆盖整个屏幕。历史记录使用库的建议缓存
- *      （数据库，重启后仍在），每次提交的文本都会被记录。输入框为空时显示本示例的 `launchView`：一个标签列表（规则 16 与 18），
- *      含 Recent（缓存，最新在前）与 Popular（共用文件）两个分组。点击标签把它加入缓存并加载；“前往”提交输入的内容；
- *      取消、返回箭头与返回键关闭页面且不加载任何内容。输入过程中，匹配的最近与热门地址由库自行列出。
- *      TODO（各库 React Native 包的缺口，记录在 docs/Examples.md，未在示例中绕过）：该页面的输入框没有 URL 输入样式
- *      （Android 核心的 `applyURLFieldInput()`：URL 键盘、“前往”键）；没有 `setQuery(text, submit)` 命令，因此标签通过 `addQuery` 记录，
- *      而不是经由页面提交；标签列表没有分组的清除按钮，因此这里无法清空 Recent。
+ *      whole screen. Its field is the URL field (`urlFieldInput`); its history is the library's suggestion cache (a
+ *      database, kept between launches), which records every submitted text as the completed address. The page is the
+ *      library's built-in launch view with two sections (`showsHistoryAndSuggestionsLaunchView`): the history, newest
+ *      first, with the list's clear button, under the library's own title, and Popular (the shared file), one tag list
+ *      with the library's default look (rules 16 and 18: nothing of the look is set here). It opens with `address` in the
+ *      field, selected, over the two sections (`showsLaunchViewUntilTextChanges`). A tap on a tag submits it through the
+ *      page, so it is recorded like a typed address; Go submits what was typed; Cancel, the back arrow and Back close the
+ *      page and load nothing. While the person types, the library lists the matching recent and popular addresses itself.
+ *      TODO (CYLSearchViewController, React Native package, docs/Examples.md): `CYLSearchView` has no name for the title of
+ *      the history section (Android `suggestionCacheTitleLabel`), so it is the library's "Recent searches", not "Recent"
+ *      as in the Android example.
+ * [CN] Browser 页的二级页面（规则 4）：CYLSearchViewController 的搜索页（`CYLSearchView`），覆盖整个屏幕。其输入框为 URL 输入框
+ *      （`urlFieldInput`）；历史记录使用库的建议缓存（数据库，重启后仍在），每次提交的文本都以补全后的地址记录。页面内容是库自带的
+ *      两分组 launch view（`showsHistoryAndSuggestionsLaunchView`）：历史记录（最新在前，带列表自带的清除按钮，标题为库的默认值）
+ *      与 Popular（共用文件），同一个标签列表，外观为库的默认值（规则 16 与 18：这里不设置任何外观）。打开时输入框内是 `address`
+ *      并被选中，两个分组同时显示（`showsLaunchViewUntilTextChanges`）。点击标签会通过该页面提交，因此与输入的地址一样被记录；
+ *      “前往”提交输入的内容；取消、返回箭头与返回键关闭页面且不加载任何内容。输入过程中，匹配的最近与热门地址由库自行列出。
+ *      TODO（CYLSearchViewController 的 React Native 包，见 docs/Examples.md）：`CYLSearchView` 没有设置历史分组标题的名称
+ *      （Android 为 `suggestionCacheTitleLabel`），因此标题是库的 “Recent searches”，而不是 Android 示例中的 “Recent”。
  *
+ * @param address [EN] The address the Browser tab's field shows. [CN] Browser 页地址栏当前显示的地址。
  * @param onChoose [EN] Gets the submitted text; the page then closes. [CN] 接收提交的文本；随后页面关闭。
  */
-export function CYLExampleAddressPage({ onChoose, onClose }: { onChoose: (text: string) => void; onClose: () => void }) {
+export function CYLExampleAddressPage({
+  address,
+  onChoose,
+  onClose,
+}: {
+  address: string | null;
+  onChoose: (text: string) => void;
+  onClose: () => void;
+}) {
   const searchView = useRef<CYLSearchViewHandle>(null);
-  const [recent, setRecent] = useState<string[]>([]);
-  useEffect(() => {
-    let mounted = true;
-    searchView.current?.getState().then((state) => {
-      if (mounted && state) {
-        setRecent(state.history);
-      }
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-  const sections = [
-    { title: 'Recent', addresses: recent },
-    { title: 'Popular', addresses: cylExamplePopularAddresses },
-  ].filter((section) => section.addresses.length > 0);
-  // [EN] The page hides its keyboard when it closes; then it is taken away. [CN] 页面关闭时收起键盘；随后移除页面。
-  const choose = (text: string) => {
-    onChoose(text.trim());
-    searchView.current?.closeSearch(false);
-  };
   return (
     <CYLSearchView
       ref={searchView}
       style={styles.fill}
+      query={address ?? ''}
       placeholder="Enter an address"
+      urlFieldInput
       suggestions={cylExamplePopularAddresses}
       suggestionCacheName="CYLWebViewExampleAddresses"
       submitsOnSuggestionSelection
-      // [EN] The next visit starts with an empty field, so with the two sections. [CN] 下次进入时输入框为空，因而显示两个分组。
-      clearsQueryOnClose
-      launchView={
-        // [EN] The list is the page under the field: it scrolls by itself. [CN] 列表即输入框下方的页面：自行滚动。
-        <CylTagListView
-          style={styles.fill}
-          configuration={cylExampleTagList(
-            sections.map((section) => ({ title: section.title, items: section.addresses.map((address) => ({ title: address })) }))
-          )}
-          onTagTap={(tag) => {
-            searchView.current?.addQuery(tag.title);
-            choose(tag.title);
-          }}
-        />
-      }
-      onSubmit={(event) => choose(event.nativeEvent.text)}
+      // [EN] The title of the second section (text, not look). [CN] 第二个分组的标题（文字内容，不是外观）。
+      suggestionsSectionTitle="Popular"
+      showsHistoryAndSuggestionsLaunchView
+      showsLaunchViewUntilTextChanges
+      onSubmit={(event) => {
+        onChoose(event.nativeEvent.text.trim());
+        // [EN] The page hides its keyboard when it closes; then it is taken away. [CN] 页面关闭时收起键盘；随后移除页面。
+        searchView.current?.closeSearch(false);
+      }}
       onClose={onClose}
     />
   );
