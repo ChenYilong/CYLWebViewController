@@ -18,7 +18,9 @@
   if (window.CYLJSBridgeConfig) {
     window.CYLJSBridgeConfig.enableCookieSetHook(false);
     window.CYLJSBridgeConfig.enableCookieGetHook(false);
-    window.CYLJSBridgeConfig.enableAjaxHook(false);
+    // [EN] The second argument marks the call as made by the app: a call with one argument is sent to native first.
+    // [CN] 第二个参数表示该调用来自 App：只有一个参数的调用会先发给原生。
+    window.CYLJSBridgeConfig.enableAjaxHook(false, true);
     window.CYLJSBridgeConfig.enableAjaxHook = function (enable) {
       if (enable && window.console) console.log('CYLJSBridge: the Ajax hook is off in this web view; enableAjaxHook(true) is ignored (Android: CYLJSBridgeConfig(enableAjaxHook = true))');
     };

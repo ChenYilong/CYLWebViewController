@@ -2,6 +2,90 @@
 
 ## Unreleased
 
+- **[EN]** Android, Flutter, React Native: the web view pool refills itself. A pooled `CYLWebViewContainer`
+  (`usesWebViewPool`, Flutter `useWebViewPool`, React Native `CYLWebViewHost.usesWebViewPool`) that leaves the pool
+  empty makes a spare when the main thread is idle; the app no longer needs `CYLWebViewPool.prepare`. Turn it off with
+  `CYLWebViewPool.refillsWhenIdle = false`.
+- **[CN]** Android、Flutter、React Native：WebView 复用池自行补充。使用复用池的 `CYLWebViewContainer`（`usesWebViewPool`、Flutter
+  `useWebViewPool`、React Native `CYLWebViewHost.usesWebViewPool`）在取用使复用池变空时，会在主线程空闲时补充一个；App 不再需要调用
+  `CYLWebViewPool.prepare`。用 `CYLWebViewPool.refillsWhenIdle = false` 关闭。
+- **[EN]** Android, Flutter, React Native, third pass over the notes (task 21, 2026-12-13; run on an API 35
+  emulator).
+  - New (Android): `CYLJSBridgeEngine.isAjaxHookEnabled` (run-time switch, from the next page);
+    `CYLWebViewPreloader.preload`, `prerender`, `takePrerenderedWebView`; `CYLJSBridgeAjaxConnectionFactory` / `CYLJSBridgeConfig.ajaxConnectionFactory`
+    (HTTPDNS entry point); `CYLWebViewContainer.usesWebViewPool`; `onPermissionRequest` of `CYLWebChromeClient` and
+    `CYLWebViewContainer` (camera and microphone are refused by default); `scripts/android-cookie-restart-test.sh`.
+  - New (Flutter, React Native, Android side): `useWebViewPool` / `CYLWebViewHost.usesWebViewPool`;
+    `CYLWebViewContainer.loadPage(url)` with the opt-in `usesPrerenderedPages` shows the web view
+    `CYLWebViewPreloader.prerender` holds for the address (no second page request); Flutter
+    `CYLWebView(usePrerenderedPage:)` and the Dart class `CYLWebViewPreloader`; React Native
+    `CYLWebViewHost.usesPrerenderedPages`; examples: a content height page (`Example-Shared/web/height.html`) and a
+    prerender case.
+  - Fixed (Flutter, React Native): after a lost render process the modules and callbacks were only on the first web
+    view, so the recovered page could not reach them.
+  - Fixed (all platforms but iOS): the shared tail script turned the Ajax hook off with a call that now goes to native
+    code first (`enableAjaxHook(false, true)`).
+- **[CN]** Android、Flutter、React Native，笔记第三轮复核（任务 21，2026-12-13；在 API 35 模拟器上运行）。
+  - 新增（Android）：`CYLJSBridgeEngine.isAjaxHookEnabled`（运行期开关，自下一个页面起生效）；`CYLWebViewPreloader.preload`、`prerender`、`takePrerenderedWebView`；
+    `CYLJSBridgeAjaxConnectionFactory` / `CYLJSBridgeConfig.ajaxConnectionFactory`（HTTPDNS 接入点）；
+    `CYLWebViewContainer.usesWebViewPool`；`CYLWebChromeClient` 与 `CYLWebViewContainer` 的 `onPermissionRequest`
+    （摄像头与麦克风默认拒绝）；`scripts/android-cookie-restart-test.sh`。
+  - 新增（Flutter、React Native 的 Android 侧）：`useWebViewPool` / `CYLWebViewHost.usesWebViewPool`；
+    `CYLWebViewContainer.loadPage(url)` 与可选开关 `usesPrerenderedPages` 直接显示 `CYLWebViewPreloader.prerender` 为该地址保存的
+    WebView（不会再次请求页面）；Flutter `CYLWebView(usePrerenderedPage:)` 与 Dart 类 `CYLWebViewPreloader`；React Native
+    `CYLWebViewHost.usesPrerenderedPages`；示例：新增内容高度页面（`Example-Shared/web/height.html`）与预渲染用例。
+  - 修复（Flutter、React Native）：渲染进程丢失后模块与回调只在第一个 WebView 上，恢复后的页面调不到。
+  - 修复（iOS 之外的所有平台）：共用的收尾脚本关闭 Ajax hook 的调用现在会先发给原生，已改为 `enableAjaxHook(false, true)`。
+- **[EN]** iOS, third pass over the notes (task 21, 2026-12-13; every row below has a test in
+  `CYLWebViewControllerSecondPassTests` or `CYLWebViewControllerAjaxHookSwitchTests`).
+  - Breaking, private API: `_removeAllItems`, `_clear` (back list) and `_userAgent` are now only called with
+    `WKWebView.cylAllowsPrivateWebKitAPI = true` (default false). With the default the pool hands out only the web
+    views it made ahead; a web view that has shown a page is not reused. `cylConfigCustomUA(.append)` reads the user
+    agent with JavaScript and registers a moment later (new variant with `completion`); when the system value cannot
+    be read nothing is registered (it was " <custom>").
+  - Breaking, page script: `window.CYLJSBridgeConfig.enableAjaxHook(value)` with one argument no longer changes the
+    page flag by itself; it asks the app (see "New" below). An app that evaluated `enableAjaxHook(true)` in JavaScript
+    to turn the hook on sets `CYLJSBridgeEngine.bridge(for:).config.enableAjaxHook = true` instead; with the app's
+    switch off the page's call is refused.
+  - New: a page can turn the hook of its web view off and on (`window.CYLJSBridgeConfig.enableAjaxHook(0 / 1)`
+    reaches `CYLJSBridgeConfig.pageRequestedAjaxHook`); page white list / black list
+    (`ajaxHookIncludedPageRules`, `ajaxHookExcludedPageRules`, `cookieHookExcludedPageRules`,
+    `isAjaxHookActive`, `applyPageRules(forPageURL:)`); reporting (`ajaxHookEventHandler`,
+    `ajaxHookBodySizeReportThreshold`); `syncsCookiesForInterceptedRequests`; `maximumConnectionsPerHost`;
+    `CYLWebViewPreloader` (HTTP cache preload, off-screen prerender); `CYLWebView.mediaCapturePermissionHandler`;
+    `CYLWebViewCookieManager.cookieCopyTimeout`; `CYLWebViewPool.isWaitingInPool`, `waitingWebViewCount(with:)`.
+  - Fixed: a CORS preflight took the cached body of the POST that followed it (the POST then went out empty); forty
+    requests of a page opened forty connections (one session per request; now one shared session, six per host);
+    a synchronous body over 512 KB went through `prompt` and its callback came late (now sent in parts);
+    `cylInvalid` was never set, so the pool handed out web views without a web content process; a cookie set inside
+    an iframe got the top page's host and path; a copy between the cookie stores never completed when WebKit did not
+    answer; the multipart body stream hopped to the main thread with `main.sync` (deadlock when the main thread
+    waited for the reader); `CYLJSBridgeSafeDictionary` handed its own enumerator out of its queue; an engine
+    released on a background thread touched WebKit there; `ajaxDelegateManager` was an unguarded global;
+    `reloadAllReusableWebViews` called the web views while it held the pool's lock.
+- **[CN]** iOS，笔记第三轮复核（任务 21，2026-12-13；以下每一项在 `CYLWebViewControllerSecondPassTests` 或
+  `CYLWebViewControllerAjaxHookSwitchTests` 中都有测试）。
+  - 破坏性变更，私有 API：`_removeAllItems`、`_clear`（返回列表）与 `_userAgent` 现在只在
+    `WKWebView.cylAllowsPrivateWebKitAPI = true` 时调用（默认 false）。默认情况下复用池只发放提前创建的 WebView，
+    展示过页面的 WebView 不再复用。`cylConfigCustomUA(.append)` 改用 JavaScript 读取 user agent，稍后完成注册
+    （新增带 `completion` 的方法）；读不到系统值时不注册任何内容（此前会注册 " <自定义>"）。
+  - 不兼容变更，页面脚本：只带一个参数的 `window.CYLJSBridgeConfig.enableAjaxHook(value)` 不再自行修改页面标志，而是先询问 App
+    （见下方“新增”）。此前通过执行 JavaScript `enableAjaxHook(true)` 开启 hook 的 App 请改为设置
+    `CYLJSBridgeEngine.bridge(for:).config.enableAjaxHook = true`；App 的开关关闭时，页面的调用会被拒绝。
+  - 新增：页面可以关闭并重新开启所在 WebView 的 hook（`window.CYLJSBridgeConfig.enableAjaxHook(0 / 1)` 会到达
+    `CYLJSBridgeConfig.pageRequestedAjaxHook`）；页面白名单 / 黑名单（`ajaxHookIncludedPageRules`、
+    `ajaxHookExcludedPageRules`、`cookieHookExcludedPageRules`、`isAjaxHookActive`、`applyPageRules(forPageURL:)`）；
+    上报（`ajaxHookEventHandler`、`ajaxHookBodySizeReportThreshold`）；`syncsCookiesForInterceptedRequests`；
+    `maximumConnectionsPerHost`；`CYLWebViewPreloader`（HTTP 缓存预加载、离屏预渲染）；
+    `CYLWebView.mediaCapturePermissionHandler`；`CYLWebViewCookieManager.cookieCopyTimeout`；
+    `CYLWebViewPool.isWaitingInPool`、`waitingWebViewCount(with:)`。
+  - 修复：CORS 预检取走了随后 POST 的缓存 body（POST 因此不带 body）；一个页面的四十个请求会打开四十个连接
+    （每个请求一个 session；现为一个共享 session，单主机六个）；超过 512 KB 的同步请求 body 走 `prompt`，回调变晚
+    （现改为分段传递）；`cylInvalid` 从未被设置，复用池会发放没有 WebContent 进程的 WebView；iframe 内设置的 cookie
+    使用了顶层页面的主机与 path；WebKit 不应答时 cookie 存储之间的复制永远不会完成；multipart body 流用 `main.sync`
+    切到主线程（主线程等待读取线程时死锁）；`CYLJSBridgeSafeDictionary` 把自身的枚举器交到队列之外；在后台线程释放的
+    engine 在该线程访问 WebKit；`ajaxDelegateManager` 是无保护的全局变量；`reloadAllReusableWebViews` 在持有复用池锁时
+    调用 WebView。
 - **[EN]** iOS `.ajaxHook` mode and Android's native `ajax` module (task 25). Breaking on iOS for pages that call
   another origin through the mode: as on Android, such a request carries cookies only with `withCredentials`, its
   answer needs `Access-Control-Allow-Origin`, and `Authorization` is dropped on a cross-origin redirect. Both
@@ -27,6 +111,62 @@
   `window.CYLJSBridge` and `CYLJSBridgeReady` exist; a page written for KKJSBridge must switch to them.
 - **[CN]** 破坏性变更：各平台删除旧别名 `window.KKJSBridge` 与事件 `KKJSBridgeReady`，只保留 `window.CYLJSBridge` 与
   `CYLJSBridgeReady`；为 KKJSBridge 编写的页面需改用新名称。
+- **[EN]** Fixed, found when every note was replayed by tests (`docs/Enhancements.md`):
+  - iOS, redirects: the `Cookie` header written for the first URL stayed on the redirected request, so a cookie of one
+    host went to another host, and the hop after a redirect missed the cookies that the redirect set (default mode
+    and `.ajaxHook` mode). The header is written again for the new URL at every hop.
+  - iOS, `.ajaxHook` mode: a cookie received by a native `XMLHttpRequest` is also written to the web view's store, so
+    the next page load carries it. Default mode: when the hook is switched off, the app's cookies are copied to the
+    web view's store.
+  - iOS, hook switch: a value of `enableAjaxHook` set after the first page was ready was lost on the next page;
+    replacing one user script removed all the others (the bridge script too); the schemes stayed registered after the
+    last hooked web view was released.
+  - iOS, pages that must not be hooked: new `CYLJSBridgeConfig.pauseAjaxHookInterception()` /
+    `resumeAjaxHookInterception()`; a `CYLWebView` whose hook is off pauses the interception while it is shown
+    (`pausesAjaxHookForShownUnhookedWebView`). Before, such a page lost its POST bodies while a hooked web view was
+    alive.
+  - iOS, cookie hook: `document.cookie = 'a=1'` without a path gets the page's directory as its path (it was "/").
+  - iOS, pool: the first page a reused web view opened was missing from the back list, so the page after it had no
+    way back (the issue #78 clean-up removed the current item too; it now keeps it, private `_clear`, with the old
+    call as the fallback).
+  - Android: `CYLWebViewContainer` makes a new web view and loads the page again after the render process is gone
+    (`renderProcessRebuildCount`, `onWebViewRenderProcessGone`); `CYLWebViewPool` drops such web views
+    (`CYLWebView.isRenderProcessGone`) and clears `sessionStorage` on reuse.
+  - Tests: `CYLWebViewControllerLoginRedirectTests` (both modes), `CYLWebViewControllerAjaxHookSwitchTests`,
+    `CYLWebViewControllerNoteReviewTests`; Android `CYLWebViewPoolInstrumentedTest`.
+- **[CN]** 修复（用测试重放每篇笔记时发现，见 `docs/Enhancements.md`）：
+  - iOS，重定向：按第一个 URL 写入的 `Cookie` 头被留在重定向后的请求上，导致某个主机的 cookie 被发往另一个主机，
+    且重定向后的下一跳不带重定向刚设置的 cookie（默认模式与 `.ajaxHook` 模式）。现在每一跳都按新 URL 重新写入。
+  - iOS，`.ajaxHook` 模式：原生 `XMLHttpRequest` 收到的 cookie 同时写入 WebView 的存储，下一次页面加载即可带上。
+    默认模式：关闭 hook 时把 App 的 cookie 复制到 WebView 的存储。
+  - iOS，hook 开关：第一个页面就绪后设置的 `enableAjaxHook` 在下一个页面丢失；替换一个用户脚本时其余脚本（包括 bridge 脚本）
+    全部被移除；最后一个被 hook 的 WebView 释放后 scheme 仍保持注册。
+  - iOS，不应被 hook 的页面：新增 `CYLJSBridgeConfig.pauseAjaxHookInterception()` / `resumeAjaxHookInterception()`；
+    hook 关闭的 `CYLWebView` 在显示期间自动暂停拦截（`pausesAjaxHookForShownUnhookedWebView`）。此前只要有被 hook 的
+    WebView 存活，这类页面的 POST body 就会丢失。
+  - iOS，cookie hook：未指定 path 的 `document.cookie = 'a=1'` 以页面所在目录为 path（此前为 "/"）。
+  - iOS，复用池：复用的 WebView 打开的第一个页面不在返回列表中，之后的页面无法返回到它（issue #78 的清理把当前项也
+    移除了；现在保留当前项，使用私有的 `_clear`，不存在时回退到原来的调用）。
+  - Android：渲染进程退出后 `CYLWebViewContainer` 新建 WebView 并重新加载页面（`renderProcessRebuildCount`、
+    `onWebViewRenderProcessGone`）；`CYLWebViewPool` 丢弃这类 WebView（`CYLWebView.isRenderProcessGone`），复用时清除
+    `sessionStorage`。
+  - 测试：`CYLWebViewControllerLoginRedirectTests`（两种模式）、`CYLWebViewControllerAjaxHookSwitchTests`、
+    `CYLWebViewControllerNoteReviewTests`；Android `CYLWebViewPoolInstrumentedTest`。
+- **[EN]** From the owner's notes, on all platforms (`docs/Enhancements.md`, section "All platforms"). iOS: the
+  Ajax body cache is bounded (`maximumCachedBodyAge`, `maximumCachedBodyCount`). Android: `CYLWebViewPool` (web views created ahead of time), `onRenderProcessGone` is
+  handled (`CYLWebView.onRenderProcessGone`), cookies received by the native `ajax` module are flushed to disk. New
+  FAQ answers: cookie limits, single sign-on, white screen, content height, prefetch, user agent. Fixed: in the default
+  hook mode the callback of a synchronous `XMLHttpRequest` ran after the code that follows `send`; the body now
+  reaches the app without `window.prompt` (bodies up to 512 KB after encoding). Tests: the cases of the Ajax hook
+  note are replayed (`CYLWebViewControllerAjaxNoteCaseTests`). Android: cookie tests on a real WebView
+  (`CYLWebViewCookieInstrumentedTest`, `gradle :cylwebview:connectedDebugAndroidTest`).
+- **[CN]** 来自负责人笔记、面向所有平台的改进（`docs/Enhancements.md`“所有平台”一节）。iOS：Ajax body 缓存设上限
+  （`maximumCachedBodyAge`、`maximumCachedBodyCount`）。Android：新增 `CYLWebViewPool`
+  （提前创建 WebView），处理 `onRenderProcessGone`（`CYLWebView.onRenderProcessGone`），原生 `ajax` 模块收到的 cookie 立即落盘。
+  FAQ 新增：cookie 限制、单点登录、白屏、内容高度、预取、UA。修复：默认 hook 模式下同步
+  `XMLHttpRequest` 的回调在 `send` 之后的代码之后才执行；现在 body 不再经过 `window.prompt` 交给 App（编码后不超过 512 KB）。
+  测试：重放 Ajax hook 笔记中的用例（`CYLWebViewControllerAjaxNoteCaseTests`）。Android：在真实 WebView 上运行的 Cookie 测试
+  （`CYLWebViewCookieInstrumentedTest`，`gradle :cylwebview:connectedDebugAndroidTest`）。
 - **[EN]** Android: the native `ajax` module. `CYLJSBridgeConfig(enableAjaxHook = true)` (off by default) lets native
   code send the page's `XMLHttpRequest` and `fetch`, as `.ajaxHook` does on iOS: WebView cookies, redirects,
   multipart bodies, timeout, abort, synchronous requests. No same-origin / CORS check: trusted pages only. Flutter:

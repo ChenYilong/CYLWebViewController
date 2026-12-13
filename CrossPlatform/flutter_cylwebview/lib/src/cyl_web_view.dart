@@ -215,6 +215,8 @@ class CYLWebView extends StatefulWidget {
     required this.controller,
     this.allowedOriginRules,
     this.enableAjaxHook = false,
+    this.useWebViewPool = false,
+    this.usePrerenderedPage = false,
     this.gestureRecognizers,
     this.addressBarVisible = true,
     this.refreshEnabled = true,
@@ -233,6 +235,24 @@ class CYLWebView extends StatefulWidget {
   /// [CN] 为 true 时，页面的 `XMLHttpRequest` 与 `fetch` 由原生代码发送（Android 库的 `CYLJSBridgeConfig.enableAjaxHook`，即 `ajax` 模块）。
   ///      原生发送请求时带着 WebView 的 Cookie，且不做同源 / CORS 检查：只用于 App 完全信任的页面。仅在创建原生视图时读取一次。
   final bool enableAjaxHook;
+
+  /// [EN] true: the native web view is taken from the Android library's `CYLWebViewPool` and given back when the widget
+  ///      is disposed; the core keeps a spare web view ready by itself (`CYLWebViewPool.refillsWhenIdle`), and
+  ///      `CYLWebViewPool.prepare` in the host app only makes the very first widget faster too. The pool is used only when [allowedOriginRules] are those of the pool's configuration; otherwise a web
+  ///      view is made as usual. Read once, when the native view is created.
+  /// [CN] 为 true 时，原生 WebView 取自 Android 库的 `CYLWebViewPool`，组件销毁时归还；核心会自行准备一个备用 WebView
+  ///      （`CYLWebViewPool.refillsWhenIdle`），宿主 App 调用 `CYLWebViewPool.prepare` 只会让第一个组件也更快。仅当 [allowedOriginRules] 与复用池配置相同时才使用复用池，
+  ///      否则照常新建。仅在创建原生视图时读取一次。
+  final bool useWebViewPool;
+
+  /// [EN] true: when [CYLWebViewController.loadUrl] names an address that [CYLWebViewPreloader.prerender] holds, the
+  ///      web view that already loaded it is shown and the page is not requested again. Modules are registered on it
+  ///      when it is shown, after the page loaded. Used only when [allowedOriginRules] and [enableAjaxHook] are those
+  ///      of the pool's configuration (the hidden web view was made with it). Read once, when the native view is created.
+  /// [CN] 为 true 时，若 [CYLWebViewController.loadUrl] 的地址已由 [CYLWebViewPreloader.prerender] 预渲染，则直接显示那个已加载好的
+  ///      WebView，不会再次请求页面。模块在显示时（页面加载之后）注册到它上面。仅当 [allowedOriginRules] 与 [enableAjaxHook]
+  ///      和复用池配置相同时才使用（隐藏的 WebView 按该配置创建）。仅在创建原生视图时读取一次。
+  final bool usePrerenderedPage;
 
   /// [EN] Whether the native address field (CYLSearch's `CYLSearchBarView`) is shown above the page. May change while the widget lives.
   /// [CN] 是否在网页上方显示原生地址栏（CYLSearch 的 `CYLSearchBarView`）。组件存在期间可以更改。
@@ -276,6 +296,8 @@ class _CYLWebViewState extends State<CYLWebView> {
       creationParams: {
         'allowedOriginRules': widget.allowedOriginRules?.toList(),
         'enableAjaxHook': widget.enableAjaxHook,
+        'useWebViewPool': widget.useWebViewPool,
+        'usePrerenderedPage': widget.usePrerenderedPage,
         'addressBarVisible': widget.addressBarVisible,
         'refreshEnabled': widget.refreshEnabled,
       },
@@ -286,5 +308,36 @@ class _CYLWebViewState extends State<CYLWebView> {
         widget.controller.attach(viewId);
       },
     );
+  }
+}
+
+/// [EN] Off-screen prerender (Android: `CYLWebViewPreloader` of the Android library). [prerender] loads a page in a
+///      hidden web view of the library's pool; a [CYLWebView] with `usePrerenderedPage: true` whose controller loads
+///      the same address shows it at once. The page's scripts run while it is hidden. On other platforms the calls
+///      do nothing and return false.
+/// [CN] 离屏预渲染（Android：Android 库的 `CYLWebViewPreloader`）。[prerender] 在取自复用池的隐藏 WebView 中加载页面；
+///      设置了 `usePrerenderedPage: true` 的 [CYLWebView] 在其 controller 加载同一地址时直接显示它。页面脚本在隐藏期间就会运行。
+///      其他平台上这些调用不做任何事并返回 false。
+class CYLWebViewPreloader {
+  CYLWebViewPreloader._();
+
+  static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLWebViewPreloader');
+
+  /// [EN] Starts to load [url] off screen. False when it is prerendered already. [CN] 开始离屏加载 [url]；已在预渲染时返回 false。
+  static Future<bool> prerender(String url) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    return await _channel.invokeMethod<bool>('prerender', {'url': url}) ?? false;
+  }
+
+  /// [EN] True when the hidden page of [url] has finished loading. [CN] [url] 的隐藏页面加载完成后为 true。
+  static Future<bool> hasFinishedPrerendering(String url) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    return await _channel.invokeMethod<bool>('hasFinishedPrerendering', {'url': url}) ?? false;
+  }
+
+  /// [EN] Gives every page that was not shown back to the pool. [CN] 把所有未被显示的预渲染页面归还复用池。
+  static Future<void> discardPrerenderedPages() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _channel.invokeMethod<void>('discardPrerenderedPages');
   }
 }

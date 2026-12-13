@@ -49,6 +49,7 @@ import com.cyl.webview.CYLJSBridgeModule
 import com.cyl.webview.CYLWebView
 import com.cyl.webview.CYLWebViewActivity
 import com.cyl.webview.CYLWebViewContainer
+import com.cyl.webview.CYLWebViewPool
 import com.cyl.webview.CYLWebViewFragment
 import org.json.JSONObject
 
@@ -392,6 +393,15 @@ class CYLExampleEventsFragment : CYLWebViewFragment() {
     override fun createContainer(context: Context): CYLWebViewContainer = object : CYLWebViewContainer(context) {
         // [EN] No address field on this page. [CN] 本页不显示地址栏。
         override fun createAddressBar(): CYLSearchBarView? = null
+
+        // [EN] This page takes its web view from the pool and gives it back when it closes; the core keeps a spare ready.
+        // [CN] 本页的 WebView 取自复用池，页面关闭时归还；核心会自行准备一个备用 WebView。
+        override val usesWebViewPool: Boolean get() = true
+
+        override fun onPageFinished(url: String?) {
+            super.onPageFinished(url)
+            webView.post { Log.d("CYLWebViewPool", "page: url=$url canGoBack=${webView.canGoBack()} idle=${CYLWebViewPool.idleCount}") }
+        }
 
         override fun onWebViewCreated(webView: CYLWebView) {
             val button = Button(context).apply {

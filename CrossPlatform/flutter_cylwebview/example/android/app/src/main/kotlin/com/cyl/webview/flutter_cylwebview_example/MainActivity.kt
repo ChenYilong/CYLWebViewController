@@ -1,9 +1,11 @@
 package com.cyl.webview.flutter_cylwebview_example
 
 import android.os.Build
+import android.util.Log
 import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeMethod
 import com.cyl.webview.CYLJSBridgeModule
+import com.cyl.webview.CYLWebViewPool
 import com.cyl.webview.flutter_cylwebview.CYLFlutterWebViewPlugin
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -28,12 +30,21 @@ class DemoModule(private val engine: CYLJSBridgeEngine) : CYLJSBridgeModule {
         "echo" to "demoDart.echo",
         "sendEvent" to "demoDart.sendEvent",
         "report" to "demoDart.report",
+        "contentHeight" to "demoDart.contentHeight",
     )
 }
 
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        CYLFlutterWebViewPlugin.registerNativeModule("demo") { engine -> DemoModule(engine) }
+        // [EN] The widget takes its web view from the core's pool (`useWebViewPool` in example/lib/main.dart); the core
+        //      makes a spare by itself when the main thread is idle, so the app calls no `prepare`. The log line of each
+        //      web view shows the pool.
+        // [CN] 组件的 WebView 取自核心的复用池（example/lib/main.dart 中的 `useWebViewPool`）；核心会在主线程空闲时自行补充一个，
+        //      App 无需调用 `prepare`。每个 WebView 的日志行可以看出复用池的状态。
+        CYLFlutterWebViewPlugin.registerNativeModule("demo") { engine ->
+            Log.i("CYLWebViewDemo", "web view wired: idle=${CYLWebViewPool.idleCount} webView=${System.identityHashCode(engine.webView)}")
+            DemoModule(engine)
+        }
         super.configureFlutterEngine(flutterEngine)
     }
 }

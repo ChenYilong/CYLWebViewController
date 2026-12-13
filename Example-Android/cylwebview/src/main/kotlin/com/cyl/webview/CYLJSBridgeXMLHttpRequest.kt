@@ -15,6 +15,30 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
 /**
+ * [EN] Opens the `HttpURLConnection` of a request the native `ajax` module sends. The place for an app's own name
+ *      lookup (HTTPDNS): open the connection to the address the app resolved and set the `Host` header, or open it
+ *      through a proxy or the app's own HTTP stack. The module still sets the method, the headers, the cookies and the
+ *      body, follows redirects itself (so [open] is called once per hop, with the URL of that hop) and saves cookies
+ *      under the URL the page asked for, not under the one the factory connected to. Called on a worker thread.
+ *      Null means "not an HTTP URL": the request ends with an error. For `https` to an IP address the app also has to
+ *      give the connection a host name verifier and an SNI socket factory for the real host; the module does not.
+ * [CN] 为原生 `ajax` 模块发送的请求打开 `HttpURLConnection`。这是接入 App 自有域名解析（HTTPDNS）的位置：连接到 App 解析出的地址并设置
+ *      `Host` 请求头，或经由代理 / App 自己的 HTTP 栈打开。方法、请求头、Cookie 与 body 仍由模块设置；重定向由模块自己跟随
+ *      （因此每一跳调用一次 [open]，参数为该跳的 URL）；Cookie 按页面请求的 URL 保存，而不是按工厂实际连接的地址。在工作线程调用。
+ *      返回 null 表示“不是 HTTP URL”：请求以错误结束。对 IP 地址发起 `https` 时，App 还需为连接设置针对真实主机的主机名校验与 SNI
+ *      socket 工厂；模块不做这一步。
+ */
+fun interface CYLJSBridgeAjaxConnectionFactory {
+    fun open(url: String): HttpURLConnection?
+
+    companion object {
+        /** [EN] `URL(url).openConnection()`. [CN] 即 `URL(url).openConnection()`。 */
+        @JvmField
+        val Default = CYLJSBridgeAjaxConnectionFactory { url -> URL(url).openConnection() as? HttpURLConnection }
+    }
+}
+
+/**
  * [EN] One XMLHttpRequest of the page, sent by native code (`HttpURLConnection`). Port of the iOS
  *      `CYLJSBridgeXMLHttpRequest`; the messages are the same on both platforms (docs/AjaxHook.md):
  *      every state goes to the page as `{id, readyState, status, statusText, ajaxType: 1}`, with `headers` from
@@ -36,6 +60,12 @@ class CYLJSBridgeXMLHttpRequest(
         val networkExecutor: Executor
         val cookieStore: CYLJSBridgeAjaxCookieStore
         val base64Decoder: CYLJSBridgeBase64Decoder
+
+        /**
+         * [EN] Opens the connection of every hop (the first URL and each redirect). The default is `URL.openConnection`.
+         * [CN] 为每一跳（首个 URL 与每次重定向）打开连接。默认即 `URL.openConnection`。
+         */
+        val connectionFactory: CYLJSBridgeAjaxConnectionFactory get() = CYLJSBridgeAjaxConnectionFactory.Default
 
         /** [EN] Sends one state to the page (`window._CYLJSBridgeXHR.setProperties`). [CN] 把一个状态发给页面。 */
         fun sendProperties(properties: JSONObject)
@@ -221,7 +251,7 @@ class CYLJSBridgeXMLHttpRequest(
         try {
             for (hop in 0..MAX_REDIRECTS) {
                 if (aborted) return errorProperties(0, "aborted", "abort")
-                val connection = URL(currentUrl).openConnection() as? HttpURLConnection
+                val connection = environment.connectionFactory.open(currentUrl)
                     ?: return errorProperties(0, "not an HTTP URL: $currentUrl", "error")
                 this.connection = connection
                 connection.instanceFollowRedirects = false
