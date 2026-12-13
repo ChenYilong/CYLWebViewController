@@ -62,3 +62,9 @@ Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：
   在模拟器上看过首页与 JSBridge 页，点击标签可跳转；其他页面未逐一打开。
 
 <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_6fb3217_pr9-native-vs-h5-taglist.png" width="420">
+
+## TODO (2026-12-13 18:25): the demo folds the suggestions to one row / 示例默认只显示一行备选标签
+
+- **Prompt (verbatim):** "example中设置默认显示一行，以测试cvcm的tail control样式折叠展开功能"
+- **Prompt (English):** "In the example, show one row by default, to test CollectionViewClassifyMenu's tail-control fold and expand."
+- **Requirements:** demo app only; the suggestions fold to one row with the tail chevron; enough sample history to fold.
