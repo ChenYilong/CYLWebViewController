@@ -148,3 +148,13 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
 - **Prompt (English):** "I expect: only staying out of the navigation bar needs an explicit call. If the integrator calls neither the opt-out nor embedInNavigationBar(of:), tell them with a debug log or a compile warning."
 - **Plan:** default on, opt-out `embedsInNavigationBar = false`; a DEBUG log whenever neither was called (a missing call cannot raise a compile warning in Swift).
   方案：默认嵌入；两个接口都未调用时打印 DEBUG 日志（漏调用无法产生 Swift 编译警告）。
+
+### DONE (2026-12-13): the address bar is in the navigation bar
+
+- Fixed in the CYLSearch core (https://github.com/ChenYilong/CYLSearchViewController/pull/64): no setup in this library. This branch
+  repins it, pins the suggestion list below the address bar and adds two geometry tests (143 tests, 0 failures).
+- iPhone 17 Pro simulator, iOS 26.5, Xcode 27.2, 2026-12-13, commit bd17484 (top: tab bar style, bottom: search bar buttons style):
+
+![address bar in the navigation bar](https://github.com/ChenYilong/ChenYilong/blob/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_bd17484_address-bar-in-navigation-bar.png?raw=true)
+
+- TODO: in the search bar buttons style the field is narrow while editing (back and forward stay visible).
