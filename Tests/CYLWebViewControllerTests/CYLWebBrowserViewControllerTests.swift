@@ -67,8 +67,15 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
     func testTheSuggestionsAreShownWhileTypingAndASuggestionIsLoaded() {
         let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
         browser.loadViewIfNeeded()
+        browser.suggestionView.showsCopiedTextTag = false
+        browser.suggestionView.suggestionCacheName = UUID().uuidString
         XCTAssertTrue(browser.suggestionView.isHidden)
 
+        // Nothing to list: the page stays visible.
+        browser.searchBarViewDidBeginEditing(browser.addressBar)
+        XCTAssertTrue(browser.suggestionView.isHidden)
+
+        browser.suggestionView.suggestionCache?.addQuery("https://example.com/a")
         browser.searchBarViewDidBeginEditing(browser.addressBar)
         XCTAssertFalse(browser.suggestionView.isHidden)
 

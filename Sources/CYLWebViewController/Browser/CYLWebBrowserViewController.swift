@@ -249,13 +249,17 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
 
     public func searchBarViewDidBeginEditing(_ searchBarView: CYLSearchBarView) {
         // [EN] As in Chrome: on focus everything is listed; typing filters. [CN] 与 Chrome 一致：聚焦时展示全部，输入后过滤。
-        suggestionView.isHidden = false
-        suggestionView.setQuery("", submit: false)
+        showSuggestions(for: "")
     }
 
     public func searchBarView(_ searchBarView: CYLSearchBarView, textDidChange text: String) {
-        guard !suggestionView.isHidden else { return }
-        suggestionView.setQuery(text, submit: false)
+        showSuggestions(for: text)
+    }
+
+    // [EN] With nothing to list, the page stays visible. [CN] 没有可展示的内容时保持网页可见。
+    private func showSuggestions(for query: String) {
+        suggestionView.setQuery(query, submit: false)
+        suggestionView.isHidden = !suggestionView.listsContent
     }
 
     public func searchBarViewDidEndEditing(_ searchBarView: CYLSearchBarView) {
