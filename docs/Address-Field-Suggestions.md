@@ -36,3 +36,17 @@ Status of the first item: done on iOS, see below. / 第一项：iOS 已完成，
 | 2026-12-13 · iOS 26.5 · 79ea607 | 2026-12-13 · iOS 26.5 · 79ea607 |
 
 Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：70（仅 iOS；剪切板标签点击未验证）。
+
+### Follow-up (2026-12-13, 3348310, CYLSearch `97210a7c`)
+
+- **[EN]** With nothing to list the page stays visible. The copied-text tag now shows without a history; tapping it asks
+  for the paste permission, and after "Allow Paste" the address is loaded. The demo pages' buttons take the tags' font,
+  size and width (this replaces the "not tried" and "no history" notes above). 140 cases passed on 8f44b63; on this
+  commit the 7 browser cases passed.
+- **[CN]** 没有可展示内容时保持网页可见。无历史记录时也显示剪切板标签；点击后请求粘贴授权，允许后加载该地址。示例网页按钮的字体、字号、
+  宽度与标签一致（替代上文“未验证”和“无历史记录”两条说明）。8f44b63 全量 140 个用例通过；本提交跑了 7 个浏览器用例。
+
+| Demo page / 示例网页 | No history / 无历史 | Paste prompt / 粘贴授权 |
+|:---:|:---:|:---:|
+| <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3348310_pr9-glass-page-matched.png" width="240"> | <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3348310_pr9-copied-tag-no-history.png" width="240"> | <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3348310_pr9-copied-tag-paste-prompt.png" width="240"> |
+| 2026-12-13 · iOS 26.5 · 3348310 | 2026-12-13 · iOS 26.5 · 3348310 | 2026-12-13 · iOS 26.5 · 3348310 |
