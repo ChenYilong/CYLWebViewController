@@ -114,6 +114,9 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         addressBar.delegate = self
         // [EN] As in Chrome: while typing, a cross in a grey circle closes the keyboard. [CN] 与 Chrome 一致：输入时显示灰色圆形的关闭按钮。
         addressBar.cancelButtonStyle = .icon
+        // [EN] A web address is typed here: no capital first letter, no correction. [CN] 这里输入网址：首字母不大写、不自动纠错。
+        addressBar.autocapitalizationType = .none
+        addressBar.autocorrectionType = .no
         addressBar.showsCancelButtonWhenEditing = true
         addressBar.showsBackForwardButtons = navigationStyle == .searchBar
         suggestionView.delegate = self

@@ -28,6 +28,9 @@
   while typing, so the field's chevron is the only one.
 - **[CN]** iOS：`.searchBar` 样式中导航栏返回按钮显示 ✕（离开浏览器），输入时隐藏，只保留地址框的后退箭头。
 
+- **[EN]** iOS: the browser's address field no longer capitalizes or autocorrects what is typed.
+- **[CN]** iOS：浏览器地址栏不再把首字母大写，也不自动纠错。
+
 - **[EN]** iOS example: a search history item on the tab bar (every submitted search and address, kept in a local database,
   shown as CollectionViewClassifyMenu tags; a tap opens a new page).
 - **[CN]** iOS 示例：TabBar 上的搜索记录（提交过的搜索与网址存入本地数据库，以 CollectionViewClassifyMenu 标签展示，点击新建页面打开）。

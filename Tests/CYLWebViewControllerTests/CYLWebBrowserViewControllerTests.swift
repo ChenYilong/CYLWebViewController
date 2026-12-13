@@ -93,6 +93,13 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         }
     }
 
+    func testTheAddressFieldDoesNotRewriteWhatIsTyped() {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        XCTAssertEqual(browser.addressBar.autocapitalizationType, .none)
+        XCTAssertEqual(browser.addressBar.autocorrectionType, .no)
+    }
+
     func testSearchBarStyleHidesBackForwardWhileEditing() {
         let browser = CYLWebBrowserViewController(navigationStyle: .searchBar)
         browser.loadViewIfNeeded()

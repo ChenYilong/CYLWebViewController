@@ -139,7 +139,8 @@ final class DemoHistoryViewController: UIViewController {
         super.viewDidLoad()
         title = "Search history"
         view.backgroundColor = .systemGroupedBackground
-        // [EN] CollectionViewClassifyMenu's default style with its default Liquid Glass. [CN] 默认样式加默认液态玻璃。
+        // [EN] The default Liquid Glass tags of the address field's suggestions. [CN] 与地址栏备选一致的默认液态玻璃标签。
+        CYLSearchTagListStyle.applyDefaultStyle(to: tagList)
         CYLSearchTagListStyle.applyBackgroundStyle(named: "liquidGlass", to: tagList)
         tagList.setTags(withTitles: records.map(\.text))
         tagList.tagClickHandler = { [weak self] index, _ in self?.select(index) }
