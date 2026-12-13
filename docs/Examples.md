@@ -748,7 +748,9 @@ to the merge commit after pull request 849 merges.
 **[EN]**
 - CYLSearchViewController: every non-iOS example is now pinned to `e3019a4d`, the merge commit of its pull request 60
   (`2ea37eb`); it replaces `4b8e0123` in the sections above. Checked on Windows: Flutter `pub get`, `analyze`, `test`
-  (6 of 6) and Mini Program `npm test` (88 of 88). The Android and React Native builds on the new pin are not recorded yet.
+  (6 of 6) and Mini Program `npm test` (88 of 88). React Native on the new pin (Windows, emulator-5558): `yarn typecheck`
+  clean, debug APK built, "6 of 6 checks pass", one tap on the plus button opens Self-check once. The Android app is
+  built by CI on `2ea37eb`; the HarmonyOS example was not run on the new pin.
 - Flutter at `78da1c6` (Windows): `analyze` clean, tests 6 of 6, debug APK (second try), emulator-5558: one tap on the
   plus button opens Self-check once, "Self-check: 6 of 6 passed". The library alone wires the button.
 - iOS at `78da1c6` (Mac, simulator): `xcodebuild test` passed (134 test cases, 0 failures) and the demo app built.
@@ -759,7 +761,7 @@ to the merge commit after pull request 849 merges.
 
 **[CN]**
 - 所有非 iOS 示例的 CYLSearchViewController 改为 `e3019a4d`（其 pull request 60 的合并提交）；Flutter 与小程序测试通过，
-  Android 与 React Native 在新 pin 上的构建尚无记录。
+  React Native 在新 pin 上已在模拟器通过（6 of 6）；Android 由 CI 构建；HarmonyOS 未在新 pin 上运行。
 - Flutter（`78da1c6`）：模拟器上点一次 PlusButton 只打开一次 Self-check（6 of 6），由库完成。
 - iOS（`78da1c6`，Mac 模拟器）：单元测试 134 个通过、0 失败，demo 编译通过。
 - 标签图片：设计章节中的 “titles only” 是当日记录；现在图片位于 `Example-Shared/images`。
