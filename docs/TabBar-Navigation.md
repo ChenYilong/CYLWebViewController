@@ -82,3 +82,16 @@ means the flat style. Add CYLTabBarController interfaces if this project needs t
 - **[CN]** 负责人：CYLSearch 搜索栏上的前进后退是一种样式，CYLTabBar 管理前进后退是另一种，由 App 选择。本项目核心库
   提供该选项（`searchBar` 或 `tabBar`，不同时出现）。需求 2 中的 TabBar 第 1、2 项只适用于 `tabBar` 样式。
   CYLSearch 侧见其 pull request 63 的 `docs/back-forward-styles.md`。
+
+## Dependency rule / 依赖原则 (owner, 2026-12-13)
+
+> 注意原则是CYLWeb依赖CYLTabBar ，CYLSearch。但CYLSearch不依赖CYLTabBar
+
+- **[EN]** The CYLWebViewController core depends on CYLTabBarController and on CYLSearch. CYLSearch never depends on the
+  CYLTabBarController component. Anything that needs both (the `searchBar` / `tabBar` navigation style) lives here.
+- **[CN]** CYLWebViewController 核心库依赖 CYLTabBarController 与 CYLSearch；CYLSearch 不依赖 CYLTabBarController 组件。
+  同时需要二者的功能（`searchBar` / `tabBar` 导航样式）放在本项目。
+- **[EN]** Today `Package.swift` has no dependency at all, so requirement 1 adds both: the `CYLTabBarController` product of
+  `CYLTabBarController-Swift` and CYLSearch's Swift package.
+- **[CN]** 目前 `Package.swift` 没有任何依赖，因此需求 1 需同时添加二者：`CYLTabBarController-Swift` 的
+  `CYLTabBarController` 产品与 CYLSearch 的 Swift Package。
