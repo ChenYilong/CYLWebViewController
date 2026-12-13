@@ -134,3 +134,10 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
 |:---:|:---:|
 | <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_6b8cf6c_pr9-tabbar-back.png" width="300"> | <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_6b8cf6c_pr9-searchbar-style.png" width="300"> |
 | 2026-12-13 · iOS 26.5 · 6b8cf6c | 2026-12-13 · iOS 26.5 · 6b8cf6c |
+
+## TODO (2026-12-13 19:20): the address bar belongs in the navigation bar by default / 默认让地址栏位于导航栏上
+
+- **Prompt (verbatim):** "检查CYLSearch 组件，我期望默认样式，下，CYLSearchBarView总是在导航栏上。检查为什么在本项目中没有在导航栏上，确保尽量在CYLSearch的core中修复该默认属性，无须集成方额外设置。如有必要更新CYLSearch以满足该需求/Volumes/MacData/Caches/claude-501/s1.png"
+- **Prompt (English):** "Check the CYLSearch component. In the default style I expect CYLSearchBarView to be on the navigation bar always. Check why it is not in this project, and fix that default in CYLSearch's core as far as possible, so integrators set nothing. Update CYLSearch if needed."
+- **Cause:** CYLSearch embeds the bar only on an explicit call, `embedInNavigationBar(of:)`; `CYLWebBrowserViewController` never calls it and pins the bar under the safe area.
+  原因：CYLSearch 只在显式调用时嵌入导航栏；本项目未调用，且把地址栏固定在安全区下方。
