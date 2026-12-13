@@ -641,3 +641,12 @@ Not renamed, on purpose / 有意保留:
 - `componentViewWillLeavePool` / `componentViewWillEnterPool`: protocol methods that subclasses override.
 - `CYLWebViewControllerExample/` (the 2015 demo: `BackArrowButton`, `CustomButton`, PureLayout) is renamed with the
   Swift rewrite of task 5, not twice.
+
+## TODO (2026-12-14): remove the upstream project's old name / 清掉上游项目的旧名称
+
+- **Prompts (verbatim), after a list of where the old name still appears:** "这setup文档里怎么还有…？现在已经全部是CYLJSBridge"
+  (the old name left out here), then "清掉".
+- **Prompt (English):** "Why is the old name still in the setup note? Everything is CYLJSBridge now." then "Clear it out."
+- **Scope:** every tracked file except `LICENSE`, whose MIT copyright notice stays. Git history is not rewritten.
+  范围：`LICENSE`（MIT 版权声明）以外的全部受控文件；不改写 git 历史。
+- This replaces the earlier rule "credit the upstream project in README". / 取代此前“README 中致谢上游项目”的规则。
