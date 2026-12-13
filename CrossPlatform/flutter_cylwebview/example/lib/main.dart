@@ -2,7 +2,31 @@ import 'package:cyl_collection_view_classify_menu/cyl_collection_view_classify_m
 import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
 import 'package:flutter/widgets.dart';
 
-void main() => runApp(const DemoPage());
+/// [EN] Two optional cases, chosen when the app is built (default: the shared demo page, no prerender):
+///      `--dart-define=CYL_DEMO_PAGE=<address>` shows that page instead (the content height case is
+///      `file:///android_asset/web/height.html`, or the same file from a local server), and
+///      `--dart-define=CYL_DEMO_PRERENDER=true` loads it off screen before the first frame.
+/// [CN] 两个可选用例，在构建 App 时选择（默认：共用演示页面，不预渲染）：`--dart-define=CYL_DEMO_PAGE=<地址>` 改为显示该页面
+///      （内容高度用例为 `file:///android_asset/web/height.html`，或由本地服务器提供的同一文件）；
+///      `--dart-define=CYL_DEMO_PRERENDER=true` 在第一帧之前离屏加载它。
+const String cylDemoPage = String.fromEnvironment('CYL_DEMO_PAGE', defaultValue: 'file:///android_asset/web/index.html');
+const bool cylDemoPrerender = bool.fromEnvironment('CYL_DEMO_PRERENDER');
+
+Future<void> main() async {
+  if (cylDemoPrerender) {
+    WidgetsFlutterBinding.ensureInitialized();
+    final started = await CYLWebViewPreloader.prerender(cylDemoPage);
+    // [EN] The web view screen opens when the hidden page has finished (at most 10 seconds later).
+    // [CN] 隐藏页面加载完成后（最多等 10 秒）才打开 WebView 页面。
+    var finished = false;
+    for (var i = 0; i < 100 && !finished; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      finished = await CYLWebViewPreloader.hasFinishedPrerendering(cylDemoPage);
+    }
+    debugPrint('CYLWebViewDemo prerender started=$started finished=$finished $cylDemoPage');
+  }
+  runApp(const DemoPage());
+}
 
 /// [EN] Shows the shared demo page (Example-Shared/web/index.html). The page calls the module "demo": the native module
 ///      of that name (android/.../MainActivity.kt) answers `deviceInfo` itself, because the page calls it synchronously,
@@ -75,6 +99,14 @@ class _DemoPageState extends State<DemoPage> {
         await _controller.dispatchEvent(name is String ? name : 'demoEvent', {'from': 'native'});
         return null;
       },
+      // [EN] The content height case (Example-Shared/web/height.html): the page's height in CSS px, answered with
+      //      the same data so that the page knows it arrived.
+      // [CN] 内容高度用例（Example-Shared/web/height.html）：页面高度（CSS px），原样应答，让页面知道已送达。
+      'contentHeight': (params) {
+        debugPrint('CYLWebViewDemo contentHeight ${params?['height']}');
+        setState(() => _status = 'content height ${params?['height']} px');
+        return params;
+      },
       // [EN] The page's self-check. [CN] 页面自检结果。
       'report': (params) {
         debugPrint('CYLWebViewDemo report $params');
@@ -87,7 +119,7 @@ class _DemoPageState extends State<DemoPage> {
       },
     }));
     // [EN] Example-Shared is an Android assets folder of this app (android/app/build.gradle.kts). [CN] Example-Shared 是本 App 的 Android assets 目录。
-    _controller.loadUrl('file:///android_asset/web/index.html');
+    _controller.loadUrl(cylDemoPage);
   }
 
   @override
@@ -102,7 +134,7 @@ class _DemoPageState extends State<DemoPage> {
               padding: const EdgeInsets.all(8),
               child: Text('CYLWebView: $_status', style: const TextStyle(color: Color(0xFF222222), fontSize: 16)),
             ),
-            Expanded(child: CYLWebView(controller: _controller)),
+            Expanded(child: CYLWebView(controller: _controller, useWebViewPool: true, usePrerenderedPage: cylDemoPrerender)),
             if (_report case final report?)
               CylTagListView(configuration: cylCheckListConfiguration(report), sizesToContent: true),
           ]),

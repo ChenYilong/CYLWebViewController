@@ -159,14 +159,21 @@ final class CYLSpyURLProtocol: URLProtocol {
     }
 }
 
-/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /echo, /landing, /r302, /r307, /slow, /json,
-///      and for the origin rules (a second server is another origin, its port differs): /cors, /credcors, /auth,
-///      /rauth (to `redirectOrigin`), /pf, /pfno, /bin.
-/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/echo、/landing、/r302、/r307、/slow、/json，
-///      以及用于源规则的路由（第二个服务端口不同，即为另一个源）：/cors、/credcors、/auth、/rauth（到 `redirectOrigin`）、
-///      /pf、/pfno、/bin。
+/// [EN] A small HTTP/1.1 server on 127.0.0.1 (BSD sockets). Routes: /page, /dir/page, /echo, /tall, /landing, /r302, /r307, /r307c, /setc, /delc, /emptyc, /cookies, /syncpage, /app, /idp/login, /app/ticket, /app/home, /idp/login/check, /slow, /json, /hold, /poster, /cookieframe, /cached.js, /nocache.js, /usecached, /prefetch.
+///      While `answersCORSForEveryRoute` is on (the default), a request with an `Origin` header gets the CORS headers and
+///      an OPTIONS is answered as an allowed preflight. For the origin rules a second server, with the switch off, is
+///      another origin (its port differs) and answers per route: /cors, /credcors, /auth, /rauth (to `redirectOrigin`),
+///      /pf, /pfno, /bin; any other route there sends no CORS header.
+/// [CN] 127.0.0.1 上的小型 HTTP/1.1 服务（BSD socket）。路由：/page、/dir/page、/echo、/tall、/landing、/r302、/r307、/r307c、/setc、/delc、/emptyc、/cookies、/syncpage、/app、/idp/login、/app/ticket、/app/home、/idp/login/check、/slow、/json、/hold、/poster、/cookieframe、/cached.js、/nocache.js、/usecached、/prefetch。
+///      `answersCORSForEveryRoute` 开启时（默认），带 `Origin` 头的请求会得到 CORS 头，OPTIONS 按允许的预检应答。
+///      用于源规则的第二个服务关闭该开关，端口不同，即为另一个源，按路由应答：/cors、/credcors、/auth、/rauth（到 `redirectOrigin`）、
+///      /pf、/pfno、/bin；那里的其他路由不发送 CORS 头。
 final class CYLLocalHTTPServer {
     private(set) var port: UInt16 = 0
+    /// [EN] Every route answers CORS (the asking origin, with credentials) and every preflight is allowed. Off for the
+    ///      origin-rule tests, whose routes give their own answers and whose other routes must refuse another origin.
+    /// [CN] 每个路由都应答 CORS（发起请求的源，允许凭据），每个预检都被允许。源规则测试关闭它：其路由自行应答，其他路由必须拒绝其他源。
+    var answersCORSForEveryRoute = true
     /// [EN] Where /rauth redirects to ("http://127.0.0.1:port"). [CN] /rauth 重定向的目标（"http://127.0.0.1:port"）。
     var redirectOrigin = ""
     private var listenSocket: Int32 = -1
@@ -175,6 +182,34 @@ final class CYLLocalHTTPServer {
     private let acceptLoopEnded = DispatchSemaphore(value: 0)
     private let lock = NSLock()
     private var recorded: [String] = []
+    private var recordedHeads: [String] = []
+    private var active = 0
+    private var peak = 0
+
+    /// [EN] The most requests that were being served at one moment. [CN] 同一时刻正在处理的请求数的最大值。
+    var peakConcurrentRequests: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return peak
+    }
+
+    /// [EN] The request line and headers of every request, as sent. [CN] 每个请求的请求行与请求头，原样记录。
+    var heads: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedHeads
+    }
+
+    /// [EN] The `Cookie` header of the first request whose request line starts with `prefix` ("" when it has none;
+    ///      nil when there is no such request).
+    /// [CN] 请求行以 `prefix` 开头的第一个请求的 `Cookie` 头（没有该头时为 ""；没有这样的请求时为 nil）。
+    func cookieHeader(ofRequest prefix: String) -> String? {
+        guard let head = heads.first(where: { $0.hasPrefix(prefix) }) else { return nil }
+        for line in head.components(separatedBy: "\r\n") where line.lowercased().hasPrefix("cookie:") {
+            return line.dropFirst(7).trimmingCharacters(in: .whitespaces)
+        }
+        return ""
+    }
 
     /// [EN] One entry per request: "METHOD path|body". [CN] 每个请求一条记录："METHOD path|body"。
     var requests: [String] {
@@ -263,6 +298,7 @@ final class CYLLocalHTTPServer {
         guard requestLine.count >= 2 else { return }
         let method = requestLine[0]
         let path = requestLine[1].components(separatedBy: "?").first ?? ""
+        let query = requestLine[1].components(separatedBy: "?").dropFirst().joined(separator: "?")
         let body = String(decoding: data[end.upperBound...], as: UTF8.self)
         var headers = [String: String]()
         for line in head.components(separatedBy: "\r\n").dropFirst() {
@@ -272,18 +308,84 @@ final class CYLLocalHTTPServer {
         }
         lock.lock()
         recorded.append("\(method) \(path)|\(body)")
+        recordedHeads.append(head)
+        active += 1
+        peak = max(peak, active)
         lock.unlock()
+        defer {
+            lock.lock()
+            active -= 1
+            lock.unlock()
+        }
 
         var status = "200 OK"
         var extraHeaders = ""
         var responseBody = ""
+        var cacheControl = "no-store"
+        func header(_ name: String) -> String? {
+            for line in head.components(separatedBy: "\r\n") where line.lowercased().hasPrefix(name.lowercased() + ":") {
+                return line.dropFirst(name.count + 1).trimmingCharacters(in: .whitespaces)
+            }
+            return nil
+        }
+        // [EN] CORS: the other origin of the tests is the same server under the name `localhost` (or a sandboxed frame);
+        //      the origin-rule tests turn this off on their second server (`answersCORSForEveryRoute`).
+        // [CN] CORS：测试中的另一个来源是同一服务的 `localhost` 名称（或 sandbox 框架）；源规则测试在第二个服务上关闭它
+        //      （`answersCORSForEveryRoute`）。
+        let answersCORS = answersCORSForEveryRoute
+        if answersCORS, let origin = header("Origin") {
+            extraHeaders += "Access-Control-Allow-Origin: \(origin)\r\nAccess-Control-Allow-Credentials: true\r\n"
+        }
+        if answersCORS, method == "OPTIONS", header("Access-Control-Request-Method") != nil {
+            extraHeaders += "Access-Control-Allow-Methods: GET, POST, PUT, DELETE\r\n"
+                + "Access-Control-Allow-Headers: \(header("Access-Control-Request-Headers") ?? "*")\r\nAccess-Control-Max-Age: 0\r\n"
+            sendResponse(client, status: "204 No Content", cacheControl: cacheControl, extraHeaders: extraHeaders, body: Data())
+            return
+        }
         var binaryBody: Data?
         var contentType = "text/html; charset=utf-8"
         switch path {
-        case "/page":
+        case "/hold":
+            // [EN] Answers after half a second, so parallel requests overlap. [CN] 半秒后应答，使并行请求互相重叠。
+            Thread.sleep(forTimeInterval: 0.5)
+            responseBody = "held"
+        case "/cached.js":
+            cacheControl = "public, max-age=3600"
+            extraHeaders += "Content-Type-Override: js\r\n"
+            responseBody = "window.cylCached = (window.cylCached || 0) + 1;"
+        case "/nocache.js":
+            // [EN] `no-cache`: stored, but checked with the server before every use. [CN] `no-cache`：可存储，但每次使用前都要向服务端校验。
+            cacheControl = "no-cache"
+            extraHeaders += "ETag: \"v1\"\r\n"
+            if header("If-None-Match") != nil {
+                sendResponse(client, status: "304 Not Modified", cacheControl: cacheControl, extraHeaders: extraHeaders, body: Data())
+                return
+            }
+            responseBody = "window.cylNoCache = (window.cylNoCache || 0) + 1;"
+        case "/poster":
+            // [EN] A page for an iframe: it posts to the 127.0.0.1 origin and tells its parent the answer.
+            // [CN] 用于 iframe 的页面：向 127.0.0.1 来源发送 POST，并把应答告诉父页面。
+            responseBody = """
+            <html><body><script>
+            var x = new XMLHttpRequest(); x.open('POST', 'http://127.0.0.1:\(port)/echo', true);
+            x.onloadend = function () { parent.postMessage(x.status + ':' + x.responseText, '*'); };
+            x.send('a=frame');
+            </script>poster</body></html>
+            """
+        case "/cookieframe":
+            // [EN] A page for an iframe: it sets a cookie without a domain and a path. [CN] 用于 iframe 的页面：设置不带 domain 与 path 的 cookie。
+            responseBody = "<html><body><script>document.cookie = 'cylFrame=1'; parent.postMessage('set', '*');</script>frame</body></html>"
+        case "/usecached":
+            responseBody = "<html><head><script src='/cached.js'></script><script src='/nocache.js'></script></head><body>use</body></html>"
+        case "/prefetch":
+            responseBody = "<html><head><link rel='prefetch' href='/cached.js'><link rel='preload' as='script' href='/nocache.js'></head><body>prefetch</body></html>"
+        case "/page", "/dir/page":
             responseBody = "<html><head><title>page</title></head><body>page</body></html>"
         case "/echo":
             responseBody = "echo:\(method):\(body)"
+        case "/tall":
+            // [EN] A page 3000 px high. [CN] 高 3000 px 的页面。
+            responseBody = "<html><head><meta name='viewport' content='width=device-width'></head><body style='margin:0'><div style='height:3000px'>tall</div></body></html>"
         case "/landing":
             responseBody = "landing:\(method):\(body)"
         case "/r302":
@@ -292,6 +394,67 @@ final class CYLLocalHTTPServer {
         case "/r307":
             status = "307 Temporary Redirect"
             extraHeaders = "Location: /echo\r\n"
+        case "/r307c":
+            status = "307 Temporary Redirect"
+            extraHeaders = "Location: /echo\r\nSet-Cookie: cyl307=1; Path=/\r\n"
+        case "/setc":
+            extraHeaders = "Set-Cookie: cylDel=1; Path=/\r\n"
+            responseBody = "set"
+        case "/delc":
+            // [EN] Deletes the cookie. [CN] 删除该 cookie。
+            extraHeaders = "Set-Cookie: cylDel=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT\r\n"
+            responseBody = "deleted"
+        case "/emptyc":
+            // [EN] Keeps the cookie with an empty value. [CN] 保留该 cookie，值为空。
+            extraHeaders = "Set-Cookie: cylDel=; Path=/\r\n"
+            responseBody = "emptied"
+        case "/cookies":
+            // [EN] Answers with the Cookie header of the request. [CN] 应答内容为请求的 Cookie 头。
+            var cookieHeader = ""
+            for line in head.components(separatedBy: "\r\n") where line.lowercased().hasPrefix("cookie:") {
+                cookieHeader = line.dropFirst(7).trimmingCharacters(in: .whitespaces)
+            }
+            responseBody = "cookies:\(cookieHeader)"
+        case "/syncpage":
+            // [EN] A page whose inline script sends synchronous GETs while the page is parsed (absolute and relative URL).
+            // [CN] 页面内联脚本在解析期间发送同步 GET（绝对与相对 URL）。
+            responseBody = """
+            <html><body><script>
+            var a = new XMLHttpRequest(); a.open('GET', 'http://127.0.0.1:\(port)/echo', false); a.send();
+            var b = new XMLHttpRequest(); b.open('GET', '/echo', false); b.send();
+            window.cylParseTime = a.responseText + '|' + b.responseText;
+            </script>sync</body></html>
+            """
+        // [EN] A login chain over two host names (127.0.0.1 = the app's site, localhost = the identity provider).
+        // [CN] 跨两个主机名的登录链（127.0.0.1 = 业务站点，localhost = 身份提供方）。
+        case "/app":
+            status = "302 Found"
+            extraHeaders = "Location: http://localhost:\(port)/idp/login\r\n"
+        case "/idp/login":
+            if method == "GET" {
+                extraHeaders = "Set-Cookie: cylSess=1; Path=/idp; HttpOnly\r\n"
+                responseBody = "<html><body>login</body></html>"
+            } else {
+                var code = "302"
+                for pair in query.components(separatedBy: "&") where pair.hasPrefix("s=") { code = String(pair.dropFirst(2).prefix(3)) }
+                status = "\(code) Redirect"
+                let location = query.contains("to=same") ? "/idp/login/check" : "http://127.0.0.1:\(port)/app/ticket"
+                extraHeaders = "Location: \(location)\r\n"
+                    + "Set-Cookie: cylTicket=1; Path=/idp/; HttpOnly; Expires=Wed, 01 Jan 2031 00:00:00 GMT\r\n"
+                    + "Set-Cookie: cylProxy=1; Path=/; HttpOnly; Max-Age=3600\r\n"
+                    + "Set-Cookie: cylSecure=1; Path=/; Secure\r\n"
+            }
+        case "/app/ticket":
+            status = "303 See Other"
+            extraHeaders = "Location: /app/home\r\nSet-Cookie: cylApp=1; Path=/; HttpOnly\r\n"
+        case "/app/home":
+            responseBody = "<html><body>home</body></html>"
+        case "/idp/login/check":
+            var cookieHeader = ""
+            for line in head.components(separatedBy: "\r\n") where line.lowercased().hasPrefix("cookie:") {
+                cookieHeader = line.dropFirst(7).trimmingCharacters(in: .whitespaces)
+            }
+            responseBody = "<html><body>cookies:\(cookieHeader)</body></html>"
         case "/slow":
             // [EN] Answers after 3 seconds: for the timeout and abort tests. [CN] 3 秒后应答：用于超时与中止测试。
             Thread.sleep(forTimeInterval: 3)
@@ -328,8 +491,16 @@ final class CYLLocalHTTPServer {
         default:
             status = "404 Not Found"
         }
-        let bodyData = binaryBody ?? Data(responseBody.utf8)
-        var response = Data("HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\(extraHeaders)\r\n".utf8)
+        if extraHeaders.contains("Content-Type-Override: js") {
+            contentType = "application/javascript"
+        }
+        sendResponse(client, status: status, cacheControl: cacheControl, contentType: contentType, extraHeaders: extraHeaders,
+                     body: binaryBody ?? Data(responseBody.utf8))
+    }
+
+    private func sendResponse(_ client: Int32, status: String, cacheControl: String, contentType: String = "text/html; charset=utf-8",
+                              extraHeaders: String, body bodyData: Data) {
+        var response = Data("HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nCache-Control: \(cacheControl)\r\nConnection: close\r\n\(extraHeaders)\r\n".utf8)
         response.append(bodyData)
         response.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
             var sent = 0

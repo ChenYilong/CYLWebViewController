@@ -4,7 +4,9 @@ import android.content.Context
 import android.view.ContextThemeWrapper
 import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeModule
+import com.cyl.webview.CYLWebViewPreloader
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
@@ -25,7 +27,29 @@ fun interface CYLFlutterNativeModuleFactory {
  *      method channel 调用；需要应答同步调用的模块见 [registerNativeModule]。
  */
 class CYLFlutterWebViewPlugin : FlutterPlugin {
+    private var preloaderChannel: MethodChannel? = null
+
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        // [EN] `CYLWebViewPreloader` of Dart: `prerender {url}` and `discardPrerenderedPages` of the core's preloader.
+        // [CN] Dart 的 `CYLWebViewPreloader`：核心预加载器的 `prerender {url}` 与 `discardPrerenderedPages`。
+        val applicationContext = binding.applicationContext
+        preloaderChannel = MethodChannel(binding.binaryMessenger, PRELOADER_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "prerender" -> {
+                        val url = call.argument<String>("url")
+                        if (url.isNullOrEmpty()) result.error("argument", "prerender needs a url", null)
+                        else result.success(CYLWebViewPreloader.prerender(applicationContext, url))
+                    }
+                    "hasFinishedPrerendering" -> result.success(CYLWebViewPreloader.hasFinishedPrerendering(call.argument<String>("url").orEmpty()))
+                    "discardPrerenderedPages" -> {
+                        CYLWebViewPreloader.discardPrerenderedPages()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         binding.platformViewRegistry.registerViewFactory(VIEW_TYPE, object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
             override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
                 // [EN] The container's address field, HUD and error page are AppCompat views; Flutter's context has no AppCompat
@@ -38,10 +62,14 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
         })
     }
 
-    override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) = Unit
+    override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        preloaderChannel?.setMethodCallHandler(null)
+        preloaderChannel = null
+    }
 
     companion object {
         const val VIEW_TYPE = "com.cyl.webview/CYLWebView"
+        const val PRELOADER_CHANNEL = "com.cyl.webview/CYLWebViewPreloader"
 
         private val nativeModuleFactories = LinkedHashMap<String, CYLFlutterNativeModuleFactory>()
 

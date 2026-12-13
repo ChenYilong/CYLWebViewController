@@ -19,7 +19,13 @@ import { CylTagListView } from 'cyl-collection-view-classify-menu-react-native';
 import { CYLJSBridgeModuleRegister, CYLWebView, type CYLWebViewHandle } from 'cyl-web-view-controller-react-native';
 import { cylCheckListConfiguration } from './checkList';
 
-export default function App() {
+/**
+ * [EN] `demoPage`: another page than the shared demo page (MainActivity passes the intent extra `cylDemoPage`); the
+ *      content height case is `file:///android_asset/web/height.html`, or the same file from a local server.
+ * [CN] `demoPage`：改为显示共用演示页面以外的页面（MainActivity 传入 intent extra `cylDemoPage`）；内容高度用例为
+ *      `file:///android_asset/web/height.html`，或由本地服务器提供的同一文件。
+ */
+export default function App({ demoPage }: { demoPage?: string }) {
   const webView = useRef<CYLWebViewHandle>(null);
   const [status, setStatus] = useState('waiting for the bridge…');
   const [report, setReport] = useState<Record<string, unknown> | null>(null);
@@ -32,6 +38,14 @@ export default function App() {
       sendEvent: (params) => {
         const name = typeof params?.name === 'string' ? params.name : 'demoEvent';
         webView.current?.dispatchEvent(name, { from: 'native' });
+      },
+      // [EN] The content height case (Example-Shared/web/height.html): the page's height in CSS px, answered with the
+      //      same data so that the page knows it arrived.
+      // [CN] 内容高度用例（Example-Shared/web/height.html）：页面高度（CSS px），原样应答，让页面知道已送达。
+      contentHeight: (params, responseCallback) => {
+        console.log('CYLWebViewDemo contentHeight ' + params?.height);
+        setStatus('content height ' + params?.height + ' px');
+        responseCallback?.(params);
       },
       // [EN] The page's self-check; also in the log (`adb logcat -s ReactNativeJS`). [CN] 页面自检结果；同时写入日志（`adb logcat -s ReactNativeJS`）。
       report: (params) => {
@@ -49,7 +63,7 @@ export default function App() {
       <CYLWebView
         ref={webView}
         style={styles.page}
-        url="file:///android_asset/web/index.html"
+        url={demoPage ?? 'file:///android_asset/web/index.html'}
         moduleRegister={moduleRegister}
         onBridgeReady={() => setStatus('bridge ready')}
         // [EN] What the native container reports; also in the log. [CN] 原生容器报告的内容；同时写入日志。

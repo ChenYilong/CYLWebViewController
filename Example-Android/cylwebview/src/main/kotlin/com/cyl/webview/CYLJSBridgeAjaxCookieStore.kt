@@ -26,5 +26,9 @@ class CYLJSBridgeWebKitCookieStore : CYLJSBridgeAjaxCookieStore {
 
     override fun setCookie(url: String, setCookieHeader: String) {
         CookieManager.getInstance().setCookie(url, setCookieHeader)
+        // [EN] Written to disk now: a cookie the native request received must survive the end of the process, as one
+        //      the WebView received does.
+        // [CN] 立即写入磁盘：原生请求收到的 Cookie 应与 WebView 收到的一样，在进程结束后仍然存在。
+        CookieManager.getInstance().flush()
     }
 }

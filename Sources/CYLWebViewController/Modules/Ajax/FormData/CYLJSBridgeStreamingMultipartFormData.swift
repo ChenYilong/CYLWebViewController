@@ -543,18 +543,17 @@ class CYLJSBridgeHTTPBodyPart: NSObject, NSCopying {
 
     @discardableResult
     private func transitionToNextPhase() -> Bool {
-        if !Thread.current.isMainThread {
-            DispatchQueue.main.sync {
-                _ = self.transitionToNextPhase()
-            }
-            return true
-        }
-
+        // [EN] The phase changes on the thread that reads the stream (URLSession reads a body stream from one thread
+        //      at a time). Before, a background reader hopped to the main thread with `main.sync` here (inherited
+        //      from AFNetworking): with the main thread waiting for that reader, both stopped for ever. The part's
+        //      input stream is only read with `read`, which needs no run loop, so it is not scheduled either.
+        // [CN] 阶段切换在读取流的线程上进行（URLSession 同一时刻只在一个线程上读取 body 流）。此前后台读取线程在此处用
+        //      `main.sync` 切到主线程（沿袭自 AFNetworking）：若主线程正在等待该读取线程，两者会永久停住。
+        //      分段的输入流只通过 `read` 读取，不需要 run loop，因此也不再 schedule。
         switch phase {
         case .encapsulationBoundaryPhase?:
             phase = .headerPhase
         case .headerPhase?:
-            inputStream.schedule(in: RunLoop.current, forMode: .common)
             inputStream.open()
             phase = .bodyPhase
         case .bodyPhase?:

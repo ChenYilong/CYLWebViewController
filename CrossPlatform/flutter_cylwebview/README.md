@@ -105,7 +105,24 @@ class MainActivity : FlutterActivity() {
 - Android build: the plugin compiles `Example-Android/cylwebview` of this repository (`android/build.gradle.kts`). The
   library is not on Maven yet, so the plugin builds only inside the repository or with `-PcylAndroidRoot=<Example-Android>`.
 - Native modules are registered for the whole process (every `CYLWebView` of every Flutter engine).
-- No Ajax hook, Cookie sync or web view pool (docs/CrossPlatform.md). `CYLWebViewActivity` of the
+- No Cookie sync is needed on Android (the page and the app share `CookieManager`). `CYLWebView(useWebViewPool: true)`
+  takes the native web view from the Android library's `CYLWebViewPool` (the core keeps a spare web view ready by itself
+  once the pool is used; `CYLWebViewPool.prepare` in the host app only makes the very first widget faster too) and gives it back when the widget is disposed; the pool
+  is used only when `allowedOriginRules` are those of the pool's configuration.
+- Off-screen prerender: `await CYLWebViewPreloader.prerender(url)` loads a page in a hidden web view of the pool
+  (`hasFinishedPrerendering(url)`, `discardPrerenderedPages()`); a `CYLWebView(usePrerenderedPage: true)` whose
+  controller loads the same address shows that web view and the page is not requested again (only when
+  `allowedOriginRules` and `enableAjaxHook` are those of the pool's configuration). The page ran before the
+  modules were registered, so a page that calls a module while it loads must be ready to call it again. Run on an
+  emulator (API 35, WebView 124, 2026-12-13) with `--dart-define=CYL_DEMO_PAGE=http://127.0.0.1:<port>/height.html
+  --dart-define=CYL_DEMO_PRERENDER=true`: the local server saw one request for the page, and the Dart module received
+  the content height 3000 and, after the page grew, 4500 (`Example-Shared/web/height.html`).
+- When the render process of the web view is lost (a white page), the container makes a new web view and loads the page
+  again; the native modules and the modules registered in Dart are put on the new engine, so Dart needs to do nothing.
+  Run on an emulator (API 35, WebView 124, 2026-12-13): the render process of the example was killed, the page came
+  back and all six checks of the demo page were true again through the Dart module.
+- A page that asks for the camera or the microphone is refused (the core's default); there is no Dart API to grant it.
+  `WebView.setWebContentsDebuggingEnabled(true)` is the host app's call. `CYLWebViewActivity` of the
   Android library is compiled but not declared in the plugin's manifest.
 - The app's Android build must provide CYLSearchViewController (the core's dependency), as the example does
   (`example/android/settings.gradle.kts`). The native views get `Theme.AppCompat.DayNight.NoActionBar`: they follow the
@@ -118,8 +135,19 @@ class MainActivity : FlutterActivity() {
 - Android 构建：插件直接编译本仓库的 `Example-Android/cylwebview`（`android/build.gradle.kts`）。该库尚未发布到 Maven，
   所以插件只能在仓库内构建，或使用 `-PcylAndroidRoot=<Example-Android>`。
 - 原生模块按进程注册（对所有 Flutter 引擎的所有 `CYLWebView` 生效）。
-- 没有 Ajax hook、Cookie 同步与 WebView 复用池（docs/CrossPlatform.md）。Android 库的 `CYLWebViewActivity`
-  会被编译，但未在插件的 manifest 中声明。
+- Android 上不需要 Cookie 同步（页面与 App 共用 `CookieManager`）。`CYLWebView(useWebViewPool: true)` 从 Android 库的
+  `CYLWebViewPool` 取原生 WebView（使用复用池后核心会自行准备一个备用 WebView；宿主 App 调用 `CYLWebViewPool.prepare` 只会让第一个组件也更快），
+  组件销毁时归还；仅当 `allowedOriginRules` 与复用池配置相同时才使用复用池。
+- 离屏预渲染：`await CYLWebViewPreloader.prerender(url)` 在取自复用池的隐藏 WebView 中加载页面
+  （另有 `hasFinishedPrerendering(url)`、`discardPrerenderedPages()`）；设置了 `CYLWebView(usePrerenderedPage: true)` 的组件在其
+  controller 加载同一地址时直接显示该 WebView，页面不会再次请求（仅当 `allowedOriginRules` 与 `enableAjaxHook` 和复用池配置相同时）。页面在模块注册之前就已运行，因此加载过程中就调用模块的页面需要能够重新调用。
+  已在模拟器（API 35，WebView 124，2026-12-13）上以 `--dart-define=CYL_DEMO_PAGE=http://127.0.0.1:<端口>/height.html
+  --dart-define=CYL_DEMO_PRERENDER=true` 运行：本地服务器只收到一次页面请求，Dart 模块收到内容高度 3000，页面增高后收到 4500
+  （`Example-Shared/web/height.html`）。
+- WebView 的渲染进程丢失（白屏）时，容器新建 WebView 并重新加载页面；原生模块与 Dart 注册的模块会放到新的引擎上，Dart 侧无需处理。
+  已在模拟器（API 35，WebView 124，2026-12-13）上运行：杀死示例的渲染进程后页面恢复，演示页面的六项检查经 Dart 模块再次全部为 true。
+- 页面请求摄像头或麦克风时一律拒绝（核心的默认行为）；没有用于授权的 Dart API。`WebView.setWebContentsDebuggingEnabled(true)`
+  由宿主 App 调用。Android 库的 `CYLWebViewActivity` 会被编译，但未在插件的 manifest 中声明。
 - App 的 Android 构建须提供 CYLSearchViewController（核心的依赖），做法见示例（`example/android/settings.gradle.kts`）。
   原生视图使用 `Theme.AppCompat.DayNight.NoActionBar`：跟随系统的深色模式，而不是 Flutter App 的亮度。
 - 容器的页面生命周期（`CYLWebViewPageLifecycle`）没有 Dart API。
@@ -128,11 +156,12 @@ class MainActivity : FlutterActivity() {
 ## Method channel / 通道协议
 
 **[EN]** For the iOS side. Platform view `com.cyl.webview/CYLWebView`, creation parameters `allowedOriginRules` (list of
-strings or null), `enableAjaxHook` (boolean, default false), `addressBarVisible` and `refreshEnabled` (booleans, default true); one method channel per view, `com.cyl.webview/CYLWebView/<viewId>`. `data` is JSON text or null.
+strings or null), `enableAjaxHook`, `useWebViewPool` and `usePrerenderedPage` (booleans, default false), `addressBarVisible` and `refreshEnabled` (booleans, default true); one method channel per view, `com.cyl.webview/CYLWebView/<viewId>`, and one for the preloader, `com.cyl.webview/CYLWebViewPreloader` (`prerender`, `hasFinishedPrerendering`, both with `url` and a boolean result; `discardPrerenderedPages`). `data` is JSON text or null.
 
 **[CN]** 供 iOS 侧参考。平台视图 `com.cyl.webview/CYLWebView`，创建参数 `allowedOriginRules`（字符串列表或 null）、
-`addressBarVisible` 与 `refreshEnabled`（布尔值，默认 true）；
-每个视图一个 method channel：`com.cyl.webview/CYLWebView/<viewId>`。`data` 为 JSON 文本或 null。
+`enableAjaxHook`、`useWebViewPool` 与 `usePrerenderedPage`（布尔值，默认 false）、`addressBarVisible` 与 `refreshEnabled`（布尔值，默认 true）；
+每个视图一个 method channel：`com.cyl.webview/CYLWebView/<viewId>`；预加载器另有一个：`com.cyl.webview/CYLWebViewPreloader`
+（`prerender`、`hasFinishedPrerendering`，参数均为 `url`，返回布尔值；`discardPrerenderedPages`）。`data` 为 JSON 文本或 null。
 
 | Direction | Method | Arguments | Result |
 |:---|:---|:---|:---|

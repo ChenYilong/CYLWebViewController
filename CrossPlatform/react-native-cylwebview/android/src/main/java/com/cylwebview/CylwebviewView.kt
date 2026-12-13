@@ -39,8 +39,30 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
   private inner class Container(context: Context) : CYLWebViewContainer(context) {
     override fun createBridgeConfig() = CYLWebViewHost.config
 
+    // [EN] `CYLWebViewHost.usesWebViewPool`: the web view comes from the core's `CYLWebViewPool`. [CN] `CYLWebViewHost.usesWebViewPool`：WebView 取自核心的 `CYLWebViewPool`。
+    override val usesWebViewPool: Boolean get() = CYLWebViewHost.usesWebViewPool
+
+    // [EN] `CYLWebViewHost.usesPrerenderedPages`: a prerendered page is shown instead of loaded again. [CN] `CYLWebViewHost.usesPrerenderedPages`：直接显示预渲染好的页面，不再加载。
+    override val usesPrerenderedPages: Boolean get() = CYLWebViewHost.usesPrerenderedPages
+
+    // [EN] Called for the first web view and for each one the container makes after the render process of the last one
+    //      was lost: everything this view puts on a web view is put on the new one, so the page that comes back finds
+    //      its modules again.
+    // [CN] 首个 WebView 以及上一个 WebView 的渲染进程丢失后容器新建的每个 WebView 都会调用：本视图放在 WebView 上的全部内容
+    //      都会放到新的 WebView 上，因此恢复后的页面仍能找到它的模块。
     override fun onWebViewCreated(webView: CYLWebView) {
       CYLWebViewHost.onWebViewCreated?.invoke(webView)
+      wire(webView)
+    }
+
+    override fun onWebViewRenderProcessGone(didCrash: Boolean) {
+      super.onWebViewRenderProcessGone(didCrash)
+      // [EN] The container loads the last address again. A page given as HTML text has no address to load: it is given again.
+      // [CN] 容器会重新加载最后的地址。以 HTML 文本给出的页面没有可加载的地址：这里重新给出。
+      if (loadedSource?.getOrNull(1) != null) {
+        loadedSource = null
+        loadSourceIfChanged()
+      }
     }
 
     override fun onAddressChanged(url: String?) {
@@ -84,11 +106,17 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
   private val answerTimeouts = HashMap<String, Runnable>()
   private var lastCallbackId = 0
   private var jsModuleNames = emptySet<String>()
+  private var moduleMethodNames = emptyList<String>()
+  private var refreshEnabled = true
   private var source: List<String?>? = null
   private var loadedSource: List<String?>? = null
 
   init {
     addView(container.createView(), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+  }
+
+  private fun wire(webView: CYLWebView) {
+    val engine = webView.engine
     val hostCallback = engine.bridgeReadyCallback
     engine.bridgeReadyCallback = {
       hostCallback?.invoke(it)
@@ -101,6 +129,11 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
       hostPageStarted?.invoke(it)
       clearPending()
     }
+    // [EN] A new web view after a lost render process: the JavaScript modules and the refresh setting of the old one.
+    // [CN] 渲染进程丢失后的新 WebView：补上旧 WebView 的 JavaScript 模块与下拉刷新设置。
+    clearPending()
+    registerModuleMethods(engine, moduleMethodNames)
+    (webView.parent as? CYLRefreshLayout)?.setEnableRefresh(refreshEnabled)
   }
 
   /** [EN] The prop `source`: `{uri, html, baseUrl}`. Loaded by [loadSourceIfChanged]. [CN] 属性 `source`；由 [loadSourceIfChanged] 加载。 */
@@ -117,12 +150,12 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     if (html != null) {
       webView.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
     } else if (!uri.isNullOrEmpty()) {
-      webView.loadUrl(uri)
+      container.loadPage(uri)
     }
   }
 
   /** [EN] The command `loadUrl`. [CN] 命令 `loadUrl`。 */
-  fun loadUrl(url: String) = webView.loadUrl(url)
+  fun loadUrl(url: String) = container.loadPage(url)
 
   /**
    * [EN] The prop `addressBarVisible`. The field sits in a toolbar of its own at the top of the container
@@ -138,6 +171,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
    * [CN] 属性 `refreshEnabled`：容器调用的 `CYLSearchView.setRefreshHandler` 已把 WebView 放入 `CYLRefreshLayout`。
    */
   fun applyRefreshEnabled(enabled: Boolean) {
+    refreshEnabled = enabled
     (webView.parent as? CYLRefreshLayout)?.setEnableRefresh(enabled)
   }
 
@@ -171,6 +205,11 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
    *      核心无法移除模块，因此不再存在的 JavaScript 模块会被替换为不含 JavaScript 方法的模块。
    */
   fun applyModuleMethods(names: List<String>) {
+    moduleMethodNames = names
+    registerModuleMethods(engine, names)
+  }
+
+  private fun registerModuleMethods(engine: CYLJSBridgeEngine, names: List<String>) {
     val methodsByModule = LinkedHashMap<String, MutableSet<String>>()
     for (name in names) {
       val dot = name.indexOf('.')

@@ -333,16 +333,11 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             // [CN] 实际请求代理外部网络库处理
             dataTask = manager.dataTask(with: request as URLRequest, callbackDelegate: self)
         } else {
-            let sessionConfiguration = URLSessionConfiguration.default
-            // [EN] A weak proxy prevents a memory leak; it is not declared as a URLSessionDelegate, hence the bit
-            // [EN] cast (the Objective-C code used a plain pointer cast).
-            // [CN] 防止内存泄露；弱代理没有声明遵守 URLSessionDelegate，因此按位转换（Objective-C 中是指针强转）。
-            let proxy = CYLJSBridgeWeakProxy(target: self)
-            let session = URLSession(configuration: sessionConfiguration, delegate: unsafeBitCast(proxy, to: URLSessionDelegate.self), delegateQueue: nil)
-            dataTask = session.dataTask(with: request as URLRequest)
-            // [EN] One session per request: invalidate it once its task ends, or the session and its delegate leak.
-            // [CN] 每个请求一个 session，任务结束后必须失效，否则 session 与其代理永远不会释放。
-            session.finishTasksAndInvalidate()
+            // [EN] The shared session of the library, so the limit of connections per host holds for all requests
+            //      (see `CYLJSBridgeAjaxSessionRouter`; before: one session per request, without a limit).
+            // [CN] 使用库内共享的 session，单主机连接数上限因此对全部请求生效（见 `CYLJSBridgeAjaxSessionRouter`；
+            //      此前每个请求一个 session，没有上限）。
+            dataTask = CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: request as URLRequest, for: self)
         }
 
         dataTask?.resume()
@@ -699,17 +694,12 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             // [EN] NSURLSession saves Set-Cookie late, so the next request of the JS side may miss the latest Cookie
             // [EN] and fail; the AJAX Set-Cookie is therefore synced to NSHTTPCookieStorage here.
             // [CN] 因为 NSURLSession 会延迟保存 Set-Cookie，那么会造成 JS 侧的下一次请求可能带不上最新的 Cookie 而报错，所以这里需要主动同步 AJAX Set-Cookie 到 NSHTTPCookieStorage 里
-            if let url = httpResponse.url, sendsCookies(to: url) {
-                var headerFields = [String: String]()
-                for (key, value) in httpResponse.allHeaderFields {
-                    if let key = key as? String, let value = value as? String {
-                        headerFields[key] = value
-                    }
-                }
-                let cookies = HTTPCookie.cookies(withResponseHeaderFields: headerFields, for: url)
-                for cookie in cookies {
-                    HTTPCookieStorage.shared.setCookie(cookie)
-                }
+            // [EN] Only where the request may carry cookies (same origin, or `withCredentials`), as a browser; kept in the
+            //      web view's own store too, so the next page load sends them.
+            // [CN] 只在请求可以携带 cookie 时保存（同源或 `withCredentials`），与浏览器一致；同时写入 WebView 自己的存储，
+            //      下一次页面加载才会带上。
+            if sendsCookies(to: httpResponse.url) {
+                copyToWebViewStore(CYLWebViewCookieManager.storeCookies(of: httpResponse))
             }
         }
 
@@ -774,14 +764,19 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     }
 
     /**
-     [EN] The next hop of a redirect: `Authorization` is not sent on to another origin, and the cookies and the
-     [EN] `Origin` header are decided again for the new URL. A request handed to `CYLJSBridgeConfig.ajaxDelegateManager`
+     [EN] The next hop of a redirect: the cookies the hop set are saved (also in the web view's store) where the request
+     [EN] may carry cookies; `Authorization` is not sent on to another origin; the cookies and the `Origin` header are
+     [EN] decided again for the new URL (a `Cookie` header written for the first URL would go to another host). A request handed to `CYLJSBridgeConfig.ajaxDelegateManager`
      [EN] follows that library's redirects: only the first hop and the CORS check of the answer apply there.
-     [CN] 重定向的下一跳：`Authorization` 不会被带到其他源，Cookie 与 `Origin` 请求头按新 URL 重新决定。交给
+     [CN] 重定向的下一跳：请求可以携带 cookie 时保存本跳设置的 cookie（同时写入 WebView 的存储）；`Authorization` 不会被带到
+     [CN] 其他源；Cookie 与 `Origin` 请求头按新 URL 重新决定（按第一个 URL 写入的 `Cookie` 头会被发往另一个主机）。交给
      [CN] `CYLJSBridgeConfig.ajaxDelegateManager` 的请求由该库处理重定向：那里只适用第一跳与应答的 CORS 检查。
      */
     @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
     public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        if sendsCookies(to: response.url) {
+            copyToWebViewStore(CYLWebViewCookieManager.storeCookies(of: response))
+        }
         guard let next = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest else {
             completionHandler(request)
             return
@@ -943,6 +938,24 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     // MARK: - util
 
+    // [EN] In this mode the web view loads pages itself, with its own cookie store: a cookie that a native request
+    //      received (a login sent by XMLHttpRequest) must be put there too, or the next page load goes out without it.
+    // [CN] 此模式下页面由 WebView 自己加载，使用它自己的 cookie 存储：原生请求收到的 cookie（例如用 XMLHttpRequest
+    //      发送的登录）也必须写入其中，否则下一次页面加载不会带上它。
+    private func copyToWebViewStore(_ cookies: [HTTPCookie]) {
+        guard !cookies.isEmpty else {
+            return
+        }
+        DispatchQueue.main.async { [weak webView] in
+            guard let store = webView?.configuration.websiteDataStore.httpCookieStore else {
+                return
+            }
+            for cookie in cookies {
+                store.setCookie(cookie, completionHandler: nil)
+            }
+        }
+    }
+
     /**
      [EN] Deletes the JavaScript cache of the object `objectId` in `webView`.
      [CN] 删除 `webView` 中 id 为 `objectId` 的对象在 JavaScript 侧的缓存。
@@ -967,6 +980,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window._CYLJSBridgeXHR.setProperties", withJson: json, in: webView, completionHandler: nil)
     }
 }
+
+extension CYLJSBridgeXMLHttpRequest: CYLJSBridgeAjaxSessionTarget {}
 
 /**
  [EN] The delegate of a preflight session: a preflight does not follow redirects (a browser fails it), so the 3xx

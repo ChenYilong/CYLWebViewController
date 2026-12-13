@@ -484,4 +484,45 @@ class CYLJSBridgeAjaxModuleTest {
         call("open", JSONObject().put("method", "GET").put("url", "/echo"))
         assertNull(scripts.firstOrNull())
     }
+
+    // [EN] The entry point for an app's own name lookup (HTTPDNS): the factory opens every hop, here to the address the
+    //      "app resolved" for a host name no DNS knows. The page's URL stays the one cookies are saved under.
+    // [CN] App 自有域名解析（HTTPDNS）的接入点：每一跳都由工厂打开连接，这里连接到“App 解析出”的地址，而该主机名任何 DNS 都不认识。
+    //      Cookie 仍按页面请求的 URL 保存。
+    @Test
+    fun theConnectionFactoryOpensEveryHopAndCookiesKeepThePageUrl() {
+        val opened = Collections.synchronizedList(ArrayList<String>())
+        val savedUnder = Collections.synchronizedList(ArrayList<String>())
+        val store = object : CYLJSBridgeAjaxCookieStore {
+            override fun cookieHeader(url: String): String? = null
+            override fun setCookie(url: String, setCookieHeader: String) { savedUnder.add(url + "|" + setCookieHeader) }
+        }
+        val resolving = CYLJSBridgeAjaxConnectionFactory { url ->
+            opened.add(url)
+            val uri = URI(url)
+            val address = if (uri.host == "service.invalid") "127.0.0.1" else uri.host
+            (URI(uri.scheme, null, address, uri.port, uri.rawPath, uri.rawQuery, null).toURL().openConnection() as java.net.HttpURLConnection)
+        }
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, store, { Base64.getDecoder().decode(it) }, connectionFactory = resolving)
+        val id = nextId++
+        own.methods.getValue("open").invoke(JSONObject().put("id", id).put("method", "GET").put("url", "http://service.invalid:${server.port}/r302")
+            .put("href", "http://service.invalid:${server.port}/page.html").put("async", true), null)
+        own.methods.getValue("send").invoke(JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL), null)
+        val result = done(id)
+        assertEquals(result.toString(), 200, result.getInt("status"))
+        assertTrue(result.getString("responseText"), result.getString("responseText").startsWith("landing:GET"))
+        assertEquals(listOf("http://service.invalid:${server.port}/r302", "http://service.invalid:${server.port}/landing"), opened.toList())
+        assertEquals(listOf("http://service.invalid:${server.port}/r302|hop=1; Path=/"), savedUnder.toList())
+        assertEquals(listOf("GET /r302|", "GET /landing|"), server.requests.toList())
+    }
+
+    // [EN] Without a factory the name is looked up by the system, and this one does not exist.
+    // [CN] 不设置工厂时由系统解析域名，而该域名并不存在。
+    @Test
+    fun withoutAConnectionFactoryAnUnknownHostFails() {
+        val id = open("GET", "http://service.invalid:${server.port}/echo")
+        send(id)
+        assertEquals("error", done(id).getString("errorType"))
+        assertTrue(server.requests.isEmpty())
+    }
 }
