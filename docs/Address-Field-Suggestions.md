@@ -94,3 +94,15 @@ Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：
   `CYLSearchTagListStyle` clears it.
 - TODO: the rim belongs in CYLTabBarController (its owner session was asked on 2026-12-13 who writes it); then the grey list background
   for glass lists in CYLSearch, header included, and measured pixels in both modes.
+
+### Result (2026-12-13, rim measured) / 量测结果
+
+- Request, verbatim: 「液态样式下 cvcm的tag都有边框提亮，查找cvcm相关修复记录 文档记录 commit记录找到相关细节参数，进行多平台保持一致性。请修复有问题的截图」 English: in the Liquid Glass style the CVCM tags all have a lit border; find the parameters in the CVCM records and commits, keep the platforms consistent, fix the screenshot.
+- The light default glass tint (225, 222, 220 at 0.10) is the same on iOS, Android, HarmonyOS and the mini program. Only the white rim was missing on iOS; CYLTabBarController PR 851 (draft, `9462ce4ff`) adds it.
+- With that rim: dark mode edge 93 → 129 (fill 56), clear. Light mode edge 254, fill 251, barely visible.
+- A grey `#F2F2F7` list background does not change the tag fill or rim, so CYLSearch is not changed for it.
+- Options, from temporary local edits:
+
+![Glass tag rim options](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_6e23890_tag-rim-options.png)
+
+- TODO: the owner picks A (shared parameters, faint in light mode), B (light tint 0.5 again on every platform, visible; reverses the 2026-11-26 change to 0.10) or C (grey border in CYLWeb only, visible, not a lit rim).
