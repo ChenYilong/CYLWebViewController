@@ -155,6 +155,6 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
   repins it, pins the suggestion list below the address bar and adds two geometry tests (143 tests, 0 failures).
 - iPhone 17 Pro simulator, iOS 26.5, Xcode 27.2, 2026-12-13, commit bd17484 (top: tab bar style, bottom: search bar buttons style):
 
-![address bar in the navigation bar](https://github.com/ChenYilong/ChenYilong/blob/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_bd17484_address-bar-in-navigation-bar.png?raw=true)
+![address bar in the navigation bar](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_bd17484_address-bar-in-navigation-bar.png)
 
 - TODO: in the search bar buttons style the field is narrow while editing (back and forward stay visible).
