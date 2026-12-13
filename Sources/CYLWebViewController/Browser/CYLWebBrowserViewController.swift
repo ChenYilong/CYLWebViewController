@@ -160,6 +160,35 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         reloadItems()
     }
 
+    open override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if navigationStyle == .searchBar {
+            showCloseGlyphOnTheBackButton()
+        }
+    }
+
+    // [EN] In the search bar style the field has its own back chevron (back in the page), so the navigation bar's back
+    //      button, which leaves the browser, shows a cross. The button itself stays the system's, with its swipe.
+    // [CN] 搜索栏样式中地址框自带后退箭头（网页后退），因此离开浏览器的导航栏返回按钮显示 ✕；仍是系统按钮，滑动返回不变。
+    private func showCloseGlyphOnTheBackButton() {
+        guard let bar = navigationController?.navigationBar, let cross = UIImage(systemName: "xmark") else { return }
+        // [EN] Each appearance keeps its own look; only the back indicator changes. [CN] 各外观保持原样，只换返回图标。
+        func withCross(_ source: UINavigationBarAppearance) -> UINavigationBarAppearance {
+            let appearance = source.copy()
+            appearance.setBackIndicatorImage(cross, transitionMaskImage: cross)
+            return appearance
+        }
+        navigationItem.standardAppearance = withCross(bar.standardAppearance)
+        // [EN] With none set, the system's scroll edge look is transparent: keep that. [CN] 未设置时系统为透明，保持一致。
+        let scrollEdge = bar.scrollEdgeAppearance ?? {
+            let transparent = bar.standardAppearance.copy()
+            transparent.configureWithTransparentBackground()
+            return transparent
+        }()
+        navigationItem.scrollEdgeAppearance = withCross(scrollEdge)
+        navigationItem.compactAppearance = bar.compactAppearance.map(withCross)
+    }
+
     open override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         isOnScreen = true
@@ -314,6 +343,10 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     public func searchBarViewDidBeginEditing(_ searchBarView: CYLSearchBarView) {
         // [EN] As in Chrome, the field takes the whole bar while typing. [CN] 与 Chrome 一致：输入时地址框占满整栏。
         searchBarView.showsBackForwardButtons = false
+        // [EN] While typing, the only cross is the field's: it ends editing. [CN] 输入时只保留地址框的 ✕（结束编辑）。
+        if navigationStyle == .searchBar {
+            navigationItem.setHidesBackButton(true, animated: false)
+        }
         // [EN] As in Chrome: on focus everything is listed; typing filters. [CN] 与 Chrome 一致：聚焦时展示全部，输入后过滤。
         showSuggestions(for: "")
     }
@@ -332,6 +365,9 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
 
     public func searchBarViewDidEndEditing(_ searchBarView: CYLSearchBarView) {
         searchBarView.showsBackForwardButtons = navigationStyle == .searchBar
+        if navigationStyle == .searchBar {
+            navigationItem.setHidesBackButton(false, animated: false)
+        }
         suggestionView.isHidden = true
         searchBarView.dismissesKeyboardOnOutsideTouch = true
     }

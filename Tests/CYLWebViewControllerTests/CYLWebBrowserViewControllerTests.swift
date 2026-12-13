@@ -77,6 +77,22 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertTrue(browser.addressBar.showsBackForwardButtons)
     }
 
+    func testOnlyTheSearchBarStyleShowsACrossAsTheWayOut() {
+        for style in [CYLWebNavigationStyle.tabBar, .searchBar] {
+            let browser = CYLWebBrowserViewController(navigationStyle: style)
+            let navigation = UINavigationController(rootViewController: UIViewController())
+            navigation.pushViewController(browser, animated: false)
+            browser.loadViewIfNeeded()
+            browser.viewWillAppear(false)
+            XCTAssertEqual(browser.navigationItem.standardAppearance?.backIndicatorImage == UIImage(systemName: "xmark"),
+                           style == .searchBar)
+            browser.searchBarViewDidBeginEditing(browser.addressBar)
+            XCTAssertEqual(browser.navigationItem.hidesBackButton, style == .searchBar)
+            browser.searchBarViewDidEndEditing(browser.addressBar)
+            XCTAssertFalse(browser.navigationItem.hidesBackButton)
+        }
+    }
+
     func testSearchBarStyleHidesBackForwardWhileEditing() {
         let browser = CYLWebBrowserViewController(navigationStyle: .searchBar)
         browser.loadViewIfNeeded()
