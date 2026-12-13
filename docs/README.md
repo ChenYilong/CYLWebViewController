@@ -13,4 +13,5 @@
 | [AjaxHook.md](AjaxHook.md) | The Ajax hook engine: cyl-ajax-hook (ajax-hook 3.1.0) merged, case table, what it means per platform | Ajax hook 引擎：合并 cyl-ajax-hook（ajax-hook 3.1.0）、场景表、对各平台的影响 |
 | [AjaxHook-Proxy-Research.md](AjaxHook-Proxy-Research.md) | Research: the ES6 Proxy Ajax hook ajax-proxy compared with our engine; verdict: not integrated, one idea to try in the engine | 调研：基于 ES6 Proxy 的 ajax-proxy 与本项目引擎对比；结论：不集成，有一个思路可在引擎内试验 |
 | [Examples.md](Examples.md) | One example design for every platform, dependency matrix, status | 所有平台的统一示例设计、依赖矩阵与状态 |
+| [TabBar-Navigation.md](TabBar-Navigation.md) | Tab bar navigation in the core (CYLTabBarController): task and status | 核心库的 TabBar 导航（CYLTabBarController）：任务与状态 |
 | [skills/cyl-integrate-webview/SKILL.md](skills/cyl-integrate-webview/SKILL.md) | The skill for third-party integrators (with the sibling projects) | 给第三方集成方的 skill（含与同系列项目组合） |
