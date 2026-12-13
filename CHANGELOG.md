@@ -7,13 +7,13 @@
   page count, the app's own items) and `searchBar` (back and forward on CYLSearch's address field, hidden while typing). In a navigation controller the address field is in the navigation
   bar. Suggestions while
   typing are CollectionViewClassifyMenu Liquid Glass tags. The core now depends on CYLTabBarController (`traits: []`) and
-  on CYLSearch (pinned by commit: `96e8b245`, the merge commit of its pull request 64). **Breaking for older toolchains:** `Package.swift` moves from tools 5.9 to 6.1
+  on CYLSearch (0.1.5 up to, not including, 0.2.0). **Breaking for older toolchains:** `Package.swift` moves from tools 5.9 to 6.1
   (Xcode 16.3 or later) for `traits`; the sources stay in Swift 5 mode. The demo web pages draw their links and buttons
   with CollectionViewClassifyMenu's `<cyl-tag-list>` (copied at `c55592da`).
 - **[CN]** iOS：新增 `CYLWebBrowserViewController`，参考 Chrome 的浏览器页面，两种导航样式（`CYLWebNavigationStyle`）：`tabBar`
   （CYLTabBarController 扁平 TabBar：后退、前进、`+` 新增页面、可选的页面计数、App 自定义项）与 `searchBar`（后退、前进位于
   CYLSearch 地址栏上，输入时隐藏）。在导航控制器中地址栏位于导航栏。输入时备选地址为 CollectionViewClassifyMenu 液态玻璃标签。核心库新增依赖 CYLTabBarController
-  （`traits: []`）与 CYLSearch（按提交固定：`96e8b245`，即其 pull request 64 的合并提交）。**旧工具链不兼容：** `Package.swift` 的 tools 版本从 5.9 升到 6.1（Xcode 16.3
+  （`traits: []`）与 CYLSearch（0.1.5 起，低于 0.2.0）。**旧工具链不兼容：** `Package.swift` 的 tools 版本从 5.9 升到 6.1（Xcode 16.3
   或更高版本），以使用 `traits`；源码仍为 Swift 5 模式。示例网页的链接与按钮改用 CollectionViewClassifyMenu 的 `<cyl-tag-list>`
   （复制自 `c55592da`）。
 

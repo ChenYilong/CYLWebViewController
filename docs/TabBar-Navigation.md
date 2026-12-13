@@ -291,3 +291,15 @@ A second cause showed in the next run (iteration 66): the writers had not starte
 - **Still open:** a device run of the swipes (no connected device); the rim waits for CYLTabBarController#851, which now
   conflicts with its `master`; a CYLSearch release tag; other platforms. / 仍未完成：真机手势验证、#851、CYLSearch 发版、其他平台。
 
+## TODO (2026-12-14): CYLSearch by version / CYLSearch 改用版本号
+
+- **Source:** the open item "A versioned release needs a CYLSearch tag (the pin is a commit)" of the prompt above; the
+  CYLSearch session reported tag 0.1.5 (ordered by the owner there). Checked: 0.1.5 is `70488b46` and contains `96e8b245`.
+  来源：上文“发版需要 CYLSearch tag”一项；CYLSearch 会话告知已打 0.1.5（经核对包含原固定提交）。
+
+### DONE (2026-12-14): CYLSearch `.upToNextMinor(from: "0.1.5")`
+
+Resolved 0.1.5: 150 unit tests, 0 failures; the demo builds. "A CYLSearch release tag" in the list above is closed.
+A 0.x minor version may break the API, hence the upper bound.
+解析到 0.1.5：150 项单元测试 0 失败，demo 编译通过；上文“CYLSearch 发版”一项已完成。
+
