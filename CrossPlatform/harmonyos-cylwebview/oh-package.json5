@@ -4,8 +4,8 @@
   "dependencies": {},
   "cylSearchViewControllerCommit": "e3019a4d364f06a927b400c1148c7b6a1638569c",
   "cylTabBarControllerCommit": "b10d47028f4a5e19f3ba60a362534cfe3fa86a4b",
-  "cylTableViewPlaceHolderCommit": "5a3224d1d1c7b64ef69945d0d09a1d055668334f",
-  "collectionViewClassifyMenuCommit": "10dd7c714f2e5c106dbd504fc2c94ef513250fcb",
+  "cylTableViewPlaceHolderCommit": "16bf80e62b1bd57be9d253e32d7425b9c1bd8967",
+  "collectionViewClassifyMenuCommit": "6883b4fed2d37b0dc6a71cc325348af356b5e067",
   "overrides": {
     "@ohos/lottie": "2.0.38",
     "@ohos/rive": "1.0.4"

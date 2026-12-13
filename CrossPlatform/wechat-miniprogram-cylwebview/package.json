@@ -36,8 +36,8 @@
     }
   },
   "cylSearchViewControllerCommit": "e3019a4d364f06a927b400c1148c7b6a1638569c",
-  "cylTableViewPlaceHolderCommit": "37c520610a4efc9a493ae977e693a71334447dec",
-  "collectionViewClassifyMenuCommit": "10dd7c714f2e5c106dbd504fc2c94ef513250fcb",
-  "cylDeallocBlockExecutorCommit": "91fcc49fd38de8d8219dbeb5bf8a5b8449b6390d",
+  "cylTableViewPlaceHolderCommit": "16bf80e62b1bd57be9d253e32d7425b9c1bd8967",
+  "collectionViewClassifyMenuCommit": "6883b4fed2d37b0dc6a71cc325348af356b5e067",
+  "cylDeallocBlockExecutorCommit": "7f396e06f9877058a72dc0e87193f1fe9fa16283",
   "cylTabBarControllerCommit": "4ef01dc2dee398c90bd050b3aa54b1adac22e467"
 }
