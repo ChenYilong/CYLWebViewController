@@ -17,6 +17,13 @@
   或更高版本），以使用 `traits`；源码仍为 Swift 5 模式。示例网页的链接与按钮改用 CollectionViewClassifyMenu 的 `<cyl-tag-list>`
   （复制自 `c55592da`）。
 
+- **[EN]** iOS: `CYLWebBrowserViewController()` (also `new` from Objective-C) is the tab bar style: the navigation bar is
+  too narrow for more buttons, so back and forward are in the navigation bar only with `.searchBar`. Edge swipes go back
+  and forward on every page by default (`allowsBackForwardNavigationGestures`); while the page can go back, the
+  navigation controller's swipe to pop is paused.
+- **[CN]** iOS：`CYLWebBrowserViewController()`（Objective-C 中为 `new`）即 TabBar 样式：导航栏空间太窄，只有 `.searchBar`
+  才在导航栏放后退、前进。默认开启边缘滑动后退、前进（`allowsBackForwardNavigationGestures`）；网页可后退时暂停导航控制器的滑动返回。
+
 - **[EN]** Android, Flutter, React Native: the web view pool refills itself. A pooled `CYLWebViewContainer`
   (`usesWebViewPool`, Flutter `useWebViewPool`, React Native `CYLWebViewHost.usesWebViewPool`) that leaves the pool
   empty makes a spare when the main thread is idle; the app no longer needs `CYLWebViewPool.prepare`. Turn it off with

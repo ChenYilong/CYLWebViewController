@@ -35,8 +35,8 @@ final class HomeViewController: UITableViewController {
             browser.url = URL(string: "https://github.com/ChenYilong")
             navigation.pushViewController(browser, animated: true)
         },
-        Row(title: "Browser with tab bar", detail: "CYLWebBrowserViewController, .tabBar") { navigation in
-            navigation.pushViewController(HomeViewController.browser(.tabBar, url: "https://github.com/ChenYilong"), animated: true)
+        Row(title: "Browser with tab bar", detail: "CYLWebBrowserViewController(), the default") { navigation in
+            navigation.pushViewController(HomeViewController.browser(nil, url: "https://github.com/ChenYilong"), animated: true)
         },
         Row(title: "Browser with search bar buttons", detail: "CYLWebBrowserViewController, .searchBar") { navigation in
             navigation.pushViewController(HomeViewController.browser(.searchBar, url: "https://github.com/ChenYilong"), animated: true)
@@ -44,8 +44,9 @@ final class HomeViewController: UITableViewController {
     ]
 
     /// [EN] A browser page stack with `url` in its first page. [CN] 第一个页面加载 `url` 的浏览器页面栈。
-    static func browser(_ style: CYLWebNavigationStyle, url: String) -> CYLWebBrowserViewController {
-        let browser = CYLWebBrowserViewController(navigationStyle: style)
+    static func browser(_ style: CYLWebNavigationStyle?, url: String) -> CYLWebBrowserViewController {
+        // [EN] No style: the default, back and forward on the tab bar. [CN] 不指定样式：默认，后退、前进在 TabBar 上。
+        let browser = style.map(CYLWebBrowserViewController.init(navigationStyle:)) ?? CYLWebBrowserViewController()
         if let url = URL(string: url) {
             browser.openPage(url)
         }

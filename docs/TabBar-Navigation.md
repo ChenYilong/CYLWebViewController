@@ -230,3 +230,17 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
   navigation controller's pop gesture on a simulator; tests, docs, demo, screenshots.
   方案（仅 iOS）：无参 `init()` 默认 `.tabBar`；手势开关默认开启；在模拟器上检查左边缘滑动与导航返回手势的冲突；测试、文档、示例、截图。
 
+### Result (2026-12-14)
+
+- **[EN]** `init()` is the tab bar style; `.searchBar` is the explicit choice. **Why:** the navigation bar is too narrow for
+  more buttons, so the bottom tab bar holds the actions. `allowsBackForwardNavigationGestures` (default true) is applied to
+  every page. The navigation controller's swipe to pop started where the page's swipe back does and popped the browser
+  (seen on the simulator), so it is paused while the page can go back and restored when the screen is left.
+- **[CN]** `init()` 为 TabBar 样式；`.searchBar` 需显式选择。原因：导航栏空间太窄，放不下更多按钮，故由底部 TabBar 承载操作。
+  手势开关默认开启并作用于所有页面。导航控制器的滑动返回会把浏览器整页弹出（模拟器已见），因此网页可后退时暂停它，离开页面时恢复。
+- **Verified on the simulator (iPhone 17 Pro, iOS 26.5):** after the change an edge swipe on the second page no longer
+  pops the browser; on the first page it pops as before.
+- TODO: **the page's swipe back / forward itself is not verified.** Neither `axe` nor XCUITest can trigger it: a plain
+  `WKWebView` with the gestures on, without this library, does not go back under an XCUITest drag either. Try it by hand on
+  a device. / 网页滑动后退、前进本身未验证：`axe` 与 XCUITest 都触发不了（不含本库的纯 `WKWebView` 也一样），需在真机上手动确认。
+
