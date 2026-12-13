@@ -99,9 +99,9 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
 
 - 浏览器 / Browser
 
-    - `CYLWebBrowserViewController`：参考 Chrome 的浏览器页面。TabBar（CYLTabBarController 扁平样式）第 1、2 项为后退、前进，第 3 项 `+` 新增页面，其余由 App 自定义；另一种样式把后退、前进放在地址栏（CYLSearch 的 `CYLSearchBarView`）上。输入时以 CollectionViewClassifyMenu 液态玻璃标签展示备选地址。见 [docs/TabBar-Navigation.md](docs/TabBar-Navigation.md)、[docs/Address-Field-Suggestions.md](docs/Address-Field-Suggestions.md)。
+    - `CYLWebBrowserViewController`：参考 Chrome 的浏览器页面。TabBar（CYLTabBarController 扁平样式）第 1、2 项为后退、前进，第 3 项 `+` 新增页面，其余由 App 自定义；另一种样式把后退、前进放在地址栏（CYLSearch 的 `CYLSearchBarView`）上。输入时以 CollectionViewClassifyMenu 液态玻璃标签展示备选地址。在导航控制器中，地址栏默认位于导航栏（CYLSearch 的默认行为）；`searchBar` 样式在输入时隐藏后退、前进。见 [docs/TabBar-Navigation.md](docs/TabBar-Navigation.md)、[docs/Address-Field-Suggestions.md](docs/Address-Field-Suggestions.md)。
 
-    - [EN] `CYLWebBrowserViewController`: a browser screen after Chrome. Tab bar items 1 and 2 (CYLTabBarController's flat style) go back and forward, item 3 (`+`) adds a page, the rest are the app's; a second style puts back and forward on the address field (CYLSearch's `CYLSearchBarView`). While typing, suggested addresses show as CollectionViewClassifyMenu Liquid Glass tags.
+    - [EN] `CYLWebBrowserViewController`: a browser screen after Chrome. Tab bar items 1 and 2 (CYLTabBarController's flat style) go back and forward, item 3 (`+`) adds a page, the rest are the app's; a second style puts back and forward on the address field (CYLSearch's `CYLSearchBarView`). While typing, suggested addresses show as CollectionViewClassifyMenu Liquid Glass tags. In a navigation controller the address field is in the navigation bar (CYLSearch's default); the `searchBar` style hides back and forward while typing.
 
 
 

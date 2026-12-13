@@ -1,3 +1,4 @@
+import CYLSearchViewController
 import CYLTabBarController
 import XCTest
 @testable import CYLWebViewController
@@ -23,6 +24,23 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         browser.loadViewIfNeeded()
         XCTAssertEqual(browser.tabBar.items, [browser.newPageItem, browser.pageCountItem])
         XCTAssertTrue(browser.addressBar.showsBackForwardButtons)
+    }
+
+    func testSearchBarStyleHidesBackForwardWhileEditing() {
+        let browser = CYLWebBrowserViewController(navigationStyle: .searchBar)
+        browser.loadViewIfNeeded()
+        browser.searchBarViewDidBeginEditing(browser.addressBar)
+        XCTAssertFalse(browser.addressBar.showsBackForwardButtons)
+        browser.searchBarViewDidEndEditing(browser.addressBar)
+        XCTAssertTrue(browser.addressBar.showsBackForwardButtons)
+    }
+
+    func testTabBarStyleKeepsBackForwardOffTheAddressBarAfterEditing() {
+        let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
+        browser.loadViewIfNeeded()
+        browser.searchBarViewDidBeginEditing(browser.addressBar)
+        browser.searchBarViewDidEndEditing(browser.addressBar)
+        XCTAssertFalse(browser.addressBar.showsBackForwardButtons)
     }
 
     func testNewPageItemAddsAndShowsAPage() {
@@ -62,6 +80,46 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         browser.tabBar(browser.tabBar, didSelect: item)
         XCTAssertTrue(tapped === item)
         XCTAssertEqual(browser.webViews.count, 1)
+    }
+
+    private func show(_ root: UIViewController) -> UIWindow {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        // The page's view is added on layout; the search bar moves on the next turn of the run loop.
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+        window.layoutIfNeeded()
+        return window
+    }
+
+    func testTheAddressBarIsInTheNavigationBarAndTheContentStartsBelowIt() throws {
+        let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
+        let navigation = UINavigationController(rootViewController: browser)
+        let window = show(navigation)
+        XCTAssertTrue(browser.navigationItem.titleView === browser.addressBar)
+
+        let barBottom = navigation.navigationBar.convert(navigation.navigationBar.bounds, to: nil).maxY
+        let page = try XCTUnwrap(browser.currentWebView?.superview)
+        XCTAssertEqual(page.convert(page.bounds, to: nil).minY, barBottom, accuracy: 1)
+        let list = browser.suggestionView
+        XCTAssertEqual(list.convert(list.bounds, to: nil).minY, barBottom, accuracy: 1)
+
+        // The list's own hidden search field leaves no blank strip above the suggestions.
+        list.isHidden = false
+        window.layoutIfNeeded()
+        let table = list.suggestionsTableView
+        // Only the 44 pt "Recent searches" header may sit between the bar and the list.
+        XCTAssertLessThanOrEqual(table.convert(table.bounds, to: nil).minY, barBottom + 45)
+        window.isHidden = true
+    }
+
+    func testWithoutANavigationControllerTheCoreAddsOneNavigationBar() {
+        let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
+        let window = show(browser)
+        XCTAssertEqual(browser.view.subviews.filter { $0 is CYLSearchNavigationBar }.count, 1)
+        XCTAssertEqual(browser.additionalSafeAreaInsets.top, CYLSearchNavigationBar.standardHeight)
+        window.isHidden = true
     }
 
     func testOnlyATapBesideTheSuggestionTagsEndsEditing() throws {

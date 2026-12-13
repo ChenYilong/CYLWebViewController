@@ -155,6 +155,18 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
 - **Plan:** default on, opt-out `embedsInNavigationBar = false`; a DEBUG log whenever neither was called (a missing call cannot raise a compile warning in Swift).
   方案：默认嵌入；两个接口都未调用时打印 DEBUG 日志（漏调用无法产生 Swift 编译警告）。
 
+### DONE (2026-12-13): the address bar is in the navigation bar
+
+- Fixed in the CYLSearch core (https://github.com/ChenYilong/CYLSearchViewController/pull/64): no setup in this library. This branch
+  repins it, pins the suggestion list below the address bar and adds two geometry tests (143 tests, 0 failures).
+- iPhone 17 Pro simulator, iOS 26.5, Xcode 27.2, 2026-12-13, commit bd17484 (top: tab bar style, bottom: search bar buttons style):
+
+![address bar in the navigation bar](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_bd17484_address-bar-in-navigation-bar.png)
+
+- DONE (2026-12-14): in the search bar buttons style back and forward are hidden while editing, so the field has the whole bar
+  (`testSearchBarStyleHidesBackForwardWhileEditing`).
+- TODO: in the same style two back chevrons sit side by side (the navigation bar's and the web page's).
+
 ## TODO (2026-12-13): pull request 9 to a merge readiness of 90 / 合并评分达到 90
 
 - **Prompt (verbatim):** "cvcm merged . continue fix pr #9 to 90 scores"
@@ -178,3 +190,12 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
   The 12 pages were checked in Chromium, not in a WKWebView. / 本机（Linux）未编译 Swift，以 CI 为准；12 个页面在
   Chromium 中检查，不是 WKWebView。
 - **Score:** see the score comment on pull request 9 for this head (CI decides the first row).
+
+## TODO (2026-12-14): local CI dry run, then merge 10 into 9 / 本地跑 CI 后把 10 合并进 9
+
+- **Prompt (verbatim):** "dry run local ci fix todo ： donnot wait for GitHub ci result： /CYLWebViewController: 还在等 #10 的 CI：iOS 编译、单元测试和 demo 还在排队，Android 正在跑。后台在盯着，跑完我按这个顺序做：1. CI 全绿后，把 #10 合并进 #9；2. 等 #9 合并后的新提交跑完 CI，再给 #9 打分；3. 到 90 分就改为 ready for review，并留一条 review comment。CI 若有失败，我先修好再合并。"
+- **Prompt (English):** "Dry run the CI locally and fix the TODO; do not wait for the GitHub CI result. (Quoted plan:) merge pull request 10 into 9 once CI is green; score 9 on the merged head; at 90 mark it ready for review and leave a review comment. Fix any CI failure before merging."
+- **Plan:** hide back and forward while editing in the search bar buttons style; README line for the address bar's place; run the
+  three macOS jobs of `ios.yml` locally; merge CYLSearch pull request 64 after its own pending jobs pass locally and repin.
+  方案：搜索栏样式编辑时隐藏后退、前进；README 说明地址栏位置；本地运行 `ios.yml` 的三个 macOS 任务；CYLSearch pull request 64
+  的待跑任务本地通过后合并并改固定提交。

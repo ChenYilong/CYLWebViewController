@@ -117,7 +117,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             pageContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             pageContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             pageContainer.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
-            suggestionView.topAnchor.constraint(equalTo: addressBar.topAnchor),
+            suggestionView.topAnchor.constraint(equalTo: addressBar.bottomAnchor),
             suggestionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             suggestionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             suggestionView.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
@@ -253,6 +253,8 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     }
 
     public func searchBarViewDidBeginEditing(_ searchBarView: CYLSearchBarView) {
+        // [EN] As in Chrome, the field takes the whole bar while typing. [CN] 与 Chrome 一致：输入时地址框占满整栏。
+        searchBarView.showsBackForwardButtons = false
         // [EN] As in Chrome: on focus everything is listed; typing filters. [CN] 与 Chrome 一致：聚焦时展示全部，输入后过滤。
         showSuggestions(for: "")
     }
@@ -270,6 +272,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     }
 
     public func searchBarViewDidEndEditing(_ searchBarView: CYLSearchBarView) {
+        searchBarView.showsBackForwardButtons = navigationStyle == .searchBar
         suggestionView.isHidden = true
         searchBarView.dismissesKeyboardOnOutsideTouch = true
     }
