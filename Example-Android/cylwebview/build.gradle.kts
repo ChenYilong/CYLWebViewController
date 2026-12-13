@@ -35,6 +35,9 @@ dependencies {
     //      使用它的地址栏；CYLTableViewPlaceHolder（HUD、错误页、CYLRefresh）与 CYLDeallocBlockExecutor 经由它的 `api` 依赖得到，
     //      这里不单独声明。settings.gradle.kts 按固定提交从源码构建并替换该坐标；版本号不会被读取。
     api("io.github.chenyilong:cyl-search-view-controller:pinned")
+    // [EN] CYLTabBarController: the flat tab bar of CYLWebBrowser, used on its own (`CYLTabBar.items`). The same substitution as above.
+    // [CN] CYLTabBarController：CYLWebBrowser 的扁平 TabBar，单独使用（`CYLTabBar.items`）。替换方式同上。
+    api("io.github.chenyilong:cyl-tab-bar-controller:pinned")
     implementation(libs.androidx.appcompat)
     testImplementation(libs.junit)
     // [EN] android.jar only has stubs of org.json; the dispatcher tests need the real classes. [CN] android.jar 中的 org.json 只是桩；分发器测试需要真实实现。
