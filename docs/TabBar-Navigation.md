@@ -217,3 +217,16 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
   to 90" above. Before merging into `master`: squash to one commit and push with `--force-with-lease` (git rules).
   评分 90；合并到 `master` 前先压缩为一个提交。
 
+## TODO (2026-12-14): tab bar back / forward by default, swipe gestures / 默认用底部 TabBar 前进后退，并支持手势
+
+- **Prompt (verbatim):** "因为导航栏操作空间太窄，我们通过两个方式来平衡导航栏空间与URL基本操作：第一：/Volumes/MacData/Caches/claude-501/grid.png  如图 使用cyltabbar进行url 前进后退操作应作为默认样式。 只有在集成方显式调用要求的时候 ，才在导航栏进行前进后退操作。 （显式调用的效果 /Volumes/MacData/Caches/private-tmp/xpr/shots-nav/tr.png ）文档备注 因为导航栏操作空间太窄。没有太多空间放置 更多按钮。故底部tabbar控制更多操作。第二个措施：同时默认应支持手势控制url前进后退。用户显式调用禁用方法才关闭手势。"
+- **Prompt (English):** "The navigation bar is too narrow, so balance it against the basic URL actions in two ways. First: back and forward
+  on CYLTabBar is the default style (as in grid.png); back and forward go into the navigation bar only when the integrator
+  asks for it explicitly (that effect: tr.png). Note in the docs: the navigation bar has no room for more buttons, so the
+  bottom tab bar holds more actions. Second: swipe gestures for back and forward are on by default; only an explicit call
+  turns them off."
+- **Plan (iOS only: no other platform has this screen):** a no-argument `init()` that uses `.tabBar` (also `new` from
+  Objective-C); `allowsBackForwardNavigationGestures`, default true, on every page; check the left edge swipe against the
+  navigation controller's pop gesture on a simulator; tests, docs, demo, screenshots.
+  方案（仅 iOS）：无参 `init()` 默认 `.tabBar`；手势开关默认开启；在模拟器上检查左边缘滑动与导航返回手势的冲突；测试、文档、示例、截图。
+
