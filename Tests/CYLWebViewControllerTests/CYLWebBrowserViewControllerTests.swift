@@ -42,6 +42,10 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
     func testTheNavigationPopWaitsWhileThePageCanGoBack() throws {
         let browser = CYLWebBrowserViewController()
         let navigation = UINavigationController(rootViewController: UIViewController())
+        // [EN] In a window: a web view outside one does not finish loading on a CI simulator.
+        // [CN] 放入窗口：CI 模拟器上，不在窗口中的 web view 不会完成加载。
+        let window = show(navigation)
+        defer { withExtendedLifetime(window) {} }
         navigation.pushViewController(browser, animated: false)
         browser.loadViewIfNeeded()
         let pop = try XCTUnwrap(navigation.interactivePopGestureRecognizer)
