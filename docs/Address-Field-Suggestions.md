@@ -84,3 +84,13 @@ Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：
 
 - **Prompt (verbatim):** "液态样式下 cvcm的tag都有边框提亮，查找cvcm相关修复记录 文档记录 commit记录找到相关细节参数，进行多平台保持一致性。请修复有问题的截图/Volumes/MacData/Caches/claude-501/grid.png"
 - **Prompt (English):** "In the Liquid Glass style every CVCM tag has a lit border. Find the parameters in CVCM's fix records, docs and commits, keep the platforms consistent, and fix what the screenshot shows."
+
+### Findings so far (2026-12-13, tag rim)
+
+- Only light mode is affected: in dark mode the system glass edge shows on the iOS 26.5 simulator.
+- iOS draws no rim of its own (`CYLLiquidGlassView` is `UIGlassEffect(.clear)`; a layer border only for an explicit colour). HarmonyOS and
+  Android draw a uniform 1 vp white rim, 70% on light and 22% on dark glass (CYLTabBarController `991f76cd`, `b6e02875`).
+- A white rim cannot be seen on white: CollectionViewClassifyMenu keeps the default list background at `#F2F2F7` (`20b449e8`), while
+  `CYLSearchTagListStyle` clears it.
+- TODO: the rim belongs in CYLTabBarController (its owner session was asked on 2026-12-13 who writes it); then the grey list background
+  for glass lists in CYLSearch, header included, and measured pixels in both modes.
