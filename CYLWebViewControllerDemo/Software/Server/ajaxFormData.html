@@ -5,50 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="X-UA-Compatible" content="ie=edge">
 <title>CYLJSBridge Ajax FormData</title>
+<meta name="color-scheme" content="light dark">
+<script src="/cyl-tag-list.js"></script>
+<style>cyl-tag-list { margin: 0 -8px; }</style>
 <style>
     input {
         margin-top:20px;
         margin-bottom:20px;
-    }
-    input[type="submit"] {
-        background: rgba(120,120,128,0.12);
-        -webkit-backdrop-filter: blur(20px) saturate(180%);
-        backdrop-filter: blur(20px) saturate(180%);
-        color: #000;
-        box-shadow: inset 0 1px 1px rgba(255,255,255,0.7), 0 2px 8px rgba(0,0,0,0.08);
-        padding: 6px 12px;
-        font-size: 14px;
-        display:block;
-        margin-bottom:5px;
-        border:none;
-        border-radius: 999px;
-        font-family: -apple-system, system-ui;
-        font-size: 17px;
-        line-height: 36px;
-        padding: 0 14px;
-        width: fit-content;
-        text-align: left;
-        text-decoration: none;
-    }
-    button {
-        background: rgba(120,120,128,0.12);
-        -webkit-backdrop-filter: blur(20px) saturate(180%);
-        backdrop-filter: blur(20px) saturate(180%);
-        color: #000;
-        box-shadow: inset 0 1px 1px rgba(255,255,255,0.7), 0 2px 8px rgba(0,0,0,0.08);
-        padding: 6px 12px;
-        font-size: 14px;
-        display:block;
-        margin-bottom:5px;
-        border:none;
-        border-radius: 999px;
-        font-family: -apple-system, system-ui;
-        font-size: 17px;
-        line-height: 36px;
-        padding: 0 14px;
-        width: fit-content;
-        text-align: left;
-        text-decoration: none;
     }
 
 
@@ -58,7 +21,9 @@
     <div>
         1、ajax 上传文件到七牛
         <input id="file" name="file" type="file" />
-        <button onclick="sendAjaxFormData()">ajax 上传文件到七牛</button>
+        <cyl-tag-list>
+            <button onclick="sendAjaxFormData()">ajax 上传文件到七牛</button>
+        </cyl-tag-list>
     </div>
 
     <div>
@@ -66,7 +31,9 @@
         <form enctype="multipart/form-data" method="post" id="myForm1">
           <label>File:</label>
           <input type="file" name="file" required /><br />
-          <input type="submit" value="submit事件上传文件到七牛" />
+          <cyl-tag-list>
+              <input type="submit" value="submit事件上传文件到七牛" />
+          </cyl-tag-list>
         </form>
     </div>
 
@@ -79,7 +46,9 @@
           <input type="text" name="token" value="RSxpQIxNIS2vo0vuQR3HX701ddS9fdlUnQ5jV8u1:KLNftMf4SpVnLT70Q0aWV0O9kDE=:eyJzY29wZSI6Imthcm9zcGljcyIsImRlYWRsaW5lIjoyMjIzMTgzMDA3fQ==" hidden required />
           <input type="file" name="file" required /><br />
         </form>
-        <button onclick="formDataSubmit()">submit方法上传文件到七牛</button>
+        <cyl-tag-list>
+            <button onclick="formDataSubmit()">submit方法上传文件到七牛</button>
+        </cyl-tag-list>
     </div>
 </body>
 <script src="https://cdn.bootcss.com/eruda/1.5.2/eruda.min.js"></script>

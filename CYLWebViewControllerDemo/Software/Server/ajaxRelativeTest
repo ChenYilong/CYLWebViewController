@@ -5,26 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="X-UA-Compatible" content="ie=edge">
 <title>CYLJSBridge Ajax 相对路径</title>
+<meta name="color-scheme" content="light dark">
+<script src="/cyl-tag-list.js"></script>
+<style>cyl-tag-list { margin: 0 -8px; }</style>
 <!-- <link rel="Stylesheet" type="text/css" href="resource/offlinestyle.css">
 <script type="text/javascript" src="resource/offline.js"></script> -->
-<style>
-    button {
-        background:#000;
-        color:#fff;
-        padding: 6px 12px;
-        font-size: 14px;
-        display:block;
-        margin-bottom:5px;
-        border:none;
-        border-radius: 3px;
-    }
-</style>
 </head>
 <body>
-	<button onclick="ajax_post_relative_path_1()">ajax 相对路径[./]</button>
-	<button onclick="ajax_post_relative_path_2()">ajax 相对路径[../]</button>
-	<button onclick="ajax_post_relative_path_3()">ajax 相对路径[../../]</button>
-	<button onclick="ajax_post_absolute_path_4()">ajax 绝对路径[/]</button>
+	<cyl-tag-list>
+        <button onclick="ajax_post_relative_path_1()">ajax 相对路径[./]</button>
+        <button onclick="ajax_post_relative_path_2()">ajax 相对路径[../]</button>
+        <button onclick="ajax_post_relative_path_3()">ajax 相对路径[../../]</button>
+        <button onclick="ajax_post_absolute_path_4()">ajax 绝对路径[/]</button>
+	</cyl-tag-list>
 </body>
 <script src="https://cdn.bootcss.com/eruda/1.5.2/eruda.min.js"></script>
 <script>eruda.init();</script>
