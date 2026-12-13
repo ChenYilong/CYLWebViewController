@@ -688,3 +688,41 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
     WeChat DevTools: `open_project_window` answered `APPID_ERROR` twice for a temporary copy with the placeholder AppID; nothing rendered ([Examples.md](Examples.md), the same bullet).
   - Android, Flutter and React Native keep `d2fd13be` (no file under `android`, `flutter` or `react-native` differs between the two commits); not rebuilt.
   - Not run: dark mode, a long press and a failing check on HarmonyOS; the origin and failed-page runs again at this pin; anything of the Mini Program in WeChat.
+
+## Task (2026-12-14): one progress value, animated search icon, `CYLWeb` plus button
+
+**[EN]** Context: branch `feat/cylweb-load-progress`, from `feat/gesture-navigation` (pull request 11), where the browser and its
+flat tab bar live. Requirements and English translation: rules 9–15 of [instructions/lifecycle.md](instructions/lifecycle.md) and
+[instructions/tabbar.md](instructions/tabbar.md). Prompt (English): "Find the project's instruction files (the root agent and
+Claude files, the instructions files) and first confirm where the content below belongs. If a root file would exceed 200 lines,
+use the fitting file under `docs/instructions/`. Also the skill files; add files where none exist; make sure the write succeeds;
+write in English only; and carry out the instruction once in this task." The rest of the prompt is translated rule by rule in the
+two tag files.
+
+**[CN]** 提示词原文（2026-12-14）：
+
+> 找到本项目instructions 相关文件（可能包含根目录的agent Claude文件instructions 文件， 首先确认下面内容的归类。如果agent Claude文件文件超出每个文件200行限制，则优先放入docs 里的instructions文件夹合适文件，）以及skills相关文件，如果没有就新增文件保证写入成功，全英文写入，并且在本次任务中就执行一次下面的指令：
+>
+> 执行example 操作前，必须全文阅读example 对应的tag文件。再进行example操作。
+> webview 里面的网页加载生命周期， 视觉展示， 包括进度应使用 cylplaceholder 库，.
+>
+> 使用CYLSearch库，协调webview搜索（CYLSearchBarView），
+>
+> 以及webiew支持下拉刷新（使用 cylplaceholder 库CYLRefresh），
+> webview 里面的网页加载生命周期 ， html JS 生命周期， 应通过CYLDealloc库进行管理，
+>
+> 基于上面的原则，实现下面的视觉效果。在url加载开始以及加载结束期间，这里应该有一个数据是从0到1表示进度，使用该数据绑定触发以下所有的UI：顶部hud进度条 条形 进度条应随数字变动，CYLSearchBarView 里的搜索图标应开始动画，你需要为所有动效库准备一个内置icon资源，（目前你需要准备 Lottie gif rive pag svga 对应可以动的搜索图标🔍）据我评估你在CVCM的example已经有一个rive的搜索图标可以直接内置到CYLSearch中，用户加载了哪个动效库，你就在CYLSearchBarView展示哪一个动效资源。如果有多个动效库则需要用户指定采用哪一个动效。如果没有动效库，那就采用现在的静态图片。静态图片你可以采用帧动画实现与rive的动效资源一致的搜索动画。 cyltabbar 展示的时候，采用扁平样式，加载plusbutton，该plusbutton应采用非PlusChildViewController形式。也就是可以响应自定义点击事件的类型，同时该plusButton也应保持尺寸大于其他tabbaritem以演示plubutton特性。plusbutton以及cyltabbar的context记得包含 CYLWeb 关键字以完成与其他项目的cyltabbar区分。
+
+| Part | 100 | 60 |
+|:---|:---|:---|
+| Rules and skills written, in English (20) | tag files, `AGENTS.md`, skills, this entry | tag files |
+| One 0→1 value drives the top HUD bar and the search icon (25) | iOS core, tested, seen on the simulator | the HUD bar follows the value |
+| Built-in animated search icons, engine choice, static fallback (35) | Lottie, GIF, Rive, PAG, SVGA in CYLSearch, pinned here, seen | Rive and the static frame animation |
+| Flat tab bar with a larger custom-action plus button, `CYLWeb` contexts (20) | tested, seen on the simulator | built |
+
+| Platform | Progress to HUD and icon | Animated search icons | `CYLWeb` plus button |
+|:---|:---|:---|:---|
+| iOS | TODO | TODO | TODO |
+| Android, HarmonyOS, Flutter, React Native, Mini Program | TODO (other sessions) | TODO | TODO |
+
+**[CN]** 状态：进行中。评分标准：规则与技能 20 分，单一 0→1 进度驱动 25 分，内置动效图标 35 分，`CYLWeb` PlusButton 20 分。
