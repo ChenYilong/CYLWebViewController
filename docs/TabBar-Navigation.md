@@ -73,3 +73,12 @@ means the flat style. Add CYLTabBarController interfaces if this project needs t
 - **[CN]** 仅阅读 CYLTabBarController 源码、尚未运行：扁平样式的 Item 有 `isEnabled`（禁用后忽略点击），PlusButton 的位置可配置
   （`CYLPlusButtonIndexInTabBar`），因此预计不需要新接口。实现时若确实缺少接口（例如点击 Item 只执行动作、不切换页面），
   在 CYLTabBarController 中新增并单独开 pull request，不在本项目中绕过。待核实：SwiftPM 镜像能否编译扁平样式。
+
+## TODO (2026-12-13): two navigation styles side by side / 两种并列的导航样式
+
+- **[EN]** Owner: back and forward on the CYLSearch bar is one style; CYLTabBar managing back and forward is the other;
+  the app chooses. The core here exposes that choice (`searchBar` or `tabBar`, never both). Tab bar items 1 and 2 of
+  requirement 2 apply to the `tabBar` style. CYLSearch side: its pull request 63, `docs/back-forward-styles.md`.
+- **[CN]** 负责人：CYLSearch 搜索栏上的前进后退是一种样式，CYLTabBar 管理前进后退是另一种，由 App 选择。本项目核心库
+  提供该选项（`searchBar` 或 `tabBar`，不同时出现）。需求 2 中的 TabBar 第 1、2 项只适用于 `tabBar` 样式。
+  CYLSearch 侧见其 pull request 63 的 `docs/back-forward-styles.md`。
