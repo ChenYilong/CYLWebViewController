@@ -55,7 +55,7 @@ Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：
 
 - **Replaces** the CSS imitation described in the follow-up above: the owner asked for a real H5 version of the tag list.
   取代上一节的 CSS 仿样式：负责人要求做真正的 H5 版标签列表。
-- **Component:** `<cyl-tag-list>`, from [CollectionViewClassifyMenu #80](https://github.com/ChenYilong/CollectionViewClassifyMenu/pull/80) (`d9f02c1a`, `CrossPlatform/h5/`), copied to `CYLWebViewControllerDemo/Software/Server/cyl-tag-list.js`; `server.js` serves it.
+- **Component:** `<cyl-tag-list>`, from [CollectionViewClassifyMenu #80](https://github.com/ChenYilong/CollectionViewClassifyMenu/pull/80) (`23bde9db`, `CrossPlatform/h5/`), copied to `CYLWebViewControllerDemo/Software/Server/cyl-tag-list.js`; `server.js` serves it.
 - **Pages:** all 12 pages with links or buttons, including `ajaxRelativeTest` and `fetchRelativeTest`, which still had black buttons.
   全部 12 个带链接或按钮的页面，包括此前漏改的两个相对路径页面。
 - **Checked** on the iPhone 17 Pro simulator (iOS 26.5): the index and JSBridge pages; tapping a tag navigates. The other pages were not opened.
