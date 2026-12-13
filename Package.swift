@@ -3,9 +3,9 @@
 import PackageDescription
 
 // [EN] CYLWebViewController: a WKWebView JSBridge with Ajax / Fetch / form body hooks, Cookie sync and a web view pool.
-//      A Swift port of KKJSBridge 1.3.9 (karosLi, MIT); see LICENSE.
+//      Includes MIT licensed code; see LICENSE.
 // [CN] CYLWebViewController：WKWebView JSBridge，带 Ajax / Fetch / 表单 body hook、Cookie 同步与 WebView 复用池。
-//      由 KKJSBridge 1.3.9（karosLi，MIT）移植为 Swift；见 LICENSE。
+//      包含 MIT 协议代码；见 LICENSE。
 let package = Package(
     name: "CYLWebViewController",
     platforms: [

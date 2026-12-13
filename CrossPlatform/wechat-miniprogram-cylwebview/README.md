@@ -3,12 +3,11 @@
 CYLWebViewController for WeChat Mini Program: `cyl-web-view`, a `web-view` component with a JSBridge engine,
 `cyl-web-address-bar`, the address field for a page before it, and
 `h5/CYLJSBridgeMiniProgram.js`, the transport file for the page. The page uses the same `window.CYLJSBridge` as on iOS and Android; the Mini Program side has the same modules and the same dispatcher
-behaviour as the Android library. The bridge is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge)
-(karosLi, MIT, see [LICENSE](LICENSE)). Decisions and the feature table: [docs/CrossPlatform.md](../../docs/CrossPlatform.md).
+behaviour as the Android library. The bridge includes MIT licensed code (see [LICENSE](LICENSE)). Decisions and the feature table: [docs/CrossPlatform.md](../../docs/CrossPlatform.md).
 
 **[CN]** CYLWebViewController 的微信小程序包：`cyl-web-view`（带 JSBridge 引擎的 `web-view` 组件）、`cyl-web-address-bar`（放在前一页面的地址栏）与页面端传输文件
 `h5/CYLJSBridgeMiniProgram.js`。页面使用与 iOS、Android 相同的 `window.CYLJSBridge`；小程序端的模块与分发器行为
-与 Android 库一致。桥移植自 KKJSBridge（karosLi，MIT，见 LICENSE）。决策与功能表见 docs/CrossPlatform.md。
+与 Android 库一致。桥含 MIT 协议代码（见 LICENSE）。决策与功能表见 docs/CrossPlatform.md。
 
 **[EN]** Read "Limits" first. The `web-view` component gives a Mini Program very little, so this is a queued bridge,
 not a live one. **[CN]** 请先阅读“限制”一节。`web-view` 组件给小程序的能力很少，因此这是一个排队的桥，而不是实时的桥。
