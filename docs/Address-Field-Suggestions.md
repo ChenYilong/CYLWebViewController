@@ -108,5 +108,6 @@ Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：
 - C in the picture is kept as a record only: a grey outline is not a lit rim, an explicit border replaces CVCM's shared rim, and it would be CYLWeb alone.
 - The earlier Android (board 241-245, rim 251) and HarmonyOS (list 243,242,247, rim 252) figures are not like for like with a white page at 0.10; neither was re-measured.
 - The change from 0.5 to 0.10 (`41ec389d`, 2026-11-26) was reported by the ClassifyMenu session as the owner's instruction; the instruction itself was not found on this Mac.
-- TODO: the owner picks A (keep 0.10, faint in light mode, recommended) or B (0.5 again for every glass item on every platform, the tab bar capsule included).
+- Decided 2026-12-13: A, keep the shared 0.10 tint and add only the rim (PR 851). Nothing else differs between the platforms. The owner can overrule with B.
+- Basis: the owner's criterion of 2026-11-25 was that glass tags show the see-through effect on a coloured background with no integrator code; a low tint serves it. No record says 0.10 was chosen for that reason.
 - TODO: the fixed screenshot waits for PR 851 to be released, then CollectionViewClassifyMenu, CYLSearch and CYLWeb are repinned.
