@@ -199,3 +199,15 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
   three macOS jobs of `ios.yml` locally; merge CYLSearch pull request 64 after its own pending jobs pass locally and repin.
   方案：搜索栏样式编辑时隐藏后退、前进；README 说明地址栏位置；本地运行 `ios.yml` 的三个 macOS 任务；CYLSearch pull request 64
   的待跑任务本地通过后合并并改固定提交。
+
+### DONE (2026-12-14)
+
+- CYLSearch pull request 64 merged (`96e8b245`) and pinned; pull request 10 merged into 9 (`2b086302`, same tree as `f70e475`).
+  CYLSearch pull request 64 已合并并固定到 `96e8b245`；pull request 10 已合并进 9。
+- Local run instead of GitHub CI (owner, 2026-12-14), on a fresh clone of `f70e475` with dependencies from GitHub, Xcode 27.2,
+  macOS 27, iPhone 17 Pro simulator iOS 26.5: manifest and library build pass (0 warnings in `Sources`), 145 tests, 0 failures,
+  demo build passes (0 warnings). GitHub's runner is `macos-26`; its result was not waited for.
+  按 owner 要求以本地结果代替 GitHub CI：库编译通过、145 个测试 0 失败、Demo 编译通过。
+
+![back and forward hide while typing](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_2b08630_back-forward-while-typing.png)
+
