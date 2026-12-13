@@ -68,3 +68,12 @@ Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：
 - **Prompt (verbatim):** "example中设置默认显示一行，以测试cvcm的tail control样式折叠展开功能"
 - **Prompt (English):** "In the example, show one row by default, to test CollectionViewClassifyMenu's tail-control fold and expand."
 - **Requirements:** demo app only; the suggestions fold to one row with the tail chevron; enough sample history to fold.
+
+### DONE (2026-12-13 19:10, 74d12c7) / 已完成
+
+- **Demo:** the suggestions fold to one row with sample history. 示例默认只显示一行，并预置历史记录。
+- **Core fix:** tapping the tail chevron ended editing and hid the list, because the list lies outside the address bar. While the list shows, the bar no longer ends editing on an outside touch.
+  核心修复：点折叠箭头会结束编辑并隐藏列表（列表在搜索框之外）。现在列表显示期间，框外点击不再结束编辑。
+- **Checked** on the iPhone 17 Pro simulator (iOS 26.5): fold, expand, fold; a tag navigates; ✕ closes the list. 140 tests, 0 failures.
+
+<img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_74d12c7_pr9-suggestions-fold-expand.png" width="360">
