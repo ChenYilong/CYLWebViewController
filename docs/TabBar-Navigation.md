@@ -141,3 +141,10 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
 - **Prompt (English):** "Check the CYLSearch component. In the default style I expect CYLSearchBarView to be on the navigation bar always. Check why it is not in this project, and fix that default in CYLSearch's core as far as possible, so integrators set nothing. Update CYLSearch if needed."
 - **Cause:** CYLSearch embeds the bar only on an explicit call, `embedInNavigationBar(of:)`; `CYLWebBrowserViewController` never calls it and pins the bar under the safe area.
   原因：CYLSearch 只在显式调用时嵌入导航栏；本项目未调用，且把地址栏固定在安全区下方。
+
+### Follow-up (2026-12-13 19:30) / 补充要求
+
+- **Prompt (verbatim):** "发现导航栏搜索框不显示的原因是 CYLSearch 只有显式调用 embedInNavigationBar(of:) 才会嵌入，而本项目没有调用；现在我克隆 CYLSearch，修改其 core 中的默认值。 我预期是：不需要显示在导航栏才需要显式调用不显示在导航栏 。如果没有显示调用调用不显示在导航栏相关接口，同时又不调用embedInNavigationBar(of:) 应通过debug日志或者编辑警告来告知集成方"
+- **Prompt (English):** "I expect: only staying out of the navigation bar needs an explicit call. If the integrator calls neither the opt-out nor embedInNavigationBar(of:), tell them with a debug log or a compile warning."
+- **Plan:** default on, opt-out `embedsInNavigationBar = false`; a DEBUG log whenever neither was called (a missing call cannot raise a compile warning in Swift).
+  方案：默认嵌入；两个接口都未调用时打印 DEBUG 日志（漏调用无法产生 Swift 编译警告）。

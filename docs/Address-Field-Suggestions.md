@@ -79,3 +79,8 @@ Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：
 <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_74d12c7_pr9-suggestions-fold-expand.png" width="360">
 
 **Correction (19:25) / 更正:** while the list shows, a tap on the blank area or a tool bar button ends editing; a tap on a tag or the fold chevron does not. 列表显示时，点空白处或底部按钮结束编辑；点标签或折叠箭头不结束。141 tests, 0 failures.
+
+## TODO (2026-12-13 19:30): the Liquid Glass tags need the CVCM rim light / 液态样式标签缺少边框提亮
+
+- **Prompt (verbatim):** "液态样式下 cvcm的tag都有边框提亮，查找cvcm相关修复记录 文档记录 commit记录找到相关细节参数，进行多平台保持一致性。请修复有问题的截图/Volumes/MacData/Caches/claude-501/grid.png"
+- **Prompt (English):** "In the Liquid Glass style every CVCM tag has a lit border. Find the parameters in CVCM's fix records, docs and commits, keep the platforms consistent, and fix what the screenshot shows."
