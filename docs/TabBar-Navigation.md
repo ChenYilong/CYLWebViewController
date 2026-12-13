@@ -186,6 +186,7 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
   `AGENTS.md` 一致；`cyl-tag-list.js` 改为 CollectionViewClassifyMenu 合并提交 `c55592da` 的文件（与 `23bde9db` 逐字节相同，只改了
   首行说明）；`Package.swift` 注释与固定提交改为 CYLSearch pull request 63 的合并提交 `09d276dc`（与 `1f72b2bc` 无文件差异）；
   上方第一个任务的评分；12 个演示页面均在无头 Chromium 中打开过。
+- **Since 2026-12-14:** compiled and tested on macOS (see the 2026-12-14 section below), so the next line is history.
 - **Not done here:** Swift was not compiled on this machine (Linux): CI is the build and the unit test run for this head.
   The 12 pages were checked in Chromium, not in a WKWebView. / 本机（Linux）未编译 Swift，以 CI 为准；12 个页面在
   Chromium 中检查，不是 WKWebView。
@@ -210,4 +211,9 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
   按 owner 要求以本地结果代替 GitHub CI：库编译通过、145 个测试 0 失败、Demo 编译通过。
 
 ![back and forward hide while typing](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_2b08630_back-forward-while-typing.png)
+- **Rechecked (2026-12-14, the build of `f70e475`):** trash, then a tap on blank space: editing ends and back and forward
+  return. / 点垃圾桶后再点空白处：结束编辑，后退、前进恢复。
+- **Score (2026-12-14):** 90 / 100, see the review on pull request 9. This also closes the 2026-12-13 task "pull request 9
+  to 90" above. Before merging into `master`: squash to one commit and push with `--force-with-lease` (git rules).
+  评分 90；合并到 `master` 前先压缩为一个提交。
 
