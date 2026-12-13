@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Docs: FAQ section "WKWebView processes and why a request body is lost" (Network / Storage / WebContent processes, how `NSURLProtocol` and `WKURLSchemeHandler` lose the body).
+- **[CN]** 文档：FAQ 新增“WKWebView 的进程与请求 body 丢失”（Network / Storage / WebContent 进程，`NSURLProtocol` 与 `WKURLSchemeHandler` 丢 body 的原因）。
 - **[EN]** iOS: `CYLWebBrowserViewController`, a browser screen after Chrome, with two navigation styles
   (`CYLWebNavigationStyle`): `tabBar` (CYLTabBarController's flat tab bar: back, forward, `+` for a new page, an optional
   page count, the app's own items) and `searchBar` (back and forward on CYLSearch's address field, hidden while typing). In a navigation controller the address field is in the navigation
