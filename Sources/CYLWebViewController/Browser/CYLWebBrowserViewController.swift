@@ -117,7 +117,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             pageContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             pageContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             pageContainer.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
-            suggestionView.topAnchor.constraint(equalTo: addressBar.topAnchor),
+            suggestionView.topAnchor.constraint(equalTo: addressBar.bottomAnchor),
             suggestionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             suggestionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             suggestionView.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
