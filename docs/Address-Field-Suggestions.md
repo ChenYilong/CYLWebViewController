@@ -105,4 +105,8 @@ Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：
 
 ![Glass tag rim options](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_6e23890_tag-rim-options.png)
 
-- TODO: the owner picks A (shared parameters, faint in light mode), B (light tint 0.5 again on every platform, visible; reverses the 2026-11-26 change to 0.10) or C (grey border in CYLWeb only, visible, not a lit rim).
+- C in the picture is kept as a record only: a grey outline is not a lit rim, an explicit border replaces CVCM's shared rim, and it would be CYLWeb alone.
+- The earlier Android (board 241-245, rim 251) and HarmonyOS (list 243,242,247, rim 252) figures are not like for like with a white page at 0.10; neither was re-measured.
+- The change from 0.5 to 0.10 (`41ec389d`, 2026-11-26) was reported by the ClassifyMenu session as the owner's instruction; the instruction itself was not found on this Mac.
+- TODO: the owner picks A (keep 0.10, faint in light mode, recommended) or B (0.5 again for every glass item on every platform, the tab bar capsule included).
+- TODO: the fixed screenshot waits for PR 851 to be released, then CollectionViewClassifyMenu, CYLSearch and CYLWeb are repinned.
