@@ -52,6 +52,8 @@ final class HomeViewController: UITableViewController {
         }
         // [EN] After the page: a view loaded first would add a blank page. [CN] 放在打开页面之后：先加载视图会多出一个空白页。
         foldSuggestions(of: browser)
+        // [EN] After the sample suggestions: they are not history. [CN] 放在预置备选之后：预置项不算搜索记录。
+        browser.useDemoHistory()
         return browser
     }
 
