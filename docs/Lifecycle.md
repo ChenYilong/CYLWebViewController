@@ -722,9 +722,11 @@ two tag files.
 
 | Platform | Progress to HUD and icon | Animated search icons | `CYLWeb` plus button |
 |:---|:---|:---|:---|
-| iOS | TODO: waits for cylplaceholder (top bar) and CYLSearch | TODO: in progress in CYLSearch, branch `feat/ios-load-progress-icons` | done, [TabBar-Navigation.md](TabBar-Navigation.md) |
+| iOS | value in `pageLoadState` of the browser; TODO: HUD bar (cylplaceholder) and icon binding (CYLSearch) | TODO: in progress in CYLSearch, branch `feat/ios-load-progress-icons` | done, [TabBar-Navigation.md](TabBar-Navigation.md) |
 | Android, HarmonyOS, Flutter, React Native, Mini Program | TODO (other sessions) | TODO | TODO |
 
 **[EN]** Score: rules 20, `CYLWeb` plus button 20, progress 0, icons 0: 40 of 100.
+The prompt also restates pull to refresh (CYLRefresh), the error page and the CYLDealloc lifecycle: they are scored in the table of
+2026-12-12 above, whose iOS row is still `TODO`, and this task is not `DONE` while that row is.
 
 **[CN]** 状态：进行中，当前 40/100。评分标准：规则与技能 20 分，单一 0→1 进度驱动 25 分，内置动效图标 35 分，`CYLWeb` PlusButton 20 分。

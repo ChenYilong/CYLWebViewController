@@ -96,6 +96,47 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         (view as? CYLWebPlusButton) ?? view.subviews.lazy.compactMap { self.plusButton(in: $0) }.first
     }
 
+    func testTheLoadStateFollowsLoadingAndProgress() {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        browser.loadChanged(isLoading: true, progress: 0.4, url: "https://example.com/")
+        XCTAssertTrue(browser.pageLoadState.isLoading)
+        XCTAssertEqual(browser.pageLoadState.progress, 0.4, accuracy: 0.001)
+        browser.loadChanged(isLoading: false, progress: 1, url: "https://example.com/")
+        XCTAssertFalse(browser.pageLoadState.isLoading)
+        XCTAssertEqual(browser.pageLoadState.progress, 1)
+    }
+
+    func testALoadedPageEndsAtProgressOne() throws {
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-progress.html")
+        try Data("<p>progress</p>".utf8).write(to: file)
+        let finished = XCTNSPredicateExpectation(predicate: NSPredicate { state, _ in
+            (state as? CYLSearchPageLoadState)?.phase == .finished
+        }, object: browser.pageLoadState)
+        browser.currentWebView?.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent())
+        wait(for: [finished], timeout: 60)
+        XCTAssertEqual(browser.pageLoadState.progress, 1)
+    }
+
+    func testInsideAHostsTabBarControllerTheHostKeepsItsPlusButton() {
+        CYLHostTestPlusButton.register()
+        let browser = CYLWebBrowserViewController()
+        let host = CYLTabBarController(viewControllers: [UINavigationController(rootViewController: browser), UIViewController()],
+                                       tabBarItemsAttributes: [[CYLTabBarItemTitle: "Web"], [CYLTabBarItemTitle: "Me"]])
+        let window = show(host)
+        defer { withExtendedLifetime(window) {} }
+        XCTAssertNotNil(find(CYLHostTestPlusButton.self, in: host.view), "the host's own button")
+        XCTAssertNil(find(CYLWebPlusButton.self, in: host.view), "no second plus button in a host")
+        XCTAssertTrue(browser.tabBar.items?.contains(browser.newPageItem) ?? false)
+    }
+
+    private func find<T: UIView>(_ type: T.Type, in view: UIView) -> T? {
+        (view as? T) ?? view.subviews.lazy.compactMap { self.find(type, in: $0) }.first
+    }
+
     func testSearchBarStyleMovesBackForwardToTheSearchBar() {
         let browser = CYLWebBrowserViewController(navigationStyle: .searchBar)
         browser.loadViewIfNeeded()
@@ -258,5 +299,13 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         browser.searchBarViewDidEndEditing(browser.addressBar)
         XCTAssertTrue(browser.suggestionView.isHidden)
         XCTAssertTrue(browser.addressBar.dismissesKeyboardOnOutsideTouch)
+    }
+}
+
+private final class CYLHostTestPlusButton: CYLPlusButton, CYLPlusButtonSubclassing {
+    static func plusButton() -> Any {
+        let button = CYLHostTestPlusButton(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
+        button.setImage(UIImage(systemName: "star.circle.fill"), for: .normal)
+        return button
     }
 }

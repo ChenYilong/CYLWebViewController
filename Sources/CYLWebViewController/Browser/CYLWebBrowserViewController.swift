@@ -86,6 +86,16 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
 
     private let pageContainer = UIView()
     private var observations: [NSKeyValueObservation] = []
+
+    /// [EN] The load of the page on screen. Its `progress` (0 to 1) is the one value the loading UI is bound to.
+    /// [CN] 当前页面的加载状态。`progress`（0 到 1）是加载 UI 绑定的唯一数值。
+    @objc public let pageLoadState = CYLSearchPageLoadState()
+
+    // [EN] One button per context, registered once. [CN] 每个 context 一个按钮，只注册一次。
+    private static let registerPlusButtons: Void = {
+        CYLWebPlusButton.register()
+        CYLWebSearchBarPlusButton.register()
+    }()
     private var isOpeningPage = false
     private var isOnScreen = false
     private var pausedPopGestures: [UIGestureRecognizer] = []
@@ -161,7 +171,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             openPage(nil)
         }
         let plusButton = navigationStyle == .tabBar ? CYLWebPlusButton.self : CYLWebSearchBarPlusButton.self
-        plusButton.register()
+        _ = Self.registerPlusButtons
         tabBar.context = plusButton.tabBarContext()
         reloadItems()
     }
@@ -261,12 +271,34 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             webView.observe(\.canGoBack) { [weak self] _, _ in self?.scheduleStateUpdate() },
             webView.observe(\.canGoForward) { [weak self] _, _ in self?.scheduleStateUpdate() },
             webView.observe(\.url) { [weak self] _, _ in self?.scheduleStateUpdate() },
+            webView.observe(\.isLoading) { [weak self] web, _ in self?.loadChanged(of: web) },
+            webView.observe(\.estimatedProgress) { [weak self] web, _ in self?.loadChanged(of: web) },
         ]
+        // [EN] The state follows the page on screen. [CN] 状态跟随当前页面。
+        pageLoadState.pageLeft()
+        loadChanged(of: webView)
         updateState()
     }
 
     private nonisolated func scheduleStateUpdate() {
         DispatchQueue.main.async { [weak self] in self?.updateState() }
+    }
+
+    // [EN] KVO of a web view arrives on the main thread. [CN] web view 的 KVO 在主线程回调。
+    private nonisolated func loadChanged(of webView: WKWebView) {
+        MainActor.assumeIsolated {
+            loadChanged(isLoading: webView.isLoading, progress: Float(webView.estimatedProgress),
+                        url: webView.url?.absoluteString)
+        }
+    }
+
+    func loadChanged(isLoading: Bool, progress: Float, url: String?) {
+        if isLoading {
+            if !pageLoadState.isLoading { pageLoadState.pageStarted(url) }
+            pageLoadState.progressChanged(progress)
+        } else if pageLoadState.isLoading {
+            pageLoadState.pageFinished(url)
+        }
     }
 
     private func updateState() {

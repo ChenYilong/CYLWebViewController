@@ -308,7 +308,8 @@ A 0.x minor version may break the API, hence the upper bound.
 **[EN]** Rules: [instructions/tabbar.md](instructions/tabbar.md). `CYLWebPlusButton` (56 pt, raised, its own tap, no plus child
 view controller); contexts `CYLWeb.browser` and, in the search bar style, `CYLWeb.browser.searchBar`, set on the button and on
 the tab bar. Inside a host app's CYLTabBarController the browser's bar shows the flat item instead: CYLTabBar gives a plus
-button only to a controller's own bar. Commit `5c2e877`; `CYLWebBrowserViewControllerTests` 18 tests, 0 failures; demo built;
+button only to a controller's own bar. Commit `5c2e877` and the one after it (buttons registered once, a test inside a host's
+CYLTabBarController); `CYLWebBrowserViewControllerTests` 21 tests, 0 failures; demo built;
 a tap on the simulator opened a new page. Not checked: the search bar style on screen, landscape, iOS below 26.
 
 **[CN]** 大号凸起的 PlusButton，自带点击事件，无子控制器；按钮与 TabBar 的 context 均含 `CYLWeb`。浏览器位于宿主
