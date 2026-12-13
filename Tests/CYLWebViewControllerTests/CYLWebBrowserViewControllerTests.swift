@@ -49,4 +49,18 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         browser.addressBar.text = "hello world"
         XCTAssertEqual(browser.addressBar.submittedAddress, "https://www.google.com/search?q=hello%20world")
     }
+
+    func testTheAppsItemsFollowTheReservedOnesAndReportTheirTap() {
+        let browser = CYLWebBrowserViewController(navigationStyle: .tabBar)
+        browser.loadViewIfNeeded()
+        let item = CYLFlatDesignTabBarItem(title: "History", image: nil, selectedImage: nil)
+        var tapped: CYLFlatDesignTabBarItem?
+        browser.customItemHandler = { tapped = $0 }
+        browser.customItems = [item]
+        XCTAssertTrue(browser.tabBar.items?.last === item)
+        XCTAssertEqual(browser.tabBar.items?.count, 5)
+        browser.tabBar(browser.tabBar, didSelect: item)
+        XCTAssertTrue(tapped === item)
+        XCTAssertEqual(browser.webViews.count, 1)
+    }
 }
