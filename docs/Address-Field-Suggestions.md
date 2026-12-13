@@ -9,7 +9,7 @@ Part of [TabBar-Navigation.md](TabBar-Navigation.md) (pull request 9).
 - **[EN]** The default search engine and the clipboard tag are CYLSearch changes: its pull request 63.
 - **[CN]** 默认搜索引擎与剪切板标签属于 CYLSearch 的改动：其 pull request 63。
 
-Status: TODO, score **0 / 100**. / 状态：未开始。
+Status of the first item: done on iOS, see below. / 第一项：iOS 已完成，见下。
 
 ## TODO (2026-12-13 16:30): the tags of the examples use CollectionViewClassifyMenu's Liquid Glass style
 
@@ -20,3 +20,19 @@ Status: TODO, score **0 / 100**. / 状态：未开始。
   above were not built yet, so the page showed through while typing.
 - **Requirements:** tapping the address field lists the suggestions as Liquid Glass tags (with the copied-text tag); the
   demo pages' buttons look like those tags (CSS: a web page cannot hold the native view).
+
+### Done on iOS (2026-12-13, 79ea607)
+
+- **[EN]** `CYLWebBrowserViewController.suggestionView` (a `CYLSearchView` whose bar stays hidden behind the address field)
+  lists submitted addresses and the copied-text tag as Liquid Glass tags; tapping a tag loads it. Seen on an iPhone 17 Pro
+  simulator (iOS 26.5). Not tried: tapping the copied-text tag (system paste prompt). With no history yet, CYLSearch
+  shows no copied-text tag either. Other platforms: not written.
+- **[CN]** 备选框为 `suggestionView`（自带搜索栏隐藏在地址栏之后的 `CYLSearchView`），以液态玻璃标签展示提交过的地址与剪切板标签，点击即加载。
+  已在 iPhone 17 Pro 模拟器（iOS 26.5）查看。未验证：点击剪切板标签（系统粘贴授权）。没有历史记录时 CYLSearch 也不显示剪切板标签。其他平台未写。
+
+| Suggestions / 备选框 | Demo page / 示例网页 |
+|:---:|:---:|
+| <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_79ea607_pr9-glass-suggestions.png" width="300"> | <img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-13_iOS-26.5_iPhone17Pro-sim_Xcode27.2_79ea607_pr9-glass-page.png" width="300"> |
+| 2026-12-13 · iOS 26.5 · 79ea607 | 2026-12-13 · iOS 26.5 · 79ea607 |
+
+Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：70（仅 iOS；剪切板标签点击未验证）。
