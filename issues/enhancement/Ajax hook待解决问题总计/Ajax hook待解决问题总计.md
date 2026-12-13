@@ -375,7 +375,7 @@ WebKit和主app是两个进程, 如果是一个进程的话, 就好办了.
   
 在两个进程中,
   
-Yoda中的Web网络请求, 会被顺序添加到一个队列里,  
+CYLWebView 组件中的Web网络请求, 会被顺序添加到一个队列里,  
   
 在队列里, 同步与异步方法才有意义.  
   
@@ -383,7 +383,7 @@ Yoda中的Web网络请求, 会被顺序添加到一个队列里,
   
 异步方法, 不会等待网络请求结束, 就会执行下一个任务.
   
-Yoda只拦截网络请求和cookie相关的操作.  
+CYLWebView 组件只拦截网络请求和cookie相关的操作.  
 只有网络请求和cookie操作在队列里.
   
   
@@ -453,7 +453,7 @@ REQUEST /ajaxHookTest {
   cookie: 'test_token2=2; test_token3=3',
   'upgrade-insecure-requests': '1',
   accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-  'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 14_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 test_UA_key1/test_UA_value1 test_UA_key2/test_UA_value2 Yoda/2.3.9-rc2 StatusHT/44 NetType/WIFI TitleHT/44 WebViewType/WK',
+  'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 14_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 test_UA_key1/test_UA_value1 test_UA_key2/test_UA_value2 CYLWebView 组件/2.3.9-rc2 StatusHT/44 NetType/WIFI TitleHT/44 WebViewType/WK',
   referer: '<http://172.18.148.84:50000/ajaxIndex>',
   'accept-language': 'en-us',
   'accept-encoding': 'gzip, deflate',
