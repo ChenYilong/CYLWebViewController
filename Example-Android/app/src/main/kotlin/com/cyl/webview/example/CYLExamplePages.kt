@@ -52,34 +52,26 @@ import com.cyl.webview.CYLWebViewActivity
 import com.cyl.webview.CYLWebViewContainer
 import com.cyl.webview.CYLWebViewPool
 import com.cyl.webview.CYLWebViewFragment
-import org.json.JSONArray
 import org.json.JSONObject
 
 /** [EN] The shared demo page, in the app's assets (Example-Shared). [CN] 共用演示页面，位于应用的 assets（Example-Shared）。 */
 const val CYL_EXAMPLE_PAGE = "file:///android_asset/web/index.html"
 
-// [EN] The demo catalog every platform shares (Example-Shared/catalog/cyl_webview_catalog.json), and the section Browser that only
-//      Android adds: its rows have no `page` (a web page of Example-Shared) but a `browser` (the navigation style of CYLWebBrowser,
-//      a native screen) and the `url` of its first page. The shared file stays as it is: the other platforms read every row of it
-//      as a web page. [CN] 各平台共用的示例目录（Example-Shared/catalog/cyl_webview_catalog.json），加上仅 Android 追加的 Browser 分组：
-//      其条目没有 `page`（Example-Shared 中的网页），而是 `browser`（CYLWebBrowser 的导航样式，原生页面）与首个页面的 `url`。
-//      共用文件保持不变：其他平台把其中每一行都当作网页。
-private fun cylExampleCatalog(context: Context): JSONObject {
-    val catalog = JSONObject(context.assets.open("catalog/cyl_webview_catalog.json").bufferedReader().use { it.readText() })
-    fun row(id: String, title: String, subtitle: String, style: String) = JSONObject().put("id", id).put("title", title)
-        .put("subtitle", subtitle).put("browser", style).put("url", "https://github.com/ChenYilong")
-    catalog.getJSONArray("sections").put(JSONObject().put("id", "browser").put("title", "Browser").put("items", JSONArray()
-        .put(row("browserTabBar", "browser", "Address field and pages in the Chrome layout; back and forward on the tab bar", "tabBar"))
-        .put(row("browserSearchBar", "browser (search bar)", "Back and forward on the address field; a cross leaves the browser", "searchBar"))))
-    return catalog
-}
+// [EN] The demo catalog every platform shares (Example-Shared/catalog/cyl_webview_catalog.json). A row with `native` (`browser.tabBar`,
+//      `browser.searchBar`) has no `page`: Android has a native browser and opens it, a platform without one skips the row.
+//      [CN] 各平台共用的示例目录（Example-Shared/catalog/cyl_webview_catalog.json）。带 `native`（`browser.tabBar`、`browser.searchBar`）的行
+//      没有 `page`：Android 有原生浏览器，直接打开；没有原生浏览器的平台跳过该行。
+private fun cylExampleCatalog(context: Context): JSONObject =
+    JSONObject(context.assets.open("catalog/cyl_webview_catalog.json").bufferedReader().use { it.readText() })
 
-// [EN] Opens a row of the catalog: a web page in [CYLExampleDemoActivity], or the browser demo ([CYLExampleWebBrowserActivity]) for a
-//      row with `browser`. [CN] 打开目录中的一行：网页在 [CYLExampleDemoActivity] 中打开，带 `browser` 的行打开浏览器演示（[CYLExampleWebBrowserActivity]）。
+// [EN] Opens a row of the catalog: a web page in [CYLExampleDemoActivity], or the browser demo ([CYLExampleWebBrowserActivity], the
+//      `style` extra is tabBar or searchBar) for a row with `native`. [CN] 打开目录中的一行：网页在 [CYLExampleDemoActivity] 中打开，
+//      带 `native` 的行打开浏览器演示（[CYLExampleWebBrowserActivity]，`style` 为 tabBar 或 searchBar）。
 private fun cylExampleOpen(context: Context, item: JSONObject) {
-    val style = item.optString("browser")
-    if (style.isNotEmpty()) {
-        context.startActivity(Intent(context, CYLExampleWebBrowserActivity::class.java).putExtra("style", style).putExtra("url", item.optString("url")))
+    val native = item.optString("native")
+    if (native.isNotEmpty()) {
+        if (!native.startsWith("browser.")) return
+        context.startActivity(Intent(context, CYLExampleWebBrowserActivity::class.java).putExtra("style", native.removePrefix("browser.")).putExtra("url", "https://github.com/ChenYilong"))
     } else {
         context.startActivity(Intent(context, CYLExampleDemoActivity::class.java).putExtra(CYLWebViewActivity.EXTRA_URL, "file:///android_asset/" + item.getString("page")))
     }

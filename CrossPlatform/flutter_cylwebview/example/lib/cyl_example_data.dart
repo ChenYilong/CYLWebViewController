@@ -96,12 +96,23 @@ class CYLExampleCatalog {
         foldRows: (json['foldRows'] as num?)?.toInt() ?? 3,
         sections: [
           for (final section in (json['sections'] as List? ?? const []).whereType<Map>())
-            CYLExampleTagSection('${section['title'] ?? ''}', [
-              for (final item in (section['items'] as List? ?? const []).whereType<Map>())
-                CYLExampleTag('${item['title'] ?? ''}', subtitle: item['subtitle'] as String?, page: item['page'] as String?),
-            ]),
+            ?_section(section),
         ],
       );
+
+  /// [EN] A catalog section as tags. A row with `native` (`browser.tabBar`, `browser.searchBar`) is a native screen of a
+  ///      platform that has a native browser; Flutter has none, so the row is skipped, never opened as a web page, and a
+  ///      section left without rows is dropped (no empty header, no fold count). [CN] 把目录分组转为标签。带 `native`
+  ///      （`browser.tabBar`、`browser.searchBar`）的行是有原生浏览器的平台的原生页面；Flutter 没有，因此跳过该行，绝不当作网页
+  ///      打开；没有剩余行的分组整体去掉（不留空标题，也不影响折叠行数）。
+  static CYLExampleTagSection? _section(Map section) {
+    final tags = [
+      for (final item in (section['items'] as List? ?? const []).whereType<Map>())
+        if (item['native'] == null)
+          CYLExampleTag('${item['title'] ?? ''}', subtitle: item['subtitle'] as String?, page: item['page'] as String?),
+    ];
+    return tags.isEmpty ? null : CYLExampleTagSection('${section['title'] ?? ''}', tags);
+  }
 
   final int foldRows;
   final List<CYLExampleTagSection> sections;

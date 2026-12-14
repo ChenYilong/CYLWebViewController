@@ -104,10 +104,21 @@ export function cylExampleCatalog(context: common.Context): CYLExampleCatalog {
   if (typeof foldRows === 'number') {
     catalog.foldRows = foldRows as number;
   }
-  catalog.sections = (root['sections'] as Record<string, Object>[]).map((section: Record<string, Object>): CYLExampleSection =>
-    new CYLExampleSection(section['title'] as string,
-      (section['items'] as Record<string, Object>[]).map((item: Record<string, Object>): CYLExampleTag =>
-        new CYLExampleTag(item['title'] as string, item['subtitle'] as string | undefined, item['page'] as string | undefined))));
+  // [EN] A row with `native` (`browser.tabBar`, `browser.searchBar`) is a native screen of a platform that has a native browser;
+  //      this module has none, so the row is skipped, never opened as a web page, and a section left without rows is dropped.
+  // [CN] 带 `native` 的行（`browser.tabBar`、`browser.searchBar`）是有原生浏览器的平台的原生页面；本模块没有，因此跳过该行，
+  //      绝不当作网页打开；没有剩余行的分组整体去掉。
+  (root['sections'] as Record<string, Object>[]).forEach((section: Record<string, Object>): void => {
+    const tags: CYLExampleTag[] = [];
+    (section['items'] as Record<string, Object>[]).forEach((item: Record<string, Object>): void => {
+      if (item['native'] === undefined) {
+        tags.push(new CYLExampleTag(item['title'] as string, item['subtitle'] as string | undefined, item['page'] as string | undefined));
+      }
+    });
+    if (tags.length > 0) {
+      catalog.sections.push(new CYLExampleSection(section['title'] as string, tags));
+    }
+  });
   return catalog;
 }
 

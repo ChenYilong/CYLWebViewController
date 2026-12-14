@@ -29,6 +29,14 @@
         { "id": "origins", "title": "origin rules", "icon": "lock", "subtitle": "Sync calls from a page outside allowedOriginRules are refused", "page": "web/index.html#origins" },
         { "id": "ready", "title": "bridge ready", "icon": "checkmark.seal", "subtitle": "CYLJSBridgeReady fires once per page", "page": "web/index.html#ready" }
       ]
+    },
+    {
+      "id": "browser",
+      "title": "Browser",
+      "items": [
+        { "id": "browserTabBar", "title": "browser", "icon": "safari", "subtitle": "Address field and pages in the Chrome layout; back and forward on the tab bar", "native": "browser.tabBar" },
+        { "id": "browserSearchBar", "title": "browser (search bar)", "icon": "magnifyingglass", "subtitle": "Back and forward on the address field; a cross leaves the browser", "native": "browser.searchBar" }
+      ]
     }
   ]
 }
