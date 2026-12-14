@@ -19,9 +19,9 @@ let package = Package(
         //      address bar is in the navigation bar by default since then.
         // [CN] 浏览器的扁平 TabBar（`traits: []`：不带 Lottie）与地址栏。CYLSearch 从 0.1.5 起：地址栏默认位于导航栏。
         .package(url: "https://github.com/ChenYilong/CYLTabBarController-Swift.git", from: "1.101.2", traits: []),
-        // [EN] TODO: by version again once CYLSearch tags 0.1.6 (its pull request 67 is merged: 2ba65c72).
-        // [CN] TODO：CYLSearch 发布 0.1.6（其 PR 67 已合并：2ba65c72）后改回按版本号。
-        .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "2ba65c7258824be58ce21ba900f1a7442b85077e"),
+        // [EN] TODO: by version again once CYLSearch tags 0.1.6 (its pull requests 67, 68 and 69 are merged: 0f06d696).
+        // [CN] TODO：CYLSearch 发布 0.1.6（其 PR 67、68、69 已合并：0f06d696）后改回按版本号。
+        .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "0f06d696620c00bd4c2dc302531fe1dfe9a06d25"),
     ],
     targets: [
         .target(

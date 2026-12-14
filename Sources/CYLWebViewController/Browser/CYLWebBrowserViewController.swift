@@ -178,6 +178,9 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         // [CN] 新建搜索栏没有图标时不播放动画；有默认搜索按钮时左侧图标保持隐藏，由按钮上的放大镜播放。
         addressBar.searchIcon = CYLSearchBarView.defaultSearchIcon
         addressBar.bindLoadState(pageLoadState, hudContainer: pageContainer)
+        // [EN] CYLSearch's error page has a Retry button: it ends the failure state (`retryStarted()`), then calls this.
+        // [CN] CYLSearch 的错误页有"重试"按钮：它先结束失败状态（`retryStarted()`），再调用此回调重新加载。
+        addressBar.loadRetryHandler = { [weak self] in self?.reloadFailedPage() }
         // [EN] The pull to refresh ends where the load ends: finished, failed or left. [CN] 加载结束（完成、失败、离开）时结束下拉刷新。
         loadEndObserver = pageLoadState.addChangeObserver { [weak self] state in
             guard let self, state.phase != .loading, let scrollView = self.currentWebView?.scrollView,
@@ -274,6 +277,14 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             guard let self, let webView else { return }
             self.refresh(webView)
         }, for: webView.scrollView)
+        // [EN] The page's teardown goes through CYLSearch (CYLDeallocBlockExecutor): when the web view deallocates, its refresh
+        //      handler is removed. The closure holds the scroll view, never the web view.
+        // [CN] 页面的清理经 CYLSearch（CYLDeallocBlockExecutor）：WebView 释放时移除它的刷新回调。闭包只持有滚动视图，不持有 WebView。
+        let scrollView = webView.scrollView
+        CYLSearchPageLifecycle.onPageDealloc(webView) {
+            CYLSearchView.setRefreshHandler(nil, for: scrollView)
+            CYLWebBrowserViewController.pageTeardownCount += 1
+        }
         showPage(at: webViews.count - 1)
         if let url {
             _ = webView.load(URLRequest(url: url))
@@ -334,8 +345,18 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     @objc public func retry() {
         guard let webView = currentWebView, reloadableURL(of: webView) != nil else { return }
         pageLoadState.retryStarted()
+        reloadFailedPage()
+    }
+
+    // [EN] The reload that the error page's Retry button asks for (CYLSearch has already called `retryStarted()`).
+    // [CN] 错误页"重试"按钮要求的重新加载（CYLSearch 已调用 `retryStarted()`）。
+    private func reloadFailedPage() {
+        guard let webView = currentWebView, reloadableURL(of: webView) != nil else { return }
         reload(webView)
     }
+
+    /// [EN] How many page teardowns ran (test evidence). [CN] 已执行的页面清理次数（测试用）。
+    nonisolated(unsafe) static var pageTeardownCount = 0
 
     // [EN] The address that a reload loads: the shown page, or the one that failed before it was shown. [CN] 重新加载使用的地址：当前页面或尚未显示便失败的页面。
     private func reloadableURL(of webView: WKWebView) -> URL? {

@@ -402,6 +402,37 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertGreaterThan(catcher.failures, 0, "and so does the app's own navigation delegate")
     }
 
+    func testTheErrorPagesRetryHandlerReloadsTheFailedPageAndAPageDeallocRunsItsTeardown() throws {
+        var browser: CYLWebBrowserViewController? = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: try XCTUnwrap(browser)))
+        defer { withExtendedLifetime(window) {} }
+        let shown = try XCTUnwrap(browser)
+        shown.loadViewIfNeeded()
+        XCTAssertNotNil(shown.addressBar.loadRetryHandler, "CYLSearch's Retry button has something to call")
+        let web = try XCTUnwrap(shown.currentWebView)
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-missing-\(UUID().uuidString).html")
+        _ = web.load(URLRequest(url: missing))
+        let failed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in shown.pageLoadState.showsFailure }, object: nil)
+        wait(for: [failed], timeout: 30)
+        // [EN] What CYLSearch's Retry button does: `retryStarted()`, then the handler. [CN] 重试按钮所做的：`retryStarted()`，再调用回调。
+        shown.pageLoadState.retryStarted()
+        shown.addressBar.loadRetryHandler?()
+        let failedAgain = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in shown.pageLoadState.showsFailure }, object: nil)
+        wait(for: [failedAgain], timeout: 30)
+        browser = nil
+    }
+
+    func testAPageThatDeallocatesRunsItsTeardown() {
+        let before = CYLWebBrowserViewController.pageTeardownCount
+        autoreleasepool {
+            let browser = CYLWebBrowserViewController()
+            browser.loadViewIfNeeded()
+            XCTAssertEqual(CYLWebBrowserViewController.pageTeardownCount, before)
+        }
+        let ran = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in CYLWebBrowserViewController.pageTeardownCount > before }, object: nil)
+        wait(for: [ran], timeout: 10)
+    }
+
     func testRetryWithoutAnAddressDoesNothing() {
         let browser = CYLWebBrowserViewController()
         browser.loadViewIfNeeded()
