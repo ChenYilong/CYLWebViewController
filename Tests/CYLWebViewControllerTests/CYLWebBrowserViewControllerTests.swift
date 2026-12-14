@@ -122,6 +122,18 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertEqual(browser.addressBar.searchIconLoadProgress, 0, "the icon stops when the load ends")
     }
 
+    func testALoadShowsTheTopBarHUDOverThePage() {
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadChanged(isLoading: true, progress: 0.4, url: "https://example.com/")
+        XCTAssertTrue(containsHUD(browser.view), "the progress bar is over the page")
+    }
+
+    private func containsHUD(_ view: UIView) -> Bool {
+        NSStringFromClass(type(of: view)).contains("CYLPlaceholderHUD") || view.subviews.contains { containsHUD($0) }
+    }
+
     func testALoadedPageEndsAtProgressOne() throws {
         let browser = CYLWebBrowserViewController()
         let window = show(UINavigationController(rootViewController: browser))

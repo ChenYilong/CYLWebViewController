@@ -20,7 +20,7 @@ Rules: [docs/instructions/lifecycle.md](instructions/lifecycle.md) (tag `lifecyc
 | Flutter (Android side) | done: the plugin compiles the core's sources and names CYLSearch only; built | done: the platform view hosts `CYLWebViewContainer` (widget parameter `addressBarVisible`, default true); a typed address loaded; on the emulator | done (the container's); `/slow.html`; on the emulator | done (the container's); connection refused; on the emulator. Retry not tapped | done (the container's; widget parameter `refreshEnabled`, default true); a pull at the top of `/tall.html` made a second request; on the emulator | the container's (`CYLWebViewPageLifecycle`); no Dart API; not observed |
 | React Native (Android side) | done: the package compiles the core's sources and names CYLSearch only; built | done: the Fabric view hosts `CYLWebViewContainer` (prop `addressBarVisible`, default true); a typed address loaded; on the emulator | done (the container's); `/slow.html`: the thin bar at the top edge and the stop button in the field (the coordinator-based core, 2026-12-13); on the emulator | done (the container's); connection refused and HTTP 404, Retry made a second request (2026-12-13); on the emulator | done (the container's; prop `refreshEnabled`, default true); a pull at the top of `/tall.html` made a second request; on the emulator | the container's (`CYLWebViewPageLifecycle`); no JavaScript API; not observed |
 | Mini Program | written, not run: `cyl-web-address-bar` of the package uses CYLSearch's `cyl-search-bar` (commit key in `package.json`, optional peer dependency); `cyl-web-view` names no library | written, not run: `cyl-web-address-bar`, on a page before the page of the web-view (a `web-view` fills its page) | impossible on the page of the web-view, and a `web-view` reports no progress; not used | written, not run: `binderror` replaces the page with a page that holds `cyl-placeholder` and Retry | impossible for the web page; written, not run on the error page only (`cyl-refresh`, a pull retries) | written, not run in WeChat: `withLifecycle` on the example's pages; node tests with the library's JavaScript |
-| iOS | TODO (Mac) | TODO (Mac) | TODO (Mac) | TODO (Mac) | TODO (Mac) | TODO (Mac) |
+| iOS | done (2026-12-14) | done (2026-12-14) | done: the browser's top bar through CYLSearch's `bindLoadState(_:hudContainer:)` (2026-12-14) | TODO (Mac) | TODO (Mac) | TODO (Mac) |
 
 Score (2026-12-12, after the Android task below): rules 15 of 15; core depends on CYLSearch 15 of 25 (the 60 level: Android core,
 the plugins build); progress, error page, pull to refresh 21 of 35 (the 60 level: Android, gaps listed); lifecycle through CYLDealloc
@@ -722,11 +722,11 @@ two tag files.
 
 | Platform | Progress to HUD and icon | Animated search icons | `CYLWeb` plus button |
 |:---|:---|:---|:---|
-| iOS | value in `pageLoadState` of the browser; icon bound (CYLSearch pull request 67), the search button's magnifier loops while a page loads (screen recording on the simulator, `0752e4e3`); TODO: the HUD bar (cylplaceholder pull request 86, through CYLSearch) | TODO: in progress in CYLSearch, branch `feat/ios-load-progress-icons` | done, [TabBar-Navigation.md](TabBar-Navigation.md) |
+| iOS | value in `pageLoadState` of the browser; icon bound (CYLSearch pull request 67), the search button's magnifier loops while a page loads (screen recording on the simulator, `0752e4e3`); the top bar grows with the value and leaves at the end (CYLSearch `8a9c3616`, seen on the simulator) (cylplaceholder pull request 86, through CYLSearch) | TODO: in progress in CYLSearch, branch `feat/ios-load-progress-icons` | done, [TabBar-Navigation.md](TabBar-Navigation.md) |
 | Android, HarmonyOS, Flutter, React Native, Mini Program | TODO (other sessions) | TODO | TODO |
 
-**[EN]** Score: rules 20, `CYLWeb` plus button 20, progress 0, icons 0: 40 of 100.
+**[EN]** Score: rules 20, `CYLWeb` plus button 20, progress 25, icons 0 (only the static frame animation): 65 of 100.
 The prompt also restates pull to refresh (CYLRefresh), the error page and the CYLDealloc lifecycle: they are scored in the table of
 2026-12-12 above, whose iOS row is still `TODO`, and this task is not `DONE` while that row is.
 
-**[CN]** 状态：进行中，当前 40/100。评分标准：规则与技能 20 分，单一 0→1 进度驱动 25 分，内置动效图标 35 分，`CYLWeb` PlusButton 20 分。
+**[CN]** 状态：进行中，当前 65/100。评分标准：规则与技能 20 分，单一 0→1 进度驱动 25 分，内置动效图标 35 分，`CYLWeb` PlusButton 20 分。

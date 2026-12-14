@@ -21,7 +21,7 @@ let package = Package(
         .package(url: "https://github.com/ChenYilong/CYLTabBarController-Swift.git", from: "1.101.2", traits: []),
         // [EN] TODO: by version again once CYLSearch releases the load-progress icon (its pull request 67).
         // [CN] TODO：CYLSearch 发布加载进度图标（其 PR 67）后改回按版本号。
-        .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "0752e4e3b3401ac369d9f56ddc3eafdc0dfec872"),
+        .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "8a9c3616df8ea1f19bb7b12d4159d4366b76c1f7"),
     ],
     targets: [
         .target(

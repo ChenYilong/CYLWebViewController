@@ -171,12 +171,12 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             openPage(nil)
         }
         let plusButton = navigationStyle == .tabBar ? CYLWebPlusButton.self : CYLWebSearchBarPlusButton.self
-        // [EN] The search icon follows the page's load progress. [CN] 搜索图标跟随页面加载进度。
+        // [EN] The search icon and the top HUD bar follow the page's load progress. [CN] 搜索图标与顶部进度条跟随页面加载进度。
         // [EN] A new bar has no icon and then nothing animates; beside the default search button the leading one stays
         //      hidden and the button's magnifier takes the frames.
         // [CN] 新建搜索栏没有图标时不播放动画；有默认搜索按钮时左侧图标保持隐藏，由按钮上的放大镜播放。
         addressBar.searchIcon = CYLSearchBarView.defaultSearchIcon
-        addressBar.bindLoadState(pageLoadState)
+        addressBar.bindLoadState(pageLoadState, hudContainer: pageContainer)
         _ = Self.registerPlusButtons
         tabBar.context = plusButton.tabBarContext()
         reloadItems()
@@ -272,7 +272,8 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         currentWebView = webView
         webView.frame = pageContainer.bounds
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        pageContainer.addSubview(webView)
+        // [EN] Under the progress HUD, which lives in the same container. [CN] 放在进度条 HUD 之下。
+        pageContainer.insertSubview(webView, at: 0)
         observations = [
             webView.observe(\.canGoBack) { [weak self] _, _ in self?.scheduleStateUpdate() },
             webView.observe(\.canGoForward) { [weak self] _, _ in self?.scheduleStateUpdate() },
