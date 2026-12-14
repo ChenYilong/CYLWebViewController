@@ -1,6 +1,6 @@
 # FAQ / 常见问题
 
-Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). / 对 [Issues.md](Issues.md) 中上游问题的解答。
+Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issues.md](Issues.md) 中上游问题的解答。
 
 ## Your own NSURLProtocol / 自定义 NSURLProtocol
 
@@ -437,14 +437,19 @@ override func viewDidDisappear(_ animated: Bool) {
   lines as usual. HTTPDNS: set `CYLJSBridgeConfig.ajaxDelegateManager`; it gets every intercepted request and sends
   it with the app's own network code, which is where the host is resolved (test
   `testTheNetworkLibraryDelegateSendsTheRequest`; redirects are then followed by that code, see the protocol's
-  comment). Android: `CYLJSBridgeXMLHttpRequest` has the matching hook, see the package's README.
+  comment). To keep the built-in path (redirects of issue #66, cookie sync) and only change the network stack under
+  it, set `CYLJSBridgeConfig.sessionConfigurationHandler` instead, for example to install Cronet into the shared
+  session's configuration (test `testTheSessionConfigurationHandlerCustomizesTheSharedSession`).
+  Android: `CYLJSBridgeXMLHttpRequest` has the matching hook, see the package's README.
 - **[CN]** Web 检查器：iOS 16.4 及以上设置 `webView.isInspectable = true`（本库不会设置，请在 Debug 构建中自行设置），
   之后 Safari 的“开发”菜单可看到页面；Android 调用 `WebView.setWebContentsDebuggingEnabled(true)` 并打开
   `chrome://inspect`。抓包：开启 Ajax hook 后页面请求由 App 用默认 `URLSession` 配置发出，系统设置中的代理可以像抓取 App
   其他请求一样看到它们。`console` 未被 hook，也不在 bridge 的消息队列中：Web 检查器照常显示页面日志。
   HTTPDNS：设置 `CYLJSBridgeConfig.ajaxDelegateManager`，它会拿到每个被拦截的请求并用 App 自己的网络代码发送，
   主机解析即在其中完成（测试 `testTheNetworkLibraryDelegateSendsTheRequest`；此时重定向由该网络代码跟随，
-  见协议的注释）。Android：`CYLJSBridgeXMLHttpRequest` 有对应的接入点，见该包的 README。
+  见协议的注释）。若要保留内置路径（issue #66 的重定向处理、Cookie 同步），只替换其下的网络栈，改为设置
+  `CYLJSBridgeConfig.sessionConfigurationHandler`，例如把 Cronet 装入共享 session 的配置（测试
+  `testTheSessionConfigurationHandlerCustomizesTheSharedSession`）。Android：`CYLJSBridgeXMLHttpRequest` 有对应的接入点，见该包的 README。
 - **[EN]** Android HTTPDNS: `CYLJSBridgeAjaxConnectionFactory` (`CYLJSBridgeConfig.ajaxConnectionFactory`) opens
   every hop of a native request. For https to an IP address the app sets SNI and host name verification itself.
 - **[CN]** Android HTTPDNS：`CYLJSBridgeAjaxConnectionFactory`（`CYLJSBridgeConfig.ajaxConnectionFactory`）为原生请求的每一跳
@@ -467,6 +472,34 @@ override func viewDidDisappear(_ animated: Bool) {
   `WKWebView.cylAllowsPrivateWebKitAPI = true` 时才使用私有的 `_userAgent` 并立即注册。读不到系统值时不注册任何内容
   （此前会把 " <自定义>" 注册成完整的 user agent）。Android 使用 `WebSettings.getDefaultUserAgent(context)` 或 `webView.settings.userAgentString`；HarmonyOS 使用
   `WebviewController.getUserAgent()`。
+
+## WKWebView processes and why a request body is lost / WKWebView 的进程与请求 body 丢失
+
+- **[EN]** Source: the owner's Q&A of 2026-12-13, recorded as given; not verified here against WebKit source or on
+  every iOS version.
+- **[EN]** Is a WKWebView a separate process from the app? Yes. WebKit runs three kinds of process: Network, Storage
+  and WebContent. Network and Storage are shared, independent processes. WebContent is one process per web view: an app
+  with several web views has several WebContent processes, so one web view that crashes does not take the others down.
+  Network traffic is therefore also done in a separate process, not inside the app.
+- **[EN]** Can `NSURLProtocol` intercept it, and does it run in the app process? Normally every WebContent request goes
+  to the Network process, which has its own URL protocol interception. When your app registers an `NSURLProtocol` for
+  WKWebView through the private API (`cyl_registerScheme:`), the Network process forwards those requests to the
+  matching `NSURLProtocol` in the app process. The response goes back the same way, the same road in reverse.
+- **[EN]** Why is the body lost? On this road the request body does not arrive in the app process, so an
+  `NSURLProtocol` sees POST requests without it. This is why the library hooks Ajax / Fetch / form bodies in the page
+  and sends them through the bridge (see "Your own NSURLProtocol" above).
+- **[EN]** Does `WKURLSchemeHandler` lose the body too? Also, but in fewer scenarios: it is better than
+  `NSURLProtocol` and its range of use is wider. It is not free of the loss.
+- **[CN]** 来源：负责人 2026-12-13 的问答，按原意记录；未在此处对照 WebKit 源码或各 iOS 版本验证。
+- **[CN]** WKWebView 跟 App 是独立进程吗？是。WebKit 主要有三类进程：Network、Storage 与 WebContent。Network 和
+  Storage 是共享的独立进程；WebContent 是每个 WKWebView 一个进程，一个 App 有多个 WebView 就有多个 WebContent
+  进程，所以一个 WebView 崩溃不会影响其他 WebView。网络通信也在单独的进程里完成，而不在 App 进程内。
+- **[CN]** `NSURLProtocol` 能拦截吗，它在 App 进程内吗？通常所有 WebContent 的请求都发给 Network 进程处理，Network
+  进程本身带有 URLProtocol 拦截。如果 App 通过私有 API（`cyl_registerScheme:`）为 WKWebView 注册了 `NSURLProtocol`，Network
+  进程会把请求转发到 App 进程里对应的 `NSURLProtocol`；响应结果原路返回。
+- **[CN]** 为什么会丢 body？在这条路径上，请求 body 不会传到 App 进程，`NSURLProtocol` 看到的 POST 请求没有 body。所以本库在页面里
+  hook Ajax / Fetch / 表单的 body，再通过 bridge 发送（见上文“自定义 NSURLProtocol”）。
+- **[CN]** `WKURLSchemeHandler` 也会丢 body 吗？也会，但场景更少，比 `NSURLProtocol` 好一些，可用范围也更广；不是完全不丢。
 
 ## Questions from the talk / 分享答疑
 

@@ -514,6 +514,31 @@ final class CYLWebViewControllerSecondPassTests: XCTestCase {
         XCTAssertEqual(server.requests.filter { $0.hasPrefix("POST /echo|") }, ["POST /echo|a=library"])
     }
 
+    /// [EN] `sessionConfigurationHandler` (the entry point for another network stack such as Cronet) gets the
+    ///      configuration of the shared session after the connection limit is set, and what it sets stays. The
+    ///      configuration is built directly: the shared session itself is made once per process, maybe by an earlier test.
+    /// [CN] `sessionConfigurationHandler`（换用 Cronet 等其他网络栈的接入点）在连接数上限设置之后拿到共享 session 的配置，
+    ///      其修改会保留。这里直接构建配置：共享 session 每个进程只创建一次，可能已被之前的测试创建。
+    func testTheSessionConfigurationHandlerCustomizesTheSharedSession() {
+        var received: URLSessionConfiguration?
+        var limitSeen = 0
+        CYLJSBridgeConfig.sessionConfigurationHandler = { configuration in
+            received = configuration
+            limitSeen = configuration.httpMaximumConnectionsPerHost
+            configuration.httpAdditionalHeaders = ["X-CYL-Network-Stack": "custom"]
+        }
+        defer { CYLJSBridgeConfig.sessionConfigurationHandler = nil }
+
+        let configuration = CYLJSBridgeAjaxSessionRouter.makeConfiguration()
+
+        XCTAssertTrue(received === configuration, "the handler did not get the configuration of the session")
+        XCTAssertEqual(limitSeen, max(1, CYLJSBridgeConfig.maximumConnectionsPerHost))
+        XCTAssertEqual(configuration.httpAdditionalHeaders?["X-CYL-Network-Stack"] as? String, "custom")
+
+        CYLJSBridgeConfig.sessionConfigurationHandler = nil
+        XCTAssertNil(CYLJSBridgeAjaxSessionRouter.makeConfiguration().httpAdditionalHeaders?["X-CYL-Network-Stack"])
+    }
+
     // MARK: - Many requests at once
 
     /// [EN] Forty requests sent at once: all are answered, and no more than WebKit's own limit per host are on the
