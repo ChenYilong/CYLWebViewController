@@ -2,7 +2,7 @@
 
 | Document | [EN] | [CN] |
 |:---|:---|:---|
-| [CYLWebViewController-Port.md](CYLWebViewController-Port.md) | Port of KKJSBridge: task log, decisions, rename map | KKJSBridge 移植：任务记录、决策、改名对照表 |
+| [CYLWebViewController-Port.md](CYLWebViewController-Port.md) | Port of the upstream project: task log, decisions, rename map | 上游项目移植：任务记录、决策、改名对照表 |
 | [CI.md](CI.md) | CI workflows, what each job checks, what was verified | CI 工作流、各任务的检查内容与验证情况 |
 | [instructions.md](instructions.md) | Rules for this folder | 本文件夹规则 |
 | [instructions/](instructions/) | Agent rules by tag (index: `AGENTS.md`) | 按标签划分的 Agent 规则（索引：`AGENTS.md`） |

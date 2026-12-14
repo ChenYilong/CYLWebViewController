@@ -1,6 +1,6 @@
 # FAQ / 常见问题
 
-Answers to the upstream KKJSBridge questions listed in [Issues.md](Issues.md). / 对 [Issues.md](Issues.md) 中上游问题的解答。
+Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issues.md](Issues.md) 中上游问题的解答。
 
 ## Your own NSURLProtocol / 自定义 NSURLProtocol
 

@@ -8,7 +8,7 @@
 
 CYLWebViewController is an iOS WKWebView library: a JSBridge (MessageHandler transport, modules, sync calls), Ajax /
 Fetch / form body hooks so `NSURLProtocol` interception keeps request bodies, offline resources, Cookie sync between
-the WebContent process and the app, and a reusable web view pool. It is a port of KKJSBridge 1.3.9 (karosLi, MIT).
+the WebContent process and the app, and a reusable web view pool. It includes MIT licensed code (see `LICENSE`).
 Read these before touching code:
 
 - `docs/README.md`: the document index. `docs/CYLWebViewController-Port.md`: the port's task log and naming map.
@@ -46,7 +46,7 @@ table, no other part of this file may contain links.
 - The iOS core, tests and examples are Swift (one SwiftPM target, `Sources/CYLWebViewController/`); public API keeps
   its Objective-C names (`@objc(CYL…)`, explicit selectors). Android code is Kotlin.
   One Objective-C test file calls the package by those names (`Tests/CYLWebViewControllerObjCTests/`).
-- Fix bugs in the core, never only in the example; mark fixes with `FIX: issue #N` (upstream KKJSBridge issue numbers).
+- Fix bugs in the core, never only in the example; mark fixes with `FIX: issue #N` (upstream issue numbers).
 - Prefixes: classes, protocols, functions and constants `CYL`; category methods and properties `cyl_`; no `KK` names in
   new code. Strings that cross the JS / native boundary change on both sides in one commit.
 - Never change a JS fix only in the built `.js` file: change `TS/src` and rebuild (`npm run build` in `TS/`; it
@@ -57,7 +57,7 @@ table, no other part of this file may contain links.
 
 ## Upstream port (tag: `upstream`)
 
-- Credit KKJSBridge in the README and keep its `LICENSE` (Copyright (c) 2019 Karosli) in every published package.
+- Keep `LICENSE` (Copyright (c) 2019 Karosli) in every published package.
 - Upstream open pull requests are reviewed and brought in when they do not break existing behavior; upstream open
   issues get a row in `docs/Issues.md` with a score.
 - Full rule: at reference of this tag (not required; do not read by default).
