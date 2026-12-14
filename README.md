@@ -30,20 +30,17 @@ CYLWebViewController with cyl-integrate-webview".
 **其他助手 / Other assistants**（Codex、Cursor …）：把 `SKILL.md` 的地址或内容贴给它 / paste the address or the content
 of `SKILL.md`.
 
-- **[CN]** Skill 内容：SwiftPM 安装、WebView 复用池、引擎与模块、来源规则、两种 Ajax hook 模式、从 KKJSBridge 迁移，
+- **[CN]** Skill 内容：SwiftPM 安装、WebView 复用池、引擎与模块、来源规则、两种 Ajax hook 模式、从上游项目迁移，
   以及与 CYLTabBarController、CollectionViewClassifyMenu、CYLSearchViewController、CYLTableViewPlaceHolder
   组合使用的写法和检查清单。片段尚未在 Mac 上编译，集成后请自己编译一次。
 - **[EN]** What the skill covers: the SwiftPM install, the web view pool, the engine and a module, the origin rules, the
-  Ajax hook modes, the KKJSBridge migration, composing it with CYLTabBarController, CollectionViewClassifyMenu,
+  Ajax hook modes, the upstream migration, composing it with CYLTabBarController, CollectionViewClassifyMenu,
   CYLSearchViewController and CYLTableViewPlaceHolder, and a checklist. The snippets are not yet compiled on a Mac;
   build once after integrating.
 - **[CN]** 不用编码助手？见下方 [安装](#安装--installation)。**[EN]** No coding assistant? See
   [Installation](#安装--installation) below.
 
-**Credit / 致谢**: this library is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge) 1.3.9 by karosLi (MIT,
-see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed. 本库移植自 karosLi 的
-[KKJSBridge](https://github.com/karosLi/KKJSBridge) 1.3.9（MIT），改用 `CYL` 前缀并修复了其未关闭的 issue。
-[原作者的详细介绍](http://karosli.com/2019/08/30/%E4%B8%80%E7%AB%99%E5%BC%8F%E8%A7%A3%E5%86%B3WKWebView%E5%90%84%E7%B1%BB%E9%97%AE%E9%A2%98/)
+This library includes MIT licensed code; the copyright notice is in `LICENSE`. / 本库包含 MIT 协议代码，版权声明见 `LICENSE`。
 
 | Document | [EN] | [CN] |
 |:---|:---|:---|
@@ -55,9 +52,9 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
 
 - **[EN]** The page API is `window.CYLJSBridge` (event `CYLJSBridgeReady`, handler `CYLJSBridgeMessage`, prompt key `CYLJSBridge`,
   URL key `CYLJSBridge-RequestId`). There is one name only: the legacy
-  alias `window.KKJSBridge` and the event `KKJSBridgeReady` were removed, so a page written for KKJSBridge must switch to `CYLJSBridge`.
+  alias `window.KK…` and the event `KK…Ready` were removed, so a page written for KK… must switch to `CYLJSBridge`.
 - **[CN]** 页面 API 为 `window.CYLJSBridge`（事件 `CYLJSBridgeReady`，消息处理器 `CYLJSBridgeMessage`，prompt 键 `CYLJSBridge`，
-  URL 键 `CYLJSBridge-RequestId`）。只保留一个名称：旧别名 `window.KKJSBridge` 与事件 `KKJSBridgeReady` 已删除，为 KKJSBridge 编写的页面需改用 `CYLJSBridge`。
+  URL 键 `CYLJSBridge-RequestId`）。只保留一个名称：旧别名 `window.KK…` 与事件 `KK…Ready` 已删除，为 KK… 编写的页面需改用 `CYLJSBridge`。
 
 ## 支持的功能 / Features
 - JSBridge 相关
@@ -108,22 +105,22 @@ see [LICENSE](LICENSE)), renamed to the `CYL` prefix, with its open issues fixed
 ## Demo
 ### demo 概览
 
-![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo0.gif)
+![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo0.gif)
 
 ### 模块化调用 JSAPI
 
-![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo1.gif)
+![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo1.gif)
 
 ### ajax hook 演示
 
-![ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo2.gif)
+![ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo2.gif)
 
 ### 淘宝 ajax hook 演示
 
-![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo3.gif)
+![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo3.gif)
 
 ### ajax 发送表单 演示
-![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-Demo4.gif)
+![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo4.gif)
 
 ## 用法 / Usage
 
@@ -397,7 +394,7 @@ navigationController?.pushViewController(browser, animated: true)
 ```
 
 the Demo of [WebViewController](https://github.com/mergesort/WebViewController)
-![Example screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-kkjsbridge-webViewDemo.gif)
+![Example screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-webViewDemo.gif)
 
 Check out [my weibo](http://weibo.com/luohanchenyilong/) for more info.
 

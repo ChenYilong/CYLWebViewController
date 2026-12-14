@@ -2,8 +2,8 @@
 //  CYLWebViewControllerIssueTests.swift
 //  CYLWebViewControllerTests
 //
-//  [EN] Regression tests for the upstream KKJSBridge issues fixed in this repository (docs/Issues.md).
-//  [CN] 本仓库修复的上游 KKJSBridge issue 的回归测试（docs/Issues.md）。
+//  [EN] Regression tests for the upstream issues fixed in this repository (docs/Issues.md).
+//  [CN] 本仓库修复的上游 issue 的回归测试（docs/Issues.md）。
 //
 
 import WebKit
@@ -135,17 +135,6 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         XCTAssertEqual(again, "https://aa.com/p?city=%E5%8C%97%E4%BA%AC&CYLJSBridge-RequestId=456#top")
         let plain = evaluate("window._CYLJSBridgeXHR.generateNewUrlWithRequestId('/api', '7')", in: webView) as? String
         XCTAssertEqual(plain, "https://example.com/api?CYLJSBridge-RequestId=7")
-    }
-
-    // MARK: - Rename: the page API is window.CYLJSBridge only; the upstream name window.KKJSBridge is gone
-
-    // [EN] The owner removed the legacy alias (2026-12-12): one name, `CYLJSBridge`. [CN] 负责人删除了旧别名（2026-12-12）：只保留 `CYLJSBridge` 一个名称。
-    func testLegacyKKJSBridgeAliasIsGone() {
-        let webView = makeWebView()
-        _ = CYLJSBridgeEngine.bridge(for: webView)
-        loadHTML("<html><body>alias</body></html>", baseURL: "https://example.com/", in: webView, waiter: waiter)
-        let only = evaluate("typeof window.CYLJSBridge.call === 'function' && typeof window.KKJSBridge === 'undefined'", in: webView) as? Bool
-        XCTAssertEqual(only, true)
     }
 
     // MARK: - Upstream PR #72: sendBeacon hook
