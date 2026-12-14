@@ -255,6 +255,24 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         mainDelegate?.webView?(webView, didCommit: navigation)
     }
 
+    // [EN] Called with every failure of a navigation (a provisional one too), before the app's own delegate hears it. A
+    //      container such as `CYLWebBrowserViewController` watches failures here, so it does not take the delegate slot.
+    // [CN] 每次导航失败（包括 provisional 阶段）都会调用，先于 App 自己的 delegate。`CYLWebBrowserViewController`
+    //      等容器在此监听失败，因此不占用 delegate 位置。
+    @objc public var navigationFailureHandler: ((WKWebView, Error) -> Void)?
+
+    @objc(webView:didFailProvisionalNavigation:withError:)
+    open func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        navigationFailureHandler?(webView, error)
+        realNavigationDelegate?.webView?(webView, didFailProvisionalNavigation: navigation, withError: error)
+    }
+
+    @objc(webView:didFailNavigation:withError:)
+    open func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        navigationFailureHandler?(webView, error)
+        realNavigationDelegate?.webView?(webView, didFail: navigation, withError: error)
+    }
+
     // [EN] 3. Called when the navigation finishes.
     // [CN] 3、页面跳转完成时调用
     @objc(webView:didFinishNavigation:)

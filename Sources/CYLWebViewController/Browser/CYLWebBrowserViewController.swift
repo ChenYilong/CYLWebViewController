@@ -27,7 +27,7 @@ public enum CYLWebNavigationStyle: Int {
  [CN] Chrome 布局的浏览器页面栈：地址栏、当前 `CYLWebView`，以及 CYLTabBarController 的扁平 TabBar（后退、前进、新建页面、页面数量与 App 自定义项）。
  */
 @objc(CYLWebBrowserViewController)
-open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelegate, CYLSearchViewDelegate, CYLFlatDesignTabBarDelegate, WKNavigationDelegate {
+open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelegate, CYLSearchViewDelegate, CYLFlatDesignTabBarDelegate {
 
     @objc public let navigationStyle: CYLWebNavigationStyle
 
@@ -265,9 +265,11 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         let webView = makeWebView()
         webView.allowsBackForwardNavigationGestures = allowsBackForwardNavigationGestures
         webViews.append(webView)
-        // [EN] The browser hears the failures of the page; the pull to refresh of the page is CYLSearch's.
-        // [CN] 浏览器接收页面的加载失败；页面的下拉刷新由 CYLSearch 提供。
-        webView.navigationDelegate = self
+        // [EN] The browser hears the failures of the page through the web view's failure handler, so the app's own
+        //      navigation delegate (set in `makeWebView`) keeps its calls; the pull to refresh is CYLSearch's.
+        // [CN] 浏览器通过 WebView 的失败回调接收页面加载失败，App 在 `makeWebView` 中设置的 navigation delegate 照常收到回调；
+        //      下拉刷新由 CYLSearch 提供。
+        webView.navigationFailureHandler = { [weak self] web, error in self?.navigationFailed(of: web, error: error) }
         CYLSearchView.setRefreshHandler({ [weak self, weak webView] in
             guard let self, let webView else { return }
             self.refresh(webView)
@@ -357,14 +359,6 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         }
         pageLoadState.refreshStarted()
         reload(webView)
-    }
-
-    public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        navigationFailed(of: webView, error: error)
-    }
-
-    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        navigationFailed(of: webView, error: error)
     }
 
     // [EN] A main frame failure of the page on screen. -999 (cancelled: a new navigation replaced the load) and WebKit's

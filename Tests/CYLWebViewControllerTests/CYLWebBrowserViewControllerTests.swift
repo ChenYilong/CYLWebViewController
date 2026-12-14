@@ -377,6 +377,31 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         wait(for: [failedAgain], timeout: 30)
     }
 
+    func testTheAppsOwnNavigationDelegateStillHearsAFailureOfAPageTheBrowserOpens() throws {
+        final class FailureCatcher: NSObject, WKNavigationDelegate {
+            var failures = 0
+            func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failures += 1 }
+            func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failures += 1 }
+        }
+        let catcher = FailureCatcher()
+        let browser = CYLWebBrowserViewController()
+        browser.makeWebView = {
+            let web = CYLWebView(frame: .zero)
+            web.navigationDelegate = catcher
+            return web
+        }
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadViewIfNeeded()
+        let web = try XCTUnwrap(browser.currentWebView)
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-missing-\(UUID().uuidString).html")
+        _ = web.load(URLRequest(url: missing))
+        let failed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in browser.pageLoadState.showsFailure && catcher.failures > 0 }, object: nil)
+        wait(for: [failed], timeout: 30)
+        XCTAssertTrue(browser.pageLoadState.showsFailure, "the browser sees the failure")
+        XCTAssertGreaterThan(catcher.failures, 0, "and so does the app's own navigation delegate")
+    }
+
     func testRetryWithoutAnAddressDoesNothing() {
         let browser = CYLWebBrowserViewController()
         browser.loadViewIfNeeded()
