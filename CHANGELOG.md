@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Android: `CYLWebBrowser` (`Example-Android/cylwebview`), the twin of iOS `CYLWebBrowserViewController`, on CYLTabBarController's standalone `CYLTabBar`: back, forward, new page and the page list have their own click actions (`CYLTabBarItem.cyl_tapBlock`); `navigationStyle` `TabBar` (default) or `SearchBar`. The tab bar library is pinned by commit (CYLTabBarController pull request 852) until it is merged. iOS: the safe dictionary enumeration test is stable.
+- **[CN]** Android：新增 `CYLWebBrowser`（`Example-Android/cylwebview`），对应 iOS 的 `CYLWebBrowserViewController`，使用 CYLTabBarController 单独的 `CYLTabBar`：后退、前进、新建页面、页面列表各有点击动作（`CYLTabBarItem.cyl_tapBlock`）；`navigationStyle` 为 `TabBar`（默认）或 `SearchBar`。TabBar 库在 CYLTabBarController 的 PR 852 合并前按提交固定。iOS：安全字典枚举测试已稳定。
 - **[EN]** iOS: `CYLWebBrowserViewController`, a browser screen after Chrome, with two navigation styles
   (`CYLWebNavigationStyle`): `tabBar` (CYLTabBarController's flat tab bar: back, forward, `+` for a new page, an optional
   page count, the app's own items) and `searchBar` (back and forward on CYLSearch's address field, hidden while typing). In a navigation controller the address field is in the navigation
