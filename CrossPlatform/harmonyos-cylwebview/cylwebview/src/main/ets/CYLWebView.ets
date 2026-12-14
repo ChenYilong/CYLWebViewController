@@ -1,16 +1,19 @@
 import { webview } from '@kit.ArkWeb';
 import { CYLJSBridgeConfig, CYLJSBridgeEngine } from './CYLJSBridgeEngine';
+import { cylIsTopPageAddress, cylSourceKey } from './CYLWebViewAddress';
 
 /**
  * [EN] A Web component with its JSBridge engine (iOS: `CYLWebView`). Register modules in `onEngineCreated`; it runs
  *      before the page loads. `src` is loaded when the controller is attached, and again whenever the parent gives
- *      another value. A `window.prompt` of the page that is not a sync call of the bridge gets false from `onPrompt`
+ *      another value (the same string, or a resource for the same file, is not another value: `cylSourceKey`; to load
+ *      the same page again call `controller.refresh()`). A `window.prompt` of the page that is not a sync call of the bridge gets false from `onPrompt`
  *      (the SDK: "considered as a cancellation"; on the emulator the page got null);
  *      for your own prompt dialog use a `Web` component and wire the engine yourself (see `CYLJSBridgeEngine`).
  *      The `on…` members report the load of the page; all are optional. `CYLWebViewContainer` adds the address field,
  *      the error page and pull to refresh around this component.
  * [CN] 自带 JSBridge 引擎的 Web 组件（iOS：`CYLWebView`）。在 `onEngineCreated` 中注册模块，它在页面加载之前执行。
- *      `src` 在 controller 绑定时加载，父组件传入新值时再次加载。页面中不属于桥同步调用的 `window.prompt`
+ *      `src` 在 controller 绑定时加载，父组件传入新值时再次加载（相同的字符串、或指向同一文件的资源不算新值：`cylSourceKey`；
+ *      需要重新加载同一页面时调用 `controller.refresh()`）。页面中不属于桥同步调用的 `window.prompt`
  *      在 `onPrompt` 中得到 false（SDK 的说明为“视为取消”，模拟器上页面得到 null）；需要自己的 prompt 弹窗时，请使用 `Web` 组件并自行接线引擎（见 `CYLJSBridgeEngine`）。
  *      各 `on…` 成员报告页面的加载过程，均为可选。`CYLWebViewContainer` 在本组件外加上地址栏、错误页与下拉刷新。
  */
@@ -28,7 +31,9 @@ export struct CYLWebView {
   onPageEnd: (url: string) => void = (url: string): void => {};
   /**
    * [EN] The address of the page changed (`Web.onRefreshAccessedHistory`: a navigation was committed); `isReload` is true for a reload.
+   *      The top page only: a navigation committed by a frame inside the page is not reported (`cylIsTopPageAddress`).
    * [CN] 页面地址发生变化（`Web.onRefreshAccessedHistory`：导航已提交）；刷新时 `isReload` 为 true。
+   *      仅限顶层页面：页面内 frame 提交的导航不报告（`cylIsTopPageAddress`）。
    */
   onAddressChange: (url: string, isReload: boolean) => void = (url: string, isReload: boolean): void => {};
   /**
@@ -45,12 +50,33 @@ export struct CYLWebView {
   private engine?: CYLJSBridgeEngine;
   private scripts: Array<ScriptItem> = [];
   private attached: boolean = false;
+  // [EN] `cylSourceKey` of the `src` that was loaded last. [CN] 最近一次加载的 `src` 的 `cylSourceKey`。
+  private loadedSourceKey: string | undefined = undefined;
 
   // [EN] Before the controller is attached there is nothing to load into; onControllerAttached loads the newest value.
-  // [CN] controller 绑定之前无处可加载；onControllerAttached 会加载最新的值。
+  //      A parent that builds again gives a new resource object for the same file (seen on the emulator: a colour mode
+  //      change loaded the bundled page again); that is not a new value.
+  // [CN] controller 绑定之前无处可加载；onControllerAttached 会加载最新的值。父组件重新 build 时会为同一文件传入新的资源对象
+  //      （模拟器上确认：深浅色切换会重新加载内置页面）；这不算新值。
   onSrcChanged(): void {
-    if (this.attached) {
-      this.controller.loadUrl(this.src);
+    if (this.attached && cylSourceKey(this.src) !== this.loadedSourceKey) {
+      this.loadSource();
+    }
+  }
+
+  private loadSource(): void {
+    this.loadedSourceKey = cylSourceKey(this.src);
+    this.controller.loadUrl(this.src);
+  }
+
+  // [EN] The address of the top page, or undefined when the controller cannot be asked (`getUrl` throws while no Web
+  //      component is attached).
+  // [CN] 顶层页面的地址；无法询问 controller 时为 undefined（未绑定 Web 组件时 `getUrl` 会抛出异常）。
+  private topPageAddress(): string | undefined {
+    try {
+      return this.controller.getUrl();
+    } catch (error) {
+      return undefined;
     }
   }
 
@@ -73,7 +99,7 @@ export struct CYLWebView {
       .onControllerAttached(() => {
         this.engine?.onControllerAttached();
         this.attached = true;
-        this.controller.loadUrl(this.src);
+        this.loadSource();
       })
       .onPageBegin((event: OnPageBeginEvent) => {
         this.engine?.onPageBegin();
@@ -83,7 +109,11 @@ export struct CYLWebView {
         this.onPageEnd(event.url);
       })
       .onRefreshAccessedHistory((event: OnRefreshAccessedHistoryEvent) => {
-        this.onAddressChange(event.url, event.isRefreshed);
+        // [EN] ArkWeb calls this for a frame's navigation too, with the frame's URL: that is not the page's address.
+        // [CN] frame 的导航也会触发该回调，且带的是 frame 的 URL：那不是页面的地址。
+        if (cylIsTopPageAddress(event.url, this.topPageAddress())) {
+          this.onAddressChange(event.url, event.isRefreshed);
+        }
       })
       .onErrorReceive((event: OnErrorReceiveEvent) => {
         if (event.request.isMainFrame()) {

@@ -14,12 +14,13 @@ import {
   CYLSearchBarView,
   CYLSearchBarViewDelegate,
   CYLSearchRefreshComponent,
+  CYLSearchURLCompletion,
   CYLSearchView,
   LifecycleRegistry
 } from 'cyl-search-view-controller';
 import { CYLJSBridgeConfig, CYLJSBridgeEngine } from './CYLJSBridgeEngine';
 import { CYLWebView } from './CYLWebView';
-import { cylAddressForInput } from './CYLWebViewAddress';
+import { cylHistoryStepAllowed } from './CYLWebViewAddress';
 import { CYLWebViewPage, CYLWebViewPageCleanups, CYLWebViewPageLifecycle } from './CYLWebViewPageLifecycle';
 
 // [EN] The teardown blocks of a page are those of CYLDeallocBlockExecutor's registry for it (`LifecycleRegistry`,
@@ -57,18 +58,23 @@ export function cylWebViewPageLifecycle(): CYLWebViewPageLifecycle {
 
 /**
  * [EN] The default address field of `CYLWebViewContainer` (Android: `CYLWebViewActivity.createAddressBar()`):
- *      CYLSearchViewController's `CYLSearchBarView` with the navigation preset, the URL keyboard (`InputType.URL`), Go as
- *      the enter key and Cancel while editing. Change the bar it returns, or give the container a bar of your own.
+ *      CYLSearchViewController's `CYLSearchBarView` with the navigation preset and the library's URL field preset
+ *      (`applyURLFieldInput()`: the URL keyboard, Go as the enter key, the whole text selected on focus, Cancel while
+ *      editing), and the library's back and forward buttons (`showsBackForwardButtons`: back before the field, forward
+ *      after it, in the library's default look), which the container enables from the history of the web view.
+ *      Change the bar it returns (`backForwardButtonStyle`, or `showsBackForwardButtons = false`), or give the container
+ *      a bar of your own.
  * [CN] `CYLWebViewContainer` 的默认地址栏（Android：`CYLWebViewActivity.createAddressBar()`）：CYLSearchViewController 的
- *      `CYLSearchBarView`，导航栏预设、URL 键盘（`InputType.URL`）、回车键为“前往”、编辑时显示取消。可修改返回的搜索栏，
- *      或给容器传入自己的搜索栏。
+ *      `CYLSearchBarView`，导航栏预设加上库的 URL 输入框预设（`applyURLFieldInput()`：URL 键盘、回车键为“前往”、
+ *      获得焦点时全选、编辑时显示取消），以及库的后退与前进按钮（`showsBackForwardButtons`：后退在输入框之前、前进在其之后，
+ *      使用库的默认外观），由容器根据 web view 的历史启用。可修改返回的搜索栏（`backForwardButtonStyle`，或
+ *      `showsBackForwardButtons = false`），或给容器传入自己的搜索栏。
  */
 export function cylWebViewAddressBar(): CYLSearchBarView {
   const bar = new CYLSearchBarView();
   bar.applyPreset(CYLSearchBarPreset.navigationField);
-  bar.keyboardType = InputType.URL;
-  bar.returnKeyType = EnterKeyType.Go;
-  bar.showsCancelButtonWhenEditing = true;
+  bar.applyURLFieldInput();
+  bar.showsBackForwardButtons = true;
   return bar;
 }
 
@@ -76,7 +82,10 @@ export function cylWebViewAddressBar(): CYLSearchBarView {
  * [EN] A container that shows one URL in a `CYLWebView` (the counterpart of Android's `CYLWebViewActivity`), with the
  *      parts of docs/instructions/lifecycle.md that CYLSearchViewController's HarmonyOS library (`cyl-search-view-controller`,
  *      the only dependency of this library) exposes, each through its public API only:
- *      - the address field: `CYLSearchBarView`, drawn by `CYLSearchBarComponent` above the page (`addressBar`);
+ *      - the address field: `CYLSearchBarView`, drawn by `CYLSearchBarComponent` above the page (`addressBar`); while a
+ *        page loads its search button is the stop button (`isLoading`, `searchBarViewStopButtonClicked`); its back and
+ *        forward buttons (`showsBackForwardButtons`) are enabled from the history of the web view (`canGoBack`,
+ *        `canGoForward` from `accessBackward()` / `accessForward()`) and call `backward()` / `forward()`;
  *      - a failed load of the main frame: CYLTableViewPlaceHolder's `PageLoadFailed` scenario
  *        (`CYLPlaceholderScenarioCatalog.componentsForPageLoadFailed`: its icon and localized title, the address and the
  *        error text as the detail, and its Retry button), drawn by `CYLPlaceholderStackView` over the page;
@@ -86,10 +95,13 @@ export function cylWebViewAddressBar(): CYLSearchBarView {
  *        `CYLPlaceholderHUDProgressStyle.TopBar`: a thin bar at the top edge of the page area, drawn by a
  *        `CYLPlaceholderHUDTopBarView` in this container's own Stack, above the Web component; not during a pull;
  *      - the lifecycle of the page: `pageLifecycle`, kept with CYLDeallocBlockExecutor (`LifecycleRegistry`).
- *      `CYLWebView` stays usable alone. Back is the page's: call `controller.accessBackward()` / `backward()` in `onBackPress`.
+ *      `CYLWebView` stays usable alone. The Back key is the page's: call `controller.accessBackward()` / `backward()` in `onBackPress`.
  * [CN] 用 `CYLWebView` 展示一个 URL 的容器（对应 Android 的 `CYLWebViewActivity`），包含 docs/instructions/lifecycle.md 中
  *      CYLSearchViewController 鸿蒙库（`cyl-search-view-controller`，本库唯一的依赖）已公开的各部分，且只使用其公开 API：
- *      - 地址栏：`CYLSearchBarView`，由 `CYLSearchBarComponent` 绘制在页面上方（`addressBar`）；
+ *      - 地址栏：`CYLSearchBarView`，由 `CYLSearchBarComponent` 绘制在页面上方（`addressBar`）；页面加载期间其搜索按钮为
+ *        停止按钮（`isLoading`、`searchBarViewStopButtonClicked`）；其后退与前进按钮（`showsBackForwardButtons`）根据
+ *        web view 的历史启用（`canGoBack`、`canGoForward` 取自 `accessBackward()` / `accessForward()`），点击时调用
+ *        `backward()` / `forward()`；
  *      - 主 frame 加载失败：CYLTableViewPlaceHolder 的 `PageLoadFailed` 场景
  *        （`CYLPlaceholderScenarioCatalog.componentsForPageLoadFailed`：其图标与本地化标题，地址与错误文字作为说明，以及
  *        “重试”按钮），由 `CYLPlaceholderStackView` 绘制并盖住网页；
@@ -99,7 +111,7 @@ export function cylWebViewAddressBar(): CYLSearchBarView {
  *        `CYLPlaceholderHUDProgressStyle.TopBar`：网页区域顶边的细进度条，由本容器自己的 Stack 中、位于 Web 组件之上的
  *        `CYLPlaceholderHUDTopBarView` 绘制；下拉刷新期间不显示；
  *      - 页面生命周期：`pageLifecycle`，由 CYLDeallocBlockExecutor（`LifecycleRegistry`）管理。
- *      `CYLWebView` 仍可单独使用。返回键由页面处理：在 `onBackPress` 中调用 `controller.accessBackward()` / `backward()`。
+ *      `CYLWebView` 仍可单独使用。系统返回键由页面处理：在 `onBackPress` 中调用 `controller.accessBackward()` / `backward()`。
  */
 @Component
 export struct CYLWebViewContainer {
@@ -118,10 +130,14 @@ export struct CYLWebViewContainer {
   addressBar: CYLSearchBarView | null = cylWebViewAddressBar();
 
   /**
-   * [EN] Turns what the user typed into the address to load. The default is `cylAddressForInput` (scheme completion).
-   * [CN] 把用户输入的文本变为要加载的地址。默认是 `cylAddressForInput`（补全协议）。
+   * [EN] Turns what the user typed into the address to load. The default is CYLSearchViewController's scheme completion
+   *      (`CYLSearchURLCompletion.completedURL`, as on Android): a text without a scheme gets http for `localhost` and
+   *      IP literals, https otherwise. It is the rule a `CYLSearchView` records a URL field's history with.
+   * [CN] 把用户输入的文本变为要加载的地址。默认使用 CYLSearchViewController 的协议补全
+   *      （`CYLSearchURLCompletion.completedURL`，与 Android 相同）：没有协议的文本，`localhost` 与 IP 字面量补 http，
+   *      其余补 https。`CYLSearchView` 记录 URL 输入框的历史时用的也是这条规则。
    */
-  addressForInput: (text: string) => string = cylAddressForInput;
+  addressForInput: (text: string) => string = (text: string): string => CYLSearchURLCompletion.completedURL(text);
 
   /** [EN] A page starts to load (a reload too). [CN] 页面开始加载（刷新也是）。 */
   onPageBegin: (url: string) => void = (url: string): void => {};
@@ -174,17 +190,25 @@ export struct CYLWebViewContainer {
       searchBarViewSearchButtonClicked: (bar: CYLSearchBarView): void => {
         this.loadTypedAddress(bar);
       },
-      // [EN] Focus selects the whole text. The bar has no property for it; `textField` is its public controller
-      //      (docs/Lifecycle.md, gaps). Later, not now: the tap that gave the focus then puts the caret under the finger,
-      //      which drops a selection made at once (seen on the emulator).
-      // [CN] 获得焦点时全选。搜索栏没有对应属性；`textField` 是它公开的 controller（见 docs/Lifecycle.md 的缺口）。
-      //      需稍后执行：带来焦点的那次点击随后会把光标放到手指位置，立即设置的选区会被取消（模拟器上确认）。
-      searchBarViewDidBeginEditing: (bar: CYLSearchBarView): void => {
-        setTimeout((): void => {
-          if (bar.isEditing) {
-            bar.textField.setTextSelection(0, bar.text.length);
-          }
-        }, 100);
+      // [EN] The stop button the field shows while a page loads (`isLoading`): stops the load and puts the address of
+      //      the page that is still shown back.
+      // [CN] 页面加载期间地址栏显示的停止按钮（`isLoading`）：停止加载，并把地址栏恢复为仍在显示的页面的地址。
+      searchBarViewStopButtonClicked: (bar: CYLSearchBarView): void => {
+        this.stopLoad();
+      },
+      // [EN] The back and forward buttons of the field (`showsBackForwardButtons`) go through the history of the web
+      //      view. The library does not call these while `canGoBack` / `canGoForward` is false.
+      // [CN] 地址栏的后退与前进按钮（`showsBackForwardButtons`）在 web view 的历史中后退与前进。`canGoBack` /
+      //      `canGoForward` 为 false 时库不会调用它们。
+      searchBarViewBackButtonClicked: (bar: CYLSearchBarView): void => {
+        if (cylHistoryStepAllowed((): boolean => this.controller.accessBackward())) {
+          this.controller.backward();
+        }
+      },
+      searchBarViewForwardButtonClicked: (bar: CYLSearchBarView): void => {
+        if (cylHistoryStepAllowed((): boolean => this.controller.accessForward())) {
+          this.controller.forward();
+        }
       },
       // [EN] Cancel, or leaving the field in any other way, puts the address of the current page back.
       // [CN] 点击取消或以其他方式离开输入框时，恢复当前页面的地址。
@@ -200,6 +224,9 @@ export struct CYLWebViewContainer {
     }
     this.updateRefreshHandler();
     this.progressHUD.progressStyle = CYLPlaceholderHUDProgressStyle.TopBar;
+    // [EN] Nothing is loaded yet: both buttons start disabled (the library's default for both is true).
+    // [CN] 此时尚未加载任何页面：两个按钮初始为不可用（库中二者的默认值均为 true）。
+    this.updateBackForwardButtons();
   }
 
   aboutToDisappear(): void {
@@ -211,6 +238,44 @@ export struct CYLWebViewContainer {
   /** [EN] Loads again what failed (the Retry button of the error page). [CN] 重新加载失败的地址（错误页的“重试”按钮）。 */
   retryLoad(): void {
     this.controller.refresh();
+  }
+
+  // [EN] The loading state of the address field (CYLSearchViewController's `isLoading`): its search button is a stop button.
+  // [CN] 地址栏的加载状态（CYLSearchViewController 的 `isLoading`）：其搜索按钮变为停止按钮。
+  private setLoading(loading: boolean): void {
+    if (this.addressBar !== null && this.addressBar.isLoading !== loading) {
+      this.addressBar.isLoading = loading;
+    }
+  }
+
+  // [EN] Enables the back and forward buttons of the field from the history of the web view (Android:
+  //      `updateBackForwardButtons`); both are disabled while the controller cannot be asked.
+  // [CN] 根据 web view 的历史启用地址栏的后退与前进按钮（Android：`updateBackForwardButtons`）；无法询问 controller 时二者均不可用。
+  private updateBackForwardButtons(): void {
+    if (this.addressBar === null) {
+      return;
+    }
+    const canGoBack = cylHistoryStepAllowed((): boolean => this.controller.accessBackward());
+    const canGoForward = cylHistoryStepAllowed((): boolean => this.controller.accessForward());
+    if (this.addressBar.canGoBack !== canGoBack) {
+      this.addressBar.canGoBack = canGoBack;
+    }
+    if (this.addressBar.canGoForward !== canGoForward) {
+      this.addressBar.canGoForward = canGoForward;
+    }
+  }
+
+  private stopLoad(): void {
+    this.controller.stop();
+    this.setLoading(false);
+    this.updateBackForwardButtons();
+    this.progressHUD.dismiss();
+    this.endRefreshing();
+    try {
+      this.showAddress(this.controller.getUrl());
+    } catch (error) {
+      // [EN] The controller is not attached: the field keeps its text. [CN] controller 尚未绑定：地址栏保持原有文本。
+    }
   }
 
   private loadTypedAddress(bar: CYLSearchBarView): void {
@@ -242,8 +307,12 @@ export struct CYLWebViewContainer {
   private showProgress(progress: number): void {
     if (progress >= 100) {
       this.progressHUD.dismiss();
-    } else if (!this.failedLoadEnding && !CYLSearchView.isRefreshingIn(this.scroller)) {
-      this.progressHUD.showProgress(progress / 100);
+      this.setLoading(false);
+    } else if (!this.failedLoadEnding) {
+      this.setLoading(true);
+      if (!CYLSearchView.isRefreshingIn(this.scroller)) {
+        this.progressHUD.showProgress(progress / 100);
+      }
     }
   }
 
@@ -294,12 +363,14 @@ export struct CYLWebViewContainer {
     this.updateRefreshHandler();
     // [EN] The field shows the address that loads; a load that fails may never be committed. [CN] 地址栏显示正在加载的地址；加载失败时导航可能不会提交。
     this.showAddress(url);
+    this.updateBackForwardButtons();
     this.onPageBegin(url);
   }
 
   private pageFailed(url: string, description: string): void {
     this.failedBeforeBegin = url;
     this.failedLoadEnding = true;
+    this.setLoading(false);
     this.progressHUD.dismiss();
     this.endRefreshing();
     const actions: Map<CYLPlaceholderAction, CYLPlaceholderActionHandler> = new Map();
@@ -308,6 +379,7 @@ export struct CYLWebViewContainer {
     });
     this.failure = CYLPlaceholderStackViewModel.initWithComponents(
       CYLPlaceholderScenarioCatalog.componentsForPageLoadFailed(url + '\n' + description), actions);
+    this.updateBackForwardButtons();
     this.onPageLoadFailed(url, description);
   }
 
@@ -335,12 +407,15 @@ export struct CYLWebViewContainer {
               onPageEnd: (url: string): void => {
                 this.failedBeforeBegin = undefined;
                 this.failedLoadEnding = false;
+                this.setLoading(false);
                 this.progressHUD.dismiss();
                 this.endRefreshing();
+                this.updateBackForwardButtons();
                 this.onPageEnd(url);
               },
               onAddressChange: (url: string, isReload: boolean): void => {
                 this.showAddress(url);
+                this.updateBackForwardButtons();
                 this.onAddressChange(url);
               },
               onPageLoadFailed: (url: string, description: string): void => {

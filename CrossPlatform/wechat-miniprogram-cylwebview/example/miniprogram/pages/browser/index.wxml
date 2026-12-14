@@ -1,0 +1,5 @@
+<!-- [EN] The address field is the core's (CYLSearch's cyl-search-bar), as a first-level field: a tap opens the second-level address page (pages/address).
+     [CN] 地址栏来自核心（CYLSearch 的 cyl-search-bar），作为一级输入框：点击打开二级地址页面（pages/address）。 -->
+<view>
+  <cyl-web-address-bar address="{{address}}" placeholder="Enter an address" editable="{{false}}" bind:fieldtap="onFieldTap" bind:go="onGo" />
+</view>

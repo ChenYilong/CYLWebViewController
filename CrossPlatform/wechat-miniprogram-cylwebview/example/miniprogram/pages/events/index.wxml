@@ -1,0 +1,5 @@
+<!-- [EN] The events the cyl-web-view reported, as one CollectionViewClassifyMenu tag list; the padding keeps it clear of the tab bar (layout only).
+     [CN] cyl-web-view 报告的事件，显示为一个 CollectionViewClassifyMenu 标签列表；底部留白使其不被 TabBar 遮挡（仅布局）。 -->
+<view style="padding-bottom: calc(120px + env(safe-area-inset-bottom))">
+  <cyl-tag-list wx:if="{{eventList}}" configuration="{{eventList}}" bind:clearbuttontap="onClearEvents" />
+</view>

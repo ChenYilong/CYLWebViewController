@@ -3,6 +3,7 @@ package com.cyl.webview.example
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -145,6 +146,10 @@ private class CYLCheckResultDrawable(private val passed: Boolean, private val si
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
+/** [EN] Whether the system is in dark mode. [CN] 系统是否处于深色模式。 */
+internal fun cylExampleIsDark(context: Context): Boolean =
+    context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
 /**
  * [EN] A tag list with the look every list of the example has: CollectionViewClassifyMenu's default style with its
  *      default Liquid Glass (tags and section board), nothing else changed, so what the library shows by default is what
@@ -168,49 +173,45 @@ internal fun cylExampleTagList(context: Context): CYLTagListView = CYLTagListVie
 /**
  * [EN] The second-level page of the Browser tab (rule 4): CYLSearchViewController's own search page ([CYLSearchView]),
  *      opened over the whole screen. Its field is the URL field (`applyURLFieldInput()`); its history is the library's
- *      suggestion cache (a database, kept between launches), which records every submitted text. While the field is empty
- *      the page shows this example's `launchView`: one tag list (rules 16 and 18) with the sections Recent (the cache,
- *      newest first, with the list's clear button) and Popular (the shared file). A tap on a tag submits it through the
- *      page, so it is recorded like a typed address; Go submits what was typed; Cancel and Back close the page and load
- *      nothing. While the person types, the library lists the matching recent and popular addresses itself.
- *      Limits of the library, not worked around: the launch view is hidden while the field has text, so the page opens
- *      with an empty field, not with the current address selected; the cache records the text as typed, before the
- *      scheme is completed.
+ *      suggestion cache (a database, kept between launches), which records every submitted text as the completed
+ *      address. The page is the library's built-in launch view with two sections (`showsHistoryAndSuggestionsLaunchView`):
+ *      Recent (the cache, newest first, with the list's clear button) and Popular (the shared file), one tag list with
+ *      the library's default look (rules 16 and 18: nothing of the look is set here). It opens with the current address
+ *      in the field, selected, over the two sections (`showsLaunchViewUntilTextChanges`). A tap on a tag submits it
+ *      through the page, so it is recorded like a typed address; Go submits what was typed; Cancel and Back close the
+ *      page and load nothing. While the person types, the library lists the matching recent and popular addresses itself.
  * [CN] Browser 页的二级页面（规则 4）：CYLSearchViewController 自带的搜索页（[CYLSearchView]），覆盖整个屏幕打开。
- *      其输入框为 URL 输入框（`applyURLFieldInput()`）；历史记录使用库的建议缓存（数据库，重启后仍在），每次提交的文本都会被记录。
- *      输入框为空时，页面显示本示例的 `launchView`：一个标签列表（规则 16 与 18），含 Recent（缓存，最新在前，带列表自带的清除按钮）
- *      与 Popular（共用文件）两个分组。点击标签会通过该页面提交，因此与输入的地址一样被记录；“前往”提交输入的内容；
- *      取消与返回键关闭页面且不加载任何内容。输入过程中，匹配的最近与热门地址由库自行列出。
- *      库的限制（未在示例中绕过）：输入框有文字时 launch view 会隐藏，因此页面打开时输入框为空，而不是选中当前地址；
- *      缓存记录的是输入的原文，即补全协议之前的文本。
+ *      其输入框为 URL 输入框（`applyURLFieldInput()`）；历史记录使用库的建议缓存（数据库，重启后仍在），每次提交的文本都以补全后的地址记录。
+ *      页面内容是库自带的两分组 launch view（`showsHistoryAndSuggestionsLaunchView`）：Recent（缓存，最新在前，带列表自带的清除按钮）
+ *      与 Popular（共用文件），同一个标签列表，外观为库的默认值（规则 16 与 18：这里不设置任何外观）。打开时输入框内是当前地址并被选中，
+ *      两个分组同时显示（`showsLaunchViewUntilTextChanges`）。点击标签会通过该页面提交，因此与输入的地址一样被记录；
+ *      “前往”提交输入的内容；取消与返回键关闭页面且不加载任何内容。输入过程中，匹配的最近与热门地址由库自行列出。
  *
  * @param addressChosen [EN] Gets the submitted text; the page then closes. [CN] 接收提交的文本；随后页面关闭。
  */
-private class CYLExampleAddressPage(private val activity: Activity, private val addressChosen: (String) -> Unit) :
-    CYLSearchViewDelegate, CYLMenuDataSource, CYLMenuDelegate {
-    private val popular = cylExamplePopularAddresses(activity)
-    private var sections: List<Pair<String, List<String>>> = emptyList()
-    private val list = cylExampleTagList(activity).apply {
-        // [EN] The list is the page under the field: it scrolls by itself. [CN] 列表即输入框下方的页面：自行滚动。
-        isScrollEnabled = true
-        menuDataSource = this@CYLExampleAddressPage
-        menuDelegate = this@CYLExampleAddressPage
-    }
+private class CYLExampleAddressPage(private val activity: Activity, private val addressChosen: (String) -> Unit) : CYLSearchViewDelegate {
     private val searchView = CYLSearchView(activity).apply {
         delegate = this@CYLExampleAddressPage
         searchBarView.applyURLFieldInput()
         searchBarView.placeholder = "Enter an address"
         suggestionCacheName = "CYLWebViewExampleAddresses"
-        suggestions = popular
+        suggestions = cylExamplePopularAddresses(activity)
         submitsOnSuggestionSelection = true
-        // [EN] The next visit starts with an empty field, so with the two sections. [CN] 下次进入时输入框为空，因而显示两个分组。
-        clearsQueryOnClose = true
-        launchView = list
-        addHistoryDidChangeListener { reloadSections() }
+        // [EN] The two section titles (text, not look). [CN] 两个分组的标题（文字内容，不是外观）。
+        suggestionCacheTitleLabel.text = "Recent"
+        suggestionsSectionTitle = "Popular"
+        showsHistoryAndSuggestionsLaunchView = true
+        showsLaunchViewUntilTextChanges = true
     }
 
-    fun show() {
-        reloadSections()
+    /**
+     * [EN] Opens the page with `address` in the field. [CN] 打开页面，输入框内为 `address`。
+     *
+     * @param address [EN] The address the Browser tab's field shows. [CN] Browser 页地址栏当前显示的地址。
+     */
+    fun show(address: String?) {
+        // [EN] Before showSearch: a text set from code is not a change, so the two sections stay over it. [CN] 须在 showSearch 之前：代码设置的文本不算改动，两个分组仍显示。
+        searchView.setQuery(address, false)
         searchView.showSearch(activity)
     }
 
@@ -220,39 +221,11 @@ private class CYLExampleAddressPage(private val activity: Activity, private val 
         (searchView.parent as? ViewGroup)?.removeView(searchView)
     }
 
-    private fun reloadSections() {
-        val recent = searchView.suggestionCache?.cachedQueries().orEmpty()
-        sections = listOf("Recent" to recent, "Popular" to popular).filter { it.second.isNotEmpty() }
-        list.reloadMenuData()
-    }
-
-    // region CYLSearchViewDelegate
-
-    // [EN] Go, or a tag: the page has recorded the text; false lets it close. [CN] “前往”或点击标签：页面已记录该文本；返回 false 让页面关闭。
+    // [EN] Go, or a tag: the page has recorded the address; false lets it close. [CN] “前往”或点击标签：页面已记录该地址；返回 false 让页面关闭。
     override fun searchViewDidSubmitText(searchView: CYLSearchView, text: String): Boolean {
         addressChosen(text.trim())
         return false
     }
-
-    // endregion
-
-    // region CYLMenuDataSource, CYLMenuDelegate
-
-    override fun numberOfSectionsInMenu() = sections.size
-    override fun menuNumberOfItemsInSection(section: Int) = sections[section].second.size
-    override fun menuTitleForSection(section: Int): String = sections[section].first
-    override fun menuTitleForItemAtIndexPath(indexPath: CYLIndexPath): String = sections[indexPath.section].second[indexPath.item]
-    override fun menuShowsClearButtonForSection(section: Int) = sections[section].first == "Recent"
-
-    override fun menuDidSelectItemAtIndexPath(menu: Any, indexPath: CYLIndexPath) =
-        searchView.setQuery(sections[indexPath.section].second[indexPath.item], true)
-
-    override fun menuDidTapClearButtonInSection(menu: Any, section: Int) {
-        searchView.clearSuggestionCache()
-        reloadSections()
-    }
-
-    // endregion
 }
 
 /**
@@ -286,7 +259,7 @@ class CYLExampleBrowserFragment : CYLWebViewFragment() {
                 searchBarView.text = text
                 searchBarViewSearchButtonClicked(searchBarView)
             }.also { addressPage = it }
-            page.show()
+            page.show(searchBarView.text)
         }
 
         override fun createBridgeConfig(): CYLJSBridgeConfig =
@@ -364,7 +337,7 @@ class CYLExampleDemosFragment : Fragment() {
  */
 class CYLExampleDemoActivity : CYLWebViewActivity() {
     override fun onWebViewCreated(webView: CYLWebView) {
-        WindowCompat.getInsetsController(window, webView).isAppearanceLightStatusBars = true
+        WindowCompat.getInsetsController(window, webView).isAppearanceLightStatusBars = !cylExampleIsDark(this)
         webView.engine.moduleRegister.registerModule(DemoModule(webView.engine))
     }
 }
@@ -443,9 +416,9 @@ class CYLExampleSelfCheckFragment : CYLWebViewFragment() {
         override fun createAddressBar(): CYLSearchBarView? = null
 
         override fun onWebViewCreated(webView: CYLWebView) {
-            // [EN] The check list goes below the page. It takes no space until there are tags.
-            // [CN] 检查列表放在网页下方；在有标签之前不占空间。
-            checkList = cylExampleTagList(context).apply { visibility = View.GONE }
+            // [EN] The check list goes below the page. With no title and no tags the library draws nothing.
+            // [CN] 检查列表放在网页下方；没有标题也没有标签时，库不绘制任何内容。
+            checkList = cylExampleTagList(context)
             contentView.addView(checkList, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             webView.engine.moduleRegister.registerModule(DemoModule(webView.engine) { report -> webView.post { showReport(report) } })
             webView.loadUrl(CYL_EXAMPLE_PAGE)
@@ -456,7 +429,6 @@ class CYLExampleSelfCheckFragment : CYLWebViewFragment() {
             // [EN] The check list belongs to one page. [CN] 检查列表只属于当前页面。
             checkList.title = null
             checkList.replaceTags(emptyList())
-            checkList.visibility = View.GONE
         }
 
         // [EN] Rule 14: one tag per check; its state is the icon and the subtitle (shown on a long press). Values that are not
@@ -474,7 +446,6 @@ class CYLExampleSelfCheckFragment : CYLWebViewFragment() {
                     image = CYLCheckResultDrawable(passed, iconSize).cyl_imageWithRenderingModeAlwaysOriginal()
                 }
             })
-            checkList.visibility = View.VISIBLE
         }
     }
 }

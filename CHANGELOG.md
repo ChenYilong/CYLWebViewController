@@ -7,15 +7,33 @@
   page count, the app's own items) and `searchBar` (back and forward on CYLSearch's address field, hidden while typing). In a navigation controller the address field is in the navigation
   bar. Suggestions while
   typing are CollectionViewClassifyMenu Liquid Glass tags. The core now depends on CYLTabBarController (`traits: []`) and
-  on CYLSearch (pinned by commit: `96e8b245`, the merge commit of its pull request 64). **Breaking for older toolchains:** `Package.swift` moves from tools 5.9 to 6.1
+  on CYLSearch (0.1.5 up to, not including, 0.2.0). **Breaking for older toolchains:** `Package.swift` moves from tools 5.9 to 6.1
   (Xcode 16.3 or later) for `traits`; the sources stay in Swift 5 mode. The demo web pages draw their links and buttons
   with CollectionViewClassifyMenu's `<cyl-tag-list>` (copied at `c55592da`).
 - **[CN]** iOS：新增 `CYLWebBrowserViewController`，参考 Chrome 的浏览器页面，两种导航样式（`CYLWebNavigationStyle`）：`tabBar`
   （CYLTabBarController 扁平 TabBar：后退、前进、`+` 新增页面、可选的页面计数、App 自定义项）与 `searchBar`（后退、前进位于
   CYLSearch 地址栏上，输入时隐藏）。在导航控制器中地址栏位于导航栏。输入时备选地址为 CollectionViewClassifyMenu 液态玻璃标签。核心库新增依赖 CYLTabBarController
-  （`traits: []`）与 CYLSearch（按提交固定：`96e8b245`，即其 pull request 64 的合并提交）。**旧工具链不兼容：** `Package.swift` 的 tools 版本从 5.9 升到 6.1（Xcode 16.3
+  （`traits: []`）与 CYLSearch（0.1.5 起，低于 0.2.0）。**旧工具链不兼容：** `Package.swift` 的 tools 版本从 5.9 升到 6.1（Xcode 16.3
   或更高版本），以使用 `traits`；源码仍为 Swift 5 模式。示例网页的链接与按钮改用 CollectionViewClassifyMenu 的 `<cyl-tag-list>`
   （复制自 `c55592da`）。
+
+- **[EN]** iOS: `CYLWebBrowserViewController()` (also `new` from Objective-C) is the tab bar style: the navigation bar is
+  too narrow for more buttons, so back and forward are in the navigation bar only with `.searchBar`. Edge swipes go back
+  and forward on every page by default (`allowsBackForwardNavigationGestures`); while the page can go back, the
+  navigation controller's swipe to pop is paused.
+- **[CN]** iOS：`CYLWebBrowserViewController()`（Objective-C 中为 `new`）即 TabBar 样式：导航栏空间太窄，只有 `.searchBar`
+  才在导航栏放后退、前进。默认开启边缘滑动后退、前进（`allowsBackForwardNavigationGestures`）；网页可后退时暂停导航控制器的滑动返回。
+
+- **[EN]** iOS: in the `.searchBar` style the navigation bar's back button shows a cross (it leaves the browser) and hides
+  while typing, so the field's chevron is the only one.
+- **[CN]** iOS：`.searchBar` 样式中导航栏返回按钮显示 ✕（离开浏览器），输入时隐藏，只保留地址框的后退箭头。
+
+- **[EN]** iOS: the browser's address field no longer capitalizes or autocorrects what is typed.
+- **[CN]** iOS：浏览器地址栏不再把首字母大写，也不自动纠错。
+
+- **[EN]** iOS example: a search history item on the tab bar (every submitted search and address, kept in a local database,
+  shown as CollectionViewClassifyMenu tags; a tap opens a new page).
+- **[CN]** iOS 示例：TabBar 上的搜索记录（提交过的搜索与网址存入本地数据库，以 CollectionViewClassifyMenu 标签展示，点击新建页面打开）。
 
 - **[EN]** Android, Flutter, React Native: the web view pool refills itself. A pooled `CYLWebViewContainer`
   (`usesWebViewPool`, Flutter `useWebViewPool`, React Native `CYLWebViewHost.usesWebViewPool`) that leaves the pool

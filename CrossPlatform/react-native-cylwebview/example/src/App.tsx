@@ -1,96 +1,134 @@
 /**
- * [EN] The React Native example: it loads the demo page every platform shares (Example-Shared/web/index.html, packed into
- *      the app's assets by android/app/build.gradle) and implements the "demo" module the page checks itself against.
- *      echo, sendEvent and report are JavaScript methods; deviceInfo is native (android/.../MainApplication.kt), because
- *      the page calls it with syncCall and only a native method can answer a sync call.
- * [CN] React Native 示例：加载各平台共用的演示页面（Example-Shared/web/index.html，由 android/app/build.gradle 打包进 App 的 assets），
- *      并实现页面自检所用的 "demo" 模块。echo、sendEvent、report 是 JavaScript 方法；deviceInfo 是原生方法
- *      （android/.../MainApplication.kt），因为页面用 syncCall 调用它，而只有原生方法才能应答同步调用。
- *      The address field above the page is the native one of the core's container (CYLSearch's CYLSearchBarView), so there
- *      is no JavaScript text field. The self-check results are a CollectionViewClassifyMenu tag list below the page
- *      (src/checkList.ts; docs/instructions/examples.md, rule 14).
- * [CN] 网页上方的地址栏是核心容器的原生地址栏（CYLSearch 的 CYLSearchBarView），因此没有 JavaScript 输入框。自检结果以
- *      CollectionViewClassifyMenu 标签列表显示在网页下方（src/checkList.ts；docs/instructions/examples.md 规则 14）。
+ * [EN] The React Native example (docs/Examples.md; docs/instructions/examples.md, rules 1 to 4): a root tab bar of
+ *      CYLTabBarController (its React Native package) built from Example-Shared/Configurations/cyl_tabbar_configuration.json
+ *      (the tabs Browser, Demos, Events, About and the plus button with its Self-check page). The bar draws only itself:
+ *      the pages are React views, found by the page identifier the bar reports, as CYLTabBarPageRegistry does in the
+ *      Android example. Every page is created at the start and stays (the Android tab bar does the same), so a web view
+ *      keeps its page while another tab is shown. The pages are in src/CYLExamplePages.tsx.
+ *      The nine tab images the shared configuration names (`tab_browser`, …) are those of Example-Shared/images: the build
+ *      copies them into the app's drawables (android/app/build.gradle), where the tab bar finds them by name.
+ * [CN] React Native 示例（docs/Examples.md；docs/instructions/examples.md 规则 1 至 4）：根部是 CYLTabBarController（其 React Native 包）
+ *      的标签栏，由 Example-Shared/Configurations/cyl_tabbar_configuration.json 创建（Browser、Demos、Events、About 四个 Tab，
+ *      以及带 Self-check 页面的 PlusButton）。标签栏只绘制自身：各页面是 React 视图，按标签栏上报的页面标识查找，
+ *      与 Android 示例中的 CYLTabBarPageRegistry 相同。所有页面在启动时创建并一直保留（Android 的标签栏也是如此），
+ *      因此显示其他 Tab 时 WebView 仍保留其页面。各页面在 src/CYLExamplePages.tsx 中。
+ *      共用配置引用的九张 Tab 图片（`tab_browser` 等）来自 Example-Shared/images：构建时复制为 App 的 drawable
+ *      （android/app/build.gradle），标签栏按名称找到它们。
  */
-import { useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { BackHandler, StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CylTagListView } from 'cyl-collection-view-classify-menu-react-native';
-import { CYLJSBridgeModuleRegister, CYLWebView, type CYLWebViewHandle } from 'cyl-web-view-controller-react-native';
-import { cylCheckListConfiguration } from './checkList';
+import { CYLTabBar } from 'cyl-tab-bar-controller-react-native';
+import type { CYLWebViewHandle } from 'cyl-web-view-controller-react-native';
+import {
+  CYLExampleAboutPage,
+  CYLExampleAddressPage,
+  CYLExampleBrowserPage,
+  CYLExampleDemoPage,
+  CYLExampleDemosPage,
+  CYLExampleEventsPage,
+  CYLExampleSelfCheckPage,
+} from './CYLExamplePages';
+import {
+  CYL_EXAMPLE_TAB_BAR_ROUTE,
+  cylExamplePlusButtonPageIdentifier,
+  cylExampleTabPageIdentifiers,
+} from './CYLExampleShared';
 
 /**
- * [EN] `demoPage`: another page than the shared demo page (MainActivity passes the intent extra `cylDemoPage`); the
- *      content height case is `file:///android_asset/web/height.html`, or the same file from a local server.
- * [CN] `demoPage`：改为显示共用演示页面以外的页面（MainActivity 传入 intent extra `cylDemoPage`）；内容高度用例为
- *      `file:///android_asset/web/height.html`，或由本地服务器提供的同一文件。
+ * [EN] `demoPage` (from master): the first page of the Browser tab when it is not the shared demo page (MainActivity
+ *      passes the intent extra `cylDemoPage`, index.js hands it on); the content height case is
+ *      `file:///android_asset/web/height.html`, or the same file from a local server.
+ * [CN] `demoPage`（来自 master）：Browser 页的第一个页面不是共用演示页面时使用（MainActivity 传入 intent extra `cylDemoPage`，
+ *      由 index.js 转交）；内容高度用例为 `file:///android_asset/web/height.html`，或由本地服务器提供的同一文件。
  */
-export default function App({ demoPage }: { demoPage?: string }) {
-  const webView = useRef<CYLWebViewHandle>(null);
-  const [status, setStatus] = useState('waiting for the bridge…');
-  const [report, setReport] = useState<Record<string, unknown> | null>(null);
-  const [checkListHeight, setCheckListHeight] = useState(1);
+export default function App({ demoPage: browserPage }: { demoPage?: string }) {
+  // [EN] The page identifier of the page shown; the first tab at the start. [CN] 当前显示页面的页面标识；启动时为第一个 Tab。
+  const [shown, setShown] = useState(cylExampleTabPageIdentifiers[0] ?? '');
+  const [unreadEvents, setUnreadEvents] = useState(0);
+  // [EN] The pages over the whole screen: a demo of the catalog, the second-level address page. [CN] 覆盖整个屏幕的页面：目录中的示例、二级地址页面。
+  const [demoPage, setDemoPage] = useState<string | null>(null);
+  const [addressPageOpen, setAddressPageOpen] = useState(false);
+  // [EN] The address the Browser tab's field shows, for the second-level page. [CN] Browser 页地址栏当前显示的地址，供二级页面使用。
+  const [address, setAddress] = useState<string | null>(null);
+  const browser = useRef<CYLWebViewHandle>(null);
+  const dark = useColorScheme() === 'dark';
 
-  const moduleRegister = useMemo(() => {
-    const register = new CYLJSBridgeModuleRegister();
-    register.registerModule('demo', {
-      echo: (params, responseCallback) => responseCallback?.(params),
-      sendEvent: (params) => {
-        const name = typeof params?.name === 'string' ? params.name : 'demoEvent';
-        webView.current?.dispatchEvent(name, { from: 'native' });
-      },
-      // [EN] The content height case (Example-Shared/web/height.html): the page's height in CSS px, answered with the
-      //      same data so that the page knows it arrived.
-      // [CN] 内容高度用例（Example-Shared/web/height.html）：页面高度（CSS px），原样应答，让页面知道已送达。
-      contentHeight: (params, responseCallback) => {
-        console.log('CYLWebViewDemo contentHeight ' + params?.height);
-        setStatus('content height ' + params?.height + ' px');
-        responseCallback?.(params);
-      },
-      // [EN] The page's self-check; also in the log (`adb logcat -s ReactNativeJS`). [CN] 页面自检结果；同时写入日志（`adb logcat -s ReactNativeJS`）。
-      report: (params) => {
-        console.log('CYLWebViewDemo report ' + JSON.stringify(params));
-        setStatus('report ' + JSON.stringify(params));
-        setReport(params);
-      },
+  // [EN] Back closes the page over the screen, then leaves the app. [CN] 返回键先关闭覆盖屏幕的页面，然后退出应用。
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (addressPageOpen) {
+        setAddressPageOpen(false);
+        return true;
+      }
+      if (demoPage !== null) {
+        setDemoPage(null);
+        return true;
+      }
+      return false;
     });
-    return register;
-  }, []);
+    return () => subscription.remove();
+  }, [addressPageOpen, demoPage]);
+
+  const openAddressPage = useCallback(() => setAddressPageOpen(true), []);
+
+  // [EN] The pages by page identifier (the shared configuration's CYLTabBarItemPageIdentifier). [CN] 按页面标识（共用配置的 CYLTabBarItemPageIdentifier）索引的页面。
+  const pages: Record<string, ReactNode> = {
+    browser: <CYLExampleBrowserPage webView={browser} page={browserPage} onAddressBarPress={openAddressPage} onAddressChange={setAddress} />,
+    demos: <CYLExampleDemosPage onOpenDemo={setDemoPage} />,
+    events: <CYLExampleEventsPage active={shown === 'events'} onUnreadChange={setUnreadEvents} />,
+    about: <CYLExampleAboutPage onOpenDemo={setDemoPage} />,
+    selfcheck: <CYLExampleSelfCheckPage />,
+  };
+  const overlay = [styles.overlay, dark ? styles.dark : styles.light];
 
   return (
-    <SafeAreaView style={styles.page}>
-      <Text style={styles.status}>{status}</Text>
-      <CYLWebView
-        ref={webView}
-        style={styles.page}
-        url={demoPage ?? 'file:///android_asset/web/index.html'}
-        moduleRegister={moduleRegister}
-        onBridgeReady={() => setStatus('bridge ready')}
-        // [EN] What the native container reports; also in the log. [CN] 原生容器报告的内容；同时写入日志。
-        onAddressChange={(address) => console.log('CYLWebViewDemo address ' + address)}
-        onLoadStateChange={(state) => {
-          if (state.state === 'progress') {
-            return;
-          }
-          console.log('CYLWebViewDemo load ' + state.state + ' ' + state.url + ' ' + (state.description ?? ''));
-          // [EN] A new page: the results of the page before it go away. [CN] 新页面：上一个页面的结果不再显示。
-          if (state.state === 'started') {
-            setReport(null);
-          }
-        }}
-      />
-      {report ? (
-        <CylTagListView
-          style={{ height: checkListHeight }}
-          configuration={cylCheckListConfiguration(report)}
-          onContentHeightChange={setCheckListHeight}
+    <View style={styles.fill}>
+      {/* [EN] Dark status bar icons on the light pages, light ones in dark mode. [CN] 浅色页面使用深色状态栏图标，深色模式使用浅色图标。 */}
+      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
+      <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
+        <View style={styles.fill}>
+          {Object.entries(pages).map(([identifier, page]) => (
+            <View key={identifier} style={identifier === shown ? styles.fill : styles.hidden}>
+              {page}
+            </View>
+          ))}
+        </View>
+        <CYLTabBar
+          style={styles.tabBar}
+          configurationRoute={CYL_EXAMPLE_TAB_BAR_ROUTE}
+          badgeValues={cylExampleTabPageIdentifiers.map((identifier) =>
+            identifier === 'events' && unreadEvents > 0 ? String(unreadEvents) : ''
+          )}
+          // [EN] A tab reports its index; the plus button's own page is index -1. [CN] Tab 上报其下标；PlusButton 自己的页面下标为 -1。
+          onTabSelect={(index) => setShown(index < 0 ? cylExamplePlusButtonPageIdentifier : (cylExampleTabPageIdentifiers[index] ?? shown))}
         />
+      </SafeAreaView>
+      {demoPage !== null ? (
+        <SafeAreaView style={overlay} edges={['top', 'bottom', 'left', 'right']}>
+          <CYLExampleDemoPage page={demoPage} />
+        </SafeAreaView>
       ) : null}
-    </SafeAreaView>
+      {addressPageOpen ? (
+        // [EN] No top edge here: the search page keeps clear of the status bar itself. [CN] 此处不加顶部边距：搜索页自己避开状态栏。
+        <SafeAreaView style={overlay} edges={['bottom', 'left', 'right']}>
+          <CYLExampleAddressPage
+            address={address}
+            onChoose={(text) => browser.current?.loadAddress(text)}
+            onClose={() => setAddressPageOpen(false)}
+          />
+        </SafeAreaView>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1 },
-  status: { padding: 8, fontSize: 12 },
+  fill: { flex: 1 },
+  hidden: { display: 'none' },
+  tabBar: { alignSelf: 'stretch' },
+  // [EN] A page over the whole screen covers what is under it. [CN] 覆盖整个屏幕的页面遮住其下方的内容。
+  overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  light: { backgroundColor: '#FFFFFF' },
+  dark: { backgroundColor: '#000000' },
 });

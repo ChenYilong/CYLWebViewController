@@ -17,9 +17,9 @@ import org.json.JSONObject
 
 /**
  * [EN] The native half of the "demo" module of the shared demo page (Example-Shared/web/index.html): the page calls
- *      deviceInfo with syncCall, which only a native method can answer. The other methods are in src/App.tsx.
+ *      deviceInfo with syncCall, which only a native method can answer. The other methods are in src/CYLExamplePages.tsx.
  * [CN] 共用演示页面（Example-Shared/web/index.html）"demo" 模块的原生部分：页面用 syncCall 调用 deviceInfo，只有原生方法才能应答。
- *      其余方法在 src/App.tsx 中。
+ *      其余方法在 src/CYLExamplePages.tsx 中。
  */
 class DemoNativeModule(private val engine: CYLJSBridgeEngine) : CYLJSBridgeModule {
   override val moduleName = "demo"

@@ -1,15 +1,22 @@
-import 'package:cyl_collection_view_classify_menu/cyl_collection_view_classify_menu.dart';
-import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
+import 'package:cyl_tab_bar_controller/cyl_tab_bar_controller.dart';
+import 'package:cyl_web_view_controller/cyl_web_view_controller.dart' show CYLWebViewPreloader;
+// [EN] Only for the theme CYLSearch's widgets read; newer Flutter versions mark this library as deprecated. [CN] 仅用于 CYLSearch 组件读取的主题；较新的 Flutter 版本将此库标为弃用。
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show Theme, ThemeData;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-/// [EN] Two optional cases, chosen when the app is built (default: the shared demo page, no prerender):
-///      `--dart-define=CYL_DEMO_PAGE=<address>` shows that page instead (the content height case is
+import 'cyl_example_data.dart';
+import 'cyl_example_pages.dart';
+
+/// [EN] Two optional cases, chosen when the app is built (default: the shared demo page, no prerender); both act on the
+///      Browser tab: `--dart-define=CYL_DEMO_PAGE=<address>` makes that page its first page (the content height case is
 ///      `file:///android_asset/web/height.html`, or the same file from a local server), and
 ///      `--dart-define=CYL_DEMO_PRERENDER=true` loads it off screen before the first frame.
-/// [CN] 两个可选用例，在构建 App 时选择（默认：共用演示页面，不预渲染）：`--dart-define=CYL_DEMO_PAGE=<地址>` 改为显示该页面
+/// [CN] 两个可选用例，在构建 App 时选择（默认：共用演示页面，不预渲染），均作用于 Browser 页：`--dart-define=CYL_DEMO_PAGE=<地址>` 把该页面作为其第一个页面
 ///      （内容高度用例为 `file:///android_asset/web/height.html`，或由本地服务器提供的同一文件）；
 ///      `--dart-define=CYL_DEMO_PRERENDER=true` 在第一帧之前离屏加载它。
-const String cylDemoPage = String.fromEnvironment('CYL_DEMO_PAGE', defaultValue: 'file:///android_asset/web/index.html');
+const String cylDemoPage = String.fromEnvironment('CYL_DEMO_PAGE', defaultValue: cylExamplePage);
 const bool cylDemoPrerender = bool.fromEnvironment('CYL_DEMO_PRERENDER');
 
 Future<void> main() async {
@@ -25,120 +32,143 @@ Future<void> main() async {
     }
     debugPrint('CYLWebViewDemo prerender started=$started finished=$finished $cylDemoPage');
   }
-  runApp(const DemoPage());
+  runApp(const CYLExampleApp());
 }
 
-/// [EN] Shows the shared demo page (Example-Shared/web/index.html). The page calls the module "demo": the native module
-///      of that name (android/.../MainActivity.kt) answers `deviceInfo` itself, because the page calls it synchronously,
-///      and maps the other methods to the Dart module "demoDart" below.
-/// [CN] 展示共用演示页面（Example-Shared/web/index.html）。页面调用 "demo" 模块：同名原生模块（android/.../MainActivity.kt）
-///      自己应答 `deviceInfo`（页面同步调用它），并把其余方法映射到下面的 Dart 模块 "demoDart"。
-///
-/// [EN] The address field above the page is the native one of the core's container (CYLSearch's `CYLSearchBarView`), so
-///      there is no Dart text field. The self-check results are shown as a CollectionViewClassifyMenu tag list below the
-///      page ([cylCheckListConfiguration]; docs/instructions/examples.md, rule 14).
-/// [CN] 网页上方的地址栏是核心容器的原生地址栏（CYLSearch 的 `CYLSearchBarView`），因此没有 Dart 输入框。自检结果以
-///      CollectionViewClassifyMenu 标签列表显示在网页下方（[cylCheckListConfiguration]；docs/instructions/examples.md 规则 14）。
-class DemoPage extends StatefulWidget {
-  const DemoPage({super.key});
+/// [EN] The demo (docs/Examples.md; docs/instructions/examples.md, rules 1 to 4): CYLTabBarController's tab bar made
+///      from Example-Shared/Configurations/cyl_tabbar_configuration.json (the tabs Browser, Demos, Events, About and the
+///      plus button with its Self-check page). The pages are in cyl_example_pages.dart and use the public API of the
+///      libraries only.
+/// [CN] 演示应用（docs/Examples.md；docs/instructions/examples.md 规则 1 至 4）：由
+///      Example-Shared/Configurations/cyl_tabbar_configuration.json 创建的 CYLTabBarController TabBar
+///      （Browser、Demos、Events、About 四个 Tab，以及带 Self-check 页面的 PlusButton）。各页面在 cyl_example_pages.dart 中，
+///      且只使用各库的公开 API。
+class CYLExampleApp extends StatelessWidget {
+  const CYLExampleApp({super.key});
 
   @override
-  State<DemoPage> createState() => _DemoPageState();
+  Widget build(BuildContext context) => WidgetsApp(
+        color: cylExamplePageColor(context),
+        home: const CYLExampleRoot(),
+        // [EN] CYLSearch's widgets take their light or dark colours from the app's theme (`Theme.of(context).brightness`),
+        //      and without a theme they are light in dark mode: the theme given here has the system's brightness and nothing else.
+        // [CN] CYLSearch 的组件按 App 主题（`Theme.of(context).brightness`）决定深浅色，没有主题时在深色模式下仍为浅色：
+        //      这里给出的主题只带有系统的明暗，不设置其他任何值。
+        builder: (context, child) => Theme(
+          data: ThemeData(brightness: MediaQuery.platformBrightnessOf(context)),
+          child: child ?? const SizedBox.shrink(),
+        ),
+        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(settings: settings, pageBuilder: (context, _, _) => builder(context)),
+      );
 }
 
-/// [EN] The configuration of the tag list for the page's `report` data: one tag per check, its state in the icon (the
-///      app's drawables `cyl_check_passed` and `cyl_check_failed`) and in the subtitle, which a long press shows; the
-///      section title has the pass count. The look is the library's default style with its default Liquid Glass (tags and
-///      section board) and nothing else (docs/instructions/examples.md, rule 18: a wrong look is fixed in the library).
-/// [CN] 由页面 `report` 数据生成的标签列表配置：每项检查一个标签，状态体现在图标（App 的 drawable `cyl_check_passed` 与
-///      `cyl_check_failed`）与副标题（长按显示）中；分区标题含通过数量。外观为库的默认样式加其默认液态玻璃（标签与分组底板），
-///      不设置其他任何值（docs/instructions/examples.md 规则 18：外观不对在库中修复）。
-Map<String, Object?> cylCheckListConfiguration(Map<String, Object?> report) {
-  final passed = report.values.where((value) => value == true).length;
-  return {
-    'selectionMode': 'none',
-    'longPressAction': 'callout',
-    'style': {'backgroundStyle': 'liquidGlass', 'sectionBackgroundStyle': 'liquidGlass'},
-    'sections': [
-      {
-        'title': 'Self-check: $passed of ${report.length} passed',
-        'items': [
-          for (final check in report.entries)
-            {
-              'title': check.key,
-              'subtitle': check.value == true ? '${check.key}: passed' : '${check.key}: failed',
-              'image': check.value == true ? 'cyl_check_passed' : 'cyl_check_failed',
-            },
-        ],
-      },
+/// [EN] The root: the page of the selected tab above the native tab bar. The bar reads the shared file itself
+///      (`configurationRoute`); Dart reads the same file for the order of the page identifiers and for the plus button's entry (the selection and the
+///      badge are set by index). The library's Flutter widget draws only the bar, so the pages are kept here, one per
+///      page identifier, all alive (as the Android tab bar creates every tab's page at the start).
+/// [CN] 根页面：选中 Tab 的页面位于原生 TabBar 之上。TabBar 自行读取共用文件（`configurationRoute`）；Dart 读取同一文件
+///      是为了得到页面标识的顺序与 PlusButton 的条目（选中项与角标按下标设置）。库的 Flutter 组件只绘制 TabBar，因此页面保存在这里，
+///      每个页面标识一个，全部保持存活（与 Android 的 TabBar 在启动时创建所有 Tab 的页面一致）。
+class CYLExampleRoot extends StatefulWidget {
+  const CYLExampleRoot({super.key});
+
+  @override
+  State<CYLExampleRoot> createState() => _CYLExampleRootState();
+}
+
+/// [EN] The page identifiers of the tabs of a tab bar configuration, in order, and the page identifier of its plus button
+///      (null: none).
+/// [CN] TabBar 配置中各 Tab 的页面标识（按顺序），以及 PlusButton 的页面标识（null 表示没有）。
+({List<String> tabs, String? plus}) cylPageIdentifiers(Map<String, Object?> configuration) {
+  final plus = configuration['CYLTabBarControllerPlusButton'] as Map?;
+  return (
+    tabs: [
+      for (final tab in (configuration['CYLTabBarControllerTabBarItemsAttributes'] as List? ?? const []).whereType<Map>())
+        '${tab['CYLTabBarItemPageIdentifier'] ?? tab['CYLTabBarItemIdentifier'] ?? ''}',
     ],
-  };
+    plus: plus?['CYLTabBarItemPageIdentifier'] as String?,
+  );
 }
 
-class _DemoPageState extends State<DemoPage> {
-  final CYLWebViewController _controller = CYLWebViewController();
-  String _status = 'waiting for the bridge';
-  Map<String, Object?>? _report;
+class _CYLExampleRootState extends State<CYLExampleRoot> {
+  List<String> _tabs = const [];
+  String? _plus;
+  CYLExampleCatalog? _catalog;
+  List<String> _popular = const [];
+  String _version = '';
+  String? _selected;
+  int _eventsUnread = 0;
 
   @override
   void initState() {
     super.initState();
-    _controller.onBridgeReady = () => setState(() => _status = 'bridge ready');
-    // [EN] What the native container reports; also in the log (`adb logcat -s flutter`). [CN] 原生容器报告的内容；同时写入日志（`adb logcat -s flutter`）。
-    _controller.onAddressChanged = (address) => debugPrint('CYLWebViewDemo address $address');
-    _controller.onLoadStateChanged = (state) {
-      if (state.phase == CYLWebViewLoadPhase.progress) return;
-      debugPrint('CYLWebViewDemo load ${state.phase.name} ${state.url} ${state.description ?? ''}');
-      // [EN] A new page: the results of the page before it go away. [CN] 新页面：上一个页面的结果不再显示。
-      if (state.phase == CYLWebViewLoadPhase.started) setState(() => _report = null);
-    };
-    _controller.registerModule(CYLJSBridgeModule(name: 'demoDart', methods: {
-      'echo': (params) => params,
-      'sendEvent': (params) async {
-        final name = params?['name'];
-        await _controller.dispatchEvent(name is String ? name : 'demoEvent', {'from': 'native'});
-        return null;
-      },
-      // [EN] The content height case (Example-Shared/web/height.html): the page's height in CSS px, answered with
-      //      the same data so that the page knows it arrived.
-      // [CN] 内容高度用例（Example-Shared/web/height.html）：页面高度（CSS px），原样应答，让页面知道已送达。
-      'contentHeight': (params) {
-        debugPrint('CYLWebViewDemo contentHeight ${params?['height']}');
-        setState(() => _status = 'content height ${params?['height']} px');
-        return params;
-      },
-      // [EN] The page's self-check. [CN] 页面自检结果。
-      'report': (params) {
-        debugPrint('CYLWebViewDemo report $params');
-        final passed = params?.values.where((value) => value == true).length ?? 0;
-        setState(() {
-          _status = '$passed of ${params?.length ?? 0} checks pass';
-          _report = params;
-        });
-        return null;
-      },
-    }));
-    // [EN] Example-Shared is an Android assets folder of this app (android/app/build.gradle.kts). [CN] Example-Shared 是本 App 的 Android assets 目录。
-    _controller.loadUrl(cylDemoPage);
+    _load();
   }
+
+  Future<void> _load() async {
+    final pages = cylPageIdentifiers(await CYLExampleShared.readJson('Configurations/cyl_tabbar_configuration.json'));
+    final catalog = CYLExampleCatalog.fromJson(await CYLExampleShared.readJson('catalog/cyl_webview_catalog.json'));
+    final popular = cylPopularAddresses(await CYLExampleShared.readJson('catalog/cyl_webview_addresses.json'));
+    final version = await CYLExampleShared.version();
+    if (!mounted) return;
+    setState(() {
+      _tabs = pages.tabs;
+      _plus = pages.plus;
+      _catalog = catalog;
+      _popular = popular;
+      _version = version;
+      _selected = pages.tabs.firstOrNull;
+    });
+  }
+
+  // [EN] The page of a page identifier (the Android example's CYLTabBarPageRegistry). [CN] 页面标识对应的页面（即 Android 示例中的 CYLTabBarPageRegistry）。
+  Widget _page(String identifier, CYLExampleCatalog catalog) => switch (identifier) {
+        'browser' => CYLExampleBrowserPage(popularAddresses: _popular, page: cylDemoPage, usesPrerenderedPage: cylDemoPrerender),
+        'demos' => CYLExampleDemosPage(catalog: catalog),
+        'events' => CYLExampleEventsPage(
+            isShown: _selected == 'events',
+            foldRows: catalog.foldRows,
+            onUnreadChanged: (unread) => setState(() => _eventsUnread = unread),
+          ),
+        'about' => CYLExampleAboutPage(version: _version, catalog: catalog),
+        'selfcheck' => const CYLExampleSelfCheckPage(),
+        _ => const SizedBox.shrink(),
+      };
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.ltr,
+    final catalog = _catalog;
+    final pageColor = cylExamplePageColor(context);
+    if (catalog == null) return ColoredBox(color: pageColor);
+    final pages = [..._tabs, ?_plus];
+    final selectedTab = _tabs.indexOf(_selected ?? '');
+    // [EN] The status bar is over the page colour (there is no app bar): dark icons on the light page, light icons on
+    //      the dark page. Without this the icons stay light and cannot be seen on the white page.
+    // [CN] 状态栏位于页面底色之上（没有导航栏）：浅色页面用深色图标，深色页面用浅色图标。不设置时图标始终为浅色，在白色页面上看不见。
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: cylExampleIsDark(context) ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: ColoredBox(
-        color: const Color(0xFFFFFFFF),
-        child: SafeArea(
-          child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text('CYLWebView: $_status', style: const TextStyle(color: Color(0xFF222222), fontSize: 16)),
+      color: pageColor,
+      child: Column(children: [
+        Expanded(
+          child: SafeArea(
+            bottom: false,
+            child: IndexedStack(
+              index: pages.indexOf(_selected ?? ''),
+              children: [for (final identifier in pages) KeyedSubtree(key: ValueKey(identifier), child: _page(identifier, catalog))],
             ),
-            Expanded(child: CYLWebView(controller: _controller, useWebViewPool: true, usePrerenderedPage: cylDemoPrerender)),
-            if (_report case final report?)
-              CylTagListView(configuration: cylCheckListConfiguration(report), sizesToContent: true),
-          ]),
+          ),
         ),
+        // [EN] The bar takes its own height, bottom safe area and the rise of the plus button included. [CN] TabBar 自行决定高度，包含底部安全区与 PlusButton 高出的部分。
+        CYLTabBar(
+          configurationRoute: cylExampleTabBarRoute,
+          selectedIndex: selectedTab < 0 ? null : selectedTab,
+          // [EN] The Events tab shows the events dispatched since it was last opened. [CN] Events Tab 显示自上次打开以来派发的事件数。
+          badgeValues: [for (final identifier in _tabs) identifier == 'events' && _eventsUnread > 0 ? '$_eventsUnread' : ''],
+          // [EN] index < 0: the plus button's own page. [CN] index < 0：PlusButton 自己的页面。
+          onTabSelect: (index, identifier) => setState(() => _selected = index < 0 ? _plus : _tabs.elementAtOrNull(index)),
+        ),
+      ]),
       ),
     );
   }

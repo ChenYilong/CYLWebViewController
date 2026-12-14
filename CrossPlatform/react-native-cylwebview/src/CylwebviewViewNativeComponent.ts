@@ -18,6 +18,8 @@ type BridgeMessageEvent = Readonly<{ message: string }>;
 
 type BridgeReadyEvent = Readonly<{}>;
 
+type AddressBarPressEvent = Readonly<{}>;
+
 /** [EN] The address the native address field shows; "" when there is none. [CN] 原生地址栏显示的地址；没有时为 ""。 */
 type AddressChangeEvent = Readonly<{ url: string }>;
 
@@ -50,6 +52,14 @@ export interface NativeProps extends ViewProps {
   addressBarVisible?: CodegenTypes.WithDefault<boolean, true>;
   /** [EN] Whether a pull at the top of the page reloads it. [CN] 在页面顶部下拉是否重新加载。 */
   refreshEnabled?: CodegenTypes.WithDefault<boolean, true>;
+  /**
+   * [EN] Whether a tap on the native address field edits it. False makes the field a button: a tap sends `onAddressBarPress`
+   *      and the text is not edited (its back, forward and stop buttons work as before).
+   * [CN] 点击原生地址栏是否进入编辑。为 false 时地址栏是一个按钮：点击发送 `onAddressBarPress`，文字不可编辑（后退、前进与停止按钮照常工作）。
+   */
+  addressBarEditable?: CodegenTypes.WithDefault<boolean, true>;
+  /** [EN] The address field was tapped while `addressBarEditable` is false. [CN] `addressBarEditable` 为 false 时地址栏被点击。 */
+  onAddressBarPress?: CodegenTypes.DirectEventHandler<AddressBarPressEvent>;
   onAddressChange?: CodegenTypes.DirectEventHandler<AddressChangeEvent>;
   onLoadStateChange?: CodegenTypes.DirectEventHandler<LoadStateChangeEvent>;
   onBridgeMessage?: CodegenTypes.DirectEventHandler<BridgeMessageEvent>;
@@ -64,6 +74,12 @@ type ComponentType = HostComponent<NativeProps>;
 
 interface NativeCommands {
   loadUrl: (viewRef: React.ElementRef<ComponentType>, url: string) => void;
+  /**
+   * [EN] Loads a text as if it were typed into the address field and Go were pressed: the core completes the scheme and
+   *      the field shows the address.
+   * [CN] 像在地址栏中输入并按下“前往”一样加载一段文本：核心补全协议，地址栏显示该地址。
+   */
+  loadAddress: (viewRef: React.ElementRef<ComponentType>, text: string) => void;
   /** [EN] `data` is JSON text: an object, or "null". [CN] `data` 为 JSON 文本：对象或 "null"。 */
   dispatchEvent: (viewRef: React.ElementRef<ComponentType>, eventName: string, data: string) => void;
   /** [EN] `data` is JSON text: an object, or "null". [CN] `data` 为 JSON 文本：对象或 "null"。 */
@@ -71,7 +87,7 @@ interface NativeCommands {
 }
 
 export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
-  supportedCommands: ['loadUrl', 'dispatchEvent', 'respond'],
+  supportedCommands: ['loadUrl', 'loadAddress', 'dispatchEvent', 'respond'],
 });
 
 export default codegenNativeComponent<NativeProps>('CylwebviewView') as ComponentType;

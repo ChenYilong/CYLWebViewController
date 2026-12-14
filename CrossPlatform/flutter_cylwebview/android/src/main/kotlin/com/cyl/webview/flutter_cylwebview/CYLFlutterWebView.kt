@@ -14,6 +14,7 @@ import com.cyl.webview.CYLJSBridgeMethod
 import com.cyl.webview.CYLJSBridgeModule
 import com.cyl.webview.CYLJSBridgeResponseCallback
 import com.cyl.refresh.layout.CYLRefreshLayout
+import com.cyl.search.CYLSearchBarView
 import com.cyl.webview.CYLWebChromeClient
 import com.cyl.webview.CYLWebView
 import com.cyl.webview.CYLWebViewContainer
@@ -34,17 +35,19 @@ import java.util.concurrent.Executor
  *      needs to do nothing. With the creation parameter `useWebViewPool` the web view comes from the core's
  *      `CYLWebViewPool` and goes back to it when the widget is disposed.
  *      Dart to native: `registerModule {name, methods, mapper}`, `loadUrl {url}`, `dispatchEvent {eventName, data}`,
- *      `setAddressBarVisible {visible}`, `setRefreshEnabled {enabled}`.
+ *      `setAddressBarVisible {visible}`, `setRefreshEnabled {enabled}`, `submitAddress {text}`.
  *      Native to Dart: `call {module, method, data}` (answered with JSON text, or null when Dart has no such method),
  *      `pageStarted` and `bridgeReady` (each once per page), `addressChanged {url}`,
- *      `loadStateChanged {state, url, progress, description}`. `data` is JSON text or null in both directions.
+ *      `loadStateChanged {state, url, progress, description}`, `addressBarTapped` (only with the creation parameter
+ *      `addressBarOpensPage`). `data` is JSON text or null in both directions.
  * [CN] 一个 `CYLWebView` 组件：库的容器（[CYLWebViewContainer]：WebView 加上 docs/instructions/lifecycle.md 规定的地址栏、进度 HUD、
  *      错误页、下拉刷新与页面生命周期）与 method channel `com.cyl.webview/CYLWebView/<viewId>`。
  *      WebView 的渲染进程丢失时，容器新建 WebView 并重新加载页面（核心的恢复逻辑）；原生模块与 Dart 注册的模块会放到新的引擎上，
  *      Dart 侧无需处理。创建参数 `useWebViewPool` 为 true 时，WebView 取自核心的 `CYLWebViewPool`，组件销毁时归还。
- *      Dart 到原生：`registerModule`、`loadUrl`、`dispatchEvent`、`setAddressBarVisible`、`setRefreshEnabled`。
+ *      Dart 到原生：`registerModule`、`loadUrl`、`dispatchEvent`、`setAddressBarVisible`、`setRefreshEnabled`、`submitAddress`。
  *      原生到 Dart：`call`（以 JSON 文本应答；Dart 没有该方法时为 null）、`pageStarted` 与 `bridgeReady`（每个页面各一次）、
- *      `addressChanged`、`loadStateChanged`。两个方向的 `data` 均为 JSON 文本或 null。
+ *      `addressChanged`、`loadStateChanged`、`addressBarTapped`（仅在创建参数 `addressBarOpensPage` 为 true 时）。
+ *      两个方向的 `data` 均为 JSON 文本或 null。
  */
 internal class CYLFlutterWebView(
     context: Context,
@@ -60,6 +63,12 @@ internal class CYLFlutterWebView(
     private var inJsPrompt = false
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    // [EN] The creation parameter `addressBarOpensPage`: the address field is a button. It refuses editing and reports the
+    //      tap to Dart (`addressBarTapped`), which opens a page of its own and answers with `submitAddress`
+    //      (docs/instructions/examples.md, rule 4).
+    // [CN] 创建参数 `addressBarOpensPage`：地址栏作为按钮使用。它拒绝编辑并把点击上报给 Dart（`addressBarTapped`），
+    //      由 Dart 打开自己的页面，再以 `submitAddress` 应答（docs/instructions/examples.md 规则 4）。
+    private val addressBarOpensPage = params["addressBarOpensPage"] as? Boolean ?: false
     // [EN] The modules Dart registered, by name: registered again on the web view the container makes after the render
     //      process of the old one was lost. [CN] Dart 注册的模块（按名称）：旧 WebView 的渲染进程丢失后，容器新建 WebView 时重新注册。
     private val dartModules = LinkedHashMap<String, Pair<List<String>, Map<String, String>>>()
@@ -76,6 +85,7 @@ internal class CYLFlutterWebView(
             else CYLJSBridgeConfig(rules, enableAjaxHook = enableAjaxHook),
         )
         container.createView()
+        (params["addressBarPlaceholder"] as? String)?.let { container.addressBar?.placeholder = it }
         setAddressBarVisible(params["addressBarVisible"] as? Boolean ?: true)
         channel.setMethodCallHandler(this)
     }
@@ -165,6 +175,25 @@ internal class CYLFlutterWebView(
             channel.invokeMethod("addressChanged", mapOf("url" to url))
         }
 
+        override fun searchBarViewShouldBeginEditing(searchBarView: CYLSearchBarView): Boolean =
+            !addressBarOpensPage && super.searchBarViewShouldBeginEditing(searchBarView)
+
+        override fun searchBarViewDidTapWhileNotEditable(searchBarView: CYLSearchBarView) {
+            if (addressBarOpensPage) channel.invokeMethod("addressBarTapped", null) else super.searchBarViewDidTapWhileNotEditable(searchBarView)
+        }
+
+        // [EN] The same path as Go in the field: scheme completion, the field's text, the load. Without a field: the completed address is loaded.
+        // [CN] 与在地址栏中按“前往”相同的路径：补全协议、更新地址栏文本、加载。没有地址栏时：直接加载补全后的地址。
+        fun submitAddress(text: String) {
+            val bar = addressBar
+            if (bar == null) {
+                if (text.isNotBlank()) webView.loadUrl(addressForInput(text.trim()))
+                return
+            }
+            bar.text = text
+            searchBarViewSearchButtonClicked(bar)
+        }
+
         override fun onPageStarted(url: String?) {
             super.onPageStarted(url)
             sendLoadState("started", url = url)
@@ -214,6 +243,11 @@ internal class CYLFlutterWebView(
             }
             "setAddressBarVisible" -> {
                 setAddressBarVisible(call.argument<Boolean>("visible") ?: true)
+                result.success(null)
+            }
+            "submitAddress" -> {
+                val text = call.argument<String>("text") ?: return result.error("argument", "submitAddress needs a text", null)
+                container.submitAddress(text)
                 result.success(null)
             }
             "setRefreshEnabled" -> {

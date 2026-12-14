@@ -44,6 +44,12 @@
 
 @implementation CYLWebViewControllerObjCCallerTests
 
+- (void)testObjectiveCNewGivesTheDefaultBrowser {
+    CYLWebBrowserViewController *browser = [CYLWebBrowserViewController new];
+    XCTAssertEqual(browser.navigationStyle, CYLWebNavigationStyleTabBar);
+    XCTAssertTrue(browser.allowsBackForwardNavigationGestures);
+}
+
 - (void)testObjectiveCCallerUsesTheOldNames {
     XCTAssertEqual(CYLJSBridgeEngine.ajaxHookMode, CYLJSBridgeAjaxHookModeProtocolHook);
     XCTAssertFalse(CYLWebViewCookieManager.removesCookiesMissingInWebView);

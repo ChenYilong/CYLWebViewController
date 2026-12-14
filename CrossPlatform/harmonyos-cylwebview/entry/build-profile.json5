@@ -1,7 +1,25 @@
 {
   "apiType": "stageMode",
   "buildOption": {},
+  "buildOptionSet": [
+    {
+      // [EN] For the x86_64 emulator: `@ohos/rive` (a dependency of CYLTabBarController's cyltabbar) ships arm64-v8a .so
+      //      files only, and the installer rejects a HAP whose native libraries do not match the device ABI. This option
+      //      leaves them out; build it with `-p module=entry@emulator`. Phones use `default`. The same option as in
+      //      CYLSearchViewController's harmonyos/entry/build-profile.json5.
+      // [CN] 供 x86_64 模拟器使用：`@ohos/rive`（CYLTabBarController 的 cyltabbar 的依赖）只带 arm64-v8a 的 .so，安装器会拒绝
+      //      原生库与设备 ABI 不符的 HAP。此选项将其排除；用 `-p module=entry@emulator` 构建。真机使用 `default`。
+      //      与 CYLSearchViewController 的 harmonyos/entry/build-profile.json5 中的选项相同。
+      "name": "emulator",
+      "nativeLib": { "filter": { "excludes": ["**/arm64-v8a/*.so"] } }
+    }
+  ],
+  "buildModeBinder": [
+    { "buildModeName": "debug", "mappings": [{ "targetName": "emulator", "buildOptionName": "emulator" }] },
+    { "buildModeName": "release", "mappings": [{ "targetName": "emulator", "buildOptionName": "emulator" }] }
+  ],
   "targets": [
-    { "name": "default" }
+    { "name": "default" },
+    { "name": "emulator" }
   ]
 }

@@ -7,6 +7,8 @@
   "license": "MIT",
   "dependencies": {
     "cyl-web-view-controller": "file:../cylwebview",
+    "cyl-search-view-controller": "file:../vendor/CYLSearchViewController/cylsearch",
+    "cyl-tab-bar-controller": "file:../vendor/CYLSearchViewController/vendor/cyltabbar",
     "cyl-collection-view-classify-menu": "file:../vendor/CYLSearchViewController/vendor/classifymenu"
   }
 }

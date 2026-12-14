@@ -12,8 +12,11 @@
 #        vendor/classifymenu             <- CollectionViewClassifyMenu harmony/classifymenu    (collectionViewClassifyMenuCommit)
 #        vendor/cylbadge, cylutils, cylanimateditem, cyldeallocblockexecutor
 #                                        <- CYLTabBarController CrossPlatform/harmonyos-cyltabbar/…  (cylTabBarControllerCommit)
+#        vendor/cyltabbar, cylanimateditem_lottie, cylanimateditemrive
+#                                        <- CYLTabBarController CrossPlatform/harmonyos-cyltabbar/…  (cylTabBarControllerCommit)
 #      The library module cylwebview depends on cylsearch only (docs/instructions/lifecycle.md, rule 6); the other
-#      modules are cylsearch's own dependencies, and the example uses classifymenu for its check list.
+#      modules are cylsearch's own dependencies, and the example uses classifymenu for its tag lists and cyltabbar
+#      (the tab bar library, with the two engine modules its oh-package.json5 names) for its root (docs/Examples.md).
 #
 #      A local clone is used when CYL_SEARCH_DIR, CYL_PLACEHOLDER_DIR, CYL_CLASSIFYMENU_DIR or CYL_TABBAR_DIR points at
 #      one that has the commit (read with `git archive`, the clone is not changed); otherwise only the pinned commit is
@@ -22,7 +25,8 @@
 #      不按版本、分支或标签）。做法与 CYLSearchViewController 自身相同：git 忽略的 vendor/ 目录加 `file:` 依赖。
 #      在 `ohpm install` 与 `hvigorw assembleHap` 之前运行。vendor/CYLSearchViewController/ 与该仓库 harmonyos/ 目录结构一致，
 #      因此其 cylsearch/oh-package.json5 中的 `file:../vendor/…` 依赖无需修改。库模块 cylwebview 只依赖 cylsearch
-#      （docs/instructions/lifecycle.md 规则 6）。设置 CYL_SEARCH_DIR 等环境变量可使用本地克隆（只读）。
+#      （docs/instructions/lifecycle.md 规则 6）；示例另用 classifymenu 展示标签列表，用 cyltabbar（TabBar 库及其
+#      oh-package.json5 中写明的两个引擎模块）作为根页面（docs/Examples.md）。设置 CYL_SEARCH_DIR 等环境变量可使用本地克隆（只读）。
 #
 # Usage: sh CrossPlatform/harmonyos-cylwebview/scripts/sync-sub-repositories.sh
 set -eu
@@ -78,3 +82,8 @@ sync vendor/cylutils $TABBAR cylTabBarControllerCommit CrossPlatform/harmonyos-c
 sync vendor/cylanimateditem $TABBAR cylTabBarControllerCommit CrossPlatform/harmonyos-cyltabbar/cylanimateditem CYL_TABBAR_DIR
 sync vendor/cyldeallocblockexecutor $TABBAR cylTabBarControllerCommit \
   CrossPlatform/harmonyos-cyltabbar/cyldeallocblockexecutor CYL_TABBAR_DIR
+sync vendor/cyltabbar $TABBAR cylTabBarControllerCommit CrossPlatform/harmonyos-cyltabbar/cyltabbar CYL_TABBAR_DIR LICENSE
+sync vendor/cylanimateditem_lottie $TABBAR cylTabBarControllerCommit \
+  CrossPlatform/harmonyos-cyltabbar/cylanimateditem_lottie CYL_TABBAR_DIR
+sync vendor/cylanimateditemrive $TABBAR cylTabBarControllerCommit \
+  CrossPlatform/harmonyos-cyltabbar/cylanimateditemrive CYL_TABBAR_DIR LICENSE

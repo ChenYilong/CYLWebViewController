@@ -1,174 +1,176 @@
 import { webview } from '@kit.ArkWeb';
+import { bundleManager, common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { CYLSearchComponent } from 'cyl-search-view-controller';
 import {
-  CYLJSBridgeConfig, CYLJSBridgeEngine, CYLWebViewContainer, cylWebViewAddressBar, cylWebViewPageLifecycle
-} from 'cyl-web-view-controller';
+  CYLBadge, CYLConfiguredPlusButton, CYLConfiguredTabBarItem, CYLPlusButtonPageIndex, CYLTabBarConfiguration,
+  CYLTabBarConfigurationResult, CYLTabBarController
+} from 'cyl-tab-bar-controller';
+import { CYL_EXAMPLE_DEMO_ROUTE } from '../example/CYLExampleShared';
 import {
-  CYLMenuDelegate, CYLMenuSelectionMode, CYLMenuStyle, CYLTag, CYLTagBackgroundStyle, CYLTagListState, CYLTagListView,
-  CYLTagLongPressActions
-} from 'cyl-collection-view-classify-menu';
-import { DemoModule } from '../demo/DemoModule';
+  CYLExampleAboutPage, CYLExampleAddressPage, CYLExampleBrowserPage, CYLExampleDemoPage, CYLExampleDemosPage,
+  CYLExampleEvents, CYLExampleEventsPage, CYLExampleSelfCheckPage
+} from '../example/CYLExamplePages';
 
 /**
- * [EN] The config for the test parameter `origins` (EntryAbility; debug builds only): a comma list such as
- *      `http://localhost:8765`. The origins become `scriptRules` (bridge script, sync calls) and the `permission`
- *      JSON of `registerJavaScriptProxy` (`proxyPermission`: who may call `window.CYLJSBridgeNative`); both are
- *      needed to limit the bridge. Without the parameter, or with `*`, the config is the default: every page.
- *      The JSON takes whole hosts only, so a wildcard origin (`https://*.example.com`) is not handled here: an origin
- *      that is not exactly scheme://host or scheme://host:port (a trailing slash, a wildcard) is left out of the JSON.
- * [CN] 测试参数 `origins`（见 EntryAbility，仅调试版）对应的配置：逗号分隔的来源，如 `http://localhost:8765`。这些来源同时成为
- *      `scriptRules`（桥接脚本、同步调用）与 `registerJavaScriptProxy` 的 `permission` JSON（`proxyPermission`：谁可以调用
- *      `window.CYLJSBridgeNative`）；限制桥需要两者。未传参数或含 `*` 时为默认配置：所有页面。
- *      该 JSON 只接受完整主机名，这里不处理通配来源（`https://*.example.com`）：不是 scheme://host 或 scheme://host:port
- *      形式的来源（带末尾斜杠、通配符）不会写入该 JSON。
- */
-function cylTestConfig(origins: string | undefined): CYLJSBridgeConfig {
-  const config = new CYLJSBridgeConfig();
-  if (origins === undefined || origins === '') {
-    return config;
-  }
-  config.scriptRules = origins.split(',');
-  if (config.scriptRules.includes('*')) {
-    return config;
-  }
-  const urls: Array<Record<string, string>> = [];
-  for (const origin of config.scriptRules) {
-    const parts = /^([a-z]+):\/\/([^:\/]+)(?::(\d+))?$/.exec(origin);
-    if (parts !== null) {
-      const url: Record<string, string> = { 'scheme': parts[1], 'host': parts[2], 'port': parts[3] ?? '', 'path': '' };
-      urls.push(url);
-    }
-  }
-  const permission: Record<string, Object> = { 'urlPermissionList': urls };
-  const root: Record<string, Object> = { 'javascriptProxyPermission': permission };
-  config.proxyPermission = JSON.stringify(root);
-  return config;
-}
-
-/**
- * [EN] The demo's one screen (docs/instructions/examples.md, rules 10, 11 and 14). The address field, the error page and
- *      pull to refresh are the library's (`CYLWebViewContainer`); this page only sets the field's placeholder text and
- *      shows the page's self-check results below the web view as CollectionViewClassifyMenu's `CYLTagListView`, set up
- *      through its public API only. Back goes back in the page's history first. The page is rawfile/web/index.html, a
- *      copy of Example-Shared/web/index.html.
- * [CN] 演示应用的唯一页面（docs/instructions/examples.md 规则 10、11、14）。地址栏、错误页与下拉刷新都来自库
- *      （`CYLWebViewContainer`）；本页面只设置地址栏的占位文字，并在 WebView 下方用 CollectionViewClassifyMenu 的
- *      `CYLTagListView` 展示页面的自检结果（只通过其公开 API 配置）。返回键先在网页历史中后退。页面为
- *      rawfile/web/index.html，即 Example-Shared/web/index.html 的拷贝。
+ * [EN] The demo (docs/Examples.md; docs/instructions/examples.md, rules 1 to 4): a CYLTabBarController built from
+ *      Example-Shared/Configurations/cyl_tabbar_configuration.json (the tabs Browser, Demos, Events, About and the plus
+ *      button with its Self-check page). The HarmonyOS library reads the file (`CYLTabBarConfiguration.configurationWithRawFile`,
+ *      `resultWithConfiguration`) and draws the bar (`CYLTabBarController`); the pages are found here by the page
+ *      identifiers of the file, each in its own navigation stack, as in CYLSearchViewController's HarmonyOS example.
+ *      They are in example/CYLExamplePages.ets and use the public API of the libraries only.
+ *      The file names nine images (`tab_browser` and the like): Example-Shared/images has them, entry/hvigorfile.ts
+ *      copies their SVG files into rawfile/images on every build, and the library's image resolver
+ *      (`CYLTabBarConfiguration.imageResolver`) is set here to read them by name.
+ *      The second-level page of the Browser tab (`CYLExampleAddressPage`) is drawn over the whole screen, tab bar included.
+ * [CN] 演示应用（docs/Examples.md；docs/instructions/examples.md 规则 1 至 4）：由
+ *      Example-Shared/Configurations/cyl_tabbar_configuration.json 创建的 CYLTabBarController（Browser、Demos、Events、About 四个 Tab，
+ *      以及带 Self-check 页面的 PlusButton）。鸿蒙库读取该文件（`CYLTabBarConfiguration.configurationWithRawFile`、
+ *      `resultWithConfiguration`）并绘制 TabBar（`CYLTabBarController`）；各页面在此按文件中的页面标识查找，每个页面有自己的导航栈，
+ *      与 CYLSearchViewController 的鸿蒙示例相同。页面都在 example/CYLExamplePages.ets 中，且只使用各库的公开 API。
+ *      该文件指定了九张图片（`tab_browser` 等）：它们在 Example-Shared/images 中，entry/hvigorfile.ts 每次构建时把其 SVG 文件
+ *      拷贝到 rawfile/images，这里把库的图片解析器（`CYLTabBarConfiguration.imageResolver`）设为按名称读取这些文件。
+ *      Browser 页的二级页面（`CYLExampleAddressPage`）覆盖整个屏幕绘制，包括 TabBar。
  */
 @Entry
 @Component
 struct Index {
-  @State checkListHeight: number = 0;
-  private controller: webview.WebviewController = new webview.WebviewController();
-  // [EN] Set by EntryAbility from the test parameters of a debug build; undefined otherwise. [CN] 由 EntryAbility 根据调试版的测试参数设置；否则为 undefined。
-  private testUrl: string | undefined = AppStorage.get<string>('cylTestUrl');
-  private config: CYLJSBridgeConfig = cylTestConfig(AppStorage.get<string>('cylTestOrigins'));
-  // [EN] The library's address field, with the demo's placeholder text. [CN] 库提供的地址栏，加上演示应用的占位文字。
-  private addressBar = cylWebViewAddressBar();
-  // [EN] The library's page lifecycle (CYLDeallocBlockExecutor): the demo registers one cleanup per page, which logs. [CN] 库提供的页面生命周期（CYLDeallocBlockExecutor）：演示应用为每个页面注册一个清理动作，执行时写日志。
-  private pageLifecycle = cylWebViewPageLifecycle();
-  private checkList: CYLTagListState = new CYLTagListState();
+  @State selectedIndex: number = 0;
+  @State private items: CYLConfiguredTabBarItem[] = [];
+  @State private plusButton: CYLConfiguredPlusButton | undefined = undefined;
+  @State private errorText: string = '';
+  private result: CYLTabBarConfigurationResult | undefined = undefined;
+  private badges: CYLBadge[] = [];
+  private stacks: Record<string, NavPathStack> = {};
+  private browserController: webview.WebviewController = new webview.WebviewController();
+  private addressPage: CYLExampleAddressPage = new CYLExampleAddressPage();
+  private events: CYLExampleEvents = new CYLExampleEvents();
 
   aboutToAppear(): void {
-    this.addressBar.placeholder = 'Enter an address';
-    // [EN] Rule 18: CollectionViewClassifyMenu's default style with its Liquid Glass, and nothing else of the look.
-    // [CN] 规则 18：CollectionViewClassifyMenu 的默认样式加上它的液态玻璃，不设置任何其他外观。
-    const style = CYLMenuStyle.defaultStyle();
-    style.backgroundStyle = CYLTagBackgroundStyle.liquidGlass;
-    style.sectionBackgroundStyle = CYLTagBackgroundStyle.liquidGlass;
-    this.checkList.style = style;
-    this.checkList.selectionMode = CYLMenuSelectionMode.none;
-    this.checkList.isScrollEnabled = false;
-    this.checkList.longPressAction = CYLTagLongPressActions.callout;
-    const delegate: CYLMenuDelegate = {
-      menuDidChangeContentHeight: (menu: Object, height: number): void => {
-        this.checkListHeight = this.checkList.tags.length > 0 ? height : 0;
-      }
-    };
-    this.checkList.menuDelegate = delegate;
-  }
-
-  onBackPress(): boolean {
-    if (this.controller.accessBackward()) {
-      this.controller.backward();
-      return true;
+    const context = this.getUIContext().getHostContext() as common.Context;
+    this.addressPage.configure(context);
+    try {
+      // [EN] Copied from Example-Shared by entry/hvigorfile.ts: the shared file itself. [CN] 由 entry/hvigorfile.ts 从 Example-Shared 拷贝：即共用文件本身。
+      const configuration = CYLTabBarConfiguration.configurationWithRawFile(context, 'Configurations/cyl_tabbar_configuration.json');
+      // [EN] The library's route for a named image: the names of the file are the shared images in rawfile/images.
+      // [CN] 库为按名称取图片提供的途径：文件中的名称即 rawfile/images 中的共用图片。
+      CYLTabBarConfiguration.imageResolver = (name: string): ResourceStr => $rawfile('images/' + name + '.svg');
+      const version = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName;
+      const result = CYLTabBarConfiguration.resultWithConfiguration(configuration, version, false);
+      this.result = result;
+      // [EN] The badge of the Events tab is the one the Events page counts with. [CN] Events 页计数所用的角标就是该 Tab 的角标。
+      this.badges = result.items.map((item: CYLConfiguredTabBarItem): CYLBadge =>
+        item.pageIdentifier === 'events' ? this.events.badge : new CYLBadge());
+      this.plusButton = result.plusButton;
+      this.items = result.items;
+    } catch (error) {
+      this.errorText = (error as Error).message;
+      hilog.error(0x0000, 'CYLWebViewDemo', 'tab bar configuration: %{public}s', this.errorText);
     }
-    return false;
-  }
-
-  // [EN] Rule 14: one tag per check; its state is the icon and the subtitle (shown on a long press). The list is filled as
-  //      in the Android example: the title and `replaceTags`, so the title is the header of the board. The probe pages
-  //      of scripts/origin-test-server.js also call `report`, with values that are not check results: those are not shown.
-  // [CN] 规则 14：每项检查一个标签；状态体现在图标与副标题（长按显示）上。与 Android 示例相同，用标题加 `replaceTags` 填充列表，
-  //      因此列表标题就是面板的标题。scripts/origin-test-server.js 的探测页面也会调用 `report`，但其值不是检查结果，这里不展示。
-  private showReport(results: Record<string, Object>): void {
-    const names: string[] = Object.keys(results).filter((name: string): boolean => typeof results[name] === 'boolean');
-    if (names.length === 0) {
-      return;
+    // [EN] The test parameter `tab` of a debug build (EntryAbility) selects a tab, for screenshots. [CN] 调试版的测试参数 `tab`（见 EntryAbility）用于截图时选中某个 Tab。
+    const tab = AppStorage.get<number>('cylTestTab');
+    if (tab !== undefined && tab >= 0 && tab < this.items.length) {
+      this.selectedIndex = tab;
     }
-    const passedCount: number = names.filter((name: string): boolean => results[name] === true).length;
-    this.checkList.title = 'Self-check: ' + passedCount + ' of ' + names.length + ' passed';
-    this.checkList.replaceTags(names.map((name: string): CYLTag => {
-      const passed: boolean = results[name] === true;
-      const tag = new CYLTag(0, name);
-      tag.subtitle = passed ? 'passed' : 'failed';
-      tag.image = passed ? $r('app.media.cyl_check_passed') : $r('app.media.cyl_check_failed');
-      return tag;
-    }));
   }
 
-  // [EN] The check list belongs to one page. [CN] 检查列表只属于当前页面。
-  private clearReport(): void {
-    this.checkList.title = undefined;
-    this.checkList.replaceTags([]);
-    this.checkListHeight = 0;
+  // [EN] The page identifier (CYLTabBarItemPageIdentifier) of a tab, or of the plus button. [CN] 某个 Tab 或 PlusButton 的页面标识（CYLTabBarItemPageIdentifier）。
+  private pageIdentifier(index: number, identifier: string): string {
+    if (index === CYLPlusButtonPageIndex) {
+      return this.plusButton?.pageIdentifier ?? identifier;
+    }
+    return this.items[index]?.pageIdentifier ?? identifier;
+  }
+
+  private stack(pageIdentifier: string): NavPathStack {
+    if (this.stacks[pageIdentifier] === undefined) {
+      this.stacks[pageIdentifier] = new NavPathStack();
+    }
+    return this.stacks[pageIdentifier];
+  }
+
+  // [EN] The pages, by the page identifiers of the configuration file. [CN] 各页面，按配置文件中的页面标识查找。
+  @Builder
+  rootPage(pageIdentifier: string) {
+    if (pageIdentifier === 'browser') {
+      CYLExampleBrowserPage({ controller: this.browserController, addressPage: this.addressPage })
+    } else if (pageIdentifier === 'demos') {
+      CYLExampleDemosPage({ stack: this.stack(pageIdentifier) })
+    } else if (pageIdentifier === 'events') {
+      CYLExampleEventsPage({ events: this.events })
+    } else if (pageIdentifier === 'about') {
+      CYLExampleAboutPage({ stack: this.stack(pageIdentifier) })
+    } else if (pageIdentifier === 'selfcheck') {
+      CYLExampleSelfCheckPage()
+    }
+  }
+
+  @Builder
+  route(name: string, param: Object) {
+    if (name === CYL_EXAMPLE_DEMO_ROUTE) {
+      CYLExampleDemoPage({ page: param as string })
+    }
+  }
+
+  @Builder
+  page(index: number, identifier: string) {
+    Navigation(this.stack(this.pageIdentifier(index, identifier))) {
+      this.rootPage(this.pageIdentifier(index, identifier))
+    }
+    .hideTitleBar(true)
+    .hideToolBar(true)
+    .mode(NavigationMode.Stack)
+    .navDestination(this.route)
   }
 
   build() {
-    Column() {
-      CYLWebViewContainer({
-        src: this.testUrl ?? $rawfile('web/index.html'),
-        controller: this.controller,
-        config: this.config,
-        addressBar: this.addressBar,
-        pageLifecycle: this.pageLifecycle,
-        onEngineCreated: (engine: CYLJSBridgeEngine): void => {
-          engine.moduleRegister.registerModule(new DemoModule(engine, (results: Record<string, Object>): void => {
-            this.showReport(results);
-          }));
-          engine.bridgeReadyCallback = (ready: CYLJSBridgeEngine): void => {
-            hilog.info(0x0000, 'CYLWebViewDemo', 'bridge ready');
-          };
-        },
-        onPageBegin: (url: string): void => {
-          hilog.info(0x0000, 'CYLWebViewDemo', 'page begin %{public}s', url);
-          // [EN] Runs once, when this page is left: a navigation, a reload, or the end of this screen. [CN] 在离开该页面时执行一次：导航、刷新，或本页面结束。
-          const index = this.pageLifecycle.currentPage.index;
-          this.pageLifecycle.addPageCleanup((): void => {
-            hilog.info(0x0000, 'CYLWebViewDemo', 'page cleanup %{public}d %{public}s', index, url);
-          });
-          this.clearReport();
-        },
-        onPageEnd: (url: string): void => {
-          hilog.info(0x0000, 'CYLWebViewDemo', 'page end %{public}s', url);
-        },
-        onAddressChange: (url: string): void => {
-          hilog.info(0x0000, 'CYLWebViewDemo', 'address %{public}s', url);
-        },
-        onPageLoadFailed: (url: string, description: string): void => {
-          hilog.info(0x0000, 'CYLWebViewDemo', 'load failed %{public}s %{public}s', url, description);
-        },
-        onProgressChange: (progress: number): void => {
-          hilog.info(0x0000, 'CYLWebViewDemo', 'progress %{public}d', progress);
-        }
-      })
-        .layoutWeight(1)
-      CYLTagListView({ tagList: this.checkList })
-        .width('100%')
-        .height(this.checkListHeight)
+    Stack() {
+      if (this.items.length > 0) {
+        // [EN] Rule 18: nothing of the bar's look is set here; the shared file sets no colour either.
+        // [CN] 规则 18：这里不设置 TabBar 的任何外观；共用文件也没有设置颜色。
+        CYLTabBarController({
+          tabBarItemsAttributes: this.items,
+          plusButton: this.plusButton,
+          selectedIndex: $selectedIndex,
+          badges: this.badges,
+          titlePositionAdjustment: this.result?.titlePositionAdjustment ?? { horizontal: 0, vertical: 0 },
+          didSelect: (index: number, identifier: string): void => {
+            // [EN] Opening the Events tab marks its events read. [CN] 打开 Events 页即把其事件标为已读。
+            if (this.pageIdentifier(index, identifier) === 'events') {
+              this.events.markRead();
+            }
+          },
+          pageBuilder: (index: number, identifier: string) => {
+            this.page(index, identifier)
+          }
+        })
+      } else {
+        Text(this.errorText)
+      }
+      // [EN] The second-level page of the Browser tab: nothing while it is closed. [CN] Browser 页的二级页面：关闭时不绘制任何内容。
+      CYLSearchComponent({ searchView: this.addressPage.searchView })
     }
     .width('100%')
     .height('100%')
+  }
+
+  // [EN] Back closes the address page, then pops the tab's pushed page, then goes back in the Browser tab's history.
+  // [CN] 返回键依次：关闭地址页、弹出当前 Tab 推入的页面、在 Browser 页的网页历史中后退。
+  onBackPress(): boolean {
+    if (this.addressPage.searchView.isSearchOpen) {
+      this.addressPage.searchView.closeSearch(true);
+      return true;
+    }
+    const pageIdentifier = this.pageIdentifier(this.selectedIndex, '');
+    const stack = this.stacks[pageIdentifier];
+    if (stack !== undefined && stack.size() > 0) {
+      stack.pop();
+      return true;
+    }
+    if (pageIdentifier === 'browser' && this.browserController.accessBackward()) {
+      this.browserController.backward();
+      return true;
+    }
+    return false;
   }
 }

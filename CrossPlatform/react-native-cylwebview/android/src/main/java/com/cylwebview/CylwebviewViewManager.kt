@@ -40,6 +40,11 @@ class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewVie
     view?.applyRefreshEnabled(value)
   }
 
+  @ReactProp(name = "addressBarEditable", defaultBoolean = true)
+  override fun setAddressBarEditable(view: CylwebviewView?, value: Boolean) {
+    view?.addressBarEditable = value
+  }
+
   // [EN] The page loads after all props of the update are applied. [CN] 页面在本次更新的全部属性应用之后加载。
   override fun onAfterUpdateTransaction(view: CylwebviewView) {
     super.onAfterUpdateTransaction(view)
@@ -48,6 +53,10 @@ class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewVie
 
   override fun loadUrl(view: CylwebviewView?, url: String?) {
     if (url != null) view?.loadUrl(url)
+  }
+
+  override fun loadAddress(view: CylwebviewView?, text: String?) {
+    if (text != null) view?.loadAddress(text)
   }
 
   override fun dispatchEvent(view: CylwebviewView?, eventName: String?, data: String?) {
@@ -67,6 +76,7 @@ class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewVie
     "topBridgeMessage" to mapOf("registrationName" to "onBridgeMessage"),
     "topBridgeReady" to mapOf("registrationName" to "onBridgeReady"),
     "topAddressChange" to mapOf("registrationName" to "onAddressChange"),
+    "topAddressBarPress" to mapOf("registrationName" to "onAddressBarPress"),
     "topLoadStateChange" to mapOf("registrationName" to "onLoadStateChange"),
   )
 

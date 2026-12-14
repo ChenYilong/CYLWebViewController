@@ -15,13 +15,11 @@ let package = Package(
         .library(name: "CYLWebViewController", targets: ["CYLWebViewController"]),
     ],
     dependencies: [
-        // [EN] The flat tab bar of the browser (`traits: []`: no Lottie) and the address field. CYLSearch is pinned by commit:
-        //      `96e8b245`, the merge commit of its pull request 64 (the address bar moves into the navigation bar by default);
-        //      a versioned release of this package needs a CYLSearch tag.
-        // [CN] 浏览器的扁平 TabBar（`traits: []`：不带 Lottie）与地址栏。CYLSearch 按提交固定：`96e8b245`，即其 pull request 64 的
-        //      合并提交（地址栏默认移入导航栏）；本包发布带版本号的版本前需要 CYLSearch 打 tag。
+        // [EN] The flat tab bar of the browser (`traits: []`: no Lottie) and the address field. CYLSearch from 0.1.5: the
+        //      address bar is in the navigation bar by default since then.
+        // [CN] 浏览器的扁平 TabBar（`traits: []`：不带 Lottie）与地址栏。CYLSearch 从 0.1.5 起：地址栏默认位于导航栏。
         .package(url: "https://github.com/ChenYilong/CYLTabBarController-Swift.git", from: "1.101.2", traits: []),
-        .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "96e8b245a117893c91b41e1fc6c3d02457fab9ec"),
+        .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", .upToNextMinor(from: "0.1.5")),
     ],
     targets: [
         .target(

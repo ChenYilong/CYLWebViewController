@@ -117,6 +117,19 @@ void main() {
     expect(sent[1].arguments, {'enabled': false});
   });
 
+  test('a tap on the address field is reported, and a chosen address is submitted to the native view', () async {
+    var taps = 0;
+    final controller = CYLWebViewController()..onAddressBarTap = () => taps++;
+    await controller.submitAddress('dropped');
+    expect(sent, isEmpty);
+    controller.attach(7);
+    expect(await fromNative('addressBarTapped'), isNull);
+    expect(taps, 1);
+    await controller.submitAddress('localhost:8765/index.html');
+    expect(sent.single.method, 'submitAddress');
+    expect(sent.single.arguments, {'text': 'localhost:8765/index.html'});
+  });
+
   test('a detached controller sends and receives nothing', () async {
     final controller = CYLWebViewController()..attach(7);
     controller.detach(8);
