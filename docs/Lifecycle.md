@@ -767,3 +767,16 @@ Rubric (the five rows of the score comments on pull requests 6, 7, 9; [TabBar-Na
 (pull request 86) are pinned by commit, not by version, until they release (3 of 25); the animated icons of Lottie, Rive, SVGA and GIF were not
 seen in this project's demo, PAG has no file (3 of 20); error page, pull to refresh and CYLDealloc wiring on iOS are TODO in the table of 2026-12-12 (3 of 20).
 Score: CI 25 (11 of 11 at `8870eb5`), mergeable 10, hard rules 22, tests 17, docs 17 = 91.
+
+## Task (2026-12-15, second): all open pull requests to 90, all-platform score, forward the rest / 所有开放 PR 到 90、全平台得分
+
+**[EN]** Prompt (verbatim, 2026-12-15, Chinese and English as typed): "continue TODO (missing points): advisor
+advisor点评目前全平台接口实现得分 以及下一步计划与建议。并立即让默认模型sonnet按照建议去实现。将得分优化到100转发合适任务给其他session 直接
+dry-run the release script for
+使用本机环境进行测试，iOS在macos机器，其余在windows机器。转发任务给相应session无需等待ci结果。集成方自己测试，只保留编译检查，不跑上面这完整套件。 please seach all open pr and fix all score not match to 90. and fix review on pr Mark all open PRs that are in draft status as "Ready for Review," raise the score to 90, find a way to raise the score to 90, and complete this within three hours, starting now. If the target is not met, continue making fixes until the score reaches 90. Address the review comments and attempt to merge."
+Reading: the advisor reviews the all-platform score and the plan; the default model (Sonnet) implements the advice at once; the rest goes to the sessions that own it (iOS: Mac sessions; others: Windows sessions); local compile checks only, no full suite, GitHub CI is not waited for; every open pull request is scored with the five rows of [TabBar-Navigation.md](TabBar-Navigation.md) and fixed to 90; drafts are marked ready; merge is attempted. The sentence "dry-run the release script for" is cut off in the prompt, and this repository has no release script or workflow (`docs/CI.md`, no tags): nothing was dry-run.
+Basis for merging without CI on the exact head: the owner's explicit instruction above (memory `release-after-ci-passes`: "unless the owner says local runs are enough"; `ci-local-first-github-last`).
+**[CN]** 提示词原文见上。"dry-run the release script for" 在提示中被截断，本仓库没有发布脚本或工作流（`docs/CI.md`，无 tag），因此未执行。以 owner 明确指示为依据，在本地编译检查后合并，不等待 GitHub CI。
+
+Score of the all-platform lifecycle task (the rubric of 2026-12-12 above, re-counted from the status tables on 2026-12-15): rules 15 of 15; core depends on CYLSearch 22 of 25 (Android, HarmonyOS, Flutter, React Native, iOS done; Mini Program written, not run); progress, error page, pull to refresh 24 of 35 (Android done; iOS has only the progress HUD: error page and refresh TODO); lifecycle through CYLDealloc 15 of 25 (Android; iOS TODO). **76 of 100.**
+Missing points (TODO): iOS error page view (CYLSearch owns it: asked, no view there yet) and its retry, 4; iOS pull to refresh, 3; iOS CYLDealloc wiring, 5; other platforms' rows of the 2026-12-14 table and the CYLDealloc gaps, 12 (Windows sessions); Mini Program run in WeChat DevTools, 3 (`APPID_ERROR`); PAG icon file, 0 here (CYLSearch).
