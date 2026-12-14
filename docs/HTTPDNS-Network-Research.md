@@ -15,12 +15,12 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 
 | Item | Points | Got | Evidence |
 |:---|---:|---:|:---|
-| Sources read: MKWebResources, the Alibaba article, Chromium | 25 | 17 | MKWebResources read (README and 4 source files). The Alibaba page could **not** be read (host blocked in this session): -6, partly made up by the owner's PDF of a juejin article on IP-direct connection ([read](#the-owners-pdf-ip-direct-connection-on-ios-juejin-2023-12-13--负责人提供的-pdfios-ip-直连掘金-2023-12-13)). Chromium's DNS / SNI docs (googlesource) could **not** be read, only the GitHub mirror: -2 |
+| Sources read: MKWebResources, the Alibaba article, Chromium | 25 | 23 | MKWebResources read (README and 4 source files). The Alibaba page was read in full on 2026-12-14 ([section](#the-alibaba-cloud-page-read--阿里云页面已读)), after the session's network was opened for `help.aliyun.com`. The owner's PDF of a juejin article on IP-direct connection ([read](#the-owners-pdf-ip-direct-connection-on-ios-juejin-2023-12-13--负责人提供的-pdfios-ip-直连掘金-2023-12-13)) was read too. Chromium's DNS / SNI docs (googlesource) could **not** be read, only the GitHub mirror: -2 |
 | Our road compared with each option | 25 | 22 | [Compare](#compare--对比) |
 | Claims separated into read / reasoned / unverified | 20 | 18 | [Evidence levels](#evidence-levels--证据等级) |
 | Verdict and staged plan with reasons | 20 | 17 | [Verdict](#verdict--结论) |
 | Not run: nothing was built or measured | 10 | 0 | [TODO](#todo) |
-| **Total** | **100** | **74** | |
+| **Total** | **100** | **80** | |
 
 ## Evidence levels / 证据等级
 
@@ -28,9 +28,25 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
   not found in a page here; check before relying on it. **Unverified** = needs the missing source.
 - **[CN]** **已读** = 本任务中在页面或代码里看到。**推断** = 我对平台行为的判断，本次未在页面中找到，使用前需核对。**未验证** = 需要缺失的来源。
 
+## The Alibaba Cloud page (read) / 阿里云页面（已读）
+
+- **[EN]** Source: https://help.aliyun.com/en/dns/httpdns-best-practice-of-accessing-alibaba-cloud-httpdns-sdk-in-ios-webview-scenario (fetched 2026-12-14).
+  - **iOS 17.0 and later (recommended)**: Apple's *ProxyConfiguration APIs*, "including the `proxyConfigurations` property of **`WKWebViewConfiguration`**" (the page's wording; I had
+    recalled it on `WKWebsiteDataStore`, so **check the exact owner type against Apple's headers**). An app-sandbox **local proxy** receives all WKWebView traffic and resolves host names with HTTPDNS at the proxy layer.
+  - Claims on the page: public APIs only (no private API); transparent for HTTP, HTTPS and WebSocket, "without separate handling" of cookies, redirects and CORS; the port is not reachable from outside the app; forwarding is in memory (one extra copy).
+    iOS 17+ is said to be more than 93% of active iPhones (Apple statistics of 2026-06-07, as quoted by the page).
+  - The sample uses Alibaba's own SDK component `PDNSLocalHttpProxy` (`setDNSResolverBlock:`, `installIntoWebViewConfiguration:`, `isProxyReady`); the page does not say whether its source is open. The resolver block calls HTTPDNS synchronously (a semaphore) with a cache first.
+  - **Before iOS 17**: the page says WKWebView has no mature IP-direct solution; it shows `NSURLProtocol` registered through the **private** `WKBrowsingContextController` `registerSchemeForCustomProtocol:`
+    (register early, in `+load`), warns that private APIs may get an app rejected in review, and lists what you must then take over yourself: transfer, redirects, decoding, cookies, caching. This is the road this library uses today.
+  - Cookies after IP-direct: cookie `Domain` becomes the IP; copy `NSHTTPCookieStorage` into `WKHTTPCookieStore` before `loadRequest:`.
+- **[CN]** 来源见上（2026-12-14 读取）。iOS 17.0 及以上（推荐）：用苹果的 ProxyConfiguration API，页面写的是 `WKWebViewConfiguration` 的 `proxyConfigurations`
+  （我原先记成 `WKWebsiteDataStore`，**需对照苹果头文件确认所属类型**）。在 App 沙盒内起本地代理，接管 WKWebView 的全部流量，在代理层用 HTTPDNS 解析。页面声明：只用公开 API；对 HTTP、HTTPS、WebSocket 透明，
+  “无需单独处理” cookie、重定向、CORS；端口不对外；内存转发。示例使用阿里云自家的 `PDNSLocalHttpProxy`，页面未说明是否开源。iOS 17 以下：页面称 WKWebView 没有成熟的 IP 直连方案，给出的是经私有
+  `WKBrowsingContextController` 注册 `NSURLProtocol` 的做法（与本库现状相同），并提示审核风险，以及需要自己接管传输、重定向、解码、cookie、缓存。
+
 ## The owner's PDF: IP-direct connection on iOS (juejin, 2023-12-13) / 负责人提供的 PDF：iOS IP 直连（掘金，2023-12-13）
 
-- **[EN]** Read (10 pages; this is a juejin article by "ttz", **not** the Alibaba Cloud page; the Alibaba page is still unread). Its points:
+- **[EN]** Read (10 pages; this is a juejin article by "ttz", **not** the Alibaba Cloud page, which is read in the section above). Its points:
   1. **Replace the host with the IP** and trust the certificate in `urlSession(_:didReceive:)`: fine below iOS 17, and wrong for cloud servers that
      serve many certificates by SNI, because `URLSession` handshakes with the **URL host only** and ignores the `Host` header (no SNI for an IP).
   2. **iOS 17 breaks this**: ATS no longer allows connections to IP addresses by default (error -1200); the fix is `NSAllowsArbitraryLoads` = YES, or
@@ -41,17 +57,15 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
      so the URL keeps its host. Drawbacks: unfinished parts (`URLAuthenticationChallenge`, so no SSL pinning), larger package, Swift only.
   5. Conclusion of the article: IP-direct is **still not solved well**. Reader comments: Chromium's network library is suggested, and another reader says Chromium on iOS looks
      unmaintained and the `URLSession` delegate callbacks (for example download progress) do not fire; HappyDNS (Qiniu) is named.
-- **[CN]** 已读（10 页；这是掘金文章，作者 ttz，**不是**阿里云页面，阿里云页面仍未读）。要点：(1) 把 URL 的 host 换成 IP 并信任证书：iOS 17 以下可用，但云服务器按 SNI 返回多证书时会失败，
+- **[CN]** 已读（10 页；这是掘金文章，作者 ttz，**不是**阿里云页面（阿里云页面见上一节））。要点：(1) 把 URL 的 host 换成 IP 并信任证书：iOS 17 以下可用，但云服务器按 SNI 返回多证书时会失败，
   因为 `URLSession` 握手只看 **URL 的 host**，不看 `Host` 头；(2) **iOS 17 起 ATS 默认禁止连接 IP**（-1200），需 `NSAllowsArbitraryLoads` 或 `NSExceptionDomains` 加 IP / CIDR；
   (3) CFNetwork 可设握手 host（`kCFStreamSSLPeerName`），但是底层且已废弃的 API，要自己封装；(4) curl 需自己编译，SSURLSession 用 `resolve` / `connectTo` 头保留 URL host，
   但 `URLAuthenticationChallenge` 未完成（无法做 SSL pinning）、包体积变大、仅 Swift；(5) 文章结论：IP 直连目前没有好的解法；评论区提到 Chromium（有人说 iOS 版似乎不再维护、`URLSession` 代理回调不触发）和七牛 HappyDNS。
 - **[EN]** What this changes in the research: (a) the **iOS 17 ATS rule for IP addresses** is a real constraint on any IP-in-URL approach (stated in the article from Apple's release notes, not checked
   against Apple's page here); (b) it **supports** the local-proxy idea (reasoned): a raw socket to the IP from the proxy is not an ATS-governed `URLSession` load, and WebKit still
-  talks TLS with the real host name; (c) it **confirms** the Chromium-on-iOS maintenance risk already read in Cronet's README; (d) "iOS 17 new API" in the owner's prompt is still not found in a page: the article mentions
-  the iOS 17 **ATS change**, not a new WebKit API, so the `proxyConfigurations` idea remains my recollection, **unverified**.
+  talks TLS with the real host name; (c) it **confirms** the Chromium-on-iOS maintenance risk already read in Cronet's README; (d) the juejin article only mentions the iOS 17 **ATS change**; the "iOS 17 new API" of the prompt is the `proxyConfigurations` one, found on the Alibaba page above.
 - **[CN]** 对本调研的影响：(a) iOS 17 对 IP 的 ATS 规则是任何“URL 里放 IP”方案的真实约束（文章引自苹果发布说明，此处未核对苹果原页）；(b) 支持本地代理的思路（推断）：代理对 IP 建原始 socket，不属于 ATS 管控的
-  `URLSession` 请求，WebKit 的 TLS 仍用真实域名；(c) 印证 Cronet README 已读到的 Chromium iOS 维护风险；(d) 你提示里的“iOS 17 新 API”仍没在任何页面里找到：文章讲的是 iOS 17 的 **ATS 变化**，不是 WebKit 新 API，
-  所以 `proxyConfigurations` 仍只是我的记忆，**未验证**。
+  `URLSession` 请求，WebKit 的 TLS 仍用真实域名；(c) 印证 Cronet README 已读到的 Chromium iOS 维护风险；(d) 掘金文章只讲 iOS 17 的 **ATS 变化**；提示里的“iOS 17 新 API”就是上面阿里云页面里的 `proxyConfigurations`。
 
 ## What MKWebResources does (read) / MKWebResources 做了什么（已读）
 
@@ -81,12 +95,9 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 | Streaming, WebSocket, media | Poor | Medium | Good (it is a socket) |
 | Minimum iOS | all we support | 11 | 17 |
 
-- **[EN]** Reasoned, not read: iOS 17 added `WKWebsiteDataStore.proxyConfigurations` (an array of Network framework
-  `ProxyConfiguration`: HTTP CONNECT or SOCKS5 to a given endpoint). If it works as I recall, a web view can be pointed at a
-  proxy that the library runs on `127.0.0.1`; the proxy resolves names with HTTPDNS. This is probably what the Alibaba article
-  uses for iOS 17+, but **I could not read that article**, so this is **unverified** until someone pastes the page or the host is allowed.
-- **[CN]** 推断（非已读）：iOS 17 新增 `WKWebsiteDataStore.proxyConfigurations`（Network 框架的 `ProxyConfiguration`，HTTP CONNECT / SOCKS5）。
-  可在 App 内起本地代理，由代理用 HTTPDNS 解析并直连 IP；WebKit 的 TLS 仍使用原域名，SNI 与证书校验保持正确。阿里云文档**未能读取**，该点**未验证**。
+- **[EN]** Read (Alibaba page): iOS 17 `proxyConfigurations` plus a local proxy is the recommended HTTPDNS road for iOS 17+. Reasoned: it takes a Network framework `ProxyConfiguration`
+  (HTTP CONNECT or SOCKS5 to an endpoint such as `127.0.0.1:<port>`), the proxy tunnels bytes, so HTTPS stays end to end. **Not tested here** (no Xcode in this container).
+- **[CN]** 已读（阿里云页面）：iOS 17 的 `proxyConfigurations` 加本地代理，是 iOS 17+ 推荐的 HTTPDNS 路线。推断：它接收 Network 框架的 `ProxyConfiguration`（HTTP CONNECT / SOCKS5），代理只转发字节，HTTPS 保持端到端。**本环境没有 Xcode，未实测。**
 
 ## Chromium as the network library / 用 Chromium 作为本地网络库
 
@@ -110,8 +121,8 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 ## Verdict / 结论
 
 - **[EN]** Not decided by me; this is the recommendation. **Do not replace the NSURLProtocol road in one step, and do not adopt Chromium now.**
-  1. **HTTPDNS first, as a separate module**, on iOS 17+: local proxy + `proxyConfigurations` (after reading the Alibaba article and a spike
-     proves it on a device). No body loss, no private API, the SNI stays right. iOS 16 and older keep today's road.
+  1. **HTTPDNS first, as a separate module**, on iOS 17+: local proxy + `proxyConfigurations`, the road the Alibaba page recommends (a device spike must prove it, and its
+     claims on cookies, redirects and WebSocket are the page's, not tested here). No body loss, no private API, the SNI stays right. iOS 16 and older keep today's road.
   2. **Offline resources**: add an opt-in `WKURLSchemeHandler` mode (our own design after MKWebResources, no code copied), with the swizzle
      and private redirect selector behind the opt-in switch the repository rules require (AGENTS.md, code rules), off by default.
   3. **Chromium**: only if a requirement the system stack cannot meet appears (own QUIC control, own DNS cache, one stack on iOS and Android).
@@ -119,13 +130,14 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
   4. **Fusing** MKWebResources and the NSURLProtocol road: both end up needing the same Ajax body hook, which exists here already; the real gain is
      the scheme handler's better body behaviour, not a merged code base.
 - **[CN]** 建议（非最终决定）：**不要一步替换 NSURLProtocol，现在也不要引入 Chromium。** (1) HTTPDNS 先做成独立模块，iOS 17+ 用本地代理 +
-  `proxyConfigurations`（先读阿里云文档，真机验证）；iOS 16 及以下沿用现路径。(2) 离线资源另加可选的 `WKURLSchemeHandler` 模式，参考其设计自行实现，
+  `proxyConfigurations`（阿里云页面推荐的路线，需真机验证）；iOS 16 及以下沿用现路径。(2) 离线资源另加可选的 `WKURLSchemeHandler` 模式，参考其设计自行实现，
   swizzle 与私有重定向 selector 放在默认关闭的开关后。(3) Chromium 仅在系统网络栈无法满足需求（自管 QUIC、DNS 缓存、两端统一）时另开独立包。
   (4) 两套方案共用同一套 Ajax body hook，真正的收益是 scheme handler 丢 body 更少，而不是代码合并。
 
 ## TODO
 
-- Read the Alibaba page itself (paste it, or allow `help.aliyun.com` for this session) and re-score; the owner's PDF is a different (juejin) article, and the `proxyConfigurations` claim is still unverified.
+- Check the owner type of `proxyConfigurations` (`WKWebViewConfiguration` per the Alibaba page, `WKWebsiteDataStore` per my recollection) against Apple's headers, and build our own local proxy (the page's `PDNSLocalHttpProxy` is Alibaba's SDK; licence and source unknown).
+- Decide what the proxy means for offline resources: an https tunnel cannot be answered from local files; that stays with the scheme-handler mode.
 - Check Apple's release notes for the iOS 17 ATS IP rule, and whether a `127.0.0.1` proxy needs `NSAllowsLocalNetworking`.
 - Read Chromium's host resolver and SNI docs (allow `chromium.googlesource.com`).
 - Spike on a device: `proxyConfigurations` with a local CONNECT proxy: HTTPS page, WebSocket, a POST with a body, cookies.
