@@ -52,14 +52,38 @@ import com.cyl.webview.CYLWebViewActivity
 import com.cyl.webview.CYLWebViewContainer
 import com.cyl.webview.CYLWebViewPool
 import com.cyl.webview.CYLWebViewFragment
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** [EN] The shared demo page, in the app's assets (Example-Shared). [CN] 共用演示页面，位于应用的 assets（Example-Shared）。 */
 const val CYL_EXAMPLE_PAGE = "file:///android_asset/web/index.html"
 
-// [EN] The demo catalog every platform shares (Example-Shared/catalog/cyl_webview_catalog.json). [CN] 各平台共用的示例目录（Example-Shared/catalog/cyl_webview_catalog.json）。
-private fun cylExampleCatalog(context: Context): JSONObject =
-    JSONObject(context.assets.open("catalog/cyl_webview_catalog.json").bufferedReader().use { it.readText() })
+// [EN] The demo catalog every platform shares (Example-Shared/catalog/cyl_webview_catalog.json), and the section Browser that only
+//      Android adds: its rows have no `page` (a web page of Example-Shared) but a `browser` (the navigation style of CYLWebBrowser,
+//      a native screen) and the `url` of its first page. The shared file stays as it is: the other platforms read every row of it
+//      as a web page. [CN] 各平台共用的示例目录（Example-Shared/catalog/cyl_webview_catalog.json），加上仅 Android 追加的 Browser 分组：
+//      其条目没有 `page`（Example-Shared 中的网页），而是 `browser`（CYLWebBrowser 的导航样式，原生页面）与首个页面的 `url`。
+//      共用文件保持不变：其他平台把其中每一行都当作网页。
+private fun cylExampleCatalog(context: Context): JSONObject {
+    val catalog = JSONObject(context.assets.open("catalog/cyl_webview_catalog.json").bufferedReader().use { it.readText() })
+    fun row(id: String, title: String, subtitle: String, style: String) = JSONObject().put("id", id).put("title", title)
+        .put("subtitle", subtitle).put("browser", style).put("url", "https://github.com/ChenYilong")
+    catalog.getJSONArray("sections").put(JSONObject().put("id", "browser").put("title", "Browser").put("items", JSONArray()
+        .put(row("browserTabBar", "browser", "Address field and pages in the Chrome layout; back and forward on the tab bar", "tabBar"))
+        .put(row("browserSearchBar", "browser (search bar)", "Back and forward on the address field; a cross leaves the browser", "searchBar"))))
+    return catalog
+}
+
+// [EN] Opens a row of the catalog: a web page in [CYLExampleDemoActivity], or the browser demo ([CYLExampleWebBrowserActivity]) for a
+//      row with `browser`. [CN] 打开目录中的一行：网页在 [CYLExampleDemoActivity] 中打开，带 `browser` 的行打开浏览器演示（[CYLExampleWebBrowserActivity]）。
+private fun cylExampleOpen(context: Context, item: JSONObject) {
+    val style = item.optString("browser")
+    if (style.isNotEmpty()) {
+        context.startActivity(Intent(context, CYLExampleWebBrowserActivity::class.java).putExtra("style", style).putExtra("url", item.optString("url")))
+    } else {
+        context.startActivity(Intent(context, CYLExampleDemoActivity::class.java).putExtra(CYLWebViewActivity.EXTRA_URL, "file:///android_asset/" + item.getString("page")))
+    }
+}
 
 // [EN] The popular addresses every platform shares (Example-Shared/catalog/cyl_webview_addresses.json, key `popular`). An entry
 //      without a scheme is a file of Example-Shared, as the catalog's `page` is: here it is in the app's assets.
@@ -318,10 +342,7 @@ class CYLExampleDemosFragment : Fragment() {
                 override fun menuSubtitleForItemAtIndexPath(indexPath: CYLIndexPath): String? = item(indexPath).optString("subtitle").takeIf { it.isNotEmpty() }
             }
             menuDelegate = object : CYLMenuDelegate {
-                override fun menuDidSelectItemAtIndexPath(menu: Any, indexPath: CYLIndexPath) {
-                    val page = "file:///android_asset/" + item(indexPath).getString("page")
-                    startActivity(Intent(context, CYLExampleDemoActivity::class.java).putExtra(CYLWebViewActivity.EXTRA_URL, page))
-                }
+                override fun menuDidSelectItemAtIndexPath(menu: Any, indexPath: CYLIndexPath) = cylExampleOpen(context, item(indexPath))
             }
             reloadMenuData()
         }
@@ -463,7 +484,7 @@ class CYLExampleSelfCheckFragment : CYLWebViewFragment() {
  */
 class CYLExampleAboutFragment : Fragment(), CYLSearchBarViewDelegate, CYLMenuDataSource, CYLMenuDelegate {
     // [EN] One tag: its title, the subtitle for the long press and, for a catalog title, its page. [CN] 一个标签：标题、长按显示的副标题，目录标题另有其页面。
-    private class Tag(val title: String, val subtitle: String?, val page: String? = null)
+    private class Tag(val title: String, val subtitle: String?, val item: JSONObject? = null)
 
     private var about: List<Tag> = emptyList()
     private var catalog: List<Tag> = emptyList()
@@ -481,7 +502,7 @@ class CYLExampleAboutFragment : Fragment(), CYLSearchBarViewDelegate, CYLMenuDat
         val catalogSections = cylExampleCatalog(context).getJSONArray("sections")
         catalog = (0 until catalogSections.length()).map { catalogSections.getJSONObject(it).getJSONArray("items") }
             .flatMap { items -> (0 until items.length()).map { items.getJSONObject(it) } }
-            .map { Tag(it.getString("title"), it.optString("subtitle").takeIf { subtitle -> subtitle.isNotEmpty() }, it.getString("page")) }
+            .map { Tag(it.getString("title"), it.optString("subtitle").takeIf { subtitle -> subtitle.isNotEmpty() }, it) }
         // [EN] The list is the page: it takes the space under the field and scrolls by itself, so its background is the page's background.
         // [CN] 列表即页面：占据搜索框下方的空间并自行滚动，列表的背景就是页面的背景。
         list = cylExampleTagList(context).apply {
@@ -533,8 +554,7 @@ class CYLExampleAboutFragment : Fragment(), CYLSearchBarViewDelegate, CYLMenuDat
     override fun menuSubtitleForItemAtIndexPath(indexPath: CYLIndexPath): String? = tag(indexPath).subtitle
 
     override fun menuDidSelectItemAtIndexPath(menu: Any, indexPath: CYLIndexPath) {
-        val page = tag(indexPath).page ?: return
-        startActivity(Intent(requireContext(), CYLExampleDemoActivity::class.java).putExtra(CYLWebViewActivity.EXTRA_URL, "file:///android_asset/$page"))
+        cylExampleOpen(requireContext(), tag(indexPath).item ?: return)
     }
 
     // endregion
@@ -543,10 +563,10 @@ class CYLExampleAboutFragment : Fragment(), CYLSearchBarViewDelegate, CYLMenuDat
 /**
  * [EN] The browser demo ([CYLWebBrowser]): the address field, the pages and CYLTabBarController's flat tab bar used on its own, with Back,
  *      Forward, New page, the page count and one item of the app. Debug builds open it with `--ez browser true` (`--es url …` for the first
- *      page, `--es style searchBar` for the other navigation style); TODO: a row in the shared demo catalog, with the other platforms.
+ *      page, `--es style searchBar` for the other navigation style); the Demos and About tabs list it in the section Browser, both styles.
  * [CN] 浏览器演示（[CYLWebBrowser]）：地址栏、页面，以及单独使用的 CYLTabBarController 扁平 TabBar（后退、前进、新建页面、页面数量
  *      与一个 App 自定义项）。调试版用 `--ez browser true` 打开（`--es url …` 指定首个页面，`--es style searchBar` 使用另一种导航样式）；
- *      TODO：在共享的示例目录中加一行，并与其他平台一起。
+ *      Demos 与 About 页在 Browser 分组中列出它（两种样式）。
  */
 class CYLExampleWebBrowserActivity : androidx.appcompat.app.AppCompatActivity() {
     private lateinit var browser: com.cyl.webview.CYLWebBrowser
