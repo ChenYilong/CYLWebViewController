@@ -734,7 +734,7 @@ two tag files.
 
 | Platform | Progress to HUD and icon | Animated search icons | `CYLWeb` plus button |
 |:---|:---|:---|:---|
-| iOS | value in `pageLoadState` of the browser; icon bound (CYLSearch pull request 67), the search button's magnifier loops while a page loads (screen recording on the simulator, `0752e4e3`); the top bar grows with the value and leaves at the end (CYLSearch `8a9c3616`, seen on the simulator) (cylplaceholder pull request 86, through CYLSearch) | Lottie, Rive, SVGA and GIF in CYLSearch (`f695bfed`; seen on the simulator by the CYLSearch session, not by this one: the demo loads no engine); PAG TODO (no file) | done, [TabBar-Navigation.md](TabBar-Navigation.md) |
+| iOS | value in `pageLoadState` of the browser; icon bound (CYLSearch pull request 67), the search button's magnifier loops while a page loads (screen recording on the simulator, `0752e4e3`); the top bar grows with the value and leaves at the end (CYLSearch `8a9c3616`, seen on the simulator) (cylplaceholder pull request 86, through CYLSearch) | Lottie, Rive, SVGA and GIF in CYLSearch (`2ba65c72`; seen on the simulator by the CYLSearch session, not by this one: the demo loads no engine); PAG TODO (no file) | done, [TabBar-Navigation.md](TabBar-Navigation.md) |
 | Android, HarmonyOS, Flutter, React Native, Mini Program | TODO (other sessions) | TODO | TODO |
 
 **[EN]** Score: rules 20, `CYLWeb` plus button 20, progress 25, icons 20 of 35 (60 level: Lottie, Rive, SVGA, GIF and the frame animation exist in CYLSearch; PAG missing; not seen in this project's demo): 85 of 100.
