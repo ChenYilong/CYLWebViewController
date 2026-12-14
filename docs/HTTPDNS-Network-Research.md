@@ -20,6 +20,7 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 | Claims separated into read / reasoned / unverified | 20 | 18 | [Evidence levels](#evidence-levels--证据等级) |
 | Verdict and staged plan with reasons | 20 | 17 | [Verdict](#verdict--结论) |
 | Not run: nothing was built or measured | 10 | 0 | [TODO](#todo) |
+| Follow-up: the two sample projects read and judged | (extra, not scored) | | [section](#wkwebviewconfiguration-road-and-two-sample-projects-2026-12-14--wkwebviewconfiguration-方案与两个示例项目2026-12-14) |
 | **Total** | **100** | **82** | |
 
 ## Evidence levels / 证据等级
@@ -124,6 +125,47 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
   推断（这些文件没写）：改写发生在解析层，URL 的域名不变，所以 TLS 的 SNI 与证书校验仍用原域名——需要实测。这并不改变上面的维护成本。
   推断：Network 框架可显式设置 SNI（`sec_protocol_options_set_tls_server_name`），因此“支持 SNI”本身不足以引入 Chromium。
 
+## `WKWebViewConfiguration` road and two sample projects (2026-12-14) / `WKWebViewConfiguration` 方案与两个示例项目（2026-12-14）
+
+- **Owner prompt (verbatim) / 负责人原话:** "以上我们的调研需要写入文档，再次调研追加WKWebViewConfiguration 方案，帮我分析下面的用法是否有利于 我们的代码实现 https://github.com/SimoneScoop/Stardew-Desk/blob/main/mac/host.js https://github.com/yurizhang/zave/blob/main/src/macwin.m"
+- **[EN]** Read in full: `mac/host.js` (1962 lines; a macOS desktop-wallpaper app written in JXA, JavaScript for Automation) and `src/macwin.m` (184 lines; a small macOS window that hosts a WKWebView
+  for a local server). Both are **macOS** apps, neither is licensed here for copying (licence files not checked), and **neither uses `proxyConfigurations`, a URL scheme handler, an `NSURLProtocol`, or anything for DNS or SNI**
+  (searched: `proxyConfig`, `URLSchemeHandler`, `NSURLProtocol`, `ProxyConfiguration`, `websiteDataStore`, `WKProcessPool`: no hit). So they say **nothing** about the HTTPDNS road above; the answer to
+  "do they help" is: **not for HTTPDNS, a little for other parts**.
+- **[CN]** 已读全文：`mac/host.js`（1962 行，JXA 写的 macOS 桌面壁纸 App）和 `src/macwin.m`（184 行，承载本地服务的 macOS WKWebView 窗口）。两者都是 **macOS** 程序，未检查其许可证，
+  **都没有用到 `proxyConfigurations`、URL scheme handler、`NSURLProtocol`，也没有任何 DNS / SNI 相关代码**（已搜索，无命中）。结论：**对 HTTPDNS 路线没有帮助，对其他部分有少量参考价值。**
+- **What each file does with `WKWebViewConfiguration` / 各自怎么用 `WKWebViewConfiguration`**
+
+| | `host.js` (Stardew Desk) | `macwin.m` (Zave) |
+|:---|:---|:---|
+| Configuration | `WKWebViewConfiguration` with a `WKUserContentController`: a document-start `WKUserScript` (`window.SDV_HOST = role`) and `addScriptMessageHandler(handler, "sdv")`; line 219 sets the private preference `allowFileAccessFromFileURLs` through KVC inside `try` | A bare `WKWebViewConfiguration` with nothing set |
+| Page source | `loadFileURLAllowingReadAccessToURL(index.html, sceneDir)`: local files, no server | `loadRequest` of a local HTTP server (child process); the child is killed on quit |
+| Network code | Only native `NSURLSession`-style calls for weather (`open-meteo`); the web view itself is not intercepted | None |
+| Other | Several web views, `WKScriptMessageHandler`, `drawsBackground` by KVC | `WKUIDelegate` for JS alert / confirm / prompt, `createWebViewWith…` opens `_blank` links in the default browser |
+
+- **[EN]** What is of use to **our** code (each is a small point, none changes the design):
+  1. **Where the proxy would be set.** The library already has one hook for configuration: `CYLWebViewPool.makeWebViewConfiguration(_:)` and the pool's own `WKWebViewConfiguration()` (`CYLWebViewPool.swift:90`, `:384`), plus
+     two places that create a bare `WKWebViewConfiguration()` (`CYLWebBrowserViewController.swift:62`, `CYLWebViewPreloader.swift:64`). An HTTPDNS option must be applied in **all** of them, or a preloaded
+     or browser-screen web view bypasses it. **This is the only reuse for the HTTPDNS road, and it is in our code, not in the samples.** Whether the property belongs to the configuration or to its data store matters here:
+     a data store is shared by every web view that uses it (reasoned), so one setting could cover the pool; a per-configuration property needs the block above. **Check the header first** (open item above).
+  2. **Private KVC behind `try`** (`host.js:219`) is the same pattern as our opt-in private API, but the repository rule applies: opt-in switch, off by default, public fallback. Nothing to copy.
+  3. **Local files vs a local server for offline resources.** `host.js` uses `loadFileURLAllowingReadAccessToURL` (`file://`, no cookies, origin `null`); `macwin.m` uses a loopback HTTP server (a real origin, cookies and CORS behave as on the web, but a
+     port, a process and, on iOS, the sandbox and ATS local-networking rules come with it; the iOS side of that is **reasoned, not tested**). For our offline-package mode, a scheme handler stays the better fit
+     because it keeps the page's real `https` origin; these two samples are the two alternatives, and both change the origin or add a server.
+  4. **Smaller ideas**: `WKUIDelegate` JS dialogs (`macwin.m`) are a macOS example; our `CYLWebView` already has `createWebViewWith…` (`CYLWebView.swift:327`). The document-start user script plus a named message handler
+     in `host.js` is the same transport our JSBridge uses, so it confirms the approach and adds nothing.
+- **[CN]** 对**我们**的代码有用的点（都很小，不改变设计）：(1) **代理要设置的位置**：库里已有配置入口 `CYLWebViewPool.makeWebViewConfiguration(_:)` 和复用池自己的 `WKWebViewConfiguration()`
+  （`CYLWebViewPool.swift:90`、`:384`），另有两处直接新建空配置（`CYLWebBrowserViewController.swift:62`、`CYLWebViewPreloader.swift:64`）。HTTPDNS 选项必须在**所有**这些位置生效，否则预加载或浏览器页的 WebView 会绕过代理。
+  这是 HTTPDNS 路线唯一的复用点，而且在我们自己的代码里，不在示例里。`proxyConfigurations` 属于 configuration 还是 data store 影响很大：data store 由使用它的所有 WebView 共享（推断），一次设置可覆盖复用池；
+  属于单个 configuration 则要用上面的 block。**先对照头文件。** (2) `host.js:219` 用 KVC 设私有偏好并包在 `try` 里，与我们的私有 API 可选开关同类，但仓库规则要求默认关闭并有公开 API 兜底，没有可拷贝的东西。
+  (3) 离线资源：`host.js` 用 `file://`（无 cookie，origin 为 null），`macwin.m` 用本机回环 HTTP 服务（origin 真实，但要多一个端口和进程，iOS 上还涉及沙盒与 ATS 本地网络规则，**为推断，未测试**）。
+  我们的离线包模式仍以 scheme handler 更合适，因为它保留页面真实的 https origin；这两个示例是两种替代做法，都会改变 origin 或增加服务。(4) 其余：JS 弹窗的 `WKUIDelegate` 是 macOS 示例，`CYLWebView` 已有 `createWebViewWith…`
+  （`CYLWebView.swift:327`）；文档开始处的 user script 加命名消息通道与我们的 JSBridge 一致，只是印证。
+- **[EN]** Verdict on the question: the two links **do not make the HTTPDNS or proxy implementation easier**, and they are not iOS code. They are worth a line only for the "where is the configuration built" list in point 1.
+  The `WKWebViewConfiguration` road itself (iOS 17 `proxyConfigurations` + local proxy) is analysed in the sections above; it still needs the Apple header check and a device spike.
+- **[CN]** 对问题的结论：这两个链接**不会让 HTTPDNS / 代理的实现更容易**，也不是 iOS 代码，只有第 (1) 点“配置在哪里创建”的清单有参考价值。`WKWebViewConfiguration` 方案本身（iOS 17 `proxyConfigurations` + 本地代理）见上文各节，
+  仍需核对苹果头文件并在真机上验证。
+
 ## Verdict / 结论
 
 - **[EN]** Not decided by me; this is the recommendation. **Do not replace the NSURLProtocol road in one step, and do not adopt Chromium now.**
@@ -149,4 +191,5 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 - Spike on a device: `proxyConfigurations` with a local CONNECT proxy: HTTPS page, WebSocket, a POST with a body, cookies.
 - Spike: `WKURLSchemeHandler` on https on the iOS versions we support (it is unverified here whether newer systems accept it without the swizzle).
 - Measure Chromium `//net` size and build time before any further talk of adopting it.
+- Add the `proxyConfigurations` option to every place that builds a `WKWebViewConfiguration` (pool, preloader, browser screen) once the owner type is known.
 - Add the offline-resource licence question: MKWebResources has no LICENSE; ask its author before reusing any code.
