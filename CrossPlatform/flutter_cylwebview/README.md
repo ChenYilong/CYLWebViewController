@@ -2,11 +2,11 @@
 
 **[EN]** CYLWebViewController as a Flutter widget: a web view with the JSBridge of the native libraries. The page uses
 the same script as on iOS and Android (`window.CYLJSBridge`), so one page runs everywhere.
-The bridge is a port of [KKJSBridge](https://github.com/karosLi/KKJSBridge) (MIT, see LICENSE).
+The bridge includes MIT licensed code (see `LICENSE`).
 
 **[CN]** CYLWebViewController 的 Flutter 组件：带原生库 JSBridge 的 WebView。页面使用与 iOS、Android 相同的脚本
 （`window.CYLJSBridge`），同一个页面可在各平台运行。桥移植自
-[KKJSBridge](https://github.com/karosLi/KKJSBridge)（MIT，见 LICENSE）。
+含 MIT 协议代码（见 `LICENSE`）。
 
 ## Status / 状态
 

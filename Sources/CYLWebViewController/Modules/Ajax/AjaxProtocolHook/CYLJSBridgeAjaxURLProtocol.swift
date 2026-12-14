@@ -449,9 +449,10 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
 
 /**
  [EN] The one URLSession of both Ajax hook modes and the object that hands its callbacks to the protocol object of
- [EN] each task. The session is made at the first request with `CYLJSBridgeConfig.maximumConnectionsPerHost`.
+ [EN] each task. The session is made at the first request with `CYLJSBridgeConfig.maximumConnectionsPerHost` and
+ [EN] `CYLJSBridgeConfig.sessionConfigurationHandler`.
  [CN] 两种 Ajax hook 模式共用的唯一 URLSession，以及把回调交给各任务对应 protocol 对象的路由对象。session 在第一个请求时
- [CN] 按 `CYLJSBridgeConfig.maximumConnectionsPerHost` 创建。
+ [CN] 按 `CYLJSBridgeConfig.maximumConnectionsPerHost` 与 `CYLJSBridgeConfig.sessionConfigurationHandler` 创建。
  */
 protocol CYLJSBridgeAjaxSessionTarget: AnyObject {
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?)
@@ -468,12 +469,21 @@ final class CYLJSBridgeAjaxSessionRouter: NSObject, URLSessionDataDelegate {
     private let lock = NSLock()
     private var targets: [Int: CYLJSBridgeWeakProxy] = [:]
     private lazy var session: URLSession = {
-        let configuration = URLSessionConfiguration.default
-        configuration.httpMaximumConnectionsPerHost = max(1, CYLJSBridgeConfig.maximumConnectionsPerHost)
         // [EN] The delegate queue is serial (nil): the callbacks of one task keep their order.
         // [CN] delegate 队列是串行的（nil）：同一任务的回调保持顺序。
-        return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+        return URLSession(configuration: CYLJSBridgeAjaxSessionRouter.makeConfiguration(), delegate: self, delegateQueue: nil)
     }()
+
+    // [EN] The configuration of the shared session: the connection limit, then the app's
+    //      `CYLJSBridgeConfig.sessionConfigurationHandler` (for example to install Cronet).
+    // [CN] 共享 session 的配置：先设置连接数上限，再交给 App 的 `CYLJSBridgeConfig.sessionConfigurationHandler`
+    //      （例如装入 Cronet）。
+    static func makeConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpMaximumConnectionsPerHost = max(1, CYLJSBridgeConfig.maximumConnectionsPerHost)
+        CYLJSBridgeConfig.sessionConfigurationHandler?(configuration)
+        return configuration
+    }
 
     func dataTask(with request: URLRequest, for target: CYLJSBridgeAjaxSessionTarget) -> URLSessionDataTask {
         let task = session.dataTask(with: request)
