@@ -20,7 +20,7 @@ function cylDemoModule(engine, deviceInfo, log, onReport) {
       // [EN] The page's self-check; read it in the console of DevTools. [CN] 页面自检结果；在开发者工具的 console 中查看。
       report(params) {
         log('CYLWebViewDemo report ' + JSON.stringify(params))
-        // [EN] The example shows it as a tag list on the address page. [CN] 示例在地址页面把它显示为标签列表。
+        // [EN] The example shows it as a tag list on the Self-check page. [CN] 示例在 Self-check 页面把它显示为标签列表。
         if (onReport && params) onReport(params)
       },
     },

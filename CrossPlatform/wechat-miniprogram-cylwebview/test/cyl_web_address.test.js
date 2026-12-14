@@ -117,18 +117,42 @@ test('address bar: an empty text sends nothing; Cancel puts the address back', (
   assert.deepStrictEqual(t.bar.calls, [['setText', 'https://shown.example/', false]])
 })
 
-test('address bar: the template is cyl-search-bar with Go and Cancel while editing, and binds what the code handles', () => {
+test('address bar: a tap on the field while it is a button sends fieldtap', () => {
+  const t = addressBar()
+  assert.strictEqual(t.options.properties.editable.value, true, 'a field by default')
+  t.component.onFieldTap()
+  assert.deepStrictEqual(t.events, [['fieldtap', undefined]])
+})
+
+test('address bar: the template is cyl-search-bar with the library\'s URL field preset, and binds what the code handles', () => {
   const folder = path.join(__dirname, '..', 'src', 'cyl-web-address-bar')
   const wxml = fs.readFileSync(path.join(folder, 'index.wxml'), 'utf8')
   const using = JSON.parse(fs.readFileSync(path.join(folder, 'index.json'), 'utf8')).usingComponents
   assert.strictEqual(using['cyl-search-bar'], 'cyl-search-view-controller-miniprogram/cyl-search-bar/index')
   assert.match(wxml, /<cyl-search-bar id="bar" value="\{\{address\}\}"/)
-  assert.match(wxml, /return-key-type="go"/)
-  assert.match(wxml, /shows-cancel-button-when-editing="\{\{true\}\}"/)
+  // [EN] The URL behaviour is the library's preset (Go, select all on focus, Cancel while editing), not values set here.
+  // [CN] URL 行为来自库的预设（“前往”、获得焦点时全选、编辑时显示取消），而不是在这里逐项设置。
+  assert.match(wxml, /url-field-input="\{\{true\}\}"/)
+  assert.doesNotMatch(wxml, /return-key-type|shows-cancel-button-when-editing/)
+  assert.match(wxml, /editable="\{\{editable\}\}"/)
+  assert.match(wxml, /bind:tapwhilenoteditable="onFieldTap"/)
   const t = addressBar()
   ;(wxml.match(/bind:[a-z]+="[A-Za-z]+"/g) || []).forEach((binding) => {
     const handler = binding.split('"')[1]
     assert.strictEqual(typeof t.options.methods[handler], 'function', binding)
   })
   assert.doesNotMatch(wxml, /<input|<textarea/, 'no text field of its own')
+})
+
+// [EN] cyl-search-bar has back and forward buttons (showsBackForwardButtons, canGoBack, canGoForward), but a mini program
+//      cannot drive them: <web-view> has src, bind:message, bind:load and bind:error and nothing else (no way to ask
+//      for its history or to step in it), and it fills its page, so the field is never on screen with it. Buttons that
+//      can do nothing are not shown (docs/Examples.md, "Address field: back and forward buttons").
+// [CN] cyl-search-bar 有后退与前进按钮（showsBackForwardButtons、canGoBack、canGoForward），但小程序无法驱动它们：
+//      <web-view> 只有 src、bind:message、bind:load 与 bind:error（无法查询其历史，也无法在其中前进后退），且它铺满所在页面，
+//      地址栏不会与它同时出现在屏幕上。因此不显示无法起作用的按钮（见 docs/Examples.md 的 “Address field: back and forward buttons”）。
+test('address bar: no back and forward buttons, because a web-view gives the mini program no history to drive them', () => {
+  const folder = path.join(__dirname, '..', 'src', 'cyl-web-address-bar')
+  const wxml = fs.readFileSync(path.join(folder, 'index.wxml'), 'utf8')
+  assert.doesNotMatch(wxml, /shows-back-forward-buttons|can-go-back|can-go-forward|backbuttonclicked|forwardbuttonclicked/)
 })

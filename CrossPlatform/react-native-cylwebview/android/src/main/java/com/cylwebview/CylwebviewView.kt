@@ -6,6 +6,8 @@ import android.view.ContextThemeWrapper
 import android.view.View
 import android.widget.FrameLayout
 import com.cyl.refresh.layout.CYLRefreshLayout
+import com.cyl.search.CYLSearchBarView
+import com.cyl.search.CYLSearchURLCompletion
 import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeMessageDispatcher
 import com.cyl.webview.CYLJSBridgeMethod
@@ -63,6 +65,14 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
         loadedSource = null
         loadSourceIfChanged()
       }
+    }
+
+    // [EN] The prop `addressBarEditable` (CYLSearchBarViewDelegate): false makes the field a button that reports its tap.
+    // [CN] 属性 `addressBarEditable`（CYLSearchBarViewDelegate）：为 false 时地址栏是一个上报点击的按钮。
+    override fun searchBarViewShouldBeginEditing(searchBarView: CYLSearchBarView): Boolean = addressBarEditable
+
+    override fun searchBarViewDidTapWhileNotEditable(searchBarView: CYLSearchBarView) {
+      dispatch(AddressBarPressEvent(surfaceId(), id))
     }
 
     override fun onAddressChanged(url: String?) {
@@ -156,6 +166,24 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
 
   /** [EN] The command `loadUrl`. [CN] 命令 `loadUrl`。 */
   fun loadUrl(url: String) = container.loadPage(url)
+
+  /** [EN] The prop `addressBarEditable`. [CN] 属性 `addressBarEditable`。 */
+  var addressBarEditable = true
+
+  /**
+   * [EN] The command `loadAddress`: the same path as Go in the address field (scheme completion, the field's text, the load).
+   *      Without a field the text is completed and loaded.
+   * [CN] 命令 `loadAddress`：与在地址栏中按“前往”相同的路径（补全协议、更新地址栏文本、加载）。没有地址栏时补全后直接加载。
+   */
+  fun loadAddress(text: String) {
+    val addressBar = container.addressBar
+    if (addressBar == null) {
+      webView.loadUrl(CYLSearchURLCompletion.completedURL(text))
+      return
+    }
+    addressBar.text = text
+    container.searchBarViewSearchButtonClicked(addressBar)
+  }
 
   /**
    * [EN] The prop `addressBarVisible`. The field sits in a toolbar of its own at the top of the container
@@ -316,6 +344,12 @@ class BridgeMessageEvent(surfaceId: Int, viewId: Int, private val message: Strin
   // [CN] 每次调用都必须送达：React Native 默认对同一视图的同名排队事件只保留最新的一个。
   override fun canCoalesce() = false
   override fun getEventData(): WritableMap = Arguments.createMap().apply { putString("message", message) }
+}
+
+/** [EN] The event `onAddressBarPress`. [CN] 事件 `onAddressBarPress`。 */
+class AddressBarPressEvent(surfaceId: Int, viewId: Int) : Event<AddressBarPressEvent>(surfaceId, viewId) {
+  override fun getEventName() = "topAddressBarPress"
+  override fun getEventData(): WritableMap = Arguments.createMap()
 }
 
 /** [EN] The event `onAddressChange`: `url` is "" when there is none. [CN] 事件 `onAddressChange`：没有地址时 `url` 为 ""。 */
