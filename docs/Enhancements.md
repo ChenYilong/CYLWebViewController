@@ -4,6 +4,17 @@
   git, never rewritten). One row per to-fix or optimization item found there. Tests:
   `Tests/CYLWebViewControllerTests/CYLWebViewControllerIssueTests.swift`.
 - **[CN]** 来源：`issues/enhancement/`（负责人的 Notion 导出，私有，不入库，不改写）。其中每个待修复或优化项一行。
+- **[EN]** Attachments follow the Obsidian setting "attachments in a subfolder of the current folder", named `assets`: a
+  page that has images sits in a folder of its own name (`<page>/<page>.md`) and links them as `assets/<file>`, the
+  shortest relative path, so the README renders them anywhere. `WKWebView吐槽大会.md` moved into its own folder for that
+  (its link in `技术分享.md` follows). Still missing from the export, so their links show no image: the ten images of
+  `WKWebView吐槽大会/assets/` (`Untitled.png`, `Untitled 1.png` … `Untitled 9.png`) and `iOS内存管理/assets/Untitled.png`
+  (it pointed at `字幕归档/assets/`, a page that is not in the export).
+- **[CN]** 附件遵循 Obsidian 的“当前文件夹下的子文件夹”设置，名称为 `assets`：带图片的页面放在同名文件夹中
+  （`<页面>/<页面>.md`），以 `assets/<文件名>` 引用，即最短相对路径，这样 README 在任何位置都能显示图片。为此
+  `WKWebView吐槽大会.md` 移入了同名文件夹（`技术分享.md` 中的链接已同步）。导出中仍缺少的图片（链接不显示图片）：
+  `WKWebView吐槽大会/assets/` 的十张图（`Untitled.png`、`Untitled 1.png` … `Untitled 9.png`）与
+  `iOS内存管理/assets/Untitled.png`（原指向导出中没有的 `字幕归档/assets/`）。
 
 | Note / 笔记 | Item / 条目 | Status | What was done / 处理 | Test |
 |:---|:---|:---|:---|:---|

@@ -27,7 +27,7 @@
 [https://youtu.be/I6ENT_OB7Js](https://youtu.be/I6ENT_OB7Js)
   
   
-![Untitled.png](../../字幕归档/assets/Untitled.png)
+![Untitled.png](assets/Untitled.png)
 
 <!-- CYL-REVIEW-BEGIN -->
 ## 第三轮复核（2026-12-13，任务 21）

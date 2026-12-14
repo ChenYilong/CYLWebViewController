@@ -473,6 +473,34 @@ override func viewDidDisappear(_ animated: Bool) {
   （此前会把 " <自定义>" 注册成完整的 user agent）。Android 使用 `WebSettings.getDefaultUserAgent(context)` 或 `webView.settings.userAgentString`；HarmonyOS 使用
   `WebviewController.getUserAgent()`。
 
+## WKWebView processes and why a request body is lost / WKWebView 的进程与请求 body 丢失
+
+- **[EN]** Source: the owner's Q&A of 2026-12-13, recorded as given; not verified here against WebKit source or on
+  every iOS version.
+- **[EN]** Is a WKWebView a separate process from the app? Yes. WebKit runs three kinds of process: Network, Storage
+  and WebContent. Network and Storage are shared, independent processes. WebContent is one process per web view: an app
+  with several web views has several WebContent processes, so one web view that crashes does not take the others down.
+  Network traffic is therefore also done in a separate process, not inside the app.
+- **[EN]** Can `NSURLProtocol` intercept it, and does it run in the app process? Normally every WebContent request goes
+  to the Network process, which has its own URL protocol interception. When your app registers an `NSURLProtocol` for
+  WKWebView through the private API (`cyl_registerScheme:`), the Network process forwards those requests to the
+  matching `NSURLProtocol` in the app process. The response goes back the same way, the same road in reverse.
+- **[EN]** Why is the body lost? On this road the request body does not arrive in the app process, so an
+  `NSURLProtocol` sees POST requests without it. This is why the library hooks Ajax / Fetch / form bodies in the page
+  and sends them through the bridge (see "Your own NSURLProtocol" above).
+- **[EN]** Does `WKURLSchemeHandler` lose the body too? Also, but in fewer scenarios: it is better than
+  `NSURLProtocol` and its range of use is wider. It is not free of the loss.
+- **[CN]** 来源：负责人 2026-12-13 的问答，按原意记录；未在此处对照 WebKit 源码或各 iOS 版本验证。
+- **[CN]** WKWebView 跟 App 是独立进程吗？是。WebKit 主要有三类进程：Network、Storage 与 WebContent。Network 和
+  Storage 是共享的独立进程；WebContent 是每个 WKWebView 一个进程，一个 App 有多个 WebView 就有多个 WebContent
+  进程，所以一个 WebView 崩溃不会影响其他 WebView。网络通信也在单独的进程里完成，而不在 App 进程内。
+- **[CN]** `NSURLProtocol` 能拦截吗，它在 App 进程内吗？通常所有 WebContent 的请求都发给 Network 进程处理，Network
+  进程本身带有 URLProtocol 拦截。如果 App 通过私有 API（`cyl_registerScheme:`）为 WKWebView 注册了 `NSURLProtocol`，Network
+  进程会把请求转发到 App 进程里对应的 `NSURLProtocol`；响应结果原路返回。
+- **[CN]** 为什么会丢 body？在这条路径上，请求 body 不会传到 App 进程，`NSURLProtocol` 看到的 POST 请求没有 body。所以本库在页面里
+  hook Ajax / Fetch / 表单的 body，再通过 bridge 发送（见上文“自定义 NSURLProtocol”）。
+- **[CN]** `WKURLSchemeHandler` 也会丢 body 吗？也会，但场景更少，比 `NSURLProtocol` 好一些，可用范围也更广；不是完全不丢。
+
 ## Questions from the talk / 分享答疑
 
 - **[EN]** Many bridge methods: group them in modules (`moduleName`, one method per call, one parameter object); a

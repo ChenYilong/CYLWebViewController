@@ -619,6 +619,25 @@ Open points recorded before the tasks started (kept for history):
 - `+load`-time swizzling and `NSProxy` subclasses have no Swift form; CYLTabBarController keeps such pieces in a small
   Objective-C target with the reason written down.
 
+## Task 28: HTTPDNS and network-library research (2026-12-14) / 任务 28：HTTPDNS 与网络库调研
+
+Result, prompt and rubric: [HTTPDNS-Network-Research.md](HTTPDNS-Network-Research.md). Score 82/100, **TODO open**: Chromium's
+SNI behaviour is not stated in the files read, and nothing was run on a device. / 结果、原话与评分见该文档；82 分，有待办：读到的 Chromium 文件没写 SNI 行为，也没有在真机上运行。
+
+## Task 27: WKWebView processes Q&A (2026-12-13) / 任务 27：WKWebView 进程问答
+
+Owner prompt (verbatim) / 负责人原话:
+
+> 更新文档加入以下内容：wkwebview 跟app 是独立的进程？ wkwebview网络通信也是单独的进程？是我理解有问题？WK主要是三个进程，Network、Storage和WebContent，Network和Storage是共享的独立进程，WebContent是用到多少个WKWebView就会有多少WebContent进程一个app有多个webview就有多个webcontent？对，所有的webview都有独立的进程webcontent，这样一个webview崩了不会影响别的webview 。nsurl protocol 拦截网络请求 可以拦截到network的进程的请求，但是它本身是在app进程内吗？一般情况下，所有webcontent的请求都会发送到Network进程处理，Network进程本身就有一个URLProtocol拦截，如果在App的进程用URLProtocol和私有API注册了，那Network进程的请求就会转发到App进程对应的URLProtocol 。  那响应的结果还是会原路回去 ？原路返回！这个会丢body。WKURLSchemeHandler 这个不是也会丢吗？比URLProtocol好一点，少量场景会丢，能用的范围广一些
+
+English: Add this to the docs: the three WebKit processes (Network and Storage shared, one WebContent per web view), how
+`NSURLProtocol` interception reaches the app process through the private API and the response returns the same way,
+and that the body is lost there; `WKURLSchemeHandler` loses it too, in fewer scenarios, with a wider range of use.
+
+Done: new FAQ section "WKWebView processes and why a request body is lost" ([FAQ.md](FAQ.md)), bilingual, marked as the
+owner's Q&A and not verified against WebKit source. Score: 100 = the Q&A is in the FAQ in both languages, claims are
+attributed, no unverified version detail added; 60 = the Q&A is recorded. Score: 100/100. DONE.
+
 ## Rename map (task 3) / 改名对照表
 
 | Before | After | Scope |

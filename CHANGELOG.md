@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **[EN]** Docs: research `docs/HTTPDNS-Network-Research.md` (replace the NSURLProtocol road, iOS 17 API, HTTPDNS, Chromium); no code changed.
+- **[CN]** 文档：新增调研 `docs/HTTPDNS-Network-Research.md`（替换 NSURLProtocol 方案、iOS 17 新 API、HTTPDNS、Chromium）；未改代码。
+- **[EN]** Docs: FAQ section "WKWebView processes and why a request body is lost" (Network / Storage / WebContent processes, how `NSURLProtocol` and `WKURLSchemeHandler` lose the body).
+- **[CN]** 文档：FAQ 新增“WKWebView 的进程与请求 body 丢失”（Network / Storage / WebContent 进程，`NSURLProtocol` 与 `WKURLSchemeHandler` 丢 body 的原因）。
 - **[EN]** iOS: `CYLJSBridgeConfig.sessionConfigurationHandler`, called once with the configuration of the shared
   session of intercepted requests before it is made. The app can install another network stack there (for example
   Cronet, for HTTPDNS with the right SNI) and keep the built-in path: redirects of issue #66, cookie sync and the
