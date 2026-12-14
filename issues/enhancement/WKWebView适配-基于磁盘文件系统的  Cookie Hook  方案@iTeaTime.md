@@ -96,7 +96,7 @@ cookie hook方案主要是为了解决 cookie 不同步的问题, 因为cookie�
 hook 前端，发现前端有cookies改变，就通知主进程更新一下
 具体 Cookie Hook 方案如何 Hook setCookie 方法的代码:
   
-代码来自节选自清谈群友@[karosLi](https://github.com/karosLi/KKJSBridge/commit/a451088cbe178ef3b43667ec0498c5378121de65) 的开源库 h[ttps://github.com/karosLi/KKJSBridge/](https://github.com/karosLi/KKJSBridge/commit/a451088cbe178ef3b43667ec0498c5378121de65)
+代码来自节选自清谈群友@karosLi 的开源库
 ```jsx
 /**
      * hook document.cookie

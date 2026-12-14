@@ -217,3 +217,89 @@ Fixed in f9e7130: the cross of the icon cancel button was drawn at the top left 
   to 90" above. Before merging into `master`: squash to one commit and push with `--force-with-lease` (git rules).
   评分 90；合并到 `master` 前先压缩为一个提交。
 
+## TODO (2026-12-14): tab bar back / forward by default, swipe gestures / 默认用底部 TabBar 前进后退，并支持手势
+
+- **Prompt (verbatim):** "因为导航栏操作空间太窄，我们通过两个方式来平衡导航栏空间与URL基本操作：第一：/Volumes/MacData/Caches/claude-501/grid.png  如图 使用cyltabbar进行url 前进后退操作应作为默认样式。 只有在集成方显式调用要求的时候 ，才在导航栏进行前进后退操作。 （显式调用的效果 /Volumes/MacData/Caches/private-tmp/xpr/shots-nav/tr.png ）文档备注 因为导航栏操作空间太窄。没有太多空间放置 更多按钮。故底部tabbar控制更多操作。第二个措施：同时默认应支持手势控制url前进后退。用户显式调用禁用方法才关闭手势。"
+- **Prompt (English):** "The navigation bar is too narrow, so balance it against the basic URL actions in two ways. First: back and forward
+  on CYLTabBar is the default style (as in grid.png); back and forward go into the navigation bar only when the integrator
+  asks for it explicitly (that effect: tr.png). Note in the docs: the navigation bar has no room for more buttons, so the
+  bottom tab bar holds more actions. Second: swipe gestures for back and forward are on by default; only an explicit call
+  turns them off."
+- **Plan (iOS only: no other platform has this screen):** a no-argument `init()` that uses `.tabBar` (also `new` from
+  Objective-C); `allowsBackForwardNavigationGestures`, default true, on every page; check the left edge swipe against the
+  navigation controller's pop gesture on a simulator; tests, docs, demo, screenshots.
+  方案（仅 iOS）：无参 `init()` 默认 `.tabBar`；手势开关默认开启；在模拟器上检查左边缘滑动与导航返回手势的冲突；测试、文档、示例、截图。
+
+### Result (2026-12-14)
+
+- **[EN]** `init()` is the tab bar style; `.searchBar` is the explicit choice. **Why:** the navigation bar is too narrow for
+  more buttons, so the bottom tab bar holds the actions. `allowsBackForwardNavigationGestures` (default true) is applied to
+  every page. The navigation controller's swipe to pop started where the page's swipe back does and popped the browser
+  (seen on the simulator), so it is paused while the page can go back and restored when the screen is left.
+- **[CN]** `init()` 为 TabBar 样式；`.searchBar` 需显式选择。原因：导航栏空间太窄，放不下更多按钮，故由底部 TabBar 承载操作。
+  手势开关默认开启并作用于所有页面。导航控制器的滑动返回会把浏览器整页弹出（模拟器已见），因此网页可后退时暂停它，离开页面时恢复。
+- **Verified on the simulator (iPhone 17 Pro, iOS 26.5):** after the change an edge swipe on the second page no longer
+  pops the browser; on the first page it pops as before.
+- TODO: **the page's swipe back / forward itself is not verified.** Neither `axe` nor XCUITest can trigger it: a plain
+  `WKWebView` with the gestures on, without this library, does not go back under an XCUITest drag either. Try it by hand on
+  a device. / 网页滑动后退、前进本身未验证：`axe` 与 XCUITest 都触发不了（不含本库的纯 `WKWebView` 也一样），需在真机上手动确认。
+
+### DONE (2026-12-14): pull request 9 is merged into `master` (`82ea452`, by the owner)
+
+Both "90" tasks above and the "before merging: squash" note are closed: it was merged with a merge commit.
+上方两个“90 分”任务与“合并前压缩”说明均已结束：owner 已用合并提交合入 `master`。
+
+## TODO (2026-12-14): the open items of pull request 9 / pull request 9 的未完成项
+
+- **Prompts (verbatim):** "merge master 继续其未完成的部分Open A versioned release needs a CYLSearch tag (the pin is a commit). The Liquid Glass tags
+  have no rim light; it waits for a CYLTabBarController release (CYLTabBarController#851). In the search bar buttons style
+  two back chevrons sit side by side. The H5 component is a copy of CollectionViewClassifyMenu's merged file: copy again when
+  it changes. It has no fold control. The 12 demo web pages were checked in headless Chromium; in the app's WKWebView only the
+  index and JSBridge pages. Not tested on a device. The search history tab and other platforms are not written.
+  testSafeDictionaryIsEnumeratedWhileItIsWritten, already on master, fails now and then on a loaded machine." Then:
+  "git pull master ，将master分支变更合并到本分支再执行其待做项目"
+- **Prompt (English):** "Merge master and continue the unfinished parts (the list above). Pull master, merge it into this branch,
+  then do its open items."
+- **Plan (all on this branch, as asked):** flaky test; the 12 pages in the app's WKWebView; the H5 copy (checked: same as
+  CollectionViewClassifyMenu master; the fold control was asked of its session); the search history tab
+  ([Search-History-Tab.md](Search-History-Tab.md)); the two chevrons. Not done here: a CYLSearch release tag, the rim
+  (waits for #851), a device run (no connected device), other platforms.
+  方案（按要求都在本分支）：偶发失败的测试、12 个演示页面、H5 副本、搜索记录 Tab、两个返回箭头；不在此处：CYLSearch 发版、
+  边框提亮、真机、其他平台。
+- **Decision (two chevrons, no owner record; overrule if wrong):** in `.searchBar` style only, the navigation bar's back
+  button shows ✕ (it leaves the browser) and hides while typing; the chevron then means "back in the page" only. The system
+  back button stays, so the swipe to pop is unchanged. / 仅 `.searchBar` 样式：导航栏返回按钮显示 ✕（离开浏览器），输入时隐藏。
+
+### DONE (2026-12-14): the flaky test / 偶发失败的测试
+
+Cause: the test's `for (key, _) in dictionary`. Swift takes the key, then force-unwraps its value; a writer removes the key
+in between → signal trap (simulator: iteration 3 of 150; a macOS program with the class: trap with pairs, clean with keys
+only). The library never enumerates pairs. The test now reads values with `object(forKey:)`, and the class documents the limit.
+原因：测试里的键值对遍历，取到 key 后 value 已被删除 → trap。库内部没有这种遍历；测试与类注释已更新。
+
+A second cause showed in the next run (iteration 66): the writers had not started when the 300 reads were over, so
+`seen` was 0. The test now stores one key first. / 第二个原因：写线程尚未开始时读循环已结束（`seen == 0`），现在先写入一个 key。
+
+### DONE (2026-12-14): the other open items / 其余未完成项
+
+- **Two chevrons** (`25674fe`): `.searchBar` shows ✕ on the navigation bar. / `.searchBar` 样式导航栏显示 ✕。
+  ![2026-12-14 b8f2268 iOS 26.5 iPhone 17 Pro simulator, Xcode 27.2: the two navigation styles](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_b8f2268_back-buttons.png)
+- **12 demo pages in the app's WKWebView**: all draw their `<cyl-tag-list>`. / 12 个页面在 App 的 WKWebView 中标签全部渲染。
+  ![2026-12-14 b8f2268 iOS 26.5 iPhone 17 Pro simulator, Xcode 27.2: the 12 demo pages](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_b8f2268_12-pages.png)
+- **Search history tab** (`b8f2268`, `175f373`): see [Search-History-Tab.md](Search-History-Tab.md).
+- Found on the way and fixed: the address field capitalized typed addresses (`Http://`). / 顺带修复：地址栏把首字母大写。
+- **Still open:** a device run of the swipes (no connected device); the rim waits for CYLTabBarController#851, which now
+  conflicts with its `master`; a CYLSearch release tag; other platforms. / 仍未完成：真机手势验证、#851、CYLSearch 发版、其他平台。
+
+## TODO (2026-12-14): CYLSearch by version / CYLSearch 改用版本号
+
+- **Source:** the open item "A versioned release needs a CYLSearch tag (the pin is a commit)" of the prompt above; the
+  CYLSearch session reported tag 0.1.5 (ordered by the owner there). Checked: 0.1.5 is `70488b46` and contains `96e8b245`.
+  来源：上文“发版需要 CYLSearch tag”一项；CYLSearch 会话告知已打 0.1.5（经核对包含原固定提交）。
+
+### DONE (2026-12-14): CYLSearch `.upToNextMinor(from: "0.1.5")`
+
+Resolved 0.1.5: 150 unit tests, 0 failures; the demo builds. "A CYLSearch release tag" in the list above is closed.
+A 0.x minor version may break the API, hence the upper bound.
+解析到 0.1.5：150 项单元测试 0 失败，demo 编译通过；上文“CYLSearch 发版”一项已完成。
+

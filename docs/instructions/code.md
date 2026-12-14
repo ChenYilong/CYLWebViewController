@@ -26,7 +26,7 @@ Full text of the `code` rules; [AGENTS.md](../../AGENTS.md) keeps the summary.
 ## Bugs
 
 - Fix bugs in the core (`Sources/CYLWebViewController/`, the package's sources), not only in the demo. Order: record the bug in `docs/Issues.md`, write a
-  failing test or a reproduction, fix it, mark the change `FIX: issue #N` (the KKJSBridge issue number).
+  failing test or a reproduction, fix it, mark the change `FIX: issue #N` (the upstream issue number).
 - No warnings: fix every build and analyzer warning you meet in code you touch.
 
 ## Naming
@@ -36,7 +36,7 @@ Full text of the `code` rules; [AGENTS.md](../../AGENTS.md) keeps the summary.
   (`CYLWebView.swift`, `WKWebView+CYLWebViewReusable.swift`).
 - Code copied from elsewhere loses its prefix (`KK`, `XX`, `My` …) and gets `CYL`; credit the source in a comment.
 - JavaScript names: global objects `CYLJSBridge`, `CYLJSBridgeConfig`; private helpers `_CYLJSBridge…`. There is one name
-  only: the legacy alias `window.KKJSBridge` and the event `KKJSBridgeReady` were removed by the owner on 2026-12-12
+  only: the legacy alias `window.KK…` and the event `KK…Ready` were removed by the owner on 2026-12-12
   ("关于你的问题删除删掉别名 保留一份 更规范命名方式"); do not add aliases back.
 - Strings that cross the JS / native boundary (message handler name, `window.prompt` key, request id key, module names,
   resource file names, preprocessor macros) change on both sides in the same commit.
@@ -55,4 +55,4 @@ Full text of the `code` rules; [AGENTS.md](../../AGENTS.md) keeps the summary.
 
 ## License
 
-- Every published package ships the root `LICENSE` (KKJSBridge's MIT notice).
+- Every published package ships the root `LICENSE` (the upstream project's MIT notice).

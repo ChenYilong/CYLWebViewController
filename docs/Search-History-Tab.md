@@ -26,3 +26,13 @@ English: In this example, the tab bar item next to the CYLWeb plus button is the
 - **[CN]** “PlusButton 旁边”指第 4 项：左侧第 1、2 项已保留给后退与前进。“本 example”先指 iOS 示例。数据库放在示例中，不放进核心库。
 
 Status: TODO, score **0 / 100**. / 状态：未开始。
+
+## DONE (2026-12-14): in the iOS example, score **100 / 100** / iOS 示例已完成
+
+- `CYLWebViewControllerDemo/DemoHistory.swift`: SQLite in Application Support, one row per submitted text (submitting it
+  again moves it to the top); the default tab bar browser shows it as item 4. / 每个提交文本一行，再次提交移到最前。
+- Checked on the simulator: saved, still there after a restart, newest first, a tapped tag opens a new page. The score
+  is against the table above; no unit test (the example has no test target), no device run.
+  模拟器验证通过；示例没有单元测试目标，未做真机验证。
+
+![2026-12-14 175f373 iOS 26.5 iPhone 17 Pro simulator, Xcode 27.2: search history before and after a restart, and a tapped tag](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_175f373_search-history.png)

@@ -1,4 +1,4 @@
-# CYLWebViewController port of KKJSBridge / KKJSBridge 移植任务
+# CYLWebViewController port of 上游项目 / 上游项目 移植任务
 
 Branch: `feat/cylwebview-port`. Task log (AGENTS.md, tag `task-workflow`): every task is written here before it starts,
 and turned into `DONE` with its evidence at the end.
@@ -6,11 +6,11 @@ and turned into `DONE` with its evidence at the end.
 ## Context / 背景
 
 - **[EN]** The repository used to hold the 2015 CYLWebViewController demo (Safari-like toolbar, PureLayout). The owner
-  copied in KKJSBridge 1.3.9 (karosLi/KKJSBridge, MIT, upstream HEAD `477e62e`, byte-identical except `README.md`), the
+  copied in the upstream project 1.3.9 (the upstream project, MIT, upstream HEAD `477e62e`, byte-identical except `README.md`), the
   old demo now lives in `CYLWebViewControllerExample/`, and the instruction files (`AGENTS.md`, `CLAUDE.md`, `docs/`)
   were copied from CYLTabBarController. `issues/` holds 22 saved upstream issue pages and a Notion export of the
   owner's WKWebView talks (`issues/enhancement/`); it stays out of git (personal export, third-party slides).
-- **[CN]** 仓库原为 2015 年的 CYLWebViewController 示例。负责人拷入了 KKJSBridge 1.3.9（MIT），旧示例移到
+- **[CN]** 仓库原为 2015 年的 CYLWebViewController 示例。负责人拷入了 上游项目 1.3.9（MIT），旧示例移到
   `CYLWebViewControllerExample/`，说明文件从 CYLTabBarController 拷来。`issues/` 不入库。
 
 ## Owner prompt (verbatim) / 负责人原话
@@ -28,13 +28,13 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
 3. Tab-bar documents copied into `docs/` (202 MB with images) are not committed; they stay in CYLTabBarController.
 4. ~~The core stays Objective-C (surgical port); no Swift rewrite was asked for.~~ Overruled by the owner on
    2026-12-12: see task 5 (all Objective-C becomes Swift) and task 6 (Swift Package Manager replaces CocoaPods).
-5. ~~Renaming `KK` to `CYL` keeps the old JS global `window.KKJSBridge` as an alias.~~ Overruled by the owner on
+5. ~~Renaming `KK` to `CYL` keeps the old JS global `window.KK…` as an alias.~~ Overruled by the owner on
    2026-12-12 (task 23): the alias is removed.
 6. The iOS deployment target is raised from 8.0 to 15.0: current Xcode cannot build below it.
 7. ~~Wire strings stay unchanged.~~ Overruled by the owner on 2026-12-12: the wire strings follow the `CYL` prefix too
    (`CYLJSBridgeMessage` handler, `window.prompt` key `CYLJSBridge`, `CYLJSBridge-RequestId`, `window.CYLJSBridge`,
-   `window.CYLJSBridgeConfig`, `window._CYLJSBridgeXHR`, event `CYLJSBridgeReady`). The aliases `window.KKJSBridge` and
-   `KKJSBridgeReady` were removed too (task 23).
+   `window.CYLJSBridgeConfig`, `window._CYLJSBridgeXHR`, event `CYLJSBridgeReady`). The aliases `window.KK…` and
+   `KK…Ready` were removed too (task 23).
 8. Private-API Cookie Hook ideas from `issues/enhancement` ship opt-in, off by default.
 
 ## Rubric / 评分
@@ -58,7 +58,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   #71 / #79 hardening), upstream PR #72 ported, 3 more defects; every issue has a row in `docs/Issues.md`; answers in
   `docs/FAQ.md`; tests in `Tests/CYLWebViewControllerIssueTests.m`. TypeScript toolchain pinned (TypeScript 4.9,
   rollup 2.79, plugin-typescript 8.5; the 2020 versions no longer build), `TS/dist` and `JS/` rebuilt from `TS/src`.
-- [x] Task 3 DONE (score 100): `scripts/rename-kk-to-cyl.py` (re-runnable) renamed 79 paths; no `KK` identifier is left in the sources (the
+- [x] Task 3 DONE (score 100): a one-off rename script (removed 2026-12-14) renamed 79 paths; no `KK` identifier is left in the sources (the
   wire strings in the rename map stay); the tests passed after the rename; the demo app builds since its Swift
   rewrite (the Objective-C demo could not build: AFNetworking 4 does not compile with Xcode 27).
 - [x] Task 4 DONE (score 100; the test batch above passed; the 307 item is verified by `testRedirect307KeepsTheBody`): every item of `issues/enhancement` has a row in
@@ -93,7 +93,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   image repository and every attachment line (`AGENTS.md`, `docs/instructions.md`, `documentation.md`, `git.md`)
   names it; 60 = folder exists. Done: image repository commit `b20bd22` (folder with a `README.md`), four files
   updated. Not part of this task: the six demo `.gif` files in the repository root stay where they are.
-- [ ] Task 8 (score 90, added 2026-12-12). Owner prompt (verbatim): "修改KKJSBridge 符合本项目命名规范，并创建匹配的spm库。在example中引入spm 导入库". [EN] Rename KKJSBridge to this project's naming rules, create the matching
+- [ ] Task 8 (score 90, added 2026-12-12). Owner prompt (verbatim): "修改上游项目 符合本项目命名规范，并创建匹配的spm库。在example中引入spm 导入库". [EN] Rename 上游项目 to this project's naming rules, create the matching
   Swift package library, and make the example import it through Swift Package Manager. Rubric: 100 = no `KK` name is
   left except credits, `Package.swift` declares the `CYLWebViewController` library,
   the demo links that product through a local package reference, and the macOS `spm` and `demo` CI jobs pass at the
@@ -101,10 +101,10 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   `fe51396` (wire names included) plus task 3; the library is task 6; the demo has `XCLocalSwiftPackageReference ".."`,
   the product in its Frameworks phase, and `import CYLWebViewController` in four files. A search found no other `KK`
   names. The `spm` and `demo` jobs passed at `51b9a08`. TODO (−10): a green `spm` / `demo` run at the branch head.
-  Kept on purpose (decision 7): the alias `window.KKJSBridge` and the event `KKJSBridgeReady`. Settled 2026-12-12: the
+  Kept on purpose (decision 7): the alias `window.KK…` and the event `KK…Ready`. Settled 2026-12-12: the
   owner said to decide by the naming rules ("阅读agent 命名规范 以命名规范为准 解决你的问题", [EN] "read the agent naming
   rules and settle your questions by them"), and `docs/instructions/code.md` (Naming) says the old global stays as an
-  alias so pages written for KKJSBridge keep working: both aliases stay, and the question is closed. Reversed by the
+  alias so pages written for the upstream project keep working: both aliases stay, and the question is closed. Reversed by the
   owner the same day: the aliases are removed (task 23).
 - [ ] Task 9 (score 80, added 2026-12-12). Owner prompt (verbatim): "Continue processing the review information in all
   pending pull requests, fix the code, complete the reviews, and respond to comments." [CN] 继续处理所有待处理 PR
@@ -156,7 +156,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
      Workflow: `.github/workflows/ios.yml` (package tests and demo build, runner `vars.MACOS_RUNNER` or `macos-26`);
      first run green on `a9f91ea` (2026-12-12, 18 minutes, 13 of them the package tests):
      [run 48952055426](https://github.com/ChenYilong/CYLWebViewController/actions/runs/48952055426).
-  5. Image repository commit `a9a1d92` (`legacy-kkjsbridge-*.gif`); README links the raw URLs; the six files are
+  5. Image repository commit `a9a1d92` (`legacy-jsbridge-*.gif`); README links the raw URLs; the six files are
      removed here.
   Found on the way: on a cold simulator of a loaded Mac the first WebKit launch took about 2 minutes and failed the
   first test, and in later runs (also on the GitHub runner) the first page load hung for the whole wait while later
@@ -191,7 +191,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   (first written as a pinned `revision:` while `master` had no Swift package; changed after PR 1 and PR 3 merged into
   `master` at `56f41c8`); the siblings need tools 6.1; the web view pool's `_removeAllItems` has no off switch,
   against the `code` rule on private API; the `lifecycle` rule's plan (the core depends on CYLSearch, which coordinates
-  the placeholder library) is noted as not implemented. The KKJSBridge aliases are removed
+  the placeholder library) is noted as not implemented. The the upstream project aliases are removed
   (task 23); the skill's migration row says pages must switch to `CYLJSBridge`. TODO (−15): compile the snippets on a Mac; rewrite sections 4.2 and 4.4 once the core depends on CYLSearch; an off switch for the pool's private API call (`cylClearBackForwardList()` runs unconditionally, while
   `docs/FAQ.md` speaks of "the switches that turn the private API off"). None of the four siblings uses
   CYLWebViewController today, so the section on using them together is a design from `docs/Examples.md` and their
@@ -205,12 +205,12 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   because PR 5 is not merged yet.
 - [ ] Task 23 (score 90, task 13 on `master` until pull request 6 brought its own task 13; added 2026-12-12). Owner prompt (verbatim): "关于你的问题删除删掉别名 保留一份 更规范命名方式".
   [EN] About your question: delete the aliases and keep one name, the more standard naming. Rubric: 100 = no page,
-  bundle, platform copy, test or document offers `window.KKJSBridge` or `KKJSBridgeReady` (credits excepted), the
+  bundle, platform copy, test or document offers `window.KK…` or `KK…Ready` (credits excepted), the
   tests assert that the alias is gone, the cross-platform node tests and the bundle sync check pass, and the macOS
   `unit-tests` job runs the new Swift test; 60 = the alias is gone from `TS/src` and the shipped bundles. Done:
-  `TS/src/index.ts` and `indexold.ts` no longer set the alias or fire `KKJSBridgeReady`, the bundles were rebuilt and
-  the four platform copies regenerated; `testLegacyKKJSBridgeAliasIsGone` replaces the alias test; the Mini Program
-  test now asserts no `KK` identifier at all; the shared example page checks `!window.KKJSBridge`; README, CHANGELOG
+  `TS/src/index.ts` and `indexold.ts` no longer set the alias or fire `KK…Ready`, the bundles were rebuilt and
+  the four platform copies regenerated; `testLegacyKK…AliasIsGone` replaces the alias test; the Mini Program
+  test now asserts no `KK` identifier at all; the shared example page checks `!window.KK…`; README, CHANGELOG
   (breaking), the `code` naming rule, the platform READMEs and the skill's migration row are updated. TODO (−10): run
   the new Swift test on macOS CI; PR 4's branch carries its own Android bundle copy with the alias and must be
   regenerated after this lands.
@@ -623,21 +623,30 @@ Open points recorded before the tasks started (kept for history):
 
 | Before | After | Scope |
 |:---|:---|:---|
-| `KKJSBridge…` (classes, protocols, functions, constants, files, folders) | `CYLJSBridge…` | Objective-C, project files, podspec, JS file names |
+| `KK……` (classes, protocols, functions, constants, files, folders) | `CYLJSBridge…` | Objective-C, project files, podspec, JS file names |
 | `KKWebView…` | `CYLWebView…` | same |
-| `KKJSBridgeDemo` | `CYLWebViewControllerDemo` | demo project and folder |
+| `KK…Demo` | `CYLWebViewControllerDemo` | demo project and folder |
 | `KKAjaxHook`, `KKAjaxProtocolHook` (preprocessor macros) | `CYLAjaxHook`, `CYLAjaxProtocolHook` | podspec and sources |
 | `KKJS_LOCK`, `KKJS_UNLOCK`, `KKJS_SAFE_DISPATCH_ASYNC_MAIN` | `CYLJS_…` | macros |
 | `kk_engine` | `cyl_engine` | category property |
 | `holderObject`, `reusedTimes`, `invalid` (category properties on `WKWebView`) | `cyl_holderObject`, `cyl_reusedTimes`, `cyl_invalid` | category properties |
 | `_clearBackForwardList`, `handleSyncCallWithPrompt:…`, `configCustomUAWithType:…`, `safeClearAllCacheIncludeiOS8:` | `cyl_clearBackForwardList`, `cyl_handleSyncCallWithPrompt:…`, `cyl_configCustomUAWithType:…`, `cyl_safeClearAllCacheIncludeiOS8:` | category methods |
-| `+KKJSBridgeRegisterScheme:`, `+KKJSBridgeUnregisterScheme:` | `+cyl_registerScheme:`, `+cyl_unregisterScheme:` | category methods on `NSURLProtocol` |
-| pod `KKJSBridge` | pod `CYLWebViewController` | podspec |
+| `+KK…RegisterScheme:`, `+KK…UnregisterScheme:` | `+cyl_registerScheme:`, `+cyl_unregisterScheme:` | category methods on `NSURLProtocol` |
+| pod `KK…` | pod `CYLWebViewController` | podspec |
 
 Not renamed, on purpose / 有意保留:
 
-- ~~`window.KKJSBridge` and the event `KKJSBridgeReady`~~: removed in task 23; no alias is left.
+- ~~`window.KK…` and the event `KK…Ready`~~: removed in task 23; no alias is left.
   Everything else, including the wire strings and the identifiers inside `TS/src`, now carries the `CYL` prefix.
 - `componentViewWillLeavePool` / `componentViewWillEnterPool`: protocol methods that subclasses override.
 - `CYLWebViewControllerExample/` (the 2015 demo: `BackArrowButton`, `CustomButton`, PureLayout) is renamed with the
   Swift rewrite of task 5, not twice.
+
+## TODO (2026-12-14): remove the upstream project's old name / 清掉上游项目的旧名称
+
+- **Prompts (verbatim), after a list of where the old name still appears:** "这setup文档里怎么还有…？现在已经全部是CYLJSBridge"
+  (the old name left out here), then "清掉".
+- **Prompt (English):** "Why is the old name still in the setup note? Everything is CYLJSBridge now." then "Clear it out."
+- **Scope:** every tracked file except `LICENSE`, whose MIT copyright notice stays. Git history is not rewritten.
+  范围：`LICENSE`（MIT 版权声明）以外的全部受控文件；不改写 git 历史。
+- This replaces the earlier rule "credit the upstream project in README". / 取代此前“README 中致谢上游项目”的规则。

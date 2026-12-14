@@ -16,7 +16,7 @@ Full text of the `documentation` rules; [AGENTS.md](../../AGENTS.md) keeps the s
   - The image repository is public: no local paths, user names, e-mail addresses or credentials in an image.
   - App icons, launch pictures and other resources the code needs stay in this repository.
 - Every new API, fix, limit or demo updates its document and `README.md` in the same change.
-- `docs/Issues.md` has one row per upstream KKJSBridge issue: number and title, status (fixed, answered, not
+- `docs/Issues.md` has one row per upstream issue: number and title, status (fixed, answered, not
   reproducible, out of scope), the fix (commit, file) and the test. Questions answered without code go into
   `docs/FAQ.md`, with a link from the row.
 - `issues/enhancement/` is the owner's archived Notion export: never rewrite it; append a status line at most. Work

@@ -4,9 +4,9 @@ import { _CYLJSBridgeXHR } from "./CYLJSBridgeAjaxProtocolHook"
 
 /**
  * [EN] Hook navigator.sendBeacon so its body survives NSURLProtocol interception, like XMLHttpRequest.
- * [EN] Ported from upstream KKJSBridge pull request #72 (sendBeacon hook).
+ * [EN] Ported from upstream pull request #72 (sendBeacon hook).
  * [CN] hook navigator.sendBeacon，使其 body 与 XMLHttpRequest 一样在 NSURLProtocol 拦截后不丢失。
- * [CN] 移植自上游 KKJSBridge PR #72。
+ * [CN] 移植自上游 PR #72。
  */
 export class _CYLJSBridgeSendBeaconHook {
   public static setupHook() {
