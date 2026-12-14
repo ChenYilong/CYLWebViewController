@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** iOS: a failed load shows CYLSearch's error page over the page, and its Retry button reloads (`addressBar.loadRetryHandler`); each page's refresh handler is removed when the page deallocates, through CYLSearch's `CYLSearchPageLifecycle` (CYLDeallocBlockExecutor). CYLSearch is pinned by its master commit `0f06d696` until it tags 0.1.6.
+- **[CN]** iOS：加载失败时在页面上显示 CYLSearch 的错误页，其“重试”按钮重新加载（`addressBar.loadRetryHandler`）；页面释放时经 CYLSearch 的 `CYLSearchPageLifecycle`（CYLDeallocBlockExecutor）移除其刷新回调。CYLSearch 在发布 0.1.6 前按 master 提交 `0f06d696` 固定。
 - **[EN]** iOS fix: `CYLWebBrowserViewController` no longer takes the navigation delegate slot of the web views it opens: an app's own delegate set in `makeWebView` hears failures again. `CYLWebView.navigationFailureHandler` reports every navigation failure before the app's delegate.
 - **[CN]** iOS 修复：`CYLWebBrowserViewController` 不再占用其打开的 WebView 的 navigation delegate：App 在 `makeWebView` 中设置的 delegate 重新能收到加载失败回调。`CYLWebView.navigationFailureHandler` 在 App 的 delegate 之前报告每次导航失败。
 - **[EN]** Examples: the Browser rows of the demo catalog (tab bar, search bar) are now in the one shared file `Example-Shared/catalog/cyl_webview_catalog.json` as a section `Browser` whose rows have the new optional field `native` (`browser.tabBar`, `browser.searchBar`) and no `page`. Android reads them from the file and opens `CYLExampleWebBrowserActivity` in the matching style (the code that added them is removed); Flutter, React Native, HarmonyOS and the Mini Program skip rows with `native` (and a section left empty). The iOS reader must open or skip them too.
