@@ -730,3 +730,5 @@ The prompt also restates pull to refresh (CYLRefresh), the error page and the CY
 2026-12-12 above, whose iOS row is still `TODO`, and this task is not `DONE` while that row is.
 
 **[CN]** 状态：进行中，当前 65/100。评分标准：规则与技能 20 分，单一 0→1 进度驱动 25 分，内置动效图标 35 分，`CYLWeb` PlusButton 20 分。
+
+![The top progress bar while a page loads](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_f559299_cylweb-load-progress-bar.png)
