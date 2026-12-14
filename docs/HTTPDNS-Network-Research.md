@@ -15,18 +15,43 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 
 | Item | Points | Got | Evidence |
 |:---|---:|---:|:---|
-| Sources read: MKWebResources, the Alibaba article, Chromium | 25 | 12 | MKWebResources read (README and 4 source files). The Alibaba page could **not** be read (host blocked in this session): -10. Chromium's DNS / SNI docs (googlesource) could **not** be read, only the GitHub mirror: -3 |
+| Sources read: MKWebResources, the Alibaba article, Chromium | 25 | 17 | MKWebResources read (README and 4 source files). The Alibaba page could **not** be read (host blocked in this session): -6, partly made up by the owner's PDF of a juejin article on IP-direct connection ([read](#the-owners-pdf-ip-direct-connection-on-ios-juejin-2023-12-13--负责人提供的-pdfios-ip-直连掘金-2023-12-13)). Chromium's DNS / SNI docs (googlesource) could **not** be read, only the GitHub mirror: -2 |
 | Our road compared with each option | 25 | 22 | [Compare](#compare--对比) |
 | Claims separated into read / reasoned / unverified | 20 | 18 | [Evidence levels](#evidence-levels--证据等级) |
 | Verdict and staged plan with reasons | 20 | 17 | [Verdict](#verdict--结论) |
 | Not run: nothing was built or measured | 10 | 0 | [TODO](#todo) |
-| **Total** | **100** | **69** | |
+| **Total** | **100** | **74** | |
 
 ## Evidence levels / 证据等级
 
 - **[EN]** **Read** = seen in a page or in code during this task. **Reasoned** = my reading of how the platform works,
   not found in a page here; check before relying on it. **Unverified** = needs the missing source.
 - **[CN]** **已读** = 本任务中在页面或代码里看到。**推断** = 我对平台行为的判断，本次未在页面中找到，使用前需核对。**未验证** = 需要缺失的来源。
+
+## The owner's PDF: IP-direct connection on iOS (juejin, 2023-12-13) / 负责人提供的 PDF：iOS IP 直连（掘金，2023-12-13）
+
+- **[EN]** Read (10 pages; this is a juejin article by "ttz", **not** the Alibaba Cloud page; the Alibaba page is still unread). Its points:
+  1. **Replace the host with the IP** and trust the certificate in `urlSession(_:didReceive:)`: fine below iOS 17, and wrong for cloud servers that
+     serve many certificates by SNI, because `URLSession` handshakes with the **URL host only** and ignores the `Host` header (no SNI for an IP).
+  2. **iOS 17 breaks this**: ATS no longer allows connections to IP addresses by default (error -1200); the fix is `NSAllowsArbitraryLoads` = YES, or
+     IP / CIDR entries in `NSExceptionDomains`. If neither is possible and the server needs SNI, the article has no answer.
+  3. **CFNetwork** can set the handshake host (`kCFStreamSSLPeerName`) but is a low-level, deprecated API that you must wrap yourself; Tencent's HTTPDNS SDK contains such an
+     implementation (closed source, not tried by the author).
+  4. **curl** has to be built for iOS; **SSURLSession** (the author's extraction from swift-corelibs-foundation) accepts `resolve` / `connectTo` headers
+     so the URL keeps its host. Drawbacks: unfinished parts (`URLAuthenticationChallenge`, so no SSL pinning), larger package, Swift only.
+  5. Conclusion of the article: IP-direct is **still not solved well**. Reader comments: Chromium's network library is suggested, and another reader says Chromium on iOS looks
+     unmaintained and the `URLSession` delegate callbacks (for example download progress) do not fire; HappyDNS (Qiniu) is named.
+- **[CN]** 已读（10 页；这是掘金文章，作者 ttz，**不是**阿里云页面，阿里云页面仍未读）。要点：(1) 把 URL 的 host 换成 IP 并信任证书：iOS 17 以下可用，但云服务器按 SNI 返回多证书时会失败，
+  因为 `URLSession` 握手只看 **URL 的 host**，不看 `Host` 头；(2) **iOS 17 起 ATS 默认禁止连接 IP**（-1200），需 `NSAllowsArbitraryLoads` 或 `NSExceptionDomains` 加 IP / CIDR；
+  (3) CFNetwork 可设握手 host（`kCFStreamSSLPeerName`），但是底层且已废弃的 API，要自己封装；(4) curl 需自己编译，SSURLSession 用 `resolve` / `connectTo` 头保留 URL host，
+  但 `URLAuthenticationChallenge` 未完成（无法做 SSL pinning）、包体积变大、仅 Swift；(5) 文章结论：IP 直连目前没有好的解法；评论区提到 Chromium（有人说 iOS 版似乎不再维护、`URLSession` 代理回调不触发）和七牛 HappyDNS。
+- **[EN]** What this changes in the research: (a) the **iOS 17 ATS rule for IP addresses** is a real constraint on any IP-in-URL approach (stated in the article from Apple's release notes, not checked
+  against Apple's page here); (b) it **supports** the local-proxy idea (reasoned): a raw socket to the IP from the proxy is not an ATS-governed `URLSession` load, and WebKit still
+  talks TLS with the real host name; (c) it **confirms** the Chromium-on-iOS maintenance risk already read in Cronet's README; (d) "iOS 17 new API" in the owner's prompt is still not found in a page: the article mentions
+  the iOS 17 **ATS change**, not a new WebKit API, so the `proxyConfigurations` idea remains my recollection, **unverified**.
+- **[CN]** 对本调研的影响：(a) iOS 17 对 IP 的 ATS 规则是任何“URL 里放 IP”方案的真实约束（文章引自苹果发布说明，此处未核对苹果原页）；(b) 支持本地代理的思路（推断）：代理对 IP 建原始 socket，不属于 ATS 管控的
+  `URLSession` 请求，WebKit 的 TLS 仍用真实域名；(c) 印证 Cronet README 已读到的 Chromium iOS 维护风险；(d) 你提示里的“iOS 17 新 API”仍没在任何页面里找到：文章讲的是 iOS 17 的 **ATS 变化**，不是 WebKit 新 API，
+  所以 `proxyConfigurations` 仍只是我的记忆，**未验证**。
 
 ## What MKWebResources does (read) / MKWebResources 做了什么（已读）
 
@@ -100,7 +125,8 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 
 ## TODO
 
-- Read the Alibaba article (paste it, or allow `help.aliyun.com` for this session) and re-score; the iOS 17 API claim above rests on it.
+- Read the Alibaba page itself (paste it, or allow `help.aliyun.com` for this session) and re-score; the owner's PDF is a different (juejin) article, and the `proxyConfigurations` claim is still unverified.
+- Check Apple's release notes for the iOS 17 ATS IP rule, and whether a `127.0.0.1` proxy needs `NSAllowsLocalNetworking`.
 - Read Chromium's host resolver and SNI docs (allow `chromium.googlesource.com`).
 - Spike on a device: `proxyConfigurations` with a local CONNECT proxy: HTTPS page, WebSocket, a POST with a body, cookies.
 - Spike: `WKURLSchemeHandler` on https on the iOS versions we support (it is unverified here whether newer systems accept it without the swizzle).
