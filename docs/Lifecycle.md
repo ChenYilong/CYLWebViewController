@@ -740,3 +740,18 @@ the build it plays by itself, with several and none named the frames play. The d
 **[EN]** Why PAG stays `TODO`: CYLSearch has no PAG file it may ship. SVGA (`tab_search.svga`, Apache-2.0 origin, author not named) is shipped: the library owner approved it on 2026-12-14 (CYLSearch `NOTICE`). Several engines linked and none named: the frames play, the app names one with `preferredSearchIconEngine`.
 **[CN]** PAG 未完成：CYLSearch 没有可随库发布的 PAG 文件。SVGA（`tab_search.svga`）已随库发布，库所有者 2026-12-14 批准。多个动效库且未指定时播放帧动画，App 用 `preferredSearchIconEngine` 指定。
 
+
+## Task (2026-12-15): every draft pull request to a merge readiness of 90 / 所有 draft PR 的合并评分达到 90
+
+**[EN]** Context: open draft pull requests of this repository: 13 (`feat/android-web-browser`, the Windows session's; I edit only
+`README.md`, `CHANGELOG.md` and its body, agreed with that session) and 14 (`feat/cylweb-load-progress`). Prompt (verbatim, 2026-12-15):
+"修复所有处于draft状态的open pr，修复分数到90分". Prompt (English): "Fix every open pull request that is a draft; raise the score to 90."
+Rubric (the five rows of the score comments on pull requests 6, 7, 9; [TabBar-Navigation.md](TabBar-Navigation.md)): CI green at the head 25;
+`mergeable_state` clean 10; hard rules of `AGENTS.md` 25; tests cover the change 20; body and docs accurate 20. 100 is all of it, 90 marks ready.
+**[CN]** 提示词原文见上；评分标准沿用 PR 6、7、9 评分评论的五项。
+
+**TODO (2026-12-15), pull request 14, head `8870eb5`:** 85 before this task (CHANGELOG entry missing for the new public API
+`pageLoadState` and `CYLWebPlusButton`: added). Deductions that stay: CYLSearch (pull request 67) and, through it, CYLTableViewPlaceHolder
+(pull request 86) are pinned by commit, not by version, until they release (3 of 25); the animated icons of Lottie, Rive, SVGA and GIF were not
+seen in this project's demo, PAG has no file (3 of 20); error page, pull to refresh and CYLDealloc wiring on iOS are TODO in the table of 2026-12-12 (3 of 20).
+Score: CI 25 (11 of 11 at `8870eb5`), mergeable 10, hard rules 22, tests 17, docs 17 = 91.

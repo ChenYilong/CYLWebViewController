@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** iOS: `CYLWebBrowserViewController` shows the load of a page. `pageLoadState` (CYLSearch's `CYLSearchPageLoadState`) holds one value from 0 to 1 (`estimatedProgress`); the top progress bar (CYLTableViewPlaceHolder's HUD, through CYLSearch) and the search button's animated magnifier follow it. `CYLWebPlusButton` (context `CYLWeb.browser`) is the tab bar's plus button: larger than the items, on their centre line, a tap adds a page, no plus child view controller. The app names the animated icon engine with `browser.addressBar.preferredSearchIconEngine`; with several engines and none named, frames play. CYLSearch is pinned by commit (pull request 67) until it releases.
+- **[CN]** iOS：`CYLWebBrowserViewController` 展示页面加载。`pageLoadState`（CYLSearch 的 `CYLSearchPageLoadState`）保存 0 到 1 的唯一进度值（`estimatedProgress`），顶部进度条（CYLTableViewPlaceHolder 的 HUD，经 CYLSearch）与搜索按钮的放大镜动画都由它驱动。`CYLWebPlusButton`（context `CYLWeb.browser`）是 TabBar 的加号按钮：比其他按钮大、与其中心线对齐、点击新增页面、无 PlusChildViewController。App 用 `browser.addressBar.preferredSearchIconEngine` 指定动效库；多个且未指定时播放帧动画。CYLSearch 在发布前按提交固定（PR 67）。
 - **[EN]** iOS: `CYLWebBrowserViewController`, a browser screen after Chrome, with two navigation styles
   (`CYLWebNavigationStyle`): `tabBar` (CYLTabBarController's flat tab bar: back, forward, `+` for a new page, an optional
   page count, the app's own items) and `searchBar` (back and forward on CYLSearch's address field, hidden while typing). In a navigation controller the address field is in the navigation
