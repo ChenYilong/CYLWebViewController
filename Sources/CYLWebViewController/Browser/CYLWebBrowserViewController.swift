@@ -27,7 +27,7 @@ public enum CYLWebNavigationStyle: Int {
  [CN] Chrome 布局的浏览器页面栈：地址栏、当前 `CYLWebView`，以及 CYLTabBarController 的扁平 TabBar（后退、前进、新建页面、页面数量与 App 自定义项）。
  */
 @objc(CYLWebBrowserViewController)
-open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelegate, CYLSearchViewDelegate, CYLFlatDesignTabBarDelegate {
+open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelegate, CYLSearchViewDelegate, CYLFlatDesignTabBarDelegate, WKNavigationDelegate {
 
     @objc public let navigationStyle: CYLWebNavigationStyle
 
@@ -86,6 +86,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
 
     private let pageContainer = UIView()
     private var observations: [NSKeyValueObservation] = []
+    private var loadEndObserver: NSObject?
 
     /// [EN] The load of the page on screen. Its `progress` (0 to 1) is the one value the loading UI is bound to.
     /// [CN] 当前页面的加载状态。`progress`（0 到 1）是加载 UI 绑定的唯一数值。
@@ -177,6 +178,12 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         // [CN] 新建搜索栏没有图标时不播放动画；有默认搜索按钮时左侧图标保持隐藏，由按钮上的放大镜播放。
         addressBar.searchIcon = CYLSearchBarView.defaultSearchIcon
         addressBar.bindLoadState(pageLoadState, hudContainer: pageContainer)
+        // [EN] The pull to refresh ends where the load ends: finished, failed or left. [CN] 加载结束（完成、失败、离开）时结束下拉刷新。
+        loadEndObserver = pageLoadState.addChangeObserver { [weak self] state in
+            guard let self, state.phase != .loading, let scrollView = self.currentWebView?.scrollView,
+                  CYLSearchView.isRefreshing(in: scrollView) else { return }
+            CYLSearchView.endRefreshing(in: scrollView)
+        }
         _ = Self.registerPlusButtons
         tabBar.context = plusButton.tabBarContext()
         reloadItems()
@@ -258,6 +265,13 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         let webView = makeWebView()
         webView.allowsBackForwardNavigationGestures = allowsBackForwardNavigationGestures
         webViews.append(webView)
+        // [EN] The browser hears the failures of the page; the pull to refresh of the page is CYLSearch's.
+        // [CN] 浏览器接收页面的加载失败；页面的下拉刷新由 CYLSearch 提供。
+        webView.navigationDelegate = self
+        CYLSearchView.setRefreshHandler({ [weak self, weak webView] in
+            guard let self, let webView else { return }
+            self.refresh(webView)
+        }, for: webView.scrollView)
         showPage(at: webViews.count - 1)
         if let url {
             _ = webView.load(URLRequest(url: url))
@@ -306,6 +320,63 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         } else if pageLoadState.isLoading {
             pageLoadState.pageFinished(url)
         }
+    }
+
+    // MARK: - Failed load and refresh / 加载失败与刷新
+
+    /**
+     [EN] Loads the failed page again: the error state leaves at once (`retryStarted()`) and the page reloads. Does nothing
+          while no page address is known.
+     [CN] 重新加载失败的页面：错误状态立即退出（`retryStarted()`）并重新加载。尚无页面地址时不做任何事。
+     */
+    @objc public func retry() {
+        guard let webView = currentWebView, reloadableURL(of: webView) != nil else { return }
+        pageLoadState.retryStarted()
+        reload(webView)
+    }
+
+    // [EN] The address that a reload loads: the shown page, or the one that failed before it was shown. [CN] 重新加载使用的地址：当前页面或尚未显示便失败的页面。
+    private func reloadableURL(of webView: WKWebView) -> URL? {
+        webView.url ?? (webView === currentWebView ? pageLoadState.url.flatMap { URL(string: $0) } : nil)
+    }
+
+    private func reload(_ webView: WKWebView) {
+        if webView.url != nil {
+            _ = webView.reload()
+        } else if let url = reloadableURL(of: webView) {
+            _ = webView.load(URLRequest(url: url))
+        }
+    }
+
+    // [EN] The refresh handler of a page's scroll view. The load's end ends the refresh (`loadEndObserver`).
+    // [CN] 页面滚动视图的刷新回调；加载结束时结束刷新（`loadEndObserver`）。
+    func refresh(_ webView: WKWebView) {
+        guard webView === currentWebView, reloadableURL(of: webView) != nil else {
+            CYLSearchView.endRefreshing(in: webView.scrollView)
+            return
+        }
+        pageLoadState.refreshStarted()
+        reload(webView)
+    }
+
+    public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        navigationFailed(of: webView, error: error)
+    }
+
+    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        navigationFailed(of: webView, error: error)
+    }
+
+    // [EN] A main frame failure of the page on screen. -999 (cancelled: a new navigation replaced the load) and WebKit's
+    //      "frame load interrupted" (102: the response became a download) are not failures of the page.
+    // [CN] 当前页面主框架的加载失败。-999（被新导航取代而取消）与 WebKit 的 102（响应转为下载）不是页面失败。
+    func navigationFailed(of webView: WKWebView, error: Error) {
+        let nsError = error as NSError
+        let interrupted = nsError.domain == "WebKitErrorDomain" && nsError.code == 102
+        let cancelled = nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+        guard webView === currentWebView, !cancelled, !interrupted else { return }
+        let failing = nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String
+        pageLoadState.pageFailed(failing ?? webView.url?.absoluteString, description: nsError.localizedDescription)
     }
 
     private func updateState() {
