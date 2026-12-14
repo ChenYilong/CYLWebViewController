@@ -51,7 +51,7 @@ its JavaScript, or the dependencies of the core on CYLSearch, CYLTableViewPlaceH
     shipped inside CYLSearch. The Rive one is the `SEARCH` artboard of `icons.riv` in the CollectionViewClassifyMenu
     example (state machine `SEARCH_Interactivity`, input `active`; white strokes, so tint or background must be checked).
 13. **The engine the app loaded decides the icon.** Exactly one engine present: its resource. Several: the app names the
-    one to use.
+    one to use (`preferredSearchIconEngine`); while none is named, the frame animation of rule 14 plays.
 14. **No engine: the static image of today, animated frame by frame** so that the motion matches the Rive one.
 15. **Ownership**: icon resources, engine choice and the frame animation belong to CYLSearch (rule 3 applies: not drawn
     in this project). This project passes the progress value and the app's choice through.

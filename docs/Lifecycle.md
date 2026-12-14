@@ -722,7 +722,7 @@ two tag files.
 
 | Platform | Progress to HUD and icon | Animated search icons | `CYLWeb` plus button |
 |:---|:---|:---|:---|
-| iOS | value in `pageLoadState` of the browser; icon bound (CYLSearch pull request 67), the search button's magnifier loops while a page loads (screen recording on the simulator, `0752e4e3`); the top bar grows with the value and leaves at the end (CYLSearch `8a9c3616`, seen on the simulator) (cylplaceholder pull request 86, through CYLSearch) | TODO: in progress in CYLSearch, branch `feat/ios-load-progress-icons` | done, [TabBar-Navigation.md](TabBar-Navigation.md) |
+| iOS | value in `pageLoadState` of the browser; icon bound (CYLSearch pull request 67), the search button's magnifier loops while a page loads (screen recording on the simulator, `0752e4e3`); the top bar grows with the value and leaves at the end (CYLSearch `8a9c3616`, seen on the simulator) (cylplaceholder pull request 86, through CYLSearch) | Lottie and Rive in CYLSearch (`dcae4023`, not seen on screen); SVGA, GIF, PAG TODO | done, [TabBar-Navigation.md](TabBar-Navigation.md) |
 | Android, HarmonyOS, Flutter, React Native, Mini Program | TODO (other sessions) | TODO | TODO |
 
 **[EN]** Score: rules 20, `CYLWeb` plus button 20, progress 25, icons 0 (only the static frame animation): 65 of 100.
@@ -732,3 +732,12 @@ The prompt also restates pull to refresh (CYLRefresh), the error page and the CY
 **[CN]** 状态：进行中，当前 65/100。评分标准：规则与技能 20 分，单一 0→1 进度驱动 25 分，内置动效图标 35 分，`CYLWeb` PlusButton 20 分。
 
 ![The top progress bar while a page loads](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_f559299_cylweb-load-progress-bar.png)
+
+**[EN]** 2026-12-14: an app picks the engine icon with `browser.addressBar.preferredSearchIconEngine`; with exactly one engine in
+the build it plays by itself, with several and none named the frames play. The demo loads no engine, so it shows the frames.
+**[CN]** App 用 `browser.addressBar.preferredSearchIconEngine` 指定动效库；只加载一个时自动使用，多个且未指定时播放帧动画。demo 未加载任何动效库。
+
+**[EN]** Why SVGA, GIF and PAG stay `TODO`: CYLSearch has no asset it may ship for GIF and PAG, and the SVGA one of its example
+(`tab_search.svga`, third-party, Apache-2.0 origin) waits for a licence decision in CYLSearch. Rive and Lottie: not seen on screen.
+**[CN]** SVGA、GIF、PAG 未完成原因：GIF、PAG 没有可随库发布的素材；SVGA 示例素材的授权决定在 CYLSearch 仓库。Rive、Lottie 尚未在屏幕上验证。
+
