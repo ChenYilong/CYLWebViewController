@@ -104,7 +104,16 @@ table, no other part of this file may contain links.
   CYLRefresh), coordinated by CYLSearch together with the address field; a missing style is added there, cylplaceholder first.
 - Page and HTML / JavaScript lifecycles go through CYLDeallocBlockExecutor. The core depends directly on CYLSearch and on
   CYLTabBarController (flat style, no Lottie; owner, 2026-12-13); CYLSearch never depends on CYLTabBarController.
+- One 0→1 load progress value drives the top HUD bar and the animated search icon of `CYLSearchBarView` (built in for
+  Lottie, GIF, Rive, PAG, SVGA; static image with frame animation without an engine; owner, 2026-12-14).
 - Full rule: at reference of this tag (not required; do not read by default). Skill: `cyl-webview-lifecycle`.
+
+## Tab bar and plus button (tag: `tabbar`)
+
+- CYLTabBar is shown in the flat style with a plus button that runs a custom tap action (not a PlusChildViewController)
+  and is larger than the other items.
+- The plus button's context and the tab bar's context contain `CYLWeb`, which tells them apart from other projects'.
+- Full rule: at reference of this tag (not required; do not read by default). Skill: `cyl-webview-tabbar`.
 
 ## Finding the document a prompt refers to (tag: `docs-lookup`)
 
@@ -136,6 +145,7 @@ table, no other part of this file may contain links.
 | `git` | Git, commits and pull requests | [reference](docs/instructions/git.md) (not required; do not read by default) |
 | `examples` | Examples and demos | [reference](docs/instructions/examples.md) (not required; do not read by default) |
 | `lifecycle` | Page load lifecycle and its libraries | [reference](docs/instructions/lifecycle.md) (not required; do not read by default) |
+| `tabbar` | Tab bar and plus button | [reference](docs/instructions/tabbar.md) (not required; do not read by default) |
 | `docs-lookup` | Finding the document a prompt refers to | [reference](docs/instructions/docs-lookup.md) (not required; do not read by default) |
 | `reply-greeting` | Reply greeting | [reference](docs/instructions/reply-greeting.md) (not required; do not read by default) |
 | `instructions` | How this file is organized | [reference](docs/instructions/instructions.md) (not required; do not read by default) |

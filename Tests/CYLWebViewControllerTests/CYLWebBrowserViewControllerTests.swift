@@ -74,6 +74,96 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertTrue(pop.isEnabled, "restored on the way out")
     }
 
+    func testThePlusButtonIsLargerThanTheItemsAndOpensAPage() throws {
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        XCTAssertTrue(browser.tabBar.context?.contains("CYLWeb") ?? false)
+        XCTAssertTrue(browser.tabBar.hasPlusButton())
+        XCTAssertFalse(browser.tabBar.hasPlusChildViewController())
+        let button = try XCTUnwrap(plusButton(in: browser.tabBar))
+        let icon = try XCTUnwrap(button.image(for: .normal))
+        let itemIcon = try XCTUnwrap(browser.pageCountItem.image)
+        XCTAssertGreaterThan(icon.size.height, itemIcon.size.height * 1.4, "larger than the bar's items")
+        XCTAssertLessThan(icon.size.height, itemIcon.size.height * 2.2, "but not much larger")
+        let itemView = try XCTUnwrap(imageView(showing: itemIcon, in: browser.tabBar))
+        XCTAssertEqual(button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: browser.tabBar).y,
+                       itemView.convert(CGPoint(x: itemView.bounds.midX, y: itemView.bounds.midY), to: browser.tabBar).y,
+                       accuracy: 1.5, "on the items' centre line")
+        XCTAssertTrue(type(of: button).tabBarContext().contains("CYLWeb"))
+        let count = browser.webViews.count
+        // [EN] A package test has no application to send the event: call the registered action.
+        // [CN] 包测试没有 application 派发事件：直接调用已注册的 action。
+        let action = try XCTUnwrap(button.actions(forTarget: button, forControlEvent: .touchUpInside)?.first)
+        button.perform(NSSelectorFromString(action))
+        XCTAssertEqual(browser.webViews.count, count + 1)
+    }
+
+    private func imageView(showing image: UIImage, in view: UIView) -> UIImageView? {
+        if let imageView = view as? UIImageView, imageView.image?.pngData() == image.pngData() { return imageView }
+        return view.subviews.lazy.compactMap { self.imageView(showing: image, in: $0) }.first
+    }
+
+    private func plusButton(in view: UIView) -> CYLWebPlusButton? {
+        (view as? CYLWebPlusButton) ?? view.subviews.lazy.compactMap { self.plusButton(in: $0) }.first
+    }
+
+    func testTheLoadStateFollowsLoadingAndProgress() {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        browser.loadChanged(isLoading: true, progress: 0.4, url: "https://example.com/")
+        XCTAssertTrue(browser.pageLoadState.isLoading)
+        XCTAssertEqual(browser.pageLoadState.progress, 0.4, accuracy: 0.001)
+        XCTAssertEqual(browser.addressBar.searchIconLoadProgress, 0.4, accuracy: 0.001)
+        XCTAssertNotNil(browser.addressBar.searchIcon, "without an icon nothing animates")
+        browser.loadChanged(isLoading: false, progress: 1, url: "https://example.com/")
+        XCTAssertFalse(browser.pageLoadState.isLoading)
+        XCTAssertEqual(browser.pageLoadState.progress, 1)
+        XCTAssertEqual(browser.addressBar.searchIconLoadProgress, 0, "the icon stops when the load ends")
+    }
+
+    func testALoadShowsTheTopBarHUDOverThePage() {
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadChanged(isLoading: true, progress: 0.4, url: "https://example.com/")
+        XCTAssertTrue(containsHUD(browser.view), "the progress bar is over the page")
+    }
+
+    private func containsHUD(_ view: UIView) -> Bool {
+        NSStringFromClass(type(of: view)).contains("CYLPlaceholderHUD") || view.subviews.contains { containsHUD($0) }
+    }
+
+    func testALoadedPageEndsAtProgressOne() throws {
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-progress.html")
+        try Data("<p>progress</p>".utf8).write(to: file)
+        let finished = XCTNSPredicateExpectation(predicate: NSPredicate { state, _ in
+            (state as? CYLSearchPageLoadState)?.phase == .finished
+        }, object: browser.pageLoadState)
+        browser.currentWebView?.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent())
+        wait(for: [finished], timeout: 60)
+        XCTAssertEqual(browser.pageLoadState.progress, 1)
+    }
+
+    func testInsideAHostsTabBarControllerTheHostKeepsItsPlusButton() {
+        CYLHostTestPlusButton.register()
+        let browser = CYLWebBrowserViewController()
+        let host = CYLTabBarController(viewControllers: [UINavigationController(rootViewController: browser), UIViewController()],
+                                       tabBarItemsAttributes: [[CYLTabBarItemTitle: "Web"], [CYLTabBarItemTitle: "Me"]])
+        let window = show(host)
+        defer { withExtendedLifetime(window) {} }
+        XCTAssertNotNil(find(CYLHostTestPlusButton.self, in: host.view), "the host's own button")
+        XCTAssertNil(find(CYLWebPlusButton.self, in: host.view), "no second plus button in a host")
+        XCTAssertTrue(browser.tabBar.items?.contains(browser.newPageItem) ?? false)
+    }
+
+    private func find<T: UIView>(_ type: T.Type, in view: UIView) -> T? {
+        (view as? T) ?? view.subviews.lazy.compactMap { self.find(type, in: $0) }.first
+    }
+
     func testSearchBarStyleMovesBackForwardToTheSearchBar() {
         let browser = CYLWebBrowserViewController(navigationStyle: .searchBar)
         browser.loadViewIfNeeded()
@@ -236,5 +326,87 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         browser.searchBarViewDidEndEditing(browser.addressBar)
         XCTAssertTrue(browser.suggestionView.isHidden)
         XCTAssertTrue(browser.addressBar.dismissesKeyboardOnOutsideTouch)
+    }
+
+    // MARK: - Failed load, retry, refresh
+
+    func testAMainFrameFailureSetsTheFailureStateAndACancelDoesNot() throws {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        let web = try XCTUnwrap(browser.currentWebView)
+        browser.pageLoadState.pageStarted("https://example.com/a")
+
+        browser.navigationFailed(of: web, error: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "-999: a new navigation replaced the load")
+        browser.navigationFailed(of: web, error: NSError(domain: "WebKitErrorDomain", code: 102))
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "102: the response became a download")
+
+        let error = NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost, userInfo: [
+            NSURLErrorFailingURLStringErrorKey: "https://example.com/a", NSLocalizedDescriptionKey: "refused"])
+        browser.navigationFailed(of: web, error: error)
+        XCTAssertTrue(browser.pageLoadState.showsFailure)
+        XCTAssertEqual(browser.pageLoadState.failureDescription, "refused")
+        XCTAssertEqual(browser.pageLoadState.url, "https://example.com/a")
+    }
+
+    func testAFailureOfAPageThatIsNotShownIsIgnored() throws {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        let first = try XCTUnwrap(browser.currentWebView)
+        browser.openPage(nil)
+        browser.navigationFailed(of: first, error: NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut))
+        XCTAssertFalse(browser.pageLoadState.showsFailure)
+    }
+
+    func testAFailedLoadReachesTheStateThroughTheNavigationDelegateAndRetryReloads() throws {
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadViewIfNeeded()
+        let web = try XCTUnwrap(browser.currentWebView)
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-missing-\(UUID().uuidString).html")
+        _ = web.load(URLRequest(url: missing))
+        let failed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in browser.pageLoadState.showsFailure }, object: nil)
+        wait(for: [failed], timeout: 30)
+        XCTAssertEqual(browser.pageLoadState.url.flatMap { URL(string: $0) }?.lastPathComponent, missing.lastPathComponent)
+
+        browser.retry()
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "retryStarted: the error state leaves at once")
+        XCTAssertEqual(browser.pageLoadState.phase, .loading)
+        let failedAgain = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in browser.pageLoadState.showsFailure }, object: nil)
+        wait(for: [failedAgain], timeout: 30)
+    }
+
+    func testRetryWithoutAnAddressDoesNothing() {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        browser.retry()
+        XCTAssertEqual(browser.pageLoadState.phase, .idle)
+    }
+
+    func testEveryPageHasARefreshHandlerThatStartsTheRefreshAndTheLoadEndEndsIt() throws {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        let web = try XCTUnwrap(browser.currentWebView)
+        // [EN] No address yet: the pull ends at once and the state is untouched. [CN] 尚无地址：刷新立即结束，状态不变。
+        browser.refresh(web)
+        XCTAssertFalse(browser.pageLoadState.isRefreshing)
+
+        browser.pageLoadState.pageStarted("https://example.com/a")
+        browser.pageLoadState.pageFinished("https://example.com/a")
+        browser.refresh(web)
+        XCTAssertTrue(browser.pageLoadState.isRefreshing)
+        browser.pageLoadState.pageStarted("https://example.com/a")
+        browser.pageLoadState.pageFinished("https://example.com/a")
+        XCTAssertFalse(browser.pageLoadState.isRefreshing)
+        XCTAssertFalse(CYLSearchView.isRefreshing(in: web.scrollView))
+    }
+}
+
+private final class CYLHostTestPlusButton: CYLPlusButton, CYLPlusButtonSubclassing {
+    static func plusButton() -> Any {
+        let button = CYLHostTestPlusButton(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
+        button.setImage(UIImage(systemName: "star.circle.fill"), for: .normal)
+        return button
     }
 }

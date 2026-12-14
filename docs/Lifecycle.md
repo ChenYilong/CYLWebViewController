@@ -20,7 +20,7 @@ Rules: [docs/instructions/lifecycle.md](instructions/lifecycle.md) (tag `lifecyc
 | Flutter (Android side) | done: the plugin compiles the core's sources and names CYLSearch only; built | done: the platform view hosts `CYLWebViewContainer` (widget parameter `addressBarVisible`, default true); a typed address loaded; on the emulator | done (the container's); `/slow.html`; on the emulator | done (the container's); connection refused; on the emulator. Retry not tapped | done (the container's; widget parameter `refreshEnabled`, default true); a pull at the top of `/tall.html` made a second request; on the emulator | the container's (`CYLWebViewPageLifecycle`); no Dart API; not observed |
 | React Native (Android side) | done: the package compiles the core's sources and names CYLSearch only; built | done: the Fabric view hosts `CYLWebViewContainer` (prop `addressBarVisible`, default true); a typed address loaded; on the emulator | done (the container's); `/slow.html`: the thin bar at the top edge and the stop button in the field (the coordinator-based core, 2026-12-13); on the emulator | done (the container's); connection refused and HTTP 404, Retry made a second request (2026-12-13); on the emulator | done (the container's; prop `refreshEnabled`, default true); a pull at the top of `/tall.html` made a second request; on the emulator | the container's (`CYLWebViewPageLifecycle`); no JavaScript API; not observed |
 | Mini Program | written, not run: `cyl-web-address-bar` of the package uses CYLSearch's `cyl-search-bar` (commit key in `package.json`, optional peer dependency); `cyl-web-view` names no library | written, not run: `cyl-web-address-bar`, on a page before the page of the web-view (a `web-view` fills its page) | impossible on the page of the web-view, and a `web-view` reports no progress; not used | written, not run: `binderror` replaces the page with a page that holds `cyl-placeholder` and Retry | impossible for the web page; written, not run on the error page only (`cyl-refresh`, a pull retries) | written, not run in WeChat: `withLifecycle` on the example's pages; node tests with the library's JavaScript |
-| iOS | TODO (Mac) | TODO (Mac) | TODO (Mac) | TODO (Mac) | TODO (Mac) | TODO (Mac) |
+| iOS | done (2026-12-14) | done (2026-12-14) | done: the browser's top bar through CYLSearch's `bindLoadState(_:hudContainer:)` (2026-12-14) | partly (2026-12-15): `CYLWebBrowserViewController` calls `pageLoadState.pageFailed` for a main frame failure and has `retry()` (`retryStarted()`, reload); tested on the simulator (a missing file). TODO: the error page view, a gap in CYLSearch (owner: the CYLSearch session; `CYLSearchEmptyView` is internal, `CYLSearchLoadProgressHUD` draws progress only, no iOS counterpart of Android's `CYLSearchPageLoadCoordinator.failureView`) | done in state (2026-12-15): `CYLSearchView.setRefreshHandler(_:for:)` on every page's scroll view calls `refreshStarted()` and reloads, the end of the load ends the refresh; tested through `refresh(_:)`; the pull gesture and `beginRefreshing(in:)` were not observed (the header did not enter refreshing in a SwiftPM test) | TODO: CYLSearch uses CYLDeallocBlockExecutor internally but exports nothing and has no API for a page's lifecycle; the core may not name CYLDeallocBlockExecutor (rule 6). Gap in CYLSearch: re-export or a page lifecycle API. Nothing implemented |
 
 Score (2026-12-12, after the Android task below): rules 15 of 15; core depends on CYLSearch 15 of 25 (the 60 level: Android core,
 the plugins build); progress, error page, pull to refresh 21 of 35 (the 60 level: Android, gaps listed); lifecycle through CYLDealloc
@@ -700,3 +700,83 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
 - 2026-12-13, HarmonyOS example: the container is now the Browser tab of a `CYLTabBarController` root, and three more pages hold one (a pushed demo page, Self-check, Events), each with its own engine and its own cleanup; a tap on the Browser field opens the example's second-level address page (`pushesOnTap`, `onFirstLevelTap`), and the chosen address goes through `setText(text, true)`, so the core completes and loads it. The core (`cylwebview`) is unchanged. `node --test`: 47 pass, 0 fail; on the emulator every tab, 7 of 7 and over http 8 of 8 ([Examples.md](Examples.md), "HarmonyOS example design").
 - 2026-12-13, Pin move, Android and HarmonyOS: Android `cyl.search.commit` `5c071776`, `cyl.classifymenu.commit` `fa6a034a`, `cyl.placeholder.commit` `5a3224d1`; HarmonyOS `cylSearchViewControllerCommit` `5c071776`, `collectionViewClassifyMenuCommit` `fa6a034a` (all unmerged branch commits of pull requests 60, 78, 82; the Flutter and React Native Android builds read the same `gradle.properties`, not rebuilt). The cores are unchanged; the Android example uses the library's two-section launch view. Gradle 9.4.1 `:cylwebview:testDebugUnitTest :app:assembleDebug`: `BUILD SUCCESSFUL`, 27 tests, 0 failed; `hvigorw assembleHap` (both targets): `BUILD SUCCESSFUL`, `node --test` 47 pass; both emulators: every check of the report line true (6 on Android, 7 on HarmonyOS) ([Examples.md](Examples.md), "Pin move and library launch view (2026-12-13)").
 - 2026-12-13, Flutter and React Native on the pins of `6e40fc9`: the examples' own pins moved to the commits of `Example-Android/gradle.properties` (`pubspec.yaml` and `package.json` `cylCommits`: CYLSearchViewController `5c071776`, CollectionViewClassifyMenu `fa6a034a`); no plugin or example code changed. `flutter analyze`: `No issues found!` (example and package); `flutter test`: 7 and 18 pass; `flutter build apk --debug --target-platform android-x64`: built after deleting the stale `example/build/cyl_search_view_controller` (the plugin's sources moved to a new pub cache folder; `FlutterCylsearchPlugin` was missing before). React Native: `npm test` 11 pass, `yarn tsc` exit 0, `./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64`: `BUILD SUCCESSFUL in 22s`. Emulator `emulator-5558`: every check of the report line true in both (6; 7 with `cookie` over http in React Native); the address page, a Popular tag then under Recent, and Self-check 6 of 6 in both; React Native also the top bar with the stop button on `/slow.html` and the error page with Retry (`ERR_CONNECTION_REFUSED`, HTTP 404). Not run: the stop button's tap, pull to refresh, the Flutter example on `/slow.html` and on a failed page ([Examples.md](Examples.md), "Flutter and React Native on the pins of 6e40fc9 (2026-12-13)").
+
+## Task (2026-12-14): one progress value, animated search icon, `CYLWeb` plus button
+
+**[EN]** Context: branch `feat/cylweb-load-progress`, from `feat/gesture-navigation` (pull request 11), where the browser and its
+flat tab bar live. Requirements and English translation: rules 9–15 of [instructions/lifecycle.md](instructions/lifecycle.md) and
+[instructions/tabbar.md](instructions/tabbar.md). Prompt (English): "Find the project's instruction files (the root agent and
+Claude files, the instructions files) and first confirm where the content below belongs. If a root file would exceed 200 lines,
+use the fitting file under `docs/instructions/`. Also the skill files; add files where none exist; make sure the write succeeds;
+write in English only; and carry out the instruction once in this task." The rest of the prompt is translated rule by rule in the
+two tag files.
+
+**[CN]** 提示词原文（2026-12-14）：
+
+> 找到本项目instructions 相关文件（可能包含根目录的agent Claude文件instructions 文件， 首先确认下面内容的归类。如果agent Claude文件文件超出每个文件200行限制，则优先放入docs 里的instructions文件夹合适文件，）以及skills相关文件，如果没有就新增文件保证写入成功，全英文写入，并且在本次任务中就执行一次下面的指令：
+>
+> 执行example 操作前，必须全文阅读example 对应的tag文件。再进行example操作。
+> webview 里面的网页加载生命周期， 视觉展示， 包括进度应使用 cylplaceholder 库，.
+>
+> 使用CYLSearch库，协调webview搜索（CYLSearchBarView），
+>
+> 以及webiew支持下拉刷新（使用 cylplaceholder 库CYLRefresh），
+> webview 里面的网页加载生命周期 ， html JS 生命周期， 应通过CYLDealloc库进行管理，
+>
+> 基于上面的原则，实现下面的视觉效果。在url加载开始以及加载结束期间，这里应该有一个数据是从0到1表示进度，使用该数据绑定触发以下所有的UI：顶部hud进度条 条形 进度条应随数字变动，CYLSearchBarView 里的搜索图标应开始动画，你需要为所有动效库准备一个内置icon资源，（目前你需要准备 Lottie gif rive pag svga 对应可以动的搜索图标🔍）据我评估你在CVCM的example已经有一个rive的搜索图标可以直接内置到CYLSearch中，用户加载了哪个动效库，你就在CYLSearchBarView展示哪一个动效资源。如果有多个动效库则需要用户指定采用哪一个动效。如果没有动效库，那就采用现在的静态图片。静态图片你可以采用帧动画实现与rive的动效资源一致的搜索动画。 cyltabbar 展示的时候，采用扁平样式，加载plusbutton，该plusbutton应采用非PlusChildViewController形式。也就是可以响应自定义点击事件的类型，同时该plusButton也应保持尺寸大于其他tabbaritem以演示plubutton特性。plusbutton以及cyltabbar的context记得包含 CYLWeb 关键字以完成与其他项目的cyltabbar区分。
+
+| Part | 100 | 60 |
+|:---|:---|:---|
+| Rules and skills written, in English (20) | tag files, `AGENTS.md`, skills, this entry | tag files |
+| One 0→1 value drives the top HUD bar and the search icon (25) | iOS core, tested, seen on the simulator | the HUD bar follows the value |
+| Built-in animated search icons, engine choice, static fallback (35) | Lottie, GIF, Rive, PAG, SVGA in CYLSearch, pinned here, seen | Rive and the static frame animation |
+| Flat tab bar with a larger custom-action plus button, `CYLWeb` contexts (20) | tested, seen on the simulator | built |
+
+| Platform | Progress to HUD and icon | Animated search icons | `CYLWeb` plus button |
+|:---|:---|:---|:---|
+| iOS | value in `pageLoadState` of the browser; icon bound (CYLSearch pull request 67), the search button's magnifier loops while a page loads (screen recording on the simulator, `0752e4e3`); the top bar grows with the value and leaves at the end (CYLSearch `8a9c3616`, seen on the simulator) (cylplaceholder pull request 86, through CYLSearch) | Lottie, Rive, SVGA and GIF in CYLSearch (`2ba65c72`; seen on the simulator by the CYLSearch session, not by this one: the demo loads no engine); PAG TODO (no file) | done, [TabBar-Navigation.md](TabBar-Navigation.md) |
+| Android, HarmonyOS, Flutter, React Native, Mini Program | TODO (other sessions) | TODO | TODO |
+
+**[EN]** Score: rules 20, `CYLWeb` plus button 20, progress 25, icons 20 of 35 (60 level: Lottie, Rive, SVGA, GIF and the frame animation exist in CYLSearch; PAG missing; not seen in this project's demo): 85 of 100.
+The prompt also restates pull to refresh (CYLRefresh), the error page and the CYLDealloc lifecycle: they are scored in the table of
+2026-12-12 above, whose iOS row is still `TODO`, and this task is not `DONE` while that row is.
+
+**[CN]** 状态：进行中，当前 85/100。评分标准：规则与技能 20 分，单一 0→1 进度驱动 25 分，内置动效图标 35 分，`CYLWeb` PlusButton 20 分。
+
+![The top progress bar while a page loads](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_f559299_cylweb-load-progress-bar.png)
+
+**[EN]** 2026-12-14: an app picks the engine icon with `browser.addressBar.preferredSearchIconEngine`; with exactly one engine in
+the build it plays by itself, with several and none named the frames play. The demo loads no engine, so it shows the frames.
+**[CN]** App 用 `browser.addressBar.preferredSearchIconEngine` 指定动效库；只加载一个时自动使用，多个且未指定时播放帧动画。demo 未加载任何动效库。
+
+**[EN]** Why PAG stays `TODO`: CYLSearch has no PAG file it may ship. SVGA (`tab_search.svga`, Apache-2.0 origin, author not named) is shipped: the library owner approved it on 2026-12-14 (CYLSearch `NOTICE`). Several engines linked and none named: the frames play, the app names one with `preferredSearchIconEngine`.
+**[CN]** PAG 未完成：CYLSearch 没有可随库发布的 PAG 文件。SVGA（`tab_search.svga`）已随库发布，库所有者 2026-12-14 批准。多个动效库且未指定时播放帧动画，App 用 `preferredSearchIconEngine` 指定。
+
+
+## Task (2026-12-15): every draft pull request to a merge readiness of 90 / 所有 draft PR 的合并评分达到 90
+
+**[EN]** Context: open draft pull requests of this repository: 13 (`feat/android-web-browser`, the Windows session's; I edit only
+`README.md`, `CHANGELOG.md` and its body, agreed with that session) and 14 (`feat/cylweb-load-progress`). Prompt (verbatim, 2026-12-15):
+"修复所有处于draft状态的open pr，修复分数到90分". Prompt (English): "Fix every open pull request that is a draft; raise the score to 90."
+Rubric (the five rows of the score comments on pull requests 6, 7, 9; [TabBar-Navigation.md](TabBar-Navigation.md)): CI green at the head 25;
+`mergeable_state` clean 10; hard rules of `AGENTS.md` 25; tests cover the change 20; body and docs accurate 20. 100 is all of it, 90 marks ready.
+**[CN]** 提示词原文见上；评分标准沿用 PR 6、7、9 评分评论的五项。
+
+**TODO (2026-12-15), pull request 14, head `8870eb5`:** 85 before this task (CHANGELOG entry missing for the new public API
+`pageLoadState` and `CYLWebPlusButton`: added). Deductions that stay: CYLSearch (pull request 67) and, through it, CYLTableViewPlaceHolder
+(pull request 86) are pinned by commit, not by version, until they release (3 of 25); the animated icons of Lottie, Rive, SVGA and GIF were not
+seen in this project's demo, PAG has no file (3 of 20); error page, pull to refresh and CYLDealloc wiring on iOS are TODO in the table of 2026-12-12 (3 of 20).
+Score: CI 25 (11 of 11 at `8870eb5`), mergeable 10, hard rules 22, tests 17, docs 17 = 91.
+
+## Task (2026-12-15, second): all open pull requests to 90, all-platform score, forward the rest / 所有开放 PR 到 90、全平台得分
+
+**[EN]** Prompt (verbatim, 2026-12-15, Chinese and English as typed): "continue TODO (missing points): advisor
+advisor点评目前全平台接口实现得分 以及下一步计划与建议。并立即让默认模型sonnet按照建议去实现。将得分优化到100转发合适任务给其他session 直接
+dry-run the release script for
+使用本机环境进行测试，iOS在macos机器，其余在windows机器。转发任务给相应session无需等待ci结果。集成方自己测试，只保留编译检查，不跑上面这完整套件。 please seach all open pr and fix all score not match to 90. and fix review on pr Mark all open PRs that are in draft status as "Ready for Review," raise the score to 90, find a way to raise the score to 90, and complete this within three hours, starting now. If the target is not met, continue making fixes until the score reaches 90. Address the review comments and attempt to merge."
+Reading: the advisor reviews the all-platform score and the plan; the default model (Sonnet) implements the advice at once; the rest goes to the sessions that own it (iOS: Mac sessions; others: Windows sessions); local compile checks only, no full suite, GitHub CI is not waited for; every open pull request is scored with the five rows of [TabBar-Navigation.md](TabBar-Navigation.md) and fixed to 90; drafts are marked ready; merge is attempted. The sentence "dry-run the release script for" is cut off in the prompt, and this repository has no release script or workflow (`docs/CI.md`, no tags): nothing was dry-run.
+Basis for merging without CI on the exact head: the owner's explicit instruction above (memory `release-after-ci-passes`: "unless the owner says local runs are enough"; `ci-local-first-github-last`).
+**[CN]** 提示词原文见上。"dry-run the release script for" 在提示中被截断，本仓库没有发布脚本或工作流（`docs/CI.md`，无 tag），因此未执行。以 owner 明确指示为依据，在本地编译检查后合并，不等待 GitHub CI。
+
+Score of the all-platform lifecycle task (the rubric of 2026-12-12 above, re-counted from the status tables on 2026-12-15): rules 15 of 15; core depends on CYLSearch 22 of 25 (Android, HarmonyOS, Flutter, React Native, iOS done; Mini Program written, not run); progress, error page, pull to refresh 26 of 35 (Android done; iOS: progress HUD, the failed-load state with retry and the refresh handler done on 2026-12-15, tested, not seen on screen; the error page view is missing in CYLSearch); lifecycle through CYLDealloc 15 of 25 (Android; iOS TODO). **78 of 100.**
+Missing points (TODO): iOS error page view (CYLSearch owns it: asked, no view there yet) and its retry, 4; iOS pull to refresh seen on screen, 1; iOS CYLDealloc wiring, 5; other platforms' rows of the 2026-12-14 table and the CYLDealloc gaps, 12 (Windows sessions); Mini Program run in WeChat DevTools, 3 (`APPID_ERROR`); PAG icon file, 0 here (CYLSearch).

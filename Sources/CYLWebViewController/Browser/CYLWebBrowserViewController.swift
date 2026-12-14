@@ -27,7 +27,7 @@ public enum CYLWebNavigationStyle: Int {
  [CN] Chrome 布局的浏览器页面栈：地址栏、当前 `CYLWebView`，以及 CYLTabBarController 的扁平 TabBar（后退、前进、新建页面、页面数量与 App 自定义项）。
  */
 @objc(CYLWebBrowserViewController)
-open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelegate, CYLSearchViewDelegate, CYLFlatDesignTabBarDelegate {
+open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelegate, CYLSearchViewDelegate, CYLFlatDesignTabBarDelegate, WKNavigationDelegate {
 
     @objc public let navigationStyle: CYLWebNavigationStyle
 
@@ -86,6 +86,17 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
 
     private let pageContainer = UIView()
     private var observations: [NSKeyValueObservation] = []
+    private var loadEndObserver: NSObject?
+
+    /// [EN] The load of the page on screen. Its `progress` (0 to 1) is the one value the loading UI is bound to.
+    /// [CN] 当前页面的加载状态。`progress`（0 到 1）是加载 UI 绑定的唯一数值。
+    @objc public let pageLoadState = CYLSearchPageLoadState()
+
+    // [EN] One button per context, registered once. [CN] 每个 context 一个按钮，只注册一次。
+    private static let registerPlusButtons: Void = {
+        CYLWebPlusButton.register()
+        CYLWebSearchBarPlusButton.register()
+    }()
     private var isOpeningPage = false
     private var isOnScreen = false
     private var pausedPopGestures: [UIGestureRecognizer] = []
@@ -160,11 +171,29 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         if webViews.isEmpty && !isOpeningPage {
             openPage(nil)
         }
+        let plusButton = navigationStyle == .tabBar ? CYLWebPlusButton.self : CYLWebSearchBarPlusButton.self
+        // [EN] The search icon and the top HUD bar follow the page's load progress. [CN] 搜索图标与顶部进度条跟随页面加载进度。
+        // [EN] A new bar has no icon and then nothing animates; beside the default search button the leading one stays
+        //      hidden and the button's magnifier takes the frames.
+        // [CN] 新建搜索栏没有图标时不播放动画；有默认搜索按钮时左侧图标保持隐藏，由按钮上的放大镜播放。
+        addressBar.searchIcon = CYLSearchBarView.defaultSearchIcon
+        addressBar.bindLoadState(pageLoadState, hudContainer: pageContainer)
+        // [EN] The pull to refresh ends where the load ends: finished, failed or left. [CN] 加载结束（完成、失败、离开）时结束下拉刷新。
+        loadEndObserver = pageLoadState.addChangeObserver { [weak self] state in
+            guard let self, state.phase != .loading, let scrollView = self.currentWebView?.scrollView,
+                  CYLSearchView.isRefreshing(in: scrollView) else { return }
+            CYLSearchView.endRefreshing(in: scrollView)
+        }
+        _ = Self.registerPlusButtons
+        tabBar.context = plusButton.tabBarContext()
         reloadItems()
     }
 
     open override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // [EN] Another browser may have taken the shared plus button: lay the bar out again to take it back.
+        // [CN] 共用的 PlusButton 可能被另一个浏览器取走：重新布局以取回。
+        tabBar.setNeedsLayout()
         if navigationStyle == .searchBar {
             showCloseGlyphOnTheBackButton()
         }
@@ -236,6 +265,13 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         let webView = makeWebView()
         webView.allowsBackForwardNavigationGestures = allowsBackForwardNavigationGestures
         webViews.append(webView)
+        // [EN] The browser hears the failures of the page; the pull to refresh of the page is CYLSearch's.
+        // [CN] 浏览器接收页面的加载失败；页面的下拉刷新由 CYLSearch 提供。
+        webView.navigationDelegate = self
+        CYLSearchView.setRefreshHandler({ [weak self, weak webView] in
+            guard let self, let webView else { return }
+            self.refresh(webView)
+        }, for: webView.scrollView)
         showPage(at: webViews.count - 1)
         if let url {
             _ = webView.load(URLRequest(url: url))
@@ -250,17 +286,97 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         currentWebView = webView
         webView.frame = pageContainer.bounds
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        pageContainer.addSubview(webView)
+        // [EN] Under the progress HUD, which lives in the same container. [CN] 放在进度条 HUD 之下。
+        pageContainer.insertSubview(webView, at: 0)
         observations = [
             webView.observe(\.canGoBack) { [weak self] _, _ in self?.scheduleStateUpdate() },
             webView.observe(\.canGoForward) { [weak self] _, _ in self?.scheduleStateUpdate() },
             webView.observe(\.url) { [weak self] _, _ in self?.scheduleStateUpdate() },
+            webView.observe(\.isLoading) { [weak self] web, _ in self?.loadChanged(of: web) },
+            webView.observe(\.estimatedProgress) { [weak self] web, _ in self?.loadChanged(of: web) },
         ]
+        // [EN] The state follows the page on screen. [CN] 状态跟随当前页面。
+        pageLoadState.pageLeft()
+        loadChanged(of: webView)
         updateState()
     }
 
     private nonisolated func scheduleStateUpdate() {
         DispatchQueue.main.async { [weak self] in self?.updateState() }
+    }
+
+    // [EN] KVO of a web view arrives on the main thread. [CN] web view 的 KVO 在主线程回调。
+    private nonisolated func loadChanged(of webView: WKWebView) {
+        MainActor.assumeIsolated {
+            loadChanged(isLoading: webView.isLoading, progress: Float(webView.estimatedProgress),
+                        url: webView.url?.absoluteString)
+        }
+    }
+
+    func loadChanged(isLoading: Bool, progress: Float, url: String?) {
+        if isLoading {
+            if !pageLoadState.isLoading { pageLoadState.pageStarted(url) }
+            pageLoadState.progressChanged(progress)
+        } else if pageLoadState.isLoading {
+            pageLoadState.pageFinished(url)
+        }
+    }
+
+    // MARK: - Failed load and refresh / 加载失败与刷新
+
+    /**
+     [EN] Loads the failed page again: the error state leaves at once (`retryStarted()`) and the page reloads. Does nothing
+          while no page address is known.
+     [CN] 重新加载失败的页面：错误状态立即退出（`retryStarted()`）并重新加载。尚无页面地址时不做任何事。
+     */
+    @objc public func retry() {
+        guard let webView = currentWebView, reloadableURL(of: webView) != nil else { return }
+        pageLoadState.retryStarted()
+        reload(webView)
+    }
+
+    // [EN] The address that a reload loads: the shown page, or the one that failed before it was shown. [CN] 重新加载使用的地址：当前页面或尚未显示便失败的页面。
+    private func reloadableURL(of webView: WKWebView) -> URL? {
+        webView.url ?? (webView === currentWebView ? pageLoadState.url.flatMap { URL(string: $0) } : nil)
+    }
+
+    private func reload(_ webView: WKWebView) {
+        if webView.url != nil {
+            _ = webView.reload()
+        } else if let url = reloadableURL(of: webView) {
+            _ = webView.load(URLRequest(url: url))
+        }
+    }
+
+    // [EN] The refresh handler of a page's scroll view. The load's end ends the refresh (`loadEndObserver`).
+    // [CN] 页面滚动视图的刷新回调；加载结束时结束刷新（`loadEndObserver`）。
+    func refresh(_ webView: WKWebView) {
+        guard webView === currentWebView, reloadableURL(of: webView) != nil else {
+            CYLSearchView.endRefreshing(in: webView.scrollView)
+            return
+        }
+        pageLoadState.refreshStarted()
+        reload(webView)
+    }
+
+    public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        navigationFailed(of: webView, error: error)
+    }
+
+    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        navigationFailed(of: webView, error: error)
+    }
+
+    // [EN] A main frame failure of the page on screen. -999 (cancelled: a new navigation replaced the load) and WebKit's
+    //      "frame load interrupted" (102: the response became a download) are not failures of the page.
+    // [CN] 当前页面主框架的加载失败。-999（被新导航取代而取消）与 WebKit 的 102（响应转为下载）不是页面失败。
+    func navigationFailed(of webView: WKWebView, error: Error) {
+        let nsError = error as NSError
+        let interrupted = nsError.domain == "WebKitErrorDomain" && nsError.code == 102
+        let cancelled = nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+        guard webView === currentWebView, !cancelled, !interrupted else { return }
+        let failing = nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String
+        pageLoadState.pageFailed(failing ?? webView.url?.absoluteString, description: nsError.localizedDescription)
     }
 
     private func updateState() {
@@ -312,12 +428,20 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         } else if item === forwardItem {
             _ = currentWebView?.goForward()
         } else if item === newPageItem {
-            openPage(nil)
+            plusButtonTapped()
         } else if item === pageCountItem {
             showPageList()
         } else {
             customItemHandler?(item)
         }
+    }
+
+    // [EN] The plus button's tap, and the tap of its item where the bar shows no plus button (inside a host's
+    //      CYLTabBarController).
+    // [CN] PlusButton 的点击；当 TabBar 不显示 PlusButton（位于宿主 CYLTabBarController 内）时，也是其按钮的点击。
+    func plusButtonTapped() {
+        addressBar.hideKeyboard()
+        openPage(nil)
     }
 
     private func showPageList() {

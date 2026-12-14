@@ -92,3 +92,10 @@ work on an example or a demo of any platform** (owner, 2026-12-12; [instructions
     **A look that is wrong with the defaults is a defect of CVCM: fix it in CVCM's core** (branch and pull request there, then pin
     the commit, rule 5), never with a value set in the example. The same holds for CYLSearch's field and CYLTabBarController's bar.
     What an example may decide is layout: where a list is, and whether it is the whole page.
+
+## Read this file first (restated by the owner, 2026-12-14)
+
+"Before an example operation, read the tag file of examples in full. Then do the example operation." Every line, before
+any work on an example or demo. The tab bar of an example also follows [tabbar.md](tabbar.md): the plus button of
+rule 3 takes a custom tap, and that tap opens its page. It is not raised: it sits on the items' centre line (tabbar rule 5,
+owner, 2026-12-14, later than the "raised" of rules 2 and 3).
