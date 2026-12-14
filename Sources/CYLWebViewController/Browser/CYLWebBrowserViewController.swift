@@ -9,8 +9,11 @@ import UIKit
 import WebKit
 
 /**
- [EN] Where the back and forward buttons are: on the flat tab bar (items 1 and 2) or on the search bar. Never both.
- [CN] 前进后退按钮的位置：扁平 TabBar（第 1、2 项）或搜索栏两侧，不会同时出现。
+ [EN] Where the back and forward buttons are: on the flat tab bar (items 1 and 2) or on the search bar. Never both. The tab
+      bar is the default: the navigation bar has no room for more buttons, so the bottom tab bar holds the actions.
+      `searchBar` puts them into the navigation bar only when the app asks for it.
+ [CN] 前进后退按钮的位置：扁平 TabBar（第 1、2 项）或搜索栏两侧，不会同时出现。默认使用 TabBar：导航栏空间太窄，放不下更多按钮，
+      因此由底部 TabBar 承载操作。只有 App 显式选择 `searchBar` 时才放进导航栏。
  */
 @objc(CYLWebNavigationStyle)
 public enum CYLWebNavigationStyle: Int {
@@ -42,6 +45,20 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     @objc public private(set) var currentWebView: CYLWebView?
 
     /**
+     [EN] Whether a swipe from the left or right edge goes back or forward in the page, on every page. Default true; set
+          false to turn the gestures off. While the page can go back, the navigation controller's swipe to pop is off, so the
+          swipe goes back in the page; on the first page it pops as usual.
+     [CN] 从左右边缘滑动是否在页面中后退、前进（作用于所有页面）。默认开启；设为 false 关闭手势。网页可后退时暂停导航控制器的滑动返回，
+          使滑动作用于网页；在第一个页面上照常返回上一级。
+     */
+    @objc public var allowsBackForwardNavigationGestures = true {
+        didSet {
+            webViews.forEach { $0.allowsBackForwardNavigationGestures = allowsBackForwardNavigationGestures }
+            updatePopGestures()
+        }
+    }
+
+    /**
      [EN] The app's items, after the reserved ones; a tap calls `customItemHandler`.
      [CN] App 自定义项，排在保留项之后；点击时调用 `customItemHandler`。
      */
@@ -70,6 +87,16 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     private let pageContainer = UIView()
     private var observations: [NSKeyValueObservation] = []
     private var isOpeningPage = false
+    private var isOnScreen = false
+    private var pausedPopGestures: [UIGestureRecognizer] = []
+
+    /**
+     [EN] The default browser: back and forward on the tab bar (`CYLWebNavigationStyle.tabBar`).
+     [CN] 默认浏览器：后退、前进位于底部 TabBar（`CYLWebNavigationStyle.tabBar`）。
+     */
+    @objc public convenience init() {
+        self.init(navigationStyle: .tabBar)
+    }
 
     @objc public init(navigationStyle: CYLWebNavigationStyle) {
         self.navigationStyle = navigationStyle
@@ -87,6 +114,9 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         addressBar.delegate = self
         // [EN] As in Chrome: while typing, a cross in a grey circle closes the keyboard. [CN] 与 Chrome 一致：输入时显示灰色圆形的关闭按钮。
         addressBar.cancelButtonStyle = .icon
+        // [EN] A web address is typed here: no capital first letter, no correction. [CN] 这里输入网址：首字母不大写、不自动纠错。
+        addressBar.autocapitalizationType = .none
+        addressBar.autocorrectionType = .no
         addressBar.showsCancelButtonWhenEditing = true
         addressBar.showsBackForwardButtons = navigationStyle == .searchBar
         suggestionView.delegate = self
@@ -133,6 +163,65 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         reloadItems()
     }
 
+    open override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if navigationStyle == .searchBar {
+            showCloseGlyphOnTheBackButton()
+        }
+    }
+
+    // [EN] In the search bar style the field has its own back chevron (back in the page), so the navigation bar's back
+    //      button, which leaves the browser, shows a cross. The button itself stays the system's, with its swipe.
+    // [CN] 搜索栏样式中地址框自带后退箭头（网页后退），因此离开浏览器的导航栏返回按钮显示 ✕；仍是系统按钮，滑动返回不变。
+    private func showCloseGlyphOnTheBackButton() {
+        guard let bar = navigationController?.navigationBar, let cross = UIImage(systemName: "xmark") else { return }
+        // [EN] Each appearance keeps its own look; only the back indicator changes. [CN] 各外观保持原样，只换返回图标。
+        func withCross(_ source: UINavigationBarAppearance) -> UINavigationBarAppearance {
+            let appearance = source.copy()
+            appearance.setBackIndicatorImage(cross, transitionMaskImage: cross)
+            return appearance
+        }
+        navigationItem.standardAppearance = withCross(bar.standardAppearance)
+        // [EN] With none set, the system's scroll edge look is transparent: keep that. [CN] 未设置时系统为透明，保持一致。
+        let scrollEdge = bar.scrollEdgeAppearance ?? {
+            let transparent = bar.standardAppearance.copy()
+            transparent.configureWithTransparentBackground()
+            return transparent
+        }()
+        navigationItem.scrollEdgeAppearance = withCross(scrollEdge)
+        navigationItem.compactAppearance = bar.compactAppearance.map(withCross)
+    }
+
+    open override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        isOnScreen = true
+        updatePopGestures()
+    }
+
+    open override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        isOnScreen = false
+        updatePopGestures()
+    }
+
+    // [EN] The navigation controller's swipe to pop starts where the page's swipe back does and wins, so it is paused while
+    //      the page can go back. Only gestures that were on are turned back on. [CN] 导航控制器的滑动返回与网页后退手势起点相同且优先，
+    //      因此网页可后退时暂停它；只恢复原本开启的手势。
+    private func updatePopGestures() {
+        pausedPopGestures.forEach { $0.isEnabled = true }
+        pausedPopGestures = []
+        guard isOnScreen, allowsBackForwardNavigationGestures, currentWebView?.canGoBack == true,
+              let navigationController else { return }
+        var popGestures = [navigationController.interactivePopGestureRecognizer]
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            popGestures.append(navigationController.interactiveContentPopGestureRecognizer)
+        }
+        #endif
+        pausedPopGestures = popGestures.compactMap { $0 }.filter(\.isEnabled)
+        pausedPopGestures.forEach { $0.isEnabled = false }
+    }
+
     // MARK: - Pages / 页面
 
     /**
@@ -145,6 +234,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         loadViewIfNeeded()
         isOpeningPage = false
         let webView = makeWebView()
+        webView.allowsBackForwardNavigationGestures = allowsBackForwardNavigationGestures
         webViews.append(webView)
         showPage(at: webViews.count - 1)
         if let url {
@@ -181,6 +271,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         addressBar.canGoBack = canGoBack
         addressBar.canGoForward = canGoForward
         addressBar.text = currentWebView?.url?.absoluteString
+        updatePopGestures()
         pageCountItem.image = UIImage(systemName: "\(min(max(webViews.count, 1), 50)).square")
     }
 
@@ -255,6 +346,10 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     public func searchBarViewDidBeginEditing(_ searchBarView: CYLSearchBarView) {
         // [EN] As in Chrome, the field takes the whole bar while typing. [CN] 与 Chrome 一致：输入时地址框占满整栏。
         searchBarView.showsBackForwardButtons = false
+        // [EN] While typing, the only cross is the field's: it ends editing. [CN] 输入时只保留地址框的 ✕（结束编辑）。
+        if navigationStyle == .searchBar {
+            navigationItem.setHidesBackButton(true, animated: false)
+        }
         // [EN] As in Chrome: on focus everything is listed; typing filters. [CN] 与 Chrome 一致：聚焦时展示全部，输入后过滤。
         showSuggestions(for: "")
     }
@@ -273,6 +368,9 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
 
     public func searchBarViewDidEndEditing(_ searchBarView: CYLSearchBarView) {
         searchBarView.showsBackForwardButtons = navigationStyle == .searchBar
+        if navigationStyle == .searchBar {
+            navigationItem.setHidesBackButton(false, animated: false)
+        }
         suggestionView.isHidden = true
         searchBarView.dismissesKeyboardOnOutsideTouch = true
     }

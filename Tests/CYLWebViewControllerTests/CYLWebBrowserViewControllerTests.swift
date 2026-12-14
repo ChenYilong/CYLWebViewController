@@ -1,5 +1,6 @@
 import CYLSearchViewController
 import CYLTabBarController
+import WebKit
 import XCTest
 @testable import CYLWebViewController
 
@@ -19,11 +20,88 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertFalse(browser.addressBar.showsBackForwardButtons)
     }
 
+    func testTheDefaultBrowserHasBackForwardOnTheTabBar() {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        XCTAssertEqual(browser.navigationStyle, .tabBar)
+        XCTAssertEqual(browser.tabBar.items?.prefix(2), [browser.backItem, browser.forwardItem])
+        XCTAssertFalse(browser.addressBar.showsBackForwardButtons)
+    }
+
+    func testSwipeGesturesAreOnForEveryPageUntilTurnedOff() {
+        let browser = CYLWebBrowserViewController()
+        browser.makeWebView = { CYLWebView(frame: .zero, configuration: WKWebViewConfiguration()) }
+        browser.loadViewIfNeeded()
+        browser.openPage(nil)
+        XCTAssertEqual(browser.webViews.map(\.allowsBackForwardNavigationGestures), [true, true])
+        browser.allowsBackForwardNavigationGestures = false
+        browser.openPage(nil)
+        XCTAssertEqual(browser.webViews.map(\.allowsBackForwardNavigationGestures), [false, false, false])
+    }
+
+    func testTheNavigationPopWaitsWhileThePageCanGoBack() throws {
+        let browser = CYLWebBrowserViewController()
+        let navigation = UINavigationController(rootViewController: UIViewController())
+        // [EN] In a window: a web view outside one does not finish loading on a CI simulator.
+        // [CN] 放入窗口：CI 模拟器上，不在窗口中的 web view 不会完成加载。
+        let window = show(navigation)
+        defer { withExtendedLifetime(window) {} }
+        navigation.pushViewController(browser, animated: false)
+        browser.loadViewIfNeeded()
+        let pop = try XCTUnwrap(navigation.interactivePopGestureRecognizer)
+        browser.viewDidAppear(false)
+        XCTAssertTrue(pop.isEnabled, "the first page pops")
+
+        for name in ["first", "second"] {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-\(name).html")
+            try Data("<p>\(name)</p>".utf8).write(to: file)
+            let loaded = XCTNSPredicateExpectation(predicate: NSPredicate { web, _ in
+                (web as? CYLWebView)?.url?.lastPathComponent == file.lastPathComponent && (web as? CYLWebView)?.isLoading == false
+            }, object: browser.currentWebView)
+            browser.currentWebView?.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent())
+            wait(for: [loaded], timeout: 60)
+        }
+        let paused = XCTNSPredicateExpectation(predicate: NSPredicate { gesture, _ in
+            (gesture as? UIGestureRecognizer)?.isEnabled == false
+        }, object: pop)
+        wait(for: [paused], timeout: 10)
+
+        browser.allowsBackForwardNavigationGestures = false
+        XCTAssertTrue(pop.isEnabled, "turned off: the pop is untouched")
+        browser.allowsBackForwardNavigationGestures = true
+        XCTAssertFalse(pop.isEnabled)
+        browser.viewWillDisappear(false)
+        XCTAssertTrue(pop.isEnabled, "restored on the way out")
+    }
+
     func testSearchBarStyleMovesBackForwardToTheSearchBar() {
         let browser = CYLWebBrowserViewController(navigationStyle: .searchBar)
         browser.loadViewIfNeeded()
         XCTAssertEqual(browser.tabBar.items, [browser.newPageItem, browser.pageCountItem])
         XCTAssertTrue(browser.addressBar.showsBackForwardButtons)
+    }
+
+    func testOnlyTheSearchBarStyleShowsACrossAsTheWayOut() {
+        for style in [CYLWebNavigationStyle.tabBar, .searchBar] {
+            let browser = CYLWebBrowserViewController(navigationStyle: style)
+            let navigation = UINavigationController(rootViewController: UIViewController())
+            navigation.pushViewController(browser, animated: false)
+            browser.loadViewIfNeeded()
+            browser.viewWillAppear(false)
+            XCTAssertEqual(browser.navigationItem.standardAppearance?.backIndicatorImage == UIImage(systemName: "xmark"),
+                           style == .searchBar)
+            browser.searchBarViewDidBeginEditing(browser.addressBar)
+            XCTAssertEqual(browser.navigationItem.hidesBackButton, style == .searchBar)
+            browser.searchBarViewDidEndEditing(browser.addressBar)
+            XCTAssertFalse(browser.navigationItem.hidesBackButton)
+        }
+    }
+
+    func testTheAddressFieldDoesNotRewriteWhatIsTyped() {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        XCTAssertEqual(browser.addressBar.autocapitalizationType, .none)
+        XCTAssertEqual(browser.addressBar.autocorrectionType, .no)
     }
 
     func testSearchBarStyleHidesBackForwardWhileEditing() {
