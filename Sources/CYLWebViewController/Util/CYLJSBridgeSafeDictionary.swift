@@ -11,6 +11,11 @@ import Foundation
 /**
  [EN] Single-threaded writes, multi-threaded reads.
  [CN] 单线程写，多线程读
+
+ [EN] While another thread writes, enumerate keys only and treat a `nil` value as removed. Swift's `for (key, value) in`,
+      `allValues` and `enumerateKeysAndObjects` read each value after its key and fail when it was removed in between.
+ [CN] 其他线程写入时只枚举 key，value 为 `nil` 表示已删除。Swift 的 `for (key, value) in`、`allValues`、
+      `enumerateKeysAndObjects` 都在取到 key 之后才读 value，期间被删除就会失败。
  */
 @objc(CYLJSBridgeSafeDictionary)
 public class CYLJSBridgeSafeDictionary: NSMutableDictionary {

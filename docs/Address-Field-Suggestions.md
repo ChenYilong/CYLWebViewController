@@ -122,3 +122,11 @@ Score: **70 / 100** (iOS only; the copied-text tag's tap not tried). / 评分：
 - Decided 2026-12-13: A, keep the shared 0.10 tint and add only the rim (PR 851). Nothing else differs between the platforms. The owner can overrule with B.
 - Basis: the owner's criterion of 2026-11-25 was that glass tags show the see-through effect on a coloured background with no integrator code; a low tint serves it. No record says 0.10 was chosen for that reason.
 - TODO: the fixed screenshot waits for PR 851 to be released, then CollectionViewClassifyMenu, CYLSearch and CYLWeb are repinned.
+
+### Superseded (2026-12-14): the system glass edge instead of a rim / 改用系统玻璃边缘
+
+The owner decided in ChenYilong/CYLTabBarController#851 to add no border of our own on iOS: the new `itemGlassStyle`
+defaults to `.regular`, whose system edge shows on white. This replaces "Decided 2026-12-13: A" above; no CYLWeb code change.
+TODO: after #851 is released, check CollectionViewClassifyMenu and CYLSearch for an explicit `.clear`, then take the
+screenshot. / owner 决定 iOS 不自绘边框，#851 默认 `.regular`；发版后再检查下游并截图。
+
