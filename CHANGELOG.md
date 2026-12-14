@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **[EN]** iOS: `CYLJSBridgeConfig.sessionConfigurationHandler`, called once with the configuration of the shared
+  session of intercepted requests before it is made. The app can install another network stack there (for example
+  Cronet, for HTTPDNS with the right SNI) and keep the built-in path: redirects of issue #66, cookie sync and the
+  connection limit. Details: [docs/AjaxHook.md](docs/AjaxHook.md).
+- **[CN]** iOS：新增 `CYLJSBridgeConfig.sessionConfigurationHandler`，在被拦截请求的共享 session 创建前以其配置调用一次。App 可在
+  此装入其他网络栈（例如 Cronet，用于 SNI 正确的 HTTPDNS），同时保留内置路径：issue #66 的重定向处理、Cookie 同步与连接数上限。
+  详见 [docs/AjaxHook.md](docs/AjaxHook.md)。
+
 - **[EN]** iOS: `CYLWebBrowserViewController`, a browser screen after Chrome, with two navigation styles
   (`CYLWebNavigationStyle`): `tabBar` (CYLTabBarController's flat tab bar: back, forward, `+` for a new page, an optional
   page count, the app's own items) and `searchBar` (back and forward on CYLSearch's address field, hidden while typing). In a navigation controller the address field is in the navigation
