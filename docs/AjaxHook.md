@@ -285,10 +285,7 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 
 ## TODO
 
-- [ ] **[EN]** Network stack under the built-in session (task above, 2026-12-14): 70 / 100. Missing: the package
-  tests and the demo build were not run (no Xcode in the Linux session), 30 points; the Cronet behaviour on a device is
-  out of this change. **[CN]** 内置 session 下换用其他网络栈（上方任务，2026-12-14）：70 / 100。缺：包测试与 demo 构建未运行
-  （Linux 会话没有 Xcode），30 分；Cronet 在真机上的行为不在本次改动范围内。
+- [ ] **[EN]** Network stack under the built-in session (task above, 2026-12-14): 90 / 100 (2026-12-15). Run on macOS (iOS 26.5 simulator, merge of `master` into this branch, `CYLWebViewControllerSecondPassTests`: 32 tests, 0 failures, `testTheSessionConfigurationHandlerCustomizesTheSharedSession` among them) and the package compiles; the CI of `390a695` passed 11 of 11. Missing: the Cronet behaviour on a device (a 302 handed back, cookies from `HTTPCookieStorage`, streamed data), 10 points; it is out of this change. **[CN]** 内置 session 下换用其他网络栈（上方任务，2026-12-14）：90 / 100（2026-12-15）。已在 macOS 模拟器运行包测试（`SecondPassTests` 32 个，0 失败，含新增测试），编译通过；`390a695` 的 CI 11/11 通过。缺：Cronet 在真机上的行为，10 分，不在本次改动范围内。
 - [ ] **[EN]** Android limits of the native module, not built: `responseType` `document` still
   gets text; no upload progress; `HttpURLConnection` has no HTTP/2; a request of an iframe is answered through the top page
   (`ajaxType` forwarding), which was checked on iOS only by reading the code, on neither platform by a test.
