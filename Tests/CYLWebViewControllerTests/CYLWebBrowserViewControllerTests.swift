@@ -327,6 +327,80 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertTrue(browser.suggestionView.isHidden)
         XCTAssertTrue(browser.addressBar.dismissesKeyboardOnOutsideTouch)
     }
+
+    // MARK: - Failed load, retry, refresh
+
+    func testAMainFrameFailureSetsTheFailureStateAndACancelDoesNot() throws {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        let web = try XCTUnwrap(browser.currentWebView)
+        browser.pageLoadState.pageStarted("https://example.com/a")
+
+        browser.navigationFailed(of: web, error: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "-999: a new navigation replaced the load")
+        browser.navigationFailed(of: web, error: NSError(domain: "WebKitErrorDomain", code: 102))
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "102: the response became a download")
+
+        let error = NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost, userInfo: [
+            NSURLErrorFailingURLStringErrorKey: "https://example.com/a", NSLocalizedDescriptionKey: "refused"])
+        browser.navigationFailed(of: web, error: error)
+        XCTAssertTrue(browser.pageLoadState.showsFailure)
+        XCTAssertEqual(browser.pageLoadState.failureDescription, "refused")
+        XCTAssertEqual(browser.pageLoadState.url, "https://example.com/a")
+    }
+
+    func testAFailureOfAPageThatIsNotShownIsIgnored() throws {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        let first = try XCTUnwrap(browser.currentWebView)
+        browser.openPage(nil)
+        browser.navigationFailed(of: first, error: NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut))
+        XCTAssertFalse(browser.pageLoadState.showsFailure)
+    }
+
+    func testAFailedLoadReachesTheStateThroughTheNavigationDelegateAndRetryReloads() throws {
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadViewIfNeeded()
+        let web = try XCTUnwrap(browser.currentWebView)
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-missing-\(UUID().uuidString).html")
+        _ = web.load(URLRequest(url: missing))
+        let failed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in browser.pageLoadState.showsFailure }, object: nil)
+        wait(for: [failed], timeout: 30)
+        XCTAssertEqual(browser.pageLoadState.url.flatMap { URL(string: $0) }?.lastPathComponent, missing.lastPathComponent)
+
+        browser.retry()
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "retryStarted: the error state leaves at once")
+        XCTAssertEqual(browser.pageLoadState.phase, .loading)
+        let failedAgain = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in browser.pageLoadState.showsFailure }, object: nil)
+        wait(for: [failedAgain], timeout: 30)
+    }
+
+    func testRetryWithoutAnAddressDoesNothing() {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        browser.retry()
+        XCTAssertEqual(browser.pageLoadState.phase, .idle)
+    }
+
+    func testEveryPageHasARefreshHandlerThatStartsTheRefreshAndTheLoadEndEndsIt() throws {
+        let browser = CYLWebBrowserViewController()
+        browser.loadViewIfNeeded()
+        let web = try XCTUnwrap(browser.currentWebView)
+        // [EN] No address yet: the pull ends at once and the state is untouched. [CN] 尚无地址：刷新立即结束，状态不变。
+        browser.refresh(web)
+        XCTAssertFalse(browser.pageLoadState.isRefreshing)
+
+        browser.pageLoadState.pageStarted("https://example.com/a")
+        browser.pageLoadState.pageFinished("https://example.com/a")
+        browser.refresh(web)
+        XCTAssertTrue(browser.pageLoadState.isRefreshing)
+        browser.pageLoadState.pageStarted("https://example.com/a")
+        browser.pageLoadState.pageFinished("https://example.com/a")
+        XCTAssertFalse(browser.pageLoadState.isRefreshing)
+        XCTAssertFalse(CYLSearchView.isRefreshing(in: web.scrollView))
+    }
 }
 
 private final class CYLHostTestPlusButton: CYLPlusButton, CYLPlusButtonSubclassing {

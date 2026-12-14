@@ -16,6 +16,8 @@
   此装入其他网络栈（例如 Cronet，用于 SNI 正确的 HTTPDNS），同时保留内置路径：issue #66 的重定向处理、Cookie 同步与连接数上限。
   详见 [docs/AjaxHook.md](docs/AjaxHook.md)。
 
+- **[EN]** iOS: `CYLWebBrowserViewController` reports a failed main frame load to `pageLoadState.pageFailed(_:description:)` (not -999, not WebKit's 102 download) and has `retry()` (`retryStarted()`, then reload). Every page's scroll view has CYLSearch's pull to refresh (`CYLSearchView.setRefreshHandler(_:for:)`): `refreshStarted()` and a reload; the end of the load ends it. The error page itself is not shown yet: CYLSearch has no error page view on iOS (docs/Lifecycle.md). Lifecycle through CYLDeallocBlockExecutor is not wired: CYLSearch does not expose it.
+- **[CN]** iOS：`CYLWebBrowserViewController` 把主框架加载失败（排除 -999 与 WebKit 的 102 下载）上报给 `pageLoadState.pageFailed(_:description:)`，并提供 `retry()`（`retryStarted()` 后重新加载）。每个页面的滚动视图带 CYLSearch 的下拉刷新（`CYLSearchView.setRefreshHandler(_:for:)`）：`refreshStarted()` 并重新加载，加载结束时结束刷新。错误页面本身暂不显示：CYLSearch 在 iOS 上尚无错误页视图（见 docs/Lifecycle.md）。通过 CYLDeallocBlockExecutor 管理生命周期尚未接入：CYLSearch 未对外暴露它。
 - **[EN]** iOS: `CYLWebBrowserViewController`, a browser screen after Chrome, with two navigation styles
   (`CYLWebNavigationStyle`): `tabBar` (CYLTabBarController's flat tab bar: back, forward, `+` for a new page, an optional
   page count, the app's own items) and `searchBar` (back and forward on CYLSearch's address field, hidden while typing). In a navigation controller the address field is in the navigation
