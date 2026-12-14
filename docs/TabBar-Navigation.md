@@ -315,5 +315,5 @@ a tap on the simulator opened a new page. Not checked: the search bar style on s
 **[CN]** 大号、与其他按钮中心线对齐的 PlusButton，自带点击事件，无子控制器；按钮与 TabBar 的 context 均含 `CYLWeb`。浏览器位于宿主
 CYLTabBarController 内时显示普通按钮。已在模拟器点击验证；未验证：搜索栏样式画面、横屏、iOS 26 以下。
 
-![CYLWeb plus button](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_2bb6809_cylweb-plus-button.png)
+![CYLWeb plus button](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_a588b9f_cylweb-loading-and-plus.png)
 
