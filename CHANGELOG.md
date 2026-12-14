@@ -4,6 +4,18 @@
 
 - **[EN]** iOS: `CYLWebBrowserViewController` shows the load of a page. `pageLoadState` (CYLSearch's `CYLSearchPageLoadState`) holds one value from 0 to 1 (`estimatedProgress`); the top progress bar (CYLTableViewPlaceHolder's HUD, through CYLSearch) and the search button's animated magnifier follow it. `CYLWebPlusButton` (context `CYLWeb.browser`) is the tab bar's plus button: larger than the items, on their centre line, a tap adds a page, no plus child view controller. The app names the animated icon engine with `browser.addressBar.preferredSearchIconEngine`; with several engines and none named, frames play. CYLSearch is pinned by commit (pull request 67) until it releases.
 - **[CN]** iOS：`CYLWebBrowserViewController` 展示页面加载。`pageLoadState`（CYLSearch 的 `CYLSearchPageLoadState`）保存 0 到 1 的唯一进度值（`estimatedProgress`），顶部进度条（CYLTableViewPlaceHolder 的 HUD，经 CYLSearch）与搜索按钮的放大镜动画都由它驱动。`CYLWebPlusButton`（context `CYLWeb.browser`）是 TabBar 的加号按钮：比其他按钮大、与其中心线对齐、点击新增页面、无 PlusChildViewController。App 用 `browser.addressBar.preferredSearchIconEngine` 指定动效库；多个且未指定时播放帧动画。CYLSearch 在发布前按提交固定（PR 67）。
+- **[EN]** Docs: research `docs/HTTPDNS-Network-Research.md` (replace the NSURLProtocol road, iOS 17 API, HTTPDNS, Chromium); no code changed.
+- **[CN]** 文档：新增调研 `docs/HTTPDNS-Network-Research.md`（替换 NSURLProtocol 方案、iOS 17 新 API、HTTPDNS、Chromium）；未改代码。
+- **[EN]** Docs: FAQ section "WKWebView processes and why a request body is lost" (Network / Storage / WebContent processes, how `NSURLProtocol` and `WKURLSchemeHandler` lose the body).
+- **[CN]** 文档：FAQ 新增“WKWebView 的进程与请求 body 丢失”（Network / Storage / WebContent 进程，`NSURLProtocol` 与 `WKURLSchemeHandler` 丢 body 的原因）。
+- **[EN]** iOS: `CYLJSBridgeConfig.sessionConfigurationHandler`, called once with the configuration of the shared
+  session of intercepted requests before it is made. The app can install another network stack there (for example
+  Cronet, for HTTPDNS with the right SNI) and keep the built-in path: redirects of issue #66, cookie sync and the
+  connection limit. Details: [docs/AjaxHook.md](docs/AjaxHook.md).
+- **[CN]** iOS：新增 `CYLJSBridgeConfig.sessionConfigurationHandler`，在被拦截请求的共享 session 创建前以其配置调用一次。App 可在
+  此装入其他网络栈（例如 Cronet，用于 SNI 正确的 HTTPDNS），同时保留内置路径：issue #66 的重定向处理、Cookie 同步与连接数上限。
+  详见 [docs/AjaxHook.md](docs/AjaxHook.md)。
+
 - **[EN]** iOS: `CYLWebBrowserViewController`, a browser screen after Chrome, with two navigation styles
   (`CYLWebNavigationStyle`): `tabBar` (CYLTabBarController's flat tab bar: back, forward, `+` for a new page, an optional
   page count, the app's own items) and `searchBar` (back and forward on CYLSearch's address field, hidden while typing). In a navigation controller the address field is in the navigation

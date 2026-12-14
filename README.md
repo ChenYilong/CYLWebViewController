@@ -271,6 +271,7 @@ CYLJSBridgeConfig.ajaxHookExcludedPageRules = ["https://pay.example.com"]       
 CYLJSBridgeConfig.ajaxHookIncludedPageRules = ["https://*.example.com"]         // [EN] white list, default ["*"] [CN] 白名单，默认 ["*"]
 CYLJSBridgeConfig.cookieHookExcludedPageRules = ["https://ads.example.net"]     // [EN] no cookie hook, no cookie copy [CN] 不 hook cookie，也不复制其 cookie
 CYLJSBridgeConfig.ajaxHookEventHandler = { event, info in /* [EN] report [CN] 上报 */ }
+CYLJSBridgeConfig.sessionConfigurationHandler = { configuration in /* [EN] e.g. install Cronet (HTTPDNS), before the first request [CN] 例如装入 Cronet（HTTPDNS），在第一个请求之前设置 */ }
 CYLWebViewPreloader.shared.preload([preloaderPageURL]) { loaded in }           // [EN] fill the HTTP cache [CN] 填充 HTTP 缓存
 CYLWebViewPreloader.shared.prerender(URLRequest(url: pageURL), webViewClass: CYLWebView.self) { webView in
     CYLJSBridgeEngine.bridge(for: webView).config.enableAjaxHook = true
@@ -286,6 +287,9 @@ let webView = CYLWebViewPreloader.shared.takePrerenderedWebView(for: pageURL, ho
 [EN] Android: a pooled container (`usesWebViewPool`, Flutter `useWebViewPool`, React Native `CYLWebViewHost.usesWebViewPool`) refills the pool by itself; no `CYLWebViewPool.prepare` call is needed (`CYLWebViewPool.refillsWhenIdle`).
 [CN] 基于 ES6 `Proxy` 的 hook（ajax-proxy）已与该引擎对比，结论是不集成：调研见 [docs/AjaxHook-Proxy-Research.md](docs/AjaxHook-Proxy-Research.md)。  
 [EN] An ES6 `Proxy` based hook (ajax-proxy) was compared with this engine and is not integrated: research in [docs/AjaxHook-Proxy-Research.md](docs/AjaxHook-Proxy-Research.md).
+  
+[CN] 替换 NSURLProtocol 方案（WKURLSchemeHandler、iOS 17 代理 API、HTTPDNS、Chromium 网络库）的调研见 [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md)。  
+[EN] Research on replacing the NSURLProtocol road (WKURLSchemeHandler, iOS 17 proxy API, HTTPDNS, Chromium as network library): [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md).
 
 [CN] Objective-C 工程仍可使用：`@import CYLWebViewController;`，类名与 selector 保持不变（`CYLJSBridgeEngine`、`bridgeForWebView:` …）。旧头文件中的 selector 已与生成的 `CYLWebViewController-Swift.h` 逐一比对；例外见 `docs/CYLWebViewController-Port.md`。本仓库没有编译 Objective-C 调用方。  
 [EN] Objective-C projects can still use it: `@import CYLWebViewController;`; class names and selectors are unchanged (`CYLJSBridgeEngine`, `bridgeForWebView:` …). The selectors of the old headers were compared with the generated `CYLWebViewController-Swift.h`; the exceptions are listed in `docs/CYLWebViewController-Port.md`. No Objective-C caller is compiled in this repository.

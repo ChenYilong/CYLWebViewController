@@ -4,6 +4,17 @@
   git, never rewritten). One row per to-fix or optimization item found there. Tests:
   `Tests/CYLWebViewControllerTests/CYLWebViewControllerIssueTests.swift`.
 - **[CN]** 来源：`issues/enhancement/`（负责人的 Notion 导出，私有，不入库，不改写）。其中每个待修复或优化项一行。
+- **[EN]** Attachments follow the Obsidian setting "attachments in a subfolder of the current folder", named `assets`: a
+  page that has images sits in a folder of its own name (`<page>/<page>.md`) and links them as `assets/<file>`, the
+  shortest relative path, so the README renders them anywhere. `WKWebView吐槽大会.md` moved into its own folder for that
+  (its link in `技术分享.md` follows). Still missing from the export, so their links show no image: the ten images of
+  `WKWebView吐槽大会/assets/` (`Untitled.png`, `Untitled 1.png` … `Untitled 9.png`) and `iOS内存管理/assets/Untitled.png`
+  (it pointed at `字幕归档/assets/`, a page that is not in the export).
+- **[CN]** 附件遵循 Obsidian 的“当前文件夹下的子文件夹”设置，名称为 `assets`：带图片的页面放在同名文件夹中
+  （`<页面>/<页面>.md`），以 `assets/<文件名>` 引用，即最短相对路径，这样 README 在任何位置都能显示图片。为此
+  `WKWebView吐槽大会.md` 移入了同名文件夹（`技术分享.md` 中的链接已同步）。导出中仍缺少的图片（链接不显示图片）：
+  `WKWebView吐槽大会/assets/` 的十张图（`Untitled.png`、`Untitled 1.png` … `Untitled 9.png`）与
+  `iOS内存管理/assets/Untitled.png`（原指向导出中没有的 `字幕归档/assets/`）。
 
 | Note / 笔记 | Item / 条目 | Status | What was done / 处理 | Test |
 |:---|:---|:---|:---|:---|
@@ -82,7 +93,7 @@
 | White / black lists of pages, cookie black list / 页面黑白名单、cookie 黑名单 | `CYLJSBridgeConfig.ajaxHookIncludedPageRules`, `ajaxHookExcludedPageRules`, `cookieHookExcludedPageRules` (origin rules, changeable at run time, checked for every main-frame navigation) | `testAPageOnTheBlackListIsNotHooked`, `testOnlyPagesOnTheWhiteListAreHooked`, `testAPageOnTheCookieBlackListDoesNotReachTheAppStore` |
 | Reporting, body size limit with reporting / 上报、body 大小上报 | `CYLJSBridgeConfig.ajaxHookEventHandler` with `CYLJSBridgeAjaxHookEvent` (body missing, body dropped, body over `ajaxHookBodySizeReportThreshold`, request failed, page switched the hook) | `testTheHookReportsItsEvents` |
 | Switch for the cookie step of intercepted requests / 被拦截请求 cookie 步骤的开关 | `CYLJSBridgeConfig.syncsCookiesForInterceptedRequests` (default on; covers requests with a request id) | `testTheCookieStepOfInterceptedRequestsCanBeSwitchedOff` |
-| The app's network library / App 的网络库 | `ajaxDelegateManager` (now read and written under a lock) | `testTheNetworkLibraryDelegateSendsTheRequest` |
+| The app's network library / App 的网络库 | `ajaxDelegateManager` (now read and written under a lock); `sessionConfigurationHandler` puts another stack (for example Cronet) under the built-in session and keeps its redirect handling (2026-12-14) | `testTheNetworkLibraryDelegateSendsTheRequest`, `testTheSessionConfigurationHandlerCustomizesTheSharedSession` |
 | Cross-origin POST, preflight, iframes, file fields / 跨域 POST、预检、iframe、文件字段 | Defect found and fixed: a preflight (OPTIONS with `Access-Control-Request-Method`) carries the request id of the real request and took its body away. It now sends no body and leaves the cache alone | `testCrossOriginPostWithAPreflightKeepsItsBody`, `testCrossOriginSimplePostKeepsItsBody`, `testXHRInACrossOriginAndInASandboxedIframeKeepsItsBody`, `testAFileInFormDataReachesTheServer` |
 | Synchronous body over 512 KB / 超过 512 KB 的同步请求 body | The body goes in parts (64 at most) through the carrier request; no `prompt`, so the callback order holds | `testSynchronousRequestOver512KBKeepsItsOrderAndBody` |
 | Many requests at once / 大量并发请求 | Defect found and fixed: one `URLSession` per request allowed 40 connections to one host at once. One shared session with `maximumConnectionsPerHost` (6) | `testFortyRequestsAtOnceStayWithinTheConnectionLimitOfWebKit` |
