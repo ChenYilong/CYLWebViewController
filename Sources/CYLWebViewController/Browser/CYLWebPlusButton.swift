@@ -1,9 +1,9 @@
 import CYLTabBarController
 import UIKit
 
-/// [EN] The plus button of the browser's flat tab bar: larger than the items, raised, with its own tap (a new page) and no
+/// [EN] The plus button of the browser's flat tab bar: larger than the items, on their centre line, with its own tap (a new page) and no
 ///      plus child view controller. Its context contains `CYLWeb`, apart from other projects' CYLTabBar.
-/// [CN] 浏览器扁平 TabBar 的 PlusButton：比其他按钮大并凸起，自带点击事件（打开新页面），没有 PlusChildViewController。
+/// [CN] 浏览器扁平 TabBar 的 PlusButton：比其他按钮大、中心线与其他按钮对齐，自带点击事件（打开新页面），没有 PlusChildViewController。
 ///      其 context 含 `CYLWeb`，与其他项目的 CYLTabBar 区分。
 @objc(CYLWebPlusButton)
 open class CYLWebPlusButton: CYLPlusButton, CYLPlusButtonSubclassing {
@@ -36,7 +36,9 @@ open class CYLWebPlusButton: CYLPlusButton, CYLPlusButtonSubclassing {
 
     public class func alignsTitleWithTabBarItemTitles() -> Bool { false }
 
-    public class func constantOfPlusButtonCenterYOffset(forTabBarHeight tabBarHeight: CGFloat) -> CGFloat { -10 }
+    // [EN] On the centre line of the other items' icons, which sit above the middle of the 49 pt row.
+    // [CN] 与其他按钮图标的水平中心线对齐（图标位于 49 pt 行中线偏上）。
+    public override func constantOfPlusButtonCenterYOffset(forTabBarHeight tabBarHeight: CGFloat) -> CGFloat { -7 }
 
     // [EN] One button serves every browser of its context: the tap goes to the browser that holds it now.
     // [CN] 同一 context 的所有浏览器共用一个按钮：点击交给当前持有它的浏览器。

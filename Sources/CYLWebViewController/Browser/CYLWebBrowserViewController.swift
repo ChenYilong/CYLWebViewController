@@ -172,6 +172,10 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         }
         let plusButton = navigationStyle == .tabBar ? CYLWebPlusButton.self : CYLWebSearchBarPlusButton.self
         // [EN] The search icon follows the page's load progress. [CN] 搜索图标跟随页面加载进度。
+        // [EN] A new bar has no icon and then nothing animates; beside the default search button the leading one stays
+        //      hidden and the button's magnifier takes the frames.
+        // [CN] 新建搜索栏没有图标时不播放动画；有默认搜索按钮时左侧图标保持隐藏，由按钮上的放大镜播放。
+        addressBar.searchIcon = CYLSearchBarView.defaultSearchIcon
         addressBar.bindLoadState(pageLoadState)
         _ = Self.registerPlusButtons
         tabBar.context = plusButton.tabBarContext()

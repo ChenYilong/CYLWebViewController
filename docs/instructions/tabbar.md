@@ -8,3 +8,5 @@ prompt is in [docs/Lifecycle.md](../Lifecycle.md), task of 2026-12-14). Read thi
 3. **The plus button is larger than the other tab bar items**, to show what a plus button can do.
 4. **Both contexts contain the keyword `CYLWeb`**: the plus button's context and the tab bar's context, which tells them
    apart from the CYLTabBar of other projects.
+5. **On the horizontal centre line of the other items** (owner, 2026-12-14): the plus button is not raised above the bar;
+   its centre is level with the other items' icons.

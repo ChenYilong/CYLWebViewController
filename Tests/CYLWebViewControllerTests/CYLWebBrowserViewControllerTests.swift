@@ -86,6 +86,10 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         let itemIcon = try XCTUnwrap(browser.pageCountItem.image)
         XCTAssertGreaterThan(icon.size.height, itemIcon.size.height * 1.4, "larger than the bar's items")
         XCTAssertLessThan(icon.size.height, itemIcon.size.height * 2.2, "but not much larger")
+        let itemView = try XCTUnwrap(imageView(showing: itemIcon, in: browser.tabBar))
+        XCTAssertEqual(button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: browser.tabBar).y,
+                       itemView.convert(CGPoint(x: itemView.bounds.midX, y: itemView.bounds.midY), to: browser.tabBar).y,
+                       accuracy: 1.5, "on the items' centre line")
         XCTAssertTrue(type(of: button).tabBarContext().contains("CYLWeb"))
         let count = browser.webViews.count
         // [EN] A package test has no application to send the event: call the registered action.
@@ -93,6 +97,11 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         let action = try XCTUnwrap(button.actions(forTarget: button, forControlEvent: .touchUpInside)?.first)
         button.perform(NSSelectorFromString(action))
         XCTAssertEqual(browser.webViews.count, count + 1)
+    }
+
+    private func imageView(showing image: UIImage, in view: UIView) -> UIImageView? {
+        if let imageView = view as? UIImageView, imageView.image?.pngData() == image.pngData() { return imageView }
+        return view.subviews.lazy.compactMap { self.imageView(showing: image, in: $0) }.first
     }
 
     private func plusButton(in view: UIView) -> CYLWebPlusButton? {
@@ -106,6 +115,7 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertTrue(browser.pageLoadState.isLoading)
         XCTAssertEqual(browser.pageLoadState.progress, 0.4, accuracy: 0.001)
         XCTAssertEqual(browser.addressBar.searchIconLoadProgress, 0.4, accuracy: 0.001)
+        XCTAssertNotNil(browser.addressBar.searchIcon, "without an icon nothing animates")
         browser.loadChanged(isLoading: false, progress: 1, url: "https://example.com/")
         XCTAssertFalse(browser.pageLoadState.isLoading)
         XCTAssertEqual(browser.pageLoadState.progress, 1)

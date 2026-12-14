@@ -305,14 +305,14 @@ A 0.x minor version may break the API, hence the upper bound.
 
 ## DONE (2026-12-14): the `CYLWeb` plus button / `CYLWeb` PlusButton
 
-**[EN]** Rules: [instructions/tabbar.md](instructions/tabbar.md). `CYLWebPlusButton` (30 pt icon, about 1.75 times an item's, 44 pt touch area, raised, its own tap, no plus child
+**[EN]** Rules: [instructions/tabbar.md](instructions/tabbar.md). `CYLWebPlusButton` (30 pt icon, about 1.75 times an item's, 44 pt touch area, level with the items' icons, its own tap, no plus child
 view controller); contexts `CYLWeb.browser` and, in the search bar style, `CYLWeb.browser.searchBar`, set on the button and on
 the tab bar. Inside a host app's CYLTabBarController the browser's bar shows the flat item instead: CYLTabBar gives a plus
 button only to a controller's own bar. Commit `5c2e877` and the one after it (buttons registered once, a test inside a host's
 CYLTabBarController); `CYLWebBrowserViewControllerTests` 21 tests, 0 failures; demo built;
 a tap on the simulator opened a new page. Not checked: the search bar style on screen, landscape, iOS below 26.
 
-**[CN]** 大号凸起的 PlusButton，自带点击事件，无子控制器；按钮与 TabBar 的 context 均含 `CYLWeb`。浏览器位于宿主
+**[CN]** 大号、与其他按钮中心线对齐的 PlusButton，自带点击事件，无子控制器；按钮与 TabBar 的 context 均含 `CYLWeb`。浏览器位于宿主
 CYLTabBarController 内时显示普通按钮。已在模拟器点击验证；未验证：搜索栏样式画面、横屏、iOS 26 以下。
 
 ![CYLWeb plus button](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-14_iOS-26.5_iPhone17Pro-sim_Xcode27.2_2bb6809_cylweb-plus-button.png)

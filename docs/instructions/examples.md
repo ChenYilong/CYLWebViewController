@@ -96,5 +96,6 @@ work on an example or a demo of any platform** (owner, 2026-12-12; [instructions
 ## Read this file first (restated by the owner, 2026-12-14)
 
 "Before an example operation, read the tag file of examples in full. Then do the example operation." Every line, before
-any work on an example or demo. The tab bar of an example also follows [tabbar.md](tabbar.md): the raised plus button of
-rule 3 takes a custom tap, and that tap opens its page.
+any work on an example or demo. The tab bar of an example also follows [tabbar.md](tabbar.md): the plus button of
+rule 3 takes a custom tap, and that tap opens its page. It is not raised: it sits on the items' centre line (tabbar rule 5,
+owner, 2026-12-14, later than the "raised" of rules 2 and 3).
