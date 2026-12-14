@@ -560,11 +560,6 @@ class CYLExampleWebBrowserActivity : androidx.appcompat.app.AppCompatActivity() 
         val view = browser.createView()
         WindowCompat.setDecorFitsSystemWindows(window, true)
         setContentView(view)
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
-            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            androidx.core.view.WindowInsetsCompat.CONSUMED
-        }
         intent.getStringExtra("url")?.let { browser.currentPage?.loadPage(it) }
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
