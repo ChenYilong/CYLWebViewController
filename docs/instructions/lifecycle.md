@@ -16,6 +16,8 @@ its JavaScript, or the dependencies of the core on CYLSearch, CYLTableViewPlaceH
   CYLDealloc if that is needed to manage the HTML and JavaScript lifecycle. So, to make cylplaceholder support the visuals of
   the web view, update cylplaceholder first and CYLSearch second. The core of this project depends directly on CYLSearch;
   CYLSearch's core depends on cylplaceholder."
+- Added 2026-12-14 by the owner (rules 9-15); the verbatim prompt is in [docs/Lifecycle.md](../Lifecycle.md), task of
+  2026-12-14.
 - Skill: `cyl-webview-lifecycle` (`.agents/skills`).
 
 ## Rules
@@ -40,3 +42,16 @@ its JavaScript, or the dependencies of the core on CYLSearch, CYLTableViewPlaceH
    `TODO` in the status table of [docs/Lifecycle.md](../Lifecycle.md); it is not faked. iOS is the Mac session's.
 8. **Other repositories**: work there on a new branch and worktree, follow that repository's own instruction files, tell
    the session that works there, push before pinning.
+9. **One progress value drives the whole load UI.** From the start of a URL load to its end there is one value from 0 to 1
+   (the web view's `estimatedProgress`, held by CYLSearch's page load state). Every piece of loading UI is bound to it and
+   triggered by it; none keeps a timer or a progress of its own.
+10. **Top HUD bar**: a thin bar at the top edge whose width follows that value.
+11. **The search icon of `CYLSearchBarView` animates while the page loads** and stops when the load ends.
+12. **Built-in animated search icons for every engine**: Lottie, GIF, Rive, PAG and SVGA, each a magnifier that moves,
+    shipped inside CYLSearch. The Rive one is the `SEARCH` artboard of `icons.riv` in the CollectionViewClassifyMenu
+    example (state machine `SEARCH_Interactivity`, input `active`; white strokes, so tint or background must be checked).
+13. **The engine the app loaded decides the icon.** Exactly one engine present: its resource. Several: the app names the
+    one to use (`preferredSearchIconEngine`); while none is named, the frame animation of rule 14 plays.
+14. **No engine: the static image of today, animated frame by frame** so that the motion matches the Rive one.
+15. **Ownership**: icon resources, engine choice and the frame animation belong to CYLSearch (rule 3 applies: not drawn
+    in this project). This project passes the progress value and the app's choice through.

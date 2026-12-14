@@ -20,3 +20,11 @@ Full rule: [docs/instructions/lifecycle.md](../../../docs/instructions/lifecycle
 6. Build every package that compiles the core's sources again (the Flutter and React Native plugins).
 7. Verify on an emulator: a slow page shows the HUD, an unreachable address shows the error page, a pull reloads, and what
    a page registered is released when it goes away. Update the status table only for what was seen.
+
+## Loading UI (rules 9-15 of the tag file)
+
+1. Take one value: `WKWebView.estimatedProgress` into CYLSearch's `CYLSearchPageLoadState.progressChanged(_:)`.
+2. Bind the top HUD bar and the search icon animation to that state; start on load, stop on finish, failure and leave.
+3. Icon: the loaded engine's built-in resource (the app names one when several are loaded); without an engine, the static
+   image with frame animation. Missing pieces go into CYLSearch.
+4. Verify with `/slow.html` of the demo server: the bar moves with the value and the icon moves only while loading.
