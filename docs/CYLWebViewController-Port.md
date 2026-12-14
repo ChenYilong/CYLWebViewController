@@ -621,8 +621,8 @@ Open points recorded before the tasks started (kept for history):
 
 ## Task 28: HTTPDNS and network-library research (2026-12-14) / 任务 28：HTTPDNS 与网络库调研
 
-Result, prompt and rubric: [HTTPDNS-Network-Research.md](HTTPDNS-Network-Research.md). Score 80/100, **TODO open**: Chromium's
-SNI docs could not be read, and nothing was run on a device. / 结果、原话与评分见该文档；80 分，有待办：Chromium SNI 文档未能读取，也没有在真机上运行。
+Result, prompt and rubric: [HTTPDNS-Network-Research.md](HTTPDNS-Network-Research.md). Score 82/100, **TODO open**: Chromium's
+SNI behaviour is not stated in the files read, and nothing was run on a device. / 结果、原话与评分见该文档；82 分，有待办：读到的 Chromium 文件没写 SNI 行为，也没有在真机上运行。
 
 ## Task 27: WKWebView processes Q&A (2026-12-13) / 任务 27：WKWebView 进程问答
 

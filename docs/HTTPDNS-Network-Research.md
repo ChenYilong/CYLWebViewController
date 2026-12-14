@@ -15,12 +15,12 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 
 | Item | Points | Got | Evidence |
 |:---|---:|---:|:---|
-| Sources read: MKWebResources, the Alibaba article, Chromium | 25 | 23 | MKWebResources read (README and 4 source files). The Alibaba page was read in full on 2026-12-14 ([section](#the-alibaba-cloud-page-read--阿里云页面已读)), after the session's network was opened for `help.aliyun.com`. The owner's PDF of a juejin article on IP-direct connection ([read](#the-owners-pdf-ip-direct-connection-on-ios-juejin-2023-12-13--负责人提供的-pdfios-ip-直连掘金-2023-12-13)) was read too. Chromium's DNS / SNI docs (googlesource) could **not** be read, only the GitHub mirror: -2 |
+| Sources read: MKWebResources, the Alibaba article, Chromium | 25 | 23 | MKWebResources read (README and 4 source files). The Alibaba page was read in full on 2026-12-14 ([section](#the-alibaba-cloud-page-read--阿里云页面已读)), after the session's network was opened for `help.aliyun.com`. The owner's PDF of a juejin article on IP-direct connection ([read](#the-owners-pdf-ip-direct-connection-on-ios-juejin-2023-12-13--负责人提供的-pdfios-ip-直连掘金-2023-12-13)) was read too. Chromium's `host_mapping_rules.h` and `mapped_host_resolver.h` read on googlesource ([section](#chromium-as-the-network-library--用-chromium-作为本地网络库)); the SNI behaviour itself is stated in none of the files read: -2 |
 | Our road compared with each option | 25 | 22 | [Compare](#compare--对比) |
 | Claims separated into read / reasoned / unverified | 20 | 18 | [Evidence levels](#evidence-levels--证据等级) |
 | Verdict and staged plan with reasons | 20 | 17 | [Verdict](#verdict--结论) |
 | Not run: nothing was built or measured | 10 | 0 | [TODO](#todo) |
-| **Total** | **100** | **80** | |
+| **Total** | **100** | **82** | |
 
 ## Evidence levels / 证据等级
 
@@ -108,14 +108,20 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
   `NSURLSession` delegate gaps). So there is **no maintained, official iOS network library** to adopt; we would build `//net` from a
   Chromium checkout ourselves, own a C++ to Swift bridge, and carry its size, build time and security-update burden (size and build
   time not measured: **unverified**).
-- **[EN]** Reasoned: Chromium can map a host name to an IP while the URL keeps the host name (`host_resolver_rules` style), which
-  is why SNI and certificate verification stay correct; I could not read the docs that state this (googlesource is blocked here).
+- **[EN]** Read (googlesource, `net/base/host_mapping_rules.h` and `net/dns/mapped_host_resolver.h`, 2026-12-14): Chromium has host mapping rules, `"MAP" <hostname_pattern> <replacement_host> [":" <replacement_port>]` and `"EXCLUDE" <hostname_pattern>`, where the replacement
+  can be a host name or an **IP literal**. `MappedHostResolver` wraps a resolver and "modifies the request before passing it off", at the resolver layer, "able to preserve the effectiveness of the cache".
+  So a name-to-IP mapping is a built-in feature of the stack, applied during name resolution.
+  Reasoned (these files do not say it): because the rewrite is in the resolver, the URL keeps its host name, so the TLS layer takes SNI and certificate checks from the original host. That is the
+  advantage the owner's prompt names; it is **not shown in the files read** and needs a test. Also read: `components/cronet/README.md` on googlesource says the same as the GitHub mirror about iOS (dropped as of M108), and `components/cronet/ios/Cronet.h` is 404 there too.
+  Using this on iOS still means building `//net` ourselves; the mapping feature does not change the maintenance cost above.
 - **[EN]** Reasoned, and cheaper: on iOS the **Network framework** can set the SNI explicitly
   (`sec_protocol_options_set_tls_server_name`) on a TLS connection to an IP, and `URLSession` cannot (it sends SNI from the URL host, so a URL with an IP has none).
   So SNI is **not** a reason, by itself, to bring in Chromium.
 - **[CN]** 已读：Chromium 官方 Cronet README 写明 **M108 起放弃了 iOS 实现**；构建文档只有 Android 目标；`ios/Cronet.h` 在 `main` 上已不存在。
   唯一的预编译 iOS Cronet 是第三方 CocoaPods `Cronet`（Chromium 89，2024 年已归档，以 URL protocol 方式接入，`NSURLSession` 代理有已知缺口）。
   所以**没有可采用的官方、仍在维护的 iOS 网络库**；要用就得自己从 Chromium 源码构建 `//net`、自写 C++ 到 Swift 桥接，并承担体积、构建时间与安全更新。
+  已读（googlesource）：Chromium 内置 host mapping 规则（`MAP <主机模式> <替换主机或 IP> [:端口]`、`EXCLUDE`），由 `MappedHostResolver` 在解析层改写请求，且不影响缓存效果；
+  推断（这些文件没写）：改写发生在解析层，URL 的域名不变，所以 TLS 的 SNI 与证书校验仍用原域名——需要实测。这并不改变上面的维护成本。
   推断：Network 框架可显式设置 SNI（`sec_protocol_options_set_tls_server_name`），因此“支持 SNI”本身不足以引入 Chromium。
 
 ## Verdict / 结论
@@ -139,7 +145,7 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 - Check the owner type of `proxyConfigurations` (`WKWebViewConfiguration` per the Alibaba page, `WKWebsiteDataStore` per my recollection) against Apple's headers, and build our own local proxy (the page's `PDNSLocalHttpProxy` is Alibaba's SDK; licence and source unknown).
 - Decide what the proxy means for offline resources: an https tunnel cannot be answered from local files; that stays with the scheme-handler mode.
 - Check Apple's release notes for the iOS 17 ATS IP rule, and whether a `127.0.0.1` proxy needs `NSAllowsLocalNetworking`.
-- Read Chromium's host resolver and SNI docs (allow `chromium.googlesource.com`).
+- Test (not just read) that a `MAP host IP` rule keeps SNI and certificate checks on the original host; no file read here states it.
 - Spike on a device: `proxyConfigurations` with a local CONNECT proxy: HTTPS page, WebSocket, a POST with a body, cookies.
 - Spike: `WKURLSchemeHandler` on https on the iOS versions we support (it is unverified here whether newer systems accept it without the swizzle).
 - Measure Chromium `//net` size and build time before any further talk of adopting it.
