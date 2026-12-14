@@ -96,15 +96,6 @@ open class CYLWebBrowser(val context: Context, val navigationStyle: CYLWebNaviga
         private set
 
     /**
-     * [EN] Pads the view by the system bars and the display cutout, so the address field is not under the status bar and the tab bar
-     *      is not under the navigation bar (an edge-to-edge window, Android 15+ by default). Set it to false before [createView] when the
-     *      host already handles the insets. Default true.
-     * [CN] 按系统栏与刘海区域给视图加内边距，地址栏不会在状态栏下面，TabBar 不会在导航栏下面（边到边窗口，Android 15+ 默认如此）。
-     *      宿主已处理窗口边距时，在 [createView] 之前设为 false。默认 true。
-     */
-    var appliesSystemBarInsets: Boolean = true
-
-    /**
      * [EN] Builds the view (the address field, the page area, the tab bar) and opens a first blank page. Call it once.
      * [CN] 创建视图（地址栏、页面区域、TabBar）并打开第一个空白页。只调用一次。
      */
@@ -126,13 +117,6 @@ open class CYLWebBrowser(val context: Context, val navigationStyle: CYLWebNaviga
         contentView.addView(tabBar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         tabBar.delegate = this
         reloadItems()
-        if (appliesSystemBarInsets) {
-            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(contentView) { view, insets ->
-                val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-                androidx.core.view.WindowInsetsCompat.CONSUMED
-            }
-        }
         openPage(null)
         return contentView
     }
