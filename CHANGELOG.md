@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Android: `CYLWebBrowser` (`Example-Android/cylwebview`), the twin of iOS `CYLWebBrowserViewController`, on CYLTabBarController's standalone `CYLTabBar`: back, forward, new page and the page list have their own click actions (`CYLTabBarItem.cyl_tapBlock`); `navigationStyle` `TabBar` (default) or `SearchBar`. The tab bar library is pinned by commit (CYLTabBarController pull request 852) until it is merged. iOS: the safe dictionary enumeration test is stable.
+- **[CN]** Android：新增 `CYLWebBrowser`（`Example-Android/cylwebview`），对应 iOS 的 `CYLWebBrowserViewController`，使用 CYLTabBarController 单独的 `CYLTabBar`：后退、前进、新建页面、页面列表各有点击动作（`CYLTabBarItem.cyl_tapBlock`）；`navigationStyle` 为 `TabBar`（默认）或 `SearchBar`。TabBar 库在 CYLTabBarController 的 PR 852 合并前按提交固定。iOS：安全字典枚举测试已稳定。
 - **[EN]** Docs: research `docs/HTTPDNS-Network-Research.md` (replace the NSURLProtocol road, iOS 17 API, HTTPDNS, Chromium); no code changed.
 - **[CN]** 文档：新增调研 `docs/HTTPDNS-Network-Research.md`（替换 NSURLProtocol 方案、iOS 17 新 API、HTTPDNS、Chromium）；未改代码。
 - **[EN]** Docs: FAQ section "WKWebView processes and why a request body is lost" (Network / Storage / WebContent processes, how `NSURLProtocol` and `WKURLSchemeHandler` lose the body).

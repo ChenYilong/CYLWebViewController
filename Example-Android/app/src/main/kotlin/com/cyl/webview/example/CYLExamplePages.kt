@@ -539,3 +539,37 @@ class CYLExampleAboutFragment : Fragment(), CYLSearchBarViewDelegate, CYLMenuDat
 
     // endregion
 }
+
+/**
+ * [EN] The browser demo ([CYLWebBrowser]): the address field, the pages and CYLTabBarController's flat tab bar used on its own, with Back,
+ *      Forward, New page, the page count and one item of the app. Debug builds open it with `--ez browser true` (`--es url …` for the first
+ *      page, `--es style searchBar` for the other navigation style); TODO: a row in the shared demo catalog, with the other platforms.
+ * [CN] 浏览器演示（[CYLWebBrowser]）：地址栏、页面，以及单独使用的 CYLTabBarController 扁平 TabBar（后退、前进、新建页面、页面数量
+ *      与一个 App 自定义项）。调试版用 `--ez browser true` 打开（`--es url …` 指定首个页面，`--es style searchBar` 使用另一种导航样式）；
+ *      TODO：在共享的示例目录中加一行，并与其他平台一起。
+ */
+class CYLExampleWebBrowserActivity : androidx.appcompat.app.AppCompatActivity() {
+    private lateinit var browser: com.cyl.webview.CYLWebBrowser
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val style = if (intent.getStringExtra("style") == "searchBar") com.cyl.webview.CYLWebNavigationStyle.SearchBar else com.cyl.webview.CYLWebNavigationStyle.TabBar
+        browser = com.cyl.webview.CYLWebBrowser(this, style)
+        browser.customItems = listOf(com.cyl.tabbar.CYLTabBarItem(mapOf(com.cyl.tabbar.CYLConstants.CYLTabBarItemTitle to "Share")).apply { layoutCentered = true })
+        browser.customItemHandler = { item -> android.widget.Toast.makeText(this, item.title, android.widget.Toast.LENGTH_SHORT).show() }
+        val view = browser.createView()
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        setContentView(view)
+        intent.getStringExtra("url")?.let { browser.currentPage?.loadPage(it) }
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!browser.goBack()) finish()
+            }
+        })
+    }
+
+    override fun onDestroy() {
+        browser.destroy()
+        super.onDestroy()
+    }
+}
