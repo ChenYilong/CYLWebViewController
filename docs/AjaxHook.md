@@ -246,8 +246,46 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 | black list of pages, hook off by notification (`ForceUnregisterNSURLProtocol` / `ForceRegisterNSURLProtocol`) | no list and no notification. `enableAjaxHook = false` on that web view's engine; a `CYLWebView` whose hook is off pauses the interception while it is shown; `CYLJSBridgeConfig.pauseAjaxHookInterception()` / `resumeAjaxHookInterception()` for a plain `WKWebView` or another SDK's screen. The URL protocol is unregistered when no engine has the hook on, or while paused |
 | synchronous request white list | no list: a synchronous request with a text body is handled when the hook is on |
 
+### Network stack under the built-in session (task, 2026-12-14) / 内置 session 下换用其他网络栈（任务，2026-12-14）
+
+- **Owner prompt (verbatim) / 负责人原话:** "给 CYLWebViewController 提 PR，让内置 session 可换 Cronet 配置"
+- **[EN]** Open a pull request on CYLWebViewController so that the built-in session can take a Cronet configuration.
+  Context: the validation in CYLCURLNetworking
+  ([cronet-ios-cylwebviewcontroller-validation.md](https://github.com/ChenYilong/CYLCURLNetworking/blob/claude/focused-hypatia-nx219r/docs/cronet-ios-cylwebviewcontroller-validation.md),
+  risk 1) found that sending intercepted requests through `ajaxDelegateManager` loses the fix of issue #66 (301 / 302 /
+  303 handed back to the web view), because the external library follows redirects itself.
+- **[CN]** 在 CYLWebViewController 提 PR，让内置 session 可以使用 Cronet 的配置。背景：CYLCURLNetworking 的验证文档（风险 1）发现，
+  经 `ajaxDelegateManager` 发送被拦截的请求时，重定向由外部库自己跟随，issue #66 的修复（301 / 302 / 303 交还 WebView）失效。
+- **[EN]** Change: `CYLJSBridgeConfig.sessionConfigurationHandler`, called once with the `URLSessionConfiguration` of the
+  shared session (`CYLJSBridgeAjaxSessionRouter`) before that session is made, after `maximumConnectionsPerHost` is set.
+  The app installs its network stack there, for example
+  `CYLJSBridgeConfig.sessionConfigurationHandler = ^(NSURLSessionConfiguration *c) { [Cronet installIntoSessionConfiguration:c]; };`.
+  Requests stay on the built-in path, so its redirect handling (issue #66), cookie sync and connection limit hold.
+  Read once, at the first intercepted request; not used for requests handed to `ajaxDelegateManager`.
+- **[CN]** 改动：新增 `CYLJSBridgeConfig.sessionConfigurationHandler`，在共享 session（`CYLJSBridgeAjaxSessionRouter`）创建前、
+  设置 `maximumConnectionsPerHost` 之后，以该 session 的 `URLSessionConfiguration` 调用一次。App 在这里装入自己的网络栈（如 Cronet，
+  写法见上）。请求仍走内置路径，重定向处理（issue #66）、Cookie 同步与连接数上限都保留。只在拦截第一个请求时读取一次；
+  交给 `ajaxDelegateManager` 的请求不使用它。
+- **Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:**
+
+| Item | Points | Got | Evidence |
+|:---|---:|---:|:---|
+| The option exists, Objective-C name kept, documented in `[EN]` / `[CN]` | 25 | 25 | `CYLJSBridgeConfig.swift` |
+| The shared session is built through one function that applies it (after the connection limit) | 20 | 20 | `CYLJSBridgeAjaxSessionRouter.makeConfiguration()` |
+| A test: the handler gets the configuration, the limit is already set, its change stays | 20 | 10 | `testTheSessionConfigurationHandlerCustomizesTheSharedSession` written; not run here (no Xcode in the Linux session): -10 until CI or a Mac runs it |
+| Package builds and all tests pass (CI `ios.yml` or a Mac) | 20 | 0 | not run yet |
+| Docs: README, FAQ (HTTPDNS), Issues.md row 66, CHANGELOG, this entry | 15 | 15 | this change |
+| **Total** | **100** | **70** | |
+
+- **[EN]** Not checked, and out of this change: that Cronet's URL protocol, installed this way, keeps the behaviour of the
+  built-in path (redirect callbacks, `httpShouldHandleCookies = false`, streamed data); that needs a device test with
+  Cronet ([CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) ships an iOS Cronet package).
+- **[CN]** 未检查，也不在本次改动范围内：以这种方式装入的 Cronet URL protocol 能否保持内置路径的行为（重定向回调、
+  `httpShouldHandleCookies = false`、分块数据），需要接入 Cronet 后在真机上测试（CYLCURLNetworking 提供 iOS Cronet 包）。
+
 ## TODO
 
+- [ ] **[EN]** Network stack under the built-in session (task above, 2026-12-14): 90 / 100 (2026-12-15). Run on macOS (iOS 26.5 simulator, merge of `master` into this branch, `CYLWebViewControllerSecondPassTests`: 32 tests, 0 failures, `testTheSessionConfigurationHandlerCustomizesTheSharedSession` among them) and the package compiles; the CI of `390a695` passed 11 of 11. Missing: the Cronet behaviour on a device (a 302 handed back, cookies from `HTTPCookieStorage`, streamed data), 10 points; it is out of this change. **[CN]** 内置 session 下换用其他网络栈（上方任务，2026-12-14）：90 / 100（2026-12-15）。已在 macOS 模拟器运行包测试（`SecondPassTests` 32 个，0 失败，含新增测试），编译通过；`390a695` 的 CI 11/11 通过。缺：Cronet 在真机上的行为，10 分，不在本次改动范围内。
 - [ ] **[EN]** Android limits of the native module, not built: `responseType` `document` still
   gets text; no upload progress; `HttpURLConnection` has no HTTP/2; a request of an iframe is answered through the top page
   (`ajaxType` forwarding), which was checked on iOS only by reading the code, on neither platform by a test.

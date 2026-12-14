@@ -437,14 +437,19 @@ override func viewDidDisappear(_ animated: Bool) {
   lines as usual. HTTPDNS: set `CYLJSBridgeConfig.ajaxDelegateManager`; it gets every intercepted request and sends
   it with the app's own network code, which is where the host is resolved (test
   `testTheNetworkLibraryDelegateSendsTheRequest`; redirects are then followed by that code, see the protocol's
-  comment). Android: `CYLJSBridgeXMLHttpRequest` has the matching hook, see the package's README.
+  comment). To keep the built-in path (redirects of issue #66, cookie sync) and only change the network stack under
+  it, set `CYLJSBridgeConfig.sessionConfigurationHandler` instead, for example to install Cronet into the shared
+  session's configuration (test `testTheSessionConfigurationHandlerCustomizesTheSharedSession`).
+  Android: `CYLJSBridgeXMLHttpRequest` has the matching hook, see the package's README.
 - **[CN]** Web 检查器：iOS 16.4 及以上设置 `webView.isInspectable = true`（本库不会设置，请在 Debug 构建中自行设置），
   之后 Safari 的“开发”菜单可看到页面；Android 调用 `WebView.setWebContentsDebuggingEnabled(true)` 并打开
   `chrome://inspect`。抓包：开启 Ajax hook 后页面请求由 App 用默认 `URLSession` 配置发出，系统设置中的代理可以像抓取 App
   其他请求一样看到它们。`console` 未被 hook，也不在 bridge 的消息队列中：Web 检查器照常显示页面日志。
   HTTPDNS：设置 `CYLJSBridgeConfig.ajaxDelegateManager`，它会拿到每个被拦截的请求并用 App 自己的网络代码发送，
   主机解析即在其中完成（测试 `testTheNetworkLibraryDelegateSendsTheRequest`；此时重定向由该网络代码跟随，
-  见协议的注释）。Android：`CYLJSBridgeXMLHttpRequest` 有对应的接入点，见该包的 README。
+  见协议的注释）。若要保留内置路径（issue #66 的重定向处理、Cookie 同步），只替换其下的网络栈，改为设置
+  `CYLJSBridgeConfig.sessionConfigurationHandler`，例如把 Cronet 装入共享 session 的配置（测试
+  `testTheSessionConfigurationHandlerCustomizesTheSharedSession`）。Android：`CYLJSBridgeXMLHttpRequest` 有对应的接入点，见该包的 README。
 - **[EN]** Android HTTPDNS: `CYLJSBridgeAjaxConnectionFactory` (`CYLJSBridgeConfig.ajaxConnectionFactory`) opens
   every hop of a native request. For https to an IP address the app sets SNI and host name verification itself.
 - **[CN]** Android HTTPDNS：`CYLJSBridgeAjaxConnectionFactory`（`CYLJSBridgeConfig.ajaxConnectionFactory`）为原生请求的每一跳

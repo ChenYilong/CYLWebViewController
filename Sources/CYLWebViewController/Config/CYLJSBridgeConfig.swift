@@ -377,6 +377,21 @@ public class CYLJSBridgeConfig: NSObject {
     /// [CN] 只在拦截第一个请求时读取一次。
     @objc public static var maximumConnectionsPerHost: Int = 6
 
+    /**
+     [EN] Called once with the configuration of the shared `URLSession` that sends the intercepted requests, before
+     [EN] that session is made (at the first intercepted request, after `maximumConnectionsPerHost` is set). The app
+     [EN] puts its own network stack under the built-in path here, for example Cronet:
+     [EN] `CYLJSBridgeConfig.sessionConfigurationHandler = ^(NSURLSessionConfiguration *c) { [Cronet installIntoSessionConfiguration:c]; };`
+     [EN] Unlike `ajaxDelegateManager`, the requests stay on the built-in path, so its redirect handling (issue #66),
+     [EN] cookie sync and connection limit still apply. Set it before the first intercepted request; a later change is
+     [EN] not read. Not used for requests handed to `ajaxDelegateManager`. Default nil.
+     [CN] 以发送被拦截请求的共享 `URLSession` 的配置调用一次，时机在该 session 创建之前（拦截第一个请求时，设置
+     [CN] `maximumConnectionsPerHost` 之后）。App 在这里把自己的网络栈放到内置路径之下，例如 Cronet（写法见上）。
+     [CN] 与 `ajaxDelegateManager` 不同，请求仍走内置路径，其重定向处理（issue #66）、Cookie 同步与连接数上限仍然生效。
+     [CN] 需在拦截第一个请求之前设置，之后的修改不会被读取。交给 `ajaxDelegateManager` 的请求不使用它。默认 nil。
+     */
+    @objc public static var sessionConfigurationHandler: ((URLSessionConfiguration) -> Void)?
+
     static func reportAjaxHookEvent(_ event: CYLJSBridgeAjaxHookEvent, info: [String: Any]) {
         ajaxHookEventHandler?(event, info)
     }

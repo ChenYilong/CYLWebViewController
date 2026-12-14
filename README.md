@@ -271,6 +271,7 @@ CYLJSBridgeConfig.ajaxHookExcludedPageRules = ["https://pay.example.com"]       
 CYLJSBridgeConfig.ajaxHookIncludedPageRules = ["https://*.example.com"]         // [EN] white list, default ["*"] [CN] 白名单，默认 ["*"]
 CYLJSBridgeConfig.cookieHookExcludedPageRules = ["https://ads.example.net"]     // [EN] no cookie hook, no cookie copy [CN] 不 hook cookie，也不复制其 cookie
 CYLJSBridgeConfig.ajaxHookEventHandler = { event, info in /* [EN] report [CN] 上报 */ }
+CYLJSBridgeConfig.sessionConfigurationHandler = { configuration in /* [EN] e.g. install Cronet (HTTPDNS), before the first request [CN] 例如装入 Cronet（HTTPDNS），在第一个请求之前设置 */ }
 CYLWebViewPreloader.shared.preload([preloaderPageURL]) { loaded in }           // [EN] fill the HTTP cache [CN] 填充 HTTP 缓存
 CYLWebViewPreloader.shared.prerender(URLRequest(url: pageURL), webViewClass: CYLWebView.self) { webView in
     CYLJSBridgeEngine.bridge(for: webView).config.enableAjaxHook = true
