@@ -192,6 +192,7 @@ Status (2026-12-12): rule written 20 of 20; address field 30 of 50 (the 60 level
     - The shared page does not read `location.hash`: `index.html#<id>` runs every check, not one demo. The page is shared and stays unchanged (rule 7).
     - The catalog's `icon` values are SF Symbol names; there is no Android image for them, so the tags have no icon.
     - No section of the catalog has more than `foldRows` rows of tags on this screen, so the tail control was not seen.
+    - 2026-12-15: both tabs (Demos, About) also list a section Browser that only Android adds in code (`cylExampleCatalog`): two rows, tab bar and search bar style, which open `CYLExampleWebBrowserActivity` ([TabBar-Navigation.md](TabBar-Navigation.md)). The shared JSON is unchanged: the other platforms open every row as a web page.
     - The shared configuration has no key for how far the plus button is raised; the library's default was used.
     - The Events button is an `android.widget.Button`; the `report` line is logged by the Browser, Self-check and pushed demo pages, not by the Events page.
   - Not run: a failing check (the red tag); dark mode; a rotation (the activity is recreated); the Flutter and React Native examples on the emulator; a
