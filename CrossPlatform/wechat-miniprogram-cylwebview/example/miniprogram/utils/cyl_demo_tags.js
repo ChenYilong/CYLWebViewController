@@ -45,14 +45,17 @@ function cylTagListSections(sections, more) {
 
 /**
  * [EN] Rule 2: the shared catalog as sections of tags. A tag keeps its subtitle (shown on a long press) and its page.
- *      The catalog's icons are not passed on (TODO above).
- * [CN] 规则 2：把共用目录变为标签分组。标签保留副标题（长按显示）与页面。目录的图标未传入（见上方 TODO）。
+ *      The catalog's icons are not passed on (TODO above). Rows with `native` are skipped, and a section left empty is dropped.
+ * [CN] 规则 2：把共用目录变为标签分组。标签保留副标题（长按显示）与页面。目录的图标未传入（见上方 TODO）。带 `native` 的行被跳过，空分组被去掉。
  */
 function cylCatalogSections(catalog) {
   return ((catalog && catalog.sections) || []).map((section) => ({
     title: section.title,
-    items: (section.items || []).map((item) => ({ title: item.title, subtitle: item.subtitle, page: item.page })),
-  }))
+    // [EN] A row with `native` (`browser.tabBar`, `browser.searchBar`) is a native screen of a platform that has a native browser;
+    //      a Mini Program has none, so the row is skipped, never opened as a web page. [CN] 带 `native` 的行（`browser.tabBar`、
+    //      `browser.searchBar`）是有原生浏览器的平台的原生页面；小程序没有，因此跳过该行，绝不当作网页打开。
+    items: (section.items || []).filter((item) => !item.native).map((item) => ({ title: item.title, subtitle: item.subtitle, page: item.page })),
+  })).filter((section) => section.items.length > 0)
 }
 
 /**

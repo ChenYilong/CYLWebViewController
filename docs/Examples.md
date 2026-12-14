@@ -16,6 +16,19 @@ second-level page, in order. An entry without a scheme, `web/index.html`, is a f
 platform turns it into the address of its bundled copy. The two `localhost:8765` entries are pages of `scripts/origin-test-server.js`
 on its default port. Read by the Android example; the other platforms read the same file when they build the page.)
 
+**[EN]** Catalog schema (`version` 1, unchanged: the new field is optional): `foldRows`, `sections[]` of `{ id, title, items[] }`, an item is
+`{ id, title, icon, subtitle, page }`. Since 2026-12-15 an item may have `native` instead of `page` (added by the Android follow-up;
+the section Browser holds `browserTabBar` with `"native": "browser.tabBar"` and `browserSearchBar` with `"native": "browser.searchBar"`).
+A platform that has a native browser opens the row natively (Android: `CYLExampleWebBrowserActivity`, the `style` extra is `tabBar` or
+`searchBar`); a platform that has none skips the row, never opens it as a web page, and drops a section left without rows (no empty
+header, no fold count). Readers: Android opens it; Flutter (`CYLExampleCatalog.fromJson`), React Native (`cylExampleCatalog`), HarmonyOS
+(`cylExampleCatalog`) and the Mini Program (`cylCatalogSections`) skip it; the iOS reader (Mac session) still has to open or skip `native` rows.
+**[CN]** 目录结构（`version` 1 不变：新字段可选）：`foldRows`，`sections[]`（`{ id, title, items[] }`），条目为 `{ id, title, icon, subtitle, page }`。
+自 2026-12-15 起，条目可用 `native` 代替 `page`（Browser 分组含 `browserTabBar`：`"native": "browser.tabBar"`，与 `browserSearchBar`：
+`"native": "browser.searchBar"`）。有原生浏览器的平台原生打开该行（Android：`CYLExampleWebBrowserActivity`，`style` 为 `tabBar` 或 `searchBar`）；
+没有的平台跳过该行，绝不当作网页打开，且去掉没有剩余行的分组（不留空标题，也不影响折叠行数）。读取方：Android 打开；Flutter、React Native、
+HarmonyOS、小程序跳过；iOS 读取方（Mac 会话）仍需打开或跳过 `native` 行。
+
 | Screen | Uses | What it shows |
 |:---|:---|:---|
 | Root | CYLTabBarController | Four tabs (Browser, Demos, Events, About) and a raised plus button with its own page (Self-check), built from the configuration file. |
@@ -192,7 +205,7 @@ Status (2026-12-12): rule written 20 of 20; address field 30 of 50 (the 60 level
     - The shared page does not read `location.hash`: `index.html#<id>` runs every check, not one demo. The page is shared and stays unchanged (rule 7).
     - The catalog's `icon` values are SF Symbol names; there is no Android image for them, so the tags have no icon.
     - No section of the catalog has more than `foldRows` rows of tags on this screen, so the tail control was not seen.
-    - 2026-12-15: both tabs (Demos, About) also list a section Browser that only Android adds in code (`cylExampleCatalog`): two rows, tab bar and search bar style, which open `CYLExampleWebBrowserActivity` ([TabBar-Navigation.md](TabBar-Navigation.md)). The shared JSON is unchanged: the other platforms open every row as a web page.
+    - 2026-12-15 (branch `feat/catalog-native-rows`): the section Browser (two rows, tab bar and search bar style) now comes from the shared JSON with `native` (`browser.tabBar`, `browser.searchBar`) and no `page`, no longer from code in `cylExampleCatalog`; Android opens `CYLExampleWebBrowserActivity` with the `style` extra ([TabBar-Navigation.md](TabBar-Navigation.md)), the other four non-iOS readers skip the rows (schema in the design section above).
     - The shared configuration has no key for how far the plus button is raised; the library's default was used.
     - The Events button is an `android.widget.Button`; the `report` line is logged by the Browser, Self-check and pushed demo pages, not by the Events page.
   - Not run: a failing check (the red tag); dark mode; a rotation (the activity is recreated); the Flutter and React Native examples on the emulator; a

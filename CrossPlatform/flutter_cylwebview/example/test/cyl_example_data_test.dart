@@ -33,6 +33,30 @@ void main() {
         {'title': 'call', 'subtitle': 'Page calls a native module and gets the answer in a callback'});
   });
 
+  test('a row with native is skipped, and a section left empty is dropped', () {
+    final skipped = CYLExampleCatalog.fromJson({
+      'sections': [
+        {
+          'title': 'Calls',
+          'items': [
+            {'title': 'call', 'page': 'web/index.html#call'},
+            {'title': 'browser', 'native': 'browser.tabBar'},
+          ],
+        },
+        {
+          'title': 'Browser',
+          'items': [
+            {'title': 'browser', 'native': 'browser.tabBar'},
+            {'title': 'browser (search bar)', 'native': 'browser.searchBar'},
+          ],
+        },
+      ],
+    });
+    expect(skipped.sections.map((section) => section.title), ['Calls']);
+    expect(skipped.tags.map((tag) => tag.title), ['call']);
+    expect(catalog.tags.every((tag) => tag.page != null), isTrue);
+  });
+
   test('a tag list has the default style with the default Liquid Glass and no other look key', () {
     final configuration = cylExampleTagList(const [
       CYLExampleTagSection('Empty', []),
