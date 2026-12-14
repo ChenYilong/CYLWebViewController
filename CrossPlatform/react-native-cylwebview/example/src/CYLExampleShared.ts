@@ -13,8 +13,23 @@ import tabBar from '../../../../Example-Shared/Configurations/cyl_tabbar_configu
 /** [EN] One demo of the catalog. [CN] 示例目录中的一项。 */
 export type CYLExampleCatalogItem = { id: string; title: string; icon: string; subtitle: string; page: string };
 
-/** [EN] The demo catalog (Example-Shared/catalog/cyl_webview_catalog.json). [CN] 示例目录。 */
-export const cylExampleCatalog: { foldRows: number; sections: { id: string; title: string; items: CYLExampleCatalogItem[] }[] } = catalog;
+/**
+ * [EN] The demo catalog (Example-Shared/catalog/cyl_webview_catalog.json) without its `native` rows (`browser.tabBar`,
+ *      `browser.searchBar`): they are native screens of a platform that has a native browser, React Native has none, so
+ *      the rows are skipped, never opened as a web page, and a section left without rows is dropped (no empty header, no
+ *      fold count). [CN] 示例目录，去掉带 `native` 的行（`browser.tabBar`、`browser.searchBar`）：它们是有原生浏览器的平台的原生页面，
+ *      React Native 没有，因此跳过这些行，绝不当作网页打开；没有剩余行的分组整体去掉（不留空标题，也不影响折叠行数）。
+ */
+export const cylExampleCatalog: { foldRows: number; sections: { id: string; title: string; items: CYLExampleCatalogItem[] }[] } = {
+  foldRows: catalog.foldRows,
+  sections: catalog.sections
+    .map((section) => ({
+      id: section.id,
+      title: section.title,
+      items: section.items.filter((item): item is typeof item & { page: string } => !('native' in item) && 'page' in item),
+    }))
+    .filter((section) => section.items.length > 0),
+};
 
 /**
  * [EN] The address of a file of Example-Shared (the catalog's `page`, an address without a scheme): it is in the app's assets.

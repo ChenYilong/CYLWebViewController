@@ -33,6 +33,9 @@ const SHARED = {
   catalog: json(path.join(sharedRoot, 'catalog', 'cyl_webview_catalog.json')),
   addresses: json(path.join(sharedRoot, 'catalog', 'cyl_webview_addresses.json')),
 }
+// [EN] The catalog's sections without `native` rows (native screens of a platform with a native browser; a Mini Program skips them).
+// [CN] 目录中去掉 `native` 行后的分组（原生页面属于有原生浏览器的平台，小程序跳过它们）。
+const WEB_SECTIONS = SHARED.catalog.sections.map((section) => ({ title: section.title, items: section.items.filter((item) => !item.native) })).filter((section) => section.items.length > 0)
 const TAB_PAGES = ['pages/browser/index', 'pages/demos/index', 'pages/selfcheck/index', 'pages/events/index', 'pages/about/index']
 const installed = LIBRARIES.concat('cyl-web-view-controller-miniprogram').every((name) => fs.existsSync(path.join(npmRoot, name)))
   && fs.existsSync(path.join(miniprogram, 'shared', 'cyl_shared.js'))
@@ -101,11 +104,11 @@ test('sections -> configuration: a section without items is left out, and no sec
 test('the shared catalog -> sections of tags with subtitle and page, and the search over its titles', () => {
   const { cylCatalogSections, cylCatalogMatches } = require('../example/miniprogram/utils/cyl_demo_tags')
   const sections = cylCatalogSections(SHARED.catalog)
-  assert.deepStrictEqual(sections.map((section) => section.title), SHARED.catalog.sections.map((section) => section.title))
-  assert.deepStrictEqual(sections.map((section) => section.items.length), SHARED.catalog.sections.map((section) => section.items.length))
-  const first = SHARED.catalog.sections[0].items[0]
+  assert.deepStrictEqual(sections.map((section) => section.title), WEB_SECTIONS.map((section) => section.title))
+  assert.deepStrictEqual(sections.map((section) => section.items.length), WEB_SECTIONS.map((section) => section.items.length))
+  const first = WEB_SECTIONS[0].items[0]
   assert.deepStrictEqual(sections[0].items[0], { title: first.title, subtitle: first.subtitle, page: first.page })
-  const count = SHARED.catalog.sections.reduce((sum, section) => sum + section.items.length, 0)
+  const count = WEB_SECTIONS.reduce((sum, section) => sum + section.items.length, 0)
   assert.strictEqual(cylCatalogMatches(SHARED.catalog, '').length, count)
   assert.strictEqual(cylCatalogMatches(SHARED.catalog, '  ').length, count)
   assert.deepStrictEqual(cylCatalogMatches(SHARED.catalog, 'CO').map((tag) => tag.title), ['Cookie'])
@@ -114,12 +117,24 @@ test('the shared catalog -> sections of tags with subtitle and page, and the sea
   assert.deepStrictEqual(cylCatalogSections(undefined), [])
 })
 
+test('a catalog row with native is skipped and a section left empty is dropped (no native browser in a Mini Program)', () => {
+  const { cylCatalogSections, cylCatalogMatches } = require('../example/miniprogram/utils/cyl_demo_tags')
+  assert.ok(SHARED.catalog.sections.some((section) => section.items.some((item) => item.native)), 'the shared catalog has native rows')
+  const catalog = { sections: [
+    { title: 'Calls', items: [{ title: 'call', page: 'web/index.html#call' }, { title: 'browser', native: 'browser.tabBar' }] },
+    { title: 'Browser', items: [{ title: 'browser', native: 'browser.tabBar' }, { title: 'browser (search bar)', native: 'browser.searchBar' }] },
+  ] }
+  assert.deepStrictEqual(cylCatalogSections(catalog), [{ title: 'Calls', items: [{ title: 'call', subtitle: undefined, page: 'web/index.html#call' }] }])
+  assert.deepStrictEqual(cylCatalogMatches(catalog, 'browser'), [])
+  assert.ok(cylCatalogSections(SHARED.catalog).every((section) => section.items.every((item) => item.page)))
+})
+
 test('a page of Example-Shared -> the hosted copy with the entry\'s fragment; an address with a scheme stays', () => {
   const { CYL_DEMO_URL, cylSharedPageAddress } = require('../example/miniprogram/utils/cyl_demo_url')
   assert.strictEqual(cylSharedPageAddress('web/index.html'), CYL_DEMO_URL)
   assert.strictEqual(cylSharedPageAddress('web/index.html#syncCall'), CYL_DEMO_URL + '#syncCall')
   assert.strictEqual(cylSharedPageAddress('http://localhost:8765/tall.html'), 'http://localhost:8765/tall.html')
-  SHARED.addresses.popular.concat(SHARED.catalog.sections[0].items.map((item) => item.page)).forEach((entry) => assert.match(cylSharedPageAddress(entry), /^https?:\/\//, entry))
+  SHARED.addresses.popular.concat(WEB_SECTIONS[0].items.map((item) => item.page)).forEach((entry) => assert.match(cylSharedPageAddress(entry), /^https?:\/\//, entry))
 })
 
 test('events -> tags: numbered, in order, the detail in the subtitle', () => {
@@ -544,7 +559,7 @@ test('installed: the Demos tab lists the shared catalog with the library\'s mode
     const model = require(path.join(npmRoot, 'cyl-tag-list-miniprogram', 'cyl-tag-list', 'model.js'))
     const list = model.normalize(page.data.catalogList)
     assert.deepStrictEqual(list.sections.map((section) => [section.title, section.items.map((item) => [item.title, item.subtitle])]),
-      SHARED.catalog.sections.map((section) => [section.title, section.items.map((item) => [item.title, item.subtitle])]))
+      WEB_SECTIONS.map((section) => [section.title, section.items.map((item) => [item.title, item.subtitle])]))
     assert.strictEqual(list.style.backgroundStyle, 'liquidGlass')
     assert.strictEqual(list.style.sectionBackgroundStyle, 'liquidGlass')
     assert.strictEqual(list.defaultVisibleRows, SHARED.catalog.foldRows)
@@ -616,7 +631,7 @@ test('installed: the About tab lists About and Catalog, searches the catalog tit
     let hidden = 0
     const page = load('pages/about/index', { selectComponent: (selector) => (selector === '#bar' ? { hideKeyboard() { hidden += 1 } } : null) })
     const titles = () => (page.data.aboutList ? page.data.aboutList.sections.map((section) => [section.title, section.items.map((tag) => tag.title)]) : null)
-    const all = SHARED.catalog.sections.reduce((list, section) => list.concat(section.items.map((item) => item.title)), [])
+    const all = WEB_SECTIONS.reduce((list, section) => list.concat(section.items.map((item) => item.title)), [])
     assert.deepStrictEqual(titles(), [['About', ['version ' + json(path.join(root, 'example', 'package.json')).version, 'platform wechat-miniprogram', 'origin business domains']], ['Catalog', all]])
     page.onTagTap({ detail: { section: 0, item: 1, title: 'platform wechat-miniprogram' } })
     assert.deepStrictEqual(calls, [], 'an About tag has no page')
