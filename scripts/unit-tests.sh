@@ -1,7 +1,7 @@
 #!/bin/sh
 # Usage: scripts/unit-tests.sh [simulator name]     e.g. scripts/unit-tests.sh "iPhone 17"
 #
-# [EN] Runs the package tests (Tests/CYLWebViewControllerTests: EndToEnd, Issue) of the CYLWebViewController scheme on an
+# [EN] Runs the package tests (Tests/CYLWebViewControllerTests: EndToEnd, Issue) of the CYLWebViewController-Package scheme (the one that has the test action) on an
 #      iOS simulator, on a Mac with Xcode (docs/instructions/testing.md: the tests need WebKit, so `swift test` does not
 #      run them). Without a name, the first available iPhone of the newest runtime. A new, empty derived data folder for
 #      every run (AGENTS.md, tag macos). Exits with xcodebuild's status; the log is build/unit-tests.log.
@@ -39,7 +39,7 @@ trap 'rm -rf "$DERIVED_DATA"' EXIT
 
 set +e
 xcodebuild test \
-  -scheme CYLWebViewController \
+  -scheme CYLWebViewController-Package \
   -destination "id=$DEVICE_ID" \
   -derivedDataPath "$DERIVED_DATA" \
   CODE_SIGNING_ALLOWED=NO > build/unit-tests.log 2>&1
