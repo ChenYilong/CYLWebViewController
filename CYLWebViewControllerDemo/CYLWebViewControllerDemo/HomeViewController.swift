@@ -28,11 +28,11 @@ final class HomeViewController: UITableViewController {
             navigation.pushViewController(WebViewController(url: "http://127.0.0.1:50000/index"), animated: true)
         },
         Row(title: "iOS 17 checks: body, redirect, cookie", detail: "served by the app itself, no network; tap Run all") { navigation in
-            navigation.pushViewController(WebViewController(url: DemoChecks.checksURL()), animated: true)
+            navigation.pushViewController(DemoChecksViewController(url: DemoChecks.checksURL()), animated: true)
         },
         Row(title: "iOS 17 checks through the HTTPDNS proxy", detail: "same page, host cyl-check.invalid mapped to 127.0.0.1") { navigation in
             DemoChecks.mappedChecksURL { url in
-                navigation.pushViewController(WebViewController(url: url), animated: true)
+                navigation.pushViewController(DemoChecksViewController(url: url), animated: true)
             }
         },
         Row(title: "Offline package", detail: "cyl-offline://shop.example.com/ (CYLOfflinePackage)") { navigation in

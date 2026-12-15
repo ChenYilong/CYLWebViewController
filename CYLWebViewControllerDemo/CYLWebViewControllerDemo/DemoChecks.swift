@@ -31,6 +31,25 @@ enum DemoChecks {
         return "http://127.0.0.1:\(server.port)/\(autorun)"
     }
 
+    /// [EN] The shared files of `Example-Shared` (a folder reference of the app target, never a copy): the page and the JSON
+    ///      that controls it. [CN] `Example-Shared` 中的共享文件（App target 的文件夹引用，不是副本）：页面与控制它的 JSON。
+    static func sharedFile(_ name: String, _ ext: String, _ folder: String) -> URL? {
+        Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "Example-Shared/\(folder)")
+    }
+
+    static func checksJSON() -> String? {
+        sharedFile("cyl_webview_checks", "json", "catalog").flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+    }
+
+    /// [EN] The shared page with the JSON put into `#cyl-checks`. [CN] 共享页面，JSON 放入 `#cyl-checks`。
+    static func pageHTML() -> String? {
+        guard let url = sharedFile("checks", "html", "web"), let html = try? String(contentsOf: url, encoding: .utf8),
+              let json = checksJSON() else { return nil }
+        let safe = json.replacingOccurrences(of: "</", with: "<\\/")
+        return html.replacingOccurrences(of: "<script id=\"cyl-checks\" type=\"application/json\"></script>",
+                                         with: "<script id=\"cyl-checks\" type=\"application/json\">\(safe)</script>")
+    }
+
     /// [EN] `-CYLDemoAutoRun YES` runs the checks when the page loads. [CN] `-CYLDemoAutoRun YES` 在页面加载时自动运行检查。
     private static var autorun: String { UserDefaults.standard.bool(forKey: "CYLDemoAutoRun") ? "?autorun" : "" }
 

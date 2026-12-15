@@ -113,12 +113,7 @@ final class DemoCheckServer {
         switch path {
         case "/":
             contentType = "text/html; charset=utf-8"
-            if let url = Bundle.main.url(forResource: "ios17-checks", withExtension: "html"),
-               let html = try? String(contentsOf: url, encoding: .utf8) {
-                out = html
-            } else {
-                out = "ios17-checks.html is missing from the app bundle"
-            }
+            out = DemoChecks.pageHTML() ?? "Example-Shared/web/checks.html is missing from the app bundle"
         case "/echo":
             out = "echo:\(method):\(body)"
         case "/beacon":
