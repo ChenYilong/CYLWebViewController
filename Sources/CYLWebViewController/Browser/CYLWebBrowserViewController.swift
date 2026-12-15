@@ -197,9 +197,18 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         // [EN] Another browser may have taken the shared plus button: lay the bar out again to take it back.
         // [CN] 共用的 PlusButton 可能被另一个浏览器取走：重新布局以取回。
         tabBar.setNeedsLayout()
-        if navigationStyle == .searchBar {
+        // [EN] Level 1 (the root of its stack) has no back item, so nothing is drawn; level 2 and deeper keep it.
+        // [CN] 一级页面（栈的根）不显示返回；二级及以上保留返回。
+        if navigationStyle == .searchBar, !isFirstLevel {
             showCloseGlyphOnTheBackButton()
         }
+    }
+
+    // [EN] True when the browser is the first page of its navigation stack (or has none): no back button then.
+    // [CN] 浏览器是导航栈的第一页（或没有导航栈）时为 true，此时不显示返回按钮。
+    public var isFirstLevel: Bool {
+        guard let navigationController else { return true }
+        return navigationController.viewControllers.first === self
     }
 
     // [EN] In the search bar style the field has its own back chevron (back in the page), so the navigation bar's back

@@ -30,11 +30,21 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         }
         // [EN] `-CYLDemoOpenTabBar <url>` and `-CYLDemoOpenSearchBar <url>` open the two browser styles.
         // [CN] `-CYLDemoOpenTabBar <url>` 与 `-CYLDemoOpenSearchBar <url>` 打开两种样式的浏览器。
+        // [EN] `-CYLDemoBrowserAsRoot YES` makes the browser the first level of the stack: no back button.
+        // [CN] `-CYLDemoBrowserAsRoot YES` 让浏览器成为栈的一级页面：不显示返回按钮。
+        let asRoot = UserDefaults.standard.bool(forKey: "CYLDemoBrowserAsRoot")
+        func open(_ browser: UIViewController) {
+            if asRoot {
+                navigationController.setViewControllers([browser], animated: false)
+            } else {
+                navigationController.pushViewController(browser, animated: false)
+            }
+        }
         if let url = UserDefaults.standard.string(forKey: "CYLDemoOpenTabBar") {
-            navigationController.pushViewController(HomeViewController.browser(.tabBar, url: url), animated: false)
+            open(HomeViewController.browser(.tabBar, url: url))
         }
         if let url = UserDefaults.standard.string(forKey: "CYLDemoOpenSearchBar") {
-            navigationController.pushViewController(HomeViewController.browser(.searchBar, url: url), animated: false)
+            open(HomeViewController.browser(.searchBar, url: url))
         }
         window.makeKeyAndVisible()
         self.window = window
