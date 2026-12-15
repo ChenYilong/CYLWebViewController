@@ -21,6 +21,9 @@ allprojects {
 rootProject.allprojects {
     repositories {
         maven("https://jitpack.io") { content { includeGroupByRegex("com\\.github\\.ChenYilong(\\..+)?") } }
+        // [EN] CYLLocalProxy (CYLCURLNetworking) for the core's opt-in `CYLWebViewHttpDns`: a static Maven repository, pinned by commit.
+        // [CN] 核心可选启用的 `CYLWebViewHttpDns` 所用的 CYLLocalProxy（CYLCURLNetworking）：静态 Maven 仓库，按提交固定。
+        maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/2358b7bdbdffe733df8b2b5f5b95e96836c324b1/Binaries/android/maven") { content { includeGroup("com.chenyilong") } }
     }
 }
 
@@ -86,4 +89,7 @@ dependencies {
     //      从源码构建并替换该坐标（example/android/settings.gradle.kts 应用 Example-Android/cyl-search.settings.gradle.kts）；版本号不会被读取。
     api("io.github.chenyilong:cyl-search-view-controller:pinned")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // [EN] CYLLocalProxy (CYLCURLNetworking) for the core's opt-in `CYLWebViewHttpDns`: a static Maven repository, pinned by commit.
+    // [CN] 核心可选启用的 `CYLWebViewHttpDns` 所用的 CYLLocalProxy（CYLCURLNetworking）：静态 Maven 仓库，按提交固定。
+    implementation("com.chenyilong:cyllocalproxy:0.1.0")
 }

@@ -8,10 +8,12 @@ json = "20240303"
 junit = "4.13.2"
 androidxTestRunner = "1.6.2"
 androidxTestJunit = "1.2.1"
+cyllocalproxy = "0.1.0"
 
 [libraries]
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
 androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
+cyllocalproxy = { module = "com.chenyilong:cyllocalproxy", version.ref = "cyllocalproxy" }
 json = { module = "org.json:json", version.ref = "json" }
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
