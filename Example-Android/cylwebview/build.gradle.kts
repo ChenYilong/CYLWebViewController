@@ -39,6 +39,9 @@ dependencies {
     // [CN] CYLTabBarController：CYLWebBrowser 的扁平 TabBar，单独使用（`CYLTabBar.items`）。替换方式同上。
     api("io.github.chenyilong:cyl-tab-bar-controller:pinned")
     implementation(libs.androidx.appcompat)
+    // [EN] CYLLocalProxy: the opt-in HTTPDNS proxy of `CYLWebViewHttpDns` (docs/HTTPDNS-Android.md). Nothing runs unless the app enables it.
+    // [CN] CYLLocalProxy：`CYLWebViewHttpDns` 可选启用的 HTTPDNS 代理（docs/HTTPDNS-Android.md）。App 不启用就不会运行。
+    implementation(libs.cyllocalproxy)
     testImplementation(libs.junit)
     // [EN] android.jar only has stubs of org.json; the dispatcher tests need the real classes. [CN] android.jar 中的 org.json 只是桩；分发器测试需要真实实现。
     testImplementation(libs.json)

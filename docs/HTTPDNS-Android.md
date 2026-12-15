@@ -1,0 +1,41 @@
+# HTTPDNS on Android and the other platforms (CYLCURLNetworking) / Android 与其他平台的 HTTPDNS（CYLCURLNetworking）
+
+Opt-in; nothing changes unless the app calls it. Research behind it: [HTTPDNS-Network-Research.md](HTTPDNS-Network-Research.md).
+可选启用；App 不调用就没有任何变化。背景调研见上述文档。
+
+## Task / 任务
+
+- Owner task relayed by the Mac session (2026-12-15): "integrate our own network library CYLCURLNetworking into the CYLWebViewController core on your platforms (Android, Flutter, React Native, HarmonyOS; mini program: say plainly IP direct connect is impossible). Skill: https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/master/skills/cylcurlnetworking/SKILL.md … The core is a WebView library, so the integration is CYLLocalProxy (Android: com.chenyilong:cyllocalproxy:0.1.0 + CYLLocalProxyWebView.apply, raw Maven URL, INTERNET + ACCESS_NETWORK_STATE); Cronet only where the core makes native requests. Opt-in host mappings, default behaviour unchanged. Pin by commit/URL, no branch pin. Own branch + task log first; compile checks only; HarmonyOS compiles-only."
+- **[EN]** WebView pages: `CYLWebViewHttpDns` starts CYLLocalProxy and routes every WebView of the process through it.
+- **[CN]** WebView 页面：`CYLWebViewHttpDns` 启动 CYLLocalProxy，并让本进程所有 WebView 经它转发。
+
+## Android: `CYLWebViewHttpDns`
+
+```kotlin
+// [EN] The app asks its HTTPDNS service and passes IP literals. [CN] App 向自己的 HTTPDNS 服务查询，并传入 IP 字面量。
+val ok = CYLWebViewHttpDns.enable(mapOf("api.example.com" to "203.0.113.10"))   // main thread
+CYLWebViewHttpDns.setHostMappings(mapOf("api.example.com" to "203.0.113.11"))   // when the answers change
+CYLWebViewHttpDns.disable()
+```
+
+- **[EN]** `enable` returns false and starts nothing when the installed WebView has no proxy override; keep the current approach then. A
+  host without a mapping, or whose IPs all fail, uses the system DNS. The server at the IP must hold a certificate for the host name: the
+  WebView's TLS keeps SNI and the certificate check on the host name. Loopback stays direct.
+- **[CN]** 当前 WebView 不支持代理覆盖时 `enable` 返回 false 且不启动任何东西，此时保持原有方式。没有映射的域名，或其 IP 全部失败时，使用系统 DNS。
+  IP 上的服务器必须持有该域名的证书：WebView 的 TLS 仍以域名做 SNI 与证书校验。回环地址保持直连。
+- **[EN]** The library depends on `com.chenyilong:cyllocalproxy:0.1.0` from the CYLCURLNetworking static Maven repository, pinned by
+  commit `2358b7bd` in `Example-Android/settings.gradle.kts` (exclusive content for the group `com.chenyilong`). It needs `INTERNET`
+  (the core declares it) and `ACCESS_NETWORK_STATE` (the app declares it).
+- **[CN]** 库依赖 CYLCURLNetworking 静态 Maven 仓库中的 `com.chenyilong:cyllocalproxy:0.1.0`，在 `Example-Android/settings.gradle.kts` 中按提交 `2358b7bd` 固定
+  （group `com.chenyilong` 独占该仓库）。需要 `INTERNET`（核心已声明）与 `ACCESS_NETWORK_STATE`（由 App 声明）。
+- **[EN]** Not verified: WebSocket, POST with a body, cookies, background and foreground switches, mapping updates (the library's own status).
+  No device test of this integration yet; unit tests only.
+- **[CN]** 未验证：WebSocket、带 body 的 POST、Cookie、前后台切换、映射更新（库自身的状态）。本集成尚未在设备上测试，只有单元测试。
+
+## Other platforms / 其他平台
+
+| Platform | Status |
+|:---|:---|
+| Flutter, React Native (Android) | They compile the Android core's sources, so they need the same dependency and repository (see their Gradle files). The Dart / JS switch is open. / 它们直接编译 Android 核心源码，因此需要同样的依赖与仓库；Dart / JS 开关待做。 |
+| HarmonyOS | ArkWeb pages: CYLCURLNetworking documents no WebView proxy for HarmonyOS, only a request API over RCP; the core makes no native requests. Not integrated. / CYLCURLNetworking 没有 HarmonyOS 的 WebView 代理，只有基于 RCP 的请求 API；核心没有原生请求，未集成。 |
+| Mini Program | **IP direct connection is impossible**: requests go through `wx.request`, which only accepts the host names in the domain whitelist and gives no control over DNS or SNI. / **无法做 IP 直连**：请求只能经 `wx.request`，只接受域名白名单中的域名，无法控制 DNS 与 SNI。 |
