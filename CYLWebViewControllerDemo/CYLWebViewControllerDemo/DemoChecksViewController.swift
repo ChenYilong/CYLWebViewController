@@ -170,10 +170,14 @@ final class DemoChecksViewController: UIViewController, CYLMenuDataSource {
 
     @objc(menuImageForItemAtIndexPath:)
     func menuImageForItem(at indexPath: IndexPath) -> UIImage? {
+        // alwaysOriginal keeps the colour: CVCM would otherwise tint the template image with the label colour.
+        func icon(_ name: String, _ color: UIColor) -> UIImage? {
+            UIImage(systemName: name)?.withTintColor(color, renderingMode: .alwaysOriginal)
+        }
         switch results[checkCase(at: indexPath).id]?.status {
-        case "PASS": return UIImage(systemName: "checkmark.circle.fill")
-        case "FAIL": return UIImage(systemName: "xmark.circle.fill")
-        default: return UIImage(systemName: "circle.dotted")
+        case "PASS": return icon("checkmark.circle.fill", .systemGreen)
+        case "FAIL": return icon("xmark.circle.fill", .systemRed)
+        default: return icon("circle.dotted", .systemGray)
         }
     }
 
