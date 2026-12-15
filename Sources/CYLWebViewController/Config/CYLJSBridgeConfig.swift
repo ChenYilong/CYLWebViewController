@@ -18,47 +18,11 @@ private var globalAjaxDelegateManager: CYLJSBridgeAjaxDelegateManager?
 private let globalAjaxDelegateManagerLock = NSLock()
 private var globalAjaxHookEventHandler: ((CYLJSBridgeAjaxHookEvent, [String: Any]) -> Void)?
 
-// [EN] The http / https registration with WebKit is process-wide, while `enableAjaxHook` belongs to one engine: count
-//      the configs that have it on, and unregister only when none has.
-// [CN] 向 WebKit 注册 http / https 是进程级的，而 `enableAjaxHook` 属于单个 engine：记录开启它的 config 数量，
-//      只有全部关闭时才取消注册。
-private var ajaxHookEnabledCount = 0
-private var ajaxHookPauseCount = 0
-private let ajaxHookCountLock = NSLock()
-
-// [EN] http / https are registered for the whole process (WebKit has no registration per web view): while at least one
-//      engine has the hook on and nobody asked for a pause.
-// [CN] http / https 的注册作用于整个进程（WebKit 没有按 WebView 注册的方式）：至少一个 engine 开启 hook 且没有暂停请求时才注册。
-private func cylUpdateAjaxHookSchemes() {
-    guard CYLJSBridgeEngine.ajaxHookMode == .protocolHook else {
-        return
-    }
-    ajaxHookCountLock.lock()
-    let wanted = ajaxHookEnabledCount > 0 && ajaxHookPauseCount == 0
-    ajaxHookCountLock.unlock()
-    if wanted {
-        URLProtocol.cylRegisterScheme("https")
-        URLProtocol.cylRegisterScheme("http")
-    } else {
-        URLProtocol.cylUnregisterScheme("https")
-        URLProtocol.cylUnregisterScheme("http")
-    }
-}
-
 /**
  [EN] What the Ajax hook reports to `CYLJSBridgeConfig.ajaxHookEventHandler`.
  [CN] Ajax hook 向 `CYLJSBridgeConfig.ajaxHookEventHandler` 上报的事件。
  */
 @objc public enum CYLJSBridgeAjaxHookEvent: Int {
-    /// [EN] A request with a request id reached the app and no body was cached for it (info: "url", "method").
-    /// [CN] 带请求 id 的请求到达 App，但没有为它缓存的 body（info："url"、"method"）。
-    case bodyMissing
-    /// [EN] A cached body was dropped by the age or count limit before its request came (info: "requestId").
-    /// [CN] 缓存的 body 在请求到来前因时间或数量上限被丢弃（info："requestId"）。
-    case bodyDropped
-    /// [EN] A body larger than `ajaxHookBodySizeReportThreshold` was cached (info: "requestId", "url", "size").
-    /// [CN] 缓存了超过 `ajaxHookBodySizeReportThreshold` 的 body（info："requestId"、"url"、"size"）。
-    case bodyOverThreshold
     /// [EN] An intercepted request ended with an error (info: "url", "error").
     /// [CN] 被拦截的请求以错误结束（info："url"、"error"）。
     case requestFailed
@@ -85,9 +49,6 @@ public class CYLJSBridgeConfig: NSObject {
     private var ajaxHookExcludedForPage = false
     private var cookieHookExcludedForPage = false
     private var storedAjaxHookActive = false
-    // [EN] Whether this config is counted in `ajaxHookEnabledCount`.
-    // [CN] 该 config 是否计入 `ajaxHookEnabledCount`。
-    private var countedInAjaxHook = false
     private var storedEnableCookieSetHook = true
     private var storedEnableCookieGetHook = true
 
@@ -97,75 +58,18 @@ public class CYLJSBridgeConfig: NSObject {
         super.init()
     }
 
-    deinit {
-        ajaxHookCountLock.lock()
-        let counted = countedInAjaxHook
-        if counted {
-            ajaxHookEnabledCount -= 1
-        }
-        ajaxHookCountLock.unlock()
-        // [EN] A released config no longer counts. When it was the last hooked one, nothing is left that restores
-        //      bodies, so the schemes go too (before, they stayed registered and every later page lost its bodies).
-        // [CN] 释放的 config 不再计数。若它是最后一个开启 hook 的，已没有恢复 body 的一方，注册也随之取消
-        //      （此前注册会保留，之后的每个页面都会丢失 body）。
-        if counted {
-            cylUpdateAjaxHookSchemes()
-        }
-    }
-
-    /**
-     [EN] Pages that must not be hooked. The registration of http / https is for the whole process, so while a hooked
-     [EN] web view is alive, the requests of every other web view pass the app too, and those pages have no script
-     [EN] that keeps the body: their POST bodies would be lost. Call this when such a page comes to the front (a plain
-     [EN] `WKWebView`, a web view of another SDK) and `resumeAjaxHookInterception()` when it leaves; calls are counted.
-     [EN] While paused, a hooked web view behind it also loads without interception: a request it sends in that time
-     [EN] goes out without its body.
-     [EN] A `CYLWebView` whose hook is off does both calls itself while it is in a window
-     [EN] (`pausesAjaxHookForShownUnhookedWebView`).
-
-     [CN] 不应被 hook 的页面。http / https 的注册作用于整个进程，因此只要有一个被 hook 的 WebView 存活，其他所有 WebView
-     [CN] 的请求也会经过 App，而这些页面没有保留 body 的脚本：它们的 POST body 会丢失。这类页面（普通 `WKWebView`、
-     [CN] 其他 SDK 的 WebView）来到前台时调用本方法，离开时调用 `resumeAjaxHookInterception()`；调用按次数计。
-     [CN] 暂停期间，位于其后的被 hook 的 WebView 也不经过拦截：它在此期间发出的请求不带 body。
-     [CN] hook 关闭的 `CYLWebView` 在 window 中显示期间会自动完成这两次调用（`pausesAjaxHookForShownUnhookedWebView`）。
-     */
-    @objc public class func pauseAjaxHookInterception() {
-        ajaxHookCountLock.lock()
-        ajaxHookPauseCount += 1
-        ajaxHookCountLock.unlock()
-        cylUpdateAjaxHookSchemes()
-    }
-
-    /// [EN] Ends one `pauseAjaxHookInterception()`. [CN] 结束一次 `pauseAjaxHookInterception()`。
-    @objc public class func resumeAjaxHookInterception() {
-        ajaxHookCountLock.lock()
-        if ajaxHookPauseCount > 0 {
-            ajaxHookPauseCount -= 1
-        }
-        ajaxHookCountLock.unlock()
-        cylUpdateAjaxHookSchemes()
-    }
-
-    /// [EN] Whether a `CYLWebView` whose hook is off pauses the interception while it is in a window. Default true.
-    /// [CN] hook 关闭的 `CYLWebView` 在 window 中显示期间是否暂停拦截。默认 true。
-    @objc public static var pausesAjaxHookForShownUnhookedWebView: Bool = true
-
     // MARK: - [EN] records the outside settings [CN] 用于记录外部设置
 
     /**
      [EN] Whether the ajax hook is on. Off by default.
 
      Discussion:
-     1. When the ajax hook has to be turned off, also unregister http/https from WKWebView, so that a serious
-        incompatibility caused by the ajax hook in some scenario is avoided.
-     2. A blacklist is worth considering: the server sends a blacklist that turns this switch off for some pages.
-        Better to give up offline package support than to leave a page unusable.
+     A blacklist is worth considering: the server sends a blacklist that turns this switch off for some pages
+     (`ajaxHookExcludedPageRules`). Better to give up the hook than to leave a page unusable.
 
      [CN] 是否开启 ajax hook，默认是不开启的
 
-     讨论：
-     1、当需要关闭 ajax hook 时，建议联动取消 WKWebView 对 http/https 的注册，这样可以避免有些场景下 ajax hook 引起了严重不兼容的问题。
-     2、同时建议可以考虑建立黑名单机制，让服务器端下发黑名单对部分页面关闭该开关，宁可关闭对离线包的支持，也不能让这个页面不可用。
+     讨论：建议可以考虑建立黑名单机制（`ajaxHookExcludedPageRules`），让服务器端下发黑名单对部分页面关闭该开关，宁可不用 hook，也不能让这个页面不可用。
      */
     @objc public var enableAjaxHook: Bool {
         @objc(isEnableAjaxHook) get {
@@ -187,30 +91,8 @@ public class CYLJSBridgeConfig: NSObject {
     }
 
     private func applyAjaxHookState() {
-        let wasActive = storedAjaxHookActive
         let active = storedEnableAjaxHook && !pageTurnedAjaxHookOff && !ajaxHookExcludedForPage
         storedAjaxHookActive = active
-        ajaxHookCountLock.lock()
-        if active && !countedInAjaxHook {
-            ajaxHookEnabledCount += 1
-            countedInAjaxHook = true
-        } else if !active && countedInAjaxHook {
-            ajaxHookEnabledCount -= 1
-            countedInAjaxHook = false
-        }
-        ajaxHookCountLock.unlock()
-        // [EN] Another engine may still have the hook on: the schemes then stay, or its bodies would be lost.
-        // [CN] 可能仍有其他 engine 开启 hook：此时保留注册，否则它的 body 会丢失。
-        cylUpdateAjaxHookSchemes()
-        (engine?.webView as? CYLWebView)?.cylUpdateAjaxHookPause()
-        // [EN] While the hook was on, the cookies of this web view's requests were kept in NSHTTPCookieStorage
-        //      only. From now on WebKit loads with its own store, so they are copied there once (asynchronous: a
-        //      page that is loaded at once may still miss them).
-        // [CN] hook 开启期间，本 WebView 请求的 cookie 只保存在 NSHTTPCookieStorage。此后由 WebKit 用自己的存储加载，
-        //      因此在此处复制一次（异步：立即加载的页面仍可能拿不到）。
-        if wasActive && !active && CYLJSBridgeEngine.ajaxHookMode == .protocolHook, let webView = engine?.webView {
-            CYLWebViewCookieManager.copyNSHTTPCookieStorageToWKHTTPCookieStore(forWebViewOniOS11: webView, withCompletion: nil)
-        }
         // [EN] The second argument tells the page script that the value comes from the app (a call made by the page
         //      has one argument and is sent to the app first, see `pageRequestedAjaxHook`).
         // [CN] 第二个参数告诉页面脚本该值来自 App（页面自己的调用只有一个参数，会先发给 App，见 `pageRequestedAjaxHook`）。
@@ -238,41 +120,9 @@ public class CYLJSBridgeConfig: NSObject {
             CYLJSBridgeConfig.reportAjaxHookEvent(.pageSwitchedHook, info: ["enabled": self.storedAjaxHookActive,
                                                                            "url": self.engine?.webView?.url?.absoluteString ?? ""])
         }
-        if enable || !storedAjaxHookActive || CYLJSBridgeEngine.ajaxHookMode != .protocolHook {
-            pageTurnedAjaxHookOff = !enable
-            applyAjaxHookState()
-            report()
-            return
-        }
-        // [EN] Off, in two steps. First the page stops hooking new requests. A request whose body it has already
-        //      handed over is still on its way and carries a request id in its URL: the interception ends only when
-        //      those bodies have been taken (or after two seconds), so no such request reaches a server with the id
-        //      and without passing the app.
-        // [CN] 关闭分两步。先让页面不再 hook 新的请求。已交出 body 的请求仍在途中，其 URL 带有请求 id：等这些 body 被取走
-        //      （或两秒之后）才结束拦截，这样不会有带着 id、又未经过 App 的请求到达服务端。
-        let deadline = Date(timeIntervalSinceNow: 2)
-        let finish: () -> Void = { [weak self] in
-            guard let self = self else {
-                return
-            }
-            self.pageTurnedAjaxHookOff = true
-            self.applyAjaxHookState()
-            report()
-        }
-        func waitForBodies() {
-            if CYLJSBridgeXMLBodyCacheRequest.cachedBodyCount == 0 || deadline.timeIntervalSinceNow <= 0 {
-                finish()
-            } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { waitForBodies() }
-            }
-        }
-        guard let webView = engine?.webView else {
-            finish()
-            return
-        }
-        CYLJSBridgeJSExecutor.evaluateJavaScript("window.CYLJSBridgeConfig.enableAjaxHook(0, 1)", in: webView) { _, _ in
-            DispatchQueue.main.async { waitForBodies() }
-        }
+        pageTurnedAjaxHookOff = !enable
+        applyAjaxHookState()
+        report()
     }
 
     // MARK: - [EN] page rules [CN] 页面规则
@@ -351,25 +201,6 @@ public class CYLJSBridgeConfig: NSObject {
         }
     }
 
-    /// [EN] A cached body larger than this many bytes (of its JSON form) is reported as `.bodyOverThreshold`. An app
-    /// [EN] can change it at run time (for example from a value its server sends). Default 1 MB; 0 turns it off.
-    /// [CN] 缓存的 body（按其 JSON 形式）超过该字节数时以 `.bodyOverThreshold` 上报。App 可在运行期修改
-    /// [CN] （例如使用服务端下发的值）。默认 1 MB；0 表示关闭。
-    @objc public static var ajaxHookBodySizeReportThreshold: Int = 1024 * 1024
-
-    /// [EN] Whether an intercepted request gets its `Cookie` header from `HTTPCookieStorage` and its response cookies
-    /// [EN] are stored there at once (the dashed "read / store cookie" boxes of the notes' flow chart). Default true.
-    /// [EN] With false the app's store takes no part: the request goes out with the header WebKit gave it, and its
-    /// [EN] response cookies are not stored there.
-    /// [CN] 被拦截的请求是否从 `HTTPCookieStorage` 取得 `Cookie` 头、响应 cookie 是否立即存入其中
-    /// [CN] （笔记流程图中虚线的“取 / 存 cookie”）。默认 true。为 false 时 App 的存储不参与：请求带着 WebKit 给出的
-    /// [CN] 请求头发出，响应 cookie 也不会存入其中。
-    /// [EN] It covers the requests the library sends itself (those with a request id: a body, or an absolute
-    /// [EN] address). A request without an id is loaded by the app process's default loader, which uses
-    /// [EN] `HTTPCookieStorage` in every case.
-    /// [CN] 只作用于本库自己发出的请求（带请求 id：有 body 或使用绝对地址）。没有 id 的请求由 App 进程的默认加载器加载，
-    /// [CN] 它在任何情况下都使用 `HTTPCookieStorage`。
-    @objc public static var syncsCookiesForInterceptedRequests: Bool = true
 
     /// [EN] How many connections to one host the intercepted requests of all web views use together. Default 6, the
     /// [EN] number WebKit itself uses for HTTP/1.1. Read once, when the first request is intercepted.

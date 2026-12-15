@@ -42,7 +42,6 @@ final class CYLWebHostMappingTests: XCTestCase {
     }
 
     func testAMappedHostLoadsFromItsIPAndAWrongIPFails() async throws {
-        guard #available(iOS 17.0, *) else { throw XCTSkip("iOS 17 and later") }
         try XCTSkipUnless(serverIsUp(), "start: python3 -m http.server 8099 --bind 127.0.0.1")
         defer { CYLWebHostMapping.stop() }
 

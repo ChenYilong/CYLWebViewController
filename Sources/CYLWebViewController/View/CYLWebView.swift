@@ -96,39 +96,6 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     /// The cookie script added by the last loadRequest.
     private var cookieUserScript: WKUserScript?
 
-    // [EN] Whether this web view holds one `CYLJSBridgeConfig.pauseAjaxHookInterception()`.
-    // [CN] 本 WebView 是否持有一次 `CYLJSBridgeConfig.pauseAjaxHookInterception()`。
-    private var pausedAjaxHookInterception = false
-
-    deinit {
-        if pausedAjaxHookInterception {
-            CYLJSBridgeConfig.resumeAjaxHookInterception()
-        }
-    }
-
-    open override func didMoveToWindow() {
-        super.didMoveToWindow()
-        cylUpdateAjaxHookPause()
-    }
-
-    /// [EN] A web view whose hook is off must not be intercepted while it is shown: the interception is for the whole
-    ///      process, and its pages have no script that keeps the body (see `pauseAjaxHookInterception()`).
-    /// [CN] hook 关闭的 WebView 在显示期间不能被拦截：拦截作用于整个进程，而它的页面没有保留 body 的脚本
-    ///      （见 `pauseAjaxHookInterception()`）。
-    func cylUpdateAjaxHookPause() {
-        let hooked = cylEngine?.config.isAjaxHookActive ?? false
-        let wanted = CYLJSBridgeConfig.pausesAjaxHookForShownUnhookedWebView && window != nil && !hooked
-        guard wanted != pausedAjaxHookInterception else {
-            return
-        }
-        pausedAjaxHookInterception = wanted
-        if wanted {
-            CYLJSBridgeConfig.pauseAjaxHookInterception()
-        } else {
-            CYLJSBridgeConfig.resumeAjaxHookInterception()
-        }
-    }
-
     // [EN] The Objective-C code replaced a nil configuration and a nil userContentController with new objects; both
     //      are non-optional in Swift, so those two checks have nothing to do here.
     // [CN] Objective-C 代码会在 configuration 或 userContentController 为 nil 时新建对象；在 Swift 中两者都不是可选值，

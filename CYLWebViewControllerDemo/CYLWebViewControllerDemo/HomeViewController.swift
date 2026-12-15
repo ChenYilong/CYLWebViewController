@@ -73,15 +73,6 @@ final class HomeViewController: UITableViewController {
         title = "CYLWebViewController"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
 
-        // [EN] The offline-package protocol sees every request the web view hands to URLProtocol.
-        //      With the Ajax hook in `.ajaxHook` mode nobody registers the schemes, so the demo does it here.
-        // [CN] 离线包协议可以看到 WebView 交给 URLProtocol 的每个请求。
-        //      Ajax hook 处于 `.ajaxHook` 模式时没有人注册 scheme，因此示例在这里注册。
-        if CYLJSBridgeEngine.ajaxHookMode == .ajaxHook {
-            URLProtocol.cylRegisterScheme("http")
-            URLProtocol.cylRegisterScheme("https")
-        }
-        URLProtocol.registerClass(HtmlURLProtocol.self)
     }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {

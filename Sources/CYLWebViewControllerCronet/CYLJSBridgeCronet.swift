@@ -29,6 +29,8 @@ public enum CYLJSBridgeCronet {
             CYLCronet.setHostMappings(hostMappings)
         }
         CYLJSBridgeConfig.ajaxTransport = CYLJSBridgeCronetTransport.shared
+        // [EN] One HTTPDNS entry point: `CYLWebHostMapping.setHostMappings` feeds Cronet too. [CN] 唯一的 HTTPDNS 入口：`CYLWebHostMapping.setHostMappings` 同时供给 Cronet。
+        CYLWebHostMapping.mappingsHandler = { CYLCronet.setHostMappings($0) }
     }
 
     /// [EN] New HTTPDNS answers (builds a new engine; call when they change, not per request). [CN] 新的 HTTPDNS 答案（会新建引擎；答案变化时调用，不要每个请求调用）。
@@ -39,6 +41,7 @@ public enum CYLJSBridgeCronet {
     /// [EN] Back to the built-in `URLSession` path. [CN] 回到内置 `URLSession` 路径。
     public static func uninstall() {
         CYLJSBridgeConfig.ajaxTransport = nil
+        CYLWebHostMapping.mappingsHandler = nil
     }
 }
 

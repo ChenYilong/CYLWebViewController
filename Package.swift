@@ -9,7 +9,7 @@ import PackageDescription
 let package = Package(
     name: "CYLWebViewController",
     platforms: [
-        .iOS(.v15),
+        .iOS(.v17),
     ],
     products: [
         .library(name: "CYLWebViewController", targets: ["CYLWebViewController"]),
@@ -43,7 +43,11 @@ let package = Package(
             path: "Sources/CYLWebViewController",
             // [EN] The two JavaScript files built from `TS/src` (`npm run build` in `TS/`); loaded through `Bundle.module`.
             // [CN] 由 `TS/src` 构建的两个 JavaScript 文件（在 `TS/` 中运行 `npm run build`）；通过 `Bundle.module` 加载。
-            resources: [.copy("Resources/CYLJSBridgeAJAXHook.js"), .copy("Resources/CYLJSBridgeAJAXProtocolHook.js")]
+            // [EN] `CYLJSBridgeAJAXProtocolHook.js` is the bridge script of the other platforms (scripts/sync-bridge-js.js);
+            //      iOS loads `CYLJSBridgeAJAXHook.js` only. [CN] `CYLJSBridgeAJAXProtocolHook.js` 是其他平台的桥接脚本
+            //      （scripts/sync-bridge-js.js）；iOS 只加载 `CYLJSBridgeAJAXHook.js`。
+            exclude: ["Resources/CYLJSBridgeAJAXProtocolHook.js"],
+            resources: [.copy("Resources/CYLJSBridgeAJAXHook.js")]
         ),
         .target(
             name: "CYLWebViewControllerCronet",
