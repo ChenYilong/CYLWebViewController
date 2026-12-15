@@ -103,24 +103,25 @@ This library includes MIT licensed code; the copyright notice is in `LICENSE`. /
 
 
 ## Demo
-### demo 概览
+[EN] Real screenshots of `CYLWebViewControllerDemo`: iOS 26.5 simulator (iPhone 17 Pro), Xcode 27.2, commit `74b567a`, 2026-12-15. [CN] `CYLWebViewControllerDemo` 的真实截图：iOS 26.5 模拟器（iPhone 17 Pro），Xcode 27.2，提交 `74b567a`，2026-12-15。
 
-![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo0.gif)
+### demo 概览 / Demo home
+![Demo home, iOS 26.5, iPhone 17 Pro simulator, 74b567a, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_74b567a_demo-home.png)
 
-### 模块化调用 JSAPI
+### iOS 17 checks: body, redirect, cookie (direct) / 直连
+23 PASS, 0 FAIL. Served by the app itself, no network. Steps and scoring: [docs/iOS17-Device-Checks.md](docs/iOS17-Device-Checks.md).
 
-![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo1.gif)
+![iOS 17 checks, direct, 23 PASS, iOS 26.5, iPhone 17 Pro simulator, 74b567a, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_74b567a_demo-row1-direct.png)
 
-### ajax hook 演示
+### iOS 17 checks through the HTTPDNS proxy / 经 HTTPDNS 代理
+The same page on host `cyl-check.invalid`, mapped to 127.0.0.1 by `CYLWebHostMapping`: 23 PASS, 0 FAIL.
 
-![ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo2.gif)
+![iOS 17 checks through the HTTPDNS proxy, 23 PASS, iOS 26.5, iPhone 17 Pro simulator, 74b567a, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_74b567a_demo-row2-proxy.png)
 
-### 淘宝 ajax hook 演示
+### 离线包 / Offline package
+`cyl-offline://shop.example.com/` answered from files by `CYLOfflinePackage`: 4 PASS.
 
-![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo3.gif)
-
-### ajax 发送表单 演示
-![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo4.gif)
+![Offline package, 4 PASS, iOS 26.5, iPhone 17 Pro simulator, 74b567a, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_74b567a_demo-offline-package.png)
 
 ## 用法 / Usage
 
@@ -391,8 +392,6 @@ browser.url = URL(string: "https://github.com/ChenYilong")
 navigationController?.pushViewController(browser, animated: true)
 ```
 
-the Demo of [WebViewController](https://github.com/mergesort/WebViewController)
-![Example screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-webViewDemo.gif)
 
 Check out [my weibo](http://weibo.com/luohanchenyilong/) for more info.
 
