@@ -27,6 +27,17 @@ final class HomeViewController: UITableViewController {
         Row(title: "JSBridge + Ajax hook", detail: "http://127.0.0.1:50000/index (node server.js)") { navigation in
             navigation.pushViewController(WebViewController(url: "http://127.0.0.1:50000/index"), animated: true)
         },
+        Row(title: "iOS 17 checks: body, redirect, cookie", detail: "served by the app itself, no network; tap Run all") { navigation in
+            navigation.pushViewController(WebViewController(url: DemoChecks.checksURL()), animated: true)
+        },
+        Row(title: "iOS 17 checks through the HTTPDNS proxy", detail: "same page, host cyl-check.invalid mapped to 127.0.0.1") { navigation in
+            DemoChecks.mappedChecksURL { url in
+                navigation.pushViewController(WebViewController(url: url), animated: true)
+            }
+        },
+        Row(title: "Offline package", detail: "cyl-offline://shop.example.com/ (CYLOfflinePackage)") { navigation in
+            navigation.pushViewController(WebViewController(url: "cyl-offline://shop.example.com/"), animated: true)
+        },
         Row(title: "Third-party page", detail: "https://www.baidu.com") { navigation in
             navigation.pushViewController(WebViewController(url: "https://www.baidu.com"), animated: true)
         },
@@ -72,7 +83,19 @@ final class HomeViewController: UITableViewController {
         super.viewDidLoad()
         title = "CYLWebViewController"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
+    }
 
+    private var openedRowFromLaunchArgument = false
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // [EN] `-CYLDemoOpenRow N` opens row N once at launch (for scripted runs and screenshots).
+        // [CN] `-CYLDemoOpenRow N` 在启动时打开第 N 行（用于脚本运行与截图）。
+        guard !openedRowFromLaunchArgument, UserDefaults.standard.object(forKey: "CYLDemoOpenRow") != nil,
+              let navigationController else { return }
+        openedRowFromLaunchArgument = true
+        let index = UserDefaults.standard.integer(forKey: "CYLDemoOpenRow")
+        if rows.indices.contains(index) { rows[index].open(navigationController) }
     }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {

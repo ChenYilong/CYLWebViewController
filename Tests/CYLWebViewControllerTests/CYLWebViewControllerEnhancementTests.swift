@@ -137,4 +137,5 @@ final class CYLWebViewControllerEnhancementTests: XCTestCase {
         observation.invalidate()
         XCTAssertGreaterThanOrEqual(heights.max() ?? 0, 3000)
     }
+
 }

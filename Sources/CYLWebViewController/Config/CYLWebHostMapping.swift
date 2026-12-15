@@ -18,6 +18,9 @@ import CYLLocalProxy
     /// [EN] True once the proxy listens and is set on the default data store. [CN] 代理已监听并设置到默认数据存储后为 true。
     @objc public private(set) static var isActive = false
 
+    /// [EN] The port of the local proxy while it is active (the bridge's own session uses it). [CN] 本地代理生效时的端口（桥接自己的 session 使用）。
+    static var activeProxyPort: UInt16? { isActive ? proxy.port : nil }
+
     /// [EN] Called with the answers on every `setHostMappings`: the Cronet product listens here, so one call feeds
     ///      the proxy and Cronet. [CN] 每次 `setHostMappings` 都以答案调用：Cronet 产品在此监听，一次调用即同时供给代理与 Cronet。
     public static var mappingsHandler: (([String: String]) -> Void)?
@@ -38,12 +41,13 @@ import CYLLocalProxy
             DispatchQueue.main.async { completion?(true) }
             return
         }
-        proxy.portDidChange = { _ in DispatchQueue.main.async { apply(to: WKWebsiteDataStore.default()) } }
+        proxy.portDidChange = { _ in DispatchQueue.main.async { apply(to: WKWebsiteDataStore.default()); CYLJSBridgeAjaxSessionRouter.shared.proxyDidChange() } }
         proxy.start { _, error in
             DispatchQueue.main.async {
                 if error == nil {
                     apply(to: WKWebsiteDataStore.default())
                     isActive = true
+                    CYLJSBridgeAjaxSessionRouter.shared.proxyDidChange()
                 }
                 completion?(isActive)
             }
@@ -63,5 +67,6 @@ import CYLLocalProxy
         proxy.remove(from: WKWebsiteDataStore.default())
         proxy.stop()
         isActive = false
+        CYLJSBridgeAjaxSessionRouter.shared.proxyDidChange()
     }
 }

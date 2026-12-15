@@ -141,6 +141,7 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
         XCTAssertTrue(requests.contains("GET /landing|"), "\(requests)")
         XCTAssertEqual(result["status"] as? Int, 200)
         XCTAssertEqual(result["text"] as? String, "landing:GET:")
+        XCTAssertTrue((result["url"] as? String ?? "").hasSuffix("/landing"), "\(result)")
         // [EN] #71: the cookie set by the 302 response is saved. [CN] #71：302 响应设置的 cookie 被保存。
         let saved = (HTTPCookieStorage.shared.cookies ?? []).contains { $0.name == "cyl302" }
         XCTAssertTrue(saved, "the Set-Cookie of the 302 response was not saved")

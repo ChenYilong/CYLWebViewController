@@ -96,6 +96,21 @@ final class CYLWebViewControllerNoteReviewTests: XCTestCase {
         XCTAssertTrue((evaluate("document.cookie", in: webView) as? String ?? "").contains("cylPage=1"))
     }
 
+    /// [EN] `document.cookie` read in a hooked page is answered from the app's store: a cookie the app set is there,
+    ///      an HttpOnly one is not.
+    /// [CN] 被 hook 的页面读取 `document.cookie` 时由 App 的存储作答：App 设置的 cookie 可见，HttpOnly 的不可见。
+    func testCookieSetByTheAppIsReadByThePageThroughTheHook() throws {
+        let webView = makeHookedWebView(at: "/page")
+        let url = try XCTUnwrap(URL(string: site + "/page"))
+        for header in ["cylNative=1; Path=/", "cylHidden=1; Path=/; HttpOnly"] {
+            let cookies = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": header], for: url)
+            cookies.forEach { HTTPCookieStorage.shared.setCookie($0) }
+        }
+        let visible = evaluate("document.cookie", in: webView) as? String ?? "no answer"
+        XCTAssertTrue(visible.contains("cylNative=1"), visible)
+        XCTAssertFalse(visible.contains("cylHidden"), visible)
+    }
+
     /// [EN] A cookie set without a path in a page of a subdirectory gets that directory as its path, as in a browser
     ///      (with "/" the app would hold a second cookie of the same name after the next copy of the stores).
     /// [CN] 在子目录页面中未指定 path 设置的 cookie，其 path 为该目录，与浏览器一致

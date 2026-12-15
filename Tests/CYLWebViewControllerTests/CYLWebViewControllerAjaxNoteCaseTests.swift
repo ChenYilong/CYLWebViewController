@@ -227,7 +227,7 @@ final class CYLWebViewControllerAjaxNoteCaseTests: XCTestCase {
           return window.cylLog.join(',');
         })()
         """, in: webView) as? String
-        let expected = "readystatechange4,load4,loadend4,returned:echo:POST:bodyData"
+        let expected = "readystatechange1,readystatechange4,load4,loadend4,returned:echo:POST:bodyData"
         XCTAssertEqual(during, expected)
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
         XCTAssertEqual(evaluate("window.cylLog.join(',')", in: webView) as? String, expected)

@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 /**
  [EN] The one URLSession of the Ajax hook and the object that hands its callbacks to the protocol object of
@@ -19,11 +20,24 @@ final class CYLJSBridgeAjaxSessionRouter: NSObject, URLSessionDataDelegate {
 
     private let lock = NSLock()
     private var targets: [Int: CYLJSBridgeWeakProxy] = [:]
-    private lazy var session: URLSession = {
+    private var storedSession: URLSession?
+    private var needsNewSession = false
+
+    private var session: URLSession {
         // [EN] The delegate queue is serial (nil): the callbacks of one task keep their order.
         // [CN] delegate 队列是串行的（nil）：同一任务的回调保持顺序。
-        return URLSession(configuration: CYLJSBridgeAjaxSessionRouter.makeConfiguration(), delegate: self, delegateQueue: nil)
-    }()
+        if let storedSession { return storedSession }
+        let created = URLSession(configuration: CYLJSBridgeAjaxSessionRouter.makeConfiguration(), delegate: self, delegateQueue: nil)
+        storedSession = created
+        return created
+    }
+
+    /// [EN] The local proxy started or changed port: the next request, when no task is in flight (task identifiers are
+    ///      only unique within one session), uses a session that goes through it. [CN] 本地代理启动或端口变化：
+    ///      下一个请求（在没有进行中的任务时；任务标识只在一个 session 内唯一）使用经过代理的新 session。
+    func proxyDidChange() {
+        lock.lock(); needsNewSession = true; lock.unlock()
+    }
 
     // [EN] The configuration of the shared session: the connection limit, then the app's
     //      `CYLJSBridgeConfig.sessionConfigurationHandler` (for example to install Cronet).
@@ -32,11 +46,24 @@ final class CYLJSBridgeAjaxSessionRouter: NSObject, URLSessionDataDelegate {
     static func makeConfiguration() -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.default
         configuration.httpMaximumConnectionsPerHost = max(1, CYLJSBridgeConfig.maximumConnectionsPerHost)
+        // [EN] iOS 17: with `CYLWebHostMapping` active the bridge's own requests use the same local proxy as the page,
+        //      so HTTPDNS covers them too (no Cronet needed). [CN] iOS 17：`CYLWebHostMapping` 生效时，桥接自己发送的请求
+        //      与页面使用同一个本地代理，HTTPDNS 同样覆盖它们（无需 Cronet）。
+        if let port = CYLWebHostMapping.activeProxyPort, let nwPort = NWEndpoint.Port(rawValue: port) {
+            configuration.proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: nwPort))]
+        }
         CYLJSBridgeConfig.sessionConfigurationHandler?(configuration)
         return configuration
     }
 
     func dataTask(with request: URLRequest, for target: CYLJSBridgeAjaxSessionTarget) -> URLSessionDataTask {
+        lock.lock()
+        if needsNewSession && targets.isEmpty {
+            needsNewSession = false
+            storedSession?.finishTasksAndInvalidate()
+            storedSession = nil
+        }
+        lock.unlock()
         let task = session.dataTask(with: request)
         lock.lock()
         targets[task.taskIdentifier] = CYLJSBridgeWeakProxy(target: target)

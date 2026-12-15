@@ -2,11 +2,17 @@ import WebKit
 import XCTest
 @testable import CYLWebViewController
 
-private final class CYLForwardingAjaxManager: NSObject, CYLJSBridgeAjaxDelegateManager, URLSessionDataDelegate {
+final class CYLForwardingAjaxManager: NSObject, CYLJSBridgeAjaxDelegateManager, URLSessionDataDelegate {
     private var session: URLSession?
     private var callbacks: [Int: NSObject & CYLJSBridgeAjaxDelegate] = [:]
     private let lock = NSLock()
     private(set) var hosts: [String] = []
+    private(set) var urls: [String] = []
+
+    func sawPath(_ path: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return urls.contains { $0.contains(path) }
+    }
 
     override init() {
         super.init()
@@ -24,6 +30,7 @@ private final class CYLForwardingAjaxManager: NSObject, CYLJSBridgeAjaxDelegateM
         let task = (session ?? URLSession.shared).dataTask(with: request)
         lock.lock()
         hosts.append(request.url?.host ?? "")
+        urls.append(request.url?.absoluteString ?? "")
         callbacks[task.taskIdentifier] = callbackDelegate
         lock.unlock()
         return task
@@ -387,9 +394,8 @@ final class CYLWebViewControllerSecondPassTests: XCTestCase {
 
     // MARK: - Reporting
 
-    /// [EN] The hook reports a body over the threshold, a body dropped by the limit, the request that then arrives
-    ///      without it, a failed request and a switch made by a page.
-    /// [CN] hook 上报：超过阈值的 body、因上限被丢弃的 body、随后到达时已没有 body 的请求、失败的请求、页面所做的开关。
+    /// [EN] The hook reports a failed request and a switch made by a page.
+    /// [CN] hook 上报：失败的请求、页面所做的开关。
     func testTheHookReportsItsEvents() {
         recordEvents()
         let (webView, _, waiter) = makeShownWebView(hook: true)
@@ -400,6 +406,37 @@ final class CYLWebViewControllerSecondPassTests: XCTestCase {
         var x = new XMLHttpRequest(); x.open('POST', 'http://127.0.0.1:\(closedPort())/echo', true);
         x.onloadend = function () { window.cylText = 'status:' + x.status; }; x.send('a=1')
         """, in: webView), "status:0")
+        XCTAssertEqual(recorded(.requestFailed).count, 1)
+        XCTAssertNotNil(recorded(.requestFailed).first?["error"])
+
+        evaluate("window.CYLJSBridgeConfig.enableAjaxHook(0); 1", in: webView)
+        wait(10) { !self.recorded(.pageSwitchedHook).isEmpty }
+        XCTAssertEqual(recorded(.pageSwitchedHook).count, 1)
+        XCTAssertEqual(recorded(.pageSwitchedHook).first?["enabled"] as? Bool, false)
+    }
+
+    /// [EN] A page on the black list is not hooked while the app's switch stays on; the next page off the list is
+    ///      hooked again. The list can change at run time (for example from a server).
+    /// [CN] 黑名单中的页面不被 hook，而 App 的开关保持开启；下一个不在名单中的页面重新被 hook。名单可在运行期变更（例如来自服务端）。
+    func testAPageOnTheBlackListIsNotHooked() {
+        let (webView, engine, waiter) = makeShownWebView(hook: true)
+        load("/page", in: webView, waiter)
+        XCTAssertTrue(engine.config.isAjaxHookActive)
+        CYLJSBridgeConfig.ajaxHookExcludedPageRules = ["http://localhost:\(server.port)"]
+        load(otherSite + "/page", in: webView, waiter)
+        XCTAssertFalse(engine.config.isAjaxHookActive)
+        XCTAssertTrue(engine.config.enableAjaxHook)
+        XCTAssertEqual(evaluate("window.CYLJSBridgeConfig.ajaxHook", in: webView) as? Bool, false)
+        let spy = CYLForwardingAjaxManager()
+        CYLJSBridgeConfig.ajaxDelegateManager = spy
+        defer { CYLJSBridgeConfig.ajaxDelegateManager = nil; spy.invalidate() }
+        XCTAssertEqual(post("a=listed", to: "/echo", in: webView), "200:echo:POST:a=listed")
+        XCTAssertFalse(spy.sawPath("/echo"), "a page on the black list is still intercepted")
+        load("/landing", in: webView, waiter)
+        XCTAssertTrue(engine.config.isAjaxHookActive)
+        XCTAssertEqual(evaluate("window.CYLJSBridgeConfig.ajaxHook", in: webView) as? Bool, true)
+        XCTAssertEqual(post("a=unlisted", to: "/echo", in: webView), "200:echo:POST:a=unlisted")
+        XCTAssertTrue(spy.sawPath("/echo"))
     }
 
     /// [EN] A port that was just in use and is closed now. [CN] 刚刚使用过、现已关闭的端口。
