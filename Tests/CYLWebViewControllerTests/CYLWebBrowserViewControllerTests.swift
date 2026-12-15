@@ -187,6 +187,28 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         }
     }
 
+    func testOnlyASecondLevelPageOrDeeperShowsBack() {
+        for style in [CYLWebNavigationStyle.tabBar, .searchBar] {
+            let first = CYLWebBrowserViewController(navigationStyle: style)
+            let rootStack = UINavigationController(rootViewController: first)
+            first.loadViewIfNeeded()
+            first.viewWillAppear(false)
+            XCTAssertTrue(first.isFirstLevel)
+            XCTAssertNil(rootStack.navigationBar.backItem, "level 1 has no back")
+            XCTAssertNil(first.navigationItem.standardAppearance?.backIndicatorImage, "no cross at level 1")
+
+            let second = CYLWebBrowserViewController(navigationStyle: style)
+            rootStack.pushViewController(second, animated: false)
+            second.loadViewIfNeeded()
+            second.viewWillAppear(false)
+            XCTAssertFalse(second.isFirstLevel)
+            XCTAssertNotNil(rootStack.navigationBar.backItem, "level 2 has back")
+            XCTAssertEqual(second.navigationItem.standardAppearance?.backIndicatorImage == UIImage(systemName: "xmark"),
+                           style == .searchBar)
+        }
+        XCTAssertTrue(CYLWebBrowserViewController().isFirstLevel, "no navigation stack: level 1")
+    }
+
     func testTheAddressFieldDoesNotRewriteWhatIsTyped() {
         let browser = CYLWebBrowserViewController()
         browser.loadViewIfNeeded()

@@ -10,3 +10,5 @@ prompt is in [docs/Lifecycle.md](../Lifecycle.md), task of 2026-12-14). Read thi
    apart from the CYLTabBar of other projects.
 5. **On the horizontal centre line of the other items** (owner, 2026-12-14): the plus button is not raised above the bar;
    its centre is level with the other items' icons.
+
+6. (Owner, 2026-12-15) A first-level page (root of its navigation stack) shows no back button; only level 2 and deeper show back. This narrows the ✕ of rule 1/#11 to level 2 and deeper.
