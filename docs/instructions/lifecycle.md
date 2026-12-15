@@ -55,3 +55,5 @@ its JavaScript, or the dependencies of the core on CYLSearch, CYLTableViewPlaceH
 14. **No engine: the static image of today, animated frame by frame** so that the motion matches the Rive one.
 15. **Ownership**: icon resources, engine choice and the frame animation belong to CYLSearch (rule 3 applies: not drawn
     in this project). This project passes the progress value and the app's choice through.
+
+Amendment to rule 6 (owner, 2026-12-15): the core may also depend on our own network library CYLCURLNetworking (pinned by commit until it tags a version): product `CYLLocalProxy` (HTTPDNS for web pages, `CYLWebHostMapping`, no Cronet binary) and, for the requests the JavaScript bridge takes over, product `CYLCronet` (opt-in). See docs/TabBar-Navigation.md, "TODO (2026-12-15): our own network library".

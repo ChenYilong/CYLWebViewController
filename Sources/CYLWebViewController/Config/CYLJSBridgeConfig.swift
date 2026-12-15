@@ -380,17 +380,26 @@ public class CYLJSBridgeConfig: NSObject {
     /**
      [EN] Called once with the configuration of the shared `URLSession` that sends the intercepted requests, before
      [EN] that session is made (at the first intercepted request, after `maximumConnectionsPerHost` is set). The app
-     [EN] puts its own network stack under the built-in path here, for example Cronet:
-     [EN] `CYLJSBridgeConfig.sessionConfigurationHandler = ^(NSURLSessionConfiguration *c) { [Cronet installIntoSessionConfiguration:c]; };`
+     [EN] adjusts it here (protocol classes, timeouts). Cronet cannot be installed into a session configuration any more
+     [EN] (CYLCURLNetworking removed `install(into:)`); for HTTPDNS of web pages use `CYLWebHostMapping`.
      [EN] Unlike `ajaxDelegateManager`, the requests stay on the built-in path, so its redirect handling (issue #66),
      [EN] cookie sync and connection limit still apply. Set it before the first intercepted request; a later change is
      [EN] not read. Not used for requests handed to `ajaxDelegateManager`. Default nil.
      [CN] 以发送被拦截请求的共享 `URLSession` 的配置调用一次，时机在该 session 创建之前（拦截第一个请求时，设置
-     [CN] `maximumConnectionsPerHost` 之后）。App 在这里把自己的网络栈放到内置路径之下，例如 Cronet（写法见上）。
+     [CN] `maximumConnectionsPerHost` 之后）。App 在这里调整它（协议类、超时）。Cronet 已不能装入 session 配置
+     [CN]（CYLCURLNetworking 删除了 `install(into:)`）；网页的 HTTPDNS 请用 `CYLWebHostMapping`。
      [CN] 与 `ajaxDelegateManager` 不同，请求仍走内置路径，其重定向处理（issue #66）、Cookie 同步与连接数上限仍然生效。
      [CN] 需在拦截第一个请求之前设置，之后的修改不会被读取。交给 `ajaxDelegateManager` 的请求不使用它。默认 nil。
      */
     @objc public static var sessionConfigurationHandler: ((URLSessionConfiguration) -> Void)?
+
+    /**
+     [EN] The network stack that sends the intercepted requests instead of the built-in `URLSession` (for example Cronet,
+          `CYLJSBridgeCronet.install()`). Checked after `ajaxDelegateManager`. Default nil: the built-in path.
+     [CN] 代替内置 `URLSession` 发送被拦截请求的网络栈（例如 Cronet，`CYLJSBridgeCronet.install()`）。在
+          `ajaxDelegateManager` 之后检查。默认 nil：内置路径。
+     */
+    public static var ajaxTransport: CYLJSBridgeAjaxTransport?
 
     static func reportAjaxHookEvent(_ event: CYLJSBridgeAjaxHookEvent, info: [String: Any]) {
         ajaxHookEventHandler?(event, info)

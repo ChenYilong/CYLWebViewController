@@ -43,7 +43,7 @@ private let cylJSBridgeOpenUrlRequestIdPairRegex = "^.*(#%5E%5E%5E%5E\\d+%5E%5E%
 // [CN] 下面的 URLSession delegate 方法通过弱代理按 `@objc(URLSession:…)` selector 查找；类没有声明
 //      `URLSessionDataDelegate`，因为该协议是 `Sendable`，而 `URLProtocol` 不是。
 public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
-    private var customTask: URLSessionDataTask?
+    private var customTask: CYLJSBridgeAjaxTask?
     private var requestId: String?
     // [EN] Set once a redirect was reported to the client: every later callback of the cancelled task is dropped.
     //      Read and written only on the session's serial delegate queue.
@@ -239,6 +239,8 @@ public class CYLJSBridgeAjaxURLProtocol: URLProtocol, CYLJSBridgeAjaxDelegate {
             // [EN] The request itself is handed to the external network library.
             // [CN] 实际请求代理外部网络库处理
             customTask = manager.dataTask(with: mutableReqeust as URLRequest, callbackDelegate: self)
+        } else if let transport = CYLJSBridgeConfig.ajaxTransport {
+            customTask = transport.task(with: mutableReqeust as URLRequest, callbackDelegate: self)
         } else {
             // [EN] One shared session for every intercepted request, so its limit of connections per host holds for
             //      all of them (before: one session per request, and forty requests of a page opened forty

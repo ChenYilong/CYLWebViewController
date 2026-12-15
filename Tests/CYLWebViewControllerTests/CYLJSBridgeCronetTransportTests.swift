@@ -1,0 +1,58 @@
+import XCTest
+import CYLWebViewController
+@testable import CYLWebViewControllerCronet
+
+/// [EN] The bridge's requests go through Cronet with the HTTPDNS mapping. Needs `python3 -m http.server 8099 --bind 127.0.0.1`;
+///      skipped when none listens. [CN] 需要本机 8099 端口服务，没有则跳过。
+final class CYLJSBridgeCronetTransportTests: XCTestCase {
+    private final class Recorder: NSObject, CYLJSBridgeAjaxDelegate {
+        var status: Int?
+        var body = Data()
+        var error: Error?
+        let done = XCTestExpectation(description: "done")
+        func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didReceive response: URLResponse?) { status = (response as? HTTPURLResponse)?.statusCode }
+        func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didReceive data: Data) { body.append(data) }
+        func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didCompleteWithError error: Error?) { self.error = error; done.fulfill() }
+    }
+
+    private func run(_ url: String, post: String? = nil) -> Recorder {
+        let recorder = Recorder()
+        var request = URLRequest(url: URL(string: url)!)
+        if let post { request.httpMethod = "POST"; request.httpBody = Data(post.utf8) }
+        let task = CYLJSBridgeCronetTransport.shared.task(with: request, callbackDelegate: recorder)
+        task.resume()
+        wait(for: [recorder.done], timeout: 30)
+        return recorder
+    }
+
+    func testInstallSetsTheTransportAndUninstallRestoresTheBuiltInPath() {
+        CYLJSBridgeCronet.install()
+        XCTAssertNotNil(CYLJSBridgeConfig.ajaxTransport)
+        CYLJSBridgeCronet.uninstall()
+        XCTAssertNil(CYLJSBridgeConfig.ajaxTransport)
+    }
+
+    func testARequestUsesTheMappingAndAWrongIPFails() throws {
+        guard (try? Data(contentsOf: URL(string: "http://127.0.0.1:8099/")!)) != nil else { throw XCTSkip("start: python3 -m http.server 8099 --bind 127.0.0.1") }
+        CYLJSBridgeCronet.install(hostMappings: ["cyl-mapped.invalid": "127.0.0.1"])
+        defer { CYLJSBridgeCronet.uninstall() }
+        let good = run("http://cyl-mapped.invalid:8099/")
+        XCTAssertNil(good.error)
+        XCTAssertEqual(good.status, 200)
+        XCTAssertFalse(good.body.isEmpty)
+
+        CYLJSBridgeCronet.setHostMappings(["cyl-mapped.invalid": "::1"])
+        let bad = run("http://cyl-mapped.invalid:8099/")
+        XCTAssertNotNil(bad.error, "an address where nothing listens (::1; the server is on 127.0.0.1) fails, which proves the mapping is used")
+
+        CYLJSBridgeCronet.install(hostMappings: ["cyl-mapped.invalid": "127.0.0.1"])
+        let again = run("http://cyl-mapped.invalid:8099/")
+        XCTAssertNil(again.error, "back to the serving address works again")
+        XCTAssertEqual(again.status, 200)
+        // [EN] A POST on the rebuilt engine (the local Python server answers 501 to POST: any answer shows it was sent).
+        // [CN] 重建后的引擎上发 POST（本机 Python 服务对 POST 回 501：有应答即说明已发出）。
+        let posted = run("http://cyl-mapped.invalid:8099/", post: "a=1")
+        XCTAssertNil(posted.error)
+        XCTAssertNotNil(posted.status)
+    }
+}

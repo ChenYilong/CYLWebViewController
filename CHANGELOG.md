@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** iOS: our own network library CYLCURLNetworking (pinned by commit 2358b7b), opt-in. `CYLWebHostMapping.setHostMappings` gives web pages HTTPDNS through `CYLLocalProxy` (iOS 17+). `CYLJSBridgeConfig.ajaxTransport` plus the optional product `CYLWebViewControllerCronet` (`CYLJSBridgeCronet.install(hostMappings:)`) send the requests the JavaScript bridge takes over through Cronet with the same mapping; Cronet follows redirects itself and returns the whole response. A first-level browser shows no back button; level 2 and deeper do (`isFirstLevel`).
+- **[CN]** iOS：集成自家网络库 CYLCURLNetworking（按提交 2358b7b 固定），需主动开启。`CYLWebHostMapping.setHostMappings` 经 `CYLLocalProxy` 为网页提供 HTTPDNS（iOS 17+）。`CYLJSBridgeConfig.ajaxTransport` 与可选产品 `CYLWebViewControllerCronet`（`CYLJSBridgeCronet.install(hostMappings:)`）让 JavaScript 桥所接管的请求经 Cronet 以同一映射发出；Cronet 自行跟随重定向并整体返回响应。一级浏览器不显示返回按钮，二级及以上显示（`isFirstLevel`）。
 - **[EN]** iOS: a failed load shows CYLSearch's error page over the page, and its Retry button reloads (`addressBar.loadRetryHandler`); each page's refresh handler is removed when the page deallocates, through CYLSearch's `CYLSearchPageLifecycle` (CYLDeallocBlockExecutor). CYLSearch is pinned by its master commit `0f06d696` until it tags 0.1.6.
 - **[CN]** iOS：加载失败时在页面上显示 CYLSearch 的错误页，其“重试”按钮重新加载（`addressBar.loadRetryHandler`）；页面释放时经 CYLSearch 的 `CYLSearchPageLifecycle`（CYLDeallocBlockExecutor）移除其刷新回调。CYLSearch 在发布 0.1.6 前按 master 提交 `0f06d696` 固定。
 - **[EN]** iOS fix: `CYLWebBrowserViewController` no longer takes the navigation delegate slot of the web views it opens: an app's own delegate set in `makeWebView` hears failures again. `CYLWebView.navigationFailureHandler` reports every navigation failure before the app's delegate.
