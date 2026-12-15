@@ -250,6 +250,16 @@ CYLWebHostMapping.setHostMappings(["api.example.com": "203.0.113.10"]) { active 
 CYLJSBridgeCronet.install(hostMappings: ["api.example.com": "203.0.113.10"])
 ```
 
+### 离线包 / Offline packages（iOS 17+）
+
+[CN] 本地代理对 https 走 CONNECT 隧道，无法用本地文件应答；WebKit 也不允许不用私有 API 给 http/https 注册 `WKURLSchemeHandler`。因此离线包使用**自己的 scheme**：`cyl-offline://host/path` 从目录 `directory/host/path` 取文件（或由 `resolver` 提供），包里没有的内容默认改走 `https://host/path`。后果：页面的 origin 是 `cyl-offline://host`，不是 https（cookie、CORS、localStorage 与 https 页面分开）；页面应使用该 scheme 或相对 URL。
+[EN] The local proxy tunnels https through CONNECT and cannot answer it from files, and WebKit refuses a `WKURLSchemeHandler` for http/https without a private API. So an offline package has **its own scheme**: `cyl-offline://host/path` is read from `directory/host/path` (or from `resolver`); what the package lacks is loaded from `https://host/path` by default. Consequence: the page's origin is `cyl-offline://host`, not https (cookies, CORS and localStorage are separate from the https page); pages should use that scheme or relative URLs.
+
+```swift
+CYLOfflinePackage.registered = [CYLOfflinePackage(scheme: "cyl-offline", directory: packageFolder)]
+// [EN] Every web view the library makes (browser, pool, preloader) registers it [CN] 本库创建的每个 WebView（浏览器、复用池、预加载）都会注册
+```
+
 [CN] Ajax hook 由原生代码发送请求，遵循浏览器的源规则（`withCredentials`、CORS、预检，见 [docs/AjaxHook.md](docs/AjaxHook.md)），但仍只能用于 App 完全信任的页面；限制见 [FAQ](docs/FAQ.md)。本包可以使用 WebKit 私有 API，每一处都有默认关闭的开关（`enableAjaxHook`、`WKWebView.cylAllowsPrivateWebKitAPI`，见 FAQ 的审核一节）。  
 [EN] With the Ajax hook native code sends the request and follows the browser's origin rules (`withCredentials`, CORS, preflight; see [docs/AjaxHook.md](docs/AjaxHook.md)); still use it only for pages the app fully trusts; limits in the [FAQ](docs/FAQ.md). The package can use private WebKit API; each use has a switch that is off by default (`enableAjaxHook`, `WKWebView.cylAllowsPrivateWebKitAPI`; see the App Store section of the FAQ).
 
