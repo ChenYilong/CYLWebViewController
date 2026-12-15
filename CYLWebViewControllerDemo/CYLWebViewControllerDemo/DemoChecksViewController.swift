@@ -32,6 +32,8 @@ final class DemoChecksViewController: UIViewController, CYLMenuDataSource {
     private let web: WebViewController
     let tagList = CYLTagListView()
     private var groups: [(title: String, cases: [CheckCase])] = []
+    /// [EN] Rows shown before the tail control: `foldRows` of the JSON, CVCM's tail control folds the rest. [CN] 尾部控件之前显示的行数：JSON 的 `foldRows`，其余由 CVCM 的尾部控件折叠。
+    private var foldRows = 3
     private var results: [String: CheckResult] = [:]
     private var timer: Timer?
 
@@ -39,6 +41,7 @@ final class DemoChecksViewController: UIViewController, CYLMenuDataSource {
         web = WebViewController(url: url)
         super.init(nibName: nil, bundle: nil)
         groups = Self.readGroups()
+        foldRows = DemoChecks.checksJSON().flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }.flatMap { $0["foldRows"] as? Int } ?? 3
     }
 
     @available(*, unavailable)
@@ -74,7 +77,9 @@ final class DemoChecksViewController: UIViewController, CYLMenuDataSource {
         var style = tagList.style
         style.backgroundStyle = .liquidGlass
         tagList.style = style
-        tagList.defaultVisibleRows = 0
+        // [EN] The tail control among the tags folds each group to `foldRows` rows (as the catalog list does). [CN] 标签末尾的尾部控件把每组折叠到 `foldRows` 行（与目录列表一致）。
+        tagList.foldControl = CYLMenuFoldControl(position: .tail, content: .icon)
+        tagList.defaultVisibleRows = foldRows
         tagList.longPressAction = CYLTagLongPressActions.callout
         tagList.menuDataSource = self
         tagList.translatesAutoresizingMaskIntoConstraints = false

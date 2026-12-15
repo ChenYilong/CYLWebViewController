@@ -1,7 +1,8 @@
 {
   "version": 1,
+  "foldRows": 3,
   "title": "iOS 17 checks: body, redirect, cookie, events",
-  "notes": "Run in file order by Example-Shared/web/checks.html. A case is steps (run in order, a request, beacon or readDocumentCookie saves its result under `as`, default `r`; any step may name `as`) and expect (every entry must hold). A path starts with a saved name or with the id of an earlier case (B1.r.url). Steps: request {via xhr|fetch, method, url, origin page|other, body, async, credentials, as}; beacon {url, body, as}; submitForm {action, fields, submit {name,value}}; readDocumentCookie {as}; setDocumentCookie {value}; sleep {ms}. Body: {type text|repeat|formData|none}. Ops: equals, notEquals, contains, notContains, matches. The ids A1..D3 are the ids of docs/iOS17-Device-Checks.md; change an id only together with that file.",
+  "notes": "Run in file order by Example-Shared/web/checks.html. A case is steps (run in order, a request, beacon or readDocumentCookie saves its result under `as`, default `r`; any step may name `as`) and expect (every entry must hold). A path starts with a saved name or with the id of an earlier case (B1.r.url). Steps: request {via xhr|fetch, method, url, origin page|other, body, async, credentials, as}; beacon {url, body, as}; submitForm {action, fields, submit {name,value}}; readDocumentCookie {as}; setDocumentCookie {value}; sleep {ms}. Body: {type text|repeat|formData|none}. Ops: equals, notEquals, contains, notContains, matches. `foldRows`: rows shown per group before the tail control (as in cyl_webview_catalog.json); a failed case in a folded row shows in the summary. The ids A1..D3 are the ids of docs/iOS17-Device-Checks.md; change an id only together with that file.",
   "groups": [
     {
       "id": "A",
