@@ -619,6 +619,11 @@ Open points recorded before the tasks started (kept for history):
 - `+load`-time swizzling and `NSProxy` subclasses have no Swift form; CYLTabBarController keeps such pieces in a small
   Objective-C target with the reason written down.
 
+## Task 29: CYLCURLNetworking on the non-iOS platforms (2026-12-15) / 任务 29：非 iOS 平台接入 CYLCURLNetworking
+
+Prompt, design and limits: [HTTPDNS-Android.md](HTTPDNS-Android.md). Rubric (100; never stop below 60): Android `CYLWebViewHttpDns` opt-in, pinned by commit, default unchanged 40; Flutter and React Native Android hosts build with the dependency 20; HarmonyOS and Mini Program stated plainly 10; unit tests 15; docs 15.
+Score so far: see the document's TODO. / 评分与待办见该文档。
+
 ## Task 28: HTTPDNS and network-library research (2026-12-14) / 任务 28：HTTPDNS 与网络库调研
 
 Result, prompt and rubric: [HTTPDNS-Network-Research.md](HTTPDNS-Network-Research.md). Score 82/100, **TODO open**: Chromium's

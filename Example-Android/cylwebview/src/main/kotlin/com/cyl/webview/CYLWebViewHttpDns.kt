@@ -1,0 +1,74 @@
+package com.cyl.webview
+
+import com.chenyilong.cyllocalproxy.CYLLocalProxy
+import com.chenyilong.cyllocalproxy.CYLLocalProxyWebView
+
+/**
+ * [EN] Opt-in HTTPDNS / IP direct connection for every WebView of the process (CYLCURLNetworking's `CYLLocalProxy`). A local proxy on
+ *      127.0.0.1 relays `CONNECT host:443` to the mapped IP, so the WebView's own TLS keeps the host name for SNI and the certificate
+ *      check. Default behaviour is unchanged: nothing starts until [enable] is called. The app supplies the HTTPDNS answers (this does not query
+ *      HTTPDNS) as IP literals; a host without a mapping, or whose IPs all fail, uses the system DNS. Main thread only.
+ *      Needs `INTERNET` and `ACCESS_NETWORK_STATE`. See docs/HTTPDNS-Android.md.
+ * [CN] 可选启用的 HTTPDNS / IP 直连，作用于本进程所有 WebView（CYLCURLNetworking 的 `CYLLocalProxy`）。127.0.0.1 上的本地代理把
+ *      `CONNECT host:443` 转发到映射的 IP，WebView 自己的 TLS 仍以域名做 SNI 与证书校验。默认行为不变：调用 [enable] 前什么都不启动。
+ *      HTTPDNS 的结果由 App 以 IP 字面量传入（本类不查询 HTTPDNS）；没有映射的域名，或其 IP 全部失败时，使用系统 DNS。仅限主线程。
+ *      需要 `INTERNET` 与 `ACCESS_NETWORK_STATE` 权限。见 docs/HTTPDNS-Android.md。
+ */
+object CYLWebViewHttpDns {
+
+    private var proxy: CYLLocalProxy? = null
+
+    /** [EN] For tests: the proxy's WebView hooks. [CN] 测试用：代理的 WebView 挂接。 */
+    internal var applyToWebViews: (CYLLocalProxy) -> Boolean = { CYLLocalProxyWebView.apply(it) }
+    internal var clearFromWebViews: () -> Unit = { CYLLocalProxyWebView.clear() }
+
+    /**
+     * [EN] True while WebViews of this process go through the proxy. [CN] WebView 的流量正经由代理时为 true。
+     */
+    val isEnabled: Boolean
+        get() = proxy?.isRunning == true
+
+    /**
+     * [EN] Starts the proxy and routes every WebView through it. Returns false (and starts nothing) when this WebView has no proxy
+     *      override; the app then keeps its current approach. [hostMappings]: host name to IP literal; [resolver]: optional lookup
+     *      in the HTTPDNS SDK's cache, run on a proxy thread. Calling it again only replaces the mappings.
+     * [CN] 启动代理并让所有 WebView 经它转发。当前 WebView 不支持代理覆盖时返回 false 且不启动任何东西，App 保持原有方式。
+     *      [hostMappings]：域名到 IP 字面量；[resolver]：可选，查询 HTTPDNS SDK 缓存，在代理线程运行。再次调用只替换映射。
+     */
+    fun enable(hostMappings: Map<String, String> = emptyMap(), resolver: ((String) -> List<String>?)? = null): Boolean {
+        proxy?.let {
+            if (it.isRunning) {
+                it.setHostMappings(hostMappings)
+                if (resolver != null) it.resolver = resolver
+                return true
+            }
+        }
+        val created = CYLLocalProxy()
+        created.setHostMappings(hostMappings)
+        if (resolver != null) created.resolver = resolver
+        created.start()
+        if (!applyToWebViews(created)) {
+            created.stop()
+            return false
+        }
+        proxy = created
+        return true
+    }
+
+    /**
+     * [EN] Replaces the host to IP mappings when the HTTPDNS answers change; no effect while disabled. [CN] HTTPDNS 结果变化时替换映射；未启用时无效。
+     */
+    fun setHostMappings(hostMappings: Map<String, String>) {
+        proxy?.takeIf { it.isRunning }?.setHostMappings(hostMappings)
+    }
+
+    /**
+     * [EN] Removes the proxy override and stops the proxy. [CN] 移除代理覆盖并停止代理。
+     */
+    fun disable() {
+        val running = proxy ?: return
+        clearFromWebViews()
+        running.stop()
+        proxy = null
+    }
+}

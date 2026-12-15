@@ -294,6 +294,9 @@ let webView = CYLWebViewPreloader.shared.takePrerenderedWebView(for: pageURL, ho
 [CN] 替换 NSURLProtocol 方案（WKURLSchemeHandler、iOS 17 代理 API、HTTPDNS、Chromium 网络库）的调研见 [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md)。  
 [EN] Research on replacing the NSURLProtocol road (WKURLSchemeHandler, iOS 17 proxy API, HTTPDNS, Chromium as network library): [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md).
 
+[CN] 可选启用的 Android WebView HTTPDNS（CYLCURLNetworking 的 CYLLocalProxy）见 [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md)。  
+[EN] Opt-in HTTPDNS for Android WebView pages (CYLCURLNetworking's CYLLocalProxy): [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md).
+
 [CN] Objective-C 工程仍可使用：`@import CYLWebViewController;`，类名与 selector 保持不变（`CYLJSBridgeEngine`、`bridgeForWebView:` …）。旧头文件中的 selector 已与生成的 `CYLWebViewController-Swift.h` 逐一比对；例外见 `docs/CYLWebViewController-Port.md`。本仓库没有编译 Objective-C 调用方。  
 [EN] Objective-C projects can still use it: `@import CYLWebViewController;`; class names and selectors are unchanged (`CYLJSBridgeEngine`, `bridgeForWebView:` …). The selectors of the old headers were compared with the generated `CYLWebViewController-Swift.h`; the exceptions are listed in `docs/CYLWebViewController-Port.md`. No Objective-C caller is compiled in this repository.
 
