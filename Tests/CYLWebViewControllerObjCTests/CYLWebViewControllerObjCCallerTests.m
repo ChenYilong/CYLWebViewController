@@ -51,7 +51,6 @@
 }
 
 - (void)testObjectiveCCallerUsesTheOldNames {
-    XCTAssertEqual(CYLJSBridgeEngine.ajaxHookMode, CYLJSBridgeAjaxHookModeProtocolHook);
     XCTAssertFalse(CYLWebViewCookieManager.removesCookiesMissingInWebView);
     [CYLWebView cyl_configCustomUAWithType:CYLWebViewConfigUATypeAppend UAString:@"CYLObjCTest/1.0"];
 

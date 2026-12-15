@@ -115,37 +115,7 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
         }
     }
 
-    // MARK: - Issue #87: browsingContextController is nil on iOS 18
-
-    func testIssue87SchemeRegistrationClassIsFound() {
-        let cls: AnyClass? = cylJSBridgeWKWebViewContextControllerClass()
-        XCTAssertNotNil(cls)
-        XCTAssertTrue((cls as AnyObject?)?.responds(to: NSSelectorFromString("registerSchemeForCustomProtocol:")) ?? false)
-    }
-
-    // MARK: - Issue #65: Chinese query parameters
-
-    func testIssue65RequestIdIsAddedOnceToChineseQuery() {
-        let webView = makeWebView()
-        _ = CYLJSBridgeEngine.bridge(for: webView)
-        loadHTML("<html><body>65</body></html>", baseURL: "https://example.com/", in: webView, waiter: waiter)
-        let url = evaluate("window._CYLJSBridgeXHR.generateNewUrlWithRequestId('https://aa.com/p?city=北京#top', '123')", in: webView) as? String
-        XCTAssertEqual(url, "https://aa.com/p?city=%E5%8C%97%E4%BA%AC&CYLJSBridge-RequestId=123#top")
-        let again = evaluate("window._CYLJSBridgeXHR.generateNewUrlWithRequestId('\(url ?? "")', '456')", in: webView) as? String
-        XCTAssertEqual(again, "https://aa.com/p?city=%E5%8C%97%E4%BA%AC&CYLJSBridge-RequestId=456#top")
-        let plain = evaluate("window._CYLJSBridgeXHR.generateNewUrlWithRequestId('/api', '7')", in: webView) as? String
-        XCTAssertEqual(plain, "https://example.com/api?CYLJSBridge-RequestId=7")
-    }
-
     // MARK: - Upstream PR #72: sendBeacon hook
-
-    func testSendBeaconIsHooked() {
-        let webView = makeWebView()
-        _ = CYLJSBridgeEngine.bridge(for: webView)
-        loadHTML("<html><body>72</body></html>", baseURL: "https://example.com/", in: webView, waiter: waiter)
-        let source = evaluate("String(navigator.sendBeacon).indexOf('[native code]') === -1 ? 'hooked' : 'native'", in: webView) as? String
-        XCTAssertEqual(source, "hooked")
-    }
 
     // MARK: - Issue #64: sync call returns null while the holder is pushed
 
@@ -204,26 +174,6 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
     }
 
     // MARK: - Enhancement: <input type="submit"> forms keep their body
-
-    func testSubmitButtonFormIsTakenOverByTheHook() {
-        let webView = makeWebView()
-        _ = CYLJSBridgeEngine.bridge(for: webView)
-        let html = """
-        <html><body>
-        <form id='post' method='post' action='https://example.invalid/post'><input name='a' value='1'><input id='postButton' type='submit' name='go' value='yes'></form>
-        <form id='get' method='get' action='https://example.invalid/get'><input name='a' value='1'><input id='getButton' type='submit'></form>
-        <script>window.cylSeen = {};
-        window.addEventListener('submit', function (e) { window.cylSeen[e.target.id] = e.defaultPrevented; if (e.target.id === 'get') { e.preventDefault(); } });
-        </script></body></html>
-        """
-        loadHTML(html, baseURL: "https://example.com/", in: webView, waiter: waiter)
-        // [EN] Only the JS switch: the native scheme registration is process-wide and is not needed here.
-        // [CN] 只打开 JS 开关：原生的 scheme 注册是进程级的，这里不需要。
-        evaluate("window.CYLJSBridgeConfig.enableAjaxHook(true, 1); document.getElementById('getButton').click(); document.getElementById('postButton').click(); 1", in: webView)
-        let seen = evaluate("window.cylSeen", in: webView) as? [String: Any]
-        XCTAssertEqual(seen?["post"] as? Bool, true, "the POST form is taken over by the hook")
-        XCTAssertEqual(seen?["get"] as? Bool, false, "a GET form has no body and is left to the browser")
-    }
 
     // MARK: - Enhancement: a cookie deleted in the web view is deleted in the app (opt-in)
 

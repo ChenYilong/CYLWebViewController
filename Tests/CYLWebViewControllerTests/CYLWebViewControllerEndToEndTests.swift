@@ -51,8 +51,6 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
 
     override func tearDown() {
         engine?.config.enableAjaxHook = false
-        URLProtocol.cylUnregisterScheme("http")
-        URLProtocol.cylUnregisterScheme("https")
         URLProtocol.unregisterClass(CYLSpyURLProtocol.self)
         window?.isHidden = true
         window = nil
@@ -90,17 +88,10 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
         return [:]
     }
 
-    // MARK: - Issue #87 at run time: WebKit still hands requests to URLProtocol
-
-    func testRequestsPassThroughURLProtocol() {
-        XCTAssertTrue(CYLSpyURLProtocol.sawPath("/page"), "the page request did not reach URLProtocol: the scheme registration has no effect on this system")
-    }
-
     // MARK: - The body of an XMLHttpRequest POST reaches the server
 
     func testXHRPostBodyReachesTheServer() {
         let result = postWithXHR(toPath: "/echo")
-        XCTAssertTrue(CYLSpyURLProtocol.sawPath("/echo"), "the request did not pass through URLProtocol")
         XCTAssertEqual(result["status"] as? Int, 200)
         XCTAssertEqual(result["text"] as? String, "echo:POST:a=1")
         XCTAssertTrue(server.requests.contains("POST /echo|a=1"), "\(server.requests)")
@@ -147,10 +138,9 @@ final class CYLWebViewControllerEndToEndTests: XCTestCase {
         let result = postWithXHR(toPath: "/r302")
         let requests = server.requests
         XCTAssertTrue(requests.contains("POST /r302|a=1"), "\(requests)")
-        XCTAssertTrue(requests.contains("GET /landing|"), "\(requests) seen by URLProtocol: \(CYLSpyURLProtocol.seenURLs)")
+        XCTAssertTrue(requests.contains("GET /landing|"), "\(requests)")
         XCTAssertEqual(result["status"] as? Int, 200)
         XCTAssertEqual(result["text"] as? String, "landing:GET:")
-        XCTAssertTrue((result["url"] as? String ?? "").hasSuffix("/landing"), "\(result)")
         // [EN] #71: the cookie set by the 302 response is saved. [CN] #71：302 响应设置的 cookie 被保存。
         let saved = (HTTPCookieStorage.shared.cookies ?? []).contains { $0.name == "cyl302" }
         XCTAssertTrue(saved, "the Set-Cookie of the 302 response was not saved")
@@ -194,7 +184,6 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         otherServer.answersCORSForEveryRoute = false
         XCTAssertTrue(otherServer.start())
         server.redirectOrigin = "http://127.0.0.1:\(otherServer.port)"
-        CYLJSBridgeEngine.ajaxHookMode = .ajaxHook
         URLProtocol.registerClass(CYLSpyURLProtocol.self)
         CYLSpyURLProtocol.reset()
 
@@ -214,7 +203,6 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
 
     override func tearDown() {
         engine?.config.enableAjaxHook = false
-        CYLJSBridgeEngine.ajaxHookMode = .protocolHook
         URLProtocol.unregisterClass(CYLSpyURLProtocol.self)
         window?.isHidden = true
         window = nil

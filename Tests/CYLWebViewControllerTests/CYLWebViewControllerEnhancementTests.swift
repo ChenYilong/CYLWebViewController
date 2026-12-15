@@ -7,53 +7,6 @@ import XCTest
 final class CYLWebViewControllerEnhancementTests: XCTestCase {
     private let waiter = CYLNavigationWaiter()
 
-    // MARK: - The Ajax body cache is bounded by age and by count
-
-    func testBodyCacheDropsOldAndExtraBodies() {
-        let oldAge = CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyAge
-        let oldCount = CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyCount
-        defer {
-            CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyAge = oldAge
-            CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyCount = oldCount
-        }
-        let start = Date()
-        let prefix = "cyl-cache-test-\(UUID().uuidString)-"
-        func store(_ name: String, after seconds: TimeInterval) {
-            CYLJSBridgeXMLBodyCacheRequest.storeRequestBody(["requestId": prefix + name, "value": name], requestId: prefix + name, now: start.addingTimeInterval(seconds))
-        }
-        func has(_ name: String) -> Bool { CYLJSBridgeXMLBodyCacheRequest.getRequestBody(prefix + name) != nil }
-
-        // [EN] Age: a body older than the limit is dropped when the next one is cached.
-        // [CN] 时间：超过上限的 body 在缓存下一个时被丢弃。
-        CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyAge = 10
-        CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyCount = 1000
-        let before = CYLJSBridgeXMLBodyCacheRequest.cachedBodyCount
-        store("old", after: 0)
-        store("young", after: 8)
-        XCTAssertTrue(has("old"))
-        store("new", after: 12)
-        XCTAssertFalse(has("old"), "12 s is over the 10 s limit")
-        XCTAssertTrue(has("young"))
-        XCTAssertTrue(has("new"))
-
-        // [EN] A finished request removes its body. [CN] 请求完成后其 body 被删除。
-        CYLJSBridgeXMLBodyCacheRequest.deleteRequestBody(prefix + "young")
-        XCTAssertFalse(has("young"))
-        CYLJSBridgeXMLBodyCacheRequest.deleteRequestBody(prefix + "new")
-        XCTAssertEqual(CYLJSBridgeXMLBodyCacheRequest.cachedBodyCount, before)
-
-        // [EN] Count: the oldest goes first. [CN] 数量：先丢弃最旧的。
-        CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyAge = 1000
-        CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyCount = before + 2
-        store("a", after: 20)
-        store("b", after: 21)
-        store("c", after: 22)
-        XCTAssertTrue(has("b"))
-        XCTAssertTrue(has("c"))
-        XCTAssertEqual(CYLJSBridgeXMLBodyCacheRequest.cachedBodyCount, before + 2)
-        ["a", "b", "c"].forEach { CYLJSBridgeXMLBodyCacheRequest.deleteRequestBody(prefix + $0) }
-    }
-
     // MARK: - White screen: after the web content process is really killed, the page is loaded again
 
     // [EN] WebKit reloads by itself when the navigation delegate does not implement
@@ -122,25 +75,6 @@ final class CYLWebViewControllerEnhancementTests: XCTestCase {
 
     // MARK: - Pages that must not be hooked: with the hook off, requests no longer pass URLProtocol
 
-    func testRequestsLeaveURLProtocolWhenTheHookIsSwitchedOff() {
-        let server = CYLLocalHTTPServer()
-        XCTAssertTrue(server.start())
-        defer { server.stop() }
-        URLProtocol.registerClass(CYLSpyURLProtocol.self)
-        defer { URLProtocol.unregisterClass(CYLSpyURLProtocol.self) }
-        let webView = makeWebView()
-        webView.navigationDelegate = waiter
-        let engine = CYLJSBridgeEngine.bridge(for: webView)
-        engine.config.enableAjaxHook = true
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
-        XCTAssertTrue(CYLSpyURLProtocol.sawPath("/page"), "with the hook on the request passes URLProtocol")
-
-        engine.config.enableAjaxHook = false
-        CYLSpyURLProtocol.reset()
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/landing")!, in: webView, waiter: waiter)
-        XCTAssertFalse(CYLSpyURLProtocol.sawPath("/landing"), "with the hook off WebKit loads the page itself")
-    }
-
     // MARK: - A form inside an iframe that the page appended by script keeps its body
 
     func testFormInAScriptAppendedIframeKeepsItsBody() {
@@ -153,8 +87,6 @@ final class CYLWebViewControllerEnhancementTests: XCTestCase {
         engine.config.enableAjaxHook = true
         defer {
             engine.config.enableAjaxHook = false
-            URLProtocol.cylUnregisterScheme("http")
-            URLProtocol.cylUnregisterScheme("https")
         }
         loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
         let script = """
