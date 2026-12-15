@@ -411,3 +411,8 @@ CYLTabBarController 内时显示普通按钮。已在模拟器点击验证；未
 - Owner (2026-12-15): "改为cvcm 默认展示三行，tail control" → each group folded to 3 rows (`foldRows` 3 in the JSON) with CVCM's tail control (`foldControl` position `.tail`). A failed case in a folded row still shows in the title ("22 PASS, 1 FAIL (A1) of 23").
 - After a comparison with the pasted old screenshot: the summary is the navigation title (`navigationItem.prompt` was not shown), the page strip is one line (`?compact`), the callout starts with the received values. Screenshots re-taken at d9a3baf and stitched (one image per topic, header and footer), image repo.
 - Open: `checks.html` stays CSS rows for other platforms; if it must show a visible list there it has to be `<cyl-tag-list>` (memory cvcm-h5-tag-list), TODO.
+
+### Follow-up (2026-12-16, same task) / 后续
+- Owner (2026-12-16): "这个example 里的 icon 我要绿色的" (screenshot proxy-folded.png) / 图标要绿色。DONE `48e44c4`: the icons are `alwaysOriginal` images, PASS `systemGreen`, FAIL `systemRed`, pending `systemGray` (CVCM tinted template images with the label colour, so they were black).
+- Verified on the iOS 26.5 simulator at `48e44c4`: 23 PASS all green, the edited-JSON run shows A1 as a red cross (JSON restored). README screenshots retaken at `48e44c4` (image repo `844f704`); README text and docs/iOS17-Device-Checks.md step 2 say green check / red cross, title = summary, groups folded to 3 rows.
+- Seen once, not investigated: after a fresh install the first open of the direct row showed an empty list ("not run") until Run all was tapped.
