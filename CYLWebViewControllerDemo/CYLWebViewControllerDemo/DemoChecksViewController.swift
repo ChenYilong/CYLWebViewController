@@ -5,7 +5,7 @@
 //  [EN] The iOS 17 checks as a CollectionViewClassifyMenu tag list (rules 14 and 18 of docs/instructions/examples.md): one tag
 //       per case of `Example-Shared/catalog/cyl_webview_checks.json`, its state in the icon (a check or a cross, shapes
 //       differ), the why and the detail in the long press callout. The cases run in the shared page
-//       (`Example-Shared/web/checks.html`), which stays on screen in a strip below the list (a web view that is not on
+//       (`Example-Shared/web/checks.html`), which stays on screen in a one-line strip (`?compact`) below the list (a web view that is not on
 //       screen runs its timers slowly). The list reads the page's `window.cylChecks`; it knows no case by name.
 //  [CN] iOS 17 检查以 CollectionViewClassifyMenu 标签列表展示（docs/instructions/examples.md 规则 14、18）：
 //       `Example-Shared/catalog/cyl_webview_checks.json` 的每个用例一个标签，状态用图标（对勾与叉号，形状不同），
@@ -88,7 +88,7 @@ final class DemoChecksViewController: UIViewController, CYLMenuDataSource {
             web.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             web.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             web.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            web.view.heightAnchor.constraint(equalToConstant: 170),
+            web.view.heightAnchor.constraint(equalToConstant: 56),
             tagList.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             tagList.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
             tagList.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
@@ -125,8 +125,9 @@ final class DemoChecksViewController: UIViewController, CYLMenuDataSource {
                     fresh[id] = CheckResult(status: item["status"] as? String ?? "", detail: item["detail"] as? String ?? "")
                 }
             }
+            // [EN] The summary is the navigation title ("23 PASS, 0 FAIL of 23"). [CN] 汇总放在导航标题（“23 PASS, 0 FAIL of 23”）。
             if let summary = state["summary"] as? String {
-                navigationItem.prompt = "\(summary) · \(state["mode"] as? String ?? "")"
+                title = summary
             }
             for (id, result) in fresh where result.status == "FAIL" && results[id]?.status != "FAIL" {
                 NSLog("CYLWebViewDemo check %@ FAIL: %@", id, result.detail)
@@ -175,7 +176,8 @@ final class DemoChecksViewController: UIViewController, CYLMenuDataSource {
     func menuSubtitle(forItemAt indexPath: IndexPath) -> String? {
         let item = checkCase(at: indexPath)
         guard let result = results[item.id] else { return "why: \(item.why)" }
-        return "\(result.status). why: \(item.why)\n\(result.detail)"
+        // [EN] The compared values first: the callout cuts the end, and a failure needs the received value. [CN] 先放比较的值：气泡会截断末尾，失败时需要看到实际收到的值。
+        return "\(result.status): \(result.detail)\nwhy: \(item.why)"
     }
 
     @objc(menuItemIsSelectableAtIndexPath:)

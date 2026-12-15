@@ -19,6 +19,8 @@
   .t { font-weight: 600; } .d { color: #666; font-size: 12px; word-break: break-all; }
   .PASS { color: #0a7d2c; } .FAIL { color: #c00; } .WAIT { color: #888; }
   button { font-size: 15px; padding: 6px 12px; }
+  /* [EN] `?compact`: a native host shows the list itself; the page keeps one status line. [CN] `?compact`：原生宿主自己显示列表，页面只保留一行状态。 */
+  body.compact h1, body.compact button, body.compact #out { display: none; }
 </style>
 </head>
 <body>
@@ -28,6 +30,7 @@
 <iframe name="cylFrame" style="display:none"></iframe>
 <script id="cyl-checks" type="application/json"></script>
 <script>
+if (location.search.indexOf('compact') >= 0) { document.body.className = 'compact'; }
 var ORIGIN = location.origin;
 var OTHER = location.protocol + '//localhost:' + location.port;
 // [EN] Read by a native host. [CN] 原生宿主读取。

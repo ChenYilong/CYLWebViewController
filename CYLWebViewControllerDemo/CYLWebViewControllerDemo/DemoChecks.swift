@@ -51,7 +51,8 @@ enum DemoChecks {
     }
 
     /// [EN] `-CYLDemoAutoRun YES` runs the checks when the page loads. [CN] `-CYLDemoAutoRun YES` 在页面加载时自动运行检查。
-    private static var autorun: String { UserDefaults.standard.bool(forKey: "CYLDemoAutoRun") ? "?autorun" : "" }
+    ///      The page is asked for `compact`: the list is the native tag list, the page shows one status line.
+    private static var autorun: String { UserDefaults.standard.bool(forKey: "CYLDemoAutoRun") ? "?compact&autorun" : "?compact" }
 
     static let mappedHost = "cyl-check.invalid"
 
