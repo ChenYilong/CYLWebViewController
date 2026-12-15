@@ -406,3 +406,8 @@ CYLTabBarController 内时显示普通按钮。已在模拟器点击验证；未
 - **Evidence (simulator iOS 26.5, commit 3231871):** direct 23 PASS, through the HTTPDNS proxy 23 PASS, offline 4 PASS; falsification: one expectation of A1 edited in the JSON, rebuilt, exactly A1 turned into a cross, JSON restored (screenshots in the README, image repo commit of 2026-12-15). Node: shared-checks 5/5, Mini Program 78 pass / 12 skipped (as before), bridge-js 14, HarmonyOS 47.
 - **Found:** my first runner let `sleep` overwrite the saved result `r` (D1 failed); only request, beacon and readDocumentCookie save now (test added).
 - **Open:** other platforms do not run the JSON yet (they need the demo's server endpoints); no gradient page behind the tags (the Mac session's colours are not defined, not invented); the push of the workflow change needed the owner's gh login (HTTPS token has no `workflow` scope).
+
+### Follow-up (2026-12-15, same task) / 后续
+- Owner (2026-12-15): "改为cvcm 默认展示三行，tail control" → each group folded to 3 rows (`foldRows` 3 in the JSON) with CVCM's tail control (`foldControl` position `.tail`). A failed case in a folded row still shows in the title ("22 PASS, 1 FAIL (A1) of 23").
+- After a comparison with the pasted old screenshot: the summary is the navigation title (`navigationItem.prompt` was not shown), the page strip is one line (`?compact`), the callout starts with the received values. Screenshots re-taken at d9a3baf and stitched (one image per topic, header and footer), image repo.
+- Open: `checks.html` stays CSS rows for other platforms; if it must show a visible list there it has to be `<cyl-tag-list>` (memory cvcm-h5-tag-list), TODO.
