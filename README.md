@@ -103,25 +103,38 @@ This library includes MIT licensed code; the copyright notice is in `LICENSE`. /
 
 
 ## Demo
-[EN] Real screenshots of `CYLWebViewControllerDemo`: iOS 26.5 simulator (iPhone 17 Pro), Xcode 27.2, commit `74b567a`, 2026-12-15. [CN] `CYLWebViewControllerDemo` 的真实截图：iOS 26.5 模拟器（iPhone 17 Pro），Xcode 27.2，提交 `74b567a`，2026-12-15。
+[EN] Real screenshots of `CYLWebViewControllerDemo`: iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 3231871, 2026-12-15. [CN] `CYLWebViewControllerDemo` 的真实截图：iOS 26.5 模拟器（iPhone 17 Pro），Xcode 27.2，提交 `3231871`，2026-12-15。
 
 ### demo 概览 / Demo home
-![Demo home, iOS 26.5, iPhone 17 Pro simulator, 74b567a, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_74b567a_demo-home.png)
+![Demo home, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 3231871, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3231871_demo-home.png)
 
-### iOS 17 checks: body, redirect, cookie (direct) / 直连
-23 PASS, 0 FAIL. Served by the app itself, no network. Steps and scoring: [docs/iOS17-Device-Checks.md](docs/iOS17-Device-Checks.md).
+### iOS 17 checks: JSON cases, CVCM Liquid Glass tags / JSON 用例与 CVCM 液态玻璃标签
+[EN] The 23 cases are data: [`Example-Shared/catalog/cyl_webview_checks.json`](Example-Shared/catalog/cyl_webview_checks.json), run by the shared page [`Example-Shared/web/checks.html`](Example-Shared/web/checks.html) (the strip at the bottom); the list is a CollectionViewClassifyMenu tag list, one tag per case (a check is PASS, a cross is FAIL), a long press shows why and what was compared. Served by the app itself, no network. Steps and scoring: [docs/iOS17-Device-Checks.md](docs/iOS17-Device-Checks.md). [CN] 23 个用例是数据（共享 JSON），由共享页面运行（底部窄条）；列表是 CollectionViewClassifyMenu 标签列表，每个用例一个标签（对勾为 PASS，叉号为 FAIL），长按显示原因与比较内容。由 App 自己提供服务，无需网络。
 
-![iOS 17 checks, direct, 23 PASS, iOS 26.5, iPhone 17 Pro simulator, 74b567a, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_74b567a_demo-row1-direct.png)
+Direct, groups A and B / 直连，A、B 组：
 
-### iOS 17 checks through the HTTPDNS proxy / 经 HTTPDNS 代理
-The same page on host `cyl-check.invalid`, mapped to 127.0.0.1 by `CYLWebHostMapping`: 23 PASS, 0 FAIL.
+![iOS 17 checks, direct, groups A and B, 23 PASS, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 3231871, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3231871_checks-direct-tags-A-B.png)
 
-![iOS 17 checks through the HTTPDNS proxy, 23 PASS, iOS 26.5, iPhone 17 Pro simulator, 74b567a, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_74b567a_demo-row2-proxy.png)
+Direct, groups C and D (scrolled) / 直连，C、D 组（已滚动）：
+
+![iOS 17 checks, direct, groups C and D, 23 PASS, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 3231871, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3231871_checks-direct-tags-C-D.png)
+
+Long press on A1 / 长按 A1：
+
+![Long press on A1 shows why and the compared values, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 3231871, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3231871_checks-direct-long-press.png)
+
+[EN] Through the HTTPDNS proxy: the same page on host `cyl-check.invalid`, mapped to 127.0.0.1 by `CYLWebHostMapping`, 23 PASS. [CN] 经 HTTPDNS 代理：同一页面，域名 `cyl-check.invalid` 由 `CYLWebHostMapping` 映射到 127.0.0.1，23 PASS。
+
+![iOS 17 checks through the HTTPDNS proxy, 23 PASS, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 3231871, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3231871_checks-proxy-tags-A-B.png)
+
+[EN] The JSON controls the list: one expectation of A1 was changed in the JSON (`a=1&b=2` → `a=1&b=3`), nothing else, and exactly A1 turns into a cross (the screenshot is of that edited build; the JSON was restored afterwards). [CN] JSON 控制列表：只把 JSON 里 A1 的一个期望值改了（`a=1&b=2` → `a=1&b=3`），恰好 A1 变成叉号（截图来自该改动构建，之后已还原 JSON）。
+
+![A1 fails after one expectation was edited in the JSON, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 3231871, 2026-12-15 (edited JSON)](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3231871_checks-json-edited-A1-fails.png)
 
 ### 离线包 / Offline package
-`cyl-offline://shop.example.com/` answered from files by `CYLOfflinePackage`: 4 PASS.
+[EN] `cyl-offline://shop.example.com/` answered from files by `CYLOfflinePackage`: 4 PASS. [CN] `cyl-offline://shop.example.com/` 由 `CYLOfflinePackage` 用文件应答：4 PASS。
 
-![Offline package, 4 PASS, iOS 26.5, iPhone 17 Pro simulator, 74b567a, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_74b567a_demo-offline-package.png)
+![Offline package, 4 PASS, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 3231871, 2026-12-15](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-15_iOS-26.5_iPhone17Pro-sim_Xcode27.2_3231871_demo-offline-package.png)
 
 ## 用法 / Usage
 
