@@ -12,5 +12,5 @@
 - Not put into any skill (leads): everything listed under "Open leads" in report.md.
 - Maintainer skills in `.agents/skills/` unchanged: no reader reported a verified change to their areas.
 - README.md: step-by-step integration section; `scripts/spm-mirror-README.md`: agent steps and known limits.
-- Mirror: **not synced**. The mirror repository does not exist (owner item 9 of `docs/Merge-Followups.md`). Mirror commit: none.
-- `claude plugin validate .`: run again before committing (result in the pull request).
+- Mirror: synced after merging this run (PR 29, source `555d3f3`). Mirror commit: `16bf09a` on `master` of the mirror repository (created the same day). Verified: the three maintainer skills are listed by the GitHub API, a fresh clone validates with `claude plugin validate .`.
+- `claude plugin validate .`: passed before commit and on the mirror clone. Not run: `claude plugin marketplace add` / `install` from the mirror.

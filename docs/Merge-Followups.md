@@ -17,12 +17,12 @@
 
 Added after merging #26 and #27 (2026-12-16; no review thread was open on either):
 
-- [ ] 9. Owner only: create the public repository `ChenYilong/CYLWebViewController-Swift` (default branch `master`) and a contents:write token on it only. (#27)
-- [ ] 10. First real run of `scripts/sync-spm-mirror.sh master`, then open the mirror front page. Needs 9. (#27)
+- [x] 9. Owner only: create the public repository `ChenYilong/CYLWebViewController-Swift` (default branch `master`) and a contents:write token on it only. (#27) DONE 2026-12-16: repository created (public, default branch `master` after the first sync).
+- [x] 10. First real run of `scripts/sync-spm-mirror.sh master`, then open the mirror front page. Needs 9. (#27) DONE 2026-12-16: mirror commit `16bf09a` from source `555d3f3`; the mirror holds `.agents/skills`, `docs/skills`, `.claude-plugin`, `Sources`, `Tests`; `claude plugin validate .` passes on a fresh clone and lists `cyl-integrate-webview`. The front page was checked only as Markdown text (not rendered in a browser).
 - [ ] 11. `claude plugin marketplace add ...#<tag>` and `claude plugin install` from the real mirror; the `#<tag>` pin is documented, not run. Needs 10. (#27)
 - [ ] 12. First learn-codebase run with the new request format (`docs/learn-codebase/README.md`). (#27)
 - [ ] 13. The repository has no release tag, so the mirror has none either. (#27)
 
-Items 7, 8 and 9 cannot be done by an agent. Score: 0 of 13 done.
+Items 7, 8 and 9 cannot be done by an agent. Score: 2 of 13 done (9 and 10). Item 11 is half done: the manifest validates on the mirror; `claude plugin marketplace add` and `install` were not run.
 
 By  @ChenYilong <luohanchenyilong@163.com>
