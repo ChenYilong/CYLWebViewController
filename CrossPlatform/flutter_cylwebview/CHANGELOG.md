@@ -1,3 +1,7 @@
+## 1.101.2
+
+* Version follows the CYLTabBarController podspec (release rule); no code change.
+
 ## 0.1.0
 
 * [EN] First version: the Android side (the JSBridge of `Example-Android/cylwebview` in a platform view). The iOS side is not written yet.

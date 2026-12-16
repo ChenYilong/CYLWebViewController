@@ -1,6 +1,6 @@
 {
   "name": "cyl-web-view-controller",
-  "version": "1.0.0",
+  "version": "1.101.2",
   "description": "CYLWebViewController for HarmonyOS NEXT (ArkTS / ArkWeb): a JSBridge with modules, callbacks, events and sync calls, and a CYLWebView component. A port of the upstream project.",
   "main": "Index.ets",
   "author": "ChenYilong",

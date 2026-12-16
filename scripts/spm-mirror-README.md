@@ -18,7 +18,7 @@ targets: [
 ]
 ```
 
-Use `revision:` (a tag name works), not `from:`: this package depends on packages by revision, and SwiftPM refuses a version-resolved package with revision-based dependencies. iOS 17 or later; Swift tools 6.1 (Xcode 16.3) or later. The optional product `CYLWebViewControllerCronet` adds the Cronet binary (about 20 MB); leave it out unless you need it.
+Use `revision:` (a tag name works, for example `1.101.2`), not `from:`: this package depends on packages by revision, and SwiftPM refuses a version-resolved package with revision-based dependencies. iOS 17 or later; Swift tools 6.1 (Xcode 16.3) or later. The optional product `CYLWebViewControllerCronet` adds the Cronet binary (about 20 MB); leave it out unless you need it.
 
 ## Integrate with the agent skills
 

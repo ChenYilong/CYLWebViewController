@@ -60,11 +60,11 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
    - "Use cyl-integrate-webview: write a JSBridge module that the page calls."
    - "Use cyl-integrate-webview to turn the Ajax hook on and allow only my own origins."
    - "Use cyl-integrate-webview to compose a browser tab with a search field around the web view."
-4. **What the assistant should do for the SwiftPM step / SwiftPM 步骤中助手应做的事.** There is **no release tag yet**, so the
-   package is added by branch or commit: `.package(url: "https://github.com/ChenYilong/CYLWebViewController.git", branch: "master")`
-   (or `revision:` with a commit of `master`), product `CYLWebViewController`. A *library* that publishes its own
-   versions cannot depend on it, because the package depends on two other packages by revision. 目前没有 tag，用 `branch: "master"`
-   或 `revision:`；要发布版本的库暂时不能依赖它。*Success / 成功标志:* the project resolves and `import CYLWebViewController` compiles.
+4. **What the assistant should do for the SwiftPM step / SwiftPM 步骤中助手应做的事.** Release **1.101.2** exists (the version is not
+   lower than the CYLTabBarController podspec version): `.package(url: "https://github.com/ChenYilong/CYLWebViewController.git", from: "1.101.2")`,
+   product `CYLWebViewController`. A *library* that publishes its own versions still cannot depend on it, because the package
+   depends on two other packages by revision. 已有版本 **1.101.2**，用 `from: "1.101.2"`；要发布版本的库暂时仍不能依赖它。
+   *Success / 成功标志:* the project resolves and `import CYLWebViewController` compiles.
 5. **Prepare the web view pool at launch / 启动时准备复用池.** Once: set `CYLWebView.cylConfigCustomUA` and the pool's web
    view configuration, then `CYLWebViewPool.sharedInstance().enqueueWebView(with: CYLWebView.self)`. 启动时执行一次。
    *Pitfall / 注意:* with the default `WKWebView.cylAllowsPrivateWebKitAPI = false` a web view that has shown a page is **not**

@@ -1,6 +1,6 @@
 name: cyl_web_view_controller
 description: "CYLWebViewController (a WebView with a JSBridge: modules, callbacks, events, sync calls) as a Flutter widget"
-version: 0.1.0
+version: 1.101.2
 homepage: https://github.com/ChenYilong/CYLWebViewController
 
 environment:
