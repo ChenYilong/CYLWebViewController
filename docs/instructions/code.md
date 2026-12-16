@@ -17,8 +17,7 @@ Full text of the `code` rules; [AGENTS.md](../../AGENTS.md) keeps the summary.
   (`<method>:params:responseCallback:`, `initWithEngine:context:`): a module method without the exact `@objc(...)`
   selector is silently not found. `NSProxy` / `forwardInvocation:` are written as `responds(to:)` +
   `forwardingTarget(for:)`.
-- The two Ajax variants (the former `AjaxProtocolHook` / `AjaxHook` subspecs and the `CYLAjaxProtocolHook` macro) are
-  one runtime switch: `CYLJSBridgeEngine.ajaxHookMode` (`.protocolHook` by default), set before the first engine.
+- iOS has one Ajax variant, the native one (the former `AjaxHook` subspec). The `AjaxProtocolHook` variant (NSURLProtocol) and `ajaxHookMode` were removed in the iOS 17 change; its JavaScript bundle stays for the other platforms.
 - The JavaScript side is TypeScript under `TS/src`, built by rollup (`npm install && npm run build` in `TS/`) into
   `TS/dist/`, then copied into `Sources/CYLWebViewController/Resources/` (loaded through `Bundle.module`). Change the TypeScript, rebuild, copy; never patch only the
   built file.
@@ -44,7 +43,7 @@ Full text of the `code` rules; [AGENTS.md](../../AGENTS.md) keeps the summary.
 
 ## Private API
 
-- Private API (`browsingContextController`, `registerSchemeForCustomProtocol:`, `_saveCookies`) is reached through
+- Private API (`_removeAllItems`, `_userAgent`, `_saveCookies`) is reached through
   obfuscated strings, is checked with `responds(to:)` before use, has a public-API fallback, and new uses stay
   behind a configuration switch that is off by default.
 

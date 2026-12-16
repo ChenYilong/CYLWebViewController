@@ -3,11 +3,11 @@
 [![iOS](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/ios.yml/badge.svg)](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/ios.yml)
 [![Cross-platform](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/cross-platform.yml/badge.svg)](https://github.com/ChenYilong/CYLWebViewController/actions/workflows/cross-platform.yml)
 
-- **[EN]** A WKWebView toolkit for iOS: a modular JSBridge (async and sync calls), Ajax / Fetch / form / `sendBeacon`
-  body hooks so `NSURLProtocol` interception keeps request bodies, offline resources, Cookie sync between the
-  WebContent process and the app, and a reusable web view pool.
-- **[CN]** iOS 的 WKWebView 工具库：模块化 JSBridge（异步与同步调用）；Ajax / Fetch / 表单 / `sendBeacon` 的 body hook，
-  使 `NSURLProtocol` 拦截后请求 body 不丢失；离线资源；WebContent 进程与 App 之间的 Cookie 同步；WebView 复用池。
+- **[EN]** A WKWebView toolkit for iOS 17+: a modular JSBridge (async and sync calls), an Ajax hook that sends the
+  page's requests natively, HTTPDNS through the official iOS 17 proxy road, Cookie sync between the WebContent process
+  and the app, and a reusable web view pool.
+- **[CN]** iOS 17+ 的 WKWebView 工具库：模块化 JSBridge（异步与同步调用）；由原生发送页面请求的 Ajax hook；
+  经 iOS 17 官方代理方案实现的 HTTPDNS；WebContent 进程与 App 之间的 Cookie 同步；WebView 复用池。
 
 ## ⭐ 首选集成方式：用 Skill 让编码助手集成 / Recommended: integrate with the skill
 
@@ -103,24 +103,27 @@ This library includes MIT licensed code; the copyright notice is in `LICENSE`. /
 
 
 ## Demo
-### demo 概览
+[EN] Real screenshots of `CYLWebViewControllerDemo` (iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 48e44c4, 2026-12-16). Each image is stitched with a header and a footer (platform, environment, commit, purpose, result). [CN] `CYLWebViewControllerDemo` 的真实截图（iOS 26.5 模拟器，iPhone 17 Pro，Xcode 27.2，提交 `48e44c4`，2026-12-16）；每张图带页眉与页脚（平台、环境、提交、目的、结果）。
 
-![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo0.gif)
+### iOS 17 checks: JSON cases, CVCM Liquid Glass tags / JSON 用例与 CVCM 液态玻璃标签
+[EN] The 23 cases are data: [`Example-Shared/catalog/cyl_webview_checks.json`](Example-Shared/catalog/cyl_webview_checks.json) (with `foldRows`), run by the shared page [`Example-Shared/web/checks.html`](Example-Shared/web/checks.html) (one status line at the bottom). The list is a CollectionViewClassifyMenu tag list: Liquid Glass tags, each group folded to 3 rows with the tail control, a green check is PASS, a red cross is FAIL, the title shows the summary, a long press shows the compared values and then why. Served by the app itself, no network. Steps and scoring: [docs/iOS17-Device-Checks.md](docs/iOS17-Device-Checks.md). [CN] 23 个用例是数据（共享 JSON，含 `foldRows`），由共享页面运行（底部一行状态）；列表是 CollectionViewClassifyMenu 液态玻璃标签列表，每组折叠为 3 行并带尾部控件，绿色对勾为 PASS、红色叉号为 FAIL，标题显示汇总，长按先显示比较的值再显示原因。
 
-### 模块化调用 JSAPI
+Direct / 直连：
 
-![模块化调用 JSAPI](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo1.gif)
+![iOS 17 checks, direct: folded list, group A expanded, long press, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 48e44c4, 2026-12-16](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-16_iOS-26.5_iPhone17Pro-sim_Xcode27.2_48e44c4_stitched-checks-direct.png)
 
-### ajax hook 演示
+Through the HTTPDNS proxy (host `cyl-check.invalid` mapped to 127.0.0.1 by `CYLWebHostMapping`) / 经 HTTPDNS 代理：
 
-![ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo2.gif)
+![iOS 17 checks through the HTTPDNS proxy, 23 PASS, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 48e44c4, 2026-12-16](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-16_iOS-26.5_iPhone17Pro-sim_Xcode27.2_48e44c4_stitched-checks-proxy.png)
 
-### 淘宝 ajax hook 演示
+The JSON controls the list: one expectation of A1 edited in the JSON, nothing else; exactly A1 turns into a cross (the JSON was restored afterwards) / JSON 控制列表：只改 JSON 里 A1 的一个期望值，恰好 A1 变叉号（之后已还原）：
 
-![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo3.gif)
+![A1 fails after one expectation was edited in the JSON, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 48e44c4, 2026-12-16 (edited JSON)](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-16_iOS-26.5_iPhone17Pro-sim_Xcode27.2_48e44c4_stitched-json-edited-A1-fails.png)
 
-### ajax 发送表单 演示
-![淘宝 ajax hook 演示](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-Demo4.gif)
+### 概览与离线包 / Demo home and offline package
+[EN] `cyl-offline://shop.example.com/` is answered from files by `CYLOfflinePackage`: 4 PASS. [CN] `cyl-offline://shop.example.com/` 由 `CYLOfflinePackage` 用文件应答：4 PASS。
+
+![Demo home and the offline package, 4 PASS, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 48e44c4, 2026-12-16](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-16_iOS-26.5_iPhone17Pro-sim_Xcode27.2_48e44c4_stitched-home-offline.png)
 
 ## 用法 / Usage
 
@@ -225,8 +228,8 @@ console.log('receive vc title：', res.title);
 [CN] 首选方式是上方的 [Skill 集成](#-首选集成方式用-skill-让编码助手集成--recommended-integrate-with-the-skill)；以下为手动安装。  
 [EN] The recommended way is the [skill](#-首选集成方式用-skill-让编码助手集成--recommended-integrate-with-the-skill) above; below is the manual install.
 
-[CN] 仅支持 Swift Package Manager（iOS 15+；`Package.swift` 使用 tools 6.1，即 Xcode 16.3 或更高版本，因为依赖 CYLTabBarController 时用到 `traits`；源码仍为 Swift 5 语言模式）。CocoaPods 已移除。  
-[EN] Swift Package Manager only (iOS 15+; `Package.swift` uses tools 6.1, so Xcode 16.3 or later, for the `traits` of the CYLTabBarController dependency; the sources stay in Swift 5 language mode). CocoaPods support was removed.
+[CN] 仅支持 Swift Package Manager（iOS 17+；`Package.swift` 使用 tools 6.1，即 Xcode 16.3 或更高版本，因为依赖 CYLTabBarController 时用到 `traits`；源码仍为 Swift 5 语言模式）。CocoaPods 已移除。  
+[EN] Swift Package Manager only (iOS 17+; `Package.swift` uses tools 6.1, so Xcode 16.3 or later, for the `traits` of the CYLTabBarController dependency; the sources stay in Swift 5 language mode). CocoaPods support was removed.
 
 - Xcode: File > Add Package Dependencies… > `https://github.com/ChenYilong/CYLWebViewController.git`
 - `Package.swift`:
@@ -240,28 +243,31 @@ console.log('receive vc title：', res.title);
   ]
   ```
 
-[CN] 两种 Ajax hook 方案（原 `AjaxProtocolHook` / `AjaxHook` 子库）现在是一个运行时开关，在创建第一个引擎之前设置：  
-[EN] The two Ajax hook variants (the former `AjaxProtocolHook` / `AjaxHook` subspecs) are one runtime switch now; set it before the first engine is created:
+[CN] **iOS 只剩一种 Ajax hook**（原 `AjaxHook` 子库，由原生代码发送请求）。**NSURLProtocol 方案（原 `AjaxProtocolHook` 子库）及其私有 API `browsingContextController` 注册已完全移除**，`CYLJSBridgeEngine.ajaxHookMode` 不再存在。网页自己的网络请求（含 HTTPDNS）改用 iOS 17 的官方方案：`WKWebsiteDataStore.proxyConfigurations` + 本地代理（我们的 [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) 的 `CYLLocalProxy`），见下方 `CYLWebHostMapping`；调研见 [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md)。**这是破坏性变更：最低系统由 iOS 15 升到 iOS 17；用 NSURLProtocol 做离线包的 App 需改用别的方式（https 的 CONNECT 隧道无法由本地文件应答）。**  
+[EN] **iOS has one Ajax hook left** (the former `AjaxHook` subspec: native code sends the request). **The NSURLProtocol road (the former `AjaxProtocolHook` subspec) and its private `browsingContextController` registration are removed completely**; `CYLJSBridgeEngine.ajaxHookMode` is gone. The web view's own network traffic (HTTPDNS included) uses the official iOS 17 road: `WKWebsiteDataStore.proxyConfigurations` plus a local proxy (`CYLLocalProxy` of our [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking)), see `CYLWebHostMapping` below; research: [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md). **Breaking: the minimum system is iOS 17 now (was iOS 15); an app that served offline packages through NSURLProtocol needs another way (a CONNECT tunnel for https cannot be answered from local files).**
 
 ```swift
-CYLJSBridgeEngine.ajaxHookMode = .protocolHook   // [EN] default [CN] 默认
-// CYLJSBridgeEngine.ajaxHookMode = .ajaxHook
+// [EN] HTTPDNS for the pages (one call feeds the proxy and, when installed, Cronet) [CN] 网页的 HTTPDNS（一次调用同时供给代理与已安装的 Cronet）
+CYLWebHostMapping.setHostMappings(["api.example.com": "203.0.113.10"]) { active in }
+// [EN] Optional product `CYLWebViewControllerCronet`: the requests the Ajax hook takes over go through Cronet [CN] 可选产品：Ajax hook 接管的请求经 Cronet 发出
+CYLJSBridgeCronet.install(hostMappings: ["api.example.com": "203.0.113.10"])
 ```
 
-[CN] `.ajaxHook` 模式由原生代码发送请求，遵循浏览器的源规则（`withCredentials`、CORS、预检，见 [docs/AjaxHook.md](docs/AjaxHook.md)），但仍只能用于 App 完全信任的页面；限制见 [FAQ](docs/FAQ.md)。本包可以使用 WebKit 私有 API，每一处都有默认关闭的开关（`enableAjaxHook`、`WKWebView.cylAllowsPrivateWebKitAPI`，见 FAQ 的审核一节）。  
-[EN] In `.ajaxHook` mode native code sends the request and follows the browser's origin rules (`withCredentials`, CORS, preflight; see [docs/AjaxHook.md](docs/AjaxHook.md)); still use it only for pages the app fully trusts; limits in the [FAQ](docs/FAQ.md). The package can use private WebKit API; each use has a switch that is off by default (`enableAjaxHook`, `WKWebView.cylAllowsPrivateWebKitAPI`; see the App Store section of the FAQ).
+### 离线包 / Offline packages（iOS 17+）
 
-[CN] `.ajaxHook` 模式的 hook 引擎是 ajax-hook 3.1.0（`cyl-ajax-hook` 文件夹，已合并进 `TS/src/hook/CYLJSBridgeAjaxHook.ts`）：页面能收到 `error`、`timeout`、`abort`、`loadend`，`xhr.timeout` 生效。场景表见 [docs/AjaxHook.md](docs/AjaxHook.md)。  
-[EN] The hook engine of `.ajaxHook` mode is ajax-hook 3.1.0 (the folder `cyl-ajax-hook`, merged into `TS/src/hook/CYLJSBridgeAjaxHook.ts`): a page gets `error`, `timeout`, `abort` and `loadend`, and `xhr.timeout` is honoured. Case table: [docs/AjaxHook.md](docs/AjaxHook.md).
-
-[CN] 默认模式的拦截作用于整个进程：只要有一个开启 hook 的 WebView 存活，未注入 hook 脚本的页面（其他 SDK 的 WebView）发出的 POST 就会丢失 body。hook 关闭的 `CYLWebView` 在显示期间会自动暂停拦截；其他 WebView 由 App 调用下面两个方法（成对，计数）。限制与同屏并存的情况见 [FAQ](docs/FAQ.md)。  
-[EN] In the default mode the interception is process-wide: while one hooked web view is alive, a page without the hook script (another SDK's web view) loses its POST bodies. A `CYLWebView` whose hook is off pauses the interception while it is shown; for any other web view the app calls the two methods below (in pairs, counted). Limits, and both kinds on one screen: [FAQ](docs/FAQ.md).
+[CN] 本地代理对 https 走 CONNECT 隧道，无法用本地文件应答；WebKit 也不允许不用私有 API 给 http/https 注册 `WKURLSchemeHandler`。因此离线包使用**自己的 scheme**：`cyl-offline://host/path` 从目录 `directory/host/path` 取文件（或由 `resolver` 提供），包里没有的内容默认改走 `https://host/path`。后果：页面的 origin 是 `cyl-offline://host`，不是 https（cookie、CORS、localStorage 与 https 页面分开）；页面应使用该 scheme 或相对 URL。
+[EN] The local proxy tunnels https through CONNECT and cannot answer it from files, and WebKit refuses a `WKURLSchemeHandler` for http/https without a private API. So an offline package has **its own scheme**: `cyl-offline://host/path` is read from `directory/host/path` (or from `resolver`); what the package lacks is loaded from `https://host/path` by default. Consequence: the page's origin is `cyl-offline://host`, not https (cookies, CORS and localStorage are separate from the https page); pages should use that scheme or relative URLs.
 
 ```swift
-CYLJSBridgeConfig.pauseAjaxHookInterception()    // [EN] before the other web view is shown [CN] 另一个 WebView 显示之前
-CYLJSBridgeConfig.resumeAjaxHookInterception()   // [EN] after it is gone [CN] 它消失之后
-// CYLJSBridgeConfig.pausesAjaxHookForShownUnhookedWebView = false   // [EN] turn the automatic pause off [CN] 关闭自动暂停
+CYLOfflinePackage.registered = [CYLOfflinePackage(scheme: "cyl-offline", directory: packageFolder)]
+// [EN] Every web view the library makes (browser, pool, preloader) registers it [CN] 本库创建的每个 WebView（浏览器、复用池、预加载）都会注册
 ```
+
+[CN] Ajax hook 由原生代码发送请求，遵循浏览器的源规则（`withCredentials`、CORS、预检，见 [docs/AjaxHook.md](docs/AjaxHook.md)），但仍只能用于 App 完全信任的页面；限制见 [FAQ](docs/FAQ.md)。本包可以使用 WebKit 私有 API，每一处都有默认关闭的开关（`enableAjaxHook`、`WKWebView.cylAllowsPrivateWebKitAPI`，见 FAQ 的审核一节）。  
+[EN] With the Ajax hook native code sends the request and follows the browser's origin rules (`withCredentials`, CORS, preflight; see [docs/AjaxHook.md](docs/AjaxHook.md)); still use it only for pages the app fully trusts; limits in the [FAQ](docs/FAQ.md). The package can use private WebKit API; each use has a switch that is off by default (`enableAjaxHook`, `WKWebView.cylAllowsPrivateWebKitAPI`; see the App Store section of the FAQ).
+
+[CN] Ajax hook 的 hook 引擎是 ajax-hook 3.1.0（`cyl-ajax-hook` 文件夹，已合并进 `TS/src/hook/CYLJSBridgeAjaxHook.ts`）：页面能收到 `error`、`timeout`、`abort`、`loadend`，`xhr.timeout` 生效。场景表见 [docs/AjaxHook.md](docs/AjaxHook.md)。  
+[EN] The hook engine of the Ajax hook is ajax-hook 3.1.0 (the folder `cyl-ajax-hook`, merged into `TS/src/hook/CYLJSBridgeAjaxHook.ts`): a page gets `error`, `timeout`, `abort` and `loadend`, and `xhr.timeout` is honoured. Case table: [docs/AjaxHook.md](docs/AjaxHook.md).
 
 [CN] 不适合 hook 的页面还可以这样排除：页面自己调用 `window.CYLJSBridgeConfig.enableAjaxHook(0)`；App 设置页面黑名单 / 白名单（可用服务端下发的名单）。上报、预加载与离屏预渲染见下方代码与 [FAQ](docs/FAQ.md)。  
 [EN] More ways to leave a page out of the hook: the page calls `window.CYLJSBridgeConfig.enableAjaxHook(0)` itself; the app sets a black list / white list of pages (for example from a list its server sends). Reporting, preloading and off-screen prerendering: the code below and the [FAQ](docs/FAQ.md).
@@ -271,7 +277,7 @@ CYLJSBridgeConfig.ajaxHookExcludedPageRules = ["https://pay.example.com"]       
 CYLJSBridgeConfig.ajaxHookIncludedPageRules = ["https://*.example.com"]         // [EN] white list, default ["*"] [CN] 白名单，默认 ["*"]
 CYLJSBridgeConfig.cookieHookExcludedPageRules = ["https://ads.example.net"]     // [EN] no cookie hook, no cookie copy [CN] 不 hook cookie，也不复制其 cookie
 CYLJSBridgeConfig.ajaxHookEventHandler = { event, info in /* [EN] report [CN] 上报 */ }
-CYLJSBridgeConfig.sessionConfigurationHandler = { configuration in /* [EN] e.g. install Cronet (HTTPDNS), before the first request [CN] 例如装入 Cronet（HTTPDNS），在第一个请求之前设置 */ }
+CYLJSBridgeConfig.sessionConfigurationHandler = { configuration in /* [EN] adjust the shared session before the first request (Cronet: `CYLJSBridgeCronet.install`) [CN] 在第一个请求之前调整共享 session（Cronet：`CYLJSBridgeCronet.install`） */ }
 CYLWebViewPreloader.shared.preload([preloaderPageURL]) { loaded in }           // [EN] fill the HTTP cache [CN] 填充 HTTP 缓存
 CYLWebViewPreloader.shared.prerender(URLRequest(url: pageURL), webViewClass: CYLWebView.self) { webView in
     CYLJSBridgeEngine.bridge(for: webView).config.enableAjaxHook = true
@@ -291,8 +297,8 @@ let webView = CYLWebViewPreloader.shared.takePrerenderedWebView(for: pageURL, ho
 [CN] 基于 ES6 `Proxy` 的 hook（ajax-proxy）已与该引擎对比，结论是不集成：调研见 [docs/AjaxHook-Proxy-Research.md](docs/AjaxHook-Proxy-Research.md)。  
 [EN] An ES6 `Proxy` based hook (ajax-proxy) was compared with this engine and is not integrated: research in [docs/AjaxHook-Proxy-Research.md](docs/AjaxHook-Proxy-Research.md).
   
-[CN] 替换 NSURLProtocol 方案（WKURLSchemeHandler、iOS 17 代理 API、HTTPDNS、Chromium 网络库）的调研见 [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md)。  
-[EN] Research on replacing the NSURLProtocol road (WKURLSchemeHandler, iOS 17 proxy API, HTTPDNS, Chromium as network library): [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md).
+[CN] 已移除 NSURLProtocol 方案，改用 iOS 17 代理 API（WKURLSchemeHandler、HTTPDNS、Chromium 网络库的调研）见 [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md)。  
+[EN] The NSURLProtocol road is removed for the iOS 17 proxy API (research on WKURLSchemeHandler, HTTPDNS, Chromium as network library): [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md).
 
 [CN] 可选启用的 Android WebView HTTPDNS（CYLCURLNetworking 的 CYLLocalProxy）见 [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md)。  
 [EN] Opt-in HTTPDNS for Android WebView pages (CYLCURLNetworking's CYLLocalProxy): [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md).
@@ -300,27 +306,12 @@ let webView = CYLWebViewPreloader.shared.takePrerenderedWebView(for: pageURL, ho
 [CN] Objective-C 工程仍可使用：`@import CYLWebViewController;`，类名与 selector 保持不变（`CYLJSBridgeEngine`、`bridgeForWebView:` …）。旧头文件中的 selector 已与生成的 `CYLWebViewController-Swift.h` 逐一比对；例外见 `docs/CYLWebViewController-Port.md`。本仓库没有编译 Objective-C 调用方。  
 [EN] Objective-C projects can still use it: `@import CYLWebViewController;`; class names and selectors are unchanged (`CYLJSBridgeEngine`, `bridgeForWebView:` …). The selectors of the old headers were compared with the generated `CYLWebViewController-Swift.h`; the exceptions are listed in `docs/CYLWebViewController-Port.md`. No Objective-C caller is compiled in this repository.
 
-## Ajax Hook 方案对比
+## Ajax Hook 方案
 
-这里只对比方案间相互比较的优缺点，共同的优点，就不赘述了。如果对私有 API 不敏感的，我是比较推荐使用方案一的。
+[CN] iOS 只有下面这一种 hook（NSURLProtocol 方案已移除，见上文）；Android、React Native、Flutter、HarmonyOS 的桥接脚本不受影响。  
+[EN] iOS has the one hook below (the NSURLProtocol road is removed, see above); the bridge script of Android, React Native, Flutter and HarmonyOS is not affected.
 
-### 方案一：Ajax Hook 部分 API + NSURLProtocol 
-这个方案对应的是这里的 `CYLWebViewController/AjaxProtocolHook`。
-
-原理介绍：此种方案，是只需要 hook ajax 中的 open/send 方法，在 hook 的 send 方法里，先把要发送的 body 通过 JSBridge 发送到 Native 侧去缓存起来。缓存成功后，再去执行真实的 send 方法，NSURLProtocol 此时会拦截到该请求，然后取出之前缓存的 body 数据，重新拼接请求，就可以发送出去了，然后通过 NSURLProtocol 把请求结果返回给 WebView 内核。
-
-优点：
-
-- 兼容性会更好，网络请求都是走 webview 原生的方式。
-- hook 的逻辑会更少，会更加稳定。
-- 可以更好的支持 ajax 获取二进制的数据。例如 H5 小游戏场景（白鹭引擎是通过异步获取图片资源）。
-
-缺点：
-
-- 需要使用到私有 API browsingContextController 去注册 http/https。（其实现在大部分的离线包方案也是使用了这个私有 API 了）
-                                                                                                                                          
-
-### 方案二：Ajax Hook 全部 API
+### Ajax Hook 全部 API
 这个方案对应的是这里的 `CYLWebViewController/AjaxHook`。
 
 原理介绍：此种方案，是使用 hook 的 XMLHttpRequest 对象来代理真实的 XMLHttpRequest 去发送请求，相当于是需要 hook ajax 中的所有方法，在 hook 的 open 方法里，调用 JSBridge 让 Native 去创建一个 NSMutableRequest 对象，然后在 hook 的 send 方法，把要发送的 body 通过 JSBridge 发送到 Native 侧，并把 body 设置给刚才创建的 NSMutableRequest 对象，并在 Native 侧完成请求后，通过 JS 执行函数，把请求结果通知给 JS 侧，JS 侧找到 hook 的 XMLHttpRequest 对象，最后调用 onreadystatechange 函数，让 H5 知道有请求结果了。
@@ -403,8 +394,6 @@ browser.url = URL(string: "https://github.com/ChenYilong")
 navigationController?.pushViewController(browser, animated: true)
 ```
 
-the Demo of [WebViewController](https://github.com/mergesort/WebViewController)
-![Example screenshot](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/legacy-jsbridge-webViewDemo.gif)
 
 Check out [my weibo](http://weibo.com/luohanchenyilong/) for more info.
 

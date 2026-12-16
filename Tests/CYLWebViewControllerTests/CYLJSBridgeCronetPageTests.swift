@@ -25,8 +25,6 @@ final class CYLJSBridgeCronetPageTests: XCTestCase {
         engines.forEach { $0.config.enableAjaxHook = false }
         engines = []
         webViews = []
-        URLProtocol.cylUnregisterScheme("http")
-        URLProtocol.cylUnregisterScheme("https")
         window?.isHidden = true
         server.stop()
         super.tearDown()

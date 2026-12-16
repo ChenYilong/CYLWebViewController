@@ -36,9 +36,13 @@ final class WebViewController: UIViewController, WKNavigationDelegate {
     private var webView: CYLWebView?
     private var jsBridgeEngine: CYLJSBridgeEngine?
 
+    /// [EN] For a parent that runs scripts in the page (the checks list). [CN] 供在页面中执行脚本的父控制器使用（检查列表）。
+    var checksWebView: CYLWebView? { webView }
+
     /// [EN] Called once at launch: caches one web view. [CN] 启动时调用一次：预先缓存一个 WebView。
     static func prepareWebView() {
         CYLWebView.cylConfigCustomUA(withType: .append, uaString: "CYLJSBridge/1.0.0")
+        DemoChecks.registerOfflinePackage()
         CYLWebViewPool.sharedInstance().makeWebViewConfiguration { configuration in
             // [EN] Must be set before the web view exists, or it has no effect. [CN] 必须前置配置，否则不生效。
             configuration.allowsInlineMediaPlayback = true

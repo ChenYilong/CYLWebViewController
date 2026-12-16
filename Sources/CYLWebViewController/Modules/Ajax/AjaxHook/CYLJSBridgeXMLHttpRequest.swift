@@ -550,6 +550,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             #if DEBUG
             NSLog("ajax didCompleteWithError %@ %@", request?.url?.absoluteString ?? "(null)", error.localizedDescription)
             #endif
+            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request?.url?.absoluteString ?? "",
+                                                                         "error": error.localizedDescription])
             returnError(httpResponse?.statusCode ?? 0, statusText: error.localizedDescription, errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
             notifyFetchFailed()
         } else {
@@ -711,6 +713,10 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             properties["status"] = headerProperties?["status"] ?? properties["status"]
             properties["statusText"] = headerProperties?["statusText"] ?? properties["statusText"]
             properties["responseText"] = responseText
+            // [EN] The URL after the redirects (the page's `responseURL`). [CN] 重定向之后的 URL（页面的 `responseURL`）。
+            if let finalURL = httpResponse?.url ?? response?.url {
+                properties["responseURL"] = finalURL.absoluteString
+            }
             if let responseBase64 = responseBase64 {
                 properties["responseBase64"] = responseBase64
             }

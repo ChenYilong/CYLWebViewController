@@ -76,7 +76,9 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
      [CN] 创建新页面的 WebView；需要自定义配置或复用池时替换。
      */
     @objc public var makeWebView: () -> CYLWebView = {
-        CYLWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let configuration = WKWebViewConfiguration()
+        CYLOfflinePackage.installRegistered(in: configuration)
+        return CYLWebView(frame: .zero, configuration: configuration)
     }
 
     public private(set) lazy var backItem = Self.item(systemName: "chevron.backward", label: "Back")

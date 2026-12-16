@@ -14,28 +14,12 @@ private let cylJSBridgeMessageName = "CYLJSBridgeMessage"
 public typealias CYLJSBridgeReadyCallback = (CYLJSBridgeEngine) -> Void
 
 /**
- [EN] Which Ajax hook the engine installs. In Objective-C this was the compile-time macro `CYLAjaxProtocolHook`
- (a CocoaPods subspec): the `#ifdef` branch is `.protocolHook`, the `#else` branch is `.ajaxHook`.
- [CN] 引擎安装哪一种 Ajax hook。在 Objective-C 中这是编译期宏 `CYLAjaxProtocolHook`（CocoaPods subspec）：
- `#ifdef` 分支对应 `.protocolHook`，`#else` 分支对应 `.ajaxHook`。
- */
-@objc public enum CYLJSBridgeAjaxHookMode: Int {
-    case protocolHook
-    case ajaxHook
-}
-
-/**
  [EN] The JSBridge engine: manages the web view bridge, module registration, the JSBridge configuration and event
  dispatch in one place.
  [CN] JSBridge 引擎，统一管理 webView 桥接，模块注册，JSBridge 配置和分发事件
  */
 @objc(CYLJSBridgeEngine)
 public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
-
-    /// [EN] The Ajax hook mode, read when an engine is created and when `config.enableAjaxHook` is set. Set it before
-    /// creating the first engine.
-    /// [CN] Ajax hook 模式，在创建引擎以及设置 `config.enableAjaxHook` 时读取。请在创建第一个引擎之前设置。
-    @objc public static var ajaxHookMode: CYLJSBridgeAjaxHookMode = .protocolHook
 
     /// [EN] The key under which a module finds the address of the iframe that called it (absent for the main frame).
     /// [CN] 模块据此 key 取得调用它的 iframe 的地址（主 frame 没有该项）。
@@ -217,13 +201,7 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
             return
         }
 
-        let bridgeJSName: String
-        switch CYLJSBridgeEngine.ajaxHookMode {
-        case .protocolHook:
-            bridgeJSName = "CYLJSBridgeAJAXProtocolHook"
-        case .ajaxHook:
-            bridgeJSName = "CYLJSBridgeAJAXHook"
-        }
+        let bridgeJSName = "CYLJSBridgeAJAXHook"
 
         var bridgeJSString = ""
         if let url = Bundle.module.url(forResource: bridgeJSName, withExtension: "js"),
@@ -245,12 +223,7 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
     }
 
     private func setupDefaultModuleRegister() {
-        switch CYLJSBridgeEngine.ajaxHookMode {
-        case .protocolHook:
-            moduleRegister.registerModuleClass(CYLJSBridgeXMLBodyCacheRequest.self)
-        case .ajaxHook:
-            moduleRegister.registerModuleClass(CYLJSBridgeModuleXMLHttpRequestDispatcher.self)
-        }
+        moduleRegister.registerModuleClass(CYLJSBridgeModuleXMLHttpRequestDispatcher.self)
         moduleRegister.registerModuleClass(CYLJSBridgeModuleCookie.self)
     }
 

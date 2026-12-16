@@ -22,7 +22,7 @@ final class CYLWebHostMappingTests: XCTestCase {
     }
 
     private var lastError = ""
-    private func load(_ webView: WKWebView) async -> Bool {
+    private func load(_ webView: WKWebView, _ target: URL? = nil) async -> Bool {
         final class Waiter: NSObject, WKNavigationDelegate {
             var done: ((Bool) -> Void)?
             func webView(_ w: WKWebView, didFinish n: WKNavigation!) { done?(true) }
@@ -36,13 +36,12 @@ final class CYLWebHostMappingTests: XCTestCase {
         return await withCheckedContinuation { continuation in
             var finished = false
             waiter.done = { ok in if !finished { finished = true; continuation.resume(returning: ok) } }
-            webView.load(URLRequest(url: url))
+            webView.load(URLRequest(url: target ?? url))
             DispatchQueue.main.asyncAfter(deadline: .now() + 20) { waiter.done?(false) }
         }
     }
 
     func testAMappedHostLoadsFromItsIPAndAWrongIPFails() async throws {
-        guard #available(iOS 17.0, *) else { throw XCTSkip("iOS 17 and later") }
         try XCTSkipUnless(serverIsUp(), "start: python3 -m http.server 8099 --bind 127.0.0.1")
         defer { CYLWebHostMapping.stop() }
 
@@ -67,5 +66,45 @@ final class CYLWebHostMappingTests: XCTestCase {
 
     func testNothingChangesUntilMappingsAreSet() {
         XCTAssertFalse(CYLWebHostMapping.isActive)
+    }
+
+    // MARK: - No side effects
+
+    /// [EN] With the proxy on, a host that is not mapped still loads (the proxy relays it), an offline package page
+    ///      still loads (its scheme never reaches the proxy), and after `stop()` the mapped fake host fails again
+    ///      while normal hosts load. [CN] 代理开启后：未映射的域名照常加载（代理转发），离线包页面照常加载（其 scheme 不经代理），
+    ///      `stop()` 之后虚构的映射域名重新失败、普通域名仍可加载。
+    func testTheProxyLeavesOtherTrafficAloneAndStopRestoresTheDefault() async throws {
+        try XCTSkipUnless(serverIsUp(), "start: python3 -m http.server 8099 --bind 127.0.0.1")
+        defer { CYLWebHostMapping.stop(); CYLOfflinePackage.registered = [] }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-pkg-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let site = root.appendingPathComponent("shop.example.com")
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        try "<html><body>offline</body></html>".write(to: site.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
+        CYLOfflinePackage.registered = [CYLOfflinePackage(scheme: "cyl-offline-side", directory: root)]
+
+        let active = await withCheckedContinuation { c in
+            CYLWebHostMapping.setHostMappings(["cyl-mapped.invalid": "127.0.0.1"]) { c.resume(returning: $0) }
+        }
+        XCTAssertTrue(active)
+        func fresh() -> WKWebView {
+            let configuration = WKWebViewConfiguration()
+            CYLOfflinePackage.installRegistered(in: configuration)
+            return WKWebView(frame: .zero, configuration: configuration)
+        }
+        _ = await load(fresh()) // [EN] warm-up, see above [CN] 预热，见上
+        let unmapped = await load(fresh(), URL(string: "http://localhost:8099/")!)
+        XCTAssertTrue(unmapped, "a host that is not mapped loads through the proxy: \(lastError)")
+        let offline = await load(fresh(), URL(string: "cyl-offline-side://shop.example.com/")!)
+        XCTAssertTrue(offline, "an offline package page loads while the proxy is on: \(lastError)")
+
+        CYLWebHostMapping.stop()
+        XCTAssertFalse(CYLWebHostMapping.isActive)
+        try await Task.sleep(nanoseconds: 3_000_000_000)
+        let afterStop = await load(fresh())
+        XCTAssertFalse(afterStop, "after stop() the fake host is no longer mapped")
+        let normal = await load(fresh(), URL(string: "http://localhost:8099/")!)
+        XCTAssertTrue(normal, "after stop() normal hosts load directly: \(lastError)")
     }
 }

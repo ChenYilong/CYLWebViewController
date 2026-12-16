@@ -2,11 +2,17 @@ import WebKit
 import XCTest
 @testable import CYLWebViewController
 
-private final class CYLForwardingAjaxManager: NSObject, CYLJSBridgeAjaxDelegateManager, URLSessionDataDelegate {
+final class CYLForwardingAjaxManager: NSObject, CYLJSBridgeAjaxDelegateManager, URLSessionDataDelegate {
     private var session: URLSession?
     private var callbacks: [Int: NSObject & CYLJSBridgeAjaxDelegate] = [:]
     private let lock = NSLock()
     private(set) var hosts: [String] = []
+    private(set) var urls: [String] = []
+
+    func sawPath(_ path: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return urls.contains { $0.contains(path) }
+    }
 
     override init() {
         super.init()
@@ -24,6 +30,7 @@ private final class CYLForwardingAjaxManager: NSObject, CYLJSBridgeAjaxDelegateM
         let task = (session ?? URLSession.shared).dataTask(with: request)
         lock.lock()
         hosts.append(request.url?.host ?? "")
+        urls.append(request.url?.absoluteString ?? "")
         callbacks[task.taskIdentifier] = callbackDelegate
         lock.unlock()
         return task
@@ -85,8 +92,6 @@ final class CYLWebViewControllerSecondPassTests: XCTestCase {
         deleteTestCookies()
         engines.forEach { $0.config.enableAjaxHook = false }
         engines = []
-        URLProtocol.cylUnregisterScheme("http")
-        URLProtocol.cylUnregisterScheme("https")
         windows.forEach { $0.isHidden = true }
         windows = []
         CYLJSBridgeConfig.ajaxHookEventHandler = nil
@@ -94,8 +99,6 @@ final class CYLWebViewControllerSecondPassTests: XCTestCase {
         CYLJSBridgeConfig.ajaxHookIncludedPageRules = ["*"]
         CYLJSBridgeConfig.ajaxHookExcludedPageRules = []
         CYLJSBridgeConfig.cookieHookExcludedPageRules = []
-        CYLJSBridgeConfig.syncsCookiesForInterceptedRequests = true
-        CYLJSBridgeConfig.ajaxHookBodySizeReportThreshold = 1024 * 1024
         WKWebView.cylAllowsPrivateWebKitAPI = false
         CYLWebViewPool.sharedInstance().clearAllReusableWebViews()
         server.stop()
@@ -194,7 +197,6 @@ final class CYLWebViewControllerSecondPassTests: XCTestCase {
     func testCrossOriginPostWithAPreflightKeepsItsBody() {
         let (webView, _, waiter) = makeShownWebView(hook: true)
         load("/page", in: webView, waiter)
-        let cachedBefore = CYLJSBridgeXMLBodyCacheRequest.cachedBodyCount
         XCTAssertEqual(text(of: """
         var x = new XMLHttpRequest(); x.open('POST', '\(otherSite)/echo', true);
         x.setRequestHeader('X-CYL-Custom', '1'); x.setRequestHeader('Content-Type', 'application/json');
@@ -202,7 +204,6 @@ final class CYLWebViewControllerSecondPassTests: XCTestCase {
         """, in: webView), "200:echo:POST:{\"a\":\"cors\"}")
         let echoes = server.requests.filter { $0.contains(" /echo|") }
         XCTAssertEqual(echoes, ["OPTIONS /echo|", "POST /echo|{\"a\":\"cors\"}"], "the preflight has no body, the POST has its own")
-        XCTAssertEqual(CYLJSBridgeXMLBodyCacheRequest.cachedBodyCount, cachedBefore, "the body is removed after the POST")
     }
 
     /// [EN] A cross-origin POST without a preflight (a simple request) keeps its body too.
@@ -363,55 +364,7 @@ final class CYLWebViewControllerSecondPassTests: XCTestCase {
         XCTAssertEqual([toWeb, toApp], [1, 1])
     }
 
-    /// [EN] With `syncsCookiesForInterceptedRequests` off, an intercepted request is not given the app's cookies.
-    /// [CN] 关闭 `syncsCookiesForInterceptedRequests` 后，被拦截的请求不会被写入 App 的 cookie。
-    func testTheCookieStepOfInterceptedRequestsCanBeSwitchedOff() throws {
-        let (webView, _, waiter) = makeShownWebView(hook: true)
-        load("/page", in: webView, waiter)
-        // [EN] A new name for every run: the web view's store is kept between runs, and a cookie of an earlier run
-        //      that was copied there would be sent by WebKit itself.
-        // [CN] 每次运行使用新名字：WebView 的存储在多次运行之间保留，之前运行复制进去的 cookie 会由 WebKit 自己发送。
-        let name = "cylAppOnly" + UUID().uuidString.prefix(8)
-        let cookie = try XCTUnwrap(HTTPCookie(properties: [.name: name, .value: "1", .domain: "127.0.0.1", .path: "/", .init("HttpOnly"): "TRUE"]))
-        HTTPCookieStorage.shared.setCookie(cookie)
-        defer { HTTPCookieStorage.shared.deleteCookie(cookie) }
-        CYLJSBridgeConfig.syncsCookiesForInterceptedRequests = false
-        // [EN] Absolute addresses: only a request with a request id is sent by the library (a relative GET has none
-        //      and is loaded by the app process's default loader, which always uses the app's store).
-        // [CN] 使用绝对地址：只有带请求 id 的请求才由本库发出（相对地址的 GET 没有 id，由 App 进程的默认加载器加载，
-        //      它始终使用 App 的存储）。
-        let answer = get(site + "/cookies?1", in: webView) ?? "no answer"
-        XCTAssertTrue(answer.hasPrefix("200:cookies:"), answer)
-        XCTAssertFalse(answer.contains(name), answer)
-        CYLJSBridgeConfig.syncsCookiesForInterceptedRequests = true
-        XCTAssertTrue(get(site + "/cookies?2", in: webView)?.contains(name + "=1") ?? false)
-    }
-
     // MARK: - Page rules (white list / black list)
-
-    /// [EN] A page on the black list is not hooked while the app's switch stays on; the next page off the list is
-    ///      hooked again. The list can change at run time (for example from a server).
-    /// [CN] 黑名单中的页面不被 hook，而 App 的开关保持开启；下一个不在名单中的页面重新被 hook。名单可在运行期变更（例如来自服务端）。
-    func testAPageOnTheBlackListIsNotHooked() {
-        let (webView, engine, waiter) = makeShownWebView(hook: true)
-        load("/page", in: webView, waiter)
-        XCTAssertTrue(engine.config.isAjaxHookActive)
-        CYLJSBridgeConfig.ajaxHookExcludedPageRules = ["http://localhost:\(server.port)"]
-        load(otherSite + "/page", in: webView, waiter)
-        XCTAssertFalse(engine.config.isAjaxHookActive)
-        XCTAssertTrue(engine.config.enableAjaxHook)
-        XCTAssertEqual(evaluate("window.CYLJSBridgeConfig.ajaxHook", in: webView) as? Bool, false)
-        CYLSpyURLProtocol.reset()
-        URLProtocol.registerClass(CYLSpyURLProtocol.self)
-        defer { URLProtocol.unregisterClass(CYLSpyURLProtocol.self) }
-        XCTAssertEqual(post("a=listed", to: "/echo", in: webView), "200:echo:POST:a=listed")
-        XCTAssertFalse(CYLSpyURLProtocol.sawPath("/echo"), "a page on the black list is still intercepted")
-        load("/landing", in: webView, waiter)
-        XCTAssertTrue(engine.config.isAjaxHookActive)
-        XCTAssertEqual(evaluate("window.CYLJSBridgeConfig.ajaxHook", in: webView) as? Bool, true)
-        XCTAssertEqual(post("a=unlisted", to: "/echo", in: webView), "200:echo:POST:a=unlisted")
-        XCTAssertTrue(CYLSpyURLProtocol.sawPath("/echo"))
-    }
 
     /// [EN] The white list: only the pages it names are hooked. [CN] 白名单：只有名单中的页面被 hook。
     func testOnlyPagesOnTheWhiteListAreHooked() {
@@ -441,34 +394,12 @@ final class CYLWebViewControllerSecondPassTests: XCTestCase {
 
     // MARK: - Reporting
 
-    /// [EN] The hook reports a body over the threshold, a body dropped by the limit, the request that then arrives
-    ///      without it, a failed request and a switch made by a page.
-    /// [CN] hook 上报：超过阈值的 body、因上限被丢弃的 body、随后到达时已没有 body 的请求、失败的请求、页面所做的开关。
+    /// [EN] The hook reports a failed request and a switch made by a page.
+    /// [CN] hook 上报：失败的请求、页面所做的开关。
     func testTheHookReportsItsEvents() {
         recordEvents()
         let (webView, _, waiter) = makeShownWebView(hook: true)
         load("/page", in: webView, waiter)
-
-        CYLJSBridgeConfig.ajaxHookBodySizeReportThreshold = 1000
-        XCTAssertEqual(post(String(repeating: "b", count: 2000), to: "/echo", in: webView)?.count, "200:echo:POST:".count + 2000)
-        XCTAssertEqual(post("a=small", to: "/echo", in: webView), "200:echo:POST:a=small")
-        let over = recorded(.bodyOverThreshold)
-        XCTAssertEqual(over.count, 1)
-        XCTAssertEqual(over.first?["size"] as? Int, 2000)
-
-        // [EN] The limit drops the first body before its request comes. [CN] 上限在请求到来之前丢弃了第一个 body。
-        let oldCount = CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyCount
-        CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyCount = 1
-        defer { CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyCount = oldCount }
-        CYLJSBridgeXMLBodyCacheRequest.storeRequestBody(["requestId": "9001", "value": "lost", "bodyType": "String"], requestId: "9001")
-        CYLJSBridgeXMLBodyCacheRequest.storeRequestBody(["requestId": "9002", "value": "kept", "bodyType": "String"], requestId: "9002")
-        XCTAssertTrue(recorded(.bodyDropped).compactMap { $0["requestId"] as? String }.contains("9001"))
-        XCTAssertEqual(text(of: """
-        var x = new XMLHttpRequest(); window._CYLJSBridgeXHR.originOpen.call(x, 'POST', '/echo?CYLJSBridge-RequestId=9001', true);
-        x.onloadend = function () { window.cylText = x.status + ':' + x.responseText; }; window._CYLJSBridgeXHR.originSend.call(x, 'ignored')
-        """, in: webView), "200:echo:POST:")
-        XCTAssertEqual(recorded(.bodyMissing).count, 1)
-        CYLJSBridgeXMLBodyCacheRequest.deleteRequestBody("9002")
 
         // [EN] A request to a port nobody listens on. [CN] 向无人监听的端口发送请求。
         XCTAssertEqual(text(of: """
@@ -482,6 +413,30 @@ final class CYLWebViewControllerSecondPassTests: XCTestCase {
         wait(10) { !self.recorded(.pageSwitchedHook).isEmpty }
         XCTAssertEqual(recorded(.pageSwitchedHook).count, 1)
         XCTAssertEqual(recorded(.pageSwitchedHook).first?["enabled"] as? Bool, false)
+    }
+
+    /// [EN] A page on the black list is not hooked while the app's switch stays on; the next page off the list is
+    ///      hooked again. The list can change at run time (for example from a server).
+    /// [CN] 黑名单中的页面不被 hook，而 App 的开关保持开启；下一个不在名单中的页面重新被 hook。名单可在运行期变更（例如来自服务端）。
+    func testAPageOnTheBlackListIsNotHooked() {
+        let (webView, engine, waiter) = makeShownWebView(hook: true)
+        load("/page", in: webView, waiter)
+        XCTAssertTrue(engine.config.isAjaxHookActive)
+        CYLJSBridgeConfig.ajaxHookExcludedPageRules = ["http://localhost:\(server.port)"]
+        load(otherSite + "/page", in: webView, waiter)
+        XCTAssertFalse(engine.config.isAjaxHookActive)
+        XCTAssertTrue(engine.config.enableAjaxHook)
+        XCTAssertEqual(evaluate("window.CYLJSBridgeConfig.ajaxHook", in: webView) as? Bool, false)
+        let spy = CYLForwardingAjaxManager()
+        CYLJSBridgeConfig.ajaxDelegateManager = spy
+        defer { CYLJSBridgeConfig.ajaxDelegateManager = nil; spy.invalidate() }
+        XCTAssertEqual(post("a=listed", to: "/echo", in: webView), "200:echo:POST:a=listed")
+        XCTAssertFalse(spy.sawPath("/echo"), "a page on the black list is still intercepted")
+        load("/landing", in: webView, waiter)
+        XCTAssertTrue(engine.config.isAjaxHookActive)
+        XCTAssertEqual(evaluate("window.CYLJSBridgeConfig.ajaxHook", in: webView) as? Bool, true)
+        XCTAssertEqual(post("a=unlisted", to: "/echo", in: webView), "200:echo:POST:a=unlisted")
+        XCTAssertTrue(spy.sawPath("/echo"))
     }
 
     /// [EN] A port that was just in use and is closed now. [CN] 刚刚使用过、现已关闭的端口。

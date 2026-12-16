@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "foldRows": 3,
+  "title": "iOS 17 checks: body, redirect, cookie, events",
+  "notes": "Run in file order by Example-Shared/web/checks.html. A case is steps (run in order, a request, beacon or readDocumentCookie saves its result under `as`, default `r`; any step may name `as`) and expect (every entry must hold). A path starts with a saved name or with the id of an earlier case (B1.r.url). Steps: request {via xhr|fetch, method, url, origin page|other, body, async, credentials, as}; beacon {url, body, as}; submitForm {action, fields, submit {name,value}}; readDocumentCookie {as}; setDocumentCookie {value}; sleep {ms}. Body: {type text|repeat|formData|none}. Ops: equals, notEquals, contains, notContains, matches. `foldRows`: rows shown per group before the tail control (as in cyl_webview_catalog.json); a failed case in a folded row shows in the summary. The ids A1..D3 are the ids of docs/iOS17-Device-Checks.md; change an id only together with that file.",
+  "groups": [
+    {
+      "id": "A",
+      "title": "A. Body",
+      "items": [
+        {
+          "id": "A1", "title": "XHR POST text body",
+          "why": "the old NSURLProtocol road lost POST bodies",
+          "steps": [{ "do": "request", "via": "xhr", "method": "POST", "url": "/echo", "body": { "type": "text", "value": "a=1&b=2" } }],
+          "expect": [{ "of": "r.text", "op": "equals", "value": "echo:POST:a=1&b=2" }]
+        },
+        {
+          "id": "A2", "title": "XHR POST 200 KB body",
+          "why": "large bodies crossed the bridge as text",
+          "steps": [{ "do": "request", "via": "xhr", "method": "POST", "url": "/echo", "body": { "type": "repeat", "char": "x", "count": 204799 } }],
+          "expect": [{ "of": "r.text.length", "op": "equals", "value": 204809 }]
+        },
+        {
+          "id": "A3", "title": "XHR POST FormData + Blob",
+          "why": "multipart bodies must be rebuilt with their parts",
+          "steps": [{ "do": "request", "via": "xhr", "method": "POST", "url": "/echo", "body": { "type": "formData", "fields": [
+            { "name": "a", "value": "1" },
+            { "name": "f", "blob": "hello", "blobType": "text/plain", "filename": "f.txt" }
+          ] } }],
+          "expect": [
+            { "of": "r.text", "op": "contains", "value": "name=\"a\"" },
+            { "of": "r.text", "op": "contains", "value": "hello" }
+          ]
+        },
+        {
+          "id": "A4", "title": "fetch POST body",
+          "why": "fetch is hooked too",
+          "steps": [{ "do": "request", "via": "fetch", "method": "POST", "url": "/echo", "body": { "type": "text", "value": "a=fetch" } }],
+          "expect": [{ "of": "r.text", "op": "equals", "value": "echo:POST:a=fetch" }]
+        },
+        {
+          "id": "A5", "title": "synchronous XHR POST body",
+          "why": "sync requests have no second chance to carry the body",
+          "steps": [{ "do": "request", "via": "xhr", "method": "POST", "url": "/echo", "async": false, "body": { "type": "text", "value": "a=sync" } }],
+          "expect": [{ "of": "r.text", "op": "equals", "value": "echo:POST:a=sync" }]
+        },
+        {
+          "id": "A6", "title": "navigator.sendBeacon body (was listed as lost)",
+          "why": "purpose: keep the beacon body; WebKit sends it itself now",
+          "steps": [
+            { "do": "beacon", "url": "/beacon", "body": "a=beacon", "as": "b" },
+            { "do": "sleep", "ms": 1200 },
+            { "do": "request", "via": "fetch", "method": "GET", "url": "/beacons", "as": "seen" }
+          ],
+          "expect": [
+            { "of": "b.sent", "op": "equals", "value": true },
+            { "of": "seen.text", "op": "contains", "value": "a=beacon" }
+          ]
+        },
+        {
+          "id": "A7", "title": "submit-button form body incl. button name (was listed as lost)",
+          "why": "purpose: keep the form body; WebKit sends it itself now",
+          "steps": [
+            { "do": "submitForm", "action": "/form", "fields": { "a": "1" }, "submit": { "name": "go", "value": "yes" } },
+            { "do": "sleep", "ms": 1500 },
+            { "do": "request", "via": "fetch", "method": "GET", "url": "/forms", "as": "seen" }
+          ],
+          "expect": [
+            { "of": "seen.text", "op": "contains", "value": "a=1" },
+            { "of": "seen.text", "op": "contains", "value": "go=yes" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "title": "B. Redirect",
+      "items": [
+        {
+          "id": "B1", "title": "XHR POST → 302 → GET /landing",
+          "why": "redirect must be followed, method becomes GET",
+          "steps": [{ "do": "request", "via": "xhr", "method": "POST", "url": "/r302", "body": { "type": "text", "value": "a=1" } }],
+          "expect": [
+            { "of": "r.status", "op": "equals", "value": 200 },
+            { "of": "r.text", "op": "equals", "value": "landing:GET:" }
+          ]
+        },
+        {
+          "id": "B2", "title": "responseURL after the redirect (was listed as lost)",
+          "why": "a browser reports the final URL (uses the answer of B1)",
+          "steps": [],
+          "expect": [{ "of": "B1.r.url", "op": "matches", "value": "/landing$" }]
+        },
+        {
+          "id": "B3", "title": "XHR POST → 307 keeps the body",
+          "why": "307/308 keep method and body",
+          "steps": [{ "do": "request", "via": "xhr", "method": "POST", "url": "/r307", "body": { "type": "text", "value": "a=307" } }],
+          "expect": [{ "of": "r.text", "op": "equals", "value": "echo:POST:a=307" }]
+        },
+        {
+          "id": "B4", "title": "fetch POST → 302: response.url",
+          "why": "fetch reports the final URL",
+          "steps": [{ "do": "request", "via": "fetch", "method": "POST", "url": "/r302", "body": { "type": "text", "value": "a=1" } }],
+          "expect": [
+            { "of": "r.url", "op": "matches", "value": "/landing$" },
+            { "of": "r.status", "op": "equals", "value": 200 }
+          ]
+        },
+        {
+          "id": "B5", "title": "cookie set by the 302 response is sent afterwards",
+          "why": "cookies of redirect responses must be saved",
+          "steps": [{ "do": "request", "via": "xhr", "method": "GET", "url": "/cookies" }],
+          "expect": [{ "of": "r.text", "op": "contains", "value": "cyl302=1" }]
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "title": "C. Cookie",
+      "items": [
+        {
+          "id": "C1", "title": "Set-Cookie (same origin) is sent on the next request",
+          "why": "cookie jar shared by hooked requests",
+          "steps": [
+            { "do": "request", "via": "xhr", "method": "GET", "url": "/setc", "as": "set" },
+            { "do": "request", "via": "xhr", "method": "GET", "url": "/cookies" }
+          ],
+          "expect": [
+            { "of": "r.text", "op": "contains", "value": "cylJs=1" },
+            { "of": "r.text", "op": "contains", "value": "cylHttpOnly=1" }
+          ]
+        },
+        {
+          "id": "C2", "title": "document.cookie shows the cookie, hides HttpOnly",
+          "why": "script access must match a browser",
+          "steps": [{ "do": "readDocumentCookie", "as": "doc" }],
+          "expect": [
+            { "of": "doc.text", "op": "contains", "value": "cylJs=1" },
+            { "of": "doc.text", "op": "notContains", "value": "cylHttpOnly" }
+          ]
+        },
+        {
+          "id": "C3", "title": "document.cookie = … is sent on the next request",
+          "why": "cookie set by script must reach the server; the set reaches the app through an asynchronous bridge call, so the case waits 300 ms",
+          "steps": [
+            { "do": "setDocumentCookie", "value": "cylPage=1; path=/" },
+            { "do": "sleep", "ms": 300 },
+            { "do": "request", "via": "xhr", "method": "GET", "url": "/cookies" }
+          ],
+          "expect": [{ "of": "r.text", "op": "contains", "value": "cylPage=1" }]
+        },
+        {
+          "id": "C4", "title": "cookie deleted by a response is not sent again",
+          "why": "Max-Age=0 must delete",
+          "steps": [
+            { "do": "request", "via": "xhr", "method": "GET", "url": "/delc", "as": "del" },
+            { "do": "request", "via": "xhr", "method": "GET", "url": "/cookies" }
+          ],
+          "expect": [{ "of": "r.text", "op": "notContains", "value": "cylJs=1" }]
+        },
+        {
+          "id": "C5", "title": "cross-origin XHR POST body (CORS, no credentials)",
+          "why": "cross-origin bodies must arrive",
+          "steps": [{ "do": "request", "via": "xhr", "method": "POST", "origin": "other", "url": "/echo", "credentials": false, "body": { "type": "text", "value": "a=cross" } }],
+          "expect": [{ "of": "r.text", "op": "equals", "value": "echo:POST:a=cross" }]
+        },
+        {
+          "id": "C6", "title": "cross-origin cookies: sent with credentials, not without",
+          "why": "the cross-origin cookie rule",
+          "steps": [
+            { "do": "request", "via": "xhr", "method": "GET", "origin": "other", "url": "/setc", "credentials": true, "as": "set" },
+            { "do": "request", "via": "xhr", "method": "GET", "origin": "other", "url": "/cookies", "credentials": true, "as": "with" },
+            { "do": "request", "via": "xhr", "method": "GET", "origin": "other", "url": "/cookies", "credentials": false, "as": "without" }
+          ],
+          "expect": [
+            { "of": "with.text", "op": "contains", "value": "cylJs=1" },
+            { "of": "without.text", "op": "notContains", "value": "cylJs=1" }
+          ]
+        },
+        {
+          "id": "C7", "title": "cross-origin POST → 302 with credentials",
+          "why": "redirect + cookie + other origin together",
+          "steps": [{ "do": "request", "via": "xhr", "method": "POST", "origin": "other", "url": "/r302", "credentials": true, "body": { "type": "text", "value": "a=1" } }],
+          "expect": [{ "of": "r.text", "op": "equals", "value": "landing:GET:" }]
+        },
+        {
+          "id": "C8", "title": "document.cookie shows a cookie the app set natively (HTTPCookieStorage)",
+          "why": "the app set cylNative=1 before the page opened; the cookie get hook reads the app store (on by default; with enableCookieGetHook = false this case fails by design)",
+          "steps": [{ "do": "readDocumentCookie", "as": "doc" }],
+          "expect": [{ "of": "doc.text", "op": "contains", "value": "cylNative=1" }]
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "title": "D. Events",
+      "items": [
+        {
+          "id": "D1", "title": "failed request: status 0 and the app is told (requestFailed)",
+          "why": "monitoring event (was listed as lost)",
+          "steps": [
+            { "do": "request", "via": "xhr", "method": "GET", "url": "http://127.0.0.1:9/echo" },
+            { "do": "sleep", "ms": 500 },
+            { "do": "request", "via": "fetch", "method": "GET", "url": "/events", "as": "events" }
+          ],
+          "expect": [
+            { "of": "r.status", "op": "equals", "value": 0 },
+            { "of": "events.text", "op": "contains", "value": "requestFailed" }
+          ]
+        },
+        {
+          "id": "D2", "title": "synchronous XHR raises readystatechange 1 then 4 (was listed as lost)",
+          "why": "browser event order",
+          "steps": [{ "do": "request", "via": "xhr", "method": "POST", "url": "/echo", "async": false, "body": { "type": "text", "value": "a=1" } }],
+          "expect": [{ "of": "r.log", "op": "matches", "value": "^1,.*4$" }]
+        },
+        {
+          "id": "D3", "title": "asynchronous XHR raises 1 … 4",
+          "why": "browser event order",
+          "steps": [{ "do": "request", "via": "xhr", "method": "POST", "url": "/echo", "body": { "type": "text", "value": "a=1" } }],
+          "expect": [{ "of": "r.log", "op": "matches", "value": "^1,.*4$" }]
+        }
+      ]
+    }
+  ]
+}

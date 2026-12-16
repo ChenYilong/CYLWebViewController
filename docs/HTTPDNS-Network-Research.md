@@ -193,3 +193,6 @@ Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
 - Measure Chromium `//net` size and build time before any further talk of adopting it.
 - Add the `proxyConfigurations` option to every place that builds a `WKWebViewConfiguration` (pool, preloader, browser screen) once the owner type is known.
 - Add the offline-resource licence question: MKWebResources has no LICENSE; ask its author before reusing any code.
+
+- **[EN]** Checked on 2026-12-15 (passing simulator test, iOS 26.5): `proxyConfigurations` is a property of `WKWebsiteDataStore`, not `WKWebViewConfiguration`; the page's wording is wrong. Offline packages use `CYLOfflinePackage` (own scheme).
+- **[CN]** 2026-12-15 已核实（模拟器测试通过，iOS 26.5）：`proxyConfigurations` 是 `WKWebsiteDataStore` 的属性，不是 `WKWebViewConfiguration`，该页面的写法有误。离线包使用 `CYLOfflinePackage`（自有 scheme）。

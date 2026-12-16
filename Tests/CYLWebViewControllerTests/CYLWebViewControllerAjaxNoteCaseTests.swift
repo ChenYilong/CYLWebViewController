@@ -30,8 +30,6 @@ final class CYLWebViewControllerAjaxNoteCaseTests: XCTestCase {
     override func tearDown() {
         deleteTestCookies()
         engine?.config.enableAjaxHook = false
-        URLProtocol.cylUnregisterScheme("http")
-        URLProtocol.cylUnregisterScheme("https")
         webView?.navigationDelegate = nil
         webView = nil
         engine = nil
@@ -257,8 +255,6 @@ final class CYLWebViewControllerAjaxNoteCaseTests: XCTestCase {
     /// [CN] 对照：同一段代码在不带 bridge、不带 hook 的原生 WKWebView 中执行。
     func testSynchronousRequestOrderInAPlainWebView() {
         engine?.config.enableAjaxHook = false
-        URLProtocol.cylUnregisterScheme("http")
-        URLProtocol.cylUnregisterScheme("https")
         let plain = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: WKWebViewConfiguration())
         let plainWaiter = CYLNavigationWaiter()
         plain.navigationDelegate = plainWaiter

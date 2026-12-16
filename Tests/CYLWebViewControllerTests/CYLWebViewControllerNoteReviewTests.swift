@@ -40,8 +40,6 @@ final class CYLWebViewControllerNoteReviewTests: XCTestCase {
         deleteTestCookies()
         engine?.config.enableAjaxHook = false
         engine = nil
-        URLProtocol.cylUnregisterScheme("http")
-        URLProtocol.cylUnregisterScheme("https")
         window?.isHidden = true
         window = nil
         server.stop()

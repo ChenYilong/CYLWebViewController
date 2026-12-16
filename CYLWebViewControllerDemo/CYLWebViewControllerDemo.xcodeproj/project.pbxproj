@@ -8,11 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		C1A000000000000000000010 /* CYLWebViewController in Frameworks */ = {isa = PBXBuildFile; productRef = C1A000000000000000000011 /* CYLWebViewController */; };
+		C1A000000000000000000021 /* Example-Shared in Resources */ = {isa = PBXBuildFile; fileRef = C1A000000000000000000020 /* Example-Shared */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		C1A000000000000000000001 /* CYLWebViewControllerDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CYLWebViewControllerDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1A000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C1A000000000000000000020 /* Example-Shared */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Example-Shared"; path = "../Example-Shared"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -40,6 +42,7 @@
 			children = (
 				C1A000000000000000000003 /* CYLWebViewControllerDemo */,
 				C1A000000000000000000002 /* Info.plist */,
+				C1A000000000000000000020 /* Example-Shared */,
 				C1A000000000000000000006 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -120,6 +123,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C1A000000000000000000021 /* Example-Shared in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -147,7 +151,7 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
@@ -165,7 +169,7 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				VALIDATE_PRODUCT = YES;

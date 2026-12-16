@@ -1276,7 +1276,10 @@
       function getterFactory(attr) {
           return function () {
               var originValue = this[OriginXhr][attr];
-              if (hooking) {
+              // [EN] A value the proxy holds stays valid after `unHook`: a request that finished through native code is read
+              //      from the proxy, the origin xhr was never opened. [CN] 代理持有的值在 `unHook` 之后仍然有效：由原生完成的请求
+              //      从代理读取，原始 xhr 从未 open。
+              if (hooking || this.hasOwnProperty(attr + "_")) {
                   var v = this.hasOwnProperty(attr + "_") ? this[attr + "_"] : originValue;
                   var attrGetterHook = (proxy[attr] || {})["getter"];
                   return attrGetterHook && attrGetterHook(v, this) || v;
@@ -1321,7 +1324,11 @@
               else {
                   try {
                       // A request still in flight after unHook may write a readonly
-                      // attribute such as `readyState` (#132).
+                      // attribute such as `readyState` (#132). Its result is kept on the
+                      // proxy: the origin xhr was never opened.
+                      if (responseAttrs.indexOf(attr) >= 0) {
+                          this[attr + "_"] = v;
+                      }
                       xhr[attr] = v;
                   }
                   catch (e) {
@@ -1360,7 +1367,7 @@
   var eventLoad = events[0], eventLoadEnd = events[1], eventTimeout = events[2], eventError = events[3], eventReadyStateChange = events[4], eventAbort = events[5];
   var prototype = 'prototype';
   // Response state kept on the proxy xhr, cleared when the xhr is opened again.
-  var responseAttrs = ['readyState', 'status', 'statusText', 'response', 'responseText'];
+  var responseAttrs = ['readyState', 'status', 'statusText', 'response', 'responseText', 'responseURL'];
   function proxy(proxy, win) {
       win = win || window;
       return proxyAjax(proxy, win);
@@ -1417,6 +1424,10 @@
           xhrProxy.response = xhrProxy.responseText = response.response;
           xhrProxy.statusText = response.statusText;
           xhrProxy.status = response.status;
+          // [EN] The URL after the redirects, as `responseURL` of a browser request. [CN] 重定向之后的 URL，即浏览器请求的 `responseURL`。
+          if (typeof response.responseURL === 'string') {
+              xhrProxy.responseURL = response.responseURL;
+          }
           triggerListener(xhr, eventReadyStateChange);
           triggerListener(xhr, eventLoad);
           triggerListener(xhr, eventLoadEnd);
@@ -1602,6 +1613,12 @@
                   // The origin xhr is not opened before `handler.next`, the page
                   // nevertheless expects OPENED after calling `open`.
                   _this['readyState_'] = 1;
+                  // [EN] A synchronous request gets no state from native code before its answer: the browser's first
+                  //      `readystatechange` (readyState 1) is raised here. An asynchronous one gets it from native code.
+                  // [CN] 同步请求在应答之前收不到原生状态：浏览器的第一个 `readystatechange`（readyState 1）在此触发；异步请求由原生触发。
+                  if (config.async === false) {
+                      triggerListener(xhr, eventReadyStateChange);
+                  }
                   return true;
               }
           },
@@ -1617,7 +1634,12 @@
                   // In 'onRequest', we may call XHR's event handler, such as `xhr.onload`.
                   // However, XHR's event handler may not be set until xhr.send is called in
                   // the user's code, so we use `setTimeout` to avoid this situation
+                  // [EN] Counted until native code has the request, so a switch-off in between waits (see `enableAjaxHook`).
+                  // [CN] 计数到原生拿到请求为止，这期间的关闭会等待（见 `enableAjaxHook`）。
+                  var counter = window;
+                  counter.cylPendingSends = (counter.cylPendingSends || 0) + 1;
                   var req = function () {
+                      counter.cylPendingSends--;
                       onRequest(config, new RequestHandler(xhr, config));
                   };
                   config.async === false ? req() : setTimeout(req);
@@ -1756,6 +1778,7 @@
       // [EN] Takes the hook off again; set while the hook is installed.
       // [CN] 卸载 hook 的函数；hook 安装期间有值。
       _CYLJSBridgeXHR.unProxy = null;
+      _CYLJSBridgeXHR.unProxyWhenIdle = false;
       /**
        * 用于处理来自 native 的异步回调
        */
@@ -1824,6 +1847,7 @@
                   response: body,
                   status: state.status,
                   statusText: state.statusText,
+                  responseURL: state.responseURL,
                   headers: lowerCaseHeaders(state.headers)
               });
               return;
@@ -1860,6 +1884,9 @@
        */
       _CYLJSBridgeXHR.forget = function (record) {
           delete _CYLJSBridgeXHR.cache[record.id];
+          if (_CYLJSBridgeXHR.unProxyWhenIdle && Object.keys(_CYLJSBridgeXHR.cache).length === 0) {
+              _CYLJSBridgeXHR.enableAjaxHook(false);
+          }
           var state = requestState(record.config);
           state.done = true;
           if (state.timer) {
@@ -1895,7 +1922,18 @@
        * [CN] 桥接交还给原始 xhr 的请求（`onFilter`）：原生无法读取页面的 `blob:` URL，`data:` URL 不需要网络。
        */
       _CYLJSBridgeXHR.isLeftToThePage = function (url) {
-          return /^\s*(blob|data):/i.test(String(url));
+          if (/^\s*(blob|data):/i.test(String(url))) {
+              return true;
+          }
+          // [EN] Only http and https go to native code (a URLSession cannot answer another scheme): a page of a custom
+          //      scheme such as an offline package (`cyl-offline://`) keeps its own requests. [CN] 只有 http 与 https
+          //      交给原生（URLSession 无法应答其他 scheme）：自定义 scheme 的页面（例如离线包 `cyl-offline://`）自己发请求。
+          try {
+              return !/^https?:$/i.test(new URL(String(url), document.baseURI).protocol);
+          }
+          catch (e) {
+              return false;
+          }
       };
       /**
        * [EN] Hands one request to native code. Called by the engine after the page called `send`.
@@ -2082,6 +2120,14 @@
        */
       _CYLJSBridgeXHR.enableAjaxHook = function (enable) {
           if (!enable) {
+              // [EN] Requests in flight finish first: after `unProxy` the proxy xhr reads the (never opened) origin xhr, so
+              //      a request sent just before the switch-off would end as status 0. [CN] 进行中的请求先完成：`unProxy` 之后
+              //      代理 xhr 读取的是（从未 open 的）原始 xhr，紧挨关闭之前发出的请求会以 status 0 结束。
+              if (Object.keys(_CYLJSBridgeXHR.cache).length > 0 || window.cylPendingSends > 0) {
+                  _CYLJSBridgeXHR.unProxyWhenIdle = true;
+                  return;
+              }
+              _CYLJSBridgeXHR.unProxyWhenIdle = false;
               if (_CYLJSBridgeXHR.unProxy) {
                   var unProxy = _CYLJSBridgeXHR.unProxy;
                   _CYLJSBridgeXHR.unProxy = null;
@@ -2089,6 +2135,7 @@
               }
               return;
           }
+          _CYLJSBridgeXHR.unProxyWhenIdle = false;
           if (_CYLJSBridgeXHR.unProxy) { // Avoid double hook
               return;
           }
@@ -2125,17 +2172,38 @@
       var CYLJSBridgeConfig = /** @class */ (function () {
           function CYLJSBridgeConfig() {
           }
+          CYLJSBridgeConfig.ajaxHook = false;
+          CYLJSBridgeConfig.relaysPageSwitch = false;
           CYLJSBridgeConfig.cookieSetHook = true;
           CYLJSBridgeConfig.cookieGetHook = true;
           /**
            * 开启 ajax hook
            */
-          CYLJSBridgeConfig.enableAjaxHook = function (enable) {
+          CYLJSBridgeConfig.enableAjaxHook = function (enable, fromNative) {
+              // [EN] A call made by the page (one argument) goes to the app first: the app stops or restarts the
+              // [EN] interception of this web view and then calls back with the second argument set. Until then the page
+              // [EN] keeps its hook, so a request sent in between keeps its body. (Before, the flag changed in the page only,
+              // [EN] the app went on intercepting, and every POST after it lost its body.)
+              // [CN] 页面自己的调用（一个参数）先发给 App：App 停止或恢复对本 WebView 的拦截，然后带着第二个参数回调。
+              // [CN] 在此之前页面保持 hook，期间发出的请求仍保留 body。（此前只有页面内的标志改变，App 继续拦截，
+              // [CN] 之后的每个 POST 都丢失 body。）
+              // [EN] Only a native side that has called with the second argument (iOS) takes part in this relay: another
+              // [EN] platform (Android) calls with one argument and the hook is switched directly.
+              // [CN] 只有调用过带第二个参数的原生端（iOS）才参与此转发：其他平台（Android）以一个参数调用，直接切换 hook。
+              if (fromNative) {
+                  CYLJSBridgeConfig.relaysPageSwitch = true;
+              }
+              else if (CYLJSBridgeConfig.relaysPageSwitch) {
+                  window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'setAjaxHookEnabled', { enable: enable ? 1 : 0 });
+                  return;
+              }
               if (enable) {
+                  CYLJSBridgeConfig.ajaxHook = true;
                   window._CYLJSBridgeXHR.enableAjaxHook(true);
                   enableFetchHook(true);
               }
               else {
+                  CYLJSBridgeConfig.ajaxHook = false;
                   window._CYLJSBridgeXHR.enableAjaxHook(false);
                   enableFetchHook(false);
               }
