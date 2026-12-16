@@ -1,0 +1,19 @@
+{
+  "name": "cylwebviewcontroller",
+  "description": "Agent skills for integrating CYLWebViewController.",
+  "owner": {
+    "name": "ChenYilong",
+    "url": "https://github.com/ChenYilong"
+  },
+  "plugins": [
+    {
+      "name": "cylwebviewcontroller-skills",
+      "source": "./",
+      "description": "Agent skills for integrating CYLWebViewController.",
+      "author": {
+        "name": "ChenYilong",
+        "url": "https://github.com/ChenYilong"
+      }
+    }
+  ]
+}
