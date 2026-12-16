@@ -1,5 +1,5 @@
 group = "com.cyl.webview.flutter_cylwebview"
-version = "0.1.0"
+version = "1.101.2"
 
 // [EN] No buildscript: the plugin uses the app's Android Gradle plugin. A pinned AGP classpath here loads a second AGP next
 //      to the app's, which fails in a composite build (CYLSearchViewController's flutter_cylsearch, android/build.gradle.kts);

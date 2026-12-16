@@ -301,7 +301,7 @@ The plan is a run every week and one more before every release, which is 50+ run
 ### Weekly and pre-release routine
 
 1. **Weekly (cheap, incremental):** read the commit in `notes/report.md`, run `git diff --stat <that commit>..HEAD`, map the changed paths to areas (section 8), and re-read only those areas with the prompt in section 3. Update the matching notes in place and bump their header commit. Skip the run when nothing under the source folders changed.
-2. **Before every release (full pass on the release commit):** do the weekly steps on the release commit, then re-read every area whose public declarations, `Package.swift`, build scripts or example integration changed since the **previous release tag** (`git diff --stat <last tag>..HEAD`; this repository has no tag yet, so the first release pass reads everything). Record the tag name in `report.md` and `CHANGES.md`. Do this before the tag is created, so the skills ship with the release.
+2. **Before every release (full pass on the release commit):** do the weekly steps on the release commit, then re-read every area whose public declarations, `Package.swift`, build scripts or example integration changed since the **previous release tag** (`git diff --stat <last tag>..HEAD`; the first tag is `1.101.2`; the version of a release must not be lower than the CYLTabBarController podspec version). Record the tag name in `report.md` and `CHANGES.md`. Do this before the tag is created, so the skills ship with the release.
 3. Either run ends with sections 8 to 10 and the checklist in section 6.
 
 ## 8. Update the skills while reading

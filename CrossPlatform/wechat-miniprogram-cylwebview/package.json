@@ -1,6 +1,6 @@
 {
   "name": "cyl-web-view-controller-miniprogram",
-  "version": "0.1.0",
+  "version": "1.101.2",
   "description": "CYLWebViewController for WeChat Mini Program: the cyl-web-view component (a web-view with a queued JSBridge: modules, callbacks, events), the cyl-web-address-bar component (the address field, CYLSearchViewController's cyl-search-bar) and the page-side transport file",
   "license": "MIT",
   "author": "ChenYilong <luohanchenyilong@163.com>",

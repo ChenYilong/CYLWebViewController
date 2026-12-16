@@ -34,4 +34,4 @@
   2. First real sync (`scripts/sync-spm-mirror.sh master` after this pull request is merged), then open the mirror front page.
   3. `claude plugin marketplace add ...#<tag>` and `claude plugin install` from the real mirror; the `#<tag>` pin form is documented, not run.
   4. First `learn-codebase` run with the new request format (no run has used it).
-  5. The mirror has no tag yet, because this repository has none (`git ls-remote --tags` was empty on 2026-12-12).
+  5. Tag `1.101.2` now exists on the source (`7f1a35f`) and the mirror (`a14b6e5`), 2026-12-16.

@@ -22,13 +22,13 @@ description: Integrate CYLWebViewController (a WKWebView JSBridge with Ajax / Fe
 
 | 中文 | English |
 | --- | --- |
-| **还没有版本号**（2026-12-12 与 2026-12-16 核对：`git ls-remote --tags` 为空）。Swift 包已在 `master` 上（`56f41c8`，PR 1 与 PR 3 合并后），所以 App 跟随 `branch: "master"`；要固定不变时用 `revision:` 填一个 `master` 的提交。有了 tag 后改用 `from:`。 | **There is no version yet** (checked 2026-12-12 and 2026-12-16: `git ls-remote --tags` is empty). The Swift package is on `master` (`56f41c8`, after PR 1 and PR 3 merged), so an app follows `branch: "master"`; to freeze it, use `revision:` with a commit of `master`. Use `from:` once there is a tag. |
+| **版本号 `1.101.2`**（2026-12-16 起，`git ls-remote --tags` 可见；版本号不低于 CYLTabBarController 的 podspec 版本）。App 可以用 `from: "1.101.2"`；本包仍按提交依赖 CYLSearchViewController 与 CYLCURLNetworking，所以**发布版本的库**暂时不能依赖本包（见下）。`master` 仍可用 `branch:`。 | **Version `1.101.2`** (a tag since 2026-12-16, visible with `git ls-remote --tags`; the version is not lower than the CYLTabBarController podspec version). An app can use `from: "1.101.2"`; the package still depends on CYLSearchViewController and CYLCURLNetworking by revision, so **a library that publishes versions** still cannot depend on it (see below). `master` can still be followed with `branch:`. |
 
 ```swift
 // [CN] Package.swift，产品名 CYLWebViewController / [EN] Package.swift, product CYLWebViewController
 dependencies: [
-    // [CN] 还没有 tag：跟随 master / [EN] No tag yet: follow master
-    .package(url: "https://github.com/ChenYilong/CYLWebViewController.git", branch: "master"),
+    // [CN] 有 tag 了 / [EN] There is a tag now
+    .package(url: "https://github.com/ChenYilong/CYLWebViewController.git", from: "1.101.2"),
 ],
 targets: [
     .target(name: "YourApp", dependencies: [
@@ -40,7 +40,7 @@ targets: [
 | 中文 | English |
 | --- | --- |
 | Xcode：File > Add Package Dependencies，填同一个地址，Dependency Rule 选 **Branch** 填 `master`（或 **Commit** 填一个提交），产品选 `CYLWebViewController`。 | Xcode: File > Add Package Dependencies, the same URL, Dependency Rule **Branch** `master` (or **Commit** with a commit), product `CYLWebViewController`. |
-| **发布版本的库**不能依赖 `branch:` / `revision:` 的包（它的使用方会得到 SwiftPM 的 “depends on an unstable-version package” 错误），要等本库发布 tag。App 不受此限制。 | **A library that publishes versions** cannot depend on a `branch:` / `revision:` package (its consumers get SwiftPM's "depends on an unstable-version package" error); it has to wait for a tagged release. An app is not affected. |
+| **发布版本的库**不能依赖 `branch:` / `revision:` 的包（它的使用方会得到 SwiftPM 的 “depends on an unstable-version package” 错误）；本包自己就按提交依赖两个包，所以依赖本包的库同样会受影响，直到这两个依赖有了版本号。App 不受此限制。 | **A library that publishes versions** cannot depend on a `branch:` / `revision:` package (its consumers get SwiftPM's "depends on an unstable-version package" error); it has to wait for a tagged release. An app is not affected. |
 | 包里只有一个 JavaScript 文件被 iOS 加载：`CYLJSBridgeAJAXHook.js`（`Package.swift` 的 `resources`，通过 `Bundle.module`），App 不用复制。`CYLJSBridgeAJAXProtocolHook.js` 在 iOS 目标里被 `exclude`，只给其他平台使用（2026-12-16 在 `a8194f9` 核对）。 | Only one JavaScript file is loaded on iOS: `CYLJSBridgeAJAXHook.js` (`resources` in `Package.swift`, through `Bundle.module`); the app copies nothing. `CYLJSBridgeAJAXProtocolHook.js` is `exclude`d from the iOS target and is for the other platforms (checked 2026-12-16 at `a8194f9`). |
 | 本包的 `LICENSE` 含 KK… 的版权声明（Copyright (c) 2019 Karosli，MIT），发布时保留。 | The package's `LICENSE` carries the upstream project's notice (Copyright (c) 2019 Karosli, MIT); keep it when you ship. |
 

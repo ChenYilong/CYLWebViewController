@@ -1,6 +1,6 @@
 {
   "name": "cyl-web-view-controller-react-native",
-  "version": "0.1.0",
+  "version": "1.101.2",
   "description": "CYLWebViewController (a web view with a JSBridge; a port of the upstream project) as a React Native Fabric component",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
