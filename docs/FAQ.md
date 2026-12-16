@@ -2,38 +2,36 @@
 
 Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issues.md](Issues.md) 中上游问题的解答。
 
-## Your own NSURLProtocol / 自定义 NSURLProtocol
+## Request bodies / 请求 body
 
-- **[EN]** (#33) The body fix needs the engine (`[CYLJSBridgeEngine bridgeForWebView:]`) with the Ajax hook on. For
-  resource interception (offline files) register your own protocol next to it, as `CYLWebViewControllerDemo/CYLWebViewControllerDemo/HtmlURLProtocol.swift`
-  does: skip requests already marked by your protocol, and leave requests that carry `CYLJSBridge-RequestId` to the
-  library's protocol.
-- **[CN]** （#33）修复 body 丢失需要接入 engine 并开启 Ajax hook。资源拦截（离线包）另外注册自己的 protocol，参考
-  `CYLWebViewControllerDemo/CYLWebViewControllerDemo/HtmlURLProtocol.swift`：跳过自己已标记的请求，带 `CYLJSBridge-RequestId` 的请求交给本库处理。
+- **[EN]** (#33) Since the iOS 17 change there is no `NSURLProtocol` road: nothing registers `http` / `https`, so WebKit
+  sends form posts, `<input type="submit">` forms and `fetch(..., {keepalive})` itself with their bodies, and
+  `XMLHttpRequest`, `fetch` and of a hooked page are sent by native code (the Ajax hook) with the
+  body; `navigator.sendBeacon` is sent by WebKit itself with its body. Your own `NSURLProtocol` is no longer needed to keep a body, and the library no longer touches the process-wide
+  protocol registration. Tests: `testSendBeaconReachesTheServerWithItsBody`, `testSubmitButtonFormKeepsItsBody`.
+- **[CN]** （#33）iOS 17 改造之后不再有 `NSURLProtocol` 方案：没有任何代码注册 `http` / `https`，WebKit 自己发送表单、
+  `<input type="submit">` 表单与 `fetch(..., {keepalive})` 并带 body；被 hook 页面的 `XMLHttpRequest`、`fetch`
+  由原生代码（Ajax hook）发送并带 body；`navigator.sendBeacon` 由 WebKit 自己带 body 发送。保留 body 不再需要自己的 `NSURLProtocol`，本库也不再触碰进程级的
+  protocol 注册。测试：`testSendBeaconReachesTheServerWithItsBody`、`testSubmitButtonFormKeepsItsBody`。
 
 ## Offline resources / 离线资源
 
-- **[EN]** (#69, #86) The library keeps request bodies; it does not cache pages. Offline packages are served by your
-  own `NSURLProtocol` (or a `WKURLSchemeHandler` for a custom scheme) that maps a URL, real or virtual domain, to files
-  in the sandbox. The demo's Baidu page is not stored, so it does not open offline. With a virtual domain, Ajax and
-  Fetch bodies on that page are still handled by the library.
-- **[CN]** （#69、#86）本库负责保留请求 body，不负责缓存页面。离线包需要自己的 `NSURLProtocol`（或自定义 scheme 的
-  `WKURLSchemeHandler`）把 URL（真实或虚拟域名）映射到沙盒文件。Demo 的百度页面没有被存储，所以断网打不开。使用虚拟域名时，
-  页面中的 Ajax / Fetch body 仍由本库处理。
+- **[EN]** (#69, #86) The library does not cache pages. Offline packages are served by `CYLOfflinePackage`
+  (`Sources/CYLWebViewController/Config/CYLOfflinePackage.swift`): a `WKURLSchemeHandler` on its own scheme,
+  `cyl-offline://host/path`, with files from `directory/host/path` (or your `resolver`), and a fallback to
+  `https://host/path` for what the package lacks. It is registered in every web view the library makes. Why not
+  `https://`: the local proxy of the iOS 17 road tunnels https through CONNECT and cannot answer it from files, and
+  WebKit refuses a scheme handler for http / https without a private API. Consequence: the page's origin is
+  `cyl-offline://host`, so cookies, CORS and `localStorage` are separate from the https page.
+- **[CN]** （#69、#86）本库不负责缓存页面。离线包由 `CYLOfflinePackage` 提供：自有 scheme `cyl-offline://host/path` 上的
+  `WKURLSchemeHandler`，文件取自 `directory/host/path`（或你的 `resolver`），包里没有的内容回退到 `https://host/path`。
+  本库创建的每个 WebView 都会注册。为什么不用 `https://`：iOS 17 方案的本地代理对 https 走 CONNECT 隧道，无法用文件应答；
+  不用私有 API 时 WebKit 也不允许给 http / https 注册 scheme handler。后果：页面 origin 是 `cyl-offline://host`，
+  cookie、CORS、`localStorage` 与 https 页面分开。
 
-- **[EN]** Browser cache: a resource the web view still holds as fresh is not requested at all, so native code gets
-  no chance to answer it from a newer offline package. Serve package resources with `Cache-Control: no-cache` (the
-  web view then asks every time and native code answers), or put a version in the file name.
-- **[CN]** 浏览器缓存：WebView 认为仍然新鲜的资源根本不会发出请求，原生代码也就没有机会用更新的离线包来响应。离线包资源请使用
-  `Cache-Control: no-cache`（WebView 每次都会请求，由原生代码响应），或在文件名中带上版本号。
-
-- **[EN]** Offline package and the Ajax hook go together. An offline package served by your `NSURLProtocol` needs
-  `http` / `https` registered for WKWebView, and that registration is what makes request bodies disappear. So a page
-  that uses the offline package needs the Ajax hook on, and a page with the hook off (or paused) gets no offline
-  package: WebKit loads it from the network by itself.
-- **[CN]** 离线包与 Ajax hook 必须同开同关。由 `NSURLProtocol` 提供的离线包需要为 WKWebView 注册 `http` / `https`，
-  而正是这一注册导致请求 body 丢失。因此使用离线包的页面必须开启 Ajax hook；hook 关闭（或暂停）的页面也就没有离线包：
-  WebKit 自己从网络加载。
+- **[EN]** Browser cache: a resource the web view still holds as fresh is not requested at all. Serve package resources
+  with a version in the file name.
+- **[CN]** 浏览器缓存：WebView 认为仍然新鲜的资源根本不会发出请求。离线包资源请在文件名中带上版本号。
 
 ## Hook only some domains / 只 hook 部分域名
 
@@ -44,16 +42,7 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
 - **[CN]** （#60、#82）开关按 WebView 设置：加载不想拦截的域名（例如 reCAPTCHA 等第三方页面）前设置
   `engine.config.enableAjaxHook = NO`。在 App 中维护域名名单，创建 WebView 时决定。该值对当前页面以及之后加载的每个页面都有效
   （此前在第一个页面就绪后设置的值会在下一个页面丢失；2026-12-13 已修复）。
-- **[EN]** The interception itself is not per web view. WebKit registers `http` / `https` for the whole process, so
-  while one hooked web view is alive, the requests of every other web view pass the app too, and a page without the
-  hook script has nothing that keeps its body: its POST bodies were lost. Since 2026-12-13:
-  - a `CYLWebView` whose hook is off pauses the interception while it is in a window, and resumes it when it leaves
-    (`CYLJSBridgeConfig.pausesAjaxHookForShownUnhookedWebView`, default true);
-  - for a plain `WKWebView` or a web view of another SDK, call `CYLJSBridgeConfig.pauseAjaxHookInterception()` when
-    its screen appears and `resumeAjaxHookInterception()` when it goes away (the calls are counted);
-  - the registration ends when the last hooked web view is released.
-  Limits: while paused, a hooked web view behind that screen is not intercepted either, so a request it sends in that
-  time goes out without its body; a hooked and an un-hooked web view cannot both work on one screen.
+- **[EN]** The interception is per web view and nothing is process-wide any more (the NSURLProtocol registration and the pause API are gone): a hooked web view and a plain `WKWebView` can share one screen.
 - **[EN]** Since 2026-12-13 (second pass), three more ways to leave pages out, all covered by tests on the simulator:
   - the page itself: `window.CYLJSBridgeConfig.enableAjaxHook(0)` in JavaScript now reaches the app
     (`CYLJSBridgeConfig.pageRequestedAjaxHook`). The app stops intercepting this web view and then tells the page;
@@ -66,50 +55,12 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
     Set them at any time, for example from a list your server sends.
   - a black list for the cookie hook: `CYLJSBridgeConfig.cookieHookExcludedPageRules`. On such a page
     `document.cookie` is not hooked, and the cookies of that host are not copied into `HTTPCookieStorage`.
-- **[EN]** Reporting (`CYLJSBridgeConfig.ajaxHookEventHandler`): a body over
-  `ajaxHookBodySizeReportThreshold` (default 1 MB, changeable at run time), a body dropped by the cache limits, the
-  request that then arrives without it, a failed request, and a switch made by a page. The "read / store cookie" step
-  of an intercepted request can be turned off with `syncsCookiesForInterceptedRequests = false` (it covers requests the
-  library sends itself, those with a request id; a GET with a relative address has none and always uses the app's store). All intercepted
-  requests share one `URLSession` with `maximumConnectionsPerHost` (default 6); before, forty requests of one page
-  opened forty connections at once (measured by a test).
-- **[CN]** 拦截本身并不按 WebView 生效。WebKit 对 `http` / `https` 的注册作用于整个进程：只要有一个被 hook 的 WebView 存活，
-  其他所有 WebView 的请求同样经过 App，而没有 hook 脚本的页面无法保留 body，其 POST body 会丢失。自 2026-12-13 起：
-  - hook 关闭的 `CYLWebView` 在 window 中显示期间暂停拦截，离开时恢复
-    （`CYLJSBridgeConfig.pausesAjaxHookForShownUnhookedWebView`，默认 true）；
-  - 普通 `WKWebView` 或其他 SDK 的 WebView：其界面出现时调用 `CYLJSBridgeConfig.pauseAjaxHookInterception()`，
-    消失时调用 `resumeAjaxHookInterception()`（按次数计）；
-  - 最后一个被 hook 的 WebView 释放时取消注册。
-  限制：暂停期间，被盖在后面的已 hook WebView 同样不被拦截，它在此期间发出的请求不带 body；同一屏内无法让 hook 与
-  未 hook 的 WebView 同时正常工作。
-- **[CN]** 自 2026-12-13（第二轮）起，另有三种排除页面的方式，均有模拟器测试覆盖：
-  - 页面自己：JavaScript 中调用 `window.CYLJSBridgeConfig.enableAjaxHook(0)` 现在会到达 App
-    （`CYLJSBridgeConfig.pageRequestedAjaxHook`）。App 停止拦截该 WebView 后再通知页面；在此之前页面保持 hook，
-    期间发出的请求仍保留 body。该开关在之后的页面继续有效，直到页面调用 `enableAjaxHook(1)` 或 App 设置
-    `enableAjaxHook`。App 关闭的 hook 页面无法开启。（此前只有页面内的标志改变，之后的每个 POST 都丢失 body。）
-  - 页面黑名单与白名单：`CYLJSBridgeConfig.ajaxHookExcludedPageRules` 与 `ajaxHookIncludedPageRules`
-    （来源规则，语法同 `allowedOriginRules`）。`CYLWebView` 在每次主 frame 导航时读取；
-    `engine.config.isAjaxHookActive` 给出结果，`enableAjaxHook` 保留 App 设置的值。可随时设置，例如使用服务端下发的名单。
-  - cookie hook 黑名单：`CYLJSBridgeConfig.cookieHookExcludedPageRules`。这类页面的 `document.cookie` 不被 hook，
-    该主机的 cookie 也不会被复制到 `HTTPCookieStorage`。
-- **[CN]** 上报（`CYLJSBridgeConfig.ajaxHookEventHandler`）：超过 `ajaxHookBodySizeReportThreshold`（默认 1 MB，
-  可在运行期修改）的 body、因缓存上限被丢弃的 body、随后到达时已没有 body 的请求、失败的请求、页面所做的开关。
-  被拦截请求的“取 / 存 cookie”步骤可用 `syncsCookiesForInterceptedRequests = false` 关闭（只作用于本库自己发出的、带请求 id 的请求；
-  相对地址的 GET 没有 id，始终使用 App 的存储）。所有被拦截的请求共用一个
-  `URLSession`，受 `maximumConnectionsPerHost`（默认 6）限制；此前一个页面的四十个请求会同时打开四十个连接（测试实测）。
+- **[EN]** Reporting (`CYLJSBridgeConfig.ajaxHookEventHandler`): a failed request (`requestFailed`, with the URL and
+  the error) and a switch made by a page (`pageSwitchedHook`). All intercepted requests share one `URLSession` with
+  `maximumConnectionsPerHost` (default 6).
+- **[CN]** 上报（`CYLJSBridgeConfig.ajaxHookEventHandler`）：失败的请求（`requestFailed`，带 URL 与错误）、页面所做的开关
+  （`pageSwitchedHook`）。所有被拦截的请求共用一个 `URLSession`，受 `maximumConnectionsPerHost`（默认 6）限制。
 
-```swift
-// [EN] A screen of another SDK with its own WKWebView. [CN] 其他 SDK 的界面，内含它自己的 WKWebView。
-override func viewWillAppear(_ animated: Bool) {
-    super.viewWillAppear(animated)
-    CYLJSBridgeConfig.pauseAjaxHookInterception()
-}
-
-override func viewDidDisappear(_ animated: Bool) {
-    super.viewDidDisappear(animated)
-    CYLJSBridgeConfig.resumeAjaxHookInterception()
-}
-```
 - **[EN]** Android: `CYLJSBridgeEngine.isAjaxHookEnabled` turns the native Ajax module on and off while the app
   runs; the change holds from the next page.
 - **[CN]** Android：`CYLJSBridgeEngine.isAjaxHookEnabled` 可在运行期间开关原生 Ajax 模块，自下一个页面起生效。
@@ -120,16 +71,13 @@ override func viewDidDisappear(_ animated: Bool) {
   `window.prompt`. Blob and FormData bodies cannot be read synchronously in the main thread, so they stay
   asynchronous. The prompt is answered by `CYLWebView`; if your web view is a plain `WKWebView`, call
   `-handleSyncCallWithPrompt:defaultText:completionHandler:` first in your `UIDelegate`'s text input method.
-  Since 2026-12-13 the body of an `async: false` request goes to the app in a header of a second synchronous request
-  that `CYLJSBridgeAjaxURLProtocol` answers itself, not through the prompt: a prompt made WebKit hold back the
-  request's events, so `onreadystatechange` ran after the code that follows `send`. A body over 512 KB after
-  encoding still uses the prompt.
+  Since the iOS 17 change a synchronous request is sent by the Ajax hook directly (`syncCall`), and its first
+  `readystatechange` (readyState 1) is raised when `open` is called, as in a browser.
 - **[CN]** （#43、#64）文本 body 的 `async: false` 请求与 `CYLJSBridge.syncCall` 通过 `window.prompt` 实现。Blob 与
   FormData 无法在主线程同步读取，仍为异步。prompt 由 `CYLWebView` 处理；使用普通 `WKWebView` 时，在 `UIDelegate` 的输入框方法中先调用
   `-handleSyncCallWithPrompt:defaultText:completionHandler:`。
-  自 2026-12-13 起，`async: false` 请求的 body 放在第二个同步请求的请求头里交给 App（由 `CYLJSBridgeAjaxURLProtocol`
-  直接应答），不再经过 prompt：prompt 会让 WebKit 推迟该请求的事件，导致 `onreadystatechange` 在 `send` 之后的代码之后才执行。
-  编码后超过 512 KB 的 body 仍使用 prompt。
+  iOS 17 改造之后，同步请求由 Ajax hook 通过 `syncCall` 直接发送，调用 `open` 时与浏览器一致地触发第一个
+  `readystatechange`（readyState 1）。
 
 ## Upload progress / 上传进度
 
@@ -149,8 +97,7 @@ override func viewDidDisappear(_ animated: Bool) {
 ## App Store review / 审核
 
 - **[EN]** (#77) This package can use private WebKit API, and each use has a switch that is off by default:
-  - the class `WKBrowsingContextController` and its `registerSchemeForCustomProtocol:` /
-    `unregisterSchemeForCustomProtocol:`: only in `.protocolHook` mode while `enableAjaxHook` is on;
+  - `WKBrowsingContextController` and `registerSchemeForCustomProtocol:` are gone (removed with the NSURLProtocol road);
   - `_removeAllItems` / `_clear` on the back-forward list (web view pool, issue #78) and `_userAgent` (the user
     agent for `cylConfigCustomUA(.append)`): only with `WKWebView.cylAllowsPrivateWebKitAPI = true` (new on
     2026-12-13; before, these three were called without a switch). With the switch off the pool hands out only the
@@ -162,8 +109,7 @@ override func viewDidDisappear(_ animated: Bool) {
   you ship. If WebKit renames `_removeAllItems`, the call is skipped and the back list keeps the pool's placeholder
   page again.
 - **[CN]** （#77）本包可以使用 WebKit 私有 API，每一处都有默认关闭的开关：
-  - `WKBrowsingContextController` 类及其 `registerSchemeForCustomProtocol:` /
-    `unregisterSchemeForCustomProtocol:`：仅在 `.protocolHook` 模式且开启 `enableAjaxHook` 时；
+  - `WKBrowsingContextController` 与 `registerSchemeForCustomProtocol:` 已移除（随 NSURLProtocol 方案一起）；
   - 返回列表的 `_removeAllItems` / `_clear`（WebView 复用池，issue #78）与 `_userAgent`
     （`cylConfigCustomUA(.append)` 所需的 user agent）：仅在 `WKWebView.cylAllowsPrivateWebKitAPI = true` 时
     （2026-12-13 新增；此前这三处没有开关）。开关关闭时，复用池只发放提前创建的 WebView（展示过页面的 WebView
@@ -487,7 +433,7 @@ override func viewDidDisappear(_ animated: Bool) {
   matching `NSURLProtocol` in the app process. The response goes back the same way, the same road in reverse.
 - **[EN]** Why is the body lost? On this road the request body does not arrive in the app process, so an
   `NSURLProtocol` sees POST requests without it. This is why the library hooks Ajax / Fetch / form bodies in the page
-  and sends them through the bridge (see "Your own NSURLProtocol" above).
+  and sends them through the bridge (history: the road removed in the iOS 17 change; see "Request bodies" above).
 - **[EN]** Does `WKURLSchemeHandler` lose the body too? Also, but in fewer scenarios: it is better than
   `NSURLProtocol` and its range of use is wider. It is not free of the loss.
 - **[CN]** 来源：负责人 2026-12-13 的问答，按原意记录；未在此处对照 WebKit 源码或各 iOS 版本验证。
@@ -498,7 +444,7 @@ override func viewDidDisappear(_ animated: Bool) {
   进程本身带有 URLProtocol 拦截。如果 App 通过私有 API（`cyl_registerScheme:`）为 WKWebView 注册了 `NSURLProtocol`，Network
   进程会把请求转发到 App 进程里对应的 `NSURLProtocol`；响应结果原路返回。
 - **[CN]** 为什么会丢 body？在这条路径上，请求 body 不会传到 App 进程，`NSURLProtocol` 看到的 POST 请求没有 body。所以本库在页面里
-  hook Ajax / Fetch / 表单的 body，再通过 bridge 发送（见上文“自定义 NSURLProtocol”）。
+  hook Ajax / Fetch / 表单的 body，再通过 bridge 发送（历史说明：这是 iOS 17 改造中移除的方案；见上文“请求 body”）。
 - **[CN]** `WKURLSchemeHandler` 也会丢 body 吗？也会，但场景更少，比 `NSURLProtocol` 好一些，可用范围也更广；不是完全不丢。
 
 ## Questions from the talk / 分享答疑

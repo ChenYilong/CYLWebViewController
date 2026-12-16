@@ -3,7 +3,7 @@
 Full text of the `testing` rules; [AGENTS.md](../../AGENTS.md) keeps the summary.
 
 - Before pushing code, in an APFS copy of the repository: the package tests on your own simulator
-  (`xcodebuild test -scheme CYLWebViewController -destination 'id=<your UDID>'`; the tests need WebKit, so
+  (`xcodebuild test -scheme CYLWebViewController-Package -destination 'id=<your UDID>'`; the tests need WebKit, so
   `swift test` on macOS does not run them) and an `xcodebuild build` of the demo project, which uses the local
   package. CocoaPods is not used (owner, 2026-12-12: "iOS端上 移除 cocoapods 改为spm").
 - When `TS/src` changed: `npm run build` in `TS/` (it copies the two built files into

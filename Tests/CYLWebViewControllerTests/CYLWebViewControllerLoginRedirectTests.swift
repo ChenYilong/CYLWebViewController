@@ -17,14 +17,10 @@ class CYLWebViewControllerLoginRedirectTests: XCTestCase {
     var appSite: String { "http://127.0.0.1:\(server.port)" }
     var identityProvider: String { "http://localhost:\(server.port)" }
 
-    /// [EN] The hook mode of the class. [CN] 本类使用的 hook 模式。
-    class var mode: CYLJSBridgeAjaxHookMode { .protocolHook }
-
     override func setUp() {
         super.setUp()
         server = CYLLocalHTTPServer()
         XCTAssertTrue(server.start())
-        CYLJSBridgeEngine.ajaxHookMode = type(of: self).mode
         deleteTestCookies()
         let webView = makeWebView()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
@@ -43,9 +39,6 @@ class CYLWebViewControllerLoginRedirectTests: XCTestCase {
         // [CN] 先于关闭开关执行：关闭开关会把 App 的 cookie 复制到 WebView 的存储。
         deleteTestCookies()
         engine?.config.enableAjaxHook = false
-        CYLJSBridgeEngine.ajaxHookMode = .protocolHook
-        URLProtocol.cylUnregisterScheme("http")
-        URLProtocol.cylUnregisterScheme("https")
         window?.isHidden = true
         window = nil
         webView?.navigationDelegate = nil
@@ -223,10 +216,4 @@ class CYLWebViewControllerLoginRedirectTests: XCTestCase {
             XCTAssertTrue(later.contains(name), "\(name) is missing in the navigation after the login: \(later)")
         }
     }
-}
-
-/// [EN] The same cases in the `.ajaxHook` mode (native code sends XMLHttpRequest; WebKit loads pages itself).
-/// [CN] `.ajaxHook` 模式下的相同用例（XMLHttpRequest 由原生代码发送；页面由 WebKit 自己加载）。
-final class CYLWebViewControllerLoginRedirectAjaxHookModeTests: CYLWebViewControllerLoginRedirectTests {
-    override class var mode: CYLJSBridgeAjaxHookMode { .ajaxHook }
 }

@@ -28,8 +28,8 @@ text and the rubric are there. This document holds what was merged, the case tab
 
 | Bundle | Built from | Who loads it | What sends the request |
 |:---|:---|:---|:---|
-| `CYLJSBridgeAJAXHook.js` | `src/indexold.ts` → `hook/CYLJSBridgeAjaxHook.ts` (this merge) | iOS, `CYLJSBridgeEngine.ajaxHookMode = .ajaxHook`; Android, `CYLJSBridgeConfig(enableAjaxHook = true)` (task 13, see below) | native code (iOS: `CYLJSBridgeXMLHttpRequest`, `URLSession`; Android: `CYLJSBridgeXMLHttpRequest`, `HttpURLConnection`) |
-| `CYLJSBridgeAJAXProtocolHook.js` | `src/index.ts` → `hook/CYLJSBridgeAjaxProtocolHook.ts` (not changed) | iOS default mode (`.protocolHook`); Android, HarmonyOS, Flutter, React Native, Mini Program through `scripts/sync-bridge-js.js` | the web view's own `XMLHttpRequest` |
+| `CYLJSBridgeAJAXHook.js` | `src/indexold.ts` → `hook/CYLJSBridgeAjaxHook.ts` (this merge) | iOS (the only iOS mode since iOS 17; `ajaxHookMode` is gone); Android, `CYLJSBridgeConfig(enableAjaxHook = true)` (task 13, see below) | native code (iOS: `CYLJSBridgeXMLHttpRequest`, `URLSession`; Android: `CYLJSBridgeXMLHttpRequest`, `HttpURLConnection`) |
+| `CYLJSBridgeAJAXProtocolHook.js` | `src/index.ts` → `hook/CYLJSBridgeAjaxProtocolHook.ts` (not changed) | not loaded on iOS any more (the NSURLProtocol road was removed in the iOS 17 change); Android, HarmonyOS, Flutter, React Native, Mini Program through `scripts/sync-bridge-js.js` | the web view's own `XMLHttpRequest` |
 
 - **[EN]** The merge changes what a page sees where native code sends the request: iOS in `.ajaxHook` mode, and
   Android with `enableAjaxHook = true` (added by task 13). In the protocol hook bundle the page keeps the browser's own
@@ -48,7 +48,7 @@ text and the rubric are there. This document holds what was merged, the case tab
 
 "Before" is the hook before this merge. Engine tests: `cyl-ajax-hook/test/unit.js` run on the merged file by
 `TS/test/ajax-hook-engine.test.js` (18 tests). Bridge tests: `TS/test/ajax-hook-bridge.test.js` (22 tests, a fake
-page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` (the simulator, a local HTTP server).
+page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` and `CYLWebViewControllerAjaxHookSwitchTests` (the simulator, a local HTTP server).
 
 | # | Case | Before | Now (`.ajaxHook` bundle) | Protocol hook bundle | Test |
 |:--|:---|:---|:---|:---|:---|
@@ -228,11 +228,8 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 
 - **[EN]** Size: a body crosses the bridge as text (base64 for binary data), and the bridge answers no other call
   meanwhile. The owner's notes measured about 30 ms for 1 MB of base64 on an old phone; keep request bodies near 1 MB.
-  In the default mode a cached body waits at most `CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyAge` seconds (300)
-  for its request, and at most `maximumCachedBodyCount` (256) bodies wait.
 - **[CN]** 大小：body 以文本形式通过 bridge（二进制为 base64），其间 bridge 不响应其他调用。负责人的笔记在旧机型上测得 1 MB
-  base64 约 30 ms；请求 body 建议控制在 1 MB 左右。默认模式下，缓存的 body 最多等待其请求
-  `CYLJSBridgeXMLBodyCacheRequest.maximumCachedBodyAge` 秒（300），最多同时等待 `maximumCachedBodyCount`（256）个。
+  base64 约 30 ms；请求 body 建议控制在 1 MB 左右。
 
 ### Switch names in the owner's notes / 笔记中的开关名称
 
@@ -243,7 +240,7 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 | cookie hook on / off (`enableCookieHook`) | `CYLJSBridgeConfig.enableCookieSetHook`, `enableCookieGetHook` |
 | synchronous `document.cookie` get from the app's store | `enableCookieGetHook` with the Ajax hook on (a sync call) |
 | synchronous `document.cookie` set | not a separate switch: `enableCookieSetHook` sends the value asynchronously |
-| black list of pages, hook off by notification (`ForceUnregisterNSURLProtocol` / `ForceRegisterNSURLProtocol`) | no list and no notification. `enableAjaxHook = false` on that web view's engine; a `CYLWebView` whose hook is off pauses the interception while it is shown; `CYLJSBridgeConfig.pauseAjaxHookInterception()` / `resumeAjaxHookInterception()` for a plain `WKWebView` or another SDK's screen. The URL protocol is unregistered when no engine has the hook on, or while paused |
+| black list of pages, hook off by notification (`ForceUnregisterNSURLProtocol` / `ForceRegisterNSURLProtocol`) | no notification: the list `ajaxHookExcludedPageRules`, or `enableAjaxHook = false` on that web view's engine (nothing is process-wide any more) |
 | synchronous request white list | no list: a synchronous request with a text body is handled when the hook is on |
 
 ### Network stack under the built-in session (task, 2026-12-14) / 内置 session 下换用其他网络栈（任务，2026-12-14）
@@ -301,3 +298,15 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
   are not written yet ([CrossPlatform.md](CrossPlatform.md), decision 4).
   **[CN]** HarmonyOS：没有原生 `ajax` 模块；结论：本任务未编写（负责人要求的是 Android），ArkTS 版可按 Kotlin 版逐文件移植。
   小程序：不适用，`web-view` 组件不能注入脚本。Flutter 与 React Native 的 iOS 侧尚未编写。
+
+### Behaviours of the old protocol road, on the native road (2026-12-15) / 旧协议方案的行为在原生方案上的对应（2026-12-15）
+
+| Behaviour | How it is covered now | Test |
+|:---|:---|:---|
+| `navigator.sendBeacon` | not hooked: the body was lost only on the NSURLProtocol road; WebKit sends it itself (a hook through `fetch` would add a CORS check to a fire-and-forget request) | `testSendBeaconReachesTheServerWithItsBody` |
+| submit-button forms | not hooked: with no NSURLProtocol WebKit sends the body itself | `testSubmitButtonFormKeepsItsBody`, `testSubmitButtonFormBodyReachesTheServer` |
+| app-to-page `document.cookie` | `CYLJSBridgeConfig.ajaxHook` is set by `enableAjaxHook`, so the cookie getter reads the app's store | `testCookieSetByTheAppIsReadByThePageThroughTheHook` |
+| `responseURL` after a redirect | native state carries the final URL (`responseURL`), set on the proxy xhr | `testIssue66Redirect302IsFollowedByTheWebView` |
+| `requestFailed` event | reported by the native request on error | `testTheHookReportsItsEvents` |
+| `readystatechange` 1 of a synchronous XHR | raised by the proxy in `open` | `testSynchronousRequestEventsArriveOnceBeforeSendReturns` |
+| page switch `enableAjaxHook(0 / 1)` | the page call goes to the app (`setAjaxHookEnabled`) once the app has called with the second argument (iOS); other platforms switch directly | `CYLWebViewControllerAjaxHookSwitchTests` |

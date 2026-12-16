@@ -382,6 +382,7 @@ public class CYLWebViewPool: NSObject {
             return nil
         }
         let config = WKWebViewConfiguration()
+        CYLOfflinePackage.installRegistered(in: config)
         if let makeWebViewConfigurationBlock = makeWebViewConfigurationBlock {
             makeWebViewConfigurationBlock(config)
         }

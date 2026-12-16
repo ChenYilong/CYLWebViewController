@@ -94,7 +94,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     @objc public weak var delegate: CYLJSBridgeModuleXMLHttpRequestDelegate?
 
     private weak var engine: CYLJSBridgeEngine?
-    private var dataTask: URLSessionDataTask?
+    private var dataTask: CYLJSBridgeAjaxTask?
     private var request: NSMutableURLRequest?
     // for example: gbk, gb2312, etc.
     private var responseCharset: String?
@@ -332,6 +332,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             // [EN] The request itself is handed to the external network library.
             // [CN] 实际请求代理外部网络库处理
             dataTask = manager.dataTask(with: request as URLRequest, callbackDelegate: self)
+        } else if let transport = CYLJSBridgeConfig.ajaxTransport {
+            dataTask = transport.task(with: request as URLRequest, callbackDelegate: self)
         } else {
             // [EN] The shared session of the library, so the limit of connections per host holds for all requests
             //      (see `CYLJSBridgeAjaxSessionRouter`; before: one session per request, without a limit).
@@ -548,6 +550,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             #if DEBUG
             NSLog("ajax didCompleteWithError %@ %@", request?.url?.absoluteString ?? "(null)", error.localizedDescription)
             #endif
+            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request?.url?.absoluteString ?? "",
+                                                                         "error": error.localizedDescription])
             returnError(httpResponse?.statusCode ?? 0, statusText: error.localizedDescription, errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
             notifyFetchFailed()
         } else {
@@ -709,6 +713,10 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             properties["status"] = headerProperties?["status"] ?? properties["status"]
             properties["statusText"] = headerProperties?["statusText"] ?? properties["statusText"]
             properties["responseText"] = responseText
+            // [EN] The URL after the redirects (the page's `responseURL`). [CN] 重定向之后的 URL（页面的 `responseURL`）。
+            if let finalURL = httpResponse?.url ?? response?.url {
+                properties["responseURL"] = finalURL.absoluteString
+            }
             if let responseBase64 = responseBase64 {
                 properties["responseBase64"] = responseBase64
             }

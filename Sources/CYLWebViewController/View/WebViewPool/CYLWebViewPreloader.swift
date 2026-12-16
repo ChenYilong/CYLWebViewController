@@ -61,7 +61,9 @@ public class CYLWebViewPreloader: NSObject, WKNavigationDelegate {
             completion?([])
             return
         }
-        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let configuration = WKWebViewConfiguration()
+        CYLOfflinePackage.installRegistered(in: configuration)
+        let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
         let job = PreloadJob(urls: urls, completion: completion)
         preloadJobs[ObjectIdentifier(webView)] = (webView, job)

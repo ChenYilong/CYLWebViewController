@@ -169,7 +169,10 @@ export function hook(proxy, win) {
   function getterFactory(attr) {
     return function () {
       var originValue = this[OriginXhr][attr];
-      if (hooking) {
+      // [EN] A value the proxy holds stays valid after `unHook`: a request that finished through native code is read
+      //      from the proxy, the origin xhr was never opened. [CN] 代理持有的值在 `unHook` 之后仍然有效：由原生完成的请求
+      //      从代理读取，原始 xhr 从未 open。
+      if (hooking || this.hasOwnProperty(attr + "_")) {
         var v = this.hasOwnProperty(attr + "_") ? this[attr + "_"] : originValue;
         var attrGetterHook = (proxy[attr] || {})["getter"];
         return attrGetterHook && attrGetterHook(v, this) || v;
@@ -211,7 +214,11 @@ export function hook(proxy, win) {
       } else {
         try {
           // A request still in flight after unHook may write a readonly
-          // attribute such as `readyState` (#132).
+          // attribute such as `readyState` (#132). Its result is kept on the
+          // proxy: the origin xhr was never opened.
+          if (responseAttrs.indexOf(attr) >= 0) {
+            this[attr + "_"] = v;
+          }
           xhr[attr] = v;
         } catch (e) {
         }
@@ -260,7 +267,7 @@ var eventLoad = events[0],
 var prototype = 'prototype';
 
 // Response state kept on the proxy xhr, cleared when the xhr is opened again.
-var responseAttrs = ['readyState', 'status', 'statusText', 'response', 'responseText'];
+var responseAttrs = ['readyState', 'status', 'statusText', 'response', 'responseText', 'responseURL'];
 
 
 export function proxy(proxy, win) {
@@ -325,6 +332,10 @@ Handler[prototype] = Object.create({
     xhrProxy.response = xhrProxy.responseText = response.response;
     xhrProxy.statusText = response.statusText;
     xhrProxy.status = response.status;
+    // [EN] The URL after the redirects, as `responseURL` of a browser request. [CN] 重定向之后的 URL，即浏览器请求的 `responseURL`。
+    if (typeof response.responseURL === 'string') {
+      xhrProxy.responseURL = response.responseURL;
+    }
     triggerListener(xhr, eventReadyStateChange);
     triggerListener(xhr, eventLoad);
     triggerListener(xhr, eventLoadEnd);
@@ -528,6 +539,12 @@ function proxyAjax(proxy, win) {
         // The origin xhr is not opened before `handler.next`, the page
         // nevertheless expects OPENED after calling `open`.
         _this['readyState_'] = 1;
+        // [EN] A synchronous request gets no state from native code before its answer: the browser's first
+        //      `readystatechange` (readyState 1) is raised here. An asynchronous one gets it from native code.
+        // [CN] 同步请求在应答之前收不到原生状态：浏览器的第一个 `readystatechange`（readyState 1）在此触发；异步请求由原生触发。
+        if (config.async === false) {
+          triggerListener(xhr, eventReadyStateChange);
+        }
         return true;
       }
     },
@@ -542,7 +559,12 @@ function proxyAjax(proxy, win) {
         // In 'onRequest', we may call XHR's event handler, such as `xhr.onload`.
         // However, XHR's event handler may not be set until xhr.send is called in
         // the user's code, so we use `setTimeout` to avoid this situation
+        // [EN] Counted until native code has the request, so a switch-off in between waits (see `enableAjaxHook`).
+        // [CN] 计数到原生拿到请求为止，这期间的关闭会等待（见 `enableAjaxHook`）。
+        var counter: any = window as any;
+        counter.cylPendingSends = (counter.cylPendingSends || 0) + 1;
         var req = function () {
+          counter.cylPendingSends--;
           onRequest(config, new RequestHandler(xhr, config));
         }
         config.async === false ? req() : setTimeout(req)
@@ -679,6 +701,7 @@ export class _CYLJSBridgeXHR {
 	// [EN] Takes the hook off again; set while the hook is installed.
 	// [CN] 卸载 hook 的函数；hook 安装期间有值。
 	private static unProxy: Function = null;
+	private static unProxyWhenIdle: boolean = false;
 
 	/**
 	 * 用于处理来自 native 的异步回调
@@ -750,6 +773,7 @@ export class _CYLJSBridgeXHR {
 				response: body,
 				status: state.status,
 				statusText: state.statusText,
+				responseURL: state.responseURL,
 				headers: lowerCaseHeaders(state.headers)
 			});
 			return;
@@ -787,6 +811,9 @@ export class _CYLJSBridgeXHR {
 	 */
 	private static forget: Function = (record: any) => {
 		delete _CYLJSBridgeXHR.cache[record.id];
+		if (_CYLJSBridgeXHR.unProxyWhenIdle && Object.keys(_CYLJSBridgeXHR.cache).length === 0) {
+			_CYLJSBridgeXHR.enableAjaxHook(false);
+		}
 		let state: any = requestState(record.config);
 		state.done = true;
 		if (state.timer) {
@@ -825,7 +852,17 @@ export class _CYLJSBridgeXHR {
 	 * [CN] 桥接交还给原始 xhr 的请求（`onFilter`）：原生无法读取页面的 `blob:` URL，`data:` URL 不需要网络。
 	 */
 	private static isLeftToThePage: Function = (url: any) => {
-		return /^\s*(blob|data):/i.test(String(url));
+		if (/^\s*(blob|data):/i.test(String(url))) {
+			return true;
+		}
+		// [EN] Only http and https go to native code (a URLSession cannot answer another scheme): a page of a custom
+		//      scheme such as an offline package (`cyl-offline://`) keeps its own requests. [CN] 只有 http 与 https
+		//      交给原生（URLSession 无法应答其他 scheme）：自定义 scheme 的页面（例如离线包 `cyl-offline://`）自己发请求。
+		try {
+			return !/^https?:$/i.test(new URL(String(url), document.baseURI).protocol);
+		} catch (e) {
+			return false;
+		}
 	}
 
 	/**
@@ -1023,6 +1060,14 @@ export class _CYLJSBridgeXHR {
 	 */
 	public static enableAjaxHook: Function = (enable: boolean) => {
 		if (!enable) {
+			// [EN] Requests in flight finish first: after `unProxy` the proxy xhr reads the (never opened) origin xhr, so
+			//      a request sent just before the switch-off would end as status 0. [CN] 进行中的请求先完成：`unProxy` 之后
+			//      代理 xhr 读取的是（从未 open 的）原始 xhr，紧挨关闭之前发出的请求会以 status 0 结束。
+			if (Object.keys(_CYLJSBridgeXHR.cache).length > 0 || (window as any).cylPendingSends > 0) {
+				_CYLJSBridgeXHR.unProxyWhenIdle = true;
+				return;
+			}
+			_CYLJSBridgeXHR.unProxyWhenIdle = false;
 			if (_CYLJSBridgeXHR.unProxy) {
 				let unProxy: Function = _CYLJSBridgeXHR.unProxy;
 				_CYLJSBridgeXHR.unProxy = null;
@@ -1030,6 +1075,7 @@ export class _CYLJSBridgeXHR {
 			}
 			return;
 		}
+		_CYLJSBridgeXHR.unProxyWhenIdle = false;
 
 		if (_CYLJSBridgeXHR.unProxy) {// Avoid double hook
 			return;

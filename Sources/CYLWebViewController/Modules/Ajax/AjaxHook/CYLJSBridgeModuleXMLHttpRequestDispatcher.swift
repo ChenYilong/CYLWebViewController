@@ -139,6 +139,20 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
         }
     }
 
+    /**
+     [EN] The page asks to turn the hook of its web view off or on again: `params["enable"]`. See
+     [EN] `CYLJSBridgeConfig.pageRequestedAjaxHook(_:)`.
+     [CN] 页面要求关闭或重新开启所在 WebView 的 hook：`params["enable"]`。见 `CYLJSBridgeConfig.pageRequestedAjaxHook(_:)`。
+     */
+    @objc(setAjaxHookEnabled:params:responseCallback:)
+    func setAjaxHookEnabled(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
+        let enable = (params?["enable"] as? NSNumber)?.boolValue ?? false
+        DispatchQueue.main.async {
+            engine.config.pageRequestedAjaxHook(enable)
+            responseCallback?(["enabled": engine.config.isAjaxHookActive])
+        }
+    }
+
     @objc(abort:params:responseCallback:)
     func abort(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
         let objectId = params?["id"] as? NSNumber
