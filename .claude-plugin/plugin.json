@@ -1,0 +1,12 @@
+{
+  "name": "cylwebviewcontroller-skills",
+  "version": "0.1.0",
+  "description": "Agent skills for integrating CYLWebViewController: install through SwiftPM, JSBridge modules, the Ajax hook and its origin rules.",
+  "author": {
+    "name": "ChenYilong",
+    "url": "https://github.com/ChenYilong"
+  },
+  "skills": [
+    "./docs/skills/cyl-integrate-webview"
+  ]
+}

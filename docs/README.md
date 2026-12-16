@@ -18,4 +18,5 @@
 | [TabBar-Navigation.md](TabBar-Navigation.md) | Tab bar navigation in the core (CYLTabBarController): task and status | 核心库的 TabBar 导航（CYLTabBarController）：任务与状态 |
 | [Address-Field-Suggestions.md](Address-Field-Suggestions.md) | Suggestions under the address field, search engine, clipboard tag: task | 地址栏下的搜索备选、搜索引擎、剪切板标签：任务 |
 | [Search-History-Tab.md](Search-History-Tab.md) | The example's search history tab: task | example 中的搜索记录页：任务 |
+| [Learn-Codebase-Skills-Mirror.md](Learn-Codebase-Skills-Mirror.md) | learn-codebase guide, skills mirror and Claude plugin: task log, decisions, owner items | learn-codebase 指南、skills 镜像与 Claude 插件：任务记录、决策、负责人事项 |
 | [skills/cyl-integrate-webview/SKILL.md](skills/cyl-integrate-webview/SKILL.md) | The skill for third-party integrators (with the sibling projects) | 给第三方集成方的 skill（含与同系列项目组合） |

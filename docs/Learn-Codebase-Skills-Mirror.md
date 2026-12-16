@@ -1,0 +1,37 @@
+# Learn-codebase guide, skills mirror and Claude plugin / learn-codebase 指南、skills 镜像与 Claude 插件
+
+[EN] Task log of porting the "learn-codebase guide + skills mirror + claude plugin" setup of CYLTableViewPlaceHolder PR #91 to this repository. [CN] 把 CYLTableViewPlaceHolder PR #91 的“learn-codebase 指南 + skills 镜像 + claude 插件”方案移植到本仓库的任务记录。
+
+## TODO: port the setup (2026-12-16, branch `docs/learn-codebase-skills-mirror`, source branch `master`)
+
+- **User prompt (verbatim, condensed only where marked; it is English):**
+
+  > Port the "learn-codebase guide + skills mirror + claude plugin" setup from ChenYilong/CYLTableViewPlaceHolder PR #91 to this project. Read that PR (gh pr view 91 --repo ChenYilong/CYLTableViewPlaceHolder, its diff and its comments) first, then adapt it. Follow this project's own AGENTS.md, CLAUDE.md and instructions.md (branch, pull request, commit rules, bilingual docs, file-size limits) before anything else.
+  > 
+  > VALUES (fill in; derive what you can from the repository, and ask only if you cannot): PROJECT, OWNER, MIRROR = <PROJECT>-Swift, SOURCE_BRANCH, INTEGRATOR_SKILLS (decide in step 5). [The values were left as placeholders; derived below.]
+  > 
+  > GOAL: After every learn-codebase run, the notes live in one stable place, the skills in .agents/skills/ are updated while reading, the skills reach the mirror repository, the mirror's README shows how to integrate the component with them, and integrators install them with "claude plugin".
+  > 
+  > STEPS (one branch from SOURCE_BRANCH and one pull request for all of it): 1. Guide docs/learn-codebase/README.md (English only; section 0 preflight of the claude-mem watch root, one stable notes set, OUTPUT_DIR / SKILLS_DIR request format, weekly and pre-release routine, evaluation table, skills updated while reading, changed-area-to-skill table, privacy rules, checklist). 2. Mirror sync script: extend its archive list with .agents/skills and .claude-plugin, only when the commit has them; shellcheck; document in section 9; if no sync script exists, build the smallest one (never force-push, only sync a pushed branch, record the source commit in the mirror commit message). 3. Mirror README template with an "Integrate with the agent skills" section. 4. Claude plugin: .claude-plugin/plugin.json and marketplace.json; claude plugin validate .; guide section 10. 5. Decide INTEGRATOR_SKILLS (maintainer skills sync to the mirror but are not listed in plugin.json). 6. Task log and docs; mark what is UNVERIFIED as TODO.
+  > 
+  > VERIFY (do not push to the real mirror in this pull request): shellcheck; dry run against a LOCAL bare repository with the mirror URL variable set inline; claude plugin validate . in the clone; the project's docs checks; commit message check for forbidden characters (perl); PR title and body describe ALL of it, including that it changes what a sync pushes to the mirror, and say the source branch.
+  > 
+  > HARD RULES: work in a git worktree from origin/<SOURCE_BRANCH>; no backticks in double-quoted shell strings (commit with -F, PR text with --body-file); never delete a remote branch of an open pull request; do not merge, publish, push to the mirror or change repository settings without the owner's explicit say-so (list those as owner items); public repository: no home paths, user names, machine names, tokens or other projects' paths; English commit messages in the project's commit format with the author line; report faithfully.
+  > 
+  > (Condensed by the agent for length; the full prompt is the reusable-prompt comment on PR #91 of the source project.)
+
+- **Values derived:** PROJECT `CYLWebViewController`, OWNER `ChenYilong`, SOURCE_BRANCH `master`, MIRROR `CYLWebViewController-Swift`.
+- **Differences from the source project (found by reading this repository):**
+  - [EN] The mirror `ChenYilong/CYLWebViewController-Swift` does **not exist** (`gh repo view` cannot resolve it), there was no sync script, and there is no mirror secret. The prompt assumed all three. The script was built (smallest form, same rules); the repository and the token are owner items.
+  - [EN] The only integrator skill, `cyl-integrate-webview`, lives in `docs/skills/` (linked from `README.md` and several documents), not in `.agents/skills/`. It stays there; `plugin.json` points at `./docs/skills/cyl-integrate-webview` and the sync also copies `docs/skills`. The three skills in `.agents/skills/` (`cyl-example-address-field`, `cyl-webview-lifecycle`, `cyl-webview-tabbar`) are maintainer skills.
+  - [EN] The mirror keeps `Sources/` and `Tests/`, because `Package.swift` declares test targets with those paths. There is no release workflow; the sync is run by hand.
+  - [EN] The guide is English only at the owner's request (an exception to the bilingual rule; the guide says so).
+  - [EN] Found while reading: `docs/skills/cyl-integrate-webview/SKILL.md` said `swift-tools-version` 5.9; `Package.swift` says 6.1. Code wins: the skill now says 6.1.
+- **Done:** `docs/learn-codebase/README.md` (sections 0 to 10), `scripts/sync-spm-mirror.sh`, `scripts/spm-mirror-README.md`, `.claude-plugin/plugin.json` and `marketplace.json`, the skill fix, `docs/README.md` row.
+- **Rubric:** 100 = the first real sync puts the skills into the mirror and `claude plugin install` from it works; 60 = this pull request merged with the dry run and `claude plugin validate .` evidence below. Status: see the verification note at the end of this entry.
+- **UNVERIFIED / TODO (owner items first):**
+  1. Owner: create the public repository `ChenYilong/CYLWebViewController-Swift` (default branch `master`, description) and a fine-grained token with contents: write on it only; decide the secret name if a workflow will run the sync.
+  2. First real sync (`scripts/sync-spm-mirror.sh master` after this pull request is merged), then open the mirror front page.
+  3. `claude plugin marketplace add ...#<tag>` and `claude plugin install` from the real mirror; the `#<tag>` pin form is documented, not run.
+  4. First `learn-codebase` run with the new request format (no run has used it).
+  5. The mirror has no tag yet, because this repository has none (`git ls-remote --tags` was empty on 2026-12-12).
