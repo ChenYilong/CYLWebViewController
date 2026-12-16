@@ -30,13 +30,75 @@ CYLWebViewController with cyl-integrate-webview".
 **其他助手 / Other assistants**（Codex、Cursor …）：把 `SKILL.md` 的地址或内容贴给它 / paste the address or the content
 of `SKILL.md`.
 
-- **[CN]** Skill 内容：SwiftPM 安装、WebView 复用池、引擎与模块、来源规则、两种 Ajax hook 模式、从上游项目迁移，
+- **[CN]** Skill 内容：SwiftPM 安装、WebView 复用池、引擎与模块、来源规则、Ajax hook、从上游项目迁移，
   以及与 CYLTabBarController、CollectionViewClassifyMenu、CYLSearchViewController、CYLTableViewPlaceHolder
-  组合使用的写法和检查清单。片段尚未在 Mac 上编译，集成后请自己编译一次。
+  组合使用的写法和检查清单（第 6 节是 2026-12-16 在提交 `a8194f9` 上对照代码核对过的事实）。片段尚未在 Mac 上编译，集成后请自己编译一次。
 - **[EN]** What the skill covers: the SwiftPM install, the web view pool, the engine and a module, the origin rules, the
-  Ajax hook modes, the upstream migration, composing it with CYLTabBarController, CollectionViewClassifyMenu,
-  CYLSearchViewController and CYLTableViewPlaceHolder, and a checklist. The snippets are not yet compiled on a Mac;
-  build once after integrating.
+  Ajax hook, the upstream migration, composing it with CYLTabBarController, CollectionViewClassifyMenu,
+  CYLSearchViewController and CYLTableViewPlaceHolder, and a checklist (section 6 holds facts checked against the code
+  on 2026-12-16 at commit `a8194f9`). The snippets are not yet compiled on a Mac; build once after integrating.
+- **[CN]** 不用编码助手？见下方 [安装](#安装--installation)。**[EN]** No coding assistant? See
+  [Installation](#安装--installation) below.
+
+### Step by step: integrate with the skill / 逐步说明：用 skill 集成
+
+**[EN]** Read this list top to bottom; each step says what you do and how you know it worked. Facts below were checked
+against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for this section.
+**[CN]** 自上而下阅读；每一步写明做什么、如何确认成功。下列事实于 2026-12-16 在提交 `a8194f9` 上对照代码核对；本节没有编译或运行任何内容。
+
+1. **Check the prerequisites / 先确认前提.** A Mac with Xcode 16.3 or later (Swift tools 6.1), an app that targets iOS 17 or
+   later, and Swift Package Manager (CocoaPods was removed). 需要 Mac、Xcode 16.3 及以上（Swift tools 6.1）、部署目标 iOS 17 及以上、
+   只支持 SwiftPM。*Success / 成功标志:* `xcodebuild -version` prints 16.3 or later.
+2. **Install the skill into your project / 把 skill 装进你的工程.** Run the `curl` commands above in your project root.
+   On Claude Code the skill is then available as `cyl-integrate-webview`. Other assistants: paste the content of
+   `SKILL.md`. 执行上面的 `curl`；Claude Code 里可直接以 `cyl-integrate-webview` 调用；其他助手粘贴 `SKILL.md` 内容。
+   *Success / 成功标志:* `.claude/skills/cyl-integrate-webview/SKILL.md` exists. (A `claude plugin` install from the
+   Swift mirror `ChenYilong/CYLWebViewController-Swift` is prepared in this repository but **not available yet**: the mirror
+   has not been created. 镜像仓库尚未创建，`claude plugin` 安装方式暂不可用。)
+3. **Ask the assistant / 向助手提出要求.** Use one request at a time, for example / 一次一个请求，例如:
+   - "Use cyl-integrate-webview to add CYLWebViewController to my app through SwiftPM."
+   - "Use cyl-integrate-webview: write a JSBridge module that the page calls."
+   - "Use cyl-integrate-webview to turn the Ajax hook on and allow only my own origins."
+   - "Use cyl-integrate-webview to compose a browser tab with a search field around the web view."
+4. **What the assistant should do for the SwiftPM step / SwiftPM 步骤中助手应做的事.** There is **no release tag yet**, so the
+   package is added by branch or commit: `.package(url: "https://github.com/ChenYilong/CYLWebViewController.git", branch: "master")`
+   (or `revision:` with a commit of `master`), product `CYLWebViewController`. A *library* that publishes its own
+   versions cannot depend on it, because the package depends on two other packages by revision. 目前没有 tag，用 `branch: "master"`
+   或 `revision:`；要发布版本的库暂时不能依赖它。*Success / 成功标志:* the project resolves and `import CYLWebViewController` compiles.
+5. **Prepare the web view pool at launch / 启动时准备复用池.** Once: set `CYLWebView.cylConfigCustomUA` and the pool's web
+   view configuration, then `CYLWebViewPool.sharedInstance().enqueueWebView(with: CYLWebView.self)`. 启动时执行一次。
+   *Pitfall / 注意:* with the default `WKWebView.cylAllowsPrivateWebKitAPI = false` a web view that has shown a page is **not**
+   handed out again; the pool only keeps web views made ahead. Decide on the private API before shipping (the FAQ has an
+   App Store review section). 默认下展示过页面的 WebView 不会被再次发放；上架前请决定是否开启私有 API。
+6. **Create the web view and its bridge / 创建 WebView 与桥.** In your view controller: dequeue a `CYLWebView` from the pool,
+   add it to the view, then `let engine = CYLJSBridgeEngine.bridge(for: webView)` and **keep `engine` in a property** (the web
+   view holds it weakly). After **every** dequeue call `bridge(for:)` again: entering the pool clears the engine and all user
+   scripts. 引擎要用属性持有；每次从池里取出后都要重新 `bridge(for:)`。
+7. **Set the origin rules / 设置来源规则.** `engine.allowedOriginRules = ["https://www.example.com", "https://*.example.com"]`.
+   The default is `["*"]` (every page and frame); narrow it whenever the app shows pages it does not own. 默认 `["*"]`，展示非自有页面时务必收窄。
+   *Success / 成功标志:* a page outside the rules cannot reach a module and the console shows `CYLJSBridge Warning`.
+8. **Register a module / 注册模块.** A module has a static `moduleName()` and methods with the Objective-C selector
+   `<method>:params:responseCallback:`; register it with `engine.moduleRegister.registerModuleClass(_:withContext:)`.
+   *Success / 成功标志:* in the page, `window.CYLJSBridge.call('app', 'title', {}, cb)` runs `cb`, the `CYLJSBridgeReady` event
+   fires and `engine.bridgeReadyCallback` is called.
+9. **Optional: turn the Ajax hook on / 可选：开启 Ajax hook.** It is **off** by default: `engine.config.enableAjaxHook = true`.
+   Requests then go out natively, in this order: `CYLJSBridgeConfig.ajaxDelegateManager`, then `ajaxTransport` (Cronet, Swift only,
+   optional product `CYLWebViewControllerCronet`, about 20 MB), then the library's shared URLSession. 默认关闭。
+   *Success / 成功标志:* an XHR / fetch POST with a body reaches your server whole.
+10. **Optional: a plain `WKWebView` instead of `CYLWebView` / 可选：用普通 WKWebView.** Forward the JS prompt to
+    `webView.cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` (this is what makes `syncCall` work) and
+    call `engine.config.applyPageRules(forPageURL:)` on every main-frame navigation.
+11. **Optional: HTTPDNS, offline packages, tab bar, search field / 可选：HTTPDNS、离线包、Tab、搜索栏.** `CYLWebHostMapping.setHostMappings`,
+    `CYLOfflinePackage` (`cyl-offline://` scheme) and the compositions with the sibling libraries are in the skill, sections 3 and 4.
+12. **Build, then run the checklist / 编译并执行清单.** Build once on a Mac (the skill's snippets are not compiled), then go through
+    the skill's section 5 checklist. If something fails, read [docs/Issues.md](docs/Issues.md) and [docs/FAQ.md](docs/FAQ.md) first.
+13. **Update the skill later / 以后更新 skill.** Run the same `curl` again after you move to a newer commit of the library, so the
+    skill matches the code you build. 升级库之后重新执行同一条 `curl`。
+
+**[EN] Other platforms.** Android (`Example-Android/cylwebview`), HarmonyOS and the WeChat Mini Program share the page API
+`window.CYLJSBridge`; Flutter and React Native wrap the Android library and **work on Android only today** (the iOS parts are
+placeholders). None of them is published to a package registry, so you build them from this repository. See
+[docs/CrossPlatform.md](docs/CrossPlatform.md). **[CN]** Flutter 与 React Native 目前仅支持 Android，均未发布到包仓库，需从本仓库构建。
 - **[CN]** 不用编码助手？见下方 [安装](#安装--installation)。**[EN]** No coding assistant? See
   [Installation](#安装--installation) below.
 

@@ -41,6 +41,17 @@ The skill in `docs/skills/` of this tag tells your coding agent how to integrate
    | Write a JSBridge module | `cyl-integrate-webview` | "Use cyl-integrate-webview: write a JSBridge module that the page calls." |
    | Turn the Ajax hook on, narrow the allowed origins | `cyl-integrate-webview` | "Use cyl-integrate-webview to turn the Ajax hook on and allow only my own origins." |
    | Put a browser tab, search field, tag list and loading HUD around the web view | `cyl-integrate-webview` | "Use cyl-integrate-webview to compose a browser tab with a search field around the web view." |
+   What the agent should do, in order (checked against the code on 2026-12-16 at source commit `a8194f9`; nothing was built or run):
+
+   1. Add the package (snippet above) and `import CYLWebViewController`. The product `CYLWebViewControllerCronet` is optional and adds the Cronet binary.
+   2. At launch: set the custom user agent and the pool's web view configuration, then `CYLWebViewPool.sharedInstance().enqueueWebView(with: CYLWebView.self)`.
+   3. In the view controller: dequeue a `CYLWebView`, add it to the view, `let engine = CYLJSBridgeEngine.bridge(for: webView)`, and **keep `engine` in a property** (the web view holds it weakly). Call `bridge(for:)` again after every dequeue: a web view that enters the pool loses its engine and user scripts.
+   4. Set `engine.allowedOriginRules` to your own origins. The default `["*"]` lets every page and frame use the bridge.
+   5. Register a module: a static `moduleName()` and methods with the selector `<method>:params:responseCallback:`.
+   6. Optional: `engine.config.enableAjaxHook = true` (off by default) so the page's requests are sent natively.
+   7. Build once on a Mac, then run the checklist in the skill: `window.CYLJSBridge` exists, `CYLJSBridgeReady` fires, `call` gets its callback, a page outside the origin rules is refused.
+
+   Known limits: with the default `WKWebView.cylAllowsPrivateWebKitAPI = false` the pool does not hand out a web view that has shown a page again. A library that publishes versions cannot depend on this package yet (it depends on packages by revision). Flutter and React Native wrappers in the source repository work on Android only.
 4. **Update:** when you move to a new tag of the library, move the skill with it: `claude plugin marketplace update cylwebviewcontroller`, then `claude plugin update cylwebviewcontroller-skills@cylwebviewcontroller`.
 
 The maintainer skills in `.agents/skills/` (examples, page load lifecycle, tab bar) are the source repository's own development rules; they are in the mirror but the plugin does not load them. The skill is guidance for an agent, written from reading the source; check what an agent does against the headers and the source repository's README.
