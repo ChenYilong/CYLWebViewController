@@ -20,12 +20,11 @@ right that switches the features on and off and checks whether the page still wo
 | Real-site scenarios (GitHub login, redirect) with checks that read the page | 20 | 17: page probes run in headless Chromium; the native probe was not run |
 | Data shared by all platforms, validated in CI | 15 | 15: `scripts/shared-scenarios.test.js`, 6 tests, in `cross-platform.yml` |
 | TODOs of Enhancements mapped to a switch or scenario | 15 | 15 (table below) |
-| Platform UI (top-right button, panel) written and run | 25 | 0: not written, see TODO |
-| **Total** | 100 | **72** |
+| Platform UI (top-right button, panel) written and run | 25 | 0 on 2026-12-17; written since, see the platform rows below and "Task: the iOS panel" |
+| **Total** | 100 | **72** (as scored on 2026-12-17) |
 
-TODO (missing points, `DONE` only at 100): the Test panel UI on every platform (iOS for the Mac session; Android, Flutter,
-React Native, HarmonyOS, Mini Program for the Windows session); the native probe `appStoreHasSession`; the switches run
-on a device; the POST scenario (needs a throwaway test account); remote delivery of the bridge script (no library API).
+TODO (missing points, `DONE` only at 100): what each platform row below still lists (Windows session: Android, Flutter, React Native, HarmonyOS, Mini Program); the
+switches run on a device; the POST scenario (needs a throwaway test account); remote delivery of the bridge script (no library API).
 
 ## Task: the iOS panel (item 18 of Merge-Followups, 2026-12-18) / 任务：iOS 面板
 
@@ -59,9 +58,9 @@ runs the probes; before a native probe it deletes that host's cookies, and the p
 `HTTPCookieStorage`。
 
 **Verified (2026-12-18, own iOS 26.5 iPhone 17 simulator, Xcode 27.2, fresh derived data) / 已验证：** demo build succeeded;
-`githubLogin` 8/8 and `githubRedirect` 3/3 with the host mapping `github.com=<its IP>`; `localSelfCheck` 21/23 with the
-scenario's switches, C3 and C8 failing because `cookieSetHook` / `cookieGetHook` are not in its `runWith`; after tapping
-both on, the reloaded page shows 23 PASS of 23. `cronetTransport`, `webViewPool`, `eventLog` turn on by tap without a
+`githubLogin` 8/8 (with `github.com=<its IP>` typed, and again with nothing typed: the proxy then runs with no mapping, as on
+Android), `githubRedirect` 3/3 (IP typed); `localSelfCheck` 21/23 with the scenario's switches (nothing typed), C3 and C8 failing because `cookieSetHook` / `cookieGetHook` are not in its `runWith`; after tapping
+both on (an earlier build, host mapping off), the reloaded page shows 23 PASS of 23. `cronetTransport`, `webViewPool`, `eventLog` turn on by tap without a
 crash. `scripts/ios-scenarios-test.sh` 19/19; `node --test scripts/shared-scenarios.test.js` 6/6; the package tests (`CYLWebViewController-Package`)
 162 with 3 skipped and 0 failures, plus 2 in the Objective-C target.
 

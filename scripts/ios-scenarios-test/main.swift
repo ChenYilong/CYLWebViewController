@@ -32,7 +32,7 @@ expect(!passes("matches", "x", "\"x\""), "unknown operator fails")
 
 expect(CYLExampleScenarios.hostMappings(" a.com = 1.2.3.4 , b.com=5.6.7.8,") == ["a.com": "1.2.3.4", "b.com": "5.6.7.8"], "host mappings")
 expect(CYLExampleScenarios.hostMappings("a.com") == nil, "no =")
-expect(CYLExampleScenarios.hostMappings("") == nil, "empty")
+expect(CYLExampleScenarios.hostMappings("") == [:], "empty input maps nothing")
 expect(CYLExampleScenarios.list(" https://a.com, ,https://") == ["https://a.com", "https://"], "rule list")
 
 print("\(checks - failures)/\(checks) passed")

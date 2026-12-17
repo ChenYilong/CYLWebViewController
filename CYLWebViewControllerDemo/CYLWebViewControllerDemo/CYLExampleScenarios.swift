@@ -110,7 +110,8 @@ struct CYLExampleScenarios {
         return value as? String ?? String(describing: value)
     }
 
-    /// [EN] `host=ip` pairs separated by commas; nil when a pair is malformed or there is none. [CN] 逗号分隔的 `host=ip`；格式错误或为空时返回 nil。
+    /// [EN] `host=ip` pairs separated by commas; nil when a pair is malformed, empty when there is no text (as on Android: the proxy
+    ///      then runs with no mapping). [CN] 逗号分隔的 `host=ip`；格式错误返回 nil，没有内容时返回空映射（与 Android 一致：代理以空映射运行）。
     static func hostMappings(_ input: String?) -> [String: String]? {
         var result: [String: String] = [:]
         for pair in list(input) {
@@ -118,7 +119,7 @@ struct CYLExampleScenarios {
             guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
             result[parts[0]] = parts[1]
         }
-        return result.isEmpty ? nil : result
+        return result
     }
 
     /// [EN] A comma separated list without empty entries (the origin rules). [CN] 去掉空项的逗号分隔列表（来源规则）。
