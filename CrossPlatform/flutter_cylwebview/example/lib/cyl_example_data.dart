@@ -38,12 +38,15 @@ class CYLExampleShared {
 ///      title, its page (a path in Example-Shared).
 /// [CN] 示例列表中的一个标签：标题、长按显示的副标题、图片，目录标题另有其页面（Example-Shared 中的路径）。
 class CYLExampleTag {
-  const CYLExampleTag(this.title, {this.subtitle, this.image, this.page});
+  const CYLExampleTag(this.title, {this.subtitle, this.image, this.page, this.enabled = true});
 
   final String title;
   final String? subtitle;
   final String? image;
   final String? page;
+
+  /// [EN] False: the tag is shown disabled (the Test panel's switches the platform cannot serve). [CN] 为 false 时标签显示为不可用（测试面板中本平台无法提供的开关）。
+  final bool enabled;
 }
 
 /// [EN] One section of a tag list of the example. [CN] 示例标签列表中的一个分组。
@@ -73,7 +76,7 @@ Map<String, Object?> cylExampleTagList(List<CYLExampleTagSection> sections, {Map
           {
             'title': section.title,
             'items': [
-              for (final tag in section.tags) {'title': tag.title, 'subtitle': ?tag.subtitle, 'image': ?tag.image},
+              for (final tag in section.tags) {'title': tag.title, 'subtitle': ?tag.subtitle, 'image': ?tag.image, if (!tag.enabled) 'enabled': false},
             ],
           },
       ],
