@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SSO redirect chain</title>
+<style>
+  body { font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 16px; color: #222; }
+  pre { white-space: pre-wrap; background: #f4f4f4; padding: 8px; border-radius: 6px; }
+  .ok { color: #1a7f37; } .fail { color: #cf222e; }
+</style>
+</head>
+<body>
+<!-- [EN] The end of the chain /sso/start (127.0.0.1) -> /sso/hop (localhost) -> /sso/final (127.0.0.1) -> this page. Cookies are kept per host: /sso/start
+          sets sid on 127.0.0.1, /sso/hop sets hop on localhost. The server put the Cookie header each hop received into the address of
+          this page. Correct: hop sees no sid (another host), final sees sid and no hop. This is the single sign-on redirect over two
+          origins without an external login system (docs/Local-Server.md).
+     [CN] 链的终点：/sso/start（127.0.0.1）-> /sso/hop（localhost）-> /sso/final（127.0.0.1）-> 本页。Cookie 按主机保存：/sso/start 在
+          127.0.0.1 上设置 sid，/sso/hop 在 localhost 上设置 hop。服务端把每一跳收到的 Cookie 头放进本页地址。正确结果：hop 看不到 sid
+          （另一个主机），final 看到 sid 而看不到 hop。这是不需要外部登录系统的跨两个来源的单点登录重定向（docs/Local-Server.md）。 -->
+<h3>SSO redirect chain / 单点登录重定向链</h3>
+<p id="intro">[EN] <a href="/sso/start">Start the chain</a>: 127.0.0.1 &rarr; localhost &rarr; 127.0.0.1.<br>[CN] <a href="/sso/start">开始</a>：127.0.0.1 &rarr; localhost &rarr; 127.0.0.1。</p>
+<pre id="report"></pre>
+<script>
+  var q = new URLSearchParams(location.search)
+  if (q.has('final')) {
+    var start = q.get('start'), hop = q.get('hop'), fin = q.get('final')
+    var checks = [
+      ['hop saw no sid (other host) / hop 看不到 sid', hop.indexOf('sid=') < 0],
+      ['final saw sid / final 看到 sid', fin.indexOf('sid=') >= 0],
+      ['final saw no hop / final 看不到 hop', fin.indexOf('hop=') < 0]
+    ]
+    document.getElementById('report').innerHTML =
+      'start (127.0.0.1) Cookie: <b id="start">' + start + '</b>\n' +
+      'hop   (localhost)  Cookie: <b id="hop">' + hop + '</b>\n' +
+      'final (127.0.0.1) Cookie: <b id="final">' + fin + '</b>\n\n' +
+      checks.map(function (c) { return '<span class="' + (c[1] ? 'ok' : 'fail') + '">' + (c[1] ? 'OK ' : 'FAIL ') + c[0] + '</span>' }).join('\n')
+    window.cylSsoOk = checks.every(function (c) { return c[1] })
+  }
+</script>
+</body>
+</html>
