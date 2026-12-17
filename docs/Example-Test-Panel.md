@@ -154,3 +154,18 @@ Evidence: see `docs/Examples.md`, section "Flutter: Test panel (2026-12-18)".
 （`WebView.evaluateJavascript`）。数据文件现在写明 `hostMapping` 的 Flutter API（PR 36 起即存在）。Browser 页启动时复用池开启（与此前一致）、
 Ajax hook 关闭，因此这两个标签显示的是该状态，而非数据文件的 `default`。
 证据：见 `docs/Examples.md`「Flutter: Test panel (2026-12-18)」。
+
+## Panel v2: HarmonyOS / Panel v2：鸿蒙
+
+**[EN]** Branch `feat/panel-v2-harmony` (base `feat/example-test-panel-harmony`). The android branch `feat/android-panel-v2` was not on origin when this was written, so the wording is from the task's own spec; align the sentences when it lands. The pure logic is `entry/src/main/ets/example/CYLExampleScenarioLogic.ts` (status model, locale pick, verdict wording, ON / OFF comparison, Compare state), tested by `entry/test/CYLExampleScenarioLogic.test.mjs` (9 tests).
+
+| Point | HarmonyOS |
+|:---|:---|
+| 1 Cards | one card per `scenarios` entry and per `dnsPollutionCases` entry: title (cn on a Chinese device, else en), one sentence, chip Not run / Passed / Failed / Manual / Not ported / Not available here. DNS cases that need the unserved `hostMapping` ON, `{port}` / `needs` / `<real IP>` addresses, `localSelfCheck` and the TODO scenario show 'Not available here' with the reason (the local server cases: 'needs the local web server, TODO for this platform'). |
+| 2 Detail | What happens / What you should see / What it proves; the switches as the example's tags (all disabled with their reason: no switch is served here); the CYLSearch field prefilled from `mapping` (`<real IP>` left for the person). |
+| 3 Compare ON vs OFF | **Disabled on this platform**: no switch is live on HarmonyOS (`ajaxHook`, `hostMapping` have no HarmonyOS `api`), so the button says 'this platform cannot flip this switch' and why. The comparison wording and logic exist and are tested (`cylCompare`), but nothing runs twice here. Plain Run runs once. |
+| 4 Manual / not ported | checklist with Do / You should see, buttons 'I saw it' / 'I did not' (also for cases without probes that can be opened); not ported: text and chip, no buttons. |
+| 5 Summary strip | Passed / Failed / Not run counts; 'Run all automated' (cards with checks only, 30 s timeout each). |
+
+**[CN]** 分支 `feat/panel-v2-harmony`（基于 `feat/example-test-panel-harmony`）。撰写时 origin 上还没有 Android 的 `feat/android-panel-v2`，措辞依据任务规格；其合并后再对齐句子。纯逻辑在 `entry/src/main/ets/example/CYLExampleScenarioLogic.ts`（状态模型、语言选择、结论措辞、ON / OFF 对比、Compare 状态），由 `entry/test/CYLExampleScenarioLogic.test.mjs`（9 个测试）覆盖。卡片、详情、清单与汇总条见上表；鸿蒙没有任何可用开关，所以 Compare ON vs OFF 按钮禁用并明确写出“this platform cannot flip this switch”及原因，对比逻辑已有并经测试，但这里不会运行两次。普通 Run 运行一次。
+

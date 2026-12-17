@@ -19,9 +19,14 @@ import {
   cylExamplePopularAddresses, cylExampleTagList, cylTestConfig
 } from './CYLExampleShared';
 import {
-  CYLExampleProbeResult, CYLExampleScenario, CYLExampleTestData, cylExampleRunProbes, cylExampleScenarioAddress,
-  cylExampleSwitchSource, cylExampleTestData
+  CYLExampleTestData, cylExampleRunProbes, cylExampleScenarioAddress, cylExampleSwitchSource, cylExampleTestData
 } from './CYLExampleTestPanel';
+import {
+  CYL_SCENARIO_TIMEOUT_MS, CYL_VERDICT_FAILED, CYL_VERDICT_NONE, CYLCase, CYLChecklistLine, CYLProbeOutcome,
+  CYL_STATUS_FAILED, CYL_STATUS_MANUAL, CYL_STATUS_NOT_AVAILABLE, CYL_STATUS_NOT_PORTED, CYL_STATUS_PASSED,
+  cylChecklist, cylCompareState, cylCounts, cylIsAutomated, cylIsChecklist, cylManualVerdict, cylOutcomeLine,
+  cylOutcomeMark, cylRunSummary, cylStatusOf, cylVerdictOf
+} from './CYLExampleScenarioLogic';
 
 /**
  * [EN] The second-level page of the Browser tab (docs/instructions/examples.md, rule 4): CYLSearchViewController's own
@@ -110,17 +115,25 @@ export struct CYLExampleBrowserPage {
   private addressBar: CYLSearchBarView = cylWebViewAddressBar();
   // [EN] The library's page lifecycle (CYLDeallocBlockExecutor): the demo registers one cleanup per page, which logs. [CN] 库提供的页面生命周期（CYLDeallocBlockExecutor）：演示应用为每个页面注册一个清理动作，执行时写日志。
   private pageLifecycle = cylWebViewPageLifecycle();
-  // [EN] The Test panel (docs/Example-Test-Panel.md): the shared data, a list of switches and a list of scenarios, and the
-  //      scenario waiting for its page. [CN] 测试面板（docs/Example-Test-Panel.md）：共用数据、开关列表与场景列表，以及等待其页面的场景。
+  // [EN] The Test panel v2 (docs/Example-Test-Panel.md, "Panel v2"): the shared data, the cards, the verdict of each card
+  //      and the card whose detail is open. The logic (status, wording, comparison) is CYLExampleScenarioLogic.ts.
+  // [CN] 测试面板 v2（docs/Example-Test-Panel.md「Panel v2」）：共用数据、卡片、每张卡片的结论，以及已展开详情的卡片。
+  //      逻辑（状态、措辞、对比）在 CYLExampleScenarioLogic.ts。
   @State private showsPanel: boolean = false;
   @State private buttonTitle: string = 'Test';
-  @State private disabledReasons: string[] = [];
-  @State private status: string = '';
-  @State private results: CYLExampleProbeResult[] = [];
+  @State private cases: CYLCase[] = [];
+  @State private verdicts: Map<string, string> = new Map<string, string>();
+  @State private selectedId: string = '';
+  @State private outcomes: CYLProbeOutcome[] = [];
+  @State private message: string = '';
+  @State private running: boolean = false;
   private testData: CYLExampleTestData = new CYLExampleTestData();
   private switchList: CYLTagListState = cylExampleTagList();
-  private scenarioList: CYLTagListState = cylExampleTagList();
-  private waiting: CYLExampleScenario | undefined = undefined;
+  // [EN] The host mapping input: the example's CYLSearch field, prefilled from the case's `mapping`. [CN] 主机映射输入框：示例的 CYLSearch 输入框，按用例的 `mapping` 预填。
+  private mappingBar: CYLSearchBarView = new CYLSearchBarView();
+  private waiting: CYLCase | undefined = undefined;
+  private waitingDone: (() => void) | undefined = undefined;
+  private waitingTimer: number = -1;
 
   aboutToAppear(): void {
     this.setUpTestPanel();
@@ -145,76 +158,274 @@ export struct CYLExampleBrowserPage {
     };
   }
 
-  // [EN] One tag per switch (disabled when the data file names no HarmonyOS API; the reason is the subtitle and is
-  //      listed below) and one per scenario; a tap on a scenario runs it. [CN] 每个开关一个标签（数据文件没有鸿蒙 API 时不可用；原因为副标题，
-  //      并列在下方），每个场景一个标签；点击场景即运行。
   private setUpTestPanel(): void {
     this.testData = cylExampleTestData(this.getUIContext().getHostContext() as common.Context);
     this.buttonTitle = this.testData.buttonTitle;
-    const toggles = this.testData.toggles;
-    this.disabledReasons = toggles.filter((t) => !t.enabled).map((t): string => t.title + ': ' + t.reason);
+    this.cases = this.testData.cases;
+    this.mappingBar.applyPreset(CYLSearchBarPreset.navigationField);
+    this.mappingBar.placeholder = 'host=ip';
     this.switchList.selectionMode = CYLMenuSelectionMode.multiple;
     this.switchList.isScrollEnabled = true;
-    this.switchList.menuDataSource = cylExampleSwitchSource(toggles.map((t): string => t.title),
-      toggles.map((t): string => t.enabled ? t.subtitle : t.reason), toggles.map((t): boolean => t.enabled));
-    this.switchList.reloadMenuData();
-    const scenarios = this.testData.scenarios;
-    this.scenarioList.isScrollEnabled = true;
-    this.scenarioList.menuDataSource = cylExampleSwitchSource(scenarios.map((s): string => s.title),
-      scenarios.map((s): string => s.enabled ? s.why : s.reason), scenarios.map((s): boolean => s.enabled));
-    const delegate: CYLMenuDelegate = {
-      menuDidSelectItem: (menu: Object, indexPath: CYLIndexPath): void => {
-        this.runScenario(scenarios[indexPath.item]);
-      }
-    };
-    this.scenarioList.menuDelegate = delegate;
-    this.scenarioList.reloadMenuData();
   }
 
-  // [EN] Loads the scenario's address in this tab; its probes run when the page has ended. HarmonyOS serves no switch, so
-  //      `runWith` cannot be applied: the page runs as the library is. [CN] 在本标签页加载场景地址；页面结束后执行其检查项。
-  //      鸿蒙不提供任何开关，因此 `runWith` 无法应用：页面按库的现状运行。
-  private runScenario(scenario: CYLExampleScenario): void {
-    this.waiting = scenario;
-    this.results = [];
-    this.status = scenario.title + ': loading ' + scenario.url + ' (switches not applied: ' + scenario.runWith.join(', ') + ')';
-    this.controller.loadUrl(cylExampleScenarioAddress(scenario));
+  private verdictOf(c: CYLCase): string {
+    return this.verdicts.get(c.id) ?? CYL_VERDICT_NONE;
+  }
+
+  private setVerdict(c: CYLCase, verdict: string): void {
+    const next = new Map<string, string>(this.verdicts);
+    next.set(c.id, verdict);
+    this.verdicts = next;
+  }
+
+  private selected(): CYLCase | undefined {
+    return this.cases.find((c: CYLCase): boolean => c.id === this.selectedId);
+  }
+
+  // [EN] Opens the detail of a card: the switches it uses as the example's tags (all disabled here, with the reason as
+  //      subtitle) and the host mapping field prefilled. [CN] 打开卡片详情：它使用的开关（沿用示例的标签；这里全部不可用，副标题为原因）
+  //      与按用例预填的主机映射输入框。
+  private open(c: CYLCase): void {
+    this.selectedId = c.id;
+    this.outcomes = [];
+    this.message = '';
+    const titles = c.switches.map((id: string): string => this.testData.toggleTitles.get(id) ?? id);
+    this.switchList.menuDataSource = cylExampleSwitchSource(titles,
+      c.switches.map((id: string): string => this.testData.unserved.get(id) ?? ''),
+      c.switches.map((id: string): boolean => !this.testData.unserved.has(id)));
+    this.switchList.reloadMenuData();
+    this.mappingBar.setText(c.mapping, false);
+  }
+
+  // [EN] Loads the card's address in this tab and resolves when its checks have run or after 30 s. HarmonyOS serves no
+  //      switch, so `switches` cannot be applied: the page runs as the library is. [CN] 在本标签页加载卡片地址；检查项执行完毕或 30 秒后
+  //      结束。鸿蒙不提供任何开关，因此 `switches` 无法应用：页面按库的现状运行。
+  private runOne(c: CYLCase): Promise<void> {
+    return new Promise<void>((resolve: () => void): void => {
+      this.waiting = c;
+      this.waitingDone = resolve;
+      this.outcomes = [];
+      this.message = c.title + ': loading ' + c.url;
+      this.waitingTimer = setTimeout((): void => {
+        if (this.waiting === c) {
+          this.waiting = undefined;
+          this.waitingDone = undefined;
+          this.setVerdict(c, CYL_VERDICT_FAILED);
+          this.message = c.title + ': timed out after ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s';
+          resolve();
+        }
+      }, CYL_SCENARIO_TIMEOUT_MS);
+      this.controller.loadUrl(cylExampleScenarioAddress(c));
+    });
   }
 
   private pageEnded(): void {
-    const scenario = this.waiting;
-    if (scenario === undefined) {
+    const c = this.waiting;
+    const done = this.waitingDone;
+    if (c === undefined) {
       return;
     }
     this.waiting = undefined;
-    cylExampleRunProbes(this.controller, scenario).then((results: CYLExampleProbeResult[]): void => {
-      this.results = results;
-      this.status = scenario.title + ': ' + results.filter((r) => r.state === 'PASS').length + ' of ' + results.length + ' passed';
+    this.waitingDone = undefined;
+    clearTimeout(this.waitingTimer);
+    cylExampleRunProbes(this.controller, c.probes).then((outcomes: CYLProbeOutcome[]): void => {
+      this.outcomes = outcomes;
+      this.setVerdict(c, cylVerdictOf(outcomes));
+      this.message = c.title + ': ' + cylRunSummary(outcomes);
+      if (done !== undefined) {
+        done();
+      }
     });
+  }
+
+  private async runAll(): Promise<void> {
+    this.running = true;
+    for (const c of this.cases.filter(cylIsAutomated)) {
+      await this.runOne(c);
+    }
+    this.running = false;
+    this.message = 'Run all automated: finished';
+  }
+
+  private chipColor(status: string): string {
+    if (status === CYL_STATUS_PASSED) {
+      return '#2E9E5B';
+    }
+    if (status === CYL_STATUS_FAILED) {
+      return '#D64545';
+    }
+    if (status === CYL_STATUS_MANUAL) {
+      return '#C98A12';
+    }
+    if (status === CYL_STATUS_NOT_PORTED || status === CYL_STATUS_NOT_AVAILABLE) {
+      return '#6F7B8B';
+    }
+    return '#4A7FD1';
+  }
+
+  @Builder
+  chip(status: string) {
+    Text(status)
+      .fontSize(12)
+      .fontColor(Color.White)
+      .backgroundColor(this.chipColor(status))
+      .borderRadius(10)
+      .padding({ left: 8, right: 8, top: 2, bottom: 2 })
+  }
+
+  @Builder
+  summaryStrip() {
+    Row({ space: 12 }) {
+      Text('Passed ' + cylCounts(this.cases, this.verdicts).passed).fontColor('#2E9E5B').fontSize(14)
+      Text('Failed ' + cylCounts(this.cases, this.verdicts).failed).fontColor('#D64545').fontSize(14)
+      Text('Not run ' + cylCounts(this.cases, this.verdicts).notRun).fontSize(14)
+        .fontColor($r('sys.color.font_secondary'))
+      Blank()
+      Button('Run all automated').height(32).fontSize(13).enabled(!this.running).onClick((): void => {
+        this.runAll();
+      })
+    }.width('100%')
+  }
+
+  @Builder
+  cardList() {
+    Column({ space: 8 }) {
+      this.summaryStrip()
+      Text(this.message).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+      List({ space: 8 }) {
+        ForEach(this.cases, (c: CYLCase) => {
+          ListItem() {
+            Column({ space: 4 }) {
+              Row() {
+                Text(c.title).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
+                  .layoutWeight(1)
+                this.chip(cylStatusOf(c, this.verdictOf(c)))
+              }.width('100%')
+              Text(c.summary).fontSize(13).fontColor($r('sys.color.font_secondary')).width('100%')
+              if (!c.available) {
+                Text(c.reason).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+              }
+            }
+            .padding(12)
+            .backgroundColor($r('sys.color.comp_background_primary'))
+            .borderRadius(12)
+            .onClick((): void => {
+              this.open(c);
+            })
+          }
+        }, (c: CYLCase): string => c.id)
+      }.layoutWeight(1)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  section(title: string, body: string) {
+    if (body.length > 0) {
+      Column({ space: 2 }) {
+        Text(title).fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
+        Text(body).fontSize(13).fontColor($r('sys.color.font_secondary'))
+      }.width('100%').alignItems(HorizontalAlign.Start)
+    }
+  }
+
+  @Builder
+  detail(c: CYLCase) {
+    Scroll() {
+      Column({ space: 10 }) {
+        Row({ space: 8 }) {
+          Button('Back').height(32).fontSize(13).onClick((): void => {
+            this.selectedId = '';
+            this.message = '';
+          })
+          Text(c.title).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
+            .layoutWeight(1)
+          this.chip(cylStatusOf(c, this.verdictOf(c)))
+        }.width('100%')
+        if (!c.available) {
+          Text(c.reason).fontSize(13).fontColor($r('sys.color.font_secondary')).width('100%')
+        }
+        this.section('What happens', c.situation)
+        this.section('What you should see', c.expect)
+        this.section('What it proves', c.proves)
+        if (c.switches.length > 0) {
+          Text('Switches it uses').fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
+          CYLTagListView({ tagList: this.switchList }).width('100%').height(96)
+        }
+        if (c.mapping.length > 0) {
+          Text('Host mapping').fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
+          CYLSearchNavigationTitleBar({ searchBarView: this.mappingBar })
+          if (c.mappingHint.length > 0) {
+            Text(c.mappingHint).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+          }
+        }
+        if (c.notPorted) {
+          Text('Not ported: no buttons, nothing to run on this platform.').fontSize(13)
+            .fontColor($r('sys.color.font_secondary')).width('100%')
+        } else if (c.available && cylIsChecklist(c)) {
+          this.checklist(c)
+        } else if (c.available) {
+          this.runner(c)
+        }
+      }.width('100%').padding({ bottom: 24 })
+    }.layoutWeight(1)
+  }
+
+  // [EN] The checklist of a manual case: the Do and You should see lines, then the person's verdict. [CN] 手动用例的检查清单：Do 与 You should see 两行，随后是使用者的结论。
+  @Builder
+  checklist(c: CYLCase) {
+    Column({ space: 8 }) {
+      ForEach(cylChecklist(c), (line: CYLChecklistLine) => {
+        this.section(line.label, line.text)
+      })
+      Button('Open the page').height(32).fontSize(13).onClick((): void => {
+        this.controller.loadUrl(cylExampleScenarioAddress(c));
+        this.showsPanel = false;
+      })
+      Row({ space: 8 }) {
+        Button('I saw it').height(32).fontSize(13).onClick((): void => {
+          this.setVerdict(c, cylManualVerdict(true));
+        })
+        Button('I did not').height(32).fontSize(13).onClick((): void => {
+          this.setVerdict(c, cylManualVerdict(false));
+        })
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  // [EN] Run once, and Compare ON vs OFF: always shown; disabled with the plain reason where the key switch cannot be
+  //      flipped (HarmonyOS serves none), so only the single run exists here. [CN] 运行一次，以及 Compare ON vs OFF：始终显示；关键开关
+  //      无法切换时禁用并给出明确原因（鸿蒙一个也不提供），因此这里只能单次运行。
+  @Builder
+  runner(c: CYLCase) {
+    Column({ space: 8 }) {
+      Row({ space: 8 }) {
+        Button('Run').height(32).fontSize(13).enabled(!this.running).onClick((): void => {
+          this.runOne(c);
+        })
+        Button('Compare ON vs OFF').height(32).fontSize(13).enabled(cylCompareState(c, this.testData.unserved).enabled)
+      }
+      Text(cylCompareState(c, this.testData.unserved).text).fontSize(12).fontColor($r('sys.color.font_secondary'))
+        .width('100%')
+      Text(this.message).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+      ForEach(this.outcomes, (o: CYLProbeOutcome) => {
+        Row({ space: 6 }) {
+          Text(cylOutcomeMark(o)).fontColor(o.passed ? '#2E9E5B' : '#D64545').fontSize(14)
+          Text(cylOutcomeLine(o)).fontSize(13).fontColor($r('sys.color.font_primary')).layoutWeight(1)
+        }.width('100%')
+      })
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
   testPanel() {
-    Column({ space: 8 }) {
-      Text('Switches').fontWeight(FontWeight.Bold)
-      CYLTagListView({ tagList: this.switchList }).width('100%').layoutWeight(3)
-      Scroll() {
-        Column({ space: 2 }) {
-          ForEach(this.disabledReasons, (reason: string) => {
-            Text(reason).fontSize(12).width('100%')
-          })
-        }
-      }.layoutWeight(2)
-      Text('Scenarios').fontWeight(FontWeight.Bold)
-      CYLTagListView({ tagList: this.scenarioList }).width('100%').layoutWeight(2)
-      Text(this.status).fontSize(12)
-      Scroll() {
-        Column({ space: 2 }) {
-          ForEach(this.results, (result: CYLExampleProbeResult) => {
-            Text(result.state + '  ' + result.id + '  ' + result.detail).fontSize(12).width('100%')
-          })
-        }
-      }.layoutWeight(2)
+    Column() {
+      if (this.selectedId.length === 0) {
+        this.cardList()
+      } else {
+        this.detail(this.selected() as CYLCase)
+      }
     }
     .padding(16)
     .width('100%')
