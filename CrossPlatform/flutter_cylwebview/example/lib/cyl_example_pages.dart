@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cyl_collection_view_classify_menu/cyl_collection_view_classify_menu.dart';
@@ -6,6 +7,7 @@ import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
 import 'package:flutter/widgets.dart';
 
 import 'cyl_example_data.dart';
+import 'cyl_example_test_panel.dart';
 
 /// [EN] A tag list of the example: CollectionViewClassifyMenu's `CylTagListView` with a configuration made by
 ///      [cylExampleTagList]. The native list does not follow a changed `configuration` by itself, so a change is applied
@@ -153,28 +155,89 @@ class CYLExampleBrowserPage extends StatefulWidget {
 }
 
 class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
-  final CYLWebViewController _controller = CYLWebViewController();
+  late CYLWebViewController _controller = _makeController();
   Object? _contentHeight;
+
+  // [EN] The Test panel's view settings: `enableAjaxHook` and `useWebViewPool` are creation parameters, so a change makes a
+  //      new view (new key, new controller). The pool is on as before; the Ajax hook was never on in this tab.
+  // [CN] 测试面板的视图设置：`enableAjaxHook` 与 `useWebViewPool` 是创建参数，变化时生成新视图（新 key、新 controller）。
+  //      复用池与此前一样开启；此 Tab 此前从未开启 Ajax hook。
+  bool _ajaxHook = false;
+  bool _webViewPool = true;
+  int _generation = 0;
+  Completer<bool>? _loadEnd;
+  Map<String, Object?>? _testData;
+  CYLExampleTestModel? _testModel;
 
   void _setContentHeight(Object? height) {
     if (mounted && height != _contentHeight) setState(() => _contentHeight = height);
   }
 
-  @override
-  void initState() {
-    super.initState();
-    cylRegisterDemoModule(_controller, onContentHeight: _setContentHeight);
+  CYLWebViewController _makeController() {
+    final controller = CYLWebViewController();
+    cylRegisterDemoModule(controller, onContentHeight: _setContentHeight);
     // [EN] What the native container reports; in the log (`adb logcat -s flutter`). [CN] 原生容器报告的内容；写入日志（`adb logcat -s flutter`）。
-    _controller.onBridgeReady = () => debugPrint('CYLWebViewDemo bridge ready');
-    _controller.onAddressChanged = (address) => debugPrint('CYLWebViewDemo address $address');
-    _controller.onLoadStateChanged = (state) {
+    controller.onBridgeReady = () => debugPrint('CYLWebViewDemo bridge ready');
+    controller.onAddressChanged = (address) => debugPrint('CYLWebViewDemo address $address');
+    controller.onLoadStateChanged = (state) {
       if (state.phase == CYLWebViewLoadPhase.progress) return;
       debugPrint('CYLWebViewDemo load ${state.phase.name} ${state.url} ${state.description ?? ''}');
       // [EN] A new page: the height of the page before it goes away. [CN] 新页面：上一个页面的高度不再显示。
       if (state.phase == CYLWebViewLoadPhase.started) _setContentHeight(null);
+      // [EN] The end of the page the Test panel waits for. [CN] 测试面板等待的页面结束。
+      if (state.phase == CYLWebViewLoadPhase.finished) _loadEnd?.complete(true);
+      if (state.phase == CYLWebViewLoadPhase.failed) _loadEnd?.complete(false);
     };
-    _controller.onAddressBarTap = _openAddressPage;
+    controller.onAddressBarTap = _openAddressPage;
+    return controller;
+  }
+
+  @override
+  void initState() {
+    super.initState();
     _controller.loadUrl(widget.page);
+    CYLExampleShared.readJson('catalog/cyl_webview_scenarios.json').then((data) {
+      if (mounted) setState(() => _testData = data);
+    });
+  }
+
+  // [EN] The Test panel's [CYLExampleTestModel.setView]. [CN] 测试面板的 [CYLExampleTestModel.setView]。
+  Future<void> _setView({required bool ajaxHook, required bool webViewPool, required bool reload}) async {
+    if (ajaxHook == _ajaxHook && webViewPool == _webViewPool) return;
+    final address = _controller.address ?? widget.page;
+    setState(() {
+      _ajaxHook = ajaxHook;
+      _webViewPool = webViewPool;
+      _generation++;
+      _controller = _makeController();
+    });
+    if (reload) await _controller.loadUrl(address);
+  }
+
+  // [EN] Loads [url] and waits for the end of the load (at most 30 seconds), then lets the page's scripts settle. [CN] 加载 [url] 并等待加载结束（最多 30 秒），再给页面脚本片刻稳定时间。
+  Future<bool> _loadAndWait(String url) async {
+    final end = _loadEnd = Completer<bool>();
+    await _controller.loadUrl(url);
+    final finished = await end.future.timeout(const Duration(seconds: 30), onTimeout: () => false);
+    _loadEnd = null;
+    if (finished) await Future<void>.delayed(const Duration(milliseconds: 500));
+    return finished;
+  }
+
+  Future<void> _openTestPanel() async {
+    final data = _testData;
+    if (data == null) return;
+    final model = _testModel ??= CYLExampleTestModel(
+      data: data,
+      setView: _setView,
+      load: _loadAndWait,
+      evaluate: (script) async => _controller.evaluateJavascript(script),
+      ajaxHook: _ajaxHook,
+      webViewPool: _webViewPool,
+    );
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(cylExampleRoute<void>((routeContext) =>
+        CYLExampleTestPanel(model: model, onClose: () => Navigator.of(routeContext).pop())));
   }
 
   Future<void> _openAddressPage() async {
@@ -185,12 +248,31 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
 
   @override
   Widget build(BuildContext context) => Column(children: [
+        // [EN] The Test button at the top right (`topRightButton` of cyl_webview_scenarios.json). [CN] 右上角的“测试”按钮（cyl_webview_scenarios.json 的 `topRightButton`）。
+        if (_testData case final data?) Align(
+          alignment: Alignment.centerRight,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _openTestPanel,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text('${(data['topRightButton'] as Map?)?['title'] ?? 'Test'}',
+                  style: TextStyle(
+                      color: cylExampleIsDark(context) ? const Color(0xFFFFFFFF) : const Color(0xFF000000),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      decoration: TextDecoration.none)),
+            ),
+          ),
+        ),
         Expanded(
           child: CYLWebView(
+            key: ValueKey(_generation),
             controller: _controller,
             addressBarPlaceholder: 'Enter an address',
             addressBarOpensPage: true,
-            useWebViewPool: true,
+            enableAjaxHook: _ajaxHook,
+            useWebViewPool: _webViewPool,
             usePrerenderedPage: widget.usesPrerenderedPage,
           ),
         ),

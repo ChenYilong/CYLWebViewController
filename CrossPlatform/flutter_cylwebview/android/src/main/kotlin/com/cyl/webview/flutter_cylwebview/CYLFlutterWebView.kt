@@ -236,6 +236,12 @@ internal class CYLFlutterWebView(
                 container.loadPage(url)
                 result.success(null)
             }
+            // [EN] Runs a script in the shown page; the answer is the JSON text `WebView.evaluateJavascript` gives ("null" when none).
+            // [CN] 在当前页面中执行脚本；应答为 `WebView.evaluateJavascript` 给出的 JSON 文本（没有结果时为 "null"）。
+            "evaluateJavascript" -> {
+                val script = call.argument<String>("script") ?: return result.error("argument", "evaluateJavascript needs a script", null)
+                webView.evaluateJavascript(script) { value -> result.success(value) }
+            }
             "dispatchEvent" -> {
                 val eventName = call.argument<String>("eventName") ?: return result.error("argument", "dispatchEvent needs an eventName", null)
                 webView.engine.dispatchEvent(eventName, parseObject(call.argument<String>("data")))
