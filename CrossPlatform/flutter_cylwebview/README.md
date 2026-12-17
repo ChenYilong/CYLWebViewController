@@ -116,6 +116,7 @@ class MainActivity : FlutterActivity() {
   takes the native web view from the Android library's `CYLWebViewPool` (the core keeps a spare web view ready by itself
   once the pool is used; `CYLWebViewPool.prepare` in the host app only makes the very first widget faster too) and gives it back when the widget is disposed; the pool
   is used only when `allowedOriginRules` are those of the pool's configuration.
+- Opt-in HTTPDNS / IP direct connection (Android only; other platforms return false): `await CYLWebViewHttpDns.enable({'example.com': '1.2.3.4'})`, then `setHostMappings(map)`, `disable()`, `await isEnabled()`; see `docs/HTTPDNS-Android.md`.
 - Off-screen prerender: `await CYLWebViewPreloader.prerender(url)` loads a page in a hidden web view of the pool
   (`hasFinishedPrerendering(url)`, `discardPrerenderedPages()`); a `CYLWebView(usePrerenderedPage: true)` whose
   controller loads the same address shows that web view and the page is not requested again (only when
@@ -145,6 +146,7 @@ class MainActivity : FlutterActivity() {
 - Android 上不需要 Cookie 同步（页面与 App 共用 `CookieManager`）。`CYLWebView(useWebViewPool: true)` 从 Android 库的
   `CYLWebViewPool` 取原生 WebView（使用复用池后核心会自行准备一个备用 WebView；宿主 App 调用 `CYLWebViewPool.prepare` 只会让第一个组件也更快），
   组件销毁时归还；仅当 `allowedOriginRules` 与复用池配置相同时才使用复用池。
+- 可选启用的 HTTPDNS / IP 直连（仅 Android；其他平台返回 false）：`await CYLWebViewHttpDns.enable({'example.com': '1.2.3.4'})`，之后用 `setHostMappings(map)`、`disable()`、`await isEnabled()`；见 `docs/HTTPDNS-Android.md`。
 - 离屏预渲染：`await CYLWebViewPreloader.prerender(url)` 在取自复用池的隐藏 WebView 中加载页面
   （另有 `hasFinishedPrerendering(url)`、`discardPrerenderedPages()`）；设置了 `CYLWebView(usePrerenderedPage: true)` 的组件在其
   controller 加载同一地址时直接显示该 WebView，页面不会再次请求（仅当 `allowedOriginRules` 与 `enableAjaxHook` 和复用池配置相同时）。页面在模块注册之前就已运行，因此加载过程中就调用模块的页面需要能够重新调用。

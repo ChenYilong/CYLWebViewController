@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **[EN]** Flutter and React Native (Android): opt-in HTTPDNS switch `CYLWebViewHttpDns` (`enable(hostMappings)`, `setHostMappings`, `disable`, `isEnabled()`) over the Android core's `CYLWebViewHttpDns`; method channel `com.cyl.webview/CYLWebViewHttpDns` (Flutter) and native module `CYLWebViewHttpDns` (React Native); other platforms do nothing and report false. Tested with a mocked channel / fake native side; not run on a device.
+- **[CN]** Flutter 与 React Native（Android）：可选启用的 HTTPDNS 开关 `CYLWebViewHttpDns`（`enable(hostMappings)`、`setHostMappings`、`disable`、`isEnabled()`），封装 Android 核心的 `CYLWebViewHttpDns`；Flutter 用 method channel `com.cyl.webview/CYLWebViewHttpDns`，React Native 用原生模块 `CYLWebViewHttpDns`；其他平台不做任何事并返回 false。用模拟 channel / 假原生侧做了测试；未在设备上运行。
+
 - **[EN]** Docs: Android native `ajax` requests through Cronet with the existing `ajaxConnectionFactory` (no core dependency on cylcronet), see [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md); not compiled or run.
 - **[CN]** 文档：Android 原生 `ajax` 请求经现有 `ajaxConnectionFactory` 使用 Cronet（核心不依赖 cylcronet），见 [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md)；未编译、未运行。
 - **[EN]** iOS demo: the iOS 17 checks are data. The 23 cases (A1–D3: body, redirect, cookie, events) are `Example-Shared/catalog/cyl_webview_checks.json` (steps and expectations, one file for every platform), run by the shared page `Example-Shared/web/checks.html`; the demo bundles `Example-Shared` as a folder reference (no copy) and shows the results as a CollectionViewClassifyMenu tag list with Liquid Glass tags (a check or a cross per case, why and detail on a long press). `Resources/ios17-checks.html` is gone. `scripts/shared-checks.test.js` checks the ids, the step and operator names and the paths of the JSON against the page; changing one expectation in the JSON flips exactly that tag (seen on the simulator). Other platforms: not wired yet.

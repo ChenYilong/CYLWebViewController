@@ -374,3 +374,43 @@ class CYLWebViewPreloader {
     await _channel.invokeMethod<void>('discardPrerenderedPages');
   }
 }
+
+/// [EN] Opt-in HTTPDNS / IP direct connection (Android: `CYLWebViewHttpDns` of the Android library, see
+///      docs/HTTPDNS-Android.md). Nothing starts until [enable] is called. The app supplies the HTTPDNS answers as IP
+///      literals; a host without a mapping uses the system DNS. On other platforms the calls do nothing and
+///      [enable] and [isEnabled] return false.
+/// [CN] 可选启用的 HTTPDNS / IP 直连（Android：Android 库的 `CYLWebViewHttpDns`，见 docs/HTTPDNS-Android.md）。
+///      调用 [enable] 前什么都不启动。HTTPDNS 的结果由 App 以 IP 字面量传入；没有映射的域名使用系统 DNS。
+///      其他平台上这些调用不做任何事，[enable] 与 [isEnabled] 返回 false。
+class CYLWebViewHttpDns {
+  CYLWebViewHttpDns._();
+
+  static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+
+  /// [EN] Starts the proxy for every web view of the process. [hostMappings]: host name to IP literal. False when
+  ///      this web view has no proxy override (nothing starts). Calling it again only replaces the mappings.
+  /// [CN] 为本进程所有 WebView 启动代理。[hostMappings]：域名到 IP 字面量。当前 WebView 不支持代理覆盖时返回 false（不启动任何东西）。
+  ///      再次调用只替换映射。
+  static Future<bool> enable(Map<String, String> hostMappings) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    return await _channel.invokeMethod<bool>('enable', {'hostMappings': hostMappings}) ?? false;
+  }
+
+  /// [EN] Replaces the mappings when the HTTPDNS answers change; no effect while disabled. [CN] HTTPDNS 结果变化时替换映射；未启用时无效。
+  static Future<void> setHostMappings(Map<String, String> hostMappings) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _channel.invokeMethod<void>('setHostMappings', {'hostMappings': hostMappings});
+  }
+
+  /// [EN] Stops the proxy and restores the default routing. [CN] 停止代理并恢复默认路由。
+  static Future<void> disable() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _channel.invokeMethod<void>('disable');
+  }
+
+  /// [EN] True while web views go through the proxy. [CN] WebView 的流量正经由代理时为 true。
+  static Future<bool> isEnabled() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    return await _channel.invokeMethod<bool>('isEnabled') ?? false;
+  }
+}
