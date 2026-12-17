@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Docs: Android native `ajax` requests through Cronet with the existing `ajaxConnectionFactory` (no core dependency on cylcronet), see [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md); not compiled or run.
+- **[CN]** 文档：Android 原生 `ajax` 请求经现有 `ajaxConnectionFactory` 使用 Cronet（核心不依赖 cylcronet），见 [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md)；未编译、未运行。
 - **[EN]** iOS demo: the iOS 17 checks are data. The 23 cases (A1–D3: body, redirect, cookie, events) are `Example-Shared/catalog/cyl_webview_checks.json` (steps and expectations, one file for every platform), run by the shared page `Example-Shared/web/checks.html`; the demo bundles `Example-Shared` as a folder reference (no copy) and shows the results as a CollectionViewClassifyMenu tag list with Liquid Glass tags (a check or a cross per case, why and detail on a long press). `Resources/ios17-checks.html` is gone. `scripts/shared-checks.test.js` checks the ids, the step and operator names and the paths of the JSON against the page; changing one expectation in the JSON flips exactly that tag (seen on the simulator). Other platforms: not wired yet.
 - **[CN]** iOS 示例：iOS 17 检查改为数据驱动。23 个用例（A1–D3：body、重定向、cookie、事件）放在 `Example-Shared/catalog/cyl_webview_checks.json`（步骤与期望，各平台共用一个文件），由共享页面 `Example-Shared/web/checks.html` 运行；示例把 `Example-Shared` 作为文件夹引用打进 App（不复制），结果以 CollectionViewClassifyMenu 液态玻璃标签列表展示（每个用例一个对勾或叉号，长按看原因与详情）。删除 `Resources/ios17-checks.html`。`scripts/shared-checks.test.js` 校验 JSON 的 id、步骤与运算符名称、路径与页面一致；在 JSON 中改一个期望，恰好该标签翻成失败（已在模拟器上验证）。其他平台：尚未接入。
 
