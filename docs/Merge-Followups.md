@@ -75,3 +75,23 @@ By  @ChenYilong <luohanchenyilong@163.com>
 [CN] #35、#36、#37 已在 CI 通过后合并；按版本号发布仍被阻塞：CYLSearchViewController 还没有包含 `0f06d696` 的标签。
 
 **TODO (below 100):** 15, 16, 17.
+
+## Task: merge #38 to #47 and continue the release (2026-12-18) / 任务：合并 #38 至 #47 并继续发布（2026-12-18）
+
+- **Prompt (verbatim):** "Merge all open PRs into the master/main branch.after ci is green. fix merge conflict . ... mark as draft , not ready to review.then continue release"
+  **English:** same merge procedure as above, then work on the tracker's items and continue the release.
+- **Score (100, pass 60): 60.** Merged #38 to #46 (40); single draft tracker (20). Release by tag (40): blocked.
+- [x] 16. CYLCURLNetworking is pinned by version 0.3.0 (#39).
+- [x] #41 to #45 were stacked on #40's branch and reached `master` with #40.
+- From the tracker of #38, items 1 to 8 and 14 above stay open.
+- [ ] 15. Release by tag: CYLSearchViewController has no tag containing `0f06d696` (latest 0.1.5); its release waits for the owner's approval in that session.
+- [ ] 17. After 15: pin CYLSearch by version, tag 1.101.3 here and on the mirror, resolve it with `from:` in an empty package.
+- [ ] 18. iOS Test panel in `CYLWebViewControllerDemo` (`docs/Example-Test-Panel.md`): the only platform without it.
+- [ ] 19. Android Flutter example APK fails at the manifest merge: namespace `com.cyl.tabbar` in two modules (#46).
+- [ ] 20. Never built or run: React Native TypeScript and Kotlin (#44), device runs of the Flutter, HarmonyOS and Mini Program panels (#45, #42, #41), Android scenarios other than githubLogin (#43).
+- [ ] 21. Confirm the 96 test names the enhancement notes cite still pass (#40).
+- [ ] 22. Owner only: two videos, missing note images, the original single sign-on system (#40).
+
+[CN] #38 至 #46 已合并（#41–#45 叠在 #40 分支上，随 #40 进入 `master`）。按标签发布仍被阻塞。
+
+**TODO (below 100):** 15, 17 to 22.
