@@ -86,12 +86,16 @@ By  @ChenYilong <luohanchenyilong@163.com>
 - From the tracker of #38, items 1 to 8 and 14 above stay open.
 - [ ] 15. Release by tag: CYLSearchViewController has no tag containing `0f06d696` (latest 0.1.5); its release waits for the owner's approval in that session.
 - [ ] 17. After 15: pin CYLSearch by version, tag 1.101.3 here and on the mirror, resolve it with `from:` in an empty package.
-- [ ] 18. iOS Test panel in `CYLWebViewControllerDemo` (`docs/Example-Test-Panel.md`): the only platform without it.
+- [x] 18. iOS Test panel in `CYLWebViewControllerDemo` (`docs/Example-Test-Panel.md`): written and run on an iOS 26.5 simulator; what is not verified is listed there.
 - [ ] 19. Android Flutter example APK fails at the manifest merge: namespace `com.cyl.tabbar` in two modules (#46).
 - [ ] 20. Never built or run: React Native TypeScript and Kotlin (#44), device runs of the Flutter, HarmonyOS and Mini Program panels (#45, #42, #41), Android scenarios other than githubLogin (#43).
 - [ ] 21. Confirm the 96 test names the enhancement notes cite still pass (#40).
 - [ ] 22. Owner only: two videos, missing note images, the original single sign-on system (#40).
+- [ ] 23. The iOS demo built with the iOS 27 SDK stops at launch on iOS 27: it has no UIScene life cycle (found with item 18).
+- [ ] 24. `CYLJSBridgeEngine.bridge(for:)` / `injectAjaxHook(into:)`: the web view holds the engine weakly, so a caller that
+  drops the returned engine has no bridge (seen in the demo while writing item 18). `injectAjaxHook` is
+  `@discardableResult` and README and `Dual-Platform-Network.md` show it that way: fix in the core or in the docs.
 
 [CN] #38 至 #46 已合并（#41–#45 叠在 #40 分支上，随 #40 进入 `master`）。按标签发布仍被阻塞。
 
-**TODO (below 100):** 15, 17 to 22.
+**TODO (below 100):** 15, 17, 19 to 24.

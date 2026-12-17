@@ -164,7 +164,7 @@
       "default": false,
       "reload": true,
       "api": {
-        "ios": "CYLJSBridgeConfig.ajaxTransport (trait Cronet)"
+        "ios": "CYLJSBridgeCronet.install() / uninstall() (CYLJSBridgeConfig.ajaxTransport, product CYLWebViewControllerCronet)"
       },
       "notReady": {
         "android": "TODO: CYLCURLNetworking port",
