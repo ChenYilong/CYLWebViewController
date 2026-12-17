@@ -28,6 +28,8 @@ CYLWebViewHttpDns.disable()
   (the core declares it) and `ACCESS_NETWORK_STATE` (the app declares it).
 - **[CN]** 库依赖 CYLCURLNetworking 静态 Maven 仓库中的 `com.chenyilong:cyllocalproxy:0.1.0`，在 `Example-Android/settings.gradle.kts` 中按提交 `2358b7bd` 固定
   （group `com.chenyilong` 独占该仓库）。需要 `INTERNET`（核心已声明）与 `ACCESS_NETWORK_STATE`（由 App 声明）。
+- **[EN]** Verified on a device (2026-12-17, API 37 emulator, `CYLWebViewHttpDnsInstrumentedTest`): a page of `http://api.cyl.test:<port>/`, a name no DNS knows, loads in a real WebView only through the mapping to 127.0.0.1. HTTPS with SNI is covered by the library's own tests, not by this one.
+- **[CN]** 已在设备上验证（2026-12-17，API 37 模拟器，`CYLWebViewHttpDnsInstrumentedTest`）：任何 DNS 都不认识的域名 `http://api.cyl.test:<port>/` 的页面，在真实 WebView 中只有经映射到 127.0.0.1 才能加载。HTTPS 与 SNI 由库自己的测试覆盖，不在本测试中。
 - **[EN]** Not verified: WebSocket, POST with a body, cookies, background and foreground switches, mapping updates (the library's own status).
   No device test of this integration yet; unit tests only.
 - **[CN]** 未验证：WebSocket、带 body 的 POST、Cookie、前后台切换、映射更新（库自身的状态）。本集成尚未在设备上测试，只有单元测试。
