@@ -60,3 +60,18 @@ Estimated score of the all-platform network interface (own estimate, 100 = HTTPD
 Next steps, in order / 下一步：(1) CYLCURLNetworking pull request 19 merges, then bump the revision in `Package.swift` and route hooked requests through `CYLNetworkEngine` (#32 open item); (2) the Mac session runs items 1 to 4 and 7 on a simulator or device; (3) item 6 per platform on the Windows machine; (4) the owner answers item 14.
 
 By  @ChenYilong <luohanchenyilong@163.com>
+
+## Task: merge #35, #36, #37 and release a version (2026-12-17) / 任务：合并 #35、#36、#37 并发布版本（2026-12-17）
+
+- **Prompt (verbatim):** "Merge all open PRs into the master/main branch.after ci is green. fix merge conflict ..." and "发布新版本，供 cylweb 使用 tag 集成".
+  **English:** merge every open pull request after CI passes, track what is left in one draft pull request, and release a new version that cylweb can integrate by tag.
+- **Score (100, pass 60): 60.** Merged #35, #36, #37 (40); tracker (20). Release by tag (40): blocked.
+- [x] #35, #36, #37 squash-merged after CI passed; none had a comment or review thread.
+- [x] README and skill no longer tell apps to use `from: "1.101.2"`, which does not resolve.
+- [ ] 15. CYLSearchViewController tag containing `0f06d696` (latest is 0.1.5, seven commits behind). Asked its session.
+- [ ] 16. Pin CYLCURLNetworking by version (0.3.0 contains `2358b7b`).
+- [ ] 17. After 15 and 16: tag 1.101.3 here and on the mirror, then resolve it with `from:` in an empty package.
+
+[CN] #35、#36、#37 已在 CI 通过后合并；按版本号发布仍被阻塞：CYLSearchViewController 还没有包含 `0f06d696` 的标签。
+
+**TODO (below 100):** 15, 16, 17.

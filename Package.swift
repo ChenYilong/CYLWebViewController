@@ -27,10 +27,10 @@ let package = Package(
         // [CN] TODO：CYLSearch 发布 0.1.6（其 PR 67、68、69 已合并：0f06d696）后改回按版本号。
         .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "0f06d696620c00bd4c2dc302531fe1dfe9a06d25"),
         // [EN] Owner, 2026-12-15 (amends lifecycle rule 6): our own network library, only its `CYLLocalProxy` product
-        //      (HTTPDNS for the WebView; no Cronet binary). TODO: by version once CYLCURLNetworking tags one.
+        //      (HTTPDNS for the WebView; no Cronet binary). By version: 0.3.0.
         // [CN] 所有者 2026-12-15（修订 lifecycle 规则 6）：我们自己的网络库，仅用其 `CYLLocalProxy` 产品（WebView 的 HTTPDNS，
-        //      不含 Cronet 二进制）。TODO：CYLCURLNetworking 发布版本号后改按版本。
-        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", revision: "2358b7bdbdffe733df8b2b5f5b95e96836c324b1"),
+        //      不含 Cronet 二进制）。按版本号：0.3.0。
+        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", .upToNextMinor(from: "0.3.0")),
     ],
     targets: [
         .target(
