@@ -134,4 +134,36 @@ class CYLLocalServerTest {
         val result = runCatching { Socket().use { it.connect(InetSocketAddress(other, s.port), 1000) } }.exceptionOrNull()
         assertTrue("reachable on ${other!!.hostAddress}: $result", result is ConnectException || result is java.net.SocketTimeoutException)
     }
+
+    @Test
+    fun handlersRunAtMostMaxConnectionsAtOnce() {
+        // [EN] Ktor (2026-12-18): the pool bound is kept: 6 slow requests, 2 slots, never more than 2 handlers at once, all answered.
+        // [CN] Ktor（2026-12-18）：保留线程池上限：6 个慢请求、2 个槽位，同时运行的处理器不超过 2 个，且全部得到应答。
+        val s = CYLLocalServer(maxConnections = 2).also { servers += it }
+        val running = java.util.concurrent.atomic.AtomicInteger()
+        val peak = java.util.concurrent.atomic.AtomicInteger()
+        s.route("/slow") {
+            peak.accumulateAndGet(running.incrementAndGet()) { a, b -> maxOf(a, b) }
+            Thread.sleep(150)
+            running.decrementAndGet()
+            CYLLocalResponse("done")
+        }
+        s.start()
+        val answers = (1..6).map { Thread { assertEquals("done", call(s.origin() + "/slow").second) }.apply { start() } }
+        answers.forEach { it.join(10_000) }
+        assertEquals(0, running.get())
+        assertEquals(6, s.requests.size)
+        assertTrue("peak ${peak.get()}", peak.get() in 1..2)
+    }
+
+    @Test
+    fun headHasNoBody() {
+        val s = server()
+        s.route("/") { CYLLocalResponse("body") }
+        s.start()
+        val head = URL(s.origin() + "/").openConnection() as HttpURLConnection
+        head.requestMethod = "HEAD"
+        assertEquals(200, head.responseCode)
+        assertEquals(0, head.inputStream.use { it.readBytes().size })
+    }
 }

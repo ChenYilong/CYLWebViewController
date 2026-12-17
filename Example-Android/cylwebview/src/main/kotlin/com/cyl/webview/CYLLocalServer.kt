@@ -1,16 +1,32 @@
 package com.cyl.webview
 
-import java.io.ByteArrayOutputStream
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.applicationEnvironment
+import io.ktor.server.engine.connector
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.request.contentLength
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.receive
+import io.ktor.server.request.uri
+import io.ktor.server.response.header
+import io.ktor.server.response.respondBytes
 import java.io.InputStream
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
 import java.net.URLDecoder
 import java.security.SecureRandom
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import kotlin.concurrent.thread
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /**
  * [EN] One request of [CYLLocalServer]. Header names are lower case; [host] is the Host header (so a handler can tell `127.0.0.1` from `localhost`).
@@ -52,30 +68,35 @@ fun interface CYLLocalAssets {
 
 /**
  * [EN] A small HTTP/1.1 server on the loopback address, for test pages and scenarios and for pages that need a `http://localhost` origin
- *      (docs/Local-Server.md). Dependency free, on JDK sockets. It binds `127.0.0.1` only, with a port the system assigns ([start] returns it),
- *      answers one request per connection (`Connection: close`) on a thread of a pool of at most [maxConnections], and routes by path prefix
- *      (the longest prefix wins; no route is a 404). With a [token], a request must carry it as the `token` query parameter or the
- *      `x-cyl-token` header, else it gets a 403. The server dies with the process: start it again after a restart. An app that loads it
- *      needs a Network Security Config allowing cleartext to `127.0.0.1` / `localhost`; the library cannot set it for the app.
- * [CN] 回环地址上的小型 HTTP/1.1 服务，用于测试页面与场景，以及需要 `http://localhost` 来源的页面（docs/Local-Server.md）。无依赖，基于 JDK socket。
- *      只绑定 `127.0.0.1`，端口由系统分配（[start] 返回），每个连接只处理一个请求（`Connection: close`），线程池最多 [maxConnections] 个线程，
+ *      (docs/Local-Server.md). Since 2026-12-18 it runs on the Ktor server with the CIO engine (pure Kotlin, no Netty), by the owner's decision; the
+ *      public shape did not change and no Ktor type appears in it. It binds `127.0.0.1` only, with a port the system assigns ([start] returns it),
+ *      answers one request per connection (`Connection: close`), runs the route handlers on a pool of at most [maxConnections] threads (more
+ *      requests wait), and routes by path prefix (the longest prefix wins; no route is a 404). With a [token], a request must carry it as the
+ *      `token` query parameter or the `x-cyl-token` header, else it gets a 403. The server dies with the process: start it again after a
+ *      restart. An app that loads it needs a Network Security Config allowing cleartext to `127.0.0.1` / `localhost`; the library cannot set it for the app.
+ *      Ktor, kotlinx-coroutines and slf4j are `implementation` dependencies of the core, so they reach the app's APK.
+ * [CN] 回环地址上的小型 HTTP/1.1 服务，用于测试页面与场景，以及需要 `http://localhost` 来源的页面（docs/Local-Server.md）。自 2026-12-18 起按负责人的决定
+ *      运行在 Ktor server 的 CIO 引擎上（纯 Kotlin，不用 Netty）；公开形态没有变化，公开 API 中没有 Ktor 类型。只绑定 `127.0.0.1`，端口由系统分配
+ *      （[start] 返回），每个连接只处理一个请求（`Connection: close`），路由处理器在最多 [maxConnections] 个线程的线程池上运行（更多请求排队），
  *      按路径前缀路由（最长前缀优先；无匹配返回 404）。设置了 [token] 时，请求必须以 `token` 查询参数或 `x-cyl-token` 头带上它，否则返回 403。
  *      服务随进程消失：重启后需再次启动。加载它的 App 需要 Network Security Config 允许对 `127.0.0.1` / `localhost` 的明文流量，库无法替 App 设置。
+ *      Ktor、kotlinx-coroutines 与 slf4j 是核心的 `implementation` 依赖，会进入 App 的 APK。
  */
 class CYLLocalServer(private val token: String? = null, private val maxConnections: Int = 16) {
     private class Route(val prefix: String, val handler: (CYLLocalRequest) -> CYLLocalResponse)
 
     private val routes = CopyOnWriteArrayList<Route>()
-    @Volatile private var socket: ServerSocket? = null
+    private var engine: EmbeddedServer<*, *>? = null
     private var pool: ExecutorService? = null
+    @Volatile private var boundPort = 0
 
     /** [EN] Every request received since [start], for tests and for the example's pages. [CN] 自 [start] 起收到的所有请求，供测试与示例页面使用。 */
     val requests = CopyOnWriteArrayList<CYLLocalRequest>()
 
-    val isRunning: Boolean get() = socket?.isClosed == false
+    val isRunning: Boolean get() = boundPort != 0
 
     /** [EN] The port, 0 while stopped. [CN] 端口；停止时为 0。 */
-    val port: Int get() = if (isRunning) socket!!.localPort else 0
+    val port: Int get() = boundPort
 
     /** [EN] "http://<host>:<port>"; `127.0.0.1` and `localhost` are two origins of one server. [CN] "http://<host>:<port>"；`127.0.0.1` 与 `localhost` 是同一服务的两个来源。 */
     fun origin(host: String = "127.0.0.1") = "http://$host:$port"
@@ -102,35 +123,54 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         }
     }
 
-    /** [EN] Starts listening on 127.0.0.1 and returns the port; a running server just returns its port. [CN] 开始监听 127.0.0.1 并返回端口；已运行则直接返回端口。 */
+    /**
+     * [EN] Starts listening on 127.0.0.1 and returns the port; a running server just returns its port. Ktor reports the real port only through a
+     *      suspend call, so this blocks the calling thread until the port is bound (a few milliseconds; at most 10 s, then it throws). That is safe on
+     *      the main thread: the server runs on its own threads and never waits for the caller's.
+     * [CN] 开始监听 127.0.0.1 并返回端口；已运行则直接返回端口。Ktor 只能通过 suspend 调用得到真实端口，所以这里会阻塞调用线程直到端口绑定
+     *      （几毫秒；最长 10 秒，超时抛出异常）。在主线程调用是安全的：服务运行在自己的线程上，不会等待调用者的线程。
+     */
     @Synchronized
     fun start(): Int {
         if (isRunning) return port
-        val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         val executor = Executors.newFixedThreadPool(maxConnections) { runnable -> Thread(runnable, "CYLLocalServer").apply { isDaemon = true } }
-        socket = server
-        pool = executor
-        thread(isDaemon = true, name = "CYLLocalServer-accept") {
-            while (!server.isClosed) {
-                val client = runCatching { server.accept() }.getOrNull() ?: break
-                runCatching { executor.execute { runCatching { client.use { serve(it) } } } }.onFailure { runCatching { client.close() } }
-            }
+        val dispatcher = executor.asCoroutineDispatcher()
+        val server = embeddedServer(CIO, applicationEnvironment { }, configure = {
+            connector { host = "127.0.0.1"; port = 0 }
+            connectionIdleTimeoutSeconds = 15
+        }) {
+            intercept(ApplicationCallPipeline.Call) { withContext(dispatcher) { serve(call) } }
         }
-        return server.localPort
+        try {
+            server.start(wait = false)
+            boundPort = runBlocking { withTimeout(START_TIMEOUT_MS) { server.engine.resolvedConnectors().first().port } }
+        } catch (error: Throwable) {
+            runCatching { server.stop(0, STOP_TIMEOUT_MS) }
+            executor.shutdownNow()
+            throw error
+        }
+        engine = server
+        pool = executor
+        return boundPort
     }
 
     /** [EN] Stops listening and frees the port; requests in flight may fail. [CN] 停止监听并释放端口；进行中的请求可能失败。 */
     @Synchronized
     fun stop() {
-        runCatching { socket?.close() }
+        boundPort = 0
+        runCatching { engine?.stop(0, STOP_TIMEOUT_MS) }
         pool?.shutdownNow()
-        socket = null
+        engine = null
         pool = null
     }
 
-    private fun serve(client: Socket) {
-        client.soTimeout = 15_000
-        val request = read(client.getInputStream()) ?: return
+    private suspend fun serve(call: ApplicationCall) {
+        val uri = call.request.uri
+        val length = call.request.contentLength() ?: 0L
+        if (length > MAX_BODY) return call.respondBytes("body too large".toByteArray(), ContentType.Text.Plain, HttpStatusCode.PayloadTooLarge)
+        val headers = HashMap<String, String>()
+        call.request.headers.entries().forEach { headers[it.key.lowercase()] = it.value.joinToString(", ") }
+        val request = CYLLocalRequest(call.request.httpMethod.value, uri.substringBefore("?"), uri.substringAfter("?", ""), headers, call.receive<ByteArray>())
         requests.add(request)
         val response = when {
             token != null && request.param("token") != token && request.headers["x-cyl-token"] != token ->
@@ -141,46 +181,17 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
                 else runCatching { route.handler(request) }.getOrElse { CYLLocalResponse("handler failed: $it", 500, "text/plain; charset=utf-8") }
             }
         }
-        val head = StringBuilder("HTTP/1.1 ${response.status} ${reason(response.status)}\r\n")
-        head.append("Content-Type: ${response.contentType}\r\nContent-Length: ${response.body.size}\r\nConnection: close\r\n")
-        if (response.headers.none { it.first.equals("Cache-Control", ignoreCase = true) }) head.append("Cache-Control: no-store\r\n")
-        response.headers.forEach { head.append("${it.first}: ${it.second}\r\n") }
-        head.append("\r\n")
-        client.getOutputStream().apply {
-            write(head.toString().toByteArray(Charsets.ISO_8859_1))
-            if (request.method != "HEAD") write(response.body)
-            flush()
-        }
-    }
-
-    private fun read(input: InputStream): CYLLocalRequest? {
-        val head = ByteArrayOutputStream()
-        var tail = 0
-        while (tail != 0x0d0a0d0a) {
-            val byte = input.read()
-            if (byte < 0 || head.size() > 65_536) return null
-            head.write(byte)
-            tail = (tail shl 8) or byte
-        }
-        val lines = head.toString("ISO-8859-1").trim().split("\r\n")
-        val parts = lines[0].split(" ")
-        if (parts.size < 2) return null
-        val headers = lines.drop(1).filter { ':' in it }.associate { it.substringBefore(":").lowercase() to it.substringAfter(":").trim() }
-        val length = headers["content-length"]?.toIntOrNull() ?: 0
-        if (length < 0 || length > MAX_BODY) return null
-        val body = ByteArray(length)
-        var done = 0
-        while (done < length) {
-            val count = input.read(body, done, length - done)
-            if (count < 0) return null
-            done += count
-        }
-        val target = parts[1]
-        return CYLLocalRequest(parts[0], target.substringBefore("?"), target.substringAfter("?", ""), headers, body)
+        call.response.header(HttpHeaders.Connection, "close")
+        if (response.headers.none { it.first.equals("Cache-Control", ignoreCase = true) }) call.response.header(HttpHeaders.CacheControl, "no-store")
+        // [EN] Ktor sets these itself and refuses them as plain headers. [CN] 这些头由 Ktor 自己设置，不接受作为普通头。
+        response.headers.filterNot { it.first.equals("Content-Type", true) || it.first.equals("Content-Length", true) }.forEach { call.response.header(it.first, it.second) }
+        call.respondBytes(response.body, runCatching { ContentType.parse(response.contentType) }.getOrDefault(ContentType.Application.OctetStream), HttpStatusCode(response.status, reason(response.status)))
     }
 
     companion object {
         private const val MAX_BODY = 8 * 1024 * 1024
+        private const val START_TIMEOUT_MS = 10_000L
+        private const val STOP_TIMEOUT_MS = 1_000L
 
         /** [EN] A random token (hex) for the constructor's `token`. [CN] 供构造参数 `token` 使用的随机令牌（十六进制）。 */
         fun randomToken(): String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
