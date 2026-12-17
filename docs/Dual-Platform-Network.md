@@ -20,20 +20,19 @@
 | Mode / 用法 | Code / 代码 | Needs / 要求 |
 |:---|:---|:---|
 | LocalProxy only / 仅 LocalProxy | `CYLWebHostMapping.setHostMappings(["example.com": "203.0.113.7"])` before the first load / 首次加载前 | iOS 17 |
-| Ajax hook only / 仅 Ajax hook | `let bridge = CYLJSBridgeEngine.bridge(for: webView)`, then `bridge.config.enableAjaxHook = true` | The app sends the hooked XHR requests natively; to send them to an IP, set `CYLJSBridgeConfig.ajaxTransport` or `ajaxDelegateManager` / 由 App 原生发送被 hook 的请求 |
+| Ajax hook only / 仅 Ajax hook | `CYLJSBridgeEngine.injectAjaxHook(into: webView)` | The app sends the hooked XHR requests natively; to send them to an IP, set `CYLJSBridgeConfig.ajaxTransport` or `ajaxDelegateManager` / 由 App 原生发送被 hook 的请求 |
 | Both / 同时使用 | both of the above / 两者都写 | |
 
 Pick the mode from the call's result / 按调用结果决定用法:
 
 ```swift
-let bridge = CYLJSBridgeEngine.bridge(for: webView)
 CYLWebHostMapping.setHostMappings(mappings) { active in
-    if !active { bridge.config.enableAjaxHook = true }   // the proxy did not start / 代理未启动时退回 Ajax hook
+    if !active { CYLJSBridgeEngine.injectAjaxHook(into: webView) }   // the proxy did not start / 代理未启动时退回 Ajax hook
 }
 ```
 
-[EN] The script injection API already exists: `bridge(for:)` adds the bridge and Ajax hook script (`CYLJSBridgeAJAXHook.js`) at document start, in all frames; the hook stays off until `enableAjaxHook`. Limit it by page with `ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules`. `setHostMappings` covers the default data store; for another store call `CYLWebHostMapping.apply(to:)`.
-[CN] 脚本注入接口已存在：`bridge(for:)` 在文档开始时向所有 frame 注入桥接与 Ajax hook 脚本，开启 `enableAjaxHook` 后 hook 才生效；可用页面规则限制范围。其他数据存储需调用 `CYLWebHostMapping.apply(to:)`。
+[EN] `injectAjaxHook(into:)` is `bridge(for:)` plus `enableAjaxHook = true`. `bridge(for:)` adds the bridge and Ajax hook script (`CYLJSBridgeAJAXHook.js`) at document start, in all frames; the hook stays off until `enableAjaxHook`. Limit it by page with `ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules`. `setHostMappings` covers the default data store; for another store call `CYLWebHostMapping.apply(to:)`.
+[CN] `injectAjaxHook(into:)` 等于 `bridge(for:)` 加 `enableAjaxHook = true`。`bridge(for:)` 在文档开始时向所有 frame 注入桥接与 Ajax hook 脚本，开启 `enableAjaxHook` 后 hook 才生效；可用页面规则限制范围。其他数据存储需调用 `CYLWebHostMapping.apply(to:)`。
 
 ## Open / 待办
 

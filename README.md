@@ -370,6 +370,9 @@ let webView = CYLWebViewPreloader.shared.takePrerenderedWebView(for: pageURL, ho
 
 ## Ajax Hook 方案
 
+[CN] 一次调用启用（首次加载前）：`CYLJSBridgeEngine.injectAjaxHook(into: webView)`，页面规则仍生效。  
+[EN] One call turns it on (before the first load): `CYLJSBridgeEngine.injectAjaxHook(into: webView)`; the page rules still apply.
+
 [CN] iOS 只有下面这一种 hook（NSURLProtocol 方案已移除，见上文）；Android、React Native、Flutter、HarmonyOS 的桥接脚本不受影响。  
 [EN] iOS has the one hook below (the NSURLProtocol road is removed, see above); the bridge script of Android, React Native, Flutter and HarmonyOS is not affected.
 

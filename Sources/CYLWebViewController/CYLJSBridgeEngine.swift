@@ -123,6 +123,21 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
     }
 
     /**
+     [EN] The Ajax hook in one call: bridges the web view (the hook script is added at document start, in all frames)
+     [EN] and turns the hook on. Call it on the main thread before the first load. The page rules
+     [EN] (`CYLJSBridgeConfig.ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules`, default: every page) still apply.
+     [CN] 一次调用启用 Ajax hook：桥接 webView（hook 脚本在文档开始时注入所有 frame）并开启 hook。
+     [CN] 在首次加载前于主线程调用。页面规则（默认所有页面）仍然生效。
+     */
+    @objc(injectAjaxHookIntoWebView:)
+    @discardableResult
+    public class func injectAjaxHook(into webView: WKWebView) -> CYLJSBridgeEngine {
+        let engine = bridge(for: webView)
+        engine.config.enableAjaxHook = true
+        return engine
+    }
+
+    /**
      [EN] Dispatches an event to H5.
      [CN] 分发一个事件到 H5
 

@@ -34,6 +34,18 @@ final class CYLWebViewControllerAjaxHookSwitchTests: XCTestCase {
         super.tearDown()
     }
 
+    /// [EN] `injectAjaxHook(into:)` bridges once and turns the hook on. [CN] `injectAjaxHook(into:)` 只桥接一次并开启 hook。
+    func testInjectAjaxHookBridgesOnceAndTurnsTheHookOn() {
+        let webView = makeWebView()
+        let engine = CYLJSBridgeEngine.injectAjaxHook(into: webView)
+        engines.append(engine)
+        XCTAssertTrue(engine.config.enableAjaxHook)
+        XCTAssertTrue(engine.config.isAjaxHookActive)
+        let scripts = webView.configuration.userContentController.userScripts.count
+        XCTAssertTrue(CYLJSBridgeEngine.injectAjaxHook(into: webView) === engine)
+        XCTAssertEqual(webView.configuration.userContentController.userScripts.count, scripts)
+    }
+
     private func deleteTestCookies() {
         let storage = HTTPCookieStorage.shared
         for cookie in storage.cookies ?? [] where cookie.domain == "127.0.0.1" && cookie.name.hasPrefix("cyl") {
