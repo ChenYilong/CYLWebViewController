@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Docs: Android has no official HTTP server (only sockets, `WebViewAssetLoader`, `ProxyController`, `NsdManager`); table in [docs/Local-Server.md](docs/Local-Server.md).
+- **[CN]** 文档：Android 没有官方 HTTP 服务端（只有 socket、`WebViewAssetLoader`、`ProxyController`、`NsdManager`），对照表见 [docs/Local-Server.md](docs/Local-Server.md)。
 - **[EN]** Docs: iOS as a web server with Network.framework (`NWListener`): answer, comparison with BSD sockets and GCDWebServer, rules and a hand-off for the Mac session, in [docs/Local-Server.md](docs/Local-Server.md). The Swift sketch is not compiled.
 - **[CN]** 文档：iOS 用 Network.framework（`NWListener`）当 Web 服务器：结论、与 BSD socket 和 GCDWebServer 的对比、规则与给 Mac 会话的转交提示，见 [docs/Local-Server.md](docs/Local-Server.md)。Swift 示意代码未编译。
 - **[EN]** Android core: `CYLLocalServer`, a small dependency-free HTTP server on JDK sockets (127.0.0.1 only, system port, routes by path prefix, optional token, `assetRoute` serving Android assets with MIME by extension incl. `.wasm`, `origin("127.0.0.1")` / `origin("localhost")` as two origins), for test pages and `http://localhost` needs; not NanoHTTPD / AndroidAsync (stale). Example: `CYLExampleLocalServer` with `/echo`, an SSO redirect chain over two origins, `/status`, `/slow`, `/cookie`, `/dns`; pages in `Example-Shared/web/local`; a Test panel group "Local server" from the new key `localServerScenarios` (8 scenarios, all run on the emulator); the example's Network Security Config moved from debug to main (adds `api.cyl.test`). Fixed in the panel: the Ajax hook switch showed a false "no web view" error. Docs: [docs/Local-Server.md](docs/Local-Server.md) (task 33). iOS, Flutter / React Native wrappers and HarmonyOS are TODO; Mini Program is impossible.

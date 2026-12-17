@@ -143,6 +143,24 @@ final class CYLLocalServer {
 **[EN]** Hand-off for the Mac session (copy as is): "Implement `CYLLocalServer` for the demo on `NWListener` as in docs/Local-Server.md (iOS section); same routes as `localServerScenarios`; make the demo's Test panel list the Local server group; compile and run on a simulator; record evidence in docs/Examples.md. Not GCDWebServer."
 **[CN]** 给 Mac 会话的转交提示：“按 docs/Local-Server.md（iOS 一节）用 `NWListener` 为演示应用实现 `CYLLocalServer`；路由与 `localServerScenarios` 一致；演示应用的测试面板列出 Local server 分组；在模拟器上编译并运行；证据写入 docs/Examples.md。不用 GCDWebServer。”
 
+## Android: is there an official counterpart? / Android 有官方对应物吗？
+
+**[EN]** **No official HTTP server.** Android's SDK has the socket layer (the counterpart of `NWListener`), but no HTTP server on top of it, and `com.sun.net.httpserver` of the JDK is not part of Android. What the platform does give you:
+
+| Need | Official piece | Use here |
+|:---|:---|:---|
+| Accept TCP connections | `java.net.ServerSocket`, `java.nio.channels.ServerSocketChannel` (the closest thing to `NWListener`) | what `CYLLocalServer` uses |
+| Unix domain socket, same device only | `android.net.LocalServerSocket` | not for a WebView: it cannot open a URL to such a socket |
+| Announce the server on the LAN (like Bonjour) | `android.net.nsd.NsdManager` | not needed for loopback |
+| Serve app files to a WebView without a port | `androidx.webkit.WebViewAssetLoader` (`https://appassets.androidplatform.net/...`) | the first choice for offline pages; the server is only for what needs a real port, a second host name or redirects |
+| Send a WebView through a proxy | `androidx.webkit.ProxyController` | what `CYLLocalProxy` uses for HTTPDNS |
+| Plain http to 127.0.0.1 | Network Security Config (`cleartextTrafficPermitted`, since API 28 cleartext is off by default) | the example's `network_security_config.xml` |
+| Serve while the app is in the background | a foreground service (background execution limits since Android 8) | not done: the example serves only while it is on screen |
+
+An HTTP parser is therefore your code on both platforms. Libraries exist (NanoHTTPD, AndroidAsync, Ktor server) but they are third party and the first two are stale; see the table above. Not verified here: a foreground-service run, a real phone, Doze.
+**[CN]** **没有官方的 HTTP 服务端。** Android SDK 有 socket 层（对应 `NWListener`），但没有建立在其上的 HTTP 服务，JDK 的 `com.sun.net.httpserver` 也不在 Android 里。平台提供的相关部件见上表：`ServerSocket` / `ServerSocketChannel`（最接近 `NWListener`，`CYLLocalServer` 用的就是它）、`LocalServerSocket`（Unix 域套接字，WebView 无法用 URL 访问）、`NsdManager`（局域网发现，类似 Bonjour，回环用不到）、`WebViewAssetLoader`（不占端口地提供应用文件，离线页面首选）、`ProxyController`（HTTPDNS 用）、Network Security Config（API 28 起默认禁止明文）、前台服务（后台运行限制，示例只在前台提供服务，未做）。
+因此两个平台上的 HTTP 解析都要自己写。第三方库（NanoHTTPD、AndroidAsync、Ktor server）可用，但前两个已停更。未验证：前台服务运行、真机、Doze。
+
 ## Per platform / 各平台状态
 
 | Platform | State |
