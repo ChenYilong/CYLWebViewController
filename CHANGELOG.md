@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** HarmonyOS example: Test panel (task 31). A top-right Test button on the Browser tab opens the 13 switches of `cyl_webview_scenarios.json` as tags (all disabled with their `notReady` reason: the file names no HarmonyOS API) and the scenarios, which load their URL and show PASS / FAIL per probe (`runJavaScript`, `WebCookieManager`). Compiled (ArkTS), not run on a device.
+- **[CN]** 鸿蒙示例：测试面板（任务 31）。浏览器标签页右上角的 Test 按钮打开面板：`cyl_webview_scenarios.json` 的 13 个开关以标签显示（全部不可用并给出 `notReady` 原因：文件未给出鸿蒙 API），以及场景（加载其 URL，逐项显示 PASS / FAIL，使用 `runJavaScript`、`WebCookieManager`）。ArkTS 已编译，未在设备上运行。
 - **[EN]** Example redesign (task 31, score 72): shared data `Example-Shared/catalog/cyl_webview_scenarios.json` (13 feature switches, GitHub login and redirect scenarios, a TODO switch for remote bridge script delivery) validated by `scripts/shared-scenarios.test.js` in CI; design in [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md). The Test panel UI of every platform is TODO, not written or run.
 - **[CN]** 示例重新设计（任务 31，72 分）：共享数据 `Example-Shared/catalog/cyl_webview_scenarios.json`（13 个功能开关、GitHub 登录与重定向场景、远程下发 bridge 脚本的待办开关），由 CI 中的 `scripts/shared-scenarios.test.js` 校验；设计见 [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md)。各平台测试面板界面为待办，未编写也未运行。
 - **[EN]** Docs: `issues/enhancement` TODO markers re-checked against the code (task 30): no TODO can be removed (HarmonyOS steps, unwatched videos, the sso login system); 16 "done" rows that cited code removed in #25 now say what replaced them; `docs/Enhancements.md` has a "Fourth pass" table.

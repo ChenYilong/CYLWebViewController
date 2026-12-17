@@ -106,3 +106,9 @@ Hand-off prompt (copy as is) / 转交提示：
 Example-Shared/catalog/cyl_webview_scenarios.json, a top-right Test button, one CVCM tag per switch, CYLSearch for
 inputs, run a scenario with its runWith switches and show each probe. Public API only; compile check only; record
 evidence in docs/Examples.md."
+
+## Platform status / 平台状态
+
+| Platform | State | Evidence |
+|:---|:---|:---|
+| HarmonyOS | partial (2026-12-18) | Test button, 13 disabled switches with `notReady`, scenarios with page and cookie probes: `hvigorw assembleHap` `CompileArkTS` finished without error; packaging failed (`spawn java ENOENT`); not run on the emulator. [EN] No switch is live: the data file has no HarmonyOS `api`. [CN] 没有可用开关：数据文件没有鸿蒙 `api`。 See [Examples.md](Examples.md), "HarmonyOS: Test panel". |
