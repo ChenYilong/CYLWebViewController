@@ -877,3 +877,11 @@ to the merge commit after pull request 849 merges.
   CYLTableViewPlaceHolder's move changed Android code (one line each in two library files, and its example).
   待办：在上述固定提交上运行模拟器、hvigor 与开发者工具。
 
+## Task: the open list after the merges (2026-12-17, fifth round)
+
+- Status: TODO (in progress). Branch `feat/cross-platform-followups`, from `master` at `0a210aa`.
+- Prompt (verbatim, owner, 2026-12-17): "I have decided that now, yes, okay, I will, it is, execute, and authorize the decision. Continue  continue TODO (missing points): advisor"
+  **[CN]** 所有者 2026-12-17 原话见上（英文）：授权上一轮列出的决定，并继续处理未完成的 TODO（缺失的得分点），先咨询 advisor。
+- Reading (this session's, after the advisor's review): the "yes" answers the yes/no questions of the round 4 report: the git-ignored AppID file for WeChat DevTools, the CYLTabBarController fixes in a pull request there, and dark web pages in the core. It picks no option for the questions that were not yes/no (the default origin rule `*`, the height of an empty tag list) and does not publish to Maven (irreversible, needs an account): those stay with the owner. Since round 4, pull request 7 and the four library pull requests (CollectionViewClassifyMenu 78, CYLTableViewPlaceHolder 82, CYLDeallocBlockExecutor 80, CYLTabBarController 849) were merged and pinned by merge commit, and the React Native plus button workaround was removed, so those points are closed.
+- Rubric (100 is all of it, 60 passes): 15 Mini Program rendered in WeChat DevTools, or the exact refusal with the AppID file in place; 15 dark web pages in the core on Android, HarmonyOS, Flutter and React Native, seen on emulators; 20 CYLTabBarController: the Mini Program image name without an extension and the tab bar in dark mode, fixed there and pinned here; 20 CYLSearchViewController: the HarmonyOS back button reset and stop glyph, the history title name in the Flutter and React Native wrappers, fixed there and pinned here, the example's call removed; 15 the other platforms run `Example-Shared/catalog/cyl_webview_checks.json` (item 5 of [Merge-Followups.md](Merge-Followups.md)); 10 the TODO lines of this document reconciled with what is merged; 5 docs, work state, hand-off.
+- Not in this task: item 6 of Merge-Followups.md (CYLCURLNetworking on the other platforms) belongs to the session `Wins/cylweb`; items 1 to 4, 7 and 8 need the Mac or the owner.
