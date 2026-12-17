@@ -42,11 +42,22 @@ server.port; server.origin(); await CYLLocalServer.stop();
 
 ## Work items, in order / 工作项（按顺序）
 
-1. Native components merged: Android (Ktor) and iOS (`NWListener`), with their own tests. **Blocking.**
+**[EN]** HarmonyOS joins as a third native component, after the spike (step 0) because the design depends on what the emulator does. Steps 1 to 5 are unchanged; the HarmonyOS steps are marked H.
+**[CN]** 鸿蒙作为第三个原生组件加入，排在探针（第 0 步）之后，因为设计取决于模拟器的实际表现。第 1 到 5 步不变，鸿蒙步骤以 H 标出。
+
+0. **H0 Spike** (half a day, DevEco emulator, nothing committed except notes): the four checks in the HarmonyOS section, plus the API levels of `TCPSocketServer`, `WebSchemeHandler`, `onInterceptRequest`. Output: a short result table in `docs/Local-Server.md`. **Go / no-go for H1 to H4.** If (c) fails, H3 is dropped and HarmonyOS keeps "no HTTPDNS" with the reason.
+1. Native components merged: Android (Ktor) and iOS (`NWListener`), with their own tests. **Blocking for the wrappers, not for H.**
 2. Android wrappers (can start when 1 is merged for Android): Flutter `MethodChannel` `cyl_local_server` with `start`/`stop`/`isRunning`; RN `CYLLocalServerModule` (promise based, like `CYLWebViewHttpDnsModule`); add the Ktor dependency and the repository to both wrapper builds; Dart / JS unit tests with a fake channel / mock module.
 3. Wire the two Test panels: `localServerScenarios` cards become runnable on Android.
 4. iOS wrappers: first the iOS plugin / native module skeleton (decision 4 of `docs/CrossPlatform.md` has to change), then the same two calls forwarding to the iOS component. Compile and run on a Mac.
 5. Docs and evidence per platform in `docs/Local-Server.md`; a run on a device for each wrapper.
+6. **H1 HarmonyOS request parser and router** (pure `.ts`, no ArkTS APIs, node tests): request line, headers, `Content-Length` body, longest-prefix routes, repeated `Set-Cookie`, token, `..` rejected, size limits, same routes as the Android example. This part can start before H0 because it does not touch the platform. Written and tested on this machine.
+7. **H2 HarmonyOS `CYLLocalServer`** (ArkTS on `TCPSocketServer`, loopback only, port 0, `start` / `stop` / `port` / `origin`, re-`listen` after a shutdown), using the H1 parser; `CYLExampleLocalServer` with the example routes; Test panel group "Local server" for the cards that today read "Not available here". Compile check with `hvigorw assembleHap` (set `JAVA_HOME` to the JDK 17, see PR 55); run on the emulator.
+8. **H3 HarmonyOS CONNECT proxy and HTTPDNS** (only if H0 (c) passes): `CYLLocalProxy`-like relay from `TCPSocketServer` and `TCPSocket`, failover over an ordered IP list, `ProxyController.applyProxyOverride` plus waiting for its callback; unit tests of the relay logic with a fake socket; emulator run of the DNS cases. Makes `hostMapping` live in the panel, so Compare ON vs OFF can run there for the first time.
+9. **H4 Docs and evidence:** the HarmonyOS row of `docs/Local-Server.md` and `docs/HTTPDNS-Android.md` from "TODO" to what really ran, with the emulator results; the HarmonyOS wrapper question does not exist (the example is the library).
+
+**[EN]** Order of dependencies: H0 first; H1 any time; H2 after H0 and H1; H3 after H2 and a passing H0 (c); H4 last. HarmonyOS does not wait for the Flutter or React Native wrappers.
+**[CN]** 依赖顺序：先 H0；H1 随时可做；H2 在 H0、H1 之后；H3 在 H2 且 H0（c）通过之后；H4 最后。鸿蒙不需要等 Flutter 或 React Native 的封装。
 
 ## HarmonyOS (added 2026-12-18) / 鸿蒙（2026-12-18 新增）
 
