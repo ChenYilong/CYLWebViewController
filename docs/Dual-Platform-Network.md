@@ -5,7 +5,7 @@
 
 ## Task / 任务
 
-- **Prompt (verbatim) / 原文:** "阅读文档，开始新的双端方案整合，新建pr。" (the document is the owner's local note `nativevsweb.md`, not committed)
+- **Prompt (verbatim) / 原文:** "阅读文档，开始新的双端方案整合，新建pr。" (the document is the owner's note [nativevsweb.md](nativevsweb.md))
 - **[EN]** Read the note, start integrating the two-sided solution, open a pull request.
 - **Rubric:** 100 = both engines work behind traits, the three web modes are documented and verified on a device or simulator. 60 = the libcurl engine builds, the web modes are documented from code.
 - **Status / 状态:** TODO (60).
