@@ -9,6 +9,7 @@
 | [Issues.md](Issues.md) | Upstream issues and pull requests: status, fix, test | 上游 issue 与 PR：状态、修复、测试 |
 | [FAQ.md](FAQ.md) | Answers to upstream questions | 上游问题解答 |
 | [Enhancements.md](Enhancements.md) | Items from the owner's WKWebView notes: status and what was done | 负责人 WKWebView 笔记中的条目：状态与处理 |
+| [Dual-Platform-Network.md](Dual-Platform-Network.md) | Native and web IP direct connection: engines, the three web modes, status | 原生与网页双端 IP 直连：网络引擎、网页端三种用法、状态 |
 | [Lifecycle.md](Lifecycle.md) | Page load lifecycle: visuals from cylplaceholder through CYLSearch, lifecycles through CYLDealloc, status | 网页加载生命周期：经 CYLSearch 使用 cylplaceholder 的视觉展示、经 CYLDealloc 管理生命周期、状态 |
 | [AjaxHook.md](AjaxHook.md) | The Ajax hook engine: cyl-ajax-hook (ajax-hook 3.1.0) merged, case table, what it means per platform | Ajax hook 引擎：合并 cyl-ajax-hook（ajax-hook 3.1.0）、场景表、对各平台的影响 |
 | [AjaxHook-Proxy-Research.md](AjaxHook-Proxy-Research.md) | Research: the ES6 Proxy Ajax hook ajax-proxy compared with our engine; verdict: not integrated, one idea to try in the engine | 调研：基于 ES6 Proxy 的 ajax-proxy 与本项目引擎对比；结论：不集成，有一个思路可在引擎内试验 |

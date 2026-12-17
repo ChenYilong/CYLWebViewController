@@ -1,0 +1,34 @@
+# Native and web IP direct connection / 原生与网页双端 IP 直连
+
+[EN] Plan and status of one network solution for both sides of an app: native requests and WKWebView pages.
+[CN] App 两端（原生请求与 WKWebView 页面）统一网络方案的计划与状态。
+
+## Task / 任务
+
+- **Prompt (verbatim) / 原文:** "阅读文档，开始新的双端方案整合，新建pr。" (the document is the owner's local note `nativevsweb.md`, not committed)
+- **[EN]** Read the note, start integrating the two-sided solution, open a pull request.
+- **Rubric:** 100 = both engines work behind traits, the three web modes are documented and verified on a device or simulator. 60 = the libcurl engine builds, the web modes are documented from code.
+- **Status / 状态:** TODO (60).
+
+## Native side / 原生端
+
+[EN] In CYLCURLNetworking ([pull request 19](https://github.com/ChenYilong/CYLCURLNetworking/pull/19), draft): `CYLNetworkEngine`, libcurl by default, `traits: ["Cronet"]` for Cronet.
+[CN] 在 CYLCURLNetworking（草稿 PR 19）：`CYLNetworkEngine`，默认 libcurl，`traits: ["Cronet"]` 切换为 Cronet。
+
+## Web side: choose one mode / 网页端：三种用法
+
+| Mode / 用法 | Code / 代码 | Needs / 要求 |
+|:---|:---|:---|
+| LocalProxy only / 仅 LocalProxy | `CYLWebHostMapping.setHostMappings(["example.com": "203.0.113.7"])` before the first load / 首次加载前 | iOS 17 |
+| Ajax hook only / 仅 Ajax hook | `let bridge = CYLJSBridgeEngine.bridge(for: webView)`, then `bridge.config.enableAjaxHook = true` | The app sends the hooked XHR requests natively; to send them to an IP, set `CYLJSBridgeConfig.ajaxTransport` or `ajaxDelegateManager` / 由 App 原生发送被 hook 的请求 |
+| Both / 同时使用 | both of the above / 两者都写 | |
+
+[EN] The script injection API already exists: `bridge(for:)` adds the bridge and Ajax hook script (`CYLJSBridgeAJAXHook.js`) at document start, in all frames; the hook stays off until `enableAjaxHook`. Limit it by page with `ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules`. `setHostMappings` covers the default data store; for another store call `CYLWebHostMapping.apply(to:)`.
+[CN] 脚本注入接口已存在：`bridge(for:)` 在文档开始时向所有 frame 注入桥接与 Ajax hook 脚本，开启 `enableAjaxHook` 后 hook 才生效；可用页面规则限制范围。其他数据存储需调用 `CYLWebHostMapping.apply(to:)`。
+
+## Open / 待办
+
+- [ ] Run the three modes on a simulator or device (nothing was run for this document). / 三种用法均未实机验证。
+- [ ] Route the hooked requests through `CYLNetworkEngine` (libcurl), after CYLCURLNetworking PR 19 merges and the revision in `Package.swift` is bumped. / 让被 hook 的请求走 libcurl 引擎。
+- [ ] libcurl HTTPDNS mapping in the unified entry (CYLCURLNetworking). / 统一入口支持 HTTPDNS。
+- [ ] The note says iOS 10+ for CYLCurl; both packages require a newer iOS (WebView library: 17). / 笔记写 iOS 10+，实际两个包要求更高版本。
