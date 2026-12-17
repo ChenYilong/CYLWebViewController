@@ -234,6 +234,7 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
       evaluate: (script) async => _controller.evaluateJavascript(script),
       ajaxHook: _ajaxHook,
       webViewPool: _webViewPool,
+      languageCode: WidgetsBinding.instance.platformDispatcher.locale.languageCode,
     );
     if (!mounted) return;
     await Navigator.of(context).push<void>(cylExampleRoute<void>((routeContext) =>

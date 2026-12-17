@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Flutter example: Test panel v2. Scenario cards with a status chip (Not run / Passed / Failed / Manual / Not ported / Not available here), a detail view (what happens, what you should see, what it proves, the switches, host mapping prefilled), `Compare ON vs OFF` with two columns and a summary, a manual checklist, and a Passed / Failed / Not run strip with `Run all automated`. Pure logic in `example/lib/cyl_example_panel_logic.dart` with tests.
+- **[CN]** Flutter 示例：测试面板 v2。带状态标签（未运行 / 通过 / 失败 / 人工 / 未移植 / 此处不可用）的场景卡片，详情页（发生什么、应看到什么、证明什么、所用开关、预填域名映射），两列并排并给出结论的“开/关对照”，人工清单，以及带“Run all automated”的通过 / 失败 / 未运行汇总条。纯逻辑在 `example/lib/cyl_example_panel_logic.dart`，附测试。
 - **[EN]** Examples: `Example-Shared/web/dns/burst.html` (n requests, c at a time, result in `window.cylBurstResult`) and DNS cases M (burst) and N (speed ranking, not ported), taken from the simulation task of lizhangqu/HttpDNS (no licence, stub tests: behaviour only; its non-verifying hostname check is deliberately not ported). See [docs/Example-DNS-Pollution.md](docs/Example-DNS-Pollution.md).
 - **[CN]** 示例：新增 `Example-Shared/web/dns/burst.html`（n 个请求、每次并发 c 个、结果在 `window.cylBurstResult`）与 DNS 用例 M（并发）、N（测速排序，未移植），来自 lizhangqu/HttpDNS 的模拟任务（无许可证、测试只是桩：只借用行为；其不校验域名的做法有意不移植）。见 [docs/Example-DNS-Pollution.md](docs/Example-DNS-Pollution.md)。
 - **[EN]** Android: `CYLWebViewHttpDns.setHostAddresses` (several ordered IPs per host; the proxy uses the next one when a connection fails), tested on loopback (`CYLWebViewHttpDnsFailoverTest`). Docs: DNS pollution cases H to L taken from the behaviour of CNSRE/HTTPDNSLib (no tests and no licence there: nothing copied), see [docs/Example-DNS-Pollution.md](docs/Example-DNS-Pollution.md).

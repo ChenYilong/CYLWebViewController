@@ -154,3 +154,21 @@ Evidence: see `docs/Examples.md`, section "Flutter: Test panel (2026-12-18)".
 （`WebView.evaluateJavascript`）。数据文件现在写明 `hostMapping` 的 Flutter API（PR 36 起即存在）。Browser 页启动时复用池开启（与此前一致）、
 Ajax hook 关闭，因此这两个标签显示的是该状态，而非数据文件的 `default`。
 证据：见 `docs/Examples.md`「Flutter: Test panel (2026-12-18)」。
+
+## Panel v2: Flutter / 面板 v2：Flutter (2026-12-18, branch `feat/panel-v2-flutter`)
+
+**[EN]** State: **partial** (written, `flutter analyze --no-pub` clean, 15 Dart tests passed incl. 5 new logic tests; not built, not run on a device). Built from the five points of the Panel v2 brief, not from the Android Kotlin classes (the branch `feat/android-panel-v2` was not on the remote yet), so wording may differ slightly from Android.
+1. Cards: every entry of `scenarios` and `dnsPollutionCases` (and `localServerScenarios` if present) is a card with title (cn on a `zh` device, else en), one sentence and a chip Not run / Passed / Failed / Manual / Not ported / Not available here. Cards that need the local web server (`{port}` URL, `needs`, no probes) show `needs the local web server, TODO for this platform`.
+2. Detail: What happens, What you should see, What it proves; the switches it uses as the example's on/off tags (live); the host mapping in a `CYLSearchBarView`, prefilled from `mapping` (`<real IP>` left for the user; a run is refused until it is replaced).
+3. `Compare ON vs OFF`: runs as declared, then with the key switch off (`hostMapping` for DNS cases, `ajaxHook` for the others); two columns with a check or cross per probe and a summary like `ON 8/8, OFF 3/8: the switch matters (changed: form, fields)` or `same result: this switch does not matter here`. Disabled with the half that cannot run when the switch is unavailable or the case declares it off. DNS cases have no probes in the data file: one probe `pageOpens` compares the load result with the table `cylDnsPageOpens` (from each case's `expect`).
+4. `manual`: Do / You should see lines with `I saw it` / `I did not`; `notPorted`: text and chip, no buttons.
+5. Summary strip: Passed / Failed / Not run (Manual counts as not run) and `Run all automated` (30 s per scenario; skips manual, not ported, not available).
+Pure logic (`example/lib/cyl_example_panel_logic.dart`, no Flutter import) has its test `example/test/cyl_example_panel_logic_test.dart`. Not run: the app on an emulator, the compare on a real page, screenshots.
+
+**[CN]** 状态：**部分完成**（已编写，`flutter analyze --no-pub` 无问题，15 个 Dart 测试通过，其中 5 个为新增逻辑测试；未构建、未在设备上运行）。依据面板 v2 任务书的五点实现，未参照 Android 的 Kotlin 类（`feat/android-panel-v2` 当时尚未在远端），措辞可能与 Android 略有出入。
+1. 卡片：`scenarios`、`dnsPollutionCases`（以及存在时的 `localServerScenarios`）的每一项为一张卡片，含标题（`zh` 设备取 cn，否则 en）、一句话与状态标签（未运行 / 通过 / 失败 / 人工 / 未移植 / 此处不可用）。需要本地服务的卡片（URL 含 `{port}`、有 `needs`、无探针）显示 `needs the local web server, TODO for this platform`。
+2. 详情：发生什么、应看到什么、证明什么；所用开关为示例原有的开/关标签（实时生效）；域名映射用 `CYLSearchBarView`，按 `mapping` 预填（`<real IP>` 留给用户；未替换前拒绝运行）。
+3. `Compare ON vs OFF`：先按声明运行，再关闭其关键开关（DNS 用例为 `hostMapping`，其余为 `ajaxHook`）；两列并排，每个探针一个对勾或叉，并给出如 `ON 8/8, OFF 3/8: the switch matters (changed: form, fields)` 或 `same result: this switch does not matter here` 的结论。开关不可用或用例声明为关闭时按钮禁用并说明哪一半无法运行。数据文件中的 DNS 用例没有探针：用一个 `pageOpens` 探针把加载结果与表 `cylDnsPageOpens`（取自各用例的 `expect`）比较。
+4. `manual`：Do / You should see 两行与 `I saw it` / `I did not` 按钮；`notPorted`：文字与标签，无按钮。
+5. 顶部汇总条：通过 / 失败 / 未运行（人工算未运行）与 `Run all automated`（每个场景 30 秒；跳过人工、未移植、不可用）。
+纯逻辑（`example/lib/cyl_example_panel_logic.dart`，不引用 Flutter）有测试 `example/test/cyl_example_panel_logic_test.dart`。未运行：模拟器上的应用、真实页面上的对照、截图。
