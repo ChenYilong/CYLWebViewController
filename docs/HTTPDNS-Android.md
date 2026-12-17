@@ -32,6 +32,20 @@ CYLWebViewHttpDns.disable()
   No device test of this integration yet; unit tests only.
 - **[CN]** 未验证：WebSocket、带 body 的 POST、Cookie、前后台切换、映射更新（库自身的状态）。本集成尚未在设备上测试，只有单元测试。
 
+## Android: native `ajax` requests through Cronet (no core change) / Android：原生 `ajax` 请求经 Cronet（核心无改动）
+
+```kotlin
+// [EN] build.gradle: implementation("com.chenyilong:cylcronet:0.1.0") (minSdk 24; 4 to 8 MB of native code per ABI: the core does NOT depend on it).
+// [CN] build.gradle：implementation("com.chenyilong:cylcronet:0.1.0")（minSdk 24；每个 ABI 增加 4 到 8 MB 原生代码：核心不依赖它）。
+CYLCronet.start(application, CYLCronetOptions(hostMappings = mapOf("api.example.com" to "203.0.113.10")))
+val config = CYLJSBridgeConfig(
+    ajaxConnectionFactory = CYLJSBridgeAjaxConnectionFactory { url -> CYLCronet.engine().openConnection(URL(url)) as? HttpURLConnection },
+)
+```
+
+- **[EN]** `CYLCronet.engine()` is read on every call, so a new engine after `CYLCronet.setHostMappings` is used by the next hop. Give Cronet and `CYLWebViewHttpDns` the same HTTPDNS answers. The module still sets method, headers, cookies and body and follows redirects itself (one `open` per hop). Not run: this snippet was not compiled or run on a device; Cronet has no certificate pinning and no HTTP cache.
+- **[CN]** 每次调用都会读取 `CYLCronet.engine()`，因此 `CYLCronet.setHostMappings` 之后的新引擎会用于下一跳。请让 Cronet 与 `CYLWebViewHttpDns` 使用同一份 HTTPDNS 结果。方法、请求头、Cookie 与 body 仍由模块设置，重定向仍由模块处理（每跳一次 `open`）。未验证：该片段未编译、未在设备上运行；Cronet 没有证书固定与 HTTP 缓存。
+
 ## Other platforms / 其他平台
 
 | Platform | Status |
