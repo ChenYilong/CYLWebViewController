@@ -92,9 +92,7 @@ By  @ChenYilong <luohanchenyilong@163.com>
 - [ ] 21. Confirm the 96 test names the enhancement notes cite still pass (#40).
 - [ ] 22. Owner only: two videos, missing note images, the original single sign-on system (#40).
 - [ ] 23. The iOS demo built with the iOS 27 SDK stops at launch on iOS 27: it has no UIScene life cycle (found with item 18).
-- [ ] 24. `CYLJSBridgeEngine.bridge(for:)` / `injectAjaxHook(into:)`: the web view holds the engine weakly, so a caller that
-  drops the returned engine has no bridge (seen in the demo while writing item 18). `injectAjaxHook` is
-  `@discardableResult` and README and `Dual-Platform-Network.md` show it that way: fix in the core or in the docs.
+- [x] 24. `injectAjaxHook(into:)` now keeps the engine, so its result may be ignored (`testInjectAjaxHookKeepsTheEngineWhenTheResultIsIgnored`). `bridge(for:)` still leaves that to the caller, as `README.md` says.
 
 [CN] #38 至 #46 已合并（#41–#45 叠在 #40 分支上，随 #40 进入 `master`）。按标签发布仍被阻塞。
 
