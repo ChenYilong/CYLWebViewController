@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Docs: HarmonyOS added to the local web server plan (`TCPSocketServer`, `WebSchemeHandler`, `ProxyController`), with a spike list; documentation only, nothing tried on HarmonyOS. See [docs/Local-Server-CrossPlatform.md](docs/Local-Server-CrossPlatform.md).
+- **[CN]** 文档：把 HarmonyOS 加入本地 Web 服务方案（`TCPSocketServer`、`WebSchemeHandler`、`ProxyController`）并列出探针清单；仅文档，未在 HarmonyOS 上试过。见 [docs/Local-Server-CrossPlatform.md](docs/Local-Server-CrossPlatform.md)。
 - **[EN]** Docs: Android has no official HTTP server (only sockets, `WebViewAssetLoader`, `ProxyController`, `NsdManager`); table in [docs/Local-Server.md](docs/Local-Server.md).
 - **[CN]** 文档：Android 没有官方 HTTP 服务端（只有 socket、`WebViewAssetLoader`、`ProxyController`、`NsdManager`），对照表见 [docs/Local-Server.md](docs/Local-Server.md)。
 - **[EN]** Docs: iOS as a web server with Network.framework (`NWListener`): answer, comparison with BSD sockets and GCDWebServer, rules and a hand-off for the Mac session, in [docs/Local-Server.md](docs/Local-Server.md). The Swift sketch is not compiled.

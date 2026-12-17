@@ -168,7 +168,7 @@ An HTTP parser is therefore your code on both platforms. Libraries exist (NanoHT
 | Android | **done**: core class, 8 JVM tests on real loopback sockets, example server, pages, Test panel group, Network Security Config; run on the emulator (see [Examples.md](Examples.md)) |
 | iOS | TODO (Mac session), design written: yes, `NWListener` can do it, see the iOS section above (sketch not compiled). The tests already have a BSD-socket `CYLLocalHTTPServer`. GCDWebServer is stale.
 | Flutter, React Native | the Android core is reused, but a Dart / JS wrapper (`start`, `stop`, `origin`, routes) is not written: TODO |
-| HarmonyOS | TODO: `@ohos.net.socket` has `TCPSocketServer`; nothing written |
+| HarmonyOS | TODO, planned in [Local-Server-CrossPlatform.md](Local-Server-CrossPlatform.md): `TCPSocketServer` for the server, `WebSchemeHandler` for files, `ProxyController` (API 15+) for HTTPDNS; a spike on the emulator comes first; nothing written, nothing tried |
 | Mini Program | impossible: a Mini Program cannot open a listening socket |
 
 ## Evidence / 证据

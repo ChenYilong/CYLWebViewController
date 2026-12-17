@@ -1,4 +1,4 @@
-# Device as a web server: Flutter and React Native plan / 手机当 Web 服务器：Flutter 与 React Native 方案
+# Device as a web server: Flutter, React Native and HarmonyOS plan / 手机当 Web 服务器：Flutter 与 React Native 方案
 
 **[EN]** Status 2026-12-18: **plan only, nothing implemented.** Order of work: (1) the native components first, Android `CYLLocalServer` on Ktor CIO (branch `feat/android-ktor-server`) and iOS `CYLLocalServer` on `NWListener` (branch `feat/ios-local-server`, written statically, not compiled); (2) then the two wrappers below, which only forward to those components. Nothing here is verified: the wrappers do not exist yet.
 **[CN]** 状态 2026-12-18：**仅为方案，尚未实现。** 顺序：（1）先做原生组件：Android 的 `CYLLocalServer`（Ktor CIO，分支 `feat/android-ktor-server`）与 iOS 的 `CYLLocalServer`（`NWListener`，分支 `feat/ios-local-server`，静态编写、未编译）；（2）再做下面两个封装，它们只转发给原生组件。以上均未验证：封装尚不存在。
@@ -47,6 +47,32 @@ server.port; server.origin(); await CYLLocalServer.stop();
 3. Wire the two Test panels: `localServerScenarios` cards become runnable on Android.
 4. iOS wrappers: first the iOS plugin / native module skeleton (decision 4 of `docs/CrossPlatform.md` has to change), then the same two calls forwarding to the iOS component. Compile and run on a Mac.
 5. Docs and evidence per platform in `docs/Local-Server.md`; a run on a device for each wrapper.
+
+## HarmonyOS (added 2026-12-18) / 鸿蒙（2026-12-18 新增）
+
+**[EN]** Same three layers as the other platforms. Everything here comes from reading the documentation; **nothing was compiled or run on HarmonyOS**, and the API levels of the first two rows were not found.
+
+| Layer | Official piece | Counterpart |
+|:---|:---|:---|
+| Accept TCP connections (the server, and a CONNECT proxy) | NetworkKit `TCPSocketServer` (`constructTCPSocketServerInstance()`, `listen`) and `TCPSocket` for the outgoing leg ([guide](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/socket-connection.md)) | `NWListener`, `ServerSocket` |
+| App files to a page without a port | ArkWeb `WebSchemeHandler` and `onInterceptRequest` ([guide](https://gitcode.com/openharmony/docs/blob/master/en/application-dev/web/web-scheme-handler.md)); `onInterceptRequest` cannot read POST data, `WebSchemeHandler` can | `WebViewAssetLoader`, `WKURLSchemeHandler` |
+| Send a page through a proxy | ArkWeb `ProxyController.applyProxyOverride`, API 15+, `insertBypassRule` ([reference](https://gitcode.com/openharmony/docs/blob/master/en/application-dev/reference/apis-arkweb/arkts-apis-webview-ProxyController.md)); the docs say to wait for its callback before loading a page | `ProxyController`, `CYLLocalProxy` |
+
+There is no official HTTP server here either: the HTTP parser and routes are our code (ArkTS), as on the other platforms.
+Consequences for the plan:
+1. **Local server for the example:** an ArkTS `CYLLocalServer` on `TCPSocketServer`, loopback only, same routes as `localServerScenarios`. Known quirk from a community report: the `connect` listener only works after `listen` succeeded, and after a shutdown `listen` has to be called again before re-subscribing ([report](https://dev.to/harmonyos/sockettcpsocketserver-subscribes-to-the-connect-event-after-shutting-down-re-subscribing-does-7d6)). ArkTS is strictly typed (no `any`, no untyped object literals): keep the parser in a plain `.ts` file with a node test, as the HarmonyOS panel logic does.
+2. **HTTPDNS:** the earlier statement "HarmonyOS has no WebView proxy" was wrong for the platform (only CYLCURLNetworking lacks one; see PR 58). The same design as Android is possible on paper: a local CONNECT proxy built from `TCPSocketServer` plus `TCPSocket` (relay bytes to the mapped IP, so SNI and the certificate check stay on the host name), then `ProxyController.applyProxyOverride` pointing at it. This is new code in our repository, not CYLCURLNetworking.
+3. **Spike before any design work (half a day, on the DevEco emulator):** (a) listen on 127.0.0.1, port 0, read the real port, fetch it from a `Web` component; (b) does an `http://127.0.0.1` page load (cleartext rules)? (c) `applyProxyOverride` to a local CONNECT proxy: does a page of a made-up host load through the mapping; (d) what happens in the background. Record the API levels. Only then write the component.
+4. **Wrapper:** the HarmonyOS panel already says no switch is live; with (2) the `hostMapping` and local-server scenarios could become live. That is a later change to PR 55's panel, not part of this plan.
+**[CN]** 与其他平台同样三层。以下全部来自阅读文档；**没有在鸿蒙上编译或运行过任何东西**，前两行的 API 级别也没有查到。
+- 接受 TCP 连接（服务器与 CONNECT 代理）：NetworkKit 的 `TCPSocketServer`（`constructTCPSocketServerInstance()`、`listen`）和用于出站的 `TCPSocket`，对应 `NWListener`、`ServerSocket`。
+- 不占端口地给页面提供应用文件：ArkWeb 的 `WebSchemeHandler` 与 `onInterceptRequest`（后者拿不到 POST 数据，前者可以），对应 `WebViewAssetLoader`、`WKURLSchemeHandler`。
+- 让页面走代理：ArkWeb 的 `ProxyController.applyProxyOverride`（API 15+，`insertBypassRule`），文档要求等回调后再加载页面，对应 `ProxyController`、`CYLLocalProxy`。
+这里同样没有官方 HTTP 服务端，HTTP 解析与路由由我们用 ArkTS 编写。对方案的影响：
+1. 示例用的本地服务：基于 `TCPSocketServer` 的 ArkTS `CYLLocalServer`，只绑回环，路由与 `localServerScenarios` 一致。社区反馈的注意点：`connect` 监听要在 `listen` 成功之后才生效，关闭后要重新 `listen` 才能重新订阅。ArkTS 类型严格（无 `any`、无无类型对象字面量）：解析器放进纯 `.ts` 文件并用 node 测试，与鸿蒙面板的逻辑文件做法相同。
+2. HTTPDNS：之前“鸿蒙没有 WebView 代理”的说法对平台而言是错的（只有 CYLCURLNetworking 没有，见 PR 58）。理论上可以沿用 Android 的设计：用 `TCPSocketServer` 加 `TCPSocket` 做本地 CONNECT 代理（把字节转发到映射的 IP，SNI 与证书校验仍以域名进行），再用 `ProxyController.applyProxyOverride` 指向它。这是我们仓库里的新代码，不是 CYLCURLNetworking。
+3. 先做探针（在 DevEco 模拟器上约半天），再谈设计：（a）监听 127.0.0.1、端口 0、读取真实端口、用 `Web` 组件访问；（b）`http://127.0.0.1` 页面能否加载（明文规则）；（c）`applyProxyOverride` 指向本地 CONNECT 代理时，虚构域名的页面能否经映射加载；（d）后台行为。记录 API 级别。之后才写组件。
+4. 封装：鸿蒙面板目前所有开关都不可用；有了（2），`hostMapping` 与本地服务场景才可能变为可用，这是对 PR 55 面板的后续改动，不在本方案内。
 
 ## Risks / 风险
 
