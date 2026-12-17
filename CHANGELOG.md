@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Example redesign (task 31, score 72): shared data `Example-Shared/catalog/cyl_webview_scenarios.json` (13 feature switches, GitHub login and redirect scenarios, a TODO switch for remote bridge script delivery) validated by `scripts/shared-scenarios.test.js` in CI; design in [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md). The Test panel UI of every platform is TODO, not written or run.
+- **[CN]** 示例重新设计（任务 31，72 分）：共享数据 `Example-Shared/catalog/cyl_webview_scenarios.json`（13 个功能开关、GitHub 登录与重定向场景、远程下发 bridge 脚本的待办开关），由 CI 中的 `scripts/shared-scenarios.test.js` 校验；设计见 [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md)。各平台测试面板界面为待办，未编写也未运行。
 - **[EN]** Docs: `issues/enhancement` TODO markers re-checked against the code (task 30): no TODO can be removed (HarmonyOS steps, unwatched videos, the sso login system); 16 "done" rows that cited code removed in #25 now say what replaced them; `docs/Enhancements.md` has a "Fourth pass" table.
 - **[CN]** 文档：`issues/enhancement` 的 TODO 标记已对照代码复核（任务 30）：没有 TODO 可以移除（HarmonyOS 步骤、未观看的视频、sso 登录系统）；16 行引用了 #25 已移除代码的“done”现在写明了替代方式；`docs/Enhancements.md` 新增“第四轮”表。
 - **[EN]** Flutter and React Native (Android): opt-in HTTPDNS switch `CYLWebViewHttpDns` (`enable(hostMappings)`, `setHostMappings`, `disable`, `isEnabled()`) over the Android core's `CYLWebViewHttpDns`; method channel `com.cyl.webview/CYLWebViewHttpDns` (Flutter) and native module `CYLWebViewHttpDns` (React Native); other platforms do nothing and report false. Tested with a mocked channel / fake native side; not run on a device.

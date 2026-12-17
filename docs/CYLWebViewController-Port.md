@@ -695,3 +695,7 @@ Not renamed, on purpose / 有意保留:
 - **Scope:** every tracked file except `LICENSE`, whose MIT copyright notice stays. Git history is not rewritten.
   范围：`LICENSE`（MIT 版权声明）以外的全部受控文件；不改写 git 历史。
 - This replaces the earlier rule "credit the upstream project in README". / 取代此前“README 中致谢上游项目”的规则。
+
+## Task 31: Example Test panel (2026-12-17)
+
+Prompt and rubric: [Example-Test-Panel.md](Example-Test-Panel.md). Score 72/100: shared data and CI test done, GitHub page probes verified in headless Chromium; platform UI, native probe, device runs, POST scenario and remote bridge script delivery are TODO.

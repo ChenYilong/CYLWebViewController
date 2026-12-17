@@ -1,0 +1,417 @@
+{
+  "version": 1,
+  "title": "Test panel: switches and scenarios",
+  "foldRows": 3,
+  "notes": "Data for the test button at the top right of the Browser tab. A tap opens the panel: first the switches (`toggles`), then the scenarios (`scenarios`), then the result of the last run. Every switch and every scenario is a CollectionViewClassifyMenu tag (examples rule 16); every field (`input`) is a CYLSearch field (rule 15). A switch shows its state in the icon and the subtitle; a switch whose `notReady` entry names the platform is shown disabled with that text, never hidden and never faked (rule 6). `reload` = the page reloads after the change. A scenario loads `url`, applies `runWith` (each listed switch on, then off, the page is reloaded each time) and evaluates every probe: `where: page` runs `js` in the page, `where: native` reads the app's store. Operators: equals, contains, greaterThan, containsAll.",
+  "topRightButton": {
+    "title": "Test",
+    "icon": "slider.horizontal.3",
+    "action": "openTestPanel"
+  },
+  "platforms": [
+    "ios",
+    "android",
+    "flutter",
+    "reactNative",
+    "harmonyOS",
+    "miniProgram"
+  ],
+  "toggles": [
+    {
+      "id": "ajaxHook",
+      "title": "Ajax hook",
+      "subtitle": "XHR, fetch and form bodies go through the bridge",
+      "default": true,
+      "reload": true,
+      "api": {
+        "ios": "CYLJSBridgeEngine.injectAjaxHook(into:) / engine.config.enableAjaxHook",
+        "android": "CYLJSBridgeEngine.isAjaxHookEnabled",
+        "flutter": "enableAjaxHook (widget)",
+        "reactNative": "CYLWebViewHost.config (one setting for the process)"
+      },
+      "notReady": {
+        "harmonyOS": "hook not ported (docs/Enhancements.md, TODO 2)",
+        "miniProgram": "n/a: a web-view page cannot be scripted"
+      }
+    },
+    {
+      "id": "hookIncludedPages",
+      "title": "Hook only listed pages",
+      "subtitle": "white list of page origins",
+      "default": false,
+      "reload": true,
+      "input": "origin rule",
+      "api": {
+        "ios": "CYLJSBridgeConfig.ajaxHookIncludedPageRules"
+      },
+      "notReady": {
+        "android": "TODO: no page rules on Android",
+        "flutter": "TODO",
+        "reactNative": "TODO",
+        "harmonyOS": "hook not ported",
+        "miniProgram": "n/a: a web-view page cannot be scripted"
+      }
+    },
+    {
+      "id": "hookExcludedPages",
+      "title": "Never hook listed pages",
+      "subtitle": "black list of page origins (third party pages)",
+      "default": false,
+      "reload": true,
+      "input": "origin rule",
+      "api": {
+        "ios": "CYLJSBridgeConfig.ajaxHookExcludedPageRules"
+      },
+      "notReady": {
+        "android": "TODO: no page rules on Android",
+        "flutter": "TODO",
+        "reactNative": "TODO",
+        "harmonyOS": "hook not ported",
+        "miniProgram": "n/a: a web-view page cannot be scripted"
+      }
+    },
+    {
+      "id": "cookieSetHook",
+      "title": "document.cookie write hook",
+      "subtitle": "a cookie the page sets reaches the app store",
+      "default": true,
+      "reload": true,
+      "api": {
+        "ios": "engine.config.enableCookieSetHook"
+      },
+      "notReady": {
+        "android": "n/a: one cookie store",
+        "harmonyOS": "n/a: one cookie store",
+        "miniProgram": "n/a",
+        "flutter": "TODO: not written for this platform",
+        "reactNative": "TODO: not written for this platform"
+      }
+    },
+    {
+      "id": "cookieGetHook",
+      "title": "document.cookie read hook",
+      "subtitle": "the page reads cookies the app set",
+      "default": true,
+      "reload": true,
+      "api": {
+        "ios": "engine.config.enableCookieGetHook"
+      },
+      "notReady": {
+        "android": "n/a: one cookie store",
+        "harmonyOS": "n/a: one cookie store",
+        "miniProgram": "n/a",
+        "flutter": "TODO: not written for this platform",
+        "reactNative": "TODO: not written for this platform"
+      }
+    },
+    {
+      "id": "cookieHookExcludedPages",
+      "title": "No cookie hook on listed pages",
+      "subtitle": "black list for the cookie hook",
+      "default": false,
+      "reload": true,
+      "input": "origin rule",
+      "api": {
+        "ios": "CYLJSBridgeConfig.cookieHookExcludedPageRules"
+      },
+      "notReady": {
+        "android": "n/a: one cookie store",
+        "harmonyOS": "n/a",
+        "flutter": "TODO: not written for this platform",
+        "reactNative": "TODO: not written for this platform",
+        "miniProgram": "n/a: a web-view page cannot be scripted"
+      }
+    },
+    {
+      "id": "removeCookiesMissingInWebView",
+      "title": "Mirror cookie deletion",
+      "subtitle": "a cookie deleted in the page is deleted in the app",
+      "default": false,
+      "reload": false,
+      "api": {
+        "ios": "CYLWebViewCookieManager.removesCookiesMissingInWebView"
+      },
+      "notReady": {
+        "android": "n/a: one cookie store",
+        "harmonyOS": "n/a",
+        "flutter": "TODO: not written for this platform",
+        "reactNative": "TODO: not written for this platform",
+        "miniProgram": "n/a: a web-view page cannot be scripted"
+      }
+    },
+    {
+      "id": "hostMapping",
+      "title": "HTTPDNS host mapping",
+      "subtitle": "local proxy sends a host to an IP; TLS keeps the host name",
+      "default": false,
+      "reload": true,
+      "input": "host=ip",
+      "api": {
+        "ios": "CYLWebHostMapping.setHostMappings(_:completion:) / stop() (iOS 17)",
+        "android": "CYLWebViewHttpDns.enable(hostMappings:) / disable()"
+      },
+      "notReady": {
+        "flutter": "TODO: Android core only, no switch in the example",
+        "reactNative": "TODO",
+        "harmonyOS": "TODO: not ported",
+        "miniProgram": "n/a"
+      }
+    },
+    {
+      "id": "cronetTransport",
+      "title": "Cronet for bridge requests",
+      "subtitle": "the requests the hook takes over use Cronet",
+      "default": false,
+      "reload": true,
+      "api": {
+        "ios": "CYLJSBridgeConfig.ajaxTransport (trait Cronet)"
+      },
+      "notReady": {
+        "android": "TODO: CYLCURLNetworking port",
+        "flutter": "TODO",
+        "reactNative": "TODO",
+        "harmonyOS": "TODO",
+        "miniProgram": "n/a"
+      }
+    },
+    {
+      "id": "offlinePackage",
+      "title": "Offline package",
+      "subtitle": "cyl-offline://host/path answered from files",
+      "default": false,
+      "reload": true,
+      "api": {
+        "ios": "CYLOfflinePackage(scheme:directory:)"
+      },
+      "notReady": {
+        "android": "n/a: shouldInterceptRequest is the app's",
+        "flutter": "n/a",
+        "reactNative": "n/a",
+        "harmonyOS": "n/a: onInterceptRequest is the app's",
+        "miniProgram": "n/a"
+      }
+    },
+    {
+      "id": "webViewPool",
+      "title": "Web view pool",
+      "subtitle": "a web view made ahead of time, cleaned on reuse",
+      "default": false,
+      "reload": true,
+      "api": {
+        "ios": "CYLWebViewPool / CYLWebViewPreloader",
+        "android": "CYLWebViewContainer.usesWebViewPool",
+        "flutter": "useWebViewPool",
+        "reactNative": "CYLWebViewHost.usesWebViewPool"
+      },
+      "notReady": {
+        "harmonyOS": "TODO: no pool, prepareForPageLoad or prefetchPage (docs/Enhancements.md, TODO 1)",
+        "miniProgram": "n/a"
+      }
+    },
+    {
+      "id": "eventLog",
+      "title": "Show hook events",
+      "subtitle": "failed requests and page switches appear as tags",
+      "default": true,
+      "reload": false,
+      "api": {
+        "ios": "CYLJSBridgeConfig.ajaxHookEventHandler"
+      },
+      "notReady": {
+        "android": "TODO",
+        "flutter": "TODO",
+        "reactNative": "TODO",
+        "harmonyOS": "TODO",
+        "miniProgram": "n/a"
+      }
+    },
+    {
+      "id": "remoteBridgeScript",
+      "title": "Bridge script from a server",
+      "subtitle": "load the bridge script from a URL instead of the bundle",
+      "default": false,
+      "reload": true,
+      "input": "script URL",
+      "status": "todo",
+      "todo": "no library API yet: a missing capability goes into the core (examples rule 6); docs/Enhancements.md, TODO 4",
+      "api": {},
+      "notReady": {
+        "ios": "TODO: not implemented in the core",
+        "android": "TODO: not implemented in the core",
+        "flutter": "TODO: not implemented in the core",
+        "reactNative": "TODO: not implemented in the core",
+        "harmonyOS": "TODO: not implemented in the core",
+        "miniProgram": "TODO: not implemented in the core"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "githubLogin",
+      "title": "GitHub login page",
+      "url": "https://github.com/login",
+      "todoRef": "Enhancements TODO 4 (single sign-on, real TLS login)",
+      "why": "a real https login page with a form, a CSRF token and HttpOnly session cookies; no account and no password is used",
+      "runWith": [
+        "ajaxHook",
+        "cookieSetHook",
+        "cookieGetHook",
+        "hostMapping"
+      ],
+      "probes": [
+        {
+          "id": "title",
+          "where": "page",
+          "js": "document.title",
+          "expect": {
+            "op": "contains",
+            "value": "Sign in to GitHub"
+          }
+        },
+        {
+          "id": "form",
+          "where": "page",
+          "js": "(function(){var f=document.querySelector('form[action=\"/session\"]');return !!f && f.method==='post'})()",
+          "expect": {
+            "op": "equals",
+            "value": true
+          }
+        },
+        {
+          "id": "fields",
+          "where": "page",
+          "js": "!!document.querySelector('input[name=\"login\"]') && !!document.querySelector('input[name=\"password\"]')",
+          "expect": {
+            "op": "equals",
+            "value": true
+          }
+        },
+        {
+          "id": "csrfToken",
+          "where": "page",
+          "js": "(function(){var t=document.querySelector('form[action=\"/session\"] input[name=\"authenticity_token\"]');return t?t.value.length:0})()",
+          "expect": {
+            "op": "greaterThan",
+            "value": 20
+          }
+        },
+        {
+          "id": "https",
+          "where": "page",
+          "js": "location.protocol",
+          "expect": {
+            "op": "equals",
+            "value": "https:"
+          }
+        },
+        {
+          "id": "hostKept",
+          "where": "page",
+          "js": "location.hostname",
+          "expect": {
+            "op": "equals",
+            "value": "github.com"
+          },
+          "why": "with host mapping on, the page still sees the host name (SNI and certificate are checked against it)"
+        },
+        {
+          "id": "httpOnlyHidden",
+          "where": "page",
+          "js": "document.cookie.indexOf('_gh_sess')<0 && document.cookie.indexOf('logged_in')<0",
+          "expect": {
+            "op": "equals",
+            "value": true
+          },
+          "why": "HttpOnly cookies are not visible to the page"
+        },
+        {
+          "id": "appStoreHasSession",
+          "where": "native",
+          "read": "cookieNames",
+          "host": "github.com",
+          "expect": {
+            "op": "containsAll",
+            "value": [
+              "_gh_sess",
+              "logged_in"
+            ]
+          },
+          "why": "the app's cookie store holds the session cookies the server set"
+        }
+      ],
+      "verified": "page probes run in headless Chromium against the live page on 2026-12-17 (title, form, fields, token of 88 characters, https, host, HttpOnly cookies `_gh_sess`, `logged_in`); the native probe and the toggles are not run (no simulator)"
+    },
+    {
+      "id": "githubRedirect",
+      "title": "GitHub redirect to login",
+      "url": "https://github.com/settings/profile",
+      "todoRef": "Enhancements TODO 4 (redirect chain and cookies per hop)",
+      "why": "a signed-out request is redirected (302) to the login page with `return_to`; the cookies of each hop must be kept",
+      "runWith": [
+        "ajaxHook",
+        "cookieSetHook",
+        "hostMapping"
+      ],
+      "probes": [
+        {
+          "id": "landedOnLogin",
+          "where": "page",
+          "js": "location.pathname",
+          "expect": {
+            "op": "equals",
+            "value": "/login"
+          }
+        },
+        {
+          "id": "returnTo",
+          "where": "page",
+          "js": "(function(){var i=document.querySelector('input[name=\"return_to\"]');return i?i.value:''})()",
+          "expect": {
+            "op": "equals",
+            "value": "https://github.com/settings/profile"
+          }
+        },
+        {
+          "id": "appStoreHasSession",
+          "where": "native",
+          "read": "cookieNames",
+          "host": "github.com",
+          "expect": {
+            "op": "containsAll",
+            "value": [
+              "_gh_sess"
+            ]
+          }
+        }
+      ],
+      "verified": "chain `302 /settings/profile`, then `200 /login?return_to=...` observed in headless Chromium on 2026-12-17; the native probe and the toggles are not run"
+    },
+    {
+      "id": "githubLoginPost",
+      "title": "GitHub login POST (test account)",
+      "url": "https://github.com/login",
+      "todoRef": "Enhancements TODO 4",
+      "status": "todo",
+      "why": "the body of a real login POST must arrive through the hook; needs a throwaway test account whose name and password the tester types into a CYLSearch field, never stored and never committed",
+      "runWith": [
+        "ajaxHook"
+      ],
+      "probes": [],
+      "verified": "not written: needs a test account"
+    },
+    {
+      "id": "localSelfCheck",
+      "title": "Self-check (23 cases)",
+      "url": "web/checks.html",
+      "todoRef": "docs/iOS17-Device-Checks.md",
+      "why": "the data driven cases A1 to D3 against the local server",
+      "runWith": [
+        "ajaxHook",
+        "hostMapping",
+        "offlinePackage"
+      ],
+      "probes": [],
+      "verified": "run by Example-Shared/web/checks.html; cases listed in cyl_webview_checks.json"
+    }
+  ]
+}

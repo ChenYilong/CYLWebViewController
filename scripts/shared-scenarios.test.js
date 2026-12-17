@@ -1,0 +1,97 @@
+// Usage: node --test scripts/shared-scenarios.test.js
+//
+// [EN] The test panel is data: Example-Shared/catalog/cyl_webview_scenarios.json (docs/Example-Test-Panel.md). This fails when an id
+//      repeats, a scenario names a switch that does not exist, a platform is neither served nor explained for a switch, a probe uses
+//      an operator the examples do not know, or an API named for iOS or Android cannot be found in the sources.
+// [CN] 测试面板是数据：Example-Shared/catalog/cyl_webview_scenarios.json（docs/Example-Test-Panel.md）。id 重复、场景引用不存在的开关、
+//      某个平台对某个开关既没有接口也没有说明、探针使用未知运算符、或为 iOS / Android 写出的接口在源码中找不到时，本测试失败。
+const test = require('node:test')
+const assert = require('node:assert')
+const fs = require('node:fs')
+const path = require('node:path')
+
+const root = path.join(__dirname, '..')
+const config = JSON.parse(fs.readFileSync(path.join(root, 'Example-Shared/catalog/cyl_webview_scenarios.json'), 'utf8'))
+const OPERATORS = ['equals', 'contains', 'greaterThan', 'containsAll']
+
+function sources(dir, exts) {
+  const out = []
+  for (const name of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (['node_modules', 'build', '.gradle', '.yarn'].includes(name.name)) continue
+    const p = path.join(dir, name.name)
+    if (name.isDirectory()) out.push(...sources(p, exts))
+    else if (exts.some((e) => name.name.endsWith(e))) out.push(fs.readFileSync(p, 'utf8'))
+  }
+  return out
+}
+const swift = sources(path.join(root, 'Sources'), ['.swift']).join('\n')
+const kotlin = sources(path.join(root, 'Example-Android/cylwebview/src/main'), ['.kt']).join('\n')
+
+test('ids are unique', () => {
+  for (const list of [config.toggles, config.scenarios]) {
+    const ids = list.map((x) => x.id)
+    assert.strictEqual(new Set(ids).size, ids.length, 'an id repeats: ' + ids.join(','))
+  }
+})
+
+test('every platform is either served or explained for every switch', () => {
+  for (const t of config.toggles) {
+    for (const p of config.platforms) {
+      const served = Boolean(t.api && t.api[p])
+      const explained = Boolean(t.notReady && t.notReady[p])
+      assert.ok(served || explained, `${t.id}: ${p} has neither an API nor a notReady text`)
+      assert.ok(!(served && explained), `${t.id}: ${p} has both`)
+    }
+    for (const p of [...Object.keys(t.api || {}), ...Object.keys(t.notReady || {})]) {
+      assert.ok(config.platforms.includes(p), `${t.id}: unknown platform ${p}`)
+    }
+  }
+})
+
+test('a switch that is TODO says why and serves no platform', () => {
+  for (const t of config.toggles.filter((x) => x.status === 'todo')) {
+    assert.ok(t.todo, `${t.id}: a todo switch needs a todo text`)
+    assert.deepStrictEqual(Object.keys(t.api || {}), [], `${t.id}: a todo switch has an API`)
+  }
+})
+
+test('scenarios name existing switches and known operators', () => {
+  const ids = new Set(config.toggles.map((t) => t.id))
+  for (const s of config.scenarios) {
+    for (const id of s.runWith) assert.ok(ids.has(id), `${s.id}: unknown switch ${id}`)
+    assert.ok(s.todoRef, `${s.id}: todoRef is empty`)
+    if (s.status !== 'todo') assert.ok(s.url, `${s.id}: no url`)
+    const probeIds = s.probes.map((p) => p.id)
+    assert.strictEqual(new Set(probeIds).size, probeIds.length, `${s.id}: a probe id repeats`)
+    for (const p of s.probes) {
+      assert.ok(OPERATORS.includes(p.expect.op), `${s.id}.${p.id}: unknown operator ${p.expect.op}`)
+      assert.ok(['page', 'native'].includes(p.where), `${s.id}.${p.id}: where`)
+      if (p.where === 'page') assert.ok(p.js, `${s.id}.${p.id}: no js`)
+      else assert.ok(p.read && p.host, `${s.id}.${p.id}: a native probe needs read and host`)
+    }
+  }
+})
+
+test('the page probes are valid JavaScript', () => {
+  for (const s of config.scenarios) {
+    for (const p of s.probes.filter((x) => x.where === 'page')) {
+      assert.doesNotThrow(() => new Function('return (' + p.js + ')'), `${s.id}.${p.id}: ${p.js}`)
+    }
+  }
+})
+
+test('the iOS and Android APIs named exist in the sources', () => {
+  const tokens = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]{5,}/g) || []
+  const skip = new Set(['engine', 'config', 'widget', 'Cronet', 'trait', 'process', 'setting', 'iOS', 'completion', 'directory', 'scheme', 'hostMappings', 'iOS17'])
+  for (const t of config.toggles) {
+    for (const [platform, text] of Object.entries(t.api || {})) {
+      const haystack = platform === 'ios' ? swift : platform === 'android' ? kotlin : null
+      if (!haystack) continue
+      // [EN] The identifiers that start with CYL or are camelCase members: each must appear somewhere in the sources.
+      // [CN] 以 CYL 开头或为小驼峰成员的标识符：每个都必须出现在源码中。
+      for (const name of tokens(text).filter((n) => !skip.has(n) && (/^CYL/.test(n) || /[a-z][A-Z]/.test(n)))) {
+        assert.ok(haystack.includes(name), `${t.id}: ${platform} API ${name} is not in the sources`)
+      }
+    }
+  }
+})
