@@ -718,3 +718,20 @@ Research / 调研：CYLCURLNetworking `docs/webview-local-server-research.md`. D
 | **Total** | 100 | **80** |
 
 TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session); Dart and JS wrappers over the Android core (Flutter, React Native); HarmonyOS `@ohos.net.socket` server; the echo scenario with the Ajax hook off for comparison; a real phone; whether `127.0.0.1` requests bypass the HTTPDNS proxy. Mini Program: impossible, no listening sockets.
+
+## Task 34: iOS local server (2026-12-18) / 任务 34：iOS 本地服务
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** Android: complete code plus tests (another session). iOS: write the code statically; the owner compiles and tests everything in one batch on a Mac. 安卓：完整代码加测试（另一会话）。iOS：静态编写代码，由负责人在 Mac 上一次性编译并测试。
+
+Design and recipe: [Local-Server.md](Local-Server.md) (iOS implementation). Honest score: code that was never compiled or run scores low on the tests criterion.
+
+| Part | Points | Result |
+|:---|---:|:---|
+| `CYLLocalServer` on `NWListener` (loopback, token, routes, assets, restart) | 25 | 15: complete, read line by line, not compiled |
+| Demo routes identical to Android, two home rows, ATS key, project edit | 15 | 9: not compiled; the Test panel group is not possible on this base |
+| XCTest file on the real server (13 cases) | 25 | 8: written, never run |
+| Docs, changelog, owner's test recipe, bilingual | 15 | 15 |
+| Run on a Mac (tests, demo, scenarios A-H) | 20 | 0 |
+| **Total** | 100 | **47** (below 60: the owner's batch test is the missing step) |
+
+TODO (`DONE` only at 100): compile and run the 13 tests; run the demo scenarios A-H; add the "Local server" group to the iOS Test panel when the Mac-side panel exists; whether `requiredLocalEndpoint` binds on a real device; whether the listener survives backgrounding; whether `localhost` (IPv6 first) connects without delay.
