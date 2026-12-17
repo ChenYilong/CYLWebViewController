@@ -23,6 +23,15 @@
 | Ajax hook only / 仅 Ajax hook | `let bridge = CYLJSBridgeEngine.bridge(for: webView)`, then `bridge.config.enableAjaxHook = true` | The app sends the hooked XHR requests natively; to send them to an IP, set `CYLJSBridgeConfig.ajaxTransport` or `ajaxDelegateManager` / 由 App 原生发送被 hook 的请求 |
 | Both / 同时使用 | both of the above / 两者都写 | |
 
+Pick the mode from the call's result / 按调用结果决定用法:
+
+```swift
+let bridge = CYLJSBridgeEngine.bridge(for: webView)
+CYLWebHostMapping.setHostMappings(mappings) { active in
+    if !active { bridge.config.enableAjaxHook = true }   // the proxy did not start / 代理未启动时退回 Ajax hook
+}
+```
+
 [EN] The script injection API already exists: `bridge(for:)` adds the bridge and Ajax hook script (`CYLJSBridgeAJAXHook.js`) at document start, in all frames; the hook stays off until `enableAjaxHook`. Limit it by page with `ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules`. `setHostMappings` covers the default data store; for another store call `CYLWebHostMapping.apply(to:)`.
 [CN] 脚本注入接口已存在：`bridge(for:)` 在文档开始时向所有 frame 注入桥接与 Ajax hook 脚本，开启 `enableAjaxHook` 后 hook 才生效；可用页面规则限制范围。其他数据存储需调用 `CYLWebHostMapping.apply(to:)`。
 
