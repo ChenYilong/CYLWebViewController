@@ -112,6 +112,11 @@ method both have, the native one runs.
 
 **[CN]** JavaScript 模块可以与原生模块同名（如示例中的 `demo`）：两者合并，双方都有的方法执行原生的。
 
+## HTTPDNS (Android) / HTTPDNS（Android）
+
+- **[EN]** Opt-in, off by default. `import { CYLWebViewHttpDns } from 'cyl-web-view-controller-react-native'`; `await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })` (false when the WebView has no proxy override), `setHostMappings(map)`, `disable()`, `await isEnabled()`. A classic native module `NativeModules.CYLWebViewHttpDns` (the package has no TurboModule spec; the New Architecture loads it through interop); every call runs on the main thread. Other platforms do nothing and report false. See `docs/HTTPDNS-Android.md`.
+- **[CN]** 可选启用，默认关闭。`await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })`（WebView 不支持代理覆盖时返回 false）、`setHostMappings(map)`、`disable()`、`await isEnabled()`。经典原生模块 `NativeModules.CYLWebViewHttpDns`（本包没有 TurboModule 规范，新架构经 interop 加载）；每次调用都在主线程运行。其他平台不做任何事并返回 false。见 `docs/HTTPDNS-Android.md`。
+
 ## Limits / 限制
 
 - **[EN]** Sync calls: native modules only (`WebChromeClient.onJsPrompt`, above). **[CN]** 同步调用仅限原生模块（见上）。

@@ -191,4 +191,32 @@ void main() {
     messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
     debugDefaultTargetPlatformOverride = null;
   });
+
+  // [EN] HTTPDNS calls go over their own channel on Android and do nothing elsewhere.
+  // [CN] HTTPDNS 调用在 Android 上走自己的 channel，其他平台不做任何事。
+  testWidgets('HTTPDNS goes to its channel on Android and is a no-op elsewhere', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return call.method == 'enable' || call.method == 'isEnabled' ? true : null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(await CYLWebViewHttpDns.enable({'example.com': '1.2.3.4'}), false);
+    expect(await CYLWebViewHttpDns.isEnabled(), false);
+    await CYLWebViewHttpDns.setHostMappings({});
+    await CYLWebViewHttpDns.disable();
+    expect(calls, isEmpty);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(await CYLWebViewHttpDns.enable({'example.com': '1.2.3.4'}), true);
+    await CYLWebViewHttpDns.setHostMappings({'example.com': '5.6.7.8'});
+    expect(await CYLWebViewHttpDns.isEnabled(), true);
+    await CYLWebViewHttpDns.disable();
+    expect(calls.map((c) => c.method).toList(), ['enable', 'setHostMappings', 'isEnabled', 'disable']);
+    expect((calls[0].arguments as Map)['hostMappings'], {'example.com': '1.2.3.4'});
+    expect((calls[1].arguments as Map)['hostMappings'], {'example.com': '5.6.7.8'});
+    messenger.setMockMethodCallHandler(channel, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
 }

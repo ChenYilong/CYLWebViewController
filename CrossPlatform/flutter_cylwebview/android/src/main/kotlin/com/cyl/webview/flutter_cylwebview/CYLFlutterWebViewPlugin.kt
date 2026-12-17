@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.ContextThemeWrapper
 import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeModule
+import com.cyl.webview.CYLWebViewHttpDns
 import com.cyl.webview.CYLWebViewPreloader
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodChannel
@@ -28,6 +29,7 @@ fun interface CYLFlutterNativeModuleFactory {
  */
 class CYLFlutterWebViewPlugin : FlutterPlugin {
     private var preloaderChannel: MethodChannel? = null
+    private var httpDnsChannel: MethodChannel? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         // [EN] `CYLWebViewPreloader` of Dart: `prerender {url}` and `discardPrerenderedPages` of the core's preloader.
@@ -50,6 +52,25 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
                 }
             }
         }
+        // [EN] `CYLWebViewHttpDns` of Dart. A method channel handler runs on the platform (main) thread, which the core requires.
+        // [CN] Dart 的 `CYLWebViewHttpDns`。method channel 的处理器运行在平台（主）线程，正是核心所要求的。
+        httpDnsChannel = MethodChannel(binding.binaryMessenger, HTTPDNS_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "enable" -> result.success(CYLWebViewHttpDns.enable(hostMappings(call.argument<Map<*, *>>("hostMappings"))))
+                    "setHostMappings" -> {
+                        CYLWebViewHttpDns.setHostMappings(hostMappings(call.argument<Map<*, *>>("hostMappings")))
+                        result.success(null)
+                    }
+                    "disable" -> {
+                        CYLWebViewHttpDns.disable()
+                        result.success(null)
+                    }
+                    "isEnabled" -> result.success(CYLWebViewHttpDns.isEnabled)
+                    else -> result.notImplemented()
+                }
+            }
+        }
         binding.platformViewRegistry.registerViewFactory(VIEW_TYPE, object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
             override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
                 // [EN] The container's address field, HUD and error page are AppCompat views; Flutter's context has no AppCompat
@@ -65,11 +86,18 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         preloaderChannel?.setMethodCallHandler(null)
         preloaderChannel = null
+        httpDnsChannel?.setMethodCallHandler(null)
+        httpDnsChannel = null
     }
+
+    // [EN] Keeps the entries whose key and value are both strings. [CN] 只保留键和值都是字符串的条目。
+    private fun hostMappings(raw: Map<*, *>?): Map<String, String> =
+        raw.orEmpty().entries.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }.toMap()
 
     companion object {
         const val VIEW_TYPE = "com.cyl.webview/CYLWebView"
         const val PRELOADER_CHANNEL = "com.cyl.webview/CYLWebViewPreloader"
+        const val HTTPDNS_CHANNEL = "com.cyl.webview/CYLWebViewHttpDns"
 
         private val nativeModuleFactories = LinkedHashMap<String, CYLFlutterNativeModuleFactory>()
 
