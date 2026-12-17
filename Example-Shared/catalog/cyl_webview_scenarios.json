@@ -609,34 +609,25 @@
     {
       "id": "localStatus",
       "title": {
-        "en": "D. HTTP status on demand (503)",
-        "cn": "D. 按需返回 HTTP 状态码（503）"
+        "en": "D. HTTP error status (503)",
+        "cn": "D. HTTP 错误状态码（503）"
       },
       "path": "/status/503",
       "switches": {},
       "situation": {
-        "en": "The page /status/<n> answers with the status you ask for.",
-        "cn": "/status/<n> 页面返回你指定的状态码。"
+        "en": "The page /status/<n> answers with the status you ask for (here 503).",
+        "cn": "/status/<n> 页面返回你指定的状态码（这里是 503）。"
       },
       "expect": {
-        "en": "The body says status 503.",
-        "cn": "页面内容为 status 503。"
+        "en": "The library reports the 503 as a failed load (its error page); a failed load counts as a pass here.",
+        "cn": "库把 503 报告为加载失败（显示其错误页）；这里加载失败即为通过。"
       },
       "proves": {
-        "en": "Error pages and status handling can be tested without a broken real server.",
-        "cn": "不需要真的坏掉的服务器，也能测试错误页和状态码处理。"
+        "en": "The error handling of the container can be tested without a broken real server; try /status/<n> with other numbers in the address field.",
+        "cn": "不需要真的坏掉的服务器，就能测试容器的错误处理；可在地址栏试其他数字。"
       },
-      "probes": [
-        {
-          "id": "body",
-          "where": "page",
-          "js": "document.body.innerText",
-          "expect": {
-            "op": "contains",
-            "value": "status 503"
-          }
-        }
-      ]
+      "probes": [],
+      "expectLoadFail": true
     },
     {
       "id": "localSlow",

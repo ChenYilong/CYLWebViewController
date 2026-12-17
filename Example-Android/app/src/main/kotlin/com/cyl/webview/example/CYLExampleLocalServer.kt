@@ -58,7 +58,7 @@ object CYLExampleLocalServer {
 
     private fun echo(request: com.cyl.webview.CYLLocalRequest) = CYLLocalResponse(
         JSONObject().put("method", request.method).put("contentType", request.headers["content-type"] ?: JSONObject.NULL)
-            .put("body", request.bodyText).put("length", request.body.size).toString(),
+            .put("body", request.bodyText).put("length", request.body.size).toString().replace("\\/", "/"),
         contentType = "application/json; charset=utf-8",
     )
 }

@@ -84,7 +84,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
 
     /** [EN] Switches `id`; returns why it failed, or null. Main thread (`isAjaxHookEnabled` demands it). [CN] 切换开关；失败返回原因，否则返回 null。主线程（`isAjaxHookEnabled` 要求）。 */
     private fun apply(id: String, on: Boolean): String? = when (id) {
-        "ajaxHook" -> container()?.webView?.let { it.engine.isAjaxHookEnabled = on; null } ?: "the Browser tab has no web view"
+        "ajaxHook" -> container()?.webView.let { web -> if (web == null) "the Browser tab has no web view" else { web.engine.isAjaxHookEnabled = on; null } }
         "hostMapping" -> if (!on) { CYLWebViewHttpDns.disable(); null } else {
             val mappings = CYLExampleScenarios.hostMappings(fields["hostMapping"]?.text)
             when {
@@ -172,7 +172,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         fun done(index: Int, probe: CYLExampleProbe, raw: String?) {
             val ok = CYLExampleScenarios.passes(probe.op, probe.expected, raw)
             lines[index] = (if (ok) "PASS " else "FAIL ") + probe.id + "  (" + probe.op + " " + probe.expected + ", got " + raw + ")"
-            if (--left == 0) results.text = "${scenario.title}: ${lines.count { it!!.startsWith("PASS") }}/${lines.size} passed\n" + lines.joinToString("\n")
+            if (--left == 0) results.text = "${scenario.title}: ${lines.count { it!!.startsWith("PASS") }}/${lines.size} passed\n" + lines.joinToString("\n") + (if (scenario.notes.isEmpty()) "" else "\n\n" + scenario.notes)
         }
         scenario.probes.forEachIndexed { index, probe ->
             if (probe.where == "native") {
