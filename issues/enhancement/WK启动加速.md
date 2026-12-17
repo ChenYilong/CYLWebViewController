@@ -1,5 +1,5 @@
 <!-- CYL-TODO-BEGIN -->
-> [!todo] TODO (2 of 10 steps open; re-checked 2026-12-13, task 21, third pass) / 复核后仍有 2 步未完成（共 10 步）
+> [!todo] TODO (2 of 10 steps open; re-checked 2026-12-13, task 21, third pass; 2026-12-17, task 30, fourth pass) / 复核后仍有 2 步未完成（共 10 步）（2026-12-17 第四轮复核，任务 30）
 > 
 > **Evaluation / 评估:** One link: web views are slow on first use, warm one up ahead of time. The core makes a web view ahead of time (pool, tested for reuse) but loads nothing in it and nothing measures the gain. The first pass said "already there, no code change", resting on the wrong claim that the pool preloads a page.
 > 
@@ -11,7 +11,7 @@
 | 2 | All | Compare each item with the code and docs of the repository | 本笔记“复核”一节：复用池只提前创建，不加载页面，没有测量 | done |
 | 3 | iOS | Check whether anything in the note (faster first render) applies to the iOS package | 实测：新建 431–462 ms，复用池 21–25 ms。`testFirstPageTimeWithAndWithoutThePool` | done |
 | 4 | Android | Check whether anything in the note (faster first render) applies to the Android package | 实测（Android API 35 模拟器（WebView 124），3 个新进程各 5 轮）：进程中首个 WebView 创建 210–302 ms，之后 11–25 ms，取出提前创建的 0–1 ms；首页完成冷启动 338–578 ms，使用提前创建的 107–135 ms。`takingAPreparedWebViewIsNotSlowerThanMakingOne` | done |
-| 5 | HarmonyOS | Check whether anything in the note (faster first render) applies to the HarmonyOS package | 包内没有复用池、预连接或预取（grep）；未实现、未运行。未提交：该包属于另一个会话 | TODO |
+| 5 | HarmonyOS | Check whether anything in the note (faster first render) applies to the HarmonyOS package | 包内没有复用池、预连接或预取（grep）；未实现、未运行。未提交：该包属于另一个会话 （2026-12-17 复核，任务 30）：HarmonyOS 包内仍没有复用池、预连接或预取（grep 无结果），保持 TODO | TODO |
 | 6 | Flutter | Check whether anything in the note (faster first render) applies to the Flutter package | 第三轮已接入并运行：`useWebViewPool`（模拟器） | done |
 | 7 | React Native | Check whether anything in the note (faster first render) applies to the React Native package | 第三轮已接入并运行：`CYLWebViewHost.usesWebViewPool`（模拟器） | done |
 | 8 | Mini Program | Check whether anything in the note (faster first render) applies to the Mini Program package | 不适用：小程序不能提前创建 `web-view` | done |

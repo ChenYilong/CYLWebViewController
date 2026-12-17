@@ -1,5 +1,5 @@
 <!-- CYL-TODO-BEGIN -->
-> [!todo] TODO (2 of 17 steps open; re-checked 2026-12-13, task 21, third pass) / 复核后仍有 2 步未完成（共 17 步）
+> [!todo] TODO (2 of 17 steps open; re-checked 2026-12-13, task 21, third pass; 2026-12-17, task 30, fourth pass) / 复核后仍有 2 步未完成（共 17 步）（2026-12-17 第四轮复核，任务 30）
 > 
 > **Evaluation / 评估:** A debugging log of a single sign-on page: with cookies chosen by URL the login failed, with all cookies it worked. The first pass closed it with one path test of `fixRequest` and never replayed a redirect chain. The second pass replays a login chain over two hosts in both hook modes: 2 defects were found and fixed (a stale `Cookie` header carried across redirects; native XMLHttpRequest cookies missing in the web view's store). The note's own failing variant needs that login system and cannot be replayed here.
 > 
@@ -10,8 +10,8 @@
 | 1 | All | List the items without any private host name or cookie value: path matching of cookies, HttpOnly cookies, cookies saved during redirects | 本笔记“复核”一节的条目表（N1–N10） | done |
 | 2 | iOS | Read how the core chooses cookies for a request (`fixRequest`, the cookie module) and write it in the row | 本笔记“复核”一节“内核如何选择 cookie” | done |
 | 3 | iOS | Add a package test: a cookie with path `/cas` and one with `/cas/` are both sent to `/cas/login` | `testCookiesWithAndWithoutTrailingSlashPathAreSent`（仅 `fixRequest`）+ 登录链测试：path 为 `/idp` 与 `/idp/` 的两个 cookie 都到达 `/idp/login/check` | done |
-| 4 | iOS | If the test shows a cookie is dropped, fix the path matching in the core | 发现并修复：重定向后的请求带着按第一个 URL 写入的旧 `Cookie` 头（身份提供方的 cookie 被发给业务站点；下一跳缺少重定向刚设置的 cookie）。修复位置：`CYLJSBridgeAjaxURLProtocol` 与 `CYLJSBridgeXMLHttpRequest` 的 `willPerformHTTPRedirection` | done |
-| 5 | iOS | Confirm `Set-Cookie` of every redirect hop is stored (301 / 302 / 303 path of the URL protocol) | `CYLWebViewControllerLoginRedirectTests`（默认模式）与 `CYLWebViewControllerLoginRedirectAjaxHookModeTests`（`.ajaxHook` 模式）各 7 项：301 / 302 / 303 / 307 / 308、XHR 登录、关闭 hook 后的 WebView 存储。首次运行 13 项失败 → 修复后全部通过 | done |
+| 4 | iOS | If the test shows a cookie is dropped, fix the path matching in the core | 发现并修复：重定向后的请求带着按第一个 URL 写入的旧 `Cookie` 头（身份提供方的 cookie 被发给业务站点；下一跳缺少重定向刚设置的 cookie）。修复位置：`CYLJSBridgeAjaxURLProtocol` 与 `CYLJSBridgeXMLHttpRequest` 的 `willPerformHTTPRedirection` （2026-12-17 复核，任务 30）：修复所在的 `CYLJSBridgeAjaxURLProtocol` 已移除；`CYLJSBridgeXMLHttpRequest` 的 `willPerformHTTPRedirection` 仍在，`testLoginChainThrough30xCarriesTheCookiesOfEveryHop` 系列（301 / 302 / 303 / 307 / 308）仍在 | done |
+| 5 | iOS | Confirm `Set-Cookie` of every redirect hop is stored (301 / 302 / 303 path of the URL protocol) | `CYLWebViewControllerLoginRedirectTests`（默认模式）与 `CYLWebViewControllerLoginRedirectAjaxHookModeTests`（`.ajaxHook` 模式）各 7 项：301 / 302 / 303 / 307 / 308、XHR 登录、关闭 hook 后的 WebView 存储。首次运行 13 项失败 → 修复后全部通过 （2026-12-17 复核，任务 30）：`CYLWebViewControllerLoginRedirectAjaxHookModeTests` 类已不存在（只剩一种模式）；`CYLWebViewControllerLoginRedirectTests` 现有 7 项：301 / 302 / 303 / 307 / 308、XHR 登录、关闭 hook 后的 WebView 存储 | done |
 | 6 | iOS | Write a FAQ entry "Single sign-on pages": what the hook does with cookies, how to switch the hook off for one web view | 记录类步骤 / record step: `docs/FAQ.md` “Single sign-on pages”（已按测试结果重写） | done |
 | 7 | Android | Confirm the native Ajax module asks `CookieManager` per URL (the system does the path matching) and stores cookies on every redirect hop | 第三轮：真实 WebView 上跨两个主机的链路 `aRedirectChainOverTwoHostsSendsAndStoresTheCookiesOfEachHop`（127.0.0.1 → localhost → 127.0.0.1，每一跳只带该主机与 path 的 cookie；需要 `withCredentials = true`） | done |
 | 8 | HarmonyOS | Record: ArkWeb sends cookies itself; nothing to add | 记录类步骤 / record step（阅读代码 + 模拟器运行）: 包内没有任何 cookie 代码（grep 无 `WebCookieManager`），重定向与 cookie 完全由 ArkWeb 处理，不涉及库代码。HarmonyOS 模拟器（Mate 70 Pro，未签名 HAP）运行确认：页面与服务端共用一个存储，下一个请求带上页面与服务端设置的 cookie，`HttpOnly` 对页面不可见。跨主机链路未单独运行（其中没有库代码） | done |
@@ -20,10 +20,10 @@
 | 11 | Mini Program | Record: not applicable | 记录类步骤 / record step（无需测试，以文档行为准）: section "All platforms" and the item rows of `docs/Enhancements.md`, commit `2bb3a7e` (branch `feat/enhancement-notes`) | done |
 | 12 | All | Add the rows and platform verdicts to `docs/Enhancements.md`; close this note | 不能关闭：第 17 步仍未完成（第三轮复核，2026-12-13） | TODO |
 | 13 | iOS | 两个存储不一致（笔记截图）：关闭 hook 后 App 的 cookie 复制到 WebView 存储，之后的导航带上它们 | `testCookiesOfTheChainAreInTheWebViewStoreOnceTheHookIsOff`（两种模式） | done |
-| 14 | iOS | `.ajaxHook` 模式：原生 XHR 登录得到的 cookie 写入 WebView 存储 | `testLoginSentByXHRCarriesTheCookiesAfterTheRedirect`（`.ajaxHook` 模式） | done |
+| 14 | iOS | `.ajaxHook` 模式：原生 XHR 登录得到的 cookie 写入 WebView 存储 | `testLoginSentByXHRCarriesTheCookiesAfterTheRedirect`（`.ajaxHook` 模式） （2026-12-17 复核，任务 30）：`.ajaxHook` 模式现为唯一模式；`testLoginSentByXHRCarriesTheCookiesAfterTheRedirect` 仍在 | done |
 | 15 | iOS | `Secure` cookie 在 https 下的发送（笔记中的票据与会话 cookie 都是 Secure） | 内核负责的部分（只是请求头，不需要 TLS）已测：`testSecureCookieAndTwoCookiesOfOneNameInTheRequestHeader`（https 请求头带 `Secure` cookie，http 不带；`fixRequest` 与注入脚本同样）。没有发出真实的 https 请求：TLS 传输由 `URLSession` 完成，不是内核代码；真实 TLS 登录仍是保留的限制（见 126 行与 `docs/Enhancements.md`） | done |
 | 16 | iOS | 同一请求头中出现两个同名 cookie（笔记第二组日志） | `testSecureCookieAndTwoCookiesOfOneNameInTheRequestHeader`：path 不同的同名 cookie 各出现一次，path 长的在前（RFC 6265 5.4）；`docs/FAQ.md` Single sign-on pages | done |
-| 17 | iOS | 笔记自身的失败变体（按 URL 过滤时登录失败） | 无法重放：需要原登录系统；本地链路在按 URL 选择 cookie 的现有实现下通过 | TODO |
+| 17 | iOS | 笔记自身的失败变体（按 URL 过滤时登录失败） | 无法重放：需要原登录系统；本地链路在按 URL 选择 cookie 的现有实现下通过 （2026-12-17 复核，任务 30）：仍无法重放：需要原登录系统，仓库与环境中都没有；按 `docs` 的约定属于“不可复现，写明原因”，但笔记要求的是笔记自身的失败变体，故保持 TODO，由负责人决定是否以“不可复现”关闭 | TODO |
 
 <!-- CYL-TODO-END -->
 输入SSO账号密码好, 进行完整登陆后, 携带的cookie:

@@ -7,3 +7,4 @@ export type { CYLJSBridgeData, CYLJSBridgeMethod, CYLJSBridgeModule, CYLJSBridge
 export { CYLJSBridgeMessageDispatcher, cylJSBridgeError } from './CYLJSBridgeMessageDispatcher';
 export type { CYLJSBridgeNativeMessage } from './CYLJSBridgeMessageDispatcher';
 export { CYLWebViewHttpDns } from './CYLWebViewHttpDns';
+export { CYLWebViewHostControl } from './CYLWebViewHostControl';

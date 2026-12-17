@@ -619,6 +619,27 @@ Open points recorded before the tasks started (kept for history):
 - `+load`-time swizzling and `NSProxy` subclasses have no Swift form; CYLTabBarController keeps such pieces in a small
   Objective-C target with the reason written down.
 
+## Task 30: re-check the TODO markers of `issues/enhancement` (2026-12-17) / 任务 30：复核 `issues/enhancement` 的 TODO 标记
+
+Owner prompt (verbatim) / 负责人原话:
+
+> 在master分支上更新issues/enhancement 文件中的 todo 标记，对比目前的实现效果，对比原有文档标记的todo 打分，评估是否可以移除todo
+
+**[EN]** Update the TODO markers of `issues/enhancement` on `master`, compare them with the implementation as it is now, score them against the TODOs the documents had, and judge whether a TODO can be removed.
+**[CN]** 见上方原文。
+
+Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:
+
+| Item | Points | Got | Evidence |
+|:---|---:|---:|:---|
+| Every open and every code-citing row compared with the code | 40 | 36 | the 19 notes with a TODO block; every backticked identifier and test name searched in the sources (183 identifiers, 29 not found, each checked); tests were **not** run again (-4) |
+| Stale evidence repaired | 30 | 28 | 26 rows annotated in the notes, 5 rows in [Enhancements.md](Enhancements.md); the HarmonyOS rows of Enhancements.md were not re-run (-2) |
+| Per note: score and whether the TODO can go | 20 | 20 | table "Fourth pass" in [Enhancements.md](Enhancements.md): none can be removed |
+| Task record, changelog | 10 | 10 | this section, CHANGELOG |
+| **Total** | **100** | **94** | |
+
+TODO (missing points) / 待办: run the unit tests on a Mac to confirm the 96 cited tests still pass (this environment has no Xcode); HarmonyOS steps, videos and the sso login system need the owner (see the table).
+
 ## Task 29: CYLCURLNetworking on the non-iOS platforms (2026-12-15) / 任务 29：非 iOS 平台接入 CYLCURLNetworking
 
 Prompt, design and limits: [HTTPDNS-Android.md](HTTPDNS-Android.md). Rubric (100; never stop below 60): Android `CYLWebViewHttpDns` opt-in, pinned by commit, default unchanged 40; Flutter and React Native Android hosts build with the dependency 20; HarmonyOS and Mini Program stated plainly 10; unit tests 15; docs 15.
@@ -674,3 +695,7 @@ Not renamed, on purpose / 有意保留:
 - **Scope:** every tracked file except `LICENSE`, whose MIT copyright notice stays. Git history is not rewritten.
   范围：`LICENSE`（MIT 版权声明）以外的全部受控文件；不改写 git 历史。
 - This replaces the earlier rule "credit the upstream project in README". / 取代此前“README 中致谢上游项目”的规则。
+
+## Task 31: Example Test panel (2026-12-17)
+
+Prompt and rubric: [Example-Test-Panel.md](Example-Test-Panel.md). Score 72/100: shared data and CI test done, GitHub page probes verified in headless Chromium; platform UI, native probe, device runs, POST scenario and remote bridge script delivery are TODO.

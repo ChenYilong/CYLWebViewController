@@ -40,6 +40,8 @@ jobs:
         run: node --test scripts/generate-shared-tab-images.test.js
       - name: The shared checks (JSON) and the page that runs them
         run: node --test scripts/shared-checks.test.js
+      - name: The shared scenarios and switches (JSON)
+        run: node --test scripts/shared-scenarios.test.js
       - name: HarmonyOS dispatcher and origin rules
         working-directory: CrossPlatform/harmonyos-cylwebview/cylwebview
         run: node --test

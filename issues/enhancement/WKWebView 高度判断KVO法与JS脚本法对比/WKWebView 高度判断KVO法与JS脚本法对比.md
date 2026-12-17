@@ -1,5 +1,5 @@
 <!-- CYL-TODO-BEGIN -->
-> [!todo] TODO (2 of 12 steps open; re-checked 2026-12-13, task 21, third pass) / 复核后仍有 2 步未完成（共 12 步）
+> [!todo] TODO (2 of 12 steps open; re-checked 2026-12-13, task 21, third pass; 2026-12-17, task 30, fourth pass) / 复核后仍有 2 步未完成（共 12 步）（2026-12-17 第四轮复核，任务 30）
 > 
 > **Evaluation / 评估:** Two ways to get the content height (observing `scrollView.contentSize`, a script), the iframe check, the offset nudge after going back. Re-checked in task 21: the iOS and Android recipes are covered by tests that ran; the links of the first pass pointed to a folder that does not exist and are corrected. Open: a run on HarmonyOS, Flutter and React Native.
 > 
@@ -18,7 +18,7 @@
 | 9 | Mini Program | Record: not applicable, `web-view` always fills the page | 记录类步骤 / record step（无需测试，以文档行为准）: section "All platforms" and the item rows of `docs/Enhancements.md`, commit `2bb3a7e` (branch `feat/enhancement-notes`) | done |
 | 10 | All | Update the row in `docs/Enhancements.md` from "not a library feature" to "documented recipe"; close this note | 不能关闭：第 12 步仍未完成（第三轮复核，2026-12-13） | TODO |
 | 11 | iOS, Android | Check every statement of the note on a real web view, and the recipes of steps 2 to 5 (added after the owner's review: steps 5 to 8 had a document as their only evidence, and the Android recipe was written from memory) | iOS: `CYLWebViewControllerContentHeightTests`, 5 tests pass. Android: `CYLWebViewContentHeightInstrumentedTest`, 3 tests pass on an Android 15 emulator. One sentence of the FAQ was wrong and is corrected; section "各平台的处理" at the end of this file | done |
-| 12 | HarmonyOS, Flutter, React Native | Run the recipe on a device | HarmonyOS 模拟器（Mate 70 Pro，未签名 HAP）已运行：3000 px 高的页面在 `onPageEnd` 时 `getPageHeight()` 返回 3000（等于页面的 `scrollHeight`）；短页面返回 1811，不是内容高度；`FIT_CONTENT` 未运行（临时日志，未提交：该包属于另一个会话）。Flutter / React Native 已运行（Android 模拟器）：页面用 `ResizeObserver` 把 `scrollHeight` 经模块 `demo.contentHeight` 上报，Dart / JS 模块先后收到 3000 与 4500（`Example-Shared/web/height.html`）。仍未完成的只有 HarmonyOS 的 `FIT_CONTENT` 与内容变化后的取值 | TODO |
+| 12 | HarmonyOS, Flutter, React Native | Run the recipe on a device | HarmonyOS 模拟器（Mate 70 Pro，未签名 HAP）已运行：3000 px 高的页面在 `onPageEnd` 时 `getPageHeight()` 返回 3000（等于页面的 `scrollHeight`）；短页面返回 1811，不是内容高度；`FIT_CONTENT` 未运行（临时日志，未提交：该包属于另一个会话）。Flutter / React Native 已运行（Android 模拟器）：页面用 `ResizeObserver` 把 `scrollHeight` 经模块 `demo.contentHeight` 上报，Dart / JS 模块先后收到 3000 与 4500（`Example-Shared/web/height.html`）。仍未完成的只有 HarmonyOS 的 `FIT_CONTENT` 与内容变化后的取值 （2026-12-17 复核，任务 30）：HarmonyOS 包未变（`CrossPlatform/harmonyos-cylwebview` 最近一次改动是 #30 的版本号）；`FIT_CONTENT` 仍未运行，保持 TODO | TODO |
 
 <!-- CYL-TODO-END -->
   
