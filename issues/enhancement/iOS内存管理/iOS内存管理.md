@@ -1,5 +1,5 @@
 <!-- CYL-TODO-BEGIN -->
-> [!todo] TODO (3 of 10 steps open; re-checked 2026-12-13, task 21, third pass) / 复核后仍有 3 步未完成（共 10 步）
+> [!todo] TODO (3 of 10 steps open; re-checked 2026-12-13, task 21, third pass; 2026-12-17, task 30, fourth pass) / 复核后仍有 3 步未完成（共 10 步）（2026-12-17 第四轮复核，任务 30）
 > 
 > **Evaluation / 评估:** Three links about iOS memory. The main article has a section on WKWebView white screens when memory is high: the first pass called the note "not about web views" without opening the links.
 > 
@@ -9,9 +9,9 @@
 |:--|:--|:--|:--|:--|
 | 1 | All | Read the whole note and list every item that could change the library | 本笔记“复核”一节 | done |
 | 2 | All | Compare each item with the code and docs of the repository | 本笔记“复核”一节 | done |
-| 3 | iOS | Check whether anything in the note (memory links) applies to the iOS package | 白屏：`testKilledWebContentProcessReloadsThePage`、`testADelegateThatHandlesTheEndOfTheProcessIsCalledOnce`、`testAHiddenWebViewWhoseProcessEndedShowsItsPageAgain`。内存警告：`testMemoryWarningEmptiesThePoolAndAReleasedPoolDoesNotListen`。问答链接已读（虚拟内存上限，无 WebView 内容）。仍未完成：视频（42 分钟，标题《iOS内存管理及优化》）未观看，字幕下载为空；图片文件不在导出中 | TODO |
+| 3 | iOS | Check whether anything in the note (memory links) applies to the iOS package | 白屏：`testKilledWebContentProcessReloadsThePage`、`testADelegateThatHandlesTheEndOfTheProcessIsCalledOnce`、`testAHiddenWebViewWhoseProcessEndedShowsItsPageAgain`。内存警告：`testMemoryWarningEmptiesThePoolAndAReleasedPoolDoesNotListen`。问答链接已读（虚拟内存上限，无 WebView 内容）。仍未完成：视频（42 分钟，标题《iOS内存管理及优化》）未观看，字幕下载为空；图片文件不在导出中 （2026-12-17 复核，任务 30）：视频（42 分钟）仍未观看，字幕为空；图片文件仍不在仓库、历史与图片仓库 ChenYilong/ChenYilong 中，保持 TODO | TODO |
 | 4 | Android | Check whether anything in the note (memory links) applies to the Android package | 渲染进程被回收：`theContainerShowsThePageAgainAfterTheRenderProcessIsGone`、`aWebViewWhoseRenderProcessIsGoneIsNotUsedAgain`（模拟器） | done |
-| 5 | HarmonyOS | Check whether anything in the note (memory links) applies to the HarmonyOS package | HarmonyOS 模拟器实测：渲染进程退出后白屏、无回调；`onRenderExited` 未处理（未提交：该包属于另一个会话） | TODO |
+| 5 | HarmonyOS | Check whether anything in the note (memory links) applies to the HarmonyOS package | HarmonyOS 模拟器实测：渲染进程退出后白屏、无回调；`onRenderExited` 未处理（未提交：该包属于另一个会话） （2026-12-17 复核，任务 30）：HarmonyOS 包内仍没有 `onRenderExited`，保持 TODO | TODO |
 | 6 | Flutter | Check whether anything in the note (memory links) applies to the Flutter package | 第三轮修复并运行：渲染进程丢失后模块重新接到新 WebView 上（Flutter 示例，模拟器 `kill -9`） | done |
 | 7 | React Native | Check whether anything in the note (memory links) applies to the React Native package | 第三轮修复并运行：同上（React Native 示例，模拟器） | done |
 | 8 | Mini Program | Check whether anything in the note (memory links) applies to the Mini Program package | 不适用 | done |

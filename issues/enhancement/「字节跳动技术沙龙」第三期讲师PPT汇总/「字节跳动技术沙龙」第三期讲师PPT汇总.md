@@ -1,5 +1,5 @@
 <!-- CYL-TODO-BEGIN -->
-> [!todo] TODO (2 of 11 steps open; re-checked 2026-12-13, task 21, third pass) / 复核后仍有 2 步未完成（共 11 步）
+> [!todo] TODO (2 of 11 steps open; re-checked 2026-12-13, task 21, third pass; 2026-12-17, task 30, fourth pass) / 复核后仍有 2 步未完成（共 11 步）（2026-12-17 第四轮复核，任务 30）
 > 
 > **Evaluation / 评估:** A video link and five slide files (architecture, stability, test automation, smoothness, build system). Only the text layer of the slides was read; most slides are pictures and the video was not watched, so "nothing about web views" holds for the text layer only.
 > 
@@ -9,7 +9,7 @@
 |:--|:--|:--|:--|:--|
 | 1 | All | Read the whole note and list every item that could change the library | 本笔记“复核”一节 | done |
 | 2 | All | Compare each item with the code and docs of the repository | 本笔记“复核”一节 | done |
-| 3 | iOS | Check whether anything in the note (slides) applies to the iOS package | 五个文件共 198 页已全部按图片查看（36 张拼图）；架构一篇中字太小的 9 页（6、10、11、15、19、21、25、26、28）已按原尺寸重读。WebView 只出现两处：第 11 页把 `WebViewService` 画在基础服务层；第 15 页的组件依赖度排行中 WebView 为 8.75（第三）。对应到内核：包没有任何外部依赖、不依赖业务代码，业务能力通过模块接口由 App 注册（`Package.swift`；CI 的 SwiftPM 构建）。稳定性与流畅性两点：不再 `main.sync`（`testMultipartBodyIsReadWhileTheMainThreadWaits`），复用池不在持锁时回调（`testThePoolDoesNotHoldItsLockWhileItCallsAWebView`），URL protocol 类惰性注册（`testRequestsPassThroughURLProtocol`）。另外两篇中约 20 页调试器 / 工具截图的正文只能部分辨认（标题可读，无 WebView 字样） | done |
+| 3 | iOS | Check whether anything in the note (slides) applies to the iOS package | 五个文件共 198 页已全部按图片查看（36 张拼图）；架构一篇中字太小的 9 页（6、10、11、15、19、21、25、26、28）已按原尺寸重读。WebView 只出现两处：第 11 页把 `WebViewService` 画在基础服务层；第 15 页的组件依赖度排行中 WebView 为 8.75（第三）。对应到内核：包没有任何外部依赖、不依赖业务代码，业务能力通过模块接口由 App 注册（`Package.swift`；CI 的 SwiftPM 构建）。稳定性与流畅性两点：不再 `main.sync`（`testMultipartBodyIsReadWhileTheMainThreadWaits`），复用池不在持锁时回调（`testThePoolDoesNotHoldItsLockWhileItCallsAWebView`），URL protocol 类惰性注册（`testRequestsPassThroughURLProtocol`）。另外两篇中约 20 页调试器 / 工具截图的正文只能部分辨认（标题可读，无 WebView 字样） （2026-12-17 复核，任务 30）：`testRequestsPassThroughURLProtocol`（URL protocol 惰性注册）随 #25 移除，该点不再适用（已没有 URL protocol 类）；`testMultipartBodyIsReadWhileTheMainThreadWaits`、`testThePoolDoesNotHoldItsLockWhileItCallsAWebView` 仍在 | done |
 | 4 | Android | Check whether anything in the note (slides) applies to the Android package | 不适用：条目是 Objective-C / iOS 的语言与运行时话题 | done |
 | 5 | HarmonyOS | Check whether anything in the note (slides) applies to the HarmonyOS package | 不适用：条目是 Objective-C / iOS 的语言与运行时话题 | done |
 | 6 | Flutter | Check whether anything in the note (slides) applies to the Flutter package | 不适用：条目是 Objective-C / iOS 的语言与运行时话题 | done |
@@ -17,7 +17,7 @@
 | 8 | Mini Program | Check whether anything in the note (slides) applies to the Mini Program package | 不适用 | done |
 | 9 | All | Write the verdict and its reason in `docs/Enhancements.md` (section "All platforms") | 记录类步骤 / record step: `docs/Enhancements.md` 对应行已重写 | done |
 | 10 | All | Confirm no code change is needed and close this note | 不能关闭：第 11 步仍未完成（第三轮复核，2026-12-13） | TODO |
-| 11 | All | 查看五个文件中的图片页与视频 | 图片页已全部查看（见第 3 行）。仍未完成：视频（3 小时 54 分，沙龙录像）未观看，字幕下载为空 | TODO |
+| 11 | All | 查看五个文件中的图片页与视频 | 图片页已全部查看（见第 3 行）。仍未完成：视频（3 小时 54 分，沙龙录像）未观看，字幕下载为空 （2026-12-17 复核，任务 30）：沙龙录像（3 小时 54 分）仍未观看，字幕为空，保持 TODO | TODO |
 
 <!-- CYL-TODO-END -->
 [https://youtu.be/Yzb66uq_NdA](https://youtu.be/Yzb66uq_NdA)
@@ -57,5 +57,5 @@
 |:--|:--|:--|:--|:--|
 | 1 | WebView 相关内容 | 五个文件的文字层中未找到（检索词：web view、hybrid、bridge、cookie、URL protocol、离线包、白屏） | — | 仅文字层；图片页与视频未查看（TODO）（第二轮的记录；现状见上方第三轮条目表 1） |
 | 2 | 稳定性：主线程被与其他线程共用的锁阻塞 | 复用池的信号量在主线程与其他线程上使用，只包住集合操作；`CYLJSBridgeStreamingMultipartFormData` 的 `main.sync` | 无 | TODO（第二轮的记录；现状见上方第三轮条目表 2） |
-| 3 | 稳定性：`main` 之前执行的代码 | URL protocol 类惰性注册，不在加载时执行 | `testRequestsPassThroughURLProtocol` | 完成 |
+| 3 | 稳定性：`main` 之前执行的代码 | URL protocol 类惰性注册，不在加载时执行 | `testRequestsPassThroughURLProtocol`（2026-12-17 复核：测试与 URL protocol 类已随 #25 移除，该点不再适用） | 完成 |
 <!-- CYL-REVIEW-END -->

@@ -1,5 +1,5 @@
 <!-- CYL-TODO-BEGIN -->
-> [!todo] TODO (2 of 14 steps open; re-checked 2026-12-13, task 21, third pass) / 复核后仍有 2 步未完成（共 14 步）
+> [!todo] TODO (2 of 14 steps open; re-checked 2026-12-13, task 21, third pass; 2026-12-17, task 30, fourth pass) / 复核后仍有 2 步未完成（共 14 步）（2026-12-17 第四轮复核，任务 30）
 > 
 > **Evaluation / 评估:** Cookie sync between the WebKit process and the app: the cookie file on disk with a private API (declined), the `document.cookie` hook, session cookies. Re-checked in task 21: the hook is now tested from a page in both directions and a wrong default path was fixed; the Android `flush()` step had no test and is open again.
 > 
@@ -20,7 +20,7 @@
 | 11 | Mini Program | Record: not applicable, `web-view` cookies belong to WeChat | 记录类步骤 / record step（无需测试，以文档行为准）: section "All platforms" and the item rows of `docs/Enhancements.md`, commit `2bb3a7e` (branch `feat/enhancement-notes`) | done |
 | 12 | All | Add the cookie rows and platform verdicts to `docs/Enhancements.md`; close this note | 不能关闭：第 14 步仍未完成（第三轮复核，2026-12-13） | TODO |
 | 13 | Android | Prove on a real WebView that the note's problems do not exist on Android and that the native `ajax` module shares cookies with the page (added after the owner's review: the rows above for the other platforms had a document as their only evidence) | `CYLWebViewCookieInstrumentedTest`: 7 tests pass on an Android 15 emulator (WebView 124); section "其他端的处理" at the end of this file | done |
-| 14 | HarmonyOS | Run the same four cases (page to app, app to page, session cookie, hooks off) on a device | HarmonyOS 模拟器（Mate 70 Pro，未签名 HAP）已运行（hook 关闭）：页面设置的 cookie 随下一个请求到达服务端，服务端设置的 cookie 页面可读，`HttpOnly` 对页面不可见。发现缺口：`aa force-stop` 之后 cookie（含 `max-age=3600`）丢失，原因未确定；需要调用 `WebCookieManager.saveCookieAsync()` 的构建与正常退出的对照。未提交：该包属于另一个会话 | TODO |
+| 14 | HarmonyOS | Run the same four cases (page to app, app to page, session cookie, hooks off) on a device | HarmonyOS 模拟器（Mate 70 Pro，未签名 HAP）已运行（hook 关闭）：页面设置的 cookie 随下一个请求到达服务端，服务端设置的 cookie 页面可读，`HttpOnly` 对页面不可见。发现缺口：`aa force-stop` 之后 cookie（含 `max-age=3600`）丢失，原因未确定；需要调用 `WebCookieManager.saveCookieAsync()` 的构建与正常退出的对照。未提交：该包属于另一个会话 （2026-12-17 复核，任务 30）：HarmonyOS 包内仍没有 `saveCookieAsync`（grep 无结果），保持 TODO | TODO |
 
 <!-- CYL-TODO-END -->
 [2020-10-29 22:12:24]

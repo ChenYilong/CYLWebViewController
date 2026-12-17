@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** Docs: `issues/enhancement` TODO markers re-checked against the code (task 30): no TODO can be removed (HarmonyOS steps, unwatched videos, the sso login system); 16 "done" rows that cited code removed in #25 now say what replaced them; `docs/Enhancements.md` has a "Fourth pass" table.
+- **[CN]** 文档：`issues/enhancement` 的 TODO 标记已对照代码复核（任务 30）：没有 TODO 可以移除（HarmonyOS 步骤、未观看的视频、sso 登录系统）；16 行引用了 #25 已移除代码的“done”现在写明了替代方式；`docs/Enhancements.md` 新增“第四轮”表。
 - **[EN]** Flutter and React Native (Android): opt-in HTTPDNS switch `CYLWebViewHttpDns` (`enable(hostMappings)`, `setHostMappings`, `disable`, `isEnabled()`) over the Android core's `CYLWebViewHttpDns`; method channel `com.cyl.webview/CYLWebViewHttpDns` (Flutter) and native module `CYLWebViewHttpDns` (React Native); other platforms do nothing and report false. Tested with a mocked channel / fake native side; not run on a device.
 - **[CN]** Flutter 与 React Native（Android）：可选启用的 HTTPDNS 开关 `CYLWebViewHttpDns`（`enable(hostMappings)`、`setHostMappings`、`disable`、`isEnabled()`），封装 Android 核心的 `CYLWebViewHttpDns`；Flutter 用 method channel `com.cyl.webview/CYLWebViewHttpDns`，React Native 用原生模块 `CYLWebViewHttpDns`；其他平台不做任何事并返回 false。用模拟 channel / 假原生侧做了测试；未在设备上运行。
 

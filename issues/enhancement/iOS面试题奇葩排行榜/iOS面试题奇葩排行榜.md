@@ -1,5 +1,5 @@
 <!-- CYL-TODO-BEGIN -->
-> [!done] DONE (10 of 10 steps; re-checked 2026-12-13, task 21, third pass) / 复核后全部完成
+> [!done] DONE (10 of 10 steps; re-checked 2026-12-13, task 21, third pass; 2026-12-17, task 30, fourth pass) / 复核后全部完成（2026-12-17 第四轮复核，任务 30）
 > 
 > **Evaluation / 评估:** Interview questions (string to BOOL, autorelease pools, thread switching, retain cycles, KVO, class clusters). No web view feature, but four topics match library code. The first pass wrote "not about web views" and checked nothing.
 > 

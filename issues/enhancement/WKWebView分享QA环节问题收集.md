@@ -1,5 +1,5 @@
 <!-- CYL-TODO-BEGIN -->
-> [!todo] TODO (2 of 15 steps open; re-checked 2026-12-13, task 21, third pass) / 复核后仍有 2 步未完成（共 15 步）
+> [!todo] TODO (2 of 15 steps open; re-checked 2026-12-13, task 21, third pass; 2026-12-17, task 30, fourth pass) / 复核后仍有 2 步未完成（共 15 步）（2026-12-17 第四轮复核，任务 30）
 > 
 > **Evaluation / 评估:** Five questions and a snippet: another rendering engine, screenshots from the page, many bridge methods, white screen after the app comes back, web views in list cells. The first pass closed the Android white screen while the screen stayed blank, and nothing tested reuse. The second pass: the Android container now makes a new web view and loads the page again, the pool drops dead web views and clears sessionStorage, reuse is tested on both platforms. Open: the background case, Flutter, React Native, HarmonyOS.
 > 
@@ -21,7 +21,7 @@
 | 12 | iOS | 复用的 WebView 打开的第一个页面留在返回列表中 | `testAWebViewTakenAgainFromThePoolIsClean`（本轮发现并修复：issue #78 的清理在首个页面提交时把该页面也移除，之后打开的页面无法返回到它；现改为保留当前项） | done |
 | 13 | iOS | 白屏：App 从后台返回的场景；隐藏的 WebView；delegate 已释放而 WebView 仍在池中 | 第三轮：`CYLWebView` 实现 `webViewWebContentProcessDidTerminate`。`testAHiddenWebViewWhoseProcessEndedShowsItsPageAgain`（不在窗口中的 WebView）、`testAWebViewWhoseProcessEndedIsNotHandedOutByThePool`（池中等待、delegate 已无） | done |
 | 14 | iOS | 复用池无法丢弃损坏的 WebView：`cylInvalid` 只被读取，从未被设置 | 第三轮已修复：进程结束时设置 `cylInvalid`，入池与出池都丢弃。`testAWebViewWhoseProcessEndedIsNotHandedOutByThePool` | done |
-| 15 | HarmonyOS | 实现并运行 `onRenderExited` 的处理 | HarmonyOS 模拟器（Mate 70 Pro，未签名 HAP）实测：未处理时 App 存活但白屏，没有回调也没有错误页；临时加入 `onRenderExited` 后 `loadUrl` 可恢复（reason=2，新的 render 进程出现）。未提交：该包属于另一个会话。需要：在 `CYLWebView.ets` 增加 `onRenderExited` 并重新加载 | TODO |
+| 15 | HarmonyOS | 实现并运行 `onRenderExited` 的处理 | HarmonyOS 模拟器（Mate 70 Pro，未签名 HAP）实测：未处理时 App 存活但白屏，没有回调也没有错误页；临时加入 `onRenderExited` 后 `loadUrl` 可恢复（reason=2，新的 render 进程出现）。未提交：该包属于另一个会话。需要：在 `CYLWebView.ets` 增加 `onRenderExited` 并重新加载 （2026-12-17 复核，任务 30）：HarmonyOS 包内仍没有 `onRenderExited`（grep 无结果），保持 TODO | TODO |
 
 <!-- CYL-TODO-END -->
   

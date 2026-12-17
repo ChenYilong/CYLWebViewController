@@ -1,5 +1,5 @@
 <!-- CYL-TODO-BEGIN -->
-> [!done] DONE (15 of 15 steps; re-checked 2026-12-13, task 21, third pass) / 复核后全部完成
+> [!done] DONE (15 of 15 steps; re-checked 2026-12-13, task 21, third pass; 2026-12-17, task 30, fourth pass) / 复核后全部完成（2026-12-17 第四轮复核，任务 30）
 > 
 > **Evaluation / 评估:** The talk's ten headings: body loss, body cache limit, disk path upload, global interception, offline package and hook, cookie hook. The first pass cited tests that check other things (the age bound instead of the method filter, a script count instead of the cookie repair). The second pass tested global interception (defect fixed), the cookie hook from a page and the cookie path (defect fixed). Open: the body cache method filter with a cross-origin preflight.
 > 
@@ -10,7 +10,7 @@
 | 1 | All | List the ten headings as items (the pictures are in `../WKWebView吐槽大会/assets`, outside this folder) | 本笔记“复核”一节的条目表（T1–T12） | done |
 | 2 | iOS | Body cache limit: use the bound added for the note "Ajax hook待解决问题总计" and name it here | 第三轮发现并修复缺陷（预检拿走 body）：`testCrossOriginPostWithAPreflightKeepsItsBody` | done |
 | 3 | iOS | Confirm the duplicate cookie fix has its test | 笔记的条目是“修复 domain / path 参数”。`testCookieSetInASubdirectoryGetsThatDirectoryAsItsPath`（缺省 path 修复为页面目录，复制存储后只有一个同名 cookie）、`testCookieScriptIsNotDuplicated`、`testTheBridgeSurvivesRepeatedLoadsWithTheHookOff` | done |
-| 4 | iOS | Confirm the answer on global interception (per web view switch) is in the FAQ | `docs/FAQ.md` “Hook only some domains”（已重写：注册是进程级的）；`testAPageThatIsNotHookedKeepsItsBodyWhileAHookedWebViewIsAlive`、`testAPlainWKWebViewKeepsItsBodyWhileTheInterceptionIsPaused` | done |
+| 4 | iOS | Confirm the answer on global interception (per web view switch) is in the FAQ | `docs/FAQ.md` “Hook only some domains”（已重写：注册是进程级的）；`testAPageThatIsNotHookedKeepsItsBodyWhileAHookedWebViewIsAlive`、`testAPlainWKWebViewKeepsItsBodyWhileTheInterceptionIsPaused` （2026-12-17 复核，任务 30）：FAQ 已改写为“拦截按 WebView，没有进程级的注册”；`testAPageThatIsNotHookedKeepsItsBodyWhileAHookedWebViewIsAlive` 仍在，`testAPlainWKWebViewKeepsItsBodyWhileTheInterceptionIsPaused` 已移除 | done |
 | 5 | iOS | Confirm the offline package answer is in the FAQ and add the cache header advice | 记录类步骤 / record step: `docs/FAQ.md` “Offline resources”，已补充“离线包与 hook 同开同关” | done |
 | 6 | Android | Record per heading: body loss and global interception do not exist; offline resources go through `shouldInterceptRequest` in the app | 记录类步骤 / record step（无需测试，以文档行为准）: section "All platforms" and the item rows of `docs/Enhancements.md`, commit `2bb3a7e` (branch `feat/enhancement-notes`) | done |
 | 7 | HarmonyOS | Record per heading: `onInterceptRequest` in the app; no body loss | 记录类步骤 / record step: `docs/Enhancements.md` 对应单元格；`onInterceptRequest` 在 SDK 20 的 d.ts 中存在；未在设备上运行（见新增行） | done |
