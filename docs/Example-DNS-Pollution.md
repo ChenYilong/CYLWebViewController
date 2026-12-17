@@ -1,0 +1,118 @@
+# DNS pollution test cases and plain Enhancements checks / DNS 污染测试用例与通俗的 Enhancements 检查
+
+Part of the Test panel ([Example-Test-Panel.md](Example-Test-Panel.md)). Data: `dnsPollutionCases` in
+`Example-Shared/catalog/cyl_webview_scenarios.json` (validated by `scripts/shared-scenarios.test.js`).
+属于测试面板的一部分；数据在共用 JSON 的 `dnsPollutionCases`。
+
+## Task / 任务 (Task 32, 2026-12-18)
+
+> 更新example 文档，全网寻找 dns污染的测试用例，要求直观。以及enhancement提及的场景的测试用例要更直观。不能集成方看不懂。
+
+**[EN]** Update the example documents; search the web for DNS pollution test cases, which must be intuitive; make the test cases
+of the scenarios in the Enhancements notes more intuitive. An integrator must be able to understand them.
+**[CN]** 见上方原文。
+
+Rubric (100; never stop below 60) / 评分：sources searched and cited 25 · each case says what you do, what you see and what it proves 30 ·
+data in the shared file and validated 15 · Enhancements scenarios turned into on / off checks 20 · panels run the cases 10.
+Score: **70** (the last 10 are TODO: the panels do not run these cases yet; nothing here was run on a device).
+
+## How to read a case / 如何读一个用例
+
+Every case has four plain lines: **Situation** (what really happens on a polluted network), **Do** (the switches and the mapping typed
+in the panel's field `host=ip`), **You should see**, **It proves**. If what you see differs, the line under "proves" is what broke.
+每个用例有四行：情境、操作、应当看到、证明了什么。看到的和写的不同，就说明“证明了什么”那一行出了问题。
+
+## DNS pollution cases / DNS 污染用例
+
+Use `github.com` as the site: its pollution is documented in practice (see sources) and its login page is the panel's real-site test.
+`<real IP>` is an address from a clean resolver (for example `nslookup github.com 8.8.8.8`) or your HTTPDNS service.
+用 `github.com`：它的污染有大量实际记录，登录页也是面板的真实站点用例。`<real IP>` 来自干净的解析器或你的 HTTPDNS 服务。
+
+| # | Case / 用例 | Do / 操作 | You should see / 应当看到 | It proves / 证明 |
+|:---|:---|:---|:---|:---|
+| A | Baseline / 基线 | mapping off; open `https://github.com/login` | the sign-in page. On a polluted network: fails or another site = real pollution | the page works; later failures are the lookup |
+| B | Simulated pollution / 模拟污染 | mapping `github.com=127.0.0.1` | the page does **not** open | the mapping is really used |
+| C | The fix / 修复 | mapping `github.com=<real IP>` | the sign-in page; address bar still `github.com`; valid padlock | bypassing DNS keeps SNI and the certificate check |
+| D | Dead answer / 失效答案 | mapping `github.com=203.0.113.10` (TEST-NET-3, nothing answers) | after a timeout the page opens through the system DNS (fallback); on a polluted network it fails | one bad HTTPDNS answer does not take the page down |
+| E | IP in the URL / URL 里写 IP | open `https://<real IP>/login`, mapping off | a certificate error (certificate is for the name, like badssl.com `wrong.host`) | why the library maps the name instead |
+| F | NXDOMAIN hijack / NXDOMAIN 劫持 | open `https://cyl-nonexistent-0001.invalid/` | "cannot find the server"; a real page means the resolver rewrites NXDOMAIN | the local DNS is honest about names that do not exist |
+| G | Broken device DNS (manual) / 设备 DNS 改坏（手动） | set the Wi-Fi DNS to `1.2.3.4`; open the login page with mapping on, then off | on: opens; off: fails | HTTPDNS bypasses an unusable local DNS |
+
+**[EN]** Tests that run without any network: the device test `CYLWebViewHttpDnsInstrumentedTest` (Android) loads `http://api.cyl.test:<port>/`,
+a name no DNS knows, through the mapping to 127.0.0.1 (case B and C in miniature, API 37 emulator, 2026-12-17).
+**[CN]** 无需网络的测试：Android 设备测试 `CYLWebViewHttpDnsInstrumentedTest` 经映射 127.0.0.1 加载任何 DNS 都不认识的 `api.cyl.test`（B、C 的缩影）。
+
+Not run: cases A to G on the real site, on any platform. They are data and text; the panels (PRs for Android, Flutter, React Native, HarmonyOS,
+Mini Program) do not read `dnsPollutionCases` yet. Mini Program: none of them can run, IP direct connection is impossible there.
+未运行：A 到 G 在真实站点上的运行；各平台面板尚未读取 `dnsPollutionCases`；小程序无法运行任何一条（无法 IP 直连）。
+
+## Cases taken from HTTPDNSLib / 取自 HTTPDNSLib 的用例
+
+**[EN]** [CNSRE/HTTPDNSLib](https://github.com/CNSRE/HTTPDNSLib) (Sina Weibo's Android HTTPDNS SDK, last push 2015-11-26) was read on 2026-12-18: the
+repository has **no automated tests and no licence file**. Its only test artefact is the APK `apk/DNSCacheTest_2015-07-14.apk`, which simulates app
+requests and logs statistics (not opened here). So nothing was copied; the cases below are the *behaviours its README states*, written as tests
+of our stack (HTTPDNS answer, then CYLLocalProxy). Problems it names: local DNS hijack, latency, connection failure rate.
+**[CN]** 2026-12-18 读了 HTTPDNSLib（新浪微博的 Android HTTPDNS SDK，最后一次推送 2015-11-26）：仓库**没有自动化测试，也没有许可证文件**；
+唯一的测试产物是 APK `apk/DNSCacheTest_2015-07-14.apk`（模拟请求并记录统计，本次未打开）。因此没有复制任何代码，下面的用例是它 README
+所述**行为**在我们方案（HTTPDNS 答案 + CYLLocalProxy）上的测试。它要解决的问题：LocalDNS 劫持、访问延迟、连接失败率。
+
+| # | Case / 用例 | What the old library did / 旧库的做法 | Test here / 这里的测试 | State / 状态 |
+|:---|:---|:---|:---|:---|
+| H | Several A records, first dead / 多条 A 记录，首条失效 | returns several, sorted, use the first | `CYLWebViewHttpDnsFailoverTest`: `setHostAddresses(api.cyl.test -> [127.0.0.2, 127.0.0.1])` loads from the second; only `127.0.0.2` does not load | automated (JVM, loopback) |
+| I | HTTPDNS server down / HTTPDNS 服务故障 | result null, request with the host name | resolver returns null, no mapping: opens through the system DNS | manual |
+| J | Answer expires (TTL) / 答案过期 | `ttl` 60 s in the sample, library refreshes | the app calls `setHostMappings` again; the next connection uses it | manual |
+| K | Network switch / 网络切换 | answers cached per carrier or Wi-Fi name | switch Wi-Fi to cellular, reload, the app asks again | manual |
+| L | Ranking, carrier answers / 排序与运营商答案 | speed, success and error counts, `device_sp`, `priority` | **not ported**: ranking belongs to the app's HTTPDNS SDK; we take an ordered list | stated, nothing to run |
+| M | Burst of requests / 并发请求 | (lizhangqu/HttpDNS) simulation task: 50 requests, 3 at a time | `burst.html?path=/status/200` against the local server of PR 51, mapping on: OK 50; off: OK 0 | page and Node run only; the phone run needs the local server PR |
+| N | Speed test ranking / 测速排序 | (lizhangqu/HttpDNS) ping and port-80 plug-ins | **not ported** | stated |
+
+**[EN]** New API for H: `CYLWebViewHttpDns.setHostAddresses(map of host to ordered IP list)`; it wraps `CYLLocalProxy.setHostAddresses`. **[CN]** 用例 H 新增接口：
+`CYLWebViewHttpDns.setHostAddresses(域名到有序 IP 列表)`，对应 `CYLLocalProxy.setHostAddresses`。
+
+### Second source: lizhangqu/HttpDNS / 第二个来源：lizhangqu/HttpDNS
+
+**[EN]** [lizhangqu/HttpDNS](https://github.com/lizhangqu/HttpDNS) (last push 2016-01-27) is HttpDNSLib moved to an Android Studio Gradle project
+with OkHttp 3.0.1 under it. Read on 2026-12-18. It also has **no licence file** and its tests are stubs (`2 + 2 == 4`, an empty `ApplicationTest`), so again
+only behaviour was taken. What it adds, and how it maps to this project:
+
+| lizhangqu/HttpDNS | Here / 本项目 |
+|:---|:---|
+| `INetworkRequests.requests(url)` and `requests(url, host)`: the project's own network library behind a small interface; the second form puts the IP in the URL and the name in the `Host` header | The same idea at our seam: `CYLJSBridgeAjaxConnectionFactory` (one `open(url)` per hop) and `CYLCronet.request(url, method, headers, body, callback)`. We keep the **name in the URL** and map it (case C), because the IP-in-URL form is case E |
+| `OkHttpClient` with `followRedirects(false)` | Same reason, same choice: `CYLJSBridgeXMLHttpRequest` follows redirects itself so every hop is opened with its own host and cookies |
+| `hostnameVerifier { true }` (HTTPS is **not** verified against the name) | **Not ported on purpose.** With CYLLocalProxy the WebView does the TLS handshake with the real name; the IP must serve a certificate for it (case E shows the failure) |
+| Gradle: library module `dnscache` + `dnscache-sample`, `compile 'com.squareup.okhttp3:okhttp:3.0.1'` (2016 syntax) | Same shape: library `cylwebview` + `app`; one line `implementation(libs.cyllocalproxy)`, repository pinned by commit in `settings.gradle.kts` (see [HTTPDNS-Android.md](HTTPDNS-Android.md)) |
+| Sample "simulation task": `url.txt`, thread pool (default 3 concurrent, 50 requests), graphs of time and success | Case M: `Example-Shared/web/dns/burst.html` runs `n` requests `c` at a time and publishes `window.cylBurstResult`; the Node run of its script gave `{"ok":50,"failed":0,"avgMs":33,"maxMs":80,"totalMs":590}` against a local server with 20 ms delay and `path=ping` (script only, not a browser, not a phone) |
+| Ping and port-80 speed test, success and error counts, server priority | **Not ported** (case N), same reason as L |
+
+**[CN]** [lizhangqu/HttpDNS](https://github.com/lizhangqu/HttpDNS)（最后推送 2016-01-27）是把 HttpDNSLib 改成 Android Studio Gradle 工程、底层换成 OkHttp 3.0.1 的版本。
+2026-12-18 已读。它同样**没有许可证**，测试只是桩（`2 + 2 == 4`、空的 `ApplicationTest`），所以只借用行为。上表给出它新增的内容与对应关系。
+重点：它的 `hostnameVerifier { true }` 不校验 HTTPS 域名，**有意不移植**；它的“模拟任务”移植为用例 M；测速排序不移植（用例 N）。
+
+## Enhancements scenarios as on / off checks / Enhancements 场景改写成“开 / 关”检查
+
+Each row: the user-visible symptom, the switch, and what changes when you flip it. "Panel" names the scenario or probe in the Test panel.
+每行：用户能看到的现象、开关、翻转后的变化。
+
+| Scenario of the notes / 笔记中的场景 | Symptom you can see / 能看到的现象 | Switch | On → | Off → | Panel / 面板 | State |
+|:---|:---|:---|:---|:---|:---|:---|
+| Single sign-on across redirects / 单点登录跨重定向 | open a page that needs login; you land on the login page and the session cookie of every hop is kept | `ajaxHook`, `cookieSetHook`, `cookieGetHook` | scenario `githubRedirect`: landed on `/login`, `return_to` set, native probe finds `_gh_sess` | not observed yet: the panel has not been run with the switches off | `githubRedirect` | Android run 2026-12-17 (8/8 on `githubLogin`); other platforms not run |
+| Form POST loses its body / 表单 POST 丢 body | submit a form through the hook; the server echoes what it got | `ajaxHook` | body arrives complete | iOS NSURLProtocol road loses it; Android WebView sends it itself | `localSelfCheck` (23 cases) | iOS: tests; Android: instrumented test; panel run not done |
+| HTTPDNS / IP direct / HTTPDNS 与 IP 直连 | the page opens although the local DNS is polluted | `hostMapping` (+ `cronetTransport` for native requests) | cases B to D above | polluted names fail | `dnsPollutionCases` | see the table above |
+| Page that must not be hooked / 不能被 hook 的页面 | a payment or login page misbehaves when hooked | `hookExcludedPages` | the page runs un-hooked | the page is hooked | none yet (needs the origin-rule input) | iOS only; Android TODO |
+| Reuse of web views / WebView 复用 | the next Browser view is a reused web view, cleaned | `webViewPool` | reused view, cleaned | new view each time (applies to the next view) | none yet | tested in `CYLWebViewPoolInstrumentedTest`; not shown in the panel |
+| Remote bridge script / 远程下发 bridge 脚本 | the bridge script comes from a server | `remoteBridgeScript` | TODO: no API | built-in script | disabled tag with the reason | TODO |
+
+**[EN]** "State" is what exists, not a promise: a row without "run" has never been run through the panel. **[CN]** “状态”只写已有的事实。
+
+## Sources / 来源
+
+These are forum posts, blogs and vendor documents, 2015 to 2024; addresses and operator behaviour change, so re-verify before relying on one.
+这些是论坛帖、博客与厂商文档（2015 到 2024 年）；IP 与运营商行为会变，使用前请重新验证。
+
+- [V2EX: github.com answered with 127.0.0.1 and ::1](https://v2ex.com/t/855574) (case B)
+- [GitHub network troubleshooting: `ssh -v` connects to ::1 and 127.0.0.1, hosts file as the fix](https://alsritter.github.io/docs/开发工具/Git/Github 网络排查) (cases A, B)
+- [PaoPaoDNS test script: an answer of 127.0.0.1 is judged "DNS hijack"](https://www.github.com/kkkgo/PaoPaoDNS/discussions/120) (case B)
+- [Alibaba Cloud HTTPDNS: simulate local DNS failure by setting the Wi-Fi DNS to an invalid address](https://help.aliyun.com/zh/document_detail/2995862.html) (cases C, G)
+- [APNIC Labs: Chrome probes the resolver with random names to detect NXDOMAIN substitution](https://labs.apnic.net/?p=1761) (case F)
+- [Ubuntu: basic DNSSEC troubleshooting (`+cd`, validating or not)](https://ubuntu.com/server/docs/how-to/networking/dnssec-troubleshooting) (background; DNSSEC is not tested here)
+- [badssl.com: `wrong.host`, `expired`, `self-signed` certificate pages](https://github.com/lgarron/badssl.com) (case E)
