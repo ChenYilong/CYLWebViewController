@@ -8,7 +8,7 @@
 - **Prompt (verbatim) / 原文:** "阅读文档，开始新的双端方案整合，新建pr。" (the document is the owner's note [nativevsweb.md](nativevsweb.md))
 - **[EN]** Read the note, start integrating the two-sided solution, open a pull request.
 - **Rubric:** 100 = both engines work behind traits, the three web modes are documented and verified on a device or simulator. 60 = the libcurl engine builds, the web modes are documented from code.
-- **Status / 状态:** TODO (60).
+- **Status / 状态:** TODO (60). Verified: the full iOS workflow ran green on `fb41298` (the commit that added `injectAjaxHook(into:)` and its test; run 49970704334: manifest and library build, JavaScript bundle, demo build, shellcheck, unit tests). The later commits changed documents only, so CI skipped its jobs by design (`scripts/ci-changes.sh`). Not verified: the three web modes on a simulator or device (no simulator in the agent's environment). / 已验证：`fb41298`（新增 `injectAjaxHook(into:)` 与测试的提交）上完整 iOS workflow 全绿；之后的提交只改文档，CI 按设计跳过。未验证：三种用法在模拟器或真机上的运行。
 
 ## Native side / 原生端
 
