@@ -1,5 +1,10 @@
 <!-- [EN] The address field is the core's (CYLSearch's cyl-search-bar), as a first-level field: a tap opens the second-level address page (pages/address).
      [CN] 地址栏来自核心（CYLSearch 的 cyl-search-bar），作为一级输入框：点击打开二级地址页面（pages/address）。 -->
 <view>
+  <!-- [EN] The Test button at the top right (topRightButton of cyl_webview_scenarios.json): one tag; it opens the Test panel (pages/test). The icon name is an SF Symbol, none is drawn here (TODO as in cyl_demo_tags.js).
+       [CN] 右上角的“测试”按钮（cyl_webview_scenarios.json 的 topRightButton）：一个标签，打开测试面板（pages/test）。图标名是 SF Symbol，这里不绘制（TODO，同 cyl_demo_tags.js）。 -->
+  <view style="display: flex; justify-content: flex-end">
+    <cyl-tag-list configuration="{{testButton}}" bind:tagtap="onTestTap" />
+  </view>
   <cyl-web-address-bar address="{{address}}" placeholder="Enter an address" editable="{{false}}" bind:fieldtap="onFieldTap" bind:go="onGo" />
 </view>
