@@ -24,6 +24,12 @@
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
+		<!-- [EN] Plain http to 127.0.0.1 / localhost for CYLLocalServer (docs/Local-Server.md). The demo already allows arbitrary loads,
+		          so this key is not needed here; it is the setting an app that keeps ATS needs. A made-up host such as api.cyl.test is not
+		          local. [CN] 允许对 127.0.0.1 / localhost 的明文 http（CYLLocalServer，docs/Local-Server.md）。演示应用已允许任意加载，
+		          所以这里并不需要该键；它是保留 ATS 的 App 需要的设置。api.cyl.test 这类虚构域名不是本地地址。 -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
 	</dict>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
