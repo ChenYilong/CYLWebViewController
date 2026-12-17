@@ -22,13 +22,13 @@ description: Integrate CYLWebViewController (a WKWebView JSBridge with Ajax / Fe
 
 | 中文 | English |
 | --- | --- |
-| **版本号 `1.101.2`**（2026-12-16 起，`git ls-remote --tags` 可见；版本号不低于 CYLTabBarController 的 podspec 版本）。App 可以用 `from: "1.101.2"`；本包仍按提交依赖 CYLSearchViewController 与 CYLCURLNetworking，所以**发布版本的库**暂时不能依赖本包（见下）。`master` 仍可用 `branch:`。 | **Version `1.101.2`** (a tag since 2026-12-16, visible with `git ls-remote --tags`; the version is not lower than the CYLTabBarController podspec version). An app can use `from: "1.101.2"`; the package still depends on CYLSearchViewController and CYLCURLNetworking by revision, so **a library that publishes versions** still cannot depend on it (see below). `master` can still be followed with `branch:`. |
+| **版本号暂不可用**：标签 `1.101.2` 按提交依赖 CYLSearchViewController 与 CYLCURLNetworking，SwiftPM 拒绝用 `from:` 引入（2026-12-17 实测）。请用 `branch: "master"`。 | **No usable version yet**: the tag `1.101.2` depends on CYLSearchViewController and CYLCURLNetworking by revision, so SwiftPM refuses `from:` (checked 2026-12-17). Use `branch: "master"`. |
 
 ```swift
 // [CN] Package.swift，产品名 CYLWebViewController / [EN] Package.swift, product CYLWebViewController
 dependencies: [
-    // [CN] 有 tag 了 / [EN] There is a tag now
-    .package(url: "https://github.com/ChenYilong/CYLWebViewController.git", from: "1.101.2"),
+    // [CN] 可用的版本号发布前按分支引入 / [EN] By branch until a usable version is tagged
+    .package(url: "https://github.com/ChenYilong/CYLWebViewController.git", branch: "master"),
 ],
 targets: [
     .target(name: "YourApp", dependencies: [
