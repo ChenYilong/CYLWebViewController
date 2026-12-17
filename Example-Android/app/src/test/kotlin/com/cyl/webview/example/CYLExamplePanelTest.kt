@@ -1,0 +1,119 @@
+package com.cyl.webview.example
+
+import java.io.File
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** [EN] Test panel v2: verdict wording, ON / OFF comparison, status model, locale pick, cards of the real shared file. [CN] 测试面板 v2：结论文字、开 / 关对比、状态模型、语言选择、真实共用文件的卡片。 */
+class CYLExamplePanelTest {
+    private val json = JSONObject(File("../../Example-Shared/catalog/cyl_webview_scenarios.json").readText())
+    private val cards = CYLPanelCard.parse(json).associateBy { it.id }
+
+    private fun row(id: String, ok: Boolean, value: String = "") = CYLPanelRow(id, CYLPanelLogic.probeLabel(id), ok, value)
+
+    @Test
+    fun localePick() {
+        val text = CYLPanelText("Hello", "你好")
+        assertEquals("你好", text.pick("zh"))
+        assertEquals("Hello", text.pick("en"))
+        assertEquals("Hello", text.pick("fr"))
+        assertEquals("Hello", CYLPanelText("Hello", "").pick("zh"))
+        assertEquals("你好", CYLPanelText("", "你好").pick("en"))
+    }
+
+    @Test
+    fun probeLabelsArePlainWords() {
+        assertEquals("CSRF token", CYLPanelLogic.probeLabel("csrfToken"))
+        assertEquals("Form", CYLPanelLogic.probeLabel("form"))
+        assertEquals("HTTP only hidden", CYLPanelLogic.probeLabel("httpOnlyHidden"))
+        assertEquals("App store has session", CYLPanelLogic.probeLabel("appStoreHasSession"))
+        assertEquals("HTTPS", CYLPanelLogic.probeLabel("https"))
+        assertEquals("Fetch body", CYLPanelLogic.probeLabel("fetchBody"))
+    }
+
+    @Test
+    fun verdictOfOneRun() {
+        val good = CYLPanelLogic.run(false, true, null, listOf(row("form", true, "true"), row("fields", true, "true")))
+        assertEquals("3/3", good.score)
+        assertTrue(good.passed)
+        assertEquals("3/3 checks passed", CYLPanelLogic.single(good, false).summary)
+        // [EN] The load is the first row; when it fails the checks cannot run and count as failed. [CN] 加载是第一行；失败时检查无法运行，计为失败。
+        val notLoaded = CYLPanelLogic.run(false, false, "net::ERR_NAME_NOT_RESOLVED", listOf(row("host", true)))
+        assertEquals("0/2", notLoaded.score)
+        assertEquals("page did not load", notLoaded.rows[1].value)
+        assertEquals("net::ERR_NAME_NOT_RESOLVED", notLoaded.rows[0].value)
+        assertEquals("0/2 checks passed, failed: page loads, host", CYLPanelLogic.single(notLoaded, false).summary)
+    }
+
+    @Test
+    fun expectLoadFailMeansNotLoadingIsThePass() {
+        val failed = CYLPanelLogic.run(true, false, "503", emptyList())
+        assertTrue(failed.passed)
+        assertEquals("Page did not load: expected", CYLPanelLogic.single(failed, true).summary)
+        val loaded = CYLPanelLogic.run(true, true, null, emptyList())
+        assertFalse(loaded.passed)
+        assertEquals("Page loaded, but this scenario expects it not to load", CYLPanelLogic.single(loaded, true).summary)
+    }
+
+    @Test
+    fun compareOnVersusOff() {
+        val on = CYLPanelLogic.run(false, true, null, listOf(row("form", true), row("fields", true), row("title", true)))
+        val off = CYLPanelLogic.run(false, true, null, listOf(row("form", false), row("fields", false), row("title", true)))
+        val matters = CYLPanelLogic.compare(on, off)
+        assertEquals("ON 4/4, OFF 2/4: the switch matters (changed: form, fields)", matters.summary)
+        assertEquals(listOf("ON", "OFF"), matters.columns.map { it.first })
+        assertEquals(true, matters.good)
+        val same = CYLPanelLogic.compare(on, on)
+        assertEquals("Same result (ON 4/4, OFF 4/4): this switch does not matter here", same.summary)
+        // [EN] ON loads, OFF does not (the offline api.cyl.test case). [CN] 开启时加载，关闭时不加载（离线 api.cyl.test 用例）。
+        val offFails = CYLPanelLogic.run(false, false, "net::ERR_NAME_NOT_RESOLVED", listOf(row("host", true)))
+        val onOk = CYLPanelLogic.run(false, true, null, listOf(row("host", true)))
+        assertEquals("ON 2/2, OFF 0/2: the switch matters (changed: page loads, host)", CYLPanelLogic.compare(onOk, offFails).summary)
+    }
+
+    @Test
+    fun statusModel() {
+        assertEquals(CYLPanelStatus.Passed, CYLPanelLogic.statusOf(CYLPanelLogic.run(false, true, null, emptyList())))
+        assertEquals(CYLPanelStatus.Failed, CYLPanelLogic.statusOf(CYLPanelLogic.run(false, false, "x", emptyList())))
+        val all = cards.values.map { it.status0 }
+        assertEquals("Passed 0   Failed 0   Not run ${all.count { it == CYLPanelStatus.NotRun }}", CYLPanelLogic.summaryLine(all))
+        assertEquals("Passed 1   Failed 1   Not run 0", CYLPanelLogic.summaryLine(listOf(CYLPanelStatus.Passed, CYLPanelStatus.Failed, CYLPanelStatus.Manual)))
+        assertEquals(setOf("Not run", "Passed", "Failed", "Manual", "Not ported"), CYLPanelStatus.values().map { it.label }.toSet())
+    }
+
+    @Test
+    fun cardsOfTheSharedFile() {
+        assertEquals(4 + 8 + 14, cards.size)
+        assertEquals(CYLPanelStatus.NotPorted, cards.getValue("dnsIspSpecific").status0)
+        assertEquals(CYLPanelStatus.NotPorted, cards.getValue("dnsSpeedRanking").status0)
+        assertEquals(CYLPanelStatus.Manual, cards.getValue("dnsInvalidSystemDns").status0)
+        assertEquals(CYLPanelStatus.NotRun, cards.getValue("githubLogin").status0)
+        // [EN] Which switch Compare turns off. [CN] “对比”关闭哪个开关。
+        assertEquals("ajaxHook", cards.getValue("githubLogin").compareSwitch)
+        assertEquals("ajaxHook", cards.getValue("localEcho").compareSwitch)
+        assertEquals("hostMapping", cards.getValue("localDnsMapped").compareSwitch)
+        assertEquals("hostMapping", cards.getValue("dnsPollutedLoopback").compareSwitch)
+        assertNull(cards.getValue("localDnsUnmapped").compareSwitch)
+        assertTrue(cards.getValue("dnsPollutedLoopback").scenario.expectLoadFail)
+        // [EN] Run all: automated, no real IP, not manual, not ported, no TODO. [CN] 全部运行：可自动、无需真实 IP、非手动、已移植、无 TODO。
+        val queue = CYLPanelLogic.runAll(cards.values.toList()).map { it.id }
+        assertFalse("dnsCorrectIp" in queue)
+        assertFalse("dnsIpInUrl" in queue)
+        assertFalse("dnsInvalidSystemDns" in queue)
+        assertFalse("dnsIspSpecific" in queue)
+        assertFalse("githubLoginPost" in queue)
+        assertTrue(listOf("githubLogin", "localEcho", "localDnsMapped", "dnsBaseline", "dnsBurst").all { it in queue })
+        assertTrue(cards.getValue("dnsCorrectIp").needsRealIp)
+        assertTrue(cards.getValue("dnsIpInUrl").needsRealIp)
+        // [EN] Chinese title and the first sentence of the situation. [CN] 中文标题与 situation 的第一句。
+        assertTrue(cards.getValue("localDnsMapped").title.pick("zh").startsWith("G."))
+        assertEquals("Nothing is changed.", cards.getValue("dnsBaseline").summary.en)
+        assertEquals("什么都不改。", cards.getValue("dnsBaseline").summary.cn)
+        assertEquals("Hello world.", CYLPanelCard.firstSentence("Hello world. And more."))
+        assertEquals("No full stop", CYLPanelCard.firstSentence("No full stop"))
+    }
+}
