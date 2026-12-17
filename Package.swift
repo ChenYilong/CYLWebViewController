@@ -17,6 +17,10 @@ let package = Package(
         //      over (adds the Cronet binary, about 20 MB). [CN] 可选：把 Cronet（我们的 CYLCURLNetworking）作为 JavaScript 桥所接管
         //      请求的网络栈（会带入约 20 MB 的 Cronet 二进制）。
         .library(name: "CYLWebViewControllerCronet", targets: ["CYLWebViewControllerCronet"]),
+        // [EN] Optional and separate: a small HTTP server on the phone for test pages (docs/Local-Server.md). The library
+        //      target does not depend on it; only the demo app and its tests do. [CN] 可选且独立：手机端的小型 HTTP 服务，
+        //      用于测试页面（docs/Local-Server.md）。库 target 不依赖它；只有演示应用与其测试使用。
+        .library(name: "CYLLocalServerKit", targets: ["CYLLocalServerKit"]),
     ],
     dependencies: [
         // [EN] The flat tab bar of the browser (`traits: []`: no Lottie) and the address field. CYLSearch from 0.1.5: the
@@ -56,6 +60,15 @@ let package = Package(
                 .product(name: "CYLCronet", package: "CYLCURLNetworking"),
             ],
             path: "Sources/CYLWebViewControllerCronet"
+        ),
+        .target(
+            name: "CYLLocalServerKit",
+            path: "Sources/CYLLocalServerKit"
+        ),
+        .testTarget(
+            name: "CYLLocalServerKitTests",
+            dependencies: ["CYLLocalServerKit"],
+            path: "Tests/CYLLocalServerKitTests"
         ),
         .testTarget(
             name: "CYLWebViewControllerTests",
