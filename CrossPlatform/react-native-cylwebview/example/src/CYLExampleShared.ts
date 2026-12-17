@@ -8,6 +8,7 @@
 import type { CylTagListConfiguration } from 'cyl-collection-view-classify-menu-react-native';
 import addresses from '../../../../Example-Shared/catalog/cyl_webview_addresses.json';
 import catalog from '../../../../Example-Shared/catalog/cyl_webview_catalog.json';
+import scenariosData from '../../../../Example-Shared/catalog/cyl_webview_scenarios.json';
 import tabBar from '../../../../Example-Shared/Configurations/cyl_tabbar_configuration.json';
 
 /** [EN] One demo of the catalog. [CN] 示例目录中的一项。 */
@@ -87,3 +88,11 @@ export function cylExampleTagList(sections: CylTagListConfiguration['sections'])
     sections,
   };
 }
+
+/**
+ * [EN] The Test panel's data (Example-Shared/catalog/cyl_webview_scenarios.json, docs/Example-Test-Panel.md): `topRightButton`,
+ *      the switches and the scenarios, read from the shared file itself like the catalog above.
+ * [CN] 测试面板的数据（Example-Shared/catalog/cyl_webview_scenarios.json，见 docs/Example-Test-Panel.md）：`topRightButton`、开关与场景，
+ *      与上面的目录一样直接读取共用文件。
+ */
+export const cylExampleTestData = scenariosData;

@@ -148,11 +148,11 @@
       "input": "host=ip",
       "api": {
         "ios": "CYLWebHostMapping.setHostMappings(_:completion:) / stop() (iOS 17)",
-        "android": "CYLWebViewHttpDns.enable(hostMappings:) / disable()"
+        "android": "CYLWebViewHttpDns.enable(hostMappings:) / disable()",
+        "reactNative": "CYLWebViewHttpDns.enable(hostMappings) / disable() (JS API of PR #36 over the Android core)"
       },
       "notReady": {
         "flutter": "TODO: Android core only, no switch in the example",
-        "reactNative": "TODO",
         "harmonyOS": "TODO: not ported",
         "miniProgram": "n/a"
       }

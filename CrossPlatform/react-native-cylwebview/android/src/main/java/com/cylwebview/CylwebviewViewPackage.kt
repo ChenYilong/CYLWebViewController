@@ -12,14 +12,21 @@ class CylwebviewViewPackage : BaseReactPackage() {
     return listOf(CylwebviewViewManager())
   }
 
-  // [EN] The HTTPDNS switch is a classic native module (`NativeModules.CYLWebViewHttpDns`). [CN] HTTPDNS 开关是经典原生模块。
+  // [EN] The HTTPDNS switch and the host control are classic native modules (`NativeModules.CYLWebViewHttpDns`, `CYLWebViewHostControl`). [CN] HTTPDNS 开关与宿主控制是经典原生模块。
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
-    if (name == CYLWebViewHttpDnsModule.NAME) CYLWebViewHttpDnsModule(reactContext) else null
+    when (name) {
+      CYLWebViewHttpDnsModule.NAME -> CYLWebViewHttpDnsModule(reactContext)
+      CYLWebViewHostControlModule.NAME -> CYLWebViewHostControlModule(reactContext)
+      else -> null
+    }
 
   override fun getReactModuleInfoProvider() = ReactModuleInfoProvider {
     mapOf(
       CYLWebViewHttpDnsModule.NAME to ReactModuleInfo(
         CYLWebViewHttpDnsModule.NAME, CYLWebViewHttpDnsModule::class.java.name, false, false, false, false
+      ),
+      CYLWebViewHostControlModule.NAME to ReactModuleInfo(
+        CYLWebViewHostControlModule.NAME, CYLWebViewHostControlModule::class.java.name, false, false, false, false
       )
     )
   }
