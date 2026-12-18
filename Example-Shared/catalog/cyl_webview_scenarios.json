@@ -625,7 +625,7 @@
         "en": "H. Several A records: the first is dead, the next one serves",
         "cn": "H. 多条 A 记录：第一条失效，下一条提供服务"
       },
-      "url": "http://api.cyl.test:{port}/",
+      "url": "http://api.cyl.test:{port}/?token={token}",
       "switches": {
         "hostMapping": true
       },
@@ -764,7 +764,7 @@
         "en": "M. Burst: 50 requests, 3 at a time, mapping on and off",
         "cn": "M. 并发：50 个请求，每次并发 3 个，映射开与关"
       },
-      "url": "http://api.cyl.test:{port}/web/dns/burst.html?n=50&c=3&path=/status/200",
+      "url": "http://api.cyl.test:{port}/web/dns/burst.html?n=50&c=3&path=/status/200&token={token}",
       "switches": {
         "hostMapping": true
       },
@@ -1103,7 +1103,7 @@
         "en": "G. Offline HTTPDNS: api.cyl.test maps to 127.0.0.1",
         "cn": "G. 离线 HTTPDNS：api.cyl.test 映射到 127.0.0.1"
       },
-      "url": "http://api.cyl.test:{port}/dns",
+      "url": "http://api.cyl.test:{port}/dns?token={token}",
       "switches": {
         "hostMapping": true
       },
@@ -1140,7 +1140,7 @@
         "en": "H. Same URL without the mapping fails",
         "cn": "H. 同一 URL 不开映射则失败"
       },
-      "url": "http://api.cyl.test:{port}/dns",
+      "url": "http://api.cyl.test:{port}/dns?token={token}",
       "switches": {
         "hostMapping": false
       },

@@ -757,3 +757,18 @@ Decision: B runs with the fallback off, D keeps it on and says so. Design and wo
 | **Total** | 100 | **97** |
 
 TODO (`DONE` only at 100): case D itself fails with `ERR_TIMED_OUT` on the emulator before and after (open item); Flutter, React Native (next branches), HarmonyOS (no host mapping, text only).
+## Task 35: Android example server with a token (2026-12-18) / 任务 35：Android 示例服务使用令牌
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** make the example-server token change a separate PR (review of PR #60 lost a point because the example server ran without a token while loopback ports are reachable by any app). 把示例服务使用令牌的修改单独做成一个 PR（PR #60 的评审因示例服务没有令牌而扣分，而回环端口任何 App 都能访问）。
+
+Design: [Local-Server.md](Local-Server.md) ("The example runs with a token"), [Example-Test-Panel.md](Example-Test-Panel.md) (`{token}`). Branch `feat/android-example-token` (PR into `feat/android-panel-v2`); no core change, it works with the pre-Ktor and the Ktor core (same token rule).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Example server uses `randomToken()`; panel resolves `{token}`; pages and `/sso/*` redirects carry it; no core change | 30 | 30 |
+| Scenarios A to H and case M still pass on the emulator; 403 without the token seen | 25 | 23: A and H counts not read, the 403 was read with curl, not in a browser page |
+| JVM tests (placeholder, redirect copy, 403) and node validator (`{token}`, identical snippet) | 25 | 25: 5 new JVM tests, node 12 of 12 |
+| Docs and changelog, bilingual, open risks named | 20 | 20 |
+| **Total** | 100 | **98** |
+
+TODO: the token is in the WebView address; a hostile app that can read it or sniff loopback is not stopped (written in Local-Server.md); iOS and HarmonyOS servers still run without a token. 待办：令牌在 WebView 地址里；能读取地址或嗅探回环的恶意 App 挡不住（已写入 Local-Server.md）；iOS 与鸿蒙的服务仍不带令牌运行。
