@@ -349,9 +349,6 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       return { run: null, problem: refused };
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<CYLRun>((resolve) => {
-      timer = setTimeout(() => resolve(cylFailedRun(card, 'did not finish loading in 30 s', true)), CYL_RUN_LIMIT_MS);
-    });
     try {
       // [EN] The case's system-DNS setting holds for this run only: every way out puts the default back. [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都会恢复默认值。
       await CYLWebViewHttpDns.setFallbackToSystemDns(card.fallbackToSystemDns ?? true);
@@ -360,7 +357,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
         return { run: null, problem: errors };
       }
       const late = new Promise<CYLRun>((resolve) => {
-        timer = setTimeout(() => resolve(cylFailedRun(card, 'did not finish loading in 30 s')), CYL_RUN_LIMIT_MS);
+        timer = setTimeout(() => resolve(cylFailedRun(card, 'did not finish loading in 30 s', true)), CYL_RUN_LIMIT_MS);
       });
       return { run: await Promise.race([loadAndProbe(card, cylResolveUrl(card.url, text)), late]), problem: null };
     } finally {
