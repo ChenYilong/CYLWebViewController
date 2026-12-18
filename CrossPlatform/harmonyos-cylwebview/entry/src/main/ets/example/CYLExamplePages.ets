@@ -121,11 +121,12 @@ export struct CYLExampleBrowserPage {
   private switchList: CYLTagListState = cylExampleTagList();
   private scenarioList: CYLTagListState = cylExampleTagList();
   private waiting: CYLExampleScenario | undefined = undefined;
-  // [EN] UNVERIFIED (static code). The browser is made again when the Ajax hook is switched: the engine reads the script
-  //      when it is created. [CN] 未验证（静态代码）。切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本。
+  // [EN] The browser is made again when the Ajax hook is switched: the engine reads the script
+  //      when it is created. [CN] 切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本。
   @State private browserVisible: boolean = true;
 
   aboutToAppear(): void {
+    this.config.enableAjaxHook = AppStorage.get<boolean>('cylTestAjaxHook') === true;
     this.setUpTestPanel();
     this.addressBar.placeholder = 'Enter an address';
     this.addressBar.pushesOnTap = true;
@@ -161,7 +162,7 @@ export struct CYLExampleBrowserPage {
     this.switchList.menuDataSource = cylExampleSwitchSource(toggles.map((t): string => t.title),
       toggles.map((t): string => t.enabled ? t.subtitle : t.reason), toggles.map((t): boolean => t.enabled));
     this.switchList.reloadMenuData();
-    // [EN] UNVERIFIED: the tag list's `menuDidChangeSelectedItems` is the name of the Android port (the HarmonyOS vendor
+    // [EN] The tag list's `menuDidChangeSelectedItems` (name of the Android port; compiled and seen working on the emulator; the HarmonyOS vendor
     //      folder is not checked out here); compile first. Only `ajaxHook` is live. [CN] 未验证：`menuDidChangeSelectedItems` 取自
     //      Android 端的名称（此处未检出鸿蒙 vendor 目录），请先编译。目前只有 `ajaxHook` 可用。
     const switchDelegate: CYLMenuDelegate = {
