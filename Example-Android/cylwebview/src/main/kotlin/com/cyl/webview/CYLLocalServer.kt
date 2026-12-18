@@ -133,6 +133,7 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     @Synchronized
     fun start(): Int {
         if (isRunning) return port
+        val began = System.nanoTime()
         val executor = Executors.newFixedThreadPool(maxConnections) { runnable -> Thread(runnable, "CYLLocalServer").apply { isDaemon = true } }
         val dispatcher = executor.asCoroutineDispatcher()
         val server = embeddedServer(CIO, applicationEnvironment { }, configure = {
@@ -151,6 +152,8 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         }
         engine = server
         pool = executor
+        // [EN] The start cost, for the numbers in docs/Local-Server.md; android.util.Log is a stub that throws in JVM tests. [CN] 启动耗时，供 docs/Local-Server.md 的数字使用；JVM 测试中 android.util.Log 是会抛异常的桩。
+        runCatching { android.util.Log.i("CYLLocalServer", "started on 127.0.0.1:$boundPort in ${(System.nanoTime() - began) / 1_000_000} ms") }
         return boundPort
     }
 

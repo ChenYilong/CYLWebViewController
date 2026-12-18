@@ -11,6 +11,8 @@ android {
 
     defaultConfig {
         minSdk = 23
+        // [EN] Rules for the app's R8 build (Ktor, see the file). [CN] 供 App 的 R8 构建使用的规则（Ktor，见文件）。
+        consumerProguardFiles("consumer-rules.pro")
         // [EN] For the tests that need a real WebView (src/androidTest). [CN] 供需要真实 WebView 的测试（src/androidTest）使用。
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
