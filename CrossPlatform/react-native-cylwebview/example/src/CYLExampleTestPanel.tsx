@@ -242,7 +242,7 @@ function Checklist({ title, lines, palette }: { title: string; lines: string[]; 
 /**
  * @param loadAndWait [EN] Loads the address in the Browser tab and resolves when that page finished (`loaded`) or failed (`error` says why), after `limit` ms at the latest. [CN] 在 Browser 页加载地址，页面加载结束（`loaded`）或失败（`error` 为原因）时 resolve，最迟 `limit` 毫秒。
  */
-export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (url: string, limit?: number) => Promise<{ loaded: boolean; error: string | null }>; onClose: () => void }) {
+export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (url: string, limit?: number) => Promise<{ loaded: boolean; error: string | null; timedOut?: boolean }>; onClose: () => void }) {
   const dark = useColorScheme() === 'dark';
   const palette = dark ? darkPalette : lightPalette;
   const [on, setOn] = useState<Record<string, boolean>>({});
@@ -314,7 +314,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     await loadAndWait('about:blank', 5000);
     const result = await loadAndWait(url, CYL_RUN_LIMIT_MS);
     if (!result.loaded) {
-      return cylFailedRun(card, result.error ?? 'load failed');
+      return cylFailedRun(card, result.error ?? 'load failed', result.timedOut === true);
     }
     // [EN] A moment for scripts that build the page after the load event. [CN] 留一点时间给 load 事件之后才构建页面的脚本。
     await new Promise((resolve) => setTimeout(resolve, cylSettleMs(card)));
@@ -354,7 +354,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<CYLRun>((resolve) => {
-      timer = setTimeout(() => resolve(cylFailedRun(card, 'did not finish loading in 30 s')), CYL_RUN_LIMIT_MS);
+      timer = setTimeout(() => resolve(cylFailedRun(card, 'did not finish loading in 30 s', true)), CYL_RUN_LIMIT_MS);
     });
     try {
       return { run: await Promise.race([loadAndProbe(card, cylResolveUrl(card.url, text)), late]), problem: null };
@@ -563,7 +563,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
         {card.kind === 'auto' ? (
           <>
             <Text style={[styles.note, { color: palette.sub }]}>Switches it uses (on = highlighted)</Text>
-            {usedHere.length === 0 ? <Text style={[styles.body, styles.indent, { color: palette.text }]}>None: this scenario needs no switch.</Text> : <ReadOnlyTags ids={usedHere} on={card.switches} />}
+            {usedHere.length === 0 ? <Text style={[styles.body, styles.indent, { color: palette.text }]}>None: every switch is off for this scenario.</Text> : <ReadOnlyTags ids={usedHere} on={card.switches} />}
             {notHere.length > 0 ? <Text style={[styles.line, { color: palette.sub }]}>{'Not available on React Native: ' + notHere.map(titleOf).join(', ')}</Text> : null}
             {card.compareSwitch !== null ? <Text style={[styles.line, { color: palette.sub }]}>{'Compare turns off: ' + titleOf(card.compareSwitch)}</Text> : null}
             {card.hasMapping ? (

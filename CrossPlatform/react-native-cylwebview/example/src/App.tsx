@@ -83,9 +83,9 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
 
   // [EN] Loads an address in the Browser tab; resolves when a page of that host ends loading: `loaded` is false with `failed` (`error` is its description) and after `limit` ms (default 30 s). [CN] 在 Browser 页加载地址；该主机的页面加载结束时 resolve：`failed` 或超过 `limit` 毫秒（默认 30 秒）时 `loaded` 为 false（`error` 为原因）。
   const loadAndWait = useCallback((url: string, limit = 30000) => {
-    return new Promise<{ loaded: boolean; error: string | null }>((resolve) => {
+    return new Promise<{ loaded: boolean; error: string | null; timedOut?: boolean }>((resolve) => {
       const origin = cylOrigin(url);
-      const done = (result: { loaded: boolean; error: string | null }) => {
+      const done = (result: { loaded: boolean; error: string | null; timedOut?: boolean }) => {
         loadListeners.current.delete(listener);
         clearTimeout(timer);
         resolve(result);
@@ -95,7 +95,7 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
           done(state.state === 'finished' ? { loaded: true, error: null } : { loaded: false, error: state.description ?? 'load failed' });
         }
       };
-      const timer = setTimeout(() => done({ loaded: false, error: 'did not finish loading in ' + limit / 1000 + ' s' }), limit);
+      const timer = setTimeout(() => done({ loaded: false, error: 'did not finish loading in ' + limit / 1000 + ' s', timedOut: true }), limit);
       loadListeners.current.add(listener);
       browser.current?.loadUrl(url);
     });

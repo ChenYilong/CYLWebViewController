@@ -279,7 +279,14 @@ export function cylShorten(found: unknown): string {
 export type CYLRow = { id: string; label: string; ok: boolean; value: string; skipped?: boolean };
 
 /** [EN] The outcome of one run: one row per check, the first row is the load itself. [CN] 一次运行的结果：每项检查一行，第一行是加载本身。 */
-export type CYLRun = { rows: CYLRow[] };
+export type CYLRun = {
+  rows: CYLRow[];
+  /** [EN] The page neither finished nor failed in `CYL_LIMIT_SECONDS` s: its own result, never a pass (Android: `timedOut`). [CN] 页面在 `CYL_LIMIT_SECONDS` 秒内既没有结束也没有失败：单独的结果，绝不算通过（Android：`timedOut`）。 */
+  timedOut?: boolean;
+};
+
+/** [EN] Seconds a run may take before it counts as timed out. [CN] 一次运行超过多少秒算超时。 */
+export const CYL_LIMIT_SECONDS = 30;
 
 function counted(run: CYLRun): CYLRow[] {
   return run.rows.filter((row) => row.skipped !== true);
@@ -311,8 +318,15 @@ export function cylSkippedRow(probe: CYLProbeDef): CYLRow {
  *      failed. With `expectLoadFail` the scenario passes only when the page did NOT load, and its checks are not run.
  * [CN] 生成一次运行的各行。`loaded` 为 false 表示页面未加载（原因见 `loadError`）；此时检查无法运行，计为失败。
  *      有 `expectLoadFail` 时，只有页面"没有加载"才算通过，且不运行其检查。
+ *      `timedOut`: neither loaded nor refused in `CYL_LIMIT_SECONDS` s, its own result and never a pass, not even with `expectLoadFail` ("timed out" is not "refused").
+ *      `timedOut`：在 `CYL_LIMIT_SECONDS` 秒内既没有加载也没有被拒绝，是单独的结果，绝不算通过，即使有 `expectLoadFail`（"超时"不等于"被拒绝"）。
  */
-export function cylRun(expectLoadFail: boolean, loaded: boolean, loadError: string | null, probes: CYLRow[]): CYLRun {
+export function cylRun(expectLoadFail: boolean, loaded: boolean, loadError: string | null, probes: CYLRow[], timedOut = false): CYLRun {
+  if (timedOut) {
+    const row: CYLRow = { id: 'load', label: 'Page ended within ' + CYL_LIMIT_SECONDS + ' s', ok: false, value: 'timed out: neither loaded nor refused' };
+    const rest = expectLoadFail ? [] : probes.map((probe): CYLRow => ({ id: probe.id, label: probe.label, ok: false, value: 'page did not load' }));
+    return { rows: [row, ...rest], timedOut: true };
+  }
   const first: CYLRow = expectLoadFail
     ? { id: 'load', label: 'Page did not load: expected', ok: !loaded, value: loaded ? 'it loaded' : (loadError ?? 'did not load') }
     : { id: 'load', label: 'Page loads', ok: loaded, value: loaded ? 'loaded' : (loadError ?? 'did not load') };
@@ -320,9 +334,9 @@ export function cylRun(expectLoadFail: boolean, loaded: boolean, loadError: stri
   return { rows: [first, ...rest] };
 }
 
-/** [EN] A run that could not finish (the load failed, or 30 s passed). [CN] 未能完成的运行（加载失败或超过 30 秒）。 */
-export function cylFailedRun(card: CYLCard, why: string): CYLRun {
-  return cylRun(card.expectLoadFail, false, why, card.probes.map((probe) => ({ id: probe.id, label: cylProbeLabel(probe.id), ok: false, value: '' })));
+/** [EN] A run that could not finish (the load failed, or `timedOut`: 30 s passed). [CN] 未能完成的运行（加载失败，或 `timedOut`：超过 30 秒）。 */
+export function cylFailedRun(card: CYLCard, why: string, timedOut = false): CYLRun {
+  return cylRun(card.expectLoadFail, false, why, card.probes.map((probe) => ({ id: probe.id, label: cylProbeLabel(probe.id), ok: false, value: '' })), timedOut);
 }
 
 /** [EN] Result shown to the person: a summary line, whether it is good news (null: neutral) and one column per run. [CN] 展示给使用者的结果：一行总结、是否是好消息（null 为中性）、每次运行一列。 */
@@ -340,7 +354,9 @@ function names(rows: CYLRow[]): string {
 /** [EN] The summary of a single run. [CN] 单次运行的总结。 */
 export function cylSingle(run: CYLRun, expectLoadFail: boolean): CYLOutcome {
   const passed = cylPassed(run);
-  const summary = expectLoadFail
+  const summary = run.timedOut
+    ? 'Timed out after ' + CYL_LIMIT_SECONDS + ' s: the page neither loaded nor was refused, so this is not a pass'
+    : expectLoadFail
     ? passed
       ? 'Page did not load: expected'
       : 'Page loaded, but this scenario expects it not to load'
