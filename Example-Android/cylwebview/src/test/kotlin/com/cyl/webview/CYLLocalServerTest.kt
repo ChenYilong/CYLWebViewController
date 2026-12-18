@@ -166,4 +166,86 @@ class CYLLocalServerTest {
         assertEquals(200, head.responseCode)
         assertEquals(0, head.inputStream.use { it.readBytes().size })
     }
+
+    private fun raw(port: Int, request: ByteArray, afterSend: (java.io.OutputStream) -> Unit = {}): String =
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 3000
+            socket.getOutputStream().apply { write(request); flush(); afterSend(this) }
+            // [EN] Read until the server closes or goes quiet; keep what arrived. [CN] 读到服务关闭或沉默为止，保留已收到的内容。
+            val received = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(4096)
+            runCatching { while (true) { val n = socket.getInputStream().read(buffer); if (n < 0) break; received.write(buffer, 0, n) } }
+            received.toString("ISO-8859-1")
+        }
+
+    @Test
+    fun chunkedBodyOverTheLimitIs413() {
+        // [EN] A chunked body has no Content-Length: the server must count it. [CN] 分块请求体没有 Content-Length：服务必须自己计数。
+        val s = server()
+        s.route("/") { CYLLocalResponse("ok:${it.body.size}") }
+        s.start()
+        val head = "POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n".toByteArray()
+        val chunk = ByteArray(1024 * 1024)
+        val answer = raw(s.port, head) { out ->
+            runCatching { repeat(9) { out.write("100000\r\n".toByteArray()); out.write(chunk); out.write("\r\n".toByteArray()) }; out.write("0\r\n\r\n".toByteArray()); out.flush() }
+        }
+        assertTrue(answer, answer.startsWith("HTTP/1.1 413"))
+        // [EN] A chunked body under the limit still arrives whole. [CN] 未超限的分块请求体仍完整到达。
+        val small = raw(s.port, head + "5\r\nhello\r\n0\r\n\r\n".toByteArray())
+        assertTrue(small, small.contains("ok:5"))
+    }
+
+    @Test
+    fun declaredLengthOverTheLimitIs413WithoutABody() {
+        val s = server()
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        val answer = raw(s.port, "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 9000000\r\n\r\n".toByteArray())
+        assertTrue(answer, answer.startsWith("HTTP/1.1 413"))
+    }
+
+    @Test
+    fun malformedRequestLineAnswerIsPinned() {
+        val s = server()
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        val answer = raw(s.port, "GARBAGE\r\n\r\n".toByteArray())
+        println("MALFORMED-ANSWER: " + answer.replace("\r\n", "|"))
+        assertTrue(answer, answer.startsWith("HTTP/1.0 400 Bad Request") && answer.contains("Failed to parse version: GARBAGE"))
+        // [EN] The server still answers afterwards. [CN] 之后服务仍可应答。
+        assertEquals("ok", call(s.origin() + "/").second)
+    }
+
+    @Test
+    fun contentTypeHeaderOverridesAndContentLengthIsIgnored() {
+        val s = server()
+        s.route("/") { CYLLocalResponse("{}", contentType = "text/plain", headers = listOf("Content-Type" to "application/json", "Content-Length" to "999")) }
+        s.start()
+        val r = call(s.origin() + "/")
+        assertEquals("application/json", r.third.contentType)
+        assertEquals(2, r.third.contentLength)
+        assertEquals("{}", r.second)
+    }
+
+    @Test
+    fun requestLogKeepsTheLast200() {
+        val s = server()
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        repeat(230) { call(s.origin() + "/?n=$it") }
+        assertEquals(200, s.requests.size)
+        assertEquals("229", s.requests.last().param("n"))
+        assertEquals("30", s.requests.first().param("n"))
+    }
+
+    @Test
+    fun startAsyncGivesThePort() {
+        val s = server()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var result: Result<Int>? = null
+        s.startAsync { result = it; latch.countDown() }
+        assertTrue(latch.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(s.port, result!!.getOrThrow())
+        assertTrue(s.isRunning)
+    }
 }
