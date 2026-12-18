@@ -236,7 +236,7 @@ export struct CYLExampleBrowserPage {
       this.waitingTimer = setTimeout((): void => {
         if (this.runId === id && this.waiting === c) {
           this.finish(c, cylRunRows(c.expectLoadFail, false, 'did not finish loading in ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s',
-            c.probes.map((p: CYLCaseProbe): CYLRunRow => cylProbeRow(p.id, false, ''))));
+            c.probes.map((p: CYLCaseProbe): CYLRunRow => cylProbeRow(p.id, false, '')), true));
         }
       }, CYL_SCENARIO_TIMEOUT_MS);
       // [EN] A blank page that never reports its end must not stop the run. [CN] 空白页若一直不上报结束，也不能让运行停住。
@@ -494,7 +494,7 @@ export struct CYLExampleBrowserPage {
       Text('Switches it uses (on = highlighted)').fontSize(13).fontWeight(FontWeight.Bold)
         .fontColor($r('sys.color.font_secondary'))
       if (cylSwitchUse(c, this.testData.unserved).all.length === 0) {
-        Text('None: this scenario needs no switch.').fontSize(14).fontColor($r('sys.color.font_primary'))
+        Text('None: every switch is off for this scenario.').fontSize(14).fontColor($r('sys.color.font_primary'))
       }
       if (cylSwitchUse(c, this.testData.unserved).served.length > 0) {
         CYLTagListView({ tagList: this.switchList }).width('100%').height(96)
