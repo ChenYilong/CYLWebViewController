@@ -2,11 +2,11 @@
 //      built on it) is sent by native code. A port of Android's CYLJSBridgeModuleXMLHttpRequestDispatcher and
 //      CYLJSBridgeXMLHttpRequest. Plain TypeScript with no ArkUI import: the network, the cookie store and the text
 //      codecs are interfaces, so `node --test` runs it with fakes.
-//      UNVERIFIED: written statically, not compiled with hvigor, not run on a device (docs/HarmonyOS-Parity.md).
+//      Compiled and run on the emulator, not on a physical device (docs/HarmonyOS-Parity.md).
 // [CN] 鸿蒙的原生 `ajax` 模块：开启 `CYLJSBridgeConfig.enableAjaxHook` 后，页面的 XMLHttpRequest（及基于它的 fetch）由原生发送。
 //      移植自 Android 的 CYLJSBridgeModuleXMLHttpRequestDispatcher 与 CYLJSBridgeXMLHttpRequest。纯 TypeScript，不导入 ArkUI：
 //      网络、Cookie 存储与文本编解码都是接口，因此 `node --test` 可用替身运行。
-//      未验证：静态编写，未用 hvigor 编译，未在设备上运行（docs/HarmonyOS-Parity.md）。
+//      已编译并在模拟器上运行，未在真机上运行（docs/HarmonyOS-Parity.md）。
 import type { CYLJSBridgeData, CYLJSBridgeMethod, CYLJSBridgeModule, CYLJSBridgeResponseCallback } from './CYLJSBridgeModule';
 
 /** [EN] One answer of the network. `headers`: lower-case name to values, `Set-Cookie` as separate values. [CN] 网络的一次应答。 */
@@ -19,6 +19,8 @@ export interface CYLAjaxResponse {
 
 /** [EN] What the transport gets: no redirect is followed by it (the module follows them). [CN] 传给传输层的请求：传输层不得自行跟随重定向。 */
 export interface CYLAjaxRequest {
+  /** [EN] The id of the page's request (the same for the preflight and every hop): what `abort` gets. [CN] 页面请求的 id（预检与每一跳相同）：`abort` 的参数。 */
+  token: string;
   method: string;
   url: string;
   headers: Map<string, string>;
@@ -30,7 +32,7 @@ export interface CYLAjaxRequest {
 export interface CYLAjaxTransport {
   /** [EN] Rejects when the request fails, or after `abort`. [CN] 请求失败或 `abort` 之后以拒绝结束。 */
   send(request: CYLAjaxRequest): Promise<CYLAjaxResponse>;
-  /** [EN] Stops the request of this token, if it runs. [CN] 如请求仍在进行则中止该令牌的请求。 */
+  /** [EN] Stops the running call of this token (`CYLAjaxRequest.token`) and no other. [CN] 只中止此令牌（`CYLAjaxRequest.token`）正在进行的调用，不影响其他请求。 */
   abort(token: string): void;
 }
 
@@ -81,13 +83,79 @@ export function cylAjaxIsSameOrigin(url: string, pageOrigin: string | null): boo
   return pageOrigin === null || cylAjaxOriginOf(url) === pageOrigin;
 }
 
-/** [EN] `new URL(url, base)` as a browser resolves it, for the URL given to `open` and for `Location`. [CN] 按浏览器规则解析相对 URL。 */
+/**
+ * [EN] `new URL(url, base)` as a browser resolves it (RFC 3986), for the URL given to `open` and for `Location`. Written by hand:
+ *      ArkTS has no global `URL` (the compiler reports "Cannot find name 'URL'"), and this file imports no ArkUI API.
+ * [CN] 按浏览器规则（RFC 3986）解析相对 URL，用于 `open` 的 URL 与 `Location`。手写实现：ArkTS 没有全局 `URL`（编译器报
+ *      "Cannot find name 'URL'"），且本文件不导入任何 ArkUI API。
+ */
 export function cylAjaxResolve(url: string, base: string | null): string {
-  try {
-    return base === null ? new URL(url.trim()).toString() : new URL(url.trim(), base).toString();
-  } catch (error) {
+  const target = url.trim();
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)) {
+    return cylAjaxNormalizePath(target);
+  }
+  const parts = base === null ? null : /^([a-zA-Z][a-zA-Z0-9+.-]*:)(\/\/[^/?#]*)?([^?#]*)(\?[^#]*)?/.exec(base);
+  if (parts === null) {
     return url;
   }
+  const scheme = parts[1];
+  const authority = parts[2] ?? '';
+  const basePath = parts[3] ?? '';
+  const baseQuery = parts[4] ?? '';
+  if (target.startsWith('//')) {
+    return cylAjaxNormalizePath(scheme + target);
+  }
+  if (target === '') {
+    return scheme + authority + basePath + baseQuery;
+  }
+  if (target.startsWith('#')) {
+    return scheme + authority + basePath + baseQuery + target;
+  }
+  if (target.startsWith('?')) {
+    return scheme + authority + basePath + target;
+  }
+  if (target.startsWith('/')) {
+    return cylAjaxNormalizePath(scheme + authority + target);
+  }
+  const directory = basePath.substring(0, basePath.lastIndexOf('/') + 1);
+  return cylAjaxNormalizePath(scheme + authority + (authority !== '' && directory === '' ? '/' : directory) + target);
+}
+
+/** [EN] Removes `.` and `..` segments of the path and gives an empty path of a host URL the path `/`. [CN] 去掉路径中的 `.` 与 `..`；有主机而路径为空时补 `/`。 */
+function cylAjaxNormalizePath(absolute: string): string {
+  const m = /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]*)([^?#]*)(.*)$/.exec(absolute);
+  if (m === null) {
+    return absolute;
+  }
+  const out: Array<string> = [];
+  const segments = m[2].split('/');
+  segments.forEach((segment: string, index: number): void => {
+    if (segment === '..') {
+      if (out.length > 1) {
+        out.pop();
+      }
+    } else if (segment !== '.') {
+      out.push(segment);
+    }
+    if ((segment === '.' || segment === '..') && index === segments.length - 1) {
+      out.push('');
+    }
+  });
+  const path = out.join('/');
+  return m[1] + (path === '' ? '/' : path) + m[3];
+}
+
+const STATUS_TEXT: Record<number, string> = {
+  200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content', 206: 'Partial Content', 301: 'Moved Permanently', 302: 'Found',
+  303: 'See Other', 304: 'Not Modified', 307: 'Temporary Redirect', 308: 'Permanent Redirect', 400: 'Bad Request',
+  401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 409: 'Conflict', 410: 'Gone',
+  413: 'Payload Too Large', 415: 'Unsupported Media Type', 418: "I'm a teapot", 422: 'Unprocessable Entity', 429: 'Too Many Requests',
+  500: 'Internal Server Error', 501: 'Not Implemented', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Timeout'
+};
+
+/** [EN] `net.http` gives no reason phrase: the standard one of the code ('' for an unknown code). [CN] `net.http` 不给原因短语：用状态码的标准短语（未知码为空）。 */
+export function cylAjaxStatusText(status: number): string {
+  return STATUS_TEXT[status] ?? '';
 }
 
 export function cylAjaxCharsetOf(mimeType: string): string | null {
@@ -172,8 +240,11 @@ class CYLAjaxBody {
   bytes: Uint8Array;
   contentType: string | null;
   overridesContentType: boolean;
+  /** [EN] Sent when neither the page nor the body names a type: `net.http` would add `application/json`. [CN] 页面与请求体都未指定类型时发送：否则 `net.http` 会补上 `application/json`。 */
+  fallbackContentType: string;
 
-  constructor(bytes: Uint8Array, contentType: string | null, overridesContentType: boolean) {
+  constructor(bytes: Uint8Array, contentType: string | null, overridesContentType: boolean, fallbackContentType: string = 'text/plain;charset=UTF-8') {
+    this.fallbackContentType = fallbackContentType;
     this.bytes = bytes;
     this.contentType = contentType;
     this.overridesContentType = overridesContentType;
@@ -223,7 +294,7 @@ export function cylAjaxBody(request: Record<string, Object> | null, codec: CYLAj
   const bodyType = typeof request['bodyType'] === 'string' ? request['bodyType'] as string : 'String';
   const enctype = typeof request['formEnctype'] === 'string' ? request['formEnctype'] as string : '';
   if (bodyType === 'Blob' || bodyType === 'ArrayBuffer') {
-    return new CYLAjaxBody(fromBase64(value, codec), null, false);
+    return new CYLAjaxBody(fromBase64(value, codec), null, false, 'application/octet-stream');
   }
   if (bodyType !== 'FormData') {
     return new CYLAjaxBody(codec.utf8Encode(String(value)), enctype === '' ? null : enctype, false);
@@ -291,6 +362,7 @@ class CYLAjaxRequestState {
   aborted: boolean = false;
   done: boolean = false;
   silent: boolean = false;
+  sending: boolean = false;
 
   constructor(id: string) {
     this.id = id;
@@ -399,6 +471,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     request.url = absolute;
     request.done = false;
     request.aborted = false;
+    request.sending = false;
     request.headers.clear();
     const userAgent = this.text(params, 'useragent');
     const referer = this.text(params, 'referer');
@@ -419,6 +492,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       return;
     }
     request.aborted = false;
+    request.sending = true;
     if (!request.async || callback !== null) {
       // [EN] A synchronous request is a limit of ArkWeb's onPrompt (see the class comment). [CN] 同步请求受 ArkWeb onPrompt 限制（见类注释）。
       this.finish(request, this.errorProperties(request, 0, 'synchronous XMLHttpRequest is not supported on HarmonyOS', 'error'), callback);
@@ -437,6 +511,15 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       return;
     }
     request.aborted = true;
+    if (!request.sending) {
+      // [EN] Opened and never sent: nothing runs, so nothing would finish it; drop it here (no growth until the next page).
+      // [CN] 只 open 未 send：没有任何进行中的调用会结束它，在此移除（避免在下一个页面之前一直增长）。
+      request.done = true;
+      if (this.requests.get(request.id) === request) {
+        this.requests.delete(request.id);
+      }
+      return;
+    }
     this.transport.abort(request.id);
   }
 
@@ -484,7 +567,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     if (unsafe.length > 0) {
       headers.set('Access-Control-Request-Headers', unsafe.join(','));
     }
-    const answer = await this.transport.send({ method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout });
+    const answer = await this.transport.send({ token: request.id, method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout });
     if (request.aborted) {
       return this.errorProperties(request, 0, 'aborted', 'abort');
     }
@@ -543,6 +626,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         });
         if (sent !== null && sent.contentType !== null && (sent.overridesContentType || this.headerOf(headers, 'Content-Type') === null)) {
           outgoing.set('Content-Type', sent.contentType);
+        } else if (sent !== null && this.headerOf(outgoing, 'Content-Type') === null) {
+          outgoing.set('Content-Type', sent.fallbackContentType);
         }
         const sameOrigin = cylAjaxIsSameOrigin(url, origin);
         const sendsCookies = request.withCredentials || sameOrigin;
@@ -555,7 +640,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             outgoing.set('Cookie', cookie);
           }
         }
-        const answer = await this.transport.send({ method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout });
+        const answer = await this.transport.send({ token: request.id, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout });
         status = answer.status;
         if (sendsCookies) {
           for (const value of answer.headers.get('set-cookie') ?? []) {
@@ -596,11 +681,12 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             contentType = values[0];
           }
         });
-        const headersProperties = this.stateProperties(request, STATE_HEADERS_RECEIVED, status, answer.statusText);
+        const statusText = answer.statusText !== '' ? answer.statusText : cylAjaxStatusText(status);
+        const headersProperties = this.stateProperties(request, STATE_HEADERS_RECEIVED, status, statusText);
         headersProperties['headers'] = pageHeaders;
         this.sendProperties(headersProperties);
-        this.sendProperties(this.stateProperties(request, STATE_LOADING, status, answer.statusText));
-        const result = this.stateProperties(request, STATE_DONE, status, answer.statusText);
+        this.sendProperties(this.stateProperties(request, STATE_LOADING, status, statusText));
+        const result = this.stateProperties(request, STATE_DONE, status, statusText);
         result['headers'] = pageHeaders;
         if (responseType === 'arraybuffer' || responseType === 'blob') {
           result['responseText'] = '';

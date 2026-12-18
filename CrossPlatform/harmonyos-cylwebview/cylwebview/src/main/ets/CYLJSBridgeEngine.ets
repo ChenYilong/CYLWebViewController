@@ -40,12 +40,12 @@ export class CYLJSBridgeConfig {
   proxyPermission: string = '';
 
   /**
-   * [EN] UNVERIFIED (static code). True sends the page's XMLHttpRequest and fetch from native code (module `ajax`, as the
+   * [EN] Run on the emulator (not a physical device). True sends the page's XMLHttpRequest and fetch from native code (module `ajax`, as the
    *      iOS `.ajaxHook` mode and Android `enableAjaxHook`), so a request body and the cookies stay under the app's control.
    *      Off by default. The pages that get the hook are the pages of `scriptRules`. Synchronous XMLHttpRequest is not
    *      supported (ArkWeb's `onPrompt` cannot wait for the network); it ends with an error. Not here yet: excluded pages
    *      (`ajaxHookExcludedPageRules` of iOS), a hook without a bridge, the cookie hooks (one cookie store).
-   * [CN] 未验证（静态代码）。为 true 时页面的 XMLHttpRequest 与 fetch 由原生发送（模块 `ajax`，与 iOS `.ajaxHook` 模式、
+   * [CN] 已在模拟器上运行（未在真机）。为 true 时页面的 XMLHttpRequest 与 fetch 由原生发送（模块 `ajax`，与 iOS `.ajaxHook` 模式、
    *      Android `enableAjaxHook` 相同），请求体与 Cookie 因此由 App 掌控。默认关闭。获得 hook 的页面即 `scriptRules` 的页面。
    *      不支持同步 XMLHttpRequest（ArkWeb 的 `onPrompt` 无法等待网络），会以错误结束。尚未提供：排除页面（iOS 的
    *      `ajaxHookExcludedPageRules`）、不带桥接的 hook、Cookie hook（只有一个 Cookie 存储）。
@@ -53,8 +53,8 @@ export class CYLJSBridgeConfig {
   enableAjaxHook: boolean = false;
 
   /**
-   * [EN] UNVERIFIED. The network of the `ajax` module; null is `@ohos.net.http` (`CYLNetHttpAjaxTransport`). The place for HTTPDNS.
-   * [CN] 未验证。`ajax` 模块的网络层；null 为 `@ohos.net.http`（`CYLNetHttpAjaxTransport`）。HTTPDNS 的接入点。
+   * [EN] The network of the `ajax` module; null is `@ohos.net.http` (`CYLNetHttpAjaxTransport`). The place for HTTPDNS.
+   * [CN] `ajax` 模块的网络层；null 为 `@ohos.net.http`（`CYLNetHttpAjaxTransport`）。HTTPDNS 的接入点。
    */
   ajaxTransport: CYLAjaxTransport | null = null;
 }

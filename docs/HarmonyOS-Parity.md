@@ -1,4 +1,4 @@
-# HarmonyOS parity: the Ajax hook (UNVERIFIED, static code) / 鸿蒙对齐：Ajax hook（未验证，静态代码）
+# HarmonyOS parity: the Ajax hook (compiled, run on the emulator) / 鸿蒙对齐：Ajax hook（已编译，已在模拟器上运行）
 
 ## Task record / 任务记录 (Task 32, 2026-12-18)
 
@@ -11,10 +11,10 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 
 | Item | State |
 |:---|:---|
-| `ajaxHook`: page XMLHttpRequest and fetch sent by native code (`CYLJSBridgeConfig.enableAjaxHook`, `CYLJSBridgeEngine.isAjaxHookActive`) | **written**, node-tested logic, **not compiled, not run** |
+| `ajaxHook`: page XMLHttpRequest and fetch sent by native code (`CYLJSBridgeConfig.enableAjaxHook`, `CYLJSBridgeEngine.isAjaxHookActive`) | **written**, node-tested, **compiled** (`hvigorw assembleHap`), **run on the emulator** (see Evidence) |
 | Transport interface for HTTPDNS / own network library (`CYLJSBridgeConfig.ajaxTransport`) | written; default `CYLNetHttpAjaxTransport` over `@ohos.net.http` |
 | `eventLog`: `CYLJSBridgeAjaxModule.onRequestFinished` | written (callback only) |
-| Example: `ajaxHook` tag live in the Test panel (rebuilds the browser) | written, **not compiled** |
+| Example: `ajaxHook` tag live in the Test panel (rebuilds the browser) | written, **compiled and seen on the emulator**: the tag flips, the page is loaded again |
 | Excluded page rules, hook without bridge | TODO (ArkWeb `scriptRules` only includes) |
 | Synchronous XMLHttpRequest | **limit**: `onPrompt` cannot wait for the network; ends with an error |
 | `webViewPool` | TODO: ArkWeb preload API not read yet (do not rely on memory) |
@@ -39,19 +39,28 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 | G3 toolchain | a machine with `hvigorw` and an emulator | **not available in this session** |
 | G4 pass criteria | `hvigorw assembleHap` has no CompileArkTS error; the tag `ajaxHook` flips and the page loads again; `githubLogin` runs with the hook ON and OFF; a POST body reaches the server with the hook ON | open |
 
-## Hand-off for the one test run / 一次性测试交付
+## Evidence / 证据 (2026-12-18, review of PR 59)
 
-No session with the HarmonyOS toolchain is reachable from this one (`ListAgents`: none; the earlier session that built #55 is not listed).
-Prompt for whoever has `hvigorw` and an emulator:
+**[EN]** Machine: Windows, DevEco Studio SDK 6.0.1 (API 21), `hvigorw assembleHap`, Mate 70 Pro x86_64 emulator (`127.0.0.1:5555`, started and stopped by this session), `scripts/origin-test-server.js 8765` through `hdc rport tcp:8765 tcp:8765`; start `aa start -a EntryAbility -b com.cyl.webview.harmony --ps url http://localhost:8765/ajax.html --ps origins http://localhost:8765 [--pb ajaxHook true]`.
 
-"Check out the branch of the HarmonyOS parity PR. 1) `hvigorw assembleHap`: fix CompileArkTS errors (first suspects, in order:
-`WebCookieManager.fetchCookieSync/configCookieSync` signatures, `http.HttpRequestOptions` fields, `util.Base64Helper`, the CVCM delegate
-name `menuDidChangeSelectedItems` in `CYLExamplePages.ets`). 2) Check that `net.http` does not follow redirects itself and that `set-cookie`
-arrives as several values; if it follows, the redirect and cookie rules of the module are bypassed. 3) Run the example, open Test, switch
-`ajaxHook` ON, run `githubLogin`, then OFF. 4) Report each gate G4 as pass or fail in the PR."
+- Compile: the static code had **4 CompileArkTS errors**: no global `URL` in ArkTS (`CYLJSBridgeAjaxModule.ts`, now a hand-written RFC 3986 resolver `cylAjaxResolve`), and `util.Base64Helper` is an instance class (`decodeSync`, `encodeToStringSync`). Fixed; `BUILD SUCCESSFUL`. `WebCookieManager.fetchCookieSync/configCookieSync`, `http.HttpRequestOptions` and the tag list delegate `menuDidChangeSelectedItems` compiled as written.
+- `/ajax.html`, hook ON: 18 of 20 checks true (`hooked`, `sentByNative`, `post`, `responseHeader`, `json`, `typedArray`, `blob`, `formData`, `fetch`, `redirect307`, `cookie`, `redirectCookie`, `twoCookies`, `reuse`, `abort`, `timeout`, `networkError`, and `sync:false` which is the documented limit). Failing: `patch` and `redirect302`, both limits of `@ohos.net.http` (below). Hook OFF: `hooked:false`, `sentByNative:false`, the rest true.
+- Test panel on the emulator: the `Ajax hook` tag flips (status "Ajax hook ON: the page is loaded again"), `githubLogin` ("GitHub login page", `https://github.com/login`) **8 of 8 passed with the hook ON and with it OFF** (screenshots `C:/w/hm-parity.png`, `C:/w/hm-parity-off.png`).
+- Open questions answered: (1) **`net.http` follows redirects itself** and has no option to stop it (`HttpRequestOptions` of API 21 has none; the server saw `POST /ajax/r302` answered with a POST with an empty body: curl keeps the method). So the module's own redirect loop is not reached with the default transport; 307 is right, **302 after POST stays POST** (limit; a transport on another stack, set with `ajaxTransport`, gives the browser rule). The cookie of a 302 reached the page (`redirectCookie` true: `net.http` shares the system cookie store). (2) Two `Set-Cookie` headers of one answer both arrive (`twoCookies` true).
+- Bugs found by reading and fixed: `Base64Helper` instance, no `URL`, `PATCH` sent as GET (API 21 `RequestMethod` has no PATCH and the native layer refuses the string: now an explicit error), `abort` ended every running request (now by request id), `body.buffer` ignoring the view range, empty `statusText` (standard phrases), an opened-then-aborted request staying in memory, and `net.http` adding `Content-Type: application/json` to bodies without a type (seen on the server; now `text/plain;charset=UTF-8` / `application/octet-stream`).
+- Node tests: `node --test --experimental-strip-types` on the HarmonyOS suite 67 of 67 (14 for the Ajax module, 6 new); `scripts/shared-scenarios.test.js` and `scripts/shared-checks.test.js` 12 of 12; `node scripts/sync-bridge-js.js --check` exit 0.
+- Debug start parameter added: `--pb ajaxHook true` (EntryAbility), like Android's `--ez ajaxHook true`; two checks added to `scripts/origin-test-server.js` (`redirectCookie`, `twoCookies`).
+
+**[CN]** 环境：Windows，DevEco Studio SDK 6.0.1（API 21），`hvigorw assembleHap`，Mate 70 Pro x86_64 模拟器（本会话启动并关闭），`scripts/origin-test-server.js 8765` 经 `hdc rport`。静态代码有 4 个编译错误（ArkTS 无全局 `URL`；`util.Base64Helper` 是实例类），已修复并 `BUILD SUCCESSFUL`。`/ajax.html` 开启 hook：20 项中 18 项为真（`sync:false` 为文档所述限制）；失败的 `patch`、`redirect302` 是 `@ohos.net.http` 的限制。关闭 hook：`hooked:false`，其余为真。测试面板：`Ajax hook` 标签可切换，`githubLogin` 开与关均 8/8 通过。开放问题：（1）`net.http` 自行跟随重定向且无关闭选项，POST 经 302 仍为 POST（限制，可用 `ajaxTransport` 接入其他网络栈）；302 设置的 Cookie 页面可见；（2）同一应答的两个 `Set-Cookie` 都会到达。已修复的缺陷见上。
+
+## Limits found on the device / 在设备上发现的限制
+
+- `PATCH`: not supported by `@ohos.net.http` (API 21): the request ends with an error. / 不支持 PATCH，请求以错误结束。
+- POST then 302/301/303: `net.http` keeps POST (browser: GET). / POST 遇 302/301/303 仍为 POST（浏览器为 GET）。
+- Not run: a physical device (the emulator is x86_64, `entry-emulator-unsigned.hap`), the arm64 `default` HAP, HTTPDNS transport. / 未运行：真机、arm64 `default` HAP、HTTPDNS 传输层。
 
 ## Score / 评分 (own estimate)
 
-Written and node-tested: 60. Compiled: 0. Run: 0. **Estimate 60/100**; `DONE` only at 100.
+Compiled and run on the emulator (hook ON and OFF, 18 of 20 Ajax checks, `githubLogin` 8 of 8 both ways), 67 node tests. **Estimate 88/100**: not 90 because no physical device run and the two `net.http` limits (`PATCH`, POST after 302) remain, and the iOS CI jobs are queued on the macOS runner. `DONE` only at 100.
 
-TODO: compile; device run; redirect behaviour of `net.http`; `abort(token)` maps ids to tokens (now ends every running call); excluded pages; `webViewPool`; `hostMapping`.
+TODO: a device run; excluded pages; `webViewPool`; `hostMapping`; a transport that follows redirects itself (PATCH, 302 rule).
