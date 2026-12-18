@@ -160,8 +160,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
 
     private fun hasField(card: CYLPanelCard) = card.scenario.mapping.isNotEmpty() || CYLPanelCard.PLACEHOLDER in card.scenario.url
 
-    private fun failedRun(card: CYLPanelCard, why: String) =
-        CYLPanelLogic.run(card.scenario.expectLoadFail, false, why, card.scenario.probes.map { CYLPanelRow(it.id, CYLPanelLogic.probeLabel(it.id), false, "") })
+    private fun failedRun(card: CYLPanelCard, why: String, timedOut: Boolean = false) =
+        CYLPanelLogic.run(card.scenario.expectLoadFail, false, why, card.scenario.probes.map { CYLPanelRow(it.id, CYLPanelLogic.probeLabel(it.id), false, "") }, timedOut)
 
     /**
      * [EN] Runs [card] once: exactly its `runWith` switches on, except [off] (the Compare button turns one off), loads its URL, waits for the end of
@@ -192,8 +192,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         waitingRun = id
         waitingCard = card
         waitingDone = { run -> done(run, null) }
-        // [EN] Not finished in 30 seconds is a failed run, so a page that never ends cannot block the panel. [CN] 30 秒内未完成视为运行失败，因此永不结束的页面不会卡住面板。
-        handler.postDelayed({ if (waitingRun == id) finishWaiting(failedRun(card, "did not finish loading in 30 s")) }, 30_000)
+        // [EN] Not finished in 30 seconds is a timed out run (never a pass, not even for a case that expects the load to fail), so a page that never ends cannot block the panel. [CN] 30 秒内未完成是“超时”的运行（绝不算通过，即使用例期望加载失败），因此永不结束的页面不会卡住面板。
+        handler.postDelayed({ if (waitingRun == id) finishWaiting(failedRun(card, "did not finish loading in ${CYLPanelLogic.LIMIT_SECONDS} s", timedOut = true)) }, CYLPanelLogic.LIMIT_SECONDS * 1000L)
         // [EN] about:blank first: the end of the previous page (or its late events) is over before the target loads, so a stale event cannot end this run. [CN] 先加载 about:blank：上一个页面（及其迟到的事件）在目标加载前已结束，因此过期事件不会结束本次运行。
         pendingUrl = url
         blankFirst = true
@@ -455,7 +455,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         val used = usedAll.filter { it.unavailable == null }
         val unavailable = usedAll.filter { it.unavailable != null }
         detailBody.addView(text("Switches it uses (on = highlighted)", 13f, dim, bold = true).apply { setPadding(pad, dp(14), pad, 0) })
-        if (used.isEmpty()) detailBody.addView(text("None: this scenario needs no switch.", 14f).apply { setPadding(pad, dp(4), pad, 0) })
+        if (used.isEmpty()) detailBody.addView(text("None: every switch is off for this scenario.", 14f).apply { setPadding(pad, dp(4), pad, 0) })
         else detailBody.addView(readOnlyTags(used.map { it.title }, used.indices.filter { used[it].id in card.scenario.runWith }), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (unavailable.isNotEmpty()) detailBody.addView(text("Not available on Android: " + unavailable.joinToString { it.title }, 12f, dim).apply { setPadding(pad, dp(4), pad, 0) })
         card.compareSwitch?.let { id -> detailBody.addView(text("Compare turns off: ${toggles.firstOrNull { it.id == id }?.title ?: id}", 13f, dim).apply { setPadding(pad, dp(4), pad, 0) }) }
