@@ -24,7 +24,10 @@ with content of its own).
    then run the git command. The `git` heading of `AGENTS.md` repeats this. The same holds for examples (added
    2026-12-12, owner: "执行example 操作前，必须全文阅读example 对应的tag文件。再进行example操作。"): before any work on an example
    or a demo of any platform (code, configuration, build, run, screenshot), read [examples.md](examples.md) (tag
-   `examples`) in full, every line, then do the work. The `examples` heading of `AGENTS.md` repeats this.
+   `examples`) in full, every line, then do the work. The `examples` heading of `AGENTS.md` repeats this. The same holds for CI/CD (added
+   2026-12-18, owner: "执行ci cd 操作前，必须全文阅读ci cd 对应的tag文件。再进行ci cd操作。"): before any CI/CD operation (a workflow, a CI
+   script, the release or mirror script, a dry run of the local CI), read [ci-cd.md](ci-cd.md) (tag `ci-cd`) in full, every line,
+   then do the operation. The `ci-cd` heading of `AGENTS.md` repeats this.
 7. **Check.** `wc -l AGENTS.md docs/instructions.md` prints no file above 200 lines.
 
 Current tags and files: the table at the top of [AGENTS.md](../../AGENTS.md).
