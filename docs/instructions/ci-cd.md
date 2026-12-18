@@ -25,6 +25,9 @@ the local CI, or reading CI results to decide on a merge. Then do the CI/CD oper
    2. The iOS jobs (`spm`, `unit-tests`, `demo`) on the Mac, from an APFS copy ([macos.md](macos.md)), on your own simulator.
       The other platforms (Android, Flutter, React Native, HarmonyOS, Mini Program) run on the Windows machine.
    3. Say which steps could not run (missing SDK, JDK, device) in the report; a step that did not run is never reported as passed.
+   4. A dry run leaves the working tree as it found it: `scripts/ts-bundle-check.sh` rewrites the generated bundles (line endings only) and
+      creates `TS/package-lock.json`. Run `git status` afterwards, restore the bundles with `git checkout --` and delete the lock file
+      (never commit a `*.lock` or lock file of this kind).
 3. **Simulator work in a dry run goes through simslim first.** If `simslim` is missing, install it with
    `brew install mobai-app/tap/simslim` and use it. On your own simulator (`xcrun simctl create`, by UDID, [macos.md](macos.md)):
    `simslim on <udid>` before the run, `simslim status <udid>` to confirm, `simslim off <udid>` when the simulator is kept.
