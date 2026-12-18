@@ -45,6 +45,21 @@ void main() {
     expect(cylSingle(notLoaded, false).summary, '0/2 checks passed, failed: page loads, host');
   });
 
+  // [EN] A timeout is its own result: neither loaded nor refused, never a pass, not even when the case expects the load to fail (as Android). [CN] 超时是单独的结果：既没有加载也没有被拒绝，绝不算通过，即使用例期望加载失败（同 Android）。
+  test('a timeout is not a refusal', () {
+    final expectFail = cylPanelRun(expectLoadFail: true, loaded: false, loadError: cylTimeoutText, timedOut: true);
+    expect(expectFail.timedOut, isTrue);
+    expect(expectFail.passed, isFalse);
+    expect(expectFail.rows.first.value, 'timed out: neither loaded nor refused');
+    expect(cylSingle(expectFail, true).summary, 'Timed out after 30 s: the page neither loaded nor was refused, so this is not a pass');
+    expect(cylStatusOfRun(expectFail), CYLStatus.failed);
+    final plain = cylPanelRun(expectLoadFail: false, loaded: false, probes: [row('host', true)], timedOut: true);
+    expect(plain.score, '0/2');
+    expect(plain.rows[1].value, 'page did not load');
+    expect(cylPanelRun(expectLoadFail: true, loaded: false, loadError: 'net::ERR_TUNNEL_CONNECTION_FAILED').passed, isTrue);
+    expect(cylPanelRun(expectLoadFail: true, loaded: false, loadError: 'x').timedOut, isFalse);
+  });
+
   test('expectLoadFail means not loading is the pass', () {
     final failed = cylPanelRun(expectLoadFail: true, loaded: false, loadError: '503');
     expect(failed.passed, isTrue);

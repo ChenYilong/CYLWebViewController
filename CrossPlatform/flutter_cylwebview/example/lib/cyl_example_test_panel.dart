@@ -222,7 +222,7 @@ class CYLExampleTestModel extends ChangeNotifier {
     //      cannot end this run. [CN] 先加载 about:blank：上一个页面（及其迟到的事件）在目标加载前已结束，因此过期事件不会结束本次运行。
     await load('about:blank');
     final error = await load(url);
-    if (error != null) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: error, probes: _unreadProbes(info));
+    if (error != null) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: error, probes: _unreadProbes(info), timedOut: error == cylTimeoutText);
     // [EN] A second for scripts that build the page after the load event. [CN] 留一秒给 load 事件之后才构建页面的脚本。
     await Future<void>.delayed(Duration(milliseconds: info.probes.isEmpty ? 300 : 1000));
     if (info.expectLoadFail || info.probes.isEmpty) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: true);
@@ -560,7 +560,7 @@ class CYLExampleTestPanel extends StatelessWidget {
     return [
       _note(context, 'Switches it uses (on = ticked)', bold: true),
       if (used.isEmpty)
-        Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text('None: this scenario needs no switch.', style: _style(context, size: 14)))
+        Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text('None: every switch is off for this scenario.', style: _style(context, size: 14)))
       else
         CYLExampleTagListView(
           sizesToContent: true,
