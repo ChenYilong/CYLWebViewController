@@ -17,22 +17,27 @@ import { CYLAjaxCodec, CYLAjaxCookieStore, CYLAjaxRequest, CYLAjaxResponse, CYLA
  * [CN] 默认传输层。通过 `CYLJSBridgeConfig.ajaxTransport` 替换，可接入 HTTPDNS 或自有网络库。
  */
 export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
-  private running: Map<string, http.HttpRequest> = new Map<string, http.HttpRequest>();
-  private counter: number = 0;
+  private running: Map<string, http.HttpRequest[]> = new Map<string, http.HttpRequest[]>();
 
   async send(request: CYLAjaxRequest): Promise<CYLAjaxResponse> {
     const client = http.createHttp();
-    const token = 'r' + (this.counter++).toString();
-    this.running.set(token, client);
+    const calls = this.running.get(request.token) ?? [];
+    calls.push(client);
+    this.running.set(request.token, calls);
     try {
       const header: Record<string, string> = {};
       request.headers.forEach((value: string, name: string): void => {
         header[name] = value;
       });
+      let data: ArrayBuffer | undefined = undefined;
+      if (request.body !== null) {
+        // [EN] A copy of exactly the bytes of the view: `.buffer` alone ignores the view's offset and length. [CN] 精确复制视图的字节：单用 `.buffer` 会忽略偏移与长度。
+        data = request.body.buffer.slice(request.body.byteOffset, request.body.byteOffset + request.body.byteLength) as ArrayBuffer;
+      }
       const options: http.HttpRequestOptions = {
         method: CYLNetHttpAjaxTransport.methodOf(request.method),
         header: header,
-        extraData: request.body === null ? undefined : request.body.buffer as ArrayBuffer,
+        extraData: data,
         expectDataType: http.HttpDataType.ARRAY_BUFFER,
         usingCache: false,
         connectTimeout: request.timeoutMs,
@@ -52,16 +57,19 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
         body: new Uint8Array(answer.result as ArrayBuffer)
       };
     } finally {
-      this.running.delete(token);
+      const rest = (this.running.get(request.token) ?? []).filter((c: http.HttpRequest): boolean => c !== client);
+      if (rest.length === 0) {
+        this.running.delete(request.token);
+      } else {
+        this.running.set(request.token, rest);
+      }
       client.destroy();
     }
   }
 
   abort(token: string): void {
-    // [EN] The module aborts by request id, the transport tracks calls by its own token: end every running call, which is
-    //      right for the page that is leaving. TODO: map the id to the token once a device run shows the need.
-    // [CN] 模块按请求 id 中止，传输层按自己的令牌跟踪：中止所有进行中的调用，对正在离开的页面是正确的。TODO：真机验证后再把 id 映射到令牌。
-    this.running.forEach((client: http.HttpRequest): void => {
+    // [EN] Ends the calls of this page request only (the request and its preflight). [CN] 只结束该页面请求的调用（请求及其预检）。
+    (this.running.get(token) ?? []).forEach((client: http.HttpRequest): void => {
       client.destroy();
     });
   }

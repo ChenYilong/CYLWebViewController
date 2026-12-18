@@ -54,4 +54,4 @@ arrives as several values; if it follows, the redirect and cookie rules of the m
 
 Written and node-tested: 60. Compiled: 0. Run: 0. **Estimate 60/100**; `DONE` only at 100.
 
-TODO: compile; device run; redirect behaviour of `net.http`; `abort(token)` maps ids to tokens (now ends every running call); excluded pages; `webViewPool`; `hostMapping`.
+TODO: compile; device run; redirect behaviour of `net.http`; excluded pages; `webViewPool`; `hostMapping`.

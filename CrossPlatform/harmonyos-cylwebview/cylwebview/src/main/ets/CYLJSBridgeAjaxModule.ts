@@ -24,6 +24,8 @@ export interface CYLAjaxRequest {
   headers: Map<string, string>;
   body: Uint8Array | null;
   timeoutMs: number;
+  /** [EN] The page's request id; `abort(token)` names it. A preflight carries the id of its request. [CN] 页面的请求 id，`abort(token)` 以它指明；预检使用其请求的 id。 */
+  token: string;
 }
 
 /** [EN] The entry point for HTTPDNS and for the network library of the app. [CN] 接入 HTTPDNS 与 App 网络库的位置。 */
@@ -484,7 +486,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     if (unsafe.length > 0) {
       headers.set('Access-Control-Request-Headers', unsafe.join(','));
     }
-    const answer = await this.transport.send({ method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout });
+    const answer = await this.transport.send({ method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout, token: request.id });
     if (request.aborted) {
       return this.errorProperties(request, 0, 'aborted', 'abort');
     }
@@ -555,7 +557,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             outgoing.set('Cookie', cookie);
           }
         }
-        const answer = await this.transport.send({ method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout });
+        const answer = await this.transport.send({ method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout, token: request.id });
         status = answer.status;
         if (sendsCookies) {
           for (const value of answer.headers.get('set-cookie') ?? []) {

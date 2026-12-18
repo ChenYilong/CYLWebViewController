@@ -37,6 +37,7 @@ test('a POST keeps its body, content type, cookie and reports DONE', async () =>
   t.call('send', { id: 1, bodyType: 'String', value: 'a=1', formEnctype: 'application/x-www-form-urlencoded' });
   await t.done();
   assert.equal(t.sent.length, 1);
+  assert.equal(t.sent[0].token, '1');
   assert.equal(t.sent[0].method, 'POST');
   assert.equal(t.sent[0].url, 'https://example.com/login');
   assert.equal(Buffer.from(t.sent[0].body).toString(), 'a=1');
@@ -89,6 +90,7 @@ test('a non-simple cross-origin request is preflighted first', async () => {
   t.call('send', { id: 1, bodyType: 'String', value: '{}' });
   await t.done();
   assert.deepEqual(t.sent.map((r) => r.method), ['OPTIONS', 'PUT']);
+  assert.deepEqual(t.sent.map((r) => r.token), ['1', '1']);
   assert.equal(t.sent[0].headers.get('Access-Control-Request-Headers'), 'x-a');
   assert.equal(t.props().at(-1).responseText, 'ok');
 });
