@@ -4,6 +4,7 @@ import { common } from '@kit.AbilityKit';
 import { i18n } from '@kit.LocalizationKit';
 import { CYLIndexPath } from 'cyl-collection-view-classify-menu';
 import { CYL_EXAMPLE_RAWFILE, CYLExampleSection, CYLExampleSections, CYLExampleTag } from './CYLExampleShared';
+import { CYLExampleLocalServer } from './CYLExampleLocalServer';
 import {
   CYLCase, CYLCaseProbe, CYLRunRow, cylParseCases, cylProbePasses, cylProbeRow, cylRunUrl
 } from './CYLExampleScenarioLogic';
@@ -89,13 +90,23 @@ export function cylExampleTestData(context: common.Context): CYLExampleTestData 
       data.unserved.set(toggle.id, toggle.reason);
     }
   });
-  data.cases = cylParseCases(root, i18n.System.getSystemLanguage(), data.unserved);
+  // [EN] `true`: the example starts its own local server (CYLExampleLocalServer), so the "Local server" cards can run. [CN] `true`：示例会启动自己的本地服务器（CYLExampleLocalServer），因此“Local server”卡片可以运行。
+  data.cases = cylParseCases(root, i18n.System.getSystemLanguage(), data.unserved, true);
   return data;
 }
 
-/** [EN] The address a scenario loads (`<real IP>` replaced by the field's text). [CN] 场景要加载的地址（`<real IP>` 换成输入框中的文字）。 */
+/**
+ * [EN] The address a scenario loads (`<real IP>` replaced by the field's text): a page of Example-Shared (no scheme) from the
+ *      rawfile folder, a `{port}` address with the running port of the example's local server (start it first:
+ *      `CYLExampleLocalServer.start`).
+ * [CN] 场景要加载的地址（`<real IP>` 换成输入框中的文字）：Example-Shared 的页面（无协议）取自 rawfile 目录，含 `{port}` 的地址使用
+ *      示例本地服务器运行中的端口（需先启动：`CYLExampleLocalServer.start`）。
+ */
 export function cylExampleScenarioAddress(scenario: CYLCase, fieldText: string = ''): string {
   const url = cylRunUrl(scenario, fieldText);
+  if (url.includes('{port}')) {
+    return CYLExampleLocalServer.resolve(url);
+  }
   return url.includes('://') ? url : CYL_EXAMPLE_RAWFILE + url;
 }
 

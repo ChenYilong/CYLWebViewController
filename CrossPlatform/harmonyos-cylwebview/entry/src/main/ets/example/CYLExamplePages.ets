@@ -21,6 +21,7 @@ import {
 import {
   CYLExampleTestData, cylExampleRunProbes, cylExampleScenarioAddress, cylExampleSwitchSource, cylExampleTestData
 } from './CYLExampleTestPanel';
+import { CYLExampleLocalServer } from './CYLExampleLocalServer';
 import {
   CYL_BLANK_URL, CYL_LOAD_FAIL_GRACE_MS, CYL_NO_PROBE_SETTLE_MS, CYL_NOT_PORTED_TEXT, CYL_PROBE_SETTLE_MS,
   CYL_SCENARIO_TIMEOUT_MS, CYL_STATUS_FAILED, CYL_STATUS_MANUAL, CYL_STATUS_NOT_AVAILABLE, CYL_STATUS_NOT_PORTED,
@@ -232,13 +233,27 @@ export struct CYLExampleBrowserPage {
       this.waiting = c;
       this.waitingDone = resolve;
       this.blankFirst = true;
-      this.pendingUrl = cylExampleScenarioAddress(c, fieldText);
+      this.pendingUrl = '';
       this.waitingTimer = setTimeout((): void => {
         if (this.runId === id && this.waiting === c) {
           this.finish(c, cylRunRows(c.expectLoadFail, false, 'did not finish loading in ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s',
             c.probes.map((p: CYLCaseProbe): CYLRunRow => cylProbeRow(p.id, false, ''))));
         }
       }, CYL_SCENARIO_TIMEOUT_MS);
+      this.startAndLoad(c, fieldText, id);
+    });
+  }
+
+  // [EN] A "Local server" card starts the example's own server first (the port is only known then); then about:blank, then the address. [CN] “Local server”卡片先启动示例自己的服务器（此时才知道端口）；然后加载 about:blank，再加载地址。
+  private async startAndLoad(c: CYLCase, fieldText: string, id: number): Promise<void> {
+    try {
+      if (c.group === 'localServer') {
+        await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
+      }
+      if (this.runId !== id || this.waiting !== c) {
+        return;
+      }
+      this.pendingUrl = cylExampleScenarioAddress(c, fieldText);
       // [EN] A blank page that never reports its end must not stop the run. [CN] 空白页若一直不上报结束，也不能让运行停住。
       this.blankTimer = setTimeout((): void => {
         if (this.runId === id && this.waiting === c && this.blankFirst) {
@@ -247,7 +262,23 @@ export struct CYLExampleBrowserPage {
         }
       }, 3000);
       this.controller.loadUrl(CYL_BLANK_URL);
-    });
+    } catch (error) {
+      if (this.runId === id && this.waiting === c) {
+        this.finish(c, cylRunRows(c.expectLoadFail, false, (error as Error).message,
+          c.probes.map((p: CYLCaseProbe): CYLRunRow => cylProbeRow(p.id, false, ''))));
+      }
+    }
+  }
+
+  private async restartServer(): Promise<void> {
+    const before = CYLExampleLocalServer.port;
+    try {
+      await CYLExampleLocalServer.stop();
+      const port = await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
+      this.message = 'Server restarted: port ' + before + ' -> ' + port + '. Run the card again.';
+    } catch (error) {
+      this.message = 'Server restart failed: ' + (error as Error).message;
+    }
   }
 
   private finish(c: CYLCase, rows: CYLRunRow[]): void {
@@ -540,6 +571,12 @@ export struct CYLExampleBrowserPage {
         })
         if (cylCompareSwitch(c).length > 0) {
           Button('Compare ON vs OFF').height(32).fontSize(13).enabled(cylCompareState(c, this.testData.unserved).enabled)
+        }
+        if (c.group === 'localServer') {
+          // [EN] Stops the example's server and starts it again (a new listener): run the card again to see that it answers. [CN] 停止示例的服务器并重新启动（新的监听）：再次运行卡片即可看到它仍能应答。
+          Button('Restart server').height(32).fontSize(13).enabled(!this.running).onClick((): void => {
+            this.restartServer();
+          })
         }
       }
       if (cylCompareState(c, this.testData.unserved).text.length > 0) {

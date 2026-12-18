@@ -39,7 +39,10 @@ export const CYL_BLANK_URL: string = 'about:blank';
 /** [EN] The text the person replaces by the IP of their own network. [CN] 使用者要换成自己网络 IP 的占位文字。 */
 export const CYL_PLACEHOLDER: string = '<real IP>';
 
-/** [EN] The reason of a card that needs the local web server. [CN] 需要本地 Web 服务器的卡片的原因。 */
+/** [EN] The address the cases of `localServerScenarios` with a `path` are loaded from; `{port}` is the running port. [CN] 带 `path` 的 `localServerScenarios` 用例加载的地址前缀；`{port}` 为运行中的端口。 */
+export const CYL_LOCAL_ORIGIN: string = 'http://127.0.0.1:{port}';
+
+/** [EN] The reason of a card that needs the local web server, while the example has not started one. [CN] 示例尚未启动本地 Web 服务器时，需要它的卡片的原因。 */
 export const CYL_NEEDS_LOCAL_SERVER: string = 'needs the local web server, TODO for this platform';
 
 /** [EN] The state of the Compare button: shown only when the case has a compare switch. [CN] Compare 按钮的状态：仅当用例有对比开关时显示。 */
@@ -155,17 +158,22 @@ export function cylHasPlaceholder(text: string): boolean {
  * [EN] Builds the cards from the data file. `unserved` maps the id of every switch this platform cannot serve to the
  *      reason. A case that needs such a switch ON (and is not manual) is "Not available here" with that reason; a page
  *      of Example-Shared (no scheme), a `{port}` address, `needs` and `localServerScenarios` need the local server.
+ *      With `localServerLive` true (the example starts its own server) the `localServerScenarios` cases run, except those
+ *      that need an unserved switch ON (the host mapping).
  * [CN] 由数据文件创建卡片。`unserved` 把本平台无法提供的每个开关 id 映射到原因。需要这类开关开启的用例（非手动）显示
  *      “Not available here”及其原因；Example-Shared 页面（无协议）、含 `{port}` 的地址、`needs` 与 `localServerScenarios` 需要本地服务器。
+ *      `localServerLive` 为 true（示例启动自己的服务器）时，`localServerScenarios` 用例可运行，但需要无法提供的开关为 ON 的用例（主机映射）除外。
  */
-export function cylParseCases(root: Record<string, Object>, locale: string, unserved: Map<string, string>): CYLCase[] {
+export function cylParseCases(root: Record<string, Object>, locale: string, unserved: Map<string, string>,
+  localServerLive: boolean = false): CYLCase[] {
   const cases: CYLCase[] = [];
   const add = (item: Record<string, Object>, group: string): void => {
     const c = new CYLCase();
     c.id = item['id'] as string;
     c.group = group;
     c.title = cylPickText(item['title'], locale);
-    c.url = (item['url'] as string | undefined) ?? '';
+    const path = (item['path'] as string | undefined) ?? '';
+    c.url = (item['url'] as string | undefined) ?? (path.length > 0 ? CYL_LOCAL_ORIGIN + path : '');
     c.expectLoadFail = item['expectLoadFail'] === true;
     c.compareSwitchId = (item['compareSwitch'] as string | undefined) ?? '';
     c.automatedBy = (item['automated'] as string | undefined) ?? '';
@@ -188,10 +196,16 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     c.summary = cylFirstSentence(c.situation);
     // [EN] A scenario still runs without its switches (its checks read the page as the library is); a DNS case without its
     //      switch proves nothing. [CN] 场景缺少开关仍可运行（检查项读取库现状下的页面）；DNS 用例缺少开关则没有意义。
-    const blocked = group === 'dns' ? c.switches.filter((id: string): boolean => unserved.has(id)) : [];
+    const needsSwitches = group === 'dns' || (group === 'localServer' && c.mapping.length > 0);
+    const blocked = needsSwitches ? c.switches.filter((id: string): boolean => unserved.has(id)) : [];
     if (item['status'] === 'todo') {
       c.todo = ((item['verified'] as string | undefined) ?? 'TODO');
     } else if (c.automatedBy.length > 0) {
+      c.available = true;
+    } else if (localServerLive && blocked.length > 0 && !c.manual && !c.notPorted) {
+      c.available = false;
+      c.reason = blocked.map((id: string): string => id + ': ' + unserved.get(id)).join('; ');
+    } else if (group === 'localServer' && localServerLive) {
       c.available = true;
     } else if (group === 'localServer' || item['needs'] !== undefined ||
       (!c.url.includes('://') && c.url.length > 0) || c.url.includes('{port}')) {
@@ -563,7 +577,17 @@ export function cylCompareState(c: CYLCase, unserved: Map<string, string>): CYLC
  */
 export function cylProbePasses(op: string, actual: string, expected: Object): boolean {
   const quoted = actual.length >= 2 && actual.startsWith('"') && actual.endsWith('"');
-  const text = quoted ? actual.substring(1, actual.length - 1) : actual;
+  let text = quoted ? actual.substring(1, actual.length - 1) : actual;
+  if (quoted) {
+    // [EN] `runJavaScript` returns a string result JSON-encoded: decode it, so a page text with quotes or backslashes
+    //      (`{\"a\":1}`) is compared as the page has it. [CN] `runJavaScript` 以 JSON 编码返回字符串结果：先解码，
+    //      这样含引号或反斜杠的页面文本按页面原样比较。
+    try {
+      text = JSON.parse(actual) as string;
+    } catch (error) {
+      text = actual.substring(1, actual.length - 1);
+    }
+  }
   if (op === 'equals') {
     return text === String(expected);
   }
