@@ -813,5 +813,347 @@
         "https://github.com/CNSRE/HTTPDNSLib"
       ]
     }
+  ],
+  "localServerScenarios": [
+    {
+      "id": "localIndex",
+      "title": {
+        "en": "A. The server's own page list",
+        "cn": "A. 服务自己的页面列表"
+      },
+      "path": "/web/local/index.html",
+      "switches": {},
+      "situation": {
+        "en": "The app starts its own web server on 127.0.0.1 (port chosen by the system) and loads a page from it. No internet.",
+        "cn": "App 在 127.0.0.1 上启动自己的 Web 服务（端口由系统分配）并加载其中的页面。不需要联网。"
+      },
+      "expect": {
+        "en": "The page lists the scenarios and shows its own origin http://127.0.0.1:<port>.",
+        "cn": "页面列出各个场景，并显示自己的来源 http://127.0.0.1:<port>。"
+      },
+      "proves": {
+        "en": "The server runs inside the app, serves the shared example pages from assets, and cleartext to 127.0.0.1 is allowed.",
+        "cn": "服务运行在 App 内，从 assets 提供共用的示例页面，且允许对 127.0.0.1 的明文访问。"
+      },
+      "probes": [
+        {
+          "id": "title",
+          "where": "page",
+          "js": "document.title",
+          "expect": {
+            "op": "contains",
+            "value": "Local server"
+          }
+        },
+        {
+          "id": "origin",
+          "where": "page",
+          "js": "document.getElementById('origin').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "http://127.0.0.1:"
+          }
+        },
+        {
+          "id": "links",
+          "where": "page",
+          "js": "document.querySelectorAll('#list a').length",
+          "expect": {
+            "op": "greaterThan",
+            "value": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "localEcho",
+      "title": {
+        "en": "B. Echo: form, fetch and XHR bodies",
+        "cn": "B. 回显：表单、fetch、XHR 请求体"
+      },
+      "path": "/web/local/echo.html?auto=1",
+      "switches": {
+        "ajaxHook": true
+      },
+      "situation": {
+        "en": "The page sends a body three ways to /echo of the local server; the server answers with what it received. The Ajax hook is on.",
+        "cn": "页面以三种方式向本地服务的 /echo 发送请求体，服务返回收到的内容。Ajax 钩子已开启。"
+      },
+      "expect": {
+        "en": "Each box shows method POST, the right content type and the exact body.",
+        "cn": "每个框显示 POST 方法、正确的 Content-Type 和完整的请求体。"
+      },
+      "proves": {
+        "en": "A hook that rewrites requests keeps the body of form, fetch and XHR requests. Turn the Ajax hook off and run again to compare.",
+        "cn": "改写请求的钩子不会丢失表单、fetch、XHR 的请求体。关闭 Ajax 钩子再运行一次即可对比。"
+      },
+      "probes": [
+        {
+          "id": "form",
+          "where": "page",
+          "js": "document.getElementById('result-form').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "name=cyl&text=a+b%26c"
+          }
+        },
+        {
+          "id": "formType",
+          "where": "page",
+          "js": "document.getElementById('result-form').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "application/x-www-form-urlencoded"
+          }
+        },
+        {
+          "id": "fetchBody",
+          "where": "page",
+          "js": "document.getElementById('result-fetch').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "\\\"a\\\":1"
+          }
+        },
+        {
+          "id": "fetchType",
+          "where": "page",
+          "js": "document.getElementById('result-fetch').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "application/json"
+          }
+        },
+        {
+          "id": "xhrBody",
+          "where": "page",
+          "js": "document.getElementById('result-xhr').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "hello xhr"
+          }
+        },
+        {
+          "id": "xhrType",
+          "where": "page",
+          "js": "document.getElementById('result-xhr').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "text/plain"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localSsoChain",
+      "title": {
+        "en": "C. Single sign-on chain over two origins",
+        "cn": "C. 跨两个来源的单点登录重定向链"
+      },
+      "path": "/sso/start",
+      "switches": {
+        "ajaxHook": true
+      },
+      "situation": {
+        "en": "127.0.0.1 sets a cookie and redirects to localhost, which sets another and redirects back to 127.0.0.1. The same server, two origins; no external login system.",
+        "cn": "127.0.0.1 设置 Cookie 并重定向到 localhost，localhost 再设置一个并重定向回 127.0.0.1。同一个服务、两个来源，不需要外部登录系统。"
+      },
+      "expect": {
+        "en": "The last page shows the Cookie header of each hop: localhost saw no sid, the final hop saw sid and not hop.",
+        "cn": "最后一页显示每一跳收到的 Cookie 头：localhost 看不到 sid，最后一跳看到 sid 而看不到 hop。"
+      },
+      "proves": {
+        "en": "Cookies stay per origin over a redirect chain, the failing scenario of the single sign-on notes, reproduced offline.",
+        "cn": "Cookie 在重定向链中按来源隔离，即单点登录笔记中的失败场景，离线复现。"
+      },
+      "probes": [
+        {
+          "id": "arrived",
+          "where": "page",
+          "js": "location.pathname",
+          "expect": {
+            "op": "equals",
+            "value": "/web/local/sso.html"
+          }
+        },
+        {
+          "id": "hostBack",
+          "where": "page",
+          "js": "location.hostname",
+          "expect": {
+            "op": "equals",
+            "value": "127.0.0.1"
+          }
+        },
+        {
+          "id": "allChecks",
+          "where": "page",
+          "js": "window.cylSsoOk",
+          "expect": {
+            "op": "equals",
+            "value": true
+          },
+          "why": "the page's own three checks: hop saw no sid, final saw sid, final saw no hop"
+        },
+        {
+          "id": "finalSawSid",
+          "where": "page",
+          "js": "document.getElementById('final').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "sid="
+          }
+        }
+      ]
+    },
+    {
+      "id": "localStatus",
+      "title": {
+        "en": "D. HTTP error status (503)",
+        "cn": "D. HTTP 错误状态码（503）"
+      },
+      "path": "/status/503",
+      "switches": {},
+      "situation": {
+        "en": "The page /status/<n> answers with the status you ask for (here 503).",
+        "cn": "/status/<n> 页面返回你指定的状态码（这里是 503）。"
+      },
+      "expect": {
+        "en": "The library reports the 503 as a failed load (its error page); a failed load counts as a pass here.",
+        "cn": "库把 503 报告为加载失败（显示其错误页）；这里加载失败即为通过。"
+      },
+      "proves": {
+        "en": "The error handling of the container can be tested without a broken real server; try /status/<n> with other numbers in the address field.",
+        "cn": "不需要真的坏掉的服务器，就能测试容器的错误处理；可在地址栏试其他数字。"
+      },
+      "probes": [],
+      "expectLoadFail": true
+    },
+    {
+      "id": "localSlow",
+      "title": {
+        "en": "E. Slow response (1.5 s)",
+        "cn": "E. 慢响应（1.5 秒）"
+      },
+      "path": "/slow?ms=1500",
+      "switches": {},
+      "situation": {
+        "en": "The server holds the answer for 1.5 s: the loading state shows for that long.",
+        "cn": "服务把响应延迟 1.5 秒：加载状态会持续这么久。"
+      },
+      "expect": {
+        "en": "After the delay the page says slow done.",
+        "cn": "延迟之后页面显示 slow done。"
+      },
+      "proves": {
+        "en": "Loading indicators and timeouts can be tested on demand.",
+        "cn": "可以按需测试加载指示和超时。"
+      },
+      "probes": [
+        {
+          "id": "body",
+          "where": "page",
+          "js": "document.body.innerText",
+          "expect": {
+            "op": "contains",
+            "value": "slow done after 1500 ms"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localCookie",
+      "title": {
+        "en": "F. Cookie set by the server",
+        "cn": "F. 服务端设置 Cookie"
+      },
+      "path": "/cookie",
+      "switches": {},
+      "situation": {
+        "en": "The server sets cookie cylLocal and echoes the Cookie header it received.",
+        "cn": "服务端设置 cylLocal 并回显收到的 Cookie 头。"
+      },
+      "expect": {
+        "en": "document.cookie contains cylLocal=1.",
+        "cn": "document.cookie 包含 cylLocal=1。"
+      },
+      "proves": {
+        "en": "The WebView accepts a cookie of a local origin.",
+        "cn": "WebView 接受本地来源的 Cookie。"
+      },
+      "probes": [
+        {
+          "id": "cookie",
+          "where": "page",
+          "js": "document.cookie",
+          "expect": {
+            "op": "contains",
+            "value": "cylLocal=1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localDnsMapped",
+      "title": {
+        "en": "G. Offline HTTPDNS: api.cyl.test maps to 127.0.0.1",
+        "cn": "G. 离线 HTTPDNS：api.cyl.test 映射到 127.0.0.1"
+      },
+      "url": "http://api.cyl.test:{port}/dns",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "api.cyl.test": "127.0.0.1"
+      },
+      "situation": {
+        "en": "No DNS knows api.cyl.test. The host mapping sends it to 127.0.0.1, where the local server answers.",
+        "cn": "任何 DNS 都不认识 api.cyl.test。主机映射把它指向 127.0.0.1，由本地服务应答。"
+      },
+      "expect": {
+        "en": "The page opens and says host api.cyl.test:<port>: the URL kept its host name.",
+        "cn": "页面打开并显示 host api.cyl.test:<port>：URL 保持了域名。"
+      },
+      "proves": {
+        "en": "The proxy uses the mapping and the page still sees the host name, offline.",
+        "cn": "代理使用了映射，页面仍看到域名，且无需联网。"
+      },
+      "probes": [
+        {
+          "id": "host",
+          "where": "page",
+          "js": "document.body.innerText",
+          "expect": {
+            "op": "contains",
+            "value": "host api.cyl.test:"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localDnsUnmapped",
+      "title": {
+        "en": "H. Same URL without the mapping fails",
+        "cn": "H. 同一 URL 不开映射则失败"
+      },
+      "url": "http://api.cyl.test:{port}/dns",
+      "switches": {
+        "hostMapping": false
+      },
+      "expectLoadFail": true,
+      "situation": {
+        "en": "The same address with the host mapping off.",
+        "cn": "同一地址，关闭主机映射。"
+      },
+      "expect": {
+        "en": "The page does NOT open (name not resolved). A failed load counts as a pass here.",
+        "cn": "页面打不开（域名无法解析）。这里加载失败即为通过。"
+      },
+      "proves": {
+        "en": "Case G works because of the mapping, not by chance.",
+        "cn": "G 成功是因为映射，而不是巧合。"
+      },
+      "probes": []
+    }
   ]
 }

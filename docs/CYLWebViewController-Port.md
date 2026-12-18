@@ -699,3 +699,22 @@ Not renamed, on purpose / 有意保留:
 ## Task 31: Example Test panel (2026-12-17)
 
 Prompt and rubric: [Example-Test-Panel.md](Example-Test-Panel.md). Score 72/100: shared data and CI test done, GitHub page probes verified in headless Chromium; platform UI, native probe, device runs, POST scenario and remote bridge script delivery are TODO.
+
+## Task 33: local server on the phone (2026-12-18) / 任务 33：手机端本地服务
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** make sure the phone-side work server is integrated in the CYLWebViewController core; start a micro server on the phone if needed to build more intuitive test scenarios; the owner researched it before (iOS GCDWebServer is outdated, Android the same); find the research doc, integrate in the core, support test cases at the example level, write example HTML where needed. 确保手机端的小型 Web 服务集成在核心中；需要时在手机上启动微服务以构建更直观的测试场景；负责人此前调研过（iOS GCDWebServer 已过时，Android 同样）；找到调研文档，集成到核心，在示例层支持测试用例，需要时编写示例 HTML。
+
+Research / 调研：CYLCURLNetworking `docs/webview-local-server-research.md`. Design and state: [Local-Server.md](Local-Server.md).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Core `CYLLocalServer` (Android) with JVM tests on real loopback sockets | 25 | 25: 8 tests, 0 failures |
+| Example server, endpoints and bilingual pages (`Example-Shared/web/local`) | 15 | 15 |
+| Shared data `localServerScenarios`, validator tests, Android panel group | 15 | 15: node test 8/8, panel group |
+| Network Security Config for `127.0.0.1`, `localhost`, `api.cyl.test` | 5 | 5 |
+| Docs and changelog, bilingual | 10 | 10 |
+| Run on the emulator, every scenario | 10 | 10: 8 of 8 as expected (D and H pass by a failed load) |
+| Other platforms: iOS listener, Flutter / React Native wrapper, HarmonyOS `TCPSocketServer` | 20 | 0 |
+| **Total** | 100 | **80** |
+
+TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session); Dart and JS wrappers over the Android core (Flutter, React Native); HarmonyOS `@ohos.net.socket` server; the echo scenario with the Ajax hook off for comparison; a real phone; whether `127.0.0.1` requests bypass the HTTPDNS proxy. Mini Program: impossible, no listening sockets.

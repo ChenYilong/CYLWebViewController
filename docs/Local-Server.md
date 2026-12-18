@@ -1,0 +1,99 @@
+# Local server: a small web server on the phone / 手机端本地服务
+
+Task 33, 2026-12-18. Research: CYLCURLNetworking `docs/webview-local-server-research.md` (2026-12-14). Android is done; the other platforms are listed below.
+任务 33，2026-12-18。调研：CYLCURLNetworking 的 `docs/webview-local-server-research.md`（2026-12-14）。Android 已完成，其他平台见下表。
+
+## What it is / 是什么
+
+**[EN]** `CYLLocalServer` (Android core, `Example-Android/cylwebview/src/main/kotlin/com/cyl/webview/CYLLocalServer.kt`) is a small HTTP/1.1 server inside the app. It is for
+**test pages and test scenarios** (a page that echoes your request body, a redirect chain over two origins, a slow or failing answer, a host name no DNS knows) and for pages
+that must run on a `http://localhost` origin. It needs no dependency (JDK sockets), binds `127.0.0.1` only, takes a port from the system, answers one request per connection
+(`Connection: close`) on a pool of at most 16 threads, and routes by path prefix (longest prefix wins, no route is a 404). Optional token (query `token` or header `x-cyl-token`, else 403).
+`assetRoute(prefix, assets)` serves files from the Android assets with the MIME type by extension (`.html`, `.js`, `.json`, `.wasm` = `application/wasm`, ...). One server gives two origins:
+`origin("127.0.0.1")` and `origin("localhost")`.
+
+**[CN]** `CYLLocalServer`（Android 核心）是应用内的小型 HTTP/1.1 服务，用于**测试页面与测试场景**（回显请求体、跨两个来源的重定向链、慢响应或失败响应、没有 DNS 认识的域名），
+以及必须运行在 `http://localhost` 来源上的页面。无依赖（JDK socket），只绑定 `127.0.0.1`，端口由系统分配，每个连接一个请求（`Connection: close`），线程池最多 16 个线程，按路径前缀路由
+（最长前缀优先，无匹配为 404）。可选令牌（查询参数 `token` 或请求头 `x-cyl-token`，否则 403）。`assetRoute(prefix, assets)` 从 Android assets 提供文件，按扩展名设置 MIME
+（`.html`、`.js`、`.json`、`.wasm` = `application/wasm` 等）。一个服务提供两个来源：`origin("127.0.0.1")` 与 `origin("localhost")`。
+
+```kotlin
+val server = CYLLocalServer()                       // CYLLocalServer(token = CYLLocalServer.randomToken()) to require a token
+server.assetRoute("/web/", context.assets.asLocalAssets(), root = "web")
+server.route("/echo") { CYLLocalResponse("${it.method} ${it.bodyText}", contentType = "text/plain") }
+val port = server.start()                           // call again after the process was killed
+webView.loadUrl(server.origin("localhost") + "/web/index.html")
+```
+
+## Three layers, three tools / 三层，三个工具
+
+| Need / 需求 | Tool / 工具 | Where / 位置 |
+|:---|:---|:---|
+| Offline package, local static files / 离线包、本地静态资源 | Android `WebViewAssetLoader`, iOS `WKURLSchemeHandler` (no port) | the app / 业务侧 (iOS: `CYLOfflinePackage`) |
+| Online page with HTTPDNS / IP direct connection / 在线页面的 HTTPDNS 直连 | `CYLLocalProxy` (CONNECT proxy + `ProxyController`) | already integrated: `CYLWebViewHttpDns`, [HTTPDNS-Android.md](HTTPDNS-Android.md); not touched here / 已集成，本次未改动 |
+| **Test pages and scenarios, `http://localhost` origin needs / 测试页面与场景、需要 `http://localhost` 来源** | **`CYLLocalServer`** | **this document / 本文** |
+
+**[EN]** A local HTTP server cannot take over traffic to `https://real-host` (that is what the proxy is for); and for offline packages the asset loader is preferred (no port, https secure context).
+**[CN]** 本地 HTTP 服务无法接管发往 `https://真实域名` 的流量（那是代理的工作）；离线包优先使用 AssetLoader（无端口、https 安全上下文）。
+
+## Why not NanoHTTPD, AndroidAsync, GCDWebServer / 为什么不用这些库
+
+| Library | Last release / commit (research, verified 2026-12-14) | Verdict |
+|:---|:---|:---|
+| NanoHTTPD 2.3.1 | Maven release 2016-08; repository last commit 2019-07-03 | stale / 已停更 |
+| AndroidAsync 3.1.0 | Maven release 2020-11; repository last commit 2022-11-23 | stale / 已停更 |
+| GCDWebServer 3.5.4 (iOS) | last commit 2020-08-17 | stale / 已停更 |
+| Swifter (iOS) | last commit 2021-11-26 | stale / 已停更 |
+
+**[EN]** A server that only has to route, echo and serve assets is about 200 lines on JDK sockets, with no dependency and nothing to fork. **[CN]** 只需路由、回显、提供静态文件的服务，用 JDK socket 约 200 行，无依赖，无需 fork。
+
+## Pitfalls / 注意事项
+
+1. **Cleartext / 明文 http**: targetSdk 28+ forbids it. The app needs a Network Security Config for `127.0.0.1` and `localhost` (and any test host such as `api.cyl.test`). The library cannot set it for the app; the example does: `Example-Android/app/src/main/res/xml/network_security_config.xml`. / 需要 App 自己的 Network Security Config，库无法代设；示例已配置。
+2. **The server dies with the process / 进程被杀服务消失**: a restored page then shows a blank. Call `start()` again (it gives a new port, so do not hard-code the port in pages). / 恢复页面会白屏，需再次 `start()`（端口会变，页面中不要写死）。
+3. **Loopback only / 仅回环**: bound to `127.0.0.1`, never `0.0.0.0` (verified by a test). Other apps on the same phone can still reach a loopback port: use the token when the pages are not harmless. / 其他 App 仍可访问回环端口，页面不安全时使用令牌。
+4. **Port 0**: the system assigns it; read `port` after `start()`. / 端口由系统分配，`start()` 之后读取。
+5. **Cookies are per host, not per port / Cookie 按主机而非端口隔离**: `127.0.0.1:A` and `127.0.0.1:B` share cookies; `127.0.0.1` and `localhost` do not (the SSO scenario uses that). / 同主机不同端口共享 Cookie；`127.0.0.1` 与 `localhost` 不共享。
+6. **Service Worker**: `http://localhost` is a secure context, but Android's WebView needs `ServiceWorkerController` to intercept the requests of a worker; `shouldInterceptRequest` does not see them. / `localhost` 是安全上下文，但拦截 Service Worker 的请求需用 `ServiceWorkerController`。
+7. **No Range / 不支持 Range**: audio and video seeking is not served (not needed for test pages). / 不支持 Range，音视频拖动不可用。
+8. **Proxy / 代理**: with `CYLWebViewHttpDns` on, a made-up host (`api.cyl.test`) goes through the proxy and its mapping (scenario G, run). Whether requests to `127.0.0.1` / `localhost` bypass the proxy was not checked. / 开启 HTTPDNS 时，自拟域名走代理与映射（场景 G，已运行）；对 `127.0.0.1` / `localhost` 是否绕过代理未核对。
+
+## The example / 示例
+
+**[EN]** `CYLExampleLocalServer` (`Example-Android/app`) starts the server the first time a scenario of the Test panel group **Local server** runs. Pages: `Example-Shared/web/local/` (`index.html`, `echo.html`,
+`sso.html`; text in English and Chinese, read the page to see what it tests), served under `/web/`. Endpoints: `/echo` (method, content type, body as JSON), `/sso/start` -> 302 to `http://localhost:<port>/sso/hop`
+(sets a cookie) -> 302 back to `127.0.0.1` `/sso/final` -> `sso.html` showing the Cookie header each hop got, `/status/<n>`, `/slow?ms=`, `/cookie`, `/dns` (answers with the Host it was asked for).
+The scenarios are data: `localServerScenarios` of `Example-Shared/catalog/cyl_webview_scenarios.json` (id, `title`, `path` or `url` with `{port}`, `switches`, `mapping`, `situation` / `expect` / `proves` in en and cn,
+page `probes`); `node --test scripts/shared-scenarios.test.js` validates them. Other platforms read only `toggles` and `scenarios` and ignore the new key.
+
+**[CN]** `CYLExampleLocalServer`（`Example-Android/app`）在测试面板“Local server”组的场景第一次运行时启动服务。页面在 `Example-Shared/web/local/`（`index.html`、`echo.html`、`sso.html`，中英文文字，
+读页面即可知道测什么），通过 `/web/` 提供。接口：`/echo`、`/sso/start`（302 到 `http://localhost:<port>/sso/hop` 并设置 Cookie，再 302 回 `127.0.0.1` 的 `/sso/final`，最后显示每一跳收到的 Cookie 头）、
+`/status/<n>`、`/slow?ms=`、`/cookie`、`/dns`。场景是数据：`cyl_webview_scenarios.json` 的 `localServerScenarios`（见上），由 `scripts/shared-scenarios.test.js` 校验；其他平台只读 `toggles` 与 `scenarios`，忽略新键。
+
+| Scenario | Switches | Proves / 证明 |
+|:---|:---|:---|
+| A. Page list | none | the server runs and serves the shared pages / 服务运行并提供共用页面 |
+| B. Echo | `ajaxHook` | form, fetch and XHR bodies arrive intact with the hook on; run it with the hook off to compare / 钩子开启时三种请求体完整到达 |
+| C. SSO chain | `ajaxHook` | cookies stay per origin over `127.0.0.1` -> `localhost` -> `127.0.0.1` / Cookie 在重定向链中按来源隔离 |
+| D. HTTP 503 | none | the container reports an HTTP error as a failed load (pass = failed load) / 容器把 HTTP 错误报告为加载失败 |
+| E. Slow 1.5 s | none | delayed answers / 延迟响应 |
+| F. Cookie | none | the WebView accepts a local cookie / 接受本地 Cookie |
+| G. Offline HTTPDNS | `hostMapping` `api.cyl.test=127.0.0.1` | an unknown host name loads only through the mapping / 未知域名只能经映射加载 |
+| H. Same URL, no mapping | none | fails with `ERR_NAME_NOT_RESOLVED` (pass = failed load) / 无映射则失败 |
+
+## Per platform / 各平台状态
+
+| Platform | State |
+|:---|:---|
+| Android | **done**: core class, 8 JVM tests on real loopback sockets, example server, pages, Test panel group, Network Security Config; run on the emulator (see [Examples.md](Examples.md)) |
+| iOS | TODO (Mac session). GCDWebServer is stale; the research recommends a Network.framework `NWListener` listener (zero dependency). The iOS tests already run a local server inside the tests. Network: ATS `NSAllowsLocalNetworking`; background suspension kills the listener, restart in `willEnterForeground`. |
+| Flutter, React Native | the Android core is reused, but a Dart / JS wrapper (`start`, `stop`, `origin`, routes) is not written: TODO |
+| HarmonyOS | TODO: `@ohos.net.socket` has `TCPSocketServer`; nothing written |
+| Mini Program | impossible: a Mini Program cannot open a listening socket |
+
+## Evidence / 证据
+
+**[EN]** Ran: `:cylwebview:testDebugUnitTest --tests '*LocalServer*'` (8 tests: GET/POST echo, two hosts on one port, longest prefix / 404 / 500, token, repeated `Set-Cookie` and redirect, asset route MIME and `..`,
+stop frees the port, loopback only), `:app:testDebugUnitTest`, `node --test scripts/shared-scenarios.test.js` (8), `:app:assembleDebug`; the eight scenarios on emulator-5558 (results in [Examples.md](Examples.md)). Not run:
+on a real phone, other platforms, Range, many parallel connections.
+**[CN]** 已运行：上述 JVM 测试、`:app:testDebugUnitTest`、`node --test scripts/shared-scenarios.test.js`（8 项）、`:app:assembleDebug`，以及 emulator-5558 上的八个场景（结果见 [Examples.md](Examples.md)）。未运行：真机、其他平台、Range、大量并发连接。

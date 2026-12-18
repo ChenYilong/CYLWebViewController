@@ -96,6 +96,48 @@ test('the iOS and Android APIs named exist in the sources', () => {
   }
 })
 
+// [EN] `localServerScenarios`: pages of the phone's own web server (docs/Local-Server.md). Only the Android Test panel reads them so far.
+// [CN] `localServerScenarios`：手机自带 Web 服务的页面（docs/Local-Server.md）。目前只有 Android 测试面板读取。
+test('local server scenarios: ids, bilingual text, known switches, url or path', () => {
+  const list = config.localServerScenarios
+  assert.ok(Array.isArray(list) && list.length > 0, 'localServerScenarios is missing')
+  const ids = list.map((x) => x.id)
+  assert.strictEqual(new Set(ids).size, ids.length, 'an id repeats: ' + ids.join(','))
+  const switches = new Set(config.toggles.map((t) => t.id))
+  for (const s of list) {
+    for (const key of ['title', 'situation', 'expect', 'proves']) {
+      assert.ok(s[key] && s[key].en && s[key].cn, `${s.id}: ${key} needs en and cn text`)
+    }
+    for (const id of Object.keys(s.switches || {})) assert.ok(switches.has(id), `${s.id}: unknown switch ${id}`)
+    assert.ok(typeof s.switches === 'object', `${s.id}: switches is missing`)
+    assert.ok(Boolean(s.path) !== Boolean(s.url), `${s.id}: exactly one of path and url`)
+    if (s.path) assert.ok(s.path.startsWith('/'), `${s.id}: path starts with /`)
+    if (s.url) assert.ok(s.url.includes('{port}'), `${s.id}: a url on the local server uses {port}`)
+    if (s.mapping) {
+      assert.ok(s.switches.hostMapping === true, `${s.id}: a mapping needs hostMapping on`)
+      for (const [host, ip] of Object.entries(s.mapping)) assert.ok(host && ip, `${s.id}: empty mapping entry`)
+    }
+    assert.ok(s.expectLoadFail || s.probes.length > 0, `${s.id}: needs probes or expectLoadFail`)
+    const probeIds = s.probes.map((p) => p.id)
+    assert.strictEqual(new Set(probeIds).size, probeIds.length, `${s.id}: a probe id repeats`)
+    for (const p of s.probes) {
+      assert.ok(OPERATORS.includes(p.expect.op), `${s.id}.${p.id}: unknown operator ${p.expect.op}`)
+      assert.strictEqual(p.where, 'page', `${s.id}.${p.id}: only page probes`)
+      assert.doesNotThrow(() => new Function('return (' + p.js + ')'), `${s.id}.${p.id}: ${p.js}`)
+    }
+  }
+})
+
+test('local server scenarios: the pages and endpoints they open exist', () => {
+  const routes = ['/web/', '/echo', '/status/', '/slow', '/cookie', '/dns', '/sso/start']
+  for (const s of config.localServerScenarios) {
+    const target = s.path || new URL(s.url.replace('{port}', '1')).pathname
+    assert.ok(routes.some((r) => target.startsWith(r)), `${s.id}: ${target} is served by no route of CYLExampleLocalServer`)
+    const file = target.split('?')[0]
+    if (file.startsWith('/web/')) assert.ok(fs.existsSync(path.join(root, 'Example-Shared', file.slice(1))), `${s.id}: ${file} is not in Example-Shared`)
+  }
+})
+
 test('DNS pollution cases are plain: bilingual title, what you should see, what it proves', () => {
   const ids = new Set(config.toggles.map((t) => t.id))
   const seen = new Set()
