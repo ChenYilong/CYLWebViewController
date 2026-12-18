@@ -81,21 +81,21 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
 
   const openAddressPage = useCallback(() => setAddressPageOpen(true), []);
 
-  // [EN] Loads an address in the Browser tab; resolves with `finished` or `failed` when a page of that host ends loading, `timeout` after 30 s. [CN] 在 Browser 页加载地址；该主机的页面加载结束时以 `finished` 或 `failed` resolve，30 秒后为 `timeout`。
-  const loadAndWait = useCallback((url: string) => {
-    return new Promise<string>((resolve) => {
+  // [EN] Loads an address in the Browser tab; resolves when a page of that host ends loading: `loaded` is false with `failed` (`error` is its description) and after `limit` ms (default 30 s). [CN] 在 Browser 页加载地址；该主机的页面加载结束时 resolve：`failed` 或超过 `limit` 毫秒（默认 30 秒）时 `loaded` 为 false（`error` 为原因）。
+  const loadAndWait = useCallback((url: string, limit = 30000) => {
+    return new Promise<{ loaded: boolean; error: string | null }>((resolve) => {
       const origin = cylOrigin(url);
-      const done = (result: string) => {
+      const done = (result: { loaded: boolean; error: string | null }) => {
         loadListeners.current.delete(listener);
         clearTimeout(timer);
         resolve(result);
       };
       const listener = (state: CYLWebViewLoadState) => {
         if ((state.state === 'finished' || state.state === 'failed') && (state.url ?? '').startsWith(origin)) {
-          done(state.state);
+          done(state.state === 'finished' ? { loaded: true, error: null } : { loaded: false, error: state.description ?? 'load failed' });
         }
       };
-      const timer = setTimeout(() => done('timeout'), 30000);
+      const timer = setTimeout(() => done({ loaded: false, error: 'did not finish loading in ' + limit / 1000 + ' s' }), limit);
       loadListeners.current.add(listener);
       browser.current?.loadUrl(url);
     });

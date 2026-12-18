@@ -56,4 +56,17 @@ class CYLExampleScenariosTest {
         assertNull(CYLExampleScenarios.hostMappings("github.com"))
         assertNull(CYLExampleScenarios.hostMappings("=1.2.3.4"))
     }
+
+    @Test
+    fun localServerScenariosParse() {
+        val local = CYLExampleScenarios.localScenarios(json).associateBy { it.id }
+        assertEquals(8, local.size)
+        assertEquals("http://127.0.0.1:{port}/sso/start", local.getValue("localSsoChain").url)
+        assertEquals("http://api.cyl.test:{port}/dns", local.getValue("localDnsMapped").url)
+        assertEquals(listOf("hostMapping"), local.getValue("localDnsMapped").runWith)
+        assertEquals(mapOf("api.cyl.test" to "127.0.0.1"), local.getValue("localDnsMapped").mapping)
+        assertTrue(local.getValue("localDnsUnmapped").expectLoadFail)
+        assertTrue(local.getValue("localEcho").isLocal)
+        assertTrue(local.getValue("localEcho").notes.contains("Situation:"))
+    }
 }
