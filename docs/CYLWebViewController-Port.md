@@ -729,8 +729,8 @@ TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session)
 | H2 `CYLLocalServer` on `TCPSocketServer`, example server, panel group, compiled with `hvigorw assembleHap` | 30 | 30 |
 | H0 spike (a), (b), (d) on the emulator | 10 | 10 |
 | H0 (c) `applyProxyOverride`, and H3 CONNECT proxy / HTTPDNS | 15 | 0 (not tried, not built) |
-| Run on the emulator: A, B, C, E, F, D, H | 15 | 13 (no `stop()` / re-`start()` run, no real phone) |
+| Run on the emulator: A, B, C, E, F, D, H, and stop then start | 15 | 14 (no real phone) |
 | Docs, changelog, bilingual | 10 | 10 |
-| **Total** | 100 | **83** |
+| **Total** | 100 | **84** |
 
-TODO (`DONE` only at 100): spike (c) and H3 (host mapping makes card G and Compare for DNS cases live); a run of `stop()` then `start()`; a real phone; move `CYLLocalServer` into the `cylwebview` module if rule 6 of `docs/instructions/examples.md` is read to require it; the PR's self-review comment holds the rubric score of this PR.
+TODO (`DONE` only at 100): spike (c) and H3 (host mapping makes card G and Compare for DNS cases live); a real phone; move `CYLLocalServer` into the `cylwebview` module if rule 6 of `docs/instructions/examples.md` is read to require it; the PR's self-review comment holds the rubric score of this PR.
