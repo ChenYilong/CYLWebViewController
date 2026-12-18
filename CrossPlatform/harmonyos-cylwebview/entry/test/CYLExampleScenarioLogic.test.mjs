@@ -20,8 +20,8 @@ test('locale pick: cn on a Chinese device, en otherwise, fallback and plain stri
   assert.equal(L.cylPickText(undefined, 'en'), '');
 });
 
-test('every scenario and DNS case becomes a card', () => {
-  assert.equal(cases.length, root.scenarios.length + root.dnsPollutionCases.length);
+test('every scenario, DNS case and local server case becomes a card', () => {
+  assert.equal(cases.length, root.scenarios.length + root.dnsPollutionCases.length + root.localServerScenarios.length);
   assert.equal(byId('githubLogin').title, 'GitHub login page');
   assert.equal(L.cylParseCases(root, 'zh-Hans', unserved).find((c) => c.id === 'dnsBaseline').title.startsWith('A.'), true);
 });
@@ -100,4 +100,54 @@ test('probe operators', () => {
   assert.equal(L.cylProbePasses('greaterThan', '30', 20), true);
   assert.equal(L.cylProbePasses('containsAll', 'a,b,c', ['a', 'c']), true);
   assert.equal(L.cylProbePasses('equals', 'false', true), false);
+});
+
+// [EN] The "Local server" group (docs/Local-Server.md): `path` against the local origin, `expectLoadFail`, and the cards that
+//      run once the example starts its own server (`localServerLive`). [CN] “Local server”组：`path` 相对本地来源、
+//      `expectLoadFail`，以及示例启动自己的服务器（`localServerLive`）后可运行的卡片。
+const live = L.cylParseCases(root, 'en-US', unserved, true);
+const liveById = (id) => live.find((c) => c.id === id);
+
+test('local server cards: without a server they are not available, as before', () => {
+  for (const item of root.localServerScenarios) {
+    assert.equal(byId(item.id).group, 'localServer');
+    assert.equal(L.cylStatusOf(byId(item.id), ''), 'Not available here', item.id);
+    assert.equal(byId(item.id).reason, L.CYL_NEEDS_LOCAL_SERVER);
+  }
+});
+
+test('local server cards with a live server: a path becomes an address on the local origin', () => {
+  assert.equal(liveById('localIndex').url, 'http://127.0.0.1:{port}/web/local/index.html');
+  assert.equal(liveById('localStatus').url, 'http://127.0.0.1:{port}/status/503');
+  assert.equal(liveById('localDnsUnmapped').url, 'http://api.cyl.test:{port}/dns');
+});
+
+test('local server cards with a live server: automated, a failed load is the pass, the mapping card says why not', () => {
+  for (const id of ['localIndex', 'localEcho', 'localSsoChain', 'localStatus', 'localSlow', 'localCookie', 'localDnsUnmapped']) {
+    assert.equal(liveById(id).available, true, id);
+    assert.equal(L.cylIsAutomated(liveById(id)), true, id);
+    assert.equal(L.cylStatusOf(liveById(id), ''), 'Not run', id);
+  }
+  assert.equal(liveById('localStatus').expectLoadFail, true);
+  assert.equal(liveById('localDnsUnmapped').expectLoadFail, true);
+  assert.equal(liveById('localIndex').expectLoadFail, false);
+  assert.equal(L.cylStatusOf(liveById('localDnsMapped'), ''), 'Not available here');
+  assert.match(liveById('localDnsMapped').reason, /^hostMapping: /);
+  assert.equal(L.cylLoadFailVerdict(true), 'passed');
+  assert.equal(L.cylLoadFailVerdict(false), 'failed');
+});
+
+test('local server cards with a live server: Compare stays honest (the key switch cannot be flipped)', () => {
+  const s = L.cylCompareState(liveById('localEcho'), unserved);
+  assert.equal(s.enabled, false);
+  assert.match(s.text, /ajaxHook: this platform cannot flip this switch/);
+});
+
+test('live server: scenarios and DNS cases keep their statuses; a DNS case needing hostMapping names the switch', () => {
+  assert.equal(L.cylStatusOf(liveById('githubLogin'), ''), 'Not run');
+  assert.equal(L.cylStatusOf(liveById('dnsInvalidSystemDns'), ''), 'Manual');
+  assert.equal(L.cylStatusOf(liveById('dnsBaseline'), ''), 'Manual');
+  assert.equal(L.cylStatusOf(liveById('dnsBurst'), ''), 'Not available here');
+  assert.match(liveById('dnsBurst').reason, /^hostMapping: /);
+  assert.equal(L.cylStatusOf(liveById('dnsPollutedLoopback'), ''), 'Not available here');
 });

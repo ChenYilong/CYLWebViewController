@@ -24,8 +24,14 @@ export const CYL_VERDICT_FAILED: string = 'failed';
 /** [EN] The timeout of one scenario in "Run all automated". [CN] “Run all automated”中每个场景的超时。 */
 export const CYL_SCENARIO_TIMEOUT_MS: number = 30000;
 
-/** [EN] The reason of a card that needs the local web server. [CN] 需要本地 Web 服务器的卡片的原因。 */
+/** [EN] How long a card whose pass is a failed load waits after the page ended for the failure to be reported. [CN] 以加载失败为通过的卡片，在页面结束后等待失败被报告的时间。 */
+export const CYL_LOAD_FAIL_GRACE_MS: number = 3000;
+
+/** [EN] The reason of a card that needs the local web server, while the example has not started one. [CN] 示例尚未启动本地 Web 服务器时，需要它的卡片的原因。 */
 export const CYL_NEEDS_LOCAL_SERVER: string = 'needs the local web server, TODO for this platform';
+
+/** [EN] The address the cases of `localServerScenarios` with a `path` are loaded from; `{port}` is the running port. [CN] 带 `path` 的 `localServerScenarios` 用例加载的地址前缀；`{port}` 为运行中的端口。 */
+export const CYL_LOCAL_ORIGIN: string = 'http://127.0.0.1:{port}';
 
 /** [EN] The plain sentence of the Compare button when the key switch cannot be flipped. [CN] 关键开关无法切换时 Compare 按钮的说明。 */
 export const CYL_CANNOT_FLIP: string = 'this platform cannot flip this switch';
@@ -51,6 +57,8 @@ export class CYLCase {
   expect: string = '';
   proves: string = '';
   url: string = '';
+  /** [EN] A failed load is the pass (an HTTP error status, an address nobody resolves). [CN] 加载失败即为通过（HTTP 错误状态码、无人解析的地址）。 */
+  expectLoadFail: boolean = false;
   /** [EN] The ids of the switches the case runs with (on). [CN] 用例运行时开启的开关 id。 */
   switches: string[] = [];
   /** [EN] The text for the host mapping field, `host=ip` per entry joined by a comma. [CN] 主机映射输入框的预填文字。 */
@@ -124,19 +132,26 @@ export function cylHasPlaceholder(text: string): boolean {
 
 /**
  * [EN] Builds the cards from the data file. `unserved` maps the id of every switch this platform cannot serve to the
- *      reason. A case that needs such a switch ON (and is not manual) is "Not available here" with that reason; a page
- *      of Example-Shared (no scheme), a `{port}` address, `needs` and `localServerScenarios` need the local server.
+ *      reason. A case that needs such a switch ON (and is not manual) is "Not available here" with that reason. With
+ *      `localServerLive` false, a page of Example-Shared (no scheme), a `{port}` address, `needs` and every
+ *      `localServerScenarios` case need the local server (the old reason); with it true (the example starts its own
+ *      server) the local server cases run, except those that need an unserved switch ON (the host mapping).
  * [CN] 由数据文件创建卡片。`unserved` 把本平台无法提供的每个开关 id 映射到原因。需要这类开关开启的用例（非手动）显示
- *      “Not available here”及其原因；Example-Shared 页面（无协议）、含 `{port}` 的地址、`needs` 与 `localServerScenarios` 需要本地服务器。
+ *      “Not available here”及其原因。`localServerLive` 为 false 时，Example-Shared 页面（无协议）、含 `{port}` 的地址、`needs`
+ *      与所有 `localServerScenarios` 用例需要本地服务器（原有原因）；为 true（示例启动自己的服务器）时，本地服务器用例可运行，
+ *      但需要无法提供的开关为 ON 的用例（主机映射）除外。
  */
-export function cylParseCases(root: Record<string, Object>, locale: string, unserved: Map<string, string>): CYLCase[] {
+export function cylParseCases(root: Record<string, Object>, locale: string, unserved: Map<string, string>,
+  localServerLive: boolean = false): CYLCase[] {
   const cases: CYLCase[] = [];
   const add = (item: Record<string, Object>, group: string): void => {
     const c = new CYLCase();
     c.id = item['id'] as string;
     c.group = group;
     c.title = cylPickText(item['title'], locale);
-    c.url = (item['url'] as string | undefined) ?? '';
+    const path = (item['path'] as string | undefined) ?? '';
+    c.url = (item['url'] as string | undefined) ?? (path.length > 0 ? CYL_LOCAL_ORIGIN + path : '');
+    c.expectLoadFail = item['expectLoadFail'] === true;
     c.probes = cylProbesOf(item['probes'] as Object | undefined);
     c.mapping = cylMappingText(item['mapping'] as Object | undefined);
     c.mappingHint = cylPickText(item['mappingHint'] as Object | undefined, locale);
@@ -161,10 +176,16 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     }
     // [EN] A scenario still runs without its switches (its checks read the page as the library is); a DNS case without its
     //      switch proves nothing. [CN] 场景缺少开关仍可运行（检查项读取库现状下的页面）；DNS 用例缺少开关则没有意义。
-    const blocked = group === 'dns' ? c.switches.filter((id: string): boolean => unserved.has(id)) : [];
+    const needsSwitches = group === 'dns' || (group === 'localServer' && c.mapping.length > 0);
+    const blocked = needsSwitches ? c.switches.filter((id: string): boolean => unserved.has(id)) : [];
     if (item['status'] === 'todo') {
       c.available = false;
       c.reason = 'TODO: ' + ((item['verified'] as string | undefined) ?? '');
+    } else if (localServerLive && blocked.length > 0 && !c.manual && !c.notPorted) {
+      c.available = false;
+      c.reason = blocked.map((id: string): string => id + ': ' + unserved.get(id)).join('; ');
+    } else if (group === 'localServer' && localServerLive) {
+      c.available = true;
     } else if (group === 'localServer' || item['needs'] !== undefined || item['automated'] !== undefined ||
       (!c.url.includes('://') && c.url.length > 0) || c.url.includes('{port}')) {
       c.available = false;
@@ -205,12 +226,12 @@ export function cylFirstSentence(text: string): string {
  * [CN] 没有检查项（且非手动）但可打开的卡片也由使用者判断：加载页面后由使用者说明所见。有检查项的卡片是自动的。
  */
 export function cylIsChecklist(c: CYLCase): boolean {
-  return !c.notPorted && c.available && (c.manual || c.probes.length === 0);
+  return !c.notPorted && c.available && (c.manual || (c.probes.length === 0 && !c.expectLoadFail));
 }
 
 /** [EN] True for a card "Run all automated" runs. [CN] “Run all automated”会运行的卡片。 */
 export function cylIsAutomated(c: CYLCase): boolean {
-  return c.available && !c.manual && !c.notPorted && c.probes.length > 0;
+  return c.available && !c.manual && !c.notPorted && (c.probes.length > 0 || c.expectLoadFail);
 }
 
 /** [EN] The status chip of a card from its stored verdict. [CN] 由已保存的结论得出卡片的状态标签。 */
@@ -277,6 +298,11 @@ export function cylChecklist(c: CYLCase): CYLChecklistLine[] {
     lines.push(new CYLChecklistLine('You should see', c.expect));
   }
   return lines;
+}
+
+/** [EN] The verdict of a card whose pass is a failed load: it passes when the load failed. [CN] 以加载失败为通过的卡片的结论：加载失败则通过。 */
+export function cylLoadFailVerdict(failed: boolean): string {
+  return failed ? CYL_VERDICT_PASSED : CYL_VERDICT_FAILED;
 }
 
 /** [EN] The verdict of a person's button: 'I saw it' passes, 'I did not' fails. [CN] 使用者按钮的结论：“I saw it”为通过，“I did not”为失败。 */

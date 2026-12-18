@@ -21,11 +21,12 @@ import {
 import {
   CYLExampleTestData, cylExampleRunProbes, cylExampleScenarioAddress, cylExampleSwitchSource, cylExampleTestData
 } from './CYLExampleTestPanel';
+import { CYLExampleLocalServer } from './CYLExampleLocalServer';
 import {
-  CYL_SCENARIO_TIMEOUT_MS, CYL_VERDICT_FAILED, CYL_VERDICT_NONE, CYLCase, CYLChecklistLine, CYLProbeOutcome,
+  CYL_LOAD_FAIL_GRACE_MS, CYL_SCENARIO_TIMEOUT_MS, CYL_VERDICT_FAILED, CYL_VERDICT_NONE, CYLCase, CYLChecklistLine, CYLProbeOutcome,
   CYL_STATUS_FAILED, CYL_STATUS_MANUAL, CYL_STATUS_NOT_AVAILABLE, CYL_STATUS_NOT_PORTED, CYL_STATUS_PASSED,
   cylChecklist, cylCompareState, cylCounts, cylIsAutomated, cylIsChecklist, cylManualVerdict, cylOutcomeLine,
-  cylOutcomeMark, cylRunSummary, cylStatusOf, cylVerdictOf
+  cylLoadFailVerdict, cylOutcomeMark, cylRunSummary, cylStatusOf, cylVerdictOf
 } from './CYLExampleScenarioLogic';
 
 /**
@@ -197,45 +198,85 @@ export struct CYLExampleBrowserPage {
     this.mappingBar.setText(c.mapping, false);
   }
 
-  // [EN] Loads the card's address in this tab and resolves when its checks have run or after 30 s. HarmonyOS serves no
-  //      switch, so `switches` cannot be applied: the page runs as the library is. [CN] 在本标签页加载卡片地址；检查项执行完毕或 30 秒后
-  //      结束。鸿蒙不提供任何开关，因此 `switches` 无法应用：页面按库的现状运行。
+  // [EN] Loads the card's address in this tab and resolves when its checks have run, its failed load was reported or after
+  //      30 s. A "Local server" card starts the example's own server first. HarmonyOS serves no switch, so `switches`
+  //      cannot be applied: the page runs as the library is. [CN] 在本标签页加载卡片地址；检查项执行完毕、报告了加载失败或 30 秒后结束。
+  //      “Local server”卡片先启动示例自己的服务器。鸿蒙不提供任何开关，因此 `switches` 无法应用：页面按库的现状运行。
   private runOne(c: CYLCase): Promise<void> {
     return new Promise<void>((resolve: () => void): void => {
       this.waiting = c;
       this.waitingDone = resolve;
       this.outcomes = [];
-      this.message = c.title + ': loading ' + c.url;
+      this.message = c.title + ': loading';
       this.waitingTimer = setTimeout((): void => {
-        if (this.waiting === c) {
-          this.waiting = undefined;
-          this.waitingDone = undefined;
-          this.setVerdict(c, CYL_VERDICT_FAILED);
-          this.message = c.title + ': timed out after ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s';
-          resolve();
-        }
+        this.conclude(c, CYL_VERDICT_FAILED, c.title + ': timed out after ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s');
       }, CYL_SCENARIO_TIMEOUT_MS);
-      this.controller.loadUrl(cylExampleScenarioAddress(c));
+      this.startAndLoad(c);
     });
+  }
+
+  private async startAndLoad(c: CYLCase): Promise<void> {
+    try {
+      if (c.group === 'localServer') {
+        await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
+      }
+      const address = cylExampleScenarioAddress(c);
+      this.message = c.title + ': loading ' + address;
+      this.controller.loadUrl(address);
+    } catch (error) {
+      this.conclude(c, CYL_VERDICT_FAILED, c.title + ': ' + (error as Error).message);
+    }
+  }
+
+  // [EN] Ends the run of `c` once: its verdict and message, then the caller's `resolve`. [CN] 结束 `c` 的运行（只执行一次）：结论与说明，然后调用 `resolve`。
+  private conclude(c: CYLCase, verdict: string, message: string): void {
+    if (this.waiting !== c) {
+      return;
+    }
+    const done = this.waitingDone;
+    this.waiting = undefined;
+    this.waitingDone = undefined;
+    clearTimeout(this.waitingTimer);
+    this.setVerdict(c, verdict);
+    this.message = message;
+    if (done !== undefined) {
+      done();
+    }
   }
 
   private pageEnded(): void {
     const c = this.waiting;
-    const done = this.waitingDone;
     if (c === undefined) {
       return;
     }
-    this.waiting = undefined;
-    this.waitingDone = undefined;
-    clearTimeout(this.waitingTimer);
+    if (c.expectLoadFail) {
+      // [EN] The failure is reported before the end of the load; if none came, the page loaded and the card fails. [CN] 失败会在加载结束之前报告；若没有，则页面加载成功，卡片失败。
+      clearTimeout(this.waitingTimer);
+      this.waitingTimer = setTimeout((): void => {
+        this.conclude(c, cylLoadFailVerdict(false), c.title + ': the page loaded, a failed load was expected');
+      }, CYL_LOAD_FAIL_GRACE_MS);
+      return;
+    }
     cylExampleRunProbes(this.controller, c.probes).then((outcomes: CYLProbeOutcome[]): void => {
-      this.outcomes = outcomes;
-      this.setVerdict(c, cylVerdictOf(outcomes));
-      this.message = c.title + ': ' + cylRunSummary(outcomes);
-      if (done !== undefined) {
-        done();
+      if (this.waiting !== c) {
+        return;
       }
+      this.outcomes = outcomes;
+      this.conclude(c, cylVerdictOf(outcomes), c.title + ': ' + cylRunSummary(outcomes));
     });
+  }
+
+  // [EN] The container reports the failure of the main frame: a pass for a card that expects it, a failure otherwise. [CN] 容器报告主 frame 的加载失败：对期望失败的卡片是通过，否则是失败。
+  private loadFailed(url: string, description: string): void {
+    const c = this.waiting;
+    if (c === undefined) {
+      return;
+    }
+    if (c.expectLoadFail) {
+      this.conclude(c, cylLoadFailVerdict(true), c.title + ': the load failed as this card expects: ' + description);
+    } else {
+      this.conclude(c, CYL_VERDICT_FAILED, c.title + ': load failed: ' + description);
+    }
   }
 
   private async runAll(): Promise<void> {
@@ -480,6 +521,7 @@ export struct CYLExampleBrowserPage {
       },
       onPageLoadFailed: (url: string, description: string): void => {
         hilog.info(0x0000, 'CYLWebViewDemo', 'load failed %{public}s %{public}s', url, description);
+        this.loadFailed(url, description);
       },
       onProgressChange: (progress: number): void => {
         hilog.info(0x0000, 'CYLWebViewDemo', 'progress %{public}d', progress);
