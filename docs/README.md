@@ -18,6 +18,7 @@
 | [Examples.md](Examples.md) | One example design for every platform, dependency matrix, status | 所有平台的统一示例设计、依赖矩阵与状态 |
 | [Example-Test-Panel.md](Example-Test-Panel.md) | Example redesign: top-right Test button, switches for every feature, GitHub login scenarios (task 31, score 72, UI TODO) | 示例重新设计：右上角测试按钮、全部功能开关、GitHub 登录场景（任务 31，72 分，界面待办） |
 | [Local-Server.md](Local-Server.md) | The small web server on the phone (`CYLLocalServer`, Android): what it is, why not NanoHTTPD / GCDWebServer, pitfalls, per-platform state, the example scenarios (task 33) | 手机端小型 Web 服务（`CYLLocalServer`，Android）：是什么、为什么不用 NanoHTTPD / GCDWebServer、注意事项、各平台状态、示例场景（任务 33） |
+| [Example-Showcase.md](Example-Showcase.md) | Example Showcase: nine demo sites that make each feature visible (JSBridge, Ajax hook, cookies, SSO, HTTPDNS, load states), compare ON / OFF, per-platform status (task 38, Android done) | 示例展示：九个让功能看得见的演示网站（JSBridge、Ajax 钩子、Cookie、单点登录、HTTPDNS、加载状态），开 / 关对比、各平台状态（任务 38，Android 已完成） |
 | [Example-DNS-Pollution.md](Example-DNS-Pollution.md) | DNS pollution test cases (with sources) and the Enhancements scenarios as on / off checks; score 70 | DNS 污染测试用例（含来源）与改写为“开 / 关”检查的 Enhancements 场景；70 分 |
 | [TabBar-Navigation.md](TabBar-Navigation.md) | Tab bar navigation in the core (CYLTabBarController): task and status | 核心库的 TabBar 导航（CYLTabBarController）：任务与状态 |
 | [Address-Field-Suggestions.md](Address-Field-Suggestions.md) | Suggestions under the address field, search engine, clipboard tag: task | 地址栏下的搜索备选、搜索引擎、剪切板标签：任务 |

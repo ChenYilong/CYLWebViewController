@@ -755,3 +755,21 @@ Design: [Local-Server.md](Local-Server.md) ("The example runs with a token"), [E
 | **Total** | 100 | **98** |
 
 TODO: the token is in the WebView address; a hostile app that can read it or sniff loopback is not stopped (written in Local-Server.md); iOS and HarmonyOS servers still run without a token. 待办：令牌在 WebView 地址里；能读取地址或嗅探回环的恶意 App 挡不住（已写入 Local-Server.md）；iOS 与鸿蒙的服务仍不带令牌运行。
+
+## Task 38: Example Showcase, demo sites that make each feature visible (2026-12-18) / 任务 38：示例展示（让功能看得见的演示网站）
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** keep designing the example UI so it is more intuitive; pick suitable websites, write our own HTML sites where there are none, and use the on-device web server to show how the component works. 继续设计示例界面使其更直观；挑选合适的网站，没有就自己写 HTML 网站，并用手机端 Web 服务来展示组件如何工作。
+
+Design, research, evidence: [Example-Showcase.md](Example-Showcase.md). Branch `feat/example-showcase` (PR into `feat/android-example-token`).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Research table and site choice, each site verified | 15 | 15 |
+| Demo pages: our own, bilingual, dark, one token snippet, shared routes only | 20 | 19: only `dns` and `ajax` looked at in dark mode |
+| UI: first group of the panel, card, banner, ON / OFF mode said honestly | 20 | 19: side by side for one demo, landscape not run |
+| Tests and validation (JVM, node) | 15 | 15: 7 + 16 |
+| Run on the emulator, every demo looked at | 20 | 17: certificate error silent (finding), Chinese language not run |
+| Docs and per-platform table | 10 | 10 |
+| **Total** | 100 | **95** |
+
+TODO (`DONE` only at 100): the core's SSL error report (a certificate error shows nothing); an echo-headers route on all three servers so the Ajax inspector can show a difference on Android; the Showcase on iOS, Flutter, React Native, HarmonyOS; a Chinese device language and landscape run; dark mode of the other four pages. 待办：核心上报 SSL 错误（证书错误时什么都不显示）；三个平台服务都加上回显请求头的路由，使 Ajax 检查器在 Android 上能显示差别；iOS、Flutter、React Native、HarmonyOS 的展示；中文设备语言与横屏运行；其余四个页面的深色模式。
