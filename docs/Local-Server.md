@@ -1,7 +1,7 @@
 # Local server: a small web server on the phone / 手机端本地服务
 
-Task 33, 2026-12-18. Research: CYLCURLNetworking `docs/webview-local-server-research.md` (2026-12-14). Android is done; the other platforms are listed below.
-任务 33，2026-12-18。调研：CYLCURLNetworking 的 `docs/webview-local-server-research.md`（2026-12-14）。Android 已完成，其他平台见下表。
+Task 33, 2026-12-18. Research: CYLCURLNetworking `docs/webview-local-server-research.md` (2026-12-14). Android and HarmonyOS are done; the other platforms are listed below.
+任务 33，2026-12-18。调研：CYLCURLNetworking 的 `docs/webview-local-server-research.md`（2026-12-14）。Android 与鸿蒙已完成，其他平台见下表。
 
 ## What it is / 是什么
 
@@ -161,6 +161,38 @@ An HTTP parser is therefore your code on both platforms. Libraries exist (NanoHT
 **[CN]** **没有官方的 HTTP 服务端。** Android SDK 有 socket 层（对应 `NWListener`），但没有建立在其上的 HTTP 服务，JDK 的 `com.sun.net.httpserver` 也不在 Android 里。平台提供的相关部件见上表：`ServerSocket` / `ServerSocketChannel`（最接近 `NWListener`，`CYLLocalServer` 用的就是它）、`LocalServerSocket`（Unix 域套接字，WebView 无法用 URL 访问）、`NsdManager`（局域网发现，类似 Bonjour，回环用不到）、`WebViewAssetLoader`（不占端口地提供应用文件，离线页面首选）、`ProxyController`（HTTPDNS 用）、Network Security Config（API 28 起默认禁止明文）、前台服务（后台运行限制，示例只在前台提供服务，未做）。
 因此两个平台上的 HTTP 解析都要自己写。第三方库（NanoHTTPD、AndroidAsync、Ktor server）可用，但前两个已停更。未验证：前台服务运行、真机、Doze。
 
+## HarmonyOS: `TCPSocketServer` / 鸿蒙：`TCPSocketServer`
+
+**[EN]** Done (task 36, 2026-12-18), in the example (`CrossPlatform/harmonyos-cylwebview/entry/src/main/ets/example/`), as the owner's brief asked; the Android server is in the library core, so moving this one into the `cylwebview` module is an open question (rule 6 of [instructions/examples.md](instructions/examples.md)). Two layers:
+- `CYLLocalHttp.ts` and `CYLExampleLocalRoutes.ts`: **pure TypeScript, no ArkTS import** (node tests: `node --test --experimental-strip-types entry/test/CYLLocalHttp.test.mjs`, 15 tests). Incremental parser (request line, headers, `Content-Length` body, any chunking), longest-prefix router, token, `..` refused plain and percent-encoded (400), limits (head 16 KiB: 431; body 1 MiB: 413; `Transfer-Encoding` other than `identity`: 501; malformed: 400), HEAD without a body, repeated `Set-Cookie`, `Content-Length` in bytes. The example routes give the same answers as Android (`/echo`, `/sso/start` -> `/sso/hop` -> `/sso/final`, `/status/<n>`, `/slow?ms=` as a `delayMs` the socket server honours, `/cookie`, `/dns`). Differences from Android: oversize input gets an answer (431, 413, 501) where Android drops the connection; a path with `..` is refused for every route, also percent-encoded; `/status/<n>` outside 100 to 599 answers 400.
+- `CYLLocalServer.ets` (NetworkKit `TCPSocketServer`, loopback only, port 0 and the real port from `getLocalAddress()` with random-port retries if the system gives none, `start` / `stop` / `port` / `origin`, a new `TCPSocketServer` and `connect` subscribed after `listen` succeeded for a re-listen, one request per connection, at most 16 open connections (the next gets 503), 15 s idle close, handlers run one after another on the UI thread) and `CYLExampleLocalServer.ets` (the example routes plus `/web/` over the app's rawfile: `entry/hvigorfile.ts` copies `Example-Shared/web/local/*.html` there at build time, git-ignored, as it does for the catalog).
+The Test panel lists the group **Local server** (cards A to H) from `localServerScenarios`; cards that need the `hostMapping` switch ON (G) read "Not available here" with the switch's reason; D and H pass by a failed load (`expectLoadFail`, from `onPageLoadFailed`); Compare ON vs OFF stays disabled ("this platform cannot flip this switch": no switch is live).
+**[CN]** 已完成（任务 36，2026-12-18），位于示例（`CrossPlatform/harmonyos-cylwebview/entry/src/main/ets/example/`），按负责人要求；Android 的服务在库核心里，因此是否把鸿蒙这份移入 `cylwebview` 模块是未决问题（[instructions/examples.md](instructions/examples.md) 规则 6）。两层：
+- `CYLLocalHttp.ts` 与 `CYLExampleLocalRoutes.ts`：**纯 TypeScript，不含 ArkTS 导入**（node 测试 15 项）。增量解析器（请求行、请求头、`Content-Length` 请求体、任意分块）、最长前缀路由、令牌、`..`（明文或百分号编码）被拒绝（400）、限制（请求头 16 KiB：431；请求体 1 MiB：413；`Transfer-Encoding` 非 `identity`：501；格式错误：400）、HEAD 无正文、`Set-Cookie` 可重复、`Content-Length` 按字节。示例路由与 Android 应答相同。与 Android 的差异：超限时回应 431、413、501（Android 直接断开）；含 `..` 的路径对所有路由都被拒绝；`/status/<n>` 数字不在 100 到 599 时返回 400。
+- `CYLLocalServer.ets`（NetworkKit `TCPSocketServer`，仅回环，端口 0，用 `getLocalAddress()` 读取真实端口，系统没给端口时随机端口重试；`start` / `stop` / `port` / `origin`；重新监听时新建 `TCPSocketServer` 并在 `listen` 成功后才订阅 `connect`；每连接一个请求；最多 16 个连接（再来的得到 503）；空闲 15 秒关闭；处理器在 UI 线程上依次执行）与 `CYLExampleLocalServer.ets`（示例路由加上经应用 rawfile 提供的 `/web/`：`entry/hvigorfile.ts` 在构建时把 `Example-Shared/web/local/*.html` 拷贝过去，已被 git 忽略，与目录文件相同）。
+测试面板列出“Local server”组（卡片 A 到 H），数据来自 `localServerScenarios`；需要 `hostMapping` 开启的卡片（G）显示“Not available here”及该开关的原因；D 与 H 以加载失败为通过（`expectLoadFail`，来自 `onPageLoadFailed`）；Compare ON vs OFF 仍禁用（没有可用开关）。
+
+### Spike H0 on the emulator (2026-12-18) / 模拟器探针 H0
+
+Mate 70 Pro emulator, HarmonyOS 6.0.1, `const.ohos.apiversion` 21, unsigned HAP of target `emulator`.
+
+| Check | Result | Evidence |
+|:---|:---|:---|
+| (a) `TCPSocketServer.listen` on 127.0.0.1 port 0 and read the real port | **works** | the example's first run listened on port 43575 (read with `getLocalAddress()`, API 12); `getState` not used |
+| (b) a `Web` component loads `http://127.0.0.1:<port>/...` | **works, no cleartext setting needed** | page list A 3/3 checks; no network configuration, no `onInterceptRequest`, no `WebSchemeHandler`; `localhost` also reaches the server (the SSO chain C 4/4 goes 127.0.0.1 -> localhost -> 127.0.0.1) |
+| (c) `ProxyController.applyProxyOverride` to a local CONNECT proxy | **not tried** | no proxy was written; H3 (CONNECT proxy and HTTPDNS) is **not built**, `hostMapping` stays "not ported" |
+| (d) API levels (SDK `d.ts`, DevEco 6.0) | see below | |
+
+| API | `@since` |
+|:---|:---|
+| `constructTCPSocketServerInstance`, `TCPSocketServer.listen`, `getState`, `on('connect')`, `TCPSocketConnection.send` / `close` / `on('message')` | 10 |
+| `TCPSocketServer.getLocalAddress()` | 12 |
+| `TCPSocketServer.close()` (the only way to free the port) | **20** |
+| `WebSchemeHandler`, `WebviewController.setWebSchemeHandler` | 12 |
+| `ProxyController.applyProxyOverride`, `insertBypassRule` | 15 |
+
+**[EN]** The project's `compatibleSdkVersion` is 12, so on API 12 to 19 `stop()` cannot close the listener (the call fails, is logged, and the port stays until the process ends); the code compiles against API 21. **[CN]** 项目的 `compatibleSdkVersion` 为 12，因此在 API 12 到 19 上 `stop()` 无法关闭监听（调用失败、写日志，端口保留到进程结束）；代码按 API 21 编译。
+
 ## Per platform / 各平台状态
 
 | Platform | State |
@@ -168,7 +200,7 @@ An HTTP parser is therefore your code on both platforms. Libraries exist (NanoHT
 | Android | **done**: core class, 8 JVM tests on real loopback sockets, example server, pages, Test panel group, Network Security Config; run on the emulator (see [Examples.md](Examples.md)) |
 | iOS | TODO (Mac session), design written: yes, `NWListener` can do it, see the iOS section above (sketch not compiled). The tests already have a BSD-socket `CYLLocalHTTPServer`. GCDWebServer is stale.
 | Flutter, React Native | the Android core is reused, but a Dart / JS wrapper (`start`, `stop`, `origin`, routes) is not written: TODO |
-| HarmonyOS | TODO, planned in [Local-Server-CrossPlatform.md](Local-Server-CrossPlatform.md): `TCPSocketServer` for the server, `WebSchemeHandler` for files, `ProxyController` (API 15+) for HTTPDNS; a spike on the emulator comes first; nothing written, nothing tried |
+| HarmonyOS | **done** (task 36): pure parser, router and routes with 15 node tests; `CYLLocalServer` on `TCPSocketServer`; Test panel group; run on the Mate 70 Pro emulator (API 21): A, B, C, E, F pass, D and H pass by a failed load, G "Not available here" (no host mapping). HTTPDNS (H3) not built: `applyProxyOverride` not tried. See the HarmonyOS section above |
 | Mini Program | impossible: a Mini Program cannot open a listening socket |
 
 ## Evidence / 证据
@@ -177,3 +209,6 @@ An HTTP parser is therefore your code on both platforms. Libraries exist (NanoHT
 stop frees the port, loopback only), `:app:testDebugUnitTest`, `node --test scripts/shared-scenarios.test.js` (8), `:app:assembleDebug`; the eight scenarios on emulator-5558 (results in [Examples.md](Examples.md)). Not run:
 on a real phone, other platforms, Range, many parallel connections.
 **[CN]** 已运行：上述 JVM 测试、`:app:testDebugUnitTest`、`node --test scripts/shared-scenarios.test.js`（8 项）、`:app:assembleDebug`，以及 emulator-5558 上的八个场景（结果见 [Examples.md](Examples.md)）。未运行：真机、其他平台、Range、大量并发连接。
+
+**[EN]** HarmonyOS evidence (task 36): ran `node --test --experimental-strip-types entry/test/CYLLocalHttp.test.mjs` (15) and `entry/test/CYLExampleScenarioLogic.test.mjs` (16), `node --test scripts/shared-scenarios.test.js` (9), `hvigorw assembleHap` (entry default and emulator: CompileArkTS and PackageHap, no ArkTS warning in the new files), and the Local server cards on the Mate 70 Pro emulator: A 3/3, B 6/6, C 4/4, E 1/1, F 1/1 probes pass, D (HTTP 503) and H (`ERR_NAME_NOT_RESOLVED`) pass by a failed load; the panel strip reads Passed 7, Failed 0. Two defects found by the run and fixed: `runJavaScript` returns a string result JSON-encoded (the `fetchBody` check failed until it was decoded), and the checks ran before fetch and XHR had answered (they now wait 1 s, as Android does). Screenshot (not committed): `C:/w/hm-local.png`. Not run: a real phone, `stop()` and a second `start()`, the connection limit, 10 s `/slow`, the background, API below 20, the Ajax hook comparison, G (needs H3).
+**[CN]** 鸿蒙证据（任务 36）：运行了 `CYLLocalHttp.test.mjs`（15 项）、`CYLExampleScenarioLogic.test.mjs`（16 项）、`scripts/shared-scenarios.test.js`（9 项）、`hvigorw assembleHap`（entry 的 default 与 emulator：CompileArkTS 与 PackageHap，新文件无 ArkTS 警告），以及 Mate 70 Pro 模拟器上的 Local server 卡片：A 3/3、B 6/6、C 4/4、E 1/1、F 1/1 探针通过，D（HTTP 503）与 H（`ERR_NAME_NOT_RESOLVED`）以加载失败通过；面板汇总为 Passed 7、Failed 0。运行中发现并修复两个缺陷：`runJavaScript` 以 JSON 编码返回字符串结果（解码前 `fetchBody` 检查失败）；检查在 fetch 与 XHR 返回之前执行（现与 Android 一样等待 1 秒）。截图（未提交）：`C:/w/hm-local.png`。未运行：真机、`stop()` 后再次 `start()`、连接数上限、10 秒 `/slow`、后台、API 20 以下、Ajax 钩子对照、G（需要 H3）。
