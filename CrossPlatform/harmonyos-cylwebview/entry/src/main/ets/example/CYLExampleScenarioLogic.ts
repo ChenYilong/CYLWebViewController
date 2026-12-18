@@ -24,8 +24,29 @@ export const CYL_VERDICT_FAILED: string = 'failed';
 /** [EN] The timeout of one scenario in "Run all automated". [CN] “Run all automated”中每个场景的超时。 */
 export const CYL_SCENARIO_TIMEOUT_MS: number = 30000;
 
+/** [EN] How long the checks wait after the page ended, for the page's own scripts (fetch, XHR) to answer; Android waits 1 s too. [CN] 页面结束后检查项等待的时间，让页面自己的脚本（fetch、XHR）返回；Android 同样等待 1 秒。 */
+export const CYL_PROBE_SETTLE_MS: number = 1000;
+
+/** [EN] How long a card whose pass is a failed load waits after the page ended for the failure to be reported. [CN] 以加载失败为通过的卡片，在页面结束后等待失败被报告的时间。 */
+export const CYL_LOAD_FAIL_GRACE_MS: number = 3000;
+
+/** [EN] A card without checks waits only this long after the page ended (Android: 300 ms). [CN] 没有检查项的卡片在页面结束后只等这么久（Android：300 毫秒）。 */
+export const CYL_NO_PROBE_SETTLE_MS: number = 300;
+
+/** [EN] The blank page every run loads first, so a late event of the previous page cannot end the next run. [CN] 每次运行先加载的空白页，使上一页迟到的事件无法结束下一次运行。 */
+export const CYL_BLANK_URL: string = 'about:blank';
+
+/** [EN] The text the person replaces by the IP of their own network. [CN] 使用者要换成自己网络 IP 的占位文字。 */
+export const CYL_PLACEHOLDER: string = '<real IP>';
+
 /** [EN] The reason of a card that needs the local web server. [CN] 需要本地 Web 服务器的卡片的原因。 */
 export const CYL_NEEDS_LOCAL_SERVER: string = 'needs the local web server, TODO for this platform';
+
+/** [EN] The state of the Compare button: shown only when the case has a compare switch. [CN] Compare 按钮的状态：仅当用例有对比开关时显示。 */
+export class CYLCompareState {
+  enabled: boolean = false;
+  text: string = '';
+}
 
 /** [EN] The plain sentence of the Compare button when the key switch cannot be flipped. [CN] 关键开关无法切换时 Compare 按钮的说明。 */
 export const CYL_CANNOT_FLIP: string = 'this platform cannot flip this switch';
@@ -51,6 +72,14 @@ export class CYLCase {
   expect: string = '';
   proves: string = '';
   url: string = '';
+  /** [EN] A failed load is the pass (an HTTP error status, an address nobody resolves). [CN] 加载失败即为通过（HTTP 错误状态码、无人解析的地址）。 */
+  expectLoadFail: boolean = false;
+  /** [EN] The `compareSwitch` of the data file ('' when it has none). [CN] 数据文件的 `compareSwitch`（没有则为空）。 */
+  compareSwitchId: string = '';
+  /** [EN] Not empty: the case cannot run yet (the file's `verified` text, else `TODO`). [CN] 非空：用例尚不能运行（文件的 `verified` 文字，否则为 `TODO`）。 */
+  todo: string = '';
+  /** [EN] Not empty: a test of another kind covers the case (the file's `automated`). [CN] 非空：由另一种测试覆盖（文件的 `automated`）。 */
+  automatedBy: string = '';
   /** [EN] The ids of the switches the case runs with (on). [CN] 用例运行时开启的开关 id。 */
   switches: string[] = [];
   /** [EN] The text for the host mapping field, `host=ip` per entry joined by a comma. [CN] 主机映射输入框的预填文字。 */
@@ -117,9 +146,9 @@ function cylProbesOf(raw: Object | undefined): CYLCaseProbe[] {
   return probes;
 }
 
-/** [EN] True when the text still has a placeholder the person must fill (`<real IP>`, `{port}`). [CN] 文字中仍有需使用者填写的占位符。 */
+/** [EN] True when the text still has the `<real IP>` placeholder. [CN] 文字中仍有 `<real IP>` 占位符。 */
 export function cylHasPlaceholder(text: string): boolean {
-  return text.includes('<') || text.includes('{port}');
+  return text.includes(CYL_PLACEHOLDER);
 }
 
 /**
@@ -137,6 +166,9 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     c.group = group;
     c.title = cylPickText(item['title'], locale);
     c.url = (item['url'] as string | undefined) ?? '';
+    c.expectLoadFail = item['expectLoadFail'] === true;
+    c.compareSwitchId = (item['compareSwitch'] as string | undefined) ?? '';
+    c.automatedBy = (item['automated'] as string | undefined) ?? '';
     c.probes = cylProbesOf(item['probes'] as Object | undefined);
     c.mapping = cylMappingText(item['mapping'] as Object | undefined);
     c.mappingHint = cylPickText(item['mappingHint'] as Object | undefined, locale);
@@ -148,24 +180,20 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     } else {
       c.switches = (item['runWith'] as string[] | undefined) ?? [];
     }
-    if (group === 'scenario') {
-      c.summary = cylPickText(item['why'] as Object | undefined, locale);
-      c.situation = c.summary;
-      c.expect = c.probes.length > 0 ? 'Every check passes: ' + c.probes.map((p: CYLCaseProbe): string =>
-        cylProbeLabel(p.id)).join('; ') + '.' : '';
-    } else {
-      c.situation = cylPickText(item['situation'] as Object | undefined, locale);
-      c.expect = cylPickText(item['expect'] as Object | undefined, locale);
-      c.proves = cylPickText(item['proves'] as Object | undefined, locale);
-      c.summary = cylFirstSentence(c.situation);
-    }
+    // [EN] As Android: the situation (a scenario's `why` when it has none), its first sentence on the card, then expect and proves. [CN] 与 Android 相同：situation（场景没有时用 `why`）、卡片上的第一句，以及 expect 与 proves。
+    const situation = cylPickText(item['situation'] as Object | undefined, locale);
+    c.situation = situation.length > 0 ? situation : cylPickText(item['why'] as Object | undefined, locale);
+    c.expect = cylPickText(item['expect'] as Object | undefined, locale);
+    c.proves = cylPickText(item['proves'] as Object | undefined, locale);
+    c.summary = cylFirstSentence(c.situation);
     // [EN] A scenario still runs without its switches (its checks read the page as the library is); a DNS case without its
     //      switch proves nothing. [CN] 场景缺少开关仍可运行（检查项读取库现状下的页面）；DNS 用例缺少开关则没有意义。
     const blocked = group === 'dns' ? c.switches.filter((id: string): boolean => unserved.has(id)) : [];
     if (item['status'] === 'todo') {
-      c.available = false;
-      c.reason = 'TODO: ' + ((item['verified'] as string | undefined) ?? '');
-    } else if (group === 'localServer' || item['needs'] !== undefined || item['automated'] !== undefined ||
+      c.todo = ((item['verified'] as string | undefined) ?? 'TODO');
+    } else if (c.automatedBy.length > 0) {
+      c.available = true;
+    } else if (group === 'localServer' || item['needs'] !== undefined ||
       (!c.url.includes('://') && c.url.length > 0) || c.url.includes('{port}')) {
       c.available = false;
       c.reason = CYL_NEEDS_LOCAL_SERVER;
@@ -176,44 +204,125 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     } else if (blocked.length > 0) {
       c.available = false;
       c.reason = blocked.map((id: string): string => id + ': ' + unserved.get(id)).join('; ');
-    } else if (c.url.includes('<')) {
-      c.available = false;
-      c.reason = 'the address has a placeholder (' + c.url + ') for you to fill in: not served by this example';
     }
     cases.push(c);
   };
   ((root['scenarios'] as Record<string, Object>[] | undefined) ?? []).forEach(
     (item: Record<string, Object>): void => add(item, 'scenario'));
-  ((root['dnsPollutionCases'] as Record<string, Object>[] | undefined) ?? []).forEach(
-    (item: Record<string, Object>): void => add(item, 'dns'));
   ((root['localServerScenarios'] as Record<string, Object>[] | undefined) ?? []).forEach(
     (item: Record<string, Object>): void => add(item, 'localServer'));
+  ((root['dnsPollutionCases'] as Record<string, Object>[] | undefined) ?? []).forEach(
+    (item: Record<string, Object>): void => add(item, 'dns'));
   return cases;
 }
 
-/** [EN] The first sentence of a text (up to 160 characters). [CN] 文字的第一句（最多 160 个字符）。 */
+/** [EN] The first sentence, the one line a card shows (as Android: ends at 。！？ or at .!? followed by a space or the end; first letter upper case). [CN] 第一句，卡片上显示的那一行（与 Android 相同：到 。！？ 或后随空白或结尾的 .!? 为止；首字母大写）。 */
 export function cylFirstSentence(text: string): string {
-  const ends = ['. ', '。', '! ', '? '].map((mark: string): number => text.indexOf(mark)).filter((i: number): boolean => i >= 0);
-  const cut = ends.length > 0 ? Math.min(...ends) + 1 : text.length;
-  const sentence = text.substring(0, cut).trim();
-  return sentence.length > 160 ? sentence.substring(0, 157) + '...' : sentence;
+  const end = /[。！？]|[.!?](\s|$)/.exec(text);
+  const sentence = (end === null ? text.trim() : text.substring(0, end.index + 1).trim());
+  return sentence.length > 0 ? sentence.charAt(0).toUpperCase() + sentence.substring(1) : sentence;
+}
+
+/** [EN] The sentences of a text, one per checklist line. [CN] 把文字拆成句子，清单每行一句。 */
+export function cylSentences(text: string): string[] {
+  const result: string[] = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charAt(i);
+    const cjk = ch === '。' || ch === '！' || ch === '？';
+    const latin = (ch === '.' || ch === '!' || ch === '?') && (i + 1 >= text.length || /\s/.test(text.charAt(i + 1)));
+    if (cjk || latin) {
+      result.push(text.substring(start, i + 1).trim());
+      start = i + 1;
+    }
+  }
+  result.push(text.substring(start).trim());
+  return result.filter((part: string): boolean => part.length > 0);
 }
 
 /**
- * [EN] Cards without checks (and not manual) that can be opened are checked by the person too: the page is loaded and
- *      the person says what they saw. Cards with checks are automated.
- * [CN] 没有检查项（且非手动）但可打开的卡片也由使用者判断：加载页面后由使用者说明所见。有检查项的卡片是自动的。
+ * [EN] A checklist is a manual case (not ported ones show their text only). Every other card that can run is run by
+ *      the panel (a card without checks has the load itself as its check), as on Android.
+ * [CN] 清单是手动用例（未移植的只显示文字）。其他可运行的卡片由面板运行（没有检查项的卡片以加载本身为检查），与 Android 相同。
  */
 export function cylIsChecklist(c: CYLCase): boolean {
-  return !c.notPorted && c.available && (c.manual || c.probes.length === 0);
+  return !c.notPorted && c.available && c.manual;
 }
 
-/** [EN] True for a card "Run all automated" runs. [CN] “Run all automated”会运行的卡片。 */
+/** [EN] True for a card "Run all automated" may run: not manual, not ported, no TODO, not covered by another test, available here. [CN] “Run all automated”可运行的卡片：非手动、已移植、无 TODO、不由其他测试覆盖、在本平台可用。 */
 export function cylIsAutomated(c: CYLCase): boolean {
-  return c.available && !c.manual && !c.notPorted && c.probes.length > 0;
+  return c.available && !c.manual && !c.notPorted && c.todo.length === 0 && c.automatedBy.length === 0;
 }
 
-/** [EN] The status chip of a card from its stored verdict. [CN] 由已保存的结论得出卡片的状态标签。 */
+/** [EN] The real IP of the person's network is needed (`<real IP>` in the mapping or the url). [CN] 需要使用者自己网络的真实 IP（映射或 url 中有 `<real IP>`）。 */
+export function cylNeedsRealIp(c: CYLCase): boolean {
+  return cylHasPlaceholder(c.url) || cylHasPlaceholder(c.mapping);
+}
+
+/** [EN] What "Run all automated" runs, in order: automated, and no real IP needed. [CN] “Run all automated”按顺序运行的卡片：可自动运行且不需要真实 IP。 */
+export function cylRunAllQueue(cases: CYLCase[]): CYLCase[] {
+  return cases.filter((c: CYLCase): boolean => cylIsAutomated(c) && !cylNeedsRealIp(c));
+}
+
+/** [EN] The card has a field: a host mapping, or the IP of the url. [CN] 卡片有输入框：主机映射，或 url 中的 IP。 */
+export function cylHasField(c: CYLCase): boolean {
+  return c.mapping.length > 0 || cylHasPlaceholder(c.url);
+}
+
+/** [EN] The text the field starts with: the mapping of the file, else `<real IP>`. [CN] 输入框的初始文字：文件中的映射，否则为 `<real IP>`。 */
+export function cylDefaultFieldText(c: CYLCase): string {
+  return c.mapping.length > 0 ? c.mapping : (cylHasPlaceholder(c.url) ? CYL_PLACEHOLDER : '');
+}
+
+/** [EN] The label above the field. [CN] 输入框上方的说明。 */
+export function cylFieldLabel(c: CYLCase): string {
+  return c.mapping.length > 0 ? 'Host mapping (host=ip)' : 'IP for the URL';
+}
+
+/** [EN] The reason a run is refused (empty: go on): the field still holds `<real IP>`. [CN] 拒绝运行的原因（为空则继续）：输入框中仍是 `<real IP>`。 */
+export function cylRefusal(c: CYLCase, fieldText: string): string {
+  return cylHasPlaceholder(fieldText) && cylHasField(c) ? 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')' : '';
+}
+
+/** [EN] The url of a run: `<real IP>` replaced by what the person typed. [CN] 一次运行的 url：把 `<real IP>` 换成使用者填写的内容。 */
+export function cylRunUrl(c: CYLCase, fieldText: string): string {
+  return cylHasPlaceholder(c.url) ? c.url.split(CYL_PLACEHOLDER).join(fieldText.trim()) : c.url;
+}
+
+/**
+ * [EN] The switch Compare turns off: the file's `compareSwitch` when the case runs with it, else `hostMapping` when the
+ *      case brings its own mapping, else `ajaxHook` when it runs with it; '' means nothing to compare.
+ * [CN] Compare 关闭的开关：用例使用该开关时取文件的 `compareSwitch`；否则用例自带映射时为 `hostMapping`，再否则使用 `ajaxHook` 时为
+ *      `ajaxHook`；空表示无可对比。
+ */
+export function cylCompareSwitch(c: CYLCase): string {
+  if (c.compareSwitchId.length > 0 && c.switches.includes(c.compareSwitchId)) {
+    return c.compareSwitchId;
+  }
+  if (c.switches.includes('hostMapping') && c.mapping.length > 0) {
+    return 'hostMapping';
+  }
+  return c.switches.includes('ajaxHook') ? 'ajaxHook' : '';
+}
+
+/** [EN] The switches a card names, split into the ones this platform serves and the ones it does not. [CN] 卡片提到的开关，分为本平台可提供的与不可提供的。 */
+export class CYLSwitchUse {
+  /** [EN] Every switch of `runWith` plus the compare switch, once. [CN] `runWith` 的全部开关加上对比开关，各一次。 */
+  all: string[] = [];
+  served: string[] = [];
+  unserved: string[] = [];
+}
+
+export function cylSwitchUse(c: CYLCase, unserved: Map<string, string>): CYLSwitchUse {
+  const use = new CYLSwitchUse();
+  const compare = cylCompareSwitch(c);
+  use.all = c.switches.concat(compare.length > 0 && !c.switches.includes(compare) ? [compare] : []);
+  use.served = use.all.filter((id: string): boolean => !unserved.has(id));
+  use.unserved = use.all.filter((id: string): boolean => unserved.has(id));
+  return use;
+}
+
+/** [EN] The status of a card from its stored verdict (Android's five labels, plus Not available here). [CN] 由已保存的结论得出卡片状态（Android 的五个标签，加上 Not available here）。 */
 export function cylStatusOf(c: CYLCase, verdict: string): string {
   if (c.notPorted) {
     return CYL_STATUS_NOT_PORTED;
@@ -227,54 +336,80 @@ export function cylStatusOf(c: CYLCase, verdict: string): string {
   if (verdict === CYL_VERDICT_FAILED) {
     return CYL_STATUS_FAILED;
   }
-  return cylIsChecklist(c) ? CYL_STATUS_MANUAL : CYL_STATUS_NOT_RUN;
+  return c.manual ? CYL_STATUS_MANUAL : CYL_STATUS_NOT_RUN;
 }
 
-/** [EN] The counts of the summary strip. [CN] 汇总条的计数。 */
-export class CYLCounts {
-  passed: number = 0;
-  failed: number = 0;
-  notRun: number = 0;
+/** [EN] The title of a status tag: a tick or a cross in front of Passed and Failed. [CN] 状态标签的标题：Passed 与 Failed 前加对勾或叉号。 */
+export function cylStatusTitle(status: string): string {
+  if (status === CYL_STATUS_PASSED) {
+    return '\u2713 Passed';
+  }
+  return status === CYL_STATUS_FAILED ? '\u2717 Failed' : status;
 }
 
-/** [EN] Passed / Failed / Not run over the cards that can run or be checked (not ported and unavailable are left out). [CN] 在可运行或可检查的卡片上统计 Passed / Failed / Not run（未移植与不可用的不计）。 */
-export function cylCounts(cases: CYLCase[], verdicts: Map<string, string>): CYLCounts {
-  const counts = new CYLCounts();
-  cases.forEach((c: CYLCase): void => {
-    if (c.notPorted || !c.available) {
-      return;
-    }
-    const verdict = verdicts.get(c.id) ?? CYL_VERDICT_NONE;
-    if (verdict === CYL_VERDICT_PASSED) {
-      counts.passed++;
-    } else if (verdict === CYL_VERDICT_FAILED) {
-      counts.failed++;
-    } else {
-      counts.notRun++;
-    }
-  });
-  return counts;
+/** [EN] The summary strip, as Android: 'Passed 1   Failed 1   Not run 3' over the status of every card. [CN] 汇总条，与 Android 相同：按每张卡片的状态统计。 */
+export function cylSummaryLine(statuses: string[]): string {
+  const count = (status: string): number => statuses.filter((s: string): boolean => s === status).length;
+  return 'Passed ' + count(CYL_STATUS_PASSED) + '   Failed ' + count(CYL_STATUS_FAILED) + '   Not run ' +
+    count(CYL_STATUS_NOT_RUN);
 }
 
-/** [EN] The "Do" and "You should see" lines of a checklist. [CN] 检查清单的“Do”与“You should see”两行。 */
+/** [EN] The summary strip over the cards and their stored verdicts. [CN] 卡片及其已保存结论的汇总条。 */
+export function cylSummaryOf(cases: CYLCase[], verdicts: Map<string, string>): string {
+  return cylSummaryLine(cases.map((c: CYLCase): string => cylStatusOf(c, verdicts.get(c.id) ?? CYL_VERDICT_NONE)));
+}
+
+/** [EN] The section title above the first card of a group ('' for any other card): as Android, in the order scenarios, local server, DNS. [CN] 每组第一张卡片上方的分组标题（其他卡片为空）：与 Android 相同，顺序为场景、本地服务、DNS。 */
+export function cylSectionTitle(cases: CYLCase[], index: number): string {
+  const c = cases[index];
+  if (index > 0 && cases[index - 1].group === c.group) {
+    return '';
+  }
+  const size = cases.filter((other: CYLCase): boolean => other.group === c.group).length;
+  const title = c.group === 'scenario' ? 'Real pages' :
+    (c.group === 'localServer' ? 'Local server (the app\'s own web server, offline)' : 'DNS pollution cases');
+  return title + ' (' + size + ')';
+}
+
+/** [EN] 'Running 2 of 5: title' and 'Run all finished: 5 scenarios run'. [CN] Run all 的进度与结束文字。 */
+export function cylRunAllProgress(index: number, total: number, title: string): string {
+  return 'Running ' + (index + 1) + ' of ' + total + ': ' + title;
+}
+
+export function cylRunAllDone(total: number): string {
+  return 'Run all finished: ' + total + ' scenarios run';
+}
+
+/** [EN] The line while one card runs. [CN] 一张卡片运行时的文字。 */
+export function cylRunningText(title: string, compare: boolean): string {
+  return compare ? 'Running ' + title + ' with the switch ON, then OFF...' : 'Running ' + title + '...';
+}
+
+/** [EN] The line of a card checked by another kind of test. [CN] 由另一种测试覆盖的卡片的说明。 */
+export function cylCoveredText(automatedBy: string): string {
+  return 'Checked by the JVM test ' + automatedBy + ', not on the phone: nothing to run here.';
+}
+
+export const CYL_NOT_PORTED_TEXT: string = 'Not ported: there is nothing to run on this platform.';
+
+/** [EN] The "Do" and "You should see" lines of a checklist, one item per sentence. [CN] 检查清单的“Do”与“You should see”，每句一项。 */
 export class CYLChecklistLine {
   label: string;
-  text: string;
+  items: string[];
 
-  constructor(label: string, text: string) {
+  constructor(label: string, items: string[]) {
     this.label = label;
-    this.text = text;
+    this.items = items;
   }
 }
 
 export function cylChecklist(c: CYLCase): CYLChecklistLine[] {
   const lines: CYLChecklistLine[] = [];
-  const doText = c.situation.length > 0 ? c.situation : c.summary;
-  if (doText.length > 0) {
-    lines.push(new CYLChecklistLine('Do', doText));
+  if (c.situation.length > 0) {
+    lines.push(new CYLChecklistLine('Do', cylSentences(c.situation)));
   }
   if (c.expect.length > 0) {
-    lines.push(new CYLChecklistLine('You should see', c.expect));
+    lines.push(new CYLChecklistLine('You should see', cylSentences(c.expect)));
   }
   return lines;
 }
@@ -284,139 +419,147 @@ export function cylManualVerdict(saw: boolean): string {
   return saw ? CYL_VERDICT_PASSED : CYL_VERDICT_FAILED;
 }
 
-const CYL_PROBE_WORDS: Record<string, string> = {
-  title: 'Page title is "Sign in to GitHub"',
-  form: 'Sign-in form posts to /session',
-  fields: 'Login and password fields are there',
-  csrfToken: 'The form carries a CSRF token',
-  https: 'The page is on https',
-  hostKept: 'The page still sees the host name github.com',
-  httpOnlyHidden: 'HttpOnly cookies are hidden from the page',
-  appStoreHasSession: 'The app cookie store has the session cookie',
-  landedOnLogin: 'The redirect landed on the login page',
-  returnTo: 'The return address is kept in the redirect'
+const CYL_WORDS: Record<string, string> = {
+  csrf: 'CSRF', https: 'HTTPS', http: 'HTTP', url: 'URL', dns: 'DNS', xhr: 'XHR', sso: 'SSO', id: 'ID', ip: 'IP',
+  js: 'JS', sid: 'sid'
 };
 
-/** [EN] A plain-word label of a probe id; an unknown id becomes words (`csrfToken` -> `csrf token`). [CN] 检查项 id 的通俗说法；未知 id 拆成单词。 */
+/** [EN] Plain words of a probe id, as Android: `csrfToken` becomes 'CSRF token', `httpOnlyHidden` 'HTTP only hidden'. [CN] 检查项 id 的白话名称，与 Android 相同。 */
 export function cylProbeLabel(id: string): string {
-  const known = CYL_PROBE_WORDS[id];
-  if (known !== undefined) {
-    return known;
-  }
-  const words = id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
-  return words.length > 0 ? words.charAt(0).toUpperCase() + words.substring(1) : id;
+  const words = id.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(' ').filter((w: string): boolean => w.length > 0)
+    .map((w: string): string => CYL_WORDS[w.toLowerCase()] ?? (w.charAt(0).toLowerCase() + w.substring(1)));
+  const text = words.join(' ');
+  return text.length > 0 ? text.charAt(0).toUpperCase() + text.substring(1) : text;
 }
 
-/** [EN] The result of one check: the id, passed or not and the value found. [CN] 一项检查的结果：id、是否通过及所见的值。 */
-export class CYLProbeOutcome {
+/** [EN] One line of a result: a check, its plain-words label, whether it holds and the value found. [CN] 结果中的一行：检查项、白话名称、是否成立、找到的值。 */
+export class CYLRunRow {
   id: string;
-  passed: boolean;
-  found: string;
+  label: string;
+  ok: boolean;
+  value: string;
 
-  constructor(id: string, passed: boolean, found: string) {
+  constructor(id: string, label: string, ok: boolean, value: string) {
     this.id = id;
-    this.passed = passed;
-    this.found = found;
+    this.label = label;
+    this.ok = ok;
+    this.value = value;
   }
 }
 
-/** [EN] One line of the result list: the mark, the label and, for a failure, what was found. [CN] 结果列表中的一行：标记、说明，失败时加所见的值。 */
-export function cylOutcomeLine(outcome: CYLProbeOutcome): string {
-  const label = cylProbeLabel(outcome.id);
-  if (outcome.passed) {
-    return label;
+/** [EN] The value found, shortened for the screen (quotes removed, 60 characters at most). [CN] 找到的值，为显示而缩短（去掉引号，最多 60 个字符）。 */
+export function cylShorten(raw: string): string {
+  let text = raw;
+  if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
+    text = text.substring(1, text.length - 1);
   }
-  return outcome.found.length > 0 ? label + ' (found: ' + outcome.found + ')' : label;
+  text = text.split('\\"').join('"');
+  return text.length > 60 ? text.substring(0, 57) + '...' : text;
 }
 
-/** [EN] The mark in front of a line. [CN] 一行前面的标记。 */
-export function cylOutcomeMark(outcome: CYLProbeOutcome): string {
-  return outcome.passed ? '✓' : '✗';
+/** [EN] The row of one check. [CN] 一项检查的一行。 */
+export function cylProbeRow(id: string, passed: boolean, found: string): CYLRunRow {
+  return new CYLRunRow(id, cylProbeLabel(id), passed, cylShorten(found));
 }
 
-/** [EN] Passed when every check passed (and there was at least one). [CN] 全部检查通过（且至少有一项）才算通过。 */
-export function cylVerdictOf(outcomes: CYLProbeOutcome[]): string {
-  return outcomes.length > 0 && outcomes.every((o: CYLProbeOutcome): boolean => o.passed) ? CYL_VERDICT_PASSED : CYL_VERDICT_FAILED;
+/**
+ * [EN] The rows of a run: the first row is the load itself ('Page loads', or 'Page did not load: expected' with
+ *      `expectLoadFail`), then one row per check. A page that did not load fails every check; with `expectLoadFail`
+ *      there are no check rows and the case passes only when the page did NOT load.
+ * [CN] 一次运行的各行：第一行是加载本身（“Page loads”，有 `expectLoadFail` 时为“Page did not load: expected”），随后每项检查一行。
+ *      页面未加载则所有检查失败；有 `expectLoadFail` 时没有检查行，只有页面“没有加载”才算通过。
+ */
+export function cylRunRows(expectLoadFail: boolean, loaded: boolean, loadError: string, probes: CYLRunRow[]): CYLRunRow[] {
+  const why = loadError.length > 0 ? loadError : 'did not load';
+  const rows: CYLRunRow[] = [];
+  if (expectLoadFail) {
+    rows.push(new CYLRunRow('load', 'Page did not load: expected', !loaded, loaded ? 'it loaded' : why));
+    return rows;
+  }
+  rows.push(new CYLRunRow('load', 'Page loads', loaded, loaded ? 'loaded' : why));
+  probes.forEach((p: CYLRunRow): void => {
+    rows.push(loaded ? p : new CYLRunRow(p.id, p.label, false, 'page did not load'));
+  });
+  return rows;
 }
 
-/** [EN] The line under a single run: 'Passed 6/8: failed form, fields'. [CN] 单次运行下方的一行。 */
-export function cylRunSummary(outcomes: CYLProbeOutcome[]): string {
-  const passed = outcomes.filter((o: CYLProbeOutcome): boolean => o.passed).length;
-  const failed = outcomes.filter((o: CYLProbeOutcome): boolean => !o.passed).map((o: CYLProbeOutcome): string => o.id);
-  const head = (failed.length === 0 ? 'Passed ' : 'Failed ') + passed + '/' + outcomes.length;
-  return failed.length === 0 ? head : head + ' (failed: ' + failed.join(', ') + ')';
+export function cylScore(rows: CYLRunRow[]): string {
+  return rows.filter((r: CYLRunRow): boolean => r.ok).length + '/' + rows.length;
 }
 
-/** [EN] The two runs of Compare ON vs OFF side by side. [CN] Compare ON vs OFF 两次运行的并排结果。 */
+export function cylRowsPassed(rows: CYLRunRow[]): boolean {
+  return rows.every((r: CYLRunRow): boolean => r.ok);
+}
+
+/** [EN] The verdict stored for a card after a run: passed when every row passed. [CN] 运行后为卡片保存的结论：所有行通过则为通过。 */
+export function cylVerdictOf(rows: CYLRunRow[]): string {
+  return cylRowsPassed(rows) ? CYL_VERDICT_PASSED : CYL_VERDICT_FAILED;
+}
+
+/** [EN] Up to four labels in lower case, then '...'. [CN] 最多四个小写名称，其后加 “...”。 */
+function cylNames(rows: CYLRunRow[]): string {
+  return rows.slice(0, 4).map((r: CYLRunRow): string => r.label.toLowerCase()).join(', ') + (rows.length > 4 ? ', ...' : '');
+}
+
+/** [EN] The summary of a single run. [CN] 单次运行的总结。 */
+export function cylSingleSummary(rows: CYLRunRow[], expectLoadFail: boolean): string {
+  const passed = cylRowsPassed(rows);
+  if (expectLoadFail) {
+    return passed ? 'Page did not load: expected' : 'Page loaded, but this scenario expects it not to load';
+  }
+  return passed ? cylScore(rows) + ' checks passed' :
+    cylScore(rows) + ' checks passed, failed: ' + cylNames(rows.filter((r: CYLRunRow): boolean => !r.ok));
+}
+
+/** [EN] ON versus OFF: which checks changed, and whether the switch matters here. [CN] 开启与关闭的对比：哪些检查变了，这个开关在这里是否重要。 */
 export class CYLComparison {
-  onPassed: number = 0;
-  offPassed: number = 0;
-  total: number = 0;
   matters: boolean = false;
   changed: string[] = [];
   summary: string = '';
 }
 
 /**
- * [EN] Compares the run as declared (ON) with the run with the key switch off (OFF): 'ON 8/8, OFF 3/8: the switch
- *      matters (changed: form, fields)' or 'same result: this switch does not matter here'. A check is changed when it
- *      passes in one run and fails in the other.
- * [CN] 比较按声明运行（ON）与关闭关键开关后的运行（OFF）。一项检查在一次运行中通过、另一次失败即为“changed”。
+ * [EN] Compares the run as declared (ON) with the run with the key switch off (OFF): 'ON 4/4, OFF 2/4: the switch
+ *      matters (changed: form, fields)' or 'Same result (ON 4/4, OFF 4/4): this switch does not matter here'. A row is
+ *      changed when it passes in one run and fails (or is missing) in the other.
+ * [CN] 比较按声明运行（ON）与关闭关键开关后的运行（OFF）。一行在一次运行中通过、在另一次失败（或缺失）即为 changed。
  */
-export function cylCompare(on: CYLProbeOutcome[], off: CYLProbeOutcome[]): CYLComparison {
+export function cylCompare(on: CYLRunRow[], off: CYLRunRow[]): CYLComparison {
   const result = new CYLComparison();
-  result.total = on.length;
-  result.onPassed = on.filter((o: CYLProbeOutcome): boolean => o.passed).length;
-  result.offPassed = off.filter((o: CYLProbeOutcome): boolean => o.passed).length;
-  on.forEach((o: CYLProbeOutcome): void => {
-    const other = off.find((p: CYLProbeOutcome): boolean => p.id === o.id);
-    if (other === undefined || other.passed !== o.passed) {
-      result.changed.push(o.id);
-    }
+  const changed = on.filter((row: CYLRunRow): boolean => {
+    const other = off.find((p: CYLRunRow): boolean => p.id === row.id);
+    return other === undefined || other.ok !== row.ok;
   });
-  result.matters = result.changed.length > 0;
+  result.changed = changed.map((r: CYLRunRow): string => r.id);
+  result.matters = changed.length > 0;
   result.summary = result.matters
-    ? 'ON ' + result.onPassed + '/' + result.total + ', OFF ' + result.offPassed + '/' + result.total +
-      ': the switch matters (changed: ' + result.changed.join(', ') + ')'
-    : 'same result: this switch does not matter here';
+    ? 'ON ' + cylScore(on) + ', OFF ' + cylScore(off) + ': the switch matters (changed: ' + cylNames(changed) + ')'
+    : 'Same result (ON ' + cylScore(on) + ', OFF ' + cylScore(off) + '): this switch does not matter here';
   return result;
 }
 
-/** [EN] The switch that Compare flips: `hostMapping` for DNS cases, `ajaxHook` for the others. [CN] Compare 切换的开关：DNS 用例为 `hostMapping`，其余为 `ajaxHook`。 */
-export function cylKeySwitch(c: CYLCase): string {
-  return c.group === 'dns' ? 'hostMapping' : 'ajaxHook';
-}
-
-/** [EN] The state of the Compare button. [CN] Compare 按钮的状态。 */
-export class CYLCompareState {
-  enabled: boolean = false;
-  text: string = '';
-}
-
-/**
- * [EN] Compare runs only where the key switch is live. `unserved` has the reason of every switch this platform cannot
- *      serve; the button then says plainly that the platform cannot flip the switch, and why.
- * [CN] 只有关键开关可用时 Compare 才可运行。`unserved` 记录本平台无法提供的开关及原因；此时按钮明确说明本平台无法切换该开关及原因。
- */
+/** [EN] The plain sentence of the Compare button when the key switch cannot be flipped. [CN] 关键开关无法切换时 Compare 按钮的说明。 */
 export function cylCompareState(c: CYLCase, unserved: Map<string, string>): CYLCompareState {
   const state = new CYLCompareState();
-  const key = cylKeySwitch(c);
+  const key = cylCompareSwitch(c);
   const reason = unserved.get(key);
-  if (!cylIsAutomated(c)) {
-    state.text = c.available ? 'Compare needs a case with automatic checks' : c.reason;
-  } else if (reason !== undefined) {
+  if (key.length === 0 || !cylIsAutomated(c)) {
+    return state;
+  }
+  if (reason !== undefined) {
     state.text = key + ': ' + CYL_CANNOT_FLIP + ' (' + reason + '), so the ON half and the OFF half cannot both run';
   } else {
     state.enabled = true;
-    state.text = 'runs twice: as declared, then with ' + key + ' off';
   }
   return state;
 }
 
 /**
  * [EN] The operators of the data file: equals, contains, greaterThan, containsAll. `actual` is what the page returned as
- *      text (a string result may come with its quotes, which are removed).
+ *      text (a string result may come with its quotes, which are removed). `containsAll`: every expected entry is one of
+ *      the entries of the actual array, or of the actual text split at commas (as Android).
  * [CN] 数据文件的运算符：equals、contains、greaterThan、containsAll。`actual` 为页面返回的文本（字符串结果可能带引号，会去掉）。
+ *      `containsAll`：期望的每一项都在实际数组中，或在按逗号拆分的实际文本中（与 Android 相同）。
  */
 export function cylProbePasses(op: string, actual: string, expected: Object): boolean {
   const quoted = actual.length >= 2 && actual.startsWith('"') && actual.endsWith('"');
@@ -428,10 +571,38 @@ export function cylProbePasses(op: string, actual: string, expected: Object): bo
     return text.includes(String(expected));
   }
   if (op === 'greaterThan') {
-    return Number(text) > Number(expected);
+    return text.trim().length > 0 && Number(text) > Number(expected);
   }
   if (op === 'containsAll') {
-    return (expected as string[]).every((value: string): boolean => text.includes(value));
+    let have: string[] = text.split(',').map((part: string): string => part.trim());
+    if (text.startsWith('[')) {
+      try {
+        have = (JSON.parse(text) as Object[]).map((part: Object): string => String(part));
+      } catch (error) {
+        have = text.split(',').map((part: string): string => part.trim());
+      }
+    }
+    return (expected as string[]).every((value: string): boolean => have.includes(value));
   }
   return false;
+}
+
+/** [EN] The text of the Switches section: the switches this platform cannot serve, one per line with the reason. [CN] Switches 区块的文字：本平台无法提供的开关，每行一个并附原因。 */
+export function cylUnservedText(titles: Map<string, string>, unserved: Map<string, string>): string {
+  const lines: string[] = [];
+  unserved.forEach((reason: string, id: string): void => {
+    lines.push('- ' + (titles.get(id) ?? id) + ': ' + reason);
+  });
+  return 'Not available on HarmonyOS:\n' + lines.join('\n');
+}
+
+/** [EN] The line of the switches of a card this platform cannot serve. [CN] 卡片所用开关中本平台无法提供的一行。 */
+export function cylUnservedLine(use: CYLSwitchUse, titles: Map<string, string>): string {
+  return 'Not available on HarmonyOS: ' + use.unserved.map((id: string): string => titles.get(id) ?? id).join(', ');
+}
+
+/** [EN] The line naming the switch Compare turns off. [CN] 说明 Compare 关闭哪个开关的一行。 */
+export function cylCompareLine(c: CYLCase, titles: Map<string, string>): string {
+  const key = cylCompareSwitch(c);
+  return 'Compare turns off: ' + (titles.get(key) ?? key);
 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [EN] Cleartext http (targetSdk 28+ forbids it by default) only for the app's own local server (docs/Local-Server.md): 127.0.0.1 and
+          localhost are its two origins, api.cyl.test is the host name that only loads when the host mapping api.cyl.test=127.0.0.1 is on.
+          The library cannot set this for an app; an app that uses CYLLocalServer needs its own entries like these. This file also covers
+          scripts/origin-test-server.js, which the debug build allowed before (src/debug/ held the same two hosts).
+     [CN] 仅对 App 自己的本地服务放开明文 http（targetSdk 28+ 默认禁止）（docs/Local-Server.md）：127.0.0.1 与 localhost 是它的两个来源，
+          api.cyl.test 是只有开启主机映射 api.cyl.test=127.0.0.1 才能加载的域名。库无法替 App 设置；使用 CYLLocalServer 的 App 需要自己加上类似条目。
+          本文件同时覆盖 scripts/origin-test-server.js（此前由 src/debug/ 中相同的两个主机放行）。 -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">api.cyl.test</domain>
+    </domain-config>
+</network-security-config>

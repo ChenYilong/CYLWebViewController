@@ -5,7 +5,7 @@ import { i18n } from '@kit.LocalizationKit';
 import { CYLIndexPath } from 'cyl-collection-view-classify-menu';
 import { CYL_EXAMPLE_RAWFILE, CYLExampleSection, CYLExampleSections, CYLExampleTag } from './CYLExampleShared';
 import {
-  CYLCase, CYLCaseProbe, CYLProbeOutcome, cylParseCases, cylProbePasses
+  CYLCase, CYLCaseProbe, CYLRunRow, cylParseCases, cylProbePasses, cylProbeRow, cylRunUrl
 } from './CYLExampleScenarioLogic';
 
 /** [EN] The key of this platform in the `api` and `notReady` maps of the data file. [CN] 本平台在数据文件 `api`、`notReady` 中的键。 */
@@ -93,9 +93,10 @@ export function cylExampleTestData(context: common.Context): CYLExampleTestData 
   return data;
 }
 
-/** [EN] The address a scenario loads. [CN] 场景要加载的地址。 */
-export function cylExampleScenarioAddress(scenario: CYLCase): string {
-  return scenario.url.includes('://') ? scenario.url : CYL_EXAMPLE_RAWFILE + scenario.url;
+/** [EN] The address a scenario loads (`<real IP>` replaced by the field's text). [CN] 场景要加载的地址（`<real IP>` 换成输入框中的文字）。 */
+export function cylExampleScenarioAddress(scenario: CYLCase, fieldText: string = ''): string {
+  const url = cylRunUrl(scenario, fieldText);
+  return url.includes('://') ? url : CYL_EXAMPLE_RAWFILE + url;
 }
 
 /**
@@ -106,8 +107,8 @@ export function cylExampleScenarioAddress(scenario: CYLCase): string {
  *      Cookie 存储读取其主机的 Cookie 名称（`WebCookieManager.fetchCookieSync`；鸿蒙只有一个存储，App 与页面共用）。
  */
 export async function cylExampleRunProbes(controller: webview.WebviewController, probes: CYLCaseProbe[]):
-  Promise<CYLProbeOutcome[]> {
-  const results: CYLProbeOutcome[] = [];
+  Promise<CYLRunRow[]> {
+  const results: CYLRunRow[] = [];
   for (const probe of probes) {
     try {
       let actual = '';
@@ -117,9 +118,9 @@ export async function cylExampleRunProbes(controller: webview.WebviewController,
         const cookie = webview.WebCookieManager.fetchCookieSync('https://' + probe.host);
         actual = cookie.split(';').map((pair: string): string => pair.split('=')[0].trim()).join(',');
       }
-      results.push(new CYLProbeOutcome(probe.id, cylProbePasses(probe.op, actual, probe.expected), actual));
+      results.push(cylProbeRow(probe.id, cylProbePasses(probe.op, actual, probe.expected), actual));
     } catch (error) {
-      results.push(new CYLProbeOutcome(probe.id, false, (error as Error).message));
+      results.push(cylProbeRow(probe.id, false, (error as Error).message));
     }
   }
   return results;
