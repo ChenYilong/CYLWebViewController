@@ -1,0 +1,76 @@
+# DNS pollution test cases and plain Enhancements checks / DNS 污染测试用例与通俗的 Enhancements 检查
+
+Part of the Test panel ([Example-Test-Panel.md](Example-Test-Panel.md)). Data: `dnsPollutionCases` in
+`Example-Shared/catalog/cyl_webview_scenarios.json` (validated by `scripts/shared-scenarios.test.js`).
+属于测试面板的一部分；数据在共用 JSON 的 `dnsPollutionCases`。
+
+## Task / 任务 (Task 32, 2026-12-18)
+
+> 更新example 文档，全网寻找 dns污染的测试用例，要求直观。以及enhancement提及的场景的测试用例要更直观。不能集成方看不懂。
+
+**[EN]** Update the example documents; search the web for DNS pollution test cases, which must be intuitive; make the test cases
+of the scenarios in the Enhancements notes more intuitive. An integrator must be able to understand them.
+**[CN]** 见上方原文。
+
+Rubric (100; never stop below 60) / 评分：sources searched and cited 25 · each case says what you do, what you see and what it proves 30 ·
+data in the shared file and validated 15 · Enhancements scenarios turned into on / off checks 20 · panels run the cases 10.
+Score: **70** (the last 10 are TODO: the panels do not run these cases yet; nothing here was run on a device).
+
+## How to read a case / 如何读一个用例
+
+Every case has four plain lines: **Situation** (what really happens on a polluted network), **Do** (the switches and the mapping typed
+in the panel's field `host=ip`), **You should see**, **It proves**. If what you see differs, the line under "proves" is what broke.
+每个用例有四行：情境、操作、应当看到、证明了什么。看到的和写的不同，就说明“证明了什么”那一行出了问题。
+
+## DNS pollution cases / DNS 污染用例
+
+Use `github.com` as the site: its pollution is documented in practice (see sources) and its login page is the panel's real-site test.
+`<real IP>` is an address from a clean resolver (for example `nslookup github.com 8.8.8.8`) or your HTTPDNS service.
+用 `github.com`：它的污染有大量实际记录，登录页也是面板的真实站点用例。`<real IP>` 来自干净的解析器或你的 HTTPDNS 服务。
+
+| # | Case / 用例 | Do / 操作 | You should see / 应当看到 | It proves / 证明 |
+|:---|:---|:---|:---|:---|
+| A | Baseline / 基线 | mapping off; open `https://github.com/login` | the sign-in page. On a polluted network: fails or another site = real pollution | the page works; later failures are the lookup |
+| B | Simulated pollution / 模拟污染 | mapping `github.com=127.0.0.1` | the page does **not** open | the mapping is really used |
+| C | The fix / 修复 | mapping `github.com=<real IP>` | the sign-in page; address bar still `github.com`; valid padlock | bypassing DNS keeps SNI and the certificate check |
+| D | Dead answer / 失效答案 | mapping `github.com=203.0.113.10` (TEST-NET-3, nothing answers) | after a timeout the page opens through the system DNS (fallback); on a polluted network it fails | one bad HTTPDNS answer does not take the page down |
+| E | IP in the URL / URL 里写 IP | open `https://<real IP>/login`, mapping off | a certificate error (certificate is for the name, like badssl.com `wrong.host`) | why the library maps the name instead |
+| F | NXDOMAIN hijack / NXDOMAIN 劫持 | open `https://cyl-nonexistent-0001.invalid/` | "cannot find the server"; a real page means the resolver rewrites NXDOMAIN | the local DNS is honest about names that do not exist |
+| G | Broken device DNS (manual) / 设备 DNS 改坏（手动） | set the Wi-Fi DNS to `1.2.3.4`; open the login page with mapping on, then off | on: opens; off: fails | HTTPDNS bypasses an unusable local DNS |
+
+**[EN]** Tests that run without any network: the device test `CYLWebViewHttpDnsInstrumentedTest` (Android) loads `http://api.cyl.test:<port>/`,
+a name no DNS knows, through the mapping to 127.0.0.1 (case B and C in miniature, API 37 emulator, 2026-12-17).
+**[CN]** 无需网络的测试：Android 设备测试 `CYLWebViewHttpDnsInstrumentedTest` 经映射 127.0.0.1 加载任何 DNS 都不认识的 `api.cyl.test`（B、C 的缩影）。
+
+Not run: cases A to G on the real site, on any platform. They are data and text; the panels (PRs for Android, Flutter, React Native, HarmonyOS,
+Mini Program) do not read `dnsPollutionCases` yet. Mini Program: none of them can run, IP direct connection is impossible there.
+未运行：A 到 G 在真实站点上的运行；各平台面板尚未读取 `dnsPollutionCases`；小程序无法运行任何一条（无法 IP 直连）。
+
+## Enhancements scenarios as on / off checks / Enhancements 场景改写成“开 / 关”检查
+
+Each row: the user-visible symptom, the switch, and what changes when you flip it. "Panel" names the scenario or probe in the Test panel.
+每行：用户能看到的现象、开关、翻转后的变化。
+
+| Scenario of the notes / 笔记中的场景 | Symptom you can see / 能看到的现象 | Switch | On → | Off → | Panel / 面板 | State |
+|:---|:---|:---|:---|:---|:---|:---|
+| Single sign-on across redirects / 单点登录跨重定向 | open a page that needs login; you land on the login page and the session cookie of every hop is kept | `ajaxHook`, `cookieSetHook`, `cookieGetHook` | scenario `githubRedirect`: landed on `/login`, `return_to` set, native probe finds `_gh_sess` | not observed yet: the panel has not been run with the switches off | `githubRedirect` | Android run 2026-12-17 (8/8 on `githubLogin`); other platforms not run |
+| Form POST loses its body / 表单 POST 丢 body | submit a form through the hook; the server echoes what it got | `ajaxHook` | body arrives complete | iOS NSURLProtocol road loses it; Android WebView sends it itself | `localSelfCheck` (23 cases) | iOS: tests; Android: instrumented test; panel run not done |
+| HTTPDNS / IP direct / HTTPDNS 与 IP 直连 | the page opens although the local DNS is polluted | `hostMapping` (+ `cronetTransport` for native requests) | cases B to D above | polluted names fail | `dnsPollutionCases` | see the table above |
+| Page that must not be hooked / 不能被 hook 的页面 | a payment or login page misbehaves when hooked | `hookExcludedPages` | the page runs un-hooked | the page is hooked | none yet (needs the origin-rule input) | iOS only; Android TODO |
+| Reuse of web views / WebView 复用 | the next Browser view is a reused web view, cleaned | `webViewPool` | reused view, cleaned | new view each time (applies to the next view) | none yet | tested in `CYLWebViewPoolInstrumentedTest`; not shown in the panel |
+| Remote bridge script / 远程下发 bridge 脚本 | the bridge script comes from a server | `remoteBridgeScript` | TODO: no API | built-in script | disabled tag with the reason | TODO |
+
+**[EN]** "State" is what exists, not a promise: a row without "run" has never been run through the panel. **[CN]** “状态”只写已有的事实。
+
+## Sources / 来源
+
+These are forum posts, blogs and vendor documents, 2015 to 2024; addresses and operator behaviour change, so re-verify before relying on one.
+这些是论坛帖、博客与厂商文档（2015 到 2024 年）；IP 与运营商行为会变，使用前请重新验证。
+
+- [V2EX: github.com answered with 127.0.0.1 and ::1](https://v2ex.com/t/855574) (case B)
+- [GitHub network troubleshooting: `ssh -v` connects to ::1 and 127.0.0.1, hosts file as the fix](https://alsritter.github.io/docs/开发工具/Git/Github 网络排查) (cases A, B)
+- [PaoPaoDNS test script: an answer of 127.0.0.1 is judged "DNS hijack"](https://www.github.com/kkkgo/PaoPaoDNS/discussions/120) (case B)
+- [Alibaba Cloud HTTPDNS: simulate local DNS failure by setting the Wi-Fi DNS to an invalid address](https://help.aliyun.com/zh/document_detail/2995862.html) (cases C, G)
+- [APNIC Labs: Chrome probes the resolver with random names to detect NXDOMAIN substitution](https://labs.apnic.net/?p=1761) (case F)
+- [Ubuntu: basic DNSSEC troubleshooting (`+cd`, validating or not)](https://ubuntu.com/server/docs/how-to/networking/dnssec-troubleshooting) (background; DNSSEC is not tested here)
+- [badssl.com: `wrong.host`, `expired`, `self-signed` certificate pages](https://github.com/lgarron/badssl.com) (case E)

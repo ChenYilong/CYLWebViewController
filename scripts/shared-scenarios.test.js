@@ -137,3 +137,24 @@ test('local server scenarios: the pages and endpoints they open exist', () => {
     if (file.startsWith('/web/')) assert.ok(fs.existsSync(path.join(root, 'Example-Shared', file.slice(1))), `${s.id}: ${file} is not in Example-Shared`)
   }
 })
+
+test('DNS pollution cases are plain: bilingual title, what you should see, what it proves', () => {
+  const ids = new Set(config.toggles.map((t) => t.id))
+  const seen = new Set()
+  assert.ok(config.dnsPollutionCases.length >= 7)
+  for (const c of config.dnsPollutionCases) {
+    assert.ok(!seen.has(c.id), `${c.id} repeats`)
+    seen.add(c.id)
+    for (const key of ['title', 'situation', 'expect', 'proves']) {
+      assert.ok(c[key] && c[key].en && c[key].cn, `${c.id}: ${key} needs en and cn`)
+    }
+    assert.ok(c.url, `${c.id}: no url`)
+    for (const id of Object.keys(c.switches)) assert.ok(ids.has(id), `${c.id}: unknown switch ${id}`)
+    for (const [host, ip] of Object.entries(c.mapping || {})) {
+      assert.ok(host.length > 0, `${c.id}: empty host`)
+      assert.ok(ip === '<real IP>' || /^\d{1,3}(\.\d{1,3}){3}$/.test(ip), `${c.id}: ${ip} is not an IPv4 literal or the <real IP> placeholder`)
+      assert.ok(c.switches.hostMapping === true, `${c.id}: a mapping needs the hostMapping switch on`)
+    }
+    for (const u of c.sources) assert.ok(/^https:\/\//.test(u), `${c.id}: source ${u}`)
+  }
+})
