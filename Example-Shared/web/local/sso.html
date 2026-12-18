@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SSO redirect chain</title>
 <style>
-  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1b1f23; --dim:#5f6b73; --card:#f4f6f8; --line:#d0d5da; --ok:#1a7f37; --bad:#cf222e; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#121417; --fg:#e8eaed; --dim:#b0b7bd; --card:#1e2226; --line:#3a4046; --ok:#56d364; --bad:#ff7b72; } }
+  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1b1f23; --dim:#5f6b73; --card:#f4f6f8; --line:#d0d5da; --ok:#1a7f37; --bad:#cf222e; --link:#0969da; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121417; --fg:#e8eaed; --dim:#b0b7bd; --card:#1e2226; --line:#3a4046; --ok:#56d364; --bad:#ff7b72; --link:#58a6ff; } }
   body { font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 16px; background: var(--bg); color: var(--fg); }
-  a { color: #58a6ff; }
+  a { color: var(--link); }
   pre { white-space: pre-wrap; word-break: break-all; background: var(--card); border: 1px solid var(--line); padding: 8px; border-radius: 8px; margin: 4px 0; }
   .hop { margin: 8px 0; } .hop b.title { font-size: 13px; color: var(--dim); }
   .ok { color: var(--ok); } .fail { color: var(--bad); }

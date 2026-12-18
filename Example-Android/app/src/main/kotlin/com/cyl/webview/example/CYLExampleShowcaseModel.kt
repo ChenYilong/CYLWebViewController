@@ -65,13 +65,16 @@ object CYLShowcase {
         },
     ).pick(language)
 
-    /** [EN] The label of the banner button that flips [switchTitle], given whether it is on now. [CN] 横幅上切换 [switchTitle] 的按钮文字（参数为它当前是否开启）。 */
-    fun flipLabel(switchTitle: String, on: Boolean, language: String): String =
-        if (language == "zh") (if (on) "关闭「$switchTitle」并刷新" else "开启「$switchTitle」并刷新") else (if (on) "Turn $switchTitle OFF and reload" else "Turn $switchTitle ON and reload")
+    /** [EN] The label of the banner button that flips the switch, given whether it is on now (the state line names the switch). [CN] 横幅上切换开关的按钮文字（参数为开关当前是否开启；开关名在状态行里）。 */
+    fun flipLabel(on: Boolean, language: String): String =
+        if (language == "zh") (if (on) "关闭并刷新" else "开启并刷新") else (if (on) "Turn OFF and reload" else "Turn ON and reload")
 
     /** [EN] The state line of the banner, e.g. `Ajax hook: ON`. [CN] 横幅上的状态行，如 `Ajax hook：开启`。 */
     fun stateLine(switchTitle: String, on: Boolean, language: String): String =
         if (language == "zh") "$switchTitle：${if (on) "开启" else "关闭"}" else "$switchTitle: ${if (on) "ON" else "OFF"}"
+
+    /** [EN] The address a half of a side by side demo loads: the page in its compact form that runs by itself (`compact=1&auto=1`). [CN] 并排示例中每一半加载的地址：页面的紧凑形式，并自动运行（`compact=1&auto=1`）。 */
+    fun halfUrl(url: String): String = url + (if ('?' in url) "&" else "?") + "compact=1&auto=1"
 
     /** [EN] The titles above the two halves of a side by side demo. [CN] 并排示例两半屏上方的标题。 */
     fun halfTitles(switchTitle: String): Pair<String, String> = "$switchTitle ON" to "$switchTitle OFF"

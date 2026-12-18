@@ -1185,8 +1185,8 @@
           "api.cyl.test": "127.0.0.1"
         },
         "caption": {
-          "en": "Three names, one phone. With the mapping ON, api.cyl.test shows 'reached' and the server saw that name. Tap 'Turn mapping OFF', then Check again: it has no address any more.",
-          "cn": "三个名字，同一台手机。映射开启时 api.cyl.test 显示“到达”，服务端看到的就是这个名字。点“关闭映射”再检查一次：它不再有地址。"
+          "en": "Three names, one phone. With the mapping ON, api.cyl.test shows 'reached' and the server saw that name. Tap the button below to turn the mapping OFF and reload: now it has no address.",
+          "cn": "三个名字，同一台手机。映射开启时 api.cyl.test 显示“到达”，服务端看到的就是这个名字。点下面的按钮关闭映射并刷新：它就没有地址了。"
         },
         "compare": "sequential",
         "compareSwitch": "hostMapping",
@@ -1213,8 +1213,8 @@
           "ajaxHook": true
         },
         "caption": {
-          "en": "The top half has the Ajax hook ON, the bottom half OFF. Tap 'Send all' in each: five rows of 'sent' and 'got' that should be the same. On Android both halves agree; the hook is what keeps bodies on iOS.",
-          "cn": "上半屏 Ajax 钩子开启，下半屏关闭。分别点“全部发送”：五行“发出”与“收到”应当一致。在 Android 上两半结果相同；钩子的作用是在 iOS 上保住请求体。"
+          "en": "The top half has the Ajax hook ON, the bottom half OFF. Each sends five requests by itself: a row shows what was sent and what the server got, and the rows should agree in both halves. On Android both halves agree; the hook is what keeps bodies on iOS.",
+          "cn": "上半屏 Ajax 钩子开启，下半屏关闭。两半各自发送五个请求：每行显示发出的内容和服务端收到的内容，两半的各行应当一致。在 Android 上两半结果相同；钩子的作用是在 iOS 上保住请求体。"
         },
         "compare": "sideBySide",
         "compareSwitch": "ajaxHook",
@@ -1317,8 +1317,8 @@
         "url": "http://127.0.0.1:{port}/web/showcase/network.html?token={token}",
         "switches": {},
         "caption": {
-          "en": "Tap 4 s and watch the bar. Then open /slow as a page and watch the address bar's loading bar and stop button.",
-          "cn": "点 4 s 看进度条。再把 /slow 作为页面打开，观察地址栏的加载条与停止按钮。"
+          "en": "Tap 4 s and watch the bar. Then open /slow as a page (loading bar and stop button in the address bar) and /status/503 as a page (the component's error page).",
+          "cn": "点 4 s 看进度条。再把 /slow 作为页面打开（地址栏的加载条与停止按钮），并把 /status/503 作为页面打开（组件自带的错误页）。"
         },
         "compare": "none",
         "platforms": [
@@ -1384,48 +1384,22 @@
         ]
       },
       {
-        "id": "badCertificate",
-        "site": "real",
-        "title": {
-          "en": "A certificate that is not valid",
-          "cn": "无效的证书"
-        },
-        "promise": {
-          "en": "See what happens when an HTTPS page has an expired certificate.",
-          "cn": "看看 HTTPS 页面证书过期时会发生什么。"
-        },
-        "url": "https://expired.badssl.com/",
-        "switches": {},
-        "caption": {
-          "en": "The page must NOT open: the platform refuses an expired certificate and the component adds no bypass. This is platform behaviour, shown so you know it is safe by default.",
-          "cn": "页面不应打开：平台拒绝过期证书，组件没有加任何绕过。这是平台行为，展示它是为了说明默认是安全的。"
-        },
-        "compare": "none",
-        "platforms": [
-          "ios",
-          "android",
-          "flutter",
-          "reactNative",
-          "harmonyOS"
-        ]
-      },
-      {
         "id": "cleartext",
         "site": "real",
         "cleartext": true,
         "title": {
-          "en": "A plain http page",
-          "cn": "明文 http 页面"
+          "en": "A page that cannot load",
+          "cn": "无法加载的页面"
         },
         "promise": {
-          "en": "See that plain http is blocked in an app that did not allow it.",
-          "cn": "看看没有放行明文 http 的 App 会如何阻止它。"
+          "en": "See the component's own error page: the reason, the address and a Retry button.",
+          "cn": "看看组件自带的错误页：原因、地址和“重试”按钮。"
         },
         "url": "http://neverssl.com/",
         "switches": {},
         "caption": {
-          "en": "The page must NOT open on Android: the example's network security config allows plain http only for its own local server. This is the app's choice (res/xml/network_security_config.xml), not the component's.",
-          "cn": "在 Android 上页面不应打开：示例的网络安全配置只对自己的本地服务放行明文 http。这是 App 的选择（res/xml/network_security_config.xml），不是组件的。"
+          "en": "A plain http page is blocked here (the example's network security config allows http only for its own local server), so the component shows its 'This page couldn't be loaded' page with the reason and Retry. That policy is the app's choice, the error page is the component's.",
+          "cn": "这里明文 http 页面被阻止（示例的网络安全配置只对自己的本地服务放行 http），所以组件显示“页面无法加载”页，带原因与“重试”。该策略是 App 的选择，错误页是组件的。"
         },
         "compare": "none",
         "platforms": [

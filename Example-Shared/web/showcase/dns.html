@@ -17,8 +17,8 @@
   button { font: inherit; padding: 9px 13px; margin: 4px 6px 4px 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
   button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 600; }
   a { color: var(--accent); }
-  code, .mono { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
-  pre { margin: 4px 0; white-space: pre-wrap; word-break: break-all; }
+  code, .mono { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  pre { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; }
   .big { font-size: 17px; font-weight: 700; }
   .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -35,7 +35,7 @@
 <div class="card">
   <h2>What the server saw / 服务端看到的</h2>
   <p class="dim">[EN] The server answers with the host name of the request, so you see the name survived while the connection went to 127.0.0.1.<br>[CN] 服务端返回请求中的主机名：连接去了 127.0.0.1，名字却原样保留。</p>
-  <iframe id="seen" title="seen" style="width:100%;height:56px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"></iframe>
+  <iframe id="seen" title="seen" style="width:100%;height:56px;border:1px solid var(--line);border-radius:8px;background:#ffffff;color-scheme:light"></iframe>
 </div>
 <button class="primary" onclick="check()">Check again / 再检查一次</button>
 <p class="dim">[EN] Switch the host mapping on or off with the button of the banner above this page, then check again.<br>[CN] 用页面上方横幅里的按钮开关主机映射，然后再检查一次。</p>
@@ -71,8 +71,7 @@
         ? '<span class="ok">Mapping ON / 映射已开启</span><br><span class="dim">api.cyl.test was sent to 127.0.0.1 without asking any DNS.<br>api.cyl.test 被直接指向 127.0.0.1，没有询问任何 DNS。</span>'
         : '<span class="bad">Mapping OFF / 映射未开启</span><br><span class="dim">api.cyl.test has no address: the system DNS does not know it.<br>api.cyl.test 没有地址：系统 DNS 不认识它。</span>'
       var frame = document.getElementById('seen')
-      frame.srcdoc = ''
-      if (mapped) frame.src = withToken('http://api.cyl.test:' + port + '/dns')
+      if (mapped) { frame.removeAttribute('srcdoc'); frame.src = withToken('http://api.cyl.test:' + port + '/dns') }
       else frame.srcdoc = '<body style="font:13px sans-serif;color:#888;margin:8px">(not loaded: the name has no address / 未加载：该名字没有地址)</body>'
       window.cylShowcase = { done: true, mapped: mapped, reached: r }
     })

@@ -71,6 +71,11 @@ private class CYLShowcaseLook(val context: Context) {
     fun button(label: String, primary: Boolean, action: () -> Unit) = Button(context).apply {
         text = label; isAllCaps = false; if (primary) typeface = Typeface.DEFAULT_BOLD; setOnClickListener { action() }
     }
+
+    /** [EN] A smaller button for the banner: it must not take the page's room. [CN] 横幅用的小按钮：不能占用页面的空间。 */
+    fun smallButton(label: String, primary: Boolean, action: () -> Unit) = button(label, primary, action).apply {
+        textSize = 13f; minHeight = 0; minimumHeight = 0; setPadding(dp(12), dp(4), dp(12), dp(4))
+    }
 }
 
 /**
@@ -83,7 +88,7 @@ private class CYLShowcaseLook(val context: Context) {
 internal class CYLExampleShowcaseBanner(context: Context, title: String, caption: String, state: String?, flip: Pair<String, () -> Unit>?, onHide: () -> Unit) : LinearLayout(context) {
     private val look = CYLShowcaseLook(context)
     private val stateView = look.text(state.orEmpty(), 13f, bold = true)
-    private val flipButton = flip?.let { (label, action) -> look.button(label, true, action) }
+    private val flipButton = flip?.let { (label, action) -> look.smallButton(label, true, action) }
 
     init {
         orientation = VERTICAL
@@ -91,11 +96,16 @@ internal class CYLExampleShowcaseBanner(context: Context, title: String, caption
         setPadding(look.dp(12), look.dp(8), look.dp(12), look.dp(8))
         val header = LinearLayout(context)
         header.addView(look.text(title, 13f, look.dim, bold = true), LayoutParams(0, WRAP_CONTENT, 1f))
-        header.addView(look.button(if (java.util.Locale.getDefault().language == "zh") "隐藏" else "Hide", false, onHide).apply { minHeight = 0; minimumHeight = 0 })
+        header.addView(look.smallButton(if (java.util.Locale.getDefault().language == "zh") "隐藏" else "Hide", false, onHide))
         addView(header)
-        addView(look.text(caption, 14f))
-        if (state != null) addView(stateView.apply { setPadding(0, look.dp(4), 0, 0) })
-        flipButton?.let { addView(it) }
+        addView(look.text(caption, 13f))
+        if (state != null || flipButton != null) {
+            // [EN] The state and the button share a row when they fit. [CN] 状态与按钮能放下时同在一行。
+            val row = LinearLayout(context).apply { gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, look.dp(4), 0, 0) }
+            if (state != null) row.addView(stateView, LayoutParams(0, WRAP_CONTENT, 1f))
+            flipButton?.let { row.addView(it) }
+            addView(row)
+        }
         layoutParams = LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(look.dp(8), look.dp(4), look.dp(8), look.dp(4)) }
     }
 
@@ -150,7 +160,7 @@ internal class CYLExampleShowcase(private val context: Context, private val pane
             val switch = demo.compareSwitch ?: return "a side by side demo needs a compareSwitch"
             panel.hide()
             context.startActivity(Intent(context, CYLExampleCompareActivity::class.java).addFlags(if (context is Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra("url", url).putExtra("title", demo.title.pick(language)).putExtra("caption", caption).putExtra("switchTitle", panel.toggleTitle(switch)))
+                .putExtra("url", CYLShowcase.halfUrl(url)).putExtra("title", demo.title.pick(language)).putExtra("caption", caption).putExtra("switchTitle", panel.toggleTitle(switch)))
             return null
         }
         val web = container()?.webView ?: return "the Browser tab has no web view"
@@ -170,10 +180,10 @@ internal class CYLExampleShowcase(private val context: Context, private val pane
         lateinit var created: CYLExampleShowcaseBanner
         created = CYLExampleShowcaseBanner(context, if (language == "zh") "看什么" else "What to look at", caption, switch?.let { state(panel.isOn(it)) },
             switch?.let { id ->
-                CYLShowcase.flipLabel(title, panel.isOn(id), language) to {
+                CYLShowcase.flipLabel(panel.isOn(id), language) to {
                     // [EN] The switch is process wide (or this web view's): flip it, then reload so the page is loaded with the new state. [CN] 开关作用于整个进程（或这个 WebView）：切换后刷新，让页面以新状态加载。
-                    panel.applyOne(id, !panel.isOn(id))?.let { problem -> created.update(problem, CYLShowcase.flipLabel(title, panel.isOn(id), language)) } ?: run {
-                        created.update(state(panel.isOn(id)), CYLShowcase.flipLabel(title, panel.isOn(id), language))
+                    panel.applyOne(id, !panel.isOn(id))?.let { problem -> created.update(problem, CYLShowcase.flipLabel(panel.isOn(id), language)) } ?: run {
+                        created.update(state(panel.isOn(id)), CYLShowcase.flipLabel(panel.isOn(id), language))
                         container()?.webView?.reload()
                     }
                 }
@@ -201,6 +211,7 @@ class CYLExampleCompareActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val look = CYLShowcaseLook(this)
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !look.night
         val url = intent.getStringExtra("url").orEmpty()
         val switchTitle = intent.getStringExtra("switchTitle").orEmpty()
         val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE

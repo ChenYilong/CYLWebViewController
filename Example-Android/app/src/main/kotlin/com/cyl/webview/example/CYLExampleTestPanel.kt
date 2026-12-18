@@ -86,6 +86,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         syncSwitches()
         refresh()
         view.visibility = View.VISIBLE
+        scroller.scrollTo(0, 0)
     }
 
     fun hide() {
@@ -603,6 +604,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     }
 
     private lateinit var switchBlock: View
+    private lateinit var scroller: ScrollView
 
     private fun build(): View {
         val background = TypedValue().also { context.theme.resolveAttribute(android.R.attr.colorBackground, it, true) }.data
@@ -664,7 +666,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
             setBackgroundColor(background)
             isClickable = true
             addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(ScrollView(context).apply { addView(body) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            scroller = ScrollView(context).apply { addView(body) }
+            addView(scroller, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
     }
 

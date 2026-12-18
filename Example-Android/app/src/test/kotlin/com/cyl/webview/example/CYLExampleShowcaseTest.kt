@@ -42,6 +42,12 @@ class CYLExampleShowcaseTest {
     }
 
     @Test
+    fun aHalfLoadsTheCompactPageThatRunsByItself() {
+        assertEquals("http://127.0.0.1:1/web/showcase/ajax.html?token=t&compact=1&auto=1", CYLShowcase.halfUrl("http://127.0.0.1:1/web/showcase/ajax.html?token=t"))
+        assertEquals("http://x/a.html?compact=1&auto=1", CYLShowcase.halfUrl("http://x/a.html"))
+    }
+
+    @Test
     fun theMappingBecomesTheTextOfTheField() {
         assertEquals("api.cyl.test=127.0.0.1", CYLShowcase.mappingText(demos.getValue("dns")))
         assertEquals(mapOf("api.cyl.test" to "127.0.0.1"), CYLExampleScenarios.hostMappings(CYLShowcase.mappingText(demos.getValue("dns"))))
@@ -60,9 +66,9 @@ class CYLExampleShowcaseTest {
 
     @Test
     fun theBannerWordsFollowTheState() {
-        assertEquals("Turn HTTPDNS host mapping OFF and reload", CYLShowcase.flipLabel("HTTPDNS host mapping", true, "en"))
-        assertEquals("Turn HTTPDNS host mapping ON and reload", CYLShowcase.flipLabel("HTTPDNS host mapping", false, "fr"))
-        assertEquals("关闭「Ajax hook」并刷新", CYLShowcase.flipLabel("Ajax hook", true, "zh"))
+        assertEquals("Turn OFF and reload", CYLShowcase.flipLabel(true, "en"))
+        assertEquals("Turn ON and reload", CYLShowcase.flipLabel(false, "fr"))
+        assertEquals("关闭并刷新", CYLShowcase.flipLabel(true, "zh"))
         assertEquals("Ajax hook: ON", CYLShowcase.stateLine("Ajax hook", true, "en"))
         assertEquals("Ajax hook：关闭", CYLShowcase.stateLine("Ajax hook", false, "zh"))
         assertEquals("Ajax hook ON" to "Ajax hook OFF", CYLShowcase.halfTitles("Ajax hook"))
