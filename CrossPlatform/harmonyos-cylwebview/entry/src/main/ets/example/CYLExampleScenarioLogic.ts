@@ -24,6 +24,9 @@ export const CYL_VERDICT_FAILED: string = 'failed';
 /** [EN] The timeout of one scenario in "Run all automated". [CN] “Run all automated”中每个场景的超时。 */
 export const CYL_SCENARIO_TIMEOUT_MS: number = 30000;
 
+/** [EN] The value of the load row of a run that timed out: neither loaded nor refused, never a pass (Android: `timedOut`). [CN] 超时运行的“加载”行的值：既没有加载也没有被拒绝，绝不算通过（Android：`timedOut`）。 */
+export const CYL_TIMED_OUT_VALUE: string = 'timed out: neither loaded nor refused';
+
 /** [EN] How long the checks wait after the page ended, for the page's own scripts (fetch, XHR) to answer; Android waits 1 s too. [CN] 页面结束后检查项等待的时间，让页面自己的脚本（fetch、XHR）返回；Android 同样等待 1 秒。 */
 export const CYL_PROBE_SETTLE_MS: number = 1000;
 
@@ -482,10 +485,21 @@ export function cylProbeRow(id: string, passed: boolean, found: string): CYLRunR
  *      there are no check rows and the case passes only when the page did NOT load.
  * [CN] 一次运行的各行：第一行是加载本身（“Page loads”，有 `expectLoadFail` 时为“Page did not load: expected”），随后每项检查一行。
  *      页面未加载则所有检查失败；有 `expectLoadFail` 时没有检查行，只有页面“没有加载”才算通过。
+ *      `timedOut`: neither loaded nor refused in 30 s, its own result and never a pass, not even with `expectLoadFail` ("timed out" is not "refused").
+ *      `timedOut`：30 秒内既没有加载也没有被拒绝，是单独的结果，绝不算通过，即使有 `expectLoadFail`（“超时”不等于“被拒绝”）。
  */
-export function cylRunRows(expectLoadFail: boolean, loaded: boolean, loadError: string, probes: CYLRunRow[]): CYLRunRow[] {
+export function cylRunRows(expectLoadFail: boolean, loaded: boolean, loadError: string, probes: CYLRunRow[], timedOut: boolean = false): CYLRunRow[] {
   const why = loadError.length > 0 ? loadError : 'did not load';
   const rows: CYLRunRow[] = [];
+  if (timedOut) {
+    rows.push(new CYLRunRow('load', 'Page ended within ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s', false, CYL_TIMED_OUT_VALUE));
+    if (!expectLoadFail) {
+      probes.forEach((p: CYLRunRow): void => {
+        rows.push(new CYLRunRow(p.id, p.label, false, 'page did not load'));
+      });
+    }
+    return rows;
+  }
   if (expectLoadFail) {
     rows.push(new CYLRunRow('load', 'Page did not load: expected', !loaded, loaded ? 'it loaded' : why));
     return rows;
@@ -518,6 +532,9 @@ function cylNames(rows: CYLRunRow[]): string {
 /** [EN] The summary of a single run. [CN] 单次运行的总结。 */
 export function cylSingleSummary(rows: CYLRunRow[], expectLoadFail: boolean): string {
   const passed = cylRowsPassed(rows);
+  if (rows.length > 0 && rows[0].id === 'load' && rows[0].value === CYL_TIMED_OUT_VALUE) {
+    return 'Timed out after ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s: the page neither loaded nor was refused, so this is not a pass';
+  }
   if (expectLoadFail) {
     return passed ? 'Page did not load: expected' : 'Page loaded, but this scenario expects it not to load';
   }

@@ -57,6 +57,20 @@ test('expectLoadFail: not loading is the pass', () => {
   assert.equal(L.cylSingleSummary(loaded, true), 'Page loaded, but this scenario expects it not to load');
 });
 
+// [EN] A timeout is its own result: neither loaded nor refused, never a pass, not even when the case expects the load to fail (as Android). [CN] 超时是单独的结果：既没有加载也没有被拒绝，绝不算通过，即使用例期望加载失败（同 Android）。
+test('a timeout is not a refusal', () => {
+  const expectFail = L.cylRunRows(true, false, 'did not finish loading in 30 s', [], true);
+  assert.equal(L.cylRowsPassed(expectFail), false);
+  assert.equal(expectFail[0].value, 'timed out: neither loaded nor refused');
+  assert.equal(L.cylSingleSummary(expectFail, true), 'Timed out after 30 s: the page neither loaded nor was refused, so this is not a pass');
+  assert.equal(L.cylVerdictOf(expectFail), 'failed');
+  const plain = L.cylRunRows(false, false, 'x', [L.cylProbeRow('host', true, 'x')], true);
+  assert.equal(L.cylScore(plain), '0/2');
+  assert.equal(plain[1].value, 'page did not load');
+  assert.equal(L.cylRowsPassed(L.cylRunRows(true, false, 'net::ERR_CONNECTION_REFUSED', [])), true);
+  assert.notEqual(L.cylRunRows(true, false, 'x', [])[0].value, 'timed out: neither loaded nor refused');
+});
+
 test('Compare ON vs OFF wording', () => {
   const on = L.cylRunRows(false, true, '', [row('form', true), row('fields', true), row('title', true)]);
   const off = L.cylRunRows(false, true, '', [row('form', false), row('fields', false), row('title', true)]);
