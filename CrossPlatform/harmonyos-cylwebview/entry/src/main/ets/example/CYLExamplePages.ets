@@ -23,7 +23,7 @@ import {
 } from './CYLExampleTestPanel';
 import { CYLExampleLocalServer } from './CYLExampleLocalServer';
 import {
-  CYL_LOAD_FAIL_GRACE_MS, CYL_SCENARIO_TIMEOUT_MS, CYL_VERDICT_FAILED, CYL_VERDICT_NONE, CYLCase, CYLChecklistLine, CYLProbeOutcome,
+  CYL_LOAD_FAIL_GRACE_MS, CYL_PROBE_SETTLE_MS, CYL_SCENARIO_TIMEOUT_MS, CYL_VERDICT_FAILED, CYL_VERDICT_NONE, CYLCase, CYLChecklistLine, CYLProbeOutcome,
   CYL_STATUS_FAILED, CYL_STATUS_MANUAL, CYL_STATUS_NOT_AVAILABLE, CYL_STATUS_NOT_PORTED, CYL_STATUS_PASSED,
   cylChecklist, cylCompareState, cylCounts, cylIsAutomated, cylIsChecklist, cylManualVerdict, cylOutcomeLine,
   cylLoadFailVerdict, cylOutcomeMark, cylRunSummary, cylStatusOf, cylVerdictOf
@@ -257,13 +257,19 @@ export struct CYLExampleBrowserPage {
       }, CYL_LOAD_FAIL_GRACE_MS);
       return;
     }
-    cylExampleRunProbes(this.controller, c.probes).then((outcomes: CYLProbeOutcome[]): void => {
+    // [EN] The page's own scripts (fetch, XHR, a form in a frame) answer after the load ended: wait before the checks. [CN] 页面自己的脚本（fetch、XHR、frame 中的表单）在加载结束后才返回：先等待再执行检查。
+    setTimeout((): void => {
       if (this.waiting !== c) {
         return;
       }
-      this.outcomes = outcomes;
-      this.conclude(c, cylVerdictOf(outcomes), c.title + ': ' + cylRunSummary(outcomes));
-    });
+      cylExampleRunProbes(this.controller, c.probes, c.group).then((outcomes: CYLProbeOutcome[]): void => {
+        if (this.waiting !== c) {
+          return;
+        }
+        this.outcomes = outcomes;
+        this.conclude(c, cylVerdictOf(outcomes), c.title + ': ' + cylRunSummary(outcomes));
+      });
+    }, CYL_PROBE_SETTLE_MS);
   }
 
   // [EN] The container reports the failure of the main frame: a pass for a card that expects it, a failure otherwise. [CN] 容器报告主 frame 的加载失败：对期望失败的卡片是通过，否则是失败。

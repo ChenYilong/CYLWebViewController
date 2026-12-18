@@ -24,6 +24,9 @@ export const CYL_VERDICT_FAILED: string = 'failed';
 /** [EN] The timeout of one scenario in "Run all automated". [CN] “Run all automated”中每个场景的超时。 */
 export const CYL_SCENARIO_TIMEOUT_MS: number = 30000;
 
+/** [EN] How long the checks wait after the page ended, for the page's own scripts (fetch, XHR) to answer; Android waits 1 s too. [CN] 页面结束后检查项等待的时间，让页面自己的脚本（fetch、XHR）返回；Android 同样等待 1 秒。 */
+export const CYL_PROBE_SETTLE_MS: number = 1000;
+
 /** [EN] How long a card whose pass is a failed load waits after the page ended for the failure to be reported. [CN] 以加载失败为通过的卡片，在页面结束后等待失败被报告的时间。 */
 export const CYL_LOAD_FAIL_GRACE_MS: number = 3000;
 
@@ -324,8 +327,10 @@ const CYL_PROBE_WORDS: Record<string, string> = {
 };
 
 /** [EN] A plain-word label of a probe id; an unknown id becomes words (`csrfToken` -> `csrf token`). [CN] 检查项 id 的通俗说法；未知 id 拆成单词。 */
-export function cylProbeLabel(id: string): string {
-  const known = CYL_PROBE_WORDS[id];
+export function cylProbeLabel(id: string, group: string = 'scenario'): string {
+  // [EN] The words above describe the GitHub scenarios; the ids of the other groups (`title`, `form`, ...) only share their spelling.
+  // [CN] 上面的说法描述 GitHub 场景；其他分组的 id（`title`、`form` 等）只是拼写相同。
+  const known = group === 'scenario' ? CYL_PROBE_WORDS[id] : undefined;
   if (known !== undefined) {
     return known;
   }
@@ -338,17 +343,20 @@ export class CYLProbeOutcome {
   id: string;
   passed: boolean;
   found: string;
+  /** [EN] The group of the card, which decides the wording of the label. [CN] 卡片所属分组，决定说明文字。 */
+  group: string;
 
-  constructor(id: string, passed: boolean, found: string) {
+  constructor(id: string, passed: boolean, found: string, group: string = 'scenario') {
     this.id = id;
     this.passed = passed;
     this.found = found;
+    this.group = group;
   }
 }
 
 /** [EN] One line of the result list: the mark, the label and, for a failure, what was found. [CN] 结果列表中的一行：标记、说明，失败时加所见的值。 */
 export function cylOutcomeLine(outcome: CYLProbeOutcome): string {
-  const label = cylProbeLabel(outcome.id);
+  const label = cylProbeLabel(outcome.id, outcome.group);
   if (outcome.passed) {
     return label;
   }
@@ -446,7 +454,17 @@ export function cylCompareState(c: CYLCase, unserved: Map<string, string>): CYLC
  */
 export function cylProbePasses(op: string, actual: string, expected: Object): boolean {
   const quoted = actual.length >= 2 && actual.startsWith('"') && actual.endsWith('"');
-  const text = quoted ? actual.substring(1, actual.length - 1) : actual;
+  let text = quoted ? actual.substring(1, actual.length - 1) : actual;
+  if (quoted) {
+    // [EN] `runJavaScript` returns a string result JSON-encoded: decode it, so a page text with quotes or backslashes
+    //      (`{\"a\":1}`) is compared as the page has it. [CN] `runJavaScript` 以 JSON 编码返回字符串结果：先解码，
+    //      这样含引号或反斜杠的页面文本按页面原样比较。
+    try {
+      text = JSON.parse(actual) as string;
+    } catch (error) {
+      text = actual.substring(1, actual.length - 1);
+    }
+  }
   if (op === 'equals') {
     return text === String(expected);
   }

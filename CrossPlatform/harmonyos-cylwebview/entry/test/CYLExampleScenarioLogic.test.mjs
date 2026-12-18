@@ -151,3 +151,18 @@ test('live server: scenarios and DNS cases keep their statuses; a DNS case needi
   assert.match(liveById('dnsBurst').reason, /^hostMapping: /);
   assert.equal(L.cylStatusOf(liveById('dnsPollutedLoopback'), ''), 'Not available here');
 });
+
+test('probe labels: the GitHub wording only for scenarios, plain words for the local server cards', () => {
+  assert.equal(L.cylProbeLabel('title', 'scenario'), 'Page title is "Sign in to GitHub"');
+  assert.equal(L.cylProbeLabel('title', 'localServer'), 'Title');
+  assert.equal(L.cylOutcomeLine(new L.CYLProbeOutcome('form', true, '', 'localServer')), 'Form');
+  assert.equal(L.cylOutcomeLine(new L.CYLProbeOutcome('form', true, '')), 'Sign-in form posts to /session');
+});
+
+test('probe operators: a JSON-encoded string result is decoded (quotes and backslashes in the page text)', () => {
+  const page = '{"body":"{\\"a\\":1}"}';
+  const returned = JSON.stringify(page);
+  assert.equal(L.cylProbePasses('contains', returned, '\\"a\\":1'), true);
+  assert.equal(L.cylProbePasses('equals', JSON.stringify('line\nbreak'), 'line\nbreak'), true);
+  assert.equal(L.cylProbePasses('equals', '"not json \q"', 'not json \q'), true);
+});
