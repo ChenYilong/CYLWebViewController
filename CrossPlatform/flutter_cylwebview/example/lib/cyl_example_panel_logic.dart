@@ -228,9 +228,12 @@ class CYLPanelRow {
 
 /// [EN] The outcome of one run: one row per check, the first row is the load itself. [CN] 一次运行的结果：每项检查一行，第一行是加载本身。
 class CYLPanelRun {
-  const CYLPanelRun(this.rows);
+  const CYLPanelRun(this.rows, {this.timedOut = false});
 
   final List<CYLPanelRow> rows;
+
+  /// [EN] The page neither finished nor failed in [cylLimitSeconds] s: its own result, never a pass (Android: `timedOut`). [CN] 页面在 [cylLimitSeconds] 秒内既没有结束也没有失败：单独的结果，绝不算通过（Android：`timedOut`）。
+  final bool timedOut;
 
   List<CYLPanelRow> get counted => [for (final row in rows) if (!row.skipped) row];
   int get passedCount => counted.where((row) => row.ok).length;
@@ -248,11 +251,23 @@ class CYLPanelOutcome {
   final List<(String, CYLPanelRun)> columns;
 }
 
+/// [EN] Seconds a run may take before it counts as timed out, and the error text of the load wait for it. [CN] 一次运行超过多少秒算超时，以及加载等待为此返回的错误文字。
+const int cylLimitSeconds = 30;
+const String cylTimeoutText = 'did not finish loading in 30 s';
+
 /// [EN] Builds the rows of a run (Android: `CYLPanelLogic.run`). [loaded] false means the page did not load ([loadError] says why);
 ///      the checks cannot run then and count as failed. With [expectLoadFail] the scenario passes only when the page did NOT load.
 /// [CN] 生成一次运行的各行。[loaded] 为 false 表示页面未加载（原因见 [loadError]）；此时检查无法运行，计为失败。
 ///      有 [expectLoadFail] 时，只有页面“没有加载”才算通过。
-CYLPanelRun cylPanelRun({required bool expectLoadFail, required bool loaded, String? loadError, List<CYLPanelRow> probes = const []}) {
+///      [timedOut]: neither loaded nor refused in [cylLimitSeconds] s, its own result and never a pass, not even with [expectLoadFail] ("timed out" is not "refused").
+///      [timedOut]：在 [cylLimitSeconds] 秒内既没有加载也没有被拒绝，是单独的结果，绝不算通过，即使有 [expectLoadFail]（“超时”不等于“被拒绝”）。
+CYLPanelRun cylPanelRun({required bool expectLoadFail, required bool loaded, String? loadError, List<CYLPanelRow> probes = const [], bool timedOut = false}) {
+  if (timedOut) {
+    return CYLPanelRun([
+      const CYLPanelRow('load', 'Page ended within $cylLimitSeconds s', false, 'timed out: neither loaded nor refused'),
+      if (!expectLoadFail) for (final probe in probes) CYLPanelRow(probe.id, probe.label, false, 'page did not load', skipped: probe.skipped),
+    ], timedOut: true);
+  }
   final first = expectLoadFail
       ? CYLPanelRow('load', 'Page did not load: expected', !loaded, loaded ? 'it loaded' : loadError ?? 'did not load')
       : CYLPanelRow('load', 'Page loads', loaded, loaded ? 'loaded' : loadError ?? 'did not load');
@@ -267,7 +282,9 @@ String _names(List<CYLPanelRow> rows) => rows.take(4).map((row) => row.label.toL
 
 /// [EN] The summary of a single run (Android: `single`). [CN] 单次运行的总结。
 CYLPanelOutcome cylSingle(CYLPanelRun run, bool expectLoadFail) {
-  final text = expectLoadFail && run.passed
+  final text = run.timedOut
+      ? 'Timed out after $cylLimitSeconds s: the page neither loaded nor was refused, so this is not a pass'
+      : expectLoadFail && run.passed
       ? 'Page did not load: expected'
       : expectLoadFail
           ? 'Page loaded, but this scenario expects it not to load'
