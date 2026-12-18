@@ -1,0 +1,70 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slow network and errors</title>
+<style>
+  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1b1f23; --dim:#5f6b73; --card:#f4f6f8; --line:#d0d5da; --ok:#1a7f37; --bad:#cf222e; --accent:#0969da; --warn:#9a6700; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121417; --fg:#e8eaed; --dim:#b0b7bd; --card:#1e2226; --line:#3a4046; --ok:#56d364; --bad:#ff7b72; --accent:#58a6ff; --warn:#e3b341; } }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 14px; background: var(--bg); color: var(--fg); }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  p { margin: 4px 0; }
+  .dim { color: var(--dim); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+  button { font: inherit; padding: 9px 13px; margin: 4px 6px 4px 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 600; }
+  a { color: var(--accent); }
+  code, .mono { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+  pre { margin: 4px 0; white-space: pre-wrap; word-break: break-all; }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; }
+  .big { font-size: 17px; font-weight: 700; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .bar { height: 14px; border-radius: 7px; background: var(--line); overflow: hidden; margin: 6px 0; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+</style>
+</head>
+<body>
+<!-- [EN] Showcase demo "Slow network and errors" (docs/Example-Showcase.md): the page comes from the phone's server so it works without internet (it says whether the internet is reachable), /slow?ms= with a progress bar, /status/<n> as a fetch and as a page. Only /slow and /status are used.
+     [CN] 展示示例“慢网络与错误”（docs/Example-Showcase.md）：页面来自手机自带的服务，没有外网也能打开（并显示外网是否可达），带进度条的 /slow?ms=，以及作为 fetch 与作为页面打开的 /status/<n>。只使用 /slow 与 /status。 -->
+<h1>Slow network and errors / 慢网络与错误</h1>
+<div class="card"><h2>Where this page came from / 本页来自哪里</h2><p id="origin" class="mono"></p><p id="net" class="dim">...</p></div>
+<div class="card"><h2>A slow answer / 慢响应</h2>
+  <p class="dim">[EN] <code>/slow?ms=N</code> answers after N milliseconds. The bar fills while the page waits.<br>[CN] <code>/slow?ms=N</code> 在 N 毫秒后响应。等待期间进度条逐步填满。</p>
+  <div class="bar"><i id="fill"></i></div><p id="slowText" class="mono">&nbsp;</p>
+  <button class="primary" onclick="slow(1500)">1.5 s</button><button class="primary" onclick="slow(4000)">4 s</button><button class="primary" onclick="slow(8000)">8 s</button>
+  <p><a id="slowPage" href="#">Open /slow?ms=4000 as a page: watch the address bar's loading bar and stop button / 把 /slow?ms=4000 作为页面打开：观察地址栏的加载条与停止按钮</a></p></div>
+<div class="card"><h2>An HTTP status / HTTP 状态码</h2>
+  <p class="dim">[EN] <code>/status/N</code> answers with status N.<br>[CN] <code>/status/N</code> 返回状态码 N。</p>
+  <button onclick="status(200)">200</button><button onclick="status(404)">404</button><button onclick="status(500)">500</button><button onclick="status(503)">503</button>
+  <p id="statusText" class="mono">&nbsp;</p>
+  <p><a id="statusPage" href="#">Open /status/503 as a page / 把 /status/503 作为页面打开</a></p></div>
+<script>
+  /* cyl-token:begin [EN] The server may want a token (docs/Local-Server.md): a page cannot add headers to its requests, so it carries the `token` of its own address into every URL it builds; no token, no change. [CN] 服务可能要求令牌：页面不能给请求加头，所以把自己地址里的 `token` 带进它构造的每个 URL；没有令牌则不变。 */
+  var cylToken = new URLSearchParams(location.search).get('token')
+  function withToken(u) { return cylToken ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(cylToken) : u }
+  /* cyl-token:end */
+  function $(id) { return document.getElementById(id) }
+  var timer = null
+  function slow(ms) {
+    clearInterval(timer); var t0 = Date.now(); $('fill').style.width = '0'; $('slowText').textContent = 'waiting ' + ms + ' ms...'
+    timer = setInterval(function () { $('fill').style.width = Math.min(100, (Date.now() - t0) / ms * 100) + '%' }, 50)
+    fetch(withToken('/slow?ms=' + ms), { cache: 'no-store' }).then(function (r) { return r.text() }).then(function (t) {
+      clearInterval(timer); $('fill').style.width = '100%'; $('slowText').textContent = t + ' (measured ' + (Date.now() - t0) + ' ms)'
+    }, function (e) { clearInterval(timer); $('slowText').textContent = 'error: ' + e })
+  }
+  function status(n) {
+    fetch(withToken('/status/' + n), { cache: 'no-store' }).then(function (r) { return r.text().then(function (t) { $('statusText').textContent = 'HTTP ' + r.status + ' ' + (r.ok ? 'ok' : 'not ok') + ' | body: ' + t }) }, function (e) { $('statusText').textContent = 'error: ' + e })
+  }
+  $('origin').textContent = location.origin + ' (the phone itself / 手机本身)'
+  $('slowPage').setAttribute('href', withToken('/slow?ms=4000'))
+  $('statusPage').setAttribute('href', withToken('/status/503'))
+  var ctl = new AbortController(); setTimeout(function () { ctl.abort() }, 5000)
+  fetch('https://example.com/', { mode: 'no-cors', cache: 'no-store', signal: ctl.signal }).then(
+    function () { $('net').innerHTML = '<span class="ok">Internet reachable / 外网可达</span>' },
+    function () { $('net').innerHTML = '<span class="warn">Internet NOT reachable, yet this page works: it comes from the app / 外网不可达，但本页仍可用：它来自 App</span>' })
+</script>
+</body>
+</html>

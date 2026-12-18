@@ -1,0 +1,71 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cookie jar</title>
+<style>
+  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1b1f23; --dim:#5f6b73; --card:#f4f6f8; --line:#d0d5da; --ok:#1a7f37; --bad:#cf222e; --accent:#0969da; --warn:#9a6700; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121417; --fg:#e8eaed; --dim:#b0b7bd; --card:#1e2226; --line:#3a4046; --ok:#56d364; --bad:#ff7b72; --accent:#58a6ff; --warn:#e3b341; } }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 14px; background: var(--bg); color: var(--fg); }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  p { margin: 4px 0; }
+  .dim { color: var(--dim); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+  button { font: inherit; padding: 9px 13px; margin: 4px 6px 4px 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 600; }
+  a { color: var(--accent); }
+  code, .mono { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+  pre { margin: 4px 0; white-space: pre-wrap; word-break: break-all; }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; }
+  .big { font-size: 17px; font-weight: 700; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+</style>
+</head>
+<body>
+<!-- [EN] Showcase demo "Cookie jar" (docs/Example-Showcase.md): document.cookie next to the Cookie header the server received (/cookie), and the same page on the other host (127.0.0.1 or localhost), whose jar is separate. Only the /cookie route is used.
+     [CN] 展示示例“Cookie 罐”（docs/Example-Showcase.md）：document.cookie 与服务端收到的 Cookie 头（/cookie）并排显示，并可在另一个主机（127.0.0.1 或 localhost）打开同一页面，那里的罐是分开的。只使用 /cookie 路由。 -->
+<h1>Cookie jar / Cookie 罐</h1>
+<p class="dim">[EN] Cookies belong to a host. This page shows what the page can read and what the server receives, for the host of this address.<br>[CN] Cookie 属于某个主机。本页显示：本地址的主机下，页面能读到什么、服务端收到什么。</p>
+<div class="card"><h2>Host / 主机：<span id="host" class="mono"></span></h2></div>
+<div class="card"><h2>The page sees (document.cookie) / 页面看到</h2><pre id="page" class="mono"></pre></div>
+<div class="card"><h2>The server receives (/cookie) / 服务端收到</h2><pre id="server" class="mono">(not asked yet / 尚未请求)</pre></div>
+<div class="row">
+  <button class="primary" onclick="setFromPage()">1. The page sets a cookie / 页面设置一个 Cookie</button>
+  <button class="primary" onclick="askServer()">2. Ask the server / 询问服务端</button>
+  <button onclick="clearAll()">Clear / 清除</button>
+</div>
+<p class="dim">[EN] Step 2 also makes the server set <code>cylLocal=1</code>; press 1 again to see it in the page's list. The cookie of one host is not sent to the other host: open the same page on the other host and the jar is empty.<br>[CN] 第 2 步还会让服务端设置 <code>cylLocal=1</code>，再按 1 就能在页面列表里看到。一个主机的 Cookie 不会发给另一个主机：在另一个主机上打开同一页面，罐是空的。</p>
+<div class="row"><a id="other" href="#"></a></div>
+<div class="row"><a id="sso" href="sso.html">Next: the single sign-on chain / 下一个：单点登录链</a></div>
+<script>
+  /* cyl-token:begin [EN] The server may want a token (docs/Local-Server.md): a page cannot add headers to its requests, so it carries the `token` of its own address into every URL it builds; no token, no change. [CN] 服务可能要求令牌：页面不能给请求加头，所以把自己地址里的 `token` 带进它构造的每个 URL；没有令牌则不变。 */
+  var cylToken = new URLSearchParams(location.search).get('token')
+  function withToken(u) { return cylToken ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(cylToken) : u }
+  /* cyl-token:end */
+  function $(id) { return document.getElementById(id) }
+  function list() {
+    var items = document.cookie ? document.cookie.split('; ') : []
+    $('page').textContent = items.length ? items.join('\n') : '(empty / 空)'
+  }
+  function setFromPage() { document.cookie = 'fromPage=' + new Date().toLocaleTimeString().replace(/[^0-9]/g, '') + '; path=/'; list() }
+  function askServer() {
+    fetch(withToken('/cookie'), { cache: 'no-store' }).then(function (r) { return r.text() }).then(function (t) { $('server').textContent = t; list() }, function (e) { $('server').textContent = 'error: ' + e })
+  }
+  function clearAll() {
+    ;(document.cookie ? document.cookie.split('; ') : []).forEach(function (c) { document.cookie = c.split('=')[0] + '=; path=/; max-age=0' })
+    $('server').textContent = '(not asked yet / 尚未请求)'; list()
+  }
+  $('host').textContent = location.hostname
+  var otherHost = location.hostname === 'localhost' ? '127.0.0.1' : 'localhost'
+  var other = $('other')
+  other.textContent = 'Open this page on ' + otherHost + ' / 在 ' + otherHost + ' 上打开本页'
+  other.setAttribute('href', withToken('http://' + otherHost + ':' + location.port + location.pathname))
+  $('sso').setAttribute('href', withToken('sso.html'))
+  list()
+</script>
+</body>
+</html>

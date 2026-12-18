@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Single sign-on chain</title>
+<style>
+  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1b1f23; --dim:#5f6b73; --card:#f4f6f8; --line:#d0d5da; --ok:#1a7f37; --bad:#cf222e; --accent:#0969da; --warn:#9a6700; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121417; --fg:#e8eaed; --dim:#b0b7bd; --card:#1e2226; --line:#3a4046; --ok:#56d364; --bad:#ff7b72; --accent:#58a6ff; --warn:#e3b341; } }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 14px; background: var(--bg); color: var(--fg); }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  p { margin: 4px 0; }
+  .dim { color: var(--dim); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+  button { font: inherit; padding: 9px 13px; margin: 4px 6px 4px 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 600; }
+  a { color: var(--accent); }
+  code, .mono { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+  pre { margin: 4px 0; white-space: pre-wrap; word-break: break-all; }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; }
+  .big { font-size: 17px; font-weight: 700; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hops { display: flex; flex-direction: column; gap: 6px; }
+  .hop { border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px; background: var(--card); transition: border-color .3s, background .3s; }
+  .hop.lit { border-color: var(--accent); }
+  .arrow { text-align: center; color: var(--dim); line-height: 1; }
+</style>
+</head>
+<body>
+<!-- [EN] Showcase demo "Single sign-on chain" (docs/Example-Showcase.md): the route of /sso/start -> /sso/hop -> /sso/final over 127.0.0.1 and localhost, and a button that runs it. The server ends the chain on /web/local/sso.html, which shows the Cookie header of every hop (that page keeps its element ids, the Test panel reads them). Only the /sso/* routes are used.
+     [CN] 展示示例“单点登录链”（docs/Example-Showcase.md）：/sso/start -> /sso/hop -> /sso/final 在 127.0.0.1 与 localhost 之间的路线，以及运行它的按钮。服务端把链结束在 /web/local/sso.html，该页显示每一跳的 Cookie 头（该页保留元素 id，测试面板会读取）。只使用 /sso/* 路由。 -->
+<h1>Single sign-on chain / 单点登录链</h1>
+<p class="dim">[EN] A login that bounces between two hosts and leaves a cookie on each. Press Play to see the route, then Run it for real.<br>[CN] 在两个主机之间来回跳转、并在各自留下 Cookie 的登录。先点 Play 看路线，再点“真实运行”。</p>
+<div class="hops">
+  <div class="hop" id="h0"><b class="mono">1. 127.0.0.1 /sso/start</b><br><span class="dim">[EN] sets <code>sid</code> on 127.0.0.1, redirects to localhost<br>[CN] 在 127.0.0.1 上设置 <code>sid</code>，重定向到 localhost</span></div>
+  <div class="arrow">&darr; 302</div>
+  <div class="hop" id="h1"><b class="mono">2. localhost /sso/hop</b><br><span class="dim">[EN] another host: it does NOT get <code>sid</code>; sets <code>hop</code>, redirects back<br>[CN] 另一个主机：收不到 <code>sid</code>；设置 <code>hop</code>，重定向回来</span></div>
+  <div class="arrow">&darr; 302</div>
+  <div class="hop" id="h2"><b class="mono">3. 127.0.0.1 /sso/final</b><br><span class="dim">[EN] back home: gets <code>sid</code>, not <code>hop</code><br>[CN] 回到原主机：收到 <code>sid</code>，收不到 <code>hop</code></span></div>
+</div>
+<div class="row"><button onclick="play()">Play the route / 演示路线</button><button class="primary" onclick="runIt()">Run it for real / 真实运行</button></div>
+<p class="dim">[EN] The real run ends on a page that shows the Cookie header each hop received.<br>[CN] 真实运行会停在一个页面上，显示每一跳收到的 Cookie 头。</p>
+<script>
+  /* cyl-token:begin [EN] The server may want a token (docs/Local-Server.md): a page cannot add headers to its requests, so it carries the `token` of its own address into every URL it builds; no token, no change. [CN] 服务可能要求令牌：页面不能给请求加头，所以把自己地址里的 `token` 带进它构造的每个 URL；没有令牌则不变。 */
+  var cylToken = new URLSearchParams(location.search).get('token')
+  function withToken(u) { return cylToken ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(cylToken) : u }
+  /* cyl-token:end */
+  function play() {
+    var i = 0
+    ;[0, 1, 2].forEach(function (n) { document.getElementById('h' + n).classList.remove('lit') })
+    var t = setInterval(function () { if (i > 0) document.getElementById('h' + (i - 1)).classList.remove('lit'); if (i > 2) return clearInterval(t); document.getElementById('h' + i).classList.add('lit'); i++ }, 900)
+  }
+  function runIt() { location.href = withToken('/sso/start') }
+  if (location.search.indexOf('auto=1') >= 0) window.addEventListener('load', runIt)
+</script>
+</body>
+</html>
