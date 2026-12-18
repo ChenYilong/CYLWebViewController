@@ -99,6 +99,10 @@ class CYLExamplePanelTest {
         assertEquals("hostMapping", cards.getValue("dnsPollutedLoopback").compareSwitch)
         assertNull(cards.getValue("localDnsUnmapped").compareSwitch)
         assertTrue(cards.getValue("dnsPollutedLoopback").scenario.expectLoadFail)
+        // [EN] Case B runs with the system-DNS fallback off; every other case leaves the default (null). [CN] 用例 B 关闭系统 DNS 回退运行；其余用例保持默认（null）。
+        assertEquals(false, cards.getValue("dnsPollutedLoopback").scenario.fallbackToSystemDns)
+        assertNull(cards.getValue("dnsBadIpFallsBack").scenario.fallbackToSystemDns)
+        assertEquals(listOf("dnsPollutedLoopback"), cards.values.filter { it.scenario.fallbackToSystemDns == false }.map { it.id })
         // [EN] Run all: automated, no real IP, not manual, not ported, no TODO. [CN] 全部运行：可自动、无需真实 IP、非手动、已移植、无 TODO。
         val queue = CYLPanelLogic.runAll(cards.values.toList()).map { it.id }
         assertFalse("dnsCorrectIp" in queue)
