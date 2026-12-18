@@ -106,6 +106,7 @@ class CYLExamplePanelTest {
         assertFalse("dnsInvalidSystemDns" in queue)
         assertFalse("dnsIspSpecific" in queue)
         assertFalse("githubLoginPost" in queue)
+        assertFalse("dnsFailoverNextIp" in queue)
         assertTrue(listOf("githubLogin", "localEcho", "localDnsMapped", "dnsBaseline", "dnsBurst").all { it in queue })
         assertTrue(cards.getValue("dnsCorrectIp").needsRealIp)
         assertTrue(cards.getValue("dnsIpInUrl").needsRealIp)

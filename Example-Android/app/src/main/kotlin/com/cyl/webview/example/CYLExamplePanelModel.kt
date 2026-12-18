@@ -41,8 +41,8 @@ class CYLPanelCard(
 
     val status0: CYLPanelStatus get() = if (notPorted) CYLPanelStatus.NotPorted else if (manual) CYLPanelStatus.Manual else CYLPanelStatus.NotRun
 
-    /** [EN] A button can run it on its own: not manual, not ported, no TODO. [CN] 可由按钮自行运行：非手动、已移植、无 TODO。 */
-    val automated: Boolean get() = !manual && !notPorted && scenario.todo == null
+    /** [EN] A button can run it on its own: not manual, not ported, no TODO, not covered by a JVM test instead. [CN] 可由按钮自行运行：非手动、已移植、无 TODO、不是改由 JVM 测试覆盖。 */
+    val automated: Boolean get() = !manual && !notPorted && scenario.todo == null && automatedBy == null
 
     companion object {
         const val PLACEHOLDER = "<real IP>"

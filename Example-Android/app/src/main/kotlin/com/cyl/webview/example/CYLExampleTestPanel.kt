@@ -191,11 +191,19 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         waitingDone = { run -> done(run, null) }
         // [EN] Not finished in 30 seconds is a failed run, so a page that never ends cannot block the panel. [CN] 30 秒内未完成视为运行失败，因此永不结束的页面不会卡住面板。
         handler.postDelayed({ if (waitingRun == id) finishWaiting(failedRun(card, "did not finish loading in 30 s")) }, 30_000)
-        web.loadUrl(url)
+        // [EN] about:blank first: the end of the previous page (or its late events) is over before the target loads, so a stale event cannot end this run. [CN] 先加载 about:blank：上一个页面（及其迟到的事件）在目标加载前已结束，因此过期事件不会结束本次运行。
+        pendingUrl = url
+        blankFirst = true
+        web.loadUrl(BLANK)
     }
+
+    private val BLANK = "about:blank"
+    private var pendingUrl = ""
+    private var blankFirst = false
 
     private fun finishWaiting(run: CYLPanelRun) {
         waitingRun = 0
+        blankFirst = false
         val callback = waitingDone
         waitingDone = null
         waitingCard = null
@@ -203,17 +211,22 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     }
 
     /** [EN] The container reports the end of a load. [CN] 容器上报加载结束。 */
-    fun pageFinished() {
+    fun pageFinished(url: String?) {
         val id = waitingRun.takeIf { it != 0 } ?: return
         val card = waitingCard ?: return
+        if (blankFirst) {
+            if (url == BLANK) { blankFirst = false; container()?.webView?.loadUrl(pendingUrl) }
+            return
+        }
+        if (url == BLANK) return
         waitingRun = 0
         // [EN] A second for scripts that build the page after the load event. [CN] 留一秒给 load 事件之后才构建页面的脚本。
         handler.postDelayed({ if (runId == id) probe(card) }, if (card.scenario.probes.isEmpty()) 300 else 1000)
     }
 
     /** [EN] The container reports a failed load. [CN] 容器上报加载失败。 */
-    fun pageFailed(description: String?) {
-        if (waitingRun == 0) return
+    fun pageFailed(url: String?, description: String?) {
+        if (waitingRun == 0 || blankFirst || url == BLANK) return
         val card = waitingCard ?: return
         finishWaiting(failedRun(card, description ?: "load failed"))
     }
@@ -413,7 +426,11 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
             block("What you should see", card.expect)
             block("What it proves", card.proves)
         }
-        card.automatedBy?.let { detailBody.addView(text("The full case is also checked by the JVM test $it.", 12f, dim).apply { setPadding(pad, dp(8), pad, 0) }) }
+        card.automatedBy?.let {
+            // [EN] This case needs two addresses with the first dead; the phone page cannot show that, the JVM test does. [CN] 该用例需要两个地址且第一个已失效；手机上的页面无法体现，由 JVM 测试覆盖。
+            detailBody.addView(text("Checked by the JVM test $it, not on the phone: nothing to run here.", 13f, dim, bold = true).apply { setPadding(pad, dp(14), pad, 0) })
+            return
+        }
         if (card.notPorted) {
             detailBody.addView(text("Not ported: there is nothing to run on this platform.", 13f, dim, bold = true).apply { setPadding(pad, dp(14), pad, 0) })
             return
