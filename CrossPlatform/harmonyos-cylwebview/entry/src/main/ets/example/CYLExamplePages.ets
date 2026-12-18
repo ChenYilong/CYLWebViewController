@@ -2,7 +2,7 @@ import { webview } from '@kit.ArkWeb';
 import { bundleManager, common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
-  CYLJSBridgeConfig, CYLJSBridgeEngine, CYLWebViewContainer, cylWebViewAddressBar, cylWebViewPageLifecycle
+  CYLJSBridgeConfig, CYLJSBridgeEngine, CYLWebHostMapping, CYLWebViewContainer, CYLWebViewPreloader, cylWebViewAddressBar, cylWebViewPageLifecycle
 } from 'cyl-web-view-controller';
 import {
   CYLSearchBarPreset, CYLSearchBarView, CYLSearchBarViewDelegate, CYLSearchNavigationTitleBar, CYLSearchView,
@@ -143,8 +143,12 @@ export struct CYLExampleBrowserPage {
   private blankFirst: boolean = false;
   private pendingUrl: string = '';
   private runId: number = 0;
+  // [EN] UNVERIFIED (static code). The browser is made again when the Ajax hook is switched: the engine reads the script
+  //      when it is created. [CN] 未验证（静态代码）。切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本。
+  @State private browserVisible: boolean = true;
 
   aboutToAppear(): void {
+    this.config.enableAjaxHook = AppStorage.get<boolean>('cylTestAjaxHook') === true;
     this.setUpTestPanel();
     this.addressBar.placeholder = 'Enter an address';
     this.addressBar.pushesOnTap = true;
@@ -201,7 +205,17 @@ export struct CYLExampleBrowserPage {
     const served = cylSwitchUse(c, this.testData.unserved).served;
     this.switchList.menuDataSource = cylExampleSwitchSource(
       served.map((id: string): string => this.testData.toggleTitles.get(id) ?? id),
-      served.map((id: string): string => ''), served.map((id: string): boolean => false));
+      served.map((id: string): string => ''), served.map((id: string): boolean => true));
+    // [EN] UNVERIFIED (static code): `ajaxHook`, `webViewPool` and `hostMapping` are live on HarmonyOS now, so the tags of the case are
+    //      selectable and change the switches (`menuDidChangeSelectedItems` is the name of the Android port and was seen working on
+    //      the emulator for `ajaxHook`). [CN] 未验证（静态代码）：`ajaxHook`、`webViewPool`、`hostMapping` 现在在鸿蒙上可用，
+    //      因此用例的标签可选并会改变开关。
+    const switchDelegate: CYLMenuDelegate = {
+      menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
+        this.applySwitches(indexPaths.map((p: CYLIndexPath): string => served[p.item]));
+      }
+    };
+    this.switchList.menuDelegate = switchDelegate;
     this.switchList.reloadMenuData();
     this.mappingBar.setText(cylDefaultFieldText(c), false);
   }
@@ -233,6 +247,10 @@ export struct CYLExampleBrowserPage {
       this.waitingDone = resolve;
       this.blankFirst = true;
       this.pendingUrl = cylExampleScenarioAddress(c, fieldText);
+      if (CYLWebViewPreloader.isEnabled) {
+        const prefetch = CYLWebViewPreloader.prefetch(this.controller, this.pendingUrl);
+        this.message = prefetch === null ? 'prefetched' : 'no prefetch: ' + prefetch;
+      }
       this.waitingTimer = setTimeout((): void => {
         if (this.runId === id && this.waiting === c) {
           this.finish(c, cylRunRows(c.expectLoadFail, false, 'did not finish loading in ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s',
@@ -263,6 +281,52 @@ export struct CYLExampleBrowserPage {
     this.setVerdict(c, cylVerdictOf(rows));
     if (done !== undefined) {
       done();
+    }
+  }
+
+  // [EN] `ajaxHook` on or off: the config is set and the browser is made again (the page is loaded again from its start address).
+  // [CN] `ajaxHook` 开或关：设置 config 并重新创建浏览器（页面从起始地址重新加载）。
+  private applySwitches(selected: string[]): void {
+    this.applyPoolAndMapping(selected.includes('webViewPool'), selected.includes('hostMapping'));
+    const ajaxHook = selected.includes('ajaxHook');
+    if (this.config.enableAjaxHook === ajaxHook) {
+      return;
+    }
+    this.config.enableAjaxHook = ajaxHook;
+    this.message = 'Ajax hook ' + (ajaxHook ? 'ON' : 'OFF') + ': the page is loaded again';
+    this.browserVisible = false;
+    setTimeout((): void => {
+      this.browserVisible = true;
+    }, 0);
+  }
+
+  // [EN] UNVERIFIED (static code, docs/HarmonyOS-Pool-HostMapping.md). `webViewPool`: the preload calls of
+  //      `CYLWebViewPreloader` (a scenario is prefetched before it loads). `hostMapping`: the local proxy of
+  //      `CYLWebHostMapping`, with the mapping of the debug start parameter `--ps hostMappings "host=ip"` (empty: every host
+  //      goes through the proxy and the system resolver, which shows the proxy path alone).
+  // [CN] 未验证（静态代码）。`webViewPool`：`CYLWebViewPreloader` 的预加载调用（场景加载前先预取）。`hostMapping`：`CYLWebHostMapping`
+  //      的本地代理，映射取自调试启动参数 `--ps hostMappings "host=ip"`（为空时所有主机经代理并由系统解析，只展示代理路径）。
+  private applyPoolAndMapping(pool: boolean, mapping: boolean): void {
+    if (pool !== CYLWebViewPreloader.isEnabled) {
+      if (pool) {
+        CYLWebViewPreloader.isEnabled = true;
+        const reason = CYLWebViewPreloader.warmUp();
+        this.message = reason === null ? 'Pool ON: engine warmed up' : 'Pool ON: ' + reason;
+      } else {
+        CYLWebViewPreloader.disable();
+        this.message = 'Pool OFF';
+      }
+    }
+    if (mapping !== CYLWebHostMapping.isEnabled) {
+      if (mapping) {
+        CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '').then((reason: string | null): void => {
+          this.message = reason === null ? 'Host mapping ON: proxy on 127.0.0.1:' + CYLWebHostMapping.proxyPort.toString() : 'Host mapping: ' + reason;
+        });
+      } else {
+        CYLWebHostMapping.disable().then((): void => {
+          this.message = 'Host mapping OFF';
+        });
+      }
     }
   }
 
@@ -594,7 +658,9 @@ export struct CYLExampleBrowserPage {
         })
       }
       .width('100%')
-      this.browser()
+      if (this.browserVisible) {
+        this.browser()
+      }
     }
     .width('100%')
     .height('100%')
