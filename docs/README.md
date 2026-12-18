@@ -17,6 +17,7 @@
 | [HTTPDNS-Android.md](HTTPDNS-Android.md) | Opt-in HTTPDNS for WebView pages with CYLCURLNetworking's CYLLocalProxy (Android; Flutter and React Native Android hosts; HarmonyOS and Mini Program status) | 可选启用的 WebView 页面 HTTPDNS（CYLCURLNetworking 的 CYLLocalProxy；Android、Flutter 与 React Native 的 Android 宿主；HarmonyOS 与小程序的情况） |
 | [Examples.md](Examples.md) | One example design for every platform, dependency matrix, status | 所有平台的统一示例设计、依赖矩阵与状态 |
 | [Example-Test-Panel.md](Example-Test-Panel.md) | Example redesign: top-right Test button, switches for every feature, GitHub login scenarios (task 31, score 72, UI TODO) | 示例重新设计：右上角测试按钮、全部功能开关、GitHub 登录场景（任务 31，72 分，界面待办） |
+| [HarmonyOS-Parity.md](HarmonyOS-Parity.md) | HarmonyOS Ajax hook (native requests), static code, UNVERIFIED; test gates and hand-off (task 32, score 60) | 鸿蒙 Ajax hook（原生请求），静态代码，未验证；测试条件与交付（任务 32，60 分） |
 | [Example-DNS-Pollution.md](Example-DNS-Pollution.md) | DNS pollution test cases (with sources) and the Enhancements scenarios as on / off checks; score 70 | DNS 污染测试用例（含来源）与改写为“开 / 关”检查的 Enhancements 场景；70 分 |
 | [TabBar-Navigation.md](TabBar-Navigation.md) | Tab bar navigation in the core (CYLTabBarController): task and status | 核心库的 TabBar 导航（CYLTabBarController）：任务与状态 |
 | [Address-Field-Suggestions.md](Address-Field-Suggestions.md) | Suggestions under the address field, search engine, clipboard tag: task | 地址栏下的搜索备选、搜索引擎、剪切板标签：任务 |

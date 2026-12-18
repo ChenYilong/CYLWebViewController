@@ -699,3 +699,7 @@ Not renamed, on purpose / 有意保留:
 ## Task 31: Example Test panel (2026-12-17)
 
 Prompt and rubric: [Example-Test-Panel.md](Example-Test-Panel.md). Score 72/100: shared data and CI test done, GitHub page probes verified in headless Chromium; platform UI, native probe, device runs, POST scenario and remote bridge script delivery are TODO.
+
+## Task 32: HarmonyOS parity, Ajax hook (2026-12-18)
+
+[HarmonyOS-Parity.md](HarmonyOS-Parity.md). Static code, UNVERIFIED; own estimate 60/100 (written and node-tested, not compiled, not run).

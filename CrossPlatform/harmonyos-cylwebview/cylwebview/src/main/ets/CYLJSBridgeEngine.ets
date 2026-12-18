@@ -4,10 +4,13 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CYLJSBridgeData, CYLJSBridgeModuleRegister, CYLJSBridgeResponseCallback } from './CYLJSBridgeModule';
 import { CYLJSBridgeMessageDispatcher } from './CYLJSBridgeMessageDispatcher';
 import { cylOriginMatches } from './CYLJSBridgeOriginRules';
+import { CYLAjaxTransport, CYLJSBridgeAjaxModule } from './CYLJSBridgeAjaxModule';
+import { CYLAjaxNativeCodec, CYLNetHttpAjaxTransport, CYLWebCookieStore } from './CYLJSBridgeAjaxNative';
 
 const NATIVE_OBJECT_NAME: string = 'CYLJSBridgeNative';
 const SYNC_CALL_PROMPT: string = 'CYLJSBridge';
 const BRIDGE_SCRIPT_RAWFILE: string = 'cylwebview/CYLJSBridge.js';
+const AJAX_HOOK_SCRIPT_RAWFILE: string = 'cylwebview/CYLJSBridgeAjaxHook.js';
 
 /**
  * [EN] Settings of one engine.
@@ -35,6 +38,25 @@ export class CYLJSBridgeConfig {
    *      但仍可自行调用 `window.CYLJSBridgeNative.postMessage` 向模块发消息。展示非自有页面的 App 必须两项都设置。
    */
   proxyPermission: string = '';
+
+  /**
+   * [EN] UNVERIFIED (static code). True sends the page's XMLHttpRequest and fetch from native code (module `ajax`, as the
+   *      iOS `.ajaxHook` mode and Android `enableAjaxHook`), so a request body and the cookies stay under the app's control.
+   *      Off by default. The pages that get the hook are the pages of `scriptRules`. Synchronous XMLHttpRequest is not
+   *      supported (ArkWeb's `onPrompt` cannot wait for the network); it ends with an error. Not here yet: excluded pages
+   *      (`ajaxHookExcludedPageRules` of iOS), a hook without a bridge, the cookie hooks (one cookie store).
+   * [CN] 未验证（静态代码）。为 true 时页面的 XMLHttpRequest 与 fetch 由原生发送（模块 `ajax`，与 iOS `.ajaxHook` 模式、
+   *      Android `enableAjaxHook` 相同），请求体与 Cookie 因此由 App 掌控。默认关闭。获得 hook 的页面即 `scriptRules` 的页面。
+   *      不支持同步 XMLHttpRequest（ArkWeb 的 `onPrompt` 无法等待网络），会以错误结束。尚未提供：排除页面（iOS 的
+   *      `ajaxHookExcludedPageRules`）、不带桥接的 hook、Cookie hook（只有一个 Cookie 存储）。
+   */
+  enableAjaxHook: boolean = false;
+
+  /**
+   * [EN] UNVERIFIED. The network of the `ajax` module; null is `@ohos.net.http` (`CYLNetHttpAjaxTransport`). The place for HTTPDNS.
+   * [CN] 未验证。`ajax` 模块的网络层；null 为 `@ohos.net.http`（`CYLNetHttpAjaxTransport`）。HTTPDNS 的接入点。
+   */
+  ajaxTransport: CYLAjaxTransport | null = null;
 }
 
 /**
@@ -81,12 +103,24 @@ export class CYLJSBridgeEngine {
   private dispatcher: CYLJSBridgeMessageDispatcher;
   private bridgeScript: string;
   private nativeObject: CYLJSBridgeNativeObject;
+  private ajaxModule: CYLJSBridgeAjaxModule | null = null;
+
+  /** [EN] True when the page's requests are sent by native code (`config.enableAjaxHook`). [CN] 页面请求由原生发送时为 true。 */
+  get isAjaxHookActive(): boolean {
+    return this.ajaxModule !== null;
+  }
+
+  /** [EN] The `ajax` module, or null; its `onRequestFinished` feeds an event log. [CN] `ajax` 模块或 null；其 `onRequestFinished` 可用于事件日志。 */
+  get ajax(): CYLJSBridgeAjaxModule | null {
+    return this.ajaxModule;
+  }
 
   private constructor(controller: webview.WebviewController, context: Context, config: CYLJSBridgeConfig) {
     this.controller = controller;
     this.config = config;
     // [EN] A HAR's rawfiles are built into the app, so the app's resource manager reads them. [CN] HAR 的 rawfile 会并入应用，由应用的资源管理器读取。
-    this.bridgeScript = util.TextDecoder.create('utf-8').decodeToString(context.resourceManager.getRawFileContentSync(BRIDGE_SCRIPT_RAWFILE));
+    this.bridgeScript = util.TextDecoder.create('utf-8').decodeToString(context.resourceManager.getRawFileContentSync(
+      config.enableAjaxHook ? AJAX_HOOK_SCRIPT_RAWFILE : BRIDGE_SCRIPT_RAWFILE));
     // [EN] ArkWeb calls the native object on the UI thread, so methods run at once. [CN] ArkWeb 在 UI 线程调用原生对象，方法立即执行。
     this.dispatcher = new CYLJSBridgeMessageDispatcher(this.moduleRegister, (run: () => void): void => run(), (script: string): void => {
       this.runJavaScript(script);
@@ -97,6 +131,12 @@ export class CYLJSBridgeEngine {
         this.bridgeReadyCallback(this);
       }
     };
+    if (config.enableAjaxHook) {
+      this.ajaxModule = new CYLJSBridgeAjaxModule((script: string): void => {
+        this.runJavaScript(script);
+      }, config.ajaxTransport ?? new CYLNetHttpAjaxTransport(), new CYLWebCookieStore(), new CYLAjaxNativeCodec());
+      this.moduleRegister.registerModule(this.ajaxModule);
+    }
     this.nativeObject = new CYLJSBridgeNativeObject((message: string): void => {
       this.dispatcher.dispatchMessageFromJS(message);
     });
@@ -144,6 +184,9 @@ export class CYLJSBridgeEngine {
    */
   onPageBegin(): void {
     this.isBridgeReady = false;
+    if (this.ajaxModule !== null) {
+      this.ajaxModule.cancelAll();
+    }
     this.dispatcher.pageStarted();
   }
 
