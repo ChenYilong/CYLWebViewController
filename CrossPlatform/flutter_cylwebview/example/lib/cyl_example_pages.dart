@@ -165,7 +165,7 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
   bool _ajaxHook = false;
   bool _webViewPool = true;
   int _generation = 0;
-  Completer<bool>? _loadEnd;
+  Completer<String?>? _loadEnd;
   Map<String, Object?>? _testData;
   CYLExampleTestModel? _testModel;
 
@@ -185,8 +185,8 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
       // [EN] A new page: the height of the page before it goes away. [CN] 新页面：上一个页面的高度不再显示。
       if (state.phase == CYLWebViewLoadPhase.started) _setContentHeight(null);
       // [EN] The end of the page the Test panel waits for. [CN] 测试面板等待的页面结束。
-      if (state.phase == CYLWebViewLoadPhase.finished) _loadEnd?.complete(true);
-      if (state.phase == CYLWebViewLoadPhase.failed) _loadEnd?.complete(false);
+      if (state.phase == CYLWebViewLoadPhase.finished) _loadEnd?.complete(null);
+      if (state.phase == CYLWebViewLoadPhase.failed) _loadEnd?.complete(state.description ?? 'load failed');
     };
     controller.onAddressBarTap = _openAddressPage;
     return controller;
@@ -214,14 +214,13 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
     if (reload) await _controller.loadUrl(address);
   }
 
-  // [EN] Loads [url] and waits for the end of the load (at most 30 seconds), then lets the page's scripts settle. [CN] 加载 [url] 并等待加载结束（最多 30 秒），再给页面脚本片刻稳定时间。
-  Future<bool> _loadAndWait(String url) async {
-    final end = _loadEnd = Completer<bool>();
+  // [EN] Loads [url] and waits for the end of the load (at most 30 seconds): null is loaded, else why not. The panel adds the wait for the page's scripts. [CN] 加载 [url] 并等待加载结束（最多 30 秒）：null 表示已加载，否则为原因。面板自己再等待页面脚本。
+  Future<String?> _loadAndWait(String url) async {
+    final end = _loadEnd = Completer<String?>();
     await _controller.loadUrl(url);
-    final finished = await end.future.timeout(const Duration(seconds: 30), onTimeout: () => false);
+    final error = await end.future.timeout(const Duration(seconds: 30), onTimeout: () => 'did not finish loading in 30 s');
     _loadEnd = null;
-    if (finished) await Future<void>.delayed(const Duration(milliseconds: 500));
-    return finished;
+    return error;
   }
 
   Future<void> _openTestPanel() async {
