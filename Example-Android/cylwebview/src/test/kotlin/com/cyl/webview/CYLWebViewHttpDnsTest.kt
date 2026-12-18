@@ -24,6 +24,29 @@ class CYLWebViewHttpDnsTest {
     @After
     fun tearDown() {
         CYLWebViewHttpDns.disable()
+        CYLWebViewHttpDns.fallbackToSystemDns = true
+    }
+
+    @Test
+    fun fallbackToSystemDnsIsOnByDefault() {
+        hooks(true)
+        assertTrue(CYLWebViewHttpDns.fallbackToSystemDns)
+        CYLWebViewHttpDns.enable()
+        assertTrue(applied!!.fallbackToSystemDns)
+    }
+
+    @Test
+    fun fallbackOffReachesTheRunningProxyAndALaterOne() {
+        hooks(true)
+        CYLWebViewHttpDns.enable()
+        val running = applied!!
+        CYLWebViewHttpDns.fallbackToSystemDns = false
+        assertFalse(running.fallbackToSystemDns)
+        CYLWebViewHttpDns.disable()
+        assertFalse(CYLWebViewHttpDns.fallbackToSystemDns)
+        CYLWebViewHttpDns.enable()
+        assertFalse(applied!!.fallbackToSystemDns)
+        assertTrue(applied !== running)
     }
 
     @Test
@@ -100,14 +123,15 @@ class CYLWebViewHttpDnsFailoverTest {
     @After
     fun tearDown() {
         CYLWebViewHttpDns.disable()
+        CYLWebViewHttpDns.fallbackToSystemDns = true
         server.close()
     }
 
-    private fun get(): String {
+    private fun get(host: String = "api.cyl.test"): String {
         java.net.Socket("127.0.0.1", proxyPort).use { socket ->
             socket.soTimeout = 20_000
-            val url = "http://api.cyl.test:${server.localPort}/"
-            socket.getOutputStream().write("GET $url HTTP/1.1\r\nHost: api.cyl.test:${server.localPort}\r\nConnection: close\r\n\r\n".toByteArray())
+            val url = "http://$host:${server.localPort}/"
+            socket.getOutputStream().write("GET $url HTTP/1.1\r\nHost: $host:${server.localPort}\r\nConnection: close\r\n\r\n".toByteArray())
             return socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
         }
     }
@@ -126,5 +150,22 @@ class CYLWebViewHttpDnsFailoverTest {
         CYLWebViewHttpDns.setHostAddresses(mapOf("api.cyl.test" to listOf("127.0.0.2")))
         val response = get()
         assertFalse(response, response.endsWith("hello"))
+    }
+
+    /**
+     * [EN] Case B of docs/Example-DNS-Pollution.md: `localhost` is mapped to a dead IP (127.0.0.2, refused at once). With the system-DNS fallback
+     *      on, the proxy then resolves `localhost` itself and the page is served; with it off the polluted answer fails, as a polluted network would.
+     * [CN] docs/Example-DNS-Pollution.md 的用例 B：`localhost` 映射到失效 IP（127.0.0.2，立即被拒绝）。系统 DNS 回退开启时代理会自己解析
+     *      `localhost`，页面照常提供；关闭时被污染的答案直接失败，与被污染的网络一致。
+     */
+    @Test
+    fun aDeadAnswerIsHiddenByTheFallbackAndVisibleWithoutIt() {
+        CYLWebViewHttpDns.enable()
+        CYLWebViewHttpDns.setHostMappings(mapOf("localhost" to "127.0.0.2"))
+        assertTrue(get("localhost").endsWith("hello"))
+        CYLWebViewHttpDns.fallbackToSystemDns = false
+        assertFalse(get("localhost").endsWith("hello"))
+        CYLWebViewHttpDns.fallbackToSystemDns = true
+        assertTrue(get("localhost").endsWith("hello"))
     }
 }
