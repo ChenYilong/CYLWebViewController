@@ -203,3 +203,10 @@ Logic is in plain Kotlin (`CYLExamplePanelModel.kt`: status, locale pick, probe 
 逻辑在纯 Kotlin（`CYLExamplePanelModel.kt`：状态、语言选择、检查项白话名、结论、对比、全部运行队列），有 7 个 JVM 测试（`CYLExamplePanelTest`）；视图在 `CYLExampleTestPanel.kt`。
 **已验证**（emulator-5558，浅色与深色）：`:app:testDebugUnitTest --tests '*Panel*' --tests '*Scenario*'` 11 项 0 失败；`node --test scripts/shared-scenarios.test.js` 11/11；`:app:assembleDebug`。对比开 / 关：本地 DNS 用例 G 开 2/2、关 0/2（`net::ERR_NAME_NOT_RESOLVED`）：开关有影响；回显 7/7 对 7/7、GitHub 登录页 9/9 对 9/9（关闭 Ajax 钩子）：结果相同，这两个页面不依赖钩子。全部自动运行：32 秒运行 16 个，15 个通过、1 个失败（见下），4 个未运行（登录 POST 为 TODO，C 与 E 需要真实 IP，H 由 JVM 测试覆盖）。手动用例 G：“我看到了”把标签设为通过。新视图发现两点：(a) DNS 用例 B（“github.com 解析成 127.0.0.1”，期望页面打不开）失败：页面能打开，因为所有映射 IP 失败时库会回退到系统 DNS（`CYLWebViewHttpDns` 注释），需要负责人决定修改的是用例 B 的文字，而不是库；(b) 用例 D（失效 IP 203.0.113.10）单独运行时以 `net::ERR_TIMED_OUT` 结束（84 秒），在“全部运行”中却通过，可能是此前 github.com 加载留下的复用连接：与顺序有关，未深究。
 **未做：** 其他平台（iOS、Flutter、React Native、HarmonyOS、小程序：待办，它们忽略这些 JSON 新字段）；未按“我没看到”，未查看“未移植”用例的详情页，未在中文设备语言下运行（语言选择仅有单元测试）；只测了一个模拟器尺寸。
+
+**[EN]** DNS case field `fallbackToSystemDns` (optional boolean, task 37). The panel sets `CYLWebViewHttpDns.fallbackToSystemDns` to it before the run and puts the default (true) back
+after the run, whatever the result; without the field the default stays. Only case B sets it, to `false`, so the pollution is not hidden by the system-DNS fallback; case D keeps the
+fallback on by design and says so. `scripts/shared-scenarios.test.js` checks that it is a boolean and that only B turns it off. Platforms without a host mapping (HarmonyOS, Mini Program) ignore it.
+**[CN]** DNS 用例字段 `fallbackToSystemDns`（可选布尔，任务 37）。面板在运行前把 `CYLWebViewHttpDns.fallbackToSystemDns` 设为该值，运行后无论结果如何都恢复默认值（true）；
+没有该字段则保持默认。只有用例 B 把它设为 `false`，使污染不被系统 DNS 回退掩盖；用例 D 有意保持回退开启并在文字中说明。`scripts/shared-scenarios.test.js` 校验它是布尔值，
+且只有 B 把它关闭。没有域名映射的平台（鸿蒙、小程序）忽略该字段。
