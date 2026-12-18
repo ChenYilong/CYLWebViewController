@@ -41,7 +41,8 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
       };
       const answer = await client.request(request.url, options);
       const headers = new Map<string, string[]>();
-      const raw = answer.header as Record<string, string | string[]>;
+      // [EN] No header object (a refused call, HEAD): an empty map, not a throw. [CN] 没有头对象（被拒绝的调用、HEAD）：空表，而不是抛错。
+      const raw = (answer.header ?? {}) as Record<string, string | string[]>;
       Object.keys(raw).forEach((name: string): void => {
         const value = raw[name];
         headers.set(name.toLowerCase(), Array.isArray(value) ? value : [value]);
