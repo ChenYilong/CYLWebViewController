@@ -89,6 +89,7 @@ class CYLScenarioInfo {
     required this.reason,
     required this.probes,
     required this.expectLoadFail,
+    this.fallbackToSystemDns,
     this.automatedBy,
   });
 
@@ -117,6 +118,10 @@ class CYLScenarioInfo {
 
   /// [EN] The page must NOT load for the scenario to pass. [CN] 页面“没有加载”才算通过。
   final bool expectLoadFail;
+
+  /// [EN] `fallbackToSystemDns` of a DNS case: set before the run, the default (true) put back after it; null leaves the default.
+  /// [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置，运行后恢复默认值（true）；null 表示保持默认。
+  final bool? fallbackToSystemDns;
 
   /// [EN] The test that covers a case that cannot show itself on a page (`automated` of the file). [CN] 覆盖该用例的测试（文件的 `automated`）。
   final String? automatedBy;
@@ -193,6 +198,7 @@ List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode) {
       reason: kind == CYLKind.unavailable ? cylNeedsLocalServer : (kind == CYLKind.todo ? ('${s['verified'] ?? ''}'.isEmpty ? 'TODO' : t(s['verified'])) : reason),
       probes: probes ?? (s['probes'] as List? ?? const []).whereType<Map>().toList(),
       expectLoadFail: s['expectLoadFail'] == true,
+      fallbackToSystemDns: s['fallbackToSystemDns'] is bool ? s['fallbackToSystemDns'] as bool : null,
       automatedBy: automatedBy,
     );
   }

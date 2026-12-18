@@ -216,6 +216,19 @@ void main() {
     expect(calls.map((c) => c.method).toList(), ['enable', 'setHostMappings', 'isEnabled', 'disable']);
     expect((calls[0].arguments as Map)['hostMappings'], {'example.com': '1.2.3.4'});
     expect((calls[1].arguments as Map)['hostMappings'], {'example.com': '5.6.7.8'});
+    // [EN] The system-DNS fallback is optional: absent from `enable` unless given, its own call otherwise. [CN] 系统 DNS 回退是可选的：不传则 `enable` 不带该参数，否则有独立调用。
+    expect((calls[0].arguments as Map).containsKey('fallbackToSystemDns'), false);
+    calls.clear();
+    expect(await CYLWebViewHttpDns.enable({'example.com': '1.2.3.4'}, fallbackToSystemDns: false), true);
+    await CYLWebViewHttpDns.setFallbackToSystemDns(true);
+    expect(calls.map((c) => c.method).toList(), ['enable', 'setFallbackToSystemDns']);
+    expect((calls[0].arguments as Map)['fallbackToSystemDns'], false);
+    expect((calls[1].arguments as Map)['fallbackToSystemDns'], true);
+    calls.clear();
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await CYLWebViewHttpDns.setFallbackToSystemDns(false);
+    expect(calls, isEmpty);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     messenger.setMockMethodCallHandler(channel, null);
     debugDefaultTargetPlatformOverride = null;
   });
