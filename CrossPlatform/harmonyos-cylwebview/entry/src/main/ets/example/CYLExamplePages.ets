@@ -595,6 +595,18 @@ export struct CYLExampleBrowserPage {
   // [EN] Run once, and Compare ON vs OFF when the case has a compare switch; disabled with the plain reason where the switch cannot
   //      be flipped (HarmonyOS serves none), so only the single run exists here. [CN] 运行一次；用例有对比开关时显示 Compare ON vs OFF，
   //      开关无法切换时禁用并给出明确原因（鸿蒙一个也不提供），因此这里只能单次运行。
+  // [EN] The compare switch counts as not flippable until the compare run (flip, load again, run twice) is written for HarmonyOS: the
+  //      tags can be switched by hand and Run pressed twice. [CN] 在鸿蒙的对比运行（切换、重新加载、运行两次）写好之前，对比开关视为不可切换：
+  //      可手动切换标签并按两次 Run。
+  private compareBlocked(c: CYLCase): Map<string, string> {
+    const blocked = new Map<string, string>(this.testData.unserved);
+    const key = cylCompareSwitch(c);
+    if (key.length > 0 && !blocked.has(key)) {
+      blocked.set(key, 'the compare run is not written for HarmonyOS yet: switch the tag by hand and press Run twice');
+    }
+    return blocked;
+  }
+
   @Builder
   runner(c: CYLCase) {
     Column({ space: 8 }) {
@@ -603,11 +615,11 @@ export struct CYLExampleBrowserPage {
           this.runSingle(c);
         })
         if (cylCompareSwitch(c).length > 0) {
-          Button('Compare ON vs OFF').height(32).fontSize(13).enabled(cylCompareState(c, this.testData.unserved).enabled)
+          Button('Compare ON vs OFF').height(32).fontSize(13).enabled(cylCompareState(c, this.compareBlocked(c)).enabled)
         }
       }
-      if (cylCompareState(c, this.testData.unserved).text.length > 0) {
-        Text(cylCompareState(c, this.testData.unserved).text).fontSize(12).fontColor($r('sys.color.font_secondary'))
+      if (cylCompareState(c, this.compareBlocked(c)).text.length > 0) {
+        Text(cylCompareState(c, this.compareBlocked(c)).text).fontSize(12).fontColor($r('sys.color.font_secondary'))
           .width('100%')
       }
       if (this.message.length > 0) {
