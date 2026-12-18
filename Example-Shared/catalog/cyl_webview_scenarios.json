@@ -452,6 +452,7 @@
       "switches": {
         "hostMapping": true
       },
+      "expectLoadFail": true,
       "mapping": {
         "github.com": "127.0.0.1"
       },
@@ -543,6 +544,7 @@
       "switches": {
         "hostMapping": false
       },
+      "expectLoadFail": true,
       "situation": {
         "en": "The old way of IP direct connection: replace the host with the IP.",
         "cn": "IP 直连的老办法：把域名换成 IP。"
@@ -569,6 +571,7 @@
       "switches": {
         "hostMapping": false
       },
+      "expectLoadFail": true,
       "situation": {
         "en": "`.invalid` is reserved and can never exist. Some ISPs answer such names with an advertising page; Chrome tests its DNS with random names for the same reason.",
         "cn": "`.invalid` 是保留后缀，永远不存在。部分运营商会把这类域名解析到广告页；Chrome 也用随机域名做同样的检测。"

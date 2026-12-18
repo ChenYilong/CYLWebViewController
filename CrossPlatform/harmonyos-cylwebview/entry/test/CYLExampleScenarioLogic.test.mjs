@@ -1,4 +1,5 @@
 // [EN] node --test --experimental-strip-types entry/test/CYLExampleScenarioLogic.test.mjs [CN] 同左。
+// [EN] The expected sentences are those of the Android panel (CYLExamplePanelTest.kt, PR #61). [CN] 期望的句子与 Android 面板（CYLExamplePanelTest.kt，PR #61）相同。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,79 +10,160 @@ const unserved = new Map(root.toggles.filter((t) => !(t.api && t.api.harmonyOS))
   [t.id, t.notReady && t.notReady.harmonyOS ? t.notReady.harmonyOS : t.todo]));
 const cases = L.cylParseCases(root, 'en-US', unserved);
 const byId = (id) => cases.find((c) => c.id === id);
+const row = (id, ok, value = '') => L.cylProbeRow(id, ok, value);
 
 test('locale pick: cn on a Chinese device, en otherwise, fallback and plain strings', () => {
   const v = { en: 'Hello', cn: '你好' };
   assert.equal(L.cylPickText(v, 'zh-Hans'), '你好');
   assert.equal(L.cylPickText(v, 'en-US'), 'Hello');
+  assert.equal(L.cylPickText(v, 'fr'), 'Hello');
   assert.equal(L.cylPickText({ en: 'Only' }, 'zh-CN'), 'Only');
   assert.equal(L.cylPickText({ cn: '仅' }, 'en'), '仅');
   assert.equal(L.cylPickText('plain', 'zh'), 'plain');
   assert.equal(L.cylPickText(undefined, 'en'), '');
 });
 
-test('every scenario, DNS case and local server case becomes a card', () => {
-  assert.equal(cases.length, root.scenarios.length + root.dnsPollutionCases.length + root.localServerScenarios.length);
-  assert.equal(byId('githubLogin').title, 'GitHub login page');
-  assert.equal(L.cylParseCases(root, 'zh-Hans', unserved).find((c) => c.id === 'dnsBaseline').title.startsWith('A.'), true);
+test('probe labels are plain words, as Android', () => {
+  assert.equal(L.cylProbeLabel('csrfToken'), 'CSRF token');
+  assert.equal(L.cylProbeLabel('form'), 'Form');
+  assert.equal(L.cylProbeLabel('httpOnlyHidden'), 'HTTP only hidden');
+  assert.equal(L.cylProbeLabel('appStoreHasSession'), 'App store has session');
+  assert.equal(L.cylProbeLabel('https'), 'HTTPS');
+  assert.equal(L.cylProbeLabel('fetchBody'), 'Fetch body');
 });
 
-test('status model', () => {
+test('verdict of one run', () => {
+  const good = L.cylRunRows(false, true, '', [row('form', true, 'true'), row('fields', true, 'true')]);
+  assert.equal(L.cylScore(good), '3/3');
+  assert.equal(L.cylRowsPassed(good), true);
+  assert.equal(L.cylSingleSummary(good, false), '3/3 checks passed');
+  // the load is the first row; when it fails the checks cannot run and count as failed
+  const notLoaded = L.cylRunRows(false, false, 'net::ERR_NAME_NOT_RESOLVED', [row('host', true)]);
+  assert.equal(L.cylScore(notLoaded), '0/2');
+  assert.equal(notLoaded[1].value, 'page did not load');
+  assert.equal(notLoaded[0].value, 'net::ERR_NAME_NOT_RESOLVED');
+  assert.equal(L.cylSingleSummary(notLoaded, false), '0/2 checks passed, failed: page loads, host');
+  assert.equal(L.cylVerdictOf(notLoaded), 'failed');
+  assert.equal(L.cylVerdictOf(good), 'passed');
+});
+
+test('expectLoadFail: not loading is the pass', () => {
+  const failed = L.cylRunRows(true, false, '503', []);
+  assert.equal(L.cylRowsPassed(failed), true);
+  assert.equal(L.cylSingleSummary(failed, true), 'Page did not load: expected');
+  assert.equal(failed[0].label, 'Page did not load: expected');
+  const loaded = L.cylRunRows(true, true, '', []);
+  assert.equal(L.cylRowsPassed(loaded), false);
+  assert.equal(L.cylSingleSummary(loaded, true), 'Page loaded, but this scenario expects it not to load');
+});
+
+test('Compare ON vs OFF wording', () => {
+  const on = L.cylRunRows(false, true, '', [row('form', true), row('fields', true), row('title', true)]);
+  const off = L.cylRunRows(false, true, '', [row('form', false), row('fields', false), row('title', true)]);
+  const matters = L.cylCompare(on, off);
+  assert.equal(matters.summary, 'ON 4/4, OFF 2/4: the switch matters (changed: form, fields)');
+  assert.equal(matters.matters, true);
+  assert.equal(L.cylCompare(on, on).summary, 'Same result (ON 4/4, OFF 4/4): this switch does not matter here');
+  const offFails = L.cylRunRows(false, false, 'net::ERR_NAME_NOT_RESOLVED', [row('host', true)]);
+  const onOk = L.cylRunRows(false, true, '', [row('host', true)]);
+  assert.equal(L.cylCompare(onOk, offFails).summary, 'ON 2/2, OFF 0/2: the switch matters (changed: page loads, host)');
+});
+
+test('status model and summary line', () => {
   assert.equal(L.cylStatusOf(byId('githubLogin'), ''), 'Not run');
   assert.equal(L.cylStatusOf(byId('githubLogin'), 'passed'), 'Passed');
   assert.equal(L.cylStatusOf(byId('githubLogin'), 'failed'), 'Failed');
+  assert.equal(L.cylStatusTitle('Passed'), '\u2713 Passed');
+  assert.equal(L.cylStatusTitle('Failed'), '\u2717 Failed');
+  assert.equal(L.cylStatusTitle('Manual'), 'Manual');
   assert.equal(L.cylStatusOf(byId('dnsInvalidSystemDns'), ''), 'Manual');
   assert.equal(L.cylStatusOf(byId('dnsIspSpecific'), ''), 'Not ported');
+  assert.equal(L.cylStatusOf(byId('dnsSpeedRanking'), ''), 'Not ported');
+  // a TODO card and a card covered by another test stay "Not run", as on Android, but have no button
+  assert.equal(L.cylStatusOf(byId('githubLoginPost'), ''), 'Not run');
+  assert.notEqual(byId('githubLoginPost').todo, '');
+  assert.equal(L.cylStatusOf(byId('dnsFailoverNextIp'), ''), 'Not run');
+  assert.equal(L.cylIsAutomated(byId('dnsFailoverNextIp')), false);
+  // platform reasons: the local web server and a host mapping this platform cannot switch on
   assert.equal(L.cylStatusOf(byId('dnsBurst'), ''), 'Not available here');
   assert.equal(byId('dnsBurst').reason, 'needs the local web server, TODO for this platform');
-  assert.equal(L.cylStatusOf(byId('localSelfCheck'), ''), 'Not available here');
-  assert.equal(L.cylStatusOf(byId('githubLoginPost'), ''), 'Not available here');
-  // a DNS case that needs the unserved host mapping ON cannot run here
   assert.equal(L.cylStatusOf(byId('dnsPollutedLoopback'), ''), 'Not available here');
   assert.match(byId('dnsPollutedLoopback').reason, /hostMapping/);
-  // no probes and no unserved switch: the person judges
-  assert.equal(L.cylStatusOf(byId('dnsBaseline'), ''), 'Manual');
+  // a DNS case without checks is run: the load is the check, as on Android
+  assert.equal(L.cylStatusOf(byId('dnsBaseline'), ''), 'Not run');
+  assert.equal(L.cylSummaryLine(['Passed', 'Failed', 'Manual']), 'Passed 1   Failed 1   Not run 0');
+  const all = cases.map((c) => L.cylStatusOf(c, ''));
+  assert.equal(L.cylSummaryOf(cases, new Map()), `Passed 0   Failed 0   Not run ${all.filter((s) => s === 'Not run').length}`);
 });
 
-test('counts and run-all selection', () => {
-  const verdicts = new Map([['githubLogin', 'passed'], ['githubRedirect', 'failed']]);
-  const n = L.cylCounts(cases, verdicts);
-  assert.equal(n.passed, 1);
-  assert.equal(n.failed, 1);
-  const runnable = cases.filter((c) => !c.notPorted && c.available);
-  assert.equal(n.notRun, runnable.length - 2);
-  assert.deepEqual(cases.filter(L.cylIsAutomated).map((c) => c.id), ['githubLogin', 'githubRedirect']);
+test('Run all: automated, no real IP, not manual, not ported, no TODO, not covered', () => {
+  const queue = L.cylRunAllQueue(cases).map((c) => c.id);
+  for (const id of ['dnsCorrectIp', 'dnsInvalidSystemDns', 'dnsIspSpecific', 'githubLoginPost', 'dnsFailoverNextIp']) {
+    assert.equal(queue.includes(id), false, id);
+  }
+  assert.deepEqual(['githubLogin', 'githubRedirect', 'dnsBaseline'].filter((id) => !queue.includes(id)), []);
+  assert.equal(L.cylNeedsRealIp(byId('dnsCorrectIp')), true);
+  assert.equal(L.cylNeedsRealIp(byId('dnsIpInUrl')), true);
+  assert.equal(L.cylRunAllProgress(1, 5, 'A. Baseline'), 'Running 2 of 5: A. Baseline');
+  assert.equal(L.cylRunAllDone(5), 'Run all finished: 5 scenarios run');
+  assert.equal(L.cylRunningText('X', false), 'Running X...');
+  assert.equal(L.cylRunningText('X', true), 'Running X with the switch ON, then OFF...');
 });
 
-test('detail data: mapping prefill and checklist lines', () => {
-  assert.equal(byId('dnsPollutedLoopback').mapping, 'github.com=127.0.0.1');
-  assert.equal(byId('dnsCorrectIp').mapping, 'github.com=<real IP>');
-  assert.deepEqual(byId('dnsInvalidSystemDns').switches, ['hostMapping']);
+test('the real IP: refusal, field text and the url of the run', () => {
+  const e = byId('dnsIpInUrl');
+  assert.equal(L.cylHasField(e), true);
+  assert.equal(L.cylDefaultFieldText(e), '<real IP>');
+  assert.equal(L.cylFieldLabel(e), 'IP for the URL');
+  assert.equal(L.cylRefusal(e, '<real IP>'), 'Type the real IP in the field first (replace <real IP>)');
+  assert.equal(L.cylRefusal(e, '203.0.113.7'), '');
+  assert.equal(L.cylRunUrl(e, ' 203.0.113.7 '), 'https://203.0.113.7/login');
+  const c = byId('dnsCorrectIp');
+  assert.equal(L.cylDefaultFieldText(c), 'github.com=<real IP>');
+  assert.equal(L.cylFieldLabel(c), 'Host mapping (host=ip)');
+  assert.equal(L.cylHasField(byId('githubLogin')), false);
+  assert.equal(L.cylRefusal(byId('githubLogin'), '<real IP>'), '');
+});
+
+test('cards of the shared file: order, titles, first sentence, compare switch, expectLoadFail', () => {
+  assert.equal(cases.length, root.scenarios.length + root.localServerScenarios.length + root.dnsPollutionCases.length);
+  assert.deepEqual(cases.map((c) => c.group).filter((g, i, a) => a.indexOf(g) === i), ['scenario', 'localServer', 'dns']);
+  assert.equal(L.cylSectionTitle(cases, 0), `Real pages (${root.scenarios.length})`);
+  assert.equal(L.cylSectionTitle(cases, 1), '');
+  const first = (g) => cases.findIndex((c) => c.group === g);
+  assert.equal(L.cylSectionTitle(cases, first('localServer')), `Local server (the app's own web server, offline) (${root.localServerScenarios.length})`);
+  assert.equal(L.cylSectionTitle(cases, first('dns')), `DNS pollution cases (${root.dnsPollutionCases.length})`);
+  assert.equal(L.cylParseCases(root, 'zh-Hans', unserved).find((c) => c.id === 'localDnsMapped').title.startsWith('G.'), true);
+  assert.equal(byId('dnsBaseline').summary, 'Nothing is changed.');
+  assert.equal(L.cylParseCases(root, 'zh-Hans', unserved).find((c) => c.id === 'dnsBaseline').summary, '什么都不改。');
+  assert.equal(L.cylFirstSentence('Hello world. And more.'), 'Hello world.');
+  assert.equal(L.cylFirstSentence('No full stop'), 'No full stop');
+  assert.equal(L.cylFirstSentence('lower case. Next'), 'Lower case.');
+  assert.equal(byId('githubLogin').expect, '');
+  // the switch Compare turns off
+  assert.equal(L.cylCompareSwitch(byId('githubLogin')), 'ajaxHook');
+  assert.equal(L.cylCompareSwitch(byId('localEcho')), 'ajaxHook');
+  assert.equal(L.cylCompareSwitch(byId('localDnsMapped')), 'hostMapping');
+  assert.equal(L.cylCompareSwitch(byId('dnsPollutedLoopback')), 'hostMapping');
+  assert.equal(L.cylCompareSwitch(byId('localDnsUnmapped')), '');
+  assert.equal(byId('dnsPollutedLoopback').expectLoadFail, true);
+  assert.equal(byId('localDnsUnmapped').expectLoadFail, true);
+});
+
+test('detail data: sentences, checklist lines, switches it uses', () => {
+  assert.deepEqual(L.cylSentences('One. Two! 三。四？ Five'), ['One.', 'Two!', '三。', '四？', 'Five']);
   const lines = L.cylChecklist(byId('dnsInvalidSystemDns'));
   assert.deepEqual(lines.map((l) => l.label), ['Do', 'You should see']);
+  assert.equal(lines[0].items.length >= 1, true);
   assert.equal(L.cylManualVerdict(true), 'passed');
   assert.equal(L.cylManualVerdict(false), 'failed');
-});
-
-test('probe words and result lines', () => {
-  assert.equal(L.cylProbeLabel('form'), 'Sign-in form posts to /session');
-  assert.equal(L.cylProbeLabel('someNewCheck'), 'Some new check');
-  assert.equal(L.cylOutcomeLine(new L.CYLProbeOutcome('https', false, '"http:"')), 'The page is on https (found: "http:")');
-  assert.equal(L.cylOutcomeMark(new L.CYLProbeOutcome('https', true, '')), '\u2713');
-  assert.equal(L.cylOutcomeMark(new L.CYLProbeOutcome('https', false, '')), '\u2717');
-  const o = [new L.CYLProbeOutcome('a', true, ''), new L.CYLProbeOutcome('b', false, 'x')];
-  assert.equal(L.cylVerdictOf(o), 'failed');
-  assert.equal(L.cylRunSummary(o), 'Failed 1/2 (failed: b)');
-  assert.equal(L.cylVerdictOf([]), 'failed');
-});
-
-test('ON / OFF comparison wording', () => {
-  const mk = (flags) => flags.map((f, i) => new L.CYLProbeOutcome(['title', 'form', 'fields'][i], f, ''));
-  const matters = L.cylCompare(mk([true, true, true]), mk([true, false, false]));
-  assert.equal(matters.summary, 'ON 3/3, OFF 1/3: the switch matters (changed: form, fields)');
-  assert.equal(matters.matters, true);
-  const same = L.cylCompare(mk([true, false, true]), mk([true, false, true]));
-  assert.equal(same.summary, 'same result: this switch does not matter here');
+  assert.equal(L.cylCoveredText('T (JVM)'), 'Checked by the JVM test T (JVM), not on the phone: nothing to run here.');
+  assert.equal(L.CYL_NOT_PORTED_TEXT, 'Not ported: there is nothing to run on this platform.');
+  const use = L.cylSwitchUse(byId('githubLogin'), unserved);
+  assert.deepEqual(use.all, root.scenarios.find((s) => s.id === 'githubLogin').runWith);
+  assert.deepEqual(use.served, []);
+  assert.deepEqual(use.unserved, use.all);
+  assert.deepEqual(L.cylSwitchUse(byId('localDnsUnmapped'), unserved).all, []);
 });
 
 test('Compare is disabled with the plain reason where the switch is not served', () => {
@@ -89,17 +171,22 @@ test('Compare is disabled with the plain reason where the switch is not served',
   assert.equal(s.enabled, false);
   assert.match(s.text, /this platform cannot flip this switch/);
   assert.match(s.text, /ajaxHook/);
-  const live = L.cylCompareState(byId('githubLogin'), new Map());
-  assert.equal(live.enabled, true);
-  assert.equal(L.cylKeySwitch(byId('dnsBaseline')), 'hostMapping');
+  assert.equal(L.cylCompareState(byId('githubLogin'), new Map()).enabled, true);
+  assert.equal(L.cylCompareState(byId('localDnsUnmapped'), new Map()).enabled, false);
 });
 
-test('probe operators', () => {
+test('shortened values and probe operators', () => {
+  assert.equal(L.cylShorten('"abc"'), 'abc');
+  assert.equal(L.cylShorten('x'.repeat(70)), 'x'.repeat(57) + '...');
   assert.equal(L.cylProbePasses('equals', 'true', true), true);
   assert.equal(L.cylProbePasses('contains', '"Sign in to GitHub"', 'Sign in'), true);
-  assert.equal(L.cylProbePasses('greaterThan', '30', 20), true);
-  assert.equal(L.cylProbePasses('containsAll', 'a,b,c', ['a', 'c']), true);
-  assert.equal(L.cylProbePasses('equals', 'false', true), false);
+  assert.equal(L.cylProbePasses('greaterThan', '88', 20), true);
+  assert.equal(L.cylProbePasses('greaterThan', '20', 20), false);
+  assert.equal(L.cylProbePasses('greaterThan', '"abc"', 20), false);
+  assert.equal(L.cylProbePasses('containsAll', '["_gh_sess","logged_in","_octo"]', ['_gh_sess', 'logged_in']), true);
+  assert.equal(L.cylProbePasses('containsAll', '["_gh_sess"]', ['_gh_sess', 'logged_in']), false);
+  assert.equal(L.cylProbePasses('containsAll', '"a, b"', ['a', 'b']), true);
+  assert.equal(L.cylProbePasses('unknown', '1', 1), false);
 });
 
 // [EN] The "Local server" group (docs/Local-Server.md): `path` against the local origin, `expectLoadFail`, and the cards that
@@ -127,14 +214,13 @@ test('local server cards with a live server: automated, a failed load is the pas
     assert.equal(liveById(id).available, true, id);
     assert.equal(L.cylIsAutomated(liveById(id)), true, id);
     assert.equal(L.cylStatusOf(liveById(id), ''), 'Not run', id);
+    assert.equal(L.cylRunAllQueue(live).includes(liveById(id)), true, id);
   }
   assert.equal(liveById('localStatus').expectLoadFail, true);
   assert.equal(liveById('localDnsUnmapped').expectLoadFail, true);
   assert.equal(liveById('localIndex').expectLoadFail, false);
   assert.equal(L.cylStatusOf(liveById('localDnsMapped'), ''), 'Not available here');
   assert.match(liveById('localDnsMapped').reason, /^hostMapping: /);
-  assert.equal(L.cylLoadFailVerdict(true), 'passed');
-  assert.equal(L.cylLoadFailVerdict(false), 'failed');
 });
 
 test('local server cards with a live server: Compare stays honest (the key switch cannot be flipped)', () => {
@@ -146,17 +232,10 @@ test('local server cards with a live server: Compare stays honest (the key switc
 test('live server: scenarios and DNS cases keep their statuses; a DNS case needing hostMapping names the switch', () => {
   assert.equal(L.cylStatusOf(liveById('githubLogin'), ''), 'Not run');
   assert.equal(L.cylStatusOf(liveById('dnsInvalidSystemDns'), ''), 'Manual');
-  assert.equal(L.cylStatusOf(liveById('dnsBaseline'), ''), 'Manual');
+  assert.equal(L.cylStatusOf(liveById('dnsBaseline'), ''), 'Not run');
   assert.equal(L.cylStatusOf(liveById('dnsBurst'), ''), 'Not available here');
   assert.match(liveById('dnsBurst').reason, /^hostMapping: /);
   assert.equal(L.cylStatusOf(liveById('dnsPollutedLoopback'), ''), 'Not available here');
-});
-
-test('probe labels: the GitHub wording only for scenarios, plain words for the local server cards', () => {
-  assert.equal(L.cylProbeLabel('title', 'scenario'), 'Page title is "Sign in to GitHub"');
-  assert.equal(L.cylProbeLabel('title', 'localServer'), 'Title');
-  assert.equal(L.cylOutcomeLine(new L.CYLProbeOutcome('form', true, '', 'localServer')), 'Form');
-  assert.equal(L.cylOutcomeLine(new L.CYLProbeOutcome('form', true, '')), 'Sign-in form posts to /session');
 });
 
 test('probe operators: a JSON-encoded string result is decoded (quotes and backslashes in the page text)', () => {

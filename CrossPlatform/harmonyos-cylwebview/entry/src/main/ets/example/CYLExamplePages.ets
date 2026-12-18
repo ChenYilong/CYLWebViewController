@@ -23,10 +23,13 @@ import {
 } from './CYLExampleTestPanel';
 import { CYLExampleLocalServer } from './CYLExampleLocalServer';
 import {
-  CYL_LOAD_FAIL_GRACE_MS, CYL_PROBE_SETTLE_MS, CYL_SCENARIO_TIMEOUT_MS, CYL_VERDICT_FAILED, CYL_VERDICT_NONE, CYLCase, CYLChecklistLine, CYLProbeOutcome,
-  CYL_STATUS_FAILED, CYL_STATUS_MANUAL, CYL_STATUS_NOT_AVAILABLE, CYL_STATUS_NOT_PORTED, CYL_STATUS_PASSED,
-  cylChecklist, cylCompareState, cylCounts, cylIsAutomated, cylIsChecklist, cylManualVerdict, cylOutcomeLine,
-  cylLoadFailVerdict, cylOutcomeMark, cylRunSummary, cylStatusOf, cylVerdictOf
+  CYL_BLANK_URL, CYL_LOAD_FAIL_GRACE_MS, CYL_NO_PROBE_SETTLE_MS, CYL_NOT_PORTED_TEXT, CYL_PROBE_SETTLE_MS,
+  CYL_SCENARIO_TIMEOUT_MS, CYL_STATUS_FAILED, CYL_STATUS_MANUAL, CYL_STATUS_NOT_AVAILABLE, CYL_STATUS_NOT_PORTED,
+  CYL_STATUS_PASSED, CYL_VERDICT_NONE, CYLCase, CYLCaseProbe, CYLChecklistLine, CYLRunRow, cylChecklist, cylCompareLine,
+  cylCompareState, cylCompareSwitch, cylCoveredText, cylDefaultFieldText, cylFieldLabel, cylHasField, cylIsChecklist,
+  cylManualVerdict, cylProbeRow, cylRefusal, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows,
+  cylRunningText, cylScore, cylSectionTitle, cylSingleSummary, cylStatusOf, cylStatusTitle, cylSummaryOf, cylSwitchUse,
+  cylUnservedLine, cylUnservedText, cylVerdictOf
 } from './CYLExampleScenarioLogic';
 
 /**
@@ -116,25 +119,31 @@ export struct CYLExampleBrowserPage {
   private addressBar: CYLSearchBarView = cylWebViewAddressBar();
   // [EN] The library's page lifecycle (CYLDeallocBlockExecutor): the demo registers one cleanup per page, which logs. [CN] 库提供的页面生命周期（CYLDeallocBlockExecutor）：演示应用为每个页面注册一个清理动作，执行时写日志。
   private pageLifecycle = cylWebViewPageLifecycle();
-  // [EN] The Test panel v2 (docs/Example-Test-Panel.md, "Panel v2"): the shared data, the cards, the verdict of each card
-  //      and the card whose detail is open. The logic (status, wording, comparison) is CYLExampleScenarioLogic.ts.
-  // [CN] 测试面板 v2（docs/Example-Test-Panel.md「Panel v2」）：共用数据、卡片、每张卡片的结论，以及已展开详情的卡片。
-  //      逻辑（状态、措辞、对比）在 CYLExampleScenarioLogic.ts。
+  // [EN] Test panel v2 (docs/Example-Test-Panel.md, "Panel v2"; wording and rules as the Android panel, PR #61): shared data, cards, the
+  //      verdict of every card and the card whose detail is open. The logic (status, wording, comparison) is in CYLExampleScenarioLogic.ts.
+  // [CN] 测试面板 v2（docs/Example-Test-Panel.md「Panel v2」；措辞与规则同 Android 面板，PR #61）：共用数据、卡片、每张卡片的结论，
+  //      以及已展开详情的卡片。逻辑（状态、措辞、对比）在 CYLExampleScenarioLogic.ts。
   @State private showsPanel: boolean = false;
   @State private buttonTitle: string = 'Test';
   @State private cases: CYLCase[] = [];
   @State private verdicts: Map<string, string> = new Map<string, string>();
   @State private selectedId: string = '';
-  @State private outcomes: CYLProbeOutcome[] = [];
+  @State private rows: CYLRunRow[] = [];
+  @State private summary: string = '';
+  @State private summaryOk: boolean = true;
   @State private message: string = '';
   @State private running: boolean = false;
   private testData: CYLExampleTestData = new CYLExampleTestData();
   private switchList: CYLTagListState = cylExampleTagList();
-  // [EN] The host mapping input: the example's CYLSearch field, prefilled from the case's `mapping`. [CN] 主机映射输入框：示例的 CYLSearch 输入框，按用例的 `mapping` 预填。
+  // [EN] The host mapping input: the example's CYLSearch field, prefilled from the case's `mapping` (or `<real IP>`). [CN] 主机映射输入框：示例的 CYLSearch 输入框，按用例的 `mapping`（或 `<real IP>`）预填。
   private mappingBar: CYLSearchBarView = new CYLSearchBarView();
   private waiting: CYLCase | undefined = undefined;
   private waitingDone: (() => void) | undefined = undefined;
   private waitingTimer: number = -1;
+  private blankTimer: number = -1;
+  private blankFirst: boolean = false;
+  private pendingUrl: string = '';
+  private runId: number = 0;
 
   aboutToAppear(): void {
     this.setUpTestPanel();
@@ -183,105 +192,81 @@ export struct CYLExampleBrowserPage {
     return this.cases.find((c: CYLCase): boolean => c.id === this.selectedId);
   }
 
-  // [EN] Opens the detail of a card: the switches it uses as the example's tags (all disabled here, with the reason as
-  //      subtitle) and the host mapping field prefilled. [CN] 打开卡片详情：它使用的开关（沿用示例的标签；这里全部不可用，副标题为原因）
-  //      与按用例预填的主机映射输入框。
+  // [EN] Opens the detail of a card: the switches it uses that this platform serves (none today) as the example's tags, and
+  //      the field prefilled from the file. [CN] 打开卡片详情：它使用的、本平台可提供的开关（目前没有）以示例的标签显示，以及按文件预填的输入框。
   private open(c: CYLCase): void {
     this.selectedId = c.id;
-    this.outcomes = [];
+    this.rows = [];
+    this.summary = '';
     this.message = '';
-    const titles = c.switches.map((id: string): string => this.testData.toggleTitles.get(id) ?? id);
-    this.switchList.menuDataSource = cylExampleSwitchSource(titles,
-      c.switches.map((id: string): string => this.testData.unserved.get(id) ?? ''),
-      c.switches.map((id: string): boolean => !this.testData.unserved.has(id)));
+    const served = cylSwitchUse(c, this.testData.unserved).served;
+    this.switchList.menuDataSource = cylExampleSwitchSource(
+      served.map((id: string): string => this.testData.toggleTitles.get(id) ?? id),
+      served.map((id: string): string => ''), served.map((id: string): boolean => false));
     this.switchList.reloadMenuData();
-    this.mappingBar.setText(c.mapping, false);
+    this.mappingBar.setText(cylDefaultFieldText(c), false);
   }
 
-  // [EN] Loads the card's address in this tab and resolves when its checks have run, its failed load was reported or after
-  //      30 s. A "Local server" card starts the example's own server first. HarmonyOS serves no switch, so `switches`
-  //      cannot be applied: the page runs as the library is. [CN] 在本标签页加载卡片地址；检查项执行完毕、报告了加载失败或 30 秒后结束。
-  //      “Local server”卡片先启动示例自己的服务器。鸿蒙不提供任何开关，因此 `switches` 无法应用：页面按库的现状运行。
+  // [EN] The text of the field of the open detail, else the file's. [CN] 已打开详情的输入框文字，否则取文件中的值。
+  private fieldText(c: CYLCase): string {
+    return this.selectedId === c.id && cylHasField(c) ? this.mappingBar.text : cylDefaultFieldText(c);
+  }
+
+  // [EN] Runs a card once: loads about:blank first (the end of the previous page is over before the target loads, so a stale event
+  //      cannot end this run), then the address; waits for the end of the load (30 s at most), runs the checks and stores the verdict.
+  //      HarmonyOS serves no switch, so `switches` cannot be applied: the page runs as the library is.
+  // [CN] 运行一张卡片：先加载 about:blank（上一页在目标加载前已结束，过期事件无法结束本次运行），再加载地址；等待加载结束（最多 30 秒），
+  //      执行检查并保存结论。鸿蒙不提供任何开关，因此 `switches` 无法应用：页面按库的现状运行。
   private runOne(c: CYLCase): Promise<void> {
     return new Promise<void>((resolve: () => void): void => {
+      const fieldText = this.fieldText(c);
+      const refusal = cylRefusal(c, fieldText);
+      if (refusal.length > 0) {
+        this.message = refusal;
+        resolve();
+        return;
+      }
+      this.runId++;
+      const id = this.runId;
+      this.rows = [];
+      this.summary = '';
       this.waiting = c;
       this.waitingDone = resolve;
-      this.outcomes = [];
-      this.message = c.title + ': loading';
+      this.blankFirst = true;
+      this.pendingUrl = '';
       this.waitingTimer = setTimeout((): void => {
-        this.conclude(c, CYL_VERDICT_FAILED, c.title + ': timed out after ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s');
+        if (this.runId === id && this.waiting === c) {
+          this.finish(c, cylRunRows(c.expectLoadFail, false, 'did not finish loading in ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s',
+            c.probes.map((p: CYLCaseProbe): CYLRunRow => cylProbeRow(p.id, false, ''))));
+        }
       }, CYL_SCENARIO_TIMEOUT_MS);
-      this.startAndLoad(c);
+      this.startAndLoad(c, fieldText, id);
     });
   }
 
-  private async startAndLoad(c: CYLCase): Promise<void> {
+  // [EN] A "Local server" card starts the example's own server first (the port is only known then); then about:blank, then the address. [CN] “Local server”卡片先启动示例自己的服务器（此时才知道端口）；然后加载 about:blank，再加载地址。
+  private async startAndLoad(c: CYLCase, fieldText: string, id: number): Promise<void> {
     try {
       if (c.group === 'localServer') {
         await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
       }
-      const address = cylExampleScenarioAddress(c);
-      this.message = c.title + ': loading ' + address;
-      this.controller.loadUrl(address);
-    } catch (error) {
-      this.conclude(c, CYL_VERDICT_FAILED, c.title + ': ' + (error as Error).message);
-    }
-  }
-
-  // [EN] Ends the run of `c` once: its verdict and message, then the caller's `resolve`. [CN] 结束 `c` 的运行（只执行一次）：结论与说明，然后调用 `resolve`。
-  private conclude(c: CYLCase, verdict: string, message: string): void {
-    if (this.waiting !== c) {
-      return;
-    }
-    const done = this.waitingDone;
-    this.waiting = undefined;
-    this.waitingDone = undefined;
-    clearTimeout(this.waitingTimer);
-    this.setVerdict(c, verdict);
-    this.message = message;
-    if (done !== undefined) {
-      done();
-    }
-  }
-
-  private pageEnded(): void {
-    const c = this.waiting;
-    if (c === undefined) {
-      return;
-    }
-    if (c.expectLoadFail) {
-      // [EN] The failure is reported before the end of the load; if none came, the page loaded and the card fails. [CN] 失败会在加载结束之前报告；若没有，则页面加载成功，卡片失败。
-      clearTimeout(this.waitingTimer);
-      this.waitingTimer = setTimeout((): void => {
-        this.conclude(c, cylLoadFailVerdict(false), c.title + ': the page loaded, a failed load was expected');
-      }, CYL_LOAD_FAIL_GRACE_MS);
-      return;
-    }
-    // [EN] The page's own scripts (fetch, XHR, a form in a frame) answer after the load ended: wait before the checks. [CN] 页面自己的脚本（fetch、XHR、frame 中的表单）在加载结束后才返回：先等待再执行检查。
-    setTimeout((): void => {
-      if (this.waiting !== c) {
+      if (this.runId !== id || this.waiting !== c) {
         return;
       }
-      cylExampleRunProbes(this.controller, c.probes, c.group).then((outcomes: CYLProbeOutcome[]): void => {
-        if (this.waiting !== c) {
-          return;
+      this.pendingUrl = cylExampleScenarioAddress(c, fieldText);
+      // [EN] A blank page that never reports its end must not stop the run. [CN] 空白页若一直不上报结束，也不能让运行停住。
+      this.blankTimer = setTimeout((): void => {
+        if (this.runId === id && this.waiting === c && this.blankFirst) {
+          this.blankFirst = false;
+          this.controller.loadUrl(this.pendingUrl);
         }
-        this.outcomes = outcomes;
-        this.conclude(c, cylVerdictOf(outcomes), c.title + ': ' + cylRunSummary(outcomes));
-      });
-    }, CYL_PROBE_SETTLE_MS);
-  }
-
-  // [EN] The container reports the failure of the main frame: a pass for a card that expects it, a failure otherwise. [CN] 容器报告主 frame 的加载失败：对期望失败的卡片是通过，否则是失败。
-  private loadFailed(url: string, description: string): void {
-    const c = this.waiting;
-    if (c === undefined) {
-      return;
-    }
-    if (c.expectLoadFail) {
-      this.conclude(c, cylLoadFailVerdict(true), c.title + ': the load failed as this card expects: ' + description);
-    } else {
-      this.conclude(c, CYL_VERDICT_FAILED, c.title + ': load failed: ' + description);
+      }, 3000);
+      this.controller.loadUrl(CYL_BLANK_URL);
+    } catch (error) {
+      if (this.runId === id && this.waiting === c) {
+        this.finish(c, cylRunRows(c.expectLoadFail, false, (error as Error).message,
+          c.probes.map((p: CYLCaseProbe): CYLRunRow => cylProbeRow(p.id, false, ''))));
+      }
     }
   }
 
@@ -296,13 +281,94 @@ export struct CYLExampleBrowserPage {
     }
   }
 
-  private async runAll(): Promise<void> {
+  private finish(c: CYLCase, rows: CYLRunRow[]): void {
+    clearTimeout(this.waitingTimer);
+    clearTimeout(this.blankTimer);
+    const done = this.waitingDone;
+    this.waiting = undefined;
+    this.waitingDone = undefined;
+    this.blankFirst = false;
+    this.rows = rows;
+    this.summary = cylSingleSummary(rows, c.expectLoadFail);
+    this.summaryOk = cylRowsPassed(rows);
+    this.setVerdict(c, cylVerdictOf(rows));
+    if (done !== undefined) {
+      done();
+    }
+  }
+
+  // [EN] The container reports the end of a load. [CN] 容器上报加载结束。
+  private pageEnded(url: string): void {
+    const c = this.waiting;
+    if (c === undefined) {
+      return;
+    }
+    if (this.blankFirst) {
+      if (url === CYL_BLANK_URL) {
+        this.blankFirst = false;
+        clearTimeout(this.blankTimer);
+        this.controller.loadUrl(this.pendingUrl);
+      }
+      return;
+    }
+    if (url === CYL_BLANK_URL) {
+      return;
+    }
+    const id = this.runId;
+    // [EN] A second for scripts that build the page after the load event; a card whose pass is a failed load waits for the failure to be reported.
+    // [CN] 留一秒给 load 事件之后才构建页面的脚本；以加载失败为通过的卡片则等待失败被上报。
+    const wait = c.expectLoadFail ? CYL_LOAD_FAIL_GRACE_MS : (c.probes.length === 0 ? CYL_NO_PROBE_SETTLE_MS : CYL_PROBE_SETTLE_MS);
+    setTimeout((): void => {
+      if (this.runId !== id || this.waiting !== c) {
+        return;
+      }
+      if (c.expectLoadFail || c.probes.length === 0) {
+        this.finish(c, cylRunRows(c.expectLoadFail, true, '', []));
+        return;
+      }
+      cylExampleRunProbes(this.controller, c.probes).then((rows: CYLRunRow[]): void => {
+        if (this.runId === id && this.waiting === c) {
+          this.finish(c, cylRunRows(false, true, '', rows));
+        }
+      });
+    }, wait);
+  }
+
+  // [EN] The container reports a failed load. [CN] 容器上报加载失败。
+  private pageFailed(url: string, description: string): void {
+    const c = this.waiting;
+    if (c === undefined || this.blankFirst || url === CYL_BLANK_URL) {
+      return;
+    }
+    this.finish(c, cylRunRows(c.expectLoadFail, false, description.length > 0 ? description : 'load failed',
+      c.probes.map((p: CYLCaseProbe): CYLRunRow => cylProbeRow(p.id, false, ''))));
+  }
+
+  private async runSingle(c: CYLCase): Promise<void> {
+    if (this.running) {
+      return;
+    }
     this.running = true;
-    for (const c of this.cases.filter(cylIsAutomated)) {
-      await this.runOne(c);
+    this.message = cylRunningText(c.title, false);
+    await this.runOne(c);
+    if (this.message.startsWith('Running')) {
+      this.message = '';
     }
     this.running = false;
-    this.message = 'Run all automated: finished';
+  }
+
+  private async runAll(): Promise<void> {
+    if (this.running) {
+      return;
+    }
+    this.running = true;
+    const queue = cylRunAllQueue(this.cases);
+    for (let i = 0; i < queue.length; i++) {
+      this.message = cylRunAllProgress(i, queue.length, queue[i].title);
+      await this.runOne(queue[i]);
+    }
+    this.running = false;
+    this.message = cylRunAllDone(queue.length);
   }
 
   private chipColor(status: string): string {
@@ -323,7 +389,7 @@ export struct CYLExampleBrowserPage {
 
   @Builder
   chip(status: string) {
-    Text(status)
+    Text(cylStatusTitle(status))
       .fontSize(12)
       .fontColor(Color.White)
       .backgroundColor(this.chipColor(status))
@@ -334,11 +400,8 @@ export struct CYLExampleBrowserPage {
   @Builder
   summaryStrip() {
     Row({ space: 12 }) {
-      Text('Passed ' + cylCounts(this.cases, this.verdicts).passed).fontColor('#2E9E5B').fontSize(14)
-      Text('Failed ' + cylCounts(this.cases, this.verdicts).failed).fontColor('#D64545').fontSize(14)
-      Text('Not run ' + cylCounts(this.cases, this.verdicts).notRun).fontSize(14)
-        .fontColor($r('sys.color.font_secondary'))
-      Blank()
+      Text(cylSummaryOf(this.cases, this.verdicts)).fontSize(14).fontWeight(FontWeight.Bold)
+        .fontColor($r('sys.color.font_primary')).layoutWeight(1)
       Button('Run all automated').height(32).fontSize(13).enabled(!this.running).onClick((): void => {
         this.runAll();
       })
@@ -349,29 +412,42 @@ export struct CYLExampleBrowserPage {
   cardList() {
     Column({ space: 8 }) {
       this.summaryStrip()
-      Text(this.message).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+      if (this.message.length > 0) {
+        Text(this.message).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+      }
       List({ space: 8 }) {
-        ForEach(this.cases, (c: CYLCase) => {
+        ForEach(this.cases, (c: CYLCase, index: number) => {
           ListItem() {
             Column({ space: 4 }) {
-              Row() {
-                Text(c.title).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
-                  .layoutWeight(1)
-                this.chip(cylStatusOf(c, this.verdictOf(c)))
-              }.width('100%')
-              Text(c.summary).fontSize(13).fontColor($r('sys.color.font_secondary')).width('100%')
-              if (!c.available) {
-                Text(c.reason).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+              if (cylSectionTitle(this.cases, index).length > 0) {
+                Text(cylSectionTitle(this.cases, index)).fontSize(13).fontWeight(FontWeight.Bold)
+                  .fontColor($r('sys.color.font_secondary')).width('100%').margin({ top: 8 })
               }
+              Column({ space: 4 }) {
+                Row() {
+                  Text(c.title).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
+                    .layoutWeight(1)
+                  this.chip(cylStatusOf(c, this.verdictOf(c)))
+                }.width('100%')
+                Text(c.summary).fontSize(13).fontColor($r('sys.color.font_secondary')).width('100%')
+              }
+              .padding(12)
+              .backgroundColor($r('sys.color.comp_background_primary'))
+              .borderRadius(12)
+              .onClick((): void => {
+                this.open(c);
+              })
             }
-            .padding(12)
-            .backgroundColor($r('sys.color.comp_background_primary'))
-            .borderRadius(12)
-            .onClick((): void => {
-              this.open(c);
-            })
           }
         }, (c: CYLCase): string => c.id)
+        ListItem() {
+          Column({ space: 4 }) {
+            Text('Switches').fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_secondary'))
+              .width('100%').margin({ top: 8 })
+            Text(cylUnservedText(this.testData.toggleTitles, this.testData.unserved)).fontSize(12)
+              .fontColor($r('sys.color.font_secondary')).width('100%')
+          }
+        }
       }.layoutWeight(1)
     }
     .width('100%')
@@ -382,8 +458,8 @@ export struct CYLExampleBrowserPage {
   section(title: string, body: string) {
     if (body.length > 0) {
       Column({ space: 2 }) {
-        Text(title).fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
-        Text(body).fontSize(13).fontColor($r('sys.color.font_secondary'))
+        Text(title).fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_secondary'))
+        Text(body).fontSize(15).fontColor($r('sys.color.font_primary'))
       }.width('100%').alignItems(HorizontalAlign.Start)
     }
   }
@@ -392,77 +468,110 @@ export struct CYLExampleBrowserPage {
   detail(c: CYLCase) {
     Scroll() {
       Column({ space: 10 }) {
-        Row({ space: 8 }) {
-          Button('Back').height(32).fontSize(13).onClick((): void => {
-            this.selectedId = '';
-            this.message = '';
-          })
-          Text(c.title).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
-            .layoutWeight(1)
+        Button('< Back').height(32).fontSize(13).onClick((): void => {
+          this.selectedId = '';
+          this.message = '';
+        })
+        Text(c.title).fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary')).width('100%')
+        Row() {
           this.chip(cylStatusOf(c, this.verdictOf(c)))
         }.width('100%')
-        if (!c.available) {
-          Text(c.reason).fontSize(13).fontColor($r('sys.color.font_secondary')).width('100%')
+        if (cylIsChecklist(c)) {
+          // [EN] A manual case is a checklist: do this, then look for that. [CN] 手动用例是清单：先做这些，再看那些。
+          ForEach(cylChecklist(c), (line: CYLChecklistLine) => {
+            Column({ space: 2 }) {
+              Text(line.label).fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_secondary'))
+              ForEach(line.items, (item: string) => {
+                Text('\u2610  ' + item).fontSize(15).fontColor($r('sys.color.font_primary'))
+              })
+            }.width('100%').alignItems(HorizontalAlign.Start)
+          })
+          this.section('What it proves', c.proves)
+        } else {
+          this.section('What happens', c.situation)
+          this.section('What you should see', c.expect)
+          this.section('What it proves', c.proves)
         }
-        this.section('What happens', c.situation)
-        this.section('What you should see', c.expect)
-        this.section('What it proves', c.proves)
-        if (c.switches.length > 0) {
-          Text('Switches it uses').fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
-          CYLTagListView({ tagList: this.switchList }).width('100%').height(96)
-        }
-        if (c.mapping.length > 0) {
-          Text('Host mapping').fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
-          CYLSearchNavigationTitleBar({ searchBarView: this.mappingBar })
-          if (c.mappingHint.length > 0) {
-            Text(c.mappingHint).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
-          }
-        }
-        if (c.notPorted) {
-          Text('Not ported: no buttons, nothing to run on this platform.').fontSize(13)
+        if (c.automatedBy.length > 0) {
+          Text(cylCoveredText(c.automatedBy)).fontSize(13).fontWeight(FontWeight.Bold)
             .fontColor($r('sys.color.font_secondary')).width('100%')
-        } else if (c.available && cylIsChecklist(c)) {
-          this.checklist(c)
-        } else if (c.available) {
-          this.runner(c)
+        } else if (c.notPorted) {
+          Text(CYL_NOT_PORTED_TEXT).fontSize(13).fontWeight(FontWeight.Bold)
+            .fontColor($r('sys.color.font_secondary')).width('100%')
+        } else if (cylIsChecklist(c)) {
+          this.checklistButtons(c)
+        } else if (c.todo.length > 0) {
+          Text('Cannot run yet: ' + c.todo).fontSize(13).fontColor($r('sys.color.font_secondary')).width('100%')
+        } else {
+          this.switchesBlock(c)
+          if (!c.available) {
+            Text('Cannot run yet: ' + c.reason).fontSize(13).fontColor($r('sys.color.font_secondary')).width('100%')
+          } else {
+            if (cylHasField(c)) {
+              Text(cylFieldLabel(c)).fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_secondary'))
+              CYLSearchNavigationTitleBar({ searchBarView: this.mappingBar })
+            }
+            this.runner(c)
+          }
         }
       }.width('100%').padding({ bottom: 24 })
     }.layoutWeight(1)
   }
 
-  // [EN] The checklist of a manual case: the Do and You should see lines, then the person's verdict. [CN] 手动用例的检查清单：Do 与 You should see 两行，随后是使用者的结论。
+  // [EN] The switches a card uses: the ones this platform serves as tags, the others named as not available (never shown as on). [CN] 卡片用到的开关：本平台可提供的显示为标签，其余列为不可用（绝不显示为开启）。
   @Builder
-  checklist(c: CYLCase) {
+  switchesBlock(c: CYLCase) {
+    Column({ space: 4 }) {
+      Text('Switches it uses (on = highlighted)').fontSize(13).fontWeight(FontWeight.Bold)
+        .fontColor($r('sys.color.font_secondary'))
+      if (cylSwitchUse(c, this.testData.unserved).all.length === 0) {
+        Text('None: this scenario needs no switch.').fontSize(14).fontColor($r('sys.color.font_primary'))
+      }
+      if (cylSwitchUse(c, this.testData.unserved).served.length > 0) {
+        CYLTagListView({ tagList: this.switchList }).width('100%').height(96)
+      }
+      if (cylSwitchUse(c, this.testData.unserved).unserved.length > 0) {
+        Text(cylUnservedLine(cylSwitchUse(c, this.testData.unserved), this.testData.toggleTitles)).fontSize(12)
+          .fontColor($r('sys.color.font_secondary'))
+      }
+      if (cylCompareSwitch(c).length > 0) {
+        Text(cylCompareLine(c, this.testData.toggleTitles)).fontSize(13).fontColor($r('sys.color.font_secondary'))
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  // [EN] The buttons of a manual case: I saw it / I did not set the status. 'Open the page' is only this example's helper. [CN] 手动用例的按钮：I saw it / I did not 设置状态。“Open the page”只是本示例的辅助。
+  @Builder
+  checklistButtons(c: CYLCase) {
     Column({ space: 8 }) {
-      ForEach(cylChecklist(c), (line: CYLChecklistLine) => {
-        this.section(line.label, line.text)
-      })
       Button('Open the page').height(32).fontSize(13).onClick((): void => {
         this.controller.loadUrl(cylExampleScenarioAddress(c));
         this.showsPanel = false;
       })
       Row({ space: 8 }) {
-        Button('I saw it').height(32).fontSize(13).onClick((): void => {
+        Button('I saw it').height(32).fontSize(13).layoutWeight(1).onClick((): void => {
           this.setVerdict(c, cylManualVerdict(true));
         })
-        Button('I did not').height(32).fontSize(13).onClick((): void => {
+        Button('I did not').height(32).fontSize(13).layoutWeight(1).onClick((): void => {
           this.setVerdict(c, cylManualVerdict(false));
         })
-      }
+      }.width('100%')
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
-  // [EN] Run once, and Compare ON vs OFF: always shown; disabled with the plain reason where the key switch cannot be
-  //      flipped (HarmonyOS serves none), so only the single run exists here. [CN] 运行一次，以及 Compare ON vs OFF：始终显示；关键开关
-  //      无法切换时禁用并给出明确原因（鸿蒙一个也不提供），因此这里只能单次运行。
+  // [EN] Run once, and Compare ON vs OFF when the case has a compare switch; disabled with the plain reason where the switch cannot
+  //      be flipped (HarmonyOS serves none), so only the single run exists here. [CN] 运行一次；用例有对比开关时显示 Compare ON vs OFF，
+  //      开关无法切换时禁用并给出明确原因（鸿蒙一个也不提供），因此这里只能单次运行。
   @Builder
   runner(c: CYLCase) {
     Column({ space: 8 }) {
       Row({ space: 8 }) {
         Button('Run').height(32).fontSize(13).enabled(!this.running).onClick((): void => {
-          this.runOne(c);
+          this.runSingle(c);
         })
-        Button('Compare ON vs OFF').height(32).fontSize(13).enabled(cylCompareState(c, this.testData.unserved).enabled)
+        if (cylCompareSwitch(c).length > 0) {
+          Button('Compare ON vs OFF').height(32).fontSize(13).enabled(cylCompareState(c, this.testData.unserved).enabled)
+        }
         if (c.group === 'localServer') {
           // [EN] Stops the example's server and starts it again (a new listener): run the card again to see that it answers. [CN] 停止示例的服务器并重新启动（新的监听）：再次运行卡片即可看到它仍能应答。
           Button('Restart server').height(32).fontSize(13).enabled(!this.running).onClick((): void => {
@@ -470,15 +579,31 @@ export struct CYLExampleBrowserPage {
           })
         }
       }
-      Text(cylCompareState(c, this.testData.unserved).text).fontSize(12).fontColor($r('sys.color.font_secondary'))
-        .width('100%')
-      Text(this.message).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
-      ForEach(this.outcomes, (o: CYLProbeOutcome) => {
-        Row({ space: 6 }) {
-          Text(cylOutcomeMark(o)).fontColor(o.passed ? '#2E9E5B' : '#D64545').fontSize(14)
-          Text(cylOutcomeLine(o)).fontSize(13).fontColor($r('sys.color.font_primary')).layoutWeight(1)
-        }.width('100%')
-      })
+      if (cylCompareState(c, this.testData.unserved).text.length > 0) {
+        Text(cylCompareState(c, this.testData.unserved).text).fontSize(12).fontColor($r('sys.color.font_secondary'))
+          .width('100%')
+      }
+      if (this.message.length > 0) {
+        Text(this.message).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+      }
+      if (this.summary.length > 0) {
+        Text(this.summary).fontSize(16).fontWeight(FontWeight.Bold)
+          .fontColor(this.summaryOk ? '#2E9E5B' : '#D64545').width('100%')
+        Text('Result  ' + cylScore(this.rows)).fontSize(14).fontWeight(FontWeight.Bold)
+          .fontColor($r('sys.color.font_primary')).width('100%')
+        ForEach(this.rows, (o: CYLRunRow) => {
+          Row({ space: 6 }) {
+            Text(o.ok ? '\u2713' : '\u2717').fontColor(o.ok ? '#2E9E5B' : '#D64545').fontSize(16).width(22)
+            Column() {
+              Text(o.label).fontSize(13).fontColor($r('sys.color.font_primary'))
+              if (o.value.length > 0) {
+                Text(o.value).fontSize(11).fontColor($r('sys.color.font_secondary')).maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          }.width('100%')
+        })
+      }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -537,14 +662,14 @@ export struct CYLExampleBrowserPage {
       },
       onPageEnd: (url: string): void => {
         hilog.info(0x0000, 'CYLWebViewDemo', 'page end %{public}s', url);
-        this.pageEnded();
+        this.pageEnded(url);
       },
       onAddressChange: (url: string): void => {
         hilog.info(0x0000, 'CYLWebViewDemo', 'address %{public}s', url);
       },
       onPageLoadFailed: (url: string, description: string): void => {
         hilog.info(0x0000, 'CYLWebViewDemo', 'load failed %{public}s %{public}s', url, description);
-        this.loadFailed(url, description);
+        this.pageFailed(url, description);
       },
       onProgressChange: (progress: number): void => {
         hilog.info(0x0000, 'CYLWebViewDemo', 'progress %{public}d', progress);

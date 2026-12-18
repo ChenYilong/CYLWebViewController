@@ -158,3 +158,26 @@ test('DNS pollution cases are plain: bilingual title, what you should see, what 
     for (const u of c.sources) assert.ok(/^https:\/\//.test(u), `${c.id}: source ${u}`)
   }
 })
+
+// [EN] Panel v2 (Android): optional `compareSwitch` and `expectLoadFail` on any scenario list. `compareSwitch` is the switch the Compare ON vs OFF
+//      button turns off, so it must be a known switch that the scenario turns on.
+// [CN] 面板 v2（Android）：任一场景列表可带可选的 `compareSwitch` 与 `expectLoadFail`。`compareSwitch` 是“对比开 / 关”按钮要关闭的开关，
+//      因此必须是已知开关，且场景本身把它开启。
+test('panel v2: compareSwitch is a switch the scenario turns on; expectLoadFail is a boolean', () => {
+  const ids = new Set(config.toggles.map((t) => t.id))
+  for (const key of ['scenarios', 'localServerScenarios', 'dnsPollutionCases']) {
+    for (const s of config[key]) {
+      if (s.expectLoadFail !== undefined) assert.strictEqual(typeof s.expectLoadFail, 'boolean', `${s.id}: expectLoadFail`)
+      if (s.compareSwitch === undefined) continue
+      assert.ok(ids.has(s.compareSwitch), `${s.id}: unknown compareSwitch ${s.compareSwitch}`)
+      const on = Array.isArray(s.runWith) ? s.runWith : Object.keys(s.switches || {}).filter((k) => s.switches[k] === true)
+      assert.ok(on.includes(s.compareSwitch), `${s.id}: compareSwitch ${s.compareSwitch} is not turned on by the scenario`)
+    }
+  }
+})
+
+test('panel v2: a case that expects the load to fail has no probes (nothing to run in a page that did not load)', () => {
+  for (const key of ['scenarios', 'localServerScenarios', 'dnsPollutionCases']) {
+    for (const s of config[key]) if (s.expectLoadFail) assert.ok(!(s.probes || []).length, `${s.id}: expectLoadFail with probes`)
+  }
+})
