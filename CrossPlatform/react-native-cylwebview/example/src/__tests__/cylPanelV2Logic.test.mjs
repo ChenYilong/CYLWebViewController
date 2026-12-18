@@ -125,6 +125,10 @@ test('cards of the shared file', () => {
   assert.strictEqual(cards.localDnsUnmapped.compareSwitch, null);
   assert.strictEqual(cards.dnsBaseline.compareSwitch, null);
   assert.ok(cards.dnsPollutedLoopback.expectLoadFail);
+  // [EN] Case B runs with the system-DNS fallback off, every other case leaves the default (same as Android). [CN] 用例 B 关闭系统 DNS 回退运行，其余用例保持默认（同 Android）。
+  assert.strictEqual(cards.dnsPollutedLoopback.fallbackToSystemDns, false);
+  assert.strictEqual(cards.dnsBadIpFallsBack.fallbackToSystemDns, null);
+  assert.deepStrictEqual(Object.values(cards).filter((c) => c.fallbackToSystemDns === false).map((c) => c.id), ['dnsPollutedLoopback']);
   assert.ok(cards.localStatus.expectLoadFail);
   // the DNS cases B, E, F expect the load to fail
   assert.ok(cards.dnsIpInUrl.expectLoadFail && cards.dnsNxdomainHijack.expectLoadFail);
