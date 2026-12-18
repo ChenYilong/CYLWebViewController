@@ -15,6 +15,9 @@
         </activity>
         <!-- [EN] One demo of the catalog, opened from the Demos tab. [CN] 示例目录中的单个示例，从 Demos 页打开。 -->
         <activity android:name=".CYLExampleDemoActivity" android:exported="false" />
+        <!-- [EN] A side by side Showcase demo: the same page in two web views, Ajax hook ON and OFF. [CN] 并排的展示示例：同一页面显示在两个 WebView 中，Ajax hook 开启与关闭。 -->
+        <activity android:name=".CYLExampleCompareActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
         <activity android:name=".CYLExampleWebBrowserActivity" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
     </application>
