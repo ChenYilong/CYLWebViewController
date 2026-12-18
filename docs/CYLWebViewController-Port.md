@@ -718,3 +718,24 @@ Research / 调研：CYLCURLNetworking `docs/webview-local-server-research.md`. D
 | **Total** | 100 | **80** |
 
 TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session); Dart and JS wrappers over the Android core (Flutter, React Native); HarmonyOS `@ohos.net.socket` server; the echo scenario with the Ajax hook off for comparison; a real phone; whether `127.0.0.1` requests bypass the HTTPDNS proxy. Mini Program: impossible, no listening sockets.
+
+
+## Task 34: Android Test panel v2, an intuitive example UI (2026-12-18) / 任务 34：Android 测试面板 v2（更直观的示例界面）
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** keep designing and implementing a more intuitive example-level demo UI; integrators must understand the examples at a glance; every switch between solutions is a visible button; test cases are intuitive, not a wall of text. 继续设计并实现更直观的示例级演示界面：使用者一眼看懂；方案之间的切换都是可见按钮；测试用例直观，不是大段文字。
+
+Design, why, evidence: [Example-Test-Panel.md](Example-Test-Panel.md), section Panel v2. Branch `feat/android-panel-v2` (PR into `feat/android-local-server`).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Cards: title by device language, one sentence, state as a CVCM tag, for all three lists | 15 | 15 |
+| Detail view: what happens / should see / proves, switches as CVCM tags, CYLSearch mapping | 15 | 15 |
+| Compare ON vs OFF: two columns, tick / cross, one-line verdict, expect-load-fail wording | 20 | 20: run on local DNS G, echo, GitHub login |
+| Manual checklist with I saw it / I did not; not ported cards | 10 | 8: I did not and the not ported detail were not pressed or looked at |
+| Summary strip and Run all automated, 30 s per scenario | 10 | 10: 16 scenarios in 32 s |
+| Pure logic with JVM tests, JSON validation in CI | 10 | 10: 7 + 4 tests, node 11 of 11 |
+| Docs and changelog, bilingual | 10 | 10 |
+| Other platforms (iOS, Flutter, React Native, HarmonyOS, Mini Program) | 10 | 0 |
+| **Total** | 100 | **88** |
+
+TODO (`DONE` only at 100): the same cards, detail and Compare on the other platforms; a decision on the text of DNS case B (the page opens through the system DNS fallback) and a look at the order dependence of case D; the I did not button and a Chinese device language run. 待办：其他平台的同样卡片、详情与对比；DNS 用例 B 文字的决定（页面经系统 DNS 回退而打开）与用例 D 的顺序相关性；“我没看到”按钮与中文设备语言的运行。
