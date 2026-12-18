@@ -29,6 +29,19 @@ object CYLWebViewHttpDns {
         get() = proxy?.isRunning == true
 
     /**
+     * [EN] Whether a host whose mapped IPs all fail (or that has no mapping) is looked up with the system DNS. Default true. Set false when a
+     *      polluted or wrong answer must fail visibly instead of being hidden by the system DNS. Applied to the running proxy now and to a proxy
+     *      created later; it stays across [disable] and [enable]. Main thread only.
+     * [CN] 映射的 IP 全部失败（或没有映射）的域名，是否改用系统 DNS 解析。默认 true。需要让被污染或错误的答案明确失败、而不被系统 DNS 掩盖时设为 false。
+     *      立即作用于正在运行的代理，也作用于之后创建的代理；[disable] 与 [enable] 之后保持不变。仅限主线程。
+     */
+    var fallbackToSystemDns: Boolean = true
+        set(value) {
+            field = value
+            proxy?.fallbackToSystemDns = value
+        }
+
+    /**
      * [EN] Starts the proxy and routes every WebView through it. Returns false (and starts nothing) when this WebView has no proxy
      *      override; the app then keeps its current approach. [hostMappings]: host name to IP literal; [resolver]: optional lookup
      *      in the HTTPDNS SDK's cache, run on a proxy thread. Calling it again only replaces the mappings.
@@ -44,6 +57,7 @@ object CYLWebViewHttpDns {
             }
         }
         val created = CYLLocalProxy()
+        created.fallbackToSystemDns = fallbackToSystemDns
         created.setHostMappings(hostMappings)
         if (resolver != null) created.resolver = resolver
         created.start()
