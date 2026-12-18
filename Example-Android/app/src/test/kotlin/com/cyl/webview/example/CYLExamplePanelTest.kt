@@ -59,6 +59,26 @@ class CYLExamplePanelTest {
         assertEquals("Page loaded, but this scenario expects it not to load", CYLPanelLogic.single(loaded, true).summary)
     }
 
+    /**
+     * [EN] A run that timed out is its own result: not loaded and not refused, so it is never a pass, not even when the case expects the load to fail.
+     * [CN] 超时的运行是单独的结果：既没有加载也没有被拒绝，因此绝不算通过，即使用例期望加载失败。
+     */
+    @Test
+    fun aTimeoutIsNotARefusal() {
+        val expectFail = CYLPanelLogic.run(true, false, "did not finish loading in 30 s", emptyList(), timedOut = true)
+        assertTrue(expectFail.timedOut)
+        assertFalse(expectFail.passed)
+        assertEquals("timed out: neither loaded nor refused", expectFail.rows[0].value)
+        assertEquals("Timed out after 30 s: the page neither loaded nor was refused, so this is not a pass", CYLPanelLogic.single(expectFail, true).summary)
+        assertEquals(CYLPanelStatus.Failed, CYLPanelLogic.statusOf(expectFail))
+        val plain = CYLPanelLogic.run(false, false, "x", listOf(row("host", true)), timedOut = true)
+        assertEquals("0/2", plain.score)
+        assertEquals("page did not load", plain.rows[1].value)
+        // [EN] A refusal still passes a case that expects it. [CN] 被拒绝仍然让期望被拒绝的用例通过。
+        assertTrue(CYLPanelLogic.run(true, false, "net::ERR_TUNNEL_CONNECTION_FAILED", emptyList()).passed)
+        assertFalse(CYLPanelLogic.run(true, false, "x", emptyList()).timedOut)
+    }
+
     @Test
     fun compareOnVersusOff() {
         val on = CYLPanelLogic.run(false, true, null, listOf(row("form", true), row("fields", true), row("title", true)))
