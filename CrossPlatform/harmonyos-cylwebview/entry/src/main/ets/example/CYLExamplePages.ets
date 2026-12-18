@@ -285,6 +285,17 @@ export struct CYLExampleBrowserPage {
     }
   }
 
+  private async restartServer(): Promise<void> {
+    const before = CYLExampleLocalServer.port;
+    try {
+      await CYLExampleLocalServer.stop();
+      const port = await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
+      this.message = 'Server restarted: port ' + before + ' -> ' + port + '. Run the card again.';
+    } catch (error) {
+      this.message = 'Server restart failed: ' + (error as Error).message;
+    }
+  }
+
   private async runAll(): Promise<void> {
     this.running = true;
     for (const c of this.cases.filter(cylIsAutomated)) {
@@ -452,6 +463,12 @@ export struct CYLExampleBrowserPage {
           this.runOne(c);
         })
         Button('Compare ON vs OFF').height(32).fontSize(13).enabled(cylCompareState(c, this.testData.unserved).enabled)
+        if (c.group === 'localServer') {
+          // [EN] Stops the example's server and starts it again (a new listener): run the card again to see that it answers. [CN] 停止示例的服务器并重新启动（新的监听）：再次运行卡片即可看到它仍能应答。
+          Button('Restart server').height(32).fontSize(13).enabled(!this.running).onClick((): void => {
+            this.restartServer();
+          })
+        }
       }
       Text(cylCompareState(c, this.testData.unserved).text).fontSize(12).fontColor($r('sys.color.font_secondary'))
         .width('100%')
