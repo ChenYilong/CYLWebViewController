@@ -89,6 +89,10 @@ test('status model and summary line', () => {
   assert.equal(byId('dnsBurst').reason, 'needs the local web server, TODO for this platform');
   assert.equal(L.cylStatusOf(byId('dnsPollutedLoopback'), ''), 'Not available here');
   assert.match(byId('dnsPollutedLoopback').reason, /hostMapping/);
+  // [EN] The file's `fallbackToSystemDns: false` of case B means nothing here (no host mapping on HarmonyOS): the case stays "Not available here" and the field is not read.
+  // [CN] 文件中用例 B 的 `fallbackToSystemDns: false` 在此没有意义（鸿蒙没有域名映射）：用例仍为 “Not available here”，字段不被读取。
+  assert.equal(root.dnsPollutionCases.find((c) => c.id === 'dnsPollutedLoopback').fallbackToSystemDns, false);
+  assert.equal('fallbackToSystemDns' in byId('dnsPollutedLoopback'), false);
   // a DNS case without checks is run: the load is the check, as on Android
   assert.equal(L.cylStatusOf(byId('dnsBaseline'), ''), 'Not run');
   assert.equal(L.cylSummaryLine(['Passed', 'Failed', 'Manual']), 'Passed 1   Failed 1   Not run 0');
