@@ -27,10 +27,15 @@
   <li><span id="dns"></span><br>[EN] A host name no DNS knows (api.cyl.test). It opens only when the host mapping api.cyl.test=127.0.0.1 is on: an offline HTTPDNS test.<br>[CN] 任何 DNS 都不认识的域名（api.cyl.test）。只有开启主机映射 api.cyl.test=127.0.0.1 才能打开：离线的 HTTPDNS 测试。</li>
 </ul>
 <script>
+  /* cyl-token:begin [EN] The server may want a token (docs/Local-Server.md): a page cannot add headers to its requests, so it carries the `token` of its own address into every URL it builds; no token, no change. [CN] 服务可能要求令牌：页面不能给请求加头，所以把自己地址里的 `token` 带进它构造的每个 URL；没有令牌则不变。 */
+  var cylToken = new URLSearchParams(location.search).get('token')
+  function withToken(u) { return cylToken ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(cylToken) : u }
+  /* cyl-token:end */
   document.getElementById('origin').textContent = location.origin
   document.getElementById('origin2').textContent = location.origin
   var dns = 'http://api.cyl.test:' + location.port + '/dns'
   document.getElementById('dns').innerHTML = '<a href="' + dns + '">' + dns + '</a>'
+  Array.prototype.forEach.call(document.querySelectorAll('#list a'), function (a) { a.setAttribute('href', withToken(a.getAttribute('href'))) })
 </script>
 </body>
 </html>

@@ -32,6 +32,10 @@
 <p><button id="run">Run again / 再运行一次</button></p>
 <script>
 (function () {
+  /* cyl-token:begin [EN] The server may want a token (docs/Local-Server.md): a page cannot add headers to its requests, so it carries the `token` of its own address into every URL it builds; no token, no change. [CN] 服务可能要求令牌：页面不能给请求加头，所以把自己地址里的 `token` 带进它构造的每个 URL；没有令牌则不变。 */
+  var cylToken = new URLSearchParams(location.search).get('token')
+  function withToken(u) { return cylToken ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(cylToken) : u }
+  /* cyl-token:end */
   var q = new URLSearchParams(location.search);
   var n = Math.max(1, parseInt(q.get('n') || '50', 10));
   var c = Math.max(1, parseInt(q.get('c') || '3', 10));
@@ -47,7 +51,7 @@
       if (next >= n) return Promise.resolve();
       next++;
       var t0 = Date.now();
-      return fetch(path + '?i=' + next + '&t=' + t0, { cache: 'no-store' })
+      return fetch(withToken(path + '?i=' + next + '&t=' + t0), { cache: 'no-store' })
         .then(function (r) { if (r.ok) ok++; else failed++; return r.text(); })
         .catch(function () { failed++; })
         .then(function () { times.push(Date.now() - t0); set('ok', ok); set('failed', failed); return one(); });
