@@ -725,7 +725,7 @@ TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session)
 
 | Part | Points | Result |
 |:---|---:|:---|
-| `CYLLocalServer` on Ktor CIO, public API kept, no Ktor type exposed, versions pinned (3.3.5: newest built with Kotlin 2.2, project Kotlin not bumped) | 25 | 25: 8 old tests unchanged + 2 new, 0 failures |
+| `CYLLocalServer` on Ktor CIO, public API kept, no Ktor type exposed, versions pinned (3.3.5: newest built with Kotlin 2.2, project Kotlin not bumped) | 25 | 25: 8 old tests unchanged + 8 new (16), 0 failures |
 | Costs measured and recorded honestly (size, methods, R8 rule, slf4j, start time) | 20 | 18: single runs; start time of the old code never measured; `shrinkResources` crash not investigated |
 | Emulator, scenarios A to H, debug and minified, compared with the old result | 15 | 15: identical |
 | Docs bilingual: Local-Server, README, Examples, CHANGELOG, this entry, iOS hand-off | 15 | 15 |
