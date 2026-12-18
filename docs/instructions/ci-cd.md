@@ -36,5 +36,9 @@ the local CI, or reading CI results to decide on a merge. Then do the CI/CD oper
 4. **A dry run of the release script never touches the real mirror**: `CYL_SPM_MIRROR_URL=<local bare repository>
    CYL_SPM_MIRROR_TAG=<x.y.z> CYL_SPM_SOURCE_SHA=<commit> bash scripts/sync-spm-mirror.sh master`, then run it again (the second run
    must write nothing). The real mirror, tags and releases are pushed only with the owner's word.
+   **A JDK without `sudo`:** Android jobs need JDK 17 to 24 (Android Studio's own JDK is too new). `brew install --cask temurin@17` asks for a `sudo`
+   password and `brew install openjdk@17` builds from source on Intel, so unpack the package instead:
+   `pkgutil --expand-full <OpenJDK17U-jdk_x64_mac_hotspot_*.pkg> <dir>`, copy `temurin-17.jdk` into `~/Library/Java/JavaVirtualMachines/`; then
+   `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`. Android CI's SDK is at `/Volumes/MacData/Developer/AndroidSDK` on this Mac.
 5. **Screenshots are evidence, not attachments**: they go to the image repository ([documentation.md](documentation.md)), never into this one.
 6. **Record the dry run** in [docs/CI.md](../CI.md) (steps run, steps not run, date) when the CI changed.
