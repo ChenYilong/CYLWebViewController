@@ -237,7 +237,9 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         waitingDone = null
         waitingCard = null
         val web = container()?.webView
-        if (web == null || callback == null) return
+        if (callback == null) return
+        // [EN] The run is already off the timeout (waitingRun was cleared): end it here, else the panel stays busy. [CN] 本次运行已脱离超时（waitingRun 已清零）：必须在此结束，否则面板一直处于忙碌状态。
+        if (web == null) return callback(failedRun(card, "the Browser tab has no web view"))
         if (scenario.expectLoadFail || scenario.probes.isEmpty()) return callback(CYLPanelLogic.run(scenario.expectLoadFail, true, null, emptyList()))
         val rows = arrayOfNulls<CYLPanelRow>(scenario.probes.size)
         var left = scenario.probes.size

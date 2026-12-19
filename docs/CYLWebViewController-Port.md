@@ -733,7 +733,7 @@ Design, why, evidence: [Example-Test-Panel.md](Example-Test-Panel.md), section P
 | Compare ON vs OFF: two columns, tick / cross, one-line verdict, expect-load-fail wording | 20 | 20: run on local DNS G, echo, GitHub login |
 | Manual checklist with I saw it / I did not; not ported cards | 10 | 8: I did not and the not ported detail were not pressed or looked at |
 | Summary strip and Run all automated, 30 s per scenario | 10 | 10: 16 scenarios in 32 s |
-| Pure logic with JVM tests, JSON validation in CI | 10 | 10: 7 + 4 tests, node 11 of 11 |
+| Pure logic with JVM tests, JSON validation in CI | 10 | 10: 8 + 4 tests, node 11 of 11 |
 | Docs and changelog, bilingual | 10 | 10 |
 | Other platforms (iOS, Flutter, React Native, HarmonyOS, Mini Program) | 10 | 0 |
 | **Total** | 100 | **88** |
