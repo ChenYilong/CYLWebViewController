@@ -1,4 +1,4 @@
-# HarmonyOS: web view pool and host mapping (UNVERIFIED, static code) / 鸿蒙：WebView 池与主机映射（未验证，静态代码）
+# HarmonyOS: web view pool and host mapping (compiled, not run) / 鸿蒙：WebView 池与主机映射（已编译，未运行）
 
 ## Task record / 任务记录 (Task 33, 2026-12-18)
 
@@ -56,7 +56,7 @@ the app resolved; TLS stays end to end, so SNI and the certificate check still u
 |:---|:---|:---|
 | G1 code complete | core code, example wiring, JSON `api`, docs, CHANGELOG, UNVERIFIED mark | met for both switches |
 | G2 Linux checks | HarmonyOS core node tests (72), shared scenarios and checks (12), `sync-bridge-js.js --check` | met |
-| G3 toolchain | a machine with `hvigorw` and an emulator | not in this session |
+| G3 toolchain | a machine with `hvigorw` and an emulator | `hvigorw assembleHap` (default and emulator HAP) **BUILD SUCCESSFUL** on 2026-12-19 (head `b85b0a5`, JDK 17, DevEco SDK 6.0.1); the emulator part: not run |
 | G4 pass criteria | no CompileArkTS error; `webViewPool` tag: status shows "engine warmed up", a scenario shows "[prefetched]" (and "[no prefetch: …]" when called again within 500 ms); `hostMapping` tag: status shows the proxy port, `githubLogin` passes with the proxy ON and the page loads; with a deliberately wrong IP for `github.com` the page fails to load (proof the mapping is used) | open |
 
 ## Hand-off for the one test run / 一次性测试交付
@@ -68,6 +68,6 @@ IP and see it fail. 3) Switch `webViewPool` ON and run a scenario twice quickly.
 
 ## Score / 评分 (own estimate)
 
-Written and node-tested (72 tests); not compiled, not run. **Estimate 55/100**; `DONE` only at 100.
+Written and node-tested (72 tests); **compiled** with `hvigorw assembleHap` (BUILD SUCCESSFUL, 2026-12-19), not run on an emulator or a device. **Estimate 62/100** (was 55 while it was not compiled); `DONE` only at 100.
 
-TODO: compile; run on the emulator and a device; check that the proxy path works with ArkWeb (rule format, wait for callback); whether `net.http` uses the override; excluded hosts; a real instance pool is not possible on ArkWeb (a dynamic Web component with `NodeController` is the nearest idea, not read yet).
+TODO: run on the emulator and a device; check that the proxy path works with ArkWeb (rule format, wait for callback); whether `net.http` uses the override; excluded hosts; a real instance pool is not possible on ArkWeb (a dynamic Web component with `NodeController` is the nearest idea, not read yet).
