@@ -22,6 +22,11 @@
 <p id="intro">[EN] <a href="/sso/start">Start the chain</a>: 127.0.0.1 &rarr; localhost &rarr; 127.0.0.1.<br>[CN] <a href="/sso/start">开始</a>：127.0.0.1 &rarr; localhost &rarr; 127.0.0.1。</p>
 <pre id="report"></pre>
 <script>
+  /* cyl-token:begin [EN] The server may want a token (docs/Local-Server.md): a page cannot add headers to its requests, so it carries the `token` of its own address into every URL it builds; no token, no change. [CN] 服务可能要求令牌：页面不能给请求加头，所以把自己地址里的 `token` 带进它构造的每个 URL；没有令牌则不变。 */
+  var cylToken = new URLSearchParams(location.search).get('token')
+  function withToken(u) { return cylToken ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(cylToken) : u }
+  /* cyl-token:end */
+  Array.prototype.forEach.call(document.querySelectorAll('#intro a'), function (a) { a.setAttribute('href', withToken(a.getAttribute('href'))) })
   var q = new URLSearchParams(location.search)
   if (q.has('final')) {
     var start = q.get('start'), hop = q.get('hop'), fin = q.get('final')
