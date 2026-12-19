@@ -28,7 +28,7 @@
         "android": "CYLJSBridgeEngine.isAjaxHookEnabled",
         "flutter": "enableAjaxHook (widget)",
         "reactNative": "CYLWebViewHost.config (one setting for the process)",
-        "harmonyOS": "CYLJSBridgeConfig.enableAjaxHook / CYLJSBridgeEngine.isAjaxHookActive (UNVERIFIED: static code, docs/HarmonyOS-Parity.md)"
+        "harmonyOS": "CYLJSBridgeConfig.enableAjaxHook / CYLJSBridgeEngine.isAjaxHookActive (compiled and run on the emulator, docs/HarmonyOS-Parity.md)"
       },
       "notReady": {
         "miniProgram": "n/a: a web-view page cannot be scripted"
@@ -151,7 +151,7 @@
         "android": "CYLWebViewHttpDns.enable(hostMappings:) / disable()",
         "reactNative": "CYLWebViewHttpDns.enable(hostMappings) / disable() (JS API of PR #36 over the Android core)",
         "flutter": "CYLWebViewHttpDns.enable(hostMappings) / disable() (Android core)",
-        "harmonyOS": "CYLWebHostMapping.enable(mappings) / setHostMappings / disable() (UNVERIFIED: static code, docs/HarmonyOS-Pool-HostMapping.md)"
+        "harmonyOS": "CYLWebHostMapping.enable(mappings) / setHostMappings / disable() (compiled, not run: docs/HarmonyOS-Pool-HostMapping.md)"
       },
       "notReady": {
         "miniProgram": "n/a"
@@ -202,7 +202,7 @@
         "android": "CYLWebViewContainer.usesWebViewPool",
         "flutter": "useWebViewPool",
         "reactNative": "CYLWebViewHost.usesWebViewPool",
-        "harmonyOS": "CYLWebViewPreloader.warmUp / preconnect / prefetch (UNVERIFIED: static code; not an instance pool, see docs/HarmonyOS-Pool-HostMapping.md)"
+        "harmonyOS": "CYLWebViewPreloader.warmUp / preconnect / prefetch (compiled, not run; not an instance pool, see docs/HarmonyOS-Pool-HostMapping.md)"
       },
       "notReady": {
         "miniProgram": "n/a"
@@ -216,7 +216,7 @@
       "reload": false,
       "api": {
         "ios": "CYLJSBridgeConfig.ajaxHookEventHandler",
-        "harmonyOS": "CYLJSBridgeAjaxModule.onRequestFinished (UNVERIFIED: static code)"
+        "harmonyOS": "CYLJSBridgeAjaxModule.onRequestFinished (compiled with the Ajax hook)"
       },
       "notReady": {
         "android": "TODO",

@@ -62,14 +62,15 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 ### Added after the second review / 第二次评审后补充
 
 - **[EN]** `enableAjaxHook` is read when the engine is created (the script is chosen then); changing it afterwards does nothing. The example rebuilds the browser when the tag changes.
-- **[EN]** The default transport is **uncapped**: every request creates its own `http.createHttp()` client. A page that fires 100 requests opens 100 clients; a cap (the browser's is 6 per host) is not written.
 - **[EN]** **Not checked, on purpose listed:** whether `net.http` forwards the `Cookie` and `Authorization` headers of the first request to a redirect target on **another origin**. A browser does not. Check on the emulator with a second origin that logs its request headers; if they arrive, send the first hop of a cross-origin request without them, or name the risk here.
 - **[CN]** `enableAjaxHook` 在创建 engine 时读取（此时选择脚本），之后修改无效；示例在标签变化时重建浏览器。
-- **[CN]** 默认传输层**不限并发**：每个请求都创建自己的 `http.createHttp()`。页面同时发 100 个请求就打开 100 个客户端；未实现上限（浏览器是每个主机 6 个）。
+- **[EN]** The default transport runs at most 6 `http` clients at once (`CYLNetHttpAjaxTransport.maxConcurrent`); the rest wait in order, and a request aborted while waiting ends with an error. **UNVERIFIED**: compiled (2026-12-19), but the 100 parallel requests were not sent on the emulator yet. The cap is global, not the browser's 6 per host.
+- **[CN]** 默认传输层最多同时开 6 个 `http` 客户端（`CYLNetHttpAjaxTransport.maxConcurrent`），其余请求按顺序等待，等待中被中止的请求直接以错误结束。**未在运行中验证**：已编译（2026-12-19），但尚未在模拟器上发送 100 个并发请求；是全局 6 个，不是浏览器的“每个主机 6 个”。
 - **[CN]** **未检查（特意列出）：** `net.http` 是否把首个请求的 `Cookie` 与 `Authorization` 头转发给**另一个来源**的重定向目标。浏览器不会。请在模拟器上用会记录请求头的第二个来源检查；若到达，则跨源请求的第一跳不带它们，或在此写明风险。
 
 ## Score / 评分 (own estimate)
 
-Compiled and run on the emulator (hook ON and OFF, 18 of 20 Ajax checks, `githubLogin` 8 of 8 both ways), 67 node tests. **Estimate 88/100**: not 90 because no physical device run and the two `net.http` limits (`PATCH`, POST after 302) remain, and the iOS CI jobs are queued on the macOS runner. `DONE` only at 100.
+Compiled and run on the emulator (hook ON and OFF, 18 of 20 Ajax checks, `githubLogin` 8 of 8 both ways), 67 node tests. **Estimate 88/100**: not 90 because no physical device run and the two `net.http` limits (`PATCH`, POST after 302) remain. The iOS CI jobs passed on 2026-12-19 (head `e371b92`). The 6-client cap of `e371b92` came after the first emulator run: the head `cf8a9f2` **compiles** (`hvigorw assembleHap`, BUILD SUCCESSFUL, 2026-12-19, JDK 17, default and emulator HAP), but `/ajax.html` ON and OFF and 100 parallel requests were **not run again** on it (the emulator was in use by another session). `DONE` only at 100.
+**[CN]** 估计 88/100：未到 90，因为没有真机运行，`net.http` 的两个限制（`PATCH`、302 后的 POST）仍在。iOS CI 任务已于 2026-12-19 通过（`e371b92`）。`e371b92` 的 6 个客户端上限写于第一次模拟器运行之后：头提交 `cf8a9f2` **已编译通过**（`hvigorw assembleHap`，BUILD SUCCESSFUL，2026-12-19，JDK 17，default 与 emulator 两个 HAP），但 `/ajax.html` 开 / 关与 100 个并发请求**没有再次运行**（模拟器被其他会话占用）。100 分才算 `DONE`。
 
 TODO: a device run; excluded pages; `webViewPool`; `hostMapping`; a transport that follows redirects itself (PATCH, 302 rule).

@@ -3,12 +3,12 @@
 //      The same design as Android (a local proxy) and iOS (`CYLWebHostMapping`). This file is plain TypeScript with no ArkUI
 //      import: the sockets are interfaces, so `node --test` runs it with fakes. The ArkTS side (`TCPSocketServer`,
 //      `ProxyController.applyProxyOverride`) is `CYLWebHostMapping.ets`.
-//      UNVERIFIED: static code, not compiled, not run on a device (docs/HarmonyOS-Pool-HostMapping.md).
+//      UNVERIFIED: static code, compiled (`hvigorw assembleHap`, 2026-12-19) but not run on a device (docs/HarmonyOS-Pool-HostMapping.md).
 // [CN] ArkWeb 页面的 HTTPDNS：本地 CONNECT 代理，把主机名连接到 App 解析出的 IP，TLS 保持端到端（页面仍用真实主机名做 TLS，
 //      因此 SNI 与证书校验使用主机名）。与 Android（本地代理）、iOS（`CYLWebHostMapping`）同一设计。本文件为纯 TypeScript，
 //      不导入 ArkUI：socket 是接口，`node --test` 可用替身运行。ArkTS 部分（`TCPSocketServer`、
 //      `ProxyController.applyProxyOverride`）在 `CYLWebHostMapping.ets`。
-//      未验证：静态代码，未编译，未在设备上运行（docs/HarmonyOS-Pool-HostMapping.md）。
+//      未验证：静态代码，已编译（`hvigorw assembleHap`，2026-12-19），未在设备上运行（docs/HarmonyOS-Pool-HostMapping.md）。
 
 /** [EN] "host=ip" lines or a record to a lower-case map; a line without "=", an empty side or a blank is ignored. [CN] 把 “host=ip” 行转为小写映射；无 “=”、一侧为空或空白的行被忽略。 */
 export function cylParseHostMappings(input: string | Record<string, string>): Map<string, string> {
