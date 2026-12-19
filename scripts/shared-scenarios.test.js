@@ -116,3 +116,53 @@ test('DNS pollution cases are plain: bilingual title, what you should see, what 
     for (const u of c.sources) assert.ok(/^https:\/\//.test(u), `${c.id}: source ${u}`)
   }
 })
+
+// [EN] Case M: the script of burst.html runs n requests c at a time against a server and publishes window.cylBurstResult (the probe
+//      reads it). Run here with a stubbed page against a Node server; not a browser. `/status/200?i=..` is what the local servers answer.
+// [CN] 用例 M：burst.html 的脚本向服务器每次并发 c 个、共发 n 个请求，并发布 window.cylBurstResult（探针读取它）。这里用桩页面
+//      对 Node 服务运行；不是浏览器。本地服务对 `/status/200?i=..` 应答 200。
+test('burst.html counts ok and failed requests and keeps the concurrency at c', async () => {
+  const http = require('node:http')
+  const html = fs.readFileSync(path.join(root, 'Example-Shared/web/dns/burst.html'), 'utf8')
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1]
+  let live = 0
+  let peak = 0
+  const server = http.createServer((req, res) => {
+    live++
+    peak = Math.max(peak, live)
+    const code = req.url.startsWith('/status/200') ? 200 : 404
+    setTimeout(() => { live--; res.statusCode = code; res.end('x') }, 5)
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const base = 'http://127.0.0.1:' + server.address().port
+  async function runPage(query) {
+    const nodes = {}
+    const sandbox = {
+      URLSearchParams,
+      Date,
+      Math,
+      Promise,
+      location: { search: query },
+      document: {
+        getElementById: (id) => (nodes[id] = nodes[id] || { textContent: '', addEventListener() {} }),
+      },
+      fetch: (p) => fetch(base + p),
+    }
+    sandbox.window = sandbox
+    require('node:vm').runInNewContext(script, sandbox)
+    for (let i = 0; i < 200 && !sandbox.cylBurstDone; i++) await new Promise((r) => setTimeout(r, 25))
+    assert.ok(sandbox.cylBurstDone, 'the burst finished')
+    return JSON.parse(sandbox.cylBurstResult)
+  }
+  try {
+    const good = await runPage('?n=12&c=3&path=/status/200')
+    assert.strictEqual(good.ok, 12)
+    assert.strictEqual(good.failed, 0)
+    assert.ok(peak <= 3 && peak >= 2, 'concurrency stays at c, saw ' + peak)
+    const bad = await runPage('?n=5&c=2&path=/status/404')
+    assert.strictEqual(bad.ok, 0)
+    assert.strictEqual(bad.failed, 5)
+  } finally {
+    server.close()
+  }
+})
