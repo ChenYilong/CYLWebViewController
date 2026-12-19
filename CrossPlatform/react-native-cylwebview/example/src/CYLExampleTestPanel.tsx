@@ -317,7 +317,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       return cylFailedRun(card, result.error ?? 'load failed', result.timedOut === true);
     }
     // [EN] A moment for scripts that build the page after the load event. [CN] 留一点时间给 load 事件之后才构建页面的脚本。
-    await new Promise((resolve) => setTimeout(resolve, cylSettleMs(card)));
+    await new Promise<void>((resolve) => setTimeout(() => resolve(), cylSettleMs(card)));
     if (card.expectLoadFail || card.probes.length === 0) {
       return cylRun(card.expectLoadFail, true, null, []);
     }
