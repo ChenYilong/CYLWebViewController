@@ -9,11 +9,16 @@ junit = "4.13.2"
 androidxTestRunner = "1.6.2"
 androidxTestJunit = "1.2.1"
 cyllocalproxy = "0.1.0"
+# [EN] Ktor 3.3.5 is the newest release built with Kotlin 2.2 (3.4+ need 2.3 stdlib); the project is on Kotlin 2.2.20. [CN] Ktor 3.3.5 是用 Kotlin 2.2 构建的最新版本（3.4 起需要 2.3 的标准库）；项目使用 Kotlin 2.2.20。
+ktor = "3.3.5"
+slf4j = "2.0.17"
 
 [libraries]
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
 androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
 cyllocalproxy = { module = "com.chenyilong:cyllocalproxy", version.ref = "cyllocalproxy" }
+ktor-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor" }
+slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 json = { module = "org.json:json", version.ref = "json" }
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }

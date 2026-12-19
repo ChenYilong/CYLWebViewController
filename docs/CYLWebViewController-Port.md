@@ -718,3 +718,18 @@ Research / 调研：CYLCURLNetworking `docs/webview-local-server-research.md`. D
 | **Total** | 100 | **80** |
 
 TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session); Dart and JS wrappers over the Android core (Flutter, React Native); HarmonyOS `@ohos.net.socket` server; the echo scenario with the Ajax hook off for comparison; a real phone; whether `127.0.0.1` requests bypass the HTTPDNS proxy. Mini Program: impossible, no listening sockets.
+
+## Task 35: Android local server on Ktor (2026-12-18) / 任务 35：Android 本地服务改用 Ktor
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** "iOS uses Network.framework NWListener; Android uses a Ktor server integrated into the core as a dependency; finish making iOS and Android act as web servers." 这 reverses the earlier "write our own" recommendation of [Local-Server.md](Local-Server.md) for Android. The Android part is this task; the iOS part is a Mac-session job. 负责人决定：iOS 用 `NWListener`，Android 用作为依赖集成进核心的 Ktor server；这推翻了此前 Android“自己写”的建议。本任务做 Android，iOS 由 Mac 会话完成。
+
+| Part | Points | Result |
+|:---|---:|:---|
+| `CYLLocalServer` on Ktor CIO, public API kept, no Ktor type exposed, versions pinned (3.3.5: newest built with Kotlin 2.2, project Kotlin not bumped) | 25 | 25: 8 old tests unchanged + 8 new (16), 0 failures |
+| Costs measured and recorded honestly (size, methods, R8 rule, slf4j, start time) | 20 | 18: single runs; start time of the old code never measured; `shrinkResources` crash not investigated |
+| Emulator, scenarios A to H, debug and minified, compared with the old result | 15 | 15: identical |
+| Docs bilingual: Local-Server, README, Examples, CHANGELOG, this entry, iOS hand-off | 15 | 15 |
+| iOS `NWListener` implementation and panel group, Flutter / React Native / HarmonyOS wrappers | 25 | 0 |
+| **Total** | 100 | **73** |
+
+TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session; hand-off paragraph at the end of [Local-Server.md](Local-Server.md)); Dart and JS wrappers over the Android core; HarmonyOS server; `shrinkResources` crash check; the old-code start time for comparison; a real phone; move to Kotlin 2.3 and Ktor 3.6.x when the project does.

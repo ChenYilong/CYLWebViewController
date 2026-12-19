@@ -11,6 +11,8 @@ android {
 
     defaultConfig {
         minSdk = 23
+        // [EN] Rules for the app's R8 build (Ktor, see the file). [CN] 供 App 的 R8 构建使用的规则（Ktor，见文件）。
+        consumerProguardFiles("consumer-rules.pro")
         // [EN] For the tests that need a real WebView (src/androidTest). [CN] 供需要真实 WebView 的测试（src/androidTest）使用。
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -42,6 +44,14 @@ dependencies {
     // [EN] CYLLocalProxy: the opt-in HTTPDNS proxy of `CYLWebViewHttpDns` (docs/HTTPDNS-Android.md). Nothing runs unless the app enables it.
     // [CN] CYLLocalProxy：`CYLWebViewHttpDns` 可选启用的 HTTPDNS 代理（docs/HTTPDNS-Android.md）。App 不启用就不会运行。
     implementation(libs.cyllocalproxy)
+    // [EN] The Ktor server with the CIO engine (pure Kotlin, no Netty) behind CYLLocalServer (docs/Local-Server.md, owner decision 2026-12-18).
+    //      `implementation`: no Ktor type is in the public API, but the library reaches the app's APK. slf4j-nop silences slf4j's
+    //      "no providers" warning (Ktor logs through slf4j; Android has no binding); an app that wants Ktor's logs can exclude it.
+    // [CN] CYLLocalServer 背后的 Ktor server（CIO 引擎，纯 Kotlin，不用 Netty）（docs/Local-Server.md，负责人 2026-12-18 的决定）。
+    //      `implementation`：公开 API 没有 Ktor 类型，但库会进入 App 的 APK。slf4j-nop 消除 slf4j 的“找不到 provider”警告
+    //      （Ktor 通过 slf4j 打日志，Android 没有绑定）；想要 Ktor 日志的 App 可以排除它。
+    implementation(libs.ktor.server.cio)
+    implementation(libs.slf4j.nop)
     testImplementation(libs.junit)
     // [EN] android.jar only has stubs of org.json; the dispatcher tests need the real classes. [CN] android.jar 中的 org.json 只是桩；分发器测试需要真实实现。
     testImplementation(libs.json)
