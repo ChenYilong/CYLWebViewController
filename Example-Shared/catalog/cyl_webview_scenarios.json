@@ -767,14 +767,14 @@
       "mapping": {
         "api.cyl.test": "127.0.0.1"
       },
-      "needs": "the Android local server (route /web/ to Example-Shared/web and the endpoint `/status/<n>`, used as /status/200), see docs/Local-Server.md when that PR is merged",
+      "needs": "a local server with the route /web/ (files of Example-Shared/web) and the endpoint `/status/<n>`, used as /status/200: the Android one (PR 51), the iOS one (PR 57, not compiled) and the HarmonyOS one (PR 62) all have both; see docs/Local-Server.md",
       "situation": {
         "en": "The HttpDNS sample app's \"simulation task\": a URL list, a thread pool (default 3 concurrent, 50 requests) and graphs of success and time. A page runs the same burst against the local server.",
         "cn": "HttpDNS 示例应用的“模拟任务”：URL 列表、线程池（默认并发 3、共 50 个请求）以及成功率与耗时图表。页面对本地服务运行同样的并发请求。"
       },
       "expect": {
-        "en": "Mapping on: the page shows OK 50, Failed 0 and the times. Mapping off: OK 0, Failed 50 (the name does not exist anywhere else).",
-        "cn": "映射开启：页面显示成功 50、失败 0 以及耗时。映射关闭：成功 0、失败 50（该域名在别处不存在）。"
+        "en": "Mapping on: the page shows OK 50, Failed 0 and the times. Mapping off: the page itself does not load (the name api.cyl.test exists nowhere else), so there is no count to read.",
+        "cn": "映射开启：页面显示成功 50、失败 0 以及耗时。映射关闭：页面本身无法加载（api.cyl.test 在别处不存在），因此没有计数可读。"
       },
       "proves": {
         "en": "The proxy holds under concurrent connections, and the count on the page (`window.cylBurstResult`) is something a probe can read.",
