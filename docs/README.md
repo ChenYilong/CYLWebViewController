@@ -18,7 +18,7 @@
 | [Examples.md](Examples.md) | One example design for every platform, dependency matrix, status | 所有平台的统一示例设计、依赖矩阵与状态 |
 | [Example-Test-Panel.md](Example-Test-Panel.md) | Example redesign: top-right Test button, switches for every feature, GitHub login scenarios (task 31, score 72, UI TODO) | 示例重新设计：右上角测试按钮、全部功能开关、GitHub 登录场景（任务 31，72 分，界面待办） |
 | [HarmonyOS-Parity.md](HarmonyOS-Parity.md) | HarmonyOS Ajax hook (native requests), compiled and run on the emulator; evidence and limits (task 32, score 88) | 鸿蒙 Ajax hook（原生请求），已编译并在模拟器上运行；证据与限制（任务 32，88 分） |
-| [HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md) | HarmonyOS web view pool (preload calls) and host mapping (local CONNECT proxy), compiled, not run; test gates (task 33, score 62) | 鸿蒙 WebView 池（预加载调用）与主机映射（本地 CONNECT 代理），已编译，未运行；测试条件（任务 33，62 分） |
+| [HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md) | HarmonyOS web view pool (preload calls) and host mapping (local CONNECT proxy), compiled, host mapping run on the emulator; test gates (task 33, score 74) | 鸿蒙 WebView 池（预加载调用）与主机映射（本地 CONNECT 代理），已编译，主机映射已在模拟器运行；测试条件（任务 33，74 分） |
 | [Example-DNS-Pollution.md](Example-DNS-Pollution.md) | DNS pollution test cases (with sources) and the Enhancements scenarios as on / off checks; score 70 | DNS 污染测试用例（含来源）与改写为“开 / 关”检查的 Enhancements 场景；70 分 |
 | [TabBar-Navigation.md](TabBar-Navigation.md) | Tab bar navigation in the core (CYLTabBarController): task and status | 核心库的 TabBar 导航（CYLTabBarController）：任务与状态 |
 | [Address-Field-Suggestions.md](Address-Field-Suggestions.md) | Suggestions under the address field, search engine, clipboard tag: task | 地址栏下的搜索备选、搜索引擎、剪切板标签：任务 |
