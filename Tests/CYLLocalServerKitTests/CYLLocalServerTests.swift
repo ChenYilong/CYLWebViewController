@@ -9,7 +9,7 @@
 //       style is `async` tests, as `CYLWebHostMappingTests` and `CYLOfflinePackageTests`.
 //  [CN] 在回环接口上运行真实的 `CYLLocalServer`，用 `URLSession` 访问（URLSession 会改动请求的地方改用原始 `NWConnection`）：
 //       GET / POST 回显、最长前缀路由、404 / 500、令牌、重复的 `Set-Cookie`、资源路由（MIME、拒绝 `..`）、stop 释放端口、
-//       `127.0.0.1` 与 `localhost` 都能访问、分两个包到达的请求、超限的请求体。编写时未编译、未运行（那里没有 Swift 工具链）；
+//       `127.0.0.1` 与 `localhost` 都能访问、分两个包到达的请求、超限的请求体。编写时未编译（那里没有 Swift 工具链），之后在 CI 的 macOS 模拟器上 13 个用例全部通过（run 50181726793）；
 //       风格为 `async` 测试，与 `CYLWebHostMappingTests`、`CYLOfflinePackageTests` 一致。
 //
 

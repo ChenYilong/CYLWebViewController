@@ -12,7 +12,9 @@
 //       `origin(host:)`、按最长路径前缀路由、资源路由、可选令牌。它在独立的 SwiftPM target（`CYLLocalServerKit`）中，不在
 //       `CYLWebViewController` 里：库保持不含服务器。
 //
-//  NOT COMPILED when written (no Swift toolchain on the machine that wrote it). / 编写时未编译（写代码的机器没有 Swift 工具链）。
+//  Written without a Swift toolchain, then compiled and tested by CI on a macOS runner (13 XCTest cases on an iOS simulator passed, run 50181726793);
+//  not yet run inside the demo app or on a device. / 编写时没有 Swift 工具链，之后由 CI 在 macOS 上编译并测试（13 个 XCTest 用例在 iOS 模拟器上通过，run 50181726793）；
+//  尚未在演示应用或真机中运行。
 //
 
 import Foundation

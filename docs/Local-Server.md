@@ -103,8 +103,8 @@ Evidence in this repository and its sibling:
 | Threading | your threads | a `DispatchQueue` you give it | its own |
 | HTTP parsing, Range, MIME | yours | yours | built in |
 
-**[EN]** Sketch of the shape (reasoned, **not compiled**: there is no Swift toolchain on this Windows machine, so the Mac session must build and run it):
-**[CN]** 形态示意（推断，**未编译**：这台 Windows 机器没有 Swift 工具链，需要 Mac 会话编译并运行）：
+**[EN]** Sketch of the shape (reasoned sketch; the real code is in "iOS implementation" below):
+**[CN]** 形态示意（推断的示意；真正的代码见下面的“iOS 实现”）：
 
 ```swift
 final class CYLLocalServer {
@@ -143,9 +143,9 @@ final class CYLLocalServer {
 **[EN]** Hand-off for the Mac session (copy as is): "Implement `CYLLocalServer` for the demo on `NWListener` as in docs/Local-Server.md (iOS section); same routes as `localServerScenarios`; make the demo's Test panel list the Local server group; compile and run on a simulator; record evidence in docs/Examples.md. Not GCDWebServer."
 **[CN]** 给 Mac 会话的转交提示：“按 docs/Local-Server.md（iOS 一节）用 `NWListener` 为演示应用实现 `CYLLocalServer`；路由与 `localServerScenarios` 一致；演示应用的测试面板列出 Local server 分组；在模拟器上编译并运行；证据写入 docs/Examples.md。不用 GCDWebServer。”
 
-### iOS implementation: code written, NOT compiled, NOT run, owner test pending (task 34) / iOS 实现：代码已写，未编译、未运行，等待负责人测试（任务 34）
+### iOS implementation: compiled and 13 tests passed on CI (macOS simulator); demo NOT run, device NOT run (task 34) / iOS 实现：CI 已编译，13 个测试在 macOS 模拟器上通过；演示应用未运行、真机未运行（任务 34）
 
-**[EN]** Written on a Windows machine without a Swift toolchain, so nothing below was compiled or run; the owner compiles and tests it in one batch on a Mac.
+**[EN]** Written on a Windows machine without a Swift toolchain. Since then CI (CI run 50181726793 (head 939d385, macos-26 runner)) has compiled it: the job "SwiftPM manifest and library build" and "Demo CYLWebViewControllerDemo" are green (the demo target compiles `CYLLocalServer.swift` and `CYLExampleLocalServer.swift` with no warning from the kit), and the job "Unit tests" ran `CYLLocalServerKitTests.CYLLocalServerTests`: **13 tests, 0 failures** on an iPhone simulator (this includes the listener bind with `requiredLocalEndpoint`, the stop test, the `127.0.0.1` / `localhost` test and the chunked-body 501). **Not run:** the demo app (rows, pages, scenarios A to H below), a real device, going to the background and back, the Test panel group (no iOS panel on this base).
 
 | File | Target | What |
 |:---|:---|:---|
@@ -168,7 +168,7 @@ final class CYLLocalServer {
 - **Swift mode:** the package and the demo use Swift 5 language mode, so no strict-concurrency errors; `CYLLocalServer` is `@unchecked Sendable` because every mutable property is touched on its queue only.
 - **ATS:** the demo already has `NSAllowsArbitraryLoads`; `NSAllowsLocalNetworking` is added for the apps that keep ATS (it allows `127.0.0.1` and `localhost` only). `api.cyl.test` is not local: it needs the host mapping (`CYLWebHostMapping`, iOS 17+, what the second demo row does) or an ATS exception for that name.
 
-**TEST RECIPE for the owner (on a Mac with Xcode; nothing below has been run).**
+**TEST RECIPE for the owner (on a Mac with Xcode). Steps 1 and 2 were already run by CI (see above); the points that need the Mac are step 3 (the demo and scenarios A to H) and a device.**
 
 ```sh
 git fetch origin && git checkout feat/ios-local-server
@@ -198,13 +198,13 @@ Demo steps (home list, the two new rows; the panel group waits for the Mac-side 
 
 (The mapping stays active in the process until `stop()`, so run H first or after a restart.)
 
-**[CN]** 在没有 Swift 工具链的 Windows 机器上编写，下面的内容均未编译、未运行；由负责人在 Mac 上一次性编译并测试。文件见上表。
+**[CN]** 在没有 Swift 工具链的 Windows 机器上编写；之后 CI（CI run 50181726793 (head 939d385, macos-26 runner)）已编译：“SwiftPM manifest and library build”与“Demo CYLWebViewControllerDemo”任务通过，“Unit tests”任务在 iPhone 模拟器上运行了 `CYLLocalServerKitTests.CYLLocalServerTests`：**13 个测试，0 失败**（含监听器绑定、stop、`127.0.0.1` 与 `localhost`、chunked 请求体 501）。**未运行：**演示应用（条目、页面、下面的场景 A 到 H）、真机、切到后台再回来、测试面板组（此基线没有 iOS 面板）。文件见上表。
 
 *为什么是独立 target。* 设计要求 `CYLWebViewController` 不含服务器，但测试在 SwiftPM 测试 target，演示应用是 Xcode 应用：双方都无法编译只放在对方里的文件。第三个 target（`CYLLocalServerKit`，独立 product，库不依赖它）让两边共用一个文件，库、其 API 与二进制不变。
 
 *选择。* **仅回环：** `requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)` 把监听器绑定到 127.0.0.1 与系统端口；`requiredInterfaceType = .loopback` 只是路径约束，不使用（绑定到 127.0.0.1 的 socket 本来就无法从其他接口访问）。若 `NWListener` 拒绝该端点，后备方案是在 `beginListening()` 中改用 `requiredInterfaceType = .loopback`（一行）。**`start` 会等待：** `start(token:timeout:)` 在 `DispatchGroup` 上阻塞调用线程（通常几毫秒，最多 `timeout`，默认 5 秒），直到监听器 `.ready`，返回 `listener.port`；状态回调在服务自己的串行队列上，主线程等待不会死锁；再次 `start` 返回同一端口。**前台：** `willEnterForegroundNotification` 时若旧监听器 `.failed` / `.cancelled` 则新建，端口可能变化。**HTTP：** 请求行、头、`Content-Length` 请求体（最大 8 MB，超出 413；chunked 为 501），头最大 64 KB（431），每连接一个请求，`Connection: close`，每连接 15 秒上限，应答后取消连接；响应头是键值对数组，`Set-Cookie` 可重复；处理器可抛错（500）也可阻塞。**路由：** 最长前缀；`assetRoute` 提供文件夹（按扩展名 MIME，含百分号编码的 `..` 返回 404）。**线程：** 一个串行队列保护全部状态，每个连接一个串行队列；存储的闭包都用 `[weak self]`。**ATS：** 演示应用已有 `NSAllowsArbitraryLoads`，另加 `NSAllowsLocalNetworking`（保留 ATS 的 App 需要）；`api.cyl.test` 不是本地地址，需要主机映射（`CYLWebHostMapping`，iOS 17+，第二个演示条目就是这样做的）或 ATS 例外。
 
-**负责人测试步骤（在装有 Xcode 的 Mac 上；以下均未运行）：** 命令见上方代码块：先只运行新的 13 个测试，再构建演示应用，再在模拟器里依次点两个新条目并按上表核对 A–H（期望来自 Android 的运行）。测试面板的“Local server”组等待 Mac 端的测试面板，因此场景通过首页的链接驱动。编译失败时，错误列表就是工作清单；测试失败时首先怀疑监听器绑定与停止测试。
+**负责人测试步骤（在装有 Xcode 的 Mac 上）：** 命令见上方代码块；第 1、2 步 CI 已运行（见上），需要 Mac 的是第 3 步：在模拟器里依次点两个新条目并按上表核对 A–H，以及真机（期望来自 Android 的运行）。测试面板的“Local server”组等待 Mac 端的测试面板，因此场景通过首页的链接驱动。编译失败时，错误列表就是工作清单；测试失败时首先怀疑监听器绑定与停止测试。
 
 ## Android: is there an official counterpart? / Android 有官方对应物吗？
 
@@ -229,7 +229,7 @@ An HTTP parser is therefore your code on both platforms. Libraries exist (NanoHT
 | Platform | State |
 |:---|:---|
 | Android | **done**: core class, 8 JVM tests on real loopback sockets, example server, pages, Test panel group, Network Security Config; run on the emulator (see [Examples.md](Examples.md)) |
-| iOS | **code written, NOT compiled, NOT run, owner test pending** (task 34): `CYLLocalServer` on `NWListener` in the SwiftPM target `CYLLocalServerKit`, demo routes, 13 XCTest cases, Info.plist; the Test panel group waits for the Mac-side panel. See "iOS implementation" above and its test recipe. |
+| iOS | **compiled and 13 XCTest cases passed on CI (macOS simulator); demo NOT run, device NOT run, owner test pending** (task 34): `CYLLocalServer` on `NWListener` in the SwiftPM target `CYLLocalServerKit`, demo routes, 13 XCTest cases, Info.plist; the Test panel group waits for the Mac-side panel. See "iOS implementation" above and its test recipe. |
 | Flutter, React Native | the Android core is reused, but a Dart / JS wrapper (`start`, `stop`, `origin`, routes) is not written: TODO |
 | HarmonyOS | TODO: `@ohos.net.socket` has `TCPSocketServer`; nothing written |
 | Mini Program | impossible: a Mini Program cannot open a listening socket |
