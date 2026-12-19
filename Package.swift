@@ -17,6 +17,9 @@ let package = Package(
         //      over (adds the Cronet binary, about 20 MB). [CN] 可选：把 Cronet（我们的 CYLCURLNetworking）作为 JavaScript 桥所接管
         //      请求的网络栈（会带入约 20 MB 的 Cronet 二进制）。
         .library(name: "CYLWebViewControllerCronet", targets: ["CYLWebViewControllerCronet"]),
+        // [EN] Optional: `CYLNetworkEngine` (libcurl by default) as the network stack of those requests (adds the libcurl
+        //      binary). [CN] 可选：把 `CYLNetworkEngine`（默认 libcurl）作为这些请求的网络栈（会带入 libcurl 二进制）。
+        .library(name: "CYLWebViewControllerNetworkEngine", targets: ["CYLWebViewControllerNetworkEngine"]),
     ],
     dependencies: [
         // [EN] The flat tab bar of the browser (`traits: []`: no Lottie) and the address field. CYLSearch from 0.1.5: the
@@ -27,10 +30,16 @@ let package = Package(
         // [CN] TODO：CYLSearch 发布 0.1.6（其 PR 67、68、69 已合并：0f06d696）后改回按版本号。
         .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "0f06d696620c00bd4c2dc302531fe1dfe9a06d25"),
         // [EN] Owner, 2026-12-15 (amends lifecycle rule 6): our own network library, only its `CYLLocalProxy` product
-        //      (HTTPDNS for the WebView; no Cronet binary). By version: 0.3.0.
+        //      (HTTPDNS for the WebView; no Cronet binary). Was by version: 0.3.0.
         // [CN] 所有者 2026-12-15（修订 lifecycle 规则 6）：我们自己的网络库，仅用其 `CYLLocalProxy` 产品（WebView 的 HTTPDNS，
-        //      不含 Cronet 二进制）。按版本号：0.3.0。
-        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", .upToNextMinor(from: "0.3.0")),
+        //      不含 Cronet 二进制）。原为按版本号：0.3.0。
+        //      Now by revision: 0.3.0 has no libcurl engine (`CYLNetworkEngine`, `CYLCurl`), which is on its `master`.
+        // [CN] 现改为按 revision：0.3.0 不含 libcurl 引擎（`CYLNetworkEngine`、`CYLCurl`），它在其 `master`。
+        // [EN] TODO: by version again (`.upToNextMinor(from:)`) once CYLCURLNetworking tags a version after 4135ac9; a package
+        //      pinned by revision cannot be used with `from:` by an app (see CYLSearch above, docs/Merge-Followups.md).
+        // [CN] TODO：CYLCURLNetworking 在 4135ac9 之后发布版本号后改回按版本号；按 revision 依赖的包无法被 App 用 `from:` 引用
+        //      （见上方 CYLSearch、docs/Merge-Followups.md）。
+        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", revision: "4135ac90ac1588adfa9f76ff8c928808e69ba032"),
     ],
     targets: [
         .target(
@@ -57,9 +66,17 @@ let package = Package(
             ],
             path: "Sources/CYLWebViewControllerCronet"
         ),
+        .target(
+            name: "CYLWebViewControllerNetworkEngine",
+            dependencies: [
+                "CYLWebViewController",
+                .product(name: "CYLNetworkEngine", package: "CYLCURLNetworking"),
+            ],
+            path: "Sources/CYLWebViewControllerNetworkEngine"
+        ),
         .testTarget(
             name: "CYLWebViewControllerTests",
-            dependencies: ["CYLWebViewController", "CYLWebViewControllerCronet"],
+            dependencies: ["CYLWebViewController", "CYLWebViewControllerCronet", "CYLWebViewControllerNetworkEngine"],
             path: "Tests/CYLWebViewControllerTests"
         ),
         // [EN] One Objective-C test: an Objective-C caller of the Swift package (class names and selectors unchanged).

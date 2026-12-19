@@ -75,3 +75,16 @@ By  @ChenYilong <luohanchenyilong@163.com>
 [CN] #35、#36、#37 已在 CI 通过后合并；按版本号发布仍被阻塞：CYLSearchViewController 还没有包含 `0f06d696` 的标签。
 
 **TODO (below 100):** 15, 16, 17.
+
+## Task: PR 32 TODO 2, hooked Ajax through CYLNetworkEngine (2026-12-18) / 任务：PR 32 的 TODO 2，被 hook 的 Ajax 走 CYLNetworkEngine
+
+- **Prompt (verbatim):** "Implement TODO 2 of PR 32 (\"route Ajax hook requests through CYLNetworkEngine, bump the CYLCURLNetworking revision\") in CYLWebViewController."
+  **[CN]** 实现 PR 32 的 TODO 2：让 Ajax hook 请求经 CYLNetworkEngine 发送，并提升 CYLCURLNetworking 的 revision。
+- **Score (100, pass 60): 90.** Product, tests and documents done (60); simulator (iPhone 17 Pro, iOS 27.2): `CYLJSBridgeNetworkEngineTests` 3 of 3, `CYLWebNetworkModesTests` 3 of 3, `CYLWebViewControllerAjaxHookSwitchTests` 12 of 13 (30); a device run missing (10).
+- [x] Network-engine road: product `CYLWebViewControllerNetworkEngine`, `CYLJSBridgeNetworkEngine` (docs/Dual-Platform-Network.md). DONE 2026-12-18 on a simulator.
+- [x] `Package.swift` pins CYLCURLNetworking by revision `4135ac9` (master, contains PR 19, 20, 21). DONE; the TODO to go back to a version stays as item 16 below.
+- [ ] 16 (updated). Pin CYLCURLNetworking by version once it tags one after `4135ac9` (0.3.0 does not contain the libcurl engine); then drop the revision pin. Until then an app cannot depend on this package with `from:` (same as item 15, CYLSearch).
+- [ ] 19. `CYLWebViewControllerAjaxHookSwitchTests.testASynchronousGetWhileThePageIsParsedAnswersInPlace` fails (got `|echo:GET:`, expected `echo:GET:|echo:GET:`) on `origin/master` `7ed2a27` too (same result run alone, 2026-12-18): not caused by this change, not investigated.
+- [ ] 18. Cookies of hooked requests through the engine against the cookie sync, redirects (301 / 302 / 303 are followed by the engine), and a device run. Owner / device.
+
+**TODO (below 100):** 16, 18, 19. Not run: the full suite (integrators run it), a device.
