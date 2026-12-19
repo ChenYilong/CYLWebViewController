@@ -46,6 +46,24 @@ final class CYLWebViewControllerAjaxHookSwitchTests: XCTestCase {
         XCTAssertEqual(webView.configuration.userContentController.userScripts.count, scripts)
     }
 
+    /// [EN] The result of `injectAjaxHook(into:)` may be ignored: the web view keeps the engine, and frees it with itself.
+    /// [CN] `injectAjaxHook(into:)` 的返回值可以忽略：webView 持有 engine，并随 webView 一起释放。
+    func testInjectAjaxHookKeepsTheEngineWhenTheResultIsIgnored() {
+        weak var engine: CYLJSBridgeEngine?
+        autoreleasepool {
+            let webView = makeWebView()
+            autoreleasepool { _ = CYLJSBridgeEngine.injectAjaxHook(into: webView) }
+            engine = webView.cylEngine
+            XCTAssertNotNil(engine)
+            XCTAssertEqual(engine?.config.enableAjaxHook, true)
+        }
+        let deadline = Date(timeIntervalSinceNow: 10)
+        while engine != nil, deadline.timeIntervalSinceNow > 0 {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        XCTAssertNil(engine, "the engine goes with its web view")
+    }
+
     private func deleteTestCookies() {
         let storage = HTTPCookieStorage.shared
         for cookie in storage.cookies ?? [] where cookie.domain == "127.0.0.1" && cookie.name.hasPrefix("cyl") {
