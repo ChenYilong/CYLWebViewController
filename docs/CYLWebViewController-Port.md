@@ -719,6 +719,21 @@ Research / 调研：CYLCURLNetworking `docs/webview-local-server-research.md`. D
 
 TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session); Dart and JS wrappers over the Android core (Flutter, React Native); HarmonyOS `@ohos.net.socket` server; the echo scenario with the Ajax hook off for comparison; a real phone; whether `127.0.0.1` requests bypass the HTTPDNS proxy. Mini Program: impossible, no listening sockets.
 
+## Task 36: HarmonyOS local server and Local server panel group (2026-12-18) / 任务 36：鸿蒙本地服务与面板分组
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** open the HarmonyOS parity PR (same phone-as-web-server component and Test panel group as Android and iOS), give review comments on how to reach 90, and keep fixing until it scores 90. Plan: [Local-Server-CrossPlatform.md](Local-Server-CrossPlatform.md) (H0 to H4). Design and evidence: [Local-Server.md](Local-Server.md).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| H1 pure parser, router, example routes, 15 node tests (limits, `..`, routes) | 20 | 20 |
+| H2 `CYLLocalServer` on `TCPSocketServer`, example server, panel group, compiled with `hvigorw assembleHap` | 30 | 30 |
+| H0 spike (a), (b), (d) on the emulator | 10 | 10 |
+| H0 (c) `applyProxyOverride`, and H3 CONNECT proxy / HTTPDNS | 15 | 0 (not tried, not built) |
+| Run on the emulator: A, B, C, E, F, D, H, and stop then start | 15 | 14 (no real phone) |
+| Docs, changelog, bilingual | 10 | 10 |
+| **Total** | 100 | **84** |
+
+TODO (`DONE` only at 100): spike (c) and H3 (host mapping makes card G and Compare for DNS cases live); a real phone; move `CYLLocalServer` into the `cylwebview` module if rule 6 of `docs/instructions/examples.md` is read to require it; the PR's self-review comment holds the rubric score of this PR.
 
 ## Task 34: Android Test panel v2, an intuitive example UI (2026-12-18) / 任务 34：Android 测试面板 v2（更直观的示例界面）
 

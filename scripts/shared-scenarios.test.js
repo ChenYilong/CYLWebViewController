@@ -98,8 +98,8 @@ test('the iOS, Android and HarmonyOS APIs named exist in the sources', () => {
   }
 })
 
-// [EN] `localServerScenarios`: pages of the phone's own web server (docs/Local-Server.md). Only the Android Test panel reads them so far.
-// [CN] `localServerScenarios`：手机自带 Web 服务的页面（docs/Local-Server.md）。目前只有 Android 测试面板读取。
+// [EN] `localServerScenarios`: pages of the phone's own web server (docs/Local-Server.md). The Android and the HarmonyOS Test panels read them so far.
+// [CN] `localServerScenarios`：手机自带 Web 服务的页面（docs/Local-Server.md）。目前 Android 与鸿蒙的测试面板读取。
 test('local server scenarios: ids, bilingual text, known switches, url or path', () => {
   const list = config.localServerScenarios
   assert.ok(Array.isArray(list) && list.length > 0, 'localServerScenarios is missing')
