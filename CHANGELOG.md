@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** React Native example: fixed the one type error of the Test panel (`setTimeout(resolve, ...)` in `loadAndProbe`) found by the first `tsc` run over `example/src` and `App.tsx`; the package now type-checks clean.
+- **[CN]** React Native 示例：修复测试面板唯一的类型错误（`loadAndProbe` 中的 `setTimeout(resolve, ...)`），它在首次对 `example/src` 与 `App.tsx` 运行 `tsc` 时发现；整个包现在类型检查通过。
 - **[EN]** React Native Test panel v2: a 30 s timeout is its own result "Timed out" (`timedOut` of the run, shared with the Android wording), never a pass for `expectLoadFail`; the empty switch list says "None: every switch is off for this scenario." The late end of a previous page already could not end a run here (the wait matches the address by origin, and `about:blank` first). Node tests added (26 pass); `tsc --strict` on the logic files.
 - **[CN]** React Native 测试面板 v2：30 秒超时是单独的结果“Timed out（超时）”（运行的 `timedOut`，措辞与 Android 相同），对 `expectLoadFail` 绝不算通过；空开关列表显示 “None: every switch is off for this scenario.”。上一个页面迟到的结束事件在这里本来就不能结束本次运行（等待按地址的 origin 匹配，且先加载 `about:blank`）。新增 node 测试（26 项通过）；逻辑文件通过 `tsc --strict`。
 - **[EN]** Android Test panel v2: a run that neither finishes nor fails in 30 s is now its own result, "Timed out" (never a pass, not even for `expectLoadFail`: a hanging page is not a refused one; before, the limit counted as "Page did not load: expected"), with `CYLPanelRun.timedOut` and a JVM test; the detail view of a scenario with no switch on says "None: every switch is off for this scenario." instead of "needs no switch" (`docs/Example-Test-Panel.md`).
