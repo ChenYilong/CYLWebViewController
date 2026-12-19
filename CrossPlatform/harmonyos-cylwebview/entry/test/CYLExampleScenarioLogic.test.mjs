@@ -101,8 +101,12 @@ test('status model and summary line', () => {
   // platform reasons: the local web server and a host mapping this platform cannot switch on
   assert.equal(L.cylStatusOf(byId('dnsBurst'), ''), 'Not available here');
   assert.equal(byId('dnsBurst').reason, 'needs the local web server, TODO for this platform');
-  assert.equal(L.cylStatusOf(byId('dnsPollutedLoopback'), ''), 'Not available here');
-  assert.match(byId('dnsPollutedLoopback').reason, /hostMapping/);
+  // hostMapping is served on HarmonyOS since the CYLWebHostMapping proxy (UNVERIFIED), so a case that needs it runs; a switch the data file
+  // still marks as unserved blocks its cases
+  assert.equal(L.cylStatusOf(byId('dnsPollutedLoopback'), ''), 'Not run');
+  const blocked = L.cylParseCases(root, 'en', new Map([['hostMapping', 'not served in this test']])).find((c) => c.id === 'dnsPollutedLoopback');
+  assert.equal(L.cylStatusOf(blocked, ''), 'Not available here');
+  assert.match(blocked.reason, /hostMapping/);
   // a DNS case without checks is run: the load is the check, as on Android
   assert.equal(L.cylStatusOf(byId('dnsBaseline'), ''), 'Not run');
   assert.equal(L.cylSummaryLine(['Passed', 'Failed', 'Manual']), 'Passed 1   Failed 1   Not run 0');
@@ -175,13 +179,14 @@ test('detail data: sentences, checklist lines, switches it uses', () => {
   assert.equal(L.CYL_NOT_PORTED_TEXT, 'Not ported: there is nothing to run on this platform.');
   const use = L.cylSwitchUse(byId('githubLogin'), unserved);
   assert.deepEqual(use.all, root.scenarios.find((s) => s.id === 'githubLogin').runWith);
-  assert.deepEqual(use.served, []);
-  assert.deepEqual(use.unserved, use.all);
+  assert.deepEqual(use.served, ['ajaxHook', 'hostMapping']);
+  assert.deepEqual(use.unserved, ['cookieSetHook', 'cookieGetHook']);
   assert.deepEqual(L.cylSwitchUse(byId('localDnsUnmapped'), unserved).all, []);
 });
 
 test('Compare is disabled with the plain reason where the switch is not served', () => {
-  const s = L.cylCompareState(byId('githubLogin'), unserved);
+  assert.equal(L.cylCompareState(byId('githubLogin'), unserved).enabled, true);
+  const s = L.cylCompareState(byId('githubLogin'), new Map([['ajaxHook', 'hook not ported']]));
   assert.equal(s.enabled, false);
   assert.match(s.text, /this platform cannot flip this switch/);
   assert.match(s.text, /ajaxHook/);

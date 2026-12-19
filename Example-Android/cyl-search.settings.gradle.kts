@@ -26,15 +26,24 @@ fun pinnedCheckout(name: String, url: String, commitProperty: String, dirPropert
     (providers.gradleProperty(dirProperty).orNull ?: System.getenv(environment))?.let { return File(it) }
     val dir = File(cylAndroidRoot, ".cyl-deps/$name")
     fun git(vararg args: String) {
-        repeat(2) { attempt ->
-            val process = ProcessBuilder(listOf("git", "-c", "core.longpaths=true", "-c", "http.version=HTTP/1.1") + args).directory(dir.parentFile).inheritIO().start()
-            if (process.waitFor(10, java.util.concurrent.TimeUnit.MINUTES)) {
-                check(process.exitValue() == 0) { "git ${args.joinToString(" ")} failed" }
-                return
+        // A failed or timed-out git call is tried again (a runner's network can drop a fetch for a moment); what git printed goes
+        // into the failure, because the Gradle daemon does not show the output of a child process.
+        val log = File.createTempFile("cyl-git", ".log")
+        try {
+            repeat(3) { attempt ->
+                val process = ProcessBuilder(listOf("git", "-c", "core.longpaths=true", "-c", "http.version=HTTP/1.1") + args)
+                    .directory(dir.parentFile).redirectErrorStream(true).redirectOutput(log).start()
+                if (process.waitFor(10, java.util.concurrent.TimeUnit.MINUTES)) {
+                    if (process.exitValue() == 0) return
+                } else {
+                    process.destroyForcibly()
+                    File(dir, ".git/index.lock").delete()
+                }
+                check(attempt < 2) { "git ${args.joinToString(" ")} failed three times; last output:\n${log.readText()}" }
+                Thread.sleep(5_000L * (attempt + 1))
             }
-            process.destroyForcibly()
-            File(dir, ".git/index.lock").delete()
-            check(attempt == 0) { "git ${args.joinToString(" ")} timed out twice" }
+        } finally {
+            log.delete()
         }
     }
     dir.parentFile.mkdirs()

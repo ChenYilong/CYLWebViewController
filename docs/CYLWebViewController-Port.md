@@ -739,3 +739,10 @@ Design, why, evidence: [Example-Test-Panel.md](Example-Test-Panel.md), section P
 | **Total** | 100 | **88** |
 
 TODO (`DONE` only at 100): the same cards, detail and Compare on the other platforms; a decision on the text of DNS case B (the page opens through the system DNS fallback) and a look at the order dependence of case D; the I did not button and a Chinese device language run. 待办：其他平台的同样卡片、详情与对比；DNS 用例 B 文字的决定（页面经系统 DNS 回退而打开）与用例 D 的顺序相关性；“我没看到”按钮与中文设备语言的运行。
+## Task 32: HarmonyOS parity, Ajax hook (2026-12-18)
+
+[HarmonyOS-Parity.md](HarmonyOS-Parity.md). [EN] Compiled (`hvigorw assembleHap`, 4 errors fixed) and run on the emulator, hook ON and OFF: 18 of 20 Ajax checks, `githubLogin` 8 of 8; 67 node tests; 7 bugs fixed; limits: `PATCH`, POST after 302 (`net.http`). Own estimate 88/100 (no physical device). [CN] 已编译（修复 4 个错误）并在模拟器上运行，hook 开/关：Ajax 检查 18/20，`githubLogin` 8/8；67 个 node 测试；修复 7 个缺陷；限制：`PATCH`、POST 遇 302（`net.http`）。自评 88/100（无真机）。
+
+## Task 33: HarmonyOS web view pool and host mapping (2026-12-18)
+
+[HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md). Static code, UNVERIFIED; own estimate 55/100 (9 node tests, not compiled, not run).

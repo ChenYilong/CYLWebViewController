@@ -27,6 +27,18 @@ export default class EntryAbility extends UIAbility {
     const url = want.parameters?.['url'];
     const origins = want.parameters?.['origins'];
     const tab = want.parameters?.['tab'];
+    // [EN] `--pb ajaxHook true` (or `--ps ajaxHook true`) starts with the Ajax hook ON, as Android's `--ez ajaxHook true`.
+    // [CN] `--pb ajaxHook true`（或 `--ps ajaxHook true`）以 Ajax hook 开启状态启动，与 Android 的 `--ez ajaxHook true` 相同。
+    // [EN] `--ps hostMappings "github.com=140.82.113.4"`: the mapping of the `hostMapping` switch (UNVERIFIED, static code).
+    // [CN] `--ps hostMappings "github.com=140.82.113.4"`：`hostMapping` 开关使用的映射（未验证，静态代码）。
+    const hostMappings = want.parameters?.['hostMappings'];
+    if (typeof hostMappings === 'string') {
+      AppStorage.setOrCreate<string>('cylHostMappings', hostMappings);
+    }
+    const ajaxHook = want.parameters?.['ajaxHook'];
+    if (ajaxHook === true || ajaxHook === 'true') {
+      AppStorage.setOrCreate<boolean>('cylTestAjaxHook', true);
+    }
     if (typeof url === 'string') {
       AppStorage.setOrCreate<string>('cylTestUrl', url);
     }
