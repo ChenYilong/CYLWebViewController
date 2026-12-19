@@ -35,6 +35,12 @@ final class HomeViewController: UITableViewController {
                 navigation.pushViewController(DemoChecksViewController(url: url), animated: true)
             }
         },
+        Row(title: "Local server: test pages (CYLLocalServer)", detail: "app-hosted http://127.0.0.1:<port>/web/local/index.html; the Test panel group waits for the iOS panel") { navigation in
+            HomeViewController.openLocalServer(from: navigation, mapping: [:])
+        },
+        Row(title: "Local server with host mapping", detail: "same page, api.cyl.test mapped to 127.0.0.1 (iOS 17 proxy): scenario G; the row above is H") { navigation in
+            HomeViewController.openLocalServer(from: navigation, mapping: ["api.cyl.test": "127.0.0.1"])
+        },
         Row(title: "Offline package", detail: "cyl-offline://shop.example.com/ (CYLOfflinePackage)") { navigation in
             navigation.pushViewController(WebViewController(url: "cyl-offline://shop.example.com/"), animated: true)
         },
@@ -53,6 +59,28 @@ final class HomeViewController: UITableViewController {
             navigation.pushViewController(HomeViewController.browser(.searchBar, url: "https://github.com/ChenYilong"), animated: true)
         },
     ]
+
+    /// [EN] Starts the app's `CYLLocalServer` (lazily; it waits until the server listens) and opens its index page; with a non-empty
+    ///      `mapping` the host mapping is set first. The port is read after the start: it is never fixed. NOT COMPILED when written.
+    /// [CN] 启动 App 自己的 `CYLLocalServer`（惰性启动；会等到服务开始监听）并打开其首页；`mapping` 非空时先设置主机映射。
+    ///      端口在启动后读取：从不固定。编写时未编译。
+    static func openLocalServer(from navigation: UINavigationController, mapping: [String: String]) {
+        do {
+            try CYLExampleLocalServer.shared.start()
+        } catch {
+            let alert = UIAlertController(title: "CYLLocalServer", message: "\(error)", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            navigation.present(alert, animated: true)
+            return
+        }
+        let url = CYLExampleLocalServer.shared.origin + "/web/local/index.html"
+        func push() { navigation.pushViewController(WebViewController(url: url), animated: true) }
+        if mapping.isEmpty {
+            push()
+        } else {
+            CYLWebHostMapping.setHostMappings(mapping) { _ in push() }
+        }
+    }
 
     /// [EN] A browser page stack with `url` in its first page. [CN] 第一个页面加载 `url` 的浏览器页面栈。
     static func browser(_ style: CYLWebNavigationStyle?, url: String) -> CYLWebBrowserViewController {
