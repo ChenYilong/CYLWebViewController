@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **[EN]** Examples: `Example-Shared/web/dns/burst.html` (n requests, c at a time, result in `window.cylBurstResult`) and DNS cases M (burst) and N (speed ranking, not ported), taken from the simulation task of lizhangqu/HttpDNS (no licence, stub tests: behaviour only; its non-verifying hostname check is deliberately not ported). See [docs/Example-DNS-Pollution.md](docs/Example-DNS-Pollution.md).
+- **[CN]** 示例：新增 `Example-Shared/web/dns/burst.html`（n 个请求、每次并发 c 个、结果在 `window.cylBurstResult`）与 DNS 用例 M（并发）、N（测速排序，未移植），来自 lizhangqu/HttpDNS 的模拟任务（无许可证、测试只是桩：只借用行为；其不校验域名的做法有意不移植）。见 [docs/Example-DNS-Pollution.md](docs/Example-DNS-Pollution.md)。
+- **[EN]** Android: `CYLWebViewHttpDns.setHostAddresses` (several ordered IPs per host; the proxy uses the next one when a connection fails), tested on loopback (`CYLWebViewHttpDnsFailoverTest`). Docs: DNS pollution cases H to L taken from the behaviour of CNSRE/HTTPDNSLib (no tests and no licence there: nothing copied), see [docs/Example-DNS-Pollution.md](docs/Example-DNS-Pollution.md).
+- **[CN]** Android：新增 `CYLWebViewHttpDns.setHostAddresses`（每个域名多个有序 IP，连接失败时代理使用下一个），已在回环上测试（`CYLWebViewHttpDnsFailoverTest`）。文档：取自 CNSRE/HTTPDNSLib 行为的 DNS 污染用例 H 到 L（该仓库没有测试也没有许可证：未复制任何内容），见 [docs/Example-DNS-Pollution.md](docs/Example-DNS-Pollution.md)。
 - **[EN]** Docs: corrected the HarmonyOS HTTPDNS status: the earlier text read as if HarmonyOS had no WebView proxy; only CYLCURLNetworking lacks one, ArkWeb itself documents `ProxyController.applyProxyOverride` (API 15+). Still not integrated, not tried on a device.
 - **[CN]** 文档：更正 HarmonyOS HTTPDNS 状态：之前的写法像是 HarmonyOS 没有 WebView 代理；实际只有 CYLCURLNetworking 没有，ArkWeb 本身提供 `ProxyController.applyProxyOverride`（API 15+）。仍未集成，未在设备上试过。
 - **[EN]** Docs and data: DNS pollution test cases (7: baseline, simulated 127.0.0.1 pollution, the fix, a dead answer, IP in the URL, NXDOMAIN hijack, broken device DNS) with sources, in `dnsPollutionCases` of the shared scenarios file, and the Enhancements scenarios rewritten as on / off checks: [docs/Example-DNS-Pollution.md](docs/Example-DNS-Pollution.md). The panels do not run them yet; nothing was run on a device.
