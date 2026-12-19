@@ -3,7 +3,7 @@
 //      a mapped host name to the IP the app chose and copies TLS bytes both ways (`CYLHostMappingProxy.ts`), so the page
 //      still checks the certificate against the host name. Same design as Android's `CYLWebViewHttpDns`.
 //      The proxy override is for ALL web pages of the app, as the reference says; `disable()` removes it.
-//      UNVERIFIED: static code from the ArkWeb and Network Kit references, not compiled, not run on a device. Points to check
+//      UNVERIFIED: static code from the ArkWeb and Network Kit references, compiled (`hvigorw assembleHap`, 2026-12-19) but not run on a device. Points to check
 //      first: the `ohos.permission.INTERNET` permission, the proxy rule format `http://127.0.0.1:<port>`, whether the proxy
 //      is used right after the callback (the reference says to wait for it before loading), and how ArkWeb treats a proxy that
 //      refuses (docs/HarmonyOS-Pool-HostMapping.md).
@@ -11,7 +11,7 @@
 //      （`ProxyController.applyProxyOverride`，API 15+），http 直连。代理把映射的主机名连接到 App 选定的 IP 并双向拷贝 TLS 字节
 //      （`CYLHostMappingProxy.ts`），页面仍按主机名校验证书。与 Android 的 `CYLWebViewHttpDns` 同一设计。
 //      代理覆盖作用于应用内所有网页（参考文档如此说明）；`disable()` 将其移除。
-//      未验证：依据 ArkWeb 与 Network Kit 参考文档的静态代码，未编译，未在设备上运行。需优先核对：`ohos.permission.INTERNET` 权限、
+//      未验证：依据 ArkWeb 与 Network Kit 参考文档的静态代码，已编译（`hvigorw assembleHap`，2026-12-19），未在设备上运行。需优先核对：`ohos.permission.INTERNET` 权限、
 //      代理规则格式 `http://127.0.0.1:<port>`、回调之后是否立即使用代理（文档要求加载页面前等待回调）、
 //      以及代理拒绝时 ArkWeb 的行为（docs/HarmonyOS-Pool-HostMapping.md）。
 import { webview } from '@kit.ArkWeb';
