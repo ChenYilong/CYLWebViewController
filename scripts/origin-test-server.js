@@ -125,6 +125,20 @@ const ajaxScript = `
         request('GET', '/ajax/echo', null, null, function (xhr) { end(pageSees && JSON.parse(xhr.responseText).cookie.indexOf('cylajax=' + value) >= 0); });
       });
     });
+    // [EN] A cookie set by the 302 itself (a login redirect) must reach the next hop and the page. [CN] 302 自己设置的 Cookie（登录跳转）须带到下一跳并对页面可见。
+    check('redirectCookie', function (end) {
+      var value = 'h' + Date.now();
+      request('GET', '/ajax/r302cookie?value=' + value, null, null, function (xhr) {
+        end(JSON.parse(xhr.responseText).cookie.indexOf('cylhop=' + value) >= 0 && document.cookie.indexOf('cylhop=' + value) >= 0);
+      });
+    });
+    // [EN] Two Set-Cookie headers of one answer must both be kept. [CN] 同一应答的两个 Set-Cookie 头都必须保留。
+    check('twoCookies', function (end) {
+      var value = 't' + Date.now();
+      request('GET', '/ajax/twocookies?value=' + value, null, null, function () {
+        end(document.cookie.indexOf('cyla=' + value) >= 0 && document.cookie.indexOf('cylb=' + value) >= 0);
+      });
+    });
     check('networkError', function (end) {
       request('GET', 'http://localhost:1/refused', null, null, function (xhr, events) { end(xhr.status === 0 && events === 'readystatechange,error,loadend'); });
     });
@@ -183,6 +197,14 @@ function ajaxRoute(request, response, url) {
       response.statusCode = url.pathname === '/ajax/r302' ? 302 : 307;
       response.setHeader('Location', '/ajax/echo');
       response.end();
+    } else if (url.pathname === '/ajax/r302cookie') {
+      response.statusCode = 302;
+      response.setHeader('Set-Cookie', 'cylhop=' + (url.searchParams.get('value') || '1') + '; Path=/');
+      response.setHeader('Location', '/ajax/echo');
+      response.end();
+    } else if (url.pathname === '/ajax/twocookies') {
+      response.setHeader('Set-Cookie', ['cyla=' + url.searchParams.get('value') + '; Path=/', 'cylb=' + url.searchParams.get('value') + '; Path=/']);
+      response.end('two');
     } else if (url.pathname === '/ajax/setcookie') {
       response.setHeader('Set-Cookie', 'cylajax=' + (url.searchParams.get('value') || '1') + '; Path=/');
       response.end('set');

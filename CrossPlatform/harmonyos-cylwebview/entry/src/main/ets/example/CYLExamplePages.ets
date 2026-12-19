@@ -2,7 +2,7 @@ import { webview } from '@kit.ArkWeb';
 import { bundleManager, common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
-  CYLJSBridgeConfig, CYLJSBridgeEngine, CYLWebViewContainer, cylWebViewAddressBar, cylWebViewPageLifecycle
+  CYLJSBridgeConfig, CYLJSBridgeEngine, CYLWebHostMapping, CYLWebViewContainer, CYLWebViewPreloader, cylWebViewAddressBar, cylWebViewPageLifecycle
 } from 'cyl-web-view-controller';
 import {
   CYLSearchBarPreset, CYLSearchBarView, CYLSearchBarViewDelegate, CYLSearchNavigationTitleBar, CYLSearchView,
@@ -144,8 +144,12 @@ export struct CYLExampleBrowserPage {
   private blankFirst: boolean = false;
   private pendingUrl: string = '';
   private runId: number = 0;
+  // [EN] UNVERIFIED (static code). The browser is made again when the Ajax hook is switched: the engine reads the script
+  //      when it is created. [CN] 未验证（静态代码）。切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本。
+  @State private browserVisible: boolean = true;
 
   aboutToAppear(): void {
+    this.config.enableAjaxHook = AppStorage.get<boolean>('cylTestAjaxHook') === true;
     this.setUpTestPanel();
     this.addressBar.placeholder = 'Enter an address';
     this.addressBar.pushesOnTap = true;
@@ -202,7 +206,17 @@ export struct CYLExampleBrowserPage {
     const served = cylSwitchUse(c, this.testData.unserved).served;
     this.switchList.menuDataSource = cylExampleSwitchSource(
       served.map((id: string): string => this.testData.toggleTitles.get(id) ?? id),
-      served.map((id: string): string => ''), served.map((id: string): boolean => false));
+      served.map((id: string): string => ''), served.map((id: string): boolean => true));
+    // [EN] UNVERIFIED (static code): `ajaxHook`, `webViewPool` and `hostMapping` are live on HarmonyOS now, so the tags of the case are
+    //      selectable and change the switches (`menuDidChangeSelectedItems` is the name of the Android port and was seen working on
+    //      the emulator for `ajaxHook`). [CN] 未验证（静态代码）：`ajaxHook`、`webViewPool`、`hostMapping` 现在在鸿蒙上可用，
+    //      因此用例的标签可选并会改变开关。
+    const switchDelegate: CYLMenuDelegate = {
+      menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
+        this.applySwitches(indexPaths.map((p: CYLIndexPath): string => served[p.item]));
+      }
+    };
+    this.switchList.menuDelegate = switchDelegate;
     this.switchList.reloadMenuData();
     this.mappingBar.setText(cylDefaultFieldText(c), false);
   }
@@ -237,7 +251,7 @@ export struct CYLExampleBrowserPage {
       this.waitingTimer = setTimeout((): void => {
         if (this.runId === id && this.waiting === c) {
           this.finish(c, cylRunRows(c.expectLoadFail, false, 'did not finish loading in ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s',
-            c.probes.map((p: CYLCaseProbe): CYLRunRow => cylProbeRow(p.id, false, ''))));
+            c.probes.map((p: CYLCaseProbe): CYLRunRow => cylProbeRow(p.id, false, '')), true));
         }
       }, CYL_SCENARIO_TIMEOUT_MS);
       this.startAndLoad(c, fieldText, id);
@@ -254,6 +268,10 @@ export struct CYLExampleBrowserPage {
         return;
       }
       this.pendingUrl = cylExampleScenarioAddress(c, fieldText);
+      if (CYLWebViewPreloader.isEnabled) {
+        const prefetch = CYLWebViewPreloader.prefetch(this.controller, this.pendingUrl);
+        this.message = prefetch === null ? 'prefetched' : 'no prefetch: ' + prefetch;
+      }
       // [EN] A blank page that never reports its end must not stop the run. [CN] 空白页若一直不上报结束，也不能让运行停住。
       this.blankTimer = setTimeout((): void => {
         if (this.runId === id && this.waiting === c && this.blankFirst) {
@@ -294,6 +312,52 @@ export struct CYLExampleBrowserPage {
     this.setVerdict(c, cylVerdictOf(rows));
     if (done !== undefined) {
       done();
+    }
+  }
+
+  // [EN] `ajaxHook` on or off: the config is set and the browser is made again (the page is loaded again from its start address).
+  // [CN] `ajaxHook` 开或关：设置 config 并重新创建浏览器（页面从起始地址重新加载）。
+  private applySwitches(selected: string[]): void {
+    this.applyPoolAndMapping(selected.includes('webViewPool'), selected.includes('hostMapping'));
+    const ajaxHook = selected.includes('ajaxHook');
+    if (this.config.enableAjaxHook === ajaxHook) {
+      return;
+    }
+    this.config.enableAjaxHook = ajaxHook;
+    this.message = 'Ajax hook ' + (ajaxHook ? 'ON' : 'OFF') + ': the page is loaded again';
+    this.browserVisible = false;
+    setTimeout((): void => {
+      this.browserVisible = true;
+    }, 0);
+  }
+
+  // [EN] UNVERIFIED (static code, docs/HarmonyOS-Pool-HostMapping.md). `webViewPool`: the preload calls of
+  //      `CYLWebViewPreloader` (a scenario is prefetched before it loads). `hostMapping`: the local proxy of
+  //      `CYLWebHostMapping`, with the mapping of the debug start parameter `--ps hostMappings "host=ip"` (empty: every host
+  //      goes through the proxy and the system resolver, which shows the proxy path alone).
+  // [CN] 未验证（静态代码）。`webViewPool`：`CYLWebViewPreloader` 的预加载调用（场景加载前先预取）。`hostMapping`：`CYLWebHostMapping`
+  //      的本地代理，映射取自调试启动参数 `--ps hostMappings "host=ip"`（为空时所有主机经代理并由系统解析，只展示代理路径）。
+  private applyPoolAndMapping(pool: boolean, mapping: boolean): void {
+    if (pool !== CYLWebViewPreloader.isEnabled) {
+      if (pool) {
+        CYLWebViewPreloader.isEnabled = true;
+        const reason = CYLWebViewPreloader.warmUp();
+        this.message = reason === null ? 'Pool ON: engine warmed up' : 'Pool ON: ' + reason;
+      } else {
+        CYLWebViewPreloader.disable();
+        this.message = 'Pool OFF';
+      }
+    }
+    if (mapping !== CYLWebHostMapping.isEnabled) {
+      if (mapping) {
+        CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '').then((reason: string | null): void => {
+          this.message = reason === null ? 'Host mapping ON: proxy on 127.0.0.1:' + CYLWebHostMapping.proxyPort.toString() : 'Host mapping: ' + reason;
+        });
+      } else {
+        CYLWebHostMapping.disable().then((): void => {
+          this.message = 'Host mapping OFF';
+        });
+      }
     }
   }
 
@@ -525,7 +589,7 @@ export struct CYLExampleBrowserPage {
       Text('Switches it uses (on = highlighted)').fontSize(13).fontWeight(FontWeight.Bold)
         .fontColor($r('sys.color.font_secondary'))
       if (cylSwitchUse(c, this.testData.unserved).all.length === 0) {
-        Text('None: this scenario needs no switch.').fontSize(14).fontColor($r('sys.color.font_primary'))
+        Text('None: every switch is off for this scenario.').fontSize(14).fontColor($r('sys.color.font_primary'))
       }
       if (cylSwitchUse(c, this.testData.unserved).served.length > 0) {
         CYLTagListView({ tagList: this.switchList }).width('100%').height(96)
@@ -562,6 +626,18 @@ export struct CYLExampleBrowserPage {
   // [EN] Run once, and Compare ON vs OFF when the case has a compare switch; disabled with the plain reason where the switch cannot
   //      be flipped (HarmonyOS serves none), so only the single run exists here. [CN] 运行一次；用例有对比开关时显示 Compare ON vs OFF，
   //      开关无法切换时禁用并给出明确原因（鸿蒙一个也不提供），因此这里只能单次运行。
+  // [EN] The compare switch counts as not flippable until the compare run (flip, load again, run twice) is written for HarmonyOS: the
+  //      tags can be switched by hand and Run pressed twice. [CN] 在鸿蒙的对比运行（切换、重新加载、运行两次）写好之前，对比开关视为不可切换：
+  //      可手动切换标签并按两次 Run。
+  private compareBlocked(c: CYLCase): Map<string, string> {
+    const blocked = new Map<string, string>(this.testData.unserved);
+    const key = cylCompareSwitch(c);
+    if (key.length > 0 && !blocked.has(key)) {
+      blocked.set(key, 'the compare run is not written for HarmonyOS yet: switch the tag by hand and press Run twice');
+    }
+    return blocked;
+  }
+
   @Builder
   runner(c: CYLCase) {
     Column({ space: 8 }) {
@@ -570,7 +646,7 @@ export struct CYLExampleBrowserPage {
           this.runSingle(c);
         })
         if (cylCompareSwitch(c).length > 0) {
-          Button('Compare ON vs OFF').height(32).fontSize(13).enabled(cylCompareState(c, this.testData.unserved).enabled)
+          Button('Compare ON vs OFF').height(32).fontSize(13).enabled(cylCompareState(c, this.compareBlocked(c)).enabled)
         }
         if (c.group === 'localServer') {
           // [EN] Stops the example's server and starts it again (a new listener): run the card again to see that it answers. [CN] 停止示例的服务器并重新启动（新的监听）：再次运行卡片即可看到它仍能应答。
@@ -579,8 +655,8 @@ export struct CYLExampleBrowserPage {
           })
         }
       }
-      if (cylCompareState(c, this.testData.unserved).text.length > 0) {
-        Text(cylCompareState(c, this.testData.unserved).text).fontSize(12).fontColor($r('sys.color.font_secondary'))
+      if (cylCompareState(c, this.compareBlocked(c)).text.length > 0) {
+        Text(cylCompareState(c, this.compareBlocked(c)).text).fontSize(12).fontColor($r('sys.color.font_secondary'))
           .width('100%')
       }
       if (this.message.length > 0) {
@@ -631,7 +707,9 @@ export struct CYLExampleBrowserPage {
         })
       }
       .width('100%')
-      this.browser()
+      if (this.browserVisible) {
+        this.browser()
+      }
     }
     .width('100%')
     .height('100%')
