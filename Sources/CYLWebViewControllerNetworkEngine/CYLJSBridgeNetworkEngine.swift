@@ -80,7 +80,8 @@ final class CYLJSBridgeNetworkEngineTransport: NSObject, CYLJSBridgeAjaxTranspor
 
     private let lock = NSLock()
     private var session: URLSession?
-    private var targets: [Int: CYLJSBridgeNetworkEngineTarget] = [:]
+    // [EN] Keyed by the task object: `taskIdentifier` is only unique inside one session, and `use` can replace the session while tasks run. [CN] 以任务对象为键：`taskIdentifier` 只在同一 session 内唯一，而 `use` 可能在任务运行时替换 session。
+    private var targets: [ObjectIdentifier: CYLJSBridgeNetworkEngineTarget] = [:]
 
     /// [EN] A new session for `configuration`; tasks of the old one finish. [CN] 为 `configuration` 建新 session，旧 session 的任务继续完成。
     func use(_ configuration: any CYLNetworkEngineConfiguration) throws {
@@ -101,14 +102,14 @@ final class CYLJSBridgeNetworkEngineTransport: NSObject, CYLJSBridgeAjaxTranspor
         let current = session ?? URLSession(configuration: .default, delegate: self, delegateQueue: nil)
         session = current
         let task = current.dataTask(with: request)
-        targets[task.taskIdentifier] = CYLJSBridgeNetworkEngineTarget(delegate: callbackDelegate)
+        targets[ObjectIdentifier(task)] = CYLJSBridgeNetworkEngineTarget(delegate: callbackDelegate)
         lock.unlock()
         return task
     }
 
     private func target(of task: URLSessionTask, remove: Bool = false) -> (NSObject & CYLJSBridgeAjaxDelegate)? {
         lock.lock(); defer { lock.unlock() }
-        let target = remove ? targets.removeValue(forKey: task.taskIdentifier) : targets[task.taskIdentifier]
+        let target = remove ? targets.removeValue(forKey: ObjectIdentifier(task)) : targets[ObjectIdentifier(task)]
         return target?.delegate
     }
 
