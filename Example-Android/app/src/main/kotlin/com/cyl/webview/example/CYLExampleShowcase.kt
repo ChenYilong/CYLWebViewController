@@ -158,6 +158,8 @@ internal class CYLExampleShowcase(private val context: Context, private val pane
         val caption = demo.caption.pick(language)
         if (demo.isSideBySide) {
             val switch = demo.compareSwitch ?: return "a side by side demo needs a compareSwitch"
+            // [EN] Every other live switch off (a host mapping is process wide and would reach both halves); the compared one is set per half. [CN] 其余可用开关全部关闭（主机映射作用于整个进程，会影响两半）；被对比的开关由每一半自己设置。
+            panel.applyForShowcase(demo.switches - switch, CYLShowcase.mappingText(demo))?.let { return it }
             panel.hide()
             context.startActivity(Intent(context, CYLExampleCompareActivity::class.java).addFlags(if (context is Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("url", CYLShowcase.halfUrl(url)).putExtra("title", demo.title.pick(language)).putExtra("caption", caption).putExtra("switchTitle", panel.toggleTitle(switch)))

@@ -2,6 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Where did my request go</title>
 <style>
@@ -52,7 +53,7 @@
   ]
   function reach(host) {
     var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort() }, 6000)
-    return fetch(withToken('http://' + host + ':' + port + '/dns'), { mode: 'no-cors', cache: 'no-store', signal: ctl.signal })
+    return fetch('http://' + host + ':' + port + '/dns', { mode: 'no-cors', cache: 'no-store', signal: ctl.signal })
       .then(function () { clearTimeout(timer); return true }, function () { clearTimeout(timer); return false })
   }
   function check() {
