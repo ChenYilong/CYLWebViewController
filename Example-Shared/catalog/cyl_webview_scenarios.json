@@ -215,10 +215,10 @@
       "default": true,
       "reload": false,
       "api": {
-        "ios": "CYLJSBridgeConfig.ajaxHookEventHandler",
-        "harmonyOS": "CYLJSBridgeAjaxModule.onRequestFinished (compiled with the Ajax hook)"
+        "ios": "CYLJSBridgeConfig.ajaxHookEventHandler"
       },
       "notReady": {
+        "harmonyOS": "the library has the hook (CYLJSBridgeAjaxModule.onRequestFinished) but the example has no event tags yet",
         "android": "TODO",
         "flutter": "TODO",
         "reactNative": "TODO",
