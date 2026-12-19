@@ -67,6 +67,16 @@ class CYLExampleLocalServerTest {
         assertTrue(page, page.startsWith("/web/local/sso.html?") && page.endsWith("&token=$token"))
     }
 
+    @Test
+    fun echoSaysWhoSentTheRequest() {
+        fun sentBy(headers: Map<String, String>): String {
+            val connection = get(server.origin() + "/echo?token=$token", headers)
+            return org.json.JSONObject(connection.inputStream.bufferedReader().readText()).getString("sentBy")
+        }
+        assertEquals("app", sentBy(emptyMap()))
+        assertEquals("web view", sentBy(mapOf("X-Requested-With" to "com.cyl.webview.example")))
+    }
+
     private fun location(connection: HttpURLConnection): String {
         assertEquals(302, connection.responseCode)
         return connection.getHeaderField("Location")

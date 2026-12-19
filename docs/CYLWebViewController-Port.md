@@ -765,11 +765,11 @@ Design, research, evidence: [Example-Showcase.md](Example-Showcase.md). Branch `
 | Part | Points | Result |
 |:---|---:|:---|
 | Research table and site choice, each site verified | 15 | 15 |
-| Demo pages: our own, bilingual, dark, one token snippet, shared routes only | 20 | 19: only `dns` and `ajax` looked at in dark mode |
+| Demo pages: our own, bilingual, dark, one token snippet, shared routes only | 20 | 20: all six local pages looked at in light and dark mode (2026-12-19) |
 | UI: first group of the panel, card, banner, ON / OFF mode said honestly | 20 | 19: side by side for one demo, landscape not run |
 | Tests and validation (JVM, node) | 15 | 15: 7 + 16 |
-| Run on the emulator, every demo looked at | 20 | 17: certificate error silent (finding), Chinese language not run |
+| Run on the emulator, every demo looked at | 20 | 19: certificate error and Ajax sender fixed and run (2026-12-19), Chinese language and landscape not run |
 | Docs and per-platform table | 10 | 10 |
-| **Total** | 100 | **95** |
+| **Total** | 100 | **97** |
 
-TODO (`DONE` only at 100): the core's SSL error report (a certificate error shows nothing); an echo-headers route on all three servers so the Ajax inspector can show a difference on Android; the Showcase on iOS, Flutter, React Native, HarmonyOS; a Chinese device language and landscape run; dark mode of the other four pages. 待办：核心上报 SSL 错误（证书错误时什么都不显示）；三个平台服务都加上回显请求头的路由，使 Ajax 检查器在 Android 上能显示差别；iOS、Flutter、React Native、HarmonyOS 的展示；中文设备语言与横屏运行；其余四个页面的深色模式。
+TODO (`DONE` only at 100): `sentBy` in the iOS and HarmonyOS servers; the Showcase on iOS, Flutter, React Native, HarmonyOS; a Chinese device language and landscape run; a certificate demo with a bad certificate every tester can reach.

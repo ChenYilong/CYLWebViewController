@@ -1213,8 +1213,8 @@
           "ajaxHook": true
         },
         "caption": {
-          "en": "The top half has the Ajax hook ON, the bottom half OFF. Each sends five requests by itself: a row shows what was sent and what the server got, and the rows should agree in both halves. On Android both halves agree; the hook is what keeps bodies on iOS.",
-          "cn": "上半屏 Ajax 钩子开启，下半屏关闭。两半各自发送五个请求：每行显示发出的内容和服务端收到的内容，两半的各行应当一致。在 Android 上两半结果相同；钩子的作用是在 iOS 上保住请求体。"
+          "en": "The top half has the Ajax hook ON, the bottom half OFF. Each sends five requests by itself: a row shows what was sent and what the server got, and the rows should agree in both halves. The bodies agree in both halves (on iOS the hook is what keeps them), but the last line of each row says who sent the request: the app with the hook ON, the web view with it OFF.",
+          "cn": "上半屏 Ajax 钩子开启，下半屏关闭。两半各自发送五个请求：每行显示发出的内容和服务端收到的内容，两半的各行应当一致。两半的请求体一致（在 iOS 上钩子的作用是保住请求体），但每行最后一行写明发送者：开启钩子时是 App，关闭时是 WebView。"
         },
         "compare": "sideBySide",
         "compareSwitch": "ajaxHook",

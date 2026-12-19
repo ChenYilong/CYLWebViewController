@@ -88,7 +88,8 @@
         var ok = got.method === 'POST' && got.body === t.body && String(got.contentType || '').toLowerCase().indexOf(t.type) === 0
         if (ok) window.cylShowcase.ok++
         div.innerHTML = '<b>' + (i + 1) + '. ' + esc(t.label) + '</b> ' + (ok ? '<span class="ok">\u2713 same / 一致</span>' : '<span class="bad">\u2717 different / 不同</span>') +
-          '<span class="mono dim">sent: ' + esc(t.type) + ' | ' + esc(t.body) + '</span><span class="mono">got: ' + esc(got.method + ' ' + got.contentType + ' | ' + got.body) + '</span>'
+          '<span class="mono dim">sent: ' + esc(t.type) + ' | ' + esc(t.body) + '</span><span class="mono">got: ' + esc(got.method + ' ' + got.contentType + ' | ' + got.body) + '</span>' +
+          (got.sentBy ? '<span class="mono dim">sent by / 发送者: ' + (got.sentBy === 'app' ? 'the app / App' : 'the web view / WebView') + '</span>' : '')
       }, function (e) { div.innerHTML = '<b>' + (i + 1) + '. ' + esc(t.label) + '</b> <span class="bad">\u2717 ' + esc(e) + '</span>' })
         .then(function () { if (--left === 0) window.cylShowcase.done = true })
     })

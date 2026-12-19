@@ -76,7 +76,9 @@ object CYLExampleLocalServer {
 
     private fun echo(request: com.cyl.webview.CYLLocalRequest) = CYLLocalResponse(
         JSONObject().put("method", request.method).put("contentType", request.headers["content-type"] ?: JSONObject.NULL)
-            .put("body", request.bodyText).put("length", request.body.size).toString().replace("\\/", "/"),
+            .put("body", request.bodyText).put("length", request.body.size)
+            // [EN] Who sent it: a web view adds `X-Requested-With` and `Sec-Fetch-*`, the app's own connection (the Ajax hook) does not. [CN] 谁发的：WebView 会加 `X-Requested-With` 与 `Sec-Fetch-*`，App 自己的连接（Ajax hook）不会。
+            .put("sentBy", if (request.headers.containsKey("x-requested-with") || request.headers.containsKey("sec-fetch-mode")) "web view" else "app").toString().replace("\\/", "/"),
         contentType = "application/json; charset=utf-8",
     )
 }
