@@ -135,4 +135,14 @@ class CYLWebViewHttpDnsFailoverTest {
         val response = get()
         assertTrue(response, response.startsWith("HTTP/1.1 502"))
     }
+
+    /** [EN] Before `enable` the call does nothing and is not remembered. [CN] `enable` 之前调用不做任何事，也不会被记住。 */
+    @Test
+    fun setHostAddressesBeforeEnableIsANoOp() {
+        CYLWebViewHttpDns.setHostAddresses(mapOf("api.cyl.test" to listOf("127.0.0.1")))
+        assertFalse(CYLWebViewHttpDns.isEnabled)
+        CYLWebViewHttpDns.enable()
+        val response = get()
+        assertTrue(response, response.startsWith("HTTP/1.1 502"))
+    }
 }
