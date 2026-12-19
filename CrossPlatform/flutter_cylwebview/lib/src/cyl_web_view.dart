@@ -146,6 +146,12 @@ class CYLWebViewController {
     await _channel?.invokeMethod<void>('submitAddress', {'text': text});
   }
 
+  /// [EN] Runs [script] in the shown page and returns the result as JSON text (Android: `WebView.evaluateJavascript`;
+  ///      `jsonDecode` turns it into a value). Null without a native view.
+  /// [CN] 在当前页面中执行 [script]，以 JSON 文本返回结果（Android：`WebView.evaluateJavascript`；用 `jsonDecode` 转成值）。
+  ///      没有原生视图时返回 null。
+  Future<String?> evaluateJavascript(String script) async => _channel?.invokeMethod<String>('evaluateJavascript', {'script': script});
+
   /// [EN] Sends an event to the page. Without a native view nothing is sent. [CN] 向页面发送事件。没有原生视图时不发送。
   Future<void> dispatchEvent(String eventName, [Map<String, Object?>? data]) async {
     await _channel?.invokeMethod<void>('dispatchEvent', CYLJSBridgeMessageDispatcher.encodeEvent(eventName, data));

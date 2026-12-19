@@ -88,6 +88,12 @@ dependencies {
     //      CYLSearchViewController，并经由它得到 CYLTableViewPlaceHolder 与 CYLDeallocBlockExecutor。App 的 settings 文件按固定提交
     //      从源码构建并替换该坐标（example/android/settings.gradle.kts 应用 Example-Android/cyl-search.settings.gradle.kts）；版本号不会被读取。
     api("io.github.chenyilong:cyl-search-view-controller:pinned")
+    // [EN] Also needed by the core's sources compiled here: its `CYLWebBrowser` uses `CYLTabBar` and `CYLTabBarItem` (as in
+    //      Example-Android/cylwebview, which declares the same coordinate). The app's settings substitute it with the pinned
+    //      `:cyltabbar` project (Example-Android/cyl-search.settings.gradle.kts); the version is not read.
+    // [CN] 这里直接编译的核心源码同样需要它：核心的 `CYLWebBrowser` 使用 `CYLTabBar` 与 `CYLTabBarItem`（与 Example-Android/cylwebview
+    //      声明的坐标相同）。App 的 settings 会把它替换为固定提交的 `:cyltabbar` 工程（Example-Android/cyl-search.settings.gradle.kts）；版本号不会被读取。
+    api("io.github.chenyilong:cyl-tab-bar-controller:pinned")
     implementation("androidx.appcompat:appcompat:1.7.0")
     // [EN] CYLLocalProxy (CYLCURLNetworking) for the core's opt-in `CYLWebViewHttpDns`: a static Maven repository, pinned by commit.
     // [CN] 核心可选启用的 `CYLWebViewHttpDns` 所用的 CYLLocalProxy（CYLCURLNetworking）：静态 Maven 仓库，按提交固定。
