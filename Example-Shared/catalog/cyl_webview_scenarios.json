@@ -28,7 +28,7 @@
         "android": "CYLJSBridgeEngine.isAjaxHookEnabled",
         "flutter": "enableAjaxHook (widget)",
         "reactNative": "CYLWebViewHost.config (one setting for the process)",
-        "harmonyOS": "CYLJSBridgeConfig.enableAjaxHook / CYLJSBridgeEngine.isAjaxHookActive (UNVERIFIED: static code, docs/HarmonyOS-Parity.md)"
+        "harmonyOS": "CYLJSBridgeConfig.enableAjaxHook / CYLJSBridgeEngine.isAjaxHookActive (compiled and run on the emulator, docs/HarmonyOS-Parity.md)"
       },
       "notReady": {
         "miniProgram": "n/a: a web-view page cannot be scripted"
@@ -216,7 +216,7 @@
       "reload": false,
       "api": {
         "ios": "CYLJSBridgeConfig.ajaxHookEventHandler",
-        "harmonyOS": "CYLJSBridgeAjaxModule.onRequestFinished (UNVERIFIED: static code)"
+        "harmonyOS": "CYLJSBridgeAjaxModule.onRequestFinished (compiled with the Ajax hook)"
       },
       "notReady": {
         "android": "TODO",
