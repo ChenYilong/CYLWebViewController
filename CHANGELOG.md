@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **[EN]** HarmonyOS default Ajax transport: at most 6 `net.http` clients at once, the rest wait in order (UNVERIFIED, not compiled). **[CN]** HarmonyOS 默认 Ajax 传输层：同时最多 6 个 `net.http` 客户端，其余按顺序等待（未验证，未编译）。
 - **[EN]** HarmonyOS Ajax hook review fixes (PR 59): 4 compile errors (no global `URL`, `Base64Helper` instance), `abort` by request id, `PATCH` an explicit error, default `Content-Type`, status text, no leak after abort before send; limits of `@ohos.net.http` documented (no `PATCH`, POST stays POST after 302); `--pb ajaxHook true` debug parameter; `scripts/origin-test-server.js` checks `redirectCookie`, `twoCookies`.
 - **[CN]** 鸿蒙 Ajax hook 评审修复（PR 59）：4 个编译错误（无全局 `URL`、`Base64Helper` 为实例类）、`abort` 按请求 id、`PATCH` 明确报错、默认 `Content-Type`、状态文本、先 abort 后不泄漏；记录 `@ohos.net.http` 的限制（无 `PATCH`，POST 遇 302 仍为 POST）；调试参数 `--pb ajaxHook true`；`scripts/origin-test-server.js` 新增检查 `redirectCookie`、`twoCookies`。
 - **[EN]** HarmonyOS: the Ajax hook, **compiled and run on the emulator** (task 32): `CYLJSBridgeConfig.enableAjaxHook` sends the page's XMLHttpRequest and fetch from native code (module `ajax`, port of Android's; `@ohos.net.http`, ArkWeb cookie store, replaceable `ajaxTransport` for HTTPDNS). Synchronous XMLHttpRequest is not supported. The module logic has 9 node tests; it is not compiled with hvigor and not run. See [docs/HarmonyOS-Parity.md](docs/HarmonyOS-Parity.md).
