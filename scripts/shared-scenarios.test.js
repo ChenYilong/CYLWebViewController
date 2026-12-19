@@ -112,7 +112,10 @@ test('local server scenarios: ids, bilingual text, known switches, url or path',
     assert.ok(typeof s.switches === 'object', `${s.id}: switches is missing`)
     assert.ok(Boolean(s.path) !== Boolean(s.url), `${s.id}: exactly one of path and url`)
     if (s.path) assert.ok(s.path.startsWith('/'), `${s.id}: path starts with /`)
-    if (s.url) assert.ok(s.url.includes('{port}'), `${s.id}: a url on the local server uses {port}`)
+    if (s.url) {
+      assert.ok(s.url.includes('{port}'), `${s.id}: a url on the local server uses {port}`)
+      assert.ok(s.url.includes('token={token}'), `${s.id}: a url on the local server carries token={token}`)
+    }
     if (s.mapping) {
       assert.ok(s.switches.hostMapping === true, `${s.id}: a mapping needs hostMapping on`)
       for (const [host, ip] of Object.entries(s.mapping)) assert.ok(host && ip, `${s.id}: empty mapping entry`)
@@ -131,7 +134,7 @@ test('local server scenarios: ids, bilingual text, known switches, url or path',
 test('local server scenarios: the pages and endpoints they open exist', () => {
   const routes = ['/web/', '/echo', '/status/', '/slow', '/cookie', '/dns', '/sso/start']
   for (const s of config.localServerScenarios) {
-    const target = s.path || new URL(s.url.replace('{port}', '1')).pathname
+    const target = s.path || new URL(s.url.replace('{port}', '1').replace('{token}', 't')).pathname
     assert.ok(routes.some((r) => target.startsWith(r)), `${s.id}: ${target} is served by no route of CYLExampleLocalServer`)
     const file = target.split('?')[0]
     if (file.startsWith('/web/')) assert.ok(fs.existsSync(path.join(root, 'Example-Shared', file.slice(1))), `${s.id}: ${file} is not in Example-Shared`)
@@ -180,4 +183,24 @@ test('panel v2: a case that expects the load to fail has no probes (nothing to r
   for (const key of ['scenarios', 'localServerScenarios', 'dnsPollutionCases']) {
     for (const s of config[key]) if (s.expectLoadFail) assert.ok(!(s.probes || []).length, `${s.id}: expectLoadFail with probes`)
   }
+})
+
+test('local server pages carry the token: one identical snippet, and every request URL goes through withToken', () => {
+  const pages = ['local/index.html', 'local/echo.html', 'local/sso.html', 'dns/burst.html']
+  const snippets = pages.map((p) => {
+    const text = fs.readFileSync(path.join(root, 'Example-Shared', 'web', p), 'utf8')
+    const m = text.match(/\/\* cyl-token:begin[\s\S]*?cyl-token:end \*\//)
+    assert.ok(m, `${p}: the token snippet is missing`)
+    return m[0].replace(/\r/g, '')
+  })
+  for (const s of snippets) assert.strictEqual(s, snippets[0], 'the token snippet differs between pages')
+  const read = (p) => fs.readFileSync(path.join(root, 'Example-Shared', 'web', p), 'utf8')
+  assert.ok(/fetch\(withToken\(/.test(read('local/echo.html')) && /x\.open\('POST', withToken\(/.test(read('local/echo.html')))
+  assert.ok(/fetch\(withToken\(/.test(read('dns/burst.html')))
+  // The snippet works: with a token it appends it, without one it leaves the URL alone.
+  const code = snippets[0].replace(/\/\*[\s\S]*?\*\//g, '')
+  const make = (search) => new Function('location', 'URLSearchParams', code + '; return withToken')({ search }, URLSearchParams)
+  assert.strictEqual(make('?token=ab')('/x'), '/x?token=ab')
+  assert.strictEqual(make('?auto=1&token=a%20b')('/x?i=1'), '/x?i=1&token=a%20b')
+  assert.strictEqual(make('?auto=1')('/x?i=1'), '/x?i=1')
 })

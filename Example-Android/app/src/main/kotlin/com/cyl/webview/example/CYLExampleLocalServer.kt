@@ -17,7 +17,9 @@ import org.json.JSONObject
  *      `/status/<n>`、`/slow?ms=`、`/cookie`、`/dns`。服务随进程消失；[start] 可再次启动。
  */
 object CYLExampleLocalServer {
-    private val server = CYLLocalServer()
+    // [EN] Loopback is open to every app on the phone, so the server wants a random token on every request (docs/Local-Server.md). [CN] 回环地址对手机上的所有 App 开放，所以服务要求每个请求都带随机令牌（docs/Local-Server.md）。
+    val token: String = CYLLocalServer.randomToken()
+    private val server = CYLLocalServer(token)
 
     val port: Int get() = server.port
 
@@ -26,6 +28,12 @@ object CYLExampleLocalServer {
     fun start(context: Context): Int {
         if (server.isRunning) return server.port
         server.assetRoute("/web/", context.applicationContext.assets.asLocalAssets(), root = "web")
+        addRoutes(server)
+        return server.start()
+    }
+
+    /** [EN] The endpoints (everything but the pages), on any server so a test can run them. [CN] 各接口（页面除外），可装到任意服务上，便于测试。 */
+    internal fun addRoutes(server: CYLLocalServer) {
         server.route("/echo", ::echo)
         server.route("/status/") { CYLLocalResponse("status ${it.path.substringAfterLast('/')}", it.path.substringAfterLast('/').toIntOrNull() ?: 400, "text/plain; charset=utf-8") }
         server.route("/slow") {
@@ -40,19 +48,29 @@ object CYLExampleLocalServer {
         server.route("/dns") { CYLLocalResponse("host ${it.host}", contentType = "text/plain; charset=utf-8") }
         // [EN] The single sign-on style chain over two hosts of one server; each hop passes on the Cookie header it received. [CN] 同一服务两个主机之间的单点登录式重定向链；每一跳把收到的 Cookie 头传下去。
         server.route("/sso/start") {
-            CYLLocalResponse.redirect(server.origin("localhost") + "/sso/hop?start=" + enc(it.headers["cookie"]), listOf("Set-Cookie" to "sid=chain; Path=/"))
+            CYLLocalResponse.redirect(withToken(server.origin("localhost") + "/sso/hop?start=" + enc(it.headers["cookie"]), it.param("token")), listOf("Set-Cookie" to "sid=chain; Path=/"))
         }
         server.route("/sso/hop") {
-            CYLLocalResponse.redirect(server.origin("127.0.0.1") + "/sso/final?start=" + enc(it.param("start")) + "&hop=" + enc(it.headers["cookie"]), listOf("Set-Cookie" to "hop=chain; Path=/"))
+            CYLLocalResponse.redirect(withToken(server.origin("127.0.0.1") + "/sso/final?start=" + enc(it.param("start")) + "&hop=" + enc(it.headers["cookie"]), it.param("token")), listOf("Set-Cookie" to "hop=chain; Path=/"))
         }
         server.route("/sso/final") {
-            CYLLocalResponse.redirect("/web/local/sso.html?start=" + enc(it.param("start")) + "&hop=" + enc(it.param("hop")) + "&final=" + enc(it.headers["cookie"]))
+            CYLLocalResponse.redirect(withToken("/web/local/sso.html?start=" + enc(it.param("start")) + "&hop=" + enc(it.param("hop")) + "&final=" + enc(it.headers["cookie"]), it.param("token")))
         }
-        return server.start()
     }
 
-    /** [EN] Replaces `{port}` of a catalog URL with the running port. [CN] 把目录 URL 中的 `{port}` 换成运行中的端口。 */
-    fun resolve(url: String) = url.replace("{port}", port.toString())
+    /** [EN] Replaces `{port}` and `{token}` of a catalog URL with the running port and this run's token. [CN] 把目录 URL 中的 `{port}`、`{token}` 换成运行中的端口和本次的令牌。 */
+    fun resolve(url: String) = resolve(url, port, token)
+
+    /** [EN] The pure part of [resolve]. [CN] [resolve] 的纯逻辑部分。 */
+    fun resolve(url: String, port: Int, token: String) = url.replace("{port}", port.toString()).replace("{token}", token)
+
+    /**
+     * [EN] Adds `token=<token>` to [url] (a redirect cannot carry a header, so the redirect handlers pass the token on in the query); [url] is unchanged when
+     *      [token] is null, so a request that came without one stays without one.
+     * [CN] 给 [url] 加上 `token=<令牌>`（重定向不能带头，所以重定向处理器把令牌放在查询参数里传下去）；[token] 为 null 时原样返回。
+     */
+    fun withToken(url: String, token: String?): String =
+        if (token == null) url else url + (if ('?' in url) "&" else "?") + "token=" + URLEncoder.encode(token, "UTF-8")
 
     private fun enc(text: String?) = URLEncoder.encode(text ?: "(none)", "UTF-8")
 
