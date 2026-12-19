@@ -61,9 +61,9 @@ this emulator, the same on the build before this change (`feat/android-panel-v2`
 B 的对比 `ON 1/1, OFF 0/1: the switch matters`；A（基线）Passed。用例 D：对比 `ON 0/1, OFF 1/1: the switch matters`，但 D 单独运行在本模拟器上是 **Failed**（`net::ERR_TIMED_OUT`），
 本次改动之前的构建（`feat/android-panel-v2`）结果相同，所以 D 没有变化：页面没有在 Chromium 自己的隧道超时内经回退打开。这是用例 D 已知的未解决事项，与 B 无关。
 
-Not run: cases A to G on the real site, on any platform. They are data and text; the panels (PRs for Android, Flutter, React Native, HarmonyOS,
-Mini Program) do not read `dnsPollutionCases` yet. Mini Program: none of them can run, IP direct connection is impossible there.
-未运行：A 到 G 在真实站点上的运行；各平台面板尚未读取 `dnsPollutionCases`；小程序无法运行任何一条（无法 IP 直连）。
+Not run: cases A to G on the real site, on any platform. The Android panel (Panel v2, PR 61) reads `dnsPollutionCases` and runs them on the emulator
+(see docs/Example-Test-Panel.md); the Flutter, React Native and HarmonyOS panels (PRs 64 to 66) follow. Mini Program: none of them can run, IP direct connection is impossible there.
+未运行：A 到 G 在真实站点上的运行。Android 面板（Panel v2，PR 61）读取 `dnsPollutionCases` 并在模拟器上运行（见 docs/Example-Test-Panel.md）；Flutter、React Native、HarmonyOS 的面板（PR 64 至 66）随后跟进；小程序无法运行任何一条（无法 IP 直连）。
 
 ## Cases taken from HTTPDNSLib / 取自 HTTPDNSLib 的用例
 
@@ -82,7 +82,7 @@ of our stack (HTTPDNS answer, then CYLLocalProxy). Problems it names: local DNS 
 | J | Answer expires (TTL) / 答案过期 | `ttl` 60 s in the sample, library refreshes | the app calls `setHostMappings` again; the next connection uses it | manual |
 | K | Network switch / 网络切换 | answers cached per carrier or Wi-Fi name | switch Wi-Fi to cellular, reload, the app asks again | manual |
 | L | Ranking, carrier answers / 排序与运营商答案 | speed, success and error counts, `device_sp`, `priority` | **not ported**: ranking belongs to the app's HTTPDNS SDK; we take an ordered list | stated, nothing to run |
-| M | Burst of requests / 并发请求 | (lizhangqu/HttpDNS) simulation task: 50 requests, 3 at a time | `burst.html?path=/status/200` against the local server of PR 51, mapping on: OK 50; off: OK 0 | page and Node run only; the phone run needs the local server PR |
+| M | Burst of requests / 并发请求 | (lizhangqu/HttpDNS) simulation task: 50 requests, 3 at a time | `burst.html?path=/status/200` against the local server of PR 51, mapping on: OK 50; off: OK 0 | page and Node run only; the local server is in PR 51 (the base of this branch), but case M was **not run on the phone**: with the mapping off the page itself (served from `api.cyl.test`) cannot load, so the off column needs the page from `127.0.0.1` and an absolute target (open) |
 | N | Speed test ranking / 测速排序 | (lizhangqu/HttpDNS) ping and port-80 plug-ins | **not ported** | stated |
 
 **[EN]** New API for H: `CYLWebViewHttpDns.setHostAddresses(map of host to ordered IP list)`; it wraps `CYLLocalProxy.setHostAddresses`. **[CN]** 用例 H 新增接口：
