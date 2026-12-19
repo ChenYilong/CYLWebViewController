@@ -151,7 +151,7 @@
         "android": "CYLWebViewHttpDns.enable(hostMappings:) / disable()",
         "reactNative": "CYLWebViewHttpDns.enable(hostMappings) / disable() (JS API of PR #36 over the Android core)",
         "flutter": "CYLWebViewHttpDns.enable(hostMappings) / disable() (Android core)",
-        "harmonyOS": "CYLWebHostMapping.enable(mappings) / setHostMappings / disable() (compiled, not run: docs/HarmonyOS-Pool-HostMapping.md)"
+        "harmonyOS": "CYLWebHostMapping.enable(mappings) / setHostMappings / disable() (compiled, run on the emulator: docs/HarmonyOS-Pool-HostMapping.md)"
       },
       "notReady": {
         "miniProgram": "n/a"

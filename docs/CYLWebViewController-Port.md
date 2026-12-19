@@ -760,4 +760,4 @@ TODO (`DONE` only at 100): the same cards, detail and Compare on the other platf
 
 ## Task 33: HarmonyOS web view pool and host mapping (2026-12-18)
 
-[HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md). Compiled with `hvigorw assembleHap` (2026-12-19, BUILD SUCCESSFUL), not run; UNVERIFIED at run time; own estimate 62/100 (9 node tests).
+[HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md). Compiled with `hvigorw assembleHap` (2026-12-19, BUILD SUCCESSFUL), `hostMapping` run on the emulator, `webViewPool` not run; own estimate 74/100 (9 node tests).
