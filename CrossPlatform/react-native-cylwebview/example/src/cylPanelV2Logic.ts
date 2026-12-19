@@ -75,6 +75,8 @@ export type CYLCard = {
   mapping: string;
   hasMapping: boolean;
   expectLoadFail: boolean;
+  /** [EN] `fallbackToSystemDns` of a DNS case: set before the run, the default (true) put back after it; null leaves the default. [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置，运行后恢复默认值（true）；null 表示保持默认。 */
+  fallbackToSystemDns: boolean | null;
   needsRealIp: boolean;
   probes: CYLProbeDef[];
   /** [EN] The test that checks a `covered` case, or the reason of a `cannotRun` one. [CN] 覆盖 `covered` 用例的测试，或 `cannotRun` 用例的原因。 */
@@ -192,6 +194,7 @@ export function cylBuildCards(
         mapping: hasMapping ? cylMappingText(mappingObject) : url.includes(CYL_PLACEHOLDER) ? CYL_PLACEHOLDER : '',
         hasMapping: hasMapping || url.includes(CYL_PLACEHOLDER),
         expectLoadFail: raw.expectLoadFail === true,
+        fallbackToSystemDns: typeof raw.fallbackToSystemDns === 'boolean' ? raw.fallbackToSystemDns : null,
         needsRealIp,
         probes: probesOf(raw),
         reason,

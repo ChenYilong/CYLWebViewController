@@ -169,8 +169,10 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
      * [CN] 运行 [card] 一次：恰好开启其 `runWith` 开关，但 [off] 除外（“对比”按钮关闭其中一个），加载 URL，等待加载结束（最多 30 秒），执行检查，
      *      并在主线程调用 [done]。[done] 的第二个参数有内容表示无法开始。
      */
-    private fun execute(card: CYLPanelCard, off: String?, done: (CYLPanelRun?, String?) -> Unit) {
+    private fun execute(card: CYLPanelCard, off: String?, onDone: (CYLPanelRun?, String?) -> Unit) {
         val scenario = card.scenario
+        // [EN] The case's system-DNS setting holds for this run only: every way out puts the default back. [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都会恢复默认值。
+        val done = { run: CYLPanelRun?, problem: String? -> CYLWebViewHttpDns.fallbackToSystemDns = true; onDone(run, problem) }
         val web = container()?.webView ?: return done(null, "the Browser tab has no web view")
         val text = mappingText(card)
         if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, "Type the real IP in the field first (replace ${CYLPanelCard.PLACEHOLDER})")
@@ -178,6 +180,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         var url = if (scenario.isLocal) { CYLExampleLocalServer.start(context); CYLExampleLocalServer.resolve(scenario.url) } else scenario.url
         if (CYLPanelCard.PLACEHOLDER in url) url = url.replace(CYLPanelCard.PLACEHOLDER, text.trim())
         if (scenario.mapping.isNotEmpty()) fields["hostMapping"]?.text = text
+        scenario.fallbackToSystemDns?.let { CYLWebViewHttpDns.fallbackToSystemDns = it }
         val errors = live().mapNotNull { toggle ->
             val want = toggle.id in scenario.runWith && toggle.id != off
             if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" }

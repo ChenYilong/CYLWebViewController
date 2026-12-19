@@ -7,6 +7,7 @@ export type CYLWebViewHttpDnsNative = {
   setHostMappings(hostMappings: Record<string, string>): Promise<void>;
   disable(): Promise<void>;
   isEnabled(): Promise<boolean>;
+  setFallbackToSystemDns(value: boolean): Promise<void>;
 };
 
 /**
@@ -25,7 +26,16 @@ export type CYLWebViewHttpDns = {
    * [CN] 为本进程所有 WebView 启动代理。`hostMappings`：域名到 IP 字面量。当前 WebView 不支持代理覆盖时返回 false（不启动任何东西）。
    *      再次调用只替换映射。
    */
-  enable(hostMappings: Record<string, string>): Promise<boolean>;
+  enable(hostMappings: Record<string, string>, options?: { fallbackToSystemDns?: boolean }): Promise<boolean>;
+  /**
+   * [EN] Whether a host without a mapping, or whose mapped IPs all fail, is looked up with the system DNS (default true). Set false when a polluted or
+   *      wrong answer must fail visibly instead of being hidden by the system DNS (DNS case B of docs/Example-DNS-Pollution.md). It reaches the running
+   *      proxy and one started later, and stays after `disable` and `enable`. Android: `CYLWebViewHttpDns.fallbackToSystemDns`; no effect without a native side.
+   * [CN] 没有映射的域名，或映射的 IP 全部失败时，是否改用系统 DNS 解析（默认 true）。需要让被污染或错误的答案明确失败、而不被系统 DNS 掩盖时设为 false
+   *      （docs/Example-DNS-Pollution.md 的 DNS 用例 B）。立即作用于正在运行的代理，也作用于之后启动的代理，`disable` 与 `enable` 之后保持不变。
+   *      Android：`CYLWebViewHttpDns.fallbackToSystemDns`；没有原生侧时无效果。
+   */
+  setFallbackToSystemDns(value: boolean): Promise<void>;
   /** [EN] Replaces the mappings; no effect while disabled. [CN] 替换映射；未启用时无效。 */
   setHostMappings(hostMappings: Record<string, string>): Promise<void>;
   /** [EN] Stops the proxy and restores the default routing. [CN] 停止代理并恢复默认路由。 */
@@ -40,7 +50,18 @@ export type CYLWebViewHttpDns = {
  */
 export function createCYLWebViewHttpDns(native: CYLWebViewHttpDnsNative | null | undefined): CYLWebViewHttpDns {
   return {
-    enable: async (hostMappings) => (native ? await native.enable(hostMappings) : false),
+    enable: async (hostMappings, options) => {
+      if (!native) {
+        return false;
+      }
+      if (options?.fallbackToSystemDns !== undefined) {
+        await native.setFallbackToSystemDns(options.fallbackToSystemDns);
+      }
+      return await native.enable(hostMappings);
+    },
+    setFallbackToSystemDns: async (value) => {
+      await native?.setFallbackToSystemDns(value);
+    },
     setHostMappings: async (hostMappings) => {
       await native?.setHostMappings(hostMappings);
     },
