@@ -43,7 +43,7 @@ Verified with `curl` from the development machine on 2026-12-18 and, for the one
 | `https://expired.badssl.com/`, `self-signed`, `wrong.host` | curl refuses the certificate | **the component shows nothing**: the previous page stays and the address bar keeps its loading state (see Findings) | not a demo: platform behaviour, no component feature |
 | `https://jsonplaceholder.typicode.com/todos/1` | 200 JSON | not run | not used: no component feature to show |
 
-Everything else is our own page in `Example-Shared/web/showcase/` (static HTML, CSS and JS inline, dark mode with CSS variables, bilingual visible text, no external script or style, one identical `withToken` snippet): a request for a sub-file without the token is refused by the server, so nothing is loaded by URL. They use only the routes every platform's server has (`/web/`, `/echo`, `/sso/start|hop|final`, `/status/<n>`, `/slow?ms=`, `/cookie`, `/dns`); no server change is needed on iOS or HarmonyOS.
+Everything else is our own page in `Example-Shared/web/showcase/` (static HTML, CSS and JS inline, dark mode with CSS variables, bilingual visible text, no external script or style, one identical `withToken` snippet): a request for a sub-file without the token is refused by the server, so nothing is loaded by URL. They use only the routes of the Android server (`/web/`, `/echo`, `/sso/start|hop|final`, `/status/<n>`, `/slow?ms=`, `/cookie`, `/dns`), which the iOS server of PR #57 and the HarmonyOS server of PR #62 also have; until those merge, iOS has only `DemoCheckServer` (`/echo`, `/cookies`) and HarmonyOS no server, so the pages run on Android only. The node test checks a fixed route list, not a running server. **[CN]** 页面只用 Android 服务的路由（同上），PR #57 的 iOS 服务与 PR #62 的 HarmonyOS 服务也有这些路由；在它们合并之前，iOS 只有 `DemoCheckServer`（`/echo`、`/cookies`），HarmonyOS 没有服务，所以这些页面目前只能在 Android 上运行。node 测试检查的是固定的路由列表，不是运行中的服务。
 
 ## 3. The demos / 示例列表
 
@@ -57,7 +57,7 @@ Data: `showcase` of `Example-Shared/catalog/cyl_webview_scenarios.json` (id, tit
 | `cookies` Cookie jar | local | `document.cookie` next to the Cookie header the server got; the same page on the other host has an empty jar. | none (Android has one store). |
 | `sso` Single sign-on chain | local | The route of three hops with the cookie each sets; "Run it for real" ends on a page with the Cookie header of each hop and three ticks. | none. |
 | `network` Slow network and errors | local | A bar that fills during `/slow?ms=4000`, a status fetch, whether the internet is reachable, `/slow` and `/status/503` as pages (loading bar, the component's error page). | none. |
-| `githubLogin` Real login page | real | The GitHub sign-in form with the Ajax hook ON, then OFF. Nothing is typed. | **One after the other** with the banner button (the same page: the hook is invisible when it works). |
+| `githubLogin` Real login page | real | The GitHub sign-in form with the Ajax hook ON, then OFF. Nothing is typed. | **One after the other** with the banner button (the same page: the hook is invisible when it works). The hook is the Browser tab's web view setting (`engine.isAjaxHookEnabled`), not process wide. |
 | `redirectCookie` Real redirect with a cookie | real | httpbin sets a cookie on a redirect; the JSON of the next hop lists it. | none. |
 | `cleartext` A page that cannot load | real | The component's own error page: reason, address, Retry. | none; Android only (policy of the app). |
 
