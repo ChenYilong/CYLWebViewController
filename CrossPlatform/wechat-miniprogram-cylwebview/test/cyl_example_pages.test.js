@@ -36,6 +36,7 @@ const SHARED = {
 // [EN] The catalog's sections without `native` rows (native screens of a platform with a native browser; a Mini Program skips them).
 // [CN] 目录中去掉 `native` 行后的分组（原生页面属于有原生浏览器的平台，小程序跳过它们）。
 const WEB_SECTIONS = SHARED.catalog.sections.map((section) => ({ title: section.title, items: section.items.filter((item) => !item.native) })).filter((section) => section.items.length > 0)
+const SCENARIOS = json(path.join(sharedRoot, 'catalog', 'cyl_webview_scenarios.json'))
 const TAB_PAGES = ['pages/browser/index', 'pages/demos/index', 'pages/selfcheck/index', 'pages/events/index', 'pages/about/index']
 const installed = LIBRARIES.concat('cyl-web-view-controller-miniprogram').every((name) => fs.existsSync(path.join(npmRoot, name)))
   && fs.existsSync(path.join(miniprogram, 'shared', 'cyl_shared.js'))
@@ -84,7 +85,7 @@ test('a tag list configuration sets the two Liquid Glass keys and nothing else o
     assert.doesNotMatch(wxml, /<(input|textarea|button|text|scroll-view)\b/, page)
     assert.ok(!fs.existsSync(path.join(miniprogram, page + '.wxss')), page + '.wxss')
   })
-  assert.strictEqual(lists, 4, 'one tag list on each tab page but Browser: its recent and popular addresses are the launch view of the library\'s cyl-search on pages/address')
+  assert.strictEqual(lists, 6, 'plus the Test tag of the Browser tab and the Test panel; one tag list on each tab page but Browser: its recent and popular addresses are the launch view of the library\'s cyl-search on pages/address')
   // [EN] The tab bar gets the shared configuration, the folder of its images, and nothing of the look. [CN] TabBar 只接收共用配置及其图片目录，不设置任何外观。
   const bar = fs.readFileSync(path.join(miniprogram, 'custom-tab-bar/index.wxml'), 'utf8').match(/<cyl-tab-bar[^>]*>/)[0]
   assert.deepStrictEqual(bar.match(/ [a-z:-]+=/g), [' id=', ' configuration=', ' image-base-path=', ' bind:select='])
@@ -434,6 +435,7 @@ test('installed: the Browser tab is the first-level field: a tap opens the secon
     calls.length = 0
     assert.strictEqual(cylDemoSession.listenerCount(), before + 1)
     assert.strictEqual(page.data.address, CYL_DEMO_URL)
+    page.onTestTap()
     page.onFieldTap()
     // [EN] The page of the web-view reports the page it shows, without onShow in between. [CN] web-view 所在页面报告所显示的页面，其间没有 onShow。
     cylDemoSession.set({ address: 'http://localhost:8765/frame.html' })
@@ -441,6 +443,7 @@ test('installed: the Browser tab is the first-level field: a tap opens the secon
     page.onFieldTap()
     page.onGo({ detail: { url: 'http://localhost:8765/frame.html' } })
     assert.deepStrictEqual(calls, [
+      ['navigateTo', '/pages/test/index'],
       ['navigateTo', '/pages/address/index?address=' + encodeURIComponent(CYL_DEMO_URL)],
       ['navigateTo', '/pages/address/index?address=' + encodeURIComponent('http://localhost:8765/frame.html')],
       ['navigateTo', '/pages/index/index?url=' + encodeURIComponent('http://localhost:8765/frame.html')],
@@ -568,6 +571,53 @@ test('installed: the Demos tab lists the shared catalog with the library\'s mode
     page.onDemoTap({ detail: { section: 0, item: 1, title: 'syncCall' } })
     page.onDemoTap({ detail: { section: 9, item: 0, title: '' } })
     assert.deepStrictEqual(calls, [['syncTabBar', 'pages/demos/index'], ['navigateTo', '/pages/index/index?url=' + encodeURIComponent(CYL_DEMO_URL + '#syncCall')]])
+  })
+})
+
+// ---- [EN] The Test panel (docs/Example-Test-Panel.md). [CN] 测试面板。
+
+test('Test panel data: every switch is listed and disabled with its reason, the todo scenario is disabled, every probe is unavailable', () => {
+  const { cylToggleItems, cylScenarioItems, cylProbeItems, cylToggleReason } = require('../example/miniprogram/utils/cyl_test_panel')
+  const toggles = cylToggleItems(SCENARIOS)
+  assert.strictEqual(toggles.length, SCENARIOS.toggles.length, 'no switch is hidden')
+  toggles.forEach((tag, index) => {
+    assert.strictEqual(tag.enabled, false, tag.title)
+    assert.ok(tag.subtitle.length > 0, tag.title)
+    assert.strictEqual(tag.subtitle, SCENARIOS.toggles[index].status === 'todo' ? SCENARIOS.toggles[index].todo : SCENARIOS.toggles[index].notReady.miniProgram)
+  })
+  // [EN] A platform that names an api would get an enabled tag. [CN] 平台给出 api 的开关会是可用标签。
+  assert.strictEqual(cylToggleReason({ api: { miniProgram: 'x' }, notReady: {} }), '')
+  assert.strictEqual(cylToggleReason({ api: {}, notReady: {} }), 'TODO: no api named for this platform')
+  const scenarios = cylScenarioItems(SCENARIOS)
+  assert.deepStrictEqual(scenarios.map((tag) => tag.enabled), SCENARIOS.scenarios.map((scenario) => scenario.status !== 'todo'))
+  const login = SCENARIOS.scenarios.find((scenario) => scenario.id === 'githubLogin')
+  const probes = cylProbeItems(login)
+  assert.deepStrictEqual(probes.map((tag) => tag.title), login.probes.map((probe) => probe.id + ': unavailable'))
+  assert.ok(probes.every((tag) => /^(a web-view|the Mini Program)/.test(tag.subtitle)))
+  assert.deepStrictEqual(cylProbeItems(null), [])
+})
+
+test('installed: the Test panel lists switches, scenarios and the probes of the last run; a scenario opens its url', { skip }, () => {
+  withMiniProgram({}, (load, calls) => {
+    const { CYL_DEMO_URL } = require('../example/miniprogram/utils/cyl_demo_url')
+    const page = load('pages/test/index')
+    const model = require(path.join(npmRoot, 'cyl-tag-list-miniprogram', 'cyl-tag-list', 'model.js'))
+    page.onShow()
+    let list = model.normalize(page.data.testList)
+    assert.deepStrictEqual(list.sections.map((section) => section.title), ['Switches', 'Scenarios'])
+    assert.ok(list.sections[0].items.every((item) => item.enabled === false))
+    page.onTagTap({ detail: { section: 0, item: 0 } })
+    page.onTagTap({ detail: { section: 1, item: SCENARIOS.scenarios.findIndex((scenario) => scenario.status === 'todo') } })
+    assert.deepStrictEqual(calls, [], 'a switch and a todo scenario do nothing')
+    page.onTagTap({ detail: { section: 1, item: 0 } })
+    assert.deepStrictEqual(calls, [['navigateTo', '/pages/index/index?url=' + encodeURIComponent(SCENARIOS.scenarios[0].url)]])
+    page.onShow()
+    list = model.normalize(page.data.testList)
+    assert.strictEqual(list.sections[2].title, 'Last run: ' + SCENARIOS.scenarios[0].title)
+    assert.strictEqual(list.sections[2].items.length, SCENARIOS.scenarios[0].probes.length)
+    const relative = load('pages/test/index')
+    relative.onTagTap({ detail: { section: 1, item: SCENARIOS.scenarios.findIndex((scenario) => scenario.id === 'localSelfCheck') } })
+    assert.strictEqual(calls[1][1], '/pages/index/index?url=' + encodeURIComponent(CYL_DEMO_URL))
   })
 })
 

@@ -157,9 +157,9 @@ final class CYLLocalServer {
 | Plain http to 127.0.0.1 | Network Security Config (`cleartextTrafficPermitted`, since API 28 cleartext is off by default) | the example's `network_security_config.xml` |
 | Serve while the app is in the background | a foreground service (background execution limits since Android 8) | not done: the example serves only while it is on screen |
 
-An HTTP parser is therefore your code on both platforms. Libraries exist (NanoHTTPD, AndroidAsync, Ktor server) but they are third party and the first two are stale; see the table above. Not verified here: a foreground-service run, a real phone, Doze.
+On iOS an HTTP parser is your code (Network.framework has no HTTP server). On Android it is too in `CYLLocalServer`, but the owner decided on a library there: the Ktor server (CIO engine) in PR #60 (`CYLLocalServer on Ktor server`). Libraries exist (NanoHTTPD, AndroidAsync, Ktor server) but they are third party and the first two are stale; see the table above. Not verified here: a foreground-service run, a real phone, Doze.
 **[CN]** **没有官方的 HTTP 服务端。** Android SDK 有 socket 层（对应 `NWListener`），但没有建立在其上的 HTTP 服务，JDK 的 `com.sun.net.httpserver` 也不在 Android 里。平台提供的相关部件见上表：`ServerSocket` / `ServerSocketChannel`（最接近 `NWListener`，`CYLLocalServer` 用的就是它）、`LocalServerSocket`（Unix 域套接字，WebView 无法用 URL 访问）、`NsdManager`（局域网发现，类似 Bonjour，回环用不到）、`WebViewAssetLoader`（不占端口地提供应用文件，离线页面首选）、`ProxyController`（HTTPDNS 用）、Network Security Config（API 28 起默认禁止明文）、前台服务（后台运行限制，示例只在前台提供服务，未做）。
-因此两个平台上的 HTTP 解析都要自己写。第三方库（NanoHTTPD、AndroidAsync、Ktor server）可用，但前两个已停更。未验证：前台服务运行、真机、Doze。
+iOS 上 HTTP 解析要自己写（Network.framework 没有 HTTP 服务端）。Android 的 `CYLLocalServer` 原本也自写，但负责人已决定改用库：PR #60 的 Ktor server（CIO 引擎）。第三方库（NanoHTTPD、AndroidAsync、Ktor server）可用，但前两个已停更。未验证：前台服务运行、真机、Doze。
 
 ## Per platform / 各平台状态
 
