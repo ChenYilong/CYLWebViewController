@@ -20,10 +20,41 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
   // [EN] The running call of every page request, by `CYLAjaxRequest.token`: `abort` ends that one and no other.
   // [CN] 每个页面请求正在进行的调用，键为 `CYLAjaxRequest.token`：`abort` 只结束该请求。
   private running: Map<string, http.HttpRequest> = new Map<string, http.HttpRequest>();
+  // [EN] At most `CYLNetHttpAjaxTransport.maxConcurrent` `http` clients live at once; later calls wait here, in order (UNVERIFIED: written
+  //      without a compiler, see docs/HarmonyOS-Parity.md). [CN] 同时最多存在 `maxConcurrent` 个 `http` 客户端，其余调用按顺序在此等待（未验证：无编译器编写）。
+  static readonly maxConcurrent: number = 6;
+  private active: number = 0;
+  private waiting: Array<() => void> = [];
+  // [EN] Tokens aborted while still waiting: their `send` ends with an error before a client is made. [CN] 仍在等待时被中止的 token：其 `send` 在创建客户端前以错误结束。
+  private cancelled: Set<string> = new Set<string>();
+
+  private acquire(): Promise<void> {
+    if (this.active < CYLNetHttpAjaxTransport.maxConcurrent) {
+      this.active++;
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve: () => void): void => {
+      this.waiting.push(resolve);
+    });
+  }
+
+  private release(): void {
+    const next = this.waiting.shift();
+    if (next !== undefined) {
+      next(); // [EN] the slot passes on, `active` stays. [CN] 名额直接转交，`active` 不变。
+    } else {
+      this.active--;
+    }
+  }
 
   async send(request: CYLAjaxRequest): Promise<CYLAjaxResponse> {
-    const client = http.createHttp();
     const token = request.token;
+    await this.acquire();
+    if (this.cancelled.delete(token)) {
+      this.release();
+      throw new Error('aborted');
+    }
+    const client = http.createHttp();
     this.running.set(token, client);
     try {
       const header: Record<string, string> = {};
@@ -58,6 +89,7 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
         this.running.delete(token);
       }
       client.destroy();
+      this.release();
     }
   }
 
@@ -66,6 +98,10 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
     if (client !== undefined) {
       this.running.delete(token);
       client.destroy();
+    } else {
+      // [EN] Not started yet (waiting for a slot): remember it. A token that already finished leaves one stale entry, cleared with the transport.
+      // [CN] 尚未开始（等待名额）：记下。已结束的 token 会留下一条无害记录，随传输层释放。
+      this.cancelled.add(token);
     }
   }
 
