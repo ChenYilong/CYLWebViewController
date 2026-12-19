@@ -1158,5 +1158,254 @@
       },
       "probes": []
     }
-  ]
+  ],
+  "showcase": {
+    "title": {
+      "en": "Showcase: see what the component does",
+      "cn": "展示：看看组件做了什么"
+    },
+    "notes": "Demo sites for the Showcase group of the Test panel (docs/Example-Showcase.md). `site: local` pages are in Example-Shared/web/showcase and run on the app's own server (only the routes /web/, /echo, /sso/*, /status/<n>, /slow, /cookie, /dns); `site: real` are third party https pages (a plain http one carries `cleartext: true`). `switches`: the switches the demo turns on (true) or off (false) when it opens, ids of `toggles`. `compare`: sideBySide = two web views at once (the switch is per web view), sequential = one after the other with a button (the switch is process wide), none = nothing to compare on this platform. `platforms`: where the demo makes sense, not where its UI exists yet.",
+    "demos": [
+      {
+        "id": "dns",
+        "site": "local",
+        "title": {
+          "en": "Where did my request go?",
+          "cn": "请求去了哪里？"
+        },
+        "promise": {
+          "en": "See why a made-up host name opens without any DNS record.",
+          "cn": "看看为什么一个编造的域名没有任何 DNS 记录也能打开。"
+        },
+        "url": "http://127.0.0.1:{port}/web/showcase/dns.html?token={token}",
+        "switches": {
+          "hostMapping": true
+        },
+        "mapping": {
+          "api.cyl.test": "127.0.0.1"
+        },
+        "caption": {
+          "en": "Three names, one phone. With the mapping ON, api.cyl.test shows 'reached' and the server saw that name. Tap the button below to turn the mapping OFF and reload: now it has no address.",
+          "cn": "三个名字，同一台手机。映射开启时 api.cyl.test 显示“到达”，服务端看到的就是这个名字。点下面的按钮关闭映射并刷新：它就没有地址了。"
+        },
+        "compare": "sequential",
+        "compareSwitch": "hostMapping",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative"
+        ]
+      },
+      {
+        "id": "ajax",
+        "site": "local",
+        "title": {
+          "en": "Ajax inspector",
+          "cn": "Ajax 检查器"
+        },
+        "promise": {
+          "en": "Send five request bodies and compare what was sent with what arrived, hook ON next to hook OFF.",
+          "cn": "发送五种请求体，对比发出与收到的内容，钩子开启与关闭并排。"
+        },
+        "url": "http://127.0.0.1:{port}/web/showcase/ajax.html?token={token}",
+        "switches": {
+          "ajaxHook": true
+        },
+        "caption": {
+          "en": "The top half has the Ajax hook ON, the bottom half OFF. Each sends five requests by itself: a row shows what was sent and what the server got, and the rows should agree in both halves. The bodies agree in both halves (on iOS the hook is what keeps them), but the last line of each row says who sent the request: the app with the hook ON, the web view with it OFF.",
+          "cn": "上半屏 Ajax 钩子开启，下半屏关闭。两半各自发送五个请求：每行显示发出的内容和服务端收到的内容，两半的各行应当一致。两半的请求体一致（在 iOS 上钩子的作用是保住请求体），但每行最后一行写明发送者：开启钩子时是 App，关闭时是 WebView。"
+        },
+        "compare": "sideBySide",
+        "compareSwitch": "ajaxHook",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative"
+        ]
+      },
+      {
+        "id": "bridge",
+        "site": "local",
+        "title": {
+          "en": "JSBridge playground",
+          "cn": "JSBridge 试验场"
+        },
+        "promise": {
+          "en": "Press four buttons and watch a web page talk to the app: call, sync call, event, error.",
+          "cn": "按四个按钮，看网页如何与 App 对话：调用、同步调用、事件、错误。"
+        },
+        "url": "http://127.0.0.1:{port}/web/showcase/bridge.html?token={token}",
+        "switches": {},
+        "caption": {
+          "en": "Press the four buttons from the top. Each shows the code it runs and the answer from the app. The bar must say 'Bridge found'.",
+          "cn": "从上往下按四个按钮。每个都显示它执行的代码和 App 的回答。状态条应显示“桥已连接”。"
+        },
+        "compare": "none",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative",
+          "harmonyOS"
+        ]
+      },
+      {
+        "id": "cookies",
+        "site": "local",
+        "title": {
+          "en": "Cookie jar",
+          "cn": "Cookie 罐"
+        },
+        "promise": {
+          "en": "See which cookies the page and the server each see, and why another host has an empty jar.",
+          "cn": "看看页面和服务端各自看到哪些 Cookie，以及为什么另一个主机的罐是空的。"
+        },
+        "url": "http://127.0.0.1:{port}/web/showcase/cookies.html?token={token}",
+        "switches": {},
+        "caption": {
+          "en": "Press 1, then 2, then 1 again: the server's cylLocal cookie appears in the page's list. Then open the page on the other host: its jar is empty.",
+          "cn": "按 1、2，再按 1：服务端的 cylLocal Cookie 出现在页面列表里。然后在另一个主机上打开本页：那里的罐是空的。"
+        },
+        "compare": "none",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative",
+          "harmonyOS"
+        ]
+      },
+      {
+        "id": "sso",
+        "site": "local",
+        "title": {
+          "en": "Single sign-on chain",
+          "cn": "单点登录链"
+        },
+        "promise": {
+          "en": "Follow a login that hops between two hosts and see which cookie each hop carries.",
+          "cn": "跟随一次在两个主机间跳转的登录，看每一跳带着哪个 Cookie。"
+        },
+        "url": "http://127.0.0.1:{port}/web/showcase/sso.html?token={token}",
+        "switches": {},
+        "caption": {
+          "en": "Tap 'Play the route', then 'Run it for real'. The last page lists the Cookie header of every hop: hop 2 must not see sid.",
+          "cn": "点“演示路线”，再点“真实运行”。最后一页列出每一跳的 Cookie 头：第 2 跳不应看到 sid。"
+        },
+        "compare": "none",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative",
+          "harmonyOS"
+        ]
+      },
+      {
+        "id": "network",
+        "site": "local",
+        "title": {
+          "en": "Slow network and errors",
+          "cn": "慢网络与错误"
+        },
+        "promise": {
+          "en": "Watch a slow response fill a bar, open an error status, and see a page that works without internet.",
+          "cn": "看慢响应填满进度条、打开错误状态码，以及一个没有外网也能用的页面。"
+        },
+        "url": "http://127.0.0.1:{port}/web/showcase/network.html?token={token}",
+        "switches": {},
+        "caption": {
+          "en": "Tap 4 s and watch the bar. Then open /slow as a page (loading bar and stop button in the address bar) and /status/503 as a page (the component's error page).",
+          "cn": "点 4 s 看进度条。再把 /slow 作为页面打开（地址栏的加载条与停止按钮），并把 /status/503 作为页面打开（组件自带的错误页）。"
+        },
+        "compare": "none",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative",
+          "harmonyOS"
+        ]
+      },
+      {
+        "id": "githubLogin",
+        "site": "real",
+        "title": {
+          "en": "Real login page, hook ON then OFF",
+          "cn": "真实登录页，钩子开启再关闭"
+        },
+        "promise": {
+          "en": "Open a real HTTPS login page with the Ajax hook on, then off, and see it stay the same.",
+          "cn": "在 Ajax 钩子开启与关闭两种状态下打开真实的 HTTPS 登录页，看它保持不变。"
+        },
+        "url": "https://github.com/login",
+        "switches": {
+          "ajaxHook": true
+        },
+        "caption": {
+          "en": "The GitHub sign-in form (user, password, button) should show. Tap 'Turn Ajax hook OFF' and reload: the same page. Nothing is typed or sent.",
+          "cn": "应显示 GitHub 登录表单（用户名、密码、按钮）。点“关闭 Ajax 钩子”再刷新：页面相同。不会输入或发送任何内容。"
+        },
+        "compare": "sequential",
+        "compareSwitch": "ajaxHook",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative"
+        ]
+      },
+      {
+        "id": "redirectCookie",
+        "site": "real",
+        "title": {
+          "en": "Real redirect with a cookie",
+          "cn": "带 Cookie 的真实重定向"
+        },
+        "promise": {
+          "en": "A real server sets a cookie on a redirect and the next hop gets it back.",
+          "cn": "真实服务器在重定向时设置 Cookie，下一跳把它带回来。"
+        },
+        "url": "https://httpbin.org/cookies/set?showcase=1",
+        "switches": {},
+        "caption": {
+          "en": "The address bar ends on httpbin.org/cookies and the JSON lists showcase = 1: the cookie set on the redirect was kept for the next request. (httpbin.org is a third party service and can be slow or down.)",
+          "cn": "地址栏最终停在 httpbin.org/cookies，JSON 中有 showcase = 1：重定向时设置的 Cookie 被保留并用于下一个请求。（httpbin.org 是第三方服务，可能很慢或不可用。）"
+        },
+        "compare": "none",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative",
+          "harmonyOS"
+        ]
+      },
+      {
+        "id": "cleartext",
+        "site": "real",
+        "cleartext": true,
+        "title": {
+          "en": "A page that cannot load",
+          "cn": "无法加载的页面"
+        },
+        "promise": {
+          "en": "See the component's own error page: the reason, the address and a Retry button.",
+          "cn": "看看组件自带的错误页：原因、地址和“重试”按钮。"
+        },
+        "url": "http://neverssl.com/",
+        "switches": {},
+        "caption": {
+          "en": "A plain http page is blocked here (the example's network security config allows http only for its own local server), so the component shows its 'This page couldn't be loaded' page with the reason and Retry. That policy is the app's choice, the error page is the component's.",
+          "cn": "这里明文 http 页面被阻止（示例的网络安全配置只对自己的本地服务放行 http），所以组件显示“页面无法加载”页，带原因与“重试”。该策略是 App 的选择，错误页是组件的。"
+        },
+        "compare": "none",
+        "platforms": [
+          "android"
+        ]
+      }
+    ]
+  }
 }

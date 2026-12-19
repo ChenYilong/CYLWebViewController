@@ -57,7 +57,7 @@ object CYLExampleTestSettings {
  * @param container [EN] The Browser tab's container, while it has a view. [CN] Browser 页的容器（有视图期间）。
  */
 class CYLExampleTestPanel(private val context: Context, private val container: () -> CYLWebViewContainer?) {
-    private val data = JSONObject(context.assets.open("catalog/cyl_webview_scenarios.json").bufferedReader().use { it.readText() })
+    internal val data = JSONObject(context.assets.open("catalog/cyl_webview_scenarios.json").bufferedReader().use { it.readText() })
     private val toggles = CYLExampleScenarios.toggles(data)
     private val cards = CYLPanelCard.parse(data)
     private val handler = Handler(Looper.getMainLooper())
@@ -76,6 +76,9 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     private var detailCard: CYLPanelCard? = null
     private var detailField: CYLSearchBarView? = null
 
+    // [EN] The Showcase group (CYLExampleShowcase.kt); lazy, so it is made after the fields above and before [view] is built. [CN] 展示组（CYLExampleShowcase.kt）；惰性创建，在上面的字段之后、构建 [view] 之前生成。
+    private val showcase by lazy { CYLExampleShowcase(context, this, container) }
+
     /** [EN] The panel's view, hidden until [show]. [CN] 面板的视图，[show] 之前隐藏。 */
     val view: View = build().apply { visibility = View.GONE }
 
@@ -83,6 +86,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         syncSwitches()
         refresh()
         view.visibility = View.VISIBLE
+        scroller.scrollTo(0, 0)
     }
 
     fun hide() {
@@ -118,6 +122,35 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         "hostMapping" -> "holds from the next load"
         "webViewPool" -> "holds for the next Browser view that is created, not this one"
         else -> ""
+    }
+
+    // endregion
+
+    // region for the Showcase group: the same switches, the same rules (CYLExampleShowcase.kt)
+
+    internal fun toggleTitle(id: String): String = toggles.firstOrNull { it.id == id }?.title ?: id
+
+    internal fun isOn(id: String): Boolean = stateOf(id)
+
+    internal fun say(text: String?) = message(text)
+
+    /** [EN] Switches one switch and shows the result in the panel's switch tags; returns why it failed, or null. [CN] 切换一个开关并同步面板中的开关标签；失败返回原因，否则返回 null。 */
+    internal fun applyOne(id: String, on: Boolean): String? = apply(id, on).also { syncSwitches() }
+
+    /**
+     * [EN] Puts exactly [wanted] on (true) or off (false) and every other live switch off; [mappingText] is the `host=ip` text for the host mapping field. Returns why
+     *      it failed, or null.
+     * [CN] 恰好开启（true）或关闭（false）[wanted] 中的开关，其他可用开关一律关闭；[mappingText] 是主机映射输入框的 `host=ip` 文字。失败返回原因，否则返回 null。
+     */
+    internal fun applyForShowcase(wanted: Map<String, Boolean>, mappingText: String): String? {
+        if (mappingText.isNotEmpty()) fields["hostMapping"]?.text = mappingText
+        val errors = live().mapNotNull { toggle ->
+            val want = wanted[toggle.id] ?: false
+            if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" }
+        }
+        if (wanted["hostMapping"] == true && CYLWebViewHttpDns.isEnabled) CYLExampleScenarios.hostMappings(mappingText)?.let { CYLWebViewHttpDns.setHostMappings(it) }
+        syncSwitches()
+        return errors.joinToString("; ").ifEmpty { null }
     }
 
     // endregion
@@ -171,6 +204,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
      */
     private fun execute(card: CYLPanelCard, off: String?, done: (CYLPanelRun?, String?) -> Unit) {
         val scenario = card.scenario
+        showcase.hideBanner()
         val web = container()?.webView ?: return done(null, "the Browser tab has no web view")
         val text = mappingText(card)
         if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, "Type the real IP in the field first (replace ${CYLPanelCard.PLACEHOLDER})")
@@ -548,6 +582,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
 
     private fun buildCardChips() {
         listBody.removeAllViews()
+        listBody.addView(section("Showcase: see what the component does (${showcase.demos.size})"))
+        listBody.addView(showcase.view())
         listBody.addView(summaryStrip())
         listOf("Real page" to "Real pages", "Local server" to "Local server (the app's own web server, offline)", "DNS pollution" to "DNS pollution cases").forEach { (group, title) ->
             val inGroup = cards.filter { it.group == group }
@@ -570,6 +606,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     }
 
     private lateinit var switchBlock: View
+    private lateinit var scroller: ScrollView
 
     private fun build(): View {
         val background = TypedValue().also { context.theme.resolveAttribute(android.R.attr.colorBackground, it, true) }.data
@@ -631,7 +668,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
             setBackgroundColor(background)
             isClickable = true
             addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(ScrollView(context).apply { addView(body) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            scroller = ScrollView(context).apply { addView(body) }
+            addView(scroller, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
     }
 

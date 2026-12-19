@@ -5,9 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SSO redirect chain</title>
 <style>
-  body { font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 16px; color: #222; }
-  pre { white-space: pre-wrap; background: #f4f4f4; padding: 8px; border-radius: 6px; }
-  .ok { color: #1a7f37; } .fail { color: #cf222e; }
+  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1b1f23; --dim:#5f6b73; --card:#f4f6f8; --line:#d0d5da; --ok:#1a7f37; --bad:#cf222e; --link:#0969da; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121417; --fg:#e8eaed; --dim:#b0b7bd; --card:#1e2226; --line:#3a4046; --ok:#56d364; --bad:#ff7b72; --link:#58a6ff; } }
+  body { font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 16px; background: var(--bg); color: var(--fg); }
+  a { color: var(--link); }
+  pre { white-space: pre-wrap; word-break: break-all; background: var(--card); border: 1px solid var(--line); padding: 8px; border-radius: 8px; margin: 4px 0; }
+  .hop { margin: 8px 0; } .hop b.title { font-size: 13px; color: var(--dim); }
+  .ok { color: var(--ok); } .fail { color: var(--bad); }
 </style>
 </head>
 <body>
@@ -20,7 +24,7 @@
           （另一个主机），final 看到 sid 而看不到 hop。这是不需要外部登录系统的跨两个来源的单点登录重定向（docs/Local-Server.md）。 -->
 <h3>SSO redirect chain / 单点登录重定向链</h3>
 <p id="intro">[EN] <a href="/sso/start">Start the chain</a>: 127.0.0.1 &rarr; localhost &rarr; 127.0.0.1.<br>[CN] <a href="/sso/start">开始</a>：127.0.0.1 &rarr; localhost &rarr; 127.0.0.1。</p>
-<pre id="report"></pre>
+<div id="report"></div>
 <script>
   /* cyl-token:begin [EN] The server may want a token (docs/Local-Server.md): a page cannot add headers to its requests, so it carries the `token` of its own address into every URL it builds; no token, no change. [CN] 服务可能要求令牌：页面不能给请求加头，所以把自己地址里的 `token` 带进它构造的每个 URL；没有令牌则不变。 */
   var cylToken = new URLSearchParams(location.search).get('token')
@@ -29,6 +33,7 @@
   Array.prototype.forEach.call(document.querySelectorAll('#intro a'), function (a) { a.setAttribute('href', withToken(a.getAttribute('href'))) })
   var q = new URLSearchParams(location.search)
   if (q.has('final')) {
+    function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;') }
     var start = q.get('start'), hop = q.get('hop'), fin = q.get('final')
     var checks = [
       ['hop saw no sid (other host) / hop 看不到 sid', hop.indexOf('sid=') < 0],
@@ -36,10 +41,10 @@
       ['final saw no hop / final 看不到 hop', fin.indexOf('hop=') < 0]
     ]
     document.getElementById('report').innerHTML =
-      'start (127.0.0.1) Cookie: <b id="start">' + start + '</b>\n' +
-      'hop   (localhost)  Cookie: <b id="hop">' + hop + '</b>\n' +
-      'final (127.0.0.1) Cookie: <b id="final">' + fin + '</b>\n\n' +
-      checks.map(function (c) { return '<span class="' + (c[1] ? 'ok' : 'fail') + '">' + (c[1] ? 'OK ' : 'FAIL ') + c[0] + '</span>' }).join('\n')
+      '<div class="hop"><b class="title">1. start (127.0.0.1): Cookie it received / 收到的 Cookie</b><pre><b id="start">' + esc(start) + '</b></pre></div>' +
+      '<div class="hop"><b class="title">2. hop (localhost): Cookie it received, another host / 另一个主机</b><pre><b id="hop">' + esc(hop) + '</b></pre></div>' +
+      '<div class="hop"><b class="title">3. final (127.0.0.1): Cookie it received / 收到的 Cookie</b><pre><b id="final">' + esc(fin) + '</b></pre></div>' +
+      checks.map(function (c) { return '<div class="' + (c[1] ? 'ok' : 'fail') + '">' + (c[1] ? '&#10003; ' : '&#10007; ') + c[0] + '</div>' }).join('')
     window.cylSsoOk = checks.every(function (c) { return c[1] })
   }
 </script>

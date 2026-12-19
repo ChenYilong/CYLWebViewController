@@ -185,8 +185,10 @@ test('panel v2: a case that expects the load to fail has no probes (nothing to r
   }
 })
 
+const showcasePages = fs.readdirSync(path.join(root, 'Example-Shared/web/showcase')).filter((f) => f.endsWith('.html')).map((f) => 'showcase/' + f)
+
 test('local server pages carry the token: one identical snippet, and every request URL goes through withToken', () => {
-  const pages = ['local/index.html', 'local/echo.html', 'local/sso.html', 'dns/burst.html']
+  const pages = ['local/index.html', 'local/echo.html', 'local/sso.html', 'dns/burst.html', ...showcasePages]
   const snippets = pages.map((p) => {
     const text = fs.readFileSync(path.join(root, 'Example-Shared', 'web', p), 'utf8')
     const m = text.match(/\/\* cyl-token:begin[\s\S]*?cyl-token:end \*\//)
@@ -203,4 +205,69 @@ test('local server pages carry the token: one identical snippet, and every reque
   assert.strictEqual(make('?token=ab')('/x'), '/x?token=ab')
   assert.strictEqual(make('?auto=1&token=a%20b')('/x?i=1'), '/x?i=1&token=a%20b')
   assert.strictEqual(make('?auto=1')('/x?i=1'), '/x?i=1')
+})
+
+// [EN] The Showcase (docs/Example-Showcase.md): demo sites for the Android example's Test panel, data in `showcase` of the shared file. Local pages live in
+//      Example-Shared/web/showcase and use only the routes every platform's server has; real sites are https (one plain http page says `cleartext: true`).
+// [CN] 展示（docs/Example-Showcase.md）：Android 示例测试面板的演示网站，数据在共用文件的 `showcase`。本地页面在 Example-Shared/web/showcase，
+//      只使用各平台服务都有的路由；真实网站使用 https（唯一的明文 http 页面写明 `cleartext: true`）。
+const showcase = config.showcase
+const COMPARE = ['sideBySide', 'sequential', 'none']
+const SERVER_ROUTES = ['/web/', '/echo', '/status/', '/slow', '/cookie', '/dns', '/sso/']
+
+test('showcase: ids, bilingual text, known switches, compare mode and platforms', () => {
+  const switches = new Set(config.toggles.map((t) => t.id))
+  assert.ok(showcase && showcase.title.en && showcase.title.cn && Array.isArray(showcase.demos) && showcase.demos.length >= 6, 'showcase is missing or small')
+  const ids = showcase.demos.map((d) => d.id)
+  assert.strictEqual(new Set(ids).size, ids.length, 'an id repeats: ' + ids.join(','))
+  for (const d of showcase.demos) {
+    for (const key of ['title', 'promise', 'caption']) assert.ok(d[key] && d[key].en && d[key].cn, `${d.id}: ${key} needs en and cn text`)
+    assert.ok(['real', 'local'].includes(d.site), `${d.id}: site is real or local`)
+    assert.ok(COMPARE.includes(d.compare), `${d.id}: compare is one of ${COMPARE}`)
+    assert.ok(typeof d.switches === 'object', `${d.id}: switches is missing`)
+    for (const id of Object.keys(d.switches)) assert.ok(switches.has(id), `${d.id}: unknown switch ${id}`)
+    if (d.compare !== 'none') {
+      assert.ok(d.compareSwitch && d.switches[d.compareSwitch] === true, `${d.id}: compare needs a compareSwitch that the demo turns on`)
+    }
+    assert.ok(Array.isArray(d.platforms) && d.platforms.length > 0, `${d.id}: platforms`)
+    for (const p of d.platforms) assert.ok(config.platforms.includes(p), `${d.id}: unknown platform ${p}`)
+    for (const id of Object.keys(d.switches)) {
+      const toggle = config.toggles.find((t) => t.id === id)
+      for (const p of d.platforms) assert.ok(toggle.api && toggle.api[p], `${d.id}: switch ${id} has no API on ${p}, so the demo cannot run there`)
+    }
+    if (d.mapping) assert.ok(d.switches.hostMapping === true, `${d.id}: a mapping needs hostMapping on`)
+  }
+})
+
+test('showcase: a real site is https (or says cleartext), a local one uses {port} and {token} and a page that exists', () => {
+  for (const d of showcase.demos) {
+    if (d.site === 'real') {
+      assert.ok(d.cleartext ? /^http:\/\//.test(d.url) : /^https:\/\//.test(d.url), `${d.id}: a real site is https, or http with cleartext: true`)
+      assert.ok(!d.url.includes('{port}'), `${d.id}: a real site has no {port}`)
+      continue
+    }
+    assert.ok(d.url.includes('{port}') && d.url.includes('token={token}'), `${d.id}: a local url carries {port} and token={token}`)
+    const target = new URL(d.url.replace('{port}', '1').replace('{token}', 't')).pathname
+    assert.ok(SERVER_ROUTES.some((r) => target.startsWith(r)), `${d.id}: ${target} is served by no route`)
+    assert.ok(fs.existsSync(path.join(root, 'Example-Shared', target.slice(1))), `${d.id}: ${target} is not in Example-Shared`)
+  }
+})
+
+test('showcase pages: one identical token snippet, no external script or style, dark mode, both languages, only the routes of every server', () => {
+  assert.ok(showcasePages.length >= 6, 'showcase pages are missing')
+  for (const p of showcasePages) {
+    const text = fs.readFileSync(path.join(root, 'Example-Shared', 'web', p), 'utf8')
+    assert.ok(!/<script[^>]+src=/i.test(text) && !/<link[\s>]/i.test(text) && !/@import/.test(text), `${p}: no external script or stylesheet (a request without the token would be refused)`)
+    assert.ok(/prefers-color-scheme:\s*dark/.test(text), `${p}: no dark mode`)
+    assert.ok(text.includes('[EN]') && text.includes('[CN]'), `${p}: the header comment needs [EN] and [CN]`)
+    assert.ok(/[一-鿿]/.test(text.replace(/<!--[\s\S]*?-->/g, '')), `${p}: the visible text needs Chinese`)
+    const routes = [...text.matchAll(/withToken\('(\/[a-z]+)/g)].map((m) => m[1])
+    for (const r of routes) assert.ok(SERVER_ROUTES.some((s) => (r + '/').startsWith(s) || r.startsWith(s)), `${p}: ${r} is not a route of every platform's server`)
+    for (const m of text.matchAll(/https?:\/\/[a-z0-9.\-]+/gi)) assert.ok(/^https?:\/\/(127\.0\.0\.1|localhost|api\.cyl\.test|example\.com)$/.test(m[0]), `${p}: unexpected host ${m[0]}`)
+  }
+})
+
+test('showcase: every demo that opens a local page is listed, and every showcase page is used by a demo', () => {
+  const used = new Set(showcase.demos.filter((d) => d.site === 'local').map((d) => new URL(d.url.replace('{port}', '1').replace('{token}', 't')).pathname.replace('/web/', '')))
+  for (const p of showcasePages) assert.ok(used.has(p), `${p} is not opened by any demo`)
 })
