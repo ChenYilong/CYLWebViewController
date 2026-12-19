@@ -30,6 +30,7 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
@@ -184,7 +185,13 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         pool = null
     }
 
-    private suspend fun readBody(call: ApplicationCall): ByteArray? {
+    // [EN] At most [maxConnections] request bodies are read at once, so slow senders cannot make the server buffer 8 MiB each without a bound; the others wait.
+    // [CN] 同时最多读取 [maxConnections] 个请求体，慢速发送者无法让服务无限制地各缓存 8 MiB；其余请求等待。
+    private val bodyPermits = kotlinx.coroutines.sync.Semaphore(maxConnections)
+
+    private suspend fun readBody(call: ApplicationCall): ByteArray? = bodyPermits.withPermit { readBodyUnbounded(call) }
+
+    private suspend fun readBodyUnbounded(call: ApplicationCall): ByteArray? {
         val channel = call.receiveChannel()
         val out = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(8192)

@@ -188,6 +188,25 @@ class CYLLocalServerTest {
         assertTrue(answer, answer.startsWith("HTTP/1.1 403"))
     }
 
+    @Test
+    fun onlyMaxConnectionsBodiesAreReadAtOnce() {
+        // [EN] With one permit, a sender that announces a body and stalls holds it: the next request waits until the first connection ends. [CN] 只有一个许可时，声明请求体后停住的发送者占用它：下一个请求等到第一个连接结束。
+        val s = CYLLocalServer(null, maxConnections = 1).also { servers += it }
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        val stalled = Socket("127.0.0.1", s.port)
+        stalled.getOutputStream().apply { write("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\nabc".toByteArray()); flush() }
+        Thread.sleep(300)
+        val blocked = Socket("127.0.0.1", s.port).use { socket ->
+            socket.soTimeout = 700
+            socket.getOutputStream().apply { write("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray()); flush() }
+            runCatching { socket.getInputStream().read() }.exceptionOrNull() is java.net.SocketTimeoutException
+        }
+        assertTrue("the second request must wait while the first holds the permit", blocked)
+        stalled.close()
+        assertEquals(200, call(s.origin() + "/").first)
+    }
+
     private fun raw(port: Int, request: ByteArray, afterSend: (java.io.OutputStream) -> Unit = {}): String =
         Socket("127.0.0.1", port).use { socket ->
             socket.soTimeout = 3000
