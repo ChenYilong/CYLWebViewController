@@ -63,6 +63,15 @@ object CYLWebViewHttpDns {
     }
 
     /**
+     * [EN] Replaces the answers with several IPs per host, in order of preference (an HTTPDNS answer has several A records): the proxy
+     *      tries them one after the other and uses the next when a connection fails. No effect while disabled.
+     * [CN] 用“每个域名多个 IP”替换答案，按优先顺序排列（HTTPDNS 的答案有多条 A 记录）：代理依次尝试，连接失败就换下一个。未启用时无效。
+     */
+    fun setHostAddresses(hostAddresses: Map<String, List<String>>) {
+        proxy?.takeIf { it.isRunning }?.setHostAddresses(hostAddresses)
+    }
+
+    /**
      * [EN] Removes the proxy override and stops the proxy. [CN] 移除代理覆盖并停止代理。
      */
     fun disable() {
