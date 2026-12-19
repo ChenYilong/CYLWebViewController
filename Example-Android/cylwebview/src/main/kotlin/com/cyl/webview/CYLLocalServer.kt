@@ -68,7 +68,7 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     private val routes = CopyOnWriteArrayList<Route>()
     @Volatile private var socket: ServerSocket? = null
     private var pool: ExecutorService? = null
-    private var acceptor: Thread? = null
+    private var acceptThread: Thread? = null
 
     /** [EN] Every request received since [start], for tests and for the example's pages. [CN] 自 [start] 起收到的所有请求，供测试与示例页面使用。 */
     val requests = CopyOnWriteArrayList<CYLLocalRequest>()
@@ -111,7 +111,7 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         val executor = Executors.newFixedThreadPool(maxConnections) { runnable -> Thread(runnable, "CYLLocalServer").apply { isDaemon = true } }
         socket = server
         pool = executor
-        acceptor = thread(isDaemon = true, name = "CYLLocalServer-accept") {
+        acceptThread = thread(isDaemon = true, name = "CYLLocalServer-accept") {
             while (!server.isClosed) {
                 val client = runCatching { server.accept() }.getOrNull() ?: break
                 runCatching { executor.execute { runCatching { client.use { serve(it) } } } }.onFailure { runCatching { client.close() } }
@@ -124,15 +124,14 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     @Synchronized
     fun stop() {
         runCatching { socket?.close() }
-        // [EN] Closing a ServerSocket that another thread is blocked in `accept()` on may leave the listener open until that thread
-        //      returns (seen on Linux: a connect right after `stop()` still succeeded). Wait for the accept loop, so that "stopped" means "port free".
-        // [CN] 另一个线程正阻塞在 `accept()` 时关闭 ServerSocket，监听可能要等该线程返回才真正释放（Linux 上所见：`stop()` 之后立即连接仍然成功）。
-        //      等待 accept 循环结束，这样“已停止”就意味着“端口已释放”。
-        runCatching { acceptor?.join(2_000) }
         pool?.shutdownNow()
+        // [EN] On Linux a closed listening socket keeps accepting until the thread blocked in accept() has left it: wait for that thread (at most 2 s) so
+        //      that the port is really free when stop() returns. [CN] 在 Linux 上，被关闭的监听套接字要等阻塞在 accept() 的线程退出后才真正停止接受连接：
+        //      等待该线程（最多 2 秒），使 stop() 返回时端口确实已释放。
+        runCatching { acceptThread?.join(2000) }
         socket = null
         pool = null
-        acceptor = null
+        acceptThread = null
     }
 
     private fun serve(client: Socket) {
