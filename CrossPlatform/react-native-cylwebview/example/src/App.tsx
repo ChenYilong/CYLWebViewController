@@ -19,7 +19,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BackHandler, StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CYLTabBar } from 'cyl-tab-bar-controller-react-native';
-import type { CYLWebViewHandle } from 'cyl-web-view-controller-react-native';
+import type { CYLWebViewHandle, CYLWebViewLoadState } from 'cyl-web-view-controller-react-native';
 import {
   CYLExampleAboutPage,
   CYLExampleAddressPage,
@@ -29,11 +29,13 @@ import {
   CYLExampleEventsPage,
   CYLExampleSelfCheckPage,
 } from './CYLExamplePages';
+import { CYLExampleTestPanel } from './CYLExampleTestPanel';
 import {
   CYL_EXAMPLE_TAB_BAR_ROUTE,
   cylExamplePlusButtonPageIdentifier,
   cylExampleTabPageIdentifiers,
 } from './CYLExampleShared';
+import { cylOrigin } from './cylTestPanelLogic';
 
 /**
  * [EN] `demoPage` (from master): the first page of the Browser tab when it is not the shared demo page (MainActivity
@@ -49,6 +51,9 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
   // [EN] The pages over the whole screen: a demo of the catalog, the second-level address page. [CN] 覆盖整个屏幕的页面：目录中的示例、二级地址页面。
   const [demoPage, setDemoPage] = useState<string | null>(null);
   const [addressPageOpen, setAddressPageOpen] = useState(false);
+  // [EN] The Test panel (docs/Example-Test-Panel.md) and the listeners of the Browser tab's load states it waits on. [CN] 测试面板，以及它等待的 Browser 页加载状态的监听者。
+  const [testPanelOpen, setTestPanelOpen] = useState(false);
+  const loadListeners = useRef(new Set<(state: CYLWebViewLoadState) => void>());
   // [EN] The address the Browser tab's field shows, for the second-level page. [CN] Browser 页地址栏当前显示的地址，供二级页面使用。
   const [address, setAddress] = useState<string | null>(null);
   const browser = useRef<CYLWebViewHandle>(null);
@@ -57,6 +62,10 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
   // [EN] Back closes the page over the screen, then leaves the app. [CN] 返回键先关闭覆盖屏幕的页面，然后退出应用。
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (testPanelOpen) {
+        setTestPanelOpen(false);
+        return true;
+      }
       if (addressPageOpen) {
         setAddressPageOpen(false);
         return true;
@@ -68,13 +77,33 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
       return false;
     });
     return () => subscription.remove();
-  }, [addressPageOpen, demoPage]);
+  }, [addressPageOpen, demoPage, testPanelOpen]);
 
   const openAddressPage = useCallback(() => setAddressPageOpen(true), []);
 
+  // [EN] Loads an address in the Browser tab; resolves with `finished` or `failed` when a page of that host ends loading, `timeout` after 30 s. [CN] 在 Browser 页加载地址；该主机的页面加载结束时以 `finished` 或 `failed` resolve，30 秒后为 `timeout`。
+  const loadAndWait = useCallback((url: string) => {
+    return new Promise<string>((resolve) => {
+      const origin = cylOrigin(url);
+      const done = (result: string) => {
+        loadListeners.current.delete(listener);
+        clearTimeout(timer);
+        resolve(result);
+      };
+      const listener = (state: CYLWebViewLoadState) => {
+        if ((state.state === 'finished' || state.state === 'failed') && (state.url ?? '').startsWith(origin)) {
+          done(state.state);
+        }
+      };
+      const timer = setTimeout(() => done('timeout'), 30000);
+      loadListeners.current.add(listener);
+      browser.current?.loadUrl(url);
+    });
+  }, []);
+
   // [EN] The pages by page identifier (the shared configuration's CYLTabBarItemPageIdentifier). [CN] 按页面标识（共用配置的 CYLTabBarItemPageIdentifier）索引的页面。
   const pages: Record<string, ReactNode> = {
-    browser: <CYLExampleBrowserPage webView={browser} page={browserPage} onAddressBarPress={openAddressPage} onAddressChange={setAddress} />,
+    browser: <CYLExampleBrowserPage webView={browser} page={browserPage} onAddressBarPress={openAddressPage} onAddressChange={setAddress} onLoadState={(state) => loadListeners.current.forEach((listener) => listener(state))} onTestPress={() => setTestPanelOpen(true)} />,
     demos: <CYLExampleDemosPage onOpenDemo={setDemoPage} />,
     events: <CYLExampleEventsPage active={shown === 'events'} onUnreadChange={setUnreadEvents} />,
     about: <CYLExampleAboutPage onOpenDemo={setDemoPage} />,
@@ -107,6 +136,11 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
       {demoPage !== null ? (
         <SafeAreaView style={overlay} edges={['top', 'bottom', 'left', 'right']}>
           <CYLExampleDemoPage page={demoPage} />
+        </SafeAreaView>
+      ) : null}
+      {testPanelOpen ? (
+        <SafeAreaView style={overlay} edges={['top', 'bottom', 'left', 'right']}>
+          <CYLExampleTestPanel loadAndWait={loadAndWait} onClose={() => setTestPanelOpen(false)} />
         </SafeAreaView>
       ) : null}
       {addressPageOpen ? (

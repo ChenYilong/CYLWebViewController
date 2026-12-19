@@ -71,3 +71,60 @@ class CYLWebViewHttpDnsTest {
         assertFalse(CYLWebViewHttpDns.isEnabled)
     }
 }
+
+/**
+ * [EN] The failover of an HTTPDNS answer with several A records, through the real proxy on loopback and a real server (case H of
+ *      docs/Example-DNS-Pollution.md, from the HTTPDNSLib idea "the answer has several A records, use the next one when the first fails").
+ *      `127.0.0.2` has no listener, so a connection to it is refused at once.
+ * [CN] 有多条 A 记录的 HTTPDNS 答案的失败切换，经真实的回环代理与真实服务（docs/Example-DNS-Pollution.md 的用例 H，来自 HTTPDNSLib 的思路
+ *      “答案有多条 A 记录，第一条失败就用下一条”）。`127.0.0.2` 上没有监听，连接会立即被拒绝。
+ */
+class CYLWebViewHttpDnsFailoverTest {
+    private val server = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
+    private var proxyPort = 0
+
+    @org.junit.Before
+    fun setUp() {
+        Thread {
+            while (!server.isClosed) {
+                val client = try { server.accept() } catch (e: java.io.IOException) { return@Thread }
+                client.getInputStream().read(ByteArray(4096))
+                client.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello".toByteArray())
+                client.close()
+            }
+        }.start()
+        CYLWebViewHttpDns.applyToWebViews = { proxyPort = it.port; true }
+        CYLWebViewHttpDns.clearFromWebViews = {}
+    }
+
+    @After
+    fun tearDown() {
+        CYLWebViewHttpDns.disable()
+        server.close()
+    }
+
+    private fun get(): String {
+        java.net.Socket("127.0.0.1", proxyPort).use { socket ->
+            socket.soTimeout = 20_000
+            val url = "http://api.cyl.test:${server.localPort}/"
+            socket.getOutputStream().write("GET $url HTTP/1.1\r\nHost: api.cyl.test:${server.localPort}\r\nConnection: close\r\n\r\n".toByteArray())
+            return socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
+        }
+    }
+
+    @Test
+    fun theNextAddressServesWhenTheFirstIsRefused() {
+        CYLWebViewHttpDns.enable()
+        CYLWebViewHttpDns.setHostAddresses(mapOf("api.cyl.test" to listOf("127.0.0.2", "127.0.0.1")))
+        val response = get()
+        assertTrue(response, response.startsWith("HTTP/1.1 200") && response.endsWith("hello"))
+    }
+
+    @Test
+    fun aDeadOnlyAnswerDoesNotServeThePage() {
+        CYLWebViewHttpDns.enable()
+        CYLWebViewHttpDns.setHostAddresses(mapOf("api.cyl.test" to listOf("127.0.0.2")))
+        val response = get()
+        assertFalse(response, response.endsWith("hello"))
+    }
+}

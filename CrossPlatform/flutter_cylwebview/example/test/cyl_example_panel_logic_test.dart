@@ -1,0 +1,164 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:cyl_web_view_controller_example/cyl_example_panel_logic.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// [EN] The pure logic of the Test panel v2, aligned with Android (`CYLExamplePanelTest`, PR #61): the same sentences for the same cases.
+/// [CN] 测试面板 v2 的纯逻辑，与 Android（`CYLExamplePanelTest`，PR #61）对齐：相同用例使用相同句子。
+void main() {
+  final data = jsonDecode(File('../../../Example-Shared/catalog/cyl_webview_scenarios.json').readAsStringSync()) as Map;
+  final cards = {for (final i in cylScenarioInfos(data, 'en')) i.id: i};
+
+  CYLPanelRow row(String id, bool ok, [String value = '']) => CYLPanelRow(id, cylProbeLabel(id), ok, value);
+
+  test('locale pick', () {
+    const text = {'en': 'Hello', 'cn': '你好'};
+    expect(cylPickText(text, 'zh'), '你好');
+    expect(cylPickText(text, 'en'), 'Hello');
+    expect(cylPickText(text, 'fr'), 'Hello');
+    expect(cylPickText({'en': 'Hello', 'cn': ''}, 'zh'), 'Hello');
+    expect(cylPickText({'en': '', 'cn': '你好'}, 'en'), '你好');
+    expect(cylPickText('plain', 'zh'), 'plain');
+    expect(cylPickText(null, 'en'), '');
+  });
+
+  test('probe labels are plain words', () {
+    expect(cylProbeLabel('csrfToken'), 'CSRF token');
+    expect(cylProbeLabel('form'), 'Form');
+    expect(cylProbeLabel('httpOnlyHidden'), 'HTTP only hidden');
+    expect(cylProbeLabel('appStoreHasSession'), 'App store has session');
+    expect(cylProbeLabel('https'), 'HTTPS');
+    expect(cylProbeLabel('fetchBody'), 'Fetch body');
+  });
+
+  test('verdict of one run', () {
+    final good = cylPanelRun(expectLoadFail: false, loaded: true, probes: [row('form', true, 'true'), row('fields', true, 'true')]);
+    expect(good.score, '3/3');
+    expect(good.passed, isTrue);
+    expect(cylSingle(good, false).summary, '3/3 checks passed');
+    // [EN] The load is the first row; when it fails the checks cannot run and count as failed. [CN] 加载是第一行；失败时检查无法运行，计为失败。
+    final notLoaded = cylPanelRun(expectLoadFail: false, loaded: false, loadError: 'net::ERR_NAME_NOT_RESOLVED', probes: [row('host', true)]);
+    expect(notLoaded.score, '0/2');
+    expect(notLoaded.rows[1].value, 'page did not load');
+    expect(notLoaded.rows[0].value, 'net::ERR_NAME_NOT_RESOLVED');
+    expect(cylSingle(notLoaded, false).summary, '0/2 checks passed, failed: page loads, host');
+  });
+
+  // [EN] A timeout is its own result: neither loaded nor refused, never a pass, not even when the case expects the load to fail (as Android). [CN] 超时是单独的结果：既没有加载也没有被拒绝，绝不算通过，即使用例期望加载失败（同 Android）。
+  test('a timeout is not a refusal', () {
+    final expectFail = cylPanelRun(expectLoadFail: true, loaded: false, loadError: cylTimeoutText, timedOut: true);
+    expect(expectFail.timedOut, isTrue);
+    expect(expectFail.passed, isFalse);
+    expect(expectFail.rows.first.value, 'timed out: neither loaded nor refused');
+    expect(cylSingle(expectFail, true).summary, 'Timed out after 30 s: the page neither loaded nor was refused, so this is not a pass');
+    expect(cylStatusOfRun(expectFail), CYLStatus.failed);
+    final plain = cylPanelRun(expectLoadFail: false, loaded: false, probes: [row('host', true)], timedOut: true);
+    expect(plain.score, '0/2');
+    expect(plain.rows[1].value, 'page did not load');
+    expect(cylPanelRun(expectLoadFail: true, loaded: false, loadError: 'net::ERR_TUNNEL_CONNECTION_FAILED').passed, isTrue);
+    expect(cylPanelRun(expectLoadFail: true, loaded: false, loadError: 'x').timedOut, isFalse);
+  });
+
+  test('expectLoadFail means not loading is the pass', () {
+    final failed = cylPanelRun(expectLoadFail: true, loaded: false, loadError: '503');
+    expect(failed.passed, isTrue);
+    expect(cylSingle(failed, true).summary, 'Page did not load: expected');
+    final loaded = cylPanelRun(expectLoadFail: true, loaded: true);
+    expect(loaded.passed, isFalse);
+    expect(cylSingle(loaded, true).summary, 'Page loaded, but this scenario expects it not to load');
+  });
+
+  test('compare ON versus OFF', () {
+    final on = cylPanelRun(expectLoadFail: false, loaded: true, probes: [row('form', true), row('fields', true), row('title', true)]);
+    final off = cylPanelRun(expectLoadFail: false, loaded: true, probes: [row('form', false), row('fields', false), row('title', true)]);
+    final matters = cylCompare(on, off);
+    expect(matters.summary, 'ON 4/4, OFF 2/4: the switch matters (changed: form, fields)');
+    expect(matters.columns.map((c) => c.$1), ['ON', 'OFF']);
+    expect(matters.good, true);
+    expect(cylCompare(on, on).summary, 'Same result (ON 4/4, OFF 4/4): this switch does not matter here');
+    // [EN] ON loads, OFF does not (the offline api.cyl.test case). [CN] 开启时加载，关闭时不加载（离线 api.cyl.test 用例）。
+    final offFails = cylPanelRun(expectLoadFail: false, loaded: false, loadError: 'net::ERR_NAME_NOT_RESOLVED', probes: [row('host', true)]);
+    final onOk = cylPanelRun(expectLoadFail: false, loaded: true, probes: [row('host', true)]);
+    expect(cylCompare(onOk, offFails).summary, 'ON 2/2, OFF 0/2: the switch matters (changed: page loads, host)');
+    // [EN] A case without probes (DNS) has its verdict from the load row. [CN] 没有 probes 的用例（DNS）由加载行给出结论。
+    expect(cylCompare(cylPanelRun(expectLoadFail: true, loaded: false), cylPanelRun(expectLoadFail: true, loaded: true)).summary,
+        'ON 1/1, OFF 0/1: the switch matters (changed: page did not load: expected)');
+    final many = cylPanelRun(expectLoadFail: false, loaded: true, probes: [for (final id in ['a', 'b', 'c', 'd', 'e']) row(id, true)]);
+    final none = cylPanelRun(expectLoadFail: false, loaded: false, probes: [for (final id in ['a', 'b', 'c', 'd', 'e']) row(id, true)]);
+    expect(cylCompare(many, none).summary, 'ON 6/6, OFF 0/6: the switch matters (changed: page loads, a, b, c, ...)');
+  });
+
+  test('status model and summary line', () {
+    expect(cylStatusOfRun(cylPanelRun(expectLoadFail: false, loaded: true)), CYLStatus.passed);
+    expect(cylStatusOfRun(cylPanelRun(expectLoadFail: false, loaded: false, loadError: 'x')), CYLStatus.failed);
+    final all = cards.values.map((i) => cylStatus0(i.kind)).toList();
+    expect(cylSummaryLine(all), 'Passed 0   Failed 0   Not run ${all.where((s) => s == CYLStatus.notRun).length}');
+    expect(cylSummaryLine([CYLStatus.passed, CYLStatus.failed, CYLStatus.manual]), 'Passed 1   Failed 1   Not run 0');
+    expect([for (final s in CYLStatus.values) cylStatusLabel(s)], ['Not run', 'Passed', 'Failed', 'Manual', 'Not ported', 'Not available here']);
+    expect(cylStatusTitle(CYLStatus.passed), '\u2713 Passed');
+    expect(cylStatusTitle(CYLStatus.failed), '\u2717 Failed');
+    expect(cylStatusTitle(CYLStatus.manual), 'Manual');
+    expect(cylStatusOf(CYLKind.automated), CYLStatus.notRun);
+    expect(cylStatusOf(CYLKind.manual, manualAnswer: true), CYLStatus.passed);
+    expect(cylStatusOf(CYLKind.manual, manualAnswer: false), CYLStatus.failed);
+  });
+
+  test('cards of the shared file', () {
+    expect(cards.length, 4 + 8 + 14);
+    expect(cylStatus0(cards['dnsIspSpecific']!.kind), CYLStatus.notPorted);
+    expect(cylStatus0(cards['dnsSpeedRanking']!.kind), CYLStatus.notPorted);
+    expect(cylStatus0(cards['dnsInvalidSystemDns']!.kind), CYLStatus.manual);
+    expect(cylStatus0(cards['githubLogin']!.kind), CYLStatus.notRun);
+    // [EN] A TODO scenario is Not run with "Cannot run yet", the JVM-covered case is Not run too (as Android). [CN] TODO 场景为 Not run（“Cannot run yet”），JVM 覆盖的用例同样为 Not run（同 Android）。
+    expect(cards['githubLoginPost']!.kind, CYLKind.todo);
+    expect(cards['dnsFailoverNextIp']!.automatedBy, startsWith('CYLWebViewHttpDnsFailoverTest'));
+    // [EN] Flutter only: the local web server is Android's. [CN] 仅 Flutter：本地服务是 Android 的。
+    expect(cards['localEcho']!.kind, CYLKind.unavailable);
+    expect(cards['dnsBurst']!.reason, cylNeedsLocalServer);
+    expect(cards['localSelfCheck']!.kind, CYLKind.automated);
+    // [EN] Which switch Compare turns off. [CN] “对比”关闭哪个开关。
+    expect(cards['githubLogin']!.compareSwitch, 'ajaxHook');
+    expect(cards['localEcho']!.compareSwitch, 'ajaxHook');
+    expect(cards['localDnsMapped']!.compareSwitch, 'hostMapping');
+    expect(cards['dnsPollutedLoopback']!.compareSwitch, 'hostMapping');
+    expect(cards['localDnsUnmapped']!.compareSwitch, isNull);
+    expect(cards['dnsBaseline']!.compareSwitch, isNull);
+    expect(cards['dnsPollutedLoopback']!.expectLoadFail, isTrue);
+    expect(cards['dnsBaseline']!.expectLoadFail, isFalse);
+    // [EN] Run all: automated, no real IP, not manual, not ported, no TODO. [CN] 全部运行：可自动、无需真实 IP、非手动、已移植、无 TODO。
+    final queue = cylRunAll(cards.values.toList()).map((i) => i.id).toList();
+    for (final id in ['dnsCorrectIp', 'dnsIpInUrl', 'dnsInvalidSystemDns', 'dnsIspSpecific', 'githubLoginPost', 'dnsFailoverNextIp', 'localEcho', 'dnsBurst']) {
+      expect(queue, isNot(contains(id)), reason: id);
+    }
+    for (final id in ['githubLogin', 'dnsBaseline', 'dnsPollutedLoopback', 'dnsBadIpFallsBack', 'localSelfCheck']) {
+      expect(queue, contains(id), reason: id);
+    }
+    expect(cards['dnsCorrectIp']!.needsRealIp, isTrue);
+    expect(cards['dnsIpInUrl']!.needsRealIp, isTrue);
+    expect(cards['dnsCorrectIp']!.defaultFieldText, 'github.com=<real IP>');
+    expect(cards['dnsIpInUrl']!.defaultFieldText, '<real IP>');
+    expect(cards['dnsPollutedLoopback']!.defaultFieldText, 'github.com=127.0.0.1');
+    expect(cards['dnsBaseline']!.hasField, isFalse);
+    // [EN] Chinese title and the first sentence of the situation. [CN] 中文标题与 situation 的第一句。
+    expect(cylPickText((data['localServerScenarios'] as List).firstWhere((s) => s['id'] == 'localDnsMapped')['title'], 'zh'), startsWith('G.'));
+    expect(cards['dnsBaseline']!.summary, 'Nothing is changed.');
+    expect(cylScenarioInfos(data, 'zh').firstWhere((i) => i.id == 'dnsBaseline').summary, '什么都不改。');
+    expect(cylFirstSentence('Hello world. And more.'), 'Hello world.');
+    expect(cylFirstSentence('No full stop'), 'No full stop');
+    expect(cylSentences('Open it. Then look! Done'), ['Open it.', 'Then look!', 'Done']);
+    expect([for (final g in CYLGroup.values) cylGroupTitle(g)], ['Real pages', "Local server (the app's own web server, offline)", 'DNS pollution cases']);
+  });
+
+  test('host mappings and the value shown', () {
+    expect(cylHostMappings('github.com=140.82.112.3, a.b=1.2.3.4'), {'github.com': '140.82.112.3', 'a.b': '1.2.3.4'});
+    expect(cylHostMappings(''), isEmpty);
+    expect(cylHostMappings(null), isEmpty);
+    expect(cylHostMappings('github.com'), isNull);
+    expect(cylHostMappings('github.com='), isNull);
+    expect(cylHostMappings('a.b=1.2.3.4;c.d=5.6.7.8'), {'a.b': '1.2.3.4;c.d=5.6.7.8'});
+    expect(cylShorten('"Sign in"'), 'Sign in');
+    expect(cylShorten(null), 'null');
+    expect(cylShorten('x' * 70), '${'x' * 57}...');
+  });
+}

@@ -38,4 +38,7 @@ dependencies {
     implementation("io.github.chenyilong:cyl-tab-bar-controller:pinned")
     implementation("io.github.chenyilong:cyl-search-view-controller:pinned")
     implementation("io.github.chenyilong:cyl-collection-view-classify-menu:pinned")
+    // [EN] JVM unit tests of the Test panel logic (src/test); android.jar only has stubs of org.json. [CN] 测试面板逻辑的 JVM 单元测试（src/test）；android.jar 中的 org.json 只是桩。
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
 }

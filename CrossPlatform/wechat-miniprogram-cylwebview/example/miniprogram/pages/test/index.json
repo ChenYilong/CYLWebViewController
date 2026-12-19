@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "Test",
+  "usingComponents": {
+    "cyl-tag-list": "cyl-tag-list-miniprogram/cyl-tag-list/cyl-tag-list"
+  }
+}

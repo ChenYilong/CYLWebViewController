@@ -6,6 +6,7 @@
     "pages/events/index",
     "pages/about/index",
     "pages/address/index",
+    "pages/test/index",
     "pages/index/index",
     "pages/error/index"
   ],

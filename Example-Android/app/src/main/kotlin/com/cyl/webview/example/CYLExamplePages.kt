@@ -255,10 +255,23 @@ private class CYLExampleAddressPage(private val activity: Activity, private val 
  */
 class CYLExampleBrowserFragment : CYLWebViewFragment() {
     private var addressPage: CYLExampleAddressPage? = null
+    private var testPanel: CYLExampleTestPanel? = null
+
+    // [EN] The page, with the Test panel (docs/Example-Test-Panel.md) laid over it; the Test button is in the toolbar (embedAddressBar below).
+    // [CN] 页面，其上叠放测试面板（docs/Example-Test-Panel.md）；“Test”按钮在工具栏中（见下面的 embedAddressBar）。
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        val page = super.onCreateView(inflater, container, savedInstanceState)
+        val panel = CYLExampleTestPanel(requireContext()) { this.container }.also { testPanel = it }
+        return android.widget.FrameLayout(requireContext()).apply {
+            addView(page, MATCH_PARENT, MATCH_PARENT)
+            addView(panel.view, MATCH_PARENT, MATCH_PARENT)
+        }
+    }
 
     override fun onDestroyView() {
         addressPage?.remove()
         addressPage = null
+        testPanel = null
         super.onDestroyView()
     }
 
@@ -268,6 +281,32 @@ class CYLExampleBrowserFragment : CYLWebViewFragment() {
         // [CN] 本页的地址栏是打开二级页面的按钮（CYLSearchBarViewDelegate）：拒绝编辑并上报点击。
         //      它的后退、前进与停止按钮不属于输入框，仍照常工作。
         override fun searchBarViewShouldBeginEditing(searchBarView: CYLSearchBarView): Boolean = false
+
+        // [EN] The title of the Test button is `topRightButton.title` of the shared file; its icon is an SF Symbol name, not shown here (as on the Demos tab).
+        // [CN] “Test”按钮的标题取自共用文件的 `topRightButton.title`；其图标是 SF Symbol 名称，这里未显示（与 Demos 页相同）。
+        override fun embedAddressBar(addressBar: CYLSearchBarView) {
+            val toolbar = CYLSearchNavigationBar(context)
+            contentView.addView(toolbar, 0, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addressBar.embedInToolbar(toolbar)
+            val title = JSONObject(context.assets.open("catalog/cyl_webview_scenarios.json").bufferedReader().use { it.readText() }).getJSONObject("topRightButton").getString("title")
+            toolbar.menu.add(title).apply {
+                setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+                setOnMenuItemClickListener { testPanel?.show(); true }
+            }
+        }
+
+        // [EN] Read by the container when it makes its web view; the Test panel's switch writes it (CYLExampleTestSettings). [CN] 容器创建 WebView 时读取；测试面板的开关写入它。
+        override val usesWebViewPool: Boolean get() = CYLExampleTestSettings.usesWebViewPool
+
+        override fun onPageFinished(url: String?) {
+            super.onPageFinished(url)
+            testPanel?.pageFinished(url)
+        }
+
+        override fun onPageLoadFailed(url: String?, description: String?) {
+            super.onPageLoadFailed(url, description)
+            testPanel?.pageFailed(url, description)
+        }
 
         override fun searchBarViewDidTapWhileNotEditable(searchBarView: CYLSearchBarView) {
             val page = addressPage ?: CYLExampleAddressPage(requireActivity()) { text ->
