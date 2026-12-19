@@ -27,6 +27,8 @@ function sources(dir, exts) {
 const swift = sources(path.join(root, 'Sources'), ['.swift']).join('\n')
 const kotlin = sources(path.join(root, 'Example-Android/cylwebview/src/main'), ['.kt']).join('\n')
 
+const harmony = sources(path.join(root, 'CrossPlatform/harmonyos-cylwebview/cylwebview/src/main/ets'), ['.ets', '.ts']).join('\n')
+
 test('ids are unique', () => {
   for (const list of [config.toggles, config.scenarios]) {
     const ids = list.map((x) => x.id)
@@ -80,12 +82,12 @@ test('the page probes are valid JavaScript', () => {
   }
 })
 
-test('the iOS and Android APIs named exist in the sources', () => {
+test('the iOS, Android and HarmonyOS APIs named exist in the sources', () => {
   const tokens = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]{5,}/g) || []
   const skip = new Set(['engine', 'config', 'widget', 'Cronet', 'trait', 'process', 'setting', 'iOS', 'completion', 'directory', 'scheme', 'hostMappings', 'iOS17'])
   for (const t of config.toggles) {
     for (const [platform, text] of Object.entries(t.api || {})) {
-      const haystack = platform === 'ios' ? swift : platform === 'android' ? kotlin : null
+      const haystack = platform === 'ios' ? swift : platform === 'android' ? kotlin : platform === 'harmonyOS' ? harmony : null
       if (!haystack) continue
       // [EN] The identifiers that start with CYL or are camelCase members: each must appear somewhere in the sources.
       // [CN] 以 CYL 开头或为小驼峰成员的标识符：每个都必须出现在源码中。

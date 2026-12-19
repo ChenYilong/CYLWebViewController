@@ -206,10 +206,10 @@ Logic is in plain Kotlin (`CYLExamplePanelModel.kt`: status, locale pick, probe 
 
 **[EN]** DNS case field `fallbackToSystemDns` (optional boolean, task 37). The panel sets `CYLWebViewHttpDns.fallbackToSystemDns` to it before the run and puts the default (true) back
 after the run, whatever the result; without the field the default stays. Only case B sets it, to `false`, so the pollution is not hidden by the system-DNS fallback; case D keeps the
-fallback on by design and says so. `scripts/shared-scenarios.test.js` checks that it is a boolean and that only B turns it off. Platforms without a host mapping (HarmonyOS, Mini Program) ignore it.
+fallback on by design and says so. `scripts/shared-scenarios.test.js` checks that it is a boolean and that only B turns it off. The Mini Program has no host mapping and ignores it. HarmonyOS does not read it either: its proxy (`CYLHostMappingProxy`, static code, UNVERIFIED) never falls back from a mapped IP to the system DNS, so case B already behaves as `false`.
 **[CN]** DNS 用例字段 `fallbackToSystemDns`（可选布尔，任务 37）。面板在运行前把 `CYLWebViewHttpDns.fallbackToSystemDns` 设为该值，运行后无论结果如何都恢复默认值（true）；
 没有该字段则保持默认。只有用例 B 把它设为 `false`，使污染不被系统 DNS 回退掩盖；用例 D 有意保持回退开启并在文字中说明。`scripts/shared-scenarios.test.js` 校验它是布尔值，
-且只有 B 把它关闭。没有域名映射的平台（鸿蒙、小程序）忽略该字段。
+且只有 B 把它关闭。小程序没有域名映射，忽略该字段。鸿蒙也不读取它：其代理（`CYLHostMappingProxy`，静态代码，未验证）对已映射的 IP 从不回退到系统 DNS，所以用例 B 本来就等同于 `false`。
 ### Timeout and empty switch list (all four panels) / 超时与空开关列表（四个面板）
 
 **[EN]** A run that neither finishes nor fails in 30 s is its own result: **Timed out**. It is never a pass, not even for a case with `expectLoadFail`, because a hanging page is not a refused one and proves nothing about the mapping (before this, the 30 s limit counted as "page did not load: expected"). The first row reads "Page ended within 30 s: timed out: neither loaded nor refused", the verdict "Timed out after 30 s: the page neither loaded nor was refused, so this is not a pass", the status Failed. A refusal (`net::ERR_...`, `HTTP 5xx`) still passes such a case. The detail view of a scenario with no switch on says "None: every switch is off for this scenario." (it used to say "needs no switch", which was wrong: the baseline cases run with every switch off on purpose). The same two changes are in the Flutter, React Native and HarmonyOS panels, with the same texts.
