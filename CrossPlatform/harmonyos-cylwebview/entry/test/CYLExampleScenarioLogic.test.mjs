@@ -107,6 +107,10 @@ test('status model and summary line', () => {
   const blocked = L.cylParseCases(root, 'en', new Map([['hostMapping', 'not served in this test']])).find((c) => c.id === 'dnsPollutedLoopback');
   assert.equal(L.cylStatusOf(blocked, ''), 'Not available here');
   assert.match(blocked.reason, /hostMapping/);
+  // [EN] The file's `fallbackToSystemDns: false` of case B is not read by the panel: the HarmonyOS proxy (`CYLHostMappingProxy`) sends only unmapped hosts to the system resolver and never falls back from a mapped IP, so B already behaves as the field asks (UNVERIFIED: not run).
+  // [CN] 面板不读取文件中用例 B 的 `fallbackToSystemDns: false`：鸿蒙的代理（`CYLHostMappingProxy`）只把未映射的主机交给系统解析，对已映射的 IP 从不回退，所以 B 本来就符合该字段的要求（未验证：未运行）。
+  assert.equal(root.dnsPollutionCases.find((c) => c.id === 'dnsPollutedLoopback').fallbackToSystemDns, false);
+  assert.equal('fallbackToSystemDns' in byId('dnsPollutedLoopback'), false);
   // a DNS case without checks is run: the load is the check, as on Android
   assert.equal(L.cylStatusOf(byId('dnsBaseline'), ''), 'Not run');
   assert.equal(L.cylSummaryLine(['Passed', 'Failed', 'Manual']), 'Passed 1   Failed 1   Not run 0');
@@ -206,4 +210,74 @@ test('shortened values and probe operators', () => {
   assert.equal(L.cylProbePasses('containsAll', '["_gh_sess"]', ['_gh_sess', 'logged_in']), false);
   assert.equal(L.cylProbePasses('containsAll', '"a, b"', ['a', 'b']), true);
   assert.equal(L.cylProbePasses('unknown', '1', 1), false);
+});
+
+// [EN] The "Local server" group (docs/Local-Server.md): `path` against the local origin, `expectLoadFail`, and the cards that
+//      run once the example starts its own server (`localServerLive`). [CN] “Local server”组：`path` 相对本地来源、
+//      `expectLoadFail`，以及示例启动自己的服务器（`localServerLive`）后可运行的卡片。
+const live = L.cylParseCases(root, 'en-US', unserved, true);
+const liveById = (id) => live.find((c) => c.id === id);
+// [EN] The data file now names an API for ajaxHook and hostMapping (static code), so they are served; `blockedMap` is the
+//      map of a device where the two cannot be switched, to keep checking the blocking rules. [CN] 数据文件现在为 ajaxHook 与 hostMapping
+//      指明了 API（静态代码），因此它们可用；`blockedMap` 是这两个开关无法切换的设备，用于继续检查阻止规则。
+const blockedMap = new Map(unserved);
+blockedMap.set('ajaxHook', 'this device cannot flip it');
+blockedMap.set('hostMapping', 'this device has no proxy override');
+const liveBlocked = L.cylParseCases(root, 'en-US', blockedMap, true);
+const blockedById = (id) => liveBlocked.find((c) => c.id === id);
+
+test('local server cards: without a server they are not available, as before', () => {
+  for (const item of root.localServerScenarios) {
+    assert.equal(byId(item.id).group, 'localServer');
+    assert.equal(L.cylStatusOf(byId(item.id), ''), 'Not available here', item.id);
+    assert.equal(byId(item.id).reason, L.CYL_NEEDS_LOCAL_SERVER);
+  }
+});
+
+test('local server cards with a live server: a path becomes an address on the local origin', () => {
+  assert.equal(liveById('localIndex').url, 'http://127.0.0.1:{port}/web/local/index.html');
+  assert.equal(liveById('localStatus').url, 'http://127.0.0.1:{port}/status/503');
+  assert.equal(liveById('localDnsUnmapped').url, 'http://api.cyl.test:{port}/dns');
+});
+
+test('local server cards with a live server: automated, a failed load is the pass, the mapping card says why not', () => {
+  for (const id of ['localIndex', 'localEcho', 'localSsoChain', 'localStatus', 'localSlow', 'localCookie', 'localDnsUnmapped']) {
+    assert.equal(liveById(id).available, true, id);
+    assert.equal(L.cylIsAutomated(liveById(id)), true, id);
+    assert.equal(L.cylStatusOf(liveById(id), ''), 'Not run', id);
+    assert.equal(L.cylRunAllQueue(live).includes(liveById(id)), true, id);
+  }
+  assert.equal(liveById('localStatus').expectLoadFail, true);
+  assert.equal(liveById('localDnsUnmapped').expectLoadFail, true);
+  assert.equal(liveById('localIndex').expectLoadFail, false);
+  assert.equal(L.cylStatusOf(liveById('localDnsMapped'), ''), 'Not run');
+  assert.equal(L.cylStatusOf(blockedById('localDnsMapped'), ''), 'Not available here');
+  assert.match(blockedById('localDnsMapped').reason, /^hostMapping: /);
+});
+
+test('local server cards with a live server: Compare stays honest (the key switch cannot be flipped)', () => {
+  assert.equal(L.cylCompareState(liveById('localEcho'), unserved).enabled, true);
+  const s = L.cylCompareState(liveById('localEcho'), blockedMap);
+  assert.equal(s.enabled, false);
+  assert.match(s.text, /ajaxHook: this platform cannot flip this switch/);
+});
+
+test('live server: scenarios and DNS cases keep their statuses; a DNS case needing hostMapping names the switch', () => {
+  assert.equal(L.cylStatusOf(liveById('githubLogin'), ''), 'Not run');
+  assert.equal(L.cylStatusOf(liveById('dnsInvalidSystemDns'), ''), 'Manual');
+  assert.equal(L.cylStatusOf(liveById('dnsBaseline'), ''), 'Not run');
+  assert.equal(L.cylStatusOf(liveById('dnsBurst'), ''), 'Not available here');
+  assert.equal(liveById('dnsBurst').reason, L.CYL_NEEDS_LOCAL_SERVER);
+  assert.equal(L.cylStatusOf(blockedById('dnsBurst'), ''), 'Not available here');
+  assert.match(blockedById('dnsBurst').reason, /^hostMapping: /);
+  assert.equal(L.cylStatusOf(liveById('dnsPollutedLoopback'), ''), 'Not run');
+  assert.equal(L.cylStatusOf(blockedById('dnsPollutedLoopback'), ''), 'Not available here');
+});
+
+test('probe operators: a JSON-encoded string result is decoded (quotes and backslashes in the page text)', () => {
+  const page = '{"body":"{\\"a\\":1}"}';
+  const returned = JSON.stringify(page);
+  assert.equal(L.cylProbePasses('contains', returned, '\\"a\\":1'), true);
+  assert.equal(L.cylProbePasses('equals', JSON.stringify('line\nbreak'), 'line\nbreak'), true);
+  assert.equal(L.cylProbePasses('equals', '"not json \q"', 'not json \q'), true);
 });

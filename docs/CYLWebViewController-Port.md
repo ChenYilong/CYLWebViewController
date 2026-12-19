@@ -719,6 +719,21 @@ Research / 调研：CYLCURLNetworking `docs/webview-local-server-research.md`. D
 
 TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session); Dart and JS wrappers over the Android core (Flutter, React Native); HarmonyOS `@ohos.net.socket` server; the echo scenario with the Ajax hook off for comparison; a real phone; whether `127.0.0.1` requests bypass the HTTPDNS proxy. Mini Program: impossible, no listening sockets.
 
+## Task 36: HarmonyOS local server and Local server panel group (2026-12-18) / 任务 36：鸿蒙本地服务与面板分组
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** open the HarmonyOS parity PR (same phone-as-web-server component and Test panel group as Android and iOS), give review comments on how to reach 90, and keep fixing until it scores 90. Plan: [Local-Server-CrossPlatform.md](Local-Server-CrossPlatform.md) (H0 to H4). Design and evidence: [Local-Server.md](Local-Server.md).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| H1 pure parser, router, example routes, 15 node tests (limits, `..`, routes) | 20 | 20 |
+| H2 `CYLLocalServer` on `TCPSocketServer`, example server, panel group, compiled with `hvigorw assembleHap` | 30 | 30 |
+| H0 spike (a), (b), (d) on the emulator | 10 | 10 |
+| H0 (c) `applyProxyOverride`, and H3 CONNECT proxy / HTTPDNS | 15 | 0 (not tried, not built) |
+| Run on the emulator: A, B, C, E, F, D, H, and stop then start | 15 | 14 (no real phone) |
+| Docs, changelog, bilingual | 10 | 10 |
+| **Total** | 100 | **84** |
+
+TODO (`DONE` only at 100): spike (c) and H3 (host mapping makes card G and Compare for DNS cases live); a real phone; move `CYLLocalServer` into the `cylwebview` module if rule 6 of `docs/instructions/examples.md` is read to require it; the PR's self-review comment holds the rubric score of this PR.
 
 ## Task 34: Android Test panel v2, an intuitive example UI (2026-12-18) / 任务 34：Android 测试面板 v2（更直观的示例界面）
 
@@ -739,6 +754,25 @@ Design, why, evidence: [Example-Test-Panel.md](Example-Test-Panel.md), section P
 | **Total** | 100 | **88** |
 
 TODO (`DONE` only at 100): the same cards, detail and Compare on the other platforms; a decision on the text of DNS case B (the page opens through the system DNS fallback) and a look at the order dependence of case D; the I did not button and a Chinese device language run. 待办：其他平台的同样卡片、详情与对比；DNS 用例 B 文字的决定（页面经系统 DNS 回退而打开）与用例 D 的顺序相关性；“我没看到”按钮与中文设备语言的运行。
+
+
+## Task 37: DNS case B without the system-DNS fallback (2026-12-18) / 任务 37：不依赖系统 DNS 回退的 DNS 用例 B
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** keep fixing to 90; DNS case B behaves differently on the three platforms (Flutter and React Native copied Android's failure); change the case text and avoid "falling back to system DNS" as far as possible.
+
+Decision: B runs with the fallback off, D keeps it on and says so. Design and wording: [Example-DNS-Pollution.md](Example-DNS-Pollution.md), option: [HTTPDNS-Android.md](HTTPDNS-Android.md), field: [Example-Test-Panel.md](Example-Test-Panel.md). Branch `fix/dns-case-b-fallback` (PR into `feat/android-panel-v2`).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Core option `fallbackToSystemDns` with JVM tests (default, reaches the proxy, survives disable / enable, real proxy on loopback) | 25 | 25: 10 tests |
+| Shared JSON field and validator, B and D text | 20 | 20 |
+| Android panel applies and restores it | 15 | 15: 7 panel tests |
+| Run on the emulator: B Passed, Compare for B, D unchanged | 25 | 22: B Passed, Compare B "the switch matters"; D unchanged but Failed (`ERR_TIMED_OUT`, same before) |
+| Docs and changelog, bilingual | 15 | 15 |
+| **Total** | 100 | **97** |
+
+TODO (`DONE` only at 100): case D itself fails with `ERR_TIMED_OUT` on the emulator before and after (open item); Flutter, React Native (next branches), HarmonyOS (no host mapping, text only).
+
 ## Task 32: HarmonyOS parity, Ajax hook (2026-12-18)
 
 [HarmonyOS-Parity.md](HarmonyOS-Parity.md). [EN] Compiled (`hvigorw assembleHap`, 4 errors fixed) and run on the emulator, hook ON and OFF: 18 of 20 Ajax checks, `githubLogin` 8 of 8; 67 node tests; 7 bugs fixed; limits: `PATCH`, POST after 302 (`net.http`). Own estimate 88/100 (no physical device). [CN] 已编译（修复 4 个错误）并在模拟器上运行，hook 开/关：Ajax 检查 18/20，`githubLogin` 8/8；67 个 node 测试；修复 7 个缺陷；限制：`PATCH`、POST 遇 302（`net.http`）。自评 88/100（无真机）。

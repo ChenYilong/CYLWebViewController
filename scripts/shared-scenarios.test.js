@@ -98,8 +98,8 @@ test('the iOS, Android and HarmonyOS APIs named exist in the sources', () => {
   }
 })
 
-// [EN] `localServerScenarios`: pages of the phone's own web server (docs/Local-Server.md). Only the Android Test panel reads them so far.
-// [CN] `localServerScenarios`：手机自带 Web 服务的页面（docs/Local-Server.md）。目前只有 Android 测试面板读取。
+// [EN] `localServerScenarios`: pages of the phone's own web server (docs/Local-Server.md). The Android and the HarmonyOS Test panels read them so far.
+// [CN] `localServerScenarios`：手机自带 Web 服务的页面（docs/Local-Server.md）。目前 Android 与鸿蒙的测试面板读取。
 test('local server scenarios: ids, bilingual text, known switches, url or path', () => {
   const list = config.localServerScenarios
   assert.ok(Array.isArray(list) && list.length > 0, 'localServerScenarios is missing')
@@ -182,4 +182,21 @@ test('panel v2: a case that expects the load to fail has no probes (nothing to r
   for (const key of ['scenarios', 'localServerScenarios', 'dnsPollutionCases']) {
     for (const s of config[key]) if (s.expectLoadFail) assert.ok(!(s.probes || []).length, `${s.id}: expectLoadFail with probes`)
   }
+})
+
+// [EN] Optional `fallbackToSystemDns` (boolean) on a DNS case: the case runs with the proxy's system-DNS fallback set to it (the default is true). Only
+//      case B switches it off, so that the pollution cannot be hidden by the fallback; case D keeps the default on purpose and says so.
+// [CN] DNS 用例的可选字段 `fallbackToSystemDns`（布尔）：用例运行时把代理的“回退到系统 DNS”设为该值（默认 true）。只有用例 B 把它关闭，
+//      使污染不会被回退掩盖；用例 D 有意保持默认开启，并在文字中说明。
+test('DNS cases: fallbackToSystemDns is a boolean; only case B turns it off; case D says the fallback is on', () => {
+  const off = []
+  for (const c of config.dnsPollutionCases) {
+    if (c.fallbackToSystemDns === undefined) continue
+    assert.strictEqual(typeof c.fallbackToSystemDns, 'boolean', `${c.id}: fallbackToSystemDns`)
+    if (c.fallbackToSystemDns === false) off.push(c.id)
+  }
+  assert.deepStrictEqual(off, ['dnsPollutedLoopback'])
+  const byId = Object.fromEntries(config.dnsPollutionCases.map((c) => [c.id, c]))
+  assert.ok(/fallback is switched off/.test(byId.dnsPollutedLoopback.situation.en), 'case B situation names the switch')
+  assert.ok(/fallback is ON by design/.test(byId.dnsBadIpFallsBack.situation.en), 'case D situation says the fallback is on')
 })
