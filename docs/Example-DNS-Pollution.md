@@ -46,6 +46,48 @@ Not run: cases A to G on the real site, on any platform. They are data and text;
 Mini Program) do not read `dnsPollutionCases` yet. Mini Program: none of them can run, IP direct connection is impossible there.
 未运行：A 到 G 在真实站点上的运行；各平台面板尚未读取 `dnsPollutionCases`；小程序无法运行任何一条（无法 IP 直连）。
 
+## Cases taken from HTTPDNSLib / 取自 HTTPDNSLib 的用例
+
+**[EN]** [CNSRE/HTTPDNSLib](https://github.com/CNSRE/HTTPDNSLib) (Sina Weibo's Android HTTPDNS SDK, last push 2015-11-26) was read on 2026-12-18: the
+repository has **no automated tests and no licence file**. Its only test artefact is the APK `apk/DNSCacheTest_2015-07-14.apk`, which simulates app
+requests and logs statistics (not opened here). So nothing was copied; the cases below are the *behaviours its README states*, written as tests
+of our stack (HTTPDNS answer, then CYLLocalProxy). Problems it names: local DNS hijack, latency, connection failure rate.
+**[CN]** 2026-12-18 读了 HTTPDNSLib（新浪微博的 Android HTTPDNS SDK，最后一次推送 2015-11-26）：仓库**没有自动化测试，也没有许可证文件**；
+唯一的测试产物是 APK `apk/DNSCacheTest_2015-07-14.apk`（模拟请求并记录统计，本次未打开）。因此没有复制任何代码，下面的用例是它 README
+所述**行为**在我们方案（HTTPDNS 答案 + CYLLocalProxy）上的测试。它要解决的问题：LocalDNS 劫持、访问延迟、连接失败率。
+
+| # | Case / 用例 | What the old library did / 旧库的做法 | Test here / 这里的测试 | State / 状态 |
+|:---|:---|:---|:---|:---|
+| H | Several A records, first dead / 多条 A 记录，首条失效 | returns several, sorted, use the first | `CYLWebViewHttpDnsFailoverTest`: `setHostAddresses(api.cyl.test -> [127.0.0.2, 127.0.0.1])` loads from the second; only `127.0.0.2` does not load | automated (JVM, loopback) |
+| I | HTTPDNS server down / HTTPDNS 服务故障 | result null, request with the host name | resolver returns null, no mapping: opens through the system DNS | manual |
+| J | Answer expires (TTL) / 答案过期 | `ttl` 60 s in the sample, library refreshes | the app calls `setHostMappings` again; the next connection uses it | manual |
+| K | Network switch / 网络切换 | answers cached per carrier or Wi-Fi name | switch Wi-Fi to cellular, reload, the app asks again | manual |
+| L | Ranking, carrier answers / 排序与运营商答案 | speed, success and error counts, `device_sp`, `priority` | **not ported**: ranking belongs to the app's HTTPDNS SDK; we take an ordered list | stated, nothing to run |
+| M | Burst of requests / 并发请求 | (lizhangqu/HttpDNS) simulation task: 50 requests, 3 at a time | `burst.html?path=/status/200` against the local server of PR 51, mapping on: OK 50; off: OK 0 | page and Node run only; the phone run needs the local server PR |
+| N | Speed test ranking / 测速排序 | (lizhangqu/HttpDNS) ping and port-80 plug-ins | **not ported** | stated |
+
+**[EN]** New API for H: `CYLWebViewHttpDns.setHostAddresses(map of host to ordered IP list)`; it wraps `CYLLocalProxy.setHostAddresses`. **[CN]** 用例 H 新增接口：
+`CYLWebViewHttpDns.setHostAddresses(域名到有序 IP 列表)`，对应 `CYLLocalProxy.setHostAddresses`。
+
+### Second source: lizhangqu/HttpDNS / 第二个来源：lizhangqu/HttpDNS
+
+**[EN]** [lizhangqu/HttpDNS](https://github.com/lizhangqu/HttpDNS) (last push 2016-01-27) is HttpDNSLib moved to an Android Studio Gradle project
+with OkHttp 3.0.1 under it. Read on 2026-12-18. It also has **no licence file** and its tests are stubs (`2 + 2 == 4`, an empty `ApplicationTest`), so again
+only behaviour was taken. What it adds, and how it maps to this project:
+
+| lizhangqu/HttpDNS | Here / 本项目 |
+|:---|:---|
+| `INetworkRequests.requests(url)` and `requests(url, host)`: the project's own network library behind a small interface; the second form puts the IP in the URL and the name in the `Host` header | The same idea at our seam: `CYLJSBridgeAjaxConnectionFactory` (one `open(url)` per hop) and `CYLCronet.request(url, method, headers, body, callback)`. We keep the **name in the URL** and map it (case C), because the IP-in-URL form is case E |
+| `OkHttpClient` with `followRedirects(false)` | Same reason, same choice: `CYLJSBridgeXMLHttpRequest` follows redirects itself so every hop is opened with its own host and cookies |
+| `hostnameVerifier { true }` (HTTPS is **not** verified against the name) | **Not ported on purpose.** With CYLLocalProxy the WebView does the TLS handshake with the real name; the IP must serve a certificate for it (case E shows the failure) |
+| Gradle: library module `dnscache` + `dnscache-sample`, `compile 'com.squareup.okhttp3:okhttp:3.0.1'` (2016 syntax) | Same shape: library `cylwebview` + `app`; one line `implementation(libs.cyllocalproxy)`, repository pinned by commit in `settings.gradle.kts` (see [HTTPDNS-Android.md](HTTPDNS-Android.md)) |
+| Sample "simulation task": `url.txt`, thread pool (default 3 concurrent, 50 requests), graphs of time and success | Case M: `Example-Shared/web/dns/burst.html` runs `n` requests `c` at a time and publishes `window.cylBurstResult`; the Node run of its script gave `{"ok":50,"failed":0,"avgMs":33,"maxMs":80,"totalMs":590}` against a local server with 20 ms delay and `path=ping` (script only, not a browser, not a phone) |
+| Ping and port-80 speed test, success and error counts, server priority | **Not ported** (case N), same reason as L |
+
+**[CN]** [lizhangqu/HttpDNS](https://github.com/lizhangqu/HttpDNS)（最后推送 2016-01-27）是把 HttpDNSLib 改成 Android Studio Gradle 工程、底层换成 OkHttp 3.0.1 的版本。
+2026-12-18 已读。它同样**没有许可证**，测试只是桩（`2 + 2 == 4`、空的 `ApplicationTest`），所以只借用行为。上表给出它新增的内容与对应关系。
+重点：它的 `hostnameVerifier { true }` 不校验 HTTPS 域名，**有意不移植**；它的“模拟任务”移植为用例 M；测速排序不移植（用例 N）。
+
 ## Enhancements scenarios as on / off checks / Enhancements 场景改写成“开 / 关”检查
 
 Each row: the user-visible symptom, the switch, and what changes when you flip it. "Panel" names the scenario or probe in the Test panel.

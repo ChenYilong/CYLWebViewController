@@ -27,10 +27,10 @@
         "ios": "CYLJSBridgeEngine.injectAjaxHook(into:) / engine.config.enableAjaxHook",
         "android": "CYLJSBridgeEngine.isAjaxHookEnabled",
         "flutter": "enableAjaxHook (widget)",
-        "reactNative": "CYLWebViewHost.config (one setting for the process)"
+        "reactNative": "CYLWebViewHost.config (one setting for the process)",
+        "harmonyOS": "CYLJSBridgeConfig.enableAjaxHook / CYLJSBridgeEngine.isAjaxHookActive (compiled and run on the emulator, docs/HarmonyOS-Parity.md)"
       },
       "notReady": {
-        "harmonyOS": "hook not ported (docs/Enhancements.md, TODO 2)",
         "miniProgram": "n/a: a web-view page cannot be scripted"
       }
     },
@@ -150,10 +150,10 @@
         "ios": "CYLWebHostMapping.setHostMappings(_:completion:) / stop() (iOS 17)",
         "android": "CYLWebViewHttpDns.enable(hostMappings:) / disable()",
         "reactNative": "CYLWebViewHttpDns.enable(hostMappings) / disable() (JS API of PR #36 over the Android core)",
-        "flutter": "CYLWebViewHttpDns.enable(hostMappings) / disable() (Android core)"
+        "flutter": "CYLWebViewHttpDns.enable(hostMappings) / disable() (Android core)",
+        "harmonyOS": "CYLWebHostMapping.enable(mappings) / setHostMappings / disable() (compiled, run on the emulator: docs/HarmonyOS-Pool-HostMapping.md)"
       },
       "notReady": {
-        "harmonyOS": "TODO: not ported",
         "miniProgram": "n/a"
       }
     },
@@ -201,10 +201,10 @@
         "ios": "CYLWebViewPool / CYLWebViewPreloader",
         "android": "CYLWebViewContainer.usesWebViewPool",
         "flutter": "useWebViewPool",
-        "reactNative": "CYLWebViewHost.usesWebViewPool"
+        "reactNative": "CYLWebViewHost.usesWebViewPool",
+        "harmonyOS": "CYLWebViewPreloader.warmUp / preconnect / prefetch (compiled, not run; not an instance pool, see docs/HarmonyOS-Pool-HostMapping.md)"
       },
       "notReady": {
-        "harmonyOS": "TODO: no pool, prepareForPageLoad or prefetchPage (docs/Enhancements.md, TODO 1)",
         "miniProgram": "n/a"
       }
     },
@@ -218,10 +218,10 @@
         "ios": "CYLJSBridgeConfig.ajaxHookEventHandler"
       },
       "notReady": {
+        "harmonyOS": "the library has the hook (CYLJSBridgeAjaxModule.onRequestFinished) but the example has no event tags yet",
         "android": "TODO",
         "flutter": "TODO",
         "reactNative": "TODO",
-        "harmonyOS": "TODO",
         "miniProgram": "n/a"
       }
     },
@@ -452,6 +452,7 @@
       "switches": {
         "hostMapping": true
       },
+      "expectLoadFail": true,
       "mapping": {
         "github.com": "127.0.0.1"
       },
@@ -543,6 +544,7 @@
       "switches": {
         "hostMapping": false
       },
+      "expectLoadFail": true,
       "situation": {
         "en": "The old way of IP direct connection: replace the host with the IP.",
         "cn": "IP 直连的老办法：把域名换成 IP。"
@@ -569,6 +571,7 @@
       "switches": {
         "hostMapping": false
       },
+      "expectLoadFail": true,
       "situation": {
         "en": "`.invalid` is reserved and can never exist. Some ISPs answer such names with an advertising page; Chrome tests its DNS with random names for the same reason.",
         "cn": "`.invalid` 是保留后缀，永远不存在。部分运营商会把这类域名解析到广告页；Chrome 也用随机域名做同样的检测。"
@@ -614,6 +617,546 @@
       "sources": [
         "https://help.aliyun.com/zh/document_detail/2995862.html"
       ]
+    },
+    {
+      "id": "dnsFailoverNextIp",
+      "title": {
+        "en": "H. Several A records: the first is dead, the next one serves",
+        "cn": "H. 多条 A 记录：第一条失效，下一条提供服务"
+      },
+      "url": "http://api.cyl.test:{port}/",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "api.cyl.test": "127.0.0.1"
+      },
+      "automated": "CYLWebViewHttpDnsFailoverTest (JVM, real proxy and server on loopback)",
+      "situation": {
+        "en": "An HTTPDNS answer has several A records and the first may be down (HTTPDNSLib: \"several A records may come back, the array is sorted, use the first\").",
+        "cn": "HTTPDNS 的答案有多条 A 记录，第一条可能已失效（HTTPDNSLib：“A 记录可能返回多个，数组已排序，直接用第一个”）。"
+      },
+      "expect": {
+        "en": "`api.cyl.test` = [127.0.0.2 (nothing listens), 127.0.0.1 (the test server)]: the page loads from the second address. With only 127.0.0.2 it does not load.",
+        "cn": "`api.cyl.test` = [127.0.0.2（无监听）, 127.0.0.1（测试服务）]：页面从第二个地址加载；只有 127.0.0.2 时加载失败。"
+      },
+      "proves": {
+        "en": "One dead A record does not take a page down when another one is given.",
+        "cn": "给出另一条地址时，一条失效的 A 记录不会让页面不可用。"
+      },
+      "sources": [
+        "https://github.com/CNSRE/HTTPDNSLib"
+      ]
+    },
+    {
+      "id": "dnsServerDownUseSystem",
+      "title": {
+        "en": "I. The HTTPDNS server is down: use the host name",
+        "cn": "I. HTTPDNS 服务器不可用：回到域名解析"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "manual": true,
+      "situation": {
+        "en": "HTTPDNSLib: \"the result may be null when the HTTP server fails; then request with the host name\". In our stack the app's `resolver` returns null for the host.",
+        "cn": "HTTPDNSLib：“HTTP 服务故障时返回可能为 null，此时直接用域名请求”。在我们的方案中，对应 App 的 `resolver` 对该域名返回 null。"
+      },
+      "expect": {
+        "en": "No mapping typed and the resolver answers null: the page opens through the system DNS (on a clean network).",
+        "cn": "不填映射且 resolver 返回 null：页面经系统 DNS 打开（干净网络上）。"
+      },
+      "proves": {
+        "en": "A broken HTTPDNS service must not become an outage.",
+        "cn": "HTTPDNS 服务故障不能变成业务故障。"
+      },
+      "sources": [
+        "https://github.com/CNSRE/HTTPDNSLib"
+      ]
+    },
+    {
+      "id": "dnsAnswerExpires",
+      "title": {
+        "en": "J. The answer expires (TTL): the app must ask again",
+        "cn": "J. 答案过期（TTL）：App 必须重新查询"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "manual": true,
+      "situation": {
+        "en": "HTTPDNSLib answers carry `ttl` (60 s in its sample) and the library refreshes them. CYLLocalProxy does not query HTTPDNS: the app must call `setHostMappings` / `setHostAddresses` again.",
+        "cn": "HTTPDNSLib 的答案带 `ttl`（示例为 60 秒），由库负责刷新。CYLLocalProxy 不查询 HTTPDNS：App 必须再次调用 `setHostMappings` / `setHostAddresses`。"
+      },
+      "expect": {
+        "en": "Map `github.com` to a dead IP, load (fails), then enter the real IP in the panel field and press Go, reload: it opens. The page uses the new answer without restarting the app.",
+        "cn": "把 `github.com` 映射到失效 IP，加载（失败）；再在面板输入框填入真实 IP 并点击前往，重新加载：页面打开。无需重启 App 就用上新答案。"
+      },
+      "proves": {
+        "en": "Mapping updates take effect on the next connection (the library lists \"mapping updates\" as not yet verified on a device).",
+        "cn": "映射更新在下一次连接生效（库自己把“映射更新”列为尚未在设备上验证）。"
+      },
+      "sources": [
+        "https://github.com/CNSRE/HTTPDNSLib"
+      ]
+    },
+    {
+      "id": "dnsNetworkSwitch",
+      "title": {
+        "en": "K. Switch Wi-Fi to cellular: the old answers must not be reused blindly",
+        "cn": "K. Wi-Fi 切到蜂窝：旧答案不能直接沿用"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "manual": true,
+      "situation": {
+        "en": "HTTPDNSLib caches answers per carrier (SP) or Wi-Fi name because the best IP differs per network.",
+        "cn": "HTTPDNSLib 按运营商（SP）或 Wi-Fi 名称缓存答案，因为不同网络下最优 IP 不同。"
+      },
+      "expect": {
+        "en": "Load with a mapping on Wi-Fi, switch to cellular, reload: the page still opens, and the app asks its HTTPDNS service again for the new network.",
+        "cn": "在 Wi-Fi 下带映射加载，切换到蜂窝后重新加载：页面仍能打开，且 App 针对新网络重新向 HTTPDNS 服务查询。"
+      },
+      "proves": {
+        "en": "The app, not this library, owns the per-network cache; this case checks that the app does it.",
+        "cn": "按网络缓存是 App 的职责而不是本库的；本用例检查 App 是否做到。"
+      },
+      "sources": [
+        "https://github.com/CNSRE/HTTPDNSLib"
+      ]
+    },
+    {
+      "id": "dnsIspSpecific",
+      "title": {
+        "en": "L. Different carriers get different answers (not ported)",
+        "cn": "L. 不同运营商得到不同答案（未移植）"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "manual": true,
+      "notPorted": true,
+      "situation": {
+        "en": "HTTPDNSLib's server answer has `device_sp` (the carrier) and `priority`, and the library ranks IPs by speed, success count, error count and last success time.",
+        "cn": "HTTPDNSLib 服务器的答案有 `device_sp`（运营商）与 `priority`，库按测速、成功次数、错误次数、最近成功时间对 IP 排序。"
+      },
+      "expect": {
+        "en": "Not ported: ranking is the job of the app's HTTPDNS SDK. This stack only takes the ordered list it is given (case H). Nothing to see here.",
+        "cn": "未移植：排序是 App 的 HTTPDNS SDK 的职责；本方案只使用给定的有序列表（用例 H）。这里没有可观察的现象。"
+      },
+      "proves": {
+        "en": "Says plainly what the old library did that this one does not, so nobody expects it.",
+        "cn": "明确写出旧库做了而本库没做的事，避免误以为已具备。"
+      },
+      "sources": [
+        "https://github.com/CNSRE/HTTPDNSLib"
+      ]
+    },
+    {
+      "id": "dnsBurst",
+      "title": {
+        "en": "M. Burst: 50 requests, 3 at a time, mapping on and off",
+        "cn": "M. 并发：50 个请求，每次并发 3 个，映射开与关"
+      },
+      "url": "http://api.cyl.test:{port}/web/dns/burst.html?n=50&c=3&path=/status/200",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "api.cyl.test": "127.0.0.1"
+      },
+      "needs": "the Android local server (route /web/ to Example-Shared/web and the endpoint `/status/<n>`, used as /status/200), see docs/Local-Server.md when that PR is merged",
+      "situation": {
+        "en": "The HttpDNS sample app's \"simulation task\": a URL list, a thread pool (default 3 concurrent, 50 requests) and graphs of success and time. A page runs the same burst against the local server.",
+        "cn": "HttpDNS 示例应用的“模拟任务”：URL 列表、线程池（默认并发 3、共 50 个请求）以及成功率与耗时图表。页面对本地服务运行同样的并发请求。"
+      },
+      "expect": {
+        "en": "Mapping on: the page shows OK 50, Failed 0 and the times. Mapping off: OK 0, Failed 50 (the name does not exist anywhere else).",
+        "cn": "映射开启：页面显示成功 50、失败 0 以及耗时。映射关闭：成功 0、失败 50（该域名在别处不存在）。"
+      },
+      "proves": {
+        "en": "The proxy holds under concurrent connections, and the count on the page (`window.cylBurstResult`) is something a probe can read.",
+        "cn": "代理在并发连接下保持稳定；页面上的计数（`window.cylBurstResult`）可供探针读取。"
+      },
+      "sources": [
+        "https://github.com/lizhangqu/HttpDNS"
+      ]
+    },
+    {
+      "id": "dnsSpeedRanking",
+      "title": {
+        "en": "N. Speed test and history ranking (not ported)",
+        "cn": "N. 测速与历史排序（未移植）"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "manual": true,
+      "notPorted": true,
+      "situation": {
+        "en": "The HttpDNS fork ranks IPs with plug-ins: ping and port-80 speed test, success count, error count, last success time, server priority.",
+        "cn": "HttpDNS 分支用插件为 IP 排序：ping 与 80 端口测速、成功次数、错误次数、最近成功时间、服务器优先级。"
+      },
+      "expect": {
+        "en": "Not ported (same reason as case L): we take an ordered list; ordering is the app SDK's job. Nothing to run.",
+        "cn": "未移植（原因同用例 L）：我们只使用有序列表，排序是 App SDK 的职责。没有可运行的内容。"
+      },
+      "proves": {
+        "en": "Says what the old library did that this one does not.",
+        "cn": "写明旧库做了而本库没做的事。"
+      },
+      "sources": [
+        "https://github.com/lizhangqu/HttpDNS",
+        "https://github.com/CNSRE/HTTPDNSLib"
+      ]
+    }
+  ],
+  "localServerScenarios": [
+    {
+      "id": "localIndex",
+      "title": {
+        "en": "A. The server's own page list",
+        "cn": "A. 服务自己的页面列表"
+      },
+      "path": "/web/local/index.html",
+      "switches": {},
+      "situation": {
+        "en": "The app starts its own web server on 127.0.0.1 (port chosen by the system) and loads a page from it. No internet.",
+        "cn": "App 在 127.0.0.1 上启动自己的 Web 服务（端口由系统分配）并加载其中的页面。不需要联网。"
+      },
+      "expect": {
+        "en": "The page lists the scenarios and shows its own origin http://127.0.0.1:<port>.",
+        "cn": "页面列出各个场景，并显示自己的来源 http://127.0.0.1:<port>。"
+      },
+      "proves": {
+        "en": "The server runs inside the app, serves the shared example pages from assets, and cleartext to 127.0.0.1 is allowed.",
+        "cn": "服务运行在 App 内，从 assets 提供共用的示例页面，且允许对 127.0.0.1 的明文访问。"
+      },
+      "probes": [
+        {
+          "id": "title",
+          "where": "page",
+          "js": "document.title",
+          "expect": {
+            "op": "contains",
+            "value": "Local server"
+          }
+        },
+        {
+          "id": "origin",
+          "where": "page",
+          "js": "document.getElementById('origin').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "http://127.0.0.1:"
+          }
+        },
+        {
+          "id": "links",
+          "where": "page",
+          "js": "document.querySelectorAll('#list a').length",
+          "expect": {
+            "op": "greaterThan",
+            "value": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "localEcho",
+      "title": {
+        "en": "B. Echo: form, fetch and XHR bodies",
+        "cn": "B. 回显：表单、fetch、XHR 请求体"
+      },
+      "path": "/web/local/echo.html?auto=1",
+      "switches": {
+        "ajaxHook": true
+      },
+      "situation": {
+        "en": "The page sends a body three ways to /echo of the local server; the server answers with what it received. The Ajax hook is on.",
+        "cn": "页面以三种方式向本地服务的 /echo 发送请求体，服务返回收到的内容。Ajax 钩子已开启。"
+      },
+      "expect": {
+        "en": "Each box shows method POST, the right content type and the exact body.",
+        "cn": "每个框显示 POST 方法、正确的 Content-Type 和完整的请求体。"
+      },
+      "proves": {
+        "en": "A hook that rewrites requests keeps the body of form, fetch and XHR requests. Turn the Ajax hook off and run again to compare.",
+        "cn": "改写请求的钩子不会丢失表单、fetch、XHR 的请求体。关闭 Ajax 钩子再运行一次即可对比。"
+      },
+      "probes": [
+        {
+          "id": "form",
+          "where": "page",
+          "js": "document.getElementById('result-form').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "name=cyl&text=a+b%26c"
+          }
+        },
+        {
+          "id": "formType",
+          "where": "page",
+          "js": "document.getElementById('result-form').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "application/x-www-form-urlencoded"
+          }
+        },
+        {
+          "id": "fetchBody",
+          "where": "page",
+          "js": "document.getElementById('result-fetch').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "\\\"a\\\":1"
+          }
+        },
+        {
+          "id": "fetchType",
+          "where": "page",
+          "js": "document.getElementById('result-fetch').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "application/json"
+          }
+        },
+        {
+          "id": "xhrBody",
+          "where": "page",
+          "js": "document.getElementById('result-xhr').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "hello xhr"
+          }
+        },
+        {
+          "id": "xhrType",
+          "where": "page",
+          "js": "document.getElementById('result-xhr').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "text/plain"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localSsoChain",
+      "title": {
+        "en": "C. Single sign-on chain over two origins",
+        "cn": "C. 跨两个来源的单点登录重定向链"
+      },
+      "path": "/sso/start",
+      "switches": {
+        "ajaxHook": true
+      },
+      "situation": {
+        "en": "127.0.0.1 sets a cookie and redirects to localhost, which sets another and redirects back to 127.0.0.1. The same server, two origins; no external login system.",
+        "cn": "127.0.0.1 设置 Cookie 并重定向到 localhost，localhost 再设置一个并重定向回 127.0.0.1。同一个服务、两个来源，不需要外部登录系统。"
+      },
+      "expect": {
+        "en": "The last page shows the Cookie header of each hop: localhost saw no sid, the final hop saw sid and not hop.",
+        "cn": "最后一页显示每一跳收到的 Cookie 头：localhost 看不到 sid，最后一跳看到 sid 而看不到 hop。"
+      },
+      "proves": {
+        "en": "Cookies stay per origin over a redirect chain, the failing scenario of the single sign-on notes, reproduced offline.",
+        "cn": "Cookie 在重定向链中按来源隔离，即单点登录笔记中的失败场景，离线复现。"
+      },
+      "probes": [
+        {
+          "id": "arrived",
+          "where": "page",
+          "js": "location.pathname",
+          "expect": {
+            "op": "equals",
+            "value": "/web/local/sso.html"
+          }
+        },
+        {
+          "id": "hostBack",
+          "where": "page",
+          "js": "location.hostname",
+          "expect": {
+            "op": "equals",
+            "value": "127.0.0.1"
+          }
+        },
+        {
+          "id": "allChecks",
+          "where": "page",
+          "js": "window.cylSsoOk",
+          "expect": {
+            "op": "equals",
+            "value": true
+          },
+          "why": "the page's own three checks: hop saw no sid, final saw sid, final saw no hop"
+        },
+        {
+          "id": "finalSawSid",
+          "where": "page",
+          "js": "document.getElementById('final').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "sid="
+          }
+        }
+      ]
+    },
+    {
+      "id": "localStatus",
+      "title": {
+        "en": "D. HTTP error status (503)",
+        "cn": "D. HTTP 错误状态码（503）"
+      },
+      "path": "/status/503",
+      "switches": {},
+      "situation": {
+        "en": "The page /status/<n> answers with the status you ask for (here 503).",
+        "cn": "/status/<n> 页面返回你指定的状态码（这里是 503）。"
+      },
+      "expect": {
+        "en": "The library reports the 503 as a failed load (its error page); a failed load counts as a pass here.",
+        "cn": "库把 503 报告为加载失败（显示其错误页）；这里加载失败即为通过。"
+      },
+      "proves": {
+        "en": "The error handling of the container can be tested without a broken real server; try /status/<n> with other numbers in the address field.",
+        "cn": "不需要真的坏掉的服务器，就能测试容器的错误处理；可在地址栏试其他数字。"
+      },
+      "probes": [],
+      "expectLoadFail": true
+    },
+    {
+      "id": "localSlow",
+      "title": {
+        "en": "E. Slow response (1.5 s)",
+        "cn": "E. 慢响应（1.5 秒）"
+      },
+      "path": "/slow?ms=1500",
+      "switches": {},
+      "situation": {
+        "en": "The server holds the answer for 1.5 s: the loading state shows for that long.",
+        "cn": "服务把响应延迟 1.5 秒：加载状态会持续这么久。"
+      },
+      "expect": {
+        "en": "After the delay the page says slow done.",
+        "cn": "延迟之后页面显示 slow done。"
+      },
+      "proves": {
+        "en": "Loading indicators and timeouts can be tested on demand.",
+        "cn": "可以按需测试加载指示和超时。"
+      },
+      "probes": [
+        {
+          "id": "body",
+          "where": "page",
+          "js": "document.body.innerText",
+          "expect": {
+            "op": "contains",
+            "value": "slow done after 1500 ms"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localCookie",
+      "title": {
+        "en": "F. Cookie set by the server",
+        "cn": "F. 服务端设置 Cookie"
+      },
+      "path": "/cookie",
+      "switches": {},
+      "situation": {
+        "en": "The server sets cookie cylLocal and echoes the Cookie header it received.",
+        "cn": "服务端设置 cylLocal 并回显收到的 Cookie 头。"
+      },
+      "expect": {
+        "en": "document.cookie contains cylLocal=1.",
+        "cn": "document.cookie 包含 cylLocal=1。"
+      },
+      "proves": {
+        "en": "The WebView accepts a cookie of a local origin.",
+        "cn": "WebView 接受本地来源的 Cookie。"
+      },
+      "probes": [
+        {
+          "id": "cookie",
+          "where": "page",
+          "js": "document.cookie",
+          "expect": {
+            "op": "contains",
+            "value": "cylLocal=1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localDnsMapped",
+      "title": {
+        "en": "G. Offline HTTPDNS: api.cyl.test maps to 127.0.0.1",
+        "cn": "G. 离线 HTTPDNS：api.cyl.test 映射到 127.0.0.1"
+      },
+      "url": "http://api.cyl.test:{port}/dns",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "api.cyl.test": "127.0.0.1"
+      },
+      "situation": {
+        "en": "No DNS knows api.cyl.test. The host mapping sends it to 127.0.0.1, where the local server answers.",
+        "cn": "任何 DNS 都不认识 api.cyl.test。主机映射把它指向 127.0.0.1，由本地服务应答。"
+      },
+      "expect": {
+        "en": "The page opens and says host api.cyl.test:<port>: the URL kept its host name.",
+        "cn": "页面打开并显示 host api.cyl.test:<port>：URL 保持了域名。"
+      },
+      "proves": {
+        "en": "The proxy uses the mapping and the page still sees the host name, offline.",
+        "cn": "代理使用了映射，页面仍看到域名，且无需联网。"
+      },
+      "probes": [
+        {
+          "id": "host",
+          "where": "page",
+          "js": "document.body.innerText",
+          "expect": {
+            "op": "contains",
+            "value": "host api.cyl.test:"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localDnsUnmapped",
+      "title": {
+        "en": "H. Same URL without the mapping fails",
+        "cn": "H. 同一 URL 不开映射则失败"
+      },
+      "url": "http://api.cyl.test:{port}/dns",
+      "switches": {
+        "hostMapping": false
+      },
+      "expectLoadFail": true,
+      "situation": {
+        "en": "The same address with the host mapping off.",
+        "cn": "同一地址，关闭主机映射。"
+      },
+      "expect": {
+        "en": "The page does NOT open (name not resolved). A failed load counts as a pass here.",
+        "cn": "页面打不开（域名无法解析）。这里加载失败即为通过。"
+      },
+      "proves": {
+        "en": "Case G works because of the mapping, not by chance.",
+        "cn": "G 成功是因为映射，而不是巧合。"
+      },
+      "probes": []
     }
   ]
 }
