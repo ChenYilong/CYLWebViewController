@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** HarmonyOS Test panel: a card with a host mapping field (DNS cases B, C, D) now runs with the mapping of its field while `hostMapping` is on; before, the proxy kept the start parameter's empty mapping and case B loaded the real page (found on the emulator; after the fix case B passes with `ERR_TUNNEL_CONNECTION_FAILED`).
+- **[CN]** 鸿蒙测试面板：带主机映射输入框的卡片（DNS 用例 B、C、D）在 `hostMapping` 开启时使用其输入框中的映射；之前代理沿用启动参数的空映射，用例 B 会加载到真实页面（在模拟器上发现；修复后用例 B 以 `ERR_TUNNEL_CONNECTION_FAILED` 通过）。
 - **[EN]** HarmonyOS Test panel: `eventLog` is disabled again with a `notReady` reason (the data file named an API, but the example has no event tags, so the enabled tag did nothing); Compare ON vs OFF stays disabled (the compare run is not written for HarmonyOS yet) and the live switches are documented as they are now, with the emulator run (hostMapping: GitHub login 9 of 9 with a GitHub IP, `ERR_TUNNEL_CONNECTION_FAILED` with a wrong one) (`ajaxHook`, `hostMapping`, `webViewPool`).
 - **[CN]** 鸿蒙测试面板：`eventLog` 重新禁用并给出 `notReady` 原因（数据文件曾指明 API，但示例没有事件标签，启用的标签没有作用）；Compare ON vs OFF 仍为禁用（鸿蒙的对比运行尚未编写），可用开关的文档已与现状一致，并附模拟器运行结果（hostMapping：GitHub IP 时 GitHub 登录页 9/9，错误 IP 时 `ERR_TUNNEL_CONNECTION_FAILED`）（`ajaxHook`、`hostMapping`、`webViewPool`）。
 - **[EN]** HarmonyOS Test panel v2: a 30 s timeout is its own result "Timed out" (`cylRunRows(..., timedOut)`), never a pass for `expectLoadFail`; the empty switch list says "None: every switch is off for this scenario." Node test added (13 of 13 in `CYLExampleScenarioLogic.test.mjs`); the ArkTS page was not built (no hvigor run).

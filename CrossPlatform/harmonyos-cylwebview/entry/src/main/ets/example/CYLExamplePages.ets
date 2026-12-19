@@ -240,6 +240,13 @@ export struct CYLExampleBrowserPage {
         resolve();
         return;
       }
+      // [EN] A card with a mapping field (DNS cases B, C, D, ...) runs with the mapping of its field while `hostMapping` is on; without this
+      //      the proxy keeps the start parameter's mapping (empty), and case B (github.com=127.0.0.1) would load the real page.
+      // [CN] 带映射输入框的卡片（DNS 用例 B、C、D 等）在 `hostMapping` 开启时使用其输入框中的映射；否则代理沿用启动参数的映射（为空），
+      //      用例 B（github.com=127.0.0.1）就会加载到真实页面。
+      if (CYLWebHostMapping.isEnabled && cylHasField(c)) {
+        CYLWebHostMapping.setHostMappings(fieldText);
+      }
       this.runId++;
       const id = this.runId;
       this.rows = [];
