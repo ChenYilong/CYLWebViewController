@@ -155,8 +155,12 @@ class CYLLocalServerTest {
             CYLLocalResponse("done")
         }
         s.start()
-        val answers = (1..6).map { Thread { assertEquals("done", call(s.origin() + "/slow").second) }.apply { start() } }
+        // [EN] Results are checked on the test thread: an assertion inside a raw thread would be lost. [CN] 在测试线程中检查结果：原始线程中的断言失败会被吞掉。
+        val bodies = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val answers = (1..6).map { Thread { bodies += runCatching { call(s.origin() + "/slow").second }.getOrElse { "error: $it" } }.apply { start() } }
         answers.forEach { it.join(10_000) }
+        assertTrue("threads still running", answers.none { it.isAlive })
+        assertEquals(List(6) { "done" }, bodies.toList())
         assertEquals(0, running.get())
         assertEquals(6, s.requests.size)
         assertTrue("peak ${peak.get()}", peak.get() in 1..2)
@@ -167,10 +171,21 @@ class CYLLocalServerTest {
         val s = server()
         s.route("/") { CYLLocalResponse("body") }
         s.start()
-        val head = URL(s.origin() + "/").openConnection() as HttpURLConnection
-        head.requestMethod = "HEAD"
-        assertEquals(200, head.responseCode)
-        assertEquals(0, head.inputStream.use { it.readBytes().size })
+        // [EN] A raw socket: HttpURLConnection never reads a body after HEAD, so it could not see one. [CN] 用原始套接字：HttpURLConnection 在 HEAD 后从不读取响应体，看不到多余的内容。
+        val answer = raw(s.port, "HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
+        assertTrue(answer, answer.startsWith("HTTP/1.1 200"))
+        assertTrue(answer, answer.lowercase().contains("content-length: 4"))
+        assertEquals(answer, "", answer.substringAfter("\r\n\r\n"))
+    }
+
+    @Test
+    fun tokenIsCheckedBeforeTheBodyIsRead() {
+        // [EN] 1 MB announced, 3 bytes sent: a 403 that arrives anyway proves the body was not waited for. [CN] 声明 1 MB、只发送 3 字节：仍立即收到 403，说明没有等待请求体。
+        val s = server(token = "secret")
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        val answer = raw(s.port, "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1000000\r\n\r\nabc".toByteArray())
+        assertTrue(answer, answer.startsWith("HTTP/1.1 403"))
     }
 
     private fun raw(port: Int, request: ByteArray, afterSend: (java.io.OutputStream) -> Unit = {}): String =
@@ -216,7 +231,6 @@ class CYLLocalServerTest {
         s.route("/") { CYLLocalResponse("ok") }
         s.start()
         val answer = raw(s.port, "GARBAGE\r\n\r\n".toByteArray())
-        println("MALFORMED-ANSWER: " + answer.replace("\r\n", "|"))
         assertTrue(answer, answer.startsWith("HTTP/1.0 400 Bad Request") && answer.contains("Failed to parse version: GARBAGE"))
         // [EN] The server still answers afterwards. [CN] 之后服务仍可应答。
         assertEquals("ok", call(s.origin() + "/").second)

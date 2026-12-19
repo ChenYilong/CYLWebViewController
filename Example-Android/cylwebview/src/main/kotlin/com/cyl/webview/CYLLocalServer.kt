@@ -2,7 +2,9 @@ package com.cyl.webview
 
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
@@ -16,6 +18,7 @@ import io.ktor.server.request.httpMethod
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.request.uri
 import io.ktor.server.response.header
+import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.utils.io.readAvailable
 import java.io.InputStream
@@ -195,31 +198,56 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
 
     private suspend fun serve(call: ApplicationCall) {
         val uri = call.request.uri
-        val length = call.request.contentLength() ?: 0L
-        if (length > MAX_BODY) return call.respondBytes("body too large".toByteArray(), ContentType.Text.Plain, HttpStatusCode.PayloadTooLarge)
         val headers = HashMap<String, String>()
         call.request.headers.entries().forEach { headers[it.key.lowercase()] = it.value.joinToString(", ") }
-        // [EN] A chunked body has no Content-Length, so it is counted while it is read. [CN] 分块请求体没有 Content-Length，所以边读边计数。
-        val body = readBody(call) ?: return call.respondBytes("body too large".toByteArray(), ContentType.Text.Plain, HttpStatusCode.PayloadTooLarge)
-        val request = CYLLocalRequest(call.request.httpMethod.value, uri.substringBefore("?"), uri.substringAfter("?", ""), headers, body)
-        requests.add(request)
-        while (requests.size > MAX_LOGGED) runCatching { requests.removeAt(0) }
-        val response = when {
-            token != null && request.param("token") != token && request.headers["x-cyl-token"] != token ->
-                CYLLocalResponse("forbidden: token missing or wrong", 403, "text/plain; charset=utf-8")
-            else -> {
+        val method = call.request.httpMethod.value
+        val path = uri.substringBefore("?")
+        val query = uri.substringAfter("?", "")
+        // [EN] The token is checked before the body is read, so a caller without it cannot make the server buffer up to 8 MiB.
+        // [CN] 先检查令牌再读取请求体，没有令牌的调用方无法让服务缓存最多 8 MiB 的数据。
+        val withoutBody = CYLLocalRequest(method, path, query, headers, ByteArray(0))
+        val response = if (token != null && withoutBody.param("token") != token && headers["x-cyl-token"] != token) {
+            log(withoutBody)
+            CYLLocalResponse("forbidden: token missing or wrong", 403, "text/plain; charset=utf-8")
+        } else {
+            // [EN] A chunked body has no Content-Length, so it is counted while it is read. [CN] 分块请求体没有 Content-Length，所以边读边计数。
+            val body = if ((call.request.contentLength() ?: 0L) > MAX_BODY) null else readBody(call)
+            if (body == null) CYLLocalResponse("body too large", 413, "text/plain; charset=utf-8")
+            else {
+                val request = CYLLocalRequest(method, path, query, headers, body)
+                log(request)
                 val route = routes.filter { request.path.startsWith(it.prefix) }.maxByOrNull { it.prefix.length }
                 if (route == null) CYLLocalResponse("no route for ${request.path}", 404, "text/plain; charset=utf-8")
                 else runCatching { route.handler(request) }.getOrElse { CYLLocalResponse("handler failed: $it", 500, "text/plain; charset=utf-8") }
             }
         }
+        // [EN] Every answer, 403 and 413 included, closes the connection. [CN] 每个应答（包括 403 与 413）都关闭连接。
         call.response.header(HttpHeaders.Connection, "close")
         if (response.headers.none { it.first.equals("Cache-Control", ignoreCase = true) }) call.response.header(HttpHeaders.CacheControl, "no-store")
         // [EN] Ktor owns Content-Length (always the body size, a plain header would be refused). A Content-Type in `headers` overrides `contentType`.
         // [CN] Content-Length 由 Ktor 管理（总是响应体大小，作为普通头会被拒绝）。`headers` 中的 Content-Type 会覆盖 `contentType`。
         response.headers.filterNot { it.first.equals("Content-Type", true) || it.first.equals("Content-Length", true) }.forEach { call.response.header(it.first, it.second) }
         val type = response.headers.lastOrNull { it.first.equals("Content-Type", true) }?.second ?: response.contentType
-        call.respondBytes(response.body, runCatching { ContentType.parse(type) }.getOrDefault(ContentType.Application.OctetStream), HttpStatusCode(response.status, reason(response.status)))
+        val mime = runCatching { ContentType.parse(type) }.getOrDefault(ContentType.Application.OctetStream)
+        val httpStatus = HttpStatusCode(response.status, reason(response.status))
+        if (call.request.httpMethod == HttpMethod.Head) {
+            // [EN] HEAD: the headers of the answer and its length, no body (Ktor sends the body unless told otherwise; AutoHeadResponse is not installed).
+            // [CN] HEAD：发送应答的头与长度，不发送响应体（不这样做 Ktor 会发送响应体；未安装 AutoHeadResponse）。
+            val size = response.body.size.toLong()
+            val headOnly: OutgoingContent = object : OutgoingContent.NoContent() {
+                override val status: HttpStatusCode = httpStatus
+                override val contentType: ContentType = mime
+                override val contentLength: Long = size
+            }
+            call.respond(headOnly)
+        } else {
+            call.respondBytes(response.body, mime, httpStatus)
+        }
+    }
+
+    private fun log(request: CYLLocalRequest) {
+        requests.add(request)
+        while (requests.size > MAX_LOGGED) runCatching { requests.removeAt(0) }
     }
 
     companion object {
@@ -251,7 +279,7 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
 
         private fun reason(status: Int) = when (status) {
             200 -> "OK"; 204 -> "No Content"; 301 -> "Moved Permanently"; 302 -> "Found"; 304 -> "Not Modified"
-            400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"; 404 -> "Not Found"; 418 -> "I'm a teapot"
+            400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"; 404 -> "Not Found"; 413 -> "Payload Too Large"; 418 -> "I'm a teapot"
             500 -> "Internal Server Error"; 503 -> "Service Unavailable"
             else -> "Status"
         }
