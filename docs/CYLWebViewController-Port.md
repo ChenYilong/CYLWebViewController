@@ -699,3 +699,43 @@ Not renamed, on purpose / 有意保留:
 ## Task 31: Example Test panel (2026-12-17)
 
 Prompt and rubric: [Example-Test-Panel.md](Example-Test-Panel.md). Score 72/100: shared data and CI test done, GitHub page probes verified in headless Chromium; platform UI, native probe, device runs, POST scenario and remote bridge script delivery are TODO.
+
+## Task 33: local server on the phone (2026-12-18) / 任务 33：手机端本地服务
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** make sure the phone-side work server is integrated in the CYLWebViewController core; start a micro server on the phone if needed to build more intuitive test scenarios; the owner researched it before (iOS GCDWebServer is outdated, Android the same); find the research doc, integrate in the core, support test cases at the example level, write example HTML where needed. 确保手机端的小型 Web 服务集成在核心中；需要时在手机上启动微服务以构建更直观的测试场景；负责人此前调研过（iOS GCDWebServer 已过时，Android 同样）；找到调研文档，集成到核心，在示例层支持测试用例，需要时编写示例 HTML。
+
+Research / 调研：CYLCURLNetworking `docs/webview-local-server-research.md`. Design and state: [Local-Server.md](Local-Server.md).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Core `CYLLocalServer` (Android) with JVM tests on real loopback sockets | 25 | 25: 8 tests, 0 failures |
+| Example server, endpoints and bilingual pages (`Example-Shared/web/local`) | 15 | 15 |
+| Shared data `localServerScenarios`, validator tests, Android panel group | 15 | 15: node test 8/8, panel group |
+| Network Security Config for `127.0.0.1`, `localhost`, `api.cyl.test` | 5 | 5 |
+| Docs and changelog, bilingual | 10 | 10 |
+| Run on the emulator, every scenario | 10 | 10: 8 of 8 as expected (D and H pass by a failed load) |
+| Other platforms: iOS listener, Flutter / React Native wrapper, HarmonyOS `TCPSocketServer` | 20 | 0 |
+| **Total** | 100 | **80** |
+
+TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session); Dart and JS wrappers over the Android core (Flutter, React Native); HarmonyOS `@ohos.net.socket` server; the echo scenario with the Ajax hook off for comparison; a real phone; whether `127.0.0.1` requests bypass the HTTPDNS proxy. Mini Program: impossible, no listening sockets.
+
+
+## Task 34: Android Test panel v2, an intuitive example UI (2026-12-18) / 任务 34：Android 测试面板 v2（更直观的示例界面）
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** keep designing and implementing a more intuitive example-level demo UI; integrators must understand the examples at a glance; every switch between solutions is a visible button; test cases are intuitive, not a wall of text. 继续设计并实现更直观的示例级演示界面：使用者一眼看懂；方案之间的切换都是可见按钮；测试用例直观，不是大段文字。
+
+Design, why, evidence: [Example-Test-Panel.md](Example-Test-Panel.md), section Panel v2. Branch `feat/android-panel-v2` (PR into `feat/android-local-server`).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Cards: title by device language, one sentence, state as a CVCM tag, for all three lists | 15 | 15 |
+| Detail view: what happens / should see / proves, switches as CVCM tags, CYLSearch mapping | 15 | 15 |
+| Compare ON vs OFF: two columns, tick / cross, one-line verdict, expect-load-fail wording | 20 | 20: run on local DNS G, echo, GitHub login |
+| Manual checklist with I saw it / I did not; not ported cards | 10 | 8: I did not and the not ported detail were not pressed or looked at |
+| Summary strip and Run all automated, 30 s per scenario | 10 | 10: 16 scenarios in 32 s |
+| Pure logic with JVM tests, JSON validation in CI | 10 | 10: 7 + 4 tests, node 11 of 11 |
+| Docs and changelog, bilingual | 10 | 10 |
+| Other platforms (iOS, Flutter, React Native, HarmonyOS, Mini Program) | 10 | 0 |
+| **Total** | 100 | **88** |
+
+TODO (`DONE` only at 100): the same cards, detail and Compare on the other platforms; a decision on the text of DNS case B (the page opens through the system DNS fallback) and a look at the order dependence of case D; the I did not button and a Chinese device language run. 待办：其他平台的同样卡片、详情与对比；DNS 用例 B 文字的决定（页面经系统 DNS 回退而打开）与用例 D 的顺序相关性；“我没看到”按钮与中文设备语言的运行。
