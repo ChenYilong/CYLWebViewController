@@ -24,15 +24,18 @@ import {
   CYLWebView,
   type CYLJSBridgeData,
   type CYLWebViewHandle,
+  type CYLWebViewLoadState,
 } from 'cyl-web-view-controller-react-native';
 import { version } from '../package.json';
 import { cylCheckListConfiguration } from './checkList';
+import { CYLExampleTagButton } from './CYLExampleTestPanel';
 import {
   CYL_EXAMPLE_PAGE,
   cylExampleAssetAddress,
   cylExampleCatalog,
   cylExamplePopularAddresses,
   cylExampleTagList,
+  cylExampleTestData,
   type CYLExampleCatalogItem,
 } from './CYLExampleShared';
 
@@ -109,17 +112,23 @@ export function CYLExampleBrowserPage({
   page,
   onAddressBarPress,
   onAddressChange,
+  onLoadState,
+  onTestPress,
 }: {
   webView: RefObject<CYLWebViewHandle | null>;
   page?: string;
   onAddressBarPress: () => void;
   onAddressChange: (address: string | null) => void;
+  onLoadState: (state: CYLWebViewLoadState) => void;
+  onTestPress: () => void;
 }) {
   const [contentHeight, setContentHeight] = useState<unknown>(null);
   const [contentHeightListHeight, setContentHeightListHeight] = useState(1);
   const moduleRegister = useCYLDemoModule(webView, { onContentHeight: setContentHeight });
   return (
     <View style={styles.fill}>
+      {/* [EN] The Test button at the top right (`topRightButton` of the shared scenarios file). [CN] 右上角的测试按钮（共用场景文件的 `topRightButton`）。 */}
+      <CYLExampleTagButton title={cylExampleTestData.topRightButton.title} onPress={onTestPress} />
       <CYLWebView
         ref={webView}
         style={styles.fill}
@@ -134,6 +143,7 @@ export function CYLExampleBrowserPage({
           onAddressChange(address);
         }}
         onLoadStateChange={(state) => {
+          onLoadState(state);
           if (state.state !== 'progress') {
             console.log('CYLWebViewDemo load ' + state.state + ' ' + state.url + ' ' + (state.description ?? ''));
           }

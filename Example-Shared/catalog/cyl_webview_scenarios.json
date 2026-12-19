@@ -148,11 +148,11 @@
       "input": "host=ip",
       "api": {
         "ios": "CYLWebHostMapping.setHostMappings(_:completion:) / stop() (iOS 17)",
-        "android": "CYLWebViewHttpDns.enable(hostMappings:) / disable()"
+        "android": "CYLWebViewHttpDns.enable(hostMappings:) / disable()",
+        "reactNative": "CYLWebViewHttpDns.enable(hostMappings) / disable() (JS API of PR #36 over the Android core)",
+        "flutter": "CYLWebViewHttpDns.enable(hostMappings) / disable() (Android core)"
       },
       "notReady": {
-        "flutter": "TODO: Android core only, no switch in the example",
-        "reactNative": "TODO",
         "harmonyOS": "TODO: not ported",
         "miniProgram": "n/a"
       }
@@ -412,6 +412,550 @@
       ],
       "probes": [],
       "verified": "run by Example-Shared/web/checks.html; cases listed in cyl_webview_checks.json"
+    }
+  ],
+  "dnsPollutionCases": [
+    {
+      "id": "dnsBaseline",
+      "title": {
+        "en": "A. Baseline: the page opens with the system DNS",
+        "cn": "A. 基线：用系统 DNS 能打开页面"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": false
+      },
+      "situation": {
+        "en": "Nothing is changed. This is what a user sees on a clean network.",
+        "cn": "什么都不改。这是干净网络下用户看到的样子。"
+      },
+      "expect": {
+        "en": "The GitHub sign-in page opens. On a polluted network this same step fails or shows another site: that is the real pollution.",
+        "cn": "GitHub 登录页打开。在被污染的网络上，同一步会打不开或打开别的网站：那就是真实的 DNS 污染。"
+      },
+      "proves": {
+        "en": "The page itself works; any later failure comes from the name lookup, not from the page.",
+        "cn": "页面本身没问题；之后的失败来自域名解析，而不是页面。"
+      },
+      "sources": [
+        "https://v2ex.com/t/855574",
+        "https://alsritter.github.io/docs/开发工具/Git/Github 网络排查"
+      ]
+    },
+    {
+      "id": "dnsPollutedLoopback",
+      "title": {
+        "en": "B. Simulated pollution: github.com answers 127.0.0.1",
+        "cn": "B. 模拟污染：github.com 被解析成 127.0.0.1"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "github.com": "127.0.0.1"
+      },
+      "situation": {
+        "en": "Real reports: some ISP resolvers answer github.com with 127.0.0.1 or ::1 (nslookup shows it; ssh -v connects to ::1). The mapping reproduces that on any network.",
+        "cn": "真实案例：部分运营商 DNS 把 github.com 解析成 127.0.0.1 或 ::1（nslookup 可见，ssh -v 连到 ::1）。该映射在任何网络上复现这一现象。"
+      },
+      "expect": {
+        "en": "The page does NOT open (connection refused or an error page). If it opens, the mapping is not used.",
+        "cn": "页面打不开（连接被拒绝或错误页）。如果能打开，说明映射没有生效。"
+      },
+      "proves": {
+        "en": "The proxy really takes the address from the mapping, so case C is not a coincidence.",
+        "cn": "代理确实使用映射中的地址，因此 C 的成功不是巧合。"
+      },
+      "sources": [
+        "https://v2ex.com/t/855574",
+        "https://alsritter.github.io/docs/开发工具/Git/Github 网络排查",
+        "https://www.github.com/kkkgo/PaoPaoDNS/discussions/120"
+      ]
+    },
+    {
+      "id": "dnsCorrectIp",
+      "title": {
+        "en": "C. The fix: map github.com to its real IP",
+        "cn": "C. 修复：把 github.com 映射到真实 IP"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "github.com": "<real IP>"
+      },
+      "mappingHint": {
+        "en": "Get a real IP from a clean resolver, for example `nslookup github.com 8.8.8.8` or your HTTPDNS service, and type `github.com=<IP>` in the host mapping field.",
+        "cn": "从干净的解析器获得真实 IP，例如 `nslookup github.com 8.8.8.8` 或你的 HTTPDNS 服务，在映射输入框填 `github.com=<IP>`。"
+      },
+      "situation": {
+        "en": "HTTPDNS gives the real address; the app passes it in. The URL keeps the host name.",
+        "cn": "HTTPDNS 给出真实地址，App 传入；URL 仍保持域名。"
+      },
+      "expect": {
+        "en": "The sign-in page opens, the address bar still shows github.com, the padlock is valid (SNI and certificate check stay on the host name).",
+        "cn": "登录页打开，地址栏仍是 github.com，证书有效（SNI 与证书校验仍以域名进行）。"
+      },
+      "proves": {
+        "en": "Bypassing a polluted local DNS works without breaking TLS.",
+        "cn": "绕过被污染的本地 DNS 且不破坏 TLS。"
+      },
+      "sources": [
+        "https://help.aliyun.com/zh/document_detail/2995862.html"
+      ]
+    },
+    {
+      "id": "dnsBadIpFallsBack",
+      "title": {
+        "en": "D. A dead answer: 203.0.113.10 does not serve github.com",
+        "cn": "D. 失效的答案：203.0.113.10 不提供 github.com"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "github.com": "203.0.113.10"
+      },
+      "situation": {
+        "en": "203.0.113.0/24 is the documentation range (TEST-NET-3): nothing answers there, like a stale HTTPDNS answer.",
+        "cn": "203.0.113.0/24 是文档保留网段（TEST-NET-3），没有任何服务应答，相当于过期的 HTTPDNS 答案。"
+      },
+      "expect": {
+        "en": "After a connect timeout the page opens through the system DNS (CYLLocalProxy falls back to it when every mapped IP fails). On a polluted network it fails instead.",
+        "cn": "连接超时后经系统 DNS 打开页面（映射的 IP 全部失败时 CYLLocalProxy 回退到系统 DNS）。在被污染的网络上则会失败。"
+      },
+      "proves": {
+        "en": "One bad HTTPDNS answer does not take the page down on a clean network.",
+        "cn": "一个错误的 HTTPDNS 答案不会让页面在干净网络上打不开。"
+      },
+      "sources": []
+    },
+    {
+      "id": "dnsIpInUrl",
+      "title": {
+        "en": "E. Why not put the IP in the URL",
+        "cn": "E. 为什么不把 IP 写进 URL"
+      },
+      "url": "https://<real IP>/login",
+      "switches": {
+        "hostMapping": false
+      },
+      "situation": {
+        "en": "The old way of IP direct connection: replace the host with the IP.",
+        "cn": "IP 直连的老办法：把域名换成 IP。"
+      },
+      "expect": {
+        "en": "A certificate error (the certificate is for github.com, not for the IP; same family as badssl.com wrong.host). Cookies would also be stored under the IP.",
+        "cn": "证书错误（证书属于 github.com 而不是该 IP，与 badssl.com 的 wrong.host 同类）。Cookie 也会按 IP 保存。"
+      },
+      "proves": {
+        "en": "This is why the library keeps the host name and maps it (case C).",
+        "cn": "这就是库保持域名并做映射的原因（见 C）。"
+      },
+      "sources": [
+        "https://github.com/lgarron/badssl.com"
+      ]
+    },
+    {
+      "id": "dnsNxdomainHijack",
+      "title": {
+        "en": "F. A name that must not exist (NXDOMAIN hijack check)",
+        "cn": "F. 必然不存在的域名（NXDOMAIN 劫持检查）"
+      },
+      "url": "https://cyl-nonexistent-0001.invalid/",
+      "switches": {
+        "hostMapping": false
+      },
+      "situation": {
+        "en": "`.invalid` is reserved and can never exist. Some ISPs answer such names with an advertising page; Chrome tests its DNS with random names for the same reason.",
+        "cn": "`.invalid` 是保留后缀，永远不存在。部分运营商会把这类域名解析到广告页；Chrome 也用随机域名做同样的检测。"
+      },
+      "expect": {
+        "en": "A \"cannot find the server\" error (ERR_NAME_NOT_RESOLVED). Any real page here means the resolver rewrites NXDOMAIN.",
+        "cn": "“找不到服务器”错误（ERR_NAME_NOT_RESOLVED）。如果出现任何真实页面，说明解析器改写了 NXDOMAIN。"
+      },
+      "proves": {
+        "en": "The local DNS is honest about names that do not exist.",
+        "cn": "本地 DNS 对不存在的域名是诚实的。"
+      },
+      "sources": [
+        "https://labs.apnic.net/?p=1761"
+      ]
+    },
+    {
+      "id": "dnsInvalidSystemDns",
+      "title": {
+        "en": "G. Manual: break the device DNS, the page must still open",
+        "cn": "G. 手动：把设备 DNS 改坏，页面仍应打开"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "github.com": "<real IP>"
+      },
+      "manual": true,
+      "situation": {
+        "en": "Aliyun HTTPDNS test method: first confirm the business works, then set the Wi-Fi DNS to an invalid address such as 1.2.3.4 (not 114.114.114.114 or 8.8.8.8, which work).",
+        "cn": "阿里云 HTTPDNS 的测试方法：先确认业务正常，再把 Wi‑Fi 的 DNS 改成无效地址如 1.2.3.4（不要用 114.114.114.114 或 8.8.8.8，它们是可用的）。"
+      },
+      "expect": {
+        "en": "With the mapping on, the page opens. With it off, it fails. The difference is the proof that HTTPDNS bypassed the local DNS.",
+        "cn": "开启映射时页面能打开，关闭时打不开。这个差异证明 HTTPDNS 绕过了本地 DNS。"
+      },
+      "proves": {
+        "en": "The whole path works when the local DNS is unusable, the situation HTTPDNS exists for.",
+        "cn": "本地 DNS 不可用时整条链路仍工作，这正是 HTTPDNS 存在的场景。"
+      },
+      "sources": [
+        "https://help.aliyun.com/zh/document_detail/2995862.html"
+      ]
+    }
+  ],
+  "localServerScenarios": [
+    {
+      "id": "localIndex",
+      "title": {
+        "en": "A. The server's own page list",
+        "cn": "A. 服务自己的页面列表"
+      },
+      "path": "/web/local/index.html",
+      "switches": {},
+      "situation": {
+        "en": "The app starts its own web server on 127.0.0.1 (port chosen by the system) and loads a page from it. No internet.",
+        "cn": "App 在 127.0.0.1 上启动自己的 Web 服务（端口由系统分配）并加载其中的页面。不需要联网。"
+      },
+      "expect": {
+        "en": "The page lists the scenarios and shows its own origin http://127.0.0.1:<port>.",
+        "cn": "页面列出各个场景，并显示自己的来源 http://127.0.0.1:<port>。"
+      },
+      "proves": {
+        "en": "The server runs inside the app, serves the shared example pages from assets, and cleartext to 127.0.0.1 is allowed.",
+        "cn": "服务运行在 App 内，从 assets 提供共用的示例页面，且允许对 127.0.0.1 的明文访问。"
+      },
+      "probes": [
+        {
+          "id": "title",
+          "where": "page",
+          "js": "document.title",
+          "expect": {
+            "op": "contains",
+            "value": "Local server"
+          }
+        },
+        {
+          "id": "origin",
+          "where": "page",
+          "js": "document.getElementById('origin').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "http://127.0.0.1:"
+          }
+        },
+        {
+          "id": "links",
+          "where": "page",
+          "js": "document.querySelectorAll('#list a').length",
+          "expect": {
+            "op": "greaterThan",
+            "value": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "localEcho",
+      "title": {
+        "en": "B. Echo: form, fetch and XHR bodies",
+        "cn": "B. 回显：表单、fetch、XHR 请求体"
+      },
+      "path": "/web/local/echo.html?auto=1",
+      "switches": {
+        "ajaxHook": true
+      },
+      "situation": {
+        "en": "The page sends a body three ways to /echo of the local server; the server answers with what it received. The Ajax hook is on.",
+        "cn": "页面以三种方式向本地服务的 /echo 发送请求体，服务返回收到的内容。Ajax 钩子已开启。"
+      },
+      "expect": {
+        "en": "Each box shows method POST, the right content type and the exact body.",
+        "cn": "每个框显示 POST 方法、正确的 Content-Type 和完整的请求体。"
+      },
+      "proves": {
+        "en": "A hook that rewrites requests keeps the body of form, fetch and XHR requests. Turn the Ajax hook off and run again to compare.",
+        "cn": "改写请求的钩子不会丢失表单、fetch、XHR 的请求体。关闭 Ajax 钩子再运行一次即可对比。"
+      },
+      "probes": [
+        {
+          "id": "form",
+          "where": "page",
+          "js": "document.getElementById('result-form').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "name=cyl&text=a+b%26c"
+          }
+        },
+        {
+          "id": "formType",
+          "where": "page",
+          "js": "document.getElementById('result-form').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "application/x-www-form-urlencoded"
+          }
+        },
+        {
+          "id": "fetchBody",
+          "where": "page",
+          "js": "document.getElementById('result-fetch').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "\\\"a\\\":1"
+          }
+        },
+        {
+          "id": "fetchType",
+          "where": "page",
+          "js": "document.getElementById('result-fetch').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "application/json"
+          }
+        },
+        {
+          "id": "xhrBody",
+          "where": "page",
+          "js": "document.getElementById('result-xhr').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "hello xhr"
+          }
+        },
+        {
+          "id": "xhrType",
+          "where": "page",
+          "js": "document.getElementById('result-xhr').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "text/plain"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localSsoChain",
+      "title": {
+        "en": "C. Single sign-on chain over two origins",
+        "cn": "C. 跨两个来源的单点登录重定向链"
+      },
+      "path": "/sso/start",
+      "switches": {
+        "ajaxHook": true
+      },
+      "situation": {
+        "en": "127.0.0.1 sets a cookie and redirects to localhost, which sets another and redirects back to 127.0.0.1. The same server, two origins; no external login system.",
+        "cn": "127.0.0.1 设置 Cookie 并重定向到 localhost，localhost 再设置一个并重定向回 127.0.0.1。同一个服务、两个来源，不需要外部登录系统。"
+      },
+      "expect": {
+        "en": "The last page shows the Cookie header of each hop: localhost saw no sid, the final hop saw sid and not hop.",
+        "cn": "最后一页显示每一跳收到的 Cookie 头：localhost 看不到 sid，最后一跳看到 sid 而看不到 hop。"
+      },
+      "proves": {
+        "en": "Cookies stay per origin over a redirect chain, the failing scenario of the single sign-on notes, reproduced offline.",
+        "cn": "Cookie 在重定向链中按来源隔离，即单点登录笔记中的失败场景，离线复现。"
+      },
+      "probes": [
+        {
+          "id": "arrived",
+          "where": "page",
+          "js": "location.pathname",
+          "expect": {
+            "op": "equals",
+            "value": "/web/local/sso.html"
+          }
+        },
+        {
+          "id": "hostBack",
+          "where": "page",
+          "js": "location.hostname",
+          "expect": {
+            "op": "equals",
+            "value": "127.0.0.1"
+          }
+        },
+        {
+          "id": "allChecks",
+          "where": "page",
+          "js": "window.cylSsoOk",
+          "expect": {
+            "op": "equals",
+            "value": true
+          },
+          "why": "the page's own three checks: hop saw no sid, final saw sid, final saw no hop"
+        },
+        {
+          "id": "finalSawSid",
+          "where": "page",
+          "js": "document.getElementById('final').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "sid="
+          }
+        }
+      ]
+    },
+    {
+      "id": "localStatus",
+      "title": {
+        "en": "D. HTTP error status (503)",
+        "cn": "D. HTTP 错误状态码（503）"
+      },
+      "path": "/status/503",
+      "switches": {},
+      "situation": {
+        "en": "The page /status/<n> answers with the status you ask for (here 503).",
+        "cn": "/status/<n> 页面返回你指定的状态码（这里是 503）。"
+      },
+      "expect": {
+        "en": "The library reports the 503 as a failed load (its error page); a failed load counts as a pass here.",
+        "cn": "库把 503 报告为加载失败（显示其错误页）；这里加载失败即为通过。"
+      },
+      "proves": {
+        "en": "The error handling of the container can be tested without a broken real server; try /status/<n> with other numbers in the address field.",
+        "cn": "不需要真的坏掉的服务器，就能测试容器的错误处理；可在地址栏试其他数字。"
+      },
+      "probes": [],
+      "expectLoadFail": true
+    },
+    {
+      "id": "localSlow",
+      "title": {
+        "en": "E. Slow response (1.5 s)",
+        "cn": "E. 慢响应（1.5 秒）"
+      },
+      "path": "/slow?ms=1500",
+      "switches": {},
+      "situation": {
+        "en": "The server holds the answer for 1.5 s: the loading state shows for that long.",
+        "cn": "服务把响应延迟 1.5 秒：加载状态会持续这么久。"
+      },
+      "expect": {
+        "en": "After the delay the page says slow done.",
+        "cn": "延迟之后页面显示 slow done。"
+      },
+      "proves": {
+        "en": "Loading indicators and timeouts can be tested on demand.",
+        "cn": "可以按需测试加载指示和超时。"
+      },
+      "probes": [
+        {
+          "id": "body",
+          "where": "page",
+          "js": "document.body.innerText",
+          "expect": {
+            "op": "contains",
+            "value": "slow done after 1500 ms"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localCookie",
+      "title": {
+        "en": "F. Cookie set by the server",
+        "cn": "F. 服务端设置 Cookie"
+      },
+      "path": "/cookie",
+      "switches": {},
+      "situation": {
+        "en": "The server sets cookie cylLocal and echoes the Cookie header it received.",
+        "cn": "服务端设置 cylLocal 并回显收到的 Cookie 头。"
+      },
+      "expect": {
+        "en": "document.cookie contains cylLocal=1.",
+        "cn": "document.cookie 包含 cylLocal=1。"
+      },
+      "proves": {
+        "en": "The WebView accepts a cookie of a local origin.",
+        "cn": "WebView 接受本地来源的 Cookie。"
+      },
+      "probes": [
+        {
+          "id": "cookie",
+          "where": "page",
+          "js": "document.cookie",
+          "expect": {
+            "op": "contains",
+            "value": "cylLocal=1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localDnsMapped",
+      "title": {
+        "en": "G. Offline HTTPDNS: api.cyl.test maps to 127.0.0.1",
+        "cn": "G. 离线 HTTPDNS：api.cyl.test 映射到 127.0.0.1"
+      },
+      "url": "http://api.cyl.test:{port}/dns",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "api.cyl.test": "127.0.0.1"
+      },
+      "situation": {
+        "en": "No DNS knows api.cyl.test. The host mapping sends it to 127.0.0.1, where the local server answers.",
+        "cn": "任何 DNS 都不认识 api.cyl.test。主机映射把它指向 127.0.0.1，由本地服务应答。"
+      },
+      "expect": {
+        "en": "The page opens and says host api.cyl.test:<port>: the URL kept its host name.",
+        "cn": "页面打开并显示 host api.cyl.test:<port>：URL 保持了域名。"
+      },
+      "proves": {
+        "en": "The proxy uses the mapping and the page still sees the host name, offline.",
+        "cn": "代理使用了映射，页面仍看到域名，且无需联网。"
+      },
+      "probes": [
+        {
+          "id": "host",
+          "where": "page",
+          "js": "document.body.innerText",
+          "expect": {
+            "op": "contains",
+            "value": "host api.cyl.test:"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localDnsUnmapped",
+      "title": {
+        "en": "H. Same URL without the mapping fails",
+        "cn": "H. 同一 URL 不开映射则失败"
+      },
+      "url": "http://api.cyl.test:{port}/dns",
+      "switches": {
+        "hostMapping": false
+      },
+      "expectLoadFail": true,
+      "situation": {
+        "en": "The same address with the host mapping off.",
+        "cn": "同一地址，关闭主机映射。"
+      },
+      "expect": {
+        "en": "The page does NOT open (name not resolved). A failed load counts as a pass here.",
+        "cn": "页面打不开（域名无法解析）。这里加载失败即为通过。"
+      },
+      "proves": {
+        "en": "Case G works because of the mapping, not by chance.",
+        "cn": "G 成功是因为映射，而不是巧合。"
+      },
+      "probes": []
     }
   ]
 }
