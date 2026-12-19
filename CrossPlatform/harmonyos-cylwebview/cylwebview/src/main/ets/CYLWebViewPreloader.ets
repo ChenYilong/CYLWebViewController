@@ -2,10 +2,10 @@
 //      not a pool of instances). All calls are static, refuse bad input with a reason instead of throwing, and do nothing
 //      while `isEnabled` is false (the switch `webViewPool`).
 //      UNVERIFIED: static code from the ArkWeb reference (`WebviewController.initializeWebEngine`, `prepareForPageLoad`,
-//      `prefetchPage`), not compiled, not run on a device (docs/HarmonyOS-Pool-HostMapping.md).
+//      `prefetchPage`), compiled (`hvigorw assembleHap`, 2026-12-19) but not run on a device (docs/HarmonyOS-Pool-HostMapping.md).
 // [CN] 鸿蒙的“WebView 池”：ArkWeb 提供的让页面更快就绪的能力（为何不是实例池见 `CYLWebViewPoolPolicy.ts`）。所有调用均为静态，
 //      对错误输入返回原因而不抛出，`isEnabled` 为 false（开关 `webViewPool`）时什么都不做。
-//      未验证：依据 ArkWeb 参考文档的静态代码，未编译，未在设备上运行（docs/HarmonyOS-Pool-HostMapping.md）。
+//      未验证：依据 ArkWeb 参考文档的静态代码，已编译（`hvigorw assembleHap`，2026-12-19），未在设备上运行（docs/HarmonyOS-Pool-HostMapping.md）。
 import { webview } from '@kit.ArkWeb';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { CYLPrefetchGate, cylPreconnectSockets, cylPreloadableUrl } from './CYLWebViewPoolPolicy';

@@ -706,4 +706,4 @@ Prompt and rubric: [Example-Test-Panel.md](Example-Test-Panel.md). Score 72/100:
 
 ## Task 33: HarmonyOS web view pool and host mapping (2026-12-18)
 
-[HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md). Static code, UNVERIFIED; own estimate 55/100 (9 node tests, not compiled, not run).
+[HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md). Compiled with `hvigorw assembleHap` (2026-12-19, BUILD SUCCESSFUL), not run; UNVERIFIED at run time; own estimate 62/100 (9 node tests).
