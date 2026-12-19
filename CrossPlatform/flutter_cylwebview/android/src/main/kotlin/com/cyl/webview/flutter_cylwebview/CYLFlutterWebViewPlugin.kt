@@ -57,7 +57,14 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
         httpDnsChannel = MethodChannel(binding.binaryMessenger, HTTPDNS_CHANNEL).also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "enable" -> result.success(CYLWebViewHttpDns.enable(hostMappings(call.argument<Map<*, *>>("hostMappings"))))
+                    "enable" -> {
+                        call.argument<Boolean>("fallbackToSystemDns")?.let { CYLWebViewHttpDns.fallbackToSystemDns = it }
+                        result.success(CYLWebViewHttpDns.enable(hostMappings(call.argument<Map<*, *>>("hostMappings"))))
+                    }
+                    "setFallbackToSystemDns" -> {
+                        CYLWebViewHttpDns.fallbackToSystemDns = call.argument<Boolean>("fallbackToSystemDns") ?: true
+                        result.success(null)
+                    }
                     "setHostMappings" -> {
                         CYLWebViewHttpDns.setHostMappings(hostMappings(call.argument<Map<*, *>>("hostMappings")))
                         result.success(null)

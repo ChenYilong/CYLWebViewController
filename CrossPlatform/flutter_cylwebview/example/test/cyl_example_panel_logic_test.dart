@@ -123,6 +123,10 @@ void main() {
     expect(cards['localDnsMapped']!.compareSwitch, 'hostMapping');
     expect(cards['dnsPollutedLoopback']!.compareSwitch, 'hostMapping');
     expect(cards['localDnsUnmapped']!.compareSwitch, isNull);
+    // [EN] Case B runs with the system-DNS fallback off, every other case leaves the default (same as Android). [CN] 用例 B 关闭系统 DNS 回退运行，其余用例保持默认（同 Android）。
+    expect(cards['dnsPollutedLoopback']!.fallbackToSystemDns, false);
+    expect(cards['dnsBadIpFallsBack']!.fallbackToSystemDns, isNull);
+    expect([for (final c in cards.values) if (c.fallbackToSystemDns == false) c.id], ['dnsPollutedLoopback']);
     expect(cards['dnsBaseline']!.compareSwitch, isNull);
     expect(cards['dnsPollutedLoopback']!.expectLoadFail, isTrue);
     expect(cards['dnsBaseline']!.expectLoadFail, isFalse);
