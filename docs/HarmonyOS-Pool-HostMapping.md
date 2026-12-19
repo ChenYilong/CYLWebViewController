@@ -1,4 +1,4 @@
-# HarmonyOS: web view pool and host mapping (compiled, not run) / 鸿蒙：WebView 池与主机映射（已编译，未运行）
+# HarmonyOS: web view pool and host mapping (compiled; host mapping run on the emulator, pool not run) / 鸿蒙：WebView 池与主机映射（已编译；主机映射已在模拟器运行，池未运行）
 
 ## Task record / 任务记录 (Task 33, 2026-12-18)
 
@@ -56,7 +56,7 @@ the app resolved; TLS stays end to end, so SNI and the certificate check still u
 |:---|:---|:---|
 | G1 code complete | core code, example wiring, JSON `api`, docs, CHANGELOG, UNVERIFIED mark | met for both switches |
 | G2 Linux checks | HarmonyOS core node tests (72), shared scenarios and checks (12), `sync-bridge-js.js --check` | met |
-| G3 toolchain | a machine with `hvigorw` and an emulator | `hvigorw assembleHap` (default and emulator HAP) **BUILD SUCCESSFUL** on 2026-12-19 (head `b85b0a5`, JDK 17, DevEco SDK 6.0.1); the emulator part: not run |
+| G3 toolchain | a machine with `hvigorw` and an emulator | `hvigorw assembleHap` (default and emulator HAP) **BUILD SUCCESSFUL** on 2026-12-19 (head `b85b0a5`, JDK 17, DevEco SDK 6.0.1); host mapping on the emulator: run (see Score); pool: not run |
 | G4 pass criteria | no CompileArkTS error; `webViewPool` tag: status shows "engine warmed up", a scenario shows "[prefetched]" (and "[no prefetch: …]" when called again within 500 ms); `hostMapping` tag: status shows the proxy port, `githubLogin` passes with the proxy ON and the page loads; with a deliberately wrong IP for `github.com` the page fails to load (proof the mapping is used) | open |
 
 ## Hand-off for the one test run / 一次性测试交付
@@ -68,6 +68,9 @@ IP and see it fail. 3) Switch `webViewPool` ON and run a scenario twice quickly.
 
 ## Score / 评分 (own estimate)
 
-Written and node-tested (72 tests); **compiled** with `hvigorw assembleHap` (BUILD SUCCESSFUL, 2026-12-19), not run on an emulator or a device. **Estimate 62/100** (was 55 while it was not compiled); `DONE` only at 100.
+Written and node-tested (72 tests); **compiled** with `hvigorw assembleHap` (BUILD SUCCESSFUL, 2026-12-19), `hostMapping` **run on the emulator** (below), `webViewPool` and a device not run. **Estimate 74/100** (55 before the compile); `DONE` only at 100.
 
-TODO: run on the emulator and a device; check that the proxy path works with ArkWeb (rule format, wait for callback); whether `net.http` uses the override; excluded hosts; a real instance pool is not possible on ArkWeb (a dynamic Web component with `NodeController` is the nearest idea, not read yet).
+**[EN]** Run on the Mate 70 Pro emulator (API 21, 2026-12-19) with the HAP of PR 55 (this code plus the panel): `githubLogin` with the `hostMapping` tag ON and `--ps hostMappings "github.com=4.237.22.38"` (a GitHub address): **9 of 9 checks passed**; with `github.com=127.0.0.1` the page fails with `ERR_TUNNEL_CONNECTION_FAILED` (0 of 9), which proves the mapping is used; the proxy started and `applyProxyOverride` worked, no crash. `webViewPool` was **not run**.
+**[CN]** 在 Mate 70 Pro 模拟器（API 21，2026-12-19）上用 PR 55 的 HAP（本代码加面板）运行：开启 `hostMapping` 标签并使用 `--ps hostMappings "github.com=4.237.22.38"`（GitHub 地址）时 `githubLogin` **9 项检查全部通过**；映射为 `github.com=127.0.0.1` 时页面以 `ERR_TUNNEL_CONNECTION_FAILED` 失败（0/9），证明映射确实被使用；代理已启动，`applyProxyOverride` 生效，没有崩溃。`webViewPool` **未运行**。
+
+TODO: run `webViewPool` on the emulator and a device; check that the proxy path works with ArkWeb (rule format, wait for callback); whether `net.http` uses the override; excluded hosts; a real instance pool is not possible on ArkWeb (a dynamic Web component with `NodeController` is the nearest idea, not read yet).
