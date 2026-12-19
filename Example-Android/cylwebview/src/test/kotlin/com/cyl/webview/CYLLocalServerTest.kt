@@ -115,7 +115,13 @@ class CYLLocalServerTest {
         s.stop()
         assertFalse(s.isRunning)
         assertEquals(0, s.port)
-        val refused = runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 1000) } }.exceptionOrNull()
+        // [EN] Refused at once, or within 2 s: some kernels close a listening socket a moment after close() returns. [CN] 立即被拒绝，或在 2 秒内被拒绝：部分内核在 close() 返回后稍晚才真正关闭监听套接字。
+        var refused: Throwable? = null
+        for (attempt in 1..20) {
+            refused = runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 1000) } }.exceptionOrNull()
+            if (refused is ConnectException) break
+            Thread.sleep(100)
+        }
         assertTrue("port $port still open: $refused", refused is ConnectException)
         // [EN] The same server starts again, on a new port. [CN] 同一个服务可以再次启动（端口可能不同）。
         assertEquals("ok", call(s.also { it.start() }.origin() + "/").second)

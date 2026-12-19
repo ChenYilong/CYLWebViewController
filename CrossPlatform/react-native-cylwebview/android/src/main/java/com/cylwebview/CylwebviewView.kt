@@ -53,6 +53,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     // [CN] 首个 WebView 以及上一个 WebView 的渲染进程丢失后容器新建的每个 WebView 都会调用：本视图放在 WebView 上的全部内容
     //      都会放到新的 WebView 上，因此恢复后的页面仍能找到它的模块。
     override fun onWebViewCreated(webView: CYLWebView) {
+      CYLWebViewHost.liveWebViews.add(webView)
       CYLWebViewHost.onWebViewCreated?.invoke(webView)
       wire(webView)
     }

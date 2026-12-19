@@ -148,11 +148,11 @@
       "input": "host=ip",
       "api": {
         "ios": "CYLWebHostMapping.setHostMappings(_:completion:) / stop() (iOS 17)",
-        "android": "CYLWebViewHttpDns.enable(hostMappings:) / disable()"
+        "android": "CYLWebViewHttpDns.enable(hostMappings:) / disable()",
+        "reactNative": "CYLWebViewHttpDns.enable(hostMappings) / disable() (JS API of PR #36 over the Android core)",
+        "flutter": "CYLWebViewHttpDns.enable(hostMappings) / disable() (Android core)"
       },
       "notReady": {
-        "flutter": "TODO: Android core only, no switch in the example",
-        "reactNative": "TODO",
         "harmonyOS": "TODO: not ported",
         "miniProgram": "n/a"
       }
@@ -412,6 +412,208 @@
       ],
       "probes": [],
       "verified": "run by Example-Shared/web/checks.html; cases listed in cyl_webview_checks.json"
+    }
+  ],
+  "dnsPollutionCases": [
+    {
+      "id": "dnsBaseline",
+      "title": {
+        "en": "A. Baseline: the page opens with the system DNS",
+        "cn": "A. 基线：用系统 DNS 能打开页面"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": false
+      },
+      "situation": {
+        "en": "Nothing is changed. This is what a user sees on a clean network.",
+        "cn": "什么都不改。这是干净网络下用户看到的样子。"
+      },
+      "expect": {
+        "en": "The GitHub sign-in page opens. On a polluted network this same step fails or shows another site: that is the real pollution.",
+        "cn": "GitHub 登录页打开。在被污染的网络上，同一步会打不开或打开别的网站：那就是真实的 DNS 污染。"
+      },
+      "proves": {
+        "en": "The page itself works; any later failure comes from the name lookup, not from the page.",
+        "cn": "页面本身没问题；之后的失败来自域名解析，而不是页面。"
+      },
+      "sources": [
+        "https://v2ex.com/t/855574",
+        "https://alsritter.github.io/docs/开发工具/Git/Github 网络排查"
+      ]
+    },
+    {
+      "id": "dnsPollutedLoopback",
+      "title": {
+        "en": "B. Simulated pollution: github.com answers 127.0.0.1",
+        "cn": "B. 模拟污染：github.com 被解析成 127.0.0.1"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "github.com": "127.0.0.1"
+      },
+      "situation": {
+        "en": "Real reports: some ISP resolvers answer github.com with 127.0.0.1 or ::1 (nslookup shows it; ssh -v connects to ::1). The mapping reproduces that on any network.",
+        "cn": "真实案例：部分运营商 DNS 把 github.com 解析成 127.0.0.1 或 ::1（nslookup 可见，ssh -v 连到 ::1）。该映射在任何网络上复现这一现象。"
+      },
+      "expect": {
+        "en": "The page does NOT open (connection refused or an error page). If it opens, the mapping is not used.",
+        "cn": "页面打不开（连接被拒绝或错误页）。如果能打开，说明映射没有生效。"
+      },
+      "proves": {
+        "en": "The proxy really takes the address from the mapping, so case C is not a coincidence.",
+        "cn": "代理确实使用映射中的地址，因此 C 的成功不是巧合。"
+      },
+      "sources": [
+        "https://v2ex.com/t/855574",
+        "https://alsritter.github.io/docs/开发工具/Git/Github 网络排查",
+        "https://www.github.com/kkkgo/PaoPaoDNS/discussions/120"
+      ]
+    },
+    {
+      "id": "dnsCorrectIp",
+      "title": {
+        "en": "C. The fix: map github.com to its real IP",
+        "cn": "C. 修复：把 github.com 映射到真实 IP"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "github.com": "<real IP>"
+      },
+      "mappingHint": {
+        "en": "Get a real IP from a clean resolver, for example `nslookup github.com 8.8.8.8` or your HTTPDNS service, and type `github.com=<IP>` in the host mapping field.",
+        "cn": "从干净的解析器获得真实 IP，例如 `nslookup github.com 8.8.8.8` 或你的 HTTPDNS 服务，在映射输入框填 `github.com=<IP>`。"
+      },
+      "situation": {
+        "en": "HTTPDNS gives the real address; the app passes it in. The URL keeps the host name.",
+        "cn": "HTTPDNS 给出真实地址，App 传入；URL 仍保持域名。"
+      },
+      "expect": {
+        "en": "The sign-in page opens, the address bar still shows github.com, the padlock is valid (SNI and certificate check stay on the host name).",
+        "cn": "登录页打开，地址栏仍是 github.com，证书有效（SNI 与证书校验仍以域名进行）。"
+      },
+      "proves": {
+        "en": "Bypassing a polluted local DNS works without breaking TLS.",
+        "cn": "绕过被污染的本地 DNS 且不破坏 TLS。"
+      },
+      "sources": [
+        "https://help.aliyun.com/zh/document_detail/2995862.html"
+      ]
+    },
+    {
+      "id": "dnsBadIpFallsBack",
+      "title": {
+        "en": "D. A dead answer: 203.0.113.10 does not serve github.com",
+        "cn": "D. 失效的答案：203.0.113.10 不提供 github.com"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "github.com": "203.0.113.10"
+      },
+      "situation": {
+        "en": "203.0.113.0/24 is the documentation range (TEST-NET-3): nothing answers there, like a stale HTTPDNS answer.",
+        "cn": "203.0.113.0/24 是文档保留网段（TEST-NET-3），没有任何服务应答，相当于过期的 HTTPDNS 答案。"
+      },
+      "expect": {
+        "en": "After a connect timeout the page opens through the system DNS (CYLLocalProxy falls back to it when every mapped IP fails). On a polluted network it fails instead.",
+        "cn": "连接超时后经系统 DNS 打开页面（映射的 IP 全部失败时 CYLLocalProxy 回退到系统 DNS）。在被污染的网络上则会失败。"
+      },
+      "proves": {
+        "en": "One bad HTTPDNS answer does not take the page down on a clean network.",
+        "cn": "一个错误的 HTTPDNS 答案不会让页面在干净网络上打不开。"
+      },
+      "sources": []
+    },
+    {
+      "id": "dnsIpInUrl",
+      "title": {
+        "en": "E. Why not put the IP in the URL",
+        "cn": "E. 为什么不把 IP 写进 URL"
+      },
+      "url": "https://<real IP>/login",
+      "switches": {
+        "hostMapping": false
+      },
+      "situation": {
+        "en": "The old way of IP direct connection: replace the host with the IP.",
+        "cn": "IP 直连的老办法：把域名换成 IP。"
+      },
+      "expect": {
+        "en": "A certificate error (the certificate is for github.com, not for the IP; same family as badssl.com wrong.host). Cookies would also be stored under the IP.",
+        "cn": "证书错误（证书属于 github.com 而不是该 IP，与 badssl.com 的 wrong.host 同类）。Cookie 也会按 IP 保存。"
+      },
+      "proves": {
+        "en": "This is why the library keeps the host name and maps it (case C).",
+        "cn": "这就是库保持域名并做映射的原因（见 C）。"
+      },
+      "sources": [
+        "https://github.com/lgarron/badssl.com"
+      ]
+    },
+    {
+      "id": "dnsNxdomainHijack",
+      "title": {
+        "en": "F. A name that must not exist (NXDOMAIN hijack check)",
+        "cn": "F. 必然不存在的域名（NXDOMAIN 劫持检查）"
+      },
+      "url": "https://cyl-nonexistent-0001.invalid/",
+      "switches": {
+        "hostMapping": false
+      },
+      "situation": {
+        "en": "`.invalid` is reserved and can never exist. Some ISPs answer such names with an advertising page; Chrome tests its DNS with random names for the same reason.",
+        "cn": "`.invalid` 是保留后缀，永远不存在。部分运营商会把这类域名解析到广告页；Chrome 也用随机域名做同样的检测。"
+      },
+      "expect": {
+        "en": "A \"cannot find the server\" error (ERR_NAME_NOT_RESOLVED). Any real page here means the resolver rewrites NXDOMAIN.",
+        "cn": "“找不到服务器”错误（ERR_NAME_NOT_RESOLVED）。如果出现任何真实页面，说明解析器改写了 NXDOMAIN。"
+      },
+      "proves": {
+        "en": "The local DNS is honest about names that do not exist.",
+        "cn": "本地 DNS 对不存在的域名是诚实的。"
+      },
+      "sources": [
+        "https://labs.apnic.net/?p=1761"
+      ]
+    },
+    {
+      "id": "dnsInvalidSystemDns",
+      "title": {
+        "en": "G. Manual: break the device DNS, the page must still open",
+        "cn": "G. 手动：把设备 DNS 改坏，页面仍应打开"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "github.com": "<real IP>"
+      },
+      "manual": true,
+      "situation": {
+        "en": "Aliyun HTTPDNS test method: first confirm the business works, then set the Wi-Fi DNS to an invalid address such as 1.2.3.4 (not 114.114.114.114 or 8.8.8.8, which work).",
+        "cn": "阿里云 HTTPDNS 的测试方法：先确认业务正常，再把 Wi‑Fi 的 DNS 改成无效地址如 1.2.3.4（不要用 114.114.114.114 或 8.8.8.8，它们是可用的）。"
+      },
+      "expect": {
+        "en": "With the mapping on, the page opens. With it off, it fails. The difference is the proof that HTTPDNS bypassed the local DNS.",
+        "cn": "开启映射时页面能打开，关闭时打不开。这个差异证明 HTTPDNS 绕过了本地 DNS。"
+      },
+      "proves": {
+        "en": "The whole path works when the local DNS is unusable, the situation HTTPDNS exists for.",
+        "cn": "本地 DNS 不可用时整条链路仍工作，这正是 HTTPDNS 存在的场景。"
+      },
+      "sources": [
+        "https://help.aliyun.com/zh/document_detail/2995862.html"
+      ]
     }
   ],
   "localServerScenarios": [

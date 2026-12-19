@@ -1,6 +1,8 @@
 const { withLifecycle } = require('cyl-dealloc-block-executor-miniprogram/index')
 const { cylDemoSession } = require('../../utils/cyl_demo_session')
 const { CYL_DEMO_URL } = require('../../utils/cyl_demo_url')
+const { cylTagListSections } = require('../../utils/cyl_demo_tags')
+const cylShared = require('../../shared/cyl_shared')
 const { cylSyncTabBar, cylOpenWebPage } = require('../../utils/cyl_tab_page')
 
 /*
@@ -20,6 +22,7 @@ const { cylSyncTabBar, cylOpenWebPage } = require('../../utils/cyl_tab_page')
 Page(withLifecycle({
   data: {
     address: CYL_DEMO_URL,
+    testButton: cylTagListSections([{ title: '', items: [{ title: cylShared.scenarios.topRightButton.title }] }]),
   },
 
   onLoad() {
@@ -43,6 +46,11 @@ Page(withLifecycle({
   // [EN] fieldtap: the second-level page opens with the current address in its field. [CN] fieldtap：打开二级页面，其输入框中为当前地址。
   onFieldTap() {
     wx.navigateTo({ url: '/pages/address/index?address=' + encodeURIComponent(this.data.address) })
+  },
+
+  // [EN] tagtap: the Test button opens the Test panel. [CN] tagtap：测试按钮打开测试面板。
+  onTestTap() {
+    wx.navigateTo({ url: '/pages/test/index' })
   },
 
   // [EN] go {url}: the search button of the field. [CN] go {url}：地址栏的搜索按钮。

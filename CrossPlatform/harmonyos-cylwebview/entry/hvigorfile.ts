@@ -22,7 +22,7 @@ const cylShared = path.join(cylEntry, '../../../Example-Shared');
 const cylImages = fs.readdirSync(path.join(cylShared, 'images'))
   .filter((name: string) => name.endsWith('.svg')).map((name: string) => 'images/' + name);
 for (const file of ['Configurations/cyl_tabbar_configuration.json', 'catalog/cyl_webview_catalog.json',
-  'catalog/cyl_webview_addresses.json', ...cylImages]) {
+  'catalog/cyl_webview_addresses.json', 'catalog/cyl_webview_scenarios.json', ...cylImages]) {
   const target = path.join(cylEntry, 'src/main/resources/rawfile', file);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.copyFileSync(path.join(cylShared, file), target);

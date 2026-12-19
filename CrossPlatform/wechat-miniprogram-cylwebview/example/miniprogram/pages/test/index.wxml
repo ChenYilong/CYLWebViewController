@@ -1,0 +1,4 @@
+<!-- [EN] The Test panel as one CollectionViewClassifyMenu tag list: switches, scenarios, the last run. [CN] 测试面板：一个 CollectionViewClassifyMenu 标签列表，含开关、场景与最近一次运行。 -->
+<view>
+  <cyl-tag-list configuration="{{testList}}" bind:tagtap="onTagTap" />
+</view>
