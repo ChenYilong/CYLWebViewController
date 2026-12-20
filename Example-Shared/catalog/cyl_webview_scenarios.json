@@ -164,7 +164,7 @@
       "default": false,
       "reload": true,
       "api": {
-        "ios": "CYLJSBridgeConfig.ajaxTransport (trait Cronet)"
+        "ios": "CYLJSBridgeCronet.install() / uninstall() (CYLJSBridgeConfig.ajaxTransport, product CYLWebViewControllerCronet)"
       },
       "notReady": {
         "android": "TODO: CYLCURLNetworking port",
@@ -637,8 +637,8 @@
         "cn": "HTTPDNS 的答案有多条 A 记录，第一条可能已失效（HTTPDNSLib：“A 记录可能返回多个，数组已排序，直接用第一个”）。"
       },
       "expect": {
-        "en": "`api.cyl.test` = [127.0.0.2 (nothing listens), 127.0.0.1 (the test server)]: the page loads from the second address. With only 127.0.0.2 it does not load.",
-        "cn": "`api.cyl.test` = [127.0.0.2（无监听）, 127.0.0.1（测试服务）]：页面从第二个地址加载；只有 127.0.0.2 时加载失败。"
+        "en": "`api.cyl.test` = [127.0.0.2 (nothing listens), 127.0.0.1 (the test server)]: the page loads from the second address. With only 127.0.0.2 the proxy answers 502: it then tries the system DNS (`fallbackToSystemDns`, on by default), which has no answer for this test name; a real host would open through the system DNS. Run by the JVM test only: the shared file holds one IP per host and no panel fills `{port}`.",
+        "cn": "`api.cyl.test` = [127.0.0.2（无监听）, 127.0.0.1（测试服务）]：页面从第二个地址加载；只有 127.0.0.2 时代理返回 502：之后会尝试系统 DNS（`fallbackToSystemDns`，默认开启），而系统 DNS 对这个测试域名没有答案；真实域名则会经系统 DNS 打开。只由 JVM 测试运行：共用文件每个域名只存一个 IP，且没有面板填写 `{port}`。"
       },
       "proves": {
         "en": "One dead A record does not take a page down when another one is given.",
@@ -691,8 +691,8 @@
         "cn": "HTTPDNSLib 的答案带 `ttl`（示例为 60 秒），由库负责刷新。CYLLocalProxy 不查询 HTTPDNS：App 必须再次调用 `setHostMappings` / `setHostAddresses`。"
       },
       "expect": {
-        "en": "Map `github.com` to a dead IP, load (fails), then enter the real IP in the panel field and press Go, reload: it opens. The page uses the new answer without restarting the app.",
-        "cn": "把 `github.com` 映射到失效 IP，加载（失败）；再在面板输入框填入真实 IP 并点击前往，重新加载：页面打开。无需重启 App 就用上新答案。"
+        "en": "In app code (no panel runs this case yet): map `github.com` to a dead IP and load: on a clean network the load waits for the connect timeout and then opens through the system-DNS fallback (on by default), so the stale answer shows only as a delay. Call `setHostMappings` with the real IP and reload: it opens at once. The page uses the new answer without restarting the app.",
+        "cn": "在 App 代码中操作（目前没有面板运行此用例）：把 `github.com` 映射到失效 IP 并加载：干净网络上会等到连接超时，再经系统 DNS 回退（默认开启）打开，所以过期答案只表现为延迟。用真实 IP 调用 `setHostMappings` 后重新加载：页面立即打开。无需重启 App 就用上新答案。"
       },
       "proves": {
         "en": "Mapping updates take effect on the next connection (the library lists \"mapping updates\" as not yet verified on a device).",

@@ -44,6 +44,19 @@ Not copied from CYLTabBarController: the Carthage, analyzer, release, publish an
 Carthage framework, no release workflow and no screenshot tests yet).
 未照搬：Carthage、静态分析、发布与截图任务（本包尚无 Carthage framework、发布流程与截图测试）。
 
+## Dry run of the local CI / 本地 CI 干跑 (2026-12-18, rule: [ci-cd.md](instructions/ci-cd.md))
+
+- **[EN]** Ran on the Mac, on `master` content plus the instruction files: the 11 `node` steps of `cross-platform.yml` and `ios.yml`, `shellcheck`
+  and `scripts/tests/ci-docs-only-test.sh` (13 of 13 exit 0); the release script `sync-spm-mirror.sh` against a local bare repository (tag
+  `1.101.3`: written, and a second run wrote nothing); the iOS `demo` job from an APFS copy on an own iPhone 17 Pro (iOS 26.5) simulator slimmed with
+  `simslim on` (173 of 173 daemons disabled): `xcodebuild build` succeeded, the demo launched with `-CYLDemoOpenBrowser https://example.com` and the
+  screenshot (`xcrun simctl io`) showed the page. **Not run:** `spm` and `unit-tests` of `ios.yml`, Android, Flutter, React Native typecheck,
+  HarmonyOS builds (no JDK 17 to 24 and no Flutter SDK on this machine; the Windows machine runs the other platforms). `simslim` has no screenshot command.
+- **[CN]** 在 Mac 上运行：`cross-platform.yml` 与 `ios.yml` 的 11 个 `node` 步骤、`shellcheck`、`ci-docs-only-test.sh`（13 项全部退出码 0）；发布脚本
+  `sync-spm-mirror.sh` 对本地裸仓库干跑（标签 `1.101.3` 已写入，第二次运行不写入）；iOS `demo` 任务在 APFS 副本上，用 `simslim on` 精简后的自建模拟器
+  （iPhone 17 Pro，iOS 26.5，173/173 个后台服务已禁用）构建成功，启动 Demo 并用 `xcrun simctl io` 截图，页面已加载。**未运行：** `ios.yml` 的 `spm` 与
+  `unit-tests`、Android、Flutter、React Native 类型检查、HarmonyOS 构建（本机没有 JDK 17–24 与 Flutter SDK；其他平台在 Windows 机器上运行）。`simslim` 没有截图命令。
+
 ## TODO
 
 - **Status: 67 / 100.** Remaining: a green run of every job on GitHub's runners (25 points), the Android demo build run once (3), a job for the HarmonyOS build (5). The macOS jobs (`spm`,
