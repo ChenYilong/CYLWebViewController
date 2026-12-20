@@ -50,10 +50,15 @@ public enum CYLJSBridgeNetworkEngine {
         CYLJSBridgeNetworkEngineResolver.shared.set(hostMappings)
     }
 
-    /// [EN] Back to the built-in `URLSession` path. [CN] 回到内置 `URLSession` 路径。
+    /// [EN] Back to the built-in `URLSession` path. Undoes only what `install` set: a transport another module put there
+    ///      afterwards (for example `CYLJSBridgeCronet`) stays, and so does its host mapping handler.
+    /// [CN] 回到内置 `URLSession` 路径。只撤销 `install` 设置的内容：之后由其他模块（例如 `CYLJSBridgeCronet`）设置的传输层保留，
+    ///      其主机映射回调也保留。
     public static func uninstall() {
-        CYLJSBridgeConfig.ajaxTransport = nil
-        CYLWebHostMapping.mappingsHandler = nil
+        if CYLJSBridgeConfig.ajaxTransport === CYLJSBridgeNetworkEngineTransport.shared {
+            CYLJSBridgeConfig.ajaxTransport = nil
+            CYLWebHostMapping.mappingsHandler = nil
+        }
         CYLJSBridgeNetworkEngineResolver.shared.set([:])
     }
 }

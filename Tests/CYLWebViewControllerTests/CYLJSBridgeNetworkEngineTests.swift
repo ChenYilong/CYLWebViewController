@@ -61,7 +61,7 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
     func testAHookedPostWithABodyReachesTheServerThroughTheEngine() throws {
         try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
         XCTAssertNotNil(CYLJSBridgeConfig.ajaxTransport)
-        XCTAssertEqual(CYLJSBridgeNetworkEngine.engineName, "libcurl")
+        XCTAssertTrue(["libcurl", "Cronet"].contains(CYLJSBridgeNetworkEngine.engineName)) // [EN] whichever engine the trait built in [CN] trait 编入的任何引擎
         let webView = showHookedPage()
         let result = post("a=engine", to: "http://\(host):\(server.port)/echo", in: webView)
         XCTAssertNotNil(result, "the page got no answer")
@@ -83,6 +83,19 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         let direct = post("a=direct", to: "http://127.0.0.1:\(server.port)/echo", in: webView)
         XCTAssertTrue(direct?.hasPrefix("200:echo:POST:a=direct|") == true, "\(String(describing: direct))")
         XCTAssertTrue(server.requests.contains("POST /echo|a=direct"))
+    }
+
+    // [EN] FIX (review of #67): uninstall leaves a transport that another module installed afterwards. [CN] 评审 #67：uninstall 不动之后由其他模块装入的传输层。
+    func testUninstallLeavesAForeignTransport() throws {
+        final class Foreign: CYLJSBridgeAjaxTransport {
+            func task(with request: URLRequest, callbackDelegate: NSObject & CYLJSBridgeAjaxDelegate) -> CYLJSBridgeAjaxTask { fatalError("never asked") }
+        }
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        let foreign = Foreign()
+        CYLJSBridgeConfig.ajaxTransport = foreign
+        defer { CYLJSBridgeConfig.ajaxTransport = nil }
+        CYLJSBridgeNetworkEngine.uninstall()
+        XCTAssertTrue(CYLJSBridgeConfig.ajaxTransport === foreign)
     }
 
     func testUninstallRestoresTheDefaultPath() throws {
