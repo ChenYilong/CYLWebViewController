@@ -182,6 +182,9 @@ The JSON controls the list: one expectation of A1 edited in the JSON, nothing el
 
 ![A1 fails after one expectation was edited in the JSON, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 48e44c4, 2026-12-16 (edited JSON)](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-16_iOS-26.5_iPhone17Pro-sim_Xcode27.2_48e44c4_stitched-json-edited-A1-fails.png)
 
+### 测试面板 / Test panel
+[EN] The browser page of the demo ("Browser with tab bar") has a **Test** button at the top right: switches for the library's features and GitHub login scenarios that show each check as passed or failed ([docs/Example-Test-Panel.md](docs/Example-Test-Panel.md)). Run the demo on iOS 26: built with the iOS 27 SDK it does not yet start on iOS 27. [CN] 示例的浏览器页（“Browser with tab bar”）右上角有 **Test** 按钮：库功能开关与 GitHub 登录场景，逐项显示通过或失败。请在 iOS 26 上运行示例：用 iOS 27 SDK 构建时暂不能在 iOS 27 上启动。
+
 ### 概览与离线包 / Demo home and offline package
 [EN] `cyl-offline://shop.example.com/` is answered from files by `CYLOfflinePackage`: 4 PASS. [CN] `cyl-offline://shop.example.com/` 由 `CYLOfflinePackage` 用文件应答：4 PASS。
 
