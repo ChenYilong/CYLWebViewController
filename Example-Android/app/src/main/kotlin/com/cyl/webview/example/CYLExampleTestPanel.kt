@@ -20,9 +20,6 @@ import com.cyl.classifymenu.CYLIndexPath
 import com.cyl.classifymenu.CYLMenuDataSource
 import com.cyl.classifymenu.CYLMenuDelegate
 import com.cyl.classifymenu.CYLMenuSelectionMode
-import com.cyl.classifymenu.CYLMenuStyle
-import com.cyl.classifymenu.CYLSectionStyle
-import com.cyl.classifymenu.CYLTagBackgroundStyle
 import com.cyl.classifymenu.CYLTagListView
 import com.cyl.search.CYLSearchBarPreset
 import com.cyl.search.CYLSearchBarView
@@ -202,6 +199,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     }
 
     private val BLANK = "about:blank"
+    private val PROBE_SECONDS = 10
     private var pendingUrl = ""
     private var blankFirst = false
 
@@ -247,10 +245,20 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         if (scenario.expectLoadFail || scenario.probes.isEmpty()) return callback(CYLPanelLogic.run(scenario.expectLoadFail, true, null, emptyList()))
         val rows = arrayOfNulls<CYLPanelRow>(scenario.probes.size)
         var left = scenario.probes.size
-        fun done(index: Int, probe: CYLExampleProbe, raw: String?) {
-            rows[index] = CYLPanelRow(probe.id, CYLPanelLogic.probeLabel(probe.id), CYLExampleScenarios.passes(probe.op, probe.expected, raw), shorten(raw))
-            if (--left == 0) callback(CYLPanelLogic.run(false, true, null, rows.map { it!! }))
+        var finished = false
+        fun finish() {
+            if (finished) return
+            finished = true
+            callback(CYLPanelLogic.run(false, true, null, rows.mapIndexed { i, row -> row ?: scenario.probes[i].let { CYLPanelRow(it.id, CYLPanelLogic.probeLabel(it.id), false, "timed out") } }))
         }
+        fun done(index: Int, probe: CYLExampleProbe, raw: String?) {
+            if (finished) return
+            rows[index] = CYLPanelRow(probe.id, CYLPanelLogic.probeLabel(probe.id), CYLExampleScenarios.passes(probe.op, probe.expected, raw), shorten(raw))
+            if (--left == 0) finish()
+        }
+        // [EN] A script that never answers (a page that navigated away, a web view being destroyed) must not keep the run busy: after PROBE_SECONDS the missing rows fail with "timed out" (review of #61).
+        // [CN] 永不应答的脚本（页面已跳走、WebView 正在销毁）不能让运行一直忙碌：PROBE_SECONDS 秒后，缺少结果的行以“timed out”判为失败（#61 评审）。
+        handler.postDelayed({ finish() }, PROBE_SECONDS * 1000L)
         scenario.probes.forEachIndexed { index, probe ->
             if (probe.where == "native") {
                 // [EN] The cookie store of Android's WebView is the app's: names of the host's cookies, HttpOnly ones included. [CN] Android WebView 的 cookie 存储即 App 的存储：该主机的 cookie 名称（含 HttpOnly）。
@@ -371,11 +379,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
      * [CN] 示例的标签列表，使用 CVCM 自带的 plain 分组样式且无标题：只有一行标签、没有底板，用于卡片内的标签。
      */
     private fun compactTagList(): CYLTagListView = cylExampleTagList(context).apply {
+        // [EN] Only the structure (no section header); the look is CVCM's default, set nowhere here (rule 18, review of #61). [CN] 只改结构（无分组标题）；外观用 CVCM 默认值，这里不设置（规则 18，#61 评审）。
         showsSectionHeaders = false
-        style = CYLMenuStyle.defaultStyle().apply {
-            backgroundStyle = CYLTagBackgroundStyle.CYLTagBackgroundStyleLiquidGlass
-            sectionStyle = CYLSectionStyle.CYLSectionStylePlain
-        }
     }
 
     private fun section(title: String) = text(title, 15f, bold = true).apply { setPadding(dp(16), dp(16), dp(16), dp(6)) }
