@@ -46,6 +46,27 @@ Not run: cases A to G on the real site, on any platform. They are data and text;
 Mini Program) do not read `dnsPollutionCases` yet. Mini Program: none of them can run, IP direct connection is impossible there.
 未运行：A 到 G 在真实站点上的运行；各平台面板尚未读取 `dnsPollutionCases`；小程序无法运行任何一条（无法 IP 直连）。
 
+## Cases taken from HTTPDNSLib / 取自 HTTPDNSLib 的用例
+
+**[EN]** [CNSRE/HTTPDNSLib](https://github.com/CNSRE/HTTPDNSLib) (Sina Weibo's Android HTTPDNS SDK, last push 2015-11-26) was read on 2026-12-18: the
+repository has **no automated tests and no licence file**. Its only test artefact is the APK `apk/DNSCacheTest_2015-07-14.apk`, which simulates app
+requests and logs statistics (not opened here). So nothing was copied; the cases below are the *behaviours its README states*, written as tests
+of our stack (HTTPDNS answer, then CYLLocalProxy). Problems it names: local DNS hijack, latency, connection failure rate.
+**[CN]** 2026-12-18 读了 HTTPDNSLib（新浪微博的 Android HTTPDNS SDK，最后一次推送 2015-11-26）：仓库**没有自动化测试，也没有许可证文件**；
+唯一的测试产物是 APK `apk/DNSCacheTest_2015-07-14.apk`（模拟请求并记录统计，本次未打开）。因此没有复制任何代码，下面的用例是它 README
+所述**行为**在我们方案（HTTPDNS 答案 + CYLLocalProxy）上的测试。它要解决的问题：LocalDNS 劫持、访问延迟、连接失败率。
+
+| # | Case / 用例 | What the old library did / 旧库的做法 | Test here / 这里的测试 | State / 状态 |
+|:---|:---|:---|:---|:---|
+| H | Several A records, first dead / 多条 A 记录，首条失效 | returns several, sorted, use the first | `CYLWebViewHttpDnsFailoverTest`: `setHostAddresses(api.cyl.test -> [127.0.0.2, 127.0.0.1])` loads from the second; only `127.0.0.2`: 502, because the system-DNS fallback (`fallbackToSystemDns`, on by default) has no answer for the test name (a real host would open through it) / 仅 `127.0.0.2`：502，因为系统 DNS 回退（默认开启）对测试域名没有答案（真实域名会经它打开） | automated (JVM, loopback); no panel runs it (one IP per host in the shared file) |
+| I | HTTPDNS server down / HTTPDNS 服务故障 | result null, request with the host name | resolver returns null, no mapping: opens through the system DNS | manual |
+| J | Answer expires (TTL) / 答案过期 | `ttl` 60 s in the sample, library refreshes | the app calls `setHostMappings` again; the next connection uses it. On a clean network a dead mapping shows only as a connect-timeout delay (the system-DNS fallback opens the page) / App 再次调用 `setHostMappings`，下一次连接即使用；干净网络上失效映射只表现为连接超时的延迟（系统 DNS 回退会打开页面） | manual (app code; no panel runs it) |
+| K | Network switch / 网络切换 | answers cached per carrier or Wi-Fi name | switch Wi-Fi to cellular, reload, the app asks again | manual |
+| L | Ranking, carrier answers / 排序与运营商答案 | speed, success and error counts, `device_sp`, `priority` | **not ported**: ranking belongs to the app's HTTPDNS SDK; we take an ordered list | stated, nothing to run |
+
+**[EN]** New API for H: `CYLWebViewHttpDns.setHostAddresses(map of host to ordered IP list)`; it wraps `CYLLocalProxy.setHostAddresses`. **[CN]** 用例 H 新增接口：
+`CYLWebViewHttpDns.setHostAddresses(域名到有序 IP 列表)`，对应 `CYLLocalProxy.setHostAddresses`。
+
 ## Enhancements scenarios as on / off checks / Enhancements 场景改写成“开 / 关”检查
 
 Each row: the user-visible symptom, the switch, and what changes when you flip it. "Panel" names the scenario or probe in the Test panel.
