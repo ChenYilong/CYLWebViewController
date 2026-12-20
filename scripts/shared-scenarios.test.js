@@ -162,6 +162,18 @@ test('burst.html counts ok and failed requests and keeps the concurrency at c', 
     const bad = await runPage('?n=5&c=2&path=/status/404')
     assert.strictEqual(bad.ok, 0)
     assert.strictEqual(bad.failed, 5)
+    // [EN] Review of #50: the input is bounded and the path stays on this origin. [CN] #50 评审：输入有上限，路径只能是本源路径。
+    const huge = await runPage('?n=10000000&c=1000&path=/status/200')
+    assert.strictEqual(huge.n, 500)
+    assert.strictEqual(huge.c, 16)
+    assert.strictEqual(huge.ok, 500)
+    for (const evil of ['https://evil.example/x', '//evil.example/x', 'ping']) {
+      const r = await runPage('?n=3&c=1&path=' + encodeURIComponent(evil))
+      assert.strictEqual(r.ok, 3, 'a path that is not "/..." falls back to /status/200: ' + evil)
+    }
+    const junk = await runPage('?n=abc&c=-4')
+    assert.strictEqual(junk.n, 50)
+    assert.strictEqual(junk.c, 1)
   } finally {
     server.close()
   }

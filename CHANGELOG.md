@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[EN]** `burst.html` bounds its input: `n` at most 500, `c` at most 16, `path` only a path of this origin (default `/status/200`); tested in `scripts/shared-scenarios.test.js`.
+- **[CN]** `burst.html` 限制输入：`n` ≤ 500、`c` ≤ 16、`path` 只接受本源路径（默认 `/status/200`）；测试在 `scripts/shared-scenarios.test.js`。
 - **[EN]** Examples: `Example-Shared/web/dns/burst.html` (n requests, c at a time, result in `window.cylBurstResult`) and DNS cases M (burst) and N (speed ranking, not ported), taken from the simulation task of lizhangqu/HttpDNS (no licence, stub tests: behaviour only; its non-verifying hostname check is deliberately not ported). See [docs/Example-DNS-Pollution.md](docs/Example-DNS-Pollution.md).
 - **[CN]** 示例：新增 `Example-Shared/web/dns/burst.html`（n 个请求、每次并发 c 个、结果在 `window.cylBurstResult`）与 DNS 用例 M（并发）、N（测速排序，未移植），来自 lizhangqu/HttpDNS 的模拟任务（无许可证、测试只是桩：只借用行为；其不校验域名的做法有意不移植）。见 [docs/Example-DNS-Pollution.md](docs/Example-DNS-Pollution.md)。
 - **[EN]** Android: `CYLWebViewHttpDns.setHostAddresses` (several ordered IPs per host; the proxy uses the next one when a connection fails), tested on loopback (`CYLWebViewHttpDnsFailoverTest`). Docs: DNS pollution cases H to L taken from the behaviour of CNSRE/HTTPDNSLib (no tests and no licence there: nothing copied), see [docs/Example-DNS-Pollution.md](docs/Example-DNS-Pollution.md).
