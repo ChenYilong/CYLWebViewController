@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import ObjectiveC
 import WebKit
 
 private let cylJSBridgeMessageName = "CYLJSBridgeMessage"
@@ -18,6 +19,8 @@ public typealias CYLJSBridgeReadyCallback = (CYLJSBridgeEngine) -> Void
  dispatch in one place.
  [CN] JSBridge 引擎，统一管理 webView 桥接，模块注册，JSBridge 配置和分发事件
  */
+private var cylKeptEngineKey: UInt8 = 0
+
 @objc(CYLJSBridgeEngine)
 public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
 
@@ -134,6 +137,10 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
     public class func injectAjaxHook(into webView: WKWebView) -> CYLJSBridgeEngine {
         let engine = bridge(for: webView)
         engine.config.enableAjaxHook = true
+        // [EN] The web view holds its engine weakly (`cylEngine`); this call keeps it, so the result may be ignored.
+        //      The engine holds the web view weakly, so there is no retain cycle.
+        // [CN] webView 弱引用 engine（`cylEngine`）；本调用持有它，因此返回值可以忽略。engine 弱引用 webView，不会循环引用。
+        objc_setAssociatedObject(webView, &cylKeptEngineKey, engine, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return engine
     }
 

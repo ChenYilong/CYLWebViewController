@@ -4,7 +4,7 @@
 
 [CN] 合并 #24 与 #25 后遗留的待办，来自两个 PR 的描述与评论；两个 PR 都没有未解决的评审线程。
 
-## TODO list (score: 0 of 13 done)
+## TODO list (score: 0 of 13 done; see the status of 2026-12-19 at the end)
 
 - [ ] 1. Cronet page tests re-verified in the only mode (iOS 17 proxy road), simulator. (#25)
 - [ ] 2. Second web view that POSTs through the bridge body path fails after a first one finished in the same test run: find the cause. (#24, `docs/TabBar-Navigation.md`)
@@ -88,3 +88,47 @@ By  @ChenYilong <luohanchenyilong@163.com>
 - [ ] 18. Cookies of hooked requests through the engine against the cookie sync, redirects (301 / 302 / 303 are followed by the engine), and a device run. Owner / device.
 
 **TODO (below 100):** 16, 18, 19. Not run: the full suite (integrators run it), a device.
+## Task: merge #38 to #47 and continue the release (2026-12-18) / 任务：合并 #38 至 #47 并继续发布（2026-12-18）
+
+- **Prompt (verbatim):** "Merge all open PRs into the master/main branch.after ci is green. fix merge conflict . ... mark as draft , not ready to review.then continue release"
+  **English:** same merge procedure as above, then work on the tracker's items and continue the release.
+- **Score (100, pass 60): 60.** Merged #38 to #46 (40); single draft tracker (20). Release by tag (40): blocked.
+- [x] 16. CYLCURLNetworking is pinned by version 0.3.0 (#39).
+- [x] #41 to #45 were stacked on #40's branch and reached `master` with #40.
+- From the tracker of #38, items 1 to 8 and 14 above stay open.
+- [ ] 15. Release by tag: CYLSearchViewController has no tag containing `0f06d696` (latest 0.1.5); its release waits for the owner's approval in that session.
+- [ ] 17. After 15: pin CYLSearch by version, tag 1.101.3 here and on the mirror, resolve it with `from:` in an empty package.
+- [x] 18. iOS Test panel in `CYLWebViewControllerDemo` (`docs/Example-Test-Panel.md`): written and run on an iOS 26.5 simulator; what is not verified is listed there.
+- [ ] 19. Android Flutter example APK fails at the manifest merge: namespace `com.cyl.tabbar` in two modules (#46). Update 2026-12-19: another agent is handling this; the owner decision is open.
+- [ ] 20. Never built or run: React Native Kotlin (#44), device runs of the Flutter, HarmonyOS and Mini Program panels (#45, #42, #41), Android scenarios other than githubLogin (#43). Update 2026-12-19: the React Native TypeScript is type-checked by the CI job "React Native typecheck" (green on every open PR); the Kotlin module is still not compiled by any job; the Harmony panel was built and run on the emulator in #55 / #62.
+- [x] 21. Confirm the test names the enhancement notes cite still pass (#40). DONE 2026-12-19 by search plus the CI log: `issues/enhancement` names 88 distinct `test...` identifiers; 80 of them ran and passed in the "Unit tests" job of the master run 50386464149 (161 test cases, 0 failed, 0 skipped). The other 8 are not tests: the 5 the notes already say #25 removed (`testAPlainWKWebViewKeepsItsBodyWhileTheInterceptionIsPaused`, `testBodyCacheDropsOldAndExtraBodies`, `testRequestsLeaveURLProtocolWhenTheHookIsSwitchedOff`, `testRequestsPassThroughURLProtocol`, `testTheCookieStepOfInterceptedRequestsCanBeSwitchedOff`), two strings inside a JavaScript sample (`testAjaxPost`, `testKey`), and `testLoginChainThrough30xCarriesTheCookiesOfEveryHop`, a name in the sso note that no test file has (a planned test, not a cited one). The count differs from the 101 / 96 of the older note: this one counts distinct identifiers.
+- [ ] 22. Owner only: two videos, missing note images, the original single sign-on system (#40).
+- [ ] 23. The iOS demo built with the iOS 27 SDK stops at launch on iOS 27: it has no UIScene life cycle (found with item 18).
+- [x] 24. `injectAjaxHook(into:)` now keeps the engine, so its result may be ignored (`testInjectAjaxHookKeepsTheEngineWhenTheResultIsIgnored`). `bridge(for:)` still leaves that to the caller, as `README.md` says.
+
+[CN] #38 至 #46 已合并（#41–#45 叠在 #40 分支上，随 #40 进入 `master`）。按标签发布仍被阻塞。
+
+**TODO (below 100):** 15, 17, 19, 20, 22, 23 (21 done 2026-12-19).
+
+## Status of all open pull requests, 2026-12-19 / 所有 open PR 的状态（2026-12-19）
+
+**[EN]** All are drafts. "CI" is the check run on the head at the time of writing (11 jobs; pending means a run started by a push of today). Scores are in each PR's own comment.
+
+| PR | What | Base | CI | Mergeable | State |
+|:---|:---|:---|:---|:---|:---|
+| 48 | this tracker | master | no checks reported on this branch | yes (conflict in `docs/README.md` resolved) | open items below |
+| 49 | HTTPDNS failover cases H to L, `setHostAddresses` | master | 11 green | yes | 2 JVM tests; contained in #50 |
+| 50 | burst case M, N, `burst.html` | master | running after today's push | yes | contains #49; page script now tested in `shared-scenarios.test.js` |
+| 51, 52, 56 | Android local server (own sockets), iOS plan, Flutter / RN plan | stacked | green, jobs skipped for documents | yes | #60 replaces the server of #51 (owner decision: Ktor) |
+| 53, 54, 55 | Test panel v2: Flutter, React Native, HarmonyOS | stacked / master | green or running | yes | no device runs |
+| 57 | iOS `CYLLocalServer` on `NWListener` | docs/local-server-ios | compiled and 13 XCTest cases passed on CI; running again after today's push | yes | title no longer says "not compiled"; demo scenarios A to H and a device need the owner's Mac |
+| 59 | HarmonyOS Ajax hook | master | 11 green | yes | emulator only |
+| 60, 61 | Android Ktor local server, Test panel v2 | stacked | 11 green | #60 and #61 conflict with their bases | see their comments |
+| 62 | HarmonyOS local server | feat/panel-v2-harmony | running | conflict with its base | H3 (CONNECT proxy) not built |
+| 63, 64, 65, 66 | DNS case B with `fallbackToSystemDns` off: Android, Flutter, RN, HarmonyOS | stacked | running | #66 conflicts | owner decision on case D open |
+| 67 | hooked Ajax through `CYLNetworkEngine` (libcurl) | master | running after today's merge of master | yes | needs the Mac for cookies and redirects |
+| 68, 69 | Android example token, Example Showcase | stacked | running / green | #69 conflicts | Android only |
+| 70 | HarmonyOS `webViewPool` and `hostMapping` | master | 11 green | yes | title says not compiled: check its own comment |
+
+**[EN] Owner decisions open:** case D expectation (does the page open through the system DNS when every mapped IP fails?), where the screenshots go (the image repository), the Flutter `com.cyl.tabbar` namespace conflict (item 19, handled by another agent), release by tag (items 15, 17), and the owner-only items 7, 8, 22.
+**[CN]** 全部为草稿。CI 指写本文时最新提交的检查（11 个任务；“running”表示今天的推送触发的运行尚未结束）。分数见各 PR 自己的评论。待负责人决定：用例 D 的期望（映射的 IP 全部失败时页面是否经系统 DNS 打开）、截图放入图片仓库、Flutter 的 `com.cyl.tabbar` 命名空间冲突（第 19 项，由另一个 agent 处理）、按标签发布（第 15、17 项）以及仅限负责人的第 7、8、22 项。

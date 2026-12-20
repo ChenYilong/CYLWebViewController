@@ -164,7 +164,7 @@
       "default": false,
       "reload": true,
       "api": {
-        "ios": "CYLJSBridgeConfig.ajaxTransport (trait Cronet)"
+        "ios": "CYLJSBridgeCronet.install() / uninstall() (CYLJSBridgeConfig.ajaxTransport, product CYLWebViewControllerCronet)"
       },
       "notReady": {
         "android": "TODO: CYLCURLNetworking port",
@@ -613,6 +613,145 @@
       },
       "sources": [
         "https://help.aliyun.com/zh/document_detail/2995862.html"
+      ]
+    },
+    {
+      "id": "dnsFailoverNextIp",
+      "title": {
+        "en": "H. Several A records: the first is dead, the next one serves",
+        "cn": "H. 多条 A 记录：第一条失效，下一条提供服务"
+      },
+      "url": "http://api.cyl.test:{port}/",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "api.cyl.test": "127.0.0.1"
+      },
+      "automated": "CYLWebViewHttpDnsFailoverTest (JVM, real proxy and server on loopback)",
+      "situation": {
+        "en": "An HTTPDNS answer has several A records and the first may be down (HTTPDNSLib: \"several A records may come back, the array is sorted, use the first\").",
+        "cn": "HTTPDNS 的答案有多条 A 记录，第一条可能已失效（HTTPDNSLib：“A 记录可能返回多个，数组已排序，直接用第一个”）。"
+      },
+      "expect": {
+        "en": "`api.cyl.test` = [127.0.0.2 (nothing listens), 127.0.0.1 (the test server)]: the page loads from the second address. With only 127.0.0.2 the proxy answers 502: it then tries the system DNS (`fallbackToSystemDns`, on by default), which has no answer for this test name; a real host would open through the system DNS. Run by the JVM test only: the shared file holds one IP per host and no panel fills `{port}`.",
+        "cn": "`api.cyl.test` = [127.0.0.2（无监听）, 127.0.0.1（测试服务）]：页面从第二个地址加载；只有 127.0.0.2 时代理返回 502：之后会尝试系统 DNS（`fallbackToSystemDns`，默认开启），而系统 DNS 对这个测试域名没有答案；真实域名则会经系统 DNS 打开。只由 JVM 测试运行：共用文件每个域名只存一个 IP，且没有面板填写 `{port}`。"
+      },
+      "proves": {
+        "en": "One dead A record does not take a page down when another one is given.",
+        "cn": "给出另一条地址时，一条失效的 A 记录不会让页面不可用。"
+      },
+      "sources": [
+        "https://github.com/CNSRE/HTTPDNSLib"
+      ]
+    },
+    {
+      "id": "dnsServerDownUseSystem",
+      "title": {
+        "en": "I. The HTTPDNS server is down: use the host name",
+        "cn": "I. HTTPDNS 服务器不可用：回到域名解析"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "manual": true,
+      "situation": {
+        "en": "HTTPDNSLib: \"the result may be null when the HTTP server fails; then request with the host name\". In our stack the app's `resolver` returns null for the host.",
+        "cn": "HTTPDNSLib：“HTTP 服务故障时返回可能为 null，此时直接用域名请求”。在我们的方案中，对应 App 的 `resolver` 对该域名返回 null。"
+      },
+      "expect": {
+        "en": "No mapping typed and the resolver answers null: the page opens through the system DNS (on a clean network).",
+        "cn": "不填映射且 resolver 返回 null：页面经系统 DNS 打开（干净网络上）。"
+      },
+      "proves": {
+        "en": "A broken HTTPDNS service must not become an outage.",
+        "cn": "HTTPDNS 服务故障不能变成业务故障。"
+      },
+      "sources": [
+        "https://github.com/CNSRE/HTTPDNSLib"
+      ]
+    },
+    {
+      "id": "dnsAnswerExpires",
+      "title": {
+        "en": "J. The answer expires (TTL): the app must ask again",
+        "cn": "J. 答案过期（TTL）：App 必须重新查询"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "manual": true,
+      "situation": {
+        "en": "HTTPDNSLib answers carry `ttl` (60 s in its sample) and the library refreshes them. CYLLocalProxy does not query HTTPDNS: the app must call `setHostMappings` / `setHostAddresses` again.",
+        "cn": "HTTPDNSLib 的答案带 `ttl`（示例为 60 秒），由库负责刷新。CYLLocalProxy 不查询 HTTPDNS：App 必须再次调用 `setHostMappings` / `setHostAddresses`。"
+      },
+      "expect": {
+        "en": "In app code (no panel runs this case yet): map `github.com` to a dead IP and load: on a clean network the load waits for the connect timeout and then opens through the system-DNS fallback (on by default), so the stale answer shows only as a delay. Call `setHostMappings` with the real IP and reload: it opens at once. The page uses the new answer without restarting the app.",
+        "cn": "在 App 代码中操作（目前没有面板运行此用例）：把 `github.com` 映射到失效 IP 并加载：干净网络上会等到连接超时，再经系统 DNS 回退（默认开启）打开，所以过期答案只表现为延迟。用真实 IP 调用 `setHostMappings` 后重新加载：页面立即打开。无需重启 App 就用上新答案。"
+      },
+      "proves": {
+        "en": "Mapping updates take effect on the next connection (the library lists \"mapping updates\" as not yet verified on a device).",
+        "cn": "映射更新在下一次连接生效（库自己把“映射更新”列为尚未在设备上验证）。"
+      },
+      "sources": [
+        "https://github.com/CNSRE/HTTPDNSLib"
+      ]
+    },
+    {
+      "id": "dnsNetworkSwitch",
+      "title": {
+        "en": "K. Switch Wi-Fi to cellular: the old answers must not be reused blindly",
+        "cn": "K. Wi-Fi 切到蜂窝：旧答案不能直接沿用"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "manual": true,
+      "situation": {
+        "en": "HTTPDNSLib caches answers per carrier (SP) or Wi-Fi name because the best IP differs per network.",
+        "cn": "HTTPDNSLib 按运营商（SP）或 Wi-Fi 名称缓存答案，因为不同网络下最优 IP 不同。"
+      },
+      "expect": {
+        "en": "Load with a mapping on Wi-Fi, switch to cellular, reload: the page still opens, and the app asks its HTTPDNS service again for the new network.",
+        "cn": "在 Wi-Fi 下带映射加载，切换到蜂窝后重新加载：页面仍能打开，且 App 针对新网络重新向 HTTPDNS 服务查询。"
+      },
+      "proves": {
+        "en": "The app, not this library, owns the per-network cache; this case checks that the app does it.",
+        "cn": "按网络缓存是 App 的职责而不是本库的；本用例检查 App 是否做到。"
+      },
+      "sources": [
+        "https://github.com/CNSRE/HTTPDNSLib"
+      ]
+    },
+    {
+      "id": "dnsIspSpecific",
+      "title": {
+        "en": "L. Different carriers get different answers (not ported)",
+        "cn": "L. 不同运营商得到不同答案（未移植）"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "manual": true,
+      "notPorted": true,
+      "situation": {
+        "en": "HTTPDNSLib's server answer has `device_sp` (the carrier) and `priority`, and the library ranks IPs by speed, success count, error count and last success time.",
+        "cn": "HTTPDNSLib 服务器的答案有 `device_sp`（运营商）与 `priority`，库按测速、成功次数、错误次数、最近成功时间对 IP 排序。"
+      },
+      "expect": {
+        "en": "Not ported: ranking is the job of the app's HTTPDNS SDK. This stack only takes the ordered list it is given (case H). Nothing to see here.",
+        "cn": "未移植：排序是 App 的 HTTPDNS SDK 的职责；本方案只使用给定的有序列表（用例 H）。这里没有可观察的现象。"
+      },
+      "proves": {
+        "en": "Says plainly what the old library did that this one does not, so nobody expects it.",
+        "cn": "明确写出旧库做了而本库没做的事，避免误以为已具备。"
+      },
+      "sources": [
+        "https://github.com/CNSRE/HTTPDNSLib"
       ]
     }
   ]

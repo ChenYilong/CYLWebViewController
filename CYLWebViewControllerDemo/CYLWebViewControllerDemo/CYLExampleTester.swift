@@ -1,0 +1,316 @@
+//
+//  CYLExampleTester.swift
+//  CYLWebViewControllerDemo
+//
+//  [EN] Behind the Test button at the top right of the browser page (docs/Example-Test-Panel.md): turns the switches of the shared
+//       data file into calls of the library's public API, and runs a scenario in the browser page: exactly its `runWith` switches
+//       on, its URL in a new page, then every probe. The state of a switch is read back from the library where the library has one.
+//  [CN] 浏览器页面右上角“Test”按钮背后的逻辑（docs/Example-Test-Panel.md）：把共用数据文件中的开关变为对库公开 API 的调用，并在浏览器
+//       页面中运行场景：恰好开启其 `runWith` 开关，在新页面加载其 URL，然后执行各项检查。库中有状态可读的开关从库中读回。
+//
+
+import CYLWebViewController
+import CYLWebViewControllerCronet
+import UIKit
+import WebKit
+
+@MainActor
+final class CYLExampleTester {
+    struct Line {
+        let title: String
+        let detail: String
+        /// [EN] nil: not a pass or a fail (running, note). [CN] nil：既非通过也非失败（运行中、说明）。
+        let passed: Bool?
+    }
+
+    let data: CYLExampleScenarios
+    private weak var browser: CYLWebBrowserViewController?
+    /// [EN] The texts of the input fields, by switch id. [CN] 各输入框的内容，按开关 id。
+    var inputs: [String: String] = [:]
+    private(set) var resultTitle = ""
+    private(set) var results: [Line] = []
+    private(set) var events: [String] = []
+    var changed: () -> Void = {}
+
+    /// [EN] The engine switches the user has set; empty: the browser's web views are as without the panel.
+    /// [CN] 用户设置过的 engine 开关；为空时浏览器的 WebView 与没有面板时一致。
+    private var engineSwitches: [String: Bool] = [:]
+    // [EN] The library keeps no "pool on" or "show events" state. [CN] 库中没有“使用复用池”“显示事件”的状态。
+    private static var usesPool = false
+    private static var showsEvents = false
+    private static var engineKey: UInt8 = 0
+    private var run: Task<Void, Never>?
+
+    /// [EN] Puts the Test button at the top right of `browser`; call before its first page is opened. [CN] 在 `browser` 右上角放置 Test 按钮；需在打开第一个页面之前调用。
+    static func install(in browser: CYLWebBrowserViewController) {
+        guard let json = DemoChecks.sharedFile("cyl_webview_scenarios", "json", "catalog").flatMap({ try? Data(contentsOf: $0) }),
+              let data = CYLExampleScenarios(json: json) else { return }
+        let tester = CYLExampleTester(data: data, browser: browser)
+        let makeDefault = browser.makeWebView
+        browser.makeWebView = { [weak browser] in
+            let pooled = usesPool ? CYLWebViewPool.sharedInstance().dequeueWebView(with: CYLWebView.self, webViewHolder: browser) as? CYLWebView : nil
+            let webView = pooled ?? makeDefault()
+            tester.applyEngineSwitches(to: webView)
+            return webView
+        }
+        // [EN] The button's action keeps the tester alive as long as the browser. [CN] 按钮的 action 让 tester 与浏览器同生命周期。
+        let button = UIBarButtonItem(title: data.buttonTitle, image: UIImage(systemName: data.buttonIcon),
+                                     primaryAction: UIAction { _ in tester.showPanel() })
+        button.accessibilityLabel = data.buttonTitle
+        browser.navigationItem.rightBarButtonItem = button
+        // [EN] Scripted runs (screenshots): `-CYLDemoTestPanel YES`, `-CYLDemoRunScenario <id>`, `-CYLDemoHostMapping host=ip`.
+        // [CN] 脚本运行（截图）：`-CYLDemoTestPanel YES`、`-CYLDemoRunScenario <id>`、`-CYLDemoHostMapping host=ip`。
+        let defaults = UserDefaults.standard
+        tester.inputs["hostMapping"] = defaults.string(forKey: "CYLDemoHostMapping")
+        let scenario = data.scenarios.first { $0.id == defaults.string(forKey: "CYLDemoRunScenario") }
+        if defaults.bool(forKey: "CYLDemoTestPanel") || scenario != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                tester.showPanel()
+                if let scenario { tester.run(scenario) }
+            }
+        }
+    }
+
+    private init(data: CYLExampleScenarios, browser: CYLWebBrowserViewController) {
+        self.data = data
+        self.browser = browser
+    }
+
+    func showPanel() {
+        guard let browser, browser.presentedViewController == nil else { return }
+        let panel = UINavigationController(rootViewController: CYLExampleTestPanelViewController(tester: self))
+        panel.sheetPresentationController?.detents = [.medium(), .large()]
+        panel.sheetPresentationController?.selectedDetentIdentifier = .large
+        browser.present(panel, animated: true)
+    }
+
+    // MARK: - Switches / 开关
+
+    private var engine: CYLJSBridgeEngine? { browser?.currentWebView?.cylEngine }
+
+    func isOn(_ id: String) -> Bool {
+        switch id {
+        case "ajaxHook": return engine?.config.enableAjaxHook ?? false
+        case "cookieSetHook": return engine?.config.enableCookieSetHook ?? false
+        case "cookieGetHook": return engine?.config.enableCookieGetHook ?? false
+        case "hookIncludedPages": return CYLJSBridgeConfig.ajaxHookIncludedPageRules != ["*"]
+        case "hookExcludedPages": return !CYLJSBridgeConfig.ajaxHookExcludedPageRules.isEmpty
+        case "cookieHookExcludedPages": return !CYLJSBridgeConfig.cookieHookExcludedPageRules.isEmpty
+        case "removeCookiesMissingInWebView": return CYLWebViewCookieManager.removesCookiesMissingInWebView
+        case "hostMapping": return CYLWebHostMapping.isActive
+        case "cronetTransport": return CYLJSBridgeConfig.ajaxTransport != nil
+        case "offlinePackage": return !CYLOfflinePackage.registered.isEmpty
+        case "webViewPool": return Self.usesPool
+        case "eventLog": return Self.showsEvents
+        default: return false
+        }
+    }
+
+    /// [EN] Sets one switch; returns why it could not, or nil. [CN] 设置一个开关；做不到时返回原因，否则返回 nil。
+    private func set(_ id: String, _ on: Bool) async -> String? {
+        let rules = CYLExampleScenarios.list(inputs[id])
+        switch id {
+        case "ajaxHook", "cookieSetHook", "cookieGetHook":
+            engineSwitches[id] = on
+            if let webView = browser?.currentWebView { applyEngineSwitches(to: webView) }
+        case "hookIncludedPages":
+            if on && rules.isEmpty { return "type an origin rule, for example https://github.com" }
+            CYLJSBridgeConfig.ajaxHookIncludedPageRules = on ? rules : ["*"]
+        case "hookExcludedPages":
+            if on && rules.isEmpty { return "type an origin rule, for example https://github.com" }
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = on ? rules : []
+        case "cookieHookExcludedPages":
+            if on && rules.isEmpty { return "type an origin rule, for example https://github.com" }
+            CYLJSBridgeConfig.cookieHookExcludedPageRules = on ? rules : []
+        case "removeCookiesMissingInWebView":
+            CYLWebViewCookieManager.removesCookiesMissingInWebView = on
+        case "hostMapping":
+            guard on else {
+                if CYLWebHostMapping.isActive { CYLWebHostMapping.stop() }
+                return nil
+            }
+            guard let mappings = CYLExampleScenarios.hostMappings(inputs[id]) else { return "type host=ip pairs, separated by commas" }
+            let started = await withCheckedContinuation { continuation in
+                CYLWebHostMapping.setHostMappings(mappings) { continuation.resume(returning: $0) }
+            }
+            if !started { return "the local proxy did not start" }
+        case "cronetTransport":
+            if on { CYLJSBridgeCronet.install() } else { CYLJSBridgeCronet.uninstall() }
+        case "offlinePackage":
+            if on { DemoChecks.registerOfflinePackage() } else { CYLOfflinePackage.registered = [] }
+        case "webViewPool":
+            Self.usesPool = on
+        case "eventLog":
+            Self.showsEvents = on
+            if on { installEventHandler() }
+        default:
+            return "no switch for \(id)"
+        }
+        return nil
+    }
+
+    private func applyEngineSwitches(to webView: CYLWebView) {
+        guard !engineSwitches.isEmpty else { return }
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        // [EN] The web view holds its engine weakly: without an owner the bridge is gone at once. It lives as long as the web view.
+        // [CN] WebView 只弱引用 engine：没有持有者时 bridge 立即失效。这里让它与 WebView 同生命周期。
+        objc_setAssociatedObject(webView, &Self.engineKey, engine, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        if let on = engineSwitches["ajaxHook"] {
+            // [EN] The demo's own delegate (its network code) would replace the library's session, which is what is tested here.
+            // [CN] 示例自己的 delegate（其网络代码）会替换库的 session，而这里测试的正是后者。
+            if on { CYLJSBridgeConfig.ajaxDelegateManager = nil }
+            engine.config.enableAjaxHook = on
+        }
+        if let on = engineSwitches["cookieSetHook"] { engine.config.enableCookieSetHook = on }
+        if let on = engineSwitches["cookieGetHook"] { engine.config.enableCookieGetHook = on }
+    }
+
+    private func installEventHandler() {
+        // [EN] Called on any thread, hence `@Sendable`. [CN] 任意线程回调，因此标注 `@Sendable`。
+        CYLJSBridgeConfig.ajaxHookEventHandler = { @Sendable [weak self] event, info in
+            let name = event == .requestFailed ? "requestFailed" : "pageSwitchedHook"
+            let line = "\(name) \(info["url"] ?? "")"
+            // [EN] The checks page reads it back (check D1). [CN] 检查页读回它（检查 D1）。
+            DemoCheckServer.shared.recordEvent(line)
+            Task { @MainActor in
+                guard let self, Self.showsEvents else { return }
+                self.events.append(line)
+                self.changed()
+            }
+        }
+    }
+
+    /// [EN] A tap on a switch tag: sets it and reloads the page when the data says so. [CN] 点击开关标签：设置开关，数据要求时重新加载页面。
+    func toggle(_ toggle: CYLExampleToggle, on: Bool) {
+        Task { @MainActor in
+            let error = await set(toggle.id, on)
+            resultTitle = "Switch"
+            let later = toggle.id == "webViewPool" || toggle.id == "offlinePackage"
+            results = [Line(title: "\(toggle.title): \(error ?? (on ? "on" : "off"))",
+                            detail: error ?? (later ? "holds for the next page made" : "holds from the next load"),
+                            passed: error == nil ? nil : false)]
+            if error == nil, !later { _ = browser?.currentWebView?.reload() }
+            changed()
+        }
+    }
+
+    /// [EN] Return was pressed in a field: applies the new text to a switch that is on. [CN] 输入框按下回车：把新内容应用到已开启的开关。
+    func inputSubmitted(_ id: String) {
+        if isOn(id), let item = data.toggles.first(where: { $0.id == id }) { toggle(item, on: true) }
+    }
+
+    // MARK: - Scenarios / 场景
+
+    func run(_ scenario: CYLExampleScenario) {
+        run?.cancel()
+        run = Task { @MainActor in await perform(scenario) }
+    }
+
+    private func report(_ title: String, _ lines: [Line]) {
+        resultTitle = title
+        results = lines
+        for line in lines { NSLog("CYLWebViewDemo test %@ | %@ | %@", title, line.title, line.detail) }
+        changed()
+    }
+
+    @MainActor
+    private func perform(_ scenario: CYLExampleScenario) async {
+        report("\(scenario.title): running", [])
+        var notes: [Line] = []
+        for toggle in data.toggles where toggle.unavailable == nil {
+            let on = scenario.runWith.contains(toggle.id)
+            // [EN] The engine switches are set even when they read as wanted: the new page must be bridged the same way.
+            // [CN] engine 开关即使读数已符合也要设置：新页面须以同样方式桥接。
+            if let error = await set(toggle.id, on) { notes.append(Line(title: "\(toggle.id) not applied", detail: error, passed: nil)) }
+        }
+        let local = !scenario.url.contains("://")
+        var address = scenario.url
+        if local {
+            // [EN] The checks page needs the app's own server (`/echo`, `/setc` …). [CN] 检查页需要 App 内的服务（`/echo`、`/setc` 等）。
+            _ = DemoChecks.checksURL()
+            address = "http://127.0.0.1:\(DemoCheckServer.shared.port)/?compact&autorun"
+        }
+        for host in Set(scenario.probes.compactMap(\.host)) { await Self.removeCookies(of: host) }
+        guard !Task.isCancelled, let browser, let url = URL(string: address) else { return }
+        let webView = browser.openPage(url)
+        // [EN] Loaded: not loading for a second (scripts that build the page after the load event). [CN] 加载完成：持续一秒不在加载（给 load 事件之后才构建页面的脚本留时间）。
+        var quiet = 0
+        for _ in 0..<60 where quiet < 2 {
+            try? await Task.sleep(for: .milliseconds(500))
+            if Task.isCancelled { return }
+            quiet = webView.isLoading ? 0 : quiet + 1
+        }
+        guard quiet >= 2, browser.pageLoadState.phase != .failed else {
+            report("\(scenario.title): failed", notes + [Line(title: "load: FAIL", detail: "\(address) did not load in 30 s", passed: false)])
+            return
+        }
+        var lines: [Line] = []
+        if local {
+            lines = await selfCheckLines(webView)
+        } else {
+            for probe in scenario.probes { lines.append(await line(of: probe, in: webView)) }
+        }
+        let passed = lines.filter { $0.passed == true }.count
+        report("\(scenario.title): \(passed)/\(lines.count) passed", lines + notes)
+    }
+
+    @MainActor
+    private func line(of probe: CYLExampleProbe, in webView: CYLWebView) async -> Line {
+        var actual: String?
+        if probe.place == "native", let host = probe.host {
+            // [EN] The app's store is `HTTPCookieStorage`; the library copies the web view's cookies into it.
+            // [CN] App 的存储是 `HTTPCookieStorage`；由库把 WebView 的 cookie 复制进去。
+            await withCheckedContinuation { continuation in
+                CYLWebViewCookieManager.copyWKHTTPCookieStoreToNSHTTPCookieStorage(forWebViewOniOS11: webView) { continuation.resume() }
+            }
+            let names = URL(string: "https://\(host)").flatMap { HTTPCookieStorage.shared.cookies(for: $0) }?.map(\.name) ?? []
+            actual = (try? JSONSerialization.data(withJSONObject: names)).map { String(decoding: $0, as: UTF8.self) }
+        } else if let js = probe.js {
+            actual = await Self.evaluate("JSON.stringify((\(js)))", in: webView)
+        }
+        let ok = CYLExampleScenarios.passes(op: probe.op, expected: probe.expected, actualJSON: actual)
+        return Line(title: "\(probe.id): \(ok ? "PASS" : "FAIL")",
+                    detail: "\(probe.op) \((probe.expected as? [Any])?.map(CYLExampleScenarios.text).joined(separator: ", ") ?? CYLExampleScenarios.text(probe.expected)), got \(actual ?? "nothing")", passed: ok)
+    }
+
+    /// [EN] The cases of `web/checks.html`, read from `window.cylChecks`. [CN] `web/checks.html` 的用例，读取自 `window.cylChecks`。
+    @MainActor
+    private func selfCheckLines(_ webView: CYLWebView) async -> [Line] {
+        var state: [String: Any] = [:]
+        for _ in 0..<180 {
+            if let text = await Self.evaluate("JSON.stringify(window.cylChecks || null)", in: webView),
+               let object = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] {
+                state = object
+                if state["done"] as? Bool == true { break }
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+            if Task.isCancelled { return [] }
+        }
+        var lines = (state["results"] as? [[String: Any]] ?? []).map { item in
+            let status = item["status"] as? String ?? ""
+            return Line(title: "\(item["id"] as? String ?? ""): \(status)", detail: item["detail"] as? String ?? "", passed: status == "PASS")
+        }
+        if state["done"] as? Bool != true {
+            lines.append(Line(title: "checks: FAIL", detail: "not finished in 90 s", passed: false))
+        }
+        return lines
+    }
+
+    @MainActor
+    private static func evaluate(_ script: String, in webView: WKWebView) async -> String? {
+        await withCheckedContinuation { continuation in
+            webView.evaluateJavaScript(script) { value, _ in continuation.resume(returning: value as? String) }
+        }
+    }
+
+    /// [EN] So that a native probe does not pass on the cookies of an earlier run. [CN] 避免原生检查因上一次运行留下的 cookie 而通过。
+    @MainActor
+    private static func removeCookies(of host: String) async {
+        func belongs(_ cookie: HTTPCookie) -> Bool {
+            cookie.domain == host || cookie.domain == ".\(host)" || cookie.domain.hasSuffix(".\(host)")
+        }
+        let store = WKWebsiteDataStore.default().httpCookieStore
+        for cookie in await store.allCookies() where belongs(cookie) { await store.deleteCookie(cookie) }
+        HTTPCookieStorage.shared.cookies?.filter(belongs).forEach(HTTPCookieStorage.shared.deleteCookie)
+    }
+}
