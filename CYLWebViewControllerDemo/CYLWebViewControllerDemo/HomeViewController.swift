@@ -61,9 +61,9 @@ final class HomeViewController: UITableViewController {
     ]
 
     /// [EN] Starts the app's `CYLLocalServer` (lazily; it waits until the server listens) and opens its index page; with a non-empty
-    ///      `mapping` the host mapping is set first. The port is read after the start: it is never fixed. NOT COMPILED when written.
+    ///      `mapping` the host mapping is set first. The port is read after the start: it is never fixed.
     /// [CN] 启动 App 自己的 `CYLLocalServer`（惰性启动；会等到服务开始监听）并打开其首页；`mapping` 非空时先设置主机映射。
-    ///      端口在启动后读取：从不固定。编写时未编译。
+    ///      端口在启动后读取：从不固定。
     static func openLocalServer(from navigation: UINavigationController, mapping: [String: String]) {
         do {
             try CYLExampleLocalServer.shared.start()

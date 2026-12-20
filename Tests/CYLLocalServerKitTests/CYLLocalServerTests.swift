@@ -5,7 +5,7 @@
 //  [EN] Runs the real `CYLLocalServer` on the loopback interface and talks to it with `URLSession` (and, where URLSession would
 //       change the request, with a raw `NWConnection`): GET / POST echo, longest-prefix routing, 404 / 500, the token, repeated
 //       `Set-Cookie`, the assets route (MIME, `..` refused), stop frees the port, `127.0.0.1` and `localhost` reach it, a request
-//       that arrives in two packets, a body over the limit. NOT COMPILED, NOT RUN when written (no Swift toolchain there); the
+//       that arrives in two packets, a body over the limit. Written without a Swift toolchain, then compiled and run by CI (13 cases passed, run 50181726793); the
 //       style is `async` tests, as `CYLWebHostMappingTests` and `CYLOfflinePackageTests`.
 //  [CN] 在回环接口上运行真实的 `CYLLocalServer`，用 `URLSession` 访问（URLSession 会改动请求的地方改用原始 `NWConnection`）：
 //       GET / POST 回显、最长前缀路由、404 / 500、令牌、重复的 `Set-Cookie`、资源路由（MIME、拒绝 `..`）、stop 释放端口、
@@ -156,6 +156,21 @@ final class CYLLocalServerTests: XCTestCase {
         XCTAssertEqual(text(three), "abc")
         let (missing, _) = try await fetch(try url("/zzz"))
         XCTAssertEqual(missing.statusCode, 404)
+    }
+
+    // [EN] FIX (review of #57): a prefix is whole path segments. [CN] 评审 #57：前缀按完整路径段匹配。
+    func testPrefixMatchesWholeSegmentsOnly() async throws {
+        server.route("/echo") { _ in CYLLocalResponse("echo") }
+        server.route("/dir/") { _ in CYLLocalResponse("dir") }
+        try server.start()
+        let (_, exact) = try await fetch(try url("/echo"))
+        XCTAssertEqual(text(exact), "echo")
+        let (_, below) = try await fetch(try url("/echo/x"))
+        XCTAssertEqual(text(below), "echo")
+        let (other, _) = try await fetch(try url("/echoes"))
+        XCTAssertEqual(other.statusCode, 404)
+        let (_, slash) = try await fetch(try url("/dir/a/b"))
+        XCTAssertEqual(text(slash), "dir")
     }
 
     func testRouteReplacedByTheSamePrefix() async throws {

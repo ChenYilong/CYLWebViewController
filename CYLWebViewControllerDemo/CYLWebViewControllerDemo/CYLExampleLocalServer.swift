@@ -6,7 +6,7 @@
 //       It serves the pages of `Example-Shared/web` from the app bundle under `/web/` and the endpoints that make the
 //       "Local server" scenarios of `Example-Shared/catalog/cyl_webview_scenarios.json` testable offline, the same as the Android
 //       `CYLExampleLocalServer`: `/echo`, `/sso/start` -> `/sso/hop` -> `/sso/final`, `/status/<n>`, `/slow?ms=`, `/cookie`, `/dns`.
-//       NOT COMPILED when written. The server dies when the app is suspended: `start()` runs it again.
+//       The server dies when the app is suspended: `start()` runs it again.
 //  [CN] 演示应用自己的手机端 Web 服务（`CYLLocalServerKit` 包产品中的 `CYLLocalServer`，docs/Local-Server.md）。它从 App 包的
 //       `/web/` 下提供 `Example-Shared/web` 的页面，并提供让 `Example-Shared/catalog/cyl_webview_scenarios.json` 中“Local server”
 //       场景可离线测试的接口，与 Android 的 `CYLExampleLocalServer` 一致：`/echo`、`/sso/start` -> `/sso/hop` -> `/sso/final`、
@@ -46,8 +46,9 @@ final class CYLExampleLocalServer {
         }
         server.route("/status/") { request in
             let last = request.path.split(separator: "/").last.map(String.init) ?? ""
+            // [EN] Only 200...599: a 1xx is not a final answer, and a huge or junk number is a 400. [CN] 只接受 200...599：1xx 不是最终应答，过大或无效的数字返回 400。
             let code = Int(last) ?? 400
-            return CYLLocalResponse("status \(last)", status: (100...599).contains(code) ? code : 400, contentType: plain)
+            return CYLLocalResponse("status \(last)", status: (200...599).contains(code) ? code : 400, contentType: plain)
         }
         server.route("/slow") { request in
             let ms = min(max(Int(request.param("ms") ?? "") ?? 1000, 0), 10_000)

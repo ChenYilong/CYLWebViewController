@@ -354,7 +354,9 @@ public final class CYLLocalServer {
             }
         }
         dropListener()
-        try? beginListening()
+        // [EN] A failed restart is kept in `startError`: the next `start()` throws it instead of returning a dead port.
+        // [CN] 重启失败会记入 `startError`：下一次 `start()` 抛出它，而不是返回一个已失效的端口。
+        do { try beginListening() } catch { startError = CYLLocalServerError.listenerFailed("\(error)") }
     }
 
     private func accept(_ connection: NWConnection) {
@@ -375,7 +377,11 @@ public final class CYLLocalServer {
         if let required = snapshot.token, request.param("token") != required, request.headers["x-cyl-token"] != required {
             return CYLLocalResponse("forbidden: token missing or wrong", status: 403, contentType: plain)
         }
-        let matching = snapshot.routes.filter { request.path.hasPrefix($0.prefix) }
+        // [EN] A prefix matches whole path segments: `/echo` answers `/echo` and `/echo/x`, never `/echoes`. A prefix ending in `/`
+        //      matches every path below it. [CN] 前缀按完整路径段匹配：`/echo` 匹配 `/echo` 与 `/echo/x`，不匹配 `/echoes`；以 `/` 结尾的前缀匹配其下所有路径。
+        let matching = snapshot.routes.filter { route in
+            route.prefix.hasSuffix("/") ? request.path.hasPrefix(route.prefix) : (request.path == route.prefix || request.path.hasPrefix(route.prefix + "/"))
+        }
         guard let route = matching.max(by: { $0.prefix.count < $1.prefix.count }) else {
             return CYLLocalResponse("no route for \(request.path)", status: 404, contentType: plain)
         }
