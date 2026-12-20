@@ -403,6 +403,7 @@ class CYLWebViewHttpDns {
     if (defaultTargetPlatform != TargetPlatform.android) return false;
     return await _channel.invokeMethod<bool>('enable', {
           'hostMappings': hostMappings,
+          // [EN] `?value` (null-aware element) needs Dart 3.8; pubspec.yaml requires ^3.13.7. [CN] `?value`（空感知元素）需要 Dart 3.8；pubspec.yaml 要求 ^3.13.7。
           'fallbackToSystemDns': ?fallbackToSystemDns,
         }) ??
         false;

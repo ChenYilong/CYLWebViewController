@@ -58,12 +58,26 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "enable" -> {
+                        // [EN] The flag is applied for this call only when `enable` succeeds; a failed `enable` leaves the previous value (review of #64). [CN] 仅当 `enable` 成功时才应用该开关；`enable` 失败则保持原值（#64 评审）。
+                        val previous = CYLWebViewHttpDns.fallbackToSystemDns
                         call.argument<Boolean>("fallbackToSystemDns")?.let { CYLWebViewHttpDns.fallbackToSystemDns = it }
-                        result.success(CYLWebViewHttpDns.enable(hostMappings(call.argument<Map<*, *>>("hostMappings"))))
+                        val started = try {
+                            CYLWebViewHttpDns.enable(hostMappings(call.argument<Map<*, *>>("hostMappings")))
+                        } catch (error: Throwable) {
+                            CYLWebViewHttpDns.fallbackToSystemDns = previous
+                            return@setMethodCallHandler result.error("enable_failed", error.message, null)
+                        }
+                        if (!started) CYLWebViewHttpDns.fallbackToSystemDns = previous
+                        result.success(started)
                     }
                     "setFallbackToSystemDns" -> {
-                        CYLWebViewHttpDns.fallbackToSystemDns = call.argument<Boolean>("fallbackToSystemDns") ?: true
-                        result.success(null)
+                        // [EN] A missing or non-boolean argument is an error, not a silent `true`. [CN] 缺少参数或类型不是布尔值是错误，而不是悄悄变成 `true`。
+                        val value = call.argument<Boolean>("fallbackToSystemDns")
+                        if (value == null) result.error("bad_args", "fallbackToSystemDns must be a boolean", null)
+                        else {
+                            CYLWebViewHttpDns.fallbackToSystemDns = value
+                            result.success(null)
+                        }
                     }
                     "setHostMappings" -> {
                         CYLWebViewHttpDns.setHostMappings(hostMappings(call.argument<Map<*, *>>("hostMappings")))
