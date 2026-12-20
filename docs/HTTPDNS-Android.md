@@ -15,8 +15,16 @@ Opt-in; nothing changes unless the app calls it. Research behind it: [HTTPDNS-Ne
 // [EN] The app asks its HTTPDNS service and passes IP literals. [CN] App 向自己的 HTTPDNS 服务查询，并传入 IP 字面量。
 val ok = CYLWebViewHttpDns.enable(mapOf("api.example.com" to "203.0.113.10"))   // main thread
 CYLWebViewHttpDns.setHostMappings(mapOf("api.example.com" to "203.0.113.11"))   // when the answers change
+// [EN] Several A records, in order: the next one is tried when a connection fails. [CN] 多条 A 记录，按顺序：连接失败时尝试下一条。
+CYLWebViewHttpDns.setHostAddresses(mapOf("api.example.com" to listOf("203.0.113.10", "203.0.113.11")))
 CYLWebViewHttpDns.disable()
 ```
+
+- **[EN]** `setHostAddresses` (Android only; the Flutter and React Native wrappers do not expose it yet) is a no-op while the proxy is not
+  running. When every listed address fails, the system DNS is tried, as for `setHostMappings`. Tested on loopback:
+  `CYLWebViewHttpDnsFailoverTest` (case H of [Example-DNS-Pollution.md](Example-DNS-Pollution.md)).
+- **[CN]** `setHostAddresses`（仅 Android；Flutter 与 React Native 封装尚未提供）在代理未运行时不做任何事。列出的地址全部失败时，与
+  `setHostMappings` 一样回退到系统 DNS。已在回环上测试：`CYLWebViewHttpDnsFailoverTest`（见上述文档用例 H）。
 
 - **[EN]** `enable` returns false and starts nothing when the installed WebView has no proxy override; keep the current approach then. A
   host without a mapping, or whose IPs all fail, uses the system DNS. The server at the IP must hold a certificate for the host name: the
