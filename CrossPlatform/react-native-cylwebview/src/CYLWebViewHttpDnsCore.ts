@@ -49,18 +49,42 @@ export type CYLWebViewHttpDns = {
  * [CN] 在原生侧之上（或没有原生侧）构建该 API。
  */
 export function createCYLWebViewHttpDns(native: CYLWebViewHttpDnsNative | null | undefined): CYLWebViewHttpDns {
+  // [EN] The last value this API set (the native side has no getter); `enable` puts it back when it fails (review of #65).
+  // [CN] 本 API 最近一次设置的值（原生侧没有读取方法）；`enable` 失败时恢复它（#65 评审）。
+  let fallback = true;
+  const hasFlag = (): boolean => typeof native?.setFallbackToSystemDns === 'function';
+  const setFlag = async (value: boolean): Promise<void> => {
+    if (!hasFlag()) {
+      return; // [EN] older native module: nothing to set. [CN] 旧原生模块：无可设置。
+    }
+    await native!.setFallbackToSystemDns!(value);
+    fallback = value;
+  };
   return {
     enable: async (hostMappings, options) => {
       if (!native) {
         return false;
       }
-      if (options?.fallbackToSystemDns !== undefined) {
-        await native.setFallbackToSystemDns(options.fallbackToSystemDns);
+      const previous = fallback;
+      const asked = options?.fallbackToSystemDns;
+      if (asked !== undefined) {
+        await setFlag(asked);
       }
-      return await native.enable(hostMappings);
+      try {
+        const started = await native.enable(hostMappings);
+        if (!started && asked !== undefined) {
+          await setFlag(previous);
+        }
+        return started;
+      } catch (error) {
+        if (asked !== undefined) {
+          await setFlag(previous).catch(() => {});
+        }
+        throw error;
+      }
     },
     setFallbackToSystemDns: async (value) => {
-      await native?.setFallbackToSystemDns(value);
+      await setFlag(value);
     },
     setHostMappings: async (hostMappings) => {
       await native?.setHostMappings(hostMappings);

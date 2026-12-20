@@ -135,3 +135,13 @@ These are forum posts, blogs and vendor documents, 2015 to 2024; addresses and o
 - [APNIC Labs: Chrome probes the resolver with random names to detect NXDOMAIN substitution](https://labs.apnic.net/?p=1761) (case F)
 - [Ubuntu: basic DNSSEC troubleshooting (`+cd`, validating or not)](https://ubuntu.com/server/docs/how-to/networking/dnssec-troubleshooting) (background; DNSSEC is not tested here)
 - [badssl.com: `wrong.host`, `expired`, `self-signed` certificate pages](https://github.com/lgarron/badssl.com) (case E)
+
+## Platform matrix of the system-DNS flag / 系统 DNS 开关的平台矩阵
+
+| Platform / 平台 | Flag / 开关 | Status / 状态 |
+|:---|:---|:---|
+| Android | `CYLWebViewHttpDns.fallbackToSystemDns` | implemented, unit-tested / 已实现并有单元测试 |
+| React Native (Android) | `setFallbackToSystemDns`, `enable(map, { fallbackToSystemDns })` | implemented; optional on older native modules; restored when `enable` fails; node-tested, no device run / 已实现；旧原生模块可缺；`enable` 失败时恢复；有 node 测试，未在设备上运行 |
+| React Native (iOS), other platforms / 其他平台 | no native side / 无原生侧 | no-op, `enable` gives false / 不做任何事，`enable` 返回 false |
+| Flutter | see PR 64 / 见 PR 64 | separate PR / 单独 PR |
+| HarmonyOS | see PR 66 / 见 PR 66 | separate PR / 单独 PR |
