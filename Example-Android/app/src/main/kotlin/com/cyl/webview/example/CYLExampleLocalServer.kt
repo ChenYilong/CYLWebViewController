@@ -48,13 +48,13 @@ object CYLExampleLocalServer {
         server.route("/dns") { CYLLocalResponse("host ${it.host}", contentType = "text/plain; charset=utf-8") }
         // [EN] The single sign-on style chain over two hosts of one server; each hop passes on the Cookie header it received. [CN] 同一服务两个主机之间的单点登录式重定向链；每一跳把收到的 Cookie 头传下去。
         server.route("/sso/start") {
-            CYLLocalResponse.redirect(withToken(server.origin("localhost") + "/sso/hop?start=" + enc(it.headers["cookie"]), it.param("token")), listOf("Set-Cookie" to "sid=chain; Path=/"))
+            redirectWithToken(it, server.origin("localhost") + "/sso/hop?start=" + enc(it.headers["cookie"]), listOf("Set-Cookie" to "sid=chain; Path=/"))
         }
         server.route("/sso/hop") {
-            CYLLocalResponse.redirect(withToken(server.origin("127.0.0.1") + "/sso/final?start=" + enc(it.param("start")) + "&hop=" + enc(it.headers["cookie"]), it.param("token")), listOf("Set-Cookie" to "hop=chain; Path=/"))
+            redirectWithToken(it, server.origin("127.0.0.1") + "/sso/final?start=" + enc(it.param("start")) + "&hop=" + enc(it.headers["cookie"]), listOf("Set-Cookie" to "hop=chain; Path=/"))
         }
         server.route("/sso/final") {
-            CYLLocalResponse.redirect(withToken("/web/local/sso.html?start=" + enc(it.param("start")) + "&hop=" + enc(it.param("hop")) + "&final=" + enc(it.headers["cookie"]), it.param("token")))
+            redirectWithToken(it, "/web/local/sso.html?start=" + enc(it.param("start")) + "&hop=" + enc(it.param("hop")) + "&final=" + enc(it.headers["cookie"]))
         }
     }
 
@@ -71,6 +71,13 @@ object CYLExampleLocalServer {
      */
     fun withToken(url: String, token: String?): String =
         if (token == null) url else url + (if ('?' in url) "&" else "?") + "token=" + URLEncoder.encode(token, "UTF-8")
+
+    /**
+     * [EN] One place for the redirect handlers: the redirect to [url] carries the token of [request] (none: unchanged), with the given headers.
+     * [CN] 重定向处理器的统一入口：重定向到 [url]，并带上 [request] 的令牌（没有则不变），可附加响应头。
+     */
+    fun redirectWithToken(request: com.cyl.webview.CYLLocalRequest, url: String, headers: List<Pair<String, String>> = emptyList()) =
+        CYLLocalResponse.redirect(withToken(url, request.param("token")), headers)
 
     private fun enc(text: String?) = URLEncoder.encode(text ?: "(none)", "UTF-8")
 

@@ -1,5 +1,6 @@
 package com.cyl.webview.example
 
+import com.cyl.webview.CYLLocalRequest
 import com.cyl.webview.CYLLocalServer
 import java.net.HttpURLConnection
 import java.net.URL
@@ -49,7 +50,7 @@ class CYLExampleLocalServerTest {
 
     @Test
     fun requestWithoutTheTokenIs403() {
-        for (path in listOf("/echo", "/status/200", "/cookie", "/dns", "/slow?ms=0", "/sso/start")) {
+        for (path in listOf("/echo", "/status/200", "/cookie", "/dns", "/slow?ms=0", "/sso/start", "/sso/hop", "/sso/final")) {
             assertEquals(path, 403, get(server.origin() + path).responseCode)
         }
         assertEquals(403, get(server.origin() + "/status/200?token=wrong").responseCode)
@@ -65,6 +66,21 @@ class CYLExampleLocalServerTest {
         assertTrue(final, final.startsWith("http://127.0.0.1:${server.port}/sso/final?") && final.endsWith("&token=$token"))
         val page = location(get(final))
         assertTrue(page, page.startsWith("/web/local/sso.html?") && page.endsWith("&token=$token"))
+    }
+
+    // [EN] Review of #68: a wrong token stops every step of the chain, and the helper adds the token of the request (none: unchanged).
+    // [CN] #68 评审：错误的令牌会挡住链上每一步；辅助函数带上请求的令牌（没有则不变）。
+    @Test
+    fun wrongTokenStopsEveryStepOfTheChain() {
+        for (path in listOf("/sso/start", "/sso/hop?start=x", "/sso/final?start=x&hop=y")) {
+            assertEquals(path, 403, get(server.origin() + path + (if ('?' in path) "&" else "?") + "token=wrong").responseCode)
+        }
+    }
+
+    @Test
+    fun redirectWithTokenCarriesTheTokenOfTheRequest() {
+        val with = CYLExampleLocalServer.redirectWithToken(CYLLocalRequest("GET", "/x", "token=$token", emptyMap(), ByteArray(0)), "/web/x?a=1")
+        assertEquals("/web/x?a=1&token=$token", with.headers.first { it.first == "Location" }.second)
     }
 
     private fun location(connection: HttpURLConnection): String {
