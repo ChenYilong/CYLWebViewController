@@ -1,0 +1,44 @@
+# CI/CD and the dry run of local CI (tag: `ci-cd`)
+
+Full text of the `ci-cd` rules; [AGENTS.md](../../AGENTS.md) keeps the summary. Added 2026-12-18 by the owner. **Read this file in full,
+every line, before any CI/CD operation** ([instructions.md](instructions.md), rule 6): editing or running a workflow, a CI
+script (`scripts/ci-*.sh`, `scripts/tests/`), the release or mirror script (`scripts/sync-spm-mirror.sh`), a dry run of
+the local CI, or reading CI results to decide on a merge. Then do the CI/CD operation. The status of the jobs is in
+[docs/CI.md](../CI.md); read it too.
+
+- Prompt (verbatim, 2026-12-18): "执行ci cd 操作前，必须全文阅读ci cd 对应的tag文件。再进行ci cd操作。 进行dry run local ci的时候，优先使用mobai 进行模拟器操作，如果本地机器没有安装就安装并优先使用以此完成模拟器调试截图等行为：brew install mobai-app/tap/simslim"
+- Prompt (English): "Before a CI/CD operation, read the tag file of CI/CD in full, then do the CI/CD operation. When doing a dry run of
+  the local CI, prefer mobai for simulator work; if it is not installed on the local machine, install it and prefer it for the
+  simulator debugging, screenshots and the like: brew install mobai-app/tap/simslim"
+- Reading (this session's): "mobai" is the tool of that name's tap, `simslim` (formula `mobai-app/tap/simslim`). It slims a
+  simulator by disabling background daemons so that more simulators run on one Mac. It has no screenshot command; the screenshot
+  is taken with `xcrun simctl io <udid> screenshot <file>` on the simulator that simslim prepared.
+
+## Rules
+
+1. **Read first.** This file and [docs/CI.md](../CI.md) in full, then the workflow or script you are about to touch.
+2. **A dry run of the local CI runs what the workflows run, on this machine, before anything is pushed.** In this order:
+   1. The Linux-type steps of `.github/workflows/cross-platform.yml` and `ios.yml`, as written there (each `run:` line):
+      `node scripts/sync-bridge-js.js --check`, `bash scripts/ts-bundle-check.sh`, the `node --test` lines, the HarmonyOS,
+      Mini Program and React Native dispatcher tests, `shellcheck scripts/*.sh scripts/tests/*.sh`,
+      `bash scripts/tests/ci-docs-only-test.sh`. Neither `act` nor Docker is used.
+   2. The iOS jobs (`spm`, `unit-tests`, `demo`) on the Mac, from an APFS copy ([macos.md](macos.md)), on your own simulator.
+      The other platforms (Android, Flutter, React Native, HarmonyOS, Mini Program) run on the Windows machine.
+   3. Say which steps could not run (missing SDK, JDK, device) in the report; a step that did not run is never reported as passed.
+   4. A dry run leaves the working tree as it found it: `scripts/ts-bundle-check.sh` rewrites the generated bundles (line endings only) and
+      creates `TS/package-lock.json`. Run `git status` afterwards, restore the bundles with `git checkout --` and delete the lock file
+      (never commit a `*.lock` or lock file of this kind).
+3. **Simulator work in a dry run goes through simslim first.** If `simslim` is missing, install it with
+   `brew install mobai-app/tap/simslim` and use it. On your own simulator (`xcrun simctl create`, by UDID, [macos.md](macos.md)):
+   `simslim on <udid>` before the run, `simslim status <udid>` to confirm, `simslim off <udid>` when the simulator is kept.
+   Take debugging screenshots with `xcrun simctl io <udid> screenshot <file>` and look at them before reporting. Delete only your own
+   simulator. Never `simctl shutdown all`, never kill processes by name.
+4. **A dry run of the release script never touches the real mirror**: `CYL_SPM_MIRROR_URL=<local bare repository>
+   CYL_SPM_MIRROR_TAG=<x.y.z> CYL_SPM_SOURCE_SHA=<commit> bash scripts/sync-spm-mirror.sh master`, then run it again (the second run
+   must write nothing). The real mirror, tags and releases are pushed only with the owner's word.
+   **A JDK without `sudo`:** Android jobs need JDK 17 to 24 (Android Studio's own JDK is too new). `brew install --cask temurin@17` asks for a `sudo`
+   password and `brew install openjdk@17` builds from source on Intel, so unpack the package instead:
+   `pkgutil --expand-full <OpenJDK17U-jdk_x64_mac_hotspot_*.pkg> <dir>`, copy `temurin-17.jdk` into `~/Library/Java/JavaVirtualMachines/`; then
+   `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`. Android CI's SDK is at `/Volumes/MacData/Developer/AndroidSDK` on this Mac.
+5. **Screenshots are evidence, not attachments**: they go to the image repository ([documentation.md](documentation.md)), never into this one.
+6. **Record the dry run** in [docs/CI.md](../CI.md) (steps run, steps not run, date) when the CI changed.
