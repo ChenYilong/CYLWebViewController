@@ -84,6 +84,15 @@ table, no other part of this file may contain links.
 - Never commit `._*` files, `*.lock` files, or `issues/` (a private export).
 - Full rule: at reference of this tag (not required; do not read by default).
 
+## CI/CD and the dry run of local CI (tag: `ci-cd`)
+
+- **Before any CI/CD operation, read the `ci-cd` reference doc in full, then do the operation** (workflows, `scripts/ci-*.sh`,
+  the release or mirror script, a dry run of the local CI, reading CI results to decide a merge).
+- A dry run of the local CI runs the workflows' own steps on this machine (iOS on the Mac, the other platforms on the Windows machine).
+- Simulator work in a dry run goes through `simslim` (mobai) first: `brew install mobai-app/tap/simslim` when missing, your own simulator by
+  UDID, screenshots with `xcrun simctl io`. The release script is dry-run against a local bare repository, never the real mirror.
+- Full rule: at reference of this tag (not required; do not read by default). Skill: `cyl-ci-dry-run`.
+
 ## Examples and demos (tag: `examples`)
 
 - **Before any work on an example or a demo, read the `examples` reference doc in full, then do the work.**
@@ -143,6 +152,7 @@ table, no other part of this file may contain links.
 | `macos` | macOS only: Xcode, simulator, local builds | [reference](docs/instructions/macos.md) (not required; do not read by default) |
 | `testing` | Testing, CI and commands | [reference](docs/instructions/testing.md) (not required; do not read by default) |
 | `git` | Git, commits and pull requests | [reference](docs/instructions/git.md) (not required; do not read by default) |
+| `ci-cd` | CI/CD and the dry run of local CI | [reference](docs/instructions/ci-cd.md) (not required; do not read by default) |
 | `examples` | Examples and demos | [reference](docs/instructions/examples.md) (not required; do not read by default) |
 | `lifecycle` | Page load lifecycle and its libraries | [reference](docs/instructions/lifecycle.md) (not required; do not read by default) |
 | `tabbar` | Tab bar and plus button | [reference](docs/instructions/tabbar.md) (not required; do not read by default) |
