@@ -28,6 +28,16 @@ object CYLExampleLocalServer {
     fun start(context: Context): Int {
         if (server.isRunning) return server.port
         server.assetRoute("/web/", context.applicationContext.assets.asLocalAssets(), root = "web")
+        return begin()
+    }
+
+    /** [EN] The same server without the page route (it needs Android assets), so a JVM test can reach the real object, its token included. [CN] 同一个服务，但没有页面路由（它需要 Android assets），使 JVM 测试能访问真实对象（含其令牌）。 */
+    @Synchronized
+    internal fun startWithoutPages(): Int = if (server.isRunning) server.port else begin()
+
+    internal fun stopForTest() = server.stop()
+
+    private fun begin(): Int {
         addRoutes(server)
         return server.start()
     }

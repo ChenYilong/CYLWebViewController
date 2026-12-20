@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** Android example server token, tests: a JVM test runs the real `CYLExampleLocalServer` object (`startWithoutPages`, `stopForTest`) and expects 403 without its token on every route; the `/web/` prefix needs the token; `scripts/shared-scenarios.test.js` checks the referrer meta of the four pages, the link and form rewriting, and `token={token}` of the local `dnsPollutionCases`.
+- **[CN]** Android 示例服务令牌，测试：JVM 测试运行真实的 `CYLExampleLocalServer` 对象（`startWithoutPages`、`stopForTest`），在没有令牌时每条路由都应返回 403；`/web/` 前缀需要令牌；`scripts/shared-scenarios.test.js` 检查四个页面的 referrer meta、链接与表单的改写，以及本地 `dnsPollutionCases` 的 `token={token}`。
 - **[EN]** Example (token server): the four shared pages send no Referer (`<meta name="referrer" content="no-referrer">`, the token is in their address); the redirect handlers go through `CYLExampleLocalServer.redirectWithToken`; tests for a wrong token on every step of the `/sso` chain.
 - **[CN]** 示例（令牌服务）：四个共享页面不发送 Referer（令牌在它们的地址里）；重定向处理器统一走 `CYLExampleLocalServer.redirectWithToken`；新增 `/sso` 链每一步错误令牌的测试。
 - **[EN]** Android example: the local server now runs with `CYLLocalServer.randomToken()` (task 35). The panel resolves `{token}` in scenario URLs, the shared pages (`Example-Shared/web/local/*.html`, `dns/burst.html`) carry the `token` of their address into every request and link (no token: unchanged), the `/sso/*` redirects copy it into `Location`. No core change; works with the pre-Ktor and the Ktor core. JVM tests for the placeholder, the redirect copy and the 403 without a token; `shared-scenarios.test.js` checks `{token}` and the page snippet. Still open: an app that can read the WebView address or sniff loopback is not stopped (`docs/Local-Server.md`).

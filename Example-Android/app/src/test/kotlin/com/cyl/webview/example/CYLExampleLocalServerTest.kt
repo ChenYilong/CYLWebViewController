@@ -83,8 +83,42 @@ class CYLExampleLocalServerTest {
         assertEquals("/web/x?a=1&token=$token", with.headers.first { it.first == "Location" }.second)
     }
 
+    @Test
+    fun thePagePrefixNeedsTheTokenToo() {
+        // [EN] `/web/` is served by the core's assetRoute (the real one needs Android assets): the token check is the same for every route. [CN] `/web/` 由核心的 assetRoute 提供（真实的需要 Android assets）：令牌检查对所有路由相同。
+        val pages = CYLLocalServer(token).also { it.assetRoute("/web/", com.cyl.webview.CYLLocalAssets { java.io.ByteArrayInputStream("page".toByteArray()) }, root = "web"); it.start() }
+        try {
+            assertEquals(403, get(pages.origin() + "/web/local/index.html").responseCode)
+            assertEquals(403, get(pages.origin() + "/web/local/index.html?token=wrong").responseCode)
+            assertEquals(200, get(pages.origin() + "/web/local/index.html?token=$token").responseCode)
+        } finally {
+            pages.stop()
+        }
+    }
+
     private fun location(connection: HttpURLConnection): String {
         assertEquals(302, connection.responseCode)
         return connection.getHeaderField("Location")
+    }
+}
+
+/**
+ * [EN] The real [CYLExampleLocalServer] object (its own token, its own routes), without the page route that needs Android assets: removing the token from the object fails here.
+ * [CN] 真实的 [CYLExampleLocalServer] 对象（它自己的令牌和路由），不含需要 Android assets 的页面路由：从对象中去掉令牌会在这里失败。
+ */
+class CYLExampleLocalServerObjectTest {
+    @After
+    fun stop() = CYLExampleLocalServer.stopForTest()
+
+    private fun code(url: String): Int = (URL(url).openConnection() as HttpURLConnection).apply { instanceFollowRedirects = false }.responseCode
+
+    @Test
+    fun theRealServerRunsWithItsOwnToken() {
+        assertTrue("the token is a random hex string", CYLExampleLocalServer.token.matches(Regex("[0-9a-f]{32}")))
+        val base = "http://127.0.0.1:${CYLExampleLocalServer.startWithoutPages()}"
+        for (path in listOf("/echo", "/status/200", "/cookie", "/dns", "/sso/start", "/sso/hop", "/sso/final")) {
+            assertEquals(path, 403, code(base + path))
+        }
+        assertEquals(200, code(base + "/status/200?token=" + CYLExampleLocalServer.token))
     }
 }
