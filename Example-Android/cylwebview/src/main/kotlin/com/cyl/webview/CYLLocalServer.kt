@@ -206,7 +206,7 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     private suspend fun serve(call: ApplicationCall) {
         val uri = call.request.uri
         val headers = HashMap<String, String>()
-        call.request.headers.entries().forEach { headers[it.key.lowercase()] = it.value.joinToString(", ") }
+        call.request.headers.entries().forEach { headers[it.key.lowercase()] = it.value.joinToString(if (it.key.equals("Cookie", ignoreCase = true)) "; " else ", ") }
         val method = call.request.httpMethod.value
         val path = uri.substringBefore("?")
         val query = uri.substringAfter("?", "")
@@ -253,8 +253,11 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     }
 
     private fun log(request: CYLLocalRequest) {
-        requests.add(request)
-        while (requests.size > MAX_LOGGED) runCatching { requests.removeAt(0) }
+        // [EN] One lock for add and trim: from several handler threads, trimming without it could drop more than the oldest. [CN] 添加与裁剪用同一把锁：多个处理线程下，不加锁的裁剪可能丢掉不止最旧的那条。
+        synchronized(requests) {
+            requests.add(request)
+            while (requests.size > MAX_LOGGED) requests.removeAt(0)
+        }
     }
 
     companion object {

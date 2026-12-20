@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** Android core, review items of #60: `CYLLocalServer` keeps the request log under one lock (no over-trimming from several handler threads) and joins repeated `Cookie` lines with `; ` (test `repeatedCookieLinesAreJoinedWithASemicolon`). CI: new job `android-r8` builds `:app:assembleMinified` (a debug-signed `minified` build type with R8 on), which guards `cylwebview/consumer-rules.pro`. Not done: emulator A to H on this head and the `shrinkResources` crash (see the PR).
+- **[CN]** Android 核心，#60 的评审项：`CYLLocalServer` 用同一把锁维护请求记录（多个处理线程下不会过度裁剪），并用 `; ` 合并重复的 `Cookie` 行（测试 `repeatedCookieLinesAreJoinedWithASemicolon`）。CI：新增 `android-r8` 任务，构建 `:app:assembleMinified`（开启 R8、使用 debug 签名的 `minified` 构建类型），守住 `cylwebview/consumer-rules.pro`。未完成：此提交上的模拟器 A 至 H 与 `shrinkResources` 崩溃（见 PR）。
 
 - **[EN]** Android core: `CYLLocalServer` reads at most `maxConnections` request bodies at once (a `Semaphore` around the body read; test `onlyMaxConnectionsBodiesAreReadAtOnce`); `docs/Local-Server.md` says that the server was run only on an API 37 emulator.
 - **[CN]** Android 核心：`CYLLocalServer` 同时最多读取 `maxConnections` 个请求体（读取外加 `Semaphore`；测试 `onlyMaxConnectionsBodiesAreReadAtOnce`）；`docs/Local-Server.md` 注明该服务只在 API 37 模拟器上运行过。

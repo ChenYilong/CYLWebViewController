@@ -219,6 +219,16 @@ class CYLLocalServerTest {
         }
 
     @Test
+    fun repeatedCookieLinesAreJoinedWithASemicolon() {
+        // [EN] Two Cookie lines are one cookie header "a=1; b=2" (RFC 6265), not "a=1, b=2". [CN] 两行 Cookie 合成一个 cookie 头 "a=1; b=2"（RFC 6265），而不是 "a=1, b=2"。
+        val s = server()
+        s.route("/") { CYLLocalResponse(it.headers["cookie"] ?: "none") }
+        s.start()
+        val answer = raw(s.port, "GET / HTTP/1.1\r\nHost: localhost\r\nCookie: a=1\r\nCookie: b=2\r\n\r\n".toByteArray())
+        assertEquals(answer, "a=1; b=2", answer.substringAfter("\r\n\r\n"))
+    }
+
+    @Test
     fun chunkedBodyOverTheLimitIs413() {
         // [EN] A chunked body has no Content-Length: the server must count it. [CN] 分块请求体没有 Content-Length：服务必须自己计数。
         val s = server()

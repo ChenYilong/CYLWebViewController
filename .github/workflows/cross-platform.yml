@@ -106,6 +106,24 @@ jobs:
           done
           exit 1
 
+  # [EN] Guards cylwebview/consumer-rules.pro: the minified build stops with "Missing class java.lang.management.ManagementFactory" without it.
+  # [CN] 守住 cylwebview/consumer-rules.pro：没有它，压缩构建会因 "Missing class java.lang.management.ManagementFactory" 中止。
+  android-r8:
+    name: Android R8 (minified) build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.4.1
+      - name: assembleMinified (R8 on)
+        run: gradle -p Example-Android --console=plain :app:assembleMinified
+
   react-native-types:
     name: React Native typecheck
     runs-on: ubuntu-latest
