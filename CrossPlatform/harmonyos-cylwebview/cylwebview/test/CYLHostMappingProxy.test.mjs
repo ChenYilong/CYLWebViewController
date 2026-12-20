@@ -91,3 +91,31 @@ test('an unmapped host falls back to the system resolver', async () => {
   const t = new m.CYLHostMappingTable();
   assert.equal(await t.resolve('b.test', async (h) => '8.8.8.8'), '8.8.8.8');
 });
+
+// [EN] Review of #66 (DNS case B on HarmonyOS): a mapped host whose IP refuses the connection ends with 502 and the system resolver is NEVER asked,
+//      so a polluted answer fails visibly (no hidden fallback). An unmapped host does reach the system resolver. This is the behaviour behind
+//      "case B needs no fallbackToSystemDns on HarmonyOS"; it replaces reading that the key is absent.
+// [CN] #66 评审（鸿蒙的 DNS 用例 B）：已映射主机的 IP 拒绝连接时以 502 结束，且系统解析器从不被询问，被污染的答案因此明确失败（没有隐藏的回退）。
+//      未映射的主机才会走系统解析。这是“鸿蒙上用例 B 不需要 fallbackToSystemDns”背后的行为，取代只检查键不存在。
+test('a mapped IP that refuses ends with 502 and the system resolver is never asked', async () => {
+  const asked = [];
+  const t = new m.CYLHostMappingTable();
+  t.set(m.cylParseHostMappings('x.test=127.0.0.1'));
+  const closed = { client: 0 };
+  const written = [];
+  const client = { write: (b) => written.push(text(b)), close: () => { closed.client++; } };
+  const network = {
+    resolve: (h) => t.resolve(h, async (host) => { asked.push(host); return '8.8.8.8'; }),
+    connect: async () => { throw new Error('ECONNREFUSED'); },
+  };
+  const s = new m.CYLConnectSession(client, network);
+  s.feed(bytes('CONNECT x.test:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  assert.match(written[0], /^HTTP\/1\.1 502/);
+  assert.equal(closed.client, 1);
+  assert.deepEqual(asked, [], 'a mapped host never reaches the system resolver');
+  const u = new m.CYLConnectSession(client, network);
+  u.feed(bytes('CONNECT other.test:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  assert.deepEqual(asked, ['other.test'], 'an unmapped host does');
+});
