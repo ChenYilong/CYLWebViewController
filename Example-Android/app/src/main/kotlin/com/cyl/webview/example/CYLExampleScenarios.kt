@@ -22,7 +22,7 @@ class CYLExampleScenario(
     val mapping: Map<String, String> = emptyMap(), val expectLoadFail: Boolean = false, val notes: String = "",
     // [EN] The switch the panel's Compare button turns off (`compareSwitch` of the file); null: the panel picks one. [CN] 面板“对比”按钮关闭的开关（文件的 `compareSwitch`）；null 表示由面板选择。
     val compareSwitch: String? = null,
-    // [EN] The `fallbackToSystemDns` of a DNS case: set before the run, the default (true) is restored after; null: leave the default. [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置，运行后恢复默认值（true）；null 表示保持默认。
+    // [EN] The `fallbackToSystemDns` of a DNS case: set before the run, the value from before the run is restored after; null: leave it as it is. [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置，运行后恢复运行前的值；null 表示保持不变。
     val fallbackToSystemDns: Boolean? = null,
 ) {
     val isLocal: Boolean get() = "{port}" in url

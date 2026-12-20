@@ -171,8 +171,9 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
      */
     private fun execute(card: CYLPanelCard, off: String?, onDone: (CYLPanelRun?, String?) -> Unit) {
         val scenario = card.scenario
-        // [EN] The case's system-DNS setting holds for this run only: every way out puts the default back. [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都会恢复默认值。
-        val done = { run: CYLPanelRun?, problem: String? -> CYLWebViewHttpDns.fallbackToSystemDns = true; onDone(run, problem) }
+        // [EN] The case's system-DNS setting holds for this run only: every way out puts back the value the app had before (not a fixed true; review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都恢复运行前 App 已有的值（不是固定的 true；#63 评审）。
+        val previousFallback = CYLWebViewHttpDns.fallbackToSystemDns
+        val done = { run: CYLPanelRun?, problem: String? -> CYLWebViewHttpDns.fallbackToSystemDns = previousFallback; onDone(run, problem) }
         val web = container()?.webView ?: return done(null, "the Browser tab has no web view")
         val text = mappingText(card)
         if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, "Type the real IP in the field first (replace ${CYLPanelCard.PLACEHOLDER})")

@@ -45,7 +45,7 @@ a name no DNS knows, through the mapping to 127.0.0.1 (case B and C in miniature
 **[EN]** Case B and the system-DNS fallback. `CYLLocalProxy` falls back to the system DNS when every mapped IP fails, so on a clean network a polluted
 mapping to `127.0.0.1` would still open the page and B would differ from what a polluted network shows (Android showed Failed, the first Flutter and React Native ports copied it).
 B is made deterministic without relying on the fallback: its entry in the shared file has `"fallbackToSystemDns": false`, the panel sets
-`CYLWebViewHttpDns.fallbackToSystemDns = false` before the run and puts the default (true) back after it. Case D keeps the fallback on and says so: it is the
+`CYLWebViewHttpDns.fallbackToSystemDns = false` before the run and puts back the value from before the run after it (the default true unless the app changed it). Case D keeps the fallback on and says so: it is the
 case that tests the fallback. Compare ON vs OFF for B: ON (mapping on, fallback off) must not load, OFF (mapping off) loads, so the verdict is "the switch matters".
 **[CN]** 用例 B 与“回退到系统 DNS”。映射的 IP 全部失败时 `CYLLocalProxy` 会回退到系统 DNS，所以在干净网络上，指向 `127.0.0.1` 的污染映射仍会打开页面，
 B 就与被污染网络上的表现不同（Android 显示 Failed，最初的 Flutter 与 React Native 移植照抄了它）。B 不再依赖回退：共用文件中它的条目带
