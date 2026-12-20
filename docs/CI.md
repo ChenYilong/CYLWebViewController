@@ -30,7 +30,7 @@
 | `ios.yml` | `unit-tests` | the package tests (`scripts/unit-tests.sh`, 20 tests at `74b97cf` per the port log) on the newest iPhone simulator | macOS only: not run |
 | `ios.yml` | `demo` | `CYLWebViewControllerDemo` builds with the local package (`scripts/ci-build-example.sh`) | macOS only: not run |
 | `cross-platform.yml` | `bridge-script` | bridge script copies, wire protocol, HarmonyOS, Mini Program and React Native dispatcher tests (pull request 2); since 2026-12-13 also the Ajax hook: the unit tests of `cyl-ajax-hook` on the merged engine (`TS/test/ajax-hook-engine.test.js`, 18 tests) and the bridge hook (`TS/test/ajax-hook-bridge.test.js`, 22 tests), and the generated Ajax hook script of Android (`CrossPlatform/bridge-js/test/ajax-hook-script.test.js`, 4 tests), see [AjaxHook.md](AjaxHook.md); the `android` job runs the 19 tests of the native `ajax` module (`CYLJSBridgeAjaxModuleTest`) | green on GitHub at `368cdc2` |
-| `cross-platform.yml` | `android` | `:cylwebview:testDebugUnitTest` (pull request 2) | green on GitHub at `368cdc2` |
+| `cross-platform.yml` | `android` | `:cylwebview:testDebugUnitTest` (pull request 2); since 2026-12-20 also `:app:testDebugUnitTest` (the example's JVM tests: Test panel model, example server, Showcase), which no job ran before. [CN] 自 2026-12-20 起还运行 `:app:testDebugUnitTest`（示例的 JVM 测试），此前没有任务运行它们 | `:cylwebview` part green on GitHub at `368cdc2`; the `:app` part ran locally on Windows (JDK 17, Gradle 9.4.1, see docs/Examples.md), its first CI run is this pull request |
 | `cross-platform.yml` | `android-demo` | `:app:assembleDebug`, retried only on a Maven Central 429 (the JitPack-only groups `com.github.ChenYilong…` are never asked from Maven Central: `exclusiveContent` in `Example-Android/settings.gradle.kts`) | not run (no Android SDK here) |
 | `cross-platform.yml` | `react-native-types` | `tsc -p tsconfig.build.json` (the library without `example/`) and the dispatcher tests | ran: clean, 9/9 |
 | `cross-platform.yml` | `flutter` | `flutter pub get`, `flutter analyze`, `flutter test` | ran (Flutter 3.50.3): no issues, 15/15 |
@@ -43,6 +43,19 @@ runner 上编译库、运行包测试、编译 Demo。`cross-platform.yml`（PR 
 Not copied from CYLTabBarController: the Carthage, analyzer, release, publish and screenshot jobs (this package has no
 Carthage framework, no release workflow and no screenshot tests yet).
 未照搬：Carthage、静态分析、发布与截图任务（本包尚无 Carthage framework、发布流程与截图测试）。
+
+## Dry run of the local CI / 本地 CI 干跑 (2026-12-18, rule: [ci-cd.md](instructions/ci-cd.md))
+
+- **[EN]** Ran on the Mac, on `master` content plus the instruction files: the 11 `node` steps of `cross-platform.yml` and `ios.yml`, `shellcheck`
+  and `scripts/tests/ci-docs-only-test.sh` (13 of 13 exit 0); the release script `sync-spm-mirror.sh` against a local bare repository (tag
+  `1.101.3`: written, and a second run wrote nothing); the iOS `demo` job from an APFS copy on an own iPhone 17 Pro (iOS 26.5) simulator slimmed with
+  `simslim on` (173 of 173 daemons disabled): `xcodebuild build` succeeded, the demo launched with `-CYLDemoOpenBrowser https://example.com` and the
+  screenshot (`xcrun simctl io`) showed the page. **Not run:** `spm` and `unit-tests` of `ios.yml`, Android, Flutter, React Native typecheck,
+  HarmonyOS builds (no JDK 17 to 24 and no Flutter SDK on this machine; the Windows machine runs the other platforms). `simslim` has no screenshot command.
+- **[CN]** 在 Mac 上运行：`cross-platform.yml` 与 `ios.yml` 的 11 个 `node` 步骤、`shellcheck`、`ci-docs-only-test.sh`（13 项全部退出码 0）；发布脚本
+  `sync-spm-mirror.sh` 对本地裸仓库干跑（标签 `1.101.3` 已写入，第二次运行不写入）；iOS `demo` 任务在 APFS 副本上，用 `simslim on` 精简后的自建模拟器
+  （iPhone 17 Pro，iOS 26.5，173/173 个后台服务已禁用）构建成功，启动 Demo 并用 `xcrun simctl io` 截图，页面已加载。**未运行：** `ios.yml` 的 `spm` 与
+  `unit-tests`、Android、Flutter、React Native 类型检查、HarmonyOS 构建（本机没有 JDK 17–24 与 Flutter SDK；其他平台在 Windows 机器上运行）。`simslim` 没有截图命令。
 
 ## TODO
 

@@ -187,6 +187,21 @@ test('panel v2: a case that expects the load to fail has no probes (nothing to r
 
 const showcasePages = fs.readdirSync(path.join(root, 'Example-Shared/web/showcase')).filter((f) => f.endsWith('.html')).map((f) => 'showcase/' + f)
 
+test('dnsPollutionCases on the local server carry token={token}', () => {
+  for (const s of config.dnsPollutionCases) if ((s.url || '').includes('{port}')) assert.ok(s.url.includes('token={token}'), `${s.id}: a url on the local server carries token={token}`)
+})
+
+test('local server pages: no referrer, and links and forms go through withToken', () => {
+  const read = (p) => fs.readFileSync(path.join(root, 'Example-Shared', 'web', p), 'utf8')
+  // The token sits in the address: a page must not send it on in a Referer header.
+  for (const p of ['local/index.html', 'local/echo.html', 'local/sso.html', 'dns/burst.html']) {
+    assert.ok(/<meta name="referrer" content="no-referrer">/.test(read(p)), `${p}: <meta name="referrer" content="no-referrer"> is missing`)
+  }
+  assert.ok(/\.action = withToken\('\/echo'\)/.test(read('local/echo.html')), 'echo.html: the form action does not go through withToken')
+  assert.ok(/querySelectorAll\('#list a'\)[\s\S]*withToken\(a\.getAttribute\('href'\)\)/.test(read('local/index.html')), 'index.html: links are not rewritten with withToken')
+  assert.ok(/querySelectorAll\('#intro a'\)[\s\S]*withToken\(a\.getAttribute\('href'\)\)/.test(read('local/sso.html')), 'sso.html: links are not rewritten with withToken')
+})
+
 test('local server pages carry the token: one identical snippet, and every request URL goes through withToken', () => {
   const pages = ['local/index.html', 'local/echo.html', 'local/sso.html', 'dns/burst.html', ...showcasePages]
   const snippets = pages.map((p) => {

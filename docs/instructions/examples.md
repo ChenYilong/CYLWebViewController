@@ -93,7 +93,7 @@ work on an example or a demo of any platform** (owner, 2026-12-12; [instructions
     the commit, rule 5), never with a value set in the example. The same holds for CYLSearch's field and CYLTabBarController's bar.
     What an example may decide is layout: where a list is, and whether it is the whole page.
 
-## Read this file first (restated by the owner, 2026-12-14)
+## Read this file first (restated by the owner, 2026-12-14 and 2026-12-18)
 
 "Before an example operation, read the tag file of examples in full. Then do the example operation." Every line, before
 any work on an example or demo. The tab bar of an example also follows [tabbar.md](tabbar.md): the plus button of
