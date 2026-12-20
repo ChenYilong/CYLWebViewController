@@ -206,7 +206,7 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     private suspend fun serve(call: ApplicationCall) {
         val uri = call.request.uri
         val headers = HashMap<String, String>()
-        call.request.headers.entries().forEach { headers[it.key.lowercase()] = it.value.joinToString(if (it.key.equals("Cookie", ignoreCase = true)) "; " else ", ") }
+        call.request.headers.entries().forEach { headers[it.key.lowercase()] = it.value.joinToString(", ") }
         val method = call.request.httpMethod.value
         val path = uri.substringBefore("?")
         val query = uri.substringAfter("?", "")
