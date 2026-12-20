@@ -52,6 +52,9 @@ dependencies {
     //      （Ktor 通过 slf4j 打日志，Android 没有绑定）；想要 Ktor 日志的 App 可以排除它。
     implementation(libs.ktor.server.cio)
     implementation(libs.slf4j.nop)
+    // [EN] Named because CYLLocalServer imports kotlinx.coroutines (withTimeout, Semaphore); it no longer rides on Ktor's transitive choice.
+    // [CN] 显式声明，因为 CYLLocalServer 直接导入 kotlinx.coroutines（withTimeout、Semaphore）；不再依赖 Ktor 的传递选择。
+    implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)
     // [EN] android.jar only has stubs of org.json; the dispatcher tests need the real classes. [CN] android.jar 中的 org.json 只是桩；分发器测试需要真实实现。
     testImplementation(libs.json)
