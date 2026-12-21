@@ -185,3 +185,45 @@ No platform reaches 90 by static code alone: 90 means every row run on an emulat
 #71 (CI runs `:app:testDebugUnitTest`, 11 green, clean) and #59 (HarmonyOS Ajax hook, 11 green, clean) were merged with merge commits on the owner's "attempt to merge". #59 was merged before the owner answered whether HarmonyOS PRs may merge; its compile and emulator evidence is the other session's, not re-checked here. #70 was not merged. A revert of #59 is possible on request.
 
 By  @ChenYilong <luohanchenyilong@163.com>
+
+
+## Task: merge all open PRs (2026-12-21) / 任务：合并所有 open PR（2026-12-21）
+
+Prompt, verbatim / 原文：
+
+> Merge all open PRs into the master/main branch after CI is green. Fix merge conflicts. For each open PR you merge: read the descriptions and comment sections of all PRs ready for merging; pay attention to comments that have been reviewed but not marked as resolved; identify any missing points; and move all pending tasks to the comment section of a new branch you create. In the PR description, ensure that this operation creates only a single branch to track the remaining tasks. Once all merges are complete, read the description of the newly created PR and start working on the to-do items, and mark it as draft, not ready to review.
+
+[CN] CI 通过后把所有 open PR 合并到 master/main，解决冲突。对每个合并的 PR：阅读所有待合并 PR 的描述与评论区，留意已评审但未标记解决的评论，找出遗漏点，把所有待办移到你新建分支的评论区。在 PR 描述里保证本次操作只创建一个分支来跟踪剩余任务。全部合并后，阅读新 PR 的描述并开始处理待办，该 PR 标记为 draft，不要标记为可评审。
+
+Rubric / 评分（100，及格 60）：every open PR merged or reported 40; master CI green 10; one branch and one draft PR with the sourced items 20; agent-doable items done and CI green 30.
+
+### TOP / 最优先
+
+- [ ] **HarmonyOS code (#55, #62, #66, #70, and #59 before this operation) was merged without CI building it and without a hand verification.** / 鸿蒙代码合并前 CI 未编译它，也没有人工验证。
+- [ ] **#67 pins CYLCURLNetworking by revision `4135ac9`. Replace it with a tag before any release.** Nothing was tagged or released. / #67 按提交号固定 CYLCURLNetworking，发布前必须换成 tag；本次未打 tag、未发布。
+
+### Agent can do, CI can check / 代理可做且 CI 可验证
+
+- [ ] C1. Run the React Native example's `cylPanelV2Logic.test.mjs` in CI
+- [ ] C2. Shared scenarios `needs` text: drop the stale "PR 57, not compiled"
+- [ ] C3. iOS local server: refuse `..` as a path component only (a file such as `a..b.txt` is served)
+- [ ] C4. iOS local server: tests for the header token, `HEAD` and 431
+- [ ] C5. Android local server: tests for the 431 head limit and a slow client
+- [ ] C6. Remaining code items of the comment "Code work"
+
+### Needs a device, emulator or another machine / 需要设备、模拟器或另一台机器
+
+- [ ] B1. HarmonyOS: compile and run (webViewPool, net.http through the proxy, local server, "Run all" 2 failures)
+- [ ] B2. iOS: local server scenarios A-H, real iPhone, background restart; #67 engine on a device
+- [ ] B3. Android: Ktor emulator A-H, shrinkResources crash, panel checks, Showcase re-run
+- [ ] B4. Flutter and React Native: panel and DNS case B on a device
+- [ ] B5. DNS case M burst in a real web view
+
+### Needs an owner decision / 需要仓库所有者决定
+
+- [ ] A1. DNS case D: expect "opens via fallback" or accept `ERR_TIMED_OUT`?
+- [ ] A2. Example token visible in the address bar: keep or hide?
+- [ ] A3. Screenshots into the image repository `ChenYilong/ChenYilong`
+- [ ] A4. HarmonyOS local server is in the example folder, not the library
+- [ ] A5. Tag CYLCURLNetworking with CYLNetworkEngine (the other repository)
+- [ ] A6. Release tag number for the SwiftPM mirror
