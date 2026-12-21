@@ -393,6 +393,13 @@ class CYLWebViewHttpDns {
 
   static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
 
+  static bool _fallbackToSystemDns = true;
+
+  /// [EN] The value this API last set (true before any call): the native side has no getter. A caller that changes the flag for a while
+  ///      reads it first and puts it back afterwards (the example panel does).
+  /// [CN] 本 API 最近一次设置的值（尚未调用时为 true）：原生侧没有读取方法。临时修改该开关的调用方先读取，之后恢复（示例面板就是这样做的）。
+  static bool get fallbackToSystemDns => _fallbackToSystemDns;
+
   /// [EN] Starts the proxy for every web view of the process. [hostMappings]: host name to IP literal. False when
   ///      this web view has no proxy override (nothing starts). Calling it again only replaces the mappings.
   /// [CN] 为本进程所有 WebView 启动代理。[hostMappings]：域名到 IP 字面量。当前 WebView 不支持代理覆盖时返回 false（不启动任何东西）。
@@ -401,12 +408,14 @@ class CYLWebViewHttpDns {
   /// [CN] [fallbackToSystemDns]：可选，见 [setFallbackToSystemDns]；null 表示保持现状（默认 true）。
   static Future<bool> enable(Map<String, String> hostMappings, {bool? fallbackToSystemDns}) async {
     if (defaultTargetPlatform != TargetPlatform.android) return false;
-    return await _channel.invokeMethod<bool>('enable', {
+    final started = await _channel.invokeMethod<bool>('enable', {
           'hostMappings': hostMappings,
           // [EN] `?value` (null-aware element) needs Dart 3.8; pubspec.yaml requires ^3.13.7. [CN] `?value`（空感知元素）需要 Dart 3.8；pubspec.yaml 要求 ^3.13.7。
           'fallbackToSystemDns': ?fallbackToSystemDns,
         }) ??
         false;
+    if (started && fallbackToSystemDns != null) _fallbackToSystemDns = fallbackToSystemDns;
+    return started;
   }
 
   /// [EN] Whether a host without a mapping, or whose mapped IPs all fail, is looked up with the system DNS (default true). Set false
@@ -419,6 +428,7 @@ class CYLWebViewHttpDns {
   static Future<void> setFallbackToSystemDns(bool value) async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     await _channel.invokeMethod<void>('setFallbackToSystemDns', {'fallbackToSystemDns': value});
+    _fallbackToSystemDns = value;
   }
 
   /// [EN] Replaces the mappings when the HTTPDNS answers change; no effect while disabled. [CN] HTTPDNS 结果变化时替换映射；未启用时无效。

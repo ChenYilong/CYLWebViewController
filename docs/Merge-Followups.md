@@ -212,7 +212,8 @@ Rubric / 评分（100，及格 60）：every open PR merged or reported 40; mast
 - [ ] C6. iOS: `stop()` waits for the port release; engine tests (redirect, cookies, errors, HTTPS SNI); engine / Cronet exclusivity
 - [ ] C7. Android: panel view logic tests and split, localised strings, SSL error main-frame cases, `CYLLocalProxy` thread visibility, repeated `Cookie` lines
 - [ ] C8. HarmonyOS (**CI cannot compile it**): CONNECT proxy limits, local server deadlines and token, long build functions
-- [ ] C9. Flutter / React Native: panel restores `true`, not the previous value; load-end and timeout tests; card order tests
+- [x] C9a. Flutter / React Native: panel restores the previous value, not `true` (2026-12-22; RN test run locally 6 of 6, Dart test NOT VERIFIED)
+- [ ] C9b. Flutter / React Native: load-end and timeout tests; card order tests
 - [ ] C10. Docs: local server parity table, platform matrix, #71 wording, task 35 prompt verbatim; Android docs say the panel restores the default, the code restores the previous value
 - [ ] C11. Found while merging (**not compiled by hvigor**): the HarmonyOS card URLs now drop `token={token}` (node tests only); HarmonyOS notes on Showcase and token need a re-check
 
@@ -235,3 +236,24 @@ Rubric / 评分（100，及格 60）：every open PR merged or reported 40; mast
 
 Status 2026-12-21: C1 to C5 closed (commit `7f5ca62`, all 12 checks green). Full iOS CI on `master` (`117f1d4`) green: https://github.com/ChenYilong/CYLWebViewController/actions/runs/50788985144. Found already done on `master`: the older-native-module guard (React Native), Flutter `bad_args` and restore, iOS route prefix segments and `/status/<n>` range, the HarmonyOS "mapped IP refused, 502" and split `CONNECT` head tests. Score 80 / 100. TODO (20): C6-C11, B1-B5 and A1-A6.
 状态（2026-12-21）：C1 至 C5 已关闭（提交 `7f5ca62`，12 项检查全部通过）；`master` 上完整的 iOS CI 通过。评分 80 / 100；TODO（20 分）：C6-C11、B1-B5、A1-A6。
+
+
+### Hand-off, 2026-12-22 / 移交（2026-12-22）
+
+[EN] State of every open item after the static-code pass. "Verified?" is one of: **local** (run here), **CI** (a CI job runs it on the head), **NOT VERIFIED** (written, never run or compiled; the owner runs the command), **not written**. Search `NOT VERIFIED (2026-12-22)` to find every marked place in code.
+[CN] 静态代码一轮之后每个未完成项的状态。“Verified?”为：**local**（本机已运行）、**CI**（CI 在该提交上运行）、**NOT VERIFIED**（已写未运行或未编译；由所有者执行命令）、**not written**（未写）。在代码中搜索 `NOT VERIFIED (2026-12-22)` 找到全部标记处。
+
+| Item | Verified? | Command for the owner / 所有者执行 |
+|:---|:---|:---|
+| C9a React Native: panel restores previous value, `fallbackToSystemDns()` getter | local (`CYLWebViewHttpDns.test.mjs` 6 of 6 on a type-stripped copy); `tsc` is CI | `cd CrossPlatform/react-native-cylwebview && npm test && npx tsc -p tsconfig.build.json --noEmit` |
+| C9a Flutter: same, `CYLWebViewHttpDns.fallbackToSystemDns` | NOT VERIFIED | `cd CrossPlatform/flutter_cylwebview && flutter analyze && flutter test` |
+| C6 iOS `stop()` waits for the port; engine tests (redirect, cookies, errors, HTTPS SNI) | not written | needs a Mac with Xcode 16.3 |
+| C7 Android panel logic tests, localised strings, SSL error cases, `CYLLocalProxy` visibility | not written | `./gradlew :app:testDebugUnitTest` |
+| C8 HarmonyOS CONNECT limits, #59 redirect bypass, #62 `stopServer()`, #55 `enable()` await, #66 deadline | not written (no hvigor on this machine, and the `net.http` redirect option could not be checked without it) | DevEco Studio / `hvigorw assembleHap` |
+| C9b load-end, timeout and card order tests | not written | as C9a |
+| C10 docs parity table, platform matrix | not written | none |
+| C11 HarmonyOS card URLs without `token={token}` | not written | `node --test scripts/shared-scenarios.test.js` then hvigor |
+| Release script dry run | local: ran `scripts/sync-spm-mirror.sh master` into a bare repository, tag `0.0.0-dryrun`, a rerun printed "nothing written"; the real mirror was not touched | as in the section above |
+
+[EN] Release is still blocked: `Package.swift` pins CYLCURLNetworking by revision `4135ac9`, so a versioned mirror tag cannot be used by version (A5). Score stays 80 / 100: C9a is written, but only the RN half is run, and nothing else moved.
+[CN] 发布仍被阻塞：`Package.swift` 按提交号 `4135ac9` 固定 CYLCURLNetworking，带版本号的镜像 tag 无法按版本使用（A5）。评分维持 80 / 100：C9a 已写，但只运行了 RN 一半，其余没有变化。

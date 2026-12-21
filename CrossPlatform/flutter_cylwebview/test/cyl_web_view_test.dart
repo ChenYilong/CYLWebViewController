@@ -224,10 +224,16 @@ void main() {
     expect(calls.map((c) => c.method).toList(), ['enable', 'setFallbackToSystemDns']);
     expect((calls[0].arguments as Map)['fallbackToSystemDns'], false);
     expect((calls[1].arguments as Map)['fallbackToSystemDns'], true);
+    // [EN] NOT VERIFIED (2026-12-22): written without running (`flutter test`). The getter follows what was set. [CN] 未验证（2026-12-22）：编写时未运行（`flutter test`）。读取方法跟随最近一次设置。
+    expect(CYLWebViewHttpDns.fallbackToSystemDns, true);
+    await CYLWebViewHttpDns.setFallbackToSystemDns(false);
+    expect(CYLWebViewHttpDns.fallbackToSystemDns, false);
+    await CYLWebViewHttpDns.setFallbackToSystemDns(true);
     calls.clear();
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await CYLWebViewHttpDns.setFallbackToSystemDns(false);
     expect(calls, isEmpty);
+    expect(CYLWebViewHttpDns.fallbackToSystemDns, true, reason: 'other platforms: nothing was set');
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     messenger.setMockMethodCallHandler(channel, null);
     debugDefaultTargetPlatformOverride = null;

@@ -36,6 +36,12 @@ export type CYLWebViewHttpDns = {
    *      Android：`CYLWebViewHttpDns.fallbackToSystemDns`；没有原生侧时无效果。
    */
   setFallbackToSystemDns(value: boolean): Promise<void>;
+  /**
+   * [EN] The value this API last set (true before any call): the native side has no getter. A caller that changes the flag for a while
+   *      reads it first and puts it back afterwards (the example panel does).
+   * [CN] 本 API 最近一次设置的值（尚未调用时为 true）：原生侧没有读取方法。临时修改该开关的调用方先读取，之后恢复（示例面板就是这样做的）。
+   */
+  fallbackToSystemDns(): boolean;
   /** [EN] Replaces the mappings; no effect while disabled. [CN] 替换映射；未启用时无效。 */
   setHostMappings(hostMappings: Record<string, string>): Promise<void>;
   /** [EN] Stops the proxy and restores the default routing. [CN] 停止代理并恢复默认路由。 */
@@ -86,6 +92,7 @@ export function createCYLWebViewHttpDns(native: CYLWebViewHttpDnsNative | null |
     setFallbackToSystemDns: async (value) => {
       await setFlag(value);
     },
+    fallbackToSystemDns: () => fallback,
     setHostMappings: async (hostMappings) => {
       await native?.setHostMappings(hostMappings);
     },

@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** Flutter and React Native example panels put back the previous system-DNS fallback value after a run (not `true`); new `CYLWebViewHttpDns.fallbackToSystemDns` getter (Flutter) and `fallbackToSystemDns()` (React Native). The React Native test ran locally; the Dart test is NOT VERIFIED.
+  **[CN]** Flutter 与 React Native 示例面板在运行后恢复之前的系统 DNS 回退值（不是 `true`）；新增读取方法（Flutter `CYLWebViewHttpDns.fallbackToSystemDns`，React Native `fallbackToSystemDns()`）。RN 测试已在本机运行；Dart 测试未验证。
 - **[EN]** iOS `CYLLocalServer`: the assets route refuses `..` as a path component only, so a file such as `a..b.txt` is served. CI also runs the React Native example's Test panel logic tests.
 - **[CN]** iOS `CYLLocalServer`：资源路由只拒绝作为路径段的 `..`，因此 `a..b.txt` 这类文件可以访问。CI 同时运行 React Native 示例的测试面板逻辑测试。
 - **[EN]** iOS `CYLJSBridgeNetworkEngine.uninstall()` (review of #67) undoes only what `install` set: a transport another module installed afterwards stays; the test no longer hard-codes the engine name. Compile-checked by CI only; redirects, cookies, errors and HTTPS/SNI tests are still open.

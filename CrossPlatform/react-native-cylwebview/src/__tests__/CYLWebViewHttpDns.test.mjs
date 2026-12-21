@@ -90,3 +90,20 @@ test('a failed enable restores the previous flag, false result and thrown error 
   await assert.rejects(dns.enable({}, { fallbackToSystemDns: true }), /boom/);
   assert.deepStrictEqual(calls, [true, false], 'back to the value set before');
 });
+
+// [EN] NOT VERIFIED (2026-12-22): written without running; `npm test` in CrossPlatform/react-native-cylwebview runs it.
+// [CN] 未验证（2026-12-22）：编写时未运行；在 CrossPlatform/react-native-cylwebview 执行 `npm test` 运行。
+test('fallbackToSystemDns() reads the value last set, true at first', async () => {
+  const dns = createCYLWebViewHttpDns({
+    enable: async () => true,
+    setHostMappings: async () => {},
+    disable: async () => {},
+    isEnabled: async () => false,
+    setFallbackToSystemDns: async () => {},
+  });
+  assert.strictEqual(dns.fallbackToSystemDns(), true);
+  await dns.setFallbackToSystemDns(false);
+  assert.strictEqual(dns.fallbackToSystemDns(), false);
+  await dns.setFallbackToSystemDns(true);
+  assert.strictEqual(dns.fallbackToSystemDns(), true);
+});

@@ -201,15 +201,16 @@ class CYLExampleTestModel extends ChangeNotifier {
     on
       ..clear()
       ..addAll(wanted);
+    final previousFallback = CYLWebViewHttpDns.fallbackToSystemDns;
     try {
-      // [EN] The case's system-DNS setting holds for this run only (Android: `fallbackToSystemDns`). [CN] 用例的系统 DNS 设置只在本次运行有效（Android：`fallbackToSystemDns`）。
+      // [EN] The case's system-DNS setting holds for this run only (Android: `fallbackToSystemDns`); the previous value comes back (review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效（Android：`fallbackToSystemDns`）；之后恢复之前的值（#63 评审）。
       await CYLWebViewHttpDns.setFallbackToSystemDns(info.fallbackToSystemDns ?? true);
       await _apply(mapping, reload: false);
       return await _runPage(info, url.contains('://') ? url : '$cylExampleSharedRoot$url');
     } catch (error) {
       return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: '$error', probes: _unreadProbes(info));
     } finally {
-      await CYLWebViewHttpDns.setFallbackToSystemDns(true);
+      await CYLWebViewHttpDns.setFallbackToSystemDns(previousFallback);
     }
   }
 
