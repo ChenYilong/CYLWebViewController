@@ -719,6 +719,22 @@ Research / 调研：CYLCURLNetworking `docs/webview-local-server-research.md`. D
 
 TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session); Dart and JS wrappers over the Android core (Flutter, React Native); HarmonyOS `@ohos.net.socket` server; the echo scenario with the Ajax hook off for comparison; a real phone; whether `127.0.0.1` requests bypass the HTTPDNS proxy. Mini Program: impossible, no listening sockets.
 
+## Task 36: HarmonyOS local server and Local server panel group (2026-12-18) / 任务 36：鸿蒙本地服务与面板分组
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** open the HarmonyOS parity PR (same phone-as-web-server component and Test panel group as Android and iOS), give review comments on how to reach 90, and keep fixing until it scores 90. Plan: [Local-Server-CrossPlatform.md](Local-Server-CrossPlatform.md) (H0 to H4). Design and evidence: [Local-Server.md](Local-Server.md).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| H1 pure parser, router, example routes, 15 node tests (limits, `..`, routes) | 20 | 20 |
+| H2 `CYLLocalServer` on `TCPSocketServer`, example server, panel group, compiled with `hvigorw assembleHap` | 30 | 30 |
+| H0 spike (a), (b), (d) on the emulator | 10 | 10 |
+| H0 (c) `applyProxyOverride`, and H3 CONNECT proxy / HTTPDNS | 15 | 0 (not tried, not built) |
+| Run on the emulator: A, B, C, E, F, D, H, and stop then start | 15 | 14 (no real phone) |
+| Docs, changelog, bilingual | 10 | 10 |
+| **Total** | 100 | **84** |
+
+TODO (`DONE` only at 100): spike (c) and H3 (host mapping makes card G and Compare for DNS cases live); a real phone; move `CYLLocalServer` into the `cylwebview` module if rule 6 of `docs/instructions/examples.md` is read to require it; the PR's self-review comment holds the rubric score of this PR.
+
 ## Task 34: iOS local server (2026-12-18) / 任务 34：iOS 本地服务
 
 **Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** Android: complete code plus tests (another session). iOS: write the code statically; the owner compiles and tests everything in one batch on a Mac. 安卓：完整代码加测试（另一会话）。iOS：静态编写代码，由负责人在 Mac 上一次性编译并测试。
@@ -825,3 +841,7 @@ TODO (`DONE` only at 100): `sentBy` in the iOS and HarmonyOS servers; the Showca
 ## Task 32: HarmonyOS parity, Ajax hook (2026-12-18)
 
 [HarmonyOS-Parity.md](HarmonyOS-Parity.md). [EN] Compiled (`hvigorw assembleHap`, 4 errors fixed) and run on the emulator, hook ON and OFF: 18 of 20 Ajax checks, `githubLogin` 8 of 8; 67 node tests; 7 bugs fixed; limits: `PATCH`, POST after 302 (`net.http`). Own estimate 88/100 (no physical device). [CN] 已编译（修复 4 个错误）并在模拟器上运行，hook 开/关：Ajax 检查 18/20，`githubLogin` 8/8；67 个 node 测试；修复 7 个缺陷；限制：`PATCH`、POST 遇 302（`net.http`）。自评 88/100（无真机）。
+
+## Task 33: HarmonyOS web view pool and host mapping (2026-12-18)
+
+[HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md). Compiled with `hvigorw assembleHap` (2026-12-19, BUILD SUCCESSFUL), `hostMapping` run on the emulator, `webViewPool` not run; own estimate 74/100 (9 node tests).

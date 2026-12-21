@@ -1,0 +1,93 @@
+// [EN] The local CONNECT proxy with fake sockets. UNVERIFIED on a device. [CN] 用替身 socket 测试本地 CONNECT 代理；未在设备上验证。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import './cyl-ts-import.mjs';
+
+const m = await import('../src/main/ets/CYLHostMappingProxy.ts');
+const bytes = (s) => new Uint8Array(Buffer.from(s, 'latin1'));
+const text = (b) => Buffer.from(b).toString('latin1');
+const tick = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
+
+function make(table, { failConnect = false } = {}) {
+  const clientOut = [], upstreamOut = [], log = { closedClient: 0, closedUp: 0, connected: null };
+  let push = null;
+  const client = { write: (b) => clientOut.push(text(b)), close: () => { log.closedClient++; } };
+  const network = {
+    resolve: (h) => table.resolve(h, async () => null),
+    connect: async (ip, port, onData, onClose) => {
+      if (failConnect) throw new Error('refused');
+      log.connected = [ip, port];
+      push = onData;
+      return { write: (b) => upstreamOut.push(text(b)), close: () => { log.closedUp++; } };
+    },
+  };
+  const s = new m.CYLConnectSession(client, network);
+  return { s, clientOut, upstreamOut, log, fromUpstream: (t) => push(bytes(t)) };
+}
+const table = (o) => { const t = new m.CYLHostMappingTable(); t.set(m.cylParseHostMappings(o)); return t; };
+
+test('mapping text and records', () => {
+  assert.deepEqual([...m.cylParseHostMappings('GitHub.com = 140.82.1.1\nbad\n=1.1.1.1\nx=')], [['github.com', '140.82.1.1']]);
+  assert.equal(m.cylParseHostMappings({ 'A.Test': '1.2.3.4' }).get('a.test'), '1.2.3.4');
+});
+
+test('head parsing: complete, incomplete, invalid, ipv6', () => {
+  const ok = m.cylParseConnectHead(bytes('CONNECT github.com:443 HTTP/1.1\r\nHost: github.com:443\r\n\r\nEXTRA'));
+  assert.equal(ok.host, 'github.com'); assert.equal(ok.port, 443); assert.equal(ok.length, 'CONNECT github.com:443 HTTP/1.1\r\nHost: github.com:443\r\n\r\n'.length);
+  assert.equal(m.cylParseConnectHead(bytes('CONNECT a.test:443 HTTP/1.1\r\n')), 'incomplete');
+  assert.equal(m.cylParseConnectHead(bytes('GET http://a.test/ HTTP/1.1\r\n\r\n')), 'invalid');
+  assert.equal(m.cylParseConnectHead(bytes('CONNECT a.test:0 HTTP/1.1\r\n\r\n')), 'invalid');
+  assert.equal(m.cylParseConnectHead(bytes('CONNECT [::1]:8443 HTTP/1.1\r\n\r\n')).host, '::1');
+  assert.equal(m.cylParseConnectHead(new Uint8Array(9000).fill(65)), 'invalid');
+});
+
+test('a mapped host connects to the mapped IP, the port stays, bytes flow both ways', async () => {
+  const t = make(table('github.com=140.82.113.4'));
+  let tunnel = null;
+  t.s.onTunnel = (h, p, ip) => { tunnel = [h, p, ip]; };
+  t.s.feed(bytes('CONNECT github.com:443 HTTP/1.1\r\n\r\n\x16\x03\x01'));
+  await tick();
+  assert.deepEqual(t.log.connected, ['140.82.113.4', 443]);
+  assert.deepEqual(tunnel, ['github.com', 443, '140.82.113.4']);
+  assert.equal(t.clientOut[0], 'HTTP/1.1 200 Connection Established\r\n\r\n');
+  assert.deepEqual(t.upstreamOut, ['\x16\x03\x01']);
+  t.s.feed(bytes('more'));
+  t.fromUpstream('server hello');
+  assert.deepEqual(t.upstreamOut, ['\x16\x03\x01', 'more']);
+  assert.equal(t.clientOut[1], 'server hello');
+});
+
+test('a head split over several chunks, and bytes before the connection is up, are kept in order', async () => {
+  const t = make(table('a.test=1.1.1.1'));
+  t.s.feed(bytes('CONNECT a.te'));
+  t.s.feed(bytes('st:443 HTTP/1.1\r\n\r'));
+  t.s.feed(bytes('\nA'));
+  t.s.feed(bytes('B'));
+  await tick();
+  assert.deepEqual(t.upstreamOut, ['AB']);
+});
+
+test('an unknown host with no system answer, a refused connection and a bad request end with 502 / 400 and close', async () => {
+  const a = make(table('')); a.s.feed(bytes('CONNECT x.test:443 HTTP/1.1\r\n\r\n')); await tick();
+  assert.match(a.clientOut[0], /^HTTP\/1\.1 502/); assert.equal(a.log.closedClient, 1);
+  const b = make(table('x.test=9.9.9.9'), { failConnect: true }); b.s.feed(bytes('CONNECT x.test:443 HTTP/1.1\r\n\r\n')); await tick();
+  assert.match(b.clientOut[0], /^HTTP\/1\.1 502/);
+  const c = make(table('')); c.s.feed(bytes('GET / HTTP/1.1\r\n\r\n')); await tick();
+  assert.match(c.clientOut[0], /^HTTP\/1\.1 400/);
+});
+
+test('the client closing closes the upstream once; a late connect is closed', async () => {
+  const t = make(table('a.test=1.1.1.1'));
+  t.s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n')); await tick();
+  t.s.clientClosed(); t.s.clientClosed();
+  assert.equal(t.log.closedUp, 1);
+  const u = make(table('a.test=1.1.1.1'));
+  u.s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n')); u.s.clientClosed(); await tick();
+  assert.equal(u.log.closedUp, 1);
+  assert.deepEqual(u.clientOut, []);
+});
+
+test('an unmapped host falls back to the system resolver', async () => {
+  const t = new m.CYLHostMappingTable();
+  assert.equal(await t.resolve('b.test', async (h) => '8.8.8.8'), '8.8.8.8');
+});

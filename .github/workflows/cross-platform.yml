@@ -45,6 +45,11 @@ jobs:
       - name: HarmonyOS dispatcher and origin rules
         working-directory: CrossPlatform/harmonyos-cylwebview/cylwebview
         run: node --test
+      # [EN] The HarmonyOS example's pure logic: the Test panel cards and the local server's HTTP parser, router and routes (no ArkTS import).
+      # [CN] 鸿蒙示例的纯逻辑：测试面板卡片，以及本地服务的 HTTP 解析器、路由器与路由（不含 ArkTS 导入）。
+      - name: HarmonyOS example logic and local server
+        working-directory: CrossPlatform/harmonyos-cylwebview
+        run: node --test --experimental-strip-types entry/test/CYLExampleScenarioLogic.test.mjs entry/test/CYLLocalHttp.test.mjs
       - name: Mini Program
         working-directory: CrossPlatform/wechat-miniprogram-cylwebview
         run: npm test
