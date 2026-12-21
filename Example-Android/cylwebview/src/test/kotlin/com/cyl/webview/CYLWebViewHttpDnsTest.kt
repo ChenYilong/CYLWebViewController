@@ -71,3 +71,78 @@ class CYLWebViewHttpDnsTest {
         assertFalse(CYLWebViewHttpDns.isEnabled)
     }
 }
+
+/**
+ * [EN] The failover of an HTTPDNS answer with several A records, through the real proxy on loopback and a real server (case H of
+ *      docs/Example-DNS-Pollution.md, from the HTTPDNSLib idea "the answer has several A records, use the next one when the first fails").
+ *      `127.0.0.2` has no listener: on Linux and Windows the connection is refused at once; on macOS (127.0.0.2 is not on lo0 by default) it waits
+ *      for the connect timeout, still inside the 20 s read timeout of [get].
+ * [CN] 有多条 A 记录的 HTTPDNS 答案的失败切换，经真实的回环代理与真实服务（docs/Example-DNS-Pollution.md 的用例 H，来自 HTTPDNSLib 的思路
+ *      “答案有多条 A 记录，第一条失败就用下一条”）。`127.0.0.2` 上没有监听：Linux 与 Windows 上连接立即被拒绝；macOS 默认 lo0 上没有
+ *      127.0.0.2，会等到连接超时，仍在 [get] 的 20 秒读取超时之内。
+ */
+class CYLWebViewHttpDnsFailoverTest {
+    private val server = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
+    private var proxyPort = 0
+
+    @org.junit.Before
+    fun setUp() {
+        Thread {
+            while (!server.isClosed) {
+                val client = try { server.accept() } catch (e: java.io.IOException) { return@Thread }
+                client.getInputStream().read(ByteArray(4096))
+                client.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello".toByteArray())
+                client.close()
+            }
+        }.start()
+        CYLWebViewHttpDns.applyToWebViews = { proxyPort = it.port; true }
+        CYLWebViewHttpDns.clearFromWebViews = {}
+    }
+
+    @After
+    fun tearDown() {
+        CYLWebViewHttpDns.disable()
+        server.close()
+    }
+
+    private fun get(): String {
+        java.net.Socket("127.0.0.1", proxyPort).use { socket ->
+            socket.soTimeout = 20_000
+            val url = "http://api.cyl.test:${server.localPort}/"
+            socket.getOutputStream().write("GET $url HTTP/1.1\r\nHost: api.cyl.test:${server.localPort}\r\nConnection: close\r\n\r\n".toByteArray())
+            return socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
+        }
+    }
+
+    @Test
+    fun theNextAddressServesWhenTheFirstIsRefused() {
+        CYLWebViewHttpDns.enable()
+        CYLWebViewHttpDns.setHostAddresses(mapOf("api.cyl.test" to listOf("127.0.0.2", "127.0.0.1")))
+        val response = get()
+        assertTrue(response, response.startsWith("HTTP/1.1 200") && response.endsWith("hello"))
+    }
+
+    /**
+     * [EN] Every mapped address is dead. The proxy then tries the system DNS (`fallbackToSystemDns` is true by default), which has no answer for
+     *      `api.cyl.test`, so the proxy answers 502. For a real host the system DNS would be tried and could serve the page.
+     * [CN] 所有映射地址都失效。代理随后尝试系统 DNS（`fallbackToSystemDns` 默认为 true），系统 DNS 对 `api.cyl.test` 没有答案，所以代理返回 502。
+     *      真实域名则会走系统 DNS，页面可能照常打开。
+     */
+    @Test
+    fun aDeadOnlyAnswerDoesNotServeThePage() {
+        CYLWebViewHttpDns.enable()
+        CYLWebViewHttpDns.setHostAddresses(mapOf("api.cyl.test" to listOf("127.0.0.2")))
+        val response = get()
+        assertTrue(response, response.startsWith("HTTP/1.1 502"))
+    }
+
+    /** [EN] Before `enable` the call does nothing and is not remembered. [CN] `enable` 之前调用不做任何事，也不会被记住。 */
+    @Test
+    fun setHostAddressesBeforeEnableIsANoOp() {
+        CYLWebViewHttpDns.setHostAddresses(mapOf("api.cyl.test" to listOf("127.0.0.1")))
+        assertFalse(CYLWebViewHttpDns.isEnabled)
+        CYLWebViewHttpDns.enable()
+        val response = get()
+        assertTrue(response, response.startsWith("HTTP/1.1 502"))
+    }
+}

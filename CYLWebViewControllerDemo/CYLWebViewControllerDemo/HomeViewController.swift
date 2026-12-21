@@ -86,6 +86,8 @@ final class HomeViewController: UITableViewController {
     static func browser(_ style: CYLWebNavigationStyle?, url: String) -> CYLWebBrowserViewController {
         // [EN] No style: the default, back and forward on the tab bar. [CN] 不指定样式：默认，后退、前进在 TabBar 上。
         let browser = style.map(CYLWebBrowserViewController.init(navigationStyle:)) ?? CYLWebBrowserViewController()
+        // [EN] The Test button at the top right; before the first page, which it may configure. [CN] 右上角的 Test 按钮；须在第一个页面之前，页面可能由它配置。
+        CYLExampleTester.install(in: browser)
         if let url = URL(string: url) {
             browser.openPage(url)
         }

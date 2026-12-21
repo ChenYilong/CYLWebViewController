@@ -9,7 +9,7 @@ import {
   CYLSearchViewDelegate
 } from 'cyl-search-view-controller';
 import {
-  CYLIndexPath, CYLMenuDelegate, CYLMenuFoldControl, CYLMenuFoldControlContent, CYLMenuFoldControlPosition, CYLTag,
+  CYLIndexPath, CYLMenuDelegate, CYLMenuFoldControl, CYLMenuSelectionMode, CYLMenuFoldControlContent, CYLMenuFoldControlPosition, CYLTag,
   CYLTagListState, CYLTagListView
 } from 'cyl-collection-view-classify-menu';
 import { CYLBadge } from 'cyl-tab-bar-controller';
@@ -18,6 +18,10 @@ import {
   CYL_EXAMPLE_DEMO_ROUTE, CYL_EXAMPLE_RAWFILE, CYLExampleSection, CYLExampleSections, CYLExampleTag, cylExampleCatalog,
   cylExamplePopularAddresses, cylExampleTagList, cylTestConfig
 } from './CYLExampleShared';
+import {
+  CYLExampleProbeResult, CYLExampleScenario, CYLExampleTestData, cylExampleRunProbes, cylExampleScenarioAddress,
+  cylExampleSwitchSource, cylExampleTestData
+} from './CYLExampleTestPanel';
 
 /**
  * [EN] The second-level page of the Browser tab (docs/instructions/examples.md, rule 4): CYLSearchViewController's own
@@ -106,8 +110,24 @@ export struct CYLExampleBrowserPage {
   private addressBar: CYLSearchBarView = cylWebViewAddressBar();
   // [EN] The library's page lifecycle (CYLDeallocBlockExecutor): the demo registers one cleanup per page, which logs. [CN] 库提供的页面生命周期（CYLDeallocBlockExecutor）：演示应用为每个页面注册一个清理动作，执行时写日志。
   private pageLifecycle = cylWebViewPageLifecycle();
+  // [EN] The Test panel (docs/Example-Test-Panel.md): the shared data, a list of switches and a list of scenarios, and the
+  //      scenario waiting for its page. [CN] 测试面板（docs/Example-Test-Panel.md）：共用数据、开关列表与场景列表，以及等待其页面的场景。
+  @State private showsPanel: boolean = false;
+  @State private buttonTitle: string = 'Test';
+  @State private disabledReasons: string[] = [];
+  @State private status: string = '';
+  @State private results: CYLExampleProbeResult[] = [];
+  private testData: CYLExampleTestData = new CYLExampleTestData();
+  private switchList: CYLTagListState = cylExampleTagList();
+  private scenarioList: CYLTagListState = cylExampleTagList();
+  private waiting: CYLExampleScenario | undefined = undefined;
+  // [EN] The browser is made again when the Ajax hook is switched: the engine reads the script
+  //      when it is created. [CN] 切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本。
+  @State private browserVisible: boolean = true;
 
   aboutToAppear(): void {
+    this.config.enableAjaxHook = AppStorage.get<boolean>('cylTestAjaxHook') === true;
+    this.setUpTestPanel();
     this.addressBar.placeholder = 'Enter an address';
     this.addressBar.pushesOnTap = true;
     this.addressBar.onFirstLevelTap = (): void => {
@@ -129,7 +149,127 @@ export struct CYLExampleBrowserPage {
     };
   }
 
+  // [EN] One tag per switch (disabled when the data file names no HarmonyOS API; the reason is the subtitle and is
+  //      listed below) and one per scenario; a tap on a scenario runs it. [CN] 每个开关一个标签（数据文件没有鸿蒙 API 时不可用；原因为副标题，
+  //      并列在下方），每个场景一个标签；点击场景即运行。
+  private setUpTestPanel(): void {
+    this.testData = cylExampleTestData(this.getUIContext().getHostContext() as common.Context);
+    this.buttonTitle = this.testData.buttonTitle;
+    const toggles = this.testData.toggles;
+    this.disabledReasons = toggles.filter((t) => !t.enabled).map((t): string => t.title + ': ' + t.reason);
+    this.switchList.selectionMode = CYLMenuSelectionMode.multiple;
+    this.switchList.isScrollEnabled = true;
+    this.switchList.menuDataSource = cylExampleSwitchSource(toggles.map((t): string => t.title),
+      toggles.map((t): string => t.enabled ? t.subtitle : t.reason), toggles.map((t): boolean => t.enabled));
+    this.switchList.reloadMenuData();
+    // [EN] The tag list's `menuDidChangeSelectedItems` (name of the Android port; compiled and seen working on the emulator; the HarmonyOS vendor
+    //      folder is not checked out here); compile first. Only `ajaxHook` is live. [CN] 未验证：`menuDidChangeSelectedItems` 取自
+    //      Android 端的名称（此处未检出鸿蒙 vendor 目录），请先编译。目前只有 `ajaxHook` 可用。
+    const switchDelegate: CYLMenuDelegate = {
+      menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
+        const selected = indexPaths.map((p: CYLIndexPath): string => toggles[p.item].id);
+        this.applySwitches(selected.includes('ajaxHook'));
+      }
+    };
+    this.switchList.menuDelegate = switchDelegate;
+    const scenarios = this.testData.scenarios;
+    this.scenarioList.isScrollEnabled = true;
+    this.scenarioList.menuDataSource = cylExampleSwitchSource(scenarios.map((s): string => s.title),
+      scenarios.map((s): string => s.enabled ? s.why : s.reason), scenarios.map((s): boolean => s.enabled));
+    const delegate: CYLMenuDelegate = {
+      menuDidSelectItem: (menu: Object, indexPath: CYLIndexPath): void => {
+        this.runScenario(scenarios[indexPath.item]);
+      }
+    };
+    this.scenarioList.menuDelegate = delegate;
+    this.scenarioList.reloadMenuData();
+  }
+
+  // [EN] `ajaxHook` on or off: the config is set and the browser is made again (the page is loaded again from its start address).
+  // [CN] `ajaxHook` 开或关：设置 config 并重新创建浏览器（页面从起始地址重新加载）。
+  private applySwitches(ajaxHook: boolean): void {
+    if (this.config.enableAjaxHook === ajaxHook) {
+      return;
+    }
+    this.config.enableAjaxHook = ajaxHook;
+    this.status = 'Ajax hook ' + (ajaxHook ? 'ON' : 'OFF') + ': the page is loaded again';
+    this.browserVisible = false;
+    setTimeout((): void => {
+      this.browserVisible = true;
+    }, 0);
+  }
+
+  // [EN] Loads the scenario's address in this tab; its probes run when the page has ended. Only `ajaxHook` is served on
+  //      HarmonyOS, so the other `runWith` switches cannot be applied: the page runs as the library is. [CN] 在本标签页加载场景地址；页面结束后执行其检查项。
+  //      鸿蒙不提供任何开关，因此 `runWith` 无法应用：页面按库的现状运行。
+  private runScenario(scenario: CYLExampleScenario): void {
+    this.waiting = scenario;
+    this.results = [];
+    this.status = scenario.title + ': loading ' + scenario.url + ' (switches not applied: ' + scenario.runWith.filter((id: string): boolean => id !== 'ajaxHook').join(', ') + ')';
+    this.controller.loadUrl(cylExampleScenarioAddress(scenario));
+  }
+
+  private pageEnded(): void {
+    const scenario = this.waiting;
+    if (scenario === undefined) {
+      return;
+    }
+    this.waiting = undefined;
+    cylExampleRunProbes(this.controller, scenario).then((results: CYLExampleProbeResult[]): void => {
+      this.results = results;
+      this.status = scenario.title + ': ' + results.filter((r) => r.state === 'PASS').length + ' of ' + results.length + ' passed';
+    });
+  }
+
+  @Builder
+  testPanel() {
+    Column({ space: 8 }) {
+      Text('Switches').fontWeight(FontWeight.Bold)
+      CYLTagListView({ tagList: this.switchList }).width('100%').layoutWeight(3)
+      Scroll() {
+        Column({ space: 2 }) {
+          ForEach(this.disabledReasons, (reason: string) => {
+            Text(reason).fontSize(12).width('100%')
+          })
+        }
+      }.layoutWeight(2)
+      Text('Scenarios').fontWeight(FontWeight.Bold)
+      CYLTagListView({ tagList: this.scenarioList }).width('100%').layoutWeight(2)
+      Text(this.status).fontSize(12)
+      Scroll() {
+        Column({ space: 2 }) {
+          ForEach(this.results, (result: CYLExampleProbeResult) => {
+            Text(result.state + '  ' + result.id + '  ' + result.detail).fontSize(12).width('100%')
+          })
+        }
+      }.layoutWeight(2)
+    }
+    .padding(16)
+    .width('100%')
+    .height('100%')
+  }
+
   build() {
+    Column() {
+      // [EN] The top-right button of `topRightButton` (the title; its SF Symbol icon has no image here). [CN] 数据文件 `topRightButton` 的右上角按钮（标题；其 SF Symbol 图标在此没有对应图片）。
+      Row() {
+        Blank()
+        Button(this.buttonTitle).height(36).margin({ right: 12 }).onClick((): void => {
+          this.showsPanel = true;
+        })
+      }
+      .width('100%')
+      if (this.browserVisible) {
+        this.browser()
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .bindSheet($$this.showsPanel, this.testPanel(), { height: SheetSize.LARGE, showClose: true, title: { title: 'Test' } })
+  }
+
+  @Builder
+  browser() {
     CYLWebViewContainer({
       src: this.testUrl ?? $rawfile('web/index.html'),
       controller: this.controller,
@@ -152,6 +292,7 @@ export struct CYLExampleBrowserPage {
       },
       onPageEnd: (url: string): void => {
         hilog.info(0x0000, 'CYLWebViewDemo', 'page end %{public}s', url);
+        this.pageEnded();
       },
       onAddressChange: (url: string): void => {
         hilog.info(0x0000, 'CYLWebViewDemo', 'address %{public}s', url);

@@ -2,6 +2,8 @@ package com.cylwebview
 
 import com.cyl.webview.CYLJSBridgeConfig
 import com.cyl.webview.CYLWebView
+import java.util.Collections
+import java.util.WeakHashMap
 
 /**
  * [EN] The hook of the host app. Set it before React Native creates the first web view, for example in
@@ -49,4 +51,12 @@ object CYLWebViewHost {
    */
   @JvmStatic
   var usesPrerenderedPages: Boolean = false
+
+  /**
+   * [EN] The web views React Native has created and not dropped yet (weak; main thread only). The module
+   *      `CYLWebViewHostControl` reaches them to set the Ajax hook and to evaluate a script.
+   * [CN] React Native 已创建且尚未丢弃的 WebView（弱引用；仅主线程访问）。`CYLWebViewHostControl` 模块通过它设置 Ajax hook、执行脚本。
+   */
+  @JvmStatic
+  val liveWebViews: MutableSet<CYLWebView> = Collections.newSetFromMap(WeakHashMap())
 }

@@ -735,3 +735,6 @@ Design and recipe: [Local-Server.md](Local-Server.md) (iOS implementation). Hone
 | **Total** | 100 | **78** (was 47 when nothing had been compiled; the missing points are the demo run A-H and the device) |
 
 TODO (`DONE` only at 100): compile and run the 13 tests; run the demo scenarios A-H; add the "Local server" group to the iOS Test panel when the Mac-side panel exists; whether `requiredLocalEndpoint` binds on a real device; whether the listener survives backgrounding; whether `localhost` (IPv6 first) connects without delay.
+## Task 32: HarmonyOS parity, Ajax hook (2026-12-18)
+
+[HarmonyOS-Parity.md](HarmonyOS-Parity.md). [EN] Compiled (`hvigorw assembleHap`, 4 errors fixed) and run on the emulator, hook ON and OFF: 18 of 20 Ajax checks, `githubLogin` 8 of 8; 67 node tests; 7 bugs fixed; limits: `PATCH`, POST after 302 (`net.http`). Own estimate 88/100 (no physical device). [CN] 已编译（修复 4 个错误）并在模拟器上运行，hook 开/关：Ajax 检查 18/20，`githubLogin` 8/8；67 个 node 测试；修复 7 个缺陷；限制：`PATCH`、POST 遇 302（`net.http`）。自评 88/100（无真机）。

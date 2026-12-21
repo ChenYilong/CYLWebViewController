@@ -20,12 +20,54 @@ right that switches the features on and off and checks whether the page still wo
 | Real-site scenarios (GitHub login, redirect) with checks that read the page | 20 | 17: page probes run in headless Chromium; the native probe was not run |
 | Data shared by all platforms, validated in CI | 15 | 15: `scripts/shared-scenarios.test.js`, 6 tests, in `cross-platform.yml` |
 | TODOs of Enhancements mapped to a switch or scenario | 15 | 15 (table below) |
-| Platform UI (top-right button, panel) written and run | 25 | 0: not written, see TODO |
-| **Total** | 100 | **72** |
+| Platform UI (top-right button, panel) written and run | 25 | 0 on 2026-12-17; written since, see the platform rows below and "Task: the iOS panel" |
+| **Total** | 100 | **72** (as scored on 2026-12-17) |
 
-TODO (missing points, `DONE` only at 100): the Test panel UI on every platform (iOS for the Mac session; Android, Flutter,
-React Native, HarmonyOS, Mini Program for the Windows session); the native probe `appStoreHasSession`; the switches run
-on a device; the POST scenario (needs a throwaway test account); remote delivery of the bridge script (no library API).
+TODO (missing points, `DONE` only at 100): what each platform row below still lists (Windows session: Android, Flutter, React Native, HarmonyOS, Mini Program); the
+switches run on a device; the POST scenario (needs a throwaway test account); remote delivery of the bridge script (no library API).
+
+## Task: the iOS panel (item 18 of Merge-Followups, 2026-12-18) / 任务：iOS 面板
+
+**Prompt / 原始提示** (the hand-off prompt below, for iOS; given in English by the coordinating session): "Implement the iOS
+Test panel (item 18 of docs/Merge-Followups.md) of the CYLWebViewController example app."
+**[CN]** 实现 CYLWebViewController 示例 App 的 iOS 测试面板（docs/Merge-Followups.md 第 18 项）。
+
+| Part / 部分 | Points | Result |
+|:---|---:|:---|
+| Test button, panel, one CVCM tag per switch, CYLSearch inputs, public API only | 40 | 40 |
+| Scenarios run with their `runWith` switches and show each probe | 30 | 30: githubLogin, githubRedirect, localSelfCheck run; githubLoginPost is TODO in the data |
+| Every live switch checked for its effect on the simulator | 20 | 8: see "not verified" below |
+| Docs, logic test, screenshots in the image repository | 10 | 7: screenshots are local only |
+| **Total** | 100 | **85** |
+
+**What it is / 实现** (`CYLWebViewControllerDemo/CYLWebViewControllerDemo/CYLExample*.swift`): the iOS demo has no root
+tab bar yet, so its "Browser tab" is the `CYLWebBrowserViewController` page ("Browser with tab bar" / "Browser with
+search bar buttons"); the Test button is that page's top-right bar button. The panel is a sheet: a `CYLSearchBarView`
+for each of the four live switches with an input, then one tag list (switches, scenarios, last result, hook events).
+12 of 13 switches are live; `remoteBridgeScript` is disabled. The demo now links the `CYLWebViewControllerCronet`
+product for `cronetTransport`. A scenario puts exactly its `runWith` switches on (as on Android), opens a new page and
+runs the probes; before a native probe it deletes that host's cookies, and the probe reads `HTTPCookieStorage` after
+`CYLWebViewCookieManager` copied the web view's cookies. A switch tapped on reloads the page (`webViewPool` and
+`offlinePackage` hold for the next page made). Launch arguments: `-CYLDemoOpenTabBar <url>` with `-CYLDemoTestPanel YES`,
+`-CYLDemoRunScenario <id>`, `-CYLDemoHostMapping host=ip`.
+
+**[CN]** iOS 示例还没有根标签栏，因此它的“浏览器页”即 `CYLWebBrowserViewController` 页面，Test 按钮是该页右上角的导航栏按钮。
+面板是一个 sheet：四个带输入的可用开关各有一个 `CYLSearchBarView`，下面是一个标签列表（开关、场景、上次结果、hook 事件）。
+13 个开关中 12 个可用，`remoteBridgeScript` 禁用。示例现在链接 `CYLWebViewControllerCronet` 产品。场景恰好开启其 `runWith`
+开关（与 Android 相同），打开新页面并执行检查；原生检查前删除该主机的 cookie，并在 `CYLWebViewCookieManager` 复制之后读取
+`HTTPCookieStorage`。
+
+**Verified (2026-12-18, own iOS 26.5 iPhone 17 simulator, Xcode 27.2, fresh derived data) / 已验证：** demo build succeeded;
+`githubLogin` 8/8 (with `github.com=<its IP>` typed, and again with nothing typed: the proxy then runs with no mapping, as on
+Android), `githubRedirect` 3/3 (IP typed); `localSelfCheck` 21/23 with the scenario's switches (nothing typed), C3 and C8 failing because `cookieSetHook` / `cookieGetHook` are not in its `runWith`; after tapping
+both on (an earlier build, host mapping off), the reloaded page shows 23 PASS of 23. `cronetTransport`, `webViewPool`, `eventLog` turn on by tap without a
+crash. `scripts/ios-scenarios-test.sh` 19/19; `node --test scripts/shared-scenarios.test.js` 6/6; the package tests (`CYLWebViewController-Package`)
+162 with 3 skipped and 0 failures, plus 2 in the Objective-C target.
+
+**TODO (not verified) / 未验证：** the effect of `cronetTransport`, `webViewPool`, `eventLog` (no event was shown),
+`removeCookiesMissingInWebView`, `offlinePackage` and the three page-rule switches; an origin rule typed into a field;
+the hook on a POST (`githubLoginPost`); a device; screenshots in the image repository.
+The data file's `verified` texts of the two GitHub scenarios still say the native probe was not run.
 
 ## Design / 设计
 
@@ -66,6 +108,8 @@ Switches: `ajaxHook`, `hookIncludedPages`, `hookExcludedPages`, `cookieSetHook`,
 Scenarios: `githubLogin` (`https://github.com/login`), `githubRedirect` (`https://github.com/settings/profile`, redirects
 to the login with `return_to`), `githubLoginPost` (TODO), `localSelfCheck` (the 23 cases of `web/checks.html`).
 
+**[EN]** DNS pollution cases and plain on / off checks for the Enhancements scenarios: [Example-DNS-Pollution.md](Example-DNS-Pollution.md). **[CN]** DNS 污染用例与 Enhancements 场景的“开 / 关”检查见该文档。
+
 ### Why GitHub / 为什么用 GitHub
 
 **[EN]** It is a real TLS login with a form post, a CSRF token, HttpOnly and Secure cookies and a redirect chain: the
@@ -101,7 +145,7 @@ only compile checks are kept, the integrator runs the rest.
 
 | Platform | TODO | Owner |
 |:---|:---|:---|
-| iOS (`CYLWebViewControllerDemo`) | Test button in the Browser tab's navigation bar, panel of CVCM tags and scenarios from the JSON, native probe through `CYLWebViewCookieManager` | Mac session |
+| iOS (`CYLWebViewControllerDemo`) | DONE (2026-12-18), see "Task: the iOS panel" above / 已完成 | Mac session |
 | Android (`Example-Android/app`) | same panel; switches map to `CYLJSBridgeEngine.isAjaxHookEnabled`, `CYLWebViewHttpDns.enable/disable`, `CYLWebViewContainer.usesWebViewPool` | **partial (2026-12-18)**: written and built; unit tests 3/3; on the emulator the panel opens from the top-right Test item and `githubLogin` passed 8/8. Live: `ajaxHook`, `hostMapping`, `webViewPool` (next Browser view); the other ten disabled with the file's reason. Not run: the other scenarios, the off-switch comparison, a typed `host=ip`, the pool switch. Evidence in [Examples.md](Examples.md), "Android Test panel". [CN] 部分完成：已编写并构建，单元测试 3/3，模拟器上 `githubLogin` 8/8 通过；其余场景、关闭开关对照、`host=ip`、复用池开关未运行。 |
 | Flutter, React Native | same panel on the host APIs named in `api` | Windows session |
 | HarmonyOS, Mini Program | same panel; unserved switches show their `notReady` reason | Windows session |
@@ -111,3 +155,49 @@ Hand-off prompt (copy as is) / 转交提示：
 Example-Shared/catalog/cyl_webview_scenarios.json, a top-right Test button, one CVCM tag per switch, CYLSearch for
 inputs, run a scenario with its runWith switches and show each probe. Public API only; compile check only; record
 evidence in docs/Examples.md."
+
+## Mini Program status / 小程序状态
+
+**[EN]** partial (compile and node tests only, DevTools not run): the Test tag and panel are written (`pages/test`); 13 of 13 switches are disabled with the `notReady.miniProgram` reason (a web-view cannot be scripted; no library API); scenarios open their url; probes are shown as unavailable with the reason, not evaluated. Evidence: 92 node tests pass, details in `docs/Examples.md`.
+**[CN]** 部分完成（仅编译与 node 测试，未运行开发者工具）：已写 Test 标签与面板（`pages/test`）；13 个开关全部以 `notReady.miniProgram` 原因显示为不可用（web-view 无法被脚本控制，库无对应 API）；场景打开其 url；探针显示为“不可用”并给出原因，未求值。证据：92 个 node 测试通过，详见 `docs/Examples.md`。
+## Platform status / 平台状态
+
+| Platform | State | Evidence |
+|:---|:---|:---|
+| HarmonyOS | partial (2026-12-18) | Test button, 13 disabled switches with `notReady`, scenarios with page and cookie probes: `hvigorw assembleHap` `CompileArkTS` finished without error; packaging failed (`spawn java ENOENT`); not run on the emulator. [EN] No switch is live: the data file has no HarmonyOS `api`. [CN] 没有可用开关：数据文件没有鸿蒙 `api`。 See [Examples.md](Examples.md), "HarmonyOS: Test panel". |
+## Status: React Native (2026-12-18) / 状态：React Native
+
+| Platform | State | Evidence |
+|:---|:---|:---|
+| React Native (`CrossPlatform/react-native-cylwebview/example`) | partial: Test button, panel and scenario runner written; 3 of 13 switches live (`ajaxHook`, `webViewPool`, `hostMapping`), 10 disabled with their reason; native probes skipped | Node tests of the pure logic and the shared data ran; `tsc`, Gradle and an emulator run did not (docs/Examples.md, "Test panel, React Native") |
+
+**[CN]** React Native：部分完成。测试按钮、面板与场景运行器已编写；13 个开关中 3 个可用（`ajaxHook`、`webViewPool`、`hostMapping`），10 个禁用并显示原因；原生探针跳过。证据：纯逻辑与共享数据的 Node 测试已运行；`tsc`、Gradle 与模拟器运行未做。
+## Flutter status / Flutter 状态 (2026-12-18, branch `feat/example-test-panel-flutter`)
+
+**[EN]** State: **partial** (written, compiled, not run on a device). The Browser tab has a **Test** button at the top right
+(title from `topRightButton`); it opens `CYLExampleTestPanel` (`example/lib/cyl_example_test_panel.dart`): the host mapping
+input in a `CYLSearchBarView`, then one tag list with the 13 switches, the scenarios and the result of the last run (a
+tag per probe, passed or failed). The data is read at runtime from `catalog/cyl_webview_scenarios.json` through the same
+channel as the catalog. Live: `ajaxHook` (`CYLWebView.enableAjaxHook`, a creation parameter, so a change makes a new view),
+`webViewPool` (`CYLWebView.useWebViewPool`, same), `hostMapping` (`CYLWebViewHttpDns.enable(hostMappings)` / `disable()`,
+input `host=ip`). Disabled with the reason of the data file (never hidden): `hookIncludedPages`, `hookExcludedPages`,
+`cookieSetHook`, `cookieGetHook`, `cookieHookExcludedPages`, `removeCookiesMissingInWebView`, `cronetTransport`,
+`offlinePackage`, `eventLog`, `remoteBridgeScript`; the scenario `githubLoginPost` is disabled (TODO). A scenario with a
+switch Flutter cannot serve lists it as `not applied`. Native probes (`appStoreHasSession`) are shown `skipped`: the Flutter
+wrapper has no cookie store call. New in the plugin (the core owns missing capabilities): `CYLWebViewController.evaluateJavascript`
+(Dart) over `WebView.evaluateJavascript` (Kotlin, method `evaluateJavascript` of `CYLFlutterWebView`). The data file now names
+the Flutter API of `hostMapping` (it existed since PR 36). The Browser tab starts with the pool on (as before) and the Ajax hook
+off, so those two tags show that state, not the `default` of the data file.
+Evidence: see `docs/Examples.md`, section "Flutter: Test panel (2026-12-18)".
+
+**[CN]** 状态：**部分完成**（已编写、已编译，未在设备上运行）。Browser 页右上角有 **Test** 按钮（标题取自 `topRightButton`），
+打开 `CYLExampleTestPanel`（`example/lib/cyl_example_test_panel.dart`）：域名映射输入框（`CYLSearchBarView`），其下一个标签列表，
+含 13 个开关、场景与最近一次运行的结果（每个探针一个标签，通过或失败）。数据在运行时经与目录相同的通道从
+`catalog/cyl_webview_scenarios.json` 读取。可用：`ajaxHook`（`CYLWebView.enableAjaxHook`，创建参数，变化会生成新视图）、
+`webViewPool`（`CYLWebView.useWebViewPool`，同上）、`hostMapping`（`CYLWebViewHttpDns.enable(hostMappings)` / `disable()`，输入
+`host=ip`）。其余开关按数据文件给出原因显示为不可用（不隐藏）；场景 `githubLoginPost` 不可用（TODO）。场景中 Flutter 无法提供的
+开关列为 `not applied`。原生探针（`appStoreHasSession`）显示 `skipped`：Flutter 封装没有读取 Cookie 存储的调用。插件新增（缺失的能力放进核心）：
+`CYLWebViewController.evaluateJavascript`（Dart），对应 Kotlin 侧 `CYLFlutterWebView` 的 `evaluateJavascript` 方法
+（`WebView.evaluateJavascript`）。数据文件现在写明 `hostMapping` 的 Flutter API（PR 36 起即存在）。Browser 页启动时复用池开启（与此前一致）、
+Ajax hook 关闭，因此这两个标签显示的是该状态，而非数据文件的 `default`。
+证据：见 `docs/Examples.md`「Flutter: Test panel (2026-12-18)」。

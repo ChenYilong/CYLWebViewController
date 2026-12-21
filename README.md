@@ -60,10 +60,10 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
    - "Use cyl-integrate-webview: write a JSBridge module that the page calls."
    - "Use cyl-integrate-webview to turn the Ajax hook on and allow only my own origins."
    - "Use cyl-integrate-webview to compose a browser tab with a search field around the web view."
-4. **What the assistant should do for the SwiftPM step / SwiftPM 步骤中助手应做的事.** Release **1.101.2** exists (the version is not
-   lower than the CYLTabBarController podspec version): `.package(url: "https://github.com/ChenYilong/CYLWebViewController.git", from: "1.101.2")`,
-   product `CYLWebViewController`. A *library* that publishes its own versions still cannot depend on it, because the package
-   depends on two other packages by revision. 已有版本 **1.101.2**，用 `from: "1.101.2"`；要发布版本的库暂时仍不能依赖它。
+4. **What the assistant should do for the SwiftPM step / SwiftPM 步骤中助手应做的事.** Use
+   `.package(url: "https://github.com/ChenYilong/CYLWebViewController.git", branch: "master")`, product `CYLWebViewController`.
+   The tag **1.101.2** cannot be used with `from:`: that release depends on two packages by revision, and SwiftPM refuses it.
+   标签 **1.101.2** 不能用 `from:` 引入（该版本按提交依赖两个包，SwiftPM 会拒绝解析）；目前请用 `branch:`。
    *Success / 成功标志:* the project resolves and `import CYLWebViewController` compiles.
 5. **Prepare the web view pool at launch / 启动时准备复用池.** Once: set `CYLWebView.cylConfigCustomUA` and the pool's web
    view configuration, then `CYLWebViewPool.sharedInstance().enqueueWebView(with: CYLWebView.self)`. 启动时执行一次。
@@ -181,6 +181,9 @@ Through the HTTPDNS proxy (host `cyl-check.invalid` mapped to 127.0.0.1 by `CYLW
 The JSON controls the list: one expectation of A1 edited in the JSON, nothing else; exactly A1 turns into a cross (the JSON was restored afterwards) / JSON 控制列表：只改 JSON 里 A1 的一个期望值，恰好 A1 变叉号（之后已还原）：
 
 ![A1 fails after one expectation was edited in the JSON, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 48e44c4, 2026-12-16 (edited JSON)](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-16_iOS-26.5_iPhone17Pro-sim_Xcode27.2_48e44c4_stitched-json-edited-A1-fails.png)
+
+### 测试面板 / Test panel
+[EN] The browser page of the demo ("Browser with tab bar") has a **Test** button at the top right: switches for the library's features and GitHub login scenarios that show each check as passed or failed ([docs/Example-Test-Panel.md](docs/Example-Test-Panel.md)). Run the demo on iOS 26: built with the iOS 27 SDK it does not yet start on iOS 27. [CN] 示例的浏览器页（“Browser with tab bar”）右上角有 **Test** 按钮：库功能开关与 GitHub 登录场景，逐项显示通过或失败。请在 iOS 26 上运行示例：用 iOS 27 SDK 构建时暂不能在 iOS 27 上启动。
 
 ### 概览与离线包 / Demo home and offline package
 [EN] `cyl-offline://shop.example.com/` is answered from files by `CYLOfflinePackage`: 4 PASS. [CN] `cyl-offline://shop.example.com/` 由 `CYLOfflinePackage` 用文件应答：4 PASS。
@@ -362,8 +365,8 @@ let webView = CYLWebViewPreloader.shared.takePrerenderedWebView(for: pageURL, ho
 [CN] 已移除 NSURLProtocol 方案，改用 iOS 17 代理 API（WKURLSchemeHandler、HTTPDNS、Chromium 网络库的调研）见 [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md)。  
 [EN] The NSURLProtocol road is removed for the iOS 17 proxy API (research on WKURLSchemeHandler, HTTPDNS, Chromium as network library): [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md).
 
-[CN] 可选启用的 Android WebView HTTPDNS（CYLCURLNetworking 的 CYLLocalProxy）见 [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md)。  
-[EN] Opt-in HTTPDNS for Android WebView pages (CYLCURLNetworking's CYLLocalProxy): [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md).
+[CN] 可选启用的 Android WebView HTTPDNS（CYLCURLNetworking 的 CYLLocalProxy；`setHostMappings` 每个域名一个 IP，`setHostAddresses` 多个有序 IP 并在失败时切换）见 [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md)。  
+[EN] Opt-in HTTPDNS for Android WebView pages (CYLCURLNetworking's CYLLocalProxy; `setHostMappings` takes one IP per host, `setHostAddresses` an ordered list with failover): [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md).
 
 [CN] Objective-C 工程仍可使用：`@import CYLWebViewController;`，类名与 selector 保持不变（`CYLJSBridgeEngine`、`bridgeForWebView:` …）。旧头文件中的 selector 已与生成的 `CYLWebViewController-Swift.h` 逐一比对；例外见 `docs/CYLWebViewController-Port.md`。本仓库没有编译 Objective-C 调用方。  
 [EN] Objective-C projects can still use it: `@import CYLWebViewController;`; class names and selectors are unchanged (`CYLJSBridgeEngine`, `bridgeForWebView:` …). The selectors of the old headers were compared with the generated `CYLWebViewController-Swift.h`; the exceptions are listed in `docs/CYLWebViewController-Port.md`. No Objective-C caller is compiled in this repository.

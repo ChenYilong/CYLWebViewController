@@ -27,6 +27,8 @@ function sources(dir, exts) {
 const swift = sources(path.join(root, 'Sources'), ['.swift']).join('\n')
 const kotlin = sources(path.join(root, 'Example-Android/cylwebview/src/main'), ['.kt']).join('\n')
 
+const harmony = sources(path.join(root, 'CrossPlatform/harmonyos-cylwebview/cylwebview/src/main/ets'), ['.ets', '.ts']).join('\n')
+
 test('ids are unique', () => {
   for (const list of [config.toggles, config.scenarios]) {
     const ids = list.map((x) => x.id)
@@ -80,12 +82,12 @@ test('the page probes are valid JavaScript', () => {
   }
 })
 
-test('the iOS and Android APIs named exist in the sources', () => {
+test('the iOS, Android and HarmonyOS APIs named exist in the sources', () => {
   const tokens = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]{5,}/g) || []
   const skip = new Set(['engine', 'config', 'widget', 'Cronet', 'trait', 'process', 'setting', 'iOS', 'completion', 'directory', 'scheme', 'hostMappings', 'iOS17'])
   for (const t of config.toggles) {
     for (const [platform, text] of Object.entries(t.api || {})) {
-      const haystack = platform === 'ios' ? swift : platform === 'android' ? kotlin : null
+      const haystack = platform === 'ios' ? swift : platform === 'android' ? kotlin : platform === 'harmonyOS' ? harmony : null
       if (!haystack) continue
       // [EN] The identifiers that start with CYL or are camelCase members: each must appear somewhere in the sources.
       // [CN] 以 CYL 开头或为小驼峰成员的标识符：每个都必须出现在源码中。
@@ -135,5 +137,26 @@ test('local server scenarios: the pages and endpoints they open exist', () => {
     assert.ok(routes.some((r) => target.startsWith(r)), `${s.id}: ${target} is served by no route of CYLExampleLocalServer`)
     const file = target.split('?')[0]
     if (file.startsWith('/web/')) assert.ok(fs.existsSync(path.join(root, 'Example-Shared', file.slice(1))), `${s.id}: ${file} is not in Example-Shared`)
+  }
+})
+
+test('DNS pollution cases are plain: bilingual title, what you should see, what it proves', () => {
+  const ids = new Set(config.toggles.map((t) => t.id))
+  const seen = new Set()
+  assert.ok(config.dnsPollutionCases.length >= 7)
+  for (const c of config.dnsPollutionCases) {
+    assert.ok(!seen.has(c.id), `${c.id} repeats`)
+    seen.add(c.id)
+    for (const key of ['title', 'situation', 'expect', 'proves']) {
+      assert.ok(c[key] && c[key].en && c[key].cn, `${c.id}: ${key} needs en and cn`)
+    }
+    assert.ok(c.url, `${c.id}: no url`)
+    for (const id of Object.keys(c.switches)) assert.ok(ids.has(id), `${c.id}: unknown switch ${id}`)
+    for (const [host, ip] of Object.entries(c.mapping || {})) {
+      assert.ok(host.length > 0, `${c.id}: empty host`)
+      assert.ok(ip === '<real IP>' || /^\d{1,3}(\.\d{1,3}){3}$/.test(ip), `${c.id}: ${ip} is not an IPv4 literal or the <real IP> placeholder`)
+      assert.ok(c.switches.hostMapping === true, `${c.id}: a mapping needs the hostMapping switch on`)
+    }
+    for (const u of c.sources) assert.ok(/^https:\/\//.test(u), `${c.id}: source ${u}`)
   }
 })
