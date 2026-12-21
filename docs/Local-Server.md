@@ -7,15 +7,16 @@ Task 33, 2026-12-18. Research: CYLCURLNetworking `docs/webview-local-server-rese
 
 **[EN]** `CYLLocalServer` (Android core, `Example-Android/cylwebview/src/main/kotlin/com/cyl/webview/CYLLocalServer.kt`) is a small HTTP/1.1 server inside the app. It is for
 **test pages and test scenarios** (a page that echoes your request body, a redirect chain over two origins, a slow or failing answer, a host name no DNS knows) and for pages
-that must run on a `http://localhost` origin. It needs no dependency (JDK sockets), binds `127.0.0.1` only, takes a port from the system, answers one request per connection
-(`Connection: close`) on a pool of at most 16 threads, and routes by path prefix (longest prefix wins, no route is a 404). Optional token (query `token` or header `x-cyl-token`, else 403).
+that must run on a `http://localhost` origin. Since task 35 it is built on the Ktor server with the CIO engine (pure Kotlin, no Netty); no Ktor type is in its public API. It binds `127.0.0.1` only,
+takes a port from the system, answers one request per connection (`Connection: close`), runs the route handlers on a pool of at most 16 threads (more requests wait), and routes by path prefix
+(longest prefix wins, no route is a 404). Optional token (query `token` or header `x-cyl-token`, else 403).
 `assetRoute(prefix, assets)` serves files from the Android assets with the MIME type by extension (`.html`, `.js`, `.json`, `.wasm` = `application/wasm`, ...). One server gives two origins:
 `origin("127.0.0.1")` and `origin("localhost")`.
 
 **[CN]** `CYLLocalServer`（Android 核心）是应用内的小型 HTTP/1.1 服务，用于**测试页面与测试场景**（回显请求体、跨两个来源的重定向链、慢响应或失败响应、没有 DNS 认识的域名），
-以及必须运行在 `http://localhost` 来源上的页面。无依赖（JDK socket），只绑定 `127.0.0.1`，端口由系统分配，每个连接一个请求（`Connection: close`），线程池最多 16 个线程，按路径前缀路由
-（最长前缀优先，无匹配为 404）。可选令牌（查询参数 `token` 或请求头 `x-cyl-token`，否则 403）。`assetRoute(prefix, assets)` 从 Android assets 提供文件，按扩展名设置 MIME
-（`.html`、`.js`、`.json`、`.wasm` = `application/wasm` 等）。一个服务提供两个来源：`origin("127.0.0.1")` 与 `origin("localhost")`。
+以及必须运行在 `http://localhost` 来源上的页面。自任务 35 起它建立在 Ktor server 的 CIO 引擎之上（纯 Kotlin，不用 Netty）；公开 API 中没有 Ktor 类型。只绑定 `127.0.0.1`，端口由系统分配，
+每个连接一个请求（`Connection: close`），路由处理器运行在最多 16 个线程的线程池上（更多请求排队），按路径前缀路由（最长前缀优先，无匹配为 404）。可选令牌（查询参数 `token` 或请求头 `x-cyl-token`，否则 403）。
+`assetRoute(prefix, assets)` 从 Android assets 提供文件，按扩展名设置 MIME（`.html`、`.js`、`.json`、`.wasm` = `application/wasm` 等）。一个服务提供两个来源：`origin("127.0.0.1")` 与 `origin("localhost")`。
 
 ```kotlin
 val server = CYLLocalServer()                       // CYLLocalServer(token = CYLLocalServer.randomToken()) to require a token
@@ -36,26 +37,61 @@ webView.loadUrl(server.origin("localhost") + "/web/index.html")
 **[EN]** A local HTTP server cannot take over traffic to `https://real-host` (that is what the proxy is for); and for offline packages the asset loader is preferred (no port, https secure context).
 **[CN]** 本地 HTTP 服务无法接管发往 `https://真实域名` 的流量（那是代理的工作）；离线包优先使用 AssetLoader（无端口、https 安全上下文）。
 
-## Why not NanoHTTPD, AndroidAsync, GCDWebServer / 为什么不用这些库
+## Android: why Ktor (owner decision), and what it costs / Android：为什么用 Ktor（负责人决定）及其代价
 
-| Library | Last release / commit (research, verified 2026-12-14) | Verdict |
+**[EN]** **Decision, 2026-12-18 (owner):** "iOS uses Network.framework `NWListener`; Android uses a Ktor server integrated into the core as a dependency." This **reverses** the first recommendation of this document (written on 2026-12-18 in task 33: "about 200 lines on JDK sockets, no dependency, nothing to fork"), which was implemented and tested first (8 tests, 8 scenarios). The own-socket version is in the git history (commit `db465a9` and before). Why the owner's choice is reasonable: Ktor is **maintained** (Maven Central lists 3.6.3 as the newest on 2026-12-18; the table below shows the others are not), it has a real HTTP parser (the own one handled only what the scenarios send: no chunked bodies, no pipelining, no `Expect: 100-continue`), the same engine could later give WebSocket or SSE to the scenarios through Ktor plugins (not done; CIO is HTTP/1.1 only). Ktor is a **third-party library** (JetBrains), not part of Android: Android has no official HTTP server (its SDK has the socket layer only); I did not check whether Ktor's documentation names Android as a supported server platform, so the support here is "it ran in our tests", not "it is guaranteed" (see the findings below).
+
+**[CN]** **决定，2026-12-18（负责人）：**“iOS 使用 Network.framework 的 `NWListener`；Android 使用 Ktor server，作为依赖集成进核心。”这**推翻**了本文档最初的建议（任务 33 中写下的“用 JDK socket 约 200 行，无依赖，无需 fork”），那个版本曾先实现并测试过（8 项测试、8 个场景）。自写 socket 版本在 git 历史中（提交 `db465a9` 及之前）。负责人的选择合理之处：Ktor **仍在维护**（2026-12-18 Maven Central 上最新为 3.6.3；下表其余库不是），有真正的 HTTP 解析器（自写版本只处理场景发送的内容：不支持分块请求体、流水线、`Expect: 100-continue`），同一引擎以后可通过 Ktor 插件为场景提供 WebSocket 或 SSE（未做；CIO 只支持 HTTP/1.1）。Ktor 是**第三方库**（JetBrains），不是 Android 的一部分：Android 没有官方 HTTP 服务端（SDK 只有 socket 层）；我没有核对 Ktor 官方文档是否把 Android 列为受支持的服务端平台，所以只能说“在我们的测试中能运行”，而不是“有保证”（见下面的发现）。
+
+| Library | Last release / commit (research, verified 2026-12-14; Ktor checked 2026-12-18) | Verdict |
 |:---|:---|:---|
+| **Ktor server 3.3.5, CIO** | Maven Central, newest 3.6.3 (2026-12-17); pure Kotlin | **used on Android (owner decision)** / **Android 采用** |
 | NanoHTTPD 2.3.1 | Maven release 2016-08; repository last commit 2019-07-03 | stale / 已停更 |
 | AndroidAsync 3.1.0 | Maven release 2020-11; repository last commit 2022-11-23 | stale / 已停更 |
-| GCDWebServer 3.5.4 (iOS) | last commit 2020-08-17 | stale / 已停更 |
+| GCDWebServer 3.5.4 (iOS) | last commit 2020-08-17 | stale; iOS uses `NWListener` / iOS 使用 `NWListener` |
 | Swifter (iOS) | last commit 2021-11-26 | stale / 已停更 |
+| Own socket code (Android, task 33, replaced) | in git history | worked; replaced by decision / 可用，按决定被替换 |
 
-**[EN]** A server that only has to route, echo and serve assets is about 200 lines on JDK sockets, with no dependency and nothing to fork. **[CN]** 只需路由、回显、提供静态文件的服务，用 JDK socket 约 200 行，无依赖，无需 fork。
+**[EN]** Versions and why 3.3.5, not the newest: the project is on Kotlin 2.2.20 and AGP 9.2.1 (`gradle/libs.versions.toml`). Ktor 3.4.x to 3.6.x are built with Kotlin 2.3 and require `kotlin-stdlib` 2.3.x (the `.module` files of `ktor-server-cio` say 2.3.0 for 3.4.5, 2.3.21 for 3.5.4 and 3.6.3); 3.3.x requires 2.2.21. Ktor **3.3.5 is the newest release built with Kotlin 2.2**, so it is pinned (`ktor = "3.3.5"`), the project's Kotlin was **not** bumped, and Gradle resolves `kotlin-stdlib` to 2.2.21 (a patch step over 2.2.20; the compiler stays 2.2.20). To move to Ktor 3.6.x, move the project to Kotlin 2.3 first. Also pinned: `kotlinx-coroutines` 1.10.2 and `slf4j-api` 2.0.17 (transitive from Ktor), `slf4j-nop` 2.0.17 (ours). `minSdk` is 23: the build assembles with it, and nothing above API 23 is declared by Ktor CIO's `.module` files; the server was **run only on an API 37 emulator** (no device or emulator below that), so behaviour on API 23 to 36 is not verified.
+
+**[CN]** 版本与为什么是 3.3.5 而不是最新版：项目使用 Kotlin 2.2.20 与 AGP 9.2.1（`gradle/libs.versions.toml`）。Ktor 3.4.x 至 3.6.x 用 Kotlin 2.3 构建，需要 `kotlin-stdlib` 2.3.x（`ktor-server-cio` 的 `.module` 文件：3.4.5 为 2.3.0，3.5.4 与 3.6.3 为 2.3.21）；3.3.x 需要 2.2.21。Ktor **3.3.5 是用 Kotlin 2.2 构建的最新版本**，因此固定为它（`ktor = "3.3.5"`），**没有**升级项目的 Kotlin；Gradle 把 `kotlin-stdlib` 解析为 2.2.21（比 2.2.20 高一个补丁版本，编译器仍是 2.2.20）。要用 Ktor 3.6.x，需先把项目升到 Kotlin 2.3。另外固定：`kotlinx-coroutines` 1.10.2 与 `slf4j-api` 2.0.17（来自 Ktor 的传递依赖）、`slf4j-nop` 2.0.17（我们加的）。`minSdk` 23：Ktor CIO 不要求更高，且该版本上 dex 原生支持多 dex。
+
+**[EN]** What it costs (measured 2026-12-18 on this repository, `:app` with the Ktor core against the same commit before; one run each, Windows, AGP 9.2.1):
+
+| Cost | Before (own sockets) | After (Ktor) | Difference |
+|:---|---:|---:|---:|
+| Release APK, minified with R8 (code only; `shrinkResources` off, debug-signed scratch build type) | 2,129,930 B | 2,859,798 B | **+729,868 B (+0.70 MiB)**; download size (gzip) 1,614,261 -> 2,336,034 B |
+| Release APK, not minified (`app-release-unsigned.apk`, the project's default) | 4,825,525 B | 6,871,331 B | +2,045,806 B (+2.0 MiB) |
+| Debug APK, download size (`apkanalyzer`) | 5,583,687 B | 8,277,613 B | +2.7 MB; the file size of the debug APK varied between 8.89 and 10.42 MB for the same dex, so it is not a good measure |
+| Method references, minified | 13,102 | 21,392 | +8,290 |
+| Method references, not minified | 63,231 | 95,827 | +32,596 (the release dex goes from 2 files to 3; fine with native multidex at `minSdk` 23, no multidex library needed) |
+| `start()` on the emulator (API 37, x86_64), logged by the core ("started on ... in N ms") | not measured before | 336 to 399 ms (debug, first start of the process, emulator busy), 71 to 100 ms (debug, idle emulator), 9 ms (minified) | one run each; a start blocks the calling thread for this long |
+| Transitive dependencies | none | `ktor-*` 3.3.5, `kotlinx-coroutines-core` 1.10.2, `slf4j-api` and `slf4j-nop` 2.0.17 | `implementation`: the app sees no Ktor type, but all of it is in the APK |
+
+**[CN]** 代价（2026-12-18 在本仓库实测，`:app` 在同一提交下使用 Ktor 核心与此前的自写核心对比；各跑一次，Windows，AGP 9.2.1）：见上表。要点：R8 压缩后的 release APK **增加约 0.70 MiB**（未压缩的默认 release 增加 2.0 MiB）；方法引用压缩后增加 8,290 个（未压缩 +32,596，release 的 dex 由 2 个变为 3 个，`minSdk` 23 原生支持多 dex，无需 multidex 库）；`start()` 在模拟器上的耗时：调试版首次启动 336 至 399 ms（模拟器繁忙）、71 至 100 ms（模拟器空闲），压缩版 9 ms，均为单次测量，且启动期间会阻塞调用线程这么久；新增传递依赖（Ktor 3.3.5、kotlinx-coroutines、slf4j）以 `implementation` 方式引入：App 看不到 Ktor 类型，但它们都会进入 APK。调试版 APK 的文件大小在同一份 dex 下出现过 8.89 与 10.42 MB 两个值，因此不作为衡量标准。
+
+**[EN]** Findings of the run (Android specific):
+1. **R8**: Ktor names `java.lang.management` (a debugger check; the package does not exist on Android and the check did not run in any scenario). A minified build stops with "Missing class java.lang.management.ManagementFactory". The core now ships `cylwebview/consumer-rules.pro` (`-dontwarn java.lang.management.**`), applied to every app that uses the library; since 2026-12-20 the CI job `android-r8` builds `:app:assembleMinified` (R8 on) so that removing the rule fails a check. With it the minified build runs scenarios A to H as expected. R8 also reports `AppBarLayout` of Material as missing in `com.cyl.refresh`: that is **not** Ktor (it is in the CYL refresh library the address field uses; the scratch build added `-dontwarn com.google.android.material.**`; not fixed here). Separately, with `shrinkResources` on, the app crashed at start with `Resources$NotFoundException: String resource ID #0x0` in its own UI code before any server code ran; not investigated and not tested on the old core, so it is probably not Ktor, but it is **not proven**; the minified test above has `shrinkResources` off.
+2. **slf4j**: Ktor logs through slf4j and Android has no binding: without one, the first server start prints three `SLF4J(W): No SLF4J providers were found` lines to `System.err` (seen in logcat on a build that excluded it), then logging is a no-op anyway. The core adds `slf4j-nop` so the lines do not appear (checked: none with it). An app that wants Ktor's logs excludes `slf4j-nop` and adds its own binding.
+3. **Threads and the main thread**: Ktor reports the real port only through a `suspend` call (`resolvedConnectors()`); `start()` wraps it in `runBlocking` with a 3 s timeout (it was 10 s; a hang would be an ANR on the main thread). That blocks the caller (the main thread in the example) for the start time above but cannot deadlock; `startAsync(callback)` does not block at all: the engine runs on its own threads and never needs the caller's. `stop()` blocks briefly too (`stop(0, 1000)`). Handlers still run on a thread pool of `maxConnections` (16), so a blocking handler such as `/slow` is fine.
+3a. **Bodies read at once / 同时读取的请求体**: at most `maxConnections` request bodies are read at the same time (a `Semaphore` around the read, test `onlyMaxConnectionsBodiesAreReadAtOnce`), so slow senders cannot make the server buffer 8 MiB each without a bound; the other requests wait. / 同时最多读取 `maxConnections` 个请求体（读取外加 `Semaphore`，测试 `onlyMaxConnectionsBodiesAreReadAtOnce`），慢速发送者无法让服务无限制地各缓存 8 MiB；其余请求等待。
+4. **Behaviour compared with the own sockets**: the same 8 JVM tests pass **unchanged** (`Connection: close` is still sent; `stop` frees the port; loopback only; both host names; repeated `Set-Cookie`). Two tests were added (concurrency bound, `HEAD` has no body). No test had to change because none probed socket internals. Differences, each now tested (2026-12-18, review of PR #60): a request body over 8 MiB gets **413** instead of a dropped connection, for a declared `Content-Length: 9000000` (answered at once, no body needed) and for a **chunked** body (counted while it is read; a chunked body under the limit arrives whole); a malformed request line is answered by Ktor's parser with `HTTP/1.0 400 Bad Request`, `Connection: close`, `text/plain`, body `Failed to parse version: GARBAGE` for the request `GARBAGE`, and the server keeps serving; a `Content-Type` in the response `headers` **overrides** `contentType`, a `Content-Length` there is ignored (the length is always the body size); `requests` keeps only the last 200 entries; `start()` waits at most 3 s, and `startAsync(callback)` does not block (the callback runs on a background thread).
+
+**[CN]** 运行中的发现（Android 特有）：
+1. **R8**：Ktor 在一处调试器检测中引用了 `java.lang.management`（Android 没有这个包，且该检测在任何场景中都没有执行）。压缩构建会因 "Missing class java.lang.management.ManagementFactory" 中止。核心现在带 `cylwebview/consumer-rules.pro`（`-dontwarn java.lang.management.**`），对所有使用该库的 App 生效；加上后，压缩构建运行场景 A 至 H 与预期一致。R8 还报告 `com.cyl.refresh` 缺少 Material 的 `AppBarLayout`：这**不是** Ktor 的问题（在地址栏所用的 CYL refresh 库里；临时构建加了 `-dontwarn com.google.android.material.**`；这里没有修复）。另外，开启 `shrinkResources` 时应用启动即崩溃（`Resources$NotFoundException: String resource ID #0x0`，发生在应用自己的 UI 代码中、尚未运行任何服务代码）；未调查，也没有在旧核心上测试，所以很可能与 Ktor 无关，但**没有证明**；上面的压缩测试关闭了 `shrinkResources`。
+2. **slf4j**：Ktor 通过 slf4j 打日志而 Android 没有绑定：没有绑定时，第一次启动服务会向 `System.err` 输出三行 `SLF4J(W): No SLF4J providers were found`（在排除了它的构建的 logcat 中看到），之后日志本来就是空操作。核心加了 `slf4j-nop`，这些行不再出现（已核对：加上后没有）。想要 Ktor 日志的 App 排除 `slf4j-nop` 并加入自己的绑定。
+3. **线程与主线程**：Ktor 只能通过 `suspend` 调用（`resolvedConnectors()`）得到真实端口；`start()` 用 `runBlocking` 包装并带 3 秒超时（原为 10 秒；卡住时在主线程上会 ANR）。它会让调用者（示例中是主线程）阻塞上表所列的启动时间，但不会死锁；`startAsync(callback)` 完全不阻塞：引擎运行在自己的线程上，从不需要调用者的线程。`stop()` 也会短暂阻塞（`stop(0, 1000)`）。处理器仍运行在 `maxConnections`（16）个线程的线程池上，所以像 `/slow` 这样的阻塞处理器没有问题。
+4. **与自写 socket 版本的行为对比**：原来的 8 项 JVM 测试**不加修改**全部通过（仍发送 `Connection: close`；`stop` 释放端口；仅回环；两个主机名；重复的 `Set-Cookie`）。新增两项测试（并发上限、`HEAD` 没有响应体）。没有测试因探测 socket 内部而需要修改。差异（均已测试，2026-12-18，PR #60 评审后）：超过 8 MiB 的请求体返回 **413**（此前是断开连接），声明 `Content-Length: 9000000` 时立即应答（无需发送请求体），**分块**请求体则边读边计数（未超限的分块请求体仍完整到达）；格式错误的请求行（请求 `GARBAGE`）由 Ktor 的解析器应答 `HTTP/1.0 400 Bad Request`、`Connection: close`、`text/plain`、正文 `Failed to parse version: GARBAGE`，服务继续可用；响应 `headers` 中的 `Content-Type` **覆盖** `contentType`，其中的 `Content-Length` 被忽略（长度总是响应体大小）；`requests` 只保留最近 200 条；`start()` 最多等 3 秒，`startAsync(callback)` 不阻塞（回调在后台线程上执行）。
 
 ## Pitfalls / 注意事项
 
 1. **Cleartext / 明文 http**: targetSdk 28+ forbids it. The app needs a Network Security Config for `127.0.0.1` and `localhost` (and any test host such as `api.cyl.test`). The library cannot set it for the app; the example does: `Example-Android/app/src/main/res/xml/network_security_config.xml`. / 需要 App 自己的 Network Security Config，库无法代设；示例已配置。
 2. **The server dies with the process / 进程被杀服务消失**: a restored page then shows a blank. Call `start()` again (it gives a new port, so do not hard-code the port in pages). / 恢复页面会白屏，需再次 `start()`（端口会变，页面中不要写死）。
-3. **Loopback only / 仅回环**: bound to `127.0.0.1`, never `0.0.0.0` (verified by a test). Other apps on the same phone can still reach a loopback port: use the token when the pages are not harmless. / 其他 App 仍可访问回环端口，页面不安全时使用令牌。
+3. **Loopback only / 仅回环**: bound to `127.0.0.1`, never `0.0.0.0` (verified by a test, also with Ktor). **Loopback is not private:** any other app on the same phone can connect to `127.0.0.1:<port>` (ports are easy to scan); only the optional token keeps them out, and the token is off by default. Use `CYLLocalServer(token = CYLLocalServer.randomToken())` whenever the pages can send it (query `token` or header `x-cyl-token`), and never serve anything secret from an open server. **The example runs without a token**: its pages use relative URLs, a redirect chain over two hosts and plain links, and the scenarios come from the shared JSON (`path`), so a token would have to be added to the shared data and the Test panel, which this change must not touch; so the example server is open, by design, and serves only harmless test pages (owner item). / **回环并不私密：**同一手机上的其他 App 都能连接 `127.0.0.1:<端口>`（端口很容易被扫描）；只有可选的令牌能把它们挡在外面，而令牌默认关闭。页面能带令牌时请使用 `CYLLocalServer(token = CYLLocalServer.randomToken())`（查询参数 `token` 或请求头 `x-cyl-token`），不要在没有令牌的服务里提供任何机密内容。**示例没有使用令牌：**它的页面使用相对 URL、跨两个主机的重定向链和普通链接，场景来自共用 JSON（`path`），加令牌需要修改共用数据与测试面板，而本次变更不得改动它们；所以示例服务按设计是开放的，只提供无害的测试页面（待负责人决定）。
 4. **Port 0**: the system assigns it; read `port` after `start()`. / 端口由系统分配，`start()` 之后读取。
 5. **Cookies are per host, not per port / Cookie 按主机而非端口隔离**: `127.0.0.1:A` and `127.0.0.1:B` share cookies; `127.0.0.1` and `localhost` do not (the SSO scenario uses that). / 同主机不同端口共享 Cookie；`127.0.0.1` 与 `localhost` 不共享。
 6. **Service Worker**: `http://localhost` is a secure context, but Android's WebView needs `ServiceWorkerController` to intercept the requests of a worker; `shouldInterceptRequest` does not see them. / `localhost` 是安全上下文，但拦截 Service Worker 的请求需用 `ServiceWorkerController`。
-7. **No Range / 不支持 Range**: audio and video seeking is not served (not needed for test pages). / 不支持 Range，音视频拖动不可用。
+7. **No Range / 不支持 Range**: audio and video seeking is not served (not needed for test pages; Ktor has a `PartialContent` plugin, not installed, not tested). / 不支持 Range，音视频拖动不可用（Ktor 有 `PartialContent` 插件，未安装、未测试）。
 8. **Proxy / 代理**: with `CYLWebViewHttpDns` on, a made-up host (`api.cyl.test`) goes through the proxy and its mapping (scenario G, run). Whether requests to `127.0.0.1` / `localhost` bypass the proxy was not checked. / 开启 HTTPDNS 时，自拟域名走代理与映射（场景 G，已运行）；对 `127.0.0.1` / `localhost` 是否绕过代理未核对。
 
 ## The example / 示例
@@ -107,8 +143,8 @@ Evidence in this repository and its sibling:
 | Threading | your threads | a `DispatchQueue` you give it | its own |
 | HTTP parsing, Range, MIME | yours | yours | built in |
 
-**[EN]** Sketch of the shape (reasoned, **not compiled**: there is no Swift toolchain on this Windows machine, so the Mac session must build and run it):
-**[CN]** 形态示意（推断，**未编译**：这台 Windows 机器没有 Swift 工具链，需要 Mac 会话编译并运行）：
+**[EN]** Sketch of the shape (reasoned sketch; the real code is in "iOS implementation" below):
+**[CN]** 形态示意（推断的示意；真正的代码见下面的“iOS 实现”）：
 
 ```swift
 final class CYLLocalServer {
@@ -147,6 +183,69 @@ final class CYLLocalServer {
 **[EN]** Hand-off for the Mac session (copy as is): "Implement `CYLLocalServer` for the demo on `NWListener` as in docs/Local-Server.md (iOS section); same routes as `localServerScenarios`; make the demo's Test panel list the Local server group; compile and run on a simulator; record evidence in docs/Examples.md. Not GCDWebServer."
 **[CN]** 给 Mac 会话的转交提示：“按 docs/Local-Server.md（iOS 一节）用 `NWListener` 为演示应用实现 `CYLLocalServer`；路由与 `localServerScenarios` 一致；演示应用的测试面板列出 Local server 分组；在模拟器上编译并运行；证据写入 docs/Examples.md。不用 GCDWebServer。”
 
+### iOS implementation: compiled and 13 tests passed on CI (macOS simulator); demo NOT run, device NOT run (task 34) / iOS 实现：CI 已编译，13 个测试在 macOS 模拟器上通过；演示应用未运行、真机未运行（任务 34）
+
+**[EN]** Written on a Windows machine without a Swift toolchain. Since then CI (CI run 50181726793 (head 939d385, macos-26 runner)) has compiled it: the job "SwiftPM manifest and library build" and "Demo CYLWebViewControllerDemo" are green (the demo target compiles `CYLLocalServer.swift` and `CYLExampleLocalServer.swift` with no warning from the kit), and the job "Unit tests" ran `CYLLocalServerKitTests.CYLLocalServerTests`: **13 tests, 0 failures** on an iPhone simulator (this includes the listener bind with `requiredLocalEndpoint`, the stop test, the `127.0.0.1` / `localhost` test and the chunked-body 501). **Not run:** the demo app (rows, pages, scenarios A to H below), a real device, going to the background and back, the Test panel group (no iOS panel on this base).
+
+| File | Target | What |
+|:---|:---|:---|
+| `Sources/CYLLocalServerKit/CYLLocalServer.swift` | new SwiftPM target and product `CYLLocalServerKit` | `CYLLocalServer`, `CYLLocalRequest`, `CYLLocalResponse`, `CYLLocalServerError` (public) |
+| `Tests/CYLLocalServerKitTests/CYLLocalServerTests.swift` | new test target `CYLLocalServerKitTests` | 13 `async` XCTest cases on the real server over loopback |
+| `CYLWebViewControllerDemo/CYLWebViewControllerDemo/CYLExampleLocalServer.swift` | demo app (a synchronized group: compiled without a project edit) | the demo routes of the Android example |
+| `CYLWebViewControllerDemo/CYLWebViewControllerDemo/HomeViewController.swift` | demo app | two rows: "Local server: test pages", "Local server with host mapping" |
+| `CYLWebViewControllerDemo/Info.plist`, `project.pbxproj` | demo app | `NSAllowsLocalNetworking`; the `CYLLocalServerKit` product added to the app target (hand edit, 4 lines) |
+| `Package.swift` | package | the product, the target, the test target |
+
+*Why a separate target.* The design keeps `CYLWebViewController` server-free, but the tests live in a SwiftPM test target and the demo is an Xcode app: neither can compile a file that sits only in the other. A third target (`CYLLocalServerKit`, its own product, no dependency of the library) lets both use one file and leaves the library, its API and its binary unchanged.
+
+*Choices.*
+- **Loopback only:** `parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)` binds the listener to 127.0.0.1 with a system port. `requiredInterfaceType = .loopback` is only a path constraint (which interface a path may use); it is not used, because a socket bound to 127.0.0.1 cannot be reached from another interface in any case. If `NWListener` refuses this endpoint on a device or simulator, the fallback is `requiredInterfaceType = .loopback` in `beginListening()` (one line); then the loopback test below tells whether it still binds 127.0.0.1.
+- **`start` waits:** `start(token:timeout:) throws -> UInt16` blocks the calling thread (normally a few milliseconds, at most `timeout`, default 5 s) on a `DispatchGroup` until the listener is `.ready`, then returns `listener.port`. The state handler runs on the server's own serial queue, so waiting on the main thread cannot deadlock. A second `start` returns the same port.
+- **Foreground:** `UIApplication.willEnterForegroundNotification` makes a new listener if the old one is `.failed` / `.cancelled`; the port can change, so read `port` again (pages use `{port}`).
+- **HTTP:** request line, headers (names lower case), `Content-Length` body up to 8 MB (413 above; chunked request bodies are a 501), headers up to 64 KB (431), one request per connection, `Connection: close`, a 15 s limit per connection, the connection is cancelled after the response. Response headers are an array of pairs, so `Set-Cookie` can repeat. A handler may throw (a 500) and may block (each connection has its own queue).
+- **Routes:** longest path prefix; `assetRoute(prefix, directory:)` serves a folder (MIME by extension, `..` also percent-encoded is a 404, the resolved path must stay below the folder). The demo serves `Example-Shared/web` from the app bundle (the project already bundles `Example-Shared` as a folder reference).
+- **Threading:** one serial queue guards all state, one serial queue per connection (children of a concurrent queue); handlers run on the connection queue; `[weak self]` in every stored closure; the demo routes capture the server weakly.
+- **Swift mode:** the package and the demo use Swift 5 language mode, so no strict-concurrency errors; `CYLLocalServer` is `@unchecked Sendable` because every mutable property is touched on its queue only.
+- **ATS:** the demo already has `NSAllowsArbitraryLoads`; `NSAllowsLocalNetworking` is added for the apps that keep ATS (it allows `127.0.0.1` and `localhost` only). `api.cyl.test` is not local: it needs the host mapping (`CYLWebHostMapping`, iOS 17+, what the second demo row does) or an ATS exception for that name.
+
+**TEST RECIPE for the owner (on a Mac with Xcode). Steps 1 and 2 were already run by CI (see above); the points that need the Mac are step 3 (the demo and scenarios A to H) and a device.**
+
+```sh
+git fetch origin && git checkout feat/ios-local-server
+# 1. Build the package and run only the new tests (13 cases). The destination is any iPhone simulator of the machine, e.g.:
+xcodebuild test -scheme CYLWebViewController-Package -only-testing:CYLLocalServerKitTests/CYLLocalServerTests \
+  -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
+# (scripts/unit-tests.sh runs the whole scheme, including the new target; `xcrun simctl list devices available` lists the names)
+# 2. Build the demo (CI does the same):
+scripts/ci-build-example.sh CYLWebViewControllerDemo
+# 3. Run the demo from Xcode (scheme CYLWebViewControllerDemo, an iPhone simulator), then the rows below.
+```
+
+If step 1 does not compile, the error list is the work list (see the residual risks in the pull request); if tests fail, the first suspects are the listener bind (`requiredLocalEndpoint`) and the stop test (the port is polled for 3 s).
+
+Demo steps (home list, the two new rows; the panel group waits for the Mac-side Test panel, so the scenarios are driven from the index page, whose links are the scenarios). Expected, from the Android run:
+
+| Scenario | How | Expected |
+|:---|:---|:---|
+| A. Page list | row "Local server: test pages" | the page "Local server / 本地服务" with the origin `http://127.0.0.1:<port>` and the six links |
+| B. Echo | link `echo.html`, then tap the three buttons (form, fetch, XHR; the panel opens it with `?auto=1`, which presses them) | each box shows the JSON with method `POST`, the content type and the body unchanged; the Ajax hook is on in this demo screen |
+| C. SSO chain | link `/sso/start` | ends on `sso.html`: the hop saw no `sid`, the final saw `sid` and no `hop`, back on 127.0.0.1 |
+| D. HTTP 503 | link `/status/503` | the text "status 503" (Android reports it as a failed load; here the page just shows it) |
+| E. Slow | link `/slow?ms=1500` | about 1.5 s of loading, then "slow done after 1500 ms" |
+| F. Cookie | link `/cookie`, then again | first "Cookie header the server got: (none)", the second time `cylLocal=1` |
+| G. HTTPDNS offline | row "Local server with host mapping", then the `api.cyl.test` link | "host api.cyl.test:<port>" |
+| H. No mapping | restart the app, row "Local server: test pages", the `api.cyl.test` link | fails: host not found (`NSURLErrorCannotFindHost`, -1003) |
+
+(The mapping stays active in the process until `stop()`, so run H first or after a restart.)
+
+**[CN]** 在没有 Swift 工具链的 Windows 机器上编写；之后 CI（CI run 50181726793 (head 939d385, macos-26 runner)）已编译：“SwiftPM manifest and library build”与“Demo CYLWebViewControllerDemo”任务通过，“Unit tests”任务在 iPhone 模拟器上运行了 `CYLLocalServerKitTests.CYLLocalServerTests`：**13 个测试，0 失败**（含监听器绑定、stop、`127.0.0.1` 与 `localhost`、chunked 请求体 501）。**未运行：**演示应用（条目、页面、下面的场景 A 到 H）、真机、切到后台再回来、测试面板组（此基线没有 iOS 面板）。文件见上表。
+
+*为什么是独立 target。* 设计要求 `CYLWebViewController` 不含服务器，但测试在 SwiftPM 测试 target，演示应用是 Xcode 应用：双方都无法编译只放在对方里的文件。第三个 target（`CYLLocalServerKit`，独立 product，库不依赖它）让两边共用一个文件，库、其 API 与二进制不变。
+
+*选择。* **仅回环：** `requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)` 把监听器绑定到 127.0.0.1 与系统端口；`requiredInterfaceType = .loopback` 只是路径约束，不使用（绑定到 127.0.0.1 的 socket 本来就无法从其他接口访问）。若 `NWListener` 拒绝该端点，后备方案是在 `beginListening()` 中改用 `requiredInterfaceType = .loopback`（一行）。**`start` 会等待：** `start(token:timeout:)` 在 `DispatchGroup` 上阻塞调用线程（通常几毫秒，最多 `timeout`，默认 5 秒），直到监听器 `.ready`，返回 `listener.port`；状态回调在服务自己的串行队列上，主线程等待不会死锁；再次 `start` 返回同一端口。**前台：** `willEnterForegroundNotification` 时若旧监听器 `.failed` / `.cancelled` 则新建，端口可能变化。**HTTP：** 请求行、头、`Content-Length` 请求体（最大 8 MB，超出 413；chunked 为 501），头最大 64 KB（431），每连接一个请求，`Connection: close`，每连接 15 秒上限，应答后取消连接；响应头是键值对数组，`Set-Cookie` 可重复；处理器可抛错（500）也可阻塞。**路由：** 最长前缀；`assetRoute` 提供文件夹（按扩展名 MIME，含百分号编码的 `..` 返回 404）。**线程：** 一个串行队列保护全部状态，每个连接一个串行队列；存储的闭包都用 `[weak self]`。**ATS：** 演示应用已有 `NSAllowsArbitraryLoads`，另加 `NSAllowsLocalNetworking`（保留 ATS 的 App 需要）；`api.cyl.test` 不是本地地址，需要主机映射（`CYLWebHostMapping`，iOS 17+，第二个演示条目就是这样做的）或 ATS 例外。
+
+**负责人测试步骤（在装有 Xcode 的 Mac 上）：** 命令见上方代码块；第 1、2 步 CI 已运行（见上），需要 Mac 的是第 3 步：在模拟器里依次点两个新条目并按上表核对 A–H，以及真机（期望来自 Android 的运行）。测试面板的“Local server”组等待 Mac 端的测试面板，因此场景通过首页的链接驱动。编译失败时，错误列表就是工作清单；测试失败时首先怀疑监听器绑定与停止测试。
+
 ## Android: is there an official counterpart? / Android 有官方对应物吗？
 
 **[EN]** **No official HTTP server.** Android's SDK has the socket layer (the counterpart of `NWListener`), but no HTTP server on top of it, and `com.sun.net.httpserver` of the JDK is not part of Android. What the platform does give you:
@@ -169,9 +268,9 @@ iOS 上 HTTP 解析要自己写（Network.framework 没有 HTTP 服务端）。A
 
 | Platform | State |
 |:---|:---|
-| Android | **done**: core class, 8 JVM tests on real loopback sockets, example server, pages, Test panel group, Network Security Config; run on the emulator (see [Examples.md](Examples.md)) |
-| iOS | TODO (Mac session), design written: yes, `NWListener` can do it, see the iOS section above (sketch not compiled). The tests already have a BSD-socket `CYLLocalHTTPServer`. GCDWebServer is stale.
-| Flutter, React Native | the Android core is reused, but a Dart / JS wrapper (`start`, `stop`, `origin`, routes) is not written: TODO |
+| Android | **done**: core class on the **Ktor server (CIO)** by owner decision (task 35; the own-socket version of task 33 is replaced), 16 JVM tests on real loopback sockets, example server, pages, Test panel group, Network Security Config; run on the emulator: A to H, also in a minified build (see [Examples.md](Examples.md)) |
+| iOS | **compiled and 13 XCTest cases passed on CI (macOS simulator); demo NOT run, device NOT run, owner test pending** (task 34): `CYLLocalServer` on `NWListener` in the SwiftPM target `CYLLocalServerKit`, demo routes, 13 XCTest cases, Info.plist; the Test panel group waits for the Mac-side panel. See "iOS implementation" above and its test recipe. |
+| Flutter, React Native | the Android core (with Ktor inside) is reused, but a Dart / JS wrapper (`start`, `stop`, `origin`, routes) is not written: TODO |
 | HarmonyOS | TODO, planned in [Local-Server-CrossPlatform.md](Local-Server-CrossPlatform.md): `TCPSocketServer` for the server, `WebSchemeHandler` for files, `ProxyController` (API 15+) for HTTPDNS; a spike on the emulator comes first; nothing written, nothing tried |
 | Mini Program | impossible: a Mini Program cannot open a listening socket |
 
@@ -181,3 +280,15 @@ iOS 上 HTTP 解析要自己写（Network.framework 没有 HTTP 服务端）。A
 stop frees the port, loopback only), `:app:testDebugUnitTest`, `node --test scripts/shared-scenarios.test.js` (8), `:app:assembleDebug`; the eight scenarios on emulator-5558 (results in [Examples.md](Examples.md)). Not run:
 on a real phone, other platforms, Range, many parallel connections.
 **[CN]** 已运行：上述 JVM 测试、`:app:testDebugUnitTest`、`node --test scripts/shared-scenarios.test.js`（8 项）、`:app:assembleDebug`，以及 emulator-5558 上的八个场景（结果见 [Examples.md](Examples.md)）。未运行：真机、其他平台、Range、大量并发连接。
+
+## Evidence of task 35 (Ktor) / 任务 35（Ktor）的证据
+
+**[EN]** Ran (2026-12-18): `:cylwebview:testDebugUnitTest --tests '*LocalServer*'` (16 tests, 0 failures: the 8 old ones unchanged, 8 new: concurrency bound, HEAD, chunked body over 8 MiB = 413 and under = whole, declared length 9000000 = 413, malformed request line = 400, `Content-Type` override, request log of 200, `startAsync`; the review items of PR #60 were run on the JVM only, not again on the emulator), `:app:testDebugUnitTest` (4 tests, 0 failures), `:app:assembleDebug`, `:app:assembleRelease`, and a minified release (scratch build type from an init script, not committed). On the emulator, scenarios A to H in the Test panel, with the debug build (emulator-5558 and a second emulator-5560, because another session was driving the first at the same time) and with the minified build (emulator-5560): A 3/3, B 6/6, C 4/4, D pass (the 503 is a failed load), E 1/1, F 1/1, G 1/1, H pass (`net::ERR_NAME_NOT_RESOLVED`): **the same as the own-socket version**, no difference. Screenshot (not committed): `C:/w/ktor-android.png` (the Test panel after scenario B). Not run: a real phone, a foreground service, many parallel connections beyond the 6-request test, Range, the old implementation again under the same conditions for the start time (its start was never timed), `shrinkResources` on, iOS.
+**[CN]** 已运行（2026-12-18）：`:cylwebview:testDebugUnitTest --tests '*LocalServer*'`（16 项，0 失败：原来的 8 项不改，新增 8 项：并发上限、HEAD、超过 8 MiB 的分块请求体 = 413 与未超限 = 完整到达、声明长度 9000000 = 413、格式错误请求行 = 400、`Content-Type` 覆盖、200 条请求记录、`startAsync`；PR #60 评审的各项只在 JVM 上运行，未在模拟器上重跑）、`:app:testDebugUnitTest`（4 项，0 失败）、`:app:assembleDebug`、`:app:assembleRelease`，以及压缩的 release（由 init 脚本得到的临时构建类型，未提交）。在模拟器上于测试面板运行场景 A 至 H：调试版（emulator-5558 与第二个模拟器 emulator-5560，因为另一个会话同时在操作第一个）与压缩版（emulator-5560）：A 3/3、B 6/6、C 4/4、D 通过（503 即加载失败）、E 1/1、F 1/1、G 1/1、H 通过（`net::ERR_NAME_NOT_RESOLVED`）：**与自写 socket 版本相同**，没有差异。截图（未提交）：`C:/w/ktor-android.png`（场景 B 之后的测试面板）。未运行：真机、前台服务、除 6 个并发请求测试之外的大量并发连接、Range、在同样条件下再次运行旧实现以比较启动时间（旧实现的启动从未计时）、开启 `shrinkResources`、iOS。
+**[EN]** Independent review, 2026-12-19 (83/100), fixed in the code: `HEAD` sent the body (Ktor has no automatic HEAD handling and `AutoHeadResponse` is not installed; the old `HttpURLConnection` test could not see it): now the headers and the length only, tested on a raw socket (`headHasNoBody`). The token was checked after the body was read, so a caller without it could make the server buffer up to 8 MiB per connection: it is now checked first (`tokenIsCheckedBeforeTheBodyIsRead`: 1 MB announced, 3 bytes sent, 403 at once). 403 and 413 now carry `Connection: close` and `Cache-Control: no-store` like every other answer, and 413 has its reason phrase. The concurrency test checks its results on the test thread. **Run only by CI** (job "Android unit tests"); the emulator scenarios A to H were not run again.
+**[CN]** 独立评审（2026-12-19，83/100）后在代码中修复：`HEAD` 会发送响应体（Ktor 没有自动处理 HEAD，未安装 `AutoHeadResponse`；原来的 `HttpURLConnection` 测试看不到）：现在只发送头与长度，用原始套接字测试（`headHasNoBody`）。令牌在读完请求体之后才检查，没有令牌的调用方每个连接可让服务缓存最多 8 MiB：现在先检查令牌（`tokenIsCheckedBeforeTheBodyIsRead`：声明 1 MB、只发 3 字节，立即 403）。403 与 413 现在与其他应答一样带 `Connection: close` 与 `Cache-Control: no-store`，413 有原因短语。并发测试在测试线程中检查结果。**仅由 CI 运行**（“Android unit tests” 任务）；模拟器场景 A 到 H 未重跑。
+
+## Hand-off for the Mac session (iOS) / 给 Mac 会话的转交（iOS）
+
+**[EN]** Implement `CYLLocalServer` on `NWListener` with the same public shape as the Android one: `start()` returns the port, `stop()`, `port`, `origin(host)` for `127.0.0.1` and `localhost`, `route(prefix, handler)` with the longest prefix winning, an optional `token` (query `token` or header `x-cyl-token`, else 403), `assetRoute(prefix, assets, root)`, `requests` (a log of the requests), `CYLLocalRequest` / `CYLLocalResponse` (including `redirect` and a repeatable `Set-Cookie`), loopback only, port 0, one request per connection (`Connection: close`), at most 16 concurrent handlers, 404 / 403 / 500 as above. Serve the same routes as the Android example, which `localServerScenarios` of `Example-Shared/catalog/cyl_webview_scenarios.json` needs (`/web/` from `Example-Shared/web`, `/echo`, `/sso/start` to `/sso/hop` to `/sso/final`, `/status/<n>`, `/slow?ms=`, `/cookie`, `/dns`), then list the **Local server** group in the iOS Test panel, compile and run on a simulator, and record the evidence in [Examples.md](Examples.md). Do not copy the Ktor details (coroutines, slf4j, R8 rules): they are Android's and stay inside the Android core; iOS adds no dependency. The iOS section of [PR #52](https://github.com/ChenYilong/CYLWebViewController/pull/52) (branch `docs/local-server-ios`) has the `NWListener` notes (ATS `NSAllowsLocalNetworking`, background suspension, loopback needs no Local Network permission); when that branch is merged, its sentence "An HTTP parser is therefore your code on both platforms" no longer holds for Android: Android lets Ktor parse. Not done: any Swift.
+**[CN]** 用 `NWListener` 实现 `CYLLocalServer`，公开形态与 Android 一致：`start()` 返回端口、`stop()`、`port`、`origin(host)`（`127.0.0.1` 与 `localhost`）、`route(prefix, handler)`（最长前缀优先）、可选 `token`（查询参数 `token` 或请求头 `x-cyl-token`，否则 403）、`assetRoute(prefix, assets, root)`、`requests`（请求记录）、`CYLLocalRequest` / `CYLLocalResponse`（含 `redirect` 与可重复的 `Set-Cookie`），仅回环、端口 0、每连接一个请求（`Connection: close`）、最多 16 个并发处理器、404 / 403 / 500 同上。提供与 Android 示例相同的路由（`Example-Shared/catalog/cyl_webview_scenarios.json` 的 `localServerScenarios` 需要：来自 `Example-Shared/web` 的 `/web/`、`/echo`、`/sso/start` → `/sso/hop` → `/sso/final`、`/status/<n>`、`/slow?ms=`、`/cookie`、`/dns`），然后在 iOS 测试面板列出 **Local server** 分组，在模拟器上编译并运行，把证据写入 [Examples.md](Examples.md)。不要照搬 Ktor 的细节（协程、slf4j、R8 规则）：它们属于 Android，留在 Android 核心内；iOS 不增加任何依赖。[PR #52](https://github.com/ChenYilong/CYLWebViewController/pull/52)（分支 `docs/local-server-ios`）的 iOS 一节有 `NWListener` 的要点（ATS `NSAllowsLocalNetworking`、后台挂起、回环无需“本地网络”权限）；该分支合并后，其中“因此两个平台上的 HTTP 解析都要自己写”一句对 Android 不再成立：Android 由 Ktor 解析。未做：任何 Swift 代码。
