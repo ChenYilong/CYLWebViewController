@@ -69,3 +69,4 @@ Carthage framework, no release workflow and no screenshot tests yet).
   the shared demo page. They stay manual (docs/CrossPlatform.md).
 - `TS/` has no lock file, so `js-bundle` rebuilds with the newest matching rollup / TypeScript / tslib; it ignores CRLF
   (tslib 2.9 ships CRLF). A new tool version that changes the output fails the job: then rebuild and commit.
+- Dry run of 2026-12-21 (Linux; ci-cd rule 6): `scripts/sync-spm-mirror.sh` against a local bare repository ran twice (second run wrote nothing); `node --test` of the shared scripts ran. Not run: the iOS jobs, `android-demo`, the HarmonyOS build (no Mac, no SDK here). CI gained `:app:testDebugUnitTest` in #71. / 2026-12-21 干跑：Linux 上运行了发布脚本（本地裸仓库，第二次不写入）与 `node --test`；iOS 任务、Android Demo、鸿蒙构建未运行。
