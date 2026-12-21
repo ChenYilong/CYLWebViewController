@@ -16,9 +16,9 @@
 <body>
 <h1>Burst test / 并发请求测试</h1>
 <p>
-  <b>[EN]</b> Sends <code>n</code> requests to <code>ping</code> on this origin, <code>c</code> at a time, and counts how many succeed and how long they take.
+  <b>[EN]</b> Sends <code>n</code> (at most 500) requests to <code>path</code> (default <code>/status/200</code>, a path of this origin) on this origin, <code>c</code> (at most 16) at a time, and counts how many succeed and how long they take.
   Run it with the host mapping on and off: a name that only the mapping knows works only when it is on.<br>
-  <b>[CN]</b> 向本页同源的 <code>ping</code> 发送 <code>n</code> 个请求，每次并发 <code>c</code> 个，统计成功数与耗时。
+  <b>[CN]</b> 向本页同源的 <code>path</code>（默认 <code>/status/200</code>，须为本源路径）发送 <code>n</code>（最多 500）个请求，每次并发 <code>c</code>（最多 16）个，统计成功数与耗时。
   分别在开启与关闭主机映射时运行：只有映射认识的域名，只在开启时才成功。
 </p>
 <p>Idea from the simulation task of the HttpDNS sample (50 requests, 3 at a time) / 思路来自 HttpDNS 示例的模拟任务（50 个请求，并发 3）。</p>
@@ -39,9 +39,13 @@
   function withToken(u) { return cylToken ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(cylToken) : u }
   /* cyl-token:end */
   var q = new URLSearchParams(location.search);
-  var n = Math.max(1, parseInt(q.get('n') || '50', 10));
-  var c = Math.max(1, parseInt(q.get('c') || '3', 10));
-  var path = q.get('path') || 'ping';
+  // [EN] Bounded input (review of #50): a query like ?n=10000000 must not queue ten million requests. [CN] 限制输入（#50 评审）：?n=10000000 不应排队一千万个请求。
+  function bounded(name, fallback, max) { var v = parseInt(q.get(name) || String(fallback), 10); return Math.min(max, Math.max(1, isNaN(v) ? fallback : v)); }
+  var n = bounded('n', 50, 500);
+  var c = bounded('c', 3, 16);
+  // [EN] Only a path on this origin ("/..." but not "//host"): the page must not be pointed at another host. [CN] 只接受本源的路径（"/..." 而非 "//host"）：不能让页面指向其他主机。
+  var asked = q.get('path');
+  var path = asked && /^\/(?!\/)/.test(asked) ? asked : '/status/200';
   function set(id, v) { document.getElementById(id).textContent = String(v); }
   set('n', n); set('c', c);
 

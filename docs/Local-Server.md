@@ -85,14 +85,94 @@ page `probes`); `node --test scripts/shared-scenarios.test.js` validates them. O
 
 **[CN]** **示例使用令牌**（任务 35）。`CYLExampleLocalServer` 是 `CYLLocalServer(token = CYLLocalServer.randomToken())`，每个进程一个新的随机令牌，所以只扫描到端口的其他 App 对任何路径（包括页面）都得到 `403`。WebView 无法给页面发出的请求加头，所以令牌放在地址里：(1) 测试面板解析场景 URL 中与 `{port}` 并列的占位符 `{token}`（`path` 场景会自动加上 `?token={token}`）；(2) 每个共用页面用同一小段代码（`withToken`）从自己的 `location.search` 读取 `token`，并追加到它构造的每个 URL：链接、`fetch`、XHR、表单 action、并发请求；地址里没有 `token` 时页面行为不变，所以不带令牌运行的 iOS 与鸿蒙服务照常工作；(3) `/sso/*` 重定向处理器通过同一个辅助函数（`redirectWithToken`）把 `token` 查询参数复制进它构造的 `Location`，所以 `127.0.0.1` 与 `localhost` 之间的链保留令牌；(4) 四个共用页面带有 `<meta name="referrer" content="no-referrer">`，指向其他主机的链接不会在 `Referer` 中带出令牌（由 `scripts/shared-scenarios.test.js` 检查）。核心不变：核心本来就接受 `token` 查询参数或 `x-cyl-token` 头（Ktor 移植前后规则相同）。**仍未解决：**令牌只能挡住只扫描端口的 App。能读取 WebView 地址（令牌就在其中，历史记录、Events 页与截图也是）或嗅探回环流量的恶意 App 挡不住；页面自己泄露地址也无法防止。不要用这个服务提供机密内容；需要时使用会轮换的会话令牌，或不用本地服务。
 
+## iOS: can Network.framework make the phone a web server? / iOS：Network.framework 能让手机当 Web 服务器吗？
+
+**[EN]** **Yes.** `NWListener` (Network.framework, iOS 12+) accepts TCP connections on the device; you read the request bytes from each `NWConnection`, parse
+HTTP/1.1 yourself and write the response. It has no HTTP server layer (there is a WebSocket protocol and a framer API, but no HTTP *server*), so the parser and the
+routes are your code: about the size of the Android `CYLLocalServer`. It needs no package, and it is the road the research recommends instead of GCDWebServer.
+Evidence in this repository and its sibling:
+- `CYLLocalProxy` (CYLCURLNetworking, iOS) is a `NWListener` proxy that was built with Xcode 27.2 and carried WKWebView requests on an iOS 27.2 simulator (its own status table); foreground / background rebuild and real devices are not verified there.
+- `Tests/CYLWebViewControllerTests/CYLWebViewTestSupport.swift` has `CYLLocalHTTPServer`, a small HTTP/1.1 server on 127.0.0.1 written with **BSD sockets** (`socket`, `bind`, `listen`, `accept`), with the routes the Android example now has too (`/echo`, `/slow`, `/setc`, the `/idp/login` chain, redirects). It lives in the test target, not in the library or the demo.
+**[CN]** **可以。** `NWListener`（Network.framework，iOS 12+）在设备上接受 TCP 连接；从每个 `NWConnection` 读取请求字节，自己解析 HTTP/1.1 并写响应。它没有现成的 HTTP 服务层
+（有 WebSocket 协议与 framer API，但没有 HTTP *服务端*），所以解析与路由要自己写：规模与 Android 的 `CYLLocalServer` 相当。无需第三方包，也是调研推荐的替代 GCDWebServer 的路线。
+本仓库及其姊妹仓库中的依据：`CYLLocalProxy`（CYLCURLNetworking 的 iOS 部分）就是 `NWListener` 代理，已用 Xcode 27.2 编译并在 iOS 27.2 模拟器上承载了 WKWebView 请求（见其状态表）；前后台重建与真机尚未验证。
+测试目标里的 `CYLLocalHTTPServer` 用 **BSD socket** 写成，路由与 Android 示例现有的一致（`/echo`、`/slow`、`/setc`、`/idp/login` 链、重定向），但它在测试目标中，不在库或演示应用里。
+
+| | BSD sockets (tests today) | `NWListener` (recommended for the demo) | GCDWebServer |
+|:---|:---|:---|:---|
+| Dependency | none | none (system) | third party, last commit 2020-08-17 |
+| Port 0 and read the port | `getsockname` | `listener.port` once `.ready` | `port` after start |
+| Loopback only | bind `127.0.0.1` | `requiredInterfaceType = .loopback` or a local endpoint on 127.0.0.1 | `bindToLocalhost` option |
+| Background | socket is reclaimed, fix by hand | `stateUpdateHandler` reports `.failed` / `.cancelled`: make a new listener | `automaticallySuspendInBackground` |
+| Threading | your threads | a `DispatchQueue` you give it | its own |
+| HTTP parsing, Range, MIME | yours | yours | built in |
+
+**[EN]** Sketch of the shape (reasoned, **not compiled**: there is no Swift toolchain on this Windows machine, so the Mac session must build and run it):
+**[CN]** 形态示意（推断，**未编译**：这台 Windows 机器没有 Swift 工具链，需要 Mac 会话编译并运行）：
+
+```swift
+final class CYLLocalServer {
+    private var listener: NWListener?
+    var routes: [String: (CYLRequest) -> CYLResponse] = [:]
+    func start(token: String? = nil, ready: @escaping (UInt16) -> Void) throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredInterfaceType = .loopback          // 127.0.0.1 only
+        let l = try NWListener(using: parameters, on: .any)   // port 0: the system picks
+        l.newConnectionHandler = { [weak self] c in self?.serve(c) }
+        l.stateUpdateHandler = { state in if case .ready = state, let p = l.port?.rawValue { ready(p) } }
+        l.start(queue: .global())
+        listener = l
+    }
+    func stop() { listener?.cancel(); listener = nil }
+    // serve(_:): read until "\r\n\r\n", parse request line + headers + Content-Length body,
+    // route by longest path prefix, write "HTTP/1.1 ...\r\nConnection: close\r\n\r\n" + body, then cancel.
+}
+```
+
+**[EN]** Rules for the iOS version, so the shared scenarios (`localServerScenarios` in `cyl_webview_scenarios.json`) run unchanged on iOS:
+1. Same route names and answers as the Android example: `/web/` (files of `Example-Shared/web`), `/echo`, `/sso/start` to `/sso/hop` to `/sso/final`, `/status/<n>`, `/slow?ms=`, `/cookie`, `/dns`. Start from the routes of `CYLLocalHTTPServer`, which already has most.
+2. Loopback only, port 0, optional token; both `127.0.0.1` and `localhost` reach it (the SSO chain needs two hosts of one origin).
+3. Info.plist `NSAppTransportSecurity` with `NSAllowsLocalNetworking = YES` (iOS 10+, opens only local addresses). A made-up host such as `api.cyl.test` is **not** local: it needs the host mapping (CYLLocalProxy, iOS 17+) or an ATS exception for that name.
+4. Loopback does not ask for the Local Network permission; binding a LAN address or using Bonjour does.
+5. Backgrounding: watch `.failed` / `.cancelled` in `stateUpdateHandler` and on `willEnterForeground` make a new listener; the port may change, so pages must not hard-code it (the scenarios use `{port}`).
+6. Move `CYLLocalHTTPServer` out of the test target only if the demo needs it; do not put a server into the library unless a library feature needs it (the library target stays server-free; the Android core class exists because the example and the panel need it on the phone).
+**[CN]** iOS 版的规则，使共用场景（`cyl_webview_scenarios.json` 的 `localServerScenarios`）无需修改即可在 iOS 上运行：
+1. 路由名称与响应与 Android 示例一致：`/web/`（`Example-Shared/web` 的文件）、`/echo`、`/sso/start` → `/sso/hop` → `/sso/final`、`/status/<n>`、`/slow?ms=`、`/cookie`、`/dns`。以 `CYLLocalHTTPServer` 的路由为起点，它已有其中大部分。
+2. 仅回环、端口 0、可选 token；`127.0.0.1` 与 `localhost` 都能访问（单点登录链需要同一服务的两个主机）。
+3. Info.plist 的 `NSAppTransportSecurity` 设 `NSAllowsLocalNetworking = YES`（iOS 10+，只放开本地地址）。`api.cyl.test` 这类虚构域名**不是**本地地址：需要主机映射（CYLLocalProxy，iOS 17+）或为该域名添加 ATS 例外。
+4. 回环地址不会弹“本地网络”权限；绑定局域网地址或使用 Bonjour 才会。
+5. 后台：在 `stateUpdateHandler` 中监听 `.failed` / `.cancelled`，并在 `willEnterForeground` 时新建 listener；端口可能变化，所以页面不能写死端口（场景使用 `{port}`）。
+6. 只有演示应用需要时才把 `CYLLocalHTTPServer` 移出测试目标；除非库的功能需要，不要把服务器放进库（库目标保持无服务器；Android 核心里有该类，是因为示例与面板需要在手机上使用）。
+
+**[EN]** Hand-off for the Mac session (copy as is): "Implement `CYLLocalServer` for the demo on `NWListener` as in docs/Local-Server.md (iOS section); same routes as `localServerScenarios`; make the demo's Test panel list the Local server group; compile and run on a simulator; record evidence in docs/Examples.md. Not GCDWebServer."
+**[CN]** 给 Mac 会话的转交提示：“按 docs/Local-Server.md（iOS 一节）用 `NWListener` 为演示应用实现 `CYLLocalServer`；路由与 `localServerScenarios` 一致；演示应用的测试面板列出 Local server 分组；在模拟器上编译并运行；证据写入 docs/Examples.md。不用 GCDWebServer。”
+
+## Android: is there an official counterpart? / Android 有官方对应物吗？
+
+**[EN]** **No official HTTP server.** Android's SDK has the socket layer (the counterpart of `NWListener`), but no HTTP server on top of it, and `com.sun.net.httpserver` of the JDK is not part of Android. What the platform does give you:
+
+| Need | Official piece | Use here |
+|:---|:---|:---|
+| Accept TCP connections | `java.net.ServerSocket`, `java.nio.channels.ServerSocketChannel` (the closest thing to `NWListener`) | what `CYLLocalServer` uses |
+| Unix domain socket, same device only | `android.net.LocalServerSocket` | not for a WebView: it cannot open a URL to such a socket |
+| Announce the server on the LAN (like Bonjour) | `android.net.nsd.NsdManager` | not needed for loopback |
+| Serve app files to a WebView without a port | `androidx.webkit.WebViewAssetLoader` (`https://appassets.androidplatform.net/...`) | the first choice for offline pages; the server is only for what needs a real port, a second host name or redirects |
+| Send a WebView through a proxy | `androidx.webkit.ProxyController` | what `CYLLocalProxy` uses for HTTPDNS |
+| Plain http to 127.0.0.1 | Network Security Config (`cleartextTrafficPermitted`, since API 28 cleartext is off by default) | the example's `network_security_config.xml` |
+| Serve while the app is in the background | a foreground service (background execution limits since Android 8) | not done: the example serves only while it is on screen |
+
+On iOS an HTTP parser is your code (Network.framework has no HTTP server). On Android it is too in `CYLLocalServer`, but the owner decided on a library there: the Ktor server (CIO engine) in PR #60 (`CYLLocalServer on Ktor server`). Libraries exist (NanoHTTPD, AndroidAsync, Ktor server) but they are third party and the first two are stale; see the table above. Not verified here: a foreground-service run, a real phone, Doze.
+**[CN]** **没有官方的 HTTP 服务端。** Android SDK 有 socket 层（对应 `NWListener`），但没有建立在其上的 HTTP 服务，JDK 的 `com.sun.net.httpserver` 也不在 Android 里。平台提供的相关部件见上表：`ServerSocket` / `ServerSocketChannel`（最接近 `NWListener`，`CYLLocalServer` 用的就是它）、`LocalServerSocket`（Unix 域套接字，WebView 无法用 URL 访问）、`NsdManager`（局域网发现，类似 Bonjour，回环用不到）、`WebViewAssetLoader`（不占端口地提供应用文件，离线页面首选）、`ProxyController`（HTTPDNS 用）、Network Security Config（API 28 起默认禁止明文）、前台服务（后台运行限制，示例只在前台提供服务，未做）。
+iOS 上 HTTP 解析要自己写（Network.framework 没有 HTTP 服务端）。Android 的 `CYLLocalServer` 原本也自写，但负责人已决定改用库：PR #60 的 Ktor server（CIO 引擎）。第三方库（NanoHTTPD、AndroidAsync、Ktor server）可用，但前两个已停更。未验证：前台服务运行、真机、Doze。
+
 ## Per platform / 各平台状态
 
 | Platform | State |
 |:---|:---|
 | Android | **done**: core class, 8 JVM tests on real loopback sockets, example server, pages, Test panel group, Network Security Config; run on the emulator (see [Examples.md](Examples.md)) |
-| iOS | TODO (Mac session). GCDWebServer is stale; the research recommends a Network.framework `NWListener` listener (zero dependency). The iOS tests already run a local server inside the tests. Network: ATS `NSAllowsLocalNetworking`; background suspension kills the listener, restart in `willEnterForeground`. |
+| iOS | TODO (Mac session), design written: yes, `NWListener` can do it, see the iOS section above (sketch not compiled). The tests already have a BSD-socket `CYLLocalHTTPServer`. GCDWebServer is stale.
 | Flutter, React Native | the Android core is reused, but a Dart / JS wrapper (`start`, `stop`, `origin`, routes) is not written: TODO |
-| HarmonyOS | TODO: `@ohos.net.socket` has `TCPSocketServer`; nothing written |
+| HarmonyOS | TODO, planned in [Local-Server-CrossPlatform.md](Local-Server-CrossPlatform.md): `TCPSocketServer` for the server, `WebSchemeHandler` for files, `ProxyController` (API 15+) for HTTPDNS; a spike on the emulator comes first; nothing written, nothing tried |
 | Mini Program | impossible: a Mini Program cannot open a listening socket |
 
 ## Evidence / 证据
