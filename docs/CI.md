@@ -57,6 +57,9 @@ Carthage framework, no release workflow and no screenshot tests yet).
   （iPhone 17 Pro，iOS 26.5，173/173 个后台服务已禁用）构建成功，启动 Demo 并用 `xcrun simctl io` 截图，页面已加载。**未运行：** `ios.yml` 的 `spm` 与
   `unit-tests`、Android、Flutter、React Native 类型检查、HarmonyOS 构建（本机没有 JDK 17–24 与 Flutter SDK；其他平台在 Windows 机器上运行）。`simslim` 没有截图命令。
 
+- **[EN]** 2026-12-21: the `bridge-script` job also runs the React Native example's Test panel logic (`cylPanelV2Logic.test.mjs`, working directory `CrossPlatform/react-native-cylwebview/example`, no install needed).
+- **[CN]** 2026-12-21：`bridge-script` 任务同时运行 React Native 示例的测试面板逻辑（`cylPanelV2Logic.test.mjs`，工作目录 `CrossPlatform/react-native-cylwebview/example`，无需安装依赖）。
+
 ## TODO
 
 - **Status: 67 / 100.** Remaining: a green run of every job on GitHub's runners (25 points), the Android demo build run once (3), a job for the HarmonyOS build (5). The macOS jobs (`spm`,
