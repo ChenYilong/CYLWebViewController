@@ -100,6 +100,12 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
 `window.CYLJSBridge`; Flutter and React Native wrap the Android library and **work on Android only today** (the iOS parts are
 placeholders). None of them is published to a package registry, so you build them from this repository. See
 [docs/CrossPlatform.md](docs/CrossPlatform.md). **[CN]** Flutter 与 React Native 目前仅支持 Android，均未发布到包仓库，需从本仓库构建。
+
+**[EN]** Android also has `CYLLocalServer`, a small web server on the phone (127.0.0.1 only, optional token) for test pages and `http://localhost` needs. It runs on the Ktor server (CIO engine, `io.ktor:ktor-server-cio` 3.3.5, about +0.7 MiB in a minified release build); `start()` blocks up to 3 s, `startAsync { result -> }` does not; the library ships `consumer-rules.pro` (`-dontwarn java.lang.management.**`) so R8 needs no rule from the app. See [docs/Local-Server.md](docs/Local-Server.md).  
+**[CN]** Android 另有 `CYLLocalServer`：手机上的小型 Web 服务（仅 127.0.0.1，可选令牌），用于测试页面与 `http://localhost` 需求，运行在 Ktor server（CIO 引擎，`io.ktor:ktor-server-cio` 3.3.5，压缩后的 release 包约增加 0.7 MiB）上；`start()` 最多阻塞 3 秒，`startAsync { result -> }` 不阻塞；库自带 `consumer-rules.pro`（`-dontwarn java.lang.management.**`），App 无需为 R8 写规则。见 [docs/Local-Server.md](docs/Local-Server.md)。
+
+**[EN]** The Android example has a Test panel (switches, scenarios, ON / OFF compare) and a **Showcase**: nine demo sites that make each feature visible; see [docs/Example-Showcase.md](docs/Example-Showcase.md) and [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md).  
+**[CN]** Android 示例带有测试面板（开关、场景、开 / 关对比）和 **Showcase**（九个让功能看得见的演示网站）；见 [docs/Example-Showcase.md](docs/Example-Showcase.md) 与 [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md)。
 - **[CN]** 不用编码助手？见下方 [安装](#安装--installation)。**[EN]** No coding assistant? See
   [Installation](#安装--installation) below.
 

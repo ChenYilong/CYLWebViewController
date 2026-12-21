@@ -45,6 +45,11 @@ jobs:
       - name: HarmonyOS dispatcher and origin rules
         working-directory: CrossPlatform/harmonyos-cylwebview/cylwebview
         run: node --test
+      # [EN] The HarmonyOS example's pure logic: the Test panel cards and the local server's HTTP parser, router and routes (no ArkTS import).
+      # [CN] 鸿蒙示例的纯逻辑：测试面板卡片，以及本地服务的 HTTP 解析器、路由器与路由（不含 ArkTS 导入）。
+      - name: HarmonyOS example logic and local server
+        working-directory: CrossPlatform/harmonyos-cylwebview
+        run: node --test --experimental-strip-types entry/test/CYLExampleScenarioLogic.test.mjs entry/test/CYLLocalHttp.test.mjs
       - name: Mini Program
         working-directory: CrossPlatform/wechat-miniprogram-cylwebview
         run: npm test
@@ -108,6 +113,24 @@ jobs:
             sleep $((attempt * 45))
           done
           exit 1
+
+  # [EN] Guards cylwebview/consumer-rules.pro: the minified build stops with "Missing class java.lang.management.ManagementFactory" without it.
+  # [CN] 守住 cylwebview/consumer-rules.pro：没有它，压缩构建会因 "Missing class java.lang.management.ManagementFactory" 中止。
+  android-r8:
+    name: Android R8 (minified) build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.4.1
+      - name: assembleMinified (R8 on)
+        run: gradle -p Example-Android --console=plain :app:assembleMinified
 
   react-native-types:
     name: React Native typecheck

@@ -1,8 +1,13 @@
 import { util } from '@kit.ArkTS';
 import { webview } from '@kit.ArkWeb';
 import { common } from '@kit.AbilityKit';
+import { i18n } from '@kit.LocalizationKit';
 import { CYLIndexPath } from 'cyl-collection-view-classify-menu';
 import { CYL_EXAMPLE_RAWFILE, CYLExampleSection, CYLExampleSections, CYLExampleTag } from './CYLExampleShared';
+import { CYLExampleLocalServer } from './CYLExampleLocalServer';
+import {
+  CYLCase, CYLCaseProbe, CYLRunRow, cylParseCases, cylProbePasses, cylProbeRow, cylRunUrl
+} from './CYLExampleScenarioLogic';
 
 /** [EN] The key of this platform in the `api` and `notReady` maps of the data file. [CN] 本平台在数据文件 `api`、`notReady` 中的键。 */
 const CYL_PLATFORM: string = 'harmonyOS';
@@ -22,47 +27,15 @@ export class CYLExampleToggle {
   reason: string = '';
 }
 
-/** [EN] One check of a scenario. [CN] 场景中的一项检查。 */
-export class CYLExampleProbe {
-  id: string = '';
-  where: string = '';
-  js: string = '';
-  read: string = '';
-  host: string = '';
-  op: string = '';
-  expected: Object = '';
-}
-
-/** [EN] One scenario: its URL, the switches it runs with and its probes. [CN] 一个场景：URL、运行时开启的开关及其检查项。 */
-export class CYLExampleScenario {
-  id: string = '';
-  title: string = '';
-  why: string = '';
-  url: string = '';
-  runWith: string[] = [];
-  probes: CYLExampleProbe[] = [];
-  enabled: boolean = true;
-  reason: string = '';
-}
-
-/** [EN] The outcome of a probe: pass, fail or skipped. [CN] 检查项的结果：通过、失败或跳过。 */
-export class CYLExampleProbeResult {
-  id: string;
-  state: string;
-  detail: string;
-
-  constructor(id: string, state: string, detail: string) {
-    this.id = id;
-    this.state = state;
-    this.detail = detail;
-  }
-}
-
 /** [EN] The data of the Test panel. [CN] 测试面板的数据。 */
 export class CYLExampleTestData {
   buttonTitle: string = 'Test';
   toggles: CYLExampleToggle[] = [];
-  scenarios: CYLExampleScenario[] = [];
+  /** [EN] The cards (scenarios and DNS cases), parsed by CYLExampleScenarioLogic. [CN] 卡片（场景与 DNS 用例），由 CYLExampleScenarioLogic 解析。 */
+  cases: CYLCase[] = [];
+  /** [EN] The id and the reason of every switch this platform cannot serve. [CN] 本平台无法提供的每个开关的 id 与原因。 */
+  unserved: Map<string, string> = new Map<string, string>();
+  toggleTitles: Map<string, string> = new Map<string, string>();
 }
 
 /**
@@ -111,78 +84,43 @@ export function cylExampleTestData(context: common.Context): CYLExampleTestData 
     }
     data.toggles.push(toggle);
   });
-  (root['scenarios'] as Record<string, Object>[]).forEach((item: Record<string, Object>): void => {
-    const scenario = new CYLExampleScenario();
-    scenario.id = item['id'] as string;
-    scenario.title = item['title'] as string;
-    scenario.why = item['why'] as string;
-    scenario.url = item['url'] as string;
-    scenario.runWith = item['runWith'] as string[];
-    (item['probes'] as Record<string, Object>[]).forEach((raw: Record<string, Object>): void => {
-      const probe = new CYLExampleProbe();
-      probe.id = raw['id'] as string;
-      probe.where = raw['where'] as string;
-      probe.js = (raw['js'] as string | undefined) ?? '';
-      probe.read = (raw['read'] as string | undefined) ?? '';
-      probe.host = (raw['host'] as string | undefined) ?? '';
-      const expect = raw['expect'] as Record<string, Object>;
-      probe.op = expect['op'] as string;
-      probe.expected = expect['value'];
-      scenario.probes.push(probe);
-    });
-    // [EN] A TODO scenario, or a page of Example-Shared that needs the local server (no scheme), cannot run here.
-    // [CN] 待办场景，或需要本地服务器的 Example-Shared 页面（无协议），在这里无法运行。
-    if (item['status'] === 'todo') {
-      scenario.enabled = false;
-      scenario.reason = 'TODO: ' + (item['verified'] as string);
-    } else if (!scenario.url.includes('://')) {
-      scenario.enabled = false;
-      scenario.reason = 'needs the local server of Example-Shared (' + scenario.url + '), not served by this example';
+  data.toggles.forEach((toggle: CYLExampleToggle): void => {
+    data.toggleTitles.set(toggle.id, toggle.title);
+    if (!toggle.enabled) {
+      data.unserved.set(toggle.id, toggle.reason);
     }
-    data.scenarios.push(scenario);
   });
+  // [EN] `true`: the example starts its own local server (CYLExampleLocalServer), so the "Local server" cards can run. [CN] `true`：示例会启动自己的本地服务器（CYLExampleLocalServer），因此“Local server”卡片可以运行。
+  data.cases = cylParseCases(root, i18n.System.getSystemLanguage(), data.unserved, true);
   return data;
 }
 
-/** [EN] The address a scenario loads. [CN] 场景要加载的地址。 */
-export function cylExampleScenarioAddress(scenario: CYLExampleScenario): string {
-  return scenario.url.includes('://') ? scenario.url : CYL_EXAMPLE_RAWFILE + scenario.url;
-}
-
 /**
- * [EN] The operators of the data file: equals, contains, greaterThan, containsAll. `actual` is what the page returned
- *      as text (a string result may come with its quotes, which are removed).
- * [CN] 数据文件的运算符：equals、contains、greaterThan、containsAll。`actual` 为页面返回的文本（字符串结果可能带引号，会去掉）。
+ * [EN] The address a scenario loads (`<real IP>` replaced by the field's text): a page of Example-Shared (no scheme) from the
+ *      rawfile folder, a `{port}` address with the running port of the example's local server (start it first:
+ *      `CYLExampleLocalServer.start`).
+ * [CN] 场景要加载的地址（`<real IP>` 换成输入框中的文字）：Example-Shared 的页面（无协议）取自 rawfile 目录，含 `{port}` 的地址使用
+ *      示例本地服务器运行中的端口（需先启动：`CYLExampleLocalServer.start`）。
  */
-export function cylExampleProbePasses(op: string, actual: string, expected: Object): boolean {
-  const quoted = actual.length >= 2 && actual.startsWith('"') && actual.endsWith('"');
-  const text = quoted ? actual.substring(1, actual.length - 1) : actual;
-  if (op === 'equals') {
-    return text === String(expected);
+export function cylExampleScenarioAddress(scenario: CYLCase, fieldText: string = ''): string {
+  const url = cylRunUrl(scenario, fieldText);
+  if (url.includes('{port}')) {
+    return CYLExampleLocalServer.resolve(url);
   }
-  if (op === 'contains') {
-    return text.includes(String(expected));
-  }
-  if (op === 'greaterThan') {
-    return Number(text) > Number(expected);
-  }
-  if (op === 'containsAll') {
-    return (expected as string[]).every((value: string): boolean => text.includes(value));
-  }
-  return false;
+  return url.includes('://') ? url : CYL_EXAMPLE_RAWFILE + url;
 }
 
 /**
- * [EN] Runs the probes of a scenario in the loaded page: a `page` probe evaluates its JavaScript with
+ * [EN] Runs the probes of a card in the loaded page: a `page` probe evaluates its JavaScript with
  *      `WebviewController.runJavaScript`; a `native` probe reads the cookie names of its host from the web view's cookie
  *      store (`WebCookieManager.fetchCookieSync`; HarmonyOS has one store, shared by the app and the page).
- * [CN] 在已加载的页面中执行场景的检查项：`page` 检查用 `WebviewController.runJavaScript` 执行其 JavaScript；`native` 检查从 web view 的
+ * [CN] 在已加载的页面中执行卡片的检查项：`page` 检查用 `WebviewController.runJavaScript` 执行其 JavaScript；`native` 检查从 web view 的
  *      Cookie 存储读取其主机的 Cookie 名称（`WebCookieManager.fetchCookieSync`；鸿蒙只有一个存储，App 与页面共用）。
  */
-export async function cylExampleRunProbes(controller: webview.WebviewController, scenario: CYLExampleScenario):
-  Promise<CYLExampleProbeResult[]> {
-  const results: CYLExampleProbeResult[] = [];
-  for (const probe of scenario.probes) {
+export async function cylExampleRunProbes(controller: webview.WebviewController, probes: CYLCaseProbe[]):
+  Promise<CYLRunRow[]> {
+  const results: CYLRunRow[] = [];
+  for (const probe of probes) {
     try {
       let actual = '';
       if (probe.where === 'page') {
@@ -191,10 +129,9 @@ export async function cylExampleRunProbes(controller: webview.WebviewController,
         const cookie = webview.WebCookieManager.fetchCookieSync('https://' + probe.host);
         actual = cookie.split(';').map((pair: string): string => pair.split('=')[0].trim()).join(',');
       }
-      const passed = cylExampleProbePasses(probe.op, actual, probe.expected);
-      results.push(new CYLExampleProbeResult(probe.id, passed ? 'PASS' : 'FAIL', actual));
+      results.push(cylProbeRow(probe.id, cylProbePasses(probe.op, actual, probe.expected), actual));
     } catch (error) {
-      results.push(new CYLExampleProbeResult(probe.id, 'FAIL', (error as Error).message));
+      results.push(cylProbeRow(probe.id, false, (error as Error).message));
     }
   }
   return results;

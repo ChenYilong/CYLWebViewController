@@ -16,3 +16,12 @@ export { CYLWebView } from './src/main/ets/CYLWebView';
 export { cylAddressForInput, cylIsTopPageAddress, cylSourceKey } from './src/main/ets/CYLWebViewAddress';
 export { CYLWebViewPage, CYLWebViewPageCleanups, CYLWebViewPageLifecycle } from './src/main/ets/CYLWebViewPageLifecycle';
 export { CYLWebViewContainer, cylWebViewAddressBar, cylWebViewPageLifecycle } from './src/main/ets/CYLWebViewContainer';
+export {
+  CYL_PREFETCH_MIN_INTERVAL_MS, CYL_PRECONNECT_MAX_SOCKETS, CYLPrefetchGate, cylPreconnectSockets, cylPreloadableUrl
+} from './src/main/ets/CYLWebViewPoolPolicy';
+export { CYLWebViewPreloader } from './src/main/ets/CYLWebViewPreloader';
+export {
+  CYLConnectHead, CYLProxyClient, CYLProxyUpstream, CYLProxyNetwork, CYLConnectSession, CYLHostMappingTable,
+  cylParseConnectHead, cylParseHostMappings
+} from './src/main/ets/CYLHostMappingProxy';
+export { CYLWebHostMapping } from './src/main/ets/CYLWebHostMapping';

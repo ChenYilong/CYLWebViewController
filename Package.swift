@@ -20,6 +20,10 @@ let package = Package(
         // [EN] Optional: `CYLNetworkEngine` (libcurl by default) as the network stack of those requests (adds the libcurl
         //      binary). [CN] 可选：把 `CYLNetworkEngine`（默认 libcurl）作为这些请求的网络栈（会带入 libcurl 二进制）。
         .library(name: "CYLWebViewControllerNetworkEngine", targets: ["CYLWebViewControllerNetworkEngine"]),
+        // [EN] Optional and separate: a small HTTP server on the phone for test pages (docs/Local-Server.md). The library
+        //      target does not depend on it; only the demo app and its tests do. [CN] 可选且独立：手机端的小型 HTTP 服务，
+        //      用于测试页面（docs/Local-Server.md）。库 target 不依赖它；只有演示应用与其测试使用。
+        .library(name: "CYLLocalServerKit", targets: ["CYLLocalServerKit"]),
     ],
     dependencies: [
         // [EN] The flat tab bar of the browser (`traits: []`: no Lottie) and the address field. CYLSearch from 0.1.5: the
@@ -73,6 +77,15 @@ let package = Package(
                 .product(name: "CYLNetworkEngine", package: "CYLCURLNetworking"),
             ],
             path: "Sources/CYLWebViewControllerNetworkEngine"
+        ),
+        .target(
+            name: "CYLLocalServerKit",
+            path: "Sources/CYLLocalServerKit"
+        ),
+        .testTarget(
+            name: "CYLLocalServerKitTests",
+            dependencies: ["CYLLocalServerKit"],
+            path: "Tests/CYLLocalServerKitTests"
         ),
         .testTarget(
             name: "CYLWebViewControllerTests",
