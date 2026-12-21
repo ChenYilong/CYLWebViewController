@@ -739,6 +739,57 @@ Design, why, evidence: [Example-Test-Panel.md](Example-Test-Panel.md), section P
 | **Total** | 100 | **88** |
 
 TODO (`DONE` only at 100): the same cards, detail and Compare on the other platforms; a decision on the text of DNS case B (the page opens through the system DNS fallback) and a look at the order dependence of case D; the I did not button and a Chinese device language run. 待办：其他平台的同样卡片、详情与对比；DNS 用例 B 文字的决定（页面经系统 DNS 回退而打开）与用例 D 的顺序相关性；“我没看到”按钮与中文设备语言的运行。
+
+
+## Task 37: DNS case B without the system-DNS fallback (2026-12-18) / 任务 37：不依赖系统 DNS 回退的 DNS 用例 B
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** keep fixing to 90; DNS case B behaves differently on the three platforms (Flutter and React Native copied Android's failure); change the case text and avoid "falling back to system DNS" as far as possible.
+
+Decision: B runs with the fallback off, D keeps it on and says so. Design and wording: [Example-DNS-Pollution.md](Example-DNS-Pollution.md), option: [HTTPDNS-Android.md](HTTPDNS-Android.md), field: [Example-Test-Panel.md](Example-Test-Panel.md). Branch `fix/dns-case-b-fallback` (PR into `feat/android-panel-v2`).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Core option `fallbackToSystemDns` with JVM tests (default, reaches the proxy, survives disable / enable, real proxy on loopback) | 25 | 25: 10 tests |
+| Shared JSON field and validator, B and D text | 20 | 20 |
+| Android panel applies and restores it | 15 | 15: 7 panel tests |
+| Run on the emulator: B Passed, Compare for B, D unchanged | 25 | 22: B Passed, Compare B "the switch matters"; D unchanged but Failed (`ERR_TIMED_OUT`, same before) |
+| Docs and changelog, bilingual | 15 | 15 |
+| **Total** | 100 | **97** |
+
+TODO (`DONE` only at 100): case D itself fails with `ERR_TIMED_OUT` on the emulator before and after (open item); Flutter, React Native (next branches), HarmonyOS (no host mapping, text only).
+## Task 35: Android example server with a token (2026-12-18) / 任务 35：Android 示例服务使用令牌
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** make the example-server token change a separate PR (review of PR #60 lost a point because the example server ran without a token while loopback ports are reachable by any app). 把示例服务使用令牌的修改单独做成一个 PR（PR #60 的评审因示例服务没有令牌而扣分，而回环端口任何 App 都能访问）。
+
+Design: [Local-Server.md](Local-Server.md) ("The example runs with a token"), [Example-Test-Panel.md](Example-Test-Panel.md) (`{token}`). Branch `feat/android-example-token` (PR into `feat/android-panel-v2`); no core change, it works with the pre-Ktor and the Ktor core (same token rule).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Example server uses `randomToken()`; panel resolves `{token}`; pages and `/sso/*` redirects carry it; no core change | 30 | 30 |
+| Scenarios A to H and case M still pass on the emulator; 403 without the token seen | 25 | 23: A and H counts not read, the 403 was read with curl, not in a browser page |
+| JVM tests (placeholder, redirect copy, 403) and node validator (`{token}`, identical snippet) | 25 | 25: 5 new JVM tests, node 12 of 12 |
+| Docs and changelog, bilingual, open risks named | 20 | 20 |
+| **Total** | 100 | **98** |
+
+TODO: the token is in the WebView address; a hostile app that can read it or sniff loopback is not stopped (written in Local-Server.md); iOS and HarmonyOS servers still run without a token. 待办：令牌在 WebView 地址里；能读取地址或嗅探回环的恶意 App 挡不住（已写入 Local-Server.md）；iOS 与鸿蒙的服务仍不带令牌运行。
+
+## Task 38: Example Showcase, demo sites that make each feature visible (2026-12-18) / 任务 38：示例展示（让功能看得见的演示网站）
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** keep designing the example UI so it is more intuitive; pick suitable websites, write our own HTML sites where there are none, and use the on-device web server to show how the component works. 继续设计示例界面使其更直观；挑选合适的网站，没有就自己写 HTML 网站，并用手机端 Web 服务来展示组件如何工作。
+
+Design, research, evidence: [Example-Showcase.md](Example-Showcase.md). Branch `feat/example-showcase` (PR into `feat/android-example-token`).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Research table and site choice, each site verified | 15 | 15 |
+| Demo pages: our own, bilingual, dark, one token snippet, shared routes only | 20 | 20: all six local pages looked at in light and dark mode (2026-12-19) |
+| UI: first group of the panel, card, banner, ON / OFF mode said honestly | 20 | 19: side by side for one demo, landscape not run |
+| Tests and validation (JVM, node) | 15 | 15: 7 + 16 |
+| Run on the emulator, every demo looked at | 20 | 19: certificate error and Ajax sender fixed and run (2026-12-19), Chinese language and landscape not run |
+| Docs and per-platform table | 10 | 10 |
+| **Total** | 100 | **97** |
+
+TODO (`DONE` only at 100): `sentBy` in the iOS and HarmonyOS servers; the Showcase on iOS, Flutter, React Native, HarmonyOS; a Chinese device language and landscape run; a certificate demo with a bad certificate every tester can reach.
 ## Task 32: HarmonyOS parity, Ajax hook (2026-12-18)
 
 [HarmonyOS-Parity.md](HarmonyOS-Parity.md). [EN] Compiled (`hvigorw assembleHap`, 4 errors fixed) and run on the emulator, hook ON and OFF: 18 of 20 Ajax checks, `githubLogin` 8 of 8; 67 node tests; 7 bugs fixed; limits: `PATCH`, POST after 302 (`net.http`). Own estimate 88/100 (no physical device). [CN] 已编译（修复 4 个错误）并在模拟器上运行，hook 开/关：Ajax 检查 18/20，`githubLogin` 8/8；67 个 node 测试；修复 7 个缺陷；限制：`PATCH`、POST 遇 302（`net.http`）。自评 88/100（无真机）。

@@ -99,6 +99,9 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
 `window.CYLJSBridge`; Flutter and React Native wrap the Android library and **work on Android only today** (the iOS parts are
 placeholders). None of them is published to a package registry, so you build them from this repository. See
 [docs/CrossPlatform.md](docs/CrossPlatform.md). **[CN]** Flutter 与 React Native 目前仅支持 Android，均未发布到包仓库，需从本仓库构建。
+
+**[EN]** The Android example has a Test panel (switches, scenarios, ON / OFF compare) and a **Showcase**: nine demo sites that make each feature visible; see [docs/Example-Showcase.md](docs/Example-Showcase.md) and [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md).  
+**[CN]** Android 示例带有测试面板（开关、场景、开 / 关对比）和 **Showcase**（九个让功能看得见的演示网站）；见 [docs/Example-Showcase.md](docs/Example-Showcase.md) 与 [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md)。
 - **[CN]** 不用编码助手？见下方 [安装](#安装--installation)。**[EN]** No coding assistant? See
   [Installation](#安装--installation) below.
 

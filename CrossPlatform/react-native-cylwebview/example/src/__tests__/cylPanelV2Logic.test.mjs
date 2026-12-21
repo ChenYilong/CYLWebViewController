@@ -1,0 +1,210 @@
+/*
+ * [EN] The pure logic of Test panel v2, aligned with Android (PR #61): the expected sentences are the ones of Android's CYLExamplePanelTest.
+ *      Run: node --test --experimental-strip-types example/src/__tests__/cylPanelV2Logic.test.mjs
+ * [CN] 测试面板 v2 的纯逻辑，与 Android（PR #61）对齐：期望的句子与 Android 的 CYLExamplePanelTest 相同。
+ */
+import test from 'node:test';
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import {
+  cylAutomated, cylBlocker, cylBuildCards, cylChecklist, cylCompare, cylCompareBlocker, cylDeviceLocale, cylFailedRun, cylFieldLabel,
+  cylFirstSentence, cylMatches, cylPassed, cylPickText, cylProbeLabel, cylResolveUrl, cylRun, cylRunAll, cylScore, cylSentences, cylSettleMs,
+  cylSingle, cylSkippedRow, cylStatus0, cylStatusOf, cylStatusTitle, cylSummaryLine, cylUnavailableSwitches,
+} from '../cylPanelV2Logic.ts';
+
+const data = JSON.parse(readFileSync(new URL('../../../../../Example-Shared/catalog/cyl_webview_scenarios.json', import.meta.url), 'utf8'));
+const cardList = cylBuildCards(data, 'en');
+const cards = Object.fromEntries(cardList.map((card) => [card.id, card]));
+const row = (id, ok, value = '') => ({ id, label: cylProbeLabel(id), ok, value });
+
+test('locale pick', () => {
+  const text = { en: 'Hello', cn: '你好' };
+  assert.strictEqual(cylPickText(text, 'cn'), '你好');
+  assert.strictEqual(cylPickText(text, 'en'), 'Hello');
+  assert.strictEqual(cylPickText({ en: 'Hello', cn: '' }, 'cn'), 'Hello');
+  assert.strictEqual(cylPickText({ en: '', cn: '你好' }, 'en'), '你好');
+  assert.strictEqual(cylPickText('plain', 'cn'), 'plain');
+  assert.strictEqual(cylPickText(undefined, 'en'), '');
+  assert.strictEqual(cylDeviceLocale('zh-Hans-CN'), 'cn');
+  assert.strictEqual(cylDeviceLocale('fr-FR'), 'en');
+});
+
+test('probe labels are plain words', () => {
+  assert.strictEqual(cylProbeLabel('csrfToken'), 'CSRF token');
+  assert.strictEqual(cylProbeLabel('form'), 'Form');
+  assert.strictEqual(cylProbeLabel('httpOnlyHidden'), 'HTTP only hidden');
+  assert.strictEqual(cylProbeLabel('appStoreHasSession'), 'App store has session');
+  assert.strictEqual(cylProbeLabel('https'), 'HTTPS');
+  assert.strictEqual(cylProbeLabel('fetchBody'), 'Fetch body');
+});
+
+test('verdict of one run', () => {
+  const good = cylRun(false, true, null, [row('form', true, 'true'), row('fields', true, 'true')]);
+  assert.strictEqual(cylScore(good), '3/3');
+  assert.ok(cylPassed(good));
+  assert.strictEqual(cylSingle(good, false).summary, '3/3 checks passed');
+  // The load is the first row; when it fails the checks cannot run and count as failed.
+  const notLoaded = cylRun(false, false, 'net::ERR_NAME_NOT_RESOLVED', [row('host', true)]);
+  assert.strictEqual(cylScore(notLoaded), '0/2');
+  assert.strictEqual(notLoaded.rows[1].value, 'page did not load');
+  assert.strictEqual(notLoaded.rows[0].value, 'net::ERR_NAME_NOT_RESOLVED');
+  assert.strictEqual(notLoaded.rows[0].label, 'Page loads');
+  assert.strictEqual(cylSingle(notLoaded, false).summary, '0/2 checks passed, failed: page loads, host');
+  assert.strictEqual(cylRun(false, false, null, []).rows[0].value, 'did not load');
+  assert.strictEqual(cylRun(false, true, null, []).rows[0].value, 'loaded');
+});
+
+test('expectLoadFail means not loading is the pass', () => {
+  const failed = cylRun(true, false, '503', []);
+  assert.ok(cylPassed(failed));
+  assert.strictEqual(cylSingle(failed, true).summary, 'Page did not load: expected');
+  assert.strictEqual(failed.rows[0].label, 'Page did not load: expected');
+  const loaded = cylRun(true, true, null, []);
+  assert.ok(!cylPassed(loaded));
+  assert.strictEqual(loaded.rows[0].value, 'it loaded');
+  assert.strictEqual(cylSingle(loaded, true).summary, 'Page loaded, but this scenario expects it not to load');
+  // the checks of such a case are not run
+  assert.strictEqual(cylRun(true, false, 'x', [row('a', true)]).rows.length, 1);
+});
+
+// [EN] A timeout is its own result: neither loaded nor refused, never a pass, not even when the case expects the load to fail (as Android). [CN] 超时是单独的结果：既没有加载也没有被拒绝，绝不算通过，即使用例期望加载失败（同 Android）。
+test('a timeout is not a refusal', () => {
+  const expectFail = cylRun(true, false, 'did not finish loading in 30 s', [], true);
+  assert.strictEqual(expectFail.timedOut, true);
+  assert.ok(!cylPassed(expectFail));
+  assert.strictEqual(expectFail.rows[0].value, 'timed out: neither loaded nor refused');
+  assert.strictEqual(cylSingle(expectFail, true).summary, 'Timed out after 30 s: the page neither loaded nor was refused, so this is not a pass');
+  const plain = cylRun(false, false, 'x', [row('host', true)], true);
+  assert.strictEqual(cylScore(plain), '0/2');
+  assert.strictEqual(plain.rows[1].value, 'page did not load');
+  assert.ok(cylPassed(cylRun(true, false, 'net::ERR_TUNNEL_CONNECTION_FAILED', [])));
+  assert.ok(!cylRun(true, false, 'x', []).timedOut);
+});
+
+test('compare ON versus OFF', () => {
+  const on = cylRun(false, true, null, [row('form', true), row('fields', true), row('title', true)]);
+  const off = cylRun(false, true, null, [row('form', false), row('fields', false), row('title', true)]);
+  const matters = cylCompare(on, off);
+  assert.strictEqual(matters.summary, 'ON 4/4, OFF 2/4: the switch matters (changed: form, fields)');
+  assert.deepStrictEqual(matters.columns.map((column) => column[0]), ['ON', 'OFF']);
+  assert.strictEqual(matters.good, true);
+  assert.strictEqual(cylCompare(on, on).summary, 'Same result (ON 4/4, OFF 4/4): this switch does not matter here');
+  // ON loads, OFF does not (the offline api.cyl.test case)
+  const offFails = cylRun(false, false, 'net::ERR_NAME_NOT_RESOLVED', [row('host', true)]);
+  const onOk = cylRun(false, true, null, [row('host', true)]);
+  assert.strictEqual(cylCompare(onOk, offFails).summary, 'ON 2/2, OFF 0/2: the switch matters (changed: page loads, host)');
+  // more than four changes end with ...
+  const many = ['a', 'b', 'c', 'd', 'e'].map((id) => row(id, true));
+  assert.strictEqual(cylCompare(cylRun(false, true, null, many), cylRun(false, true, null, many.map((r) => ({ ...r, ok: false })))).summary,
+    'ON 6/6, OFF 1/6: the switch matters (changed: a, b, c, d, ...)');
+  // a skipped native check does not count
+  const skipped = cylSkippedRow({ id: 'appStoreHasSession', where: 'native', expect: { op: 'containsAll', value: [] } });
+  assert.strictEqual(skipped.skipped, true);
+  const withSkip = cylRun(false, true, null, [row('a', true), skipped]);
+  assert.strictEqual(cylScore(withSkip), '2/2');
+  assert.ok(cylPassed(withSkip));
+  assert.strictEqual(cylCompare(withSkip, cylRun(false, true, null, [row('a', true)])).summary.startsWith('Same result'), true);
+});
+
+test('status model', () => {
+  assert.strictEqual(cylStatusOf(cylRun(false, true, null, [])), 'Passed');
+  assert.strictEqual(cylStatusOf(cylRun(false, false, 'x', [])), 'Failed');
+  const all = cardList.map(cylStatus0);
+  assert.strictEqual(cylSummaryLine(all), 'Passed 0   Failed 0   Not run ' + all.filter((s) => s === 'Not run').length);
+  assert.strictEqual(cylSummaryLine(['Passed', 'Failed', 'Manual']), 'Passed 1   Failed 1   Not run 0');
+  assert.strictEqual(cylStatusTitle('Passed'), '✓ Passed');
+  assert.strictEqual(cylStatusTitle('Failed'), '✗ Failed');
+  assert.strictEqual(cylStatusTitle('Not ported'), 'Not ported');
+  assert.strictEqual(cylStatusTitle('Not run'), 'Not run');
+});
+
+test('cards of the shared file', () => {
+  assert.strictEqual(cardList.length, 4 + 8 + 14);
+  // the order of Android: scenarios, local server, DNS pollution
+  assert.deepStrictEqual([...new Set(cardList.map((card) => card.group))], ['Real page', 'Local server', 'DNS pollution']);
+  assert.strictEqual(cylStatus0(cards.dnsIspSpecific), 'Not ported');
+  assert.strictEqual(cylStatus0(cards.dnsSpeedRanking), 'Not ported');
+  assert.strictEqual(cylStatus0(cards.dnsInvalidSystemDns), 'Manual');
+  assert.strictEqual(cylStatus0(cards.githubLogin), 'Not run');
+  // a TODO case is Not run with a reason, not Not ported (as on Android)
+  assert.strictEqual(cylStatus0(cards.githubLoginPost), 'Not run');
+  assert.strictEqual(cards.githubLoginPost.kind, 'cannotRun');
+  assert.strictEqual(cards.dnsFailoverNextIp.kind, 'covered');
+  assert.match(cards.dnsFailoverNextIp.reason, /^Checked by the JVM test .*, not on the phone: nothing to run here\.$/);
+  // which switch Compare turns off
+  assert.strictEqual(cards.githubLogin.compareSwitch, 'ajaxHook');
+  assert.strictEqual(cards.localEcho.compareSwitch, 'ajaxHook');
+  assert.strictEqual(cards.localDnsMapped.compareSwitch, 'hostMapping');
+  assert.strictEqual(cards.dnsPollutedLoopback.compareSwitch, 'hostMapping');
+  assert.strictEqual(cards.localDnsUnmapped.compareSwitch, null);
+  assert.strictEqual(cards.dnsBaseline.compareSwitch, null);
+  assert.ok(cards.dnsPollutedLoopback.expectLoadFail);
+  // [EN] Case B runs with the system-DNS fallback off, every other case leaves the default (same as Android). [CN] 用例 B 关闭系统 DNS 回退运行，其余用例保持默认（同 Android）。
+  assert.strictEqual(cards.dnsPollutedLoopback.fallbackToSystemDns, false);
+  assert.strictEqual(cards.dnsBadIpFallsBack.fallbackToSystemDns, null);
+  assert.deepStrictEqual(Object.values(cards).filter((c) => c.fallbackToSystemDns === false).map((c) => c.id), ['dnsPollutedLoopback']);
+  assert.ok(cards.localStatus.expectLoadFail);
+  // the DNS cases B, E, F expect the load to fail
+  assert.ok(cards.dnsIpInUrl.expectLoadFail && cards.dnsNxdomainHijack.expectLoadFail);
+  // Run all: automated, no real IP, not manual, not ported, no TODO
+  const queue = cylRunAll(cardList).map((card) => card.id);
+  for (const id of ['dnsCorrectIp', 'dnsIpInUrl', 'dnsInvalidSystemDns', 'dnsIspSpecific', 'githubLoginPost', 'dnsFailoverNextIp']) {
+    assert.ok(!queue.includes(id), id);
+  }
+  assert.ok(['githubLogin', 'dnsBaseline', 'dnsPollutedLoopback'].every((id) => queue.includes(id)));
+  assert.ok(cards.dnsCorrectIp.needsRealIp && cards.dnsIpInUrl.needsRealIp);
+  assert.ok(!cards.dnsBaseline.needsRealIp);
+  // what cannot run here keeps its reason
+  assert.strictEqual(cards.localEcho.kind, 'cannotRun');
+  assert.strictEqual(cards.localEcho.reason, 'needs the local web server, TODO for this platform');
+  assert.ok(!cylAutomated(cards.localEcho) && cylAutomated(cards.githubLogin));
+  // Chinese title and the first sentence of the situation
+  assert.ok(cylBuildCards(data, 'cn').find((card) => card.id === 'localDnsMapped').title.startsWith('G.'));
+  assert.strictEqual(cards.dnsBaseline.summary, 'Nothing is changed.');
+  assert.strictEqual(cylBuildCards(data, 'cn').find((card) => card.id === 'dnsBaseline').summary, '什么都不改。');
+  assert.strictEqual(cylFirstSentence('Hello world. And more.'), 'Hello world.');
+  assert.strictEqual(cylFirstSentence('No full stop'), 'No full stop');
+  assert.strictEqual(cylFirstSentence('lower case. x'), 'Lower case.');
+});
+
+test('manual checklist, mapping field, real IP refusal', () => {
+  assert.deepStrictEqual(cylChecklist(cards.dnsInvalidSystemDns).map((part) => part.title), ['Do', 'You should see']);
+  assert.ok(cylChecklist(cards.dnsInvalidSystemDns).every((part) => part.lines.length > 0));
+  assert.deepStrictEqual(cylSentences('One. Two! 三。四'), ['One.', 'Two!', '三。', '四']);
+  assert.strictEqual(cards.dnsCorrectIp.mapping, 'github.com=<real IP>');
+  assert.strictEqual(cards.dnsIpInUrl.mapping, '<real IP>');
+  assert.strictEqual(cards.dnsPollutedLoopback.mapping, 'github.com=127.0.0.1');
+  assert.strictEqual(cards.dnsBaseline.mapping, '');
+  assert.strictEqual(cylFieldLabel(cards.dnsCorrectIp), 'Host mapping (host=ip)');
+  assert.strictEqual(cylFieldLabel(cards.dnsIpInUrl), 'IP for the URL');
+  assert.strictEqual(cylBlocker(cards.dnsCorrectIp, 'github.com=<real IP>'), 'Type the real IP in the field first (replace <real IP>)');
+  assert.strictEqual(cylBlocker(cards.dnsCorrectIp, 'github.com=140.82.112.3'), null);
+  assert.strictEqual(cylBlocker(cards.dnsBaseline, ''), null);
+  assert.strictEqual(cylResolveUrl(cards.dnsIpInUrl.url, ' 140.82.112.3 '), 'https://140.82.112.3/login');
+  assert.strictEqual(cylResolveUrl('https://github.com/login', ''), 'https://github.com/login');
+});
+
+test('checks: operators, the load row, timing, switches that are not served', () => {
+  assert.ok(cylMatches({ op: 'equals', value: true }, true));
+  assert.ok(cylMatches({ op: 'equals', value: 88 }, 88));
+  assert.ok(cylMatches({ op: 'contains', value: 'git' }, 'github'));
+  assert.ok(cylMatches({ op: 'greaterThan', value: 20 }, 88));
+  assert.ok(!cylMatches({ op: 'greaterThan', value: 20 }, null));
+  assert.ok(cylMatches({ op: 'containsAll', value: ['a', 'b'] }, ['b', 'a', 'c']));
+  assert.ok(cylMatches({ op: 'containsAll', value: ['a', 'b'] }, 'a, b'));
+  assert.ok(!cylMatches({ op: 'nothing', value: 1 }, 1));
+  // a run that could not finish keeps the load error on the first row
+  const failed = cylFailedRun(cards.githubLogin, 'did not finish loading in 30 s');
+  assert.strictEqual(failed.rows[0].value, 'did not finish loading in 30 s');
+  assert.strictEqual(failed.rows.length, 1 + cards.githubLogin.probes.length);
+  assert.ok(failed.rows.slice(1).every((r) => !r.ok && r.value === 'page did not load'));
+  assert.ok(cylPassed(cylFailedRun(cards.dnsPollutedLoopback, 'x')));
+  assert.strictEqual(cylSettleMs(cards.githubLogin), 1000);
+  assert.strictEqual(cylSettleMs(cards.dnsBaseline), 300);
+  const titles = { ajaxHook: 'Ajax hook', hostMapping: 'Host mapping' };
+  const states = { ajaxHook: { enabled: true, reason: '' }, hostMapping: { enabled: false, reason: 'TODO: no call' } };
+  assert.strictEqual(cylCompareBlocker(cards.githubLogin, titles, states), null);
+  assert.strictEqual(cylCompareBlocker(cards.dnsPollutedLoopback, titles, states), 'Host mapping: TODO: no call');
+  assert.strictEqual(cylCompareBlocker(cards.dnsBaseline, titles, states), null);
+  assert.deepStrictEqual(cylUnavailableSwitches(cards.githubLogin, states), ['cookieSetHook', 'cookieGetHook', 'hostMapping']);
+});
