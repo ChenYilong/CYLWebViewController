@@ -121,8 +121,12 @@ export struct CYLExampleBrowserPage {
   private switchList: CYLTagListState = cylExampleTagList();
   private scenarioList: CYLTagListState = cylExampleTagList();
   private waiting: CYLExampleScenario | undefined = undefined;
+  // [EN] The browser is made again when the Ajax hook is switched: the engine reads the script
+  //      when it is created. [CN] 切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本。
+  @State private browserVisible: boolean = true;
 
   aboutToAppear(): void {
+    this.config.enableAjaxHook = AppStorage.get<boolean>('cylTestAjaxHook') === true;
     this.setUpTestPanel();
     this.addressBar.placeholder = 'Enter an address';
     this.addressBar.pushesOnTap = true;
@@ -158,6 +162,16 @@ export struct CYLExampleBrowserPage {
     this.switchList.menuDataSource = cylExampleSwitchSource(toggles.map((t): string => t.title),
       toggles.map((t): string => t.enabled ? t.subtitle : t.reason), toggles.map((t): boolean => t.enabled));
     this.switchList.reloadMenuData();
+    // [EN] The tag list's `menuDidChangeSelectedItems` (name of the Android port; compiled and seen working on the emulator; the HarmonyOS vendor
+    //      folder is not checked out here); compile first. Only `ajaxHook` is live. [CN] 未验证：`menuDidChangeSelectedItems` 取自
+    //      Android 端的名称（此处未检出鸿蒙 vendor 目录），请先编译。目前只有 `ajaxHook` 可用。
+    const switchDelegate: CYLMenuDelegate = {
+      menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
+        const selected = indexPaths.map((p: CYLIndexPath): string => toggles[p.item].id);
+        this.applySwitches(selected.includes('ajaxHook'));
+      }
+    };
+    this.switchList.menuDelegate = switchDelegate;
     const scenarios = this.testData.scenarios;
     this.scenarioList.isScrollEnabled = true;
     this.scenarioList.menuDataSource = cylExampleSwitchSource(scenarios.map((s): string => s.title),
@@ -171,13 +185,27 @@ export struct CYLExampleBrowserPage {
     this.scenarioList.reloadMenuData();
   }
 
-  // [EN] Loads the scenario's address in this tab; its probes run when the page has ended. HarmonyOS serves no switch, so
-  //      `runWith` cannot be applied: the page runs as the library is. [CN] 在本标签页加载场景地址；页面结束后执行其检查项。
+  // [EN] `ajaxHook` on or off: the config is set and the browser is made again (the page is loaded again from its start address).
+  // [CN] `ajaxHook` 开或关：设置 config 并重新创建浏览器（页面从起始地址重新加载）。
+  private applySwitches(ajaxHook: boolean): void {
+    if (this.config.enableAjaxHook === ajaxHook) {
+      return;
+    }
+    this.config.enableAjaxHook = ajaxHook;
+    this.status = 'Ajax hook ' + (ajaxHook ? 'ON' : 'OFF') + ': the page is loaded again';
+    this.browserVisible = false;
+    setTimeout((): void => {
+      this.browserVisible = true;
+    }, 0);
+  }
+
+  // [EN] Loads the scenario's address in this tab; its probes run when the page has ended. Only `ajaxHook` is served on
+  //      HarmonyOS, so the other `runWith` switches cannot be applied: the page runs as the library is. [CN] 在本标签页加载场景地址；页面结束后执行其检查项。
   //      鸿蒙不提供任何开关，因此 `runWith` 无法应用：页面按库的现状运行。
   private runScenario(scenario: CYLExampleScenario): void {
     this.waiting = scenario;
     this.results = [];
-    this.status = scenario.title + ': loading ' + scenario.url + ' (switches not applied: ' + scenario.runWith.join(', ') + ')';
+    this.status = scenario.title + ': loading ' + scenario.url + ' (switches not applied: ' + scenario.runWith.filter((id: string): boolean => id !== 'ajaxHook').join(', ') + ')';
     this.controller.loadUrl(cylExampleScenarioAddress(scenario));
   }
 
@@ -231,7 +259,9 @@ export struct CYLExampleBrowserPage {
         })
       }
       .width('100%')
-      this.browser()
+      if (this.browserVisible) {
+        this.browser()
+      }
     }
     .width('100%')
     .height('100%')

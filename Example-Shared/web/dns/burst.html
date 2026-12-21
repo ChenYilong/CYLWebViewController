@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CYL burst test / 并发请求测试</title>
+<style>
+  body { font: 16px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 16px; color: #111; background: #fff; }
+  @media (prefers-color-scheme: dark) { body { color: #eee; background: #111; } }
+  h1 { font-size: 20px; } td, th { padding: 4px 10px; text-align: left; } .ok { color: #1a7f37; } .bad { color: #cf222e; }
+  button { font-size: 16px; padding: 8px 16px; }
+</style>
+</head>
+<body>
+<h1>Burst test / 并发请求测试</h1>
+<p>
+  <b>[EN]</b> Sends <code>n</code> requests to <code>ping</code> on this origin, <code>c</code> at a time, and counts how many succeed and how long they take.
+  Run it with the host mapping on and off: a name that only the mapping knows works only when it is on.<br>
+  <b>[CN]</b> 向本页同源的 <code>ping</code> 发送 <code>n</code> 个请求，每次并发 <code>c</code> 个，统计成功数与耗时。
+  分别在开启与关闭主机映射时运行：只有映射认识的域名，只在开启时才成功。
+</p>
+<p>Idea from the simulation task of the HttpDNS sample (50 requests, 3 at a time) / 思路来自 HttpDNS 示例的模拟任务（50 个请求，并发 3）。</p>
+<table>
+  <tr><th>n</th><td id="n"></td></tr>
+  <tr><th>c</th><td id="c"></td></tr>
+  <tr><th>OK / 成功</th><td id="ok" class="ok">0</td></tr>
+  <tr><th>Failed / 失败</th><td id="failed" class="bad">0</td></tr>
+  <tr><th>Average ms / 平均毫秒</th><td id="avg">-</td></tr>
+  <tr><th>Slowest ms / 最慢毫秒</th><td id="max">-</td></tr>
+  <tr><th>Total ms / 总耗时</th><td id="total">-</td></tr>
+</table>
+<p><button id="run">Run again / 再运行一次</button></p>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var n = Math.max(1, parseInt(q.get('n') || '50', 10));
+  var c = Math.max(1, parseInt(q.get('c') || '3', 10));
+  var path = q.get('path') || 'ping';
+  function set(id, v) { document.getElementById(id).textContent = String(v); }
+  set('n', n); set('c', c);
+
+  function run() {
+    window.cylBurstDone = false;
+    var ok = 0, failed = 0, times = [], next = 0, started = Date.now();
+    set('ok', 0); set('failed', 0);
+    function one() {
+      if (next >= n) return Promise.resolve();
+      next++;
+      var t0 = Date.now();
+      return fetch(path + '?i=' + next + '&t=' + t0, { cache: 'no-store' })
+        .then(function (r) { if (r.ok) ok++; else failed++; return r.text(); })
+        .catch(function () { failed++; })
+        .then(function () { times.push(Date.now() - t0); set('ok', ok); set('failed', failed); return one(); });
+    }
+    var lanes = [];
+    for (var i = 0; i < Math.min(c, n); i++) lanes.push(one());
+    return Promise.all(lanes).then(function () {
+      var sum = times.reduce(function (a, b) { return a + b; }, 0);
+      var result = { n: n, c: c, ok: ok, failed: failed, avgMs: Math.round(sum / Math.max(1, times.length)), maxMs: Math.max.apply(null, times), totalMs: Date.now() - started };
+      set('avg', result.avgMs); set('max', result.maxMs); set('total', result.totalMs);
+      window.cylBurstResult = JSON.stringify(result);
+      window.cylBurstDone = true;
+    });
+  }
+  document.getElementById('run').addEventListener('click', run);
+  run();
+})();
+</script>
+</body>
+</html>

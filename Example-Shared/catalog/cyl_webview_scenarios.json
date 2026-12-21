@@ -27,10 +27,10 @@
         "ios": "CYLJSBridgeEngine.injectAjaxHook(into:) / engine.config.enableAjaxHook",
         "android": "CYLJSBridgeEngine.isAjaxHookEnabled",
         "flutter": "enableAjaxHook (widget)",
-        "reactNative": "CYLWebViewHost.config (one setting for the process)"
+        "reactNative": "CYLWebViewHost.config (one setting for the process)",
+        "harmonyOS": "CYLJSBridgeConfig.enableAjaxHook / CYLJSBridgeEngine.isAjaxHookActive (compiled and run on the emulator, docs/HarmonyOS-Parity.md)"
       },
       "notReady": {
-        "harmonyOS": "hook not ported (docs/Enhancements.md, TODO 2)",
         "miniProgram": "n/a: a web-view page cannot be scripted"
       }
     },
@@ -215,13 +215,13 @@
       "default": true,
       "reload": false,
       "api": {
-        "ios": "CYLJSBridgeConfig.ajaxHookEventHandler"
+        "ios": "CYLJSBridgeConfig.ajaxHookEventHandler",
+        "harmonyOS": "CYLJSBridgeAjaxModule.onRequestFinished (compiled with the Ajax hook)"
       },
       "notReady": {
         "android": "TODO",
         "flutter": "TODO",
         "reactNative": "TODO",
-        "harmonyOS": "TODO",
         "miniProgram": "n/a"
       }
     },
@@ -751,6 +751,65 @@
         "cn": "明确写出旧库做了而本库没做的事，避免误以为已具备。"
       },
       "sources": [
+        "https://github.com/CNSRE/HTTPDNSLib"
+      ]
+    },
+    {
+      "id": "dnsBurst",
+      "title": {
+        "en": "M. Burst: 50 requests, 3 at a time, mapping on and off",
+        "cn": "M. 并发：50 个请求，每次并发 3 个，映射开与关"
+      },
+      "url": "http://api.cyl.test:{port}/web/dns/burst.html?n=50&c=3&path=/status/200",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "api.cyl.test": "127.0.0.1"
+      },
+      "needs": "the Android local server (route /web/ to Example-Shared/web and the endpoint `/status/<n>`, used as /status/200), see docs/Local-Server.md when that PR is merged",
+      "situation": {
+        "en": "The HttpDNS sample app's \"simulation task\": a URL list, a thread pool (default 3 concurrent, 50 requests) and graphs of success and time. A page runs the same burst against the local server.",
+        "cn": "HttpDNS 示例应用的“模拟任务”：URL 列表、线程池（默认并发 3、共 50 个请求）以及成功率与耗时图表。页面对本地服务运行同样的并发请求。"
+      },
+      "expect": {
+        "en": "Mapping on: the page shows OK 50, Failed 0 and the times. Mapping off: OK 0, Failed 50 (the name does not exist anywhere else).",
+        "cn": "映射开启：页面显示成功 50、失败 0 以及耗时。映射关闭：成功 0、失败 50（该域名在别处不存在）。"
+      },
+      "proves": {
+        "en": "The proxy holds under concurrent connections, and the count on the page (`window.cylBurstResult`) is something a probe can read.",
+        "cn": "代理在并发连接下保持稳定；页面上的计数（`window.cylBurstResult`）可供探针读取。"
+      },
+      "sources": [
+        "https://github.com/lizhangqu/HttpDNS"
+      ]
+    },
+    {
+      "id": "dnsSpeedRanking",
+      "title": {
+        "en": "N. Speed test and history ranking (not ported)",
+        "cn": "N. 测速与历史排序（未移植）"
+      },
+      "url": "https://github.com/login",
+      "switches": {
+        "hostMapping": true
+      },
+      "manual": true,
+      "notPorted": true,
+      "situation": {
+        "en": "The HttpDNS fork ranks IPs with plug-ins: ping and port-80 speed test, success count, error count, last success time, server priority.",
+        "cn": "HttpDNS 分支用插件为 IP 排序：ping 与 80 端口测速、成功次数、错误次数、最近成功时间、服务器优先级。"
+      },
+      "expect": {
+        "en": "Not ported (same reason as case L): we take an ordered list; ordering is the app SDK's job. Nothing to run.",
+        "cn": "未移植（原因同用例 L）：我们只使用有序列表，排序是 App SDK 的职责。没有可运行的内容。"
+      },
+      "proves": {
+        "en": "Says what the old library did that this one does not.",
+        "cn": "写明旧库做了而本库没做的事。"
+      },
+      "sources": [
+        "https://github.com/lizhangqu/HttpDNS",
         "https://github.com/CNSRE/HTTPDNSLib"
       ]
     }
