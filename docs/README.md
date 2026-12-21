@@ -19,6 +19,7 @@
 | [Example-Test-Panel.md](Example-Test-Panel.md) | Example redesign: top-right Test button, switches for every feature, GitHub login scenarios (task 31, score 72, UI TODO) | 示例重新设计：右上角测试按钮、全部功能开关、GitHub 登录场景（任务 31，72 分，界面待办） |
 | [HarmonyOS-Parity.md](HarmonyOS-Parity.md) | HarmonyOS Ajax hook (native requests), compiled and run on the emulator; evidence and limits (task 32, score 88) | 鸿蒙 Ajax hook（原生请求），已编译并在模拟器上运行；证据与限制（任务 32，88 分） |
 | [Example-Test-Panel.md](Example-Test-Panel.md) | Example redesign: top-right Test button, switches for every feature, GitHub login scenarios (task 31; panel on every platform, most partial) | 示例重新设计：右上角测试按钮、全部功能开关、GitHub 登录场景（任务 31；各平台面板已写，多数为部分完成） |
+| [Local-Server.md](Local-Server.md) | The small web server on the phone (`CYLLocalServer`, Android): what it is, why not NanoHTTPD / GCDWebServer, pitfalls, per-platform state, the example scenarios (task 33) | 手机端小型 Web 服务（`CYLLocalServer`，Android）：是什么、为什么不用 NanoHTTPD / GCDWebServer、注意事项、各平台状态、示例场景（任务 33） |
 | [Example-DNS-Pollution.md](Example-DNS-Pollution.md) | DNS pollution test cases (with sources) and the Enhancements scenarios as on / off checks; score 70 | DNS 污染测试用例（含来源）与改写为“开 / 关”检查的 Enhancements 场景；70 分 |
 | [TabBar-Navigation.md](TabBar-Navigation.md) | Tab bar navigation in the core (CYLTabBarController): task and status | 核心库的 TabBar 导航（CYLTabBarController）：任务与状态 |
 | [Address-Field-Suggestions.md](Address-Field-Suggestions.md) | Suggestions under the address field, search engine, clipboard tag: task | 地址栏下的搜索备选、搜索引擎、剪切板标签：任务 |

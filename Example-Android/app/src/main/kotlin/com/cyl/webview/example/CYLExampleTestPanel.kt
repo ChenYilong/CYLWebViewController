@@ -52,6 +52,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     private val data = JSONObject(context.assets.open("catalog/cyl_webview_scenarios.json").bufferedReader().use { it.readText() })
     private val toggles = CYLExampleScenarios.toggles(data)
     private val scenarios = CYLExampleScenarios.scenarios(data)
+    private val localScenarios = CYLExampleScenarios.localScenarios(data)
     private val handler = Handler(Looper.getMainLooper())
     private val fields = HashMap<String, CYLSearchBarView>()
     private val status = TextView(context)
@@ -83,7 +84,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
 
     /** [EN] Switches `id`; returns why it failed, or null. Main thread (`isAjaxHookEnabled` demands it). [CN] 切换开关；失败返回原因，否则返回 null。主线程（`isAjaxHookEnabled` 要求）。 */
     private fun apply(id: String, on: Boolean): String? = when (id) {
-        "ajaxHook" -> container()?.webView?.let { it.engine.isAjaxHookEnabled = on; null } ?: "the Browser tab has no web view"
+        "ajaxHook" -> container()?.webView.let { web -> if (web == null) "the Browser tab has no web view" else { web.engine.isAjaxHookEnabled = on; null } }
         "hostMapping" -> if (!on) { CYLWebViewHttpDns.disable(); null } else {
             val mappings = CYLExampleScenarios.hostMappings(fields["hostMapping"]?.text)
             when {
@@ -128,15 +129,20 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
 
     private fun runScenario(scenario: CYLExampleScenario) {
         val web = container()?.webView ?: return
+        // [EN] A "Local server" scenario starts the app's own server first (the port is only known then) and uses its mapping. [CN] “Local server”场景先启动 App 自己的服务（此时才知道端口），并使用它的映射。
+        val url = if (scenario.isLocal) { CYLExampleLocalServer.start(context); CYLExampleLocalServer.resolve(scenario.url) } else scenario.url
+        if (scenario.mapping.isNotEmpty()) fields["hostMapping"]?.text = scenario.mapping.entries.joinToString(",") { it.key + "=" + it.value }
         val errors = live().mapNotNull { toggle -> (toggle.id in scenario.runWith).let { want -> if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" } } }
+        if (scenario.mapping.isNotEmpty() && CYLWebViewHttpDns.isEnabled) CYLWebViewHttpDns.setHostMappings(scenario.mapping)
         syncSwitches()
         val id = ++runId
         waitingRun = id
-        results.text = "${scenario.title}: loading ${scenario.url}\nswitches on: ${live().filter { stateOf(it.id) }.joinToString { it.id }.ifEmpty { "none" }}" +
+        results.text = "${scenario.title}: loading $url\nswitches on: ${live().filter { stateOf(it.id) }.joinToString { it.id }.ifEmpty { "none" }}" +
             errors.joinToString("") { "\n$it" }
         // [EN] Not finished in 30 seconds is a failure of the run. [CN] 30 秒内未完成视为本次运行失败。
         handler.postDelayed({ if (waitingRun == id) { waitingRun = 0; results.append("\nFAIL: the page did not finish loading in 30 s") } }, 30_000)
-        web.loadUrl(scenario.url)
+        if (scenario.notes.isNotEmpty()) results.append("\n" + scenario.notes)
+        web.loadUrl(url)
         pendingScenario = scenario
     }
 
@@ -155,7 +161,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     fun pageFailed(description: String?) {
         if (waitingRun == 0) return
         waitingRun = 0
-        results.append("\nFAIL: load failed: $description")
+        results.append(if (pendingScenario?.expectLoadFail == true) "\nPASS: the load failed as this scenario expects: $description" else "\nFAIL: load failed: $description")
     }
 
     private fun probe(scenario: CYLExampleScenario) {
@@ -166,7 +172,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         fun done(index: Int, probe: CYLExampleProbe, raw: String?) {
             val ok = CYLExampleScenarios.passes(probe.op, probe.expected, raw)
             lines[index] = (if (ok) "PASS " else "FAIL ") + probe.id + "  (" + probe.op + " " + probe.expected + ", got " + raw + ")"
-            if (--left == 0) results.text = "${scenario.title}: ${lines.count { it!!.startsWith("PASS") }}/${lines.size} passed\n" + lines.joinToString("\n")
+            if (--left == 0) results.text = "${scenario.title}: ${lines.count { it!!.startsWith("PASS") }}/${lines.size} passed\n" + lines.joinToString("\n") + (if (scenario.notes.isEmpty()) "" else "\n\n" + scenario.notes)
         }
         scenario.probes.forEachIndexed { index, probe ->
             if (probe.where == "native") {
@@ -223,6 +229,20 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
             }
             reloadMenuData()
         }
+        val localList = cylExampleTagList(context).apply {
+            menuDataSource = object : CYLMenuDataSource {
+                override fun numberOfSectionsInMenu() = 1
+                override fun menuNumberOfItemsInSection(section: Int) = localScenarios.size
+                override fun menuTitleForSection(section: Int) = "Local server (a tap starts the app's own web server and runs one)"
+                override fun menuTitleForItemAtIndexPath(indexPath: CYLIndexPath) = localScenarios[indexPath.item].title
+                override fun menuSubtitleForItemAtIndexPath(indexPath: CYLIndexPath): String? = "runs with: " + localScenarios[indexPath.item].runWith.joinToString().ifEmpty { "no switch" }
+                override fun menuItemIsEnabledAtIndexPath(indexPath: CYLIndexPath) = true
+            }
+            menuDelegate = object : CYLMenuDelegate {
+                override fun menuDidSelectItemAtIndexPath(menu: Any, indexPath: CYLIndexPath) = runScenario(localScenarios[indexPath.item])
+            }
+            reloadMenuData()
+        }
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(switchList, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -250,6 +270,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
             })
             addView(status.apply { textSize = 12f; setPadding(dp(16), dp(4), dp(16), dp(4)) })
             addView(scenarioList, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(localList, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(results.apply { textSize = 11f; setPadding(dp(16), dp(8), dp(16), dp(24)); setTextIsSelectable(true) })
         }
         return LinearLayout(context).apply {
