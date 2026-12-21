@@ -300,12 +300,12 @@ class CYLExampleBrowserFragment : CYLWebViewFragment() {
 
         override fun onPageFinished(url: String?) {
             super.onPageFinished(url)
-            testPanel?.pageFinished()
+            testPanel?.pageFinished(url)
         }
 
         override fun onPageLoadFailed(url: String?, description: String?) {
             super.onPageLoadFailed(url, description)
-            testPanel?.pageFailed(description)
+            testPanel?.pageFailed(url, description)
         }
 
         override fun searchBarViewDidTapWhileNotEditable(searchBarView: CYLSearchBarView) {
