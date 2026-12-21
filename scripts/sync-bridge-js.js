@@ -23,12 +23,13 @@ const targets = [
 
 // [EN] The Ajax hook variant: the script of the iOS `.ajaxHook` mode (XMLHttpRequest is sent by native code), with the
 //      shim before it and a tail that turns the hook on. Only for a platform whose native side has the module "ajax":
-//      Android, when CYLJSBridgeConfig.enableAjaxHook is true (docs/AjaxHook.md).
+//      Android and HarmonyOS, when CYLJSBridgeConfig.enableAjaxHook is true (docs/AjaxHook.md).
 // [CN] Ajax hook 版本：iOS `.ajaxHook` 模式的脚本（XMLHttpRequest 由原生发送），前接垫片，后接开启 hook 的收尾脚本。
 //      仅用于原生端具备 "ajax" 模块的平台：Android，且 CYLJSBridgeConfig.enableAjaxHook 为 true（docs/AjaxHook.md）。
 const ajaxHookSourcePath = 'Sources/CYLWebViewController/Resources/CYLJSBridgeAJAXHook.js';
 const ajaxHookTargets = [
   'Example-Android/cylwebview/src/main/assets/cylwebview/CYLJSBridgeAjaxHook.js',
+  'CrossPlatform/harmonyos-cylwebview/cylwebview/src/main/resources/rawfile/cylwebview/CYLJSBridgeAjaxHook.js',
 ];
 
 // [EN] Copies of the shared demo page (Example-Shared/web/index.html): a demo cannot read a file outside its module (HarmonyOS).
