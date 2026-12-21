@@ -805,6 +805,8 @@ Decision: B runs with the fallback off, D keeps it on and says so. Design and wo
 | **Total** | 100 | **97** |
 
 TODO (`DONE` only at 100): case D itself fails with `ERR_TIMED_OUT` on the emulator before and after (open item); Flutter, React Native (next branches), HarmonyOS (no host mapping, text only).
+
+
 ## Task 35: Android example server with a token (2026-12-18) / 任务 35：Android 示例服务使用令牌
 
 **Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** make the example-server token change a separate PR (review of PR #60 lost a point because the example server ran without a token while loopback ports are reachable by any app). 把示例服务使用令牌的修改单独做成一个 PR（PR #60 的评审因示例服务没有令牌而扣分，而回环端口任何 App 都能访问）。

@@ -83,7 +83,8 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
    fires and `engine.bridgeReadyCallback` is called.
 9. **Optional: turn the Ajax hook on / 可选：开启 Ajax hook.** It is **off** by default: `engine.config.enableAjaxHook = true`.
    Requests then go out natively, in this order: `CYLJSBridgeConfig.ajaxDelegateManager`, then `ajaxTransport` (Cronet, Swift only,
-   optional product `CYLWebViewControllerCronet`, about 20 MB), then the library's shared URLSession. 默认关闭。
+   optional product `CYLWebViewControllerCronet`, about 20 MB, or the optional product `CYLWebViewControllerNetworkEngine`: libcurl through
+   CYLNetworkEngine), then the library's shared URLSession. 默认关闭。
    *Success / 成功标志:* an XHR / fetch POST with a body reaches your server whole.
 10. **Optional: a plain `WKWebView` instead of `CYLWebView` / 可选：用普通 WKWebView.** Forward the JS prompt to
     `webView.cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` (this is what makes `syncCall` work) and
@@ -322,7 +323,13 @@ console.log('receive vc title：', res.title);
 CYLWebHostMapping.setHostMappings(["api.example.com": "203.0.113.10"]) { active in }
 // [EN] Optional product `CYLWebViewControllerCronet`: the requests the Ajax hook takes over go through Cronet [CN] 可选产品：Ajax hook 接管的请求经 Cronet 发出
 CYLJSBridgeCronet.install(hostMappings: ["api.example.com": "203.0.113.10"])
+// [EN] Or optional product `CYLWebViewControllerNetworkEngine`: the same requests go through CYLNetworkEngine (libcurl by default; opt-in, off by default;
+//      exclusive with the Cronet line above) [CN] 或可选产品 `CYLWebViewControllerNetworkEngine`：同样的请求经 CYLNetworkEngine（默认 libcurl；需主动开启，默认关闭；与上一行 Cronet 互斥）
+try CYLJSBridgeNetworkEngine.install(hostMappings: ["api.example.com": "203.0.113.10"])
 ```
+
+[EN] `CYLJSBridgeNetworkEngine` (Swift only) sends the hooked requests with a `URLSession` that the engine of [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) installed itself into: HTTPDNS answers, the page gets the real response headers and the streamed body, the local-proxy road and the default path stay as they are until you call it. The package depends on CYLCURLNetworking by revision for now (0.3.0 has no libcurl engine). With the `Cronet` trait of CYLCURLNetworking the engine cannot install into a session and `install` throws; use `CYLJSBridgeCronet`. Notes: [docs/Dual-Platform-Network.md](docs/Dual-Platform-Network.md).
+[CN] `CYLJSBridgeNetworkEngine`（仅 Swift）用 [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) 的引擎自行装入的 `URLSession` 发送被 hook 的请求：支持 HTTPDNS 答案，页面拿到真实响应头与流式响应体；不调用时本地代理路径与默认路径保持不变。包暂按 revision 依赖 CYLCURLNetworking（0.3.0 不含 libcurl 引擎）。使用 CYLCURLNetworking 的 `Cronet` trait 时引擎无法装入 session，`install` 会抛错；请改用 `CYLJSBridgeCronet`。说明：[docs/Dual-Platform-Network.md](docs/Dual-Platform-Network.md)。
 
 ### 离线包 / Offline packages（iOS 17+）
 
@@ -348,7 +355,7 @@ CYLJSBridgeConfig.ajaxHookExcludedPageRules = ["https://pay.example.com"]       
 CYLJSBridgeConfig.ajaxHookIncludedPageRules = ["https://*.example.com"]         // [EN] white list, default ["*"] [CN] 白名单，默认 ["*"]
 CYLJSBridgeConfig.cookieHookExcludedPageRules = ["https://ads.example.net"]     // [EN] no cookie hook, no cookie copy [CN] 不 hook cookie，也不复制其 cookie
 CYLJSBridgeConfig.ajaxHookEventHandler = { event, info in /* [EN] report [CN] 上报 */ }
-CYLJSBridgeConfig.sessionConfigurationHandler = { configuration in /* [EN] adjust the shared session before the first request (Cronet: `CYLJSBridgeCronet.install`) [CN] 在第一个请求之前调整共享 session（Cronet：`CYLJSBridgeCronet.install`） */ }
+CYLJSBridgeConfig.sessionConfigurationHandler = { configuration in /* [EN] adjust the shared session before the first request (Cronet: `CYLJSBridgeCronet.install`; libcurl: `CYLJSBridgeNetworkEngine.install`) [CN] 在第一个请求之前调整共享 session（Cronet：`CYLJSBridgeCronet.install`；libcurl：`CYLJSBridgeNetworkEngine.install`） */ }
 CYLWebViewPreloader.shared.preload([preloaderPageURL]) { loaded in }           // [EN] fill the HTTP cache [CN] 填充 HTTP 缓存
 CYLWebViewPreloader.shared.prerender(URLRequest(url: pageURL), webViewClass: CYLWebView.self) { webView in
     CYLJSBridgeEngine.bridge(for: webView).config.enableAjaxHook = true

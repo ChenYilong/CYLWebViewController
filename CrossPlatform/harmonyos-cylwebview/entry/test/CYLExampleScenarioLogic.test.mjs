@@ -107,6 +107,10 @@ test('status model and summary line', () => {
   const blocked = L.cylParseCases(root, 'en', new Map([['hostMapping', 'not served in this test']])).find((c) => c.id === 'dnsPollutedLoopback');
   assert.equal(L.cylStatusOf(blocked, ''), 'Not available here');
   assert.match(blocked.reason, /hostMapping/);
+  // [EN] The file's `fallbackToSystemDns: false` of case B is not read by the panel: the HarmonyOS proxy (`CYLHostMappingProxy`) sends only unmapped hosts to the system resolver and never falls back from a mapped IP, so B already behaves as the field asks (UNVERIFIED: not run).
+  // [CN] 面板不读取文件中用例 B 的 `fallbackToSystemDns: false`：鸿蒙的代理（`CYLHostMappingProxy`）只把未映射的主机交给系统解析，对已映射的 IP 从不回退，所以 B 本来就符合该字段的要求（未验证：未运行）。
+  assert.equal(root.dnsPollutionCases.find((c) => c.id === 'dnsPollutedLoopback').fallbackToSystemDns, false);
+  assert.equal('fallbackToSystemDns' in byId('dnsPollutedLoopback'), false);
   // a DNS case without checks is run: the load is the check, as on Android
   assert.equal(L.cylStatusOf(byId('dnsBaseline'), ''), 'Not run');
   assert.equal(L.cylSummaryLine(['Passed', 'Failed', 'Manual']), 'Passed 1   Failed 1   Not run 0');

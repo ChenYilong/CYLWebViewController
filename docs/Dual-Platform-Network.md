@@ -8,7 +8,7 @@
 - **Prompt (verbatim) / 原文:** "阅读文档，开始新的双端方案整合，新建pr。" (the document is the owner's note [nativevsweb.md](nativevsweb.md))
 - **[EN]** Read the note, start integrating the two-sided solution, open a pull request.
 - **Rubric:** 100 = both engines work behind traits, the three web modes are documented and verified on a device or simulator. 60 = the libcurl engine builds, the web modes are documented from code.
-- **Status / 状态:** TODO (60). Verified: the full iOS workflow ran green on `fb41298` (the commit that added `injectAjaxHook(into:)` and its test; run 49970704334: manifest and library build, JavaScript bundle, demo build, shellcheck, unit tests). The later commits changed documents only, so CI skipped its jobs by design (`scripts/ci-changes.sh`). The three web modes passed on an iOS simulator on 2026-12-17 (`CYLWebNetworkModesTests`, run locally). Not verified: a device. / 已验证：`fb41298`（新增 `injectAjaxHook(into:)` 与测试的提交）上完整 iOS workflow 全绿；之后的提交只改文档，CI 按设计跳过。三种用法已于 2026-12-17 在 iOS 模拟器上通过（`CYLWebNetworkModesTests`，本机运行）。未验证：真机。
+- **Status / 状态:** TODO (60). Verified: the full iOS workflow ran green on `fb41298` (the commit that added `injectAjaxHook(into:)` and its test; run 49970704334: manifest and library build, JavaScript bundle, demo build, shellcheck, unit tests). The later commits changed documents only, so CI skipped its jobs by design (`scripts/ci-changes.sh`). The three web modes passed on an iOS simulator on 2026-12-17 (`CYLWebNetworkModesTests`, run locally). The hooked-Ajax engine road (below) passed on the simulator on 2026-12-18. Not verified: a device. / 已验证：`fb41298`（新增 `injectAjaxHook(into:)` 与测试的提交）上完整 iOS workflow 全绿；之后的提交只改文档，CI 按设计跳过。三种用法已于 2026-12-17 在 iOS 模拟器上通过（`CYLWebNetworkModesTests`，本机运行）。未验证：真机。
 
 ## Native side / 原生端
 
@@ -37,10 +37,22 @@ CYLWebHostMapping.setHostMappings(mappings) { active in
 [EN] With both modes on: a `CYLJSBridgeConfig.ajaxDelegateManager` that sends with its own `URLSession` does not use the proxy, so the mappings do not apply to the requests it takes. The bridge's own session does use it.
 [CN] 两种同时开启时：用自己的 `URLSession` 发送请求的 `ajaxDelegateManager` 不经过代理，映射对它接管的请求无效；桥接自身的 session 经过代理。
 
+## Hooked Ajax through the engine / 被 hook 的 Ajax 走引擎
+
+| Item / 项 | Status / 状态 |
+|:---|:---|
+| Product `CYLWebViewControllerNetworkEngine`, `CYLJSBridgeNetworkEngine.install(hostMappings:configure:)` / `setHostMappings` / `uninstall` | Added, opt-in, off by default / 新增，需主动开启，默认关闭 |
+| Dependency | `CYLCURLNetworking` by revision `4135ac90ac1588adfa9f76ff8c928808e69ba032` (master with PR 19, 20, 21; 0.3.0 has no libcurl engine). TODO: back to a version once it tags one; an app cannot use this package with `from:` meanwhile (as CYLSearch) / 按 revision；待其发布版本号后改回，期间 App 不能用 `from:` 引用本包（同 CYLSearch） |
+| Transport | A `CYLJSBridgeAjaxTransport` over a `URLSession` that `CYLNetworkEngine.current.install(into:configuration:)` configured: real response headers, streamed body, `dnsResolver` from the host mappings / 基于由引擎装入的 `URLSession`：真实响应头、流式响应体、`dnsResolver` 来自映射 |
+| HTTPDNS | `install(hostMappings:)`, `setHostMappings`, and `CYLWebHostMapping.setHostMappings` (through `mappingsHandler`, so exclusive with `CYLJSBridgeCronet`) / 同左，经 `mappingsHandler`，与 `CYLJSBridgeCronet` 互斥 |
+| Cronet trait | The engine cannot install into a session: `install` throws `unsupported`, nothing changes; use `CYLJSBridgeCronet` / 引擎无法装入 session：`install` 抛错且无任何改变；请用 `CYLJSBridgeCronet` |
+| Limits / 限制 | The engine follows redirects itself (no 301 / 302 / 303 for the page), cookies are the engine's own, not verified against the cookie sync; a second `install` replaces mappings and configuration / 引擎自行跟随重定向；Cookie 由引擎处理，未与 Cookie 同步对照验证；再次 `install` 替换映射与配置 |
+| Tests / 测试 | `CYLJSBridgeNetworkEngineTests`: a hooked POST with a body reaches `CYLLocalHTTPServer` through the engine (name only the engine resolves, Host header kept, response status, body and `Content-Type` back in the page); without `install` the same request fails and a direct one works; `uninstall` restores the default / 见左 |
+
 ## Open / 待办
 
 - [x] Run the three modes on a simulator (2026-12-17, `CYLWebNetworkModesTests`). / 三种用法已在模拟器上验证。
 - [ ] Run them on a device. / 真机验证。
-- [ ] Route the hooked requests through `CYLNetworkEngine` (libcurl), after CYLCURLNetworking PR 19 merges and the revision in `Package.swift` is bumped. / 让被 hook 的请求走 libcurl 引擎。
+- [x] Route the hooked requests through `CYLNetworkEngine` (libcurl): DONE, see "Hooked Ajax through the engine" below (simulator-verified; not on a device). / 让被 hook 的请求走 libcurl 引擎：已完成，见下文“被 hook 的 Ajax 走引擎”（已在模拟器验证，未在真机）。
 - [ ] libcurl HTTPDNS mapping in the unified entry (CYLCURLNetworking). / 统一入口支持 HTTPDNS。
 - [ ] The note says iOS 10+ for CYLCurl; both packages require a newer iOS (WebView library: 17). / 笔记写 iOS 10+，实际两个包要求更高版本。
