@@ -140,4 +140,151 @@ class CYLLocalServerTest {
         val result = runCatching { Socket().use { it.connect(InetSocketAddress(other, s.port), 1000) } }.exceptionOrNull()
         assertTrue("reachable on ${other!!.hostAddress}: $result", result is ConnectException || result is java.net.SocketTimeoutException)
     }
+
+    @Test
+    fun handlersRunAtMostMaxConnectionsAtOnce() {
+        // [EN] Ktor (2026-12-18): the pool bound is kept: 6 slow requests, 2 slots, never more than 2 handlers at once, all answered.
+        // [CN] Ktor（2026-12-18）：保留线程池上限：6 个慢请求、2 个槽位，同时运行的处理器不超过 2 个，且全部得到应答。
+        val s = CYLLocalServer(maxConnections = 2).also { servers += it }
+        val running = java.util.concurrent.atomic.AtomicInteger()
+        val peak = java.util.concurrent.atomic.AtomicInteger()
+        s.route("/slow") {
+            peak.accumulateAndGet(running.incrementAndGet()) { a, b -> maxOf(a, b) }
+            Thread.sleep(150)
+            running.decrementAndGet()
+            CYLLocalResponse("done")
+        }
+        s.start()
+        // [EN] Results are checked on the test thread: an assertion inside a raw thread would be lost. [CN] 在测试线程中检查结果：原始线程中的断言失败会被吞掉。
+        val bodies = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val answers = (1..6).map { Thread { bodies += runCatching { call(s.origin() + "/slow").second }.getOrElse { "error: $it" } }.apply { start() } }
+        answers.forEach { it.join(10_000) }
+        assertTrue("threads still running", answers.none { it.isAlive })
+        assertEquals(List(6) { "done" }, bodies.toList())
+        assertEquals(0, running.get())
+        assertEquals(6, s.requests.size)
+        assertTrue("peak ${peak.get()}", peak.get() in 1..2)
+    }
+
+    @Test
+    fun headHasNoBody() {
+        val s = server()
+        s.route("/") { CYLLocalResponse("body") }
+        s.start()
+        // [EN] A raw socket: HttpURLConnection never reads a body after HEAD, so it could not see one. [CN] 用原始套接字：HttpURLConnection 在 HEAD 后从不读取响应体，看不到多余的内容。
+        val answer = raw(s.port, "HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
+        assertTrue(answer, answer.startsWith("HTTP/1.1 200"))
+        assertTrue(answer, answer.lowercase().contains("content-length: 4"))
+        assertEquals(answer, "", answer.substringAfter("\r\n\r\n"))
+    }
+
+    @Test
+    fun tokenIsCheckedBeforeTheBodyIsRead() {
+        // [EN] 1 MB announced, 3 bytes sent: a 403 that arrives anyway proves the body was not waited for. [CN] 声明 1 MB、只发送 3 字节：仍立即收到 403，说明没有等待请求体。
+        val s = server(token = "secret")
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        val answer = raw(s.port, "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1000000\r\n\r\nabc".toByteArray())
+        assertTrue(answer, answer.startsWith("HTTP/1.1 403"))
+    }
+
+    @Test
+    fun onlyMaxConnectionsBodiesAreReadAtOnce() {
+        // [EN] With one permit, a sender that announces a body and stalls holds it: the next request waits until the first connection ends. [CN] 只有一个许可时，声明请求体后停住的发送者占用它：下一个请求等到第一个连接结束。
+        val s = CYLLocalServer(null, maxConnections = 1).also { servers += it }
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        val stalled = Socket("127.0.0.1", s.port)
+        stalled.getOutputStream().apply { write("POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\nabc".toByteArray()); flush() }
+        Thread.sleep(300)
+        val blocked = Socket("127.0.0.1", s.port).use { socket ->
+            socket.soTimeout = 700
+            socket.getOutputStream().apply { write("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray()); flush() }
+            runCatching { socket.getInputStream().read() }.exceptionOrNull() is java.net.SocketTimeoutException
+        }
+        assertTrue("the second request must wait while the first holds the permit", blocked)
+        stalled.close()
+        assertEquals(200, call(s.origin() + "/").first)
+    }
+
+    private fun raw(port: Int, request: ByteArray, afterSend: (java.io.OutputStream) -> Unit = {}): String =
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 3000
+            socket.getOutputStream().apply { write(request); flush(); afterSend(this) }
+            // [EN] Read until the server closes or goes quiet; keep what arrived. [CN] 读到服务关闭或沉默为止，保留已收到的内容。
+            val received = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(4096)
+            runCatching { while (true) { val n = socket.getInputStream().read(buffer); if (n < 0) break; received.write(buffer, 0, n) } }
+            received.toString("ISO-8859-1")
+        }
+
+    @Test
+    fun chunkedBodyOverTheLimitIs413() {
+        // [EN] A chunked body has no Content-Length: the server must count it. [CN] 分块请求体没有 Content-Length：服务必须自己计数。
+        val s = server()
+        s.route("/") { CYLLocalResponse("ok:${it.body.size}") }
+        s.start()
+        val head = "POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n".toByteArray()
+        val chunk = ByteArray(1024 * 1024)
+        val answer = raw(s.port, head) { out ->
+            runCatching { repeat(9) { out.write("100000\r\n".toByteArray()); out.write(chunk); out.write("\r\n".toByteArray()) }; out.write("0\r\n\r\n".toByteArray()); out.flush() }
+        }
+        assertTrue(answer, answer.startsWith("HTTP/1.1 413"))
+        // [EN] A chunked body under the limit still arrives whole. [CN] 未超限的分块请求体仍完整到达。
+        val small = raw(s.port, head + "5\r\nhello\r\n0\r\n\r\n".toByteArray())
+        assertTrue(small, small.contains("ok:5"))
+    }
+
+    @Test
+    fun declaredLengthOverTheLimitIs413WithoutABody() {
+        val s = server()
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        val answer = raw(s.port, "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 9000000\r\n\r\n".toByteArray())
+        assertTrue(answer, answer.startsWith("HTTP/1.1 413"))
+    }
+
+    @Test
+    fun malformedRequestLineAnswerIsPinned() {
+        val s = server()
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        val answer = raw(s.port, "GARBAGE\r\n\r\n".toByteArray())
+        assertTrue(answer, answer.startsWith("HTTP/1.0 400 Bad Request") && answer.contains("Failed to parse version: GARBAGE"))
+        // [EN] The server still answers afterwards. [CN] 之后服务仍可应答。
+        assertEquals("ok", call(s.origin() + "/").second)
+    }
+
+    @Test
+    fun contentTypeHeaderOverridesAndContentLengthIsIgnored() {
+        val s = server()
+        s.route("/") { CYLLocalResponse("{}", contentType = "text/plain", headers = listOf("Content-Type" to "application/json", "Content-Length" to "999")) }
+        s.start()
+        val r = call(s.origin() + "/")
+        assertEquals("application/json", r.third.contentType)
+        assertEquals(2, r.third.contentLength)
+        assertEquals("{}", r.second)
+    }
+
+    @Test
+    fun requestLogKeepsTheLast200() {
+        val s = server()
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        repeat(230) { call(s.origin() + "/?n=$it") }
+        assertEquals(200, s.requests.size)
+        assertEquals("229", s.requests.last().param("n"))
+        assertEquals("30", s.requests.first().param("n"))
+    }
+
+    @Test
+    fun startAsyncGivesThePort() {
+        val s = server()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var result: Result<Int>? = null
+        s.startAsync { result = it; latch.countDown() }
+        assertTrue(latch.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(s.port, result!!.getOrThrow())
+        assertTrue(s.isRunning)
+    }
 }
