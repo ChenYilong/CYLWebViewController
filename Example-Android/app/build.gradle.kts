@@ -15,6 +15,21 @@ android {
         versionName = "1.0"
     }
 
+    // [EN] A release-like build with R8 on, only so that CI can build it (`:app:assembleMinified`): R8 stops on a library that names a
+    //      missing class, which is how `cylwebview/consumer-rules.pro` (Ktor, `java.lang.management`) is guarded. Debug-signed, never shipped.
+    // [CN] 开启 R8 的类 release 构建，仅供 CI 构建（`:app:assembleMinified`）：库引用了不存在的类时 R8 会中止，
+    //      以此守住 `cylwebview/consumer-rules.pro`（Ktor、`java.lang.management`）。使用 debug 签名，不会发布。
+    buildTypes {
+        create("minified") {
+            initWith(getByName("release"))
+            isMinifyEnabled = true
+            isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-minified.pro")
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
+    }
+
     // [EN] The demo page, the tab bar configuration and the catalog are shared by every platform. [CN] 演示页面、TabBar 配置与示例目录由各平台共用。
     sourceSets["main"].assets.srcDir("../../Example-Shared")
 
