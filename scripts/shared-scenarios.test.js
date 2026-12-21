@@ -160,3 +160,88 @@ test('DNS pollution cases are plain: bilingual title, what you should see, what 
     for (const u of c.sources) assert.ok(/^https:\/\//.test(u), `${c.id}: source ${u}`)
   }
 })
+
+// [EN] Panel v2 (Android): optional `compareSwitch` and `expectLoadFail` on any scenario list. `compareSwitch` is the switch the Compare ON vs OFF
+//      button turns off, so it must be a known switch that the scenario turns on.
+// [CN] 面板 v2（Android）：任一场景列表可带可选的 `compareSwitch` 与 `expectLoadFail`。`compareSwitch` 是“对比开 / 关”按钮要关闭的开关，
+//      因此必须是已知开关，且场景本身把它开启。
+test('panel v2: compareSwitch is a switch the scenario turns on; expectLoadFail is a boolean', () => {
+  const ids = new Set(config.toggles.map((t) => t.id))
+  for (const key of ['scenarios', 'localServerScenarios', 'dnsPollutionCases']) {
+    for (const s of config[key]) {
+      if (s.expectLoadFail !== undefined) assert.strictEqual(typeof s.expectLoadFail, 'boolean', `${s.id}: expectLoadFail`)
+      if (s.compareSwitch === undefined) continue
+      assert.ok(ids.has(s.compareSwitch), `${s.id}: unknown compareSwitch ${s.compareSwitch}`)
+      const on = Array.isArray(s.runWith) ? s.runWith : Object.keys(s.switches || {}).filter((k) => s.switches[k] === true)
+      assert.ok(on.includes(s.compareSwitch), `${s.id}: compareSwitch ${s.compareSwitch} is not turned on by the scenario`)
+    }
+  }
+})
+
+test('panel v2: a case that expects the load to fail has no probes (nothing to run in a page that did not load)', () => {
+  for (const key of ['scenarios', 'localServerScenarios', 'dnsPollutionCases']) {
+    for (const s of config[key]) if (s.expectLoadFail) assert.ok(!(s.probes || []).length, `${s.id}: expectLoadFail with probes`)
+  }
+})
+
+// [EN] Case M: the script of burst.html runs n requests c at a time against a server and publishes window.cylBurstResult (the probe
+//      reads it). Run here with a stubbed page against a Node server; not a browser. `/status/200?i=..` is what the local servers answer.
+// [CN] 用例 M：burst.html 的脚本向服务器每次并发 c 个、共发 n 个请求，并发布 window.cylBurstResult（探针读取它）。这里用桩页面
+//      对 Node 服务运行；不是浏览器。本地服务对 `/status/200?i=..` 应答 200。
+test('burst.html counts ok and failed requests and keeps the concurrency at c', async () => {
+  const http = require('node:http')
+  const html = fs.readFileSync(path.join(root, 'Example-Shared/web/dns/burst.html'), 'utf8')
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1]
+  let live = 0
+  let peak = 0
+  const server = http.createServer((req, res) => {
+    live++
+    peak = Math.max(peak, live)
+    const code = req.url.startsWith('/status/200') ? 200 : 404
+    setTimeout(() => { live--; res.statusCode = code; res.end('x') }, 5)
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const base = 'http://127.0.0.1:' + server.address().port
+  async function runPage(query) {
+    const nodes = {}
+    const sandbox = {
+      URLSearchParams,
+      Date,
+      Math,
+      Promise,
+      location: { search: query },
+      document: {
+        getElementById: (id) => (nodes[id] = nodes[id] || { textContent: '', addEventListener() {} }),
+      },
+      fetch: (p) => fetch(base + p),
+    }
+    sandbox.window = sandbox
+    require('node:vm').runInNewContext(script, sandbox)
+    for (let i = 0; i < 200 && !sandbox.cylBurstDone; i++) await new Promise((r) => setTimeout(r, 25))
+    assert.ok(sandbox.cylBurstDone, 'the burst finished')
+    return JSON.parse(sandbox.cylBurstResult)
+  }
+  try {
+    const good = await runPage('?n=12&c=3&path=/status/200')
+    assert.strictEqual(good.ok, 12)
+    assert.strictEqual(good.failed, 0)
+    assert.ok(peak <= 3 && peak >= 2, 'concurrency stays at c, saw ' + peak)
+    const bad = await runPage('?n=5&c=2&path=/status/404')
+    assert.strictEqual(bad.ok, 0)
+    assert.strictEqual(bad.failed, 5)
+    // [EN] Review of #50: the input is bounded and the path stays on this origin. [CN] #50 评审：输入有上限，路径只能是本源路径。
+    const huge = await runPage('?n=10000000&c=1000&path=/status/200')
+    assert.strictEqual(huge.n, 500)
+    assert.strictEqual(huge.c, 16)
+    assert.strictEqual(huge.ok, 500)
+    for (const evil of ['https://evil.example/x', '//evil.example/x', 'ping']) {
+      const r = await runPage('?n=3&c=1&path=' + encodeURIComponent(evil))
+      assert.strictEqual(r.ok, 3, 'a path that is not "/..." falls back to /status/200: ' + evil)
+    }
+    const junk = await runPage('?n=abc&c=-4')
+    assert.strictEqual(junk.n, 50)
+    assert.strictEqual(junk.c, 1)
+  } finally {
+    server.close()
+  }
+})

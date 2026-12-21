@@ -20,6 +20,8 @@ class CYLExampleScenario(
     // [EN] Only "Local server" scenarios: a url with {port} runs on the app's own server; [mapping] is the host to IP map of the run; [expectLoadFail] makes a failed load the pass; [notes] is the plain text shown with the result.
     // [CN] 仅“Local server”场景：带 {port} 的 url 在 App 自己的服务上运行；[mapping] 是本次运行的域名到 IP 映射；[expectLoadFail] 表示加载失败即通过；[notes] 是随结果显示的说明文字。
     val mapping: Map<String, String> = emptyMap(), val expectLoadFail: Boolean = false, val notes: String = "",
+    // [EN] The switch the panel's Compare button turns off (`compareSwitch` of the file); null: the panel picks one. [CN] 面板“对比”按钮关闭的开关（文件的 `compareSwitch`）；null 表示由面板选择。
+    val compareSwitch: String? = null,
 ) {
     val isLocal: Boolean get() = "{port}" in url
 }
@@ -49,7 +51,8 @@ object CYLExampleScenarios {
         val runWith = scenario.getJSONArray("runWith").let { array -> (0 until array.length()).map { array.getString(it) } }
         val url = scenario.getString("url")
         CYLExampleScenario(scenario.getString("id"), scenario.getString("title"), if ("://" in url) url else "file:///android_asset/$url", runWith, probes,
-            if (scenario.optString("status") == "todo") scenario.optString("verified", "TODO") else null)
+            if (scenario.optString("status") == "todo") scenario.optString("verified", "TODO") else null,
+            compareSwitch = scenario.optString("compareSwitch").takeIf { it.isNotEmpty() })
     }
 
     /**
@@ -67,7 +70,23 @@ object CYLExampleScenarios {
         CYLExampleScenario(scenario.getString("id"), scenario.getJSONObject("title").getString("en"),
             scenario.optString("url").ifEmpty { "http://127.0.0.1:{port}" + scenario.getString("path") },
             switches.keys().asSequence().filter { switches.getBoolean(it) }.toList(), probes, null, mapping, scenario.optBoolean("expectLoadFail"),
-            "Situation: ${text("situation")}\nExpect: ${text("expect")}\nProves: ${text("proves")}")
+            "Situation: ${text("situation")}\nExpect: ${text("expect")}\nProves: ${text("proves")}", scenario.optString("compareSwitch").takeIf { it.isNotEmpty() })
+    }
+
+    /**
+     * [EN] `dnsPollutionCases`: like the local ones, but `probes` may be missing (the load itself is the check) and `url` may hold `{port}` or `<real IP>`.
+     * [CN] `dnsPollutionCases`：与本地场景相似，但可以没有 `probes`（加载本身就是检查），`url` 可含 `{port}` 或 `<real IP>`。
+     */
+    fun dnsCases(json: JSONObject): List<CYLExampleScenario> = (json.optJSONArray("dnsPollutionCases") ?: JSONArray()).objects().map { case ->
+        val probes = (case.optJSONArray("probes") ?: JSONArray()).objects().map {
+            val expect = it.getJSONObject("expect")
+            CYLExampleProbe(it.getString("id"), "page", it.getString("js"), null, expect.getString("op"), expect.get("value"))
+        }
+        val switches = case.getJSONObject("switches")
+        val mapping = case.optJSONObject("mapping")?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }.orEmpty()
+        CYLExampleScenario(case.getString("id"), case.getJSONObject("title").getString("en"), case.getString("url"),
+            switches.keys().asSequence().filter { switches.getBoolean(it) }.toList(), probes, null, mapping, case.optBoolean("expectLoadFail"), "",
+            case.optString("compareSwitch").takeIf { it.isNotEmpty() })
     }
 
     /**
