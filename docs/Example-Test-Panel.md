@@ -20,12 +20,54 @@ right that switches the features on and off and checks whether the page still wo
 | Real-site scenarios (GitHub login, redirect) with checks that read the page | 20 | 17: page probes run in headless Chromium; the native probe was not run |
 | Data shared by all platforms, validated in CI | 15 | 15: `scripts/shared-scenarios.test.js`, 6 tests, in `cross-platform.yml` |
 | TODOs of Enhancements mapped to a switch or scenario | 15 | 15 (table below) |
-| Platform UI (top-right button, panel) written and run | 25 | 0: not written, see TODO |
-| **Total** | 100 | **72** |
+| Platform UI (top-right button, panel) written and run | 25 | 0 on 2026-12-17; written since, see the platform rows below and "Task: the iOS panel" |
+| **Total** | 100 | **72** (as scored on 2026-12-17) |
 
-TODO (missing points, `DONE` only at 100): the Test panel UI on every platform (iOS for the Mac session; Android, Flutter,
-React Native, HarmonyOS, Mini Program for the Windows session); the native probe `appStoreHasSession`; the switches run
-on a device; the POST scenario (needs a throwaway test account); remote delivery of the bridge script (no library API).
+TODO (missing points, `DONE` only at 100): what each platform row below still lists (Windows session: Android, Flutter, React Native, HarmonyOS, Mini Program); the
+switches run on a device; the POST scenario (needs a throwaway test account); remote delivery of the bridge script (no library API).
+
+## Task: the iOS panel (item 18 of Merge-Followups, 2026-12-18) / 任务：iOS 面板
+
+**Prompt / 原始提示** (the hand-off prompt below, for iOS; given in English by the coordinating session): "Implement the iOS
+Test panel (item 18 of docs/Merge-Followups.md) of the CYLWebViewController example app."
+**[CN]** 实现 CYLWebViewController 示例 App 的 iOS 测试面板（docs/Merge-Followups.md 第 18 项）。
+
+| Part / 部分 | Points | Result |
+|:---|---:|:---|
+| Test button, panel, one CVCM tag per switch, CYLSearch inputs, public API only | 40 | 40 |
+| Scenarios run with their `runWith` switches and show each probe | 30 | 30: githubLogin, githubRedirect, localSelfCheck run; githubLoginPost is TODO in the data |
+| Every live switch checked for its effect on the simulator | 20 | 8: see "not verified" below |
+| Docs, logic test, screenshots in the image repository | 10 | 7: screenshots are local only |
+| **Total** | 100 | **85** |
+
+**What it is / 实现** (`CYLWebViewControllerDemo/CYLWebViewControllerDemo/CYLExample*.swift`): the iOS demo has no root
+tab bar yet, so its "Browser tab" is the `CYLWebBrowserViewController` page ("Browser with tab bar" / "Browser with
+search bar buttons"); the Test button is that page's top-right bar button. The panel is a sheet: a `CYLSearchBarView`
+for each of the four live switches with an input, then one tag list (switches, scenarios, last result, hook events).
+12 of 13 switches are live; `remoteBridgeScript` is disabled. The demo now links the `CYLWebViewControllerCronet`
+product for `cronetTransport`. A scenario puts exactly its `runWith` switches on (as on Android), opens a new page and
+runs the probes; before a native probe it deletes that host's cookies, and the probe reads `HTTPCookieStorage` after
+`CYLWebViewCookieManager` copied the web view's cookies. A switch tapped on reloads the page (`webViewPool` and
+`offlinePackage` hold for the next page made). Launch arguments: `-CYLDemoOpenTabBar <url>` with `-CYLDemoTestPanel YES`,
+`-CYLDemoRunScenario <id>`, `-CYLDemoHostMapping host=ip`.
+
+**[CN]** iOS 示例还没有根标签栏，因此它的“浏览器页”即 `CYLWebBrowserViewController` 页面，Test 按钮是该页右上角的导航栏按钮。
+面板是一个 sheet：四个带输入的可用开关各有一个 `CYLSearchBarView`，下面是一个标签列表（开关、场景、上次结果、hook 事件）。
+13 个开关中 12 个可用，`remoteBridgeScript` 禁用。示例现在链接 `CYLWebViewControllerCronet` 产品。场景恰好开启其 `runWith`
+开关（与 Android 相同），打开新页面并执行检查；原生检查前删除该主机的 cookie，并在 `CYLWebViewCookieManager` 复制之后读取
+`HTTPCookieStorage`。
+
+**Verified (2026-12-18, own iOS 26.5 iPhone 17 simulator, Xcode 27.2, fresh derived data) / 已验证：** demo build succeeded;
+`githubLogin` 8/8 (with `github.com=<its IP>` typed, and again with nothing typed: the proxy then runs with no mapping, as on
+Android), `githubRedirect` 3/3 (IP typed); `localSelfCheck` 21/23 with the scenario's switches (nothing typed), C3 and C8 failing because `cookieSetHook` / `cookieGetHook` are not in its `runWith`; after tapping
+both on (an earlier build, host mapping off), the reloaded page shows 23 PASS of 23. `cronetTransport`, `webViewPool`, `eventLog` turn on by tap without a
+crash. `scripts/ios-scenarios-test.sh` 19/19; `node --test scripts/shared-scenarios.test.js` 6/6; the package tests (`CYLWebViewController-Package`)
+162 with 3 skipped and 0 failures, plus 2 in the Objective-C target.
+
+**TODO (not verified) / 未验证：** the effect of `cronetTransport`, `webViewPool`, `eventLog` (no event was shown),
+`removeCookiesMissingInWebView`, `offlinePackage` and the three page-rule switches; an origin rule typed into a field;
+the hook on a POST (`githubLoginPost`); a device; screenshots in the image repository.
+The data file's `verified` texts of the two GitHub scenarios still say the native probe was not run.
 
 ## Design / 设计
 
@@ -82,8 +124,8 @@ the proxy of this session, so only the page probes ran, not the styling.
 
 ## Local server group (task 33, 2026-12-18) / 本地服务场景组
 
-**[EN]** New top-level key `localServerScenarios` in the shared file (other platforms read only `toggles` and `scenarios` and ignore it): `id`, `title`, `path` (against `http://127.0.0.1:{port}`) or `url` with `{port}`, `switches` (id to true / false; the true ones run), optional `mapping` (host to IP), optional `expectLoadFail` (a failed load is the pass), `situation` / `expect` / `proves` (en and cn), page `probes` (same operators). Android reads it and lists the group **Local server** after the scenarios; the others: iOS TODO (Mac), Flutter, React Native, HarmonyOS TODO, Mini Program impossible (no listening sockets). See [Local-Server.md](Local-Server.md). Android state: done, 8 of 8 scenarios run on the emulator.
-**[CN]** 共用文件新增顶层键 `localServerScenarios`（其他平台只读 `toggles` 与 `scenarios`，忽略它）：`id`、`title`、`path`（相对 `http://127.0.0.1:{port}`）或带 `{port}` 的 `url`、`switches`（id 对应 true / false，true 的运行时开启）、可选 `mapping`（域名到 IP）、可选 `expectLoadFail`（加载失败即通过）、`situation` / `expect` / `proves`（中英文）、页面 `probes`（运算符相同）。Android 已读取并在场景之后列出“Local server”组；其他平台：iOS 待办（Mac），Flutter、React Native、HarmonyOS 待办，小程序无法实现（不能监听 socket）。见 [Local-Server.md](Local-Server.md)。Android：已完成，8 个场景均在模拟器上运行。
+**[EN]** New top-level key `localServerScenarios` in the shared file (other platforms read only `toggles` and `scenarios` and ignore it): `id`, `title`, `path` (against `http://127.0.0.1:{port}`, the panel appends `?token={token}`) or `url` with `{port}` and `token={token}`, `switches` (id to true / false; the true ones run), optional `mapping` (host to IP), optional `expectLoadFail` (a failed load is the pass), `situation` / `expect` / `proves` (en and cn), page `probes` (same operators). Android reads it and lists the group **Local server** after the scenarios; the others: iOS TODO (Mac), Flutter, React Native, HarmonyOS TODO, Mini Program impossible (no listening sockets). See [Local-Server.md](Local-Server.md). Android state: done, 8 of 8 scenarios run on the emulator.
+**[CN]** 共用文件新增顶层键 `localServerScenarios`（其他平台只读 `toggles` 与 `scenarios`，忽略它）：`id`、`title`、`path`（相对 `http://127.0.0.1:{port}`，面板会追加 `?token={token}`）或带 `{port}` 与 `token={token}` 的 `url`、`switches`（id 对应 true / false，true 的运行时开启）、可选 `mapping`（域名到 IP）、可选 `expectLoadFail`（加载失败即通过）、`situation` / `expect` / `proves`（中英文）、页面 `probes`（运算符相同）。Android 已读取并在场景之后列出“Local server”组；其他平台：iOS 待办（Mac），Flutter、React Native、HarmonyOS 待办，小程序无法实现（不能监听 socket）。见 [Local-Server.md](Local-Server.md)。Android：已完成，8 个场景均在模拟器上运行。
 
 ## Enhancements TODO → switch or scenario / 待办对应关系
 
@@ -103,7 +145,7 @@ only compile checks are kept, the integrator runs the rest.
 
 | Platform | TODO | Owner |
 |:---|:---|:---|
-| iOS (`CYLWebViewControllerDemo`) | Test button in the Browser tab's navigation bar, panel of CVCM tags and scenarios from the JSON, native probe through `CYLWebViewCookieManager` | Mac session |
+| iOS (`CYLWebViewControllerDemo`) | DONE (2026-12-18), see "Task: the iOS panel" above / 已完成 | Mac session |
 | Android (`Example-Android/app`) | same panel; switches map to `CYLJSBridgeEngine.isAjaxHookEnabled`, `CYLWebViewHttpDns.enable/disable`, `CYLWebViewContainer.usesWebViewPool` | **partial (2026-12-18)**: written and built; unit tests 3/3; on the emulator the panel opens from the top-right Test item and `githubLogin` passed 8/8. Live: `ajaxHook`, `hostMapping`, `webViewPool` (next Browser view); the other ten disabled with the file's reason. Not run: the other scenarios, the off-switch comparison, a typed `host=ip`, the pool switch. Evidence in [Examples.md](Examples.md), "Android Test panel". [CN] 部分完成：已编写并构建，单元测试 3/3，模拟器上 `githubLogin` 8/8 通过；其余场景、关闭开关对照、`host=ip`、复用池开关未运行。 |
 | Flutter, React Native | same panel on the host APIs named in `api` | Windows session; Flutter v2: aligned with Android (PR #61) on 2026-12-18 |
 | HarmonyOS, Mini Program | same panel; unserved switches show their `notReady` reason | Windows session |
@@ -184,38 +226,49 @@ Pure logic (`example/lib/cyl_example_panel_logic.dart`, no Flutter import) has i
 
 ## Panel v2 (Android, task 34, 2026-12-18) / 面板 v2（Android，任务 34）
 
-**[EN]** Why: the first panel showed a monospace text dump; an integrator could not see at a glance what a scenario checks or which switch changes the result. v2 (Android example only; the core is untouched; branch `feat/android-panel-v2`) changes the view, not the data:
+**[EN]** Why: the first panel showed a monospace text dump; an integrator could not see at a glance what a scenario checks or which switch changes the result. v2 (Android example; the only core change is `CYLWebViewHttpDns.setHostAddresses`, merged in from #49 / #50; branch `feat/android-panel-v2`) changes the view, not the data:
 1. **Cards.** Every scenario of `scenarios`, `localServerScenarios` and `dnsPollutionCases` is a card: title (the `cn` field when the device language is Chinese, else `en`), the first sentence of its situation, and its state as one CVCM tag (Not run, Passed, Failed, Manual, Not ported: rule 16, a state is a tag). The cards are plain views; no chip or field of our own.
 2. **Detail.** A tap opens What happens / What you should see / What it proves, the switches it uses as CVCM on / off tags (a switch Android cannot serve is listed as not available, never shown as on), and the host mapping in a CYLSearch field prefilled from `mapping`; `<real IP>` stays until the person types an IP (a run is refused with that message).
 3. **Compare ON vs OFF** (the key button, next to Run). It runs the scenario as declared, then with its key switch off (optional `compareSwitch` in the file, validated by `scripts/shared-scenarios.test.js`; default `hostMapping` when the scenario brings a mapping, else `ajaxHook`), puts the switches back, and shows two columns, a tick or cross per check with the value found, and one line: `ON 2/2, OFF 0/2: the switch matters (changed: page loads, host)` or `Same result (ON 9/9, OFF 9/9): this switch does not matter here`. A case with `expectLoadFail` shows `Page did not load: expected`. The load itself is always the first row, so a case without probes (the DNS cases) still has a verdict. New optional field `expectLoadFail` on DNS cases B, E, F.
 4. **Manual and not ported.** A `manual` case is a checklist (Do / You should see, one line per sentence) with I saw it / I did not, which set the tag; a `notPorted` case shows its text and the tag Not ported, no buttons; a case covered by a JVM test (`automated`, DNS H) says so and has no Run button.
 5. **Summary strip.** Passed / Failed / Not run over all scenarios and Run all automated: every case that is not manual, not ported, not a TODO, not JVM-covered and needs no real IP, in turn; each is capped at 30 s, so the queue always ends. Each run first loads `about:blank`: the first version let a late page-finished of the previous scenario end the next one (a dead-IP case passed in 3 s).
-Logic is in plain Kotlin (`CYLExamplePanelModel.kt`: status, locale pick, probe words, verdict, comparison, run-all queue) with 7 JVM tests (`CYLExamplePanelTest`); the views are in `CYLExampleTestPanel.kt`.
+Logic is in plain Kotlin (`CYLExamplePanelModel.kt`: status, locale pick, probe words, verdict, comparison, run-all queue) with 8 JVM tests (`CYLExamplePanelTest`); the views are in `CYLExampleTestPanel.kt`.
 **Verified** (emulator-5558, light and dark): `:app:testDebugUnitTest --tests '*Panel*' --tests '*Scenario*'` 11 tests, 0 failures; `node --test scripts/shared-scenarios.test.js` 11 of 11; `:app:assembleDebug`. Compare ON vs OFF: local DNS case G ON 2/2, OFF 0/2 (`net::ERR_NAME_NOT_RESOLVED`): the switch matters; echo ON 7/7, OFF 7/7 and GitHub login page ON 9/9, OFF 9/9 with the Ajax hook off: same result, the hook does not matter for those pages. Run all automated: 16 scenarios in 32 s, 15 passed, 1 failed (below), 4 not run (login POST TODO, cases C and E need a real IP, H is JVM-covered). Manual case G: I saw it set the tag to Passed. Two findings of the new view: (a) DNS case B ("github.com answers 127.0.0.1", expects the page not to open) fails: the page opens, because the library falls back to the system DNS when every mapped IP fails (`CYLWebViewHttpDns` KDoc), so the text of case B, not the library, needs a decision by the owner; (b) case D (dead IP 203.0.113.10) ended with `net::ERR_TIMED_OUT` when run alone (84 s) but passed inside Run all, probably through a pooled connection from the earlier github.com loads: order dependent, not investigated.
 **Not done:** other platforms (iOS, Flutter, React Native, HarmonyOS, Mini Program: TODO, the JSON additions are ignored by them); I did not press I did not, did not look at the detail view of a not ported case, and did not run with a Chinese device language (the pick is unit tested only); one emulator size.
 
-**[CN]** 原因：第一版面板是等宽文本堆叠，使用者无法一眼看出场景检查什么、哪个开关改变结果。v2（仅 Android 示例，核心未改；分支 `feat/android-panel-v2`）只改视图，不改数据：
+**[CN]** 原因：第一版面板是等宽文本堆叠，使用者无法一眼看出场景检查什么、哪个开关改变结果。v2（Android 示例；核心唯一的改动是从 #49 / #50 合入的 `CYLWebViewHttpDns.setHostAddresses`；分支 `feat/android-panel-v2`）只改视图，不改数据：
 1. **卡片。** `scenarios`、`localServerScenarios`、`dnsPollutionCases` 的每个场景是一张卡片：标题（设备语言为中文用 `cn`，否则 `en`）、situation 的第一句、状态为一个 CVCM 标签（未运行、通过、失败、手动、未移植；规则 16：状态就是标签）。卡片是普通视图，不自造 chip 或输入框。
 2. **详情。** 点击进入：发生了什么 / 你应该看到什么 / 它证明什么；用到的开关以 CVCM 开 / 关标签显示（Android 无法提供的开关列为不可用，不显示为开启）；主机映射填在 CYLSearch 输入框中，预填 `mapping`，`<real IP>` 保留到使用者填入 IP 为止（否则拒绝运行并提示）。
 3. **对比开 / 关**（核心按钮，在“运行”旁）。先按声明运行，再关闭关键开关运行（文件可选字段 `compareSwitch`，由 `scripts/shared-scenarios.test.js` 校验；默认：场景自带映射时为 `hostMapping`，否则 `ajaxHook`），随后恢复开关，显示两列、每项检查一个对勾或叉号及找到的值，以及一行总结：`ON 2/2, OFF 0/2: the switch matters (changed: page loads, host)` 或 `Same result (ON 9/9, OFF 9/9): this switch does not matter here`。带 `expectLoadFail` 的用例显示 `Page did not load: expected`。“页面是否加载”始终是第一行，因此没有 probes 的 DNS 用例也有结论。DNS 用例 B、E、F 新增可选字段 `expectLoadFail`。
 4. **手动与未移植。** `manual` 用例是清单（Do / You should see，每句一行），带“我看到了 / 我没看到”按钮来设置标签；`notPorted` 用例只显示文字与“未移植”标签，无按钮；由 JVM 测试覆盖的用例（`automated`，DNS H）如实说明且无运行按钮。
 5. **汇总条。** 全部场景的通过 / 失败 / 未运行计数，以及“全部自动运行”：依次运行所有非手动、已移植、非 TODO、非 JVM 覆盖且不需要真实 IP 的用例；每个最多 30 秒，队列一定会结束。每次运行先加载 `about:blank`：第一版曾让上一场景迟到的 page-finished 结束下一场景（失效 IP 用例 3 秒就“通过”）。
-逻辑在纯 Kotlin（`CYLExamplePanelModel.kt`：状态、语言选择、检查项白话名、结论、对比、全部运行队列），有 7 个 JVM 测试（`CYLExamplePanelTest`）；视图在 `CYLExampleTestPanel.kt`。
+逻辑在纯 Kotlin（`CYLExamplePanelModel.kt`：状态、语言选择、检查项白话名、结论、对比、全部运行队列），有 8 个 JVM 测试（`CYLExamplePanelTest`）；视图在 `CYLExampleTestPanel.kt`。
 **已验证**（emulator-5558，浅色与深色）：`:app:testDebugUnitTest --tests '*Panel*' --tests '*Scenario*'` 11 项 0 失败；`node --test scripts/shared-scenarios.test.js` 11/11；`:app:assembleDebug`。对比开 / 关：本地 DNS 用例 G 开 2/2、关 0/2（`net::ERR_NAME_NOT_RESOLVED`）：开关有影响；回显 7/7 对 7/7、GitHub 登录页 9/9 对 9/9（关闭 Ajax 钩子）：结果相同，这两个页面不依赖钩子。全部自动运行：32 秒运行 16 个，15 个通过、1 个失败（见下），4 个未运行（登录 POST 为 TODO，C 与 E 需要真实 IP，H 由 JVM 测试覆盖）。手动用例 G：“我看到了”把标签设为通过。新视图发现两点：(a) DNS 用例 B（“github.com 解析成 127.0.0.1”，期望页面打不开）失败：页面能打开，因为所有映射 IP 失败时库会回退到系统 DNS（`CYLWebViewHttpDns` 注释），需要负责人决定修改的是用例 B 的文字，而不是库；(b) 用例 D（失效 IP 203.0.113.10）单独运行时以 `net::ERR_TIMED_OUT` 结束（84 秒），在“全部运行”中却通过，可能是此前 github.com 加载留下的复用连接：与顺序有关，未深究。
 **未做：** 其他平台（iOS、Flutter、React Native、HarmonyOS、小程序：待办，它们忽略这些 JSON 新字段）；未按“我没看到”，未查看“未移植”用例的详情页，未在中文设备语言下运行（语言选择仅有单元测试）；只测了一个模拟器尺寸。
 
-**[EN]** DNS case field `fallbackToSystemDns` (optional boolean, task 37). The panel sets `CYLWebViewHttpDns.fallbackToSystemDns` to it before the run and puts the default (true) back
-after the run, whatever the result; without the field the default stays. Only case B sets it, to `false`, so the pollution is not hidden by the system-DNS fallback; case D keeps the
+**[EN]** DNS case field `fallbackToSystemDns` (optional boolean, task 37). The panel sets `CYLWebViewHttpDns.fallbackToSystemDns` to it before the run and puts back the value the app had before the run (the default true unless the app changed it)
+after the run, whatever the result; without the field the value is left as it is. Only case B sets it, to `false`, so the pollution is not hidden by the system-DNS fallback; case D keeps the
 fallback on by design and says so. `scripts/shared-scenarios.test.js` checks that it is a boolean and that only B turns it off. Platforms without a host mapping (HarmonyOS, Mini Program) ignore it.
 **[CN]** DNS 用例字段 `fallbackToSystemDns`（可选布尔，任务 37）。面板在运行前把 `CYLWebViewHttpDns.fallbackToSystemDns` 设为该值，运行后无论结果如何都恢复默认值（true）；
 没有该字段则保持默认。只有用例 B 把它设为 `false`，使污染不被系统 DNS 回退掩盖；用例 D 有意保持回退开启并在文字中说明。`scripts/shared-scenarios.test.js` 校验它是布尔值，
 且只有 B 把它关闭。没有域名映射的平台（鸿蒙、小程序）忽略该字段。
+
+### The `{token}` placeholder (task 35) / 占位符 `{token}`（任务 35）
+
+**[EN]** A local-server scenario URL may hold `{token}` next to `{port}`: the Android panel replaces both (the example server runs with a random token, [Local-Server.md](Local-Server.md)); a `path` scenario gets `?token={token}` (or `&token=`) appended. The shared pages copy `token` from their own address into every request they make; without it they behave as before, so platforms whose server has no token ignore the placeholder (they resolve it to nothing or do not read `localServerScenarios`). `node --test scripts/shared-scenarios.test.js` requires `token={token}` in every `url` and checks that the four pages carry one identical snippet. To see the 403, open the same page without the token.
+
+**[CN]** 本地服务场景的 URL 可以在 `{port}` 旁带 `{token}`：Android 面板把两者都替换（示例服务使用随机令牌，见 [Local-Server.md](Local-Server.md)）；`path` 场景自动追加 `?token={token}`（或 `&token=`）。共用页面把自己地址里的 `token` 带进它发出的每个请求；没有令牌时行为不变，所以服务没有令牌的平台可以忽略该占位符（解析为空或不读取 `localServerScenarios`）。`node --test scripts/shared-scenarios.test.js` 要求每个 `url` 含 `token={token}`，并检查四个页面带有同一段代码。要看到 403，打开不带令牌的同一页面。
 ### Timeout and empty switch list (all four panels) / 超时与空开关列表（四个面板）
 
-**[EN]** A run that neither finishes nor fails in 30 s is its own result: **Timed out**. It is never a pass, not even for a case with `expectLoadFail`, because a hanging page is not a refused one and proves nothing about the mapping (before this, the 30 s limit counted as "page did not load: expected"). The first row reads "Page ended within 30 s: timed out: neither loaded nor refused", the verdict "Timed out after 30 s: the page neither loaded nor was refused, so this is not a pass", the status Failed. A refusal (`net::ERR_...`, `HTTP 5xx`) still passes such a case. The detail view of a scenario with no switch on says "None: every switch is off for this scenario." (it used to say "needs no switch", which was wrong: the baseline cases run with every switch off on purpose). The same two changes are in the Flutter, React Native and HarmonyOS panels, with the same texts.
-**[CN]** 30 秒内既没有结束也没有失败的运行是单独的结果：**Timed out（超时）**。它绝不算通过，即使用例带 `expectLoadFail`：一直挂起的页面不等于被拒绝的页面，对映射什么也证明不了（此前 30 秒的上限被计为“页面没有加载：符合预期”）。第一行为 “Page ended within 30 s: timed out: neither loaded nor refused”，结论为 “Timed out after 30 s: the page neither loaded nor was refused, so this is not a pass”，状态为 Failed。被拒绝（`net::ERR_...`、`HTTP 5xx`）仍让这类用例通过。没有开启任何开关的场景，详情页显示 “None: every switch is off for this scenario.”（此前写的是 “needs no switch”，这是错的：基线用例有意让所有开关保持关闭）。Flutter、React Native、HarmonyOS 面板有相同的两处改动，文字相同。
+**[EN]** A run that neither finishes nor fails in 30 s is its own result: **Timed out**. It is never a pass, not even for a case with `expectLoadFail`, because a hanging page is not a refused one and proves nothing about the mapping (before this, the 30 s limit counted as "page did not load: expected"). The first row reads "Page ended within 30 s: timed out: neither loaded nor refused", the verdict "Timed out after 30 s: the page neither loaded nor was refused, so this is not a pass", the status Failed. A refusal (`net::ERR_...`, `HTTP 5xx`) still passes such a case. The detail view of a scenario with no switch on says "None: every switch is off for this scenario." (it used to say "needs no switch", which was wrong: the baseline cases run with every switch off on purpose). The same two changes for the Flutter, React Native and HarmonyOS panels, with the same texts, are in their own pull requests (#64, #65, #66), not in this branch.
+**[CN]** 30 秒内既没有结束也没有失败的运行是单独的结果：**Timed out（超时）**。它绝不算通过，即使用例带 `expectLoadFail`：一直挂起的页面不等于被拒绝的页面，对映射什么也证明不了（此前 30 秒的上限被计为“页面没有加载：符合预期”）。第一行为 “Page ended within 30 s: timed out: neither loaded nor refused”，结论为 “Timed out after 30 s: the page neither loaded nor was refused, so this is not a pass”，状态为 Failed。被拒绝（`net::ERR_...`、`HTTP 5xx`）仍让这类用例通过。没有开启任何开关的场景，详情页显示 “None: every switch is off for this scenario.”（此前写的是 “needs no switch”，这是错的：基线用例有意让所有开关保持关闭）。Flutter、React Native、HarmonyOS 面板的相同两处改动（文字相同）在各自的拉取请求（#64、#65、#66）中，不在本分支。
 
 ### Known gap: the state of a card is not a CVCM tag yet (Flutter) / 已知差距：卡片状态还不是 CVCM 标签（Flutter）
 
 **[EN]** `docs/instructions/examples.md` rule 16 says every tag-shaped item is a CollectionViewClassifyMenu tag. On Android the state of a card (Not run, Passed, ...) is one; in the Flutter panel it is a small rounded label drawn by hand (`_Chip`). The text above that says "state as a CVCM tag" describes Android's behaviour and the target, not this panel. TODO (needs a run on a device or emulator, so it is not done here): show the state as a read-only CVCM tag per card, as `ReadOnlyTags` already does for the switches of the detail view.
 **[CN]** `docs/instructions/examples.md` 第 16 条规定所有标签形状的元素都用 CollectionViewClassifyMenu 标签。Android 上卡片的状态（Not run、Passed 等）是 CVCM 标签；Flutter 面板中它是手绘的小圆角标签（`_Chip`）。上文“状态为 CVCM 标签”描述的是 Android 的行为和目标，不是本面板的现状。待办（需要在设备或模拟器上运行，因此此处未做）：像详情页的开关那样，用只读的 CVCM 标签显示每张卡片的状态。
+
+## Showcase group (task 38, 2026-12-18) / 展示组（任务 38）
+
+**[EN]** The panel has a first group above the scenarios: the **Showcase** (`showcase` of the shared file, details in [Example-Showcase.md](Example-Showcase.md)). It does not run probes: **Open demo** sets the demo's switches (every other live switch off), loads the page in the Browser tab and shows the **What to look at** banner; the person looks and taps. A demo that compares ON and OFF says how: `sideBySide` (two web views at once, `CYLExampleCompareActivity`) or `sequential` (the banner button flips the switch and reloads). Android only so far; the panel opens scrolled to the top.
+**[CN]** 面板在场景列表之上多了第一组：**展示（Showcase）**（共用文件的 `showcase`，详见 [Example-Showcase.md](Example-Showcase.md)）。它不运行探针：**Open demo** 设置示例的开关（其他可用开关一律关闭）、在 Browser 页加载页面并显示 **What to look at** 横幅，由人来看、来点。会对比开 / 关的示例会说明方式：`sideBySide`（同时两个 WebView，`CYLExampleCompareActivity`）或 `sequential`（横幅按钮切换开关并刷新）。目前只有 Android；面板打开时回到顶部。

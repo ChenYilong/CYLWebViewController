@@ -15,8 +15,16 @@ Opt-in; nothing changes unless the app calls it. Research behind it: [HTTPDNS-Ne
 // [EN] The app asks its HTTPDNS service and passes IP literals. [CN] App 向自己的 HTTPDNS 服务查询，并传入 IP 字面量。
 val ok = CYLWebViewHttpDns.enable(mapOf("api.example.com" to "203.0.113.10"))   // main thread
 CYLWebViewHttpDns.setHostMappings(mapOf("api.example.com" to "203.0.113.11"))   // when the answers change
+// [EN] Several A records, in order: the next one is tried when a connection fails. [CN] 多条 A 记录，按顺序：连接失败时尝试下一条。
+CYLWebViewHttpDns.setHostAddresses(mapOf("api.example.com" to listOf("203.0.113.10", "203.0.113.11")))
 CYLWebViewHttpDns.disable()
 ```
+
+- **[EN]** `setHostAddresses` (Android only; the Flutter and React Native wrappers do not expose it yet) is a no-op while the proxy is not
+  running. When every listed address fails, the system DNS is tried, as for `setHostMappings`. Tested on loopback:
+  `CYLWebViewHttpDnsFailoverTest` (case H of [Example-DNS-Pollution.md](Example-DNS-Pollution.md)).
+- **[CN]** `setHostAddresses`（仅 Android；Flutter 与 React Native 封装尚未提供）在代理未运行时不做任何事。列出的地址全部失败时，与
+  `setHostMappings` 一样回退到系统 DNS。已在回环上测试：`CYLWebViewHttpDnsFailoverTest`（见上述文档用例 H）。
 
 - **[EN]** `enable` returns false and starts nothing when the installed WebView has no proxy override; keep the current approach then. A
   host without a mapping, or whose IPs all fail, uses the system DNS. The server at the IP must hold a certificate for the host name: the
@@ -60,5 +68,5 @@ val config = CYLJSBridgeConfig(
 | Platform | Status |
 |:---|:---|
 | Flutter, React Native (Android) | They compile the Android core's sources, so they need the same dependency and repository (see their Gradle files). Switch: Flutter `CYLWebViewHttpDns.enable(hostMappings)` / `setHostMappings` / `disable` / `isEnabled()` (method channel `com.cyl.webview/CYLWebViewHttpDns`); React Native `CYLWebViewHttpDns.enable(hostMappings)` / `setHostMappings` / `disable` / `isEnabled()` (native module `CYLWebViewHttpDns`, a classic module that the New Architecture loads through interop). All return Promises / Futures, run on the main thread, and do nothing (`enable` and `isEnabled` give false) on other platforms. Only compiled and unit-tested with a mocked channel, not run on a device. / 它们直接编译 Android 核心源码，因此需要同样的依赖与仓库。开关：Flutter `CYLWebViewHttpDns.enable(hostMappings)` / `setHostMappings` / `disable` / `isEnabled()`（method channel `com.cyl.webview/CYLWebViewHttpDns`）；React Native `CYLWebViewHttpDns.enable(hostMappings)` / `setHostMappings` / `disable` / `isEnabled()`（原生模块 `CYLWebViewHttpDns`，经典模块，新架构经 interop 加载）。均返回 Promise / Future，在主线程运行，其他平台不做任何事（`enable` 与 `isEnabled` 返回 false）。仅编译并用模拟 channel 做了单元测试，未在设备上运行。 |
-| HarmonyOS | ArkWeb pages: CYLCURLNetworking documents no WebView proxy for HarmonyOS, only a request API over RCP; the core makes no native requests. Not integrated. / CYLCURLNetworking 没有 HarmonyOS 的 WebView 代理，只有基于 RCP 的请求 API；核心没有原生请求，未集成。 |
+| HarmonyOS | **[EN]** CYLCURLNetworking has no HarmonyOS WebView proxy (only a request API over RCP), but the **platform** does: ArkWeb documents `ProxyController.applyProxyOverride` (API 15+, with `insertBypassRule`) [doc](https://gitcode.com/openharmony/docs/blob/master/en/application-dev/reference/apis-arkweb/arkts-apis-webview-ProxyController.md), and `@ohos.net.socket` has `TCPSocketServer` / `TCPSocket`. So the same design as Android (a local CONNECT proxy, then the proxy override) looks possible, but it would be **our own code**, not CYLCURLNetworking. Read in the docs on 2026-12-18; **not tried on a device or emulator**; not integrated. See the plan in `docs/Local-Server-CrossPlatform.md`. **[CN]** CYLCURLNetworking 没有 HarmonyOS 的 WebView 代理（只有基于 RCP 的请求 API），但**平台**有：ArkWeb 文档提供 `ProxyController.applyProxyOverride`（API 15+，可配 `insertBypassRule`），`@ohos.net.socket` 有 `TCPSocketServer` / `TCPSocket`。因此与 Android 相同的设计（本地 CONNECT 代理加代理覆盖）看起来可行，但需要**我们自己写**，不是 CYLCURLNetworking。2026-12-18 据文档阅读；**未在真机或模拟器上试过**；未集成。方案见 `docs/Local-Server-CrossPlatform.md`。 |
 | Mini Program | **IP direct connection is impossible**: requests go through `wx.request`, which only accepts the host names in the domain whitelist and gives no control over DNS or SNI. / **无法做 IP 直连**：请求只能经 `wx.request`，只接受域名白名单中的域名，无法控制 DNS 与 SNI。 |

@@ -20,9 +20,6 @@ import com.cyl.classifymenu.CYLIndexPath
 import com.cyl.classifymenu.CYLMenuDataSource
 import com.cyl.classifymenu.CYLMenuDelegate
 import com.cyl.classifymenu.CYLMenuSelectionMode
-import com.cyl.classifymenu.CYLMenuStyle
-import com.cyl.classifymenu.CYLSectionStyle
-import com.cyl.classifymenu.CYLTagBackgroundStyle
 import com.cyl.classifymenu.CYLTagListView
 import com.cyl.search.CYLSearchBarPreset
 import com.cyl.search.CYLSearchBarView
@@ -57,7 +54,7 @@ object CYLExampleTestSettings {
  * @param container [EN] The Browser tab's container, while it has a view. [CN] Browser 页的容器（有视图期间）。
  */
 class CYLExampleTestPanel(private val context: Context, private val container: () -> CYLWebViewContainer?) {
-    private val data = JSONObject(context.assets.open("catalog/cyl_webview_scenarios.json").bufferedReader().use { it.readText() })
+    internal val data = JSONObject(context.assets.open("catalog/cyl_webview_scenarios.json").bufferedReader().use { it.readText() })
     private val toggles = CYLExampleScenarios.toggles(data)
     private val cards = CYLPanelCard.parse(data)
     private val handler = Handler(Looper.getMainLooper())
@@ -76,6 +73,9 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     private var detailCard: CYLPanelCard? = null
     private var detailField: CYLSearchBarView? = null
 
+    // [EN] The Showcase group (CYLExampleShowcase.kt); lazy, so it is made after the fields above and before [view] is built. [CN] 展示组（CYLExampleShowcase.kt）；惰性创建，在上面的字段之后、构建 [view] 之前生成。
+    private val showcase by lazy { CYLExampleShowcase(context, this, container) }
+
     /** [EN] The panel's view, hidden until [show]. [CN] 面板的视图，[show] 之前隐藏。 */
     val view: View = build().apply { visibility = View.GONE }
 
@@ -83,6 +83,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         syncSwitches()
         refresh()
         view.visibility = View.VISIBLE
+        scroller.scrollTo(0, 0)
     }
 
     fun hide() {
@@ -118,6 +119,35 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         "hostMapping" -> "holds from the next load"
         "webViewPool" -> "holds for the next Browser view that is created, not this one"
         else -> ""
+    }
+
+    // endregion
+
+    // region for the Showcase group: the same switches, the same rules (CYLExampleShowcase.kt)
+
+    internal fun toggleTitle(id: String): String = toggles.firstOrNull { it.id == id }?.title ?: id
+
+    internal fun isOn(id: String): Boolean = stateOf(id)
+
+    internal fun say(text: String?) = message(text)
+
+    /** [EN] Switches one switch and shows the result in the panel's switch tags; returns why it failed, or null. [CN] 切换一个开关并同步面板中的开关标签；失败返回原因，否则返回 null。 */
+    internal fun applyOne(id: String, on: Boolean): String? = apply(id, on).also { syncSwitches() }
+
+    /**
+     * [EN] Puts exactly [wanted] on (true) or off (false) and every other live switch off; [mappingText] is the `host=ip` text for the host mapping field. Returns why
+     *      it failed, or null.
+     * [CN] 恰好开启（true）或关闭（false）[wanted] 中的开关，其他可用开关一律关闭；[mappingText] 是主机映射输入框的 `host=ip` 文字。失败返回原因，否则返回 null。
+     */
+    internal fun applyForShowcase(wanted: Map<String, Boolean>, mappingText: String): String? {
+        if (mappingText.isNotEmpty()) fields["hostMapping"]?.text = mappingText
+        val errors = live().mapNotNull { toggle ->
+            val want = wanted[toggle.id] ?: false
+            if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" }
+        }
+        if (wanted["hostMapping"] == true && CYLWebViewHttpDns.isEnabled) CYLExampleScenarios.hostMappings(mappingText)?.let { CYLWebViewHttpDns.setHostMappings(it) }
+        syncSwitches()
+        return errors.joinToString("; ").ifEmpty { null }
     }
 
     // endregion
@@ -171,8 +201,10 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
      */
     private fun execute(card: CYLPanelCard, off: String?, onDone: (CYLPanelRun?, String?) -> Unit) {
         val scenario = card.scenario
-        // [EN] The case's system-DNS setting holds for this run only: every way out puts the default back. [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都会恢复默认值。
-        val done = { run: CYLPanelRun?, problem: String? -> CYLWebViewHttpDns.fallbackToSystemDns = true; onDone(run, problem) }
+        showcase.hideBanner()
+        // [EN] The case's system-DNS setting holds for this run only: every way out puts back the value the app had before (not a fixed true; review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都恢复运行前 App 已有的值（不是固定的 true；#63 评审）。
+        val previousFallback = CYLWebViewHttpDns.fallbackToSystemDns
+        val done = { run: CYLPanelRun?, problem: String? -> CYLWebViewHttpDns.fallbackToSystemDns = previousFallback; onDone(run, problem) }
         val web = container()?.webView ?: return done(null, "the Browser tab has no web view")
         val text = mappingText(card)
         if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, "Type the real IP in the field first (replace ${CYLPanelCard.PLACEHOLDER})")
@@ -201,6 +233,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     }
 
     private val BLANK = "about:blank"
+    private val PROBE_SECONDS = 10
     private var pendingUrl = ""
     private var blankFirst = false
 
@@ -240,14 +273,26 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         waitingDone = null
         waitingCard = null
         val web = container()?.webView
-        if (web == null || callback == null) return
+        if (callback == null) return
+        // [EN] The run is already off the timeout (waitingRun was cleared): end it here, else the panel stays busy. [CN] 本次运行已脱离超时（waitingRun 已清零）：必须在此结束，否则面板一直处于忙碌状态。
+        if (web == null) return callback(failedRun(card, "the Browser tab has no web view"))
         if (scenario.expectLoadFail || scenario.probes.isEmpty()) return callback(CYLPanelLogic.run(scenario.expectLoadFail, true, null, emptyList()))
         val rows = arrayOfNulls<CYLPanelRow>(scenario.probes.size)
         var left = scenario.probes.size
-        fun done(index: Int, probe: CYLExampleProbe, raw: String?) {
-            rows[index] = CYLPanelRow(probe.id, CYLPanelLogic.probeLabel(probe.id), CYLExampleScenarios.passes(probe.op, probe.expected, raw), shorten(raw))
-            if (--left == 0) callback(CYLPanelLogic.run(false, true, null, rows.map { it!! }))
+        var finished = false
+        fun finish() {
+            if (finished) return
+            finished = true
+            callback(CYLPanelLogic.run(false, true, null, rows.mapIndexed { i, row -> row ?: scenario.probes[i].let { CYLPanelRow(it.id, CYLPanelLogic.probeLabel(it.id), false, "timed out") } }))
         }
+        fun done(index: Int, probe: CYLExampleProbe, raw: String?) {
+            if (finished) return
+            rows[index] = CYLPanelRow(probe.id, CYLPanelLogic.probeLabel(probe.id), CYLExampleScenarios.passes(probe.op, probe.expected, raw), shorten(raw))
+            if (--left == 0) finish()
+        }
+        // [EN] A script that never answers (a page that navigated away, a web view being destroyed) must not keep the run busy: after PROBE_SECONDS the missing rows fail with "timed out" (review of #61).
+        // [CN] 永不应答的脚本（页面已跳走、WebView 正在销毁）不能让运行一直忙碌：PROBE_SECONDS 秒后，缺少结果的行以“timed out”判为失败（#61 评审）。
+        handler.postDelayed({ finish() }, PROBE_SECONDS * 1000L)
         scenario.probes.forEachIndexed { index, probe ->
             if (probe.where == "native") {
                 // [EN] The cookie store of Android's WebView is the app's: names of the host's cookies, HttpOnly ones included. [CN] Android WebView 的 cookie 存储即 App 的存储：该主机的 cookie 名称（含 HttpOnly）。
@@ -368,11 +413,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
      * [CN] 示例的标签列表，使用 CVCM 自带的 plain 分组样式且无标题：只有一行标签、没有底板，用于卡片内的标签。
      */
     private fun compactTagList(): CYLTagListView = cylExampleTagList(context).apply {
+        // [EN] Only the structure (no section header); the look is CVCM's default, set nowhere here (rule 18, review of #61). [CN] 只改结构（无分组标题）；外观用 CVCM 默认值，这里不设置（规则 18，#61 评审）。
         showsSectionHeaders = false
-        style = CYLMenuStyle.defaultStyle().apply {
-            backgroundStyle = CYLTagBackgroundStyle.CYLTagBackgroundStyleLiquidGlass
-            sectionStyle = CYLSectionStyle.CYLSectionStylePlain
-        }
     }
 
     private fun section(title: String) = text(title, 15f, bold = true).apply { setPadding(dp(16), dp(16), dp(16), dp(6)) }
@@ -549,6 +591,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
 
     private fun buildCardChips() {
         listBody.removeAllViews()
+        listBody.addView(section("Showcase: see what the component does (${showcase.demos.size})"))
+        listBody.addView(showcase.view())
         listBody.addView(summaryStrip())
         listOf("Real page" to "Real pages", "Local server" to "Local server (the app's own web server, offline)", "DNS pollution" to "DNS pollution cases").forEach { (group, title) ->
             val inGroup = cards.filter { it.group == group }
@@ -571,6 +615,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     }
 
     private lateinit var switchBlock: View
+    private lateinit var scroller: ScrollView
 
     private fun build(): View {
         val background = TypedValue().also { context.theme.resolveAttribute(android.R.attr.colorBackground, it, true) }.data
@@ -632,7 +677,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
             setBackgroundColor(background)
             isClickable = true
             addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(ScrollView(context).apply { addView(body) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            scroller = ScrollView(context).apply { addView(body) }
+            addView(scroller, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
     }
 

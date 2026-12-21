@@ -2,6 +2,7 @@ package com.cyl.webview
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -9,6 +10,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.webkit.PermissionRequest
+import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -131,6 +133,10 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     // [CN] 最近一次提交的页面地址：渲染进程退出后，新的 WebView 加载它。
     private var lastCommittedAddress: String? = null
 
+    // [EN] The address the main frame was asked to load (`onPageStarted` does not come before an SSL error): an SSL error of this address, or of the web view's pending address, is a failed page; one of another address is a sub-resource.
+    // [CN] 主 frame 被要求加载的地址（SSL 错误之前不会有 `onPageStarted`）：该地址或 WebView 待加载地址的 SSL 错误是页面加载失败，其他地址的是子资源。
+    private var startedAddress: String? = null
+
     // [EN] When the last rebuild happened: a page that ends its render process on every load must not loop.
     // [CN] 上一次重建的时间：每次加载都会使渲染进程退出的页面不能造成死循环。
     private var lastRebuildUptime = 0L
@@ -191,6 +197,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         val finished = usable && CYLWebViewPreloader.hasFinishedPrerendering(url)
         val prerendered = if (usable) CYLWebViewPreloader.takePrerenderedWebView(context, url) else null
         if (prerendered == null) {
+            startedAddress = url
             webView.loadUrl(url)
             return
         }
@@ -227,6 +234,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         webView.webViewClient = object : CYLWebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                startedAddress = url
                 this@CYLWebViewContainer.onPageStarted(url)
             }
 
@@ -245,6 +253,13 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 super.onReceivedError(view, request, error)
                 if (request.isForMainFrame) onPageLoadFailed(request.url?.toString(), error.description?.toString())
+            }
+
+            // [EN] The default cancels a bad certificate without `onReceivedError`, so the page stayed white and silent; the main frame now fails like any other load. The connection stays cancelled.
+            // [CN] 默认实现会取消证书错误的连接，且不调用 `onReceivedError`，页面保持空白且没有任何提示；现在主 frame 与其他加载失败一样报错。连接仍被取消。
+            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                super.onReceivedSslError(view, handler, error)
+                if (error.url == startedAddress || error.url == view.url) onPageLoadFailed(error.url, CYLSslErrorText.of(error.primaryError))
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
@@ -500,6 +515,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         searchBarView.hideKeyboard()
         searchBarView.text = address
         loadWasStopped = false
+        startedAddress = address
         webView.loadUrl(address)
     }
 
