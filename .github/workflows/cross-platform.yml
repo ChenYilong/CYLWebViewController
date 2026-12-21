@@ -64,8 +64,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.4.1
-      - name: Unit tests of the Android library
-        run: gradle -p Example-Android --console=plain :cylwebview:testDebugUnitTest
+      # [EN] `:app` holds the JVM tests of the example (Test panel model, example server, Showcase); no job ran them before, so
+      #      a green check said nothing about them. [CN] `:app` 含示例的 JVM 测试（测试面板模型、示例服务、Showcase）；此前没有任务运行它们，
+      #      因此绿色对勾并不能说明它们通过。
+      - name: Unit tests of the Android library and of the example app
+        run: gradle -p Example-Android --console=plain :cylwebview:testDebugUnitTest :app:testDebugUnitTest
 
   # [EN] Added 2026-12-12 (docs/CI.md, after CYLTabBarController's CI): the demo app, the React Native types and the Flutter
   #      package, which no job built or tested before. Each step was run on Linux before it was added (Flutter 3.50.3,
