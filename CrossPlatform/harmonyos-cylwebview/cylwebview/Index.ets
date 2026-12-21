@@ -8,6 +8,10 @@ export {
 export { CYLJSBridgeMessageDispatcher, cylJSBridgeError } from './src/main/ets/CYLJSBridgeMessageDispatcher';
 export { cylOriginMatches } from './src/main/ets/CYLJSBridgeOriginRules';
 export { CYLJSBridgeConfig, CYLJSBridgeEngine } from './src/main/ets/CYLJSBridgeEngine';
+export {
+  CYLAjaxResponse, CYLAjaxRequest, CYLAjaxTransport, CYLAjaxCookieStore, CYLAjaxCodec, CYLJSBridgeAjaxModule
+} from './src/main/ets/CYLJSBridgeAjaxModule';
+export { CYLNetHttpAjaxTransport, CYLWebCookieStore, CYLAjaxNativeCodec } from './src/main/ets/CYLJSBridgeAjaxNative';
 export { CYLWebView } from './src/main/ets/CYLWebView';
 export { cylAddressForInput, cylIsTopPageAddress, cylSourceKey } from './src/main/ets/CYLWebViewAddress';
 export { CYLWebViewPage, CYLWebViewPageCleanups, CYLWebViewPageLifecycle } from './src/main/ets/CYLWebViewPageLifecycle';
