@@ -244,6 +244,7 @@ final class CYLLocalServerTests: XCTestCase {
         try "body {}".write(to: site.appendingPathComponent("sub/page.css"), atomically: true, encoding: .utf8)
         try Data([0, 0x61, 0x73, 0x6d]).write(to: site.appendingPathComponent("m.wasm"))
         try "top secret".write(to: directory.appendingPathComponent("secret.txt"), atomically: true, encoding: .utf8)
+        try "dots".write(to: site.appendingPathComponent("a..b.txt"), atomically: true, encoding: .utf8)
         server.assetRoute("/web/", directory: site)
         try server.start()
 
@@ -258,6 +259,10 @@ final class CYLLocalServerTests: XCTestCase {
         let (wasm, wasmBody) = try await fetch(try url("/web/m.wasm"))
         XCTAssertEqual(wasm.value(forHTTPHeaderField: "Content-Type"), "application/wasm")
         XCTAssertEqual(wasmBody.count, 4)
+        // [EN] Two dots inside a name are not a parent directory. [CN] 文件名里的两个点不是上级目录。
+        let (dots, dotsBody) = try await fetch(try url("/web/a..b.txt"))
+        XCTAssertEqual(dots.statusCode, 200)
+        XCTAssertEqual(text(dotsBody), "dots")
         let (missing, _) = try await fetch(try url("/web/nope.html"))
         XCTAssertEqual(missing.statusCode, 404)
 
@@ -299,6 +304,23 @@ final class CYLLocalServerTests: XCTestCase {
         XCTAssertTrue(chunked.hasPrefix("HTTP/1.1 501"), chunked)
         let garbage = try await raw(["nonsense\r\n\r\n"])
         XCTAssertTrue(garbage.hasPrefix("HTTP/1.1 400"), garbage)
+    }
+
+    func testHeadHasNoBody() async throws {
+        server.route("/ping") { _ in CYLLocalResponse("pong") }
+        try server.start()
+        let answer = try await raw(["HEAD /ping HTTP/1.1\r\nHost: x\r\n\r\n"])
+        XCTAssertTrue(answer.hasPrefix("HTTP/1.1 200"), answer)
+        XCTAssertTrue(answer.hasSuffix("\r\n\r\n"), answer)
+        XCTAssertFalse(answer.contains("pong"), answer)
+    }
+
+    func testHeadersOverTheLimitAre431() async throws {
+        server.route("/ping") { _ in CYLLocalResponse("pong") }
+        try server.start()
+        // [EN] Just over the 64 KiB limit and never terminated. [CN] 刚超过 64 KiB 上限，且没有结束空行。
+        let answer = try await raw(["GET /ping HTTP/1.1\r\nX-Long: " + String(repeating: "a", count: 64 * 1024)])
+        XCTAssertTrue(answer.hasPrefix("HTTP/1.1 431"), answer)
     }
 
     func testStopFreesThePort() async throws {

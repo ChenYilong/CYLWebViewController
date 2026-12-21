@@ -56,6 +56,9 @@ jobs:
       - name: React Native dispatcher
         working-directory: CrossPlatform/react-native-cylwebview
         run: node --test --experimental-strip-types src/__tests__/CYLJSBridgeMessageDispatcher.test.mjs
+      - name: React Native example Test panel logic
+        working-directory: CrossPlatform/react-native-cylwebview/example
+        run: node --test --experimental-strip-types src/__tests__/cylPanelV2Logic.test.mjs
 
   android:
     name: Android unit tests

@@ -158,10 +158,10 @@ public final class CYLLocalServer {
         }
     }
 
-    /// [EN] Serves the files below `directory` for the paths below `prefix` (a path ending in `/` serves `index.html`). A path with
-    ///      `..` (also percent-encoded) is a 404; the MIME type comes from the extension (`mimeOf`). For a folder of the app bundle:
+    /// [EN] Serves the files below `directory` for the paths below `prefix` (a path ending in `/` serves `index.html`). A path with a
+    ///      `..` component (also percent-encoded) is a 404; the MIME type comes from the extension (`mimeOf`). For a folder of the app bundle:
     ///      `Bundle.main.resourceURL?.appendingPathComponent("Example-Shared/web")`.
-    /// [CN] 为 `prefix` 之下的路径提供 `directory` 之下的文件（以 `/` 结尾的路径提供 `index.html`）。含 `..` 的路径（包括百分号编码）
+    /// [CN] 为 `prefix` 之下的路径提供 `directory` 之下的文件（以 `/` 结尾的路径提供 `index.html`）。含 `..` 路径段的路径（包括百分号编码）
     ///      返回 404；MIME 类型由扩展名决定（`mimeOf`）。App 包内的文件夹：`Bundle.main.resourceURL?.appendingPathComponent("Example-Shared/web")`。
     public func assetRoute(_ prefix: String, directory: URL) {
         let root = directory.standardizedFileURL
@@ -169,7 +169,7 @@ public final class CYLLocalServer {
             let plain = "text/plain; charset=utf-8"
             var rel = String(request.path.dropFirst(prefix.count)).removingPercentEncoding ?? ""
             if rel.isEmpty || rel.hasSuffix("/") { rel += "index.html" }
-            if rel.contains("..") || rel.contains("\\") || rel.contains("\0") {
+            if rel.split(separator: "/").contains("..") || rel.contains("\\") || rel.contains("\0") {
                 return CYLLocalResponse("not found: \(rel)", status: 404, contentType: plain)
             }
             let file = root.appendingPathComponent(rel).standardizedFileURL

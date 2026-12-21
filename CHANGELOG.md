@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** iOS `CYLLocalServer`: the assets route refuses `..` as a path component only, so a file such as `a..b.txt` is served. CI also runs the React Native example's Test panel logic tests.
+- **[CN]** iOS `CYLLocalServer`：资源路由只拒绝作为路径段的 `..`，因此 `a..b.txt` 这类文件可以访问。CI 同时运行 React Native 示例的测试面板逻辑测试。
 - **[EN]** iOS `CYLJSBridgeNetworkEngine.uninstall()` (review of #67) undoes only what `install` set: a transport another module installed afterwards stays; the test no longer hard-codes the engine name. Compile-checked by CI only; redirects, cookies, errors and HTTPS/SNI tests are still open.
   **[CN]** iOS `CYLJSBridgeNetworkEngine.uninstall()`（#67 评审）只撤销 `install` 设置的内容：之后由其他模块装入的传输层保留；测试不再写死引擎名。仅由 CI 编译检查；重定向、Cookie、错误、HTTPS/SNI 测试仍待补。
 
