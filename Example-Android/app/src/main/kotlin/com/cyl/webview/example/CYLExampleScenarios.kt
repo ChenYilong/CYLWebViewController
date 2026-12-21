@@ -22,6 +22,8 @@ class CYLExampleScenario(
     val mapping: Map<String, String> = emptyMap(), val expectLoadFail: Boolean = false, val notes: String = "",
     // [EN] The switch the panel's Compare button turns off (`compareSwitch` of the file); null: the panel picks one. [CN] 面板“对比”按钮关闭的开关（文件的 `compareSwitch`）；null 表示由面板选择。
     val compareSwitch: String? = null,
+    // [EN] The `fallbackToSystemDns` of a DNS case: set before the run, the value from before the run is restored after; null: leave it as it is. [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置，运行后恢复运行前的值；null 表示保持不变。
+    val fallbackToSystemDns: Boolean? = null,
 ) {
     val isLocal: Boolean get() = "{port}" in url
 }
@@ -89,7 +91,7 @@ object CYLExampleScenarios {
         val mapping = case.optJSONObject("mapping")?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }.orEmpty()
         CYLExampleScenario(case.getString("id"), case.getJSONObject("title").getString("en"), case.getString("url"),
             switches.keys().asSequence().filter { switches.getBoolean(it) }.toList(), probes, null, mapping, case.optBoolean("expectLoadFail"), "",
-            case.optString("compareSwitch").takeIf { it.isNotEmpty() })
+            case.optString("compareSwitch").takeIf { it.isNotEmpty() }, if (case.has("fallbackToSystemDns")) case.getBoolean("fallbackToSystemDns") else null)
     }
 
     /**

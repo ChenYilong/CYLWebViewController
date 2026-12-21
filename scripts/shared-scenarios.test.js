@@ -204,6 +204,23 @@ test('local server pages: no referrer, and links and forms go through withToken'
   assert.ok(/querySelectorAll\('#intro a'\)[\s\S]*withToken\(a\.getAttribute\('href'\)\)/.test(read('local/sso.html')), 'sso.html: links are not rewritten with withToken')
 })
 
+// [EN] Optional `fallbackToSystemDns` (boolean) on a DNS case: the case runs with the proxy's system-DNS fallback set to it (the default is true). Only
+//      case B switches it off, so that the pollution cannot be hidden by the fallback; case D keeps the default on purpose and says so.
+// [CN] DNS 用例的可选字段 `fallbackToSystemDns`（布尔）：用例运行时把代理的“回退到系统 DNS”设为该值（默认 true）。只有用例 B 把它关闭，
+//      使污染不会被回退掩盖；用例 D 有意保持默认开启，并在文字中说明。
+test('DNS cases: fallbackToSystemDns is a boolean; only case B turns it off; case D says the fallback is on', () => {
+  const off = []
+  for (const c of config.dnsPollutionCases) {
+    if (c.fallbackToSystemDns === undefined) continue
+    assert.strictEqual(typeof c.fallbackToSystemDns, 'boolean', `${c.id}: fallbackToSystemDns`)
+    if (c.fallbackToSystemDns === false) off.push(c.id)
+  }
+  assert.deepStrictEqual(off, ['dnsPollutedLoopback'])
+  const byId = Object.fromEntries(config.dnsPollutionCases.map((c) => [c.id, c]))
+  assert.ok(/fallback is switched off/.test(byId.dnsPollutedLoopback.situation.en), 'case B situation names the switch')
+  assert.ok(/fallback is ON by design/.test(byId.dnsBadIpFallsBack.situation.en), 'case D situation says the fallback is on')
+})
+
 test('local server pages carry the token: one identical snippet, and every request URL goes through withToken', () => {
   const pages = ['local/index.html', 'local/echo.html', 'local/sso.html', 'dns/burst.html', ...showcasePages]
   const snippets = pages.map((p) => {

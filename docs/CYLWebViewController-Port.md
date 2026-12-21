@@ -740,6 +740,23 @@ Design, why, evidence: [Example-Test-Panel.md](Example-Test-Panel.md), section P
 
 TODO (`DONE` only at 100): the same cards, detail and Compare on the other platforms; a decision on the text of DNS case B (the page opens through the system DNS fallback) and a look at the order dependence of case D; the I did not button and a Chinese device language run. 待办：其他平台的同样卡片、详情与对比；DNS 用例 B 文字的决定（页面经系统 DNS 回退而打开）与用例 D 的顺序相关性；“我没看到”按钮与中文设备语言的运行。
 
+
+## Task 37: DNS case B without the system-DNS fallback (2026-12-18) / 任务 37：不依赖系统 DNS 回退的 DNS 用例 B
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** keep fixing to 90; DNS case B behaves differently on the three platforms (Flutter and React Native copied Android's failure); change the case text and avoid "falling back to system DNS" as far as possible.
+
+Decision: B runs with the fallback off, D keeps it on and says so. Design and wording: [Example-DNS-Pollution.md](Example-DNS-Pollution.md), option: [HTTPDNS-Android.md](HTTPDNS-Android.md), field: [Example-Test-Panel.md](Example-Test-Panel.md). Branch `fix/dns-case-b-fallback` (PR into `feat/android-panel-v2`).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Core option `fallbackToSystemDns` with JVM tests (default, reaches the proxy, survives disable / enable, real proxy on loopback) | 25 | 25: 10 tests |
+| Shared JSON field and validator, B and D text | 20 | 20 |
+| Android panel applies and restores it | 15 | 15: 7 panel tests |
+| Run on the emulator: B Passed, Compare for B, D unchanged | 25 | 22: B Passed, Compare B "the switch matters"; D unchanged but Failed (`ERR_TIMED_OUT`, same before) |
+| Docs and changelog, bilingual | 15 | 15 |
+| **Total** | 100 | **97** |
+
+TODO (`DONE` only at 100): case D itself fails with `ERR_TIMED_OUT` on the emulator before and after (open item); Flutter, React Native (next branches), HarmonyOS (no host mapping, text only).
 ## Task 35: Android example server with a token (2026-12-18) / 任务 35：Android 示例服务使用令牌
 
 **Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** make the example-server token change a separate PR (review of PR #60 lost a point because the example server ran without a token while loopback ports are reachable by any app). 把示例服务使用令牌的修改单独做成一个 PR（PR #60 的评审因示例服务没有令牌而扣分，而回环端口任何 App 都能访问）。

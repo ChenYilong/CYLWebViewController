@@ -453,20 +453,21 @@
         "hostMapping": true
       },
       "expectLoadFail": true,
+      "fallbackToSystemDns": false,
       "mapping": {
         "github.com": "127.0.0.1"
       },
       "situation": {
-        "en": "Real reports: some ISP resolvers answer github.com with 127.0.0.1 or ::1 (nslookup shows it; ssh -v connects to ::1). The mapping reproduces that on any network.",
-        "cn": "真实案例：部分运营商 DNS 把 github.com 解析成 127.0.0.1 或 ::1（nslookup 可见，ssh -v 连到 ::1）。该映射在任何网络上复现这一现象。"
+        "en": "Real reports: some ISP resolvers answer github.com with 127.0.0.1 or ::1 (nslookup shows it; ssh -v connects to ::1). The mapping reproduces that on any network. For this case the system-DNS fallback is switched off (fallbackToSystemDns = false), so the pollution stays visible instead of being hidden by the fallback.",
+        "cn": "真实案例：部分运营商 DNS 把 github.com 解析成 127.0.0.1 或 ::1（nslookup 可见，ssh -v 连到 ::1）。该映射在任何网络上复现这一现象。本用例关闭了“回退到系统 DNS”（fallbackToSystemDns = false），因此污染会被看见，而不会被回退掩盖。"
       },
       "expect": {
-        "en": "The page does NOT open (connection refused or an error page). If it opens, the mapping is not used.",
-        "cn": "页面打不开（连接被拒绝或错误页）。如果能打开，说明映射没有生效。"
+        "en": "The page does NOT open (connection refused or an error page); the panel shows Passed, \"Page did not load: expected\". With the system-DNS fallback switched on, the proxy would give up on 127.0.0.1 and look github.com up with the system DNS, so the page would open: that is case D's job, not a failure of this case.",
+        "cn": "页面打不开（连接被拒绝或出现错误页）；面板显示通过：“Page did not load: expected”。如果打开“回退到系统 DNS”，代理会放弃 127.0.0.1 并用系统 DNS 解析 github.com，页面就会打开：那是用例 D 要验证的行为，不是本用例的失败。"
       },
       "proves": {
-        "en": "The proxy really takes the address from the mapping, so case C is not a coincidence.",
-        "cn": "代理确实使用映射中的地址，因此 C 的成功不是巧合。"
+        "en": "The proxy really takes the address from the mapping, and with the fallback off a polluted answer fails the way it does on a polluted network, so case C's success is no coincidence.",
+        "cn": "代理确实使用映射中的地址；关闭回退后，被污染的答案会像在被污染的网络上一样失败，所以用例 C 的成功不是巧合。"
       },
       "sources": [
         "https://v2ex.com/t/855574",
@@ -521,12 +522,12 @@
         "github.com": "203.0.113.10"
       },
       "situation": {
-        "en": "203.0.113.0/24 is the documentation range (TEST-NET-3): nothing answers there, like a stale HTTPDNS answer.",
-        "cn": "203.0.113.0/24 是文档保留网段（TEST-NET-3），没有任何服务应答，相当于过期的 HTTPDNS 答案。"
+        "en": "203.0.113.0/24 is the documentation range (TEST-NET-3): nothing answers there, like a stale HTTPDNS answer. Here the system-DNS fallback is ON by design (the default, fallbackToSystemDns = true): that is the behaviour under test.",
+        "cn": "203.0.113.0/24 是文档保留网段（TEST-NET-3），没有任何服务应答，相当于过期的 HTTPDNS 答案。这里“回退到系统 DNS”是有意开启的（默认值，fallbackToSystemDns = true）：它正是被验证的行为。"
       },
       "expect": {
-        "en": "After a connect timeout the page opens through the system DNS (CYLLocalProxy falls back to it when every mapped IP fails). On a polluted network it fails instead.",
-        "cn": "连接超时后经系统 DNS 打开页面（映射的 IP 全部失败时 CYLLocalProxy 回退到系统 DNS）。在被污染的网络上则会失败。"
+        "en": "After a connect timeout the page opens through the system DNS (CYLLocalProxy falls back to it when every mapped IP fails). On a polluted network it fails instead. With the fallback off, as in case B, it would fail instead.",
+        "cn": "连接超时后经系统 DNS 打开页面（映射的 IP 全部失败时 CYLLocalProxy 回退到系统 DNS）。在被污染的网络上则会失败。关闭回退（如用例 B）时，它会失败。"
       },
       "proves": {
         "en": "One bad HTTPDNS answer does not take the page down on a clean network.",

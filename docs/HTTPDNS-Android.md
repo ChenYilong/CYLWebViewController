@@ -31,6 +31,13 @@ CYLWebViewHttpDns.disable()
   WebView's TLS keeps SNI and the certificate check on the host name. Loopback stays direct.
 - **[CN]** 当前 WebView 不支持代理覆盖时 `enable` 返回 false 且不启动任何东西，此时保持原有方式。没有映射的域名，或其 IP 全部失败时，使用系统 DNS。
   IP 上的服务器必须持有该域名的证书：WebView 的 TLS 仍以域名做 SNI 与证书校验。回环地址保持直连。
+- **[EN]** `CYLWebViewHttpDns.fallbackToSystemDns` (var, default `true`, main thread): whether a host without a mapping, or whose mapped IPs all fail, is looked up
+  with the system DNS. Set it to `false` when a polluted or wrong answer must fail visibly instead of being hidden by the system DNS (DNS case B of
+  [Example-DNS-Pollution.md](Example-DNS-Pollution.md)). It reaches the running proxy at once and a proxy created later, and stays across `disable` / `enable`. It maps to
+  `CYLLocalProxy.fallbackToSystemDns` (a volatile property of the library, so a proxy thread sees the change).
+- **[CN]** `CYLWebViewHttpDns.fallbackToSystemDns`（var，默认 `true`，主线程）：没有映射的域名，或映射的 IP 全部失败时，是否改用系统 DNS 解析。需要让被污染或错误的答案明确失败、
+  而不被系统 DNS 掩盖时设为 `false`（[Example-DNS-Pollution.md](Example-DNS-Pollution.md) 的 DNS 用例 B）。它立即作用于正在运行的代理，也作用于之后创建的代理，
+  并在 `disable` / `enable` 之后保持。对应 `CYLLocalProxy.fallbackToSystemDns`（库中的 volatile 属性，代理线程能看到变化）。
 - **[EN]** The library depends on `com.chenyilong:cyllocalproxy:0.1.0` from the CYLCURLNetworking static Maven repository, pinned by
   commit `2358b7bd` in `Example-Android/settings.gradle.kts` (exclusive content for the group `com.chenyilong`). It needs `INTERNET`
   (the core declares it) and `ACCESS_NETWORK_STATE` (the app declares it).
