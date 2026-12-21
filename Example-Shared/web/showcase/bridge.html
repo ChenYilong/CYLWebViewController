@@ -1,0 +1,67 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JSBridge playground</title>
+<style>
+  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1b1f23; --dim:#5f6b73; --card:#f4f6f8; --line:#d0d5da; --ok:#1a7f37; --bad:#cf222e; --accent:#0969da; --warn:#9a6700; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121417; --fg:#e8eaed; --dim:#b0b7bd; --card:#1e2226; --line:#3a4046; --ok:#56d364; --bad:#ff7b72; --accent:#58a6ff; --warn:#e3b341; } }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 14px; background: var(--bg); color: var(--fg); }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  p { margin: 4px 0; }
+  .dim { color: var(--dim); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+  button { font: inherit; padding: 9px 13px; margin: 4px 6px 4px 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 600; }
+  a { color: var(--accent); }
+  code, .mono { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  pre { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; }
+  .big { font-size: 17px; font-weight: 700; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+</style>
+</head>
+<body>
+<!-- [EN] Showcase demo "JSBridge playground" (docs/Example-Showcase.md): async call with callback, sync call (window.prompt), an event sent by the app and an unknown method, with the real API (CYLJSBridge.call / syncCall / on) and the example's "demo" module (echo, deviceInfo, sendEvent). No server route is used. Without a bridge (a normal browser) the buttons are disabled and the bar says so.
+     [CN] 展示示例“JSBridge 试验场”（docs/Example-Showcase.md）：带回调的异步调用、同步调用（window.prompt）、App 发出的事件、不存在的方法，使用真实 API（CYLJSBridge.call / syncCall / on）与示例的 “demo” 模块（echo、deviceInfo、sendEvent）。不使用任何服务路由。没有桥（普通浏览器）时按钮禁用，状态条会说明。 -->
+<h1>JSBridge playground / JSBridge 试验场</h1>
+<p class="dim">[EN] A web page talks to the app. Press a button: the code that runs is shown above the answer.<br>[CN] 网页与 App 对话。点一个按钮：上面是执行的代码，下面是答案。</p>
+<div id="status" class="card big">...</div>
+<div class="card"><h2>1. Call and callback / 调用与回调</h2><code>CYLJSBridge.call('demo', 'echo', {text: 'hi'}, cb)</code>
+  <div><button class="primary" id="b1" onclick="callEcho()">Call echo / 调用 echo</button></div><pre id="r1" class="mono"></pre></div>
+<div class="card"><h2>2. Sync call / 同步调用</h2><code>var info = CYLJSBridge.syncCall('demo', 'deviceInfo', {})</code>
+  <div><button class="primary" id="b2" onclick="callSync()">Ask the device / 询问设备</button></div><pre id="r2" class="mono"></pre></div>
+<div class="card"><h2>3. Event from the app / 来自 App 的事件</h2><code>CYLJSBridge.on('demoEvent', cb)</code> + <code>call('demo', 'sendEvent')</code>
+  <div><button class="primary" id="b3" onclick="sendEvent()">Ask the app to send an event / 让 App 发送事件</button></div><pre id="r3" class="mono"></pre></div>
+<div class="card"><h2>4. A method that does not exist / 不存在的方法</h2><code>CYLJSBridge.call('demo', 'noSuchMethod', {}, cb)</code>
+  <div><button id="b4" onclick="callMissing()">Call it / 调用</button></div><pre id="r4" class="mono"></pre></div>
+<p class="dim">[EN] Open this same file in an ordinary browser: the bar says "No bridge" and nothing happens. The bridge exists only inside the component's web view.<br>[CN] 在普通浏览器里打开同一个文件：状态条显示“没有桥”，什么都不会发生。桥只存在于组件的 WebView 中。</p>
+<script>
+  /* cyl-token:begin [EN] The server may want a token (docs/Local-Server.md): a page cannot add headers to its requests, so it carries the `token` of its own address into every URL it builds; no token, no change. [CN] 服务可能要求令牌：页面不能给请求加头，所以把自己地址里的 `token` 带进它构造的每个 URL；没有令牌则不变。 */
+  var cylToken = new URLSearchParams(location.search).get('token')
+  function withToken(u) { return cylToken ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(cylToken) : u }
+  /* cyl-token:end */
+  function $(id) { return document.getElementById(id) }
+  function show(id, v) { $(id).textContent = typeof v === 'string' ? v : JSON.stringify(v) }
+  var events = []
+  function ready() {
+    var has = !!window.CYLJSBridge
+    $('status').innerHTML = has ? '<span class="ok">Bridge found / 桥已连接</span>' : '<span class="bad">No bridge / 没有桥</span><br><span class="dim">[EN] This page is not in a CYLWebView, or its origin is not allowed.<br>[CN] 本页不在 CYLWebView 中，或其来源不被允许。</span>'
+    ;['b1', 'b2', 'b3', 'b4'].forEach(function (b) { $(b).disabled = !has })
+    if (has && !ready.done) { ready.done = true; CYLJSBridge.on('demoEvent', function (d) { events.push(d); show('r3', events.length + ' event(s) from the app, last: ' + JSON.stringify(d)) }) }
+  }
+  function callEcho() { var t0 = Date.now(); CYLJSBridge.call('demo', 'echo', { text: 'hi 你好' }, function (d) { show('r1', 'callback after ' + (Date.now() - t0) + ' ms: ' + JSON.stringify(d)) }) }
+  function callSync() { var t0 = Date.now(); var info = CYLJSBridge.syncCall('demo', 'deviceInfo', {}); show('r2', 'returned at once (' + (Date.now() - t0) + ' ms): ' + JSON.stringify(info)) }
+  function sendEvent() { CYLJSBridge.call('demo', 'sendEvent', { name: 'demoEvent' }); show('r3', 'asked, waiting for the event...') }
+  function callMissing() { CYLJSBridge.call('demo', 'noSuchMethod', {}, function (d) { show('r4', 'the app answered with an error, the page did not hang: ' + JSON.stringify(d)) }) }
+  ready()
+  document.addEventListener('CYLJSBridgeReady', ready)
+  window.addEventListener('load', ready)
+</script>
+</body>
+</html>

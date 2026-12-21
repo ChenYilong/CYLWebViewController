@@ -5,6 +5,7 @@
          [CN] DayNight：窗口与各库的视图一样跟随系统深色模式（使用 Light 主题时，深色列表四周会留下浅色的状态栏与顶栏）。 -->
     <application
         android:label="CYLWebView"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -14,6 +15,9 @@
         </activity>
         <!-- [EN] One demo of the catalog, opened from the Demos tab. [CN] 示例目录中的单个示例，从 Demos 页打开。 -->
         <activity android:name=".CYLExampleDemoActivity" android:exported="false" />
+        <!-- [EN] A side by side Showcase demo: the same page in two web views, Ajax hook ON and OFF. [CN] 并排的展示示例：同一页面显示在两个 WebView 中，Ajax hook 开启与关闭。 -->
+        <activity android:name=".CYLExampleCompareActivity" android:exported="false"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|keyboardHidden" />
         <activity android:name=".CYLExampleWebBrowserActivity" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
     </application>

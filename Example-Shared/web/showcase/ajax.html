@@ -1,0 +1,103 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajax inspector</title>
+<style>
+  :root { color-scheme: light dark; --bg:#ffffff; --fg:#1b1f23; --dim:#5f6b73; --card:#f4f6f8; --line:#d0d5da; --ok:#1a7f37; --bad:#cf222e; --accent:#0969da; --warn:#9a6700; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121417; --fg:#e8eaed; --dim:#b0b7bd; --card:#1e2226; --line:#3a4046; --ok:#56d364; --bad:#ff7b72; --accent:#58a6ff; --warn:#e3b341; } }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 14px; background: var(--bg); color: var(--fg); }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  p { margin: 4px 0; }
+  .dim { color: var(--dim); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+  button { font: inherit; padding: 9px 13px; margin: 4px 6px 4px 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 600; }
+  a { color: var(--accent); }
+  code, .mono { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  pre { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; }
+  .big { font-size: 17px; font-weight: 700; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  body.compact .intro { display: none; } body.compact .req { margin: 4px 0; padding: 4px 8px; font-size: 13px; } body.compact { padding: 8px; } body.compact #state .dim, body.compact button { display: none; } body.compact .card { margin: 4px 0; padding: 4px 10px; }
+  .req { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .req .mono { display: block; }
+</style>
+</head>
+<body>
+<!-- [EN] Showcase demo "Ajax inspector" (docs/Example-Showcase.md): five requests with different bodies to /echo, what was sent next to what the server received, and whether the Ajax hook is on in this web view (window.CYLJSBridgeConfig.ajaxHook). The hook is per web view, so the example can show this page twice side by side, once with the hook on and once off. On Android the bodies arrive intact either way; the hook is what keeps them on iOS, where a URL protocol loses them. Only the /echo route is used.
+     [CN] 展示示例“Ajax 检查器”（docs/Example-Showcase.md）：用五种不同的请求体请求 /echo，把发出的内容与服务端收到的并排显示，并显示本 WebView 中 Ajax hook 是否开启（window.CYLJSBridgeConfig.ajaxHook）。该开关属于单个 WebView，所以示例可以把本页并排显示两次，一个开启、一个关闭。在 Android 上无论开关，请求体都完整到达；hook 的作用是在 iOS 上保住请求体（URL 协议会丢失它）。只使用 /echo 路由。 -->
+<div class="intro"><h1>Ajax inspector / Ajax 检查器</h1>
+<p class="dim">[EN] Sends five requests with different bodies to this app's server and puts what was sent next to what the server received.<br>[CN] 用不同的请求体向本应用的服务发五个请求，把“发出的”和“服务端收到的”并排显示。</p></div>
+<div class="card row"><span class="big" id="state">...</span></div>
+<button class="primary" onclick="run()">Send all / 全部发送</button>
+<div id="out"></div>
+<script>
+  /* cyl-token:begin [EN] The server may want a token (docs/Local-Server.md): a page cannot add headers to its requests, so it carries the `token` of its own address into every URL it builds; no token, no change. [CN] 服务可能要求令牌：页面不能给请求加头，所以把自己地址里的 `token` 带进它构造的每个 URL；没有令牌则不变。 */
+  var cylToken = new URLSearchParams(location.search).get('token')
+  function withToken(u) { return cylToken ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(cylToken) : u }
+  /* cyl-token:end */
+  var q = new URLSearchParams(location.search)
+  function hookState() {
+    if (!window.CYLJSBridge) return 'nobridge'
+    return window.CYLJSBridgeConfig && window.CYLJSBridgeConfig.ajaxHook ? 'on' : 'off'
+  }
+  function showState() {
+    var s = hookState(), el = document.getElementById('state')
+    el.innerHTML = s === 'on' ? '<span class="ok">Ajax hook ON / 已开启</span><br><span class="dim">fetch and XHR are sent by the app. / fetch 与 XHR 由 App 发送。</span>'
+      : s === 'off' ? '<span class="warn">Ajax hook OFF / 已关闭</span><br><span class="dim">The web view sends the requests itself. / 由 WebView 自己发送请求。</span>'
+      : '<span class="bad">No bridge here / 没有桥</span>'
+  }
+  function xhr(url, type, body) {
+    return new Promise(function (res, rej) {
+      var x = new XMLHttpRequest(); x.open('POST', url); x.setRequestHeader('Content-Type', type)
+      x.onload = function () { try { res(JSON.parse(x.responseText)) } catch (e) { rej(e) } }; x.onerror = function () { rej(new Error('network error')) }; x.send(body)
+    })
+  }
+  function viaFetch(url, type, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': type }, body: body }).then(function (r) { return r.json() })
+  }
+  function viaForm() {
+    return new Promise(function (res, rej) {
+      var frame = document.createElement('iframe'), form = document.createElement('form'); frame.name = 'f' + Date.now(); frame.style.display = 'none'
+      form.method = 'post'; form.action = withToken('/echo'); form.target = frame.name; form.style.display = 'none'
+      ;[['name', 'cyl'], ['text', 'a b&c']].forEach(function (p) { var i = document.createElement('input'); i.name = p[0]; i.value = p[1]; form.appendChild(i) })
+      document.body.appendChild(frame); document.body.appendChild(form)
+      frame.onload = function () { try { res(JSON.parse(frame.contentDocument.body.innerText)) } catch (e) { rej(e) } finally { frame.remove(); form.remove() } }
+      form.submit()
+    })
+  }
+  var tests = [
+    { label: 'fetch POST, JSON', type: 'application/json', body: JSON.stringify({ a: 1, b: '\u4e2d', c: [1, 2] }), run: function (t) { return viaFetch(withToken('/echo'), t.type, t.body) } },
+    { label: 'fetch POST, text with a new line', type: 'text/plain', body: 'line 1\nline 2 \u2713', run: function (t) { return viaFetch(withToken('/echo'), t.type, t.body) } },
+    { label: 'XHR POST, form fields', type: 'application/x-www-form-urlencoded', body: 'name=cyl&text=a+b%26c', run: function (t) { return xhr(withToken('/echo'), t.type, t.body) } },
+    { label: 'XHR POST, Chinese text', type: 'text/plain', body: 'hello \u4f60\u597d', run: function (t) { return xhr(withToken('/echo'), t.type, t.body) } },
+    { label: 'HTML form POST', type: 'application/x-www-form-urlencoded', body: 'name=cyl&text=a+b%26c', run: viaForm }
+  ]
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;') }
+  function run() {
+    var out = document.getElementById('out'); out.innerHTML = ''; window.cylShowcase = { done: false, ok: 0, total: tests.length }
+    var left = tests.length
+    tests.forEach(function (t, i) {
+      var div = document.createElement('div'); div.className = 'req'; div.innerHTML = '<b>' + (i + 1) + '. ' + esc(t.label) + '</b> <span class="dim">...</span>'; out.appendChild(div)
+      t.run(t).then(function (got) {
+        var ok = got.method === 'POST' && got.body === t.body && String(got.contentType || '').toLowerCase().indexOf(t.type) === 0
+        if (ok) window.cylShowcase.ok++
+        div.innerHTML = '<b>' + (i + 1) + '. ' + esc(t.label) + '</b> ' + (ok ? '<span class="ok">\u2713 same / 一致</span>' : '<span class="bad">\u2717 different / 不同</span>') +
+          '<span class="mono dim">sent: ' + esc(t.type) + ' | ' + esc(t.body) + '</span><span class="mono">got: ' + esc(got.method + ' ' + got.contentType + ' | ' + got.body) + '</span>' +
+          (got.sentBy ? '<span class="mono dim">sent by / 发送者: ' + (got.sentBy === 'app' ? 'the app / App' : 'the web view / WebView') + '</span>' : '')
+      }, function (e) { div.innerHTML = '<b>' + (i + 1) + '. ' + esc(t.label) + '</b> <span class="bad">\u2717 ' + esc(e) + '</span>' })
+        .then(function () { if (--left === 0) window.cylShowcase.done = true })
+    })
+  }
+  if (q.has('compact')) document.body.classList.add('compact')
+  showState()
+  document.addEventListener('CYLJSBridgeReady', showState)
+  window.addEventListener('load', function () { showState(); if (q.has('auto')) run() })
+</script>
+</body>
+</html>

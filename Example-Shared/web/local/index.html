@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- [EN] The address carries the token in its query: send no Referer to other sites. [CN] 地址的查询参数带着令牌：不向其他站点发送 Referer。 -->
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local server / 本地服务</title>
+<style>
+  body { font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 16px; color: #222; }
+  code { background: #f4f4f4; padding: 1px 4px; border-radius: 4px; }
+  li { margin: 8px 0; }
+</style>
+</head>
+<body>
+<!-- [EN] This page is served by CYLLocalServer (the small web server inside the app, docs/Local-Server.md), from Example-Shared/web/local.
+          Every link below is another page or endpoint of the same server. Each is also a scenario of the Test panel ("Local server").
+     [CN] 本页由 CYLLocalServer（App 内的小型 Web 服务，docs/Local-Server.md）提供，文件位于 Example-Shared/web/local。
+          下面每个链接都是同一服务的页面或接口，也都是测试面板“Local server”中的场景。 -->
+<h3 id="heading">Local server scenarios / 本地服务场景</h3>
+<p>[EN] This page came from a web server running inside this app, on <code id="origin"></code>. No internet is needed.</p>
+<p>[CN] 本页来自运行在本应用内的 Web 服务，地址 <code id="origin2"></code>。不需要联网。</p>
+<ul id="list">
+  <li><a href="echo.html">echo.html</a><br>[EN] Send a body by form, fetch and XHR; the server shows what it received. Checks that request bodies arrive intact.<br>[CN] 用表单、fetch、XHR 发送请求体，服务端显示收到的内容。检查请求体是否完整到达。</li>
+  <li><a href="/sso/start">/sso/start</a><br>[EN] Single sign-on style redirect chain over two origins (127.0.0.1, localhost, back); shows which cookies each hop received.<br>[CN] 跨两个来源（127.0.0.1、localhost、再回来）的单点登录式重定向链，显示每一跳收到的 Cookie。</li>
+  <li><a href="/status/503">/status/503</a><br>[EN] An HTTP error status on demand (any number after /status/).<br>[CN] 按需返回 HTTP 错误状态码（/status/ 后面可写任意数字）。</li>
+  <li><a href="/slow?ms=1500">/slow?ms=1500</a><br>[EN] A response that arrives after a delay: tests the loading state.<br>[CN] 延迟返回的响应：用于测试加载状态。</li>
+  <li><a href="/cookie">/cookie</a><br>[EN] Sets a cookie and shows the Cookie header it got back.<br>[CN] 设置一个 Cookie，并显示服务端收到的 Cookie 头。</li>
+  <li><span id="dns"></span><br>[EN] A host name no DNS knows (api.cyl.test). It opens only when the host mapping api.cyl.test=127.0.0.1 is on: an offline HTTPDNS test.<br>[CN] 任何 DNS 都不认识的域名（api.cyl.test）。只有开启主机映射 api.cyl.test=127.0.0.1 才能打开：离线的 HTTPDNS 测试。</li>
+</ul>
+<script>
+  /* cyl-token:begin [EN] The server may want a token (docs/Local-Server.md): a page cannot add headers to its requests, so it carries the `token` of its own address into every URL it builds; no token, no change. [CN] 服务可能要求令牌：页面不能给请求加头，所以把自己地址里的 `token` 带进它构造的每个 URL；没有令牌则不变。 */
+  var cylToken = new URLSearchParams(location.search).get('token')
+  function withToken(u) { return cylToken ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(cylToken) : u }
+  /* cyl-token:end */
+  document.getElementById('origin').textContent = location.origin
+  document.getElementById('origin2').textContent = location.origin
+  var dns = 'http://api.cyl.test:' + location.port + '/dns'
+  document.getElementById('dns').innerHTML = '<a href="' + dns + '">' + dns + '</a>'
+  Array.prototype.forEach.call(document.querySelectorAll('#list a'), function (a) { a.setAttribute('href', withToken(a.getAttribute('href'))) })
+</script>
+</body>
+</html>

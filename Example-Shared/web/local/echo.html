@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- [EN] The address carries the token in its query: send no Referer to other sites. [CN] 地址的查询参数带着令牌：不向其他站点发送 Referer。 -->
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echo</title>
+<style>
+  body { font: 15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; margin: 16px; color: #222; }
+  button { font: inherit; padding: 8px 12px; margin: 4px 4px 4px 0; }
+  pre { white-space: pre-wrap; background: #f4f4f4; padding: 8px; border-radius: 6px; min-height: 1.5em; }
+</style>
+</head>
+<body>
+<!-- [EN] Sends a request body three ways to /echo of CYLLocalServer; the server answers with the method, content type and body it received
+          (JSON), shown in the boxes. Body hooks (the Ajax hook) must not lose or change the body. Opened with ?auto=1 it presses the three
+          buttons itself (the Test panel does that). The form posts into a hidden frame so this page stays.
+     [CN] 以三种方式向 CYLLocalServer 的 /echo 发送请求体；服务端以 JSON 返回收到的方法、Content-Type 与请求体，显示在下面的框中。
+          请求体钩子（Ajax 钩子）不得丢失或改变请求体。带 ?auto=1 打开时自动点击三个按钮（测试面板这样用）。表单提交到隐藏的框架，页面保持不变。 -->
+<h3>Echo / 回显</h3>
+<p>[EN] Press a button: the request goes to this app's own server and comes back.</p>
+<p>[CN] 点击按钮：请求发往本应用自己的服务，再原样返回。</p>
+<form id="form" method="post" action="/echo" target="formFrame" style="display:none">
+  <input name="name" value="cyl"><input name="text" value="a b&amp;c">
+</form>
+<iframe name="formFrame" id="formFrame" style="display:none"></iframe>
+<button id="btnForm" onclick="sendForm()">POST form / 表单</button>
+<button id="btnFetch" onclick="sendFetch()">fetch POST / fetch</button>
+<button id="btnXhr" onclick="sendXhr()">XHR POST / XHR</button>
+<h4>form</h4><pre id="result-form"></pre>
+<h4>fetch</h4><pre id="result-fetch"></pre>
+<h4>XHR</h4><pre id="result-xhr"></pre>
+<script>
+  /* cyl-token:begin [EN] The server may want a token (docs/Local-Server.md): a page cannot add headers to its requests, so it carries the `token` of its own address into every URL it builds; no token, no change. [CN] 服务可能要求令牌：页面不能给请求加头，所以把自己地址里的 `token` 带进它构造的每个 URL；没有令牌则不变。 */
+  var cylToken = new URLSearchParams(location.search).get('token')
+  function withToken(u) { return cylToken ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(cylToken) : u }
+  /* cyl-token:end */
+  document.getElementById('form').action = withToken('/echo')
+  function show(id, text) { document.getElementById('result-' + id).textContent = text }
+  function sendForm() {
+    var frame = document.getElementById('formFrame')
+    frame.onload = function () { try { show('form', frame.contentDocument.body.innerText) } catch (e) { show('form', 'error: ' + e) } }
+    document.getElementById('form').submit()
+  }
+  function sendFetch() {
+    fetch(withToken('/echo'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: 1, b: '\u4e2d' }) })
+      .then(function (r) { return r.text() }).then(function (t) { show('fetch', t) }, function (e) { show('fetch', 'error: ' + e) })
+  }
+  function sendXhr() {
+    var x = new XMLHttpRequest()
+    x.open('POST', withToken('/echo'))
+    x.setRequestHeader('Content-Type', 'text/plain')
+    x.onload = function () { show('xhr', x.responseText) }
+    x.onerror = function () { show('xhr', 'error') }
+    x.send('hello xhr')
+  }
+  if (location.search.indexOf('auto=1') >= 0) window.addEventListener('load', function () { sendFetch(); sendXhr(); sendForm() })
+</script>
+</body>
+</html>

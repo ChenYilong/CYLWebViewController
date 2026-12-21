@@ -452,20 +452,22 @@
       "switches": {
         "hostMapping": true
       },
+      "expectLoadFail": true,
+      "fallbackToSystemDns": false,
       "mapping": {
         "github.com": "127.0.0.1"
       },
       "situation": {
-        "en": "Real reports: some ISP resolvers answer github.com with 127.0.0.1 or ::1 (nslookup shows it; ssh -v connects to ::1). The mapping reproduces that on any network.",
-        "cn": "真实案例：部分运营商 DNS 把 github.com 解析成 127.0.0.1 或 ::1（nslookup 可见，ssh -v 连到 ::1）。该映射在任何网络上复现这一现象。"
+        "en": "Real reports: some ISP resolvers answer github.com with 127.0.0.1 or ::1 (nslookup shows it; ssh -v connects to ::1). The mapping reproduces that on any network. For this case the system-DNS fallback is switched off (fallbackToSystemDns = false), so the pollution stays visible instead of being hidden by the fallback.",
+        "cn": "真实案例：部分运营商 DNS 把 github.com 解析成 127.0.0.1 或 ::1（nslookup 可见，ssh -v 连到 ::1）。该映射在任何网络上复现这一现象。本用例关闭了“回退到系统 DNS”（fallbackToSystemDns = false），因此污染会被看见，而不会被回退掩盖。"
       },
       "expect": {
-        "en": "The page does NOT open (connection refused or an error page). If it opens, the mapping is not used.",
-        "cn": "页面打不开（连接被拒绝或错误页）。如果能打开，说明映射没有生效。"
+        "en": "The page does NOT open (connection refused or an error page); the panel shows Passed, \"Page did not load: expected\". With the system-DNS fallback switched on, the proxy would give up on 127.0.0.1 and look github.com up with the system DNS, so the page would open: that is case D's job, not a failure of this case.",
+        "cn": "页面打不开（连接被拒绝或出现错误页）；面板显示通过：“Page did not load: expected”。如果打开“回退到系统 DNS”，代理会放弃 127.0.0.1 并用系统 DNS 解析 github.com，页面就会打开：那是用例 D 要验证的行为，不是本用例的失败。"
       },
       "proves": {
-        "en": "The proxy really takes the address from the mapping, so case C is not a coincidence.",
-        "cn": "代理确实使用映射中的地址，因此 C 的成功不是巧合。"
+        "en": "The proxy really takes the address from the mapping, and with the fallback off a polluted answer fails the way it does on a polluted network, so case C's success is no coincidence.",
+        "cn": "代理确实使用映射中的地址；关闭回退后，被污染的答案会像在被污染的网络上一样失败，所以用例 C 的成功不是巧合。"
       },
       "sources": [
         "https://v2ex.com/t/855574",
@@ -520,12 +522,12 @@
         "github.com": "203.0.113.10"
       },
       "situation": {
-        "en": "203.0.113.0/24 is the documentation range (TEST-NET-3): nothing answers there, like a stale HTTPDNS answer.",
-        "cn": "203.0.113.0/24 是文档保留网段（TEST-NET-3），没有任何服务应答，相当于过期的 HTTPDNS 答案。"
+        "en": "203.0.113.0/24 is the documentation range (TEST-NET-3): nothing answers there, like a stale HTTPDNS answer. Here the system-DNS fallback is ON by design (the default, fallbackToSystemDns = true): that is the behaviour under test.",
+        "cn": "203.0.113.0/24 是文档保留网段（TEST-NET-3），没有任何服务应答，相当于过期的 HTTPDNS 答案。这里“回退到系统 DNS”是有意开启的（默认值，fallbackToSystemDns = true）：它正是被验证的行为。"
       },
       "expect": {
-        "en": "After a connect timeout the page opens through the system DNS (CYLLocalProxy falls back to it when every mapped IP fails). On a polluted network it fails instead.",
-        "cn": "连接超时后经系统 DNS 打开页面（映射的 IP 全部失败时 CYLLocalProxy 回退到系统 DNS）。在被污染的网络上则会失败。"
+        "en": "After a connect timeout the page opens through the system DNS (CYLLocalProxy falls back to it when every mapped IP fails). On a polluted network it fails instead. With the fallback off, as in case B, it would fail instead.",
+        "cn": "连接超时后经系统 DNS 打开页面（映射的 IP 全部失败时 CYLLocalProxy 回退到系统 DNS）。在被污染的网络上则会失败。关闭回退（如用例 B）时，它会失败。"
       },
       "proves": {
         "en": "One bad HTTPDNS answer does not take the page down on a clean network.",
@@ -543,6 +545,7 @@
       "switches": {
         "hostMapping": false
       },
+      "expectLoadFail": true,
       "situation": {
         "en": "The old way of IP direct connection: replace the host with the IP.",
         "cn": "IP 直连的老办法：把域名换成 IP。"
@@ -569,6 +572,7 @@
       "switches": {
         "hostMapping": false
       },
+      "expectLoadFail": true,
       "situation": {
         "en": "`.invalid` is reserved and can never exist. Some ISPs answer such names with an advertising page; Chrome tests its DNS with random names for the same reason.",
         "cn": "`.invalid` 是保留后缀，永远不存在。部分运营商会把这类域名解析到广告页；Chrome 也用随机域名做同样的检测。"
@@ -621,7 +625,7 @@
         "en": "H. Several A records: the first is dead, the next one serves",
         "cn": "H. 多条 A 记录：第一条失效，下一条提供服务"
       },
-      "url": "http://api.cyl.test:{port}/",
+      "url": "http://api.cyl.test:{port}/?token={token}",
       "switches": {
         "hostMapping": true
       },
@@ -760,21 +764,21 @@
         "en": "M. Burst: 50 requests, 3 at a time, mapping on and off",
         "cn": "M. 并发：50 个请求，每次并发 3 个，映射开与关"
       },
-      "url": "http://api.cyl.test:{port}/web/dns/burst.html?n=50&c=3&path=/status/200",
+      "url": "http://api.cyl.test:{port}/web/dns/burst.html?n=50&c=3&path=/status/200&token={token}",
       "switches": {
         "hostMapping": true
       },
       "mapping": {
         "api.cyl.test": "127.0.0.1"
       },
-      "needs": "the Android local server (route /web/ to Example-Shared/web and the endpoint `/status/<n>`, used as /status/200), see docs/Local-Server.md when that PR is merged",
+      "needs": "a local server with the route /web/ (files of Example-Shared/web) and the endpoint `/status/<n>`, used as /status/200: the Android one (PR 51), the iOS one (PR 57, not compiled) and the HarmonyOS one (PR 62) all have both; see docs/Local-Server.md",
       "situation": {
         "en": "The HttpDNS sample app's \"simulation task\": a URL list, a thread pool (default 3 concurrent, 50 requests) and graphs of success and time. A page runs the same burst against the local server.",
         "cn": "HttpDNS 示例应用的“模拟任务”：URL 列表、线程池（默认并发 3、共 50 个请求）以及成功率与耗时图表。页面对本地服务运行同样的并发请求。"
       },
       "expect": {
-        "en": "Mapping on: the page shows OK 50, Failed 0 and the times. Mapping off: OK 0, Failed 50 (the name does not exist anywhere else).",
-        "cn": "映射开启：页面显示成功 50、失败 0 以及耗时。映射关闭：成功 0、失败 50（该域名在别处不存在）。"
+        "en": "Mapping on: the page shows OK 50, Failed 0 and the times. Mapping off: the page itself does not load (the name api.cyl.test exists nowhere else), so there is no count to read.",
+        "cn": "映射开启：页面显示成功 50、失败 0 以及耗时。映射关闭：页面本身无法加载（api.cyl.test 在别处不存在），因此没有计数可读。"
       },
       "proves": {
         "en": "The proxy holds under concurrent connections, and the count on the page (`window.cylBurstResult`) is something a probe can read.",
@@ -813,5 +817,596 @@
         "https://github.com/CNSRE/HTTPDNSLib"
       ]
     }
-  ]
+  ],
+  "localServerScenarios": [
+    {
+      "id": "localIndex",
+      "title": {
+        "en": "A. The server's own page list",
+        "cn": "A. 服务自己的页面列表"
+      },
+      "path": "/web/local/index.html",
+      "switches": {},
+      "situation": {
+        "en": "The app starts its own web server on 127.0.0.1 (port chosen by the system) and loads a page from it. No internet.",
+        "cn": "App 在 127.0.0.1 上启动自己的 Web 服务（端口由系统分配）并加载其中的页面。不需要联网。"
+      },
+      "expect": {
+        "en": "The page lists the scenarios and shows its own origin http://127.0.0.1:<port>.",
+        "cn": "页面列出各个场景，并显示自己的来源 http://127.0.0.1:<port>。"
+      },
+      "proves": {
+        "en": "The server runs inside the app, serves the shared example pages from assets, and cleartext to 127.0.0.1 is allowed.",
+        "cn": "服务运行在 App 内，从 assets 提供共用的示例页面，且允许对 127.0.0.1 的明文访问。"
+      },
+      "probes": [
+        {
+          "id": "title",
+          "where": "page",
+          "js": "document.title",
+          "expect": {
+            "op": "contains",
+            "value": "Local server"
+          }
+        },
+        {
+          "id": "origin",
+          "where": "page",
+          "js": "document.getElementById('origin').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "http://127.0.0.1:"
+          }
+        },
+        {
+          "id": "links",
+          "where": "page",
+          "js": "document.querySelectorAll('#list a').length",
+          "expect": {
+            "op": "greaterThan",
+            "value": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "localEcho",
+      "title": {
+        "en": "B. Echo: form, fetch and XHR bodies",
+        "cn": "B. 回显：表单、fetch、XHR 请求体"
+      },
+      "path": "/web/local/echo.html?auto=1",
+      "switches": {
+        "ajaxHook": true
+      },
+      "situation": {
+        "en": "The page sends a body three ways to /echo of the local server; the server answers with what it received. The Ajax hook is on.",
+        "cn": "页面以三种方式向本地服务的 /echo 发送请求体，服务返回收到的内容。Ajax 钩子已开启。"
+      },
+      "expect": {
+        "en": "Each box shows method POST, the right content type and the exact body.",
+        "cn": "每个框显示 POST 方法、正确的 Content-Type 和完整的请求体。"
+      },
+      "proves": {
+        "en": "A hook that rewrites requests keeps the body of form, fetch and XHR requests. Turn the Ajax hook off and run again to compare.",
+        "cn": "改写请求的钩子不会丢失表单、fetch、XHR 的请求体。关闭 Ajax 钩子再运行一次即可对比。"
+      },
+      "probes": [
+        {
+          "id": "form",
+          "where": "page",
+          "js": "document.getElementById('result-form').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "name=cyl&text=a+b%26c"
+          }
+        },
+        {
+          "id": "formType",
+          "where": "page",
+          "js": "document.getElementById('result-form').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "application/x-www-form-urlencoded"
+          }
+        },
+        {
+          "id": "fetchBody",
+          "where": "page",
+          "js": "document.getElementById('result-fetch').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "\\\"a\\\":1"
+          }
+        },
+        {
+          "id": "fetchType",
+          "where": "page",
+          "js": "document.getElementById('result-fetch').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "application/json"
+          }
+        },
+        {
+          "id": "xhrBody",
+          "where": "page",
+          "js": "document.getElementById('result-xhr').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "hello xhr"
+          }
+        },
+        {
+          "id": "xhrType",
+          "where": "page",
+          "js": "document.getElementById('result-xhr').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "text/plain"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localSsoChain",
+      "title": {
+        "en": "C. Single sign-on chain over two origins",
+        "cn": "C. 跨两个来源的单点登录重定向链"
+      },
+      "path": "/sso/start",
+      "switches": {
+        "ajaxHook": true
+      },
+      "situation": {
+        "en": "127.0.0.1 sets a cookie and redirects to localhost, which sets another and redirects back to 127.0.0.1. The same server, two origins; no external login system.",
+        "cn": "127.0.0.1 设置 Cookie 并重定向到 localhost，localhost 再设置一个并重定向回 127.0.0.1。同一个服务、两个来源，不需要外部登录系统。"
+      },
+      "expect": {
+        "en": "The last page shows the Cookie header of each hop: localhost saw no sid, the final hop saw sid and not hop.",
+        "cn": "最后一页显示每一跳收到的 Cookie 头：localhost 看不到 sid，最后一跳看到 sid 而看不到 hop。"
+      },
+      "proves": {
+        "en": "Cookies stay per origin over a redirect chain, the failing scenario of the single sign-on notes, reproduced offline.",
+        "cn": "Cookie 在重定向链中按来源隔离，即单点登录笔记中的失败场景，离线复现。"
+      },
+      "probes": [
+        {
+          "id": "arrived",
+          "where": "page",
+          "js": "location.pathname",
+          "expect": {
+            "op": "equals",
+            "value": "/web/local/sso.html"
+          }
+        },
+        {
+          "id": "hostBack",
+          "where": "page",
+          "js": "location.hostname",
+          "expect": {
+            "op": "equals",
+            "value": "127.0.0.1"
+          }
+        },
+        {
+          "id": "allChecks",
+          "where": "page",
+          "js": "window.cylSsoOk",
+          "expect": {
+            "op": "equals",
+            "value": true
+          },
+          "why": "the page's own three checks: hop saw no sid, final saw sid, final saw no hop"
+        },
+        {
+          "id": "finalSawSid",
+          "where": "page",
+          "js": "document.getElementById('final').textContent",
+          "expect": {
+            "op": "contains",
+            "value": "sid="
+          }
+        }
+      ]
+    },
+    {
+      "id": "localStatus",
+      "title": {
+        "en": "D. HTTP error status (503)",
+        "cn": "D. HTTP 错误状态码（503）"
+      },
+      "path": "/status/503",
+      "switches": {},
+      "situation": {
+        "en": "The page /status/<n> answers with the status you ask for (here 503).",
+        "cn": "/status/<n> 页面返回你指定的状态码（这里是 503）。"
+      },
+      "expect": {
+        "en": "The library reports the 503 as a failed load (its error page); a failed load counts as a pass here.",
+        "cn": "库把 503 报告为加载失败（显示其错误页）；这里加载失败即为通过。"
+      },
+      "proves": {
+        "en": "The error handling of the container can be tested without a broken real server; try /status/<n> with other numbers in the address field.",
+        "cn": "不需要真的坏掉的服务器，就能测试容器的错误处理；可在地址栏试其他数字。"
+      },
+      "probes": [],
+      "expectLoadFail": true
+    },
+    {
+      "id": "localSlow",
+      "title": {
+        "en": "E. Slow response (1.5 s)",
+        "cn": "E. 慢响应（1.5 秒）"
+      },
+      "path": "/slow?ms=1500",
+      "switches": {},
+      "situation": {
+        "en": "The server holds the answer for 1.5 s: the loading state shows for that long.",
+        "cn": "服务把响应延迟 1.5 秒：加载状态会持续这么久。"
+      },
+      "expect": {
+        "en": "After the delay the page says slow done.",
+        "cn": "延迟之后页面显示 slow done。"
+      },
+      "proves": {
+        "en": "Loading indicators and timeouts can be tested on demand.",
+        "cn": "可以按需测试加载指示和超时。"
+      },
+      "probes": [
+        {
+          "id": "body",
+          "where": "page",
+          "js": "document.body.innerText",
+          "expect": {
+            "op": "contains",
+            "value": "slow done after 1500 ms"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localCookie",
+      "title": {
+        "en": "F. Cookie set by the server",
+        "cn": "F. 服务端设置 Cookie"
+      },
+      "path": "/cookie",
+      "switches": {},
+      "situation": {
+        "en": "The server sets cookie cylLocal and echoes the Cookie header it received.",
+        "cn": "服务端设置 cylLocal 并回显收到的 Cookie 头。"
+      },
+      "expect": {
+        "en": "document.cookie contains cylLocal=1.",
+        "cn": "document.cookie 包含 cylLocal=1。"
+      },
+      "proves": {
+        "en": "The WebView accepts a cookie of a local origin.",
+        "cn": "WebView 接受本地来源的 Cookie。"
+      },
+      "probes": [
+        {
+          "id": "cookie",
+          "where": "page",
+          "js": "document.cookie",
+          "expect": {
+            "op": "contains",
+            "value": "cylLocal=1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localDnsMapped",
+      "title": {
+        "en": "G. Offline HTTPDNS: api.cyl.test maps to 127.0.0.1",
+        "cn": "G. 离线 HTTPDNS：api.cyl.test 映射到 127.0.0.1"
+      },
+      "url": "http://api.cyl.test:{port}/dns?token={token}",
+      "switches": {
+        "hostMapping": true
+      },
+      "mapping": {
+        "api.cyl.test": "127.0.0.1"
+      },
+      "situation": {
+        "en": "No DNS knows api.cyl.test. The host mapping sends it to 127.0.0.1, where the local server answers.",
+        "cn": "任何 DNS 都不认识 api.cyl.test。主机映射把它指向 127.0.0.1，由本地服务应答。"
+      },
+      "expect": {
+        "en": "The page opens and says host api.cyl.test:<port>: the URL kept its host name.",
+        "cn": "页面打开并显示 host api.cyl.test:<port>：URL 保持了域名。"
+      },
+      "proves": {
+        "en": "The proxy uses the mapping and the page still sees the host name, offline.",
+        "cn": "代理使用了映射，页面仍看到域名，且无需联网。"
+      },
+      "probes": [
+        {
+          "id": "host",
+          "where": "page",
+          "js": "document.body.innerText",
+          "expect": {
+            "op": "contains",
+            "value": "host api.cyl.test:"
+          }
+        }
+      ]
+    },
+    {
+      "id": "localDnsUnmapped",
+      "title": {
+        "en": "H. Same URL without the mapping fails",
+        "cn": "H. 同一 URL 不开映射则失败"
+      },
+      "url": "http://api.cyl.test:{port}/dns?token={token}",
+      "switches": {
+        "hostMapping": false
+      },
+      "expectLoadFail": true,
+      "situation": {
+        "en": "The same address with the host mapping off.",
+        "cn": "同一地址，关闭主机映射。"
+      },
+      "expect": {
+        "en": "The page does NOT open (name not resolved). A failed load counts as a pass here.",
+        "cn": "页面打不开（域名无法解析）。这里加载失败即为通过。"
+      },
+      "proves": {
+        "en": "Case G works because of the mapping, not by chance.",
+        "cn": "G 成功是因为映射，而不是巧合。"
+      },
+      "probes": []
+    }
+  ],
+  "showcase": {
+    "title": {
+      "en": "Showcase: see what the component does",
+      "cn": "展示：看看组件做了什么"
+    },
+    "notes": "Demo sites for the Showcase group of the Test panel (docs/Example-Showcase.md). `site: local` pages are in Example-Shared/web/showcase and run on the app's own server (only the routes /web/, /echo, /sso/*, /status/<n>, /slow, /cookie, /dns); `site: real` are third party https pages (a plain http one carries `cleartext: true`). `switches`: the switches the demo turns on (true) or off (false) when it opens, ids of `toggles`. `compare`: sideBySide = two web views at once (the switch is per web view), sequential = one after the other with a button (the switch is process wide), none = nothing to compare on this platform. `platforms`: where the demo makes sense, not where its UI exists yet.",
+    "demos": [
+      {
+        "id": "dns",
+        "site": "local",
+        "title": {
+          "en": "Where did my request go?",
+          "cn": "请求去了哪里？"
+        },
+        "promise": {
+          "en": "See why a made-up host name opens without any DNS record.",
+          "cn": "看看为什么一个编造的域名没有任何 DNS 记录也能打开。"
+        },
+        "url": "http://127.0.0.1:{port}/web/showcase/dns.html?token={token}",
+        "switches": {
+          "hostMapping": true
+        },
+        "mapping": {
+          "api.cyl.test": "127.0.0.1"
+        },
+        "caption": {
+          "en": "Three names, one phone. With the mapping ON, api.cyl.test shows 'reached' and the server saw that name. Tap the button below to turn the mapping OFF and reload: now it has no address.",
+          "cn": "三个名字，同一台手机。映射开启时 api.cyl.test 显示“到达”，服务端看到的就是这个名字。点下面的按钮关闭映射并刷新：它就没有地址了。"
+        },
+        "compare": "sequential",
+        "compareSwitch": "hostMapping",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative"
+        ]
+      },
+      {
+        "id": "ajax",
+        "site": "local",
+        "title": {
+          "en": "Ajax inspector",
+          "cn": "Ajax 检查器"
+        },
+        "promise": {
+          "en": "Send five request bodies and compare what was sent with what arrived, hook ON next to hook OFF.",
+          "cn": "发送五种请求体，对比发出与收到的内容，钩子开启与关闭并排。"
+        },
+        "url": "http://127.0.0.1:{port}/web/showcase/ajax.html?token={token}",
+        "switches": {
+          "ajaxHook": true
+        },
+        "caption": {
+          "en": "The top half has the Ajax hook ON, the bottom half OFF. Each sends five requests by itself: a row shows what was sent and what the server got, and the rows should agree in both halves. The bodies agree in both halves (on iOS the hook is what keeps them), but the last line of each row says who sent the request: the app with the hook ON, the web view with it OFF.",
+          "cn": "上半屏 Ajax 钩子开启，下半屏关闭。两半各自发送五个请求：每行显示发出的内容和服务端收到的内容，两半的各行应当一致。两半的请求体一致（在 iOS 上钩子的作用是保住请求体），但每行最后一行写明发送者：开启钩子时是 App，关闭时是 WebView。"
+        },
+        "compare": "sideBySide",
+        "compareSwitch": "ajaxHook",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative"
+        ]
+      },
+      {
+        "id": "bridge",
+        "site": "local",
+        "title": {
+          "en": "JSBridge playground",
+          "cn": "JSBridge 试验场"
+        },
+        "promise": {
+          "en": "Press four buttons and watch a web page talk to the app: call, sync call, event, error.",
+          "cn": "按四个按钮，看网页如何与 App 对话：调用、同步调用、事件、错误。"
+        },
+        "url": "http://127.0.0.1:{port}/web/showcase/bridge.html?token={token}",
+        "switches": {},
+        "caption": {
+          "en": "Press the four buttons from the top. Each shows the code it runs and the answer from the app. The bar must say 'Bridge found'.",
+          "cn": "从上往下按四个按钮。每个都显示它执行的代码和 App 的回答。状态条应显示“桥已连接”。"
+        },
+        "compare": "none",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative",
+          "harmonyOS"
+        ]
+      },
+      {
+        "id": "cookies",
+        "site": "local",
+        "title": {
+          "en": "Cookie jar",
+          "cn": "Cookie 罐"
+        },
+        "promise": {
+          "en": "See which cookies the page and the server each see, and why another host has an empty jar.",
+          "cn": "看看页面和服务端各自看到哪些 Cookie，以及为什么另一个主机的罐是空的。"
+        },
+        "url": "http://127.0.0.1:{port}/web/showcase/cookies.html?token={token}",
+        "switches": {},
+        "caption": {
+          "en": "Press 1, then 2, then 1 again: the server's cylLocal cookie appears in the page's list. Then open the page on the other host: its jar is empty.",
+          "cn": "按 1、2，再按 1：服务端的 cylLocal Cookie 出现在页面列表里。然后在另一个主机上打开本页：那里的罐是空的。"
+        },
+        "compare": "none",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative",
+          "harmonyOS"
+        ]
+      },
+      {
+        "id": "sso",
+        "site": "local",
+        "title": {
+          "en": "Single sign-on chain",
+          "cn": "单点登录链"
+        },
+        "promise": {
+          "en": "Follow a login that hops between two hosts and see which cookie each hop carries.",
+          "cn": "跟随一次在两个主机间跳转的登录，看每一跳带着哪个 Cookie。"
+        },
+        "url": "http://127.0.0.1:{port}/web/showcase/sso.html?token={token}",
+        "switches": {},
+        "caption": {
+          "en": "Tap 'Play the route', then 'Run it for real'. The last page lists the Cookie header of every hop: hop 2 must not see sid.",
+          "cn": "点“演示路线”，再点“真实运行”。最后一页列出每一跳的 Cookie 头：第 2 跳不应看到 sid。"
+        },
+        "compare": "none",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative",
+          "harmonyOS"
+        ]
+      },
+      {
+        "id": "network",
+        "site": "local",
+        "title": {
+          "en": "Slow network and errors",
+          "cn": "慢网络与错误"
+        },
+        "promise": {
+          "en": "Watch a slow response fill a bar, open an error status, and see a page that works without internet.",
+          "cn": "看慢响应填满进度条、打开错误状态码，以及一个没有外网也能用的页面。"
+        },
+        "url": "http://127.0.0.1:{port}/web/showcase/network.html?token={token}",
+        "switches": {},
+        "caption": {
+          "en": "Tap 4 s and watch the bar. Then open /slow as a page (loading bar and stop button in the address bar) and /status/503 as a page (the component's error page).",
+          "cn": "点 4 s 看进度条。再把 /slow 作为页面打开（地址栏的加载条与停止按钮），并把 /status/503 作为页面打开（组件自带的错误页）。"
+        },
+        "compare": "none",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative",
+          "harmonyOS"
+        ]
+      },
+      {
+        "id": "githubLogin",
+        "site": "real",
+        "title": {
+          "en": "Real login page, hook ON then OFF",
+          "cn": "真实登录页，钩子开启再关闭"
+        },
+        "promise": {
+          "en": "Open a real HTTPS login page with the Ajax hook on, then off, and see it stay the same.",
+          "cn": "在 Ajax 钩子开启与关闭两种状态下打开真实的 HTTPS 登录页，看它保持不变。"
+        },
+        "url": "https://github.com/login",
+        "switches": {
+          "ajaxHook": true
+        },
+        "caption": {
+          "en": "The GitHub sign-in form (user, password, button) should show. Tap 'Turn Ajax hook OFF' and reload: the same page. Nothing is typed or sent.",
+          "cn": "应显示 GitHub 登录表单（用户名、密码、按钮）。点“关闭 Ajax 钩子”再刷新：页面相同。不会输入或发送任何内容。"
+        },
+        "compare": "sequential",
+        "compareSwitch": "ajaxHook",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative"
+        ]
+      },
+      {
+        "id": "redirectCookie",
+        "site": "real",
+        "title": {
+          "en": "Real redirect with a cookie",
+          "cn": "带 Cookie 的真实重定向"
+        },
+        "promise": {
+          "en": "A real server sets a cookie on a redirect and the next hop gets it back.",
+          "cn": "真实服务器在重定向时设置 Cookie，下一跳把它带回来。"
+        },
+        "url": "https://httpbin.org/cookies/set?showcase=1",
+        "switches": {},
+        "caption": {
+          "en": "The address bar ends on httpbin.org/cookies and the JSON lists showcase = 1: the cookie set on the redirect was kept for the next request. (httpbin.org is a third party service and can be slow or down.)",
+          "cn": "地址栏最终停在 httpbin.org/cookies，JSON 中有 showcase = 1：重定向时设置的 Cookie 被保留并用于下一个请求。（httpbin.org 是第三方服务，可能很慢或不可用。）"
+        },
+        "compare": "none",
+        "platforms": [
+          "ios",
+          "android",
+          "flutter",
+          "reactNative",
+          "harmonyOS"
+        ]
+      },
+      {
+        "id": "cleartext",
+        "site": "real",
+        "cleartext": true,
+        "title": {
+          "en": "A page that cannot load",
+          "cn": "无法加载的页面"
+        },
+        "promise": {
+          "en": "See the component's own error page: the reason, the address and a Retry button.",
+          "cn": "看看组件自带的错误页：原因、地址和“重试”按钮。"
+        },
+        "url": "http://neverssl.com/",
+        "switches": {},
+        "caption": {
+          "en": "A plain http page is blocked here (the example's network security config allows http only for its own local server), so the component shows its 'This page couldn't be loaded' page with the reason and Retry. That policy is the app's choice, the error page is the component's.",
+          "cn": "这里明文 http 页面被阻止（示例的网络安全配置只对自己的本地服务放行 http），所以组件显示“页面无法加载”页，带原因与“重试”。该策略是 App 的选择，错误页是组件的。"
+        },
+        "compare": "none",
+        "platforms": [
+          "android"
+        ]
+      }
+    ]
+  }
 }
