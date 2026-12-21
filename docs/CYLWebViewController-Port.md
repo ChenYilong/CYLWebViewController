@@ -735,6 +735,39 @@ TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session)
 
 TODO (`DONE` only at 100): spike (c) and H3 (host mapping makes card G and Compare for DNS cases live); a real phone; move `CYLLocalServer` into the `cylwebview` module if rule 6 of `docs/instructions/examples.md` is read to require it; the PR's self-review comment holds the rubric score of this PR.
 
+## Task 34: iOS local server (2026-12-18) / 任务 34：iOS 本地服务
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** Android: complete code plus tests (another session). iOS: write the code statically; the owner compiles and tests everything in one batch on a Mac. 安卓：完整代码加测试（另一会话）。iOS：静态编写代码，由负责人在 Mac 上一次性编译并测试。
+
+Design and recipe: [Local-Server.md](Local-Server.md) (iOS implementation). Honest score re-done 2026-12-19 after the CI run (compiled, 13 tests passed on a simulator): the first score of 47 was for code that had never been compiled.
+
+| Part | Points | Result |
+|:---|---:|:---|
+| `CYLLocalServer` on `NWListener` (loopback, token, routes, assets, restart) | 25 | 23: compiled by CI, behaviour covered by the tests; the restart after the background is not run |
+| Demo routes identical to Android, two home rows, ATS key, project edit | 15 | 11: the demo target compiles on CI (hand-edited pbxproj included); the routes were never run; the Test panel group is not possible on this base |
+| XCTest file on the real server (13 cases) | 25 | 24: 13 tests, 0 failures on an iOS simulator in CI (run 50181726793) |
+| Docs, changelog, owner's test recipe, bilingual | 15 | 14: the recipe still lists the demo steps A-H for the Mac |
+| Run on a Mac (tests, demo, scenarios A-H) | 20 | 6: the tests ran on a CI macOS runner; demo, scenarios A-H and a device did not (14 points, need the owner's Mac or a simulator session) |
+| **Total** | 100 | **78** (was 47 when nothing had been compiled; the missing points are the demo run A-H and the device) |
+
+TODO (`DONE` only at 100): compile and run the 13 tests; run the demo scenarios A-H; add the "Local server" group to the iOS Test panel when the Mac-side panel exists; whether `requiredLocalEndpoint` binds on a real device; whether the listener survives backgrounding; whether `localhost` (IPv6 first) connects without delay.
+
+## Task 35: Android local server on Ktor (2026-12-18) / 任务 35：Android 本地服务改用 Ktor
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** "iOS uses Network.framework NWListener; Android uses a Ktor server integrated into the core as a dependency; finish making iOS and Android act as web servers." 这 reverses the earlier "write our own" recommendation of [Local-Server.md](Local-Server.md) for Android. The Android part is this task; the iOS part is a Mac-session job. 负责人决定：iOS 用 `NWListener`，Android 用作为依赖集成进核心的 Ktor server；这推翻了此前 Android“自己写”的建议。本任务做 Android，iOS 由 Mac 会话完成。
+
+| Part | Points | Result |
+|:---|---:|:---|
+| `CYLLocalServer` on Ktor CIO, public API kept, no Ktor type exposed, versions pinned (3.3.5: newest built with Kotlin 2.2, project Kotlin not bumped) | 25 | 25: 8 old tests unchanged + 8 new (16), 0 failures |
+| Costs measured and recorded honestly (size, methods, R8 rule, slf4j, start time) | 20 | 18: single runs; start time of the old code never measured; `shrinkResources` crash not investigated |
+| Emulator, scenarios A to H, debug and minified, compared with the old result | 15 | 15: identical |
+| Docs bilingual: Local-Server, README, Examples, CHANGELOG, this entry, iOS hand-off | 15 | 15 |
+| iOS `NWListener` implementation and panel group, Flutter / React Native / HarmonyOS wrappers | 25 | 0 |
+| **Total** | 100 | **73** |
+
+TODO (`DONE` only at 100): iOS `NWListener` server and panel group (Mac session; hand-off paragraph at the end of [Local-Server.md](Local-Server.md)); Dart and JS wrappers over the Android core; HarmonyOS server; `shrinkResources` crash check; the old-code start time for comparison; a real phone; move to Kotlin 2.3 and Ktor 3.6.x when the project does.
+
+
 ## Task 34: Android Test panel v2, an intuitive example UI (2026-12-18) / 任务 34：Android 测试面板 v2（更直观的示例界面）
 
 **Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** keep designing and implementing a more intuitive example-level demo UI; integrators must understand the examples at a glance; every switch between solutions is a visible button; test cases are intuitive, not a wall of text. 继续设计并实现更直观的示例级演示界面：使用者一眼看懂；方案之间的切换都是可见按钮；测试用例直观，不是大段文字。
@@ -748,7 +781,7 @@ Design, why, evidence: [Example-Test-Panel.md](Example-Test-Panel.md), section P
 | Compare ON vs OFF: two columns, tick / cross, one-line verdict, expect-load-fail wording | 20 | 20: run on local DNS G, echo, GitHub login |
 | Manual checklist with I saw it / I did not; not ported cards | 10 | 8: I did not and the not ported detail were not pressed or looked at |
 | Summary strip and Run all automated, 30 s per scenario | 10 | 10: 16 scenarios in 32 s |
-| Pure logic with JVM tests, JSON validation in CI | 10 | 10: 7 + 4 tests, node 11 of 11 |
+| Pure logic with JVM tests, JSON validation in CI | 10 | 10: 8 + 4 tests, node 11 of 11 |
 | Docs and changelog, bilingual | 10 | 10 |
 | Other platforms (iOS, Flutter, React Native, HarmonyOS, Mini Program) | 10 | 0 |
 | **Total** | 100 | **88** |
@@ -773,6 +806,40 @@ Decision: B runs with the fallback off, D keeps it on and says so. Design and wo
 
 TODO (`DONE` only at 100): case D itself fails with `ERR_TIMED_OUT` on the emulator before and after (open item); Flutter, React Native (next branches), HarmonyOS (no host mapping, text only).
 
+
+## Task 35: Android example server with a token (2026-12-18) / 任务 35：Android 示例服务使用令牌
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** make the example-server token change a separate PR (review of PR #60 lost a point because the example server ran without a token while loopback ports are reachable by any app). 把示例服务使用令牌的修改单独做成一个 PR（PR #60 的评审因示例服务没有令牌而扣分，而回环端口任何 App 都能访问）。
+
+Design: [Local-Server.md](Local-Server.md) ("The example runs with a token"), [Example-Test-Panel.md](Example-Test-Panel.md) (`{token}`). Branch `feat/android-example-token` (PR into `feat/android-panel-v2`); no core change, it works with the pre-Ktor and the Ktor core (same token rule).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Example server uses `randomToken()`; panel resolves `{token}`; pages and `/sso/*` redirects carry it; no core change | 30 | 30 |
+| Scenarios A to H and case M still pass on the emulator; 403 without the token seen | 25 | 23: A and H counts not read, the 403 was read with curl, not in a browser page |
+| JVM tests (placeholder, redirect copy, 403) and node validator (`{token}`, identical snippet) | 25 | 25: 5 new JVM tests, node 12 of 12 |
+| Docs and changelog, bilingual, open risks named | 20 | 20 |
+| **Total** | 100 | **98** |
+
+TODO: the token is in the WebView address; a hostile app that can read it or sniff loopback is not stopped (written in Local-Server.md); iOS and HarmonyOS servers still run without a token. 待办：令牌在 WebView 地址里；能读取地址或嗅探回环的恶意 App 挡不住（已写入 Local-Server.md）；iOS 与鸿蒙的服务仍不带令牌运行。
+
+## Task 38: Example Showcase, demo sites that make each feature visible (2026-12-18) / 任务 38：示例展示（让功能看得见的演示网站）
+
+**Prompt (summary of the owner's Chinese request) / 提示（负责人中文请求摘要）：** keep designing the example UI so it is more intuitive; pick suitable websites, write our own HTML sites where there are none, and use the on-device web server to show how the component works. 继续设计示例界面使其更直观；挑选合适的网站，没有就自己写 HTML 网站，并用手机端 Web 服务来展示组件如何工作。
+
+Design, research, evidence: [Example-Showcase.md](Example-Showcase.md). Branch `feat/example-showcase` (PR into `feat/android-example-token`).
+
+| Part | Points | Result |
+|:---|---:|:---|
+| Research table and site choice, each site verified | 15 | 15 |
+| Demo pages: our own, bilingual, dark, one token snippet, shared routes only | 20 | 20: all six local pages looked at in light and dark mode (2026-12-19) |
+| UI: first group of the panel, card, banner, ON / OFF mode said honestly | 20 | 19: side by side for one demo, landscape not run |
+| Tests and validation (JVM, node) | 15 | 15: 7 + 16 |
+| Run on the emulator, every demo looked at | 20 | 19: certificate error and Ajax sender fixed and run (2026-12-19), Chinese language and landscape not run |
+| Docs and per-platform table | 10 | 10 |
+| **Total** | 100 | **97** |
+
+TODO (`DONE` only at 100): `sentBy` in the iOS and HarmonyOS servers; the Showcase on iOS, Flutter, React Native, HarmonyOS; a Chinese device language and landscape run; a certificate demo with a bad certificate every tester can reach.
 ## Task 32: HarmonyOS parity, Ajax hook (2026-12-18)
 
 [HarmonyOS-Parity.md](HarmonyOS-Parity.md). [EN] Compiled (`hvigorw assembleHap`, 4 errors fixed) and run on the emulator, hook ON and OFF: 18 of 20 Ajax checks, `githubLogin` 8 of 8; 67 node tests; 7 bugs fixed; limits: `PATCH`, POST after 302 (`net.http`). Own estimate 88/100 (no physical device). [CN] 已编译（修复 4 个错误）并在模拟器上运行，hook 开/关：Ajax 检查 18/20，`githubLogin` 8/8；67 个 node 测试；修复 7 个缺陷；限制：`PATCH`、POST 遇 302（`net.http`）。自评 88/100（无真机）。

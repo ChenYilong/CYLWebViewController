@@ -98,9 +98,11 @@ class CYLWebViewHttpDnsTest {
 /**
  * [EN] The failover of an HTTPDNS answer with several A records, through the real proxy on loopback and a real server (case H of
  *      docs/Example-DNS-Pollution.md, from the HTTPDNSLib idea "the answer has several A records, use the next one when the first fails").
- *      `127.0.0.2` has no listener, so a connection to it is refused at once.
+ *      `127.0.0.2` has no listener: on Linux and Windows the connection is refused at once; on macOS (127.0.0.2 is not on lo0 by default) it waits
+ *      for the connect timeout, still inside the 20 s read timeout of [get].
  * [CN] 有多条 A 记录的 HTTPDNS 答案的失败切换，经真实的回环代理与真实服务（docs/Example-DNS-Pollution.md 的用例 H，来自 HTTPDNSLib 的思路
- *      “答案有多条 A 记录，第一条失败就用下一条”）。`127.0.0.2` 上没有监听，连接会立即被拒绝。
+ *      “答案有多条 A 记录，第一条失败就用下一条”）。`127.0.0.2` 上没有监听：Linux 与 Windows 上连接立即被拒绝；macOS 默认 lo0 上没有
+ *      127.0.0.2，会等到连接超时，仍在 [get] 的 20 秒读取超时之内。
  */
 class CYLWebViewHttpDnsFailoverTest {
     private val server = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
@@ -144,12 +146,28 @@ class CYLWebViewHttpDnsFailoverTest {
         assertTrue(response, response.startsWith("HTTP/1.1 200") && response.endsWith("hello"))
     }
 
+    /**
+     * [EN] Every mapped address is dead. The proxy then tries the system DNS (`fallbackToSystemDns` is true by default), which has no answer for
+     *      `api.cyl.test`, so the proxy answers 502. For a real host the system DNS would be tried and could serve the page.
+     * [CN] 所有映射地址都失效。代理随后尝试系统 DNS（`fallbackToSystemDns` 默认为 true），系统 DNS 对 `api.cyl.test` 没有答案，所以代理返回 502。
+     *      真实域名则会走系统 DNS，页面可能照常打开。
+     */
     @Test
     fun aDeadOnlyAnswerDoesNotServeThePage() {
         CYLWebViewHttpDns.enable()
         CYLWebViewHttpDns.setHostAddresses(mapOf("api.cyl.test" to listOf("127.0.0.2")))
         val response = get()
-        assertFalse(response, response.endsWith("hello"))
+        assertTrue(response, response.startsWith("HTTP/1.1 502"))
+    }
+
+    /** [EN] Before `enable` the call does nothing and is not remembered. [CN] `enable` 之前调用不做任何事，也不会被记住。 */
+    @Test
+    fun setHostAddressesBeforeEnableIsANoOp() {
+        CYLWebViewHttpDns.setHostAddresses(mapOf("api.cyl.test" to listOf("127.0.0.1")))
+        assertFalse(CYLWebViewHttpDns.isEnabled)
+        CYLWebViewHttpDns.enable()
+        val response = get()
+        assertTrue(response, response.startsWith("HTTP/1.1 502"))
     }
 
     /**

@@ -22,7 +22,7 @@ class CYLExampleScenario(
     val mapping: Map<String, String> = emptyMap(), val expectLoadFail: Boolean = false, val notes: String = "",
     // [EN] The switch the panel's Compare button turns off (`compareSwitch` of the file); null: the panel picks one. [CN] 面板“对比”按钮关闭的开关（文件的 `compareSwitch`）；null 表示由面板选择。
     val compareSwitch: String? = null,
-    // [EN] The `fallbackToSystemDns` of a DNS case: set before the run, the default (true) is restored after; null: leave the default. [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置，运行后恢复默认值（true）；null 表示保持默认。
+    // [EN] The `fallbackToSystemDns` of a DNS case: set before the run, the value from before the run is restored after; null: leave it as it is. [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置，运行后恢复运行前的值；null 表示保持不变。
     val fallbackToSystemDns: Boolean? = null,
 ) {
     val isLocal: Boolean get() = "{port}" in url
@@ -57,6 +57,9 @@ object CYLExampleScenarios {
             compareSwitch = scenario.optString("compareSwitch").takeIf { it.isNotEmpty() })
     }
 
+    /** [EN] The URL of a `path` scenario: the path on the local server, with the token (`{token}`). [CN] `path` 场景的 URL：本地服务上的路径，并带令牌（`{token}`）。 */
+    fun pathUrl(path: String) = "http://127.0.0.1:{port}" + path + (if ('?' in path) "&" else "?") + "token={token}"
+
     /**
      * [EN] `localServerScenarios`: `path` is read against `http://127.0.0.1:{port}`; `switches` is a map, the `true` ones are `runWith`.
      * [CN] `localServerScenarios`：`path` 相对 `http://127.0.0.1:{port}`；`switches` 是映射，值为 `true` 的是 `runWith`。
@@ -70,7 +73,7 @@ object CYLExampleScenarios {
         val mapping = scenario.optJSONObject("mapping")?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }.orEmpty()
         fun text(key: String) = scenario.getJSONObject(key).let { it.getString("en") + "\n" + it.getString("cn") }
         CYLExampleScenario(scenario.getString("id"), scenario.getJSONObject("title").getString("en"),
-            scenario.optString("url").ifEmpty { "http://127.0.0.1:{port}" + scenario.getString("path") },
+            scenario.optString("url").ifEmpty { pathUrl(scenario.getString("path")) },
             switches.keys().asSequence().filter { switches.getBoolean(it) }.toList(), probes, null, mapping, scenario.optBoolean("expectLoadFail"),
             "Situation: ${text("situation")}\nExpect: ${text("expect")}\nProves: ${text("proves")}", scenario.optString("compareSwitch").takeIf { it.isNotEmpty() })
     }

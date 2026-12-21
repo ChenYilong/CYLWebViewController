@@ -45,7 +45,7 @@ a name no DNS knows, through the mapping to 127.0.0.1 (case B and C in miniature
 **[EN]** Case B and the system-DNS fallback. `CYLLocalProxy` falls back to the system DNS when every mapped IP fails, so on a clean network a polluted
 mapping to `127.0.0.1` would still open the page and B would differ from what a polluted network shows (Android showed Failed, the first Flutter and React Native ports copied it).
 B is made deterministic without relying on the fallback: its entry in the shared file has `"fallbackToSystemDns": false`, the panel sets
-`CYLWebViewHttpDns.fallbackToSystemDns = false` before the run and puts the default (true) back after it. Case D keeps the fallback on and says so: it is the
+`CYLWebViewHttpDns.fallbackToSystemDns = false` before the run and puts back the value from before the run after it (the default true unless the app changed it). Case D keeps the fallback on and says so: it is the
 case that tests the fallback. Compare ON vs OFF for B: ON (mapping on, fallback off) must not load, OFF (mapping off) loads, so the verdict is "the switch matters".
 **[CN]** 用例 B 与“回退到系统 DNS”。映射的 IP 全部失败时 `CYLLocalProxy` 会回退到系统 DNS，所以在干净网络上，指向 `127.0.0.1` 的污染映射仍会打开页面，
 B 就与被污染网络上的表现不同（Android 显示 Failed，最初的 Flutter 与 React Native 移植照抄了它）。B 不再依赖回退：共用文件中它的条目带
@@ -61,9 +61,9 @@ this emulator, the same on the build before this change (`feat/android-panel-v2`
 B 的对比 `ON 1/1, OFF 0/1: the switch matters`；A（基线）Passed。用例 D：对比 `ON 0/1, OFF 1/1: the switch matters`，但 D 单独运行在本模拟器上是 **Failed**（`net::ERR_TIMED_OUT`），
 本次改动之前的构建（`feat/android-panel-v2`）结果相同，所以 D 没有变化：页面没有在 Chromium 自己的隧道超时内经回退打开。这是用例 D 已知的未解决事项，与 B 无关。
 
-Not run: cases A to G on the real site, on any platform. They are data and text; the panels (PRs for Android, Flutter, React Native, HarmonyOS,
-Mini Program) do not read `dnsPollutionCases` yet. Mini Program: none of them can run, IP direct connection is impossible there.
-未运行：A 到 G 在真实站点上的运行；各平台面板尚未读取 `dnsPollutionCases`；小程序无法运行任何一条（无法 IP 直连）。
+Not run: cases A to G on the real site, on any platform. The Android panel (Panel v2, PR 61) reads `dnsPollutionCases` and runs them on the emulator
+(see docs/Example-Test-Panel.md); the Flutter, React Native and HarmonyOS panels (PRs 64 to 66) follow. Mini Program: none of them can run, IP direct connection is impossible there.
+未运行：A 到 G 在真实站点上的运行。Android 面板（Panel v2，PR 61）读取 `dnsPollutionCases` 并在模拟器上运行（见 docs/Example-Test-Panel.md）；Flutter、React Native、HarmonyOS 的面板（PR 64 至 66）随后跟进；小程序无法运行任何一条（无法 IP 直连）。
 
 ## Cases taken from HTTPDNSLib / 取自 HTTPDNSLib 的用例
 
@@ -77,12 +77,12 @@ of our stack (HTTPDNS answer, then CYLLocalProxy). Problems it names: local DNS 
 
 | # | Case / 用例 | What the old library did / 旧库的做法 | Test here / 这里的测试 | State / 状态 |
 |:---|:---|:---|:---|:---|
-| H | Several A records, first dead / 多条 A 记录，首条失效 | returns several, sorted, use the first | `CYLWebViewHttpDnsFailoverTest`: `setHostAddresses(api.cyl.test -> [127.0.0.2, 127.0.0.1])` loads from the second; only `127.0.0.2` does not load | automated (JVM, loopback) |
+| H | Several A records, first dead / 多条 A 记录，首条失效 | returns several, sorted, use the first | `CYLWebViewHttpDnsFailoverTest`: `setHostAddresses(api.cyl.test -> [127.0.0.2, 127.0.0.1])` loads from the second; only `127.0.0.2`: 502, because the system-DNS fallback (`fallbackToSystemDns`, on by default) has no answer for the test name (a real host would open through it) / 仅 `127.0.0.2`：502，因为系统 DNS 回退（默认开启）对测试域名没有答案（真实域名会经它打开） | automated (JVM, loopback); no panel runs it (one IP per host in the shared file) |
 | I | HTTPDNS server down / HTTPDNS 服务故障 | result null, request with the host name | resolver returns null, no mapping: opens through the system DNS | manual |
-| J | Answer expires (TTL) / 答案过期 | `ttl` 60 s in the sample, library refreshes | the app calls `setHostMappings` again; the next connection uses it | manual |
+| J | Answer expires (TTL) / 答案过期 | `ttl` 60 s in the sample, library refreshes | the app calls `setHostMappings` again; the next connection uses it. On a clean network a dead mapping shows only as a connect-timeout delay (the system-DNS fallback opens the page) / App 再次调用 `setHostMappings`，下一次连接即使用；干净网络上失效映射只表现为连接超时的延迟（系统 DNS 回退会打开页面） | manual (app code; no panel runs it) |
 | K | Network switch / 网络切换 | answers cached per carrier or Wi-Fi name | switch Wi-Fi to cellular, reload, the app asks again | manual |
 | L | Ranking, carrier answers / 排序与运营商答案 | speed, success and error counts, `device_sp`, `priority` | **not ported**: ranking belongs to the app's HTTPDNS SDK; we take an ordered list | stated, nothing to run |
-| M | Burst of requests / 并发请求 | (lizhangqu/HttpDNS) simulation task: 50 requests, 3 at a time | `burst.html?path=/status/200` against the local server of PR 51, mapping on: OK 50; off: OK 0 | page and Node run only; the phone run needs the local server PR |
+| M | Burst of requests / 并发请求 | (lizhangqu/HttpDNS) simulation task: 50 requests, 3 at a time | `burst.html?path=/status/200` against the local server of PR 51, mapping on: OK 50; off: the page itself does not load (no count) | the page script is tested in `scripts/shared-scenarios.test.js` (stub page, Node server, run in CI); no browser, no phone run: that needs a local server with `/web/` and `/status/<n>` (PR 51 Android, PR 57 iOS, PR 62 HarmonyOS). Input is bounded (`n` at most 500, `c` at most 16, `path` must start with a single `/`, default `/status/200`), tested in the same file. The page sends no `token`: with the token server of PR 68 the same page carries it (PR 68 changes `burst.html`; merge this PR first, the two edits do not overlap). [CN] 输入有上限（`n` ≤ 500、`c` ≤ 16、`path` 必须以单个 `/` 开头，默认 `/status/200`），测试在同一文件中；本页不带 `token`，PR 68 的令牌服务会让同一页面带上它（先合并本 PR，两处修改不重叠）。 |
 | N | Speed test ranking / 测速排序 | (lizhangqu/HttpDNS) ping and port-80 plug-ins | **not ported** | stated |
 
 **[EN]** New API for H: `CYLWebViewHttpDns.setHostAddresses(map of host to ordered IP list)`; it wraps `CYLLocalProxy.setHostAddresses`. **[CN]** 用例 H 新增接口：
@@ -135,3 +135,13 @@ These are forum posts, blogs and vendor documents, 2015 to 2024; addresses and o
 - [APNIC Labs: Chrome probes the resolver with random names to detect NXDOMAIN substitution](https://labs.apnic.net/?p=1761) (case F)
 - [Ubuntu: basic DNSSEC troubleshooting (`+cd`, validating or not)](https://ubuntu.com/server/docs/how-to/networking/dnssec-troubleshooting) (background; DNSSEC is not tested here)
 - [badssl.com: `wrong.host`, `expired`, `self-signed` certificate pages](https://github.com/lgarron/badssl.com) (case E)
+
+## Platform matrix of the system-DNS flag / 系统 DNS 开关的平台矩阵
+
+| Platform / 平台 | Flag / 开关 | Status / 状态 |
+|:---|:---|:---|
+| Android | `CYLWebViewHttpDns.fallbackToSystemDns` | implemented, unit-tested / 已实现并有单元测试 |
+| React Native (Android) | `setFallbackToSystemDns`, `enable(map, { fallbackToSystemDns })` | implemented; optional on older native modules; restored when `enable` fails; node-tested, no device run / 已实现；旧原生模块可缺；`enable` 失败时恢复；有 node 测试，未在设备上运行 |
+| React Native (iOS), other platforms / 其他平台 | no native side / 无原生侧 | no-op, `enable` gives false / 不做任何事，`enable` 返回 false |
+| Flutter | see PR 64 / 见 PR 64 | separate PR / 单独 PR |
+| HarmonyOS | see PR 66 / 见 PR 66 | separate PR / 单独 PR |

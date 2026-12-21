@@ -14,6 +14,7 @@ test('calls reach the native side with the mappings', async () => {
     setHostMappings: async (m) => void calls.push(['setHostMappings', m]),
     disable: async () => void calls.push(['disable']),
     isEnabled: async () => true,
+    setFallbackToSystemDns: async (v) => void calls.push(['setFallbackToSystemDns', v]),
   });
   assert.strictEqual(await dns.enable({ 'example.com': '1.2.3.4' }), true);
   await dns.setHostMappings({ 'example.com': '5.6.7.8' });
@@ -26,10 +27,66 @@ test('calls reach the native side with the mappings', async () => {
   ]);
 });
 
+// [EN] The system-DNS fallback is optional: `enable` without options does not touch it, with options it is set first; its own call otherwise.
+// [CN] 系统 DNS 回退是可选的：`enable` 不带选项时不触碰它，带选项时先设置；也可单独调用。
+test('fallbackToSystemDns is set only when given, before enable', async () => {
+  const calls = [];
+  const dns = createCYLWebViewHttpDns({
+    enable: async () => (calls.push(['enable']), true),
+    setHostMappings: async () => {},
+    disable: async () => {},
+    isEnabled: async () => true,
+    setFallbackToSystemDns: async (v) => void calls.push(['setFallbackToSystemDns', v]),
+  });
+  await dns.enable({});
+  assert.deepStrictEqual(calls.splice(0), [['enable']]);
+  await dns.enable({}, { fallbackToSystemDns: false });
+  assert.deepStrictEqual(calls.splice(0), [['setFallbackToSystemDns', false], ['enable']]);
+  await dns.setFallbackToSystemDns(true);
+  assert.deepStrictEqual(calls, [['setFallbackToSystemDns', true]]);
+});
+
 test('without a native side everything is a no-op that reports false', async () => {
   const dns = createCYLWebViewHttpDns(undefined);
   assert.strictEqual(await dns.enable({ 'example.com': '1.2.3.4' }), false);
   assert.strictEqual(await dns.isEnabled(), false);
   await dns.setHostMappings({});
   await dns.disable();
+  await dns.setFallbackToSystemDns(false);
+  assert.strictEqual(await dns.enable({}, { fallbackToSystemDns: false }), false);
+});
+
+// [EN] Review of #65: an older native module without the flag still enables; a failed `enable` puts the flag back.
+// [CN] #65 评审：没有该开关的旧原生模块仍可启用；`enable` 失败时把开关恢复。
+test('an older native module without setFallbackToSystemDns still enables', async () => {
+  const dns = createCYLWebViewHttpDns({
+    enable: async () => true,
+    setHostMappings: async () => {},
+    disable: async () => {},
+    isEnabled: async () => true,
+  });
+  assert.strictEqual(await dns.enable({}, { fallbackToSystemDns: false }), true);
+  await dns.setFallbackToSystemDns(false);
+});
+
+test('a failed enable restores the previous flag, false result and thrown error alike', async () => {
+  const calls = [];
+  let result = false;
+  const dns = createCYLWebViewHttpDns({
+    enable: async () => {
+      if (result === 'throw') throw new Error('boom');
+      return result;
+    },
+    setHostMappings: async () => {},
+    disable: async () => {},
+    isEnabled: async () => false,
+    setFallbackToSystemDns: async (v) => void calls.push(v),
+  });
+  assert.strictEqual(await dns.enable({}, { fallbackToSystemDns: false }), false);
+  assert.deepStrictEqual(calls.splice(0), [false, true], 'back to the default true');
+  await dns.setFallbackToSystemDns(false);
+  calls.length = 0;
+  result = 'throw';
+  await assert.rejects(dns.enable({}, { fallbackToSystemDns: true }), /boom/);
+  assert.deepStrictEqual(calls, [true, false], 'back to the value set before');
 });

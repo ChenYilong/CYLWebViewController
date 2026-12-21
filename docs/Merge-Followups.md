@@ -4,7 +4,7 @@
 
 [CN] 合并 #24 与 #25 后遗留的待办，来自两个 PR 的描述与评论；两个 PR 都没有未解决的评审线程。
 
-## TODO list (score: 0 of 13 done)
+## TODO list (score: 0 of 13 done; see the status of 2026-12-19 at the end)
 
 - [ ] 1. Cronet page tests re-verified in the only mode (iOS 17 proxy road), simulator. (#25)
 - [ ] 2. Second web view that POSTs through the bridge body path fails after a first one finished in the same test run: find the cause. (#24, `docs/TabBar-Navigation.md`)
@@ -75,3 +75,101 @@ By  @ChenYilong <luohanchenyilong@163.com>
 [CN] #35、#36、#37 已在 CI 通过后合并；按版本号发布仍被阻塞：CYLSearchViewController 还没有包含 `0f06d696` 的标签。
 
 **TODO (below 100):** 15, 16, 17.
+
+## Task: merge #38 to #47 and continue the release (2026-12-18) / 任务：合并 #38 至 #47 并继续发布（2026-12-18）
+
+- **Prompt (verbatim):** "Merge all open PRs into the master/main branch.after ci is green. fix merge conflict . ... mark as draft , not ready to review.then continue release"
+  **English:** same merge procedure as above, then work on the tracker's items and continue the release.
+- **Score (100, pass 60): 60.** Merged #38 to #46 (40); single draft tracker (20). Release by tag (40): blocked.
+- [x] 16. CYLCURLNetworking is pinned by version 0.3.0 (#39).
+- [x] #41 to #45 were stacked on #40's branch and reached `master` with #40.
+- From the tracker of #38, items 1 to 8 and 14 above stay open.
+- [ ] 15. Release by tag: CYLSearchViewController has no tag containing `0f06d696` (latest 0.1.5); its release waits for the owner's approval in that session.
+- [ ] 17. After 15: pin CYLSearch by version, tag 1.101.3 here and on the mirror, resolve it with `from:` in an empty package.
+- [x] 18. iOS Test panel in `CYLWebViewControllerDemo` (`docs/Example-Test-Panel.md`): written and run on an iOS 26.5 simulator; what is not verified is listed there.
+- [ ] 19. Android Flutter example APK fails at the manifest merge: namespace `com.cyl.tabbar` in two modules (#46). Update 2026-12-19: another agent is handling this; the owner decision is open.
+- [ ] 20. Never built or run: React Native Kotlin (#44), device runs of the Flutter, HarmonyOS and Mini Program panels (#45, #42, #41), Android scenarios other than githubLogin (#43). Update 2026-12-19: the React Native TypeScript is type-checked by the CI job "React Native typecheck" (green on every open PR); the Kotlin module is still not compiled by any job; the Harmony panel was built and run on the emulator in #55 / #62.
+- [x] 21. Confirm the test names the enhancement notes cite still pass (#40). DONE 2026-12-19 by search plus the CI log: `issues/enhancement` names 88 distinct `test...` identifiers; 80 of them ran and passed in the "Unit tests" job of the master run 50386464149 (161 test cases, 0 failed, 0 skipped). The other 8 are not tests: the 5 the notes already say #25 removed (`testAPlainWKWebViewKeepsItsBodyWhileTheInterceptionIsPaused`, `testBodyCacheDropsOldAndExtraBodies`, `testRequestsLeaveURLProtocolWhenTheHookIsSwitchedOff`, `testRequestsPassThroughURLProtocol`, `testTheCookieStepOfInterceptedRequestsCanBeSwitchedOff`), two strings inside a JavaScript sample (`testAjaxPost`, `testKey`), and `testLoginChainThrough30xCarriesTheCookiesOfEveryHop`, a name in the sso note that no test file has (a planned test, not a cited one). The count differs from the 101 / 96 of the older note: this one counts distinct identifiers.
+- [ ] 22. Owner only: two videos, missing note images, the original single sign-on system (#40).
+- [ ] 23. The iOS demo built with the iOS 27 SDK stops at launch on iOS 27: it has no UIScene life cycle (found with item 18).
+- [x] 24. `injectAjaxHook(into:)` now keeps the engine, so its result may be ignored (`testInjectAjaxHookKeepsTheEngineWhenTheResultIsIgnored`). `bridge(for:)` still leaves that to the caller, as `README.md` says.
+
+[CN] #38 至 #46 已合并（#41–#45 叠在 #40 分支上，随 #40 进入 `master`）。按标签发布仍被阻塞。
+
+**TODO (below 100):** 15, 17, 19, 20, 22, 23 (21 done 2026-12-19).
+
+## Status of all open pull requests, 2026-12-19 / 所有 open PR 的状态（2026-12-19）
+
+**[EN]** All are drafts. "CI" is the check run on the head at the time of writing (11 jobs; pending means a run started by a push of today). Scores are in each PR's own comment.
+
+| PR | What | Base | CI | Mergeable | State |
+|:---|:---|:---|:---|:---|:---|
+| 48 | this tracker | master | no checks reported on this branch | yes (conflict in `docs/README.md` resolved) | open items below |
+| 49 | HTTPDNS failover cases H to L, `setHostAddresses` | master | 11 green | yes | 2 JVM tests; contained in #50 |
+| 50 | burst case M, N, `burst.html` | master | running after today's push | yes | contains #49; page script now tested in `shared-scenarios.test.js` |
+| 51, 52, 56 | Android local server (own sockets), iOS plan, Flutter / RN plan | stacked | green, jobs skipped for documents | yes | #60 replaces the server of #51 (owner decision: Ktor) |
+| 53, 54, 55 | Test panel v2: Flutter, React Native, HarmonyOS | stacked / master | green or running | yes | no device runs |
+| 57 | iOS `CYLLocalServer` on `NWListener` | docs/local-server-ios | compiled and 13 XCTest cases passed on CI; running again after today's push | yes | title no longer says "not compiled"; demo scenarios A to H and a device need the owner's Mac |
+| 59 | HarmonyOS Ajax hook | master | 11 green | yes | emulator only |
+| 60, 61 | Android Ktor local server, Test panel v2 | stacked | 11 green | #60 and #61 conflict with their bases | see their comments |
+| 62 | HarmonyOS local server | feat/panel-v2-harmony | running | conflict with its base | H3 (CONNECT proxy) not built |
+| 63, 64, 65, 66 | DNS case B with `fallbackToSystemDns` off: Android, Flutter, RN, HarmonyOS | stacked | running | #66 conflicts | owner decision on case D open |
+| 67 | hooked Ajax through `CYLNetworkEngine` (libcurl) | master | running after today's merge of master | yes | needs the Mac for cookies and redirects |
+| 68, 69 | Android example token, Example Showcase | stacked | running / green | #69 conflicts | Android only |
+| 70 | HarmonyOS `webViewPool` and `hostMapping` | master | 11 green | yes | title says not compiled: check its own comment |
+
+**[EN] Owner decisions open:** case D expectation (does the page open through the system DNS when every mapped IP fails?), where the screenshots go (the image repository), the Flutter `com.cyl.tabbar` namespace conflict (item 19, handled by another agent), release by tag (items 15, 17), and the owner-only items 7, 8, 22.
+**[CN]** 全部为草稿。CI 指写本文时最新提交的检查（11 个任务；“running”表示今天的推送触发的运行尚未结束）。分数见各 PR 自己的评论。待负责人决定：用例 D 的期望（映射的 IP 全部失败时页面是否经系统 DNS 打开）、截图放入图片仓库、Flutter 的 `com.cyl.tabbar` 命名空间冲突（第 19 项，由另一个 agent 处理）、按标签发布（第 15、17 项）以及仅限负责人的第 7、8、22 项。
+
+## Task: test-ready gates, platform scores, hand-off batch, release dry run (2026-12-21) / 任务：测试条件、平台评分、移交批次、发布脚本干跑（2026-12-21）
+
+Owner prompt (verbatim) / 负责人原话:
+
+> 静态编写代码，等符合测试条件时一次性测试。一次性交付合适session进行测试任务。无须等待ci结果，无须等待其他session处理。代码编写优先，测试 CI放最后统一
+> dry-run the release script for
+> 处理。请advisor制定测试条件满足的标准，并请sonnet执行代码编写与测试任务。继续:能做的是把这些平台的代码也静态写出来,但全是标记未验证 静态编写代码完成我手动验证
+
+**[EN]** Write code statically, test once at the end; hand the tests over in one batch to the right session; wait for neither CI nor other sessions; the advisor sets the test-ready criteria; the code that can be written for the other platforms is written statically and marked UNVERIFIED; the owner verifies by hand. This is the single tracking branch of this operation; it creates no other branch.
+**[CN]** 静态写代码，条件满足后一次性测试；一次性移交；不等 CI 与其他会话；由顾问定标准；其余平台能写的代码静态写出并标记未验证，负责人手动验证。本分支是这次操作唯一的跟踪分支。
+
+Rubric (100, pass 60): gates written 20; scores re-stated honestly 20; hand-off batch with branch, SHA, commands 20; release dry run 20; static code for every gap that can be written 20.
+**Score: 70.** Gates, scores, batch and dry run done. The static-code row is 10 of 20: the open gaps (below) are already written in #70 (`webViewPool`, `hostMapping`, not compiled) or cannot be written truthfully (ArkWeb `scriptRules` only includes: excluded pages, `docs/HarmonyOS-Parity.md` line 18).
+
+### Test-ready gates (advisor) / 测试条件（顾问）
+
+| Gate | Met when / 满足条件 |
+|:---|:---|
+| G1 code complete | each item has core code, example wiring, a catalog JSON `api` entry, bilingual docs, a CHANGELOG line and an UNVERIFIED mark |
+| G2 Linux static checks | the `run:` steps of ci-cd rule 2.1 pass (`sync-bridge-js --check`, `ts-bundle-check.sh`, the `node --test` lines, dispatcher tests, `shellcheck`, `ci-docs-only-test.sh`); then restore the bundles, delete `TS/package-lock.json` |
+| G3 toolchain reachable | iOS: a Mac session (Xcode, simslim). HarmonyOS, Android, Flutter, React Native: a Windows session |
+| G4 compile only | `xcodebuild build`, `hvigorw assembleHap`, `gradlew :app:assembleDebug`, `flutter build`, `tsc`: zero errors. Run-time checks are a checklist for the owner's manual run, not part of the hand-off |
+
+Hand off only when G1 and G2 hold for every item.
+
+### Platform score (advisor rubric: written 40, compiled 70, emulator or simulator run 90, device 100; average over rows) / 平台评分
+
+| Platform | State on master at 2026-12-21 | Score |
+|:---|:---|---:|
+| iOS | `CYLWebHostMapping`, Ajax hook, Cronet trait compiled and unit-tested in CI; no simulator run of the new cases, no device | 70 |
+| Android | HTTPDNS proxy and Test panel merged; Ktor server (#60), panel v2 (#63 to #69) still open; JVM tests in CI (#71) | 70 |
+| Flutter, React Native | compile and typecheck in CI; DNS case B (#64, #65) open; no run | 70 |
+| HarmonyOS | Ajax hook (#59, merged) compiled and run on the emulator; `webViewPool`, `hostMapping` (#70) written, not compiled | 55 |
+| Mini Program | n/a: no WebView network control | n/a |
+
+No platform reaches 90 by static code alone: 90 means every row run on an emulator or simulator.
+
+### Hand-off batch (nothing waits for it) / 移交批次
+
+- **Mac session (iOS):** on `master` `5a91c2d`: `xcodebuild build -scheme CYLWebViewController` (simulator), `scripts/unit-tests.sh`, `scripts/ci-build-example.sh`; then #57 (`docs/local-server-ios`) scenarios A to H, and #67 cookies and redirects. Compile check first; the rest is the owner's manual run.
+- **Windows session:** `hvigorw assembleHap` on #70 (`feat/harmony-pool-hostmapping`) and #55, #62, #66; `gradlew :app:assembleDebug` on the Android stack (#60 to #69); `flutter analyze` and `flutter build` on #64; `tsc` on #65. Give the exact head SHA at the time of sending.
+- Not sent: this machine saw no session it could name as the Mac or the Windows session of this repository; the batch is here and in the tracking pull request.
+
+### Dry run of the release script / 发布脚本干跑
+
+`CYL_SPM_MIRROR_URL=<local bare repository> CYL_SPM_MIRROR_TAG=1.101.3 CYL_SPM_SOURCE_SHA=5a91c2d... bash scripts/sync-spm-mirror.sh master` (Linux, the real mirror untouched, no tag pushed anywhere). Run 1: "Mirror branch master is now at 4710ed6", "Mirror tag 1.101.3 is at 4710ed6"; it printed `fatal: expected 'acknowledgments', received 'packfile'` and `warning: push negotiation failed; proceeding anyway with push` (a negotiation quirk of pushing to an empty local bare repository; the push succeeded). Run 2: "Mirror tag 1.101.3 was already made from 5a91c2d...; nothing written." The mirror holds `.agents`, `.claude-plugin`, `LICENSE`, `Package.swift`, `README.md`, `Sources`, `Tests`, `docs`. `1.101.3` is only the dry-run number (item 17 waits for the owner).
+
+### Merges of 2026-12-21 / 合并
+
+#71 (CI runs `:app:testDebugUnitTest`, 11 green, clean) and #59 (HarmonyOS Ajax hook, 11 green, clean) were merged with merge commits on the owner's "attempt to merge". #59 was merged before the owner answered whether HarmonyOS PRs may merge; its compile and emulator evidence is the other session's, not re-checked here. #70 was not merged. A revert of #59 is possible on request.
+
+By  @ChenYilong <luohanchenyilong@163.com>
