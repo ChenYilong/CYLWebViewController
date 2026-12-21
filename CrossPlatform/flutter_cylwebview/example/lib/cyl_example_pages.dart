@@ -7,6 +7,7 @@ import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
 import 'package:flutter/widgets.dart';
 
 import 'cyl_example_data.dart';
+import 'cyl_example_panel_logic.dart';
 import 'cyl_example_test_panel.dart';
 
 /// [EN] A tag list of the example: CollectionViewClassifyMenu's `CylTagListView` with a configuration made by
@@ -165,7 +166,8 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
   bool _ajaxHook = false;
   bool _webViewPool = true;
   int _generation = 0;
-  Completer<bool>? _loadEnd;
+  Completer<String?>? _loadEnd;
+  String _loadingUrl = '';
   Map<String, Object?>? _testData;
   CYLExampleTestModel? _testModel;
 
@@ -185,8 +187,13 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
       // [EN] A new page: the height of the page before it goes away. [CN] 新页面：上一个页面的高度不再显示。
       if (state.phase == CYLWebViewLoadPhase.started) _setContentHeight(null);
       // [EN] The end of the page the Test panel waits for. [CN] 测试面板等待的页面结束。
-      if (state.phase == CYLWebViewLoadPhase.finished) _loadEnd?.complete(true);
-      if (state.phase == CYLWebViewLoadPhase.failed) _loadEnd?.complete(false);
+      // [EN] Only the end of the page being waited for counts: while `about:blank` is awaited only its end does, and while the target is awaited the
+      //      (late) end of `about:blank` does not (Android: `blankFirst`, `pageFinished`). [CN] 只有正在等待的页面的结束才算：等待 `about:blank` 时只认它自己的结束，等待目标页面时（迟到的）`about:blank` 结束不算（Android：`blankFirst`、`pageFinished`）。
+      final end = _loadEnd;
+      final mine = (state.url == 'about:blank') == (_loadingUrl == 'about:blank');
+      if (end == null || end.isCompleted || !mine) return;
+      if (state.phase == CYLWebViewLoadPhase.finished) end.complete(null);
+      if (state.phase == CYLWebViewLoadPhase.failed) end.complete(state.description ?? 'load failed');
     };
     controller.onAddressBarTap = _openAddressPage;
     return controller;
@@ -214,14 +221,14 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
     if (reload) await _controller.loadUrl(address);
   }
 
-  // [EN] Loads [url] and waits for the end of the load (at most 30 seconds), then lets the page's scripts settle. [CN] 加载 [url] 并等待加载结束（最多 30 秒），再给页面脚本片刻稳定时间。
-  Future<bool> _loadAndWait(String url) async {
-    final end = _loadEnd = Completer<bool>();
+  // [EN] Loads [url] and waits for the end of the load (at most 30 seconds): null is loaded, else why not. The panel adds the wait for the page's scripts. [CN] 加载 [url] 并等待加载结束（最多 30 秒）：null 表示已加载，否则为原因。面板自己再等待页面脚本。
+  Future<String?> _loadAndWait(String url) async {
+    final end = _loadEnd = Completer<String?>();
+    _loadingUrl = url;
     await _controller.loadUrl(url);
-    final finished = await end.future.timeout(const Duration(seconds: 30), onTimeout: () => false);
+    final error = await end.future.timeout(const Duration(seconds: cylLimitSeconds), onTimeout: () => cylTimeoutText);
     _loadEnd = null;
-    if (finished) await Future<void>.delayed(const Duration(milliseconds: 500));
-    return finished;
+    return error;
   }
 
   Future<void> _openTestPanel() async {
@@ -234,6 +241,7 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
       evaluate: (script) async => _controller.evaluateJavascript(script),
       ajaxHook: _ajaxHook,
       webViewPool: _webViewPool,
+      languageCode: WidgetsBinding.instance.platformDispatcher.locale.languageCode,
     );
     if (!mounted) return;
     await Navigator.of(context).push<void>(cylExampleRoute<void>((routeContext) =>
