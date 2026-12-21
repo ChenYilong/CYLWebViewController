@@ -2,6 +2,8 @@
 <html>
 <head>
 <meta charset="utf-8">
+<!-- [EN] The address carries the token in its query: send no Referer to other sites. [CN] 地址的查询参数带着令牌：不向其他站点发送 Referer。 -->
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Echo</title>
 <style>
@@ -30,6 +32,11 @@
 <h4>fetch</h4><pre id="result-fetch"></pre>
 <h4>XHR</h4><pre id="result-xhr"></pre>
 <script>
+  /* cyl-token:begin [EN] The server may want a token (docs/Local-Server.md): a page cannot add headers to its requests, so it carries the `token` of its own address into every URL it builds; no token, no change. [CN] 服务可能要求令牌：页面不能给请求加头，所以把自己地址里的 `token` 带进它构造的每个 URL；没有令牌则不变。 */
+  var cylToken = new URLSearchParams(location.search).get('token')
+  function withToken(u) { return cylToken ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'token=' + encodeURIComponent(cylToken) : u }
+  /* cyl-token:end */
+  document.getElementById('form').action = withToken('/echo')
   function show(id, text) { document.getElementById('result-' + id).textContent = text }
   function sendForm() {
     var frame = document.getElementById('formFrame')
@@ -37,12 +44,12 @@
     document.getElementById('form').submit()
   }
   function sendFetch() {
-    fetch('/echo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: 1, b: '\u4e2d' }) })
+    fetch(withToken('/echo'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: 1, b: '\u4e2d' }) })
       .then(function (r) { return r.text() }).then(function (t) { show('fetch', t) }, function (e) { show('fetch', 'error: ' + e) })
   }
   function sendXhr() {
     var x = new XMLHttpRequest()
-    x.open('POST', '/echo')
+    x.open('POST', withToken('/echo'))
     x.setRequestHeader('Content-Type', 'text/plain')
     x.onload = function () { show('xhr', x.responseText) }
     x.onerror = function () { show('xhr', 'error') }

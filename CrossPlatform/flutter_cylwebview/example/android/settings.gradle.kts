@@ -34,3 +34,17 @@ include(":app")
 apply(from = "../../../../Example-Android/cyl-search.settings.gradle.kts")
 
 rootProject.name = "cyl_web_view_controller_example"
+
+// [EN] The app builds CYLTabBarController's Android sources once: as the included build's `:cyltabbar` (the file applied above substitutes
+//      io.github.chenyilong:cyl-tab-bar-controller). The Flutter plugin cyl_tab_bar_controller would compile the same sources again as its
+//      own module with the same namespace, and Gradle stops with "Namespace 'com.cyl.tabbar' is used in multiple modules". A
+//      `cylAndroidRoot` without `cyltabbar/src/main/kotlin` makes that plugin use the published coordinate (its pub.dev mode), which
+//      the included build resolves to `:cyltabbar`. Set for that project only: the cyl_web_view_controller plugin reads the same property.
+// [CN] App 只构建一次 CYLTabBarController 的 Android 源码，即 included build 的 `:cyltabbar`（上面应用的文件替换
+//      io.github.chenyilong:cyl-tab-bar-controller）。Flutter 插件 cyl_tab_bar_controller 会把同一份源码再作为自己的模块、用相同命名空间编译一次，
+//      Gradle 报 "Namespace 'com.cyl.tabbar' is used in multiple modules"。让 `cylAndroidRoot` 指向没有 `cyltabbar/src/main/kotlin`
+//      的目录，该插件就改用已发布的坐标（其 pub.dev 模式），由 included build 解析为 `:cyltabbar`。只对该工程设置：
+//      cyl_web_view_controller 插件读取同名属性。
+gradle.beforeProject {
+    if (name == "cyl_tab_bar_controller") extra["cylAndroidRoot"] = "${rootDir}/no-local-sources"
+}

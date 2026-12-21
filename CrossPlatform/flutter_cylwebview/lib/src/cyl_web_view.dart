@@ -397,9 +397,28 @@ class CYLWebViewHttpDns {
   ///      this web view has no proxy override (nothing starts). Calling it again only replaces the mappings.
   /// [CN] 为本进程所有 WebView 启动代理。[hostMappings]：域名到 IP 字面量。当前 WebView 不支持代理覆盖时返回 false（不启动任何东西）。
   ///      再次调用只替换映射。
-  static Future<bool> enable(Map<String, String> hostMappings) async {
+  ///      [fallbackToSystemDns]: optional, see [setFallbackToSystemDns]; null leaves it as it is (default true).
+  /// [CN] [fallbackToSystemDns]：可选，见 [setFallbackToSystemDns]；null 表示保持现状（默认 true）。
+  static Future<bool> enable(Map<String, String> hostMappings, {bool? fallbackToSystemDns}) async {
     if (defaultTargetPlatform != TargetPlatform.android) return false;
-    return await _channel.invokeMethod<bool>('enable', {'hostMappings': hostMappings}) ?? false;
+    return await _channel.invokeMethod<bool>('enable', {
+          'hostMappings': hostMappings,
+          // [EN] `?value` (null-aware element) needs Dart 3.8; pubspec.yaml requires ^3.13.7. [CN] `?value`（空感知元素）需要 Dart 3.8；pubspec.yaml 要求 ^3.13.7。
+          'fallbackToSystemDns': ?fallbackToSystemDns,
+        }) ??
+        false;
+  }
+
+  /// [EN] Whether a host without a mapping, or whose mapped IPs all fail, is looked up with the system DNS (default true). Set false
+  ///      when a polluted or wrong answer must fail visibly instead of being hidden by the system DNS (DNS case B of
+  ///      docs/Example-DNS-Pollution.md). It reaches the running proxy and one started later, and stays after [disable] and [enable].
+  ///      Android: `CYLWebViewHttpDns.fallbackToSystemDns`; no effect on other platforms.
+  /// [CN] 没有映射的域名，或映射的 IP 全部失败时，是否改用系统 DNS 解析（默认 true）。需要让被污染或错误的答案明确失败、而不被系统 DNS 掩盖时设为 false
+  ///      （docs/Example-DNS-Pollution.md 的 DNS 用例 B）。立即作用于正在运行的代理，也作用于之后启动的代理，[disable] 与 [enable] 之后保持不变。
+  ///      Android：`CYLWebViewHttpDns.fallbackToSystemDns`；其他平台无效果。
+  static Future<void> setFallbackToSystemDns(bool value) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _channel.invokeMethod<void>('setFallbackToSystemDns', {'fallbackToSystemDns': value});
   }
 
   /// [EN] Replaces the mappings when the HTTPDNS answers change; no effect while disabled. [CN] HTTPDNS 结果变化时替换映射；未启用时无效。

@@ -1,36 +1,71 @@
 /**
- * [EN] The Test panel of the Browser tab (docs/Example-Test-Panel.md), React Native (Android): one CollectionViewClassifyMenu tag per
- *      switch of Example-Shared/catalog/cyl_webview_scenarios.json (a selected tag is on; a switch this platform cannot serve is a
- *      disabled tag with its reason below, never hidden), the input of a switch in CYLSearchViewController's `CYLSearchBarView`, and the
- *      scenarios: a tap switches exactly the scenario's `runWith` switches on, loads its URL in the Browser tab, then evaluates every
- *      probe in the page and shows pass / fail per probe as a tag. The native probes (`where: "native"`) are skipped: React Native has
- *      no call that reads the cookie store.
+ * [EN] The Test panel of the Browser tab (docs/Example-Test-Panel.md), React Native (Android), aligned with the Android panel (PR #61).
+ *      Switches: one CollectionViewClassifyMenu tag per switch of Example-Shared/catalog/cyl_webview_scenarios.json (a selected tag is on;
+ *      a switch this platform cannot serve is a disabled tag, listed with its reason under "Not available on React Native", never
+ *      hidden); the input of a switch is in CYLSearchViewController's `CYLSearchBarView`.
  *      Live switches (the real call each one makes): `ajaxHook` -> `CYLWebViewHostControl.setAjaxHook` (`CYLJSBridgeEngine.isAjaxHookEnabled`),
  *      `webViewPool` -> `CYLWebViewHostControl.setUsesWebViewPool` (`CYLWebViewHost.usesWebViewPool`, applies to web views created afterwards),
  *      `hostMapping` -> `CYLWebViewHttpDns.enable(hostMappings)` / `disable()`.
- * [CN] Browser 页的测试面板（docs/Example-Test-Panel.md），React Native（Android）：Example-Shared/catalog/cyl_webview_scenarios.json 中每个开关
- *      一个 CollectionViewClassifyMenu 标签（选中即开启；本平台不支持的开关是禁用标签，原因显示在下方，绝不隐藏），开关的输入使用
- *      CYLSearchViewController 的 `CYLSearchBarView`，以及场景：点击后只打开该场景 `runWith` 中的开关、在 Browser 页加载其 URL，再在页面中执行
- *      每个探针，并以标签显示每个探针的通过 / 失败。原生探针（`where: "native"`）被跳过：React Native 没有读取 Cookie 存储的调用。
+ *      Cards (Panel v2): every scenario, local server scenario and DNS case is a card (title, first sentence, status chip) in three groups.
+ *      A card opens a detail view: what happens, what you should see, what it proves, the switches it uses as read-only on / off tags, the
+ *      host mapping in a CYLSearch field, Run and "Compare ON vs OFF" (as declared, then the compare switch off; two columns, a tick or a
+ *      cross per check with the value found, one verdict line). A run loads about:blank first, then the case's address, waits for the end
+ *      of the load, evaluates the checks in the page and is cut off after 30 s. The load itself is always the first row. Manual cases are a
+ *      checklist (I saw it / I did not), not ported ones only text. The native checks (`where: "native"`) are skipped: React Native has no
+ *      call that reads the cookie store. The sentences, statuses and rules are in cylPanelV2Logic.ts (unit tested), the same as Android.
+ * [CN] Browser 页的测试面板（docs/Example-Test-Panel.md），React Native（Android），与 Android 面板（PR #61）对齐。
+ *      开关：Example-Shared/catalog/cyl_webview_scenarios.json 中每个开关一个 CollectionViewClassifyMenu 标签（选中即开启；本平台不支持的开关是禁用标签，
+ *      原因列在 "Not available on React Native" 下，绝不隐藏）；开关的输入使用 CYLSearchViewController 的 `CYLSearchBarView`。
  *      可用的开关（各自调用的真实接口）：`ajaxHook` -> `CYLWebViewHostControl.setAjaxHook`（`CYLJSBridgeEngine.isAjaxHookEnabled`），
  *      `webViewPool` -> `CYLWebViewHostControl.setUsesWebViewPool`（`CYLWebViewHost.usesWebViewPool`，只对之后创建的 WebView 生效），
  *      `hostMapping` -> `CYLWebViewHttpDns.enable(hostMappings)` / `disable()`。
+ *      卡片（面板 v2）：每个场景、本地服务场景与 DNS 用例是一张卡片（标题、第一句、状态标签），分三组。点开卡片进入详情：发生了什么、应该看到什么、
+ *      证明了什么、用到的开关（只读的开 / 关标签）、CYLSearch 输入框中的主机映射、Run 与 "Compare ON vs OFF"（先按声明运行，再关掉对比开关；
+ *      两列并排，每项检查一个对勾或叉及找到的值，一行结论）。每次运行先加载 about:blank，再加载用例地址，等待加载结束，在页面中执行检查，30 秒后强制结束。
+ *      "页面是否加载"始终是第一行。手动用例是检查清单（I saw it / I did not），未移植的只显示文字。原生检查（`where: "native"`）被跳过：
+ *      React Native 没有读取 Cookie 存储的调用。句子、状态与规则在 cylPanelV2Logic.ts（有单元测试），与 Android 相同。
  */
-import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { CylTagListView } from 'cyl-collection-view-classify-menu-react-native';
 import { CYLSearchBarView, cylSearchNavigationBarStandardHeight } from 'cyl-search-view-controller-react-native';
 import { CYLWebViewHostControl, CYLWebViewHttpDns } from 'cyl-web-view-controller-react-native';
 import { cylExampleTagList, cylExampleTestData } from './CYLExampleShared';
-import { cylOrigin, cylParseHostMappings, cylProbeMatches, cylToggleState, type CYLTestToggle } from './cylTestPanelLogic';
+import { cylOrigin, cylParseHostMappings, cylToggleState, type CYLTestToggle } from './cylTestPanelLogic';
+import {
+  CYL_RUN_LIMIT_MS,
+  cylBlocker,
+  cylBuildCards,
+  cylChecklist,
+  cylCompare,
+  cylCompareBlocker,
+  cylDeviceLocale,
+  cylFailedRun,
+  cylFieldLabel,
+  cylResolveUrl,
+  cylRow,
+  cylRun,
+  cylRunAll,
+  cylSettleMs,
+  cylShorten,
+  cylSingle,
+  cylSkippedRow,
+  cylStatus0,
+  cylStatusOf,
+  cylStatusTitle,
+  cylSummaryLine,
+  cylUnavailableSwitches,
+  type CYLCard,
+  type CYLOutcome,
+  type CYLRow,
+  type CYLRun,
+  type CYLStatus,
+} from './cylPanelV2Logic';
 
 type Toggle = CYLTestToggle & { default: boolean };
-type Probe = { id: string; where: string; js?: string; expect: { op: string; value: unknown } };
-type Scenario = { id: string; title: string; why: string; url: string; runWith: string[]; probes: Probe[] };
-type ProbeResult = { id: string; status: 'pass' | 'fail' | 'skipped'; detail: string };
 
 const toggles = cylExampleTestData.toggles as unknown as Toggle[];
-const scenarios = cylExampleTestData.scenarios as unknown as Scenario[];
+const cards = cylBuildCards(cylExampleTestData as unknown as Parameters<typeof cylBuildCards>[0], cylDeviceLocale(Intl.DateTimeFormat().resolvedOptions().locale));
 
 /** [EN] The real call of each live switch: read now, set. [CN] 每个可用开关的真实调用：读取当前值、设置。 */
 const actions: Record<string, { get: () => Promise<boolean>; set: (on: boolean, input: string) => Promise<void> }> = {
@@ -42,128 +77,410 @@ const actions: Record<string, { get: () => Promise<boolean>; set: (on: boolean, 
       if (!on) {
         await CYLWebViewHttpDns.disable();
       } else if (!(await CYLWebViewHttpDns.enable(cylParseHostMappings(input)))) {
-        throw new Error('HTTPDNS did not start: this web view has no proxy override');
+        throw new Error('this WebView has no proxy override');
       }
     },
   },
 };
 const callable = new Set(Object.keys(actions));
 const states = toggles.map((toggle) => cylToggleState(toggle, callable));
+const switchStates = Object.fromEntries(toggles.map((toggle, index) => [toggle.id, states[index]]));
+const switchTitles = Object.fromEntries(toggles.map((toggle) => [toggle.id, toggle.title]));
+const titleOf = (id: string) => switchTitles[id] ?? id;
 
-/** [EN] One tag as a button (the Test button, Close). [CN] 作为按钮的单个标签（测试按钮、关闭）。 */
-export function CYLExampleTagButton({ title, onPress }: { title: string; onPress: () => void }) {
+/** [EN] The section titles of the three groups, as on Android. [CN] 三个分组的标题，与 Android 相同。 */
+const groups = [
+  { group: 'Real page', title: 'Real pages' },
+  { group: 'Local server', title: "Local server (the app's own web server, offline)" },
+  { group: 'DNS pollution', title: 'DNS pollution cases' },
+] as const;
+
+/** [EN] One tag as a button (the Test button, Close, Run). [CN] 作为按钮的单个标签（测试按钮、关闭、运行）。 */
+export function CYLExampleTagButton({ title, onPress, width = 120, enabled = true }: { title: string; onPress: () => void; width?: number; enabled?: boolean }) {
   const [height, setHeight] = useState(1);
   return (
     <View style={styles.buttonRow}>
       <CylTagListView
-        style={{ width: 120, height }}
-        configuration={cylExampleTagList([{ title: '', items: [{ title }] }])}
-        onTagTap={onPress}
+        style={{ width, height }}
+        configuration={cylExampleTagList([{ title: '', items: [{ title, enabled }] }])}
+        onTagTap={() => (enabled ? onPress() : undefined)}
         onContentHeightChange={setHeight}
       />
     </View>
   );
 }
 
+/** [EN] The on / off tags of the live switches (a selected tag is on). [CN] 可用开关的开 / 关标签（选中即开启）。 */
+function SwitchTags({ on, busy, apply }: { on: Record<string, boolean>; busy: boolean; apply: (id: string, value: boolean) => void }) {
+  const [height, setHeight] = useState(1);
+  const indexes = toggles.map((_, index) => index);
+  return (
+    <CylTagListView
+      style={{ height }}
+      configuration={{
+        ...cylExampleTagList([
+          {
+            title: 'Switches',
+            items: indexes.map((index) => {
+              const toggle = toggles[index] as Toggle;
+              return { id: toggle.id, title: toggle.title, subtitle: states[index]?.enabled ? toggle.subtitle : states[index]?.reason, enabled: states[index]?.enabled };
+            }),
+          },
+        ]),
+        selectionMode: 'multiple',
+        selectedItems: indexes.flatMap((index) => (on[(toggles[index] as Toggle).id] ? [{ section: 0, item: index }] : [])),
+      }}
+      onSelectionChange={(items) => {
+        if (busy) {
+          return;
+        }
+        const selected = new Set(items.filter((item) => item.section === 0).map((item) => item.item));
+        indexes.forEach((index) => {
+          const toggle = toggles[index] as Toggle;
+          if (states[index]?.enabled && selected.has(index) !== (on[toggle.id] ?? false)) {
+            apply(toggle.id, selected.has(index));
+          }
+        });
+      }}
+      onContentHeightChange={setHeight}
+    />
+  );
+}
+
+/** [EN] On / off tags that only show a state: a tap puts the selection back (the view is rebuilt). [CN] 只显示状态的开 / 关标签：点击后选中状态被恢复（重建视图）。 */
+function ReadOnlyTags({ ids, on }: { ids: string[]; on: string[] }) {
+  const [height, setHeight] = useState(1);
+  const [version, setVersion] = useState(0);
+  return (
+    <CylTagListView
+      key={version}
+      style={{ height }}
+      configuration={{
+        ...cylExampleTagList([{ title: '', items: ids.map((id) => ({ id, title: titleOf(id) })) }]),
+        selectionMode: 'multiple',
+        selectedItems: ids.flatMap((id, index) => (on.includes(id) ? [{ section: 0, item: index }] : [])),
+      }}
+      onSelectionChange={() => setVersion((current) => current + 1)}
+      onContentHeightChange={setHeight}
+    />
+  );
+}
+
+type Palette = { text: string; sub: string; card: string; border: string; ok: string; bad: string };
+const lightPalette: Palette = { text: '#111111', sub: '#666666', card: '#F2F2F7', border: '#D1D1D6', ok: '#1E8E3E', bad: '#D93025' };
+const darkPalette: Palette = { text: '#F2F2F7', sub: '#A0A0A8', card: '#1C1C1E', border: '#38383A', ok: '#4CD964', bad: '#FF6B6B' };
+
+/** [EN] The status chip's colours (a plain view). [CN] 状态标签的颜色（普通视图）。 */
+function chipColors(status: CYLStatus, dark: boolean): { background: string; color: string } {
+  switch (status) {
+    case 'Passed':
+      return { background: dark ? '#14532D' : '#D7F0DD', color: dark ? '#BBF7D0' : '#14532D' };
+    case 'Failed':
+      return { background: dark ? '#7F1D1D' : '#FAD4D0', color: dark ? '#FECACA' : '#7F1D1D' };
+    case 'Manual':
+      return { background: dark ? '#78350F' : '#FDE9C8', color: dark ? '#FDE68A' : '#78350F' };
+    default:
+      return { background: dark ? '#3A3A3C' : '#E5E5EA', color: dark ? '#D1D1D6' : '#48484A' };
+  }
+}
+
+function Chip({ status, dark }: { status: CYLStatus; dark: boolean }) {
+  const colors = chipColors(status, dark);
+  return (
+    <View style={[styles.chip, { backgroundColor: colors.background }]}>
+      <Text style={[styles.chipText, { color: colors.color }]}>{cylStatusTitle(status)}</Text>
+    </View>
+  );
+}
+
+/** [EN] One column of a result: `header  score`, then a tick or a cross per check with its label and the value found. [CN] 结果的一列：`标题  得分`，然后每项检查一个对勾或叉、名称与找到的值。 */
+function Column({ header, run, palette }: { header: string; run: CYLRun; palette: Palette }) {
+  const score = run.rows.filter((row) => row.skipped !== true);
+  return (
+    <View style={[styles.column, { backgroundColor: palette.card, borderColor: palette.border }]}>
+      <Text style={[styles.heading, { color: palette.text }]}>{header + '  ' + score.filter((row) => row.ok).length + '/' + score.length}</Text>
+      {run.rows.map((row: CYLRow) => (
+        <View key={row.id} style={styles.checkRow}>
+          <Text style={[styles.mark, { color: row.skipped ? palette.sub : row.ok ? palette.ok : palette.bad }]}>{row.skipped ? '-' : row.ok ? '✓' : '✗'}</Text>
+          <View style={styles.fill}>
+            <Text style={[styles.cell, { color: palette.text }]}>{row.label}</Text>
+            {row.value !== '' ? (
+              <Text numberOfLines={2} style={[styles.value, { color: palette.sub }]}>
+                {row.value}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Block({ title, text, palette }: { title: string; text: string; palette: Palette }) {
+  return text.trim() === '' ? null : (
+    <View style={styles.section}>
+      <Text style={[styles.label, { color: palette.sub }]}>{title}</Text>
+      <Text style={[styles.body, { color: palette.text }]}>{text}</Text>
+    </View>
+  );
+}
+
+/** [EN] A line of a checklist: a box, then one sentence. [CN] 清单的一行：方框加一句话。 */
+function Checklist({ title, lines, palette }: { title: string; lines: string[]; palette: Palette }) {
+  return (
+    <View style={styles.section}>
+      <Text style={[styles.label, { color: palette.sub }]}>{title}</Text>
+      {lines.map((line, index) => (
+        <Text key={index} style={[styles.body, { color: palette.text }]}>
+          {'☐  ' + line}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
 /**
- * @param loadAndWait [EN] Loads the address in the Browser tab and resolves when that page finished (or failed). [CN] 在 Browser 页加载地址，页面加载结束（或失败）时 resolve。
+ * @param loadAndWait [EN] Loads the address in the Browser tab and resolves when that page finished (`loaded`) or failed (`error` says why), after `limit` ms at the latest. [CN] 在 Browser 页加载地址，页面加载结束（`loaded`）或失败（`error` 为原因）时 resolve，最迟 `limit` 毫秒。
  */
-export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (url: string) => Promise<string>; onClose: () => void }) {
+export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (url: string, limit?: number) => Promise<{ loaded: boolean; error: string | null; timedOut?: boolean }>; onClose: () => void }) {
+  const dark = useColorScheme() === 'dark';
+  const palette = dark ? darkPalette : lightPalette;
   const [on, setOn] = useState<Record<string, boolean>>({});
-  const [inputs, setInputs] = useState<Record<string, string>>({});
-  const [results, setResults] = useState<{ title: string; probes: ProbeResult[] } | null>(null);
-  const [status, setStatus] = useState('');
+  // [EN] What the switches really are now (read inside a run, where the state of the render is stale). [CN] 开关的真实当前状态（运行中读取，此时渲染状态已过期）。
+  const onRef = useRef<Record<string, boolean>>({});
+  // [EN] The text of the inputs of the switches (the live ones, e.g. the host mapping), and of the field of each card; read at run time, so typing needs no re-render. [CN] 开关输入框的文本（可用的开关，如主机映射），以及每张卡片输入框的文本；运行时读取，输入无需重新渲染。
+  const inputsRef = useRef<Record<string, string>>({});
+  const fieldsRef = useRef<Record<string, string>>({});
+  const [statuses, setStatuses] = useState<Record<string, CYLStatus>>({});
+  const [outcomes, setOutcomes] = useState<Record<string, CYLOutcome>>({});
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [heights, setHeights] = useState({ switches: 1, scenarios: 1 });
 
   // [EN] The switches start from what the app really is now. [CN] 开关的初值取自应用当前的真实状态。
   useEffect(() => {
     toggles.forEach((toggle, index) => {
       if (states[index]?.enabled) {
-        actions[toggle.id]?.get().then((value) => setOn((current) => ({ ...current, [toggle.id]: value })));
+        actions[toggle.id]?.get().then((value) => {
+          onRef.current = { ...onRef.current, [toggle.id]: value };
+          setOn(onRef.current);
+        });
       }
     });
   }, []);
 
-  async function apply(id: string, value: boolean, input = inputs[id] ?? '') {
+  /** [EN] Sets one switch with its real call; returns the error text, or null. [CN] 用真实调用设置一个开关；返回错误文字或 null。 */
+  async function setSwitch(id: string, value: boolean, input: string): Promise<string | null> {
     try {
       await actions[id]?.set(value, input);
-      setOn((current) => ({ ...current, [id]: value }));
-      setStatus('');
+      onRef.current = { ...onRef.current, [id]: value };
+      setOn(onRef.current);
+      return null;
     } catch (error) {
-      setStatus(id + ': ' + String(error));
+      return titleOf(id) + ': ' + (error instanceof Error ? error.message : String(error));
     }
   }
 
-  async function run(index: number) {
-    const scenario = scenarios[index];
-    if (!scenario || busy) {
-      return;
-    }
-    setBusy(true);
-    setStatus('Running ' + scenario.title + ' ...');
-    for (const [i, toggle] of toggles.entries()) {
-      if (states[i]?.enabled) {
-        await apply(toggle.id, scenario.runWith.includes(toggle.id));
+  async function applyTag(id: string, value: boolean) {
+    const error = await setSwitch(id, value, inputsRef.current[id] ?? '');
+    setMessage(error ?? '');
+  }
+
+  const fieldOf = (card: CYLCard) => fieldsRef.current[card.id] ?? card.mapping;
+
+  /** [EN] Exactly the card's switches on, except `off`; false when one failed (the text says which). [CN] 恰好开启卡片的开关（`off` 除外）；有失败时返回错误文字。 */
+  async function applySwitches(card: CYLCard, off: string | null): Promise<string | null> {
+    const errors: string[] = [];
+    for (const [index, toggle] of toggles.entries()) {
+      if (!states[index]?.enabled) {
+        continue;
+      }
+      const want = card.switches.includes(toggle.id) && toggle.id !== off;
+      const mapping = toggle.id === 'hostMapping' && card.hasMapping ? fieldOf(card) : (inputsRef.current[toggle.id] ?? '');
+      // [EN] The host mapping is set again on every run that wants it: the field may have changed. [CN] 需要主机映射的每次运行都重新设置：输入框可能已更改。
+      if (onRef.current[toggle.id] !== want || (want && toggle.id === 'hostMapping')) {
+        const error = await setSwitch(toggle.id, want, mapping);
+        if (error !== null) {
+          errors.push(error);
+        }
       }
     }
-    const loaded = await loadAndWait(scenario.url);
-    const probes: ProbeResult[] = [];
-    for (const probe of scenario.probes) {
-      if (probe.where !== 'page' || probe.js === undefined) {
-        probes.push({ id: probe.id, status: 'skipped', detail: 'native probe: React Native has no call that reads the cookie store' });
+    return errors.length > 0 ? errors.join('; ') : null;
+  }
+
+  /** [EN] Loads the address and evaluates the checks. [CN] 加载地址并执行检查。 */
+  async function loadAndProbe(card: CYLCard, url: string): Promise<CYLRun> {
+    // [EN] about:blank first: the end of the previous page (or its late events) is over before the target loads, so a stale event cannot end this run. [CN] 先加载 about:blank：上一个页面（及其迟到的事件）在目标加载前已结束，因此过期事件不会结束本次运行。
+    await loadAndWait('about:blank', 5000);
+    const result = await loadAndWait(url, CYL_RUN_LIMIT_MS);
+    if (!result.loaded) {
+      return cylFailedRun(card, result.error ?? 'load failed', result.timedOut === true);
+    }
+    // [EN] A moment for scripts that build the page after the load event. [CN] 留一点时间给 load 事件之后才构建页面的脚本。
+    await new Promise<void>((resolve) => setTimeout(() => resolve(), cylSettleMs(card)));
+    if (card.expectLoadFail || card.probes.length === 0) {
+      return cylRun(card.expectLoadFail, true, null, []);
+    }
+    const rows: CYLRow[] = [];
+    for (const probe of card.probes) {
+      if (probe.where === 'native' || probe.js === undefined) {
+        rows.push(cylSkippedRow(probe));
         continue;
       }
       try {
-        const actual = await CYLWebViewHostControl.evaluateJavaScript(cylOrigin(scenario.url), probe.js);
-        const pass = cylProbeMatches(probe.expect, actual);
-        probes.push({ id: probe.id, status: pass ? 'pass' : 'fail', detail: probe.js + ' = ' + JSON.stringify(actual) + ' (expected ' + probe.expect.op + ' ' + JSON.stringify(probe.expect.value) + ')' });
+        rows.push(cylRow(probe, await CYLWebViewHostControl.evaluateJavaScript(cylOrigin(url), probe.js)));
       } catch (error) {
-        probes.push({ id: probe.id, status: 'fail', detail: String(error) });
+        rows.push({ ...cylRow(probe, undefined), ok: false, value: cylShorten(String(error)) });
       }
     }
-    setResults({ title: scenario.title + (loaded === 'finished' ? '' : ' (page ' + loaded + ')'), probes });
-    setStatus('');
+    return cylRun(false, true, null, rows);
+  }
+
+  /**
+   * [EN] Runs `card` once: exactly its `runWith` switches on, except `off` (the Compare button turns one off), then loads its address, waits
+   *      for the end of the load (30 s at most) and evaluates the checks. A text in `problem` means the run could not start.
+   * [CN] 运行 `card` 一次：恰好开启其 `runWith` 开关，但 `off` 除外（"对比"按钮关闭其中一个），然后加载地址，等待加载结束（最多 30 秒）并执行检查。
+   *      `problem` 有内容表示无法开始。
+   */
+  async function execute(card: CYLCard, off: string | null): Promise<{ run: CYLRun | null; problem: string | null }> {
+    const text = fieldOf(card);
+    const refused = cylBlocker(card, text);
+    if (refused !== null) {
+      return { run: null, problem: refused };
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // [EN] The case's system-DNS setting holds for this run only: every way out puts the default back. [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都会恢复默认值。
+      await CYLWebViewHttpDns.setFallbackToSystemDns(card.fallbackToSystemDns ?? true);
+      const errors = await applySwitches(card, off);
+      if (errors !== null) {
+        return { run: null, problem: errors };
+      }
+      const late = new Promise<CYLRun>((resolve) => {
+        timer = setTimeout(() => resolve(cylFailedRun(card, 'did not finish loading in 30 s', true)), CYL_RUN_LIMIT_MS);
+      });
+      return { run: await Promise.race([loadAndProbe(card, cylResolveUrl(card.url, text)), late]), problem: null };
+    } finally {
+      clearTimeout(timer);
+      await CYLWebViewHttpDns.setFallbackToSystemDns(true);
+    }
+  }
+
+  function record(card: CYLCard, outcome: CYLOutcome, declared: CYLRun) {
+    setOutcomes((current) => ({ ...current, [card.id]: outcome }));
+    setStatuses((current) => ({ ...current, [card.id]: cylStatusOf(declared) }));
+  }
+
+  /** [EN] Run once, as declared. [CN] 按声明运行一次。 */
+  async function runOnce(card: CYLCard) {
+    const { run, problem } = await execute(card, null);
+    if (run === null) {
+      setMessage(problem ?? '');
+    } else {
+      record(card, cylSingle(run, card.expectLoadFail), run);
+    }
+  }
+
+  /** [EN] Run as declared, then with the compare switch off; the switch is put back afterwards. [CN] 先按声明运行，再关闭对比开关运行；之后把开关恢复。 */
+  async function runCompare(card: CYLCard) {
+    const key = card.compareSwitch;
+    if (key === null) {
+      return;
+    }
+    const blocked = cylCompareBlocker(card, switchTitles, switchStates);
+    if (blocked !== null) {
+      setMessage(blocked);
+      return;
+    }
+    const first = await execute(card, null);
+    if (first.run === null) {
+      setMessage(first.problem ?? '');
+      return;
+    }
+    const second = await execute(card, key);
+    if (second.run === null) {
+      setMessage(second.problem ?? '');
+    } else {
+      record(card, cylCompare(first.run, second.run), first.run);
+    }
+    if (onRef.current[key] !== true) {
+      await setSwitch(key, true, inputsRef.current[key] ?? '');
+    }
+  }
+
+  async function startRun(card: CYLCard, compare: boolean) {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    setMessage(compare ? 'Running ' + card.title + ' with the switch ON, then OFF...' : 'Running ' + card.title + '...');
+    if (compare) {
+      await runCompare(card);
+    } else {
+      await runOnce(card);
+    }
+    setMessage((current) => (current.startsWith('Running') ? '' : current));
     setBusy(false);
   }
 
-  const passed = results?.probes.filter((probe) => probe.status === 'pass').length ?? 0;
-  const ran = results?.probes.filter((probe) => probe.status !== 'skipped').length ?? 0;
+  /** [EN] Runs every automated card in turn; each one is bounded by the 30 s of `execute`, so the queue always ends. [CN] 依次运行所有可自动运行的卡片；每张最多 30 秒，因此队列一定会结束。 */
+  async function runAll() {
+    if (busy) {
+      return;
+    }
+    const queue = cylRunAll(cards);
+    setBusy(true);
+    for (const [index, card] of queue.entries()) {
+      setMessage('Running ' + (index + 1) + ' of ' + queue.length + ': ' + card.title);
+      await runOnce(card);
+    }
+    setMessage('Run all finished: ' + queue.length + ' scenarios run');
+    setBusy(false);
+  }
+
+  const statusOf = (card: CYLCard): CYLStatus => statuses[card.id] ?? cylStatus0(card);
+  const open = cards.find((card) => card.id === openId);
+
+  const unavailable = toggles.filter((_, index) => !states[index]?.enabled);
+  const unavailableBlock =
+    unavailable.length > 0 ? (
+      <Text style={[styles.line, { color: palette.sub }]}>
+        {'Not available on React Native:\n' + toggles.flatMap((toggle, index) => (states[index]?.enabled ? [] : ['- ' + toggle.title + ': ' + states[index]?.reason])).join('\n')}
+      </Text>
+    ) : null;
+
+  if (open) {
+    return renderDetail(open);
+  }
   return (
     <ScrollView style={styles.fill} contentContainerStyle={styles.content}>
       <CYLExampleTagButton title="Close" onPress={onClose} />
-      <CylTagListView
-        style={{ height: heights.switches }}
-        configuration={{
-          ...cylExampleTagList([
-            {
-              title: 'Switches',
-              items: toggles.map((toggle, index) => ({ id: toggle.id, title: toggle.title, subtitle: states[index]?.enabled ? toggle.subtitle : states[index]?.reason, enabled: states[index]?.enabled })),
-            },
-          ]),
-          selectionMode: 'multiple',
-          selectedItems: toggles.flatMap((toggle, index) => (on[toggle.id] ? [{ section: 0, item: index }] : [])),
-        }}
-        onSelectionChange={(items) => {
-          if (busy) {
-            return;
-          }
-          const selected = new Set(items.filter((item) => item.section === 0).map((item) => item.item));
-          toggles.forEach((toggle, index) => {
-            if (states[index]?.enabled && selected.has(index) !== (on[toggle.id] ?? false)) {
-              void apply(toggle.id, selected.has(index));
-            }
-          });
-        }}
-        onContentHeightChange={(height) => setHeights((current) => ({ ...current, switches: height }))}
-      />
-      {toggles.map((toggle, index) =>
-        states[index]?.enabled ? null : (
-          <Text key={toggle.id} style={styles.reason}>
-            {toggle.title + ' (disabled): ' + states[index]?.reason}
-          </Text>
-        )
-      )}
+      {message !== '' ? <Text style={[styles.line, { color: palette.text }]}>{message}</Text> : null}
+      <View style={[styles.strip, { backgroundColor: palette.card, borderColor: palette.border }]}>
+        <Text style={[styles.heading, { color: palette.text }]}>{cylSummaryLine(cards.map(statusOf))}</Text>
+      </View>
+      <CYLExampleTagButton title="Run all automated" width={200} enabled={!busy} onPress={() => void runAll()} />
+      {groups.map(({ group, title }) => {
+        const inGroup = cards.filter((card) => card.group === group);
+        return (
+          <View key={group}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>{title + ' (' + inGroup.length + ')'}</Text>
+            {inGroup.map((card) => (
+              <Pressable key={card.id} onPress={() => setOpenId(card.id)} style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                <View style={styles.cardHead}>
+                  <Text style={[styles.cardTitle, { color: palette.text }]}>{card.title}</Text>
+                  <Chip status={statusOf(card)} dark={dark} />
+                </View>
+                <Text numberOfLines={3} style={[styles.body, { color: palette.sub }]}>
+                  {card.summary}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        );
+      })}
+      <Text style={[styles.sectionTitle, { color: palette.text }]}>Switches</Text>
+      <SwitchTags on={on} busy={busy} apply={(id, value) => void applyTag(id, value)} />
       {toggles.map((toggle, index) =>
         toggle.input && states[index]?.enabled ? (
           <CYLSearchBarView
@@ -172,48 +489,141 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
             embedsInNavigationBar
             preset="navigationField"
             placeholder={toggle.title + ': ' + toggle.input}
+            onTextChange={(event) => {
+              inputsRef.current = { ...inputsRef.current, [toggle.id]: event.nativeEvent.text };
+            }}
             onSubmit={(event) => {
               const text = event.nativeEvent.text;
-              setInputs((current) => ({ ...current, [toggle.id]: text }));
-              if (on[toggle.id]) {
-                void apply(toggle.id, true, text);
+              inputsRef.current = { ...inputsRef.current, [toggle.id]: text };
+              if (onRef.current[toggle.id]) {
+                void applyTag(toggle.id, true);
               }
             }}
           />
         ) : null
       )}
-      <CylTagListView
-        style={{ height: heights.scenarios }}
-        configuration={cylExampleTagList([
-          { title: 'Scenarios (tap to run)', items: scenarios.map((scenario) => ({ id: scenario.id, title: scenario.title, subtitle: scenario.why })) },
-          ...(results
-            ? [
-                {
-                  title: results.title + ': ' + passed + ' of ' + ran + ' passed',
-                  items: results.probes.map((probe) => ({
-                    title: probe.id,
-                    subtitle: probe.detail,
-                    ...(probe.status === 'skipped' ? {} : { image: probe.status === 'pass' ? 'cyl_check_passed' : 'cyl_check_failed' }),
-                  })),
-                },
-              ]
-            : []),
-        ])}
-        onTagTap={(tag) => {
-          if (tag.section === 0) {
-            void run(tag.item);
-          }
-        }}
-        onContentHeightChange={(height) => setHeights((current) => ({ ...current, scenarios: height }))}
-      />
-      {status !== '' ? <Text style={styles.reason}>{status}</Text> : null}
+      {unavailableBlock}
     </ScrollView>
   );
+
+  /** [EN] The detail view of the open card, in the order of Android's. [CN] 打开的卡片的详情页，顺序与 Android 相同。 */
+  function renderDetail(card: CYLCard) {
+    const outcome = outcomes[card.id];
+    const used = [...new Set([...card.switches, ...(card.compareSwitch === null ? [] : [card.compareSwitch])])];
+    const usedHere = used.filter((id) => switchStates[id]?.enabled === true);
+    const notHere = cylUnavailableSwitches(card, switchStates);
+    const done = (
+      <>
+        {outcome !== undefined ? (
+          <View style={styles.result}>
+            <Text style={[styles.summary, { color: outcome.good === true ? palette.ok : outcome.good === false ? palette.bad : palette.text }]}>{outcome.summary}</Text>
+            <View style={styles.columns}>
+              {outcome.columns.map(([header, run]) => (
+                <Column key={header} header={header} run={run} palette={palette} />
+              ))}
+            </View>
+          </View>
+        ) : null}
+      </>
+    );
+    return (
+      <ScrollView style={styles.fill} contentContainerStyle={styles.content}>
+        <CYLExampleTagButton
+          title="< Back"
+          onPress={() => {
+            setOpenId(null);
+            setMessage('');
+          }}
+        />
+        {message !== '' ? <Text style={[styles.line, { color: palette.text }]}>{message}</Text> : null}
+        <View style={styles.cardHead}>
+          <Text style={[styles.cardTitle, { color: palette.text }]}>{card.title}</Text>
+          <Chip status={statusOf(card)} dark={dark} />
+        </View>
+        {card.kind === 'manual' ? (
+          <>
+            {cylChecklist(card).map((part) => (
+              <Checklist key={part.title} title={part.title} lines={part.lines} palette={palette} />
+            ))}
+            <Block title="What it proves" text={card.proves} palette={palette} />
+          </>
+        ) : (
+          <>
+            <Block title="What happens" text={card.situation} palette={palette} />
+            <Block title="What you should see" text={card.expect} palette={palette} />
+            <Block title="What it proves" text={card.proves} palette={palette} />
+          </>
+        )}
+        {card.kind === 'covered' ? <Text style={[styles.note, { color: palette.sub }]}>{card.reason}</Text> : null}
+        {card.kind === 'notPorted' ? <Text style={[styles.note, { color: palette.sub }]}>Not ported: there is nothing to run on this platform.</Text> : null}
+        {card.kind === 'manual' ? (
+          <View style={styles.columns}>
+            <CYLExampleTagButton title="I saw it" onPress={() => setStatuses((current) => ({ ...current, [card.id]: 'Passed' }))} />
+            <CYLExampleTagButton title="I did not" onPress={() => setStatuses((current) => ({ ...current, [card.id]: 'Failed' }))} />
+          </View>
+        ) : null}
+        {card.kind === 'cannotRun' ? <Text style={[styles.note, { color: palette.sub }]}>{'Cannot run yet: ' + card.reason}</Text> : null}
+        {card.kind === 'auto' ? (
+          <>
+            <Text style={[styles.note, { color: palette.sub }]}>Switches it uses (on = highlighted)</Text>
+            {usedHere.length === 0 ? <Text style={[styles.body, styles.indent, { color: palette.text }]}>None: every switch is off for this scenario.</Text> : <ReadOnlyTags ids={usedHere} on={card.switches} />}
+            {notHere.length > 0 ? <Text style={[styles.line, { color: palette.sub }]}>{'Not available on React Native: ' + notHere.map(titleOf).join(', ')}</Text> : null}
+            {card.compareSwitch !== null ? <Text style={[styles.line, { color: palette.sub }]}>{'Compare turns off: ' + titleOf(card.compareSwitch)}</Text> : null}
+            {card.hasMapping ? (
+              <View>
+                <Text style={[styles.note, { color: palette.sub }]}>{cylFieldLabel(card)}</Text>
+                <CYLSearchBarView
+                  key={card.id}
+                  style={{ height: cylSearchNavigationBarStandardHeight() }}
+                  embedsInNavigationBar
+                  preset="navigationField"
+                  text={fieldOf(card)}
+                  placeholder="host=ip"
+                  onTextChange={(event) => {
+                    fieldsRef.current = { ...fieldsRef.current, [card.id]: event.nativeEvent.text };
+                  }}
+                  onSubmit={(event) => {
+                    fieldsRef.current = { ...fieldsRef.current, [card.id]: event.nativeEvent.text };
+                  }}
+                />
+              </View>
+            ) : null}
+            <View style={styles.columns}>
+              <CYLExampleTagButton title="Run" enabled={!busy} onPress={() => void startRun(card, false)} />
+              {card.compareSwitch !== null ? <CYLExampleTagButton title="Compare ON vs OFF" width={220} enabled={!busy} onPress={() => void startRun(card, true)} /> : null}
+            </View>
+          </>
+        ) : null}
+        {done}
+      </ScrollView>
+    );
+  }
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { paddingBottom: 24 },
   buttonRow: { alignItems: 'flex-end' },
-  reason: { paddingHorizontal: 16, paddingVertical: 4, fontSize: 12, color: '#888888' },
+  strip: { marginHorizontal: 16, marginVertical: 8, padding: 12, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  card: { marginHorizontal: 16, marginVertical: 6, padding: 12, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 4 },
+  cardTitle: { flex: 1, fontSize: 16, fontWeight: '600', paddingRight: 8 },
+  chip: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
+  chipText: { fontSize: 12, fontWeight: '600' },
+  section: { paddingHorizontal: 16, paddingVertical: 6 },
+  sectionTitle: { fontSize: 16, fontWeight: '700', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
+  heading: { fontSize: 14, fontWeight: '600' },
+  label: { fontSize: 13, fontWeight: '600' },
+  note: { fontSize: 13, fontWeight: '600', paddingHorizontal: 16, paddingTop: 14 },
+  indent: { paddingHorizontal: 16 },
+  body: { fontSize: 14, marginTop: 2 },
+  summary: { fontSize: 16, fontWeight: '600' },
+  result: { paddingHorizontal: 16, paddingTop: 16 },
+  columns: { flexDirection: 'row', paddingHorizontal: 16, gap: 8, marginTop: 10 },
+  column: { flex: 1, padding: 10, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  checkRow: { flexDirection: 'row', paddingTop: 6 },
+  mark: { width: 22, fontSize: 16, fontWeight: '700' },
+  line: { paddingHorizontal: 16, paddingVertical: 2, fontSize: 12 },
+  cell: { fontSize: 13 },
+  value: { fontSize: 11 },
 });

@@ -99,6 +99,12 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
 `window.CYLJSBridge`; Flutter and React Native wrap the Android library and **work on Android only today** (the iOS parts are
 placeholders). None of them is published to a package registry, so you build them from this repository. See
 [docs/CrossPlatform.md](docs/CrossPlatform.md). **[CN]** Flutter 与 React Native 目前仅支持 Android，均未发布到包仓库，需从本仓库构建。
+
+**[EN]** Android also has `CYLLocalServer`, a small web server on the phone (127.0.0.1 only, optional token) for test pages and `http://localhost` needs. It runs on the Ktor server (CIO engine, `io.ktor:ktor-server-cio` 3.3.5, about +0.7 MiB in a minified release build); `start()` blocks up to 3 s, `startAsync { result -> }` does not; the library ships `consumer-rules.pro` (`-dontwarn java.lang.management.**`) so R8 needs no rule from the app. See [docs/Local-Server.md](docs/Local-Server.md).  
+**[CN]** Android 另有 `CYLLocalServer`：手机上的小型 Web 服务（仅 127.0.0.1，可选令牌），用于测试页面与 `http://localhost` 需求，运行在 Ktor server（CIO 引擎，`io.ktor:ktor-server-cio` 3.3.5，压缩后的 release 包约增加 0.7 MiB）上；`start()` 最多阻塞 3 秒，`startAsync { result -> }` 不阻塞；库自带 `consumer-rules.pro`（`-dontwarn java.lang.management.**`），App 无需为 R8 写规则。见 [docs/Local-Server.md](docs/Local-Server.md)。
+
+**[EN]** The Android example has a Test panel (switches, scenarios, ON / OFF compare) and a **Showcase**: nine demo sites that make each feature visible; see [docs/Example-Showcase.md](docs/Example-Showcase.md) and [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md).  
+**[CN]** Android 示例带有测试面板（开关、场景、开 / 关对比）和 **Showcase**（九个让功能看得见的演示网站）；见 [docs/Example-Showcase.md](docs/Example-Showcase.md) 与 [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md)。
 - **[CN]** 不用编码助手？见下方 [安装](#安装--installation)。**[EN]** No coding assistant? See
   [Installation](#安装--installation) below.
 
@@ -181,6 +187,9 @@ Through the HTTPDNS proxy (host `cyl-check.invalid` mapped to 127.0.0.1 by `CYLW
 The JSON controls the list: one expectation of A1 edited in the JSON, nothing else; exactly A1 turns into a cross (the JSON was restored afterwards) / JSON 控制列表：只改 JSON 里 A1 的一个期望值，恰好 A1 变叉号（之后已还原）：
 
 ![A1 fails after one expectation was edited in the JSON, iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 48e44c4, 2026-12-16 (edited JSON)](https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2026-12-16_iOS-26.5_iPhone17Pro-sim_Xcode27.2_48e44c4_stitched-json-edited-A1-fails.png)
+
+### 测试面板 / Test panel
+[EN] The browser page of the demo ("Browser with tab bar") has a **Test** button at the top right: switches for the library's features and GitHub login scenarios that show each check as passed or failed ([docs/Example-Test-Panel.md](docs/Example-Test-Panel.md)). Run the demo on iOS 26: built with the iOS 27 SDK it does not yet start on iOS 27. [CN] 示例的浏览器页（“Browser with tab bar”）右上角有 **Test** 按钮：库功能开关与 GitHub 登录场景，逐项显示通过或失败。请在 iOS 26 上运行示例：用 iOS 27 SDK 构建时暂不能在 iOS 27 上启动。
 
 ### 概览与离线包 / Demo home and offline package
 [EN] `cyl-offline://shop.example.com/` is answered from files by `CYLOfflinePackage`: 4 PASS. [CN] `cyl-offline://shop.example.com/` 由 `CYLOfflinePackage` 用文件应答：4 PASS。
@@ -362,8 +371,8 @@ let webView = CYLWebViewPreloader.shared.takePrerenderedWebView(for: pageURL, ho
 [CN] 已移除 NSURLProtocol 方案，改用 iOS 17 代理 API（WKURLSchemeHandler、HTTPDNS、Chromium 网络库的调研）见 [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md)。  
 [EN] The NSURLProtocol road is removed for the iOS 17 proxy API (research on WKURLSchemeHandler, HTTPDNS, Chromium as network library): [docs/HTTPDNS-Network-Research.md](docs/HTTPDNS-Network-Research.md).
 
-[CN] 可选启用的 Android WebView HTTPDNS（CYLCURLNetworking 的 CYLLocalProxy）见 [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md)。  
-[EN] Opt-in HTTPDNS for Android WebView pages (CYLCURLNetworking's CYLLocalProxy): [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md).
+[CN] 可选启用的 Android WebView HTTPDNS（CYLCURLNetworking 的 CYLLocalProxy；`setHostMappings` 每个域名一个 IP，`setHostAddresses` 多个有序 IP 并在失败时切换）见 [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md)。  
+[EN] Opt-in HTTPDNS for Android WebView pages (CYLCURLNetworking's CYLLocalProxy; `setHostMappings` takes one IP per host, `setHostAddresses` an ordered list with failover): [docs/HTTPDNS-Android.md](docs/HTTPDNS-Android.md).
 
 [CN] Objective-C 工程仍可使用：`@import CYLWebViewController;`，类名与 selector 保持不变（`CYLJSBridgeEngine`、`bridgeForWebView:` …）。旧头文件中的 selector 已与生成的 `CYLWebViewController-Swift.h` 逐一比对；例外见 `docs/CYLWebViewController-Port.md`。本仓库没有编译 Objective-C 调用方。  
 [EN] Objective-C projects can still use it: `@import CYLWebViewController;`; class names and selectors are unchanged (`CYLJSBridgeEngine`, `bridgeForWebView:` …). The selectors of the old headers were compared with the generated `CYLWebViewController-Swift.h`; the exceptions are listed in `docs/CYLWebViewController-Port.md`. No Objective-C caller is compiled in this repository.
