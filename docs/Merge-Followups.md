@@ -204,11 +204,11 @@ Rubric / 评分（100，及格 60）：every open PR merged or reported 40; mast
 
 ### Agent can do, CI can check / 代理可做且 CI 可验证
 
-- [ ] C1. Run the React Native example's `cylPanelV2Logic.test.mjs` in CI
-- [ ] C2. Shared scenarios `needs` text: drop the stale "PR 57, not compiled"
-- [ ] C3. iOS local server: refuse `..` as a path component only (a file such as `a..b.txt` is served)
-- [ ] C4. iOS local server: tests for the header token, `HEAD` and 431
-- [ ] C5. Android local server: tests for the 431 head limit and a slow client
+- [x] C1. Run the React Native example's `cylPanelV2Logic.test.mjs` in CI
+- [x] C2. Shared scenarios `needs` text: drop the stale "PR 57, not compiled"
+- [x] C3. iOS local server: refuse `..` as a path component only (a file such as `a..b.txt` is served)
+- [x] C4. iOS local server: tests for the header token, `HEAD` and 431
+- [x] C5. Android local server tests: nothing to add; the Ktor server of #60 already tests 413 and slow senders and has no 431 path of its own
 - [ ] C6. Remaining code items of the comment "Code work"
 
 ### Needs a device, emulator or another machine / 需要设备、模拟器或另一台机器
@@ -227,3 +227,6 @@ Rubric / 评分（100，及格 60）：every open PR merged or reported 40; mast
 - [ ] A4. HarmonyOS local server is in the example folder, not the library
 - [ ] A5. Tag CYLCURLNetworking with CYLNetworkEngine (the other repository)
 - [ ] A6. Release tag number for the SwiftPM mirror
+
+Status 2026-12-21: C1 to C5 closed (commit `7f5ca62`, all 12 checks green). Full iOS CI on `master` (`117f1d4`) green: https://github.com/ChenYilong/CYLWebViewController/actions/runs/50788985144. Found already done on `master`: the older-native-module guard (React Native), Flutter `bad_args` and restore, iOS route prefix segments and `/status/<n>` range, the HarmonyOS "mapped IP refused, 502" and split `CONNECT` head tests. Score 80 / 100. TODO (20): C6, B1-B5 and A1-A6.
+状态（2026-12-21）：C1 至 C5 已关闭（提交 `7f5ca62`，12 项检查全部通过）；`master` 上完整的 iOS CI 通过。评分 80 / 100；TODO（20 分）：C6、B1-B5、A1-A6。
