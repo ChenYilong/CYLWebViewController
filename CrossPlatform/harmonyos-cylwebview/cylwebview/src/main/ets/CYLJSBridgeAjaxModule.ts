@@ -1,0 +1,714 @@
+// [EN] The native `ajax` module of HarmonyOS: with `CYLJSBridgeConfig.enableAjaxHook` the page's XMLHttpRequest (and fetch,
+//      built on it) is sent by native code. A port of Android's CYLJSBridgeModuleXMLHttpRequestDispatcher and
+//      CYLJSBridgeXMLHttpRequest. Plain TypeScript with no ArkUI import: the network, the cookie store and the text
+//      codecs are interfaces, so `node --test` runs it with fakes.
+//      Compiled and run on the emulator, not on a physical device (docs/HarmonyOS-Parity.md).
+// [CN] 鸿蒙的原生 `ajax` 模块：开启 `CYLJSBridgeConfig.enableAjaxHook` 后，页面的 XMLHttpRequest（及基于它的 fetch）由原生发送。
+//      移植自 Android 的 CYLJSBridgeModuleXMLHttpRequestDispatcher 与 CYLJSBridgeXMLHttpRequest。纯 TypeScript，不导入 ArkUI：
+//      网络、Cookie 存储与文本编解码都是接口，因此 `node --test` 可用替身运行。
+//      已编译并在模拟器上运行，未在真机上运行（docs/HarmonyOS-Parity.md）。
+import type { CYLJSBridgeData, CYLJSBridgeMethod, CYLJSBridgeModule, CYLJSBridgeResponseCallback } from './CYLJSBridgeModule';
+
+/** [EN] One answer of the network. `headers`: lower-case name to values, `Set-Cookie` as separate values. [CN] 网络的一次应答。 */
+export interface CYLAjaxResponse {
+  status: number;
+  statusText: string;
+  headers: Map<string, string[]>;
+  body: Uint8Array;
+}
+
+/** [EN] What the transport gets: no redirect is followed by it (the module follows them). [CN] 传给传输层的请求：传输层不得自行跟随重定向。 */
+export interface CYLAjaxRequest {
+  /** [EN] The id of the page's request (the same for the preflight and every hop): what `abort` gets. [CN] 页面请求的 id（预检与每一跳相同）：`abort` 的参数。 */
+  token: string;
+  method: string;
+  url: string;
+  headers: Map<string, string>;
+  body: Uint8Array | null;
+  timeoutMs: number;
+}
+
+/** [EN] The entry point for HTTPDNS and for the network library of the app. [CN] 接入 HTTPDNS 与 App 网络库的位置。 */
+export interface CYLAjaxTransport {
+  /** [EN] Rejects when the request fails, or after `abort`. [CN] 请求失败或 `abort` 之后以拒绝结束。 */
+  send(request: CYLAjaxRequest): Promise<CYLAjaxResponse>;
+  /** [EN] Stops the running call of this token (`CYLAjaxRequest.token`) and no other. [CN] 只中止此令牌（`CYLAjaxRequest.token`）正在进行的调用，不影响其他请求。 */
+  abort(token: string): void;
+}
+
+/** [EN] ArkWeb has one cookie store, shared with the page: the cookie header and Set-Cookie of every hop. [CN] ArkWeb 只有一个与页面共用的 Cookie 存储。 */
+export interface CYLAjaxCookieStore {
+  cookieHeader(url: string): string | null;
+  setCookie(url: string, setCookieValue: string): void;
+}
+
+export interface CYLAjaxCodec {
+  base64Decode(text: string): Uint8Array;
+  base64Encode(bytes: Uint8Array): string;
+  utf8Encode(text: string): Uint8Array;
+  /** [EN] Decodes with a charset name; an unknown name falls back to UTF-8. [CN] 按字符集解码；未知字符集回退 UTF-8。 */
+  decode(bytes: Uint8Array, charset: string | null): string;
+}
+
+const METHODS: Array<string> = ['GET', 'POST', 'PUT', 'DELETE', 'HEAD', 'OPTIONS', 'PATCH'];
+const SIMPLE_METHODS: Array<string> = ['GET', 'HEAD', 'POST'];
+const SIMPLE_CONTENT_TYPES: Array<string> = ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'];
+const REDIRECTS: Array<number> = [301, 302, 303, 307, 308];
+const MAX_REDIRECTS = 20;
+const DEFAULT_TIMEOUT_MS = 30000;
+
+/** [EN] scheme://host:port with the default port made explicit; null when the URL has no host. [CN] 源；URL 无主机时为 null。 */
+export function cylAjaxOriginOf(url: string | null | undefined): string | null {
+  const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/(?:[^/?#@]*@)?(\[[^\]]+\]|[^/?#:]+)(?::(\d+))?/.exec(url ?? '');
+  if (m === null) {
+    return null;
+  }
+  const scheme = m[1].toLowerCase();
+  const port = m[3] !== undefined ? m[3] : scheme === 'http' ? '80' : scheme === 'https' ? '443' : '-1';
+  return scheme + '://' + m[2].toLowerCase() + ':' + port;
+}
+
+/** [EN] The `Origin` header of a page: no default port. [CN] 页面的 `Origin` 请求头：不写默认端口。 */
+export function cylAjaxOriginHeaderOf(url: string | null | undefined): string | null {
+  const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/(?:[^/?#@]*@)?(\[[^\]]+\]|[^/?#:]+)(?::(\d+))?/.exec(url ?? '');
+  if (m === null) {
+    return null;
+  }
+  const scheme = m[1].toLowerCase();
+  const isDefault = (scheme === 'http' && m[3] === '80') || (scheme === 'https' && m[3] === '443');
+  return m[3] !== undefined && !isDefault ? scheme + '://' + m[2].toLowerCase() + ':' + m[3] : scheme + '://' + m[2].toLowerCase();
+}
+
+export function cylAjaxIsSameOrigin(url: string, pageOrigin: string | null): boolean {
+  return pageOrigin === null || cylAjaxOriginOf(url) === pageOrigin;
+}
+
+/**
+ * [EN] `new URL(url, base)` as a browser resolves it (RFC 3986), for the URL given to `open` and for `Location`. Written by hand:
+ *      ArkTS has no global `URL` (the compiler reports "Cannot find name 'URL'"), and this file imports no ArkUI API.
+ * [CN] 按浏览器规则（RFC 3986）解析相对 URL，用于 `open` 的 URL 与 `Location`。手写实现：ArkTS 没有全局 `URL`（编译器报
+ *      "Cannot find name 'URL'"），且本文件不导入任何 ArkUI API。
+ */
+export function cylAjaxResolve(url: string, base: string | null): string {
+  const target = url.trim();
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)) {
+    return cylAjaxNormalizePath(target);
+  }
+  const parts = base === null ? null : /^([a-zA-Z][a-zA-Z0-9+.-]*:)(\/\/[^/?#]*)?([^?#]*)(\?[^#]*)?/.exec(base);
+  if (parts === null) {
+    return url;
+  }
+  const scheme = parts[1];
+  const authority = parts[2] ?? '';
+  const basePath = parts[3] ?? '';
+  const baseQuery = parts[4] ?? '';
+  if (target.startsWith('//')) {
+    return cylAjaxNormalizePath(scheme + target);
+  }
+  if (target === '') {
+    return scheme + authority + basePath + baseQuery;
+  }
+  if (target.startsWith('#')) {
+    return scheme + authority + basePath + baseQuery + target;
+  }
+  if (target.startsWith('?')) {
+    return scheme + authority + basePath + target;
+  }
+  if (target.startsWith('/')) {
+    return cylAjaxNormalizePath(scheme + authority + target);
+  }
+  const directory = basePath.substring(0, basePath.lastIndexOf('/') + 1);
+  return cylAjaxNormalizePath(scheme + authority + (authority !== '' && directory === '' ? '/' : directory) + target);
+}
+
+/** [EN] Removes `.` and `..` segments of the path and gives an empty path of a host URL the path `/`. [CN] 去掉路径中的 `.` 与 `..`；有主机而路径为空时补 `/`。 */
+function cylAjaxNormalizePath(absolute: string): string {
+  const m = /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]*)([^?#]*)(.*)$/.exec(absolute);
+  if (m === null) {
+    return absolute;
+  }
+  const out: Array<string> = [];
+  const segments = m[2].split('/');
+  segments.forEach((segment: string, index: number): void => {
+    if (segment === '..') {
+      if (out.length > 1) {
+        out.pop();
+      }
+    } else if (segment !== '.') {
+      out.push(segment);
+    }
+    if ((segment === '.' || segment === '..') && index === segments.length - 1) {
+      out.push('');
+    }
+  });
+  const path = out.join('/');
+  return m[1] + (path === '' ? '/' : path) + m[3];
+}
+
+const STATUS_TEXT: Record<number, string> = {
+  200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content', 206: 'Partial Content', 301: 'Moved Permanently', 302: 'Found',
+  303: 'See Other', 304: 'Not Modified', 307: 'Temporary Redirect', 308: 'Permanent Redirect', 400: 'Bad Request',
+  401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 409: 'Conflict', 410: 'Gone',
+  413: 'Payload Too Large', 415: 'Unsupported Media Type', 418: "I'm a teapot", 422: 'Unprocessable Entity', 429: 'Too Many Requests',
+  500: 'Internal Server Error', 501: 'Not Implemented', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Timeout'
+};
+
+/** [EN] `net.http` gives no reason phrase: the standard one of the code ('' for an unknown code). [CN] `net.http` 不给原因短语：用状态码的标准短语（未知码为空）。 */
+export function cylAjaxStatusText(status: number): string {
+  return STATUS_TEXT[status] ?? '';
+}
+
+export function cylAjaxCharsetOf(mimeType: string): string | null {
+  for (const part of mimeType.split(';')) {
+    const pair = part.split('=');
+    if (pair.length === 2 && pair[0].trim().toLowerCase() === 'charset') {
+      const value = pair[1].trim().replace(/^"|"$/g, '');
+      return value === '' ? null : value;
+    }
+  }
+  return null;
+}
+
+function headerValue(headers: Map<string, string[]>, name: string): string | null {
+  const values = headers.get(name.toLowerCase());
+  return values !== undefined && values.length > 0 ? values[0].trim() : null;
+}
+
+function headerList(headers: Map<string, string[]>, name: string): Array<string> {
+  const values = headers.get(name.toLowerCase()) ?? [];
+  const out: Array<string> = [];
+  for (const value of values) {
+    for (const item of value.split(',')) {
+      if (item.trim() !== '') {
+        out.push(item.trim());
+      }
+    }
+  }
+  return out;
+}
+
+export function cylAjaxCorsAllows(headers: Map<string, string[]>, pageOrigin: string | null, withCredentials: boolean): boolean {
+  const allowed = headerValue(headers, 'Access-Control-Allow-Origin');
+  if (allowed === null) {
+    return false;
+  }
+  if (allowed === '*') {
+    return !withCredentials;
+  }
+  if (cylAjaxOriginOf(allowed) !== pageOrigin) {
+    return false;
+  }
+  return !withCredentials || (headerValue(headers, 'Access-Control-Allow-Credentials') ?? '').toLowerCase() === 'true';
+}
+
+/** [EN] The headers that make a cross-origin request non-simple (they need a preflight). [CN] 使跨源请求成为“非简单请求”的请求头。 */
+export function cylAjaxUnsafeHeaderNames(headers: Map<string, string>, contentType: string | null): Array<string> {
+  const names: Array<string> = [];
+  headers.forEach((value: string, name: string): void => {
+    const lower = name.toLowerCase();
+    if (['user-agent', 'referer', 'cookie', 'origin', 'host', 'content-length', 'connection', 'content-type'].includes(lower)) {
+      return;
+    }
+    if (['accept', 'accept-language', 'content-language'].includes(lower)) {
+      if (value.length > 128) {
+        names.push(lower);
+      }
+      return;
+    }
+    names.push(lower);
+  });
+  if (contentType !== null && !SIMPLE_CONTENT_TYPES.includes(contentType.split(';')[0].trim().toLowerCase())) {
+    names.push('content-type');
+  }
+  return names.sort();
+}
+
+export function cylAjaxPreflightAllows(headers: Map<string, string[]>, pageOrigin: string | null, withCredentials: boolean,
+  method: string, unsafeHeaders: Array<string>): boolean {
+  if (!cylAjaxCorsAllows(headers, pageOrigin, withCredentials)) {
+    return false;
+  }
+  const methods = headerList(headers, 'Access-Control-Allow-Methods');
+  if (!(SIMPLE_METHODS.includes(method) || methods.includes(method) || (!withCredentials && methods.includes('*')))) {
+    return false;
+  }
+  const allowed = headerList(headers, 'Access-Control-Allow-Headers').map((h: string): string => h.toLowerCase());
+  return unsafeHeaders.every((h: string): boolean => allowed.includes(h) || (!withCredentials && allowed.includes('*') && h !== 'authorization'));
+}
+
+class CYLAjaxBody {
+  bytes: Uint8Array;
+  contentType: string | null;
+  overridesContentType: boolean;
+  /** [EN] Sent when neither the page nor the body names a type: `net.http` would add `application/json`. [CN] 页面与请求体都未指定类型时发送：否则 `net.http` 会补上 `application/json`。 */
+  fallbackContentType: string;
+
+  constructor(bytes: Uint8Array, contentType: string | null, overridesContentType: boolean, fallbackContentType: string = 'text/plain;charset=UTF-8') {
+    this.fallbackContentType = fallbackContentType;
+    this.bytes = bytes;
+    this.contentType = contentType;
+    this.overridesContentType = overridesContentType;
+  }
+}
+
+function percentEscaped(text: string): string {
+  return encodeURIComponent(text).replace(/[!'()*]/g, (c: string): string => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+}
+
+function quoted(text: string): string {
+  return text.replace(/"/g, '%22').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+}
+
+function fromBase64(value: Object | null | undefined, codec: CYLAjaxCodec): Uint8Array {
+  if (typeof value !== 'string') {
+    return new Uint8Array(0);
+  }
+  const parts = value.split(',');
+  let encoded = (parts.length === 2 ? parts[1] : value).replace(/\s/g, '');
+  encoded += '='.repeat((4 - encoded.length % 4) % 4);
+  try {
+    return codec.base64Decode(encoded);
+  } catch (error) {
+    return new Uint8Array(0);
+  }
+}
+
+function concat(chunks: Array<Uint8Array>): Uint8Array {
+  let size = 0;
+  chunks.forEach((c: Uint8Array): void => { size += c.length; });
+  const out = new Uint8Array(size);
+  let offset = 0;
+  chunks.forEach((c: Uint8Array): void => { out.set(c, offset); offset += c.length; });
+  return out;
+}
+
+/**
+ * [EN] The request body the page sent (`bodyType` String, Blob, ArrayBuffer, FormData), as Android's CYLJSBridgeAjaxBodyHelper.
+ * [CN] 页面发送的请求体（`bodyType`：String、Blob、ArrayBuffer、FormData），与 Android 的 CYLJSBridgeAjaxBodyHelper 一致。
+ */
+export function cylAjaxBody(request: Record<string, Object> | null, codec: CYLAjaxCodec, boundarySeed: string = Math.random().toString(16).slice(2, 18)): CYLAjaxBody | null {
+  if (request === null || request['value'] === undefined || request['value'] === null) {
+    return null;
+  }
+  const value = request['value'];
+  const bodyType = typeof request['bodyType'] === 'string' ? request['bodyType'] as string : 'String';
+  const enctype = typeof request['formEnctype'] === 'string' ? request['formEnctype'] as string : '';
+  if (bodyType === 'Blob' || bodyType === 'ArrayBuffer') {
+    return new CYLAjaxBody(fromBase64(value, codec), null, false, 'application/octet-stream');
+  }
+  if (bodyType !== 'FormData') {
+    return new CYLAjaxBody(codec.utf8Encode(String(value)), enctype === '' ? null : enctype, false);
+  }
+  const form = value as Record<string, Object>;
+  const fileKeys = new Set<string>((form['fileKeys'] as Array<string> | undefined) ?? []);
+  const entries = (form['formData'] as Array<Array<Object>> | undefined) ?? [];
+  if (enctype === 'multipart/form-data') {
+    const boundary = '----CYLJSBridgeFormBoundary' + boundarySeed;
+    const chunks: Array<Uint8Array> = [];
+    const write = (text: string): void => { chunks.push(codec.utf8Encode(text)); };
+    for (const pair of entries) {
+      if (pair.length < 2) {
+        continue;
+      }
+      const key = String(pair[0]);
+      const file = fileKeys.has(key) ? pair[1] as Record<string, Object> : null;
+      write('--' + boundary + '\r\n');
+      if (file !== null) {
+        const name = typeof file['name'] === 'string' && file['name'] !== '' ? file['name'] as string : key;
+        const type = typeof file['type'] === 'string' && file['type'] !== '' ? file['type'] as string : 'application/octet-stream';
+        write('Content-Disposition: form-data; name="' + quoted(key) + '"; filename="' + quoted(name) + '"\r\n');
+        write('Content-Type: ' + type + '\r\n\r\n');
+        chunks.push(fromBase64(file['data'], codec));
+      } else {
+        write('Content-Disposition: form-data; name="' + quoted(key) + '"\r\n\r\n');
+        write(String(pair[1]));
+      }
+      write('\r\n');
+    }
+    write('--' + boundary + '--\r\n');
+    return new CYLAjaxBody(concat(chunks), 'multipart/form-data; boundary=' + boundary, true);
+  }
+  const fields: Array<string> = [];
+  for (const pair of entries) {
+    if (pair.length < 2) {
+      continue;
+    }
+    const key = String(pair[0]);
+    const file = fileKeys.has(key) ? pair[1] as Record<string, Object> : null;
+    const text = file !== null ? (typeof file['name'] === 'string' && file['name'] !== '' ? file['name'] as string : key) : String(pair[1]);
+    fields.push(percentEscaped(key) + '=' + percentEscaped(text));
+  }
+  if (enctype === 'text/plain') {
+    return new CYLAjaxBody(codec.utf8Encode(fields.join('\r\n')), 'text/plain', false);
+  }
+  return new CYLAjaxBody(codec.utf8Encode(fields.join('&')), 'application/x-www-form-urlencoded', false);
+}
+
+const STATE_OPENED = 1;
+const STATE_HEADERS_RECEIVED = 2;
+const STATE_LOADING = 3;
+const STATE_DONE = 4;
+
+class CYLAjaxRequestState {
+  id: string;
+  method: string | null = null;
+  url: string | null = null;
+  async: boolean = true;
+  headers: Map<string, string> = new Map<string, string>();
+  responseCharset: string | null = null;
+  pageOrigin: string | null = null;
+  originHeader: string | null = null;
+  withCredentials: boolean = false;
+  aborted: boolean = false;
+  done: boolean = false;
+  silent: boolean = false;
+  sending: boolean = false;
+
+  constructor(id: string) {
+    this.id = id;
+  }
+}
+
+/**
+ * [EN] The `ajax` module. `evaluateJavaScript` runs a script in the page. A synchronous XMLHttpRequest cannot be served:
+ *      ArkWeb's `onPrompt` is answered at once, while a request needs the network; it ends with status 0 and errorType
+ *      `error` (a limit, documented). Methods: create, open, setRequestHeader, overrideMimeType, send, abort.
+ * [CN] `ajax` 模块。`evaluateJavaScript` 在页面中执行脚本。同步 XMLHttpRequest 无法支持：ArkWeb 的 `onPrompt` 须立即应答，
+ *      而请求需要网络；它以状态 0、errorType `error` 结束（限制，已写入文档）。方法：create、open、setRequestHeader、
+ *      overrideMimeType、send、abort。
+ */
+export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
+  moduleName: string = 'ajax';
+  methods: Map<string, CYLJSBridgeMethod> = new Map<string, CYLJSBridgeMethod>();
+
+  /** [EN] Called with the page's request properties of every request that ends: for the event log. [CN] 每个结束的请求都调用，供事件日志使用。 */
+  onRequestFinished: ((url: string, status: number, errorType: string | null) => void) | null = null;
+
+  private requests: Map<string, CYLAjaxRequestState> = new Map<string, CYLAjaxRequestState>();
+  private evaluateJavaScript: (script: string) => void;
+  private transport: CYLAjaxTransport;
+  private cookies: CYLAjaxCookieStore;
+  private codec: CYLAjaxCodec;
+
+  constructor(evaluateJavaScript: (script: string) => void, transport: CYLAjaxTransport, cookies: CYLAjaxCookieStore, codec: CYLAjaxCodec) {
+    this.evaluateJavaScript = evaluateJavaScript;
+    this.transport = transport;
+    this.cookies = cookies;
+    this.codec = codec;
+    this.methods.set('create', (params: CYLJSBridgeData): void => { this.state(params, true); });
+    this.methods.set('open', (params: CYLJSBridgeData): void => { this.open(params); });
+    this.methods.set('setRequestHeader', (params: CYLJSBridgeData): void => {
+      const name = this.text(params, 'headerName');
+      const request = this.state(params, false);
+      if (request !== undefined && name !== null) {
+        for (const existing of Array.from(request.headers.keys())) {
+          if (existing.toLowerCase() === name.toLowerCase()) {
+            request.headers.delete(existing);
+          }
+        }
+        const value = params !== null ? params['headerValue'] : null;
+        request.headers.set(name, value === undefined || value === null ? '' : String(value));
+      }
+    });
+    this.methods.set('overrideMimeType', (params: CYLJSBridgeData): void => {
+      const mime = this.text(params, 'mimetype');
+      const request = this.state(params, false);
+      if (request !== undefined && mime !== null) {
+        request.responseCharset = cylAjaxCharsetOf(mime) ?? request.responseCharset;
+      }
+    });
+    this.methods.set('send', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null): void => { this.send(params, callback); });
+    this.methods.set('abort', (params: CYLJSBridgeData): void => { this.abort(this.state(params, false)); });
+  }
+
+  /** [EN] A new page: its requests end, with no message to the page. [CN] 新页面：旧请求结束，且不向页面发消息。 */
+  cancelAll(): void {
+    const current = Array.from(this.requests.values());
+    this.requests.clear();
+    current.forEach((request: CYLAjaxRequestState): void => {
+      request.silent = true;
+      this.abort(request);
+    });
+  }
+
+  private text(params: CYLJSBridgeData, key: string): string | null {
+    const value = params === null ? undefined : params[key];
+    return value === undefined || value === null ? null : String(value);
+  }
+
+  private state(params: CYLJSBridgeData, create: boolean): CYLAjaxRequestState | undefined {
+    const id = this.text(params, 'id');
+    if (id === null) {
+      return undefined;
+    }
+    const existing = this.requests.get(id);
+    if (existing !== undefined || !create) {
+      return existing;
+    }
+    const made = new CYLAjaxRequestState(id);
+    this.requests.set(id, made);
+    return made;
+  }
+
+  private open(params: CYLJSBridgeData): void {
+    const request = this.state(params, true);
+    if (request === undefined || params === null) {
+      return;
+    }
+    const href = this.text(params, 'href');
+    const url = this.text(params, 'url');
+    const absolute = url === null ? href : cylAjaxResolve(url, href);
+    const method = (this.text(params, 'method') ?? '').toUpperCase();
+    request.async = params['async'] !== false;
+    request.pageOrigin = cylAjaxOriginOf(href);
+    request.originHeader = cylAjaxOriginHeaderOf(href);
+    request.withCredentials = params['withCredentials'] === true;
+    if (!METHODS.includes(method) || absolute === null) {
+      this.finish(request, this.errorProperties(request, 405, 'Method Not Allowed', 'error'), null);
+      return;
+    }
+    request.method = method;
+    request.url = absolute;
+    request.done = false;
+    request.aborted = false;
+    request.sending = false;
+    request.headers.clear();
+    const userAgent = this.text(params, 'useragent');
+    const referer = this.text(params, 'referer');
+    if (userAgent !== null && userAgent !== '') {
+      request.headers.set('User-Agent', userAgent);
+    }
+    if (referer !== null && referer !== '') {
+      request.headers.set('Referer', referer);
+    }
+    if (request.async) {
+      this.sendProperties(this.stateProperties(request, STATE_OPENED, 0, ''));
+    }
+  }
+
+  private send(params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null): void {
+    const request = this.state(params, false);
+    if (request === undefined || request.method === null || request.url === null) {
+      return;
+    }
+    request.aborted = false;
+    request.sending = true;
+    if (!request.async || callback !== null) {
+      // [EN] A synchronous request is a limit of ArkWeb's onPrompt (see the class comment). [CN] 同步请求受 ArkWeb onPrompt 限制（见类注释）。
+      this.finish(request, this.errorProperties(request, 0, 'synchronous XMLHttpRequest is not supported on HarmonyOS', 'error'), callback);
+      return;
+    }
+    const timeout = params !== null && typeof params['timeout'] === 'number' && (params['timeout'] as number) > 0 ?
+      Math.min(Math.max(params['timeout'] as number, 1000), 2147483647) : DEFAULT_TIMEOUT_MS;
+    const responseType = params !== null && typeof params['responseType'] === 'string' ? (params['responseType'] as string).toLowerCase() : '';
+    this.perform(request, params, timeout, responseType).then((properties: Record<string, Object>): void => {
+      this.finish(request, properties, null);
+    });
+  }
+
+  private abort(request: CYLAjaxRequestState | undefined): void {
+    if (request === undefined || request.done || request.aborted) {
+      return;
+    }
+    request.aborted = true;
+    if (!request.sending) {
+      // [EN] Opened and never sent: nothing runs, so nothing would finish it; drop it here (no growth until the next page).
+      // [CN] 只 open 未 send：没有任何进行中的调用会结束它，在此移除（避免在下一个页面之前一直增长）。
+      request.done = true;
+      if (this.requests.get(request.id) === request) {
+        this.requests.delete(request.id);
+      }
+      return;
+    }
+    this.transport.abort(request.id);
+  }
+
+  private finish(request: CYLAjaxRequestState, properties: Record<string, Object>, callback: CYLJSBridgeResponseCallback | null): void {
+    if (request.done) {
+      return;
+    }
+    request.done = true;
+    if (callback !== null) {
+      callback(properties);
+    } else if (!request.silent) {
+      this.sendProperties(properties);
+    }
+    if (this.requests.get(request.id) === request) {
+      this.requests.delete(request.id);
+      this.evaluateJavaScript('window._CYLJSBridgeXHR&&window._CYLJSBridgeXHR.deleteObject(' + JSON.stringify(request.id) + ')');
+    }
+    if (this.onRequestFinished !== null) {
+      const errorType = properties['errorType'];
+      this.onRequestFinished(request.url ?? '', Number(properties['status'] ?? 0), typeof errorType === 'string' ? errorType : null);
+    }
+  }
+
+  private sendProperties(properties: Record<string, Object>): void {
+    // [EN] A string, not an object: the page passes it on to its iframes with postMessage. [CN] 传字符串：页面会用 postMessage 转发给 iframe。
+    this.evaluateJavaScript('window._CYLJSBridgeXHR&&window._CYLJSBridgeXHR.setProperties(' + JSON.stringify(JSON.stringify(properties)) + ')');
+  }
+
+  private stateProperties(request: CYLAjaxRequestState, readyState: number, status: number, statusText: string): Record<string, Object> {
+    return { 'id': request.id, 'readyState': readyState, 'status': status, 'statusText': statusText, 'ajaxType': 1 };
+  }
+
+  private errorProperties(request: CYLAjaxRequestState, status: number, statusText: string, errorType: string): Record<string, Object> {
+    const properties = this.stateProperties(request, STATE_DONE, status, statusText);
+    properties['errorType'] = errorType;
+    return properties;
+  }
+
+  private async preflight(request: CYLAjaxRequestState, url: string, method: string, unsafe: Array<string>, timeout: number): Promise<Record<string, Object> | null> {
+    const headers = new Map<string, string>();
+    if (request.originHeader !== null) {
+      headers.set('Origin', request.originHeader);
+    }
+    headers.set('Access-Control-Request-Method', method);
+    if (unsafe.length > 0) {
+      headers.set('Access-Control-Request-Headers', unsafe.join(','));
+    }
+    const answer = await this.transport.send({ token: request.id, method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout });
+    if (request.aborted) {
+      return this.errorProperties(request, 0, 'aborted', 'abort');
+    }
+    if (answer.status < 200 || answer.status > 299 ||
+      !cylAjaxPreflightAllows(answer.headers, request.pageOrigin, request.withCredentials, method, unsafe)) {
+      return this.errorProperties(request, 0, 'blocked by CORS preflight: ' + url, 'error');
+    }
+    return null;
+  }
+
+  // [EN] Redirects are followed here, as on Android: cookies are read and saved at every hop, and the method and body
+  //      change as in a browser (301 / 302 POST and 303 become GET). [CN] 与 Android 相同，重定向在此处理：每一跳读取并保存 Cookie。
+  private async perform(request: CYLAjaxRequestState, params: CYLJSBridgeData, timeout: number, responseType: string): Promise<Record<string, Object>> {
+    let method = request.method as string;
+    let url = request.url as string;
+    const headers = new Map<string, string>(request.headers);
+    const origin = request.pageOrigin;
+    let body: CYLAjaxBody | null;
+    try {
+      body = cylAjaxBody(params, this.codec);
+    } catch (error) {
+      return this.errorProperties(request, 0, String(error), 'error');
+    }
+    let status = 0;
+    try {
+      if (!cylAjaxIsSameOrigin(url, origin)) {
+        let contentType: string | null = null;
+        if (body !== null && method !== 'GET' && method !== 'HEAD') {
+          contentType = body.overridesContentType ? body.contentType : this.headerOf(headers, 'Content-Type') ?? body.contentType;
+        } else {
+          contentType = this.headerOf(headers, 'Content-Type');
+        }
+        const unsafe = cylAjaxUnsafeHeaderNames(headers, contentType);
+        if (!SIMPLE_METHODS.includes(method) || unsafe.length > 0) {
+          const refusal = await this.preflight(request, url, method, unsafe, timeout);
+          if (refusal !== null) {
+            return refusal;
+          }
+        }
+      }
+      for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        if (request.aborted) {
+          return this.errorProperties(request, 0, 'aborted', 'abort');
+        }
+        const sent = body !== null && method !== 'GET' && method !== 'HEAD' ? body : null;
+        const outgoing = new Map<string, string>();
+        headers.forEach((value: string, name: string): void => {
+          const lower = name.toLowerCase();
+          if (lower === 'cookie' || (sent !== null && sent.overridesContentType && lower === 'content-type')) {
+            return;
+          }
+          if (sent === null && lower === 'content-type' && hop > 0) {
+            return;
+          }
+          outgoing.set(name, value);
+        });
+        if (sent !== null && sent.contentType !== null && (sent.overridesContentType || this.headerOf(headers, 'Content-Type') === null)) {
+          outgoing.set('Content-Type', sent.contentType);
+        } else if (sent !== null && this.headerOf(outgoing, 'Content-Type') === null) {
+          outgoing.set('Content-Type', sent.fallbackContentType);
+        }
+        const sameOrigin = cylAjaxIsSameOrigin(url, origin);
+        const sendsCookies = request.withCredentials || sameOrigin;
+        if (!sameOrigin && request.originHeader !== null) {
+          outgoing.set('Origin', request.originHeader);
+        }
+        if (sendsCookies) {
+          const cookie = this.cookies.cookieHeader(url);
+          if (cookie !== null && cookie !== '') {
+            outgoing.set('Cookie', cookie);
+          }
+        }
+        const answer = await this.transport.send({ token: request.id, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout });
+        status = answer.status;
+        if (sendsCookies) {
+          for (const value of answer.headers.get('set-cookie') ?? []) {
+            this.cookies.setCookie(url, value);
+          }
+        }
+        const location = headerValue(answer.headers, 'Location');
+        if (REDIRECTS.includes(status) && location !== null && hop < MAX_REDIRECTS) {
+          const previous = url;
+          url = cylAjaxResolve(location, url);
+          if (cylAjaxOriginOf(previous) !== cylAjaxOriginOf(url)) {
+            for (const name of Array.from(headers.keys())) {
+              if (name.toLowerCase() === 'authorization') {
+                headers.delete(name);
+              }
+            }
+          }
+          if ((status === 303 && method !== 'HEAD') || ((status === 301 || status === 302) && method === 'POST')) {
+            method = 'GET';
+            body = null;
+          }
+          continue;
+        }
+        if (request.aborted) {
+          return this.errorProperties(request, 0, 'aborted', 'abort');
+        }
+        if (!cylAjaxIsSameOrigin(url, origin) && !cylAjaxCorsAllows(answer.headers, origin, request.withCredentials)) {
+          return this.errorProperties(request, 0, 'blocked by CORS: ' + url, 'error');
+        }
+        const pageHeaders: Record<string, Object> = {};
+        let contentType: string | null = null;
+        answer.headers.forEach((values: string[], name: string): void => {
+          if (name === 'set-cookie' || name === 'set-cookie2') {
+            return;
+          }
+          pageHeaders[name] = values.join(', ');
+          if (name === 'content-type') {
+            contentType = values[0];
+          }
+        });
+        const statusText = answer.statusText !== '' ? answer.statusText : cylAjaxStatusText(status);
+        const headersProperties = this.stateProperties(request, STATE_HEADERS_RECEIVED, status, statusText);
+        headersProperties['headers'] = pageHeaders;
+        this.sendProperties(headersProperties);
+        this.sendProperties(this.stateProperties(request, STATE_LOADING, status, statusText));
+        const result = this.stateProperties(request, STATE_DONE, status, statusText);
+        result['headers'] = pageHeaders;
+        if (responseType === 'arraybuffer' || responseType === 'blob') {
+          result['responseText'] = '';
+          result['responseBase64'] = this.codec.base64Encode(answer.body);
+        } else {
+          const charset = request.responseCharset ?? (contentType === null ? null : cylAjaxCharsetOf(contentType));
+          result['responseText'] = this.codec.decode(answer.body, charset);
+        }
+        return result;
+      }
+      return this.errorProperties(request, status, 'too many redirects', 'error');
+    } catch (error) {
+      return this.errorProperties(request, 0, String(error), request.aborted ? 'abort' : 'error');
+    }
+  }
+
+  private headerOf(headers: Map<string, string>, name: string): string | null {
+    for (const [key, value] of headers) {
+      if (key.toLowerCase() === name.toLowerCase()) {
+        return value;
+      }
+    }
+    return null;
+  }
+}
