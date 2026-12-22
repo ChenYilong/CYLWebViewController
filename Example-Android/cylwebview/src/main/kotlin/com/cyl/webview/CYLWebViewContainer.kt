@@ -243,6 +243,12 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                 this@CYLWebViewContainer.onPageFinished(url)
             }
 
+            // [EN] Called for the main frame's link taps and server redirects (API 24+): the target is the address an SSL error may come from, and no `onPageStarted` comes before it. The load goes on (false). [CN] 主 frame 的链接点击与服务器重定向时调用（API 24+）：目标就是 SSL 错误可能来自的地址，且它之前没有 `onPageStarted`。加载继续（返回 false）。
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (request.isForMainFrame) startedAddress = request.url?.toString()
+                return super.shouldOverrideUrlLoading(view, request)
+            }
+
             // [EN] Called for every committed navigation, also after a redirect and for Back. [CN] 每次导航提交时调用，包括重定向之后与后退。
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
@@ -259,7 +265,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             // [CN] 默认实现会取消证书错误的连接，且不调用 `onReceivedError`，页面保持空白且没有任何提示；现在主 frame 与其他加载失败一样报错。连接仍被取消。
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                 super.onReceivedSslError(view, handler, error)
-                if (error.url == startedAddress || error.url == view.url) onPageLoadFailed(error.url, CYLSslErrorText.of(error.primaryError))
+                if (CYLSslErrorText.isMainFrame(error.url, startedAddress, view.url)) onPageLoadFailed(error.url, CYLSslErrorText.of(error.primaryError))
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {

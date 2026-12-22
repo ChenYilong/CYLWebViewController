@@ -107,7 +107,8 @@ class CYLExamplePanelTest {
 
     @Test
     fun cardsOfTheSharedFile() {
-        assertEquals(4 + 8 + 14, cards.size)
+        // [EN] The count comes from the file: a new scenario does not break this test. [CN] 数量取自文件：新增场景不会让本测试失败。
+        assertEquals(json.getJSONArray("scenarios").length() + json.getJSONArray("localServerScenarios").length() + json.getJSONArray("dnsPollutionCases").length(), cards.size)
         assertEquals(CYLPanelStatus.NotPorted, cards.getValue("dnsIspSpecific").status0)
         assertEquals(CYLPanelStatus.NotPorted, cards.getValue("dnsSpeedRanking").status0)
         assertEquals(CYLPanelStatus.Manual, cards.getValue("dnsInvalidSystemDns").status0)
