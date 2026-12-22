@@ -22,6 +22,12 @@ import CYLWebViewController
       由 package trait 选择引擎：`Cronet` trait 下引擎无法装入 session，`install` 抛出 `unsupported`；Cronet 请用产品
       `CYLWebViewControllerCronet`。`CYLWebHostMapping.mappingsHandler` 只有一个，因此本类与 `CYLJSBridgeCronet` 互斥。
  */
+/// [EN] Why `CYLJSBridgeNetworkEngine.install` refused. [CN] `CYLJSBridgeNetworkEngine.install` 拒绝的原因。
+public enum CYLJSBridgeNetworkEngineError: Error, Equatable {
+    /// [EN] Another module (for example `CYLJSBridgeCronet`) already set the Ajax transport: call its `uninstall()` first. [CN] 其他模块（例如 `CYLJSBridgeCronet`）已设置 Ajax 传输层：先调用它的 `uninstall()`。
+    case anotherTransportInstalled
+}
+
 public enum CYLJSBridgeNetworkEngine {
     /// [EN] The name of the engine the trait built in ("libcurl" or "Cronet"). [CN] trait 编入的引擎名（"libcurl" 或 "Cronet"）。
     public static var engineName: String { CYLNetworkEngine.name }
@@ -29,12 +35,17 @@ public enum CYLJSBridgeNetworkEngine {
     /**
      [EN] Makes the engine the transport of the bridge. `configure` adjusts the engine's configuration (its defaults come
           from `makeConfiguration()`); `dnsResolver` is set by this call. Throws what the engine throws (`unsupported`);
-          nothing changes then. A second call replaces the mappings and the configuration.
+          nothing changes then. Throws `anotherTransportInstalled` while another module's transport is set (the two exclude each
+          other; nothing changes then either). A second call replaces the mappings and the configuration.
      [CN] 把引擎设为桥的传输层。`configure` 调整引擎配置（默认值来自 `makeConfiguration()`）；`dnsResolver` 由本调用设置。
-          引擎抛出的错误（`unsupported`）原样抛出，此时不改变任何东西。再次调用会替换映射与配置。
+          引擎抛出的错误（`unsupported`）原样抛出，此时不改变任何东西。其他模块的传输层已设置时抛出 `anotherTransportInstalled`
+          （两者互斥，此时同样不改变任何东西）。再次调用会替换映射与配置。
      */
     public static func install(hostMappings: [String: String] = [:],
                                configure: ((any CYLNetworkEngineConfiguration) -> Void)? = nil) throws {
+        if let current = CYLJSBridgeConfig.ajaxTransport, current !== CYLJSBridgeNetworkEngineTransport.shared {
+            throw CYLJSBridgeNetworkEngineError.anotherTransportInstalled
+        }
         let configuration = CYLNetworkEngine.current.makeConfiguration()
         configuration.dnsResolver = CYLJSBridgeNetworkEngineResolver.shared
         configure?(configuration)
@@ -60,6 +71,7 @@ public enum CYLJSBridgeNetworkEngine {
             CYLWebHostMapping.mappingsHandler = nil
         }
         CYLJSBridgeNetworkEngineResolver.shared.set([:])
+        CYLJSBridgeNetworkEngineTransport.shared.end()
     }
 }
 
@@ -98,6 +110,15 @@ final class CYLJSBridgeNetworkEngineTransport: NSObject, CYLJSBridgeAjaxTranspor
         lock.lock()
         let old = session
         session = made
+        lock.unlock()
+        old?.finishTasksAndInvalidate()
+    }
+
+    /// [EN] Lets the tasks of the session finish and drops it (`uninstall`); the next `use` makes a new one. [CN] 让该 session 的任务完成并丢弃它（`uninstall`）；下一次 `use` 会建新 session。
+    func end() {
+        lock.lock()
+        let old = session
+        session = nil
         lock.unlock()
         old?.finishTasksAndInvalidate()
     }

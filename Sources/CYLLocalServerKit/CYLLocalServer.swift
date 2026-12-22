@@ -208,14 +208,26 @@ public final class CYLLocalServer {
         }
     }
 
-    /// [EN] Stops listening, frees the port (the system closes the socket a moment later) and cancels connections in flight.
-    /// [CN] 停止监听并释放端口（系统稍后关闭 socket），取消进行中的连接。
+    /// [EN] Stops listening, frees the port and cancels connections in flight. It returns when the system reports the listener
+    ///      cancelled, which is when the socket is closed (at most 1 s, so a stuck system cannot hang the caller): a `start()` right
+    ///      after it can bind again. Do not call it from a handler of this server's own queue.
+    /// [CN] 停止监听、释放端口并取消进行中的连接。系统报告监听器已取消（即 socket 已关闭）时返回（最多等 1 秒，系统卡住时不会挂起调用者）：
+    ///      紧接着的 `start()` 可以再次绑定。不要在本服务自己队列的回调中调用。
     public func stop() {
+        let released = DispatchSemaphore(value: 0)
+        var waiting = false
         queue.sync {
             wantsRunning = false
             if let observer = foregroundObserver {
                 NotificationCenter.default.removeObserver(observer)
                 foregroundObserver = nil
+            }
+            if let old = listener {
+                // [EN] Replaces the handler of the listener being dropped: only its end is of interest now. [CN] 替换将被丢弃的监听器的回调：现在只关心它的结束。
+                old.stateUpdateHandler = { state in
+                    if case .cancelled = state { released.signal() }
+                }
+                waiting = true
             }
             dropListener()
             finishStart(CYLLocalServerError.listenerFailed("stopped"))
@@ -223,6 +235,7 @@ public final class CYLLocalServer {
             connections.removeAll()
             open.forEach { $0.cancel() }
         }
+        if waiting { _ = released.wait(timeout: .now() + 1) }
     }
 
     /// [EN] A random token (hex) for `start(token:)`. [CN] 供 `start(token:)` 使用的随机令牌（十六进制）。
@@ -492,7 +505,9 @@ fileprivate final class CYLLocalExchange {
             for line in lines.dropFirst() {
                 guard let colon = line.firstIndex(of: ":") else { continue }
                 let name = line[..<colon].lowercased()
-                headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                // [EN] Repeated lines of one header are joined with ", " (RFC 9110), except `cookie`: one list joined with "; " (RFC 6265). [CN] 同名头的多行用 ", " 合并（RFC 9110），但 `cookie` 例外：它是一个以 "; " 连接的列表（RFC 6265）。
+                if let earlier = headers[name] { headers[name] = earlier + (name == "cookie" ? "; " : ", ") + value } else { headers[name] = value }
             }
             if let encoding = headers["transfer-encoding"], encoding.lowercased().contains("chunked") {
                 return .reject(501, "chunked request bodies are not supported")

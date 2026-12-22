@@ -306,6 +306,13 @@ final class CYLLocalServerTests: XCTestCase {
         XCTAssertTrue(garbage.hasPrefix("HTTP/1.1 400"), garbage)
     }
 
+    func testRepeatedHeaderLinesAreJoinedAndCookieIsOneList() async throws {
+        server.route("/h") { request in CYLLocalResponse("cookie=\(request.headers["cookie"] ?? "-")|x=\(request.headers["x-multi"] ?? "-")") }
+        try server.start()
+        let answer = try await raw(["GET /h HTTP/1.1\r\nHost: x\r\nCookie: a=1\r\nCookie: b=2\r\nX-Multi: p\r\nX-Multi: q\r\n\r\n"])
+        XCTAssertTrue(answer.hasSuffix("cookie=a=1; b=2|x=p, q"), answer)
+    }
+
     func testHeadHasNoBody() async throws {
         server.route("/ping") { _ in CYLLocalResponse("pong") }
         try server.start()
@@ -331,20 +338,14 @@ final class CYLLocalServerTests: XCTestCase {
         server.stop()
         XCTAssertFalse(server.isRunning)
         XCTAssertEqual(server.port, 0)
-        // [EN] The system closes the socket a moment after `cancel()`: poll until the connection is refused. [CN] 系统在 `cancel()` 之后
-        //      稍后才关闭 socket：轮询直到连接被拒绝。
+        // [EN] `stop()` returns once the socket is closed: the very next connection is refused, no polling. [CN] `stop()` 在 socket 关闭后才返回：紧接着的连接即被拒绝，无需轮询。
         let target = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/ping"))
-        var refused = false
-        for _ in 0..<30 {
-            do {
-                _ = try await fetch(target)
-                try await Task.sleep(nanoseconds: 100_000_000)
-            } catch {
-                refused = true
-                break
-            }
+        do {
+            _ = try await fetch(target)
+            XCTFail("the port \(port) still answers right after stop()")
+        } catch {
+            // refused, as expected
         }
-        XCTAssertTrue(refused, "the port \(port) still answers 3 s after stop()")
         // [EN] And the server can start again, with routes kept. [CN] 并且可以再次启动，路由保留。
         let again = try server.start()
         XCTAssertNotEqual(again, 0)
