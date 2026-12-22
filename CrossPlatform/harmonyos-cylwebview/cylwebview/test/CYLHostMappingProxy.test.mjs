@@ -119,3 +119,30 @@ test('a mapped IP that refuses ends with 502 and the system resolver is never as
   await tick();
   assert.deepEqual(asked, ['other.test'], 'an unmapped host does');
 });
+
+// [EN] Review of #70 (buffer cap): a client that keeps sending while the tunnel is still connecting cannot grow the buffer without a limit;
+//      past 1 MiB the session answers 400, closes, and a connection that comes up late is closed.
+// [CN] #70 评审（缓冲上限）：隧道仍在连接时客户端持续发送，缓冲不会无限增长；超过 1 MiB 会话应答 400 并关闭，晚到的连接被关闭。
+test('bytes sent while the tunnel is connecting are capped', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const clientOut = [];
+  const log = { closedClient: 0, closedUp: 0 };
+  const client = { write: (b) => clientOut.push(text(b)), close: () => { log.closedClient++; } };
+  const network = {
+    resolve: async () => '1.1.1.1',
+    connect: async () => { await gate; return { write: () => {}, close: () => { log.closedUp++; } }; },
+  };
+  const s = new m.CYLConnectSession(client, network);
+  s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  s.feed(new Uint8Array(m.CYL_MAX_PENDING_BYTES).fill(1));
+  assert.deepEqual(clientOut, [], 'exactly the cap is still kept');
+  s.feed(new Uint8Array(1));
+  assert.match(clientOut[0], /^HTTP\/1\.1 400/);
+  assert.equal(log.closedClient, 1);
+  release();
+  await tick();
+  assert.equal(log.closedUp, 1, 'a connection that comes up late is closed');
+  assert.equal(clientOut.length, 1, 'no 200 after the 400');
+});

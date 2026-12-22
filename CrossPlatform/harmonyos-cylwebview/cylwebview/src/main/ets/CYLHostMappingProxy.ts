@@ -94,6 +94,9 @@ export interface CYLProxyNetwork {
   connect(ip: string, port: number, onData: (bytes: Uint8Array) => void, onClose: () => void): Promise<CYLProxyUpstream>;
 }
 
+// [EN] Bytes a client may send before its tunnel is up (the head is capped at 8 KiB by the parser): more closes the session. [CN] 隧道建立前客户端最多可发送的字节数（请求头由解析器限制为 8 KiB）：超过则关闭会话。
+export const CYL_MAX_PENDING_BYTES = 1024 * 1024;
+
 const ENCODER_OK = 'HTTP/1.1 200 Connection Established\r\n\r\n';
 const ENCODER_BAD_REQUEST = 'HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n';
 const ENCODER_BAD_GATEWAY = 'HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n';
@@ -147,6 +150,9 @@ export class CYLConnectSession {
     }
     this.buffer = join(this.buffer, bytes);
     if (this.state !== 'head') {
+      if (this.buffer.length > CYL_MAX_PENDING_BYTES) {
+        this.fail(ENCODER_BAD_REQUEST);
+      }
       return;
     }
     const head = cylParseConnectHead(this.buffer);
