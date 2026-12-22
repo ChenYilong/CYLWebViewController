@@ -209,13 +209,14 @@ Rubric / 评分（100，及格 60）：every open PR merged or reported 40; mast
 - [x] C3. iOS local server: refuse `..` as a path component only (a file such as `a..b.txt` is served)
 - [x] C4. iOS local server: tests for the header token, `HEAD` and 431
 - [x] C5. Android local server tests: nothing to add; the Ktor server of #60 already tests 413 and slow senders and has no 431 path of its own
-- [ ] C6. iOS: `stop()` waits for the port release; engine tests (redirect, cookies, errors, HTTPS SNI); engine / Cronet exclusivity
-- [ ] C7. Android: panel view logic tests and split, localised strings, SSL error main-frame cases, `CYLLocalProxy` thread visibility, repeated `Cookie` lines
-- [ ] C8. HarmonyOS (**CI cannot compile it**): CONNECT proxy limits, local server deadlines and token, long build functions
+- [x] C6. iOS (2026-12-22, run locally on an own simulator: LocalServerKit 17 of 17, engine 8 of 8): `stop()` waits for the socket to close; repeated header lines joined; engine tests for redirects, cookies and a refused connection; `install` refuses while another transport is set; `uninstall` ends the session
+- [ ] C12. iOS engine: HTTPS with a mapped host (SNI, certificate) needs a TLS test server; **a POST answered 307 ends with status 0** (known gap, an expected failure in the test; belongs to CYLCURLNetworking, another repository)
+- [ ] C7. Android: done 2026-12-22: all lines of a repeated header kept, `Cookie` joined with `; ` (`:cylwebview:testDebugUnitTest` and `:app:testDebugUnitTest` pass locally). Left: panel view logic tests and split, localised strings, SSL error main-frame cases. `CYLLocalProxy` thread visibility belongs to CYLCURLNetworking, another repository
+- [ ] C8. HarmonyOS (**CI cannot compile it**): done 2026-12-22: CONNECT buffer cap of 1 MiB (node test, 74 pass). Left: refuse loopback or private targets (a decision: the example maps to 127.0.0.1), session close and timeouts, `enable()` re-entry and await, local server deadlines and token, long build functions
 - [x] C9a. Flutter / React Native: panel restores the previous value, not `true` (2026-12-22; RN test run locally 6 of 6, Dart test NOT VERIFIED)
-- [ ] C9b. Flutter / React Native: load-end and timeout tests; card order tests
-- [ ] C10. Docs: local server parity table, platform matrix, #71 wording, task 35 prompt verbatim; Android docs say the panel restores the default, the code restores the previous value
-- [ ] C11. Found while merging (**not compiled by hvigor**): the HarmonyOS card URLs now drop `token={token}` (node tests only); HarmonyOS notes on Showcase and token need a re-check
+- [ ] C9b. Flutter / React Native: done 2026-12-22: card order tests already existed in both; a Flutter run-flow test (about:blank first, timeout, DNS flag put back; 19 example tests pass locally). Left: React Native run flow (needs a React renderer) and a late-event test of the load-end filter
+- [ ] C10. Docs: done 2026-12-22: Android and iOS local server parity table in docs/Local-Server.md. Left: platform matrix, #71 wording, task 35 prompt verbatim (the original prompt is not in the repository), Android docs say the panel restores the default, the code restores the previous value
+- [ ] C11. Found while merging (**not compiled by hvigor**): the HarmonyOS card URLs drop `token={token}`; `node --test scripts/shared-scenarios.test.js` passes (20 of 20, local 2026-12-22), hvigor build not run; HarmonyOS notes on Showcase and token need a re-check
 
 ### Needs a device, emulator or another machine / 需要设备、模拟器或另一台机器
 
@@ -246,14 +247,17 @@ Status 2026-12-21: C1 to C5 closed (commit `7f5ca62`, all 12 checks green). Full
 | Item | Verified? | Command for the owner / 所有者执行 |
 |:---|:---|:---|
 | C9a React Native: panel restores previous value, `fallbackToSystemDns()` getter | local (`CYLWebViewHttpDns.test.mjs` 6 of 6 on a type-stripped copy); `tsc` is CI | `cd CrossPlatform/react-native-cylwebview && npm test && npx tsc -p tsconfig.build.json --noEmit` |
-| C9a Flutter: same, `CYLWebViewHttpDns.fallbackToSystemDns` | NOT VERIFIED | `cd CrossPlatform/flutter_cylwebview && flutter analyze && flutter test` |
-| C6 iOS `stop()` waits for the port; engine tests (redirect, cookies, errors, HTTPS SNI) | not written | needs a Mac with Xcode 16.3 |
-| C7 Android panel logic tests, localised strings, SSL error cases, `CYLLocalProxy` visibility | not written | `./gradlew :app:testDebugUnitTest` |
-| C8 HarmonyOS CONNECT limits, #59 redirect bypass, #62 `stopServer()`, #55 `enable()` await, #66 deadline | not written (no hvigor on this machine, and the `net.http` redirect option could not be checked without it) | DevEco Studio / `hvigorw assembleHap` |
-| C9b load-end, timeout and card order tests | not written | as C9a |
-| C10 docs parity table, platform matrix | not written | none |
-| C11 HarmonyOS card URLs without `token={token}` | not written | `node --test scripts/shared-scenarios.test.js` then hvigor |
+| C9a Flutter: same, `CYLWebViewHttpDns.fallbackToSystemDns` | local 2026-12-22 (`flutter analyze` clean; plugin 21 tests, example 19 tests) | `cd CrossPlatform/flutter_cylwebview && flutter analyze && flutter test` |
+| C6 iOS `stop()` waits; engine redirect, cookie, error and exclusion tests | local 2026-12-22 (own simulator: LocalServerKit 17 of 17, engine 8 of 8); CI runs both on the head | `xcodebuild test -scheme CYLWebViewController-Package` (see scripts/unit-tests.sh) |
+| C7 Android repeated header lines | local 2026-12-22 (`:cylwebview:testDebugUnitTest`, `:app:testDebugUnitTest`); panel tests, localisation, SSL cases not written | `gradle -p Example-Android :cylwebview:testDebugUnitTest :app:testDebugUnitTest` |
+| C8 HarmonyOS CONNECT buffer cap | local (node, 74 pass); ArkTS not compiled; the other limits, #59 redirect bypass, #62 `stopServer()`, #55 `enable()` await, #66 deadline not written (no hvigor here) | `cd CrossPlatform/harmonyos-cylwebview/cylwebview && node --test`, then DevEco / `hvigorw assembleHap` |
+| C9b Flutter run-flow test | local 2026-12-22; RN run flow and load-end late-event test not written | `cd CrossPlatform/flutter_cylwebview/example && flutter test` |
+| C10 docs parity table | written; platform matrix, #71 wording, task 35 prompt not written | none |
+| C11 HarmonyOS card URLs without `token={token}` | node test local (20 of 20); hvigor not run | `node --test scripts/shared-scenarios.test.js` then hvigor |
 | Release script dry run | local: ran `scripts/sync-spm-mirror.sh master` into a bare repository, tag `0.0.0-dryrun`, a rerun printed "nothing written"; the real mirror was not touched | as in the section above |
 
 [EN] Release is still blocked: `Package.swift` pins CYLCURLNetworking by revision `4135ac9`, so a versioned mirror tag cannot be used by version (A5). Score stays 80 / 100: C9a is written, but only the RN half is run, and nothing else moved.
 [CN] 发布仍被阻塞：`Package.swift` 按提交号 `4135ac9` 固定 CYLCURLNetworking，带版本号的镜像 tag 无法按版本使用（A5）。评分维持 80 / 100：C9a 已写，但只运行了 RN 一半，其余没有变化。
+
+Status 2026-12-22 (second pass): C6 closed (new item C12 for what it left), C9a verified (Flutter), and part of C7, C8, C9b, C10 done; every run listed in the table above was local on this Mac, CI is the check on the head. Found on the way: a POST answered 307 ends with status 0 through the engine (C12); the Ktor server kept only the last line of a repeated header, and so did the iOS parser (fixed); the Android route match is a plain prefix, the iOS one whole segments (in the parity table, not unified). Score 86 / 100; TODO (14): C7, C8, C9b, C10, C11, C12 left parts, B1-B5, A1-A6.
+状态（2026-12-22，第二轮）：C6 关闭（遗留项记为 C12），C9a（Flutter）已验证，C7、C8、C9b、C10 完成一部分；上表所有运行都在本机完成，CI 是对该提交的检查。途中发现：经引擎发送、被 307 应答的 POST 以状态码 0 结束（C12）；Ktor 服务与 iOS 解析器都只保留重复头的最后一行（已修复）；Android 路由是普通前缀，iOS 是整段匹配（已写入对照表，未统一）。评分 86 / 100；TODO（14）：C7、C8、C9b、C10、C11、C12 余下部分，B1-B5，A1-A6。

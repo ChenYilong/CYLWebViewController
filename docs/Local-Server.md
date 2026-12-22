@@ -306,6 +306,26 @@ Mate 70 Pro emulator, HarmonyOS 6.0.1, `const.ohos.apiversion` 21, unsigned HAP 
 | HarmonyOS | **done** (task 36): pure parser, router and routes with 15 node tests; `CYLLocalServer` on `TCPSocketServer`; Test panel group; run on the Mate 70 Pro emulator (API 21): A, B, C, E, F pass, D and H pass by a failed load, G was "Not available here" while the platform had no host mapping; since the merge of `feat/panel-v2-harmony` (2026-12-19) `hostMapping` is a live switch (static code, compiled, not run), so card G is runnable and **not run**. HTTPDNS for the server itself (H3) is not built. See the HarmonyOS section above |
 | Mini Program | impossible: a Mini Program cannot open a listening socket |
 
+### Android and iOS side by side (2026-12-22) / Android 与 iOS 对照
+
+[EN] Read from the code and the tests of both. "Differs" rows are real differences, not yet unified.
+[CN] 依据两边的代码与测试整理。“不同”的行是尚未统一的真实差异。
+
+| Rule | Android (`CYLLocalServer.kt`, Ktor CIO) | iOS (`CYLLocalServer.swift`, `NWListener`) |
+|:---|:---|:---|
+| Bind | 127.0.0.1, port from the system | same |
+| Token | `token` query or `x-cyl-token` header, else 403; checked before the body is read | same, 403 |
+| Route match | longest prefix, a plain string prefix (`/echo` also answers `/echoes`) **differs** | longest prefix on whole path segments (`/echo` does not answer `/echoes`) |
+| Request body | up to 8 MiB, 413 above; a chunked body is counted while read **differs** | up to 8 MiB, 413 above; a chunked body is 501 |
+| Header size | Ktor's own limit (no 431 of our own) **differs** | 64 KiB, 431 above |
+| Repeated header lines | joined `, `; `Cookie` joined `; ` (since 2026-12-22) | same (since 2026-12-22) |
+| Repeated `Set-Cookie` | kept as separate lines | same |
+| `HEAD` | no body | no body |
+| `stop()` | frees the port; Ktor `stop(0, 1000)` blocks until the engine is down (at most 1 s) | frees the port; returns when the socket is closed (at most 1 s) |
+| App to background | not applicable | the listener is made again when the app returns |
+| Assets route | `assetRoute(prefix, assets)` from the APK assets | `assetRoute(prefix, directory:)` from a folder; a `..` path component is a 404 |
+
+
 ## Evidence / 证据
 
 **[EN]** Ran: `:cylwebview:testDebugUnitTest --tests '*LocalServer*'` (8 tests: GET/POST echo, two hosts on one port, longest prefix / 404 / 500, token, repeated `Set-Cookie` and redirect, asset route MIME and `..`,
