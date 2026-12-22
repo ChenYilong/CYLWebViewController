@@ -104,8 +104,18 @@ void main() {
     expect(cylStatusOf(CYLKind.manual, manualAnswer: false), CYLStatus.failed);
   });
 
+  test('the end of a page ends the wait only for the page being waited for', () {
+    expect(cylEndBelongsToLoad('about:blank', 'about:blank'), isTrue);
+    expect(cylEndBelongsToLoad('https://github.com/login', 'about:blank'), isFalse);
+    expect(cylEndBelongsToLoad('https://github.com/login', 'https://github.com/login'), isTrue);
+    expect(cylEndBelongsToLoad('about:blank', 'https://github.com/login'), isFalse);
+    // The known limit: a late end of an earlier real page looks the same; the panel loads about:blank first.
+    expect(cylEndBelongsToLoad('https://example.com/earlier', 'https://github.com/login'), isTrue);
+  });
+
   test('cards of the shared file', () {
-    expect(cards.length, 4 + 8 + 14);
+    // The count comes from the file: a new scenario does not break this test.
+    expect(cards.length, (data['scenarios'] as List).length + (data['localServerScenarios'] as List).length + (data['dnsPollutionCases'] as List).length);
     expect(cylStatus0(cards['dnsIspSpecific']!.kind), CYLStatus.notPorted);
     expect(cylStatus0(cards['dnsSpeedRanking']!.kind), CYLStatus.notPorted);
     expect(cylStatus0(cards['dnsInvalidSystemDns']!.kind), CYLStatus.manual);

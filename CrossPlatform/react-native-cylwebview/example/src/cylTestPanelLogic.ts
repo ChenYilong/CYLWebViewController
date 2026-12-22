@@ -65,6 +65,17 @@ export function cylOrigin(url: string): string {
   return /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+/i.exec(url)?.[0] ?? url;
 }
 
+/**
+ * [EN] Whether the end (finished or failed) of the page at [stateUrl] ends the wait for the load of [loadUrl]: only a page of the same origin does (for
+ *      `about:blank` only `about:blank`). What cannot be told apart by the address is a late end of an earlier page of the SAME origin: the Test panel
+ *      protects against it by loading `about:blank` first and waiting for its end (review of #54).
+ * [CN] 位于 [stateUrl] 的页面结束（完成或失败）是否结束对 [loadUrl] 加载的等待：只有同源页面算（`about:blank` 只认 `about:blank`）。仅凭地址分不出的是同源上一个页面的迟到结束：
+ *      测试面板先加载 `about:blank` 并等待其结束来防范（#54 评审）。
+ */
+export function cylEndBelongsToLoad(stateUrl: string | null | undefined, loadUrl: string): boolean {
+  return (stateUrl ?? '').startsWith(cylOrigin(loadUrl));
+}
+
 /** [EN] `a.com=1.2.3.4, b.com=5.6.7.8` to a map; entries without `=` are ignored. [CN] 把 `host=ip` 列表（逗号或空白分隔）转为映射，没有 `=` 的项忽略。 */
 export function cylParseHostMappings(text: string): Record<string, string> {
   const mappings: Record<string, string> = {};

@@ -259,6 +259,13 @@ class CYLPanelOutcome {
 
 /// [EN] Seconds a run may take before it counts as timed out, and the error text of the load wait for it. [CN] 一次运行超过多少秒算超时，以及加载等待为此返回的错误文字。
 const int cylLimitSeconds = 30;
+/// [EN] Whether the end (finished or failed) of the page at [stateUrl] ends the wait for the load of [loadingUrl]: while `about:blank` is awaited only its own
+///      end counts, and while a page is awaited the (late) end of `about:blank` does not. A late end of an earlier real page cannot be told apart by the address;
+///      the panel protects against it by loading `about:blank` first and waiting for its end (review of #53; Android: `blankFirst`, `pageFinished`).
+/// [CN] 位于 [stateUrl] 的页面结束（完成或失败）是否结束对 [loadingUrl] 加载的等待：等待 `about:blank` 时只认它自己的结束，等待页面时（迟到的）`about:blank` 结束不算。
+///      更早真实页面的迟到结束仅凭地址分不出；面板先加载 `about:blank` 并等待其结束来防范（#53 评审；Android：`blankFirst`、`pageFinished`）。
+bool cylEndBelongsToLoad(String? stateUrl, String? loadingUrl) => (stateUrl == 'about:blank') == (loadingUrl == 'about:blank');
+
 const String cylTimeoutText = 'did not finish loading in 30 s';
 
 /// [EN] Builds the rows of a run (Android: `CYLPanelLogic.run`). [loaded] false means the page did not load ([loadError] says why);

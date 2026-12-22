@@ -190,7 +190,7 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
       // [EN] Only the end of the page being waited for counts: while `about:blank` is awaited only its end does, and while the target is awaited the
       //      (late) end of `about:blank` does not (Android: `blankFirst`, `pageFinished`). [CN] 只有正在等待的页面的结束才算：等待 `about:blank` 时只认它自己的结束，等待目标页面时（迟到的）`about:blank` 结束不算（Android：`blankFirst`、`pageFinished`）。
       final end = _loadEnd;
-      final mine = (state.url == 'about:blank') == (_loadingUrl == 'about:blank');
+      final mine = cylEndBelongsToLoad(state.url, _loadingUrl);
       if (end == null || end.isCompleted || !mine) return;
       if (state.phase == CYLWebViewLoadPhase.finished) end.complete(null);
       if (state.phase == CYLWebViewLoadPhase.failed) end.complete(state.description ?? 'load failed');

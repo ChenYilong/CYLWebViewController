@@ -11,6 +11,7 @@ import {
   cylFirstSentence, cylMatches, cylPassed, cylPickText, cylProbeLabel, cylResolveUrl, cylRun, cylRunAll, cylScore, cylSentences, cylSettleMs,
   cylSingle, cylSkippedRow, cylStatus0, cylStatusOf, cylStatusTitle, cylSummaryLine, cylUnavailableSwitches,
 } from '../cylPanelV2Logic.ts';
+import { cylEndBelongsToLoad } from '../cylTestPanelLogic.ts';
 
 const data = JSON.parse(readFileSync(new URL('../../../../../Example-Shared/catalog/cyl_webview_scenarios.json', import.meta.url), 'utf8'));
 const cardList = cylBuildCards(data, 'en');
@@ -119,7 +120,8 @@ test('status model', () => {
 });
 
 test('cards of the shared file', () => {
-  assert.strictEqual(cardList.length, 4 + 8 + 14);
+  // the count comes from the file: a new scenario does not break this test
+  assert.strictEqual(cardList.length, data.scenarios.length + data.localServerScenarios.length + data.dnsPollutionCases.length);
   // the order of Android: scenarios, local server, DNS pollution
   assert.deepStrictEqual([...new Set(cardList.map((card) => card.group))], ['Real page', 'Local server', 'DNS pollution']);
   assert.strictEqual(cylStatus0(cards.dnsIspSpecific), 'Not ported');
@@ -207,4 +209,20 @@ test('checks: operators, the load row, timing, switches that are not served', ()
   assert.strictEqual(cylCompareBlocker(cards.dnsPollutedLoopback, titles, states), 'Host mapping: TODO: no call');
   assert.strictEqual(cylCompareBlocker(cards.dnsBaseline, titles, states), null);
   assert.deepStrictEqual(cylUnavailableSwitches(cards.githubLogin, states), ['cookieSetHook', 'cookieGetHook', 'hostMapping']);
+});
+
+// [EN] Review of #54 (load-end filter): which page end ends the wait. [CN] #54 评审（加载结束过滤）：哪个页面的结束会结束等待。
+test('the end of a page ends the wait only for a load of the same origin', () => {
+  // waiting for about:blank: only its own end counts, a late end of a real page does not
+  assert.ok(cylEndBelongsToLoad('about:blank', 'about:blank'));
+  assert.ok(!cylEndBelongsToLoad('https://github.com/login', 'about:blank'));
+  assert.ok(!cylEndBelongsToLoad(null, 'about:blank'));
+  // waiting for a page: the late end of about:blank and of another origin do not count
+  assert.ok(cylEndBelongsToLoad('https://github.com/login?x=1', 'https://github.com/login'));
+  assert.ok(cylEndBelongsToLoad('https://github.com/session', 'https://github.com/login'), 'a redirect inside the origin is the same load');
+  assert.ok(!cylEndBelongsToLoad('about:blank', 'https://github.com/login'));
+  assert.ok(!cylEndBelongsToLoad('https://example.com/', 'https://github.com/login'));
+  assert.ok(!cylEndBelongsToLoad(undefined, 'https://github.com/login'));
+  // the known limit: a late end of an earlier page of the SAME origin looks the same, so the panel loads about:blank first
+  assert.ok(cylEndBelongsToLoad('https://github.com/earlier', 'https://github.com/login'));
 });
