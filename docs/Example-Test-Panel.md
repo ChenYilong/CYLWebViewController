@@ -167,6 +167,27 @@ evidence in docs/Examples.md."
 | Platform | State | Evidence |
 |:---|:---|:---|
 | HarmonyOS | partial (2026-12-18) | Test button, 13 disabled switches with `notReady`, scenarios with page and cookie probes: `hvigorw assembleHap` (JDK 17, entry default and emulator HAP) BUILD SUCCESSFUL on 2026-12-19; the panel with these switches was run on the emulator (see "Update 2026-12-19" below); the Local server group also ran on the emulator (task 36, section below). [EN] Three switches are live (2026-12-19): `ajaxHook` (PR #59: compiled and run on the emulator), `hostMapping` and `webViewPool` (PR #70: compiled; `hostMapping` run on the emulator); every other switch is disabled with its `notReady` reason (`eventLog` too: the library has the hook, the example has no event tags). [CN] 三个开关可用（2026-12-19）：`ajaxHook`（PR #59：已编译并在模拟器上运行）、`hostMapping` 与 `webViewPool`（PR #70：已编译；`hostMapping` 已在模拟器运行）；其余开关均禁用并显示 `notReady` 原因（`eventLog` 也是：库有该钩子，示例还没有事件标签）。 See [Examples.md](Examples.md), "HarmonyOS: Test panel". **Panel v2: aligned with Android (PR #61) on 2026-12-18** (wording and rules of the Android panel, see "Panel v2: HarmonyOS" below / 措辞与规则与 Android 面板一致，见下文). |
+## Platform matrix of the switches (2026-12-22) / 各平台开关矩阵
+
+[EN] Generated from `Example-Shared/catalog/cyl_webview_scenarios.json` (`notReady` per platform, 2026-12-22): **live** = the switch works on that platform, **n/a** = it cannot exist there (the reason is in the file), **TODO** = not written yet; a disabled switch is shown with its reason, never hidden and never faked. Cards with a native probe (`githubLogin`, `githubRedirect`) read the app's cookie store on iOS and Android; Flutter and React Native skip that probe and show it as "native probe, not read here", the card still runs its page probes. The Local server group needs the platform's local server: Android and iOS and HarmonyOS have one, Flutter and React Native do not (TODO in docs/Local-Server-CrossPlatform.md), so those cards are "Not run" with the reason.
+[CN] 由 `Example-Shared/catalog/cyl_webview_scenarios.json`（各平台 `notReady`，2026-12-22）生成：**live** = 该平台开关可用，**n/a** = 该平台不可能有（原因见文件），**TODO** = 尚未编写；不可用的开关显示原因，不隐藏也不伪造。带原生检查的卡片（`githubLogin`、`githubRedirect`）在 iOS 与 Android 读取应用的 cookie 存储；Flutter 与 React Native 跳过该检查并显示 “native probe, not read here”，卡片仍运行页面检查。本地服务组需要该平台的本地服务：Android、iOS、鸿蒙有，Flutter 与 React Native 没有（见 docs/Local-Server-CrossPlatform.md 的 TODO），因此这些卡片显示 “Not run” 及原因。
+
+| Switch | iOS | Android | Flutter | React Native | HarmonyOS | Mini Program |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|
+| `ajaxHook` | live | live | live | live | live | n/a |
+| `hookIncludedPages` | live | TODO | TODO | TODO | TODO | n/a |
+| `hookExcludedPages` | live | TODO | TODO | TODO | TODO | n/a |
+| `cookieSetHook` | live | n/a | TODO | TODO | n/a | n/a |
+| `cookieGetHook` | live | n/a | TODO | TODO | n/a | n/a |
+| `cookieHookExcludedPages` | live | n/a | TODO | TODO | n/a | n/a |
+| `removeCookiesMissingInWebView` | live | n/a | TODO | TODO | n/a | n/a |
+| `hostMapping` | live | live | live | live | live | n/a |
+| `cronetTransport` | live | TODO | TODO | TODO | TODO | n/a |
+| `offlinePackage` | live | n/a | n/a | n/a | n/a | n/a |
+| `webViewPool` | live | live | live | live | live | n/a |
+| `eventLog` | live | TODO | TODO | TODO | TODO | n/a |
+| `remoteBridgeScript` | TODO | TODO | TODO | TODO | TODO | TODO |
+
 ## Status: React Native (2026-12-18) / 状态：React Native
 
 | Platform | State | Evidence |
@@ -279,11 +300,11 @@ Logic is in plain Kotlin (`CYLExamplePanelModel.kt`: status, locale pick, probe 
 **已验证**（emulator-5558，浅色与深色）：`:app:testDebugUnitTest --tests '*Panel*' --tests '*Scenario*'` 11 项 0 失败；`node --test scripts/shared-scenarios.test.js` 11/11；`:app:assembleDebug`。对比开 / 关：本地 DNS 用例 G 开 2/2、关 0/2（`net::ERR_NAME_NOT_RESOLVED`）：开关有影响；回显 7/7 对 7/7、GitHub 登录页 9/9 对 9/9（关闭 Ajax 钩子）：结果相同，这两个页面不依赖钩子。全部自动运行：32 秒运行 16 个，15 个通过、1 个失败（见下），4 个未运行（登录 POST 为 TODO，C 与 E 需要真实 IP，H 由 JVM 测试覆盖）。手动用例 G：“我看到了”把标签设为通过。新视图发现两点：(a) DNS 用例 B（“github.com 解析成 127.0.0.1”，期望页面打不开）失败：页面能打开，因为所有映射 IP 失败时库会回退到系统 DNS（`CYLWebViewHttpDns` 注释），需要负责人决定修改的是用例 B 的文字，而不是库；(b) 用例 D（失效 IP 203.0.113.10）单独运行时以 `net::ERR_TIMED_OUT` 结束（84 秒），在“全部运行”中却通过，可能是此前 github.com 加载留下的复用连接：与顺序有关，未深究。
 **未做：** 其他平台（iOS、Flutter、React Native、HarmonyOS、小程序：待办，它们忽略这些 JSON 新字段）；未按“我没看到”，未查看“未移植”用例的详情页，未在中文设备语言下运行（语言选择仅有单元测试）；只测了一个模拟器尺寸。
 
-**[EN]** DNS case field `fallbackToSystemDns` (optional boolean, task 37). The panel sets `CYLWebViewHttpDns.fallbackToSystemDns` to it before the run and puts the default (true) back
-after the run, whatever the result; without the field the default stays. Only case B sets it, to `false`, so the pollution is not hidden by the system-DNS fallback; case D keeps the
+**[EN]** DNS case field `fallbackToSystemDns` (optional boolean, task 37). The panel sets `CYLWebViewHttpDns.fallbackToSystemDns` to it before the run and puts back the value the app had before the run (the default true unless the app changed it)
+after the run, whatever the result; without the field the value stays. Only case B sets it, to `false`, so the pollution is not hidden by the system-DNS fallback; case D keeps the
 fallback on by design and says so. `scripts/shared-scenarios.test.js` checks that it is a boolean and that only B turns it off. The Mini Program has no host mapping and ignores it. HarmonyOS does not read it either: its proxy (`CYLHostMappingProxy`, static code, UNVERIFIED) never falls back from a mapped IP to the system DNS, so case B already behaves as `false`. Run on the emulator (Mate 70 Pro, API 21, 2026-12-19, build of the PR 62 head `0700d7a`, which has the same HarmonyOS code as this branch): case B with `github.com=127.0.0.1` and the `hostMapping` tag on: **Passed**, "Page did not load: expected", `ERR_TUNNEL_CONNECTION_FAILED` (the run also found that the panel ignored the mapping field; fixed in PR 55).
-**[CN]** DNS 用例字段 `fallbackToSystemDns`（可选布尔，任务 37）。面板在运行前把 `CYLWebViewHttpDns.fallbackToSystemDns` 设为该值，运行后无论结果如何都恢复默认值（true）；
-没有该字段则保持默认。只有用例 B 把它设为 `false`，使污染不被系统 DNS 回退掩盖；用例 D 有意保持回退开启并在文字中说明。`scripts/shared-scenarios.test.js` 校验它是布尔值，
+**[CN]** DNS 用例字段 `fallbackToSystemDns`（可选布尔，任务 37）。面板在运行前把 `CYLWebViewHttpDns.fallbackToSystemDns` 设为该值，运行后无论结果如何都恢复运行前的值（App 未改动时为默认值 true）；
+没有该字段则保持现状。只有用例 B 把它设为 `false`，使污染不被系统 DNS 回退掩盖；用例 D 有意保持回退开启并在文字中说明。`scripts/shared-scenarios.test.js` 校验它是布尔值，
 且只有 B 把它关闭。小程序没有域名映射，忽略该字段。鸿蒙也不读取它：其代理（`CYLHostMappingProxy`，静态代码，未验证）对已映射的 IP 从不回退到系统 DNS，所以用例 B 本来就等同于 `false`。在模拟器上运行（Mate 70 Pro，API 21，2026-12-19，PR 62 头提交 `0700d7a` 的构建，其鸿蒙代码与本分支相同）：用例 B 使用 `github.com=127.0.0.1` 并开启 `hostMapping` 标签：**Passed**，"Page did not load: expected"，`ERR_TUNNEL_CONNECTION_FAILED`（运行还发现面板忽略了映射输入框，已在 PR 55 修复）。
 
 ### React Native: aligned with Android (PR #61) on 2026-12-18 / 与 Android（PR #61）对齐，2026-12-18
@@ -295,8 +316,8 @@ fallback on by design and says so. `scripts/shared-scenarios.test.js` checks tha
 **[EN]** DNS case field `fallbackToSystemDns` (optional boolean, task 37). The panel sets `CYLWebViewHttpDns.fallbackToSystemDns` to it before the run and puts back the value the app had before the run (the default true unless the app changed it)
 after the run, whatever the result; without the field the value is left as it is. Only case B sets it, to `false`, so the pollution is not hidden by the system-DNS fallback; case D keeps the
 fallback on by design and says so. `scripts/shared-scenarios.test.js` checks that it is a boolean and that only B turns it off. Platforms without a host mapping (HarmonyOS, Mini Program) ignore it.
-**[CN]** DNS 用例字段 `fallbackToSystemDns`（可选布尔，任务 37）。面板在运行前把 `CYLWebViewHttpDns.fallbackToSystemDns` 设为该值，运行后无论结果如何都恢复默认值（true）；
-没有该字段则保持默认。只有用例 B 把它设为 `false`，使污染不被系统 DNS 回退掩盖；用例 D 有意保持回退开启并在文字中说明。`scripts/shared-scenarios.test.js` 校验它是布尔值，
+**[CN]** DNS 用例字段 `fallbackToSystemDns`（可选布尔，任务 37）。面板在运行前把 `CYLWebViewHttpDns.fallbackToSystemDns` 设为该值，运行后无论结果如何都恢复运行前的值（App 未改动时为默认值 true）；
+没有该字段则保持现状。只有用例 B 把它设为 `false`，使污染不被系统 DNS 回退掩盖；用例 D 有意保持回退开启并在文字中说明。`scripts/shared-scenarios.test.js` 校验它是布尔值，
 且只有 B 把它关闭。没有域名映射的平台（鸿蒙、小程序）忽略该字段。
 
 ### The `{token}` placeholder (task 35) / 占位符 `{token}`（任务 35）

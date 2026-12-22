@@ -173,7 +173,7 @@ Run on 2026-12-18 on emulator-5558 (1080x2400, API 37), debug build with the app
 | iOS | TODO (Mac session) | The Showcase group and banner in the example (CVCM, CYLSearch); the iOS local server of PR `feat/ios-local-server` serves the same pages; the side by side Ajax demo needs two `CYLWebView` with `enableAjaxHook` on and off (check that the hook switch is per web view on iOS); `dns` only where `CYLWebViewHttpDns`-like mapping exists. |
 | Flutter | TODO | The local server wrapper (docs/Local-Server.md, TODO) first; then the group and banner in the example page, `hostMapping` and `ajaxHook` through the plugin; compare sequential only (one web view at a time in the widget tree). |
 | React Native | TODO | Same as Flutter; `ajaxHook` is one setting for the process (`CYLWebViewHost.config`), so compare is sequential, not side by side. |
-| HarmonyOS | TODO | The local server (task 36) exists; `bridge`, `cookies`, `sso`, `network` need no switch and can run; `ajax` and `dns` need the hook and the mapping (not ported). |
+| HarmonyOS | TODO (re-checked 2026-12-22) | No Showcase group exists on HarmonyOS yet. The local server (task 36) exists, and `ajaxHook` and `hostMapping` are live switches now (platform matrix in docs/Example-Test-Panel.md), so `ajax` and `dns` could run too. The HarmonyOS example server takes no token: the Test panel drops `token={token}` from card URLs (`CYLExampleScenarioLogic.ts`, node-tested, not built with hvigor); the Showcase pages' `withToken` snippet would be harmless there, but nothing was run. |
 | Mini Program | not possible for local pages | A web-view page cannot be scripted and there is no server; only the real sites can be opened. |
 
 **[CN]**
@@ -184,7 +184,7 @@ Run on 2026-12-18 on emulator-5558 (1080x2400, API 37), debug build with the app
 | iOS | 待办（Mac 会话） | 示例中的展示组与横幅（CVCM、CYLSearch）；PR `feat/ios-local-server` 的 iOS 本地服务提供相同的页面；并排 Ajax 示例需要两个 `CYLWebView`，一个开启一个关闭 `enableAjaxHook`（确认 iOS 上钩子开关是按 web view 生效）；`dns` 只在存在类似 `CYLWebViewHttpDns` 的映射处提供。 |
 | Flutter | 待办 | 先要有本地服务封装（docs/Local-Server.md，待办）；然后在示例页面中加入展示组与横幅，通过插件提供 `hostMapping` 和 `ajaxHook`；只做先后对比（组件树中一次只有一个 web view）。 |
 | React Native | 待办 | 与 Flutter 相同；`ajaxHook` 是整个进程的单一设置（`CYLWebViewHost.config`），所以对比是先后，不是并排。 |
-| HarmonyOS | 待办 | 本地服务（任务 36）已存在；`bridge`、`cookies`、`sso`、`network` 不需要开关，可以运行；`ajax` 和 `dns` 需要钩子与映射（尚未移植）。 |
+| HarmonyOS | 待办（2026-12-22 复查） | 鸿蒙上还没有展示组。本地服务（任务 36）已存在，`ajaxHook` 与 `hostMapping` 现在是可用开关（见 docs/Example-Test-Panel.md 的平台矩阵），因此 `ajax` 和 `dns` 也可以运行。鸿蒙示例服务不使用令牌：测试面板从卡片 URL 去掉 `token={token}`（`CYLExampleScenarioLogic.ts`，有 node 测试，未用 hvigor 构建）；展示页的 `withToken` 片段在那里无害，但没有运行过。 |
 | 小程序 | 本地页面做不到 | web-view 页面无法编写脚本，也没有服务器；只能打开真实站点。 |
 
 ## 8. Rubric (task 38, 100) / 评分

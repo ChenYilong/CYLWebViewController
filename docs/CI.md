@@ -59,6 +59,8 @@ Carthage framework, no release workflow and no screenshot tests yet).
 
 - **[EN]** 2026-12-21: the `bridge-script` job also runs the React Native example's Test panel logic (`cylPanelV2Logic.test.mjs`, working directory `CrossPlatform/react-native-cylwebview/example`, no install needed).
 - **[CN]** 2026-12-21：`bridge-script` 任务同时运行 React Native 示例的测试面板逻辑（`cylPanelV2Logic.test.mjs`，工作目录 `CrossPlatform/react-native-cylwebview/example`，无需安装依赖）。
+- **[EN]** 2026-12-22 (local run, same command as the `android` job): `:cylwebview:testDebugUnitTest` 108 tests and `:app:testDebugUnitTest` 29 tests, 0 failures. The earlier wording ":app runs 3 tests" was true before #61, #68 and #69; do not quote a count without running it.
+- **[CN]** 2026-12-22（本机运行，命令与 `android` 任务相同）：`:cylwebview:testDebugUnitTest` 108 项、`:app:testDebugUnitTest` 29 项，0 失败。此前“:app 运行 3 项测试”的说法只在 #61、#68、#69 之前成立；不运行就不要引用数量。
 
 ## TODO
 
