@@ -219,6 +219,15 @@ class CYLLocalServerTest {
         }
 
     @Test
+    fun repeatedCookieLinesAreOneListAndOtherHeadersAreJoinedWithAComma() {
+        val s = server()
+        s.route("/") { CYLLocalResponse("cookie=${it.headers["cookie"]}|x=${it.headers["x-multi"]}") }
+        s.start()
+        val answer = raw(s.port, "GET / HTTP/1.1\r\nHost: localhost\r\nCookie: a=1\r\nCookie: b=2\r\nX-Multi: p\r\nX-Multi: q\r\nConnection: close\r\n\r\n".toByteArray())
+        assertTrue(answer, answer.contains("cookie=a=1; b=2|x=p, q"))
+    }
+
+    @Test
     fun chunkedBodyOverTheLimitIs413() {
         // [EN] A chunked body has no Content-Length: the server must count it. [CN] 分块请求体没有 Content-Length：服务必须自己计数。
         val s = server()

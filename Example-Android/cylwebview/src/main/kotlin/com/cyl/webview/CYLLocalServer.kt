@@ -206,7 +206,11 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     private suspend fun serve(call: ApplicationCall) {
         val uri = call.request.uri
         val headers = HashMap<String, String>()
-        call.request.headers.entries().forEach { headers[it.key.lowercase()] = it.value.joinToString(", ") }
+        // [EN] Repeated lines of one header are joined with ", " (RFC 9110), except `Cookie`: its lines are one list joined with "; " (RFC 6265, HTTP/2 splits it). [CN] 同名头的多行用 ", " 合并（RFC 9110），但 `Cookie` 例外：它的多行是一个以 "; " 连接的列表（RFC 6265，HTTP/2 会拆分它）。
+        // [EN] `entries()` of the CIO engine gave only the last line of a repeated header, so every name is asked with `getAll`. [CN] CIO 引擎的 `entries()` 对重复的头只给出最后一行，因此对每个名称用 `getAll` 取全部。
+        call.request.headers.names().forEach { name ->
+            headers[name.lowercase()] = call.request.headers.getAll(name).orEmpty().joinToString(if (name.equals("Cookie", ignoreCase = true)) "; " else ", ")
+        }
         val method = call.request.httpMethod.value
         val path = uri.substringBefore("?")
         val query = uri.substringAfter("?", "")
