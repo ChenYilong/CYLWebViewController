@@ -97,6 +97,9 @@ export interface CYLProxyNetwork {
 // [EN] Bytes a client may send before its tunnel is up (the head is capped at 8 KiB by the parser): more closes the session. [CN] 隧道建立前客户端最多可发送的字节数（请求头由解析器限制为 8 KiB）：超过则关闭会话。
 export const CYL_MAX_PENDING_BYTES = 1024 * 1024;
 
+// [EN] How long a tunnel may take to come up (resolve and connect together) before the client gets a 502. [CN] 隧道建立（解析加连接）允许的最长时间，超过则客户端收到 502。
+export const CYL_CONNECT_TIMEOUT_MS = 15000;
+
 const ENCODER_OK = 'HTTP/1.1 200 Connection Established\r\n\r\n';
 const ENCODER_BAD_REQUEST = 'HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n';
 const ENCODER_BAD_GATEWAY = 'HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n';
@@ -134,10 +137,13 @@ export class CYLConnectSession {
   private buffer: Uint8Array = new Uint8Array(0);
   private upstream: CYLProxyUpstream | null = null;
   private state: 'head' | 'connecting' | 'open' | 'closed' = 'head';
+  private timeoutMs: number;
+  private timer: number = -1;
 
-  constructor(client: CYLProxyClient, network: CYLProxyNetwork) {
+  constructor(client: CYLProxyClient, network: CYLProxyNetwork, timeoutMs: number = CYL_CONNECT_TIMEOUT_MS) {
     this.client = client;
     this.network = network;
+    this.timeoutMs = timeoutMs;
   }
 
   feed(bytes: Uint8Array): void {
@@ -174,6 +180,10 @@ export class CYLConnectSession {
   }
 
   private open(host: string, port: number): void {
+    // [EN] A resolve or connect that never answers ends with a 502 after the timeout; a late connection is closed (see below). [CN] 一直不应答的解析或连接在超时后以 502 结束；晚到的连接会被关闭（见下）。
+    this.timer = setTimeout((): void => {
+      this.fail(ENCODER_BAD_GATEWAY);
+    }, this.timeoutMs) as number;
     this.network.resolve(host).then((ip: string | null): Promise<CYLProxyUpstream | null> => {
       if (this.onTunnel !== null) {
         this.onTunnel(host, port, ip);
@@ -197,6 +207,7 @@ export class CYLConnectSession {
         upstream.close();
         return;
       }
+      this.stopTimer();
       this.upstream = upstream;
       this.state = 'open';
       this.client.write(ascii(ENCODER_OK));
@@ -207,6 +218,13 @@ export class CYLConnectSession {
     }, (): void => {
       this.fail(ENCODER_BAD_GATEWAY);
     });
+  }
+
+  private stopTimer(): void {
+    if (this.timer !== -1) {
+      clearTimeout(this.timer);
+      this.timer = -1;
+    }
   }
 
   private fail(answer: string): void {
@@ -222,6 +240,7 @@ export class CYLConnectSession {
       return;
     }
     this.state = 'closed';
+    this.stopTimer();
     if (this.upstream !== null) {
       this.upstream.close();
       this.upstream = null;

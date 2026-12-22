@@ -146,3 +146,62 @@ test('bytes sent while the tunnel is connecting are capped', async () => {
   assert.equal(log.closedUp, 1, 'a connection that comes up late is closed');
   assert.equal(clientOut.length, 1, 'no 200 after the 400');
 });
+
+// [EN] Review of #70 (timeouts and failures while connecting): a resolve or connect that never answers ends with 502 after the timeout and a
+//      connection that comes up late is closed; a rejecting resolve is a 502; a refusing upstream with bytes already buffered is a 502 and
+//      the bytes are dropped; the timer does not fire once the tunnel is open.
+// [CN] #70 评审（连接中的超时与失败）：一直不应答的解析或连接在超时后以 502 结束，晚到的连接被关闭；解析被拒绝是 502；上游拒绝且已缓冲字节时是 502，字节被丢弃；
+//      隧道建立后定时器不再触发。
+test('a connect that never answers is a 502 after the timeout, and a late connection is closed', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const out = [], log = { closedClient: 0, closedUp: 0 };
+  const client = { write: (b) => out.push(text(b)), close: () => { log.closedClient++; } };
+  const network = { resolve: async () => '1.1.1.1', connect: async () => { await gate; return { write: () => {}, close: () => { log.closedUp++; } }; } };
+  const s = new m.CYLConnectSession(client, network, 30);
+  s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await new Promise((r) => setTimeout(r, 80));
+  assert.match(out[0], /^HTTP\/1\.1 502/);
+  assert.equal(log.closedClient, 1);
+  release();
+  await tick();
+  assert.equal(log.closedUp, 1);
+  assert.equal(out.length, 1, 'no 200 after the 502');
+});
+
+test('a resolve that never answers is a 502 after the timeout', async () => {
+  const out = [], log = { closedClient: 0 };
+  const client = { write: (b) => out.push(text(b)), close: () => { log.closedClient++; } };
+  const network = { resolve: () => new Promise(() => {}), connect: async () => { throw new Error('never asked'); } };
+  const s = new m.CYLConnectSession(client, network, 30);
+  s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await new Promise((r) => setTimeout(r, 80));
+  assert.match(out[0], /^HTTP\/1\.1 502/);
+  assert.equal(log.closedClient, 1);
+});
+
+test('a rejecting resolve is a 502, and a refusing upstream drops the bytes already buffered', async () => {
+  const out = [], log = { closedClient: 0 };
+  const client = { write: (b) => out.push(text(b)), close: () => { log.closedClient++; } };
+  const rejecting = new m.CYLConnectSession(client, { resolve: async () => { throw new Error('resolver down'); }, connect: async () => null }, 1000);
+  rejecting.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  assert.match(out[0], /^HTTP\/1\.1 502/);
+  assert.equal(log.closedClient, 1);
+  const b = make(table('x.test=9.9.9.9'), { failConnect: true });
+  b.s.feed(bytes('CONNECT x.test:443 HTTP/1.1\r\n\r\nbuffered bytes'));
+  await tick();
+  assert.match(b.clientOut[0], /^HTTP\/1\.1 502/);
+  assert.deepEqual(b.upstreamOut, [], 'the buffered bytes never reach an upstream');
+});
+
+test('the timer does not fire once the tunnel is open', async () => {
+  const out = [];
+  const client = { write: (b) => out.push(text(b)), close: () => {} };
+  const network = { resolve: async () => '1.1.1.1', connect: async () => ({ write: () => {}, close: () => {} }) };
+  const s = new m.CYLConnectSession(client, network, 30);
+  s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(out.length, 1, 'only the 200');
+  assert.match(out[0], /^HTTP\/1\.1 200/);
+});
