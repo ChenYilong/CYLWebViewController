@@ -224,7 +224,7 @@ void main() {
     expect(calls.map((c) => c.method).toList(), ['enable', 'setFallbackToSystemDns']);
     expect((calls[0].arguments as Map)['fallbackToSystemDns'], false);
     expect((calls[1].arguments as Map)['fallbackToSystemDns'], true);
-    // [EN] NOT VERIFIED (2026-12-22): written without running (`flutter test`). The getter follows what was set. [CN] 未验证（2026-12-22）：编写时未运行（`flutter test`）。读取方法跟随最近一次设置。
+    // [EN] Run (2026-12-22): `flutter test` passes, and CI runs it. The getter follows what was set. [CN] 已运行（2026-12-22）：`flutter test` 通过，CI 也运行它。读取方法跟随最近一次设置。
     expect(CYLWebViewHttpDns.fallbackToSystemDns, true);
     await CYLWebViewHttpDns.setFallbackToSystemDns(false);
     expect(CYLWebViewHttpDns.fallbackToSystemDns, false);

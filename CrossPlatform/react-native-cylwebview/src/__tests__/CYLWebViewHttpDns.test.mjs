@@ -91,8 +91,8 @@ test('a failed enable restores the previous flag, false result and thrown error 
   assert.deepStrictEqual(calls, [true, false], 'back to the value set before');
 });
 
-// [EN] NOT VERIFIED (2026-12-22): written without running; `npm test` in CrossPlatform/react-native-cylwebview runs it.
-// [CN] 未验证（2026-12-22）：编写时未运行；在 CrossPlatform/react-native-cylwebview 执行 `npm test` 运行。
+// [EN] Run (2026-12-22): `npm test` in CrossPlatform/react-native-cylwebview passes, and CI runs it.
+// [CN] 已运行（2026-12-22）：在 CrossPlatform/react-native-cylwebview 执行 `npm test` 通过，CI 也运行它。
 test('fallbackToSystemDns() reads the value last set, true at first', async () => {
   const dns = createCYLWebViewHttpDns({
     enable: async () => true,
