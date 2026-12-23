@@ -352,7 +352,8 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     private fun hasPoolOriginRules(config: CYLJSBridgeConfig): Boolean {
         val pool = CYLWebViewPool.config
         return pool.allowedOriginRules == config.allowedOriginRules && pool.requiresOriginScoping == config.requiresOriginScoping &&
-            pool.ajaxConnectionFactory === config.ajaxConnectionFactory
+            pool.ajaxConnectionFactory === config.ajaxConnectionFactory &&
+            pool.ajaxMaxResponseBytes == config.ajaxMaxResponseBytes
     }
 
     /**

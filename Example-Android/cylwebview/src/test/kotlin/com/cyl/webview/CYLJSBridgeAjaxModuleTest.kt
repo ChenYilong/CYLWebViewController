@@ -977,6 +977,66 @@ class CYLJSBridgeAjaxModuleTest {
         assertEquals(200, (answers.single() as JSONObject).getInt("status"))
     }
 
+    // [EN] A connection that answers with the given status and body stream, with no network. [CN] 不经网络、返回给定状态与 body 流的连接。
+    private fun answering(status: Int, location: String? = null, body: () -> java.io.InputStream) =
+        object : java.net.HttpURLConnection(java.net.URL("http://h.test/")) {
+            override fun connect() {}
+            override fun disconnect() {}
+            override fun usingProxy() = false
+            override fun getResponseCode() = status
+            override fun getResponseMessage() = "OK"
+            override fun getHeaderFields(): Map<String, List<String>> = emptyMap()
+            override fun getHeaderField(name: String): String? = if (name == "Location") location else null
+            override fun getInputStream() = body()
+        }
+
+    private fun stream(read: () -> Int) = object : java.io.InputStream() {
+        override fun read() = read()
+        override fun read(b: ByteArray, off: Int, len: Int): Int = if (read() < 0) -1 else len
+    }
+
+    private fun fetch(connections: CYLJSBridgeAjaxConnectionFactory, async: Boolean = true): JSONObject {
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) }, connectionFactory = connections)
+        own.from(null, "open", JSONObject().put("id", 995).put("method", "GET").put("url", "http://h.test/").put("async", async))
+        val answers = Collections.synchronizedList(ArrayList<Any?>())
+        own.from(null, "send", JSONObject().put("id", 995).put("bodyType", "String").put("value", JSONObject.NULL).put("responseType", "arraybuffer"),
+            if (async) null else CYLJSBridgeResponseCallback { answers.add(it) })
+        if (async) return done(995)
+        val end = System.currentTimeMillis() + 8000
+        while (answers.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(10)
+        return answers.single() as JSONObject
+    }
+
+    @Test
+    fun anAnswerThatDoesNotFitInMemoryEndsWithAnError() {
+        for (async in listOf(true, false)) {
+            scripts.clear()
+            val result = fetch({ _ -> answering(200) { stream { throw OutOfMemoryError("test") } } }, async)
+            assertEquals("$async $result", 0, result.getInt("status"))
+            assertEquals("$async", "error", result.getString("errorType"))
+        }
+    }
+
+    @Test
+    fun anAnswerOverTheLimitEndsWithAnError() {
+        var left = Runtime.getRuntime().maxMemory() / 16 / 8192 + 2
+        val result = fetch({ _ -> answering(200) { stream { if (left-- > 0) 0 else -1 } } })
+        assertEquals(0, result.getInt("status"))
+        assertEquals("error", result.getString("errorType"))
+    }
+
+    @Test
+    fun theBodyOfARedirectIsNotRead() {
+        val held = java.util.concurrent.CountDownLatch(1)
+        var hop = 0
+        val result = fetch({ _ ->
+            if (hop++ == 0) answering(302, "http://h.test/next") { stream { held.await(30, java.util.concurrent.TimeUnit.SECONDS); -1 } }
+            else answering(200) { java.io.ByteArrayInputStream("ok".toByteArray()) }
+        })
+        held.countDown()
+        assertEquals(200, result.getInt("status"))
+    }
+
     @Test
     fun theAjaxHookNeedsAWebViewThatReportsFrames() {
         assertTrue(cylAjaxHookAllowed(true, true))

@@ -44,6 +44,9 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
 
     override val moduleName = "ajax"
 
+    /** [EN] Set from `CYLJSBridgeConfig.ajaxMaxResponseBytes`. [CN] 由 `CYLJSBridgeConfig.ajaxMaxResponseBytes` 设置。 */
+    override var maxResponseBytes: Long = super<CYLJSBridgeXMLHttpRequest.Environment>.maxResponseBytes
+
     // [EN] A synchronous XMLHttpRequest waits for the network: never on the main thread. Its own pool, so a bounded
     //      [networkExecutor] cannot deadlock with it.
     // [CN] 同步 XMLHttpRequest 要等待网络：不在主线程执行。使用独立线程池，避免与有界的 [networkExecutor] 互相等待。

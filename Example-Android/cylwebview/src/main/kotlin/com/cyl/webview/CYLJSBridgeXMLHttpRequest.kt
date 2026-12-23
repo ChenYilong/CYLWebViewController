@@ -67,6 +67,14 @@ class CYLJSBridgeXMLHttpRequest(
          */
         val connectionFactory: CYLJSBridgeAjaxConnectionFactory get() = CYLJSBridgeAjaxConnectionFactory.Default
 
+        /**
+         * [EN] The largest answer body passed to the page; a longer one ends the request with status 0. It is held several
+         *      times while it travels (bytes, text, JSON, script), so the default is a sixteenth of the app's largest heap.
+         * [CN] 传给页面的应答 body 上限；超过则以状态 0 结束请求。传递途中它会同时存在多份（字节、文本、JSON、脚本），
+         *      因此默认值为应用最大堆内存的十六分之一。
+         */
+        val maxResponseBytes: Long get() = Runtime.getRuntime().maxMemory() / 16
+
         /** [EN] Sends one state to the page (`window._CYLJSBridgeXHR.setProperties`). [CN] 把一个状态发给页面。 */
         fun sendProperties(properties: JSONObject)
 
@@ -215,11 +223,11 @@ class CYLJSBridgeXMLHttpRequest(
         }
         val timeout = body?.optLong("timeout", 0L) ?: 0L
         if (async || responseCallback == null) {
-            environment.networkExecutor.execute { finish(perform(method, url, requestHeaders, body, timeout, true, responseType), null) }
+            environment.networkExecutor.execute { answer(null) { perform(method, url, requestHeaders, body, timeout, true, responseType) } }
             return
         }
         if (!waits) {
-            environment.networkExecutor.execute { finish(perform(method, url, requestHeaders, body, timeout, false, responseType), responseCallback) }
+            environment.networkExecutor.execute { answer(responseCallback) { perform(method, url, requestHeaders, body, timeout, false, responseType) } }
             return
         }
         // [EN] A synchronous request: the page waits inside `window.prompt`, and the caller's thread waits for the
@@ -227,7 +235,9 @@ class CYLJSBridgeXMLHttpRequest(
         //      thread, and answers the prompt later, so the app stays responsive while the page waits.
         // [CN] 同步请求：页面在 `window.prompt` 中等待，调用线程等待工作线程。引擎在 [CYLJSBridgeModule.syncCallExecutor]
         //      而不是主线程上执行本模块的同步调用，并稍后应答 prompt，因此页面等待期间 App 仍可响应。
-        val task = FutureTask { perform(method, url, requestHeaders, body, timeout, false, responseType) }
+        val task = FutureTask {
+            try { perform(method, url, requestHeaders, body, timeout, false, responseType) } catch (e: OutOfMemoryError) { outOfMemory() }
+        }
         environment.networkExecutor.execute(task)
         val properties = try {
             task.get(SYNC_WAIT_SECONDS, TimeUnit.SECONDS)
@@ -235,8 +245,26 @@ class CYLJSBridgeXMLHttpRequest(
             abort()
             errorProperties(0, e.toString(), "timeout")
         }
-        finish(properties, responseCallback)
+        answer(responseCallback) { properties }
     }
+
+    // [EN] Ends the request with [result]; building or passing on a large answer can run out of memory, and then a short
+    //      error is sent instead, so the page is always answered.
+    // [CN] 以 [result] 结束请求；构造或传递大应答可能内存不足，此时改发一个很小的错误，保证页面总能得到应答。
+    private fun answer(responseCallback: CYLJSBridgeResponseCallback?, result: () -> JSONObject) {
+        try {
+            finish(result(), responseCallback)
+        } catch (e: OutOfMemoryError) {
+            synchronized(this) { done = true }
+            try {
+                if (responseCallback != null) responseCallback.invoke(outOfMemory()) else if (!silent) publish(outOfMemory())
+            } finally {
+                environment.requestFinished(this)
+            }
+        }
+    }
+
+    private fun outOfMemory() = errorProperties(0, "out of memory", "error")
 
     /**
      * [EN] `xhr.abort`: closes the connection. The page has already fired its own abort events.
@@ -357,7 +385,8 @@ class CYLJSBridgeXMLHttpRequest(
 
                 val location = connection.getHeaderField("Location")
                 if (statusCode in REDIRECTS && location != null) {
-                    drain(connection)
+                    // [EN] The body of a redirect is never read: it may be large or endless. [CN] 重定向的 body 一律不读：它可能很大或没有结尾。
+                    connection.disconnect()
                     if (hop == MAX_REDIRECTS) return errorProperties(0, "too many redirects", "error")
                     // [EN] As a browser: a redirect answer of another origin needs CORS too. [CN] 与浏览器一致：其他源的重定向应答同样需要 CORS。
                     if (!isSameOrigin(currentUrl, origin) && !corsAllows(responseHeaders, origin, credentials)) {
@@ -404,7 +433,7 @@ class CYLJSBridgeXMLHttpRequest(
                 }
 
                 val stream: InputStream? = if (statusCode >= 400) connection.errorStream else connection.inputStream
-                val bytes = stream?.use { readAll(it) } ?: ByteArray(0)
+                val bytes = stream?.use { readAll(it, connection) } ?: ByteArray(0)
                 if (aborted) return errorProperties(0, "aborted", "abort")
                 val result = stateProperties(STATE_DONE, statusCode, statusText).put("headers", pageHeaders)
                 // [EN] Binary answers stay bytes: the page turns `responseBase64` into an ArrayBuffer or a Blob.
@@ -447,7 +476,6 @@ class CYLJSBridgeXMLHttpRequest(
             if (unsafeHeaders.isNotEmpty()) connection.setRequestProperty("Access-Control-Request-Headers", unsafeHeaders.joinToString(","))
             val status = connection.responseCode
             val headers = connection.headerFields
-            drain(connection)
             if (aborted) return errorProperties(0, "aborted", "abort")
             if (status !in 200..299 || !preflightAllows(headers, origin, credentials, method, unsafeHeaders)) {
                 return errorProperties(0, "blocked by CORS preflight: $url", "error")
@@ -459,21 +487,19 @@ class CYLJSBridgeXMLHttpRequest(
         }
     }
 
-    private fun drain(connection: HttpURLConnection) {
-        try {
-            (connection.errorStream ?: connection.inputStream)?.use { readAll(it) }
-        } catch (e: Exception) {
-            // [EN] A redirect without a body. [CN] 没有 body 的重定向。
-        }
-        connection.disconnect()
-    }
-
-    private fun readAll(stream: InputStream): ByteArray {
+    // [EN] Disconnects before the stream is closed when the body is too long: closing alone may read the rest.
+    // [CN] body 过长时先断开再关闭流：只关闭流可能会把剩余内容读完。
+    private fun readAll(stream: InputStream, connection: HttpURLConnection): ByteArray {
+        val limit = environment.maxResponseBytes
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         while (true) {
             val count = stream.read(buffer)
             if (count < 0) break
+            if (out.size() + count.toLong() > limit) {
+                connection.disconnect()
+                throw java.io.IOException("the answer is larger than $limit bytes")
+            }
             out.write(buffer, 0, count)
         }
         return out.toByteArray()
