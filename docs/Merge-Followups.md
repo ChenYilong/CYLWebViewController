@@ -305,3 +305,17 @@ TODO：
 - [ ] gap-14: Flutter and React Native have no goBack, reload or stop command. / Flutter 与 React Native 没有后退、刷新、停止命令。
 - [ ] The bridge script adds `allow-scripts` to every sandboxed iframe, which weakens a page's own sandbox (`TS/src/util/CYLJSBridgeUtil.ts`, `setupHook`). / 桥接脚本给每个沙箱 iframe 加上 `allow-scripts`，削弱了页面自身的沙箱。
 - [ ] CYLTableViewPlaceHolder declares Google Material as `compileOnly` and ships no R8 rule; the rule belongs in that repository. / CYLTableViewPlaceHolder 把 Google Material 声明为 `compileOnly` 却未附带 R8 规则；规则应放在该仓库。
+
+## Status 2026-12-24 / 状态（2026-12-24）
+
+[EN] Code head `82d11cb`; #73 stays a draft. The evidence table and the full open list are in the description of #73, and the open list moves to one new draft pull request after the merge.
+[CN] 代码提交 `82d11cb`；#73 保持 draft。证据表与完整的未完成清单在 #73 的描述中，合并后该清单移入一个新的 draft PR。
+
+- [x] Flutter and React Native Android builds compile (`3171d5d`, `ea773dc`); CI builds both APKs (`48c45cc`). / 两个 Android 构建可编译。
+- [x] Cleartext http only in debug builds of the Android example (`812cae2`). / 明文 http 仅限调试构建。
+- [x] HarmonyOS request cap: tests, abort reaches queued requests (`e0a6764`). / 请求上限有测试。
+- [x] Flutter and React Native status tags are CVCM (`0a5e04f`, `3c11c12`). / 状态标签改为 CVCM。
+- [x] A POST answered 307 through the iOS engine keeps method and body (`30bdba4`); the rest of C12 (HTTPS with a mapped host) stays open. / 307 已修复，C12 其余保留。
+- [x] A1, DNS case D: the Android, React Native and Flutter examples open it through the system DNS (`513f568`). / DNS 用例 D 已定。
+- [x] HarmonyOS was run on an emulator (`f995c1e`, Windows session, reported: 12 passed, 1 failed, 4 not run); a real phone stays open. / 鸿蒙已在模拟器运行，真机未做。
+- [x] iOS has the address, header and SameSite rules (`d5e7809`, `cec892a`, `82d11cb`); the answer size limit stays open. / iOS 已有这些规则，应答大小限制未做。

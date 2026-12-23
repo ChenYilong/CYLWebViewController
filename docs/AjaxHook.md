@@ -230,6 +230,12 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 - **[CN]** 页面给出的请求头名称必须是 HTTP token，值不得含换行；否则忽略。
 - **[EN]** SameSite, Android and HarmonyOS: a `withCredentials` request to another site carries no cookie marked Strict or Lax, unless its `Domain` covers the page's host. Same site: an equal host, a subdomain, or two hosts both in `ajaxSameSiteHosts` (ASCII form). Android without `GET_COOKIE_INFO`, an app cookie store without `crossSiteCookieHeader`, and HarmonyOS always, send no cookie at all to another site. Limit: unmarked cookies are sent as before, although a browser would hold them back for a truly foreign site.
 - **[CN]** SameSite（Android、HarmonyOS）：发往其他站点的 `withCredentials` 请求不携带标记为 Strict 或 Lax 的 Cookie，除非其 `Domain` 覆盖页面的主机。同站指：主机相同、子域名，或两个主机都在 `ajaxSameSiteHosts` 中（ASCII 形式）。不支持 `GET_COOKIE_INFO` 的 Android、没有 `crossSiteCookieHeader` 的 App Cookie 存储，以及 HarmonyOS（总是），向其他站点不发送任何 Cookie。限制：未标记的 Cookie 照旧发送，而浏览器对真正的外站不会发送。
+- **[EN]** iOS: the origin check, cookies and the connection use one `URL`. An answer that is not HTTP is refused and a redirect goes only to http or https. The host character rule above is not applied.
+- **[CN]** iOS：源检查、Cookie 与连接使用同一个 `URL`。非 HTTP 的应答被拒绝，重定向只跟随 http 与 https。上面的主机字符规则不适用。
+- **[EN]** iOS headers: a name from a page must be an HTTP token; its value is stripped of spaces, tabs and line breaks at both ends and ignored when a line break or NUL is left inside. A native `setRequestHeader` call only checks the forbidden list.
+- **[CN]** iOS 请求头：页面给出的名称必须是 HTTP token；值去掉两端的空格、制表符与换行，中间仍有换行或 NUL 则忽略。原生调用 `setRequestHeader` 只检查禁用列表。
+- **[EN]** SameSite, iOS: a `withCredentials` request to another site carries no cookie marked Strict or Lax, unless one host is a subdomain of the other, the cookie's `Domain` covers the page's host, or both hosts are in `CYLJSBridgeConfig.ajaxSameSiteHosts`. A frame without a host is cross-site to every target. Unmarked cookies are sent as before.
+- **[CN]** SameSite（iOS）：发往其他站点的 `withCredentials` 请求不携带标记为 Strict 或 Lax 的 Cookie，除非两个主机互为子域、Cookie 的 `Domain` 覆盖页面主机，或两者都在 `CYLJSBridgeConfig.ajaxSameSiteHosts` 中。没有主机的 frame 对任何目标都是跨站。未标记的 Cookie 照旧发送。
 - **[EN]** Android: an answer over `ajaxMaxResponseBytes` ends with status 0 and an error. The default is a sixteenth of the app's largest heap; this value was chosen, not measured.
 - **[CN]** Android：超过 `ajaxMaxResponseBytes` 的应答以状态 0 和错误结束。默认值为应用最大堆内存的十六分之一；该值是选定的，未经测量。
 - **[EN]** Android: a `dispatchCall` `send` of a request opened with `async=false` answers its callback later, from a network thread.
