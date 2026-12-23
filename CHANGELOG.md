@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Behaviour change**, Android and HarmonyOS: the origin of an Ajax request is the origin the web view reports for the calling frame, never a value from the page. A frame without one (`data:`, `about:` by address, sandboxed) needs CORS; `file:` pages keep same-origin access. See [docs/AjaxHook.md](docs/AjaxHook.md).
+- **[CN]** **行为变化**（Android、HarmonyOS）：Ajax 请求的源取自 WebView 为调用方 frame 报告的源，绝不取页面传来的值。没有源的 frame（`data:`、按地址打开的 `about:`、沙箱）需要 CORS；`file:` 页面保持同源访问。见 [docs/AjaxHook.md](docs/AjaxHook.md)。
 - **[EN]** Ajax hook (Android, HarmonyOS): `blob:` pages get the origin inside, every redirect hop is checked (CORS, new preflight, too many redirects is an error). **Behaviour change** for existing apps: custom HarmonyOS transports must return `url`. **Behaviour change**: React Native `fallbackToSystemDns()` now returns a Promise.
 - **[CN]** Ajax hook（Android、HarmonyOS）：`blob:` 页面使用内部地址的源，每个重定向跳转都检查（CORS、重新预检、重定向过多为错误）。对现有应用的**行为变化**：鸿蒙自定义传输层必须返回 `url`。**行为变化**：React Native 的 `fallbackToSystemDns()` 改为返回 Promise。
 - **[EN]** Docs: the feature table of docs/CrossPlatform.md and the HarmonyOS README match the code again (Ajax hook, preloading, iOS origin rules and browser), and the Flutter texts no longer say the native Ajax hook makes no CORS check.

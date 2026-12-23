@@ -98,7 +98,7 @@ page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` and `CYLWebViewControl
 ### Origin rules on iOS and Android (task 25) / iOS 与 Android 的源规则（任务 25）
 
 - **[EN]** `CYLJSBridgeXMLHttpRequest` (Swift and Kotlin) follows the browser's origin rules. The page's origin is
-  the `href` of `open`; Swift has the new `open(_:url:userAgent:referer:async:pageUrl:withCredentials:)` (the
+  the `href` of `open` (Android and HarmonyOS: see the Android section below); Swift has the new `open(_:url:userAgent:referer:async:pageUrl:withCredentials:)` (the
   five-argument `open` keeps the request same-origin, as before).
   - **Cookies** go with a same-origin request, and with another origin only when the page set `withCredentials`; a
     `Set-Cookie` of another origin is saved under the same rule. On iOS `httpShouldHandleCookies` is turned off as
@@ -120,7 +120,7 @@ page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` and `CYLWebViewControl
     `responseText`; the page gets an `ArrayBuffer` or a `Blob`.
   - On iOS a request handed to `CYLJSBridgeConfig.ajaxDelegateManager` follows that library's redirects: only the
     first hop's cookies, the preflight and the CORS check of the answer apply there.
-- **[CN]** `CYLJSBridgeXMLHttpRequest`（Swift 与 Kotlin）遵循浏览器的源规则。页面的源为 `open` 的 `href`；Swift 新增
+- **[CN]** `CYLJSBridgeXMLHttpRequest`（Swift 与 Kotlin）遵循浏览器的源规则。页面的源为 `open` 的 `href`（Android 与 HarmonyOS 见下文 Android 一节）；Swift 新增
   `open(_:url:userAgent:referer:async:pageUrl:withCredentials:)`（五个参数的 `open` 仍按同源处理，与之前一致）。
   **Cookie**：同源请求携带；发往其他源的请求只有页面设置了 `withCredentials` 才携带；其他源的 `Set-Cookie` 按同一规则保存。
   iOS 上同时关闭 `httpShouldHandleCookies`，URLSession 不会自行添加。每一跳重定向重新判断。**`Origin`**：发往其他源的请求
@@ -209,6 +209,9 @@ adb shell am start -n com.cyl.webview.example/.MainActivity --es url http://loca
 adb logcat -d -s CYLWebViewDemo        # report {…}
 ```
 
+- **[EN]** Android and HarmonyOS: the origin of an Ajax request is the origin the web view reports for the calling frame, never a value from the page. A frame without one (`data:`, `about:` by address, sandboxed) is an opaque origin and needs CORS; `file:` pages keep same-origin access. Android WebViews without `WebMessageListener` report no frame, so every frame counts as the top page. On URL-based paths (HarmonyOS, synchronous calls) a sandboxed frame counts as the origin of its address. `Origin: null` is not sent after a cross-origin hop.
+- **[CN]** Android 与 HarmonyOS：Ajax 请求的源是 WebView 为调用方 frame 报告的源，绝不取页面传来的值。没有源的 frame（`data:`、按地址打开的 `about:`、沙箱）为不透明源，需要 CORS；`file:` 页面保持同源访问。不支持 `WebMessageListener` 的 Android WebView 不报告 frame，因此每个 frame 都按顶层页面处理。基于 URL 的路径（HarmonyOS、同步调用）上，沙箱 frame 按其地址的源处理。跨源跳转之后不发送 `Origin: null`。
+
 ## Limits / 限制
 
 - **[EN]** Still as before in `.ajaxHook` mode: no upload progress; `responseType` `document` gets text; setting one
@@ -216,14 +219,10 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
   browser in these points: a preflight is not cached; a
   same-origin request that a redirect takes to another origin is checked by CORS only at its answer; the page's
   origin comes from its `href`, so a page inside a sandboxed iframe (origin `null`) counts as its URL's origin.
-  On Android a page at `about:blank`, `about:srcdoc`, `data:` or `file:` has no origin for the native `ajax` module, so its
-  requests count as same-origin (no CORS check, the target cookies are sent). `Origin: null` is not sent after a cross-origin hop.
   Native code still sends the request, so treat the mode as trusted pages only ([FAQ.md](FAQ.md)).
 - **[CN]** `.ajaxHook` 模式下仍与之前相同：没有上传进度；`responseType` 为 `document` 时得到文本；同一个请求头设置两次时
   保留最后一次的值（引擎本身如此）。源规则（任务 25）与浏览器的不同之处：预检不缓存；被重定向到
   其他源的同源请求只在应答时做 CORS 检查；页面的源来自它的 `href`，因此沙箱 iframe 中的页面（源为 `null`）按其 URL 的源处理。
-  Android：`about:blank`、`about:srcdoc`、`data:`、`file:` 页面对原生 `ajax` 模块没有源，其请求按同源处理（不做 CORS 检查，
-  携带目标的 Cookie）。跨源跳转之后不发送 `Origin: null`。
   请求仍由原生代码发送，因此该模式只用于受信任的页面（[FAQ.md](FAQ.md)）。
 
 - **[EN]** An ES6 `Proxy` based hook (ajax-proxy) was compared with this engine: not integrated; see

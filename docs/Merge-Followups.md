@@ -293,13 +293,14 @@ TODO：
 - [ ] android-15: a malformed `%zz` token gives 500 instead of 403. / 错误的 `%zz` 令牌返回 500 而不是 403。
 - [ ] android-16: the pool can give a view with older origin rules. / 复用池可能给出带旧源规则的视图。
 - [ ] android-new-1: the preloader waits the full timeout for a page cancelled before it starts. / 开始前被取消的页面，预加载器仍等满超时。
-- [ ] harmony-http-mapping-cards: finding of the Windows round 2 review. / Windows 第二轮评审发现项。
-- [ ] harmony-head-no-deadline: finding of the Windows round 2 review. / Windows 第二轮评审发现项。
-- [ ] harmony-localserver-start-reentry: finding of the Windows round 2 review. / Windows 第二轮评审发现项。
-- [ ] harmony-new-4: finding of the Windows round 2 review. / Windows 第二轮评审发现项。
+- [ ] harmony-http-mapping-cards: on HarmonyOS two example cards (`localDnsMapped`, `dnsBurst`) load http addresses through the host mapping, which proxies only https; `localDnsMapped` always fails and `dnsBurst` shows a wrong reason. / 鸿蒙上两个示例卡片经主机映射加载 http 地址，而映射只代理 https；`localDnsMapped` 总是失败，`dnsBurst` 显示错误的原因。
+- [ ] harmony-head-no-deadline: the host mapping proxy has no time limit for a client that connects and never finishes its CONNECT request, so the socket stays open. / 主机映射代理对连接后一直不发完 CONNECT 请求的客户端没有时间限制，套接字一直打开。
+- [ ] harmony-localserver-start-reentry: two quick taps on "Restart server" in the example start two listeners, and the first one is never closed. / 快速点两次示例中的 “Restart server” 会启动两个监听，第一个永远不关闭。
+- [ ] harmony-new-4: on API 12 to 14 the example cards `githubLogin` and `githubRedirect` fail, because a run now always turns the host mapping on. / API 12 至 14 上示例卡片 `githubLogin`、`githubRedirect` 失败，因为运行现在总是打开主机映射。
 - [ ] The React Native example crashed once in Run all (1 of 2 runs): uncaught `SocketException` "Socket is closed" at `CYLLocalProxy.kt:155` of the external `cyllocalproxy` 0.1.0. / React Native 示例“全部运行”崩溃一次（2 次中 1 次）。
 - [ ] gap-4: a file input does nothing in the Android container, and so in Flutter and React Native. / Android 容器中文件选择框无反应，Flutter 与 React Native 同样。
 - [ ] gap-7: iOS has no `fallbackToSystemDns` switch and no list of addresses per host, and no document says why. / iOS 没有系统 DNS 回退开关，也不支持每个主机多个地址，且无文档说明。
 - [ ] gap-8: no library here supports downloads, and no document says so. / 各库均不支持下载，且无文档说明。
 - [ ] gap-13: Flutter cannot set the transport of hooked requests, so HTTPDNS cannot be applied to them. / Flutter 无法设置被 hook 请求的传输层。
 - [ ] gap-14: Flutter and React Native have no goBack, reload or stop command. / Flutter 与 React Native 没有后退、刷新、停止命令。
+- [ ] The bridge script adds `allow-scripts` to every sandboxed iframe, which weakens a page's own sandbox (`TS/src/util/CYLJSBridgeUtil.ts`, `setupHook`). / 桥接脚本给每个沙箱 iframe 加上 `allow-scripts`，削弱了页面自身的沙箱。
