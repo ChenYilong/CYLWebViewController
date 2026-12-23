@@ -139,6 +139,8 @@ export class CYLJSBridgeIframe {
    *      (`frameOrigin`): a frame can use the same id. Without a usable origin of its own it takes them.
    * [CN] 本 frame 是否处理其认识 id 的原生应答。顶层页面只处理自身源（`frameOrigin`）的应答：frame 可能使用相同的 id。
    *      自身没有可用的源时照常处理。
+   *      [EN] A custom scheme page may report its origin without a host (`myapp://`): it takes that scheme's answers.
+   *      [CN] 自定义 scheme 页面给出的源可能不含主机（`myapp://`）：处理同一 scheme 的应答。
    */
   public static isForThisFrame(message: any): boolean {
     let frameOrigin: any = message ? message.frameOrigin : null;
@@ -150,7 +152,13 @@ export class CYLJSBridgeIframe {
     if (frameOrigin === 'about:') {
       return !own || own === 'null';
     }
-    return !own || own === 'null' || own.indexOf('file:') === 0 || own.toLowerCase() === frameOrigin.toLowerCase();
+    if (!own || own === 'null' || own.indexOf('file:') === 0) {
+      return true;
+    }
+    own = own.toLowerCase();
+    frameOrigin = frameOrigin.toLowerCase();
+    let customScheme: boolean = /^[a-z][a-z0-9+.-]*:\/\/$/.test(own) && !/^https?:/.test(own);
+    return customScheme ? frameOrigin.indexOf(own) === 0 : own === frameOrigin;
   }
 
   /**

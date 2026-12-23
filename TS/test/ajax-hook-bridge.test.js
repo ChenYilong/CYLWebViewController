@@ -534,3 +534,43 @@ test('a page global named origin does not change the sandbox check', async funct
   await tick();
   assert.ok(p.native.length > 0);
 });
+
+// [EN] A `srcdoc` frame has the address `about:srcdoc` and its parent's base address. [CN] `srcdoc` frame 的地址为 `about:srcdoc`，基址沿用父页面。
+test('an about: frame sends the address resolved against its base address, any other page as written', async function () {
+  const cases = [
+    { protocol: 'about:', url: '/body?a=1', sent: 'https://example.com/body?a=1' },
+    { protocol: 'about:', url: 'https://other.example/x', sent: 'https://other.example/x' },
+    { protocol: 'https:', url: '/body?a=1', sent: '/body?a=1' },
+  ];
+  for (const c of cases) {
+    const p = page();
+    p.window.location.protocol = c.protocol;
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', c.url);
+    xhr.send();
+    await tick();
+    assert.strictEqual(p.last('open').params.url, c.sent, c.protocol + ' ' + c.url);
+  }
+});
+
+// [EN] Where native code cannot answer a frame directly (HarmonyOS), its address `about:` says nothing about its origin.
+// [CN] 原生无法直接应答 frame 时（鸿蒙），`about:` 地址不能说明其源。
+test('on HarmonyOS an about: frame keeps the origin xhr, with and without the top page rule', async function () {
+  for (const topOnly of [false, true]) {
+    for (const async of [true, false]) {
+      const p = page({ origin: 'https://example.com' });
+      p.window.location.protocol = 'about:';
+      p.window.location.origin = 'null';
+      p.window.top = { location: { origin: 'https://example.com' } };
+      p.window.CYLJSBridgeNative = { postMessage() {} };
+      p.window.__CYLAjaxTopOnly = topOnly;
+      const xhr = new p.window.XMLHttpRequest();
+      xhr.open('GET', '/x', async);
+      xhr.send();
+      await tick();
+      const name = 'topOnly=' + topOnly + ' async=' + async;
+      assert.deepStrictEqual(p.native, [], name);
+      assert.deepStrictEqual(p.OriginXhr.instances[0].calls.map(function (call) { return call[0]; }), ['open', 'send'], name);
+    }
+  }
+});

@@ -880,6 +880,8 @@ export class _CYLJSBridgeXHR {
 	 *      frame of another origin.
 	 * [CN] 原生无法直接应答 frame 时（鸿蒙），原生服务不了其请求的 frame：不透明（沙箱）frame 收不到转发的应答；仅服务顶层
 	 *      页面时（`__CYLAjaxTopOnly`），其他源的 frame 同样如此。
+	 *      [EN] There an `about:` frame counts too: native code sees only that address, not whose origin it has.
+	 *      [CN] 此时 `about:` frame 同样算在内：原生只能看到该地址，无法得知它的源。
 	 */
 	// [EN] Read once, at injection: a page global named `origin` replaces the browser's. [CN] 注入时读取一次：页面名为 `origin` 的全局变量会覆盖浏览器的值。
 	private static pageOrigin: any = typeof window !== 'undefined' ? (window as any).origin : undefined;
@@ -889,7 +891,7 @@ export class _CYLJSBridgeXHR {
 		if (window === window.top || !native || typeof native.addEventListener === 'function') {
 			return false;
 		}
-		if (_CYLJSBridgeXHR.pageOrigin === 'null') {
+		if (_CYLJSBridgeXHR.pageOrigin === 'null' || window.location.protocol === 'about:') {
 			return true;
 		}
 		if (!(window as any).__CYLAjaxTopOnly) {
@@ -905,12 +907,13 @@ export class _CYLJSBridgeXHR {
 	/**
 	 * [EN] The address for native code: as the page wrote it, except one that is not ASCII, which the web view's parser
 	 *      turns into what a browser would request (a punycode host). One it cannot parse stays, for native to refuse.
+	 *      An `about:` frame has no address to resolve against natively: it sends the one its base address gives.
 	 * [CN] 交给原生的地址：保持页面原文；含非 ASCII 字符的由 WebView 的解析器转成浏览器实际请求的形式（punycode 主机）。
-	 *      无法解析的保持原样，由原生拒绝。
+	 *      无法解析的保持原样，由原生拒绝。`about:` frame 没有可供原生解析的地址：按其基址解析后发送。
 	 */
 	private static addressToSend: Function = (url: any) => {
 		let text: string = String(url);
-		if (!/[^\x00-\x7F]/.test(text)) {
+		if (window.location.protocol !== 'about:' && !/[^\x00-\x7F]/.test(text)) {
 			return text;
 		}
 		try {

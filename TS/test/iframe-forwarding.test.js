@@ -210,3 +210,16 @@ test('a frame named with a number is not reached twice', () => {
   t.fromNative(() => t.top.CYLJSBridge._handleMessageFromNative(JSON.stringify({ messageType: 'event', eventName: 'tick', data: 7 })));
   assert.deepStrictEqual(t.same.events, [7]);
 });
+
+// [EN] `window.location.origin` of a custom scheme page is `myapp://`, without the host native code names. [CN] 自定义 scheme 页面的 `window.location.origin` 为 `myapp://`，不含原生给出的主机。
+test('a top page whose origin is a custom scheme without a host takes answers of that scheme only', () => {
+  const takes = (own, frameOrigin) => tree(own).top.iframe.isForThisFrame({ frameOrigin });
+  assert.strictEqual(takes('myapp://', 'myapp://home'), true);
+  assert.strictEqual(takes('myapp://', 'otherapp://home'), false);
+  assert.strictEqual(takes('myapp://', 'https://a.test'), false);
+  assert.strictEqual(takes('myapp://', 'about:'), false);
+  assert.strictEqual(takes('https://a.test', 'https://b.test'), false);
+  assert.strictEqual(takes('https://', 'https://b.test'), false);
+  assert.strictEqual(takes('http://', 'http://b.test'), false);
+  assert.strictEqual(takes('myapp://one', 'myapp://two'), false);
+});
