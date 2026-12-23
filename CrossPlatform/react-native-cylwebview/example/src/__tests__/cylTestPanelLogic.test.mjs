@@ -24,10 +24,14 @@ test('operators', () => {
 
 test('origin and host mappings', () => {
   assert.strictEqual(cylOrigin('https://github.com/login?x=1'), 'https://github.com');
-  assert.deepStrictEqual(cylParseHostMappings('github.com=140.82.112.3, a.com=1.2.3.4 bad ='), {
+  assert.deepStrictEqual(cylParseHostMappings('github.com = 140.82.112.3, a.com=1.2.3.4,'), {
     'github.com': '140.82.112.3',
     'a.com': '1.2.3.4',
   });
+  assert.deepStrictEqual(cylParseHostMappings('  '), {});
+  for (const bad of ['github.com:127.0.0.1', 'a.com=1.2.3.4 b.com=5.6.7.8', 'a.com=', '=1.2.3.4', 'a.com=1.2.3.4, bad']) {
+    assert.strictEqual(cylParseHostMappings(bad), null, bad);
+  }
 });
 
 test('every switch of the shared file gets a state; todo and missing api are disabled with a reason', () => {

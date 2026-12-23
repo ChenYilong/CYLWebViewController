@@ -120,4 +120,17 @@ class CYLExamplePanelRunnerTest {
         done("run", "")
         assertEquals(listOf(false), seen)
     }
+
+    // [EN] Review of PR 73 (rn-4). [CN] PR 73 评审（rn-4）。
+    @Test
+    fun aRunSendsTheCaseValueOrTrueAndPutsTheAppValueBack() {
+        for ((case, sent) in listOf<Pair<Boolean?, Boolean>>(null to true, false to false)) {
+            var setting = !sent
+            val done = cylRestoring<Boolean, String, String>({ setting }, { setting = it }) { _, _ -> }
+            setting = cylRunFallback(case)
+            assertEquals(sent, setting)
+            done("run", "")
+            assertEquals(!sent, setting)
+        }
+    }
 }

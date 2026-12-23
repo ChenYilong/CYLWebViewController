@@ -76,7 +76,13 @@ const actions: Record<string, { get: () => Promise<boolean>; set: (on: boolean, 
     set: async (on, input) => {
       if (!on) {
         await CYLWebViewHttpDns.disable();
-      } else if (!(await CYLWebViewHttpDns.enable(cylParseHostMappings(input)))) {
+        return;
+      }
+      const mappings = cylParseHostMappings(input);
+      if (mappings === null) {
+        throw new Error('type host=ip pairs, separated by commas');
+      }
+      if (!(await CYLWebViewHttpDns.enable(mappings))) {
         throw new Error('this WebView has no proxy override');
       }
     },
@@ -398,7 +404,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     }
     const declared = card.switches.includes(key);
     if (onRef.current[key] !== declared) {
-      await setSwitch(key, declared, inputsRef.current[key] ?? '');
+      await setSwitch(key, declared, key === 'hostMapping' && card.hasMapping ? fieldOf(card) : (inputsRef.current[key] ?? ''));
     }
   }
 

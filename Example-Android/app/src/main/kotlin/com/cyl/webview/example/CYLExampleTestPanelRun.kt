@@ -41,7 +41,7 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDon
     var url = if (scenario.isLocal) { CYLExampleLocalServer.start(context); CYLExampleLocalServer.resolve(scenario.url) } else scenario.url
     if (CYLPanelCard.PLACEHOLDER in url) url = url.replace(CYLPanelCard.PLACEHOLDER, text.trim())
     if (scenario.mapping.isNotEmpty()) fields["hostMapping"]?.text = text
-    scenario.fallbackToSystemDns?.let { CYLWebViewHttpDns.fallbackToSystemDns = it }
+    CYLWebViewHttpDns.fallbackToSystemDns = cylRunFallback(scenario.fallbackToSystemDns)
     val errors = live().mapNotNull { toggle ->
         val want = toggle.id in scenario.runWith && toggle.id != off
         if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" }

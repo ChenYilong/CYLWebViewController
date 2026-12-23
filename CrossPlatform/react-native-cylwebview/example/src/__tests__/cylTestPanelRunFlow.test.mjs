@@ -15,8 +15,8 @@ const ts = require('typescript');
 const catalog = JSON.parse(readFileSync(new URL('../../../../../Example-Shared/catalog/cyl_webview_scenarios.json', import.meta.url), 'utf8'));
 
 // [EN] What the panel did to the native side. [CN] 面板对原生侧做过的操作。
-const native = { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, log: [], loads: [] };
-const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, log: [], loads: [] });
+const native = { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [] };
+const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [] });
 
 globalThis.cylStubs = {
   'react-native': {
@@ -35,10 +35,10 @@ globalThis.cylStubs = {
     },
     CYLWebViewHttpDns: {
       isEnabled: async () => native.hostMapping,
-      enable: async () => { native.log.push('hostMapping true'); native.hostMapping = true; return true; },
+      enable: async (mappings) => { native.log.push('hostMapping true'); native.mappings = mappings; native.hostMapping = true; return true; },
       disable: async () => { native.log.push('hostMapping false'); native.hostMapping = false; },
       fallbackToSystemDns: () => native.fallback,
-      setFallbackToSystemDns: async (value) => { native.fallback = value; },
+      setFallbackToSystemDns: async (value) => { native.fallback = value; native.fallbackLog.push(value); },
     },
   },
   './CYLExampleShared': { cylExampleTestData: catalog, cylExampleTagList: (sections) => ({ sections }) },
@@ -172,5 +172,28 @@ test('Run all runs the queue one by one and says when it is done', async () => {
   await tap(tree, 'Run all automated');
   assert.equal(native.loads.filter((url) => url !== 'about:blank').length, queue.length);
   assert.ok(texts(tree).includes('Run all finished: ' + queue.length + ' scenarios run'), texts(tree).join('|'));
+  await React.act(async () => tree.unmount());
+});
+
+// [EN] Review of PR 73 (rn-4, rn-5, rn-6). The app value is set after render(), which resets it to true. [CN] PR 73 评审。render() 会把 App 的值重置为 true，因此在其之后设置。
+test('a run sends the case value or true, and puts the app value back', async () => {
+  for (const [card, sent] of [[cards.find((c) => c.id === 'dnsPollutedLoopback'), false], [autoWith((c) => c.fallbackToSystemDns === null), true]]) {
+    const tree = await render(loaded);
+    native.fallback = !sent;
+    await open(tree, card);
+    await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+    assert.deepEqual(native.fallbackLog, [sent, !sent], card.id);
+    assert.equal(native.fallback, !sent, card.id);
+    await React.act(async () => tree.unmount());
+  }
+});
+
+test('Compare on a host mapping card puts the switch back with the card mapping', async () => {
+  const card = cards.find((c) => c.id === 'dnsPollutedLoopback');
+  const tree = await render(refused);
+  await open(tree, card);
+  await tap(tree, 'Compare ON vs OFF', logic.cylSettleMs(card) + 100);
+  assert.equal(native.hostMapping, true);
+  assert.deepEqual(native.mappings, { 'github.com': '127.0.0.1' });
   await React.act(async () => tree.unmount());
 });

@@ -91,3 +91,6 @@ fun <V, A, B> cylRestoring(read: () -> V, write: (V) -> Unit, done: (A, B) -> Un
     val previous = read()
     return { a, b -> write(previous); done(a, b) }
 }
+
+/** [EN] `fallbackToSystemDns` during a run: the case value, else true (as on React Native). [CN] 运行期间的 `fallbackToSystemDns`：用例的值，否则为 true（同 React Native）。 */
+internal fun cylRunFallback(case: Boolean?): Boolean = case ?: true
