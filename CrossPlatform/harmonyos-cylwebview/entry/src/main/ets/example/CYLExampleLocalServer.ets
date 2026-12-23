@@ -1,7 +1,18 @@
 import { common } from '@kit.AbilityKit';
+import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { CYLLocalRequest, CYLLocalResponse, cylAssetResponse } from './CYLLocalHttp';
 import { CYLLocalServer } from './CYLLocalServer';
-import { cylRegisterExampleRoutes, cylResolveLocalAddress } from './CYLExampleLocalRoutes';
+import { CYL_LOCAL_HOSTS, cylRegisterExampleRoutes, cylResolveLocalAddress } from './CYLExampleLocalRoutes';
+
+/** [EN] 16 random bytes as hex. [CN] 16 个随机字节的十六进制。 */
+function cylRandomToken(): string {
+  const data: Uint8Array = cryptoFramework.createRandom().generateRandomSync(16).data;
+  let token = '';
+  data.forEach((byte: number): void => {
+    token += (byte < 16 ? '0' : '') + byte.toString(16);
+  });
+  return token;
+}
 
 /**
  * [EN] The example's own web server on the phone (docs/Local-Server.md), started the first time a "Local server" card of
@@ -15,7 +26,9 @@ import { cylRegisterExampleRoutes, cylResolveLocalAddress } from './CYLExampleLo
  *      `/slow?ms=`、`/cookie`、`/dns`）见 `CYLExampleLocalRoutes.ts`。服务随进程消失；`start` 可再次启动。
  */
 export class CYLExampleLocalServer {
-  private static server: CYLLocalServer = new CYLLocalServer();
+  // [EN] Loopback is open to every app on the phone, so every request needs this run's token, as on Android. [CN] 回环地址对手机上所有 App 开放，因此与 Android 相同，每个请求都需要本次运行的令牌。
+  private static token: string = cylRandomToken();
+  private static server: CYLLocalServer = new CYLLocalServer(CYLExampleLocalServer.token, 16, CYL_LOCAL_HOSTS);
   private static ready: boolean = false;
 
   static get port(): number {
@@ -49,8 +62,8 @@ export class CYLExampleLocalServer {
     await CYLExampleLocalServer.server.stop();
   }
 
-  /** [EN] Replaces `{port}` of a catalog address with the running port. [CN] 把目录地址中的 `{port}` 换成运行中的端口。 */
+  /** [EN] Replaces `{port}` and `{token}` of a catalog address with the running port and this run's token. [CN] 把目录地址中的 `{port}`、`{token}` 换成运行中的端口和本次的令牌。 */
   static resolve(address: string): string {
-    return cylResolveLocalAddress(address, CYLExampleLocalServer.port);
+    return cylResolveLocalAddress(address, CYLExampleLocalServer.port, CYLExampleLocalServer.token);
   }
 }

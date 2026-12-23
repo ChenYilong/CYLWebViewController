@@ -1,23 +1,22 @@
 import { socket } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
-  CYL_PARSE_DONE, CYL_PARSE_ERROR, CYLLocalHandler, CYLLocalResponse, CYLLocalRouter, CYLRequestParser,
+  CYL_PARSE_DONE, CYL_PARSE_ERROR, CYLConnectionDeadline, CYLLocalHandler, CYLLocalResponse, CYLLocalRouter, CYLRequestParser,
   cylErrorResponse, cylSerializeResponse
 } from './CYLLocalHttp';
 
 const CYL_LOCAL_SERVER_TAG: string = 'CYLLocalServer';
 const CYL_LOOPBACK: string = '127.0.0.1';
-const CYL_IDLE_TIMEOUT_MS: number = 15000;
 const CYL_LISTEN_ATTEMPTS: number = 20;
 
 /**
- * [EN] One connection being served: its parser and its idle timer.
- * [CN] 一个正在处理的连接：它的解析器与空闲计时器。
+ * [EN] One connection being served: its parser and its deadline.
+ * [CN] 一个正在处理的连接：它的解析器与时限。
  */
 class CYLLocalConnection {
   connection: socket.TCPSocketConnection;
   parser: CYLRequestParser = new CYLRequestParser();
-  timer: number = -1;
+  deadline: CYLConnectionDeadline | undefined = undefined;
   answered: boolean = false;
 
   constructor(connection: socket.TCPSocketConnection) {
@@ -31,7 +30,8 @@ class CYLLocalConnection {
  *      `127.0.0.1` only, asks for port 0 and reads the real port with `getLocalAddress()` (when the system hands back no port,
  *      it tries random ports of the dynamic range). One request per connection (`Connection: close`). Requests are handled
  *      one after another on the UI thread (a handler is synchronous; the `/slow` wait is a timer, not a block); at most
- *      `maxConnections` connections are open, the next one gets a 503 and is closed; a connection idle for 15 s is closed.
+ *      `maxConnections` connections are open, the next one gets a 503 and is closed; a connection that has not sent its whole request 15 s after it
+ *      opened is closed (`CYLConnectionDeadline`).
  *      `stop()` calls `TCPSocketServer.close()` (API 20 and above; on an older system the listener stays until the process
  *      ends) and `start()` makes a new `TCPSocketServer` and subscribes `connect` after `listen` succeeded, which is what
  *      a community report says a re-listen needs. The server dies with the process. An app that loads it needs the
@@ -40,7 +40,7 @@ class CYLLocalConnection {
  *      `TCPSocketServer`，HTTP 部分是 `CYLLocalHttp.ts`（用 node 测试）。只绑定 `127.0.0.1`，请求端口 0，并用
  *      `getLocalAddress()` 读取真实端口（系统没有返回端口时，在动态端口段内随机重试）。每个连接一个请求（`Connection: close`）。
  *      请求在 UI 线程上依次处理（处理器是同步的；`/slow` 的等待是计时器而不是阻塞）；最多 `maxConnections` 个连接同时打开，
- *      再来的连接得到 503 并被关闭；空闲 15 秒的连接被关闭。`stop()` 调用 `TCPSocketServer.close()`（API 20 及以上；更旧的系统上
+ *      再来的连接得到 503 并被关闭；打开 15 秒后仍未发完请求的连接被关闭（`CYLConnectionDeadline`）。`stop()` 调用 `TCPSocketServer.close()`（API 20 及以上；更旧的系统上
  *      监听会保留到进程结束），`start()` 新建一个 `TCPSocketServer`，并在 `listen` 成功之后才订阅 `connect`（社区报告指出重新监听需要如此）。
  *      服务随进程消失。加载它的 App 需要 `INTERNET` 权限；ArkWeb 加载 `http://127.0.0.1` 不需要明文设置（见 docs/Local-Server.md 的探针）。
  */
@@ -51,8 +51,8 @@ export class CYLLocalServer {
   private listenPort: number = 0;
   private open: Map<number, CYLLocalConnection> = new Map<number, CYLLocalConnection>();
 
-  constructor(token: string | undefined = undefined, maxConnections: number = 16) {
-    this.router = new CYLLocalRouter(token);
+  constructor(token: string | undefined = undefined, maxConnections: number = 16, allowedHosts: string[] | undefined = undefined) {
+    this.router = new CYLLocalRouter(token, allowedHosts);
     this.maxConnections = maxConnections;
   }
 
@@ -144,7 +144,8 @@ export class CYLLocalServer {
       return;
     }
     this.open.set(connection.clientId, entry);
-    entry.timer = setTimeout((): void => this.finish(entry), CYL_IDLE_TIMEOUT_MS);
+    entry.deadline = new CYLConnectionDeadline((): void => this.finish(entry));
+    entry.deadline.start();
     connection.on('message', (info: socket.SocketMessageInfo): void => this.received(entry, new Uint8Array(info.message)));
     connection.on('close', (): void => this.forget(entry));
     connection.on('error', (): void => this.finish(entry));
@@ -168,6 +169,10 @@ export class CYLLocalServer {
 
   private write(entry: CYLLocalConnection, response: CYLLocalResponse, method: string, delayMs: number): void {
     entry.answered = true;
+    if (entry.deadline === undefined) {
+      entry.deadline = new CYLConnectionDeadline((): void => this.finish(entry));
+    }
+    entry.deadline.answering(delayMs);
     const bytes = cylSerializeResponse(response, method);
     const send = (): void => {
       const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer;
@@ -182,7 +187,7 @@ export class CYLLocalServer {
   }
 
   private forget(entry: CYLLocalConnection): void {
-    clearTimeout(entry.timer);
+    entry.deadline?.stop();
     this.open.delete(entry.connection.clientId);
   }
 

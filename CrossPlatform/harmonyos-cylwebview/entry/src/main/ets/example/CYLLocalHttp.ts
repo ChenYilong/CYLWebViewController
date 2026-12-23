@@ -461,9 +461,16 @@ class CYLLocalRoute {
 export class CYLLocalRouter {
   private routes: CYLLocalRoute[] = [];
   private token: string | undefined;
+  private allowedHosts: string[] | undefined;
 
-  constructor(token: string | undefined = undefined) {
+  /**
+   * [EN] `allowedHosts` (lower case, without a port): a request whose Host header names another host, or none, is a 403, so a web
+   *      page that points its own name at 127.0.0.1 (DNS rebinding) is refused. [CN] `allowedHosts`（小写、不含端口）：Host 头指向
+   *      其他主机或缺失的请求返回 403，因此把自己的域名指向 127.0.0.1 的网页（DNS 重绑定）会被拒绝。
+   */
+  constructor(token: string | undefined = undefined, allowedHosts: string[] | undefined = undefined) {
     this.token = token;
+    this.allowedHosts = allowedHosts;
   }
 
   /** [EN] Answers every path that starts with `prefix`; a second call with the same prefix replaces the first. [CN] 处理所有以 `prefix` 开头的路径；相同前缀再次调用会替换。 */
@@ -473,6 +480,9 @@ export class CYLLocalRouter {
   }
 
   handle(request: CYLLocalRequest): CYLLocalResponse {
+    if (this.allowedHosts !== undefined && !this.allowedHosts.includes(request.host.toLowerCase().replace(/:\d*$/, ''))) {
+      return CYLLocalResponse.text('forbidden: host not allowed', 403, 'text/plain; charset=utf-8');
+    }
     if (this.token !== undefined && request.param('token') !== this.token && request.header('x-cyl-token') !== this.token) {
       return CYLLocalResponse.text('forbidden: token missing or wrong', 403, 'text/plain; charset=utf-8');
     }
@@ -493,6 +503,51 @@ export class CYLLocalRouter {
     } catch (error) {
       return CYLLocalResponse.text('handler failed: ' + (error as Error).message, 500, 'text/plain; charset=utf-8');
     }
+  }
+}
+
+// MARK: - deadline
+
+/** [EN] How long a client has to send its whole request, and how long the answer may take after its delay. [CN] 客户端发完整个请求的时限，以及应答在延迟之后允许的发送时间。 */
+export const CYL_REQUEST_DEADLINE_MS: number = 15000;
+
+/**
+ * [EN] The one timer of a connection. `start` sets the total time for the request (bytes that trickle in do not extend it);
+ *      `answering` replaces it with the response's own delay plus the same time to send; `stop` ends it.
+ * [CN] 每个连接唯一的计时器。`start` 设定接收请求的总时限（零星到达的字节不会延长）；`answering` 换成响应自身的延迟加同样的
+ *      发送时限；`stop` 结束计时。
+ */
+export class CYLConnectionDeadline {
+  private timer: number = -1;
+  private expire: () => void;
+  private timeoutMs: number;
+
+  constructor(expire: () => void, timeoutMs: number = CYL_REQUEST_DEADLINE_MS) {
+    this.expire = expire;
+    this.timeoutMs = timeoutMs;
+  }
+
+  start(): void {
+    this.arm(this.timeoutMs);
+  }
+
+  answering(delayMs: number): void {
+    this.arm(delayMs + this.timeoutMs);
+  }
+
+  stop(): void {
+    if (this.timer !== -1) {
+      clearTimeout(this.timer);
+      this.timer = -1;
+    }
+  }
+
+  private arm(ms: number): void {
+    this.stop();
+    this.timer = setTimeout((): void => {
+      this.timer = -1;
+      this.expire();
+    }, ms) as number;
   }
 }
 

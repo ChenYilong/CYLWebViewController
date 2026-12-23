@@ -42,6 +42,14 @@ export function cylSlowMs(request: CYLLocalRequest): number {
   return Math.min(Math.max(parsed, 0), CYL_SLOW_MAX_MS);
 }
 
+/** [EN] The host names the example's pages and cards use for the local server. [CN] 示例页面与卡片访问本地服务器时使用的主机名。 */
+export const CYL_LOCAL_HOSTS: string[] = ['127.0.0.1', 'localhost', 'api.cyl.test'];
+
+/** [EN] As Android: a redirect cannot carry a header, so it carries the request's `token` in the query; none, unchanged. [CN] 与 Android 相同：重定向不能带头，因此把请求的 `token` 放进查询参数；没有则原样。 */
+export function cylWithToken(url: string, token: string | undefined): string {
+  return token === undefined ? url : url + (url.includes('?') ? '&' : '?') + 'token=' + cylFormEncode(token);
+}
+
 /**
  * [EN] Registers the example's endpoints on `router`. `origin` gives "http://<host>:<port>" of the running server (the
  *      redirects of the chain go between `localhost` and `127.0.0.1`).
@@ -67,17 +75,18 @@ export function cylRegisterExampleRoutes(router: CYLLocalRouter, origin: (host: 
   router.route('/dns', (request: CYLLocalRequest): CYLLocalResponse =>
     CYLLocalResponse.text('host ' + request.host, 200, CYL_TEXT));
   router.route('/sso/start', (request: CYLLocalRequest): CYLLocalResponse =>
-    CYLLocalResponse.redirect(origin('localhost') + '/sso/hop?start=' + cylEnc(request.header('cookie')),
+    CYLLocalResponse.redirect(
+      cylWithToken(origin('localhost') + '/sso/hop?start=' + cylEnc(request.header('cookie')), request.param('token')),
       [new CYLHeaderPair('Set-Cookie', 'sid=chain; Path=/')]));
   router.route('/sso/hop', (request: CYLLocalRequest): CYLLocalResponse =>
-    CYLLocalResponse.redirect(origin('127.0.0.1') + '/sso/final?start=' + cylEnc(request.param('start')) + '&hop=' +
-      cylEnc(request.header('cookie')), [new CYLHeaderPair('Set-Cookie', 'hop=chain; Path=/')]));
+    CYLLocalResponse.redirect(cylWithToken(origin('127.0.0.1') + '/sso/final?start=' + cylEnc(request.param('start')) + '&hop=' +
+      cylEnc(request.header('cookie')), request.param('token')), [new CYLHeaderPair('Set-Cookie', 'hop=chain; Path=/')]));
   router.route('/sso/final', (request: CYLLocalRequest): CYLLocalResponse =>
-    CYLLocalResponse.redirect('/web/local/sso.html?start=' + cylEnc(request.param('start')) + '&hop=' +
-      cylEnc(request.param('hop')) + '&final=' + cylEnc(request.header('cookie'))));
+    CYLLocalResponse.redirect(cylWithToken('/web/local/sso.html?start=' + cylEnc(request.param('start')) + '&hop=' +
+      cylEnc(request.param('hop')) + '&final=' + cylEnc(request.header('cookie')), request.param('token'))));
 }
 
-/** [EN] Replaces `{port}` of a catalog address with the running port. [CN] 把目录地址中的 `{port}` 换成运行中的端口。 */
-export function cylResolveLocalAddress(address: string, port: number): string {
-  return address.split('{port}').join(String(port));
+/** [EN] Replaces `{port}` and `{token}` of a catalog address with the running port and this run's token. [CN] 把目录地址中的 `{port}`、`{token}` 换成运行中的端口和本次的令牌。 */
+export function cylResolveLocalAddress(address: string, port: number, token: string = ''): string {
+  return address.split('{port}').join(String(port)).split('{token}').join(token);
 }

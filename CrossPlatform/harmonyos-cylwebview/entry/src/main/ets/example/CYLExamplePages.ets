@@ -144,6 +144,8 @@ export struct CYLExampleBrowserPage {
   private blankFirst: boolean = false;
   private pendingUrl: string = '';
   private runId: number = 0;
+  // [EN] Settles when the last `hostMapping` switch is in place; a run loads its page only then. [CN] 最近一次 `hostMapping` 开关生效时完成；运行在此之后才加载页面。
+  private mappingReady: Promise<void> = Promise.resolve();
   // [EN] UNVERIFIED (static code). The browser is made again when the Ajax hook is switched: the engine reads the script
   //      when it is created. [CN] 未验证（静态代码）。切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本。
   @State private browserVisible: boolean = true;
@@ -271,6 +273,7 @@ export struct CYLExampleBrowserPage {
       if (c.group === 'localServer') {
         await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
       }
+      await this.mappingReady;
       if (this.runId !== id || this.waiting !== c) {
         return;
       }
@@ -357,11 +360,11 @@ export struct CYLExampleBrowserPage {
     }
     if (mapping !== CYLWebHostMapping.isEnabled) {
       if (mapping) {
-        CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '').then((reason: string | null): void => {
+        this.mappingReady = CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '').then((reason: string | null): void => {
           this.message = reason === null ? 'Host mapping ON: proxy on 127.0.0.1:' + CYLWebHostMapping.proxyPort.toString() : 'Host mapping: ' + reason;
         });
       } else {
-        CYLWebHostMapping.disable().then((): void => {
+        this.mappingReady = CYLWebHostMapping.disable().then((): void => {
           this.message = 'Host mapping OFF';
         });
       }

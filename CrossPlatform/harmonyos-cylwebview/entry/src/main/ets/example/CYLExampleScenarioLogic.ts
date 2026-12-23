@@ -176,9 +176,9 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     c.group = group;
     c.title = cylPickText(item['title'], locale);
     const path = (item['path'] as string | undefined) ?? '';
-    // [EN] The catalog's `token={token}` is for the Android server; the HarmonyOS one takes no token, so the parameter goes. [CN] 目录中的 `token={token}` 供 Android 服务使用；鸿蒙服务不带令牌，因此去掉该参数。
-    c.url = ((item['url'] as string | undefined) ?? (path.length > 0 ? CYL_LOCAL_ORIGIN + path : ''))
-      .replace('?token={token}&', '?').replace('?token={token}', '').replace('&token={token}', '');
+    // [EN] As Android: a path is an address on the local server with `token={token}`; `{port}` and `{token}` are filled when the card runs. [CN] 与 Android 相同：path 是本地服务器上带 `token={token}` 的地址；`{port}` 与 `{token}` 在卡片运行时填入。
+    c.url = (item['url'] as string | undefined) ??
+      (path.length > 0 ? CYL_LOCAL_ORIGIN + path + (path.includes('?') ? '&' : '?') + 'token={token}' : '');
     c.expectLoadFail = item['expectLoadFail'] === true;
     c.compareSwitchId = (item['compareSwitch'] as string | undefined) ?? '';
     c.automatedBy = (item['automated'] as string | undefined) ?? '';

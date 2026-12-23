@@ -205,3 +205,50 @@ test('the timer does not fire once the tunnel is open', async () => {
   assert.equal(out.length, 1, 'only the 200');
   assert.match(out[0], /^HTTP\/1\.1 200/);
 });
+
+test('loopback, private and link-local addresses are local; public ones are not', () => {
+  for (const ip of ['127.0.0.1', '127.9.9.9', '0.0.0.0', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.1.1',
+    '::', '::1', '0:0:0:0:0:0:0:1', 'fc00::1', 'fd12:3456::1', 'fe80::1%wlan0', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:10.0.0.1',
+    'not an ip']) {
+    assert.equal(m.cylIsLocalAddress(ip), true, ip);
+  }
+  for (const ip of ['8.8.8.8', '172.15.0.1', '172.32.0.1', '192.169.0.1', '2606:4700::1111', '::ffff:8.8.8.8']) {
+    assert.equal(m.cylIsLocalAddress(ip), false, ip);
+  }
+});
+
+test('an unmapped host that resolves to a local address gets none; the mapping is the allow-list', async () => {
+  const t = table('api.cyl.test=127.0.0.1');
+  assert.equal(await t.resolve('api.cyl.test', async () => '8.8.8.8'), '127.0.0.1');
+  assert.equal(await t.resolve('localhost', async () => '127.0.0.1'), null);
+  assert.equal(await t.resolve('router.lan', async () => '192.168.0.1'), null);
+  const s = make(table(''));
+  s.s.feed(bytes('CONNECT 127.0.0.1:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  assert.match(s.clientOut[0], /^HTTP\/1\.1 502/);
+});
+
+test('onClosed is called once, whoever closes', async () => {
+  const t = make(table('a.test=1.1.1.1'));
+  let closed = 0;
+  t.s.onClosed = () => closed++;
+  t.s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  t.s.clientClosed();
+  t.s.clientClosed();
+  assert.equal(closed, 1);
+});
+
+test('the serial queue runs works in order, a failure does not stop the next', async () => {
+  const q = new m.CYLSerialQueue();
+  const log = [];
+  let release;
+  const first = q.run(async () => { await new Promise((r) => { release = r; }); log.push(1); throw new Error('x'); });
+  const second = q.run(async () => { log.push(2); return 'ok'; });
+  await tick();
+  assert.deepEqual(log, []);
+  release();
+  await assert.rejects(first);
+  assert.equal(await second, 'ok');
+  assert.deepEqual(log, [1, 2]);
+});

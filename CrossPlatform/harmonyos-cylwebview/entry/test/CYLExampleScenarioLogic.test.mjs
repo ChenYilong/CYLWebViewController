@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import '../../cylwebview/test/cyl-ts-import.mjs';
 
 const L = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
 const root = JSON.parse(readFileSync(new URL('../../../../Example-Shared/catalog/cyl_webview_scenarios.json', import.meta.url), 'utf8'));
@@ -235,9 +236,22 @@ test('local server cards: without a server they are not available, as before', (
 });
 
 test('local server cards with a live server: a path becomes an address on the local origin', () => {
-  assert.equal(liveById('localIndex').url, 'http://127.0.0.1:{port}/web/local/index.html');
-  assert.equal(liveById('localStatus').url, 'http://127.0.0.1:{port}/status/503');
-  assert.equal(liveById('localDnsUnmapped').url, 'http://api.cyl.test:{port}/dns');
+  assert.equal(liveById('localIndex').url, 'http://127.0.0.1:{port}/web/local/index.html?token={token}');
+  assert.equal(liveById('localStatus').url, 'http://127.0.0.1:{port}/status/503?token={token}');
+  assert.equal(liveById('localDnsUnmapped').url, 'http://api.cyl.test:{port}/dns?token={token}');
+});
+
+// [EN] C11: every card of the shared file keeps its `token={token}` and resolves to a real token on an allowed host. [CN] C11：共享文件的每张卡片保留 `token={token}`，并解析为允许主机上的真实令牌。
+test('every local server address carries the run token after resolving', async () => {
+  const R = await import('../src/main/ets/example/CYLExampleLocalRoutes.ts');
+  const local = live.filter((c) => c.url.includes('{port}'));
+  assert.ok(local.length > 7);
+  for (const c of local) {
+    const url = new URL(R.cylResolveLocalAddress(c.url, 8123, 'abc123'));
+    assert.equal(url.searchParams.get('token'), 'abc123', c.id);
+    assert.ok(R.CYL_LOCAL_HOSTS.includes(url.hostname), c.id + ' ' + url.hostname);
+    assert.ok(!url.href.includes('%7B') && !url.href.includes('{'), c.id);
+  }
 });
 
 test('local server cards with a live server: automated, a failed load is the pass, the mapping card says why not', () => {

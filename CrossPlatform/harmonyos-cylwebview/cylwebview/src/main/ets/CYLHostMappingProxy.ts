@@ -74,6 +74,83 @@ export function cylParseConnectHead(bytes: Uint8Array): CYLConnectHead | 'incomp
   return { host: m[1].replace(/^\[|\]$/g, '').toLowerCase(), port: port, length: end };
 }
 
+function cylIPv4Bytes(text: string): number[] | null {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text);
+  if (m === null) {
+    return null;
+  }
+  const out = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+  return out.every((n: number): boolean => n <= 255) ? out : null;
+}
+
+// [EN] The eight 16-bit groups of an IPv6 text ("::" and a trailing IPv4 allowed), null when it is not one. [CN] IPv6 文本的八个 16 位段（允许 “::” 与结尾的 IPv4），不是时为 null。
+function cylIPv6Groups(text: string): number[] | null {
+  let s = text.split('%')[0];
+  const dotted = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+  if (dotted !== null) {
+    const v4 = cylIPv4Bytes(dotted[2]);
+    if (v4 === null) {
+      return null;
+    }
+    s = dotted[1] + (v4[0] * 256 + v4[1]).toString(16) + ':' + (v4[2] * 256 + v4[3]).toString(16);
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) {
+    return null;
+  }
+  const head: string[] = halves[0] === '' ? [] : halves[0].split(':');
+  const tail: string[] = halves.length < 2 || halves[1] === '' ? [] : halves[1].split(':');
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) {
+    return null;
+  }
+  const all: string[] = head.slice();
+  for (let i = 0; i < missing; i++) {
+    all.push('0');
+  }
+  tail.forEach((part: string): void => { all.push(part); });
+  if (!all.every((part: string): boolean => /^[0-9a-fA-F]{1,4}$/.test(part))) {
+    return null;
+  }
+  return all.map((part: string): number => parseInt(part, 16));
+}
+
+function cylIsLocalIPv4(a: number, b: number): boolean {
+  return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
+/**
+ * [EN] True for an address on the device or its local network: loopback, unspecified, private and link-local, IPv4, IPv6 and
+ *      IPv4-mapped IPv6. A text that is no IP address is true (refused). [CN] 设备本机或本地网络的地址返回 true：回环、未指定、
+ *      私有与链路本地地址（IPv4、IPv6 及 IPv4 映射的 IPv6）。不是 IP 地址的文本也返回 true（拒绝）。
+ */
+export function cylIsLocalAddress(ip: string): boolean {
+  const v4 = cylIPv4Bytes(ip);
+  if (v4 !== null) {
+    return cylIsLocalIPv4(v4[0], v4[1]);
+  }
+  const g = cylIPv6Groups(ip);
+  if (g === null) {
+    return true;
+  }
+  if (g.slice(0, 5).every((n: number): boolean => n === 0) && (g[5] === 0xffff || g[5] === 0)) {
+    // [EN] `::`, `::1` and the IPv4-mapped / compatible forms. [CN] `::`、`::1` 以及 IPv4 映射 / 兼容形式。
+    return cylIsLocalIPv4(g[6] >> 8, g[6] & 255);
+  }
+  return (g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80;
+}
+
+/** [EN] Runs asynchronous works one after another, in the order they were asked; a failure does not stop the next. [CN] 按请求顺序依次执行异步任务；某个失败不影响下一个。 */
+export class CYLSerialQueue {
+  private tail: Promise<void> = Promise.resolve();
+
+  run<T>(work: () => Promise<T>): Promise<T> {
+    const result: Promise<T> = this.tail.then((): Promise<T> => work());
+    this.tail = result.then((): void => {}, (): void => {});
+    return result;
+  }
+}
+
 export interface CYLProxyClient {
   write(bytes: Uint8Array): void;
   close(): void;
@@ -131,6 +208,8 @@ function join(a: Uint8Array, b: Uint8Array): Uint8Array {
 export class CYLConnectSession {
   /** [EN] Called once with host, port and the IP used (null: none found), for an event log. [CN] 以主机、端口与所用 IP 调用一次（null 表示未找到），用于事件日志。 */
   onTunnel: ((host: string, port: number, ip: string | null) => void) | null = null;
+  /** [EN] Called once when the session has closed, whoever closed it. [CN] 会话关闭时调用一次（无论由谁关闭）。 */
+  onClosed: (() => void) | null = null;
 
   private client: CYLProxyClient;
   private network: CYLProxyNetwork;
@@ -246,12 +325,18 @@ export class CYLConnectSession {
       this.upstream = null;
     }
     this.client.close();
+    if (this.onClosed !== null) {
+      this.onClosed();
+    }
   }
 }
 
 /**
- * [EN] The mapping the proxy answers from: an entry wins, any other host is left to the system resolver.
- * [CN] 代理据以应答的映射：有条目则使用，其他主机交给系统解析。
+ * [EN] The mapping the proxy answers from: an entry wins, any other host is left to the system resolver. The mapping is also the
+ *      allow-list for local targets: any app on the phone can reach the proxy, so an unmapped host that resolves to a loopback,
+ *      private or link-local address gets no address (the client gets a 502). Map an intranet host ("host=ip") to reach it.
+ * [CN] 代理据以应答的映射：有条目则使用，其他主机交给系统解析。映射同时是本地目标的白名单：手机上任何 App 都能连到代理，
+ *      因此解析到回环、私有或链路本地地址的未映射主机得不到地址（客户端收到 502）。内网主机需用“host=ip”映射后才能访问。
  */
 export class CYLHostMappingTable {
   private entries: Map<string, string> = new Map<string, string>();
@@ -266,6 +351,10 @@ export class CYLHostMappingTable {
 
   async resolve(host: string, systemResolve: (host: string) => Promise<string | null>): Promise<string | null> {
     const mapped = this.entries.get(host.toLowerCase());
-    return mapped !== undefined ? mapped : systemResolve(host);
+    if (mapped !== undefined) {
+      return mapped;
+    }
+    const ip = await systemResolve(host);
+    return ip !== null && cylIsLocalAddress(ip) ? null : ip;
   }
 }
