@@ -51,8 +51,8 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
     }
 
     override val methods: Map<String, CYLJSBridgeMethod> = mapOf(
-        "create" to CYLJSBridgeCallerMethod { params, _, caller, _ -> request(params, caller, create = true) },
-        "open" to CYLJSBridgeCallerMethod { params, _, caller, _ ->
+        "create" to CYLJSBridgeCallerMethod { params, _, caller, _, _ -> request(params, caller, create = true) },
+        "open" to CYLJSBridgeCallerMethod { params, _, caller, _, reply ->
             val url = params?.string("url")
             val href = params?.string("href")
             val target = request(params, caller, create = true)
@@ -63,21 +63,21 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
             val async = params?.opt("async") != false
             val withCredentials = params?.optBoolean("withCredentials", false) == true
             if (caller == null) target?.open(method, absolute, userAgent, referer, async, null, withCredentials)
-            else target?.openFromPage(method, absolute, userAgent, referer, async, caller, withCredentials)
+            else target?.openFromPage(method, absolute, userAgent, referer, async, caller, withCredentials, reply)
         },
-        "setRequestHeader" to CYLJSBridgeCallerMethod { params, _, caller, _ ->
+        "setRequestHeader" to CYLJSBridgeCallerMethod { params, _, caller, _, _ ->
             val name = params?.string("headerName")
             if (name != null) {
                 val value = params.opt("headerValue")?.takeIf { it != JSONObject.NULL }?.toString() ?: ""
                 if (caller == null || !CYLJSBridgeXMLHttpRequest.isForbiddenHeader(name, value)) request(params, caller)?.setRequestHeader(name, value)
             }
         },
-        "overrideMimeType" to CYLJSBridgeCallerMethod { params, _, caller, _ ->
+        "overrideMimeType" to CYLJSBridgeCallerMethod { params, _, caller, _, _ ->
             params?.string("mimetype")?.let { request(params, caller)?.overrideMimeType(it) }
         },
-        "send" to CYLJSBridgeCallerMethod { params, callback, caller, sync -> (request(params, caller) ?: if (sync) synchronousRequest(params) else null)?.send(params, callback)
+        "send" to CYLJSBridgeCallerMethod { params, callback, caller, sync, _ -> (request(params, caller) ?: if (sync) synchronousRequest(params) else null)?.send(params, callback)
         },
-        "abort" to CYLJSBridgeCallerMethod { params, _, caller, _ -> request(params, caller)?.abort() },
+        "abort" to CYLJSBridgeCallerMethod { params, _, caller, _, _ -> request(params, caller)?.abort() },
     )
 
     /**
@@ -99,7 +99,9 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
 
     override fun requestFinished(request: CYLJSBridgeXMLHttpRequest) {
         val id = key(request.objectId) ?: return
-        if (requests.values.remove(request)) {
+        // [EN] A directly answered frame forgets the request itself; this script would reach the top page, whose request
+        //      can have the same id. [CN] 直接应答的 frame 自行清除请求；此脚本会到达顶层页面，而它的请求可能用相同 id。
+        if (requests.values.remove(request) && !request.isAnsweredDirectly) {
             evaluateJavaScript("window._CYLJSBridgeXHR&&window._CYLJSBridgeXHR.deleteObject(" + JSONObject.quote(id) + ")")
         }
     }

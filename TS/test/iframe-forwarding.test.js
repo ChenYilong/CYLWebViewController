@@ -144,3 +144,20 @@ test('an answer that native code runs in a frame stays there', () => {
   assert.deepStrictEqual(t.other.answers, ['direct']);
   assert.strictEqual(t.top.seen.length + t.same.seen.length, 0);
 });
+
+// [EN] Android answers the calling frame itself, on the object the message was posted to (CrossPlatform/bridge-js shim).
+// [CN] Android 直接在发消息所用的对象上应答调用 frame（CrossPlatform/bridge-js 垫片）。
+test('an answer that arrives on the native object is handled in that frame', () => {
+  const listeners = [];
+  const handled = [];
+  const window = {
+    CYLJSBridgeNative: { postMessage() {}, addEventListener(type, listener) { if (type === 'message') listeners.push(listener); } },
+    CYLJSBridge: { _handleMessageFromNative(text) { handled.push(['bridge', text]); } },
+    _CYLJSBridgeXHR: { setProperties(text) { handled.push(['ajax', text]); } },
+  };
+  new Function('window', fs.readFileSync(path.join(__dirname, '..', '..', 'CrossPlatform', 'bridge-js', 'CYLJSBridgeShim.js'), 'utf8'))(window);
+  const callback = JSON.stringify({ messageType: 'callback', callbackId: 'a', data: { ajaxType: 1 } });
+  const state = JSON.stringify({ ajaxType: 1, id: 2, readyState: 4 });
+  listeners.forEach((listener) => { listener({ data: callback }); listener({ data: state }); listener({ data: 'not json' }); });
+  assert.deepStrictEqual(handled, [['bridge', callback], ['ajax', state]]);
+});

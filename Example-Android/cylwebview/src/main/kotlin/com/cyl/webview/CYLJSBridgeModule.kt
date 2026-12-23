@@ -23,13 +23,15 @@ fun interface CYLJSBridgeMethod {
 /**
  * [EN] A method that is also told which page called it. `caller` is the address or origin that the web view reports for
  *      the calling frame, never a value of the message: "null" when it reports none, and null only for a call of the app itself
- *      (`dispatchCall`). `sync`: the page waits in `window.prompt`.
- * [CN] 同时得知调用页面的方法。`caller` 是 WebView 报告的调用 frame 的地址或源，绝不取自消息内容：WebView 未报告时为 "null"，仅 App 自身的调用（`dispatchCall`）为 null。`sync`：页面正在 `window.prompt` 中等待。
+ *      (`dispatchCall`). `sync`: the page waits in `window.prompt`. `reply`: sends a text to the calling frame
+ *      itself, on any thread; null where the web view cannot do that.
+ * [CN] 同时得知调用页面的方法。`caller` 是 WebView 报告的调用 frame 的地址或源，绝不取自消息内容：WebView 未报告时为 "null"，仅 App 自身的调用（`dispatchCall`）为 null。`sync`：页面正在 `window.prompt` 中等待。`reply`：向调用 frame 本身发送文本（任意线程）；WebView 做不到时为 null。
  */
 internal fun interface CYLJSBridgeCallerMethod : CYLJSBridgeMethod {
-    fun invoke(params: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?, caller: String?, sync: Boolean)
+    fun invoke(params: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?, caller: String?, sync: Boolean, reply: ((String) -> Unit)?)
 
-    override fun invoke(params: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?) = invoke(params, responseCallback, null, false)
+    override fun invoke(params: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?) =
+        invoke(params, responseCallback, null, false, null)
 }
 
 // [EN] The caller of a message of the web message listener. The reported origin decides; the top page's address is used

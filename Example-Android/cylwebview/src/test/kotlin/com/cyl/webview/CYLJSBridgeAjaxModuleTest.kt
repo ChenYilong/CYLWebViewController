@@ -138,7 +138,7 @@ class CYLJSBridgeAjaxModuleTest {
 
     private fun CYLJSBridgeModule.from(caller: String?, method: String, params: JSONObject, callback: CYLJSBridgeResponseCallback? = null) {
         val target = methods.getValue(method)
-        if (target is CYLJSBridgeCallerMethod) target.invoke(params, callback, caller, false) else target.invoke(params, callback)
+        if (target is CYLJSBridgeCallerMethod) target.invoke(params, callback, caller, false, null) else target.invoke(params, callback)
     }
 
     private fun open(method: String, url: String, async: Boolean = true, withCredentials: Boolean = false): Int {
@@ -806,5 +806,42 @@ class CYLJSBridgeAjaxModuleTest {
         assertEquals(result.toString(), 200, result.getInt("status"))
         assertTrue(result.getString("responseText"), result.getString("responseText").contains("cookie=secret=1"))
         assertFalse(result.has("frameOrigin"))
+    }
+
+    // [EN] A frame that can be answered directly gets every state there, the top page nothing, also for equal ids.
+    // [CN] 可直接应答的 frame 在原处收到全部状态，顶层页面什么也收不到，id 相同时也一样。
+    @Test
+    fun aFrameThatCanBeAnsweredDirectlyGetsItsStatesThere() {
+        val top = Collections.synchronizedList(ArrayList<JSONObject>())
+        val frame = Collections.synchronizedList(ArrayList<JSONObject>())
+        val other = "http://localhost:${server.port}"
+        for ((caller, into) in listOf(viewOrigin to top, other to frame)) {
+            val data = openData(961, null).put("url", "http://127.0.0.1:${server.port}/cors")
+            bridge.dispatchMessageFromJS(message("open", data), caller) { into.add(JSONObject(it)) }
+            bridge.dispatchMessageFromJS(message("send", sendData(961)), caller) { into.add(JSONObject(it)) }
+        }
+        val end = System.currentTimeMillis() + 8000
+        while (listOf(top, frame).any { list -> synchronized(list) { list.none { it.optInt("readyState") == 4 } } } && System.currentTimeMillis() < end) Thread.sleep(10)
+        for (list in listOf(top, frame)) {
+            assertEquals(listOf(1, 2, 3, 4), synchronized(list) { list.map { it.getInt("readyState") } })
+            assertTrue(list.none { it.has("frameOrigin") })
+        }
+        Thread.sleep(100)
+        assertTrue(scripts.toString(), scripts.isEmpty())
+    }
+
+    @Test
+    fun aCallbackGoesToTheFrameThatCanBeAnsweredDirectly() {
+        val echo = object : CYLJSBridgeModule {
+            override val moduleName = "demo"
+            override val methods = mapOf("echo" to CYLJSBridgeMethod { _, callback -> callback?.invoke(JSONObject().put("n", 1)) })
+        }
+        val evaluated = ArrayList<String>()
+        val answers = ArrayList<String>()
+        val dispatcher = CYLJSBridgeMessageDispatcher(CYLJSBridgeModuleRegister().apply { registerModule(echo) }, { it.run() }) { evaluated.add(it) }
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"echo","callbackId":"a","data":{}}""", "https://a.test") { answers.add(it) }
+        assertTrue(evaluated.isEmpty())
+        assertEquals("a", JSONObject(answers.single()).getString("callbackId"))
+        assertFalse(JSONObject(answers.single()).has("frameOrigin"))
     }
 }

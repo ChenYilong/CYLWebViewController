@@ -86,6 +86,10 @@ class CYLJSBridgeXMLHttpRequest(
     private var frameOrigin: String? = null
     private var refererFromPage = false
     private var pageReferer: String? = null
+    // [EN] Sends to the frame that opened the request; null: through the top page. [CN] 发给打开请求的 frame；null：经顶层页面转发。
+    private var reply: ((String) -> Unit)? = null
+
+    internal val isAnsweredDirectly: Boolean @Synchronized get() = reply != null
 
     internal val isAsynchronous: Boolean @Synchronized get() = async
 
@@ -94,8 +98,10 @@ class CYLJSBridgeXMLHttpRequest(
      * [CN] 页面调用的 [open]：页面给出的 `Referer` 只是候选值（[refererFor]）。
      */
     @Synchronized
-    internal fun openFromPage(method: String?, url: String?, userAgent: String?, referer: String?, async: Boolean, caller: String, withCredentials: Boolean) {
-        open(method, url, userAgent, null, async, caller, withCredentials)
+    internal fun openFromPage(method: String?, url: String?, userAgent: String?, referer: String?, async: Boolean, caller: String, withCredentials: Boolean,
+        reply: ((String) -> Unit)? = null) {
+        this.reply = reply
+        open(method, url, userAgent, null, async, caller, withCredentials, keepReply = true)
         refererFromPage = true
         pageReferer = referer
     }
@@ -128,6 +134,12 @@ class CYLJSBridgeXMLHttpRequest(
     @Synchronized
     @JvmOverloads
     fun open(method: String?, url: String?, userAgent: String?, referer: String?, async: Boolean, pageUrl: String? = null, withCredentials: Boolean = false) {
+        reply = null
+        open(method, url, userAgent, referer, async, pageUrl, withCredentials, keepReply = true)
+    }
+
+    private fun open(method: String?, url: String?, userAgent: String?, referer: String?, async: Boolean, pageUrl: String?, withCredentials: Boolean,
+        @Suppress("UNUSED_PARAMETER") keepReply: Boolean) {
         val upper = method?.uppercase(Locale.ROOT)
         this.async = async
         // [EN] A `blob:` address has the origin of the address inside it. No origin means opaque ("null", same as nothing),
@@ -137,7 +149,7 @@ class CYLJSBridgeXMLHttpRequest(
         val trusted = pageUrl == null || isFile(page)
         this.pageOrigin = if (trusted) null else originOf(page) ?: "null"
         this.originHeader = if (trusted) null else originHeaderOf(page) ?: "null"
-        this.frameOrigin = if (pageUrl == null) null else frameOriginOf(pageUrl)
+        this.frameOrigin = if (pageUrl == null || reply != null) null else frameOriginOf(pageUrl)
         this.refererFromPage = false
         this.withCredentials = withCredentials
         if (upper == null || upper !in METHODS || url == null) {
@@ -151,7 +163,7 @@ class CYLJSBridgeXMLHttpRequest(
         headers.clear()
         if (!userAgent.isNullOrEmpty()) headers["User-Agent"] = userAgent
         if (!referer.isNullOrEmpty()) headers["Referer"] = referer
-        if (async) environment.sendProperties(stateProperties(STATE_OPENED, 0, ""))
+        if (async) publish(stateProperties(STATE_OPENED, 0, ""))
     }
 
     /** [EN] `xhr.setRequestHeader`. [CN] `xhr.setRequestHeader`。 */
@@ -240,7 +252,7 @@ class CYLJSBridgeXMLHttpRequest(
             if (done) return
             done = true
         }
-        if (responseCallback != null) responseCallback.invoke(properties) else if (!silent) environment.sendProperties(properties)
+        if (responseCallback != null) responseCallback.invoke(properties) else if (!silent) publish(properties)
         environment.requestFinished(this)
     }
 
@@ -369,8 +381,8 @@ class CYLJSBridgeXMLHttpRequest(
                     return errorProperties(0, "blocked by CORS: $currentUrl", "error")
                 }
                 if (reportsProgress) {
-                    environment.sendProperties(stateProperties(STATE_HEADERS_RECEIVED, statusCode, statusText).put("headers", pageHeaders))
-                    environment.sendProperties(stateProperties(STATE_LOADING, statusCode, statusText))
+                    publish(stateProperties(STATE_HEADERS_RECEIVED, statusCode, statusText).put("headers", pageHeaders))
+                    publish(stateProperties(STATE_LOADING, statusCode, statusText))
                 }
 
                 val stream: InputStream? = if (statusCode >= 400) connection.errorStream else connection.inputStream
@@ -456,6 +468,11 @@ class CYLJSBridgeXMLHttpRequest(
         .put("statusText", statusText)
         .put("ajaxType", 1)
         .putOpt("frameOrigin", synchronized(this) { frameOrigin })
+
+    private fun publish(properties: JSONObject) {
+        val direct = synchronized(this) { reply }
+        if (direct != null) direct(properties.toString()) else environment.sendProperties(properties)
+    }
 
     private fun errorProperties(status: Int, statusText: String, errorType: String): JSONObject =
         stateProperties(STATE_DONE, status, statusText).put("errorType", errorType)

@@ -177,8 +177,13 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         isInstalled = isOriginScoped || !config.requiresOriginScoping
         if (!isInstalled) Log.e(TAG, "the bridge is not installed: this WebView cannot limit it to allowedOriginRules (requiresOriginScoping)")
         if (isOriginScoped) {
-            WebViewCompat.addWebMessageListener(webView, NATIVE_OBJECT_NAME, config.allowedOriginRules) { _, message, sourceOrigin, isMainFrame, _ ->
-                message.data?.let { dispatcher.dispatchMessageFromJS(it, cylCallerAddress(sourceOrigin.toString(), isMainFrame, webView.url)) }
+            WebViewCompat.addWebMessageListener(webView, NATIVE_OBJECT_NAME, config.allowedOriginRules) { _, message, sourceOrigin, isMainFrame, replyProxy ->
+                message.data?.let {
+                    // [EN] The proxy answers the frame that posted, as often as needed. [CN] proxy 应答发消息的 frame，可多次使用。
+                    dispatcher.dispatchMessageFromJS(it, cylCallerAddress(sourceOrigin.toString(), isMainFrame, webView.url)) { answer ->
+                        mainExecutor.execute { replyProxy.postMessage(answer) }
+                    }
+                }
             }
             bridgeScriptHandler = WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, config.allowedOriginRules)
         } else if (isInstalled) {
