@@ -45,6 +45,9 @@ export const CYL_PLACEHOLDER: string = '<real IP>';
 /** [EN] The address the cases of `localServerScenarios` with a `path` are loaded from; `{port}` is the running port. [CN] 带 `path` 的 `localServerScenarios` 用例加载的地址前缀；`{port}` 为运行中的端口。 */
 export const CYL_LOCAL_ORIGIN: string = 'http://127.0.0.1:{port}';
 
+/** [EN] The case that needs the fall back to system DNS, which HarmonyOS does not have. [CN] 需要回退到系统 DNS 的用例，鸿蒙没有该功能。 */
+const CYL_SYSTEM_DNS_FALLBACK_CASE: string = 'dnsBadIpFallsBack';
+
 /** [EN] The reason of a card that needs the local web server, while the example has not started one. [CN] 示例尚未启动本地 Web 服务器时，需要它的卡片的原因。 */
 export const CYL_NEEDS_LOCAL_SERVER: string = 'needs the local web server, TODO for this platform';
 
@@ -205,6 +208,9 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     const blocked = needsSwitches ? c.switches.filter((id: string): boolean => unserved.has(id)) : [];
     if (item['status'] === 'todo') {
       c.todo = ((item['verified'] as string | undefined) ?? 'TODO');
+    } else if (c.id === CYL_SYSTEM_DNS_FALLBACK_CASE) {
+      c.available = false;
+      c.reason = 'HarmonyOS does not fall back to system DNS for a mapped host.';
     } else if (c.automatedBy.length > 0) {
       c.available = true;
     } else if (localServerLive && blocked.length > 0 && !c.manual && !c.notPorted) {

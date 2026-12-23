@@ -43,13 +43,14 @@ object CYLWebViewHttpDns {
         }
 
     /**
-     * [EN] How long one mapped address may take to connect, in milliseconds. Null (the default): 3000 with
-     *      [fallbackToSystemDns], so the system DNS is tried while the web view still waits, else 10000. The addresses of a
-     *      host are tried one after another, so several silent ones can together take longer than the web view waits.
-     *      Applied to the running proxy too. Main thread only.
-     * [CN] 单个映射地址的连接时限（毫秒）。null（默认）：开启 [fallbackToSystemDns] 时为 3000，使 WebView 仍在等待时就能尝试
-     *      系统 DNS；否则为 10000。同一主机的多个地址依次尝试，因此多个无应答地址累计耗时可能超过 WebView 的等待时间。
-     *      同样作用于正在运行的代理。仅限主线程。
+     * [EN] How long one address may take to connect through the proxy, in milliseconds; null (the default): 10000. It
+     *      counts for every address: mapped ones, hosts without a mapping, and the system DNS fallback itself. An app that
+     *      wants the fallback to start while the web view still waits for a silent mapped address sets a shorter limit
+     *      (the examples use 3000), and then slow networks have that little time too. Addresses are tried one after
+     *      another. Applied to the running proxy too. Main thread only.
+     * [CN] 经代理连接单个地址的时限（毫秒）；null（默认）为 10000。它作用于所有地址：映射地址、未映射的主机，以及系统 DNS 回退本身。
+     *      希望在 WebView 仍在等待无应答的映射地址时就开始回退的 App 可设置更短的时限（示例使用 3000），此时慢速网络也只有这么长时间。
+     *      多个地址依次尝试。同样作用于正在运行的代理。仅限主线程。
      */
     var connectTimeoutMillis: Int? = null
         set(value) {
@@ -58,7 +59,7 @@ object CYLWebViewHttpDns {
         }
 
     private fun applyConnectTimeout() {
-        proxy?.let { it.connectTimeoutMillis = connectTimeoutMillis ?: if (fallbackToSystemDns) 3000 else 10000 }
+        proxy?.let { it.connectTimeoutMillis = connectTimeoutMillis ?: 10000 }
     }
 
     /**

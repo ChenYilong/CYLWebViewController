@@ -49,17 +49,18 @@ class CYLWebViewHttpDnsTest {
         assertTrue(applied !== running)
     }
 
-    // [EN] With the fallback on, a silent address is left soon enough for the web view to still take the answer.
-    // [CN] 开启回退时，无应答地址要尽早放弃，使 WebView 仍能接收结果。
+    // [EN] The limit counts for every address, so it is 10 s unless the app sets another. [CN] 时限作用于所有地址，因此除非 App 另设，否则为 10 秒。
     @Test
-    fun aMappedAddressGetsLessTimeWhenTheSystemDnsCanStepIn() {
+    fun theConnectLimitIsTenSecondsUnlessTheAppSetsIt() {
         hooks(accepts = true)
         assertTrue(CYLWebViewHttpDns.enable())
-        assertEquals(3000, applied!!.connectTimeoutMillis)
+        assertEquals(10000, applied!!.connectTimeoutMillis)
         CYLWebViewHttpDns.fallbackToSystemDns = false
         assertEquals(10000, applied!!.connectTimeoutMillis)
-        CYLWebViewHttpDns.fallbackToSystemDns = true
+        CYLWebViewHttpDns.connectTimeoutMillis = 3000
         assertEquals(3000, applied!!.connectTimeoutMillis)
+        CYLWebViewHttpDns.connectTimeoutMillis = null
+        assertEquals(10000, applied!!.connectTimeoutMillis)
     }
 
     @Test

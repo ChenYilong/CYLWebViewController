@@ -8,6 +8,7 @@ import androidx.core.view.WindowCompat
 import com.cyl.tabbar.CYLTabBarController
 import com.cyl.tabbar.CYLTabBarPageRegistry
 import com.cyl.webview.CYLWebViewFragment
+import com.cyl.webview.CYLWebViewHttpDns
 
 /**
  * [EN] The demo (docs/Examples.md; docs/instructions/examples.md, rules 1 to 4): a CYLTabBarController created from
@@ -42,6 +43,8 @@ class MainActivity : AppCompatActivity() {
             registerPageProvider({ _, _ -> CYLExampleSelfCheckFragment() }, "selfcheck")
         }
         super.onCreate(savedInstanceState)
+        // [EN] Case D of the Test panel needs it: the proxy leaves the silent mapped address while the web view still waits. [CN] Test 面板用例 D 需要：代理在 WebView 仍在等待时放弃无应答的映射地址。
+        CYLWebViewHttpDns.connectTimeoutMillis = 3000
         // [EN] `--ez browser true`: the browser demo instead of the tabs (debug builds). [CN] `--ez browser true`：显示浏览器演示而不是各 Tab（调试版）。
         if (isDebuggable && intent.getBooleanExtra("browser", false)) {
             startActivity(android.content.Intent(this, CYLExampleWebBrowserActivity::class.java).putExtras(intent))

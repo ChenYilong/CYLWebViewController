@@ -109,7 +109,12 @@ const FORBIDDEN_HEADERS: Array<string> = ['accept-charset', 'accept-encoding', '
 // [EN] A header name is an HTTP token. [CN] 请求头名称必须是 HTTP token。
 const HEADER_NAME: RegExp = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
-export function cylAjaxIsForbiddenHeader(name: string, value: string): boolean {
+export function cylAjaxHeaderValue(value: string): string {
+  return value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+}
+
+export function cylAjaxIsForbiddenHeader(name: string, given: string): boolean {
+  const value = cylAjaxHeaderValue(given);
   // [EN] A name with `:` or a line break would write another header. [CN] 含 `:` 或换行的名称会写出另一个请求头。
   if (!HEADER_NAME.test(name) || /[\r\n\u0000]/.test(value)) {
     return true;
@@ -212,14 +217,60 @@ export function cylAjaxCanonicalUrl(url: string): string | null {
   if (hostPort === null) {
     return null;
   }
-  const host = hostPort[1];
+  let host = hostPort[1];
   const port = hostPort[2] ?? '';
   const valid = host.startsWith('[') ? host.includes(':') : /^[A-Za-z0-9._-]+$/.test(host);
   if (!valid || (port !== '' && Number(port) > 65535)) {
     return null;
   }
+  if (!host.startsWith('[')) {
+    const address = cylAjaxIpv4Host(host);
+    if (address === null) {
+      return null;
+    }
+    host = address;
+  }
   const rest = parts[3].startsWith('/') ? parts[3] : '/' + parts[3];
   return parts[1].toLowerCase() + '://' + host.toLowerCase() + (port === '' ? '' : ':' + port) + rest;
+}
+
+/**
+ * [EN] A host whose last label is a number is an IPv4 address, read as a browser does (1 to 4 parts, `0x` hex, a leading
+ *      0 octal) and written as four decimal numbers; null when that fails. Any other host is returned unchanged.
+ * [CN] 最后一段为数字的主机是 IPv4 地址，按浏览器方式解析（1 至 4 段、`0x` 十六进制、前导 0 八进制）并写成四个十进制数；
+ *      解析失败返回 null。其他主机原样返回。
+ */
+function cylAjaxIpv4Host(host: string): string | null {
+  const labels = host.split('.');
+  if (labels.length > 1 && labels[labels.length - 1] === '') {
+    labels.pop();
+  }
+  if (!/^([0-9]+|0[xX][0-9A-Fa-f]*)$/.test(labels[labels.length - 1])) {
+    return host;
+  }
+  if (labels.length > 4) {
+    return null;
+  }
+  let address = 0;
+  for (let i = 0; i < labels.length; i++) {
+    const label = labels[i];
+    let value: number;
+    if (/^0[xX][0-9A-Fa-f]*$/.test(label)) {
+      value = label.length === 2 ? 0 : parseInt(label.substring(2), 16);
+    } else if (/^0[0-7]*$/.test(label)) {
+      value = parseInt(label, 8);
+    } else if (/^[1-9][0-9]*$/.test(label)) {
+      value = parseInt(label, 10);
+    } else {
+      return null;
+    }
+    const last = i === labels.length - 1;
+    if (value >= (last ? Math.pow(256, 4 - i) : 256)) {
+      return null;
+    }
+    address += last ? value : value * Math.pow(256, 3 - i);
+  }
+  return [3, 2, 1, 0].map((power: number): number => Math.floor(address / Math.pow(256, power)) % 256).join('.');
 }
 
 /** [EN] Removes `.` and `..` segments of the path and gives an empty path of a host URL the path `/`. [CN] 去掉路径中的 `.` 与 `..`；有主机而路径为空时补 `/`。 */
@@ -245,6 +296,8 @@ function cylAjaxNormalizePath(absolute: string): string {
   const path = out.join('/');
   return m[1] + (path === '' ? '/' : path) + m[3];
 }
+
+const FORM_TYPES: Array<string> = ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'];
 
 const STATUS_TEXT: Record<number, string> = {
   200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content', 206: 'Partial Content', 301: 'Moved Permanently', 302: 'Found',
@@ -398,7 +451,8 @@ export function cylAjaxBody(request: Record<string, Object> | null, codec: CYLAj
     return new CYLAjaxBody(fromBase64(value, codec), null, false, 'application/octet-stream');
   }
   if (bodyType !== 'FormData') {
-    return new CYLAjaxBody(codec.utf8Encode(String(value)), enctype === '' ? null : enctype, false);
+    // [EN] Only a form type becomes the Content-Type: the value comes from the page. [CN] 只有表单类型会成为 Content-Type：该值来自页面。
+    return new CYLAjaxBody(codec.utf8Encode(String(value)), FORM_TYPES.includes(enctype) ? enctype : null, false);
   }
   const form = value as Record<string, Object>;
   const fileKeys = new Set<string>((form['fileKeys'] as Array<string> | undefined) ?? []);
@@ -504,10 +558,18 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
 
   /**
    * [EN] Set where only frames of the top page's origin are served (ArkWeb may report a kept proxy object with another
-   *      frame's address): the address of the top page. [CN] 仅服务与顶层页面同源的 frame 时设置（ArkWeb 可能用其他 frame 的
-   *      地址报告保留下来的代理对象）：顶层页面地址。
+   *      frame's address): asks the top page for its `location.origin`. The web view's own URL is not that: it differs
+   *      after `loadData` with a base URL and during a pending load. Calls of pages wait for the answer.
+   * [CN] 仅服务与顶层页面同源的 frame 时设置（ArkWeb 可能用其他 frame 的地址报告保留下来的代理对象）：向顶层页面询问其
+   *      `location.origin`。WebView 自身的 URL 并不等同：带 base URL 的 `loadData` 之后以及加载进行中时两者不同。页面的调用等待应答。
    */
-  topPage: (() => string) | null = null;
+  askTopOrigin: (() => Promise<string>) | null = null;
+
+  // [EN] Null: not known yet. [CN] null 表示尚未知晓。
+  private topOrigin: string | null = null;
+  private asking: boolean = false;
+  private held: Array<() => void> = [];
+  private pageNumber: number = 0;
 
   private requests: Map<string, CYLAjaxRequestState> = new Map<string, CYLAjaxRequestState>();
   private evaluateJavaScript: (script: string) => void;
@@ -542,7 +604,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       const name = this.text(params, 'headerName');
       const request = this.state(params, caller ?? null, false);
       const given = params !== null ? params['headerValue'] : null;
-      const value = given === undefined || given === null ? '' : String(given);
+      const value = cylAjaxHeaderValue(given === undefined || given === null ? '' : String(given));
       if (request !== undefined && name !== null && !((caller ?? null) !== null && cylAjaxIsForbiddenHeader(name, value))) {
         for (const existing of Array.from(request.headers.keys())) {
           if (existing.toLowerCase() === name.toLowerCase()) {
@@ -574,10 +636,58 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       }
       this.abort(this.state(params, caller ?? null, false));
     });
+    // [EN] Calls of a page wait, in order, until the top origin is known. A `prompt()` call never waits: the page is
+    //      blocked, so the question could not be answered. [CN] 页面的调用按顺序等待顶层源。`prompt()` 调用从不等待：页面被阻塞，问题无法得到应答。
+    Array.from(this.methods.keys()).forEach((name: string): void => {
+      const method = this.methods.get(name) as CYLJSBridgeMethod;
+      this.methods.set(name, (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+        sync?: boolean): void => {
+        if (this.askTopOrigin !== null && this.topOrigin === null && (caller ?? null) !== null && sync !== true) {
+          this.held.push((): void => method(params, callback, caller, sync));
+          this.prepareTopOrigin();
+          return;
+        }
+        method(params, callback, caller, sync);
+      });
+    });
+  }
+
+  /** [EN] Asks for the top page's origin once per page, when it is needed. [CN] 每个页面在需要时询问一次顶层页面的源。 */
+  prepareTopOrigin(): void {
+    const ask = this.askTopOrigin;
+    if (ask === null || this.topOrigin !== null || this.asking) {
+      return;
+    }
+    this.asking = true;
+    const page = this.pageNumber;
+    const settle = (answer: string): void => {
+      if (page !== this.pageNumber) {
+        return;
+      }
+      this.asking = false;
+      // [EN] `runJavaScript` gives a string as JSON. [CN] `runJavaScript` 以 JSON 形式返回字符串。
+      this.topOrigin = answer.replace(/^"|"$/g, '');
+      const calls = this.held;
+      this.held = [];
+      calls.forEach((call: () => void): void => call());
+      // [EN] No answer is not kept: the next call asks again. [CN] 不保留失败结果：下一次调用重新询问。
+      if (this.topOrigin === '') {
+        this.topOrigin = null;
+      }
+    };
+    try {
+      ask().then(settle, (): void => settle(''));
+    } catch (error) {
+      settle('');
+    }
   }
 
   /** [EN] A new page: its requests end, with no message to the page. [CN] 新页面：旧请求结束，且不向页面发消息。 */
   cancelAll(): void {
+    this.pageNumber++;
+    this.topOrigin = null;
+    this.asking = false;
+    this.held = [];
     const current = Array.from(this.requests.values());
     this.requests.clear();
     current.forEach((request: CYLAjaxRequestState): void => {
@@ -608,11 +718,18 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   }
 
   private refused(caller: string | null): boolean {
-    return this.topPage !== null && caller !== null && cylAjaxOriginOf(cylPageOf(caller)) !== cylAjaxOriginOf(this.topPage());
+    return this.askTopOrigin !== null && caller !== null &&
+      (this.topOrigin === null || this.topOrigin === '' || cylAjaxCallerKey(caller) !== cylAjaxCallerKey(this.topOrigin));
   }
 
   private open(params: CYLJSBridgeData, caller: string | null): void {
     if (this.refused(caller)) {
+      const refused = this.state(params, caller, true);
+      if (refused !== undefined) {
+        refused.frameOrigin = caller === null || caller === 'null' ? null : cylFrameOriginOf(caller);
+        refused.done = false;
+        this.finish(refused, this.errorProperties(refused, 0, 'blocked: only frames of the top page are served', 'error'), null);
+      }
       return;
     }
     const request = this.state(params, caller, true);
@@ -631,7 +748,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     // [EN] "null" is a frame the web view cannot tell: the answer names no origin. [CN] "null" 表示 WebView 无法识别的 frame：应答不带源。
     request.frameOrigin = caller === null || caller === 'null' ? null : cylFrameOriginOf(caller);
     request.fromPage = caller !== null;
-    request.pageReferer = this.text(params, 'referer');
+    const given = this.text(params, 'referer');
+    request.pageReferer = given !== null && /[\r\n\u0000]/.test(given) ? null : given;
     request.withCredentials = params['withCredentials'] === true;
     if (!METHODS.includes(method) || absolute === null) {
       this.finish(request, this.errorProperties(request, 405, 'Method Not Allowed', 'error'), null);
@@ -667,6 +785,10 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       request = waiting.length === 0 ? undefined : waiting[waiting.length - 1];
     }
     if (request === undefined || request.method === null || request.url === null) {
+      // [EN] A page waiting inside `prompt()` is always answered. [CN] 阻塞在 `prompt()` 中的页面总能得到应答。
+      if (sync && callback !== null) {
+        callback({ 'id': this.text(params, 'id') ?? '', 'readyState': STATE_DONE, 'status': 0, 'statusText': 'the request is not open', 'ajaxType': 1, 'errorType': 'error' });
+      }
       return;
     }
     request.aborted = false;

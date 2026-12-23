@@ -77,7 +77,7 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
             if (sync) return@header
             val name = params?.string("headerName")
             if (name != null) {
-                val value = params.opt("headerValue")?.takeIf { it != JSONObject.NULL }?.toString() ?: ""
+                val value = CYLJSBridgeXMLHttpRequest.headerValue(params.opt("headerValue")?.takeIf { it != JSONObject.NULL }?.toString() ?: "")
                 if (caller == null || !CYLJSBridgeXMLHttpRequest.isForbiddenHeader(name, value)) request(params, caller, reply)?.setRequestHeader(name, value)
             }
         },

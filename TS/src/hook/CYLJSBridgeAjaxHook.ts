@@ -881,12 +881,15 @@ export class _CYLJSBridgeXHR {
 	 * [CN] 原生无法直接应答 frame 时（鸿蒙），原生服务不了其请求的 frame：不透明（沙箱）frame 收不到转发的应答；仅服务顶层
 	 *      页面时（`__CYLAjaxTopOnly`），其他源的 frame 同样如此。
 	 */
+	// [EN] Read once, at injection: a page global named `origin` replaces the browser's. [CN] 注入时读取一次：页面名为 `origin` 的全局变量会覆盖浏览器的值。
+	private static pageOrigin: any = typeof window !== 'undefined' ? (window as any).origin : undefined;
+
 	private static isUnanswerableFrame: Function = () => {
 		let native: any = (window as any).CYLJSBridgeNative;
 		if (window === window.top || !native || typeof native.addEventListener === 'function') {
 			return false;
 		}
-		if ((window as any).origin === 'null') {
+		if (_CYLJSBridgeXHR.pageOrigin === 'null') {
 			return true;
 		}
 		if (!(window as any).__CYLAjaxTopOnly) {

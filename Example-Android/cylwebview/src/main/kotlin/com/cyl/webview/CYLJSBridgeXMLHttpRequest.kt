@@ -124,7 +124,7 @@ class CYLJSBridgeXMLHttpRequest(
         val agent = userAgent?.takeIf { value -> value.none { it == '\r' || it == '\n' || it == '\u0000' } }
         open(method, url, agent, null, async, caller, withCredentials, keepReply = true)
         refererFromPage = true
-        pageReferer = referer
+        pageReferer = referer?.takeIf { value -> value.none { it == '\r' || it == '\n' || it == '\u0000' } }
         openedByPage = pageOpens.incrementAndGet()
     }
 
@@ -592,7 +592,11 @@ class CYLJSBridgeXMLHttpRequest(
         // [EN] A header name is an HTTP token. [CN] 请求头名称必须是 HTTP token。
         private val HEADER_NAME = Regex("[!#$%&'*+\\-.^_`|~0-9A-Za-z]+")
 
-        internal fun isForbiddenHeader(name: String, value: String): Boolean {
+        // [EN] As a browser: space, tab, CR and LF at both ends are not part of a value. [CN] 与浏览器一致：两端的空格、制表符、CR、LF 不属于值。
+        internal fun headerValue(value: String): String = value.trim { it == ' ' || it == '\t' || it == '\r' || it == '\n' }
+
+        internal fun isForbiddenHeader(name: String, given: String): Boolean {
+            val value = headerValue(given)
             // [EN] A name with `:` or a line break would write another header. [CN] 含 `:` 或换行的名称会写出另一个请求头。
             if (!HEADER_NAME.matches(name) || value.any { it == '\r' || it == '\n' || it == '\u0000' }) return true
             val lower = name.lowercase(Locale.ROOT)
@@ -629,13 +633,41 @@ class CYLJSBridgeXMLHttpRequest(
             val (scheme, authority, rest) = HTTP_ADDRESS.matchEntire(cleanUrl(url))?.destructured ?: return null
             val (given, port) = HOST_AND_PORT.matchEntire(authority.substringAfterLast('@'))?.destructured ?: return null
             if (port.isNotEmpty() && (port.toIntOrNull() ?: return null) > 65535) return null
-            val host = when {
+            var host = when {
                 given.startsWith("[") -> given.takeIf { ':' in it }?.lowercase(Locale.ROOT)
                 given.any { it in DEVIATIONS } -> null
                 else -> runCatching { IDN.toASCII(given).lowercase(Locale.ROOT) }.getOrNull()?.takeIf { HOST_NAME.matches(it) }
             } ?: return null
+            if (!host.startsWith("[")) host = ipv4Host(host) ?: return null
             val suffix = if (rest.startsWith("/")) rest else "/$rest"
             return scheme.lowercase(Locale.ROOT) + "://" + host + (if (port.isEmpty()) "" else ":$port") + suffix
+        }
+
+        private val NUMBER = Regex("[0-9]+|0x[0-9a-f]*")
+
+        /**
+         * [EN] A host whose last label is a number is an IPv4 address, read as a browser does (1 to 4 parts, `0x` hex, a
+         *      leading 0 octal) and written as four decimal numbers; null when that fails. Any other host is returned unchanged.
+         * [CN] 最后一段为数字的主机是 IPv4 地址，按浏览器方式解析（1 至 4 段、`0x` 十六进制、前导 0 八进制）并写成四个十进制数；
+         *      解析失败返回 null。其他主机原样返回。
+         */
+        private fun ipv4Host(host: String): String? {
+            val labels = host.split('.').toMutableList()
+            if (labels.size > 1 && labels.last().isEmpty()) labels.removeAt(labels.lastIndex)
+            if (!NUMBER.matches(labels.last())) return host
+            if (labels.size > 4) return null
+            var address = 0L
+            for ((i, label) in labels.withIndex()) {
+                val value = when {
+                    label.startsWith("0x") -> if (label.length == 2) 0L else label.substring(2).toLongOrNull(16)
+                    label.length > 1 && label.startsWith("0") -> label.toLongOrNull(8)
+                    else -> label.takeIf { NUMBER.matches(it) }?.toLongOrNull()
+                } ?: return null
+                val last = i == labels.lastIndex
+                if (value < 0 || value >= (if (last) 1L shl (8 * (4 - i)) else 256L)) return null
+                address += if (last) value else value shl (8 * (3 - i))
+            }
+            return (3 downTo 0).joinToString(".") { ((address shr (8 * it)) and 255).toString() }
         }
 
         private val AUTHORITY = Regex("^\\s*([A-Za-z][A-Za-z0-9+.-]*):[/\\\\]{2}([^/\\\\?#]*)")

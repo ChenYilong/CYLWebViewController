@@ -77,6 +77,7 @@ function page(options) {
     dispatchMessage(message) { forwarded.push(message); },
     isForThisFrame(message) { return !message.frameOrigin || message.frameOrigin === 'https://example.com'; },
   };
+  if (options && options.origin !== undefined) window.origin = options.origin;
   const XHR = new Function('window', 'document', 'navigator', 'CYLJSBridgeUtil', 'CYLJSBridgeIframe',
     source + '\nreturn _CYLJSBridgeXHR;')(window, document, { userAgent: 'test-agent' }, util, iframe);
   XHR.setupHook();
@@ -508,9 +509,8 @@ test('a frame no answer can reach keeps the browser own XMLHttpRequest', async f
     { name: 'about:blank, top page only', own: 'null', top: 'https://example.com', direct: false, topOnly: true, native: false },
   ];
   for (const c of cases) {
-    const p = page();
+    const p = page({ origin: c.own });
     p.window.location.origin = c.own;
-    p.window.origin = c.own;
     p.window.top = c.top === null ? { get location() { throw new Error('SecurityError'); } } : { location: { origin: c.top } };
     p.window.CYLJSBridgeNative = c.direct ? { postMessage() {}, addEventListener() {} } : { postMessage() {} };
     p.window.__CYLAjaxTopOnly = c.topOnly;
@@ -520,4 +520,17 @@ test('a frame no answer can reach keeps the browser own XMLHttpRequest', async f
     await tick();
     assert.strictEqual(p.native.length > 0, c.native, c.name);
   }
+});
+
+test('a page global named origin does not change the sandbox check', async function () {
+  const p = page({ origin: 'https://example.com' });
+  p.window.location.origin = 'https://example.com';
+  p.window.origin = 'null';
+  p.window.top = { location: { origin: 'https://example.com' } };
+  p.window.CYLJSBridgeNative = { postMessage() {} };
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/x');
+  xhr.send();
+  await tick();
+  assert.ok(p.native.length > 0);
 });

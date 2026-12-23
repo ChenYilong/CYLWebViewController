@@ -200,3 +200,13 @@ test('the shim marks what arrives on the native object as direct', () => {
   listeners.forEach((listener) => { listener({ data: '{"messageType":"callback"}' }); listener({ data: '{"ajaxType":1}' }); });
   assert.deepStrictEqual(handled, [true, true]);
 });
+
+// [EN] `window[2]` can also be a frame or element of that name or id: only real frames count. [CN] `window[2]` 也可能是同名（或同 id）的 frame 或元素：只计真实的子 frame。
+test('a frame named with a number is not reached twice', () => {
+  const t = tree('https://a.test');
+  const named = Object.create(Array.prototype);
+  named[t.top.length] = t.same;
+  Object.setPrototypeOf(t.top, named);
+  t.fromNative(() => t.top.CYLJSBridge._handleMessageFromNative(JSON.stringify({ messageType: 'event', eventName: 'tick', data: 7 })));
+  assert.deepStrictEqual(t.same.events, [7]);
+});

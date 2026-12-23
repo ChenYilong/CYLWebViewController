@@ -188,6 +188,10 @@ export class CYLJSBridgeIframe {
       for (let i = 0; ; i++) {
         let frame: any;
         try {
+          // [EN] `parent[i]` also finds a frame or element whose name or id is the number. [CN] `parent[i]` 也会找到以该数字为 name 或 id 的 frame 或元素。
+          if (!Object.prototype.hasOwnProperty.call(parent, i)) {
+            return;
+          }
           frame = parent[i];
         } catch (e) {
           return;

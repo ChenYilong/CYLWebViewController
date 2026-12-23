@@ -478,7 +478,7 @@ test('an unusual host is refused before the transport and the cookie store', asy
 
 test('a header name must be a token and its value one line', () => {
   for (const [name, value] of [['Cookie: sid=forged; x', '1'], ['X-A\r\nHost', '1'], ['X A', '1'], ['', '1'], ['X-A', 'a\r\nHost: b'],
-    ['X-A', 'a\n'], ['X-A', 'a\u0000']]) {
+    ['X-A', 'a\nb'], ['X-A', 'a\u0000']]) {
     assert.equal(m.cylAjaxIsForbiddenHeader(name, value), true, JSON.stringify([name, value]));
   }
   for (const name of ['X-Test', "x!#$%&'*+-.^_`|~9"]) {
@@ -536,7 +536,7 @@ test('the user agent of a page with a line break is dropped', async () => {
 
 test('where only the top page is served, a frame of another origin is refused', async () => {
   const t = make(() => reply(200, { 'Access-Control-Allow-Origin': '*' }, 'x'), 'https://example.com');
-  t.mod.topPage = () => 'https://example.com/index.html';
+  t.mod.askTopOrigin = async () => '"https://example.com"';
   t.call('open', { id: 1, method: 'GET', url: 'https://example.com/x', async: true }, null, 'https://other.example');
   t.call('send', { id: 1 }, null, 'https://other.example');
   t.call('open', { id: 2, method: 'GET', url: '/x', href: page, async: true }, null, 'https://example.com/frame');
@@ -544,4 +544,90 @@ test('where only the top page is served, a frame of another origin is refused', 
   await t.done();
   assert.deepEqual(t.sent.map((r) => r.url), ['https://example.com/x']);
   assert.equal(t.sent[0].token, 'https://example.com:443 2');
+});
+
+test('a header value loses its outer space, tab, CR and LF', async () => {
+  assert.equal(m.cylAjaxIsForbiddenHeader('X-A', 'a\n'), false);
+  const t = make(() => reply(200));
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: page, async: true });
+  t.call('setRequestHeader', { id: 1, headerName: 'Authorization', headerValue: '\t Basic YTpi\r\n' });
+  t.call('send', { id: 1 });
+  await t.done();
+  assert.equal(t.sent[0].headers.get('Authorization'), 'Basic YTpi');
+});
+
+test('a referer with a line break is dropped, and only the three form types become a content type', async () => {
+  const t = make(() => reply(200));
+  t.call('open', { id: 1, method: 'POST', url: '/x', href: page, async: true, referer: 'https://example.com/p;\r\nX-Requested-With: x' });
+  t.call('send', { id: 1, bodyType: 'String', value: 'a', formEnctype: 'text/plain;\r\nX-Requested-With: x' });
+  await t.done();
+  assert.equal(t.sent[0].headers.get('Referer'), 'https://example.com/');
+  assert.ok(!String(t.sent[0].headers.get('Content-Type')).includes('X-Requested-With'));
+  const type = (enctype) => m.cylAjaxBody({ bodyType: 'String', value: 'a', formEnctype: enctype }, codec).contentType;
+  for (const good of ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain']) assert.equal(type(good), good);
+  assert.equal(type('application/json'), null);
+});
+
+test('a host that ends in a number is an IPv4 address, read as a browser does', () => {
+  const canonical = m.cylAjaxCanonicalUrl;
+  assert.equal(canonical('http://192.168.0.010/'), 'http://192.168.0.8/');
+  assert.equal(canonical('http://0x7f.1/'), 'http://127.0.0.1/');
+  assert.equal(canonical('http://2130706433:81/a'), 'http://127.0.0.1:81/a');
+  assert.equal(canonical('http://127.0.0.1./'), 'http://127.0.0.1/');
+  assert.equal(canonical('http://10.0x/'), 'http://10.0.0.0/');
+  assert.equal(canonical('http://1.2.example/'), 'http://1.2.example/');
+  for (const bad of ['09', '1.2.3.4.5', '256.0.0.1', 'a.b.1', '1..2', '4294967296', '99999999999999999999']) {
+    assert.equal(canonical('http://' + bad + '/'), null, bad);
+  }
+});
+
+// [EN] The top page's origin comes from the page itself (`location.origin`), and page calls wait for it, in order. [CN] 顶层页面的源取自页面本身（`location.origin`），页面调用按顺序等待它。
+test('calls wait for the top origin, and a refused request ends with an error state', async () => {
+  const t = make(() => reply(200, {}, 'x'));
+  let answer;
+  let asked = 0;
+  t.mod.askTopOrigin = () => { asked++; return new Promise((resolve) => { answer = resolve; }); };
+  const top = 'https://example.com/';
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: page, async: true }, null, top);
+  t.call('setRequestHeader', { id: 1, headerName: 'X-A', headerValue: 'v' }, null, top);
+  t.call('send', { id: 1 }, null, top);
+  t.call('open', { id: 2, method: 'GET', url: '/y', href: page, async: true }, null, 'https://other.example');
+  await t.done();
+  assert.deepEqual([asked, t.sent.length, t.props().length], [1, 0, 0]);
+  answer('"https://example.com"');
+  await t.done();
+  assert.equal(t.sent[0].headers.get('X-A'), 'v');
+  const refused = t.props().find((p) => p.id === '2');
+  assert.deepEqual([refused.readyState, refused.status, refused.errorType, refused.frameOrigin], [4, 0, 'error', 'https://other.example']);
+});
+
+test('a synchronous send never waits for the top origin, and a failed question refuses', async () => {
+  const t = make(() => reply(200));
+  t.mod.askTopOrigin = () => new Promise(() => {});
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: page, async: false });
+  const answers = [];
+  t.mod.methods.get('send')({ id: 1 }, (p) => answers.push(p), 'https://example.com', true);
+  assert.deepEqual([answers.length, answers[0].readyState, answers[0].status], [1, 4, 0]);
+  t.mod.cancelAll();
+  t.mod.askTopOrigin = async () => { throw new Error('no page'); };
+  t.call('open', { id: 3, method: 'GET', url: '/x', href: page, async: true });
+  t.call('send', { id: 3 });
+  await t.done();
+  assert.deepEqual([t.sent.length, t.props().at(-1).readyState, t.props().at(-1).status], [0, 4, 0]);
+});
+
+test('a late answer of the old page is ignored', async () => {
+  const t = make(() => reply(200));
+  const answers = [];
+  t.mod.askTopOrigin = () => new Promise((resolve) => answers.push(resolve));
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: page, async: true });
+  t.mod.cancelAll();
+  t.call('open', { id: 2, method: 'GET', url: '/x', href: page, async: true });
+  t.call('send', { id: 2 });
+  answers[0]('"https://old.example"');
+  await t.done();
+  assert.equal(t.sent.length, 0);
+  answers[1]('"https://example.com"');
+  await t.done();
+  assert.equal(t.sent.length, 1);
 });

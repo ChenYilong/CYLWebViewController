@@ -5,6 +5,7 @@ import android.util.Log
 import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeMethod
 import com.cyl.webview.CYLJSBridgeModule
+import com.cyl.webview.CYLWebViewHttpDns
 import com.cyl.webview.CYLWebViewPool
 import com.cyl.webview.flutter_cylwebview.CYLFlutterWebViewPlugin
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -51,6 +52,8 @@ class MainActivity : FlutterFragmentActivity() {
             DemoModule(engine)
         }
         super.configureFlutterEngine(flutterEngine)
+        // [EN] Case D of the Test panel needs it: the proxy leaves the silent mapped address while the web view still waits. [CN] Test 面板用例 D 需要：代理在 WebView 仍在等待时放弃无应答的映射地址。
+        CYLWebViewHttpDns.connectTimeoutMillis = 3000
         // [EN] The files of Example-Shared are Android assets of this app (app/build.gradle.kts), not Flutter assets: Dart
         //      reads the catalog and the addresses through this channel (lib/cyl_example_data.dart), so there is no second copy.
         // [CN] Example-Shared 的文件是本 App 的 Android assets（app/build.gradle.kts），不是 Flutter assets：Dart 通过这个 channel

@@ -950,10 +950,53 @@ class CYLJSBridgeAjaxModuleTest {
 
     @Test
     fun aHeaderNameMustBeATokenAndItsValueOneLine() {
-        for ((name, value) in listOf("Cookie: sid=forged; x" to "1", "X-A\r\nHost" to "1", "X A" to "1", "" to "1", "X-A" to "a\r\nHost: b", "X-A" to "a\n", "X-A" to "a\u0000")) {
+        for ((name, value) in listOf("Cookie: sid=forged; x" to "1", "X-A\r\nHost" to "1", "X A" to "1", "" to "1", "X-A" to "a\r\nHost: b", "X-A" to "a\nb", "X-A" to "a\u0000")) {
             assertTrue("$name=$value", CYLJSBridgeXMLHttpRequest.isForbiddenHeader(name, value))
         }
         for (name in listOf("X-Test", "x!#\$%&'*+-.^_`|~9")) assertFalse(name, CYLJSBridgeXMLHttpRequest.isForbiddenHeader(name, "a b; c"))
+    }
+
+    // [EN] As a browser: space, tab, CR and LF at both ends of a value are removed first. [CN] 与浏览器一致：先去掉值两端的空格、制表符、CR 与 LF。
+    @Test
+    fun aHeaderValueLosesItsOuterWhitespace() {
+        assertFalse(CYLJSBridgeXMLHttpRequest.isForbiddenHeader("X-A", "a\n"))
+        val id = open("GET", "/echo")
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "x-test").put("headerValue", "\t 7\r\n"))
+        send(id)
+        assertTrue(done(id).toString(), done(id).getString("responseText").contains("|x=7|"))
+    }
+
+    @Test
+    fun aRefererWithALineBreakIsDropped() {
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", "GET").put("url", "/echo").put("href", href)
+            .put("referer", "$viewOrigin/p;\r\nX-Requested-With: x").put("async", true))
+        send(id)
+        assertTrue(done(id).toString(), done(id).getString("responseText").endsWith("|referer=$viewOrigin/"))
+    }
+
+    @Test
+    fun onlyTheThreeFormTypesBecomeAContentType() {
+        fun type(enctype: String) = CYLJSBridgeAjaxBodyHelper.body(JSONObject().put("bodyType", "String").put("value", "a").put("formEnctype", enctype),
+            { Base64.getDecoder().decode(it) })!!.contentType
+        for (good in listOf("application/x-www-form-urlencoded", "multipart/form-data", "text/plain")) assertEquals(good, type(good))
+        assertEquals(null, type("text/plain;\r\nX-Requested-With: x"))
+        assertEquals(null, type("application/json"))
+    }
+
+    // [EN] A host that ends in a number is an IPv4 address, read as a browser does. [CN] 以数字结尾的主机是 IPv4 地址，按浏览器方式解析。
+    @Test
+    fun anIpv4HostIsWrittenAsFourDecimalNumbers() {
+        val canonical = { url: String -> CYLJSBridgeXMLHttpRequest.canonicalUrl(url) }
+        assertEquals("http://192.168.0.8/", canonical("http://192.168.0.010/"))
+        assertEquals("http://127.0.0.1/", canonical("http://0x7f.1/"))
+        assertEquals("http://127.0.0.1:81/a", canonical("http://2130706433:81/a"))
+        assertEquals("http://127.0.0.1/", canonical("http://127.0.0.1./"))
+        assertEquals("http://10.0.0.0/", canonical("http://10.0x/"))
+        assertEquals("http://1.2.example/", canonical("http://1.2.example/"))
+        for (bad in listOf("09", "1.2.3.4.5", "256.0.0.1", "a.b.1", "1..2", "4294967296", "99999999999999999999")) {
+            assertEquals(bad, null, canonical("http://$bad/"))
+        }
     }
 
     // [EN] A posted `send` runs on the main thread: it must not wait for the network, even for `open(…, false)`.

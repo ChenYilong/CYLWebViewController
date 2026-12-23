@@ -325,3 +325,11 @@ test('tags show the live switches, and a tag change leaves the other switches al
   assert.deepEqual(L.cylMergedSwitches(['hostMapping'], [], ['ajaxHook', 'hostMapping']), ['ajaxHook']);
 });
 
+
+// [EN] HarmonyOS never falls back to system DNS for a mapped host, so D is not available, never passed. [CN] 鸿蒙对已映射主机从不回退到系统 DNS，因此 D 不可用，绝不算通过。
+test('case D is not available on HarmonyOS, its neighbours still run', () => {
+  const d = live.find((c) => c.id === 'dnsBadIpFallsBack');
+  assert.equal(d.available, false);
+  assert.match(d.reason, /system DNS/);
+  for (const id of ['dnsPollutedLoopback', 'dnsCorrectIp']) assert.equal(live.find((c) => c.id === id).available, true, id);
+});

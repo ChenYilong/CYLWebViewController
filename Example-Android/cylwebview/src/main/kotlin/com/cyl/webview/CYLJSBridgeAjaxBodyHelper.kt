@@ -37,6 +37,8 @@ object CYLJSBridgeAjaxBodyHelper {
      * [EN] The body of [bodyRequest], or null when the request has none.
      * [CN] [bodyRequest] 对应的 body；没有 body 时返回 null。
      */
+    private val FORM_TYPES = setOf("application/x-www-form-urlencoded", "multipart/form-data", "text/plain")
+
     @JvmStatic
     fun body(bodyRequest: JSONObject?, base64: CYLJSBridgeBase64Decoder): Body? {
         if (bodyRequest == null || bodyRequest.isNull("value")) return null
@@ -45,7 +47,8 @@ object CYLJSBridgeAjaxBodyHelper {
             "Blob", "ArrayBuffer" -> Body(dataFromBase64(value, base64), null, false)
             "FormData" -> formData(value as? JSONObject, bodyRequest.optString("formEnctype", ""), base64)
             else -> {
-                val enctype = bodyRequest.optString("formEnctype", "").takeIf { it.isNotEmpty() && !bodyRequest.isNull("formEnctype") }
+                // [EN] Only a form type becomes the Content-Type: the value comes from the page. [CN] 只有表单类型会成为 Content-Type：该值来自页面。
+                val enctype = bodyRequest.optString("formEnctype", "").takeIf { it in FORM_TYPES }
                 Body(value.toString().toByteArray(Charsets.UTF_8), enctype, false)
             }
         }

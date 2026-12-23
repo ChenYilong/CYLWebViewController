@@ -151,13 +151,15 @@ export class CYLJSBridgeEngine {
       }, config.ajaxTransport ?? new CYLNetHttpAjaxTransport(), new CYLWebCookieStore(), new CYLAjaxNativeCodec());
       this.ajaxModule.sameSiteHosts = config.ajaxSameSiteHosts;
       if (topPageOnly) {
-        this.ajaxModule.topPage = (): string => this.controller.getUrl();
+        this.ajaxModule.askTopOrigin = (): Promise<string> => this.controller.runJavaScript('location.origin');
       }
       this.moduleRegister.registerModule(this.ajaxModule);
     }
     this.nativeObject = new CYLJSBridgeNativeObject((message: string): void => {
       // [EN] First of all: the API answers for the last call. [CN] 必须最先读取：该接口返回最后一次调用的值。
       const caller = this.callingFrame();
+      // [EN] Early, so that a synchronous request seldom comes before the answer. [CN] 尽早询问，使同步请求很少早于应答到达。
+      this.ajaxModule?.prepareTopOrigin();
       this.dispatcher.dispatchMessageFromJS(message, caller);
     });
   }
