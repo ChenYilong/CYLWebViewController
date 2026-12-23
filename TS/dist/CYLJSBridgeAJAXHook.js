@@ -1967,6 +1967,24 @@
           }
       };
       /**
+       * [EN] The address for native code: as the page wrote it, except one that is not ASCII, which the web view's parser
+       *      turns into what a browser would request (a punycode host). One it cannot parse stays, for native to refuse.
+       * [CN] 交给原生的地址：保持页面原文；含非 ASCII 字符的由 WebView 的解析器转成浏览器实际请求的形式（punycode 主机）。
+       *      无法解析的保持原样，由原生拒绝。
+       */
+      _CYLJSBridgeXHR.addressToSend = function (url) {
+          var text = String(url);
+          if (!/[^\x00-\x7F]/.test(text)) {
+              return text;
+          }
+          try {
+              return new URL(text, document.baseURI).href;
+          }
+          catch (e) {
+              return text;
+          }
+      };
+      /**
        * [EN] Hands one request to native code. Called by the engine after the page called `send`.
        * [CN] 把一次请求交给原生。页面调用 `send` 之后由引擎调用。
        */
@@ -1989,7 +2007,7 @@
           window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'open', {
               "id": id,
               "method": config.method,
-              "url": String(config.url),
+              "url": _CYLJSBridgeXHR.addressToSend(config.url),
               "scheme": window.location.protocol,
               "host": window.location.hostname,
               "port": window.location.port,

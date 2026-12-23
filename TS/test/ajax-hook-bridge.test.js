@@ -63,6 +63,7 @@ function page(options) {
   };
   const document = {
     referrer: '',
+    baseURI: 'https://example.com/a',
     createDocumentFragment() { return new EventTarget(); },
     createElement() { return new EventTarget(); },
   };
@@ -473,4 +474,24 @@ test('a synchronous request without an answer ends with an error', function () {
   assert.strictEqual(xhr.readyState, 4);
   assert.strictEqual(xhr.status, 0);
   assert.ok(log.callbacks.indexOf('error') !== -1, log.callbacks.join());
+});
+
+// [EN] A host that is not ASCII goes to native code as a browser would connect to it. [CN] 非 ASCII 主机按浏览器实际连接的形式交给原生。
+test('an address that is not ASCII is sent as the web view parses it', async function () {
+  const cases = [
+    ['https://\u4f8b\u5b50.\u6d4b\u8bd5/x', 'https://xn--fsqu00a.xn--0zwm56d/x'],
+    ['https://fa\u00df.de/', 'https://xn--fa-hia.de/'],
+    ['\u8def\u5f84?q=1', 'https://example.com/%E8%B7%AF%E5%BE%84?q=1'],
+    ['https://\u4f8b:abc/', 'https://\u4f8b:abc/'],
+    ['HTTPS://Other.example:443/a b', 'HTTPS://Other.example:443/a b'],
+    ['../up', '../up'],
+  ];
+  for (const [given, sent] of cases) {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', given);
+    xhr.send();
+    await tick();
+    assert.strictEqual(p.last('open').params.url, sent, given);
+  }
 });
