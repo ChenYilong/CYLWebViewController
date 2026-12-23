@@ -135,27 +135,73 @@ export class CYLJSBridgeUtil {
  */
 export class CYLJSBridgeIframe {
   /**
+   * [EN] Whether this frame applies a native answer whose id it knows. The top page takes only answers of its own origin
+   *      (`frameOrigin`): a frame can use the same id. Without a usable origin of its own it takes them.
+   * [CN] 本 frame 是否处理其认识 id 的原生应答。顶层页面只处理自身源（`frameOrigin`）的应答：frame 可能使用相同的 id。
+   *      自身没有可用的源时照常处理。
+   */
+  public static isForThisFrame(message: any): boolean {
+    let frameOrigin: any = message ? message.frameOrigin : null;
+    if (window !== window.top || typeof frameOrigin != "string") {
+      return true;
+    }
+    let own: string = window.location.origin;
+    return !own || own === 'null' || own.indexOf('file:') === 0 || own.toLowerCase() === frameOrigin.toLowerCase();
+  }
+
+  /**
    * 分发消息
+   * [EN] Only the top page passes a native message on, directly to every frame below it, so no frame passes on what is
+   *      not its own. An answer goes only to frames of `frameOrigin` (the origin native code got from the web view for
+   *      the calling frame; without the field, the top page's own origin); an opaque origin gets nothing. `toAll` is
+   *      for native events, which every frame receives.
+   * [CN] 只有顶层页面转发原生消息，直接发给其下的每个 frame，因此任何 frame 都不会转交不属于自己的内容。应答只发给
+   *      `frameOrigin`（原生从 WebView 得到的调用 frame 的源；没有该字段时为顶层页面自身的源）的 frame；不透明源收不到。
+   *      `toAll` 用于原生事件，所有 frame 都会收到。
    * @param messageString
    */
-  public static dispatchMessage(messageString: string) {
-    // 处理有 iframe 的情况
-    let iframes : NodeListOf<HTMLIFrameElement> = document.querySelectorAll("iframe");
-    if (iframes) {
-      let len: number = iframes.length;
-      for (let i = 0; i < len; i++) {
-        let win: any = iframes[i].contentWindow;
-        win.postMessage(messageString, '*');
+  public static dispatchMessage(messageString: any, toAll?: boolean) {
+    if (window !== window.top) {
+      return;
+    }
+    let targetOrigin: string = '*';
+    if (!toAll) {
+      let message: any = null;
+      try {
+        message = typeof messageString == "string" ? JSON.parse(messageString) : messageString;
+      } catch (e) {
+        return;
+      }
+      targetOrigin = message && typeof message.frameOrigin == "string" ? message.frameOrigin : window.location.origin;
+      if (!targetOrigin || targetOrigin === 'null' || targetOrigin.indexOf('file:') === 0) {
+        return;
       }
     }
+    let post = function (parent: any) {
+      let frames: any = parent.frames;
+      for (let i = 0; frames && i < frames.length; i++) {
+        try {
+          frames[i].postMessage(messageString, targetOrigin);
+        } catch (e) {
+          console.log('CYLJSBridge: a message could not be passed to a frame', e);
+        }
+        post(frames[i]);
+      }
+    };
+    post(window);
   }
 
   /**
    * 添加消息监听处理
+   * [EN] A frame takes a message only from the top page; the top page takes none (native code calls it directly).
+   * [CN] frame 只接受顶层页面的消息；顶层页面不接受任何消息（原生直接调用它）。
    */
   public static addMessageListener() {
     // iframe 内处理来自父 window 的消息
     window.addEventListener('message', e => {
+      if (window === window.top || e.source !== window.top) {
+        return;
+      }
       let data: any = e.data;
       if (typeof data == "string") {
         let str: string = data as string;
@@ -172,6 +218,9 @@ export class CYLJSBridgeIframe {
 	public static addAjaxMessageListener() {
 		// iframe 内处理来自父 window ajax 回调消息
 		window.addEventListener('message', e => {
+			if (window === window.top || e.source !== window.top) {
+				return;
+			}
 			let data: any = e.data;
 			if (typeof data == "string") {
 				let str: string = data as string;

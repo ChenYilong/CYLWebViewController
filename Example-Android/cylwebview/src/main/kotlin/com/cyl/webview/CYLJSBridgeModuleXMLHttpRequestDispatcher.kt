@@ -18,11 +18,13 @@ import java.util.concurrent.Executors
  *      `abort`；每条消息用 `id` 指明请求。
  *
  *      The origin of a request is the one the web view reports for the calling frame; `href` of the message only resolves
- *      relative addresses. A call without a reported origin counts as an opaque origin, and only the origin that opened a
- *      request continues it. `file:` pages keep same-origin access. A sync call reports the frame's address, so a
+ *      relative addresses. A page's call without a reported origin counts as an opaque origin, and only the origin that opened a
+ *      request continues it (a synchronous `send` finds its synchronous request by id). Calls of the app (`dispatchCall`)
+ *      keep same-origin access. Of the page's headers, those a browser forbids to scripts are dropped. `file:` pages keep same-origin access. A sync call reports the frame's address, so a
  *      sandboxed frame counts there as the origin of its address.
- *      请求的源是 WebView 报告的调用 frame 的源；消息中的 `href` 只用于解析相对地址。未报告源的调用按不透明源处理，
- *      且只有打开请求的源能继续该请求。`file:` 页面保持同源访问。同步调用报告的是 frame 的地址，因此沙箱 frame 在此按其地址的源计算。
+ *      请求的源是 WebView 报告的调用 frame 的源；消息中的 `href` 只用于解析相对地址。页面中未报告源的调用按不透明源处理，
+ *      且只有打开请求的源能继续该请求（同步 `send` 按 id 查找其同步请求）。App 的调用（`dispatchCall`）保持同源访问。页面请求头中
+ *      浏览器禁止脚本设置的会被丢弃。`file:` 页面保持同源访问。同步调用报告的是 frame 的地址，因此沙箱 frame 在此按其地址的源计算。
  *
  * @param evaluateJavaScript [EN] runs a script in the page, on any thread. [CN] 在页面中执行脚本，可在任意线程调用。
  * @param connectionFactory [EN] opens the connection of every hop and of each OPTIONS preflight; the entry point for HTTPDNS
@@ -49,29 +51,33 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
     }
 
     override val methods: Map<String, CYLJSBridgeMethod> = mapOf(
-        "create" to CYLJSBridgeCallerMethod { params, _, caller -> request(params, caller, create = true) },
-        "open" to CYLJSBridgeCallerMethod { params, _, caller ->
+        "create" to CYLJSBridgeCallerMethod { params, _, caller, _ -> request(params, caller, create = true) },
+        "open" to CYLJSBridgeCallerMethod { params, _, caller, _ ->
             val url = params?.string("url")
             val href = params?.string("href")
-            request(params, caller, create = true)?.open(
-                params?.string("method"),
-                absoluteUrl(url, href),
-                params?.string("useragent"),
-                params?.string("referer"),
-                params?.opt("async") != false,
-                caller,
-                params?.optBoolean("withCredentials", false) == true,
-            )
+            val target = request(params, caller, create = true)
+            val method = params?.string("method")
+            val absolute = absoluteUrl(url, href)
+            val userAgent = params?.string("useragent")
+            val referer = params?.string("referer")
+            val async = params?.opt("async") != false
+            val withCredentials = params?.optBoolean("withCredentials", false) == true
+            if (caller == null) target?.open(method, absolute, userAgent, referer, async, null, withCredentials)
+            else target?.openFromPage(method, absolute, userAgent, referer, async, caller, withCredentials)
         },
-        "setRequestHeader" to CYLJSBridgeCallerMethod { params, _, caller ->
+        "setRequestHeader" to CYLJSBridgeCallerMethod { params, _, caller, _ ->
             val name = params?.string("headerName")
-            if (name != null) request(params, caller)?.setRequestHeader(name, params.opt("headerValue")?.takeIf { it != JSONObject.NULL }?.toString() ?: "")
+            if (name != null) {
+                val value = params.opt("headerValue")?.takeIf { it != JSONObject.NULL }?.toString() ?: ""
+                if (caller == null || !CYLJSBridgeXMLHttpRequest.isForbiddenHeader(name, value)) request(params, caller)?.setRequestHeader(name, value)
+            }
         },
-        "overrideMimeType" to CYLJSBridgeCallerMethod { params, _, caller ->
+        "overrideMimeType" to CYLJSBridgeCallerMethod { params, _, caller, _ ->
             params?.string("mimetype")?.let { request(params, caller)?.overrideMimeType(it) }
         },
-        "send" to CYLJSBridgeCallerMethod { params, callback, caller -> request(params, caller)?.send(params, callback) },
-        "abort" to CYLJSBridgeCallerMethod { params, _, caller -> request(params, caller)?.abort() },
+        "send" to CYLJSBridgeCallerMethod { params, callback, caller, sync -> (request(params, caller) ?: if (sync) synchronousRequest(params) else null)?.send(params, callback)
+        },
+        "abort" to CYLJSBridgeCallerMethod { params, _, caller, _ -> request(params, caller)?.abort() },
     )
 
     /**
@@ -98,11 +104,18 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
         }
     }
 
+    // [EN] A synchronous `send` comes by prompt, whose address can differ from the origin of the `open` message.
+    // [CN] 同步 `send` 经 prompt 到达，其地址可能与 `open` 消息的源不同。
+    private fun synchronousRequest(params: JSONObject?): CYLJSBridgeXMLHttpRequest? {
+        val id = key(params?.opt("id")) ?: return null
+        return requests.values.firstOrNull { key(it.objectId) == id && !it.isAsynchronous }
+    }
+
     // [EN] Requests are kept by calling origin and id: the same id from another origin is another request.
     // [CN] 请求按调用源与 id 保存：其他源的相同 id 是另一个请求。
     private fun request(params: JSONObject?, caller: String?, create: Boolean = false): CYLJSBridgeXMLHttpRequest? {
         val id = params?.opt("id")?.takeIf { it != JSONObject.NULL } ?: return null
-        val key = CYLJSBridgeXMLHttpRequest.callerKey(caller) + " " + (key(id) ?: return null)
+        val key = (if (caller == null) "app" else CYLJSBridgeXMLHttpRequest.callerKey(caller)) + " " + (key(id) ?: return null)
         requests[key]?.let { return it }
         if (!create) return null
         return CYLJSBridgeXMLHttpRequest(id, this).also { requests[key] = it }

@@ -716,12 +716,16 @@ export class _CYLJSBridgeXHR {
 		}
 
 		let record: any = jsonObj ? _CYLJSBridgeXHR.cache[jsonObj.id] : null;
-		if (record) {
+		let own: boolean = !!record && CYLJSBridgeIframe.isForThisFrame(jsonObj);
+		if (own) {
 			_CYLJSBridgeXHR.applyNativeState(record, jsonObj);
 		}
 
 		// 处理有 iframe 的情况
-		CYLJSBridgeIframe.dispatchMessage(response);
+		// [EN] A state of a request of this frame stays here. [CN] 本 frame 自己请求的状态不再转发。
+		if (!own) {
+			CYLJSBridgeIframe.dispatchMessage(response);
+		}
 	};
 
 	/**

@@ -20,7 +20,7 @@ export type CYLJSBridgeResponseCallback = (responseData: CYLJSBridgeData) => voi
  *      `responseCallback` 为 null。
  */
 export type CYLJSBridgeMethod = (params: CYLJSBridgeData, responseCallback: CYLJSBridgeResponseCallback | null,
-  caller?: string | null) => void;
+  caller?: string | null, sync?: boolean) => void;
 
 /**
  * [EN] Runs a piece of work, now or later (Android: `Executor`, iOS: a dispatch queue).

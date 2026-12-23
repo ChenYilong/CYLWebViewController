@@ -3,6 +3,7 @@
 import type {
   CYLJSBridgeData, CYLJSBridgeExecutor, CYLJSBridgeModuleRegister, CYLJSBridgeResponseCallback
 } from './CYLJSBridgeModule';
+import { cylFrameOriginOf } from './CYLJSBridgeFrameOrigin';
 
 /** [EN] The JSON object in a text, or null (broken JSON, or JSON that is not an object). [CN] 文本中的 JSON 对象；JSON 无效或不是对象时为 null。 */
 function cylJSONObject(text: string | null | undefined): Record<string, Object> | null {
@@ -75,7 +76,7 @@ export class CYLJSBridgeMessageDispatcher {
   }
 
   /** [EN] A message the page posted, as JSON text. [CN] 页面发来的消息（JSON 文本）。 */
-  dispatchMessageFromJS(messageJson: string, caller: string | null = null): void {
+  dispatchMessageFromJS(messageJson: string, caller: string = 'null'): void {
     const message = cylJSONObject(messageJson);
     if (message === null) {
       return;
@@ -88,7 +89,8 @@ export class CYLJSBridgeMessageDispatcher {
     }
     const callbackId = cylText(message['callbackId']);
     const callback: CYLJSBridgeResponseCallback | null = callbackId === '' ? null : (responseData: CYLJSBridgeData): void => {
-      this.sendToJS({ 'messageType': 'callback', 'callbackId': callbackId, 'data': responseData ?? null });
+      this.sendToJS({ 'messageType': 'callback', 'callbackId': callbackId, 'data': responseData ?? null,
+        'frameOrigin': cylFrameOriginOf(caller) });
     };
     this.invoke(cylText(message['module']), cylText(message['method']), cylData(message['data']), callback, false, caller);
   }
@@ -110,7 +112,7 @@ export class CYLJSBridgeMessageDispatcher {
    * [CN] 同步调用：页面传给 `window.prompt("CYLJSBridge", text)` 的文本。方法在调用方执行，且必须在返回前调用回调。
    *      返回给页面的 JSON 文本；无模块、无应答或应答为空时返回 null（与 iOS 相同）。
    */
-  handleSyncCall(text: string | null | undefined, caller: string | null = null): string | null {
+  handleSyncCall(text: string | null | undefined, caller: string = 'null'): string | null {
     const message = cylJSONObject(text);
     if (message === null) {
       return null;
@@ -153,7 +155,7 @@ export class CYLJSBridgeMessageDispatcher {
     // [EN] A method that throws is answered as failed: the page must not wait for ever. [CN] 方法抛出异常时按失败应答：页面不能一直等待。
     const run = (): void => {
       try {
-        target(data, callback, caller);
+        target(data, callback, caller, sync);
       } catch (error) {
         this.fail(callback, sync, 'failed', name + ': ' + String(error));
       }

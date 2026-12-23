@@ -144,14 +144,15 @@ export class CYLJSBridgeEngine {
     });
   }
 
-  // [EN] The address of the frame that called the JavaScript proxy (API 12, UI thread); null when the web view cannot tell.
-  // [CN] 调用 JavaScript 代理的 frame 地址（API 12，UI 线程）；WebView 无法给出时为 null。
-  private callingFrame(): string | null {
+  // [EN] The address of the frame that called the JavaScript proxy (API 12, UI thread); "null" when the web view cannot tell.
+  // [CN] 调用 JavaScript 代理的 frame 地址（API 12，UI 线程）；WebView 无法给出时为 "null"。
+  private callingFrame(): string {
     try {
-      return this.controller.getLastJavascriptProxyCallingFrameUrl();
+      const url = this.controller.getLastJavascriptProxyCallingFrameUrl();
+      return url === '' ? 'null' : url;
     } catch (error) {
       hilog.warn(0x0000, 'CYLJSBridge', 'the calling frame is unknown: %{public}s', JSON.stringify(error));
-      return null;
+      return 'null';
     }
   }
 

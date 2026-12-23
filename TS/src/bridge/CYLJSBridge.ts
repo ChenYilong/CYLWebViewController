@@ -56,9 +56,12 @@ export class CYLJSBridge {
    */
   public _handleMessageFromNative(messageString: string) {
     let callbackMessage: CYL.CallbackMessage = JSON.parse(messageString);
+    // [EN] An answer to a call of this frame stays here. [CN] 本 frame 自己调用的应答不再转发。
+    let own: boolean = false;
     if (callbackMessage.messageType === CYL.MessageType.Callback) { // 回调消息
       let callback: CYL.Callback = this.callbackCache[callbackMessage.callbackId];
-      if (callback) { // 执行 callback 回调，并删除缓存的 callback
+      if (callback && CYLJSBridgeIframe.isForThisFrame(callbackMessage)) { // 执行 callback 回调，并删除缓存的 callback
+        own = true;
         callback(callbackMessage.data);
         this.callbackCache[callbackMessage.callbackId] = null;
         delete this.callbackCache[callbackMessage.callbackId];
@@ -77,7 +80,9 @@ export class CYLJSBridge {
     }
 
     // 处理有 iframe 的情况
-    CYLJSBridgeIframe.dispatchMessage(messageString);
+    if (!own) {
+      CYLJSBridgeIframe.dispatchMessage(messageString, callbackMessage.messageType === CYL.MessageType.Event);
+    }
   }
 
   /**

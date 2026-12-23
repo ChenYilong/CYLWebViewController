@@ -190,7 +190,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
             webView.addJavascriptInterface(object {
                 @JavascriptInterface
                 fun postMessage(message: String) {
-                    mainHandler.post { dispatcher.dispatchMessageFromJS(message, webView.url) }
+                    mainHandler.post { dispatcher.dispatchMessageFromJS(message, webView.url ?: "null") }
                 }
             }, NATIVE_OBJECT_NAME)
         }
@@ -269,12 +269,12 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         val executor = dispatcher.syncCallExecutor(defaultValue)
         if (executor != null) {
             executor.execute {
-                val answer = try { dispatcher.handleSyncCall(defaultValue, url) } catch (e: Exception) { null }
+                val answer = try { dispatcher.handleSyncCall(defaultValue, url ?: "null") } catch (e: Exception) { null }
                 mainHandler.post { result.confirm(answer ?: "") }
             }
             return true
         }
-        result.confirm(dispatcher.handleSyncCall(defaultValue, url) ?: "")
+        result.confirm(dispatcher.handleSyncCall(defaultValue, url ?: "null") ?: "")
         return true
     }
 

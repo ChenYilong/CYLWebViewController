@@ -72,7 +72,10 @@ function page(options) {
     convertFormDataToJson() {},
   };
   const forwarded = [];
-  const iframe = { dispatchMessage(message) { forwarded.push(message); } };
+  const iframe = {
+    dispatchMessage(message) { forwarded.push(message); },
+    isForThisFrame(message) { return !message.frameOrigin || message.frameOrigin === 'https://example.com'; },
+  };
   const XHR = new Function('window', 'document', 'navigator', 'CYLJSBridgeUtil', 'CYLJSBridgeIframe',
     source + '\nreturn _CYLJSBridgeXHR;')(window, document, { userAgent: 'test-agent' }, util, iframe);
   XHR.setupHook();
@@ -145,7 +148,9 @@ test('a request goes to native code and the page gets every state, load and load
   assert.strictEqual(xhr.response, 'echo');
   assert.strictEqual(xhr.getResponseHeader('CONTENT-TYPE'), 'text/plain', 'header names are not case sensitive');
   assert.strictEqual(xhr.getAllResponseHeaders(), 'content-type: text/plain\r\nx-trace: abc\r\n');
-  assert.strictEqual(p.forwarded.length, 4, 'every message is passed on to the iframes');
+  assert.strictEqual(p.forwarded.length, 0, 'the page keeps the answers of its own requests');
+  p.answer({ id: open.id + 1, readyState: 4, status: 200, statusText: 'OK' });
+  assert.strictEqual(p.forwarded.length, 1, 'an answer of another frame is passed on');
   assert.deepStrictEqual(Object.keys(p.XHR.cache), [], 'nothing is kept after the request');
 });
 

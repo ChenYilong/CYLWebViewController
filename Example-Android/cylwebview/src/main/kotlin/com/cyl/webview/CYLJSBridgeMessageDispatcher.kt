@@ -56,10 +56,10 @@ class CYLJSBridgeMessageDispatcher(
     }
 
     /** [EN] A message the page posted, as JSON text. [CN] 页面发来的消息（JSON 文本）。 */
-    fun dispatchMessageFromJS(messageJson: String) = dispatchMessageFromJS(messageJson, null)
+    fun dispatchMessageFromJS(messageJson: String) = dispatchMessageFromJS(messageJson, "null")
 
     /** [EN] [caller]: what the web view reports for the frame that posted. [CN] [caller]：WebView 报告的发消息 frame。 */
-    internal fun dispatchMessageFromJS(messageJson: String, caller: String?) {
+    internal fun dispatchMessageFromJS(messageJson: String, caller: String) {
         val message = try {
             JSONObject(messageJson)
         } catch (e: Exception) {
@@ -78,6 +78,7 @@ class CYLJSBridgeMessageDispatcher(
                 response.put("messageType", "callback")
                 response.put("callbackId", id)
                 response.put("data", responseData ?: JSONObject.NULL)
+                response.put("frameOrigin", CYLJSBridgeXMLHttpRequest.frameOriginOf(caller))
                 sendToJS(response)
             }
         }
@@ -122,9 +123,9 @@ class CYLJSBridgeMessageDispatcher(
         return module.syncCallExecutor
     }
 
-    fun handleSyncCall(text: String?): String? = handleSyncCall(text, null)
+    fun handleSyncCall(text: String?): String? = handleSyncCall(text, "null")
 
-    internal fun handleSyncCall(text: String?, caller: String?): String? {
+    internal fun handleSyncCall(text: String?, caller: String): String? {
         val message = try {
             JSONObject(text ?: return null)
         } catch (e: Exception) {
@@ -149,7 +150,7 @@ class CYLJSBridgeMessageDispatcher(
         // [EN] A method that throws is answered as failed: the page must not wait for ever. [CN] 方法抛出异常时按失败应答：页面不能一直等待。
         val run = Runnable {
             try {
-                if (target is CYLJSBridgeCallerMethod) target.invoke(data, callback, caller) else target.invoke(data, callback)
+                if (target is CYLJSBridgeCallerMethod) target.invoke(data, callback, caller, sync) else target.invoke(data, callback)
             } catch (e: Exception) {
                 fail(callback, sync, ERROR_FAILED, module.moduleName + "." + method + ": " + e)
             }

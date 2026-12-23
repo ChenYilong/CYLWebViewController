@@ -318,7 +318,7 @@ const bank = 'https://bank.example/account';
 
 test('the origin comes from the web view, not from the message', async () => {
   const cases = [['https://other.example/index.html', bank], ['https://other.example/x', undefined], ['about:blank', bank],
-    ['data:text/html,a', bank], ['null', bank], ['', bank], [null, bank]];
+    ['data:text/html,a', bank], ['null', bank], ['', bank]];
   for (const [caller, href] of cases) {
     const t = posted();
     t.post('open', { id: 1, method: 'GET', url: bank, href, async: true }, caller);
@@ -355,4 +355,74 @@ test('a request is only continued by the origin that opened it', async () => {
   await t.done();
   assert.equal(t.sent.length, 1);
   assert.equal(t.sent[0].headers.get('X-A'), undefined);
+});
+
+const request = async (caller, data, headers = {}) => {
+  const t = posted();
+  t.post('open', { id: 1, method: 'GET', async: true, ...data }, caller);
+  for (const [headerName, headerValue] of Object.entries(headers)) {
+    t.post('setRequestHeader', { id: 1, headerName, headerValue }, caller);
+  }
+  t.post('send', { id: 1 }, caller);
+  await t.done();
+  return t;
+};
+const view = 'https://bank.example';
+
+test('headers a script may not set are not taken from the page', async () => {
+  const t = await request(view + '/index.html', { url: bank, referer: 'https://other.example/a' }, { 'Cookie': 'forged=1',
+    'origin': 'https://other.example', 'Host': 'other.example', 'Referer': 'https://other.example/a', 'Content-Length': '999',
+    'Sec-Fetch-Site': 'same-origin', 'Proxy-Authorization': 'x', 'Via': 'x', 'X-HTTP-Method-Override': 'TRACE', 'X-Test': 'kept' });
+  assert.deepEqual(Object.fromEntries(t.sent[0].headers), { 'Cookie': 'sid=1', 'Referer': view + '/', 'X-Test': 'kept' });
+});
+
+test('the Referer of the page counts only for its own origin', async () => {
+  const referer = async (caller, url, value) => {
+    const t = posted();
+    t.post('open', { id: 1, method: 'GET', url, referer: value, async: true }, caller);
+    t.post('send', { id: 1 }, caller);
+    await t.done();
+    return t.sent[0].headers.get('Referer');
+  };
+  assert.equal(await referer(view, bank, view + '/before?q=1#f'), view + '/before?q=1');
+  assert.equal(await referer(view, bank, null), view + '/');
+  assert.equal(await referer(view, 'https://other.example/x', view + '/before'), view + '/');
+  assert.equal(await referer(view, 'http://bank.example/x', view + '/before'), undefined);
+  assert.equal(await referer('null', bank, view + '/before'), undefined);
+});
+
+test('every answer names the origin of the calling frame', async () => {
+  for (const [caller, frameOrigin] of [['https://Bank.example:443/a', view], ['http://a.example:8/x', 'http://a.example:8'],
+    ['about:blank', 'null'], ['file:///data/i.html', 'null']]) {
+    const t = await request(caller, { url: bank });
+    assert.deepEqual([...new Set(t.props().map((p) => p.frameOrigin))], [frameOrigin], caller);
+  }
+  const register = new CYLJSBridgeModuleRegister();
+  register.registerModule({ moduleName: 'demo', methods: new Map([['echo', (params, callback) => callback?.({})]]) });
+  const scripts = [];
+  const bridge = new CYLJSBridgeMessageDispatcher(register, (run) => run(), (s) => scripts.push(s));
+  bridge.dispatchMessageFromJS('{"module":"demo","method":"echo","callbackId":"a","data":{}}', view + '/index.html');
+  bridge.dispatchMessageFromJS('{"module":"demo","method":"none","callbackId":"b","data":{}}');
+  const names = scripts.map((s) => JSON.parse(JSON.parse(s.slice(s.indexOf('(') + 1, -1))).frameOrigin);
+  assert.deepEqual(names, [view, 'null']);
+});
+
+test('a synchronous send finds the request its frame opened', async () => {
+  const t = posted();
+  t.post('open', { id: 1, method: 'GET', url: bank, async: false }, view);
+  const answer = JSON.parse(t.bridge.handleSyncCall('{"module":"ajax","method":"send","data":{"id":1}}', 'about:srcdoc'));
+  assert.match(answer.statusText, /synchronous XMLHttpRequest is not supported/);
+  assert.equal(answer.frameOrigin, view);
+});
+
+test('calls of the app keep same-origin access', async () => {
+  const t = make(() => reply(200, {}, 'mine'), null);
+  t.call('open', { id: 1, method: 'GET', url: bank, async: true });
+  t.call('setRequestHeader', { id: 1, headerName: 'Referer', headerValue: 'https://app.example/own' });
+  t.call('send', { id: 1 });
+  await t.done();
+  assert.equal(t.props().at(-1).responseText, 'mine');
+  assert.equal(t.sent[0].headers.get('Cookie'), 'sid=1');
+  assert.equal(t.sent[0].headers.get('Referer'), 'https://app.example/own');
+  assert.equal(t.props().at(-1).frameOrigin, undefined);
 });

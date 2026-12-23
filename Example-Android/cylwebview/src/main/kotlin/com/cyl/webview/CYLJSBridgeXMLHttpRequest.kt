@@ -82,6 +82,23 @@ class CYLJSBridgeXMLHttpRequest(
     // [EN] The page's origin as an `Origin` header (no default port). [CN] 作为 `Origin` 请求头的页面源（不写默认端口）。
     private var originHeader: String? = null
     private var withCredentials = false
+    // [EN] Where the script may pass the answers on; null for a call of the app. [CN] 脚本可把应答转给哪个源；App 的调用为 null。
+    private var frameOrigin: String? = null
+    private var refererFromPage = false
+    private var pageReferer: String? = null
+
+    internal val isAsynchronous: Boolean @Synchronized get() = async
+
+    /**
+     * [EN] [open] for a page: its `Referer` value is only a candidate ([refererFor]).
+     * [CN] 页面调用的 [open]：页面给出的 `Referer` 只是候选值（[refererFor]）。
+     */
+    @Synchronized
+    internal fun openFromPage(method: String?, url: String?, userAgent: String?, referer: String?, async: Boolean, caller: String, withCredentials: Boolean) {
+        open(method, url, userAgent, null, async, caller, withCredentials)
+        refererFromPage = true
+        pageReferer = referer
+    }
 
     @Volatile
     private var aborted = false
@@ -101,11 +118,12 @@ class CYLJSBridgeXMLHttpRequest(
      * [EN] `xhr.open`: keeps the method and the URL. A method HTTP does not know ends the request with 405.
      *      [pageUrl] is the address or origin of the calling page as the web view reports it, never a value the page sends:
      *      a request to another origin carries no cookies unless
-     *      [withCredentials] is set, and its answer reaches the page only when the server allows it by CORS. Null or an
-     *      address without an origin counts as an opaque origin; a `file:` address keeps same-origin access.
+     *      [withCredentials] is set, and its answer reaches the page only when the server allows it by CORS. An address
+     *      without an origin counts as an opaque origin; a `file:` address keeps same-origin access. Null is a caller in the
+     *      app, not a page: same-origin, as before.
      * [CN] `xhr.open`：保存方法与 URL。HTTP 不认识的方法以 405 结束请求。[pageUrl] 为 WebView 报告的调用页面地址或源，绝不取自页面发来的值：
      *      发往其他源的请求只在 [withCredentials] 为 true 时携带 Cookie，且只有服务端以 CORS 允许时应答才会交给页面。
-     *      为 null 或没有源的地址按不透明源处理；`file:` 地址保持同源访问。
+     *      没有源的地址按不透明源处理；`file:` 地址保持同源访问。null 表示 App 内的调用方而非页面：与之前一样按同源处理。
      */
     @Synchronized
     @JvmOverloads
@@ -116,9 +134,11 @@ class CYLJSBridgeXMLHttpRequest(
         //      except for `file:` (null here: same-origin). [CN] `blob:` 地址的源是其内部地址的源。没有源即不透明源
         //      （"null"，与任何源都不同）；`file:` 除外（此处为 null：同源）。
         val page = pageOf(pageUrl)
-        val file = isFile(page)
-        this.pageOrigin = if (file) null else originOf(page) ?: "null"
-        this.originHeader = if (file) null else originHeaderOf(page) ?: "null"
+        val trusted = pageUrl == null || isFile(page)
+        this.pageOrigin = if (trusted) null else originOf(page) ?: "null"
+        this.originHeader = if (trusted) null else originHeaderOf(page) ?: "null"
+        this.frameOrigin = if (pageUrl == null) null else frameOriginOf(pageUrl)
+        this.refererFromPage = false
         this.withCredentials = withCredentials
         if (upper == null || upper !in METHODS || url == null) {
             finish(errorProperties(405, "Method Not Allowed", "error"), null)
@@ -285,6 +305,10 @@ class CYLJSBridgeXMLHttpRequest(
                 // [EN] As a browser: cookies go with a same-origin request, and with another origin only for `withCredentials`.
                 // [CN] 与浏览器一致：同源请求携带 Cookie，跨源请求仅在 `withCredentials` 时携带。
                 val sendsCookies = credentials || isSameOrigin(currentUrl, origin)
+                val fromPage = synchronized(this) { if (refererFromPage) Pair(pageReferer, originHeader) else null }
+                if (fromPage != null && requestHeaders.keys.none { it.equals("Referer", ignoreCase = true) }) {
+                    refererFor(fromPage.first, fromPage.second, currentUrl)?.let { connection.setRequestProperty("Referer", it) }
+                }
                 // [EN] Another origin learns who asks. [CN] 让其他源知道请求来自哪个源。
                 if (!isSameOrigin(currentUrl, origin) && originHeader != null) connection.setRequestProperty("Origin", originHeader)
                 if (sendsCookies) environment.cookieStore.cookieHeader(currentUrl)?.let { connection.setRequestProperty("Cookie", it) }
@@ -431,6 +455,7 @@ class CYLJSBridgeXMLHttpRequest(
         .put("status", status)
         .put("statusText", statusText)
         .put("ajaxType", 1)
+        .putOpt("frameOrigin", synchronized(this) { frameOrigin })
 
     private fun errorProperties(status: Int, statusText: String, errorType: String): JSONObject =
         stateProperties(STATE_DONE, status, statusText).put("errorType", errorType)
@@ -464,6 +489,35 @@ class CYLJSBridgeXMLHttpRequest(
             if (address?.startsWith("blob:", ignoreCase = true) == true) address.substring("blob:".length) else address
 
         private fun isFile(page: String?) = page?.startsWith("file:", ignoreCase = true) == true
+
+        // [EN] The `frameOrigin` of an answer: "null" (not passed on) without an origin and for `file:`.
+        // [CN] 应答的 `frameOrigin`：没有源以及 `file:` 时为 "null"（不转发）。
+        internal fun frameOriginOf(address: String?): String =
+            pageOf(address).let { if (isFile(it)) "null" else originHeaderOf(it) ?: "null" }
+
+        /**
+         * [EN] The `Referer` of a page's request: the page's value when it is of the calling frame's origin, only the origin
+         *      for another origin, nothing from https to http or without an origin.
+         * [CN] 页面请求的 `Referer`：页面给出的值属于调用 frame 的源时使用；发往其他源时只发送源；https 到 http 或没有源时不发送。
+         */
+        internal fun refererFor(candidate: String?, frame: String?, target: String): String? {
+            if (frame == null || frame == "null") return null
+            if (frame.startsWith("https:") && !target.trim().startsWith("https:", ignoreCase = true)) return null
+            val own = candidate?.takeIf { originHeaderOf(it) == frame }?.substringBefore('#')
+            return if (own != null && originHeaderOf(target) == frame) own else "$frame/"
+        }
+
+        // [EN] The request headers the Fetch standard forbids to scripts. [CN] Fetch 标准禁止脚本设置的请求头。
+        private val FORBIDDEN = setOf("accept-charset", "accept-encoding", "access-control-request-headers",
+            "access-control-request-method", "connection", "content-length", "cookie", "cookie2", "date", "dnt", "expect", "host",
+            "keep-alive", "origin", "referer", "set-cookie", "te", "trailer", "transfer-encoding", "upgrade", "via")
+
+        internal fun isForbiddenHeader(name: String, value: String): Boolean {
+            val lower = name.trim().lowercase(Locale.ROOT)
+            if (lower in FORBIDDEN || lower.startsWith("proxy-") || lower.startsWith("sec-")) return true
+            return lower in setOf("x-http-method", "x-http-method-override", "x-method-override") &&
+                value.split(",").any { it.trim().uppercase(Locale.ROOT) in setOf("CONNECT", "TRACE", "TRACK") }
+        }
 
         // [EN] What tells the calling origins apart. [CN] 用于区分调用源。
         internal fun callerKey(address: String?): String = pageOf(address).let { if (isFile(it)) "file" else originOf(it) ?: "null" }
