@@ -322,6 +322,14 @@ final class CYLLocalServerTests: XCTestCase {
         XCTAssertFalse(answer.contains("pong"), answer)
     }
 
+    func testACompleteRequestWithHeadersOverTheLimitIsAlso431() async throws {
+        server.route("/ping") { _ in CYLLocalResponse("pong") }
+        try server.start()
+        // [EN] The blank line arrives in the same read: found on a simulator, a 70 KB header used to answer 200. [CN] 空行在同一次读取中到达：在模拟器上发现，70 KB 的头曾得到 200。
+        let answer = try await raw(["GET /ping HTTP/1.1\r\nHost: x\r\nX-Long: " + String(repeating: "a", count: 70 * 1024) + "\r\n\r\n"])
+        XCTAssertTrue(answer.hasPrefix("HTTP/1.1 431"), answer)
+    }
+
     func testHeadersOverTheLimitAre431() async throws {
         server.route("/ping") { _ in CYLLocalResponse("pong") }
         try server.start()

@@ -210,7 +210,9 @@ Rubric / 评分（100，及格 60）：every open PR merged or reported 40; mast
 - [x] C4. iOS local server: tests for the header token, `HEAD` and 431
 - [x] C5. Android local server tests: nothing to add; the Ktor server of #60 already tests 413 and slow senders and has no 431 path of its own
 - [x] C6. iOS (2026-12-22, run locally on an own simulator: LocalServerKit 17 of 17, engine 8 of 8): `stop()` waits for the socket to close; repeated header lines joined; engine tests for redirects, cookies and a refused connection; `install` refuses while another transport is set; `uninstall` ends the session
-- [ ] C12. iOS engine: HTTPS with a mapped host (SNI, certificate) needs a TLS test server; **a POST answered 307 ends with status 0** (known gap, an expected failure in the test; belongs to CYLCURLNetworking, another repository)
+- [ ] C12. iOS engine: HTTPS with a mapped host (SNI, certificate): **not done, and not doable in this repository**: the engine is libcurl inside CYLCURLNetworking, which offers no way to trust a test certificate, so a TLS test server cannot be accepted by it; the change belongs to CYLCURLNetworking (another repository). A POST answered 307 ends with status 0 (known gap, an expected failure in the test; same repository)
+- [ ] C13. iOS demo does not start on an iOS 27.2 simulator: `Application failed to launch: UIScene` (no scene lifecycle; found 2026-12-23 while running B2). Needs a scene manifest and a `UIWindowSceneDelegate` in `CYLWebViewControllerDemo` (and probably the other example apps); not done, because the 27.2 simulator could not be run to check it here
+- [x] C14. iOS local server: a 64 KB header sent in one read answered 200, not 431 (found by the simulator run of B2; fixed with a test, 18 of 18 pass)
 - [ ] C7. Android: done 2026-12-22: all lines of a repeated header kept; SSL error main-frame decision (redirect target, tapped link, trailing slash, host case) with JVM tests; card count of the panel tests taken from the file (`:cylwebview` 108 and `:app` 29 tests pass locally). Left: panel view logic extraction and tests (queue, restore, timeout), splitting `CYLExampleTestPanel.kt`, localised panel strings (UI work, needs an emulator to check). `CYLLocalProxy` thread visibility belongs to CYLCURLNetworking, another repository
 - [ ] C8. HarmonyOS (**CI cannot compile it**): done 2026-12-22: CONNECT buffer cap of 1 MiB and a 15 s timeout for resolve and connect, tests for a rejecting resolve and a refusing upstream with buffered bytes (node, 78 pass). Left, all in `.ets` (not compiled here) or a decision: refuse loopback or private targets (the example maps to 127.0.0.1), close sessions in `stopServer()`, `enable()` re-entry and await, local server deadline, token and Host check, long build functions
 - [x] C9a. Flutter / React Native: panel restores the previous value, not `true` (2026-12-22; RN test 6 of 6 and Flutter `flutter analyze` plus `flutter test` run locally)
@@ -221,7 +223,7 @@ Rubric / 评分（100，及格 60）：every open PR merged or reported 40; mast
 ### Needs a device, emulator or another machine / 需要设备、模拟器或另一台机器
 
 - [ ] B1. HarmonyOS: compile and run (webViewPool, net.http through the proxy, local server, "Run all" 2 failures)
-- [ ] B2. iOS: local server scenarios A-H, real iPhone, background restart; #67 engine on a device
+- [ ] B2. iOS: **simulator part done 2026-12-23** (A-F, D in the WebView, loopback bind, 431 fix, background and back; **G did not pass on the iOS 17.5 simulator**; details in docs/Local-Server.md). Left for the owner: a real iPhone (G, the background restart with a real suspension), #67 engine on a device
 - [ ] B3. Android: Ktor emulator A-H, shrinkResources crash, panel checks, Showcase re-run
 - [ ] B4. Flutter and React Native: panel and DNS case B on a device
 - [ ] B5. DNS case M burst in a real web view

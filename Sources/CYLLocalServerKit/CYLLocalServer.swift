@@ -495,6 +495,8 @@ fileprivate final class CYLLocalExchange {
             guard let split = buffer.range(of: Data([13, 10, 13, 10])) else {
                 return buffer.count > CYLLocalServer.maxHeaderBytes ? .reject(431, "headers too large") : .needMore
             }
+            // [EN] FIX: the limit also holds when the whole request, blank line included, arrives in one read (found on a simulator: a 70 KB header answered 200). [CN] FIX：整个请求（含空行）一次读完时同样要检查上限（在模拟器上发现：70 KB 的头得到 200）。
+            if buffer.distance(from: buffer.startIndex, to: split.lowerBound) > CYLLocalServer.maxHeaderBytes { return .reject(431, "headers too large") }
             guard let text = String(data: buffer[buffer.startIndex..<split.lowerBound], encoding: .isoLatin1) else {
                 return .reject(400, "bad request")
             }

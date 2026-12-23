@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** iOS `CYLLocalServer`: the 64 KB header limit (431) also holds when the whole request, blank line included, arrives in one read (a 70 KB header answered 200; found by running the demo on a simulator). One test added (18 of 18 pass). CI now runs only compile checks; the test jobs run on a manual trigger (docs/CI.md).
+- **[CN]** iOS `CYLLocalServer`：整个请求（含空行）一次读完时，同样执行 64 KB 的头上限（431）（70 KB 的头曾返回 200；在模拟器上运行演示应用时发现）。新增一个测试（18 个全部通过）。CI 现在只运行编译检查；测试任务改为手动触发（docs/CI.md）。
 - **[EN]** Android (review of #69): an SSL error counts as the main frame's when its address is the one the main frame was asked to load, including each redirect target and tapped link (`shouldOverrideUrlLoading`, API 24+), or the one the web view shows; addresses are compared without fragment and trailing slash, scheme and host in lower case (`CYLSslErrorText.isMainFrame`). JVM tests for the decision.
   **[CN]** Android（#69 评审）：SSL 错误的地址是主 frame 被要求加载的地址（包括每个重定向目标与点击的链接，`shouldOverrideUrlLoading`，API 24+）或 WebView 显示的地址时，算主 frame 的错误；比较地址时忽略片段与末尾斜杠，scheme 与主机小写（`CYLSslErrorText.isMainFrame`）。该判断有 JVM 测试。
 - **[EN]** HarmonyOS CONNECT proxy (review of #70): a resolve or connect that never answers ends with a 502 after 15 s (`CYL_CONNECT_TIMEOUT_MS`, a third constructor argument of `CYLConnectSession`), and a connection that comes up late is closed. Node tests (78 pass); UNVERIFIED on a device, ArkTS not compiled.

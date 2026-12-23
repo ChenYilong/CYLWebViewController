@@ -7,7 +7,7 @@
 
 | | Flutter (`CrossPlatform/flutter_cylwebview`) | React Native (`CrossPlatform/react-native-cylwebview`) |
 |:---|:---|:---|
-| Android | plugin `CYLFlutterWebViewPlugin.kt`; the Android core sources are compiled into the plugin, so a new core dependency (Ktor) must be added to the plugin's `build.gradle.kts` too (same as `cyllocalproxy`, PR #36) | native modules in `android/src/main/java/com/cylwebview/` (`CYLWebViewHttpDnsModule.kt` is the pattern to copy); same dependency rule in `android/build.gradle` and the example's `android/build.gradle` |
+| Android | plugin `CYLFlutterWebViewPlugin.kt`; the Android core sources are compiled into the plugin, so a new core dependency (Ktor CIO, the dependency of PR #60) must be added to the plugin's `build.gradle.kts` too (same as `cyllocalproxy`, PR #36) | native modules in `android/src/main/java/com/cylwebview/` (`CYLWebViewHttpDnsModule.kt` is the pattern to copy); same dependency rule in `android/build.gradle` and the example's `android/build.gradle` |
 | iOS | the plugin class registers nothing yet (`docs/CrossPlatform.md`, decision 4) | `ios/README.md` only |
 | JS / Dart API | `lib/cyl_web_view_controller.dart` | `src/index.tsx` |
 
@@ -35,7 +35,7 @@ server.port; server.origin(); await CYLLocalServer.stop();
 | Part | Version 1 (this plan) | Later |
 |:---|:---|:---|
 | Lifecycle | `start`, `stop`, `isRunning`, `port`, `origin(host)` | restart events when the app returns from background (iOS) |
-| Routes | **built in only**: `exampleRoutes: true` registers the same routes as the native example (`/web/` assets, `/echo`, `/sso/*`, `/status/<n>`, `/slow`, `/cookie`, `/dns`) so `localServerScenarios` run unchanged | `addStaticRoute(path, status, headers, body)`; then a Dart / JS handler called per request (needs an async round trip while the HTTP connection waits: a timeout and a 504 on expiry) |
+| Routes | **built in only** (a proposal of this plan; no owner decision is recorded for it): `exampleRoutes: true` registers the same routes as the native example (`/web/` assets, `/echo`, `/sso/*`, `/status/<n>`, `/slow`, `/cookie`, `/dns`) so `localServerScenarios` run unchanged | `addStaticRoute(path, status, headers, body)`; then a Dart / JS handler called per request (needs an async round trip while the HTTP connection waits: a timeout and a 504 on expiry) |
 | Assets | the example web folder is bundled by the host app (Flutter: `flutter_assets/`; RN: Android `assets/`, iOS bundle folder reference): path differs per platform, so the native side takes a folder name and the wrapper docs say where to put it | arbitrary folders |
 | Security | loopback only, token optional, random port: all inherited from the native component, **not** re-implemented in Dart / JS | none |
 | Test panel | the Flutter and RN panels (PRs #53 and #54) show the local scenarios as "Not available here"; switching them on is one change in each panel once `start` exists | none |
@@ -56,6 +56,9 @@ server.port; server.origin(); await CYLLocalServer.stop();
 8. **H3 HarmonyOS CONNECT proxy and HTTPDNS** (only if H0 (c) passes): `CYLLocalProxy`-like relay from `TCPSocketServer` and `TCPSocket`, failover over an ordered IP list, `ProxyController.applyProxyOverride` plus waiting for its callback; unit tests of the relay logic with a fake socket; emulator run of the DNS cases. Makes `hostMapping` live in the panel, so Compare ON vs OFF can run there for the first time.
 9. **H4 Docs and evidence:** the HarmonyOS row of `docs/Local-Server.md` and `docs/HTTPDNS-Android.md` from "TODO" to what really ran, with the emulator results; the HarmonyOS wrapper question does not exist (the example is the library).
 
+**[EN]** What closes each step (a test, not "works on a device"; the device run is listed apart in step 5): step 1 the Kotlin tests of #60 and `CYLLocalServerKitTests` of #57 (17 tests on the simulator); step 2 a Dart test with a fake channel and a JS test with a mock module; step 3 `scripts/shared-scenarios.test.js` plus the panel logic tests (the card count is read from the data file); step 4 `xcodebuild test` on a simulator; H1 `node --test` of the parser; H2 `hvigorw assembleHap`; H3 the relay tests with a fake socket.
+**[CN]** 每一步由什么关闭（是测试，而不是“在设备上能用”；设备运行在第 5 步单列）：第 1 步为 #60 的 Kotlin 测试与 #57 的 `CYLLocalServerKitTests`（模拟器上 17 个）；第 2 步为假通道的 Dart 测试与模拟模块的 JS 测试；第 3 步为 `scripts/shared-scenarios.test.js` 加面板逻辑测试（卡片数量从数据文件读取）；第 4 步为模拟器上的 `xcodebuild test`；H1 为解析器的 `node --test`；H2 为 `hvigorw assembleHap`；H3 为假 socket 的中继测试。
+
 **[EN]** Order of dependencies: H0 first; H1 any time; H2 after H0 and H1; H3 after H2 and a passing H0 (c); H4 last. HarmonyOS does not wait for the Flutter or React Native wrappers.
 **[CN]** 依赖顺序：先 H0；H1 随时可做；H2 在 H0、H1 之后；H3 在 H2 且 H0（c）通过之后；H4 最后。鸿蒙不需要等 Flutter 或 React Native 的封装。
 
@@ -71,8 +74,8 @@ server.port; server.origin(); await CYLLocalServer.stop();
 | Layer | Official piece | Counterpart |
 |:---|:---|:---|
 | Accept TCP connections (the server, and a CONNECT proxy) | NetworkKit `TCPSocketServer` (`constructTCPSocketServerInstance()`, `listen`) and `TCPSocket` for the outgoing leg ([guide](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/socket-connection)) | `NWListener`, `ServerSocket` |
-| App files to a page without a port | ArkWeb `WebSchemeHandler` and `onInterceptRequest` ([guide](https://gitcode.com/openharmony/docs/blob/master/en/application-dev/web/web-scheme-handler.md)); `onInterceptRequest` cannot read POST data, `WebSchemeHandler` can | `WebViewAssetLoader`, `WKURLSchemeHandler` |
-| Send a page through a proxy | ArkWeb `ProxyController.applyProxyOverride`, API 15+, `insertBypassRule` ([reference](https://gitcode.com/openharmony/docs/blob/master/en/application-dev/reference/apis-arkweb/arkts-apis-webview-ProxyController.md)); the docs say to wait for its callback before loading a page | `ProxyController`, `CYLLocalProxy` |
+| App files to a page without a port | ArkWeb `WebSchemeHandler` and `onInterceptRequest` ([guide, not opened from the network of the author's machine](https://gitcode.com/openharmony/docs/blob/master/en/application-dev/web/web-scheme-handler.md)); `onInterceptRequest` cannot read POST data, `WebSchemeHandler` can | `WebViewAssetLoader`, `WKURLSchemeHandler` |
+| Send a page through a proxy | ArkWeb `ProxyController.applyProxyOverride`, API 15+, `insertBypassRule` ([reference, not opened from the network of the author's machine](https://gitcode.com/openharmony/docs/blob/master/en/application-dev/reference/apis-arkweb/arkts-apis-webview-ProxyController.md)); the docs say to wait for its callback before loading a page | `ProxyController`, `CYLLocalProxy` |
 
 There is no official HTTP server here either: the HTTP parser and routes are our code (ArkTS), as on the other platforms.
 Consequences for the plan:
