@@ -35,7 +35,7 @@
 | `cross-platform.yml` | `react-native-types` | `tsc -p tsconfig.build.json` (the library without `example/`); the dispatcher tests on a manual run only | ran: clean, 9/9 |
 | `cross-platform.yml` | `flutter` | `flutter pub get`, `flutter analyze`, `flutter test` | ran (Flutter 3.50.3): no issues, 15/15 |
 | `cross-platform.yml` | `flutter-example-apk` | `flutter build apk --release` (R8 on) of the Flutter example: the plugin compiles the Android core's sources, so a new core dependency shows up only here | debug build green in run 51271844596; release build: first run is this pull request |
-| `cross-platform.yml` | `react-native-example-apk` | pinned sibling packages, `yarn install`, `./gradlew :app:assembleDebug` (x86_64) of the React Native example: the plugin compiles the Android core's sources | passed on Windows at `ea773dc`; green in run 51271844596 |
+| `cross-platform.yml` | `react-native-example-apk` | pinned sibling packages, `yarn install`, `./gradlew :app:assembleRelease` with R8 on (x86_64) of the React Native example: the plugin compiles the Android core's sources | passed on Windows at `ea773dc`; debug build green in run 51271844596; minified release: first run is this pull request |
 
 **[CN]** `ios.yml` 参照 CYLTabBarController 的 iOS CI：`changes` 任务让只改文档的推送跳过其余任务；`shellcheck` 检查脚本并运行
 `ci-docs-only.sh` 的测试用例；`js-bundle` 保证发布的 JavaScript 与 `TS/src` 的构建结果一致；`spm`、`unit-tests`、`demo` 在 macOS

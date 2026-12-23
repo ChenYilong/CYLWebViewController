@@ -300,7 +300,12 @@ jobs:
           yarn install
         env:
           YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
-      - name: assembleDebug
+      # [EN] Minified release, so R8 runs and the package's consumer rules are checked. The switch is flipped in the runner's copy only.
+      # [CN] 压缩的发布版，使 R8 运行并检查本包的 consumer 规则。开关只在 runner 的副本中打开。
+      - name: assembleRelease (minified)
         working-directory: CrossPlatform/react-native-cylwebview/example/android
         # [EN] `sh`: this gradlew is committed without the executable bit. [CN] 用 `sh`：该 gradlew 提交时没有可执行位。
-        run: sh ./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon
+        run: |
+          sed -i 's/^def enableProguardInReleaseBuilds = false$/def enableProguardInReleaseBuilds = true/' app/build.gradle
+          grep -q '^def enableProguardInReleaseBuilds = true$' app/build.gradle
+          sh ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon

@@ -304,3 +304,4 @@ TODO：
 - [ ] gap-13: Flutter cannot set the transport of hooked requests, so HTTPDNS cannot be applied to them. / Flutter 无法设置被 hook 请求的传输层。
 - [ ] gap-14: Flutter and React Native have no goBack, reload or stop command. / Flutter 与 React Native 没有后退、刷新、停止命令。
 - [ ] The bridge script adds `allow-scripts` to every sandboxed iframe, which weakens a page's own sandbox (`TS/src/util/CYLJSBridgeUtil.ts`, `setupHook`). / 桥接脚本给每个沙箱 iframe 加上 `allow-scripts`，削弱了页面自身的沙箱。
+- [ ] CYLTableViewPlaceHolder declares Google Material as `compileOnly` and ships no R8 rule; the rule belongs in that repository. / CYLTableViewPlaceHolder 把 Google Material 声明为 `compileOnly` 却未附带 R8 规则；规则应放在该仓库。

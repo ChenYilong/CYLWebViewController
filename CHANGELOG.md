@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** Android, React Native, Flutter: an app with R8 on and without Google Material no longer stops with `Missing class com.google.android.material.appbar.AppBarLayout`; the core's consumer rules cover it and the React Native and Flutter packages pass them on.
+- **[CN]** Android、React Native、Flutter：开启 R8 且未使用 Google Material 的 App 不再因 `Missing class com.google.android.material.appbar.AppBarLayout` 中止；核心的 consumer 规则已覆盖，React Native 与 Flutter 包会传递这些规则。
 - **[EN]** **Behaviour change**, Android and HarmonyOS: the origin of an Ajax request is the origin the web view reports for the calling frame, never a value from the page. A frame without one (`data:`, `about:` by address, sandboxed) needs CORS; `file:` pages keep same-origin access. See [docs/AjaxHook.md](docs/AjaxHook.md).
 - **[CN]** **行为变化**（Android、HarmonyOS）：Ajax 请求的源取自 WebView 为调用方 frame 报告的源，绝不取页面传来的值。没有源的 frame（`data:`、按地址打开的 `about:`、沙箱）需要 CORS；`file:` 页面保持同源访问。见 [docs/AjaxHook.md](docs/AjaxHook.md)。
 - **[EN]** Ajax hook (Android, HarmonyOS): `blob:` pages get the origin inside, every redirect hop is checked (CORS, new preflight, too many redirects is an error). **Behaviour change** for existing apps: custom HarmonyOS transports must return `url`. **Behaviour change**: React Native `fallbackToSystemDns()` now returns a Promise.
