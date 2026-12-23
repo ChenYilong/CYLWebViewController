@@ -101,6 +101,9 @@ class CYLJSBridgeXMLHttpRequest(
     // [EN] Sends to the frame that opened the request; null: through the top page. [CN] 发给打开请求的 frame；null：经顶层页面转发。
     private var reply: ((String) -> Unit)? = null
 
+    // [EN] A synchronous request is sent once; it stays listed so a new page can end it. [CN] 同步请求只发送一次；仍保留在列表中，新页面可结束它。
+    internal val sentByPrompt = java.util.concurrent.atomic.AtomicBoolean()
+
     internal val isAnsweredDirectly: Boolean @Synchronized get() = reply != null
 
     internal val isAsynchronous: Boolean @Synchronized get() = async
@@ -118,7 +121,8 @@ class CYLJSBridgeXMLHttpRequest(
     internal fun openFromPage(method: String?, url: String?, userAgent: String?, referer: String?, async: Boolean, caller: String, withCredentials: Boolean,
         reply: ((String) -> Unit)? = null) {
         this.reply = reply
-        open(method, url, userAgent, null, async, caller, withCredentials, keepReply = true)
+        val agent = userAgent?.takeIf { value -> value.none { it == '\r' || it == '\n' || it == '\u0000' } }
+        open(method, url, agent, null, async, caller, withCredentials, keepReply = true)
         refererFromPage = true
         pageReferer = referer
         openedByPage = pageOpens.incrementAndGet()
@@ -178,6 +182,7 @@ class CYLJSBridgeXMLHttpRequest(
         this.url = url
         done = false
         aborted = false
+        sentByPrompt.set(false)
         headers.clear()
         if (!userAgent.isNullOrEmpty()) headers["User-Agent"] = userAgent
         if (!referer.isNullOrEmpty()) headers["Referer"] = referer

@@ -89,8 +89,13 @@ export class CYLJSBridgeMessageDispatcher {
     }
     const callbackId = cylText(message['callbackId']);
     const callback: CYLJSBridgeResponseCallback | null = callbackId === '' ? null : (responseData: CYLJSBridgeData): void => {
-      this.sendToJS({ 'messageType': 'callback', 'callbackId': callbackId, 'data': responseData ?? null,
-        'frameOrigin': cylFrameOriginOf(caller) });
+      const answer: Record<string, Object | null> = { 'messageType': 'callback', 'callbackId': callbackId, 'data': responseData ?? null };
+      // [EN] "null" is a frame the web view cannot tell: the answer names no origin and goes to the top page.
+      // [CN] "null" 表示 WebView 无法识别的 frame：应答不带源，交给顶层页面。
+      if (caller !== 'null') {
+        answer['frameOrigin'] = cylFrameOriginOf(caller);
+      }
+      this.sendToJS(answer);
     };
     this.invoke(cylText(message['module']), cylText(message['method']), cylData(message['data']), callback, false, caller);
   }

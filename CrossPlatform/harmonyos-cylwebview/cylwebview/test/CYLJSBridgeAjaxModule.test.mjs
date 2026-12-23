@@ -393,7 +393,7 @@ test('the Referer of the page counts only for its own origin', async () => {
 
 test('every answer names the origin of the calling frame', async () => {
   for (const [caller, frameOrigin] of [['https://Bank.example:443/a', view], ['http://a.example:8/x', 'http://a.example:8'],
-    ['about:blank', 'null'], ['file:///data/i.html', 'null']]) {
+    ['about:blank', 'about:'], ['file:///data/i.html', 'null']]) {
     const t = await request(caller, { url: bank });
     assert.deepEqual([...new Set(t.props().map((p) => p.frameOrigin))], [frameOrigin], caller);
   }
@@ -404,7 +404,7 @@ test('every answer names the origin of the calling frame', async () => {
   bridge.dispatchMessageFromJS('{"module":"demo","method":"echo","callbackId":"a","data":{}}', view + '/index.html');
   bridge.dispatchMessageFromJS('{"module":"demo","method":"none","callbackId":"b","data":{}}');
   const names = scripts.map((s) => JSON.parse(JSON.parse(s.slice(s.indexOf('(') + 1, -1))).frameOrigin);
-  assert.deepEqual(names, [view, 'null']);
+  assert.deepEqual(names, [view, undefined]);
 });
 
 test('a synchronous send finds the request its frame opened', async () => {
@@ -506,4 +506,42 @@ test('a cross-site request with credentials carries no cookie unless both hosts 
   assert.equal(await cookie('https://bank.example', 'https://api.bank.example/'), 'strict=1');
   assert.equal(await cookie('https://app.example', 'https://api.other.example/', ['api.other.example']), undefined);
   assert.equal(await cookie('https://app.example', 'https://api.other.example/', ['App.example', 'api.other.example']), 'strict=1');
+});
+
+const { cylFrameOriginOf } = await import('../src/main/ets/CYLJSBridgeFrameOrigin.ts');
+
+test('an about: frame is marked, so its answer can go to frames of the top origin', () => {
+  assert.equal(cylFrameOriginOf('about:srcdoc'), 'about:');
+  assert.equal(cylFrameOriginOf('about:blank'), 'about:');
+  assert.equal(cylFrameOriginOf('data:text/html,a'), 'null');
+});
+
+test('an answer for a frame that cannot be told names no origin', async () => {
+  const register = new CYLJSBridgeModuleRegister();
+  register.registerModule({ moduleName: 'demo', methods: new Map([['echo', (params, callback) => callback?.({})]]) });
+  const scripts = [];
+  const bridge = new CYLJSBridgeMessageDispatcher(register, (run) => run(), (s) => scripts.push(s));
+  bridge.dispatchMessageFromJS('{"module":"demo","method":"echo","callbackId":"a","data":{}}');
+  bridge.dispatchMessageFromJS('{"module":"demo","method":"echo","callbackId":"b","data":{}}', 'null');
+  assert.deepEqual(scripts.map((s) => 'frameOrigin' in JSON.parse(JSON.parse(s.slice(s.indexOf('(') + 1, -1)))), [false, false]);
+});
+
+test('the user agent of a page with a line break is dropped', async () => {
+  const t = make(() => reply(200), 'https://example.com');
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: page, useragent: 'a\r\nCookie: x=1', async: true });
+  t.call('send', { id: 1 });
+  await t.done();
+  assert.equal(t.sent[0].headers.get('User-Agent'), undefined);
+});
+
+test('where only the top page is served, a frame of another origin is refused', async () => {
+  const t = make(() => reply(200, { 'Access-Control-Allow-Origin': '*' }, 'x'), 'https://example.com');
+  t.mod.topPage = () => 'https://example.com/index.html';
+  t.call('open', { id: 1, method: 'GET', url: 'https://example.com/x', async: true }, null, 'https://other.example');
+  t.call('send', { id: 1 }, null, 'https://other.example');
+  t.call('open', { id: 2, method: 'GET', url: '/x', href: page, async: true }, null, 'https://example.com/frame');
+  t.call('send', { id: 2 }, null, 'https://example.com/frame');
+  await t.done();
+  assert.deepEqual(t.sent.map((r) => r.url), ['https://example.com/x']);
+  assert.equal(t.sent[0].token, 'https://example.com:443 2');
 });

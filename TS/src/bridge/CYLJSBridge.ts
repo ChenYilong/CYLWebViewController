@@ -54,7 +54,7 @@ export class CYLJSBridge {
    * 用于处理来自 Native 的消息
    * @param callbackMessage 回调消息
    */
-  public _handleMessageFromNative(messageString: string) {
+  public _handleMessageFromNative(messageString: string, direct?: boolean) {
     let callbackMessage: CYL.CallbackMessage = JSON.parse(messageString);
     // [EN] An answer to a call of this frame stays here. [CN] 本 frame 自己调用的应答不再转发。
     let own: boolean = false;
@@ -80,7 +80,8 @@ export class CYLJSBridge {
     }
 
     // 处理有 iframe 的情况
-    if (!own) {
+    // [EN] What arrived on the native object is already in its frame. [CN] 经原生对象到达的消息已经在它的 frame 中。
+    if (!own && !direct) {
       CYLJSBridgeIframe.dispatchMessage(messageString, callbackMessage.messageType === CYL.MessageType.Event);
     }
   }

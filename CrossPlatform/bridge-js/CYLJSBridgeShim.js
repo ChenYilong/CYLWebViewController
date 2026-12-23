@@ -17,9 +17,9 @@
       var message;
       try { message = JSON.parse(event.data); } catch (e) { return; }
       if (message && message.messageType) {
-        if (window.CYLJSBridge) window.CYLJSBridge._handleMessageFromNative(event.data);
+        if (window.CYLJSBridge) window.CYLJSBridge._handleMessageFromNative(event.data, true);
       } else if (message && message.ajaxType && window._CYLJSBridgeXHR) {
-        window._CYLJSBridgeXHR.setProperties(event.data);
+        window._CYLJSBridgeXHR.setProperties(event.data, true);
       }
     });
   }

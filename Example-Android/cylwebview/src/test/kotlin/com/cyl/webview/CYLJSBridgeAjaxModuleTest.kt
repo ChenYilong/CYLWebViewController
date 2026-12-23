@@ -1077,6 +1077,43 @@ class CYLJSBridgeAjaxModuleTest {
     }
 
     @Test
+    fun theUserAgentOfAPageWithALineBreakIsDropped() {
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", "GET").put("url", "/echo").put("href", href).put("useragent", "a\r\nX-Test: forged"))
+        send(id)
+        val text = done(id).getString("responseText")
+        assertTrue(text, !text.contains("forged") && !text.contains("ua=a|"))
+    }
+
+    // [EN] A new page ends a synchronous request that is already on its way. [CN] 新页面会结束已经发出的同步请求。
+    @Test
+    fun aNewPageEndsASynchronousRequestThatWasSent() {
+        val held = java.util.concurrent.CountDownLatch(1)
+        val slow = object : java.net.HttpURLConnection(java.net.URL("http://h.test/")) {
+            override fun connect() {}
+            override fun disconnect() { held.countDown() }
+            override fun usingProxy() = false
+            override fun getResponseCode(): Int { held.await(20, java.util.concurrent.TimeUnit.SECONDS); throw java.io.IOException("closed") }
+        }
+        val started = java.util.concurrent.CountDownLatch(1)
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) },
+            connectionFactory = CYLJSBridgeAjaxConnectionFactory { started.countDown(); slow })
+        own.from(viewOrigin, "open", JSONObject().put("id", 997).put("method", "GET").put("url", "/x").put("href", href).put("async", false))
+        val answers = Collections.synchronizedList(ArrayList<Any?>())
+        val page = kotlin.concurrent.thread {
+            (own.methods.getValue("send") as CYLJSBridgeCallerMethod).invoke(JSONObject().put("id", 997), { answers.add(it) }, viewOrigin, true, null)
+        }
+        assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        Thread.sleep(100)
+        own.cancelAll()
+        page.join(5000)
+        val waiting = page.isAlive
+        held.countDown()
+        assertFalse("the request was not ended", waiting)
+        assertEquals(1, answers.size)
+    }
+
+    @Test
     fun theAjaxHookNeedsAWebViewThatReportsFrames() {
         assertTrue(cylAjaxHookAllowed(true, true))
         assertFalse(cylAjaxHookAllowed(true, false))

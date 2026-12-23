@@ -23,5 +23,10 @@ export function cylOriginHeaderOf(url: string | null | undefined): string | null
 
 export function cylFrameOriginOf(address: string | null): string {
   const page = cylPageOf(address);
+  // [EN] ArkWeb reports only the address: an `about:` frame has its parent's origin, which the script knows.
+  // [CN] ArkWeb 只报告地址：`about:` frame 的源即父页面的源，由脚本得知。
+  if (page.toLowerCase().startsWith('about:')) {
+    return 'about:';
+  }
   return page.toLowerCase().startsWith('file:') ? 'null' : cylOriginHeaderOf(page) ?? 'null';
 }

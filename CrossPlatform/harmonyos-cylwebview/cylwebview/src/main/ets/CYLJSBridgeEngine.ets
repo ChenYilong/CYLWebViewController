@@ -1,3 +1,5 @@
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { cylAjaxTopPageOnly } from './CYLAjaxTopPageRule';
 import { webview } from '@kit.ArkWeb';
 import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -139,11 +141,18 @@ export class CYLJSBridgeEngine {
         this.bridgeReadyCallback(this);
       }
     };
+    const topPageOnly = config.enableAjaxHook && cylAjaxTopPageOnly(deviceInfo.sdkApiVersion);
+    if (topPageOnly) {
+      this.bridgeScript = 'window.__CYLAjaxTopOnly=true;\n' + this.bridgeScript;
+    }
     if (config.enableAjaxHook) {
       this.ajaxModule = new CYLJSBridgeAjaxModule((script: string): void => {
         this.runJavaScript(script);
       }, config.ajaxTransport ?? new CYLNetHttpAjaxTransport(), new CYLWebCookieStore(), new CYLAjaxNativeCodec());
       this.ajaxModule.sameSiteHosts = config.ajaxSameSiteHosts;
+      if (topPageOnly) {
+        this.ajaxModule.topPage = (): string => this.controller.getUrl();
+      }
       this.moduleRegister.registerModule(this.ajaxModule);
     }
     this.nativeObject = new CYLJSBridgeNativeObject((message: string): void => {

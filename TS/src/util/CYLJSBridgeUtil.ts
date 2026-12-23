@@ -146,6 +146,10 @@ export class CYLJSBridgeIframe {
       return true;
     }
     let own: string = window.location.origin;
+    // [EN] "about:" is a frame without an address of its own. [CN] "about:" 表示没有自身地址的 frame。
+    if (frameOrigin === 'about:') {
+      return !own || own === 'null';
+    }
     return !own || own === 'null' || own.indexOf('file:') === 0 || own.toLowerCase() === frameOrigin.toLowerCase();
   }
 
@@ -153,7 +157,7 @@ export class CYLJSBridgeIframe {
    * 分发消息
    * [EN] Only the top page passes a native message on, directly to every frame below it, so no frame passes on what is
    *      not its own. An answer goes only to frames of `frameOrigin` (the origin native code got from the web view for
-   *      the calling frame; without the field, the top page's own origin); an opaque origin gets nothing. `toAll` is
+   *      the calling frame; without the field, and for "about:" frames, the top page's own origin); an opaque origin gets nothing. `toAll` is
    *      for native events, which every frame receives.
    * [CN] 只有顶层页面转发原生消息，直接发给其下的每个 frame，因此任何 frame 都不会转交不属于自己的内容。应答只发给
    *      `frameOrigin`（原生从 WebView 得到的调用 frame 的源；没有该字段时为顶层页面自身的源）的 frame；不透明源收不到。
@@ -172,20 +176,35 @@ export class CYLJSBridgeIframe {
       } catch (e) {
         return;
       }
-      targetOrigin = message && typeof message.frameOrigin == "string" ? message.frameOrigin : window.location.origin;
+      let frameOrigin: any = message ? message.frameOrigin : null;
+      targetOrigin = typeof frameOrigin == "string" && frameOrigin !== 'about:' ? frameOrigin : window.location.origin;
       if (!targetOrigin || targetOrigin === 'null' || targetOrigin.indexOf('file:') === 0) {
         return;
       }
     }
+    // [EN] `parent[i]` on the window itself: a page global named `frames` or `length` replaces the browser's.
+    // [CN] 直接读窗口的 `parent[i]`：页面名为 `frames` 或 `length` 的全局变量会覆盖浏览器的值。
     let post = function (parent: any) {
-      let frames: any = parent.frames;
-      for (let i = 0; frames && i < frames.length; i++) {
+      for (let i = 0; ; i++) {
+        let frame: any;
         try {
-          frames[i].postMessage(messageString, targetOrigin);
+          frame = parent[i];
+        } catch (e) {
+          return;
+        }
+        if (!frame) {
+          return;
+        }
+        try {
+          frame.postMessage(messageString, targetOrigin);
         } catch (e) {
           console.log('CYLJSBridge: a message could not be passed to a frame', e);
         }
-        post(frames[i]);
+        try {
+          post(frame);
+        } catch (e) {
+          console.log('CYLJSBridge: the frames of a frame could not be read', e);
+        }
       }
     };
     post(window);

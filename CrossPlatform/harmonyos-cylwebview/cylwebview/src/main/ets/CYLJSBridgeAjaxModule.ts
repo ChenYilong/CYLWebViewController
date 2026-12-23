@@ -502,6 +502,13 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   /** [EN] Hosts that count as one site for cookies. [CN] 视为同一站点的主机。 */
   sameSiteHosts: Array<string> = [];
 
+  /**
+   * [EN] Set where only frames of the top page's origin are served (ArkWeb may report a kept proxy object with another
+   *      frame's address): the address of the top page. [CN] 仅服务与顶层页面同源的 frame 时设置（ArkWeb 可能用其他 frame 的
+   *      地址报告保留下来的代理对象）：顶层页面地址。
+   */
+  topPage: (() => string) | null = null;
+
   private requests: Map<string, CYLAjaxRequestState> = new Map<string, CYLAjaxRequestState>();
   private evaluateJavaScript: (script: string) => void;
   private transport: CYLAjaxTransport;
@@ -600,7 +607,14 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     return made;
   }
 
+  private refused(caller: string | null): boolean {
+    return this.topPage !== null && caller !== null && cylAjaxOriginOf(cylPageOf(caller)) !== cylAjaxOriginOf(this.topPage());
+  }
+
   private open(params: CYLJSBridgeData, caller: string | null): void {
+    if (this.refused(caller)) {
+      return;
+    }
     const request = this.state(params, caller, true);
     if (request === undefined || params === null) {
       return;
@@ -614,7 +628,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     const trusted = caller === null || page.toLowerCase().startsWith('file:');
     request.pageOrigin = trusted ? null : cylAjaxOriginOf(page) ?? 'null';
     request.originHeader = trusted ? null : cylOriginHeaderOf(page) ?? 'null';
-    request.frameOrigin = caller === null ? null : cylFrameOriginOf(caller);
+    // [EN] "null" is a frame the web view cannot tell: the answer names no origin. [CN] "null" 表示 WebView 无法识别的 frame：应答不带源。
+    request.frameOrigin = caller === null || caller === 'null' ? null : cylFrameOriginOf(caller);
     request.fromPage = caller !== null;
     request.pageReferer = this.text(params, 'referer');
     request.withCredentials = params['withCredentials'] === true;
@@ -630,7 +645,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     request.headers.clear();
     const userAgent = this.text(params, 'useragent');
     const referer = this.text(params, 'referer');
-    if (userAgent !== null && userAgent !== '') {
+    if (userAgent !== null && userAgent !== '' && !(request.fromPage && /[\r\n\u0000]/.test(userAgent))) {
       request.headers.set('User-Agent', userAgent);
     }
     if (!request.fromPage && referer !== null && referer !== '') {

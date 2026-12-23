@@ -17,9 +17,9 @@
       var message;
       try { message = JSON.parse(event.data); } catch (e) { return; }
       if (message && message.messageType) {
-        if (window.CYLJSBridge) window.CYLJSBridge._handleMessageFromNative(event.data);
+        if (window.CYLJSBridge) window.CYLJSBridge._handleMessageFromNative(event.data, true);
       } else if (message && message.ajaxType && window._CYLJSBridgeXHR) {
-        window._CYLJSBridgeXHR.setProperties(event.data);
+        window._CYLJSBridgeXHR.setProperties(event.data, true);
       }
     });
   }
@@ -857,13 +857,17 @@
               return true;
           }
           var own = window.location.origin;
+          // [EN] "about:" is a frame without an address of its own. [CN] "about:" 表示没有自身地址的 frame。
+          if (frameOrigin === 'about:') {
+              return !own || own === 'null';
+          }
           return !own || own === 'null' || own.indexOf('file:') === 0 || own.toLowerCase() === frameOrigin.toLowerCase();
       };
       /**
        * 分发消息
        * [EN] Only the top page passes a native message on, directly to every frame below it, so no frame passes on what is
        *      not its own. An answer goes only to frames of `frameOrigin` (the origin native code got from the web view for
-       *      the calling frame; without the field, the top page's own origin); an opaque origin gets nothing. `toAll` is
+       *      the calling frame; without the field, and for "about:" frames, the top page's own origin); an opaque origin gets nothing. `toAll` is
        *      for native events, which every frame receives.
        * [CN] 只有顶层页面转发原生消息，直接发给其下的每个 frame，因此任何 frame 都不会转交不属于自己的内容。应答只发给
        *      `frameOrigin`（原生从 WebView 得到的调用 frame 的源；没有该字段时为顶层页面自身的源）的 frame；不透明源收不到。
@@ -883,21 +887,38 @@
               catch (e) {
                   return;
               }
-              targetOrigin = message && typeof message.frameOrigin == "string" ? message.frameOrigin : window.location.origin;
+              var frameOrigin = message ? message.frameOrigin : null;
+              targetOrigin = typeof frameOrigin == "string" && frameOrigin !== 'about:' ? frameOrigin : window.location.origin;
               if (!targetOrigin || targetOrigin === 'null' || targetOrigin.indexOf('file:') === 0) {
                   return;
               }
           }
+          // [EN] `parent[i]` on the window itself: a page global named `frames` or `length` replaces the browser's.
+          // [CN] 直接读窗口的 `parent[i]`：页面名为 `frames` 或 `length` 的全局变量会覆盖浏览器的值。
           var post = function (parent) {
-              var frames = parent.frames;
-              for (var i = 0; frames && i < frames.length; i++) {
+              for (var i = 0;; i++) {
+                  var frame = void 0;
                   try {
-                      frames[i].postMessage(messageString, targetOrigin);
+                      frame = parent[i];
+                  }
+                  catch (e) {
+                      return;
+                  }
+                  if (!frame) {
+                      return;
+                  }
+                  try {
+                      frame.postMessage(messageString, targetOrigin);
                   }
                   catch (e) {
                       console.log('CYLJSBridge: a message could not be passed to a frame', e);
                   }
-                  post(frames[i]);
+                  try {
+                      post(frame);
+                  }
+                  catch (e) {
+                      console.log('CYLJSBridge: the frames of a frame could not be read', e);
+                  }
               }
           };
           post(window);
@@ -1036,7 +1057,7 @@
        * 用于处理来自 Native 的消息
        * @param callbackMessage 回调消息
        */
-      CYLJSBridge.prototype._handleMessageFromNative = function (messageString) {
+      CYLJSBridge.prototype._handleMessageFromNative = function (messageString, direct) {
           var callbackMessage = JSON.parse(messageString);
           // [EN] An answer to a call of this frame stays here. [CN] 本 frame 自己调用的应答不再转发。
           var own = false;
@@ -1062,7 +1083,8 @@
               }
           }
           // 处理有 iframe 的情况
-          if (!own) {
+          // [EN] What arrived on the native object is already in its frame. [CN] 经原生对象到达的消息已经在它的 frame 中。
+          if (!own && !direct) {
               CYLJSBridgeIframe.dispatchMessage(messageString, callbackMessage.messageType === "event" /* CYL.MessageType.Event */);
           }
       };
@@ -1851,7 +1873,7 @@
       /**
        * 用于处理来自 native 的异步回调
        */
-      _CYLJSBridgeXHR.setProperties = function (response) {
+      _CYLJSBridgeXHR.setProperties = function (response, direct) {
           var jsonObj;
           if (typeof response == "string") {
               jsonObj = JSON.parse(response);
@@ -1867,7 +1889,9 @@
           // 处理有 iframe 的情况
           // [EN] A state of a request of this frame stays here. [CN] 本 frame 自己请求的状态不再转发。
           if (!own) {
-              CYLJSBridgeIframe.dispatchMessage(response);
+              if (!direct) {
+                  CYLJSBridgeIframe.dispatchMessage(response);
+              }
           }
       };
       /**
@@ -1998,6 +2022,9 @@
           if (/^\s*(blob|data):/i.test(String(url))) {
               return true;
           }
+          if (_CYLJSBridgeXHR.isUnanswerableFrame()) {
+              return true;
+          }
           // [EN] Only http and https go to native code (a URLSession cannot answer another scheme): a page of a custom
           //      scheme such as an offline package (`cyl-offline://`) keeps its own requests. [CN] 只有 http 与 https
           //      交给原生（URLSession 无法应答其他 scheme）：自定义 scheme 的页面（例如离线包 `cyl-offline://`）自己发请求。
@@ -2006,6 +2033,31 @@
           }
           catch (e) {
               return false;
+          }
+      };
+      /**
+       * [EN] A frame whose requests native code cannot serve, where it cannot answer a frame directly (HarmonyOS): an opaque
+       *      (sandboxed) frame gets no passed-on answer; where only the top page is served (`__CYLAjaxTopOnly`), neither does a
+       *      frame of another origin.
+       * [CN] 原生无法直接应答 frame 时（鸿蒙），原生服务不了其请求的 frame：不透明（沙箱）frame 收不到转发的应答；仅服务顶层
+       *      页面时（`__CYLAjaxTopOnly`），其他源的 frame 同样如此。
+       */
+      _CYLJSBridgeXHR.isUnanswerableFrame = function () {
+          var native = window.CYLJSBridgeNative;
+          if (window === window.top || !native || typeof native.addEventListener === 'function') {
+              return false;
+          }
+          if (window.origin === 'null') {
+              return true;
+          }
+          if (!window.__CYLAjaxTopOnly) {
+              return false;
+          }
+          try {
+              return window.top.location.origin !== window.location.origin;
+          }
+          catch (e) {
+              return true;
           }
       };
       /**

@@ -495,3 +495,29 @@ test('an address that is not ASCII is sent as the web view parses it', async fun
     assert.strictEqual(p.last('open').params.url, sent, given);
   }
 });
+
+// [EN] A HarmonyOS frame cannot be answered directly: when no answer can reach it, the browser keeps its requests.
+// [CN] 鸿蒙无法直接应答 frame：应答到不了的 frame，请求仍由浏览器发送。
+test('a frame no answer can reach keeps the browser own XMLHttpRequest', async function () {
+  const cases = [
+    { name: 'sandboxed', own: 'null', top: 'https://example.com', direct: false, native: false },
+    { name: 'sandboxed, answered directly', own: 'null', top: 'https://example.com', direct: true, native: true },
+    { name: 'other origin', own: 'https://example.com', top: null, direct: false, native: true },
+    { name: 'other origin, top page only', own: 'https://example.com', top: null, direct: false, topOnly: true, native: false },
+    { name: 'same origin, top page only', own: 'https://example.com', top: 'https://example.com', direct: false, topOnly: true, native: true },
+    { name: 'about:blank, top page only', own: 'null', top: 'https://example.com', direct: false, topOnly: true, native: false },
+  ];
+  for (const c of cases) {
+    const p = page();
+    p.window.location.origin = c.own;
+    p.window.origin = c.own;
+    p.window.top = c.top === null ? { get location() { throw new Error('SecurityError'); } } : { location: { origin: c.top } };
+    p.window.CYLJSBridgeNative = c.direct ? { postMessage() {}, addEventListener() {} } : { postMessage() {} };
+    p.window.__CYLAjaxTopOnly = c.topOnly;
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', '/x');
+    xhr.send();
+    await tick();
+    assert.strictEqual(p.native.length > 0, c.native, c.name);
+  }
+});

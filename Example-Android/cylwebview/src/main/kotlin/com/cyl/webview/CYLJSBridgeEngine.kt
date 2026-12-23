@@ -234,7 +234,16 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
      * [CN] 自定义 `WebViewClient` 时，在 `onPageStarted` 中调用。[CYLWebViewClient] 已调用。之后的第一条消息属于新页面，
      *      因此 [bridgeReadyCallback] 会再次执行。
      */
-    fun onPageStarted() = onPageStarted(null)
+    @Deprecated("The address of the page is then unknown.", ReplaceWith("onPageStarted(url)"))
+    fun onPageStarted() {
+        if (isAjaxHookEnabled && !warnedAboutPageAddress) {
+            warnedAboutPageAddress = true
+            Log.w(TAG, "onPageStarted() without the url: Ajax from file: pages counts as an opaque origin. Call onPageStarted(url).")
+        }
+        onPageStarted(null)
+    }
+
+    private var warnedAboutPageAddress = false
 
     /**
      * [EN] As [onPageStarted], with the `url` of `WebViewClient.onPageStarted`: the engine takes it as the main frame's

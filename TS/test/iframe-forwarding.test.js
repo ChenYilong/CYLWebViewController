@@ -161,3 +161,42 @@ test('an answer that arrives on the native object is handled in that frame', () 
   listeners.forEach((listener) => { listener({ data: callback }); listener({ data: state }); listener({ data: 'not json' }); });
   assert.deepStrictEqual(handled, [['bridge', callback], ['ajax', state]]);
 });
+
+test('an answer for an about: frame stays with frames of the top origin, and the top page does not take it', () => {
+  const t = tree('https://a.test');
+  const id = t.top.call();
+  t.answer(id, 'for a srcdoc frame', 'about:');
+  assert.deepStrictEqual(t.top.answers, []);
+  assert.strictEqual(t.same.seen.length, 1);
+  assert.strictEqual(t.other.seen.length, 0);
+});
+
+test('a page global named frames or length does not stop forwarding', () => {
+  const replaced = tree('https://a.test');
+  replaced.top.frames = 0;
+  replaced.answer('cb_x', {}, 'https://other.test');
+  assert.strictEqual(replaced.other.seen.length, 1);
+  const longer = tree('https://a.test');
+  longer.same.length = 5;
+  longer.answer('cb_y', {}, 'https://other.test');
+  assert.strictEqual(longer.other.seen.length, 1);
+});
+
+test('an answer that arrived on the native object is not passed on', () => {
+  const t = tree('https://a.test');
+  t.fromNative(() => t.top.CYLJSBridge._handleMessageFromNative(JSON.stringify({ messageType: 'callback', callbackId: 'cb_late', data: 1 }), true));
+  assert.strictEqual(t.same.seen.length + t.nested.seen.length, 0);
+});
+
+test('the shim marks what arrives on the native object as direct', () => {
+  const listeners = [];
+  const handled = [];
+  const window = {
+    CYLJSBridgeNative: { postMessage() {}, addEventListener(type, listener) { listeners.push(listener); } },
+    CYLJSBridge: { _handleMessageFromNative(text, direct) { handled.push(direct); } },
+    _CYLJSBridgeXHR: { setProperties(text, direct) { handled.push(direct); } },
+  };
+  new Function('window', fs.readFileSync(path.join(__dirname, '..', '..', 'CrossPlatform', 'bridge-js', 'CYLJSBridgeShim.js'), 'utf8'))(window);
+  listeners.forEach((listener) => { listener({ data: '{"messageType":"callback"}' }); listener({ data: '{"ajaxType":1}' }); });
+  assert.deepStrictEqual(handled, [true, true]);
+});

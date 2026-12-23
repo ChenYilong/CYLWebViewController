@@ -706,7 +706,7 @@ export class _CYLJSBridgeXHR {
 	/**
 	 * 用于处理来自 native 的异步回调
 	 */
-	public static setProperties: Function = (response: any) => {
+	public static setProperties: Function = (response: any, direct?: boolean) => {
 		let jsonObj: any;
 
 		if (typeof response == "string") {
@@ -724,7 +724,9 @@ export class _CYLJSBridgeXHR {
 		// 处理有 iframe 的情况
 		// [EN] A state of a request of this frame stays here. [CN] 本 frame 自己请求的状态不再转发。
 		if (!own) {
-			CYLJSBridgeIframe.dispatchMessage(response);
+			if (!direct) {
+				CYLJSBridgeIframe.dispatchMessage(response);
+			}
 		}
 	};
 
@@ -859,6 +861,9 @@ export class _CYLJSBridgeXHR {
 		if (/^\s*(blob|data):/i.test(String(url))) {
 			return true;
 		}
+		if (_CYLJSBridgeXHR.isUnanswerableFrame()) {
+			return true;
+		}
 		// [EN] Only http and https go to native code (a URLSession cannot answer another scheme): a page of a custom
 		//      scheme such as an offline package (`cyl-offline://`) keeps its own requests. [CN] 只有 http 与 https
 		//      交给原生（URLSession 无法应答其他 scheme）：自定义 scheme 的页面（例如离线包 `cyl-offline://`）自己发请求。
@@ -866,6 +871,31 @@ export class _CYLJSBridgeXHR {
 			return !/^https?:$/i.test(new URL(String(url), document.baseURI).protocol);
 		} catch (e) {
 			return false;
+		}
+	}
+
+	/**
+	 * [EN] A frame whose requests native code cannot serve, where it cannot answer a frame directly (HarmonyOS): an opaque
+	 *      (sandboxed) frame gets no passed-on answer; where only the top page is served (`__CYLAjaxTopOnly`), neither does a
+	 *      frame of another origin.
+	 * [CN] 原生无法直接应答 frame 时（鸿蒙），原生服务不了其请求的 frame：不透明（沙箱）frame 收不到转发的应答；仅服务顶层
+	 *      页面时（`__CYLAjaxTopOnly`），其他源的 frame 同样如此。
+	 */
+	private static isUnanswerableFrame: Function = () => {
+		let native: any = (window as any).CYLJSBridgeNative;
+		if (window === window.top || !native || typeof native.addEventListener === 'function') {
+			return false;
+		}
+		if ((window as any).origin === 'null') {
+			return true;
+		}
+		if (!(window as any).__CYLAjaxTopOnly) {
+			return false;
+		}
+		try {
+			return window.top.location.origin !== window.location.origin;
+		} catch (e) {
+			return true;
 		}
 	}
 

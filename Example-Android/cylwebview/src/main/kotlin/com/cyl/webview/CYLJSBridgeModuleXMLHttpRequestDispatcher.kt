@@ -122,9 +122,9 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
     //      请求沿用其 `open` 时的源。
     private fun takeSynchronousRequest(params: JSONObject?): CYLJSBridgeXMLHttpRequest? {
         val id = key(params?.opt("id")) ?: return null
-        val newest = requests.entries.filter { it.key.id == id && !it.value.isAsynchronous && it.value.openedByPage > 0 }
+        val newest = requests.entries.filter { it.key.id == id && !it.value.isAsynchronous && it.value.openedByPage > 0 && !it.value.sentByPrompt.get() }
             .maxByOrNull { it.value.openedByPage } ?: return null
-        return if (requests.remove(newest.key, newest.value)) newest.value else null
+        return newest.value.takeIf { it.sentByPrompt.compareAndSet(false, true) }
     }
 
     // [EN] Requests are kept by calling origin, frame and id: the same id from elsewhere is another request.
