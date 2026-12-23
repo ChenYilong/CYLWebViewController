@@ -174,6 +174,8 @@ final class CYLLocalHTTPServer {
     ///      origin-rule tests, whose routes give their own answers and whose other routes must refuse another origin.
     /// [CN] 每个路由都应答 CORS（发起请求的源，允许凭据），每个预检都被允许。源规则测试关闭它：其路由自行应答，其他路由必须拒绝其他源。
     var answersCORSForEveryRoute = true
+    /// [EN] The `Location` of the `/togo` route. [CN] `/togo` 路由的 `Location`。
+    var redirectTarget = ""
     /// [EN] Where /rauth redirects to ("http://127.0.0.1:port"). [CN] /rauth 重定向的目标（"http://127.0.0.1:port"）。
     var redirectOrigin = ""
     private var listenSocket: Int32 = -1
@@ -394,11 +396,16 @@ final class CYLLocalHTTPServer {
         case "/r307":
             status = "307 Temporary Redirect"
             extraHeaders = "Location: /echo\r\n"
+        case "/togo":
+            // [EN] Redirects to `redirectTarget` (another origin in the redirect tests). [CN] 重定向到 `redirectTarget`（重定向测试中的另一个源）。
+            status = "302 Found"
+            extraHeaders += "Location: \(redirectTarget)\r\n"
         case "/r307c":
             status = "307 Temporary Redirect"
             extraHeaders = "Location: /echo\r\nSet-Cookie: cyl307=1; Path=/\r\n"
         case "/setc":
-            extraHeaders = "Set-Cookie: cylDel=1; Path=/\r\n"
+            // [EN] `+=`: keeps the CORS headers added above. [CN] 用 `+=`：保留上面加入的 CORS 头。
+            extraHeaders += "Set-Cookie: cylDel=1; Path=/\r\n"
             responseBody = "set"
         case "/delc":
             // [EN] Deletes the cookie. [CN] 删除该 cookie。

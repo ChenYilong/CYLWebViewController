@@ -10,6 +10,7 @@ import WebKit
 ///      DNS 中，只在引擎的 HTTPDNS 答案里映射到 127.0.0.1，因此只有引擎发送时才到达服务器；默认路径（不安装）不应到达。
 final class CYLJSBridgeNetworkEngineTests: XCTestCase {
     private var server = CYLLocalHTTPServer()
+    private var otherServer = CYLLocalHTTPServer()
     private var window: UIWindow?
     private var engine: CYLJSBridgeEngine?
     private let host = "cyl-engine.invalid"
@@ -18,6 +19,10 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         super.setUp()
         server = CYLLocalHTTPServer()
         XCTAssertTrue(server.start())
+        // [EN] Another origin (its port differs), answering CORS per route only. [CN] 另一个源（端口不同），只按路由应答 CORS。
+        otherServer = CYLLocalHTTPServer()
+        otherServer.answersCORSForEveryRoute = false
+        XCTAssertTrue(otherServer.start())
     }
 
     override func tearDown() {
@@ -30,6 +35,7 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         window?.isHidden = true
         window = nil
         server.stop()
+        otherServer.stop()
         super.tearDown()
     }
 
@@ -51,9 +57,9 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
     }
 
     /// [EN] Same for any method; an empty body sends none. [CN] 任意方法同理；空请求体表示不发送请求体。
-    private func send(_ method: String, _ body: String, to url: String, in webView: CYLWebView) -> String? {
+    private func send(_ method: String, _ body: String, to url: String, in webView: CYLWebView, credentials: Bool = false) -> String? {
         evaluate("""
-        window.cylText = null; var x = new XMLHttpRequest(); x.open('\(method)', '\(url)', true);
+        window.cylText = null; var x = new XMLHttpRequest(); x.open('\(method)', '\(url)', true); x.withCredentials = \(credentials);
         x.onloadend = function () { window.cylText = x.status + ':' + x.responseText + '|' + (x.getResponseHeader('Content-Type') || ''); };
         x.send(\(body.isEmpty ? "null" : "'\(body)'")); 1
         """, in: webView)
@@ -79,13 +85,13 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
                       "the connection went to the mapped IP and kept the host name: \(server.heads)")
     }
 
-    // [EN] Review of #67 (redirects): the engine follows them itself, and the page sees the final answer only, never the 3xx. A GET through a
-    //      301/302/307 ends on the target; a 302 of a POST ends as a GET (the browser rule). KNOWN GAP, found by this test on 2026-12-22 and
-    //      expected to fail until the engine is fixed: a POST that is answered 307 ends with status 0 (the body is not sent again), with or
-    //      without a host mapping; the browser and URLSession send it again. It belongs to CYLCURLNetworking (another repository).
-    // [CN] #67 评审（重定向）：引擎自己跟随重定向，页面只看到最终应答，看不到 3xx。GET 经 301/302/307 到达目标；POST 的 302 以 GET 结束（浏览器规则）。
-    //      已知缺口，本测试于 2026-12-22 发现，修复引擎前预期失败：被 307 应答的 POST 以状态码 0 结束（请求体没有再次发送），有无域名映射都一样；
-    //      浏览器与 URLSession 会再次发送。属于 CYLCURLNetworking（另一个仓库）。
+    // [EN] Review of #67 (redirects): the engine follows them through the bridge (`isBuiltInRedirectionEnabled` is off, the transport answers
+    //      each hop), and the page sees the final answer only, never the 3xx. A GET through a 301/302/307 ends on the target; a 302 of a POST
+    //      ends as a GET (the browser rule); a POST answered 307 keeps method and body (the browser sends it again). Before 2026-12-23 the
+    //      engine followed redirects itself: a POST 307 ended with status 0.
+    // [CN] #67 评审（重定向）：引擎经桥跟随重定向（`isBuiltInRedirectionEnabled` 已关闭，由传输层处理每一跳），页面只看到最终应答，看不到 3xx。
+    //      GET 经 301/302/307 到达目标；POST 的 302 以 GET 结束（浏览器规则）；被 307 应答的 POST 保留方法与请求体（浏览器会再次发送）。
+    //      2026-12-23 之前引擎自己跟随重定向：POST 307 以状态码 0 结束。
     func testRedirectsAreFollowedByTheEngine() throws {
         try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
         let webView = showHookedPage()
@@ -96,19 +102,66 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         XCTAssertTrue(get307?.hasPrefix("200:echo:GET:") == true, "GET through a 307: \(String(describing: get307))")
         let post302 = post("a=302", to: origin + "/r302", in: webView)
         XCTAssertTrue(post302?.hasPrefix("200:landing:GET:") == true, "a POST answered 302 ends as a GET: \(String(describing: post302))")
-        XCTExpectFailure("KNOWN GAP (CYLCURLNetworking): a POST answered 307 ends with status 0, the browser sends it again")
         let post307 = post("a=307", to: origin + "/r307", in: webView)
         XCTAssertTrue(post307?.hasPrefix("200:echo:POST:a=307|") == true, "a POST answered 307 keeps method and body: \(String(describing: post307))")
     }
 
-    // [EN] Review of #67 (cookies): a Set-Cookie of one engine answer is sent with the next request to the same host.
-    // [CN] #67 评审（cookie）：引擎某次应答的 Set-Cookie 会随下一个对同一主机的请求发出。
-    func testSetCookieRoundTripsThroughTheEngine() throws {
+    // [EN] Review of #67 (cookies): with credentials a Set-Cookie of one engine answer is sent with the next request to the same host.
+    //      The page is 127.0.0.1 and the request goes to another host, so without `withCredentials` the browser rule is: send none, store none.
+    // [CN] #67 评审（cookie）：带凭据时，引擎某次应答的 Set-Cookie 会随下一个对同一主机的请求发出。页面是 127.0.0.1，请求发往另一个主机，
+    //      因此不带 `withCredentials` 时按浏览器规则：不发送、不保存。
+    func testSetCookieRoundTripsThroughTheEngineWithCredentials() throws {
         try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
         let webView = showHookedPage()
-        _ = send("GET", "", to: "http://\(host):\(server.port)/setc", in: webView)
-        let echoed = send("GET", "", to: "http://\(host):\(server.port)/cookies", in: webView)
+        let url = "http://\(host):\(server.port)"
+        let set = send("GET", "", to: url + "/setc", in: webView, credentials: true)
+        XCTAssertTrue(set?.hasPrefix("200:set") == true, "the answer of /setc reaches the page: \(String(describing: set))")
+        let echoed = send("GET", "", to: url + "/cookies", in: webView, credentials: true)
         XCTAssertTrue(echoed?.contains("cookies:cylDel=1") == true, "the cookie came back: \(String(describing: echoed))")
+    }
+
+    // [EN] Without credentials nothing is stored and nothing stored is sent, although the engine's own cookie storage would do both.
+    // [CN] 不带凭据时不保存、也不发送已保存的 cookie，而引擎自带的 cookie 存储会两者都做。
+    func testNoCookiesAreSentOrStoredWithoutCredentialsThroughTheEngine() throws {
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        let webView = showHookedPage()
+        let url = "http://\(host):\(server.port)"
+        let stored = HTTPCookie(properties: [.domain: host, .path: "/", .name: "sid", .value: "secret"])!
+        HTTPCookieStorage.shared.setCookie(stored)
+        let sent = send("GET", "", to: url + "/cookies", in: webView)
+        XCTAssertTrue(sent?.hasPrefix("200:cookies:|") == true, "a stored cookie is not sent without credentials: \(String(describing: sent))")
+        HTTPCookieStorage.shared.deleteCookie(stored)
+        _ = send("GET", "", to: url + "/setc", in: webView)
+        XCTAssertNil(HTTPCookieStorage.shared.cookies?.first { $0.name == "cylDel" }, "a cookie of an answer without credentials is not stored")
+        let echoed = send("GET", "", to: url + "/cookies", in: webView, credentials: true)
+        XCTAssertTrue(echoed?.hasPrefix("200:cookies:|") == true, "and so none comes back: \(String(describing: echoed))")
+    }
+
+    // [EN] The engine switch is global and `uninstall` puts the old value back.
+    // [CN] 引擎的开关是全局的，`uninstall` 会恢复旧值。
+    func testInstallSwitchesTheEnginesCookieStorageOffAndUninstallRestoresIt() throws {
+        let before = CYLJSBridgeNetworkEngine.engineCookieStorageEnabled
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        XCTAssertFalse(CYLJSBridgeNetworkEngine.engineCookieStorageEnabled)
+        CYLJSBridgeNetworkEngine.uninstall()
+        XCTAssertEqual(CYLJSBridgeNetworkEngine.engineCookieStorageEnabled, before)
+    }
+
+    // [EN] A redirect to another origin gets the CORS check of the final answer: a target without `Access-Control-Allow-Origin` is blocked
+    //      (status 0), an allowing one is read. The built-in path does the same.
+    // [CN] 重定向到另一个源时，要对最终应答做 CORS 检查：目标没有 `Access-Control-Allow-Origin` 则被拦截（状态码 0），允许的目标可读。
+    //      内置路径同样如此。
+    func testARedirectToAnotherOriginIsCheckedForCors() throws {
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        let webView = showHookedPage()
+        // [EN] The first URL is of the page's own origin: only the final answer is of another origin. [CN] 第一个 URL 与页面同源：只有最终应答来自另一个源。
+        let url = "http://127.0.0.1:\(server.port)"
+        server.redirectTarget = "http://127.0.0.1:\(otherServer.port)/echo"
+        let blocked = send("GET", "", to: url + "/togo", in: webView)
+        XCTAssertTrue(blocked?.hasPrefix("0:") == true, "a redirect target without CORS headers is not readable: \(String(describing: blocked))")
+        server.redirectTarget = "http://127.0.0.1:\(otherServer.port)/cors"
+        let allowed = send("GET", "", to: url + "/togo", in: webView)
+        XCTAssertTrue(allowed?.hasPrefix("200:cors:cookie=|") == true, "a redirect target that allows the origin is read: \(String(describing: allowed))")
     }
 
     // [EN] Review of #67 (errors): a refused connection ends the request like a network error in the browser: status 0, no body.

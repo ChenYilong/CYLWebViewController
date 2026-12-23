@@ -49,12 +49,29 @@ public enum CYLJSBridgeNetworkEngine {
         let configuration = CYLNetworkEngine.current.makeConfiguration()
         configuration.dnsResolver = CYLJSBridgeNetworkEngineResolver.shared
         configure?(configuration)
+        // [EN] The bridge follows redirects itself (see the transport): CORS, cookies and `Authorization` are decided per hop,
+        //      and the host mapping applies to every hop. Not left to `configure`.
+        // [CN] 重定向由桥自己跟随（见传输层）：CORS、cookie 与 `Authorization` 逐跳决定，域名映射对每一跳生效。不交给 `configure` 决定。
+        configuration.isBuiltInRedirectionEnabled = false
         try CYLJSBridgeNetworkEngineTransport.shared.use(configuration)
+        // [EN] The bridge does the cookie work itself (`withCredentials` only). The engine's own cookie storage would send the
+        //      stored cookies of any host with every request and store every answer's cookies. GLOBAL to the process: it also
+        //      switches the engine's cookie storage off for other libcurl traffic of the app; `uninstall` puts the old value back.
+        // [CN] 桥自己处理 cookie（仅 `withCredentials`）。引擎自带的 cookie 存储会给任何主机的每个请求带上已存的 cookie，并保存每个应答的
+        //      cookie。该开关对整个进程生效：同时关闭本应用其他 libcurl 流量的引擎 cookie 存储；`uninstall` 会恢复旧值。
+        if !CYLJSBridgeNetworkEngineTransport.shared.cookieSwitchTaken {
+            CYLJSBridgeNetworkEngineTransport.shared.cookieSwitchTaken = true
+            CYLJSBridgeNetworkEngineTransport.shared.previousBuiltInCookies = CYLNetworkEngine.current.isBuiltInCookieStorageEnabled
+        }
+        try? CYLNetworkEngine.current.setBuiltInCookieStorageEnabled(false)
         CYLJSBridgeNetworkEngineResolver.shared.set(hostMappings)
         CYLJSBridgeConfig.ajaxTransport = CYLJSBridgeNetworkEngineTransport.shared
         // [EN] One HTTPDNS entry point: `CYLWebHostMapping.setHostMappings` feeds the engine too. [CN] 唯一的 HTTPDNS 入口：`CYLWebHostMapping.setHostMappings` 同时供给引擎。
         CYLWebHostMapping.mappingsHandler = { CYLJSBridgeNetworkEngineResolver.shared.set($0) }
     }
+
+    /// [EN] The engine's own cookie storage switch (global; `install` turns it off). [CN] 引擎自带 cookie 存储的开关（全局；`install` 会关闭它）。
+    static var engineCookieStorageEnabled: Bool { CYLNetworkEngine.current.isBuiltInCookieStorageEnabled }
 
     /// [EN] New HTTPDNS answers; they replace the old ones and apply from the next request. [CN] 新的 HTTPDNS 答案，替换旧答案，从下一个请求起生效。
     public static func setHostMappings(_ hostMappings: [String: String]) {
@@ -72,6 +89,10 @@ public enum CYLJSBridgeNetworkEngine {
         }
         CYLJSBridgeNetworkEngineResolver.shared.set([:])
         CYLJSBridgeNetworkEngineTransport.shared.end()
+        if CYLJSBridgeNetworkEngineTransport.shared.cookieSwitchTaken {
+            CYLJSBridgeNetworkEngineTransport.shared.cookieSwitchTaken = false
+            try? CYLNetworkEngine.current.setBuiltInCookieStorageEnabled(CYLJSBridgeNetworkEngineTransport.shared.previousBuiltInCookies)
+        }
     }
 }
 
@@ -96,6 +117,9 @@ final class CYLJSBridgeNetworkEngineTransport: NSObject, CYLJSBridgeAjaxTranspor
     static let shared = CYLJSBridgeNetworkEngineTransport()
 
     private let lock = NSLock()
+    /// [EN] The engine's cookie storage switch before `install` took it (`install` / `uninstall` run on the main thread). [CN] `install` 接管前引擎 cookie 存储的开关值（`install` / `uninstall` 在主线程调用）。
+    var cookieSwitchTaken = false
+    var previousBuiltInCookies = true
     private var session: URLSession?
     // [EN] Keyed by the task object: `taskIdentifier` is only unique inside one session, and `use` can replace the session while tasks run. [CN] 以任务对象为键：`taskIdentifier` 只在同一 session 内唯一，而 `use` 可能在任务运行时替换 session。
     private var targets: [ObjectIdentifier: CYLJSBridgeNetworkEngineTarget] = [:]
@@ -144,6 +168,32 @@ final class CYLJSBridgeNetworkEngineTransport: NSObject, CYLJSBridgeAjaxTranspor
         guard let delegate = target(of: dataTask) else { return completionHandler(.cancel) }
         delegate.jsBridgeAjax(delegate, didReceive: response)
         completionHandler(.allow)
+    }
+
+    /**
+     [EN] The engine does not follow redirects (`isBuiltInRedirectionEnabled` is off): each hop comes here, with the method rule of a
+          browser (301 / 302: POST becomes GET; 303: everything but GET and HEAD becomes GET; the body and its headers go; 307 / 308
+          keep method and body), and goes to the request object, which stores the hop's cookies, drops `Authorization` for another
+          origin and decides `Cookie` and `Origin` again. The CORS check of the final answer then sees the real final URL.
+     [CN] 引擎不自行跟随重定向（`isBuiltInRedirectionEnabled` 已关闭）：每一跳都来到这里，按浏览器的方法规则处理（301 / 302：POST 变 GET；
+          303：除 GET、HEAD 外都变 GET，请求体及其头被去掉；307 / 308 保留方法与请求体），再交给请求对象：它保存该跳的 cookie、
+          跨源时去掉 `Authorization`、重新决定 `Cookie` 与 `Origin`。这样最终应答的 CORS 检查看到的是真正的最终 URL。
+     */
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let delegate = target(of: task) else { return completionHandler(nil) }
+        var next = request
+        let method = (request.httpMethod ?? "GET").uppercased()
+        let status = response.statusCode
+        if (status == 301 || status == 302) ? method == "POST" : (status == 303 && method != "GET" && method != "HEAD") {
+            next.httpMethod = "GET"
+            next.httpBody = nil
+            next.httpBodyStream = nil
+            next.setValue(nil, forHTTPHeaderField: "Content-Type")
+            next.setValue(nil, forHTTPHeaderField: "Content-Length")
+        }
+        guard let forwarding = delegate as? URLSessionTaskDelegate else { return completionHandler(nil) }
+        forwarding.urlSession?(session, task: task, willPerformHTTPRedirection: response, newRequest: next, completionHandler: completionHandler)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
