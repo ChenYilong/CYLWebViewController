@@ -80,11 +80,20 @@ import WebKit
         } else if fallsBackToNetwork, let network = networkRequest(for: urlSchemeTask.request) {
             let key = ObjectIdentifier(urlSchemeTask)
             let task = session.dataTask(with: network) { [weak self] data, response, error in
-                self?.lock.lock(); self?.tasks[key] = nil; self?.lock.unlock()
-                if let error {
-                    urlSchemeTask.didFailWithError(error)
-                } else if let http = response as? HTTPURLResponse {
-                    finishNetwork(urlSchemeTask, url: url, http: http, data: data ?? Data())
+                // [EN] On the main queue, where WebKit calls `stop`: a task that `stop` already removed was stopped by WebKit, and
+                //      answering it raises "This task has already been stopped" (the app ends). Nothing comes in between the check
+                //      and the answer.
+                // [CN] 在主队列执行（WebKit 在主线程调用 `stop`）：`stop` 已移除的任务已被 WebKit 停止，再应答会抛出
+                //      "This task has already been stopped"（App 退出）。检查与应答之间不会插入其他操作。
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.lock.lock(); let pending = self.tasks.removeValue(forKey: key); self.lock.unlock()
+                    guard pending != nil else { return }
+                    if let error {
+                        urlSchemeTask.didFailWithError(error)
+                    } else if let http = response as? HTTPURLResponse {
+                        finishNetwork(urlSchemeTask, url: url, http: http, data: data ?? Data())
+                    }
                 }
             }
             lock.lock(); tasks[key] = task; lock.unlock()
