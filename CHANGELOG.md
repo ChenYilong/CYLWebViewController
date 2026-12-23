@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Behaviour change**, iOS: the bridge never sends a cookie marked Secure over http, neither in Ajax requests nor in `fixRequest`. iOS 27 itself sends them to loopback addresses (`localhost`, `127.0.0.1`); before, the bridge's requests to these addresses carried them there too.
+- **[CN]** **行为变化**（iOS）：桥绝不经 http 发送标记为 Secure 的 cookie，Ajax 请求与 `fixRequest` 都一样。iOS 27 系统自身会把它们发给回环地址（`localhost`、`127.0.0.1`）；此前桥发往这些地址的请求在 iOS 27 上也会带上。
+- **[EN]** **Behaviour change**, iOS: through the bridge a page sets cookies only for its own host or a parent domain of it, and an Ajax answer only for the host that answered or a parent domain of it.
+- **[CN]** **行为变化**（iOS）：页面经桥只能为自己的主机或其父域设置 cookie，Ajax 应答只能为应答的主机或其父域设置。
+- **[EN]** **Behaviour change**, iOS `CYLJSBridgeNetworkEngine`: the bridge follows redirects itself, hop by hop. A POST answered 307 or 308 keeps its method and body (the 307 gap noted below is closed), and `Authorization` is dropped on a redirect to another origin.
+- **[CN]** **行为变化**（iOS `CYLJSBridgeNetworkEngine`）：重定向由桥自己逐跳跟随。应答为 307 或 308 的 POST 保留方法与请求体（下文记录的 307 缺口已补上），重定向到其他源时去掉 `Authorization`。
+- **[EN]** **Behaviour change**, iOS: while `CYLJSBridgeNetworkEngine` is installed, the engine's own cookie storage is off for the whole process (the app's other libcurl traffic too); `uninstall` puts the old value back.
+- **[CN]** **行为变化**（iOS）：`CYLJSBridgeNetworkEngine` 安装期间，引擎自带的 cookie 存储在整个进程内关闭（应用的其他 libcurl 流量也一样）；`uninstall` 恢复原值。
+- **[EN]** **Behaviour change**, iOS: a `file:` page stays same-origin with every address, as before, but sets no cookie through the bridge. Another frame without a host (`data:`, sandboxed, HTML loaded without a base address) now needs CORS for an Ajax request; before, it counted as same-origin with everything. An `about:blank` or `srcdoc` frame of a web page now counts as that page's origin.
+- **[CN]** **行为变化**（iOS）：`file:` 页面与之前一样和所有地址同源，但经桥不设置任何 cookie。其他没有主机的 frame（`data:`、沙箱、不带基准地址加载的 HTML）的 Ajax 请求现在需要 CORS；此前与任何地址都算同源。网页中的 `about:blank` 或 `srcdoc` frame 现在按该页面的源计算。
 - **[EN]** Ajax hook: a relative address in a `srcdoc` iframe is resolved against the parent page.
 - **[CN]** Ajax hook：`srcdoc` iframe 中的相对地址按父页面解析。
 - **[EN]** **Behaviour change**, iOS: a page of a custom scheme without a host (`myapp:///...`) now needs CORS for a request to another origin, like a page with a host. Before, it counted as same-origin with every target.
