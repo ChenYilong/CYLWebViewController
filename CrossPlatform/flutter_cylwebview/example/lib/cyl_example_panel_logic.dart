@@ -119,8 +119,8 @@ class CYLScenarioInfo {
   /// [EN] The page must NOT load for the scenario to pass. [CN] 页面“没有加载”才算通过。
   final bool expectLoadFail;
 
-  /// [EN] `fallbackToSystemDns` of a DNS case: set before the run, the default (true) put back after it; null leaves the default.
-  /// [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置，运行后恢复默认值（true）；null 表示保持默认。
+  /// [EN] `fallbackToSystemDns` of a DNS case: set before the run (true when null), the app's previous value put back after it.
+  /// [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置（null 时为 true），运行后恢复 App 之前的值。
   final bool? fallbackToSystemDns;
 
   /// [EN] The test that covers a case that cannot show itself on a page (`automated` of the file). [CN] 覆盖该用例的测试（文件的 `automated`）。
