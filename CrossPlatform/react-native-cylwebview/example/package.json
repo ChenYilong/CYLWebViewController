@@ -37,6 +37,6 @@
     "CYLTabBarController": "5d431d8dc9181c68b23b69eb7f0fe15cac3f6d72"
   },
   "engines": {
-    "node": ">= 22.11.0"
+    "node": ">= 22.15.0"
   }
 }

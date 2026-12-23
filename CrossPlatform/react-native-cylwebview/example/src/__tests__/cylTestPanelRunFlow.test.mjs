@@ -44,13 +44,16 @@ globalThis.cylStubs = {
   './CYLExampleShared': { cylExampleTestData: catalog, cylExampleTagList: (sections) => ({ sections }) },
 };
 
+// [EN] Resolved before the hooks: `require.resolve` inside `resolve` calls the hook again (stack overflow on Node 24.22 and 26). [CN] 在注册钩子前解析：在 `resolve` 内调用 `require.resolve` 会再次进入钩子（Node 24.22 与 26 上栈溢出）。
+const reactUrls = Object.fromEntries(['react', 'react/jsx-runtime'].map((name) => [name, pathToFileURL(require.resolve(name)).href]));
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier in globalThis.cylStubs) {
       return { url: 'cyl-stub:' + specifier, shortCircuit: true };
     }
-    if (specifier === 'react' || specifier === 'react/jsx-runtime') {
-      return { url: pathToFileURL(require.resolve(specifier)).href, shortCircuit: true };
+    if (specifier in reactUrls) {
+      return { url: reactUrls[specifier], shortCircuit: true };
     }
     if (specifier.startsWith('./cyl') && !/\.tsx?$/.test(specifier) && context.parentURL?.endsWith('.tsx')) {
       return nextResolve(specifier + '.ts', context);
