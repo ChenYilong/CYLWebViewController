@@ -17,13 +17,13 @@ import java.util.concurrent.TimeUnit
  * [EN] Opens the `HttpURLConnection` of a request the native `ajax` module sends. The place for an app's own name
  *      lookup (HTTPDNS): open the connection to the address the app resolved and set the `Host` header, or open it
  *      through a proxy or the app's own HTTP stack. The module still sets the method, the headers, the cookies and the
- *      body, follows redirects itself (so [open] is called once per hop, with the URL of that hop) and saves cookies
+ *      body, follows redirects itself (so [open] is called once per hop, with the URL of that hop, and once more for each OPTIONS preflight of a non-simple cross-origin request) and saves cookies
  *      under the URL the page asked for, not under the one the factory connected to. Called on a worker thread.
  *      Null means "not an HTTP URL": the request ends with an error. For `https` to an IP address the app also has to
  *      give the connection a host name verifier and an SNI socket factory for the real host; the module does not.
  * [CN] 为原生 `ajax` 模块发送的请求打开 `HttpURLConnection`。这是接入 App 自有域名解析（HTTPDNS）的位置：连接到 App 解析出的地址并设置
  *      `Host` 请求头，或经由代理 / App 自己的 HTTP 栈打开。方法、请求头、Cookie 与 body 仍由模块设置；重定向由模块自己跟随
- *      （因此每一跳调用一次 [open]，参数为该跳的 URL）；Cookie 按页面请求的 URL 保存，而不是按工厂实际连接的地址。在工作线程调用。
+ *      （因此每一跳调用一次 [open]，参数为该跳的 URL；非简单跨源请求的每次 OPTIONS 预检还会再调用一次）；Cookie 按页面请求的 URL 保存，而不是按工厂实际连接的地址。在工作线程调用。
  *      返回 null 表示“不是 HTTP URL”：请求以错误结束。对 IP 地址发起 `https` 时，App 还需为连接设置针对真实主机的主机名校验与 SNI
  *      socket 工厂；模块不做这一步。
  */
@@ -61,8 +61,8 @@ class CYLJSBridgeXMLHttpRequest(
         val base64Decoder: CYLJSBridgeBase64Decoder
 
         /**
-         * [EN] Opens the connection of every hop (the first URL and each redirect). The default is `URL.openConnection`.
-         * [CN] 为每一跳（首个 URL 与每次重定向）打开连接。默认即 `URL.openConnection`。
+         * [EN] Opens the connection of every hop (the first URL and each redirect) and of each OPTIONS preflight. The default is `URL.openConnection`.
+         * [CN] 为每一跳（首个 URL 与每次重定向）及每次 OPTIONS 预检打开连接。默认即 `URL.openConnection`。
          */
         val connectionFactory: CYLJSBridgeAjaxConnectionFactory get() = CYLJSBridgeAjaxConnectionFactory.Default
 
@@ -112,9 +112,12 @@ class CYLJSBridgeXMLHttpRequest(
         val upper = method?.uppercase(Locale.ROOT)
         this.async = async
         // [EN] A web page whose address cannot be parsed has an opaque origin ("null", same as nothing), not no origin. [CN] 地址无法解析的网页拥有不透明源（"null"，与任何源都不同），而不是“没有源”。
-        val opaque = if (pageUrl != null && WEB_PAGE.containsMatchIn(pageUrl) && originOf(pageUrl) == null) "null" else null
-        this.pageOrigin = originOf(pageUrl) ?: opaque
-        this.originHeader = originHeaderOf(pageUrl) ?: opaque
+        // [EN] A `blob:` address has the origin of the address inside it; `blob:null/...` is opaque. [CN] `blob:` 地址的源是其内部地址的源；`blob:null/...` 为不透明源。
+        val blob = pageUrl != null && pageUrl.startsWith("blob:", ignoreCase = true)
+        val page = if (blob) pageUrl?.substring("blob:".length) else pageUrl
+        val opaque = if (page != null && originOf(page) == null && (WEB_PAGE.containsMatchIn(page) || (blob && page.startsWith("null")))) "null" else null
+        this.pageOrigin = originOf(page) ?: opaque
+        this.originHeader = originHeaderOf(page) ?: opaque
         this.withCredentials = withCredentials
         if (upper == null || upper !in METHODS || url == null) {
             finish(errorProperties(405, "Method Not Allowed", "error"), null)
@@ -240,16 +243,17 @@ class CYLJSBridgeXMLHttpRequest(
         try {
             // [EN] As a browser: a request to another origin that is not "simple" is first allowed by an OPTIONS preflight.
             // [CN] 与浏览器一致：发往其他源的非"简单"请求，先由 OPTIONS 预检允许。
-            if (!isSameOrigin(url, origin)) {
-                val bodyType = currentBody?.contentType?.takeIf { method != "GET" && method != "HEAD" }
+            // [EN] Also run for a redirect target on another origin. [CN] 重定向到其他源时同样执行。
+            fun preflightIfNeeded(target: String): JSONObject? {
+                if (isSameOrigin(target, origin)) return null
+                val bodyType = currentBody?.contentType?.takeIf { currentMethod != "GET" && currentMethod != "HEAD" }
                 val contentType = if (currentBody?.overridesContentType == true) bodyType
                     else requestHeaders.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value ?: bodyType
                 val unsafe = unsafeHeaderNames(requestHeaders, contentType)
-                if (method !in SIMPLE_METHODS || unsafe.isNotEmpty()) {
-                    val refusal = preflight(url, method, unsafe, originHeader, origin, credentials, timeout)
-                    if (refusal != null) return refusal
-                }
+                if (currentMethod in SIMPLE_METHODS && unsafe.isEmpty()) return null
+                return preflight(target, currentMethod, unsafe, originHeader, origin, credentials, timeout)
             }
+            preflightIfNeeded(url)?.let { return it }
             for (hop in 0..MAX_REDIRECTS) {
                 if (aborted) return errorProperties(0, "aborted", "abort")
                 val connection = environment.connectionFactory.open(currentUrl)
@@ -298,8 +302,13 @@ class CYLJSBridgeXMLHttpRequest(
                 }
 
                 val location = connection.getHeaderField("Location")
-                if (statusCode in REDIRECTS && location != null && hop < MAX_REDIRECTS) {
+                if (statusCode in REDIRECTS && location != null) {
                     drain(connection)
+                    if (hop == MAX_REDIRECTS) return errorProperties(0, "too many redirects", "error")
+                    // [EN] As a browser: a redirect answer of another origin needs CORS too. [CN] 与浏览器一致：其他源的重定向应答同样需要 CORS。
+                    if (!isSameOrigin(currentUrl, origin) && !corsAllows(responseHeaders, origin, credentials)) {
+                        return errorProperties(0, "blocked by CORS: $currentUrl", "error")
+                    }
                     val previousUrl = currentUrl
                     currentUrl = CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl(location, currentUrl) ?: currentUrl
                     // [EN] As a browser: `Authorization` is not sent on to another origin.
@@ -313,7 +322,9 @@ class CYLJSBridgeXMLHttpRequest(
                     if ((statusCode == 303 && currentMethod != "HEAD") || ((statusCode == 301 || statusCode == 302) && currentMethod == "POST")) {
                         currentMethod = "GET"
                         currentBody = null
+                        requestHeaders.keys.filter { it.equals("Content-Type", ignoreCase = true) }.forEach { requestHeaders.remove(it) }
                     }
+                    if (originOf(previousUrl) != originOf(currentUrl)) preflightIfNeeded(currentUrl)?.let { return it }
                     continue
                 }
 

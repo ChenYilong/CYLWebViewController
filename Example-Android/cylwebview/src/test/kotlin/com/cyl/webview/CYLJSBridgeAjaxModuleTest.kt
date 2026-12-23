@@ -96,6 +96,9 @@ class CYLJSBridgeAjaxModuleTest {
                 "/gbk" -> { contentType = "text/html"; response = "中文".toByteArray(charset("GBK")) }
                 "/cors" -> { extra = "Access-Control-Allow-Origin: *\r\n"; response = "cors:$described".toByteArray() }
                 "/auth" -> { extra = "Access-Control-Allow-Origin: *\r\n"; response = "auth=${headers["authorization"] ?: ""}".toByteArray() }
+                "/loop" -> { status = "302 Found"; extra = "Location: /loop\r\n" }
+                "/to-other" -> { status = "307 Temporary Redirect"; extra = "Location: http://localhost:$port/pfno\r\n" }
+                "/back" -> { status = "302 Found"; extra = "Location: http://127.0.0.1:$port/cors\r\n" }
                 "/rauth" -> { status = "302 Found"; extra = "Location: http://localhost:$port/auth\r\n" }
                 "/pf" -> {
                     extra = if (method == "OPTIONS") "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: PUT, DELETE\r\nAccess-Control-Allow-Headers: X-Test, Content-Type\r\n"
@@ -578,6 +581,52 @@ class CYLJSBridgeAjaxModuleTest {
             assertEquals(target, 200, result.getInt("status"))
             assertTrue(result.getString("responseText"), result.getString("responseText").contains("cookie=s=1"))
         }
+    }
+
+    // [EN] Review of PR 73 round 2: a `blob:` page has the origin of the address inside it. [CN] PR 73 第二轮评审：`blob:` 页面的源是其内部地址的源。
+    @Test
+    fun aBlobPageKeepsTheCrossOriginRules() {
+        cookies.setCookie("http://localhost/x", "secret=1")
+        for (page in listOf("blob:http://127.0.0.1:${server.port}/u-u", "BLOB:null/u-u")) {
+            val id = nextId++
+            call("open", JSONObject().put("id", id).put("method", "GET").put("url", "http://localhost:${server.port}/echo").put("href", page))
+            send(id)
+            val result = done(id)
+            assertEquals(page, 0, result.getInt("status"))
+            assertTrue(result.getString("statusText"), result.getString("statusText").startsWith("blocked by CORS"))
+        }
+        assertFalse(server.requests.any { it.contains("secret") })
+    }
+
+    // [EN] A redirect to another origin is preflighted again. [CN] 重定向到其他源时重新预检。
+    @Test
+    fun aRedirectToAnotherOriginIsPreflighted() {
+        val id = open("POST", "/to-other")
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "X-Test").put("headerValue", "1"))
+        send(id, value = "a")
+        val result = done(id)
+        assertEquals(0, result.getInt("status"))
+        assertTrue(result.getString("statusText"), result.getString("statusText").startsWith("blocked by CORS preflight"))
+        assertEquals(listOf("POST /to-other|a", "OPTIONS /pfno|"), server.requests.toList())
+    }
+
+    // [EN] A cross-origin redirect answer needs CORS too. [CN] 跨源的重定向应答同样需要 CORS。
+    @Test
+    fun aCrossOriginRedirectWithoutCorsIsRefused() {
+        val id = open("GET", "http://localhost:${server.port}/back")
+        send(id)
+        val result = done(id)
+        assertEquals(0, result.getInt("status"))
+        assertEquals(listOf("GET /back|"), server.requests.toList())
+    }
+
+    @Test
+    fun tooManyRedirectsIsAnError() {
+        val id = open("GET", "/loop")
+        send(id)
+        val result = done(id)
+        assertEquals(0, result.getInt("status"))
+        assertEquals("too many redirects", result.getString("statusText"))
     }
 
     @Test
