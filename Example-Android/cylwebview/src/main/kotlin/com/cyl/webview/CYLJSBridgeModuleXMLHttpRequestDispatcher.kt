@@ -150,7 +150,7 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
             if (href == null) return url
             // [EN] `java.net.URL` rather than `URI`: it takes `|`, braces and a lone `%`, which browsers accept. A query or fragment alone keeps the file
             //      name of the page. [CN] 用 `java.net.URL` 而非 `URI`：它接受浏览器允许的 `|`、花括号与单独的 `%`。只有查询或片段时保留页面的文件名。
-            val spec = url.trim()
+            val spec = CYLJSBridgeXMLHttpRequest.cleanUrl(url)
             return try {
                 when {
                     spec.isEmpty() -> href.substringBefore('#')

@@ -106,8 +106,15 @@ const FORBIDDEN_HEADERS: Array<string> = ['accept-charset', 'accept-encoding', '
   'access-control-request-method', 'connection', 'content-length', 'cookie', 'cookie2', 'date', 'dnt', 'expect', 'host',
   'keep-alive', 'origin', 'referer', 'set-cookie', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'via'];
 
+// [EN] A header name is an HTTP token. [CN] 请求头名称必须是 HTTP token。
+const HEADER_NAME: RegExp = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
 export function cylAjaxIsForbiddenHeader(name: string, value: string): boolean {
-  const lower = name.trim().toLowerCase();
+  // [EN] A name with `:` or a line break would write another header. [CN] 含 `:` 或换行的名称会写出另一个请求头。
+  if (!HEADER_NAME.test(name) || /[\r\n\u0000]/.test(value)) {
+    return true;
+  }
+  const lower = name.toLowerCase();
   if (FORBIDDEN_HEADERS.includes(lower) || lower.startsWith('proxy-') || lower.startsWith('sec-')) {
     return true;
   }
@@ -127,7 +134,7 @@ export function cylAjaxIsSameOrigin(url: string, pageOrigin: string | null): boo
  *      "Cannot find name 'URL'"），且本文件不导入任何 ArkUI API。
  */
 export function cylAjaxResolve(url: string, base: string | null): string {
-  const target = url.trim();
+  const target = cylAjaxCleanUrl(url);
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)) {
     return cylAjaxNormalizePath(target);
   }
@@ -156,6 +163,40 @@ export function cylAjaxResolve(url: string, base: string | null): string {
   }
   const directory = basePath.substring(0, basePath.lastIndexOf('/') + 1);
   return cylAjaxNormalizePath(scheme + authority + (authority !== '' && directory === '' ? '/' : directory) + target);
+}
+
+/** [EN] As a browser: no surrounding spaces, no tab or newline, and `\` counts as `/` before the query. [CN] 与浏览器一致。 */
+export function cylAjaxCleanUrl(url: string): string {
+  const text = url.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+  const found = text.search(/[?#]/);
+  const end = found < 0 ? text.length : found;
+  return text.substring(0, end).replace(/\\/g, '/') + text.substring(end);
+}
+
+/**
+ * [EN] `url` rebuilt as `scheme://host[:port]/…` without user info; null when it is not http or https, or its host has
+ *      anything but ASCII letters, digits, `.`, `-`, `_` (or is not an IPv6 literal). There is no IDN function here, so a
+ *      host that is not ASCII is refused.
+ * [CN] 把 `url` 重建为不含用户信息的 `scheme://host[:port]/…`；非 http / https，或主机含 ASCII 字母、数字、`.`、`-`、`_`
+ *      之外的字符（且不是 IPv6 字面量）时返回 null。此处没有 IDN 函数，非 ASCII 主机被拒绝。
+ */
+export function cylAjaxCanonicalUrl(url: string): string | null {
+  const parts = /^(https?):\/\/([^\/?#]*)([\s\S]*)$/i.exec(cylAjaxCleanUrl(url));
+  if (parts === null) {
+    return null;
+  }
+  const hostPort = /^(\[[0-9A-Fa-f:.]+\]|[^\[\]:]*)(?::([0-9]*))?$/.exec(parts[2].substring(parts[2].lastIndexOf('@') + 1));
+  if (hostPort === null) {
+    return null;
+  }
+  const host = hostPort[1];
+  const port = hostPort[2] ?? '';
+  const valid = host.startsWith('[') ? host.includes(':') : /^[A-Za-z0-9._-]+$/.test(host);
+  if (!valid || (port !== '' && Number(port) > 65535)) {
+    return null;
+  }
+  const rest = parts[3].startsWith('/') ? parts[3] : '/' + parts[3];
+  return parts[1].toLowerCase() + '://' + host.toLowerCase() + (port === '' ? '' : ':' + port) + rest;
 }
 
 /** [EN] Removes `.` and `..` segments of the path and gives an empty path of a host URL the path `/`. [CN] 去掉路径中的 `.` 与 `..`；有主机而路径为空时补 `/`。 */
@@ -703,7 +744,13 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   //      change as in a browser (301 / 302 POST and 303 become GET). [CN] 与 Android 相同，重定向在此处理：每一跳读取并保存 Cookie。
   private async perform(request: CYLAjaxRequestState, params: CYLJSBridgeData, timeout: number, responseType: string): Promise<Record<string, Object>> {
     let method = request.method as string;
-    let url = request.url as string;
+    // [EN] Parsed once: only the rebuilt address goes to the origin check, the cookie store, the preflight and the transport.
+    // [CN] 只解析一次：来源判断、Cookie 存储、预检与传输层都只使用重建后的地址。
+    const address = cylAjaxCanonicalUrl(request.url as string);
+    if (address === null) {
+      return this.errorProperties(request, 0, 'blocked: not a usable http or https address', 'error');
+    }
+    let url: string = address;
     const headers = new Map<string, string>(request.headers);
     const origin = request.pageOrigin;
     let body: CYLAjaxBody | null;
@@ -766,7 +813,11 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           return this.errorProperties(request, 0, 'blocked by CORS: the transport cannot tell which URL answered ' + url, 'error');
         }
         // [EN] A transport may have followed redirects itself: from here on the URL is the one that answered. [CN] 传输层可能自行跟随了重定向：此后 URL 以实际应答者为准。
-        url = answered;
+        const reached = cylAjaxCanonicalUrl(answered);
+        if (reached === null) {
+          return this.errorProperties(request, 0, 'blocked: answered by an unusable address', 'error');
+        }
+        url = reached;
         status = answer.status;
         if (sendsCookies && (request.withCredentials || cylAjaxIsSameOrigin(url, origin))) {
           for (const value of answer.headers.get('set-cookie') ?? []) {
@@ -783,10 +834,11 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             return this.errorProperties(request, 0, 'blocked by CORS: ' + url, 'error');
           }
           const previous = url;
-          url = cylAjaxResolve(location, url);
-          if (!/^https?:/i.test(url)) {
-            return this.errorProperties(request, 0, 'blocked: redirect to a URL that is not http or https', 'error');
+          const next = cylAjaxCanonicalUrl(cylAjaxResolve(location, url));
+          if (next === null) {
+            return this.errorProperties(request, 0, 'blocked: redirect to an unusable address', 'error');
           }
+          url = next;
           if (cylAjaxOriginOf(previous) !== cylAjaxOriginOf(url)) {
             for (const name of Array.from(headers.keys())) {
               if (name.toLowerCase() === 'authorization') {

@@ -98,6 +98,7 @@ class CYLJSBridgeAjaxModuleTest {
                 "/gbk" -> { contentType = "text/html"; response = "中文".toByteArray(charset("GBK")) }
                 "/cors" -> { extra = "Access-Control-Allow-Origin: *\r\n"; response = "cors:$described".toByteArray() }
                 "/auth" -> { extra = "Access-Control-Allow-Origin: *\r\n"; response = "auth=${headers["authorization"] ?: ""}".toByteArray() }
+                "/crafted" -> { status = "302 Found"; extra = "Location: http://bank.test~.evil.test/x\r\n" }
                 "/loop" -> { status = "302 Found"; extra = "Location: /loop\r\n" }
                 "/to-other" -> { status = "307 Temporary Redirect"; extra = "Location: http://localhost:$port/pfno\r\n" }
                 "/back" -> { status = "302 Found"; extra = "Location: http://127.0.0.1:$port/cors\r\n" }
@@ -885,6 +886,69 @@ class CYLJSBridgeAjaxModuleTest {
         assertTrue(first.toString(), first.any { it.contains("cors:GET") })
         assertEquals(second.toString(), 1, second.size)
         assertEquals(listOf("GET /cors|"), server.requests.toList())
+    }
+
+    // [EN] Records what the connection and the cookie store are given; every host is served by the local server.
+    // [CN] 记录连接与 Cookie 存储收到的地址；所有主机都由本地服务应答。
+    private fun visit(target: String): Pair<JSONObject, List<String>> {
+        val seen = Collections.synchronizedList(ArrayList<String>())
+        val store = object : CYLJSBridgeAjaxCookieStore {
+            override fun cookieHeader(url: String): String? { seen.add("cookie $url"); return null }
+            override fun setCookie(url: String, setCookieHeader: String) {}
+        }
+        val local = CYLJSBridgeAjaxConnectionFactory { url ->
+            seen.add("open $url")
+            java.net.URL("http", "127.0.0.1", server.port, "/echo").openConnection() as java.net.HttpURLConnection
+        }
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, store, { Base64.getDecoder().decode(it) }, connectionFactory = local)
+        val id = nextId++
+        own.from(viewOrigin, "open", JSONObject().put("id", id).put("method", "GET").put("url", target).put("href", href).put("withCredentials", true))
+        own.from(viewOrigin, "send", JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL))
+        return done(id) to seen.toList()
+    }
+
+    private fun assertOnlyHost(target: String, address: String) =
+        assertEquals(target, listOf("open $address", "cookie $address"), visit(target).second.let { s -> listOf(s.first { it.startsWith("open") }, s.first { it.startsWith("cookie") }) })
+
+    @Test
+    fun theConnectionAndTheCookieStoreGetOneParsedAddress() {
+        assertOnlyHost("http://bank.test\uD835\uDC1A.evil.test/steal", "http://bank.testa.evil.test/steal")
+        assertOnlyHost("http://x@evil.test:443@bank.test/transfer", "http://bank.test/transfer")
+        assertOnlyHost("http://bank.test\\@evil.test/x", "http://bank.test/@evil.test/x")
+        assertOnlyHost("HTTP://Ba\tnk.Test?q=\\", "http://bank.test/?q=\\")
+    }
+
+    @Test
+    fun anAddressWithAnUnusualHostIsRefusedBeforeAnyConnection() {
+        for (target in listOf("http://bank.test~.evil.test/", "http://bank.test!.evil.test/", "http://bank.test$.evil.test/", "http://bank.test,.evil.test/",
+            "http://bank.test'.evil.test/", "http://bank%2etest/", "http://bank.test:80x/", "http://fa\u00DF.de/", "ftp://bank.test/", "http:///x")) {
+            val (result, seen) = visit(target)
+            assertEquals(target, 0, result.getInt("status"))
+            assertEquals(target, emptyList<String>(), seen)
+        }
+    }
+
+    @Test
+    fun aRedirectToAnUnusualHostIsNotFollowed() {
+        val opened = Collections.synchronizedList(ArrayList<String>())
+        val local = CYLJSBridgeAjaxConnectionFactory { url ->
+            opened.add(url)
+            java.net.URL("http", "127.0.0.1", server.port, java.net.URL(url).file).openConnection() as java.net.HttpURLConnection
+        }
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) }, connectionFactory = local)
+        own.from(viewOrigin, "open", JSONObject().put("id", 960).put("method", "GET").put("url", "/crafted").put("href", href))
+        own.from(viewOrigin, "send", JSONObject().put("id", 960).put("bodyType", "String").put("value", JSONObject.NULL))
+        val result = done(960)
+        assertEquals(result.toString(), 0, result.getInt("status"))
+        assertEquals(listOf("$viewOrigin/crafted"), opened.toList())
+    }
+
+    @Test
+    fun aHeaderNameMustBeATokenAndItsValueOneLine() {
+        for ((name, value) in listOf("Cookie: sid=forged; x" to "1", "X-A\r\nHost" to "1", "X A" to "1", "" to "1", "X-A" to "a\r\nHost: b", "X-A" to "a\n", "X-A" to "a\u0000")) {
+            assertTrue("$name=$value", CYLJSBridgeXMLHttpRequest.isForbiddenHeader(name, value))
+        }
+        for (name in listOf("X-Test", "x!#\$%&'*+-.^_`|~9")) assertFalse(name, CYLJSBridgeXMLHttpRequest.isForbiddenHeader(name, "a b; c"))
     }
 
     @Test

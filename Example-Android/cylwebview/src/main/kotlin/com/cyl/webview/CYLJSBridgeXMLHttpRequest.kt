@@ -3,6 +3,7 @@ package com.cyl.webview
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.net.IDN
 import java.net.HttpURLConnection
 import java.net.ProtocolException
 import java.net.SocketTimeoutException
@@ -268,7 +269,9 @@ class CYLJSBridgeXMLHttpRequest(
     //      且每一跳都要读取并保存 Cookie。
     private fun perform(method: String, url: String, headers: Map<String, String>, body: JSONObject?, timeout: Long, reportsProgress: Boolean, responseType: String): JSONObject {
         var currentMethod = method
-        var currentUrl = url
+        // [EN] Parsed once: only this rebuilt address goes to the origin check, the cookie store, the preflight and the connection.
+        // [CN] 只解析一次：来源判断、Cookie 存储、预检与连接都只使用重建后的地址。
+        var currentUrl = canonicalUrl(url) ?: return errorProperties(0, "blocked: not a usable http or https address", "error")
         val requestHeaders = LinkedHashMap(headers)
         val origin = synchronized(this) { pageOrigin }
         val credentials = synchronized(this) { withCredentials }
@@ -292,7 +295,7 @@ class CYLJSBridgeXMLHttpRequest(
                 if (currentMethod in SIMPLE_METHODS && unsafe.isEmpty()) return null
                 return preflight(target, currentMethod, unsafe, originHeader, origin, credentials, timeout)
             }
-            preflightIfNeeded(url)?.let { return it }
+            preflightIfNeeded(currentUrl)?.let { return it }
             for (hop in 0..MAX_REDIRECTS) {
                 if (aborted) return errorProperties(0, "aborted", "abort")
                 val connection = environment.connectionFactory.open(currentUrl)
@@ -353,7 +356,8 @@ class CYLJSBridgeXMLHttpRequest(
                         return errorProperties(0, "blocked by CORS: $currentUrl", "error")
                     }
                     val previousUrl = currentUrl
-                    currentUrl = CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl(location, currentUrl) ?: currentUrl
+                    currentUrl = CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl(location, currentUrl)?.let { canonicalUrl(it) }
+                        ?: return errorProperties(0, "blocked: redirect to an unusable address", "error")
                     // [EN] As a browser: `Authorization` is not sent on to another origin.
                     // [CN] 与浏览器一致：`Authorization` 不会被带到其他源。
                     if (originOf(previousUrl) != originOf(currentUrl)) {
@@ -537,8 +541,13 @@ class CYLJSBridgeXMLHttpRequest(
             "access-control-request-method", "connection", "content-length", "cookie", "cookie2", "date", "dnt", "expect", "host",
             "keep-alive", "origin", "referer", "set-cookie", "te", "trailer", "transfer-encoding", "upgrade", "via")
 
+        // [EN] A header name is an HTTP token. [CN] 请求头名称必须是 HTTP token。
+        private val HEADER_NAME = Regex("[!#$%&'*+\\-.^_`|~0-9A-Za-z]+")
+
         internal fun isForbiddenHeader(name: String, value: String): Boolean {
-            val lower = name.trim().lowercase(Locale.ROOT)
+            // [EN] A name with `:` or a line break would write another header. [CN] 含 `:` 或换行的名称会写出另一个请求头。
+            if (!HEADER_NAME.matches(name) || value.any { it == '\r' || it == '\n' || it == '\u0000' }) return true
+            val lower = name.lowercase(Locale.ROOT)
             if (lower in FORBIDDEN || lower.startsWith("proxy-") || lower.startsWith("sec-")) return true
             return lower in setOf("x-http-method", "x-http-method-override", "x-method-override") &&
                 value.split(",").any { it.trim().uppercase(Locale.ROOT) in setOf("CONNECT", "TRACE", "TRACK") }
@@ -546,6 +555,40 @@ class CYLJSBridgeXMLHttpRequest(
 
         // [EN] What tells the calling origins apart. [CN] 用于区分调用源。
         internal fun callerKey(address: String?): String = pageOf(address).let { if (isFile(it)) "file" else originOf(it) ?: "null" }
+
+        // [EN] As a browser: surrounding spaces and every tab and newline are dropped, and `\` counts as `/` before the query.
+        // [CN] 与浏览器一致：去掉首尾空白与所有制表符、换行符；查询串之前的 `\` 视为 `/`。
+        internal fun cleanUrl(url: String): String {
+            val text = url.filter { it != '\t' && it != '\n' && it != '\r' }.trim { it <= ' ' }
+            val end = text.indexOfAny(charArrayOf('?', '#')).let { if (it < 0) text.length else it }
+            return text.substring(0, end).replace('\\', '/') + text.substring(end)
+        }
+
+        private val HTTP_ADDRESS = Regex("(https?)://([^/?#]*)(.*)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        private val HOST_AND_PORT = Regex("(\\[[0-9A-Fa-f:.]+]|[^\\[\\]:]*)(?::([0-9]*))?")
+        private val HOST_NAME = Regex("[a-z0-9._-]+")
+
+        // [EN] Letters `java.net.IDN` (IDNA2003) maps to another host than a browser does. [CN] `java.net.IDN`（IDNA2003）与浏览器映射结果不同的字符。
+        private const val DEVIATIONS = "\u00DF\u1E9E\u03C2\u200C\u200D"
+
+        /**
+         * [EN] [url] rebuilt as `scheme://host[:port]/…` without user info and with an ASCII host; null when it is not http or
+         *      https, or its host has anything but letters, digits, `.`, `-`, `_` (or is not an IPv6 literal).
+         * [CN] 把 [url] 重建为不含用户信息、主机为 ASCII 的 `scheme://host[:port]/…`；非 http / https，或主机含字母、数字、
+         *      `.`、`-`、`_` 之外的字符（且不是 IPv6 字面量）时返回 null。
+         */
+        internal fun canonicalUrl(url: String): String? {
+            val (scheme, authority, rest) = HTTP_ADDRESS.matchEntire(cleanUrl(url))?.destructured ?: return null
+            val (given, port) = HOST_AND_PORT.matchEntire(authority.substringAfterLast('@'))?.destructured ?: return null
+            if (port.isNotEmpty() && (port.toIntOrNull() ?: return null) > 65535) return null
+            val host = when {
+                given.startsWith("[") -> given.takeIf { ':' in it }?.lowercase(Locale.ROOT)
+                given.any { it in DEVIATIONS } -> null
+                else -> runCatching { IDN.toASCII(given).lowercase(Locale.ROOT) }.getOrNull()?.takeIf { HOST_NAME.matches(it) }
+            } ?: return null
+            val suffix = if (rest.startsWith("/")) rest else "/$rest"
+            return scheme.lowercase(Locale.ROOT) + "://" + host + (if (port.isEmpty()) "" else ":$port") + suffix
+        }
 
         private val AUTHORITY = Regex("^\\s*([A-Za-z][A-Za-z0-9+.-]*):[/\\\\]{2}([^/\\\\?#]*)")
         private val HOST_PORT = Regex("(\\[[0-9A-Fa-f:.%]+]|[^\\s<>\"\\[\\]{}|^`:@]+)(?::([0-9]{0,5}))?")

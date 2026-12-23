@@ -426,3 +426,61 @@ test('calls of the app keep same-origin access', async () => {
   assert.equal(t.sent[0].headers.get('Referer'), 'https://app.example/own');
   assert.equal(t.props().at(-1).frameOrigin, undefined);
 });
+
+// [EN] One parsed address: the transport and the cookie store get the rebuilt one, never the text of the page. [CN] 只解析一次：传输层与 Cookie 存储只收到重建后的地址。
+const visit = async (target, handler = () => reply(200, {}, 'x'), withCredentials = true) => {
+  const sent = [], asked = [];
+  const transport = { send: async (r) => { sent.push(r); const a = handler(r, sent.length); return { ...a, url: a.url ?? r.url }; }, abort: () => {} };
+  const scripts = [];
+  const mod = new m.CYLJSBridgeAjaxModule((s) => scripts.push(s), transport, { cookieHeader: (u) => { asked.push(u); return 'sid=1'; }, setCookie: () => {} }, codec);
+  mod.methods.get('open')({ id: 1, method: 'GET', url: target, href: 'https://app.example/page', async: true, withCredentials }, null, 'https://app.example');
+  mod.methods.get('send')({ id: 1 }, null, 'https://app.example');
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  const last = JSON.parse(JSON.parse(scripts.filter((s) => s.includes('setProperties')).at(-1).match(/setProperties\((.*)\)$/)[1]));
+  return { sent: sent.map((r) => r.url), asked, last };
+};
+const crafted = [
+  ['https://x@evil.example:443@bank.example/transfer', 'https://bank.example/transfer'],
+  ['https://bank.example\\@evil.example/x', 'https://bank.example/@evil.example/x'],
+  ['https://bank.example\\api\\transfer\\@evil.example/%2e%2e', 'https://bank.example/api/transfer/@evil.example/%2e%2e'],
+  ['HTTPS://Ba\tnk.Example?q=\\', 'https://bank.example/?q=\\'],
+];
+
+test('crafted addresses reach the transport and the cookie store only rebuilt', async () => {
+  for (const [target, address] of crafted) {
+    const t = await visit(target);
+    assert.deepEqual(t.sent, [address], target);
+    assert.deepEqual(t.asked, [address], target);
+    const quiet = await visit(target, undefined, false);
+    assert.deepEqual(quiet.asked, [], target);
+  }
+});
+
+test('a crafted Location is rebuilt the same way', async () => {
+  for (const [target, address] of crafted.slice(0, 2)) {
+    const t = await visit('https://app.example/go', (r, n) => n === 1 ? reply(307, { Location: target }) : reply(200, {}, 'x'));
+    assert.deepEqual(t.sent, ['https://app.example/go', address], target);
+    assert.deepEqual(t.asked, ['https://app.example/go', address], target);
+  }
+});
+
+test('an unusual host is refused before the transport and the cookie store', async () => {
+  for (const target of ['https://bank.example~.evil.example/', 'https://bank%2eexample/', 'https://bank\u212A.example/', 'https://fa\u00DF.de/',
+    'https://bank.example:80x/', 'https://bank.example:70000/', 'ftp://bank.example/', 'https:///x']) {
+    const t = await visit(target);
+    assert.deepEqual([t.sent, t.asked, t.last.status], [[], [], 0], target);
+  }
+  const t = await visit('https://app.example/go', () => reply(302, { Location: 'https://bank.example~.evil.example/' }));
+  assert.deepEqual(t.sent, ['https://app.example/go']);
+  assert.equal(t.last.status, 0);
+});
+
+test('a header name must be a token and its value one line', () => {
+  for (const [name, value] of [['Cookie: sid=forged; x', '1'], ['X-A\r\nHost', '1'], ['X A', '1'], ['', '1'], ['X-A', 'a\r\nHost: b'],
+    ['X-A', 'a\n'], ['X-A', 'a\u0000']]) {
+    assert.equal(m.cylAjaxIsForbiddenHeader(name, value), true, JSON.stringify([name, value]));
+  }
+  for (const name of ['X-Test', "x!#$%&'*+-.^_`|~9"]) {
+    assert.equal(m.cylAjaxIsForbiddenHeader(name, 'a b; c'), false, name);
+  }
+});
