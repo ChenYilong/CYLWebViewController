@@ -7,6 +7,7 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.WebView
+import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -98,14 +99,23 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
      * [EN] True when the bridge is limited to [CYLJSBridgeConfig.allowedOriginRules] and injected before the page's scripts.
      *      False on a WebView without the two features: then the script is evaluated in [onPageStarted] (main frame only,
      *      possibly after the page's first scripts) and every frame can post messages.
-     *      There is also no origin of the calling frame then: a call of the `ajax` module counts with the address of the top page
-     *      (`WebView.url`, read when the message is handled), for every frame.
+     *      There is also no origin of the calling frame then, so the Ajax hook stays off ([isAjaxHookEnabled] is false) and the
+     *      page uses the WebView's own `XMLHttpRequest` with the browser's rules; only the app's transport is lost.
      * [CN] 为 true 时，桥受来源规则限制，并在页面脚本之前注入。WebView 不支持这两项特性时为 false：脚本在 [onPageStarted] 中执行
-     *      （仅主 frame，可能晚于页面最早的脚本），且所有 frame 都可以发消息。此时也拿不到调用 frame 的源：所有 frame 的 `ajax` 调用都按处理消息时的顶层页面地址（`WebView.url`）计算。
+     *      （仅主 frame，可能晚于页面最早的脚本），且所有 frame 都可以发消息。此时也拿不到调用 frame 的源，因此 Ajax hook 保持关闭（[isAjaxHookEnabled] 为 false），页面使用 WebView 自身的 `XMLHttpRequest`
+     *      与浏览器规则；仅失去 App 的传输层。
      */
     val isOriginScoped: Boolean
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    // [EN] The main frame's address from the last page start; never `WebView.url`, which names a page that is still
+    //      loading. Null: unknown. [CN] 最近一次页面开始时主 frame 的地址；绝不用 `WebView.url`（它指向仍在加载的页面）。null：未知。
+    private var pageAddress: String? = null
+    // [EN] One sender per reply proxy, which androidx keeps for a frame's document. [CN] 每个 reply proxy（androidx 按 frame 文档保持）一个发送器。
+    private val replies = java.util.IdentityHashMap<JavaScriptReplyProxy, (String) -> Unit>()
+
+    private fun replyTo(proxy: JavaScriptReplyProxy): (String) -> Unit =
+        replies.getOrPut(proxy) { { answer -> mainExecutor.execute { proxy.postMessage(answer) } } }
     // [EN] The switch to the main thread of the whole engine: on the main thread the work runs at once (inside the
     //      call, so the order of two calls is kept), on any other thread it is posted to the main looper.
     // [CN] 整个引擎切换到主线程的方式：已在主线程时立即执行（在调用之内完成，两次调用的顺序不变）；在其他线程时投递到主线程 Looper。
@@ -119,7 +129,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         webView.context.assets.open(if (ajaxHook) "cylwebview/CYLJSBridgeAjaxHook.js" else "cylwebview/CYLJSBridge.js")
             .bufferedReader().use { it.readText() }
 
-    private var bridgeScript: String = readScript(config.enableAjaxHook)
+    private var bridgeScript: String = readScript(cylAjaxHookAllowed(config.enableAjaxHook, supportsOriginScoping()))
 
     // [EN] The document-start script that is installed now; removed when the other script takes its place.
     // [CN] 当前安装的文档开始脚本；换成另一份脚本时移除。
@@ -145,19 +155,21 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
      *      可在运行期间于主线程修改。修改自下一个加载的页面（包括刷新）起生效：当前显示的页面保留其加载时的脚本。
      *      关闭时会结束原生正在为该页面发送的请求并移除模块，因此仍带着 hook 脚本显示的页面发出新请求将得不到应答；请刷新页面。
      */
-    var isAjaxHookEnabled: Boolean = config.enableAjaxHook
+    var isAjaxHookEnabled: Boolean = cylAjaxHookAllowed(config.enableAjaxHook, supportsOriginScoping())
         set(value) {
             check(Looper.myLooper() == Looper.getMainLooper()) { "isAjaxHookEnabled is set on the main thread only" }
-            if (field == value) return
-            field = value
+            val on = cylAjaxHookAllowed(value, isOriginScoped)
+            if (value && !on) Log.w(TAG, "the Ajax hook stays off: this WebView does not report the calling frame")
+            if (field == on) return
+            field = on
             ajaxModule?.cancelAll()
-            if (value) {
+            if (on) {
                 ajaxModule = makeAjaxModule().also { moduleRegister.registerModule(it) }
             } else {
                 ajaxModule?.let { moduleRegister.unregisterModule(it.moduleName) }
                 ajaxModule = null
             }
-            bridgeScript = readScript(value)
+            bridgeScript = readScript(on)
             if (isOriginScoped) {
                 bridgeScriptHandler?.remove()
                 bridgeScriptHandler = WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, config.allowedOriginRules)
@@ -165,24 +177,21 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         }
 
     init {
-        if (config.enableAjaxHook) ajaxModule = makeAjaxModule().also { moduleRegister.registerModule(it) }
+        if (isAjaxHookEnabled) ajaxModule = makeAjaxModule().also { moduleRegister.registerModule(it) }
         dispatcher.onFirstMessage = {
             isBridgeReady = true
             bridgeReadyCallback?.invoke(this)
         }
         @SuppressLint("SetJavaScriptEnabled")
         webView.settings.javaScriptEnabled = true
-        isOriginScoped = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+        isOriginScoped = supportsOriginScoping()
         isInstalled = isOriginScoped || !config.requiresOriginScoping
         if (!isInstalled) Log.e(TAG, "the bridge is not installed: this WebView cannot limit it to allowedOriginRules (requiresOriginScoping)")
         if (isOriginScoped) {
             WebViewCompat.addWebMessageListener(webView, NATIVE_OBJECT_NAME, config.allowedOriginRules) { _, message, sourceOrigin, isMainFrame, replyProxy ->
                 message.data?.let {
                     // [EN] The proxy answers the frame that posted, as often as needed. [CN] proxy 应答发消息的 frame，可多次使用。
-                    dispatcher.dispatchMessageFromJS(it, cylCallerAddress(sourceOrigin.toString(), isMainFrame, webView.url)) { answer ->
-                        mainExecutor.execute { replyProxy.postMessage(answer) }
-                    }
+                    dispatcher.dispatchMessageFromJS(it, cylCallerAddress(sourceOrigin.toString(), isMainFrame, pageAddress), replyTo(replyProxy))
                 }
             }
             bridgeScriptHandler = WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, config.allowedOriginRules)
@@ -195,7 +204,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
             webView.addJavascriptInterface(object {
                 @JavascriptInterface
                 fun postMessage(message: String) {
-                    mainHandler.post { dispatcher.dispatchMessageFromJS(message, webView.url ?: "null") }
+                    mainHandler.post { dispatcher.dispatchMessageFromJS(message, pageAddress ?: "null") }
                 }
             }, NATIVE_OBJECT_NAME)
         }
@@ -215,7 +224,18 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
      * [CN] 自定义 `WebViewClient` 时，在 `onPageStarted` 中调用。[CYLWebViewClient] 已调用。之后的第一条消息属于新页面，
      *      因此 [bridgeReadyCallback] 会再次执行。
      */
-    fun onPageStarted() {
+    fun onPageStarted() = onPageStarted(null)
+
+    /**
+     * [EN] As [onPageStarted], with the `url` of `WebViewClient.onPageStarted`: the engine takes it as the main frame's
+     *      address. Without it the address is unknown, so a `file:` page whose origin the WebView does not report counts
+     *      as an opaque origin.
+     * [CN] 同 [onPageStarted]，并传入 `WebViewClient.onPageStarted` 的 `url`：引擎把它作为主 frame 的地址。不传时地址未知，
+     *      WebView 未报告源的 `file:` 页面按不透明源处理。
+     */
+    fun onPageStarted(url: String?) {
+        pageAddress = url
+        replies.clear()
         isBridgeReady = false
         ajaxModule?.cancelAll()
         dispatcher.pageStarted()
@@ -285,6 +305,10 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
 
     companion object {
         private const val NATIVE_OBJECT_NAME = "CYLJSBridgeNative"
+        private fun supportsOriginScoping(): Boolean =
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+
         private const val SYNC_CALL_PROMPT = "CYLJSBridge"
         private const val TAG = "CYLJSBridge"
 

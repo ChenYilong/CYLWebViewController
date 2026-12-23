@@ -700,7 +700,7 @@ class CYLJSBridgeAjaxModuleTest {
     @Test
     fun synchronousCallsUseTheOriginOfTheCallingFrame() {
         cookies.setCookie(href, "secret=1")
-        bridge.handleSyncCall(message("open", openData(821, href, async = false)), "http://localhost:${server.port}")
+        bridge.dispatchMessageFromJS(message("open", openData(821, href, async = false)), "http://localhost:${server.port}")
         val answer = bridge.handleSyncCall(message("send", sendData(821)), "http://localhost:${server.port}")!!
         assertTrue(answer, answer.contains("blocked by CORS"))
         assertFalse(server.requests.any { it.contains("secret") })
@@ -789,7 +789,7 @@ class CYLJSBridgeAjaxModuleTest {
     fun aSynchronousSendFindsTheRequestItsFrameOpened() {
         for ((id, sender) in listOf(941 to "about:srcdoc", 942 to "data:text/html,a", 943 to "about:blank")) {
             val data = openData(id, null, async = false).put("url", "http://127.0.0.1:${server.port}/cors")
-            bridge.handleSyncCall(message("open", data), "https://a.example")
+            bridge.dispatchMessageFromJS(message("open", data), "https://a.example")
             val answer = bridge.handleSyncCall(message("send", sendData(id)), sender)
             assertTrue("$sender $answer", answer != null && answer.contains("cors:GET"))
             assertEquals("https://a.example", JSONObject(answer!!).getString("frameOrigin"))
@@ -817,8 +817,10 @@ class CYLJSBridgeAjaxModuleTest {
         val other = "http://localhost:${server.port}"
         for ((caller, into) in listOf(viewOrigin to top, other to frame)) {
             val data = openData(961, null).put("url", "http://127.0.0.1:${server.port}/cors")
-            bridge.dispatchMessageFromJS(message("open", data), caller) { into.add(JSONObject(it)) }
-            bridge.dispatchMessageFromJS(message("send", sendData(961)), caller) { into.add(JSONObject(it)) }
+            // [EN] One sender per frame document, as the engine keeps it. [CN] 与引擎一样，每个 frame 文档一个发送器。
+            val sender: (String) -> Unit = { into.add(JSONObject(it)) }
+            bridge.dispatchMessageFromJS(message("open", data), caller, sender)
+            bridge.dispatchMessageFromJS(message("send", sendData(961)), caller, sender)
         }
         val end = System.currentTimeMillis() + 8000
         while (listOf(top, frame).any { list -> synchronized(list) { list.none { it.optInt("readyState") == 4 } } } && System.currentTimeMillis() < end) Thread.sleep(10)
@@ -843,5 +845,52 @@ class CYLJSBridgeAjaxModuleTest {
         assertTrue(evaluated.isEmpty())
         assertEquals("a", JSONObject(answers.single()).getString("callbackId"))
         assertFalse(JSONObject(answers.single()).has("frameOrigin"))
+    }
+
+    private fun syncData(id: Int, query: String) = openData(id, null, async = false).put("url", "http://127.0.0.1:${server.port}/cors?n=$query")
+
+    // [EN] The prompt only sends: what the page sends was opened by a message. [CN] prompt 只用于发送：发送的请求由消息打开。
+    @Test
+    fun thePromptOnlySends() {
+        assertNull(bridge.handleSyncCall(message("open", syncData(971, "a")), viewOrigin))
+        assertNull(bridge.handleSyncCall(message("send", sendData(971)), viewOrigin))
+        assertTrue(server.requests.isEmpty())
+    }
+
+    @Test
+    fun aSynchronousSendTakesTheNewestRequestOnce() {
+        bridge.dispatchMessageFromJS(message("open", syncData(972, "old")), "http://a.example")
+        bridge.dispatchMessageFromJS(message("open", syncData(972, "new")), "http://b.example")
+        bridge.handleSyncCall(message("send", sendData(972)), "https://c.example")
+        assertEquals(listOf("GET /cors|"), server.requests.toList())
+        assertEquals("http://b.example/", server.headersSeen.single()["referer"])
+        bridge.handleSyncCall(message("send", sendData(972)), "https://c.example")
+        assertEquals("http://a.example/", server.headersSeen.last()["referer"])
+        assertNull(bridge.handleSyncCall(message("send", sendData(972)), "https://c.example"))
+    }
+
+    // [EN] Two frames without an origin and with the same id stay apart by the object that answers them.
+    // [CN] 两个没有源且 id 相同的 frame 按各自的应答对象区分。
+    @Test
+    fun framesAreToldApartByTheObjectThatAnswersThem() {
+        val first = Collections.synchronizedList(ArrayList<String>())
+        val second = Collections.synchronizedList(ArrayList<String>())
+        val a: (String) -> Unit = { first.add(it) }
+        val b: (String) -> Unit = { second.add(it) }
+        bridge.dispatchMessageFromJS(message("open", openData(973, null).put("url", "http://127.0.0.1:${server.port}/cors")), "null", a)
+        bridge.dispatchMessageFromJS(message("open", openData(973, null).put("url", "http://127.0.0.1:${server.port}/missing")), "null", b)
+        bridge.dispatchMessageFromJS(message("send", sendData(973)), "null", a)
+        val end = System.currentTimeMillis() + 8000
+        while (synchronized(first) { first.none { it.contains("\"readyState\":4") } } && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertTrue(first.toString(), first.any { it.contains("cors:GET") })
+        assertEquals(second.toString(), 1, second.size)
+        assertEquals(listOf("GET /cors|"), server.requests.toList())
+    }
+
+    @Test
+    fun theAjaxHookNeedsAWebViewThatReportsFrames() {
+        assertTrue(cylAjaxHookAllowed(true, true))
+        assertFalse(cylAjaxHookAllowed(true, false))
+        assertFalse(cylAjaxHookAllowed(false, true))
     }
 }

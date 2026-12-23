@@ -964,7 +964,9 @@ export class _CYLJSBridgeXHR {
 			// 同步 send 请求
 			let response: any = window.CYLJSBridge.syncCall(_CYLJSBridgeXHR.moduleName, 'send', bodyRequest);
 			// 处理请求回来的结果
-			_CYLJSBridgeXHR.setProperties(response);
+			// [EN] No answer (a refused prompt, a request native code no longer has) is an error, not silence.
+			// [CN] 没有应答（prompt 被拒绝、原生已无此请求）按错误结束，而不是无声无息。
+			_CYLJSBridgeXHR.setProperties(response || {id: bodyRequest.id, readyState: 4, status: 0, statusText: '', errorType: 'error'});
 		}
 
 		if (body === undefined || body === null) {

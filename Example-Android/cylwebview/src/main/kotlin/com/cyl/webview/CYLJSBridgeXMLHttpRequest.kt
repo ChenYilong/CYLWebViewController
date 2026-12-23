@@ -93,6 +93,11 @@ class CYLJSBridgeXMLHttpRequest(
 
     internal val isAsynchronous: Boolean @Synchronized get() = async
 
+    // [EN] The order in which pages opened requests; 0: not opened by a page. [CN] 页面打开请求的先后次序；0：并非页面打开。
+    internal var openedByPage = 0L
+        @Synchronized get
+        private set
+
     /**
      * [EN] [open] for a page: its `Referer` value is only a candidate ([refererFor]).
      * [CN] 页面调用的 [open]：页面给出的 `Referer` 只是候选值（[refererFor]）。
@@ -104,6 +109,7 @@ class CYLJSBridgeXMLHttpRequest(
         open(method, url, userAgent, null, async, caller, withCredentials, keepReply = true)
         refererFromPage = true
         pageReferer = referer
+        openedByPage = pageOpens.incrementAndGet()
     }
 
     @Volatile
@@ -478,6 +484,8 @@ class CYLJSBridgeXMLHttpRequest(
         stateProperties(STATE_DONE, status, statusText).put("errorType", errorType)
 
     companion object {
+        private val pageOpens = java.util.concurrent.atomic.AtomicLong()
+
         private const val STATE_OPENED = 1
         private const val STATE_HEADERS_RECEIVED = 2
         private const val STATE_LOADING = 3

@@ -41,6 +41,10 @@ internal fun cylCallerAddress(reported: String?, isMainFrame: Boolean, topAddres
     if (isMainFrame && (reported == null || reported == "null") && topAddress?.startsWith("file:", ignoreCase = true) == true) topAddress
     else reported ?: "null"
 
+// [EN] The Ajax hook needs the origin of the calling frame, which only a WebView with the two features reports.
+// [CN] Ajax hook 需要调用 frame 的源，只有具备两项特性的 WebView 才会报告。
+internal fun cylAjaxHookAllowed(requested: Boolean, originScoped: Boolean): Boolean = requested && originScoped
+
 /**
  * [EN] A JSBridge module: the page calls `window.CYLJSBridge.call(moduleName, method, data, callback)`.
  * [CN] JSBridge 模块：页面调用 `window.CYLJSBridge.call(moduleName, method, data, callback)`。

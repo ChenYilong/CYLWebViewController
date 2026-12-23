@@ -463,3 +463,14 @@ test('the engine is on the page as window._CYLJSBridgeAjaxProxy', function () {
   assert.strictEqual(typeof engine.proxy, 'function');
   assert.strictEqual(engine.version, require('../../cyl-ajax-hook/package.json').version);
 });
+
+test('a synchronous request without an answer ends with an error', function () {
+  const p = page({ syncAnswer: function () { return null; } });
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/x', false);
+  const log = record(xhr);
+  xhr.send();
+  assert.strictEqual(xhr.readyState, 4);
+  assert.strictEqual(xhr.status, 0);
+  assert.ok(log.callbacks.indexOf('error') !== -1, log.callbacks.join());
+});

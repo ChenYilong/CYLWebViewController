@@ -446,13 +446,25 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     this.transport = transport;
     this.cookies = cookies;
     this.codec = codec;
-    this.methods.set('create', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null): void => {
+    this.methods.set('create', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      if (sync === true) {
+        return;
+      }
       this.state(params, caller ?? null, true);
     });
-    this.methods.set('open', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null): void => {
+    this.methods.set('open', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      if (sync === true) {
+        return;
+      }
       this.open(params, caller ?? null);
     });
-    this.methods.set('setRequestHeader', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null): void => {
+    this.methods.set('setRequestHeader', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      if (sync === true) {
+        return;
+      }
       const name = this.text(params, 'headerName');
       const request = this.state(params, caller ?? null, false);
       const given = params !== null ? params['headerValue'] : null;
@@ -466,7 +478,11 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         request.headers.set(name, value);
       }
     });
-    this.methods.set('overrideMimeType', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null): void => {
+    this.methods.set('overrideMimeType', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      if (sync === true) {
+        return;
+      }
       const mime = this.text(params, 'mimetype');
       const request = this.state(params, caller ?? null, false);
       if (request !== undefined && mime !== null) {
@@ -477,7 +493,11 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       sync?: boolean): void => {
       this.send(params, callback, caller ?? null, sync === true);
     });
-    this.methods.set('abort', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null): void => {
+    this.methods.set('abort', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      if (sync === true) {
+        return;
+      }
       this.abort(this.state(params, caller ?? null, false));
     });
   }
@@ -555,12 +575,14 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   }
 
   private send(params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller: string | null, sync: boolean): void {
-    let request = this.state(params, caller, false);
-    if (request === undefined && sync) {
-      // [EN] A synchronous send comes by prompt, whose address can differ from the origin of the `open` message.
-      // [CN] 同步 send 经 prompt 到达，其地址可能与 `open` 消息的源不同。
+    let request = sync ? undefined : this.state(params, caller, false);
+    if (sync) {
+      // [EN] A prompt tells nothing sure about the frame: the newest synchronous request a page opened by message with this id.
+      // [CN] prompt 无法可靠说明 frame：取页面以消息打开的、该 id 的最新同步请求。
       const id = this.text(params, 'id');
-      request = Array.from(this.requests.values()).find((open: CYLAjaxRequestState): boolean => open.id === id && !open.async);
+      const waiting = Array.from(this.requests.values()).filter((opened: CYLAjaxRequestState): boolean =>
+        opened.id === id && !opened.async && opened.fromPage);
+      request = waiting.length === 0 ? undefined : waiting[waiting.length - 1];
     }
     if (request === undefined || request.method === null || request.url === null) {
       return;

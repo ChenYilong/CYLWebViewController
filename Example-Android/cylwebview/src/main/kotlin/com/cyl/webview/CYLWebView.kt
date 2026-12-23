@@ -77,7 +77,7 @@ object CYLRenderProcessGonePolicy {
 open class CYLWebViewClient : WebViewClient() {
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         super.onPageStarted(view, url, favicon)
-        CYLJSBridgeEngine.engineOf(view)?.onPageStarted()
+        CYLJSBridgeEngine.engineOf(view)?.onPageStarted(url)
     }
 
     override fun onPageFinished(view: WebView, url: String?) {
