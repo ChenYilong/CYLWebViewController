@@ -6,17 +6,27 @@ import WebKit
 /// [CN] `cookie.setCookie` 遵循浏览器的 domain 规则：页面只能为自己的主机或父域设置 cookie，不能为其他站点设置。
 final class CYLJSBridgeModuleCookieDomainTests: XCTestCase {
     private let waiter = CYLNavigationWaiter()
+    private var cookieWebView: CYLWebView?
+    private var cookieEngine: CYLJSBridgeEngine?
 
     override func tearDown() {
+        cookieWebView = nil
+        cookieEngine = nil
         HTTPCookieStorage.shared.cookies?.filter { $0.name.hasPrefix("cylDom") || $0.name.hasPrefix("cylSeal") }.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
         super.tearDown()
     }
 
+    /// [EN] A test uses one web view, in a window, for all its cookies: on the iOS 27.2 simulator pages stop answering after about ten web views shown in
+    ///      windows in one process (docs/CI.md).
+    /// [CN] 一个测试的所有 cookie 共用一个放在窗口里的 web view：在 iOS 27.2 模拟器上，一个进程中放进窗口的 web view 超过约十个之后，页面不再应答（docs/CI.md）。
     fileprivate func setCookie(_ cookie: String, fromPage base: String) {
-        let webView = makeWebView()
-        showInWindow(webView)
-        let engine = CYLJSBridgeEngine.bridge(for: webView)
-        defer { withExtendedLifetime(engine) {} }
+        if cookieWebView == nil {
+            let created = makeWebView()
+            showInWindow(created)
+            cookieWebView = created
+            cookieEngine = CYLJSBridgeEngine.bridge(for: created)
+        }
+        guard let webView = cookieWebView else { return }
         loadHTML("<html><body>d</body></html>", baseURL: base, in: webView, waiter: waiter)
         _ = evaluate("String(window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: '\(cookie)' }))", in: webView)
         // [EN] The module stores the cookie on the main queue. [CN] 模块在主队列保存 cookie。
