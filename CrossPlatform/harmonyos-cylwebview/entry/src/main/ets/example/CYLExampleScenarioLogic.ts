@@ -649,3 +649,29 @@ export function cylCompareLine(c: CYLCase, titles: Map<string, string>): string 
   const key = cylCompareSwitch(c);
   return 'Compare turns off: ' + (titles.get(key) ?? key);
 }
+
+/** [EN] What the panel does after the `hostMapping` switch settled. [CN] `hostMapping` 开关结束后面板要做的事。 */
+export interface CYLMappingOutcome {
+  message: string;
+  /** [EN] Load the page again, so it goes (or no longer goes) through the proxy. [CN] 重新加载页面，使其经过（或不再经过）代理。 */
+  reload: boolean;
+  /** [EN] Take the tag back: the switch did not come on. [CN] 取消标签的选中：开关没有打开。 */
+  untag: boolean;
+}
+
+/**
+ * [EN] `on`: what was asked; `reason`: why `enable` failed (null: it did not); `enabled`: the switch now (a newer call may have
+ *      changed it); `running`: a card is running, which loads its own page.
+ * [CN] `on`：请求的状态；`reason`：`enable` 失败原因（null 表示成功）；`enabled`：开关当前状态（可能已被更新的调用改变）；
+ *      `running`：有卡片正在运行（它会自己加载页面）。
+ */
+export function cylMappingOutcome(on: boolean, reason: string | null, port: number, enabled: boolean, running: boolean): CYLMappingOutcome {
+  const message = reason !== null ? 'Host mapping: ' + reason :
+    (on ? 'Host mapping ON: proxy on 127.0.0.1:' + port.toString() : 'Host mapping OFF');
+  return { message: message, reload: !running && reason === null && enabled === on, untag: on && reason !== null && !enabled };
+}
+
+/** [EN] Which of the `served` tags stay selected when `off` is taken back. [CN] 取消 `off` 后 `served` 标签中哪些保持选中。 */
+export function cylSwitchFlags(served: string[], selected: string[], off: string): boolean[] {
+  return served.map((id: string): boolean => id !== off && selected.includes(id));
+}

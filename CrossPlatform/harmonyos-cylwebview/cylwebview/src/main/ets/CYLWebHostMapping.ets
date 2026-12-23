@@ -45,7 +45,7 @@ class CYLTcpNetwork implements CYLProxyNetwork {
     this.table = table;
   }
 
-  resolve(host: string): Promise<string | null> {
+  resolve(host: string): Promise<string | string[] | null> {
     return this.table.resolve(host, async (name: string): Promise<string | null> => {
       try {
         const addresses = await connection.getAddressesByName(name);
@@ -105,9 +105,9 @@ export class CYLWebHostMapping {
   }
 
   /**
-   * [EN] Starts the proxy (the first call) and sets the mapping. `mappings`: "host=ip" lines or a record. Resolves with null
+   * [EN] Starts the proxy (the first call) and sets the mapping. `mappings`: "host=ip" lines or a record; several IPs ("host=ip1,ip2") are tried in order. Resolves with null
    *      when the proxy override is in place (load pages after this), else with the reason.
-   * [CN] 启动代理（首次调用）并设置映射。`mappings`：“host=ip” 行或对象。代理覆盖生效后以 null 完成（此后再加载页面），否则以原因完成。
+   * [CN] 启动代理（首次调用）并设置映射。`mappings`：“host=ip” 行或对象；多个 IP（“host=ip1,ip2”）按顺序尝试。代理覆盖生效后以 null 完成（此后再加载页面），否则以原因完成。
    */
   static async enable(mappings: string | Record<string, string>): Promise<string | null> {
     CYLWebHostMapping.table.set(cylParseHostMappings(mappings));

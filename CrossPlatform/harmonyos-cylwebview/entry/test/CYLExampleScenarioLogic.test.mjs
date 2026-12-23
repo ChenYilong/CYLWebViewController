@@ -295,3 +295,19 @@ test('probe operators: a JSON-encoded string result is decoded (quotes and backs
   assert.equal(L.cylProbePasses('equals', JSON.stringify('line\nbreak'), 'line\nbreak'), true);
   assert.equal(L.cylProbePasses('equals', '"not json \q"', 'not json \q'), true);
 });
+
+// [EN] #55: the hostMapping switch. [CN] #55：hostMapping 开关。
+test('a failed enable takes the tag back and does not reload', () => {
+  const o = L.cylMappingOutcome(true, 'listen failed', 0, false, false);
+  assert.deepEqual([o.untag, o.reload, o.message], [true, false, 'Host mapping: listen failed']);
+  assert.equal(L.cylMappingOutcome(true, 'x', 0, true, false).untag, false, 'a newer call turned it on again');
+  assert.deepEqual(L.cylSwitchFlags(['ajaxHook', 'hostMapping', 'webViewPool'], ['ajaxHook', 'hostMapping'], 'hostMapping'), [true, false, false]);
+});
+
+test('switching the mapping reloads the page, unless a card is running or the switch changed again', () => {
+  assert.equal(L.cylMappingOutcome(true, null, 8080, true, false).reload, true);
+  assert.equal(L.cylMappingOutcome(false, null, 0, false, false).reload, true);
+  assert.equal(L.cylMappingOutcome(true, null, 8080, true, true).reload, false);
+  assert.equal(L.cylMappingOutcome(true, null, 8080, false, false).reload, false);
+});
+

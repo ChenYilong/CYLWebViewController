@@ -10,15 +10,24 @@
 //      `ProxyController.applyProxyOverride`）在 `CYLWebHostMapping.ets`。
 //      未验证：静态代码，已编译（`hvigorw assembleHap`，2026-12-19），未在设备上运行（docs/HarmonyOS-Pool-HostMapping.md）。
 
-/** [EN] "host=ip" lines or a record to a lower-case map; a line without "=", an empty side or a blank is ignored. [CN] 把 “host=ip” 行转为小写映射；无 “=”、一侧为空或空白的行被忽略。 */
-export function cylParseHostMappings(input: string | Record<string, string>): Map<string, string> {
-  const out = new Map<string, string>();
+/**
+ * [EN] "host=ip" lines or a record to a lower-case map of host to its IPs, in order. One host may have several IPs (several A
+ *      records): "host=ip1,ip2", or the same host on more lines. A part without "=" that is an IP belongs to the host before it;
+ *      anything else without "=", an empty side or a blank is ignored.
+ * [CN] 把 “host=ip” 行或对象转为小写主机名到 IP 列表（保持顺序）的映射。一个主机可有多个 IP（多条 A 记录）：写作 “host=ip1,ip2”，
+ *      或多行同一主机。不含 “=” 且是 IP 的部分归属它前面的主机；其他不含 “=”、一侧为空或空白的部分被忽略。
+ */
+export function cylParseHostMappings(input: string | Record<string, string>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
   const pairs: Array<Array<string>> = [];
   if (typeof input === 'string') {
     input.split(/[\n,;]/).forEach((line: string): void => {
       const i = line.indexOf('=');
+      const part = line.trim();
       if (i > 0) {
         pairs.push([line.slice(0, i), line.slice(i + 1)]);
+      } else if (pairs.length > 0 && (cylIPv4Bytes(part) !== null || cylIPv6Groups(part) !== null)) {
+        pairs.push([pairs[pairs.length - 1][0], part]);
       }
     });
   } else {
@@ -26,9 +35,9 @@ export function cylParseHostMappings(input: string | Record<string, string>): Ma
   }
   for (const pair of pairs) {
     const host = pair[0].trim().toLowerCase();
-    const ip = pair[1].trim();
-    if (host !== '' && ip !== '') {
-      out.set(host, ip);
+    const ips = pair[1].split(',').map((ip: string): string => ip.trim()).filter((ip: string): boolean => ip !== '');
+    if (host !== '' && ips.length > 0) {
+      out.set(host, (out.get(host) ?? []).concat(ips));
     }
   }
   return out;
@@ -162,12 +171,12 @@ export interface CYLProxyUpstream {
 }
 
 /**
- * [EN] What the session needs from the platform: the IP of a host (the app's mapping first, then the system's resolver),
+ * [EN] What the session needs from the platform: the IP (or IPs, tried in order) of a host (the app's mapping first, then the system's resolver),
  *      and a TCP connection to an IP. `connect` rejects when it cannot connect.
  * [CN] 会话需要平台提供的能力：主机的 IP（先用 App 的映射，再用系统解析）以及到某个 IP 的 TCP 连接。`connect` 无法连接时拒绝。
  */
 export interface CYLProxyNetwork {
-  resolve(host: string): Promise<string | null>;
+  resolve(host: string): Promise<string | string[] | null>;
   connect(ip: string, port: number, onData: (bytes: Uint8Array) => void, onClose: () => void): Promise<CYLProxyUpstream>;
 }
 
@@ -263,20 +272,9 @@ export class CYLConnectSession {
     this.timer = setTimeout((): void => {
       this.fail(ENCODER_BAD_GATEWAY);
     }, this.timeoutMs) as number;
-    this.network.resolve(host).then((ip: string | null): Promise<CYLProxyUpstream | null> => {
-      if (this.onTunnel !== null) {
-        this.onTunnel(host, port, ip);
-      }
-      if (ip === null) {
-        return Promise.resolve(null);
-      }
-      return this.network.connect(ip, port, (data: Uint8Array): void => {
-        if (this.state !== 'closed') {
-          this.client.write(data);
-        }
-      }, (): void => {
-        this.close();
-      });
+    this.network.resolve(host).then((answer: string | string[] | null): Promise<CYLProxyUpstream | null> => {
+      const ips: string[] = answer === null ? [] : (typeof answer === 'string' ? [answer] : answer);
+      return this.connectFirst(host, port, ips);
     }).then((upstream: CYLProxyUpstream | null): void => {
       if (upstream === null) {
         this.fail(ENCODER_BAD_GATEWAY);
@@ -296,6 +294,70 @@ export class CYLConnectSession {
       }
     }, (): void => {
       this.fail(ENCODER_BAD_GATEWAY);
+    });
+  }
+
+  // [EN] The IPs in order until one connects (failover). The overall timer still bounds the whole; each attempt but the last gets an equal share of it, so a silent first address cannot use up the time of the next. [CN] 按顺序尝试各 IP，直到某个连接成功（故障切换）。整体仍受总定时器限制；除最后一次外每次尝试分得相等的时间，因此无应答的第一个地址不会耗尽后续地址的时间。
+  private async connectFirst(host: string, port: number, ips: string[]): Promise<CYLProxyUpstream | null> {
+    const share = ips.length > 0 ? Math.floor(this.timeoutMs / ips.length) : 0;
+    for (let i = 0; i < ips.length && this.state !== 'closed'; i++) {
+      try {
+        const upstream = await this.attempt(ips[i], port, i < ips.length - 1 ? share : 0);
+        this.report(host, port, ips[i]);
+        return upstream;
+      } catch (error) {
+        // [EN] The next address. [CN] 换下一个地址。
+      }
+    }
+    this.report(host, port, ips.length > 0 ? ips[ips.length - 1] : null);
+    return null;
+  }
+
+  private report(host: string, port: number, ip: string | null): void {
+    if (this.onTunnel !== null) {
+      this.onTunnel(host, port, ip);
+    }
+  }
+
+  // [EN] One connection attempt (`limitMs` 0: no limit of its own). The data and close callbacks of an abandoned or failed attempt do nothing to the session. [CN] 一次连接尝试（`limitMs` 为 0 表示不单独限时）。被放弃或失败的尝试，其数据与关闭回调对会话不起作用。
+  private attempt(ip: string, port: number, limitMs: number): Promise<CYLProxyUpstream> {
+    return new Promise<CYLProxyUpstream>((resolve: (upstream: CYLProxyUpstream) => void, reject: (error: Error) => void): void => {
+      let connected = false;
+      let abandoned = false;
+      let closedEarly = false;
+      let timer = -1;
+      if (limitMs > 0) {
+        timer = setTimeout((): void => {
+          abandoned = true;
+          reject(new Error('connect timed out'));
+        }, limitMs) as number;
+      }
+      this.network.connect(ip, port, (data: Uint8Array): void => {
+        if (!abandoned && this.state !== 'closed') {
+          this.client.write(data);
+        }
+      }, (): void => {
+        if (connected) {
+          this.close();
+        } else {
+          closedEarly = true;
+        }
+      }).then((upstream: CYLProxyUpstream): void => {
+        clearTimeout(timer);
+        if (abandoned) {
+          upstream.close();
+          return;
+        }
+        connected = true;
+        resolve(upstream);
+        if (closedEarly) {
+          this.close();
+        }
+      }, (error: Error): void => {
+        clearTimeout(timer);
+        abandoned = true;
+        reject(error);
+      });
     });
   }
 
@@ -339,20 +401,21 @@ export class CYLConnectSession {
  *      因此解析到回环、私有或链路本地地址的未映射主机得不到地址（客户端收到 502）。内网主机需用“host=ip”映射后才能访问。
  */
 export class CYLHostMappingTable {
-  private entries: Map<string, string> = new Map<string, string>();
+  private entries: Map<string, string[]> = new Map<string, string[]>();
 
-  set(mappings: Map<string, string>): void {
-    this.entries = new Map<string, string>(mappings);
+  set(mappings: Map<string, string[]>): void {
+    this.entries = new Map<string, string[]>(mappings);
   }
 
   get size(): number {
     return this.entries.size;
   }
 
-  async resolve(host: string, systemResolve: (host: string) => Promise<string | null>): Promise<string | null> {
+  // [EN] A mapped host with one IP answers that IP, with several the list; the system resolver is not asked, even when all of them fail. [CN] 映射到一个 IP 的主机返回该 IP，多个则返回列表；即使全部失败也不询问系统解析器。
+  async resolve(host: string, systemResolve: (host: string) => Promise<string | null>): Promise<string | string[] | null> {
     const mapped = this.entries.get(host.toLowerCase());
     if (mapped !== undefined) {
-      return mapped;
+      return mapped.length === 1 ? mapped[0] : mapped.slice();
     }
     const ip = await systemResolve(host);
     return ip !== null && cylIsLocalAddress(ip) ? null : ip;

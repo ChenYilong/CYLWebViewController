@@ -27,8 +27,8 @@ function make(table, { failConnect = false } = {}) {
 const table = (o) => { const t = new m.CYLHostMappingTable(); t.set(m.cylParseHostMappings(o)); return t; };
 
 test('mapping text and records', () => {
-  assert.deepEqual([...m.cylParseHostMappings('GitHub.com = 140.82.1.1\nbad\n=1.1.1.1\nx=')], [['github.com', '140.82.1.1']]);
-  assert.equal(m.cylParseHostMappings({ 'A.Test': '1.2.3.4' }).get('a.test'), '1.2.3.4');
+  assert.deepEqual([...m.cylParseHostMappings('GitHub.com = 140.82.1.1\nbad\n=1.1.1.1\nx=')], [['github.com', ['140.82.1.1']]]);
+  assert.equal(m.cylParseHostMappings({ 'A.Test': '1.2.3.4' }).get('a.test').join(), '1.2.3.4');
 });
 
 test('head parsing: complete, incomplete, invalid, ipv6', () => {
@@ -76,14 +76,14 @@ test('an unknown host with no system answer, a refused connection and a bad requ
   assert.match(c.clientOut[0], /^HTTP\/1\.1 400/);
 });
 
-test('the client closing closes the upstream once; a late connect is closed', async () => {
+test('the client closing closes the upstream once; a client that left during the lookup gets no connection', async () => {
   const t = make(table('a.test=1.1.1.1'));
   t.s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n')); await tick();
   t.s.clientClosed(); t.s.clientClosed();
   assert.equal(t.log.closedUp, 1);
   const u = make(table('a.test=1.1.1.1'));
   u.s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n')); u.s.clientClosed(); await tick();
-  assert.equal(u.log.closedUp, 1);
+  assert.equal(u.log.connected, null, 'nothing is connected for a client that left during the lookup');
   assert.deepEqual(u.clientOut, []);
 });
 
@@ -252,3 +252,64 @@ test('the serial queue runs works in order, a failure does not stop the next', a
   assert.equal(await second, 'ok');
   assert.deepEqual(log, [1, 2]);
 });
+
+// [EN] #70 failover: a mapped host with several IPs. [CN] #70 故障切换：一个映射主机有多个 IP。
+test('several IPs: "a=1,2", repeated lines and record values keep their order; "a=1,b=2" stays two hosts', () => {
+  const all = (input) => [...m.cylParseHostMappings(input)];
+  assert.deepEqual(all('a.test=10.0.0.1, 10.0.0.2,b.test=1.1.1.1;a.test=::1'), [['a.test', ['10.0.0.1', '10.0.0.2', '::1']], ['b.test', ['1.1.1.1']]]);
+  assert.deepEqual(all({ 'A.test': '1.1.1.1,2.2.2.2' }), [['a.test', ['1.1.1.1', '2.2.2.2']]]);
+  assert.deepEqual(all('1.1.1.1,a.test=2.2.2.2,junk'), [['a.test', ['2.2.2.2']]]);
+});
+
+function failover(behaviour, timeoutMs = 90) {
+  const out = [], tried = [], tunnels = [], log = { closedClient: 0, closedUp: 0 }, late = {};
+  const client = { write: (b) => out.push(text(b)), close: () => { log.closedClient++; } };
+  const t = table('x.test=' + Object.keys(behaviour).join(','));
+  const network = {
+    resolve: (h) => t.resolve(h, async () => { throw new Error('the system resolver is not asked'); }),
+    connect: async (ip, port, onData, onClose) => {
+      tried.push(ip);
+      const up = { write: () => {}, close: () => { log.closedUp++; } };
+      if (behaviour[ip] === 'refuse') { setImmediate(onClose); throw new Error('ECONNREFUSED'); }
+      if (behaviour[ip] === 'silent') { return new Promise((r) => { late[ip] = () => { r(up); onClose(); }; }); }
+      return up;
+    },
+  };
+  const s = new m.CYLConnectSession(client, network, timeoutMs);
+  s.onTunnel = (h, p, ip) => tunnels.push(ip);
+  s.feed(bytes('CONNECT x.test:443 HTTP/1.1\r\n\r\n'));
+  return { s, out, tried, tunnels, log, late };
+}
+
+test('a refused first IP fails over to the next; its late close does not end the tunnel', async () => {
+  const t = failover({ '1.1.1.1': 'refuse', '2.2.2.2': 'ok' });
+  await tick();
+  assert.deepEqual(t.tried, ['1.1.1.1', '2.2.2.2']);
+  assert.deepEqual(t.tunnels, ['2.2.2.2']);
+  assert.match(t.out[0], /^HTTP\/1\.1 200/);
+  assert.equal(t.log.closedClient, 0);
+});
+
+test('a silent first IP is given up after its share of the time, and closed if it connects late', async () => {
+  const t = failover({ '1.1.1.1': 'silent', '2.2.2.2': 'ok' });
+  await new Promise((r) => setTimeout(r, 70));
+  assert.deepEqual(t.tried, ['1.1.1.1', '2.2.2.2']);
+  assert.match(t.out[0], /^HTTP\/1\.1 200/);
+  t.late['1.1.1.1']();
+  await tick();
+  assert.equal(t.log.closedUp, 1);
+  assert.equal(t.log.closedClient, 0);
+});
+
+test('every IP refused is one 502; a client that leaves stops the attempts', async () => {
+  const t = failover({ '1.1.1.1': 'refuse', '2.2.2.2': 'refuse' });
+  await tick();
+  assert.equal(t.out.length, 1);
+  assert.match(t.out[0], /^HTTP\/1\.1 502/);
+  const u = failover({ '1.1.1.1': 'silent', '2.2.2.2': 'ok' });
+  await tick();
+  u.s.clientClosed();
+  await new Promise((r) => setTimeout(r, 70));
+  assert.deepEqual(u.tried, ['1.1.1.1']);
+});
+

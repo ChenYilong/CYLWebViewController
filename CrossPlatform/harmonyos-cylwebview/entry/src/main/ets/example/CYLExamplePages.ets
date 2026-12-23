@@ -29,7 +29,7 @@ import {
   cylCompareState, cylCompareSwitch, cylCoveredText, cylDefaultFieldText, cylFieldLabel, cylHasField, cylIsChecklist,
   cylManualVerdict, cylProbeRow, cylRefusal, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows,
   cylRunningText, cylScore, cylSectionTitle, cylSingleSummary, cylStatusOf, cylStatusTitle, cylSummaryOf, cylSwitchUse,
-  cylUnservedLine, cylUnservedText, cylVerdictOf
+  cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags
 } from './CYLExampleScenarioLogic';
 
 /**
@@ -146,6 +146,9 @@ export struct CYLExampleBrowserPage {
   private runId: number = 0;
   // [EN] Settles when the last `hostMapping` switch is in place; a run loads its page only then. [CN] 最近一次 `hostMapping` 开关生效时完成；运行在此之后才加载页面。
   private mappingReady: Promise<void> = Promise.resolve();
+  // [EN] The switch tags of the open detail and which are selected, to take back one that failed to come on. [CN] 已打开详情的开关标签及其选中项，用于撤回打开失败的开关。
+  private switchServed: string[] = [];
+  private switchSelected: string[] = [];
   // [EN] UNVERIFIED (static code). The browser is made again when the Ajax hook is switched: the engine reads the script
   //      when it is created. [CN] 未验证（静态代码）。切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本。
   @State private browserVisible: boolean = true;
@@ -215,6 +218,7 @@ export struct CYLExampleBrowserPage {
     //      因此用例的标签可选并会改变开关。
     const switchDelegate: CYLMenuDelegate = {
       menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
+        this.switchServed = served;
         this.applySwitches(indexPaths.map((p: CYLIndexPath): string => served[p.item]));
       }
     };
@@ -328,6 +332,7 @@ export struct CYLExampleBrowserPage {
   // [EN] `ajaxHook` on or off: the config is set and the browser is made again (the page is loaded again from its start address).
   // [CN] `ajaxHook` 开或关：设置 config 并重新创建浏览器（页面从起始地址重新加载）。
   private applySwitches(selected: string[]): void {
+    this.switchSelected = selected;
     this.applyPoolAndMapping(selected.includes('webViewPool'), selected.includes('hostMapping'));
     const ajaxHook = selected.includes('ajaxHook');
     if (this.config.enableAjaxHook === ajaxHook) {
@@ -361,12 +366,33 @@ export struct CYLExampleBrowserPage {
     if (mapping !== CYLWebHostMapping.isEnabled) {
       if (mapping) {
         this.mappingReady = CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '').then((reason: string | null): void => {
-          this.message = reason === null ? 'Host mapping ON: proxy on 127.0.0.1:' + CYLWebHostMapping.proxyPort.toString() : 'Host mapping: ' + reason;
+          this.mappingSettled(true, reason);
         });
       } else {
         this.mappingReady = CYLWebHostMapping.disable().then((): void => {
-          this.message = 'Host mapping OFF';
+          this.mappingSettled(false, null);
         });
+      }
+    }
+  }
+
+  // [EN] A changed mapping reloads the page; a failed `enable` takes its tag back. [CN] 映射改变后刷新页面；`enable` 失败则撤回其标签。
+  private mappingSettled(on: boolean, reason: string | null): void {
+    const outcome = cylMappingOutcome(on, reason, CYLWebHostMapping.proxyPort, CYLWebHostMapping.isEnabled,
+      this.running || this.waiting !== undefined);
+    this.message = outcome.message;
+    if (outcome.untag && this.switchServed.includes('hostMapping')) {
+      const flags = cylSwitchFlags(this.switchServed, this.switchSelected, 'hostMapping');
+      this.switchList.menuDataSource = cylExampleSwitchSource(
+        this.switchServed.map((id: string): string => this.testData.toggleTitles.get(id) ?? id),
+        this.switchServed.map((id: string): string => ''), flags);
+      this.switchList.reloadMenuData();
+    }
+    if (outcome.reload) {
+      try {
+        this.controller.refresh();
+      } catch (error) {
+        // [EN] No page attached yet: the next load uses the new setting. [CN] 尚未挂载页面：下次加载使用新设置。
       }
     }
   }
@@ -513,7 +539,7 @@ export struct CYLExampleBrowserPage {
               })
             }
           }
-        }, (c: CYLCase): string => c.id)
+        }, (c: CYLCase): string => c.id + ':' + this.verdictOf(c))  // [EN] The verdict is in the key: `chip` takes its status by value and is not redrawn otherwise. [CN] 结论写进 key：`chip` 按值接收状态，否则不会重绘。
         ListItem() {
           Column({ space: 4 }) {
             Text('Switches').fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_secondary'))
