@@ -249,7 +249,7 @@ Status 2026-12-21: C1 to C5 closed (commit `7f5ca62`, all 12 checks green). Full
 
 | Item | Verified? | Command for the owner / 所有者执行 |
 |:---|:---|:---|
-| C9a React Native: panel restores previous value (only one set through this JavaScript API, see rn-3), `fallbackToSystemDns()` getter | local (`CYLWebViewHttpDns.test.mjs` 6 of 6 on a type-stripped copy); `tsc` is CI | `cd CrossPlatform/react-native-cylwebview && npm test && npx tsc -p tsconfig.build.json --noEmit` |
+| C9a React Native: panel restores previous value, `fallbackToSystemDns()` getter | local (`CYLWebViewHttpDns.test.mjs` 6 of 6 on a type-stripped copy); `tsc` is CI | `cd CrossPlatform/react-native-cylwebview && npm test && npx tsc -p tsconfig.build.json --noEmit` |
 | C9a Flutter: same, `CYLWebViewHttpDns.fallbackToSystemDns` (now read from the native side) | local 2026-12-23 (`flutter analyze` clean; plugin 21 tests, example 22 tests; example `flutter build apk --debug`) | `cd CrossPlatform/flutter_cylwebview && flutter analyze && flutter test` |
 | C6 iOS `stop()` waits; engine redirect, cookie, error and exclusion tests | local 2026-12-22 (own simulator: LocalServerKit 17 of 17, engine 8 of 8); CI runs both on the head | `xcodebuild test -scheme CYLWebViewController-Package` (see scripts/unit-tests.sh) |
 | C7 Android repeated headers, SSL main-frame decision, panel run rules, localisation | local (Windows): `:cylwebview` 108, `:app` 36, 0 failures; panel file split in `61e544c` | `gradle -p Example-Android :cylwebview:testDebugUnitTest :app:testDebugUnitTest` |
@@ -275,8 +275,31 @@ Status 2026-12-23 (Mac session, fourth pass): C13 and C15 done (the iOS demo sta
 
 [EN] Done (`3171d5d` and the docs commits after it): flutter-1 to flutter-4 (tests; the Android side by `flutter build apk --debug` only, no device), docs-1, docs-2, docs-4, docs-5, the HarmonyOS README row, gap-11. Also fixed: the Flutter example APK did not build (Ktor, slf4j, coroutines missing in the plugin).
 TODO:
-- Windows session: rn-3 (React Native `fallbackToSystemDns()` answers a JavaScript copy, so a value set in Kotlin is overwritten).
+- None: rn-3 (React Native `fallbackToSystemDns()`) is fixed in `a338219`.
 
 [CN] 已完成（`3171d5d` 及其后的文档提交）：flutter-1 至 flutter-4（有测试；Android 侧仅经 `flutter build apk --debug`，未上设备）、docs-1、docs-2、docs-4、docs-5、鸿蒙 README 条目、gap-11。另修复：Flutter 示例 APK 无法构建（插件缺少 Ktor、slf4j、coroutines）。
 TODO：
-- Windows 会话：rn-3（React Native 的 `fallbackToSystemDns()` 返回 JavaScript 副本，因此在 Kotlin 中设置的值会被覆盖）。
+- 无：rn-3（React Native 的 `fallbackToSystemDns()`）已在 `a338219` 修复。
+
+## Follow-up tracker after the reviews of #73, 2026-12-23 / #73 评审后的跟踪清单
+
+- [ ] android-8: an SSL error of a POST or of Back shows no error page. / POST 或后退遇到 SSL 错误时不显示错误页。
+- [ ] android-9: a panel run is not cancelled when its view is destroyed. / 视图销毁时面板运行未取消。
+- [ ] android-10: the demo and the switches stay active during a run. / 运行期间演示与开关仍可操作。
+- [ ] android-11: a blank mapping gives a false Passed. / 空白映射得到错误的“通过”。
+- [ ] android-12: a case's mapping stays for the next scenario. / 用例的映射残留到下一个场景。
+- [ ] android-13: Run all looks enabled after leaving the detail view. / 离开详情页后“全部运行”看起来可点。
+- [ ] android-14: the finished count includes refused cards. / 完成计数包含被拒绝的卡片。
+- [ ] android-15: a malformed `%zz` token gives 500 instead of 403. / 错误的 `%zz` 令牌返回 500 而不是 403。
+- [ ] android-16: the pool can give a view with older origin rules. / 复用池可能给出带旧源规则的视图。
+- [ ] android-new-1: the preloader waits the full timeout for a page cancelled before it starts. / 开始前被取消的页面，预加载器仍等满超时。
+- [ ] harmony-http-mapping-cards: finding of the Windows round 2 review. / Windows 第二轮评审发现项。
+- [ ] harmony-head-no-deadline: finding of the Windows round 2 review. / Windows 第二轮评审发现项。
+- [ ] harmony-localserver-start-reentry: finding of the Windows round 2 review. / Windows 第二轮评审发现项。
+- [ ] harmony-new-4: finding of the Windows round 2 review. / Windows 第二轮评审发现项。
+- [ ] The React Native example crashed once in Run all (1 of 2 runs): uncaught `SocketException` "Socket is closed" at `CYLLocalProxy.kt:155` of the external `cyllocalproxy` 0.1.0. / React Native 示例“全部运行”崩溃一次（2 次中 1 次）。
+- [ ] gap-4: a file input does nothing in the Android container, and so in Flutter and React Native. / Android 容器中文件选择框无反应，Flutter 与 React Native 同样。
+- [ ] gap-7: iOS has no `fallbackToSystemDns` switch and no list of addresses per host, and no document says why. / iOS 没有系统 DNS 回退开关，也不支持每个主机多个地址，且无文档说明。
+- [ ] gap-8: no library here supports downloads, and no document says so. / 各库均不支持下载，且无文档说明。
+- [ ] gap-13: Flutter cannot set the transport of hooked requests, so HTTPDNS cannot be applied to them. / Flutter 无法设置被 hook 请求的传输层。
+- [ ] gap-14: Flutter and React Native have no goBack, reload or stop command. / Flutter 与 React Native 没有后退、刷新、停止命令。

@@ -213,13 +213,17 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 
 - **[EN]** Still as before in `.ajaxHook` mode: no upload progress; `responseType` `document` gets text; setting one
   request header twice keeps the last value (the engine does the same). The origin rules (task 25) differ from a
-  browser in these points: a preflight is not cached and is not sent again after a redirect to another origin; a
+  browser in these points: a preflight is not cached; a
   same-origin request that a redirect takes to another origin is checked by CORS only at its answer; the page's
   origin comes from its `href`, so a page inside a sandboxed iframe (origin `null`) counts as its URL's origin.
+  On Android a page at `about:blank`, `about:srcdoc`, `data:` or `file:` has no origin for the native `ajax` module, so its
+  requests count as same-origin (no CORS check, the target cookies are sent). `Origin: null` is not sent after a cross-origin hop.
   Native code still sends the request, so treat the mode as trusted pages only ([FAQ.md](FAQ.md)).
 - **[CN]** `.ajaxHook` 模式下仍与之前相同：没有上传进度；`responseType` 为 `document` 时得到文本；同一个请求头设置两次时
-  保留最后一次的值（引擎本身如此）。源规则（任务 25）与浏览器的不同之处：预检不缓存，重定向到其他源后不再预检；被重定向到
+  保留最后一次的值（引擎本身如此）。源规则（任务 25）与浏览器的不同之处：预检不缓存；被重定向到
   其他源的同源请求只在应答时做 CORS 检查；页面的源来自它的 `href`，因此沙箱 iframe 中的页面（源为 `null`）按其 URL 的源处理。
+  Android：`about:blank`、`about:srcdoc`、`data:`、`file:` 页面对原生 `ajax` 模块没有源，其请求按同源处理（不做 CORS 检查，
+  携带目标的 Cookie）。跨源跳转之后不发送 `Origin: null`。
   请求仍由原生代码发送，因此该模式只用于受信任的页面（[FAQ.md](FAQ.md)）。
 
 - **[EN]** An ES6 `Proxy` based hook (ajax-proxy) was compared with this engine: not integrated; see

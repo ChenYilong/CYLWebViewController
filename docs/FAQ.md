@@ -397,9 +397,9 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   `CYLJSBridgeConfig.sessionConfigurationHandler`，例如把 Cronet 装入共享 session 的配置（测试
   `testTheSessionConfigurationHandlerCustomizesTheSharedSession`）。Android：`CYLJSBridgeXMLHttpRequest` 有对应的接入点，见该包的 README。
 - **[EN]** Android HTTPDNS: `CYLJSBridgeAjaxConnectionFactory` (`CYLJSBridgeConfig.ajaxConnectionFactory`) opens
-  every hop of a native request. For https to an IP address the app sets SNI and host name verification itself.
+  every hop of a native request, and each preflight. For https to an IP address the app sets SNI and host name verification itself.
 - **[CN]** Android HTTPDNS：`CYLJSBridgeAjaxConnectionFactory`（`CYLJSBridgeConfig.ajaxConnectionFactory`）为原生请求的每一跳
-  打开连接。对 IP 发起 https 时，SNI 与主机名校验由 App 自行设置。
+  打开连接，每个预检也一样。对 IP 发起 https 时，SNI 与主机名校验由 App 自行设置。
 
 ## User agent / 用户代理
 
