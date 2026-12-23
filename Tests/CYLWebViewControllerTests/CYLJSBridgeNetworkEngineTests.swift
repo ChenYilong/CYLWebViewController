@@ -282,7 +282,14 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         }
         let foreign = Foreign()
         CYLJSBridgeConfig.ajaxTransport = foreign
-        defer { CYLJSBridgeConfig.ajaxTransport = nil }
+        // [EN] The engine is uninstalled while it is still the transport (that also clears the host-mapping handler), then the transport is
+        //      cleared; also when an assertion fails. Cleared the other way round, `tearDown` finds a foreign transport and leaves the handler set.
+        // [CN] 引擎在仍是传输层时卸载（同时清除域名映射的 handler），然后再清除传输层；断言失败时同样如此。反过来清除的话，`tearDown` 看到的是
+        //      别人的传输层，handler 会留下。
+        defer {
+            CYLJSBridgeNetworkEngine.uninstall()
+            CYLJSBridgeConfig.ajaxTransport = nil
+        }
         XCTAssertThrowsError(try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])) { error in
             XCTAssertEqual(error as? CYLJSBridgeNetworkEngineError, .anotherTransportInstalled)
         }
