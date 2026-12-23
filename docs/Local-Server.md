@@ -309,6 +309,10 @@ Mate 70 Pro emulator, HarmonyOS 6.0.1, `const.ohos.apiversion` 21, unsigned HAP 
 | HarmonyOS | **done** (task 36): pure parser, router and routes with 15 node tests; `CYLLocalServer` on `TCPSocketServer`; Test panel group; run on the Mate 70 Pro emulator (API 21): A, B, C, E, F pass, D and H pass by a failed load, G was "Not available here" while the platform had no host mapping; since the merge of `feat/panel-v2-harmony` (2026-12-19) `hostMapping` is a live switch (static code, compiled, not run), so card G is runnable and **not run**. HTTPDNS for the server itself (H3) is not built. See the HarmonyOS section above |
 | Mini Program | impossible: a Mini Program cannot open a listening socket |
 
+**[EN]** HarmonyOS, 2026-12-23 (commit `1e0265e`, Windows session): the example local server now checks a random token on every request and a Host allow-list and has one deadline per connection, and its card URLs keep `token={token}`; the HAP builds (`hvigorw assembleHap`), node tests 125 of 125; **not run on a device or emulator** in this pass (see docs/HarmonyOS-Pool-HostMapping.md).
+**[CN]** 鸿蒙，2026-12-23（提交 `1e0265e`，Windows 会话）：示例本地服务现在对每个请求校验随机令牌与 Host 白名单，每个连接有一个期限，卡片 URL 保留 `token={token}`；HAP 可构建（`hvigorw assembleHap`），node 测试 125 项全部通过；本轮**没有在设备或模拟器上运行**（见 docs/HarmonyOS-Pool-HostMapping.md）。
+
+
 ### Android and iOS side by side (2026-12-22) / Android 与 iOS 对照
 
 [EN] Read from the code and the tests of both. "Differs" rows are real differences, not yet unified.
