@@ -1,13 +1,11 @@
-// [EN] The ArkTS side of the `ajax` module: the network (`@ohos.net.http`), the cookie store of ArkWeb and the codecs.
-//      Compiled and run on the emulator (docs/HarmonyOS-Parity.md). Seen there: `net.http` follows redirects itself and has no
-//      option to stop it, so the module's own redirect loop is not reached with this transport (a POST stays a POST after a
-//      302; the cookie of the 302 still reaches the page); several `set-cookie` values arrive; API 21 has no PATCH.
-//      Another transport (`CYLJSBridgeConfig.ajaxTransport`) can give the browser's redirect rules.
-// [CN] `ajax` 模块的 ArkTS 部分：网络（`@ohos.net.http`）、ArkWeb 的 Cookie 存储与编解码。
-//      已编译并在模拟器上运行（docs/HarmonyOS-Parity.md）。所见：`net.http` 自行跟随重定向且无法关闭，因此用此传输层时模块自己的
-//      重定向循环不会被执行（POST 遇 302 仍为 POST；302 设置的 Cookie 仍能到达页面）；多个 `set-cookie` 值都会到达；API 21 没有 PATCH。
-//      其他传输层（`CYLJSBridgeConfig.ajaxTransport`）可提供浏览器的重定向规则。
-import { http } from '@kit.NetworkKit';
+// [EN] The ArkTS side of the `ajax` module: the network (Remote Communication Kit), the cookie store of ArkWeb and the codecs.
+//      Automatic redirects are off (`autoRedirect: false`), so the module's own redirect loop reads and saves cookies at every hop, changes the method as
+//      a browser does and checks CORS against the URL that really answered. `@ohos.net.http` was used before: it follows redirects itself, has no option
+//      to stop and does not report the final URL.
+// [CN] `ajax` 模块的 ArkTS 部分：网络（Remote Communication Kit）、ArkWeb 的 Cookie 存储与编解码。自动重定向已关闭（`autoRedirect: false`），
+//      因此由模块自己的重定向循环逐跳读写 Cookie、按浏览器规则改变方法，并按实际应答的 URL 做 CORS 检查。此前使用 `@ohos.net.http`：
+//      它自行跟随重定向、无法关闭，也不报告最终 URL。
+import { rcp } from '@kit.RemoteCommunicationKit';
 import { webview } from '@kit.ArkWeb';
 import { util } from '@kit.ArkTS';
 import { CYLAjaxCodec, CYLAjaxCookieStore, CYLAjaxRequest, CYLAjaxResponse, CYLAjaxTransport } from './CYLJSBridgeAjaxModule';
@@ -19,8 +17,8 @@ import { CYLAjaxCodec, CYLAjaxCookieStore, CYLAjaxRequest, CYLAjaxResponse, CYLA
 export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
   // [EN] The running call of every page request, by `CYLAjaxRequest.token`: `abort` ends that one and no other.
   // [CN] 每个页面请求正在进行的调用，键为 `CYLAjaxRequest.token`：`abort` 只结束该请求。
-  private running: Map<string, http.HttpRequest> = new Map<string, http.HttpRequest>();
-  // [EN] At most `CYLNetHttpAjaxTransport.maxConcurrent` `http` clients live at once; later calls wait here, in order (UNVERIFIED: written
+  private running: Map<string, rcp.Session> = new Map<string, rcp.Session>();
+  // [EN] At most `CYLNetHttpAjaxTransport.maxConcurrent` sessions live at once; later calls wait here, in order (UNVERIFIED: written
   //      without a compiler, see docs/HarmonyOS-Parity.md). [CN] 同时最多存在 `maxConcurrent` 个 `http` 客户端，其余调用按顺序在此等待（未验证：无编译器编写）。
   static readonly maxConcurrent: number = 6;
   private active: number = 0;
@@ -54,50 +52,52 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
       this.release();
       throw new Error('aborted');
     }
-    const client = http.createHttp();
-    this.running.set(token, client);
+    let session: rcp.Session | null = null;
     try {
+      session = rcp.createSession();
+      this.running.set(token, session);
       const header: Record<string, string> = {};
       request.headers.forEach((value: string, name: string): void => {
         header[name] = value;
       });
-      const options: http.HttpRequestOptions = {
-        method: CYLNetHttpAjaxTransport.methodOf(request.method),
-        header: header,
-        extraData: request.body === null ? undefined : CYLNetHttpAjaxTransport.exactBuffer(request.body),
-        expectDataType: http.HttpDataType.ARRAY_BUFFER,
-        usingCache: false,
-        connectTimeout: request.timeoutMs,
-        readTimeout: request.timeoutMs
+      const configuration: rcp.Configuration = {
+        transfer: { autoRedirect: false, timeout: { connectMs: request.timeoutMs, transferMs: request.timeoutMs } }
       };
-      const answer = await client.request(request.url, options);
+      const outgoing = new rcp.Request(request.url, request.method, header as rcp.RequestHeaders,
+        request.body === null ? undefined : CYLNetHttpAjaxTransport.exactBuffer(request.body), undefined, undefined, configuration);
+      const answer = await session.fetch(outgoing);
       const headers = new Map<string, string[]>();
-      // [EN] No header object (a refused call, HEAD): an empty map, not a throw. [CN] 没有头对象（被拒绝的调用、HEAD）：空表，而不是抛错。
-      const raw = (answer.header ?? {}) as Record<string, string | string[]>;
+      const raw = (answer.headers ?? {}) as Record<string, string | string[] | undefined>;
       Object.keys(raw).forEach((name: string): void => {
         const value = raw[name];
-        headers.set(name.toLowerCase(), Array.isArray(value) ? value : [value]);
+        if (value !== undefined) {
+          headers.set(name.toLowerCase(), Array.isArray(value) ? value : [value]);
+        }
       });
       return {
-        status: answer.responseCode,
+        status: answer.statusCode,
         statusText: '',
         headers: headers,
-        body: new Uint8Array(answer.result as ArrayBuffer)
+        body: answer.body === undefined ? new Uint8Array(0) : new Uint8Array(answer.body),
+        // [EN] Redirects are off, so without an `effectiveUrl` the requested URL answered. [CN] 重定向已关闭，因此没有 `effectiveUrl` 时应答者就是请求的 URL。
+        url: answer.effectiveUrl === undefined ? request.url : answer.effectiveUrl.toString()
       };
     } finally {
-      if (this.running.get(token) === client) {
-        this.running.delete(token);
+      if (session !== null) {
+        if (this.running.get(token) === session) {
+          this.running.delete(token);
+        }
+        session.close();
       }
-      client.destroy();
       this.release();
     }
   }
 
   abort(token: string): void {
-    const client = this.running.get(token);
-    if (client !== undefined) {
+    const session = this.running.get(token);
+    if (session !== undefined) {
       this.running.delete(token);
-      client.destroy();
+      session.cancel();
     } else {
       // [EN] Not started yet (waiting for a slot): remember it. A token that already finished leaves one stale entry, cleared with the transport.
       // [CN] 尚未开始（等待名额）：记下。已结束的 token 会留下一条无害记录，随传输层释放。
@@ -109,22 +109,6 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
   // [CN] 只取视图范围内的字节：直接用 `bytes.buffer` 会带上更大缓冲区的其余部分。
   private static exactBuffer(bytes: Uint8Array): ArrayBuffer {
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  }
-
-  private static methodOf(method: string): http.RequestMethod {
-    switch (method) {
-      case 'POST': return http.RequestMethod.POST;
-      case 'PUT': return http.RequestMethod.PUT;
-      case 'DELETE': return http.RequestMethod.DELETE;
-      case 'HEAD': return http.RequestMethod.HEAD;
-      case 'OPTIONS': return http.RequestMethod.OPTIONS;
-      // [EN] API 21's `http.RequestMethod` has no PATCH member and the native layer refuses the string (seen on the emulator:
-      //      the request never reaches the server), so PATCH ends with an error instead of being sent as another method.
-      // [CN] API 21 的 `http.RequestMethod` 没有 PATCH 成员，且原生层拒绝该字符串（模拟器上所见：请求根本没到服务器），
-      //      因此 PATCH 以错误结束，而不是被当作其他方法发送。
-      case 'PATCH': throw new Error('PATCH is not supported by @ohos.net.http (API 21)');
-      default: return http.RequestMethod.GET;
-    }
   }
 }
 

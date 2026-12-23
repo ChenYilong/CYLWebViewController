@@ -19,7 +19,7 @@ const reply = (status, headers = {}, text = '') => ({
 
 function make(handler) {
   const sent = [], scripts = [], jar = [], aborted = [];
-  const transport = { send: async (r) => { sent.push(r); return handler(r, sent.length); }, abort: (t) => aborted.push(t) };
+  const transport = { send: async (r) => { sent.push(r); const answer = await handler(r, sent.length); return answer && !('url' in answer) ? { ...answer, url: r.url } : answer; }, abort: (t) => aborted.push(t) };
   const cookies = { cookieHeader: () => 'sid=1', setCookie: (u, v) => jar.push([u, v]) };
   const mod = new m.CYLJSBridgeAjaxModule((s) => scripts.push(s), transport, cookies, codec);
   const call = (name, params, cb = null) => mod.methods.get(name)(params, cb);
@@ -227,3 +227,36 @@ test('a body without a content type gets the browser default, never the applicat
   assert.equal(type(t.sent[1]), 'application/octet-stream');
   assert.equal(type(t.sent[2]), 'application/json');
 });
+
+// [EN] gap-2: a transport that follows redirects itself must not let the page read another origin. [CN] gap-2：自行跟随重定向的传输层不得让页面读到其他源的内容。
+const follow = async (answer, href = 'https://app.example/index.html') => {
+  const t = make(() => answer);
+  t.call('open', { id: 1, method: 'GET', url: 'https://app.example/go', href, async: true });
+  t.call('send', { id: 1 });
+  await t.done();
+  return t;
+};
+
+test('a redirect the transport followed to another origin without CORS headers is blocked', async () => {
+  const t = await follow({ ...reply(200, { 'set-cookie': 'a=1' }, 'secret'), url: 'https://other.example/secret' });
+  const last = t.props().at(-1);
+  assert.equal(last.status, 0);
+  assert.match(last.statusText, /blocked by CORS/);
+  assert.equal(last.responseText, undefined);
+  assert.deepEqual(t.jar, [], 'no cookie of another origin without withCredentials');
+});
+
+test('the final URL decides: allowed by CORS, or back on the page origin', async () => {
+  const cors = await follow({ ...reply(200, { 'access-control-allow-origin': '*' }, 'ok'), url: 'https://other.example/open' });
+  assert.equal(cors.props().at(-1).responseText, 'ok');
+  const same = await follow({ ...reply(200, {}, 'mine'), url: 'https://app.example/there' });
+  assert.equal(same.props().at(-1).responseText, 'mine');
+});
+
+test('an answer whose final URL the transport cannot tell is refused', async () => {
+  const t = await follow({ ...reply(200, {}, 'unknown'), url: undefined });
+  assert.equal(t.props().at(-1).status, 0);
+  assert.equal(t.props().at(-1).errorType, 'error');
+  assert.equal(t.props().at(-1).responseText, undefined);
+});
+

@@ -15,6 +15,12 @@ export interface CYLAjaxResponse {
   statusText: string;
   headers: Map<string, string[]>;
   body: Uint8Array;
+  /**
+   * [EN] The URL that answered. A transport that does not follow redirects gives the request's URL. The module checks CORS against this URL and refuses
+   *      an answer without it, so another origin's answer cannot pass for the requested one. [CN] 实际应答的 URL。不跟随重定向的传输层给出请求的 URL。
+   *      模块按此 URL 做 CORS 检查，缺少它的应答会被拒绝，因此其他源的应答无法冒充请求的地址。
+   */
+  url?: string;
 }
 
 /** [EN] What the transport gets: no redirect is followed by it (the module follows them). [CN] 传给传输层的请求：传输层不得自行跟随重定向。 */
@@ -571,7 +577,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     if (request.aborted) {
       return this.errorProperties(request, 0, 'aborted', 'abort');
     }
-    if (answer.status < 200 || answer.status > 299 ||
+    // [EN] As a browser: a preflight must not be redirected to another origin. [CN] 与浏览器一致：预检不得被重定向到其他源。
+    if (answer.url === undefined || cylAjaxOriginOf(answer.url) !== cylAjaxOriginOf(url) || answer.status < 200 || answer.status > 299 ||
       !cylAjaxPreflightAllows(answer.headers, request.pageOrigin, request.withCredentials, method, unsafe)) {
       return this.errorProperties(request, 0, 'blocked by CORS preflight: ' + url, 'error');
     }
@@ -641,8 +648,14 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           }
         }
         const answer = await this.transport.send({ token: request.id, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout });
+        const answered = answer.url;
+        if (answered === undefined || answered === '') {
+          return this.errorProperties(request, 0, 'blocked by CORS: the transport cannot tell which URL answered ' + url, 'error');
+        }
+        // [EN] A transport may have followed redirects itself: from here on the URL is the one that answered. [CN] 传输层可能自行跟随了重定向：此后 URL 以实际应答者为准。
+        url = answered;
         status = answer.status;
-        if (sendsCookies) {
+        if (sendsCookies && (request.withCredentials || cylAjaxIsSameOrigin(url, origin))) {
           for (const value of answer.headers.get('set-cookie') ?? []) {
             this.cookies.setCookie(url, value);
           }
