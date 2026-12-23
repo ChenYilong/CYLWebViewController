@@ -12,7 +12,7 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 | Item | State |
 |:---|:---|
 | `ajaxHook`: page XMLHttpRequest and fetch sent by native code (`CYLJSBridgeConfig.enableAjaxHook`, `CYLJSBridgeEngine.isAjaxHookActive`) | **written**, node-tested, **compiled** (`hvigorw assembleHap`), **run on the emulator** (see Evidence) |
-| Transport interface for HTTPDNS / own network library (`CYLJSBridgeConfig.ajaxTransport`) | written; default `CYLNetHttpAjaxTransport` over `@ohos.net.http` |
+| Transport interface for HTTPDNS / own network library (`CYLJSBridgeConfig.ajaxTransport`) | written; default `CYLNetHttpAjaxTransport`, over Remote Communication Kit since `e36cbe6` (the class name is from the `net.http` version) |
 | `eventLog`: `CYLJSBridgeAjaxModule.onRequestFinished` | written (callback only) |
 | Example: `ajaxHook` tag live in the Test panel (rebuilds the browser) | written, **compiled and seen on the emulator**: the tag flips, the page is loaded again |
 | Excluded page rules, hook without bridge | TODO (ArkWeb `scriptRules` only includes) |
@@ -26,7 +26,7 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 ### Files / 文件
 
 - `cylwebview/src/main/ets/CYLJSBridgeAjaxModule.ts`: the `ajax` module (pure TypeScript; network, cookies and codecs are interfaces): methods create / open / setRequestHeader / overrideMimeType / send / abort, redirect loop (301/302 POST and 303 become GET, 307/308 keep body, cookies per hop, `Authorization` dropped across origins), CORS and preflight as Android, body building (String, Blob, ArrayBuffer, FormData: urlencoded, text/plain, multipart).
-- `cylwebview/src/main/ets/CYLJSBridgeAjaxNative.ets`: `CYLNetHttpAjaxTransport` (`@ohos.net.http`), `CYLWebCookieStore` (`WebCookieManager`), `CYLAjaxNativeCodec` (`util`).
+- `cylwebview/src/main/ets/CYLJSBridgeAjaxNative.ets`: `CYLNetHttpAjaxTransport` (Remote Communication Kit), `CYLWebCookieStore` (`WebCookieManager`), `CYLAjaxNativeCodec` (`util`).
 - `CYLJSBridgeEngine.ets`: `enableAjaxHook`, `ajaxTransport`, `isAjaxHookActive`, `ajax`; the hook script `rawfile/cylwebview/CYLJSBridgeAjaxHook.js` (written by `scripts/sync-bridge-js.js`, `--check` guards it).
 - Tests: `cylwebview/test/CYLJSBridgeAjaxModule.test.mjs` (9), `scripts/shared-scenarios.test.js` now checks the HarmonyOS identifiers.
 
@@ -52,6 +52,17 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 - Debug start parameter added: `--pb ajaxHook true` (EntryAbility), like Android's `--ez ajaxHook true`; two checks added to `scripts/origin-test-server.js` (`redirectCookie`, `twoCookies`).
 
 **[CN]** 环境：Windows，DevEco Studio SDK 6.0.1（API 21），`hvigorw assembleHap`，Mate 70 Pro x86_64 模拟器（本会话启动并关闭），`scripts/origin-test-server.js 8765` 经 `hdc rport`。静态代码有 4 个编译错误（ArkTS 无全局 `URL`；`util.Base64Helper` 是实例类），已修复并 `BUILD SUCCESSFUL`。`/ajax.html` 开启 hook：20 项中 18 项为真（`sync:false` 为文档所述限制）；失败的 `patch`、`redirect302` 是 `@ohos.net.http` 的限制。关闭 hook：`hooked:false`，其余为真。测试面板：`Ajax hook` 标签可切换，`githubLogin` 开与关均 8/8 通过。开放问题：（1）`net.http` 自行跟随重定向且无关闭选项，POST 经 302 仍为 POST（限制，可用 `ajaxTransport` 接入其他网络栈）；302 设置的 Cookie 页面可见；（2）同一应答的两个 `Set-Cookie` 都会到达。已修复的缺陷见上。
+
+## Transport since `e36cbe6` (2026-12-23) / `e36cbe6` 起的传输层
+
+**[EN]** The default transport is Remote Communication Kit (`rcp`) with `autoRedirect: false`, no longer `@ohos.net.http`. The
+module's own redirect loop therefore runs: cookies are read and saved at every hop, the method changes as in a browser, and CORS
+is checked against the URL that answered. Everything below that names `net.http`, including the emulator run and its two limits
+(`PATCH`, POST after 302), was measured with the **old** transport. No emulator or device run of the new one is recorded. TODO:
+repeat the Ajax checks with it.
+**[CN]** 默认传输层改为 Remote Communication Kit（`rcp`，`autoRedirect: false`），不再是 `@ohos.net.http`。因此模块自己的重定向循环会执行：
+每一跳读写 Cookie，方法按浏览器规则改变，CORS 按实际应答的 URL 检查。下文提到 `net.http` 的内容（包括模拟器运行及其两个限制：
+`PATCH`、302 后的 POST）都是用**旧**传输层测得的。没有新传输层在模拟器或设备上运行的记录。TODO：用它重做 Ajax 检查。
 
 ## Limits found on the device / 在设备上发现的限制
 

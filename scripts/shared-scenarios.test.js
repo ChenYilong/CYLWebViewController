@@ -367,3 +367,14 @@ test('burst.html counts ok and failed requests and keeps the concurrency at c', 
     server.close()
   }
 })
+
+// [EN] #73 review (docs-1): the HarmonyOS example server needs a token; no document may say it runs without one.
+// [CN] #73 评审（docs-1）：鸿蒙示例服务需要令牌；任何文档都不能说它不需要。
+test('the documents say that the HarmonyOS example server needs a token', () => {
+  const server = fs.readFileSync(path.join(root, 'CrossPlatform/harmonyos-cylwebview/entry/src/main/ets/example/CYLExampleLocalServer.ets'), 'utf8')
+  assert.match(server, /token/)
+  for (const doc of ['docs/Local-Server.md', 'docs/Example-Showcase.md', 'docs/Example-Test-Panel.md']) {
+    const text = fs.readFileSync(path.join(root, doc), 'utf8')
+    assert.doesNotMatch(text, /HarmonyOS (example )?server takes no token|HarmonyOS servers?, which run without a token|鸿蒙示例服务不使用令牌|鸿蒙服务照常工作/, doc)
+  }
+})
