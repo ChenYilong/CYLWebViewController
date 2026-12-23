@@ -217,14 +217,16 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 
 - **[EN]** Android: the origin is the one the web view reports for the calling frame, never a value from the page. An address without an origin is opaque and needs CORS; a `file:` main page keeps same-origin access. A WebView without `DOCUMENT_START_SCRIPT` and `WEB_MESSAGE_LISTENER` gets no Ajax hook at all: its pages use the WebView's own `XMLHttpRequest`. A custom `WebViewClient` calls `onPageStarted(url)`; with `onPageStarted()` a `file:` page whose origin the WebView does not report counts as opaque. A synchronous call reports the frame's address, so a sandboxed frame counts there as the origin of its address.
 - **[CN]** Android：源是 WebView 为调用方 frame 报告的源，绝不取页面传来的值。没有源的地址为不透明源，需要 CORS；`file:` 主页面保持同源访问。不支持 `DOCUMENT_START_SCRIPT` 与 `WEB_MESSAGE_LISTENER` 的 WebView 完全不启用 Ajax hook：页面使用 WebView 自身的 `XMLHttpRequest`。自定义 `WebViewClient` 应调用 `onPageStarted(url)`；调用 `onPageStarted()` 时，WebView 未报告源的 `file:` 页面按不透明源处理。同步调用报告的是 frame 的地址，因此沙箱 frame 在此按其地址的源计算。
-- **[EN]** HarmonyOS: the address of the calling frame. A sandboxed frame counts as its address; `about:`, `data:` and `srcdoc` frames are opaque; `file:` pages keep same-origin access.
-- **[CN]** HarmonyOS：取调用方 frame 的地址。沙箱 frame 按其地址计算；`about:`、`data:`、`srcdoc` frame 为不透明源；`file:` 页面保持同源访问。
+- **[EN]** HarmonyOS: the address of the calling frame. A sandboxed frame counts as its address; `data:` frames are opaque (`about:` and `srcdoc` frames: see below); `file:` pages keep same-origin access.
+- **[CN]** HarmonyOS：取调用方 frame 的地址。沙箱 frame 按其地址计算；`data:` frame 为不透明源（`about:` 与 `srcdoc` frame 见下文）；`file:` 页面保持同源访问。
 - **[EN]** Android and HarmonyOS: an initial `about:blank` iframe has no `window.CYLJSBridge`; its requests are the browser's own.
 - **[CN]** Android 与 HarmonyOS：初始的 `about:blank` iframe 没有 `window.CYLJSBridge`，其请求是浏览器自身的请求。
-- **[EN]** HarmonyOS: every `about:` iframe (`srcdoc` too) uses the browser's `XMLHttpRequest`, because the system does not say which page such a frame belongs to.
-- **[CN]** HarmonyOS：所有 `about:` iframe（含 `srcdoc`）都使用浏览器自带的 `XMLHttpRequest`，因为系统不告知这类 frame 属于哪个页面。
-- **[EN]** All platforms: a relative address in a `srcdoc` iframe is resolved against the parent page.
-- **[CN]** 全平台：`srcdoc` iframe 中的相对地址按父页面解析。
+- **[EN]** HarmonyOS: an `about:` frame (`srcdoc` too) uses the browser's `XMLHttpRequest` on every API version, so its requests do not go through native code. The system does not say which page such a frame belongs to.
+- **[CN]** HarmonyOS：`about:` frame（含 `srcdoc`）在所有 API 版本上都使用浏览器自带的 `XMLHttpRequest`，因此其请求不经过原生代码。系统不告知这类 frame 属于哪个页面。
+- **[EN]** Android: a relative address in a `srcdoc` iframe is resolved against the parent page's base address.
+- **[CN]** Android：`srcdoc` iframe 中的相对地址按父页面的基准地址（base）解析。
+- **[EN]** iOS: a page of a custom scheme without a host (`myapp:///...`) needs CORS for a request to another origin, like a page with a host.
+- **[CN]** iOS：没有主机的自定义 scheme 页面（`myapp:///...`）请求其他源时需要 CORS，与有主机的页面相同。
 - **[EN]** `Origin: null` is not sent after a cross-origin hop.
 - **[CN]** 跨源跳转之后不发送 `Origin: null`。
 

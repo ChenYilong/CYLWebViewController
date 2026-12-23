@@ -3,6 +3,8 @@
 ## Unreleased
 - **[EN]** Ajax hook: a relative address in a `srcdoc` iframe is resolved against the parent page.
 - **[CN]** Ajax hook：`srcdoc` iframe 中的相对地址按父页面解析。
+- **[EN]** **Behaviour change**, iOS: a page of a custom scheme without a host (`myapp:///...`) now needs CORS for a request to another origin, like a page with a host. Before, it counted as same-origin with every target.
+- **[CN]** **行为变化**（iOS）：没有主机的自定义 scheme 页面（`myapp:///...`）请求其他源时现在需要 CORS，与有主机的页面相同。此前它与任何目标都算同源。
 - **[EN]** **Behaviour change**, iOS: `cylHandleSyncCall(withPrompt:defaultText:completionHandler:)` (without the frame) is deprecated and logs a warning. The caller is unknown without a frame: a hooked `document.cookie` read is empty, `setCookie` sets nothing and a synchronous Ajax request fails. Use `cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` with the `initiatedByFrame` of the prompt delegate method; `CYLWebView` does.
 - **[CN]** **行为变化**（iOS）：`cylHandleSyncCall(withPrompt:defaultText:completionHandler:)`（不带 frame）已弃用并记录警告。没有 frame 时调用方未知：被 hook 的 `document.cookie` 读取为空、`setCookie` 不设置任何内容、同步 Ajax 请求失败。请使用 `cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` 并传入 prompt 代理方法的 `initiatedByFrame`；`CYLWebView` 已经这样做。
 - **[EN]** **Behaviour change**, iOS: a `withCredentials` Ajax request to another site no longer carries cookies marked Strict or Lax, unless the hosts are related, the cookie's `Domain` covers the page's host, or both hosts are in `CYLJSBridgeConfig.ajaxSameSiteHosts`. A cookie without a SameSite mark is sent as before (a known limit). A built-in module only receives the frame keys `cylFrameURL`, `cylFrameOrigin`; an app's own module gets the data as the page sent it.
