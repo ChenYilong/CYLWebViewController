@@ -148,6 +148,31 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         XCTAssertTrue(message.hasPrefix("read="), "the iframe got an answer: \(message)")
     }
 
+    // [EN] Answers go to the frame that asked: an iframe of another origin that listens to every message sees nothing of the top page's
+    //      Ajax answers, and still gets its own.
+    // [CN] 应答只交给发起请求的 frame：另一个源的 iframe 监听所有消息，也看不到顶层页面 Ajax 的应答，同时仍能收到自己的应答。
+    func testACrossSiteIframeSeesNoAnswerOfTheTopPageButGetsItsOwn() {
+        let webView = makeWebView()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        window.isHidden = false
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        engine.config.enableAjaxHook = true
+        defer { engine.config.enableAjaxHook = false; window.isHidden = true }
+        webView.navigationDelegate = waiter
+        loadPage(URL(string: "http://127.0.0.1:\(server.port)/withspy")!, in: webView, waiter: waiter)
+        var spy = ""
+        let deadline = Date(timeIntervalSinceNow: 60)
+        while spy.isEmpty, deadline.timeIntervalSinceNow > 0 {
+            spy = evaluate("window.cylSpy || ''", in: webView) as? String ?? ""
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        }
+        XCTAssertEqual(evaluate("window.cylTop || ''", in: webView) as? String, "200:echo:POST:TOPSECRET", "the top page got its own answer")
+        XCTAssertTrue(spy.hasPrefix("spy="), "the iframe reported: \(spy)")
+        XCTAssertFalse(spy.contains("TOPSECRET"), "the iframe saw the top page's answer: \(spy)")
+        XCTAssertTrue(spy.contains("200:echo:POST:OWN"), "the iframe got its own answer: \(spy)")
+    }
+
     // [EN] cookie-offline-3: a main-frame page keeps calling while its navigation to another host never answers; the address WebKit
     //      reports for the web view is already the pending one, the frame's is not.
     // [CN] cookie-offline-3：主 frame 页面在跳转到永不应答的另一个主机期间继续调用；WebKit 给出的 web view 地址已是待加载地址，frame 的不是。
@@ -259,5 +284,109 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         XCTAssertFalse(head.contains("forged=1"), "no forged Cookie: \(head)")
         XCTAssertFalse(head.contains("evil.example"), "no forged Origin, Host or Referer: \(head)")
         XCTAssertTrue(head.contains("X-Allowed: yes"), "an ordinary header still goes: \(head)")
+    }
+}
+
+// [EN] The header rule for calls from the page, tested on the functions (URLSession may drop such headers by itself).
+// [CN] 页面调用的请求头规则，直接测试函数（URLSession 可能自行丢弃这类头）。
+final class CYLJSBridgeHeaderRuleTests: XCTestCase {
+    func testAHeaderNameMustBeAnHTTPToken() {
+        XCTAssertNil(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "Cookie: sid=forged; x", value: "1"))
+        XCTAssertNil(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "X-A\r\nCookie", value: "1"))
+        XCTAssertNil(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "", value: "1"))
+        XCTAssertNil(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "Cookie", value: "sid=1"))
+        XCTAssertEqual(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "X-Token_1.a~", value: "1")?.name, "X-Token_1.a~")
+    }
+
+    func testAValueIsStrippedAtBothEndsAndRefusedWithALineBreakInside() {
+        XCTAssertEqual(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "Authorization", value: "Basic YTpi\n")?.value, "Basic YTpi")
+        XCTAssertEqual(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "X-A", value: " \t v \r\n")?.value, "v")
+        XCTAssertNil(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "X-A", value: "a\r\nCookie: x"))
+        XCTAssertNil(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "X-A", value: "a\0b"))
+    }
+
+    func testARefererOrUserAgentWithALineBreakIsDetected() {
+        XCTAssertTrue(CYLJSBridgeXMLHttpRequest.hasLineBreakOrNUL("https://a/\r\nX: y"))
+        XCTAssertTrue(CYLJSBridgeXMLHttpRequest.hasLineBreakOrNUL("UA\0"))
+        XCTAssertFalse(CYLJSBridgeXMLHttpRequest.hasLineBreakOrNUL("Mozilla/5.0 (iPhone)"))
+    }
+}
+
+// [EN] SameSite for requests of a page to another site with `withCredentials`: Strict and Lax cookies stay back, an unmarked cookie is sent,
+//      and every cookie is sent to the page's own host. The two sites are the same local server under `127.0.0.1` and `localhost`.
+// [CN] 页面带 `withCredentials` 向其他站点发请求时的 SameSite：Strict 与 Lax 的 cookie 不发送，未标记的发送，发往页面自己的主机时全部发送。
+//      两个站点是同一个本地服务的 `127.0.0.1` 与 `localhost` 两个名称。
+final class CYLJSBridgeSameSiteTests: XCTestCase {
+    private let waiter = CYLNavigationWaiter()
+    private var server = CYLLocalHTTPServer()
+    private let names = ["cylSsStrict", "cylSsLax", "cylSsNone"]
+
+    override func setUp() {
+        super.setUp()
+        server = CYLLocalHTTPServer()
+        XCTAssertTrue(server.start())
+        for (name, policy) in [("cylSsStrict", HTTPCookieStringPolicy.sameSiteStrict), ("cylSsLax", .sameSiteLax)] {
+            HTTPCookieStorage.shared.setCookie(HTTPCookie(properties: [.domain: "localhost", .path: "/", .name: name, .value: "1", .sameSitePolicy: policy])!)
+        }
+        HTTPCookieStorage.shared.setCookie(HTTPCookie(properties: [.domain: "localhost", .path: "/", .name: "cylSsNone", .value: "1"])!)
+    }
+
+    override func tearDown() {
+        HTTPCookieStorage.shared.cookies?.filter { $0.name.hasPrefix("cylSs") }.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
+        CYLJSBridgeConfig.ajaxSameSiteHosts = []
+        server.stop()
+        super.tearDown()
+    }
+
+    private func cookiesSeen(pageHost: String, targetHost: String) -> String {
+        let webView = makeWebView()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        window.isHidden = false
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        engine.config.enableAjaxHook = true
+        defer { engine.config.enableAjaxHook = false; window.isHidden = true }
+        webView.navigationDelegate = waiter
+        loadPage(URL(string: "http://\(pageHost):\(server.port)/page")!, in: webView, waiter: waiter)
+        _ = evaluate("""
+        window.cylText = null; var x = new XMLHttpRequest(); x.open('GET', 'http://\(targetHost):\(server.port)/cookies', true); x.withCredentials = true;
+        x.onloadend = function () { window.cylText = x.status + ':' + x.responseText; }; x.send();
+        """, in: webView)
+        var text = ""
+        let deadline = Date(timeIntervalSinceNow: 60)
+        while text.isEmpty, deadline.timeIntervalSinceNow > 0 {
+            text = evaluate("window.cylText || ''", in: webView) as? String ?? ""
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        }
+        return text
+    }
+
+    func testStrictAndLaxCookiesStayBackAcrossSitesButAnUnmarkedOneIsSent() {
+        let text = cookiesSeen(pageHost: "127.0.0.1", targetHost: "localhost")
+        XCTAssertTrue(text.hasPrefix("200:"), "the request was answered: \(text)")
+        XCTAssertFalse(text.contains("cylSsStrict"), "a Strict cookie went to another site: \(text)")
+        XCTAssertFalse(text.contains("cylSsLax"), "a Lax cookie went to another site: \(text)")
+        XCTAssertTrue(text.contains("cylSsNone"), "an unmarked cookie is sent as before: \(text)")
+    }
+
+    func testEveryCookieGoesToThePagesOwnHost() {
+        let text = cookiesSeen(pageHost: "localhost", targetHost: "localhost")
+        XCTAssertTrue(text.contains("cylSsStrict") && text.contains("cylSsLax") && text.contains("cylSsNone"), "the page's own host gets all: \(text)")
+    }
+
+    func testAListedPairOfHostsCountsAsOneSite() {
+        CYLJSBridgeConfig.ajaxSameSiteHosts = ["127.0.0.1", "localhost"]
+        let text = cookiesSeen(pageHost: "127.0.0.1", targetHost: "localhost")
+        XCTAssertTrue(text.contains("cylSsStrict") && text.contains("cylSsLax") && text.contains("cylSsNone"), "listed hosts are one site: \(text)")
+    }
+
+    func testTheSameSiteRuleOnThePureFunctions() {
+        let strict = HTTPCookie(properties: [.domain: ".example.com", .path: "/", .name: "a", .value: "1", .sameSitePolicy: HTTPCookieStringPolicy.sameSiteStrict])!
+        let plain = HTTPCookie(properties: [.domain: "api.other.test", .path: "/", .name: "b", .value: "1", .sameSitePolicy: HTTPCookieStringPolicy.sameSiteLax])!
+        XCTAssertTrue(CYLWebViewCookieManager.sameSiteAllows(strict, targetHost: "api.example.com", callerHost: "www.example.com", sameSiteHosts: []), "the domain covers the caller")
+        XCTAssertTrue(CYLWebViewCookieManager.sameSiteAllows(plain, targetHost: "api.other.test", callerHost: "other.test", sameSiteHosts: []), "a parent and its subdomain")
+        XCTAssertFalse(CYLWebViewCookieManager.sameSiteAllows(plain, targetHost: "api.other.test", callerHost: "evil.test", sameSiteHosts: []))
+        XCTAssertFalse(CYLWebViewCookieManager.sameSiteAllows(plain, targetHost: "api.other.test", callerHost: "evil.test", sameSiteHosts: ["api.other.test"]), "one host listed is not enough")
+        XCTAssertTrue(CYLWebViewCookieManager.sameSiteAllows(plain, targetHost: "api.other.test", callerHost: "evil.test", sameSiteHosts: ["API.other.test", "evil.test"]))
     }
 }

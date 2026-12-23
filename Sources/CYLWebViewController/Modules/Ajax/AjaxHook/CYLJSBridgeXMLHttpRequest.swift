@@ -104,6 +104,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     //      `xhr.withCredentials`，以及要求字节的 `responseType`。
     private var pageOrigin: String?
     private var originHeader: String?
+    private var callerHost: String?
     private var withCredentials = false
     private var responseType = ""
     private var responseBase64: String?
@@ -241,6 +242,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         // [EN] A `file:` page keeps its old rule (same-origin as everything): bundled local pages stay usable. A known limit (CHANGELOG).
         // [CN] `file:` 页面保持原规则（与所有地址同源）：内置本地页面仍可使用。这是已知限制（见 CHANGELOG）。
         pageOrigin = (pageUrl == nil || page?.isFileURL == true) ? nil : (CYLJSBridgeXMLHttpRequest.originOf(page) ?? "null")
+        callerHost = page?.host
         originHeader = CYLJSBridgeXMLHttpRequest.originHeaderOf(page) ?? (pageUrl == nil ? nil : "null")
         self.withCredentials = withCredentials
         createHttpRequest(withMethod: method, url: url)
@@ -370,10 +372,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         //      `Cookie`, `Origin` and `Referer` itself, by its own rules, and the others belong to the network stack.
         // [CN] 页面不能设置浏览器禁止脚本设置的请求头（Fetch 标准的 "forbidden request-header"）：`Cookie`、`Origin`、`Referer` 由桥按自己的
         //      规则写入，其余属于网络栈。
-        if CYLJSBridgeXMLHttpRequest.isForbiddenRequestHeader(headerName) {
-            return
-        }
-        request?.setValue(headerValue, forHTTPHeaderField: headerName)
+        guard let header = CYLJSBridgeXMLHttpRequest.acceptedHeader(name: headerName, value: headerValue) else { return }
+        request?.setValue(header.value, forHTTPHeaderField: header.name)
     }
 
     // "text/html;charset=gbk", "gbk" will be extracted, others will be ignored.
@@ -830,7 +830,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             // [CN] 桥自己写完整的 `Cookie` 请求头（`syncRequestCookie`：Secure cookie 不走 http）并保存应答的 cookie（`storeCookies`）：
             //      URLSession 不能再自行添加 cookie，因为 iOS 27 起它会把 Secure cookie 交给 `http://localhost` 与 `http://127.0.0.1`。
             request.httpShouldHandleCookies = false
-            CYLWebViewCookieManager.syncRequestCookie(request)
+            // [EN] SameSite: a page's request carries Strict / Lax cookies to another site only by the rule of `ajaxSameSiteHosts`.
+            // [CN] SameSite：页面的请求只按 `ajaxSameSiteHosts` 的规则把 Strict / Lax cookie 带到其他站点。
+            CYLWebViewCookieManager.syncRequestCookie(request, callerHost: pageOrigin == nil ? nil : (callerHost ?? ""), sameSiteHosts: CYLJSBridgeConfig.ajaxSameSiteHosts)
         } else {
             request.httpShouldHandleCookies = false
             request.setValue(nil, forHTTPHeaderField: "Cookie")
@@ -1006,6 +1008,26 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         "cookie", "cookie2", "date", "dnt", "expect", "host", "keep-alive", "origin", "referer", "set-cookie", "te", "trailer",
         "transfer-encoding", "upgrade", "via", "x-cylcurl-config-id",
     ]
+
+    // [EN] What a page may set: the name must be an HTTP token (so "Cookie: sid=x; y" is no name), the value is stripped of space, tab, CR
+    //      and LF at both ends (as a browser does) and is dropped when a CR, LF or NUL is left inside; then the forbidden list is checked.
+    // [CN] 页面可以设置的头：名称必须是 HTTP token（因此 "Cookie: sid=x; y" 不是名称）；值先去掉两端的空格、制表符、CR、LF（与浏览器一致），
+    //      中间仍有 CR、LF 或 NUL 则忽略该头；然后检查禁用列表。
+    static func acceptedHeader(name: String, value: String?) -> (name: String, value: String)? {
+        guard isHTTPToken(name), !isForbiddenRequestHeader(name) else { return nil }
+        let stripped = (value ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \t\r\n"))
+        guard !hasLineBreakOrNUL(stripped) else { return nil }
+        return (name, stripped)
+    }
+
+    static func isHTTPToken(_ name: String) -> Bool {
+        let allowed = CharacterSet(charactersIn: "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        return !name.isEmpty && name.unicodeScalars.allSatisfy { allowed.contains($0) }
+    }
+
+    static func hasLineBreakOrNUL(_ value: String) -> Bool {
+        value.unicodeScalars.contains { $0 == "\r" || $0 == "\n" || $0 == "\0" }
+    }
 
     static func isForbiddenRequestHeader(_ name: String) -> Bool {
         let lower = name.trimmingCharacters(in: .whitespaces).lowercased()

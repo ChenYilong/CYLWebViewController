@@ -16,6 +16,32 @@ public class CYLWebViewCookieManager: NSObject {
     /// [CN] 用于同步首个同步请求的 cookie
     @objc(syncRequestCookie:)
     public class func syncRequestCookie(_ request: NSMutableURLRequest) {
+        syncRequestCookie(request, callerHost: nil, sameSiteHosts: [])
+    }
+
+    /// [EN] True when one host is the other or a subdomain of it. [CN] 两个主机相同或互为子域时为 true。
+    static func hostsAreRelated(_ a: String, _ b: String) -> Bool {
+        let x = a.lowercased(), y = b.lowercased()
+        return x == y || x.hasSuffix("." + y) || y.hasSuffix("." + x)
+    }
+
+    /// [EN] Whether a cookie may go to `targetHost` for a request of a page on `callerHost`: a cookie marked Strict or Lax stays back
+    ///      across sites, unless the hosts are related, the cookie's domain also covers the caller's host, or both hosts are in `sameSiteHosts`.
+    /// [CN] 页面（主机 `callerHost`）发往 `targetHost` 的请求是否可以携带该 cookie：标为 Strict / Lax 的 cookie 不跨站发送，
+    ///      除非两个主机相关、cookie 的 domain 也覆盖调用方主机，或两个主机都在 `sameSiteHosts` 中。
+    static func sameSiteAllows(_ cookie: HTTPCookie, targetHost: String, callerHost: String, sameSiteHosts: [String]) -> Bool {
+        guard let policy = cookie.sameSitePolicy, policy == .sameSiteStrict || policy == .sameSiteLax else { return true }
+        if hostsAreRelated(targetHost, callerHost) { return true }
+        let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        let caller = callerHost.lowercased()
+        if !domain.isEmpty, caller == domain || caller.hasSuffix("." + domain) { return true }
+        let listed = Set(sameSiteHosts.map { $0.lowercased() })
+        return listed.contains(targetHost.lowercased()) && listed.contains(caller)
+    }
+
+    /// [EN] `syncRequestCookie` for a request of a page on `callerHost` (nil: no SameSite rule, the native callers).
+    /// [CN] 页面（主机 `callerHost`）的请求使用的 `syncRequestCookie`（nil：不适用 SameSite 规则，即原生调用）。
+    static func syncRequestCookie(_ request: NSMutableURLRequest, callerHost: String?, sameSiteHosts: [String]) {
         guard let url = request.url else {
             return
         }
@@ -26,7 +52,12 @@ public class CYLWebViewCookieManager: NSObject {
         // [CN] Secure cookie 在任何系统上都不写入明文 http 请求：iOS 27 起 `HTTPCookieStorage` 会把 Secure cookie 交给
         //      `http://localhost` 与 `http://127.0.0.1`（27.2 模拟器实测，26.5 不会），浏览器对回环地址可以这样做，桥不这样做。
         let isHTTPS = url.scheme?.lowercased() == "https"
-        let availableCookie = (HTTPCookieStorage.shared.cookies(for: url) ?? []).filter { isHTTPS || !$0.isSecure }
+        let targetHost = url.host ?? ""
+        let availableCookie = (HTTPCookieStorage.shared.cookies(for: url) ?? []).filter { cookie in
+            guard isHTTPS || !cookie.isSecure else { return false }
+            guard let callerHost else { return true }
+            return sameSiteAllows(cookie, targetHost: targetHost, callerHost: callerHost, sameSiteHosts: sameSiteHosts)
+        }
         if !availableCookie.isEmpty {
             let reqHeader = HTTPCookie.requestHeaderFields(with: availableCookie)
             let cookieStr = reqHeader["Cookie"]

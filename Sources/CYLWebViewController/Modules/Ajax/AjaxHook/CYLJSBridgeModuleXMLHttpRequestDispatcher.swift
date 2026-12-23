@@ -69,8 +69,12 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
         let xhr = getXHR(engine.webView, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String) ?? generateXHR(engine, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String, responseCallback: responseCallback)
         let method = params?["method"] as? String
         var url = params?["url"] as? String
-        let userAgent = params?["useragent"] as? String ?? "iOS"
-        let referer = params?["referer"] as? String
+        // [EN] A user agent or referer with CR, LF or NUL is ignored (the default agent / the frame's own address is used).
+        // [CN] 含 CR、LF、NUL 的 user agent 或 referer 被忽略（改用默认值 / frame 自己的地址）。
+        var userAgent = params?["useragent"] as? String ?? "iOS"
+        if CYLJSBridgeXMLHttpRequest.hasLineBreakOrNUL(userAgent) { userAgent = "iOS" }
+        var referer = params?["referer"] as? String
+        if let claimed = referer, CYLJSBridgeXMLHttpRequest.hasLineBreakOrNUL(claimed) { referer = nil }
         let scheme = params?["scheme"] as? String
         let host = params?["host"] as? String
         let port = params?["port"] as? String ?? ""

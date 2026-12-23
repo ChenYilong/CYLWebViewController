@@ -389,6 +389,30 @@ final class CYLLocalHTTPServer {
             parent.postMessage('read=' + JSON.stringify(read), '*');
             </script>frame</body></html>
             """
+        case "/withspy":
+            // [EN] A page whose cross-site iframe (`localhost`) listens to every message; after the iframe loaded, the top page sends an Ajax POST with a secret body. [CN] 跨站 iframe（`localhost`）监听所有消息的页面；iframe 加载后，顶层页面发送带机密内容的 Ajax POST。
+            responseBody = """
+            <html><body>top<script>
+            window.addEventListener('message', function (e) { if (e.data && e.data.indexOf && e.data.indexOf('spy=') === 0) { window.cylSpy = e.data; } });
+            function go() {
+              var x = new XMLHttpRequest(); x.open('POST', '/echo'); x.setRequestHeader('Content-Type', 'text/plain');
+              x.onloadend = function () { window.cylTop = x.status + ':' + x.responseText; document.getElementById('f').contentWindow.postMessage('top-done', '*'); };
+              x.send('TOPSECRET');
+            }
+            </script><iframe id='f' onload='go()' src='http://localhost:\(port)/spyframe'></iframe></body></html>
+            """
+        case "/spyframe":
+            responseBody = """
+            <html><body><script>
+            var log = [];
+            window.addEventListener('message', function (e) { try { log.push(typeof e.data === 'string' ? e.data : JSON.stringify(e.data)); } catch (err) {} });
+            var own = '';
+            var x = new XMLHttpRequest(); x.open('POST', '/echo'); x.setRequestHeader('Content-Type', 'text/plain');
+            x.onloadend = function () { own = x.status + ':' + x.responseText; };
+            x.send('OWN');
+            window.addEventListener('message', function (e) { if (e.data === 'top-done') { setTimeout(function () { parent.postMessage('spy=' + JSON.stringify({ own: own, log: log }), '*'); }, 1500); } });
+            </script>frame</body></html>
+            """
         case "/usecached":
             responseBody = "<html><head><script src='/cached.js'></script><script src='/nocache.js'></script></head><body>use</body></html>"
         case "/prefetch":
