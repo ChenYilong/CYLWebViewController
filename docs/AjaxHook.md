@@ -219,6 +219,12 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 - **[CN]** Android：源是 WebView 为调用方 frame 报告的源，绝不取页面传来的值。没有源的地址为不透明源，需要 CORS；`file:` 主页面保持同源访问。不支持 `DOCUMENT_START_SCRIPT` 与 `WEB_MESSAGE_LISTENER` 的 WebView 完全不启用 Ajax hook：页面使用 WebView 自身的 `XMLHttpRequest`。自定义 `WebViewClient` 应调用 `onPageStarted(url)`；调用 `onPageStarted()` 时，WebView 未报告源的 `file:` 页面按不透明源处理。同步调用报告的是 frame 的地址，因此沙箱 frame 在此按其地址的源计算。
 - **[EN]** HarmonyOS: the address of the calling frame. A sandboxed frame counts as its address; `about:`, `data:` and `srcdoc` frames are opaque; `file:` pages keep same-origin access.
 - **[CN]** HarmonyOS：取调用方 frame 的地址。沙箱 frame 按其地址计算；`about:`、`data:`、`srcdoc` frame 为不透明源；`file:` 页面保持同源访问。
+- **[EN]** Android and HarmonyOS: an initial `about:blank` iframe has no `window.CYLJSBridge`; its requests are the browser's own.
+- **[CN]** Android 与 HarmonyOS：初始的 `about:blank` iframe 没有 `window.CYLJSBridge`，其请求是浏览器自身的请求。
+- **[EN]** HarmonyOS: every `about:` iframe (`srcdoc` too) uses the browser's `XMLHttpRequest`, because the system does not say which page such a frame belongs to.
+- **[CN]** HarmonyOS：所有 `about:` iframe（含 `srcdoc`）都使用浏览器自带的 `XMLHttpRequest`，因为系统不告知这类 frame 属于哪个页面。
+- **[EN]** All platforms: a relative address in a `srcdoc` iframe is resolved against the parent page.
+- **[CN]** 全平台：`srcdoc` iframe 中的相对地址按父页面解析。
 - **[EN]** `Origin: null` is not sent after a cross-origin hop.
 - **[CN]** 跨源跳转之后不发送 `Origin: null`。
 
@@ -236,6 +242,8 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 - **[CN]** iOS 请求头：页面给出的名称必须是 HTTP token；值去掉两端的空格、制表符与换行，中间仍有换行或 NUL 则忽略。原生调用 `setRequestHeader` 只检查禁用列表。
 - **[EN]** SameSite, iOS: a `withCredentials` request to another site carries no cookie marked Strict or Lax, unless one host is a subdomain of the other, the cookie's `Domain` covers the page's host, or both hosts are in `CYLJSBridgeConfig.ajaxSameSiteHosts`. A frame without a host is cross-site to every target. Unmarked cookies are sent as before.
 - **[CN]** SameSite（iOS）：发往其他站点的 `withCredentials` 请求不携带标记为 Strict 或 Lax 的 Cookie，除非两个主机互为子域、Cookie 的 `Domain` 覆盖页面主机，或两者都在 `CYLJSBridgeConfig.ajaxSameSiteHosts` 中。没有主机的 frame 对任何目标都是跨站。未标记的 Cookie 照旧发送。
+- **[EN]** iOS 27: the system itself sends Secure cookies over http to loopback addresses (`localhost`, `127.0.0.1`) and to no other host. The bridge never does.
+- **[CN]** iOS 27：系统自身会经 http 向回环地址（`localhost`、`127.0.0.1`）发送 Secure cookie，对其他主机不会。桥从不这样做。
 - **[EN]** Android: an answer over `ajaxMaxResponseBytes` ends with status 0 and an error. The default is a sixteenth of the app's largest heap; this value was chosen, not measured.
 - **[CN]** Android：超过 `ajaxMaxResponseBytes` 的应答以状态 0 和错误结束。默认值为应用最大堆内存的十六分之一；该值是选定的，未经测量。
 - **[EN]** Android: a `dispatchCall` `send` of a request opened with `async=false` answers its callback later, from a network thread.

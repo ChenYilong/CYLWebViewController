@@ -1,14 +1,16 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** Ajax hook: a relative address in a `srcdoc` iframe is resolved against the parent page.
+- **[CN]** Ajax hook：`srcdoc` iframe 中的相对地址按父页面解析。
 - **[EN]** **Behaviour change**, iOS: `cylHandleSyncCall(withPrompt:defaultText:completionHandler:)` (without the frame) is deprecated and logs a warning. The caller is unknown without a frame: a hooked `document.cookie` read is empty, `setCookie` sets nothing and a synchronous Ajax request fails. Use `cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` with the `initiatedByFrame` of the prompt delegate method; `CYLWebView` does.
 - **[CN]** **行为变化**（iOS）：`cylHandleSyncCall(withPrompt:defaultText:completionHandler:)`（不带 frame）已弃用并记录警告。没有 frame 时调用方未知：被 hook 的 `document.cookie` 读取为空、`setCookie` 不设置任何内容、同步 Ajax 请求失败。请使用 `cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` 并传入 prompt 代理方法的 `initiatedByFrame`；`CYLWebView` 已经这样做。
 - **[EN]** **Behaviour change**, iOS: a `withCredentials` Ajax request to another site no longer carries cookies marked Strict or Lax, unless the hosts are related, the cookie's `Domain` covers the page's host, or both hosts are in `CYLJSBridgeConfig.ajaxSameSiteHosts`. A cookie without a SameSite mark is sent as before (a known limit). A built-in module only receives the frame keys `cylFrameURL`, `cylFrameOrigin`; an app's own module gets the data as the page sent it.
 - **[CN]** **行为变化**（iOS）：发往其他站点的 `withCredentials` Ajax 请求不再携带标记为 Strict 或 Lax 的 Cookie，除非两个主机相关、Cookie 的 `Domain` 覆盖页面主机，或两个主机都在 `CYLJSBridgeConfig.ajaxSameSiteHosts` 中。没有 SameSite 标记的 Cookie 照旧发送（已知限制）。只有内置模块会收到 frame 键 `cylFrameURL`、`cylFrameOrigin`；App 自己的模块得到页面原样发送的数据。
 - **[EN]** **Behaviour change**, HarmonyOS below 6.0 (API 20): native Ajax serves only frames of the top page's origin; other frames use the browser's own `XMLHttpRequest` and do not go through the app's transport.
-- **[EN]** **Behaviour change**, HarmonyOS: a sandboxed iframe uses the browser's own `XMLHttpRequest`.
+- **[EN]** **Behaviour change**, HarmonyOS: a sandboxed or `about:` (`srcdoc` too) iframe uses the browser's own `XMLHttpRequest`.
 - **[CN]** **行为变化**（HarmonyOS 6.0 即 API 20 以下）：原生 Ajax 只服务与顶层页面同源的 frame；其他 frame 使用浏览器自带的 `XMLHttpRequest`，不经过 App 的传输层。
-- **[CN]** **行为变化**（HarmonyOS）：沙箱 iframe 使用浏览器自带的 `XMLHttpRequest`。
+- **[CN]** **行为变化**（HarmonyOS）：沙箱或 `about:`（含 `srcdoc`）iframe 使用浏览器自带的 `XMLHttpRequest`。
 - **[EN]** **Behaviour change**, Android and HarmonyOS: a header value from a page is stripped of spaces, tabs and line breaks at both ends, as in a browser. For the form type of a request only the three HTML form types are accepted.
 - **[CN]** **行为变化**（Android、HarmonyOS）：页面给出的请求头值与浏览器一样去掉两端的空格、制表符与换行。请求的表单类型只接受三种 HTML 表单类型。
 - **[EN]** **Behaviour change**, Android: new setting `CYLWebViewHttpDns.connectTimeoutMillis`, default 10000 ms as before. It limits the connection to every address the proxy tries, also hosts without a mapping and the system DNS fallback.
