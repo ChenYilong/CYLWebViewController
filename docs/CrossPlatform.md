@@ -70,10 +70,12 @@ iframes, third-party sites) must name its origins**, and what that takes differs
 **[EN]** With the Ajax hook on, native code applies the browser's origin rules on Android (and so Flutter and React
 Native), HarmonyOS and iOS: cookies go to another origin only with `withCredentials`, a non-simple request there needs a
 preflight, and an answer of another origin reaches the page only when its CORS headers allow it. The app sends the
-request, so turn the hook on only for pages the app trusts.
+request, so turn the hook on only for pages the app trusts. Redirects differ from a browser in places, and with
+`CYLJSBridgeConfig.ajaxDelegateManager` (iOS) or an own transport only part of the rules may apply ([AjaxHook.md](AjaxHook.md), "Limits").
 **[CN]** 开启 Ajax hook 后，Android（因而 Flutter 与 React Native）、鸿蒙与 iOS 的原生代码执行浏览器的源规则：仅在 `withCredentials`
 时向其他源发送 Cookie，发往其他源的非简单请求需要预检，其他源的应答只有在 CORS 头允许时才交给页面。请求由 App 发出，因此只对 App
-信任的页面开启。
+信任的页面开启。重定向处理与浏览器有不同之处；使用 `CYLJSBridgeConfig.ajaxDelegateManager`（iOS）或自有传输层时可能只有部分规则生效
+（[AjaxHook.md](AjaxHook.md) 的“限制”）。
 
 **[CN]** 哪些页面可以调用原生：各平台的默认值与 iOS 相同，即 WebView 展示的所有页面的所有 frame 都能调用全部已注册模块。
 **展示非自有页面（用户提供的链接、iframe 中的广告、第三方站点）的 App 必须指定来源**，各平台的做法见上表。
@@ -92,7 +94,7 @@ The iOS core has five parts. "n/a" means the problem the part solves does not ex
 | Cookie sync | yes | n/a: `CookieManager` is shared with the app (`CYLWebViewCookieInstrumentedTest`: 7 tests on a real WebView) | n/a | n/a | n/a | n/a |
 | Web view pool | yes | `CYLWebViewPool` since 2026-12-13 (`prepare`, `take`, `give`, `clear`; unit tests of the pool logic; the demo's Events page takes its web view from the pool: on an emulator the same view came back with its history and added modules cleared) | preloading only (`CYLWebViewPreloader`: warm-up, preconnect, prefetch), no pool of web view instances; compiled, not run ([HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md)) | `CYLWebView(useWebViewPool: true)` takes the web view from the core pool; off-screen prerender with `CYLWebViewPreloader.prerender` and `usePrerenderedPage` (both run on an emulator, 2026-12-13: one page request, the prerendered web view shown). Android only | `CYLWebViewHost.usesWebViewPool = true` takes the web view from the core pool; off-screen prerender with `CYLWebViewHost.usesPrerenderedPages` (both run on an emulator, 2026-12-13). Android only | n/a |
 | Render process ended (white screen) | WebKit reloads by itself (tested through `CYLWebView`) | `CYLWebViewClient.onRenderProcessGone` keeps the app alive; `CYLWebViewContainer` makes a new web view and loads the page again; `CYLWebViewPool` drops dead web views; listener `CYLWebView.onRenderProcessGone` for your own web view (tested on an emulator) | TODO (`onRenderExited`) | as Android: the container makes a new web view, and the widget's modules and callbacks are put on it again (fixed 2026-12-13; run on an emulator with a killed render process) | as Android: the same, for the view manager (fixed 2026-12-13; run on an emulator) | n/a |
-| Container (title, progress, back) | `CYLWebBrowserViewController` | `CYLWebViewActivity` | `CYLWebView` component | `CYLWebView` widget | `CYLWebView` component | `cyl-web-view` |
+| Container (title, progress, back) | `CYLWebBrowserViewController` | `CYLWebViewActivity` | `CYLWebViewContainer` | `CYLWebView` widget | `CYLWebView` component | `cyl-web-view` |
 
 "Yes" means the shared demo page reported it on an emulator (log below). "Not run" means the code is written and has
 not been exercised. iOS for Flutter and React Native is a stub (decision 4).

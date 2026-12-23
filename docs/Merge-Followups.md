@@ -259,7 +259,7 @@ Status 2026-12-21: C1 to C5 closed (commit `7f5ca62`, all 12 checks green). Full
 | C11 HarmonyOS card URLs with `token={token}` | node 20 of 20 and hvigor build (Windows) | `node --test scripts/shared-scenarios.test.js` |
 | Release script dry run | local: ran `scripts/sync-spm-mirror.sh master` into a bare repository, tag `0.0.0-dryrun`, a rerun printed "nothing written"; the real mirror was not touched | as in the section above |
 
-[EN] Release is still blocked: `Package.swift` pins CYLCURLNetworking by revision `4135ac9`, so a versioned mirror tag cannot be used by version (A5). Score stays 80 / 100: C9a is written, but only the RN half is run, and nothing else moved.
+[EN] Release is still blocked: `Package.swift` pins CYLCURLNetworking by revision `4135ac9`, so a versioned mirror tag cannot be used by version (A5). Score stays 80 / 100: C9a is written and both halves are run (Flutter on the Mac, RN on Windows).
 [CN] 发布仍被阻塞：`Package.swift` 按提交号 `4135ac9` 固定 CYLCURLNetworking，带版本号的镜像 tag 无法按版本使用（A5）。评分维持 80 / 100：C9a 已写，但只运行了 RN 一半，其余没有变化。
 
 Status 2026-12-22 (second pass): C6 closed (new item C12 for what it left), C9a verified (Flutter), and part of C7, C8, C9b, C10 done; every run listed in the table above was local on this Mac, CI is the check on the head. Found on the way: a POST answered 307 ends with status 0 through the engine (C12); the Ktor server kept only the last line of a repeated header, and so did the iOS parser (fixed); the Android route match is a plain prefix, the iOS one whole segments (in the parity table, not unified). Score 86 / 100; TODO (14): C7, C8, C9b, C10, C11, C12 left parts, B1-B5, A1-A6.
@@ -270,3 +270,17 @@ Status 2026-12-22 (third pass): C7, C8, C9b, C10 each advanced and C11 notes re-
 
 Status 2026-12-23 (Mac session, fourth pass): C13 and C15 done (the iOS demo starts on iOS 17.5, 26.5, 27.2 simulators; the HTTPDNS rows failed because of an ATS plist key). Windows results added from commits `1e0265e`, `10517ec`, `8f4492d`, `0f80bfe`: C7 mostly, C8 hardened, C9b and C11 done; HarmonyOS compiles but never ran on a device (TOP line, B1); B3 stays open (shrinkResources crash). Not done: iOS 17.5 simulator check of the proxy, a real iPhone, C12.
 状态（2026-12-23，Mac 会话，第四轮）：C13、C15 完成（iOS 演示应用可在 iOS 17.5、26.5、27.2 模拟器上启动；HTTPDNS 条目失败的原因是一个 ATS plist 键）。Windows 结果来自提交 `1e0265e`、`10517ec`、`8f4492d`、`0f80bfe`：C7 大部分完成，C8 已加固，C9b、C11 完成；鸿蒙能编译但从未在设备上运行（TOP 行、B1）；B3 仍未关闭（shrinkResources 崩溃）。未完成：17.5 模拟器上的代理检查、真机、C12。
+
+### Review of #73, Flutter and docs items, 2026-12-23 / #73 评审：Flutter 与文档项
+
+[EN] Done (`3171d5d` and the docs commits after it): flutter-1 to flutter-4 (tests; the Android side by `flutter build apk --debug` only, no device), docs-1, docs-2, docs-4, docs-5, the HarmonyOS README row, gap-11. Also fixed: the Flutter example APK did not build (Ktor, slf4j, coroutines missing in the plugin).
+TODO:
+- Windows session: the CORS comment in `CYLJSBridgeEngine.kt`; stale "serves no switch" comments in `CYLExamplePages.ets` and `CYLExampleTestPanel.ets`; `react-native-cylwebview/android/build.gradle` declares no Ktor, slf4j or coroutines (read, not built).
+- iOS worker: `docs/Local-Server.md` (HarmonyOS token, "demo NOT run"); guard tests in `scripts/` for the token and CORS wording.
+- Unassigned: `docs/HarmonyOS-Parity.md` may still name `net.http` as the default transport.
+
+[CN] 已完成（`3171d5d` 及其后的文档提交）：flutter-1 至 flutter-4（有测试；Android 侧仅经 `flutter build apk --debug`，未上设备）、docs-1、docs-2、docs-4、docs-5、鸿蒙 README 条目、gap-11。另修复：Flutter 示例 APK 无法构建（插件缺少 Ktor、slf4j、coroutines）。
+TODO：
+- Windows 会话：`CYLJSBridgeEngine.kt` 的 CORS 注释；`CYLExamplePages.ets` 与 `CYLExampleTestPanel.ets` 中过时的“没有任何开关”注释；`react-native-cylwebview/android/build.gradle` 未声明 Ktor、slf4j、coroutines（阅读得出，未构建）。
+- iOS 会话：`docs/Local-Server.md`（鸿蒙令牌、"demo NOT run"）；`scripts/` 中针对令牌与 CORS 措辞的守卫测试。
+- 未分配：`docs/HarmonyOS-Parity.md` 可能仍把 `net.http` 写作默认传输层。

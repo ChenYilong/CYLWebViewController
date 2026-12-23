@@ -308,9 +308,11 @@ Logic is in plain Kotlin (`CYLExamplePanelModel.kt`: status, locale pick, probe 
 **[EN]** DNS case field `fallbackToSystemDns` (optional boolean, task 37). The panel sets `CYLWebViewHttpDns.fallbackToSystemDns` to it before the run and puts back the value the app had before the run (the default true unless the app changed it)
 after the run, whatever the result; a case without the field runs with true. Only case B sets it, to `false`, so the pollution is not hidden by the system-DNS fallback; case D keeps the
 fallback on by design and says so. `scripts/shared-scenarios.test.js` checks that it is a boolean and that only B turns it off. The Mini Program has no host mapping and ignores it. HarmonyOS does not read it either: its proxy (`CYLHostMappingProxy`, static code, UNVERIFIED) never falls back from a mapped IP to the system DNS, so case B already behaves as `false`. Run on the emulator (Mate 70 Pro, API 21, 2026-12-19, build of the PR 62 head `0700d7a`, which has the same HarmonyOS code as this branch): case B with `github.com=127.0.0.1` and the `hostMapping` tag on: **Passed**, "Page did not load: expected", `ERR_TUNNEL_CONNECTION_FAILED` (the run also found that the panel ignored the mapping field; fixed in PR 55).
+The Flutter panel also limits `about:blank` to 5 s and all probes of one run together to 10 s (missing rows read "timed out").
 **[CN]** DNS 用例字段 `fallbackToSystemDns`（可选布尔，任务 37）。面板在运行前把 `CYLWebViewHttpDns.fallbackToSystemDns` 设为该值，运行后无论结果如何都恢复运行前的值（App 未改动时为默认值 true）；
 没有该字段的用例以 true 运行。只有用例 B 把它设为 `false`，使污染不被系统 DNS 回退掩盖；用例 D 有意保持回退开启并在文字中说明。`scripts/shared-scenarios.test.js` 校验它是布尔值，
 且只有 B 把它关闭。小程序没有域名映射，忽略该字段。鸿蒙也不读取它：其代理（`CYLHostMappingProxy`，静态代码，未验证）对已映射的 IP 从不回退到系统 DNS，所以用例 B 本来就等同于 `false`。在模拟器上运行（Mate 70 Pro，API 21，2026-12-19，PR 62 头提交 `0700d7a` 的构建，其鸿蒙代码与本分支相同）：用例 B 使用 `github.com=127.0.0.1` 并开启 `hostMapping` 标签：**Passed**，"Page did not load: expected"，`ERR_TUNNEL_CONNECTION_FAILED`（运行还发现面板忽略了映射输入框，已在 PR 55 修复）。
+Flutter 面板还把 `about:blank` 限时 5 秒、一次运行的全部检查合计限时 10 秒（缺失的行显示 “timed out”）。
 
 ### React Native: aligned with Android (PR #61) on 2026-12-18 / 与 Android（PR #61）对齐，2026-12-18
 
