@@ -683,3 +683,19 @@ export function cylRunMapping(c: CYLCase, fieldText: string, startText: string):
   }
   return cylHasField(c) ? fieldText : startText;
 }
+
+/** [EN] The positions of the `served` tags to show selected: those in `on`. [CN] `served` 标签中应显示为选中的位置：在 `on` 中的项。 */
+export function cylSelectedPositions(served: string[], on: string[]): number[] {
+  const positions: number[] = [];
+  served.forEach((id: string, index: number): void => {
+    if (on.includes(id)) {
+      positions.push(index);
+    }
+  });
+  return positions;
+}
+
+/** [EN] The switches that are on after a tag change: only the `served` ones follow `selected`, the others keep their state. [CN] 标签改变后应开启的开关：只有 `served` 中的跟随 `selected`，其余保持原状。 */
+export function cylMergedSwitches(served: string[], selected: string[], on: string[]): string[] {
+  return on.filter((id: string): boolean => !served.includes(id)).concat(selected);
+}

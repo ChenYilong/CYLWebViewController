@@ -29,7 +29,7 @@ import {
   cylCompareState, cylCompareSwitch, cylCoveredText, cylDefaultFieldText, cylFieldLabel, cylHasField, cylIsChecklist,
   cylManualVerdict, cylProbeRow, cylRefusal, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows,
   cylRunningText, cylScore, cylSectionTitle, cylSingleSummary, cylStatusOf, cylStatusTitle, cylSummaryOf, cylSwitchUse,
-  cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping
+  cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches
 } from './CYLExampleScenarioLogic';
 
 /**
@@ -211,22 +211,47 @@ export struct CYLExampleBrowserPage {
     this.summary = '';
     this.message = '';
     const served = cylSwitchUse(c, this.testData.unserved).served;
-    this.switchList.menuDataSource = cylExampleSwitchSource(
-      served.map((id: string): string => this.testData.toggleTitles.get(id) ?? id),
-      served.map((id: string): string => ''), served.map((id: string): boolean => true));
+    this.switchServed = served;
+    this.showSwitches(served, this.liveSwitches());
     // [EN] UNVERIFIED (static code): `ajaxHook`, `webViewPool` and `hostMapping` are live on HarmonyOS now, so the tags of the case are
     //      selectable and change the switches (`menuDidChangeSelectedItems` is the name of the Android port and was seen working on
     //      the emulator for `ajaxHook`). [CN] 未验证（静态代码）：`ajaxHook`、`webViewPool`、`hostMapping` 现在在鸿蒙上可用，
     //      因此用例的标签可选并会改变开关。
     const switchDelegate: CYLMenuDelegate = {
       menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
-        this.switchServed = served;
-        this.applySwitches(indexPaths.map((p: CYLIndexPath): string => served[p.item]));
+        this.applySwitches(cylMergedSwitches(served, indexPaths.map((p: CYLIndexPath): string => served[p.item]), this.liveSwitches()));
       }
     };
     this.switchList.menuDelegate = switchDelegate;
-    this.switchList.reloadMenuData();
     this.mappingBar.setText(cylDefaultFieldText(c), false);
+  }
+
+  // [EN] The switches that are on now. [CN] 当前已开启的开关。
+  private liveSwitches(): string[] {
+    const on: string[] = [];
+    if (this.config.enableAjaxHook) {
+      on.push('ajaxHook');
+    }
+    if (CYLWebViewPreloader.isEnabled) {
+      on.push('webViewPool');
+    }
+    if (CYLWebHostMapping.isEnabled) {
+      on.push('hostMapping');
+    }
+    return on;
+  }
+
+  // [EN] Every served tag stays selectable; the selection is set after the reload (the setter refuses a position the menu does not have yet).
+  //      [CN] 所有可提供的标签保持可选；重新加载后再设置选中状态（setter 会拒绝菜单中尚不存在的位置）。
+  private showSwitches(served: string[], on: string[]): void {
+    this.switchList.menuDataSource = cylExampleSwitchSource(
+      served.map((id: string): string => this.testData.toggleTitles.get(id) ?? id),
+      served.map((id: string): string => ''), served.map((id: string): boolean => true));
+    this.switchList.reloadMenuData();
+    this.switchList.selectedIndexPaths = cylSelectedPositions(served, on).map((item: number): CYLIndexPath => {
+      const path: CYLIndexPath = { section: 0, item: item };
+      return path;
+    });
   }
 
   // [EN] The text of the field of the open detail, else the file's. [CN] 已打开详情的输入框文字，否则取文件中的值。
@@ -421,10 +446,7 @@ export struct CYLExampleBrowserPage {
     this.message = outcome.message;
     if (outcome.untag && this.switchServed.includes('hostMapping')) {
       const flags = cylSwitchFlags(this.switchServed, this.switchSelected, 'hostMapping');
-      this.switchList.menuDataSource = cylExampleSwitchSource(
-        this.switchServed.map((id: string): string => this.testData.toggleTitles.get(id) ?? id),
-        this.switchServed.map((id: string): string => ''), flags);
-      this.switchList.reloadMenuData();
+      this.showSwitches(this.switchServed, this.switchServed.filter((id: string, index: number): boolean => flags[index]));
     }
     if (outcome.reload) {
       try {

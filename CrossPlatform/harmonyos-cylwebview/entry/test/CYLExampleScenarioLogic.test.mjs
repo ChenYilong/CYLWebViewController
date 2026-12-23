@@ -317,3 +317,11 @@ test('a run takes the card\'s own hostMapping switch', () => {
   assert.equal(L.cylRunMapping(byId('dnsBaseline'), '', 'x=1.1.1.1'), null);
   assert.equal(L.cylRunMapping(byId('localDnsUnmapped'), '', ''), null);
 });
+
+// [EN] Review of PR 73 round 2 (harmony-new-1, harmony-tags-not-synced). [CN] PR 73 第二轮评审。
+test('tags show the live switches, and a tag change leaves the other switches alone', () => {
+  assert.deepEqual(L.cylSelectedPositions(['hostMapping', 'ajaxHook'], ['ajaxHook', 'webViewPool']), [1]);
+  assert.deepEqual(L.cylMergedSwitches(['hostMapping'], ['hostMapping'], ['ajaxHook']), ['ajaxHook', 'hostMapping']);
+  assert.deepEqual(L.cylMergedSwitches(['hostMapping'], [], ['ajaxHook', 'hostMapping']), ['ajaxHook']);
+});
+
