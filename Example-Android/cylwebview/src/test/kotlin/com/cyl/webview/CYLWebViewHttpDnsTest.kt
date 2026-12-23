@@ -49,6 +49,19 @@ class CYLWebViewHttpDnsTest {
         assertTrue(applied !== running)
     }
 
+    // [EN] With the fallback on, a silent address is left soon enough for the web view to still take the answer.
+    // [CN] 开启回退时，无应答地址要尽早放弃，使 WebView 仍能接收结果。
+    @Test
+    fun aMappedAddressGetsLessTimeWhenTheSystemDnsCanStepIn() {
+        hooks(accepts = true)
+        assertTrue(CYLWebViewHttpDns.enable())
+        assertEquals(3000, applied!!.connectTimeoutMillis)
+        CYLWebViewHttpDns.fallbackToSystemDns = false
+        assertEquals(10000, applied!!.connectTimeoutMillis)
+        CYLWebViewHttpDns.fallbackToSystemDns = true
+        assertEquals(3000, applied!!.connectTimeoutMillis)
+    }
+
     @Test
     fun isOffUntilEnabled() {
         hooks(true)

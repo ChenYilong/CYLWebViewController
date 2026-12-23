@@ -39,7 +39,27 @@ object CYLWebViewHttpDns {
         set(value) {
             field = value
             proxy?.fallbackToSystemDns = value
+            applyConnectTimeout()
         }
+
+    /**
+     * [EN] How long one mapped address may take to connect, in milliseconds. Null (the default): 3000 with
+     *      [fallbackToSystemDns], so the system DNS is tried while the web view still waits, else 10000. The addresses of a
+     *      host are tried one after another, so several silent ones can together take longer than the web view waits.
+     *      Applied to the running proxy too. Main thread only.
+     * [CN] 单个映射地址的连接时限（毫秒）。null（默认）：开启 [fallbackToSystemDns] 时为 3000，使 WebView 仍在等待时就能尝试
+     *      系统 DNS；否则为 10000。同一主机的多个地址依次尝试，因此多个无应答地址累计耗时可能超过 WebView 的等待时间。
+     *      同样作用于正在运行的代理。仅限主线程。
+     */
+    var connectTimeoutMillis: Int? = null
+        set(value) {
+            field = value
+            applyConnectTimeout()
+        }
+
+    private fun applyConnectTimeout() {
+        proxy?.let { it.connectTimeoutMillis = connectTimeoutMillis ?: if (fallbackToSystemDns) 3000 else 10000 }
+    }
 
     /**
      * [EN] Starts the proxy and routes every WebView through it. Returns false (and starts nothing) when this WebView has no proxy
@@ -66,6 +86,7 @@ object CYLWebViewHttpDns {
             return false
         }
         proxy = created
+        applyConnectTimeout()
         return true
     }
 
