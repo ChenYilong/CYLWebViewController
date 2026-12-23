@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Behaviour change**, iOS offline packages (`CYLOfflinePackage`): a page that fetches another host through the network fallback now needs that host's CORS header (the fallback adds no `Access-Control-Allow-Origin: *` of its own; files of the package still carry it). The fallback refuses a redirect to another origin, and a sibling folder of the package folder is no longer served.
+- **[CN]** **行为变化**（iOS 离线包 `CYLOfflinePackage`）：经网络回退请求其他主机的页面现在需要该主机的 CORS 头（回退不再自行添加 `Access-Control-Allow-Origin: *`，包内文件仍带有）。回退拒绝跨源重定向，离线包目录的同级目录不再可读。
 - **[EN]** **Behaviour change**, Android and HarmonyOS: a `withCredentials` Ajax request to another site no longer carries cookies marked Strict or Lax, unless their `Domain` covers the page's host (setting `ajaxSameSiteHosts`; Flutter: `CYLWebView(ajaxSameSiteHosts:)`).
 - **[CN]** **行为变化**（Android、HarmonyOS）：发往其他站点的 `withCredentials` Ajax 请求不再携带标记为 Strict 或 Lax 的 Cookie，除非其 `Domain` 覆盖页面主机（设置 `ajaxSameSiteHosts`；Flutter：`CYLWebView(ajaxSameSiteHosts:)`）。
 - **[EN]** **Behaviour change**, Android: an Ajax answer over `ajaxMaxResponseBytes` (default: a sixteenth of the largest heap) ends with status 0 and an error. A `dispatchCall` `send` of a synchronous request answers later, from a network thread.
