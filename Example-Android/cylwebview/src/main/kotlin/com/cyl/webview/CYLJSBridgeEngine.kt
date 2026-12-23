@@ -56,6 +56,13 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
 )
 
 /**
+ * [EN] This configuration with the Ajax hook on or off; the origin rules, scoping and connection factory stay as they are.
+ * [CN] 仅改变 Ajax hook 开关的配置副本；来源规则、来源限定与连接工厂保持不变。
+ */
+fun CYLJSBridgeConfig.withAjaxHook(enabled: Boolean): CYLJSBridgeConfig =
+    CYLJSBridgeConfig(allowedOriginRules, requiresOriginScoping, enabled, ajaxConnectionFactory)
+
+/**
  * [EN] The JSBridge engine of one WebView: injects the bridge script, receives the page's messages, owns the modules.
  *      The same pages as on iOS run on it: `window.CYLJSBridge`, event `CYLJSBridgeReady`.
  * [CN] 一个 WebView 的 JSBridge 引擎：注入桥接脚本、接收页面消息、管理模块。与 iOS 运行相同的页面。

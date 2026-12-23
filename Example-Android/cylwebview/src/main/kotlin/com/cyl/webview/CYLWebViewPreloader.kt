@@ -58,7 +58,7 @@ object CYLWebViewPreloader {
         webView.settings.javaScriptEnabled = true
         val loaded = ArrayList<String>()
         var index = -1
-        var failed = false
+        val step = Step()
         var finishedIndex = -1
         var timeout: Runnable? = null
 
@@ -75,7 +75,7 @@ object CYLWebViewPreloader {
                 }
                 return
             }
-            failed = false
+            step.reset()
             val expected = index
             timeout = Runnable { if (index == expected) next() }.also { handler.postDelayed(it, timeoutMillis) }
             webView.loadUrl(urls[index])
@@ -83,15 +83,19 @@ object CYLWebViewPreloader {
 
         webView.webViewClient = object : WebViewClient() {
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) failed = true
+                if (request.isForMainFrame && index in urls.indices) step.mainFrameError(request.url.toString() == urls[index])
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                if (url != "about:blank") step.pageStarted()
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 // [EN] One step per page: a second `onPageFinished` of the same page (a redirect) is ignored.
                 // [CN] 每个页面只前进一步：同一页面的第二次 `onPageFinished`（重定向）被忽略。
-                if (index !in urls.indices || url == "about:blank" || finishedIndex == index) return
+                if (index !in urls.indices || !step.ends(url) || finishedIndex == index) return
                 finishedIndex = index
-                if (!failed) loaded.add(urls[index])
+                if (!step.failed) loaded.add(urls[index])
                 next()
             }
 
@@ -105,6 +109,33 @@ object CYLWebViewPreloader {
         }
         next()
         return true
+    }
+
+    /**
+     * [EN] The page the preloader is on. A page counts only once it has started: the finish (or error) of the page that was just given up after a timeout
+     *      arrives after the next `loadUrl` and must not be taken for the next page's. [CN] 预加载器当前的页面。页面开始后才算数：超时放弃的页面，
+     *      其结束（或出错）回调会在下一次 `loadUrl` 之后到达，不能当作下一个页面的。
+     */
+    internal class Step {
+        private var started = false
+        var failed = false
+            private set
+
+        fun reset() {
+            started = false
+            failed = false
+        }
+
+        fun pageStarted() {
+            started = true
+        }
+
+        fun mainFrameError(sameAddress: Boolean) {
+            if (started || sameAddress) failed = true
+        }
+
+        /** [EN] Whether this finish ends the current page. [CN] 此次结束是否属于当前页面。 */
+        fun ends(url: String?): Boolean = started && url != "about:blank"
     }
 
     private class Prerendered(val webView: CYLWebView) {

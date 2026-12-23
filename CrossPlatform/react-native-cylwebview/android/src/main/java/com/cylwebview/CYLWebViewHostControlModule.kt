@@ -1,6 +1,6 @@
 package com.cylwebview
 
-import com.cyl.webview.CYLJSBridgeConfig
+import com.cyl.webview.withAjaxHook
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -34,7 +34,7 @@ class CYLWebViewHostControlModule(reactContext: ReactApplicationContext) : React
 
   @ReactMethod
   fun setAjaxHook(enabled: Boolean, promise: Promise) = onMain(promise) {
-    CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = enabled)
+    CYLWebViewHost.config = CYLWebViewHost.config.withAjaxHook(enabled)
     CYLWebViewHost.liveWebViews.forEach { it.engine.isAjaxHookEnabled = enabled }
     null
   }
