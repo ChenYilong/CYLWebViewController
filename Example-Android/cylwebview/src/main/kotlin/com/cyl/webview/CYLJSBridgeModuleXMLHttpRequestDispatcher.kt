@@ -18,8 +18,8 @@ import java.util.concurrent.Executors
  *      `abort`；每条消息用 `id` 指明请求。
  *
  * @param evaluateJavaScript [EN] runs a script in the page, on any thread. [CN] 在页面中执行脚本，可在任意线程调用。
- * @param connectionFactory [EN] opens the connection of every hop; the entry point for HTTPDNS
- *   ([CYLJSBridgeAjaxConnectionFactory]). [CN] 为每一跳打开连接；HTTPDNS 的接入点（[CYLJSBridgeAjaxConnectionFactory]）。
+ * @param connectionFactory [EN] opens the connection of every hop and of each OPTIONS preflight; the entry point for HTTPDNS
+ *   ([CYLJSBridgeAjaxConnectionFactory]). [CN] 为每一跳与每次 OPTIONS 预检打开连接；HTTPDNS 的接入点（[CYLJSBridgeAjaxConnectionFactory]）。
  */
 class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
     private val evaluateJavaScript: (String) -> Unit,
