@@ -61,6 +61,19 @@ export type CYLWebViewProps = ViewProps & {
    * [CN] 是否在网页上方显示核心容器的原生地址栏（CYLSearch 的 `CYLSearchBarView`）。默认 true。
    */
   addressBarVisible?: boolean;
+  /**
+   * [EN] Hosts the Ajax hook treats as one site, as `ajaxSameSiteHosts` of the Android library: a `withCredentials`
+   *      request between two of them carries Strict and Lax cookies. Default empty (that of `CYLWebViewHost.config`).
+   * [CN] Ajax hook 视为同一站点的主机（Android 库的 `ajaxSameSiteHosts`）：两者之间的 `withCredentials` 请求携带 Strict 与
+   *      Lax Cookie。默认为空（用 `CYLWebViewHost.config` 的值）。
+   */
+  ajaxSameSiteHosts?: ReadonlyArray<string>;
+  /**
+   * [EN] The largest answer body the Ajax hook passes to the page, in bytes. Default 0 (that of `CYLWebViewHost.config`;
+   *      the library's default there).
+   * [CN] Ajax hook 传给页面的应答 body 上限（字节）。默认 0（用 `CYLWebViewHost.config` 的值，其默认即库的默认值）。
+   */
+  ajaxMaxResponseBytes?: number;
   /** [EN] Whether a pull at the top of the page reloads it. Default true. [CN] 在页面顶部下拉是否重新加载。默认 true。 */
   refreshEnabled?: boolean;
   /**

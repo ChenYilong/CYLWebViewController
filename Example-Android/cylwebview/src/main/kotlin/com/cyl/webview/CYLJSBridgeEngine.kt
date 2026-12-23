@@ -145,15 +145,37 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
     // [EN] The native `ajax` module; null while the Ajax hook is off. [CN] 原生 `ajax` 模块；Ajax hook 关闭期间为 null。
     private var ajaxModule: CYLJSBridgeModuleXMLHttpRequestDispatcher? = null
 
+    /**
+     * [EN] [CYLJSBridgeConfig.ajaxMaxResponseBytes] of this engine; can be changed while the app runs, on the main thread.
+     * [CN] 本引擎的 [CYLJSBridgeConfig.ajaxMaxResponseBytes]；可在运行期间于主线程修改。
+     */
+    var ajaxMaxResponseBytes: Long = config.ajaxMaxResponseBytes
+        set(value) {
+            field = value
+            ajaxModule?.let { applyAjaxSettings(it) }
+        }
+
+    /**
+     * [EN] [CYLJSBridgeConfig.ajaxSameSiteHosts] of this engine; can be changed while the app runs, on the main thread.
+     * [CN] 本引擎的 [CYLJSBridgeConfig.ajaxSameSiteHosts]；可在运行期间于主线程修改。
+     */
+    var ajaxSameSiteHosts: Set<String> = config.ajaxSameSiteHosts
+        set(value) {
+            field = value
+            ajaxModule?.let { applyAjaxSettings(it) }
+        }
+
+    private fun applyAjaxSettings(module: CYLJSBridgeModuleXMLHttpRequestDispatcher) {
+        module.maxResponseBytes = if (ajaxMaxResponseBytes > 0) ajaxMaxResponseBytes else Runtime.getRuntime().maxMemory() / 16
+        module.sameSiteHosts = ajaxSameSiteHosts
+    }
+
     private fun makeAjaxModule() = CYLJSBridgeModuleXMLHttpRequestDispatcher(
         { script -> mainExecutor.execute { webView.evaluateJavascript(script, null) } },
         CYLJSBridgeWebKitCookieStore(),
         { text -> android.util.Base64.decode(text, android.util.Base64.DEFAULT) },
         connectionFactory = config.ajaxConnectionFactory,
-    ).also {
-        if (config.ajaxMaxResponseBytes > 0) it.maxResponseBytes = config.ajaxMaxResponseBytes
-        it.sameSiteHosts = config.ajaxSameSiteHosts
-    }
+    ).also { applyAjaxSettings(it) }
 
     /**
      * [EN] Whether the page's `XMLHttpRequest` and `fetch` are sent by native code (the module `ajax`). Starts as
