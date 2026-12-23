@@ -1,5 +1,8 @@
 # Follow-ups from the merge of PR #24 and PR #25 (2026-12-16)
 
+**[EN]** The only current list is [Current list](#current-list-2026-12-24-the-only-one-that-counts--当前清单唯一有效) at the end; the lists above it are history.
+**[CN]** 唯一有效的清单是文末的[当前清单](#current-list-2026-12-24-the-only-one-that-counts--当前清单唯一有效)；之前的清单是历史记录。
+
 [EN] Open items collected from the descriptions and comments of #24 (CYLCURLNetworking) and #25 (iOS 17 only). No review thread was left unresolved on either PR; the items below are the "Still to do" and "Known limit" notes of their descriptions. One branch tracks them all.
 
 [CN] 合并 #24 与 #25 后遗留的待办，来自两个 PR 的描述与评论；两个 PR 都没有未解决的评审线程。
@@ -223,7 +226,7 @@ Rubric / 评分（100，及格 60）：every open PR merged or reported 40; mast
 
 ### Needs a device, emulator or another machine / 需要设备、模拟器或另一台机器
 
-- [ ] B1. HarmonyOS: **compiled since 2026-12-23** (unsigned HAP, see the TOP line); left: run it on a device or emulator (webViewPool, net.http through the proxy, local server, "Run all" 2 failures)
+- [ ] B1. HarmonyOS: **compiled since 2026-12-23** (unsigned HAP, see the TOP line); left: run it on a device or emulator (webViewPool, net.http through the proxy, local server, "Run all" 2 failures) Update 2026-12-24: run on an emulator (status of 2026-12-24); left: a real device. / 已在模拟器运行，剩真机。
 - [ ] B2. iOS: **simulator part done 2026-12-23** (A-F, D in the WebView, loopback bind, 431 fix, background and back; **G did not pass on the iOS 17.5 simulator**; details in docs/Local-Server.md). Left for the owner: a real iPhone (G, the background restart with a real suspension), #67 engine on a device
 - [ ] B3. Android (Windows session, API 37 emulator, 2026-12-23): 15 of 16 run scenarios pass, only DNS case D fails (owner decision A1), burst 50 OK, all 9 Showcase demos open. **Stays open:** with `shrinkResources` on the app still crashes at launch from by-name string lookups in CYLTabBarController (`CYLBadge.kt` lines 346 to 348); the committed config keeps shrinking off
 - [ ] B4. Flutter and React Native: panel and DNS case B on a device
@@ -231,7 +234,7 @@ Rubric / 评分（100，及格 60）：every open PR merged or reported 40; mast
 
 ### Needs an owner decision / 需要仓库所有者决定
 
-- [ ] A1. DNS case D: expect "opens via fallback" or accept `ERR_TIMED_OUT`?
+- [x] A1. DNS case D: expect "opens via fallback" or accept `ERR_TIMED_OUT`? Decided: it opens through the system DNS (status of 2026-12-24). / 已决定：经系统 DNS 打开。
 - [ ] A2. Example token visible in the address bar: keep or hide?
 - [ ] A3. Screenshots into the image repository `ChenYilong/ChenYilong`
 - [ ] A4. HarmonyOS local server is in the example folder, not the library
@@ -308,8 +311,8 @@ TODO：
 
 ## Status 2026-12-24 / 状态（2026-12-24）
 
-[EN] Code head `82d11cb`; #73 stays a draft. The evidence table and the full open list are in the description of #73, and the open list moves to one new draft pull request after the merge.
-[CN] 代码提交 `82d11cb`；#73 保持 draft。证据表与完整的未完成清单在 #73 的描述中，合并后该清单移入一个新的 draft PR。
+[EN] Code head `98a3cf2`; #73 stays a draft. The evidence table and the full open list are in the description of #73, and the open list moves to one new draft pull request after the merge.
+[CN] 代码提交 `98a3cf2`；#73 保持 draft。证据表与完整的未完成清单在 #73 的描述中，合并后该清单移入一个新的 draft PR。
 
 - [x] Flutter and React Native Android builds compile (`3171d5d`, `ea773dc`); CI builds both APKs (`48c45cc`). / 两个 Android 构建可编译。
 - [x] Cleartext http only in debug builds of the Android example (`812cae2`). / 明文 http 仅限调试构建。
@@ -319,3 +322,80 @@ TODO：
 - [x] A1, DNS case D: the Android, React Native and Flutter examples open it through the system DNS (`513f568`). / DNS 用例 D 已定。
 - [x] HarmonyOS was run on an emulator (`f995c1e`, Windows session, reported: 12 passed, 1 failed, 4 not run); a real phone stays open. / 鸿蒙已在模拟器运行，真机未做。
 - [x] iOS has the address, header and SameSite rules (`d5e7809`, `cec892a`, `82d11cb`); the answer size limit stays open. / iOS 已有这些规则，应答大小限制未做。
+
+## Current list, 2026-12-24 (the only one that counts) / 当前清单（唯一有效）
+
+**[EN]** Every checklist above this section is history and is not kept up to date. This is the open list of #73 and it moves to one new draft pull request after the merge.
+**[CN]** 本节之前的清单均为历史记录，不再更新。这是 #73 的未完成清单，合并后移入一个新的 draft PR。
+
+### Release / 发布
+- [ ] Release blocker: CYLCURLNetworking is pinned by revision and needs a tag. May wait: needs a tag in another repository. / 发布阻塞：CYLCURLNetworking 按提交号固定，需要 tag。可后续处理：需要另一个仓库打 tag。
+- [ ] CYLSearch needs a tag with the pinned commit, then pin it by version. May wait: needs another repository. / CYLSearch 需要包含所固定提交的 tag，再按版本固定。可后续处理：需要另一个仓库。
+- [ ] After both tags, tag a release here and on the mirror and resolve it from an empty package (owner gives the number). May wait: waits for the two tags and the owner's number. / 之后本仓库与镜像打 tag 并用空包验证（版本号由所有者给出）。可后续处理：等待两个 tag 与所有者给的版本号。
+- [ ] The version floor gate is not written and the Android library has no version field. May wait: release process; the owner decides the rule. / 版本下限检查未编写，Android 库无版本字段。可后续处理：发布流程，规则由所有者决定。
+
+### All platforms / 全平台
+- [ ] A redirect chain that crosses sites does not yet follow the Fetch standard in every detail. May wait: `master` checks less: no SameSite rule on any platform, and no CORS check per hop on iOS. / 跨站的重定向链尚未在所有细节上遵循 Fetch 标准。可后续处理：`master` 检查更少：各平台都没有 SameSite 规则，iOS 也不逐跳检查 CORS。
+- [ ] `fetch('')` in a `srcdoc` iframe asks for `about:srcdoc`. May wait: only the empty address; other relative addresses work. / `srcdoc` iframe 中的 `fetch('')` 请求的是 `about:srcdoc`。可后续处理：仅限空地址，其他相对地址正常。
+- [ ] No library supports downloads, and no document says so. May wait: same on `master`. / 各库均不支持下载，且无文档说明。可后续处理：`master` 相同。
+- [ ] The bridge script adds `allow-scripts` to every sandboxed iframe, which weakens the page's own sandbox. May wait: same on `master`. / 桥接脚本给沙箱 iframe 加 `allow-scripts`，削弱页面自身沙箱。可后续处理：`master` 相同。
+- [ ] Platforms other than iOS do not run the shared checks file. May wait: test coverage only. / iOS 以外的平台不运行共享检查文件。可后续处理：仅测试覆盖。
+- [ ] The CYLCURLNetworking transport work is not done on the other platforms. May wait: new work, `master` does not have it either. / 其他平台的 CYLCURLNetworking 传输工作未完成。可后续处理：新功能，`master` 也没有。
+
+### iOS
+- [ ] No green iOS library or demo CI job on this branch's last commits. May wait: GitHub gave these jobs no macOS runner, so no step ran; it is not a build failure. The package was built and all its tests ran on a Mac at 98a3cf2, and nothing under Sources, Package.swift or the demo changed since the library and demo build row at f78f992. To do: run both jobs again when a runner is available, or set the repository variable MACOS_RUNNER. / 本分支最近的提交没有通过的 iOS 库与 Demo CI 任务。可后续处理：GitHub 未给这些任务分配 macOS runner，没有执行任何步骤，并非构建失败。已在 Mac 上于 98a3cf2 构建该包并运行全部测试，`Sources`、`Package.swift` 与 Demo 自 f78f992 的库与 Demo 构建记录以来未改动。待办：有 runner 时重跑两个任务，或设置仓库变量 `MACOS_RUNNER`。
+- [ ] A custom transport such as Cronet follows redirects by itself, outside the per-hop rules. May wait: same on `master`. / Cronet 等自定义传输层自行跟随重定向，不适用逐跳规则。可后续处理：`master` 相同。
+- [ ] Requests of a page that was left are not aborted. May wait: same on `master`. / 离开页面后其请求不会中止。可后续处理：`master` 相同。
+- [ ] The size limit for answers exists only on Android. May wait: `master` has no limit on any platform. / 应答大小限制只有 Android 有。可后续处理：`master` 各平台都没有上限。
+- [ ] Through the libcurl engine a 3xx without Location gives status 0 (needs a change in CYLCURLNetworking). May wait: needs another repository. / 经 libcurl 引擎，无 Location 的 3xx 得到状态 0。可后续处理：需要另一个仓库。
+- [ ] Ajax has no origin scoping as on the other platforms. May wait: same on `master`. / Ajax 没有其他平台那样的源范围限定。可后续处理：`master` 相同。
+- [ ] There is no `fallbackToSystemDns` switch and no list of addresses per host, and no document says why. May wait: same on `master`. / 没有系统 DNS 回退开关和多地址支持，且无说明。可后续处理：`master` 相同。
+- [ ] HTTPS with a mapped host is not tested through the engine. May wait: needs another repository (the engine cannot trust a test certificate). / 引擎下映射主机的 HTTPS 未测试。可后续处理：需要另一个仓库（引擎无法信任测试证书）。
+- [ ] The local server's `resumeAfterBackground` returns early on `.waiting`, with no restart test. May wait: same on `master`. / 本地服务器在 `.waiting` 时提前返回，无重启测试。可后续处理：`master` 相同。
+- [ ] `document.cookie` with the hook throws a TypeError in the page when the native side gives no answer, because `syncCall` returns null (`TS/src/hook/CYLJSBridgeCookieHook.ts:29`, the shared script; the cookie hooks are on by default only on iOS). Repair: return an empty string or the browser's own value. May wait: same on `master`. / 原生端不应答时，hook 下的 `document.cookie` 在页面抛 TypeError，因为 `syncCall` 返回 null（共享脚本；Cookie hook 仅在 iOS 上默认开启）。修复：返回空字符串或浏览器自身的值。可后续处理：`master` 相同。
+- [ ] Synchronous calls on iOS 27.2 on a real device were not checked. May wait: needs a device. / 未在真机上检查 iOS 27.2 的同步调用。可后续处理：需要真机。
+- [ ] iOS 27.2 simulator: after about ten web views shown in windows within a short time, the next page gives no answer, also with a plain `WKWebView`. May wait: not our code path in the plain control; needs a device or a newer build to judge. / 27.2 模拟器：短时间内在窗口里显示约十个 WebView 之后，下一个页面收不到应答，普通 `WKWebView` 也一样。可后续处理：普通对照中不走本库代码；需要真机或更新的系统版本判断。
+- [ ] After `CYLWebHostMapping.stop()` or a change of the mapping, a page of the mapped host can load once more through a tunnel that WebKit opened before; new tunnels are not made. Open question for the tracker: should `stop()` also close idle tunnels (dependency CYLCURLNetworking). May wait: same on `master`. / `CYLWebHostMapping.stop()` 或修改映射后，映射主机的页面仍可能经之前打开的隧道加载一次；不会建立新隧道。待跟踪的问题：`stop()` 是否也应关闭空闲隧道（依赖 CYLCURLNetworking）。可后续处理：`master` 相同。
+- [ ] One synchronous GET test of the hook switch failed on 2026-12-18 and was not investigated. May wait: the test passes on iOS 26.5 now. / hook 开关的一个同步 GET 测试曾失败，未排查。可后续处理：该测试现在在 26.5 上通过。
+- [ ] The Cronet path lacks tests for page loads on iOS 17, a second POSTing web view, WebSocket and cookie sync, and engine cookies. May wait: test coverage of an optional product. / Cronet 路径缺少页面加载、第二个 POST WebView、WebSocket 与 Cookie 同步测试。可后续处理：可选产品的测试覆盖。
+- [ ] `CYLWebHostMappingTests` is unreliable on a cold simulator, and iOS 17.5 did not load through the proxy. May wait: same on `master`; iOS 17.5 needs more runs. / 冷模拟器上该测试不稳定，17.5 经代理无法加载。可后续处理：`master` 相同；17.5 需要更多运行。
+
+### Android
+- [ ] CYLLocalProxy needs a separate connect limit for mapped addresses. May wait: the proxy is in another repository. / CYLLocalProxy 需要单独的映射地址连接时限。可后续处理：代理在另一个仓库。
+- [ ] With `shrinkResources` on, the app crashes at launch in CYLTabBarController. May wait: needs another repository; shrinking is off in the committed config. / 开启 `shrinkResources` 时应用启动崩溃。可后续处理：需要另一个仓库；提交的配置未开启缩减。
+- [ ] An SSL error of a POST or of Back shows no error page. May wait: `master` shows no SSL error page at all. / POST 或后退的 SSL 错误无错误页。可后续处理：`master` 完全没有 SSL 错误页。
+- [ ] A panel run is not cancelled when its view is destroyed. May wait: example app only. / 视图销毁时面板运行未取消。可后续处理：仅示例应用。
+- [ ] The demo and the switches stay active during a run. May wait: example app only. / 运行期间演示与开关仍可操作。可后续处理：仅示例应用。
+- [ ] A blank mapping gives a false Passed. May wait: example app only. / 空白映射得到错误的“通过”。可后续处理：仅示例应用。
+- [ ] A case's mapping stays for the next scenario. May wait: example app only. / 用例映射残留到下一场景。可后续处理：仅示例应用。
+- [ ] Run all looks enabled after leaving the detail view. May wait: example app only. / 离开详情页后“全部运行”看似可点。可后续处理：仅示例应用。
+- [ ] The finished count includes refused cards. May wait: example app only. / 完成计数包含被拒卡片。可后续处理：仅示例应用。
+- [ ] A malformed `%zz` token gives 500 instead of 403. May wait: same on `master`; a wrong token is still refused. / 错误令牌返回 500 而非 403。可后续处理：`master` 相同；错误令牌仍被拒绝。
+- [ ] The pool can give a view with older origin rules. May wait: same on `master`. / 复用池可能给出旧源规则的视图。可后续处理：`master` 相同。
+- [ ] The preloader waits the full timeout for a page cancelled before it starts. May wait: it only delays preloading; it comes from this PR's fix for late callbacks of a timed-out page. / 预加载器对开始前取消的页面等满超时。可后续处理：仅推迟预加载；来自本 PR 对超时页面迟到回调的修复。
+- [ ] A file input does nothing in the container (also Flutter and React Native). May wait: same on `master`. / 文件选择框无反应（Flutter、React Native 同样）。可后续处理：`master` 相同。
+- [ ] Verdict and status wording of the panel is English only, and the Ajax card does not say when there is no difference. May wait: example app only. / 面板结论仅英文，Ajax 卡片不提示无差异。可后续处理：仅示例应用。
+- [ ] CYLTableViewPlaceHolder ships no R8 rule for Google Material; the rule belongs in that repository. May wait: needs another repository. / CYLTableViewPlaceHolder 缺 R8 规则。可后续处理：需要另一个仓库。
+
+### HarmonyOS
+- [ ] Plain http does not go through the host mapping (card G fails; `dnsBurst` shows a wrong reason). May wait: same on `master`. / 明文 http 不经主机映射。可后续处理：`master` 相同。
+- [ ] There is no answer size limit setting; the system fails at 50 MiB (API 21 emulator). May wait: `master` has no setting on any platform. / 没有应答大小上限设置；系统在 50 MiB 处失败（API 21 模拟器）。可后续处理：`master` 各平台都没有该设置。
+- [ ] There is no fallback to the system DNS for a mapped host. May wait: same on `master`. / 映射主机没有系统 DNS 回退。可后续处理：`master` 相同。
+- [ ] Below 6.0 it is not run on a 5.x system. May wait: needs a 5.x system. / 6.0 以下的行为未在 5.x 系统上运行。可后续处理：需要 5.x 系统。
+- [ ] There is no multi-IP failover and no opt-out from the app-wide proxy. May wait: same on `master`. / 无多 IP 切换，无法退出全应用代理。可后续处理：`master` 相同。
+- [ ] The proxy has no time limit for a client that never finishes its CONNECT request. May wait: same on `master`. / 代理对不发完 CONNECT 的客户端无时限。可后续处理：`master` 相同。
+- [ ] Two quick taps on "Restart server" start two listeners. May wait: example app only. / 快速点两次重启会启动两个监听。可后续处理：仅示例应用。
+- [ ] On API 12 to 14 the `githubLogin` and `githubRedirect` cards fail. May wait: example app only. / API 12 至 14 上两张卡片失败。可后续处理：仅示例应用。
+- [ ] The local server is in the example, not the library, and render-process recovery is missing. May wait: needs the owner's decision. / 本地服务器在示例中而非库中，且无渲染进程恢复。可后续处理：需要所有者决定。
+
+### Flutter and React Native / Flutter 与 React Native
+- [ ] The React Native and Flutter examples, once each, crashed in Run all with "Socket is closed" in `cyllocalproxy`. May wait: the code is in CYLCURLNetworking and needs a new version of `cyllocalproxy`; only apps that call `CYLWebViewHttpDns.enable` start this proxy. / RN 与 Flutter 示例在“全部运行”中各崩溃过一次（`cyllocalproxy` 中 “Socket is closed”）。可后续处理：代码在 CYLCURLNetworking，需要 `cyllocalproxy` 新版本；只有调用 `CYLWebViewHttpDns.enable` 的应用会启动该代理。
+- [ ] Flutter cannot set the transport of hooked requests. May wait: same on `master`. / Flutter 无法设置被 hook 请求的传输层。可后续处理：`master` 相同。
+- [ ] There is no goBack, reload or stop command. May wait: same on `master`. / 没有后退、刷新、停止命令。可后续处理：`master` 相同。
+- [ ] There is no local server, and the iOS side of both packages is not written. May wait: same on `master`. / 没有本地服务器，两个包的 iOS 侧未编写。可后续处理：`master` 相同。
+
+### Devices and owner / 真机与所有者决定
+- [ ] Nothing is run on a real phone (iOS, Android, HarmonyOS, the Flutter and React Native panels, DNS case M burst, the 23 iOS checks). May wait: needs devices. / 均未在真机上运行。可后续处理：需要真机。
+- [ ] Decide whether the example token stays visible in the address bar. May wait: needs the owner's decision. / 示例令牌是否保留在地址栏。可后续处理：需要所有者决定。
+- [ ] Add screenshots to the image repository. May wait: documents only. / 向图片仓库添加截图。可后续处理：仅文档。
+- [ ] Write down the task 35 prompt, the gradient page colours, the two videos and missing note images, and the original single sign-on system. May wait: needs the owner. / 提供任务 35 原文、渐变色、视频与图片、原单点登录系统。可后续处理：需要所有者。

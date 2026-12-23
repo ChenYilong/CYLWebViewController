@@ -81,6 +81,12 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   `-cyl_handleSyncCallWithPrompt:defaultText:initiatedByFrame:completionHandler:`（传入代理方法的 `initiatedByFrame`；不带 frame 的重载已弃用，使用它时 `document.cookie` 读取与同步 Ajax 不可用）。
   iOS 17 改造之后，同步请求由 Ajax hook 通过 `syncCall` 直接发送，调用 `open` 时与浏览器一致地触发第一个
   `readystatechange`（readyState 1）。
+- **[EN]** On iOS 27.2 a synchronous call can wait until WebKit's Safe Browsing check of the page has ended (measured on
+  the simulator only). Prefer `CYLJSBridge.call` and asynchronous requests. The library does not change
+  `isFraudulentWebsiteWarningEnabled`, because it protects the user; an app that shows only its own pages can decide
+  this itself.
+- **[CN]** iOS 27.2 上，同步调用可能要等 WebKit 对页面的 Safe Browsing 检查结束（仅在模拟器上测得）。建议使用 `CYLJSBridge.call`
+  与异步请求。本库不修改 `isFraudulentWebsiteWarningEnabled`，因为它保护用户；只显示自有页面的 App 可以自行决定。
 
 ## Upload progress / 上传进度
 
@@ -131,13 +137,13 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   to the page. This is a breaking change for pages that read other origins through the mode without CORS headers.
   Native code still sends the request, outside WebKit's own checks (see the differences listed in
   [AjaxHook.md](AjaxHook.md), "Limits"), so use the mode only for pages the app trusts, named with
-  `allowedOriginRules`. `.protocolHook` mode (the default) leaves CORS to WebKit.
+  `allowedOriginRules`. `.ajaxHook` is the only mode on iOS since iOS 17 (`.protocolHook` was removed); without the hook, WebKit applies CORS itself.
 - **[CN]** `.ajaxHook` 模式（iOS）与 Android 原生 `ajax` 模块（`enableAjaxHook = true`）下，页面的 XMLHttpRequest 由原生
   代码发送，响应交回页面。自任务 25 起两者都遵循浏览器的源规则：只有 `withCredentials` 时才向其他源发送 cookie；发往其他源
   的非简单请求先由 `OPTIONS` 预检允许；其他源的应答需要 `Access-Control-Allow-Origin`；跨源重定向时去掉 `Authorization`；
   `arraybuffer` / `blob` 得到字节；`Set-Cookie` 不会提供给页面。对通过该模式读取其他源、而服务端没有 CORS 头的页面，这是
   破坏性变更。请求仍由原生代码在 WebKit 自身检查之外发送（差异见 [AjaxHook.md](AjaxHook.md) 的"限制"），因此只对 App
-  信任的页面使用此模式，并用 `allowedOriginRules` 列出它们。`.protocolHook` 模式（默认）由 WebKit 处理 CORS。
+  信任的页面使用此模式，并用 `allowedOriginRules` 列出它们。iOS 17 起 iOS 只有 `.ajaxHook` 一种模式（`.protocolHook` 已删除）；不开启 hook 时由 WebKit 处理 CORS。
 
 ## Cookie sync limits / Cookie 同步的限制
 
