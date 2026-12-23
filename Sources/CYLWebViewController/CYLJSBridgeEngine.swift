@@ -56,6 +56,16 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
         }
         let origin = frame.securityOrigin
         guard !origin.host.isEmpty else {
+            // [EN] A page with its own scheme and no host (`myapp:///index.html`, served by the app's `WKURLSchemeHandler`) has the origin
+            //      "myapp://" in the web view (`location.origin`). Sandboxed `srcdoc` and `data:` frames report an empty protocol and
+            //      stay opaque; web, file, data and about pages never get this form.
+            // [CN] 有自己的 scheme 且没有主机的页面（`myapp:///index.html`，由 App 的 `WKURLSchemeHandler` 提供）在 WebView 中的源是
+            //      "myapp://"（`location.origin`）。sandbox 的 `srcdoc` 与 `data:` frame 的协议为空，保持不透明；
+            //      web、file、data、about 页面不会得到这种形式。
+            let scheme = origin.protocol.lowercased()
+            if !scheme.isEmpty, !["http", "https", "file", "data", "about"].contains(scheme) {
+                return "\(scheme)://"
+            }
             return "null"
         }
         return "\(origin.protocol.lowercased())://\(origin.host.lowercased())" + (origin.port != 0 ? ":\(origin.port)" : "")

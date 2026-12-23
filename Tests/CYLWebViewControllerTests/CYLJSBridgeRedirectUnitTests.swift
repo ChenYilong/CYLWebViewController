@@ -158,6 +158,26 @@ final class CYLJSBridgeRedirectUnitTests: XCTestCase {
         XCTAssertTrue(result.task.state == .canceling || result.task.state == .completed, "the task that got the 3xx is cancelled: \(result.task.state.rawValue)")
     }
 
+    // [EN] A refused preflight ends the request with a text that names the reason and never an address (a redirect target can hold a one-time code).
+    // [CN] 被拒绝的预检以只说明原因、不含地址的文字结束请求（重定向目标可能带有一次性 code）。
+    func testARefusedPreflightEndsWithATextWithoutAnAddress() {
+        let server = CYLLocalHTTPServer()
+        server.answersCORSForEveryRoute = false
+        XCTAssertTrue(server.start())
+        defer { server.stop() }
+        let xhr = CYLJSBridgeXMLHttpRequest(objectId: 9, engine: engine!)
+        xhr.open("DELETE", url: "http://127.0.0.1:\(server.port)/pfno", userAgent: "t", referer: nil, async: false, pageUrl: "http://a.test/page", withCredentials: false)
+        var properties: [String: Any]?
+        let ended = expectation(description: "the request ended with an error")
+        xhr.send(["bodyType": "String"]) {
+            if $0?["errorType"] != nil, properties == nil { properties = $0; ended.fulfill() }
+        }
+        wait(for: [ended], timeout: 30)
+        XCTAssertEqual(properties?["statusText"] as? String, "blocked by CORS preflight", "\(String(describing: properties))")
+        XCTAssertEqual(properties?["status"] as? Int, 0)
+        XCTAssertFalse((properties?["statusText"] as? String ?? "").contains("127.0.0.1"), "no address in the text")
+    }
+
     // MARK: - refusals
 
     func testARedirectToAFileIsRefusedWithoutANetwork() {

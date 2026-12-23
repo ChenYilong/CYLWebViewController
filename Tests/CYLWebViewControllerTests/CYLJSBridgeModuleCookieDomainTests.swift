@@ -247,6 +247,55 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         }
     }
 
+    // [EN] A page of the app's own scheme without a host (`cyltest:///index.html`, from a `WKURLSchemeHandler`) has the origin "cyltest://": its
+    //      answers arrive (a request to a server with CORS headers ends, a bridge callback runs). Without it every answer was dropped.
+    // [CN] App 自有 scheme 且没有主机的页面（`cyltest:///index.html`，来自 `WKURLSchemeHandler`）的源是 "cyltest://"：其应答能够到达（对带 CORS 头的
+    //      服务器的请求结束，桥回调执行）。没有这一规则时所有应答都被丢弃。
+    private final class SchemeHandler: NSObject, WKURLSchemeHandler {
+        let html: String
+        init(html: String) { self.html = html }
+        func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+            let data = Data(html.utf8)
+            urlSchemeTask.didReceive(URLResponse(url: urlSchemeTask.request.url!, mimeType: "text/html", expectedContentLength: data.count, textEncodingName: "utf-8"))
+            urlSchemeTask.didReceive(data)
+            urlSchemeTask.didFinish()
+        }
+        func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+    }
+
+    func testAPageOfACustomSchemeWithoutAHostGetsItsAnswers() {
+        let html = """
+        <html><body>app<script>
+        var x = new XMLHttpRequest(); x.open('POST', 'http://127.0.0.1:\(server.port)/echo'); x.setRequestHeader('Content-Type', 'text/plain');
+        x.onloadend = function () { window.cylCustomXhr = x.status + ':' + x.responseText; }; x.send('CUSTOM');
+        window.CYLJSBridge.call('cookie', 'cookie', { url: 'http://127.0.0.1:\(server.port)/' }, function (r) { window.cylCustomCb = JSON.stringify(r); });
+        </script></body></html>
+        """
+        CYLWebKitWarmUp.runOnce()
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(SchemeHandler(html: html), forURLScheme: "cyltest")
+        let webView = CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
+        let window = UIWindow(frame: webView.frame)
+        window.addSubview(webView)
+        window.isHidden = false
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        engine.config.enableAjaxHook = true
+        defer { engine.config.enableAjaxHook = false; window.isHidden = true; withExtendedLifetime(engine) {} }
+        webView.navigationDelegate = waiter
+        loadPage(URL(string: "cyltest:///index.html")!, in: webView, waiter: waiter)
+        XCTAssertEqual(evaluate("location.origin", in: webView) as? String, "cyltest://")
+        let xhr = waitFor("window.cylCustomXhr || ''", in: webView)
+        let callback = waitFor("window.cylCustomCb || ''", in: webView)
+        XCTAssertEqual(xhr, "200:echo:POST:CUSTOM", "the request of a custom scheme page ended")
+        XCTAssertTrue(callback.hasPrefix("{"), "its bridge callback ran: \(callback)")
+    }
+
+    func testTheOriginOfACustomSchemeStaysApartFromWebAndOpaqueOrigins() {
+        // [EN] Only a frame's own security origin makes "scheme://": the helper is covered by the page test above; this one fixes the plain forms. [CN] 只有 frame 自己的安全源才形成 "scheme://"：辅助函数由上面的页面测试覆盖；这里固定普通形式。
+        XCTAssertNil(CYLJSBridgeEngine.originString(of: nil))
+        XCTAssertFalse(CYLJSBridgeXMLHttpRequest.isSameOrigin(URL(string: "http://127.0.0.1:80/x"), pageOrigin: "null"), "an opaque or custom-scheme page is not same-origin with an http target")
+    }
+
     // [EN] Frames whose own address is `about:` (srcdoc, about:blank) have the parent's origin in WebKit's frame info but `location.origin` is
     //      "null": their answers still arrive (a request ends, a bridge callback runs).
     // [CN] 自身地址为 `about:` 的 frame（srcdoc、about:blank）在 WebKit 的 frame 信息中带有父页面的源，而 `location.origin` 是 "null"：

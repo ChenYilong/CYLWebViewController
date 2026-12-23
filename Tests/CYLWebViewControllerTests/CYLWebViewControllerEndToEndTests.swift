@@ -529,12 +529,10 @@ final class CYLWebViewControllerAjaxHookModeTests: XCTestCase {
         let refused = result(of: """
         var xhr = new XMLHttpRequest();
         xhr.open('DELETE', '\(otherOrigin)/pfno', true);
-        cylTrack(xhr, function (result) { result.statusText = xhr.statusText; });
+        cylTrack(xhr);
         xhr.send()
         """)
         XCTAssertEqual(refused?["events"] as? [String], ["readystatechange", "error", "loadend"])
-        // [EN] The text of the refusal names the reason and never an address. [CN] 拒绝的文字只说明原因，绝不含地址。
-        XCTAssertEqual(refused?["statusText"] as? String, "blocked by CORS preflight", "\(String(describing: refused))")
         // [EN] The request itself never left. [CN] 请求本身从未发出。
         XCTAssertEqual(requests(of: "/pfno"), ["OPTIONS /pfno|"])
     }
