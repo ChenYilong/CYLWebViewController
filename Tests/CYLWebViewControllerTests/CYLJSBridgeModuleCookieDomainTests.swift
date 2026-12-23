@@ -383,6 +383,9 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
           return JSON.stringify(window.CYLJSBridge.syncCall('ajax', 'send', { id: id }));
         })()
         """, in: webView) as? String ?? "no answer"
+        // [EN] An answer arrived, and it is the refusal: the test does not pass on silence. [CN] 应答已到达，且就是拒绝：测试不会因为没有任何应答而通过。
+        XCTAssertNotEqual(result, "no answer", "the synchronous call was answered")
+        XCTAssertTrue(result.contains("blocked by CORS"), "the answer is the CORS refusal: \(result)")
         XCTAssertFalse(result.contains("\"status\":200"), "a forged href does not make the answer readable: \(result)")
         XCTAssertFalse(result.contains("echo:GET"), "nor its body: \(result)")
     }
