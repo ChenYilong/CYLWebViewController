@@ -28,5 +28,13 @@ export function cylFrameOriginOf(address: string | null): string {
   if (page.toLowerCase().startsWith('about:')) {
     return 'about:';
   }
+  // [EN] A custom scheme page without a host (`myapp:///a`): the script sees `myapp://`. It only names the frame the
+  //      answer is for; the CORS origin of such a page stays "null".
+  // [CN] 不含主机的自定义 scheme 页面（`myapp:///a`）：脚本看到的是 `myapp://`。它只用于指明应答所属的 frame；
+  //      该页面的 CORS 源仍为 "null"。
+  const hostless = /^([a-z][a-z0-9+.-]*):\/\/(?:[/?#]|$)/i.exec(page);
+  if (hostless !== null && !['http', 'https', 'file', 'data', 'blob', 'about'].includes(hostless[1].toLowerCase())) {
+    return hostless[1].toLowerCase() + '://';
+  }
   return page.toLowerCase().startsWith('file:') ? 'null' : cylOriginHeaderOf(page) ?? 'null';
 }

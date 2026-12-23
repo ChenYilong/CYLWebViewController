@@ -516,6 +516,22 @@ test('an about: frame is marked, so its answer can go to frames of the top origi
   assert.equal(cylFrameOriginOf('data:text/html,a'), 'null');
 });
 
+test('a custom scheme page without a host is marked with its scheme, never as the origin of a target', async () => {
+  assert.equal(cylFrameOriginOf('myapp:///index.html'), 'myapp://');
+  assert.equal(cylFrameOriginOf('MyApp://'), 'myapp://');
+  assert.equal(cylFrameOriginOf('blob:myapp:///a'), 'myapp://');
+  for (const address of ['http:///x', 'https://', 'file:///x', 'data:///x', 'blob:///x', 'about:///x', 'myapp:x']) {
+    assert.notEqual(cylFrameOriginOf(address), address.split(':')[0] + '://', address);
+  }
+  const t = posted();
+  t.post('open', { id: 1, method: 'GET', url: bank, async: true }, 'myapp:///index.html');
+  t.post('send', { id: 1 }, 'myapp:///index.html');
+  await t.done();
+  assert.equal(t.props().at(-1).frameOrigin, 'myapp://');
+  assert.equal(t.props().at(-1).status, 0);
+  assert.equal(t.sent[0].headers.get('Cookie'), undefined);
+});
+
 test('an answer for a frame that cannot be told names no origin', async () => {
   const register = new CYLJSBridgeModuleRegister();
   register.registerModule({ moduleName: 'demo', methods: new Map([['echo', (params, callback) => callback?.({})]]) });
