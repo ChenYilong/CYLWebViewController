@@ -404,8 +404,9 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     } else {
       record(card, cylCompare(first.run, second.run), first.run);
     }
-    if (onRef.current[key] !== true) {
-      await setSwitch(key, true, inputsRef.current[key] ?? '');
+    const declared = card.switches.includes(key);
+    if (onRef.current[key] !== declared) {
+      await setSwitch(key, declared, inputsRef.current[key] ?? '');
     }
   }
 

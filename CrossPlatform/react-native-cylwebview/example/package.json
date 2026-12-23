@@ -5,6 +5,7 @@
   "scripts": {
     "android": "react-native run-android",
     "start": "react-native start",
+    "test": "node --test --experimental-strip-types src/__tests__/cylPanelV2Logic.test.mjs src/__tests__/cylTestPanelLogic.test.mjs src/__tests__/cylTestPanelRunFlow.test.mjs",
     "build:android": "react-native build-android --extra-params \"--no-daemon --console=plain -PreactNativeArchitectures=arm64-v8a\""
   },
   "dependencies": {
@@ -26,7 +27,9 @@
     "@react-native/typescript-config": "0.88.0",
     "@types/react": "^19.2.0",
     "react-native-builder-bob": "^0.44.1",
-    "react-native-monorepo-config": "^0.4.0"
+    "react-native-monorepo-config": "^0.4.0",
+    "react-test-renderer": "19.3.0",
+    "typescript": "^6.0.3"
   },
   "cylCommits": {
     "CollectionViewClassifyMenu": "6883b4fed2d37b0dc6a71cc325348af356b5e067",
