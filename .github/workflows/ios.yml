@@ -4,7 +4,7 @@
 #      - changes: a push that changed only documents skips the jobs below (scripts/ci-changes.sh, scripts/ci-docs-only.sh).
 #      - shellcheck: the CI scripts, and the test cases of scripts/ci-docs-only.sh.
 #      - js-bundle: the JavaScript the package ships is what TS/src builds (scripts/ts-bundle-check.sh).
-#      - spm: the package manifest parses and the library builds for the iOS simulator.
+#      - spm: the package manifest parses; the library, every product and every test target build for the iOS simulator.
 #      - unit-tests: the package tests on an iOS simulator (scripts/unit-tests.sh).
 #      - demo: the demo app, which uses the local package (scripts/ci-build-example.sh).
 #      Owner, 2026-12-23: CI keeps only the compile checks (shellcheck, js-bundle, spm, demo); `unit-tests` runs only on a manual
@@ -15,7 +15,7 @@
 #      - changes：只改文档的推送跳过下面的任务（scripts/ci-changes.sh、scripts/ci-docs-only.sh）。
 #      - shellcheck：CI 脚本，以及 scripts/ci-docs-only.sh 的测试用例。
 #      - js-bundle：包内发布的 JavaScript 与 TS/src 的构建结果一致（scripts/ts-bundle-check.sh）。
-#      - spm：包的 manifest 可解析，库可为 iOS 模拟器编译。
+#      - spm：包的 manifest 可解析；库、全部 product 与全部测试 target 可为 iOS 模拟器编译。
 #      - unit-tests：在 iOS 模拟器上运行包测试（scripts/unit-tests.sh）。
 #      - demo：使用本地包的 Demo App（scripts/ci-build-example.sh）。
 #      owner，2026-12-23：CI 只保留编译检查（shellcheck、js-bundle、spm、demo）；`unit-tests` 只在手动触发（workflow_dispatch）时运行。
@@ -101,7 +101,7 @@ jobs:
       group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-spm', github.ref) || format('ios-skip-{0}-spm', github.run_id) }}
       cancel-in-progress: false
     runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Versions
@@ -120,6 +120,17 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/DerivedData/spm \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/spm.log
+      # [EN] Compiles every product (the network engine too) and every Swift test target, and runs nothing: with `unit-tests`
+      #      manual, no other automatic job compiles them.
+      # [CN] 编译全部 product（含网络引擎）与全部 Swift 测试 target，不运行任何测试：`unit-tests` 改为手动后，没有其他自动任务编译它们。
+      - name: Compile all products and test targets
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -scheme CYLWebViewController-Package \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData/spm \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/spm-tests.log
       - name: Warnings summary
         if: always()
         run: |
