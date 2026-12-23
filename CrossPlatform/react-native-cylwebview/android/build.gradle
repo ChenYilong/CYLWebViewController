@@ -72,6 +72,11 @@ dependencies {
   //      声明的坐标相同）。App 的 settings 会把它替换为固定提交的 `:cyltabbar` 工程（Example-Android/cyl-search.settings.gradle.kts）；版本号不会被读取。
   api "io.github.chenyilong:cyl-tab-bar-controller:pinned"
   implementation "androidx.appcompat:appcompat:1.7.0"
+  // [EN] The core's CYLLocalServer (Ktor, CIO engine) and its imports; versions of Example-Android/gradle/libs.versions.toml.
+  // [CN] 核心的 CYLLocalServer（Ktor，CIO 引擎）及其导入；版本同 Example-Android/gradle/libs.versions.toml。
+  implementation "io.ktor:ktor-server-cio:3.3.5"
+  implementation "org.slf4j:slf4j-nop:2.0.17"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2"
   // [EN] CYLLocalProxy (CYLCURLNetworking) for the core's opt-in `CYLWebViewHttpDns`: a static Maven repository, pinned by commit.
   // [CN] 核心可选启用的 `CYLWebViewHttpDns` 所用的 CYLLocalProxy（CYLCURLNetworking）：静态 Maven 仓库，按提交固定。
   implementation "com.chenyilong:cyllocalproxy:0.1.0"
