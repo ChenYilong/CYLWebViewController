@@ -7,7 +7,7 @@ export type CYLWebViewHttpDnsNative = {
   setHostMappings(hostMappings: Record<string, string>): Promise<void>;
   disable(): Promise<void>;
   isEnabled(): Promise<boolean>;
-  setFallbackToSystemDns(value: boolean): Promise<void>;
+  setFallbackToSystemDns?(value: boolean): Promise<void>;
 };
 
 /**

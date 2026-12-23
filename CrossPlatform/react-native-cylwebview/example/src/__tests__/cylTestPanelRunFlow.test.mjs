@@ -1,7 +1,7 @@
 /*
  * [EN] The Test panel's run flow (CYLExampleTestPanel.tsx) rendered with react-test-renderer: Run, Compare, a timeout and Run all. The native views and
- *      modules are stubs; the cards come from the shared catalog. Run (in example/): node --test --experimental-strip-types src/__tests__/cylTestPanelRunFlow.test.mjs
- * [CN] 用 react-test-renderer 渲染测试面板（CYLExampleTestPanel.tsx），测试运行流程：Run、Compare、超时与 Run all。原生视图与模块用替身；卡片来自共享目录。
+ *      modules are stubs; the cards come from the shared catalog. Needs Node 22.15 or later (module.registerHooks). Run (in example/): node --test --experimental-strip-types src/__tests__/cylTestPanelRunFlow.test.mjs
+ * [CN] 用 react-test-renderer 渲染测试面板（CYLExampleTestPanel.tsx），测试运行流程：Run、Compare、超时与 Run all。原生视图与模块用替身；卡片来自共享目录。需要 Node 22.15 及以上（module.registerHooks）。
  *      运行（在 example/ 中）：node --test --experimental-strip-types src/__tests__/cylTestPanelRunFlow.test.mjs
  */
 import test from 'node:test';

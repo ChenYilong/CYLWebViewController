@@ -178,6 +178,8 @@ class CYLWebViewHttpDnsFailoverTest {
      */
     @Test
     fun aDeadAnswerIsHiddenByTheFallbackAndVisibleWithoutIt() {
+        // [EN] The test server is on 127.0.0.1: skipped where `localhost` resolves elsewhere first (review of #63). [CN] 测试服务在 127.0.0.1：`localhost` 首先解析到别处的环境跳过（#63 评审）。
+        org.junit.Assume.assumeTrue(java.net.InetAddress.getByName("localhost").hostAddress == "127.0.0.1")
         CYLWebViewHttpDns.enable()
         CYLWebViewHttpDns.setHostMappings(mapOf("localhost" to "127.0.0.2"))
         assertTrue(get("localhost").endsWith("hello"))
