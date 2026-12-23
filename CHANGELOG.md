@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Behaviour change**, Android apps with their own `WebViewClient`: call `onPageStarted(url)`, no longer `onPageStarted()`. Without the url a `file:` page whose origin the WebView does not report loses same-origin access for Ajax. On a WebView without `DOCUMENT_START_SCRIPT` and `WEB_MESSAGE_LISTENER` the Ajax hook now stays off.
+- **[CN]** **行为变化**（自带 `WebViewClient` 的 Android App）：请调用 `onPageStarted(url)`，不要再调用 `onPageStarted()`。不传 url 时，WebView 未报告源的 `file:` 页面会失去 Ajax 同源访问。不支持 `DOCUMENT_START_SCRIPT` 与 `WEB_MESSAGE_LISTENER` 的 WebView 上 Ajax hook 现在保持关闭。
 - **[EN]** Android, React Native, Flutter: an app with R8 on and without Google Material no longer stops with `Missing class com.google.android.material.appbar.AppBarLayout`; the core's consumer rules cover it and the React Native and Flutter packages pass them on.
 - **[CN]** Android、React Native、Flutter：开启 R8 且未使用 Google Material 的 App 不再因 `Missing class com.google.android.material.appbar.AppBarLayout` 中止；核心的 consumer 规则已覆盖，React Native 与 Flutter 包会传递这些规则。
 - **[EN]** **Behaviour change**, Android and HarmonyOS: the origin of an Ajax request is the origin the web view reports for the calling frame, never a value from the page. A frame without one (`data:`, `about:` by address, sandboxed) needs CORS; `file:` pages keep same-origin access. See [docs/AjaxHook.md](docs/AjaxHook.md).

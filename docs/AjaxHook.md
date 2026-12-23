@@ -98,7 +98,7 @@ page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` and `CYLWebViewControl
 ### Origin rules on iOS and Android (task 25) / iOS 与 Android 的源规则（任务 25）
 
 - **[EN]** `CYLJSBridgeXMLHttpRequest` (Swift and Kotlin) follows the browser's origin rules. The page's origin is
-  the `href` of `open` (Android and HarmonyOS: see the Android section below); Swift has the new `open(_:url:userAgent:referer:async:pageUrl:withCredentials:)` (the
+  on iOS the `href` of `open` (Android and HarmonyOS take it from the web view, see "Where the page origin comes from" below); Swift has the new `open(_:url:userAgent:referer:async:pageUrl:withCredentials:)` (the
   five-argument `open` keeps the request same-origin, as before).
   - **Cookies** go with a same-origin request, and with another origin only when the page set `withCredentials`; a
     `Set-Cookie` of another origin is saved under the same rule. On iOS `httpShouldHandleCookies` is turned off as
@@ -120,7 +120,7 @@ page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` and `CYLWebViewControl
     `responseText`; the page gets an `ArrayBuffer` or a `Blob`.
   - On iOS a request handed to `CYLJSBridgeConfig.ajaxDelegateManager` follows that library's redirects: only the
     first hop's cookies, the preflight and the CORS check of the answer apply there.
-- **[CN]** `CYLJSBridgeXMLHttpRequest`（Swift 与 Kotlin）遵循浏览器的源规则。页面的源为 `open` 的 `href`（Android 与 HarmonyOS 见下文 Android 一节）；Swift 新增
+- **[CN]** `CYLJSBridgeXMLHttpRequest`（Swift 与 Kotlin）遵循浏览器的源规则。页面的源在 iOS 上为 `open` 的 `href`（Android 与 HarmonyOS 取自 WebView，见下文“页面源的来源”）；Swift 新增
   `open(_:url:userAgent:referer:async:pageUrl:withCredentials:)`（五个参数的 `open` 仍按同源处理，与之前一致）。
   **Cookie**：同源请求携带；发往其他源的请求只有页面设置了 `withCredentials` 才携带；其他源的 `Set-Cookie` 按同一规则保存。
   iOS 上同时关闭 `httpShouldHandleCookies`，URLSession 不会自行添加。每一跳重定向重新判断。**`Origin`**：发往其他源的请求
@@ -151,7 +151,7 @@ Task 13 (2026-12-13, owner: "Android 也实现原生 ajax 模块").
   registers `CYLJSBridgeModuleXMLHttpRequestDispatcher` as the module `ajax`. The page's `XMLHttpRequest`, and
   `fetch`, which the hook builds on it, are sent by `CYLJSBridgeXMLHttpRequest` (Kotlin, `HttpURLConnection`).
   The messages are those of iOS, listed above.
-  - **Origins (PR 4 review):** as a browser, a request to another origin than the page (`href` of `open`) carries
+  - **Origins (PR 4 review):** as a browser, a request to another origin than the page (the origin the web view reports for the calling frame) carries
     no cookies and saves none unless the page set `withCredentials`; its answer reaches the page only when
     `Access-Control-Allow-Origin` allows the page (`*` not with credentials, which also need
     `Access-Control-Allow-Credentials: true`), else the page gets `error`. `Authorization` is dropped on a redirect
@@ -177,7 +177,7 @@ Task 13 (2026-12-13, owner: "Android 也实现原生 ajax 模块").
   （由 `scripts/sync-bridge-js.js` 生成：垫片、`CYLJSBridgeAJAXHook.js`、开启 hook 的 `CYLJSBridgeAjaxHookTail.js`），并把
   `CYLJSBridgeModuleXMLHttpRequestDispatcher` 注册为 `ajax` 模块。页面的 `XMLHttpRequest` 以及 hook 基于它实现的 `fetch`
   由 `CYLJSBridgeXMLHttpRequest`（Kotlin，`HttpURLConnection`）发送，消息与 iOS 相同。**源（PR 4 评审）**：与浏览器一致，
-  发往与页面（`open` 的 `href`）不同源的请求，只有页面设置了 `withCredentials` 才携带和保存 Cookie；其应答只有在
+  发往与页面（WebView 为调用方 frame 报告的源）不同源的请求，只有页面设置了 `withCredentials` 才携带和保存 Cookie；其应答只有在
   `Access-Control-Allow-Origin` 允许本页面时才交给页面（带凭据时不接受 `*`，且需要 `Access-Control-Allow-Credentials: true`），
   否则页面收到 `error`；重定向到其他源时去掉 `Authorization`。发往其他源的非简单请求先由 `OPTIONS` 预检允许（任务 25，
   见上文"源规则"）。只应对 App 信任的页面开启。**二进制应答**：`responseType` 为 `arraybuffer` 或 `blob`（随 `send` 发送）时应答带
@@ -209,19 +209,25 @@ adb shell am start -n com.cyl.webview.example/.MainActivity --es url http://loca
 adb logcat -d -s CYLWebViewDemo        # report {…}
 ```
 
-- **[EN]** Android and HarmonyOS: the origin of an Ajax request is the origin the web view reports for the calling frame, never a value from the page. A frame without one (`data:`, `about:` by address, sandboxed) is an opaque origin and needs CORS; `file:` pages keep same-origin access. Android WebViews without `WebMessageListener` report no frame, so every frame counts as the top page. On URL-based paths (HarmonyOS, synchronous calls) a sandboxed frame counts as the origin of its address. `Origin: null` is not sent after a cross-origin hop.
-- **[CN]** Android 与 HarmonyOS：Ajax 请求的源是 WebView 为调用方 frame 报告的源，绝不取页面传来的值。没有源的 frame（`data:`、按地址打开的 `about:`、沙箱）为不透明源，需要 CORS；`file:` 页面保持同源访问。不支持 `WebMessageListener` 的 Android WebView 不报告 frame，因此每个 frame 都按顶层页面处理。基于 URL 的路径（HarmonyOS、同步调用）上，沙箱 frame 按其地址的源处理。跨源跳转之后不发送 `Origin: null`。
+### Where the page origin comes from / 页面源的来源
+
+- **[EN]** Android: the origin is the one the web view reports for the calling frame, never a value from the page. An address without an origin is opaque and needs CORS; a `file:` main page keeps same-origin access. A WebView without `DOCUMENT_START_SCRIPT` and `WEB_MESSAGE_LISTENER` gets no Ajax hook at all: its pages use the WebView's own `XMLHttpRequest`. A custom `WebViewClient` calls `onPageStarted(url)`; with `onPageStarted()` a `file:` page whose origin the WebView does not report counts as opaque. A synchronous call reports the frame's address, so a sandboxed frame counts there as the origin of its address.
+- **[CN]** Android：源是 WebView 为调用方 frame 报告的源，绝不取页面传来的值。没有源的地址为不透明源，需要 CORS；`file:` 主页面保持同源访问。不支持 `DOCUMENT_START_SCRIPT` 与 `WEB_MESSAGE_LISTENER` 的 WebView 完全不启用 Ajax hook：页面使用 WebView 自身的 `XMLHttpRequest`。自定义 `WebViewClient` 应调用 `onPageStarted(url)`；调用 `onPageStarted()` 时，WebView 未报告源的 `file:` 页面按不透明源处理。同步调用报告的是 frame 的地址，因此沙箱 frame 在此按其地址的源计算。
+- **[EN]** HarmonyOS: the address of the calling frame. A sandboxed frame counts as its address; `about:`, `data:` and `srcdoc` frames are opaque; `file:` pages keep same-origin access.
+- **[CN]** HarmonyOS：取调用方 frame 的地址。沙箱 frame 按其地址计算；`about:`、`data:`、`srcdoc` frame 为不透明源；`file:` 页面保持同源访问。
+- **[EN]** `Origin: null` is not sent after a cross-origin hop.
+- **[CN]** 跨源跳转之后不发送 `Origin: null`。
 
 ## Limits / 限制
 
 - **[EN]** Still as before in `.ajaxHook` mode: no upload progress; `responseType` `document` gets text; setting one
-  request header twice keeps the last value (the engine does the same). The origin rules (task 25) differ from a
+  request header twice keeps the last value (the engine does the same). On iOS the origin rules (task 25) differ from a
   browser in these points: a preflight is not cached; a
   same-origin request that a redirect takes to another origin is checked by CORS only at its answer; the page's
   origin comes from its `href`, so a page inside a sandboxed iframe (origin `null`) counts as its URL's origin.
   Native code still sends the request, so treat the mode as trusted pages only ([FAQ.md](FAQ.md)).
 - **[CN]** `.ajaxHook` 模式下仍与之前相同：没有上传进度；`responseType` 为 `document` 时得到文本；同一个请求头设置两次时
-  保留最后一次的值（引擎本身如此）。源规则（任务 25）与浏览器的不同之处：预检不缓存；被重定向到
+  保留最后一次的值（引擎本身如此）。iOS 上的源规则（任务 25）与浏览器的不同之处：预检不缓存；被重定向到
   其他源的同源请求只在应答时做 CORS 检查；页面的源来自它的 `href`，因此沙箱 iframe 中的页面（源为 `null`）按其 URL 的源处理。
   请求仍由原生代码发送，因此该模式只用于受信任的页面（[FAQ.md](FAQ.md)）。
 
