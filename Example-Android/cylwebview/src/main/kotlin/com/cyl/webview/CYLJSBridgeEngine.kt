@@ -37,11 +37,12 @@ import java.util.concurrent.Executor
  * @property enableAjaxHook [EN] true: the page's `XMLHttpRequest` and `fetch` are sent by native code (the module
  *   `ajax`, [CYLJSBridgeModuleXMLHttpRequestDispatcher]), as in the `.ajaxHook` mode on iOS; the engine then injects the
  *   Ajax hook script instead of the default one. Off by default: native code sends the request with the WebView's
- *   cookies and makes no same-origin / CORS check, so turn it on only for pages the app fully trusts
- *   (docs/AjaxHook.md).
+ *   cookies and applies a browser's CORS rules (preflight, `Access-Control-Allow-Origin`, cookies to another origin only with
+ *   `withCredentials`). This is not a security boundary: turn it on only for pages the app fully trusts (docs/AjaxHook.md).
  *   [CN] 为 true 时，页面的 `XMLHttpRequest` 与 `fetch` 由原生代码发送（`ajax` 模块，
  *   [CYLJSBridgeModuleXMLHttpRequestDispatcher]），与 iOS 的 `.ajaxHook` 模式相同；引擎此时注入 Ajax hook 脚本而不是默认脚本。
- *   默认关闭：原生发送请求时带着 WebView 的 Cookie，且不做同源 / CORS 检查，只应对 App 完全信任的页面开启（docs/AjaxHook.md）。
+ *   默认关闭：原生发送请求时带着 WebView 的 Cookie，并执行浏览器的 CORS 规则（预检、`Access-Control-Allow-Origin`、跨源仅在
+ *   `withCredentials` 时携带 Cookie）。它不是安全边界：只应对 App 完全信任的页面开启（docs/AjaxHook.md）。
  *   [EN] This is the value the engine starts with; [CYLJSBridgeEngine.isAjaxHookEnabled] changes it while the app runs.
  *   [CN] 这是引擎的初始值；运行期间用 [CYLJSBridgeEngine.isAjaxHookEnabled] 修改。
  * @property ajaxConnectionFactory [EN] opens the connections of the native `ajax` module: the entry point for an app's

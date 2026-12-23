@@ -203,8 +203,8 @@ export struct CYLExampleBrowserPage {
     return this.cases.find((c: CYLCase): boolean => c.id === this.selectedId);
   }
 
-  // [EN] Opens the detail of a card: the switches it uses that this platform serves (none today) as the example's tags, and
-  //      the field prefilled from the file. [CN] 打开卡片详情：它使用的、本平台可提供的开关（目前没有）以示例的标签显示，以及按文件预填的输入框。
+  // [EN] Opens the detail of a card: the switches it uses that this platform serves as the example's tags, and
+  //      the field prefilled from the file. [CN] 打开卡片详情：它使用的、本平台可提供的开关以示例的标签显示，以及按文件预填的输入框。
   private open(c: CYLCase): void {
     this.selectedId = c.id;
     this.rows = [];
@@ -236,9 +236,9 @@ export struct CYLExampleBrowserPage {
 
   // [EN] Runs a card once: loads about:blank first (the end of the previous page is over before the target loads, so a stale event
   //      cannot end this run), then the address; waits for the end of the load (30 s at most), runs the checks and stores the verdict.
-  //      HarmonyOS serves no switch, so `switches` cannot be applied: the page runs as the library is.
+  //      Of the card's `switches` only `hostMapping` is applied by the run; the Ajax hook and the pool stay as the tags are set.
   // [CN] 运行一张卡片：先加载 about:blank（上一页在目标加载前已结束，过期事件无法结束本次运行），再加载地址；等待加载结束（最多 30 秒），
-  //      执行检查并保存结论。鸿蒙不提供任何开关，因此 `switches` 无法应用：页面按库的现状运行。
+  //      执行检查并保存结论。卡片的 `switches` 中只有 `hostMapping` 由运行过程应用；Ajax hook 与池保持标签的现状。
   private runOne(c: CYLCase): Promise<void> {
     return new Promise<void>((resolve: () => void): void => {
       const fieldText = this.fieldText(c);
@@ -699,9 +699,8 @@ export struct CYLExampleBrowserPage {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
-  // [EN] Run once, and Compare ON vs OFF when the case has a compare switch; disabled with the plain reason where the switch cannot
-  //      be flipped (HarmonyOS serves none), so only the single run exists here. [CN] 运行一次；用例有对比开关时显示 Compare ON vs OFF，
-  //      开关无法切换时禁用并给出明确原因（鸿蒙一个也不提供），因此这里只能单次运行。
+  // [EN] Run once, and Compare ON vs OFF when the case has a compare switch; the compare button is disabled with the plain reason
+  //      where it cannot run. [CN] 运行一次；用例有对比开关时显示 Compare ON vs OFF，无法运行时禁用并给出明确原因。
   // [EN] The compare switch counts as not flippable until the compare run (flip, load again, run twice) is written for HarmonyOS: the
   //      tags can be switched by hand and Run pressed twice. [CN] 在鸿蒙的对比运行（切换、重新加载、运行两次）写好之前，对比开关视为不可切换：
   //      可手动切换标签并按两次 Run。
