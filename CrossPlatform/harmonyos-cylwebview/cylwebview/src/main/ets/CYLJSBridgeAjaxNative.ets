@@ -9,53 +9,29 @@ import { rcp } from '@kit.RemoteCommunicationKit';
 import { webview } from '@kit.ArkWeb';
 import { util } from '@kit.ArkTS';
 import { CYLAjaxCodec, CYLAjaxCookieStore, CYLAjaxRequest, CYLAjaxResponse, CYLAjaxTransport } from './CYLJSBridgeAjaxModule';
+import { CYLAbortRegistrar, CYLAjaxSlots } from './CYLAjaxSlots';
 
 /**
  * [EN] The default transport. Replace it (`CYLJSBridgeConfig.ajaxTransport`) to send through HTTPDNS or an own network library.
  * [CN] 默认传输层。通过 `CYLJSBridgeConfig.ajaxTransport` 替换，可接入 HTTPDNS 或自有网络库。
  */
 export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
-  // [EN] The running call of every page request, by `CYLAjaxRequest.token`: `abort` ends that one and no other.
-  // [CN] 每个页面请求正在进行的调用，键为 `CYLAjaxRequest.token`：`abort` 只结束该请求。
-  private running: Map<string, rcp.Session> = new Map<string, rcp.Session>();
-  // [EN] At most `CYLNetHttpAjaxTransport.maxConcurrent` sessions live at once; later calls wait here, in order (UNVERIFIED: written
-  //      without a compiler, see docs/HarmonyOS-Parity.md). [CN] 同时最多存在 `maxConcurrent` 个 `http` 客户端，其余调用按顺序在此等待（未验证：无编译器编写）。
+  // [EN] At most `maxConcurrent` sessions live at once; later calls wait in order, and `abort` reaches both (CYLAjaxSlots, test/CYLAjaxSlots.test.mjs).
+  // [CN] 同时最多存在 `maxConcurrent` 个会话，其余调用按顺序等待，`abort` 对两者都有效（CYLAjaxSlots，测试见 test/CYLAjaxSlots.test.mjs）。
   static readonly maxConcurrent: number = 6;
-  private active: number = 0;
-  private waiting: Array<() => void> = [];
-  // [EN] Tokens aborted while still waiting: their `send` ends with an error before a client is made. [CN] 仍在等待时被中止的 token：其 `send` 在创建客户端前以错误结束。
-  private cancelled: Set<string> = new Set<string>();
+  private slots: CYLAjaxSlots = new CYLAjaxSlots(CYLNetHttpAjaxTransport.maxConcurrent);
 
-  private acquire(): Promise<void> {
-    if (this.active < CYLNetHttpAjaxTransport.maxConcurrent) {
-      this.active++;
-      return Promise.resolve();
-    }
-    return new Promise<void>((resolve: () => void): void => {
-      this.waiting.push(resolve);
-    });
+  send(request: CYLAjaxRequest): Promise<CYLAjaxResponse> {
+    return this.slots.run<CYLAjaxResponse>(request.token,
+      (onAbort: CYLAbortRegistrar): Promise<CYLAjaxResponse> => this.fetch(request, onAbort));
   }
 
-  private release(): void {
-    const next = this.waiting.shift();
-    if (next !== undefined) {
-      next(); // [EN] the slot passes on, `active` stays. [CN] 名额直接转交，`active` 不变。
-    } else {
-      this.active--;
-    }
-  }
-
-  async send(request: CYLAjaxRequest): Promise<CYLAjaxResponse> {
-    const token = request.token;
-    await this.acquire();
-    if (this.cancelled.delete(token)) {
-      this.release();
-      throw new Error('aborted');
-    }
+  private async fetch(request: CYLAjaxRequest, onAbort: CYLAbortRegistrar): Promise<CYLAjaxResponse> {
     let session: rcp.Session | null = null;
     try {
-      session = rcp.createSession();
-      this.running.set(token, session);
+      const opened: rcp.Session = rcp.createSession();
+      session = opened;
+      onAbort((): void => opened.cancel());
       const header: Record<string, string> = {};
       request.headers.forEach((value: string, name: string): void => {
         header[name] = value;
@@ -84,25 +60,13 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
       };
     } finally {
       if (session !== null) {
-        if (this.running.get(token) === session) {
-          this.running.delete(token);
-        }
         session.close();
       }
-      this.release();
     }
   }
 
   abort(token: string): void {
-    const session = this.running.get(token);
-    if (session !== undefined) {
-      this.running.delete(token);
-      session.cancel();
-    } else {
-      // [EN] Not started yet (waiting for a slot): remember it. A token that already finished leaves one stale entry, cleared with the transport.
-      // [CN] 尚未开始（等待名额）：记下。已结束的 token 会留下一条无害记录，随传输层释放。
-      this.cancelled.add(token);
-    }
+    this.slots.abort(token);
   }
 
   // [EN] The bytes of the view only: `bytes.buffer` alone would include the rest of a larger buffer.
