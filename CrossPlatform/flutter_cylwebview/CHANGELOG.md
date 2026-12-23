@@ -1,5 +1,7 @@
 ## Unreleased
 
+* [EN] Android plugin: passes the core's consumer R8 rules to the app.
+* [CN] Android 插件：把核心的 consumer R8 规则交给 App。
 * [EN] Example Test panel (#53): the status of a card is a CVCM tag, not a chip of its own, and the list builds only the visible cards. A Kotlin test checks that the Android plugin forwards `setFallbackToSystemDns` and `getFallbackToSystemDns` to the native class (#64).
 * [CN] 示例测试面板（#53）：卡片状态改用 CVCM 标签，不再自绘 chip；列表只构建可见的卡片。新增 Kotlin 测试，检查 Android 插件把 `setFallbackToSystemDns` 与 `getFallbackToSystemDns` 转发给原生类（#64）。
 * [EN] Android build: the plugin compiles the core's `CYLLocalServer`, so it now declares Ktor, slf4j-nop and kotlinx.coroutines; without them the example APK did not build.

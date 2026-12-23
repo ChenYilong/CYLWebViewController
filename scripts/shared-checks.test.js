@@ -98,10 +98,11 @@ test('a step that does not answer never overwrites the saved result', () => {
   assert.match(html, /if \(step\.as \|\| ANSWERS\[step\.do\]\)/)
 })
 
-// [EN] #73 review (gap-11): the native Ajax hook does check CORS. TODO: add CYLJSBridgeEngine.kt once its comment is corrected.
-// [CN] #73 评审（gap-11）：原生 Ajax hook 会做 CORS 检查。TODO：CYLJSBridgeEngine.kt 的注释改正后把它加进来。
+// [EN] #73 review (gap-11): the native Ajax hook does check CORS.
+// [CN] #73 评审（gap-11）：原生 Ajax hook 会做 CORS 检查。
 test('no text says that the native Ajax hook makes no CORS check', () => {
   for (const file of [
+    'Example-Android/cylwebview/src/main/kotlin/com/cyl/webview/CYLJSBridgeEngine.kt',
     'CrossPlatform/flutter_cylwebview/README.md',
     'CrossPlatform/flutter_cylwebview/lib/src/cyl_web_view.dart',
     'CrossPlatform/react-native-cylwebview/README.md',

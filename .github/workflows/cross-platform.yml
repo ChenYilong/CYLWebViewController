@@ -23,6 +23,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # [EN] As in ios.yml: only documents changed since a commit whose run of this workflow succeeded → the compile jobs are skipped.
+  #      A manual run always runs them.
+  # [CN] 与 ios.yml 相同：自某个本 workflow 运行成功的提交以来只改了文档 → 跳过编译任务。手动运行总是执行。
+  changes:
+    name: changes (documents only?)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      code: ${{ steps.decide.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ci-changes.sh cross-platform.yml >> "$GITHUB_OUTPUT"
+
   bridge-script:
     name: Bridge script and JavaScript tests
     if: github.event_name == 'workflow_dispatch'
@@ -65,9 +89,9 @@ jobs:
         working-directory: CrossPlatform/react-native-cylwebview
         run: node --test --experimental-strip-types src/__tests__/CYLJSBridgeMessageDispatcher.test.mjs
       # [EN] The run-flow test renders the panel: its three packages go into a node_modules above the Yarn workspace, which npm
-      #      itself cannot install (portal:). Keep Node 22: on Node 26 the test's resolve hook overflows the stack.
+      #      itself cannot install (portal:). The test needs Node 22.15 or later (module.registerHooks).
       # [CN] 运行流程测试会渲染面板：它需要的三个包装到 Yarn workspace 之上的 node_modules 中，因为 npm 无法安装该 workspace
-      #      （portal:）。保持 Node 22：在 Node 26 上测试的 resolve hook 会栈溢出。
+      #      （portal:）。该测试需要 Node 22.15 或更高版本（module.registerHooks）。
       - name: React Native example Test panel tests
         run: |
           echo '{"private":true}' > CrossPlatform/package.json
@@ -104,6 +128,8 @@ jobs:
   #      它是任务记录中已运行过的构建。
   android-demo:
     name: Android demo app build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -139,6 +165,8 @@ jobs:
   # [CN] 守住 cylwebview/consumer-rules.pro：没有它，压缩构建会因 "Missing class java.lang.management.ManagementFactory" 中止。
   android-r8:
     name: Android R8 (minified) build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -155,6 +183,8 @@ jobs:
 
   react-native-types:
     name: React Native typecheck
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -176,7 +206,9 @@ jobs:
       - run: npm pkg delete workspaces
       - run: npm install --ignore-scripts --no-audit --no-fund --workspaces=false --legacy-peer-deps
       - run: npx tsc -p tsconfig.build.json --noEmit
+      # [EN] A test, not a compile check: manual runs only. [CN] 这是测试而非编译检查：只在手动运行时执行。
       - run: npm test
+        if: github.event_name == 'workflow_dispatch'
 
   flutter:
     name: Flutter analyze and tests
@@ -216,6 +248,8 @@ jobs:
   #      这里不运行测试。
   flutter-example-apk:
     name: Flutter example APK build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -227,9 +261,10 @@ jobs:
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           channel: stable
-      - name: flutter build apk --debug
+      # [EN] Release: Flutter turns R8 on there, so this also checks the consumer rules. [CN] 发布版：Flutter 在此开启 R8，同时检查 consumer 规则。
+      - name: flutter build apk --release
         working-directory: CrossPlatform/flutter_cylwebview/example
-        run: flutter build apk --debug
+        run: flutter build apk --release
 
   # [EN] Compile check, as the one above: the React Native plugin compiles the Android core's sources too. One architecture, no test.
   #      The workflow has no path filter, so a change under Example-Android/cylwebview starts it.
@@ -237,6 +272,8 @@ jobs:
   #      因此 Example-Android/cylwebview 的改动也会触发它。
   react-native-example-apk:
     name: React Native example APK build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:

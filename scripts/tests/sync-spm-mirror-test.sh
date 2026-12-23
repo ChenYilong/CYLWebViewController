@@ -50,6 +50,17 @@ check "an unpushed commit is refused" refused "$UNPUSHED" 0.0.1
 check "the mirror stays empty" empty
 check "a pushed commit syncs" sync "$PUSHED" 0.0.2
 check "the mirror is tagged" tagged 0.0.2
+# [EN] Without a SHA the tip on origin is published, not a local ref that happens to be named origin/master.
+# [CN] 未指定 SHA 时发布 origin 上的分支头，而不是恰好名为 origin/master 的本地引用。
+git branch -q origin/master "$UNPUSHED"
+sync_tip() { bash scripts/sync-spm-mirror.sh "$1" > "$WORK/log" 2>&1; }
+published_pushed_only() { ! git -C "$WORK/mirror.git" show master:Package.swift | grep -q unpushed; }
+check "the branch tip syncs next to a local ref named origin/master" sync_tip master
+check "the local ref named origin/master is not published" published_pushed_only
+git branch -q -D origin/master
+git push -q origin "$PUSHED:refs/tags/a-tag"
+tag_refused() { ! CYL_SPM_SOURCE_SHA="$PUSHED" sync_tip a-tag; }
+check "a tag name is not accepted as the branch" tag_refused
 # [EN] A clone whose refspec does not update origin/master: the check must use what was just fetched.
 # [CN] refspec 不更新 origin/master 的克隆：检查必须使用刚拉取到的内容。
 git config remote.origin.fetch '+refs/heads/none:refs/remotes/origin/none'

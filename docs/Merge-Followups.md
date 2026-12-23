@@ -249,7 +249,7 @@ Status 2026-12-21: C1 to C5 closed (commit `7f5ca62`, all 12 checks green). Full
 
 | Item | Verified? | Command for the owner / 所有者执行 |
 |:---|:---|:---|
-| C9a React Native: panel restores previous value, `fallbackToSystemDns()` getter | local (`CYLWebViewHttpDns.test.mjs` 6 of 6 on a type-stripped copy); `tsc` is CI | `cd CrossPlatform/react-native-cylwebview && npm test && npx tsc -p tsconfig.build.json --noEmit` |
+| C9a React Native: panel restores previous value (only one set through this JavaScript API, see rn-3), `fallbackToSystemDns()` getter | local (`CYLWebViewHttpDns.test.mjs` 6 of 6 on a type-stripped copy); `tsc` is CI | `cd CrossPlatform/react-native-cylwebview && npm test && npx tsc -p tsconfig.build.json --noEmit` |
 | C9a Flutter: same, `CYLWebViewHttpDns.fallbackToSystemDns` (now read from the native side) | local 2026-12-23 (`flutter analyze` clean; plugin 21 tests, example 22 tests; example `flutter build apk --debug`) | `cd CrossPlatform/flutter_cylwebview && flutter analyze && flutter test` |
 | C6 iOS `stop()` waits; engine redirect, cookie, error and exclusion tests | local 2026-12-22 (own simulator: LocalServerKit 17 of 17, engine 8 of 8); CI runs both on the head | `xcodebuild test -scheme CYLWebViewController-Package` (see scripts/unit-tests.sh) |
 | C7 Android repeated headers, SSL main-frame decision, panel run rules, localisation | local (Windows): `:cylwebview` 108, `:app` 36, 0 failures; panel file split in `61e544c` | `gradle -p Example-Android :cylwebview:testDebugUnitTest :app:testDebugUnitTest` |
@@ -260,7 +260,7 @@ Status 2026-12-21: C1 to C5 closed (commit `7f5ca62`, all 12 checks green). Full
 | Release script dry run | local: ran `scripts/sync-spm-mirror.sh master` into a bare repository, tag `0.0.0-dryrun`, a rerun printed "nothing written"; the real mirror was not touched | as in the section above |
 
 [EN] Release is still blocked: `Package.swift` pins CYLCURLNetworking by revision `4135ac9`, so a versioned mirror tag cannot be used by version (A5). Score stays 80 / 100: C9a is written and both halves are run (Flutter on the Mac, RN on Windows).
-[CN] 发布仍被阻塞：`Package.swift` 按提交号 `4135ac9` 固定 CYLCURLNetworking，带版本号的镜像 tag 无法按版本使用（A5）。评分维持 80 / 100：C9a 已写，但只运行了 RN 一半，其余没有变化。
+[CN] 发布仍被阻塞：`Package.swift` 按提交号 `4135ac9` 固定 CYLCURLNetworking，带版本号的镜像 tag 无法按版本使用（A5）。评分维持 80 / 100：C9a 已写，两半均已运行（Flutter 在 Mac，RN 在 Windows）。
 
 Status 2026-12-22 (second pass): C6 closed (new item C12 for what it left), C9a verified (Flutter), and part of C7, C8, C9b, C10 done; every run listed in the table above was local on this Mac, CI is the check on the head. Found on the way: a POST answered 307 ends with status 0 through the engine (C12); the Ktor server kept only the last line of a repeated header, and so did the iOS parser (fixed); the Android route match is a plain prefix, the iOS one whole segments (in the parity table, not unified). Score 86 / 100; TODO (14): C7, C8, C9b, C10, C11, C12 left parts, B1-B5, A1-A6.
 状态（2026-12-22，第二轮）：C6 关闭（遗留项记为 C12），C9a（Flutter）已验证，C7、C8、C9b、C10 完成一部分；上表所有运行都在本机完成，CI 是对该提交的检查。途中发现：经引擎发送、被 307 应答的 POST 以状态码 0 结束（C12）；Ktor 服务与 iOS 解析器都只保留重复头的最后一行（已修复）；Android 路由是普通前缀，iOS 是整段匹配（已写入对照表，未统一）。评分 86 / 100；TODO（14）：C7、C8、C9b、C10、C11、C12 余下部分，B1-B5，A1-A6。
@@ -275,12 +275,8 @@ Status 2026-12-23 (Mac session, fourth pass): C13 and C15 done (the iOS demo sta
 
 [EN] Done (`3171d5d` and the docs commits after it): flutter-1 to flutter-4 (tests; the Android side by `flutter build apk --debug` only, no device), docs-1, docs-2, docs-4, docs-5, the HarmonyOS README row, gap-11. Also fixed: the Flutter example APK did not build (Ktor, slf4j, coroutines missing in the plugin).
 TODO:
-- Windows session: the CORS comment in `CYLJSBridgeEngine.kt`; stale "serves no switch" comments in `CYLExamplePages.ets` and `CYLExampleTestPanel.ets`; `react-native-cylwebview/android/build.gradle` declares no Ktor, slf4j or coroutines (read, not built).
-- iOS worker: `docs/Local-Server.md` (HarmonyOS token, "demo NOT run"); guard tests in `scripts/` for the token and CORS wording.
-- Unassigned: `docs/HarmonyOS-Parity.md` may still name `net.http` as the default transport.
+- Windows session: rn-3 (React Native `fallbackToSystemDns()` answers a JavaScript copy, so a value set in Kotlin is overwritten).
 
 [CN] 已完成（`3171d5d` 及其后的文档提交）：flutter-1 至 flutter-4（有测试；Android 侧仅经 `flutter build apk --debug`，未上设备）、docs-1、docs-2、docs-4、docs-5、鸿蒙 README 条目、gap-11。另修复：Flutter 示例 APK 无法构建（插件缺少 Ktor、slf4j、coroutines）。
 TODO：
-- Windows 会话：`CYLJSBridgeEngine.kt` 的 CORS 注释；`CYLExamplePages.ets` 与 `CYLExampleTestPanel.ets` 中过时的“没有任何开关”注释；`react-native-cylwebview/android/build.gradle` 未声明 Ktor、slf4j、coroutines（阅读得出，未构建）。
-- iOS 会话：`docs/Local-Server.md`（鸿蒙令牌、"demo NOT run"）；`scripts/` 中针对令牌与 CORS 措辞的守卫测试。
-- 未分配：`docs/HarmonyOS-Parity.md` 可能仍把 `net.http` 写作默认传输层。
+- Windows 会话：rn-3（React Native 的 `fallbackToSystemDns()` 返回 JavaScript 副本，因此在 Kotlin 中设置的值会被覆盖）。

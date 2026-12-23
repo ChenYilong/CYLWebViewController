@@ -68,6 +68,8 @@ android {
 
     defaultConfig {
         minSdk = 24
+        // [EN] The plugin compiles the core's sources, so it hands the core's R8 rules to the app. [CN] 插件编译核心源码，因此把核心的 R8 规则交给 App。
+        consumerProguardFiles("$cylAndroidRoot/cylwebview/consumer-rules.pro")
     }
 }
 
