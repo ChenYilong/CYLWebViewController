@@ -227,7 +227,63 @@ export class CYLProxyLifecycle {
 
 export interface CYLProxyClient {
   write(bytes: Uint8Array): void;
-  close(): void;
+  /** [EN] `now`: the client is gone or the proxy stops, so what is still queued is dropped; else the queued bytes are sent first. [CN] `now`：客户端已离开或代理停止，丢弃排队字节；否则先发送完排队字节。 */
+  close(now?: boolean): void;
+}
+
+// [EN] How long a close waits for the queued sends. [CN] 关闭时等待排队发送的最长时间。
+export const CYL_FLUSH_LIMIT_MS = 5000;
+
+/**
+ * [EN] Sends one after another: a socket `send` is asynchronous, so two un-awaited calls can overlap and a close can cut the last one off.
+ * [CN] 逐个发送：socket 的 `send` 是异步的，两个不等待的调用可能交叠，关闭也可能截断最后一个。
+ */
+export class CYLOrderedWriter {
+  private tail: Promise<void> = Promise.resolve();
+  private closing: boolean = false;
+  private shut: boolean = false;
+  private send: (bytes: Uint8Array) => Promise<void>;
+  private closeSocket: () => void;
+  private limitMs: number;
+
+  constructor(send: (bytes: Uint8Array) => Promise<void>, closeSocket: () => void, limitMs: number = CYL_FLUSH_LIMIT_MS) {
+    this.send = send;
+    this.closeSocket = closeSocket;
+    this.limitMs = limitMs;
+  }
+
+  write(bytes: Uint8Array): void {
+    if (this.closing) {
+      return;
+    }
+    this.tail = this.tail.then((): Promise<void> => this.shut ? Promise.resolve() : this.send(bytes)).catch((): void => {});
+  }
+
+  close(now: boolean): void {
+    this.closing = true;
+    if (now) {
+      this.finish();
+      return;
+    }
+    const timer = setTimeout((): void => this.finish(), this.limitMs);
+    this.tail.then((): void => {
+      clearTimeout(timer);
+      this.finish();
+    });
+  }
+
+  private finish(): void {
+    if (!this.shut) {
+      this.shut = true;
+      this.closeSocket();
+    }
+  }
+}
+
+/** [EN] A socket ends on `close` or on `error`; some failures report only `error`. [CN] socket 以 `close` 或 `error` 结束；有些故障只报告 `error`。 */
+export function cylOnSocketEnd(onClose: (handler: () => void) => void, onError: (handler: () => void) => void, ended: () => void): void {
+  onClose(ended);
+  onError(ended);
 }
 
 export interface CYLProxyUpstream {
@@ -329,7 +385,7 @@ export class CYLConnectSession {
 
   /** [EN] The client went away. [CN] 客户端已断开。 */
   clientClosed(): void {
-    this.close();
+    this.close(true);
   }
 
   private open(host: string, port: number): void {
@@ -441,7 +497,7 @@ export class CYLConnectSession {
     this.close();
   }
 
-  private close(): void {
+  private close(now: boolean = false): void {
     if (this.state === 'closed') {
       return;
     }
@@ -451,7 +507,7 @@ export class CYLConnectSession {
       this.upstream.close();
       this.upstream = null;
     }
-    this.client.close();
+    this.client.close(now);
     if (this.onClosed !== null) {
       this.onClosed();
     }

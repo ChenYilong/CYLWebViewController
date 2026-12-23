@@ -333,3 +333,57 @@ test('a start that throws is a reason, and the switch is off', async () => {
   assert.equal(life.enabled, false);
 });
 
+// [EN] Review of PR 73 (harmony-send-order). [CN] PR 73 评审（harmony-send-order）。
+test('sends start one after another and a flushing close comes after the last', async () => {
+  const log = [], pending = [];
+  const writer = new m.CYLOrderedWriter((b) => { log.push('send ' + text(b)); return new Promise((r) => pending.push(r)); }, () => log.push('close'), 1000);
+  writer.write(bytes('a'));
+  writer.write(bytes('b'));
+  writer.close(false);
+  writer.write(bytes('dropped'));
+  await tick();
+  assert.deepEqual(log, ['send a']);
+  pending.shift()();
+  await tick();
+  assert.deepEqual(log, ['send a', 'send b']);
+  pending.shift()();
+  await tick();
+  assert.deepEqual(log, ['send a', 'send b', 'close']);
+});
+
+test('a close now does not wait; a stuck send is cut off after the limit', async () => {
+  let closed = 0;
+  const stuck = () => new Promise(() => {});
+  const now = new m.CYLOrderedWriter(stuck, () => closed++, 1000);
+  now.write(bytes('a'));
+  now.close(true);
+  assert.equal(closed, 1);
+  const late = new m.CYLOrderedWriter(stuck, () => closed++, 20);
+  late.write(bytes('a'));
+  late.close(false);
+  assert.equal(closed, 1);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(closed, 2);
+});
+
+// [EN] harmony-no-error-listener. [CN] 同左。
+test('a socket that only reports an error ends the session once', async () => {
+  const out = [], log = { closedClient: 0, closed: 0 };
+  let fail;
+  const client = { write: (b) => out.push(text(b)), close: () => { log.closedClient++; } };
+  const network = {
+    resolve: async () => '1.1.1.1',
+    connect: async (ip, port, onData, onClose) => {
+      m.cylOnSocketEnd(() => {}, (ended) => { fail = ended; }, onClose);
+      return { write: () => {}, close: () => {} };
+    },
+  };
+  const s = new m.CYLConnectSession(client, network);
+  s.onClosed = () => log.closed++;
+  s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  fail();
+  fail();
+  assert.deepEqual([log.closedClient, log.closed], [1, 1]);
+});
+

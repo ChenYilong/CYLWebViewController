@@ -20,22 +20,25 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import {
   CYLConnectSession, CYLHostMappingTable, CYLProxyClient, CYLProxyNetwork, CYLProxyUpstream, CYLProxyLifecycle,
   cylCloseQuietly, cylStopProxyServer,
+  CYLOrderedWriter, cylOnSocketEnd,
   cylParseHostMappings
 } from './CYLHostMappingProxy';
 
 class CYLTcpClient implements CYLProxyClient {
-  private connection: socket.TCPSocketConnection;
+  private writer: CYLOrderedWriter;
 
   constructor(connection: socket.TCPSocketConnection) {
-    this.connection = connection;
+    this.writer = new CYLOrderedWriter(
+      (bytes: Uint8Array): Promise<void> => connection.send({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer }),
+      (): void => cylCloseQuietly((): Promise<void> => connection.close()));
   }
 
   write(bytes: Uint8Array): void {
-    this.connection.send({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer }).catch((): void => {});
+    this.writer.write(bytes);
   }
 
-  close(): void {
-    this.connection.close().catch((): void => {});
+  close(now?: boolean): void {
+    this.writer.close(now === true);
   }
 }
 
@@ -62,9 +65,14 @@ class CYLTcpNetwork implements CYLProxyNetwork {
     tcp.on('message', (value: socket.SocketMessageInfo): void => {
       onData(new Uint8Array(value.message));
     });
-    tcp.on('close', (): void => {
-      onClose();
-    });
+    cylOnSocketEnd(
+      (ended: () => void): void => {
+        tcp.on('close', (): void => ended());
+      },
+      (ended: () => void): void => {
+        tcp.on('error', (): void => ended());
+      },
+      onClose);
     const address: socket.NetAddress = { address: ip, port: port, family: ip.includes(':') ? 2 : 1 };
     try {
       await tcp.connect({ address: address, timeout: 15000 });
@@ -144,9 +152,14 @@ export class CYLWebHostMapping {
       client.on('message', (value: socket.SocketMessageInfo): void => {
         session.feed(new Uint8Array(value.message));
       });
-      client.on('close', (): void => {
-        session.clientClosed();
-      });
+      cylOnSocketEnd(
+        (ended: () => void): void => {
+          client.on('close', (): void => ended());
+        },
+        (ended: () => void): void => {
+          client.on('error', (): void => ended());
+        },
+        (): void => session.clientClosed());
     });
     CYLWebHostMapping.server = server;
     return new Promise<string | null>((resolve: (value: string | null) => void): void => {
