@@ -204,7 +204,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
             webView.addJavascriptInterface(object {
                 @JavascriptInterface
                 fun postMessage(message: String) {
-                    mainHandler.post { dispatcher.dispatchMessageFromJS(message, pageAddress ?: "null") }
+                    mainHandler.post { dispatcher.dispatchFromUnknownFrame(message, pageAddress ?: "null") }
                 }
             }, NATIVE_OBJECT_NAME)
         }

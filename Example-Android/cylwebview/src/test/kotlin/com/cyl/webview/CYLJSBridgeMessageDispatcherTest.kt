@@ -49,6 +49,15 @@ class CYLJSBridgeMessageDispatcherTest {
         assertEquals(listOf("main"), mainRuns)
     }
 
+    // [EN] Old WebViews do not tell the calling frame: the answer names no origin and the script takes it as the top page's.
+    // [CN] 旧 WebView 不报告调用 frame：应答不带源，脚本按顶层页面处理。
+    @Test
+    fun anAnswerForAnUnknownFrameNamesNoOrigin() {
+        register.registerModule(Demo())
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"echo","data":{},"callbackId":"a"}""")
+        assertTrue(sent().toString(), !sent().has("frameOrigin"))
+    }
+
     @Test
     fun aCallWithoutCallbackIdSendsNothingBack() {
         register.registerModule(Demo())

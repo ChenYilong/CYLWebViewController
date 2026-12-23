@@ -56,10 +56,20 @@ class CYLJSBridgeMessageDispatcher(
     }
 
     /** [EN] A message the page posted, as JSON text. [CN] 页面发来的消息（JSON 文本）。 */
-    fun dispatchMessageFromJS(messageJson: String) = dispatchMessageFromJS(messageJson, "null")
+    fun dispatchMessageFromJS(messageJson: String) = dispatchFromUnknownFrame(messageJson, "null")
 
     /** [EN] [caller]: what the web view reports for the frame that posted. [CN] [caller]：WebView 报告的发消息 frame。 */
-    internal fun dispatchMessageFromJS(messageJson: String, caller: String, reply: ((String) -> Unit)? = null) {
+    internal fun dispatchMessageFromJS(messageJson: String, caller: String, reply: ((String) -> Unit)? = null) = dispatch(messageJson, caller, reply, frameKnown = true)
+
+    /**
+     * [EN] For a web view that reports nothing about the frame that posted (no `WebMessageListener`): the answer names no
+     *      origin and the script takes it as the top page's. [caller] still counts for what the call may access.
+     * [CN] 用于对发消息 frame 一无所知的 WebView（没有 `WebMessageListener`）：应答不带源，脚本按顶层页面处理。[caller]
+     *      仍决定调用可访问什么。
+     */
+    internal fun dispatchFromUnknownFrame(messageJson: String, caller: String) = dispatch(messageJson, caller, null, frameKnown = false)
+
+    private fun dispatch(messageJson: String, caller: String, reply: ((String) -> Unit)?, frameKnown: Boolean) {
         val message = try {
             JSONObject(messageJson)
         } catch (e: Exception) {
@@ -81,7 +91,7 @@ class CYLJSBridgeMessageDispatcher(
                 if (reply != null) {
                     reply(response.toString())
                 } else {
-                    response.put("frameOrigin", CYLJSBridgeXMLHttpRequest.frameOriginOf(caller))
+                    if (frameKnown) response.put("frameOrigin", CYLJSBridgeXMLHttpRequest.frameOriginOf(caller))
                     sendToJS(response)
                 }
             }
