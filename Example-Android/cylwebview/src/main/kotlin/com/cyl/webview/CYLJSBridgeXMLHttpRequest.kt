@@ -99,25 +99,26 @@ class CYLJSBridgeXMLHttpRequest(
 
     /**
      * [EN] `xhr.open`: keeps the method and the URL. A method HTTP does not know ends the request with 405.
-     *      [pageUrl] is the page's own URL (`location.href`): a request to another origin carries no cookies unless
-     *      [withCredentials] is set, and its answer reaches the page only when the server allows it by CORS. Null keeps
-     *      the request same-origin (callers that do not know the page).
-     * [CN] `xhr.open`：保存方法与 URL。HTTP 不认识的方法以 405 结束请求。[pageUrl] 为页面自身的 URL（`location.href`）：
+     *      [pageUrl] is the address or origin of the calling page as the web view reports it, never a value the page sends:
+     *      a request to another origin carries no cookies unless
+     *      [withCredentials] is set, and its answer reaches the page only when the server allows it by CORS. Null or an
+     *      address without an origin counts as an opaque origin; a `file:` address keeps same-origin access.
+     * [CN] `xhr.open`：保存方法与 URL。HTTP 不认识的方法以 405 结束请求。[pageUrl] 为 WebView 报告的调用页面地址或源，绝不取自页面发来的值：
      *      发往其他源的请求只在 [withCredentials] 为 true 时携带 Cookie，且只有服务端以 CORS 允许时应答才会交给页面。
-     *      为 null 时按同源处理（调用方不知道页面时）。
+     *      为 null 或没有源的地址按不透明源处理；`file:` 地址保持同源访问。
      */
     @Synchronized
     @JvmOverloads
     fun open(method: String?, url: String?, userAgent: String?, referer: String?, async: Boolean, pageUrl: String? = null, withCredentials: Boolean = false) {
         val upper = method?.uppercase(Locale.ROOT)
         this.async = async
-        // [EN] A web page whose address cannot be parsed has an opaque origin ("null", same as nothing), not no origin. [CN] 地址无法解析的网页拥有不透明源（"null"，与任何源都不同），而不是“没有源”。
-        // [EN] A `blob:` address has the origin of the address inside it; `blob:null/...` is opaque. [CN] `blob:` 地址的源是其内部地址的源；`blob:null/...` 为不透明源。
-        val blob = pageUrl != null && pageUrl.startsWith("blob:", ignoreCase = true)
-        val page = if (blob) pageUrl?.substring("blob:".length) else pageUrl
-        val opaque = if (page != null && originOf(page) == null && (WEB_PAGE.containsMatchIn(page) || (blob && page.startsWith("null")))) "null" else null
-        this.pageOrigin = originOf(page) ?: opaque
-        this.originHeader = originHeaderOf(page) ?: opaque
+        // [EN] A `blob:` address has the origin of the address inside it. No origin means opaque ("null", same as nothing),
+        //      except for `file:` (null here: same-origin). [CN] `blob:` 地址的源是其内部地址的源。没有源即不透明源
+        //      （"null"，与任何源都不同）；`file:` 除外（此处为 null：同源）。
+        val page = pageOf(pageUrl)
+        val file = isFile(page)
+        this.pageOrigin = if (file) null else originOf(page) ?: "null"
+        this.originHeader = if (file) null else originHeaderOf(page) ?: "null"
         this.withCredentials = withCredentials
         if (upper == null || upper !in METHODS || url == null) {
             finish(errorProperties(405, "Method Not Allowed", "error"), null)
@@ -459,7 +460,14 @@ class CYLJSBridgeXMLHttpRequest(
             return null
         }
 
-        private val WEB_PAGE = Regex("^\\s*https?:", RegexOption.IGNORE_CASE)
+        private fun pageOf(address: String?): String? =
+            if (address?.startsWith("blob:", ignoreCase = true) == true) address.substring("blob:".length) else address
+
+        private fun isFile(page: String?) = page?.startsWith("file:", ignoreCase = true) == true
+
+        // [EN] What tells the calling origins apart. [CN] 用于区分调用源。
+        internal fun callerKey(address: String?): String = pageOf(address).let { if (isFile(it)) "file" else originOf(it) ?: "null" }
+
         private val AUTHORITY = Regex("^\\s*([A-Za-z][A-Za-z0-9+.-]*):[/\\\\]{2}([^/\\\\?#]*)")
         private val HOST_PORT = Regex("(\\[[0-9A-Fa-f:.%]+]|[^\\s<>\"\\[\\]{}|^`:@]+)(?::([0-9]{0,5}))?")
 
@@ -481,8 +489,7 @@ class CYLJSBridgeXMLHttpRequest(
             "$scheme://$host:$port"
         }
 
-        // [EN] No page origin is known: the request counts as same-origin, as before.
-        // [CN] 不知道页面的源时按同源处理（与之前一致）。
+        // [EN] A null page origin is a `file:` page: same-origin. [CN] pageOrigin 为 null 即 `file:` 页面：按同源处理。
         internal fun isSameOrigin(url: String, pageOrigin: String?): Boolean = pageOrigin == null || originOf(url) == pageOrigin
 
         internal fun corsAllows(headers: Map<String?, List<String>>, pageOrigin: String?, withCredentials: Boolean): Boolean {

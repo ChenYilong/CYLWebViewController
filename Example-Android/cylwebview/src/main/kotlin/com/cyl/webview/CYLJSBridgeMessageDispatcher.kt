@@ -56,7 +56,10 @@ class CYLJSBridgeMessageDispatcher(
     }
 
     /** [EN] A message the page posted, as JSON text. [CN] 页面发来的消息（JSON 文本）。 */
-    fun dispatchMessageFromJS(messageJson: String) {
+    fun dispatchMessageFromJS(messageJson: String) = dispatchMessageFromJS(messageJson, null)
+
+    /** [EN] [caller]: what the web view reports for the frame that posted. [CN] [caller]：WebView 报告的发消息 frame。 */
+    internal fun dispatchMessageFromJS(messageJson: String, caller: String?) {
         val message = try {
             JSONObject(messageJson)
         } catch (e: Exception) {
@@ -78,7 +81,7 @@ class CYLJSBridgeMessageDispatcher(
                 sendToJS(response)
             }
         }
-        invoke(message.optString("module", ""), message.optString("method", ""), message.optJSONObject("data"), callback, sync = false)
+        invoke(message.optString("module", ""), message.optString("method", ""), message.optJSONObject("data"), callback, sync = false, caller = caller)
     }
 
     /** [EN] A call from native code, or from the page, into a module. [CN] 来自原生代码或页面的模块调用。 */
@@ -119,7 +122,9 @@ class CYLJSBridgeMessageDispatcher(
         return module.syncCallExecutor
     }
 
-    fun handleSyncCall(text: String?): String? {
+    fun handleSyncCall(text: String?): String? = handleSyncCall(text, null)
+
+    internal fun handleSyncCall(text: String?, caller: String?): String? {
         val message = try {
             JSONObject(text ?: return null)
         } catch (e: Exception) {
@@ -127,11 +132,11 @@ class CYLJSBridgeMessageDispatcher(
         }
         var result: JSONObject? = null
         invoke(message.optString("module", ""), message.optString("method", ""), message.optJSONObject("data"),
-            CYLJSBridgeResponseCallback { result = it }, sync = true)
+            CYLJSBridgeResponseCallback { result = it }, sync = true, caller = caller)
         return result?.takeIf { it.length() > 0 }?.toString()
     }
 
-    private fun invoke(moduleName: String, methodName: String, data: JSONObject?, callback: CYLJSBridgeResponseCallback?, sync: Boolean) {
+    private fun invoke(moduleName: String, methodName: String, data: JSONObject?, callback: CYLJSBridgeResponseCallback?, sync: Boolean, caller: String? = null) {
         if (moduleName.isEmpty() || methodName.isEmpty()) return fail(callback, sync, ERROR_MODULE_NOT_FOUND, "the message names no module or no method")
         var module = moduleRegister.getModule(moduleName) ?: return fail(callback, sync, ERROR_MODULE_NOT_FOUND, moduleName)
         var method = methodName
@@ -144,7 +149,7 @@ class CYLJSBridgeMessageDispatcher(
         // [EN] A method that throws is answered as failed: the page must not wait for ever. [CN] 方法抛出异常时按失败应答：页面不能一直等待。
         val run = Runnable {
             try {
-                target.invoke(data, callback)
+                if (target is CYLJSBridgeCallerMethod) target.invoke(data, callback, caller) else target.invoke(data, callback)
             } catch (e: Exception) {
                 fail(callback, sync, ERROR_FAILED, module.moduleName + "." + method + ": " + e)
             }

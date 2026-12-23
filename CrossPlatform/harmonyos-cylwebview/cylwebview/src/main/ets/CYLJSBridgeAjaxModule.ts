@@ -85,6 +85,19 @@ export function cylAjaxOriginHeaderOf(url: string | null | undefined): string | 
   return m[3] !== undefined && !isDefault ? scheme + '://' + m[2].toLowerCase() + ':' + m[3] : scheme + '://' + m[2].toLowerCase();
 }
 
+// [EN] A `blob:` address has the origin of the address inside it. [CN] `blob:` 地址的源是其内部地址的源。
+function cylAjaxPageOf(address: string | null): string {
+  const text = address ?? '';
+  return text.toLowerCase().startsWith('blob:') ? text.substring('blob:'.length) : text;
+}
+
+/** [EN] What tells the calling origins apart; "null" is an opaque one. [CN] 用于区分调用源；"null" 为不透明源。 */
+export function cylAjaxCallerKey(address: string | null): string {
+  const page = cylAjaxPageOf(address);
+  return page.toLowerCase().startsWith('file:') ? 'file' : cylAjaxOriginOf(page) ?? 'null';
+}
+
+// [EN] A null page origin is a `file:` page: same-origin. [CN] pageOrigin 为 null 即 `file:` 页面：按同源处理。
 export function cylAjaxIsSameOrigin(url: string, pageOrigin: string | null): boolean {
   return pageOrigin === null || cylAjaxOriginOf(url) === pageOrigin;
 }
@@ -357,6 +370,8 @@ const STATE_DONE = 4;
 
 class CYLAjaxRequestState {
   id: string;
+  // [EN] Calling origin and id: the same id from another origin is another request. [CN] 调用源与 id：其他源的相同 id 是另一个请求。
+  key: string = '';
   method: string | null = null;
   url: string | null = null;
   async: boolean = true;
@@ -378,10 +393,16 @@ class CYLAjaxRequestState {
 /**
  * [EN] The `ajax` module. `evaluateJavaScript` runs a script in the page. A synchronous XMLHttpRequest cannot be served:
  *      ArkWeb's `onPrompt` is answered at once, while a request needs the network; it ends with status 0 and errorType
- *      `error` (a limit, documented). Methods: create, open, setRequestHeader, overrideMimeType, send, abort.
+ *      `error` (a limit, documented).
+ *      The origin of a request is the one the web view reports for the calling frame; `href` of the message only resolves
+ *      relative addresses. A call without a reported origin counts as an opaque origin, and only the origin that opened a
+ *      request continues it. `file:` pages keep same-origin access. The report is the frame's address, so a sandboxed
+ *      frame counts as the origin of its address. Methods: create, open, setRequestHeader, overrideMimeType, send, abort.
  * [CN] `ajax` 模块。`evaluateJavaScript` 在页面中执行脚本。同步 XMLHttpRequest 无法支持：ArkWeb 的 `onPrompt` 须立即应答，
  *      而请求需要网络；它以状态 0、errorType `error` 结束（限制，已写入文档）。方法：create、open、setRequestHeader、
  *      overrideMimeType、send、abort。
+ *      请求的源是 WebView 报告的调用 frame 的源；消息中的 `href` 只用于解析相对地址。未报告源的调用按不透明源处理，且只有
+ *      打开请求的源能继续该请求。`file:` 页面保持同源访问。报告值是 frame 的地址，因此沙箱 frame 按其地址的源计算。
  */
 export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   moduleName: string = 'ajax';
@@ -401,11 +422,15 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     this.transport = transport;
     this.cookies = cookies;
     this.codec = codec;
-    this.methods.set('create', (params: CYLJSBridgeData): void => { this.state(params, true); });
-    this.methods.set('open', (params: CYLJSBridgeData): void => { this.open(params); });
-    this.methods.set('setRequestHeader', (params: CYLJSBridgeData): void => {
+    this.methods.set('create', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null): void => {
+      this.state(params, caller ?? null, true);
+    });
+    this.methods.set('open', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null): void => {
+      this.open(params, caller ?? null);
+    });
+    this.methods.set('setRequestHeader', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null): void => {
       const name = this.text(params, 'headerName');
-      const request = this.state(params, false);
+      const request = this.state(params, caller ?? null, false);
       if (request !== undefined && name !== null) {
         for (const existing of Array.from(request.headers.keys())) {
           if (existing.toLowerCase() === name.toLowerCase()) {
@@ -416,15 +441,19 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         request.headers.set(name, value === undefined || value === null ? '' : String(value));
       }
     });
-    this.methods.set('overrideMimeType', (params: CYLJSBridgeData): void => {
+    this.methods.set('overrideMimeType', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null): void => {
       const mime = this.text(params, 'mimetype');
-      const request = this.state(params, false);
+      const request = this.state(params, caller ?? null, false);
       if (request !== undefined && mime !== null) {
         request.responseCharset = cylAjaxCharsetOf(mime) ?? request.responseCharset;
       }
     });
-    this.methods.set('send', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null): void => { this.send(params, callback); });
-    this.methods.set('abort', (params: CYLJSBridgeData): void => { this.abort(this.state(params, false)); });
+    this.methods.set('send', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null): void => {
+      this.send(params, callback, caller ?? null);
+    });
+    this.methods.set('abort', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null): void => {
+      this.abort(this.state(params, caller ?? null, false));
+    });
   }
 
   /** [EN] A new page: its requests end, with no message to the page. [CN] 新页面：旧请求结束，且不向页面发消息。 */
@@ -442,22 +471,24 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     return value === undefined || value === null ? null : String(value);
   }
 
-  private state(params: CYLJSBridgeData, create: boolean): CYLAjaxRequestState | undefined {
+  private state(params: CYLJSBridgeData, caller: string | null, create: boolean): CYLAjaxRequestState | undefined {
     const id = this.text(params, 'id');
     if (id === null) {
       return undefined;
     }
-    const existing = this.requests.get(id);
+    const key = cylAjaxCallerKey(caller) + ' ' + id;
+    const existing = this.requests.get(key);
     if (existing !== undefined || !create) {
       return existing;
     }
     const made = new CYLAjaxRequestState(id);
-    this.requests.set(id, made);
+    made.key = key;
+    this.requests.set(key, made);
     return made;
   }
 
-  private open(params: CYLJSBridgeData): void {
-    const request = this.state(params, true);
+  private open(params: CYLJSBridgeData, caller: string | null): void {
+    const request = this.state(params, caller, true);
     if (request === undefined || params === null) {
       return;
     }
@@ -466,8 +497,10 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     const absolute = url === null ? href : cylAjaxResolve(url, href);
     const method = (this.text(params, 'method') ?? '').toUpperCase();
     request.async = params['async'] !== false;
-    request.pageOrigin = cylAjaxOriginOf(href);
-    request.originHeader = cylAjaxOriginHeaderOf(href);
+    const page = cylAjaxPageOf(caller);
+    const file = page.toLowerCase().startsWith('file:');
+    request.pageOrigin = file ? null : cylAjaxOriginOf(page) ?? 'null';
+    request.originHeader = file ? null : cylAjaxOriginHeaderOf(page) ?? 'null';
     request.withCredentials = params['withCredentials'] === true;
     if (!METHODS.includes(method) || absolute === null) {
       this.finish(request, this.errorProperties(request, 405, 'Method Not Allowed', 'error'), null);
@@ -492,8 +525,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     }
   }
 
-  private send(params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null): void {
-    const request = this.state(params, false);
+  private send(params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller: string | null): void {
+    const request = this.state(params, caller, false);
     if (request === undefined || request.method === null || request.url === null) {
       return;
     }
@@ -521,12 +554,12 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       // [EN] Opened and never sent: nothing runs, so nothing would finish it; drop it here (no growth until the next page).
       // [CN] 只 open 未 send：没有任何进行中的调用会结束它，在此移除（避免在下一个页面之前一直增长）。
       request.done = true;
-      if (this.requests.get(request.id) === request) {
-        this.requests.delete(request.id);
+      if (this.requests.get(request.key) === request) {
+        this.requests.delete(request.key);
       }
       return;
     }
-    this.transport.abort(request.id);
+    this.transport.abort(request.key);
   }
 
   private finish(request: CYLAjaxRequestState, properties: Record<string, Object>, callback: CYLJSBridgeResponseCallback | null): void {
@@ -539,8 +572,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     } else if (!request.silent) {
       this.sendProperties(properties);
     }
-    if (this.requests.get(request.id) === request) {
-      this.requests.delete(request.id);
+    if (this.requests.get(request.key) === request) {
+      this.requests.delete(request.key);
       this.evaluateJavaScript('window._CYLJSBridgeXHR&&window._CYLJSBridgeXHR.deleteObject(' + JSON.stringify(request.id) + ')');
     }
     if (this.onRequestFinished !== null) {
@@ -573,7 +606,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     if (unsafe.length > 0) {
       headers.set('Access-Control-Request-Headers', unsafe.join(','));
     }
-    const answer = await this.transport.send({ token: request.id, method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout });
+    const answer = await this.transport.send({ token: request.key, method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout });
     if (request.aborted) {
       return this.errorProperties(request, 0, 'aborted', 'abort');
     }
@@ -660,7 +693,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             outgoing.set('Cookie', cookie);
           }
         }
-        const answer = await this.transport.send({ token: request.id, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout });
+        const answer = await this.transport.send({ token: request.key, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout });
         const answered = answer.url;
         if (answered === undefined || answered === '') {
           return this.errorProperties(request, 0, 'blocked by CORS: the transport cannot tell which URL answered ' + url, 'error');

@@ -21,6 +21,24 @@ fun interface CYLJSBridgeMethod {
 }
 
 /**
+ * [EN] A method that is also told which page called it. `caller` is the address or origin that the web view reports for
+ *      the calling frame, never a value of the message; null when the web view reports none (native code too).
+ * [CN] 同时得知调用页面的方法。`caller` 是 WebView 报告的调用 frame 的地址或源，绝不取自消息内容；WebView 未报告时（原生调用亦然）为 null。
+ */
+internal fun interface CYLJSBridgeCallerMethod : CYLJSBridgeMethod {
+    fun invoke(params: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?, caller: String?)
+
+    override fun invoke(params: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?) = invoke(params, responseCallback, null)
+}
+
+// [EN] The caller of a message of the web message listener. The reported origin decides; the top page's address is used
+//      only for a main frame of a `file:` page that reports none. [CN] web message listener 消息的调用方。以 WebView 报告的源为准；
+//      仅当 `file:` 页面的主 frame 未报告源时使用顶层页面地址。
+internal fun cylCallerAddress(reported: String?, isMainFrame: Boolean, topAddress: String?): String =
+    if (isMainFrame && (reported == null || reported == "null") && topAddress?.startsWith("file:", ignoreCase = true) == true) topAddress
+    else reported ?: "null"
+
+/**
  * [EN] A JSBridge module: the page calls `window.CYLJSBridge.call(moduleName, method, data, callback)`.
  * [CN] JSBridge 模块：页面调用 `window.CYLJSBridge.call(moduleName, method, data, callback)`。
  */

@@ -17,6 +17,13 @@ import java.util.concurrent.Executors
  *      `TS/src/hook/CYLJSBridgeAjaxHook.ts`。方法：`create`、`open`、`setRequestHeader`、`overrideMimeType`、`send`、
  *      `abort`；每条消息用 `id` 指明请求。
  *
+ *      The origin of a request is the one the web view reports for the calling frame; `href` of the message only resolves
+ *      relative addresses. A call without a reported origin counts as an opaque origin, and only the origin that opened a
+ *      request continues it. `file:` pages keep same-origin access. A sync call reports the frame's address, so a
+ *      sandboxed frame counts there as the origin of its address.
+ *      请求的源是 WebView 报告的调用 frame 的源；消息中的 `href` 只用于解析相对地址。未报告源的调用按不透明源处理，
+ *      且只有打开请求的源能继续该请求。`file:` 页面保持同源访问。同步调用报告的是 frame 的地址，因此沙箱 frame 在此按其地址的源计算。
+ *
  * @param evaluateJavaScript [EN] runs a script in the page, on any thread. [CN] 在页面中执行脚本，可在任意线程调用。
  * @param connectionFactory [EN] opens the connection of every hop and of each OPTIONS preflight; the entry point for HTTPDNS
  *   ([CYLJSBridgeAjaxConnectionFactory]). [CN] 为每一跳与每次 OPTIONS 预检打开连接；HTTPDNS 的接入点（[CYLJSBridgeAjaxConnectionFactory]）。
@@ -42,29 +49,29 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
     }
 
     override val methods: Map<String, CYLJSBridgeMethod> = mapOf(
-        "create" to CYLJSBridgeMethod { params, _ -> request(params, create = true) },
-        "open" to CYLJSBridgeMethod { params, _ ->
+        "create" to CYLJSBridgeCallerMethod { params, _, caller -> request(params, caller, create = true) },
+        "open" to CYLJSBridgeCallerMethod { params, _, caller ->
             val url = params?.string("url")
             val href = params?.string("href")
-            request(params, create = true)?.open(
+            request(params, caller, create = true)?.open(
                 params?.string("method"),
                 absoluteUrl(url, href),
                 params?.string("useragent"),
                 params?.string("referer"),
                 params?.opt("async") != false,
-                href,
+                caller,
                 params?.optBoolean("withCredentials", false) == true,
             )
         },
-        "setRequestHeader" to CYLJSBridgeMethod { params, _ ->
+        "setRequestHeader" to CYLJSBridgeCallerMethod { params, _, caller ->
             val name = params?.string("headerName")
-            if (name != null) request(params)?.setRequestHeader(name, params.opt("headerValue")?.takeIf { it != JSONObject.NULL }?.toString() ?: "")
+            if (name != null) request(params, caller)?.setRequestHeader(name, params.opt("headerValue")?.takeIf { it != JSONObject.NULL }?.toString() ?: "")
         },
-        "overrideMimeType" to CYLJSBridgeMethod { params, _ ->
-            params?.string("mimetype")?.let { request(params)?.overrideMimeType(it) }
+        "overrideMimeType" to CYLJSBridgeCallerMethod { params, _, caller ->
+            params?.string("mimetype")?.let { request(params, caller)?.overrideMimeType(it) }
         },
-        "send" to CYLJSBridgeMethod { params, callback -> request(params)?.send(params, callback) },
-        "abort" to CYLJSBridgeMethod { params, _ -> request(params)?.abort() },
+        "send" to CYLJSBridgeCallerMethod { params, callback, caller -> request(params, caller)?.send(params, callback) },
+        "abort" to CYLJSBridgeCallerMethod { params, _, caller -> request(params, caller)?.abort() },
     )
 
     /**
@@ -85,15 +92,17 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
     }
 
     override fun requestFinished(request: CYLJSBridgeXMLHttpRequest) {
-        val key = key(request.objectId) ?: return
-        if (requests.remove(key, request)) {
-            evaluateJavaScript("window._CYLJSBridgeXHR&&window._CYLJSBridgeXHR.deleteObject(" + JSONObject.quote(key) + ")")
+        val id = key(request.objectId) ?: return
+        if (requests.values.remove(request)) {
+            evaluateJavaScript("window._CYLJSBridgeXHR&&window._CYLJSBridgeXHR.deleteObject(" + JSONObject.quote(id) + ")")
         }
     }
 
-    private fun request(params: JSONObject?, create: Boolean = false): CYLJSBridgeXMLHttpRequest? {
+    // [EN] Requests are kept by calling origin and id: the same id from another origin is another request.
+    // [CN] 请求按调用源与 id 保存：其他源的相同 id 是另一个请求。
+    private fun request(params: JSONObject?, caller: String?, create: Boolean = false): CYLJSBridgeXMLHttpRequest? {
         val id = params?.opt("id")?.takeIf { it != JSONObject.NULL } ?: return null
-        val key = key(id) ?: return null
+        val key = CYLJSBridgeXMLHttpRequest.callerKey(caller) + " " + (key(id) ?: return null)
         requests[key]?.let { return it }
         if (!create) return null
         return CYLJSBridgeXMLHttpRequest(id, this).also { requests[key] = it }

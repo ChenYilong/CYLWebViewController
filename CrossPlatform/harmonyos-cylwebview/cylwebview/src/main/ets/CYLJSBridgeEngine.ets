@@ -138,8 +138,21 @@ export class CYLJSBridgeEngine {
       this.moduleRegister.registerModule(this.ajaxModule);
     }
     this.nativeObject = new CYLJSBridgeNativeObject((message: string): void => {
-      this.dispatcher.dispatchMessageFromJS(message);
+      // [EN] First of all: the API answers for the last call. [CN] 必须最先读取：该接口返回最后一次调用的值。
+      const caller = this.callingFrame();
+      this.dispatcher.dispatchMessageFromJS(message, caller);
     });
+  }
+
+  // [EN] The address of the frame that called the JavaScript proxy (API 12, UI thread); null when the web view cannot tell.
+  // [CN] 调用 JavaScript 代理的 frame 地址（API 12，UI 线程）；WebView 无法给出时为 null。
+  private callingFrame(): string | null {
+    try {
+      return this.controller.getLastJavascriptProxyCallingFrameUrl();
+    } catch (error) {
+      hilog.warn(0x0000, 'CYLJSBridge', 'the calling frame is unknown: %{public}s', JSON.stringify(error));
+      return null;
+    }
   }
 
   /**
@@ -213,7 +226,7 @@ export class CYLJSBridgeEngine {
     // [EN] The page waits inside prompt(), so it is answered even when a module method throws. [CN] 页面阻塞在 prompt() 中，模块方法抛出异常时也必须应答。
     let answer: string | null = null;
     try {
-      answer = this.dispatcher.handleSyncCall(event.value);
+      answer = this.dispatcher.handleSyncCall(event.value, event.url);
     } catch (error) {
       hilog.error(0x0000, 'CYLJSBridge', 'sync call failed: %{public}s', JSON.stringify(error));
     }

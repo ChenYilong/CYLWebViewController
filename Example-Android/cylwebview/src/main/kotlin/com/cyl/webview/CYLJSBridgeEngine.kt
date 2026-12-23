@@ -98,8 +98,10 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
      * [EN] True when the bridge is limited to [CYLJSBridgeConfig.allowedOriginRules] and injected before the page's scripts.
      *      False on a WebView without the two features: then the script is evaluated in [onPageStarted] (main frame only,
      *      possibly after the page's first scripts) and every frame can post messages.
+     *      There is also no origin of the calling frame then: a call of the `ajax` module counts with the address of the top page
+     *      (`WebView.url`, read when the message is handled), for every frame.
      * [CN] 为 true 时，桥受来源规则限制，并在页面脚本之前注入。WebView 不支持这两项特性时为 false：脚本在 [onPageStarted] 中执行
-     *      （仅主 frame，可能晚于页面最早的脚本），且所有 frame 都可以发消息。
+     *      （仅主 frame，可能晚于页面最早的脚本），且所有 frame 都可以发消息。此时也拿不到调用 frame 的源：所有 frame 的 `ajax` 调用都按处理消息时的顶层页面地址（`WebView.url`）计算。
      */
     val isOriginScoped: Boolean
 
@@ -175,8 +177,8 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         isInstalled = isOriginScoped || !config.requiresOriginScoping
         if (!isInstalled) Log.e(TAG, "the bridge is not installed: this WebView cannot limit it to allowedOriginRules (requiresOriginScoping)")
         if (isOriginScoped) {
-            WebViewCompat.addWebMessageListener(webView, NATIVE_OBJECT_NAME, config.allowedOriginRules) { _, message, _, _, _ ->
-                message.data?.let { dispatcher.dispatchMessageFromJS(it) }
+            WebViewCompat.addWebMessageListener(webView, NATIVE_OBJECT_NAME, config.allowedOriginRules) { _, message, sourceOrigin, isMainFrame, _ ->
+                message.data?.let { dispatcher.dispatchMessageFromJS(it, cylCallerAddress(sourceOrigin.toString(), isMainFrame, webView.url)) }
             }
             bridgeScriptHandler = WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, config.allowedOriginRules)
         } else if (isInstalled) {
@@ -188,7 +190,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
             webView.addJavascriptInterface(object {
                 @JavascriptInterface
                 fun postMessage(message: String) {
-                    mainHandler.post { dispatcher.dispatchMessageFromJS(message) }
+                    mainHandler.post { dispatcher.dispatchMessageFromJS(message, webView.url) }
                 }
             }, NATIVE_OBJECT_NAME)
         }
@@ -267,12 +269,12 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         val executor = dispatcher.syncCallExecutor(defaultValue)
         if (executor != null) {
             executor.execute {
-                val answer = try { dispatcher.handleSyncCall(defaultValue) } catch (e: Exception) { null }
+                val answer = try { dispatcher.handleSyncCall(defaultValue, url) } catch (e: Exception) { null }
                 mainHandler.post { result.confirm(answer ?: "") }
             }
             return true
         }
-        result.confirm(dispatcher.handleSyncCall(defaultValue) ?: "")
+        result.confirm(dispatcher.handleSyncCall(defaultValue, url) ?: "")
         return true
     }
 
