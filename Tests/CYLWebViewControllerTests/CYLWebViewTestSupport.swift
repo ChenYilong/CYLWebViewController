@@ -408,14 +408,14 @@ final class CYLLocalHTTPServer {
             // [EN] An iframe with `srcdoc` and one with `about:blank`: WebKit reports the parent's origin for both, while their `location.origin` is "null". [CN] 带 `srcdoc` 与 `about:blank` 的 iframe：WebKit 对二者报告父页面的源，而它们的 `location.origin` 是 "null"。
             responseBody = """
             <html><body>top<script>
-            window.addEventListener('message', function (e) { if (typeof e.data === 'string' && e.data.indexOf('src=') === 0) { window.cylSrc = e.data; } });
+            window.addEventListener('message', function (e) { if (typeof e.data === 'string' && e.data.indexOf('src=') === 0) { window.cylSrc = e.data; } if (typeof e.data === 'string' && e.data.indexOf('rel=') === 0) { window.cylRel = e.data; } });
             function blank() {
               var w = document.getElementById('b').contentWindow;
               var x = new w.XMLHttpRequest(); x.open('POST', 'http://127.0.0.1:\(port)/echo'); x.setRequestHeader('Content-Type', 'text/plain');
               x.onloadend = function () { window.cylBlank = x.status + ':' + x.responseText; }; x.send('BLANK');
               w.CYLJSBridge.call('cookie', 'cookie', { url: 'http://127.0.0.1:\(port)/' }, function (r) { window.cylBlankCb = JSON.stringify(r); });
             }
-            </script><iframe id='s' srcdoc="<script>var x=new XMLHttpRequest();x.open('POST','http://127.0.0.1:\(port)/echo');x.setRequestHeader('Content-Type','text/plain');x.onloadend=function(){var r=x.status+':'+x.responseText;window.CYLJSBridge.call('cookie','cookie',{url:'http://127.0.0.1:\(port)/'},function(c){parent.postMessage('src='+r+'|'+JSON.stringify(c),'*')})};x.send('SRC')</script>"></iframe>
+            </script><iframe id='s' srcdoc="<script>var x=new XMLHttpRequest();x.open('POST','http://127.0.0.1:\(port)/echo');x.setRequestHeader('Content-Type','text/plain');x.onloadend=function(){var r=x.status+':'+x.responseText;window.CYLJSBridge.call('cookie','cookie',{url:'http://127.0.0.1:\(port)/'},function(c){parent.postMessage('src='+r+'|'+JSON.stringify(c),'*')})};x.send('SRC');var y=new XMLHttpRequest();y.open('POST','/echo');y.setRequestHeader('Content-Type','text/plain');y.onloadend=function(){parent.postMessage('rel='+y.status+':'+y.responseText,'*')};y.send('REL')</script>"></iframe>
             <iframe id='b' src='about:blank' onload='blank()'></iframe>
             <script>
             function jsframe() {

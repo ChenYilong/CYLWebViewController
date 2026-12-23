@@ -259,6 +259,9 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         let blankCb = waitFor("window.cylBlankCb || ''", in: webView)
         XCTAssertTrue(src.hasPrefix("src=200:echo:POST:SRC|{"), "srcdoc frame: request ended and bridge callback ran: \(src)")
         XCTAssertEqual(blank, "200:echo:POST:BLANK", "about:blank frame request ended")
+        // [EN] A relative URL in the srcdoc frame resolves against the parent's address and its request ends too. [CN] srcdoc frame 中的相对 URL 按父页面的地址解析，其请求同样结束。
+        let rel = waitFor("window.cylRel || ''", in: webView)
+        XCTAssertEqual(rel, "rel=200:echo:POST:REL", "srcdoc frame request with a relative URL ended")
         XCTAssertTrue(blankCb.hasPrefix("{"), "about:blank frame bridge callback ran: \(blankCb)")
         // [EN] A `javascript:` iframe has no address in WebKit's frame info (the scheme is nil), and its `location.origin` is "null" too.
         // [CN] `javascript:` iframe 在 WebKit 的 frame 信息中没有地址（scheme 为 nil），其 `location.origin` 同样是 "null"。
