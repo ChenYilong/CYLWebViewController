@@ -265,4 +265,5 @@ jobs:
           YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
       - name: assembleDebug
         working-directory: CrossPlatform/react-native-cylwebview/example/android
-        run: ./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon
+        # [EN] `sh`: this gradlew is committed without the executable bit. [CN] 用 `sh`：该 gradlew 提交时没有可执行位。
+        run: sh ./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon
