@@ -898,6 +898,7 @@ class CYLJSBridgeAjaxModuleTest {
         val seen = Collections.synchronizedList(ArrayList<String>())
         val store = object : CYLJSBridgeAjaxCookieStore {
             override fun cookieHeader(url: String): String? { seen.add("cookie $url"); return null }
+            override fun crossSiteCookieHeader(url: String, pageHost: String): String? = cookieHeader(url)
             override fun setCookie(url: String, setCookieHeader: String) {}
         }
         val local = CYLJSBridgeAjaxConnectionFactory { url ->
@@ -1035,6 +1036,44 @@ class CYLJSBridgeAjaxModuleTest {
         })
         held.countDown()
         assertEquals(200, result.getInt("status"))
+    }
+
+    // [EN] The Cookie header a `withCredentials` request of a page of [page] gets for [target]; the store cannot tell SameSite.
+    // [CN] [page] 页面的 `withCredentials` 请求发往 [target] 时带的 Cookie 头；该存储无法得知 SameSite。
+    private fun cookieSent(page: String, target: String): String? {
+        val connection = answering(200) { java.io.ByteArrayInputStream(ByteArray(0)) }
+        var sent: String? = null
+        val recording = object : java.net.HttpURLConnection(connection.url) {
+            override fun connect() {}
+            override fun disconnect() {}
+            override fun usingProxy() = false
+            override fun getResponseCode() = 200
+            override fun getResponseMessage() = "OK"
+            override fun getHeaderFields(): Map<String, List<String>> = mapOf("Access-Control-Allow-Origin" to listOf(page), "Access-Control-Allow-Credentials" to listOf("true"))
+            override fun getInputStream() = java.io.ByteArrayInputStream(ByteArray(0))
+            override fun getOutputStream() = ByteArrayOutputStream()
+            override fun setRequestProperty(key: String, value: String) { if (key == "Cookie") sent = value }
+        }
+        val store = object : CYLJSBridgeAjaxCookieStore {
+            override fun cookieHeader(url: String): String = "strict=1"
+            override fun setCookie(url: String, setCookieHeader: String) {}
+        }
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, store, { Base64.getDecoder().decode(it) },
+            connectionFactory = CYLJSBridgeAjaxConnectionFactory { recording })
+        scripts.clear()
+        own.from(page, "open", JSONObject().put("id", 996).put("method", "POST").put("url", target).put("href", "$page/p").put("withCredentials", true))
+        own.from(page, "send", JSONObject().put("id", 996).put("bodyType", "String").put("value", "a=1"))
+        assertEquals(200, done(996).getInt("status"))
+        return sent
+    }
+
+    @Test
+    fun aCrossSiteRequestCarriesNoCookieThatMayBeSameSiteOnly() {
+        assertNull(cookieSent("https://evil.example", "https://bank.example/transfer"))
+        assertNull(cookieSent("https://notbank.example", "https://bank.example/transfer"))
+        assertNull(cookieSent("http://192.168.0.1", "http://2.168.0.1/"))
+        for ((page, target) in listOf("https://bank.example" to "https://bank.example:8443/", "https://www.bank.example" to "https://bank.example/",
+            "https://bank.example" to "https://api.bank.example/")) assertEquals(target, "strict=1", cookieSent(page, target))
     }
 
     @Test

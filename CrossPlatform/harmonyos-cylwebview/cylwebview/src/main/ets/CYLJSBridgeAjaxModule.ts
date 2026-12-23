@@ -122,6 +122,29 @@ export function cylAjaxIsForbiddenHeader(name: string, value: string): boolean {
     value.split(',').some((part: string): boolean => ['CONNECT', 'TRACE', 'TRACK'].includes(part.trim().toUpperCase()));
 }
 
+// [EN] The same host, one a subdomain of the other, or both named by the app; an IP address has no subdomains.
+// [CN] 主机相同、一方是另一方的子域、或两者都由 App 列出；IP 地址没有子域。
+export function cylAjaxIsOwnSite(pageOrigin: string | null, target: string, listed: Array<string>): boolean {
+  const host = (url: string | null): string => {
+    const m = /^[a-z][a-z0-9+.-]*:\/\/(\[[^\]]*\]|[^:\/?#]+)/i.exec(url ?? '');
+    return m === null ? '' : m[1].toLowerCase();
+  };
+  const page = host(pageOrigin);
+  const other = host(target);
+  if (page === '') {
+    return false;
+  }
+  if (page === other) {
+    return true;
+  }
+  const address = (name: string): boolean => name.startsWith('[') || /^[0-9.]+$/.test(name);
+  if (!address(page) && !address(other) && (page.endsWith('.' + other) || other.endsWith('.' + page))) {
+    return true;
+  }
+  const own = listed.map((name: string): string => name.toLowerCase());
+  return own.includes(page) && own.includes(other);
+}
+
 // [EN] A null page origin is a `file:` page or a call of the app: same-origin. [CN] pageOrigin 为 null 即 `file:` 页面或 App 的调用：按同源处理。
 export function cylAjaxIsSameOrigin(url: string, pageOrigin: string | null): boolean {
   return pageOrigin === null || cylAjaxOriginOf(url) === pageOrigin;
@@ -476,6 +499,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   /** [EN] Called with the page's request properties of every request that ends: for the event log. [CN] 每个结束的请求都调用，供事件日志使用。 */
   onRequestFinished: ((url: string, status: number, errorType: string | null) => void) | null = null;
 
+  /** [EN] Hosts that count as one site for cookies. [CN] 视为同一站点的主机。 */
+  sameSiteHosts: Array<string> = [];
+
   private requests: Map<string, CYLAjaxRequestState> = new Map<string, CYLAjaxRequestState>();
   private evaluateJavaScript: (script: string) => void;
   private transport: CYLAjaxTransport;
@@ -801,7 +827,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         if (!sameOrigin && request.originHeader !== null) {
           outgoing.set('Origin', request.originHeader);
         }
-        if (sendsCookies) {
+        // [EN] ArkWeb tells nothing about SameSite, so another site gets no cookie. [CN] ArkWeb 不提供 SameSite 信息，其他站点不带 Cookie。
+        if (sendsCookies && (sameOrigin || cylAjaxIsOwnSite(origin, url, this.sameSiteHosts))) {
           const cookie = this.cookies.cookieHeader(url);
           if (cookie !== null && cookie !== '') {
             outgoing.set('Cookie', cookie);

@@ -49,6 +49,9 @@ import java.util.concurrent.Executor
  * @property ajaxConnectionFactory [EN] opens the connections of the native `ajax` module: the entry point for an app's
  *   own name lookup (HTTPDNS), see [CYLJSBridgeAjaxConnectionFactory]. The default is `URL.openConnection`.
  *   [CN] 为原生 `ajax` 模块打开连接：App 自有域名解析（HTTPDNS）的接入点，见 [CYLJSBridgeAjaxConnectionFactory]。默认即 `URL.openConnection`。
+ * @property ajaxSameSiteHosts [EN] hosts (ASCII, as in an address) that count as one site, for example `www.example.com` and
+ *   `api.example.org`: a `withCredentials` request between two of them carries the cookies of a same-site request.
+ *   [CN] 视为同一站点的主机（地址中的 ASCII 形式）：两个列出主机之间的 `withCredentials` 请求按同站携带 Cookie。
  * @property ajaxMaxResponseBytes [EN] the largest answer body the `ajax` module passes to the page; 0: a sixteenth of the
  *   app's largest heap. [CN] `ajax` 模块传给页面的应答 body 上限；0 表示应用最大堆内存的十六分之一。
  */
@@ -58,6 +61,7 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
     val enableAjaxHook: Boolean = false,
     val ajaxConnectionFactory: CYLJSBridgeAjaxConnectionFactory = CYLJSBridgeAjaxConnectionFactory.Default,
     val ajaxMaxResponseBytes: Long = 0,
+    val ajaxSameSiteHosts: Set<String> = emptySet(),
 )
 
 /**
@@ -65,7 +69,7 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
  * [CN] 仅改变 Ajax hook 开关的配置副本；来源规则、来源限定与连接工厂保持不变。
  */
 fun CYLJSBridgeConfig.withAjaxHook(enabled: Boolean): CYLJSBridgeConfig =
-    CYLJSBridgeConfig(allowedOriginRules, requiresOriginScoping, enabled, ajaxConnectionFactory, ajaxMaxResponseBytes)
+    CYLJSBridgeConfig(allowedOriginRules, requiresOriginScoping, enabled, ajaxConnectionFactory, ajaxMaxResponseBytes, ajaxSameSiteHosts)
 
 /**
  * [EN] The JSBridge engine of one WebView: injects the bridge script, receives the page's messages, owns the modules.
@@ -146,7 +150,10 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         CYLJSBridgeWebKitCookieStore(),
         { text -> android.util.Base64.decode(text, android.util.Base64.DEFAULT) },
         connectionFactory = config.ajaxConnectionFactory,
-    ).also { if (config.ajaxMaxResponseBytes > 0) it.maxResponseBytes = config.ajaxMaxResponseBytes }
+    ).also {
+        if (config.ajaxMaxResponseBytes > 0) it.maxResponseBytes = config.ajaxMaxResponseBytes
+        it.sameSiteHosts = config.ajaxSameSiteHosts
+    }
 
     /**
      * [EN] Whether the page's `XMLHttpRequest` and `fetch` are sent by native code (the module `ajax`). Starts as

@@ -75,6 +75,9 @@ class CYLJSBridgeXMLHttpRequest(
          */
         val maxResponseBytes: Long get() = Runtime.getRuntime().maxMemory() / 16
 
+        /** [EN] Hosts that count as one site for cookies; both the page's and the target must be listed. [CN] 视为同一站点的主机；页面与目标主机都须在列表中。 */
+        val sameSiteHosts: Set<String> get() = emptySet()
+
         /** [EN] Sends one state to the page (`window._CYLJSBridgeXHR.setProperties`). [CN] 把一个状态发给页面。 */
         fun sendProperties(properties: JSONObject)
 
@@ -368,7 +371,13 @@ class CYLJSBridgeXMLHttpRequest(
                 }
                 // [EN] Another origin learns who asks. [CN] 让其他源知道请求来自哪个源。
                 if (!isSameOrigin(currentUrl, origin) && originHeader != null) connection.setRequestProperty("Origin", originHeader)
-                if (sendsCookies) environment.cookieStore.cookieHeader(currentUrl)?.let { connection.setRequestProperty("Cookie", it) }
+                if (sendsCookies) {
+                    // [EN] Another site gets no cookie that is SameSite Strict or Lax. [CN] 其他站点拿不到 SameSite 为 Strict 或 Lax 的 Cookie。
+                    val pageHost = hostOf(origin)
+                    val cookie = if (isSameOrigin(currentUrl, origin) || isOwnSite(pageHost, hostOf(currentUrl), environment.sameSiteHosts))
+                        environment.cookieStore.cookieHeader(currentUrl) else environment.cookieStore.crossSiteCookieHeader(currentUrl, pageHost)
+                    cookie?.let { connection.setRequestProperty("Cookie", it) }
+                }
                 if (sent != null) {
                     connection.doOutput = true
                     connection.setFixedLengthStreamingMode(sent.bytes.size)
@@ -636,6 +645,19 @@ class CYLJSBridgeXMLHttpRequest(
             val port = hostPort.groupValues[2].toIntOrNull() ?: -1
             if (port > 65535) return null
             return Triple(match.groupValues[1].lowercase(Locale.ROOT), hostPort.groupValues[1].lowercase(Locale.ROOT), port)
+        }
+
+        private fun hostOf(url: String?): String = authorityOf(url)?.second ?: ""
+
+        // [EN] The same host, one a subdomain of the other, or both named by the app; an IP address has no subdomains.
+        // [CN] 主机相同、一方是另一方的子域、或两者都由 App 列出；IP 地址没有子域。
+        internal fun isOwnSite(pageHost: String, targetHost: String, listed: Set<String>): Boolean {
+            if (pageHost.isEmpty()) return false
+            if (pageHost == targetHost) return true
+            fun isAddress(host: String) = host.startsWith("[") || host.all { it == '.' || it in '0'..'9' }
+            if (!isAddress(pageHost) && !isAddress(targetHost) && (pageHost.endsWith(".$targetHost") || targetHost.endsWith(".$pageHost"))) return true
+            val own = listed.map { it.lowercase(Locale.ROOT) }
+            return pageHost in own && targetHost in own
         }
 
         // [EN] "scheme://host:port" with the default port made explicit; null for a URL without a host.

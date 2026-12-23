@@ -44,6 +44,9 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
 
     override val moduleName = "ajax"
 
+    /** [EN] Set from `CYLJSBridgeConfig.ajaxSameSiteHosts`. [CN] 由 `CYLJSBridgeConfig.ajaxSameSiteHosts` 设置。 */
+    override var sameSiteHosts: Set<String> = emptySet()
+
     /** [EN] Set from `CYLJSBridgeConfig.ajaxMaxResponseBytes`. [CN] 由 `CYLJSBridgeConfig.ajaxMaxResponseBytes` 设置。 */
     override var maxResponseBytes: Long = super<CYLJSBridgeXMLHttpRequest.Environment>.maxResponseBytes
 

@@ -433,6 +433,7 @@ const visit = async (target, handler = () => reply(200, {}, 'x'), withCredential
   const transport = { send: async (r) => { sent.push(r); const a = handler(r, sent.length); return { ...a, url: a.url ?? r.url }; }, abort: () => {} };
   const scripts = [];
   const mod = new m.CYLJSBridgeAjaxModule((s) => scripts.push(s), transport, { cookieHeader: (u) => { asked.push(u); return 'sid=1'; }, setCookie: () => {} }, codec);
+  mod.sameSiteHosts = ['app.example', 'bank.example'];
   mod.methods.get('open')({ id: 1, method: 'GET', url: target, href: 'https://app.example/page', async: true, withCredentials }, null, 'https://app.example');
   mod.methods.get('send')({ id: 1 }, null, 'https://app.example');
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
@@ -483,4 +484,26 @@ test('a header name must be a token and its value one line', () => {
   for (const name of ['X-Test', "x!#$%&'*+-.^_`|~9"]) {
     assert.equal(m.cylAjaxIsForbiddenHeader(name, 'a b; c'), false, name);
   }
+});
+
+// [EN] ArkWeb's cookie API tells nothing about SameSite: another site gets no cookie unless both hosts are listed. [CN] ArkWeb 不提供 SameSite 信息：其他站点不带 Cookie，除非两个主机都在列表中。
+test('a cross-site request with credentials carries no cookie unless both hosts are the app\'s own', async () => {
+  const cookie = async (page, target, hosts) => {
+    const sent = [];
+    const mod = new m.CYLJSBridgeAjaxModule(() => {}, { send: async (r) => { sent.push(r); return { ...reply(200, {}, ''), url: r.url }; }, abort: () => {} },
+      { cookieHeader: () => 'strict=1', setCookie: () => {} }, codec);
+    if (hosts) mod.sameSiteHosts = hosts;
+    mod.methods.get('open')({ id: 1, method: 'POST', url: target, href: page + '/p', async: true, withCredentials: true }, null, page);
+    mod.methods.get('send')({ id: 1, bodyType: 'String', value: 'a=1' }, null, page);
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    return sent[0].headers.get('Cookie');
+  };
+  assert.equal(await cookie('https://evil.example', 'https://bank.example/t'), undefined);
+  assert.equal(await cookie('https://notbank.example', 'https://bank.example/t'), undefined);
+  assert.equal(await cookie('http://192.168.0.1', 'http://2.168.0.1/'), undefined);
+  assert.equal(await cookie('https://bank.example', 'https://bank.example:8443/'), 'strict=1');
+  assert.equal(await cookie('https://www.bank.example', 'https://bank.example/'), 'strict=1');
+  assert.equal(await cookie('https://bank.example', 'https://api.bank.example/'), 'strict=1');
+  assert.equal(await cookie('https://app.example', 'https://api.other.example/', ['api.other.example']), undefined);
+  assert.equal(await cookie('https://app.example', 'https://api.other.example/', ['App.example', 'api.other.example']), 'strict=1');
 });

@@ -57,6 +57,14 @@ export class CYLJSBridgeConfig {
    * [CN] `ajax` 模块的网络层；null 为关闭重定向的 Remote Communication Kit（`CYLNetHttpAjaxTransport`）。HTTPDNS 的接入点。
    */
   ajaxTransport: CYLAjaxTransport | null = null;
+
+  /**
+   * [EN] Hosts that count as one site, for example `www.example.com` and `api.example.org`: a `withCredentials` request
+   *      between two of them carries cookies. Without it, only equal hosts and subdomains do: ArkWeb tells nothing about SameSite.
+   * [CN] 视为同一站点的主机：两个列出主机之间的 `withCredentials` 请求携带 Cookie。否则只有相同主机与子域携带：
+   *      ArkWeb 不提供 SameSite 信息。
+   */
+  ajaxSameSiteHosts: Array<string> = [];
 }
 
 /**
@@ -135,6 +143,7 @@ export class CYLJSBridgeEngine {
       this.ajaxModule = new CYLJSBridgeAjaxModule((script: string): void => {
         this.runJavaScript(script);
       }, config.ajaxTransport ?? new CYLNetHttpAjaxTransport(), new CYLWebCookieStore(), new CYLAjaxNativeCodec());
+      this.ajaxModule.sameSiteHosts = config.ajaxSameSiteHosts;
       this.moduleRegister.registerModule(this.ajaxModule);
     }
     this.nativeObject = new CYLJSBridgeNativeObject((message: string): void => {
