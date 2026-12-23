@@ -137,6 +137,9 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     // [CN] 主 frame 被要求加载的地址（SSL 错误之前不会有 `onPageStarted`）：该地址或 WebView 待加载地址的 SSL 错误是页面加载失败，其他地址的是子资源。
     private var startedAddress: String? = null
 
+    // [EN] The address of the load that failed, until another page starts: Retry loads it. [CN] 加载失败的地址，直到下一个页面开始加载：“重试”加载它。
+    private var failedAddress: String? = null
+
     // [EN] When the last rebuild happened: a page that ends its render process on every load must not loop.
     // [CN] 上一次重建的时间：每次加载都会使渲染进程退出的页面不能造成死循环。
     private var lastRebuildUptime = 0L
@@ -547,6 +550,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      */
     protected open fun onPageStarted(url: String?) {
         loadWasStopped = false
+        failedAddress = null
         pageLifecycle.pageStarted(url)
         registerEngineCleanup()
         pageLoadCoordinator.pageStarted(url)
@@ -588,15 +592,17 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      *      “页面加载失败”占位页盖住网页，显示 [description] 与 [url]；其“重试”按钮调用 [onRetryLoad]。
      */
     protected open fun onPageLoadFailed(url: String?, description: String?) {
+        failedAddress = url
         pageLifecycle.pageFailed(url, description)
         pageLoadCoordinator.pageFailed(url, description)
     }
 
     /** [EN] Retry on the error page: loads the failed address again. [CN] 错误页上的“重试”：重新加载失败的地址。 */
     protected open fun onRetryLoad() {
-        // [EN] A web view that was made again after its render process was gone has no page to reload. [CN] 渲染进程退出后重建的 WebView 没有可重新加载的页面。
-        val address = lastCommittedAddress
-        if (webView.url == null && address != null) webView.loadUrl(address) else webView.reload()
+        // [EN] After an SSL error the web view still shows the page before, and a web view made again after its render process was gone shows none: `reload()` would not load the failed address.
+        // [CN] SSL 错误之后 WebView 仍显示上一个页面，渲染进程退出后重建的 WebView 没有页面：`reload()` 都不会加载失败的地址。
+        val address = cylRetryAddress(failedAddress, webView.url, lastCommittedAddress)
+        if (address != null) webView.loadUrl(address) else webView.reload()
     }
 
     /** [EN] The user pulled the page down at its top: reloads it. [CN] 用户在页面顶部下拉：重新加载。 */
@@ -613,4 +619,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         const val ENGINE_CLEANUP_KEY = "com.cyl.webview.engine"
         const val REBUILD_QUIET_MILLIS = 10_000L
     }
+}
+
+/** [EN] What Retry loads: [failed] when the web view shows another page or none, else [committed] when it shows none; null: reload. [CN] “重试”要加载的地址：WebView 显示的是别的页面或没有页面时为 [failed]，否则没有页面时为 [committed]；null 表示刷新。 */
+internal fun cylRetryAddress(failed: String?, shown: String?, committed: String?): String? = when {
+    failed != null && failed != shown -> failed
+    shown == null -> committed
+    else -> null
 }

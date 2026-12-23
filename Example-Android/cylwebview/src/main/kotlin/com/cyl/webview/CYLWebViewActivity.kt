@@ -55,6 +55,7 @@ open class CYLWebViewActivity : AppCompatActivity(), CYLSearchBarViewDelegate {
         fun defaultOnPageFinished(url: String?) = super.onPageFinished(url)
         fun defaultOnLoadProgressChanged(progress: Int) = super.onLoadProgressChanged(progress)
         fun defaultOnPageLoadFailed(url: String?, description: String?) = super.onPageLoadFailed(url, description)
+        fun defaultOnRetryLoad() = super.onRetryLoad()
     }
 
     private val host = HostContainer()
@@ -147,7 +148,7 @@ open class CYLWebViewActivity : AppCompatActivity(), CYLSearchBarViewDelegate {
     protected open fun onPageLoadFailed(url: String?, description: String?) = host.defaultOnPageLoadFailed(url, description)
 
     /** [EN] Retry on the error page: loads the failed address again. [CN] 错误页上的“重试”：重新加载失败的地址。 */
-    protected open fun onRetryLoad() = webView.reload()
+    protected open fun onRetryLoad() = host.defaultOnRetryLoad()
 
     /** [EN] The user pulled the page down, in a drag that started with the page at its top: reloads it. [CN] 用户下拉页面（拖动开始时页面位于顶部）：重新加载。 */
     protected open fun onPullToRefresh() = webView.reload()
