@@ -889,7 +889,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     // [EN] As a browser: a preflight must not be redirected to another origin. [CN] 与浏览器一致：预检不得被重定向到其他源。
     if (answer.url === undefined || cylAjaxOriginOf(answer.url) !== cylAjaxOriginOf(url) || answer.status < 200 || answer.status > 299 ||
       !cylAjaxPreflightAllows(answer.headers, request.pageOrigin, request.withCredentials, method, unsafe)) {
-      return this.errorProperties(request, 0, 'blocked by CORS preflight: ' + url, 'error');
+      return this.blocked(request, 'blocked by CORS preflight', url);
     }
     return null;
   }
@@ -985,7 +985,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         const answer = await this.transport.send({ token: request.key, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout });
         const answered = answer.url;
         if (answered === undefined || answered === '') {
-          return this.errorProperties(request, 0, 'blocked by CORS: the transport cannot tell which URL answered ' + url, 'error');
+          return this.blocked(request, 'blocked by CORS', url);
         }
         // [EN] A transport may have followed redirects itself: from here on the URL is the one that answered. [CN] 传输层可能自行跟随了重定向：此后 URL 以实际应答者为准。
         const reached = cylAjaxCanonicalUrl(answered);
@@ -1006,7 +1006,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           }
           // [EN] As a browser: a redirect answer of another origin needs CORS too. [CN] 与浏览器一致：其他源的重定向应答同样需要 CORS。
           if (!cylAjaxIsSameOrigin(url, origin) && !cylAjaxCorsAllows(answer.headers, origin, request.withCredentials)) {
-            return this.errorProperties(request, 0, 'blocked by CORS: ' + url, 'error');
+            return this.blocked(request, 'blocked by CORS', url);
           }
           const previous = url;
           const next = cylAjaxCanonicalUrl(cylAjaxResolve(location, url));
@@ -1043,7 +1043,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           return this.errorProperties(request, 0, 'aborted', 'abort');
         }
         if (!cylAjaxIsSameOrigin(url, origin) && !cylAjaxCorsAllows(answer.headers, origin, request.withCredentials)) {
-          return this.errorProperties(request, 0, 'blocked by CORS: ' + url, 'error');
+          return this.blocked(request, 'blocked by CORS', url);
         }
         const pageHeaders: Record<string, Object> = {};
         let contentType: string | null = null;
@@ -1074,8 +1074,19 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       }
       return this.errorProperties(request, 0, 'too many redirects', 'error');
     } catch (error) {
-      return this.errorProperties(request, 0, String(error), request.aborted ? 'abort' : 'error');
+      // [EN] The message of a network error may name an address: the log has it, the page gets the code.
+      // [CN] 网络错误的消息可能包含地址：写入日志，页面只得到错误码。
+      console.warn('CYLJSBridge: ' + String(error));
+      const code = (error as Record<string, Object> | null)?.['code'];
+      return this.errorProperties(request, 0, typeof code === 'number' ? 'network error ' + code : 'network error',
+        request.aborted ? 'abort' : 'error');
     }
+  }
+
+  // [EN] The page's text carries no address: it goes to the native log only. [CN] 交给页面的文本不含地址：地址只写入原生日志。
+  private blocked(request: CYLAjaxRequestState, text: string, address: string): Record<string, Object> {
+    console.warn('CYLJSBridge: ' + text + ': ' + address);
+    return this.errorProperties(request, 0, text, 'error');
   }
 
   private headerOf(headers: Map<string, string>, name: string): string | null {

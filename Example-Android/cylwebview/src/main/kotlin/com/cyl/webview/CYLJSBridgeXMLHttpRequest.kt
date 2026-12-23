@@ -251,7 +251,7 @@ class CYLJSBridgeXMLHttpRequest(
             task.get(SYNC_WAIT_SECONDS, TimeUnit.SECONDS)
         } catch (e: Exception) {
             abort()
-            errorProperties(0, e.toString(), "timeout")
+            failed(e, "timeout")
         }
         answer(responseCallback) { properties }
     }
@@ -343,7 +343,7 @@ class CYLJSBridgeXMLHttpRequest(
             for (hop in 0..MAX_REDIRECTS) {
                 if (aborted) return errorProperties(0, "aborted", "abort")
                 val connection = environment.connectionFactory.open(currentUrl)
-                    ?: return errorProperties(0, "not an HTTP URL: $currentUrl", "error")
+                    ?: return blocked("not an HTTP URL", currentUrl)
                 this.connection = connection
                 connection.instanceFollowRedirects = false
                 connection.useCaches = false
@@ -404,7 +404,7 @@ class CYLJSBridgeXMLHttpRequest(
                     if (hop == MAX_REDIRECTS) return errorProperties(0, "too many redirects", "error")
                     // [EN] As a browser: a redirect answer of another origin needs CORS too. [CN] 与浏览器一致：其他源的重定向应答同样需要 CORS。
                     if (!isSameOrigin(currentUrl, origin) && !corsAllows(responseHeaders, origin, credentials)) {
-                        return errorProperties(0, "blocked by CORS: $currentUrl", "error")
+                        return blocked("blocked by CORS", currentUrl)
                     }
                     val previousUrl = currentUrl
                     currentUrl = CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl(location, currentUrl)?.let { canonicalUrl(it) }
@@ -439,7 +439,7 @@ class CYLJSBridgeXMLHttpRequest(
                 //      `Access-Control-Allow-Origin` allows the page (a non-simple request was already allowed by its preflight).
                 // [CN] 与浏览器一致：其他源的应答只有在其 `Access-Control-Allow-Origin` 允许本页面时才交给页面（非简单请求已先通过预检）。
                 if (!isSameOrigin(currentUrl, origin) && !corsAllows(responseHeaders, origin, credentials)) {
-                    return errorProperties(0, "blocked by CORS: $currentUrl", "error")
+                    return blocked("blocked by CORS", currentUrl)
                 }
                 if (reportsProgress) {
                     publish(stateProperties(STATE_HEADERS_RECEIVED, statusCode, statusText).put("headers", pageHeaders))
@@ -461,9 +461,11 @@ class CYLJSBridgeXMLHttpRequest(
             }
             return errorProperties(statusCode, "too many redirects", "error")
         } catch (e: SocketTimeoutException) {
-            return errorProperties(0, e.toString(), if (aborted) "abort" else "timeout")
-        } catch (e: Exception) {
+            return failed(e, if (aborted) "abort" else "timeout")
+        } catch (e: AnswerTooLargeException) {
             return errorProperties(0, e.toString(), if (aborted) "abort" else "error")
+        } catch (e: Exception) {
+            return failed(e, if (aborted) "abort" else "error")
         } finally {
             connection?.disconnect()
             connection = null
@@ -474,7 +476,7 @@ class CYLJSBridgeXMLHttpRequest(
     // [CN] [url] 的 OPTIONS 预检：服务端允许时返回 null，否则返回错误消息（`error`）。
     private fun preflight(url: String, method: String, unsafeHeaders: List<String>, originHeader: String?, origin: String?, credentials: Boolean, timeout: Long): JSONObject? {
         // [EN] The same factory as the request (HTTPDNS). [CN] 与请求使用同一个工厂（HTTPDNS）。
-        val connection = environment.connectionFactory.open(url) ?: return errorProperties(0, "not an HTTP URL: $url", "error")
+        val connection = environment.connectionFactory.open(url) ?: return blocked("not an HTTP URL", url)
         this.connection = connection
         try {
             val milliseconds = if (timeout > 0) timeout.coerceAtLeast(1000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else DEFAULT_TIMEOUT_MS
@@ -492,7 +494,7 @@ class CYLJSBridgeXMLHttpRequest(
             val headers = connection.headerFields
             if (aborted) return errorProperties(0, "aborted", "abort")
             if (status !in 200..299 || !preflightAllows(headers, origin, credentials, method, unsafeHeaders)) {
-                return errorProperties(0, "blocked by CORS preflight: $url", "error")
+                return blocked("blocked by CORS preflight", url)
             }
             return null
         } finally {
@@ -512,7 +514,7 @@ class CYLJSBridgeXMLHttpRequest(
             if (count < 0) break
             if (out.size() + count.toLong() > limit) {
                 connection.disconnect()
-                throw java.io.IOException("the answer is larger than $limit bytes")
+                throw AnswerTooLargeException("the answer is larger than $limit bytes")
             }
             out.write(buffer, 0, count)
         }
@@ -534,6 +536,27 @@ class CYLJSBridgeXMLHttpRequest(
 
     private fun errorProperties(status: Int, statusText: String, errorType: String): JSONObject =
         stateProperties(STATE_DONE, status, statusText).put("errorType", errorType)
+
+    // [EN] The page's text carries no address: [address] and exception messages go to the native log only.
+    // [CN] 交给页面的文本不含地址：[address] 与异常消息只写入原生日志。
+    private fun blocked(text: String, address: String): JSONObject {
+        log("$text: $address")
+        return errorProperties(0, text, "error")
+    }
+
+    private fun failed(error: Exception, errorType: String): JSONObject {
+        log(error.toString())
+        return errorProperties(0, error.javaClass.simpleName, errorType)
+    }
+
+    // [EN] `android.util.Log` throws in JVM tests. [CN] `android.util.Log` 在 JVM 测试中会抛异常。
+    private fun log(message: String) {
+        runCatching { android.util.Log.w("CYLJSBridge", message) }
+    }
+
+    private class AnswerTooLargeException(message: String) : java.io.IOException(message) {
+        override fun toString(): String = "java.io.IOException: $message"
+    }
 
     companion object {
         private val pageOpens = java.util.concurrent.atomic.AtomicLong()

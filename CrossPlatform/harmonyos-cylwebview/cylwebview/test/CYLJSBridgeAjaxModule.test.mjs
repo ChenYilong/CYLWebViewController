@@ -292,6 +292,41 @@ test('a redirect answer of another origin needs CORS', async () => {
   assert.match(t.props().at(-1).statusText, /blocked by CORS/);
 });
 
+// [EN] The error text the page gets carries no address. [CN] 页面收到的错误文本不含地址。
+const away = 'https://b.example/x?m=zz-marker';
+const textOnly = (t, expected) => {
+  assert.equal(t.props().at(-1).status, 0);
+  assert.equal(t.props().at(-1).statusText, expected);
+  assert.ok(!t.scripts.some((s) => s.includes('zz-marker') || s.includes('b.example')), t.scripts.join('\n'));
+};
+
+test('the CORS text of a redirect answer has no address', async () => {
+  textOnly(await hops((r, n) => n === 1 ? reply(302, { Location: away }) : reply(302, { Location: '/y' })), 'blocked by CORS');
+});
+
+test('the CORS text of a final answer has no address', async () => {
+  textOnly(await hops((r, n) => n === 1 ? reply(302, { Location: away }) : reply(200, {}, 'body')), 'blocked by CORS');
+});
+
+test('the CORS text of a preflight has no address', async () => {
+  const t = await hops((r) => r.method === 'OPTIONS' ? reply(204) : reply(307, { Location: away }), true, { 'X-A': '1' });
+  textOnly(t, 'blocked by CORS preflight');
+});
+
+test('the CORS text of an answer with no reported address has no address', async () => {
+  textOnly(await hops((r, n) => n === 1 ? reply(302, { Location: away }) : { ...reply(200), url: undefined }), 'blocked by CORS');
+});
+
+test('the text of a network error has no address', async () => {
+  const t = await hops((r, n) => {
+    if (n === 1) {
+      return reply(302, { Location: away });
+    }
+    throw Object.assign(new Error('could not connect to ' + r.url), { code: 1007900007 });
+  });
+  textOnly(t, 'network error 1007900007');
+});
+
 test('too many redirects is an error, not the last redirect answer', async () => {
   const t = await hops(() => reply(302, { Location: '/go' }));
   assert.equal(t.props().at(-1).status, 0);

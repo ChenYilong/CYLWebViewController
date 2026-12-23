@@ -109,6 +109,11 @@ class CYLJSBridgeAjaxModuleTest {
                     if (method != "OPTIONS") response = "pf:$described".toByteArray()
                 }
                 "/pfno" -> { extra = "Access-Control-Allow-Origin: *\r\n"; if (method != "OPTIONS") response = "reached".toByteArray() }
+                "/to-hop" -> { status = "302 Found"; extra = "Location: http://localhost:$port/hop?m=zz-marker\r\n" }
+                "/hop" -> { status = "302 Found"; extra = "Location: /landing\r\n" }
+                "/to-final" -> { status = "302 Found"; extra = "Location: http://localhost:$port/landing?m=zz-marker\r\n" }
+                "/to-preflight" -> { status = "307 Temporary Redirect"; extra = "Location: http://localhost:$port/landing?m=zz-marker\r\n" }
+                "/to-unknown" -> { status = "302 Found"; extra = "Location: http://zz-marker.invalid/x\r\n" }
                 "/bin" -> { contentType = "application/octet-stream"; response = ByteArray(256) { it.toByte() } }
                 else -> { status = "404 Not Found"; response = "nope".toByteArray() }
             }
@@ -633,6 +638,29 @@ class CYLJSBridgeAjaxModuleTest {
         assertEquals(0, result.getInt("status"))
         assertEquals(listOf("GET /back|"), server.requests.toList())
     }
+
+    // [EN] The error text the page gets carries no address. [CN] 页面收到的错误文本不含地址。
+    private fun assertErrorText(expected: String, path: String, header: Boolean = false) {
+        val id = open("GET", path)
+        if (header) call("setRequestHeader", JSONObject().put("id", id).put("headerName", "X-Test").put("headerValue", "1"))
+        send(id)
+        val result = done(id)
+        assertEquals(0, result.getInt("status"))
+        assertEquals(expected, result.getString("statusText"))
+        assertFalse(scripts.toString(), synchronized(scripts) { scripts.any { it.contains("zz-marker") || it.contains("localhost") } })
+    }
+
+    @Test
+    fun theCorsTextOfARedirectAnswerHasNoAddress() = assertErrorText("blocked by CORS", "/to-hop")
+
+    @Test
+    fun theCorsTextOfAFinalAnswerHasNoAddress() = assertErrorText("blocked by CORS", "/to-final")
+
+    @Test
+    fun theCorsTextOfAPreflightHasNoAddress() = assertErrorText("blocked by CORS preflight", "/to-preflight", header = true)
+
+    @Test
+    fun theTextOfANetworkErrorHasNoAddress() = assertErrorText("UnknownHostException", "/to-unknown")
 
     @Test
     fun tooManyRedirectsIsAnError() {
