@@ -147,7 +147,19 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
         DispatchQueue.main.async { [weak engine] in
             var properties = parsed
             let pageURL = frameURL ?? engine?.webView?.url
-            if properties[.domain] == nil {
+            if let domain = properties[.domain] as? String {
+                // [EN] As a browser: a page may set a cookie for its own host or a parent domain of it, never for another site
+                //      (otherwise any page with the bridge, an advertising iframe for example, could plant a session cookie that the
+                //      app's own requests then send to that site). The frame address must be known. Public suffixes such as `com`
+                //      are not checked (a browser has a list for that).
+                // [CN] 与浏览器一致：页面只能为自己的主机或其父域设置 cookie，不能为其他站点设置（否则任何带桥的页面，例如广告 iframe，都能
+                //      种下一个会话 cookie，之后 App 自己的请求会把它发给该站点）。必须知道框架的地址。不检查公共后缀（如 `com`，浏览器有专门的列表）。
+                let wanted = domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                guard let pageHost = pageURL?.host?.lowercased(), !wanted.isEmpty,
+                      pageHost == wanted || pageHost.hasSuffix("." + wanted) else {
+                    return
+                }
+            } else {
                 guard let pageURL = pageURL else {
                     return
                 }
