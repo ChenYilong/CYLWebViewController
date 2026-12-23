@@ -244,6 +244,9 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
   其他源的同源请求只在应答时做 CORS 检查；页面的源来自它的 `href`，因此沙箱 iframe 中的页面（源为 `null`）按其 URL 的源处理。
   请求仍由原生代码发送，因此该模式只用于受信任的页面（[FAQ.md](FAQ.md)）。
 
+- **[EN]** An iframe inside a shadow root gets no forwarded answers or events on HarmonyOS and through the relay (as before). HarmonyOS: an `about:` frame inside an iframe of another origin gets no answer. The rule for HarmonyOS below 6.0 has not been run on a 5.x system. An address with an odd number of slashes after the scheme (`https:///host`) is refused.
+- **[CN]** HarmonyOS 与经中继时，shadow root 内的 iframe 收不到转发的应答与事件（与之前一样）。HarmonyOS：位于其他源 iframe 内的 `about:` frame 收不到应答。HarmonyOS 6.0 以下的规则未在 5.x 系统上运行过。协议后斜杠数为奇数的地址（`https:///host`）会被拒绝。
+
 - **[EN]** An ES6 `Proxy` based hook (ajax-proxy) was compared with this engine: not integrated; see
   [AjaxHook-Proxy-Research.md](AjaxHook-Proxy-Research.md). **[CN]** 基于 ES6 `Proxy` 的 hook（ajax-proxy）已与本引擎对比：不集成，见
   [AjaxHook-Proxy-Research.md](AjaxHook-Proxy-Research.md)。

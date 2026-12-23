@@ -61,6 +61,9 @@ this emulator, the same on the build before this change (`feat/android-panel-v2`
 B 的对比 `ON 1/1, OFF 0/1: the switch matters`；A（基线）Passed。用例 D：对比 `ON 0/1, OFF 1/1: the switch matters`，但 D 单独运行在本模拟器上是 **Failed**（`net::ERR_TIMED_OUT`），
 本次改动之前的构建（`feat/android-panel-v2`）结果相同，所以 D 没有变化：页面没有在 Chromium 自己的隧道超时内经回退打开。这是用例 D 已知的未解决事项，与 B 无关。
 
+**[EN]** Case D, 2026-12-23: the Android, React Native and Flutter examples set `CYLWebViewHttpDns.connectTimeoutMillis` to 3000, so the page opens through the system DNS while the web view still waits; case D passed on all three on emulators at `513f568`. HarmonyOS has no fallback to the system DNS for a mapped host: its Test panel shows case D as not available, not as passed.
+**[CN]** 用例 D（2026-12-23）：Android、React Native 与 Flutter 示例把 `CYLWebViewHttpDns.connectTimeoutMillis` 设为 3000，因此页面能在 WebView 仍在等待时经系统 DNS 打开；`513f568` 上三者在模拟器上用例 D 均通过。HarmonyOS 对映射主机没有系统 DNS 回退：其测试面板把用例 D 显示为不可用，而不是通过。
+
 Not run: cases A to G on the real site, on any platform. The Android panel (Panel v2, PR 61) reads `dnsPollutionCases` and runs them on the emulator
 (see docs/Example-Test-Panel.md); the Flutter, React Native and HarmonyOS panels (PRs 64 to 66) follow. Mini Program: none of them can run, IP direct connection is impossible there.
 未运行：A 到 G 在真实站点上的运行。Android 面板（Panel v2，PR 61）读取 `dnsPollutionCases` 并在模拟器上运行（见 docs/Example-Test-Panel.md）；Flutter、React Native、HarmonyOS 的面板（PR 64 至 66）随后跟进；小程序无法运行任何一条（无法 IP 直连）。

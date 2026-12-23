@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Behaviour change**, HarmonyOS below 6.0 (API 20): native Ajax serves only frames of the top page's origin; other frames use the browser's own `XMLHttpRequest` and do not go through the app's transport.
+- **[EN]** **Behaviour change**, HarmonyOS: a sandboxed iframe uses the browser's own `XMLHttpRequest`.
+- **[CN]** **行为变化**（HarmonyOS 6.0 即 API 20 以下）：原生 Ajax 只服务与顶层页面同源的 frame；其他 frame 使用浏览器自带的 `XMLHttpRequest`，不经过 App 的传输层。
+- **[CN]** **行为变化**（HarmonyOS）：沙箱 iframe 使用浏览器自带的 `XMLHttpRequest`。
+- **[EN]** **Behaviour change**, Android and HarmonyOS: a header value from a page is stripped of spaces, tabs and line breaks at both ends, as in a browser. For the form type of a request only the three HTML form types are accepted.
+- **[CN]** **行为变化**（Android、HarmonyOS）：页面给出的请求头值与浏览器一样去掉两端的空格、制表符与换行。请求的表单类型只接受三种 HTML 表单类型。
+- **[EN]** **Behaviour change**, Android: new setting `CYLWebViewHttpDns.connectTimeoutMillis`, default 10000 ms as before. It limits the connection to every address the proxy tries, also hosts without a mapping and the system DNS fallback.
+- **[CN]** **行为变化**（Android）：新增设置 `CYLWebViewHttpDns.connectTimeoutMillis`，默认仍为 10000 毫秒。它限制代理尝试的每个地址的连接时间，包括没有映射的主机与系统 DNS 回退。
 - **[EN]** **Behaviour change**, iOS offline packages (`CYLOfflinePackage`): a page that fetches another host through the network fallback now needs that host's CORS header (the fallback adds no `Access-Control-Allow-Origin: *` of its own; files of the package still carry it). The fallback refuses a redirect to another origin, and a sibling folder of the package folder is no longer served.
 - **[CN]** **行为变化**（iOS 离线包 `CYLOfflinePackage`）：经网络回退请求其他主机的页面现在需要该主机的 CORS 头（回退不再自行添加 `Access-Control-Allow-Origin: *`，包内文件仍带有）。回退拒绝跨源重定向，离线包目录的同级目录不再可读。
 - **[EN]** **Behaviour change**, Android and HarmonyOS: a `withCredentials` Ajax request to another site no longer carries cookies marked Strict or Lax, unless their `Domain` covers the page's host (setting `ajaxSameSiteHosts`; Flutter: `CYLWebView(ajaxSameSiteHosts:)`).
@@ -9,8 +17,8 @@
 - **[CN]** **行为变化**（Android）：超过 `ajaxMaxResponseBytes`（默认最大堆内存的十六分之一）的 Ajax 应答以状态 0 和错误结束。同步请求经 `dispatchCall` 发送 `send` 时改为稍后在网络线程回调。
 - **[EN]** Android and HarmonyOS: an Ajax address is parsed once and only http and https are sent; header names must be HTTP tokens and values hold no line break. See [docs/AjaxHook.md](docs/AjaxHook.md).
 - **[CN]** Android 与 HarmonyOS：Ajax 地址只解析一次，仅发送 http 与 https；请求头名称须为 HTTP token，值不含换行。见 [docs/AjaxHook.md](docs/AjaxHook.md)。
-- **[EN]** **Behaviour change**, Android apps with their own `WebViewClient`: call `onPageStarted(url)`, no longer `onPageStarted()`. Without the url a `file:` page whose origin the WebView does not report loses same-origin access for Ajax. On a WebView without `DOCUMENT_START_SCRIPT` and `WEB_MESSAGE_LISTENER` the Ajax hook now stays off.
-- **[CN]** **行为变化**（自带 `WebViewClient` 的 Android App）：请调用 `onPageStarted(url)`，不要再调用 `onPageStarted()`。不传 url 时，WebView 未报告源的 `file:` 页面会失去 Ajax 同源访问。不支持 `DOCUMENT_START_SCRIPT` 与 `WEB_MESSAGE_LISTENER` 的 WebView 上 Ajax hook 现在保持关闭。
+- **[EN]** **Behaviour change**, Android apps with their own `WebViewClient`: `onPageStarted()` without the address is deprecated, use `onPageStarted(url)`. With the old one, Ajax from `file:` pages counts as an origin of its own and needs CORS. On a WebView without `DOCUMENT_START_SCRIPT` and `WEB_MESSAGE_LISTENER` the Ajax hook now stays off.
+- **[CN]** **行为变化**（自带 `WebViewClient` 的 Android App）：不带地址的 `onPageStarted()` 已弃用，请用 `onPageStarted(url)`。使用旧方法时，`file:` 页面的 Ajax 按独立的源处理，需要 CORS。不支持 `DOCUMENT_START_SCRIPT` 与 `WEB_MESSAGE_LISTENER` 的 WebView 上 Ajax hook 现在保持关闭。
 - **[EN]** Android, React Native, Flutter: an app with R8 on and without Google Material no longer stops with `Missing class com.google.android.material.appbar.AppBarLayout`; the core's consumer rules cover it and the React Native and Flutter packages pass them on.
 - **[CN]** Android、React Native、Flutter：开启 R8 且未使用 Google Material 的 App 不再因 `Missing class com.google.android.material.appbar.AppBarLayout` 中止；核心的 consumer 规则已覆盖，React Native 与 Flutter 包会传递这些规则。
 - **[EN]** **Behaviour change**, Android and HarmonyOS: the origin of an Ajax request is the origin the web view reports for the calling frame, never a value from the page. A frame without one (`data:`, `about:` by address, sandboxed) needs CORS; `file:` pages keep same-origin access. See [docs/AjaxHook.md](docs/AjaxHook.md).
