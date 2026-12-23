@@ -61,7 +61,7 @@ final class CYLOfflinePackageTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: outside) }
         let configuration = WKWebViewConfiguration()
         package.install(in: configuration)
-        let webView = WKWebView(frame: .zero, configuration: configuration)
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
         let waiter = Waiter()
         webView.navigationDelegate = waiter
         webView.load(URLRequest(url: try XCTUnwrap(URL(string: "cyl-offline-test://shop.example.com/"))))

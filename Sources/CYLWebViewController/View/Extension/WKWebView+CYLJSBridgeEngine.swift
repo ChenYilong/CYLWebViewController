@@ -70,8 +70,12 @@ extension WKWebView {
     /// [CN] handler 的类型带 `@MainActor`，这样 WebKit 传给
     /// [CN] `webView(_:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:)` 的
     /// [CN] `completionHandler` 可以原样传入。
+    @available(*, deprecated, message: "Pass the frame of the prompt: cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:). Without a frame the caller is unknown: document.cookie and synchronous Ajax do not work.")
     @objc(cyl_handleSyncCallWithPrompt:defaultText:completionHandler:)
     public func cylHandleSyncCall(withPrompt prompt: String?, defaultText: String?, completionHandler: (@MainActor (String?) -> Void)?) -> Bool {
+        if prompt == "CYLJSBridge" {
+            NSLog("CYLJSBridge Warning: cylHandleSyncCall(withPrompt:defaultText:completionHandler:) has no frame; use cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:) (cyl_handleSyncCallWithPrompt:defaultText:initiatedByFrame:completionHandler:), the frame of the prompt delegate method")
+        }
         return cylHandleSyncCall(withPrompt: prompt, defaultText: defaultText, initiatedBy: nil, completionHandler: completionHandler)
     }
 

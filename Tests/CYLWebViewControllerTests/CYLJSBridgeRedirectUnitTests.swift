@@ -1,0 +1,242 @@
+import XCTest
+import WebKit
+@testable import CYLWebViewController
+
+// [EN] The redirect, CORS, cookie and header rules of the Ajax hook, tested on the objects directly: no page is loaded and no network is used,
+//      so these tests do not depend on the load of the machine.
+// [CN] Ajax hook 的重定向、CORS、cookie 与请求头规则，直接在对象上测试：不加载页面、不使用网络，因此不受机器负载影响。
+final class CYLJSBridgeRedirectUnitTests: XCTestCase {
+    private var engine: CYLJSBridgeEngine?
+    private var webView: WKWebView?
+
+    override func setUp() {
+        super.setUp()
+        let view = WKWebView(frame: .zero)
+        webView = view
+        engine = CYLJSBridgeEngine.bridge(for: view)
+    }
+
+    override func tearDown() {
+        CYLJSBridgeConfig.ajaxDelegateManager = nil
+        CYLJSBridgeConfig.ajaxSameSiteHosts = []
+        engine = nil
+        webView = nil
+        super.tearDown()
+    }
+
+    private func makeXHR(_ method: String, url: String, page: String, body: Data? = nil, headers: [String: String] = [:]) -> CYLJSBridgeXMLHttpRequest {
+        let xhr = CYLJSBridgeXMLHttpRequest(objectId: 1, engine: engine!)
+        xhr.open(method, url: url, userAgent: "test", referer: nil, async: true, pageUrl: page, withCredentials: false)
+        xhr.request?.httpBody = body
+        for (name, value) in headers { xhr.request?.setValue(value, forHTTPHeaderField: name) }
+        xhr.pageRequestHeaders = headers
+        xhr.refererFrame = page
+        return xhr
+    }
+
+    /// [EN] What the session would hand over for `status` and `location`, run through the redirect method; the completion handler's answer is returned. [CN] 会话在 `status` 与 `location` 下会交出的请求，经过重定向方法；返回 completion handler 的答案。
+    @discardableResult
+    private func redirect(_ xhr: CYLJSBridgeXMLHttpRequest, from: String, to: String, status: Int, newMethod: String, extraHeaders: [String: String] = [:]) -> (called: Bool, answer: URLRequest?) {
+        var headers = ["Location": to]
+        for (name, value) in extraHeaders { headers[name] = value }
+        let response = HTTPURLResponse(url: URL(string: from)!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        var next = URLRequest(url: URL(string: to)!)
+        next.httpMethod = newMethod
+        let task = URLSession.shared.dataTask(with: URL(string: from)!)
+        var called = false
+        var answer: URLRequest?
+        xhr.urlSession(URLSession.shared, task: task, willPerformHTTPRedirection: response, newRequest: next) { called = true; answer = $0 }
+        return (called, answer)
+    }
+
+    private func readAll(_ stream: InputStream) -> Data {
+        var result = Data()
+        stream.open()
+        var buffer = [UInt8](repeating: 0, count: 1024)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count <= 0 { break }
+            result.append(buffer, count: count)
+        }
+        stream.close()
+        return result
+    }
+
+    // MARK: - 307 / 308 keep the body
+
+    func testA307KeepsTheStringBody() {
+        let xhr = makeXHR("POST", url: "http://a.test/go", page: "http://a.test/page", body: Data("a=1".utf8))
+        let result = redirect(xhr, from: "http://a.test/go", to: "http://a.test/echo", status: 307, newMethod: "POST")
+        XCTAssertTrue(result.called)
+        XCTAssertEqual(xhr.pendingHop?.httpMethod, "POST")
+        XCTAssertEqual(xhr.pendingHop?.httpBody, Data("a=1".utf8), "the next hop sends the page's body again, not an empty one")
+    }
+
+    func testA307KeepsAFormDataBodyAndASecond307AsWell() throws {
+        let xhr = makeXHR("POST", url: "http://a.test/go", page: "http://a.test/page")
+        let form: [String: Any] = ["bodyType": "FormData", "formEnctype": "multipart/form-data",
+                                   "value": ["fileKeys": ["f"], "formData": [["a", "1"], ["f", ["name": "x.txt", "type": "text/plain", "size": 3, "data": "YWJj"]]]]]
+        CYLJSBridgeAjaxBodyHelper.setBodyRequest(form, to: xhr.request!)
+        XCTAssertNotNil(xhr.request?.httpBodyStream, "a FormData body is a stream")
+        redirect(xhr, from: "http://a.test/go", to: "http://a.test/hop2", status: 307, newMethod: "POST")
+        let first = try XCTUnwrap(xhr.pendingHop?.httpBodyStream, "the stream is copied for the hop")
+        xhr.request = xhr.pendingHop
+        xhr.pendingHop = nil
+        redirect(xhr, from: "http://a.test/hop2", to: "http://a.test/hop3", status: 308, newMethod: "POST")
+        let second = try XCTUnwrap(xhr.pendingHop?.httpBodyStream, "and again for the second redirect")
+        let bytes = readAll(first)
+        XCTAssertTrue(String(decoding: bytes, as: UTF8.self).contains("name=\"a\""), "the copy holds the fields")
+        XCTAssertEqual(readAll(second), bytes, "both copies hold the same bytes")
+    }
+
+    func testABodyThatCannotBeSentAgainEndsTheRequestWithAnError() {
+        let xhr = makeXHR("POST", url: "http://a.test/go", page: "http://a.test/page")
+        xhr.request?.httpBodyStream = InputStream(data: Data("x".utf8))
+        let result = redirect(xhr, from: "http://a.test/go", to: "http://a.test/echo", status: 307, newMethod: "POST")
+        XCTAssertTrue(result.called)
+        XCTAssertNil(result.answer)
+        XCTAssertNil(xhr.pendingHop, "no hop with an empty body")
+        XCTAssertTrue(xhr.blockedByCors, "the request ended")
+    }
+
+    func testAHeadRequestAnswered303StaysHead() {
+        let xhr = makeXHR("HEAD", url: "http://a.test/go", page: "http://a.test/page")
+        redirect(xhr, from: "http://a.test/go", to: "http://a.test/x", status: 303, newMethod: "GET")
+        XCTAssertEqual(xhr.pendingHop?.httpMethod, "HEAD")
+    }
+
+    // MARK: - headers the hop no longer sends are not asked for in the preflight
+
+    func testAPostAnswered302LosesItsBodyHeadersAlsoInThePreflightList() {
+        let xhr = makeXHR("POST", url: "http://a.test/go", page: "http://a.test/page", body: Data("{}".utf8),
+                          headers: ["Content-Type": "application/json", "X-Keep": "1"])
+        redirect(xhr, from: "http://a.test/go", to: "http://a.test/x", status: 302, newMethod: "GET")
+        XCTAssertNil(xhr.pageRequestHeaders["Content-Type"])
+        XCTAssertEqual(CYLJSBridgeXMLHttpRequest.unsafeHeaderNames(xhr.pageRequestHeaders), ["x-keep"])
+    }
+
+    func testAuthorizationIsNotAskedForAfterARedirectToAnotherOrigin() {
+        let xhr = makeXHR("GET", url: "http://a.test/go", page: "http://a.test/page", headers: ["Authorization": "Bearer t"])
+        redirect(xhr, from: "http://a.test/go", to: "http://b.test/x", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "*"])
+        XCTAssertTrue(CYLJSBridgeXMLHttpRequest.unsafeHeaderNames(xhr.pageRequestHeaders).isEmpty, "\(xhr.pageRequestHeaders)")
+    }
+
+    // MARK: - the Referer is decided again at every hop
+
+    func testTheRefererIsCutAtTheHopToAnotherSiteAndHasNoFragment() {
+        let xhr = makeXHR("GET", url: "http://a.test/go", page: "http://u:p@a.test/reset?token=T#frag")
+        redirect(xhr, from: "http://a.test/go", to: "http://b.test/cb", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "http://u:p@a.test"])
+        // [EN] The CORS check of the 3xx may refuse: then there is no hop and the test below covers the helper. [CN] 3xx 的 CORS 检查可能拒绝；那时没有下一跳，下面的测试覆盖辅助函数。
+        if let referer = xhr.pendingHop?.value(forHTTPHeaderField: "Referer") {
+            XCTAssertEqual(referer, "http://a.test/")
+        }
+        XCTAssertEqual(CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: nil, frameURL: "http://u:p@a.test/reset?token=T#frag", target: "http://b.test/cb"), "http://a.test/")
+        XCTAssertEqual(CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: nil, frameURL: "http://u:p@a.test/reset?token=T#frag", target: "http://a.test/x"), "http://a.test/reset?token=T")
+    }
+
+    // MARK: - refusals
+
+    func testARedirectToAFileIsRefusedWithoutANetwork() {
+        let xhr = makeXHR("GET", url: "http://a.test/go", page: "http://a.test/page")
+        let result = redirect(xhr, from: "http://a.test/go", to: "file:///etc/hosts", status: 302, newMethod: "GET")
+        XCTAssertTrue(result.called)
+        XCTAssertNil(result.answer)
+        XCTAssertNil(xhr.pendingHop)
+        XCTAssertTrue(xhr.blockedByCors)
+    }
+
+    // MARK: - CORS
+
+    func testAnOpaquePageIsAllowedByTheTextNull() {
+        XCTAssertTrue(CYLJSBridgeXMLHttpRequest.corsAllows(["Access-Control-Allow-Origin": "null"], pageOrigin: "null", withCredentials: false))
+        XCTAssertFalse(CYLJSBridgeXMLHttpRequest.corsAllows(["Access-Control-Allow-Origin": "http://a.test"], pageOrigin: "null", withCredentials: false))
+        XCTAssertFalse(CYLJSBridgeXMLHttpRequest.corsAllows(["Access-Control-Allow-Origin": "null"], pageOrigin: "http://a.test", withCredentials: false))
+    }
+
+    func testAMissingResponseIsAcceptedOnlyForTheSameOrigin() {
+        let same = makeXHR("GET", url: "http://a.test/x", page: "http://a.test/page")
+        same.jsBridgeAjax(same, didReceive: nil)
+        XCTAssertFalse(same.blockedByCors)
+        let cross = makeXHR("GET", url: "http://b.test/x", page: "http://a.test/page")
+        cross.jsBridgeAjax(cross, didReceive: nil)
+        XCTAssertTrue(cross.blockedByCors, "no headers to check: refused")
+    }
+
+    // MARK: - cookies and the app's own network library
+
+    private final class RecordingManager: NSObject, CYLJSBridgeAjaxDelegateManager {
+        var request: URLRequest?
+        func dataTask(with request: URLRequest, callbackDelegate: NSObject & CYLJSBridgeAjaxDelegate) -> URLSessionDataTask {
+            self.request = request
+            return URLSession.shared.dataTask(with: request)
+        }
+    }
+
+    func testAnAppLibraryKeepsTheCookieHandlingOfURLSessionBuiltInPathDoesNot() {
+        let manager = RecordingManager()
+        CYLJSBridgeConfig.ajaxDelegateManager = manager
+        let xhr = CYLJSBridgeXMLHttpRequest(objectId: 2, engine: engine!)
+        xhr.open("GET", url: "http://a.test/x", userAgent: "t", referer: nil, async: true, pageUrl: "http://a.test/page", withCredentials: false)
+        xhr.send(["bodyType": "String"], responseCallback: nil)
+        XCTAssertEqual(manager.request?.httpShouldHandleCookies, true, "the library follows redirects itself and needs the cookie handling")
+        xhr.abort()
+    }
+
+    func testACookieValueWithACommaAndASpaceIsKeptWhole() {
+        let frame = "http://127.0.0.1:1/dir/page"
+        let module = CYLJSBridgeModuleCookie(engine: engine!, context: nil)
+        defer { HTTPCookieStorage.shared.cookies?.filter { $0.name.hasPrefix("cylCm") }.forEach { HTTPCookieStorage.shared.deleteCookie($0) } }
+        module.setCookie(engine!, params: ["cookie": "cylCmDate=Wed, 23 Dec 2026 10:00:00 GMT; path=/", CYLJSBridgeEngine.frameURLKey: frame], responseCallback: nil)
+        module.setCookie(engine!, params: ["cookie": "cylCmJson={\"city\":\"Paris, France\"}; path=/; max-age=3600", CYLJSBridgeEngine.frameURLKey: frame], responseCallback: nil)
+        let settled = expectation(description: "main queue")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { settled.fulfill() }
+        wait(for: [settled], timeout: 20)
+        let stored = HTTPCookieStorage.shared.cookies ?? []
+        XCTAssertEqual(stored.first { $0.name == "cylCmDate" }?.value, "Wed, 23 Dec 2026 10:00:00 GMT")
+        let json = stored.first { $0.name == "cylCmJson" }
+        XCTAssertEqual(json?.value, "{\"city\":\"Paris, France\"}")
+        XCTAssertEqual(json?.path, "/")
+        XCTAssertNotNil(json?.expiresDate, "the attributes after the value are kept")
+        module.setCookie(engine!, params: ["cookie": "cylCmJson=x; path=/; max-age=0", CYLJSBridgeEngine.frameURLKey: frame], responseCallback: nil)
+        let deleted = expectation(description: "deleted")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { deleted.fulfill() }
+        wait(for: [deleted], timeout: 20)
+        XCTAssertNil(HTTPCookieStorage.shared.cookies?.first { $0.name == "cylCmJson" }, "max-age=0 deletes it")
+    }
+
+    func testANativeCallUsesTheWebViewAddressAndAFramelessPromptCallHasNone() {
+        XCTAssertNil(CYLJSBridgeModuleCookie.callerURL(["cookie": "a=1"], engine: engine!), "no web view address yet")
+        XCTAssertNil(CYLJSBridgeModuleCookie.callerURL([CYLJSBridgeEngine.frameOriginKey: "null"], engine: engine!), "the deprecated overload: unknown caller")
+        XCTAssertEqual(CYLJSBridgeModuleCookie.callerURL([CYLJSBridgeEngine.frameURLKey: "http://a.test/p"], engine: engine!)?.absoluteString, "http://a.test/p")
+        let sealed = CYLJSBridgeEngine.sealed(nil, frame: nil)
+        XCTAssertEqual(sealed?[CYLJSBridgeEngine.frameOriginKey] as? String, "null")
+    }
+
+    // MARK: - header rule for native callers
+
+    func testANativeSetRequestHeaderWithNilRemovesTheHeader() {
+        let xhr = makeXHR("GET", url: "http://a.test/x", page: "http://a.test/page")
+        xhr.setRequestHeader("X-A", headerValue: "1")
+        XCTAssertEqual(xhr.request?.value(forHTTPHeaderField: "X-A"), "1")
+        xhr.setRequestHeader("X-A", headerValue: nil)
+        XCTAssertNil(xhr.request?.value(forHTTPHeaderField: "X-A"))
+    }
+
+    // MARK: - SameSite
+
+    func testAnOpaqueCallerGetsNoStrictOrLaxCookieButAnUnmarkedOne() {
+        let lax = HTTPCookie(properties: [.domain: "other.test", .path: "/", .name: "a", .value: "1", .sameSitePolicy: HTTPCookieStringPolicy.sameSiteLax])!
+        let plain = HTTPCookie(properties: [.domain: "other.test", .path: "/", .name: "b", .value: "1"])!
+        XCTAssertFalse(CYLWebViewCookieManager.sameSiteAllows(lax, targetHost: "api.other.test.", callerHost: "", sameSiteHosts: []))
+        XCTAssertFalse(CYLWebViewCookieManager.sameSiteAllows(lax, targetHost: "api.other.test", callerHost: "", sameSiteHosts: []))
+        XCTAssertTrue(CYLWebViewCookieManager.sameSiteAllows(plain, targetHost: "api.other.test.", callerHost: "", sameSiteHosts: []))
+    }
+
+    func testTheCookieScriptKeepsTheSameSiteMark() {
+        let cookie = HTTPCookie(properties: [.domain: "cylss-script.test", .path: "/", .name: "cylSsScript", .value: "1", .sameSitePolicy: HTTPCookieStringPolicy.sameSiteStrict])!
+        HTTPCookieStorage.shared.setCookie(cookie)
+        defer { HTTPCookieStorage.shared.deleteCookie(cookie) }
+        let script = CYLWebViewCookieManager.ajaxCookieScripts()
+        XCTAssertTrue(script.contains("cylSsScript=1;domain=") && script.replacingOccurrences(of: "\\/", with: "/").contains("cylss-script.test;path=/;SameSite=Strict;"), "the mark and domain= are both written: \(script.suffix(300))")
+    }
+}

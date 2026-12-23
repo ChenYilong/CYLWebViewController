@@ -18,7 +18,13 @@ public class CYLJSBridgeLogger: NSObject {
         if let string = data as? String {
             str = string
         } else {
-            str = CYLJSBridgeJSExecutor.serialize(withJsonObject: data, pretty: true)
+            // [EN] The calling frame (`WKFrameInfo`) is not JSON. [CN] 调用方 frame（`WKFrameInfo`）不是 JSON。
+            var loggable = data
+            if var dictionary = data as? [String: Any], dictionary[CYLJSBridgeEngine.frameInfoKey] != nil {
+                dictionary[CYLJSBridgeEngine.frameInfoKey] = nil
+                loggable = dictionary
+            }
+            str = CYLJSBridgeJSExecutor.serialize(withJsonObject: loggable, pretty: true)
         }
 
         let prefixText = prefix ?? "(null)"

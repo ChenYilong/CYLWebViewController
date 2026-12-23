@@ -8,6 +8,7 @@
 
 import Foundation
 import ObjectiveC
+import WebKit
 
 // [EN] The Objective-C block `void (^)(NSDictionary *responseData)` handed to a module method.
 // [CN] 传给模块方法的 Objective-C block `void (^)(NSDictionary *responseData)`。
@@ -46,6 +47,15 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
         message.data = json["data"] as? [String: Any]
         message.callbackId = json["callbackId"] as? String
         message.frameOrigin = (message.data?[CYLJSBridgeEngine.frameOriginKey]) as? String
+        message.frameInfo = message.data?[CYLJSBridgeEngine.frameInfoKey] as? WKFrameInfo
+        // [EN] Only the built-in cookie and ajax modules read the frame keys; an app's module gets the data as the page sent it.
+        // [CN] 只有内置的 cookie 与 ajax 模块读取 frame 键；App 自己的模块得到页面原样发送的数据。
+        if let module = message.module, !CYLJSBridgeEngine.modulesReadingFrameKeys.contains(module), message.data != nil {
+            message.data?[CYLJSBridgeEngine.frameURLKey] = nil
+            message.data?[CYLJSBridgeEngine.frameOriginKey] = nil
+            message.data?[CYLJSBridgeEngine.frameInfoKey] = nil
+            if message.data?.isEmpty == true { message.data = nil }
+        }
         // [EN] A message that comes from H5 as JSON never carries a native callback; a native call sets `callback`
         //      on the message directly (CYLJSBridgeEngine.dispatchCall).
         // [CN] 来自 H5 的 JSON 消息不会带本地回调；本地调用会直接给 message 设置 `callback`
@@ -172,6 +182,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
                     callbackMessageResponse.messageType = .callback
                     callbackMessageResponse.callbackId = callbackId
                     callbackMessageResponse.frameOrigin = message.frameOrigin
+                    callbackMessageResponse.frameInfo = message.frameInfo
                     callbackMessageResponse.data = response
                     CYLJSBridgeLogger.log("Send out", module: resolvedModuleName, method: resolvedMethodName, data: response)
                     self.dispatchMessageResponse(callbackMessageResponse)
@@ -240,7 +251,10 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
         messageJson["eventName"] = message.eventName
         messageJson["data"] = message.data
 
-        CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window.CYLJSBridge._handleMessageFromNative", withJson: messageJson, in: engine?.webView) { _, error in
+        // [EN] An answer to a call of a frame is evaluated in that frame (and only if it still shows a document of the same origin); native events
+        //      and answers to native callers go to the main frame.
+        // [CN] 对某个 frame 的调用的应答在该 frame 中执行（且该 frame 仍显示同源文档）；原生事件与对原生调用方的应答发往主 frame。
+        CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window.CYLJSBridge._handleMessageFromNative", withJson: messageJson, in: engine?.webView, frame: message.frameInfo, origin: message.frameOrigin) { _, error in
             #if DEBUG
             if let error = error {
                 NSLog("CYLJSBridge Error: evaluate JavaScript error %@", error as NSError)

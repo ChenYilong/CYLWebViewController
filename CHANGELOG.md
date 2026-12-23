@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Behaviour change**, iOS: `cylHandleSyncCall(withPrompt:defaultText:completionHandler:)` (without the frame) is deprecated and logs a warning. The caller is unknown without a frame: a hooked `document.cookie` read is empty, `setCookie` sets nothing and a synchronous Ajax request fails. Use `cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` with the `initiatedByFrame` of the prompt delegate method; `CYLWebView` does.
+- **[CN]** **行为变化**（iOS）：`cylHandleSyncCall(withPrompt:defaultText:completionHandler:)`（不带 frame）已弃用并记录警告。没有 frame 时调用方未知：被 hook 的 `document.cookie` 读取为空、`setCookie` 不设置任何内容、同步 Ajax 请求失败。请使用 `cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` 并传入 prompt 代理方法的 `initiatedByFrame`；`CYLWebView` 已经这样做。
+- **[EN]** **Behaviour change**, iOS: a `withCredentials` Ajax request to another site no longer carries cookies marked Strict or Lax, unless the hosts are related, the cookie's `Domain` covers the page's host, or both hosts are in `CYLJSBridgeConfig.ajaxSameSiteHosts`. A cookie without a SameSite mark is sent as before (a known limit). A built-in module only receives the frame keys `cylFrameURL`, `cylFrameOrigin`; an app's own module gets the data as the page sent it.
+- **[CN]** **行为变化**（iOS）：发往其他站点的 `withCredentials` Ajax 请求不再携带标记为 Strict 或 Lax 的 Cookie，除非两个主机相关、Cookie 的 `Domain` 覆盖页面主机，或两个主机都在 `CYLJSBridgeConfig.ajaxSameSiteHosts` 中。没有 SameSite 标记的 Cookie 照旧发送（已知限制）。只有内置模块会收到 frame 键 `cylFrameURL`、`cylFrameOrigin`；App 自己的模块得到页面原样发送的数据。
 - **[EN]** **Behaviour change**, HarmonyOS below 6.0 (API 20): native Ajax serves only frames of the top page's origin; other frames use the browser's own `XMLHttpRequest` and do not go through the app's transport.
 - **[EN]** **Behaviour change**, HarmonyOS: a sandboxed iframe uses the browser's own `XMLHttpRequest`.
 - **[CN]** **行为变化**（HarmonyOS 6.0 即 API 20 以下）：原生 Ajax 只服务与顶层页面同源的 frame；其他 frame 使用浏览器自带的 `XMLHttpRequest`，不经过 App 的传输层。

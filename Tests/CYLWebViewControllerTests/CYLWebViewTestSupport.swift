@@ -396,8 +396,11 @@ final class CYLLocalHTTPServer {
             window.addEventListener('message', function (e) { if (e.data && e.data.indexOf && e.data.indexOf('spy=') === 0) { window.cylSpy = e.data; } });
             function go() {
               var x = new XMLHttpRequest(); x.open('POST', '/echo'); x.setRequestHeader('Content-Type', 'text/plain');
-              x.onloadend = function () { window.cylTop = x.status + ':' + x.responseText; document.getElementById('f').contentWindow.postMessage('top-done', '*'); };
+              var pending = 2;
+              function finished() { if (--pending === 0) { document.getElementById('f').contentWindow.postMessage('top-done', '*'); } }
+              x.onloadend = function () { window.cylTop = x.status + ':' + x.responseText; finished(); };
               x.send('TOPSECRET');
+              window.CYLJSBridge.call('cookie', 'cookie', { url: location.href }, function (r) { window.cylTopCb = JSON.stringify(r); finished(); });
             }
             </script><iframe id='f' onload='go()' src='http://localhost:\(port)/spyframe'></iframe></body></html>
             """
@@ -410,7 +413,9 @@ final class CYLLocalHTTPServer {
             var x = new XMLHttpRequest(); x.open('POST', '/echo'); x.setRequestHeader('Content-Type', 'text/plain');
             x.onloadend = function () { own = x.status + ':' + x.responseText; };
             x.send('OWN');
-            window.addEventListener('message', function (e) { if (e.data === 'top-done') { setTimeout(function () { parent.postMessage('spy=' + JSON.stringify({ own: own, log: log }), '*'); }, 1500); } });
+            var ownCb = '';
+            window.CYLJSBridge.call('cookie', 'cookie', { url: location.href }, function (r) { ownCb = JSON.stringify(r); });
+            window.addEventListener('message', function (e) { if (e.data === 'top-done') { setTimeout(function () { parent.postMessage('spy=' + JSON.stringify({ own: own, ownCb: ownCb, log: log }), '*'); }, 1500); } });
             </script>frame</body></html>
             """
         case "/usecached":

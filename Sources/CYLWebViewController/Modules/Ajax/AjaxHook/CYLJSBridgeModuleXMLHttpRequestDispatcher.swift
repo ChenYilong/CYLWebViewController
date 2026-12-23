@@ -60,13 +60,13 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
     @objc(create:params:responseCallback:)
     func create(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
         let objectId = params?["id"] as? NSNumber
-        generateXHR(engine, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String, responseCallback: responseCallback)
+        generateXHR(engine, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String, frame: params?[CYLJSBridgeEngine.frameInfoKey] as? WKFrameInfo, responseCallback: responseCallback)
     }
 
     @objc(open:params:responseCallback:)
     func open(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
         let objectId = params?["id"] as? NSNumber
-        let xhr = getXHR(engine.webView, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String) ?? generateXHR(engine, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String, responseCallback: responseCallback)
+        let xhr = getXHR(engine.webView, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String) ?? generateXHR(engine, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String, frame: params?[CYLJSBridgeEngine.frameInfoKey] as? WKFrameInfo, responseCallback: responseCallback)
         let method = params?["method"] as? String
         var url = params?["url"] as? String
         // [EN] A user agent or referer with CR, LF or NUL is ignored (the default agent / the frame's own address is used).
@@ -118,7 +118,9 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
         // [CN] 按浏览器的方式发送 `Referer`：只有页面自己的地址（页面发来的其他源的 `referer` 被忽略），发往其他源时只保留"源 + 斜杠"，
         //      从 https 到 http 不发送。
         let safeReferer = CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: referer, frameURL: frameURL, target: url)
-        xhr.open(method, url: url, userAgent: userAgent, referer: safeReferer, async: async, pageUrl: frameURL ?? "null:", withCredentials: boolValue(params?["withCredentials"]))
+        xhr.refererClaim = referer
+        xhr.refererFrame = frameURL
+        xhr.open(method, url: url, userAgent: userAgent, referer: safeReferer, async: async, pageUrl: frameURL ?? (params?[CYLJSBridgeEngine.frameOriginKey] == nil ? nil : "null:"), withCredentials: boolValue(params?["withCredentials"]))
     }
 
     @objc(send:params:responseCallback:)
@@ -140,7 +142,8 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
             } else if let headerValue = headerValue as? NSNumber {
                 headerValueString = headerValue.stringValue
             }
-            xhr.setRequestHeader(headerName, headerValue: headerValueString)
+            guard let header = CYLJSBridgeXMLHttpRequest.acceptedHeader(name: headerName, value: headerValueString) else { return }
+            xhr.setRequestHeader(header.name, headerValue: header.value)
         }
     }
 
@@ -182,7 +185,7 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
      */
     @objc(notifyDispatcherFetchComplete:)
     public func notifyDispatcherFetchComplete(_ xmlHttpRequest: CYLJSBridgeXMLHttpRequest) {
-        freeXMLHttpRequestObject(xmlHttpRequest.webView, objectId: xmlHttpRequest.objectId, origin: xmlHttpRequest.frameOrigin)
+        freeXMLHttpRequestObject(xmlHttpRequest.webView, objectId: xmlHttpRequest.objectId, origin: xmlHttpRequest.frameOrigin, frame: xmlHttpRequest.frameInfo)
     }
 
     /**
@@ -191,19 +194,27 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
      */
     @objc(notifyDispatcherFetchFailed:)
     public func notifyDispatcherFetchFailed(_ xmlHttpRequest: CYLJSBridgeXMLHttpRequest) {
-        freeXMLHttpRequestObject(xmlHttpRequest.webView, objectId: xmlHttpRequest.objectId, origin: xmlHttpRequest.frameOrigin)
+        freeXMLHttpRequestObject(xmlHttpRequest.webView, objectId: xmlHttpRequest.objectId, origin: xmlHttpRequest.frameOrigin, frame: xmlHttpRequest.frameInfo)
     }
 
     // MARK: - util
+
+    static func withoutFragmentAndUserInfo(_ url: URL) -> URL {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        parts.fragment = nil
+        parts.user = nil
+        parts.password = nil
+        return parts.url ?? url
+    }
 
     static func referer(claimed: String?, frameURL: String?, target: String?) -> String? {
         guard let frame = frameURL.flatMap({ URL(string: $0) }), let frameOrigin = CYLJSBridgeXMLHttpRequest.originOf(frame) else {
             return nil
         }
         // [EN] The claimed value counts only when it belongs to the calling frame's origin; otherwise the frame's own address is used. [CN] 声明的值只有属于调用方 frame 的源时才有效，否则使用 frame 自己的地址。
-        var page = frame
+        var page = CYLJSBridgeModuleXMLHttpRequestDispatcher.withoutFragmentAndUserInfo(frame)
         if let claimed = claimed.flatMap({ URL(string: $0) }), CYLJSBridgeXMLHttpRequest.originOf(claimed) == frameOrigin {
-            page = claimed
+            page = CYLJSBridgeModuleXMLHttpRequestDispatcher.withoutFragmentAndUserInfo(claimed)
         }
         guard let targetURL = target.flatMap({ URL(string: $0) }) else {
             return page.absoluteString
@@ -218,10 +229,11 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
     }
 
     @discardableResult
-    private func generateXHR(_ engine: CYLJSBridgeEngine, objectId: NSNumber?, origin: String?, responseCallback: (([String: Any]?) -> Void)?) -> CYLJSBridgeXMLHttpRequest {
+    private func generateXHR(_ engine: CYLJSBridgeEngine, objectId: NSNumber?, origin: String?, frame: WKFrameInfo?, responseCallback: (([String: Any]?) -> Void)?) -> CYLJSBridgeXMLHttpRequest {
         let xhr = CYLJSBridgeXMLHttpRequest(objectId: objectId, engine: engine)
         xhr.delegate = self
         xhr.frameOrigin = origin
+        xhr.frameInfo = frame
 
         xhrMap.setObject(xhr, forKey: uniqueId(with: engine.webView, objectId: objectId, origin: origin) as NSString)
 
@@ -236,10 +248,10 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
         return xhr
     }
 
-    private func freeXMLHttpRequestObject(_ webView: WKWebView?, objectId: NSNumber?, origin: String?) {
+    private func freeXMLHttpRequestObject(_ webView: WKWebView?, objectId: NSNumber?, origin: String?, frame: WKFrameInfo? = nil) {
         if let objectId = objectId {
             let uniqueString = uniqueId(with: webView, objectId: objectId, origin: origin)
-            CYLJSBridgeXMLHttpRequest.evaluateJSToDeleteAjaxCache(objectId, in: webView)
+            CYLJSBridgeXMLHttpRequest.evaluateJSToDeleteAjaxCache(objectId, in: webView, frame: frame, origin: origin)
             xhrMap.removeObject(forKey: uniqueString)
         }
     }

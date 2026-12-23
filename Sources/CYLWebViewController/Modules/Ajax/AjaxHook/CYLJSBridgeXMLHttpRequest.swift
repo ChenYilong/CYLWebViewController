@@ -95,7 +95,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     private weak var engine: CYLJSBridgeEngine?
     private var dataTask: CYLJSBridgeAjaxTask?
-    private var request: NSMutableURLRequest?
+    var request: NSMutableURLRequest?
     // for example: gbk, gb2312, etc.
     private var responseCharset: String?
     // [EN] The origin rules of a browser (docs/AjaxHook.md): the page's origin ("scheme://host:port"), the same as an
@@ -108,14 +108,19 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     private var withCredentials = false
     private var responseType = ""
     private var responseBase64: String?
-    private var blockedByCors = false
+    var blockedByCors = false
     /// [EN] The origin of the frame that owns this request (set by the dispatcher from WebKit); every state sent to the page carries it. [CN] 拥有该请求的 frame 的源（由 dispatcher 依据 WebKit 设置）；发给页面的每个状态都带着它。
     var frameOrigin: String?
+    /// [EN] The calling frame (from WebKit): every answer to the page is evaluated in it. nil for a native caller (the main frame). [CN] 调用方 frame（来自 WebKit）：给页面的每个应答都在其中执行。原生调用方为 nil（主 frame）。
+    var frameInfo: WKFrameInfo?
+    /// [EN] What the Referer of every hop is computed from: the `referer` the page claimed and the calling frame's address. [CN] 每一跳的 Referer 的计算依据：页面声明的 `referer` 与调用方 frame 的地址。
+    var refererClaim: String?
+    var refererFrame: String?
     // [EN] The next request of a redirect, until the old task has ended. [CN] 重定向的下一个请求，直到旧任务结束。
-    private var pendingHop: NSMutableURLRequest?
+    var pendingHop: NSMutableURLRequest?
     private var hops = 0
     // [EN] The headers the page set on the first request (for the preflight of a later hop). [CN] 页面在第一个请求上设置的请求头（供后续跳的预检使用）。
-    private var pageRequestHeaders: [String: String] = [:]
+    var pageRequestHeaders: [String: String] = [:]
     private var preflightTask: URLSessionDataTask?
     private var receiveData: NSMutableData?
 
@@ -132,6 +137,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     private var responseCallback: (([String: Any]?) -> Void)?
 
+    private let stateLock = NSLock()
     private let lock: DispatchSemaphore
 
     /**
@@ -359,6 +365,14 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             dataTask = CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: request as URLRequest, for: self)
         }
 
+        // [EN] An `abort()` that came while the task was being created (another queue) must still stop this request: check after it is stored. [CN] 创建任务期间（另一个队列）到来的 `abort()` 也必须停止本请求：在任务保存之后再检查一次。
+        stateLock.lock()
+        let abortedMeanwhile = aborted
+        stateLock.unlock()
+        if abortedMeanwhile {
+            dataTask?.cancel()
+            return
+        }
         dataTask?.resume()
     }
 
@@ -372,8 +386,13 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         //      `Cookie`, `Origin` and `Referer` itself, by its own rules, and the others belong to the network stack.
         // [CN] 页面不能设置浏览器禁止脚本设置的请求头（Fetch 标准的 "forbidden request-header"）：`Cookie`、`Origin`、`Referer` 由桥按自己的
         //      规则写入，其余属于网络栈。
-        guard let header = CYLJSBridgeXMLHttpRequest.acceptedHeader(name: headerName, value: headerValue) else { return }
-        request?.setValue(header.value, forHTTPHeaderField: header.name)
+        // [EN] A native caller keeps the old behaviour (only the forbidden list; a nil value removes the header). The rule for a page is
+        //      `acceptedHeader`, applied by the dispatcher.
+        // [CN] 原生调用保持原行为（只检查禁用列表；值为 nil 则移除该头）。页面适用的规则是 `acceptedHeader`，由 dispatcher 应用。
+        if CYLJSBridgeXMLHttpRequest.isForbiddenRequestHeader(headerName) {
+            return
+        }
+        request?.setValue(headerValue, forHTTPHeaderField: headerName)
     }
 
     // "text/html;charset=gbk", "gbk" will be extracted, others will be ignored.
@@ -464,8 +483,11 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
      */
     @objc(abort)
     public func abort() {
-        if !aborted && state != .done {
-            aborted = true
+        stateLock.lock()
+        let shouldCancel = !aborted && state != .done
+        if shouldCancel { aborted = true }
+        stateLock.unlock()
+        if shouldCancel {
             cancelTask()
         }
     }
@@ -572,7 +594,10 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         // [EN] An answer that is not HTTP (a `file:` or `data:` load that the session did after a redirect) never reaches a page whose
         //      origin is known: it has no CORS headers to check.
         // [CN] 不是 HTTP 的应答（重定向后会话完成的 `file:` 或 `data:` 加载）绝不交给已知源的页面：它没有可检查的 CORS 头。
-        if pageOrigin != nil, !(response is HTTPURLResponse) {
+        // [EN] A missing response (`nil`, allowed by the protocol) goes on only for an address of the page's own origin: it has no CORS headers.
+        // [CN] 没有 response（`nil`，协议允许）时只有页面自己源的地址才继续：它没有 CORS 头可检查。
+        let missingResponseIsRefused = response == nil && !CYLJSBridgeXMLHttpRequest.isSameOrigin(request?.url, pageOrigin: pageOrigin)
+        if pageOrigin != nil, (response != nil && !(response is HTTPURLResponse)) || missingResponseIsRefused {
             blockedByCors = true
             NSLog("CYLJSBridge Warning: a non-HTTP answer (%@) was refused", response?.url?.scheme ?? "none")
             returnError(0, statusText: "blocked: not an HTTP answer", errorType: "error")
@@ -689,7 +714,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         } else {
             // [EN] The callback of an asynchronous ajax.
             // [CN] 异步 ajax 回调
-            CYLJSBridgeXMLHttpRequest.evaluateJSToSetAjaxProperties(properties, in: webView)
+            CYLJSBridgeXMLHttpRequest.evaluateJSToSetAjaxProperties(properties, in: webView, frame: frameInfo, origin: frameOrigin)
         }
 
         cancelTask()
@@ -800,7 +825,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         } else {
             // [EN] The callback of an asynchronous ajax.
             // [CN] 异步 ajax 回调
-            CYLJSBridgeXMLHttpRequest.evaluateJSToSetAjaxProperties(properties, in: webView)
+            CYLJSBridgeXMLHttpRequest.evaluateJSToSetAjaxProperties(properties, in: webView, frame: frameInfo, origin: frameOrigin)
         }
 
         return properties
@@ -818,6 +843,11 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     // MARK: - [EN] Origin rules [CN] 源规则
 
+    private var usesAjaxDelegateManager: Bool {
+        guard let manager = CYLJSBridgeConfig.ajaxDelegateManager else { return false }
+        return manager.responds(to: #selector(CYLJSBridgeAjaxDelegateManager.dataTask(with:callbackDelegate:)))
+    }
+
     private func sendsCookies(to url: URL?) -> Bool {
         return withCredentials || CYLJSBridgeXMLHttpRequest.isSameOrigin(url, pageOrigin: pageOrigin)
     }
@@ -829,7 +859,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             //      cookies to `http://localhost` and `http://127.0.0.1`.
             // [CN] 桥自己写完整的 `Cookie` 请求头（`syncRequestCookie`：Secure cookie 不走 http）并保存应答的 cookie（`storeCookies`）：
             //      URLSession 不能再自行添加 cookie，因为 iOS 27 起它会把 Secure cookie 交给 `http://localhost` 与 `http://127.0.0.1`。
-            request.httpShouldHandleCookies = false
+            // [EN] An app's own network library (`ajaxDelegateManager`) follows redirects itself: it keeps the cookie handling of URLSession.
+            // [CN] App 自己的网络库（`ajaxDelegateManager`）自行跟随重定向：保留 URLSession 的 cookie 处理。
+            request.httpShouldHandleCookies = usesAjaxDelegateManager
             // [EN] SameSite: a page's request carries Strict / Lax cookies to another site only by the rule of `ajaxSameSiteHosts`.
             // [CN] SameSite：页面的请求只按 `ajaxSameSiteHosts` 的规则把 Strict / Lax cookie 带到其他站点。
             CYLWebViewCookieManager.syncRequestCookie(request, callerHost: pageOrigin == nil ? nil : (callerHost ?? ""), sameSiteHosts: CYLJSBridgeConfig.ajaxSameSiteHosts)
@@ -894,7 +926,10 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             refuseRedirect(statusText: "redirect failed", completionHandler: completionHandler)
             return
         }
-        let method = (request.httpMethod ?? "GET").uppercased()
+        // [EN] The method of the request that got the redirect (URLSession's new request already says GET after a 303 to a HEAD).
+        // [CN] 收到重定向的那个请求的方法（303 后 URLSession 的新请求对 HEAD 已写成 GET）。
+        let previous = self.request
+        let method = (previous?.httpMethod ?? request.httpMethod ?? "GET").uppercased()
         let status = response.statusCode
         if ((status == 301 || status == 302) && method == "POST") || (status == 303 && method != "GET" && method != "HEAD") {
             next.httpMethod = "GET"
@@ -902,19 +937,42 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             next.httpBodyStream = nil
             for name in ["Content-Type", "Content-Length", "Content-Encoding", "Content-Language", "Content-Location"] {
                 next.setValue(nil, forHTTPHeaderField: name)
+                pageRequestHeaders = pageRequestHeaders.filter { $0.key.caseInsensitiveCompare(name) != .orderedSame }
             }
         } else if method != "GET" && method != "HEAD" {
-            // [EN] 307 / 308 (and any other method that stays): the body of the page again, the stream of the first request is spent. [CN] 307 / 308（以及其他保留的方法）：重新使用页面的请求体，第一个请求的流已被读完。
-            next.httpBody = self.request?.httpBody
+            // [EN] 307 / 308 (and any other method that stays): the body of the page again. The stream is set first and the body last
+            //      (setting one clears the other); a streamed body (FormData) is copied unread. When nothing can be sent again the
+            //      request ends with an error, never with an empty body.
+            // [CN] 307 / 308（以及其他保留的方法）：重新使用页面的请求体。先设流、后设 body（设置其中一个会清除另一个）；流式请求体（FormData）
+            //      复制为未读状态。没有任何内容可以重发时以错误结束，绝不发送空请求体。
             next.httpBodyStream = nil
+            next.httpBody = nil
+            if let body = previous?.httpBody {
+                next.httpBody = body
+            } else if let stream = previous?.httpBodyStream {
+                guard let copy = (stream as? NSCopying)?.copy(with: nil) as? InputStream else {
+                    refuseRedirect(statusText: "redirect failed: the body cannot be sent again", completionHandler: completionHandler)
+                    return
+                }
+                next.httpBodyStream = copy
+            }
         }
+        if method == "HEAD" || method == "GET" { next.httpMethod = method }
         if CYLJSBridgeXMLHttpRequest.originOf(response.url) != CYLJSBridgeXMLHttpRequest.originOf(request.url) {
             next.setValue(nil, forHTTPHeaderField: "Authorization")
+            pageRequestHeaders = pageRequestHeaders.filter { $0.key.caseInsensitiveCompare("Authorization") != .orderedSame }
         }
         next.setValue(nil, forHTTPHeaderField: "Cookie")
+        // [EN] The Referer is decided again for every target, without fragment and user info. [CN] 每个目标重新决定 Referer，不含 fragment 与用户信息。
+        if let frame = refererFrame {
+            next.setValue(CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: refererClaim, frameURL: frame, target: next.url?.absoluteString), forHTTPHeaderField: "Referer")
+        }
         prepareCookiesAndOrigin(of: next)
         pendingHop = next
         completionHandler(nil)
+        // [EN] The old task does not wait for the rest of the 3xx answer (a slow or open body): `continueHop` accepts its cancel error.
+        // [CN] 旧任务不再等待 3xx 应答的剩余内容（缓慢或未结束的 body）：`continueHop` 接受它的取消错误。
+        task.cancel()
     }
 
     static let maximumRedirects = 20
@@ -992,7 +1050,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             }
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                   CYLJSBridgeXMLHttpRequest.preflightAllows(http.allHeaderFields, pageOrigin: self.pageOrigin, withCredentials: self.withCredentials, method: method, unsafeHeaders: unsafeHeaders) else {
-                self.returnError(0, statusText: "blocked by CORS preflight: \(url.absoluteString)", errorType: "error")
+                // [EN] The address goes to the native log only (a redirect target can hold a one-time code). [CN] 地址只写入原生日志（重定向目标可能带有一次性 code）。
+                NSLog("CYLJSBridge Warning: blocked by CORS preflight: %@", url.absoluteString)
+                self.returnError(0, statusText: "blocked by CORS preflight", errorType: "error")
                 self.notifyFetchFailed()
                 return
             }
@@ -1082,7 +1142,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         if allowed == "*" {
             return !withCredentials
         }
-        if originOf(URL(string: allowed)) != pageOrigin {
+        // [EN] An opaque page ("null") is allowed by the text "null", as in a browser. [CN] 不透明的页面（"null"）由文本 "null" 允许，与浏览器一致。
+        if pageOrigin == "null" ? allowed != "null" : originOf(URL(string: allowed)) != pageOrigin {
             return false
         }
         return !withCredentials || headerValues("Access-Control-Allow-Credentials", in: headers).first?.lowercased() == "true"
@@ -1159,6 +1220,24 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
      [EN] Deletes the JavaScript cache of the object `objectId` in `webView`.
      [CN] 删除 `webView` 中 id 为 `objectId` 的对象在 JavaScript 侧的缓存。
      */
+    class func evaluateJSToDeleteAjaxCache(_ objectId: NSNumber, in webView: WKWebView?, frame: WKFrameInfo?, origin: String?) {
+        guard let webView = webView else {
+            return
+        }
+        guard frame != nil else {
+            evaluateJSToDeleteAjaxCache(objectId, in: webView)
+            return
+        }
+        CYLJSBridgeJSExecutor.evaluateJavaScript("window._CYLJSBridgeXHR.deleteObject(\(objectId.description))", in: webView, frame: frame, origin: origin, completionHandler: nil)
+    }
+
+    class func evaluateJSToSetAjaxProperties(_ json: [String: Any], in webView: WKWebView?, frame: WKFrameInfo?, origin: String?) {
+        guard let webView = webView else {
+            return
+        }
+        CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window._CYLJSBridgeXHR.setProperties", withJson: json, in: webView, frame: frame, origin: origin, completionHandler: nil)
+    }
+
     @objc(evaluateJSToDeleteAjaxCache:inWebView:)
     public class func evaluateJSToDeleteAjaxCache(_ objectId: NSNumber, in webView: WKWebView?) {
         guard let webView = webView else {

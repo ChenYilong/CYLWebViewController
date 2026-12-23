@@ -73,12 +73,12 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
 - **[EN]** (#43, #64) `async: false` Ajax requests with a text body and `CYLJSBridge.syncCall` work through
   `window.prompt`. Blob and FormData bodies cannot be read synchronously in the main thread, so they stay
   asynchronous. The prompt is answered by `CYLWebView`; if your web view is a plain `WKWebView`, call
-  `-handleSyncCallWithPrompt:defaultText:completionHandler:` first in your `UIDelegate`'s text input method.
+  `-cyl_handleSyncCallWithPrompt:defaultText:initiatedByFrame:completionHandler:` (pass the `initiatedByFrame` of the delegate method; the overload without the frame is deprecated, and with it `document.cookie` reads and synchronous Ajax do not work) first in your `UIDelegate`'s text input method.
   Since the iOS 17 change a synchronous request is sent by the Ajax hook directly (`syncCall`), and its first
   `readystatechange` (readyState 1) is raised when `open` is called, as in a browser.
 - **[CN]** （#43、#64）文本 body 的 `async: false` 请求与 `CYLJSBridge.syncCall` 通过 `window.prompt` 实现。Blob 与
   FormData 无法在主线程同步读取，仍为异步。prompt 由 `CYLWebView` 处理；使用普通 `WKWebView` 时，在 `UIDelegate` 的输入框方法中先调用
-  `-handleSyncCallWithPrompt:defaultText:completionHandler:`。
+  `-cyl_handleSyncCallWithPrompt:defaultText:initiatedByFrame:completionHandler:`（传入代理方法的 `initiatedByFrame`；不带 frame 的重载已弃用，使用它时 `document.cookie` 读取与同步 Ajax 不可用）。
   iOS 17 改造之后，同步请求由 Ajax hook 通过 `syncCall` 直接发送，调用 `open` 时与浏览器一致地触发第一个
   `readystatechange`（readyState 1）。
 

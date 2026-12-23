@@ -152,6 +152,10 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
     //      Ajax answers, and still gets its own.
     // [CN] 应答只交给发起请求的 frame：另一个源的 iframe 监听所有消息，也看不到顶层页面 Ajax 的应答，同时仍能收到自己的应答。
     func testACrossSiteIframeSeesNoAnswerOfTheTopPageButGetsItsOwn() {
+        // [EN] A second secret for each side, read by a bridge call with a callback: the cookie module answers each frame with its own host's cookie.
+        // [CN] 每一方各有第二个机密，通过带回调的桥调用读取：cookie 模块对每个 frame 只回答其自身主机的 cookie。
+        HTTPCookieStorage.shared.setCookie(HTTPCookie(properties: [.domain: "127.0.0.1", .path: "/", .name: "cylSealTopSecret", .value: "TOPCOOKIE2"])!)
+        HTTPCookieStorage.shared.setCookie(HTTPCookie(properties: [.domain: "localhost", .path: "/", .name: "cylSealOwnSecret", .value: "OWNCOOKIE2"])!)
         let webView = makeWebView()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
         window.addSubview(webView)
@@ -171,6 +175,10 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         XCTAssertTrue(spy.hasPrefix("spy="), "the iframe reported: \(spy)")
         XCTAssertFalse(spy.contains("TOPSECRET"), "the iframe saw the top page's answer: \(spy)")
         XCTAssertTrue(spy.contains("200:echo:POST:OWN"), "the iframe got its own answer: \(spy)")
+        XCTAssertTrue((evaluate("window.cylTopCb || ''", in: webView) as? String ?? "").contains("TOPCOOKIE2"), "the top page's bridge callback ran with its own cookie")
+        XCTAssertFalse(spy.contains("TOPCOOKIE2"), "the iframe saw the top page's bridge answer: \(spy)")
+        XCTAssertFalse(spy.contains("127.0.0.1:\(server.port)"), "the iframe saw the top page's origin: \(spy)")
+        XCTAssertTrue(spy.contains("OWNCOOKIE2"), "the iframe's own bridge callback ran with its own cookie: \(spy)")
     }
 
     // [EN] cookie-offline-3: a main-frame page keeps calling while its navigation to another host never answers; the address WebKit
@@ -283,7 +291,7 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         let head = server.heads.last { $0.hasPrefix("GET /echo") } ?? ""
         XCTAssertFalse(head.contains("forged=1"), "no forged Cookie: \(head)")
         XCTAssertFalse(head.contains("evil.example"), "no forged Origin, Host or Referer: \(head)")
-        XCTAssertTrue(head.contains("X-Allowed: yes"), "an ordinary header still goes: \(head)")
+        XCTAssertTrue(head.lowercased().contains("x-allowed: yes"), "an ordinary header still goes: \(head)")
     }
 }
 

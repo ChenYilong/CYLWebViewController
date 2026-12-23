@@ -39,6 +39,13 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
     ///      设置。它用作 Ajax 请求的键，并随每个应答回到页面，使其他源的 frame 不能继续或读取本 frame 的请求。
     @objc public static let frameOriginKey = "cylFrameOrigin"
 
+    /// [EN] The key of the calling frame itself (`WKFrameInfo`), set by `sealed(_:frame:)` and removed from anything the page sends. The answers
+    ///      to the call are evaluated in this frame. [CN] 调用方 frame 本身（`WKFrameInfo`），由 `sealed(_:frame:)` 设置，页面发送的同名内容会被删除；对该调用的应答在此 frame 中执行。
+    static let frameInfoKey = "cylFrameInfo"
+
+    /// [EN] The modules that read the frame keys from their parameters; other modules get the page's data as it was sent. [CN] 从参数中读取 frame 键的模块；其他模块得到页面原样发送的数据。
+    static let modulesReadingFrameKeys: Set<String> = ["cookie", "ajax"]
+
     /// [EN] The origin string of `frame`, as `location.origin` writes it ("null" when opaque). [CN] `frame` 的源字符串，写法同 `location.origin`（不透明时为 "null"）。
     static func originString(of frame: WKFrameInfo?) -> String? {
         guard let frame = frame else {
@@ -90,13 +97,25 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
         var result = data
         result?[frameURLKey] = nil
         result?[frameOriginKey] = nil
+        result?[frameInfoKey] = nil
         if let url = trustedFrameURL(frame) {
             result = result ?? [:]
             result?[frameURLKey] = url
         }
+        if let frame = frame {
+            result = result ?? [:]
+            result?[frameInfoKey] = frame
+        }
         if let origin = originString(of: frame) {
             result = result ?? [:]
             result?[frameOriginKey] = origin
+        } else {
+            // [EN] A call that arrived without a frame (the deprecated prompt overload) has an unknown caller: the opaque origin. A native
+            //      `dispatchCall` is never sealed, so it carries neither key and keeps its old behaviour.
+            // [CN] 没有 frame 的调用（已弃用的 prompt 重载）调用方未知：按不透明的源处理。原生 `dispatchCall` 不经过 sealed，
+            //      因此两个 key 都没有，保持原行为。
+            result = result ?? [:]
+            result?[frameOriginKey] = "null"
         }
         return result
     }

@@ -108,17 +108,32 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
             }
             kept.append(trimmed)
         }
-        let header = kept.joined(separator: "; ")
+        // [EN] Name and value are split at the first "=" by hand (RFC 6265: the value runs to the first ";", a comma is part of it) and the
+        //      parser sees a placeholder, because it treats ", " as the start of another cookie ("lastVisit=Wed, 23 Dec ..." became "Wed").
+        //      Only the attributes come from the parser; the real name and value go into the cookie built from its properties.
+        // [CN] 名称与值由本方法在第一个 "=" 处手工拆分（RFC 6265：值到第一个 ";" 为止，逗号属于值），解析器只看到占位符，因为它把 ", "
+        //      当作另一个 cookie 的开始（"lastVisit=Wed, 23 Dec ..." 会变成 "Wed"）。只有属性来自解析器，真正的名称与值写入用其属性重建的 cookie。
+        let firstSegment = kept.first ?? ""
+        let equals = firstSegment.firstIndex(of: "=")
+        let realName = equals.map { String(firstSegment[..<$0]).trimmingCharacters(in: .whitespaces) } ?? ""
+        let realValue = equals.map { String(firstSegment[firstSegment.index(after: $0)...]).trimmingCharacters(in: .whitespaces) } ?? firstSegment
+        let header = (["cylname=cylvalue"] + kept.dropFirst()).joined(separator: "; ")
 
         // [EN] The frame address is set by the engine from WebKit's frame info (`CYLJSBridgeEngine.sealed`), main frame included, on the
         //      asynchronous and the synchronous path; a call without one (no frame, a sandboxed frame) sets nothing. The web view's own
         //      address is not used: it is already the pending address while a page is being left.
         // [CN] frame 地址由 engine 依据 WebKit 的 frame 信息设置（`CYLJSBridgeEngine.sealed`），主 frame 也一样，异步与同步路径都是；
         //      没有地址的调用（没有 frame、sandbox frame）不设置任何 cookie。不使用 WebView 自身的地址：离开页面时它已经是待加载的地址。
-        let frameURL = (params?[CYLJSBridgeEngine.frameURLKey] as? String).flatMap { URL(string: $0) }
+        let frameURL = Self.callerURL(params, engine: engine)
         DispatchQueue.main.async {
             guard let pageURL = frameURL, let pageHost = pageURL.host?.lowercased(), !pageHost.isEmpty,
-                  let cookie = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": header], for: pageURL).first else {
+                  let parsed = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": header], for: pageURL).first,
+                  !realName.isEmpty, var properties = parsed.properties else {
+                return
+            }
+            properties[.name] = realName
+            properties[.value] = realValue
+            guard let cookie = HTTPCookie(properties: properties) else {
                 return
             }
             // [EN] As a browser: a page may set a cookie for its own host or a parent domain of it, never for another site (otherwise any
@@ -180,7 +195,7 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
         //      the top page, and a parent or child domain of the frame is not its own address.
         // [CN] 只接受调用方 frame 自身的地址（来自 WebKit，`CYLJSBridgeEngine.sealed`）：iframe 不能读取顶层页面的 cookie，frame 的父域
         //      或子域也不是它自己的地址。
-        let frameURL = (params?[CYLJSBridgeEngine.frameURLKey] as? String).flatMap { URL(string: $0) }
+        let frameURL = Self.callerURL(params, engine: engine)
         let frameHost = frameURL?.host?.lowercased()
         DispatchQueue.main.async {
             let host = cookieURL.host?.lowercased()
@@ -200,5 +215,18 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
                 responseCallback?(["cookie": ""])
             }
         }
+    }
+}
+
+extension CYLJSBridgeModuleCookie {
+    /// [EN] The address of the caller: the frame's own (from WebKit). A native `dispatchCall` has neither key and uses the web view's address
+    ///      (as before); a call that came without a frame has the opaque origin and no address.
+    /// [CN] 调用方地址：frame 自身的地址（来自 WebKit）。原生 `dispatchCall` 两个 key 都没有，使用 WebView 的地址（与以前一致）；
+    ///      没有 frame 的调用是不透明的源，没有地址。
+    static func callerURL(_ params: [String: Any]?, engine: CYLJSBridgeEngine) -> URL? {
+        if let value = params?[CYLJSBridgeEngine.frameURLKey] as? String {
+            return URL(string: value)
+        }
+        return params?[CYLJSBridgeEngine.frameOriginKey] == nil ? engine.webView?.url : nil
     }
 }

@@ -31,6 +31,8 @@ public class CYLWebViewCookieManager: NSObject {
     ///      除非两个主机相关、cookie 的 domain 也覆盖调用方主机，或两个主机都在 `sameSiteHosts` 中。
     static func sameSiteAllows(_ cookie: HTTPCookie, targetHost: String, callerHost: String, sameSiteHosts: [String]) -> Bool {
         guard let policy = cookie.sameSitePolicy, policy == .sameSiteStrict || policy == .sameSiteLax else { return true }
+        // [EN] A caller without a host (a sandboxed or `data:` frame) is cross-site to every target; this must come before any host comparison. [CN] 没有主机的调用方（sandbox 或 `data:` frame）与任何目标都是跨站，该判断必须在所有主机比较之前。
+        guard !callerHost.isEmpty else { return false }
         if hostsAreRelated(targetHost, callerHost) { return true }
         let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         let caller = callerHost.lowercased()
@@ -155,6 +157,13 @@ public class CYLWebViewCookieManager: NSObject {
                 // [EN] Only https requests can carry this cookie.
                 // [CN] 只有 https 请求才能携带该 cookie
                 cookieString += "Secure;"
+            }
+            // [EN] The SameSite mark goes along, or the copy back into the web view would bring back an unmarked twin. `domain=` stays: the
+            //      script runs in every frame of every site, and without it the cookie would be set on whatever host the frame shows.
+            // [CN] SameSite 标记一起写入，否则复制回 WebView 会得到没有标记的副本。`domain=` 保留：脚本在每个站点的每个 frame 中运行，
+            //      没有它，cookie 会被设置到 frame 当前显示的任何主机上。
+            if let policy = cookie.sameSitePolicy {
+                if policy == .sameSiteStrict { cookieString += "SameSite=Strict;" } else if policy == .sameSiteLax { cookieString += "SameSite=Lax;" }
             }
             cookieStrings.append(cookieString)
         }
