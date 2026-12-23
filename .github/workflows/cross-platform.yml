@@ -1,8 +1,8 @@
 # [EN] The checks of the packages that are not iOS which need no device: the copies of the bridge script are those the
 #      iOS core ships, the wire protocol holds, and the dispatchers of every platform pass their unit tests.
-# [EN] Owner, 2026-12-23: CI keeps only the compile checks (android-demo, android-r8, react-native-types, flutter-example-apk); the test jobs
+# [EN] Owner, 2026-12-23: CI keeps only the compile checks (android-demo, android-r8, react-native-types, flutter-example-apk, react-native-example-apk); the test jobs
 #      (bridge-script, android, flutter) run only on a manual trigger (workflow_dispatch). Nothing is deleted.
-# [CN] owner，2026-12-23：CI 只保留编译检查（android-demo、android-r8、react-native-types、flutter-example-apk）；测试任务（bridge-script、android、
+# [CN] owner，2026-12-23：CI 只保留编译检查（android-demo、android-r8、react-native-types、flutter-example-apk、react-native-example-apk）；测试任务（bridge-script、android、
 #      flutter）只在手动触发（workflow_dispatch）时运行。没有删除任何任务。
 # [CN] 非 iOS 各包中无需设备的检查：桥接脚本的拷贝与 iOS 核心发布的一致、通信协议成立、各平台分发器的单元测试通过。
 name: Cross-platform
@@ -230,3 +230,39 @@ jobs:
       - name: flutter build apk --debug
         working-directory: CrossPlatform/flutter_cylwebview/example
         run: flutter build apk --debug
+
+  # [EN] Compile check, as the one above: the React Native plugin compiles the Android core's sources too. One architecture, no test.
+  #      The workflow has no path filter, so a change under Example-Android/cylwebview starts it.
+  # [CN] 编译检查，同上：React Native 插件也直接编译 Android 核心源码。只编一个架构，不运行测试。本工作流没有路径过滤，
+  #      因此 Example-Android/cylwebview 的改动也会触发它。
+  react-native-example-apk:
+    name: React Native example APK build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: CrossPlatform/react-native-cylwebview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Check out the pinned sibling packages
+        run: |
+          sh example/scripts/fetch-cylsearch.sh
+          sh example/scripts/fetch-cyltabbar.sh
+          sh example/scripts/fetch-classifymenu.sh
+      # [EN] No lock file is committed (AGENTS.md), so Yarn must be allowed to write one.
+      # [CN] 不提交锁文件（AGENTS.md），因此必须允许 Yarn 写入锁文件。
+      - run: |
+          corepack enable
+          yarn install
+        env:
+          YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
+      - name: assembleDebug
+        working-directory: CrossPlatform/react-native-cylwebview/example/android
+        run: ./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon
