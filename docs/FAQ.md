@@ -22,12 +22,15 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   `https://host/path` for what the package lacks. It is registered in every web view the library makes. Why not
   `https://`: the local proxy of the iOS 17 road tunnels https through CONNECT and cannot answer it from files, and
   WebKit refuses a scheme handler for http / https without a private API. Consequence: the page's origin is
-  `cyl-offline://host`, so cookies, CORS and `localStorage` are separate from the https page.
+  `cyl-offline://host`, so the page's own `document.cookie`, CORS and `localStorage` are separate from the https page.
+  A file that the package lacks is still loaded from `https://host` with the app's cookies for that host
+  (`HTTPCookieStorage.shared`), when WebKit lets the request carry cookies.
 - **[CN]** （#69、#86）本库不负责缓存页面。离线包由 `CYLOfflinePackage` 提供：自有 scheme `cyl-offline://host/path` 上的
   `WKURLSchemeHandler`，文件取自 `directory/host/path`（或你的 `resolver`），包里没有的内容回退到 `https://host/path`。
   本库创建的每个 WebView 都会注册。为什么不用 `https://`：iOS 17 方案的本地代理对 https 走 CONNECT 隧道，无法用文件应答；
   不用私有 API 时 WebKit 也不允许给 http / https 注册 scheme handler。后果：页面 origin 是 `cyl-offline://host`，
-  cookie、CORS、`localStorage` 与 https 页面分开。
+  页面自己的 `document.cookie`、CORS、`localStorage` 与 https 页面分开。包里没有的文件仍从 `https://host` 加载，并在 WebKit 允许该请求携带
+  cookie 时带上 App 为该主机保存的 cookie（`HTTPCookieStorage.shared`）。
 
 - **[EN]** Browser cache: a resource the web view still holds as fresh is not requested at all. Serve package resources
   with a version in the file name.
