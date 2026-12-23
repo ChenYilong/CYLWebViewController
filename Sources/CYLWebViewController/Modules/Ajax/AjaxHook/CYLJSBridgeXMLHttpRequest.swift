@@ -108,6 +108,13 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     private var responseType = ""
     private var responseBase64: String?
     private var blockedByCors = false
+    /// [EN] The origin of the frame that owns this request (set by the dispatcher from WebKit); every state sent to the page carries it. [CN] 拥有该请求的 frame 的源（由 dispatcher 依据 WebKit 设置）；发给页面的每个状态都带着它。
+    var frameOrigin: String?
+    // [EN] The next request of a redirect, until the old task has ended. [CN] 重定向的下一个请求，直到旧任务结束。
+    private var pendingHop: NSMutableURLRequest?
+    private var hops = 0
+    // [EN] The headers the page set on the first request (for the preflight of a later hop). [CN] 页面在第一个请求上设置的请求头（供后续跳的预检使用）。
+    private var pageRequestHeaders: [String: String] = [:]
     private var preflightTask: URLSessionDataTask?
     private var receiveData: NSMutableData?
 
@@ -228,8 +235,13 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     @objc(open:url:userAgent:referer:async:pageUrl:withCredentials:)
     public func open(_ method: String?, url: String?, userAgent: String?, referer: String?, async: Bool, pageUrl: String?, withCredentials: Bool) {
         let page = pageUrl.flatMap { URL(string: $0) }
-        pageOrigin = CYLJSBridgeXMLHttpRequest.originOf(page)
-        originHeader = CYLJSBridgeXMLHttpRequest.originHeaderOf(page)
+        // [EN] A `pageUrl` without a host ("null:", about:blank) is an opaque origin: every request is cross-origin. Only a nil `pageUrl`
+        //      (the five-parameter `open`) means "same origin as everything".
+        // [CN] 没有主机的 `pageUrl`（"null:"、about:blank）是不透明的源：所有请求都是跨源。只有 `pageUrl` 为 nil（五参数的 `open`）才表示"全部同源"。
+        // [EN] A `file:` page keeps its old rule (same-origin as everything): bundled local pages stay usable. A known limit (CHANGELOG).
+        // [CN] `file:` 页面保持原规则（与所有地址同源）：内置本地页面仍可使用。这是已知限制（见 CHANGELOG）。
+        pageOrigin = (pageUrl == nil || page?.isFileURL == true) ? nil : (CYLJSBridgeXMLHttpRequest.originOf(page) ?? "null")
+        originHeader = CYLJSBridgeXMLHttpRequest.originHeaderOf(page) ?? (pageUrl == nil ? nil : "null")
         self.withCredentials = withCredentials
         createHttpRequest(withMethod: method, url: url)
         if let request = request {
@@ -298,6 +310,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         responseType = (body?["responseType"] as? String)?.lowercased() ?? ""
         responseBase64 = nil
         blockedByCors = false
+        pendingHop = nil
+        hops = 0
+        pageRequestHeaders = request.allHTTPHeaderFields ?? [:]
 
         if let body = body {
             CYLJSBridgeAjaxBodyHelper.setBodyRequest(body, to: request)
@@ -351,6 +366,13 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
      */
     @objc(setRequestHeader:headerValue:)
     public func setRequestHeader(_ headerName: String, headerValue: String?) {
+        // [EN] A page cannot set the headers a browser forbids to scripts (Fetch standard, "forbidden request-header"): the bridge writes
+        //      `Cookie`, `Origin` and `Referer` itself, by its own rules, and the others belong to the network stack.
+        // [CN] 页面不能设置浏览器禁止脚本设置的请求头（Fetch 标准的 "forbidden request-header"）：`Cookie`、`Origin`、`Referer` 由桥按自己的
+        //      规则写入，其余属于网络栈。
+        if CYLJSBridgeXMLHttpRequest.isForbiddenRequestHeader(headerName) {
+            return
+        }
         request?.setValue(headerValue, forHTTPHeaderField: headerName)
     }
 
@@ -477,6 +499,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     @objc(URLSession:dataTask:didReceiveData:)
     public func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        if blockedByCors || pendingHop != nil {
+            return
+        }
         receiveData?.append(data)
         returnReadySate(.loading)
     }
@@ -485,6 +510,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     @objc(URLSession:task:didCompleteWithError:)
     public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if continueHop() {
+            return
+        }
         var data: Data?
         if error == nil, let receiveData = receiveData {
             data = receiveData.copy() as? Data
@@ -504,12 +532,18 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     @objc(JSBridgeAjax:didReceiveData:)
     public func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didReceive data: Data) {
+        if blockedByCors || pendingHop != nil {
+            return
+        }
         receiveData?.append(data)
         returnReadySate(.loading)
     }
 
     @objc(JSBridgeAjax:didCompleteWithError:)
     public func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didCompleteWithError error: Error?) {
+        if continueHop() {
+            return
+        }
         var data: Data?
         if error == nil, let receiveData = receiveData {
             data = receiveData.copy() as? Data
@@ -523,15 +557,37 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     // MARK: - [EN] Handles the response headers and the returned data in one place [CN] 统一处理请求头和回来的数据
 
     private func handleReceivedResponse(_ response: URLResponse?) {
+        if pendingHop != nil {
+            return
+        }
+        // [EN] The request already ended with an error (a refused redirect hop): the 3xx answer the task delivers now is not for the page.
+        // [CN] 请求已因错误结束（被拒绝的重定向跳）：任务此刻交付的 3xx 应答不属于页面。
+        if blockedByCors {
+            return
+        }
         // [EN] As a browser: the answer of another origin reaches the page only when its `Access-Control-Allow-Origin`
         //      allows the page; nothing of it (not even its headers) goes to the page otherwise.
         // [CN] 与浏览器一致：其他源的应答只有在其 `Access-Control-Allow-Origin` 允许本页面时才交给页面；
         //      否则它的任何内容（包括响应头）都不会交给页面。
+        // [EN] An answer that is not HTTP (a `file:` or `data:` load that the session did after a redirect) never reaches a page whose
+        //      origin is known: it has no CORS headers to check.
+        // [CN] 不是 HTTP 的应答（重定向后会话完成的 `file:` 或 `data:` 加载）绝不交给已知源的页面：它没有可检查的 CORS 头。
+        if pageOrigin != nil, !(response is HTTPURLResponse) {
+            blockedByCors = true
+            NSLog("CYLJSBridge Warning: a non-HTTP answer (%@) was refused", response?.url?.scheme ?? "none")
+            returnError(0, statusText: "blocked: not an HTTP answer", errorType: "error")
+            aborted = true
+            notifyFetchFailed()
+            return
+        }
         if let http = response as? HTTPURLResponse,
            !CYLJSBridgeXMLHttpRequest.isSameOrigin(http.url, pageOrigin: pageOrigin),
            !CYLJSBridgeXMLHttpRequest.corsAllows(http.allHeaderFields, pageOrigin: pageOrigin, withCredentials: withCredentials) {
             blockedByCors = true
-            returnError(0, statusText: "blocked by CORS: \(http.url?.absoluteString ?? "")", errorType: "error")
+            // [EN] The address goes to the native log only: a page can wrap `setProperties`, and the address of a redirect target can hold a one-time code.
+            // [CN] 地址只写入原生日志：页面可以包装 `setProperties`，而重定向目标的地址可能带有一次性 code。
+            NSLog("CYLJSBridge Warning: blocked by CORS: %@", http.url?.absoluteString ?? "")
+            returnError(0, statusText: "blocked by CORS", errorType: "error")
             // [EN] Later data and the completion of the cancelled task are dropped.
             // [CN] 之后的数据与被取消任务的完成回调都被丢弃。
             aborted = true
@@ -553,6 +609,12 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request?.url?.absoluteString ?? "",
                                                                          "error": error.localizedDescription])
             returnError(httpResponse?.statusCode ?? 0, statusText: error.localizedDescription, errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
+            notifyFetchFailed()
+        } else if response == nil && (responseData?.isEmpty ?? true) {
+            // [EN] A task that ended without any answer (a refused redirect, a 3xx without `Location`) is a network error, not an empty 200.
+            // [CN] 没有任何应答就结束的任务（被拒绝的重定向、没有 `Location` 的 3xx）是网络错误，不是空的 200。
+            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request?.url?.absoluteString ?? "", "error": "no response"])
+            returnError(0, statusText: "no response", errorType: "error")
             notifyFetchFailed()
         } else {
             // [EN] Work out the encoding of the response.
@@ -602,6 +664,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     private func returnError(_ statusCode: Int, statusText: String, errorType: String) {
         var properties = [String: Any]()
         properties["id"] = objectId
+        properties["frameOrigin"] = frameOrigin
         properties["readyState"] = CYLJSBridgeXMLHttpRequestState.done.rawValue
         properties["status"] = statusCode
         properties["statusText"] = statusText
@@ -662,6 +725,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
         var properties = [String: Any]()
         properties["id"] = objectId
+        properties["frameOrigin"] = frameOrigin
         properties["readyState"] = readyState.rawValue
         properties["status"] = status
         properties["statusText"] = statusText
@@ -760,7 +824,12 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     private func prepareCookiesAndOrigin(of request: NSMutableURLRequest) {
         if sendsCookies(to: request.url) {
-            request.httpShouldHandleCookies = true
+            // [EN] The bridge writes the whole `Cookie` header itself (`syncRequestCookie`: no Secure cookie over http) and saves the
+            //      answer's cookies (`storeCookies`): URLSession must not add cookies of its own on top, since iOS 27 it hands Secure
+            //      cookies to `http://localhost` and `http://127.0.0.1`.
+            // [CN] 桥自己写完整的 `Cookie` 请求头（`syncRequestCookie`：Secure cookie 不走 http）并保存应答的 cookie（`storeCookies`）：
+            //      URLSession 不能再自行添加 cookie，因为 iOS 27 起它会把 Secure cookie 交给 `http://localhost` 与 `http://127.0.0.1`。
+            request.httpShouldHandleCookies = false
             CYLWebViewCookieManager.syncRequestCookie(request)
         } else {
             request.httpShouldHandleCookies = false
@@ -772,29 +841,118 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     }
 
     /**
-     [EN] The next hop of a redirect: the cookies the hop set are saved (also in the web view's store) where the request
-     [EN] may carry cookies; `Authorization` is not sent on to another origin; the cookies and the `Origin` header are
-     [EN] decided again for the new URL (a `Cookie` header written for the first URL would go to another host). A request handed to `CYLJSBridgeConfig.ajaxDelegateManager`
-     [EN] follows that library's redirects: only the first hop and the CORS check of the answer apply there.
-     [CN] 重定向的下一跳：请求可以携带 cookie 时保存本跳设置的 cookie（同时写入 WebView 的存储）；`Authorization` 不会被带到
-     [CN] 其他源；Cookie 与 `Origin` 请求头按新 URL 重新决定（按第一个 URL 写入的 `Cookie` 头会被发往另一个主机）。交给
-     [CN] `CYLJSBridgeConfig.ajaxDelegateManager` 的请求由该库处理重定向：那里只适用第一跳与应答的 CORS 检查。
+     [EN] A redirect hop is never continued by the task that got it: this request keeps the next request in `pendingHop`, tells the task
+          not to follow (`completionHandler(nil)`: the 3xx answer, its body and the end of the old task are ignored), and starts the
+          next hop when the old task ends, through the same steps as `send` (cookies and `Origin` decided again, a preflight when the
+          next URL is another origin and the request is not simple). So it does not matter which task an end belongs to, and the
+          cancel error that the engine's old task may report (-999) does no harm. Before the next hop it checks, as a browser does: the
+          page has not aborted, at most 20 hops, only http(s) (a redirect to `file:` or `data:` would be answered by the session's own
+          loaders, without any header to check), and a cross-origin 3xx must itself pass the CORS check (the page learns nothing, not even
+          the target address). The method follows the browser rule (301 / 302 POST and 303 anything but GET / HEAD become GET, and the
+          body and its headers go; 307 / 308 keep method and body, rebuilt from the page's body, because a stream was already read);
+          the cookies the hop set are saved (also in the web view's store) where the request may carry cookies; `Authorization` is not
+          sent on to another origin. A request handed to `CYLJSBridgeConfig.ajaxDelegateManager` follows that library's redirects: only the
+          first hop and the CORS check of the answer apply there.
+     [CN] 收到重定向的任务不会自己继续该跳：本请求把下一个请求保存在 `pendingHop`，通知任务不要跟随（`completionHandler(nil)`：3xx 应答、
+          它的内容和旧任务的结束都被忽略），并在旧任务结束时通过与 `send` 相同的步骤发起下一跳（重新决定 Cookie 与 `Origin`；下一个 URL 是
+          其他源且请求不"简单"时先预检）。因此不必关心某次结束属于哪个任务，引擎旧任务可能报告的取消错误（-999）也无害。发起下一跳之前
+          与浏览器一样检查：页面没有 abort、至多 20 跳、只跟随 http(s)（重定向到 `file:` 或 `data:` 会由会话自带的加载器应答，没有任何头
+          可检查）、跨源的 3xx 本身必须通过 CORS 检查（页面什么也得不到，包括目标地址）。方法遵循浏览器规则（301 / 302 的 POST 与 303 的
+          非 GET / HEAD 变为 GET，请求体及其头被去掉；307 / 308 保留方法与请求体，由页面的请求体重新构建，因为流已被读取）；请求可以携带
+          cookie 时保存本跳设置的 cookie（同时写入 WebView 的存储）；`Authorization` 不会被带到其他源。交给
+          `CYLJSBridgeConfig.ajaxDelegateManager` 的请求由该库处理重定向：那里只适用第一跳与应答的 CORS 检查。
      */
     @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
     public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        if aborted || blockedByCors || pendingHop != nil {
+            completionHandler(nil)
+            return
+        }
+        hops += 1
+        if hops > CYLJSBridgeXMLHttpRequest.maximumRedirects {
+            refuseRedirect(statusText: "too many redirects", completionHandler: completionHandler)
+            return
+        }
+        let nextScheme = request.url?.scheme?.lowercased()
+        if nextScheme != "http" && nextScheme != "https" {
+            NSLog("CYLJSBridge Warning: a redirect to a non-http URL (%@) was refused", nextScheme ?? "none")
+            refuseRedirect(statusText: "blocked: redirect to a non-http URL", completionHandler: completionHandler)
+            return
+        }
+        if !CYLJSBridgeXMLHttpRequest.isSameOrigin(response.url, pageOrigin: pageOrigin),
+           !CYLJSBridgeXMLHttpRequest.corsAllows(response.allHeaderFields, pageOrigin: pageOrigin, withCredentials: withCredentials) {
+            NSLog("CYLJSBridge Warning: blocked by CORS: %@", response.url?.absoluteString ?? "")
+            refuseRedirect(statusText: "blocked by CORS", completionHandler: completionHandler)
+            return
+        }
         if sendsCookies(to: response.url) {
             copyToWebViewStore(CYLWebViewCookieManager.storeCookies(of: response))
         }
         guard let next = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest else {
-            completionHandler(request)
+            refuseRedirect(statusText: "redirect failed", completionHandler: completionHandler)
             return
+        }
+        let method = (request.httpMethod ?? "GET").uppercased()
+        let status = response.statusCode
+        if ((status == 301 || status == 302) && method == "POST") || (status == 303 && method != "GET" && method != "HEAD") {
+            next.httpMethod = "GET"
+            next.httpBody = nil
+            next.httpBodyStream = nil
+            for name in ["Content-Type", "Content-Length", "Content-Encoding", "Content-Language", "Content-Location"] {
+                next.setValue(nil, forHTTPHeaderField: name)
+            }
+        } else if method != "GET" && method != "HEAD" {
+            // [EN] 307 / 308 (and any other method that stays): the body of the page again, the stream of the first request is spent. [CN] 307 / 308（以及其他保留的方法）：重新使用页面的请求体，第一个请求的流已被读完。
+            next.httpBody = self.request?.httpBody
+            next.httpBodyStream = nil
         }
         if CYLJSBridgeXMLHttpRequest.originOf(response.url) != CYLJSBridgeXMLHttpRequest.originOf(request.url) {
             next.setValue(nil, forHTTPHeaderField: "Authorization")
         }
         next.setValue(nil, forHTTPHeaderField: "Cookie")
         prepareCookiesAndOrigin(of: next)
-        completionHandler(next as URLRequest)
+        pendingHop = next
+        completionHandler(nil)
+    }
+
+    static let maximumRedirects = 20
+
+    // [EN] The old task has ended: start the hop that its redirect asked for (the same steps as `send`, from the cookies on).
+    // [CN] 旧任务已结束：发起它的重定向所要求的那一跳（与 `send` 相同的步骤）。
+    private func continueHop() -> Bool {
+        guard let next = pendingHop else {
+            return false
+        }
+        pendingHop = nil
+        if blockedByCors {
+            return true
+        }
+        if aborted {
+            // [EN] The page aborted during the hop: it still gets its `abort` event. [CN] 页面在这一跳期间 abort：仍然要给它 `abort` 事件。
+            handleCompletion(nil, error: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+            return true
+        }
+        request = next
+        if !CYLJSBridgeXMLHttpRequest.isSameOrigin(next.url, pageOrigin: pageOrigin) {
+            let method = next.httpMethod.uppercased()
+            let unsafeHeaders = CYLJSBridgeXMLHttpRequest.unsafeHeaderNames(pageRequestHeaders)
+            if !CYLJSBridgeXMLHttpRequest.simpleMethods.contains(method) || !unsafeHeaders.isEmpty {
+                preflight(next, method: method, unsafeHeaders: unsafeHeaders)
+                return true
+            }
+        }
+        start(next)
+        return true
+    }
+
+    // [EN] Ends the request with a network error at a redirect hop that must not be followed, and tells the task not to follow it.
+    // [CN] 在不能跟随的重定向跳上以网络错误结束请求，并通知任务不要跟随。
+    private func refuseRedirect(statusText: String, completionHandler: @escaping (URLRequest?) -> Void) {
+        blockedByCors = true
+        aborted = true
+        returnError(0, statusText: statusText, errorType: "error")
+        notifyFetchFailed()
+        completionHandler(nil)
     }
 
     // [EN] The OPTIONS preflight of `request`; the request itself starts only when the server allows it.
@@ -841,6 +999,17 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         preflightTask = task
         session.finishTasksAndInvalidate()
         task.resume()
+    }
+
+    static let forbiddenRequestHeaders: Set<String> = [
+        "accept-charset", "accept-encoding", "access-control-request-headers", "access-control-request-method", "connection", "content-length",
+        "cookie", "cookie2", "date", "dnt", "expect", "host", "keep-alive", "origin", "referer", "set-cookie", "te", "trailer",
+        "transfer-encoding", "upgrade", "via", "x-cylcurl-config-id",
+    ]
+
+    static func isForbiddenRequestHeader(_ name: String) -> Bool {
+        let lower = name.trimmingCharacters(in: .whitespaces).lowercased()
+        return forbiddenRequestHeaders.contains(lower) || lower.hasPrefix("proxy-") || lower.hasPrefix("sec-")
     }
 
     static let simpleMethods: Set<String> = ["GET", "HEAD", "POST"]

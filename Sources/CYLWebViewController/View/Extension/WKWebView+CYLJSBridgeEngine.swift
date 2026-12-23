@@ -115,7 +115,9 @@ extension WKWebView {
 
         let module = body["module"] as? String
         let method = body["method"] as? String
-        let data = body["data"] as? [String: Any]
+        // [EN] The caller's address comes from the frame WebKit gives, as on the asynchronous path; a value the page sends is removed.
+        // [CN] 调用方地址取自 WebKit 给出的 frame，与异步路径一致；页面发送的值会被删除。
+        let data = CYLJSBridgeEngine.sealed(body["data"] as? [String: Any], frame: frame)
         engine.dispatchCall(module, method: method, data: data, callback: { responseData in
             guard let responseData = responseData, !responseData.isEmpty,
                   let jsonData = try? JSONSerialization.data(withJSONObject: responseData, options: []) else {

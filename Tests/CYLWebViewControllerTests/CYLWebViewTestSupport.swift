@@ -377,6 +377,18 @@ final class CYLLocalHTTPServer {
         case "/cookieframe":
             // [EN] A page for an iframe: it sets a cookie without a domain and a path. [CN] 用于 iframe 的页面：设置不带 domain 与 path 的 cookie。
             responseBody = "<html><body><script>document.cookie = 'cylFrame=1'; parent.postMessage('set', '*');</script>frame</body></html>"
+        case "/withiframe":
+            // [EN] A page with a cross-site iframe (the same server under the name `localhost`): the iframe sets cookies by sync call. [CN] 带跨站 iframe 的页面（同一服务的 `localhost` 名称）：iframe 用同步调用设置 cookie。
+            responseBody = "<html><body>top<script>window.addEventListener('message', function (e) { window.cylMsg = String(e.data); });</script><iframe src='http://localhost:\(port)/syncsetframe'></iframe></body></html>"
+        case "/syncsetframe":
+            responseBody = """
+            <html><body><script>
+            window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylDomForeign=1; domain=127.0.0.1; path=/' });
+            window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylDomOwn=1; domain=localhost; path=/' });
+            var read = window.CYLJSBridge.syncCall('cookie', 'cookie', { url: 'http://127.0.0.1:\(port)/' });
+            parent.postMessage('read=' + JSON.stringify(read), '*');
+            </script>frame</body></html>
+            """
         case "/usecached":
             responseBody = "<html><head><script src='/cached.js'></script><script src='/nocache.js'></script></head><body>use</body></html>"
         case "/prefetch":
@@ -392,28 +404,40 @@ final class CYLLocalHTTPServer {
             responseBody = "landing:\(method):\(body)"
         case "/r302":
             status = "302 Found"
-            extraHeaders = "Location: /landing\r\nSet-Cookie: cyl302=1; Path=/\r\n"
+            extraHeaders += "Location: /landing\r\nSet-Cookie: cyl302=1; Path=/\r\n"
         case "/r307":
             status = "307 Temporary Redirect"
-            extraHeaders = "Location: /echo\r\n"
+            extraHeaders += "Location: /echo\r\n"
+        case "/nolocation":
+            status = "302 Found"
+            responseBody = "no location"
+        case "/slow302":
+            // [EN] A 302 whose body follows its headers 50 ms later (see `sendResponse`). [CN] 响应体比响应头晚 50 ms 的 302（见 `sendResponse`）。
+            status = "302 Found"
+            extraHeaders += "Location: /landing\r\n"
+            responseBody = String(repeating: "redirect body ", count: 300)
         case "/togo":
             // [EN] Redirects to `redirectTarget` (another origin in the redirect tests). [CN] 重定向到 `redirectTarget`（重定向测试中的另一个源）。
             status = "302 Found"
             extraHeaders += "Location: \(redirectTarget)\r\n"
         case "/r307c":
             status = "307 Temporary Redirect"
-            extraHeaders = "Location: /echo\r\nSet-Cookie: cyl307=1; Path=/\r\n"
+            extraHeaders += "Location: /echo\r\nSet-Cookie: cyl307=1; Path=/\r\n"
         case "/setc":
             // [EN] `+=`: keeps the CORS headers added above. [CN] 用 `+=`：保留上面加入的 CORS 头。
             extraHeaders += "Set-Cookie: cylDel=1; Path=/\r\n"
             responseBody = "set"
+        case "/setforeign":
+            // [EN] A server that sets a cookie for another site. [CN] 为其他站点设置 cookie 的服务器。
+            extraHeaders += "Set-Cookie: cylSealForeign=1; Domain=bank.example; Path=/\r\nSet-Cookie: cylSealOwn=1; Path=/\r\n"
+            responseBody = "foreign"
         case "/delc":
             // [EN] Deletes the cookie. [CN] 删除该 cookie。
-            extraHeaders = "Set-Cookie: cylDel=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT\r\n"
+            extraHeaders += "Set-Cookie: cylDel=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT\r\n"
             responseBody = "deleted"
         case "/emptyc":
             // [EN] Keeps the cookie with an empty value. [CN] 保留该 cookie，值为空。
-            extraHeaders = "Set-Cookie: cylDel=; Path=/\r\n"
+            extraHeaders += "Set-Cookie: cylDel=; Path=/\r\n"
             responseBody = "emptied"
         case "/cookies":
             // [EN] Answers with the Cookie header of the request. [CN] 应答内容为请求的 Cookie 头。
@@ -436,24 +460,24 @@ final class CYLLocalHTTPServer {
         // [CN] 跨两个主机名的登录链（127.0.0.1 = 业务站点，localhost = 身份提供方）。
         case "/app":
             status = "302 Found"
-            extraHeaders = "Location: http://localhost:\(port)/idp/login\r\n"
+            extraHeaders += "Location: http://localhost:\(port)/idp/login\r\n"
         case "/idp/login":
             if method == "GET" {
-                extraHeaders = "Set-Cookie: cylSess=1; Path=/idp; HttpOnly\r\n"
+                extraHeaders += "Set-Cookie: cylSess=1; Path=/idp; HttpOnly\r\n"
                 responseBody = "<html><body>login</body></html>"
             } else {
                 var code = "302"
                 for pair in query.components(separatedBy: "&") where pair.hasPrefix("s=") { code = String(pair.dropFirst(2).prefix(3)) }
                 status = "\(code) Redirect"
                 let location = query.contains("to=same") ? "/idp/login/check" : "http://127.0.0.1:\(port)/app/ticket"
-                extraHeaders = "Location: \(location)\r\n"
+                extraHeaders += "Location: \(location)\r\n"
                     + "Set-Cookie: cylTicket=1; Path=/idp/; HttpOnly; Expires=Wed, 01 Jan 2031 00:00:00 GMT\r\n"
                     + "Set-Cookie: cylProxy=1; Path=/; HttpOnly; Max-Age=3600\r\n"
                     + "Set-Cookie: cylSecure=1; Path=/; Secure\r\n"
             }
         case "/app/ticket":
             status = "303 See Other"
-            extraHeaders = "Location: /app/home\r\nSet-Cookie: cylApp=1; Path=/; HttpOnly\r\n"
+            extraHeaders += "Location: /app/home\r\nSet-Cookie: cylApp=1; Path=/; HttpOnly\r\n"
         case "/app/home":
             responseBody = "<html><body>home</body></html>"
         case "/idp/login/check":
@@ -481,7 +505,7 @@ final class CYLLocalHTTPServer {
             responseBody = "auth=\(headers["authorization"] ?? "")"
         case "/rauth":
             status = "302 Found"
-            extraHeaders = "Location: \(redirectOrigin)/auth\r\n"
+            extraHeaders += "Location: \(redirectOrigin)/auth\r\n"
         case "/pf":
             extraHeaders = "Access-Control-Allow-Origin: *\r\n"
             if method == "OPTIONS" {
@@ -502,12 +526,18 @@ final class CYLLocalHTTPServer {
             contentType = "application/javascript"
         }
         sendResponse(client, status: status, cacheControl: cacheControl, contentType: contentType, extraHeaders: extraHeaders,
-                     body: binaryBody ?? Data(responseBody.utf8))
+                     body: binaryBody ?? Data(responseBody.utf8), bodyDelay: path == "/slow302" ? 0.05 : 0)
     }
 
     private func sendResponse(_ client: Int32, status: String, cacheControl: String, contentType: String = "text/html; charset=utf-8",
-                              extraHeaders: String, body bodyData: Data) {
+                              extraHeaders: String, body bodyData: Data, bodyDelay: TimeInterval = 0) {
         var response = Data("HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nCache-Control: \(cacheControl)\r\nConnection: close\r\n\(extraHeaders)\r\n".utf8)
+        if bodyDelay > 0 {
+            // [EN] The headers go out first, the body follows later (a 3xx whose transfer is not finished when the headers are read). [CN] 先发响应头，稍后再发响应体（读到响应头时传输还没有结束的 3xx）。
+            response.withUnsafeBytes { _ = send(client, $0.baseAddress, $0.count, 0) }
+            Thread.sleep(forTimeInterval: bodyDelay)
+            response = Data()
+        }
         response.append(bodyData)
         response.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
             var sent = 0

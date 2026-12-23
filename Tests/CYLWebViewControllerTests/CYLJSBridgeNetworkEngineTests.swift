@@ -131,7 +131,8 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         let sent = send("GET", "", to: url + "/cookies", in: webView)
         XCTAssertTrue(sent?.hasPrefix("200:cookies:|") == true, "a stored cookie is not sent without credentials: \(String(describing: sent))")
         HTTPCookieStorage.shared.deleteCookie(stored)
-        _ = send("GET", "", to: url + "/setc", in: webView)
+        let setResult = send("GET", "", to: url + "/setc", in: webView)
+        XCTAssertTrue(setResult?.hasPrefix("200:set") == true, "the request itself worked, so nothing stored means not stored: \(String(describing: setResult))")
         XCTAssertNil(HTTPCookieStorage.shared.cookies?.first { $0.name == "cylDel" }, "a cookie of an answer without credentials is not stored")
         let echoed = send("GET", "", to: url + "/cookies", in: webView, credentials: true)
         XCTAssertTrue(echoed?.hasPrefix("200:cookies:|") == true, "and so none comes back: \(String(describing: echoed))")
@@ -141,6 +142,7 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
     // [CN] 引擎的开关是全局的，`uninstall` 会恢复旧值。
     func testInstallSwitchesTheEnginesCookieStorageOffAndUninstallRestoresIt() throws {
         let before = CYLJSBridgeNetworkEngine.engineCookieStorageEnabled
+        XCTAssertTrue(before, "the switch starts on, so turning it off is the change under test")
         try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
         XCTAssertFalse(CYLJSBridgeNetworkEngine.engineCookieStorageEnabled)
         CYLJSBridgeNetworkEngine.uninstall()
@@ -159,9 +161,19 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         server.redirectTarget = "http://127.0.0.1:\(otherServer.port)/echo"
         let blocked = send("GET", "", to: url + "/togo", in: webView)
         XCTAssertTrue(blocked?.hasPrefix("0:") == true, "a redirect target without CORS headers is not readable: \(String(describing: blocked))")
+        XCTAssertTrue(otherServer.requests.contains { $0.hasPrefix("GET /echo|") }, "the request did reach the other server, the answer was held back: \(otherServer.requests)")
         server.redirectTarget = "http://127.0.0.1:\(otherServer.port)/cors"
         let allowed = send("GET", "", to: url + "/togo", in: webView)
         XCTAssertTrue(allowed?.hasPrefix("200:cors:cookie=|") == true, "a redirect target that allows the origin is read: \(String(describing: allowed))")
+        let finalURL = evaluate("window.cylFinal = null; var y = new XMLHttpRequest(); y.open('GET', '\(url)/togo', true); y.onloadend = function () { window.cylFinal = y.responseURL; }; y.send(null); 1", in: webView)
+        _ = finalURL
+        var reported = ""
+        let waitUntil = Date(timeIntervalSinceNow: 40)
+        while reported.isEmpty, waitUntil.timeIntervalSinceNow > 0 {
+            reported = evaluate("window.cylFinal || ''", in: webView) as? String ?? ""
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        XCTAssertEqual(reported, "http://127.0.0.1:\(otherServer.port)/cors", "responseURL is the final address, not the first")
     }
 
     // [EN] Review of #67 (errors): a refused connection ends the request like a network error in the browser: status 0, no body.
@@ -172,6 +184,69 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         // [EN] An IP literal: no name lookup, so the refusal is immediate (a name would also go through the DNS fallback, which is slow). [CN] 用 IP 字面量：不做域名解析，拒绝立即发生（域名还会走 DNS 回退，很慢）。
         let result = post("a=refused", to: "http://127.0.0.1:1/echo", in: webView)
         XCTAssertTrue(result?.hasPrefix("0:") == true, "port 1 refuses: \(String(describing: result))")
+    }
+
+    // [EN] engine-stop-race (merge review round 3): a 302 whose body follows its headers 50 ms later, 20 times in a row. Every request must end on the
+    //      target; before the fix of the redirect loop the old task could end the request with -999 (status 0, "abort").
+    // [CN] engine-stop-race（合并评审第 3 轮）：响应体比响应头晚 50 ms 的 302，连续 20 次。每个请求都必须到达目标；重定向循环修复之前，
+    //      旧任务可能以 -999 结束请求（状态码 0、"abort"）。
+    func testARedirectWhoseBodyArrivesLateEndsOnTheTarget() throws {
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        let webView = showHookedPage()
+        var failures: [String] = []
+        for run in 1...20 {
+            let result = send("GET", "", to: "http://127.0.0.1:\(server.port)/slow302", in: webView)
+            if result?.hasPrefix("200:landing:GET:") != true { failures.append("run \(run): \(String(describing: result))") }
+        }
+        XCTAssertTrue(failures.isEmpty, "late-body 302s that did not end on the target: \(failures)")
+    }
+
+    // [EN] engine-file-redirect: a redirect to a `file:` URL is not followed; the page gets status 0 and never the file's text.
+    // [CN] engine-file-redirect：不跟随到 `file:` URL 的重定向；页面得到状态码 0，永远得不到文件内容。
+    func testARedirectToAFileIsRefused() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-redirect-\(UUID().uuidString).txt")
+        try "LOCAL-FILE-TEXT".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        server.redirectTarget = file.absoluteString
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        let webView = showHookedPage()
+        let result = send("GET", "", to: "http://127.0.0.1:\(server.port)/togo", in: webView)
+        XCTAssertTrue(result?.hasPrefix("0:") == true, "a redirect to file: ends as a network error: \(String(describing: result))")
+        XCTAssertFalse(result?.contains("LOCAL-FILE-TEXT") == true, "and the file's text never reaches the page")
+    }
+
+    // [EN] The same on the default path (no engine installed): the check is in the request object, not in the transport.
+    // [CN] 默认路径（未安装引擎）同样如此：检查在请求对象里，不在传输层。
+    func testARedirectToAFileIsRefusedOnTheDefaultPath() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-redirect-\(UUID().uuidString).txt")
+        try "LOCAL-FILE-TEXT".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        server.redirectTarget = file.absoluteString
+        let webView = showHookedPage()
+        let result = send("GET", "", to: "http://127.0.0.1:\(server.port)/togo", in: webView)
+        XCTAssertTrue(result?.hasPrefix("0:") == true, "\(String(describing: result))")
+        XCTAssertFalse(result?.contains("LOCAL-FILE-TEXT") == true)
+    }
+
+    // [EN] engine-hop-cors: a cross-origin 3xx without `Access-Control-Allow-Origin` ends the request at that hop, and the target is never asked.
+    // [CN] engine-hop-cors：没有 `Access-Control-Allow-Origin` 的跨源 3xx 在该跳结束请求，目标地址不会被访问。
+    func testACrossOriginRedirectWithoutCorsHeadersEndsTheRequestAtTheHop() throws {
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        let webView = showHookedPage()
+        otherServer.redirectTarget = "http://127.0.0.1:\(server.port)/echo"
+        let before = server.requests.count
+        let result = send("GET", "", to: "http://127.0.0.1:\(otherServer.port)/togo", in: webView)
+        XCTAssertTrue(result?.hasPrefix("0:") == true, "the 3xx of another origin without CORS headers ends the request: \(String(describing: result))")
+        XCTAssertFalse(server.requests.dropFirst(before).contains { $0.hasPrefix("GET /echo") }, "the redirect target was not requested")
+    }
+
+    // [EN] engine-empty-200: a 3xx without `Location` ends without any answer; that is a network error, never "200" with an empty body.
+    // [CN] engine-empty-200：没有 `Location` 的 3xx 没有任何应答就结束；这是网络错误，绝不是带空响应体的 "200"。
+    func testAThreeXXWithoutLocationIsNotAnEmpty200() throws {
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        let webView = showHookedPage()
+        let result = send("GET", "", to: "http://127.0.0.1:\(server.port)/nolocation", in: webView)
+        XCTAssertFalse(result?.hasPrefix("200:") == true, "a 302 without Location is not a successful empty answer: \(String(describing: result))")
     }
 
     func testTheDefaultPathIsUnchangedWithoutInstall() {

@@ -9,8 +9,8 @@ import CYLWebViewController
       built-in `URLSession` path and the local-proxy road (`CYLWebHostMapping`) are unchanged. The host mappings are the
       HTTPDNS answers (host to IP literal); the connection keeps the host name for SNI and the certificate check.
       The requests are sent by a `URLSession` that the engine installed itself into, so the web view gets the real
-      response headers and the body as it arrives. Differences from the built-in path: the engine follows redirects
-      itself (the web view does not see a 301 / 302 / 303 of these requests). The package trait picks the engine:
+      response headers and the body as it arrives. Differences from the built-in path: redirects are
+      followed by the bridge, hop by hop, not by the engine (the web view does not see a 301 / 302 / 303 of these requests). The package trait picks the engine:
       with the `Cronet` trait the engine cannot install into a session and `install` throws `unsupported`; use the
       product `CYLWebViewControllerCronet` for Cronet. `CYLWebHostMapping.mappingsHandler` holds one handler, so this
       and `CYLJSBridgeCronet` exclude each other.
@@ -18,7 +18,7 @@ import CYLWebViewController
       原生网络栈对被 hook 的 Ajax 生效。尽早调用一次 `CYLJSBridgeNetworkEngine.install(hostMappings:)`（在第一个页面加载之前）。
       需主动开启：不调用则内置 `URLSession` 路径与本地代理路径（`CYLWebHostMapping`）不变。hostMappings 是 HTTPDNS 答案
       （域名到 IP 字面量）；连接仍以域名做 SNI 与证书校验。请求由引擎自行装入的 `URLSession` 发送，因此 WebView 拿到真实的
-      响应头，响应体边到边传。与内置路径的差别：引擎自行跟随重定向（WebView 看不到这些请求的 301 / 302 / 303）。
+      响应头，响应体边到边传。与内置路径的差别：重定向由桥逐跳跟随，而不是引擎（WebView 看不到这些请求的 301 / 302 / 303）。
       由 package trait 选择引擎：`Cronet` trait 下引擎无法装入 session，`install` 抛出 `unsupported`；Cronet 请用产品
       `CYLWebViewControllerCronet`。`CYLWebHostMapping.mappingsHandler` 只有一个，因此本类与 `CYLJSBridgeCronet` 互斥。
  */
@@ -91,7 +91,10 @@ public enum CYLJSBridgeNetworkEngine {
         CYLJSBridgeNetworkEngineTransport.shared.end()
         if CYLJSBridgeNetworkEngineTransport.shared.cookieSwitchTaken {
             CYLJSBridgeNetworkEngineTransport.shared.cookieSwitchTaken = false
-            try? CYLNetworkEngine.current.setBuiltInCookieStorageEnabled(CYLJSBridgeNetworkEngineTransport.shared.previousBuiltInCookies)
+            // [EN] Only while the switch is still the one `install` set: a value the app chose in between stays. [CN] 仅当开关仍是 `install` 设置的值时才恢复：应用在此期间自行设置的值保持不变。
+            if !CYLNetworkEngine.current.isBuiltInCookieStorageEnabled {
+                try? CYLNetworkEngine.current.setBuiltInCookieStorageEnabled(CYLJSBridgeNetworkEngineTransport.shared.previousBuiltInCookies)
+            }
         }
     }
 }
@@ -171,29 +174,20 @@ final class CYLJSBridgeNetworkEngineTransport: NSObject, CYLJSBridgeAjaxTranspor
     }
 
     /**
-     [EN] The engine does not follow redirects (`isBuiltInRedirectionEnabled` is off): each hop comes here, with the method rule of a
-          browser (301 / 302: POST becomes GET; 303: everything but GET and HEAD becomes GET; the body and its headers go; 307 / 308
-          keep method and body), and goes to the request object, which stores the hop's cookies, drops `Authorization` for another
-          origin and decides `Cookie` and `Origin` again. The CORS check of the final answer then sees the real final URL.
-     [CN] 引擎不自行跟随重定向（`isBuiltInRedirectionEnabled` 已关闭）：每一跳都来到这里，按浏览器的方法规则处理（301 / 302：POST 变 GET；
-          303：除 GET、HEAD 外都变 GET，请求体及其头被去掉；307 / 308 保留方法与请求体），再交给请求对象：它保存该跳的 cookie、
-          跨源时去掉 `Authorization`、重新决定 `Cookie` 与 `Origin`。这样最终应答的 CORS 检查看到的是真正的最终 URL。
+     [EN] The engine does not follow redirects (`isBuiltInRedirectionEnabled` is off): each hop comes here and goes to the request object
+          (`CYLJSBridgeXMLHttpRequest`), which decides it (CORS of the 3xx, http(s) only, method rule, cookies, preflight, hop limit), refuses
+          it with nil and starts the next hop as a new task when the old one has ended. A callback delegate that cannot decide gets nil.
+     [CN] 引擎不自行跟随重定向（`isBuiltInRedirectionEnabled` 已关闭）：每一跳都来到这里并交给请求对象（`CYLJSBridgeXMLHttpRequest`），
+          由它决定（3xx 的 CORS、只跟随 http(s)、方法规则、cookie、预检、跳数上限），以 nil 拒绝，并在旧任务结束后以新任务发起下一跳。
+          无法决定的回调代理得到 nil。
      */
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let delegate = target(of: task) else { return completionHandler(nil) }
-        var next = request
-        let method = (request.httpMethod ?? "GET").uppercased()
-        let status = response.statusCode
-        if (status == 301 || status == 302) ? method == "POST" : (status == 303 && method != "GET" && method != "HEAD") {
-            next.httpMethod = "GET"
-            next.httpBody = nil
-            next.httpBodyStream = nil
-            next.setValue(nil, forHTTPHeaderField: "Content-Type")
-            next.setValue(nil, forHTTPHeaderField: "Content-Length")
+        guard let delegate = target(of: task), let forwarding = delegate as? URLSessionTaskDelegate,
+              delegate.responds(to: #selector(URLSessionTaskDelegate.urlSession(_:task:willPerformHTTPRedirection:newRequest:completionHandler:))) else {
+            return completionHandler(nil)
         }
-        guard let forwarding = delegate as? URLSessionTaskDelegate else { return completionHandler(nil) }
-        forwarding.urlSession?(session, task: task, willPerformHTTPRedirection: response, newRequest: next, completionHandler: completionHandler)
+        forwarding.urlSession?(session, task: task, willPerformHTTPRedirection: response, newRequest: request, completionHandler: completionHandler)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {

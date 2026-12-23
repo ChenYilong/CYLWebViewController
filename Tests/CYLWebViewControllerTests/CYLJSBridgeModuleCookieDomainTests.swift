@@ -8,11 +8,11 @@ final class CYLJSBridgeModuleCookieDomainTests: XCTestCase {
     private let waiter = CYLNavigationWaiter()
 
     override func tearDown() {
-        HTTPCookieStorage.shared.cookies?.filter { $0.name.hasPrefix("cylDom") }.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
+        HTTPCookieStorage.shared.cookies?.filter { $0.name.hasPrefix("cylDom") || $0.name.hasPrefix("cylSeal") }.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
         super.tearDown()
     }
 
-    private func setCookie(_ cookie: String, fromPage base: String) {
+    fileprivate func setCookie(_ cookie: String, fromPage base: String) {
         let webView = makeWebView()
         let engine = CYLJSBridgeEngine.bridge(for: webView)
         defer { withExtendedLifetime(engine) {} }
@@ -24,7 +24,7 @@ final class CYLJSBridgeModuleCookieDomainTests: XCTestCase {
         wait(for: [settled], timeout: 10)
     }
 
-    private func stored(_ name: String) -> [HTTPCookie] {
+    fileprivate func stored(_ name: String) -> [HTTPCookie] {
         (HTTPCookieStorage.shared.cookies ?? []).filter { $0.name == name }
     }
 
@@ -40,5 +40,224 @@ final class CYLJSBridgeModuleCookieDomainTests: XCTestCase {
         XCTAssertEqual(stored("cylDomParent").count, 1, "parent domain (leading dot): \(stored("cylDomParent"))")
         setCookie("cylDomChild=1; domain=www.a.example; path=/", fromPage: "https://a.example/")
         XCTAssertTrue(stored("cylDomChild").isEmpty, "a child domain is not the page's: \(stored("cylDomChild"))")
+    }
+}
+
+extension CYLJSBridgeModuleCookieDomainTests {
+    // [EN] cookie-offline-6: an attribute without a value, or with a value of a type the properties dictionary cannot take, must not end the
+    //      app (`HTTPCookie(properties:)` raised for `SameSite`, `Path`, `Port`).
+    // [CN] cookie-offline-6：没有值的属性不能使 App 退出（`SameSite`、`Path`、`Port` 曾使 `HTTPCookie(properties:)` 抛出异常）。
+    func testAttributesWithoutAValueDoNotEndTheApp() {
+        setCookie("cylDomA=1; SameSite", fromPage: "https://a.example/")
+        setCookie("cylDomB=1; Path", fromPage: "https://a.example/")
+        setCookie("cylDomC=1; Port", fromPage: "https://a.example/")
+        setCookie("cylDomD=1; Comment; CommentURL; StoragePartition", fromPage: "https://a.example/")
+        XCTAssertFalse(stored("cylDomA").isEmpty, "the cookie itself is kept: \(stored("cylDomA"))")
+    }
+
+    // [EN] cookie-offline-9: `domain=a.example` set from www.a.example covers the page's own host, and `max-age=0` with the same domain deletes it.
+    // [CN] cookie-offline-9：www.a.example 页面设置的 `domain=a.example` 覆盖页面自身的主机，同样 domain 的 `max-age=0` 会删除它。
+    func testADomainWithoutADotCoversTheSubdomainsAndCanBeDeleted() {
+        setCookie("cylDomSub=1; domain=a.example; path=/", fromPage: "https://www.a.example/")
+        let cookies = HTTPCookieStorage.shared.cookies(for: URL(string: "https://www.a.example/")!) ?? []
+        XCTAssertTrue(cookies.contains { $0.name == "cylDomSub" }, "the cookie is sent to the page's own host: \(cookies.map(\.name))")
+        setCookie("cylDomSub=; domain=a.example; path=/; max-age=0", fromPage: "https://www.a.example/")
+        XCTAssertTrue(stored("cylDomSub").isEmpty, "the same domain deletes it: \(stored("cylDomSub"))")
+    }
+}
+
+/// [EN] The caller's address always comes from WebKit's frame info, on the synchronous path (`prompt`) and the asynchronous one, and a
+///      value the page sends under `cylFrameURL` is removed (merge review round 3: cookie-offline-1, -3, -4, -5, -8).
+/// [CN] 调用方地址始终来自 WebKit 的 frame 信息（同步 `prompt` 与异步路径），页面在 `cylFrameURL` 下发送的值会被删除
+///      （合并评审第 3 轮：cookie-offline-1、-3、-4、-5、-8）。
+final class CYLJSBridgeFrameSealTests: XCTestCase {
+    private let waiter = CYLNavigationWaiter()
+    private var server = CYLLocalHTTPServer()
+    private var otherServer = CYLLocalHTTPServer()
+
+    override func setUp() {
+        super.setUp()
+        server = CYLLocalHTTPServer()
+        XCTAssertTrue(server.start())
+        otherServer = CYLLocalHTTPServer()
+        otherServer.answersCORSForEveryRoute = false
+        XCTAssertTrue(otherServer.start())
+    }
+
+    override func tearDown() {
+        HTTPCookieStorage.shared.cookies?.filter { $0.name.hasPrefix("cylDom") || $0.name.hasPrefix("cylSeal") }.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
+        server.stop()
+        otherServer.stop()
+        super.tearDown()
+    }
+
+    private func stored(_ name: String) -> [HTTPCookie] {
+        (HTTPCookieStorage.shared.cookies ?? []).filter { $0.name == name }
+    }
+
+    private func settle(_ seconds: TimeInterval = 1) {
+        let done = expectation(description: "settle")
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { done.fulfill() }
+        wait(for: [done], timeout: seconds + 10)
+    }
+
+    private func showBridgedPage(_ url: URL) -> (CYLWebView, CYLJSBridgeEngine, UIWindow) {
+        let webView = makeWebView()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        window.isHidden = false
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        webView.navigationDelegate = waiter
+        loadPage(url, in: webView, waiter: waiter)
+        return (webView, engine, window)
+    }
+
+    // [EN] cookie-offline-1: a sync call from a page on a.example forges `cylFrameURL` to bank.example.
+    // [CN] cookie-offline-1：a.example 页面的同步调用把 `cylFrameURL` 伪造成 bank.example。
+    func testAForgedFrameAddressInASyncCallIsIgnored() {
+        let webView = makeWebView()
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        defer { withExtendedLifetime(engine) {} }
+        loadHTML("<html><body>forge</body></html>", baseURL: "https://a.example/", in: webView, waiter: waiter)
+        _ = evaluate("String(window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylDomForged=1; domain=bank.example; path=/', cylFrameURL: 'https://bank.example/' }))", in: webView)
+        _ = evaluate("String(window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylDomForgedNoDomain=1; path=/', cylFrameURL: 'https://bank.example/' }))", in: webView)
+        settle()
+        XCTAssertTrue(stored("cylDomForged").isEmpty, "a forged frame address does not make a foreign cookie: \(stored("cylDomForged"))")
+        XCTAssertTrue(stored("cylDomForgedNoDomain").filter { $0.domain.contains("bank.example") }.isEmpty, "nor a cookie for the forged host: \(stored("cylDomForgedNoDomain"))")
+    }
+
+    // [EN] cookie-offline-1 / -5: the iframe is another site (`localhost`) inside a page on 127.0.0.1. Its cookie for the top page's host
+    //      is refused, its own is stored, and it cannot read the cookies of the top page's host.
+    // [CN] cookie-offline-1 / -5：iframe 是另一个站点（`localhost`），嵌在 127.0.0.1 的页面里。它为顶层页面主机设置 cookie 被拒绝，为自己设置的被保存，
+    //      也读不到顶层页面主机的 cookie。
+    func testACrossSiteIframeCannotSetOrReadCookiesOfTheTopPage() {
+        let top = HTTPCookie(properties: [.domain: "127.0.0.1", .path: "/", .name: "cylSealTop", .value: "secret"])!
+        HTTPCookieStorage.shared.setCookie(top)
+        let (webView, engine, window) = showBridgedPage(URL(string: "http://127.0.0.1:\(server.port)/withiframe")!)
+        defer { withExtendedLifetime(engine) {}; window.isHidden = true }
+        var message = ""
+        let deadline = Date(timeIntervalSinceNow: 40)
+        while message.isEmpty, deadline.timeIntervalSinceNow > 0 {
+            message = evaluate("window.cylMsg || ''", in: webView) as? String ?? ""
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        }
+        settle()
+        XCTAssertTrue(stored("cylDomForeign").isEmpty, "the iframe cannot set a cookie for the top page's host: \(stored("cylDomForeign"))")
+        XCTAssertFalse(stored("cylDomOwn").isEmpty, "the iframe sets its own cookie")
+        XCTAssertFalse(message.contains("cylSealTop"), "the iframe cannot read the cookies of the top page's host: \(message)")
+        XCTAssertTrue(message.hasPrefix("read="), "the iframe got an answer: \(message)")
+    }
+
+    // [EN] cookie-offline-3: a main-frame page keeps calling while its navigation to another host never answers; the address WebKit
+    //      reports for the web view is already the pending one, the frame's is not.
+    // [CN] cookie-offline-3：主 frame 页面在跳转到永不应答的另一个主机期间继续调用；WebKit 给出的 web view 地址已是待加载地址，frame 的不是。
+    func testAMainFrameCallDuringASlowNavigationUsesTheCallingPage() {
+        let silent = socket(AF_INET, SOCK_STREAM, 0)
+        defer { close(silent) }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        _ = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(silent, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        listen(silent, 8)
+        var named = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &named) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(silent, $0, &length) } }
+        let silentPort = UInt16(bigEndian: named.sin_port)
+
+        let (webView, engine, window) = showBridgedPage(URL(string: "http://127.0.0.1:\(server.port)/page")!)
+        defer { withExtendedLifetime(engine) {}; window.isHidden = true }
+        _ = evaluate("""
+        setTimeout(function () {
+          window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylDomPending=1; domain=localhost; path=/' });
+          window.cylPendingRead = window.CYLJSBridge.syncCall('cookie', 'cookie', { url: 'http://localhost:\(silentPort)/' });
+        }, 1500);
+        location.href = 'http://localhost:\(silentPort)/'; 1
+        """, in: webView)
+        settle(4)
+        XCTAssertTrue(stored("cylDomPending").isEmpty, "nothing is stored for the host that is still loading: \(stored("cylDomPending"))")
+        webView.stopLoading()
+    }
+
+    // [EN] cookie-offline-4: a page calls the Ajax module directly and says its own address is the target's. The origin comes from the frame,
+    //      so the answer of a server without CORS headers is not readable.
+    // [CN] cookie-offline-4：页面直接调用 Ajax 模块，并声称自己的地址就是目标的地址。源取自 frame，因此没有 CORS 头的服务器的应答不可读。
+    func testAForgedHrefCannotSwitchOffTheCorsRule() {
+        let (webView, engine, window) = showBridgedPage(URL(string: "http://127.0.0.1:\(server.port)/page")!)
+        defer { withExtendedLifetime(engine) {}; window.isHidden = true }
+        let target = "http://127.0.0.1:\(otherServer.port)"
+        let result = evaluate("""
+        (function () {
+          var id = 4242;
+          window.CYLJSBridge.syncCall('ajax', 'open', { id: id, method: 'GET', url: '\(target)/echo', async: false, href: '\(target)/', scheme: 'http:', host: '127.0.0.1', port: '\(otherServer.port)' });
+          return JSON.stringify(window.CYLJSBridge.syncCall('ajax', 'send', { id: id }));
+        })()
+        """, in: webView) as? String ?? "no answer"
+        XCTAssertFalse(result.contains("\"status\":200"), "a forged href does not make the answer readable: \(result)")
+        XCTAssertFalse(result.contains("echo:GET"), "nor its body: \(result)")
+    }
+
+    // [EN] cookie-offline-2: an answer to a same-origin XHR sets a cookie for another site: neither the app's store nor the web view's keeps it.
+    // [CN] cookie-offline-2：同源 XHR 的应答为另一个站点设置 cookie：App 的存储和 WebView 的存储都不保留。
+    func testAnAjaxAnswerCannotPlantACookieForAnotherSite() {
+        let webView = makeWebView()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        window.isHidden = false
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        engine.config.enableAjaxHook = true
+        defer { engine.config.enableAjaxHook = false; window.isHidden = true }
+        webView.navigationDelegate = waiter
+        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        _ = evaluate("window.cylText = null; var x = new XMLHttpRequest(); x.open('GET', '/setforeign', true); x.onloadend = function () { window.cylText = x.status + ':' + x.responseText; }; x.send(null); 1", in: webView)
+        var text = ""
+        let deadline = Date(timeIntervalSinceNow: 40)
+        while text.isEmpty, deadline.timeIntervalSinceNow > 0 {
+            text = evaluate("window.cylText || ''", in: webView) as? String ?? ""
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        }
+        XCTAssertEqual(text, "200:foreign")
+        settle()
+        XCTAssertFalse(stored("cylSealOwn").isEmpty, "the server's own cookie is kept")
+        XCTAssertTrue(stored("cylSealForeign").isEmpty, "a cookie for another site is not: \(stored("cylSealForeign"))")
+        var inWebView: [HTTPCookie] = []
+        let read = expectation(description: "web view cookies")
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { inWebView = $0; read.fulfill() }
+        wait(for: [read], timeout: 20)
+        XCTAssertTrue(inWebView.filter { $0.name == "cylSealForeign" }.isEmpty, "nor does the web view's store: \(inWebView.map(\.name))")
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+            cookies.filter { $0.name.hasPrefix("cylSeal") }.forEach { webView.configuration.websiteDataStore.httpCookieStore.delete($0) }
+        }
+    }
+
+    // [EN] A page cannot set the request headers a browser forbids to scripts: forged Cookie, Origin, Host and Referer do not reach the server.
+    // [CN] 页面不能设置浏览器禁止脚本设置的请求头：伪造的 Cookie、Origin、Host 与 Referer 到不了服务器。
+    func testAPageCannotForgeForbiddenRequestHeaders() {
+        let webView = makeWebView()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        window.isHidden = false
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        engine.config.enableAjaxHook = true
+        defer { engine.config.enableAjaxHook = false; window.isHidden = true }
+        webView.navigationDelegate = waiter
+        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        _ = evaluate("""
+        window.cylText = null; var x = new XMLHttpRequest(); x.open('GET', '/echo', true);
+        x.setRequestHeader('Cookie', 'forged=1'); x.setRequestHeader('Origin', 'http://evil.example');
+        x.setRequestHeader('Host', 'evil.example'); x.setRequestHeader('Referer', 'http://evil.example/'); x.setRequestHeader('X-Allowed', 'yes');
+        x.onloadend = function () { window.cylText = x.status + ':' + x.responseText; }; x.send(null); 1
+        """, in: webView)
+        var text = ""
+        let deadline = Date(timeIntervalSinceNow: 40)
+        while text.isEmpty, deadline.timeIntervalSinceNow > 0 {
+            text = evaluate("window.cylText || ''", in: webView) as? String ?? ""
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        }
+        XCTAssertTrue(text.hasPrefix("200:"), text)
+        let head = server.heads.last { $0.hasPrefix("GET /echo") } ?? ""
+        XCTAssertFalse(head.contains("forged=1"), "no forged Cookie: \(head)")
+        XCTAssertFalse(head.contains("evil.example"), "no forged Origin, Host or Referer: \(head)")
+        XCTAssertTrue(head.contains("X-Allowed: yes"), "an ordinary header still goes: \(head)")
     }
 }

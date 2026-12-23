@@ -69,11 +69,12 @@ extension URLSessionDataTask: CYLJSBridgeAjaxTask {}
  [EN] A network stack that sends the requests the bridge takes over (set `CYLJSBridgeConfig.ajaxTransport`), for example
       Cronet through the `CYLWebViewControllerCronet` product. It reports through `callbackDelegate`, like
       `CYLJSBridgeAjaxDelegateManager`, but returns a `CYLJSBridgeAjaxTask`, which need not be a `URLSessionDataTask`.
-      It follows redirects itself, so the web view does not see a 301 / 302 / 303 of these requests (issue #66 is a
+      It either follows redirects itself (Cronet) or reports them to the callback delegate, which follows them hop by hop (the engine of
+      `CYLWebViewControllerNetworkEngine`); the web view does not see a 301 / 302 / 303 of these requests (issue #66 is a
       property of the built-in path).
  [CN] 发送桥所接管请求的网络栈（设置 `CYLJSBridgeConfig.ajaxTransport`），例如通过 `CYLWebViewControllerCronet` 产品使用
       Cronet。与 `CYLJSBridgeAjaxDelegateManager` 一样通过 `callbackDelegate` 回报，但返回 `CYLJSBridgeAjaxTask`，不必是
-      `URLSessionDataTask`。它自行跟随重定向，因此 WebView 看不到这些请求的 301 / 302 / 303（issue #66 属于内置路径的行为）。
+      `URLSessionDataTask`。它要么自行跟随重定向（Cronet），要么把重定向报告给回调代理，由代理逐跳跟随（`CYLWebViewControllerNetworkEngine` 的引擎）；WebView 看不到这些请求的 301 / 302 / 303（issue #66 属于内置路径的行为）。
  */
 public protocol CYLJSBridgeAjaxTransport: AnyObject {
     func task(with request: URLRequest, callbackDelegate: NSObject & CYLJSBridgeAjaxDelegate) -> CYLJSBridgeAjaxTask

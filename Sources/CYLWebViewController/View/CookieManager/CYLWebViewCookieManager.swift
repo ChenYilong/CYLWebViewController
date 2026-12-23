@@ -20,7 +20,13 @@ public class CYLWebViewCookieManager: NSObject {
             return
         }
 
-        let availableCookie = HTTPCookieStorage.shared.cookies(for: url) ?? []
+        // [EN] A Secure cookie never goes into a request over plain http, on every OS: since iOS 27 `HTTPCookieStorage` hands Secure
+        //      cookies out for `http://localhost` and `http://127.0.0.1` (measured on the 27.2 simulator; 26.5 does not), which a
+        //      browser may do for loopback but the bridge does not.
+        // [CN] Secure cookie 在任何系统上都不写入明文 http 请求：iOS 27 起 `HTTPCookieStorage` 会把 Secure cookie 交给
+        //      `http://localhost` 与 `http://127.0.0.1`（27.2 模拟器实测，26.5 不会），浏览器对回环地址可以这样做，桥不这样做。
+        let isHTTPS = url.scheme?.lowercased() == "https"
+        let availableCookie = (HTTPCookieStorage.shared.cookies(for: url) ?? []).filter { isHTTPS || !$0.isSecure }
         if !availableCookie.isEmpty {
             let reqHeader = HTTPCookie.requestHeaderFields(with: availableCookie)
             let cookieStr = reqHeader["Cookie"]
@@ -44,7 +50,17 @@ public class CYLWebViewCookieManager: NSObject {
                 headerFields[key] = value
             }
         }
-        let cookies = HTTPCookie.cookies(withResponseHeaderFields: headerFields, for: url)
+        // [EN] As a browser: a server sets cookies for its own host or a parent domain of it, never for another site
+        //      (`HTTPCookie.cookies(withResponseHeaderFields:for:)` does not check the domain). The kept cookies are also what the caller
+        //      copies to the web view's store. Public suffixes such as `com` are not checked.
+        // [CN] 与浏览器一致：服务器只能为自己的主机或其父域设置 cookie，不能为其他站点设置
+        //      （`HTTPCookie.cookies(withResponseHeaderFields:for:)` 不检查 domain）。保留下来的 cookie 也是调用方复制到 WebView 存储的内容。
+        //      不检查公共后缀（如 `com`）。
+        let host = url.host?.lowercased() ?? ""
+        let cookies = HTTPCookie.cookies(withResponseHeaderFields: headerFields, for: url).filter { cookie in
+            let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            return !domain.isEmpty && !host.isEmpty && (host == domain || host.hasSuffix("." + domain))
+        }
         for cookie in cookies {
             HTTPCookieStorage.shared.setCookie(cookie)
         }
@@ -59,7 +75,13 @@ public class CYLWebViewCookieManager: NSObject {
             return
         }
 
-        let availableCookie = HTTPCookieStorage.shared.cookies(for: url) ?? []
+        // [EN] A Secure cookie never goes into a request over plain http, on every OS: since iOS 27 `HTTPCookieStorage` hands Secure
+        //      cookies out for `http://localhost` and `http://127.0.0.1` (measured on the 27.2 simulator; 26.5 does not), which a
+        //      browser may do for loopback but the bridge does not.
+        // [CN] Secure cookie 在任何系统上都不写入明文 http 请求：iOS 27 起 `HTTPCookieStorage` 会把 Secure cookie 交给
+        //      `http://localhost` 与 `http://127.0.0.1`（27.2 模拟器实测，26.5 不会），浏览器对回环地址可以这样做，桥不这样做。
+        let isHTTPS = url.scheme?.lowercased() == "https"
+        let availableCookie = (HTTPCookieStorage.shared.cookies(for: url) ?? []).filter { isHTTPS || !$0.isSecure }
         if !availableCookie.isEmpty {
             // [EN] Joined with "; " and without a name that the header already holds (`a=1b=2;` corrupted both cookies).
             // [CN] 用 "; " 连接，且不重复添加请求头中已有的名称（`a=1b=2;` 会破坏两个 cookie）。

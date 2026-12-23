@@ -91,8 +91,10 @@ final class CYLOfflinePackageTests: XCTestCase {
         let port = UInt16(bigEndian: bound2.sin_port)
 
         let package = CYLOfflinePackage(scheme: "cyl-offline-stop", directory: nil)
+        var askedForImage = false
         package.resolver = { url in
-            url.path == "/index.html"
+            if url.path == "/missing.png" { DispatchQueue.main.async { askedForImage = true } }
+            return url.path == "/index.html"
                 ? CYLOfflineResource(data: Data("<html><body><img src='/missing.png'></body></html>".utf8), mimeType: "text/html") : nil
         }
         let configuration = WKWebViewConfiguration()
@@ -101,11 +103,137 @@ final class CYLOfflinePackageTests: XCTestCase {
         let waiter = Waiter()
         webView.navigationDelegate = waiter
         webView.load(URLRequest(url: URL(string: "cyl-offline-stop://127.0.0.1:\(port)/index.html")!))
-        // [EN] Let the image request reach the network task. [CN] 让图片请求到达网络任务。
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 3))
+        // [EN] Wait until the page asked for the image and the fallback connected to the listener, with a limit: the test must reach the state it guards.
+        // [CN] 等到页面请求了图片、回退连上了监听套接字（有时间上限）：测试必须到达它要保护的状态。
+        var connected = false
+        let deadline = Date(timeIntervalSinceNow: 40)
+        while !(askedForImage && connected), deadline.timeIntervalSinceNow > 0 {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+            var pending = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
+            if poll(&pending, 1, 0) > 0 { connected = true }
+        }
+        XCTAssertTrue(askedForImage && connected, "the page asked for the image: \(askedForImage), the fallback connected: \(connected)")
         webView.loadHTMLString("<html><body>left</body></html>", baseURL: URL(string: "https://example.com/"))
         // [EN] Time for the cancelled task to call its completion handler. [CN] 留出时间让被取消的任务调用完成回调。
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
         XCTAssertNotNil(webView.url)
+    }
+
+    /// [EN] A scheme task that only counts what the package answers it with.
+    /// [CN] 只记录离线包对它做了什么应答的 scheme task。
+    private final class FakeSchemeTask: NSObject, WKURLSchemeTask {
+        let request: URLRequest
+        private(set) var responses: [URLResponse] = []
+        private(set) var received = Data()
+        private(set) var finished = 0
+        private(set) var failures: [Error] = []
+        var calls: Int { responses.count + finished + failures.count + (received.isEmpty ? 0 : 1) }
+        init(_ url: String) { request = URLRequest(url: URL(string: url)!) }
+        func didReceive(_ response: URLResponse) { responses.append(response) }
+        func didReceive(_ data: Data) { received.append(data) }
+        func didFinish() { finished += 1 }
+        func didFailWithError(_ error: Error) { failures.append(error) }
+        func didPerformRedirection(_ response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(request) }
+    }
+
+    private func silentListener() -> (socket: Int32, port: UInt16) {
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        _ = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        listen(listener, 8)
+        var named = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &named) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(listener, $0, &length) } }
+        return (listener, UInt16(bigEndian: named.sin_port))
+    }
+
+    private func wait(seconds: TimeInterval) {
+        let done = expectation(description: "wait")
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { done.fulfill() }
+        wait(for: [done], timeout: seconds + 20)
+    }
+
+    // [EN] gap-1 without WebKit: `stop` comes while the fallback request is open; the task that `stop` cancelled must not answer the
+    //      stopped scheme task. The old code answered it with the cancellation error, on every system.
+    // [CN] 不依赖 WebKit 的 gap-1：回退请求未完成时 `stop` 到来；被 `stop` 取消的任务不能再应答已停止的 scheme task。旧代码在所有系统上都会用取消错误应答。
+    func testAStoppedSchemeTaskIsNotAnsweredAfterItsNetworkTaskWasCancelled() {
+        let silent = silentListener()
+        defer { close(silent.socket) }
+        let package = CYLOfflinePackage(scheme: "cyl-offline-fake", directory: nil)
+        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let task = FakeSchemeTask("cyl-offline-fake://127.0.0.1:\(silent.port)/missing.png")
+        package.webView(webView, start: task)
+        wait(seconds: 1)
+        package.webView(webView, stop: task)
+        wait(seconds: 2)
+        XCTAssertEqual(task.calls, 0, "nothing answers a stopped task: \(task.failures)")
+    }
+
+    // [EN] cookie-offline-11: the fallback does not follow a redirect to another origin; the other server gets no request and the page gets an error.
+    // [CN] cookie-offline-11：回退不跟随到其他源的重定向；另一个服务器收不到请求，页面得到错误。
+    func testTheFallbackDoesNotFollowARedirectToAnotherOrigin() {
+        let first = CYLLocalHTTPServer(), second = CYLLocalHTTPServer()
+        XCTAssertTrue(first.start()); XCTAssertTrue(second.start())
+        defer { first.stop(); second.stop() }
+        first.redirectTarget = "http://127.0.0.1:\(second.port)/echo"
+        let cookie = HTTPCookie(properties: [.domain: "127.0.0.1", .path: "/", .name: "cylOfflineSecret", .value: "SECRET"])!
+        HTTPCookieStorage.shared.setCookie(cookie)
+        defer { HTTPCookieStorage.shared.deleteCookie(cookie) }
+        let package = CYLOfflinePackage(scheme: "cyl-offline-redirect", directory: nil)
+        package.fallbackScheme = "http"
+        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let task = FakeSchemeTask("cyl-offline-redirect://127.0.0.1:\(first.port)/togo")
+        package.webView(webView, start: task)
+        let deadline = Date(timeIntervalSinceNow: 30)
+        while task.calls == 0, deadline.timeIntervalSinceNow > 0 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1)) }
+        XCTAssertEqual(task.failures.count, 1, "the page gets an error")
+        XCTAssertTrue(task.responses.isEmpty, "and nothing of the 3xx answer")
+        XCTAssertTrue(second.requests.isEmpty, "the other origin received no request: \(second.requests)")
+    }
+
+    // [EN] cookie-offline-11: the answer of a server keeps its own CORS headers (none here); only files of the package get `*`.
+    // [CN] cookie-offline-11：服务器的应答保留其自己的 CORS 头（这里没有）；只有包内文件带 `*`。
+    func testOnlyFilesOfThePackageGetAWildcardCorsHeader() {
+        let server = CYLLocalHTTPServer()
+        XCTAssertTrue(server.start())
+        defer { server.stop() }
+        let package = CYLOfflinePackage(scheme: "cyl-offline-cors", directory: nil)
+        package.fallbackScheme = "http"
+        package.resolver = { $0.path == "/inside.js" ? CYLOfflineResource(data: Data("1".utf8), mimeType: "text/javascript") : nil }
+        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let inside = FakeSchemeTask("cyl-offline-cors://127.0.0.1:\(server.port)/inside.js")
+        package.webView(webView, start: inside)
+        XCTAssertEqual((inside.responses.first as? HTTPURLResponse)?.value(forHTTPHeaderField: "Access-Control-Allow-Origin"), "*")
+        let fallback = FakeSchemeTask("cyl-offline-cors://127.0.0.1:\(server.port)/page")
+        package.webView(webView, start: fallback)
+        let deadline = Date(timeIntervalSinceNow: 30)
+        while fallback.finished == 0, deadline.timeIntervalSinceNow > 0 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1)) }
+        let http = fallback.responses.first as? HTTPURLResponse
+        XCTAssertEqual(http?.statusCode, 200)
+        XCTAssertNil(http?.value(forHTTPHeaderField: "Access-Control-Allow-Origin"), "the fallback adds no wildcard of its own")
+    }
+
+    // [EN] cookie-offline-7: a sibling folder whose name starts with the package folder's name is not served (encoded `..%2F`, which WebKit passes on).
+    // [CN] cookie-offline-7：名称以包目录名开头的同级目录不会被提供（编码形式的 `..%2F`，WebKit 会原样传递）。
+    func testASiblingFolderWithTheSamePrefixIsNotServed() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-sibling-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let package = root.appendingPathComponent("offline"), sibling = root.appendingPathComponent("offline-old/h")
+        try FileManager.default.createDirectory(at: package.appendingPathComponent("h"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
+        try "secret".write(to: sibling.appendingPathComponent("f.txt"), atomically: true, encoding: .utf8)
+        try "ok".write(to: package.appendingPathComponent("h/f.txt"), atomically: true, encoding: .utf8)
+        let offline = CYLOfflinePackage(scheme: "cyl-offline-sib", directory: package)
+        offline.fallsBackToNetwork = false
+        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let sneaky = FakeSchemeTask("cyl-offline-sib://h/..%2F..%2Foffline-old%2Fh%2Ff.txt")
+        offline.webView(webView, start: sneaky)
+        XCTAssertEqual((sneaky.responses.first as? HTTPURLResponse)?.statusCode, 404, "the sibling folder's file is not served")
+        let normal = FakeSchemeTask("cyl-offline-sib://h/f.txt")
+        offline.webView(webView, start: normal)
+        XCTAssertEqual((normal.responses.first as? HTTPURLResponse)?.statusCode, 200)
     }
 }

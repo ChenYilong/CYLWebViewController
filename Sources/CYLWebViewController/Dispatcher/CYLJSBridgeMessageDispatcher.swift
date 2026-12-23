@@ -45,6 +45,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
         message.method = json["method"] as? String
         message.data = json["data"] as? [String: Any]
         message.callbackId = json["callbackId"] as? String
+        message.frameOrigin = (message.data?[CYLJSBridgeEngine.frameOriginKey]) as? String
         // [EN] A message that comes from H5 as JSON never carries a native callback; a native call sets `callback`
         //      on the message directly (CYLJSBridgeEngine.dispatchCall).
         // [CN] 来自 H5 的 JSON 消息不会带本地回调；本地调用会直接给 message 设置 `callback`
@@ -170,6 +171,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
                     let callbackMessageResponse = CYLJSBridgeMessage()
                     callbackMessageResponse.messageType = .callback
                     callbackMessageResponse.callbackId = callbackId
+                    callbackMessageResponse.frameOrigin = message.frameOrigin
                     callbackMessageResponse.data = response
                     CYLJSBridgeLogger.log("Send out", module: resolvedModuleName, method: resolvedMethodName, data: response)
                     self.dispatchMessageResponse(callbackMessageResponse)
@@ -234,6 +236,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
         var messageJson = [String: Any]()
         messageJson["messageType"] = message.messageType == .callback ? "callback" : "event"
         messageJson["callbackId"] = message.callbackId
+        messageJson["frameOrigin"] = message.frameOrigin
         messageJson["eventName"] = message.eventName
         messageJson["data"] = message.data
 
