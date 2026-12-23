@@ -7,6 +7,7 @@ import com.cyl.webview.CYLJSBridgeModule
 import com.cyl.webview.CYLWebViewHttpDns
 import com.cyl.webview.CYLWebViewPreloader
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
@@ -55,43 +56,7 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
         // [EN] `CYLWebViewHttpDns` of Dart. A method channel handler runs on the platform (main) thread, which the core requires.
         // [CN] Dart 的 `CYLWebViewHttpDns`。method channel 的处理器运行在平台（主）线程，正是核心所要求的。
         httpDnsChannel = MethodChannel(binding.binaryMessenger, HTTPDNS_CHANNEL).also { channel ->
-            channel.setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "enable" -> {
-                        // [EN] The flag is applied for this call only when `enable` succeeds; a failed `enable` leaves the previous value (review of #64). [CN] 仅当 `enable` 成功时才应用该开关；`enable` 失败则保持原值（#64 评审）。
-                        val previous = CYLWebViewHttpDns.fallbackToSystemDns
-                        call.argument<Boolean>("fallbackToSystemDns")?.let { CYLWebViewHttpDns.fallbackToSystemDns = it }
-                        val started = try {
-                            CYLWebViewHttpDns.enable(hostMappings(call.argument<Map<*, *>>("hostMappings")))
-                        } catch (error: Throwable) {
-                            CYLWebViewHttpDns.fallbackToSystemDns = previous
-                            return@setMethodCallHandler result.error("enable_failed", error.message, null)
-                        }
-                        if (!started) CYLWebViewHttpDns.fallbackToSystemDns = previous
-                        result.success(started)
-                    }
-                    "getFallbackToSystemDns" -> result.success(CYLWebViewHttpDns.fallbackToSystemDns)
-                    "setFallbackToSystemDns" -> {
-                        // [EN] A missing or non-boolean argument is an error, not a silent `true`. [CN] 缺少参数或类型不是布尔值是错误，而不是悄悄变成 `true`。
-                        val value = call.argument<Boolean>("fallbackToSystemDns")
-                        if (value == null) result.error("bad_args", "fallbackToSystemDns must be a boolean", null)
-                        else {
-                            CYLWebViewHttpDns.fallbackToSystemDns = value
-                            result.success(null)
-                        }
-                    }
-                    "setHostMappings" -> {
-                        CYLWebViewHttpDns.setHostMappings(hostMappings(call.argument<Map<*, *>>("hostMappings")))
-                        result.success(null)
-                    }
-                    "disable" -> {
-                        CYLWebViewHttpDns.disable()
-                        result.success(null)
-                    }
-                    "isEnabled" -> result.success(CYLWebViewHttpDns.isEnabled)
-                    else -> result.notImplemented()
-                }
-            }
+            channel.setMethodCallHandler(::onHttpDnsCall)
         }
         binding.platformViewRegistry.registerViewFactory(VIEW_TYPE, object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
             override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
@@ -112,14 +77,53 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
         httpDnsChannel = null
     }
 
-    // [EN] Keeps the entries whose key and value are both strings. [CN] 只保留键和值都是字符串的条目。
-    private fun hostMappings(raw: Map<*, *>?): Map<String, String> =
-        raw.orEmpty().entries.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }.toMap()
-
     companion object {
         const val VIEW_TYPE = "com.cyl.webview/CYLWebView"
         const val PRELOADER_CHANNEL = "com.cyl.webview/CYLWebViewPreloader"
         const val HTTPDNS_CHANNEL = "com.cyl.webview/CYLWebViewHttpDns"
+
+        // [EN] Keeps the entries whose key and value are both strings. [CN] 只保留键和值都是字符串的条目。
+        private fun hostMappings(raw: Map<*, *>?): Map<String, String> =
+            raw.orEmpty().entries.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }.toMap()
+
+        // [EN] The HTTPDNS channel; internal for the unit test. [CN] HTTPDNS channel；internal 供单元测试使用。
+        internal fun onHttpDnsCall(call: MethodCall, result: MethodChannel.Result) {
+            when (call.method) {
+                "enable" -> {
+                    // [EN] The flag is applied for this call only when `enable` succeeds; a failed `enable` leaves the previous value (review of #64). [CN] 仅当 `enable` 成功时才应用该开关；`enable` 失败则保持原值（#64 评审）。
+                    val previous = CYLWebViewHttpDns.fallbackToSystemDns
+                    call.argument<Boolean>("fallbackToSystemDns")?.let { CYLWebViewHttpDns.fallbackToSystemDns = it }
+                    val started = try {
+                        CYLWebViewHttpDns.enable(hostMappings(call.argument<Map<*, *>>("hostMappings")))
+                    } catch (error: Throwable) {
+                        CYLWebViewHttpDns.fallbackToSystemDns = previous
+                        return result.error("enable_failed", error.message, null)
+                    }
+                    if (!started) CYLWebViewHttpDns.fallbackToSystemDns = previous
+                    result.success(started)
+                }
+                "getFallbackToSystemDns" -> result.success(CYLWebViewHttpDns.fallbackToSystemDns)
+                "setFallbackToSystemDns" -> {
+                    // [EN] A missing or non-boolean argument is an error, not a silent `true`. [CN] 缺少参数或类型不是布尔值是错误，而不是悄悄变成 `true`。
+                    val value = call.argument<Boolean>("fallbackToSystemDns")
+                    if (value == null) result.error("bad_args", "fallbackToSystemDns must be a boolean", null)
+                    else {
+                        CYLWebViewHttpDns.fallbackToSystemDns = value
+                        result.success(null)
+                    }
+                }
+                "setHostMappings" -> {
+                    CYLWebViewHttpDns.setHostMappings(hostMappings(call.argument<Map<*, *>>("hostMappings")))
+                    result.success(null)
+                }
+                "disable" -> {
+                    CYLWebViewHttpDns.disable()
+                    result.success(null)
+                }
+                "isEnabled" -> result.success(CYLWebViewHttpDns.isEnabled)
+                else -> result.notImplemented()
+            }
+        }
 
         private val nativeModuleFactories = LinkedHashMap<String, CYLFlutterNativeModuleFactory>()
 

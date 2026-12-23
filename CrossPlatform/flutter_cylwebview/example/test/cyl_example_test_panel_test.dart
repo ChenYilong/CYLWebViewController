@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cyl_web_view_controller_example/cyl_example_pages.dart';
 import 'package:cyl_web_view_controller_example/cyl_example_panel_logic.dart';
 import 'package:cyl_web_view_controller_example/cyl_example_test_panel.dart';
 import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// [EN] The probe operators, the host mapping input and the switches of the shared data file on Flutter.
@@ -126,6 +128,25 @@ void main() {
     final timedOut = model.runs[info.id]!.rows.where((row) => row.value == 'timed out');
     expect(timedOut.length, probes);
     expect(timedOut.every((row) => !row.ok && !row.skipped), isTrue);
+  });
+
+  // [EN] The status of a card is a CVCM tag (docs/instructions/examples.md, rule 16), and a tap on it opens the card.
+  // [CN] 卡片状态是 CVCM 标签（docs/instructions/examples.md 规则 16），点击它打开该卡片。
+  testWidgets('the status of a card is a CVCM tag that opens the card', (tester) async {
+    tester.view.physicalSize = const Size(800, 40000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async => call.method == 'create' ? 1 : null);
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform_views, null));
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: CYLExampleTestPanel(model: model, onClose: () {})));
+    final tags = find.byWidgetPredicate((widget) =>
+        widget is CYLExampleTagListView && jsonEncode(widget.configuration).contains('"${cylStatusTitle(CYLStatus.notRun)}"'));
+    expect(tags, findsNWidgets(model.infos.where((info) => model.statusOf(info) == CYLStatus.notRun).length));
+    await tester.tapAt(tester.getTopLeft(tags.first) + const Offset(8, 1));
+    expect(model.selected, model.infos.firstWhere((info) => model.statusOf(info) == CYLStatus.notRun).id);
+    await tester.pumpWidget(const SizedBox());
   });
 }
 

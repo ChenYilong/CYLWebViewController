@@ -363,34 +363,28 @@ class CYLExampleTestModel extends ChangeNotifier {
 
 const Color _green = Color(0xFF34C759);
 const Color _red = Color(0xFFFF3B30);
-const Color _orange = Color(0xFFFF9500);
 const Color _gray = Color(0xFF8E8E93);
-
-Color _chipColor(CYLStatus status) => switch (status) {
-      CYLStatus.passed => _green,
-      CYLStatus.failed => _red,
-      CYLStatus.manual => _orange,
-      _ => _gray,
-    };
 
 TextStyle _style(BuildContext context, {double size = 15, FontWeight weight = FontWeight.w400, bool dim = false}) {
   final base = cylExampleIsDark(context) ? const Color(0xFFFFFFFF) : const Color(0xFF000000);
   return TextStyle(color: dim ? base.withValues(alpha: 0.6) : base, fontSize: size, fontWeight: weight, decoration: TextDecoration.none);
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip(this.status);
+/// [EN] The status of a card: one CVCM tag, as in the Android and React Native panels (rule 16: a state is a tag, never a chip of
+///      my own). It takes no touches, so a tap on it opens the card like a tap anywhere else on it.
+/// [CN] 卡片状态：一个 CVCM 标签，与 Android、React Native 面板相同（规则 16：状态就是标签，不自己画 chip）。它不接收触摸，
+///      点在标签上与点在卡片其他位置一样打开卡片。
+class _StatusTag extends StatelessWidget {
+  const _StatusTag(this.status);
   final CYLStatus status;
 
   @override
-  Widget build(BuildContext context) {
-    final color = _chipColor(status);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
-      child: Text(cylStatusTitle(status), style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600, decoration: TextDecoration.none)),
-    );
-  }
+  Widget build(BuildContext context) => IgnorePointer(
+        child: CYLExampleTagListView(
+          sizesToContent: true,
+          configuration: cylExampleTagList([CYLExampleTagSection('', [CYLExampleTag(cylStatusTitle(status))])]),
+        ),
+      );
 }
 
 class _Button extends StatelessWidget {
@@ -477,7 +471,7 @@ class CYLExampleTestPanel extends StatelessWidget {
             const SizedBox(height: 4),
             Text(info.summary, maxLines: 3, overflow: TextOverflow.ellipsis, style: _style(context, size: 13, dim: true)),
             const SizedBox(height: 4),
-            Align(alignment: Alignment.centerLeft, child: _Chip(model.statusOf(info))),
+            _StatusTag(model.statusOf(info)),
           ]),
         ),
       );
@@ -488,8 +482,10 @@ class CYLExampleTestPanel extends StatelessWidget {
       _header(context, '${(model.data['topRightButton'] as Map?)?['title'] ?? 'Test'}', 'Close', onClose),
       _message(context),
       Expanded(
-        child: SingleChildScrollView(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // [EN] Lazy: only the cards on screen create the native view of their status tag. [CN] 惰性构建：只有屏幕上的卡片创建状态标签的原生视图。
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
             _summary(context),
             for (final group in CYLGroup.values) ...[
               _label(context, '${cylGroupTitle(group)} (${model.infos.where((info) => info.group == group).length})', top: 16, dim: false, size: 15),
@@ -507,7 +503,7 @@ class CYLExampleTestPanel extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 child: Text('Not available on $cylTestPlatformName:\n${[for (final (title, reason) in unavailable) '- $title: $reason'].join('\n')}', style: _style(context, size: 12, dim: true)),
               ),
-          ]),
+          ],
         ),
       ),
     ]);
@@ -592,7 +588,7 @@ class CYLExampleTestPanel extends StatelessWidget {
   Widget _detail(BuildContext context, CYLScenarioInfo info) {
     final children = <Widget>[
       Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text(info.title, style: _style(context, size: 18, weight: FontWeight.w700))),
-      Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Align(alignment: Alignment.centerLeft, child: _Chip(model.statusOf(info)))),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: _StatusTag(model.statusOf(info))),
     ];
     if (info.kind == CYLKind.manual) {
       // [EN] A manual case is a checklist: do this, then look for that. [CN] 手动用例是清单：先做这些，再看那些。

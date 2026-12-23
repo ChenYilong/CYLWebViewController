@@ -1,5 +1,7 @@
 ## Unreleased
 
+* [EN] Example Test panel (#53): the status of a card is a CVCM tag, not a chip of its own, and the list builds only the visible cards. A Kotlin test checks that the Android plugin forwards `setFallbackToSystemDns` and `getFallbackToSystemDns` to the native class (#64).
+* [CN] 示例测试面板（#53）：卡片状态改用 CVCM 标签，不再自绘 chip；列表只构建可见的卡片。新增 Kotlin 测试，检查 Android 插件把 `setFallbackToSystemDns` 与 `getFallbackToSystemDns` 转发给原生类（#64）。
 * [EN] Android build: the plugin compiles the core's `CYLLocalServer`, so it now declares Ktor, slf4j-nop and kotlinx.coroutines; without them the example APK did not build.
 * [CN] Android 构建：插件会一并编译核心的 `CYLLocalServer`，因此声明 Ktor、slf4j-nop 与 kotlinx.coroutines；缺少它们时示例 APK 无法构建。
 * [EN] `CYLWebViewHttpDns.fallbackToSystemDns` is now a `Future<bool>` that reads the native value (it was a Dart copy that started at true, so a value set in Kotlin or before a hot restart was overwritten by the example panel). The example panel limits `about:blank` to 5 s and all probes of a run to 10 s, so a probe that never answers no longer leaves the panel busy. Dart tests with a mocked channel.

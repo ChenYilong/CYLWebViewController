@@ -102,4 +102,5 @@ dependencies {
     implementation("io.ktor:ktor-server-cio:3.3.5")
     implementation("org.slf4j:slf4j-nop:2.0.17")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    testImplementation("junit:junit:4.13.2")
 }

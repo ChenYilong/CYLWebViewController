@@ -182,12 +182,16 @@ jobs:
     name: Flutter analyze and tests
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: CrossPlatform/flutter_cylwebview
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           channel: stable
@@ -199,6 +203,12 @@ jobs:
         run: |
           flutter pub get
           flutter test
+      - name: Kotlin tests of the Android plugin
+        working-directory: CrossPlatform/flutter_cylwebview/example
+        run: |
+          flutter build apk --config-only
+          cd android
+          ./gradlew :cyl_web_view_controller:testDebugUnitTest
 
   # [EN] Compile check: the plugin compiles the Android core's sources itself, so a new dependency of the core breaks only
   #      this build (it did: CYLLocalServer needed Ktor). No test runs here.
