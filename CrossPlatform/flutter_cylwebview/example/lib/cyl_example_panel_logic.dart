@@ -266,6 +266,10 @@ const int cylLimitSeconds = 30;
 ///      更早真实页面的迟到结束仅凭地址分不出；面板先加载 `about:blank` 并等待其结束来防范（#53 评审；Android：`blankFirst`、`pageFinished`）。
 bool cylEndBelongsToLoad(String? stateUrl, String? loadingUrl) => (stateUrl == 'about:blank') == (loadingUrl == 'about:blank');
 
+/// [EN] The limits of `about:blank` before a run and of all probes of one run. [CN] 运行前 `about:blank` 的时限，以及一次运行全部检查的时限。
+const int cylBlankLimitSeconds = 5;
+const int cylProbeLimitSeconds = 10;
+
 const String cylTimeoutText = 'did not finish loading in 30 s';
 
 /// [EN] Builds the rows of a run (Android: `CYLPanelLogic.run`). [loaded] false means the page did not load ([loadError] says why);

@@ -256,10 +256,13 @@ class CYLWebView extends StatefulWidget {
   final Set<String>? allowedOriginRules;
 
   /// [EN] true: the page's `XMLHttpRequest` and `fetch` are sent by native code (`CYLJSBridgeConfig.enableAjaxHook` of the
-  ///      Android library, the module `ajax`). Native code sends the request with the WebView's cookies and makes no
-  ///      same-origin / CORS check: only for pages the app fully trusts. Read once, when the native view is created.
+  ///      Android library, the module `ajax`). Native code applies the browser's origin rules itself: cookies go to another origin
+  ///      only with `withCredentials`, a non-simple request there needs a preflight, and an answer of another origin reaches the page
+  ///      only when its CORS headers allow it. The app sends the request, so use it only for pages the app trusts.
+  ///      Read once, when the native view is created.
   /// [CN] 为 true 时，页面的 `XMLHttpRequest` 与 `fetch` 由原生代码发送（Android 库的 `CYLJSBridgeConfig.enableAjaxHook`，即 `ajax` 模块）。
-  ///      原生发送请求时带着 WebView 的 Cookie，且不做同源 / CORS 检查：只用于 App 完全信任的页面。仅在创建原生视图时读取一次。
+  ///      原生代码自己执行浏览器的源规则：仅在 `withCredentials` 时向其他源发送 Cookie，
+  ///      发往其他源的非简单请求需要预检，其他源的应答只有在 CORS 头允许时才交给页面。请求由 App 发出，因此只用于 App 信任的页面。仅在创建原生视图时读取一次。
   final bool enableAjaxHook;
 
   /// [EN] true: the native web view is taken from the Android library's `CYLWebViewPool` and given back when the widget
@@ -393,12 +396,17 @@ class CYLWebViewHttpDns {
 
   static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
 
-  static bool _fallbackToSystemDns = true;
-
-  /// [EN] The value this API last set (true before any call): the native side has no getter. A caller that changes the flag for a while
-  ///      reads it first and puts it back afterwards (the example panel does).
-  /// [CN] 本 API 最近一次设置的值（尚未调用时为 true）：原生侧没有读取方法。临时修改该开关的调用方先读取，之后恢复（示例面板就是这样做的）。
-  static bool get fallbackToSystemDns => _fallbackToSystemDns;
+  /// [EN] The native value (Android), so a value set in Kotlin or before a hot restart is seen; true on other platforms. A caller
+  ///      that changes the flag for a while reads it first and puts it back afterwards (the example panel does).
+  /// [CN] 原生侧的值（Android），因此能读到在 Kotlin 中或热重启前设置的值；其他平台为 true。临时修改该开关的调用方先读取，之后恢复（示例面板就是这样做的）。
+  static Future<bool> get fallbackToSystemDns async {
+    if (defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      return await _channel.invokeMethod<bool>('getFallbackToSystemDns') ?? true;
+    } on MissingPluginException {
+      return true;
+    }
+  }
 
   /// [EN] Starts the proxy for every web view of the process. [hostMappings]: host name to IP literal. False when
   ///      this web view has no proxy override (nothing starts). Calling it again only replaces the mappings.
@@ -408,14 +416,12 @@ class CYLWebViewHttpDns {
   /// [CN] [fallbackToSystemDns]：可选，见 [setFallbackToSystemDns]；null 表示保持现状（默认 true）。
   static Future<bool> enable(Map<String, String> hostMappings, {bool? fallbackToSystemDns}) async {
     if (defaultTargetPlatform != TargetPlatform.android) return false;
-    final started = await _channel.invokeMethod<bool>('enable', {
+    return await _channel.invokeMethod<bool>('enable', {
           'hostMappings': hostMappings,
           // [EN] `?value` (null-aware element) needs Dart 3.8; pubspec.yaml requires ^3.13.7. [CN] `?value`（空感知元素）需要 Dart 3.8；pubspec.yaml 要求 ^3.13.7。
           'fallbackToSystemDns': ?fallbackToSystemDns,
         }) ??
         false;
-    if (started && fallbackToSystemDns != null) _fallbackToSystemDns = fallbackToSystemDns;
-    return started;
   }
 
   /// [EN] Whether a host without a mapping, or whose mapped IPs all fail, is looked up with the system DNS (default true). Set false
@@ -428,7 +434,6 @@ class CYLWebViewHttpDns {
   static Future<void> setFallbackToSystemDns(bool value) async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     await _channel.invokeMethod<void>('setFallbackToSystemDns', {'fallbackToSystemDns': value});
-    _fallbackToSystemDns = value;
   }
 
   /// [EN] Replaces the mappings when the HTTPDNS answers change; no effect while disabled. [CN] HTTPDNS 结果变化时替换映射；未启用时无效。

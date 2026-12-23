@@ -48,9 +48,9 @@ bool cylProbePasses(String op, Object? actual, Object? expected) {
 
 /// [EN] The state of the Test panel: the switches, the host mapping input, the cards and the outcome of their runs. The
 ///      Browser tab gives it the three things it cannot do itself: [setView] (a new view for new creation parameters),
-///      [load] (load a page and wait for the end: null is loaded, else why not) and [evaluate] (the page's JavaScript).
+///      [load] (load a page and wait for the end, at most the given time: null is loaded, else why not) and [evaluate] (the page's JavaScript).
 /// [CN] 测试面板的状态：开关、域名映射输入、卡片及其运行结果。Browser 页提供它自己做不到的三件事：[setView]（创建参数变化时换新视图）、
-///      [load]（加载页面并等待结束：null 表示已加载，否则为原因）与 [evaluate]（在页面中执行 JavaScript）。
+///      [load]（加载页面并在给定时间内等待结束：null 表示已加载，否则为原因）与 [evaluate]（在页面中执行 JavaScript）。
 class CYLExampleTestModel extends ChangeNotifier {
   CYLExampleTestModel({
     required this.data,
@@ -65,7 +65,7 @@ class CYLExampleTestModel extends ChangeNotifier {
 
   final Map<String, Object?> data;
   final Future<void> Function({required bool ajaxHook, required bool webViewPool, required bool reload}) setView;
-  final Future<String?> Function(String url) load;
+  final Future<String?> Function(String url, Duration limit) load;
   final Future<String?> Function(String script) evaluate;
 
   /// [EN] The cards (scenarios, local server scenarios, DNS cases). [CN] 卡片（场景、本地服务场景、DNS 用例）。
@@ -201,7 +201,7 @@ class CYLExampleTestModel extends ChangeNotifier {
     on
       ..clear()
       ..addAll(wanted);
-    final previousFallback = CYLWebViewHttpDns.fallbackToSystemDns;
+    final previousFallback = await CYLWebViewHttpDns.fallbackToSystemDns;
     try {
       // [EN] The case's system-DNS setting holds for this run only (Android: `fallbackToSystemDns`); the previous value comes back (review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效（Android：`fallbackToSystemDns`）；之后恢复之前的值（#63 评审）。
       await CYLWebViewHttpDns.setFallbackToSystemDns(info.fallbackToSystemDns ?? true);
@@ -221,29 +221,44 @@ class CYLExampleTestModel extends ChangeNotifier {
   Future<CYLPanelRun> _runPage(CYLScenarioInfo info, String url) async {
     // [EN] about:blank first: the end of the previous page (or its late events) is over before the target loads, so a stale event
     //      cannot end this run. [CN] 先加载 about:blank：上一个页面（及其迟到的事件）在目标加载前已结束，因此过期事件不会结束本次运行。
-    await load('about:blank');
-    final error = await load(url);
+    await load('about:blank', const Duration(seconds: cylBlankLimitSeconds));
+    final error = await load(url, const Duration(seconds: cylLimitSeconds));
     if (error != null) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: error, probes: _unreadProbes(info), timedOut: error == cylTimeoutText);
     // [EN] A second for scripts that build the page after the load event. [CN] 留一秒给 load 事件之后才构建页面的脚本。
     await Future<void>.delayed(Duration(milliseconds: info.probes.isEmpty ? 300 : 1000));
     if (info.expectLoadFail || info.probes.isEmpty) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: true);
     final rows = <CYLPanelRow>[];
-    for (final probe in info.probes) {
-      final id = '${probe['id']}';
-      if (probe['where'] != 'page') {
-        // [EN] A native probe reads the app's cookie store; the Flutter wrapper has no call for it. [CN] 原生检查读取 App 的 cookie 存储；Flutter 封装没有对应调用。
-        rows.add(CYLPanelRow(id, cylProbeLabel(id), false, 'native probe, not read here', skipped: true));
-        continue;
+    // [EN] One limit for all probes: a lost render process never answers, and the panel must get free again. [CN] 所有检查共用一个时限：渲染进程丢失后永远不会应答，面板必须恢复可用。
+    var timedOut = false;
+    final expired = Completer<String?>();
+    final timer = Timer(const Duration(seconds: cylProbeLimitSeconds), () {
+      timedOut = true;
+      expired.complete(null);
+    });
+    try {
+      for (final probe in info.probes) {
+        final id = '${probe['id']}';
+        if (probe['where'] != 'page') {
+          // [EN] A native probe reads the app's cookie store; the Flutter wrapper has no call for it. [CN] 原生检查读取 App 的 cookie 存储；Flutter 封装没有对应调用。
+          rows.add(CYLPanelRow(id, cylProbeLabel(id), false, 'native probe, not read here', skipped: true));
+          continue;
+        }
+        final raw = timedOut ? null : await Future.any([evaluate('${probe['js']}'), expired.future]);
+        if (timedOut) {
+          rows.add(CYLPanelRow(id, cylProbeLabel(id), false, 'timed out'));
+          continue;
+        }
+        Object? actual = raw;
+        try {
+          if (raw != null) actual = jsonDecode(raw);
+        } on FormatException {
+          actual = raw;
+        }
+        final expect = probe['expect'] as Map? ?? const {};
+        rows.add(CYLPanelRow(id, cylProbeLabel(id), cylProbePasses('${expect['op']}', actual, expect['value']), cylShorten(raw)));
       }
-      final raw = await evaluate('${probe['js']}');
-      Object? actual = raw;
-      try {
-        if (raw != null) actual = jsonDecode(raw);
-      } on FormatException {
-        actual = raw;
-      }
-      final expect = probe['expect'] as Map? ?? const {};
-      rows.add(CYLPanelRow(id, cylProbeLabel(id), cylProbePasses('${expect['op']}', actual, expect['value']), cylShorten(raw)));
+    } finally {
+      timer.cancel();
     }
     return cylPanelRun(expectLoadFail: false, loaded: true, probes: rows);
   }
@@ -308,8 +323,8 @@ class CYLExampleTestModel extends ChangeNotifier {
     await _guard(info.id, 'Running ${info.title} with the switch ON, then OFF...', () => _runCompare(info));
   }
 
-  /// [EN] Runs every automated card that needs no real IP, one after the other; each is bounded by 30 s, so the queue always ends.
-  /// [CN] 依次运行所有可自动运行且不需要真实 IP 的卡片；每张最多 30 秒，因此队列一定会结束。
+  /// [EN] Runs every automated card that needs no real IP, one after the other; each step of a card is time-limited, so the queue always ends.
+  /// [CN] 依次运行所有可自动运行且不需要真实 IP 的卡片；每张卡片的每一步都有时限，因此队列一定会结束。
   Future<void> runAll() async {
     if (running != null || runningAll) return;
     runningAll = true;

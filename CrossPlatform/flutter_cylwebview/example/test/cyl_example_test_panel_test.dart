@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:cyl_web_view_controller_example/cyl_example_panel_logic.dart';
 import 'package:cyl_web_view_controller_example/cyl_example_test_panel.dart';
+import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,7 +32,7 @@ void main() {
     final model = CYLExampleTestModel(
       data: data,
       setView: ({required ajaxHook, required webViewPool, required reload}) async {},
-      load: (_) async => null,
+      load: (_, _) async => null,
       evaluate: (_) async => null,
       ajaxHook: false,
       webViewPool: true,
@@ -44,18 +46,10 @@ void main() {
   });
 
   // [EN] Review of #53 (run flow): a run loads about:blank first, then the case's address; a page that never ends is a timeout and
-  //      not a refusal; a late result of the first load cannot turn a later run's answer around. [CN] #53 评审（运行流程）：运行先加载
-  //      about:blank，再加载用例地址；一直不结束的页面是超时而不是被拒绝；第一次加载迟到的结果不会改变之后运行的结果。
+  //      not a refusal. [CN] #53 评审（运行流程）：运行先加载
+  //      about:blank，再加载用例地址；一直不结束的页面是超时而不是被拒绝。
   test('a run loads about:blank first, and a page that never ends is a timeout', () async {
-    // [EN] The HTTPDNS channel answers (the run sets and restores the system-DNS flag, on Android). [CN] HTTPDNS channel 作答（运行会设置并恢复系统 DNS 开关，仅 Android）。
-    const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
-    final calls = <String>[];
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(dns, (call) async {
-      if (call.method == 'setFallbackToSystemDns') calls.add('${(call.arguments as Map)['fallbackToSystemDns']}');
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(dns, null));
+    final calls = _mockHttpDns();
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     final data = (jsonDecode(File('../../../Example-Shared/catalog/cyl_webview_scenarios.json').readAsStringSync()) as Map).cast<String, Object?>();
@@ -64,8 +58,8 @@ void main() {
     final model = CYLExampleTestModel(
       data: data,
       setView: ({required ajaxHook, required webViewPool, required reload}) async {},
-      load: (url) async {
-        loaded.add(url);
+      load: (url, limit) async {
+        loaded.add('$url ${limit.inSeconds}');
         return url == 'about:blank' ? null : (timeOut ? cylTimeoutText : null);
       },
       evaluate: (_) async => null,
@@ -75,18 +69,90 @@ void main() {
     final info = model.infos.firstWhere((card) => card.id == 'dnsBaseline');
     expect(info.automated, isTrue);
     await model.run(info);
-    expect(loaded.first, 'about:blank');
+    expect(loaded.first, 'about:blank 5');
     expect(loaded.length, 2);
+    expect(loaded.last, endsWith(' $cylLimitSeconds'));
     expect(model.runs[info.id]!.timedOut, isTrue);
     expect(model.runs[info.id]!.rows.first.ok, isFalse);
     // [EN] The next run gets its own answer: nothing of the timeout is kept. [CN] 下一次运行得到自己的结果：超时不留任何痕迹。
     timeOut = false;
     loaded.clear();
     await model.run(info);
-    expect(loaded.first, 'about:blank');
+    expect(loaded.first, 'about:blank 5');
     expect(model.runs[info.id]!.timedOut, isFalse);
     expect(model.runs[info.id]!.rows.first.ok, isTrue);
-    // [EN] Every run sets the case's value and puts the previous one back (true for a case without the field). [CN] 每次运行设置用例的值，之后恢复之前的值（无该字段的用例为 true）。
+    // [EN] Each run: the value for the run, then the previous one back (true here). [CN] 每次运行：先设置运行用的值，再恢复之前的值（此处为 true）。
     expect(calls, ['true', 'true', 'true', 'true']);
   });
+
+  // [EN] A card without `fallbackToSystemDns` runs with true, a DNS case with its own value, and the app's value comes back after each run.
+  // [CN] 没有 `fallbackToSystemDns` 的卡片以 true 运行，DNS 用例以自己的值运行，每次运行后恢复 App 的值。
+  test('the system-DNS fallback of the app comes back after each run', () async {
+    final calls = _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await CYLWebViewHttpDns.setFallbackToSystemDns(false);
+    addTearDown(() => CYLWebViewHttpDns.setFallbackToSystemDns(true));
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    for (final (id, wanted) in [('dnsBaseline', 'true'), ('dnsPollutedLoopback', 'false')]) {
+      calls.clear();
+      await model.run(model.infos.firstWhere((card) => card.id == id));
+      expect(calls, [wanted, 'false'], reason: id);
+    }
+  });
+
+  // [EN] A probe that never answers (the render process is gone) ends the run after one limit for all probes; the panel is free again.
+  // [CN] 一直不应答的检查（渲染进程已丢失）在所有检查共用的时限后结束本次运行；面板恢复可用。
+  testWidgets('a probe that never answers ends the run as timed out', (tester) async {
+    _mockHttpDns();
+    var asked = 0;
+    final model = _model(
+      load: (_, _) async => null,
+      evaluate: (_) {
+        asked++;
+        return Completer<String?>().future;
+      },
+    );
+    final info = model.infos.firstWhere((card) => card.id == 'githubLogin');
+    final probes = info.probes.where((probe) => probe['where'] == 'page').length;
+    expect(probes, greaterThan(1));
+    var done = false;
+    model.run(info).then((_) => done = true);
+    await tester.pump(const Duration(seconds: 1)); // [EN] The wait for the page's scripts. [CN] 等待页面脚本。
+    await tester.pump(const Duration(seconds: 10));
+    expect(done, isTrue);
+    expect(model.running, isNull);
+    expect(asked, 1);
+    final timedOut = model.runs[info.id]!.rows.where((row) => row.value == 'timed out');
+    expect(timedOut.length, probes);
+    expect(timedOut.every((row) => !row.ok && !row.skipped), isTrue);
+  });
 }
+
+/// [EN] Answers the HTTPDNS channel with a stored system-DNS flag (true at first); the result lists every value set.
+/// [CN] 用保存的系统 DNS 开关（初始为 true）应答 HTTPDNS channel；返回值记录每次设置的值。
+List<String> _mockHttpDns() {
+  const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+  final calls = <String>[];
+  var fallback = true;
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(dns, (call) async {
+    if (call.method == 'getFallbackToSystemDns') return fallback;
+    if (call.method == 'setFallbackToSystemDns') {
+      fallback = (call.arguments as Map)['fallbackToSystemDns'] as bool;
+      calls.add('$fallback');
+    }
+    return null;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(dns, null));
+  return calls;
+}
+
+CYLExampleTestModel _model({required Future<String?> Function(String, Duration) load, required Future<String?> Function(String) evaluate}) => CYLExampleTestModel(
+      data: (jsonDecode(File('../../../Example-Shared/catalog/cyl_webview_scenarios.json').readAsStringSync()) as Map).cast<String, Object?>(),
+      setView: ({required ajaxHook, required webViewPool, required reload}) async {},
+      load: load,
+      evaluate: evaluate,
+      ajaxHook: false,
+      webViewPool: true,
+    );

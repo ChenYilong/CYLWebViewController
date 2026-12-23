@@ -70,6 +70,7 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
                         if (!started) CYLWebViewHttpDns.fallbackToSystemDns = previous
                         result.success(started)
                     }
+                    "getFallbackToSystemDns" -> result.success(CYLWebViewHttpDns.fallbackToSystemDns)
                     "setFallbackToSystemDns" -> {
                         // [EN] A missing or non-boolean argument is an error, not a silent `true`. [CN] 缺少参数或类型不是布尔值是错误，而不是悄悄变成 `true`。
                         val value = call.argument<Boolean>("fallbackToSystemDns")

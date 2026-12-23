@@ -221,12 +221,12 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
     if (reload) await _controller.loadUrl(address);
   }
 
-  // [EN] Loads [url] and waits for the end of the load (at most 30 seconds): null is loaded, else why not. The panel adds the wait for the page's scripts. [CN] 加载 [url] 并等待加载结束（最多 30 秒）：null 表示已加载，否则为原因。面板自己再等待页面脚本。
-  Future<String?> _loadAndWait(String url) async {
+  // [EN] Loads [url] and waits for the end of the load (at most [limit]): null is loaded, else why not. The panel adds the wait for the page's scripts. [CN] 加载 [url] 并等待加载结束（最多 [limit]）：null 表示已加载，否则为原因。面板自己再等待页面脚本。
+  Future<String?> _loadAndWait(String url, Duration limit) async {
     final end = _loadEnd = Completer<String?>();
     _loadingUrl = url;
     await _controller.loadUrl(url);
-    final error = await end.future.timeout(const Duration(seconds: cylLimitSeconds), onTimeout: () => cylTimeoutText);
+    final error = await end.future.timeout(limit, onTimeout: () => cylTimeoutText);
     _loadEnd = null;
     return error;
   }
