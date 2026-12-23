@@ -7,6 +7,7 @@ export type CYLWebViewHttpDnsNative = {
   setHostMappings(hostMappings: Record<string, string>): Promise<void>;
   disable(): Promise<void>;
   isEnabled(): Promise<boolean>;
+  getFallbackToSystemDns?: () => Promise<boolean>;
   setFallbackToSystemDns?(value: boolean): Promise<void>;
 };
 
@@ -37,11 +38,11 @@ export type CYLWebViewHttpDns = {
    */
   setFallbackToSystemDns(value: boolean): Promise<void>;
   /**
-   * [EN] The value this API last set (true before any call): the native side has no getter. A caller that changes the flag for a while
-   *      reads it first and puts it back afterwards (the example panel does).
-   * [CN] 本 API 最近一次设置的值（尚未调用时为 true）：原生侧没有读取方法。临时修改该开关的调用方先读取，之后恢复（示例面板就是这样做的）。
+   * [EN] The native value; with an older native module without the getter, the value this API last set (true before any call). A caller that
+   *      changes the flag for a while reads it first and puts it back afterwards (the example panel does).
+   * [CN] 原生侧的值；旧原生模块没有读取方法时为本 API 最近一次设置的值（尚未调用时为 true）。临时修改该开关的调用方先读取，之后恢复（示例面板就是这样做的）。
    */
-  fallbackToSystemDns(): boolean;
+  fallbackToSystemDns(): Promise<boolean>;
   /** [EN] Replaces the mappings; no effect while disabled. [CN] 替换映射；未启用时无效。 */
   setHostMappings(hostMappings: Record<string, string>): Promise<void>;
   /** [EN] Stops the proxy and restores the default routing. [CN] 停止代理并恢复默认路由。 */
@@ -55,8 +56,7 @@ export type CYLWebViewHttpDns = {
  * [CN] 在原生侧之上（或没有原生侧）构建该 API。
  */
 export function createCYLWebViewHttpDns(native: CYLWebViewHttpDnsNative | null | undefined): CYLWebViewHttpDns {
-  // [EN] The last value this API set (the native side has no getter); `enable` puts it back when it fails (review of #65).
-  // [CN] 本 API 最近一次设置的值（原生侧没有读取方法）；`enable` 失败时恢复它（#65 评审）。
+  // [EN] The last value this API set, for a native module without the getter. [CN] 本 API 最近一次设置的值，用于没有读取方法的原生模块。
   let fallback = true;
   const hasFlag = (): boolean => typeof native?.setFallbackToSystemDns === 'function';
   const setFlag = async (value: boolean): Promise<void> => {
@@ -66,13 +66,16 @@ export function createCYLWebViewHttpDns(native: CYLWebViewHttpDnsNative | null |
     await native!.setFallbackToSystemDns!(value);
     fallback = value;
   };
+  const readFlag = async (): Promise<boolean> =>
+    typeof native?.getFallbackToSystemDns === 'function' ? native.getFallbackToSystemDns() : fallback;
   return {
     enable: async (hostMappings, options) => {
       if (!native) {
         return false;
       }
-      const previous = fallback;
       const asked = options?.fallbackToSystemDns;
+      // [EN] Read only when it may have to be put back (review of #65). [CN] 仅在可能需要恢复时读取（#65 评审）。
+      const previous = asked === undefined ? fallback : await readFlag();
       if (asked !== undefined) {
         await setFlag(asked);
       }
@@ -92,7 +95,7 @@ export function createCYLWebViewHttpDns(native: CYLWebViewHttpDnsNative | null |
     setFallbackToSystemDns: async (value) => {
       await setFlag(value);
     },
-    fallbackToSystemDns: () => fallback,
+    fallbackToSystemDns: readFlag,
     setHostMappings: async (hostMappings) => {
       await native?.setHostMappings(hostMappings);
     },

@@ -101,9 +101,26 @@ test('fallbackToSystemDns() reads the value last set, true at first', async () =
     isEnabled: async () => false,
     setFallbackToSystemDns: async () => {},
   });
-  assert.strictEqual(dns.fallbackToSystemDns(), true);
+  assert.strictEqual(await dns.fallbackToSystemDns(), true);
   await dns.setFallbackToSystemDns(false);
-  assert.strictEqual(dns.fallbackToSystemDns(), false);
+  assert.strictEqual(await dns.fallbackToSystemDns(), false);
   await dns.setFallbackToSystemDns(true);
-  assert.strictEqual(dns.fallbackToSystemDns(), true);
+  assert.strictEqual(await dns.fallbackToSystemDns(), true);
+});
+
+// [EN] Review of PR 73 (rn-3): the app may have set the flag natively. [CN] PR 73 评审（rn-3）：App 可能已在原生侧设置该开关。
+test('the value set natively is read, and a failed enable puts it back', async () => {
+  const calls = [];
+  let value = false;
+  const dns = createCYLWebViewHttpDns({
+    enable: async () => false,
+    setHostMappings: async () => {},
+    disable: async () => {},
+    isEnabled: async () => false,
+    getFallbackToSystemDns: async () => value,
+    setFallbackToSystemDns: async (v) => { value = v; calls.push(v); },
+  });
+  assert.strictEqual(await dns.fallbackToSystemDns(), false);
+  await dns.enable({}, { fallbackToSystemDns: true });
+  assert.deepStrictEqual(calls, [true, false]);
 });

@@ -29,6 +29,9 @@ class CYLWebViewHttpDnsModule(reactContext: ReactApplicationContext) : ReactCont
   }
 
   @ReactMethod
+  fun getFallbackToSystemDns(promise: Promise) = onMain(promise) { CYLWebViewHttpDns.fallbackToSystemDns }
+
+  @ReactMethod
   fun setHostMappings(hostMappings: ReadableMap?, promise: Promise) = onMain(promise) {
     CYLWebViewHttpDns.setHostMappings(toMap(hostMappings))
     null

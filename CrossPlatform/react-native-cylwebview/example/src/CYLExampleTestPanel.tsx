@@ -347,7 +347,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       return { run: null, problem: refused };
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const previousFallback = CYLWebViewHttpDns.fallbackToSystemDns();
+    const previousFallback = await CYLWebViewHttpDns.fallbackToSystemDns();
     try {
       // [EN] The case's system-DNS setting holds for this run only: every way out puts the previous value back (review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都会恢复之前的值（#63 评审）。
       await CYLWebViewHttpDns.setFallbackToSystemDns(card.fallbackToSystemDns ?? true);

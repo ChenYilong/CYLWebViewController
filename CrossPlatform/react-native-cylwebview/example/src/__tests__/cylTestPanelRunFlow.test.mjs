@@ -37,7 +37,7 @@ globalThis.cylStubs = {
       isEnabled: async () => native.hostMapping,
       enable: async (mappings) => { native.log.push('hostMapping true'); native.mappings = mappings; native.hostMapping = true; return true; },
       disable: async () => { native.log.push('hostMapping false'); native.hostMapping = false; },
-      fallbackToSystemDns: () => native.fallback,
+      fallbackToSystemDns: async () => native.fallback,
       setFallbackToSystemDns: async (value) => { native.fallback = value; native.fallbackLog.push(value); },
     },
   },
