@@ -44,6 +44,10 @@ Not copied from CYLTabBarController: the Carthage, analyzer, release, publish an
 Carthage framework, no release workflow and no screenshot tests yet).
 未照搬：Carthage、静态分析、发布与截图任务（本包尚无 Carthage framework、发布流程与截图测试）。
 
+## Test jobs are manual (owner, 2026-12-23) / 测试任务改为手动
+- **[EN]** CI keeps only the compile checks: `ios.yml` `shellcheck`, `js-bundle`, `spm`, `demo`; `cross-platform.yml` `android-demo`, `android-r8`, `react-native-types`. The test jobs `ios.yml` `unit-tests` and `cross-platform.yml` `bridge-script`, `android`, `flutter` run only on a manual trigger (`gh workflow run ios.yml`, `gh workflow run cross-platform.yml`); on a push or pull request they are skipped. The integrator tests on its own machine. Job names are unchanged, so a required check keeps its name. Nothing was deleted.
+- **[CN]** CI 只保留编译检查：`ios.yml` 的 `shellcheck`、`js-bundle`、`spm`、`demo`；`cross-platform.yml` 的 `android-demo`、`android-r8`、`react-native-types`。测试任务 `ios.yml` 的 `unit-tests` 与 `cross-platform.yml` 的 `bridge-script`、`android`、`flutter` 只在手动触发时运行（`gh workflow run ios.yml`、`gh workflow run cross-platform.yml`）；推送或 PR 时被跳过。集成者在自己的机器上测试。任务名未变，必需检查的名称不变。没有删除任何内容。
+
 ## Dry run of the local CI / 本地 CI 干跑 (2026-12-18, rule: [ci-cd.md](instructions/ci-cd.md))
 
 - **[EN]** Ran on the Mac, on `master` content plus the instruction files: the 11 `node` steps of `cross-platform.yml` and `ios.yml`, `shellcheck`

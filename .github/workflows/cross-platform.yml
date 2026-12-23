@@ -1,5 +1,9 @@
 # [EN] The checks of the packages that are not iOS which need no device: the copies of the bridge script are those the
 #      iOS core ships, the wire protocol holds, and the dispatchers of every platform pass their unit tests.
+# [EN] Owner, 2026-12-23: CI keeps only the compile checks (android-demo, android-r8, react-native-types); the test jobs
+#      (bridge-script, android, flutter) run only on a manual trigger (workflow_dispatch). Nothing is deleted.
+# [CN] owner，2026-12-23：CI 只保留编译检查（android-demo、android-r8、react-native-types）；测试任务（bridge-script、android、
+#      flutter）只在手动触发（workflow_dispatch）时运行。没有删除任何任务。
 # [CN] 非 iOS 各包中无需设备的检查：桥接脚本的拷贝与 iOS 核心发布的一致、通信协议成立、各平台分发器的单元测试通过。
 name: Cross-platform
 
@@ -7,6 +11,7 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,7 +22,8 @@ concurrency:
 
 jobs:
   bridge-script:
-    name: Bridge script and JavaScript tests
+    name: Bridge script and JavaScript tests (manual)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +67,8 @@ jobs:
         run: node --test --experimental-strip-types src/__tests__/cylPanelV2Logic.test.mjs
 
   android:
-    name: Android unit tests
+    name: Android unit tests (manual)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -161,7 +168,8 @@ jobs:
       - run: npm test
 
   flutter:
-    name: Flutter analyze and tests
+    name: Flutter analyze and tests (manual)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
