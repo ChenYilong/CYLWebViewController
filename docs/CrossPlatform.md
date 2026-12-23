@@ -96,6 +96,9 @@ The iOS core has five parts. "n/a" means the problem the part solves does not ex
 | Render process ended (white screen) | WebKit reloads by itself (tested through `CYLWebView`) | `CYLWebViewClient.onRenderProcessGone` keeps the app alive; `CYLWebViewContainer` makes a new web view and loads the page again; `CYLWebViewPool` drops dead web views; listener `CYLWebView.onRenderProcessGone` for your own web view (tested on an emulator) | TODO (`onRenderExited`) | as Android: the container makes a new web view, and the widget's modules and callbacks are put on it again (fixed 2026-12-13; run on an emulator with a killed render process) | as Android: the same, for the view manager (fixed 2026-12-13; run on an emulator) | n/a |
 | Container (title, progress, back) | `CYLWebBrowserViewController` | `CYLWebViewActivity` | `CYLWebViewContainer` | `CYLWebView` widget | `CYLWebView` component | `cyl-web-view` |
 
+**[EN]** Open on iOS: the address, header, SameSite and answer size rules of [AjaxHook.md](AjaxHook.md) ("Addresses, headers, cookies and size"); only Android and HarmonyOS have them.  
+**[CN]** iOS 待办：[AjaxHook.md](AjaxHook.md) 中“地址、请求头、Cookie 与大小”的规则目前只有 Android 与 HarmonyOS 实现。
+
 "Yes" means the shared demo page reported it on an emulator (log below). "Not run" means the code is written and has
 not been exercised. iOS for Flutter and React Native is a stub (decision 4).
 

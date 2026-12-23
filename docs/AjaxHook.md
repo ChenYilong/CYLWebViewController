@@ -218,6 +218,19 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 - **[EN]** `Origin: null` is not sent after a cross-origin hop.
 - **[CN]** 跨源跳转之后不发送 `Origin: null`。
 
+### Addresses, headers, cookies and size / 地址、请求头、Cookie 与大小
+
+- **[EN]** Android and HarmonyOS: native code parses the address once and uses only the rebuilt one for the origin check, cookies and the connection. Only http and https. A host with characters other than letters, digits, dot, minus and underscore, and not an IPv6 literal, ends with status 0. The bridge script turns a non-ASCII address into the web view's form, so this affects only direct module calls, native callers and redirects. HarmonyOS does not follow a redirect whose `Location` has a non-ASCII host; a punycode host works.
+- **[CN]** Android 与 HarmonyOS：原生代码只解析一次地址，源检查、Cookie 与连接都只用重建后的地址。仅支持 http 与 https。主机含字母、数字、点、减号、下划线以外的字符且不是 IPv6 字面量时，以状态 0 结束。桥接脚本会把非 ASCII 地址转成 WebView 的形式，因此只影响直接的模块调用、原生调用方与重定向。HarmonyOS 不跟随 `Location` 主机为非 ASCII 的重定向；punycode 主机可以。
+- **[EN]** A header name from a page must be an HTTP token and its value must hold no line break; others are ignored.
+- **[CN]** 页面给出的请求头名称必须是 HTTP token，值不得含换行；否则忽略。
+- **[EN]** SameSite, Android and HarmonyOS: a `withCredentials` request to another site carries no cookie marked Strict or Lax, unless its `Domain` covers the page's host. Same site: an equal host, a subdomain, or two hosts both in `ajaxSameSiteHosts` (ASCII form). Android without `GET_COOKIE_INFO`, an app cookie store without `crossSiteCookieHeader`, and HarmonyOS always, send no cookie at all to another site. Limit: unmarked cookies are sent as before, although a browser would hold them back for a truly foreign site.
+- **[CN]** SameSite（Android、HarmonyOS）：发往其他站点的 `withCredentials` 请求不携带标记为 Strict 或 Lax 的 Cookie，除非其 `Domain` 覆盖页面的主机。同站指：主机相同、子域名，或两个主机都在 `ajaxSameSiteHosts` 中（ASCII 形式）。不支持 `GET_COOKIE_INFO` 的 Android、没有 `crossSiteCookieHeader` 的 App Cookie 存储，以及 HarmonyOS（总是），向其他站点不发送任何 Cookie。限制：未标记的 Cookie 照旧发送，而浏览器对真正的外站不会发送。
+- **[EN]** Android: an answer over `ajaxMaxResponseBytes` ends with status 0 and an error. The default is a sixteenth of the app's largest heap; this value was chosen, not measured.
+- **[CN]** Android：超过 `ajaxMaxResponseBytes` 的应答以状态 0 和错误结束。默认值为应用最大堆内存的十六分之一；该值是选定的，未经测量。
+- **[EN]** Android: a `dispatchCall` `send` of a request opened with `async=false` answers its callback later, from a network thread.
+- **[CN]** Android：以 `async=false` 打开的请求经 `dispatchCall` 发送 `send` 时，稍后在网络线程回调。
+
 ## Limits / 限制
 
 - **[EN]** Still as before in `.ajaxHook` mode: no upload progress; `responseType` `document` gets text; setting one

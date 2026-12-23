@@ -158,6 +158,27 @@ void main() {
     expect((view.creationParams as Map)['useWebViewPool'], true);
     expect((view.creationParams as Map)['enableAjaxHook'], false);
     expect((view.creationParams as Map)['usePrerenderedPage'], false);
+    expect((view.creationParams as Map)['ajaxSameSiteHosts'], isEmpty);
+    expect((view.creationParams as Map)['ajaxMaxResponseBytes'], 0);
+    await tester.pumpWidget(const SizedBox());
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('on Android the creation parameters carry the Ajax settings', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async => call.method == 'create' ? 1 : null);
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: CYLWebView(
+        controller: CYLWebViewController(),
+        ajaxSameSiteHosts: const {'www.example.com', 'api.example.org'},
+        ajaxMaxResponseBytes: 5000000000,
+      ),
+    ));
+    final view = tester.widget<AndroidView>(find.byType(AndroidView));
+    expect((view.creationParams as Map)['ajaxSameSiteHosts'], ['www.example.com', 'api.example.org']);
+    expect((view.creationParams as Map)['ajaxMaxResponseBytes'], 5000000000);
     await tester.pumpWidget(const SizedBox());
     messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
     debugDefaultTargetPlatformOverride = null;

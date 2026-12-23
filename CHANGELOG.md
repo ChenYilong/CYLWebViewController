@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Behaviour change**, Android and HarmonyOS: a `withCredentials` Ajax request to another site no longer carries cookies marked Strict or Lax, unless their `Domain` covers the page's host (setting `ajaxSameSiteHosts`; Flutter: `CYLWebView(ajaxSameSiteHosts:)`).
+- **[CN]** **行为变化**（Android、HarmonyOS）：发往其他站点的 `withCredentials` Ajax 请求不再携带标记为 Strict 或 Lax 的 Cookie，除非其 `Domain` 覆盖页面主机（设置 `ajaxSameSiteHosts`；Flutter：`CYLWebView(ajaxSameSiteHosts:)`）。
+- **[EN]** **Behaviour change**, Android: an Ajax answer over `ajaxMaxResponseBytes` (default: a sixteenth of the largest heap) ends with status 0 and an error. A `dispatchCall` `send` of a synchronous request answers later, from a network thread.
+- **[CN]** **行为变化**（Android）：超过 `ajaxMaxResponseBytes`（默认最大堆内存的十六分之一）的 Ajax 应答以状态 0 和错误结束。同步请求经 `dispatchCall` 发送 `send` 时改为稍后在网络线程回调。
+- **[EN]** Android and HarmonyOS: an Ajax address is parsed once and only http and https are sent; header names must be HTTP tokens and values hold no line break. See [docs/AjaxHook.md](docs/AjaxHook.md).
+- **[CN]** Android 与 HarmonyOS：Ajax 地址只解析一次，仅发送 http 与 https；请求头名称须为 HTTP token，值不含换行。见 [docs/AjaxHook.md](docs/AjaxHook.md)。
 - **[EN]** **Behaviour change**, Android apps with their own `WebViewClient`: call `onPageStarted(url)`, no longer `onPageStarted()`. Without the url a `file:` page whose origin the WebView does not report loses same-origin access for Ajax. On a WebView without `DOCUMENT_START_SCRIPT` and `WEB_MESSAGE_LISTENER` the Ajax hook now stays off.
 - **[CN]** **行为变化**（自带 `WebViewClient` 的 Android App）：请调用 `onPageStarted(url)`，不要再调用 `onPageStarted()`。不传 url 时，WebView 未报告源的 `file:` 页面会失去 Ajax 同源访问。不支持 `DOCUMENT_START_SCRIPT` 与 `WEB_MESSAGE_LISTENER` 的 WebView 上 Ajax hook 现在保持关闭。
 - **[EN]** Android, React Native, Flutter: an app with R8 on and without Google Material no longer stops with `Missing class com.google.android.material.appbar.AppBarLayout`; the core's consumer rules cover it and the React Native and Flutter packages pass them on.

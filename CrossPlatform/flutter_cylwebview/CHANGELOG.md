@@ -1,5 +1,7 @@
 ## Unreleased
 
+* [EN] `CYLWebView(ajaxSameSiteHosts:, ajaxMaxResponseBytes:)` (Android): the two Ajax hook settings of the core. From the core's SameSite rule on, a request to another site no longer carries Strict or Lax cookies unless the hosts are listed.
+* [CN] `CYLWebView(ajaxSameSiteHosts:, ajaxMaxResponseBytes:)`（Android）：核心的两项 Ajax hook 设置。按核心的 SameSite 规则，发往其他站点的请求不再携带 Strict 或 Lax Cookie，除非列出了这些主机。
 * [EN] Android plugin: passes the core's consumer R8 rules to the app.
 * [CN] Android 插件：把核心的 consumer R8 规则交给 App。
 * [EN] Example Test panel (#53): the status of a card is a CVCM tag, not a chip of its own, and the list builds only the visible cards. A Kotlin test checks that the Android plugin forwards `setFallbackToSystemDns` and `getFallbackToSystemDns` to the native class (#64).
