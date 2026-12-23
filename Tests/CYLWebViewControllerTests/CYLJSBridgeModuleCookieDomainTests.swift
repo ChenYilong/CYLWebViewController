@@ -146,6 +146,9 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         XCTAssertFalse(stored("cylDomOwn").isEmpty, "the iframe sets its own cookie")
         XCTAssertFalse(message.contains("cylSealTop"), "the iframe cannot read the cookies of the top page's host: \(message)")
         XCTAssertTrue(message.hasPrefix("read="), "the iframe got an answer: \(message)")
+        // [EN] `read=null` is what a call without an answer gives (`setCookie` itself always gives null): then "nothing stored" above would prove nothing, so the read must have an object.
+        // [CN] 没有应答的调用得到 `read=null`（`setCookie` 本身总是得到 null）：那样上面的"没有保存"就什么也证明不了，所以读取的结果必须是对象。
+        XCTAssertTrue(message.hasPrefix("read={"), "the iframe's calls got an answer: \(message)")
     }
 
     // [EN] Answers go to the frame that asked: an iframe of another origin that listens to every message sees nothing of the top page's
@@ -272,7 +275,7 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         </script></body></html>
         """
         CYLWebKitWarmUp.runOnce()
-        let configuration = WKWebViewConfiguration()
+        let configuration = cylTestConfiguration()
         configuration.setURLSchemeHandler(SchemeHandler(html: html), forURLScheme: "cyltest")
         let webView = CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
         let window = UIWindow(frame: webView.frame)

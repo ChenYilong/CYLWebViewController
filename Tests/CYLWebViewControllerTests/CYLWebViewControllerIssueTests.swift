@@ -41,6 +41,7 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
 
     func testSwiftModuleIsCalledFromJavaScript() {
         let webView = makeWebView()
+        showInWindow(webView)
         let engine = CYLJSBridgeEngine.bridge(for: webView)
         engine.moduleRegister.registerModuleClass(CYLTestCounterModule.self)
         loadHTML("<html><body>module</body></html>", baseURL: "https://example.com/", in: webView, waiter: waiter)
@@ -121,6 +122,7 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
 
     func testIssue64SyncCallWorksDuringPush() {
         let webView = makeWebView()
+        showInWindow(webView)
         // [EN] The web view holds its engine weakly: the test keeps it alive. [CN] WebView 弱引用引擎：测试需要持有它。
         let engine = CYLJSBridgeEngine.bridge(for: webView)
         defer { withExtendedLifetime(engine) {} }
@@ -143,6 +145,7 @@ final class CYLWebViewControllerIssueTests: XCTestCase {
 
     func testSyncCallThatCannotBeDoneAnswersNull() {
         let webView = makeWebView()
+        showInWindow(webView)
         let engine = CYLJSBridgeEngine.bridge(for: webView)
         defer { withExtendedLifetime(engine) {} }
         loadHTML("<html><body>sync</body></html>", baseURL: "https://example.com/", in: webView, waiter: waiter)

@@ -50,16 +50,16 @@ final class CYLWebHostMappingTests: XCTestCase {
         }
         XCTAssertTrue(active)
         XCTAssertTrue(CYLWebHostMapping.isActive)
-        let good = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let good = WKWebView(frame: .zero, configuration: cylTestConfiguration())
         // [EN] The first load after the proxy starts can lose the race with the proxy configuration on a cold
         //      simulator (seen once): one more attempt, in a fresh web view. [CN] 冷启动模拟器上，代理刚启动后的首次加载
         //      可能赶不上代理配置（出现过一次）：用新的 web view 再试一次。
         var loaded = await load(good)
-        if !loaded { loaded = await load(WKWebView(frame: .zero, configuration: WKWebViewConfiguration())) }
+        if !loaded { loaded = await load(WKWebView(frame: .zero, configuration: cylTestConfiguration())) }
         XCTAssertTrue(loaded, "the mapped IP serves the page: \(lastError)")
 
         CYLWebHostMapping.setHostMappings(["cyl-mapped.invalid": "127.0.0.9"])
-        let bad = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let bad = WKWebView(frame: .zero, configuration: cylTestConfiguration())
         let failed = await load(bad)
         XCTAssertFalse(failed, "an IP that serves nothing fails, which proves the mapping is used")
     }
@@ -89,7 +89,7 @@ final class CYLWebHostMappingTests: XCTestCase {
         }
         XCTAssertTrue(active)
         func fresh() -> WKWebView {
-            let configuration = WKWebViewConfiguration()
+            let configuration = cylTestConfiguration()
             CYLOfflinePackage.installRegistered(in: configuration)
             return WKWebView(frame: .zero, configuration: configuration)
         }

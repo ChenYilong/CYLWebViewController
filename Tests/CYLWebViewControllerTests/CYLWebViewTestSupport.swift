@@ -69,7 +69,7 @@ enum CYLWebKitWarmUp {
             if delegate.failed || attemptEnd.timeIntervalSinceNow <= 0 {
                 delegate.failed = false
                 attemptEnd = Date(timeIntervalSinceNow: 20)
-                let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+                let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
                 webView.navigationDelegate = delegate
                 webView.load(URLRequest(url: url))
                 webViews.append(webView)
@@ -80,6 +80,19 @@ enum CYLWebKitWarmUp {
         webViews.forEach { $0.navigationDelegate = nil }
         server.stop()
     }
+}
+
+/// [EN] The configuration of every web view of these tests. `isFraudulentWebsiteWarningEnabled` is off: on the simulators of this Mac (iOS 27.2, and
+///      26.5 for pages that stay a while) WebKit waits for the Safe Browsing check of a page before it answers `prompt()` and sometimes before it
+///      finishes a page or answers `evaluateJavaScript`; with the check pending, synchronous bridge calls get no answer. Measured in
+///      /Users/chenyilong/cyl-reviews/pr73-272. The library and apps keep the default; only the tests switch it off.
+/// [CN] 这些测试中所有 WebView 的配置。`isFraudulentWebsiteWarningEnabled` 关闭：在本机的模拟器上（iOS 27.2，以及页面停留一段时间的 26.5），
+///      WebKit 在页面的 Safe Browsing 检查结束前不应答 `prompt()`，有时也不结束页面加载或不应答 `evaluateJavaScript`；检查未完成时同步桥调用得不到
+///      应答。实测见 /Users/chenyilong/cyl-reviews/pr73-272。库与 App 保持默认值；只有测试关闭它。
+func cylTestConfiguration() -> WKWebViewConfiguration {
+    let configuration = WKWebViewConfiguration()
+    if #available(iOS 27.0, *) { configuration.preferences.isFraudulentWebsiteWarningEnabled = false }
+    return configuration
 }
 
 extension XCTestCase {
@@ -101,7 +114,18 @@ extension XCTestCase {
 
     func makeWebView() -> CYLWebView {
         CYLWebKitWarmUp.runOnce()
-        return CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: WKWebViewConfiguration())
+        return CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: cylTestConfiguration())
+    }
+
+    /// [EN] Puts the web view in a visible window until the test ends. A web view in no window stops answering `evaluateJavaScript` about a
+    ///      second after its page loaded (iOS 26.5 simulator, also a plain web view without this library); tests that use the loaded page use this.
+    /// [CN] 把 web view 放进可见窗口，直到测试结束。不在窗口里的 web view 在页面加载约一秒后不再应答 `evaluateJavaScript`（iOS 26.5 模拟器，不含本库的普通
+    ///      web view 也一样）；使用已加载页面的测试用本方法。
+    func showInWindow(_ webView: WKWebView) {
+        let window = UIWindow(frame: webView.frame)
+        window.addSubview(webView)
+        window.isHidden = false
+        addTeardownBlock { window.isHidden = true }
     }
 
     func loadHTML(_ html: String, baseURL: String, in webView: WKWebView, waiter: CYLNavigationWaiter) {
@@ -113,17 +137,40 @@ extension XCTestCase {
         waitForExpectations(timeout: 120)
     }
 
+    /// [EN] Removes the cookies whose domain contains `hostPart` from `HTTPCookieStorage.shared` and from the web views' `WKHTTPCookieStore`
+    ///      (the library copies the web view's cookies back into the shared store), and waits until the web view store has finished.
+    /// [CN] 从 `HTTPCookieStorage.shared` 和 WebView 的 `WKHTTPCookieStore` 中删除域名含 `hostPart` 的 cookie（库会把 WebView 的 cookie 复制回共享存储），
+    ///      并等待 WebView 的存储完成。
+    func removeCookies(hostPart: String) {
+        HTTPCookieStorage.shared.cookies?.filter { $0.domain.contains(hostPart) }.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
+        let store = WKWebsiteDataStore.default().httpCookieStore
+        let listed = expectation(description: "cookies of \(hostPart) listed")
+        store.getAllCookies { cookies in
+            let own = cookies.filter { $0.domain.contains(hostPart) }
+            guard !own.isEmpty else { listed.fulfill(); return }
+            let group = DispatchGroup()
+            own.forEach { group.enter(); store.delete($0) { group.leave() } }
+            group.notify(queue: .main) { listed.fulfill() }
+        }
+        wait(for: [listed], timeout: 20)
+    }
+
+    /// [EN] A completion that arrives after the wait has timed out is ignored: it must not report into the next test (the timeout fails its own test).
+    /// [CN] 等待超时之后才到达的回调被忽略：不能把结果报到下一个测试里（超时本身让当前测试失败）。
     @discardableResult
     func evaluate(_ script: String, in webView: WKWebView) -> Any? {
-        var value: Any?
+        final class Box { var value: Any?; var closed = false }
+        let box = Box()
         let done = expectation(description: script)
         webView.evaluateJavaScript(script) { result, error in
+            guard !box.closed else { return }
             XCTAssertNil(error, "\(String(describing: error))")
-            value = result
+            box.value = result
             done.fulfill()
         }
         wait(for: [done], timeout: 20)
-        return value
+        box.closed = true
+        return box.value
     }
 }
 

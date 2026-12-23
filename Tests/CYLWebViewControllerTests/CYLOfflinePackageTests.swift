@@ -35,7 +35,7 @@ final class CYLOfflinePackageTests: XCTestCase {
     func testAPackageAnswersThePageAndItsXHRWithoutTheNetwork() throws {
         let (package, root) = try makePackage()
         defer { try? FileManager.default.removeItem(at: root) }
-        let configuration = WKWebViewConfiguration()
+        let configuration = cylTestConfiguration()
         CYLOfflinePackage.registered = [package]
         defer { CYLOfflinePackage.registered = [] }
         CYLOfflinePackage.installRegistered(in: configuration)
@@ -64,7 +64,7 @@ final class CYLOfflinePackageTests: XCTestCase {
         let outside = root.deletingLastPathComponent().appendingPathComponent("cyl-outside.txt")
         try "secret".write(to: outside, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: outside) }
-        let configuration = WKWebViewConfiguration()
+        let configuration = cylTestConfiguration()
         package.install(in: configuration)
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
         // [EN] In a window: a web view that is not on screen may have its script calls held back by WebKit. [CN] 放入窗口：不在屏幕上的 WebView，其脚本调用可能被 WebKit 暂缓。
@@ -107,7 +107,7 @@ final class CYLOfflinePackageTests: XCTestCase {
             return url.path == "/index.html"
                 ? CYLOfflineResource(data: Data("<html><body><img src='/missing.png'></body></html>".utf8), mimeType: "text/html") : nil
         }
-        let configuration = WKWebViewConfiguration()
+        let configuration = cylTestConfiguration()
         package.install(in: configuration)
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
         // [EN] In a window: a web view that is not on screen may have its script calls held back by WebKit. [CN] 放入窗口：不在屏幕上的 WebView，其脚本调用可能被 WebKit 暂缓。
@@ -178,7 +178,7 @@ final class CYLOfflinePackageTests: XCTestCase {
         let silent = silentListener()
         defer { close(silent.socket) }
         let package = CYLOfflinePackage(scheme: "cyl-offline-fake", directory: nil)
-        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
         let task = FakeSchemeTask("cyl-offline-fake://127.0.0.1:\(silent.port)/missing.png")
         package.webView(webView, start: task)
         wait(seconds: 1)
@@ -199,7 +199,7 @@ final class CYLOfflinePackageTests: XCTestCase {
         defer { HTTPCookieStorage.shared.deleteCookie(cookie) }
         let package = CYLOfflinePackage(scheme: "cyl-offline-redirect", directory: nil)
         package.fallbackScheme = "http"
-        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
         let task = FakeSchemeTask("cyl-offline-redirect://127.0.0.1:\(first.port)/togo")
         package.webView(webView, start: task)
         let deadline = Date(timeIntervalSinceNow: 90)
@@ -218,7 +218,7 @@ final class CYLOfflinePackageTests: XCTestCase {
         let package = CYLOfflinePackage(scheme: "cyl-offline-cors", directory: nil)
         package.fallbackScheme = "http"
         package.resolver = { $0.path == "/inside.js" ? CYLOfflineResource(data: Data("1".utf8), mimeType: "text/javascript") : nil }
-        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
         let inside = FakeSchemeTask("cyl-offline-cors://127.0.0.1:\(server.port)/inside.js")
         package.webView(webView, start: inside)
         XCTAssertEqual((inside.responses.first as? HTTPURLResponse)?.value(forHTTPHeaderField: "Access-Control-Allow-Origin"), "*")
@@ -243,7 +243,7 @@ final class CYLOfflinePackageTests: XCTestCase {
         try "ok".write(to: package.appendingPathComponent("h/f.txt"), atomically: true, encoding: .utf8)
         let offline = CYLOfflinePackage(scheme: "cyl-offline-sib", directory: package)
         offline.fallsBackToNetwork = false
-        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
         let sneaky = FakeSchemeTask("cyl-offline-sib://h/..%2F..%2Foffline-old%2Fh%2Ff.txt")
         offline.webView(webView, start: sneaky)
         XCTAssertEqual((sneaky.responses.first as? HTTPURLResponse)?.statusCode, 404, "the sibling folder's file is not served")

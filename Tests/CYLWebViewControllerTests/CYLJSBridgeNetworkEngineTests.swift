@@ -29,7 +29,7 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         CYLJSBridgeNetworkEngine.uninstall()
         CYLJSBridgeConfig.ajaxTransport = nil
         // [EN] The engine's session uses the shared cookie storage: leave nothing for the next test. [CN] 引擎的 session 使用共享 cookie 存储：不给下一个测试留下 cookie。
-        HTTPCookieStorage.shared.cookies?.filter { $0.domain.contains("cyl-engine") }.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
+        removeCookies(hostPart: "cyl-engine.invalid")
         engine?.config.enableAjaxHook = false
         engine = nil
         window?.isHidden = true

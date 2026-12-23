@@ -131,7 +131,7 @@ class CYLWebViewControllerLoginRedirectTests: XCTestCase {
     /// [EN] Whether a plain `WKWebView` (no bridge) sends a Secure cookie of its own store over loopback `http://localhost` (loopback only, not other hosts). [CN] 不带桥的普通 `WKWebView` 是否会通过回环地址 `http://localhost` 发送（仅回环地址，其他主机不会）自己存储中的 Secure cookie。
     func platformSendsSecureCookiesOverLoopbackHTTP() -> Bool {
         if let known = Self.probeResult { return known }
-        let configuration = WKWebViewConfiguration()
+        let configuration = cylTestConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let plain = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
         let probeWindow = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))

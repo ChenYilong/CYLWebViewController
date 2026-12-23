@@ -26,6 +26,8 @@ final class CYLJSBridgeCronetPageTests: XCTestCase {
         engines = []
         webViews = []
         window?.isHidden = true
+        // [EN] Its cookies are in both stores; the next test must not find them. [CN] 它的 cookie 在两个存储里；下一个测试不能再找到它们。
+        removeCookies(hostPart: "cyl-mapped.invalid")
         server.stop()
         super.tearDown()
     }
