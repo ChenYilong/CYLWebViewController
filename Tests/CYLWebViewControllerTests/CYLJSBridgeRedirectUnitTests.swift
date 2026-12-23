@@ -166,10 +166,92 @@ final class CYLJSBridgeRedirectUnitTests: XCTestCase {
 
     private final class RecordingManager: NSObject, CYLJSBridgeAjaxDelegateManager {
         var request: URLRequest?
+        var task: URLSessionDataTask?
+        var duringCreation: (() -> Void)?
         func dataTask(with request: URLRequest, callbackDelegate: NSObject & CYLJSBridgeAjaxDelegate) -> URLSessionDataTask {
             self.request = request
-            return URLSession.shared.dataTask(with: request)
+            duringCreation?()
+            let task = URLSession.shared.dataTask(with: request)
+            self.task = task
+            return task
         }
+    }
+
+    // [EN] A held-back (Strict) cookie must not come back through URLSession: the flag is off then, and stays on for the same origin.
+    // [CN] 被扣留的（Strict）cookie 不能经 URLSession 回来：此时该标志关闭，同源时保持开启。
+    func testAManagerRequestKeepsTheCookieFlagOnlyWhenNoCookieWasHeldBack() {
+        let strict = HTTPCookie(properties: [.domain: "b.test", .path: "/", .name: "cylMgrStrict", .value: "1", .sameSitePolicy: HTTPCookieStringPolicy.sameSiteStrict])!
+        let own = HTTPCookie(properties: [.domain: "a.test", .path: "/", .name: "cylMgrOwn", .value: "1"])!
+        HTTPCookieStorage.shared.setCookie(strict)
+        HTTPCookieStorage.shared.setCookie(own)
+        defer { HTTPCookieStorage.shared.deleteCookie(strict); HTTPCookieStorage.shared.deleteCookie(own) }
+        let manager = RecordingManager()
+        CYLJSBridgeConfig.ajaxDelegateManager = manager
+
+        let cross = CYLJSBridgeXMLHttpRequest(objectId: 3, engine: engine!)
+        cross.open("POST", url: "http://b.test/x", userAgent: "t", referer: nil, async: true, pageUrl: "http://a.test/page", withCredentials: true)
+        cross.send(["bodyType": "String", "value": "a=1"], responseCallback: nil)
+        XCTAssertNil(manager.request?.value(forHTTPHeaderField: "Cookie"), "the Strict cookie is held back")
+        XCTAssertEqual(manager.request?.httpShouldHandleCookies, false, "so URLSession must not add it")
+        cross.abort()
+
+        let opaque = CYLJSBridgeXMLHttpRequest(objectId: 4, engine: engine!)
+        opaque.open("POST", url: "http://b.test/x", userAgent: "t", referer: nil, async: true, pageUrl: "null:", withCredentials: true)
+        opaque.send(["bodyType": "String", "value": "a=1"], responseCallback: nil)
+        XCTAssertEqual(manager.request?.httpShouldHandleCookies, false, "an opaque caller as well")
+        opaque.abort()
+
+        let same = CYLJSBridgeXMLHttpRequest(objectId: 5, engine: engine!)
+        same.open("GET", url: "http://a.test/x", userAgent: "t", referer: nil, async: true, pageUrl: "http://a.test/page", withCredentials: false)
+        same.send(["bodyType": "String"], responseCallback: nil)
+        XCTAssertEqual(manager.request?.httpShouldHandleCookies, true, "nothing held back: the library keeps the cookie handling")
+        same.abort()
+    }
+
+    // [EN] An abort() that comes while the manager creates the task: the task is cancelled, not left running.
+    // [CN] 管理器创建任务期间到来的 abort()：任务被取消，不会继续运行。
+    func testAnAbortDuringTheCreationOfTheTaskStopsTheTask() {
+        let manager = RecordingManager()
+        CYLJSBridgeConfig.ajaxDelegateManager = manager
+        let xhr = CYLJSBridgeXMLHttpRequest(objectId: 6, engine: engine!)
+        manager.duringCreation = { xhr.abort() }
+        xhr.open("GET", url: "http://a.test/x", userAgent: "t", referer: nil, async: true, pageUrl: "http://a.test/page", withCredentials: false)
+        xhr.send(["bodyType": "String"], responseCallback: nil)
+        XCTAssertNotEqual(manager.task?.state, .running)
+    }
+
+    // MARK: - what an app module receives
+
+    @objc(CYLTestAppEchoModule)
+    private final class AppEchoModule: NSObject, CYLJSBridgeModule {
+        static func moduleName() -> String { "appecho" }
+        @objc(echo:params:responseCallback:)
+        func echo(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
+            responseCallback?(["isNil": params == nil, "valid": JSONSerialization.isValidJSONObject(params ?? [:]), "keys": (params ?? [:]).keys.sorted()])
+        }
+    }
+
+    private func syncCall(_ dataJSON: String?) -> [String: Any] {
+        engine!.moduleRegister.registerModuleClass(AppEchoModule.self)
+        let text = "{\"module\":\"appecho\",\"method\":\"echo\"" + (dataJSON.map { ",\"data\":" + $0 } ?? "") + "}"
+        let done = expectation(description: "answer")
+        var answer: String?
+        let handled = webView!.cylHandleSyncCall(withPrompt: "CYLJSBridge", defaultText: text, initiatedBy: nil) { answer = $0; done.fulfill() }
+        XCTAssertTrue(handled)
+        wait(for: [done], timeout: 20)
+        return (answer?.data(using: .utf8)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
+    }
+
+    func testAnAppModuleGetsExactlyThePagesDataOnTheSynchronousRoad() {
+        let empty = syncCall("{}")
+        XCTAssertEqual(empty["isNil"] as? Bool, false, "{} stays {}")
+        XCTAssertEqual(empty["keys"] as? [String], [])
+        XCTAssertEqual(empty["valid"] as? Bool, true)
+        let none = syncCall(nil)
+        XCTAssertEqual(none["isNil"] as? Bool, true, "no data stays nil")
+        let some = syncCall("{\"a\":1}")
+        XCTAssertEqual(some["keys"] as? [String], ["a"])
+        XCTAssertEqual(some["valid"] as? Bool, true, "no WKFrameInfo in the parameters")
     }
 
     func testAnAppLibraryKeepsTheCookieHandlingOfURLSessionBuiltInPathDoesNot() {

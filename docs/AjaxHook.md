@@ -102,7 +102,9 @@ page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` and `CYLWebViewControl
   five-argument `open` keeps the request same-origin, as before).
   - **Cookies** go with a same-origin request, and with another origin only when the page set `withCredentials`; a
     `Set-Cookie` of another origin is saved under the same rule. On iOS `httpShouldHandleCookies` is turned off as
-    well, so URLSession adds none by itself. The rule is decided again at every redirect hop.
+    well, so URLSession adds none by itself. The rule is decided again at every redirect hop. The one exception is a request handed to
+    the app's own `ajaxDelegateManager`: its library follows redirects itself, so the flag stays on unless the bridge held back a cookie
+    (SameSite or Secure over http); the hops the library follows are then outside the rule (a limit).
   - **`Origin`** is sent with a request to another origin.
   - **Preflight:** a request to another origin that is not simple (a method other than GET / HEAD / POST, a header
     outside the CORS safelist, or a `Content-Type` other than `application/x-www-form-urlencoded`,
@@ -123,7 +125,9 @@ page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` and `CYLWebViewControl
 - **[CN]** `CYLJSBridgeXMLHttpRequest`（Swift 与 Kotlin）遵循浏览器的源规则。页面的源在 iOS 上为 `open` 的 `href`（Android 与 HarmonyOS 取自 WebView，见下文“页面源的来源”）；Swift 新增
   `open(_:url:userAgent:referer:async:pageUrl:withCredentials:)`（五个参数的 `open` 仍按同源处理，与之前一致）。
   **Cookie**：同源请求携带；发往其他源的请求只有页面设置了 `withCredentials` 才携带；其他源的 `Set-Cookie` 按同一规则保存。
-  iOS 上同时关闭 `httpShouldHandleCookies`，URLSession 不会自行添加。每一跳重定向重新判断。**`Origin`**：发往其他源的请求
+  iOS 上同时关闭 `httpShouldHandleCookies`，URLSession 不会自行添加。每一跳重定向重新判断。唯一的例外是交给 App 自己的
+  `ajaxDelegateManager` 的请求：其网络库自行跟随重定向，因此除非桥扣留了某个 cookie（SameSite 或 http 上的 Secure），该标志保持开启；
+  网络库自己跟随的那些跳不适用该规则（已知限制）。**`Origin`**：发往其他源的请求
   带上 `Origin`。**预检**：发往其他源的非简单请求（GET / HEAD / POST 以外的方法、CORS 安全名单之外的请求头，或
   `Content-Type` 不是 `application/x-www-form-urlencoded`、`multipart/form-data`、`text/plain`）先发送不带 Cookie 的
   `OPTIONS`，带 `Origin`、`Access-Control-Request-Method` 与 `Access-Control-Request-Headers`。只有应答为 2xx，且允许该源、

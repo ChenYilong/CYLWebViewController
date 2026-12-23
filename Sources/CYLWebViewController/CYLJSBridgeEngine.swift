@@ -43,6 +43,9 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
     ///      to the call are evaluated in this frame. [CN] 调用方 frame 本身（`WKFrameInfo`），由 `sealed(_:frame:)` 设置，页面发送的同名内容会被删除；对该调用的应答在此 frame 中执行。
     static let frameInfoKey = "cylFrameInfo"
 
+    /// [EN] Set by `sealed(_:frame:)` when the page sent no data at all; removed again before a module runs, so nil stays nil. [CN] 页面没有发送任何数据时由 `sealed(_:frame:)` 设置；模块执行前会移除，因此 nil 仍是 nil。
+    static let noDataKey = "cylNoData"
+
     /// [EN] The modules that read the frame keys from their parameters; other modules get the page's data as it was sent. [CN] 从参数中读取 frame 键的模块；其他模块得到页面原样发送的数据。
     static let modulesReadingFrameKeys: Set<String> = ["cookie", "ajax"]
 
@@ -95,6 +98,8 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
     /// [CN] 把 `data` 中的 frame 地址设为来自 WebKit 的 `frame`，并删除页面在该 key 下发送的任何内容。异步消息与同步（`prompt`）调用共用此处。
     static func sealed(_ data: [String: Any]?, frame: WKFrameInfo?) -> [String: Any]? {
         var result = data
+        result?[noDataKey] = nil
+        if data == nil { result = [noDataKey: true] }
         result?[frameURLKey] = nil
         result?[frameOriginKey] = nil
         result?[frameInfoKey] = nil

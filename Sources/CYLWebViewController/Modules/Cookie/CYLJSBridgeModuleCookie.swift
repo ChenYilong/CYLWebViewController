@@ -124,8 +124,9 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
         //      address is not used: it is already the pending address while a page is being left.
         // [CN] frame 地址由 engine 依据 WebKit 的 frame 信息设置（`CYLJSBridgeEngine.sealed`），主 frame 也一样，异步与同步路径都是；
         //      没有地址的调用（没有 frame、sandbox frame）不设置任何 cookie。不使用 WebView 自身的地址：离开页面时它已经是待加载的地址。
-        let frameURL = Self.callerURL(params, engine: engine)
         DispatchQueue.main.async {
+            // [EN] On the main thread: a native call reads the web view's address. [CN] 在主线程：原生调用会读取 WebView 的地址。
+            let frameURL = Self.callerURL(params, engine: engine)
             guard let pageURL = frameURL, let pageHost = pageURL.host?.lowercased(), !pageHost.isEmpty,
                   let parsed = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": header], for: pageURL).first,
                   !realName.isEmpty, var properties = parsed.properties else {
@@ -195,9 +196,9 @@ public class CYLJSBridgeModuleCookie: NSObject, CYLJSBridgeModule {
         //      the top page, and a parent or child domain of the frame is not its own address.
         // [CN] 只接受调用方 frame 自身的地址（来自 WebKit，`CYLJSBridgeEngine.sealed`）：iframe 不能读取顶层页面的 cookie，frame 的父域
         //      或子域也不是它自己的地址。
-        let frameURL = Self.callerURL(params, engine: engine)
-        let frameHost = frameURL?.host?.lowercased()
         DispatchQueue.main.async {
+            let frameURL = Self.callerURL(params, engine: engine)
+            let frameHost = frameURL?.host?.lowercased()
             let host = cookieURL.host?.lowercased()
             guard let frameHost = frameHost, let host = host, host == frameHost else {
                 responseCallback?(["cookie": ""])

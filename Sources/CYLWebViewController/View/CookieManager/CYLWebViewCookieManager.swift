@@ -43,9 +43,10 @@ public class CYLWebViewCookieManager: NSObject {
 
     /// [EN] `syncRequestCookie` for a request of a page on `callerHost` (nil: no SameSite rule, the native callers).
     /// [CN] 页面（主机 `callerHost`）的请求使用的 `syncRequestCookie`（nil：不适用 SameSite 规则，即原生调用）。
-    static func syncRequestCookie(_ request: NSMutableURLRequest, callerHost: String?, sameSiteHosts: [String]) {
+    @discardableResult
+    static func syncRequestCookie(_ request: NSMutableURLRequest, callerHost: String?, sameSiteHosts: [String]) -> Bool {
         guard let url = request.url else {
-            return
+            return false
         }
 
         // [EN] A Secure cookie never goes into a request over plain http, on every OS: since iOS 27 `HTTPCookieStorage` hands Secure
@@ -55,7 +56,8 @@ public class CYLWebViewCookieManager: NSObject {
         //      `http://localhost` 与 `http://127.0.0.1`（27.2 模拟器实测，26.5 不会），浏览器对回环地址可以这样做，桥不这样做。
         let isHTTPS = url.scheme?.lowercased() == "https"
         let targetHost = url.host ?? ""
-        let availableCookie = (HTTPCookieStorage.shared.cookies(for: url) ?? []).filter { cookie in
+        let stored = HTTPCookieStorage.shared.cookies(for: url) ?? []
+        let availableCookie = stored.filter { cookie in
             guard isHTTPS || !cookie.isSecure else { return false }
             guard let callerHost else { return true }
             return sameSiteAllows(cookie, targetHost: targetHost, callerHost: callerHost, sameSiteHosts: sameSiteHosts)
@@ -65,6 +67,8 @@ public class CYLWebViewCookieManager: NSObject {
             let cookieStr = reqHeader["Cookie"]
             request.setValue(cookieStr, forHTTPHeaderField: "Cookie")
         }
+        // [EN] Whether a cookie was held back (SameSite or Secure over http). [CN] 是否扣留了 cookie（SameSite 或 http 上的 Secure）。
+        return availableCookie.count < stored.count
     }
 
     /// [EN] Saves the `Set-Cookie` headers of `response` in `HTTPCookieStorage.shared`, and returns the cookies.

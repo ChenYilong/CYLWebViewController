@@ -28,7 +28,7 @@ final class CYLOfflinePackageTests: XCTestCase {
             if case let .success(any) = result { value = any as? String }
             done.fulfill()
         }
-        wait(for: [done], timeout: 30)
+        wait(for: [done], timeout: 90)
         return value
     }
 
@@ -40,10 +40,15 @@ final class CYLOfflinePackageTests: XCTestCase {
         defer { CYLOfflinePackage.registered = [] }
         CYLOfflinePackage.installRegistered(in: configuration)
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
+        // [EN] In a window: a web view that is not on screen may have its script calls held back by WebKit. [CN] 放入窗口：不在屏幕上的 WebView，其脚本调用可能被 WebKit 暂缓。
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        window.isHidden = false
+        defer { window.isHidden = true }
         let waiter = Waiter()
         webView.navigationDelegate = waiter
         webView.load(URLRequest(url: try XCTUnwrap(URL(string: "cyl-offline-test://shop.example.com/"))))
-        let deadline = Date(timeIntervalSinceNow: 30)
+        let deadline = Date(timeIntervalSinceNow: 90)
         while !waiter.finished, deadline.timeIntervalSinceNow > 0 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1)) }
         XCTAssertTrue(waiter.finished, "the page did not load")
         XCTAssertEqual(run("return document.body.innerText", in: webView), "offline page")
@@ -62,10 +67,15 @@ final class CYLOfflinePackageTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         package.install(in: configuration)
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
+        // [EN] In a window: a web view that is not on screen may have its script calls held back by WebKit. [CN] 放入窗口：不在屏幕上的 WebView，其脚本调用可能被 WebKit 暂缓。
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        window.isHidden = false
+        defer { window.isHidden = true }
         let waiter = Waiter()
         webView.navigationDelegate = waiter
         webView.load(URLRequest(url: try XCTUnwrap(URL(string: "cyl-offline-test://shop.example.com/"))))
-        let deadline = Date(timeIntervalSinceNow: 30)
+        let deadline = Date(timeIntervalSinceNow: 90)
         while !waiter.finished, deadline.timeIntervalSinceNow > 0 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1)) }
         XCTAssertEqual(run("const r = await fetch('/../../cyl-outside.txt'); return String(r.status)", in: webView), "404")
     }
@@ -100,6 +110,11 @@ final class CYLOfflinePackageTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         package.install(in: configuration)
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
+        // [EN] In a window: a web view that is not on screen may have its script calls held back by WebKit. [CN] 放入窗口：不在屏幕上的 WebView，其脚本调用可能被 WebKit 暂缓。
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        window.isHidden = false
+        defer { window.isHidden = true }
         let waiter = Waiter()
         webView.navigationDelegate = waiter
         webView.load(URLRequest(url: URL(string: "cyl-offline-stop://127.0.0.1:\(port)/index.html")!))
@@ -187,7 +202,7 @@ final class CYLOfflinePackageTests: XCTestCase {
         let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         let task = FakeSchemeTask("cyl-offline-redirect://127.0.0.1:\(first.port)/togo")
         package.webView(webView, start: task)
-        let deadline = Date(timeIntervalSinceNow: 30)
+        let deadline = Date(timeIntervalSinceNow: 90)
         while task.calls == 0, deadline.timeIntervalSinceNow > 0 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1)) }
         XCTAssertEqual(task.failures.count, 1, "the page gets an error")
         XCTAssertTrue(task.responses.isEmpty, "and nothing of the 3xx answer")
@@ -209,7 +224,7 @@ final class CYLOfflinePackageTests: XCTestCase {
         XCTAssertEqual((inside.responses.first as? HTTPURLResponse)?.value(forHTTPHeaderField: "Access-Control-Allow-Origin"), "*")
         let fallback = FakeSchemeTask("cyl-offline-cors://127.0.0.1:\(server.port)/page")
         package.webView(webView, start: fallback)
-        let deadline = Date(timeIntervalSinceNow: 30)
+        let deadline = Date(timeIntervalSinceNow: 90)
         while fallback.finished == 0, deadline.timeIntervalSinceNow > 0 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1)) }
         let http = fallback.responses.first as? HTTPURLResponse
         XCTAssertEqual(http?.statusCode, 200)

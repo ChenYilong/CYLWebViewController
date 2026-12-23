@@ -181,6 +181,57 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         XCTAssertTrue(spy.contains("OWNCOOKIE2"), "the iframe's own bridge callback ran with its own cookie: \(spy)")
     }
 
+    private func bridgedWebView(_ path: String) -> (WKWebView, CYLJSBridgeEngine, UIWindow) {
+        let webView = makeWebView()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.addSubview(webView)
+        window.isHidden = false
+        let engine = CYLJSBridgeEngine.bridge(for: webView)
+        engine.config.enableAjaxHook = true
+        webView.navigationDelegate = waiter
+        loadPage(URL(string: "http://127.0.0.1:\(server.port)\(path)")!, in: webView, waiter: waiter)
+        return (webView, engine, window)
+    }
+
+    private func waitFor(_ script: String, in webView: WKWebView, seconds: TimeInterval = 90) -> String {
+        var value = ""
+        let deadline = Date(timeIntervalSinceNow: seconds)
+        while value.isEmpty, deadline.timeIntervalSinceNow > 0 {
+            value = evaluate(script, in: webView) as? String ?? ""
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        }
+        return value
+    }
+
+    // [EN] Frames whose own address is `about:` (srcdoc, about:blank) have the parent's origin in WebKit's frame info but `location.origin` is
+    //      "null": their answers still arrive (a request ends, a bridge callback runs).
+    // [CN] 自身地址为 `about:` 的 frame（srcdoc、about:blank）在 WebKit 的 frame 信息中带有父页面的源，而 `location.origin` 是 "null"：
+    //      它们仍能收到应答（请求结束、桥回调执行）。
+    func testSrcdocAndAboutBlankFramesGetTheirAnswers() {
+        let (webView, engine, window) = bridgedWebView("/withsrcdoc")
+        defer { engine.config.enableAjaxHook = false; window.isHidden = true; withExtendedLifetime(engine) {} }
+        let src = waitFor("window.cylSrc || ''", in: webView)
+        let blank = waitFor("window.cylBlank || ''", in: webView)
+        let blankCb = waitFor("window.cylBlankCb || ''", in: webView)
+        XCTAssertTrue(src.hasPrefix("src=200:echo:POST:SRC|{"), "srcdoc frame: request ended and bridge callback ran: \(src)")
+        XCTAssertEqual(blank, "200:echo:POST:BLANK", "about:blank frame request ended")
+        XCTAssertTrue(blankCb.hasPrefix("{"), "about:blank frame bridge callback ran: \(blankCb)")
+    }
+
+    // [EN] A top page that wraps `setProperties` and `_handleMessageFromNative` sees nothing of an iframe's answers.
+    // [CN] 包装了 `setProperties` 与 `_handleMessageFromNative` 的顶层页面看不到 iframe 的任何应答。
+    func testATopPageThatWrapsTheAnswerFunctionsSeesNothingOfAnIframesAnswers() {
+        HTTPCookieStorage.shared.setCookie(HTTPCookie(properties: [.domain: "localhost", .path: "/", .name: "cylSealWrap", .value: "WRAPCOOKIE"])!)
+        let (webView, engine, window) = bridgedWebView("/withwrap")
+        defer { engine.config.enableAjaxHook = false; window.isHidden = true; withExtendedLifetime(engine) {} }
+        let reports = waitFor("(window.cylReports || '').indexOf('wrapc=') >= 0 && (window.cylReports || '').indexOf('wrapx=') >= 0 ? window.cylReports : ''", in: webView)
+        XCTAssertTrue(reports.contains("wrapx=200:echo:POST:FRAMEBODY"), "the iframe got its own request answer: \(reports)")
+        XCTAssertTrue(reports.contains("WRAPCOOKIE"), "and its own bridge answer: \(reports)")
+        let seen = evaluate("(window.cylSeen || []).join('|')", in: webView) as? String ?? ""
+        XCTAssertFalse(seen.contains("FRAMEBODY"), "the top page saw the iframe's Ajax answer: \(seen)")
+        XCTAssertFalse(seen.contains("WRAPCOOKIE"), "the top page saw the iframe's bridge answer: \(seen)")
+    }
+
     // [EN] cookie-offline-3: a main-frame page keeps calling while its navigation to another host never answers; the address WebKit
     //      reports for the web view is already the pending one, the frame's is not.
     // [CN] cookie-offline-3：主 frame 页面在跳转到永不应答的另一个主机期间继续调用；WebKit 给出的 web view 地址已是待加载地址，frame 的不是。

@@ -46,16 +46,6 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
         message.method = json["method"] as? String
         message.data = json["data"] as? [String: Any]
         message.callbackId = json["callbackId"] as? String
-        message.frameOrigin = (message.data?[CYLJSBridgeEngine.frameOriginKey]) as? String
-        message.frameInfo = message.data?[CYLJSBridgeEngine.frameInfoKey] as? WKFrameInfo
-        // [EN] Only the built-in cookie and ajax modules read the frame keys; an app's module gets the data as the page sent it.
-        // [CN] 只有内置的 cookie 与 ajax 模块读取 frame 键；App 自己的模块得到页面原样发送的数据。
-        if let module = message.module, !CYLJSBridgeEngine.modulesReadingFrameKeys.contains(module), message.data != nil {
-            message.data?[CYLJSBridgeEngine.frameURLKey] = nil
-            message.data?[CYLJSBridgeEngine.frameOriginKey] = nil
-            message.data?[CYLJSBridgeEngine.frameInfoKey] = nil
-            if message.data?.isEmpty == true { message.data = nil }
-        }
         // [EN] A message that comes from H5 as JSON never carries a native callback; a native call sets `callback`
         //      on the message directly (CYLJSBridgeEngine.dispatchCall).
         // [CN] 来自 H5 的 JSON 消息不会带本地回调；本地调用会直接给 message 设置 `callback`
@@ -93,7 +83,27 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
     }
 
     private func dispatchCallbackMessageInQueue(_ message: CYLJSBridgeMessage) {
-        let params = message.data
+        var params = message.data
+        // [EN] A call of a page was sealed (`CYLJSBridgeEngine.sealed`): the frame, its origin and address are taken out of the data here, for
+        //      the asynchronous and the synchronous road alike, and kept on the message (its answers go to that frame). They go back into
+        //      the parameters only for the built-in cookie and ajax modules that really run (after the method mapping). An app's module gets
+        //      exactly what the page sent: `{}` stays `{}`, no data stays nil. A call without these keys is a native call.
+        // [CN] 页面的调用已被 `CYLJSBridgeEngine.sealed` 处理：frame、其源与地址在此从数据中取出（异步与同步路径相同），保存在消息上
+        //      （其应答发往该 frame）。只有实际执行的内置 cookie 与 ajax 模块（方法映射之后）才会在参数中重新得到它们。App 自己的模块得到
+        //      页面发送的原样数据：`{}` 仍是 `{}`，没有数据仍是 nil。没有这些键的调用是原生调用。
+        let fromPage = params?[CYLJSBridgeEngine.frameOriginKey] is String
+        var frameKeys: [String: Any] = [:]
+        if fromPage {
+            for key in [CYLJSBridgeEngine.frameURLKey, CYLJSBridgeEngine.frameOriginKey, CYLJSBridgeEngine.frameInfoKey] {
+                if let value = params?[key] { frameKeys[key] = value }
+                params?[key] = nil
+            }
+            message.frameOrigin = frameKeys[CYLJSBridgeEngine.frameOriginKey] as? String
+            message.frameInfo = frameKeys[CYLJSBridgeEngine.frameInfoKey] as? WKFrameInfo
+            if params?[CYLJSBridgeEngine.noDataKey] != nil {
+                params = nil
+            }
+        }
         guard var moduleName = message.module, var methodName = message.method else {
             #if DEBUG
             NSLog("CYLJSBridge Error: module or method is not found")
@@ -137,6 +147,12 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
                     metaClass = mappedMetaClass
                 }
             }
+        }
+
+        if fromPage, CYLJSBridgeEngine.modulesReadingFrameKeys.contains(moduleName) {
+            var withKeys = params ?? [:]
+            for (key, value) in frameKeys { withKeys[key] = value }
+            params = withKeys
         }
 
         /**

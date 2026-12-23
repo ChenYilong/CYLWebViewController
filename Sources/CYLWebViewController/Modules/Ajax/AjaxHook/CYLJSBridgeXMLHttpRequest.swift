@@ -94,7 +94,15 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     @objc public weak var delegate: CYLJSBridgeModuleXMLHttpRequestDelegate?
 
     private weak var engine: CYLJSBridgeEngine?
-    private var dataTask: CYLJSBridgeAjaxTask?
+    // [EN] `aborted`, `pendingHop`, `dataTask` and `preflightTask` are touched by the module's queue (abort) and the session's queue (hops):
+    //      each access goes through `stateLock` (compound steps hold it explicitly). Nothing is cancelled, resumed or called back while it is held.
+    // [CN] `aborted`、`pendingHop`、`dataTask`、`preflightTask` 会被模块队列（abort）与会话队列（重定向跳）同时访问：每次访问都经过
+    //      `stateLock`（组合步骤显式持有）。持有锁期间不 cancel、不 resume、不回调。
+    private var storedDataTask: CYLJSBridgeAjaxTask?
+    private var dataTask: CYLJSBridgeAjaxTask? {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return storedDataTask }
+        set { stateLock.lock(); storedDataTask = newValue; stateLock.unlock() }
+    }
     var request: NSMutableURLRequest?
     // for example: gbk, gb2312, etc.
     private var responseCharset: String?
@@ -117,16 +125,28 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     var refererClaim: String?
     var refererFrame: String?
     // [EN] The next request of a redirect, until the old task has ended. [CN] 重定向的下一个请求，直到旧任务结束。
-    var pendingHop: NSMutableURLRequest?
+    private var storedPendingHop: NSMutableURLRequest?
+    var pendingHop: NSMutableURLRequest? {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return storedPendingHop }
+        set { stateLock.lock(); storedPendingHop = newValue; stateLock.unlock() }
+    }
     private var hops = 0
     // [EN] The headers the page set on the first request (for the preflight of a later hop). [CN] 页面在第一个请求上设置的请求头（供后续跳的预检使用）。
     var pageRequestHeaders: [String: String] = [:]
-    private var preflightTask: URLSessionDataTask?
+    private var storedPreflightTask: URLSessionDataTask?
+    private var preflightTask: URLSessionDataTask? {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return storedPreflightTask }
+        set { stateLock.lock(); storedPreflightTask = newValue; stateLock.unlock() }
+    }
     private var receiveData: NSMutableData?
 
     private var headerProperties: [String: Any]?
     private var async = false
-    private var aborted = false
+    private var storedAborted = false
+    private var aborted: Bool {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return storedAborted }
+        set { stateLock.lock(); storedAborted = newValue; stateLock.unlock() }
+    }
     private var state: CYLJSBridgeXMLHttpRequestState
 
     private var response: URLResponse?
@@ -138,7 +158,6 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     private var responseCallback: (([String: Any]?) -> Void)?
 
     private let stateLock = NSLock()
-    private let lock: DispatchSemaphore
 
     /**
      [EN] Creates the request object for the JavaScript object `objectId` of the engine's web view.
@@ -150,7 +169,6 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         self.engine = engine
         self.webView = engine.webView
         self.state = .unset
-        self.lock = DispatchSemaphore(value: 1)
         super.init()
     }
 
@@ -350,30 +368,32 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     // [CN] 发送请求本身（如有预检，则在预检之后）。
     private func start(_ request: NSMutableURLRequest) {
         receiveData = NSMutableData()
+        var task: CYLJSBridgeAjaxTask?
         if let manager = CYLJSBridgeConfig.ajaxDelegateManager,
            manager.responds(to: #selector(CYLJSBridgeAjaxDelegateManager.dataTask(with:callbackDelegate:))) {
             // [EN] The request itself is handed to the external network library.
             // [CN] 实际请求代理外部网络库处理
-            dataTask = manager.dataTask(with: request as URLRequest, callbackDelegate: self)
+            task = manager.dataTask(with: request as URLRequest, callbackDelegate: self)
         } else if let transport = CYLJSBridgeConfig.ajaxTransport {
-            dataTask = transport.task(with: request as URLRequest, callbackDelegate: self)
+            task = transport.task(with: request as URLRequest, callbackDelegate: self)
         } else {
             // [EN] The shared session of the library, so the limit of connections per host holds for all requests
             //      (see `CYLJSBridgeAjaxSessionRouter`; before: one session per request, without a limit).
             // [CN] 使用库内共享的 session，单主机连接数上限因此对全部请求生效（见 `CYLJSBridgeAjaxSessionRouter`；
             //      此前每个请求一个 session，没有上限）。
-            dataTask = CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: request as URLRequest, for: self)
+            task = CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: request as URLRequest, for: self)
         }
 
-        // [EN] An `abort()` that came while the task was being created (another queue) must still stop this request: check after it is stored. [CN] 创建任务期间（另一个队列）到来的 `abort()` 也必须停止本请求：在任务保存之后再检查一次。
+        // [EN] Stored and checked in one locked step; an `abort()` that came meanwhile still stops this request. [CN] 在同一次加锁中保存并检查；期间到来的 `abort()` 仍会停止本请求。
         stateLock.lock()
-        let abortedMeanwhile = aborted
+        let abortedMeanwhile = storedAborted
+        if !abortedMeanwhile { storedDataTask = task }
         stateLock.unlock()
         if abortedMeanwhile {
-            dataTask?.cancel()
+            task?.cancel()
             return
         }
-        dataTask?.resume()
+        task?.resume()
     }
 
     /**
@@ -484,8 +504,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     @objc(abort)
     public func abort() {
         stateLock.lock()
-        let shouldCancel = !aborted && state != .done
-        if shouldCancel { aborted = true }
+        let shouldCancel = !storedAborted && state != .done
+        if shouldCancel { storedAborted = true }
         stateLock.unlock()
         if shouldCancel {
             cancelTask()
@@ -493,12 +513,15 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     }
 
     private func cancelTask() {
-        preflightTask?.cancel()
-        preflightTask = nil
-        if dataTask != nil {
-            dataTask?.cancel()
-            dataTask = nil
-        }
+        // [EN] Both tasks are taken out under the lock and cancelled after it is released. [CN] 在锁内取出两个任务，释放锁之后再取消。
+        stateLock.lock()
+        let preflight = storedPreflightTask
+        let data = storedDataTask
+        storedPreflightTask = nil
+        storedDataTask = nil
+        stateLock.unlock()
+        preflight?.cancel()
+        data?.cancel()
     }
 
     // MARK: - [EN] Handles the data from the component's own network code [CN] 处理来自组件内网络逻辑的数据
@@ -861,10 +884,11 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             //      URLSession 不能再自行添加 cookie，因为 iOS 27 起它会把 Secure cookie 交给 `http://localhost` 与 `http://127.0.0.1`。
             // [EN] An app's own network library (`ajaxDelegateManager`) follows redirects itself: it keeps the cookie handling of URLSession.
             // [CN] App 自己的网络库（`ajaxDelegateManager`）自行跟随重定向：保留 URLSession 的 cookie 处理。
-            request.httpShouldHandleCookies = usesAjaxDelegateManager
             // [EN] SameSite: a page's request carries Strict / Lax cookies to another site only by the rule of `ajaxSameSiteHosts`.
             // [CN] SameSite：页面的请求只按 `ajaxSameSiteHosts` 的规则把 Strict / Lax cookie 带到其他站点。
-            CYLWebViewCookieManager.syncRequestCookie(request, callerHost: pageOrigin == nil ? nil : (callerHost ?? ""), sameSiteHosts: CYLJSBridgeConfig.ajaxSameSiteHosts)
+            // [EN] Kept on only when the bridge held no cookie back: else URLSession would add the held-back ones again. [CN] 只有桥没有扣留任何 cookie 时才保持开启，否则 URLSession 会把被扣留的 cookie 再加上。
+            let heldBack = CYLWebViewCookieManager.syncRequestCookie(request, callerHost: pageOrigin == nil ? nil : (callerHost ?? ""), sameSiteHosts: CYLJSBridgeConfig.ajaxSameSiteHosts)
+            request.httpShouldHandleCookies = usesAjaxDelegateManager && !heldBack
         } else {
             request.httpShouldHandleCookies = false
             request.setValue(nil, forHTTPHeaderField: "Cookie")

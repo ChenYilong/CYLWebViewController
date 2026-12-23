@@ -14,8 +14,11 @@ import Foundation
  */
 @objc public protocol CYLJSBridgeAjaxDelegate: NSObjectProtocol {
     /**
-     [EN] The response arrived. A missing response is replaced by a fallback one by the receiver.
-     [CN] 收到响应。缺失的响应由接收方兜底处理。
+     [EN] The response arrived. The response may be nil only for a request to the page's own origin (the page then gets status 200 and
+          the body). For another origin the request ends with an error, because there are no CORS headers to check. A library that follows
+          redirects itself should pass the final `HTTPURLResponse`: with nil the bridge can check only the first address.
+     [CN] 收到响应。只有发往页面自己源的请求才可以不给 response（页面得到状态 200 与内容）。发往其他源的请求会以错误结束，因为没有
+          CORS 头可检查。自行跟随重定向的网络库应传入最终的 `HTTPURLResponse`：给 nil 时桥只能检查第一个地址。
      */
     @objc(JSBridgeAjax:didReceiveResponse:)
     func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didReceive response: URLResponse?)

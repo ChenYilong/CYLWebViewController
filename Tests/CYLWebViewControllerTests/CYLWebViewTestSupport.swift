@@ -404,6 +404,42 @@ final class CYLLocalHTTPServer {
             }
             </script><iframe id='f' onload='go()' src='http://localhost:\(port)/spyframe'></iframe></body></html>
             """
+        case "/withsrcdoc":
+            // [EN] An iframe with `srcdoc` and one with `about:blank`: WebKit reports the parent's origin for both, while their `location.origin` is "null". [CN] 带 `srcdoc` 与 `about:blank` 的 iframe：WebKit 对二者报告父页面的源，而它们的 `location.origin` 是 "null"。
+            responseBody = """
+            <html><body>top<script>
+            window.addEventListener('message', function (e) { if (typeof e.data === 'string' && e.data.indexOf('src=') === 0) { window.cylSrc = e.data; } });
+            function blank() {
+              var w = document.getElementById('b').contentWindow;
+              var x = new w.XMLHttpRequest(); x.open('POST', 'http://127.0.0.1:\(port)/echo'); x.setRequestHeader('Content-Type', 'text/plain');
+              x.onloadend = function () { window.cylBlank = x.status + ':' + x.responseText; }; x.send('BLANK');
+              w.CYLJSBridge.call('cookie', 'cookie', { url: 'http://127.0.0.1:\(port)/' }, function (r) { window.cylBlankCb = JSON.stringify(r); });
+            }
+            </script><iframe id='s' srcdoc="<script>var x=new XMLHttpRequest();x.open('POST','http://127.0.0.1:\(port)/echo');x.setRequestHeader('Content-Type','text/plain');x.onloadend=function(){var r=x.status+':'+x.responseText;window.CYLJSBridge.call('cookie','cookie',{url:'http://127.0.0.1:\(port)/'},function(c){parent.postMessage('src='+r+'|'+JSON.stringify(c),'*')})};x.send('SRC')</script>"></iframe>
+            <iframe id='b' src='about:blank' onload='blank()'></iframe></body></html>
+            """
+        case "/withwrap":
+            // [EN] A top page that wraps both answer functions and records everything it is given; its cross-site iframe makes a request and a bridge call. [CN] 包装了两个应答函数并记录收到的一切的顶层页面；其跨站 iframe 发出请求与桥调用。
+            responseBody = """
+            <html><body>top<script>
+            window.cylSeen = [];
+            window.addEventListener('message', function (e) { window.cylReports = (window.cylReports || '') + String(e.data) + ';'; });
+            var origSet = window._CYLJSBridgeXHR.setProperties;
+            window._CYLJSBridgeXHR.setProperties = function (r, d) { window.cylSeen.push(typeof r === 'string' ? r : JSON.stringify(r)); return origSet.apply(this, arguments); };
+            var origHandle = window.CYLJSBridge._handleMessageFromNative;
+            window.CYLJSBridge._handleMessageFromNative = function (m, d) { window.cylSeen.push(String(m)); return origHandle.apply(this, arguments); };
+            </script><iframe src='http://localhost:\(port)/wrapframe'></iframe></body></html>
+            """
+        case "/wrapframe":
+            responseBody = """
+            <html><body><script>
+            window.done = 0;
+            var x = new XMLHttpRequest(); x.open('POST', '/echo'); x.setRequestHeader('Content-Type', 'text/plain');
+            x.onloadend = function () { parent.postMessage('wrapx=' + x.status + ':' + x.responseText, '*'); };
+            x.send('FRAMEBODY');
+            window.CYLJSBridge.call('cookie', 'cookie', { url: location.href }, function (r) { parent.postMessage('wrapc=' + JSON.stringify(r), '*'); });
+            </script>frame</body></html>
+            """
         case "/spyframe":
             responseBody = """
             <html><body><script>
