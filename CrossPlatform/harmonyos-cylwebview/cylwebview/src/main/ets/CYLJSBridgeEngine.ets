@@ -53,8 +53,8 @@ export class CYLJSBridgeConfig {
   enableAjaxHook: boolean = false;
 
   /**
-   * [EN] The network of the `ajax` module; null is `@ohos.net.http` (`CYLNetHttpAjaxTransport`). The place for HTTPDNS.
-   * [CN] `ajax` 模块的网络层；null 为 `@ohos.net.http`（`CYLNetHttpAjaxTransport`）。HTTPDNS 的接入点。
+   * [EN] The network of the `ajax` module; null is Remote Communication Kit with redirects off (`CYLNetHttpAjaxTransport`). The place for HTTPDNS.
+   * [CN] `ajax` 模块的网络层；null 为关闭重定向的 Remote Communication Kit（`CYLNetHttpAjaxTransport`）。HTTPDNS 的接入点。
    */
   ajaxTransport: CYLAjaxTransport | null = null;
 }

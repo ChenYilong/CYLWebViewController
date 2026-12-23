@@ -63,3 +63,18 @@ test('abort cancels the running job only, and leaves nothing behind for the same
   again.finish();
   assert.equal(await later, 'again');
 });
+
+test('an abort between the hand over of a slot and the start of the job does not leak the slot', async () => {
+  const slots = new CYLAjaxSlots(1), log = [];
+  const a = job(log, 'a'), b = job(log, 'b'), c = job(log, 'c');
+  const first = slots.run('a', a.run);
+  const second = slots.run('b', b.run);
+  const release = slots.release.bind(slots);
+  slots.release = () => { slots.release = release; release(); slots.abort('b'); };
+  a.finish();
+  await first;
+  await assert.rejects(second, /aborted/);
+  slots.run('c', c.run);
+  await tick();
+  assert.deepEqual(log, ['start a', 'start c']);
+});

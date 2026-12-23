@@ -35,7 +35,8 @@ export class CYLAjaxSlots {
         entry.wake = resolve;
         this.waiting.push(entry);
       });
-      if (entry.aborted) {
+      // [EN] Aborted after the slot was handed over: it goes on below, which frees the slot. [CN] 名额转交之后被中止：继续向下执行，由下面释放名额。
+      if (entry.aborted && !this.running.has(entry)) {
         throw new Error('aborted');
       }
     }

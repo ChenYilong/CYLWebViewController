@@ -260,3 +260,41 @@ test('an answer whose final URL the transport cannot tell is refused', async () 
   assert.equal(t.props().at(-1).responseText, undefined);
 });
 
+// [EN] Review of PR 73 round 2: every redirect hop is checked as a browser does. [CN] PR 73 第二轮评审：每个重定向跳转都按浏览器规则检查。
+const hops = async (handler, withCredentials = false, headers = {}, method = 'GET') => {
+  const t = make(handler);
+  t.call('open', { id: 1, method, url: 'https://app.example/go', href: 'https://app.example/page', async: true, withCredentials });
+  for (const [headerName, headerValue] of Object.entries(headers)) {
+    t.call('setRequestHeader', { id: 1, headerName, headerValue });
+  }
+  t.call('send', method === 'GET' ? { id: 1 } : { id: 1, bodyType: 'String', value: '{}' });
+  await t.done();
+  return t;
+};
+
+test('a redirect to another origin is preflighted and refused before the request goes there', async () => {
+  const t = await hops((r) => r.method === 'OPTIONS' ? reply(204) : reply(307, { Location: 'https://bank.example/transfer' }),
+    true, { 'Content-Type': 'application/json', 'X-A': '1' }, 'POST');
+  assert.deepEqual(t.sent.map((r) => r.method + ' ' + r.url), ['POST https://app.example/go', 'OPTIONS https://bank.example/transfer']);
+  assert.match(t.props().at(-1).statusText, /blocked by CORS preflight/);
+});
+
+test('a redirect answer of another origin needs CORS', async () => {
+  const t = await hops((r, n) => n === 1 ? reply(302, { Location: 'https://b.example/x' })
+    : n === 2 ? reply(302, { Location: 'https://c.example/y' }) : reply(200, { 'Access-Control-Allow-Origin': '*' }, 'secret'));
+  assert.equal(t.sent.length, 2);
+  assert.equal(t.props().at(-1).status, 0);
+  assert.match(t.props().at(-1).statusText, /blocked by CORS/);
+});
+
+test('too many redirects is an error, not the last redirect answer', async () => {
+  const t = await hops(() => reply(302, { Location: '/go' }));
+  assert.equal(t.props().at(-1).status, 0);
+  assert.equal(t.props().at(-1).statusText, 'too many redirects');
+});
+
+test('a Location that is not http or https is refused before the transport', async () => {
+  const t = await hops((r, n) => n === 1 ? reply(302, { Location: 'file:///etc/hosts' }) : reply(200, { 'Access-Control-Allow-Origin': '*' }, 'x'));
+  assert.equal(t.sent.length, 1);
+  assert.equal(t.props().at(-1).status, 0);
+});

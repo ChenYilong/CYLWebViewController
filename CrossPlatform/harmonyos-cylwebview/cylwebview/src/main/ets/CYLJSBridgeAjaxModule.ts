@@ -20,7 +20,7 @@ export interface CYLAjaxResponse {
    *      an answer without it, so another origin's answer cannot pass for the requested one. [CN] 实际应答的 URL。不跟随重定向的传输层给出请求的 URL。
    *      模块按此 URL 做 CORS 检查，缺少它的应答会被拒绝，因此其他源的应答无法冒充请求的地址。
    */
-  url?: string;
+  url: string | undefined;
 }
 
 /** [EN] What the transport gets: no redirect is followed by it (the module follows them). [CN] 传给传输层的请求：传输层不得自行跟随重定向。 */
@@ -585,6 +585,26 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     return null;
   }
 
+  // [EN] Null when no preflight is needed or the server allows the request; run for the first URL and for a redirect to another origin.
+  //      [CN] 无需预检或服务器允许时返回 null；首个 URL 与重定向到其他源时执行。
+  private preflightIfNeeded(request: CYLAjaxRequestState, url: string, method: string, headers: Map<string, string>, body: CYLAjaxBody | null,
+    timeout: number): Promise<Record<string, Object> | null> | null {
+    if (cylAjaxIsSameOrigin(url, request.pageOrigin)) {
+      return null;
+    }
+    let contentType: string | null = null;
+    if (body !== null && method !== 'GET' && method !== 'HEAD') {
+      contentType = body.overridesContentType ? body.contentType : this.headerOf(headers, 'Content-Type') ?? body.contentType;
+    } else {
+      contentType = this.headerOf(headers, 'Content-Type');
+    }
+    const unsafe = cylAjaxUnsafeHeaderNames(headers, contentType);
+    if (SIMPLE_METHODS.includes(method) && unsafe.length === 0) {
+      return null;
+    }
+    return this.preflight(request, url, method, unsafe, timeout);
+  }
+
   // [EN] Redirects are followed here, as on Android: cookies are read and saved at every hop, and the method and body
   //      change as in a browser (301 / 302 POST and 303 become GET). [CN] 与 Android 相同，重定向在此处理：每一跳读取并保存 Cookie。
   private async perform(request: CYLAjaxRequestState, params: CYLJSBridgeData, timeout: number, responseType: string): Promise<Record<string, Object>> {
@@ -600,19 +620,12 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     }
     let status = 0;
     try {
-      if (!cylAjaxIsSameOrigin(url, origin)) {
-        let contentType: string | null = null;
-        if (body !== null && method !== 'GET' && method !== 'HEAD') {
-          contentType = body.overridesContentType ? body.contentType : this.headerOf(headers, 'Content-Type') ?? body.contentType;
-        } else {
-          contentType = this.headerOf(headers, 'Content-Type');
-        }
-        const unsafe = cylAjaxUnsafeHeaderNames(headers, contentType);
-        if (!SIMPLE_METHODS.includes(method) || unsafe.length > 0) {
-          const refusal = await this.preflight(request, url, method, unsafe, timeout);
-          if (refusal !== null) {
-            return refusal;
-          }
+      const first = this.preflightIfNeeded(request, url, method, headers, body, timeout);
+      // [EN] No `await` without a preflight: the transport gets the request within `send`, so `abort` reaches it. [CN] 无预检时不 `await`：传输层在 `send` 内拿到请求，`abort` 才能作用到它。
+      if (first !== null) {
+        const refusal = await first;
+        if (refusal !== null) {
+          return refusal;
         }
       }
       for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -661,9 +674,19 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           }
         }
         const location = headerValue(answer.headers, 'Location');
-        if (REDIRECTS.includes(status) && location !== null && hop < MAX_REDIRECTS) {
+        if (REDIRECTS.includes(status) && location !== null) {
+          if (hop === MAX_REDIRECTS) {
+            return this.errorProperties(request, 0, 'too many redirects', 'error');
+          }
+          // [EN] As a browser: a redirect answer of another origin needs CORS too. [CN] 与浏览器一致：其他源的重定向应答同样需要 CORS。
+          if (!cylAjaxIsSameOrigin(url, origin) && !cylAjaxCorsAllows(answer.headers, origin, request.withCredentials)) {
+            return this.errorProperties(request, 0, 'blocked by CORS: ' + url, 'error');
+          }
           const previous = url;
           url = cylAjaxResolve(location, url);
+          if (!/^https?:/i.test(url)) {
+            return this.errorProperties(request, 0, 'blocked: redirect to a URL that is not http or https', 'error');
+          }
           if (cylAjaxOriginOf(previous) !== cylAjaxOriginOf(url)) {
             for (const name of Array.from(headers.keys())) {
               if (name.toLowerCase() === 'authorization') {
@@ -674,6 +697,18 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           if ((status === 303 && method !== 'HEAD') || ((status === 301 || status === 302) && method === 'POST')) {
             method = 'GET';
             body = null;
+            for (const name of Array.from(headers.keys())) {
+              if (name.toLowerCase() === 'content-type') {
+                headers.delete(name);
+              }
+            }
+          }
+          const again = cylAjaxOriginOf(previous) !== cylAjaxOriginOf(url) ? this.preflightIfNeeded(request, url, method, headers, body, timeout) : null;
+          if (again !== null) {
+            const refusal = await again;
+            if (refusal !== null) {
+              return refusal;
+            }
           }
           continue;
         }
@@ -710,7 +745,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         }
         return result;
       }
-      return this.errorProperties(request, status, 'too many redirects', 'error');
+      return this.errorProperties(request, 0, 'too many redirects', 'error');
     } catch (error) {
       return this.errorProperties(request, 0, String(error), request.aborted ? 'abort' : 'error');
     }
