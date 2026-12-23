@@ -196,7 +196,11 @@ class CYLJSBridgeXMLHttpRequest(
      * [CN] `xhr.send`。异步请求通过 [Environment.sendProperties] 应答；同步请求（`open(…, false)`，经 `syncCall` 发送）
      *      在本方法返回之前通过 [responseCallback] 应答一次。
      */
-    fun send(body: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?) {
+    fun send(body: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?) = send(body, responseCallback, waits = true)
+
+    // [EN] [waits] is true only for a call that came by prompt: a posted one runs on the main thread and must not block it.
+    // [CN] 只有经 prompt 到达的调用 [waits] 为 true：以消息发来的调用在主线程执行，不得阻塞。
+    internal fun send(body: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?, waits: Boolean) {
         val method: String
         val url: String
         val requestHeaders: Map<String, String>
@@ -212,6 +216,10 @@ class CYLJSBridgeXMLHttpRequest(
         val timeout = body?.optLong("timeout", 0L) ?: 0L
         if (async || responseCallback == null) {
             environment.networkExecutor.execute { finish(perform(method, url, requestHeaders, body, timeout, true, responseType), null) }
+            return
+        }
+        if (!waits) {
+            environment.networkExecutor.execute { finish(perform(method, url, requestHeaders, body, timeout, false, responseType), responseCallback) }
             return
         }
         // [EN] A synchronous request: the page waits inside `window.prompt`, and the caller's thread waits for the

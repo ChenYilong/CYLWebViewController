@@ -142,6 +142,10 @@ class CYLJSBridgeAjaxModuleTest {
         if (target is CYLJSBridgeCallerMethod) target.invoke(params, callback, caller, false, null) else target.invoke(params, callback)
     }
 
+    // [EN] A `send` that came by `window.prompt`: the caller waits for the answer. [CN] 经 `window.prompt` 到达的 `send`：调用方等待应答。
+    private fun prompted(params: JSONObject, callback: CYLJSBridgeResponseCallback) =
+        (module.methods.getValue("send") as CYLJSBridgeCallerMethod).invoke(params, callback, viewOrigin, true, null)
+
     private fun open(method: String, url: String, async: Boolean = true, withCredentials: Boolean = false): Int {
         val id = nextId++
         call("open", JSONObject().put("id", id).put("method", method).put("url", url).put("href", href)
@@ -464,7 +468,7 @@ class CYLJSBridgeAjaxModuleTest {
     fun aSynchronousRequestAnswersThroughItsCallback() {
         val id = open("POST", "/echo", async = false)
         var answer: JSONObject? = null
-        call("send", JSONObject().put("id", id).put("bodyType", "String").put("value", "s=1").put("timeout", 0)) { answer = it }
+        prompted(JSONObject().put("id", id).put("bodyType", "String").put("value", "s=1").put("timeout", 0)) { answer = it }
         assertEquals(4, answer?.getInt("readyState"))
         assertEquals(200, answer?.getInt("status"))
         assertTrue(answer?.getString("responseText")?.startsWith("echo:POST:s=1|") == true)
@@ -476,7 +480,7 @@ class CYLJSBridgeAjaxModuleTest {
         val closed = ServerSocket(0).use { it.localPort }
         val id = open("GET", "http://127.0.0.1:$closed/refused", async = false)
         var answer: JSONObject? = null
-        call("send", JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL)) { answer = it }
+        prompted(JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL)) { answer = it }
         assertEquals("error", answer?.getString("errorType"))
     }
 
@@ -949,6 +953,28 @@ class CYLJSBridgeAjaxModuleTest {
             assertTrue("$name=$value", CYLJSBridgeXMLHttpRequest.isForbiddenHeader(name, value))
         }
         for (name in listOf("X-Test", "x!#\$%&'*+-.^_`|~9")) assertFalse(name, CYLJSBridgeXMLHttpRequest.isForbiddenHeader(name, "a b; c"))
+    }
+
+    // [EN] A posted `send` runs on the main thread: it must not wait for the network, even for `open(…, false)`.
+    // [CN] 以消息发来的 `send` 在主线程执行：即使是 `open(…, false)` 也不得等待网络。
+    @Test
+    fun aPostedSendNeverWaitsForTheNetwork() {
+        val held = java.util.concurrent.CountDownLatch(1)
+        val slow = CYLJSBridgeAjaxConnectionFactory { url -> held.await(10, java.util.concurrent.TimeUnit.SECONDS); CYLJSBridgeAjaxConnectionFactory.Default.open(url) }
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) }, connectionFactory = slow)
+        val answers = Collections.synchronizedList(ArrayList<Any?>())
+        own.from(viewOrigin, "open", JSONObject().put("id", 990).put("method", "GET").put("url", "/echo").put("href", href).put("async", false))
+        val posted = kotlin.concurrent.thread {
+            own.from(viewOrigin, "send", JSONObject().put("id", 990).put("bodyType", "String").put("value", JSONObject.NULL), CYLJSBridgeResponseCallback { answers.add(it) })
+        }
+        posted.join(2000)
+        val waited = posted.isAlive
+        held.countDown()
+        posted.join(10000)
+        assertFalse("send waited for the network", waited)
+        val end = System.currentTimeMillis() + 8000
+        while (answers.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertEquals(200, (answers.single() as JSONObject).getInt("status"))
     }
 
     @Test

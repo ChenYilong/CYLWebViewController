@@ -79,7 +79,7 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
             if (!sync) params?.string("mimetype")?.let { request(params, caller, reply)?.overrideMimeType(it) }
         },
         "send" to CYLJSBridgeCallerMethod { params, callback, caller, sync, reply ->
-            (if (sync) takeSynchronousRequest(params) else request(params, caller, reply))?.send(params, callback)
+            (if (sync) takeSynchronousRequest(params) else request(params, caller, reply))?.send(params, callback, waits = sync)
         },
         "abort" to CYLJSBridgeCallerMethod { params, _, caller, sync, reply -> if (!sync) request(params, caller, reply)?.abort() },
     )
