@@ -85,6 +85,8 @@ const cards = logic.cylBuildCards(catalog, 'en');
 const flush = async () => { for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r)); };
 const textOf = (node) => (typeof node === 'string' ? node : node.children.map(textOf).join(''));
 const texts = (tree) => tree.root.findAll((n) => n.type === 'Text').map(textOf);
+// [EN] The titles of every tag (a card's status is one). [CN] 所有标签的标题（卡片状态是其中之一）。
+const tagTitles = (tree) => tree.root.findAll((n) => n.type === 'CylTagListView').flatMap((n) => n.props.configuration.sections.flatMap((s) => s.items.map((i) => i.title)));
 
 async function render(loadAndWait) {
   reset();
@@ -156,7 +158,7 @@ test('a page that never ends is cut off after 30 s and is not a pass', async (t)
   await tap(tree, 'Run');
   await React.act(async () => { t.mock.timers.tick(logic.CYL_RUN_LIMIT_MS); await flush(); });
   assert.ok(texts(tree).includes('timed out: neither loaded nor refused'), texts(tree).join('|'));
-  assert.ok(texts(tree).includes(logic.cylStatusTitle('Failed')));
+  assert.ok(tagTitles(tree).includes(logic.cylStatusTitle('Failed')), 'the status is a CVCM tag');
   assert.equal(native.fallback, true);
   await React.act(async () => tree.unmount());
 });
