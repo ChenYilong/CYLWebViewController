@@ -24,12 +24,33 @@
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
-		<!-- [EN] Plain http to 127.0.0.1 / localhost for CYLLocalServer (docs/Local-Server.md). The demo already allows arbitrary loads,
-		          so this key is not needed here; it is the setting an app that keeps ATS needs. A made-up host such as api.cyl.test is not
-		          local. [CN] 允许对 127.0.0.1 / localhost 的明文 http（CYLLocalServer，docs/Local-Server.md）。演示应用已允许任意加载，
-		          所以这里并不需要该键；它是保留 ATS 的 App 需要的设置。api.cyl.test 这类虚构域名不是本地地址。 -->
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
+		<!-- [EN] Do NOT add NSAllowsLocalNetworking next to NSAllowsArbitraryLoads: with both keys ATS stops allowing plain http to hosts that are
+		          not local, and the mapped hosts of the demo (api.cyl.test, cyl-check.invalid, http through the HTTPDNS proxy) fail with
+		          NSURLErrorAppTransportSecurityRequiresSecureConnection (-1022) before any proxy is asked (found 2026-12-23, docs/Local-Server.md).
+		          NSAllowsArbitraryLoads alone already allows http to 127.0.0.1 for CYLLocalServer. An app that keeps ATS uses
+		          NSAllowsLocalNetworking and no arbitrary loads.
+		     [CN] 不要在 NSAllowsArbitraryLoads 旁边再加 NSAllowsLocalNetworking：两个键同时存在时，ATS 不再允许对非本地主机的明文 http，演示应用的映射域名
+		          （api.cyl.test、cyl-check.invalid，经 HTTPDNS 代理的 http）会在询问代理之前就以 NSURLErrorAppTransportSecurityRequiresSecureConnection
+		          （-1022）失败（2026-12-23 发现，见 docs/Local-Server.md）。单独的 NSAllowsArbitraryLoads 已允许 CYLLocalServer 使用 127.0.0.1 的 http。
+		          保留 ATS 的 App 使用 NSAllowsLocalNetworking，且不设任意加载。 -->
+	</dict>
+	<!-- [EN] The UIScene lifecycle: the window is made by `SceneDelegate`, which `AppDelegate` names in `configurationForConnecting`. Needed from the iOS 27 runtime on; iOS 13 and later read it, so the deployment target 17.0 is unchanged. [CN] UIScene 生命周期：窗口由 `SceneDelegate` 创建，`AppDelegate` 在 `configurationForConnecting` 中指定它。iOS 27 运行时起必需；iOS 13 及以上都会读取，部署目标仍为 17.0。 -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
 	</dict>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
