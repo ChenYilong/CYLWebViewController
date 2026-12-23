@@ -525,4 +525,69 @@ class CYLJSBridgeAjaxModuleTest {
         assertEquals("error", done(id).getString("errorType"))
         assertTrue(server.requests.isEmpty())
     }
+
+    // [EN] Review of PR 73 (android-1): a preflight that cannot connect ends the request with an error. [CN] PR 73 评审（android-1）：预检连接失败时请求以错误结束。
+    @Test
+    fun aPreflightThatCannotConnectEndsWithAnError() {
+        val closed = ServerSocket(0).let { socket -> socket.localPort.also { socket.close() } }
+        val id = open("POST", "http://localhost:$closed/pf")
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "Content-Type").put("headerValue", "application/json"))
+        send(id, value = "{}")
+        val result = done(id)
+        assertEquals(0, result.getInt("status"))
+        assertEquals("error", result.getString("errorType"))
+    }
+
+    // [EN] android-7: the preflight goes through the app's connection factory, as the request does. [CN] android-7：预检与请求一样经由 App 的连接工厂。
+    @Test
+    fun thePreflightUsesTheConnectionFactory() {
+        val opened = Collections.synchronizedList(ArrayList<String>())
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) },
+            connectionFactory = CYLJSBridgeAjaxConnectionFactory { url -> opened.add(url); CYLJSBridgeAjaxConnectionFactory.Default.open(url) })
+        val url = "http://localhost:${server.port}/pf"
+        own.methods.getValue("open").invoke(JSONObject().put("id", 900).put("method", "PUT").put("url", url).put("href", href), null)
+        own.methods.getValue("send").invoke(JSONObject().put("id", 900).put("bodyType", "String").put("value", "a"), null)
+        done(900)
+        assertEquals(listOf(url, url), opened.toList())
+    }
+
+    // [EN] android-3: a page whose address has `|` is still its own origin, not "no page". [CN] android-3：地址含 `|` 的页面仍有自己的源，而不是“无页面”。
+    @Test
+    fun aPageAddressWithAPipeKeepsTheCrossOriginRules() {
+        cookies.setCookie("http://localhost/x", "secret=1")
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", "GET").put("url", "http://localhost:${server.port}/echo")
+            .put("href", "http://127.0.0.1:${server.port}/page?tab=a|b"))
+        send(id)
+        val result = done(id)
+        assertEquals(0, result.getInt("status"))
+        assertTrue(result.getString("statusText"), result.getString("statusText").startsWith("blocked by CORS"))
+        assertFalse(result.has("responseText"))
+    }
+
+    // [EN] android-2: `|` and braces in a same-origin URL keep it same-origin and absolute. [CN] android-2：同源 URL 中的 `|` 与花括号仍是同源且能转为绝对地址。
+    @Test
+    fun aSameOriginUrlWithPipesAndBracesKeepsItsCookies() {
+        assertEquals("https://a.test/api?ids=1|2", CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl("/api?ids=1|2", "https://a.test/p"))
+        assertEquals("https://a.test/dir/p.html?x=1", CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl("?x=1", "https://a.test/dir/p.html?y=2#f"))
+        cookies.setCookie(href, "s=1")
+        for (target in listOf("/echo?ids=1|2", "http://127.0.0.1:${server.port}/echo?q={}", "../echo?ids=1|2")) {
+            val id = open("GET", target)
+            send(id)
+            val result = done(id)
+            assertEquals(target, 200, result.getInt("status"))
+            assertTrue(result.getString("responseText"), result.getString("responseText").contains("cookie=s=1"))
+        }
+    }
+
+    @Test
+    fun originsOfUnusualAddresses() {
+        assertEquals("https://any.test:443", CYLJSBridgeXMLHttpRequest.originOf("https://user@Any.test/page?tab=a|b"))
+        assertEquals("http://a_b.test:8", CYLJSBridgeXMLHttpRequest.originOf("http://a_b.test:8/{x}"))
+        assertEquals("https://a.test:443", CYLJSBridgeXMLHttpRequest.originOf("https://a.test\\@evil.test/"))
+        assertEquals("http://[::1]:80", CYLJSBridgeXMLHttpRequest.originOf("http://[::1]/"))
+        assertNull(CYLJSBridgeXMLHttpRequest.originOf("file:///android_asset/web/index.html"))
+        assertNull(CYLJSBridgeXMLHttpRequest.originOf("https://a b/"))
+        assertEquals("https://a.test:8443", CYLJSBridgeXMLHttpRequest.originHeaderOf("https://a.test:8443/p|q"))
+    }
 }

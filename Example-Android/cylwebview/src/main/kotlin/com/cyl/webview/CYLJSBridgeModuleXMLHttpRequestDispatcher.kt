@@ -1,7 +1,7 @@
 package com.cyl.webview
 
 import org.json.JSONObject
-import java.net.URI
+import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -113,8 +113,17 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
         @JvmStatic
         fun absoluteUrl(url: String?, href: String?): String? {
             if (url == null) return href
+            if (href == null) return url
+            // [EN] `java.net.URL` rather than `URI`: it takes `|`, braces and a lone `%`, which browsers accept. A query or fragment alone keeps the file
+            //      name of the page. [CN] 用 `java.net.URL` 而非 `URI`：它接受浏览器允许的 `|`、花括号与单独的 `%`。只有查询或片段时保留页面的文件名。
+            val spec = url.trim()
             return try {
-                if (href == null) url else URI(href).resolve(url.trim()).toString()
+                when {
+                    spec.isEmpty() -> href.substringBefore('#')
+                    spec.startsWith("?") -> URL(href.substringBefore('#').substringBefore('?') + spec).toString()
+                    spec.startsWith("#") -> URL(href.substringBefore('#') + spec).toString()
+                    else -> URL(URL(href), spec).toString()
+                }
             } catch (e: Exception) {
                 url
             }

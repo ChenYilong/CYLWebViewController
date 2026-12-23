@@ -6,7 +6,6 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.ProtocolException
 import java.net.SocketTimeoutException
-import java.net.URI
 import java.net.URL
 import java.nio.charset.Charset
 import java.util.Locale
@@ -112,8 +111,10 @@ class CYLJSBridgeXMLHttpRequest(
     fun open(method: String?, url: String?, userAgent: String?, referer: String?, async: Boolean, pageUrl: String? = null, withCredentials: Boolean = false) {
         val upper = method?.uppercase(Locale.ROOT)
         this.async = async
-        this.pageOrigin = originOf(pageUrl)
-        this.originHeader = originHeaderOf(pageUrl)
+        // [EN] A web page whose address cannot be parsed has an opaque origin ("null", same as nothing), not no origin. [CN] 地址无法解析的网页拥有不透明源（"null"，与任何源都不同），而不是“没有源”。
+        val opaque = if (pageUrl != null && WEB_PAGE.containsMatchIn(pageUrl) && originOf(pageUrl) == null) "null" else null
+        this.pageOrigin = originOf(pageUrl) ?: opaque
+        this.originHeader = originHeaderOf(pageUrl) ?: opaque
         this.withCredentials = withCredentials
         if (upper == null || upper !in METHODS || url == null) {
             finish(errorProperties(405, "Method Not Allowed", "error"), null)
@@ -235,20 +236,20 @@ class CYLJSBridgeXMLHttpRequest(
         } catch (e: Exception) {
             return errorProperties(0, e.toString(), "error")
         }
-        // [EN] As a browser: a request to another origin that is not "simple" is first allowed by an OPTIONS preflight.
-        // [CN] 与浏览器一致：发往其他源的非"简单"请求，先由 OPTIONS 预检允许。
-        if (!isSameOrigin(url, origin)) {
-            val bodyType = currentBody?.contentType?.takeIf { method != "GET" && method != "HEAD" }
-            val contentType = if (currentBody?.overridesContentType == true) bodyType
-                else requestHeaders.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value ?: bodyType
-            val unsafe = unsafeHeaderNames(requestHeaders, contentType)
-            if (method !in SIMPLE_METHODS || unsafe.isNotEmpty()) {
-                val refusal = preflight(url, method, unsafe, originHeader, origin, credentials, timeout)
-                if (refusal != null) return refusal
-            }
-        }
         var statusCode = 0
         try {
+            // [EN] As a browser: a request to another origin that is not "simple" is first allowed by an OPTIONS preflight.
+            // [CN] 与浏览器一致：发往其他源的非"简单"请求，先由 OPTIONS 预检允许。
+            if (!isSameOrigin(url, origin)) {
+                val bodyType = currentBody?.contentType?.takeIf { method != "GET" && method != "HEAD" }
+                val contentType = if (currentBody?.overridesContentType == true) bodyType
+                    else requestHeaders.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value ?: bodyType
+                val unsafe = unsafeHeaderNames(requestHeaders, contentType)
+                if (method !in SIMPLE_METHODS || unsafe.isNotEmpty()) {
+                    val refusal = preflight(url, method, unsafe, originHeader, origin, credentials, timeout)
+                    if (refusal != null) return refusal
+                }
+            }
             for (hop in 0..MAX_REDIRECTS) {
                 if (aborted) return errorProperties(0, "aborted", "abort")
                 val connection = environment.connectionFactory.open(currentUrl)
@@ -300,7 +301,7 @@ class CYLJSBridgeXMLHttpRequest(
                 if (statusCode in REDIRECTS && location != null && hop < MAX_REDIRECTS) {
                     drain(connection)
                     val previousUrl = currentUrl
-                    currentUrl = URI(currentUrl).resolve(location).toString()
+                    currentUrl = CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl(location, currentUrl) ?: currentUrl
                     // [EN] As a browser: `Authorization` is not sent on to another origin.
                     // [CN] 与浏览器一致：`Authorization` 不会被带到其他源。
                     if (originOf(previousUrl) != originOf(currentUrl)) {
@@ -363,7 +364,8 @@ class CYLJSBridgeXMLHttpRequest(
     // [EN] The OPTIONS preflight of [url]: null when the server allows the request, else the error message (`error`).
     // [CN] [url] 的 OPTIONS 预检：服务端允许时返回 null，否则返回错误消息（`error`）。
     private fun preflight(url: String, method: String, unsafeHeaders: List<String>, originHeader: String?, origin: String?, credentials: Boolean, timeout: Long): JSONObject? {
-        val connection = URL(url).openConnection() as? HttpURLConnection ?: return errorProperties(0, "not an HTTP URL: $url", "error")
+        // [EN] The same factory as the request (HTTPDNS). [CN] 与请求使用同一个工厂（HTTPDNS）。
+        val connection = environment.connectionFactory.open(url) ?: return errorProperties(0, "not an HTTP URL: $url", "error")
         this.connection = connection
         try {
             val milliseconds = if (timeout > 0) timeout.coerceAtLeast(1000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else DEFAULT_TIMEOUT_MS
@@ -446,16 +448,26 @@ class CYLJSBridgeXMLHttpRequest(
             return null
         }
 
+        private val WEB_PAGE = Regex("^\\s*https?:", RegexOption.IGNORE_CASE)
+        private val AUTHORITY = Regex("^\\s*([A-Za-z][A-Za-z0-9+.-]*):[/\\\\]{2}([^/\\\\?#]*)")
+        private val HOST_PORT = Regex("(\\[[0-9A-Fa-f:.%]+]|[^\\s<>\"\\[\\]{}|^`:@]+)(?::([0-9]{0,5}))?")
+
+        // [EN] Scheme, host and port (-1: none) read from the "scheme://authority" prefix only, so `|`, braces or a lone `%` later in the URL do not matter.
+        //      A backslash ends the authority, as in a browser. [CN] 只从 "scheme://authority" 前缀读取 scheme、主机与端口（-1 表示无），
+        //      因此 URL 后部的 `|`、花括号或单独的 `%` 不影响结果。与浏览器一致，反斜杠结束 authority。
+        private fun authorityOf(url: String?): Triple<String, String, Int>? {
+            val match = AUTHORITY.find(url ?: return null) ?: return null
+            val hostPort = HOST_PORT.matchEntire(match.groupValues[2].substringAfterLast('@')) ?: return null
+            val port = hostPort.groupValues[2].toIntOrNull() ?: -1
+            if (port > 65535) return null
+            return Triple(match.groupValues[1].lowercase(Locale.ROOT), hostPort.groupValues[1].lowercase(Locale.ROOT), port)
+        }
+
         // [EN] "scheme://host:port" with the default port made explicit; null for a URL without a host.
         // [CN] "scheme://host:port"，默认端口写明；没有主机的 URL 返回 null。
-        internal fun originOf(url: String?): String? = try {
-            val uri = URI(url ?: return null)
-            val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
-            val host = uri.host?.lowercase(Locale.ROOT) ?: return null
-            val port = if (uri.port >= 0) uri.port else when (scheme) { "http" -> 80; "https" -> 443; else -> -1 }
+        internal fun originOf(url: String?): String? = authorityOf(url)?.let { (scheme, host, given) ->
+            val port = if (given >= 0) given else when (scheme) { "http" -> 80; "https" -> 443; else -> -1 }
             "$scheme://$host:$port"
-        } catch (e: Exception) {
-            null
         }
 
         // [EN] No page origin is known: the request counts as same-origin, as before.
@@ -472,14 +484,9 @@ class CYLJSBridgeXMLHttpRequest(
 
         // [EN] The origin as the `Origin` header writes it: "scheme://host" plus the port only when it is not the default.
         // [CN] `Origin` 请求头的写法："scheme://host"，端口仅在非默认时写出。
-        internal fun originHeaderOf(url: String?): String? = try {
-            val uri = URI(url ?: return null)
-            val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
-            val host = uri.host?.lowercase(Locale.ROOT) ?: return null
-            val default = (scheme == "http" && uri.port == 80) || (scheme == "https" && uri.port == 443)
-            if (uri.port >= 0 && !default) "$scheme://$host:${uri.port}" else "$scheme://$host"
-        } catch (e: Exception) {
-            null
+        internal fun originHeaderOf(url: String?): String? = authorityOf(url)?.let { (scheme, host, port) ->
+            val default = (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
+            if (port >= 0 && !default) "$scheme://$host:$port" else "$scheme://$host"
         }
 
         // [EN] The lowercase names of the page's headers that are not CORS-safelisted, sorted, as a browser lists them
