@@ -126,6 +126,32 @@ class CYLWebViewControllerLoginRedirectTests: XCTestCase {
         navigate(by: "location.href = '\(identityProvider)/idp/login/check'")
     }
 
+    private static var probeResult: Bool?
+
+    /// [EN] Whether a plain `WKWebView` (no bridge) sends a Secure cookie of its own store over loopback `http://localhost` (loopback only, not other hosts). [CN] 不带桥的普通 `WKWebView` 是否会通过回环地址 `http://localhost` 发送（仅回环地址，其他主机不会）自己存储中的 Secure cookie。
+    func platformSendsSecureCookiesOverLoopbackHTTP() -> Bool {
+        if let known = Self.probeResult { return known }
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let plain = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
+        let probeWindow = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        probeWindow.addSubview(plain)
+        probeWindow.isHidden = false
+        defer { probeWindow.isHidden = true }
+        let stored = expectation(description: "probe cookie stored")
+        let cookie = HTTPCookie(properties: [.domain: "localhost", .path: "/", .name: "cylProbeSecure", .value: "1", .secure: "TRUE"])!
+        configuration.websiteDataStore.httpCookieStore.setCookie(cookie) { stored.fulfill() }
+        wait(for: [stored], timeout: 30)
+        let probeWaiter = CYLNavigationWaiter()
+        plain.navigationDelegate = probeWaiter
+        loadPage(URL(string: identityProvider + "/cookies")!, in: plain, waiter: probeWaiter)
+        let body = evaluate("document.body.innerText", in: plain) as? String ?? ""
+        let result = body.contains("cylProbeSecure")
+        NSLog("CYLTEST platform sends a Secure cookie over loopback http: %@ (%@)", result ? "yes" : "no", body)
+        Self.probeResult = result
+        return result
+    }
+
     func checkChain(status: Int, file: StaticString = #filePath, line: UInt = #line) {
         runChain(status: status)
         guard let webView else { return }
@@ -144,7 +170,16 @@ class CYLWebViewControllerLoginRedirectTests: XCTestCase {
         for name in ["cylSess=1", "cylTicket=1", "cylProxy=1"] {
             XCTAssertTrue(check.contains(name), "\(name) is missing in the later request to /idp/login/check: \(check)", file: file, line: line)
         }
-        XCTAssertFalse(check.contains("cylSecure"), "a Secure cookie went out over http: \(check)", file: file, line: line)
+        // [EN] `check` is a navigation of the main frame: WebKit sends it from its own cookie store, which the bridge does not control. Since iOS 27
+        //      WebKit itself hands a Secure cookie to loopback `http://localhost` and `http://127.0.0.1` (loopback only; measured by `platformSendsSecureCookiesOverLoopbackHTTP`: a plain web view
+        //      without the bridge). Where the platform does not, the Secure cookie must stay back as before; where it does, the requests of the
+        //      bridge itself are checked by `CYLSecureCookieOverHTTPTests`.
+        // [CN] `check` 是主 frame 的导航：由 WebKit 从它自己的 cookie 存储发送，桥无法控制。自 iOS 27 起 WebKit 自己会把 Secure cookie 交给
+        //      回环地址 `http://localhost` 与 `http://127.0.0.1`（仅回环地址；由 `platformSendsSecureCookiesOverLoopbackHTTP` 用不带桥的普通 WebView 实测）。平台不这样做时，Secure cookie
+        //      必须照旧留下；平台这样做时，桥自己发出的请求由 `CYLSecureCookieOverHTTPTests` 检查。
+        if !platformSendsSecureCookiesOverLoopbackHTTP() {
+            XCTAssertFalse(check.contains("cylSecure"), "a Secure cookie went out over http: \(check)", file: file, line: line)
+        }
         XCTAssertFalse(check.contains("cylApp"), check, file: file, line: line)
 
         let visible = evaluate("document.cookie", in: webView) as? String ?? "no answer"

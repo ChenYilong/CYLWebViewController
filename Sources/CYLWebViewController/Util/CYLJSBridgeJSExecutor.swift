@@ -51,7 +51,10 @@ public class CYLJSBridgeJSExecutor: NSObject {
             //      `location.origin` is "null": there `self.origin` is the inherited one.
             // [CN] 自身地址为 `about:` 的 frame（srcdoc、about:blank）在 WebKit 的 frame 信息中带有父页面的源，但它的 `location.origin`
             //      是 "null"：这类 frame 中 `self.origin` 才是继承来的源。
-            let condition = frame.request.url?.scheme?.lowercased() == "about"
+            // [EN] A `javascript:` iframe (`src="javascript:'<body></body>'"`) is the same: WebKit's frame info has no address for it.
+            // [CN] `javascript:` iframe（`src="javascript:'<body></body>'"`）同理：WebKit 的 frame 信息中它没有地址。
+            let scheme = frame.request.url?.scheme?.lowercased()
+            let condition = (scheme == nil || scheme == "about")
                 ? "(location.origin === '\(quoted)' || (location.protocol === 'about:' && self.origin === '\(quoted)'))"
                 : "location.origin === '\(quoted)'"
             script = "if (\(condition)) { \(javaScriptString) }"

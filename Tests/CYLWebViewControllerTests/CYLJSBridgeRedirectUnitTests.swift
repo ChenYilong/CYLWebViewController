@@ -36,17 +36,19 @@ final class CYLJSBridgeRedirectUnitTests: XCTestCase {
 
     /// [EN] What the session would hand over for `status` and `location`, run through the redirect method; the completion handler's answer is returned. [CN] 会话在 `status` 与 `location` 下会交出的请求，经过重定向方法；返回 completion handler 的答案。
     @discardableResult
-    private func redirect(_ xhr: CYLJSBridgeXMLHttpRequest, from: String, to: String, status: Int, newMethod: String, extraHeaders: [String: String] = [:]) -> (called: Bool, answer: URLRequest?) {
+    private func redirect(_ xhr: CYLJSBridgeXMLHttpRequest, from: String, to: String, status: Int, newMethod: String, extraHeaders: [String: String] = [:]) -> (called: Bool, answer: URLRequest?, task: URLSessionDataTask) {
         var headers = ["Location": to]
         for (name, value) in extraHeaders { headers[name] = value }
         let response = HTTPURLResponse(url: URL(string: from)!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
         var next = URLRequest(url: URL(string: to)!)
         next.httpMethod = newMethod
+        // [EN] URLSession hands the new request over with the headers of the old one: so does the test. [CN] URLSession 交出的新请求带有旧请求的请求头：测试也这样做。
+        for (name, value) in xhr.request?.allHTTPHeaderFields ?? [:] { next.setValue(value, forHTTPHeaderField: name) }
         let task = URLSession.shared.dataTask(with: URL(string: from)!)
         var called = false
         var answer: URLRequest?
         xhr.urlSession(URLSession.shared, task: task, willPerformHTTPRedirection: response, newRequest: next) { called = true; answer = $0 }
-        return (called, answer)
+        return (called, answer, task)
     }
 
     private func readAll(_ stream: InputStream) -> Data {
@@ -123,15 +125,37 @@ final class CYLJSBridgeRedirectUnitTests: XCTestCase {
 
     // MARK: - the Referer is decided again at every hop
 
-    func testTheRefererIsCutAtTheHopToAnotherSiteAndHasNoFragment() {
+    func testTheRefererIsCutAtTheHopToAnotherSiteAndHasNoFragment() throws {
         let xhr = makeXHR("GET", url: "http://a.test/go", page: "http://u:p@a.test/reset?token=T#frag")
-        redirect(xhr, from: "http://a.test/go", to: "http://b.test/cb", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "http://u:p@a.test"])
-        // [EN] The CORS check of the 3xx may refuse: then there is no hop and the test below covers the helper. [CN] 3xx 的 CORS 检查可能拒绝；那时没有下一跳，下面的测试覆盖辅助函数。
-        if let referer = xhr.pendingHop?.value(forHTTPHeaderField: "Referer") {
-            XCTAssertEqual(referer, "http://a.test/")
-        }
+        // [EN] The first request already carries the page's full Referer; the hop to another site must not keep it. [CN] 第一个请求已带有页面的完整 Referer；到另一站点的跳不能保留它。
+        xhr.request?.setValue("http://a.test/reset?token=T", forHTTPHeaderField: "Referer")
+        redirect(xhr, from: "http://a.test/go", to: "http://b.test/cb", status: 302, newMethod: "GET")
+        XCTAssertEqual(try XCTUnwrap(xhr.pendingHop?.value(forHTTPHeaderField: "Referer"), "the hop has a Referer"), "http://a.test/")
         XCTAssertEqual(CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: nil, frameURL: "http://u:p@a.test/reset?token=T#frag", target: "http://b.test/cb"), "http://a.test/")
         XCTAssertEqual(CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: nil, frameURL: "http://u:p@a.test/reset?token=T#frag", target: "http://a.test/x"), "http://a.test/reset?token=T")
+    }
+
+    // [EN] https page, hop down to http (no Referer at all), hop back up to https (the Referer is computed again, not carried over).
+    // [CN] https 页面，降到 http 的一跳（完全没有 Referer），再回到 https 的一跳（重新计算 Referer，而不是沿用）。
+    func testTheRefererGoesAwayOnADowngradeHopAndComesBackOnTheNext() throws {
+        let xhr = makeXHR("GET", url: "https://a.test/go", page: "https://a.test/page?x=1#f")
+        xhr.request?.setValue("https://a.test/page?x=1", forHTTPHeaderField: "Referer")
+        redirect(xhr, from: "https://a.test/go", to: "http://a.test/m", status: 302, newMethod: "GET")
+        let down = try XCTUnwrap(xhr.pendingHop)
+        XCTAssertNil(down.value(forHTTPHeaderField: "Referer"), "no Referer on the way down to http")
+        xhr.request = down
+        xhr.pendingHop = nil
+        redirect(xhr, from: "http://a.test/m", to: "https://a.test/z", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "https://a.test"])
+        let up = try XCTUnwrap(xhr.pendingHop, "the second hop was made")
+        XCTAssertEqual(up.value(forHTTPHeaderField: "Referer"), "https://a.test/page?x=1", "and the Referer is back on the way up to https")
+    }
+
+    // MARK: - the old task and the preflight text
+
+    func testTheOldTaskIsCancelledAfterAHop() {
+        let xhr = makeXHR("GET", url: "http://a.test/go", page: "http://a.test/page")
+        let result = redirect(xhr, from: "http://a.test/go", to: "http://a.test/x", status: 302, newMethod: "GET")
+        XCTAssertTrue(result.task.state == .canceling || result.task.state == .completed, "the task that got the 3xx is cancelled: \(result.task.state.rawValue)")
     }
 
     // MARK: - refusals

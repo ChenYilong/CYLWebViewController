@@ -416,7 +416,16 @@ final class CYLLocalHTTPServer {
               w.CYLJSBridge.call('cookie', 'cookie', { url: 'http://127.0.0.1:\(port)/' }, function (r) { window.cylBlankCb = JSON.stringify(r); });
             }
             </script><iframe id='s' srcdoc="<script>var x=new XMLHttpRequest();x.open('POST','http://127.0.0.1:\(port)/echo');x.setRequestHeader('Content-Type','text/plain');x.onloadend=function(){var r=x.status+':'+x.responseText;window.CYLJSBridge.call('cookie','cookie',{url:'http://127.0.0.1:\(port)/'},function(c){parent.postMessage('src='+r+'|'+JSON.stringify(c),'*')})};x.send('SRC')</script>"></iframe>
-            <iframe id='b' src='about:blank' onload='blank()'></iframe></body></html>
+            <iframe id='b' src='about:blank' onload='blank()'></iframe>
+            <script>
+            function jsframe() {
+              var w = document.getElementById('j').contentWindow;
+              var x = new w.XMLHttpRequest(); x.open('POST', 'http://127.0.0.1:\(port)/echo'); x.setRequestHeader('Content-Type', 'text/plain');
+              x.onloadend = function () { window.cylJs = x.status + ':' + x.responseText; }; x.send('JSFRAME');
+              w.CYLJSBridge.call('cookie', 'cookie', { url: 'http://127.0.0.1:\(port)/' }, function (r) { window.cylJsCb = JSON.stringify(r); });
+            }
+            </script>
+            <iframe id='j' src="javascript:'<body></body>'" onload='jsframe()'></iframe></body></html>
             """
         case "/withwrap":
             // [EN] A top page that wraps both answer functions and records everything it is given; its cross-site iframe makes a request and a bridge call. [CN] 包装了两个应答函数并记录收到的一切的顶层页面；其跨站 iframe 发出请求与桥调用。

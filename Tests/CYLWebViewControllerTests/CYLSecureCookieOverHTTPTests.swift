@@ -32,6 +32,11 @@ final class CYLSecureCookieOverHTTPTests: XCTestCase {
             CYLWebViewCookieManager.syncRequestCookie(overHTTP)
             XCTAssertFalse(overHTTP.value(forHTTPHeaderField: "Cookie")?.contains("cylSecureProbe") == true,
                            "a Secure cookie went into a request over http to \(host)")
+            // [EN] `fixRequest` (a target=_blank redirect) follows the same rule. [CN] `fixRequest`（target=_blank 的重定向）遵守同一规则。
+            XCTAssertFalse(CYLWebViewCookieManager.fixRequest(URLRequest(url: http)).value(forHTTPHeaderField: "Cookie")?.contains("cylSecureProbe") == true,
+                           "fixRequest put a Secure cookie into a request over http to \(host)")
+            XCTAssertTrue(CYLWebViewCookieManager.fixRequest(URLRequest(url: https)).value(forHTTPHeaderField: "Cookie")?.contains("cylSecureProbe") == true,
+                          "fixRequest sends a Secure cookie over https to \(host)")
             let overHTTPS = NSMutableURLRequest(url: https)
             CYLWebViewCookieManager.syncRequestCookie(overHTTPS)
             XCTAssertTrue(overHTTPS.value(forHTTPHeaderField: "Cookie")?.contains("cylSecureProbe") == true,

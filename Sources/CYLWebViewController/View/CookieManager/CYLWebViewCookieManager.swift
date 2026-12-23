@@ -202,7 +202,10 @@ public class CYLWebViewCookieManager: NSObject {
         }
 
         var array: [String] = []
-        let cookies = request.url.flatMap { HTTPCookieStorage.shared.cookies(for: $0) } ?? []
+        // [EN] The same rule as `syncRequestCookie`: no Secure cookie into the request of an http URL (iOS 27 hands them to loopback http).
+        // [CN] 与 `syncRequestCookie` 相同的规则：Secure cookie 不写入 http URL 的请求（iOS 27 会把它们交给回环地址的 http）。
+        let isHTTPS = request.url?.scheme?.lowercased() == "https"
+        let cookies = (request.url.flatMap { HTTPCookieStorage.shared.cookies(for: $0) } ?? []).filter { isHTTPS || !$0.isSecure }
         for cookie in cookies {
             let value = "\(cookie.name)=\(cookie.value)"
             array.append(value)

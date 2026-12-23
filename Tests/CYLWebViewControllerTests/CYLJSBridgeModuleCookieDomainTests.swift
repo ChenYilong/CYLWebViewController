@@ -203,6 +203,50 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         return value
     }
 
+    // [EN] An app module called from a real page, with `call` and with `syncCall`, gets exactly what the page sent: `{}` stays `{}`, no data stays
+    //      nil, and no frame object or frame key is in the parameters (they are for the built-in `cookie` and `ajax` modules only).
+    // [CN] 从真实页面用 `call` 与 `syncCall` 调用 App 模块，收到的正是页面发送的内容：`{}` 仍是 `{}`，没有 data 仍是 nil，参数中没有 frame 对象或
+    //      frame 键（它们只给内置的 `cookie` 与 `ajax` 模块）。
+    @objc(CYLTestPageEchoModule)
+    fileprivate final class PageEchoModule: NSObject, CYLJSBridgeModule {
+        static func moduleName() -> String { "pageecho" }
+        @objc(echo:params:responseCallback:)
+        func echo(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
+            responseCallback?(["isNil": params == nil, "valid": JSONSerialization.isValidJSONObject(params ?? [:]), "keys": (params ?? [:]).keys.sorted()])
+        }
+    }
+
+    func testAnAppModuleCalledFromARealPageGetsExactlyThePagesDataOnBothRoads() throws {
+        let (webView, engine, window) = bridgedWebView("/page")
+        defer { engine.config.enableAjaxHook = false; window.isHidden = true; withExtendedLifetime(engine) {} }
+        engine.moduleRegister.registerModuleClass(PageEchoModule.self)
+        _ = evaluate("""
+        window.cylEcho = {};
+        [['empty', {}], ['none', undefined], ['some', { a: 1 }]].forEach(function (c) {
+          window.CYLJSBridge.call('pageecho', 'echo', c[1], function (r) { window.cylEcho['call-' + c[0]] = r; });
+        });
+        1
+        """, in: webView)
+        _ = waitFor("Object.keys(window.cylEcho).length === 3 ? 'done' : ''", in: webView)
+        let sync = evaluate("""
+        JSON.stringify({
+          empty: window.CYLJSBridge.syncCall('pageecho', 'echo', {}),
+          none: window.CYLJSBridge.syncCall('pageecho', 'echo', undefined),
+          some: window.CYLJSBridge.syncCall('pageecho', 'echo', { a: 1 })
+        })
+        """, in: webView) as? String ?? "{}"
+        let syncResult = (try? JSONSerialization.jsonObject(with: Data(sync.utf8))) as? [String: [String: Any]] ?? [:]
+        let callJSON = evaluate("JSON.stringify(window.cylEcho)", in: webView) as? String ?? "{}"
+        let callResult = (try? JSONSerialization.jsonObject(with: Data(callJSON.utf8))) as? [String: [String: Any]] ?? [:]
+        for (road, results) in [("call", callResult.reduce(into: [String: [String: Any]]()) { $0[String($1.key.dropFirst(5))] = $1.value }), ("syncCall", syncResult)] {
+            XCTAssertEqual(results["empty"]?["isNil"] as? Bool, false, "\(road): {} stays {}: \(results)")
+            XCTAssertEqual(results["empty"]?["keys"] as? [String], [], "\(road): no frame key in {}")
+            XCTAssertEqual(results["none"]?["isNil"] as? Bool, true, "\(road): no data stays nil: \(results)")
+            XCTAssertEqual(results["some"]?["keys"] as? [String], ["a"], "\(road): exactly the page's keys: \(results)")
+            XCTAssertEqual(results["some"]?["valid"] as? Bool, true, "\(road): no WKFrameInfo in the parameters")
+        }
+    }
+
     // [EN] Frames whose own address is `about:` (srcdoc, about:blank) have the parent's origin in WebKit's frame info but `location.origin` is
     //      "null": their answers still arrive (a request ends, a bridge callback runs).
     // [CN] 自身地址为 `about:` 的 frame（srcdoc、about:blank）在 WebKit 的 frame 信息中带有父页面的源，而 `location.origin` 是 "null"：
@@ -216,6 +260,12 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         XCTAssertTrue(src.hasPrefix("src=200:echo:POST:SRC|{"), "srcdoc frame: request ended and bridge callback ran: \(src)")
         XCTAssertEqual(blank, "200:echo:POST:BLANK", "about:blank frame request ended")
         XCTAssertTrue(blankCb.hasPrefix("{"), "about:blank frame bridge callback ran: \(blankCb)")
+        // [EN] A `javascript:` iframe has no address in WebKit's frame info (the scheme is nil), and its `location.origin` is "null" too.
+        // [CN] `javascript:` iframe 在 WebKit 的 frame 信息中没有地址（scheme 为 nil），其 `location.origin` 同样是 "null"。
+        let js = waitFor("window.cylJs || ''", in: webView)
+        let jsCb = waitFor("window.cylJsCb || ''", in: webView)
+        XCTAssertEqual(js, "200:echo:POST:JSFRAME", "javascript: frame request ended")
+        XCTAssertTrue(jsCb.hasPrefix("{"), "javascript: frame bridge callback ran: \(jsCb)")
     }
 
     // [EN] A top page that wraps `setProperties` and `_handleMessageFromNative` sees nothing of an iframe's answers.
@@ -254,11 +304,15 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         _ = evaluate("""
         setTimeout(function () {
           window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylDomPending=1; domain=localhost; path=/' });
+          window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylDomCaller=1; path=/' });
           window.cylPendingRead = window.CYLJSBridge.syncCall('cookie', 'cookie', { url: 'http://localhost:\(silentPort)/' });
         }, 1500);
         location.href = 'http://localhost:\(silentPort)/'; 1
         """, in: webView)
         settle(4)
+        // [EN] Proof that the call ran: the cookie for the calling page's own host is stored in the same script.
+        // [CN] 证明调用确实执行：同一段脚本中为调用页面自身主机设置的 cookie 已被保存。
+        XCTAssertFalse(stored("cylDomCaller").isEmpty, "the call ran and used the calling page's own host")
         XCTAssertTrue(stored("cylDomPending").isEmpty, "nothing is stored for the host that is still loading: \(stored("cylDomPending"))")
         webView.stopLoading()
     }
