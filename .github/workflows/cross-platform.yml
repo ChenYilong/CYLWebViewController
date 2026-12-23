@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   bridge-script:
-    name: Bridge script and JavaScript tests (manual)
+    name: Bridge script and JavaScript tests
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
@@ -67,7 +67,7 @@ jobs:
         run: node --test --experimental-strip-types src/__tests__/cylPanelV2Logic.test.mjs
 
   android:
-    name: Android unit tests (manual)
+    name: Android unit tests
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
@@ -168,7 +168,7 @@ jobs:
       - run: npm test
 
   flutter:
-    name: Flutter analyze and tests (manual)
+    name: Flutter analyze and tests
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
