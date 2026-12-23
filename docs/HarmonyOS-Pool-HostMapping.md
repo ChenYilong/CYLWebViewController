@@ -43,9 +43,16 @@ the app resolved; TLS stays end to end, so SNI and the certificate check still u
 **[CN]** 与 Android、iOS 相同的设计：本地 CONNECT 代理把主机名送到 App 解析的 IP，TLS 保持端到端。`applyProxyOverride`（API 15+）作用于应用内
 **所有网页**；文档说明新代理可能不会立即生效，加载页面前应等待回调。代理为 `127.0.0.1` 上的 `TCPSocketServer`，端口由系统分配。
 
+### Since 2026-12-23 (node-tested, not run on a device or emulator) / 2026-12-23 起（node 测试，未在设备或模拟器上运行）
+
+- **[EN]** A mapping may list several IPs (`host=ip1,ip2`): they are tried in order until one connects (failover). When `enable()` fails, the example takes the `hostMapping` tag back; a changed mapping reloads the page (`f14ff90`).
+- **[CN]** 一个映射可写多个 IP（`host=ip1,ip2`）：按顺序尝试直到某个连接成功（故障切换）。`enable()` 失败时示例取消 `hostMapping` 标签；映射改变后刷新页面（`f14ff90`）。
+- **[EN]** Closing the proxy server never throws, also below API 20 where `TCPSocketServer.close` is missing or returns no promise. A panel run sets the card's `hostMapping` switch before the local server starts and puts it back after the queue (`6f15e8d`).
+- **[CN]** 关闭代理服务器从不抛错，包括没有 `TCPSocketServer.close` 或它不返回 Promise 的 API 20 以下系统。面板运行在本地服务启动前设置卡片的 `hostMapping` 开关，队列结束后还原（`6f15e8d`）。
+
 ### Limits written down / 已知限制
 
-- HTTPS only is proxied; http goes direct. The proxy override is for every web page of the app, not one Web component.
+- HTTPS only is proxied; a plain http page is not proxied and goes direct, so a mapping does not apply to it. / 只代理 HTTPS；明文 http 页面不经代理直连，映射对它不生效。 The proxy override is for every web page of the app, not one Web component.
 - IP in a URL, HTTP/2 coalescing and DNS pollution cases of `docs/Example-DNS-Pollution.md` are not reasoned through for ArkWeb.
 - The default `ajaxTransport` (`@ohos.net.http`) does **not** go through this proxy as a separate decision: whether it honours `applyProxyOverride` is unchecked (the override is documented for web pages).
 - Not here: IPv6 literal mapping tests beyond the head parser, proxy authentication, a cap on concurrent tunnels.

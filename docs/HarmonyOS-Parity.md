@@ -64,6 +64,13 @@ repeat the Ajax checks with it.
 每一跳读写 Cookie，方法按浏览器规则改变，CORS 按实际应答的 URL 检查。下文提到 `net.http` 的内容（包括模拟器运行及其两个限制：
 `PATCH`、302 后的 POST）都是用**旧**传输层测得的。没有新传输层在模拟器或设备上运行的记录。TODO：用它重做 Ajax 检查。
 
+- **[EN]** A custom transport (`ajaxTransport`) must return in `url` the address that really answered: an answer without it is refused as blocked by CORS.
+- **[CN]** 自定义传输层（`ajaxTransport`）必须在 `url` 中返回实际应答的地址：缺少它的应答按 CORS 拦截处理。
+- **[EN]** `PATCH` is sent with `rcp` (node test: it reaches the transport as `PATCH`); not run on a device or emulator. The limit below is the old transport's.
+- **[CN]** `rcp` 会发送 `PATCH`（node 测试：以 `PATCH` 到达传输层）；未在设备或模拟器上运行。下面的限制属于旧传输层。
+- **[EN]** The request cap is in `CYLAjaxSlots.ts` since `e0a6764` and has node tests (`cylwebview/test/CYLAjaxSlots.test.mjs`): an abort ends a queued request at once.
+- **[CN]** 自 `e0a6764` 起请求上限位于 `CYLAjaxSlots.ts`，有 node 测试（`cylwebview/test/CYLAjaxSlots.test.mjs`）：中止会立即结束排队中的请求。
+
 ## Limits found on the device / 在设备上发现的限制
 
 - `PATCH`: not supported by `@ohos.net.http` (API 21): the request ends with an error. / 不支持 PATCH，请求以错误结束。
@@ -75,8 +82,8 @@ repeat the Ajax checks with it.
 - **[EN]** `enableAjaxHook` is read when the engine is created (the script is chosen then); changing it afterwards does nothing. The example rebuilds the browser when the tag changes.
 - **[EN]** **Not checked, on purpose listed:** whether `net.http` forwards the `Cookie` and `Authorization` headers of the first request to a redirect target on **another origin**. A browser does not. Check on the emulator with a second origin that logs its request headers; if they arrive, send the first hop of a cross-origin request without them, or name the risk here.
 - **[CN]** `enableAjaxHook` 在创建 engine 时读取（此时选择脚本），之后修改无效；示例在标签变化时重建浏览器。
-- **[EN]** The default transport runs at most 6 `http` clients at once (`CYLNetHttpAjaxTransport.maxConcurrent`); the rest wait in order, and a request aborted while waiting ends with an error. **UNVERIFIED**: compiled and checked on the emulator on 2026-12-19: 100 parallel requests, at most 6 at once on the server (OFF: 12). The cap is global, not the browser's 6 per host.
-- **[CN]** 默认传输层最多同时开 6 个 `http` 客户端（`CYLNetHttpAjaxTransport.maxConcurrent`），其余请求按顺序等待，等待中被中止的请求直接以错误结束。已编译并在模拟器上验证（2026-12-19）：100 个并发请求，服务端同时最多 6 个（关闭时 12 个）；是全局 6 个，不是浏览器的“每个主机 6 个”。
+- **[EN]** The default transport runs at most 6 sessions (`http` clients before `e36cbe6`) at once (`CYLNetHttpAjaxTransport.maxConcurrent`); the rest wait in order, and a request aborted while waiting ends with an error. Tested with node since `e0a6764`; compiled and checked (old transport) on the emulator on 2026-12-19: 100 parallel requests, at most 6 at once on the server (OFF: 12). The cap is global, not the browser's 6 per host.
+- **[CN]** 默认传输层最多同时开 6 个会话（`e36cbe6` 之前为 `http` 客户端）（`CYLNetHttpAjaxTransport.maxConcurrent`），其余请求按顺序等待，等待中被中止的请求直接以错误结束。自 `e0a6764` 起有 node 测试；旧传输层已编译并在模拟器上验证（2026-12-19）：100 个并发请求，服务端同时最多 6 个（关闭时 12 个）；是全局 6 个，不是浏览器的“每个主机 6 个”。
 - **[CN]** **未检查（特意列出）：** `net.http` 是否把首个请求的 `Cookie` 与 `Authorization` 头转发给**另一个来源**的重定向目标。浏览器不会。请在模拟器上用会记录请求头的第二个来源检查；若到达，则跨源请求的第一跳不带它们，或在此写明风险。
 
 ## Score / 评分 (own estimate)
