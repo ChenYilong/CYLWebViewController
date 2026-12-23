@@ -265,6 +265,7 @@ final class CYLWebViewControllerAjaxNoteCaseTests: XCTestCase {
         engine?.config.enableAjaxHook = false
         let plain = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: cylTestConfiguration())
         let plainWaiter = CYLNavigationWaiter()
+        showInWindow(plain)
         plain.navigationDelegate = plainWaiter
         loadPage(URL(string: "http://127.0.0.1:\(server.port)/page") ?? URL(fileURLWithPath: "/"), in: plain, waiter: plainWaiter)
         XCTAssertEqual(evaluate(synchronousSnippet, in: plain) as? String, "1,2:echo:POST:bodyData,3")

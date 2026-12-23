@@ -14,6 +14,7 @@ final class CYLJSBridgeModuleCookieDomainTests: XCTestCase {
 
     fileprivate func setCookie(_ cookie: String, fromPage base: String) {
         let webView = makeWebView()
+        showInWindow(webView)
         let engine = CYLJSBridgeEngine.bridge(for: webView)
         defer { withExtendedLifetime(engine) {} }
         loadHTML("<html><body>d</body></html>", baseURL: base, in: webView, waiter: waiter)
@@ -116,6 +117,7 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
     // [CN] cookie-offline-1：a.example 页面的同步调用把 `cylFrameURL` 伪造成 bank.example。
     func testAForgedFrameAddressInASyncCallIsIgnored() {
         let webView = makeWebView()
+        showInWindow(webView)
         let engine = CYLJSBridgeEngine.bridge(for: webView)
         defer { withExtendedLifetime(engine) {} }
         loadHTML("<html><body>forge</body></html>", baseURL: "https://a.example/", in: webView, waiter: waiter)

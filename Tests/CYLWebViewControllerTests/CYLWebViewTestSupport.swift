@@ -82,13 +82,13 @@ enum CYLWebKitWarmUp {
     }
 }
 
-/// [EN] The configuration of every web view of these tests. `isFraudulentWebsiteWarningEnabled` is off: on the simulators of this Mac (iOS 27.2, and
-///      26.5 for pages that stay a while) WebKit waits for the Safe Browsing check of a page before it answers `prompt()` and sometimes before it
-///      finishes a page or answers `evaluateJavaScript`; with the check pending, synchronous bridge calls get no answer. Measured in
-///      /Users/chenyilong/cyl-reviews/pr73-272. The library and apps keep the default; only the tests switch it off.
-/// [CN] 这些测试中所有 WebView 的配置。`isFraudulentWebsiteWarningEnabled` 关闭：在本机的模拟器上（iOS 27.2，以及页面停留一段时间的 26.5），
-///      WebKit 在页面的 Safe Browsing 检查结束前不应答 `prompt()`，有时也不结束页面加载或不应答 `evaluateJavaScript`；检查未完成时同步桥调用得不到
-///      应答。实测见 /Users/chenyilong/cyl-reviews/pr73-272。库与 App 保持默认值；只有测试关闭它。
+/// [EN] The configuration of every web view of these tests. On iOS 27 and later `isFraudulentWebsiteWarningEnabled` is off: on the iOS 27.2 simulator
+///      (24B8117) `prompt()` was answered in the first test process after a boot and, with the default, in none of the later ones (0 of 4); with
+///      the check off it was answered in 4 of 4, also in a plain `WKWebView` without this library. Synchronous bridge calls are `prompt()` calls.
+///      Older systems, the library and apps keep the default.
+/// [CN] 这些测试中所有 WebView 的配置。在 iOS 27 及以上，`isFraudulentWebsiteWarningEnabled` 关闭：在 iOS 27.2 模拟器（24B8117）上，`prompt()`
+///      在开机后的第一个测试进程中得到应答，使用默认值时之后的进程都没有应答（0/4）；关闭该检查后 4/4 得到应答，不含本库的普通 `WKWebView`
+///      也是如此。同步桥调用就是 `prompt()` 调用。较旧的系统、库和 App 保持默认值。
 func cylTestConfiguration() -> WKWebViewConfiguration {
     let configuration = WKWebViewConfiguration()
     if #available(iOS 27.0, *) { configuration.preferences.isFraudulentWebsiteWarningEnabled = false }
@@ -142,17 +142,18 @@ extension XCTestCase {
     /// [CN] 从 `HTTPCookieStorage.shared` 和 WebView 的 `WKHTTPCookieStore` 中删除域名含 `hostPart` 的 cookie（库会把 WebView 的 cookie 复制回共享存储），
     ///      并等待 WebView 的存储完成。
     func removeCookies(hostPart: String) {
-        HTTPCookieStorage.shared.cookies?.filter { $0.domain.contains(hostPart) }.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
+        // [EN] The web view store first and finished, then the shared store: otherwise a copy in between brings the cookie back. [CN] 先删 WebView 的存储并等待完成，再删共享存储：否则中间的一次复制会把 cookie 带回来。
         let store = WKWebsiteDataStore.default().httpCookieStore
-        let listed = expectation(description: "cookies of \(hostPart) listed")
+        let removed = expectation(description: "cookies of \(hostPart) removed")
         store.getAllCookies { cookies in
             let own = cookies.filter { $0.domain.contains(hostPart) }
-            guard !own.isEmpty else { listed.fulfill(); return }
+            guard !own.isEmpty else { removed.fulfill(); return }
             let group = DispatchGroup()
             own.forEach { group.enter(); store.delete($0) { group.leave() } }
-            group.notify(queue: .main) { listed.fulfill() }
+            group.notify(queue: .main) { removed.fulfill() }
         }
-        wait(for: [listed], timeout: 20)
+        wait(for: [removed], timeout: 20)
+        HTTPCookieStorage.shared.cookies?.filter { $0.domain.contains(hostPart) }.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
     }
 
     /// [EN] A completion that arrives after the wait has timed out is ignored: it must not report into the next test (the timeout fails its own test).
