@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [EN] The Test panel's own words; the cards come from the shared JSON file. [CN] 测试面板自身的文字；卡片文字来自共享 JSON 文件。 -->
+<resources>
+    <string name="cyl_panel_title">测试</string>
+    <string name="cyl_panel_close">关闭</string>
+    <string name="cyl_panel_back">&lt; 返回</string>
+    <string name="cyl_panel_run">运行</string>
+    <string name="cyl_panel_compare">对比开与关</string>
+    <string name="cyl_panel_run_all">全部自动运行</string>
+    <string name="cyl_panel_saw_it">我看到了</string>
+    <string name="cyl_panel_did_not">我没看到</string>
+    <string name="cyl_panel_do">操作</string>
+    <string name="cyl_panel_you_should_see">你应该看到</string>
+    <string name="cyl_panel_what_happens">发生什么</string>
+    <string name="cyl_panel_what_you_should_see">应该看到什么</string>
+    <string name="cyl_panel_what_it_proves">说明什么</string>
+    <string name="cyl_panel_jvm_test">由 JVM 测试 %1$s 检查，不在手机上运行：这里无可运行内容。</string>
+    <string name="cyl_panel_not_ported">未移植：本平台没有可运行的内容。</string>
+    <string name="cyl_panel_cannot_run">暂时无法运行：%1$s</string>
+    <string name="cyl_panel_switches_used">用到的开关（高亮为开启）</string>
+    <string name="cyl_panel_no_switch">无：本场景所有开关都关闭。</string>
+    <string name="cyl_panel_unavailable">Android 上不可用：%1$s</string>
+    <string name="cyl_panel_compare_off">对比时关闭：%1$s</string>
+    <string name="cyl_panel_host_mapping">主机映射（host=ip）</string>
+    <string name="cyl_panel_ip_for_url">网址使用的 IP</string>
+    <string name="cyl_panel_type_ip">请先在输入框中填入真实 IP（替换 %1$s）</string>
+    <string name="cyl_panel_running">正在运行 %1$s……</string>
+    <string name="cyl_panel_running_compare">正在运行 %1$s：先开启开关，再关闭……</string>
+    <string name="cyl_panel_running_of">正在运行第 %1$d / %2$d 个：%3$s</string>
+    <string name="cyl_panel_run_all_done">全部运行完成：共运行 %1$d 个场景</string>
+    <string name="cyl_panel_showcase">展示：看看组件能做什么（%1$d）</string>
+    <string name="cyl_panel_real_pages">真实页面</string>
+    <string name="cyl_panel_local_server">本地服务（App 自带 Web 服务，离线）</string>
+    <string name="cyl_panel_dns_cases">DNS 污染用例</string>
+    <string name="cyl_panel_switches">开关</string>
+</resources>

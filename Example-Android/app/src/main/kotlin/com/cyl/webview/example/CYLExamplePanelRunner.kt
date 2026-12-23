@@ -1,0 +1,93 @@
+package com.cyl.webview.example
+
+/**
+ * [EN] The order and timing rules of the Test panel's runs, without Android types, so JVM tests run them with a fake clock. `post` runs an action after a
+ *      delay on the main thread.
+ * [CN] 测试面板运行时的顺序与时限规则，不含 Android 类型，因此 JVM 测试可用假时钟运行。`post` 在主线程上延迟执行一个动作。
+ */
+class CYLPanelLoadGate(private val post: (Long, () -> Unit) -> Unit, private val load: (String) -> Unit) {
+    private var runId = 0
+    private var waiting = false
+    private var blankFirst = false
+    private var url = ""
+    private var settleMs = 0L
+    private var onLoaded: () -> Unit = {}
+    private var onFailed: (String) -> Unit = {}
+
+    /**
+     * [EN] Loads about:blank, then [url]: the end of the previous page (or its late events) is over before the target loads, so a stale event cannot end this run.
+     *      Exactly one of the three callbacks is called: [onLoaded] [settleMs] after the load event (scripts may build the page after it), [onFailed] with the
+     *      reason, or [onTimeout] after [limitMs].
+     * [CN] 先加载 about:blank，再加载 [url]：上一页（及其迟到的事件）在目标加载前已结束，过期事件无法结束本次运行。三个回调恰好调用一个：加载事件后
+     *      [settleMs] 调用 [onLoaded]（脚本可能在其后才构建页面）、带原因的 [onFailed]，或 [limitMs] 之后的 [onTimeout]。
+     */
+    fun start(url: String, limitMs: Long, settleMs: Long, onLoaded: () -> Unit, onFailed: (String) -> Unit, onTimeout: () -> Unit) {
+        val id = ++runId
+        this.url = url
+        this.settleMs = settleMs
+        this.onLoaded = onLoaded
+        this.onFailed = onFailed
+        waiting = true
+        blankFirst = true
+        post(limitMs) { if (runId == id && waiting) { waiting = false; onTimeout() } }
+        load(BLANK)
+    }
+
+    fun pageFinished(finished: String?) {
+        if (!waiting) return
+        if (blankFirst) {
+            if (finished == BLANK) { blankFirst = false; load(url) }
+            return
+        }
+        if (finished == BLANK) return
+        waiting = false
+        val id = runId
+        val loaded = onLoaded
+        post(settleMs) { if (runId == id) loaded() }
+    }
+
+    fun pageFailed(failed: String?, description: String?) {
+        if (!waiting || blankFirst || failed == BLANK) return
+        waiting = false
+        onFailed(description ?: "load failed")
+    }
+
+    companion object {
+        const val BLANK = "about:blank"
+    }
+}
+
+/** [EN] Collects [count] answers and calls [done] once: when all are in, or at [expire] (missing ones are null). [CN] 收集 [count] 个结果并只调用一次 [done]：全部到齐时，或 [expire] 时（缺少的为 null）。 */
+class CYLPanelCollector<T : Any>(count: Int, private val done: (List<T?>) -> Unit) {
+    private val values = MutableList<T?>(count) { null }
+    private var left = count
+    private var finished = false
+
+    fun put(index: Int, value: T) {
+        if (finished || values[index] != null) return
+        values[index] = value
+        if (--left == 0) expire()
+    }
+
+    fun expire() {
+        if (finished) return
+        finished = true
+        done(values.toList())
+    }
+}
+
+/** [EN] Runs [queue] one after another ("Run all"): the next one starts when [run] calls its callback. [CN] 依次运行 [queue]（“全部运行”）：[run] 调用回调后才开始下一个。 */
+fun <T> cylRunQueue(queue: List<T>, progress: (Int, T) -> Unit, run: (T, () -> Unit) -> Unit, finished: () -> Unit) {
+    fun next(index: Int) {
+        if (index >= queue.size) return finished()
+        progress(index, queue[index])
+        run(queue[index]) { next(index + 1) }
+    }
+    next(0)
+}
+
+/** [EN] Reads a setting now and returns a callback that puts that value back before it calls [done]. [CN] 现在读取一个设置，返回的回调在调用 [done] 前先把它恢复。 */
+fun <V, A, B> cylRestoring(read: () -> V, write: (V) -> Unit, done: (A, B) -> Unit): (A, B) -> Unit {
+    val previous = read()
+    return { a, b -> write(previous); done(a, b) }
+}

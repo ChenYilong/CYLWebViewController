@@ -174,10 +174,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     // region running a scenario
 
     private val language: String get() = java.util.Locale.getDefault().language
-    private var runId = 0
-    private var waitingRun = 0
-    private var waitingCard: CYLPanelCard? = null
-    private var waitingDone: ((CYLPanelRun) -> Unit)? = null
+    private val gate = CYLPanelLoadGate({ delay, action -> handler.postDelayed(action, delay) }) { container()?.webView?.loadUrl(it) }
     private var busy = false
 
     /** [EN] The text of the host mapping field of the open detail view, else the file's mapping. [CN] 打开的详情页中映射输入框的文字，否则为文件中的映射。 */
@@ -203,11 +200,10 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         val scenario = card.scenario
         showcase.hideBanner()
         // [EN] The case's system-DNS setting holds for this run only: every way out puts back the value the app had before (not a fixed true; review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都恢复运行前 App 已有的值（不是固定的 true；#63 评审）。
-        val previousFallback = CYLWebViewHttpDns.fallbackToSystemDns
-        val done = { run: CYLPanelRun?, problem: String? -> CYLWebViewHttpDns.fallbackToSystemDns = previousFallback; onDone(run, problem) }
+        val done = cylRestoring({ CYLWebViewHttpDns.fallbackToSystemDns }, { CYLWebViewHttpDns.fallbackToSystemDns = it }, onDone)
         val web = container()?.webView ?: return done(null, "the Browser tab has no web view")
         val text = mappingText(card)
-        if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, "Type the real IP in the field first (replace ${CYLPanelCard.PLACEHOLDER})")
+        if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, str(R.string.cyl_panel_type_ip, CYLPanelCard.PLACEHOLDER))
         // [EN] A "Local server" scenario starts the app's own server first (the port is only known then). [CN] “Local server”场景先启动 App 自己的服务（此时才知道端口）。
         var url = if (scenario.isLocal) { CYLExampleLocalServer.start(context); CYLExampleLocalServer.resolve(scenario.url) } else scenario.url
         if (CYLPanelCard.PLACEHOLDER in url) url = url.replace(CYLPanelCard.PLACEHOLDER, text.trim())
@@ -220,79 +216,35 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         if (scenario.mapping.isNotEmpty() && CYLWebViewHttpDns.isEnabled) CYLExampleScenarios.hostMappings(text)?.let { CYLWebViewHttpDns.setHostMappings(it) }
         syncSwitches()
         if (errors.isNotEmpty()) return done(null, errors.joinToString("; "))
-        val id = ++runId
-        waitingRun = id
-        waitingCard = card
-        waitingDone = { run -> done(run, null) }
         // [EN] Not finished in 30 seconds is a timed out run (never a pass, not even for a case that expects the load to fail), so a page that never ends cannot block the panel. [CN] 30 秒内未完成是“超时”的运行（绝不算通过，即使用例期望加载失败），因此永不结束的页面不会卡住面板。
-        handler.postDelayed({ if (waitingRun == id) finishWaiting(failedRun(card, "did not finish loading in ${CYLPanelLogic.LIMIT_SECONDS} s", timedOut = true)) }, CYLPanelLogic.LIMIT_SECONDS * 1000L)
-        // [EN] about:blank first: the end of the previous page (or its late events) is over before the target loads, so a stale event cannot end this run. [CN] 先加载 about:blank：上一个页面（及其迟到的事件）在目标加载前已结束，因此过期事件不会结束本次运行。
-        pendingUrl = url
-        blankFirst = true
-        web.loadUrl(BLANK)
+        gate.start(url, CYLPanelLogic.LIMIT_SECONDS * 1000L, if (scenario.probes.isEmpty()) 300L else 1000L,
+            onLoaded = { probe(card) { done(it, null) } },
+            onFailed = { done(failedRun(card, it), null) },
+            onTimeout = { done(failedRun(card, "did not finish loading in ${CYLPanelLogic.LIMIT_SECONDS} s", timedOut = true), null) })
     }
 
-    private val BLANK = "about:blank"
     private val PROBE_SECONDS = 10
-    private var pendingUrl = ""
-    private var blankFirst = false
-
-    private fun finishWaiting(run: CYLPanelRun) {
-        waitingRun = 0
-        blankFirst = false
-        val callback = waitingDone
-        waitingDone = null
-        waitingCard = null
-        callback?.invoke(run)
-    }
 
     /** [EN] The container reports the end of a load. [CN] 容器上报加载结束。 */
-    fun pageFinished(url: String?) {
-        val id = waitingRun.takeIf { it != 0 } ?: return
-        val card = waitingCard ?: return
-        if (blankFirst) {
-            if (url == BLANK) { blankFirst = false; container()?.webView?.loadUrl(pendingUrl) }
-            return
-        }
-        if (url == BLANK) return
-        waitingRun = 0
-        // [EN] A second for scripts that build the page after the load event. [CN] 留一秒给 load 事件之后才构建页面的脚本。
-        handler.postDelayed({ if (runId == id) probe(card) }, if (card.scenario.probes.isEmpty()) 300 else 1000)
-    }
+    fun pageFinished(url: String?) = gate.pageFinished(url)
 
     /** [EN] The container reports a failed load. [CN] 容器上报加载失败。 */
-    fun pageFailed(url: String?, description: String?) {
-        if (waitingRun == 0 || blankFirst || url == BLANK) return
-        val card = waitingCard ?: return
-        finishWaiting(failedRun(card, description ?: "load failed"))
-    }
+    fun pageFailed(url: String?, description: String?) = gate.pageFailed(url, description)
 
-    private fun probe(card: CYLPanelCard) {
+    private fun probe(card: CYLPanelCard, callback: (CYLPanelRun) -> Unit) {
         val scenario = card.scenario
-        val callback = waitingDone
-        waitingDone = null
-        waitingCard = null
         val web = container()?.webView
-        if (callback == null) return
-        // [EN] The run is already off the timeout (waitingRun was cleared): end it here, else the panel stays busy. [CN] 本次运行已脱离超时（waitingRun 已清零）：必须在此结束，否则面板一直处于忙碌状态。
+        // [EN] The load timeout no longer applies here: every way out calls `callback`, else the panel stays busy. [CN] 加载超时在此已不适用：任何出口都要调用 `callback`，否则面板一直处于忙碌状态。
         if (web == null) return callback(failedRun(card, "the Browser tab has no web view"))
         if (scenario.expectLoadFail || scenario.probes.isEmpty()) return callback(CYLPanelLogic.run(scenario.expectLoadFail, true, null, emptyList()))
-        val rows = arrayOfNulls<CYLPanelRow>(scenario.probes.size)
-        var left = scenario.probes.size
-        var finished = false
-        fun finish() {
-            if (finished) return
-            finished = true
-            callback(CYLPanelLogic.run(false, true, null, rows.mapIndexed { i, row -> row ?: scenario.probes[i].let { CYLPanelRow(it.id, CYLPanelLogic.probeLabel(it.id), false, "timed out") } }))
+        val rows = CYLPanelCollector<CYLPanelRow>(scenario.probes.size) { answers ->
+            callback(CYLPanelLogic.run(false, true, null, answers.mapIndexed { i, row -> row ?: scenario.probes[i].let { CYLPanelRow(it.id, CYLPanelLogic.probeLabel(it.id), false, "timed out") } }))
         }
-        fun done(index: Int, probe: CYLExampleProbe, raw: String?) {
-            if (finished) return
-            rows[index] = CYLPanelRow(probe.id, CYLPanelLogic.probeLabel(probe.id), CYLExampleScenarios.passes(probe.op, probe.expected, raw), shorten(raw))
-            if (--left == 0) finish()
-        }
+        fun done(index: Int, probe: CYLExampleProbe, raw: String?) =
+            rows.put(index, CYLPanelRow(probe.id, CYLPanelLogic.probeLabel(probe.id), CYLExampleScenarios.passes(probe.op, probe.expected, raw), shorten(raw)))
         // [EN] A script that never answers (a page that navigated away, a web view being destroyed) must not keep the run busy: after PROBE_SECONDS the missing rows fail with "timed out" (review of #61).
         // [CN] 永不应答的脚本（页面已跳走、WebView 正在销毁）不能让运行一直忙碌：PROBE_SECONDS 秒后，缺少结果的行以“timed out”判为失败（#61 评审）。
-        handler.postDelayed({ finish() }, PROBE_SECONDS * 1000L)
+        handler.postDelayed({ rows.expire() }, PROBE_SECONDS * 1000L)
         scenario.probes.forEachIndexed { index, probe ->
             if (probe.where == "native") {
                 // [EN] The cookie store of Android's WebView is the app's: names of the host's cookies, HttpOnly ones included. [CN] Android WebView 的 cookie 存储即 App 的存储：该主机的 cookie 名称（含 HttpOnly）。
@@ -327,7 +279,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
                     outcomes[card.id] = CYLPanelLogic.compare(on, off)
                     statuses[card.id] = CYLPanelLogic.statusOf(on)
                 }
-                if (stateOf(switch) != (switch in card.scenario.runWith)) apply(switch, true)
+                val declared = switch in card.scenario.runWith
+                if (stateOf(switch) != declared) apply(switch, declared)
                 syncSwitches()
                 finished()
             }
@@ -344,12 +297,10 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         if (busy) return
         val queue = CYLPanelLogic.runAll(cards)
         setBusy(true)
-        fun next(index: Int) {
-            if (index >= queue.size) { setBusy(false); message("Run all finished: ${queue.size} scenarios run"); return refresh() }
-            message("Running ${index + 1} of ${queue.size}: ${queue[index].title.pick(language)}")
-            runOnce(queue[index]) { refresh(); next(index + 1) }
-        }
-        next(0)
+        cylRunQueue(queue,
+            progress = { index, card -> message(str(R.string.cyl_panel_running_of, index + 1, queue.size, card.title.pick(language))) },
+            run = { card, next -> runOnce(card) { refresh(); next() } },
+            finished = { setBusy(false); message(str(R.string.cyl_panel_run_all_done, queue.size)); refresh() })
     }
 
     private fun setBusy(value: Boolean) {
@@ -361,6 +312,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     // endregion
 
     // region view
+
+    private fun str(id: Int, vararg args: Any): String = context.getString(id, *args)
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
@@ -448,7 +401,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         buttons.clear()
         detailField = null
         val pad = dp(16)
-        detailBody.addView(button("< Back", false) { closeDetail() }.also { buttons.remove(it) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(8), dp(4), 0, 0) })
+        detailBody.addView(button(str(R.string.cyl_panel_back), false) { closeDetail() }.also { buttons.remove(it) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(8), dp(4), 0, 0) })
         detailBody.addView(text(card.title.pick(language), 18f, bold = true).apply { setPadding(pad, dp(4), pad, 0) })
         detailBody.addView(StatusTag(statuses.getValue(card.id)).also { chips[card.id] = it }.view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         fun block(title: String, body: CYLPanelText) {
@@ -463,32 +416,32 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
                 detailBody.addView(text(title, 13f, dim, bold = true).apply { setPadding(pad, dp(14), pad, dp(2)) })
                 sentences(body.pick(language)).forEach { detailBody.addView(text("\u2610  $it", 15f).apply { setPadding(pad, dp(2), pad, dp(2)) }) }
             }
-            checklist("Do", card.situation)
-            checklist("You should see", card.expect)
-            block("What it proves", card.proves)
+            checklist(str(R.string.cyl_panel_do), card.situation)
+            checklist(str(R.string.cyl_panel_you_should_see), card.expect)
+            block(str(R.string.cyl_panel_what_it_proves), card.proves)
         } else {
-            block("What happens", card.situation)
-            block("What you should see", card.expect)
-            block("What it proves", card.proves)
+            block(str(R.string.cyl_panel_what_happens), card.situation)
+            block(str(R.string.cyl_panel_what_you_should_see), card.expect)
+            block(str(R.string.cyl_panel_what_it_proves), card.proves)
         }
         card.automatedBy?.let {
             // [EN] This case needs two addresses with the first dead; the phone page cannot show that, the JVM test does. [CN] 该用例需要两个地址且第一个已失效；手机上的页面无法体现，由 JVM 测试覆盖。
-            detailBody.addView(text("Checked by the JVM test $it, not on the phone: nothing to run here.", 13f, dim, bold = true).apply { setPadding(pad, dp(14), pad, 0) })
+            detailBody.addView(text(str(R.string.cyl_panel_jvm_test, it), 13f, dim, bold = true).apply { setPadding(pad, dp(14), pad, 0) })
             return
         }
         if (card.notPorted) {
-            detailBody.addView(text("Not ported: there is nothing to run on this platform.", 13f, dim, bold = true).apply { setPadding(pad, dp(14), pad, 0) })
+            detailBody.addView(text(str(R.string.cyl_panel_not_ported), 13f, dim, bold = true).apply { setPadding(pad, dp(14), pad, 0) })
             return
         }
         if (card.manual) {
             val row = LinearLayout(context).apply { setPadding(pad, dp(14), pad, 0) }
-            row.addView(button("I saw it", true) { statuses[card.id] = CYLPanelStatus.Passed; refresh() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            row.addView(button("I did not", false) { statuses[card.id] = CYLPanelStatus.Failed; refresh() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
+            row.addView(button(str(R.string.cyl_panel_saw_it), true) { statuses[card.id] = CYLPanelStatus.Passed; refresh() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            row.addView(button(str(R.string.cyl_panel_did_not), false) { statuses[card.id] = CYLPanelStatus.Failed; refresh() }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
             detailBody.addView(row)
             return
         }
         if (card.scenario.todo != null) {
-            detailBody.addView(text("Cannot run yet: ${card.scenario.todo}", 13f, dim).apply { setPadding(pad, dp(14), pad, 0) })
+            detailBody.addView(text(str(R.string.cyl_panel_cannot_run, card.scenario.todo.orEmpty()), 13f, dim).apply { setPadding(pad, dp(14), pad, 0) })
             return
         }
         // [EN] The switches this scenario uses, as the library's on / off tags (read only: a tap does not change them). [CN] 场景用到的开关，用库的开 / 关标签显示（只读：点击不会改变）。
@@ -496,14 +449,14 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         // [EN] A switch this platform cannot serve is not shown as on: it is listed below as not available. [CN] 本平台无法提供的开关不显示为开启，而是在下面列为不可用。
         val used = usedAll.filter { it.unavailable == null }
         val unavailable = usedAll.filter { it.unavailable != null }
-        detailBody.addView(text("Switches it uses (on = highlighted)", 13f, dim, bold = true).apply { setPadding(pad, dp(14), pad, 0) })
-        if (used.isEmpty()) detailBody.addView(text("None: every switch is off for this scenario.", 14f).apply { setPadding(pad, dp(4), pad, 0) })
+        detailBody.addView(text(str(R.string.cyl_panel_switches_used), 13f, dim, bold = true).apply { setPadding(pad, dp(14), pad, 0) })
+        if (used.isEmpty()) detailBody.addView(text(str(R.string.cyl_panel_no_switch), 14f).apply { setPadding(pad, dp(4), pad, 0) })
         else detailBody.addView(readOnlyTags(used.map { it.title }, used.indices.filter { used[it].id in card.scenario.runWith }), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        if (unavailable.isNotEmpty()) detailBody.addView(text("Not available on Android: " + unavailable.joinToString { it.title }, 12f, dim).apply { setPadding(pad, dp(4), pad, 0) })
-        card.compareSwitch?.let { id -> detailBody.addView(text("Compare turns off: ${toggles.firstOrNull { it.id == id }?.title ?: id}", 13f, dim).apply { setPadding(pad, dp(4), pad, 0) }) }
+        if (unavailable.isNotEmpty()) detailBody.addView(text(str(R.string.cyl_panel_unavailable, unavailable.joinToString { it.title }), 12f, dim).apply { setPadding(pad, dp(4), pad, 0) })
+        card.compareSwitch?.let { id -> detailBody.addView(text(str(R.string.cyl_panel_compare_off, toggles.firstOrNull { it.id == id }?.title ?: id), 13f, dim).apply { setPadding(pad, dp(4), pad, 0) }) }
         if (hasField(card)) {
             // [EN] The mapping (or the IP of the URL) is typed in the example's CYLSearch field, prefilled from the file; keep `<real IP>` until you type yours. [CN] 映射（或 URL 中的 IP）填在示例的 CYLSearch 输入框，预填文件中的值；填入你自己的 IP 之前保留 `<real IP>`。
-            detailBody.addView(text(if (card.scenario.mapping.isNotEmpty()) "Host mapping (host=ip)" else "IP for the URL", 13f, dim, bold = true).apply { setPadding(pad, dp(14), pad, dp(2)) })
+            detailBody.addView(text(str(if (card.scenario.mapping.isNotEmpty()) R.string.cyl_panel_host_mapping else R.string.cyl_panel_ip_for_url), 13f, dim, bold = true).apply { setPadding(pad, dp(14), pad, dp(2)) })
             val field = CYLSearchBarView(context).apply {
                 applyPreset(CYLSearchBarPreset.NavigationField)
                 text = typed ?: defaultFieldText(card)
@@ -513,8 +466,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
             detailBody.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { setMargins(dp(8), dp(2), dp(8), dp(4)) })
         }
         val row = LinearLayout(context).apply { setPadding(pad, dp(14), pad, 0) }
-        row.addView(button("Run", card.compareSwitch == null) { startRun(card, false) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (card.compareSwitch != null) row.addView(button("Compare ON vs OFF", true) { startRun(card, true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 2f).apply { marginStart = dp(8) })
+        row.addView(button(str(R.string.cyl_panel_run), card.compareSwitch == null) { startRun(card, false) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (card.compareSwitch != null) row.addView(button(str(R.string.cyl_panel_compare), true) { startRun(card, true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 2f).apply { marginStart = dp(8) })
         detailBody.addView(row)
         outcomes[card.id]?.let { detailBody.addView(outcomeView(it)) }
         busy.let { setBusy(it) }
@@ -523,8 +476,10 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     private fun startRun(card: CYLPanelCard, compare: Boolean) {
         if (busy) return
         setBusy(true)
-        message(if (compare) "Running ${card.title.pick(language)} with the switch ON, then OFF..." else "Running ${card.title.pick(language)}...")
-        val finished = { setBusy(false); if (status.text.startsWith("Running")) message(""); refresh() }
+        val running = str(if (compare) R.string.cyl_panel_running_compare else R.string.cyl_panel_running, card.title.pick(language))
+        message(running)
+        // [EN] Only this run's own "Running" line is cleared; a problem message stays. [CN] 只清除本次运行的“运行中”提示；问题提示保留。
+        val finished = { setBusy(false); if (status.text.toString() == running) message(""); refresh() }
         if (compare) runCompare(card, finished) else runOnce(card, finished)
     }
 
@@ -591,15 +546,15 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
 
     private fun buildCardChips() {
         listBody.removeAllViews()
-        listBody.addView(section("Showcase: see what the component does (${showcase.demos.size})"))
+        listBody.addView(section(str(R.string.cyl_panel_showcase, showcase.demos.size)))
         listBody.addView(showcase.view())
         listBody.addView(summaryStrip())
-        listOf("Real page" to "Real pages", "Local server" to "Local server (the app's own web server, offline)", "DNS pollution" to "DNS pollution cases").forEach { (group, title) ->
+        listOf("Real page" to str(R.string.cyl_panel_real_pages), "Local server" to str(R.string.cyl_panel_local_server), "DNS pollution" to str(R.string.cyl_panel_dns_cases)).forEach { (group, title) ->
             val inGroup = cards.filter { it.group == group }
             listBody.addView(section("$title (${inGroup.size})"))
             inGroup.forEach { listBody.addView(card(it), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(12), dp(4), dp(12), dp(4)) }) }
         }
-        listBody.addView(section("Switches"))
+        listBody.addView(section(str(R.string.cyl_panel_switches)))
         listBody.addView(switchBlock)
     }
 
@@ -610,7 +565,7 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(12), dp(12), dp(12), dp(4)) }
         summaryText = text(CYLPanelLogic.summaryLine(statuses.values), 14f, bold = true)
         addView(summaryText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        runAllButton = button("Run all automated", true) { runAll() }.also { buttons.remove(it) }
+        runAllButton = button(str(R.string.cyl_panel_run_all), true) { runAll() }.also { buttons.remove(it) }
         addView(runAllButton)
     }
 
@@ -620,8 +575,8 @@ class CYLExampleTestPanel(private val context: Context, private val container: (
     private fun build(): View {
         val background = TypedValue().also { context.theme.resolveAttribute(android.R.attr.colorBackground, it, true) }.data
         val toolbar = CYLSearchNavigationBar(context).apply {
-            title = "Test"
-            menu.add("Close").apply {
+            title = str(R.string.cyl_panel_title)
+            menu.add(str(R.string.cyl_panel_close)).apply {
                 setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
                 setOnMenuItemClickListener { hide(); true }
             }
