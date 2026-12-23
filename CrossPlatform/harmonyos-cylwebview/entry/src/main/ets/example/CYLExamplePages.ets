@@ -29,7 +29,7 @@ import {
   cylCompareState, cylCompareSwitch, cylCoveredText, cylDefaultFieldText, cylFieldLabel, cylHasField, cylIsChecklist,
   cylManualVerdict, cylProbeRow, cylRefusal, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows,
   cylRunningText, cylScore, cylSectionTitle, cylSingleSummary, cylStatusOf, cylStatusTitle, cylSummaryOf, cylSwitchUse,
-  cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags
+  cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping
 } from './CYLExampleScenarioLogic';
 
 /**
@@ -148,6 +148,8 @@ export struct CYLExampleBrowserPage {
   private mappingReady: Promise<void> = Promise.resolve();
   // [EN] The switch tags of the open detail and which are selected, to take back one that failed to come on. [CN] 已打开详情的开关标签及其选中项，用于撤回打开失败的开关。
   private switchServed: string[] = [];
+  // [EN] The `hostMapping` switch as it was before the running card set its own (null: nothing to put back). [CN] 运行中的卡片设置自己的 `hostMapping` 开关之前的状态（null：无需恢复）。
+  private mappingBeforeRun: boolean | null = null;
   private switchSelected: string[] = [];
   // [EN] UNVERIFIED (static code). The browser is made again when the Ajax hook is switched: the engine reads the script
   //      when it is created. [CN] 未验证（静态代码）。切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本。
@@ -246,13 +248,6 @@ export struct CYLExampleBrowserPage {
         resolve();
         return;
       }
-      // [EN] A card with a mapping field (DNS cases B, C, D, ...) runs with the mapping of its field while `hostMapping` is on; without this
-      //      the proxy keeps the start parameter's mapping (empty), and case B (github.com=127.0.0.1) would load the real page.
-      // [CN] 带映射输入框的卡片（DNS 用例 B、C、D 等）在 `hostMapping` 开启时使用其输入框中的映射；否则代理沿用启动参数的映射（为空），
-      //      用例 B（github.com=127.0.0.1）就会加载到真实页面。
-      if (CYLWebHostMapping.isEnabled && cylHasField(c)) {
-        CYLWebHostMapping.setHostMappings(fieldText);
-      }
       this.runId++;
       const id = this.runId;
       this.rows = [];
@@ -274,10 +269,32 @@ export struct CYLExampleBrowserPage {
   // [EN] A "Local server" card starts the example's own server first (the port is only known then); then about:blank, then the address. [CN] “Local server”卡片先启动示例自己的服务器（此时才知道端口）；然后加载 about:blank，再加载地址。
   private async startAndLoad(c: CYLCase, fieldText: string, id: number): Promise<void> {
     try {
+      await this.mappingReady;
+      if (this.runId !== id || this.waiting !== c) {
+        return;
+      }
+      // [EN] The card runs with its own `hostMapping` switch: on with the text of its field, or off. Set before the local server starts, since closing
+      //      one TCP server may end the others (OpenHarmony 6.0): after a `disable` a running local server is started again.
+      // [CN] 卡片按自己的 `hostMapping` 开关运行：开启时用其输入框文字，否则关闭。在本地服务器启动前设置，因为关闭一个 TCP 服务器可能
+      //      连带结束其他服务器（OpenHarmony 6.0）：`disable` 之后重新启动正在运行的本地服务器。
+      const mapping = cylRunMapping(c, fieldText, AppStorage.get<string>('cylHostMappings') ?? '');
+      if (this.mappingBeforeRun === null) {
+        this.mappingBeforeRun = CYLWebHostMapping.isEnabled;
+      }
+      if (mapping === null) {
+        if (CYLWebHostMapping.isEnabled) {
+          await CYLWebHostMapping.disable();
+          await this.restartLocalServerIfRunning();
+        }
+      } else {
+        const reason: string | null = await CYLWebHostMapping.enable(mapping);
+        if (reason !== null) {
+          throw new Error('host mapping: ' + reason);
+        }
+      }
       if (c.group === 'localServer') {
         await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
       }
-      await this.mappingReady;
       if (this.runId !== id || this.waiting !== c) {
         return;
       }
@@ -326,6 +343,27 @@ export struct CYLExampleBrowserPage {
     this.setVerdict(c, cylVerdictOf(rows));
     if (done !== undefined) {
       done();
+    }
+  }
+
+  private async restartLocalServerIfRunning(): Promise<void> {
+    if (CYLExampleLocalServer.port > 0) {
+      await CYLExampleLocalServer.stop();
+      await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
+    }
+  }
+
+  // [EN] Puts the `hostMapping` switch back after a run or the whole queue; the next run waits for it. [CN] 单次运行或整个队列结束后恢复 `hostMapping` 开关；下一次运行会等待完成。
+  private restoreMapping(): void {
+    const before = this.mappingBeforeRun;
+    if (before === null) {
+      return;
+    }
+    this.mappingBeforeRun = null;
+    if (before) {
+      this.mappingReady = CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '').then((reason: string | null): void => {});
+    } else if (CYLWebHostMapping.isEnabled) {
+      this.mappingReady = CYLWebHostMapping.disable().then((): Promise<void> => this.restartLocalServerIfRunning());
     }
   }
 
@@ -454,6 +492,7 @@ export struct CYLExampleBrowserPage {
     if (this.message.startsWith('Running')) {
       this.message = '';
     }
+    this.restoreMapping();
     this.running = false;
   }
 
@@ -467,6 +506,7 @@ export struct CYLExampleBrowserPage {
       this.message = cylRunAllProgress(i, queue.length, queue[i].title);
       await this.runOne(queue[i]);
     }
+    this.restoreMapping();
     this.running = false;
     this.message = cylRunAllDone(queue.length);
   }

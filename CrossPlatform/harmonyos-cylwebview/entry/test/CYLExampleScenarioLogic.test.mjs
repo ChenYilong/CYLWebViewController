@@ -311,3 +311,9 @@ test('switching the mapping reloads the page, unless a card is running or the sw
   assert.equal(L.cylMappingOutcome(true, null, 8080, false, false).reload, false);
 });
 
+
+test('a run takes the card\'s own hostMapping switch', () => {
+  assert.equal(L.cylRunMapping(byId('dnsPollutedLoopback'), 'github.com=127.0.0.1', 'x=1.1.1.1'), 'github.com=127.0.0.1');
+  assert.equal(L.cylRunMapping(byId('dnsBaseline'), '', 'x=1.1.1.1'), null);
+  assert.equal(L.cylRunMapping(byId('localDnsUnmapped'), '', ''), null);
+});

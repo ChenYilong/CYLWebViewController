@@ -675,3 +675,11 @@ export function cylMappingOutcome(on: boolean, reason: string | null, port: numb
 export function cylSwitchFlags(served: string[], selected: string[], off: string): boolean[] {
   return served.map((id: string): boolean => id !== off && selected.includes(id));
 }
+
+/** [EN] The mapping a run of `c` needs: its field's text, else the start parameter's; null when the card runs with the switch off. [CN] 运行 `c` 所需的映射：其输入框文字，否则为启动参数；卡片关闭该开关时为 null。 */
+export function cylRunMapping(c: CYLCase, fieldText: string, startText: string): string | null {
+  if (!c.switches.includes('hostMapping')) {
+    return null;
+  }
+  return cylHasField(c) ? fieldText : startText;
+}

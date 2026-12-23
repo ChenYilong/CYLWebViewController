@@ -313,3 +313,23 @@ test('every IP refused is one 502; a client that leaves stops the attempts', asy
   assert.deepEqual(u.tried, ['1.1.1.1']);
 });
 
+// [EN] Below API 20 `TCPSocketServer.close` is missing or returns nothing: disable must still settle and not block the queue. [CN] API 20 以下 `close` 缺失或无返回值：disable 仍须结束，不能阻塞队列。
+for (const [name, server] of [['no close', {}], ['close returns undefined', { close: () => undefined }]]) {
+  test('enable, disable, enable all settle with a server that has ' + name, async () => {
+    let starts = 0, closed = 0;
+    const sessions = new Set([{ clientClosed: () => closed++ }]);
+    const life = new m.CYLProxyLifecycle(async () => { starts++; return null; },
+      () => new Promise((resolve) => { m.cylStopProxyServer(sessions, () => server.close()); resolve(); }));
+    assert.equal(await life.enable(), null);
+    await life.disable();
+    assert.equal(await life.enable(), null);
+    assert.deepEqual([starts, closed, sessions.size, life.enabled], [2, 1, 0, true]);
+  });
+}
+
+test('a start that throws is a reason, and the switch is off', async () => {
+  const life = new m.CYLProxyLifecycle(async () => { throw new Error('boom'); }, async () => {});
+  assert.equal(await life.enable(), 'enable failed: boom');
+  assert.equal(life.enabled, false);
+});
+

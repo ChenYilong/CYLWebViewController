@@ -160,6 +160,71 @@ export class CYLSerialQueue {
   }
 }
 
+/**
+ * [EN] Closes a server and never throws or waits. `TCPSocketServer.close` is API 20: below it the method is missing, or (OpenHarmony 5.1.0) exists
+ *      and returns no promise. [CN] 关闭服务器，从不抛错也不等待。`TCPSocketServer.close` 为 API 20：低版本上该方法不存在，
+ *      或（OpenHarmony 5.1.0）存在但不返回 Promise。
+ */
+export function cylCloseQuietly(close: () => Promise<void>): void {
+  try {
+    close().catch((): void => {});
+  } catch (error) {
+    // [EN] No `close` on this system. [CN] 本系统没有 `close`。
+  }
+}
+
+/** [EN] The order of stopping the proxy: the open tunnels first, then the server. [CN] 停止代理的顺序：先结束已打开的隧道，再关闭服务器。 */
+export function cylStopProxyServer(sessions: Set<CYLConnectSession>, close: (() => Promise<void>) | null): void {
+  Array.from(sessions).forEach((session: CYLConnectSession): void => session.clientClosed());
+  sessions.clear();
+  if (close !== null) {
+    cylCloseQuietly(close);
+  }
+}
+
+/**
+ * [EN] `enable` / `disable` of the proxy, one after another. `enabled` is true from an `enable` call until `disable`, or until the latest `enable` fails;
+ *      a start that throws is a reason, not a rejected promise. [CN] 代理的 `enable` / `disable`，依次执行。`enabled` 从调用 `enable` 起为 true，
+ *      直到 `disable` 或最近一次 `enable` 失败；启动时抛出的异常作为原因返回，而不是让 Promise 拒绝。
+ */
+export class CYLProxyLifecycle {
+  private queue: CYLSerialQueue = new CYLSerialQueue();
+  private wanted: boolean = false;
+  private calls: number = 0;
+  private start: () => Promise<string | null>;
+  private stop: () => Promise<void>;
+
+  constructor(start: () => Promise<string | null>, stop: () => Promise<void>) {
+    this.start = start;
+    this.stop = stop;
+  }
+
+  get enabled(): boolean {
+    return this.wanted;
+  }
+
+  async enable(): Promise<string | null> {
+    this.wanted = true;
+    const call = ++this.calls;
+    let reason: string | null = null;
+    try {
+      reason = await this.queue.run(this.start);
+    } catch (error) {
+      reason = 'enable failed: ' + (error as Error).message;
+    }
+    if (reason !== null && call === this.calls) {
+      this.wanted = false;
+    }
+    return reason;
+  }
+
+  disable(): Promise<void> {
+    this.wanted = false;
+    this.calls++;
+    return this.queue.run(this.stop);
+  }
+}
+
 export interface CYLProxyClient {
   write(bytes: Uint8Array): void;
   close(): void;

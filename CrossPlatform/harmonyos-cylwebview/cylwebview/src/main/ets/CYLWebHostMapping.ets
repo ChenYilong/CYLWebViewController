@@ -18,7 +18,8 @@ import { webview } from '@kit.ArkWeb';
 import { socket, connection } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import {
-  CYLConnectSession, CYLHostMappingTable, CYLProxyClient, CYLProxyNetwork, CYLProxyUpstream, CYLSerialQueue,
+  CYLConnectSession, CYLHostMappingTable, CYLProxyClient, CYLProxyNetwork, CYLProxyUpstream, CYLProxyLifecycle,
+  cylCloseQuietly, cylStopProxyServer,
   cylParseHostMappings
 } from './CYLHostMappingProxy';
 
@@ -89,10 +90,8 @@ export class CYLWebHostMapping {
   private static server: socket.TCPSocketServer | null = null;
   private static port: number = 0;
   private static sessions: Set<CYLConnectSession> = new Set<CYLConnectSession>();
-  // [EN] `enable` and `disable` run one after another, so two calls cannot make two proxies and a late `disable` cannot stop a newer one. [CN] `enable` 与 `disable` 依次执行，两次调用不会创建两个代理，迟到的 `disable` 也不会停掉更新的代理。
-  private static queue: CYLSerialQueue = new CYLSerialQueue();
-  private static wanted: boolean = false;
-  private static calls: number = 0;
+  private static lifecycle: CYLProxyLifecycle = new CYLProxyLifecycle(
+    (): Promise<string | null> => CYLWebHostMapping.startProxy(), (): Promise<void> => CYLWebHostMapping.stopProxy());
 
   /** [EN] The port of the local proxy while enabled, else 0. [CN] 启用期间本地代理的端口，否则为 0。 */
   static get proxyPort(): number {
@@ -101,7 +100,7 @@ export class CYLWebHostMapping {
 
   /** [EN] True from the `enable` call until `disable` is called or `enable` fails. [CN] 从调用 `enable` 起为 true，直到调用 `disable` 或 `enable` 失败。 */
   static get isEnabled(): boolean {
-    return CYLWebHostMapping.wanted;
+    return CYLWebHostMapping.lifecycle.enabled;
   }
 
   /**
@@ -111,13 +110,7 @@ export class CYLWebHostMapping {
    */
   static async enable(mappings: string | Record<string, string>): Promise<string | null> {
     CYLWebHostMapping.table.set(cylParseHostMappings(mappings));
-    CYLWebHostMapping.wanted = true;
-    const call = ++CYLWebHostMapping.calls;
-    const reason: string | null = await CYLWebHostMapping.queue.run((): Promise<string | null> => CYLWebHostMapping.startProxy());
-    if (reason !== null && call === CYLWebHostMapping.calls) {
-      CYLWebHostMapping.wanted = false;
-    }
-    return reason;
+    return CYLWebHostMapping.lifecycle.enable();
   }
 
   private static async startProxy(): Promise<string | null> {
@@ -129,12 +122,12 @@ export class CYLWebHostMapping {
       await server.listen({ address: '127.0.0.1', port: 0, family: 1 });
       CYLWebHostMapping.port = (await server.getLocalAddress()).port ?? 0;
     } catch (error) {
-      server.close().catch((): void => {});
+      cylCloseQuietly((): Promise<void> => server.close());
       CYLWebHostMapping.port = 0;
       return 'listen failed: ' + (error as BusinessError).message;
     }
     if (CYLWebHostMapping.port === 0) {
-      server.close().catch((): void => {});
+      cylCloseQuietly((): Promise<void> => server.close());
       return 'the proxy has no port';
     }
     server.on('connect', (client: socket.TCPSocketConnection): void => {
@@ -178,9 +171,7 @@ export class CYLWebHostMapping {
 
   /** [EN] Removes the proxy override and stops the proxy. [CN] 移除代理覆盖并停止代理。 */
   static disable(): Promise<void> {
-    CYLWebHostMapping.wanted = false;
-    CYLWebHostMapping.calls++;
-    return CYLWebHostMapping.queue.run((): Promise<void> => CYLWebHostMapping.stopProxy());
+    return CYLWebHostMapping.lifecycle.disable();
   }
 
   private static stopProxy(): Promise<void> {
@@ -203,10 +194,7 @@ export class CYLWebHostMapping {
     CYLWebHostMapping.port = 0;
     if (server !== null) {
       server.off('connect');
-      server.close().catch((): void => {});
     }
-    // [EN] Open tunnels end with the proxy (a copy: closing removes from the set). [CN] 已打开的隧道随代理一起结束（用副本遍历：关闭会从集合中移除）。
-    Array.from(CYLWebHostMapping.sessions).forEach((session: CYLConnectSession): void => session.clientClosed());
-    CYLWebHostMapping.sessions.clear();
+    cylStopProxyServer(CYLWebHostMapping.sessions, server === null ? null : (): Promise<void> => server.close());
   }
 }
