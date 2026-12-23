@@ -8,6 +8,14 @@ export const CYL_AJAX_TOP_PAGE_RULE = { firstUnlimitedApi: 20 };
  *      (from review; not run on a 5.x system).
  * [CN] HarmonyOS 6.0 以下，WebView 可能用新页面的地址报告已跳转 frame 保留下来的代理对象（来自评审；未在 5.x 系统上运行）。
  */
+/**
+ * [EN] Run in the top page: its address. Not `location.origin`, which is "null" for an app's own scheme while the web view
+ *      reports such a page's address as the caller; a `data:` page has no origin.
+ * [CN] 在顶层页面执行：取其地址。不用 `location.origin`：App 自定义 scheme 的页面该值为 "null"，而 WebView 以页面地址作为调用方上报；
+ *      `data:` 页面没有源。
+ */
+export const CYL_AJAX_TOP_ADDRESS_SCRIPT: string = "location.protocol==='data:'?'null':location.href";
+
 export function cylAjaxTopPageOnly(apiVersion: number): boolean {
   return apiVersion < CYL_AJAX_TOP_PAGE_RULE.firstUnlimitedApi;
 }

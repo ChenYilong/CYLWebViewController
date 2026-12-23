@@ -631,3 +631,35 @@ test('a late answer of the old page is ignored', async () => {
   await t.done();
   assert.equal(t.sent.length, 1);
 });
+
+// [EN] A page of an app's own scheme has `location.origin` "null" but its address as caller: the address is asked for. [CN] App 自定义 scheme 页面的 `location.origin` 为 "null"，而调用方是其地址：因此询问地址。
+test('the top page is asked for its address, so a page of an app scheme keeps its requests', async () => {
+  const rule = await import('../src/main/ets/CYLAjaxTopPageRule.ts');
+  const ask = (href, protocol) => new Function('location', 'return ' + rule.CYL_AJAX_TOP_ADDRESS_SCRIPT)({ href, protocol, origin: 'null' });
+  assert.equal(ask('data:text/html,x', 'data:'), 'null');
+  const top = 'myapp://host/index.html';
+  const t = make(() => reply(200, { 'Access-Control-Allow-Origin': '*' }), top);
+  t.mod.askTopOrigin = async () => JSON.stringify(ask(top, 'myapp:'));
+  t.call('open', { id: 1, method: 'GET', url: 'https://example.com/x', async: true });
+  t.call('send', { id: 1 });
+  t.call('open', { id: 2, method: 'GET', url: 'https://example.com/y', async: true }, null, 'https://other.example/f');
+  t.call('send', { id: 2 }, null, 'https://other.example/f');
+  t.call('open', { id: 3, method: 'GET', url: 'https://example.com/z', async: true }, null, 'myapp://other/f');
+  t.call('send', { id: 3 }, null, 'myapp://other/f');
+  await t.done();
+  assert.deepEqual(t.sent.map((r) => r.url), ['https://example.com/x']);
+});
+
+test('a held call that throws does not drop the calls behind it', async () => {
+  const t = make(() => reply(200));
+  let answer;
+  t.mod.askTopOrigin = () => new Promise((resolve) => { answer = resolve; });
+  const failed = [];
+  t.call('open', { id: { toString: 1 }, method: 'GET', url: '/x', href: page, async: true }, (d) => failed.push(d), 'https://other.example');
+  t.call('open', { id: 2, method: 'GET', url: '/x', href: page, async: true });
+  t.call('send', { id: 2 });
+  answer('"https://example.com/index.html"');
+  await t.done();
+  assert.equal(t.sent.length, 1);
+  assert.equal(failed[0].error, 'failed');
+});

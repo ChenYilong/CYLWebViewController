@@ -9,6 +9,7 @@
 //      已编译并在模拟器上运行，未在真机上运行（docs/HarmonyOS-Parity.md）。
 import type { CYLJSBridgeData, CYLJSBridgeMethod, CYLJSBridgeModule, CYLJSBridgeResponseCallback } from './CYLJSBridgeModule';
 import { cylFrameOriginOf, cylOriginHeaderOf, cylPageOf } from './CYLJSBridgeFrameOrigin';
+import { cylJSBridgeError } from './CYLJSBridgeMessageDispatcher';
 
 /** [EN] One answer of the network. `headers`: lower-case name to values, `Set-Cookie` as separate values. [CN] 网络的一次应答。 */
 export interface CYLAjaxResponse {
@@ -558,10 +559,10 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
 
   /**
    * [EN] Set where only frames of the top page's origin are served (ArkWeb may report a kept proxy object with another
-   *      frame's address): asks the top page for its `location.origin`. The web view's own URL is not that: it differs
+   *      frame's address): asks the top page for its address. The web view's own URL is not that: it differs
    *      after `loadData` with a base URL and during a pending load. Calls of pages wait for the answer.
    * [CN] 仅服务与顶层页面同源的 frame 时设置（ArkWeb 可能用其他 frame 的地址报告保留下来的代理对象）：向顶层页面询问其
-   *      `location.origin`。WebView 自身的 URL 并不等同：带 base URL 的 `loadData` 之后以及加载进行中时两者不同。页面的调用等待应答。
+   *      地址。WebView 自身的 URL 并不等同：带 base URL 的 `loadData` 之后以及加载进行中时两者不同。页面的调用等待应答。
    */
   askTopOrigin: (() => Promise<string>) | null = null;
 
@@ -643,7 +644,17 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       this.methods.set(name, (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
         sync?: boolean): void => {
         if (this.askTopOrigin !== null && this.topOrigin === null && (caller ?? null) !== null && sync !== true) {
-          this.held.push((): void => method(params, callback, caller, sync));
+          // [EN] As in the dispatcher: a method that throws is answered as failed, and the calls behind it still run.
+          //      [CN] 与分发器一致：抛出异常的方法按失败应答，其后的调用照常执行。
+          this.held.push((): void => {
+            try {
+              method(params, callback, caller, sync);
+            } catch (error) {
+              if (callback !== null) {
+                callback(cylJSBridgeError('failed', name + ': ' + String(error)));
+              }
+            }
+          });
           this.prepareTopOrigin();
           return;
         }
