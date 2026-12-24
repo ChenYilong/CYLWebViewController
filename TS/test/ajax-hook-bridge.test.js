@@ -1040,6 +1040,14 @@ test('a relative address keeps the page address and base of open', async () => {
   await tick();
   assert.strictEqual(p.last('open').params.url, 'https://example.com/one/rel');
   assert.strictEqual(p.last('open').params.href, 'https://example.com/a');
+  // [EN] Without a base the address goes as written, and native code resolves it against `href`. [CN] 没有 base 时地址按原文发送，原生按 `href` 解析。
+  const plain = page();
+  const xhr = new plain.window.XMLHttpRequest();
+  xhr.open('GET', 'rel');
+  xhr.send();
+  plain.window.location.href = 'https://example.com/two/page';
+  await tick();
+  assert.deepStrictEqual([plain.last('open').params.url, plain.last('open').params.href], ['rel', 'https://example.com/a']);
 });
 
 test('a Blob or a file of a form that cannot be read ends the request with error', async () => {
