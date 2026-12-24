@@ -326,18 +326,26 @@ class CYLJSBridgeXMLHttpRequest(
             return errorProperties(0, e.toString(), "error")
         }
         var statusCode = 0
+        // [EN] The redirect rules of the Fetch standard. `foreign`: a URL of the chain was not of the page's origin; from then
+        //      on every answer needs CORS and cookies need `withCredentials`, also on the page's origin. `opaque`: a foreign
+        //      origin redirected to a different one; `Origin` is "null" from then on. A null page origin is never foreign.
+        // [CN] Fetch 标准的重定向规则。`foreign`：链条中有 URL 不属于页面的源；此后每个应答都需要 CORS，Cookie 需要
+        //      `withCredentials`，回到页面的源也一样。`opaque`：其他源重定向到了另一个源；此后 `Origin` 为 "null"。
+        //      页面源为 null 时永远不是 foreign。
+        var foreign = !isSameOrigin(currentUrl, origin)
+        var opaque = false
         try {
             // [EN] As a browser: a request to another origin that is not "simple" is first allowed by an OPTIONS preflight.
             // [CN] 与浏览器一致：发往其他源的非"简单"请求，先由 OPTIONS 预检允许。
             // [EN] Also run for every redirect target. [CN] 每个重定向目标同样执行。
             fun preflightIfNeeded(target: String): JSONObject? {
-                if (isSameOrigin(target, origin)) return null
+                if (!foreign) return null
                 val bodyType = currentBody?.contentType?.takeIf { currentMethod != "GET" && currentMethod != "HEAD" }
                 val contentType = if (currentBody?.overridesContentType == true) bodyType
                     else requestHeaders.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value ?: bodyType
                 val unsafe = unsafeHeaderNames(requestHeaders, contentType)
                 if (currentMethod in SIMPLE_METHODS && unsafe.isEmpty()) return null
-                return preflight(target, currentMethod, unsafe, originHeader, origin, credentials, timeout)
+                return preflight(target, currentMethod, unsafe, if (opaque) "null" else originHeader, if (opaque) "null" else origin, credentials, timeout)
             }
             preflightIfNeeded(currentUrl)?.let { return it }
             for (hop in 0..MAX_REDIRECTS) {
@@ -369,13 +377,16 @@ class CYLJSBridgeXMLHttpRequest(
                 }
                 // [EN] As a browser: cookies go with a same-origin request, and with another origin only for `withCredentials`.
                 // [CN] 与浏览器一致：同源请求携带 Cookie，跨源请求仅在 `withCredentials` 时携带。
-                val sendsCookies = credentials || isSameOrigin(currentUrl, origin)
+                val sendsCookies = credentials || !foreign
                 val fromPage = synchronized(this) { if (refererFromPage) Pair(pageReferer, originHeader) else null }
                 if (fromPage != null && requestHeaders.keys.none { it.equals("Referer", ignoreCase = true) }) {
                     refererFor(fromPage.first, fromPage.second, currentUrl)?.let { connection.setRequestProperty("Referer", it) }
                 }
                 // [EN] Another origin learns who asks. [CN] 让其他源知道请求来自哪个源。
-                if (!isSameOrigin(currentUrl, origin) && originHeader != null) connection.setRequestProperty("Origin", originHeader)
+                val sentOrigin = if (opaque) "null" else originHeader
+                if (foreign && sentOrigin != null) connection.setRequestProperty("Origin", sentOrigin)
+                // [EN] What the answer is checked against: the same value. [CN] 应答按同一个值检查。
+                val corsOrigin = if (opaque) "null" else origin
                 if (sendsCookies) {
                     // [EN] Another site gets no cookie that is SameSite Strict or Lax. [CN] 其他站点拿不到 SameSite 为 Strict 或 Lax 的 Cookie。
                     val pageHost = hostOf(origin)
@@ -403,7 +414,7 @@ class CYLJSBridgeXMLHttpRequest(
                     connection.disconnect()
                     if (hop == MAX_REDIRECTS) return errorProperties(0, "too many redirects", "error")
                     // [EN] As a browser: a redirect answer of another origin needs CORS too. [CN] 与浏览器一致：其他源的重定向应答同样需要 CORS。
-                    if (!isSameOrigin(currentUrl, origin) && !corsAllows(responseHeaders, origin, credentials)) {
+                    if (foreign && !corsAllows(responseHeaders, corsOrigin, credentials)) {
                         return blocked("blocked by CORS", currentUrl)
                     }
                     val previousUrl = currentUrl
@@ -412,6 +423,7 @@ class CYLJSBridgeXMLHttpRequest(
                     // [EN] As a browser: `Authorization` is not sent on to another origin.
                     // [CN] 与浏览器一致：`Authorization` 不会被带到其他源。
                     if (originOf(previousUrl) != originOf(currentUrl)) {
+                        opaque = opaque || !isSameOrigin(previousUrl, origin)
                         requestHeaders.keys.filter { it.equals("Authorization", ignoreCase = true) }.forEach { requestHeaders.remove(it) }
                     }
                     // [EN] As a browser: 301 / 302 turn a POST into a GET, 303 turns everything but HEAD into a GET,
@@ -422,6 +434,7 @@ class CYLJSBridgeXMLHttpRequest(
                         currentBody = null
                         requestHeaders.keys.filter { it.lowercase(Locale.ROOT) in BODY_HEADERS }.forEach { requestHeaders.remove(it) }
                     }
+                    foreign = foreign || !isSameOrigin(currentUrl, origin)
                     preflightIfNeeded(currentUrl)?.let { return it }
                     continue
                 }
@@ -438,7 +451,7 @@ class CYLJSBridgeXMLHttpRequest(
                 // [EN] As a browser: the answer of another origin reaches the page only when its
                 //      `Access-Control-Allow-Origin` allows the page (a non-simple request was already allowed by its preflight).
                 // [CN] 与浏览器一致：其他源的应答只有在其 `Access-Control-Allow-Origin` 允许本页面时才交给页面（非简单请求已先通过预检）。
-                if (!isSameOrigin(currentUrl, origin) && !corsAllows(responseHeaders, origin, credentials)) {
+                if (foreign && !corsAllows(responseHeaders, corsOrigin, credentials)) {
                     return blocked("blocked by CORS", currentUrl)
                 }
                 if (reportsProgress) {
