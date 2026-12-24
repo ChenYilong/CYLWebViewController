@@ -965,11 +965,6 @@ export class _CYLJSBridgeXHR {
 		let left: any[] = Object.keys(_CYLJSBridgeXHR.cache).map((id: any) => _CYLJSBridgeXHR.cache[id]);
 		left.forEach((record: any) => _CYLJSBridgeXHR.forget(record));
 		left.forEach((record: any) => {
-			if (!record.handler.xhrProxy.cylKeepalive) {
-				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : record.id});
-			}
-		});
-		left.forEach((record: any) => {
 			// [EN] Unless a handler opened this xhr again. [CN] 除非某个处理函数重新 open 了该 xhr。
 			if (record.xhr.config !== record.config) {
 				return;
@@ -980,6 +975,12 @@ export class _CYLJSBridgeXHR {
 				// [EN] A throwing handler of the page must not leave the others waiting; the page still sees it.
 				// [CN] 页面处理函数抛出异常时不能让其他请求一直等待；页面仍能看到该异常。
 				setTimeout(function () { throw error; });
+			}
+		});
+		// [EN] After the events: a bridge call that throws does not keep them from the page. [CN] 放在事件之后：桥调用抛出异常时页面仍收到事件。
+		left.forEach((record: any) => {
+			if (!record.handler.xhrProxy.cylKeepalive) {
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : record.id});
 			}
 		});
 	}

@@ -962,3 +962,19 @@ test('an xhr opened again while its Blob body is read: the first request is abor
     assert.strictEqual(Object.keys(p.XHR.cache).length, 0);
   });
 });
+
+test('pageshow persisted: a bridge that throws on abort still leaves the page its error events', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/slow');
+  xhr.send();
+  await tick();
+  const log = record(xhr);
+  const call = p.window.CYLJSBridge.call;
+  p.window.CYLJSBridge.call = (module, method, params) => {
+    if (method === 'abort') throw new Error('bridge gone');
+    call(module, method, params);
+  };
+  assert.throws(() => p.emit('pageshow', { persisted: true }), /bridge gone/);
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'error', 'loadend']);
+});
