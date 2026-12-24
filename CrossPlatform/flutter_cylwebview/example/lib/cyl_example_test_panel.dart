@@ -203,12 +203,12 @@ class CYLExampleTestModel extends ChangeNotifier {
   ///      然后 about:blank、页面、每项检查。无法开始时返回 null，并设置 [message]。
   Future<CYLPanelRun?> _execute(CYLScenarioInfo info, {String? off}) async {
     final text = fieldText(info);
-    if (info.hasField && text.contains(cylRealIpPlaceholder)) {
+    if ((info.hasField && text.contains(cylRealIpPlaceholder)) || cylRefusesUrlIp(info.url, text)) {
       message = 'Type the real IP in the field first (replace $cylRealIpPlaceholder)';
       return null;
     }
     var url = info.url;
-    if (url.contains(cylRealIpPlaceholder)) url = url.replaceAll(cylRealIpPlaceholder, text.trim());
+    if (url.contains(cylRealIpPlaceholder)) url = cylUrlWithIp(url, text);
     final wanted = {for (final id in info.on) if (id != off && _reasonOf(id) == null) id};
     final mapping = _mappingFor(info);
     if (wanted.contains('hostMapping') && cylHostMappings(mapping) == null) {

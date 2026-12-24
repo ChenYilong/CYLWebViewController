@@ -175,4 +175,25 @@ void main() {
     expect(cylShorten(null), 'null');
     expect(cylShorten('x' * 70), '${'x' * 57}...');
   });
+  // [EN] The case with the IP in the url does not run without an IP: its failed load would count as a pass.
+  // [CN] URL 中写 IP 的用例没有 IP 时不运行：否则加载失败会被算作通过。
+  test('only an IP literal goes into the url, IPv6 in one pair of brackets', () {
+    for (final bad in ['', ' ', 'abc', '1.2.3', '1.2.3.256', '<real IP>', ':::', '1.2.3.4:80', '1::2::3', '12345::', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '[::1]']) {
+      expect(cylIsIpLiteral(bad), isFalse, reason: bad);
+    }
+    for (final good in ['1.2.3.4', '255.255.255.255', '::', '::1', '2001:db8::1', '1:2:3:4:5:6:7:8', '::ffff:1.2.3.4']) {
+      expect(cylIsIpLiteral(good), isTrue, reason: good);
+    }
+    const url = 'https://<real IP>/login';
+    for (final bad in ['', ' ', 'abc', '[]', '<real IP>']) {
+      expect(cylRefusesUrlIp(url, bad), isTrue, reason: bad);
+    }
+    for (final good in [' 1.2.3.4 ', '2001:db8::1', '[2001:db8::1]']) {
+      expect(cylRefusesUrlIp(url, good), isFalse, reason: good);
+    }
+    expect(cylRefusesUrlIp('https://a.example/', ''), isFalse);
+    expect(cylUrlWithIp(url, ' 1.2.3.4 '), 'https://1.2.3.4/login');
+    expect(cylUrlWithIp(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
+    expect(cylUrlWithIp(url, '[2001:db8::1]'), 'https://[2001:db8::1]/login');
+  });
 }

@@ -307,14 +307,66 @@ export function cylFieldLabel(c: CYLCase): string {
   return c.mapping.length > 0 ? 'Host mapping (host=ip)' : 'IP for the URL';
 }
 
+/** [EN] `text` without blanks around it and without one pair of brackets. [CN] 去掉首尾空白与一对方括号后的 `text`。 */
+export function cylBareIp(text: string): string {
+  const bare = text.trim();
+  return bare.startsWith('[') && bare.endsWith(']') ? bare.substring(1, bare.length - 1) : bare;
+}
+
+function cylIsIpv4(text: string): boolean {
+  const parts = text.split('.');
+  return parts.length === 4 && parts.every((part: string): boolean => /^[0-9]{1,3}$/.test(part) && Number(part) <= 255);
+}
+
+/** [EN] True for an IPv4 or IPv6 address written out, as on Android; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true（与 Android 一致）；不做域名解析。 */
+export function cylIsIpLiteral(text: string): boolean {
+  if (!text.includes(':')) {
+    return cylIsIpv4(text);
+  }
+  let address = text;
+  const last = text.substring(text.lastIndexOf(':') + 1);
+  // [EN] An IPv4 tail stands for two groups. [CN] IPv4 结尾相当于两组。
+  if (last.includes('.')) {
+    if (!cylIsIpv4(last)) {
+      return false;
+    }
+    address = text.substring(0, text.length - last.length) + '0:0';
+  }
+  const halves = address.split('::');
+  if (halves.length > 2) {
+    return false;
+  }
+  let count = 0;
+  for (const half of halves) {
+    for (const group of half === '' ? [] : half.split(':')) {
+      if (!/^[0-9a-fA-F]{1,4}$/.test(group)) {
+        return false;
+      }
+      count++;
+    }
+  }
+  return halves.length === 2 ? count < 8 : count === 8;
+}
+
+/** [EN] A url that needs the person's IP does not run without one: a failed load would pass a case that expects it. [CN] 需要使用者填写 IP 的 url，没有 IP 时不运行：否则期望加载失败的用例会误判通过。 */
+export function cylRefusesUrlIp(url: string, text: string): boolean {
+  return url.includes(CYL_PLACEHOLDER) && !cylIsIpLiteral(cylBareIp(text));
+}
+
+/** [EN] `url` with the typed IP; IPv6 goes in one pair of brackets. [CN] 把输入的 IP 填入 `url`；IPv6 加一对方括号。 */
+export function cylUrlWithIp(url: string, text: string): string {
+  const ip = cylBareIp(text);
+  return url.split(CYL_PLACEHOLDER).join(ip.includes(':') ? '[' + ip + ']' : ip);
+}
+
 /** [EN] The reason a run is refused (empty: go on): the field still holds `<real IP>`. [CN] 拒绝运行的原因（为空则继续）：输入框中仍是 `<real IP>`。 */
 export function cylRefusal(c: CYLCase, fieldText: string): string {
-  return cylHasPlaceholder(fieldText) && cylHasField(c) ? 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')' : '';
+  return (cylHasPlaceholder(fieldText) && cylHasField(c)) || cylRefusesUrlIp(c.url, fieldText) ? 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')' : '';
 }
 
 /** [EN] The url of a run: `<real IP>` replaced by what the person typed. [CN] 一次运行的 url：把 `<real IP>` 换成使用者填写的内容。 */
 export function cylRunUrl(c: CYLCase, fieldText: string): string {
-  return cylHasPlaceholder(c.url) ? c.url.split(CYL_PLACEHOLDER).join(fieldText.trim()) : c.url;
+  return cylHasPlaceholder(c.url) ? cylUrlWithIp(c.url, fieldText) : c.url;
 }
 
 /**
@@ -666,6 +718,11 @@ export class CYLPageRuleSet {
   excluded: string[] = [];
 }
 
+export class CYLPageRulesTap {
+  rules: CYLPageRuleSet = new CYLPageRuleSet();
+  refused: string[] = [];
+}
+
 export class CYLPageRuleResult {
   rules: CYLPageRuleSet = new CYLPageRuleSet();
   /** [EN] True when the switch was turned on without a rule: `rules` are then the ones that were given. [CN] 开启开关但没有规则时为 true，此时 `rules` 保持传入的值。 */
@@ -693,6 +750,30 @@ export function cylPageRuleApply(current: CYLPageRuleSet, id: string, on: boolea
   } else {
     result.rules.excluded = on ? typed : [];
   }
+  return result;
+}
+
+/**
+ * [EN] One tap, or Go in the field of `pressed` (else ''): only a switch whose state `selected` changes, and the pressed one, take their fields.
+ *      `refused` names those turned on without a rule.
+ * [CN] 一次点按，或在 `pressed` 的输入框按“前往”（否则为 ''）：只有状态被 `selected` 改变的开关和按下“前往”的开关读取其输入框。
+ *      `refused` 为开启时没有规则的开关。
+ */
+export function cylPageRulesTap(current: CYLPageRuleSet, selected: string[], pressed: string,
+  textOf: (id: string) => string): CYLPageRulesTap {
+  const result = new CYLPageRulesTap();
+  result.rules = current;
+  CYL_PAGE_RULE_SWITCHES.forEach((id: string): void => {
+    const on = selected.includes(id);
+    if (on === cylPageRuleOn(current, id) && id !== pressed) {
+      return;
+    }
+    const applied = cylPageRuleApply(result.rules, id, on, textOf(id));
+    if (applied.refused) {
+      result.refused.push(id);
+    }
+    result.rules = applied.rules;
+  });
   return result;
 }
 

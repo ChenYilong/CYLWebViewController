@@ -483,3 +483,46 @@ test('every way of starting the local server goes through one flight', () => {
   assert.match(read('CYLLocalServer.ets'), /return this\.starting\.run\(\(\): Promise<number> => this\.listen\(\)\);/);
   assert.match(read('CYLExamplePages.ets'), /private async restartLocalServerIfRunning\(\)[^}]*CYLExampleLocalServer\.restart\(/);
 });
+
+// [EN] The case with the IP in the url does not run without an IP: its failed load would count as a pass.
+// [CN] URL 中写 IP 的用例没有 IP 时不运行：否则加载失败会被算作通过。
+test('only an IP literal goes into the url, IPv6 in one pair of brackets', async () => {
+  const M = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  for (const bad of ['', ' ', 'abc', '1.2.3', '1.2.3.256', '<real IP>', ':::', '1.2.3.4:80', '1::2::3', '12345::', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '[::1]']) {
+    assert.equal(M.cylIsIpLiteral(bad), false, bad);
+  }
+  for (const good of ['1.2.3.4', '255.255.255.255', '::', '::1', '2001:db8::1', '1:2:3:4:5:6:7:8', '::ffff:1.2.3.4']) {
+    assert.equal(M.cylIsIpLiteral(good), true, good);
+  }
+  const url = 'https://<real IP>/login';
+  for (const bad of ['', ' ', 'abc', '[]', '<real IP>']) assert.equal(M.cylRefusesUrlIp(url, bad), true, bad);
+  for (const good of [' 1.2.3.4 ', '2001:db8::1', '[2001:db8::1]']) assert.equal(M.cylRefusesUrlIp(url, good), false, good);
+  assert.equal(M.cylRefusesUrlIp('https://a.example/', ''), false);
+  assert.equal(M.cylUrlWithIp(url, ' 1.2.3.4 '), 'https://1.2.3.4/login');
+  assert.equal(M.cylUrlWithIp(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
+  assert.equal(M.cylUrlWithIp(url, '[2001:db8::1]'), 'https://[2001:db8::1]/login');
+  const card = { url, mapping: '' };
+  for (const bad of ['', ' ', 'abc']) assert.notEqual(M.cylRefusal(card, bad), '', bad);
+  assert.equal(M.cylRefusal(card, '1.2.3.4'), '');
+  assert.equal(M.cylRunUrl(card, '2001:db8::1'), 'https://[2001:db8::1]/login');
+});
+
+// [EN] One tap does not apply the other field: it may hold a rule that is still being typed. [CN] 一次点按不应用另一个输入框：其中可能是尚未输完的规则。
+test('a tap applies only the page rule switch that changed, and the one whose Go was pressed', async () => {
+  const { cylPageRulesTap } = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  const current = { included: ['https://a.example'], excluded: [] };
+  const texts = { hookIncludedPages: 'https://half.ty', hookExcludedPages: 'https://ads.example' };
+  const textOf = (id) => texts[id];
+  const tapped = cylPageRulesTap(current, ['hookIncludedPages', 'hookExcludedPages'], '', textOf);
+  assert.deepEqual(tapped.rules.included, ['https://a.example']);
+  assert.deepEqual(tapped.rules.excluded, ['https://ads.example']);
+  assert.deepEqual(tapped.refused, []);
+  const off = cylPageRulesTap(tapped.rules, ['hookIncludedPages'], '', textOf);
+  assert.deepEqual(off.rules.included, ['https://a.example']);
+  assert.deepEqual(off.rules.excluded, []);
+  const go = cylPageRulesTap(current, ['hookIncludedPages'], 'hookIncludedPages', textOf);
+  assert.deepEqual(go.rules.included, ['https://half.ty']);
+  const empty = cylPageRulesTap(current, ['hookIncludedPages'], 'hookIncludedPages', () => ' ');
+  assert.deepEqual(empty.refused, ['hookIncludedPages']);
+  assert.deepEqual(empty.rules.included, ['https://a.example']);
+});

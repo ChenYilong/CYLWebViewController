@@ -61,10 +61,8 @@ export function cylExampleSwitchSource(titles: string[], subtitles: string[], en
 
 /**
  * [EN] Reads the shared data file (copied into rawfile/ by entry/hvigorfile.ts, as the catalog is).
- *      A switch with a `harmonyOS` entry under `api` in the file is served (the Ajax hook, the web view pool, the host mapping);
- *      every other one is disabled with its `notReady` or `todo` text.
- * [CN] 读取共用数据文件（与目录一样由 entry/hvigorfile.ts 拷贝到 rawfile/）。文件中 `api` 下有 `harmonyOS` 项的开关可用
- *      （Ajax hook、WebView 池、主机映射）；其余开关显示为不可用，并给出 `notReady` 或 `todo` 文字。
+ *      A switch with a `harmonyOS` entry under `api` in the file is served; every other one is disabled with its `notReady` or `todo` text.
+ * [CN] 读取共用数据文件（与目录一样由 entry/hvigorfile.ts 拷贝到 rawfile/）。文件中 `api` 下有 `harmonyOS` 项的开关可用；其余开关显示为不可用，并给出 `notReady` 或 `todo` 文字。
  */
 export function cylExampleTestData(context: common.Context): CYLExampleTestData {
   const bytes = context.resourceManager.getRawFileContentSync('catalog/cyl_webview_scenarios.json');

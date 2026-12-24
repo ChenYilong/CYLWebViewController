@@ -350,6 +350,36 @@ String cylSummaryLine(Iterable<CYLStatus> statuses) {
 /// [EN] What "Run all automated" runs, in order: automated, and no real IP needed. [CN] “全部自动运行”按顺序运行的场景：可自动运行且不需要真实 IP。
 List<CYLScenarioInfo> cylRunAll(List<CYLScenarioInfo> infos) => [for (final info in infos) if (info.automated && !info.needsRealIp) info];
 
+/// [EN] [text] without blanks around it and without one pair of brackets. [CN] 去掉首尾空白与一对方括号后的 [text]。
+String cylBareIp(String text) {
+  final bare = text.trim();
+  return bare.startsWith('[') && bare.endsWith(']') ? bare.substring(1, bare.length - 1) : bare;
+}
+
+/// [EN] True for an IPv4 or IPv6 address written out, as on Android; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true（与 Android 一致）；不做域名解析。
+bool cylIsIpLiteral(String text) {
+  if (!text.contains(':')) {
+    final parts = text.split('.');
+    return parts.length == 4 && parts.every((part) => RegExp(r'^[0-9]{1,3}$').hasMatch(part) && int.parse(part) <= 255);
+  }
+  if (!RegExp(r'^[0-9a-fA-F:.]+$').hasMatch(text)) return false;
+  try {
+    Uri.parseIPv6Address(text);
+    return true;
+  } on FormatException {
+    return false;
+  }
+}
+
+/// [EN] A url that needs the person's IP does not run without one: a failed load would pass a case that expects it. [CN] 需要使用者填写 IP 的 url，没有 IP 时不运行：否则期望加载失败的用例会误判通过。
+bool cylRefusesUrlIp(String url, String text) => url.contains(cylRealIpPlaceholder) && !cylIsIpLiteral(cylBareIp(text));
+
+/// [EN] [url] with the typed IP; IPv6 goes in one pair of brackets. [CN] 把输入的 IP 填入 [url]；IPv6 加一对方括号。
+String cylUrlWithIp(String url, String text) {
+  final ip = cylBareIp(text);
+  return url.replaceAll(cylRealIpPlaceholder, ip.contains(':') ? '[$ip]' : ip);
+}
+
 /// [EN] Parses `host=ip` pairs separated by commas; null when a pair is malformed; empty text is no mapping (Android: `hostMappings`).
 /// [CN] 解析以逗号分隔的 `host=ip`；格式错误返回 null；空文本表示没有映射。
 Map<String, String>? cylHostMappings(String? text) {

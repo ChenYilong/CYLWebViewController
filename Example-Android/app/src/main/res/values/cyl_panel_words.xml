@@ -30,6 +30,7 @@
     <string name="cyl_word_no_web_view">"the Browser tab has no web view"</string>
     <string name="cyl_word_type_pairs">"type host=ip pairs, separated by commas"</string>
     <string name="cyl_word_type_rule">"type an origin rule, for example https://github.com"</string>
+    <string name="cyl_word_no_host">"the mapping has no entry for %1$s"</string>
     <string name="cyl_word_no_proxy">"this WebView has no proxy override"</string>
     <string name="cyl_word_no_switch">"no switch for %1$s"</string>
     <string name="cyl_word_side_by_side">"a side by side demo needs a compareSwitch"</string>

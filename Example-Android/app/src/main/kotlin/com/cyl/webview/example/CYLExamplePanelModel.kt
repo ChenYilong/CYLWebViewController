@@ -47,6 +47,7 @@ object CYLPanelWords {
         "no_web_view" to "the Browser tab has no web view",
         "type_pairs" to "type host=ip pairs, separated by commas",
         "type_rule" to "type an origin rule, for example https://github.com",
+        "no_host" to "the mapping has no entry for %1\$s",
         "mapping_not_applied" to "host mapping not applied, no mapping typed",
         "no_proxy" to "this WebView has no proxy override",
         "no_switch" to "no switch for %1\$s",

@@ -136,11 +136,27 @@ fun cylUsableMapping(text: String?): Map<String, String>? = CYLExampleScenarios.
  *      A case without a mapping of its own runs through the proxy with what is typed, and with the mapping off when nothing is (cylLeavesMappingOff).
  * [CN] 自带映射且开启映射的用例，没有可用映射时不运行：否则由普通 DNS 应答，可能误判通过。没有自带映射的用例按输入的内容经代理运行，未输入内容时关闭映射运行（cylLeavesMappingOff）。
  */
-fun cylRefusesMapping(ownMapping: Map<String, String>, turnsMappingOn: Boolean, text: String?): Boolean {
-    if (ownMapping.isEmpty() || !turnsMappingOn) return false
-    val typed = cylUsableMapping(text) ?: return true
-    return !typed.keys.containsAll(ownMapping.keys) || !typed.values.all(::cylIsIpLiteral)
+fun cylRefusesMapping(ownMapping: Map<String, String>, turnsMappingOn: Boolean, text: String?): Boolean =
+    cylMappingRefusal(ownMapping, turnsMappingOn, text) != null
+
+/**
+ * [EN] The word that says why a mapping is refused, or null. Read as the proxy reads it: host names in any case, an address with or without one
+ *      pair of brackets. `no_host`: a usable mapping that leaves a host of the card out.
+ * [CN] 说明映射被拒绝原因的词条，可接受时为 null。按代理的读法：主机名不区分大小写，地址可带或不带一对方括号。`no_host`：映射可用，但缺少卡片的主机。
+ */
+fun cylMappingRefusal(ownMapping: Map<String, String>, turnsMappingOn: Boolean, text: String?): String? {
+    if (ownMapping.isEmpty() || !turnsMappingOn) return null
+    val typed = cylUsableMapping(text) ?: return "type_pairs"
+    val hosts = typed.keys.map { it.lowercase(java.util.Locale.ROOT) }.toSet()
+    return when {
+        !ownMapping.keys.all { it.lowercase(java.util.Locale.ROOT) in hosts } -> "no_host"
+        !typed.values.all { cylIsIpLiteral(cylBareIp(it)) } -> "type_pairs"
+        else -> null
+    }
 }
+
+/** [EN] [text] without blanks around it and without one pair of brackets. [CN] 去掉首尾空白与一对方括号后的 [text]。 */
+fun cylBareIp(text: String): String = text.trim().let { if (it.startsWith('[') && it.endsWith(']')) it.substring(1, it.length - 1) else it }
 
 /** [EN] True for an IPv4 or IPv6 address written out; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true；不做任何域名解析。 */
 fun cylIsIpLiteral(text: String): Boolean {
@@ -150,10 +166,10 @@ fun cylIsIpLiteral(text: String): Boolean {
 }
 
 /** [EN] A url that needs the person's IP does not run without one. [CN] 需要使用者填写 IP 的 url，没有 IP 时不运行。 */
-fun cylRefusesUrlIp(url: String, text: String): Boolean = CYLPanelCard.PLACEHOLDER in url && !cylIsIpLiteral(text.trim())
+fun cylRefusesUrlIp(url: String, text: String): Boolean = CYLPanelCard.PLACEHOLDER in url && !cylIsIpLiteral(cylBareIp(text))
 
 /** [EN] [url] with the typed IP; IPv6 goes in brackets. [CN] 把输入的 IP 填入 [url]；IPv6 加方括号。 */
-fun cylUrlWithIp(url: String, text: String): String = text.trim().let { url.replace(CYLPanelCard.PLACEHOLDER, if (':' in it) "[$it]" else it) }
+fun cylUrlWithIp(url: String, text: String): String = cylBareIp(text).let { url.replace(CYLPanelCard.PLACEHOLDER, if (':' in it) "[$it]" else it) }
 
 /** [EN] What the system Back key does. [CN] 系统返回键要做的事。 */
 enum class CYLPanelBack { CloseDetail, HidePanel, Ignore, Web }
@@ -178,6 +194,10 @@ fun cylRefusesTap(toggleId: String, on: Boolean, text: String?): Boolean = on &&
 
 /** [EN] The word that says why [cylRefusesTap] refused. [CN] 说明 [cylRefusesTap] 拒绝原因的词条。 */
 fun cylRefusedTapWord(toggleId: String): String = if (toggleId in CYL_PAGE_RULE_SWITCHES) "type_rule" else "type_pairs"
+
+/** [EN] Why a tap that turns `toggleId` to `on` is refused, or null; [field] gives the text of a switch's own field. [CN] 点按把 `toggleId` 设为 `on` 时被拒绝的原因词条，可接受时为 null；[field] 返回开关自身输入框的文字。 */
+fun cylTapRefusal(toggleId: String, on: Boolean, field: (String) -> String?): String? =
+    if (cylRefusesTap(toggleId, on, field(toggleId))) cylRefusedTapWord(toggleId) else null
 
 /** [EN] The switches that hold page rules of the Ajax hook. [CN] 保存 Ajax hook 页面规则的开关。 */
 val CYL_PAGE_RULE_SWITCHES = setOf("hookIncludedPages", "hookExcludedPages")

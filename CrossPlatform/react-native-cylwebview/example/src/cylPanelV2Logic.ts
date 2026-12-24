@@ -432,14 +432,66 @@ export function cylSettleMs(card: CYLCard): number {
 
 // region the field / 输入框
 
+/** [EN] `text` without blanks around it and without one pair of brackets. [CN] 去掉首尾空白与一对方括号后的 `text`。 */
+export function cylBareIp(text: string): string {
+  const bare = text.trim();
+  return bare.startsWith('[') && bare.endsWith(']') ? bare.substring(1, bare.length - 1) : bare;
+}
+
+function cylIsIpv4(text: string): boolean {
+  const parts = text.split('.');
+  return parts.length === 4 && parts.every((part: string): boolean => /^[0-9]{1,3}$/.test(part) && Number(part) <= 255);
+}
+
+/** [EN] True for an IPv4 or IPv6 address written out, as on Android; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true（与 Android 一致）；不做域名解析。 */
+export function cylIsIpLiteral(text: string): boolean {
+  if (!text.includes(':')) {
+    return cylIsIpv4(text);
+  }
+  let address = text;
+  const last = text.substring(text.lastIndexOf(':') + 1);
+  // [EN] An IPv4 tail stands for two groups. [CN] IPv4 结尾相当于两组。
+  if (last.includes('.')) {
+    if (!cylIsIpv4(last)) {
+      return false;
+    }
+    address = text.substring(0, text.length - last.length) + '0:0';
+  }
+  const halves = address.split('::');
+  if (halves.length > 2) {
+    return false;
+  }
+  let count = 0;
+  for (const half of halves) {
+    for (const group of half === '' ? [] : half.split(':')) {
+      if (!/^[0-9a-fA-F]{1,4}$/.test(group)) {
+        return false;
+      }
+      count++;
+    }
+  }
+  return halves.length === 2 ? count < 8 : count === 8;
+}
+
+/** [EN] A url that needs the person's IP does not run without one: a failed load would pass a case that expects it. [CN] 需要使用者填写 IP 的 url，没有 IP 时不运行：否则期望加载失败的用例会误判通过。 */
+export function cylRefusesUrlIp(url: string, text: string): boolean {
+  return url.includes(CYL_PLACEHOLDER) && !cylIsIpLiteral(cylBareIp(text));
+}
+
+/** [EN] `url` with the typed IP; IPv6 goes in one pair of brackets. [CN] 把输入的 IP 填入 `url`；IPv6 加一对方括号。 */
+export function cylUrlWithIp(url: string, text: string): string {
+  const ip = cylBareIp(text);
+  return url.split(CYL_PLACEHOLDER).join(ip.includes(':') ? '[' + ip + ']' : ip);
+}
+
 /** [EN] Whether a run is refused: `<real IP>` is still in the field of a case that has one. [CN] 运行是否被拒绝：有输入框的用例，其中仍有 `<real IP>`。 */
 export function cylBlocker(card: CYLCard, fieldText: string): string | null {
-  return fieldText.includes(CYL_PLACEHOLDER) && card.hasMapping ? 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')' : null;
+  return (fieldText.includes(CYL_PLACEHOLDER) && card.hasMapping) || cylRefusesUrlIp(card.url, fieldText) ? 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')' : null;
 }
 
 /** [EN] The address to load: `<real IP>` of the address becomes the field's text. [CN] 要加载的地址：地址中的 `<real IP>` 换成输入框中的文本。 */
 export function cylResolveUrl(url: string, fieldText: string): string {
-  return url.includes(CYL_PLACEHOLDER) ? url.split(CYL_PLACEHOLDER).join(fieldText.trim()) : url;
+  return url.includes(CYL_PLACEHOLDER) ? cylUrlWithIp(url, fieldText) : url;
 }
 
 /** [EN] The label above the field. [CN] 输入框上方的标签。 */

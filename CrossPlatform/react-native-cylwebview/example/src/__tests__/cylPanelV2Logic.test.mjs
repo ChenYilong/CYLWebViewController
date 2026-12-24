@@ -226,3 +226,26 @@ test('the end of a page ends the wait only for a load of the same origin', () =>
   // the known limit: a late end of an earlier page of the SAME origin looks the same, so the panel loads about:blank first
   assert.ok(cylEndBelongsToLoad('https://github.com/earlier', 'https://github.com/login'));
 });
+
+// [EN] The case with the IP in the url does not run without an IP: its failed load would count as a pass.
+// [CN] URL 中写 IP 的用例没有 IP 时不运行：否则加载失败会被算作通过。
+test('only an IP literal goes into the url, IPv6 in one pair of brackets', async () => {
+  const L = await import('../cylPanelV2Logic.ts');
+  for (const bad of ['', ' ', 'abc', '1.2.3', '1.2.3.256', '<real IP>', ':::', '1.2.3.4:80', '1::2::3', '12345::', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '[::1]']) {
+    assert.equal(L.cylIsIpLiteral(bad), false, bad);
+  }
+  for (const good of ['1.2.3.4', '255.255.255.255', '::', '::1', '2001:db8::1', '1:2:3:4:5:6:7:8', '::ffff:1.2.3.4']) {
+    assert.equal(L.cylIsIpLiteral(good), true, good);
+  }
+  const url = 'https://<real IP>/login';
+  for (const bad of ['', ' ', 'abc', '[]', '<real IP>']) assert.equal(L.cylRefusesUrlIp(url, bad), true, bad);
+  for (const good of [' 1.2.3.4 ', '2001:db8::1', '[2001:db8::1]']) assert.equal(L.cylRefusesUrlIp(url, good), false, good);
+  assert.equal(L.cylRefusesUrlIp('https://a.example/', ''), false);
+  assert.equal(L.cylUrlWithIp(url, ' 1.2.3.4 '), 'https://1.2.3.4/login');
+  assert.equal(L.cylUrlWithIp(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
+  assert.equal(L.cylUrlWithIp(url, '[2001:db8::1]'), 'https://[2001:db8::1]/login');
+  const card = { url, mapping: '<real IP>', hasMapping: true };
+  for (const bad of ['', ' ', 'abc']) assert.notEqual(L.cylBlocker(card, bad), null, bad);
+  assert.equal(L.cylBlocker(card, '1.2.3.4'), null);
+  assert.equal(L.cylResolveUrl(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
+});

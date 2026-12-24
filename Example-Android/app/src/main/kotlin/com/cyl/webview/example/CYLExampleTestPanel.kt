@@ -167,7 +167,9 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
 
     /** [EN] Switches one switch and shows the result in the panel's switch tags; returns why it failed, or null. [CN] 切换一个开关并同步面板中的开关标签；失败返回原因，否则返回 null。 */
     internal fun applyOne(id: String, on: Boolean): String? =
-        (if (cylRefusesTap(id, on, fields[id]?.text)) CYLPanelWords.of(cylRefusedTapWord(id)) else apply(id, on)).also { syncSwitches() }
+        (tapRefusal(id, on) ?: apply(id, on)).also { syncSwitches() }
+
+    private fun tapRefusal(id: String, on: Boolean): String? = cylTapRefusal(id, on) { fields[it]?.text }?.let { CYLPanelWords.of(it) }
 
     /**
      * [EN] Puts exactly [wanted] on (true) or off (false) and every other live switch off; [mappingText] is the `host=ip` text for the host mapping field. Returns why
@@ -201,11 +203,11 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
         toggles.forEachIndexed { index, toggle ->
             if (toggle.unavailable != null || (index in on) == stateOf(toggle.id)) return@forEachIndexed
             val want = index in on
-            if (cylRefusesTap(toggle.id, want, fields["hostMapping"]?.text)) {
-                messages += "${toggle.title}: " + CYLPanelWords.of(cylRefusedTapWord(toggle.id))
+            val refusal = tapRefusal(toggle.id, want)
+            if (refusal != null) {
+                messages += "${toggle.title}: $refusal"
                 return@forEachIndexed
             }
-
             val error = apply(toggle.id, want)
             messages += if (error == null) CYLPanelWords.of(if (want) "switch_on" else "switch_off", toggle.title, effect(toggle.id)) else "${toggle.title}: $error"
         }

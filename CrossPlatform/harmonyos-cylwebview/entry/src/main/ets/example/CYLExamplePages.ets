@@ -30,7 +30,7 @@ import {
   cylManualVerdict, cylProbeRow, cylRefusal, cylRunHostMapping, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows, cylWithoutVerdict,
   cylRunningText, cylScore, cylSectionTitle, cylSingleSummary, cylStatusOf, cylStatusTitle, cylSummaryOf, cylSwitchUse,
   cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches,
-  CYL_PAGE_RULE_SWITCHES, CYLPageRuleResult, CYLPageRuleSet, cylPageRuleApply, cylPageRuleOn
+  CYL_PAGE_RULE_SWITCHES, CYLPageRuleSet, CYLPageRulesTap, cylPageRuleOn, cylPageRulesTap
 } from './CYLExampleScenarioLogic';
 
 /**
@@ -211,7 +211,7 @@ export struct CYLExampleBrowserPage {
       const delegate: CYLSearchBarViewDelegate = {
         searchBarViewSearchButtonClicked: (searched: CYLSearchBarView): void => {
           if (!this.running && cylPageRuleOn(this.pageRules(), id)) {
-            this.applyPageRules(this.selectedPageRules());
+            this.applyPageRules(this.selectedPageRules(), id);
           }
         }
       };
@@ -219,7 +219,7 @@ export struct CYLExampleBrowserPage {
     });
     const menuDelegate: CYLMenuDelegate = {
       menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
-        this.applyPageRules(indexPaths.map((p: CYLIndexPath): string => CYL_PAGE_RULE_SWITCHES[p.item]));
+        this.applyPageRules(indexPaths.map((p: CYLIndexPath): string => CYL_PAGE_RULE_SWITCHES[p.item]), '');
       }
     };
     this.pageRuleList.menuDelegate = menuDelegate;
@@ -252,30 +252,24 @@ export struct CYLExampleBrowserPage {
     });
   }
 
-  // [EN] Sets the rules of the switches in `selected` from their fields and puts the others back to the default. The rules are read when a
-  //      web view is created, so the browser is made again after a change. [CN] 按输入框设置 `selected` 中开关的规则，其余恢复默认值。
-  //      规则在创建 WebView 时读取，因此变化后重新创建浏览器。
-  private applyPageRules(selected: string[]): void {
+  // [EN] A tap on a switch, or Go in the field of `pressed` (cylPageRulesTap). The rules are read when a web view is created, so the browser is
+  //      made again after a change and loads its start page. [CN] 点按开关，或在 `pressed` 的输入框按“前往”（cylPageRulesTap）。规则在创建
+  //      WebView 时读取，因此变化后重新创建浏览器并加载起始页。
+  private applyPageRules(selected: string[], pressed: string): void {
     // [EN] A run owns the switches: a tap is put back. [CN] 运行期间开关归运行所有：点击会被撤销。
     if (this.running) {
       this.showPageRuleTags();
       return;
     }
     const before = this.pageRules();
-    let rules = before;
-    const refused: string[] = [];
-    CYL_PAGE_RULE_SWITCHES.forEach((id: string): void => {
-      const result: CYLPageRuleResult = cylPageRuleApply(rules, id, selected.includes(id), this.pageRuleBar(id).text);
-      if (result.refused) {
-        refused.push(this.testData.toggleTitles.get(id) ?? id);
-      }
-      rules = result.rules;
-    });
+    const tap: CYLPageRulesTap = cylPageRulesTap(before, selected, pressed, (id: string): string => this.pageRuleBar(id).text);
+    const rules = tap.rules;
+    const refused: string[] = tap.refused.map((id: string): string => this.testData.toggleTitles.get(id) ?? id);
     const changed = rules.included.join(',') !== before.included.join(',') || rules.excluded.join(',') !== before.excluded.join(',');
     CYLJSBridgeConfig.ajaxHookIncludedPageRules = rules.included;
     CYLJSBridgeConfig.ajaxHookExcludedPageRules = rules.excluded;
     this.pageRuleMessage = refused.length > 0 ? refused.join(', ') + ': type an origin rule, for example https://github.com' :
-      (changed ? 'Page rules set: the page is loaded again' : '');
+      (changed ? 'Page rules set: the start page is loaded' : '');
     this.showPageRuleTags();
     if (changed) {
       this.browserVisible = false;
@@ -543,7 +537,7 @@ export struct CYLExampleBrowserPage {
       return;
     }
     this.config.enableAjaxHook = ajaxHook;
-    this.message = 'Ajax hook ' + (ajaxHook ? 'ON' : 'OFF') + ': the page is loaded again';
+    this.message = 'Ajax hook ' + (ajaxHook ? 'ON' : 'OFF') + ': the start page is loaded';
     this.browserVisible = false;
     setTimeout((): void => {
       this.browserVisible = true;

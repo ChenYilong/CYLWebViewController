@@ -44,7 +44,7 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, text:
     val web = container()?.webView ?: return done(null, CYLPanelWords.of("no_web_view"))
     if ((CYLPanelCard.PLACEHOLDER in text && hasField(card)) || cylRefusesUrlIp(scenario.url, text)) return done(null, str(R.string.cyl_panel_type_ip, CYLPanelCard.PLACEHOLDER))
     val turnsMappingOn = "hostMapping" in scenario.runWith && off != "hostMapping"
-    if (cylRefusesMapping(scenario.mapping, turnsMappingOn, text)) return done(null, CYLPanelWords.of("type_pairs"))
+    cylMappingRefusal(scenario.mapping, turnsMappingOn, text)?.let { return done(null, CYLPanelWords.of(it, scenario.mapping.keys.joinToString(", "))) }
     // [EN] Nothing typed for a case without a mapping of its own: it runs with the mapping off, and its result says so. [CN] 自身不带映射的用例且未输入内容：在映射关闭状态下运行，结果中注明。
     val mappingOff = cylLeavesMappingOff(scenario.mapping, turnsMappingOn, fields["hostMapping"]?.text)
     val end: (CYLPanelRun?, String?) -> Unit = { run, problem -> done(if (mappingOff) run?.let { CYLPanelLogic.mappingNotApplied(it) } else run, problem) }

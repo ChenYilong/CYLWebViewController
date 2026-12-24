@@ -62,7 +62,7 @@ class CYLExampleLocalServerTest {
 
     // [EN] `/cookies` is an alias of `/cookie`; a route matches whole path parts, so it is registered on its own. [CN] `/cookies` 是 `/cookie` 的别名；路由按完整路径段匹配，因此单独注册。
     @Test
-    fun theSelfCheckPageReadsItsCookies() {
+    fun cookiesIsAnAliasOfCookie() {
         for (path in listOf("/cookie", "/cookies")) {
             val connection = get(server.origin() + "$path?token=$token", mapOf("Cookie" to "cylJs=1"))
             assertEquals(path, 200, connection.responseCode)

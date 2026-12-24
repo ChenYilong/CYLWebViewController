@@ -342,6 +342,40 @@ class CYLExamplePanelRunnerTest {
         assertEquals(false, cylRefusesTap("ajaxHook", true, ""))
     }
 
+    // [EN] A switch is judged by its own field: a page rule switch never by the host mapping's. [CN] 开关按自己的输入框判断：页面规则开关不看主机映射输入框。
+    @Test
+    fun aTapReadsTheFieldOfTheSwitchItTurnsOn() {
+        val fields = mapOf("hostMapping" to "", "hookIncludedPages" to "https://a.example", "hookExcludedPages" to " ")
+        val read = ArrayList<String>()
+        val lookup: (String) -> String? = { read.add(it); fields[it] }
+        assertEquals(null, cylTapRefusal("hookIncludedPages", true, lookup))
+        assertEquals("type_rule", cylTapRefusal("hookExcludedPages", true, lookup))
+        assertEquals("type_pairs", cylTapRefusal("hostMapping", true, lookup))
+        assertEquals(listOf("hookIncludedPages", "hookExcludedPages", "hostMapping"), read)
+    }
+
+    // [EN] What the proxy accepts is not refused: a host in any case, an IPv6 address in one pair of brackets. [CN] 代理接受的写法不应被拒绝：任意大小写的主机名、带一对方括号的 IPv6 地址。
+    @Test
+    fun aMappingIsReadAsTheProxyReadsIt() {
+        val own = mapOf("github.com" to "127.0.0.1")
+        assertEquals(null, cylMappingRefusal(own, true, "GitHub.com=1.2.3.4"))
+        assertEquals(null, cylMappingRefusal(own, true, "github.com=[2001:db8::1]"))
+        assertEquals(null, cylMappingRefusal(mapOf("GitHub.com" to "x"), true, "github.com=1.2.3.4"))
+        assertEquals("type_pairs", cylMappingRefusal(own, true, "github.com=[[::1]]"))
+        assertEquals("type_pairs", cylMappingRefusal(own, true, "github.com=[]"))
+        assertEquals("type_pairs", cylMappingRefusal(own, true, ""))
+        assertEquals("no_host", cylMappingRefusal(own, true, "a.b=1.2.3.4"))
+        assertEquals(null, cylMappingRefusal(own, false, ""))
+    }
+
+    @Test
+    fun aBracketedIpv6AddressGetsNoSecondPair() {
+        val url = "https://<real IP>/login"
+        assertEquals(false, cylRefusesUrlIp(url, " [2001:db8::1] "))
+        assertEquals(true, cylRefusesUrlIp(url, "[]"))
+        assertEquals("https://[2001:db8::1]/login", cylUrlWithIp(url, "[2001:db8::1]"))
+    }
+
     private class Rules {
         var included = setOf("*")
         var excluded = emptySet<String>()
