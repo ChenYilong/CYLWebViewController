@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** A Test panel run stops when its view is destroyed. During a run the switches, "Open demo", Go and "Run all" are locked. After each case the earlier host mapping is back. Results and status texts are also in Chinese.
+- **[CN]** 测试面板的视图销毁时运行随之停止。运行期间开关、“打开示例”、“前往”与“全部运行”被锁定。每个用例结束后恢复原来的主机映射。结果与状态文字提供中文。
+- **[EN]** **Behaviour change**: the local server answers 403, not 500, to a token that cannot be decoded. A route matches whole path parts, as on iOS (`/echo` no longer answers `/echoes`). A file name with two dots is served.
+- **[CN]** **行为变化**：本地服务器对无法解码的令牌返回 403，而不是 500。路由按完整路径段匹配，与 iOS 一致（`/echo` 不再匹配 `/echoes`）。文件名内含两个点可以访问。
+- **[EN]** The preloader goes on at once when a page finishes before its start event, and does not report it as loaded.
+- **[CN]** 页面在开始事件之前结束时，预加载器立即继续，且不将其计为加载成功。
 - **[EN]** iOS demo: the Showcase (`docs/Example-Showcase.md`) is the first group of the Test panel, with the shared catalog and pages (eight demos); the example server's `/echo` says who sent a request (`sentBy`), and the `demo` module of the shared bridge page is there.
 - **[CN]** iOS 演示应用：展示（Showcase，`docs/Example-Showcase.md`）是测试面板的第一组，使用共享的清单与页面（八个示例）；示例服务的 `/echo` 会说明请求由谁发送（`sentBy`），并提供共享 bridge 页面所需的 `demo` 模块。
 - **[EN]** **Behaviour change**: the Ajax hook sends the page's own address (without the fragment) as `Referer` instead of the address of the page before it, and follows a meta referrer of `no-referrer`, `origin`, `strict-origin` or `same-origin`, and the `fetch` options `referrerPolicy` and `referrer: ''` (another `referrer` address is not followed); an address over 4096 characters is cut to the origin; Android and HarmonyOS now send the same as iOS for a directly opened page.

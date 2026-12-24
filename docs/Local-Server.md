@@ -8,14 +8,14 @@ Task 33, 2026-12-18. Research: CYLCURLNetworking `docs/webview-local-server-rese
 **[EN]** `CYLLocalServer` (Android core, `Example-Android/cylwebview/src/main/kotlin/com/cyl/webview/CYLLocalServer.kt`) is a small HTTP/1.1 server inside the app. It is for
 **test pages and test scenarios** (a page that echoes your request body, a redirect chain over two origins, a slow or failing answer, a host name no DNS knows) and for pages
 that must run on a `http://localhost` origin. Since task 35 it is built on the Ktor server with the CIO engine (pure Kotlin, no Netty); no Ktor type is in its public API. It binds `127.0.0.1` only,
-takes a port from the system, answers one request per connection (`Connection: close`), runs the route handlers on a pool of at most 16 threads (more requests wait), and routes by path prefix
-(longest prefix wins, no route is a 404). Optional token (query `token` or header `x-cyl-token`, else 403).
+takes a port from the system, answers one request per connection (`Connection: close`), runs the route handlers on a pool of at most 16 threads (more requests wait), and routes by whole path parts
+(`/echo` does not answer `/echoes`; the longest match wins, no route is a 404). Optional token (query `token` or header `x-cyl-token`, else 403, also for a token that cannot be decoded). An asset path is percent-decoded once: a `..` part, a backslash, a NUL or a wrong encoding is a 404, and a name such as `a..b.txt` is served.
 `assetRoute(prefix, assets)` serves files from the Android assets with the MIME type by extension (`.html`, `.js`, `.json`, `.wasm` = `application/wasm`, ...). One server gives two origins:
 `origin("127.0.0.1")` and `origin("localhost")`.
 
 **[CN]** `CYLLocalServer`（Android 核心）是应用内的小型 HTTP/1.1 服务，用于**测试页面与测试场景**（回显请求体、跨两个来源的重定向链、慢响应或失败响应、没有 DNS 认识的域名），
 以及必须运行在 `http://localhost` 来源上的页面。自任务 35 起它建立在 Ktor server 的 CIO 引擎之上（纯 Kotlin，不用 Netty）；公开 API 中没有 Ktor 类型。只绑定 `127.0.0.1`，端口由系统分配，
-每个连接一个请求（`Connection: close`），路由处理器运行在最多 16 个线程的线程池上（更多请求排队），按路径前缀路由（最长前缀优先，无匹配为 404）。可选令牌（查询参数 `token` 或请求头 `x-cyl-token`，否则 403）。
+每个连接一个请求（`Connection: close`），路由处理器运行在最多 16 个线程的线程池上（更多请求排队），按完整路径段路由（`/echo` 不匹配 `/echoes`；最长匹配优先，无匹配为 404）。可选令牌（查询参数 `token` 或请求头 `x-cyl-token`，否则 403，无法解码的令牌同样是 403）。资源路径做一次百分号解码：含 `..` 路径段、反斜杠、NUL 或编码错误返回 404，`a..b.txt` 这样的文件名可以访问。
 `assetRoute(prefix, assets)` 从 Android assets 提供文件，按扩展名设置 MIME（`.html`、`.js`、`.json`、`.wasm` = `application/wasm` 等）。一个服务提供两个来源：`origin("127.0.0.1")` 与 `origin("localhost")`。
 
 ```kotlin
@@ -325,7 +325,7 @@ Mate 70 Pro emulator, HarmonyOS 6.0.1, `const.ohos.apiversion` 21, unsigned HAP 
 |:---|:---|:---|
 | Bind | 127.0.0.1, port from the system | same |
 | Token | `token` query or `x-cyl-token` header, else 403; checked before the body is read | same token and 403, checked before the body is read |
-| Route match | longest prefix, a plain string prefix (`/echo` also answers `/echoes`) **differs** | longest prefix on whole path segments (`/echo` does not answer `/echoes`) |
+| Route match | longest prefix on whole path parts (`/echo` does not answer `/echoes`) | same |
 | Request body | up to 8 MiB, 413 above; a chunked body is counted while read **differs** | up to 8 MiB, 413 above; a chunked body is 501 |
 | Header size | Ktor's own limit (no 431 of our own) **differs** | 64 KiB, 431 above |
 | Repeated header lines | joined `, `; `Cookie` joined `; ` (since 2026-12-22) | same (since 2026-12-22) |
@@ -333,7 +333,7 @@ Mate 70 Pro emulator, HarmonyOS 6.0.1, `const.ohos.apiversion` 21, unsigned HAP 
 | `HEAD` | no body | no body |
 | `stop()` | frees the port; Ktor `stop(0, 1000)` blocks until the engine is down (at most 1 s) | frees the port; returns when the socket is closed (at most 1 s) |
 | App to background | not applicable | the listener is made again when the app returns |
-| Assets route | `assetRoute(prefix, assets)` from the APK assets; any `..` in the path is a 404, so `a..b.txt` is not served | `assetRoute(prefix, directory:)` from a folder; only a `..` path component is a 404, so `a..b.txt` is served **differs** |
+| Assets route | `assetRoute(prefix, assets)` from the APK assets; the path is percent-decoded once; a `..` part, a backslash, a NUL or a wrong encoding is a 404; `a..b.txt` is served | `assetRoute(prefix, directory:)` from a folder; the same 404 rules, and `a..b.txt` is served |
 
 
 ## Evidence / 证据
