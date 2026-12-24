@@ -164,6 +164,24 @@ struct CYLExampleScenarios {
         return result
     }
 
+    /// [EN] An IPv4 or IPv6 literal. [CN] IPv4 或 IPv6 字面量。
+    static func isIPLiteral(_ text: String) -> Bool {
+        var buffer = in6_addr()
+        return inet_pton(AF_INET, text, &buffer) == 1 || inet_pton(AF_INET6, text, &buffer) == 1
+    }
+
+    /// [EN] The mapping of a case that needs a real IP, from the field: one IP literal takes the place of `<real IP>`; `host=ip`
+    ///      pairs are used as typed when they name every host of the case and every value is an IP literal. Else nil.
+    /// [CN] 需要真实 IP 的用例按输入框得到的映射：单个 IP 字面量替换 `<real IP>`；`host=ip` 对在包含用例的每个域名且每个值都是
+    ///      IP 字面量时原样使用。否则为 nil。
+    static func realMapping(_ own: [String: String], typed: String) -> [String: String]? {
+        let text = typed.trimmingCharacters(in: .whitespaces)
+        if isIPLiteral(text) { return own.mapValues { $0 == CYLExampleScenario.realIP ? text : $0 } }
+        guard let pairs = hostMappings(text), !pairs.isEmpty, pairs.values.allSatisfy(isIPLiteral),
+              own.keys.allSatisfy({ pairs[$0] != nil }) else { return nil }
+        return pairs
+    }
+
     /// [EN] A comma separated list without empty entries (the origin rules). [CN] 去掉空项的逗号分隔列表（来源规则）。
     static func list(_ input: String?) -> [String] {
         (input ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }

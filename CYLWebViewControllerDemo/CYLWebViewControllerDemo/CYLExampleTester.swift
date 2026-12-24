@@ -340,12 +340,12 @@ final class CYLExampleTester {
             let ip = (typed ?? "").trimmingCharacters(in: .whitespaces)
             var mapping = scenario.mapping
             if scenario.needsRealIP {
-                if ip.isEmpty { return fail(scenario, "not run", "type the real IP in the host mapping field first") }
-                if address.contains(CYLExampleScenario.realIP) {
-                    address = address.replacingOccurrences(of: CYLExampleScenario.realIP, with: ip)
-                } else {
-                    mapping = CYLExampleScenarios.hostMappings(ip) ?? [:]
+                let inAddress = address.contains(CYLExampleScenario.realIP)
+                guard let real = CYLExampleScenarios.realMapping(scenario.mapping, typed: ip), !inAddress || CYLExampleScenarios.isIPLiteral(ip) else {
+                    return fail(scenario, "not run", "type the real IP in the host mapping field first")
                 }
+                mapping = real
+                if inAddress { address = address.replacingOccurrences(of: CYLExampleScenario.realIP, with: ip.contains(":") ? "[\(ip)]" : ip) }
             }
             inputs["hostMapping"] = mapping.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
             CYLLocalProxy.shared.fallbackToSystemDNS = scenario.fallbackToSystemDNS ?? true

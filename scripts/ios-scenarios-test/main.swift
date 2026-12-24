@@ -43,6 +43,14 @@ expect(CYLExampleScenarios.hostMappings("a.com") == nil, "no =")
 expect(CYLExampleScenarios.hostMappings("") == [:], "empty input maps nothing")
 expect(CYLExampleScenarios.list(" https://a.com, ,https://") == ["https://a.com", "https://"], "rule list")
 
+// [EN] A case that needs a real IP. [CN] 需要真实 IP 的用例。
+let own = ["github.com": CYLExampleScenario.realIP]
+func real(_ typed: String) -> [String: String]? { CYLExampleScenarios.realMapping(own, typed: typed) }
+expect(real(" 140.82.112.3 ") == ["github.com": "140.82.112.3"] && real("2001:db8::1") == ["github.com": "2001:db8::1"], "an IPv4 or IPv6 literal")
+expect(real("abc") == nil && real("") == nil && real("1.2.3") == nil && real("github.com") == nil, "anything else is refused")
+expect(real("github.com=140.82.112.3, a.com=10.0.0.1") == ["github.com": "140.82.112.3", "a.com": "10.0.0.1"], "typed pairs")
+expect(real("a.com=10.0.0.1") == nil && real("github.com=abc") == nil, "a missing host or a value that is no IP")
+
 // [EN] The Showcase (docs/Example-Showcase.md). [CN] 展示示例。
 let demos = CYLShowcase.demos(json: FileManager.default.contents(atPath: file) ?? Data())
 expect(demos.map(\.id) == ["dns", "ajax", "bridge", "cookies", "sso", "network", "githubLogin", "redirectCookie"], "the iOS demos, without the Android only cleartext")
