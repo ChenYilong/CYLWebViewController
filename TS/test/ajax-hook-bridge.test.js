@@ -919,3 +919,18 @@ test('a request id of Math.random can use all 52 bits', () => {
     Math.random = random;
   }
 });
+
+// [EN] Without an `open` in between there is one request, whatever the page calls. [CN] 中间没有 `open` 时只有一个请求。
+test('send twice without open hands over one request and ends once', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/once');
+  const log = record(xhr);
+  xhr.send('a');
+  xhr.send('a');
+  await tick();
+  assert.deepStrictEqual(p.methods(), ['open', 'send']);
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'ok' });
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'load', 'loadend']);
+  assert.strictEqual(Object.keys(p.XHR.cache).length, 0);
+});

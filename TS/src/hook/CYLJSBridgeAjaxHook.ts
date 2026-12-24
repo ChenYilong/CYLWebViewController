@@ -1070,6 +1070,10 @@ export class _CYLJSBridgeXHR {
 		let xhr: any = handler.xhr;
 		let xhrProxy: any = handler.xhrProxy;
 		let state: any = requestState(config);
+		// [EN] `send` again without `open`: the request is already with native code. [CN] 未重新 `open` 又 `send`：请求已交给原生。
+		if (state.id !== undefined) {
+			return;
+		}
 		if (state.aborted) {// [EN] aborted between `send` and now [CN] 在 `send` 之后、此刻之前已被中止
 			return;
 		}
