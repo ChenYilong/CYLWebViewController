@@ -55,30 +55,61 @@ enum CYLWebKitWarmUp {
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed = true }
     }
 
+    /// [EN] The longest the warm-up takes, in seconds. [CN] 预热最长耗时（秒）。
+    static let limit: TimeInterval = 900
+
+    /// [EN] Pause after a failed load before the next web view is made. Without it a refused load (nothing listens) made a new web view every 0.1 s,
+    ///      up to thousands in 900 s, and one run took 1155 s. [CN] 加载失败后，创建下一个 WebView 之前的停顿。没有它时，被拒绝的加载每 0.1 秒
+    ///      就创建一个新 WebView，900 秒内可达数千个，曾有一次运行耗时 1155 秒。
+    static let pauseAfterFailure: TimeInterval = 1
+
     static func runOnce() {
         guard !done else { return }
         done = true
         let server = CYLLocalHTTPServer()
+        // [EN] The limit counts from here: starting the server is part of it. [CN] 限时从这里开始计：启动服务也算在内。
+        let start = Date()
         guard server.start(), let url = URL(string: "http://127.0.0.1:\(server.port)/page") else { return }
+        let result = warmUp(url: url, limit: limit - Date().timeIntervalSince(start), attemptLength: 20, pauseAfterFailure: pauseAfterFailure)
+        print("CYLWebKitWarmUp: finished=\(result.finished) attempts=\(result.attempts) seconds=\(Int(Date().timeIntervalSince(start)))")
+        server.stop()
+    }
+
+    /// [EN] Loads `url` with a new web view every `attemptLength` seconds or `pauseAfterFailure` seconds after a failure, until a load has finished or
+    ///      `limit` seconds are over. The limit holds for everything this loop does (the run loop slices end at it, no web view is made after it, a failed
+    ///      one is dropped). What can still go over it: a single `WKWebView(frame:configuration:)` or `server.stop()` that blocks the main
+    ///      thread (WebKit's processes do not start), because nothing on the main thread can interrupt a call that does not return.
+    /// [CN] 用新的 WebView 加载 `url`，每 `attemptLength` 秒、或失败后 `pauseAfterFailure` 秒换一个，直到有一次加载完成或超过 `limit` 秒。
+    ///      限时对这个循环做的所有事都有效（run loop 的每一小段都在限时处结束、限时之后不再创建 WebView、失败的 WebView 被丢弃）。
+    ///      仍可能超出的情况：单次 `WKWebView(frame:configuration:)` 或 `server.stop()` 阻塞主线程（WebKit 进程无法启动），
+    ///      因为主线程上没有任何东西能打断一个不返回的调用。
+    static func warmUp(url: URL, limit: TimeInterval, attemptLength: TimeInterval, pauseAfterFailure: TimeInterval) -> (finished: Bool, attempts: Int) {
         let delegate = Delegate()
         var webViews: [WKWebView] = []
-        let start = Date()
-        let deadline = Date(timeIntervalSinceNow: 900)
+        var attempts = 0
+        let deadline = Date(timeIntervalSinceNow: limit)
+        var nextAttempt = Date.distantPast
         var attemptEnd = Date.distantPast
         while !delegate.finished, deadline.timeIntervalSinceNow > 0 {
-            if delegate.failed || attemptEnd.timeIntervalSinceNow <= 0 {
+            if delegate.failed {
                 delegate.failed = false
-                attemptEnd = Date(timeIntervalSinceNow: 20)
+                // [EN] A failed web view is dead: drop it. A slow one stays, it may still finish. [CN] 失败的 WebView 已无用：丢弃。慢的保留，它仍可能完成。
+                webViews.popLast()?.navigationDelegate = nil
+                attemptEnd = Date.distantPast
+                nextAttempt = Date(timeIntervalSinceNow: pauseAfterFailure)
+            }
+            if attemptEnd.timeIntervalSinceNow <= 0, nextAttempt.timeIntervalSinceNow <= 0 {
+                attemptEnd = Date(timeIntervalSinceNow: attemptLength)
                 let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
                 webView.navigationDelegate = delegate
                 webView.load(URLRequest(url: url))
                 webViews.append(webView)
+                attempts += 1
             }
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: min(0.1, max(deadline.timeIntervalSinceNow, 0.01))))
         }
-        print("CYLWebKitWarmUp: finished=\(delegate.finished) attempts=\(webViews.count) seconds=\(Int(Date().timeIntervalSince(start)))")
         webViews.forEach { $0.navigationDelegate = nil }
-        server.stop()
+        return (delegate.finished, attempts)
     }
 }
 
@@ -223,7 +254,14 @@ final class CYLLocalHTTPServer {
     /// [CN] 每个路由都应答 CORS（发起请求的源，允许凭据），每个预检都被允许。源规则测试关闭它：其路由自行应答，其他路由必须拒绝其他源。
     var answersCORSForEveryRoute = true
     /// [EN] The `Location` of the `/togo` route. [CN] `/togo` 路由的 `Location`。
+    /// [EN] The route `/gate` waits on it. [CN] 路由 `/gate` 等待它。
+    private let gate = DispatchSemaphore(value: 0)
+    func releaseGate(_ times: Int = 1) { for _ in 0..<times { gate.signal() } }
     var redirectTarget = ""
+    /// [EN] The status of the `/flaky` route. [CN] `/flaky` 路由的状态码。
+    var flakyStatus = 500
+    /// [EN] While true, a GET of `/postform` gets no answer at all (the connection closes): a Retry that fails in the network. [CN] 为 true 时，`/postform` 的 GET 得不到任何应答（连接被关闭）：在网络中失败的重试。
+    var dropsPostformGet = false
     /// [EN] Where /rauth redirects to ("http://127.0.0.1:port"). [CN] /rauth 重定向的目标（"http://127.0.0.1:port"）。
     var redirectOrigin = ""
     private var listenSocket: Int32 = -1
@@ -368,6 +406,8 @@ final class CYLLocalHTTPServer {
             lock.unlock()
         }
 
+        if path == "/postform", method == "GET", dropsPostformGet { return }
+
         var status = "200 OK"
         var extraHeaders = ""
         var responseBody = ""
@@ -422,6 +462,9 @@ final class CYLLocalHTTPServer {
             x.send('a=frame');
             </script>poster</body></html>
             """
+        case "/catchframe":
+            // [EN] A page for an iframe that posts one message to the native handler `catch` (the frame then answers `CYLJSBridgeJSExecutor`). [CN] 用于 iframe 的页面：向原生处理器 `catch` 发一条消息（之后 `CYLJSBridgeJSExecutor` 的应答发给该 frame）。
+            responseBody = "<html><body><script>window.webkit.messageHandlers.catch.postMessage(1)</script>frame</body></html>"
         case "/cookieframe":
             // [EN] A page for an iframe: it sets a cookie without a domain and a path. [CN] 用于 iframe 的页面：设置不带 domain 与 path 的 cookie。
             responseBody = "<html><body><script>document.cookie = 'cylFrame=1'; parent.postMessage('set', '*');</script>frame</body></html>"
@@ -542,6 +585,13 @@ final class CYLLocalHTTPServer {
             // [EN] Redirects to `redirectTarget` (another origin in the redirect tests). [CN] 重定向到 `redirectTarget`（重定向测试中的另一个源）。
             status = "302 Found"
             extraHeaders += "Location: \(redirectTarget)\r\n"
+        case "/big":
+            // [EN] 300 000 bytes, for the answer size limit. [CN] 300 000 字节，用于应答大小上限。
+            responseBody = String(repeating: "x", count: 300_000)
+        case "/togo307":
+            // [EN] A 307 to `redirectTarget`: the method and the body go on. [CN] 307 重定向到 `redirectTarget`：方法与请求体保持。
+            status = "307 Temporary Redirect"
+            extraHeaders += "Location: \(redirectTarget)\r\n"
         case "/r307c":
             status = "307 Temporary Redirect"
             extraHeaders += "Location: /echo\r\nSet-Cookie: cyl307=1; Path=/\r\n"
@@ -608,6 +658,10 @@ final class CYLLocalHTTPServer {
                 cookieHeader = line.dropFirst(7).trimmingCharacters(in: .whitespaces)
             }
             responseBody = "<html><body>cookies:\(cookieHeader)</body></html>"
+        case "/gate":
+            // [EN] Answers when the test calls `releaseGate()` (at most 60 s): no sleep decides the order of events. [CN] 测试调用 `releaseGate()` 时才应答（最多 60 秒）：事件顺序不靠 sleep 决定。
+            _ = gate.wait(timeout: .now() + 60)
+            responseBody = "gate"
         case "/slow":
             // [EN] Answers after 3 seconds: for the timeout and abort tests. [CN] 3 秒后应答：用于超时与中止测试。
             Thread.sleep(forTimeInterval: 3)
@@ -638,6 +692,47 @@ final class CYLLocalHTTPServer {
         case "/pfno":
             extraHeaders = "Access-Control-Allow-Origin: *\r\n"
             responseBody = method == "OPTIONS" ? "" : "reached"
+        case _ where path.hasPrefix("/status/"):
+            // [EN] `/status/NNN`: that status with a small page (a 401 gives a login page). [CN] `/status/NNN`：该状态码与一个小页面（401 给出登录页）。
+            let code = Int(path.dropFirst("/status/".count)) ?? 500
+            status = "\(code) Status"
+            responseBody = code == 401 ? "<html><body><form>login</form></body></html>" : "<html><body>status page \(code)</body></html>"
+        case "/flaky":
+            // [EN] The status in `flakyStatus` (a test sets it to 200 before Retry). [CN] `flakyStatus` 中的状态码（测试在重试前把它改为 200）。
+            status = "\(flakyStatus) Status"
+            responseBody = "<html><body>flaky \(flakyStatus)</body></html>"
+        case "/flakyslow":
+            // [EN] `/flaky` whose body follows its headers only when the test releases the gate (with `nosniff`, so WebKit does not wait to sniff the type): the answer is known, the page is not committed yet. [CN] `/flaky`，其正文在测试放行之后才跟在响应头后面（带 `nosniff`，WebKit 不会为判断类型而等待）：应答已知，页面尚未提交。
+            extraHeaders += "X-Content-Type-Options: nosniff\r\n"
+            status = "\(flakyStatus) Status"
+            responseBody = "<html><body>flaky \(flakyStatus)</body></html>"
+        case "/flakyimg":
+            // [EN] The status in `flakyStatus` and an image that waits at `/gate`: the page keeps loading until the test releases the gate. [CN] `flakyStatus` 中的状态码，外加在 `/gate` 等待的图片：页面一直加载到测试放行。
+            status = "\(flakyStatus) Status"
+            responseBody = "<html><body>flaky \(flakyStatus)<img src='/gate'></body></html>"
+        case "/flakyimgcached":
+            // [EN] `/flakyimg` that the web view may keep for ten minutes: a reload of the current history entry could show the stored answer without a request. [CN] 可被 web view 保存十分钟的 `/flakyimg`：重新加载当前历史条目时可能不发请求而显示保存的应答。
+            cacheControl = "max-age=600"
+            status = "\(flakyStatus) Status"
+            responseBody = "<html><body>flaky \(flakyStatus)<img src='/gate'></body></html>"
+        case "/replace500":
+            // [EN] A 500 whose page changes its own address with `history.replaceState` while it still loads (an image at `/gate`). [CN] 状态码 500，其页面在仍在加载（`/gate` 处的图片）时用 `history.replaceState` 改自己的地址。
+            status = "500 Status"
+            responseBody = "<html><body>replace<script>history.replaceState(null, '', '/replaced')</script><img src='/gate'></body></html>"
+        case "/formpage":
+            responseBody = "<html><body><form id='f' method='post' action='/postform'><input name='a' value='1'></form></body></html>"
+        case "/scriptpage":
+            responseBody = "<html><head><title>no</title></head><body><script>document.title='yes'</script></body></html>"
+        case "/formpageimg":
+            responseBody = "<html><body><form id='f' method='post' action='/postformimg'><input name='a' value='1'></form></body></html>"
+        case "/postformimg":
+            // [EN] A POST is answered with 500 and a page whose image waits at `/gate` (the page still loads), the same address with GET with 200. [CN] POST 以 500 及一个图片在 `/gate` 等待的页面（页面仍在加载）应答，同一地址的 GET 以 200 应答。
+            if method == "POST" { status = "500 Status"; responseBody = "<html><body>post failed<img src='/gate'></body></html>" } else { responseBody = "<html><body>get ok</body></html>" }
+        case "/postform":
+            // [EN] A POST is answered with 500, the same address with GET with 200. [CN] POST 以 500 应答，同一地址的 GET 以 200 应答。
+            if method == "POST" { status = "500 Status"; responseBody = "<html><body>post failed</body></html>" } else { responseBody = "<html><body>get ok</body></html>" }
+        case "/subresources500":
+            responseBody = "<html><body>ok<iframe src='/status/500'></iframe><img src='/status/500'></body></html>"
         case "/bin":
             contentType = "application/octet-stream"
             binaryBody = Data((0..<256).map { UInt8($0) })
@@ -648,16 +743,16 @@ final class CYLLocalHTTPServer {
             contentType = "application/javascript"
         }
         sendResponse(client, status: status, cacheControl: cacheControl, contentType: contentType, extraHeaders: extraHeaders,
-                     body: binaryBody ?? Data(responseBody.utf8), bodyDelay: path == "/slow302" ? 0.05 : 0)
+                     body: binaryBody ?? Data(responseBody.utf8), bodyDelay: path == "/slow302" ? 0.05 : 0, bodyAtGate: path == "/flakyslow")
     }
 
     private func sendResponse(_ client: Int32, status: String, cacheControl: String, contentType: String = "text/html; charset=utf-8",
-                              extraHeaders: String, body bodyData: Data, bodyDelay: TimeInterval = 0) {
+                              extraHeaders: String, body bodyData: Data, bodyDelay: TimeInterval = 0, bodyAtGate: Bool = false) {
         var response = Data("HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nCache-Control: \(cacheControl)\r\nConnection: close\r\n\(extraHeaders)\r\n".utf8)
-        if bodyDelay > 0 {
-            // [EN] The headers go out first, the body follows later (a 3xx whose transfer is not finished when the headers are read). [CN] 先发响应头，稍后再发响应体（读到响应头时传输还没有结束的 3xx）。
+        if bodyDelay > 0 || bodyAtGate {
+            // [EN] The headers go out first, the body follows later (a 3xx whose transfer is not finished when the headers are read); `bodyAtGate` waits for `releaseGate()` instead of a time. [CN] 先发响应头，稍后再发响应体（读到响应头时传输还没有结束的 3xx）；`bodyAtGate` 等待 `releaseGate()` 而不是一段时间。
             response.withUnsafeBytes { _ = send(client, $0.baseAddress, $0.count, 0) }
-            Thread.sleep(forTimeInterval: bodyDelay)
+            if bodyAtGate { _ = gate.wait(timeout: .now() + 60) } else { Thread.sleep(forTimeInterval: bodyDelay) }
             response = Data()
         }
         response.append(bodyData)
@@ -669,5 +764,20 @@ final class CYLLocalHTTPServer {
                 sent += count
             }
         }
+    }
+}
+
+/// [EN] The warm-up stops at its limit and does not make a web view per tick while every load fails. [CN] 预热在限时处停止，且在每次加载都失败时不会每个循环周期创建一个 WebView。
+final class CYLWebKitWarmUpTests: XCTestCase {
+    func testTheWarmUpStopsAtItsLimitAndPausesAfterEveryFailedLoad() throws {
+        // [EN] A name that never resolves: every load fails at once. [CN] 永远无法解析的域名：每次加载都立即失败。
+        let url = try XCTUnwrap(URL(string: "http://cyl-warmup.invalid/page"))
+        let start = Date()
+        let result = CYLWebKitWarmUp.warmUp(url: url, limit: 5, attemptLength: 20, pauseAfterFailure: 1)
+        let seconds = Date().timeIntervalSince(start)
+        XCTAssertFalse(result.finished)
+        XCTAssertLessThan(seconds, 7, "the limit of 5 s holds")
+        XCTAssertLessThanOrEqual(result.attempts, 6, "one web view per second at most, not one per run loop tick: \(result.attempts)")
+        XCTAssertGreaterThanOrEqual(result.attempts, 2)
     }
 }

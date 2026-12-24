@@ -73,7 +73,7 @@ final class HomeViewController: UITableViewController {
             navigation.present(alert, animated: true)
             return
         }
-        let url = CYLExampleLocalServer.shared.origin + "/web/local/index.html"
+        let url = CYLExampleLocalServer.shared.origin + CYLExampleLocalServer.shared.resolve("/web/local/index.html?token={token}")
         func push() { navigation.pushViewController(WebViewController(url: url), animated: true) }
         if mapping.isEmpty {
             push()

@@ -764,7 +764,7 @@
         "en": "M. Burst: 50 requests, 3 at a time, mapping on and off",
         "cn": "M. 并发：50 个请求，每次并发 3 个，映射开与关"
       },
-      "url": "http://api.cyl.test:{port}/web/dns/burst.html?n=50&c=3&path=/status/200&token={token}",
+      "url": "http://127.0.0.1:{port}/web/dns/burst.html?n=50&c=3&path=/status/200&host=api.cyl.test&token={token}",
       "switches": {
         "hostMapping": true
       },
@@ -777,13 +777,17 @@
         "cn": "HttpDNS 示例应用的“模拟任务”：URL 列表、线程池（默认并发 3、共 50 个请求）以及成功率与耗时图表。页面对本地服务运行同样的并发请求。"
       },
       "expect": {
-        "en": "Mapping on: the page shows OK 50, Failed 0 and the times. Mapping off: the page itself does not load (the name api.cyl.test exists nowhere else), so there is no count to read.",
-        "cn": "映射开启：页面显示成功 50、失败 0 以及耗时。映射关闭：页面本身无法加载（api.cyl.test 在别处不存在），因此没有计数可读。"
+        "en": "Mapping on: the page shows OK 50, Failed 0 and the times. Mapping off: the page loads from 127.0.0.1 and shows OK 0, Failed 50 (the name api.cyl.test exists nowhere else).",
+        "cn": "映射开启：页面显示成功 50、失败 0 以及耗时。映射关闭：页面从 127.0.0.1 加载，显示成功 0、失败 50（api.cyl.test 在别处不存在）。"
       },
       "proves": {
         "en": "The proxy holds under concurrent connections, and the count on the page (`window.cylBurstResult`) is something a probe can read.",
         "cn": "代理在并发连接下保持稳定；页面上的计数（`window.cylBurstResult`）可供探针读取。"
       },
+      "probes": [
+        { "id": "ok", "where": "page", "js": "document.getElementById('ok').textContent", "expect": { "op": "equals", "value": "50" } },
+        { "id": "failed", "where": "page", "js": "document.getElementById('failed').textContent", "expect": { "op": "equals", "value": "0" } }
+      ],
       "sources": [
         "https://github.com/lizhangqu/HttpDNS"
       ]

@@ -384,6 +384,16 @@ export function cylSummaryOf(cases: CYLCase[], verdicts: Map<string, string>): s
   return cylSummaryLine(cases.map((c: CYLCase): string => cylStatusOf(c, verdicts.get(c.id) ?? CYL_VERDICT_NONE)));
 }
 
+/**
+ * [EN] The verdicts without that of one card: a card whose proxy or local server did not start did not run.
+ * [CN] 去掉某张卡片结论后的结论表：代理或本地服务器未能启动的卡片没有运行。
+ */
+export function cylWithoutVerdict(verdicts: Map<string, string>, id: string): Map<string, string> {
+  const next = new Map<string, string>(verdicts);
+  next.delete(id);
+  return next;
+}
+
 /** [EN] The section title above the first card of a group ('' for any other card): as Android, in the order scenarios, local server, DNS. [CN] 每组第一张卡片上方的分组标题（其他卡片为空）：与 Android 相同，顺序为场景、本地服务、DNS。 */
 export function cylSectionTitle(cases: CYLCase[], index: number): string {
   const c = cases[index];
@@ -401,8 +411,8 @@ export function cylRunAllProgress(index: number, total: number, title: string): 
   return 'Running ' + (index + 1) + ' of ' + total + ': ' + title;
 }
 
-export function cylRunAllDone(total: number): string {
-  return 'Run all finished: ' + total + ' scenarios run';
+export function cylRunAllDone(total: number, notRun: string[] = []): string {
+  return 'Run all finished: ' + (total - notRun.length) + ' scenarios run' + notRun.map((line: string): string => '\nNot run: ' + line).join('');
 }
 
 /** [EN] The line while one card runs. [CN] 一张卡片运行时的文字。 */
@@ -680,6 +690,42 @@ export function cylMappingOutcome(on: boolean, reason: string | null, port: numb
 /** [EN] Which of the `served` tags stay selected when `off` is taken back. [CN] 取消 `off` 后 `served` 标签中哪些保持选中。 */
 export function cylSwitchFlags(served: string[], selected: string[], off: string): boolean[] {
   return served.map((id: string): boolean => id !== off && selected.includes(id));
+}
+
+// [EN] A probe asked right after the load can be early: failed ones are asked again for up to 8 s of waiting.
+// [CN] 刚加载完就执行的检查可能过早：失败的检查再次执行，最多等待 8 秒。
+export const CYL_ASK_AGAIN_TIMES: number = 16;
+export const CYL_ASK_AGAIN_MS: number = 500;
+
+export async function cylAskAgain(count: number, ask: (index: number) => Promise<CYLRunRow>,
+  sleep: (ms: number) => Promise<void>, inTime: () => boolean = (): boolean => true): Promise<CYLRunRow[]> {
+  const rows: CYLRunRow[] = [];
+  for (let i = 0; i < count; i++) {
+    rows.push(await ask(i));
+  }
+  // [EN] The first round always asks every check; later ones stop when the run's time is nearly over.
+  // [CN] 第一轮总是执行全部检查；之后的重问在运行时间即将用完时停止。
+  for (let again = 0; again < CYL_ASK_AGAIN_TIMES && inTime() && rows.some((row: CYLRunRow): boolean => !row.ok); again++) {
+    await sleep(CYL_ASK_AGAIN_MS);
+    for (let i = 0; i < count; i++) {
+      if (!rows[i].ok && inTime()) {
+        rows[i] = await ask(i);
+      }
+    }
+  }
+  return rows;
+}
+
+/** [EN] The host mapping of a run: one that is on is turned off first, so no tunnel of the run before is used; then
+ *      `mapping` (null: none) is turned on. [CN] 一次运行的主机映射：已开启的先关闭，避免沿用上一次运行的隧道；再开启 `mapping`（null 表示不用）。 */
+export async function cylRunHostMapping(enabled: boolean, mapping: string | null, disable: () => Promise<void>,
+  enable: (mapping: string) => Promise<void>): Promise<void> {
+  if (enabled) {
+    await disable();
+  }
+  if (mapping !== null) {
+    await enable(mapping);
+  }
 }
 
 /** [EN] The mapping a run of `c` needs: its field's text, else the start parameter's; null when the card runs with the switch off. [CN] 运行 `c` 所需的映射：其输入框文字，否则为启动参数；卡片关闭该开关时为 null。 */

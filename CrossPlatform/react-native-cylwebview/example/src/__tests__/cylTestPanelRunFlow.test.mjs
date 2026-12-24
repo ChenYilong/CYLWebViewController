@@ -16,7 +16,7 @@ const catalog = JSON.parse(readFileSync(new URL('../../../../../Example-Shared/c
 
 // [EN] What the panel did to the native side. [CN] 面板对原生侧做过的操作。
 const native = { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [] };
-const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [] });
+const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [], evaluated: [], answer: () => '', failMapping: false, failDisable: false });
 
 globalThis.cylStubs = {
   'react-native': {
@@ -31,12 +31,12 @@ globalThis.cylStubs = {
       getState: async () => ({ ajaxHook: native.ajaxHook, webViewPool: native.webViewPool }),
       setAjaxHook: async (on) => { native.log.push('ajaxHook ' + on); native.ajaxHook = on; },
       setUsesWebViewPool: async (on) => { native.log.push('webViewPool ' + on); native.webViewPool = on; },
-      evaluateJavaScript: async () => '',
+      evaluateJavaScript: async (origin, js) => { native.evaluated.push(js); return native.answer(js); },
     },
     CYLWebViewHttpDns: {
       isEnabled: async () => native.hostMapping,
-      enable: async (mappings) => { native.log.push('hostMapping true'); native.mappings = mappings; native.hostMapping = true; return true; },
-      disable: async () => { native.log.push('hostMapping false'); native.hostMapping = false; },
+      enable: async (mappings) => { if (native.failMapping) throw new Error('bad mapping'); native.log.push('hostMapping true'); native.mappings = mappings; native.hostMapping = true; return true; },
+      disable: async () => { if (native.failDisable) throw new Error('stuck'); native.log.push('hostMapping false'); native.hostMapping = false; },
       fallbackToSystemDns: async () => native.fallback,
       setFallbackToSystemDns: async (value) => { native.fallback = value; native.fallbackLog.push(value); },
     },
@@ -84,6 +84,8 @@ const renderer = require('react-test-renderer');
 const { CYLExampleTestPanel } = await import('../CYLExampleTestPanel.tsx');
 const logic = await import('../cylPanelV2Logic.ts');
 const cards = logic.cylBuildCards(catalog, 'en');
+// [EN] The other tests answer every check wrongly and do not wait for the re-asks. [CN] 其他测试的检查结果都是错的，且不等待重问。
+if (logic.cylProbeRetry) Object.assign(logic.cylProbeRetry, { times: 0, everyMs: 0 });
 
 const flush = async () => { for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r)); };
 const textOf = (node) => (typeof node === 'string' ? node : node.children.map(textOf).join(''));
@@ -195,5 +197,111 @@ test('Compare on a host mapping card puts the switch back with the card mapping'
   await tap(tree, 'Compare ON vs OFF', logic.cylSettleMs(card) + 100);
   assert.equal(native.hostMapping, true);
   assert.deepEqual(native.mappings, { 'github.com': '127.0.0.1' });
+  await React.act(async () => tree.unmount());
+});
+
+test('a failed check is asked again, and one that stays wrong still fails', async () => {
+  const card = autoWith((c) => c.probes.some((p) => p.where !== 'native'));
+  const asked = card.probes.filter((p) => p.where !== 'native' && p.js !== undefined).length;
+  const tree = await render(loaded);
+  await open(tree, card);
+  Object.assign(logic.cylProbeRetry, { times: 16 });
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 1500);
+  Object.assign(logic.cylProbeRetry, { times: 0 });
+  assert.equal(native.evaluated.length, asked * 17);
+  assert.ok(texts(tree).some((t) => t.includes('checks passed, failed: ')), texts(tree).join('|'));
+  assert.ok(tagTitles(tree).includes('✗ Failed'), tagTitles(tree).join('|'));
+  await React.act(async () => tree.unmount());
+});
+
+test('a run with a host mapping starts from a new proxy', async () => {
+  const card = cards.find((c) => c.id === 'dnsPollutedLoopback');
+  const tree = await render(refused);
+  await open(tree, card);
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  native.log.length = 0;
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  assert.deepEqual(native.log.filter((line) => line.startsWith('hostMapping')), ['hostMapping false', 'hostMapping true']);
+  await React.act(async () => tree.unmount());
+});
+
+test('a page that loads late with one wrong check ends with its checks, not as timed out', async () => {
+  const card = autoWith((c) => c.probes.some((p) => p.where !== 'native'));
+  const now = Date.now;
+  let late = 0;
+  Date.now = () => now() + late;
+  try {
+    const tree = await render(async (url) => { if (url !== 'about:blank') late = 28900; return { loaded: true, error: null }; });
+    await open(tree, card);
+    Object.assign(logic.cylProbeRetry, { times: 16, everyMs: 200 });
+    await tap(tree, 'Run', logic.cylSettleMs(card) + 700);
+    assert.ok(texts(tree).some((t) => t.includes('checks passed, failed: ')), texts(tree).join('|'));
+    await React.act(async () => tree.unmount());
+  } finally {
+    Object.assign(logic.cylProbeRetry, { times: 0, everyMs: 0 });
+    Date.now = now;
+  }
+});
+
+// [EN] Whether the tag of the host mapping switch is selected; the switches are on the list, not on a card. [CN] 主机映射开关标签是否选中；开关在列表页而不在卡片页。
+async function mappingTagOn(tree, card) {
+  await tap(tree, '< Back');
+  const title = 'HTTPDNS host mapping';
+  for (const view of tree.root.findAll((n) => n.type === 'CylTagListView')) {
+    const index = view.props.configuration.sections[0].title !== 'Switches' ? -1 : view.props.configuration.sections[0].items.findIndex((item) => item.title === title);
+    if (index >= 0) {
+      const on = view.props.configuration.selectedItems.some((item) => item.item === index);
+      await open(tree, card);
+      return on;
+    }
+  }
+  assert.fail('no host mapping tag ' + title);
+}
+
+test('a mapping that cannot be set after a good run leaves the tag off with the proxy', async () => {
+  const card = cards.find((c) => c.id === 'dnsPollutedLoopback');
+  const tree = await render(refused);
+  await open(tree, card);
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  assert.equal(await mappingTagOn(tree, card), true);
+  native.failMapping = true;
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  assert.equal(native.hostMapping, false);
+  assert.equal(await mappingTagOn(tree, card), false);
+  await React.act(async () => tree.unmount());
+});
+
+test('a proxy that cannot be stopped is reported, and the panel takes the next run', async () => {
+  const card = cards.find((c) => c.id === 'dnsPollutedLoopback');
+  const tree = await render(refused);
+  await open(tree, card);
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  native.failDisable = true;
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  assert.ok(texts(tree).some((t) => t.includes('stuck')), texts(tree).join('|'));
+  native.failDisable = false;
+  native.loads.length = 0;
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  assert.ok(native.loads.length > 0);
+  await React.act(async () => tree.unmount());
+});
+
+// [EN] A card that did not run keeps no older status, and Run all counts the cards that ran and names the others. [CN] 未运行的卡片不保留旧状态；“全部运行”统计实际运行的卡片并列出其余卡片。
+test('Run all lists the cards that could not start and drops their older status', async () => {
+  const queue = logic.cylRunAll(cards);
+  const mapped = queue.filter((card) => card.switches.includes('hostMapping'));
+  assert.ok(mapped.length > 0);
+  const tree = await render(refused);
+  const summary = () => texts(tree).find((t) => t.startsWith('Passed '));
+  const notRun = () => Number(/Not run (\d+)/.exec(summary())[1]);
+  await tap(tree, 'Run all automated');
+  const before = notRun();
+  native.failMapping = true;
+  await tap(tree, 'Run all automated');
+  const end = texts(tree).find((t) => t.startsWith('Run all finished: '));
+  assert.ok(end.startsWith('Run all finished: ' + (queue.length - mapped.length) + ' scenarios run\n'), end);
+  for (const card of mapped) assert.ok(end.includes('\nNot run: ' + card.title + ': '), end);
+  assert.ok(end.includes('bad mapping'), end);
+  assert.equal(notRun(), before + mapped.length, summary());
   await React.act(async () => tree.unmount());
 });

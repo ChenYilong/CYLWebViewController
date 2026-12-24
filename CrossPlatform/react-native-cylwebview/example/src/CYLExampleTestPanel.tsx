@@ -43,7 +43,9 @@ import {
   cylFailedRun,
   cylFieldLabel,
   cylResolveUrl,
+  cylAskAgain,
   cylRow,
+  type CYLProbeDef,
   cylRun,
   cylRunAll,
   cylSettleMs,
@@ -295,7 +297,15 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       }
       const want = card.switches.includes(toggle.id) && toggle.id !== off;
       const mapping = toggle.id === 'hostMapping' && card.hasMapping ? fieldOf(card) : (inputsRef.current[toggle.id] ?? '');
-      // [EN] The host mapping is set again on every run that wants it: the field may have changed. [CN] 需要主机映射的每次运行都重新设置：输入框可能已更改。
+      // [EN] The host mapping is set again on every run that wants it: the field may have changed. The proxy starts anew, so
+      //      no tunnel of the run before is used. [CN] 需要主机映射的每次运行都重新设置：输入框可能已更改。代理重新启动，避免沿用上一次运行的隧道。
+      if (want && toggle.id === 'hostMapping') {
+        const stopped = await setSwitch(toggle.id, false, '');
+        if (stopped !== null) {
+          errors.push(stopped);
+          continue;
+        }
+      }
       if (onRef.current[toggle.id] !== want || (want && toggle.id === 'hostMapping')) {
         const error = await setSwitch(toggle.id, want, mapping);
         if (error !== null) {
@@ -307,7 +317,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
   }
 
   /** [EN] Loads the address and evaluates the checks. [CN] 加载地址并执行检查。 */
-  async function loadAndProbe(card: CYLCard, url: string): Promise<CYLRun> {
+  async function loadAndProbe(card: CYLCard, url: string, deadline: number): Promise<CYLRun> {
     // [EN] about:blank first: the end of the previous page (or its late events) is over before the target loads, so a stale event cannot end this run. [CN] 先加载 about:blank：上一个页面（及其迟到的事件）在目标加载前已结束，因此过期事件不会结束本次运行。
     await loadAndWait('about:blank', 5000);
     const result = await loadAndWait(url, CYL_RUN_LIMIT_MS);
@@ -319,18 +329,18 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     if (card.expectLoadFail || card.probes.length === 0) {
       return cylRun(card.expectLoadFail, true, null, []);
     }
-    const rows: CYLRow[] = [];
-    for (const probe of card.probes) {
+    const ask = async (probe: CYLProbeDef): Promise<CYLRow> => {
       if (probe.where === 'native' || probe.js === undefined) {
-        rows.push(cylSkippedRow(probe));
-        continue;
+        return cylSkippedRow(probe);
       }
       try {
-        rows.push(cylRow(probe, await CYLWebViewHostControl.evaluateJavaScript(cylOrigin(url), probe.js)));
+        return cylRow(probe, await CYLWebViewHostControl.evaluateJavaScript(cylOrigin(url), probe.js));
       } catch (error) {
-        rows.push({ ...cylRow(probe, undefined), ok: false, value: cylShorten(String(error)) });
+        return { ...cylRow(probe, undefined), ok: false, value: cylShorten(String(error)) };
       }
-    }
+    };
+    const rows = await cylAskAgain(card.probes, ask, (ms) => new Promise<void>((resolve) => setTimeout(() => resolve(), ms)),
+      () => Date.now() < deadline);
     return cylRun(false, true, null, rows);
   }
 
@@ -358,7 +368,9 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       const late = new Promise<CYLRun>((resolve) => {
         timer = setTimeout(() => resolve(cylFailedRun(card, 'did not finish loading in 30 s', true)), CYL_RUN_LIMIT_MS);
       });
-      return { run: await Promise.race([loadAndProbe(card, cylResolveUrl(card.url, text)), late]), problem: null };
+      // [EN] One second before the run is cut off. [CN] 在运行被中断前一秒。
+      const deadline = Date.now() + CYL_RUN_LIMIT_MS - 1000;
+      return { run: await Promise.race([loadAndProbe(card, cylResolveUrl(card.url, text), deadline), late]), problem: null };
     } finally {
       clearTimeout(timer);
       await CYLWebViewHttpDns.setFallbackToSystemDns(previousFallback);
@@ -370,14 +382,23 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     setStatuses((current) => ({ ...current, [card.id]: cylStatusOf(declared) }));
   }
 
-  /** [EN] Run once, as declared. [CN] 按声明运行一次。 */
-  async function runOnce(card: CYLCard) {
+  /** [EN] A card that could not start keeps no older status: it would read as the result of this run. [CN] 未能启动的卡片不保留旧状态：否则会被当成本次结果。 */
+  function notRun(card: CYLCard, problem: string | null): string {
+    const without = <T,>(current: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(current).filter(([id]) => id !== card.id));
+    setOutcomes(without);
+    setStatuses(without);
+    setMessage(problem ?? '');
+    return problem ?? '';
+  }
+
+  /** [EN] Run once, as declared; why it could not start, else null. [CN] 按声明运行一次；返回无法开始的原因，否则为 null。 */
+  async function runOnce(card: CYLCard): Promise<string | null> {
     const { run, problem } = await execute(card, null);
     if (run === null) {
-      setMessage(problem ?? '');
-    } else {
-      record(card, cylSingle(run, card.expectLoadFail), run);
+      return notRun(card, problem);
     }
+    record(card, cylSingle(run, card.expectLoadFail), run);
+    return null;
   }
 
   /** [EN] Run as declared, then with the compare switch off; the switch is put back afterwards. [CN] 先按声明运行，再关闭对比开关运行；之后把开关恢复。 */
@@ -393,12 +414,12 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     }
     const first = await execute(card, null);
     if (first.run === null) {
-      setMessage(first.problem ?? '');
+      notRun(card, first.problem);
       return;
     }
     const second = await execute(card, key);
     if (second.run === null) {
-      setMessage(second.problem ?? '');
+      notRun(card, second.problem);
     } else {
       record(card, cylCompare(first.run, second.run), first.run);
     }
@@ -430,11 +451,15 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     }
     const queue = cylRunAll(cards);
     setBusy(true);
+    const others: string[] = [];
     for (const [index, card] of queue.entries()) {
       setMessage('Running ' + (index + 1) + ' of ' + queue.length + ': ' + card.title);
-      await runOnce(card);
+      const problem = await runOnce(card);
+      if (problem !== null) {
+        others.push('\nNot run: ' + card.title + ': ' + problem);
+      }
     }
-    setMessage('Run all finished: ' + queue.length + ' scenarios run');
+    setMessage('Run all finished: ' + (queue.length - others.length) + ' scenarios run' + others.join(''));
     setBusy(false);
   }
 

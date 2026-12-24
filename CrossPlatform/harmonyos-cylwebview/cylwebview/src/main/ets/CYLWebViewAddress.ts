@@ -6,8 +6,10 @@
  *      A text without a scheme gets one: http for this machine (localhost, 127.0.0.1), https otherwise. The text is
  *      trimmed first. Since CYLSearchViewController 4b8e0123 the container's default is the library's
  *      CYLSearchURLCompletion.completedURL; this function stays exported, with its node tests, for apps that pass it as addressForInput.
+ *      Here *.localhost names, and every IP literal except 127.0.0.1, get https.
  * [CN] 把用户在地址栏输入的文本变为要加载的地址（Android：`CYLWebViewActivity.addressForInput`）。没有协议的文本会补上协议：
- *      本机（localhost、127.0.0.1）用 http，其余用 https。先去掉首尾空白。CYLSearchBarView 暂无对应 API（见 docs/Lifecycle.md 的缺口）。
+ *      本机（localhost、127.0.0.1）用 http，其余用 https。先去掉首尾空白。自 CYLSearchViewController 4b8e0123 起，容器默认使用库的 CYLSearchURLCompletion.completedURL；本函数连同其 node 测试
+ *      仍然导出，供把它作为 addressForInput 传入的应用使用。本函数对 *.localhost 名称以及 127.0.0.1 以外的所有 IP 字面量补 https。
  */
 export function cylAddressForInput(text: string): string {
   const trimmed = text.trim();

@@ -130,9 +130,13 @@ import WebKit
         var path = url.path
         if path.isEmpty || path.hasSuffix("/") { path += "index.html" }
         let file = directory.appendingPathComponent(host).appendingPathComponent(path)
-        // [EN] No `..` out of the package folder. [CN] 不允许用 `..` 跳出离线包目录。
-        guard file.standardizedFileURL.path.hasPrefix(directory.standardizedFileURL.path + "/"),
-              let data = try? Data(contentsOf: file) else { return nil }
+        // [EN] No `..` out of the package folder, and no link out of it: FIX: [165] both paths are resolved first (`..` and symbolic links), so a link inside the package
+        //      that points to a file outside it is not served; a link to a file inside keeps working, and so does a package folder that is itself reached through a link.
+        // [CN] 不允许用 `..` 跳出离线包目录，也不允许用链接跳出：FIX: [165] 先解析两个路径（`..` 与符号链接），因此包内指向包外文件的链接不会被提供；
+        //      指向包内文件的链接仍然可用，包目录本身经链接访问时也一样。
+        let resolved = file.standardizedFileURL.resolvingSymlinksInPath()
+        guard resolved.path.hasPrefix(directory.standardizedFileURL.resolvingSymlinksInPath().path + "/"),
+              let data = try? Data(contentsOf: resolved) else { return nil }
         let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         return CYLOfflineResource(data: data, mimeType: type)
     }

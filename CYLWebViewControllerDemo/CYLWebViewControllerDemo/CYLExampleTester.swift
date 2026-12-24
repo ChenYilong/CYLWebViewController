@@ -9,6 +9,7 @@
 //       页面中运行场景：恰好开启其 `runWith` 开关，在新页面加载其 URL，然后执行各项检查。库中有状态可读的开关从库中读回。
 //
 
+import CYLLocalProxy
 import CYLWebViewController
 import CYLWebViewControllerCronet
 import UIKit
@@ -40,6 +41,8 @@ final class CYLExampleTester {
     private static var showsEvents = false
     private static var engineKey: UInt8 = 0
     private var run: Task<Void, Never>?
+    /// [EN] On while the page of a DNS case is made: the web view gets its own data store. [CN] 创建 DNS 用例页面时开启：该 WebView 使用独立的数据存储。
+    private var isolatesNextPage = false
 
     /// [EN] Puts the Test button at the top right of `browser`; call before its first page is opened. [CN] 在 `browser` 右上角放置 Test 按钮；需在打开第一个页面之前调用。
     static func install(in browser: CYLWebBrowserViewController) {
@@ -48,8 +51,8 @@ final class CYLExampleTester {
         let tester = CYLExampleTester(data: data, browser: browser)
         let makeDefault = browser.makeWebView
         browser.makeWebView = { [weak browser] in
-            let pooled = usesPool ? CYLWebViewPool.sharedInstance().dequeueWebView(with: CYLWebView.self, webViewHolder: browser) as? CYLWebView : nil
-            let webView = pooled ?? makeDefault()
+            let pooled = usesPool && !tester.isolatesNextPage ? CYLWebViewPool.sharedInstance().dequeueWebView(with: CYLWebView.self, webViewHolder: browser) as? CYLWebView : nil
+            let webView = pooled ?? (tester.isolatesNextPage ? Self.isolatedWebView() : makeDefault())
             tester.applyEngineSwitches(to: webView)
             return webView
         }
@@ -62,13 +65,26 @@ final class CYLExampleTester {
         // [CN] 脚本运行（截图）：`-CYLDemoTestPanel YES`、`-CYLDemoRunScenario <id>`、`-CYLDemoHostMapping host=ip`。
         let defaults = UserDefaults.standard
         tester.inputs["hostMapping"] = defaults.string(forKey: "CYLDemoHostMapping")
-        let scenario = data.scenarios.first { $0.id == defaults.string(forKey: "CYLDemoRunScenario") }
-        if defaults.bool(forKey: "CYLDemoTestPanel") || scenario != nil {
+        // [EN] `-CYLDemoRunScenario` also takes a group name, and a comma separated list runs in order. [CN] `-CYLDemoRunScenario` 也接受分组名，逗号分隔的列表按顺序运行。
+        let wanted = CYLExampleScenarios.list(defaults.string(forKey: "CYLDemoRunScenario"))
+        if defaults.bool(forKey: "CYLDemoTestPanel") || !wanted.isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 tester.showPanel()
-                if let scenario { tester.run(scenario) }
+                if !wanted.isEmpty { tester.runScripted(wanted) }
             }
         }
+    }
+
+    /// [EN] A web view on a new non-persistent data store. WebKit goes on using a connection it already has, so after the baseline case
+    ///      github.com loaded without the proxy being asked and the next cases tested nothing.
+    /// [CN] 使用全新非持久化数据存储的 WebView。WebKit 会继续使用已有连接，因此基线用例之后 github.com 不经代理就能加载，后面的用例等于没测。
+    private static func isolatedWebView() -> CYLWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        CYLOfflinePackage.installRegistered(in: configuration)
+        // [EN] `setHostMappings` puts the proxy on the default store only. [CN] `setHostMappings` 只把代理设置到默认数据存储。
+        if CYLWebHostMapping.isActive { CYLWebHostMapping.apply(to: configuration.websiteDataStore) }
+        return CYLWebView(frame: .zero, configuration: configuration)
     }
 
     private init(data: CYLExampleScenarios, browser: CYLWebBrowserViewController) {
@@ -203,7 +219,31 @@ final class CYLExampleTester {
 
     func run(_ scenario: CYLExampleScenario) {
         run?.cancel()
-        run = Task { @MainActor in await perform(scenario) }
+        run = Task { @MainActor in _ = await perform(scenario) }
+    }
+
+    /// [EN] Runs scenarios or whole groups one after the other; a group ends with one line per case and its count.
+    /// [CN] 依次运行场景或整个分组；分组结束时每个用例一行，并给出计数。
+    private func runScripted(_ names: [String]) {
+        run?.cancel()
+        run = Task { @MainActor in
+            let groups = ["localServerScenarios": data.localServerScenarios, "dnsPollutionCases": data.dnsPollutionCases]
+            let all = data.scenarios + data.localServerScenarios + data.dnsPollutionCases
+            for name in names {
+                if let group = groups[name] {
+                    var lines: [Line] = []
+                    for scenario in group where scenario.isAutomated {
+                        let ok = await perform(scenario)
+                        if Task.isCancelled { return }
+                        lines.append(Line(title: "\(scenario.id): \(ok ? "PASS" : "FAIL")", detail: resultTitle, passed: ok))
+                    }
+                    report("\(name): \(lines.filter { $0.passed == true }.count)/\(lines.count) passed, \(group.count - lines.count) not run", lines)
+                } else if let scenario = all.first(where: { $0.id == name }) {
+                    _ = await perform(scenario)
+                }
+                if Task.isCancelled { return }
+            }
+        }
     }
 
     private func report(_ title: String, _ lines: [Line]) {
@@ -213,45 +253,101 @@ final class CYLExampleTester {
         changed()
     }
 
+    /// [EN] Returns whether every check passed. [CN] 返回是否每项检查都通过。
     @MainActor
-    private func perform(_ scenario: CYLExampleScenario) async {
+    private func perform(_ scenario: CYLExampleScenario) async -> Bool {
         report("\(scenario.title): running", [])
         var notes: [Line] = []
+        let local = !scenario.url.contains("://")
+        let grouped = data.localServerScenarios.contains { $0.id == scenario.id } || data.dnsPollutionCases.contains { $0.id == scenario.id }
+        // [EN] The self-check page needs both cookie hooks on iOS (21 of 23 pass without them). [CN] iOS 上自检页需要两个 cookie hook（不开时 23 项只过 21 项）。
+        let runWith = local ? scenario.runWith + ["cookieSetHook", "cookieGetHook"] : scenario.runWith
+        // [EN] A case's own mapping and system-DNS setting hold for this run only. [CN] 用例自带的映射与系统 DNS 设置只在本次运行有效。
+        let typed = inputs["hostMapping"]
+        let fallback = CYLLocalProxy.shared.fallbackToSystemDNS
+        defer {
+            inputs["hostMapping"] = typed
+            CYLLocalProxy.shared.fallbackToSystemDNS = fallback
+        }
+        var address = scenario.url
+        if grouped {
+            let ip = (typed ?? "").trimmingCharacters(in: .whitespaces)
+            var mapping = scenario.mapping
+            if scenario.needsRealIP {
+                if ip.isEmpty { return fail(scenario, "not run", "type the real IP in the host mapping field first") }
+                if address.contains(CYLExampleScenario.realIP) {
+                    address = address.replacingOccurrences(of: CYLExampleScenario.realIP, with: ip)
+                } else {
+                    mapping = CYLExampleScenarios.hostMappings(ip) ?? [:]
+                }
+            }
+            inputs["hostMapping"] = mapping.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
+            CYLLocalProxy.shared.fallbackToSystemDNS = scenario.fallbackToSystemDNS ?? true
+        }
         for toggle in data.toggles where toggle.unavailable == nil {
-            let on = scenario.runWith.contains(toggle.id)
+            let on = runWith.contains(toggle.id)
             // [EN] The engine switches are set even when they read as wanted: the new page must be bridged the same way.
             // [CN] engine 开关即使读数已符合也要设置：新页面须以同样方式桥接。
             if let error = await set(toggle.id, on) { notes.append(Line(title: "\(toggle.id) not applied", detail: error, passed: nil)) }
         }
-        let local = !scenario.url.contains("://")
-        var address = scenario.url
+        if address.contains("{port}") {
+            do { try CYLExampleLocalServer.shared.start() } catch { return fail(scenario, "server: FAIL", "\(error)") }
+            address = CYLExampleLocalServer.shared.resolve(address)
+        }
         if local {
             // [EN] The checks page needs the app's own server (`/echo`, `/setc` …). [CN] 检查页需要 App 内的服务（`/echo`、`/setc` 等）。
             _ = DemoChecks.checksURL()
             address = "http://127.0.0.1:\(DemoCheckServer.shared.port)/?compact&autorun"
         }
         for host in Set(scenario.probes.compactMap(\.host)) { await Self.removeCookies(of: host) }
-        guard !Task.isCancelled, let browser, let url = URL(string: address) else { return }
+        guard !Task.isCancelled, let browser, let url = URL(string: address) else { return false }
+        isolatesNextPage = data.dnsPollutionCases.contains { $0.id == scenario.id }
         let webView = browser.openPage(url)
+        isolatesNextPage = false
         // [EN] Loaded: not loading for a second (scripts that build the page after the load event). [CN] 加载完成：持续一秒不在加载（给 load 事件之后才构建页面的脚本留时间）。
         var quiet = 0
         for _ in 0..<60 where quiet < 2 {
             try? await Task.sleep(for: .milliseconds(500))
-            if Task.isCancelled { return }
+            if Task.isCancelled { return false }
             quiet = webView.isLoading ? 0 : quiet + 1
         }
-        guard quiet >= 2, browser.pageLoadState.phase != .failed else {
-            report("\(scenario.title): failed", notes + [Line(title: "load: FAIL", detail: "\(address) did not load in 30 s", passed: false)])
-            return
+        let loaded = quiet >= 2 && browser.pageLoadState.phase != .failed
+        // [EN] A load that must fail: a time out is not the expected failure. [CN] 预期加载失败的用例：超时不算预期的失败。
+        if scenario.expectLoadFail {
+            let ok = quiet >= 2 && !loaded
+            let detail = ok ? "the page did not load, as expected" : quiet >= 2 ? "the page loaded" : "still loading after 30 s"
+            report("\(scenario.title): \(ok ? 1 : 0)/1 passed", [Line(title: "load fails: \(ok ? "PASS" : "FAIL")", detail: detail, passed: ok)] + notes)
+            return ok
         }
+        guard loaded else { return fail(scenario, "load: FAIL", "\(address) did not load in 30 s", notes) }
         var lines: [Line] = []
         if local {
             lines = await selfCheckLines(webView)
         } else {
-            for probe in scenario.probes { lines.append(await line(of: probe, in: webView)) }
+            // [EN] A page can fill its result after the load (a hidden frame, a request still running): a failed check is asked again for
+            //      up to 10 s in all. A result that never comes, or is wrong, still fails.
+            // [CN] 页面可能在加载完成后才写出结果（隐藏框架、尚未结束的请求）：失败的检查项会重新查询，总计最多 10 秒。一直没有结果或结果错误仍判失败。
+            let deadline = Date().addingTimeInterval(10)
+            for probe in scenario.probes {
+                var result = await line(of: probe, in: webView)
+                while result.passed != true, Date() < deadline {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    if Task.isCancelled { return false }
+                    result = await line(of: probe, in: webView)
+                }
+                lines.append(result)
+            }
         }
+        // [EN] A case without probes checks the load itself. [CN] 没有检查项的用例，检查的就是加载本身。
+        if lines.isEmpty { lines = [Line(title: "load: PASS", detail: "the page loaded", passed: true)] }
         let passed = lines.filter { $0.passed == true }.count
         report("\(scenario.title): \(passed)/\(lines.count) passed", lines + notes)
+        return passed == lines.count
+    }
+
+    private func fail(_ scenario: CYLExampleScenario, _ title: String, _ detail: String, _ notes: [Line] = []) -> Bool {
+        report("\(scenario.title): failed", notes + [Line(title: title, detail: detail, passed: false)])
+        return false
     }
 
     @MainActor

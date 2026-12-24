@@ -7,7 +7,7 @@ import { CYLJSBridgeData, CYLJSBridgeModuleRegister, CYLJSBridgeResponseCallback
 import { CYLJSBridgeMessageDispatcher } from './CYLJSBridgeMessageDispatcher';
 import { cylOriginMatches } from './CYLJSBridgeOriginRules';
 import { CYLAjaxTransport, CYLJSBridgeAjaxModule } from './CYLJSBridgeAjaxModule';
-import { CYLAjaxNativeCodec, CYLNetHttpAjaxTransport, CYLWebCookieStore } from './CYLJSBridgeAjaxNative';
+import { cylAjaxFreeBytes, CYLAjaxNativeCodec, CYLNetHttpAjaxTransport, CYLWebCookieStore } from './CYLJSBridgeAjaxNative';
 
 const NATIVE_OBJECT_NAME: string = 'CYLJSBridgeNative';
 const SYNC_CALL_PROMPT: string = 'CYLJSBridge';
@@ -67,6 +67,13 @@ export class CYLJSBridgeConfig {
    *      ArkWeb 不提供 SameSite 信息。
    */
   ajaxSameSiteHosts: Array<string> = [];
+
+  /**
+   * [EN] The largest answer body the `ajax` module passes to the page, counted after decompression; a larger one ends with
+   *      status 0 and an `error` event. 0: a sixteenth of the memory the app can still use.
+   * [CN] `ajax` 模块传给页面的应答 body 上限（解压后计算）；超过时以状态 0 和 `error` 事件结束。0 表示应用还可使用内存的十六分之一。
+   */
+  ajaxMaxResponseBytes: number = 0;
 }
 
 /**
@@ -150,6 +157,8 @@ export class CYLJSBridgeEngine {
         this.runJavaScript(script);
       }, config.ajaxTransport ?? new CYLNetHttpAjaxTransport(), new CYLWebCookieStore(), new CYLAjaxNativeCodec());
       this.ajaxModule.sameSiteHosts = config.ajaxSameSiteHosts;
+      this.ajaxModule.maxResponseBytes = config.ajaxMaxResponseBytes;
+      this.ajaxModule.freeBytes = cylAjaxFreeBytes;
       if (topPageOnly) {
         this.ajaxModule.askTopOrigin = (): Promise<string> => this.controller.runJavaScript(CYL_AJAX_TOP_ADDRESS_SCRIPT);
       }
@@ -219,7 +228,7 @@ export class CYLJSBridgeEngine {
   onPageBegin(): void {
     this.isBridgeReady = false;
     if (this.ajaxModule !== null) {
-      this.ajaxModule.cancelAll();
+      this.ajaxModule.cancelAll(true);
     }
     this.dispatcher.pageStarted();
   }

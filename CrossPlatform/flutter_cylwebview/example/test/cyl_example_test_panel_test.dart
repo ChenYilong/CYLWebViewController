@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// [CN] 探针运算符、域名映射输入，以及共用数据文件中各开关在 Flutter 上的状态。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => cylAskAgainDelay = Duration.zero);
   test('probe operators (compared as text, as on Android)', () {
     expect(cylProbePasses('equals', 88, 88.0), isTrue);
     expect(cylProbePasses('equals', true, true), isTrue);
@@ -130,6 +131,158 @@ void main() {
     expect(timedOut.every((row) => !row.ok && !row.skipped), isTrue);
   });
 
+  test('a failed probe is asked again, and one that stays wrong still fails', () async {
+    _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    var asked = 0;
+    final model = _model(
+        load: (_, _) async => null,
+        evaluate: (_) async {
+          asked++;
+          return null;
+        });
+    final info = model.infos.firstWhere((card) => card.id == 'githubLogin');
+    final probes = info.probes.where((probe) => probe['where'] == 'page').length;
+    await model.run(info);
+    expect(asked, probes * (cylAskAgainTimes + 1));
+    expect(model.runs[info.id]!.rows.where((row) => !row.ok && !row.skipped), isNotEmpty);
+  });
+
+  test('a run with a host mapping starts from a new proxy', () async {
+    final methods = <String>[];
+    const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(dns, (call) async {
+      methods.add(call.method);
+      return call.method == 'getFallbackToSystemDns' || call.method == 'enable' ? true : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(dns, null));
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    await model.run(model.infos.firstWhere((card) => card.id == 'dnsPollutedLoopback'));
+    expect(methods.where((method) => method == 'disable' || method == 'enable').toList(), ['disable', 'enable']);
+  });
+
+  // [EN] A proxy that does not start: the card did not run. An expectLoadFail card would otherwise pass without having loaded anything.
+  // [CN] 代理未能启动：卡片没有运行。否则 expectLoadFail 卡片什么都没加载就会通过。
+  test('a card whose proxy does not start has a message and no verdict', () async {
+    const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(dns, (call) async {
+      if (call.method == 'enable') throw PlatformException(code: 'proxy', message: 'no proxy');
+      return call.method == 'getFallbackToSystemDns' ? true : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(dns, null));
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    var loads = 0;
+    final model = _model(
+        load: (_, _) async {
+          loads++;
+          return null;
+        },
+        evaluate: (_) async => null);
+    final info = model.infos.firstWhere((card) => card.id == 'dnsPollutedLoopback');
+    await model.run(info);
+    expect(model.message, contains('no proxy'));
+    expect(model.outcomes[info.id], isNull);
+    expect(model.runs[info.id], isNull);
+    expect(loads, 0);
+  });
+
+  // [EN] The verdict of an earlier run does not stay on a card that could not start.
+  // [CN] 未能启动的卡片不保留先前运行的结论。
+  test('a card whose proxy does not start loses its older verdict', () async {
+    const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var broken = false;
+    messenger.setMockMethodCallHandler(dns, (call) async {
+      if (broken && call.method == 'enable') throw PlatformException(code: 'proxy', message: 'no proxy');
+      return call.method == 'getFallbackToSystemDns' || call.method == 'enable' ? true : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(dns, null));
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    final info = model.infos.firstWhere((card) => card.id == 'dnsPollutedLoopback');
+    await model.run(info);
+    expect(model.outcomes[info.id], isNotNull);
+    expect(model.runs[info.id], isNotNull);
+    broken = true;
+    await model.run(info);
+    expect(model.outcomes[info.id], isNull);
+    expect(model.runs[info.id], isNull);
+  });
+
+  // [EN] Run all counts the cards that ran and names the others with their reason; a card that did not run keeps no older status.
+  // [CN] “全部运行”只统计实际运行的卡片，并列出其余卡片及原因；未运行的卡片不保留旧状态。
+  test('Run all lists the cards that could not start and drops their older status', () async {
+    var broken = false;
+    _mockDns((method) {
+      if (broken && method == 'enable') throw PlatformException(code: 'proxy', message: 'no proxy');
+      return method == 'enable' || method == 'getFallbackToSystemDns' ? true : null;
+    });
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    await model.runAll();
+    final queue = cylRunAll(model.infos);
+    final mapped = queue.where((card) => card.on.contains('hostMapping')).toList();
+    expect(mapped, isNotEmpty);
+    expect(model.message, 'Run all finished: ${queue.length} scenarios run');
+    broken = true;
+    await model.runAll();
+    expect(model.message, startsWith('Run all finished: ${queue.length - mapped.length} scenarios run\n'));
+    for (final card in mapped) {
+      expect(model.message, contains('Not run: ${card.title}: '));
+      expect(model.runs[card.id], isNull, reason: card.id);
+      expect(model.outcomes[card.id], isNull, reason: card.id);
+    }
+  });
+
+  // [EN] A web view without proxy override answers false: the card did not run through the proxy and must not pass.
+  // [CN] 不支持代理覆盖的 WebView 返回 false：卡片没有经过代理运行，不能算通过。
+  test('a proxy that answers false: the card does not run and the switch stays off', () async {
+    var proxy = false;
+    _mockDns((method) => method == 'getFallbackToSystemDns' ? true : (method == 'enable' ? proxy : null));
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    final info = model.infos.firstWhere((card) => card.id == 'dnsBadIpFallsBack');
+    await model.run(info);
+    expect(model.runs[info.id], isNull);
+    expect(model.message, contains('proxy'));
+    expect(model.on, isNot(contains('hostMapping')));
+    model.hostInput = 'example.com=127.0.0.1';
+    await model.toggle(_hostMapping(model));
+    expect(model.on, isNot(contains('hostMapping')));
+    expect(model.message, contains('proxy'));
+  });
+
+  // [EN] A proxy that cannot be stopped ends the run with its reason, not with an error nobody catches.
+  // [CN] 无法停止的代理以原因结束本次运行，而不是抛出无人捕获的错误。
+  test('a proxy that cannot be stopped is a reason, and Run all goes on', () async {
+    _mockDns((method) {
+      if (method == 'disable') throw PlatformException(code: 'proxy', message: 'stuck');
+      return method == 'enable' || method == 'getFallbackToSystemDns' ? true : null;
+    });
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    await model.runAll();
+    expect(model.message, startsWith('Run all finished: '));
+    expect(model.message, contains('stuck'));
+    expect(model.on, isNot(contains('hostMapping')));
+  });
+
+  // [EN] Compare puts the switches back afterwards; a proxy that does not come back is a message, not an uncaught error.
+  // [CN] “对比”之后恢复开关；代理未能恢复时显示原因，而不是未捕获的错误。
+  test('a proxy that answers false when Compare restores the switches is a message', () async {
+    var enabled = 0;
+    _mockDns((method) => method == 'getFallbackToSystemDns' ? true : (method == 'enable' ? ++enabled == 1 : null));
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    final info = model.infos.firstWhere((card) => card.automated && card.compareSwitch == 'hostMapping' && model.compareBlock(card) == null);
+    await model.compare(info);
+    expect(model.message, contains('proxy'));
+    expect(model.on, isNot(contains('hostMapping')));
+  });
+
   // [EN] The status of a card is a CVCM tag (docs/instructions/examples.md, rule 16), and a tap on it opens the card.
   // [CN] 卡片状态是 CVCM 标签（docs/instructions/examples.md 规则 16），点击它打开该卡片。
   testWidgets('the status of a card is a CVCM tag that opens the card', (tester) async {
@@ -163,6 +316,7 @@ List<String> _mockHttpDns() {
       fallback = (call.arguments as Map)['fallbackToSystemDns'] as bool;
       calls.add('$fallback');
     }
+    if (call.method == 'enable') return true;
     return null;
   });
   addTearDown(() => messenger.setMockMethodCallHandler(dns, null));
@@ -177,3 +331,15 @@ CYLExampleTestModel _model({required Future<String?> Function(String, Duration) 
       ajaxHook: false,
       webViewPool: true,
     );
+
+// [EN] The HTTPDNS plugin of an Android device whose answers [answer] gives. [CN] 由 [answer] 给出应答的 Android HTTPDNS 插件。
+void _mockDns(Object? Function(String method) answer) {
+  const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(dns, (call) async => answer(call.method));
+  addTearDown(() => messenger.setMockMethodCallHandler(dns, null));
+  debugDefaultTargetPlatformOverride = TargetPlatform.android;
+  addTearDown(() => debugDefaultTargetPlatformOverride = null);
+}
+
+Map _hostMapping(CYLExampleTestModel model) => model.shownToggles({'hostMapping'}).single;

@@ -136,6 +136,13 @@ class CYLJSBridgeXMLHttpRequest(
     @Volatile
     private var silent = false
 
+    // [EN] `fetch(…, {keepalive: true})`: goes on after the page is left. [CN] `fetch(…, {keepalive: true})`：页面离开后继续。
+    @Volatile
+    internal var isKeepalive = false
+
+    @Volatile
+    private var sent = false
+
     @Volatile
     private var done = false
 
@@ -182,6 +189,7 @@ class CYLJSBridgeXMLHttpRequest(
         this.url = url
         done = false
         aborted = false
+        sent = false
         sentByPrompt.set(false)
         headers.clear()
         if (!userAgent.isNullOrEmpty()) headers["User-Agent"] = userAgent
@@ -228,6 +236,7 @@ class CYLJSBridgeXMLHttpRequest(
             requestHeaders = LinkedHashMap(headers)
             async = this.async
             aborted = false
+            sent = true
         }
         val timeout = body?.optLong("timeout", 0L) ?: 0L
         if (async || responseCallback == null) {
@@ -285,6 +294,13 @@ class CYLJSBridgeXMLHttpRequest(
     fun cancel() {
         silent = true
         abort()
+    }
+
+    // [EN] The page was left: as [cancel], but a keepalive request that was sent goes on, with no message to any page.
+    // [CN] 页面已离开：同 [cancel]，但已发送的 keepalive 请求继续执行，且不向任何页面发消息。
+    internal fun leavePage() {
+        silent = true
+        if (!(isKeepalive && async && sent)) abort()
     }
 
     fun abort() {
@@ -447,7 +463,9 @@ class CYLJSBridgeXMLHttpRequest(
                     if (!foreign || isExposed(name, responseHeaders, credentials)) pageHeaders.put(name, values.joinToString(", "))
                 }
                 val statusText = connection.responseMessage ?: ""
-                if (aborted) return errorProperties(0, "aborted", "abort")
+                // [EN] A keepalive request of a left page: its cookies are saved, nobody takes the answer.
+                // [CN] 已离开页面的 keepalive 请求：Cookie 已保存，应答无人接收。
+                if (aborted || silent) return errorProperties(0, "aborted", "abort")
                 // [EN] As a browser: the answer of another origin reaches the page only when its
                 //      `Access-Control-Allow-Origin` allows the page (a non-simple request was already allowed by its preflight).
                 // [CN] 与浏览器一致：其他源的应答只有在其 `Access-Control-Allow-Origin` 允许本页面时才交给页面（非简单请求已先通过预检）。
@@ -455,13 +473,14 @@ class CYLJSBridgeXMLHttpRequest(
                     return blocked("blocked by CORS", currentUrl)
                 }
                 if (reportsProgress) {
-                    publish(stateProperties(STATE_HEADERS_RECEIVED, statusCode, statusText).put("headers", pageHeaders))
-                    publish(stateProperties(STATE_LOADING, statusCode, statusText))
+                    val answered = currentUrl.substringBefore('#')
+                    publish(stateProperties(STATE_HEADERS_RECEIVED, statusCode, statusText).put("headers", pageHeaders).put("responseURL", answered))
+                    publish(stateProperties(STATE_LOADING, statusCode, statusText).put("responseURL", answered))
                 }
 
                 val stream: InputStream? = if (statusCode >= 400) connection.errorStream else connection.inputStream
                 val bytes = stream?.use { readAll(it, connection) } ?: ByteArray(0)
-                if (aborted) return errorProperties(0, "aborted", "abort")
+                if (aborted || silent) return errorProperties(0, "aborted", "abort")
                 val result = stateProperties(STATE_DONE, statusCode, statusText).put("headers", pageHeaders)
                     // [EN] The address after the redirects, the page's `responseURL`; only for an answer that passed CORS.
                     // [CN] 重定向之后的地址，即页面的 `responseURL`；只给通过 CORS 检查的应答。
@@ -528,6 +547,11 @@ class CYLJSBridgeXMLHttpRequest(
         while (true) {
             val count = stream.read(buffer)
             if (count < 0) break
+            // [EN] The page was left while the body arrived. [CN] body 接收期间页面已离开。
+            if (silent) {
+                connection.disconnect()
+                break
+            }
             if (out.size() + count.toLong() > limit) {
                 connection.disconnect()
                 throw AnswerTooLargeException("the answer is larger than $limit bytes")
@@ -546,6 +570,8 @@ class CYLJSBridgeXMLHttpRequest(
         .putOpt("frameOrigin", synchronized(this) { frameOrigin })
 
     private fun publish(properties: JSONObject) {
+        // [EN] Every message to the page: a cancelled or left request sends none. [CN] 所有发给页面的消息：已取消或已离开页面的请求一律不发。
+        if (silent) return
         val direct = synchronized(this) { reply }
         if (direct != null) direct(properties.toString()) else environment.sendProperties(properties)
     }
@@ -617,7 +643,8 @@ class CYLJSBridgeXMLHttpRequest(
          * [CN] 页面请求的 `Referer`：页面给出的值属于调用 frame 的源时使用；发往其他源时只发送源；https 到 http 或没有源时不发送。
          */
         internal fun refererFor(candidate: String?, frame: String?, target: String): String? {
-            if (frame == null || frame == "null") return null
+            // [EN] An empty value: the page's referrer policy asks for none. [CN] 空值：页面的 referrer 策略要求不发送。
+            if (candidate == "" || frame == null || frame == "null") return null
             if (frame.startsWith("https:") && !target.trim().startsWith("https:", ignoreCase = true)) return null
             val own = candidate?.takeIf { originHeaderOf(it) == frame }?.substringBefore('#')
             return if (own != null && originHeaderOf(target) == frame) own else "$frame/"

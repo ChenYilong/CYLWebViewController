@@ -118,6 +118,17 @@ method both have, the native one runs.
 - **[CN]** 可选启用，默认关闭。`await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })`（WebView 不支持代理覆盖时返回 false）、`setHostMappings(map)`、`disable()`、`await isEnabled()`。经典原生模块 `NativeModules.CYLWebViewHttpDns`（本包没有 TurboModule 规范，新架构经 interop 加载）；每次调用都在主线程运行。其他平台不做任何事并返回 false。见 `docs/HTTPDNS-Android.md`。
 - **[EN]** Host control (Android; used by the example's Test panel): `CYLWebViewHostControl.getState()`, `setAjaxHook(enabled)` (`CYLJSBridgeEngine.isAjaxHookEnabled` of every live web view, and the setting of later ones), `setUsesWebViewPool(enabled)` (`CYLWebViewHost.usesWebViewPool`, for web views created afterwards), `evaluateJavaScript(urlPrefix, script)` (the JSON result of a script in the live web view whose address starts with `urlPrefix`). Other platforms: switches report off, `evaluateJavaScript` rejects.
 - **[CN]** 宿主控制（Android；供示例测试面板使用）：`CYLWebViewHostControl.getState()`、`setAjaxHook(enabled)`（每个存活 WebView 的 `CYLJSBridgeEngine.isAjaxHookEnabled`，以及之后创建者的设置）、`setUsesWebViewPool(enabled)`（`CYLWebViewHost.usesWebViewPool`，对之后创建的 WebView 生效）、`evaluateJavaScript(urlPrefix, script)`（在地址以 `urlPrefix` 开头的存活 WebView 中执行脚本并返回 JSON 结果）。其他平台：开关报告为关，`evaluateJavaScript` 会 reject。
+- **[EN]** The app adds the Maven repository of the proxy to its Android Gradle files (`example/android/build.gradle`). An app that added the
+  group `com.chenyilong` before replaces it with this:
+- **[CN]** App 需要在自己的 Android Gradle 文件中添加代理所在的 Maven 仓库（见 `example/android/build.gradle`）。此前添加过 group `com.chenyilong`
+  的 App 改成下面的写法：
+
+```groovy
+maven {
+  url "https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/dc46c8d1532a8065394e45f496620eb0998ece30/Binaries/android/maven"
+  content { includeModule "io.github.chenyilong", "cyl-curl-networking-local-proxy" }
+}
+```
 
 ## Limits / 限制
 

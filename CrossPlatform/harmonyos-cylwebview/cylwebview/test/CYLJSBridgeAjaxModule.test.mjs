@@ -920,3 +920,89 @@ test('the headers of another origin are only the safe and the exposed ones', asy
   assert.deepEqual(await names(other, '*', true), ['cache-control', 'content-type']);
   assert.ok((await names('https://app.example/x', null, false)).includes('x-hidden'));
 });
+
+test('an empty referer from the page sends none', async () => {
+  const { cylAjaxReferer } = await import('../src/main/ets/CYLJSBridgeAjaxModule.ts');
+  assert.equal(cylAjaxReferer('', 'https://a.test', 'https://a.test/x'), null);
+  assert.equal(cylAjaxReferer('', 'https://a.test', 'https://b.test/x'), null);
+});
+
+test('the states before the last one name the address after the redirects', async () => {
+  const t = await run((r, n) => n === 1 ? reply(302, { location: '/landing#top' }) : reply(200, {}, 'ok'), { url: 'https://app.example/go' });
+  const named = t.props().filter((p) => p.readyState >= 2).map((p) => [p.readyState, p.responseURL]);
+  assert.deepEqual(named, [2, 3, 4].map((state) => [state, 'https://app.example/landing']));
+});
+
+test('a new page keeps a sent keepalive request running, with no message to the page', async () => {
+  const answers = [];
+  const t = make(() => new Promise((resolve) => answers.push(resolve)));
+  const ended = [];
+  t.mod.onRequestFinished = (url, status) => ended.push(status);
+  t.call('open', { id: 1, method: 'GET', url: '/kept', href: page, async: true, keepalive: true });
+  t.call('send', { id: 1 });
+  t.call('open', { id: 2, method: 'GET', url: '/other', href: page, async: true });
+  t.call('send', { id: 2 });
+  t.call('open', { id: 3, method: 'GET', url: '/never-sent', href: page, async: true, keepalive: true });
+  const before = t.scripts.length;
+  t.mod.cancelAll(true);
+  assert.deepEqual(t.aborted, [token(2)]);
+  answers.forEach((resolve) => resolve(reply(200)));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(t.scripts.length, before);
+  assert.ok(ended.includes(200), 'the keepalive request got its answer');
+});
+
+test('cancelAll of a switched-off hook ends keepalive requests too', () => {
+  const t = make(() => new Promise(() => {}));
+  t.call('open', { id: 1, method: 'GET', url: '/kept', href: page, async: true, keepalive: true });
+  t.call('send', { id: 1 });
+  t.mod.cancelAll();
+  assert.deepEqual(t.aborted, [token(1)]);
+});
+
+// [EN] The pools of the real transport: kept requests to a silent server leave the slots of the new page free.
+// [CN] 真实传输层的并发池：发往无响应服务器的保留请求不占用新页面的名额。
+test('keepalive requests have their own slots, so six silent ones do not block the next page', async () => {
+  const { CYLAjaxPools } = await import('../src/main/ets/CYLAjaxSlots.ts');
+  const pools = new CYLAjaxPools(6, 2);
+  const started = [], flags = [];
+  const transport = {
+    send: (r) => { flags.push(r.keepalive === true); return pools.run(r.token, r.keepalive === true, () => { started.push(r.url); return new Promise(() => {}); }); },
+    abort: (t) => pools.abort(t),
+  };
+  const mod = new m.CYLJSBridgeAjaxModule(() => {}, transport, { cookieHeader: () => null, setCookie: () => {} }, codec);
+  const call = (name, params) => mod.methods.get(name)(params, null, 'https://example.com');
+  const send = (id, url, keepalive) => { call('open', { id, method: 'GET', url, href: page, async: true, keepalive }); call('send', { id }); };
+  for (let id = 1; id <= 6; id++) send(id, '/kept' + id, true);
+  mod.cancelAll(true);
+  send(7, '/next', false);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(started.at(-1), 'https://example.com/next');
+  assert.equal(started.length, 3);
+  assert.deepEqual(flags.slice(0, 6), Array(6).fill(true));
+});
+
+test('the preflight of a keepalive request uses its slots too', async () => {
+  const t = make(() => new Promise(() => {}));
+  t.call('open', { id: 1, method: 'PUT', url: 'https://other.example/x', href: page, async: true, keepalive: true });
+  t.call('send', { id: 1 });
+  assert.deepEqual([t.sent[0].method, t.sent[0].keepalive], ['OPTIONS', true]);
+});
+
+// [EN] `abort` reaches the keepalive slots too: a running request is cancelled, a waiting one never starts. [CN] `abort` 同样作用于 keepalive 名额：运行中的请求被取消，等待中的不会启动。
+test('abort reaches the running and the waiting keepalive requests', async () => {
+  const { CYLAjaxPools } = await import('../src/main/ets/CYLAjaxSlots.ts');
+  const pools = new CYLAjaxPools(6, 2);
+  const log = [];
+  for (const id of ['1', '2', '3', '4']) {
+    pools.run(id, true, (onAbort) => new Promise((resolve, reject) => {
+      log.push('start ' + id);
+      onAbort(() => { log.push('cancel ' + id); reject(new Error('aborted')); });
+    })).catch(() => log.push('end ' + id));
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  pools.abort('3');
+  pools.abort('1');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([...log].sort(), ['cancel 1', 'end 1', 'end 3', 'start 1', 'start 2', 'start 4']);
+});

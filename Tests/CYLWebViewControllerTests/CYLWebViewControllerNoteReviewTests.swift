@@ -136,13 +136,13 @@ final class CYLWebViewControllerNoteReviewTests: XCTestCase {
         show(webView)
         webView.navigationDelegate = waiter
         _ = CYLJSBridgeEngine.bridge(for: webView)
-        let cookie = try XCTUnwrap(HTTPCookie(properties: [.name: "cylKeep", .value: "1", .domain: "127.0.0.1", .path: "/"]))
+        let cookie = try XCTUnwrap(HTTPCookie(properties: [.name: "cylNoteCookie", .value: "1", .domain: "127.0.0.1", .path: "/"]))
         HTTPCookieStorage.shared.setCookie(cookie)
         for path in ["/page", "/landing", "/page"] {
             loadPage(try XCTUnwrap(URL(string: site + path)), in: webView, waiter: waiter)
             XCTAssertEqual(evaluate("!!window.CYLJSBridge && !!window.CYLJSBridgeConfig", in: webView) as? Bool, true, "after loading \(path)")
         }
-        let cookieScripts = webView.configuration.userContentController.userScripts.filter { $0.source.contains("cylKeep") }.count
+        let cookieScripts = webView.configuration.userContentController.userScripts.filter { $0.source.contains("cylNoteCookie") }.count
         XCTAssertEqual(cookieScripts, 1)
     }
 

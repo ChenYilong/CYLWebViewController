@@ -111,6 +111,19 @@ public final class CYLLocalServer {
     public static let maxBodyBytes = 8 * 1024 * 1024
     fileprivate static let maxHeaderBytes = 64 * 1024
 
+    /// [EN] How long a client has to send its whole request (head and body); the limit ends when the request is complete. Seconds. [CN] 客户端发完整个请求（头与体）的时限；请求完整时该时限即结束。单位秒。
+    static var requestTimeLimit: TimeInterval = 15
+    /// [EN] A separate limit for the answer: how long the server waits for the client to take it, counted from the moment it is written (a slow handler is not counted). Seconds.
+    /// [CN] 应答的独立时限：从开始写出应答起，服务器等待客户端收下它的时间（处理器运行的时间不计）。单位秒。
+    static var answerTimeLimit: TimeInterval = 60
+    /// [EN] How long the rest of a refused request is read and thrown away, so that the client gets its answer (413, 403, 431) and not a reset. Seconds. [CN] 对被拒绝的请求，把剩余内容读掉并丢弃的时间，使客户端得到应答（413、403、431）而不是连接重置。单位秒。
+    static var drainTimeLimit: TimeInterval = 3
+    /// [EN] How many times a failed listener is made again in the foreground, and the pause before the first of them (it doubles). [CN] 前台监听器失败后重新监听的次数上限，以及第一次之前的停顿（逐次加倍）。
+    static var relistenLimit = 5
+    static var relistenDelay: TimeInterval = 0.1
+    /// [EN] The attempts that keep the port of the failed listener; the later ones take any port. [CN] 沿用失败监听器端口的尝试次数；之后的尝试使用任意端口。
+    static let relistenSamePortAttempts = 3
+
     private struct Route {
         let prefix: String
         let handler: Handler
@@ -131,6 +144,9 @@ public final class CYLLocalServer {
     private var startError: CYLLocalServerError?
     private var connections: [ObjectIdentifier: CYLLocalExchange] = [:]
     private var foregroundObserver: NSObjectProtocol?
+    private var relistenAttempts = 0
+    private var relistenPort: UInt16 = 0
+    private var relistenPending = false
 
     public init() {}
 
@@ -164,19 +180,27 @@ public final class CYLLocalServer {
     /// [CN] 为 `prefix` 之下的路径提供 `directory` 之下的文件（以 `/` 结尾的路径提供 `index.html`）。含 `..` 路径段的路径（包括百分号编码）
     ///      返回 404；MIME 类型由扩展名决定（`mimeOf`）。App 包内的文件夹：`Bundle.main.resourceURL?.appendingPathComponent("Example-Shared/web")`。
     public func assetRoute(_ prefix: String, directory: URL) {
-        let root = directory.standardizedFileURL
+        // [EN] FIX: [166] Both the folder and each file are resolved (`..` and symbolic links) before they are compared: a link inside the folder that points to a file outside
+        //      it is a 404, a link to a file inside keeps working, and so does a folder that is itself reached through a link.
+        // [CN] FIX: [166] 比较之前先解析文件夹与每个文件（`..` 与符号链接）：文件夹内指向外部文件的链接返回 404，指向内部文件的链接仍可用，经链接访问的文件夹同样可用。
+        // [EN] The folder is resolved at every request, not once here: a link to the folder that the app points elsewhere later is followed, and a deleted old folder does not
+        //      turn every file into a 404. [CN] 每次请求时才解析文件夹，而不是在这里解析一次：App 之后改指向别处的文件夹链接会被跟随，被删除的旧文件夹不会让所有文件都变成 404。
         route(prefix) { request in
+            let root = directory.standardizedFileURL.resolvingSymlinksInPath()
             let plain = "text/plain; charset=utf-8"
-            var rel = String(request.path.dropFirst(prefix.count)).removingPercentEncoding ?? ""
+            // [EN] A path with a wrong percent encoding is a 404, not the folder's `index.html`. [CN] 百分号编码错误的路径返回 404，而不是文件夹的 `index.html`。
+            guard var rel = String(request.path.dropFirst(prefix.count)).removingPercentEncoding else {
+                return CYLLocalResponse("not found: \(request.path)", status: 404, contentType: plain)
+            }
             if rel.isEmpty || rel.hasSuffix("/") { rel += "index.html" }
             if rel.split(separator: "/").contains("..") || rel.contains("\\") || rel.contains("\0") {
                 return CYLLocalResponse("not found: \(rel)", status: 404, contentType: plain)
             }
-            let file = root.appendingPathComponent(rel).standardizedFileURL
+            let file = root.appendingPathComponent(rel).standardizedFileURL.resolvingSymlinksInPath()
             guard file.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: file) else {
                 return CYLLocalResponse("not found: \(rel)", status: 404, contentType: plain)
             }
-            return CYLLocalResponse(status: 200, body: data, contentType: CYLLocalServer.mimeOf(file.lastPathComponent))
+            return CYLLocalResponse(status: 200, body: data, contentType: CYLLocalServer.mimeOf((rel as NSString).lastPathComponent))
         }
     }
 
@@ -190,7 +214,10 @@ public final class CYLLocalServer {
         let group: DispatchGroup? = try queue.sync {
             self.token = token
             self.wantsRunning = true
-            if listener == nil { try beginListening() }
+            if listener == nil {
+                relistenAttempts = 0
+                try beginListening()
+            }
             return startGroup
         }
         if let group = group, group.wait(timeout: .now() + timeout) == .timedOut {
@@ -287,20 +314,24 @@ public final class CYLLocalServer {
 
     // MARK: - Listener (everything below runs on `queue`) / 监听器（以下都在 `queue` 上运行）
 
-    private func beginListening() throws {
+    private func beginListening(port: UInt16 = 0) throws {
         let parameters = NWParameters.tcp
         // [EN] Loopback only: bind the local endpoint to 127.0.0.1. `requiredInterfaceType = .loopback` is not used: it is a
         //      path constraint that this listener does not need, and a listener bound to the address cannot be reached from
         //      another interface at all. [CN] 仅回环：把本地端点绑定到 127.0.0.1。不用 `requiredInterfaceType = .loopback`：它是路径约束，
         //      这里不需要；绑定到该地址的监听器本来就无法从其他网络接口访问。
-        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
+        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port) ?? .any)
         parameters.allowLocalEndpointReuse = true
         let created = try NWListener(using: parameters)
 
-        let group = DispatchGroup()
-        group.enter()
-        startGroup = group
-        startPending = true
+        // [EN] A `start()` that still waits keeps its group: the new listener (made again after the background) answers it, instead of the old one timing it out and its `stop()`
+        //      ending the healthy new listener. [CN] 仍在等待的 `start()` 保留它的 group：由新的监听器（后台之后重建）来回答它，而不是旧的监听器让它超时、其 `stop()` 又结束健康的新监听器。
+        if !startPending {
+            let group = DispatchGroup()
+            group.enter()
+            startGroup = group
+            startPending = true
+        }
         startError = nil
         listenerPort = 0
         listener = created
@@ -325,14 +356,23 @@ public final class CYLLocalServer {
         case .ready:
             if let assigned = changed.port?.rawValue {
                 listenerPort = assigned
+                relistenAttempts = 0
                 finishStart(nil)
             } else {
                 dropListener()
                 finishStart(CYLLocalServerError.listenerFailed("ready without a port"))
             }
         case .failed(let error):
+            // [EN] FIX: A listener that fails while the server runs (it was ready, or an earlier new one failed too) is made again: first on the same port, then on any port, at most
+            //      `relistenLimit` times with a growing pause. A failure during the first `start()` is reported to its caller instead.
+            // [CN] FIX: 服务运行期间失败的监听器（曾经就绪，或此前的新监听器也失败了）会被重新建立：先用同一端口，之后用任意端口，最多 `relistenLimit` 次，间隔逐次加长。
+            //      第一次 `start()` 期间的失败则报告给它的调用者。
+            let lostPort = listenerPort
+            let wasRunning = lostPort != 0 || relistenAttempts > 0
+            if lostPort != 0 { relistenPort = lostPort }
             dropListener()
             finishStart(CYLLocalServerError.listenerFailed("\(error)"))
+            if wasRunning { scheduleRelisten() }
         case .cancelled:
             dropListener()
             finishStart(CYLLocalServerError.listenerFailed("cancelled"))
@@ -343,7 +383,56 @@ public final class CYLLocalServer {
         }
     }
 
+    private func scheduleRelisten() {
+        guard wantsRunning, !relistenPending, relistenAttempts < CYLLocalServer.relistenLimit else { return }
+        relistenPending = true
+        let attempt = relistenAttempts
+        relistenAttempts += 1
+        let delay = CYLLocalServer.relistenDelay * pow(2, Double(attempt))
+        queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self = self else { return }
+            self.relistenPending = false
+            guard self.wantsRunning, self.listener == nil else { return }
+            let samePort = attempt < CYLLocalServer.relistenSamePortAttempts
+            do { try self.beginListening(port: samePort ? self.relistenPort : 0) } catch {
+                self.startError = CYLLocalServerError.listenerFailed("\(error)")
+                self.scheduleRelisten()
+            }
+        }
+    }
+
+    /// [EN] Whether a listener in `state` is made again when the app comes back to the foreground: everything but one that is ready or still being set up (`waiting` too:
+    ///      the system parks a listener there when it lost its network, and it may never come back by itself). [CN] 回到前台时，处于 `state` 的监听器是否要重建：除已就绪或仍在建立中的以外都要（`waiting` 也要：
+    ///      监听器失去网络后系统会把它停在那里，它可能不会自己恢复）。
+    static func restartsAfterBackground(_ state: NWListener.State) -> Bool {
+        switch state {
+        case .ready, .setup: return false
+        case .waiting, .failed, .cancelled: return true
+        @unknown default: return false
+        }
+    }
+
+    /// [EN] Test seams: the failure of the listener and the return to the foreground, as the system would report them. [CN] 测试接缝：按系统会报告的方式模拟监听器失败与回到前台。
+    func simulateListenerFailure() {
+        queue.sync { if let current = listener { listenerStateChanged(.failed(.posix(.ECONNABORTED)), of: current) } }
+    }
+
+    /// [EN] A listener that the system parked in `waiting`: it takes no connection (they are cancelled) and reports `waiting` to the return to the foreground. [CN] 被系统停在 `waiting` 的监听器：不接受连接（连接被取消），回到前台时报告 `waiting`。
+    func simulateListenerWaiting() {
+        queue.sync {
+            simulatedState = .waiting(.posix(.ENETDOWN))
+            listener?.newConnectionHandler = { $0.cancel() }
+        }
+    }
+
+    private var simulatedState: NWListener.State?
+
+    func simulateReturnToForeground() {
+        queue.sync { resumeAfterBackground() }
+    }
+
     private func dropListener() {
+        simulatedState = nil
         listener?.cancel()
         listener = nil
         listenerPort = 0
@@ -358,18 +447,17 @@ public final class CYLLocalServer {
     }
 
     private func resumeAfterBackground() {
-        guard wantsRunning else { return }
-        if let current = listener {
-            switch current.state {
-            case .ready, .setup, .waiting: return
-            case .failed, .cancelled: break
-            @unknown default: return
-            }
-        }
+        // [EN] A same-port retry that is already waiting makes the new listener itself, on the old port. [CN] 已在等待的同端口重试会自己建立新监听器，使用旧端口。
+        guard wantsRunning, !relistenPending else { return }
+        if let current = listener, !CYLLocalServer.restartsAfterBackground(simulatedState ?? current.state) { return }
         dropListener()
-        // [EN] A failed restart is kept in `startError`: the next `start()` throws it instead of returning a dead port.
-        // [CN] 重启失败会记入 `startError`：下一次 `start()` 抛出它，而不是返回一个已失效的端口。
-        do { try beginListening() } catch { startError = CYLLocalServerError.listenerFailed("\(error)") }
+        // [EN] A failed restart is kept in `startError` and reaches a `start()` that is waiting or under way (its own error, not its time limit): the next `start()` makes a new listener instead of returning a dead port.
+        // [CN] 重启失败会记入 `startError`，并传给正在等待或进行中的 `start()`（得到的是这个错误，而不是超时）：下一次 `start()` 会建立新的监听器，而不是返回一个已失效的端口。
+        do { try beginListening() } catch {
+            let failure = CYLLocalServerError.listenerFailed("\(error)")
+            startError = failure
+            finishStart(failure)
+        }
     }
 
     private func accept(_ connection: NWConnection) {
@@ -383,6 +471,16 @@ public final class CYLLocalServer {
     }
 
     // MARK: - Answering (called from the connection queues) / 应答（由各连接队列调用）
+
+    /// [EN] FIX: [98] Whether the token of the server is missing or wrong in a request whose head is complete. Asked before the body is read, so a client without the token
+    ///      cannot make the server keep a body in memory or hand it to a route. The server still reads and drops what the client sends for `drainTimeLimit` seconds after the 403 (no size limit within
+    ///      that time). [CN] FIX: [98] 请求头完整时，请求缺少令牌或令牌错误。在读取请求体之前询问，因此没有令牌的客户端不能让服务器把请求体放进内存或交给路由。403 之后服务器仍会在
+    ///      `drainTimeLimit` 秒内读取并丢弃客户端发来的内容（这段时间内没有大小限制）。
+    fileprivate func refusesToken(query: String, headers: [String: String]) -> Bool {
+        guard let required = queue.sync(execute: { token }) else { return false }
+        let probe = CYLLocalRequest(method: "", path: "", query: query, headers: headers, body: Data())
+        return probe.param("token") != required && headers["x-cyl-token"] != required
+    }
 
     fileprivate func response(for request: CYLLocalRequest) -> CYLLocalResponse {
         let plain = "text/plain; charset=utf-8"
@@ -436,6 +534,7 @@ fileprivate final class CYLLocalExchange {
     private var buffer = Data()
     private var head: Head?
     private var finished = false
+    private var requestComplete = false
     var onFinish: (() -> Void)?
 
     init(connection: NWConnection, server: CYLLocalServer, parent: DispatchQueue) {
@@ -453,8 +552,12 @@ fileprivate final class CYLLocalExchange {
             }
         }
         connection.start(queue: queue)
-        // [EN] A client that never finishes its request does not hold the connection forever. [CN] 永不发完请求的客户端不会一直占着连接。
-        queue.asyncAfter(deadline: .now() + 15) { [weak self] in self?.connection.cancel() }
+        // [EN] FIX: A client that never finishes its request does not hold the connection forever. The limit ends when the request is complete (a handler may take longer);
+        //      the answer has a limit of its own (`send`). [CN] FIX: 永不发完请求的客户端不会一直占着连接。请求完整时该时限即结束（处理器可以运行更久）；应答有自己的时限（见 `send`）。
+        queue.asyncAfter(deadline: .now() + CYLLocalServer.requestTimeLimit) { [weak self] in
+            guard let self = self, !self.requestComplete else { return }
+            self.connection.cancel()
+        }
         receiveMore()
     }
 
@@ -479,8 +582,10 @@ fileprivate final class CYLLocalExchange {
             case .needMore:
                 if isComplete { self.connection.cancel() } else { self.receiveMore() }
             case .reject(let status, let text):
-                self.send(CYLLocalResponse(text, status: status, contentType: "text/plain; charset=utf-8"), headOnly: false)
+                self.requestComplete = true
+                self.send(CYLLocalResponse(text, status: status, contentType: "text/plain; charset=utf-8"), headOnly: false, drainsRest: true)
             case .request(let request):
+                self.requestComplete = true
                 guard let server = self.server else {
                     self.connection.cancel()
                     return
@@ -519,7 +624,6 @@ fileprivate final class CYLLocalExchange {
                 guard let parsed = Int(raw), parsed >= 0 else { return .reject(400, "bad content-length") }
                 length = parsed
             }
-            if length > CYLLocalServer.maxBodyBytes { return .reject(413, "body too large") }
             let target = String(first[1])
             var path = target
             var query = ""
@@ -527,6 +631,8 @@ fileprivate final class CYLLocalExchange {
                 path = String(target[..<mark])
                 query = String(target[target.index(after: mark)...])
             }
+            if server?.refusesToken(query: query, headers: headers) == true { return .reject(403, "forbidden: token missing or wrong") }
+            if length > CYLLocalServer.maxBodyBytes { return .reject(413, "body too large") }
             head = Head(method: String(first[0]), path: path, query: query, headers: headers, bodyStart: split.upperBound, length: length)
         }
         guard let ready = head else { return .needMore }
@@ -535,7 +641,7 @@ fileprivate final class CYLLocalExchange {
         return .request(CYLLocalRequest(method: ready.method, path: ready.path, query: ready.query, headers: ready.headers, body: body))
     }
 
-    private func send(_ response: CYLLocalResponse, headOnly: Bool) {
+    private func send(_ response: CYLLocalResponse, headOnly: Bool, drainsRest: Bool = false) {
         func clean(_ value: String) -> String {
             value.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
         }
@@ -550,8 +656,33 @@ fileprivate final class CYLLocalExchange {
         text += "\r\n"
         var data = text.data(using: .isoLatin1) ?? Data(text.utf8)
         if !headOnly { data.append(response.body) }
+        // [EN] The answer has its own limit: a client that never takes it does not hold the connection. [CN] 应答有自己的时限：永不收下应答的客户端不会一直占着连接。
+        queue.asyncAfter(deadline: .now() + CYLLocalServer.answerTimeLimit) { [weak self] in self?.connection.cancel() }
         connection.send(content: data, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed({ [weak self] _ in
-            self?.connection.cancel()
+            guard let self = self else { return }
+            if drainsRest { self.drain(until: .now() + CYLLocalServer.drainTimeLimit) } else { self.connection.cancel() }
         }))
+    }
+
+    /// [EN] FIX: After a refused request (413, 403, 431, 400) the rest of what the client sends is read and thrown away for a short, limited time: closing at once, with
+    ///      the upload still on its way, resets the connection and the client may lose the answer. [CN] FIX: 请求被拒绝（413、403、431、400）之后，在有限的短时间内把客户端
+    ///      继续发来的内容读掉并丢弃：上传还在进行时立即关闭会重置连接，客户端可能收不到应答。
+    private func drain(until deadline: DispatchTime) {
+        guard DispatchTime.now() < deadline else {
+            connection.cancel()
+            return
+        }
+        queue.asyncAfter(deadline: deadline) { [weak self] in self?.connection.cancel() }
+        func readMore() {
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { [weak self] _, _, isComplete, error in
+                guard let self = self else { return }
+                if error != nil || isComplete || DispatchTime.now() >= deadline {
+                    self.connection.cancel()
+                } else {
+                    readMore()
+                }
+            }
+        }
+        readMore()
     }
 }

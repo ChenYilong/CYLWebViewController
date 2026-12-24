@@ -49,29 +49,40 @@ CYLWebViewHttpDns.disable()
 - **[CN]** `CYLWebViewHttpDns.fallbackToSystemDns`（var，默认 `true`，主线程）：没有映射的域名，或映射的 IP 全部失败时，是否改用系统 DNS 解析。需要让被污染或错误的答案明确失败、
   而不被系统 DNS 掩盖时设为 `false`（[Example-DNS-Pollution.md](Example-DNS-Pollution.md) 的 DNS 用例 B）。它立即作用于正在运行的代理，也作用于之后创建的代理，
   并在 `disable` / `enable` 之后保持。对应 `CYLLocalProxy.fallbackToSystemDns`（库中的 volatile 属性，代理线程能看到变化）。
-- **[EN]** The library depends on `com.chenyilong:cyllocalproxy:0.1.0` from the CYLCURLNetworking static Maven repository, pinned by
-  commit `2358b7bd` in `Example-Android/settings.gradle.kts` (exclusive content for the group `com.chenyilong`). It needs `INTERNET`
-  (the core declares it) and `ACCESS_NETWORK_STATE` (the app declares it).
-- **[CN]** 库依赖 CYLCURLNetworking 静态 Maven 仓库中的 `com.chenyilong:cyllocalproxy:0.1.0`，在 `Example-Android/settings.gradle.kts` 中按提交 `2358b7bd` 固定
-  （group `com.chenyilong` 独占该仓库）。需要 `INTERNET`（核心已声明）与 `ACCESS_NETWORK_STATE`（由 App 声明）。
+- **[EN]** The library depends on `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2` from the CYLCURLNetworking static Maven repository, pinned by
+  commit `dc46c8d1` in `Example-Android/settings.gradle.kts` (exclusive content for this one module). It needs `INTERNET`
+  (the core declares it) and `ACCESS_NETWORK_STATE` (the app declares it). The Kotlin package is unchanged.
+- **[CN]** 库依赖 CYLCURLNetworking 静态 Maven 仓库中的 `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2`，在 `Example-Android/settings.gradle.kts` 中按提交 `dc46c8d1` 固定
+  （仅这一个模块由该仓库独占）。需要 `INTERNET`（核心已声明）与 `ACCESS_NETWORK_STATE`（由 App 声明）。Kotlin 包名不变。
+- **[EN]** An app that named the old group `com.chenyilong` in its own Gradle files changes the repository address and the filter to the ones below. The filter names the module, not the group, because the other CYL Android libraries have the same group `io.github.chenyilong`. An app that also uses the Cronet example below adds a second line, `includeModule("io.github.chenyilong", "cyl-curl-networking-cronet")`, because that artifact comes from the same repository.
+- **[CN]** 在自己的 Gradle 文件里写过旧 group `com.chenyilong` 的 App，需要把仓库地址与过滤改成下面的内容。过滤写模块而不是 group，因为其他 CYL Android 库使用同一个 group `io.github.chenyilong`。同时使用下面 Cronet 示例的 App 再加一行 `includeModule("io.github.chenyilong", "cyl-curl-networking-cronet")`，因为该构件来自同一个仓库。
+
+```kotlin
+// settings.gradle.kts, dependencyResolutionManagement.repositories
+// [EN] CYLLocalProxy (CYLCURLNetworking): a static Maven repository inside the GitHub repository, pinned by commit (not by branch).
+// [CN] CYLLocalProxy（CYLCURLNetworking）：GitHub 仓库内的静态 Maven 仓库，按提交固定（不按分支）。
+exclusiveContent {
+    forRepository { maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/dc46c8d1532a8065394e45f496620eb0998ece30/Binaries/android/maven") }
+    filter { includeModule("io.github.chenyilong", "cyl-curl-networking-local-proxy") }
+}
+```
+
 - **[EN]** Verified on a device (2026-12-17, API 37 emulator, `CYLWebViewHttpDnsInstrumentedTest`): a page of `http://api.cyl.test:<port>/`, a name no DNS knows, loads in a real WebView only through the mapping to 127.0.0.1. HTTPS with SNI is covered by the library's own tests, not by this one.
 - **[CN]** 已在设备上验证（2026-12-17，API 37 模拟器，`CYLWebViewHttpDnsInstrumentedTest`）：任何 DNS 都不认识的域名 `http://api.cyl.test:<port>/` 的页面，在真实 WebView 中只有经映射到 127.0.0.1 才能加载。HTTPS 与 SNI 由库自己的测试覆盖，不在本测试中。
 - **[EN]** Not verified: WebSocket, POST with a body, cookies, background and foreground switches, mapping updates (the library's own status).
   No device test of this integration yet; unit tests only.
 - **[CN]** 未验证：WebSocket、带 body 的 POST、Cookie、前后台切换、映射更新（库自身的状态）。本集成尚未在设备上测试，只有单元测试。
 
-- **[EN]** Known issue (`cyllocalproxy` 0.1.0): an app that turns HTTPDNS on can crash with an uncaught
-  `SocketException` "Socket is closed" (`CYLLocalProxy.kt:155`). Seen
-  once each in the React Native and Flutter examples. The fix belongs to CYLCURLNetworking.
-- **[CN]** 已知问题（`cyllocalproxy` 0.1.0）：启用 HTTPDNS 的 App 可能因未捕获的
-  `SocketException` “Socket is closed”（`CYLLocalProxy.kt:155`）崩溃。React Native 与 Flutter 示例中各出现过一次。修复属于
-  CYLCURLNetworking。
+- **[EN]** Fixed by CYLCURLNetworking 1.101.2: with `cyllocalproxy` 0.1.0, an app that turns HTTPDNS on could stop with an uncaught
+  `SocketException` "Socket is closed" (`CYLLocalProxy.kt:155`), seen once each in the React Native and Flutter examples.
+- **[CN]** 已由 CYLCURLNetworking 1.101.2 修复：使用 `cyllocalproxy` 0.1.0 时，启用 HTTPDNS 的 App 可能因未捕获的
+  `SocketException` “Socket is closed”（`CYLLocalProxy.kt:155`）崩溃，React Native 与 Flutter 示例中各出现过一次。
 
 ## Android: native `ajax` requests through Cronet (no core change) / Android：原生 `ajax` 请求经 Cronet（核心无改动）
 
 ```kotlin
-// [EN] build.gradle: implementation("com.chenyilong:cylcronet:0.1.0") (minSdk 24; 4 to 8 MB of native code per ABI: the core does NOT depend on it).
-// [CN] build.gradle：implementation("com.chenyilong:cylcronet:0.1.0")（minSdk 24；每个 ABI 增加 4 到 8 MB 原生代码：核心不依赖它）。
+// [EN] build.gradle: implementation("io.github.chenyilong:cyl-curl-networking-cronet:1.101.2") (minSdk 24; 4 to 8 MB of native code per ABI: the core does NOT depend on it).
+// [CN] build.gradle：implementation("io.github.chenyilong:cyl-curl-networking-cronet:1.101.2")（minSdk 24；每个 ABI 增加 4 到 8 MB 原生代码：核心不依赖它）。
 CYLCronet.start(application, CYLCronetOptions(hostMappings = mapOf("api.example.com" to "203.0.113.10")))
 val config = CYLJSBridgeConfig(
     ajaxConnectionFactory = CYLJSBridgeAjaxConnectionFactory { url -> CYLCronet.engine().openConnection(URL(url)) as? HttpURLConnection },

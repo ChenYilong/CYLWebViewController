@@ -311,6 +311,30 @@ export function cylRow(probe: CYLProbeDef, found: unknown): CYLRow {
   return { id: probe.id, label: cylProbeLabel(probe.id), ok: cylMatches(probe.expect, found), value: cylShorten(found) };
 }
 
+// [EN] A check asked right after the load can be early: a failed one is asked again, 8 s of waiting in all.
+// [CN] 刚加载完就执行的检查可能过早：失败的检查再次执行，共等待 8 秒。
+export const cylProbeRetry = { times: 16, everyMs: 500 };
+
+export async function cylAskAgain(probes: CYLProbeDef[], ask: (probe: CYLProbeDef) => Promise<CYLRow>,
+  sleep: (ms: number) => Promise<void>, inTime: () => boolean = () => true): Promise<CYLRow[]> {
+  const rows: CYLRow[] = [];
+  for (const probe of probes) {
+    rows.push(await ask(probe));
+  }
+  // [EN] The first round always asks every check; later ones stop when the run's time is nearly over, so a late page ends with
+  //      what its checks found. [CN] 第一轮总是执行全部检查；之后的重问在运行时间即将用完时停止，较晚加载的页面以检查结果结束。
+  for (let again = 0; again < cylProbeRetry.times && inTime() && rows.some((row) => !row.ok && !row.skipped); again++) {
+    await sleep(cylProbeRetry.everyMs);
+    for (const [i, probe] of probes.entries()) {
+      const row = rows[i];
+      if (row !== undefined && !row.ok && !row.skipped && inTime()) {
+        rows[i] = await ask(probe);
+      }
+    }
+  }
+  return rows;
+}
+
 /** [EN] The row of a check this platform cannot run (the cookie store). [CN] 本平台无法运行的检查（Cookie 存储）所在的行。 */
 export function cylSkippedRow(probe: CYLProbeDef): CYLRow {
   return { id: probe.id, label: cylProbeLabel(probe.id), ok: false, value: 'skipped: React Native cannot read the cookie store', skipped: true };

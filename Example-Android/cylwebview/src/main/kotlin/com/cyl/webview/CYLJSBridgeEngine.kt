@@ -186,6 +186,8 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
      * [CN] 页面的 `XMLHttpRequest` 与 `fetch` 是否由原生代码（`ajax` 模块）发送。初始值为 [CYLJSBridgeConfig.enableAjaxHook]，
      *      可在运行期间于主线程修改。修改自下一个加载的页面（包括刷新）起生效：当前显示的页面保留其加载时的脚本。
      *      关闭时会结束原生正在为该页面发送的请求并移除模块，因此仍带着 hook 脚本显示的页面发出新请求将得不到应答；请刷新页面。
+     *      [EN] Keepalive requests of pages that were already left are not ended.
+     *      [CN] 已离开页面的 keepalive 请求不会被结束。
      */
     var isAjaxHookEnabled: Boolean = cylAjaxHookAllowed(config.enableAjaxHook, supportsOriginScoping())
         set(value) {
@@ -278,7 +280,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         pageAddress = url
         replies.clear()
         isBridgeReady = false
-        ajaxModule?.cancelAll()
+        ajaxModule?.cancelForNewPage()
         dispatcher.pageStarted()
         pageStartedCallback?.invoke(this)
         injectOnOldWebView()

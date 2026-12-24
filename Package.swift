@@ -30,20 +30,16 @@ let package = Package(
         //      address bar is in the navigation bar by default since then.
         // [CN] 浏览器的扁平 TabBar（`traits: []`：不带 Lottie）与地址栏。CYLSearch 从 0.1.5 起：地址栏默认位于导航栏。
         .package(url: "https://github.com/ChenYilong/CYLTabBarController-Swift.git", from: "1.101.2", traits: []),
-        // [EN] TODO: by version again once CYLSearch tags 0.1.6 (its pull requests 67, 68 and 69 are merged: 0f06d696).
-        // [CN] TODO：CYLSearch 发布 0.1.6（其 PR 67、68、69 已合并：0f06d696）后改回按版本号。
+        // [EN] TODO: by version again once CYLSearch tags a version that contains 0f06d696 (its pull requests 67, 68 and 69 are merged).
+        // [CN] TODO：CYLSearch 发布包含 0f06d696 的版本号（其 PR 67、68、69 已合并）后改回按版本号。
         .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "0f06d696620c00bd4c2dc302531fe1dfe9a06d25"),
         // [EN] Owner, 2026-12-15 (amends lifecycle rule 6): our own network library, only its `CYLLocalProxy` product
         //      (HTTPDNS for the WebView; no Cronet binary). Was by version: 0.3.0.
         // [CN] 所有者 2026-12-15（修订 lifecycle 规则 6）：我们自己的网络库，仅用其 `CYLLocalProxy` 产品（WebView 的 HTTPDNS，
         //      不含 Cronet 二进制）。原为按版本号：0.3.0。
-        //      Now by revision: 0.3.0 has no libcurl engine (`CYLNetworkEngine`, `CYLCurl`), which is on its `master`.
-        // [CN] 现改为按 revision：0.3.0 不含 libcurl 引擎（`CYLNetworkEngine`、`CYLCurl`），它在其 `master`。
-        // [EN] TODO: by version again (`.upToNextMinor(from:)`) once CYLCURLNetworking tags a version after 4135ac9; a package
-        //      pinned by revision cannot be used with `from:` by an app (see CYLSearch above, docs/Merge-Followups.md).
-        // [CN] TODO：CYLCURLNetworking 在 4135ac9 之后发布版本号后改回按版本号；按 revision 依赖的包无法被 App 用 `from:` 引用
-        //      （见上方 CYLSearch、docs/Merge-Followups.md）。
-        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", revision: "4135ac90ac1588adfa9f76ff8c928808e69ba032"),
+        //      Now by version again: 1.101.2 has the libcurl engine (`CYLNetworkEngine`, `CYLCurl`) that 0.3.0 lacked.
+        // [CN] 现重新按版本号：1.101.2 含 libcurl 引擎（`CYLNetworkEngine`、`CYLCurl`），0.3.0 没有。
+        .package(url: "https://github.com/ChenYilong/CYLCURLNetworking.git", .upToNextMinor(from: "1.101.2")),
     ],
     targets: [
         .target(

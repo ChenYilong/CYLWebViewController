@@ -94,3 +94,49 @@ fun <V, A, B> cylRestoring(read: () -> V, write: (V) -> Unit, done: (A, B) -> Un
 
 /** [EN] `fallbackToSystemDns` during a run: the case value, else true (as on React Native). [CN] 运行期间的 `fallbackToSystemDns`：用例的值，否则为 true（同 React Native）。 */
 internal fun cylRunFallback(case: Boolean?): Boolean = case ?: true
+
+/** [EN] The last answer of one check; [raw] is null when the script gave nothing. [CN] 一项检查的最后一次应答；脚本没有给出结果时 [raw] 为 null。 */
+class CYLPanelAnswer(val raw: String?)
+
+/**
+ * [EN] Asks [count] checks. One that [passes] says is wrong is asked again (`CYLPanelLogic.asksAgain`). [done] is called once: when every check is
+ *      settled, or after [limitMs]; it gets the last answer of each, null for a check that never answered.
+ * [CN] 执行 [count] 项检查。[passes] 判为不通过的会再次执行（`CYLPanelLogic.asksAgain`）。[done] 只调用一次：所有检查都有定论时，或 [limitMs]
+ *      之后；传入每项的最后一次应答，从未应答的为 null。
+ */
+fun cylAskChecks(
+    count: Int,
+    limitMs: Long,
+    post: (Long, () -> Unit) -> Unit,
+    ask: (Int, (String?) -> Unit) -> Unit,
+    passes: (Int, String?) -> Boolean,
+    done: (List<CYLPanelAnswer?>) -> Unit,
+) {
+    val last = MutableList<CYLPanelAnswer?>(count) { null }
+    var finished = false
+    val settled = CYLPanelCollector<Unit>(count) {
+        finished = true
+        done(last.toList())
+    }
+    post(limitMs) { settled.expire() }
+    fun one(index: Int, askedAgain: Int) {
+        if (finished) return
+        ask(index) { raw ->
+            if (!finished) {
+                last[index] = CYLPanelAnswer(raw)
+                if (CYLPanelLogic.asksAgain(passes(index, raw), askedAgain)) post(CYLPanelLogic.ASK_AGAIN_MS) { one(index, askedAgain + 1) }
+                else settled.put(index, Unit)
+            }
+        }
+    }
+    repeat(count) { one(it, 0) }
+}
+
+/** [EN] The end of "Run all": [done] gets the number of cards that ran, then one line per card that did not. [CN] “全部运行”的结束语：[done] 得到实际运行的卡片数，之后每张未运行的卡片一行。 */
+fun cylEndLine(done: (Int) -> String, total: Int, notRun: List<String>): String = (listOf(done(total - notRun.size)) + notRun).joinToString("\n")
+
+/** [EN] A card that could not start keeps no older status: it would read as the result of this run. [CN] 未能启动的卡片不保留旧状态：否则会被当成本次结果。 */
+fun <S, O> cylForgetRun(statuses: MutableMap<String, S>, outcomes: MutableMap<String, O>, id: String, initial: S) {
+    statuses[id] = initial
+    outcomes.remove(id)
+}

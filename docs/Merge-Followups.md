@@ -1,7 +1,7 @@
 # Follow-ups from the merge of PR #24 and PR #25 (2026-12-16)
 
-**[EN]** #73 is merged. Open items since 2026-12-24: only in the follow-up draft pull request [#74](https://github.com/ChenYilong/CYLWebViewController/pull/74) of branch `chore/merge-followups-7`, not here. All lists below are history.
-**[CN]** #73 已合并。2026-12-24 起的未完成事项只在分支 `chore/merge-followups-7` 的后续 draft PR [#74](https://github.com/ChenYilong/CYLWebViewController/pull/74) 中，不在本文件。下面的清单均为历史记录。
+**[EN]** #73 and #74 are merged. Open items since 2026-12-25: only in the follow-up draft pull request [#75](https://github.com/ChenYilong/CYLWebViewController/pull/75) of branch `chore/merge-followups-8`, not here. All lists below are history.
+**[CN]** #73 与 #74 已合并。2026-12-25 起的未完成事项只在分支 `chore/merge-followups-8` 的后续 draft PR [#75](https://github.com/ChenYilong/CYLWebViewController/pull/75) 中，不在本文件。下面的清单均为历史记录。
 
 **[EN]** The last list of this file is [Last list](#last-list-2026-12-24-moved-to-the-follow-up-pull-request--最后的清单已移入后续-pr) at the end.
 **[CN]** 本文件最后的清单是文末的[最后的清单](#last-list-2026-12-24-moved-to-the-follow-up-pull-request--最后的清单已移入后续-pr)。
@@ -75,7 +75,7 @@ By  @ChenYilong <luohanchenyilong@163.com>
 - [x] #35, #36, #37 squash-merged after CI passed; none had a comment or review thread.
 - [x] README and skill no longer tell apps to use `from: "1.101.2"`, which does not resolve.
 - [ ] 15. CYLSearchViewController tag containing `0f06d696` (latest is 0.1.5, seven commits behind). Asked its session.
-- [ ] 16. Pin CYLCURLNetworking by version (0.3.0 contains `2358b7b`).
+- [x] 16. Pin CYLCURLNetworking by version (0.3.0 contains `2358b7b`). DONE 2026-12-25: `.upToNextMinor(from: "1.101.2")`.
 - [ ] 17. After 15 and 16: tag 1.101.3 here and on the mirror, then resolve it with `from:` in an empty package.
 
 [CN] #35、#36、#37 已在 CI 通过后合并；按版本号发布仍被阻塞：CYLSearchViewController 还没有包含 `0f06d696` 的标签。
@@ -89,7 +89,7 @@ By  @ChenYilong <luohanchenyilong@163.com>
 - **Score (100, pass 60): 90.** Product, tests and documents done (60); simulator (iPhone 17 Pro, iOS 27.2): `CYLJSBridgeNetworkEngineTests` 3 of 3, `CYLWebNetworkModesTests` 3 of 3, `CYLWebViewControllerAjaxHookSwitchTests` 12 of 13 (30); a device run missing (10).
 - [x] Network-engine road: product `CYLWebViewControllerNetworkEngine`, `CYLJSBridgeNetworkEngine` (docs/Dual-Platform-Network.md). DONE 2026-12-18 on a simulator.
 - [x] `Package.swift` pins CYLCURLNetworking by revision `4135ac9` (master, contains PR 19, 20, 21). DONE; the TODO to go back to a version stays as item 16 below.
-- [ ] 16 (updated). Pin CYLCURLNetworking by version once it tags one after `4135ac9` (0.3.0 does not contain the libcurl engine); then drop the revision pin. Until then an app cannot depend on this package with `from:` (same as item 15, CYLSearch).
+- [x] 16 (updated). Pin CYLCURLNetworking by version once it tags one after `4135ac9` (0.3.0 does not contain the libcurl engine); then drop the revision pin. Until then an app cannot depend on this package with `from:` (same as item 15, CYLSearch). DONE 2026-12-25: 1.101.2 is released and `Package.swift` requires `.upToNextMinor(from: "1.101.2")`; CYLSearch (item 15) is still pinned by commit.
 - [ ] 19. `CYLWebViewControllerAjaxHookSwitchTests.testASynchronousGetWhileThePageIsParsedAnswersInPlace` fails (got `|echo:GET:`, expected `echo:GET:|echo:GET:`) on `origin/master` `7ed2a27` too (same result run alone, 2026-12-18): not caused by this change, not investigated.
 - [ ] 18. Cookies of hooked requests through the engine against the cookie sync, redirects (301 / 302 / 303 are followed by the engine), and a device run. Owner / device.
 
@@ -206,7 +206,7 @@ Rubric / 评分（100，及格 60）：every open PR merged or reported 40; mast
 ### TOP / 最优先
 
 - [ ] **HarmonyOS code (#55, #62, #66, #70, and #59 before this operation) was merged without CI building it and without a hand verification. Since 2026-12-23 it is compiled (Windows session: DevEco Studio 6.0.1, hvigor 6.0.1, `hvigorw.bat assembleHap --no-daemon`, unsigned HAP, BUILD SUCCESSFUL, ArkTS warnings only), but it was never run on a HarmonyOS device.** / 鸿蒙代码合并前 CI 未编译它，也没有人工验证。2026-12-23 起已能编译（Windows 会话：DevEco Studio 6.0.1、hvigor 6.0.1、未签名 HAP、BUILD SUCCESSFUL、只有 ArkTS 警告），但从未在鸿蒙设备上运行。
-- [ ] **#67 pins CYLCURLNetworking by revision `4135ac9`. Replace it with a tag before any release.** Nothing was tagged or released. / #67 按提交号固定 CYLCURLNetworking，发布前必须换成 tag；本次未打 tag、未发布。
+- [x] **#67 pins CYLCURLNetworking by revision `4135ac9`. Replace it with a tag before any release.** Nothing was tagged or released. / #67 按提交号固定 CYLCURLNetworking，发布前必须换成 tag；本次未打 tag、未发布。 DONE 2026-12-25: replaced by `.upToNextMinor(from: "1.101.2")`. / 2026-12-25 已改为版本号依赖。
 
 ### Agent can do, CI can check / 代理可做且 CI 可验证
 
@@ -265,8 +265,8 @@ Status 2026-12-21: C1 to C5 closed (commit `7f5ca62`, all 12 checks green). Full
 | C11 HarmonyOS card URLs with `token={token}` | node 20 of 20 and hvigor build (Windows) | `node --test scripts/shared-scenarios.test.js` |
 | Release script dry run | local: ran `scripts/sync-spm-mirror.sh master` into a bare repository, tag `0.0.0-dryrun`, a rerun printed "nothing written"; the real mirror was not touched | as in the section above |
 
-[EN] Release is still blocked: `Package.swift` pins CYLCURLNetworking by revision `4135ac9`, so a versioned mirror tag cannot be used by version (A5). Score stays 80 / 100: C9a is written and both halves are run (Flutter on the Mac, RN on Windows).
-[CN] 发布仍被阻塞：`Package.swift` 按提交号 `4135ac9` 固定 CYLCURLNetworking，带版本号的镜像 tag 无法按版本使用（A5）。评分维持 80 / 100：C9a 已写，两半均已运行（Flutter 在 Mac，RN 在 Windows）。
+[EN] Release is still blocked: `Package.swift` pins CYLCURLNetworking by revision `4135ac9`, so a versioned mirror tag cannot be used by version (A5). Score stays 80 / 100: C9a is written and both halves are run (Flutter on the Mac, RN on Windows). Update 2026-12-25: CYLCURLNetworking is required by version (1.101.2); CYLSearch is still pinned by commit.
+[CN] 发布仍被阻塞：`Package.swift` 按提交号 `4135ac9` 固定 CYLCURLNetworking，带版本号的镜像 tag 无法按版本使用（A5）。评分维持 80 / 100：C9a 已写，两半均已运行（Flutter 在 Mac，RN 在 Windows）。2026-12-25 更新：CYLCURLNetworking 已按版本号（1.101.2）依赖；CYLSearch 仍按提交固定。
 
 Status 2026-12-22 (second pass): C6 closed (new item C12 for what it left), C9a verified (Flutter), and part of C7, C8, C9b, C10 done; every run listed in the table above was local on this Mac, CI is the check on the head. Found on the way: a POST answered 307 ends with status 0 through the engine (C12); the Ktor server kept only the last line of a repeated header, and so did the iOS parser (fixed); the Android route match is a plain prefix, the iOS one whole segments (in the parity table, not unified). Score 86 / 100; TODO (14): C7, C8, C9b, C10, C11, C12 left parts, B1-B5, A1-A6.
 状态（2026-12-22，第二轮）：C6 关闭（遗留项记为 C12），C9a（Flutter）已验证，C7、C8、C9b、C10 完成一部分；上表所有运行都在本机完成，CI 是对该提交的检查。途中发现：经引擎发送、被 307 应答的 POST 以状态码 0 结束（C12）；Ktor 服务与 iOS 解析器都只保留重复头的最后一行（已修复）；Android 路由是普通前缀，iOS 是整段匹配（已写入对照表，未统一）。评分 86 / 100；TODO（14）：C7、C8、C9b、C10、C11、C12 余下部分，B1-B5，A1-A6。
@@ -303,7 +303,7 @@ TODO：
 - [ ] harmony-head-no-deadline: the host mapping proxy has no time limit for a client that connects and never finishes its CONNECT request, so the socket stays open. / 主机映射代理对连接后一直不发完 CONNECT 请求的客户端没有时间限制，套接字一直打开。
 - [ ] harmony-localserver-start-reentry: two quick taps on "Restart server" in the example start two listeners, and the first one is never closed. / 快速点两次示例中的 “Restart server” 会启动两个监听，第一个永远不关闭。
 - [ ] harmony-new-4: on API 12 to 14 the example cards `githubLogin` and `githubRedirect` fail, because a run now always turns the host mapping on. / API 12 至 14 上示例卡片 `githubLogin`、`githubRedirect` 失败，因为运行现在总是打开主机映射。
-- [ ] The React Native example crashed once in Run all (1 of 2 runs): uncaught `SocketException` "Socket is closed" at `CYLLocalProxy.kt:155` of the external `cyllocalproxy` 0.1.0. / React Native 示例“全部运行”崩溃一次（2 次中 1 次）。
+- [x] The React Native example crashed once in Run all (1 of 2 runs): uncaught `SocketException` "Socket is closed" at `CYLLocalProxy.kt:155` of the external `cyllocalproxy` 0.1.0. / React Native 示例“全部运行”崩溃一次（2 次中 1 次）。 DONE 2026-12-25: fixed by CYLCURLNetworking 1.101.2 (not reproduced or tested here). / 由 CYLCURLNetworking 1.101.2 修复（本仓库未复现、未测试）。
 - [ ] gap-4: a file input does nothing in the Android container, and so in Flutter and React Native. / Android 容器中文件选择框无反应，Flutter 与 React Native 同样。
 - [ ] gap-7: iOS has no `fallbackToSystemDns` switch and no list of addresses per host, and no document says why. / iOS 没有系统 DNS 回退开关，也不支持每个主机多个地址，且无文档说明。
 - [ ] gap-8: no library here supports downloads, and no document says so. / 各库均不支持下载，且无文档说明。
@@ -324,7 +324,7 @@ TODO：
 - [x] A POST answered 307 through the iOS engine keeps method and body (`30bdba4`); the rest of C12 (HTTPS with a mapped host) stays open. / 307 已修复，C12 其余保留。
 - [x] A1, DNS case D: the Android, React Native and Flutter examples open it through the system DNS (`513f568`). / DNS 用例 D 已定。
 - [x] HarmonyOS was run on an emulator (`f995c1e`, Windows session, reported: 12 passed, 1 failed, 4 not run); a real phone stays open. / 鸿蒙已在模拟器运行，真机未做。
-- [x] iOS has the address, header and SameSite rules (`d5e7809`, `cec892a`, `82d11cb`); the answer size limit stays open. / iOS 已有这些规则，应答大小限制未做。
+- [x] iOS has the address, header and SameSite rules (`d5e7809`, `cec892a`, `82d11cb`) and the answer size limit (`ajaxMaxResponseBytes`). / iOS 已有地址、请求头、SameSite 规则与应答大小限制。
 
 ## Last list, 2026-12-24 (moved to the follow-up pull request) / 最后的清单（已移入后续 PR）
 
@@ -332,7 +332,7 @@ TODO：
 **[CN]** 本节之前的清单均为历史记录，不再更新。这是 #73 的未完成清单，合并后移入一个新的 draft PR。
 
 ### Release / 发布
-- [ ] Release blocker: CYLCURLNetworking is pinned by revision and needs a tag. May wait: needs a tag in another repository. / 发布阻塞：CYLCURLNetworking 按提交号固定，需要 tag。可后续处理：需要另一个仓库打 tag。
+- [x] Release blocker: CYLCURLNetworking is pinned by revision and needs a tag. May wait: needs a tag in another repository. / 发布阻塞：CYLCURLNetworking 按提交号固定，需要 tag。可后续处理：需要另一个仓库打 tag。 DONE 2026-12-25: version 1.101.2. / 2026-12-25 已按版本号 1.101.2 依赖。 Only CYLSearchViewController is pinned by commit. / 只有 CYLSearchViewController 仍按提交号固定。
 - [ ] CYLSearch needs a tag with the pinned commit, then pin it by version. May wait: needs another repository. / CYLSearch 需要包含所固定提交的 tag，再按版本固定。可后续处理：需要另一个仓库。
 - [ ] After both tags, tag a release here and on the mirror and resolve it from an empty package (the number is 1.102.0, chosen by the owner on 2026-12-24). May wait: waits only for the two tags. / 之后本仓库与镜像打 tag 并用空包验证（版本号为 1.102.0，所有者于 2026-12-24 选定）。可后续处理：现在只等待两个 tag。
 - [ ] The version floor gate is not written and the Android library has no version field. May wait: release process; the owner decides the rule. / 版本下限检查未编写，Android 库无版本字段。可后续处理：发布流程，规则由所有者决定。
@@ -348,9 +348,9 @@ TODO：
 ### iOS
 - [x] No green iOS library or demo CI job. Closed: both green in runs 51470042488 (`cf0fb66`), 51477990539 (`d10a6f6`) and 51485148891 (`e8b4702`). / iOS 库或演示的 CI 任务没有通过记录。已关闭：两者在 51470042488（`cf0fb66`）、51477990539（`d10a6f6`）与 51485148891（`e8b4702`）中均通过。
 - [ ] A custom transport such as Cronet follows redirects by itself, outside the per-hop rules. May wait: same on `master`. / Cronet 等自定义传输层自行跟随重定向，不适用逐跳规则。可后续处理：`master` 相同。
-- [ ] Requests of a page that was left are not aborted. May wait: same on `master`. / 离开页面后其请求不会中止。可后续处理：`master` 相同。
-- [ ] The size limit for answers exists only on Android. May wait: `master` has no limit on any platform. / 应答大小限制只有 Android 有。可后续处理：`master` 各平台都没有上限。
-- [ ] Through the libcurl engine a 3xx without Location gives status 0 (needs a change in CYLCURLNetworking). May wait: needs another repository. / 经 libcurl 引擎，无 Location 的 3xx 得到状态 0。可后续处理：需要另一个仓库。
+- [x] iOS cancels the requests of a page that was left (a `fetch` with `keepalive` goes on). / iOS 会取消已离开页面的请求（带 `keepalive` 的 `fetch` 继续）。
+- [x] iOS limits the size of hooked answers (`ajaxMaxResponseBytes`). / iOS 对 hook 请求的应答大小设有上限。
+- [x] Through the libcurl engine a 3xx without Location gives status 0 (needs a change in CYLCURLNetworking). May wait: needs another repository. / 经 libcurl 引擎，无 Location 的 3xx 得到状态 0。可后续处理：需要另一个仓库。 DONE 2026-12-25: with CYLCURLNetworking 1.101.2. / 2026-12-25 已随 CYLCURLNetworking 1.101.2 解决。
 - [ ] The iOS hook script is injected into every frame, also frames outside `allowedOriginRules` (their messages and synchronous calls are dropped). May wait: same on `master`. / iOS 的 hook 脚本注入每个 frame，包括 `allowedOriginRules` 之外的 frame（它们的消息与同步调用会被丢弃）。可后续处理：`master` 相同。
 - [ ] There is no `fallbackToSystemDns` switch and no list of addresses per host, and no document says why. May wait: same on `master`. / 没有系统 DNS 回退开关和多地址支持，且无说明。可后续处理：`master` 相同。
 - [ ] HTTPS with a mapped host is not tested through the engine. May wait: needs another repository (the engine cannot trust a test certificate). / 引擎下映射主机的 HTTPS 未测试。可后续处理：需要另一个仓库（引擎无法信任测试证书）。
@@ -359,10 +359,11 @@ TODO：
 - [ ] Synchronous calls on iOS 27.2 on a real device were not checked. May wait: needs a device. / 未在真机上检查 iOS 27.2 的同步调用。可后续处理：需要真机。
 - [ ] iOS 27.2 simulator: after about ten web views shown in windows within a short time, the next page gives no answer, also with a plain `WKWebView`. May wait: not our code path in the plain control; needs a device or a newer build to judge. / 27.2 模拟器：短时间内在窗口里显示约十个 WebView 之后，下一个页面收不到应答，普通 `WKWebView` 也一样。可后续处理：普通对照中不走本库代码；需要真机或更新的系统版本判断。
 - [ ] On the iOS 27.2 simulator the test `testAnAppModuleGetsExactlyThePagesDataOnTheSynchronousRoad` got no answer to three native synchronous calls, once in 29 recorded runs, on a fully busy Mac. The cause is not known. May wait: it did not happen again in 20 repeats, and it was not seen on iOS 26.5. To do: take a stack sample of the test process when it happens again. / 在 iOS 27.2 模拟器上，测试 `testAnAppModuleGetsExactlyThePagesDataOnTheSynchronousRoad` 的三个原生同步调用没有收到应答：有记录的 29 次运行中出现一次，当时 Mac 满负载。原因不明。可后续处理：重复 20 次未再出现，iOS 26.5 上未见过。待办：再次出现时对测试进程做栈采样。
-- [ ] After `CYLWebHostMapping.stop()` or a change of the mapping, a host loaded before can load again over tunnels WebKit opened earlier; at least two more loads were seen on iOS 26.5. New tunnels are not made. Open question for the tracker: should `stop()` also close idle tunnels (dependency CYLCURLNetworking). Also (2026-12-24): after `stop()` libcurl can still use an old address for a host it already used, from its DNS cache (about 60 s) or over an open connection; the repair belongs in CYLCURLNetworking. May wait: same on `master`. / `CYLWebHostMapping.stop()` 或修改映射后，此前加载过的主机仍可经 WebKit 先前打开的隧道再次加载；在 iOS 26.5 上观察到至少两次额外加载。不会建立新隧道。待跟踪的问题：`stop()` 是否也应关闭空闲隧道（依赖 CYLCURLNetworking）。另（2026-12-24）：`stop()` 之后，对已经访问过的主机，libcurl 仍可能从其 DNS 缓存（约 60 秒）或已打开的连接使用旧地址；修复应在 CYLCURLNetworking 中进行。可后续处理：`master` 相同。
+- [ ] After `CYLWebHostMapping.stop()` or a change of the mapping, a host loaded before can load again over tunnels WebKit opened earlier; at least two more loads were seen on iOS 26.5. New tunnels are not made. Open question for the tracker: should `stop()` also close idle tunnels (dependency CYLCURLNetworking). May wait: same on `master`. / `CYLWebHostMapping.stop()` 或修改映射后，此前加载过的主机仍可经 WebKit 先前打开的隧道再次加载；在 iOS 26.5 上观察到至少两次额外加载。不会建立新隧道。待跟踪的问题：`stop()` 是否也应关闭空闲隧道（依赖 CYLCURLNetworking）。可后续处理：`master` 相同。 Third case, the first mapping (2026-12-25, iOS 26.5 simulator): a host loaded directly before loaded again after `setHostMappings` in 3 of 3 runs and the proxy got no CONNECT for it. / 第三种情况：首次设置映射（2026-12-25，iOS 26.5 模拟器）：此前直连加载过的域名在 `setHostMappings` 之后再次加载，3 次中 3 次，代理没有收到它的 CONNECT。
 - [x] One synchronous GET test of the hook switch failed on 2026-12-18. Closed: at `e8b4702` all tests passed in one run on iOS 26.5, and each passed in at least one of two runs on 27.2. / hook 开关的一个同步 GET 测试曾失败。已关闭：在 `e8b4702` 上，iOS 26.5 一次运行全部通过；27.2 两次运行中每个测试至少通过一次。
 - [ ] The Cronet path lacks tests for page loads on iOS 17, a second POSTing web view, WebSocket and cookie sync, and engine cookies. May wait: test coverage of an optional product. / Cronet 路径缺少页面加载、第二个 POST WebView、WebSocket 与 Cookie 同步测试。可后续处理：可选产品的测试覆盖。
 - [ ] iOS 17.5 did not load through the proxy (`CYLWebHostMappingTests` itself was repaired in `98a3cf2` and `e8b4702`). May wait: needs more runs on 17.5; the proxy code is the same as on `master`. / iOS 17.5 经代理无法加载（`CYLWebHostMappingTests` 本身已在 `98a3cf2` 与 `e8b4702` 修复）。可后续处理：17.5 需要更多运行；代理代码与 `master` 相同。
+  - 2026-12-25: cause measured, see docs/Local-Server.md: WebKit on iOS 17.5 sends `https://` but not plain `http://` through the proxy (`wss://` not measured), so plain-http mapped hosts fail; not the library. / 原因已实测，见 docs/Local-Server.md：iOS 17.5 的 WebKit 让 `https://` 走代理而明文 `http://` 不走（`wss://` 未测），明文 http 的映射域名因此失败；不是库的问题。
 
 ### Android
 - [ ] CYLLocalProxy needs a separate connect limit for mapped addresses. May wait: the proxy is in another repository. / CYLLocalProxy 需要单独的映射地址连接时限。可后续处理：代理在另一个仓库。
@@ -383,7 +384,7 @@ TODO：
 
 ### HarmonyOS
 - [ ] Plain http does not go through the host mapping (card G fails; `dnsBurst` shows a wrong reason). May wait: same on `master`. / 明文 http 不经主机映射。可后续处理：`master` 相同。
-- [ ] There is no answer size limit setting; the system fails at 50 MiB (API 21 emulator). May wait: `master` has no setting on any platform. / 没有应答大小上限设置；系统在 50 MiB 处失败（API 21 模拟器）。可后续处理：`master` 各平台都没有该设置。
+- [x] HarmonyOS has the answer size limit `ajaxMaxResponseBytes`. / HarmonyOS 已有应答大小上限 `ajaxMaxResponseBytes`。
 - [ ] There is no fallback to the system DNS for a mapped host. May wait: same on `master`. / 映射主机没有系统 DNS 回退。可后续处理：`master` 相同。
 - [ ] Below 6.0 it is not run on a 5.x system. May wait: needs a 5.x system. / 6.0 以下的行为未在 5.x 系统上运行。可后续处理：需要 5.x 系统。
 - [ ] HarmonyOS has no opt-out from the app-wide proxy (multi-IP failover is written, `f14ff90`, node-tested, not run on a device). May wait: same on `master`. / HarmonyOS 无法退出全应用代理（多 IP 切换已编写，`f14ff90`，node 测试，未在设备上运行）。可后续处理：`master` 相同。
@@ -393,7 +394,7 @@ TODO：
 - [ ] The local server is in the example, not the library, and render-process recovery is missing. May wait: needs the owner's decision. / 本地服务器在示例中而非库中，且无渲染进程恢复。可后续处理：需要所有者决定。
 
 ### Flutter and React Native / Flutter 与 React Native
-- [ ] Any app that turns HTTPDNS on can crash with "Socket is closed" in `cyllocalproxy` (seen once each in the React Native and Flutter examples). May wait: same on `master`; the fix is in CYLCURLNetworking and needs a new version of `cyllocalproxy`. / 启用 HTTPDNS 的任何应用都可能在 `cyllocalproxy` 中以 “Socket is closed” 崩溃（RN 与 Flutter 示例中各出现过一次）。可后续处理：`master` 相同；修复在 CYLCURLNetworking，需要 `cyllocalproxy` 新版本。
+- [x] Any app that turns HTTPDNS on can crash with "Socket is closed" in `cyllocalproxy` (seen once each in the React Native and Flutter examples). May wait: same on `master`; the fix is in CYLCURLNetworking and needs a new version of `cyllocalproxy`. / 启用 HTTPDNS 的任何应用都可能在 `cyllocalproxy` 中以 “Socket is closed” 崩溃（RN 与 Flutter 示例中各出现过一次）。可后续处理：`master` 相同；修复在 CYLCURLNetworking，需要 `cyllocalproxy` 新版本。 DONE 2026-12-25: fixed by CYLCURLNetworking 1.101.2 (not reproduced or tested here). / 由 CYLCURLNetworking 1.101.2 修复（本仓库未复现、未测试）。
 - [ ] Flutter cannot set the transport of hooked requests. May wait: same on `master`. / Flutter 无法设置被 hook 请求的传输层。可后续处理：`master` 相同。
 - [ ] There is no goBack, reload or stop command. May wait: same on `master`. / 没有后退、刷新、停止命令。可后续处理：`master` 相同。
 - [ ] There is no local server, and the iOS side of both packages is not written. May wait: same on `master`. / 没有本地服务器，两个包的 iOS 侧未编写。可后续处理：`master` 相同。

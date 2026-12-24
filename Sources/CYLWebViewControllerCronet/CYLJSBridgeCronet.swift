@@ -15,8 +15,16 @@ import CYLWebViewController
       与内置路径的差别：Cronet 自行跟随重定向（WebView 看不到这些请求的 301 / 302 / 303），响应整体到达（不流式）。
  */
 public enum CYLJSBridgeCronet {
-    /// [EN] Starts the Cronet engine and makes it the transport of the bridge. [CN] 启动 Cronet 引擎并设为桥的传输层。
-    public static func install(hostMappings: [String: String] = [:]) {
+    /// [EN] Starts the Cronet engine and makes it the transport of the bridge. Returns false, with nothing changed and the engine not started, when another module's transport
+    ///      is set (they exclude each other; call its `uninstall()` first) and writes one line to the log, because the result can be dropped. A second call of its own replaces
+    ///      the mappings and returns true. [CN] 启动 Cronet 引擎并设为桥的传输层。其他模块的传输层已设置时返回 false，不改变任何东西，引擎也不会启动（两者互斥；先调用它的
+    ///      `uninstall()`），并因结果可被忽略而写一行日志。自己再次调用会替换映射并返回 true。
+    @discardableResult
+    public static func install(hostMappings: [String: String] = [:]) -> Bool {
+        if let current = CYLJSBridgeConfig.ajaxTransport, current !== CYLJSBridgeCronetTransport.shared {
+            NSLog("CYLJSBridge Warning: CYLJSBridgeCronet.install was refused: another module's transport is set (call its uninstall() first)")
+            return false
+        }
         // [EN] `CYLCronet.start` does nothing once the engine runs, so a second `install` hands the answers over as new
         //      mappings (an empty dictionary builds a new engine without rules, as `CYLWebHostMapping.stop()` does; here it is skipped).
         // [CN] 引擎运行后 `CYLCronet.start` 不再有效，因此再次 `install` 把答案作为新映射交给它（空字典会新建一个不含规则的引擎，
@@ -31,6 +39,7 @@ public enum CYLJSBridgeCronet {
         CYLJSBridgeConfig.ajaxTransport = CYLJSBridgeCronetTransport.shared
         // [EN] One HTTPDNS entry point: `CYLWebHostMapping.setHostMappings` feeds Cronet too. [CN] 唯一的 HTTPDNS 入口：`CYLWebHostMapping.setHostMappings` 同时供给 Cronet。
         CYLWebHostMapping.mappingsHandler = { CYLCronet.setHostMappings($0) }
+        return true
     }
 
     /// [EN] New HTTPDNS answers (builds a new engine; call when they change, not per request). [CN] 新的 HTTPDNS 答案（会新建引擎；答案变化时调用，不要每个请求调用）。
@@ -38,8 +47,11 @@ public enum CYLJSBridgeCronet {
         CYLCronet.setHostMappings(hostMappings)
     }
 
-    /// [EN] Back to the built-in `URLSession` path. [CN] 回到内置 `URLSession` 路径。
+    /// [EN] Back to the built-in `URLSession` path. Undoes only what `install` set: a transport another module put there afterwards (for example `CYLJSBridgeNetworkEngine`)
+    ///      stays, and so does its host mapping handler. [CN] 回到内置 `URLSession` 路径。只撤销 `install` 设置的内容：之后由其他模块（例如 `CYLJSBridgeNetworkEngine`）设置的
+    ///      传输层保留，其主机映射回调也保留。
     public static func uninstall() {
+        guard CYLJSBridgeConfig.ajaxTransport === CYLJSBridgeCronetTransport.shared else { return }
         CYLJSBridgeConfig.ajaxTransport = nil
         CYLWebHostMapping.mappingsHandler = nil
     }

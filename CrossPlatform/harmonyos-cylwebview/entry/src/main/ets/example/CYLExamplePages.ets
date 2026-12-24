@@ -27,7 +27,7 @@ import {
   CYL_SCENARIO_TIMEOUT_MS, CYL_STATUS_FAILED, CYL_STATUS_MANUAL, CYL_STATUS_NOT_AVAILABLE, CYL_STATUS_NOT_PORTED,
   CYL_STATUS_PASSED, CYL_VERDICT_NONE, CYLCase, CYLCaseProbe, CYLChecklistLine, CYLRunRow, cylChecklist, cylCompareLine,
   cylCompareState, cylCompareSwitch, cylCoveredText, cylDefaultFieldText, cylFieldLabel, cylHasField, cylIsChecklist,
-  cylManualVerdict, cylProbeRow, cylRefusal, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows,
+  cylManualVerdict, cylProbeRow, cylRefusal, cylRunHostMapping, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows, cylWithoutVerdict,
   cylRunningText, cylScore, cylSectionTitle, cylSingleSummary, cylStatusOf, cylStatusTitle, cylSummaryOf, cylSwitchUse,
   cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches
 } from './CYLExampleScenarioLogic';
@@ -140,8 +140,11 @@ export struct CYLExampleBrowserPage {
   private waiting: CYLCase | undefined = undefined;
   private waitingDone: (() => void) | undefined = undefined;
   private waitingTimer: number = -1;
+  private runDeadline: number = 0;
   private blankTimer: number = -1;
   private blankFirst: boolean = false;
+  // [EN] Why the last card could not start; '' when it ran. [CN] 上一张卡片无法启动的原因；运行了则为 ''。
+  private notRun: string = '';
   private pendingUrl: string = '';
   private runId: number = 0;
   // [EN] Settles when the last `hostMapping` switch is in place; a run loads its page only then. [CN] 最近一次 `hostMapping` 开关生效时完成；运行在此之后才加载页面。
@@ -268,7 +271,9 @@ export struct CYLExampleBrowserPage {
     return new Promise<void>((resolve: () => void): void => {
       const fieldText = this.fieldText(c);
       const refusal = cylRefusal(c, fieldText);
+      this.notRun = '';
       if (refusal.length > 0) {
+        this.drop(c, refusal);
         this.message = refusal;
         resolve();
         return;
@@ -281,6 +286,8 @@ export struct CYLExampleBrowserPage {
       this.waitingDone = resolve;
       this.blankFirst = true;
       this.pendingUrl = '';
+      // [EN] One second before the run is cut off. [CN] 在运行被中断前一秒。
+      this.runDeadline = Date.now() + CYL_SCENARIO_TIMEOUT_MS - 1000;
       this.waitingTimer = setTimeout((): void => {
         if (this.runId === id && this.waiting === c) {
           this.finish(c, cylRunRows(c.expectLoadFail, false, 'did not finish loading in ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s',
@@ -294,7 +301,16 @@ export struct CYLExampleBrowserPage {
   // [EN] A "Local server" card starts the example's own server first (the port is only known then); then about:blank, then the address. [CN] “Local server”卡片先启动示例自己的服务器（此时才知道端口）；然后加载 about:blank，再加载地址。
   private async startAndLoad(c: CYLCase, fieldText: string, id: number): Promise<void> {
     try {
-      await this.mappingReady;
+      try {
+        // [EN] A switch change still under way; it restarts the local server, which can fail. [CN] 尚未完成的开关切换；它会重启本地服务器，可能失败。
+        await this.mappingReady;
+      } catch (error) {
+        this.mappingReady = Promise.resolve();
+        if (this.runId === id && this.waiting === c) {
+          this.abandon(c, (error as Error).message);
+        }
+        return;
+      }
       if (this.runId !== id || this.waiting !== c) {
         return;
       }
@@ -306,19 +322,24 @@ export struct CYLExampleBrowserPage {
       if (this.mappingBeforeRun === null) {
         this.mappingBeforeRun = CYLWebHostMapping.isEnabled;
       }
-      if (mapping === null) {
-        if (CYLWebHostMapping.isEnabled) {
+      try {
+        await cylRunHostMapping(CYLWebHostMapping.isEnabled, mapping, async (): Promise<void> => {
           await CYLWebHostMapping.disable();
           await this.restartLocalServerIfRunning();
+        }, async (wanted: string): Promise<void> => {
+          const reason: string | null = await CYLWebHostMapping.enable(wanted);
+          if (reason !== null) {
+            throw new Error('host mapping: ' + reason);
+          }
+        });
+        if (c.group === 'localServer') {
+          await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
         }
-      } else {
-        const reason: string | null = await CYLWebHostMapping.enable(mapping);
-        if (reason !== null) {
-          throw new Error('host mapping: ' + reason);
+      } catch (error) {
+        if (this.runId === id && this.waiting === c) {
+          this.abandon(c, (error as Error).message);
         }
-      }
-      if (c.group === 'localServer') {
-        await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
+        return;
       }
       if (this.runId !== id || this.waiting !== c) {
         return;
@@ -353,6 +374,31 @@ export struct CYLExampleBrowserPage {
     } catch (error) {
       this.message = 'Server restart failed: ' + (error as Error).message;
     }
+  }
+
+  // [EN] The proxy or the local server did not start: the card did not run. No verdict (a failed row would pass an expectLoadFail card),
+  //      an older one is dropped, and the reason is shown.
+  // [CN] 代理或本地服务器未能启动：卡片没有运行。不给结论（失败的行会让 expectLoadFail 卡片通过），删除旧结论，并显示原因。
+  private abandon(c: CYLCase, reason: string): void {
+    clearTimeout(this.waitingTimer);
+    clearTimeout(this.blankTimer);
+    const done = this.waitingDone;
+    this.waiting = undefined;
+    this.waitingDone = undefined;
+    this.blankFirst = false;
+    this.drop(c, reason);
+    this.message = c.id + ': ' + reason;
+    if (done !== undefined) {
+      done();
+    }
+  }
+
+  // [EN] A card that did not run keeps no rows and no older verdict. [CN] 未运行的卡片不保留结果行与旧结论。
+  private drop(c: CYLCase, reason: string): void {
+    this.rows = [];
+    this.summary = '';
+    this.verdicts = cylWithoutVerdict(this.verdicts, c.id);
+    this.notRun = reason;
   }
 
   private finish(c: CYLCase, rows: CYLRunRow[]): void {
@@ -486,7 +532,7 @@ export struct CYLExampleBrowserPage {
         this.finish(c, cylRunRows(c.expectLoadFail, true, '', []));
         return;
       }
-      cylExampleRunProbes(this.controller, c.probes).then((rows: CYLRunRow[]): void => {
+      cylExampleRunProbes(this.controller, c.probes, (): boolean => Date.now() < this.runDeadline).then((rows: CYLRunRow[]): void => {
         if (this.runId === id && this.waiting === c) {
           this.finish(c, cylRunRows(false, true, '', rows));
         }
@@ -524,13 +570,17 @@ export struct CYLExampleBrowserPage {
     }
     this.running = true;
     const queue = cylRunAllQueue(this.cases);
+    const others: string[] = [];
     for (let i = 0; i < queue.length; i++) {
       this.message = cylRunAllProgress(i, queue.length, queue[i].title);
       await this.runOne(queue[i]);
+      if (this.notRun.length > 0) {
+        others.push(queue[i].title + ': ' + this.notRun);
+      }
     }
     this.restoreMapping();
     this.running = false;
-    this.message = cylRunAllDone(queue.length);
+    this.message = cylRunAllDone(queue.length, others);
   }
 
   private chipColor(status: string): string {

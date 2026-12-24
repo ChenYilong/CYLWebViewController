@@ -61,7 +61,10 @@ export function cylRegisterExampleRoutes(router: CYLLocalRouter, origin: (host: 
   router.route('/status/', (request: CYLLocalRequest): CYLLocalResponse => {
     const last = request.path.substring(request.path.lastIndexOf('/') + 1);
     const number = /^[0-9]{1,3}$/.test(last) ? Number(last) : 400;
-    return CYLLocalResponse.text('status ' + last, number >= 100 && number <= 599 ? number : 400, CYL_TEXT);
+    const response = CYLLocalResponse.text('status ' + last, number >= 100 && number <= 599 ? number : 400, CYL_TEXT);
+    // [EN] The burst page asks it from another origin. [CN] 并发页面从另一个源请求它。
+    response.headers.push(new CYLHeaderPair('Access-Control-Allow-Origin', '*'));
+    return response;
   });
   router.route('/slow', (request: CYLLocalRequest): CYLLocalResponse => {
     const ms = cylSlowMs(request);

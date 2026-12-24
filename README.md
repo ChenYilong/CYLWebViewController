@@ -32,11 +32,11 @@ of `SKILL.md`.
 
 - **[CN]** Skill 内容：SwiftPM 安装、WebView 复用池、引擎与模块、来源规则、Ajax hook、从上游项目迁移，
   以及与 CYLTabBarController、CollectionViewClassifyMenu、CYLSearchViewController、CYLTableViewPlaceHolder
-  组合使用的写法和检查清单（第 6 节是 2026-12-16 在提交 `a8194f9` 上对照代码核对过的事实）。片段尚未在 Mac 上编译，集成后请自己编译一次。
+  组合使用的写法和检查清单（第 6 节是 2026-12-16 在提交 `a8194f9` 上对照代码核对过的事实）。第 3、4 节的 Swift 代码块在 2026-12-25 用 Xcode 27.2（27B52）编译过（通用 iOS 模拟器目标，Swift 5 语言模式），没有运行；用编码助手执行本 skill 尚未试过。集成后请自己编译一次。
 - **[EN]** What the skill covers: the SwiftPM install, the web view pool, the engine and a module, the origin rules, the
   Ajax hook, the upstream migration, composing it with CYLTabBarController, CollectionViewClassifyMenu,
   CYLSearchViewController and CYLTableViewPlaceHolder, and a checklist (section 6 holds facts checked against the code
-  on 2026-12-16 at commit `a8194f9`). The snippets are not yet compiled on a Mac; build once after integrating.
+  on 2026-12-16 at commit `a8194f9`). The Swift code blocks of sections 3 and 4.1 to 4.4 were compiled on 2026-12-25 with Xcode 27.2 (27B52), for the generic iOS Simulator destination in Swift 5 language mode, and not run; using the skill with a coding assistant is untested. Build once after integrating.
 - **[CN]** 不用编码助手？见下方 [安装](#安装--installation)。**[EN]** No coding assistant? See
   [Installation](#安装--installation) below.
 
@@ -88,10 +88,11 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
    *Success / 成功标志:* an XHR / fetch POST with a body reaches your server whole.
 10. **Optional: a plain `WKWebView` instead of `CYLWebView` / 可选：用普通 WKWebView.** Forward the JS prompt to
     `webView.cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` (this is what makes `syncCall` work) and
-    call `engine.config.applyPageRules(forPageURL:)` on every main-frame navigation.
+    call `engine.config.applyPageRules(forPageURL:)` on every main-frame navigation. Call `engine.cancelAjaxRequests()` from
+    `webView(_:didCommit:)`, so the requests of the replaced page end / 在 `webView(_:didCommit:)` 中调用它，结束被取代页面的请求。
 11. **Optional: HTTPDNS, offline packages, tab bar, search field / 可选：HTTPDNS、离线包、Tab、搜索栏.** `CYLWebHostMapping.setHostMappings`,
     `CYLOfflinePackage` (`cyl-offline://` scheme) and the compositions with the sibling libraries are in the skill, sections 3 and 4.
-12. **Build, then run the checklist / 编译并执行清单.** Build once on a Mac (the skill's snippets are not compiled), then go through
+12. **Build, then run the checklist / 编译并执行清单.** Build once on a Mac (the skill's snippets were compiled with Xcode 27.2 only), then go through
     the skill's section 5 checklist. If something fails, read [docs/Issues.md](docs/Issues.md) and [docs/FAQ.md](docs/FAQ.md) first.
 13. **Update the skill later / 以后更新 skill.** Run the same `curl` again after you move to a newer commit of the library, so the
     skill matches the code you build. 升级库之后重新执行同一条 `curl`。
@@ -337,6 +338,7 @@ console.log('receive vc title：', res.title);
 
 ```swift
 // [EN] HTTPDNS for the pages (one call feeds the proxy and, when installed, Cronet) [CN] 网页的 HTTPDNS（一次调用同时供给代理与已安装的 Cronet）
+// [EN] Call it before the first page of the host loads (see the note below) [CN] 请在该域名第一个页面加载之前调用（见下方说明）
 CYLWebHostMapping.setHostMappings(["api.example.com": "203.0.113.10"]) { active in }
 // [EN] Optional product `CYLWebViewControllerCronet`: the requests the Ajax hook takes over go through Cronet [CN] 可选产品：Ajax hook 接管的请求经 Cronet 发出
 CYLJSBridgeCronet.install(hostMappings: ["api.example.com": "203.0.113.10"])
@@ -345,8 +347,14 @@ CYLJSBridgeCronet.install(hostMappings: ["api.example.com": "203.0.113.10"])
 try CYLJSBridgeNetworkEngine.install(hostMappings: ["api.example.com": "203.0.113.10"])
 ```
 
-[EN] `CYLJSBridgeNetworkEngine` (Swift only) sends the hooked requests with a `URLSession` that the engine of [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) installed itself into: HTTPDNS answers, the page gets the real response headers and the streamed body, the local-proxy road and the default path stay as they are until you call it. The package depends on CYLCURLNetworking by revision for now (0.3.0 has no libcurl engine). With the `Cronet` trait of CYLCURLNetworking the engine cannot install into a session and `install` throws; use `CYLJSBridgeCronet`. Notes: [docs/Dual-Platform-Network.md](docs/Dual-Platform-Network.md).
-[CN] `CYLJSBridgeNetworkEngine`（仅 Swift）用 [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) 的引擎自行装入的 `URLSession` 发送被 hook 的请求：支持 HTTPDNS 答案，页面拿到真实响应头与流式响应体；不调用时本地代理路径与默认路径保持不变。包暂按 revision 依赖 CYLCURLNetworking（0.3.0 不含 libcurl 引擎）。使用 CYLCURLNetworking 的 `Cronet` trait 时引擎无法装入 session，`install` 会抛错；请改用 `CYLJSBridgeCronet`。说明：[docs/Dual-Platform-Network.md](docs/Dual-Platform-Network.md)。
+[CN] 请在该域名的第一个页面加载之前调用 `CYLWebHostMapping.setHostMappings`。此前直连加载过的域名，可能经 WebKit 仍打开着的连接继续访问而不使用映射（iOS 26.5 模拟器实测：3 次中 3 次，代理没有收到该域名的 CONNECT）。iOS 17.5（模拟器）上 WebKit 让 `https://` 走代理，明文 `http://` 不走，因此映射的 `http://` 域名在该系统上不生效（`wss://` 未测）；iOS 26.5 上 `http://` 也生效；其他 17.x 与 18.x 版本未测。  
+[EN] Call `CYLWebHostMapping.setHostMappings` before the first page of that host loads. A host that was loaded directly before can go on without the mapping, over a connection WebKit already has open (measured on the iOS 26.5 simulator: 3 of 3 runs, the proxy got no CONNECT for the host). On iOS 17.5 (simulator) WebKit sends `https://` through the proxy and plain `http://` not, so a mapped `http://` host is not mapped there (`wss://` is not measured); on iOS 26.5 `http://` works too; other 17.x and 18.x versions are not measured.
+
+[CN] `CYLWebHostMapping.setHostAddresses` 每个域名可给多个地址：网页的代理按顺序尝试，不应答的地址占用 10 秒（`CYLLocalProxy.shared.connectTimeout` 默认值）后才试下一个；Cronet 与 libcurl 引擎只用第一个地址。某域名映射的地址全部失败时如何处理由 `CYLWebHostMapping.fallbackToSystemDns`（默认 true）决定；没有映射、或列表中没有有效 IP 字面量的域名总是使用系统 DNS。它就是 `CYLLocalProxy.shared` 的值，没有自己的副本。  
+[EN] `CYLWebHostMapping.setHostAddresses` takes several addresses per host: the proxy of the web pages tries them in order, and a silent one takes 10 s (`CYLLocalProxy.shared.connectTimeout`, the default) before the next; Cronet and the libcurl engine use the first address only. `CYLWebHostMapping.fallbackToSystemDns` (default true) decides what happens when every mapped address of a host fails; a host without a mapping, or without a valid IP literal in its list, always goes to the system DNS. It is the value of `CYLLocalProxy.shared`, not a copy of its own.
+
+[EN] `CYLJSBridgeNetworkEngine` (Swift only) sends the hooked requests with a `URLSession` that the engine of [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) installed itself into: HTTPDNS answers, the page gets the real response headers and the streamed body, the local-proxy road and the default path stay as they are until you call it. The package requires CYLCURLNetworking 1.101.2 or a later 1.101 patch. With the `Cronet` trait of CYLCURLNetworking the engine cannot install into a session and `install` throws; use `CYLJSBridgeCronet`. Notes: [docs/Dual-Platform-Network.md](docs/Dual-Platform-Network.md).
+[CN] `CYLJSBridgeNetworkEngine`（仅 Swift）用 [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) 的引擎自行装入的 `URLSession` 发送被 hook 的请求：支持 HTTPDNS 答案，页面拿到真实响应头与流式响应体；不调用时本地代理路径与默认路径保持不变。包依赖 CYLCURLNetworking 1.101.2 或更高的 1.101 补丁版本。使用 CYLCURLNetworking 的 `Cronet` trait 时引擎无法装入 session，`install` 会抛错；请改用 `CYLJSBridgeCronet`。说明：[docs/Dual-Platform-Network.md](docs/Dual-Platform-Network.md)。
 
 ### 离线包 / Offline packages（iOS 17+）
 

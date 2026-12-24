@@ -1,6 +1,62 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Behaviour change**: the Ajax hook sends the page's own address (without the fragment) as `Referer` instead of the address of the page before it, and follows a meta referrer of `no-referrer`, `origin`, `strict-origin` or `same-origin`, and the `fetch` options `referrerPolicy` and `referrer: ''` (another `referrer` address is not followed); an address over 4096 characters is cut to the origin; Android and HarmonyOS now send the same as iOS for a directly opened page.
+- **[CN]** **行为变化**：Ajax hook 以页面自身地址（不含片段）作为 `Referer`，不再使用上一个页面的地址，并遵循 meta referrer 的 `no-referrer`、`origin`、`strict-origin` 与 `same-origin`，以及 `fetch` 的 `referrerPolicy` 与 `referrer: ''`（其他 `referrer` 地址不按它发送）；超过 4096 个字符的地址截为源；直接打开的页面在 Android、HarmonyOS 与 iOS 上发送一致。
+- **[EN]** With the Ajax hook, `xhr.responseURL` is set from readyState 2 on.
+- **[CN]** 启用 Ajax hook 时，`xhr.responseURL` 从 readyState 2 起即有值。
+- **[EN]** `fetch('')` works in a `srcdoc` iframe. Only a `srcdoc` document claims its `document.referrer`; other `about:` documents send no `Referer`. The referrer policies and the 4096 cut apply in `srcdoc` too, and `fetch('')` follows a `<base href>`.
+- **[CN]** `srcdoc` iframe 中的 `fetch('')` 现在可用。只有 `srcdoc` 文档声明其 `document.referrer`；其他 `about:` 文档不发送 `Referer`。referrer 策略与 4096 字符的截断在 `srcdoc` 中同样适用；`fetch('')` 按 `<base href>` 解析。
+- **[EN]** Ajax request ids start in a wider range.
+- **[CN]** Ajax 请求 id 的起始值取自更大的范围。
+- **[EN]** `fetch` keeps the `keepalive` option. A text, `URLSearchParams`, `ArrayBuffer` or `FormData` (without files) body is handed over at once and the request goes on after the page is left; a `Blob` or `File` body is read first, and the request is lost when the page is left before that.
+- **[CN]** `fetch` 保留 `keepalive` 选项。文本、`URLSearchParams`、`ArrayBuffer` 与不含文件的 `FormData` 请求体立即交出，离开页面后请求继续执行；`Blob` 或 `File` 请求体要先读取，若在此之前离开页面，请求丢失。
+- **[EN]** A page restored from the back/forward cache gets an error event for every request that was still open, instead of waiting for ever, and aborts it in native code (not `keepalive`). A relative request address follows `<base href>` and is fixed when `open` is called, and on HarmonyOS `keepalive` requests have their own slots. A second `send` without `open` leaves the running request alone; an xhr opened again (also while its body is read, in `readystatechange`, or after the hook is switched off) gets no events and no values of the earlier request; a body that cannot be read ends with `error`.
+- **[CN]** 从后退/前进缓存恢复的页面，对仍未结束的每个请求收到 error 事件，而不是一直等待，并在原生中止该请求（`keepalive` 除外）。请求的相对地址按 `<base href>` 解析，并以调用 `open` 时为准；HarmonyOS 上 `keepalive` 请求使用单独的并发名额。未重新 `open` 的第二次 `send` 不影响正在进行的请求；重新 `open` 的 xhr（包括读取请求体期间、`readystatechange` 中或关闭 hook 之后）不再收到旧请求的事件与值；无法读取的请求体以 `error` 结束。
+- **[EN]** **Behaviour change**, HarmonyOS: hooked answers have a size limit by default (`ajaxMaxResponseBytes`: a sixteenth of the memory the app can still use); a larger answer ends with status 0.
+- **[CN]** **行为变化**（HarmonyOS）：hook 请求的应答默认有大小上限（`ajaxMaxResponseBytes`：App 仍可使用内存的十六分之一）；更大的应答以状态 0 结束。
+- **[EN]** The Mini Program completes a typed address like CYLSearchViewController: http for `localhost`, `*.localhost` and IP literals.
+- **[CN]** 小程序按 CYLSearchViewController 的规则补全地址：`localhost`、`*.localhost` 与 IP 字面量用 http。
+- **[EN]** Examples: the test panels ask a failed probe again for a few seconds and restart the host mapping proxy for each mapped case. On Android, HarmonyOS, Flutter and React Native a card that could not start keeps no older status, and Run all names it with the reason.
+- **[CN]** 示例：测试面板会在数秒内重问失败的检查，并为每个带映射的用例重启主机映射代理。Android、HarmonyOS、Flutter 与 React Native 上，未能启动的卡片不保留旧状态，Run all 会列出它及原因。
+- **[EN]** **Behaviour change**, iOS: running hooked requests end when another page replaces the page; a `fetch` with `keepalive` goes on. An app with its own `WKWebView` calls `cancelAjaxRequests()` from `webView(_:didCommit:)`.
+- **[CN]** **行为变化**（iOS）：页面被另一个页面取代时，正在进行的 hook 请求随之结束；带 `keepalive` 的 `fetch` 继续。使用自己 `WKWebView` 的 App 在 `webView(_:didCommit:)` 中调用 `cancelAjaxRequests()`。
+- **[EN]** **Behaviour change**, iOS: hooked answers have a size limit by default (`ajaxMaxResponseBytes`: a sixteenth of the memory the app can still use); a larger answer ends with status 0.
+- **[CN]** **行为变化**（iOS）：hook 请求的应答默认有大小上限（`ajaxMaxResponseBytes`：App 仍可使用内存的十六分之一）；更大的应答以状态 0 结束。
+- **[EN]** **Behaviour change**, iOS: an https page can no longer request an http address (`localhost`, `127.0.0.0/8` and `[::1]` stay allowed).
+- **[CN]** **行为变化**（iOS）：https 页面不能再请求 http 地址（`localhost`、`127.0.0.0/8` 与 `[::1]` 仍允许）。
+- **[EN]** **Behaviour change**, iOS: `CYLWebBrowserViewController` shows its error page for a main page with status 400 or more.
+- **[CN]** **行为变化**（iOS）：主页面状态码不小于 400 时，`CYLWebBrowserViewController` 显示错误页。
+- **[EN]** **Behaviour change**, iOS: for a network error the page gets a fixed text; the full error goes to `ajaxHookEventHandler`.
+- **[CN]** **行为变化**（iOS）：网络错误时页面得到固定文本；完整错误交给 `ajaxHookEventHandler`。
+- **[EN]** iOS: an address that WebKit refuses to open (such as port 9) shows the browser's error page with the typed address. iOS 26.5 reports no failure and showed a blank page before; `CYLWebView.navigationRefusedHandler` reports it there. iOS 27.2 reports `WebKitErrorDomain` 103 and stays on the page before it.
+- **[CN]** iOS：WebKit 拒绝打开的地址（如 9 端口）显示浏览器的错误页及输入的地址。iOS 26.5 不报告失败，此前显示空白页；该系统上由 `CYLWebView.navigationRefusedHandler` 报告。iOS 27.2 报告 `WebKitErrorDomain` 103，并停留在之前的页面。
+- **[EN]** iOS: while the error page is shown, the address field shows the address that failed, not that of the page before it.
+- **[CN]** iOS：错误页显示期间，地址栏显示失败的地址，而不是之前页面的地址。
+- **[EN]** iOS: `CYLWebView` also implements the navigation policy method with preferences; a delegate that has only the plain method is asked as before, and a `CYLWebView` subclass that overrides the plain method is called as before.
+- **[CN]** iOS：`CYLWebView` 现在也实现带 preferences 的导航决策方法；只实现普通方法的 delegate 照旧被询问，重写普通方法的 `CYLWebView` 子类照旧被调用。
+- **[EN]** iOS error page: after a form POST that was answered with status 400 or more, Retry and refresh load the address with GET; the form is not sent again. Known cost: after Back and Forward to that page a refresh sends it again.
+- **[CN]** iOS 错误页：表单 POST 得到 400 及以上状态码后，重试与刷新以 GET 加载该地址，不再次发送表单。已知代价：后退再前进回到该页面后，刷新会再次发送。
+- **[EN]** iOS: text that the user types into the address field stays while a page loads or fails; when editing ends without a submit, the page's address is back.
+- **[CN]** iOS：用户在地址栏输入的内容在页面加载或失败期间保留；未提交就结束编辑时，恢复显示页面地址。
+- **[EN]** iOS: in a frame without an origin (sandboxed, `data:`, `file:`), the answer of a hooked request runs only when the scheme and host (with port) of the frame's document fit those of the address that asked; where that address is empty, `about:` or `javascript:`, the document must be an `about:` or `file:` one.
+- **[CN]** iOS：没有源的 frame（sandbox、`data:`、`file:`）中，hook 请求的应答仅在 frame 当前文档的 scheme 与 host（含端口）同发起请求的地址一致时执行；该地址为空、`about:` 或 `javascript:` 时，文档须为 `about:` 或 `file:` 文档。
+- **[EN]** iOS local server (`CYLLocalServerKit`): the folder is resolved for each request, and `start()` reports a listener that failed instead of waiting for its time limit.
+- **[CN]** iOS 本地服务器（`CYLLocalServerKit`）：每个请求都重新解析目录；监听器失败时 `start()` 直接报告，而不是等到超时。
+- **[EN]** iOS: `CYLWebHostMapping.setHostAddresses` takes several addresses per host: the proxy of the web pages tries them in order, and a silent one takes 10 s (`CYLLocalProxy.shared.connectTimeout`, the default) before the next; Cronet and the libcurl engine use the first address only. `CYLWebHostMapping.fallbackToSystemDns` (default true) decides what happens when every mapped address of a host fails; a host without a mapping, or without a valid IP literal in its list, always goes to the system DNS. It is the value of `CYLLocalProxy.shared`, not a copy of its own.
+- **[CN]** iOS：`CYLWebHostMapping.setHostAddresses` 每个域名可给多个地址：网页的代理按顺序尝试，不应答的地址占用 10 秒（`CYLLocalProxy.shared.connectTimeout` 默认值）后才试下一个；Cronet 与 libcurl 引擎只用第一个地址。某域名映射的地址全部失败时如何处理由 `CYLWebHostMapping.fallbackToSystemDns`（默认 true）决定；没有映射、或列表中没有有效 IP 字面量的域名总是使用系统 DNS。它就是 `CYLLocalProxy.shared` 的值，没有自己的副本。
+- **[EN]** **Behaviour change**, iOS: `CYLJSBridgeCronet.install(hostMappings:)` returns false and changes nothing while another module's transport is set (before, it replaced it without a word); `uninstall()` removes only its own.
+- **[CN]** **行为变化**（iOS）：其他模块的传输层已设置时，`CYLJSBridgeCronet.install(hostMappings:)` 返回 false 且不改变任何东西（此前会不作提示地替换）；`uninstall()` 只移除自己设置的内容。
+- **[EN]** Examples: the burst case (M) loads its page from 127.0.0.1 and sends the requests to `api.cyl.test`, so it also runs with the host mapping off and counts 50 failures. `burst.html` takes `host=api.cyl.test` only. The example servers send `Access-Control-Allow-Origin` on `/status/<n>`.
+- **[CN]** 示例：并发用例（M）从 127.0.0.1 加载页面、向 `api.cyl.test` 发请求，因此映射关闭时也能运行，并统计出 50 个失败。`burst.html` 只接受 `host=api.cyl.test`。示例服务在 `/status/<n>` 上返回 `Access-Control-Allow-Origin`。
+- **[EN]** **Action needed**, Android, Flutter, React Native: the HTTPDNS proxy is now `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2` (CYLCURLNetworking 1.101.2); the Kotlin package is unchanged. An app that added the group `com.chenyilong` to its own Gradle files changes the Maven address to commit `dc46c8d1` and the filter to this module (docs/HTTPDNS-Android.md).
+- **[CN]** **需要操作**（Android、Flutter、React Native）：HTTPDNS 代理改为 `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2`（CYLCURLNetworking 1.101.2），Kotlin 包名不变。在自己的 Gradle 文件里添加过 group `com.chenyilong` 的 App，需要把 Maven 地址改到提交 `dc46c8d1`，过滤改为这一个模块（见 docs/HTTPDNS-Android.md）。
+- **[EN]** Android, Flutter, React Native: an app with HTTPDNS on could stop with an uncaught `SocketException` "Socket is closed"; CYLCURLNetworking 1.101.2 repairs it.
+- **[CN]** Android、Flutter、React Native：启用 HTTPDNS 的 App 可能因未捕获的 `SocketException` “Socket is closed” 退出；CYLCURLNetworking 1.101.2 已修复。
+- **[EN]** iOS: CYLCURLNetworking is required by version (1.101.2 up to the next minor version) instead of by commit.
+- **[CN]** iOS：CYLCURLNetworking 改为按版本号依赖（1.101.2 起、下一个次版本号之前），不再按提交固定。
+- **[EN]** iOS, with the libcurl engine: a 3xx answer without a `Location` header now reaches the page with its real status and body; before, the page got status 0.
+- **[CN]** iOS（libcurl 引擎）：不带 `Location` 头的 3xx 应答现在以真实的状态码和内容到达页面；此前页面得到状态 0。
 - **[EN]** iOS, Ajax: `X-HTTP-Method`, `X-HTTP-Method-Override` and `X-Method-Override` set by a page are dropped when the value names `CONNECT`, `TRACE` or `TRACK`.
 - **[CN]** iOS，Ajax：页面设置的 `X-HTTP-Method`、`X-HTTP-Method-Override`、`X-Method-Override`，当值中含 `CONNECT`、`TRACE` 或 `TRACK` 时被丢弃。
 - **[EN]** **Behaviour change**, iOS, Ajax: a redirect to an address with a user name or password ends in a network error when the target is of another origin than the page or the chain has left the page's origin.
@@ -11,8 +67,8 @@
 - **[CN]** iOS，`CYLWebBrowserViewController`：加载失败后的重试与刷新加载失败的那个地址，而不是它之前的页面；错误页显示该地址。刷新失败时仍按重新加载处理，app 链接失败后回到它之前的页面，后退或前进失败后历史记录保持不变。
 - **[EN]** iOS, `CYLWebHostMapping`: `stop()` while the proxy is still starting is no longer undone by the late start, and every completion of `setHostMappings` is called once (`false` after `stop()`).
 - **[CN]** iOS，`CYLWebHostMapping`：代理仍在启动时调用的 `stop()` 不再被稍后完成的启动撤销；`setHostMappings` 的每个 completion 都调用一次（`stop()` 之后为 `false`）。
-- **[EN]** iOS, `CYLWebHostMapping`: `stop()` also clears the mapping of the installed Cronet or libcurl engine and calls `mappingsHandler` with an empty dictionary. libcurl can still use an old address for a host it already used, from its DNS cache (about 60 s) or over an open connection.
-- **[CN]** iOS，`CYLWebHostMapping`：`stop()` 同时清除已安装的 Cronet 或 libcurl 引擎的映射，并以空字典调用 `mappingsHandler`。对已经访问过的主机，libcurl 仍可能从其 DNS 缓存（约 60 秒）或已打开的连接使用旧地址。
+- **[EN]** iOS, `CYLWebHostMapping`: `stop()` also clears the mapping of the installed Cronet or libcurl engine and calls `mappingsHandler` with an empty dictionary.
+- **[CN]** iOS，`CYLWebHostMapping`：`stop()` 同时清除已安装的 Cronet 或 libcurl 引擎的映射，并以空字典调用 `mappingsHandler`。
 - **[EN]** **Behaviour change**, iOS and Android, Ajax: once a redirect chain has left the page's origin, the request stays cross-origin, also when it comes back: every answer needs CORS and cookies need `withCredentials`, and after another origin has redirected to a different one `Origin` is `null`.
 - **[CN]** **行为变化**（iOS、Android，Ajax）：重定向链一旦离开页面的源，请求即保持跨源，回到页面的源也一样：之后每个应答都需要 CORS，cookie 需要 `withCredentials`；其他源重定向到另一个源之后，`Origin` 为 `null`。
 - **[EN]** **Behaviour change**, HarmonyOS, Ajax: an https page can request only https addresses, redirect targets included; `localhost`, `127.0.0.0/8` and `[::1]` stay allowed over http.

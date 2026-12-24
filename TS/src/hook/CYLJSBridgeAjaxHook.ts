@@ -6,13 +6,15 @@ import { CYLJSBridgeUtil, CYLJSBridgeIframe } from "../util/CYLJSBridgeUtil"
 //      `src/version.js`): ajax-hook 3.1.0 by wendux (https://github.com/wendux/Ajax-hook, MIT) with its open issues and
 //      pull requests applied. Kept as the folder has it, with no bridge code inside, so that the folder's own
 //      `test/unit.js` runs against this file (`node TS/test/ajax-hook-engine.test.js`). A change of the folder is
-//      brought over here; the bridge code is in part 2. The only differences from the folder: three `: any`
-//      annotations the TypeScript build needs.
+//      brought over here; the bridge code is in part 2. The differences from the folder: three `: any` annotations the
+//      TypeScript build needs; a value the proxy holds stays valid after `unHook`; `responseURL` in `responseAttrs` and
+//      `resolve`, cleared in `reject`; `open` after `unHook` drops the values of the earlier request; no `load`, `error` or `loadend` after a `readystatechange` handler opened the xhr again; the first `readystatechange` of a synchronous request; the `cylPendingSends` count.
 // [CN] 第一部分：hook 引擎。即 `cyl-ajax-hook` 文件夹的代码（`src/xhr-hook.js`、`src/xhr-proxy.js`、`src/version.js`）：
 //      wendux 的 ajax-hook 3.1.0（https://github.com/wendux/Ajax-hook，MIT），并应用了其未关闭的 issue 与 PR。
 //      保持与文件夹一致，内部不含桥接代码，因此文件夹自带的 `test/unit.js` 可直接对本文件运行
 //      （`node TS/test/ajax-hook-engine.test.js`）。文件夹有改动时同步到这里；桥接代码在第二部分。
-//      与文件夹的唯一差异：TypeScript 构建所需的三处 `: any` 标注。
+//      与文件夹的差异：TypeScript 构建所需的三处 `: any` 标注；代理持有的值在 `unHook` 之后仍有效；`responseAttrs` 与 `resolve`
+//      中的 `responseURL`，并在 `reject` 中清除；`unHook` 之后的 `open` 丢弃上一个请求的值；`readystatechange` 处理函数重新 open 后不再触发 `load`、`error`、`loadend`；同步请求的第一个 `readystatechange`；`cylPendingSends` 计数。
 // ===========================================================================
 
 // ---- cyl-ajax-hook/src/version.js
@@ -232,6 +234,12 @@ export function hook(proxy, win) {
       var xhr = this && this[OriginXhr];
       if (!xhr) throw new TypeError('Illegal invocation');
       var args = [].slice.call(arguments);
+      // [EN] Without the hook the proxy `open` below does not run: the values of the earlier request are dropped here.
+      //      [CN] 卸载 hook 后下面的代理 `open` 不再执行：在此丢弃上一个请求的值。
+      if (!hooking && fun === 'open') {
+        for (var i = 0; i < responseAttrs.length; ++i) delete this[responseAttrs[i] + '_'];
+        xhr.resHeader = null;
+      }
       if (proxy[fun] && hooking) {
         var ret = proxy[fun].call(this, args, xhr)
         // If the proxy return value exists, return it directly,
@@ -336,7 +344,10 @@ Handler[prototype] = Object.create({
     if (typeof response.responseURL === 'string') {
       xhrProxy.responseURL = response.responseURL;
     }
+    var config = xhr.config;
     triggerListener(xhr, eventReadyStateChange);
+    // [EN] Opened again by that handler: this request has no further events. [CN] 被该处理函数重新 open：本请求不再有事件。
+    if (xhr.config !== config) return;
     triggerListener(xhr, eventLoad);
     triggerListener(xhr, eventLoadEnd);
   },
@@ -345,10 +356,16 @@ Handler[prototype] = Object.create({
     var xhr = this.xhr;
     xhrProxy.readyState = 4;
     xhrProxy.status = 0;
+    // [EN] A request that ends in an error names no address, also when its headers had arrived. [CN] 以错误结束的请求没有地址，即使已收到响应头。
+    if (xhrProxy.responseURL) {
+      xhrProxy.responseURL = '';
+    }
     // Same order as the browser: readystatechange(4), then the error event.
     // Callers which only listen to `onreadystatechange` (eg. SockJS) would
     // wait forever otherwise (#88, #112, #134).
+    var config = xhr.config;
     triggerListener(xhr, eventReadyStateChange);
+    if (xhr.config !== config) return;
     triggerListener(xhr, (error && error.type) || eventError);
     triggerListener(xhr, eventLoadEnd);
   }
@@ -567,7 +584,9 @@ function proxyAjax(proxy, win) {
           counter.cylPendingSends--;
           onRequest(config, new RequestHandler(xhr, config));
         }
-        config.async === false ? req() : setTimeout(req)
+        // [EN] `sendNow` on the xhr: its callbacks are set already, and the page may be left before a timer runs.
+        // [CN] xhr 上的 `sendNow`：回调已经设置好，而页面可能在定时器执行前就已离开。
+        config.async === false || this.sendNow ? req() : setTimeout(req)
         return true;
       }
     },
@@ -684,6 +703,79 @@ function finishWithError(xhr: any, type: string, message?: any) {
 	new (ErrorHandler as any)(xhr, error).reject(error);
 }
 
+// [EN] The first request id of a document: up to 52 random bits, so ids stay exact numbers on both sides.
+// [CN] 文档的第一个请求 id：最多 52 个随机位，两端都能精确表示该数值。
+function firstRequestId(): number {
+	const source: any = (window as any).crypto;
+	if (source && source.getRandomValues) {
+		const parts = source.getRandomValues(new Uint32Array(2));
+		return (parts[0] % 0x100000) * 0x100000000 + parts[1];
+	}
+	return Math.floor(Math.random() * 0x10000000000000);
+}
+
+const REFERRER_POLICIES: Array<string> = ['no-referrer', 'no-referrer-when-downgrade', 'origin', 'origin-when-cross-origin',
+	'same-origin', 'strict-origin', 'strict-origin-when-cross-origin', 'unsafe-url'];
+
+// [EN] The policy of the page's `<meta name="referrer">` elements, the last known value; '' without one. A policy of a
+//      response header cannot be read by a script. [CN] 页面 `<meta name="referrer">` 的策略，取最后一个可识别的值；没有则为 ''。
+//      响应头中的策略脚本无法读取。
+// [EN] Limit: `same-origin` is applied to the first address only; a redirect to another origin still carries the origin.
+// [CN] 限制：`same-origin` 只按首个地址判断；重定向到其他源时仍带有源。
+function referrerPolicy(): string {
+	let policy: string = '';
+	const metas: any = document.querySelectorAll ? document.querySelectorAll('meta[name]') : [];
+	for (let i = 0; i < metas.length; i++) {
+		if (String(metas[i].getAttribute('name')).toLowerCase() !== 'referrer') {
+			continue;
+		}
+		let value: string = String(metas[i].getAttribute('content') || '').trim().toLowerCase();
+		value = value === 'never' ? 'no-referrer' : value === 'always' ? 'unsafe-url' :
+			value === 'origin-when-crossorigin' ? 'origin-when-cross-origin' : value;
+		if (REFERRER_POLICIES.indexOf(value) >= 0) {
+			policy = value;
+		}
+	}
+	return policy;
+}
+
+// [EN] The `referer` of a request to `url`, as a browser takes it from the page itself: its address without the
+//      fragment; '' for none. Native code reduces it to the origin for another origin, and drops it from https to http.
+// [CN] 发往 `url` 的请求的 `referer`，与浏览器一致取自页面本身：去掉片段的页面地址；'' 表示不发送。发往其他源时原生只发送源，
+//      https 到 http 时不发送。
+// [EN] A native side from before this change ignores '' and falls back to the frame address.
+// [CN] 本次改动之前的原生端会忽略 ''，并退回使用 frame 地址。
+function refererOfPage(url: string, own_policy?: string): string | null {
+	// [EN] The policy of the request itself (`fetch`) wins over the page's. [CN] 请求自身（`fetch`）的策略优先于页面的策略。
+	const policy: string = REFERRER_POLICIES.indexOf(own_policy) >= 0 ? own_policy : referrerPolicy();
+	if (policy === 'no-referrer') {
+		return '';
+	}
+	// [EN] An about: document has no address of its own: a srcdoc one claims the one it was given, any other none. The rules below
+	//      hold for that address too.
+	// [CN] about: 文档没有自己的地址：srcdoc 使用它得到的地址，其他的不发送。下面的规则同样适用于该地址。
+	let page: string = window.location.href.split('#')[0];
+	if (window.location.protocol === 'about:') {
+		page = page === 'about:srcdoc' ? document.referrer.split('#')[0] : '';
+	}
+	if (page === '') {
+		return '';
+	}
+	try {
+		const own: URL = new URL(page);
+		if (policy === 'origin' || policy === 'strict-origin') {
+			return own.origin + '/';
+		}
+		if (policy === 'same-origin' && new URL(url, document.baseURI).origin !== own.origin) {
+			return '';
+		}
+		// [EN] As a browser: an address over 4096 characters is cut to the origin. [CN] 与浏览器一致：超过 4096 个字符时只发送源。
+		return page.length > 4096 ? own.origin + '/' : page;
+	} catch (e) {
+		return '';
+	}
+}
+
 /**
  * AJAX 相关方法
  */
@@ -694,7 +786,7 @@ export class _CYLJSBridgeXHR {
 	//      keys requests by id, so two frames must not pick overlapping ranges (PR 4 review).
 	// [CN] 在较大范围内随机起始：每个 frame（以及每个页面）从各自的起点计数，而原生按 id 存放请求，因此两个 frame
 	//      不能选到重叠的区间（PR 4 评审）。
-	public static globalId: number = Math.floor(Math.random() * 1000000000);
+	public static globalId: number = firstRequestId();
 	// [EN] The requests native code has not finished yet, by id: {id, xhr, handler, config}.
 	// [CN] 原生尚未完成的请求，按 id 存放：{id, xhr, handler, config}。
 	public static cache: any = {};
@@ -739,6 +831,14 @@ export class _CYLJSBridgeXHR {
 		let xhr: any = record.xhr;
 		let xhrProxy: any = record.handler.xhrProxy;
 		let readyState: number = state.readyState;
+
+		// [EN] The xhr was opened again: this answer is for nobody. [CN] xhr 已被重新 open：该应答无人接收。
+		if (record.config !== xhr.config) {
+			if (readyState === 4) {
+				_CYLJSBridgeXHR.forget(record);
+			}
+			return;
+		}
 
 		if (readyState === 4) {
 			_CYLJSBridgeXHR.forget(record);
@@ -791,6 +891,9 @@ export class _CYLJSBridgeXHR {
 		if (readyState >= 2) {
 			xhrProxy.status = state.status;
 			xhrProxy.statusText = state.statusText;
+			if (typeof state.responseURL === 'string') {
+				xhrProxy.responseURL = state.responseURL;
+			}
 			if (state.headers) {
 				xhr.resHeader = lowerCaseHeaders(state.headers);
 			}
@@ -850,6 +953,47 @@ export class _CYLJSBridgeXHR {
 			proxy: proxy,
 			version: version
 		};
+		// [EN] Registered before the page's own listeners, in the capture phase: their requests are not among the old ones.
+		// [CN] 在页面自己的监听器之前、于捕获阶段注册：它们发出的请求不会混入旧请求。
+		if (typeof window.addEventListener === 'function') {
+			window.addEventListener('pageshow', _CYLJSBridgeXHR.onPageShow as any, true);
+		}
+	}
+
+	/**
+	 * [EN] A page shown again from the back/forward cache: each request still open ends with `error`, as in a browser.
+	 *      Native code cancels them where it knows that the page was left; elsewhere the `abort` sent here does (not for
+	 *      keepalive requests). An id it does not know does nothing.
+	 * [CN] 从后退/前进缓存中重新显示的页面：仍未结束的请求以 `error` 结束，与浏览器一致。原生在得知页面离开时会取消它们；
+	 *      否则由这里发送的 `abort` 取消（keepalive 请求除外）。原生不认识的 id 不产生任何动作。
+	 */
+	private static onPageShow: Function = (event: any) => {
+		if (!event || event.persisted !== true) {
+			return;
+		}
+		// [EN] All are forgotten before the first event: a request its handler sends is a new one.
+		// [CN] 在第一个事件之前全部移除：事件处理函数里发出的请求是新请求。
+		let left: any[] = Object.keys(_CYLJSBridgeXHR.cache).map((id: any) => _CYLJSBridgeXHR.cache[id]);
+		left.forEach((record: any) => _CYLJSBridgeXHR.forget(record));
+		left.forEach((record: any) => {
+			// [EN] Unless a handler opened this xhr again. [CN] 除非某个处理函数重新 open 了该 xhr。
+			if (record.xhr.config !== record.config) {
+				return;
+			}
+			try {
+				finishWithError(record.xhr, eventError);
+			} catch (error) {
+				// [EN] A throwing handler of the page must not leave the others waiting; the page still sees it.
+				// [CN] 页面处理函数抛出异常时不能让其他请求一直等待；页面仍能看到该异常。
+				setTimeout(function () { throw error; });
+			}
+		});
+		// [EN] After the events: a bridge call that throws does not keep them from the page. [CN] 放在事件之后：桥调用抛出异常时页面仍收到事件。
+		left.forEach((record: any) => {
+			if (!record.handler.xhrProxy.cylKeepalive) {
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : record.id});
+			}
+		});
 	}
 
 	/**
@@ -913,11 +1057,18 @@ export class _CYLJSBridgeXHR {
 	 */
 	private static addressToSend: Function = (url: any) => {
 		let text: string = String(url);
-		if (window.location.protocol !== 'about:' && !/[^\x00-\x7F]/.test(text)) {
+		// [EN] A `<base href>` changes what a relative address means, and native code only knows the page's address.
+		// [CN] `<base href>` 改变相对地址的含义，而原生只知道页面地址。
+		const based: any = document.querySelector && document.querySelector('base[href]');
+		if (!based && window.location.protocol !== 'about:' && !/[^\x00-\x7F]/.test(text)) {
 			return text;
 		}
 		try {
-			return new URL(text, document.baseURI).href;
+			// [EN] `document.baseURI` keeps a `user:password@` of the base. [CN] `document.baseURI` 保留 base 中的 `user:password@`。
+			const base: URL = new URL(document.baseURI);
+			base.username = '';
+			base.password = '';
+			return new URL(text, base.href).href;
 		} catch (e) {
 			return text;
 		}
@@ -931,7 +1082,14 @@ export class _CYLJSBridgeXHR {
 		let xhr: any = handler.xhr;
 		let xhrProxy: any = handler.xhrProxy;
 		let state: any = requestState(config);
+		// [EN] `send` again without `open`: the request is already with native code. [CN] 未重新 `open` 又 `send`：请求已交给原生。
+		if (state.id !== undefined) {
+			return;
+		}
 		if (state.aborted) {// [EN] aborted between `send` and now [CN] 在 `send` 之后、此刻之前已被中止
+			return;
+		}
+		if (xhr.config !== config) {// [EN] opened again since [CN] 此后又被 open
 			return;
 		}
 
@@ -939,6 +1097,15 @@ export class _CYLJSBridgeXHR {
 		let record: any = {id: id, xhr: xhr, handler: handler, config: config};
 		state.id = id;
 		_CYLJSBridgeXHR.cache[id] = record;
+		// [EN] The earlier request of an xhr that was opened again is over. After the new record is in the cache, so that a
+		//      waiting switch-off does not take the hook off here. [CN] 被重新 open 的 xhr 的旧请求到此结束。在新记录进入缓存之后处理，
+		//      使等待中的关闭不会在此卸载 hook。
+		Object.keys(_CYLJSBridgeXHR.cache).map((key: any) => _CYLJSBridgeXHR.cache[key]).forEach((old: any) => {
+			if (old !== record && old.xhr === xhr) {
+				_CYLJSBridgeXHR.forget(old);
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : old.id});
+			}
+		});
 
 		// [EN] `open(method, url)` without the third argument is an asynchronous request.
 		// [CN] `open(method, url)` 不传第三个参数时是异步请求。
@@ -946,19 +1113,25 @@ export class _CYLJSBridgeXHR {
 		let timeout: number = requestAsync ? (Number(xhrProxy.timeout) || 0) : 0;
 		state.timeout = timeout;
 
-		window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'open', {
+		let opened: any = {
 			"id" : id,
 			"method" : config.method,
-			"url" : _CYLJSBridgeXHR.addressToSend(config.url),
+			"url" : state.url,
 			"scheme" : window.location.protocol,
 			"host" : window.location.hostname,
 			"port" : window.location.port,
-			"href" : window.location.href,
-			"referer" : document.referrer != "" ? document.referrer : null,
+			"href" : state.href,
+			"referer" : refererOfPage(state.url, xhrProxy.cylReferrerPolicy),
 			"useragent" : navigator.userAgent,
 			"async" : requestAsync,
 			"withCredentials" : !!config.withCredentials
-		});
+		};
+		// [EN] `fetch(…, {keepalive: true})`: native code does not cancel it when the page is left.
+		// [CN] `fetch(…, {keepalive: true})`：页面离开时原生不取消该请求。
+		if (xhrProxy.cylKeepalive) {
+			opened["keepalive"] = true;
+		}
+		window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'open', opened);
 
 		for (let headerName in config.headers) {
 			window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'setRequestHeader', {
@@ -986,7 +1159,9 @@ export class _CYLJSBridgeXHR {
 				}
 				_CYLJSBridgeXHR.forget(record);
 				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : id});
-				finishWithError(xhr, eventTimeout);
+				if (xhr.config === config) {
+					finishWithError(xhr, eventTimeout);
+				}
 			}, timeout);
 		}
 
@@ -1006,7 +1181,17 @@ export class _CYLJSBridgeXHR {
 				因为在主线程里进行同步 I/O 操作可能会阻塞用户界面。
 				https://developer.mozilla.org/zh-CN/docs/Web/API/FileReaderSync
 			*/
-			if (state.done) {// [EN] aborted or timed out while the body was read [CN] 读取 body 期间已中止或超时
+			// [EN] aborted, timed out or opened again while the body was read [CN] 读取 body 期间已中止、超时或被重新 open
+			if (state.done) {
+				return;
+			}
+			if (xhr.config !== config) {
+				// [EN] Native code has an opened request that will not be sent. Not `forget`: with a switch-off waiting that would take
+				//      the hook off between the page's `open` and its `send`. [CN] 原生有一个已 open 而不会发送的请求。不用 `forget`：
+				//      若有等待中的关闭，会在页面的 `open` 与 `send` 之间卸载 hook。
+				state.done = true;
+				_CYLJSBridgeXHR.deleteObject(id);
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : id});
 				return;
 			}
 
@@ -1021,6 +1206,25 @@ export class _CYLJSBridgeXHR {
 			// [EN] No answer (a refused prompt, a request native code no longer has) is an error, not silence.
 			// [CN] 没有应答（prompt 被拒绝、原生已无此请求）按错误结束，而不是无声无息。
 			_CYLJSBridgeXHR.setProperties(response || {id: bodyRequest.id, readyState: 4, status: 0, statusText: '', errorType: 'error'});
+		}
+
+		// [EN] A Blob or a file of the body cannot be read: the request is not sent and ends with `error`.
+		// [CN] body 中的 Blob 或文件无法读取：不发送请求，以 `error` 结束。
+		function bodyFailed() {
+			if (state.done) {
+				return;
+			}
+			let reopened: boolean = xhr.config !== config;
+			if (reopened) {
+				state.done = true;
+				_CYLJSBridgeXHR.deleteObject(id);
+			} else {
+				_CYLJSBridgeXHR.forget(record);
+			}
+			window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : id});
+			if (!reopened) {
+				finishWithError(xhr, eventError);
+			}
 		}
 
 		if (body === undefined || body === null) {
@@ -1047,6 +1251,7 @@ export class _CYLJSBridgeXHR {
 				sendBody(bodyRequest);
 			};
 
+			fileReader.onerror = bodyFailed;
 			fileReader.readAsDataURL(body);
 			return;
 		} else if (body instanceof FormData) {// 说明是表单
@@ -1055,7 +1260,7 @@ export class _CYLJSBridgeXHR {
 			CYLJSBridgeUtil.convertFormDataToJson(body, (json: any) => {
 				bodyRequest.value = json; 
 				sendBody(bodyRequest);
-			});
+			}, bodyFailed);
 			return;
 		} else {// 说明是字符串或者json
 			bodyRequest.value = body;
@@ -1151,7 +1356,15 @@ export class _CYLJSBridgeXHR {
 		 **/
 		let result: any = proxy({
 			onFilter: function (config: any) {
-				return !_CYLJSBridgeXHR.isLeftToThePage(config.url);
+				if (_CYLJSBridgeXHR.isLeftToThePage(config.url)) {
+					return false;
+				}
+				// [EN] As a browser: the address is that of `open`, a later route change does not move it.
+				// [CN] 与浏览器一致：地址以 `open` 时为准，之后的路由变化不影响它。
+				let state: any = requestState(config);
+				state.href = window.location.href;
+				state.url = _CYLJSBridgeXHR.addressToSend(config.url);
+				return true;
 			},
 			onRequest: function (config: any, handler: any) {
 				_CYLJSBridgeXHR.sendToNative(config, handler);

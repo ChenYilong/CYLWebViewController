@@ -306,66 +306,73 @@ test('showcase: every demo that opens a local page is listed, and every showcase
   for (const p of showcasePages) assert.ok(used.has(p), `${p} is not opened by any demo`)
 })
 
-// [EN] Case M: the script of burst.html runs n requests c at a time against a server and publishes window.cylBurstResult (the probe
-//      reads it). Run here with a stubbed page against a Node server; not a browser. `/status/200?i=..` is what the local servers answer.
-// [CN] 用例 M：burst.html 的脚本向服务器每次并发 c 个、共发 n 个请求，并发布 window.cylBurstResult（探针读取它）。这里用桩页面
-//      对 Node 服务运行；不是浏览器。本地服务对 `/status/200?i=..` 应答 200。
+// [EN] Case M: the script of burst.html runs n requests c at a time and publishes window.cylBurstResult (the probe reads it). Run
+//      here with a stubbed page and an in-memory fetch that counts what the page sends: no socket and no time limit, so the load of
+//      the machine cannot change the counts; not a browser. `/status/200?i=..` is what the local servers answer.
+// [CN] 用例 M：burst.html 的脚本每次并发 c 个、共发 n 个请求，并发布 window.cylBurstResult（探针读取它）。这里用桩页面和内存中的
+//      fetch 运行，由它统计页面发出的请求：不用套接字、不限时间，所以机器负载不会改变计数；不是浏览器。本地服务对 `/status/200?i=..` 应答 200。
 test('burst.html counts ok and failed requests and keeps the concurrency at c', async () => {
-  const http = require('node:http')
   const html = fs.readFileSync(path.join(root, 'Example-Shared/web/dns/burst.html'), 'utf8')
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1]
   let live = 0
   let peak = 0
-  const server = http.createServer((req, res) => {
+  let sent = []
+  async function answer(url) {
+    sent.push(url)
     live++
     peak = Math.max(peak, live)
-    const code = req.url.startsWith('/status/200') ? 200 : 404
-    setTimeout(() => { live--; res.statusCode = code; res.end('x') }, 5)
-  })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const base = 'http://127.0.0.1:' + server.address().port
+    await new Promise(setImmediate)
+    live--
+    return { ok: url.includes('/status/200'), text: async () => 'x' }
+  }
   async function runPage(query) {
+    sent = []
     const nodes = {}
     const sandbox = {
       URLSearchParams,
       Date,
       Math,
       Promise,
-      location: { search: query },
+      location: { search: query, protocol: 'http:', port: '8080' },
       document: {
         getElementById: (id) => (nodes[id] = nodes[id] || { textContent: '', addEventListener() {} }),
       },
-      fetch: (p) => fetch(base + p),
+      fetch: answer,
     }
     sandbox.window = sandbox
     require('node:vm').runInNewContext(script, sandbox)
-    for (let i = 0; i < 200 && !sandbox.cylBurstDone; i++) await new Promise((r) => setTimeout(r, 25))
+    // [EN] Bounded in turns of the event loop, not in time: 500 requests one at a time need about 500. [CN] 按事件循环轮数设限，而不是按时间。
+    for (let i = 0; i < 100000 && !sandbox.cylBurstDone; i++) await new Promise(setImmediate)
     assert.ok(sandbox.cylBurstDone, 'the burst finished')
     return JSON.parse(sandbox.cylBurstResult)
   }
-  try {
-    const good = await runPage('?n=12&c=3&path=/status/200')
-    assert.strictEqual(good.ok, 12)
-    assert.strictEqual(good.failed, 0)
-    assert.ok(peak <= 3 && peak >= 2, 'concurrency stays at c, saw ' + peak)
-    const bad = await runPage('?n=5&c=2&path=/status/404')
-    assert.strictEqual(bad.ok, 0)
-    assert.strictEqual(bad.failed, 5)
-    // [EN] Review of #50: the input is bounded and the path stays on this origin. [CN] #50 评审：输入有上限，路径只能是本源路径。
-    const huge = await runPage('?n=10000000&c=1000&path=/status/200')
-    assert.strictEqual(huge.n, 500)
-    assert.strictEqual(huge.c, 16)
-    assert.strictEqual(huge.ok, 500)
-    for (const evil of ['https://evil.example/x', '//evil.example/x', 'ping']) {
-      const r = await runPage('?n=3&c=1&path=' + encodeURIComponent(evil))
-      assert.strictEqual(r.ok, 3, 'a path that is not "/..." falls back to /status/200: ' + evil)
-    }
-    const junk = await runPage('?n=abc&c=-4')
-    assert.strictEqual(junk.n, 50)
-    assert.strictEqual(junk.c, 1)
-  } finally {
-    server.close()
+  const good = await runPage('?n=12&c=3&path=/status/200')
+  assert.strictEqual(good.ok, 12)
+  assert.strictEqual(good.failed, 0)
+  assert.strictEqual(sent.length, 12)
+  assert.ok(peak <= 3 && peak >= 2, 'concurrency stays at c, saw ' + peak)
+  const bad = await runPage('?n=5&c=2&path=/status/404')
+  assert.strictEqual(bad.ok, 0)
+  assert.strictEqual(bad.failed, 5)
+  // [EN] Review of #50: the input is bounded and the path stays on this origin. [CN] #50 评审：输入有上限，路径只能是本源路径。
+  const huge = await runPage('?n=10000000&c=1000&path=/status/200')
+  assert.strictEqual(huge.n, 500)
+  assert.strictEqual(huge.c, 16)
+  assert.strictEqual(huge.ok, 500)
+  assert.strictEqual(sent.length, 500, 'the page sends all n requests')
+  assert.strictEqual(new Set(sent.map((u) => new URL(u, 'http://x').searchParams.get('i'))).size, 500, 'each request once')
+  for (const evil of ['https://evil.example/x', '//evil.example/x', 'ping']) {
+    const r = await runPage('?n=3&c=1&path=' + encodeURIComponent(evil))
+    assert.strictEqual(r.ok, 3, 'a path that is not "/..." falls back to /status/200: ' + evil)
   }
+  // [EN] `host` takes only api.cyl.test, on the port of the page. [CN] `host` 只接受 api.cyl.test，端口与页面相同。
+  await runPage('?n=2&c=1&host=api.cyl.test')
+  assert.ok(sent.every((u) => u.startsWith('http://api.cyl.test:8080/status/200?')), sent.join())
+  await runPage('?n=2&c=1&host=evil.example')
+  assert.ok(sent.every((u) => u.startsWith('/status/200?')), sent.join())
+  const junk = await runPage('?n=abc&c=-4')
+  assert.strictEqual(junk.n, 50)
+  assert.strictEqual(junk.c, 1)
 })
 
 // [EN] #73 review (docs-1): the HarmonyOS example server needs a token; no document may say it runs without one.

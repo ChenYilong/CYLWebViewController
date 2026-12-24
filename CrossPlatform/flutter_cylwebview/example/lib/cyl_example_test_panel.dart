@@ -15,6 +15,11 @@ const String cylTestPlatform = 'flutter';
 /// [EN] The name of this platform in "Not available on ...". [CN] “Not available on ...” 中本平台的名称。
 const String cylTestPlatformName = 'Flutter';
 
+/// [EN] How often and how far apart a failed probe is asked again (8 s of waiting in all).
+/// [CN] 失败的检查再次执行的次数与间隔（共等待 8 秒）。
+const int cylAskAgainTimes = 16;
+Duration cylAskAgainDelay = const Duration(milliseconds: 500);
+
 /// [EN] The switches this example has a Dart call for (docs/Example-Test-Panel.md): `enableAjaxHook` and `useWebViewPool`
 ///      are creation parameters of [CYLWebView], so a change makes a new view; `hostMapping` is [CYLWebViewHttpDns].
 ///      A switch of the data file that is not here is shown disabled, whatever its `api` says.
@@ -149,10 +154,16 @@ class CYLExampleTestModel extends ChangeNotifier {
   Future<void> _apply(String mapping, {required bool reload}) async {
     await setView(ajaxHook: on.contains('ajaxHook'), webViewPool: on.contains('webViewPool'), reload: reload);
     if (on.contains('hostMapping')) {
-      await CYLWebViewHttpDns.enable(cylHostMappings(mapping) ?? const {});
+      // [EN] false: this web view has no proxy override, nothing would go through the proxy. [CN] false：该 WebView 不支持代理覆盖，请求不会经过代理。
+      if (!await CYLWebViewHttpDns.enable(cylHostMappings(mapping) ?? const {})) throw StateError('host mapping: no proxy override in this web view');
     } else {
       await CYLWebViewHttpDns.disable();
     }
+  }
+
+  /// [EN] After a proxy call failed: the switch shows what the proxy is. [CN] 代理调用失败后：开关显示代理的实际状态。
+  Future<void> _showProxy() async {
+    if (!await CYLWebViewHttpDns.isEnabled()) on.remove('hostMapping');
   }
 
   String _effect(String id) => switch (id) {
@@ -177,7 +188,13 @@ class CYLExampleTestModel extends ChangeNotifier {
     }
     message = '${toggle['title']}: ${want ? 'on' : 'off'}, ${_effect(id)}';
     notifyListeners();
-    await _apply(hostInput, reload: true);
+    try {
+      await _apply(hostInput, reload: true);
+    } catch (error) {
+      await _showProxy();
+      message = '${toggle['title']}: $error';
+      notifyListeners();
+    }
   }
 
   /// [EN] Runs [info] once: exactly its `runWith` switches on, except [off] (the Compare button turns one off; those this platform
@@ -205,7 +222,18 @@ class CYLExampleTestModel extends ChangeNotifier {
     try {
       // [EN] The case's system-DNS setting holds for this run only (Android: `fallbackToSystemDns`); the previous value comes back (review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效（Android：`fallbackToSystemDns`）；之后恢复之前的值（#63 评审）。
       await CYLWebViewHttpDns.setFallbackToSystemDns(info.fallbackToSystemDns ?? true);
-      await _apply(mapping, reload: false);
+      try {
+        // [EN] A run with a host mapping starts from a new proxy: a tunnel the last run left open still reaches its address.
+        // [CN] 带主机映射的运行使用新的代理：上一次运行遗留的隧道仍通向其旧地址。
+        if (wanted.contains('hostMapping')) await CYLWebViewHttpDns.disable();
+        await _apply(mapping, reload: false);
+      } catch (error) {
+        // [EN] The proxy did not start: the card did not run. A failed first row would pass an expectLoadFail card.
+        // [CN] 代理未能启动：卡片没有运行。失败的首行会让 expectLoadFail 卡片通过。
+        await _showProxy();
+        message = '$error';
+        return null;
+      }
       return await _runPage(info, url.contains('://') ? url : '$cylExampleSharedRoot$url');
     } catch (error) {
       return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: '$error', probes: _unreadProbes(info));
@@ -236,18 +264,14 @@ class CYLExampleTestModel extends ChangeNotifier {
       expired.complete(null);
     });
     try {
-      for (final probe in info.probes) {
+      Future<CYLPanelRow> ask(Map probe) async {
         final id = '${probe['id']}';
         if (probe['where'] != 'page') {
           // [EN] A native probe reads the app's cookie store; the Flutter wrapper has no call for it. [CN] 原生检查读取 App 的 cookie 存储；Flutter 封装没有对应调用。
-          rows.add(CYLPanelRow(id, cylProbeLabel(id), false, 'native probe, not read here', skipped: true));
-          continue;
+          return CYLPanelRow(id, cylProbeLabel(id), false, 'native probe, not read here', skipped: true);
         }
         final raw = timedOut ? null : await Future.any([evaluate('${probe['js']}'), expired.future]);
-        if (timedOut) {
-          rows.add(CYLPanelRow(id, cylProbeLabel(id), false, 'timed out'));
-          continue;
-        }
+        if (timedOut) return CYLPanelRow(id, cylProbeLabel(id), false, 'timed out');
         Object? actual = raw;
         try {
           if (raw != null) actual = jsonDecode(raw);
@@ -255,7 +279,22 @@ class CYLExampleTestModel extends ChangeNotifier {
           actual = raw;
         }
         final expect = probe['expect'] as Map? ?? const {};
-        rows.add(CYLPanelRow(id, cylProbeLabel(id), cylProbePasses('${expect['op']}', actual, expect['value']), cylShorten(raw)));
+        return CYLPanelRow(id, cylProbeLabel(id), cylProbePasses('${expect['op']}', actual, expect['value']), cylShorten(raw));
+      }
+
+      final probes = info.probes.toList();
+      for (final probe in probes) {
+        rows.add(await ask(probe));
+      }
+      // [EN] A probe asked right after the load can be early: failed ones are asked again, within the same limit. [CN] 刚加载完就执行的检查可能过早：失败的在同一时限内再次执行。
+      for (var again = 0; again < cylAskAgainTimes && !timedOut && rows.any((row) => !row.ok && !row.skipped); again++) {
+        await Future.any([Future<void>.delayed(cylAskAgainDelay), expired.future]);
+        for (var i = 0; i < probes.length && !timedOut; i++) {
+          if (rows[i].ok || rows[i].skipped) continue;
+          final row = await ask(probes[i]);
+          // [EN] A row that already has an answer keeps it when the time runs out. [CN] 时限到达时，已有应答的行保留原应答。
+          if (!timedOut) rows[i] = row;
+        }
       }
     } finally {
       timer.cancel();
@@ -263,10 +302,17 @@ class CYLExampleTestModel extends ChangeNotifier {
     return cylPanelRun(expectLoadFail: false, loaded: true, probes: rows);
   }
 
+  /// [EN] A card that could not start keeps no older status: it would read as the result of this run.
+  /// [CN] 未能启动的卡片不保留旧状态：否则会被当成本次结果。
+  void _notRun(CYLScenarioInfo info) {
+    outcomes.remove(info.id);
+    runs.remove(info.id);
+  }
+
   /// [EN] Run once, as declared. [CN] 按声明运行一次。
   Future<void> _runOnce(CYLScenarioInfo info) async {
     final run = await _execute(info);
-    if (run == null) return;
+    if (run == null) return _notRun(info);
     outcomes[info.id] = cylSingle(run, info.expectLoadFail);
     runs[info.id] = run;
   }
@@ -277,16 +323,23 @@ class CYLExampleTestModel extends ChangeNotifier {
     final key = info.compareSwitch;
     if (key == null) return;
     final onRun = await _execute(info);
-    if (onRun == null) return;
+    if (onRun == null) return _notRun(info);
     final offRun = await _execute(info, off: key);
-    if (offRun != null) {
+    if (offRun == null) {
+      _notRun(info);
+    } else {
       outcomes[info.id] = cylCompare(onRun, offRun);
       runs[info.id] = onRun;
     }
     on
       ..clear()
       ..addAll({for (final id in info.on) if (_reasonOf(id) == null) id});
-    await _apply(_mappingFor(info), reload: false);
+    try {
+      await _apply(_mappingFor(info), reload: false);
+    } catch (error) {
+      await _showProxy();
+      message = '$error';
+    }
   }
 
   Future<void> _guard(String id, String start, Future<void> Function() body) async {
@@ -330,13 +383,15 @@ class CYLExampleTestModel extends ChangeNotifier {
     runningAll = true;
     final queue = cylRunAll(infos);
     try {
+      final notRun = <String>[];
       for (var i = 0; i < queue.length; i++) {
         running = queue[i].id;
         message = 'Running ${i + 1} of ${queue.length}: ${queue[i].title}';
         notifyListeners();
         await _runOnce(queue[i]);
+        if (runs[queue[i].id] == null) notRun.add('\nNot run: ${queue[i].title}: $message');
       }
-      message = 'Run all finished: ${queue.length} scenarios run';
+      message = 'Run all finished: ${queue.length - notRun.length} scenarios run${notRun.join()}';
     } finally {
       running = null;
       runningAll = false;

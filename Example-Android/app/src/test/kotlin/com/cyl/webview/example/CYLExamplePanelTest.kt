@@ -142,4 +142,19 @@ class CYLExamplePanelTest {
         assertEquals("Hello world.", CYLPanelCard.firstSentence("Hello world. And more."))
         assertEquals("No full stop", CYLPanelCard.firstSentence("No full stop"))
     }
+
+    @Test
+    fun aFailedProbeIsAskedAgainForAWhileAndAWrongResultStillFails() {
+        assertFalse(CYLPanelLogic.asksAgain(passed = true, askedAgain = 0))
+        assertTrue(CYLPanelLogic.asksAgain(passed = false, askedAgain = 0))
+        assertFalse(CYLPanelLogic.asksAgain(passed = false, askedAgain = CYLPanelLogic.ASK_AGAIN_TIMES))
+        assertTrue(CYLPanelLogic.ASK_AGAIN_TIMES * CYLPanelLogic.ASK_AGAIN_MS <= 10_000)
+    }
+
+    @Test
+    fun aRunWithAHostMappingStartsFromANewProxy() {
+        assertTrue(CYLPanelLogic.restartsProxy(listOf("hostMapping"), off = null))
+        assertFalse(CYLPanelLogic.restartsProxy(listOf("hostMapping"), off = "hostMapping"))
+        assertFalse(CYLPanelLogic.restartsProxy(listOf("ajaxHook"), off = null))
+    }
 }

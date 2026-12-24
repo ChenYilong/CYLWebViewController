@@ -50,9 +50,12 @@ function createOriginXhr() {
 function page(options) {
   const native = [];
   const OriginXhr = createOriginXhr();
+  const listeners = [];
   const window = {
+    addEventListener(type, listener, capture) { listeners.push({ type, listener, capture }); },
     XMLHttpRequest: OriginXhr,
-    location: { protocol: 'https:', hostname: 'example.com', port: '', href: 'https://example.com/a' },
+    location: (options && options.location) || { protocol: 'https:', hostname: 'example.com', port: '', href: 'https://example.com/a' },
+    crypto: options && options.crypto,
     CYLJSBridge: {
       call(module, method, params) { native.push({ module, method, params }); },
       syncCall(module, method, params) {
@@ -62,28 +65,40 @@ function page(options) {
     },
   };
   const document = {
-    referrer: '',
+    referrer: (options && options.referrer) || '',
     baseURI: 'https://example.com/a',
+    // [EN] `meta`: [name, content] pairs of the page's <meta> elements. [CN] `meta`：页面 <meta> 元素的 [name, content]。
+    querySelectorAll() {
+      return ((options && options.meta) || []).map(function (pair) {
+        return { getAttribute(name) { return name === 'name' ? pair[0] : pair[1]; } };
+      });
+    },
     createDocumentFragment() { return new EventTarget(); },
     createElement() { return new EventTarget(); },
   };
   const util = {
     convertArrayBufferToBase64(buffer) { return Buffer.from(buffer).toString('base64'); },
     convertArrayBufferViewToArrayBuffer(view) { return view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength); },
-    convertFormDataToJson() {},
+    convertFormDataToJson: (options && options.formData) || function () {},
   };
   const forwarded = [];
   const iframe = {
     dispatchMessage(message) { forwarded.push(message); },
     isForThisFrame(message) { return !message.frameOrigin || message.frameOrigin === 'https://example.com'; },
   };
+  if (options && options.base) {
+    document.baseURI = options.base;
+    document.querySelector = (selector) => (selector === 'base[href]' ? {} : null);
+  }
   if (options && options.origin !== undefined) window.origin = options.origin;
   const XHR = new Function('window', 'document', 'navigator', 'CYLJSBridgeUtil', 'CYLJSBridgeIframe',
     source + '\nreturn _CYLJSBridgeXHR;')(window, document, { userAgent: 'test-agent' }, util, iframe);
   XHR.setupHook();
   XHR.enableAjaxHook(true);
   return {
-    window, native, XHR, OriginXhr, forwarded,
+    window, document, native, XHR, OriginXhr, forwarded, listeners,
+    // [EN] The window events the bridge listens to, then the ones of the page. [CN] 桥接监听的 window 事件，随后是页面的。
+    emit(type, event) { listeners.filter((entry) => entry.type === type).forEach((entry) => entry.listener(event)); },
     methods() { return native.map(function (call) { return call.method; }); },
     last(method) { return native.filter(function (call) { return call.method === method; }).pop(); },
     answer(state) { XHR.setProperties(JSON.stringify(state)); },
@@ -573,4 +588,512 @@ test('on HarmonyOS an about: frame keeps the origin xhr, with and without the to
       assert.deepStrictEqual(p.OriginXhr.instances[0].calls.map(function (call) { return call[0]; }), ['open', 'send'], name);
     }
   }
+});
+
+// [EN] The `referer` the page's request hands to native code. [CN] 页面请求交给原生的 `referer`。
+async function refererSent(options, url) {
+  const p = page(options);
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', url || '/x');
+  xhr.send();
+  await tick();
+  return p.last('open').params.referer;
+}
+
+const deep = { protocol: 'https:', hostname: 'example.com', port: '', href: 'https://example.com/a/b?q=1#part' };
+
+test('the referer is the address of the page without its fragment, not the page before it', async function () {
+  assert.strictEqual(await refererSent({ location: deep, referrer: 'https://example.com/previous' }), 'https://example.com/a/b?q=1');
+  assert.strictEqual(await refererSent({ location: deep }), 'https://example.com/a/b?q=1');
+});
+
+test('the referrer policy of the page\'s meta elements is followed', async function () {
+  const sent = (content, url) => refererSent({ location: deep, meta: [['viewport', 'x'], ['Referrer', content]] }, url);
+  assert.strictEqual(await sent('no-referrer'), '');
+  assert.strictEqual(await sent(' NEVER '), '');
+  assert.strictEqual(await sent('origin'), 'https://example.com/');
+  assert.strictEqual(await sent('strict-origin'), 'https://example.com/');
+  assert.strictEqual(await sent('same-origin'), 'https://example.com/a/b?q=1');
+  assert.strictEqual(await sent('same-origin', 'https://other.example/y'), '');
+  assert.strictEqual(await sent('unsafe-url'), 'https://example.com/a/b?q=1');
+  assert.strictEqual(await sent('no-such-value'), 'https://example.com/a/b?q=1');
+  // [EN] The last value the browser knows wins. [CN] 以浏览器认识的最后一个值为准。
+  assert.strictEqual(await refererSent({ location: deep, meta: [['referrer', 'no-referrer'], ['referrer', 'unsafe-url'], ['referrer', 'bogus']] }),
+    'https://example.com/a/b?q=1');
+});
+
+test('an about: document sends the referrer it was given', async function () {
+  const location = { protocol: 'about:', hostname: '', port: '', href: 'about:srcdoc' };
+  assert.strictEqual(await refererSent({ location, referrer: 'https://example.com/parent' }), 'https://example.com/parent');
+});
+
+test('responseURL is set from HEADERS_RECEIVED on, and cleared by an error and by abort', async function () {
+  for (const end of ['done', 'error', 'abort']) {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', '/x');
+    const seen = [];
+    xhr.onreadystatechange = function () { seen.push([xhr.readyState, xhr.responseURL || '']); };
+    xhr.send();
+    await tick();
+    const id = p.last('open').params.id;
+    const responseURL = 'https://example.com/landed';
+    p.answer({ id, readyState: 2, status: 200, statusText: 'OK', headers: {}, responseURL });
+    p.answer({ id, readyState: 3, status: 200, statusText: 'OK', responseURL });
+    assert.deepStrictEqual(seen.filter((s) => s[0] > 1), [[2, responseURL], [3, responseURL]], end);
+    if (end === 'done') p.answer({ id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'ok', responseURL });
+    if (end === 'error') p.answer({ id, readyState: 4, status: 0, statusText: 'lost', errorType: 'error' });
+    if (end === 'abort') xhr.abort();
+    assert.strictEqual(xhr.responseURL || '', end === 'done' ? responseURL : '', end);
+  }
+});
+
+test('request ids start at a random 52 bit value of the page\'s crypto, or of Math.random', async function () {
+  const start = (high, low) => page({ crypto: { getRandomValues(a) { a[0] = high; a[1] = low; return a; } } }).XHR.globalId;
+  assert.strictEqual(start(0xffffffff, 0xffffffff), Math.pow(2, 52) - 1);
+  assert.strictEqual(start(1, 2), Math.pow(2, 32) + 2);
+  const without = page().XHR.globalId;
+  assert.ok(Number.isSafeInteger(without) && without >= 0 && without < Math.pow(2, 52), String(without));
+});
+
+// [EN] `fetch('')` hands the hooked XMLHttpRequest an address it can send. [CN] `fetch('')` 交给 XMLHttpRequest 的是可发送的地址。
+const fetchSource = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'lib', 'fetch.js'), 'utf8').replace(/^export /gm, '');
+
+function fetchedEmpty(location) {
+  const calls = [];
+  function XHR() {}
+  XHR.prototype.open = function (method, url) { calls.push(url); };
+  XHR.prototype.setRequestHeader = function () {};
+  XHR.prototype.send = function () {};
+  const self = { location, fetch: null };
+  const fetch = new Function('self', 'XMLHttpRequest', 'setTimeout', fetchSource + '\nreturn fetch;')(self, XHR, (f) => f());
+  fetch('');
+  return calls[0];
+}
+
+test('the empty address of a page is the page itself', () => {
+  assert.strictEqual(fetchedEmpty({ protocol: 'https:', href: 'https://example.com/a' }), 'https://example.com/a');
+});
+
+test('the empty address of an about: document stays empty, so it resolves against the base address', () => {
+  assert.strictEqual(fetchedEmpty({ protocol: 'about:', href: 'about:srcdoc' }), '');
+});
+
+// [EN] The fetch of the bundle on the hooked XMLHttpRequest of a fake page. [CN] 模拟页面上基于 hook 的 XMLHttpRequest 的 fetch。
+function fetchOn(p) {
+  const self = { location: p.window.location, fetch: null };
+  return new Function('self', 'XMLHttpRequest', 'setTimeout', fetchSource + '\nreturn { fetch: fetch, Request: Request };')(self, p.window.XMLHttpRequest, setTimeout);
+}
+
+test('fetch keepalive reaches the open message, and the request is handed over before fetch returns', () => {
+  const p = page();
+  const { fetch } = fetchOn(p);
+  fetch('/beacon', { method: 'POST', body: 'x', keepalive: true });
+  // [EN] No tick: a page that is being left runs no more timers. [CN] 不等待：正在离开的页面不再执行定时器。
+  assert.deepStrictEqual(p.methods(), ['open', 'setRequestHeader', 'send']);
+  assert.strictEqual(p.last('open').params.keepalive, true);
+});
+
+test('keepalive of a Request is kept through clone; the options win; absent when not true', async () => {
+  const p = page();
+  const { fetch, Request } = fetchOn(p);
+  const kept = new Request('/a', { keepalive: true });
+  const sent = async (input, options) => {
+    fetch(input, options);
+    await tick();
+    return p.last('open').params;
+  };
+  assert.strictEqual((await sent(kept)).keepalive, true);
+  assert.strictEqual((await sent(kept.clone())).keepalive, true);
+  assert.strictEqual((await sent(new Request(kept))).keepalive, true);
+  assert.strictEqual('keepalive' in (await sent(kept, { keepalive: false })), false);
+  assert.strictEqual('keepalive' in (await sent('/b')), false);
+  assert.strictEqual((await sent(new Request('/c'), { keepalive: true })).keepalive, true);
+});
+
+// [EN] A page shown again from the back/forward cache: native code cancelled its requests when it was left.
+// [CN] 从后退/前进缓存中重新显示的页面：离开时原生已取消它的请求。
+test('pageshow persisted ends the open requests with error; requests made from then on stay', async () => {
+  const p = page();
+  const first = new p.window.XMLHttpRequest();
+  const second = new p.window.XMLHttpRequest();
+  const log = record(first);
+  const secondLog = record(second);
+  let again = null;
+  first.addEventListener('error', () => {
+    again = new p.window.XMLHttpRequest();
+    again.open('GET', '/again');
+    again.send();
+  });
+  for (const xhr of [first, second]) { xhr.open('GET', '/slow'); xhr.send(); }
+  await tick();
+  const listener = p.listeners.find((entry) => entry.type === 'pageshow');
+  assert.ok(listener && listener.capture === true, 'registered before the page, in the capture phase');
+  p.emit('pageshow', { persisted: false });
+  assert.strictEqual(first.readyState, 1);
+  p.window.addEventListener('pageshow', () => {
+    const own = new p.window.XMLHttpRequest();
+    own.open('GET', '/own');
+    own.send();
+  });
+  const ids = p.native.filter((call) => call.method === 'open').map((call) => call.params.id);
+  p.emit('pageshow', { persisted: true });
+  for (const events of [log, secondLog]) {
+    assert.deepStrictEqual(events.callbacks, ['readystatechange:4', 'error', 'loadend']);
+  }
+  await tick();
+  const open = Object.keys(p.XHR.cache).map(Number);
+  assert.strictEqual(open.length, 2, 'the request of the error handler and the one of the page\'s pageshow handler');
+  assert.strictEqual(open.some((id) => ids.indexOf(id) >= 0), false);
+  // [EN] A late answer of native code changes nothing. [CN] 原生迟到的应答不改变任何状态。
+  p.answer({ id: ids[0], readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'late' });
+  assert.strictEqual(log.callbacks.length, 3);
+});
+
+test('pageshow persisted: a throwing handler of the page leaves no other request waiting', async () => {
+  const p = page();
+  const first = new p.window.XMLHttpRequest();
+  const second = new p.window.XMLHttpRequest();
+  for (const xhr of [first, second]) { xhr.open('GET', '/slow'); xhr.send(); }
+  await tick();
+  first.onerror = () => { throw new Error('page handler'); };
+  const events = record(second);
+  // [EN] The error comes back from a timer: take it here, not as a failure of the run. [CN] 该异常从定时器抛出：在此接住。
+  const thrown = [];
+  const others = process.listeners('uncaughtException');
+  process.removeAllListeners('uncaughtException');
+  process.on('uncaughtException', (error) => thrown.push(error.message));
+  try {
+    p.emit('pageshow', { persisted: true });
+    await tick();
+  } finally {
+    process.removeAllListeners('uncaughtException');
+    others.forEach((listener) => process.on('uncaughtException', listener));
+  }
+  assert.deepStrictEqual(events.callbacks, ['readystatechange:4', 'error', 'loadend']);
+  assert.deepStrictEqual(thrown, ['page handler']);
+});
+
+// [EN] What `fetch` with these options hands to native code as the referer. [CN] 带这些选项的 `fetch` 交给原生的 referer。
+async function fetchReferer(input, options, meta) {
+  const p = page({ location: deep, meta });
+  const { fetch, Request } = fetchOn(p);
+  fetch(typeof input === 'function' ? input(Request) : input, options);
+  await tick();
+  return p.last('open').params.referer;
+}
+
+test('fetch referrerPolicy wins over the meta policy, from the options and from a Request', async () => {
+  assert.strictEqual(await fetchReferer('/x', { referrerPolicy: 'no-referrer' }), '');
+  assert.strictEqual(await fetchReferer('/x', { referrerPolicy: 'origin' }), 'https://example.com/');
+  assert.strictEqual(await fetchReferer((R) => new R('/x', { referrerPolicy: 'no-referrer' })), '');
+  assert.strictEqual(await fetchReferer((R) => new R(new R('/x', { referrerPolicy: 'no-referrer' })).clone()), '');
+  assert.strictEqual(await fetchReferer('/x', { referrerPolicy: 'unsafe-url' }, [['referrer', 'no-referrer']]), 'https://example.com/a/b?q=1');
+  assert.strictEqual(await fetchReferer('/x', { referrerPolicy: '' }, [['referrer', 'no-referrer']]), '');
+});
+
+test('fetch with an empty referrer sends none, from the options and from a Request', async () => {
+  assert.strictEqual(await fetchReferer('/x', { referrer: '' }), '');
+  assert.strictEqual(await fetchReferer((R) => new R('/x', { referrer: '' })), '');
+  assert.strictEqual(await fetchReferer((R) => new R(new R('/x', { referrer: '' }))), '');
+  assert.strictEqual(await fetchReferer('/x'), 'https://example.com/a/b?q=1');
+});
+
+test('a page address over 4096 characters is cut to the origin, as a browser does', async () => {
+  const at = (length) => {
+    const href = 'https://example.com/' + 'a'.repeat(length - 'https://example.com/'.length);
+    return { href, location: { protocol: 'https:', hostname: 'example.com', port: '', href: href + '#part' } };
+  };
+  assert.strictEqual(await refererSent({ location: at(4096).location }), at(4096).href);
+  assert.strictEqual(await refererSent({ location: at(4097).location }), 'https://example.com/');
+});
+
+test('a <base href> of the page resolves the address, without the credentials of the base', async () => {
+  const location = { protocol: 'https:', hostname: 'example.com', port: '', href: 'https://example.com/users/5' };
+  const sentUrl = async (base, url) => {
+    const p = page({ location, base });
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', url);
+    xhr.send();
+    await tick();
+    return p.last('open').params.url;
+  };
+  assert.strictEqual(await sentUrl('https://example.com/', 'api/x'), 'https://example.com/api/x');
+  assert.strictEqual(await sentUrl('https://user:pw@example.com/v2/', 'api/x'), 'https://example.com/v2/api/x');
+  assert.strictEqual(await sentUrl(undefined, 'api/x'), 'api/x');
+});
+
+// [EN] The address a srcdoc document claims goes through its policies and the length cut like the address of any page.
+// [CN] srcdoc 文档使用的地址与任何页面的地址一样，经过其策略与长度截断。
+test('the referrer policy and the length limit apply to a srcdoc document', async () => {
+  const location = { protocol: 'about:', hostname: '', port: '', href: 'about:srcdoc' };
+  const referrer = 'https://example.com/a/b?q=1';
+  const sent = (content, url, from) => refererSent({ location, referrer: from || referrer, meta: content ? [['referrer', content]] : [] }, url);
+  assert.strictEqual(await sent(''), referrer);
+  assert.strictEqual(await sent('origin'), 'https://example.com/');
+  assert.strictEqual(await sent('strict-origin'), 'https://example.com/');
+  assert.strictEqual(await sent('same-origin', 'https://example.com/y'), referrer);
+  assert.strictEqual(await sent('same-origin', 'https://other.example/y'), '');
+  assert.strictEqual(await sent('', '/x', 'https://example.com/' + 'a'.repeat(4096)), 'https://example.com/');
+});
+
+test('only a srcdoc document claims the referrer it was given', async () => {
+  const about = (href) => ({ protocol: 'about:', hostname: '', port: '', href });
+  assert.strictEqual(await refererSent({ location: about('about:blank'), referrer: 'https://example.com/parent' }), '');
+  assert.strictEqual(await refererSent({ location: about('about:srcdoc') }), '');
+  assert.strictEqual(await refererSent({ location: about('about:srcdoc#part'), referrer: 'https://example.com/parent' }), 'https://example.com/parent');
+});
+
+// [EN] An app with a web view of its own cancels nothing natively when a page is left. [CN] 使用自有 WebView 的 App 离开页面时原生不会取消请求。
+test('pageshow persisted tells native code to abort the open requests, keepalive ones excepted', async () => {
+  const p = page();
+  const { fetch } = fetchOn(p);
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/slow');
+  xhr.send();
+  fetch('/kept', { keepalive: true }).catch(() => {}); // rejected by the restored page's error
+  await tick();
+  const id = p.native.find((call) => call.method === 'open' && call.params.url === '/slow').params.id;
+  p.emit('pageshow', { persisted: true });
+  assert.deepStrictEqual(p.native.filter((call) => call.method === 'abort').map((call) => call.params), [{ id }]);
+});
+
+test('an xhr opened again while its request runs gets the second answer, not the first', async () => {
+  for (const sent of [true, false]) {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', '/first');
+    xhr.send();
+    await tick();
+    const first = p.last('open').params.id;
+    xhr.open('GET', '/second');
+    const log = record(xhr);
+    const answer = (id, text) => p.answer({ id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: text });
+    if (!sent) {
+      answer(first, 'first');
+      assert.deepStrictEqual(log.callbacks, []);
+      assert.strictEqual(Object.keys(p.XHR.cache).length, 0);
+      continue;
+    }
+    xhr.send();
+    await tick();
+    assert.deepStrictEqual(p.last('abort').params, { id: first });
+    answer(first, 'first');
+    assert.deepStrictEqual(log.callbacks, []);
+    answer(p.last('open').params.id, 'second');
+    assert.strictEqual(xhr.responseText, 'second');
+  }
+});
+
+test('an xhr opened again before the first request was handed over sends only the second', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/first');
+  xhr.send();
+  xhr.open('GET', '/second');
+  xhr.send();
+  await tick();
+  assert.deepStrictEqual(p.native.filter((call) => call.method === 'open').map((call) => call.params.url), ['/second']);
+});
+
+test('pageshow persisted: a handler that aborts one request and opens another again ends each at most once', async () => {
+  const p = page();
+  const [first, second, third] = [0, 1, 2].map(() => new p.window.XMLHttpRequest());
+  for (const xhr of [first, second, third]) { xhr.open('GET', '/slow'); xhr.send(); }
+  await tick();
+  const secondLog = record(second);
+  const thirdLog = record(third);
+  first.onerror = () => { second.abort(); third.open('GET', '/again'); };
+  p.emit('pageshow', { persisted: true });
+  const ends = (log) => log.callbacks.filter((event) => event === 'loadend').length;
+  assert.strictEqual(ends(secondLog), 1);
+  assert.strictEqual(ends(thirdLog), 0);
+});
+
+test('a request id of Math.random can use all 52 bits', () => {
+  const random = Math.random;
+  Math.random = () => 0.999999;
+  try {
+    assert.ok(page().XHR.globalId > Math.pow(2, 51));
+  } finally {
+    Math.random = random;
+  }
+});
+
+// [EN] Without an `open` in between there is one request, whatever the page calls. [CN] 中间没有 `open` 时只有一个请求。
+test('send twice without open hands over one request and ends once', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/once');
+  const log = record(xhr);
+  xhr.send('a');
+  xhr.send('a');
+  await tick();
+  assert.deepStrictEqual(p.methods(), ['open', 'send']);
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'ok' });
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'load', 'loadend']);
+  assert.strictEqual(Object.keys(p.XHR.cache).length, 0);
+});
+
+// [EN] A FileReader the test ends by hand. [CN] 由测试手动结束的 FileReader。
+async function withFileReaders(run) {
+  const readers = [];
+  const before = globalThis.FileReader;
+  globalThis.FileReader = class { readAsDataURL() { readers.push(this); } };
+  try {
+    await run(readers);
+  } finally {
+    globalThis.FileReader = before;
+  }
+}
+
+test('an xhr opened again while its Blob body is read: the first request is aborted, never sent', async () => {
+  await withFileReaders(async (readers) => {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('POST', '/first');
+    xhr.send(new Blob(['a']));
+    await tick();
+    const id = p.last('open').params.id;
+    xhr.open('GET', '/second');
+    readers[0].onload({ target: { result: 'data:;base64,YQ==' } });
+    assert.deepStrictEqual(p.methods(), ['open', 'abort']);
+    assert.deepStrictEqual(p.last('abort').params, { id });
+    assert.strictEqual(Object.keys(p.XHR.cache).length, 0);
+  });
+});
+
+test('pageshow persisted: a bridge that throws on abort still leaves the page its error events', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/slow');
+  xhr.send();
+  await tick();
+  const log = record(xhr);
+  const call = p.window.CYLJSBridge.call;
+  p.window.CYLJSBridge.call = (module, method, params) => {
+    if (method === 'abort') throw new Error('bridge gone');
+    call(module, method, params);
+  };
+  assert.throws(() => p.emit('pageshow', { persisted: true }), /bridge gone/);
+  assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'error', 'loadend']);
+});
+
+test('fetch of the empty address follows a <base href>', async () => {
+  const p = page({ base: 'https://example.com/v2/' });
+  const self = { location: p.window.location, fetch: null, document: { querySelector: (s) => (s === 'base[href]' ? {} : null) } };
+  const { fetch } = new Function('self', 'XMLHttpRequest', 'setTimeout', fetchSource + '\nreturn { fetch: fetch };')(self, p.window.XMLHttpRequest, setTimeout);
+  fetch('').catch(() => {});
+  await tick();
+  assert.strictEqual(p.last('open').params.url, 'https://example.com/v2/');
+});
+
+test('after the switch-off a reused xhr does not show the earlier answer', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/x');
+  xhr.send();
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: { a: 'b' }, responseText: 'old' });
+  p.XHR.enableAjaxHook(false);
+  assert.strictEqual(xhr.responseText, 'old', 'kept until the xhr is opened again');
+  xhr.open('GET', '/y');
+  assert.deepStrictEqual([xhr.readyState, xhr.status, xhr.responseText, xhr.getAllResponseHeaders()], [0, 0, '', '']);
+});
+
+// [EN] As in a browser, the finished request has no `load` or `loadend` once its handler opened the xhr again.
+// [CN] 与浏览器一致：处理函数重新 open 该 xhr 后，已完成的请求不再有 `load` 与 `loadend`。
+test('an xhr opened again in its readystatechange 4 handler gets no later events of the first request', async () => {
+  for (const status of [200, 0]) {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    const events = [];
+    ['load', 'error', 'loadend'].forEach((type) => xhr.addEventListener(type, () => events.push(type)));
+    let again = true;
+    xhr.onreadystatechange = () => {
+      if (xhr.readyState === 4 && again) {
+        again = false;
+        xhr.open('GET', '/second');
+        xhr.send();
+      }
+    };
+    xhr.open('GET', '/first');
+    xhr.send();
+    await tick();
+    p.answer({ id: p.last('open').params.id, readyState: 4, status, statusText: '', headers: {}, responseText: 'first' });
+    assert.deepStrictEqual(events, [], 'status ' + status);
+    await tick();
+    p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'second' });
+    assert.deepStrictEqual(events, ['load', 'loadend']);
+  }
+});
+
+// [EN] A browser resolves the address at `open`: a route change before the hand-over moves nothing.
+// [CN] 浏览器在 `open` 时解析地址：交出请求前的路由变化不影响它。
+test('a relative address keeps the page address and base of open', async () => {
+  const p = page({ base: 'https://example.com/one/' });
+  const based = new p.window.XMLHttpRequest();
+  based.open('GET', 'rel');
+  based.send();
+  p.document.baseURI = 'https://example.com/two/';
+  p.window.location.href = 'https://example.com/two/page';
+  await tick();
+  assert.strictEqual(p.last('open').params.url, 'https://example.com/one/rel');
+  assert.strictEqual(p.last('open').params.href, 'https://example.com/a');
+  // [EN] Without a base the address goes as written, and native code resolves it against `href`. [CN] 没有 base 时地址按原文发送，原生按 `href` 解析。
+  const plain = page();
+  const xhr = new plain.window.XMLHttpRequest();
+  xhr.open('GET', 'rel');
+  xhr.send();
+  plain.window.location.href = 'https://example.com/two/page';
+  await tick();
+  assert.deepStrictEqual([plain.last('open').params.url, plain.last('open').params.href], ['rel', 'https://example.com/a']);
+});
+
+test('a Blob or a file of a form that cannot be read ends the request with error', async () => {
+  await withFileReaders(async (readers) => {
+    const formData = (body, callback, onError) => setTimeout(() => onError(new Error('unreadable')));
+    for (const body of [new Blob(['a']), new FormData()]) {
+      const p = page({ formData });
+      const xhr = new p.window.XMLHttpRequest();
+      xhr.open('POST', '/x');
+      const log = record(xhr);
+      xhr.send(body);
+      await tick(30);
+      if (body instanceof Blob) readers.pop().onerror();
+      assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'error', 'loadend']);
+      assert.deepStrictEqual(p.methods(), ['open', 'abort']);
+      assert.strictEqual(Object.keys(p.XHR.cache).length, 0);
+    }
+  });
+});
+
+test('the timeout of a request whose xhr is opened again aborts it without an event', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.timeout = 20;
+  xhr.open('GET', '/a');
+  xhr.send();
+  await tick();
+  const id = p.last('open').params.id;
+  xhr.open('GET', '/b');
+  const log = record(xhr);
+  await tick(60);
+  assert.deepStrictEqual(p.last('abort').params, { id });
+  assert.deepStrictEqual(log.callbacks, []);
+});
+
+test('a switch-off that waits keeps the hook on while the xhr sends its next request', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/a');
+  xhr.send();
+  await tick();
+  p.XHR.enableAjaxHook(false);
+  xhr.open('GET', '/b');
+  xhr.send();
+  await tick();
+  assert.notStrictEqual(p.window.XMLHttpRequest, p.OriginXhr, 'still hooked after the hand-over');
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'b' });
+  assert.strictEqual(p.window.XMLHttpRequest, p.OriginXhr);
 });

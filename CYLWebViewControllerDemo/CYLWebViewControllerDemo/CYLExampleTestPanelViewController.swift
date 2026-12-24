@@ -15,7 +15,7 @@ import UIKit
 
 final class CYLExampleTestPanelViewController: UIViewController, CYLMenuDataSource, CYLMenuDelegate, CYLSearchBarViewDelegate {
     private enum Section {
-        case switches, scenarios, results, events
+        case switches, scenarios, localServer, dns, results, events
     }
 
     private let tester: CYLExampleTester
@@ -23,10 +23,19 @@ final class CYLExampleTestPanelViewController: UIViewController, CYLMenuDataSour
     private var fields: [CYLSearchBarView: String] = [:]
 
     private var sections: [Section] {
-        var list: [Section] = [.switches, .scenarios]
+        var list: [Section] = [.switches, .scenarios, .localServer, .dns]
         if !tester.resultTitle.isEmpty { list.insert(.results, at: 0) }
         if !tester.events.isEmpty { list.append(.events) }
         return list
+    }
+
+    private func scenarios(in section: Section) -> [CYLExampleScenario] {
+        switch section {
+        case .scenarios: return tester.data.scenarios
+        case .localServer: return tester.data.localServerScenarios
+        case .dns: return tester.data.dnsPollutionCases
+        case .switches, .results, .events: return []
+        }
     }
 
     init(tester: CYLExampleTester) {
@@ -126,7 +135,7 @@ final class CYLExampleTestPanelViewController: UIViewController, CYLMenuDataSour
     func menuNumberOfItems(inSection section: Int) -> Int {
         switch sections[section] {
         case .switches: return tester.data.toggles.count
-        case .scenarios: return tester.data.scenarios.count
+        case .scenarios, .localServer, .dns: return scenarios(in: sections[section]).count
         case .results: return tester.results.count
         case .events: return tester.events.count
         }
@@ -136,6 +145,8 @@ final class CYLExampleTestPanelViewController: UIViewController, CYLMenuDataSour
         switch sections[section] {
         case .switches: return "Switches"
         case .scenarios: return "Scenarios (a tap runs one)"
+        case .localServer: return "Local server"
+        case .dns: return "DNS pollution cases"
         case .results: return tester.resultTitle
         case .events: return "Hook events"
         }
@@ -147,9 +158,11 @@ final class CYLExampleTestPanelViewController: UIViewController, CYLMenuDataSour
         case .switches:
             let toggle = tester.data.toggles[indexPath.item]
             return toggle.unavailable.map { "\(toggle.title) (\($0))" } ?? toggle.title
-        case .scenarios:
-            let scenario = tester.data.scenarios[indexPath.item]
-            return scenario.todo == nil ? scenario.title : "\(scenario.title) (TODO)"
+        case .scenarios, .localServer, .dns:
+            let scenario = scenarios(in: sections[indexPath.section])[indexPath.item]
+            if scenario.todo != nil { return "\(scenario.title) (TODO)" }
+            if scenario.isNotPorted { return "\(scenario.title) (not ported)" }
+            return scenario.isManual ? "\(scenario.title) (manual)" : scenario.title
         case .results: return tester.results[indexPath.item].title
         case .events: return tester.events[indexPath.item]
         }
@@ -165,7 +178,7 @@ final class CYLExampleTestPanelViewController: UIViewController, CYLMenuDataSour
             let toggle = tester.data.toggles[indexPath.item]
             if toggle.unavailable != nil { return icon("slash.circle", .systemGray) }
             return tester.isOn(toggle.id) ? icon("checkmark.circle.fill", .systemGreen) : icon("circle", .systemGray)
-        case .scenarios: return icon("play.circle", .systemBlue)
+        case .scenarios, .localServer, .dns: return icon("play.circle", .systemBlue)
         case .results:
             switch tester.results[indexPath.item].passed {
             case true: return icon("checkmark.circle.fill", .systemGreen)
@@ -182,8 +195,8 @@ final class CYLExampleTestPanelViewController: UIViewController, CYLMenuDataSour
         case .switches:
             let toggle = tester.data.toggles[indexPath.item]
             return toggle.unavailable ?? "\(tester.isOn(toggle.id) ? "on" : "off"): \(toggle.subtitle)"
-        case .scenarios:
-            let scenario = tester.data.scenarios[indexPath.item]
+        case .scenarios, .localServer, .dns:
+            let scenario = scenarios(in: sections[indexPath.section])[indexPath.item]
             return scenario.todo ?? "runs with: \(scenario.runWith.joined(separator: ", "))"
         case .results: return tester.results[indexPath.item].detail
         case .events: return tester.events[indexPath.item]
@@ -194,7 +207,9 @@ final class CYLExampleTestPanelViewController: UIViewController, CYLMenuDataSour
     func menuItemIsEnabled(at indexPath: IndexPath) -> Bool {
         switch sections[indexPath.section] {
         case .switches: return tester.data.toggles[indexPath.item].unavailable == nil
-        case .scenarios: return tester.data.scenarios[indexPath.item].todo == nil
+        case .scenarios, .localServer, .dns:
+            let scenario = scenarios(in: sections[indexPath.section])[indexPath.item]
+            return scenario.todo == nil && !scenario.isNotPorted
         case .results, .events: return true
         }
     }
@@ -210,7 +225,7 @@ final class CYLExampleTestPanelViewController: UIViewController, CYLMenuDataSour
     func menu(_ menu: Any, didSelectItemAt indexPath: IndexPath) {
         switch sections[indexPath.section] {
         case .switches: tester.toggle(tester.data.toggles[indexPath.item], on: true)
-        case .scenarios: tester.run(tester.data.scenarios[indexPath.item])
+        case .scenarios, .localServer, .dns: tester.run(scenarios(in: sections[indexPath.section])[indexPath.item])
         case .results, .events: break
         }
     }

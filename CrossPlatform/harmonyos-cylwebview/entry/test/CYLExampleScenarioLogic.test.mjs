@@ -333,3 +333,53 @@ test('case D is not available on HarmonyOS, its neighbours still run', () => {
   assert.match(d.reason, /system DNS/);
   for (const id of ['dnsPollutedLoopback', 'dnsCorrectIp']) assert.equal(live.find((c) => c.id === id).available, true, id);
 });
+
+test('a failed probe is asked again, and a result that stays wrong still fails', async () => {
+  const L = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  const asked = [0, 0, 0];
+  const waits = [];
+  const rows = await L.cylAskAgain(3, async (i) => {
+    asked[i] += 1;
+    return new L.CYLRunRow('p' + i, 'p' + i, i === 0 || (i === 1 && asked[i] === 3), String(asked[i]));
+  }, async (ms) => { waits.push(ms); });
+  assert.deepEqual(rows.map((r) => r.ok), [true, true, false]);
+  assert.deepEqual(asked, [1, 3, 17]);
+  assert.ok(waits.reduce((a, b) => a + b, 0) <= 10000);
+});
+
+test('a run with a mapping starts from a new proxy', async () => {
+  const L = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  const calls = async (enabled, mapping) => {
+    const log = [];
+    await L.cylRunHostMapping(enabled, mapping, async () => { log.push('disable'); }, async (m) => { log.push('enable ' + m); });
+    return log;
+  };
+  assert.deepEqual(await calls(true, 'a=1'), ['disable', 'enable a=1']);
+  assert.deepEqual(await calls(false, 'a=1'), ['enable a=1']);
+  assert.deepEqual(await calls(true, null), ['disable']);
+  assert.deepEqual(await calls(false, null), []);
+});
+
+test('asking again stops at the end of the time and keeps the rows found so far', async () => {
+  const L = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  let asks = 0;
+  const rows = await L.cylAskAgain(2, async (i) => { asks += 1; return new L.CYLRunRow('p' + i, 'p' + i, i === 0, ''); },
+    async () => {}, () => asks < 4);
+  assert.deepEqual(rows.map((r) => r.ok), [true, false]);
+  assert.equal(asks, 4);
+});
+
+// [EN] A card whose proxy or local server did not start keeps no verdict: a failed first row would pass an expectLoadFail card.
+// [CN] 代理或本地服务器未能启动的卡片不保留结论：失败的首行会让 expectLoadFail 卡片通过。
+test('a card that could not start loses its older verdict, the others keep theirs', () => {
+  const before = new Map([['dnsPollutedLoopback', 'passed'], ['localStatus', 'failed']]);
+  const after = L.cylWithoutVerdict(before, 'dnsPollutedLoopback');
+  assert.deepEqual([...after], [['localStatus', 'failed']]);
+  assert.equal(before.size, 2);
+});
+
+// [EN] The end line counts the cards that ran and lists the reasons of the others. [CN] 结束语只统计实际运行的卡片，并列出其余卡片的原因。
+test('the end of Run all names the cards that did not run', () => {
+  assert.equal(L.cylRunAllDone(5, []), 'Run all finished: 5 scenarios run');
+  assert.equal(L.cylRunAllDone(5, ['A: no proxy', 'B: no server']), 'Run all finished: 3 scenarios run\nNot run: A: no proxy\nNot run: B: no server');
+});

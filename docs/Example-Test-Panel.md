@@ -64,9 +64,21 @@ both on (an earlier build, host mapping off), the reloaded page shows 23 PASS of
 crash. `scripts/ios-scenarios-test.sh` 19/19; `node --test scripts/shared-scenarios.test.js` 6/6; the package tests (`CYLWebViewController-Package`)
 162 with 3 skipped and 0 failures, plus 2 in the Objective-C target.
 
-**TODO (not verified) / 未验证：** the effect of `cronetTransport`, `webViewPool`, `eventLog` (no event was shown),
-`removeCookiesMissingInWebView`, `offlinePackage` and the three page-rule switches; an origin rule typed into a field;
-the hook on a POST (`githubLoginPost`); a device; screenshots in the image repository.
+**Verified by taps (2026-12-25, own iOS 26.5 iPhone 15 simulator, load average 300 to 1000; screenshots and server log kept outside the repository) / 2026-12-25 用点击验证：**
+
+| Item / 项目 | What was done, what was seen / 做了什么，看到什么 |
+|:---|:---|
+| `cronetTransport` | A hooked POST to a local test server, switch off, on, off: with it on the request headers change (`Accept-Encoding` gains `br`, no `Accept` or `Accept-Language`). / 开关关、开、关各发一次 hook POST：开启时请求头改变。 |
+| `webViewPool` | Reopened the browser 3 times with it on: each time the web view on screen existed before the open. 3 times with it off: each time a new one. / 开启时 3 次重开浏览器，屏幕上的 web view 都是打开前已存在的；关闭时 3 次都是新建的。 |
+| `eventLog` | A request to a closed port: the panel lists `requestFailed http://127.0.0.1:1/x`. / 请求未监听端口后，面板列出该事件。 |
+| `removeCookiesMissingInWebView` | A cookie set by the page, then deleted with the write hook off. Switch off: the app's request still sent it after reloads. Switch on: after a reload it sent no cookie. / 关闭时页面删掉的 cookie 仍随请求发送；开启并重新加载后不再发送。 |
+| `offlinePackage` | Typed `cyl-offline://shop.example.com/` in a new browser: the page shows 4 PASS. / 页面显示 4 项 PASS。 |
+| Page rules, typed into the fields / 在输入框中键入规则 | `hookIncludedPages` = another origin: `fetch` is not hooked; `hookExcludedPages` = the page's origin: not hooked; `cookieHookExcludedPages` = the page's origin: the page's set and get flags are 0. Off again: hooked, flags 1. / 三个开关都按预期生效，关闭后恢复。 |
+| Pull to refresh / 下拉刷新 | A swipe down: the server got a second request and the page's load counter went up. / 服务器收到第二次页面请求。 |
+| Retry | On the error page, after starting the server, a tap on Retry loaded the page. / 错误页上点击 Retry 后页面加载成功。 |
+| A load WebKit refuses / WebKit 拒绝的加载 | `http://127.0.0.1:9/`, once typed and once opened at launch: a blank page, the field shows `about:blank`, no error page (cause not located). / 输入一次、启动时打开一次：空白页，地址栏显示 `about:blank`，没有错误页（原因未定位）。 Measured before the repair; the browser now shows its error page ([Lifecycle.md](Lifecycle.md), not run again here). / 此为修复前的结果；现在浏览器显示错误页（本处未重新运行）。 |
+
+**TODO (not verified) / 未验证：** the hook on a POST of a real login (`githubLoginPost`); a device; screenshots in the image repository.
 The data file's `verified` texts of the two GitHub scenarios still say the native probe was not run.
 
 ## Design / 设计
@@ -157,6 +169,11 @@ Hand-off prompt (copy as is) / 转交提示：
 Example-Shared/catalog/cyl_webview_scenarios.json, a top-right Test button, one CVCM tag per switch, CYLSearch for
 inputs, run a scenario with its runWith switches and show each probe. Public API only; compile check only; record
 evidence in docs/Examples.md."
+
+## A card that could not start / 未能启动的卡片
+
+**[EN]** Android, HarmonyOS, Flutter and React Native (2026-12-25): such a card keeps no older status, and the end line of `Run all automated` counts only the scenarios that ran, followed by one line for each card that did not, with its title and the reason (`Not run: …`; Android takes the text from its string resources).  
+**[CN]** Android、HarmonyOS、Flutter 与 React Native（2026-12-25）：此类卡片不保留旧状态；`Run all automated` 的结束行只计实际运行的场景，之后为每张未运行的卡片给出一行标题与原因（`Not run: …`；Android 的文字来自字符串资源）。
 
 ## Mini Program status / 小程序状态
 
@@ -355,3 +372,15 @@ fallback on by design and says so. `scripts/shared-scenarios.test.js` checks tha
 
 **[EN]** The panel has a first group above the scenarios: the **Showcase** (`showcase` of the shared file, details in [Example-Showcase.md](Example-Showcase.md)). It does not run probes: **Open demo** sets the demo's switches (every other live switch off), loads the page in the Browser tab and shows the **What to look at** banner; the person looks and taps. A demo that compares ON and OFF says how: `sideBySide` (two web views at once, `CYLExampleCompareActivity`) or `sequential` (the banner button flips the switch and reloads). Android only so far; the panel opens scrolled to the top.
 **[CN]** 面板在场景列表之上多了第一组：**展示（Showcase）**（共用文件的 `showcase`，详见 [Example-Showcase.md](Example-Showcase.md)）。它不运行探针：**Open demo** 设置示例的开关（其他可用开关一律关闭）、在 Browser 页加载页面并显示 **What to look at** 横幅，由人来看、来点。会对比开 / 关的示例会说明方式：`sideBySide`（同时两个 WebView，`CYLExampleCompareActivity`）或 `sequential`（横幅按钮切换开关并刷新）。目前只有 Android；面板打开时回到顶部。
+
+## iOS run of 2026-12-25 / 2026-12-25 的 iOS 运行
+
+- **[EN]** iOS 26.5 simulator, one run. The panel now lists `localServerScenarios` and `dnsPollutionCases`; the self-check scenario also turns on `cookieSetHook` and `cookieGetHook`. `-CYLDemoRunScenario` also takes a group name and a comma separated list.
+  - Self-check: 23 of 23. Local server: 6 of 8. DNS cases: 4 of 5 run; the other 9 are manual, not ported, left to a JVM test or need a typed IP.
+  - Failed: `localEcho` (the form result stayed empty, fetch and XHR passed; cause not examined), `localStatus` (the 503 page loaded; the iOS browser showed no error page), `dnsPollutedLoopback` (the page loaded; cause not examined). Not run on a device.
+- **[CN]** iOS 26.5 模拟器，运行一次。面板现在列出 `localServerScenarios` 与 `dnsPollutionCases`；自检场景同时开启 `cookieSetHook` 与 `cookieGetHook`。`-CYLDemoRunScenario` 也接受分组名和逗号分隔的列表。
+  - 自检：23/23。本地服务：6/8。DNS 用例：运行 5 个，通过 4 个；另外 9 个为手动、未移植、由 JVM 测试覆盖或需要手填 IP。
+  - 失败：`localEcho`（表单结果一直为空，fetch 与 XHR 通过；原因未排查）、`localStatus`（503 页面正常加载，iOS 浏览器未显示错误页）、`dnsPollutedLoopback`（页面打开了；原因未排查）。未在真机上运行。
+
+- **[EN]** Later the same day, causes measured and the panel changed: a failed probe is now asked again for up to 10 s (the echo form's hidden frame can load after the probes; with the answer delayed 3 s the old check failed the same way, and a lost body still fails), and each DNS case gets its own non-persistent data store (after the baseline, `github.com` loaded without the proxy getting a CONNECT). Local server: 7 of 8 (`localStatus` remains). DNS cases: 5 of 5 run.
+- **[CN]** 同日晚些时候测得原因并修改了面板：失败的检查项现在会重新查询，最长 10 秒（回显表单的隐藏框架可能在检查之后才加载完；把应答延迟 3 秒时旧的检查以同样方式失败，请求体丢失时仍判失败）；每个 DNS 用例使用自己的非持久化数据存储（基线用例之后，`github.com` 不经代理收到 CONNECT 就能加载）。本地服务：7/8（剩 `localStatus`）。DNS 用例：运行的 5 个全部通过。

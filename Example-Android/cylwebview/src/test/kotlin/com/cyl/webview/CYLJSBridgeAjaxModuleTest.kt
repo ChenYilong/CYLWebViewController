@@ -48,6 +48,10 @@ class CYLJSBridgeAjaxModuleTest {
         val requests = Collections.synchronizedList(ArrayList<String>())
         val headersSeen: MutableList<Map<String, String>> = Collections.synchronizedList(ArrayList<Map<String, String>>())
 
+        // [EN] For `/stall-body` and `/drip-body`: whether the client closed the connection before the body was over.
+        // [CN] 用于 `/stall-body` 与 `/drip-body`：客户端是否在 body 结束前关闭了连接。
+        val hungUp = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+
         init {
             thread(isDaemon = true) {
                 while (!socket.isClosed) {
@@ -83,6 +87,23 @@ class CYLJSBridgeAjaxModuleTest {
             headersSeen.add(headers)
             val described = "$method:$text|ct=${headers["content-type"] ?: ""}|cookie=${headers["cookie"] ?: ""}|x=${headers["x-test"] ?: ""}|ua=${headers["user-agent"] ?: ""}|referer=${headers["referer"] ?: ""}"
 
+            if (path == "/stall-body" || path == "/drip-body") {
+                Thread.sleep(if (path == "/stall-body") 1000 else 0)
+                val out = client.getOutputStream()
+                out.write("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n".toByteArray())
+                out.flush()
+                if (path == "/stall-body") {
+                    client.soTimeout = 4000
+                    hungUp.add(try { input.read() < 0 } catch (e: java.net.SocketTimeoutException) { false } catch (e: java.io.IOException) { true })
+                } else {
+                    hungUp.add(try {
+                        repeat(40) { Thread.sleep(100); out.write(1); out.flush() }
+                        false
+                    } catch (e: java.io.IOException) { true })
+                }
+                return
+            }
+
             var status = "200 OK"
             var extra = ""
             var contentType = "text/plain; charset=utf-8"
@@ -92,6 +113,7 @@ class CYLJSBridgeAjaxModuleTest {
                 "/landing" -> response = "landing:$described".toByteArray()
                 "/json" -> { contentType = "application/json"; extra = "X-CYL-Trace: json-1\r\n"; response = "{\"a\":[1,2]}".toByteArray() }
                 "/slow" -> { Thread.sleep(3000); response = "slow".toByteArray() }
+                "/slow-kept" -> { Thread.sleep(1000); extra = "Set-Cookie: kept=1; Path=/\r\n"; response = "kept".toByteArray() }
                 "/r302" -> { status = "302 Found"; extra = "Location: /landing\r\nSet-Cookie: hop=1; Path=/\r\n" }
                 "/r307" -> { status = "307 Temporary Redirect"; extra = "Location: /echo\r\n" }
                 "/cookies" -> { extra = "Set-Cookie: a=1; Path=/\r\nSet-Cookie: b=2; Path=/; HttpOnly\r\n"; response = "set".toByteArray() }
@@ -207,6 +229,8 @@ class CYLJSBridgeAjaxModuleTest {
         assertFalse(result.has("errorType"))
         val all = states(id)
         assertEquals(listOf(1, 2, 3, 4), all.map { it.getInt("readyState") })
+        assertTrue(all[3].optString("responseURL").startsWith("http"))
+        assertEquals(List(3) { all[3].optString("responseURL") }, all.drop(1).map { it.optString("responseURL") })
         assertTrue(all.all { it.getInt("ajaxType") == 1 })
         assertEquals(200, all[1].getInt("status"))
         assertTrue(all[1].getJSONObject("headers").toString(), all[1].getJSONObject("headers").keys().asSequence().any { it.equals("Content-Type", ignoreCase = true) })
@@ -330,6 +354,51 @@ class CYLJSBridgeAjaxModuleTest {
         call("abort", JSONObject().put("id", id))
     }
 
+    // [EN] `fetch(…, {keepalive: true})`: the answer is still taken (its cookie is saved), and no state reaches the new page.
+    // [CN] `fetch(…, {keepalive: true})`：应答仍会接收（其 Cookie 被保存），且没有任何状态到达新页面。
+    @Test
+    fun aNewPageKeepsASentKeepaliveRequestWithoutAMessage() {
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", "GET").put("url", "/slow-kept").put("href", href).put("async", true).put("keepalive", true))
+        send(id)
+        Thread.sleep(300)
+        val before = states(id).size
+        module.cancelForNewPage()
+        val end = System.currentTimeMillis() + 5000
+        while (cookies.saved.none { it.startsWith("/slow-kept|") } && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertTrue(cookies.saved.toString(), cookies.saved.any { it.startsWith("/slow-kept|") })
+        Thread.sleep(500)
+        assertEquals(before, states(id).size)
+    }
+
+    // [EN] Without `keepalive` the left page's request is aborted: its answer is never read. [CN] 没有 `keepalive` 时离开页面的请求被中止：应答不会被读取。
+    @Test
+    fun aNewPageAbortsASentRequestWithoutKeepalive() {
+        val id = open("GET", "/slow-kept")
+        send(id)
+        Thread.sleep(300)
+        module.cancelForNewPage()
+        Thread.sleep(2000)
+        assertTrue(cookies.saved.toString(), cookies.saved.none { it.startsWith("/slow-kept|") })
+    }
+
+    private fun leaveDuring(path: String) {
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", "GET").put("url", path).put("href", href).put("async", true).put("keepalive", true))
+        send(id)
+        Thread.sleep(300)
+        module.cancelForNewPage()
+        assertEquals(true, server.hungUp.poll(6, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
+    // [EN] A kept request reads no body for nobody: not after the headers, and not further while it arrives.
+    // [CN] 保留的请求不为无人接收而读取 body：响应头之后不读，接收途中也不再继续。
+    @Test
+    fun aKeptRequestAnsweredAfterTheLeaveReadsNoBody() = leaveDuring("/stall-body")
+
+    @Test
+    fun aKeptRequestStopsReadingTheBodyWhenThePageIsLeft() = leaveDuring("/drip-body")
+
     @Test
     fun anotherOriginGetsNoCookiesWithoutWithCredentials() {
         cookies.setCookie("http://127.0.0.1/", "sid=9; Path=/")
@@ -414,6 +483,13 @@ class CYLJSBridgeAjaxModuleTest {
         send(id, value = "a")
         assertTrue(done(id).toString(), done(id).optString("responseText").startsWith("cors:GET:"))
         assertEquals(listOf("OPTIONS /see|", "POST /see|a", "GET /cors|"), server.requests.toList())
+    }
+
+    @Test
+    fun anEmptyRefererFromThePageSendsNone() {
+        for (target in listOf("https://a.test/x", "https://b.test/x")) {
+            assertEquals(null, CYLJSBridgeXMLHttpRequest.refererFor("", "https://a.test", target))
+        }
     }
 
     @Test

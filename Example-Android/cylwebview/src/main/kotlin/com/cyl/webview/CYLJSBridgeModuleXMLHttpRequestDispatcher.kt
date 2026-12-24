@@ -72,6 +72,7 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
             val withCredentials = params?.optBoolean("withCredentials", false) == true
             if (caller == null) target?.open(method, absolute, userAgent, referer, async, null, withCredentials)
             else target?.openFromPage(method, absolute, userAgent, referer, async, caller, withCredentials, reply)
+            target?.isKeepalive = params?.opt("keepalive") == true
         },
         "setRequestHeader" to CYLJSBridgeCallerMethod header@{ params, _, caller, sync, reply ->
             if (sync) return@header
@@ -94,11 +95,21 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
      * [EN] A new page: its requests are over, and the ids start again. No message of an old request reaches the new
      *      page, which may use the same ids.
      * [CN] 新页面：旧页面的请求全部结束，id 重新开始。旧请求的消息不会到达可能使用相同 id 的新页面。
+     *      [EN] Keepalive requests of pages that were already left are not ended.
+     *      [CN] 已离开页面的 keepalive 请求不会被结束。
      */
     fun cancelAll() {
         val current = ArrayList(requests.values)
         requests.clear()
         current.forEach { it.cancel() }
+    }
+
+    // [EN] A page was left: as [cancelAll], but keepalive requests that were sent go on.
+    // [CN] 页面已离开：同 [cancelAll]，但已发送的 keepalive 请求继续执行。
+    internal fun cancelForNewPage() {
+        val current = ArrayList(requests.values)
+        requests.clear()
+        current.forEach { it.leavePage() }
     }
 
     override fun sendProperties(properties: JSONObject) {
