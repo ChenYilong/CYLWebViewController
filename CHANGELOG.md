@@ -33,8 +33,8 @@
 - **[CN]** iOS：WebKit 拒绝打开的地址（如 9 端口）显示浏览器的错误页及输入的地址。iOS 26.5 不报告失败，此前显示空白页；该系统上由 `CYLWebView.navigationRefusedHandler` 报告。iOS 27.2 报告 `WebKitErrorDomain` 103，并停留在之前的页面。
 - **[EN]** iOS: while the error page is shown, the address field shows the address that failed, not that of the page before it.
 - **[CN]** iOS：错误页显示期间，地址栏显示失败的地址，而不是之前页面的地址。
-- **[EN]** iOS: `CYLWebView` also implements the navigation policy method with preferences; a delegate that has only the plain method is asked as before.
-- **[CN]** iOS：`CYLWebView` 现在也实现带 preferences 的导航决策方法；只实现普通方法的 delegate 照旧被询问。
+- **[EN]** iOS: `CYLWebView` also implements the navigation policy method with preferences; a delegate that has only the plain method is asked as before, and a `CYLWebView` subclass that overrides the plain method is called as before.
+- **[CN]** iOS：`CYLWebView` 现在也实现带 preferences 的导航决策方法；只实现普通方法的 delegate 照旧被询问，重写普通方法的 `CYLWebView` 子类照旧被调用。
 - **[EN]** Examples: the burst case (M) loads its page from 127.0.0.1 and sends the requests to `api.cyl.test`, so it also runs with the host mapping off and counts 50 failures. `burst.html` takes `host=api.cyl.test` only. The example servers send `Access-Control-Allow-Origin` on `/status/<n>`.
 - **[CN]** 示例：并发用例（M）从 127.0.0.1 加载页面、向 `api.cyl.test` 发请求，因此映射关闭时也能运行，并统计出 50 个失败。`burst.html` 只接受 `host=api.cyl.test`。示例服务在 `/status/<n>` 上返回 `Access-Control-Allow-Origin`。
 - **[EN]** **Action needed**, Android, Flutter, React Native: the HTTPDNS proxy is now `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2` (CYLCURLNetworking 1.101.2); the Kotlin package is unchanged. An app that added the group `com.chenyilong` to its own Gradle files changes the Maven address to commit `dc46c8d1` and the filter to this module (docs/HTTPDNS-Android.md).
