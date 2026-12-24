@@ -934,3 +934,31 @@ test('send twice without open hands over one request and ends once', async () =>
   assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'load', 'loadend']);
   assert.strictEqual(Object.keys(p.XHR.cache).length, 0);
 });
+
+// [EN] A FileReader the test ends by hand. [CN] 由测试手动结束的 FileReader。
+async function withFileReaders(run) {
+  const readers = [];
+  const before = globalThis.FileReader;
+  globalThis.FileReader = class { readAsDataURL() { readers.push(this); } };
+  try {
+    await run(readers);
+  } finally {
+    globalThis.FileReader = before;
+  }
+}
+
+test('an xhr opened again while its Blob body is read: the first request is aborted, never sent', async () => {
+  await withFileReaders(async (readers) => {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('POST', '/first');
+    xhr.send(new Blob(['a']));
+    await tick();
+    const id = p.last('open').params.id;
+    xhr.open('GET', '/second');
+    readers[0].onload({ target: { result: 'data:;base64,YQ==' } });
+    assert.deepStrictEqual(p.methods(), ['open', 'abort']);
+    assert.deepStrictEqual(p.last('abort').params, { id });
+    assert.strictEqual(Object.keys(p.XHR.cache).length, 0);
+  });
+});

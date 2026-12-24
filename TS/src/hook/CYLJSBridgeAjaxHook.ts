@@ -1170,7 +1170,16 @@ export class _CYLJSBridgeXHR {
 				https://developer.mozilla.org/zh-CN/docs/Web/API/FileReaderSync
 			*/
 			// [EN] aborted, timed out or opened again while the body was read [CN] 读取 body 期间已中止、超时或被重新 open
-			if (state.done || xhr.config !== config) {
+			if (state.done) {
+				return;
+			}
+			if (xhr.config !== config) {
+				// [EN] Native code has an opened request that will not be sent. Not `forget`: with a switch-off waiting that would take
+				//      the hook off between the page's `open` and its `send`. [CN] 原生有一个已 open 而不会发送的请求。不用 `forget`：
+				//      若有等待中的关闭，会在页面的 `open` 与 `send` 之间卸载 hook。
+				state.done = true;
+				_CYLJSBridgeXHR.deleteObject(id);
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : id});
 				return;
 			}
 
