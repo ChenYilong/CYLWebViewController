@@ -729,7 +729,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             #endif
             CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request?.url?.absoluteString ?? "",
                                                                          "error": error.localizedDescription])
-            returnError(httpResponse?.statusCode ?? 0, statusText: error.localizedDescription, errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
+            returnError(httpResponse?.statusCode ?? 0, statusText: CYLJSBridgeXMLHttpRequest.pageStatusText(of: error), errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
             notifyFetchFailed()
         } else if response == nil && (responseData?.isEmpty ?? true) {
             // [EN] A task that ended without any answer (a refused redirect, a 3xx without `Location`) is a network error, not an empty 200.
@@ -769,6 +769,17 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     //      `setProperties`; the string changes on both sides together): `timeout`, `abort`, or `error`.
     // [CN] 请求失败时页面收到的事件，名称与 JavaScript hook 一致（`setProperties` 的 `errorType`；该字符串两端需同时修改）：
     //      `timeout`、`abort` 或 `error`。
+    // [EN] FIX: [173] What the page is told about a failed request: a fixed text. The system message can name the host of a redirect target; the full error goes to
+    //      the app's own log (`ajaxHookEventHandler`, key "error"), never to the page.
+    // [CN] FIX: [173] 页面得知的请求失败信息：固定文本。系统消息可能带出重定向目标的主机；完整错误只交给 App 自己的日志（`ajaxHookEventHandler`，键 "error"），不给页面。
+    static func pageStatusText(of error: Error) -> String {
+        switch errorType(of: error) {
+        case "abort": return "aborted"
+        case "timeout": return "timeout"
+        default: return "network error"
+        }
+    }
+
     static func errorType(of error: Error) -> String {
         let nsError = error as NSError
         if nsError.domain == NSURLErrorDomain {
@@ -1173,7 +1184,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             }
             self.preflightTask = nil
             if let error = error {
-                self.returnError(0, statusText: error.localizedDescription, errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
+                // [EN] FIX: [173] Same for the preflight: the full error goes to the app's log, the page gets the fixed text. [CN] FIX: [173] 预检同样：完整错误写入 App 日志，页面得到固定文本。
+                CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request.url?.absoluteString ?? "", "error": error.localizedDescription])
+                self.returnError(0, statusText: CYLJSBridgeXMLHttpRequest.pageStatusText(of: error), errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
                 self.notifyFetchFailed()
                 return
             }
