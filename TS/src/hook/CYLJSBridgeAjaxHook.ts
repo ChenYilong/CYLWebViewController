@@ -1116,12 +1116,12 @@ export class _CYLJSBridgeXHR {
 		let opened: any = {
 			"id" : id,
 			"method" : config.method,
-			"url" : _CYLJSBridgeXHR.addressToSend(config.url),
+			"url" : state.url,
 			"scheme" : window.location.protocol,
 			"host" : window.location.hostname,
 			"port" : window.location.port,
-			"href" : window.location.href,
-			"referer" : refererOfPage(_CYLJSBridgeXHR.addressToSend(config.url), xhrProxy.cylReferrerPolicy),
+			"href" : state.href,
+			"referer" : refererOfPage(state.url, xhrProxy.cylReferrerPolicy),
 			"useragent" : navigator.userAgent,
 			"async" : requestAsync,
 			"withCredentials" : !!config.withCredentials
@@ -1336,7 +1336,15 @@ export class _CYLJSBridgeXHR {
 		 **/
 		let result: any = proxy({
 			onFilter: function (config: any) {
-				return !_CYLJSBridgeXHR.isLeftToThePage(config.url);
+				if (_CYLJSBridgeXHR.isLeftToThePage(config.url)) {
+					return false;
+				}
+				// [EN] As a browser: the address is that of `open`, a later route change does not move it.
+				// [CN] 与浏览器一致：地址以 `open` 时为准，之后的路由变化不影响它。
+				let state: any = requestState(config);
+				state.href = window.location.href;
+				state.url = _CYLJSBridgeXHR.addressToSend(config.url);
+				return true;
 			},
 			onRequest: function (config: any, handler: any) {
 				_CYLJSBridgeXHR.sendToNative(config, handler);

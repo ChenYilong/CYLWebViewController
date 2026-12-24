@@ -96,7 +96,7 @@ function page(options) {
   XHR.setupHook();
   XHR.enableAjaxHook(true);
   return {
-    window, native, XHR, OriginXhr, forwarded, listeners,
+    window, document, native, XHR, OriginXhr, forwarded, listeners,
     // [EN] The window events the bridge listens to, then the ones of the page. [CN] 桥接监听的 window 事件，随后是页面的。
     emit(type, event) { listeners.filter((entry) => entry.type === type).forEach((entry) => entry.listener(event)); },
     methods() { return native.map(function (call) { return call.method; }); },
@@ -1026,4 +1026,18 @@ test('an xhr opened again in its readystatechange 4 handler gets no later events
     p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'second' });
     assert.deepStrictEqual(events, ['load', 'loadend']);
   }
+});
+
+// [EN] A browser resolves the address at `open`: a route change before the hand-over moves nothing.
+// [CN] 浏览器在 `open` 时解析地址：交出请求前的路由变化不影响它。
+test('a relative address keeps the page address and base of open', async () => {
+  const p = page({ base: 'https://example.com/one/' });
+  const based = new p.window.XMLHttpRequest();
+  based.open('GET', 'rel');
+  based.send();
+  p.document.baseURI = 'https://example.com/two/';
+  p.window.location.href = 'https://example.com/two/page';
+  await tick();
+  assert.strictEqual(p.last('open').params.url, 'https://example.com/one/rel');
+  assert.strictEqual(p.last('open').params.href, 'https://example.com/a');
 });
