@@ -11,10 +11,10 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.join(__dirname, '..', '..');
-const script = require(path.join(root, 'scripts', 'sync-bridge-js.js')).buildScript();
+const bundles = require(path.join(root, 'scripts', 'sync-bridge-js.js'));
 
 // [EN] A frame element whose `sandbox` is an accessor of its prototype, as in a browser. [CN] 与浏览器一致：`sandbox` 是原型上的访问器。
-function run() {
+function run(script) {
   function Frame(sandbox) { this.attributes = sandbox === undefined ? {} : { sandbox }; }
   Frame.prototype.getAttribute = function (name) { return name in this.attributes ? this.attributes[name] : null; };
   Frame.prototype.setAttribute = function (name, value) { this.attributes[name] = String(value); };
@@ -55,12 +55,14 @@ function run() {
   return { document, parsed };
 }
 
-test('the sandbox of the page\'s iframes is not changed', () => {
-  const { document, parsed } = run();
-  assert.deepStrictEqual(parsed.map((frame) => frame.getAttribute('sandbox')), ['', 'allow-forms', null]);
-  for (const value of ['', 'allow-forms']) {
-    const frame = document.createElement('iframe');
-    frame.sandbox = value;
-    assert.strictEqual(frame.getAttribute('sandbox'), value);
-  }
-});
+for (const build of ['buildScript', 'buildAjaxHookScript']) {
+  test(`${build}: the sandbox of the page's iframes is not changed`, () => {
+    const { document, parsed } = run(bundles[build]());
+    assert.deepStrictEqual(parsed.map((frame) => frame.getAttribute('sandbox')), ['', 'allow-forms', null]);
+    for (const value of ['', 'allow-forms']) {
+      const frame = document.createElement('iframe');
+      frame.sandbox = value;
+      assert.strictEqual(frame.getAttribute('sandbox'), value);
+    }
+  });
+}

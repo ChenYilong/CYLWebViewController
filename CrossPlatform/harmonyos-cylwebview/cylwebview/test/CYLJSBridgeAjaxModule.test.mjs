@@ -872,11 +872,32 @@ test('loopback http is still reachable from an https page, and an http page is n
 });
 
 test('the answer names the address after the redirects, without a fragment; a refused one names none', async () => {
-  const t = await run((r, n) => n === 1 ? reply(302, { location: '/landing#top' }) : reply(200, {}, 'ok'), { url: 'https://app.example/go#part' });
-  assert.equal(t.props().at(-1).responseURL, 'https://app.example/landing');
+  const t = await run((r, n) => n === 1 ? reply(302, { location: '/landing?a=1#top' }) : reply(200, {}, 'ok'), { url: 'https://app.example/go#part' });
+  assert.equal(t.props().at(-1).responseURL, 'https://app.example/landing?a=1');
   const refused = await run(() => reply(200, {}, 'no'), { url: 'https://b.example/x' });
   assert.equal(refused.props().at(-1).status, 0);
   assert.equal(refused.props().at(-1).responseURL, undefined);
+});
+
+test('the answer names no default port', async () => {
+  for (const [location, named] of [['https://app.example:443/login', 'https://app.example/login'],
+    ['https://app.example:0443/login', 'https://app.example/login'], ['https://app.example:8443/login', 'https://app.example:8443/login']]) {
+    const t = await run((r, n) => n === 1 ? reply(302, { location }) : reply(200, allow('*'), 'ok'), { url: 'https://app.example/go' });
+    assert.equal(t.props().at(-1).responseURL, named, location);
+  }
+  const plain = await run(() => reply(200, allow('*'), 'ok'),
+    { url: 'http://app.example:80/x', view: 'http://app.example', href: 'http://app.example/index.html' });
+  assert.equal(plain.props().at(-1).responseURL, 'http://app.example/x');
+});
+
+test('a chain that left the page origin and came back shows only the safe and the exposed headers', async () => {
+  const answers = [reply(302, { location: 'https://b.example/x' }), reply(302, { location: 'https://app.example/y', ...allow('*') }),
+    reply(200, { ...allow('*'), 'x-shown': '1', 'x-hidden': '2', 'access-control-expose-headers': 'x-shown' }, 'ok')];
+  const t = await run((r, n) => answers[n - 1], { url: 'https://app.example/go' });
+  const last = t.props().at(-1);
+  assert.equal(last.responseText, 'ok');
+  assert.equal(last.headers['x-shown'], '1');
+  assert.equal(last.headers['x-hidden'], undefined);
 });
 
 test('the headers of another origin are only the safe and the exposed ones', async () => {
