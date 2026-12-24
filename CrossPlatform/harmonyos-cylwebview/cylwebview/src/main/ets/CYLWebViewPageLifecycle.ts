@@ -1,6 +1,19 @@
 // [EN] Plain TypeScript with no ArkUI or ArkWeb import, so `node --test` runs it (test/CYLWebViewPageLifecycle.test.mjs).
 // [CN] 纯 TypeScript，不导入 ArkUI 与 ArkWeb，因此 `node --test` 可以运行（test/CYLWebViewPageLifecycle.test.mjs）。
 
+/** [EN] Android's `REBUILD_QUIET_MILLIS`. [CN] 即 Android 的 `REBUILD_QUIET_MILLIS`。 */
+export const CYL_RENDER_RELOAD_QUIET_MS = 10000;
+
+/**
+ * [EN] Whether a page whose render process ended is loaded again: not when the last loss (`last`, 0: none) was a moment
+ *      before `now`, so a page that ends its process on every load does not loop.
+ * [CN] 渲染进程退出的页面是否重新加载：若上一次退出（`last`，0 表示没有）就发生在 `now` 之前不久则不加载，避免
+ *      “每次加载都使进程退出”的页面造成死循环。
+ */
+export function cylRenderReloadAllowed(last: number, now: number): boolean {
+  return last === 0 || now - last >= CYL_RENDER_RELOAD_QUIET_MS;
+}
+
 /**
  * [EN] One page shown in the web view, from the start of its load until the next page starts or the web view goes away
  *      (Android: `CYLWebViewPage`). It is the owner CYLDeallocBlockExecutor's registry is asked for: what is registered

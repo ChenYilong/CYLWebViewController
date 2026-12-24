@@ -1,6 +1,7 @@
 import { webview } from '@kit.ArkWeb';
 import { CYLJSBridgeConfig, CYLJSBridgeEngine } from './CYLJSBridgeEngine';
 import { cylIsTopPageAddress, cylSourceKey } from './CYLWebViewAddress';
+import { cylRenderReloadAllowed } from './CYLWebViewPageLifecycle';
 
 /**
  * [EN] A Web component with its JSBridge engine (iOS: `CYLWebView`). Register modules in `onEngineCreated`; it runs
@@ -47,7 +48,17 @@ export struct CYLWebView {
   /** [EN] The page scrolled (`Web.onScroll`, offsets in vp). [CN] 页面发生滚动（`Web.onScroll`，偏移单位为 vp）。 */
   onPageScroll: (xOffset: number, yOffset: number) => void = (xOffset: number, yOffset: number): void => {};
 
+  /**
+   * [EN] The render process of the page ended (`Web.onRenderExited`: a crash, or the system took its memory). The page is
+   *      loaded again; a second loss soon after goes to `onPageLoadFailed` instead.
+   * [CN] 页面的渲染进程已退出（`Web.onRenderExited`：崩溃或被系统回收内存）。页面会重新加载；短时间内再次退出时改为
+   *      调用 `onPageLoadFailed`。
+   */
+  onRenderProcessGone: () => void = (): void => {};
+
   private engine?: CYLJSBridgeEngine;
+  // [EN] When the render process ended last, 0 never. [CN] 渲染进程上次退出的时间，0 表示从未。
+  private lastRenderExit: number = 0;
   private scripts: Array<ScriptItem> = [];
   private attached: boolean = false;
   // [EN] `cylSourceKey` of the `src` that was loaded last. [CN] 最近一次加载的 `src` 的 `cylSourceKey`。
@@ -77,6 +88,18 @@ export struct CYLWebView {
       return this.controller.getUrl();
     } catch (error) {
       return undefined;
+    }
+  }
+
+  private renderExited(): void {
+    const now = Date.now();
+    const reload = cylRenderReloadAllowed(this.lastRenderExit, now);
+    this.lastRenderExit = now;
+    this.onRenderProcessGone();
+    if (reload) {
+      this.controller.refresh();
+    } else {
+      this.onPageLoadFailed(this.topPageAddress() ?? '', 'The page ended its process again');
     }
   }
 
@@ -124,6 +147,9 @@ export struct CYLWebView {
         if (event.request.isMainFrame() && event.response.getResponseCode() >= 400) {
           this.onPageLoadFailed(event.request.getRequestUrl(), 'HTTP ' + event.response.getResponseCode());
         }
+      })
+      .onRenderExited(() => {
+        this.renderExited();
       })
       .onScroll((event: OnScrollEvent) => {
         this.onPageScroll(event.xOffset, event.yOffset);
