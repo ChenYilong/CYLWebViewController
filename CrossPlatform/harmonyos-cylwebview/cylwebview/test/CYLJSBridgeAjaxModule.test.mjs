@@ -1006,3 +1006,30 @@ test('abort reaches the running and the waiting keepalive requests', async () =>
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual([...log].sort(), ['cancel 1', 'end 1', 'end 3', 'start 1', 'start 2', 'start 4']);
 });
+
+// [EN] `ajaxMaxResponseBytes` with binary answers: the limit itself passes as bytes, one byte more is an error with no data.
+// [CN] 二进制应答与 `ajaxMaxResponseBytes`：恰好等于上限按字节返回，多一个字节则报错且不带数据。
+test('a binary answer at ajaxMaxResponseBytes arrives whole, one byte above it is refused', async () => {
+  const bytes = (n) => Uint8Array.from({ length: n }, (_, i) => (i * 7 + 200) % 256);
+  for (const responseType of ['arraybuffer', 'blob']) {
+    for (const [size, fits] of [[16, true], [17, false]]) {
+      const t = make(() => ({ ...reply(200, { 'Content-Type': 'application/octet-stream' }), body: bytes(size) }));
+      t.mod.maxResponseBytes = 16;
+      t.call('open', { id: 1, method: 'GET', url: '/bin', href: page, async: true });
+      t.call('send', { id: 1, responseType });
+      await t.done();
+      assert.equal(t.sent[0].maxResponseBytes, 16);
+      const last = t.props().at(-1);
+      const name = responseType + ' ' + size;
+      if (fits) {
+        assert.equal(last.status, 200, name);
+        assert.equal(last.responseText, '', name);
+        assert.deepEqual(Buffer.from(last.responseBase64, 'base64'), Buffer.from(bytes(size)), name);
+      } else {
+        assert.equal(last.errorType, 'error', name);
+        assert.equal(last.status, 0, name);
+        assert.equal('responseBase64' in last, false, name);
+      }
+    }
+  }
+});
