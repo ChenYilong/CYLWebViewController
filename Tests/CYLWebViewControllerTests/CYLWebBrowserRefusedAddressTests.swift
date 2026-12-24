@@ -86,6 +86,56 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
         XCTAssertEqual(browser.addressBar.text, web.url?.absoluteString)
     }
 
+    // [EN] Forward to the refused address (iOS 26.5, where WebKit keeps a history entry for it): the error page shows again with the refused address in the field and Retry, and Back still
+    //      reaches the page before it. iOS 27.2 adds no history entry (the web view never left the page before it): there is no Forward, and nothing changes.
+    // [CN] 前进到被拒绝的地址（iOS 26.5，WebKit 为它保留了历史条目）：再次显示错误页，地址栏为被拒绝的地址并有重试，后退仍可到达之前的页面。iOS 27.2 不增加历史条目
+    //      （web view 一直停留在之前的页面）：没有前进，也没有任何变化。
+    func testForwardToTheRefusedAddressShowsTheErrorPageAndBackStillWorks() throws {
+        let page = URL(string: "http://127.0.0.1:\(server.port)/page")!
+        _ = web.load(URLRequest(url: page))
+        waitFor { self.web.url?.path == "/page" && !self.web.isLoading }
+        _ = web.load(URLRequest(url: refused))
+        waitFor { self.browser.pageLoadState.showsFailure && !self.web.isLoading }
+        guard web.backForwardList.backItem?.url.path == "/page" else {
+            XCTAssertFalse(web.canGoForward, "this system adds no history entry for the refused address: there is no Forward")
+            XCTAssertEqual(web.url?.path, "/page", "and the page before it stays on screen")
+            throw XCTSkip("no history entry for the refused address on this system")
+        }
+        _ = web.goBack()
+        waitFor { self.web.url?.path == "/page" && !self.web.isLoading && !self.browser.pageLoadState.showsFailure }
+        XCTAssertTrue(web.canGoForward)
+        _ = web.goForward()
+        waitFor { self.browser.pageLoadState.showsFailure && !self.web.isLoading }
+        assertErrorPage("after Forward")
+        XCTAssertEqual(browser.failedURL, refused, "Retry has the address to load")
+        _ = web.goBack()
+        waitFor { self.web.url?.path == "/page" && !self.web.isLoading && !self.browser.pageLoadState.showsFailure }
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "Back from the error page of Forward reaches the page before it")
+        XCTAssertEqual(browser.addressBar.text, page.absoluteString)
+    }
+
+    // [EN] Back and Forward to an `about:blank` that the app asked for show no error page.
+    // [CN] 后退与前进到 App 请求的 `about:blank` 不显示错误页。
+    func testBackAndForwardToAnAboutBlankThatWasAskedForShowNoErrorPage() {
+        let page = URL(string: "http://127.0.0.1:\(server.port)/page")!
+        _ = web.load(URLRequest(url: page))
+        waitFor { self.web.url?.path == "/page" && !self.web.isLoading }
+        _ = web.load(URLRequest(url: URL(string: "about:blank")!))
+        waitFor { self.web.url?.absoluteString == "about:blank" && !self.web.isLoading }
+        _ = web.load(URLRequest(url: page))
+        waitFor { self.web.url?.path == "/page" && !self.web.isLoading }
+        _ = web.goBack()
+        waitFor { self.web.url?.absoluteString == "about:blank" && !self.web.isLoading }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "Back to an asked-for about:blank")
+        _ = web.goForward()
+        waitFor { self.web.url?.path == "/page" && !self.web.isLoading }
+        _ = web.goBack()
+        waitFor { self.web.url?.absoluteString == "about:blank" && !self.web.isLoading }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "and Back again")
+    }
+
     // [EN] A load of `about:blank` that the app or a page asks for is no failure. [CN] App 或页面请求的 `about:blank` 不是失败。
     func testALoadOfAboutBlankThatWasAskedForShowsNoErrorPage() {
         _ = web.load(URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/page")!))

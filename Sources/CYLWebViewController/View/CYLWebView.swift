@@ -279,10 +279,10 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
 
     /// [EN] Called when WebKit shows `about:blank` for an address that the navigation asked for (an address it refuses to open, such as port 9). Measured on iOS 26.5: no failure call arrives, only
     ///      `didStartProvisional` with that address, then `didCommit` and `didFinish` with `about:blank`; this handler reports it. Measured on iOS 27.2: `didFailProvisional` with error 103 (`WebKitErrorDomain`),
-    ///      and the web view stays on the page before it; this handler is not called there (the normal failure path reports it). Never called for a navigation that asked for `about:blank` itself.
+    ///      and the web view stays on the page before it; this handler is not called there (the normal failure path reports it). Also called for Back or Forward to the history entry kept for such an address (its `url` is `about:blank`, its `initialURL` the refused address). Never called for a navigation that asked for `about:blank` itself.
     /// [CN] 当 WebKit 对导航所请求的地址显示 `about:blank` 时调用（WebKit 拒绝打开的地址，如 9 端口）。iOS 26.5 实测：没有任何失败回调，只有带该地址的 `didStartProvisional`，
     ///      随后是 `about:blank` 的 `didCommit` 与 `didFinish`；由本回调报告。iOS 27.2 实测：`didFailProvisional`，错误 103（`WebKitErrorDomain`），web view 停留在之前的页面；
-    ///      那里不会调用本回调（由正常的失败路径报告）。导航本身请求 `about:blank` 时绝不调用。
+    ///      那里不会调用本回调（由正常的失败路径报告）。后退或前进到为这种地址保留的历史条目（其 `url` 是 `about:blank`，`initialURL` 是被拒绝的地址）时也会调用。导航本身请求 `about:blank` 时绝不调用。
     public var navigationRefusedHandler: ((WKWebView, URL) -> Void)?
 
     @objc(webView:didStartProvisionalNavigation:)
@@ -297,9 +297,16 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     @objc(webView:didCommitNavigation:)
     open func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         // [EN] Only when the start of this very navigation was seen (a `nil` navigation must not match a `nil` start). [CN] 仅当见到这次导航自己的开始（`nil` 不能与 `nil` 的开始相等）。
-        if let navigation, navigation === provisionalNavigation, let asked = provisionalURL, asked.scheme?.lowercased() != "about",
-           webView.url?.absoluteString == "about:blank" {
-            navigationRefusedHandler?(webView, asked)
+        if let navigation, navigation === provisionalNavigation, webView.url?.absoluteString == "about:blank" {
+            if let asked = provisionalURL, asked.scheme?.lowercased() != "about" {
+                navigationRefusedHandler?(webView, asked)
+            } else if lastMainFrameActionMovedInHistory, let entry = webView.backForwardList.currentItem?.initialURL, entry.scheme?.lowercased() != "about" {
+                // [EN] Back or Forward to the history entry that WebKit kept for a refused address: its `url` is `about:blank`, its `initialURL` is the address that was asked for (measured on iOS 26.5).
+                //      The navigation starts with `about:blank` as the address, so the check above does not see it. An entry that was `about:blank` itself has `about:blank` as `initialURL`: no report.
+                // [CN] 后退或前进到 WebKit 为被拒绝地址保留的历史条目：其 `url` 是 `about:blank`，`initialURL` 是所请求的地址（iOS 26.5 实测）。导航开始时地址就是 `about:blank`，所以上面的检查看不到它。
+                //      本身就是 `about:blank` 的条目，其 `initialURL` 也是 `about:blank`：不报告。
+                navigationRefusedHandler?(webView, entry)
+            }
         }
         provisionalNavigation = nil
         provisionalURL = nil
