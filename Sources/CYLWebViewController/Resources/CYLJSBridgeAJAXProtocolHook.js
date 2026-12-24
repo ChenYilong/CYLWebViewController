@@ -340,6 +340,8 @@
       this.mode = input.mode;
       this.signal = input.signal;
       this.keepalive = input.keepalive;
+      this.referrer = input.referrer;
+      this.referrerPolicy = input.referrerPolicy;
       if (!body && input._bodyInit != null) {
         body = input._bodyInit;
         input.bodyUsed = true;
@@ -356,7 +358,9 @@
     this.mode = options.mode || this.mode || null;
     this.signal = options.signal || this.signal;
     this.keepalive = options.keepalive !== undefined ? !!options.keepalive : !!this.keepalive;
-    this.referrer = null;
+    // `referrer`: only '' (send none) is followed. Limit: another address of the page's origin is not sent as the claim.
+    this.referrer = options.referrer !== undefined ? options.referrer : this.referrer !== undefined ? this.referrer : null;
+    this.referrerPolicy = options.referrerPolicy !== undefined ? options.referrerPolicy : this.referrerPolicy || '';
 
     if ((this.method === 'GET' || this.method === 'HEAD') && body) {
       throw new TypeError('Body not allowed for GET or HEAD requests')
@@ -514,9 +518,17 @@
 
       xhr.open(request.method, fixUrl(request.url), true);
 
+      var referrerPolicy = request.referrer === '' ? 'no-referrer' : request.referrerPolicy;
+      if (referrerPolicy) {
+        xhr.cylReferrerPolicy = referrerPolicy;
+      }
+
       if (request.keepalive) {
-        // The request outlives the page: native code does not cancel it, and the hook hands it over inside `send`,
-        // because a page that is being left runs no more timers.
+        // The request outlives the page: native code does not cancel it. A page that is being left runs no more timers, so
+        // the hook hands it over inside `send` when the body is text, URLSearchParams, ArrayBuffer or FormData without
+        // files. A Blob or File is read first, and is lost when the page is left before that.
+        // 页面离开后请求继续执行：原生不取消它。正在离开的页面不再执行定时器，因此 body 为文本、URLSearchParams、ArrayBuffer 或不含文件的
+        // FormData 时，hook 在 `send` 内交出请求。Blob 或 File 需先读取，读取完成前离开页面则请求丢失。
         xhr.cylKeepalive = true;
         xhr.sendNow = true;
       }
