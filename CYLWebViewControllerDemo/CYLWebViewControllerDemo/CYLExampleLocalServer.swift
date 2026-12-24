@@ -51,7 +51,9 @@ final class CYLExampleLocalServer {
             let last = request.path.split(separator: "/").last.map(String.init) ?? ""
             // [EN] Only 200...599: a 1xx is not a final answer, and a huge or junk number is a 400. [CN] 只接受 200...599：1xx 不是最终应答，过大或无效的数字返回 400。
             let code = Int(last) ?? 400
-            return CYLLocalResponse("status \(last)", status: (200...599).contains(code) ? code : 400, contentType: plain)
+            // [EN] The burst page asks from 127.0.0.1 for api.cyl.test, another origin. [CN] 并发页面从 127.0.0.1 请求 api.cyl.test，属于跨源。
+            return CYLLocalResponse("status \(last)", status: (200...599).contains(code) ? code : 400, contentType: plain,
+                                    headers: [("Access-Control-Allow-Origin", "*")])
         }
         server.route("/slow") { request in
             let ms = min(max(Int(request.param("ms") ?? "") ?? 1000, 0), 10_000)

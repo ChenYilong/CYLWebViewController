@@ -323,7 +323,7 @@ test('burst.html counts ok and failed requests and keeps the concurrency at c', 
     peak = Math.max(peak, live)
     await new Promise(setImmediate)
     live--
-    return { ok: url.startsWith('/status/200'), text: async () => 'x' }
+    return { ok: url.includes('/status/200'), text: async () => 'x' }
   }
   async function runPage(query) {
     sent = []
@@ -333,7 +333,7 @@ test('burst.html counts ok and failed requests and keeps the concurrency at c', 
       Date,
       Math,
       Promise,
-      location: { search: query },
+      location: { search: query, protocol: 'http:', port: '8080' },
       document: {
         getElementById: (id) => (nodes[id] = nodes[id] || { textContent: '', addEventListener() {} }),
       },
@@ -365,6 +365,11 @@ test('burst.html counts ok and failed requests and keeps the concurrency at c', 
     const r = await runPage('?n=3&c=1&path=' + encodeURIComponent(evil))
     assert.strictEqual(r.ok, 3, 'a path that is not "/..." falls back to /status/200: ' + evil)
   }
+  // [EN] `host` takes only api.cyl.test, on the port of the page. [CN] `host` 只接受 api.cyl.test，端口与页面相同。
+  await runPage('?n=2&c=1&host=api.cyl.test')
+  assert.ok(sent.every((u) => u.startsWith('http://api.cyl.test:8080/status/200?')), sent.join())
+  await runPage('?n=2&c=1&host=evil.example')
+  assert.ok(sent.every((u) => u.startsWith('/status/200?')), sent.join())
   const junk = await runPage('?n=abc&c=-4')
   assert.strictEqual(junk.n, 50)
   assert.strictEqual(junk.c, 1)

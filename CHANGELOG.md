@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** Examples: the burst case (M) loads its page from 127.0.0.1 and sends the requests to `api.cyl.test`, so it also runs with the host mapping off and counts 50 failures. `burst.html` takes `host=api.cyl.test` only. An example server has to send `Access-Control-Allow-Origin` on `/status/<n>` (done for iOS).
+- **[CN]** 示例：并发用例（M）从 127.0.0.1 加载页面、向 `api.cyl.test` 发请求，因此映射关闭时也能运行，并统计出 50 个失败。`burst.html` 只接受 `host=api.cyl.test`。示例服务须在 `/status/<n>` 上返回 `Access-Control-Allow-Origin`（iOS 已完成）。
 - **[EN]** **Action needed**, Android, Flutter, React Native: the HTTPDNS proxy is now `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2` (CYLCURLNetworking 1.101.2); the Kotlin package is unchanged. An app that added the group `com.chenyilong` to its own Gradle files changes the Maven address to commit `dc46c8d1` and the filter to this module (docs/HTTPDNS-Android.md).
 - **[CN]** **需要操作**（Android、Flutter、React Native）：HTTPDNS 代理改为 `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2`（CYLCURLNetworking 1.101.2），Kotlin 包名不变。在自己的 Gradle 文件里添加过 group `com.chenyilong` 的 App，需要把 Maven 地址改到提交 `dc46c8d1`，过滤改为这一个模块（见 docs/HTTPDNS-Android.md）。
 - **[EN]** Android, Flutter, React Native: an app with HTTPDNS on could stop with an uncaught `SocketException` "Socket is closed"; CYLCURLNetworking 1.101.2 repairs it.
