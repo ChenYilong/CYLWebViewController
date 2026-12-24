@@ -26,7 +26,11 @@ export class _CYLJSBridgeCOOKIE {
 							let cookieJson: any = window.CYLJSBridge.syncCall(_CYLJSBridgeCOOKIE.moduleName, 'cookie', {
 								"url" : window.location.href
 							});
-							return cookieJson.cookie;
+							// [EN] No answer (a refused prompt, a page being unloaded): the browser's own value below.
+							// [CN] 没有应答（prompt 被拒绝、页面正在卸载）时，返回下面浏览器自身的值。
+							if (cookieJson && typeof cookieJson.cookie === 'string') {
+								return cookieJson.cookie;
+							}
 						}
 
 						return cookieDesc.get.call(document);
