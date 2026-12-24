@@ -183,10 +183,15 @@ public final class CYLLocalServer {
         // [EN] FIX: [166] Both the folder and each file are resolved (`..` and symbolic links) before they are compared: a link inside the folder that points to a file outside
         //      it is a 404, a link to a file inside keeps working, and so does a folder that is itself reached through a link.
         // [CN] FIX: [166] 比较之前先解析文件夹与每个文件（`..` 与符号链接）：文件夹内指向外部文件的链接返回 404，指向内部文件的链接仍可用，经链接访问的文件夹同样可用。
-        let root = directory.standardizedFileURL.resolvingSymlinksInPath()
+        // [EN] The folder is resolved at every request, not once here: a link to the folder that the app points elsewhere later is followed, and a deleted old folder does not
+        //      turn every file into a 404. [CN] 每次请求时才解析文件夹，而不是在这里解析一次：App 之后改指向别处的文件夹链接会被跟随，被删除的旧文件夹不会让所有文件都变成 404。
         route(prefix) { request in
+            let root = directory.standardizedFileURL.resolvingSymlinksInPath()
             let plain = "text/plain; charset=utf-8"
-            var rel = String(request.path.dropFirst(prefix.count)).removingPercentEncoding ?? ""
+            // [EN] A path with a wrong percent encoding is a 404, not the folder's `index.html`. [CN] 百分号编码错误的路径返回 404，而不是文件夹的 `index.html`。
+            guard var rel = String(request.path.dropFirst(prefix.count)).removingPercentEncoding else {
+                return CYLLocalResponse("not found: \(request.path)", status: 404, contentType: plain)
+            }
             if rel.isEmpty || rel.hasSuffix("/") { rel += "index.html" }
             if rel.split(separator: "/").contains("..") || rel.contains("\\") || rel.contains("\0") {
                 return CYLLocalResponse("not found: \(rel)", status: 404, contentType: plain)
@@ -195,7 +200,7 @@ public final class CYLLocalServer {
             guard file.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: file) else {
                 return CYLLocalResponse("not found: \(rel)", status: 404, contentType: plain)
             }
-            return CYLLocalResponse(status: 200, body: data, contentType: CYLLocalServer.mimeOf(file.lastPathComponent))
+            return CYLLocalResponse(status: 200, body: data, contentType: CYLLocalServer.mimeOf((rel as NSString).lastPathComponent))
         }
     }
 
@@ -319,10 +324,14 @@ public final class CYLLocalServer {
         parameters.allowLocalEndpointReuse = true
         let created = try NWListener(using: parameters)
 
-        let group = DispatchGroup()
-        group.enter()
-        startGroup = group
-        startPending = true
+        // [EN] A `start()` that still waits keeps its group: the new listener (made again after the background) answers it, instead of the old one timing it out and its `stop()`
+        //      ending the healthy new listener. [CN] 仍在等待的 `start()` 保留它的 group：由新的监听器（后台之后重建）来回答它，而不是旧的监听器让它超时、其 `stop()` 又结束健康的新监听器。
+        if !startPending {
+            let group = DispatchGroup()
+            group.enter()
+            startGroup = group
+            startPending = true
+        }
         startError = nil
         listenerPort = 0
         listener = created
@@ -427,7 +436,8 @@ public final class CYLLocalServer {
     }
 
     private func resumeAfterBackground() {
-        guard wantsRunning else { return }
+        // [EN] A same-port retry that is already waiting makes the new listener itself, on the old port. [CN] 已在等待的同端口重试会自己建立新监听器，使用旧端口。
+        guard wantsRunning, !relistenPending else { return }
         if let current = listener, !CYLLocalServer.restartsAfterBackground(current.state) { return }
         dropListener()
         // [EN] A failed restart is kept in `startError`: the next `start()` throws it instead of returning a dead port.
@@ -448,7 +458,9 @@ public final class CYLLocalServer {
     // MARK: - Answering (called from the connection queues) / 应答（由各连接队列调用）
 
     /// [EN] FIX: [98] Whether the token of the server is missing or wrong in a request whose head is complete. Asked before the body is read, so a client without the token
-    ///      cannot make the server read 8 MB. [CN] FIX: [98] 请求头完整时，请求缺少令牌或令牌错误。在读取请求体之前询问，因此没有令牌的客户端不能让服务器去读 8 MB。
+    ///      cannot make the server keep a body in memory or hand it to a route. The server still reads and drops what the client sends for `drainTimeLimit` seconds after the 403 (no size limit within
+    ///      that time). [CN] FIX: [98] 请求头完整时，请求缺少令牌或令牌错误。在读取请求体之前询问，因此没有令牌的客户端不能让服务器把请求体放进内存或交给路由。403 之后服务器仍会在
+    ///      `drainTimeLimit` 秒内读取并丢弃客户端发来的内容（这段时间内没有大小限制）。
     fileprivate func refusesToken(query: String, headers: [String: String]) -> Bool {
         guard let required = queue.sync(execute: { token }) else { return false }
         let probe = CYLLocalRequest(method: "", path: "", query: query, headers: headers, body: Data())
