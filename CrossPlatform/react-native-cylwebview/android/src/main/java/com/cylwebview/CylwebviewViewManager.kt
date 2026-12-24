@@ -30,6 +30,16 @@ class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewVie
     view?.applyModuleMethods((0 until (value?.size() ?: 0)).map { value?.getString(it).orEmpty() })
   }
 
+  @ReactProp(name = "ajaxSameSiteHosts")
+  override fun setAjaxSameSiteHosts(view: CylwebviewView?, value: ReadableArray?) {
+    view?.applyAjaxSameSiteHosts((0 until (value?.size() ?: 0)).mapNotNull { value?.getString(it) }.toSet())
+  }
+
+  @ReactProp(name = "ajaxMaxResponseBytes", defaultDouble = 0.0)
+  override fun setAjaxMaxResponseBytes(view: CylwebviewView?, value: Double) {
+    view?.applyAjaxMaxResponseBytes(value.toLong())
+  }
+
   @ReactProp(name = "addressBarVisible", defaultBoolean = true)
   override fun setAddressBarVisible(view: CylwebviewView?, value: Boolean) {
     view?.applyAddressBarVisible(value)

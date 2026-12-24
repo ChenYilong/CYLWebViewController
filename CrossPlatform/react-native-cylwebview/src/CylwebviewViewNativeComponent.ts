@@ -50,6 +50,16 @@ export interface NativeProps extends ViewProps {
    * [CN] 是否在网页上方显示核心容器的原生地址栏（CYLSearch 的 `CYLSearchBarView`）。
    */
   addressBarVisible?: CodegenTypes.WithDefault<boolean, true>;
+  /**
+   * [EN] Hosts the Ajax hook treats as one site (`CYLJSBridgeConfig.ajaxSameSiteHosts`). Empty: those of `CYLWebViewHost.config`.
+   * [CN] Ajax hook 视为同一站点的主机（`CYLJSBridgeConfig.ajaxSameSiteHosts`）。为空时用 `CYLWebViewHost.config` 的值。
+   */
+  ajaxSameSiteHosts?: ReadonlyArray<string>;
+  /**
+   * [EN] The largest answer body the Ajax hook passes to the page, in bytes. 0: that of `CYLWebViewHost.config`.
+   * [CN] Ajax hook 传给页面的应答 body 上限（字节）。0：用 `CYLWebViewHost.config` 的值。
+   */
+  ajaxMaxResponseBytes?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
   /** [EN] Whether a pull at the top of the page reloads it. [CN] 在页面顶部下拉是否重新加载。 */
   refreshEnabled?: CodegenTypes.WithDefault<boolean, true>;
   /**

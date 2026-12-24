@@ -216,8 +216,16 @@ function equal(actual, expected, message) {
   if (a !== e) throw new Error('assertion failed: ' + message + '\n      expected ' + e + '\n      actual   ' + a);
 }
 
-function wait(ms) {
-  return new Promise(function (resolve) { setTimeout(resolve, ms || 20); });
+// [EN] Waits for turns of the timer queue, not for milliseconds: the engine and the mock chain zero-delay timers, which run
+//      in the order they were set, so this cannot overtake them on a slow machine (a fixed 20 ms wait could). 10 is well
+//      above the longest chain.
+// [CN] 按定时器队列的轮次等待，而不是按毫秒：引擎与模拟对象串联零延时定时器，它们按设置顺序执行，因此慢机器上本等待
+//      也不会超过它们（固定等待 20 毫秒会）。10 轮远大于最长的链。
+function wait() {
+  var turns = 10;
+  return new Promise(function (resolve) {
+    (function turn() { if (turns-- === 0) resolve(); else setTimeout(turn, 0); })();
+  });
 }
 
 var tests = [];
@@ -589,7 +597,7 @@ test('#91: two proxy() calls both run', async function () {
   xhr.open('GET', '/ok');
   xhr.onload = function () { got.push(xhr.responseText); };
   xhr.send();
-  await wait(50);
+  await wait();
   equal(calls, ['request2', 'request1', 'response1', 'response2'], 'hooks of both');
   equal(got, ['hello12'], 'both changed the response');
   equal(Native.requests[0].headers, {'x-2': '2', 'x-1': '1'}, 'both added a header');
@@ -632,7 +640,7 @@ test('#137: version is exported and matches package.json', async function () {
     try {
       uncaught = null;
       await tests[i].fn();
-      await wait(30);
+      await wait();
       if (uncaught) throw uncaught;
       console.log('ok   - ' + tests[i].name);
     } catch (e) {

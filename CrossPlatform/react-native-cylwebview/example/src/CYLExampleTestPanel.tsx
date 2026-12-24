@@ -76,7 +76,13 @@ const actions: Record<string, { get: () => Promise<boolean>; set: (on: boolean, 
     set: async (on, input) => {
       if (!on) {
         await CYLWebViewHttpDns.disable();
-      } else if (!(await CYLWebViewHttpDns.enable(cylParseHostMappings(input)))) {
+        return;
+      }
+      const mappings = cylParseHostMappings(input);
+      if (mappings === null) {
+        throw new Error('type host=ip pairs, separated by commas');
+      }
+      if (!(await CYLWebViewHttpDns.enable(mappings))) {
         throw new Error('this WebView has no proxy override');
       }
     },
@@ -170,25 +176,17 @@ type Palette = { text: string; sub: string; card: string; border: string; ok: st
 const lightPalette: Palette = { text: '#111111', sub: '#666666', card: '#F2F2F7', border: '#D1D1D6', ok: '#1E8E3E', bad: '#D93025' };
 const darkPalette: Palette = { text: '#F2F2F7', sub: '#A0A0A8', card: '#1C1C1E', border: '#38383A', ok: '#4CD964', bad: '#FF6B6B' };
 
-/** [EN] The status chip's colours (a plain view). [CN] 状态标签的颜色（普通视图）。 */
-function chipColors(status: CYLStatus, dark: boolean): { background: string; color: string } {
-  switch (status) {
-    case 'Passed':
-      return { background: dark ? '#14532D' : '#D7F0DD', color: dark ? '#BBF7D0' : '#14532D' };
-    case 'Failed':
-      return { background: dark ? '#7F1D1D' : '#FAD4D0', color: dark ? '#FECACA' : '#7F1D1D' };
-    case 'Manual':
-      return { background: dark ? '#78350F' : '#FDE9C8', color: dark ? '#FDE68A' : '#78350F' };
-    default:
-      return { background: dark ? '#3A3A3C' : '#E5E5EA', color: dark ? '#D1D1D6' : '#48484A' };
-  }
-}
-
-function Chip({ status, dark }: { status: CYLStatus; dark: boolean }) {
-  const colors = chipColors(status, dark);
+/**
+ * [EN] The status of a card is one read-only CVCM tag, as in the Android panel (rule 16: a state is a tag, never a chip of my own); its title carries the
+ *      tick or the cross. The wrapper takes no touches, so a tap on the tag opens the card like a tap anywhere else on it.
+ * [CN] 卡片状态是一个只读的 CVCM 标签，与 Android 面板相同（规则 16：状态就是标签，不自己画 chip）；标题带对勾或叉号。外层不接收触摸，
+ *      点在标签上与点在卡片其他位置一样打开卡片。
+ */
+function StatusTag({ status }: { status: CYLStatus }) {
+  const [height, setHeight] = useState(1);
   return (
-    <View style={[styles.chip, { backgroundColor: colors.background }]}>
-      <Text style={[styles.chipText, { color: colors.color }]}>{cylStatusTitle(status)}</Text>
+    <View pointerEvents="none">
+      <CylTagListView style={{ height }} configuration={cylExampleTagList([{ title: '', items: [{ title: cylStatusTitle(status) }] }])} onContentHeightChange={setHeight} />
     </View>
   );
 }
@@ -349,8 +347,9 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       return { run: null, problem: refused };
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const previousFallback = await CYLWebViewHttpDns.fallbackToSystemDns();
     try {
-      // [EN] The case's system-DNS setting holds for this run only: every way out puts the default back. [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都会恢复默认值。
+      // [EN] The case's system-DNS setting holds for this run only: every way out puts the previous value back (review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都会恢复之前的值（#63 评审）。
       await CYLWebViewHttpDns.setFallbackToSystemDns(card.fallbackToSystemDns ?? true);
       const errors = await applySwitches(card, off);
       if (errors !== null) {
@@ -362,7 +361,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       return { run: await Promise.race([loadAndProbe(card, cylResolveUrl(card.url, text)), late]), problem: null };
     } finally {
       clearTimeout(timer);
-      await CYLWebViewHttpDns.setFallbackToSystemDns(true);
+      await CYLWebViewHttpDns.setFallbackToSystemDns(previousFallback);
     }
   }
 
@@ -403,8 +402,9 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     } else {
       record(card, cylCompare(first.run, second.run), first.run);
     }
-    if (onRef.current[key] !== true) {
-      await setSwitch(key, true, inputsRef.current[key] ?? '');
+    const declared = card.switches.includes(key);
+    if (onRef.current[key] !== declared) {
+      await setSwitch(key, declared, key === 'hostMapping' && card.hasMapping ? fieldOf(card) : (inputsRef.current[key] ?? ''));
     }
   }
 
@@ -469,11 +469,11 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
               <Pressable key={card.id} onPress={() => setOpenId(card.id)} style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
                 <View style={styles.cardHead}>
                   <Text style={[styles.cardTitle, { color: palette.text }]}>{card.title}</Text>
-                  <Chip status={statusOf(card)} dark={dark} />
                 </View>
                 <Text numberOfLines={3} style={[styles.body, { color: palette.sub }]}>
                   {card.summary}
                 </Text>
+                <StatusTag status={statusOf(card)} />
               </Pressable>
             ))}
           </View>
@@ -538,8 +538,8 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
         {message !== '' ? <Text style={[styles.line, { color: palette.text }]}>{message}</Text> : null}
         <View style={styles.cardHead}>
           <Text style={[styles.cardTitle, { color: palette.text }]}>{card.title}</Text>
-          <Chip status={statusOf(card)} dark={dark} />
         </View>
+        <StatusTag status={statusOf(card)} />
         {card.kind === 'manual' ? (
           <>
             {cylChecklist(card).map((part) => (
@@ -608,8 +608,6 @@ const styles = StyleSheet.create({
   card: { marginHorizontal: 16, marginVertical: 6, padding: 12, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 4 },
   cardTitle: { flex: 1, fontSize: 16, fontWeight: '600', paddingRight: 8 },
-  chip: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
-  chipText: { fontSize: 12, fontWeight: '600' },
   section: { paddingHorizontal: 16, paddingVertical: 6 },
   sectionTitle: { fontSize: 16, fontWeight: '700', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
   heading: { fontSize: 14, fontWeight: '600' },

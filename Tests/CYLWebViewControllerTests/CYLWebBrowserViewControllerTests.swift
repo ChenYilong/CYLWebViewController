@@ -30,7 +30,7 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
 
     func testSwipeGesturesAreOnForEveryPageUntilTurnedOff() {
         let browser = CYLWebBrowserViewController()
-        browser.makeWebView = { CYLWebView(frame: .zero, configuration: WKWebViewConfiguration()) }
+        browser.makeWebView = { CYLWebView(frame: .zero, configuration: cylTestConfiguration()) }
         browser.loadViewIfNeeded()
         browser.openPage(nil)
         XCTAssertEqual(browser.webViews.map(\.allowsBackForwardNavigationGestures), [true, true])

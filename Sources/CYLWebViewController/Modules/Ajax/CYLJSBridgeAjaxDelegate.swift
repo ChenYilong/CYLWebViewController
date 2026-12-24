@@ -14,8 +14,11 @@ import Foundation
  */
 @objc public protocol CYLJSBridgeAjaxDelegate: NSObjectProtocol {
     /**
-     [EN] The response arrived. A missing response is replaced by a fallback one by the receiver.
-     [CN] 收到响应。缺失的响应由接收方兜底处理。
+     [EN] The response arrived. The response may be nil only for a request to the page's own origin (the page then gets status 200 and
+          the body). For another origin the request ends with an error, because there are no CORS headers to check. A library that follows
+          redirects itself should pass the final `HTTPURLResponse`: with nil the bridge can check only the first address.
+     [CN] 收到响应。只有发往页面自己源的请求才可以不给 response（页面得到状态 200 与内容）。发往其他源的请求会以错误结束，因为没有
+          CORS 头可检查。自行跟随重定向的网络库应传入最终的 `HTTPURLResponse`：给 nil 时桥只能检查第一个地址。
      */
     @objc(JSBridgeAjax:didReceiveResponse:)
     func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didReceive response: URLResponse?)
@@ -69,11 +72,12 @@ extension URLSessionDataTask: CYLJSBridgeAjaxTask {}
  [EN] A network stack that sends the requests the bridge takes over (set `CYLJSBridgeConfig.ajaxTransport`), for example
       Cronet through the `CYLWebViewControllerCronet` product. It reports through `callbackDelegate`, like
       `CYLJSBridgeAjaxDelegateManager`, but returns a `CYLJSBridgeAjaxTask`, which need not be a `URLSessionDataTask`.
-      It follows redirects itself, so the web view does not see a 301 / 302 / 303 of these requests (issue #66 is a
+      It either follows redirects itself (Cronet) or reports them to the callback delegate, which follows them hop by hop (the engine of
+      `CYLWebViewControllerNetworkEngine`); the web view does not see a 301 / 302 / 303 of these requests (issue #66 is a
       property of the built-in path).
  [CN] 发送桥所接管请求的网络栈（设置 `CYLJSBridgeConfig.ajaxTransport`），例如通过 `CYLWebViewControllerCronet` 产品使用
       Cronet。与 `CYLJSBridgeAjaxDelegateManager` 一样通过 `callbackDelegate` 回报，但返回 `CYLJSBridgeAjaxTask`，不必是
-      `URLSessionDataTask`。它自行跟随重定向，因此 WebView 看不到这些请求的 301 / 302 / 303（issue #66 属于内置路径的行为）。
+      `URLSessionDataTask`。它要么自行跟随重定向（Cronet），要么把重定向报告给回调代理，由代理逐跳跟随（`CYLWebViewControllerNetworkEngine` 的引擎）；WebView 看不到这些请求的 301 / 302 / 303（issue #66 属于内置路径的行为）。
  */
 public protocol CYLJSBridgeAjaxTransport: AnyObject {
     func task(with request: URLRequest, callbackDelegate: NSObject & CYLJSBridgeAjaxDelegate) -> CYLJSBridgeAjaxTask

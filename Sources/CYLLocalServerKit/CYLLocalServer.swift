@@ -158,10 +158,10 @@ public final class CYLLocalServer {
         }
     }
 
-    /// [EN] Serves the files below `directory` for the paths below `prefix` (a path ending in `/` serves `index.html`). A path with
-    ///      `..` (also percent-encoded) is a 404; the MIME type comes from the extension (`mimeOf`). For a folder of the app bundle:
+    /// [EN] Serves the files below `directory` for the paths below `prefix` (a path ending in `/` serves `index.html`). A path with a
+    ///      `..` component (also percent-encoded) is a 404; the MIME type comes from the extension (`mimeOf`). For a folder of the app bundle:
     ///      `Bundle.main.resourceURL?.appendingPathComponent("Example-Shared/web")`.
-    /// [CN] 为 `prefix` 之下的路径提供 `directory` 之下的文件（以 `/` 结尾的路径提供 `index.html`）。含 `..` 的路径（包括百分号编码）
+    /// [CN] 为 `prefix` 之下的路径提供 `directory` 之下的文件（以 `/` 结尾的路径提供 `index.html`）。含 `..` 路径段的路径（包括百分号编码）
     ///      返回 404；MIME 类型由扩展名决定（`mimeOf`）。App 包内的文件夹：`Bundle.main.resourceURL?.appendingPathComponent("Example-Shared/web")`。
     public func assetRoute(_ prefix: String, directory: URL) {
         let root = directory.standardizedFileURL
@@ -169,7 +169,7 @@ public final class CYLLocalServer {
             let plain = "text/plain; charset=utf-8"
             var rel = String(request.path.dropFirst(prefix.count)).removingPercentEncoding ?? ""
             if rel.isEmpty || rel.hasSuffix("/") { rel += "index.html" }
-            if rel.contains("..") || rel.contains("\\") || rel.contains("\0") {
+            if rel.split(separator: "/").contains("..") || rel.contains("\\") || rel.contains("\0") {
                 return CYLLocalResponse("not found: \(rel)", status: 404, contentType: plain)
             }
             let file = root.appendingPathComponent(rel).standardizedFileURL
@@ -208,14 +208,26 @@ public final class CYLLocalServer {
         }
     }
 
-    /// [EN] Stops listening, frees the port (the system closes the socket a moment later) and cancels connections in flight.
-    /// [CN] 停止监听并释放端口（系统稍后关闭 socket），取消进行中的连接。
+    /// [EN] Stops listening, frees the port and cancels connections in flight. It returns when the system reports the listener
+    ///      cancelled, which is when the socket is closed (at most 1 s, so a stuck system cannot hang the caller): a `start()` right
+    ///      after it can bind again. Do not call it from a handler of this server's own queue.
+    /// [CN] 停止监听、释放端口并取消进行中的连接。系统报告监听器已取消（即 socket 已关闭）时返回（最多等 1 秒，系统卡住时不会挂起调用者）：
+    ///      紧接着的 `start()` 可以再次绑定。不要在本服务自己队列的回调中调用。
     public func stop() {
+        let released = DispatchSemaphore(value: 0)
+        var waiting = false
         queue.sync {
             wantsRunning = false
             if let observer = foregroundObserver {
                 NotificationCenter.default.removeObserver(observer)
                 foregroundObserver = nil
+            }
+            if let old = listener {
+                // [EN] Replaces the handler of the listener being dropped: only its end is of interest now. [CN] 替换将被丢弃的监听器的回调：现在只关心它的结束。
+                old.stateUpdateHandler = { state in
+                    if case .cancelled = state { released.signal() }
+                }
+                waiting = true
             }
             dropListener()
             finishStart(CYLLocalServerError.listenerFailed("stopped"))
@@ -223,6 +235,7 @@ public final class CYLLocalServer {
             connections.removeAll()
             open.forEach { $0.cancel() }
         }
+        if waiting { _ = released.wait(timeout: .now() + 1) }
     }
 
     /// [EN] A random token (hex) for `start(token:)`. [CN] 供 `start(token:)` 使用的随机令牌（十六进制）。
@@ -482,6 +495,8 @@ fileprivate final class CYLLocalExchange {
             guard let split = buffer.range(of: Data([13, 10, 13, 10])) else {
                 return buffer.count > CYLLocalServer.maxHeaderBytes ? .reject(431, "headers too large") : .needMore
             }
+            // [EN] FIX: the limit also holds when the whole request, blank line included, arrives in one read (found on a simulator: a 70 KB header answered 200). [CN] FIX：整个请求（含空行）一次读完时同样要检查上限（在模拟器上发现：70 KB 的头得到 200）。
+            if buffer.distance(from: buffer.startIndex, to: split.lowerBound) > CYLLocalServer.maxHeaderBytes { return .reject(431, "headers too large") }
             guard let text = String(data: buffer[buffer.startIndex..<split.lowerBound], encoding: .isoLatin1) else {
                 return .reject(400, "bad request")
             }
@@ -492,7 +507,9 @@ fileprivate final class CYLLocalExchange {
             for line in lines.dropFirst() {
                 guard let colon = line.firstIndex(of: ":") else { continue }
                 let name = line[..<colon].lowercased()
-                headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                // [EN] Repeated lines of one header are joined with ", " (RFC 9110), except `cookie`: one list joined with "; " (RFC 6265). [CN] 同名头的多行用 ", " 合并（RFC 9110），但 `cookie` 例外：它是一个以 "; " 连接的列表（RFC 6265）。
+                if let earlier = headers[name] { headers[name] = earlier + (name == "cookie" ? "; " : ", ") + value } else { headers[name] = value }
             }
             if let encoding = headers["transfer-encoding"], encoding.lowercased().contains("chunked") {
                 return .reject(501, "chunked request bodies are not supported")

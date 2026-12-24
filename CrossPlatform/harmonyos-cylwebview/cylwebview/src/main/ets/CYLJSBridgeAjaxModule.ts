@@ -8,6 +8,8 @@
 //      网络、Cookie 存储与文本编解码都是接口，因此 `node --test` 可用替身运行。
 //      已编译并在模拟器上运行，未在真机上运行（docs/HarmonyOS-Parity.md）。
 import type { CYLJSBridgeData, CYLJSBridgeMethod, CYLJSBridgeModule, CYLJSBridgeResponseCallback } from './CYLJSBridgeModule';
+import { cylFrameOriginOf, cylOriginHeaderOf, cylPageOf } from './CYLJSBridgeFrameOrigin';
+import { cylJSBridgeError } from './CYLJSBridgeMessageDispatcher';
 
 /** [EN] One answer of the network. `headers`: lower-case name to values, `Set-Cookie` as separate values. [CN] 网络的一次应答。 */
 export interface CYLAjaxResponse {
@@ -15,6 +17,12 @@ export interface CYLAjaxResponse {
   statusText: string;
   headers: Map<string, string[]>;
   body: Uint8Array;
+  /**
+   * [EN] The URL that answered. A transport that does not follow redirects gives the request's URL. The module checks CORS against this URL and refuses
+   *      an answer without it, so another origin's answer cannot pass for the requested one. [CN] 实际应答的 URL。不跟随重定向的传输层给出请求的 URL。
+   *      模块按此 URL 做 CORS 检查，缺少它的应答会被拒绝，因此其他源的应答无法冒充请求的地址。
+   */
+  url: string | undefined;
 }
 
 /** [EN] What the transport gets: no redirect is followed by it (the module follows them). [CN] 传给传输层的请求：传输层不得自行跟随重定向。 */
@@ -57,6 +65,10 @@ const REDIRECTS: Array<number> = [301, 302, 303, 307, 308];
 const MAX_REDIRECTS = 20;
 const DEFAULT_TIMEOUT_MS = 30000;
 
+// [EN] The headers that describe a body: they go when a redirect drops it, as in the Fetch standard.
+// [CN] 描述请求体的请求头：重定向丢弃请求体时一并移除（同 Fetch 标准）。
+const BODY_HEADERS: Array<string> = ['content-type', 'content-encoding', 'content-language', 'content-location'];
+
 /** [EN] scheme://host:port with the default port made explicit; null when the URL has no host. [CN] 源；URL 无主机时为 null。 */
 export function cylAjaxOriginOf(url: string | null | undefined): string | null {
   const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/(?:[^/?#@]*@)?(\[[^\]]+\]|[^/?#:]+)(?::(\d+))?/.exec(url ?? '');
@@ -70,15 +82,80 @@ export function cylAjaxOriginOf(url: string | null | undefined): string | null {
 
 /** [EN] The `Origin` header of a page: no default port. [CN] 页面的 `Origin` 请求头：不写默认端口。 */
 export function cylAjaxOriginHeaderOf(url: string | null | undefined): string | null {
-  const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/(?:[^/?#@]*@)?(\[[^\]]+\]|[^/?#:]+)(?::(\d+))?/.exec(url ?? '');
-  if (m === null) {
-    return null;
-  }
-  const scheme = m[1].toLowerCase();
-  const isDefault = (scheme === 'http' && m[3] === '80') || (scheme === 'https' && m[3] === '443');
-  return m[3] !== undefined && !isDefault ? scheme + '://' + m[2].toLowerCase() + ':' + m[3] : scheme + '://' + m[2].toLowerCase();
+  return cylOriginHeaderOf(url);
 }
 
+/** [EN] What tells the calling origins apart; "null" is an opaque one. [CN] 用于区分调用源；"null" 为不透明源。 */
+export function cylAjaxCallerKey(address: string | null): string {
+  const page = cylPageOf(address);
+  return page.toLowerCase().startsWith('file:') ? 'file' : cylAjaxOriginOf(page) ?? 'null';
+}
+
+/**
+ * [EN] The `Referer` of a page's request: the page's value when it is of the calling frame's origin, only the origin for
+ *      another origin, nothing from https to http or without an origin.
+ * [CN] 页面请求的 `Referer`：页面给出的值属于调用 frame 的源时使用；发往其他源时只发送源；https 到 http 或没有源时不发送。
+ */
+export function cylAjaxReferer(candidate: string | null, frame: string | null, target: string): string | null {
+  if (frame === null || frame === 'null' || (frame.startsWith('https:') && !/^https:/i.test(target))) {
+    return null;
+  }
+  if (candidate === null || cylOriginHeaderOf(candidate) !== frame || cylOriginHeaderOf(target) !== frame) {
+    return frame + '/';
+  }
+  return candidate.split('#')[0];
+}
+
+// [EN] The request headers the Fetch standard forbids to scripts. [CN] Fetch 标准禁止脚本设置的请求头。
+const FORBIDDEN_HEADERS: Array<string> = ['accept-charset', 'accept-encoding', 'access-control-request-headers',
+  'access-control-request-method', 'connection', 'content-length', 'cookie', 'cookie2', 'date', 'dnt', 'expect', 'host',
+  'keep-alive', 'origin', 'referer', 'set-cookie', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'via'];
+
+// [EN] A header name is an HTTP token. [CN] 请求头名称必须是 HTTP token。
+const HEADER_NAME: RegExp = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+export function cylAjaxHeaderValue(value: string): string {
+  return value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+}
+
+export function cylAjaxIsForbiddenHeader(name: string, given: string): boolean {
+  const value = cylAjaxHeaderValue(given);
+  // [EN] A name with `:` or a line break would write another header. [CN] 含 `:` 或换行的名称会写出另一个请求头。
+  if (!HEADER_NAME.test(name) || /[\r\n\u0000]/.test(value)) {
+    return true;
+  }
+  const lower = name.toLowerCase();
+  if (FORBIDDEN_HEADERS.includes(lower) || lower.startsWith('proxy-') || lower.startsWith('sec-')) {
+    return true;
+  }
+  return ['x-http-method', 'x-http-method-override', 'x-method-override'].includes(lower) &&
+    value.split(',').some((part: string): boolean => ['CONNECT', 'TRACE', 'TRACK'].includes(part.trim().toUpperCase()));
+}
+
+// [EN] The same host, one a subdomain of the other, or both named by the app; an IP address has no subdomains.
+// [CN] 主机相同、一方是另一方的子域、或两者都由 App 列出；IP 地址没有子域。
+export function cylAjaxIsOwnSite(pageOrigin: string | null, target: string, listed: Array<string>): boolean {
+  const host = (url: string | null): string => {
+    const m = /^[a-z][a-z0-9+.-]*:\/\/(\[[^\]]*\]|[^:\/?#]+)/i.exec(url ?? '');
+    return m === null ? '' : m[1].toLowerCase();
+  };
+  const page = host(pageOrigin);
+  const other = host(target);
+  if (page === '') {
+    return false;
+  }
+  if (page === other) {
+    return true;
+  }
+  const address = (name: string): boolean => name.startsWith('[') || /^[0-9.]+$/.test(name);
+  if (!address(page) && !address(other) && (page.endsWith('.' + other) || other.endsWith('.' + page))) {
+    return true;
+  }
+  const own = listed.map((name: string): string => name.toLowerCase());
+  return own.includes(page) && own.includes(other);
+}
+
+// [EN] A null page origin is a `file:` page or a call of the app: same-origin. [CN] pageOrigin 为 null 即 `file:` 页面或 App 的调用：按同源处理。
 export function cylAjaxIsSameOrigin(url: string, pageOrigin: string | null): boolean {
   return pageOrigin === null || cylAjaxOriginOf(url) === pageOrigin;
 }
@@ -90,7 +167,7 @@ export function cylAjaxIsSameOrigin(url: string, pageOrigin: string | null): boo
  *      "Cannot find name 'URL'"），且本文件不导入任何 ArkUI API。
  */
 export function cylAjaxResolve(url: string, base: string | null): string {
-  const target = url.trim();
+  const target = cylAjaxCleanUrl(url);
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)) {
     return cylAjaxNormalizePath(target);
   }
@@ -121,6 +198,86 @@ export function cylAjaxResolve(url: string, base: string | null): string {
   return cylAjaxNormalizePath(scheme + authority + (authority !== '' && directory === '' ? '/' : directory) + target);
 }
 
+/** [EN] As a browser: no surrounding spaces, no tab or newline, and `\` counts as `/` before the query. [CN] 与浏览器一致。 */
+export function cylAjaxCleanUrl(url: string): string {
+  const text = url.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+  const found = text.search(/[?#]/);
+  const end = found < 0 ? text.length : found;
+  return text.substring(0, end).replace(/\\/g, '/') + text.substring(end);
+}
+
+/**
+ * [EN] `url` rebuilt as `scheme://host[:port]/…` without user info; null when it is not http or https, or its host has
+ *      anything but ASCII letters, digits, `.`, `-`, `_` (or is not an IPv6 literal). There is no IDN function here, so a
+ *      host that is not ASCII is refused.
+ * [CN] 把 `url` 重建为不含用户信息的 `scheme://host[:port]/…`；非 http / https，或主机含 ASCII 字母、数字、`.`、`-`、`_`
+ *      之外的字符（且不是 IPv6 字面量）时返回 null。此处没有 IDN 函数，非 ASCII 主机被拒绝。
+ */
+export function cylAjaxCanonicalUrl(url: string): string | null {
+  const parts = /^(https?):\/\/([^\/?#]*)([\s\S]*)$/i.exec(cylAjaxCleanUrl(url));
+  if (parts === null) {
+    return null;
+  }
+  const hostPort = /^(\[[0-9A-Fa-f:.]+\]|[^\[\]:]*)(?::([0-9]*))?$/.exec(parts[2].substring(parts[2].lastIndexOf('@') + 1));
+  if (hostPort === null) {
+    return null;
+  }
+  let host = hostPort[1];
+  const port = hostPort[2] ?? '';
+  const valid = host.startsWith('[') ? host.includes(':') : /^[A-Za-z0-9._-]+$/.test(host);
+  if (!valid || (port !== '' && Number(port) > 65535)) {
+    return null;
+  }
+  if (!host.startsWith('[')) {
+    const address = cylAjaxIpv4Host(host);
+    if (address === null) {
+      return null;
+    }
+    host = address;
+  }
+  const rest = parts[3].startsWith('/') ? parts[3] : '/' + parts[3];
+  return parts[1].toLowerCase() + '://' + host.toLowerCase() + (port === '' ? '' : ':' + port) + rest;
+}
+
+/**
+ * [EN] A host whose last label is a number is an IPv4 address, read as a browser does (1 to 4 parts, `0x` hex, a leading
+ *      0 octal) and written as four decimal numbers; null when that fails. Any other host is returned unchanged.
+ * [CN] 最后一段为数字的主机是 IPv4 地址，按浏览器方式解析（1 至 4 段、`0x` 十六进制、前导 0 八进制）并写成四个十进制数；
+ *      解析失败返回 null。其他主机原样返回。
+ */
+function cylAjaxIpv4Host(host: string): string | null {
+  const labels = host.split('.');
+  if (labels.length > 1 && labels[labels.length - 1] === '') {
+    labels.pop();
+  }
+  if (!/^([0-9]+|0[xX][0-9A-Fa-f]*)$/.test(labels[labels.length - 1])) {
+    return host;
+  }
+  if (labels.length > 4) {
+    return null;
+  }
+  let address = 0;
+  for (let i = 0; i < labels.length; i++) {
+    const label = labels[i];
+    let value: number;
+    if (/^0[xX][0-9A-Fa-f]*$/.test(label)) {
+      value = label.length === 2 ? 0 : parseInt(label.substring(2), 16);
+    } else if (/^0[0-7]*$/.test(label)) {
+      value = parseInt(label, 8);
+    } else if (/^[1-9][0-9]*$/.test(label)) {
+      value = parseInt(label, 10);
+    } else {
+      return null;
+    }
+    const last = i === labels.length - 1;
+    if (value >= (last ? Math.pow(256, 4 - i) : 256)) {
+      return null;
+    }
+    address += last ? value : value * Math.pow(256, 3 - i);
+  }
+  return [3, 2, 1, 0].map((power: number): number => Math.floor(address / Math.pow(256, power)) % 256).join('.');
+}
+
 /** [EN] Removes `.` and `..` segments of the path and gives an empty path of a host URL the path `/`. [CN] 去掉路径中的 `.` 与 `..`；有主机而路径为空时补 `/`。 */
 function cylAjaxNormalizePath(absolute: string): string {
   const m = /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]*)([^?#]*)(.*)$/.exec(absolute);
@@ -144,6 +301,8 @@ function cylAjaxNormalizePath(absolute: string): string {
   const path = out.join('/');
   return m[1] + (path === '' ? '/' : path) + m[3];
 }
+
+const FORM_TYPES: Array<string> = ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'];
 
 const STATUS_TEXT: Record<number, string> = {
   200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content', 206: 'Partial Content', 301: 'Moved Permanently', 302: 'Found',
@@ -195,7 +354,8 @@ export function cylAjaxCorsAllows(headers: Map<string, string[]>, pageOrigin: st
   if (allowed === '*') {
     return !withCredentials;
   }
-  if (cylAjaxOriginOf(allowed) !== pageOrigin) {
+  // [EN] A page without an origin ("null") is allowed by the text "null" only. [CN] 没有源（"null"）的页面只能由文本 "null" 允许。
+  if (pageOrigin === 'null' ? allowed !== 'null' : cylAjaxOriginOf(allowed) !== pageOrigin) {
     return false;
   }
   return !withCredentials || (headerValue(headers, 'Access-Control-Allow-Credentials') ?? '').toLowerCase() === 'true';
@@ -297,7 +457,8 @@ export function cylAjaxBody(request: Record<string, Object> | null, codec: CYLAj
     return new CYLAjaxBody(fromBase64(value, codec), null, false, 'application/octet-stream');
   }
   if (bodyType !== 'FormData') {
-    return new CYLAjaxBody(codec.utf8Encode(String(value)), enctype === '' ? null : enctype, false);
+    // [EN] Only a form type becomes the Content-Type: the value comes from the page. [CN] 只有表单类型会成为 Content-Type：该值来自页面。
+    return new CYLAjaxBody(codec.utf8Encode(String(value)), FORM_TYPES.includes(enctype) ? enctype : null, false);
   }
   const form = value as Record<string, Object>;
   const fileKeys = new Set<string>((form['fileKeys'] as Array<string> | undefined) ?? []);
@@ -351,6 +512,8 @@ const STATE_DONE = 4;
 
 class CYLAjaxRequestState {
   id: string;
+  // [EN] Calling origin and id: the same id from another origin is another request. [CN] 调用源与 id：其他源的相同 id 是另一个请求。
+  key: string = '';
   method: string | null = null;
   url: string | null = null;
   async: boolean = true;
@@ -358,6 +521,10 @@ class CYLAjaxRequestState {
   responseCharset: string | null = null;
   pageOrigin: string | null = null;
   originHeader: string | null = null;
+  // [EN] Where the script may pass the answers on; null for a call of the app. [CN] 脚本可把应答转给哪个源；App 的调用为 null。
+  frameOrigin: string | null = null;
+  fromPage: boolean = false;
+  pageReferer: string | null = null;
   withCredentials: boolean = false;
   aborted: boolean = false;
   done: boolean = false;
@@ -372,10 +539,18 @@ class CYLAjaxRequestState {
 /**
  * [EN] The `ajax` module. `evaluateJavaScript` runs a script in the page. A synchronous XMLHttpRequest cannot be served:
  *      ArkWeb's `onPrompt` is answered at once, while a request needs the network; it ends with status 0 and errorType
- *      `error` (a limit, documented). Methods: create, open, setRequestHeader, overrideMimeType, send, abort.
+ *      `error` (a limit, documented).
+ *      The origin of a request is the one the web view reports for the calling frame; `href` of the message only resolves
+ *      relative addresses. A call without a reported origin counts as an opaque origin, and only the origin that opened a
+ *      request continues it (a synchronous `send` finds its synchronous request by id). Calls of the app (`dispatchCall`)
+ *      keep same-origin access. Of the page's headers, those a browser forbids to scripts are dropped. `file:` pages keep same-origin access. The report is the frame's address, so a sandboxed
+ *      frame counts as the origin of its address. Methods: create, open, setRequestHeader, overrideMimeType, send, abort.
  * [CN] `ajax` 模块。`evaluateJavaScript` 在页面中执行脚本。同步 XMLHttpRequest 无法支持：ArkWeb 的 `onPrompt` 须立即应答，
  *      而请求需要网络；它以状态 0、errorType `error` 结束（限制，已写入文档）。方法：create、open、setRequestHeader、
  *      overrideMimeType、send、abort。
+ *      请求的源是 WebView 报告的调用 frame 的源；消息中的 `href` 只用于解析相对地址。未报告源的调用按不透明源处理，且只有
+ *      打开请求的源能继续该请求（同步 `send` 按 id 查找其同步请求）。App 的调用（`dispatchCall`）保持同源访问。页面请求头中
+ *      浏览器禁止脚本设置的会被丢弃。`file:` 页面保持同源访问。报告值是 frame 的地址，因此沙箱 frame 按其地址的源计算。
  */
 export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   moduleName: string = 'ajax';
@@ -383,6 +558,24 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
 
   /** [EN] Called with the page's request properties of every request that ends: for the event log. [CN] 每个结束的请求都调用，供事件日志使用。 */
   onRequestFinished: ((url: string, status: number, errorType: string | null) => void) | null = null;
+
+  /** [EN] Hosts that count as one site for cookies. [CN] 视为同一站点的主机。 */
+  sameSiteHosts: Array<string> = [];
+
+  /**
+   * [EN] Set where only frames of the top page's origin are served (ArkWeb may report a kept proxy object with another
+   *      frame's address): asks the top page for its address. The web view's own URL is not that: it differs
+   *      after `loadData` with a base URL and during a pending load. Calls of pages wait for the answer.
+   * [CN] 仅服务与顶层页面同源的 frame 时设置（ArkWeb 可能用其他 frame 的地址报告保留下来的代理对象）：向顶层页面询问其
+   *      地址。WebView 自身的 URL 并不等同：带 base URL 的 `loadData` 之后以及加载进行中时两者不同。页面的调用等待应答。
+   */
+  askTopOrigin: (() => Promise<string>) | null = null;
+
+  // [EN] Null: not known yet. [CN] null 表示尚未知晓。
+  private topOrigin: string | null = null;
+  private asking: boolean = false;
+  private held: Array<() => void> = [];
+  private pageNumber: number = 0;
 
   private requests: Map<string, CYLAjaxRequestState> = new Map<string, CYLAjaxRequestState>();
   private evaluateJavaScript: (script: string) => void;
@@ -395,34 +588,122 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     this.transport = transport;
     this.cookies = cookies;
     this.codec = codec;
-    this.methods.set('create', (params: CYLJSBridgeData): void => { this.state(params, true); });
-    this.methods.set('open', (params: CYLJSBridgeData): void => { this.open(params); });
-    this.methods.set('setRequestHeader', (params: CYLJSBridgeData): void => {
+    this.methods.set('create', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      if (sync === true) {
+        return;
+      }
+      this.state(params, caller ?? null, true);
+    });
+    this.methods.set('open', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      if (sync === true) {
+        return;
+      }
+      this.open(params, caller ?? null);
+    });
+    this.methods.set('setRequestHeader', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      if (sync === true) {
+        return;
+      }
       const name = this.text(params, 'headerName');
-      const request = this.state(params, false);
-      if (request !== undefined && name !== null) {
+      const request = this.state(params, caller ?? null, false);
+      const given = params !== null ? params['headerValue'] : null;
+      const value = cylAjaxHeaderValue(given === undefined || given === null ? '' : String(given));
+      if (request !== undefined && name !== null && !((caller ?? null) !== null && cylAjaxIsForbiddenHeader(name, value))) {
         for (const existing of Array.from(request.headers.keys())) {
           if (existing.toLowerCase() === name.toLowerCase()) {
             request.headers.delete(existing);
           }
         }
-        const value = params !== null ? params['headerValue'] : null;
-        request.headers.set(name, value === undefined || value === null ? '' : String(value));
+        request.headers.set(name, value);
       }
     });
-    this.methods.set('overrideMimeType', (params: CYLJSBridgeData): void => {
+    this.methods.set('overrideMimeType', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      if (sync === true) {
+        return;
+      }
       const mime = this.text(params, 'mimetype');
-      const request = this.state(params, false);
+      const request = this.state(params, caller ?? null, false);
       if (request !== undefined && mime !== null) {
         request.responseCharset = cylAjaxCharsetOf(mime) ?? request.responseCharset;
       }
     });
-    this.methods.set('send', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null): void => { this.send(params, callback); });
-    this.methods.set('abort', (params: CYLJSBridgeData): void => { this.abort(this.state(params, false)); });
+    this.methods.set('send', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      this.send(params, callback, caller ?? null, sync === true);
+    });
+    this.methods.set('abort', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      if (sync === true) {
+        return;
+      }
+      this.abort(this.state(params, caller ?? null, false));
+    });
+    // [EN] Calls of a page wait, in order, until the top origin is known. A `prompt()` call never waits: the page is
+    //      blocked, so the question could not be answered. [CN] 页面的调用按顺序等待顶层源。`prompt()` 调用从不等待：页面被阻塞，问题无法得到应答。
+    Array.from(this.methods.keys()).forEach((name: string): void => {
+      const method = this.methods.get(name) as CYLJSBridgeMethod;
+      this.methods.set(name, (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+        sync?: boolean): void => {
+        if (this.askTopOrigin !== null && this.topOrigin === null && (caller ?? null) !== null && sync !== true) {
+          // [EN] As in the dispatcher: a method that throws is answered as failed, and the calls behind it still run.
+          //      [CN] 与分发器一致：抛出异常的方法按失败应答，其后的调用照常执行。
+          this.held.push((): void => {
+            try {
+              method(params, callback, caller, sync);
+            } catch (error) {
+              if (callback !== null) {
+                callback(cylJSBridgeError('failed', name + ': ' + String(error)));
+              }
+            }
+          });
+          this.prepareTopOrigin();
+          return;
+        }
+        method(params, callback, caller, sync);
+      });
+    });
+  }
+
+  /** [EN] Asks for the top page's origin once per page, when it is needed. [CN] 每个页面在需要时询问一次顶层页面的源。 */
+  prepareTopOrigin(): void {
+    const ask = this.askTopOrigin;
+    if (ask === null || this.topOrigin !== null || this.asking) {
+      return;
+    }
+    this.asking = true;
+    const page = this.pageNumber;
+    const settle = (answer: string): void => {
+      if (page !== this.pageNumber) {
+        return;
+      }
+      this.asking = false;
+      // [EN] `runJavaScript` gives a string as JSON. [CN] `runJavaScript` 以 JSON 形式返回字符串。
+      this.topOrigin = answer.replace(/^"|"$/g, '');
+      const calls = this.held;
+      this.held = [];
+      calls.forEach((call: () => void): void => call());
+      // [EN] No answer is not kept: the next call asks again. [CN] 不保留失败结果：下一次调用重新询问。
+      if (this.topOrigin === '') {
+        this.topOrigin = null;
+      }
+    };
+    try {
+      ask().then(settle, (): void => settle(''));
+    } catch (error) {
+      settle('');
+    }
   }
 
   /** [EN] A new page: its requests end, with no message to the page. [CN] 新页面：旧请求结束，且不向页面发消息。 */
   cancelAll(): void {
+    this.pageNumber++;
+    this.topOrigin = null;
+    this.asking = false;
+    this.held = [];
     const current = Array.from(this.requests.values());
     this.requests.clear();
     current.forEach((request: CYLAjaxRequestState): void => {
@@ -436,22 +717,38 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     return value === undefined || value === null ? null : String(value);
   }
 
-  private state(params: CYLJSBridgeData, create: boolean): CYLAjaxRequestState | undefined {
+  private state(params: CYLJSBridgeData, caller: string | null, create: boolean): CYLAjaxRequestState | undefined {
     const id = this.text(params, 'id');
     if (id === null) {
       return undefined;
     }
-    const existing = this.requests.get(id);
+    const key = (caller === null ? 'app' : cylAjaxCallerKey(caller)) + ' ' + id;
+    const existing = this.requests.get(key);
     if (existing !== undefined || !create) {
       return existing;
     }
     const made = new CYLAjaxRequestState(id);
-    this.requests.set(id, made);
+    made.key = key;
+    this.requests.set(key, made);
     return made;
   }
 
-  private open(params: CYLJSBridgeData): void {
-    const request = this.state(params, true);
+  private refused(caller: string | null): boolean {
+    return this.askTopOrigin !== null && caller !== null &&
+      (this.topOrigin === null || this.topOrigin === '' || cylAjaxCallerKey(caller) !== cylAjaxCallerKey(this.topOrigin));
+  }
+
+  private open(params: CYLJSBridgeData, caller: string | null): void {
+    if (this.refused(caller)) {
+      const refused = this.state(params, caller, true);
+      if (refused !== undefined) {
+        refused.frameOrigin = caller === null || caller === 'null' ? null : cylFrameOriginOf(caller);
+        refused.done = false;
+        this.finish(refused, this.errorProperties(refused, 0, 'blocked: only frames of the top page are served', 'error'), null);
+      }
+      return;
+    }
+    const request = this.state(params, caller, true);
     if (request === undefined || params === null) {
       return;
     }
@@ -460,8 +757,15 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     const absolute = url === null ? href : cylAjaxResolve(url, href);
     const method = (this.text(params, 'method') ?? '').toUpperCase();
     request.async = params['async'] !== false;
-    request.pageOrigin = cylAjaxOriginOf(href);
-    request.originHeader = cylAjaxOriginHeaderOf(href);
+    const page = cylPageOf(caller);
+    const trusted = caller === null || page.toLowerCase().startsWith('file:');
+    request.pageOrigin = trusted ? null : cylAjaxOriginOf(page) ?? 'null';
+    request.originHeader = trusted ? null : cylOriginHeaderOf(page) ?? 'null';
+    // [EN] "null" is a frame the web view cannot tell: the answer names no origin. [CN] "null" 表示 WebView 无法识别的 frame：应答不带源。
+    request.frameOrigin = caller === null || caller === 'null' ? null : cylFrameOriginOf(caller);
+    request.fromPage = caller !== null;
+    const given = this.text(params, 'referer');
+    request.pageReferer = given !== null && /[\r\n\u0000]/.test(given) ? null : given;
     request.withCredentials = params['withCredentials'] === true;
     if (!METHODS.includes(method) || absolute === null) {
       this.finish(request, this.errorProperties(request, 405, 'Method Not Allowed', 'error'), null);
@@ -475,10 +779,10 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     request.headers.clear();
     const userAgent = this.text(params, 'useragent');
     const referer = this.text(params, 'referer');
-    if (userAgent !== null && userAgent !== '') {
+    if (userAgent !== null && userAgent !== '' && !(request.fromPage && /[\r\n\u0000]/.test(userAgent))) {
       request.headers.set('User-Agent', userAgent);
     }
-    if (referer !== null && referer !== '') {
+    if (!request.fromPage && referer !== null && referer !== '') {
       request.headers.set('Referer', referer);
     }
     if (request.async) {
@@ -486,9 +790,21 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     }
   }
 
-  private send(params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null): void {
-    const request = this.state(params, false);
+  private send(params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller: string | null, sync: boolean): void {
+    let request = sync ? undefined : this.state(params, caller, false);
+    if (sync) {
+      // [EN] A prompt tells nothing sure about the frame: the newest synchronous request a page opened by message with this id.
+      // [CN] prompt 无法可靠说明 frame：取页面以消息打开的、该 id 的最新同步请求。
+      const id = this.text(params, 'id');
+      const waiting = Array.from(this.requests.values()).filter((opened: CYLAjaxRequestState): boolean =>
+        opened.id === id && !opened.async && opened.fromPage);
+      request = waiting.length === 0 ? undefined : waiting[waiting.length - 1];
+    }
     if (request === undefined || request.method === null || request.url === null) {
+      // [EN] A page waiting inside `prompt()` is always answered. [CN] 阻塞在 `prompt()` 中的页面总能得到应答。
+      if (sync && callback !== null) {
+        callback({ 'id': this.text(params, 'id') ?? '', 'readyState': STATE_DONE, 'status': 0, 'statusText': 'the request is not open', 'ajaxType': 1, 'errorType': 'error' });
+      }
       return;
     }
     request.aborted = false;
@@ -515,12 +831,12 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       // [EN] Opened and never sent: nothing runs, so nothing would finish it; drop it here (no growth until the next page).
       // [CN] 只 open 未 send：没有任何进行中的调用会结束它，在此移除（避免在下一个页面之前一直增长）。
       request.done = true;
-      if (this.requests.get(request.id) === request) {
-        this.requests.delete(request.id);
+      if (this.requests.get(request.key) === request) {
+        this.requests.delete(request.key);
       }
       return;
     }
-    this.transport.abort(request.id);
+    this.transport.abort(request.key);
   }
 
   private finish(request: CYLAjaxRequestState, properties: Record<string, Object>, callback: CYLJSBridgeResponseCallback | null): void {
@@ -533,8 +849,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     } else if (!request.silent) {
       this.sendProperties(properties);
     }
-    if (this.requests.get(request.id) === request) {
-      this.requests.delete(request.id);
+    if (this.requests.get(request.key) === request) {
+      this.requests.delete(request.key);
       this.evaluateJavaScript('window._CYLJSBridgeXHR&&window._CYLJSBridgeXHR.deleteObject(' + JSON.stringify(request.id) + ')');
     }
     if (this.onRequestFinished !== null) {
@@ -549,7 +865,11 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   }
 
   private stateProperties(request: CYLAjaxRequestState, readyState: number, status: number, statusText: string): Record<string, Object> {
-    return { 'id': request.id, 'readyState': readyState, 'status': status, 'statusText': statusText, 'ajaxType': 1 };
+    const properties: Record<string, Object> = { 'id': request.id, 'readyState': readyState, 'status': status, 'statusText': statusText, 'ajaxType': 1 };
+    if (request.frameOrigin !== null) {
+      properties['frameOrigin'] = request.frameOrigin;
+    }
+    return properties;
   }
 
   private errorProperties(request: CYLAjaxRequestState, status: number, statusText: string, errorType: string): Record<string, Object> {
@@ -558,31 +878,62 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     return properties;
   }
 
-  private async preflight(request: CYLAjaxRequestState, url: string, method: string, unsafe: Array<string>, timeout: number): Promise<Record<string, Object> | null> {
+  // [EN] `opaque`: the chain's origin is "null" (see `perform`). [CN] `opaque`：链条的源为 "null"（见 `perform`）。
+  private async preflight(request: CYLAjaxRequestState, url: string, method: string, unsafe: Array<string>, timeout: number,
+    opaque: boolean): Promise<Record<string, Object> | null> {
     const headers = new Map<string, string>();
-    if (request.originHeader !== null) {
-      headers.set('Origin', request.originHeader);
+    const originHeader = opaque ? 'null' : request.originHeader;
+    if (originHeader !== null) {
+      headers.set('Origin', originHeader);
     }
     headers.set('Access-Control-Request-Method', method);
     if (unsafe.length > 0) {
       headers.set('Access-Control-Request-Headers', unsafe.join(','));
     }
-    const answer = await this.transport.send({ token: request.id, method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout });
+    const answer = await this.transport.send({ token: request.key, method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout });
     if (request.aborted) {
       return this.errorProperties(request, 0, 'aborted', 'abort');
     }
-    if (answer.status < 200 || answer.status > 299 ||
-      !cylAjaxPreflightAllows(answer.headers, request.pageOrigin, request.withCredentials, method, unsafe)) {
-      return this.errorProperties(request, 0, 'blocked by CORS preflight: ' + url, 'error');
+    // [EN] As a browser: a preflight must not be redirected to another origin. [CN] 与浏览器一致：预检不得被重定向到其他源。
+    if (answer.url === undefined || cylAjaxOriginOf(answer.url) !== cylAjaxOriginOf(url) || answer.status < 200 || answer.status > 299 ||
+      !cylAjaxPreflightAllows(answer.headers, opaque ? 'null' : request.pageOrigin, request.withCredentials, method, unsafe)) {
+      return this.blocked(request, 'blocked by CORS preflight', url);
     }
     return null;
+  }
+
+  // [EN] Null when no preflight is needed or the server allows the request; run for the first URL and for every redirect.
+  //      `foreign`: this URL or an earlier one of the chain is not of the page's origin.
+  // [CN] 无需预检或服务器允许时返回 null；首个 URL 与每次重定向时执行。`foreign`：本 URL 或链条中更早的 URL 不属于页面的源。
+  private preflightIfNeeded(request: CYLAjaxRequestState, url: string, method: string, headers: Map<string, string>, body: CYLAjaxBody | null,
+    timeout: number, foreign: boolean, opaque: boolean): Promise<Record<string, Object> | null> | null {
+    if (!foreign) {
+      return null;
+    }
+    let contentType: string | null = null;
+    if (body !== null && method !== 'GET' && method !== 'HEAD') {
+      contentType = body.overridesContentType ? body.contentType : this.headerOf(headers, 'Content-Type') ?? body.contentType;
+    } else {
+      contentType = this.headerOf(headers, 'Content-Type');
+    }
+    const unsafe = cylAjaxUnsafeHeaderNames(headers, contentType);
+    if (SIMPLE_METHODS.includes(method) && unsafe.length === 0) {
+      return null;
+    }
+    return this.preflight(request, url, method, unsafe, timeout, opaque);
   }
 
   // [EN] Redirects are followed here, as on Android: cookies are read and saved at every hop, and the method and body
   //      change as in a browser (301 / 302 POST and 303 become GET). [CN] 与 Android 相同，重定向在此处理：每一跳读取并保存 Cookie。
   private async perform(request: CYLAjaxRequestState, params: CYLJSBridgeData, timeout: number, responseType: string): Promise<Record<string, Object>> {
     let method = request.method as string;
-    let url = request.url as string;
+    // [EN] Parsed once: only the rebuilt address goes to the origin check, the cookie store, the preflight and the transport.
+    // [CN] 只解析一次：来源判断、Cookie 存储、预检与传输层都只使用重建后的地址。
+    const address = cylAjaxCanonicalUrl(request.url as string);
+    if (address === null) {
+      return this.errorProperties(request, 0, 'blocked: not a usable http or https address', 'error');
+    }
+    let url: string = address;
     const headers = new Map<string, string>(request.headers);
     const origin = request.pageOrigin;
     let body: CYLAjaxBody | null;
@@ -592,20 +943,21 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       return this.errorProperties(request, 0, String(error), 'error');
     }
     let status = 0;
+    // [EN] The redirect rules of the Fetch standard. `foreign`: a URL of the chain was not of the page's origin; from then
+    //      on every answer needs CORS and cookies need `withCredentials`, also on the page's origin. `opaque`: a foreign
+    //      origin redirected to a different one; `Origin` is "null" from then on. A null page origin is never foreign.
+    // [CN] Fetch 标准的重定向规则。`foreign`：链条中有 URL 不属于页面的源；此后每个应答都需要 CORS，Cookie 需要
+    //      `withCredentials`，回到页面的源也一样。`opaque`：其他源重定向到了另一个源；此后 `Origin` 为 "null"。
+    //      页面源为 null 时永远不是 foreign。
+    let foreign = !cylAjaxIsSameOrigin(url, origin);
+    let opaque = false;
     try {
-      if (!cylAjaxIsSameOrigin(url, origin)) {
-        let contentType: string | null = null;
-        if (body !== null && method !== 'GET' && method !== 'HEAD') {
-          contentType = body.overridesContentType ? body.contentType : this.headerOf(headers, 'Content-Type') ?? body.contentType;
-        } else {
-          contentType = this.headerOf(headers, 'Content-Type');
-        }
-        const unsafe = cylAjaxUnsafeHeaderNames(headers, contentType);
-        if (!SIMPLE_METHODS.includes(method) || unsafe.length > 0) {
-          const refusal = await this.preflight(request, url, method, unsafe, timeout);
-          if (refusal !== null) {
-            return refusal;
-          }
+      const first = this.preflightIfNeeded(request, url, method, headers, body, timeout, foreign, opaque);
+      // [EN] No `await` without a preflight: the transport gets the request within `send`, so `abort` reaches it. [CN] 无预检时不 `await`：传输层在 `send` 内拿到请求，`abort` 才能作用到它。
+      if (first !== null) {
+        const refusal = await first;
+        if (refusal !== null) {
+          return refusal;
         }
       }
       for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -629,29 +981,60 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         } else if (sent !== null && this.headerOf(outgoing, 'Content-Type') === null) {
           outgoing.set('Content-Type', sent.fallbackContentType);
         }
-        const sameOrigin = cylAjaxIsSameOrigin(url, origin);
-        const sendsCookies = request.withCredentials || sameOrigin;
-        if (!sameOrigin && request.originHeader !== null) {
-          outgoing.set('Origin', request.originHeader);
+        const sendsCookies = request.withCredentials || !foreign;
+        const originHeader = opaque ? 'null' : request.originHeader;
+        if (request.fromPage && this.headerOf(outgoing, 'Referer') === null) {
+          const referer = cylAjaxReferer(request.pageReferer, request.originHeader, url);
+          if (referer !== null) {
+            outgoing.set('Referer', referer);
+          }
         }
-        if (sendsCookies) {
+        if (foreign && originHeader !== null) {
+          outgoing.set('Origin', originHeader);
+        }
+        // [EN] ArkWeb tells nothing about SameSite, so another site gets no cookie. [CN] ArkWeb 不提供 SameSite 信息，其他站点不带 Cookie。
+        if (sendsCookies && (cylAjaxIsSameOrigin(url, origin) || cylAjaxIsOwnSite(origin, url, this.sameSiteHosts))) {
           const cookie = this.cookies.cookieHeader(url);
           if (cookie !== null && cookie !== '') {
             outgoing.set('Cookie', cookie);
           }
         }
-        const answer = await this.transport.send({ token: request.id, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout });
+        const answer = await this.transport.send({ token: request.key, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout });
+        const answered = answer.url;
+        if (answered === undefined || answered === '') {
+          return this.blocked(request, 'blocked by CORS', url);
+        }
+        // [EN] A transport may have followed redirects itself: from here on the URL is the one that answered. [CN] 传输层可能自行跟随了重定向：此后 URL 以实际应答者为准。
+        const reached = cylAjaxCanonicalUrl(answered);
+        if (reached === null) {
+          return this.errorProperties(request, 0, 'blocked: answered by an unusable address', 'error');
+        }
+        url = reached;
         status = answer.status;
-        if (sendsCookies) {
+        foreign = foreign || !cylAjaxIsSameOrigin(url, origin);
+        const corsOrigin = opaque ? 'null' : origin;
+        if (request.withCredentials || !foreign) {
           for (const value of answer.headers.get('set-cookie') ?? []) {
             this.cookies.setCookie(url, value);
           }
         }
         const location = headerValue(answer.headers, 'Location');
-        if (REDIRECTS.includes(status) && location !== null && hop < MAX_REDIRECTS) {
+        if (REDIRECTS.includes(status) && location !== null) {
+          if (hop === MAX_REDIRECTS) {
+            return this.errorProperties(request, 0, 'too many redirects', 'error');
+          }
+          // [EN] As a browser: a redirect answer of another origin needs CORS too. [CN] 与浏览器一致：其他源的重定向应答同样需要 CORS。
+          if (foreign && !cylAjaxCorsAllows(answer.headers, corsOrigin, request.withCredentials)) {
+            return this.blocked(request, 'blocked by CORS', url);
+          }
           const previous = url;
-          url = cylAjaxResolve(location, url);
+          const next = cylAjaxCanonicalUrl(cylAjaxResolve(location, url));
+          if (next === null) {
+            return this.errorProperties(request, 0, 'blocked: redirect to an unusable address', 'error');
+          }
+          url = next;
           if (cylAjaxOriginOf(previous) !== cylAjaxOriginOf(url)) {
+            opaque = opaque || !cylAjaxIsSameOrigin(previous, origin);
             for (const name of Array.from(headers.keys())) {
               if (name.toLowerCase() === 'authorization') {
                 headers.delete(name);
@@ -661,14 +1044,27 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           if ((status === 303 && method !== 'HEAD') || ((status === 301 || status === 302) && method === 'POST')) {
             method = 'GET';
             body = null;
+            for (const name of Array.from(headers.keys())) {
+              if (BODY_HEADERS.includes(name.toLowerCase())) {
+                headers.delete(name);
+              }
+            }
+          }
+          foreign = foreign || !cylAjaxIsSameOrigin(url, origin);
+          const again = this.preflightIfNeeded(request, url, method, headers, body, timeout, foreign, opaque);
+          if (again !== null) {
+            const refusal = await again;
+            if (refusal !== null) {
+              return refusal;
+            }
           }
           continue;
         }
         if (request.aborted) {
           return this.errorProperties(request, 0, 'aborted', 'abort');
         }
-        if (!cylAjaxIsSameOrigin(url, origin) && !cylAjaxCorsAllows(answer.headers, origin, request.withCredentials)) {
-          return this.errorProperties(request, 0, 'blocked by CORS: ' + url, 'error');
+        if (foreign && !cylAjaxCorsAllows(answer.headers, corsOrigin, request.withCredentials)) {
+          return this.blocked(request, 'blocked by CORS', url);
         }
         const pageHeaders: Record<string, Object> = {};
         let contentType: string | null = null;
@@ -697,10 +1093,21 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         }
         return result;
       }
-      return this.errorProperties(request, status, 'too many redirects', 'error');
+      return this.errorProperties(request, 0, 'too many redirects', 'error');
     } catch (error) {
-      return this.errorProperties(request, 0, String(error), request.aborted ? 'abort' : 'error');
+      // [EN] The message of a network error may name an address: the log has it, the page gets the code.
+      // [CN] 网络错误的消息可能包含地址：写入日志，页面只得到错误码。
+      console.warn('CYLJSBridge: ' + String(error));
+      const code = (error as Record<string, Object> | null)?.['code'];
+      return this.errorProperties(request, 0, typeof code === 'number' ? 'network error ' + code : 'network error',
+        request.aborted ? 'abort' : 'error');
     }
+  }
+
+  // [EN] The page's text carries no address: it goes to the native log only. [CN] 交给页面的文本不含地址：地址只写入原生日志。
+  private blocked(request: CYLAjaxRequestState, text: string, address: string): Record<string, Object> {
+    console.warn('CYLJSBridge: ' + text + ': ' + address);
+    return this.errorProperties(request, 0, text, 'error');
   }
 
   private headerOf(headers: Map<string, string>, name: string): string | null {

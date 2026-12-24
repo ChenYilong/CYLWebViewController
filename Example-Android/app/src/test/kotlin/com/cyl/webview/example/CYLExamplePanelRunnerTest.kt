@@ -1,0 +1,136 @@
+package com.cyl.webview.example
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** [EN] The run rules of the Test panel with a fake clock: queue, restore, timeout, stale events. [CN] 用假时钟测试面板的运行规则：队列、恢复、超时、过期事件。 */
+class CYLExamplePanelRunnerTest {
+    private class Clock {
+        var now = 0L
+        private val tasks = ArrayList<Pair<Long, () -> Unit>>()
+        val post: (Long, () -> Unit) -> Unit = { delay, action -> tasks.add(now + delay to action) }
+        fun advance(ms: Long) {
+            val end = now + ms
+            while (true) {
+                val next = tasks.filter { it.first <= end }.minByOrNull { it.first } ?: break
+                tasks.remove(next)
+                now = next.first
+                next.second()
+            }
+            now = end
+        }
+    }
+
+    private val clock = Clock()
+    private val loads = ArrayList<String>()
+    private val events = ArrayList<String>()
+    private val gate = CYLPanelLoadGate(clock.post) { loads.add(it) }
+
+    private fun start(url: String) =
+        gate.start(url, 30_000, 1_000, { events.add("loaded $url") }, { events.add("failed $url $it") }, { events.add("timeout $url") })
+
+    @Test
+    fun blankFirstThenTheTargetAndASettleDelay() {
+        start("a")
+        gate.pageFinished("old")
+        gate.pageFailed("old", "cancelled")
+        assertEquals(listOf(CYLPanelLoadGate.BLANK), loads)
+        gate.pageFinished(CYLPanelLoadGate.BLANK)
+        assertEquals(listOf(CYLPanelLoadGate.BLANK, "a"), loads)
+        gate.pageFinished(CYLPanelLoadGate.BLANK)
+        gate.pageFinished("a")
+        gate.pageFinished("a")
+        clock.advance(999)
+        assertEquals(emptyList<String>(), events)
+        clock.advance(60_000)
+        assertEquals(listOf("loaded a"), events)
+    }
+
+    @Test
+    fun aFailureEndsTheRunOnceAndItsTimeoutStaysQuiet() {
+        start("a")
+        gate.pageFinished(CYLPanelLoadGate.BLANK)
+        gate.pageFailed("a", null)
+        gate.pageFinished("a")
+        clock.advance(60_000)
+        assertEquals(listOf("failed a load failed"), events)
+    }
+
+    @Test
+    fun aPageThatNeverEndsTimesOutAndLaterEventsAreIgnored() {
+        start("a")
+        clock.advance(29_999)
+        assertEquals(emptyList<String>(), events)
+        clock.advance(1)
+        gate.pageFinished(CYLPanelLoadGate.BLANK)
+        gate.pageFinished("a")
+        clock.advance(5_000)
+        assertEquals(listOf("timeout a"), events)
+    }
+
+    @Test
+    fun theTimeoutOfAnEarlierRunDoesNotEndTheNextOne() {
+        start("a")
+        gate.pageFinished(CYLPanelLoadGate.BLANK)
+        gate.pageFailed("a", "x")
+        clock.advance(20_000)
+        start("b")
+        clock.advance(10_000)
+        assertEquals(listOf("failed a x"), events)
+        clock.advance(20_000)
+        assertEquals(listOf("failed a x", "timeout b"), events)
+    }
+
+    @Test
+    fun theCollectorFinishesOnceWhenFullOrExpired() {
+        val results = ArrayList<List<String?>>()
+        val full = CYLPanelCollector<String>(2) { results.add(it) }
+        full.put(1, "b")
+        full.put(1, "again")
+        assertEquals(0, results.size)
+        full.put(0, "a")
+        full.expire()
+        assertEquals(listOf(listOf<String?>("a", "b")), results)
+        results.clear()
+        val late = CYLPanelCollector<String>(2) { results.add(it) }
+        late.put(0, "a")
+        late.expire()
+        late.put(1, "b")
+        assertEquals(listOf(listOf<String?>("a", null)), results)
+    }
+
+    @Test
+    fun theQueueStartsTheNextRunOnlyWhenTheLastOneEnded() {
+        val log = ArrayList<String>()
+        val pending = ArrayList<() -> Unit>()
+        cylRunQueue(listOf("a", "b"), { i, item -> log.add("$i $item") }, { _, done -> pending.add(done) }, { log.add("finished") })
+        assertEquals(listOf("0 a"), log)
+        pending.removeAt(0)()
+        assertEquals(listOf("0 a", "1 b"), log)
+        pending.removeAt(0)()
+        assertEquals(listOf("0 a", "1 b", "finished"), log)
+    }
+
+    @Test
+    fun restoringPutsBackTheValueFromBeforeTheRun() {
+        var setting = false
+        val seen = ArrayList<Boolean>()
+        val done = cylRestoring<Boolean, String, String>({ setting }, { setting = it }) { _, _ -> seen.add(setting) }
+        setting = true
+        done("run", "")
+        assertEquals(listOf(false), seen)
+    }
+
+    // [EN] Review of PR 73 (rn-4). [CN] PR 73 评审（rn-4）。
+    @Test
+    fun aRunSendsTheCaseValueOrTrueAndPutsTheAppValueBack() {
+        for ((case, sent) in listOf<Pair<Boolean?, Boolean>>(null to true, false to false)) {
+            var setting = !sent
+            val done = cylRestoring<Boolean, String, String>({ setting }, { setting = it }) { _, _ -> }
+            setting = cylRunFallback(case)
+            assertEquals(sent, setting)
+            done("run", "")
+            assertEquals(!sent, setting)
+        }
+    }
+}

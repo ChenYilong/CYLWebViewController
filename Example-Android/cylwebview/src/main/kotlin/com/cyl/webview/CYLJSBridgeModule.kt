@@ -21,6 +21,31 @@ fun interface CYLJSBridgeMethod {
 }
 
 /**
+ * [EN] A method that is also told which page called it. `caller` is the address or origin that the web view reports for
+ *      the calling frame, never a value of the message: "null" when it reports none, and null only for a call of the app itself
+ *      (`dispatchCall`). `sync`: the page waits in `window.prompt`. `reply`: sends a text to the calling frame
+ *      itself, on any thread; null where the web view cannot do that.
+ * [CN] 同时得知调用页面的方法。`caller` 是 WebView 报告的调用 frame 的地址或源，绝不取自消息内容：WebView 未报告时为 "null"，仅 App 自身的调用（`dispatchCall`）为 null。`sync`：页面正在 `window.prompt` 中等待。`reply`：向调用 frame 本身发送文本（任意线程）；WebView 做不到时为 null。
+ */
+internal fun interface CYLJSBridgeCallerMethod : CYLJSBridgeMethod {
+    fun invoke(params: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?, caller: String?, sync: Boolean, reply: ((String) -> Unit)?)
+
+    override fun invoke(params: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?) =
+        invoke(params, responseCallback, null, false, null)
+}
+
+// [EN] The caller of a message of the web message listener. The reported origin decides; the top page's address is used
+//      only for a main frame of a `file:` page that reports none. [CN] web message listener 消息的调用方。以 WebView 报告的源为准；
+//      仅当 `file:` 页面的主 frame 未报告源时使用顶层页面地址。
+internal fun cylCallerAddress(reported: String?, isMainFrame: Boolean, topAddress: String?): String =
+    if (isMainFrame && (reported == null || reported == "null") && topAddress?.startsWith("file:", ignoreCase = true) == true) topAddress
+    else reported ?: "null"
+
+// [EN] The Ajax hook needs the origin of the calling frame, which only a WebView with the two features reports.
+// [CN] Ajax hook 需要调用 frame 的源，只有具备两项特性的 WebView 才会报告。
+internal fun cylAjaxHookAllowed(requested: Boolean, originScoped: Boolean): Boolean = requested && originScoped
+
+/**
  * [EN] A JSBridge module: the page calls `window.CYLJSBridge.call(moduleName, method, data, callback)`.
  * [CN] JSBridge 模块：页面调用 `window.CYLJSBridge.call(moduleName, method, data, callback)`。
  */

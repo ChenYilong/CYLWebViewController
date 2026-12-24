@@ -46,6 +46,7 @@ class CYLJSBridgeAjaxModuleTest {
         private val socket = ServerSocket(0)
         val port: Int get() = socket.localPort
         val requests = Collections.synchronizedList(ArrayList<String>())
+        val headersSeen: MutableList<Map<String, String>> = Collections.synchronizedList(ArrayList<Map<String, String>>())
 
         init {
             thread(isDaemon = true) {
@@ -79,6 +80,7 @@ class CYLJSBridgeAjaxModuleTest {
             val text = String(body, Charsets.UTF_8)
             val path = target.substringBefore("?")
             requests.add("$method $path|$text")
+            headersSeen.add(headers)
             val described = "$method:$text|ct=${headers["content-type"] ?: ""}|cookie=${headers["cookie"] ?: ""}|x=${headers["x-test"] ?: ""}|ua=${headers["user-agent"] ?: ""}|referer=${headers["referer"] ?: ""}"
 
             var status = "200 OK"
@@ -96,6 +98,10 @@ class CYLJSBridgeAjaxModuleTest {
                 "/gbk" -> { contentType = "text/html"; response = "中文".toByteArray(charset("GBK")) }
                 "/cors" -> { extra = "Access-Control-Allow-Origin: *\r\n"; response = "cors:$described".toByteArray() }
                 "/auth" -> { extra = "Access-Control-Allow-Origin: *\r\n"; response = "auth=${headers["authorization"] ?: ""}".toByteArray() }
+                "/crafted" -> { status = "302 Found"; extra = "Location: http://bank.test~.evil.test/x\r\n" }
+                "/loop" -> { status = "302 Found"; extra = "Location: /loop\r\n" }
+                "/to-other" -> { status = "307 Temporary Redirect"; extra = "Location: http://localhost:$port/pfno\r\n" }
+                "/back" -> { status = "302 Found"; extra = "Location: http://127.0.0.1:$port/cors\r\n" }
                 "/rauth" -> { status = "302 Found"; extra = "Location: http://localhost:$port/auth\r\n" }
                 "/pf" -> {
                     extra = if (method == "OPTIONS") "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: PUT, DELETE\r\nAccess-Control-Allow-Headers: X-Test, Content-Type\r\n"
@@ -103,6 +109,23 @@ class CYLJSBridgeAjaxModuleTest {
                     if (method != "OPTIONS") response = "pf:$described".toByteArray()
                 }
                 "/pfno" -> { extra = "Access-Control-Allow-Origin: *\r\n"; if (method != "OPTIONS") response = "reached".toByteArray() }
+                "/to-hop" -> { status = "302 Found"; extra = "Location: http://localhost:$port/hop?m=zz-marker\r\n" }
+                "/hop" -> { status = "302 Found"; extra = "Location: /landing\r\n" }
+                "/to-final" -> { status = "302 Found"; extra = "Location: http://localhost:$port/landing?m=zz-marker\r\n" }
+                "/to-preflight" -> { status = "307 Temporary Redirect"; extra = "Location: http://localhost:$port/landing?m=zz-marker\r\n" }
+                "/to-unknown" -> { status = "302 Found"; extra = "Location: http://zz-marker.invalid/x\r\n" }
+                "/nullorigin" -> {
+                    extra = "Access-Control-Allow-Origin: null\r\nAccess-Control-Allow-Credentials: true\r\nAccess-Control-Allow-Methods: PUT\r\n"
+                    if (method != "OPTIONS") response = "opaque".toByteArray()
+                }
+                "/pf307" -> {
+                    extra = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: PUT\r\n"
+                    if (method != "OPTIONS") { status = "307 Temporary Redirect"; extra += "Location: /pf\r\n" }
+                }
+                "/see" -> {
+                    extra = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Encoding, Content-Language, Content-Location\r\n"
+                    if (method != "OPTIONS") { status = "303 See Other"; extra += "Location: /cors\r\n" }
+                }
                 "/bin" -> { contentType = "application/octet-stream"; response = ByteArray(256) { it.toByte() } }
                 else -> { status = "404 Not Found"; response = "nope".toByteArray() }
             }
@@ -125,9 +148,20 @@ class CYLJSBridgeAjaxModuleTest {
 
     private val href: String get() = "http://127.0.0.1:${server.port}/dir/page.html"
 
-    private fun call(method: String, params: JSONObject, callback: CYLJSBridgeResponseCallback? = null) {
-        module.methods.getValue(method).invoke(params, callback)
+    // [EN] What the web view reports for the calling frame. [CN] WebView 报告的调用 frame。
+    private val viewOrigin: String get() = "http://127.0.0.1:${server.port}"
+
+    private fun call(method: String, params: JSONObject, caller: String? = viewOrigin, callback: CYLJSBridgeResponseCallback? = null) =
+        module.from(caller, method, params, callback)
+
+    private fun CYLJSBridgeModule.from(caller: String?, method: String, params: JSONObject, callback: CYLJSBridgeResponseCallback? = null) {
+        val target = methods.getValue(method)
+        if (target is CYLJSBridgeCallerMethod) target.invoke(params, callback, caller, false, null) else target.invoke(params, callback)
     }
+
+    // [EN] A `send` that came by `window.prompt`: the caller waits for the answer. [CN] 经 `window.prompt` 到达的 `send`：调用方等待应答。
+    private fun prompted(params: JSONObject, callback: CYLJSBridgeResponseCallback) =
+        (module.methods.getValue("send") as CYLJSBridgeCallerMethod).invoke(params, callback, viewOrigin, true, null)
 
     private fun open(method: String, url: String, async: Boolean = true, withCredentials: Boolean = false): Int {
         val id = nextId++
@@ -169,7 +203,7 @@ class CYLJSBridgeAjaxModuleTest {
         val result = done(id)
         assertEquals(200, result.getInt("status"))
         assertEquals("OK", result.getString("statusText"))
-        assertEquals("echo:POST:a=1|ct=application/x-www-form-urlencoded|cookie=|x=7|ua=TestAgent/1|referer=", result.getString("responseText"))
+        assertEquals("echo:POST:a=1|ct=application/x-www-form-urlencoded|cookie=|x=7|ua=TestAgent/1|referer=$viewOrigin/", result.getString("responseText"))
         assertFalse(result.has("errorType"))
         val all = states(id)
         assertEquals(listOf(1, 2, 3, 4), all.map { it.getInt("readyState") })
@@ -341,6 +375,48 @@ class CYLJSBridgeAjaxModuleTest {
     }
 
     @Test
+    fun aRedirectOnAnotherOriginIsPreflightedAgain() {
+        val id = open("PUT", "http://localhost:${server.port}/pf307")
+        send(id, value = "a")
+        assertTrue(done(id).getString("responseText").startsWith("pf:PUT:a"))
+        assertEquals(listOf("OPTIONS /pf307|", "PUT /pf307|a", "OPTIONS /pf|", "PUT /pf|a"), server.requests.toList())
+    }
+
+    // [EN] A request of a page whose calling frame is `caller`, finished. [CN] 调用 frame 为 `caller` 的页面发出的请求，直到结束。
+    private fun from(caller: String, method: String, url: String, withCredentials: Boolean): JSONObject {
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", method).put("url", url).put("href", caller)
+            .put("useragent", "TestAgent/1").put("referer", JSONObject.NULL).put("async", true).put("withCredentials", withCredentials), caller)
+        call("send", JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL).put("timeout", 0), caller)
+        return done(id)
+    }
+
+    @Test
+    fun aPageWithoutAnOriginIsAllowedByAllowOriginNull() {
+        val url = "http://localhost:${server.port}/nullorigin"
+        for (withCredentials in listOf(false, true)) {
+            assertEquals("withCredentials $withCredentials", "opaque", from("null", "GET", url, withCredentials).optString("responseText"))
+        }
+        // [EN] The request and its preflight say "null". [CN] 请求及其预检都声明 "null"。
+        assertEquals(listOf("OPTIONS" to "null", "PUT" to "null"), headersSet("null", "PUT", "http://h.test/x").map { it.first to it.second["Origin"] })
+        // [EN] The preflight too. [CN] 预检同样适用。
+        assertEquals("opaque", from("null", "PUT", url, true).optString("responseText"))
+        // [EN] A page with an origin is not "null". [CN] 有源的页面不是 "null"。
+        assertEquals("error", from(viewOrigin, "GET", url, true).optString("errorType"))
+    }
+
+    @Test
+    fun aRedirectThatTurnsAPostIntoAGetDropsTheHeadersOfTheBody() {
+        val id = open("POST", "http://localhost:${server.port}/see")
+        for (name in listOf("Content-Encoding", "content-language", "CONTENT-LOCATION")) {
+            call("setRequestHeader", JSONObject().put("id", id).put("headerName", name).put("headerValue", "gzip"))
+        }
+        send(id, value = "a")
+        assertTrue(done(id).toString(), done(id).optString("responseText").startsWith("cors:GET:"))
+        assertEquals(listOf("OPTIONS /see|", "POST /see|a", "GET /cors|"), server.requests.toList())
+    }
+
+    @Test
     fun aRefusedPreflightStopsTheRequest() {
         val id = open("DELETE", "http://localhost:${server.port}/pfno")
         send(id)
@@ -451,7 +527,7 @@ class CYLJSBridgeAjaxModuleTest {
     fun aSynchronousRequestAnswersThroughItsCallback() {
         val id = open("POST", "/echo", async = false)
         var answer: JSONObject? = null
-        call("send", JSONObject().put("id", id).put("bodyType", "String").put("value", "s=1").put("timeout", 0)) { answer = it }
+        prompted(JSONObject().put("id", id).put("bodyType", "String").put("value", "s=1").put("timeout", 0)) { answer = it }
         assertEquals(4, answer?.getInt("readyState"))
         assertEquals(200, answer?.getInt("status"))
         assertTrue(answer?.getString("responseText")?.startsWith("echo:POST:s=1|") == true)
@@ -463,7 +539,7 @@ class CYLJSBridgeAjaxModuleTest {
         val closed = ServerSocket(0).use { it.localPort }
         val id = open("GET", "http://127.0.0.1:$closed/refused", async = false)
         var answer: JSONObject? = null
-        call("send", JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL)) { answer = it }
+        prompted(JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL)) { answer = it }
         assertEquals("error", answer?.getString("errorType"))
     }
 
@@ -505,9 +581,9 @@ class CYLJSBridgeAjaxModuleTest {
         }
         val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, store, { Base64.getDecoder().decode(it) }, connectionFactory = resolving)
         val id = nextId++
-        own.methods.getValue("open").invoke(JSONObject().put("id", id).put("method", "GET").put("url", "http://service.invalid:${server.port}/r302")
-            .put("href", "http://service.invalid:${server.port}/page.html").put("async", true), null)
-        own.methods.getValue("send").invoke(JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL), null)
+        own.from("http://service.invalid:${server.port}", "open", JSONObject().put("id", id).put("method", "GET").put("url", "http://service.invalid:${server.port}/r302")
+            .put("href", "http://service.invalid:${server.port}/page.html").put("async", true))
+        own.from("http://service.invalid:${server.port}", "send", JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL))
         val result = done(id)
         assertEquals(result.toString(), 200, result.getInt("status"))
         assertTrue(result.getString("responseText"), result.getString("responseText").startsWith("landing:GET"))
@@ -524,5 +600,678 @@ class CYLJSBridgeAjaxModuleTest {
         send(id)
         assertEquals("error", done(id).getString("errorType"))
         assertTrue(server.requests.isEmpty())
+    }
+
+    // [EN] Review of PR 73 (android-1): a preflight that cannot connect ends the request with an error. [CN] PR 73 评审（android-1）：预检连接失败时请求以错误结束。
+    @Test
+    fun aPreflightThatCannotConnectEndsWithAnError() {
+        val closed = ServerSocket(0).let { socket -> socket.localPort.also { socket.close() } }
+        val id = open("POST", "http://localhost:$closed/pf")
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "Content-Type").put("headerValue", "application/json"))
+        send(id, value = "{}")
+        val result = done(id)
+        assertEquals(0, result.getInt("status"))
+        assertEquals("error", result.getString("errorType"))
+    }
+
+    // [EN] android-7: the preflight goes through the app's connection factory, as the request does. [CN] android-7：预检与请求一样经由 App 的连接工厂。
+    @Test
+    fun thePreflightUsesTheConnectionFactory() {
+        val opened = Collections.synchronizedList(ArrayList<String>())
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) },
+            connectionFactory = CYLJSBridgeAjaxConnectionFactory { url -> opened.add(url); CYLJSBridgeAjaxConnectionFactory.Default.open(url) })
+        val url = "http://localhost:${server.port}/pf"
+        own.from(viewOrigin, "open", JSONObject().put("id", 900).put("method", "PUT").put("url", url).put("href", href))
+        own.from(viewOrigin, "send", JSONObject().put("id", 900).put("bodyType", "String").put("value", "a"))
+        done(900)
+        assertEquals(listOf(url, url), opened.toList())
+    }
+
+    // [EN] android-3: a page whose address has `|` is still its own origin, not "no page". [CN] android-3：地址含 `|` 的页面仍有自己的源，而不是“无页面”。
+    @Test
+    fun aPageAddressWithAPipeKeepsTheCrossOriginRules() {
+        cookies.setCookie("http://localhost/x", "secret=1")
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", "GET").put("url", "http://localhost:${server.port}/echo")
+            .put("href", "http://127.0.0.1:${server.port}/page?tab=a|b"))
+        send(id)
+        val result = done(id)
+        assertEquals(0, result.getInt("status"))
+        assertTrue(result.getString("statusText"), result.getString("statusText").startsWith("blocked by CORS"))
+        assertFalse(result.has("responseText"))
+    }
+
+    // [EN] android-2: `|` and braces in a same-origin URL keep it same-origin and absolute. [CN] android-2：同源 URL 中的 `|` 与花括号仍是同源且能转为绝对地址。
+    @Test
+    fun aSameOriginUrlWithPipesAndBracesKeepsItsCookies() {
+        assertEquals("https://a.test/api?ids=1|2", CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl("/api?ids=1|2", "https://a.test/p"))
+        assertEquals("https://a.test/dir/p.html?x=1", CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl("?x=1", "https://a.test/dir/p.html?y=2#f"))
+        cookies.setCookie(href, "s=1")
+        for (target in listOf("/echo?ids=1|2", "http://127.0.0.1:${server.port}/echo?q={}", "../echo?ids=1|2")) {
+            val id = open("GET", target)
+            send(id)
+            val result = done(id)
+            assertEquals(target, 200, result.getInt("status"))
+            assertTrue(result.getString("responseText"), result.getString("responseText").contains("cookie=s=1"))
+        }
+    }
+
+    // [EN] Review of PR 73 round 2: a `blob:` page has the origin of the address inside it. [CN] PR 73 第二轮评审：`blob:` 页面的源是其内部地址的源。
+    @Test
+    fun aBlobPageKeepsTheCrossOriginRules() {
+        cookies.setCookie("http://localhost/x", "secret=1")
+        for (page in listOf("blob:http://127.0.0.1:${server.port}/u-u", "BLOB:null/u-u")) {
+            val id = nextId++
+            call("open", JSONObject().put("id", id).put("method", "GET").put("url", "http://localhost:${server.port}/echo").put("href", page), caller = page)
+            call("send", JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL), caller = page)
+            val result = done(id)
+            assertEquals(page, 0, result.getInt("status"))
+            assertTrue(result.getString("statusText"), result.getString("statusText").startsWith("blocked by CORS"))
+        }
+        assertFalse(server.requests.any { it.contains("secret") })
+    }
+
+    // [EN] A redirect to another origin is preflighted again. [CN] 重定向到其他源时重新预检。
+    @Test
+    fun aRedirectToAnotherOriginIsPreflighted() {
+        val id = open("POST", "/to-other")
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "X-Test").put("headerValue", "1"))
+        send(id, value = "a")
+        val result = done(id)
+        assertEquals(0, result.getInt("status"))
+        assertTrue(result.getString("statusText"), result.getString("statusText").startsWith("blocked by CORS preflight"))
+        assertEquals(listOf("POST /to-other|a", "OPTIONS /pfno|"), server.requests.toList())
+    }
+
+    // [EN] A cross-origin redirect answer needs CORS too. [CN] 跨源的重定向应答同样需要 CORS。
+    @Test
+    fun aCrossOriginRedirectWithoutCorsIsRefused() {
+        val id = open("GET", "http://localhost:${server.port}/back")
+        send(id)
+        val result = done(id)
+        assertEquals(0, result.getInt("status"))
+        assertEquals(listOf("GET /back|"), server.requests.toList())
+    }
+
+    // [EN] The error text the page gets carries no address. [CN] 页面收到的错误文本不含地址。
+    private fun assertErrorText(expected: String, path: String, header: Boolean = false) {
+        val id = open("GET", path)
+        if (header) call("setRequestHeader", JSONObject().put("id", id).put("headerName", "X-Test").put("headerValue", "1"))
+        send(id)
+        val result = done(id)
+        assertEquals(0, result.getInt("status"))
+        assertEquals(expected, result.getString("statusText"))
+        assertFalse(scripts.toString(), synchronized(scripts) { scripts.any { it.contains("zz-marker") || it.contains("localhost") } })
+    }
+
+    @Test
+    fun theCorsTextOfARedirectAnswerHasNoAddress() = assertErrorText("blocked by CORS", "/to-hop")
+
+    @Test
+    fun theCorsTextOfAFinalAnswerHasNoAddress() = assertErrorText("blocked by CORS", "/to-final")
+
+    @Test
+    fun theCorsTextOfAPreflightHasNoAddress() = assertErrorText("blocked by CORS preflight", "/to-preflight", header = true)
+
+    @Test
+    fun theTextOfANetworkErrorHasNoAddress() = assertErrorText("UnknownHostException", "/to-unknown")
+
+    @Test
+    fun tooManyRedirectsIsAnError() {
+        val id = open("GET", "/loop")
+        send(id)
+        val result = done(id)
+        assertEquals(0, result.getInt("status"))
+        assertEquals("too many redirects", result.getString("statusText"))
+    }
+
+    @Test
+    fun originsOfUnusualAddresses() {
+        assertEquals("https://any.test:443", CYLJSBridgeXMLHttpRequest.originOf("https://user@Any.test/page?tab=a|b"))
+        assertEquals("http://a_b.test:8", CYLJSBridgeXMLHttpRequest.originOf("http://a_b.test:8/{x}"))
+        assertEquals("https://a.test:443", CYLJSBridgeXMLHttpRequest.originOf("https://a.test\\@evil.test/"))
+        assertEquals("http://[::1]:80", CYLJSBridgeXMLHttpRequest.originOf("http://[::1]/"))
+        assertNull(CYLJSBridgeXMLHttpRequest.originOf("file:///android_asset/web/index.html"))
+        assertNull(CYLJSBridgeXMLHttpRequest.originOf("https://a b/"))
+        assertEquals("https://a.test:8443", CYLJSBridgeXMLHttpRequest.originHeaderOf("https://a.test:8443/p|q"))
+    }
+
+    // [EN] A message as a page posts it, with what the web view reports for its frame. [CN] 页面发出的消息，及 WebView 报告的 frame。
+    private val bridge by lazy {
+        CYLJSBridgeMessageDispatcher(CYLJSBridgeModuleRegister().apply { registerModule(module) }, { it.run() }) { }
+    }
+
+    private fun message(method: String, data: JSONObject) = JSONObject().put("module", "ajax").put("method", method).put("data", data).toString()
+
+    private fun openData(id: Int, pageAddress: String?, async: Boolean = true) = JSONObject().put("id", id).put("method", "GET")
+        .put("url", "http://127.0.0.1:${server.port}/echo").put("async", async).apply { if (pageAddress != null) put("href", pageAddress) }
+
+    private fun sendData(id: Int) = JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL).put("timeout", 0)
+
+    private fun get(id: Int, caller: String, pageAddress: String?): JSONObject {
+        bridge.dispatchMessageFromJS(message("open", openData(id, pageAddress)), caller)
+        bridge.dispatchMessageFromJS(message("send", sendData(id)), caller)
+        return done(id)
+    }
+
+    private fun assertBlocked(label: String, result: JSONObject) {
+        assertEquals(label, 0, result.getInt("status"))
+        assertTrue(label + " " + result, result.getString("statusText").startsWith("blocked by CORS"))
+        assertFalse(label, result.has("responseText"))
+        assertFalse(label, server.requests.any { it.contains("secret") })
+    }
+
+    // [EN] The origin of a request is the one of the calling frame; the message only helps to resolve relative addresses.
+    // [CN] 请求的源取自调用 frame；消息内容只用于解析相对地址。
+    @Test
+    fun theOriginComesFromTheWebViewNotTheMessage() {
+        cookies.setCookie(href, "secret=1")
+        val other = "http://localhost:${server.port}"
+        assertBlocked("the message names the server's page", get(801, other, href))
+        assertBlocked("the message names no page", get(802, other, null))
+        for ((id, caller) in listOf(803 to "null", 804 to "about:blank", 805 to "data:text/html,a")) {
+            assertBlocked("caller $caller", get(id, caller, href))
+        }
+    }
+
+    @Test
+    fun theOriginOfTheCallingFrameKeepsItsOwnRequests() {
+        cookies.setCookie(href, "secret=1")
+        for ((id, caller) in listOf(811 to viewOrigin, 812 to "file:///android_asset/web/index.html", 813 to "file://")) {
+            val result = get(id, caller, null)
+            assertEquals("$caller $result", 200, result.getInt("status"))
+            assertTrue(result.getString("responseText"), result.getString("responseText").contains("cookie=secret=1"))
+        }
+    }
+
+    @Test
+    fun synchronousCallsUseTheOriginOfTheCallingFrame() {
+        cookies.setCookie(href, "secret=1")
+        bridge.dispatchMessageFromJS(message("open", openData(821, href, async = false)), "http://localhost:${server.port}")
+        val answer = bridge.handleSyncCall(message("send", sendData(821)), "http://localhost:${server.port}")!!
+        assertTrue(answer, answer.contains("blocked by CORS"))
+        assertFalse(server.requests.any { it.contains("secret") })
+    }
+
+    @Test
+    fun aRequestIsOnlyContinuedByTheOriginThatOpenedIt() {
+        bridge.dispatchMessageFromJS(message("open", openData(831, href)), viewOrigin)
+        bridge.dispatchMessageFromJS(message("send", sendData(831)), "http://localhost:${server.port}")
+        Thread.sleep(300)
+        assertTrue(server.requests.isEmpty())
+        bridge.dispatchMessageFromJS(message("send", sendData(831)), viewOrigin)
+        assertEquals(200, done(831).getInt("status"))
+    }
+
+    @Test
+    fun theReportedOriginOfAFrameIsUsedRatherThanTheTopPage() {
+        val top = "file:///android_asset/web/index.html"
+        assertEquals("https://other.test", cylCallerAddress("https://other.test", false, "https://a.test/p"))
+        assertEquals("https://other.test", cylCallerAddress("https://other.test", true, top))
+        assertEquals("null", cylCallerAddress("null", false, top))
+        assertEquals("null", cylCallerAddress("null", true, "https://a.test/p"))
+        assertEquals("null", cylCallerAddress(null, true, "about:blank"))
+        assertEquals(top, cylCallerAddress("null", true, top))
+    }
+
+    private fun pageRequest(id: Int, url: String, referer: String?, headers: Map<String, String> = emptyMap(), caller: String = viewOrigin): Map<String, String> {
+        val data = JSONObject().put("id", id).put("method", "GET").put("url", url).put("async", true).put("referer", referer ?: JSONObject.NULL)
+        bridge.dispatchMessageFromJS(message("open", data), caller)
+        headers.forEach { (name, value) ->
+            bridge.dispatchMessageFromJS(message("setRequestHeader", JSONObject().put("id", id).put("headerName", name).put("headerValue", value)), caller)
+        }
+        bridge.dispatchMessageFromJS(message("send", sendData(id)), caller)
+        done(id)
+        return server.headersSeen.last()
+    }
+
+    // [EN] The headers a browser does not let a script set are not taken from the page. [CN] 浏览器不允许脚本设置的请求头不接受页面的值。
+    @Test
+    fun headersAScriptMayNotSetAreNotTakenFromThePage() {
+        cookies.setCookie(href, "real=1")
+        val forged = mapOf("Cookie" to "forged=1", "origin" to "https://bank.test", "Host" to "bank.test", "Referer" to "https://bank.test/a",
+            "Sec-Fetch-Site" to "same-origin", "Proxy-Authorization" to "x", "Via" to "x", "Date" to "x", "X-HTTP-Method-Override" to "TRACE", "X-Test" to "kept")
+        val seen = pageRequest(901, "http://127.0.0.1:${server.port}/echo", "https://bank.test/page", forged)
+        assertEquals("real=1", seen["cookie"])
+        assertNull(headersSet(viewOrigin, "GET", "http://127.0.0.1:${server.port}/echo", forged).single().second["origin"])
+        assertEquals("127.0.0.1:${server.port}", seen["host"])
+        assertEquals("$viewOrigin/", seen["referer"])
+        for (name in listOf("sec-fetch-site", "proxy-authorization", "via", "date", "x-http-method-override")) assertNull(name, seen[name])
+        assertEquals("kept", seen["x-test"])
+    }
+
+    @Test
+    fun theRefererOfThePageCountsOnlyForItsOwnOrigin() {
+        assertEquals("$viewOrigin/before?q=1", pageRequest(911, "http://127.0.0.1:${server.port}/echo", "$viewOrigin/before?q=1#f")["referer"])
+        assertEquals("$viewOrigin/", pageRequest(912, "http://127.0.0.1:${server.port}/echo", null)["referer"])
+        assertEquals("$viewOrigin/", pageRequest(913, "http://localhost:${server.port}/cors", "$viewOrigin/before?q=1")["referer"])
+        assertNull(pageRequest(914, "http://localhost:${server.port}/cors", "https://a.test/before", caller = "https://a.test")["referer"])
+        assertNull(pageRequest(915, "http://localhost:${server.port}/cors", "https://a.test/before", caller = "null")["referer"])
+    }
+
+    // [EN] Every answer names the origin of the frame it is for; the script passes it on only to that origin.
+    // [CN] 每个应答都带有目标 frame 的源；脚本只把它转给该源。
+    @Test
+    fun answersNameTheOriginOfTheCallingFrame() {
+        for ((id, pair) in listOf(921 to ("https://A.test:443" to "https://a.test"), 922 to ("http://a.test:8/x" to "http://a.test:8"),
+            923 to ("null" to "null"), 924 to ("file:///x/i.html" to "null"))) {
+            get(id, pair.first, null)
+            assertEquals(pair.first, setOf(pair.second), states(id).map { it.optString("frameOrigin") }.toSet())
+        }
+        val answers = Collections.synchronizedList(ArrayList<String>())
+        val echo = object : CYLJSBridgeModule {
+            override val moduleName = "demo"
+            override val methods = mapOf("echo" to CYLJSBridgeMethod { _, callback -> callback?.invoke(JSONObject()) })
+        }
+        val dispatcher = CYLJSBridgeMessageDispatcher(CYLJSBridgeModuleRegister().apply { registerModule(echo) }, { it.run() }) { answers.add(it) }
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"echo","callbackId":"a","data":{}}""", "https://a.test")
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"none","callbackId":"b","data":{}}""", "null")
+        assertTrue(answers[0], answers[0].replace("\\", "").contains("\"frameOrigin\":\"https://a.test\""))
+        assertTrue(answers[1], answers[1].replace("\\", "").contains("\"frameOrigin\":\"null\""))
+    }
+
+    // [EN] A synchronous XMLHttpRequest opens by message and sends by prompt, which can report another address for the same
+    //      frame. [CN] 同步 XMLHttpRequest 以消息打开、以 prompt 发送，后者对同一 frame 报告的地址可能不同。
+    @Test
+    fun aSynchronousSendFindsTheRequestItsFrameOpened() {
+        for ((id, sender) in listOf(941 to "about:srcdoc", 942 to "data:text/html,a", 943 to "about:blank")) {
+            val data = openData(id, null, async = false).put("url", "http://127.0.0.1:${server.port}/cors")
+            bridge.dispatchMessageFromJS(message("open", data), "https://a.example")
+            val answer = bridge.handleSyncCall(message("send", sendData(id)), sender)
+            assertTrue("$sender $answer", answer != null && answer.contains("cors:GET"))
+            assertEquals("https://a.example", JSONObject(answer!!).getString("frameOrigin"))
+        }
+    }
+
+    // [EN] Calls of the app itself are not from a page: same-origin, as before. [CN] App 自身的调用并非来自页面：与之前一样按同源处理。
+    @Test
+    fun callsOfTheAppKeepSameOriginAccess() {
+        cookies.setCookie(href, "secret=1")
+        bridge.dispatchCall("ajax", "open", openData(951, null), null)
+        bridge.dispatchCall("ajax", "send", sendData(951), null)
+        val result = done(951)
+        assertEquals(result.toString(), 200, result.getInt("status"))
+        assertTrue(result.getString("responseText"), result.getString("responseText").contains("cookie=secret=1"))
+        assertFalse(result.has("frameOrigin"))
+    }
+
+    // [EN] A frame that can be answered directly gets every state there, the top page nothing, also for equal ids.
+    // [CN] 可直接应答的 frame 在原处收到全部状态，顶层页面什么也收不到，id 相同时也一样。
+    @Test
+    fun aFrameThatCanBeAnsweredDirectlyGetsItsStatesThere() {
+        val top = Collections.synchronizedList(ArrayList<JSONObject>())
+        val frame = Collections.synchronizedList(ArrayList<JSONObject>())
+        val other = "http://localhost:${server.port}"
+        for ((caller, into) in listOf(viewOrigin to top, other to frame)) {
+            val data = openData(961, null).put("url", "http://127.0.0.1:${server.port}/cors")
+            // [EN] One sender per frame document, as the engine keeps it. [CN] 与引擎一样，每个 frame 文档一个发送器。
+            val sender: (String) -> Unit = { into.add(JSONObject(it)) }
+            bridge.dispatchMessageFromJS(message("open", data), caller, sender)
+            bridge.dispatchMessageFromJS(message("send", sendData(961)), caller, sender)
+        }
+        val end = System.currentTimeMillis() + 8000
+        while (listOf(top, frame).any { list -> synchronized(list) { list.none { it.optInt("readyState") == 4 } } } && System.currentTimeMillis() < end) Thread.sleep(10)
+        for (list in listOf(top, frame)) {
+            assertEquals(listOf(1, 2, 3, 4), synchronized(list) { list.map { it.getInt("readyState") } })
+            assertTrue(list.none { it.has("frameOrigin") })
+        }
+        Thread.sleep(100)
+        assertTrue(scripts.toString(), scripts.isEmpty())
+    }
+
+    @Test
+    fun aCallbackGoesToTheFrameThatCanBeAnsweredDirectly() {
+        val echo = object : CYLJSBridgeModule {
+            override val moduleName = "demo"
+            override val methods = mapOf("echo" to CYLJSBridgeMethod { _, callback -> callback?.invoke(JSONObject().put("n", 1)) })
+        }
+        val evaluated = ArrayList<String>()
+        val answers = ArrayList<String>()
+        val dispatcher = CYLJSBridgeMessageDispatcher(CYLJSBridgeModuleRegister().apply { registerModule(echo) }, { it.run() }) { evaluated.add(it) }
+        dispatcher.dispatchMessageFromJS("""{"module":"demo","method":"echo","callbackId":"a","data":{}}""", "https://a.test") { answers.add(it) }
+        assertTrue(evaluated.isEmpty())
+        assertEquals("a", JSONObject(answers.single()).getString("callbackId"))
+        assertFalse(JSONObject(answers.single()).has("frameOrigin"))
+    }
+
+    private fun syncData(id: Int, query: String) = openData(id, null, async = false).put("url", "http://127.0.0.1:${server.port}/cors?n=$query")
+
+    // [EN] The prompt only sends: what the page sends was opened by a message. [CN] prompt 只用于发送：发送的请求由消息打开。
+    @Test
+    fun thePromptOnlySends() {
+        assertNull(bridge.handleSyncCall(message("open", syncData(971, "a")), viewOrigin))
+        assertNull(bridge.handleSyncCall(message("send", sendData(971)), viewOrigin))
+        assertTrue(server.requests.isEmpty())
+    }
+
+    @Test
+    fun aSynchronousSendTakesTheNewestRequestOnce() {
+        bridge.dispatchMessageFromJS(message("open", syncData(972, "old")), "http://a.example")
+        bridge.dispatchMessageFromJS(message("open", syncData(972, "new")), "http://b.example")
+        bridge.handleSyncCall(message("send", sendData(972)), "https://c.example")
+        assertEquals(listOf("GET /cors|"), server.requests.toList())
+        assertEquals("http://b.example/", server.headersSeen.single()["referer"])
+        bridge.handleSyncCall(message("send", sendData(972)), "https://c.example")
+        assertEquals("http://a.example/", server.headersSeen.last()["referer"])
+        assertNull(bridge.handleSyncCall(message("send", sendData(972)), "https://c.example"))
+    }
+
+    // [EN] Two frames without an origin and with the same id stay apart by the object that answers them.
+    // [CN] 两个没有源且 id 相同的 frame 按各自的应答对象区分。
+    @Test
+    fun framesAreToldApartByTheObjectThatAnswersThem() {
+        val first = Collections.synchronizedList(ArrayList<String>())
+        val second = Collections.synchronizedList(ArrayList<String>())
+        val a: (String) -> Unit = { first.add(it) }
+        val b: (String) -> Unit = { second.add(it) }
+        bridge.dispatchMessageFromJS(message("open", openData(973, null).put("url", "http://127.0.0.1:${server.port}/cors")), "null", a)
+        bridge.dispatchMessageFromJS(message("open", openData(973, null).put("url", "http://127.0.0.1:${server.port}/missing")), "null", b)
+        bridge.dispatchMessageFromJS(message("send", sendData(973)), "null", a)
+        val end = System.currentTimeMillis() + 8000
+        while (synchronized(first) { first.none { it.contains("\"readyState\":4") } } && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertTrue(first.toString(), first.any { it.contains("cors:GET") })
+        assertEquals(second.toString(), 1, second.size)
+        assertEquals(listOf("GET /cors|"), server.requests.toList())
+    }
+
+    // [EN] Records what the connection and the cookie store are given; every host is served by the local server.
+    // [CN] 记录连接与 Cookie 存储收到的地址；所有主机都由本地服务应答。
+    private fun visit(target: String): Pair<JSONObject, List<String>> {
+        val seen = Collections.synchronizedList(ArrayList<String>())
+        val store = object : CYLJSBridgeAjaxCookieStore {
+            override fun cookieHeader(url: String): String? { seen.add("cookie $url"); return null }
+            override fun crossSiteCookieHeader(url: String, pageHost: String): String? = cookieHeader(url)
+            override fun setCookie(url: String, setCookieHeader: String) {}
+        }
+        val local = CYLJSBridgeAjaxConnectionFactory { url ->
+            seen.add("open $url")
+            java.net.URL("http", "127.0.0.1", server.port, "/echo").openConnection() as java.net.HttpURLConnection
+        }
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, store, { Base64.getDecoder().decode(it) }, connectionFactory = local)
+        val id = nextId++
+        own.from(viewOrigin, "open", JSONObject().put("id", id).put("method", "GET").put("url", target).put("href", href).put("withCredentials", true))
+        own.from(viewOrigin, "send", JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL))
+        return done(id) to seen.toList()
+    }
+
+    private fun assertOnlyHost(target: String, address: String) =
+        assertEquals(target, listOf("open $address", "cookie $address"), visit(target).second.let { s -> listOf(s.first { it.startsWith("open") }, s.first { it.startsWith("cookie") }) })
+
+    @Test
+    fun theConnectionAndTheCookieStoreGetOneParsedAddress() {
+        assertOnlyHost("http://bank.test\uD835\uDC1A.evil.test/steal", "http://bank.testa.evil.test/steal")
+        assertOnlyHost("http://x@evil.test:443@bank.test/transfer", "http://bank.test/transfer")
+        assertOnlyHost("http://bank.test\\@evil.test/x", "http://bank.test/@evil.test/x")
+        assertOnlyHost("HTTP://Ba\tnk.Test?q=\\", "http://bank.test/?q=\\")
+    }
+
+    @Test
+    fun anAddressWithAnUnusualHostIsRefusedBeforeAnyConnection() {
+        for (target in listOf("http://bank.test~.evil.test/", "http://bank.test!.evil.test/", "http://bank.test$.evil.test/", "http://bank.test,.evil.test/",
+            "http://bank.test'.evil.test/", "http://bank%2etest/", "http://bank.test:80x/", "http://fa\u00DF.de/", "ftp://bank.test/", "http:///x")) {
+            val (result, seen) = visit(target)
+            assertEquals(target, 0, result.getInt("status"))
+            assertEquals(target, emptyList<String>(), seen)
+        }
+    }
+
+    @Test
+    fun aRedirectToAnUnusualHostIsNotFollowed() {
+        val opened = Collections.synchronizedList(ArrayList<String>())
+        val local = CYLJSBridgeAjaxConnectionFactory { url ->
+            opened.add(url)
+            java.net.URL("http", "127.0.0.1", server.port, java.net.URL(url).file).openConnection() as java.net.HttpURLConnection
+        }
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) }, connectionFactory = local)
+        own.from(viewOrigin, "open", JSONObject().put("id", 960).put("method", "GET").put("url", "/crafted").put("href", href))
+        own.from(viewOrigin, "send", JSONObject().put("id", 960).put("bodyType", "String").put("value", JSONObject.NULL))
+        val result = done(960)
+        assertEquals(result.toString(), 0, result.getInt("status"))
+        assertEquals(listOf("$viewOrigin/crafted"), opened.toList())
+    }
+
+    @Test
+    fun aHeaderNameMustBeATokenAndItsValueOneLine() {
+        for ((name, value) in listOf("Cookie: sid=forged; x" to "1", "X-A\r\nHost" to "1", "X A" to "1", "" to "1", "X-A" to "a\r\nHost: b", "X-A" to "a\nb", "X-A" to "a\u0000")) {
+            assertTrue("$name=$value", CYLJSBridgeXMLHttpRequest.isForbiddenHeader(name, value))
+        }
+        for (name in listOf("X-Test", "x!#\$%&'*+-.^_`|~9")) assertFalse(name, CYLJSBridgeXMLHttpRequest.isForbiddenHeader(name, "a b; c"))
+    }
+
+    // [EN] As a browser: space, tab, CR and LF at both ends of a value are removed first. [CN] 与浏览器一致：先去掉值两端的空格、制表符、CR 与 LF。
+    @Test
+    fun aHeaderValueLosesItsOuterWhitespace() {
+        assertFalse(CYLJSBridgeXMLHttpRequest.isForbiddenHeader("X-A", "a\n"))
+        val id = open("GET", "/echo")
+        call("setRequestHeader", JSONObject().put("id", id).put("headerName", "x-test").put("headerValue", "\t 7\r\n"))
+        send(id)
+        assertTrue(done(id).toString(), done(id).getString("responseText").contains("|x=7|"))
+    }
+
+    @Test
+    fun aRefererWithALineBreakIsDropped() {
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", "GET").put("url", "/echo").put("href", href)
+            .put("referer", "$viewOrigin/p;\r\nX-Requested-With: x").put("async", true))
+        send(id)
+        assertTrue(done(id).toString(), done(id).getString("responseText").endsWith("|referer=$viewOrigin/"))
+    }
+
+    @Test
+    fun onlyTheThreeFormTypesBecomeAContentType() {
+        fun type(enctype: String) = CYLJSBridgeAjaxBodyHelper.body(JSONObject().put("bodyType", "String").put("value", "a").put("formEnctype", enctype),
+            { Base64.getDecoder().decode(it) })!!.contentType
+        for (good in listOf("application/x-www-form-urlencoded", "multipart/form-data", "text/plain")) assertEquals(good, type(good))
+        assertEquals(null, type("text/plain;\r\nX-Requested-With: x"))
+        assertEquals(null, type("application/json"))
+    }
+
+    // [EN] A host that ends in a number is an IPv4 address, read as a browser does. [CN] 以数字结尾的主机是 IPv4 地址，按浏览器方式解析。
+    @Test
+    fun anIpv4HostIsWrittenAsFourDecimalNumbers() {
+        val canonical = { url: String -> CYLJSBridgeXMLHttpRequest.canonicalUrl(url) }
+        assertEquals("http://192.168.0.8/", canonical("http://192.168.0.010/"))
+        assertEquals("http://127.0.0.1/", canonical("http://0x7f.1/"))
+        assertEquals("http://127.0.0.1:81/a", canonical("http://2130706433:81/a"))
+        assertEquals("http://127.0.0.1/", canonical("http://127.0.0.1./"))
+        assertEquals("http://10.0.0.0/", canonical("http://10.0x/"))
+        assertEquals("http://1.2.example/", canonical("http://1.2.example/"))
+        for (bad in listOf("09", "1.2.3.4.5", "256.0.0.1", "a.b.1", "1..2", "4294967296", "99999999999999999999")) {
+            assertEquals(bad, null, canonical("http://$bad/"))
+        }
+    }
+
+    // [EN] A posted `send` runs on the main thread: it must not wait for the network, even for `open(…, false)`.
+    // [CN] 以消息发来的 `send` 在主线程执行：即使是 `open(…, false)` 也不得等待网络。
+    @Test
+    fun aPostedSendNeverWaitsForTheNetwork() {
+        val held = java.util.concurrent.CountDownLatch(1)
+        val slow = CYLJSBridgeAjaxConnectionFactory { url -> held.await(10, java.util.concurrent.TimeUnit.SECONDS); CYLJSBridgeAjaxConnectionFactory.Default.open(url) }
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) }, connectionFactory = slow)
+        val answers = Collections.synchronizedList(ArrayList<Any?>())
+        own.from(viewOrigin, "open", JSONObject().put("id", 990).put("method", "GET").put("url", "/echo").put("href", href).put("async", false))
+        val posted = kotlin.concurrent.thread {
+            own.from(viewOrigin, "send", JSONObject().put("id", 990).put("bodyType", "String").put("value", JSONObject.NULL), CYLJSBridgeResponseCallback { answers.add(it) })
+        }
+        posted.join(2000)
+        val waited = posted.isAlive
+        held.countDown()
+        posted.join(10000)
+        assertFalse("send waited for the network", waited)
+        val end = System.currentTimeMillis() + 8000
+        while (answers.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertEquals(200, (answers.single() as JSONObject).getInt("status"))
+    }
+
+    // [EN] A connection that answers with the given status and body stream, with no network. [CN] 不经网络、返回给定状态与 body 流的连接。
+    private fun answering(status: Int, location: String? = null, body: () -> java.io.InputStream) =
+        object : java.net.HttpURLConnection(java.net.URL("http://h.test/")) {
+            override fun connect() {}
+            override fun disconnect() {}
+            override fun usingProxy() = false
+            override fun getResponseCode() = status
+            override fun getResponseMessage() = "OK"
+            override fun getHeaderFields(): Map<String, List<String>> = emptyMap()
+            override fun getHeaderField(name: String): String? = if (name == "Location") location else null
+            override fun getInputStream() = body()
+        }
+
+    private fun stream(read: () -> Int) = object : java.io.InputStream() {
+        override fun read() = read()
+        override fun read(b: ByteArray, off: Int, len: Int): Int = if (read() < 0) -1 else len
+    }
+
+    private fun fetch(connections: CYLJSBridgeAjaxConnectionFactory, async: Boolean = true): JSONObject {
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) }, connectionFactory = connections)
+        own.from(null, "open", JSONObject().put("id", 995).put("method", "GET").put("url", "http://h.test/").put("async", async))
+        val answers = Collections.synchronizedList(ArrayList<Any?>())
+        own.from(null, "send", JSONObject().put("id", 995).put("bodyType", "String").put("value", JSONObject.NULL).put("responseType", "arraybuffer"),
+            if (async) null else CYLJSBridgeResponseCallback { answers.add(it) })
+        if (async) return done(995)
+        val end = System.currentTimeMillis() + 8000
+        while (answers.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(10)
+        return answers.single() as JSONObject
+    }
+
+    @Test
+    fun anAnswerThatDoesNotFitInMemoryEndsWithAnError() {
+        for (async in listOf(true, false)) {
+            scripts.clear()
+            val result = fetch({ _ -> answering(200) { stream { throw OutOfMemoryError("test") } } }, async)
+            assertEquals("$async $result", 0, result.getInt("status"))
+            assertEquals("$async", "error", result.getString("errorType"))
+        }
+    }
+
+    @Test
+    fun anAnswerOverTheLimitEndsWithAnError() {
+        var left = Runtime.getRuntime().maxMemory() / 16 / 8192 + 2
+        val result = fetch({ _ -> answering(200) { stream { if (left-- > 0) 0 else -1 } } })
+        assertEquals(0, result.getInt("status"))
+        assertEquals("error", result.getString("errorType"))
+    }
+
+    @Test
+    fun theBodyOfARedirectIsNotRead() {
+        val held = java.util.concurrent.CountDownLatch(1)
+        var hop = 0
+        val result = fetch({ _ ->
+            if (hop++ == 0) answering(302, "http://h.test/next") { stream { held.await(30, java.util.concurrent.TimeUnit.SECONDS); -1 } }
+            else answering(200) { java.io.ByteArrayInputStream("ok".toByteArray()) }
+        })
+        held.countDown()
+        assertEquals(200, result.getInt("status"))
+    }
+
+    // [EN] The method and the headers the module sets on each connection of a `withCredentials` request of a page of [page].
+    //      Read where they are set: the JVM's `HttpURLConnection` silently does not send `Origin`.
+    // [CN] [page] 页面的 `withCredentials` 请求中，模块在每个连接上设置的方法与请求头。在设置处读取：JVM 的
+    //      `HttpURLConnection` 会静默地不发送 `Origin`。
+    private fun headersSet(page: String, method: String, url: String, headers: Map<String, String> = emptyMap()): List<Pair<String, Map<String, String>>> {
+        val set = Collections.synchronizedList(ArrayList<Pair<java.net.HttpURLConnection, java.util.TreeMap<String, String>>>())
+        val recording = CYLJSBridgeAjaxConnectionFactory { address ->
+            val sent = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
+            object : java.net.HttpURLConnection(java.net.URL(address)) {
+                override fun connect() {}
+                override fun disconnect() {}
+                override fun usingProxy() = false
+                override fun getResponseCode() = 200
+                override fun getResponseMessage() = "OK"
+                override fun getHeaderFields(): Map<String, List<String>> = mapOf("Access-Control-Allow-Origin" to listOf(page),
+                    "Access-Control-Allow-Credentials" to listOf("true"), "Access-Control-Allow-Methods" to listOf("PUT"))
+                override fun getInputStream() = java.io.ByteArrayInputStream(ByteArray(0))
+                override fun getOutputStream() = ByteArrayOutputStream()
+                override fun setRequestProperty(key: String, value: String) { sent[key] = value }
+            }.also { set.add(it to sent) }
+        }
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) }, connectionFactory = recording)
+        scripts.clear()
+        own.from(page, "open", JSONObject().put("id", 997).put("method", method).put("url", url).put("href", page).put("withCredentials", true))
+        for ((name, value) in headers) own.from(page, "setRequestHeader", JSONObject().put("id", 997).put("headerName", name).put("headerValue", value))
+        own.from(page, "send", JSONObject().put("id", 997).put("bodyType", "String").put("value", JSONObject.NULL))
+        assertEquals(200, done(997).getInt("status"))
+        return set.map { it.first.requestMethod to it.second }
+    }
+
+    // [EN] The Cookie header a `withCredentials` request of a page of [page] gets for [target]; the store cannot tell SameSite.
+    // [CN] [page] 页面的 `withCredentials` 请求发往 [target] 时带的 Cookie 头；该存储无法得知 SameSite。
+    private fun cookieSent(page: String, target: String): String? {
+        val connection = answering(200) { java.io.ByteArrayInputStream(ByteArray(0)) }
+        var sent: String? = null
+        val recording = object : java.net.HttpURLConnection(connection.url) {
+            override fun connect() {}
+            override fun disconnect() {}
+            override fun usingProxy() = false
+            override fun getResponseCode() = 200
+            override fun getResponseMessage() = "OK"
+            override fun getHeaderFields(): Map<String, List<String>> = mapOf("Access-Control-Allow-Origin" to listOf(page), "Access-Control-Allow-Credentials" to listOf("true"))
+            override fun getInputStream() = java.io.ByteArrayInputStream(ByteArray(0))
+            override fun getOutputStream() = ByteArrayOutputStream()
+            override fun setRequestProperty(key: String, value: String) { if (key == "Cookie") sent = value }
+        }
+        val store = object : CYLJSBridgeAjaxCookieStore {
+            override fun cookieHeader(url: String): String = "strict=1"
+            override fun setCookie(url: String, setCookieHeader: String) {}
+        }
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, store, { Base64.getDecoder().decode(it) },
+            connectionFactory = CYLJSBridgeAjaxConnectionFactory { recording })
+        scripts.clear()
+        own.from(page, "open", JSONObject().put("id", 996).put("method", "POST").put("url", target).put("href", "$page/p").put("withCredentials", true))
+        own.from(page, "send", JSONObject().put("id", 996).put("bodyType", "String").put("value", "a=1"))
+        assertEquals(200, done(996).getInt("status"))
+        return sent
+    }
+
+    @Test
+    fun aCrossSiteRequestCarriesNoCookieThatMayBeSameSiteOnly() {
+        assertNull(cookieSent("https://evil.example", "https://bank.example/transfer"))
+        assertNull(cookieSent("https://notbank.example", "https://bank.example/transfer"))
+        assertNull(cookieSent("http://192.168.0.1", "http://2.168.0.1/"))
+        for ((page, target) in listOf("https://bank.example" to "https://bank.example:8443/", "https://www.bank.example" to "https://bank.example/",
+            "https://bank.example" to "https://api.bank.example/")) assertEquals(target, "strict=1", cookieSent(page, target))
+    }
+
+    @Test
+    fun theUserAgentOfAPageWithALineBreakIsDropped() {
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", "GET").put("url", "/echo").put("href", href).put("useragent", "a\r\nX-Test: forged"))
+        send(id)
+        val text = done(id).getString("responseText")
+        assertTrue(text, !text.contains("forged") && !text.contains("ua=a|"))
+    }
+
+    // [EN] A new page ends a synchronous request that is already on its way. [CN] 新页面会结束已经发出的同步请求。
+    @Test
+    fun aNewPageEndsASynchronousRequestThatWasSent() {
+        val held = java.util.concurrent.CountDownLatch(1)
+        val slow = object : java.net.HttpURLConnection(java.net.URL("http://h.test/")) {
+            override fun connect() {}
+            override fun disconnect() { held.countDown() }
+            override fun usingProxy() = false
+            override fun getResponseCode(): Int { held.await(20, java.util.concurrent.TimeUnit.SECONDS); throw java.io.IOException("closed") }
+        }
+        val started = java.util.concurrent.CountDownLatch(1)
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) },
+            connectionFactory = CYLJSBridgeAjaxConnectionFactory { started.countDown(); slow })
+        own.from(viewOrigin, "open", JSONObject().put("id", 997).put("method", "GET").put("url", "/x").put("href", href).put("async", false))
+        val answers = Collections.synchronizedList(ArrayList<Any?>())
+        val page = kotlin.concurrent.thread {
+            (own.methods.getValue("send") as CYLJSBridgeCallerMethod).invoke(JSONObject().put("id", 997), { answers.add(it) }, viewOrigin, true, null)
+        }
+        assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        Thread.sleep(100)
+        own.cancelAll()
+        page.join(5000)
+        val waiting = page.isAlive
+        held.countDown()
+        assertFalse("the request was not ended", waiting)
+        assertEquals(1, answers.size)
+    }
+
+    @Test
+    fun theAjaxHookNeedsAWebViewThatReportsFrames() {
+        assertTrue(cylAjaxHookAllowed(true, true))
+        assertFalse(cylAjaxHookAllowed(true, false))
+        assertFalse(cylAjaxHookAllowed(false, true))
     }
 }

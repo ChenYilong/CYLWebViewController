@@ -1,3 +1,5 @@
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { CYL_AJAX_TOP_ADDRESS_SCRIPT, cylAjaxTopPageOnly } from './CYLAjaxTopPageRule';
 import { webview } from '@kit.ArkWeb';
 import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -53,10 +55,18 @@ export class CYLJSBridgeConfig {
   enableAjaxHook: boolean = false;
 
   /**
-   * [EN] The network of the `ajax` module; null is `@ohos.net.http` (`CYLNetHttpAjaxTransport`). The place for HTTPDNS.
-   * [CN] `ajax` 模块的网络层；null 为 `@ohos.net.http`（`CYLNetHttpAjaxTransport`）。HTTPDNS 的接入点。
+   * [EN] The network of the `ajax` module; null is Remote Communication Kit with redirects off (`CYLNetHttpAjaxTransport`). The place for HTTPDNS.
+   * [CN] `ajax` 模块的网络层；null 为关闭重定向的 Remote Communication Kit（`CYLNetHttpAjaxTransport`）。HTTPDNS 的接入点。
    */
   ajaxTransport: CYLAjaxTransport | null = null;
+
+  /**
+   * [EN] Hosts that count as one site, for example `www.example.com` and `api.example.org`: a `withCredentials` request
+   *      between two of them carries cookies. Without it, only equal hosts and subdomains do: ArkWeb tells nothing about SameSite.
+   * [CN] 视为同一站点的主机：两个列出主机之间的 `withCredentials` 请求携带 Cookie。否则只有相同主机与子域携带：
+   *      ArkWeb 不提供 SameSite 信息。
+   */
+  ajaxSameSiteHosts: Array<string> = [];
 }
 
 /**
@@ -131,15 +141,39 @@ export class CYLJSBridgeEngine {
         this.bridgeReadyCallback(this);
       }
     };
+    const topPageOnly = config.enableAjaxHook && cylAjaxTopPageOnly(deviceInfo.sdkApiVersion);
+    if (topPageOnly) {
+      this.bridgeScript = 'window.__CYLAjaxTopOnly=true;\n' + this.bridgeScript;
+    }
     if (config.enableAjaxHook) {
       this.ajaxModule = new CYLJSBridgeAjaxModule((script: string): void => {
         this.runJavaScript(script);
       }, config.ajaxTransport ?? new CYLNetHttpAjaxTransport(), new CYLWebCookieStore(), new CYLAjaxNativeCodec());
+      this.ajaxModule.sameSiteHosts = config.ajaxSameSiteHosts;
+      if (topPageOnly) {
+        this.ajaxModule.askTopOrigin = (): Promise<string> => this.controller.runJavaScript(CYL_AJAX_TOP_ADDRESS_SCRIPT);
+      }
       this.moduleRegister.registerModule(this.ajaxModule);
     }
     this.nativeObject = new CYLJSBridgeNativeObject((message: string): void => {
-      this.dispatcher.dispatchMessageFromJS(message);
+      // [EN] First of all: the API answers for the last call. [CN] 必须最先读取：该接口返回最后一次调用的值。
+      const caller = this.callingFrame();
+      // [EN] Early, so that a synchronous request seldom comes before the answer. [CN] 尽早询问，使同步请求很少早于应答到达。
+      this.ajaxModule?.prepareTopOrigin();
+      this.dispatcher.dispatchMessageFromJS(message, caller);
     });
+  }
+
+  // [EN] The address of the frame that called the JavaScript proxy (API 12, UI thread); "null" when the web view cannot tell.
+  // [CN] 调用 JavaScript 代理的 frame 地址（API 12，UI 线程）；WebView 无法给出时为 "null"。
+  private callingFrame(): string {
+    try {
+      const url = this.controller.getLastJavascriptProxyCallingFrameUrl();
+      return url === '' ? 'null' : url;
+    } catch (error) {
+      hilog.warn(0x0000, 'CYLJSBridge', 'the calling frame is unknown: %{public}s', JSON.stringify(error));
+      return 'null';
+    }
   }
 
   /**
@@ -213,7 +247,7 @@ export class CYLJSBridgeEngine {
     // [EN] The page waits inside prompt(), so it is answered even when a module method throws. [CN] 页面阻塞在 prompt() 中，模块方法抛出异常时也必须应答。
     let answer: string | null = null;
     try {
-      answer = this.dispatcher.handleSyncCall(event.value);
+      answer = this.dispatcher.handleSyncCall(event.value, event.url);
     } catch (error) {
       hilog.error(0x0000, 'CYLJSBridge', 'sync call failed: %{public}s', JSON.stringify(error));
     }

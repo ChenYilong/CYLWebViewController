@@ -24,9 +24,129 @@ private var cylKeptEngineKey: UInt8 = 0
 @objc(CYLJSBridgeEngine)
 public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
 
-    /// [EN] The key under which a module finds the address of the iframe that called it (absent for the main frame).
-    /// [CN] 模块据此 key 取得调用它的 iframe 的地址（主 frame 没有该项）。
+    /// [EN] The key under which a module finds the address of the iframe that called it; absent for the main frame. For an app's module
+    ///      the value is present for every call from an iframe (`call` and `syncCall`, with and without data): the address WebKit reports for the
+    ///      frame, or the text "null" when it is unknown (sandboxed, `data:`). The value never comes from the page: whatever the page sends
+    ///      under this key is removed. The built-in cookie and ajax modules get the key for every frame, absent when the frame is unknown.
+    ///      A synchronous call that an app forwards through the deprecated overload without a frame carries no address (as before).
+    /// [CN] 模块据此 key 取得调用它的 iframe 的地址；主 frame 没有该项。对 App 自己的模块，来自 iframe 的每个调用（`call` 与 `syncCall`，
+    ///      有无 data 均如此）都带有该值：WebKit 报告的 frame 地址，未知（sandbox、`data:`）时为文本 "null"。该值绝不来自页面：
+    ///      页面在该 key 下发送的任何内容都会被删除。内置的 cookie 与 ajax 模块对每个 frame 都得到该 key，frame 未知时没有该项。
+    ///      App 通过已弃用的重载转发、不带 frame 的同步调用没有地址（与以前相同）。
     @objc public static let frameURLKey = "cylFrameURL"
+
+    /// [EN] The key of the calling frame's origin (`scheme://host[:port]`, "null" when it is opaque), set by `sealed(_:frame:)` from
+    ///      `WKFrameInfo.securityOrigin`. It keys the Ajax requests and goes back to the page in every answer, so that a frame of
+    ///      another origin neither continues nor reads a request of this frame.
+    /// [CN] 调用方 frame 的源（`scheme://host[:port]`，不透明时为 "null"），由 `sealed(_:frame:)` 依据 `WKFrameInfo.securityOrigin`
+    ///      设置。它用作 Ajax 请求的键，并随每个应答回到页面，使其他源的 frame 不能继续或读取本 frame 的请求。
+    @objc public static let frameOriginKey = "cylFrameOrigin"
+
+    /// [EN] The key of the calling frame itself (`WKFrameInfo`), set by `sealed(_:frame:)` and removed from anything the page sends. The answers
+    ///      to the call are evaluated in this frame. [CN] 调用方 frame 本身（`WKFrameInfo`），由 `sealed(_:frame:)` 设置，页面发送的同名内容会被删除；对该调用的应答在此 frame 中执行。
+    static let frameInfoKey = "cylFrameInfo"
+
+    /// [EN] Set by `sealed(_:frame:)` when the page sent no data at all; removed again before a module runs, so nil stays nil. [CN] 页面没有发送任何数据时由 `sealed(_:frame:)` 设置；模块执行前会移除，因此 nil 仍是 nil。
+    static let noDataKey = "cylNoData"
+
+    /// [EN] The modules that read the frame keys from their parameters; other modules get the page's data as it was sent. [CN] 从参数中读取 frame 键的模块；其他模块得到页面原样发送的数据。
+    static let modulesReadingFrameKeys: Set<String> = ["cookie", "ajax"]
+
+    /// [EN] The origin string of `frame`, as `location.origin` writes it ("null" when opaque). [CN] `frame` 的源字符串，写法同 `location.origin`（不透明时为 "null"）。
+    static func originString(of frame: WKFrameInfo?) -> String? {
+        guard let frame = frame else {
+            return nil
+        }
+        let origin = frame.securityOrigin
+        guard !origin.host.isEmpty else {
+            // [EN] A page with its own scheme and no host (`myapp:///index.html`, served by the app's `WKURLSchemeHandler`) has the origin
+            //      "myapp://" in the web view (`location.origin`). Sandboxed `srcdoc` and `data:` frames report an empty protocol and
+            //      stay opaque; web, file, data and about pages never get this form.
+            // [CN] 有自己的 scheme 且没有主机的页面（`myapp:///index.html`，由 App 的 `WKURLSchemeHandler` 提供）在 WebView 中的源是
+            //      "myapp://"（`location.origin`）。sandbox 的 `srcdoc` 与 `data:` frame 的协议为空，保持不透明；
+            //      web、file、data、about 页面不会得到这种形式。
+            let scheme = origin.protocol.lowercased()
+            if !scheme.isEmpty, !["http", "https", "file", "data", "about"].contains(scheme) {
+                return "\(scheme)://"
+            }
+            return "null"
+        }
+        return "\(origin.protocol.lowercased())://\(origin.host.lowercased())" + (origin.port != 0 ? ":\(origin.port)" : "")
+    }
+
+    /// [EN] The address of `frame` as its security origin says it: the request URL when it has the same scheme and host as the origin,
+    ///      else the root of the origin (`loadHTMLString`, `about:blank` and `srcdoc` frames of the same site). nil without a frame or
+    ///      for an origin without a host.
+    /// [CN] 按安全源给出的 `frame` 的地址：请求 URL 的 scheme 与主机和安全源相同时取请求 URL，否则取源的根地址（同站点的
+    ///      `loadHTMLString`、`about:blank`、`srcdoc` frame）。没有 frame 或源没有主机时为 nil。
+    static func trustedFrameURL(_ frame: WKFrameInfo?) -> String? {
+        guard let frame = frame else {
+            return nil
+        }
+        let origin = frame.securityOrigin
+        // [EN] A local page (`file:`) has no host: its own address is passed on (the Ajax module keeps treating such a page as same-origin,
+        //      as before: bundled local pages stay usable; the cookie module sets nothing for it). Any other origin without a host
+        //      (sandboxed, `data:`) is unknown.
+        // [CN] 本地页面（`file:`）没有主机：传递其自身地址（Ajax 模块仍按以前的方式把这种页面当作同源，内置本地页面可继续使用；
+        //      cookie 模块不为它设置 cookie）。其他没有主机的源（sandbox、`data:`）视为未知。
+        if origin.host.isEmpty {
+            guard origin.protocol.lowercased() == "file" else {
+                return nil
+            }
+            // [EN] A frame of a `file:` page that is not itself a file (`about:blank`, `srcdoc`, `blob:`) has the origin of its page: `file:///`.
+            //      Sandboxed and `data:` frames report another origin and stay unknown.
+            // [CN] `file:` 页面中本身不是文件的 frame（`about:blank`、`srcdoc`、`blob:`）沿用其页面的源：`file:///`。
+            //      sandbox 与 `data:` frame 报告的是别的源，仍视为未知。
+            if let url = frame.request.url, url.isFileURL {
+                return url.absoluteString
+            }
+            return "file:///"
+        }
+        if let url = frame.request.url, url.host?.lowercased() == origin.host.lowercased(),
+           url.scheme?.lowercased() == origin.protocol.lowercased() {
+            return url.absoluteString
+        }
+        var parts = URLComponents()
+        parts.scheme = origin.protocol
+        parts.host = origin.host
+        if origin.port != 0 {
+            parts.port = origin.port
+        }
+        parts.path = "/"
+        return parts.url?.absoluteString
+    }
+
+    /// [EN] `data` with the frame address set from WebKit's `frame` and anything the page sent under the key removed. The one place
+    ///      for the asynchronous message and the synchronous (`prompt`) call.
+    /// [CN] 把 `data` 中的 frame 地址设为来自 WebKit 的 `frame`，并删除页面在该 key 下发送的任何内容。异步消息与同步（`prompt`）调用共用此处。
+    static func sealed(_ data: [String: Any]?, frame: WKFrameInfo?) -> [String: Any]? {
+        var result = data
+        result?[noDataKey] = nil
+        if data == nil { result = [noDataKey: true] }
+        result?[frameURLKey] = nil
+        result?[frameOriginKey] = nil
+        result?[frameInfoKey] = nil
+        if let url = trustedFrameURL(frame) {
+            result = result ?? [:]
+            result?[frameURLKey] = url
+        }
+        if let frame = frame {
+            result = result ?? [:]
+            result?[frameInfoKey] = frame
+        }
+        if let origin = originString(of: frame) {
+            result = result ?? [:]
+            result?[frameOriginKey] = origin
+        } else {
+            // [EN] A call that arrived without a frame (the deprecated prompt overload) has an unknown caller: the opaque origin. A native
+            //      `dispatchCall` is never sealed, so it carries neither key and keeps its old behaviour.
+            // [CN] 没有 frame 的调用（已弃用的 prompt 重载）调用方未知：按不透明的源处理。原生 `dispatchCall` 不经过 sealed，
+            //      因此两个 key 都没有，保持原行为。
+            result = result ?? [:]
+            result?[frameOriginKey] = "null"
+        }
+        return result
+    }
 
     // [EN] The web view that belongs to the bridge.
     // [CN] 与桥接器对应的 webView
@@ -258,13 +378,10 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
                 return
             }
             var messageJson = message.body as? [String: Any] ?? [:]
-            // [EN] The address of the frame that sent the message, from WebKit (a page cannot set it): the cookie
-            //      module needs it for a cookie set inside an iframe.
-            // [CN] 发送消息的 frame 的地址，来自 WebKit（页面无法伪造）：cookie 模块需要它来处理 iframe 内设置的 cookie。
-            if var data = messageJson["data"] as? [String: Any] {
-                data[CYLJSBridgeEngine.frameURLKey] = message.frameInfo.isMainFrame ? nil : message.frameInfo.request.url?.absoluteString
-                messageJson["data"] = data
-            }
+            // [EN] The address of the frame that sent the message, from WebKit (a page cannot set it): the cookie and Ajax modules
+            //      take the caller's origin from it, for the main frame too.
+            // [CN] 发送消息的 frame 的地址，来自 WebKit（页面无法伪造）：cookie 与 Ajax 模块据此取得调用方的源，主 frame 也一样。
+            messageJson["data"] = CYLJSBridgeEngine.sealed(messageJson["data"] as? [String: Any], frame: message.frameInfo)
             let messageInstance = dispatcher.convertMessage(fromMessageJson: messageJson)
             dispatcher.dispatchPageMessage(messageInstance)
         }

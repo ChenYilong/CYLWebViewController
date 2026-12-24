@@ -142,6 +142,15 @@ public class CYLJSBridgeConfig: NSObject {
     /// [CN] 无论 `ajaxHookIncludedPageRules` 如何，Ajax hook 都关闭的页面。默认为空。
     @objc public static var ajaxHookExcludedPageRules: [String] = []
 
+    /// [EN] Hosts that count as one site for the SameSite rule of the Ajax hook. A request to another origin with `withCredentials`
+    /// [EN] does not carry a cookie marked Strict or Lax (a browser holds it back), unless the two hosts are equal or one is a
+    /// [EN] subdomain of the other, the cookie's domain also covers the calling frame's host, or both the target host and the
+    /// [EN] calling frame's host are listed here. Cookies without a SameSite mark are sent as before. Default empty.
+    /// [CN] Ajax hook 的 SameSite 规则中视为同一站点的主机。带 `withCredentials` 发往其他源的请求不携带标为 Strict 或 Lax 的 cookie
+    /// [CN] （浏览器会扣留它），除非两个主机相同或互为子域、cookie 的 domain 也覆盖调用方 frame 的主机，或目标主机与调用方 frame 的
+    /// [CN] 主机都在此列表中。没有 SameSite 标记的 cookie 照旧发送。默认为空。
+    @objc public static var ajaxSameSiteHosts: [String] = []
+
     /// [EN] The pages whose `document.cookie` is not hooked (third-party pages that must not read or write the app's
     /// [EN] cookie store). Default empty. The cookies of these hosts are also left out when the web view's cookies
     /// [EN] are copied to `HTTPCookieStorage`.

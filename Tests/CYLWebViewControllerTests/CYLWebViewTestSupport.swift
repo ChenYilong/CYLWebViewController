@@ -69,7 +69,7 @@ enum CYLWebKitWarmUp {
             if delegate.failed || attemptEnd.timeIntervalSinceNow <= 0 {
                 delegate.failed = false
                 attemptEnd = Date(timeIntervalSinceNow: 20)
-                let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+                let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
                 webView.navigationDelegate = delegate
                 webView.load(URLRequest(url: url))
                 webViews.append(webView)
@@ -80,6 +80,19 @@ enum CYLWebKitWarmUp {
         webViews.forEach { $0.navigationDelegate = nil }
         server.stop()
     }
+}
+
+/// [EN] The configuration of every web view of these tests. On iOS 27 and later `isFraudulentWebsiteWarningEnabled` is off: on the iOS 27.2 simulator
+///      (24B8117) `prompt()` was answered in the first test process after a boot and, with the default, in none of the later ones (0 of 4); with
+///      the check off it was answered in 4 of 4, also in a plain `WKWebView` without this library. Synchronous bridge calls are `prompt()` calls.
+///      Older systems, the library and apps keep the default.
+/// [CN] 这些测试中所有 WebView 的配置。在 iOS 27 及以上，`isFraudulentWebsiteWarningEnabled` 关闭：在 iOS 27.2 模拟器（24B8117）上，`prompt()`
+///      在开机后的第一个测试进程中得到应答，使用默认值时之后的进程都没有应答（0/4）；关闭该检查后 4/4 得到应答，不含本库的普通 `WKWebView`
+///      也是如此。同步桥调用就是 `prompt()` 调用。较旧的系统、库和 App 保持默认值。
+func cylTestConfiguration() -> WKWebViewConfiguration {
+    let configuration = WKWebViewConfiguration()
+    if #available(iOS 27.0, *) { configuration.preferences.isFraudulentWebsiteWarningEnabled = false }
+    return configuration
 }
 
 extension XCTestCase {
@@ -101,7 +114,18 @@ extension XCTestCase {
 
     func makeWebView() -> CYLWebView {
         CYLWebKitWarmUp.runOnce()
-        return CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: WKWebViewConfiguration())
+        return CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: cylTestConfiguration())
+    }
+
+    /// [EN] Puts the web view in a visible window until the test ends. A web view in no window stops answering `evaluateJavaScript` about a
+    ///      second after its page loaded (iOS 26.5 simulator, also a plain web view without this library); tests that use the loaded page use this.
+    /// [CN] 把 web view 放进可见窗口，直到测试结束。不在窗口里的 web view 在页面加载约一秒后不再应答 `evaluateJavaScript`（iOS 26.5 模拟器，不含本库的普通
+    ///      web view 也一样）；使用已加载页面的测试用本方法。
+    func showInWindow(_ webView: WKWebView) {
+        let window = UIWindow(frame: webView.frame)
+        window.addSubview(webView)
+        window.isHidden = false
+        addTeardownBlock { window.isHidden = true }
     }
 
     func loadHTML(_ html: String, baseURL: String, in webView: WKWebView, waiter: CYLNavigationWaiter) {
@@ -113,17 +137,41 @@ extension XCTestCase {
         waitForExpectations(timeout: 120)
     }
 
+    /// [EN] Removes the cookies whose domain contains `hostPart` from `HTTPCookieStorage.shared` and from the web views' `WKHTTPCookieStore`
+    ///      (the library copies the web view's cookies back into the shared store), and waits until the web view store has finished.
+    /// [CN] 从 `HTTPCookieStorage.shared` 和 WebView 的 `WKHTTPCookieStore` 中删除域名含 `hostPart` 的 cookie（库会把 WebView 的 cookie 复制回共享存储），
+    ///      并等待 WebView 的存储完成。
+    func removeCookies(hostPart: String) {
+        // [EN] The web view store first and finished, then the shared store: otherwise a copy in between brings the cookie back. [CN] 先删 WebView 的存储并等待完成，再删共享存储：否则中间的一次复制会把 cookie 带回来。
+        let store = WKWebsiteDataStore.default().httpCookieStore
+        let removed = expectation(description: "cookies of \(hostPart) removed")
+        store.getAllCookies { cookies in
+            let own = cookies.filter { $0.domain.contains(hostPart) }
+            guard !own.isEmpty else { removed.fulfill(); return }
+            let group = DispatchGroup()
+            own.forEach { group.enter(); store.delete($0) { group.leave() } }
+            group.notify(queue: .main) { removed.fulfill() }
+        }
+        wait(for: [removed], timeout: 20)
+        HTTPCookieStorage.shared.cookies?.filter { $0.domain.contains(hostPart) }.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
+    }
+
+    /// [EN] A completion that arrives after the wait has timed out is ignored: it must not report into the next test (the timeout fails its own test).
+    /// [CN] 等待超时之后才到达的回调被忽略：不能把结果报到下一个测试里（超时本身让当前测试失败）。
     @discardableResult
     func evaluate(_ script: String, in webView: WKWebView) -> Any? {
-        var value: Any?
+        final class Box { var value: Any?; var closed = false }
+        let box = Box()
         let done = expectation(description: script)
         webView.evaluateJavaScript(script) { result, error in
+            guard !box.closed else { return }
             XCTAssertNil(error, "\(String(describing: error))")
-            value = result
+            box.value = result
             done.fulfill()
         }
         wait(for: [done], timeout: 20)
-        return value
+        box.closed = true
+        return box.value
     }
 }
 
@@ -174,6 +222,8 @@ final class CYLLocalHTTPServer {
     ///      origin-rule tests, whose routes give their own answers and whose other routes must refuse another origin.
     /// [CN] 每个路由都应答 CORS（发起请求的源，允许凭据），每个预检都被允许。源规则测试关闭它：其路由自行应答，其他路由必须拒绝其他源。
     var answersCORSForEveryRoute = true
+    /// [EN] The `Location` of the `/togo` route. [CN] `/togo` 路由的 `Location`。
+    var redirectTarget = ""
     /// [EN] Where /rauth redirects to ("http://127.0.0.1:port"). [CN] /rauth 重定向的目标（"http://127.0.0.1:port"）。
     var redirectOrigin = ""
     private var listenSocket: Int32 = -1
@@ -375,6 +425,92 @@ final class CYLLocalHTTPServer {
         case "/cookieframe":
             // [EN] A page for an iframe: it sets a cookie without a domain and a path. [CN] 用于 iframe 的页面：设置不带 domain 与 path 的 cookie。
             responseBody = "<html><body><script>document.cookie = 'cylFrame=1'; parent.postMessage('set', '*');</script>frame</body></html>"
+        case "/withiframe":
+            // [EN] A page with a cross-site iframe (the same server under the name `localhost`): the iframe sets cookies by sync call. [CN] 带跨站 iframe 的页面（同一服务的 `localhost` 名称）：iframe 用同步调用设置 cookie。
+            responseBody = "<html><body>top<script>window.addEventListener('message', function (e) { window.cylMsg = String(e.data); });</script><iframe src='http://localhost:\(port)/syncsetframe'></iframe></body></html>"
+        case "/syncsetframe":
+            responseBody = """
+            <html><body><script>
+            window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylDomForeign=1; domain=127.0.0.1; path=/' });
+            window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylDomOwn=1; domain=localhost; path=/' });
+            var read = window.CYLJSBridge.syncCall('cookie', 'cookie', { url: 'http://127.0.0.1:\(port)/' });
+            parent.postMessage('read=' + JSON.stringify(read), '*');
+            </script>frame</body></html>
+            """
+        case "/withspy":
+            // [EN] A page whose cross-site iframe (`localhost`) listens to every message; after the iframe loaded, the top page sends an Ajax POST with a secret body. [CN] 跨站 iframe（`localhost`）监听所有消息的页面；iframe 加载后，顶层页面发送带机密内容的 Ajax POST。
+            responseBody = """
+            <html><body>top<script>
+            window.addEventListener('message', function (e) { if (e.data && e.data.indexOf && e.data.indexOf('spy=') === 0) { window.cylSpy = e.data; } });
+            function go() {
+              var x = new XMLHttpRequest(); x.open('POST', '/echo'); x.setRequestHeader('Content-Type', 'text/plain');
+              var pending = 2;
+              function finished() { if (--pending === 0) { document.getElementById('f').contentWindow.postMessage('top-done', '*'); } }
+              x.onloadend = function () { window.cylTop = x.status + ':' + x.responseText; finished(); };
+              x.send('TOPSECRET');
+              window.CYLJSBridge.call('cookie', 'cookie', { url: location.href }, function (r) { window.cylTopCb = JSON.stringify(r); finished(); });
+            }
+            </script><iframe id='f' onload='go()' src='http://localhost:\(port)/spyframe'></iframe></body></html>
+            """
+        case "/withsrcdoc":
+            // [EN] An iframe with `srcdoc` and one with `about:blank`: WebKit reports the parent's origin for both, while their `location.origin` is "null". [CN] 带 `srcdoc` 与 `about:blank` 的 iframe：WebKit 对二者报告父页面的源，而它们的 `location.origin` 是 "null"。
+            responseBody = """
+            <html><body>top<script>
+            window.addEventListener('message', function (e) { if (typeof e.data === 'string' && e.data.indexOf('src=') === 0) { window.cylSrc = e.data; } if (typeof e.data === 'string' && e.data.indexOf('rel=') === 0) { window.cylRel = e.data; } });
+            function blank() {
+              var w = document.getElementById('b').contentWindow;
+              var x = new w.XMLHttpRequest(); x.open('POST', 'http://127.0.0.1:\(port)/echo'); x.setRequestHeader('Content-Type', 'text/plain');
+              x.onloadend = function () { window.cylBlank = x.status + ':' + x.responseText; }; x.send('BLANK');
+              w.CYLJSBridge.call('cookie', 'cookie', { url: 'http://127.0.0.1:\(port)/' }, function (r) { window.cylBlankCb = JSON.stringify(r); });
+            }
+            </script><iframe id='s' srcdoc="<script>var x=new XMLHttpRequest();x.open('POST','http://127.0.0.1:\(port)/echo');x.setRequestHeader('Content-Type','text/plain');x.onloadend=function(){var r=x.status+':'+x.responseText;window.CYLJSBridge.call('cookie','cookie',{url:'http://127.0.0.1:\(port)/'},function(c){parent.postMessage('src='+r+'|'+JSON.stringify(c),'*')})};x.send('SRC');var y=new XMLHttpRequest();y.open('POST','/echo');y.setRequestHeader('Content-Type','text/plain');y.onloadend=function(){parent.postMessage('rel='+y.status+':'+y.responseText,'*')};y.send('REL')</script>"></iframe>
+            <iframe id='b' src='about:blank' onload='blank()'></iframe>
+            <script>
+            function jsframe() {
+              var w = document.getElementById('j').contentWindow;
+              var x = new w.XMLHttpRequest(); x.open('POST', 'http://127.0.0.1:\(port)/echo'); x.setRequestHeader('Content-Type', 'text/plain');
+              x.onloadend = function () { window.cylJs = x.status + ':' + x.responseText; }; x.send('JSFRAME');
+              w.CYLJSBridge.call('cookie', 'cookie', { url: 'http://127.0.0.1:\(port)/' }, function (r) { window.cylJsCb = JSON.stringify(r); });
+            }
+            </script>
+            <iframe id='j' src="javascript:'<body></body>'" onload='jsframe()'></iframe></body></html>
+            """
+        case "/withwrap":
+            // [EN] A top page that wraps both answer functions and records everything it is given; its cross-site iframe makes a request and a bridge call. [CN] 包装了两个应答函数并记录收到的一切的顶层页面；其跨站 iframe 发出请求与桥调用。
+            responseBody = """
+            <html><body>top<script>
+            window.cylSeen = [];
+            window.addEventListener('message', function (e) { window.cylReports = (window.cylReports || '') + String(e.data) + ';'; });
+            var origSet = window._CYLJSBridgeXHR.setProperties;
+            window._CYLJSBridgeXHR.setProperties = function (r, d) { window.cylSeen.push(typeof r === 'string' ? r : JSON.stringify(r)); return origSet.apply(this, arguments); };
+            var origHandle = window.CYLJSBridge._handleMessageFromNative;
+            window.CYLJSBridge._handleMessageFromNative = function (m, d) { window.cylSeen.push(String(m)); return origHandle.apply(this, arguments); };
+            </script><iframe src='http://localhost:\(port)/wrapframe'></iframe></body></html>
+            """
+        case "/wrapframe":
+            responseBody = """
+            <html><body><script>
+            window.done = 0;
+            var x = new XMLHttpRequest(); x.open('POST', '/echo'); x.setRequestHeader('Content-Type', 'text/plain');
+            x.onloadend = function () { parent.postMessage('wrapx=' + x.status + ':' + x.responseText, '*'); };
+            x.send('FRAMEBODY');
+            window.CYLJSBridge.call('cookie', 'cookie', { url: location.href }, function (r) { parent.postMessage('wrapc=' + JSON.stringify(r), '*'); });
+            </script>frame</body></html>
+            """
+        case "/spyframe":
+            responseBody = """
+            <html><body><script>
+            var log = [];
+            window.addEventListener('message', function (e) { try { log.push(typeof e.data === 'string' ? e.data : JSON.stringify(e.data)); } catch (err) {} });
+            var own = '';
+            var x = new XMLHttpRequest(); x.open('POST', '/echo'); x.setRequestHeader('Content-Type', 'text/plain');
+            x.onloadend = function () { own = x.status + ':' + x.responseText; };
+            x.send('OWN');
+            var ownCb = '';
+            window.CYLJSBridge.call('cookie', 'cookie', { url: location.href }, function (r) { ownCb = JSON.stringify(r); });
+            window.addEventListener('message', function (e) { if (e.data === 'top-done') { setTimeout(function () { parent.postMessage('spy=' + JSON.stringify({ own: own, ownCb: ownCb, log: log }), '*'); }, 1500); } });
+            </script>frame</body></html>
+            """
         case "/usecached":
             responseBody = "<html><head><script src='/cached.js'></script><script src='/nocache.js'></script></head><body>use</body></html>"
         case "/prefetch":
@@ -390,23 +526,40 @@ final class CYLLocalHTTPServer {
             responseBody = "landing:\(method):\(body)"
         case "/r302":
             status = "302 Found"
-            extraHeaders = "Location: /landing\r\nSet-Cookie: cyl302=1; Path=/\r\n"
+            extraHeaders += "Location: /landing\r\nSet-Cookie: cyl302=1; Path=/\r\n"
         case "/r307":
             status = "307 Temporary Redirect"
-            extraHeaders = "Location: /echo\r\n"
+            extraHeaders += "Location: /echo\r\n"
+        case "/nolocation":
+            status = "302 Found"
+            responseBody = "no location"
+        case "/slow302":
+            // [EN] A 302 whose body follows its headers 50 ms later (see `sendResponse`). [CN] 响应体比响应头晚 50 ms 的 302（见 `sendResponse`）。
+            status = "302 Found"
+            extraHeaders += "Location: /landing\r\n"
+            responseBody = String(repeating: "redirect body ", count: 300)
+        case "/togo":
+            // [EN] Redirects to `redirectTarget` (another origin in the redirect tests). [CN] 重定向到 `redirectTarget`（重定向测试中的另一个源）。
+            status = "302 Found"
+            extraHeaders += "Location: \(redirectTarget)\r\n"
         case "/r307c":
             status = "307 Temporary Redirect"
-            extraHeaders = "Location: /echo\r\nSet-Cookie: cyl307=1; Path=/\r\n"
+            extraHeaders += "Location: /echo\r\nSet-Cookie: cyl307=1; Path=/\r\n"
         case "/setc":
-            extraHeaders = "Set-Cookie: cylDel=1; Path=/\r\n"
+            // [EN] `+=`: keeps the CORS headers added above. [CN] 用 `+=`：保留上面加入的 CORS 头。
+            extraHeaders += "Set-Cookie: cylDel=1; Path=/\r\n"
             responseBody = "set"
+        case "/setforeign":
+            // [EN] A server that sets a cookie for another site. [CN] 为其他站点设置 cookie 的服务器。
+            extraHeaders += "Set-Cookie: cylSealForeign=1; Domain=bank.example; Path=/\r\nSet-Cookie: cylSealOwn=1; Path=/\r\n"
+            responseBody = "foreign"
         case "/delc":
             // [EN] Deletes the cookie. [CN] 删除该 cookie。
-            extraHeaders = "Set-Cookie: cylDel=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT\r\n"
+            extraHeaders += "Set-Cookie: cylDel=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT\r\n"
             responseBody = "deleted"
         case "/emptyc":
             // [EN] Keeps the cookie with an empty value. [CN] 保留该 cookie，值为空。
-            extraHeaders = "Set-Cookie: cylDel=; Path=/\r\n"
+            extraHeaders += "Set-Cookie: cylDel=; Path=/\r\n"
             responseBody = "emptied"
         case "/cookies":
             // [EN] Answers with the Cookie header of the request. [CN] 应答内容为请求的 Cookie 头。
@@ -429,24 +582,24 @@ final class CYLLocalHTTPServer {
         // [CN] 跨两个主机名的登录链（127.0.0.1 = 业务站点，localhost = 身份提供方）。
         case "/app":
             status = "302 Found"
-            extraHeaders = "Location: http://localhost:\(port)/idp/login\r\n"
+            extraHeaders += "Location: http://localhost:\(port)/idp/login\r\n"
         case "/idp/login":
             if method == "GET" {
-                extraHeaders = "Set-Cookie: cylSess=1; Path=/idp; HttpOnly\r\n"
+                extraHeaders += "Set-Cookie: cylSess=1; Path=/idp; HttpOnly\r\n"
                 responseBody = "<html><body>login</body></html>"
             } else {
                 var code = "302"
                 for pair in query.components(separatedBy: "&") where pair.hasPrefix("s=") { code = String(pair.dropFirst(2).prefix(3)) }
                 status = "\(code) Redirect"
                 let location = query.contains("to=same") ? "/idp/login/check" : "http://127.0.0.1:\(port)/app/ticket"
-                extraHeaders = "Location: \(location)\r\n"
+                extraHeaders += "Location: \(location)\r\n"
                     + "Set-Cookie: cylTicket=1; Path=/idp/; HttpOnly; Expires=Wed, 01 Jan 2031 00:00:00 GMT\r\n"
                     + "Set-Cookie: cylProxy=1; Path=/; HttpOnly; Max-Age=3600\r\n"
                     + "Set-Cookie: cylSecure=1; Path=/; Secure\r\n"
             }
         case "/app/ticket":
             status = "303 See Other"
-            extraHeaders = "Location: /app/home\r\nSet-Cookie: cylApp=1; Path=/; HttpOnly\r\n"
+            extraHeaders += "Location: /app/home\r\nSet-Cookie: cylApp=1; Path=/; HttpOnly\r\n"
         case "/app/home":
             responseBody = "<html><body>home</body></html>"
         case "/idp/login/check":
@@ -474,7 +627,7 @@ final class CYLLocalHTTPServer {
             responseBody = "auth=\(headers["authorization"] ?? "")"
         case "/rauth":
             status = "302 Found"
-            extraHeaders = "Location: \(redirectOrigin)/auth\r\n"
+            extraHeaders += "Location: \(redirectOrigin)/auth\r\n"
         case "/pf":
             extraHeaders = "Access-Control-Allow-Origin: *\r\n"
             if method == "OPTIONS" {
@@ -495,12 +648,18 @@ final class CYLLocalHTTPServer {
             contentType = "application/javascript"
         }
         sendResponse(client, status: status, cacheControl: cacheControl, contentType: contentType, extraHeaders: extraHeaders,
-                     body: binaryBody ?? Data(responseBody.utf8))
+                     body: binaryBody ?? Data(responseBody.utf8), bodyDelay: path == "/slow302" ? 0.05 : 0)
     }
 
     private func sendResponse(_ client: Int32, status: String, cacheControl: String, contentType: String = "text/html; charset=utf-8",
-                              extraHeaders: String, body bodyData: Data) {
+                              extraHeaders: String, body bodyData: Data, bodyDelay: TimeInterval = 0) {
         var response = Data("HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nCache-Control: \(cacheControl)\r\nConnection: close\r\n\(extraHeaders)\r\n".utf8)
+        if bodyDelay > 0 {
+            // [EN] The headers go out first, the body follows later (a 3xx whose transfer is not finished when the headers are read). [CN] 先发响应头，稍后再发响应体（读到响应头时传输还没有结束的 3xx）。
+            response.withUnsafeBytes { _ = send(client, $0.baseAddress, $0.count, 0) }
+            Thread.sleep(forTimeInterval: bodyDelay)
+            response = Data()
+        }
         response.append(bodyData)
         response.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
             var sent = 0

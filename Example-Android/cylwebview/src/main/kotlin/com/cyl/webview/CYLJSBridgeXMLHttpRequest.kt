@@ -3,10 +3,10 @@ package com.cyl.webview
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.net.IDN
 import java.net.HttpURLConnection
 import java.net.ProtocolException
 import java.net.SocketTimeoutException
-import java.net.URI
 import java.net.URL
 import java.nio.charset.Charset
 import java.util.Locale
@@ -18,13 +18,13 @@ import java.util.concurrent.TimeUnit
  * [EN] Opens the `HttpURLConnection` of a request the native `ajax` module sends. The place for an app's own name
  *      lookup (HTTPDNS): open the connection to the address the app resolved and set the `Host` header, or open it
  *      through a proxy or the app's own HTTP stack. The module still sets the method, the headers, the cookies and the
- *      body, follows redirects itself (so [open] is called once per hop, with the URL of that hop) and saves cookies
+ *      body, follows redirects itself (so [open] is called once per hop, with the URL of that hop, and once more for each OPTIONS preflight of a non-simple cross-origin request) and saves cookies
  *      under the URL the page asked for, not under the one the factory connected to. Called on a worker thread.
  *      Null means "not an HTTP URL": the request ends with an error. For `https` to an IP address the app also has to
  *      give the connection a host name verifier and an SNI socket factory for the real host; the module does not.
  * [CN] 为原生 `ajax` 模块发送的请求打开 `HttpURLConnection`。这是接入 App 自有域名解析（HTTPDNS）的位置：连接到 App 解析出的地址并设置
  *      `Host` 请求头，或经由代理 / App 自己的 HTTP 栈打开。方法、请求头、Cookie 与 body 仍由模块设置；重定向由模块自己跟随
- *      （因此每一跳调用一次 [open]，参数为该跳的 URL）；Cookie 按页面请求的 URL 保存，而不是按工厂实际连接的地址。在工作线程调用。
+ *      （因此每一跳调用一次 [open]，参数为该跳的 URL；非简单跨源请求的每次 OPTIONS 预检还会再调用一次）；Cookie 按页面请求的 URL 保存，而不是按工厂实际连接的地址。在工作线程调用。
  *      返回 null 表示“不是 HTTP URL”：请求以错误结束。对 IP 地址发起 `https` 时，App 还需为连接设置针对真实主机的主机名校验与 SNI
  *      socket 工厂；模块不做这一步。
  */
@@ -62,10 +62,21 @@ class CYLJSBridgeXMLHttpRequest(
         val base64Decoder: CYLJSBridgeBase64Decoder
 
         /**
-         * [EN] Opens the connection of every hop (the first URL and each redirect). The default is `URL.openConnection`.
-         * [CN] 为每一跳（首个 URL 与每次重定向）打开连接。默认即 `URL.openConnection`。
+         * [EN] Opens the connection of every hop (the first URL and each redirect) and of each OPTIONS preflight. The default is `URL.openConnection`.
+         * [CN] 为每一跳（首个 URL 与每次重定向）及每次 OPTIONS 预检打开连接。默认即 `URL.openConnection`。
          */
         val connectionFactory: CYLJSBridgeAjaxConnectionFactory get() = CYLJSBridgeAjaxConnectionFactory.Default
+
+        /**
+         * [EN] The largest answer body passed to the page; a longer one ends the request with status 0. It is held several
+         *      times while it travels (bytes, text, JSON, script), so the default is a sixteenth of the app's largest heap.
+         * [CN] 传给页面的应答 body 上限；超过则以状态 0 结束请求。传递途中它会同时存在多份（字节、文本、JSON、脚本），
+         *      因此默认值为应用最大堆内存的十六分之一。
+         */
+        val maxResponseBytes: Long get() = Runtime.getRuntime().maxMemory() / 16
+
+        /** [EN] Hosts that count as one site for cookies; both the page's and the target must be listed. [CN] 视为同一站点的主机；页面与目标主机都须在列表中。 */
+        val sameSiteHosts: Set<String> get() = emptySet()
 
         /** [EN] Sends one state to the page (`window._CYLJSBridgeXHR.setProperties`). [CN] 把一个状态发给页面。 */
         fun sendProperties(properties: JSONObject)
@@ -83,6 +94,39 @@ class CYLJSBridgeXMLHttpRequest(
     // [EN] The page's origin as an `Origin` header (no default port). [CN] 作为 `Origin` 请求头的页面源（不写默认端口）。
     private var originHeader: String? = null
     private var withCredentials = false
+    // [EN] Where the script may pass the answers on; null for a call of the app. [CN] 脚本可把应答转给哪个源；App 的调用为 null。
+    private var frameOrigin: String? = null
+    private var refererFromPage = false
+    private var pageReferer: String? = null
+    // [EN] Sends to the frame that opened the request; null: through the top page. [CN] 发给打开请求的 frame；null：经顶层页面转发。
+    private var reply: ((String) -> Unit)? = null
+
+    // [EN] A synchronous request is sent once; it stays listed so a new page can end it. [CN] 同步请求只发送一次；仍保留在列表中，新页面可结束它。
+    internal val sentByPrompt = java.util.concurrent.atomic.AtomicBoolean()
+
+    internal val isAnsweredDirectly: Boolean @Synchronized get() = reply != null
+
+    internal val isAsynchronous: Boolean @Synchronized get() = async
+
+    // [EN] The order in which pages opened requests; 0: not opened by a page. [CN] 页面打开请求的先后次序；0：并非页面打开。
+    internal var openedByPage = 0L
+        @Synchronized get
+        private set
+
+    /**
+     * [EN] [open] for a page: its `Referer` value is only a candidate ([refererFor]).
+     * [CN] 页面调用的 [open]：页面给出的 `Referer` 只是候选值（[refererFor]）。
+     */
+    @Synchronized
+    internal fun openFromPage(method: String?, url: String?, userAgent: String?, referer: String?, async: Boolean, caller: String, withCredentials: Boolean,
+        reply: ((String) -> Unit)? = null) {
+        this.reply = reply
+        val agent = userAgent?.takeIf { value -> value.none { it == '\r' || it == '\n' || it == '\u0000' } }
+        open(method, url, agent, null, async, caller, withCredentials, keepReply = true)
+        refererFromPage = true
+        pageReferer = referer?.takeIf { value -> value.none { it == '\r' || it == '\n' || it == '\u0000' } }
+        openedByPage = pageOpens.incrementAndGet()
+    }
 
     @Volatile
     private var aborted = false
@@ -100,20 +144,35 @@ class CYLJSBridgeXMLHttpRequest(
 
     /**
      * [EN] `xhr.open`: keeps the method and the URL. A method HTTP does not know ends the request with 405.
-     *      [pageUrl] is the page's own URL (`location.href`): a request to another origin carries no cookies unless
-     *      [withCredentials] is set, and its answer reaches the page only when the server allows it by CORS. Null keeps
-     *      the request same-origin (callers that do not know the page).
-     * [CN] `xhr.open`：保存方法与 URL。HTTP 不认识的方法以 405 结束请求。[pageUrl] 为页面自身的 URL（`location.href`）：
+     *      [pageUrl] is the address or origin of the calling page as the web view reports it, never a value the page sends:
+     *      a request to another origin carries no cookies unless
+     *      [withCredentials] is set, and its answer reaches the page only when the server allows it by CORS. An address
+     *      without an origin counts as an opaque origin; a `file:` address keeps same-origin access. Null is a caller in the
+     *      app, not a page: same-origin, as before.
+     * [CN] `xhr.open`：保存方法与 URL。HTTP 不认识的方法以 405 结束请求。[pageUrl] 为 WebView 报告的调用页面地址或源，绝不取自页面发来的值：
      *      发往其他源的请求只在 [withCredentials] 为 true 时携带 Cookie，且只有服务端以 CORS 允许时应答才会交给页面。
-     *      为 null 时按同源处理（调用方不知道页面时）。
+     *      没有源的地址按不透明源处理；`file:` 地址保持同源访问。null 表示 App 内的调用方而非页面：与之前一样按同源处理。
      */
     @Synchronized
     @JvmOverloads
     fun open(method: String?, url: String?, userAgent: String?, referer: String?, async: Boolean, pageUrl: String? = null, withCredentials: Boolean = false) {
+        reply = null
+        open(method, url, userAgent, referer, async, pageUrl, withCredentials, keepReply = true)
+    }
+
+    private fun open(method: String?, url: String?, userAgent: String?, referer: String?, async: Boolean, pageUrl: String?, withCredentials: Boolean,
+        @Suppress("UNUSED_PARAMETER") keepReply: Boolean) {
         val upper = method?.uppercase(Locale.ROOT)
         this.async = async
-        this.pageOrigin = originOf(pageUrl)
-        this.originHeader = originHeaderOf(pageUrl)
+        // [EN] A `blob:` address has the origin of the address inside it. No origin means opaque ("null", same as nothing),
+        //      except for `file:` (null here: same-origin). [CN] `blob:` 地址的源是其内部地址的源。没有源即不透明源
+        //      （"null"，与任何源都不同）；`file:` 除外（此处为 null：同源）。
+        val page = pageOf(pageUrl)
+        val trusted = pageUrl == null || isFile(page)
+        this.pageOrigin = if (trusted) null else originOf(page) ?: "null"
+        this.originHeader = if (trusted) null else originHeaderOf(page) ?: "null"
+        this.frameOrigin = if (pageUrl == null || reply != null) null else frameOriginOf(pageUrl)
+        this.refererFromPage = false
         this.withCredentials = withCredentials
         if (upper == null || upper !in METHODS || url == null) {
             finish(errorProperties(405, "Method Not Allowed", "error"), null)
@@ -123,10 +182,11 @@ class CYLJSBridgeXMLHttpRequest(
         this.url = url
         done = false
         aborted = false
+        sentByPrompt.set(false)
         headers.clear()
         if (!userAgent.isNullOrEmpty()) headers["User-Agent"] = userAgent
         if (!referer.isNullOrEmpty()) headers["Referer"] = referer
-        if (async) environment.sendProperties(stateProperties(STATE_OPENED, 0, ""))
+        if (async) publish(stateProperties(STATE_OPENED, 0, ""))
     }
 
     /** [EN] `xhr.setRequestHeader`. [CN] `xhr.setRequestHeader`。 */
@@ -152,7 +212,11 @@ class CYLJSBridgeXMLHttpRequest(
      * [CN] `xhr.send`。异步请求通过 [Environment.sendProperties] 应答；同步请求（`open(…, false)`，经 `syncCall` 发送）
      *      在本方法返回之前通过 [responseCallback] 应答一次。
      */
-    fun send(body: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?) {
+    fun send(body: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?) = send(body, responseCallback, waits = true)
+
+    // [EN] [waits] is true only for a call that came by prompt: a posted one runs on the main thread and must not block it.
+    // [CN] 只有经 prompt 到达的调用 [waits] 为 true：以消息发来的调用在主线程执行，不得阻塞。
+    internal fun send(body: JSONObject?, responseCallback: CYLJSBridgeResponseCallback?, waits: Boolean) {
         val method: String
         val url: String
         val requestHeaders: Map<String, String>
@@ -167,7 +231,11 @@ class CYLJSBridgeXMLHttpRequest(
         }
         val timeout = body?.optLong("timeout", 0L) ?: 0L
         if (async || responseCallback == null) {
-            environment.networkExecutor.execute { finish(perform(method, url, requestHeaders, body, timeout, true, responseType), null) }
+            environment.networkExecutor.execute { answer(null) { perform(method, url, requestHeaders, body, timeout, true, responseType) } }
+            return
+        }
+        if (!waits) {
+            environment.networkExecutor.execute { answer(responseCallback) { perform(method, url, requestHeaders, body, timeout, false, responseType) } }
             return
         }
         // [EN] A synchronous request: the page waits inside `window.prompt`, and the caller's thread waits for the
@@ -175,16 +243,36 @@ class CYLJSBridgeXMLHttpRequest(
         //      thread, and answers the prompt later, so the app stays responsive while the page waits.
         // [CN] 同步请求：页面在 `window.prompt` 中等待，调用线程等待工作线程。引擎在 [CYLJSBridgeModule.syncCallExecutor]
         //      而不是主线程上执行本模块的同步调用，并稍后应答 prompt，因此页面等待期间 App 仍可响应。
-        val task = FutureTask { perform(method, url, requestHeaders, body, timeout, false, responseType) }
+        val task = FutureTask {
+            try { perform(method, url, requestHeaders, body, timeout, false, responseType) } catch (e: OutOfMemoryError) { outOfMemory() }
+        }
         environment.networkExecutor.execute(task)
         val properties = try {
             task.get(SYNC_WAIT_SECONDS, TimeUnit.SECONDS)
         } catch (e: Exception) {
             abort()
-            errorProperties(0, e.toString(), "timeout")
+            failed(e, "timeout")
         }
-        finish(properties, responseCallback)
+        answer(responseCallback) { properties }
     }
+
+    // [EN] Ends the request with [result]; building or passing on a large answer can run out of memory, and then a short
+    //      error is sent instead, so the page is always answered.
+    // [CN] 以 [result] 结束请求；构造或传递大应答可能内存不足，此时改发一个很小的错误，保证页面总能得到应答。
+    private fun answer(responseCallback: CYLJSBridgeResponseCallback?, result: () -> JSONObject) {
+        try {
+            finish(result(), responseCallback)
+        } catch (e: OutOfMemoryError) {
+            synchronized(this) { done = true }
+            try {
+                if (responseCallback != null) responseCallback.invoke(outOfMemory()) else if (!silent) publish(outOfMemory())
+            } finally {
+                environment.requestFinished(this)
+            }
+        }
+    }
+
+    private fun outOfMemory() = errorProperties(0, "out of memory", "error")
 
     /**
      * [EN] `xhr.abort`: closes the connection. The page has already fired its own abort events.
@@ -215,7 +303,7 @@ class CYLJSBridgeXMLHttpRequest(
             if (done) return
             done = true
         }
-        if (responseCallback != null) responseCallback.invoke(properties) else if (!silent) environment.sendProperties(properties)
+        if (responseCallback != null) responseCallback.invoke(properties) else if (!silent) publish(properties)
         environment.requestFinished(this)
     }
 
@@ -225,7 +313,9 @@ class CYLJSBridgeXMLHttpRequest(
     //      且每一跳都要读取并保存 Cookie。
     private fun perform(method: String, url: String, headers: Map<String, String>, body: JSONObject?, timeout: Long, reportsProgress: Boolean, responseType: String): JSONObject {
         var currentMethod = method
-        var currentUrl = url
+        // [EN] Parsed once: only this rebuilt address goes to the origin check, the cookie store, the preflight and the connection.
+        // [CN] 只解析一次：来源判断、Cookie 存储、预检与连接都只使用重建后的地址。
+        var currentUrl = canonicalUrl(url) ?: return errorProperties(0, "blocked: not a usable http or https address", "error")
         val requestHeaders = LinkedHashMap(headers)
         val origin = synchronized(this) { pageOrigin }
         val credentials = synchronized(this) { withCredentials }
@@ -235,24 +325,25 @@ class CYLJSBridgeXMLHttpRequest(
         } catch (e: Exception) {
             return errorProperties(0, e.toString(), "error")
         }
-        // [EN] As a browser: a request to another origin that is not "simple" is first allowed by an OPTIONS preflight.
-        // [CN] 与浏览器一致：发往其他源的非"简单"请求，先由 OPTIONS 预检允许。
-        if (!isSameOrigin(url, origin)) {
-            val bodyType = currentBody?.contentType?.takeIf { method != "GET" && method != "HEAD" }
-            val contentType = if (currentBody?.overridesContentType == true) bodyType
-                else requestHeaders.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value ?: bodyType
-            val unsafe = unsafeHeaderNames(requestHeaders, contentType)
-            if (method !in SIMPLE_METHODS || unsafe.isNotEmpty()) {
-                val refusal = preflight(url, method, unsafe, originHeader, origin, credentials, timeout)
-                if (refusal != null) return refusal
-            }
-        }
         var statusCode = 0
         try {
+            // [EN] As a browser: a request to another origin that is not "simple" is first allowed by an OPTIONS preflight.
+            // [CN] 与浏览器一致：发往其他源的非"简单"请求，先由 OPTIONS 预检允许。
+            // [EN] Also run for every redirect target. [CN] 每个重定向目标同样执行。
+            fun preflightIfNeeded(target: String): JSONObject? {
+                if (isSameOrigin(target, origin)) return null
+                val bodyType = currentBody?.contentType?.takeIf { currentMethod != "GET" && currentMethod != "HEAD" }
+                val contentType = if (currentBody?.overridesContentType == true) bodyType
+                    else requestHeaders.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value ?: bodyType
+                val unsafe = unsafeHeaderNames(requestHeaders, contentType)
+                if (currentMethod in SIMPLE_METHODS && unsafe.isEmpty()) return null
+                return preflight(target, currentMethod, unsafe, originHeader, origin, credentials, timeout)
+            }
+            preflightIfNeeded(currentUrl)?.let { return it }
             for (hop in 0..MAX_REDIRECTS) {
                 if (aborted) return errorProperties(0, "aborted", "abort")
                 val connection = environment.connectionFactory.open(currentUrl)
-                    ?: return errorProperties(0, "not an HTTP URL: $currentUrl", "error")
+                    ?: return blocked("not an HTTP URL", currentUrl)
                 this.connection = connection
                 connection.instanceFollowRedirects = false
                 connection.useCaches = false
@@ -279,9 +370,19 @@ class CYLJSBridgeXMLHttpRequest(
                 // [EN] As a browser: cookies go with a same-origin request, and with another origin only for `withCredentials`.
                 // [CN] 与浏览器一致：同源请求携带 Cookie，跨源请求仅在 `withCredentials` 时携带。
                 val sendsCookies = credentials || isSameOrigin(currentUrl, origin)
+                val fromPage = synchronized(this) { if (refererFromPage) Pair(pageReferer, originHeader) else null }
+                if (fromPage != null && requestHeaders.keys.none { it.equals("Referer", ignoreCase = true) }) {
+                    refererFor(fromPage.first, fromPage.second, currentUrl)?.let { connection.setRequestProperty("Referer", it) }
+                }
                 // [EN] Another origin learns who asks. [CN] 让其他源知道请求来自哪个源。
                 if (!isSameOrigin(currentUrl, origin) && originHeader != null) connection.setRequestProperty("Origin", originHeader)
-                if (sendsCookies) environment.cookieStore.cookieHeader(currentUrl)?.let { connection.setRequestProperty("Cookie", it) }
+                if (sendsCookies) {
+                    // [EN] Another site gets no cookie that is SameSite Strict or Lax. [CN] 其他站点拿不到 SameSite 为 Strict 或 Lax 的 Cookie。
+                    val pageHost = hostOf(origin)
+                    val cookie = if (isSameOrigin(currentUrl, origin) || isOwnSite(pageHost, hostOf(currentUrl), environment.sameSiteHosts))
+                        environment.cookieStore.cookieHeader(currentUrl) else environment.cookieStore.crossSiteCookieHeader(currentUrl, pageHost)
+                    cookie?.let { connection.setRequestProperty("Cookie", it) }
+                }
                 if (sent != null) {
                     connection.doOutput = true
                     connection.setFixedLengthStreamingMode(sent.bytes.size)
@@ -297,10 +398,17 @@ class CYLJSBridgeXMLHttpRequest(
                 }
 
                 val location = connection.getHeaderField("Location")
-                if (statusCode in REDIRECTS && location != null && hop < MAX_REDIRECTS) {
-                    drain(connection)
+                if (statusCode in REDIRECTS && location != null) {
+                    // [EN] The body of a redirect is never read: it may be large or endless. [CN] 重定向的 body 一律不读：它可能很大或没有结尾。
+                    connection.disconnect()
+                    if (hop == MAX_REDIRECTS) return errorProperties(0, "too many redirects", "error")
+                    // [EN] As a browser: a redirect answer of another origin needs CORS too. [CN] 与浏览器一致：其他源的重定向应答同样需要 CORS。
+                    if (!isSameOrigin(currentUrl, origin) && !corsAllows(responseHeaders, origin, credentials)) {
+                        return blocked("blocked by CORS", currentUrl)
+                    }
                     val previousUrl = currentUrl
-                    currentUrl = URI(currentUrl).resolve(location).toString()
+                    currentUrl = CYLJSBridgeModuleXMLHttpRequestDispatcher.absoluteUrl(location, currentUrl)?.let { canonicalUrl(it) }
+                        ?: return errorProperties(0, "blocked: redirect to an unusable address", "error")
                     // [EN] As a browser: `Authorization` is not sent on to another origin.
                     // [CN] 与浏览器一致：`Authorization` 不会被带到其他源。
                     if (originOf(previousUrl) != originOf(currentUrl)) {
@@ -312,7 +420,9 @@ class CYLJSBridgeXMLHttpRequest(
                     if ((statusCode == 303 && currentMethod != "HEAD") || ((statusCode == 301 || statusCode == 302) && currentMethod == "POST")) {
                         currentMethod = "GET"
                         currentBody = null
+                        requestHeaders.keys.filter { it.lowercase(Locale.ROOT) in BODY_HEADERS }.forEach { requestHeaders.remove(it) }
                     }
+                    preflightIfNeeded(currentUrl)?.let { return it }
                     continue
                 }
 
@@ -329,15 +439,15 @@ class CYLJSBridgeXMLHttpRequest(
                 //      `Access-Control-Allow-Origin` allows the page (a non-simple request was already allowed by its preflight).
                 // [CN] 与浏览器一致：其他源的应答只有在其 `Access-Control-Allow-Origin` 允许本页面时才交给页面（非简单请求已先通过预检）。
                 if (!isSameOrigin(currentUrl, origin) && !corsAllows(responseHeaders, origin, credentials)) {
-                    return errorProperties(0, "blocked by CORS: $currentUrl", "error")
+                    return blocked("blocked by CORS", currentUrl)
                 }
                 if (reportsProgress) {
-                    environment.sendProperties(stateProperties(STATE_HEADERS_RECEIVED, statusCode, statusText).put("headers", pageHeaders))
-                    environment.sendProperties(stateProperties(STATE_LOADING, statusCode, statusText))
+                    publish(stateProperties(STATE_HEADERS_RECEIVED, statusCode, statusText).put("headers", pageHeaders))
+                    publish(stateProperties(STATE_LOADING, statusCode, statusText))
                 }
 
                 val stream: InputStream? = if (statusCode >= 400) connection.errorStream else connection.inputStream
-                val bytes = stream?.use { readAll(it) } ?: ByteArray(0)
+                val bytes = stream?.use { readAll(it, connection) } ?: ByteArray(0)
                 if (aborted) return errorProperties(0, "aborted", "abort")
                 val result = stateProperties(STATE_DONE, statusCode, statusText).put("headers", pageHeaders)
                 // [EN] Binary answers stay bytes: the page turns `responseBase64` into an ArrayBuffer or a Blob.
@@ -351,9 +461,11 @@ class CYLJSBridgeXMLHttpRequest(
             }
             return errorProperties(statusCode, "too many redirects", "error")
         } catch (e: SocketTimeoutException) {
-            return errorProperties(0, e.toString(), if (aborted) "abort" else "timeout")
-        } catch (e: Exception) {
+            return failed(e, if (aborted) "abort" else "timeout")
+        } catch (e: AnswerTooLargeException) {
             return errorProperties(0, e.toString(), if (aborted) "abort" else "error")
+        } catch (e: Exception) {
+            return failed(e, if (aborted) "abort" else "error")
         } finally {
             connection?.disconnect()
             connection = null
@@ -363,7 +475,8 @@ class CYLJSBridgeXMLHttpRequest(
     // [EN] The OPTIONS preflight of [url]: null when the server allows the request, else the error message (`error`).
     // [CN] [url] 的 OPTIONS 预检：服务端允许时返回 null，否则返回错误消息（`error`）。
     private fun preflight(url: String, method: String, unsafeHeaders: List<String>, originHeader: String?, origin: String?, credentials: Boolean, timeout: Long): JSONObject? {
-        val connection = URL(url).openConnection() as? HttpURLConnection ?: return errorProperties(0, "not an HTTP URL: $url", "error")
+        // [EN] The same factory as the request (HTTPDNS). [CN] 与请求使用同一个工厂（HTTPDNS）。
+        val connection = environment.connectionFactory.open(url) ?: return blocked("not an HTTP URL", url)
         this.connection = connection
         try {
             val milliseconds = if (timeout > 0) timeout.coerceAtLeast(1000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else DEFAULT_TIMEOUT_MS
@@ -379,10 +492,9 @@ class CYLJSBridgeXMLHttpRequest(
             if (unsafeHeaders.isNotEmpty()) connection.setRequestProperty("Access-Control-Request-Headers", unsafeHeaders.joinToString(","))
             val status = connection.responseCode
             val headers = connection.headerFields
-            drain(connection)
             if (aborted) return errorProperties(0, "aborted", "abort")
             if (status !in 200..299 || !preflightAllows(headers, origin, credentials, method, unsafeHeaders)) {
-                return errorProperties(0, "blocked by CORS preflight: $url", "error")
+                return blocked("blocked by CORS preflight", url)
             }
             return null
         } finally {
@@ -391,21 +503,19 @@ class CYLJSBridgeXMLHttpRequest(
         }
     }
 
-    private fun drain(connection: HttpURLConnection) {
-        try {
-            (connection.errorStream ?: connection.inputStream)?.use { readAll(it) }
-        } catch (e: Exception) {
-            // [EN] A redirect without a body. [CN] 没有 body 的重定向。
-        }
-        connection.disconnect()
-    }
-
-    private fun readAll(stream: InputStream): ByteArray {
+    // [EN] Disconnects before the stream is closed when the body is too long: closing alone may read the rest.
+    // [CN] body 过长时先断开再关闭流：只关闭流可能会把剩余内容读完。
+    private fun readAll(stream: InputStream, connection: HttpURLConnection): ByteArray {
+        val limit = environment.maxResponseBytes
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         while (true) {
             val count = stream.read(buffer)
             if (count < 0) break
+            if (out.size() + count.toLong() > limit) {
+                connection.disconnect()
+                throw AnswerTooLargeException("the answer is larger than $limit bytes")
+            }
             out.write(buffer, 0, count)
         }
         return out.toByteArray()
@@ -417,11 +527,40 @@ class CYLJSBridgeXMLHttpRequest(
         .put("status", status)
         .put("statusText", statusText)
         .put("ajaxType", 1)
+        .putOpt("frameOrigin", synchronized(this) { frameOrigin })
+
+    private fun publish(properties: JSONObject) {
+        val direct = synchronized(this) { reply }
+        if (direct != null) direct(properties.toString()) else environment.sendProperties(properties)
+    }
 
     private fun errorProperties(status: Int, statusText: String, errorType: String): JSONObject =
         stateProperties(STATE_DONE, status, statusText).put("errorType", errorType)
 
+    // [EN] The page's text carries no address: [address] and exception messages go to the native log only.
+    // [CN] 交给页面的文本不含地址：[address] 与异常消息只写入原生日志。
+    private fun blocked(text: String, address: String): JSONObject {
+        log("$text: $address")
+        return errorProperties(0, text, "error")
+    }
+
+    private fun failed(error: Exception, errorType: String): JSONObject {
+        log(error.toString())
+        return errorProperties(0, error.javaClass.simpleName, errorType)
+    }
+
+    // [EN] `android.util.Log` throws in JVM tests. [CN] `android.util.Log` 在 JVM 测试中会抛异常。
+    private fun log(message: String) {
+        runCatching { android.util.Log.w("CYLJSBridge", message) }
+    }
+
+    private class AnswerTooLargeException(message: String) : java.io.IOException(message) {
+        override fun toString(): String = "java.io.IOException: $message"
+    }
+
     companion object {
+        private val pageOpens = java.util.concurrent.atomic.AtomicLong()
+
         private const val STATE_OPENED = 1
         private const val STATE_HEADERS_RECEIVED = 2
         private const val STATE_LOADING = 3
@@ -446,40 +585,165 @@ class CYLJSBridgeXMLHttpRequest(
             return null
         }
 
-        // [EN] "scheme://host:port" with the default port made explicit; null for a URL without a host.
-        // [CN] "scheme://host:port"，默认端口写明；没有主机的 URL 返回 null。
-        internal fun originOf(url: String?): String? = try {
-            val uri = URI(url ?: return null)
-            val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
-            val host = uri.host?.lowercase(Locale.ROOT) ?: return null
-            val port = if (uri.port >= 0) uri.port else when (scheme) { "http" -> 80; "https" -> 443; else -> -1 }
-            "$scheme://$host:$port"
-        } catch (e: Exception) {
-            null
+        private fun pageOf(address: String?): String? =
+            if (address?.startsWith("blob:", ignoreCase = true) == true) address.substring("blob:".length) else address
+
+        private fun isFile(page: String?) = page?.startsWith("file:", ignoreCase = true) == true
+
+        // [EN] The `frameOrigin` of an answer: "null" (not passed on) without an origin and for `file:`.
+        // [CN] 应答的 `frameOrigin`：没有源以及 `file:` 时为 "null"（不转发）。
+        internal fun frameOriginOf(address: String?): String =
+            pageOf(address).let { if (isFile(it)) "null" else originHeaderOf(it) ?: "null" }
+
+        /**
+         * [EN] The `Referer` of a page's request: the page's value when it is of the calling frame's origin, only the origin
+         *      for another origin, nothing from https to http or without an origin.
+         * [CN] 页面请求的 `Referer`：页面给出的值属于调用 frame 的源时使用；发往其他源时只发送源；https 到 http 或没有源时不发送。
+         */
+        internal fun refererFor(candidate: String?, frame: String?, target: String): String? {
+            if (frame == null || frame == "null") return null
+            if (frame.startsWith("https:") && !target.trim().startsWith("https:", ignoreCase = true)) return null
+            val own = candidate?.takeIf { originHeaderOf(it) == frame }?.substringBefore('#')
+            return if (own != null && originHeaderOf(target) == frame) own else "$frame/"
         }
 
-        // [EN] No page origin is known: the request counts as same-origin, as before.
-        // [CN] 不知道页面的源时按同源处理（与之前一致）。
+        // [EN] The request headers the Fetch standard forbids to scripts. [CN] Fetch 标准禁止脚本设置的请求头。
+        private val FORBIDDEN = setOf("accept-charset", "accept-encoding", "access-control-request-headers",
+            "access-control-request-method", "connection", "content-length", "cookie", "cookie2", "date", "dnt", "expect", "host",
+            "keep-alive", "origin", "referer", "set-cookie", "te", "trailer", "transfer-encoding", "upgrade", "via")
+
+        // [EN] A header name is an HTTP token. [CN] 请求头名称必须是 HTTP token。
+        private val HEADER_NAME = Regex("[!#$%&'*+\\-.^_`|~0-9A-Za-z]+")
+
+        // [EN] As a browser: space, tab, CR and LF at both ends are not part of a value. [CN] 与浏览器一致：两端的空格、制表符、CR、LF 不属于值。
+        internal fun headerValue(value: String): String = value.trim { it == ' ' || it == '\t' || it == '\r' || it == '\n' }
+
+        internal fun isForbiddenHeader(name: String, given: String): Boolean {
+            val value = headerValue(given)
+            // [EN] A name with `:` or a line break would write another header. [CN] 含 `:` 或换行的名称会写出另一个请求头。
+            if (!HEADER_NAME.matches(name) || value.any { it == '\r' || it == '\n' || it == '\u0000' }) return true
+            val lower = name.lowercase(Locale.ROOT)
+            if (lower in FORBIDDEN || lower.startsWith("proxy-") || lower.startsWith("sec-")) return true
+            return lower in setOf("x-http-method", "x-http-method-override", "x-method-override") &&
+                value.split(",").any { it.trim().uppercase(Locale.ROOT) in setOf("CONNECT", "TRACE", "TRACK") }
+        }
+
+        // [EN] What tells the calling origins apart. [CN] 用于区分调用源。
+        internal fun callerKey(address: String?): String = pageOf(address).let { if (isFile(it)) "file" else originOf(it) ?: "null" }
+
+        // [EN] As a browser: surrounding spaces and every tab and newline are dropped, and `\` counts as `/` before the query.
+        // [CN] 与浏览器一致：去掉首尾空白与所有制表符、换行符；查询串之前的 `\` 视为 `/`。
+        internal fun cleanUrl(url: String): String {
+            val text = url.filter { it != '\t' && it != '\n' && it != '\r' }.trim { it <= ' ' }
+            val end = text.indexOfAny(charArrayOf('?', '#')).let { if (it < 0) text.length else it }
+            return text.substring(0, end).replace('\\', '/') + text.substring(end)
+        }
+
+        private val HTTP_ADDRESS = Regex("(https?)://([^/?#]*)(.*)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        private val HOST_AND_PORT = Regex("(\\[[0-9A-Fa-f:.]+]|[^\\[\\]:]*)(?::([0-9]*))?")
+        private val HOST_NAME = Regex("[a-z0-9._-]+")
+
+        // [EN] Letters `java.net.IDN` (IDNA2003) maps to another host than a browser does. [CN] `java.net.IDN`（IDNA2003）与浏览器映射结果不同的字符。
+        private const val DEVIATIONS = "\u00DF\u1E9E\u03C2\u200C\u200D"
+
+        /**
+         * [EN] [url] rebuilt as `scheme://host[:port]/…` without user info and with an ASCII host; null when it is not http or
+         *      https, or its host has anything but letters, digits, `.`, `-`, `_` (or is not an IPv6 literal).
+         * [CN] 把 [url] 重建为不含用户信息、主机为 ASCII 的 `scheme://host[:port]/…`；非 http / https，或主机含字母、数字、
+         *      `.`、`-`、`_` 之外的字符（且不是 IPv6 字面量）时返回 null。
+         */
+        internal fun canonicalUrl(url: String): String? {
+            val (scheme, authority, rest) = HTTP_ADDRESS.matchEntire(cleanUrl(url))?.destructured ?: return null
+            val (given, port) = HOST_AND_PORT.matchEntire(authority.substringAfterLast('@'))?.destructured ?: return null
+            if (port.isNotEmpty() && (port.toIntOrNull() ?: return null) > 65535) return null
+            var host = when {
+                given.startsWith("[") -> given.takeIf { ':' in it }?.lowercase(Locale.ROOT)
+                given.any { it in DEVIATIONS } -> null
+                else -> runCatching { IDN.toASCII(given).lowercase(Locale.ROOT) }.getOrNull()?.takeIf { HOST_NAME.matches(it) }
+            } ?: return null
+            if (!host.startsWith("[")) host = ipv4Host(host) ?: return null
+            val suffix = if (rest.startsWith("/")) rest else "/$rest"
+            return scheme.lowercase(Locale.ROOT) + "://" + host + (if (port.isEmpty()) "" else ":$port") + suffix
+        }
+
+        private val NUMBER = Regex("[0-9]+|0x[0-9a-f]*")
+
+        /**
+         * [EN] A host whose last label is a number is an IPv4 address, read as a browser does (1 to 4 parts, `0x` hex, a
+         *      leading 0 octal) and written as four decimal numbers; null when that fails. Any other host is returned unchanged.
+         * [CN] 最后一段为数字的主机是 IPv4 地址，按浏览器方式解析（1 至 4 段、`0x` 十六进制、前导 0 八进制）并写成四个十进制数；
+         *      解析失败返回 null。其他主机原样返回。
+         */
+        private fun ipv4Host(host: String): String? {
+            val labels = host.split('.').toMutableList()
+            if (labels.size > 1 && labels.last().isEmpty()) labels.removeAt(labels.lastIndex)
+            if (!NUMBER.matches(labels.last())) return host
+            if (labels.size > 4) return null
+            var address = 0L
+            for ((i, label) in labels.withIndex()) {
+                val value = when {
+                    label.startsWith("0x") -> if (label.length == 2) 0L else label.substring(2).toLongOrNull(16)
+                    label.length > 1 && label.startsWith("0") -> label.toLongOrNull(8)
+                    else -> label.takeIf { NUMBER.matches(it) }?.toLongOrNull()
+                } ?: return null
+                val last = i == labels.lastIndex
+                if (value < 0 || value >= (if (last) 1L shl (8 * (4 - i)) else 256L)) return null
+                address += if (last) value else value shl (8 * (3 - i))
+            }
+            return (3 downTo 0).joinToString(".") { ((address shr (8 * it)) and 255).toString() }
+        }
+
+        private val AUTHORITY = Regex("^\\s*([A-Za-z][A-Za-z0-9+.-]*):[/\\\\]{2}([^/\\\\?#]*)")
+        private val HOST_PORT = Regex("(\\[[0-9A-Fa-f:.%]+]|[^\\s<>\"\\[\\]{}|^`:@]+)(?::([0-9]{0,5}))?")
+
+        // [EN] Scheme, host and port (-1: none) read from the "scheme://authority" prefix only, so `|`, braces or a lone `%` later in the URL do not matter.
+        //      A backslash ends the authority, as in a browser. [CN] 只从 "scheme://authority" 前缀读取 scheme、主机与端口（-1 表示无），
+        //      因此 URL 后部的 `|`、花括号或单独的 `%` 不影响结果。与浏览器一致，反斜杠结束 authority。
+        private fun authorityOf(url: String?): Triple<String, String, Int>? {
+            val match = AUTHORITY.find(url ?: return null) ?: return null
+            val hostPort = HOST_PORT.matchEntire(match.groupValues[2].substringAfterLast('@')) ?: return null
+            val port = hostPort.groupValues[2].toIntOrNull() ?: -1
+            if (port > 65535) return null
+            return Triple(match.groupValues[1].lowercase(Locale.ROOT), hostPort.groupValues[1].lowercase(Locale.ROOT), port)
+        }
+
+        private fun hostOf(url: String?): String = authorityOf(url)?.second ?: ""
+
+        // [EN] The same host, one a subdomain of the other, or both named by the app; an IP address has no subdomains.
+        // [CN] 主机相同、一方是另一方的子域、或两者都由 App 列出；IP 地址没有子域。
+        internal fun isOwnSite(pageHost: String, targetHost: String, listed: Set<String>): Boolean {
+            if (pageHost.isEmpty()) return false
+            if (pageHost == targetHost) return true
+            fun isAddress(host: String) = host.startsWith("[") || host.all { it == '.' || it in '0'..'9' }
+            if (!isAddress(pageHost) && !isAddress(targetHost) && (pageHost.endsWith(".$targetHost") || targetHost.endsWith(".$pageHost"))) return true
+            val own = listed.map { it.lowercase(Locale.ROOT) }
+            return pageHost in own && targetHost in own
+        }
+
+        // [EN] "scheme://host:port" with the default port made explicit; null for a URL without a host.
+        // [CN] "scheme://host:port"，默认端口写明；没有主机的 URL 返回 null。
+        internal fun originOf(url: String?): String? = authorityOf(url)?.let { (scheme, host, given) ->
+            val port = if (given >= 0) given else when (scheme) { "http" -> 80; "https" -> 443; else -> -1 }
+            "$scheme://$host:$port"
+        }
+
+        // [EN] A null page origin is a `file:` page: same-origin. [CN] pageOrigin 为 null 即 `file:` 页面：按同源处理。
         internal fun isSameOrigin(url: String, pageOrigin: String?): Boolean = pageOrigin == null || originOf(url) == pageOrigin
 
         internal fun corsAllows(headers: Map<String?, List<String>>, pageOrigin: String?, withCredentials: Boolean): Boolean {
             fun header(name: String) = headers.entries.firstOrNull { it.key?.equals(name, ignoreCase = true) == true }?.value?.firstOrNull()?.trim()
             val allowed = header("Access-Control-Allow-Origin") ?: return false
             if (allowed == "*") return !withCredentials
-            if (originOf(allowed) != pageOrigin) return false
+            // [EN] A page without an origin ("null") is allowed by the text "null" only. [CN] 没有源（"null"）的页面只能由文本 "null" 允许。
+            if (if (pageOrigin == "null") allowed != "null" else originOf(allowed) != pageOrigin) return false
             return !withCredentials || header("Access-Control-Allow-Credentials").equals("true", ignoreCase = true)
         }
 
         // [EN] The origin as the `Origin` header writes it: "scheme://host" plus the port only when it is not the default.
         // [CN] `Origin` 请求头的写法："scheme://host"，端口仅在非默认时写出。
-        internal fun originHeaderOf(url: String?): String? = try {
-            val uri = URI(url ?: return null)
-            val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
-            val host = uri.host?.lowercase(Locale.ROOT) ?: return null
-            val default = (scheme == "http" && uri.port == 80) || (scheme == "https" && uri.port == 443)
-            if (uri.port >= 0 && !default) "$scheme://$host:${uri.port}" else "$scheme://$host"
-        } catch (e: Exception) {
-            null
+        internal fun originHeaderOf(url: String?): String? = authorityOf(url)?.let { (scheme, host, port) ->
+            val default = (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
+            if (port >= 0 && !default) "$scheme://$host:$port" else "$scheme://$host"
         }
 
         // [EN] The lowercase names of the page's headers that are not CORS-safelisted, sorted, as a browser lists them
@@ -518,6 +782,9 @@ class CYLJSBridgeXMLHttpRequest(
             return unsafeHeaders.all { it in allowedHeaders || (!withCredentials && "*" in allowedHeaders && it != "authorization") }
         }
 
+        // [EN] The headers that describe a body: they go when a redirect drops it, as in the Fetch standard.
+        // [CN] 描述请求体的请求头：重定向丢弃请求体时一并移除（同 Fetch 标准）。
+        private val BODY_HEADERS = setOf("content-type", "content-encoding", "content-language", "content-location")
         private val SIMPLE_METHODS = setOf("GET", "HEAD", "POST")
         private val SIMPLE_CONTENT_TYPES = setOf("application/x-www-form-urlencoded", "multipart/form-data", "text/plain")
 

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import './cyl-ts-import.mjs';
 
 const m = await import('../src/main/ets/CYLJSBridgeAjaxModule.ts');
+const { CYLJSBridgeModuleRegister } = await import('../src/main/ets/CYLJSBridgeModule.ts');
+const { CYLJSBridgeMessageDispatcher } = await import('../src/main/ets/CYLJSBridgeMessageDispatcher.ts');
 
 const codec = {
   base64Decode: (t) => new Uint8Array(Buffer.from(t, 'base64')),
@@ -17,17 +19,20 @@ const reply = (status, headers = {}, text = '') => ({
   body: new Uint8Array(Buffer.from(text)),
 });
 
-function make(handler) {
+// [EN] `view`: what the web view reports for the calling frame. [CN] `view`：WebView 报告的调用 frame。
+function make(handler, view = 'https://example.com') {
   const sent = [], scripts = [], jar = [], aborted = [];
-  const transport = { send: async (r) => { sent.push(r); return handler(r, sent.length); }, abort: (t) => aborted.push(t) };
+  const transport = { send: async (r) => { sent.push(r); const answer = await handler(r, sent.length); return answer && !('url' in answer) ? { ...answer, url: r.url } : answer; }, abort: (t) => aborted.push(t) };
   const cookies = { cookieHeader: () => 'sid=1', setCookie: (u, v) => jar.push([u, v]) };
   const mod = new m.CYLJSBridgeAjaxModule((s) => scripts.push(s), transport, cookies, codec);
-  const call = (name, params, cb = null) => mod.methods.get(name)(params, cb);
+  const call = (name, params, cb = null, caller = view) => mod.methods.get(name)(params, cb, caller);
   const done = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
   const props = () => scripts.filter((s) => s.includes('setProperties')).map((s) => JSON.parse(JSON.parse(s.slice(s.indexOf('(') + 1, s.lastIndexOf(')')))));
   return { mod, sent, scripts, jar, aborted, call, done, props };
 }
 const page = 'https://example.com/index.html';
+// [EN] The transport's token: calling origin and id. [CN] 传输层 token：调用源与 id。
+const token = (id) => 'https://example.com:443 ' + id;
 
 test('a POST keeps its body, content type, cookie and reports DONE', async () => {
   const t = make(() => reply(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Set-Cookie': ['a=b; Path=/'] }, 'ok'));
@@ -37,7 +42,7 @@ test('a POST keeps its body, content type, cookie and reports DONE', async () =>
   t.call('send', { id: 1, bodyType: 'String', value: 'a=1', formEnctype: 'application/x-www-form-urlencoded' });
   await t.done();
   assert.equal(t.sent.length, 1);
-  assert.equal(t.sent[0].token, '1');
+  assert.equal(t.sent[0].token, token(1));
   assert.equal(t.sent[0].method, 'POST');
   assert.equal(t.sent[0].url, 'https://example.com/login');
   assert.equal(Buffer.from(t.sent[0].body).toString(), 'a=1');
@@ -90,7 +95,7 @@ test('a non-simple cross-origin request is preflighted first', async () => {
   t.call('send', { id: 1, bodyType: 'String', value: '{}' });
   await t.done();
   assert.deepEqual(t.sent.map((r) => r.method), ['OPTIONS', 'PUT']);
-  assert.deepEqual(t.sent.map((r) => r.token), ['1', '1']);
+  assert.deepEqual(t.sent.map((r) => r.token), [token(1), token(1)]);
   assert.equal(t.sent[0].headers.get('Access-Control-Request-Headers'), 'x-a');
   assert.equal(t.props().at(-1).responseText, 'ok');
 });
@@ -111,7 +116,7 @@ test('abort reaches the transport; cancelAll sends nothing to the page', async (
   t.call('open', { id: 1, method: 'GET', url: '/x', href: page, async: true });
   t.call('send', { id: 1 });
   t.call('abort', { id: 1 });
-  assert.deepEqual(t.aborted, ['1']);
+  assert.deepEqual(t.aborted, [token(1)]);
   const before = t.scripts.length;
   t.call('open', { id: 3, method: 'GET', url: '/y', href: page, async: true });
   t.mod.cancelAll();
@@ -146,8 +151,8 @@ test('the transport gets the id of the page request, so one abort stops one requ
     t.call('send', { id });
   }
   t.call('abort', { id: 2 });
-  assert.deepEqual(t.sent.map((r) => r.token), ['1', '2']);
-  assert.deepEqual(t.aborted, ['2']);
+  assert.deepEqual(t.sent.map((r) => r.token), [token(1), token(2)]);
+  assert.deepEqual(t.aborted, [token(2)]);
 });
 
 test('a request that is opened, then aborted before send, does not stay in memory', async () => {
@@ -226,4 +231,615 @@ test('a body without a content type gets the browser default, never the applicat
   assert.equal(type(t.sent[0]), 'text/plain;charset=UTF-8');
   assert.equal(type(t.sent[1]), 'application/octet-stream');
   assert.equal(type(t.sent[2]), 'application/json');
+});
+
+// [EN] gap-2: a transport that follows redirects itself must not let the page read another origin. [CN] gap-2：自行跟随重定向的传输层不得让页面读到其他源的内容。
+const follow = async (answer, href = 'https://app.example/index.html') => {
+  const t = make(() => answer, 'https://app.example');
+  t.call('open', { id: 1, method: 'GET', url: 'https://app.example/go', href, async: true });
+  t.call('send', { id: 1 });
+  await t.done();
+  return t;
+};
+
+test('a redirect the transport followed to another origin without CORS headers is blocked', async () => {
+  const t = await follow({ ...reply(200, { 'set-cookie': 'a=1' }, 'secret'), url: 'https://other.example/secret' });
+  const last = t.props().at(-1);
+  assert.equal(last.status, 0);
+  assert.match(last.statusText, /blocked by CORS/);
+  assert.equal(last.responseText, undefined);
+  assert.deepEqual(t.jar, [], 'no cookie of another origin without withCredentials');
+});
+
+test('the final URL decides: allowed by CORS, or back on the page origin', async () => {
+  const cors = await follow({ ...reply(200, { 'access-control-allow-origin': '*' }, 'ok'), url: 'https://other.example/open' });
+  assert.equal(cors.props().at(-1).responseText, 'ok');
+  const same = await follow({ ...reply(200, {}, 'mine'), url: 'https://app.example/there' });
+  assert.equal(same.props().at(-1).responseText, 'mine');
+});
+
+test('an answer whose final URL the transport cannot tell is refused', async () => {
+  const t = await follow({ ...reply(200, {}, 'unknown'), url: undefined });
+  assert.equal(t.props().at(-1).status, 0);
+  assert.equal(t.props().at(-1).errorType, 'error');
+  assert.equal(t.props().at(-1).responseText, undefined);
+});
+
+// [EN] Review of PR 73 round 2: every redirect hop is checked as a browser does. [CN] PR 73 第二轮评审：每个重定向跳转都按浏览器规则检查。
+const hops = async (handler, withCredentials = false, headers = {}, method = 'GET') => {
+  const t = make(handler, 'https://app.example');
+  t.call('open', { id: 1, method, url: 'https://app.example/go', href: 'https://app.example/page', async: true, withCredentials });
+  for (const [headerName, headerValue] of Object.entries(headers)) {
+    t.call('setRequestHeader', { id: 1, headerName, headerValue });
+  }
+  t.call('send', method === 'GET' ? { id: 1 } : { id: 1, bodyType: 'String', value: '{}' });
+  await t.done();
+  return t;
+};
+
+test('a redirect to another origin is preflighted and refused before the request goes there', async () => {
+  const t = await hops((r) => r.method === 'OPTIONS' ? reply(204) : reply(307, { Location: 'https://bank.example/transfer' }),
+    true, { 'Content-Type': 'application/json', 'X-A': '1' }, 'POST');
+  assert.deepEqual(t.sent.map((r) => r.method + ' ' + r.url), ['POST https://app.example/go', 'OPTIONS https://bank.example/transfer']);
+  assert.match(t.props().at(-1).statusText, /blocked by CORS preflight/);
+});
+
+test('a redirect answer of another origin needs CORS', async () => {
+  const t = await hops((r, n) => n === 1 ? reply(302, { Location: 'https://b.example/x' })
+    : n === 2 ? reply(302, { Location: 'https://c.example/y' }) : reply(200, { 'Access-Control-Allow-Origin': '*' }, 'secret'));
+  assert.equal(t.sent.length, 2);
+  assert.equal(t.props().at(-1).status, 0);
+  assert.match(t.props().at(-1).statusText, /blocked by CORS/);
+});
+
+// [EN] The error text the page gets carries no address. [CN] 页面收到的错误文本不含地址。
+const away = 'https://b.example/x?m=zz-marker';
+const textOnly = (t, expected) => {
+  assert.equal(t.props().at(-1).status, 0);
+  assert.equal(t.props().at(-1).statusText, expected);
+  assert.ok(!t.scripts.some((s) => s.includes('zz-marker') || s.includes('b.example')), t.scripts.join('\n'));
+};
+
+test('the CORS text of a redirect answer has no address', async () => {
+  textOnly(await hops((r, n) => n === 1 ? reply(302, { Location: away }) : reply(302, { Location: '/y' })), 'blocked by CORS');
+});
+
+test('the CORS text of a final answer has no address', async () => {
+  textOnly(await hops((r, n) => n === 1 ? reply(302, { Location: away }) : reply(200, {}, 'body')), 'blocked by CORS');
+});
+
+test('the CORS text of a preflight has no address', async () => {
+  const t = await hops((r) => r.method === 'OPTIONS' ? reply(204) : reply(307, { Location: away }), true, { 'X-A': '1' });
+  textOnly(t, 'blocked by CORS preflight');
+});
+
+test('the CORS text of an answer with no reported address has no address', async () => {
+  textOnly(await hops((r, n) => n === 1 ? reply(302, { Location: away }) : { ...reply(200), url: undefined }), 'blocked by CORS');
+});
+
+test('the text of a network error has no address', async () => {
+  const t = await hops((r, n) => {
+    if (n === 1) {
+      return reply(302, { Location: away });
+    }
+    throw Object.assign(new Error('could not connect to ' + r.url), { code: 1007900007 });
+  });
+  textOnly(t, 'network error 1007900007');
+});
+
+test('too many redirects is an error, not the last redirect answer', async () => {
+  const t = await hops(() => reply(302, { Location: '/go' }));
+  assert.equal(t.props().at(-1).status, 0);
+  assert.equal(t.props().at(-1).statusText, 'too many redirects');
+});
+
+test('a Location that is not http or https is refused before the transport', async () => {
+  const t = await hops((r, n) => n === 1 ? reply(302, { Location: 'file:///etc/hosts' }) : reply(200, { 'Access-Control-Allow-Origin': '*' }, 'x'));
+  assert.equal(t.sent.length, 1);
+  assert.equal(t.props().at(-1).status, 0);
+});
+
+// [EN] The origin of a request is the one of the calling frame; the message only helps to resolve relative addresses.
+// [CN] 请求的源取自调用 frame；消息内容只用于解析相对地址。
+const posted = () => {
+  const t = make((r) => reply(200, { 'Set-Cookie': 'n=1' }, 'private'));
+  const register = new CYLJSBridgeModuleRegister();
+  register.registerModule(t.mod);
+  const bridge = new CYLJSBridgeMessageDispatcher(register, (run) => run(), () => {});
+  const post = (method, data, caller) => bridge.dispatchMessageFromJS(JSON.stringify({ module: 'ajax', method, data }), caller);
+  return { ...t, bridge, post };
+};
+const bank = 'https://bank.example/account';
+
+test('the origin comes from the web view, not from the message', async () => {
+  const cases = [['https://other.example/index.html', bank], ['https://other.example/x', undefined], ['about:blank', bank],
+    ['data:text/html,a', bank], ['null', bank], ['', bank]];
+  for (const [caller, href] of cases) {
+    const t = posted();
+    t.post('open', { id: 1, method: 'GET', url: bank, href, async: true }, caller);
+    t.post('send', { id: 1 }, caller);
+    await t.done();
+    const last = t.props().at(-1);
+    assert.equal(last.status, 0, String(caller));
+    assert.match(last.statusText, /blocked by CORS/, String(caller));
+    assert.equal(last.responseText, undefined, String(caller));
+    assert.equal(t.sent[0].headers.get('Cookie'), undefined, String(caller));
+    assert.deepEqual(t.jar, [], String(caller));
+  }
+});
+
+test('the origin of the calling frame keeps its own requests, and a file page stays same-origin', async () => {
+  for (const caller of ['https://bank.example/index.html', 'blob:https://bank.example/u-u', 'file:///data/web/index.html']) {
+    const t = posted();
+    t.post('open', { id: 1, method: 'GET', url: bank, async: true }, caller);
+    t.post('send', { id: 1 }, caller);
+    await t.done();
+    assert.equal(t.props().at(-1).responseText, 'private', caller);
+    assert.equal(t.sent[0].headers.get('Cookie'), 'sid=1', caller);
+  }
+});
+
+test('a request is only continued by the origin that opened it', async () => {
+  const t = posted();
+  t.post('open', { id: 1, method: 'POST', url: bank, async: true }, 'https://bank.example/a');
+  t.post('send', { id: 1, bodyType: 'String', value: 'from another frame' }, 'https://other.example/x');
+  t.post('setRequestHeader', { id: 1, headerName: 'X-A', headerValue: 'v' }, 'https://other.example/x');
+  await t.done();
+  assert.equal(t.sent.length, 0);
+  t.post('send', { id: 1 }, 'https://bank.example/b');
+  await t.done();
+  assert.equal(t.sent.length, 1);
+  assert.equal(t.sent[0].headers.get('X-A'), undefined);
+});
+
+const request = async (caller, data, headers = {}) => {
+  const t = posted();
+  t.post('open', { id: 1, method: 'GET', async: true, ...data }, caller);
+  for (const [headerName, headerValue] of Object.entries(headers)) {
+    t.post('setRequestHeader', { id: 1, headerName, headerValue }, caller);
+  }
+  t.post('send', { id: 1 }, caller);
+  await t.done();
+  return t;
+};
+const view = 'https://bank.example';
+
+test('headers a script may not set are not taken from the page', async () => {
+  const t = await request(view + '/index.html', { url: bank, referer: 'https://other.example/a' }, { 'Cookie': 'forged=1',
+    'origin': 'https://other.example', 'Host': 'other.example', 'Referer': 'https://other.example/a', 'Content-Length': '999',
+    'Sec-Fetch-Site': 'same-origin', 'Proxy-Authorization': 'x', 'Via': 'x', 'X-HTTP-Method-Override': 'TRACE', 'X-Test': 'kept' });
+  assert.deepEqual(Object.fromEntries(t.sent[0].headers), { 'Cookie': 'sid=1', 'Referer': view + '/', 'X-Test': 'kept' });
+});
+
+test('the Referer of the page counts only for its own origin', async () => {
+  const referer = async (caller, url, value) => {
+    const t = posted();
+    t.post('open', { id: 1, method: 'GET', url, referer: value, async: true }, caller);
+    t.post('send', { id: 1 }, caller);
+    await t.done();
+    return t.sent[0].headers.get('Referer');
+  };
+  assert.equal(await referer(view, bank, view + '/before?q=1#f'), view + '/before?q=1');
+  assert.equal(await referer(view, bank, null), view + '/');
+  assert.equal(await referer(view, 'https://other.example/x', view + '/before'), view + '/');
+  assert.equal(await referer(view, 'http://bank.example/x', view + '/before'), undefined);
+  assert.equal(await referer('null', bank, view + '/before'), undefined);
+});
+
+test('every answer names the origin of the calling frame', async () => {
+  for (const [caller, frameOrigin] of [['https://Bank.example:443/a', view], ['http://a.example:8/x', 'http://a.example:8'],
+    ['about:blank', 'about:'], ['file:///data/i.html', 'null']]) {
+    const t = await request(caller, { url: bank });
+    assert.deepEqual([...new Set(t.props().map((p) => p.frameOrigin))], [frameOrigin], caller);
+  }
+  const register = new CYLJSBridgeModuleRegister();
+  register.registerModule({ moduleName: 'demo', methods: new Map([['echo', (params, callback) => callback?.({})]]) });
+  const scripts = [];
+  const bridge = new CYLJSBridgeMessageDispatcher(register, (run) => run(), (s) => scripts.push(s));
+  bridge.dispatchMessageFromJS('{"module":"demo","method":"echo","callbackId":"a","data":{}}', view + '/index.html');
+  bridge.dispatchMessageFromJS('{"module":"demo","method":"none","callbackId":"b","data":{}}');
+  const names = scripts.map((s) => JSON.parse(JSON.parse(s.slice(s.indexOf('(') + 1, -1))).frameOrigin);
+  assert.deepEqual(names, [view, undefined]);
+});
+
+test('a synchronous send finds the request its frame opened', async () => {
+  const t = posted();
+  t.post('open', { id: 1, method: 'GET', url: bank, async: false }, view);
+  const answer = JSON.parse(t.bridge.handleSyncCall('{"module":"ajax","method":"send","data":{"id":1}}', 'about:srcdoc'));
+  assert.match(answer.statusText, /synchronous XMLHttpRequest is not supported/);
+  assert.equal(answer.frameOrigin, view);
+});
+
+test('calls of the app keep same-origin access', async () => {
+  const t = make(() => reply(200, {}, 'mine'), null);
+  t.call('open', { id: 1, method: 'GET', url: bank, async: true });
+  t.call('setRequestHeader', { id: 1, headerName: 'Referer', headerValue: 'https://app.example/own' });
+  t.call('send', { id: 1 });
+  await t.done();
+  assert.equal(t.props().at(-1).responseText, 'mine');
+  assert.equal(t.sent[0].headers.get('Cookie'), 'sid=1');
+  assert.equal(t.sent[0].headers.get('Referer'), 'https://app.example/own');
+  assert.equal(t.props().at(-1).frameOrigin, undefined);
+});
+
+// [EN] One parsed address: the transport and the cookie store get the rebuilt one, never the text of the page. [CN] 只解析一次：传输层与 Cookie 存储只收到重建后的地址。
+const visit = async (target, handler = () => reply(200, {}, 'x'), withCredentials = true) => {
+  const sent = [], asked = [];
+  const transport = { send: async (r) => { sent.push(r); const a = handler(r, sent.length); return { ...a, url: a.url ?? r.url }; }, abort: () => {} };
+  const scripts = [];
+  const mod = new m.CYLJSBridgeAjaxModule((s) => scripts.push(s), transport, { cookieHeader: (u) => { asked.push(u); return 'sid=1'; }, setCookie: () => {} }, codec);
+  mod.sameSiteHosts = ['app.example', 'bank.example'];
+  mod.methods.get('open')({ id: 1, method: 'GET', url: target, href: 'https://app.example/page', async: true, withCredentials }, null, 'https://app.example');
+  mod.methods.get('send')({ id: 1 }, null, 'https://app.example');
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  const last = JSON.parse(JSON.parse(scripts.filter((s) => s.includes('setProperties')).at(-1).match(/setProperties\((.*)\)$/)[1]));
+  return { sent: sent.map((r) => r.url), asked, last };
+};
+const crafted = [
+  ['https://x@evil.example:443@bank.example/transfer', 'https://bank.example/transfer'],
+  ['https://bank.example\\@evil.example/x', 'https://bank.example/@evil.example/x'],
+  ['https://bank.example\\api\\transfer\\@evil.example/%2e%2e', 'https://bank.example/api/transfer/@evil.example/%2e%2e'],
+  ['HTTPS://Ba\tnk.Example?q=\\', 'https://bank.example/?q=\\'],
+];
+
+test('crafted addresses reach the transport and the cookie store only rebuilt', async () => {
+  for (const [target, address] of crafted) {
+    const t = await visit(target);
+    assert.deepEqual(t.sent, [address], target);
+    assert.deepEqual(t.asked, [address], target);
+    const quiet = await visit(target, undefined, false);
+    assert.deepEqual(quiet.asked, [], target);
+  }
+});
+
+test('a crafted Location is rebuilt the same way', async () => {
+  for (const [target, address] of crafted.slice(0, 2)) {
+    const t = await visit('https://app.example/go', (r, n) => n === 1 ? reply(307, { Location: target }) : reply(200, {}, 'x'));
+    assert.deepEqual(t.sent, ['https://app.example/go', address], target);
+    assert.deepEqual(t.asked, ['https://app.example/go', address], target);
+  }
+});
+
+test('an unusual host is refused before the transport and the cookie store', async () => {
+  for (const target of ['https://bank.example~.evil.example/', 'https://bank%2eexample/', 'https://bank\u212A.example/', 'https://fa\u00DF.de/',
+    'https://bank.example:80x/', 'https://bank.example:70000/', 'ftp://bank.example/', 'https:///x']) {
+    const t = await visit(target);
+    assert.deepEqual([t.sent, t.asked, t.last.status], [[], [], 0], target);
+  }
+  const t = await visit('https://app.example/go', () => reply(302, { Location: 'https://bank.example~.evil.example/' }));
+  assert.deepEqual(t.sent, ['https://app.example/go']);
+  assert.equal(t.last.status, 0);
+});
+
+test('a header name must be a token and its value one line', () => {
+  for (const [name, value] of [['Cookie: sid=forged; x', '1'], ['X-A\r\nHost', '1'], ['X A', '1'], ['', '1'], ['X-A', 'a\r\nHost: b'],
+    ['X-A', 'a\nb'], ['X-A', 'a\u0000']]) {
+    assert.equal(m.cylAjaxIsForbiddenHeader(name, value), true, JSON.stringify([name, value]));
+  }
+  for (const name of ['X-Test', "x!#$%&'*+-.^_`|~9"]) {
+    assert.equal(m.cylAjaxIsForbiddenHeader(name, 'a b; c'), false, name);
+  }
+});
+
+// [EN] ArkWeb's cookie API tells nothing about SameSite: another site gets no cookie unless both hosts are listed. [CN] ArkWeb 不提供 SameSite 信息：其他站点不带 Cookie，除非两个主机都在列表中。
+test('a cross-site request with credentials carries no cookie unless both hosts are the app\'s own', async () => {
+  const cookie = async (page, target, hosts) => {
+    const sent = [];
+    const mod = new m.CYLJSBridgeAjaxModule(() => {}, { send: async (r) => { sent.push(r); return { ...reply(200, {}, ''), url: r.url }; }, abort: () => {} },
+      { cookieHeader: () => 'strict=1', setCookie: () => {} }, codec);
+    if (hosts) mod.sameSiteHosts = hosts;
+    mod.methods.get('open')({ id: 1, method: 'POST', url: target, href: page + '/p', async: true, withCredentials: true }, null, page);
+    mod.methods.get('send')({ id: 1, bodyType: 'String', value: 'a=1' }, null, page);
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    return sent[0].headers.get('Cookie');
+  };
+  assert.equal(await cookie('https://evil.example', 'https://bank.example/t'), undefined);
+  assert.equal(await cookie('https://notbank.example', 'https://bank.example/t'), undefined);
+  assert.equal(await cookie('http://192.168.0.1', 'http://2.168.0.1/'), undefined);
+  assert.equal(await cookie('https://bank.example', 'https://bank.example:8443/'), 'strict=1');
+  assert.equal(await cookie('https://www.bank.example', 'https://bank.example/'), 'strict=1');
+  assert.equal(await cookie('https://bank.example', 'https://api.bank.example/'), 'strict=1');
+  assert.equal(await cookie('https://app.example', 'https://api.other.example/', ['api.other.example']), undefined);
+  assert.equal(await cookie('https://app.example', 'https://api.other.example/', ['App.example', 'api.other.example']), 'strict=1');
+});
+
+const { cylFrameOriginOf } = await import('../src/main/ets/CYLJSBridgeFrameOrigin.ts');
+
+test('an about: frame is marked, so its answer can go to frames of the top origin', () => {
+  assert.equal(cylFrameOriginOf('about:srcdoc'), 'about:');
+  assert.equal(cylFrameOriginOf('about:blank'), 'about:');
+  assert.equal(cylFrameOriginOf('data:text/html,a'), 'null');
+});
+
+test('a custom scheme page without a host is marked with its scheme, never as the origin of a target', async () => {
+  assert.equal(cylFrameOriginOf('myapp:///index.html'), 'myapp://');
+  assert.equal(cylFrameOriginOf('MyApp://'), 'myapp://');
+  assert.equal(cylFrameOriginOf('blob:myapp:///a'), 'myapp://');
+  for (const address of ['http:///x', 'https://', 'file:///x', 'data:///x', 'blob:///x', 'about:///x', 'myapp:x']) {
+    assert.notEqual(cylFrameOriginOf(address), address.split(':')[0] + '://', address);
+  }
+  const t = posted();
+  t.post('open', { id: 1, method: 'GET', url: bank, async: true }, 'myapp:///index.html');
+  t.post('send', { id: 1 }, 'myapp:///index.html');
+  await t.done();
+  assert.equal(t.props().at(-1).frameOrigin, 'myapp://');
+  assert.equal(t.props().at(-1).status, 0);
+  assert.equal(t.sent[0].headers.get('Cookie'), undefined);
+});
+
+test('an answer for a frame that cannot be told names no origin', async () => {
+  const register = new CYLJSBridgeModuleRegister();
+  register.registerModule({ moduleName: 'demo', methods: new Map([['echo', (params, callback) => callback?.({})]]) });
+  const scripts = [];
+  const bridge = new CYLJSBridgeMessageDispatcher(register, (run) => run(), (s) => scripts.push(s));
+  bridge.dispatchMessageFromJS('{"module":"demo","method":"echo","callbackId":"a","data":{}}');
+  bridge.dispatchMessageFromJS('{"module":"demo","method":"echo","callbackId":"b","data":{}}', 'null');
+  assert.deepEqual(scripts.map((s) => 'frameOrigin' in JSON.parse(JSON.parse(s.slice(s.indexOf('(') + 1, -1)))), [false, false]);
+});
+
+test('the user agent of a page with a line break is dropped', async () => {
+  const t = make(() => reply(200), 'https://example.com');
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: page, useragent: 'a\r\nCookie: x=1', async: true });
+  t.call('send', { id: 1 });
+  await t.done();
+  assert.equal(t.sent[0].headers.get('User-Agent'), undefined);
+});
+
+test('where only the top page is served, a frame of another origin is refused', async () => {
+  const t = make(() => reply(200, { 'Access-Control-Allow-Origin': '*' }, 'x'), 'https://example.com');
+  t.mod.askTopOrigin = async () => '"https://example.com"';
+  t.call('open', { id: 1, method: 'GET', url: 'https://example.com/x', async: true }, null, 'https://other.example');
+  t.call('send', { id: 1 }, null, 'https://other.example');
+  t.call('open', { id: 2, method: 'GET', url: '/x', href: page, async: true }, null, 'https://example.com/frame');
+  t.call('send', { id: 2 }, null, 'https://example.com/frame');
+  await t.done();
+  assert.deepEqual(t.sent.map((r) => r.url), ['https://example.com/x']);
+  assert.equal(t.sent[0].token, 'https://example.com:443 2');
+});
+
+test('a header value loses its outer space, tab, CR and LF', async () => {
+  assert.equal(m.cylAjaxIsForbiddenHeader('X-A', 'a\n'), false);
+  const t = make(() => reply(200));
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: page, async: true });
+  t.call('setRequestHeader', { id: 1, headerName: 'Authorization', headerValue: '\t Basic YTpi\r\n' });
+  t.call('send', { id: 1 });
+  await t.done();
+  assert.equal(t.sent[0].headers.get('Authorization'), 'Basic YTpi');
+});
+
+test('a referer with a line break is dropped, and only the three form types become a content type', async () => {
+  const t = make(() => reply(200));
+  t.call('open', { id: 1, method: 'POST', url: '/x', href: page, async: true, referer: 'https://example.com/p;\r\nX-Requested-With: x' });
+  t.call('send', { id: 1, bodyType: 'String', value: 'a', formEnctype: 'text/plain;\r\nX-Requested-With: x' });
+  await t.done();
+  assert.equal(t.sent[0].headers.get('Referer'), 'https://example.com/');
+  assert.ok(!String(t.sent[0].headers.get('Content-Type')).includes('X-Requested-With'));
+  const type = (enctype) => m.cylAjaxBody({ bodyType: 'String', value: 'a', formEnctype: enctype }, codec).contentType;
+  for (const good of ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain']) assert.equal(type(good), good);
+  assert.equal(type('application/json'), null);
+});
+
+test('a host that ends in a number is an IPv4 address, read as a browser does', () => {
+  const canonical = m.cylAjaxCanonicalUrl;
+  assert.equal(canonical('http://192.168.0.010/'), 'http://192.168.0.8/');
+  assert.equal(canonical('http://0x7f.1/'), 'http://127.0.0.1/');
+  assert.equal(canonical('http://2130706433:81/a'), 'http://127.0.0.1:81/a');
+  assert.equal(canonical('http://127.0.0.1./'), 'http://127.0.0.1/');
+  assert.equal(canonical('http://10.0x/'), 'http://10.0.0.0/');
+  assert.equal(canonical('http://1.2.example/'), 'http://1.2.example/');
+  for (const bad of ['09', '1.2.3.4.5', '256.0.0.1', 'a.b.1', '1..2', '4294967296', '99999999999999999999']) {
+    assert.equal(canonical('http://' + bad + '/'), null, bad);
+  }
+});
+
+// [EN] The top page's origin comes from the page itself (`location.origin`), and page calls wait for it, in order. [CN] 顶层页面的源取自页面本身（`location.origin`），页面调用按顺序等待它。
+test('calls wait for the top origin, and a refused request ends with an error state', async () => {
+  const t = make(() => reply(200, {}, 'x'));
+  let answer;
+  let asked = 0;
+  t.mod.askTopOrigin = () => { asked++; return new Promise((resolve) => { answer = resolve; }); };
+  const top = 'https://example.com/';
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: page, async: true }, null, top);
+  t.call('setRequestHeader', { id: 1, headerName: 'X-A', headerValue: 'v' }, null, top);
+  t.call('send', { id: 1 }, null, top);
+  t.call('open', { id: 2, method: 'GET', url: '/y', href: page, async: true }, null, 'https://other.example');
+  await t.done();
+  assert.deepEqual([asked, t.sent.length, t.props().length], [1, 0, 0]);
+  answer('"https://example.com"');
+  await t.done();
+  assert.equal(t.sent[0].headers.get('X-A'), 'v');
+  const refused = t.props().find((p) => p.id === '2');
+  assert.deepEqual([refused.readyState, refused.status, refused.errorType, refused.frameOrigin], [4, 0, 'error', 'https://other.example']);
+});
+
+test('a synchronous send never waits for the top origin, and a failed question refuses', async () => {
+  const t = make(() => reply(200));
+  t.mod.askTopOrigin = () => new Promise(() => {});
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: page, async: false });
+  const answers = [];
+  t.mod.methods.get('send')({ id: 1 }, (p) => answers.push(p), 'https://example.com', true);
+  assert.deepEqual([answers.length, answers[0].readyState, answers[0].status], [1, 4, 0]);
+  t.mod.cancelAll();
+  t.mod.askTopOrigin = async () => { throw new Error('no page'); };
+  t.call('open', { id: 3, method: 'GET', url: '/x', href: page, async: true });
+  t.call('send', { id: 3 });
+  await t.done();
+  assert.deepEqual([t.sent.length, t.props().at(-1).readyState, t.props().at(-1).status], [0, 4, 0]);
+});
+
+test('a late answer of the old page is ignored', async () => {
+  const t = make(() => reply(200));
+  const answers = [];
+  t.mod.askTopOrigin = () => new Promise((resolve) => answers.push(resolve));
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: page, async: true });
+  t.mod.cancelAll();
+  t.call('open', { id: 2, method: 'GET', url: '/x', href: page, async: true });
+  t.call('send', { id: 2 });
+  answers[0]('"https://old.example"');
+  await t.done();
+  assert.equal(t.sent.length, 0);
+  answers[1]('"https://example.com"');
+  await t.done();
+  assert.equal(t.sent.length, 1);
+});
+
+// [EN] A page of an app's own scheme has `location.origin` "null" but its address as caller: the address is asked for. [CN] App 自定义 scheme 页面的 `location.origin` 为 "null"，而调用方是其地址：因此询问地址。
+test('the top page is asked for its address, so a page of an app scheme keeps its requests', async () => {
+  const rule = await import('../src/main/ets/CYLAjaxTopPageRule.ts');
+  const ask = (href, protocol) => new Function('location', 'return ' + rule.CYL_AJAX_TOP_ADDRESS_SCRIPT)({ href, protocol, origin: 'null' });
+  assert.equal(ask('data:text/html,x', 'data:'), 'null');
+  const top = 'myapp://host/index.html';
+  const t = make(() => reply(200, { 'Access-Control-Allow-Origin': '*' }), top);
+  t.mod.askTopOrigin = async () => JSON.stringify(ask(top, 'myapp:'));
+  t.call('open', { id: 1, method: 'GET', url: 'https://example.com/x', async: true });
+  t.call('send', { id: 1 });
+  t.call('open', { id: 2, method: 'GET', url: 'https://example.com/y', async: true }, null, 'https://other.example/f');
+  t.call('send', { id: 2 }, null, 'https://other.example/f');
+  t.call('open', { id: 3, method: 'GET', url: 'https://example.com/z', async: true }, null, 'myapp://other/f');
+  t.call('send', { id: 3 }, null, 'myapp://other/f');
+  await t.done();
+  assert.deepEqual(t.sent.map((r) => r.url), ['https://example.com/x']);
+});
+
+test('a held call that throws does not drop the calls behind it', async () => {
+  const t = make(() => reply(200));
+  let answer;
+  t.mod.askTopOrigin = () => new Promise((resolve) => { answer = resolve; });
+  const failed = [];
+  t.call('open', { id: { toString: 1 }, method: 'GET', url: '/x', href: page, async: true }, (d) => failed.push(d), 'https://other.example');
+  t.call('open', { id: 2, method: 'GET', url: '/x', href: page, async: true });
+  t.call('send', { id: 2 });
+  answer('"https://example.com/index.html"');
+  await t.done();
+  assert.equal(t.sent.length, 1);
+  assert.equal(failed[0].error, 'failed');
+});
+
+// [EN] One request of a page to `url`; `handler` answers every hop. [CN] 页面向 `url` 发出的一个请求；每一跳由 `handler` 应答。
+const run = async (handler, { method = 'GET', url, view = 'https://app.example', href = 'https://app.example/index.html', withCredentials = false, value = null }) => {
+  const t = make(handler, view);
+  t.call('open', { id: 1, method, url, href, async: true, withCredentials });
+  t.call('send', value === null ? { id: 1 } : { id: 1, bodyType: 'String', value });
+  await t.done();
+  return t;
+};
+const allow = (origin, extra = {}) => ({ 'access-control-allow-origin': origin, ...extra });
+const credentials = { 'access-control-allow-credentials': 'true' };
+
+test('a page without an origin is allowed by Access-Control-Allow-Origin: null, with and without credentials', async () => {
+  const opaque = { url: 'https://api.example/x', view: 'null', href: 'null' };
+  for (const withCredentials of [false, true]) {
+    const t = await run(() => reply(200, allow('null', credentials), 'ok'), { ...opaque, withCredentials });
+    assert.equal(t.sent[0].headers.get('Origin'), 'null');
+    assert.equal(t.props().at(-1).responseText, 'ok', 'withCredentials ' + withCredentials);
+  }
+  const put = await run((r) => reply(200, allow('null', { ...credentials, 'access-control-allow-methods': 'PUT' }), 'ok'),
+    { ...opaque, method: 'PUT', withCredentials: true });
+  assert.deepEqual(put.sent.map((r) => r.method), ['OPTIONS', 'PUT']);
+  assert.equal(put.props().at(-1).responseText, 'ok');
+  const normal = await run(() => reply(200, allow('null', credentials), 'no'), { url: 'https://api.example/x', withCredentials: true });
+  assert.equal(normal.props().at(-1).status, 0);
+});
+
+test('a redirect on another origin is preflighted again, also without a change of origin', async () => {
+  const t = await run((r) => {
+    const cors = allow('https://app.example', { 'access-control-allow-methods': 'PUT' });
+    if (r.method === 'OPTIONS') return reply(204, cors);
+    return r.url.endsWith('/x') ? reply(307, { ...cors, location: '/y' }) : reply(200, cors, 'ok');
+  }, { method: 'PUT', url: 'https://b.example/x' });
+  assert.deepEqual(t.sent.map((r) => r.method + ' ' + r.url), ['OPTIONS https://b.example/x', 'PUT https://b.example/x',
+    'OPTIONS https://b.example/y', 'PUT https://b.example/y']);
+  assert.equal(t.props().at(-1).responseText, 'ok');
+});
+
+const back = (first, last) => (r) => r.url.startsWith('https://other.example')
+  ? reply(307, { ...first, location: 'https://app.example/y' }) : reply(200, { ...last, 'set-cookie': 'a=1' }, 'mine');
+
+test('a redirect from another origin back to the page: no cookie, Origin null and the CORS check', async () => {
+  const request = { method: 'POST', url: 'https://other.example/x', value: 'a=1' };
+  const t = await run(back(allow('*'), allow('null')), request);
+  assert.equal(t.sent[1].headers.get('Origin'), 'null');
+  assert.equal(t.sent[1].headers.get('Cookie'), undefined);
+  assert.deepEqual(t.jar, []);
+  assert.equal(t.props().at(-1).responseText, 'mine');
+  for (const last of [{}, allow('https://app.example'), allow('app.example')]) {
+    const refused = await run(back(allow('*'), last), request);
+    assert.equal(refused.props().at(-1).status, 0);
+    assert.equal(refused.props().at(-1).responseText, undefined);
+  }
+});
+
+test('the same with credentials: cookies are sent and stored, and the answer must allow "null"', async () => {
+  const request = { method: 'POST', url: 'https://other.example/x', value: 'a=1', withCredentials: true };
+  const first = allow('https://app.example', credentials);
+  const t = await run(back(first, allow('null', credentials)), request);
+  assert.equal(t.sent[1].headers.get('Origin'), 'null');
+  assert.equal(t.sent[1].headers.get('Cookie'), 'sid=1');
+  assert.deepEqual(t.jar, [['https://app.example/y', 'a=1']]);
+  assert.equal(t.props().at(-1).responseText, 'mine');
+  const star = await run(back(first, allow('*', credentials)), request);
+  assert.equal(star.props().at(-1).status, 0);
+});
+
+test('a non-simple request that comes back to the page is preflighted with Origin null', async () => {
+  const t = await run((r) => {
+    const cors = allow(r.url.startsWith('https://other.example') ? 'https://app.example' : 'null', { 'access-control-allow-methods': 'PUT' });
+    if (r.method === 'OPTIONS') return reply(204, cors);
+    return r.url.startsWith('https://other.example') ? reply(307, { ...cors, location: 'https://app.example/y' }) : reply(200, cors, 'mine');
+  }, { method: 'PUT', url: 'https://other.example/x' });
+  assert.deepEqual(t.sent.map((r) => r.method + ' ' + r.url), ['OPTIONS https://other.example/x', 'PUT https://other.example/x',
+    'OPTIONS https://app.example/y', 'PUT https://app.example/y']);
+  assert.deepEqual(t.sent.slice(2).map((r) => r.headers.get('Origin')), ['null', 'null']);
+  assert.equal(t.props().at(-1).responseText, 'mine');
+});
+
+test('a chain that stays on the page origin sends no Origin, sends the cookie and needs no CORS', async () => {
+  const t = await run((r, n) => n === 1 ? reply(307, { location: '/there' }) : reply(200, {}, 'mine'),
+    { method: 'PUT', url: 'https://app.example/go', value: 'a=1' });
+  assert.deepEqual(t.sent.map((r) => r.method + ' ' + r.url), ['PUT https://app.example/go', 'PUT https://app.example/there']);
+  assert.deepEqual(t.sent.map((r) => r.headers.get('Origin')), [undefined, undefined]);
+  assert.equal(t.sent[1].headers.get('Cookie'), 'sid=1');
+  assert.equal(t.props().at(-1).responseText, 'mine');
+});
+
+test('a redirect that turns a POST into a GET drops the headers that describe the body', async () => {
+  const cors = allow('https://app.example', { 'access-control-allow-headers': 'content-encoding, content-language, content-location' });
+  const t = make((r) => {
+    if (r.method === 'OPTIONS') return r.url.endsWith('/x') ? reply(204, cors) : reply(403);
+    return r.url.endsWith('/x') ? reply(303, { ...cors, location: '/result' }) : reply(200, cors, 'ok');
+  }, 'https://app.example');
+  t.call('open', { id: 1, method: 'POST', url: 'https://b.example/x', href: 'https://app.example/index.html', async: true });
+  for (const headerName of ['Content-Encoding', 'content-language', 'CONTENT-LOCATION']) {
+    t.call('setRequestHeader', { id: 1, headerName, headerValue: 'gzip' });
+  }
+  t.call('send', { id: 1, bodyType: 'String', value: 'a=1' });
+  await t.done();
+  assert.deepEqual(t.sent.map((r) => r.method), ['OPTIONS', 'POST', 'GET']);
+  assert.deepEqual([...t.sent[2].headers.keys()].filter((name) => name.toLowerCase().startsWith('content-')), []);
+  assert.equal(t.props().at(-1).responseText, 'ok');
+});
+
+test('Origin stays "null" for the rest of a chain once a foreign origin redirected to another one', async () => {
+  const hops = ['https://b.example/2', 'https://c.example/3', 'https://app.example/4', 'https://c.example/5'];
+  const t = await run((r, n) => n <= hops.length ? reply(302, allow('*', { location: hops[n - 1] })) : reply(200, allow('*'), 'ok'),
+    { url: 'https://app.example/1' });
+  assert.deepEqual(t.sent.map((r) => r.headers.get('Origin')), [undefined, 'https://app.example', 'null', 'null', 'null']);
+  assert.equal(t.props().at(-1).responseText, 'ok');
+});
+
+test('a redirect answer on the page origin needs CORS once the chain has left it', async () => {
+  const t = await run((r, n) => n === 1 ? reply(302, allow('*', { location: 'https://app.example/x' }))
+    : n === 2 ? reply(302, { location: '/y' }) : reply(200, allow('*'), 'no'), { url: 'https://b.example/1' });
+  assert.equal(t.sent.length, 2);
+  assert.equal(t.props().at(-1).status, 0);
+});
+
+test('a page without a page origin (file: or the app) is never foreign', async () => {
+  for (const view of ['file:///data/a.html', null]) {
+    const t = await run((r, n) => n === 1 ? reply(307, { location: 'https://c.example/y' }) : reply(200, {}, 'ok'),
+      { method: 'PUT', url: 'https://b.example/x', view, href: view, value: 'a=1' });
+    assert.deepEqual(t.sent.map((r) => r.method), ['PUT', 'PUT'], String(view));
+    assert.deepEqual(t.sent.map((r) => r.headers.get('Origin')), [undefined, undefined], String(view));
+    assert.equal(t.props().at(-1).responseText, 'ok', String(view));
+  }
 });

@@ -20,7 +20,7 @@ WeChat Mini Program, Flutter and React Native.
    shim before it (`CrossPlatform/bridge-js`), so the wire protocol cannot drift: `window.CYLJSBridge`, the handler `CYLJSBridgeMessage`, the sync-call prompt key `CYLJSBridge`, the event
    `CYLJSBridgeReady` (decision 7 of the port). `scripts/sync-bridge-js.js` writes the copies from
    `Sources/CYLWebViewController/Resources/CYLJSBridgeAJAXProtocolHook.js`, the file the iOS core ships; `--check`
-   fails on a stale one, and the workflow `.github/workflows/cross-platform.yml` runs it on every pull request. **[CN]** 只有一份桥接脚本：各平台注入 iOS 核心由 `TS/src` 构建的脚本，前接传输垫片，通信协议不会分叉。
+   fails on a stale one, and the `js-bundle` job of `.github/workflows/ios.yml` runs it on pull requests and `master` pushes that change code. **[CN]** 只有一份桥接脚本：各平台注入 iOS 核心由 `TS/src` 构建的脚本，前接传输垫片，通信协议不会分叉。
 3. **[EN]** New code uses the `CYL` names the iOS rename (task 3 of the port) will give: `CYLJSBridgeEngine`,
    `CYLJSBridgeModuleRegister`, `CYLWebView`. **[CN]** 新代码使用 iOS 重命名后的 `CYL` 名称。
 4. **[EN]** Flutter and React Native wrap the native cores, as CYLTabBarController's packages do. Their iOS side waits for
@@ -64,7 +64,18 @@ iframes, third-party sites) must name its origins**, and what that takes differs
 |:---|:---|:---|
 | Android, Flutter, React Native | `CYLJSBridgeConfig.allowedOriginRules`, with `requiresOriginScoping = true` | script injection, messages and sync calls. On a WebView without `DOCUMENT_START_SCRIPT` and `WEB_MESSAGE_LISTENER` (`isOriginScoped` false) messages cannot be limited: by default a warning is logged and every frame can post; with `requiresOriginScoping` the bridge is not installed there. Sync calls are checked against the rules on every WebView. |
 | HarmonyOS | `CYLJSBridgeConfig.scriptRules` **and** `proxyPermission` | `scriptRules`: script injection and sync calls. `proxyPermission`: `window.CYLJSBridgeNative` (a frame outside it still sees the object; its `postMessage` throws `Jsb Permission Denied`). With only `scriptRules` set, a frame outside the rules still reaches the modules by calling `CYLJSBridgeNative.postMessage` itself (with the permission empty and `scriptRules = ["*"]`, a cross-origin iframe's raw `postMessage` arrived; narrowed `scriptRules` with an empty permission is not run). |
+| iOS | `CYLJSBridgeEngine.allowedOriginRules` | messages and sync calls of a frame outside the rules are dropped. |
 | Mini Program | the business domains of the Mini Program | which pages the `web-view` may show. The data that reaches the page is untrusted (the package's README, "Trust"). |
+
+**[EN]** With the Ajax hook on, native code applies the browser's origin rules on Android (and so Flutter and React
+Native), HarmonyOS and iOS: cookies go to another origin only with `withCredentials`, a non-simple request there needs a
+preflight, and an answer of another origin reaches the page only when its CORS headers allow it. The app sends the
+request, so turn the hook on only for pages the app trusts. Redirects differ from a browser in places, and with
+`CYLJSBridgeConfig.ajaxDelegateManager` (iOS) or an own transport only part of the rules may apply ([AjaxHook.md](AjaxHook.md), "Limits").
+**[CN]** 开启 Ajax hook 后，Android（因而 Flutter 与 React Native）、鸿蒙与 iOS 的原生代码执行浏览器的源规则：仅在 `withCredentials`
+时向其他源发送 Cookie，发往其他源的非简单请求需要预检，其他源的应答只有在 CORS 头允许时才交给页面。请求由 App 发出，因此只对 App
+信任的页面开启。重定向处理与浏览器有不同之处；使用 `CYLJSBridgeConfig.ajaxDelegateManager`（iOS）或自有传输层时可能只有部分规则生效
+（[AjaxHook.md](AjaxHook.md) 的“限制”）。
 
 **[CN]** 哪些页面可以调用原生：各平台的默认值与 iOS 相同，即 WebView 展示的所有页面的所有 frame 都能调用全部已注册模块。
 **展示非自有页面（用户提供的链接、iframe 中的广告、第三方站点）的 App 必须指定来源**，各平台的做法见上表。
@@ -78,12 +89,15 @@ The iOS core has five parts. "n/a" means the problem the part solves does not ex
 | JSBridge: modules, callbacks, events | yes | yes | yes | yes (Android side) | yes (Android side) | written, not run; events to the page and one-way messages from it, see below |
 | Sync call (`syncCall`, through `window.prompt`) | yes | yes | yes (`onPrompt`) | modules registered in Kotlin only: a Dart method answers after `onJsPrompt` must return | modules registered in Kotlin only, same reason | no: `web-view` has no prompt hook; `syncCall` returns null |
 | Script injected before the page's scripts | yes | yes with the two WebView features (`isOriginScoped`), else at page start | yes, `javaScriptOnDocumentStart` | as Android | as Android | no: the page loads the script itself |
-| Bridge limited to chosen origins (default: every frame, see above) | no (every frame) | `allowedOriginRules`, sync calls included; not tried with a second origin | `scriptRules` and `proxyPermission`, both needed; run with two origins | as Android, set per widget | as Android, one process-wide setting | the business domains of the Mini Program |
-| Ajax / Fetch / form body hook | yes | opt-in since 2026-12-13: `CYLJSBridgeConfig(enableAjaxHook = true)` injects the Ajax hook script and the native module `ajax` sends the page's `XMLHttpRequest` and `fetch` ([AjaxHook.md](AjaxHook.md)). Off by default: `enableAjaxHook` of the page does nothing (`CYLJSBridgeTail.js`), requests go out as the web view sends them. `CYLJSBridgeEngine.isAjaxHookEnabled` changes it while the app runs (from the next page) | no (as Android's default); a native module is not written | Android: `CYLWebView(enableAjaxHook: true)` passes the flag to the Android core | Android: `CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)` | n/a |
+| Bridge limited to chosen origins (default: every frame, see above) | `CYLJSBridgeEngine.allowedOriginRules`: messages and sync calls of other frames are dropped | `allowedOriginRules`, sync calls included; not tried with a second origin | `scriptRules` and `proxyPermission`, both needed; run with two origins | as Android, set per widget | as Android, one process-wide setting | the business domains of the Mini Program |
+| Ajax / Fetch / form body hook | yes | opt-in since 2026-12-13: `CYLJSBridgeConfig(enableAjaxHook = true)` injects the Ajax hook script and the native module `ajax` sends the page's `XMLHttpRequest` and `fetch` ([AjaxHook.md](AjaxHook.md)). Off by default: `enableAjaxHook` of the page does nothing (`CYLJSBridgeTail.js`), requests go out as the web view sends them. `CYLJSBridgeEngine.isAjaxHookEnabled` changes it while the app runs (from the next page) | opt-in: `CYLJSBridgeConfig.enableAjaxHook` injects the hook script and the module `ajax` sends the page's `XMLHttpRequest` and `fetch` (no synchronous `XMLHttpRequest`). Run on the emulator with the `net.http` transport; the default since `e36cbe6` is Remote Communication Kit, run on the emulator at `78552ca` ([HarmonyOS-Parity.md](HarmonyOS-Parity.md)) | Android: `CYLWebView(enableAjaxHook: true)` passes the flag to the Android core | Android: `CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)`, or `setAjaxHook` of `CYLWebViewHostControl` | n/a |
 | Cookie sync | yes | n/a: `CookieManager` is shared with the app (`CYLWebViewCookieInstrumentedTest`: 7 tests on a real WebView) | n/a | n/a | n/a | n/a |
-| Web view pool | yes | `CYLWebViewPool` since 2026-12-13 (`prepare`, `take`, `give`, `clear`; unit tests of the pool logic; the demo's Events page takes its web view from the pool: on an emulator the same view came back with its history and added modules cleared) | TODO | `CYLWebView(useWebViewPool: true)` takes the web view from the core pool; off-screen prerender with `CYLWebViewPreloader.prerender` and `usePrerenderedPage` (both run on an emulator, 2026-12-13: one page request, the prerendered web view shown). Android only | `CYLWebViewHost.usesWebViewPool = true` takes the web view from the core pool; off-screen prerender with `CYLWebViewHost.usesPrerenderedPages` (both run on an emulator, 2026-12-13). Android only | n/a |
+| Web view pool | yes | `CYLWebViewPool` since 2026-12-13 (`prepare`, `take`, `give`, `clear`; unit tests of the pool logic; the demo's Events page takes its web view from the pool: on an emulator the same view came back with its history and added modules cleared) | preloading only (`CYLWebViewPreloader`: warm-up, preconnect, prefetch), no pool of web view instances; compiled, not run ([HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md)) | `CYLWebView(useWebViewPool: true)` takes the web view from the core pool; off-screen prerender with `CYLWebViewPreloader.prerender` and `usePrerenderedPage` (both run on an emulator, 2026-12-13: one page request, the prerendered web view shown). Android only | `CYLWebViewHost.usesWebViewPool = true` takes the web view from the core pool; off-screen prerender with `CYLWebViewHost.usesPrerenderedPages` (both run on an emulator, 2026-12-13). Android only | n/a |
 | Render process ended (white screen) | WebKit reloads by itself (tested through `CYLWebView`) | `CYLWebViewClient.onRenderProcessGone` keeps the app alive; `CYLWebViewContainer` makes a new web view and loads the page again; `CYLWebViewPool` drops dead web views; listener `CYLWebView.onRenderProcessGone` for your own web view (tested on an emulator) | TODO (`onRenderExited`) | as Android: the container makes a new web view, and the widget's modules and callbacks are put on it again (fixed 2026-12-13; run on an emulator with a killed render process) | as Android: the same, for the view manager (fixed 2026-12-13; run on an emulator) | n/a |
-| Container (title, progress, back) | example only | `CYLWebViewActivity` | `CYLWebView` component | `CYLWebView` widget | `CYLWebView` component | `cyl-web-view` |
+| Container (title, progress, back) | `CYLWebBrowserViewController` | `CYLWebViewActivity` | `CYLWebViewContainer` | `CYLWebView` widget | `CYLWebView` component | `cyl-web-view` |
+
+**[EN]** Open on iOS: the answer size limit of [AjaxHook.md](AjaxHook.md) ("Addresses, headers, cookies and size"), which only Android has. iOS has its own address, header and SameSite rules, listed there.  
+**[CN]** iOS 待办：[AjaxHook.md](AjaxHook.md) 中“地址、请求头、Cookie 与大小”的应答大小限制目前只有 Android 实现。iOS 有自己的地址、请求头与 SameSite 规则，见该节。
 
 "Yes" means the shared demo page reported it on an emulator (log below). "Not run" means the code is written and has
 not been exercised. iOS for Flutter and React Native is a stub (decision 4).
@@ -132,7 +146,8 @@ WeChat documentation, which could not be fetched.
 - [ ] Publishing: the Android library is not on Maven, so the Flutter and React Native packages build only inside this repository
 - [ ] README, `docs/README.md`, AGENTS.md (after the Mac session agrees)
 - [x] CI workflow: `.github/workflows/cross-platform.yml` (the copies, the conformance test, the JavaScript unit
-      tests, the Android unit tests). No job builds Flutter, React Native or HarmonyOS yet
+      tests, the Android unit tests; test jobs run on a manual trigger). The Flutter and React Native example APKs are
+      built on code changes; no job builds HarmonyOS yet
 - [ ] iOS side of Flutter and React Native (Mac session)
 
 ## Log / 记录

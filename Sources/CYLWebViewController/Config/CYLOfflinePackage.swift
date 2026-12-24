@@ -44,7 +44,14 @@ import WebKit
     /// [EN] Loads what the package lacks from `https`. Default on. [CN] 包里没有的内容改走 https，默认开启。
     @objc public var fallsBackToNetwork = true
 
-    private let session = URLSession(configuration: .default)
+    // [EN] The network fallback does not follow a redirect to another origin: the page asked for one host's address and must not get the
+    //      answer of another host, and the redirected request would carry the app's cookies for that host (`HTTPCookieStorage.shared`).
+    // [CN] 网络回退不跟随到其他源的重定向：页面请求的是某个主机的地址，不能得到另一个主机的应答，而且重定向后的请求会带上 App
+    //      为该主机保存的 cookie（`HTTPCookieStorage.shared`）。
+    private let redirectGuard = CYLOfflineRedirectGuard()
+    private lazy var session = URLSession(configuration: .default, delegate: redirectGuard, delegateQueue: nil)
+    /// [EN] The scheme of the fallback request; tests set "http" to reach a local server. [CN] 回退请求的 scheme；测试设为 "http" 以访问本地服务。
+    var fallbackScheme = "https"
     private let lock = NSLock()
     private var tasks: [ObjectIdentifier: URLSessionDataTask] = [:]
 
@@ -79,14 +86,30 @@ import WebKit
             finish(urlSchemeTask, url: url, status: 200, mimeType: resource.mimeType, data: resource.data)
         } else if fallsBackToNetwork, let network = networkRequest(for: urlSchemeTask.request) {
             let key = ObjectIdentifier(urlSchemeTask)
+            let created = CYLOfflineTaskBox()
             let task = session.dataTask(with: network) { [weak self] data, response, error in
-                self?.lock.lock(); self?.tasks[key] = nil; self?.lock.unlock()
-                if let error {
-                    urlSchemeTask.didFailWithError(error)
-                } else if let http = response as? HTTPURLResponse {
-                    finishNetwork(urlSchemeTask, url: url, http: http, data: data ?? Data())
+                let finished = created.task
+                // [EN] On the main queue, where WebKit calls `stop`: a task that `stop` already removed was stopped by WebKit, and
+                //      answering it raises "This task has already been stopped" (the app ends). Nothing comes in between the check
+                //      and the answer.
+                // [CN] 在主队列执行（WebKit 在主线程调用 `stop`）：`stop` 已移除的任务已被 WebKit 停止，再应答会抛出
+                //      "This task has already been stopped"（App 退出）。检查与应答之间不会插入其他操作。
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.lock.lock(); let pending = self.tasks.removeValue(forKey: key); self.lock.unlock()
+                    guard pending != nil else { return }
+                    if let error {
+                        urlSchemeTask.didFailWithError(error)
+                    } else if let http = response as? HTTPURLResponse, !(finished.map { self.redirectGuard.wasRefused($0) } ?? false) {
+                        finishNetwork(urlSchemeTask, url: url, http: http, data: data ?? Data())
+                    } else {
+                        // [EN] A refused redirect (its 3xx body is not passed on), or an answer that is not HTTP: the page gets an error.
+                        // [CN] 被拒绝的重定向（其 3xx 内容不会交给页面），或不是 HTTP 的应答：页面得到错误。
+                        urlSchemeTask.didFailWithError(URLError(.badServerResponse))
+                    }
                 }
             }
+            created.task = task
             lock.lock(); tasks[key] = task; lock.unlock()
             task.resume()
         } else {
@@ -108,7 +131,7 @@ import WebKit
         if path.isEmpty || path.hasSuffix("/") { path += "index.html" }
         let file = directory.appendingPathComponent(host).appendingPathComponent(path)
         // [EN] No `..` out of the package folder. [CN] 不允许用 `..` 跳出离线包目录。
-        guard file.standardizedFileURL.path.hasPrefix(directory.standardizedFileURL.path),
+        guard file.standardizedFileURL.path.hasPrefix(directory.standardizedFileURL.path + "/"),
               let data = try? Data(contentsOf: file) else { return nil }
         let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         return CYLOfflineResource(data: data, mimeType: type)
@@ -116,7 +139,7 @@ import WebKit
 
     private func networkRequest(for request: URLRequest) -> URLRequest? {
         guard let url = request.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        parts.scheme = "https"
+        parts.scheme = fallbackScheme
         guard let target = parts.url else { return nil }
         var copy = request
         copy.url = target
@@ -137,9 +160,46 @@ private func finishNetwork(_ task: WKURLSchemeTask, url: URL, http: HTTPURLRespo
     for (key, value) in http.allHeaderFields {
         if let key = key as? String, let value = value as? String { headers[key] = value }
     }
-    headers["Access-Control-Allow-Origin"] = "*"
-    guard let response = HTTPURLResponse(url: url, statusCode: http.statusCode, httpVersion: "HTTP/1.1", headerFields: headers) else { return }
+    // [EN] No `Access-Control-Allow-Origin: *` of our own: the answer of a server keeps the server's own CORS headers (or has none), so a page of
+    //      one host cannot read what another host never opened to it. Files of the package are answered by `finish`, with `*`.
+    // [CN] 不再自行添加 `Access-Control-Allow-Origin: *`：服务器的应答保留服务器自己的 CORS 头（或没有），因此一个主机的页面读不到另一个主机
+    //      从未对它开放的内容。包内文件由 `finish` 应答，带 `*`。
+    guard let response = HTTPURLResponse(url: url, statusCode: http.statusCode, httpVersion: "HTTP/1.1", headerFields: headers) else {
+        task.didFailWithError(URLError(.cannotParseResponse))
+        return
+    }
     task.didReceive(response)
     task.didReceive(data)
     task.didFinish()
+}
+
+/// [EN] Refuses a redirect to another origin (scheme, host or port) and remembers which task it refused.
+/// [CN] 拒绝到其他源（scheme、主机或端口）的重定向，并记住被拒绝的任务。
+final class CYLOfflineRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var refused = Set<Int>()
+
+    func wasRefused(_ task: URLSessionTask) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return refused.contains(task.taskIdentifier)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        func origin(_ url: URL?) -> String {
+            guard let url, let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else { return "" }
+            return "\(scheme)://\(host):\(url.port ?? (scheme == "https" ? 443 : 80))"
+        }
+        if origin(task.originalRequest?.url) == origin(request.url) {
+            completionHandler(request)
+        } else {
+            lock.lock(); refused.insert(task.taskIdentifier); lock.unlock()
+            completionHandler(nil)
+        }
+    }
+}
+
+/// [EN] Hands the data task to its own completion handler. [CN] 把数据任务交给它自己的完成回调。
+final class CYLOfflineTaskBox: @unchecked Sendable {
+    var task: URLSessionDataTask?
 }

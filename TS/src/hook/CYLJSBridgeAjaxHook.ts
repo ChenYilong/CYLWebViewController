@@ -706,7 +706,7 @@ export class _CYLJSBridgeXHR {
 	/**
 	 * 用于处理来自 native 的异步回调
 	 */
-	public static setProperties: Function = (response: any) => {
+	public static setProperties: Function = (response: any, direct?: boolean) => {
 		let jsonObj: any;
 
 		if (typeof response == "string") {
@@ -716,12 +716,18 @@ export class _CYLJSBridgeXHR {
 		}
 
 		let record: any = jsonObj ? _CYLJSBridgeXHR.cache[jsonObj.id] : null;
-		if (record) {
+		let own: boolean = !!record && CYLJSBridgeIframe.isForThisFrame(jsonObj);
+		if (own) {
 			_CYLJSBridgeXHR.applyNativeState(record, jsonObj);
 		}
 
 		// 处理有 iframe 的情况
-		CYLJSBridgeIframe.dispatchMessage(response);
+		// [EN] A state of a request of this frame stays here. [CN] 本 frame 自己请求的状态不再转发。
+		if (!own) {
+			if (!direct) {
+				CYLJSBridgeIframe.dispatchMessage(response);
+			}
+		}
 	};
 
 	/**
@@ -855,6 +861,9 @@ export class _CYLJSBridgeXHR {
 		if (/^\s*(blob|data):/i.test(String(url))) {
 			return true;
 		}
+		if (_CYLJSBridgeXHR.isUnanswerableFrame()) {
+			return true;
+		}
 		// [EN] Only http and https go to native code (a URLSession cannot answer another scheme): a page of a custom
 		//      scheme such as an offline package (`cyl-offline://`) keeps its own requests. [CN] 只有 http 与 https
 		//      交给原生（URLSession 无法应答其他 scheme）：自定义 scheme 的页面（例如离线包 `cyl-offline://`）自己发请求。
@@ -862,6 +871,55 @@ export class _CYLJSBridgeXHR {
 			return !/^https?:$/i.test(new URL(String(url), document.baseURI).protocol);
 		} catch (e) {
 			return false;
+		}
+	}
+
+	/**
+	 * [EN] A frame whose requests native code cannot serve, where it cannot answer a frame directly (HarmonyOS): an opaque
+	 *      (sandboxed) frame gets no passed-on answer; where only the top page is served (`__CYLAjaxTopOnly`), neither does a
+	 *      frame of another origin.
+	 * [CN] 原生无法直接应答 frame 时（鸿蒙），原生服务不了其请求的 frame：不透明（沙箱）frame 收不到转发的应答；仅服务顶层
+	 *      页面时（`__CYLAjaxTopOnly`），其他源的 frame 同样如此。
+	 *      [EN] There an `about:` frame counts too: native code sees only that address, not whose origin it has.
+	 *      [CN] 此时 `about:` frame 同样算在内：原生只能看到该地址，无法得知它的源。
+	 */
+	// [EN] Read once, at injection: a page global named `origin` replaces the browser's. [CN] 注入时读取一次：页面名为 `origin` 的全局变量会覆盖浏览器的值。
+	private static pageOrigin: any = typeof window !== 'undefined' ? (window as any).origin : undefined;
+
+	private static isUnanswerableFrame: Function = () => {
+		let native: any = (window as any).CYLJSBridgeNative;
+		if (window === window.top || !native || typeof native.addEventListener === 'function') {
+			return false;
+		}
+		if (_CYLJSBridgeXHR.pageOrigin === 'null' || window.location.protocol === 'about:') {
+			return true;
+		}
+		if (!(window as any).__CYLAjaxTopOnly) {
+			return false;
+		}
+		try {
+			return window.top.location.origin !== window.location.origin;
+		} catch (e) {
+			return true;
+		}
+	}
+
+	/**
+	 * [EN] The address for native code: as the page wrote it, except one that is not ASCII, which the web view's parser
+	 *      turns into what a browser would request (a punycode host). One it cannot parse stays, for native to refuse.
+	 *      An `about:` frame has no address to resolve against natively: it sends the one its base address gives.
+	 * [CN] 交给原生的地址：保持页面原文；含非 ASCII 字符的由 WebView 的解析器转成浏览器实际请求的形式（punycode 主机）。
+	 *      无法解析的保持原样，由原生拒绝。`about:` frame 没有可供原生解析的地址：按其基址解析后发送。
+	 */
+	private static addressToSend: Function = (url: any) => {
+		let text: string = String(url);
+		if (window.location.protocol !== 'about:' && !/[^\x00-\x7F]/.test(text)) {
+			return text;
+		}
+		try {
+			return new URL(text, document.baseURI).href;
+		} catch (e) {
+			return text;
 		}
 	}
 
@@ -891,7 +949,7 @@ export class _CYLJSBridgeXHR {
 		window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'open', {
 			"id" : id,
 			"method" : config.method,
-			"url" : String(config.url),
+			"url" : _CYLJSBridgeXHR.addressToSend(config.url),
 			"scheme" : window.location.protocol,
 			"host" : window.location.hostname,
 			"port" : window.location.port,
@@ -960,7 +1018,9 @@ export class _CYLJSBridgeXHR {
 			// 同步 send 请求
 			let response: any = window.CYLJSBridge.syncCall(_CYLJSBridgeXHR.moduleName, 'send', bodyRequest);
 			// 处理请求回来的结果
-			_CYLJSBridgeXHR.setProperties(response);
+			// [EN] No answer (a refused prompt, a request native code no longer has) is an error, not silence.
+			// [CN] 没有应答（prompt 被拒绝、原生已无此请求）按错误结束，而不是无声无息。
+			_CYLJSBridgeXHR.setProperties(response || {id: bodyRequest.id, readyState: 4, status: 0, statusText: '', errorType: 'error'});
 		}
 
 		if (body === undefined || body === null) {

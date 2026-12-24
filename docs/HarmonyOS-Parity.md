@@ -12,7 +12,7 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 | Item | State |
 |:---|:---|
 | `ajaxHook`: page XMLHttpRequest and fetch sent by native code (`CYLJSBridgeConfig.enableAjaxHook`, `CYLJSBridgeEngine.isAjaxHookActive`) | **written**, node-tested, **compiled** (`hvigorw assembleHap`), **run on the emulator** (see Evidence) |
-| Transport interface for HTTPDNS / own network library (`CYLJSBridgeConfig.ajaxTransport`) | written; default `CYLNetHttpAjaxTransport` over `@ohos.net.http` |
+| Transport interface for HTTPDNS / own network library (`CYLJSBridgeConfig.ajaxTransport`) | written; default `CYLNetHttpAjaxTransport`, over Remote Communication Kit since `e36cbe6` (the class name is from the `net.http` version) |
 | `eventLog`: `CYLJSBridgeAjaxModule.onRequestFinished` | written (callback only) |
 | Example: `ajaxHook` tag live in the Test panel (rebuilds the browser) | written, **compiled and seen on the emulator**: the tag flips, the page is loaded again |
 | Excluded page rules, hook without bridge | TODO (ArkWeb `scriptRules` only includes) |
@@ -25,8 +25,8 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 
 ### Files / 文件
 
-- `cylwebview/src/main/ets/CYLJSBridgeAjaxModule.ts`: the `ajax` module (pure TypeScript; network, cookies and codecs are interfaces): methods create / open / setRequestHeader / overrideMimeType / send / abort, redirect loop (301/302 POST and 303 become GET, 307/308 keep body, cookies per hop, `Authorization` dropped across origins), CORS and preflight as Android, body building (String, Blob, ArrayBuffer, FormData: urlencoded, text/plain, multipart).
-- `cylwebview/src/main/ets/CYLJSBridgeAjaxNative.ets`: `CYLNetHttpAjaxTransport` (`@ohos.net.http`), `CYLWebCookieStore` (`WebCookieManager`), `CYLAjaxNativeCodec` (`util`).
+- `cylwebview/src/main/ets/CYLJSBridgeAjaxModule.ts`: the `ajax` module (pure TypeScript; network, cookies and codecs are interfaces): methods create / open / setRequestHeader / overrideMimeType / send / abort, redirect loop (301/302 POST and 303 become GET, 307/308 keep body, cookies per hop, `Authorization` dropped across origins), CORS, preflight and redirect chains: see docs/AjaxHook.md, body building (String, Blob, ArrayBuffer, FormData: urlencoded, text/plain, multipart).
+- `cylwebview/src/main/ets/CYLJSBridgeAjaxNative.ets`: `CYLNetHttpAjaxTransport` (Remote Communication Kit), `CYLWebCookieStore` (`WebCookieManager`), `CYLAjaxNativeCodec` (`util`).
 - `CYLJSBridgeEngine.ets`: `enableAjaxHook`, `ajaxTransport`, `isAjaxHookActive`, `ajax`; the hook script `rawfile/cylwebview/CYLJSBridgeAjaxHook.js` (written by `scripts/sync-bridge-js.js`, `--check` guards it).
 - Tests: `cylwebview/test/CYLJSBridgeAjaxModule.test.mjs` (9), `scripts/shared-scenarios.test.js` now checks the HarmonyOS identifiers.
 
@@ -53,6 +53,25 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 
 **[CN]** 环境：Windows，DevEco Studio SDK 6.0.1（API 21），`hvigorw assembleHap`，Mate 70 Pro x86_64 模拟器（本会话启动并关闭），`scripts/origin-test-server.js 8765` 经 `hdc rport`。静态代码有 4 个编译错误（ArkTS 无全局 `URL`；`util.Base64Helper` 是实例类），已修复并 `BUILD SUCCESSFUL`。`/ajax.html` 开启 hook：20 项中 18 项为真（`sync:false` 为文档所述限制）；失败的 `patch`、`redirect302` 是 `@ohos.net.http` 的限制。关闭 hook：`hooked:false`，其余为真。测试面板：`Ajax hook` 标签可切换，`githubLogin` 开与关均 8/8 通过。开放问题：（1）`net.http` 自行跟随重定向且无关闭选项，POST 经 302 仍为 POST（限制，可用 `ajaxTransport` 接入其他网络栈）；302 设置的 Cookie 页面可见；（2）同一应答的两个 `Set-Cookie` 都会到达。已修复的缺陷见上。
 
+## Transport since `e36cbe6` (2026-12-23) / `e36cbe6` 起的传输层
+
+**[EN]** The default transport is Remote Communication Kit (`rcp`) with `autoRedirect: false`, no longer `@ohos.net.http`. The
+module's own redirect loop therefore runs: cookies are read and saved at every hop, the method changes as in a browser, and CORS
+is checked against the URL that answered. Everything below that names `net.http`, including the emulator run and its two limits
+(`PATCH`, POST after 302), was measured with the **old** transport. With the new one, emulator runs at `78552ca` are recorded
+(Test panel Run all, a redirect to another origin without CORS headers) and the size limit in [AjaxHook.md](AjaxHook.md)
+(API 21). TODO: repeat the `PATCH` and POST after 302 checks with it; no real device.
+**[CN]** 默认传输层改为 Remote Communication Kit（`rcp`，`autoRedirect: false`），不再是 `@ohos.net.http`。因此模块自己的重定向循环会执行：
+每一跳读写 Cookie，方法按浏览器规则改变，CORS 按实际应答的 URL 检查。下文提到 `net.http` 的内容（包括模拟器运行及其两个限制：
+`PATCH`、302 后的 POST）都是用**旧**传输层测得的。新传输层已有 `78552ca` 上的模拟器运行记录（测试面板全部运行、无 CORS 头的跨源重定向）以及 [AjaxHook.md](AjaxHook.md) 中的大小上限测量（API 21）。TODO：用它重做 `PATCH` 与 302 后 POST 的检查；未在真机上运行。
+
+- **[EN]** A custom transport (`ajaxTransport`) must return in `url` the address that really answered: an answer without it is refused as blocked by CORS.
+- **[CN]** 自定义传输层（`ajaxTransport`）必须在 `url` 中返回实际应答的地址：缺少它的应答按 CORS 拦截处理。
+- **[EN]** `PATCH` is sent with `rcp` (node test: it reaches the transport as `PATCH`); not run on a device or emulator. The limit below is the old transport's.
+- **[CN]** `rcp` 会发送 `PATCH`（node 测试：以 `PATCH` 到达传输层）；未在设备或模拟器上运行。下面的限制属于旧传输层。
+- **[EN]** The request cap is in `CYLAjaxSlots.ts` since `e0a6764` and has node tests (`cylwebview/test/CYLAjaxSlots.test.mjs`): an abort ends a queued request at once.
+- **[CN]** 自 `e0a6764` 起请求上限位于 `CYLAjaxSlots.ts`，有 node 测试（`cylwebview/test/CYLAjaxSlots.test.mjs`）：中止会立即结束排队中的请求。
+
 ## Limits found on the device / 在设备上发现的限制
 
 - `PATCH`: not supported by `@ohos.net.http` (API 21): the request ends with an error. / 不支持 PATCH，请求以错误结束。
@@ -64,8 +83,8 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 - **[EN]** `enableAjaxHook` is read when the engine is created (the script is chosen then); changing it afterwards does nothing. The example rebuilds the browser when the tag changes.
 - **[EN]** **Not checked, on purpose listed:** whether `net.http` forwards the `Cookie` and `Authorization` headers of the first request to a redirect target on **another origin**. A browser does not. Check on the emulator with a second origin that logs its request headers; if they arrive, send the first hop of a cross-origin request without them, or name the risk here.
 - **[CN]** `enableAjaxHook` 在创建 engine 时读取（此时选择脚本），之后修改无效；示例在标签变化时重建浏览器。
-- **[EN]** The default transport runs at most 6 `http` clients at once (`CYLNetHttpAjaxTransport.maxConcurrent`); the rest wait in order, and a request aborted while waiting ends with an error. **UNVERIFIED**: compiled and checked on the emulator on 2026-12-19: 100 parallel requests, at most 6 at once on the server (OFF: 12). The cap is global, not the browser's 6 per host.
-- **[CN]** 默认传输层最多同时开 6 个 `http` 客户端（`CYLNetHttpAjaxTransport.maxConcurrent`），其余请求按顺序等待，等待中被中止的请求直接以错误结束。已编译并在模拟器上验证（2026-12-19）：100 个并发请求，服务端同时最多 6 个（关闭时 12 个）；是全局 6 个，不是浏览器的“每个主机 6 个”。
+- **[EN]** The default transport runs at most 6 sessions (`http` clients before `e36cbe6`) at once (`CYLNetHttpAjaxTransport.maxConcurrent`); the rest wait in order, and a request aborted while waiting ends with an error. Tested with node since `e0a6764`; compiled and checked (old transport) on the emulator on 2026-12-19: 100 parallel requests, at most 6 at once on the server (OFF: 12). The cap is global, not the browser's 6 per host.
+- **[CN]** 默认传输层最多同时开 6 个会话（`e36cbe6` 之前为 `http` 客户端）（`CYLNetHttpAjaxTransport.maxConcurrent`），其余请求按顺序等待，等待中被中止的请求直接以错误结束。自 `e0a6764` 起有 node 测试；旧传输层已编译并在模拟器上验证（2026-12-19）：100 个并发请求，服务端同时最多 6 个（关闭时 12 个）；是全局 6 个，不是浏览器的“每个主机 6 个”。
 - **[CN]** **未检查（特意列出）：** `net.http` 是否把首个请求的 `Cookie` 与 `Authorization` 头转发给**另一个来源**的重定向目标。浏览器不会。请在模拟器上用会记录请求头的第二个来源检查；若到达，则跨源请求的第一跳不带它们，或在此写明风险。
 
 ## Score / 评分 (own estimate)

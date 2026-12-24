@@ -70,8 +70,12 @@ extension WKWebView {
     /// [CN] handler 的类型带 `@MainActor`，这样 WebKit 传给
     /// [CN] `webView(_:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:)` 的
     /// [CN] `completionHandler` 可以原样传入。
+    @available(*, deprecated, message: "Pass the frame of the prompt: cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:). Without a frame the caller is unknown: document.cookie and synchronous Ajax do not work.")
     @objc(cyl_handleSyncCallWithPrompt:defaultText:completionHandler:)
     public func cylHandleSyncCall(withPrompt prompt: String?, defaultText: String?, completionHandler: (@MainActor (String?) -> Void)?) -> Bool {
+        if prompt == "CYLJSBridge" {
+            NSLog("CYLJSBridge Warning: cylHandleSyncCall(withPrompt:defaultText:completionHandler:) has no frame; use cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:) (cyl_handleSyncCallWithPrompt:defaultText:initiatedByFrame:completionHandler:), the frame of the prompt delegate method")
+        }
         return cylHandleSyncCall(withPrompt: prompt, defaultText: defaultText, initiatedBy: nil, completionHandler: completionHandler)
     }
 
@@ -115,7 +119,9 @@ extension WKWebView {
 
         let module = body["module"] as? String
         let method = body["method"] as? String
-        let data = body["data"] as? [String: Any]
+        // [EN] The caller's address comes from the frame WebKit gives, as on the asynchronous path; a value the page sends is removed.
+        // [CN] 调用方地址取自 WebKit 给出的 frame，与异步路径一致；页面发送的值会被删除。
+        let data = CYLJSBridgeEngine.sealed(body["data"] as? [String: Any], frame: frame)
         engine.dispatchCall(module, method: method, data: data, callback: { responseData in
             guard let responseData = responseData, !responseData.isEmpty,
                   let jsonData = try? JSONSerialization.data(withJSONObject: responseData, options: []) else {

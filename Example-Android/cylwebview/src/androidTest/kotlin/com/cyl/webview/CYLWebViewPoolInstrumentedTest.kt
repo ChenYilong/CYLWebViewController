@@ -133,6 +133,21 @@ class CYLWebViewPoolInstrumentedTest {
         assertFalse("the history of the last user is still there", onMain { second.canGoBack() })
     }
 
+    @Test
+    fun theAjaxSettingsOfAWebViewGivenBackGoBackToTheConfiguration() {
+        val first = onMain { CYLWebViewPool.take(instrumentation.targetContext).also { show(it) } }
+        onMain {
+            first.engine.ajaxSameSiteHosts = setOf("a.example", "b.example")
+            first.engine.ajaxMaxResponseBytes = 1000
+        }
+        assertTrue(onMain { CYLWebViewPool.give(first) })
+        val second = onMain { CYLWebViewPool.take(instrumentation.targetContext).also { show(it) } }
+        assertSame(first, second)
+        assertEquals(second.engine.config.ajaxSameSiteHosts, onMain { second.engine.ajaxSameSiteHosts })
+        assertEquals(second.engine.config.ajaxMaxResponseBytes, onMain { second.engine.ajaxMaxResponseBytes })
+        onMain { CYLWebViewPool.give(second) }
+    }
+
     // [EN] A web view whose render process is gone is destroyed when it is given back, and the next one works.
     // [CN] 渲染进程已退出的 WebView 在归还时被销毁，下一个取出的 WebView 可以正常使用。
     @Test

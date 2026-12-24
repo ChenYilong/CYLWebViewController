@@ -27,8 +27,8 @@ function make(table, { failConnect = false } = {}) {
 const table = (o) => { const t = new m.CYLHostMappingTable(); t.set(m.cylParseHostMappings(o)); return t; };
 
 test('mapping text and records', () => {
-  assert.deepEqual([...m.cylParseHostMappings('GitHub.com = 140.82.1.1\nbad\n=1.1.1.1\nx=')], [['github.com', '140.82.1.1']]);
-  assert.equal(m.cylParseHostMappings({ 'A.Test': '1.2.3.4' }).get('a.test'), '1.2.3.4');
+  assert.deepEqual([...m.cylParseHostMappings('GitHub.com = 140.82.1.1\nbad\n=1.1.1.1\nx=')], [['github.com', ['140.82.1.1']]]);
+  assert.equal(m.cylParseHostMappings({ 'A.Test': '1.2.3.4' }).get('a.test').join(), '1.2.3.4');
 });
 
 test('head parsing: complete, incomplete, invalid, ipv6', () => {
@@ -76,14 +76,14 @@ test('an unknown host with no system answer, a refused connection and a bad requ
   assert.match(c.clientOut[0], /^HTTP\/1\.1 400/);
 });
 
-test('the client closing closes the upstream once; a late connect is closed', async () => {
+test('the client closing closes the upstream once; a client that left during the lookup gets no connection', async () => {
   const t = make(table('a.test=1.1.1.1'));
   t.s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n')); await tick();
   t.s.clientClosed(); t.s.clientClosed();
   assert.equal(t.log.closedUp, 1);
   const u = make(table('a.test=1.1.1.1'));
   u.s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n')); u.s.clientClosed(); await tick();
-  assert.equal(u.log.closedUp, 1);
+  assert.equal(u.log.connected, null, 'nothing is connected for a client that left during the lookup');
   assert.deepEqual(u.clientOut, []);
 });
 
@@ -118,4 +118,283 @@ test('a mapped IP that refuses ends with 502 and the system resolver is never as
   u.feed(bytes('CONNECT other.test:443 HTTP/1.1\r\n\r\n'));
   await tick();
   assert.deepEqual(asked, ['other.test'], 'an unmapped host does');
+});
+
+// [EN] Review of #70 (buffer cap): a client that keeps sending while the tunnel is still connecting cannot grow the buffer without a limit;
+//      past 1 MiB the session answers 400, closes, and a connection that comes up late is closed.
+// [CN] #70 评审（缓冲上限）：隧道仍在连接时客户端持续发送，缓冲不会无限增长；超过 1 MiB 会话应答 400 并关闭，晚到的连接被关闭。
+test('bytes sent while the tunnel is connecting are capped', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const clientOut = [];
+  const log = { closedClient: 0, closedUp: 0 };
+  const client = { write: (b) => clientOut.push(text(b)), close: () => { log.closedClient++; } };
+  const network = {
+    resolve: async () => '1.1.1.1',
+    connect: async () => { await gate; return { write: () => {}, close: () => { log.closedUp++; } }; },
+  };
+  const s = new m.CYLConnectSession(client, network);
+  s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  s.feed(new Uint8Array(m.CYL_MAX_PENDING_BYTES).fill(1));
+  assert.deepEqual(clientOut, [], 'exactly the cap is still kept');
+  s.feed(new Uint8Array(1));
+  assert.match(clientOut[0], /^HTTP\/1\.1 400/);
+  assert.equal(log.closedClient, 1);
+  release();
+  await tick();
+  assert.equal(log.closedUp, 1, 'a connection that comes up late is closed');
+  assert.equal(clientOut.length, 1, 'no 200 after the 400');
+});
+
+// [EN] Review of #70 (timeouts and failures while connecting): a resolve or connect that never answers ends with 502 after the timeout and a
+//      connection that comes up late is closed; a rejecting resolve is a 502; a refusing upstream with bytes already buffered is a 502 and
+//      the bytes are dropped; the timer does not fire once the tunnel is open.
+// [CN] #70 评审（连接中的超时与失败）：一直不应答的解析或连接在超时后以 502 结束，晚到的连接被关闭；解析被拒绝是 502；上游拒绝且已缓冲字节时是 502，字节被丢弃；
+//      隧道建立后定时器不再触发。
+test('a connect that never answers is a 502 after the timeout, and a late connection is closed', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const out = [], log = { closedClient: 0, closedUp: 0 };
+  const client = { write: (b) => out.push(text(b)), close: () => { log.closedClient++; } };
+  const network = { resolve: async () => '1.1.1.1', connect: async () => { await gate; return { write: () => {}, close: () => { log.closedUp++; } }; } };
+  const s = new m.CYLConnectSession(client, network, 30);
+  s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await new Promise((r) => setTimeout(r, 80));
+  assert.match(out[0], /^HTTP\/1\.1 502/);
+  assert.equal(log.closedClient, 1);
+  release();
+  await tick();
+  assert.equal(log.closedUp, 1);
+  assert.equal(out.length, 1, 'no 200 after the 502');
+});
+
+test('a resolve that never answers is a 502 after the timeout', async () => {
+  const out = [], log = { closedClient: 0 };
+  const client = { write: (b) => out.push(text(b)), close: () => { log.closedClient++; } };
+  const network = { resolve: () => new Promise(() => {}), connect: async () => { throw new Error('never asked'); } };
+  const s = new m.CYLConnectSession(client, network, 30);
+  s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await new Promise((r) => setTimeout(r, 80));
+  assert.match(out[0], /^HTTP\/1\.1 502/);
+  assert.equal(log.closedClient, 1);
+});
+
+test('a rejecting resolve is a 502, and a refusing upstream drops the bytes already buffered', async () => {
+  const out = [], log = { closedClient: 0 };
+  const client = { write: (b) => out.push(text(b)), close: () => { log.closedClient++; } };
+  const rejecting = new m.CYLConnectSession(client, { resolve: async () => { throw new Error('resolver down'); }, connect: async () => null }, 1000);
+  rejecting.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  assert.match(out[0], /^HTTP\/1\.1 502/);
+  assert.equal(log.closedClient, 1);
+  const b = make(table('x.test=9.9.9.9'), { failConnect: true });
+  b.s.feed(bytes('CONNECT x.test:443 HTTP/1.1\r\n\r\nbuffered bytes'));
+  await tick();
+  assert.match(b.clientOut[0], /^HTTP\/1\.1 502/);
+  assert.deepEqual(b.upstreamOut, [], 'the buffered bytes never reach an upstream');
+});
+
+test('the timer does not fire once the tunnel is open', async () => {
+  const out = [];
+  const client = { write: (b) => out.push(text(b)), close: () => {} };
+  const network = { resolve: async () => '1.1.1.1', connect: async () => ({ write: () => {}, close: () => {} }) };
+  const s = new m.CYLConnectSession(client, network, 30);
+  s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(out.length, 1, 'only the 200');
+  assert.match(out[0], /^HTTP\/1\.1 200/);
+});
+
+test('loopback, private and link-local addresses are local; public ones are not', () => {
+  for (const ip of ['127.0.0.1', '127.9.9.9', '0.0.0.0', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.1.1',
+    '::', '::1', '0:0:0:0:0:0:0:1', 'fc00::1', 'fd12:3456::1', 'fe80::1%wlan0', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:10.0.0.1',
+    'not an ip']) {
+    assert.equal(m.cylIsLocalAddress(ip), true, ip);
+  }
+  for (const ip of ['8.8.8.8', '172.15.0.1', '172.32.0.1', '192.169.0.1', '2606:4700::1111', '::ffff:8.8.8.8']) {
+    assert.equal(m.cylIsLocalAddress(ip), false, ip);
+  }
+});
+
+test('an unmapped host that resolves to a local address gets none; the mapping is the allow-list', async () => {
+  const t = table('api.cyl.test=127.0.0.1');
+  assert.equal(await t.resolve('api.cyl.test', async () => '8.8.8.8'), '127.0.0.1');
+  assert.equal(await t.resolve('localhost', async () => '127.0.0.1'), null);
+  assert.equal(await t.resolve('router.lan', async () => '192.168.0.1'), null);
+  const s = make(table(''));
+  s.s.feed(bytes('CONNECT 127.0.0.1:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  assert.match(s.clientOut[0], /^HTTP\/1\.1 502/);
+});
+
+test('onClosed is called once, whoever closes', async () => {
+  const t = make(table('a.test=1.1.1.1'));
+  let closed = 0;
+  t.s.onClosed = () => closed++;
+  t.s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  t.s.clientClosed();
+  t.s.clientClosed();
+  assert.equal(closed, 1);
+});
+
+test('the serial queue runs works in order, a failure does not stop the next', async () => {
+  const q = new m.CYLSerialQueue();
+  const log = [];
+  let release;
+  const first = q.run(async () => { await new Promise((r) => { release = r; }); log.push(1); throw new Error('x'); });
+  const second = q.run(async () => { log.push(2); return 'ok'; });
+  await tick();
+  assert.deepEqual(log, []);
+  release();
+  await assert.rejects(first);
+  assert.equal(await second, 'ok');
+  assert.deepEqual(log, [1, 2]);
+});
+
+// [EN] #70 failover: a mapped host with several IPs. [CN] #70 故障切换：一个映射主机有多个 IP。
+test('several IPs: "a=1,2", repeated lines and record values keep their order; "a=1,b=2" stays two hosts', () => {
+  const all = (input) => [...m.cylParseHostMappings(input)];
+  assert.deepEqual(all('a.test=10.0.0.1, 10.0.0.2,b.test=1.1.1.1;a.test=::1'), [['a.test', ['10.0.0.1', '10.0.0.2', '::1']], ['b.test', ['1.1.1.1']]]);
+  assert.deepEqual(all({ 'A.test': '1.1.1.1,2.2.2.2' }), [['a.test', ['1.1.1.1', '2.2.2.2']]]);
+  assert.deepEqual(all('1.1.1.1,a.test=2.2.2.2,junk'), [['a.test', ['2.2.2.2']]]);
+});
+
+function failover(behaviour, timeoutMs = 90) {
+  const out = [], tried = [], tunnels = [], log = { closedClient: 0, closedUp: 0 }, late = {};
+  const client = { write: (b) => out.push(text(b)), close: () => { log.closedClient++; } };
+  const t = table('x.test=' + Object.keys(behaviour).join(','));
+  const network = {
+    resolve: (h) => t.resolve(h, async () => { throw new Error('the system resolver is not asked'); }),
+    connect: async (ip, port, onData, onClose) => {
+      tried.push(ip);
+      const up = { write: () => {}, close: () => { log.closedUp++; } };
+      if (behaviour[ip] === 'refuse') { setImmediate(onClose); throw new Error('ECONNREFUSED'); }
+      if (behaviour[ip] === 'silent') { return new Promise((r) => { late[ip] = () => { r(up); onClose(); }; }); }
+      return up;
+    },
+  };
+  const s = new m.CYLConnectSession(client, network, timeoutMs);
+  s.onTunnel = (h, p, ip) => tunnels.push(ip);
+  s.feed(bytes('CONNECT x.test:443 HTTP/1.1\r\n\r\n'));
+  return { s, out, tried, tunnels, log, late };
+}
+
+test('a refused first IP fails over to the next; its late close does not end the tunnel', async () => {
+  const t = failover({ '1.1.1.1': 'refuse', '2.2.2.2': 'ok' });
+  await tick();
+  assert.deepEqual(t.tried, ['1.1.1.1', '2.2.2.2']);
+  assert.deepEqual(t.tunnels, ['2.2.2.2']);
+  assert.match(t.out[0], /^HTTP\/1\.1 200/);
+  assert.equal(t.log.closedClient, 0);
+});
+
+test('a silent first IP is given up after its share of the time, and closed if it connects late', async () => {
+  const t = failover({ '1.1.1.1': 'silent', '2.2.2.2': 'ok' });
+  await new Promise((r) => setTimeout(r, 70));
+  assert.deepEqual(t.tried, ['1.1.1.1', '2.2.2.2']);
+  assert.match(t.out[0], /^HTTP\/1\.1 200/);
+  t.late['1.1.1.1']();
+  await tick();
+  assert.equal(t.log.closedUp, 1);
+  assert.equal(t.log.closedClient, 0);
+});
+
+test('every IP refused is one 502; a client that leaves stops the attempts', async () => {
+  const t = failover({ '1.1.1.1': 'refuse', '2.2.2.2': 'refuse' });
+  await tick();
+  assert.equal(t.out.length, 1);
+  assert.match(t.out[0], /^HTTP\/1\.1 502/);
+  const u = failover({ '1.1.1.1': 'silent', '2.2.2.2': 'ok' });
+  await tick();
+  u.s.clientClosed();
+  await new Promise((r) => setTimeout(r, 70));
+  assert.deepEqual(u.tried, ['1.1.1.1']);
+});
+
+// [EN] Below API 20 `TCPSocketServer.close` is missing or returns nothing: disable must still settle and not block the queue. [CN] API 20 以下 `close` 缺失或无返回值：disable 仍须结束，不能阻塞队列。
+for (const [name, server] of [['no close', {}], ['close returns undefined', { close: () => undefined }]]) {
+  test('enable, disable, enable all settle with a server that has ' + name, async () => {
+    let starts = 0, closed = 0;
+    const sessions = new Set([{ clientClosed: () => closed++ }]);
+    const life = new m.CYLProxyLifecycle(async () => { starts++; return null; },
+      () => new Promise((resolve) => { m.cylStopProxyServer(sessions, () => server.close()); resolve(); }));
+    assert.equal(await life.enable(), null);
+    await life.disable();
+    assert.equal(await life.enable(), null);
+    assert.deepEqual([starts, closed, sessions.size, life.enabled], [2, 1, 0, true]);
+  });
+}
+
+test('a start that throws is a reason, and the switch is off', async () => {
+  const life = new m.CYLProxyLifecycle(async () => { throw new Error('boom'); }, async () => {});
+  assert.equal(await life.enable(), 'enable failed: boom');
+  assert.equal(life.enabled, false);
+});
+
+// [EN] Review of PR 73 (harmony-send-order). [CN] PR 73 评审（harmony-send-order）。
+test('sends start one after another and a flushing close comes after the last', async () => {
+  const log = [], pending = [];
+  const writer = new m.CYLOrderedWriter((b) => { log.push('send ' + text(b)); return new Promise((r) => pending.push(r)); }, () => log.push('close'), 1000);
+  writer.write(bytes('a'));
+  writer.write(bytes('b'));
+  writer.close(false);
+  writer.write(bytes('dropped'));
+  await tick();
+  assert.deepEqual(log, ['send a']);
+  pending.shift()();
+  await tick();
+  assert.deepEqual(log, ['send a', 'send b']);
+  pending.shift()();
+  await tick();
+  assert.deepEqual(log, ['send a', 'send b', 'close']);
+});
+
+test('a close now does not wait; a stuck send is cut off after the limit', async () => {
+  let closed = 0;
+  const stuck = () => new Promise(() => {});
+  const now = new m.CYLOrderedWriter(stuck, () => closed++, 1000);
+  now.write(bytes('a'));
+  now.close(true);
+  assert.equal(closed, 1);
+  const late = new m.CYLOrderedWriter(stuck, () => closed++, 20);
+  late.write(bytes('a'));
+  late.close(false);
+  assert.equal(closed, 1);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(closed, 2);
+});
+
+// [EN] harmony-no-error-listener. [CN] 同左。
+test('a socket that only reports an error ends the session once', async () => {
+  const out = [], log = { closedClient: 0, closed: 0 };
+  let fail;
+  const client = { write: (b) => out.push(text(b)), close: () => { log.closedClient++; } };
+  const network = {
+    resolve: async () => '1.1.1.1',
+    connect: async (ip, port, onData, onClose) => {
+      m.cylOnSocketEnd(() => {}, (ended) => { fail = ended; }, onClose);
+      return { write: () => {}, close: () => {} };
+    },
+  };
+  const s = new m.CYLConnectSession(client, network);
+  s.onClosed = () => log.closed++;
+  s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  fail();
+  fail();
+  assert.deepEqual([log.closedClient, log.closed], [1, 1]);
+});
+
+
+// [EN] Carrier-grade NAT, and a local IPv4 inside NAT64 (64:ff9b::/96) or 6to4 (2002::/16). [CN] 运营商级 NAT，以及 NAT64、6to4 中嵌入的本地 IPv4。
+test('carrier-grade NAT and a local IPv4 inside NAT64 or 6to4 are local; public ones are not', () => {
+  for (const ip of ['100.64.0.1', '100.127.255.255', '::ffff:100.64.0.1', '64:ff9b::a00:1', '64:ff9b::192.168.1.1', '64:ff9b::7f00:1',
+    '64:ff9b::6440:1', '2002:7f00:1::', '2002:c0a8:101::1', '2002:a00:1::', '2002:6440:1::1']) {
+    assert.equal(m.cylIsLocalAddress(ip), true, ip);
+  }
+  for (const ip of ['100.63.255.255', '100.128.0.1', '64:ff9b::808:808', '64:ff9b::8.8.8.8', '2002:808:808::1']) {
+    assert.equal(m.cylIsLocalAddress(ip), false, ip);
+  }
 });

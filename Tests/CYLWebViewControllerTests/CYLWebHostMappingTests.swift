@@ -22,6 +22,31 @@ final class CYLWebHostMappingTests: XCTestCase {
     }
 
     private var lastError = ""
+    private var testView: WKWebView?
+
+    override func tearDown() {
+        testView = nil
+        super.tearDown()
+    }
+
+    /// [EN] A web view in a window, 320 x 480 (a web view in no window, with a zero frame, did not always load its page on the iOS 26.5 simulator).
+    /// [CN] 放在窗口里的 web view，320 x 480（不在窗口里、frame 为零的 web view 在 iOS 26.5 模拟器上并不总能加载页面）。
+    private func windowedView() -> WKWebView {
+        let configuration = cylTestConfiguration()
+        CYLOfflinePackage.installRegistered(in: configuration)
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: configuration)
+        showInWindow(view)
+        return view
+    }
+
+    /// [EN] The one web view of a test, created at its first load; all loads of the test use it. [CN] 一个测试只用一个 web view，在其首次加载时创建；该测试的所有加载都用它。
+    private func sharedView() -> WKWebView {
+        if let testView { return testView }
+        let view = windowedView()
+        testView = view
+        return view
+    }
+
     private func load(_ webView: WKWebView, _ target: URL? = nil) async -> Bool {
         final class Waiter: NSObject, WKNavigationDelegate {
             var done: ((Bool) -> Void)?
@@ -36,8 +61,33 @@ final class CYLWebHostMappingTests: XCTestCase {
         return await withCheckedContinuation { continuation in
             var finished = false
             waiter.done = { ok in if !finished { finished = true; continuation.resume(returning: ok) } }
-            webView.load(URLRequest(url: target ?? url))
-            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { waiter.done?(false) }
+            // [EN] Every load must reach the network: the local server's page can be cached, and a page from the cache says nothing about the mapping.
+            // [CN] 每次加载都必须到达网络：本地服务的页面可能被缓存，来自缓存的页面不能说明映射是否生效。
+            webView.load(URLRequest(url: target ?? url, cachePolicy: .reloadIgnoringLocalCacheData))
+            let address = target ?? url
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+                guard !finished else { return }
+                // [EN] The limit ends the load: stop it, so that no late answer reaches the next load, and print it. [CN] 超时结束该次加载：停止加载，避免迟到的应答影响下一次加载，并打印出来。
+                print("CYLWebHostMappingTests: load reached the 20 s limit: \(address)")
+                webView.stopLoading()
+                waiter.done?(false)
+            }
+        }
+    }
+
+    /// [EN] A second name, never loaded before the change under test: a host that was loaded before can load again over tunnels that WebKit opened
+    ///      earlier (`CYLLocalProxy` documents that open tunnels keep running; two more loads were seen on 26.5), so only a fresh name decides.
+    /// [CN] 第二个名称，在被测变更之前从未加载过：加载过的主机还可能经 WebKit 早先打开的隧道再次加载成功（`CYLLocalProxy` 说明已打开的隧道会继续运行；
+    ///      在 26.5 上见到过多出两次加载），所以只有新名称才能说明问题。
+    ///      The tests of this class share one process and one network session, so a name that must be fresh belongs to one test only: b to the first
+    ///      test, c (`cyl-mapped-3.invalid`) to the second.
+    /// [CN] （同上）这个类的测试共用一个进程和一个网络会话，所以必须是新的名称只属于一个测试：b 属于第一个测试，c（`cyl-mapped-3.invalid`）属于第二个。
+    private let urlB = URL(string: "http://cyl-mapped-2.invalid:8099/")!
+    private let urlC = URL(string: "http://cyl-mapped-3.invalid:8099/")!
+
+    private func setMappings(_ mappings: [String: String]) async -> Bool {
+        await withCheckedContinuation { c in
+            CYLWebHostMapping.setHostMappings(mappings) { c.resume(returning: $0) }
         }
     }
 
@@ -50,18 +100,24 @@ final class CYLWebHostMappingTests: XCTestCase {
         }
         XCTAssertTrue(active)
         XCTAssertTrue(CYLWebHostMapping.isActive)
-        let good = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let good = sharedView()
         // [EN] The first load after the proxy starts can lose the race with the proxy configuration on a cold
         //      simulator (seen once): one more attempt, in a fresh web view. [CN] 冷启动模拟器上，代理刚启动后的首次加载
         //      可能赶不上代理配置（出现过一次）：用新的 web view 再试一次。
         var loaded = await load(good)
-        if !loaded { loaded = await load(WKWebView(frame: .zero, configuration: WKWebViewConfiguration())) }
+        if !loaded { loaded = await load(windowedView()) }
         XCTAssertTrue(loaded, "the mapped IP serves the page: \(lastError)")
 
-        CYLWebHostMapping.setHostMappings(["cyl-mapped.invalid": "127.0.0.9"])
-        let bad = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
-        let failed = await load(bad)
+        // [EN] The name b was never loaded: its first load, and a second one, must fail on the wrong IP. [CN] 名称 b 从未加载过：在错误的 IP 上，它的第一次加载和第二次加载都必须失败。
+        _ = await setMappings(["cyl-mapped.invalid": "127.0.0.9", "cyl-mapped-2.invalid": "127.0.0.9"])
+        let failed = await load(sharedView(), urlB)
         XCTAssertFalse(failed, "an IP that serves nothing fails, which proves the mapping is used")
+        let failedAgain = await load(sharedView(), urlB)
+        XCTAssertFalse(failedAgain, "and it keeps failing")
+        // [EN] Control: the name and the server are fine, and a change at run time takes effect. [CN] 对照：名称与服务器没有问题，运行时的变更会生效。
+        _ = await setMappings(["cyl-mapped-2.invalid": "127.0.0.1"])
+        let control = await load(sharedView(), urlB)
+        XCTAssertTrue(control, "b loads from the mapped IP: \(lastError)")
     }
 
     func testNothingChangesUntilMappingsAreSet() {
@@ -85,14 +141,10 @@ final class CYLWebHostMappingTests: XCTestCase {
         CYLOfflinePackage.registered = [CYLOfflinePackage(scheme: "cyl-offline-side", directory: root)]
 
         let active = await withCheckedContinuation { c in
-            CYLWebHostMapping.setHostMappings(["cyl-mapped.invalid": "127.0.0.1"]) { c.resume(returning: $0) }
+            CYLWebHostMapping.setHostMappings(["cyl-mapped.invalid": "127.0.0.1", "cyl-mapped-3.invalid": "127.0.0.1"]) { c.resume(returning: $0) }
         }
         XCTAssertTrue(active)
-        func fresh() -> WKWebView {
-            let configuration = WKWebViewConfiguration()
-            CYLOfflinePackage.installRegistered(in: configuration)
-            return WKWebView(frame: .zero, configuration: configuration)
-        }
+        func fresh() -> WKWebView { sharedView() }
         _ = await load(fresh()) // [EN] warm-up, see above [CN] 预热，见上
         let unmapped = await load(fresh(), URL(string: "http://localhost:8099/")!)
         XCTAssertTrue(unmapped, "a host that is not mapped loads through the proxy: \(lastError)")
@@ -102,9 +154,16 @@ final class CYLWebHostMappingTests: XCTestCase {
         CYLWebHostMapping.stop()
         XCTAssertFalse(CYLWebHostMapping.isActive)
         try await Task.sleep(nanoseconds: 3_000_000_000)
-        let afterStop = await load(fresh())
+        // [EN] c was mapped but never loaded: its first load after stop(), and a second one, must fail. [CN] c 已映射但从未加载过：stop() 之后它的第一次加载和第二次加载都必须失败。
+        let afterStop = await load(fresh(), urlC)
         XCTAssertFalse(afterStop, "after stop() the fake host is no longer mapped")
+        let stillOff = await load(fresh(), urlC)
+        XCTAssertFalse(stillOff, "and it stays unmapped")
         let normal = await load(fresh(), URL(string: "http://localhost:8099/")!)
         XCTAssertTrue(normal, "after stop() normal hosts load directly: \(lastError)")
+        // [EN] Control: mapped again, c loads. [CN] 对照：重新映射后 c 可以加载。
+        _ = await setMappings(["cyl-mapped-3.invalid": "127.0.0.1"])
+        let again = await load(fresh(), urlC)
+        XCTAssertTrue(again, "c loads once it is mapped again: \(lastError)")
     }
 }

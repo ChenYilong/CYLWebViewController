@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import '../../cylwebview/test/cyl-ts-import.mjs';
 
 const L = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
 const root = JSON.parse(readFileSync(new URL('../../../../Example-Shared/catalog/cyl_webview_scenarios.json', import.meta.url), 'utf8'));
@@ -235,9 +236,22 @@ test('local server cards: without a server they are not available, as before', (
 });
 
 test('local server cards with a live server: a path becomes an address on the local origin', () => {
-  assert.equal(liveById('localIndex').url, 'http://127.0.0.1:{port}/web/local/index.html');
-  assert.equal(liveById('localStatus').url, 'http://127.0.0.1:{port}/status/503');
-  assert.equal(liveById('localDnsUnmapped').url, 'http://api.cyl.test:{port}/dns');
+  assert.equal(liveById('localIndex').url, 'http://127.0.0.1:{port}/web/local/index.html?token={token}');
+  assert.equal(liveById('localStatus').url, 'http://127.0.0.1:{port}/status/503?token={token}');
+  assert.equal(liveById('localDnsUnmapped').url, 'http://api.cyl.test:{port}/dns?token={token}');
+});
+
+// [EN] C11: every card of the shared file keeps its `token={token}` and resolves to a real token on an allowed host. [CN] C11：共享文件的每张卡片保留 `token={token}`，并解析为允许主机上的真实令牌。
+test('every local server address carries the run token after resolving', async () => {
+  const R = await import('../src/main/ets/example/CYLExampleLocalRoutes.ts');
+  const local = live.filter((c) => c.url.includes('{port}'));
+  assert.ok(local.length > 7);
+  for (const c of local) {
+    const url = new URL(R.cylResolveLocalAddress(c.url, 8123, 'abc123'));
+    assert.equal(url.searchParams.get('token'), 'abc123', c.id);
+    assert.ok(R.CYL_LOCAL_HOSTS.includes(url.hostname), c.id + ' ' + url.hostname);
+    assert.ok(!url.href.includes('%7B') && !url.href.includes('{'), c.id);
+  }
 });
 
 test('local server cards with a live server: automated, a failed load is the pass, the mapping card says why not', () => {
@@ -280,4 +294,42 @@ test('probe operators: a JSON-encoded string result is decoded (quotes and backs
   assert.equal(L.cylProbePasses('contains', returned, '\\"a\\":1'), true);
   assert.equal(L.cylProbePasses('equals', JSON.stringify('line\nbreak'), 'line\nbreak'), true);
   assert.equal(L.cylProbePasses('equals', '"not json \q"', 'not json \q'), true);
+});
+
+// [EN] #55: the hostMapping switch. [CN] #55：hostMapping 开关。
+test('a failed enable takes the tag back and does not reload', () => {
+  const o = L.cylMappingOutcome(true, 'listen failed', 0, false, false);
+  assert.deepEqual([o.untag, o.reload, o.message], [true, false, 'Host mapping: listen failed']);
+  assert.equal(L.cylMappingOutcome(true, 'x', 0, true, false).untag, false, 'a newer call turned it on again');
+  assert.deepEqual(L.cylSwitchFlags(['ajaxHook', 'hostMapping', 'webViewPool'], ['ajaxHook', 'hostMapping'], 'hostMapping'), [true, false, false]);
+});
+
+test('switching the mapping reloads the page, unless a card is running or the switch changed again', () => {
+  assert.equal(L.cylMappingOutcome(true, null, 8080, true, false).reload, true);
+  assert.equal(L.cylMappingOutcome(false, null, 0, false, false).reload, true);
+  assert.equal(L.cylMappingOutcome(true, null, 8080, true, true).reload, false);
+  assert.equal(L.cylMappingOutcome(true, null, 8080, false, false).reload, false);
+});
+
+
+test('a run takes the card\'s own hostMapping switch', () => {
+  assert.equal(L.cylRunMapping(byId('dnsPollutedLoopback'), 'github.com=127.0.0.1', 'x=1.1.1.1'), 'github.com=127.0.0.1');
+  assert.equal(L.cylRunMapping(byId('dnsBaseline'), '', 'x=1.1.1.1'), null);
+  assert.equal(L.cylRunMapping(byId('localDnsUnmapped'), '', ''), null);
+});
+
+// [EN] Review of PR 73 round 2 (harmony-new-1, harmony-tags-not-synced). [CN] PR 73 第二轮评审。
+test('tags show the live switches, and a tag change leaves the other switches alone', () => {
+  assert.deepEqual(L.cylSelectedPositions(['hostMapping', 'ajaxHook'], ['ajaxHook', 'webViewPool']), [1]);
+  assert.deepEqual(L.cylMergedSwitches(['hostMapping'], ['hostMapping'], ['ajaxHook']), ['ajaxHook', 'hostMapping']);
+  assert.deepEqual(L.cylMergedSwitches(['hostMapping'], [], ['ajaxHook', 'hostMapping']), ['ajaxHook']);
+});
+
+
+// [EN] HarmonyOS never falls back to system DNS for a mapped host, so D is not available, never passed. [CN] 鸿蒙对已映射主机从不回退到系统 DNS，因此 D 不可用，绝不算通过。
+test('case D is not available on HarmonyOS, its neighbours still run', () => {
+  const d = live.find((c) => c.id === 'dnsBadIpFallsBack');
+  assert.equal(d.available, false);
+  assert.match(d.reason, /system DNS/);
+  for (const id of ['dnsPollutedLoopback', 'dnsCorrectIp']) assert.equal(live.find((c) => c.id === id).available, true, id);
 });

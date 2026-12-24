@@ -28,12 +28,16 @@ if [ -n "${CYL_SPM_MIRROR_TOKEN:-}" ]; then
     MGIT+=(-c "http.extraheader=Authorization: Basic $(printf 'x-access-token:%s' "$CYL_SPM_MIRROR_TOKEN" | base64 | tr -d '\n')")
 fi
 
-# CYL_SPM_SOURCE_SHA: sync exactly this commit (a release workflow would pass the tagged commit); otherwise the tip of origin/<branch>.
+# CYL_SPM_SOURCE_SHA: sync exactly this commit (a release workflow would pass the tagged commit); otherwise the tip of the branch on origin.
 if [ -n "${CYL_SPM_SOURCE_SHA:-}" ]; then
     SHA="$(git rev-parse --verify "$CYL_SPM_SOURCE_SHA^{commit}")"
+    # FETCH_HEAD, not origin/<branch>: a clone with a narrow refspec does not update origin/<branch>.
+    "${GIT[@]}" fetch -q origin "refs/heads/$BRANCH"
+    git merge-base --is-ancestor "$SHA" FETCH_HEAD ||
+        { echo "error: $SHA is not on origin/$BRANCH (push it first; a shallow clone needs full history, fetch-depth: 0)" >&2; exit 1; }
 else
-    "${GIT[@]}" fetch -q origin "$BRANCH"
-    SHA="$(git rev-parse "origin/$BRANCH")"
+    "${GIT[@]}" fetch -q origin "refs/heads/$BRANCH"
+    SHA="$(git rev-parse FETCH_HEAD)"
 fi
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/cyl-spm-mirror.XXXXXX")"

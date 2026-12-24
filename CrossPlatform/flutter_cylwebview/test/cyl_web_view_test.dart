@@ -158,6 +158,27 @@ void main() {
     expect((view.creationParams as Map)['useWebViewPool'], true);
     expect((view.creationParams as Map)['enableAjaxHook'], false);
     expect((view.creationParams as Map)['usePrerenderedPage'], false);
+    expect((view.creationParams as Map)['ajaxSameSiteHosts'], isEmpty);
+    expect((view.creationParams as Map)['ajaxMaxResponseBytes'], 0);
+    await tester.pumpWidget(const SizedBox());
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('on Android the creation parameters carry the Ajax settings', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async => call.method == 'create' ? 1 : null);
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: CYLWebView(
+        controller: CYLWebViewController(),
+        ajaxSameSiteHosts: const {'www.example.com', 'api.example.org'},
+        ajaxMaxResponseBytes: 5000000000,
+      ),
+    ));
+    final view = tester.widget<AndroidView>(find.byType(AndroidView));
+    expect((view.creationParams as Map)['ajaxSameSiteHosts'], ['www.example.com', 'api.example.org']);
+    expect((view.creationParams as Map)['ajaxMaxResponseBytes'], 5000000000);
     await tester.pumpWidget(const SizedBox());
     messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
     debugDefaultTargetPlatformOverride = null;
@@ -198,8 +219,12 @@ void main() {
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     const channel = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+    // [EN] The native value: the host app may have set it in Kotlin, or it may survive a hot restart. [CN] 原生侧的值：宿主 App 可能在 Kotlin 中设置过，或热重启后仍保留。
+    var nativeFallback = false;
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
+      if (call.method == 'getFallbackToSystemDns') return nativeFallback;
+      if (call.method == 'setFallbackToSystemDns') nativeFallback = (call.arguments as Map)['fallbackToSystemDns'] as bool;
       return call.method == 'enable' || call.method == 'isEnabled' ? true : null;
     });
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -209,6 +234,9 @@ void main() {
     await CYLWebViewHttpDns.disable();
     expect(calls, isEmpty);
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(await CYLWebViewHttpDns.fallbackToSystemDns, false, reason: 'read from the native side, no set call before');
+    calls.clear();
+    nativeFallback = true;
     expect(await CYLWebViewHttpDns.enable({'example.com': '1.2.3.4'}), true);
     await CYLWebViewHttpDns.setHostMappings({'example.com': '5.6.7.8'});
     expect(await CYLWebViewHttpDns.isEnabled(), true);
@@ -224,9 +252,16 @@ void main() {
     expect(calls.map((c) => c.method).toList(), ['enable', 'setFallbackToSystemDns']);
     expect((calls[0].arguments as Map)['fallbackToSystemDns'], false);
     expect((calls[1].arguments as Map)['fallbackToSystemDns'], true);
+    // [EN] The getter asks the native side. [CN] 读取方法向原生侧查询。
+    expect(await CYLWebViewHttpDns.fallbackToSystemDns, true);
+    await CYLWebViewHttpDns.setFallbackToSystemDns(false);
+    expect(await CYLWebViewHttpDns.fallbackToSystemDns, false);
+    await CYLWebViewHttpDns.setFallbackToSystemDns(true);
     calls.clear();
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await CYLWebViewHttpDns.setFallbackToSystemDns(false);
+    expect(calls, isEmpty);
+    expect(await CYLWebViewHttpDns.fallbackToSystemDns, true, reason: 'other platforms: nothing was set');
     expect(calls, isEmpty);
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     messenger.setMockMethodCallHandler(channel, null);

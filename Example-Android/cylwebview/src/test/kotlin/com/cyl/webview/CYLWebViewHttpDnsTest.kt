@@ -49,6 +49,20 @@ class CYLWebViewHttpDnsTest {
         assertTrue(applied !== running)
     }
 
+    // [EN] The limit counts for every address, so it is 10 s unless the app sets another. [CN] 时限作用于所有地址，因此除非 App 另设，否则为 10 秒。
+    @Test
+    fun theConnectLimitIsTenSecondsUnlessTheAppSetsIt() {
+        hooks(accepts = true)
+        assertTrue(CYLWebViewHttpDns.enable())
+        assertEquals(10000, applied!!.connectTimeoutMillis)
+        CYLWebViewHttpDns.fallbackToSystemDns = false
+        assertEquals(10000, applied!!.connectTimeoutMillis)
+        CYLWebViewHttpDns.connectTimeoutMillis = 3000
+        assertEquals(3000, applied!!.connectTimeoutMillis)
+        CYLWebViewHttpDns.connectTimeoutMillis = null
+        assertEquals(10000, applied!!.connectTimeoutMillis)
+    }
+
     @Test
     fun isOffUntilEnabled() {
         hooks(true)
@@ -178,6 +192,8 @@ class CYLWebViewHttpDnsFailoverTest {
      */
     @Test
     fun aDeadAnswerIsHiddenByTheFallbackAndVisibleWithoutIt() {
+        // [EN] The test server is on 127.0.0.1: skipped where `localhost` resolves elsewhere first (review of #63). [CN] 测试服务在 127.0.0.1：`localhost` 首先解析到别处的环境跳过（#63 评审）。
+        org.junit.Assume.assumeTrue(java.net.InetAddress.getByName("localhost").hostAddress == "127.0.0.1")
         CYLWebViewHttpDns.enable()
         CYLWebViewHttpDns.setHostMappings(mapOf("localhost" to "127.0.0.2"))
         assertTrue(get("localhost").endsWith("hello"))

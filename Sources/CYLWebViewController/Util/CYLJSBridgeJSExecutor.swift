@@ -33,6 +33,52 @@ public class CYLJSBridgeJSExecutor: NSObject {
         }
     }
 
+    /// [EN] Runs `javaScriptString` in `frame` (the page world) when a frame is given, else in the main frame as `evaluateJavaScript(_:in:completionHandler:)`.
+    ///      With `origin` (not opaque) the script runs only when the frame shows a document of that origin: a frame that was navigated to another
+    ///      site since the call gets nothing. An answer for a frame must never be evaluated in the top page, which another site may own.
+    /// [CN] 给出 frame 时在该 frame 的 page world 中执行；否则在主 frame 执行（同 `evaluateJavaScript(_:in:completionHandler:)`）。
+    ///      给出 `origin`（非不透明）时，仅当该 frame 当前显示的文档属于该源才执行：调用之后已跳转到其他站点的 frame 什么也得不到。
+    ///      给某个 frame 的应答绝不能在顶层页面中执行，顶层页面可能属于另一个站点。
+    class func evaluateJavaScript(_ javaScriptString: String, in webView: WKWebView?, frame: WKFrameInfo?, origin: String?, completionHandler: ((Any?, Error?) -> Void)?) {
+        guard let frame = frame else {
+            evaluateJavaScript(javaScriptString, in: webView, completionHandler: completionHandler)
+            return
+        }
+        var script = javaScriptString
+        if let origin = origin, origin != "null" {
+            let quoted = escapeForSingleQuotedLiteral(origin)
+            // [EN] A frame whose own address is `about:` (srcdoc, about:blank) has the parent's origin in WebKit's frame info, but its
+            //      `location.origin` is "null": there `self.origin` is the inherited one.
+            // [CN] 自身地址为 `about:` 的 frame（srcdoc、about:blank）在 WebKit 的 frame 信息中带有父页面的源，但它的 `location.origin`
+            //      是 "null"：这类 frame 中 `self.origin` 才是继承来的源。
+            // [EN] A `javascript:` iframe (`src="javascript:'<body></body>'"`) is the same: WebKit's frame info has no address for it.
+            // [CN] `javascript:` iframe（`src="javascript:'<body></body>'"`）同理：WebKit 的 frame 信息中它没有地址。
+            let scheme = frame.request.url?.scheme?.lowercased()
+            let condition = (scheme == nil || scheme == "about")
+                ? "(location.origin === '\(quoted)' || (location.protocol === 'about:' && self.origin === '\(quoted)'))"
+                : "location.origin === '\(quoted)'"
+            script = "if (\(condition)) { \(javaScriptString) }"
+        }
+        let run = { [weak webView] in
+            webView?.evaluateJavaScript(script, in: frame, in: .page) { result in
+                switch result {
+                case .success(let value): completionHandler?(value, nil)
+                case .failure(let error): completionHandler?(nil, error)
+                }
+            }
+        }
+        if Thread.current.isMainThread { run() } else { DispatchQueue.main.async { run() } }
+    }
+
+    /// [EN] `function(json, true)` in `frame`: the second argument tells the script that it is already in the right frame. [CN] 在 `frame` 中执行 `function(json, true)`：第二个参数告诉脚本已经在正确的 frame 中。
+    class func evaluateJavaScriptFunction(_ function: String, withJson json: [String: Any]?, in webView: WKWebView?, frame: WKFrameInfo?, origin: String?, completionHandler: ((Any?, Error?) -> Void)?) {
+        guard frame != nil else {
+            evaluateJavaScriptFunction(function, withJson: json, in: webView, completionHandler: completionHandler)
+            return
+        }
+        evaluateJavaScript("\(function)('\(jsSerialize(withJson: json))', true)", in: webView, frame: frame, origin: origin, completionHandler: completionHandler)
+    }
+
     @objc(evaluateJavaScriptFunction:withJson:inWebView:completionHandler:)
     public class func evaluateJavaScriptFunction(_ function: String, withJson json: [String: Any]?, in webView: WKWebView?, completionHandler: ((Any?, Error?) -> Void)?) {
         let messageString = jsSerialize(withJson: json)

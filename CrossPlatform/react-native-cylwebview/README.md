@@ -145,6 +145,11 @@ method both have, the native one runs.
   **[CN]** 组件渲染之后注册的 JavaScript 模块要到下一次渲染原生端才知道；被移除的模块仍保留注册，但不含 JavaScript 方法。
 - **[EN]** `allowedOriginRules` is set for all web views in `CYLWebViewHost.config`, not per component (it is a
   constructor argument of the core's `CYLWebView`). **[CN]** `allowedOriginRules` 通过 `CYLWebViewHost.config` 对所有 WebView 设置，不能按组件设置。
+- **[EN]** `ajaxSameSiteHosts` (hosts that count as one site: a request to another site carries no Strict or Lax cookie) and
+  `ajaxMaxResponseBytes` (the largest answer, in bytes) are component props for the Ajax hook; without them the values of
+  `CYLWebViewHost.config` apply (by default: no hosts, the library's limit).
+  **[CN]** `ajaxSameSiteHosts`（视为同一站点的主机：发往其他站点的请求不携带 Strict 或 Lax Cookie）与 `ajaxMaxResponseBytes`
+  （应答上限，字节）是 Ajax hook 的组件属性；未设置时使用 `CYLWebViewHost.config` 的值（默认：无主机、库的默认上限）。
 - **[EN]** The Ajax hook (native code sends the page's `XMLHttpRequest` and `fetch`; trusted pages only) is set the
   same way: `CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)`. **[CN]** Ajax hook（由原生代码发送页面的
   `XMLHttpRequest` 与 `fetch`；仅用于受信任的页面）以同样的方式设置：`CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)`。

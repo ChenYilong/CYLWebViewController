@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [EN] The Test panel's own words; the cards come from the shared JSON file. [CN] 测试面板自身的文字；卡片文字来自共享 JSON 文件。 -->
+<resources>
+    <string name="cyl_panel_title">Test</string>
+    <string name="cyl_panel_close">Close</string>
+    <string name="cyl_panel_back">&lt; Back</string>
+    <string name="cyl_panel_run">Run</string>
+    <string name="cyl_panel_compare">Compare ON vs OFF</string>
+    <string name="cyl_panel_run_all">Run all automated</string>
+    <string name="cyl_panel_saw_it">I saw it</string>
+    <string name="cyl_panel_did_not">I did not</string>
+    <string name="cyl_panel_do">Do</string>
+    <string name="cyl_panel_you_should_see">You should see</string>
+    <string name="cyl_panel_what_happens">What happens</string>
+    <string name="cyl_panel_what_you_should_see">What you should see</string>
+    <string name="cyl_panel_what_it_proves">What it proves</string>
+    <string name="cyl_panel_jvm_test">Checked by the JVM test %1$s, not on the phone: nothing to run here.</string>
+    <string name="cyl_panel_not_ported">Not ported: there is nothing to run on this platform.</string>
+    <string name="cyl_panel_cannot_run">Cannot run yet: %1$s</string>
+    <string name="cyl_panel_switches_used">Switches it uses (on = highlighted)</string>
+    <string name="cyl_panel_no_switch">None: every switch is off for this scenario.</string>
+    <string name="cyl_panel_unavailable">Not available on Android: %1$s</string>
+    <string name="cyl_panel_compare_off">Compare turns off: %1$s</string>
+    <string name="cyl_panel_host_mapping">Host mapping (host=ip)</string>
+    <string name="cyl_panel_ip_for_url">IP for the URL</string>
+    <string name="cyl_panel_type_ip">Type the real IP in the field first (replace %1$s)</string>
+    <string name="cyl_panel_running">Running %1$s...</string>
+    <string name="cyl_panel_running_compare">Running %1$s with the switch ON, then OFF...</string>
+    <string name="cyl_panel_running_of">Running %1$d of %2$d: %3$s</string>
+    <string name="cyl_panel_run_all_done">Run all finished: %1$d scenarios run</string>
+    <string name="cyl_panel_showcase">Showcase: see what the component does (%1$d)</string>
+    <string name="cyl_panel_real_pages">Real pages</string>
+    <string name="cyl_panel_local_server">Local server (the app\'s own web server, offline)</string>
+    <string name="cyl_panel_dns_cases">DNS pollution cases</string>
+    <string name="cyl_panel_switches">Switches</string>
+</resources>

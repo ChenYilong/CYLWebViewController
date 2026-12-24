@@ -8,6 +8,7 @@
 
 import Foundation
 import ObjectiveC
+import WebKit
 
 // [EN] The Objective-C block `void (^)(NSDictionary *responseData)` handed to a module method.
 // [CN] 传给模块方法的 Objective-C block `void (^)(NSDictionary *responseData)`。
@@ -82,7 +83,29 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
     }
 
     private func dispatchCallbackMessageInQueue(_ message: CYLJSBridgeMessage) {
-        let params = message.data
+        var params = message.data
+        // [EN] A call of a page was sealed (`CYLJSBridgeEngine.sealed`): the frame, its origin and address are taken out of the data here, for
+        //      the asynchronous and the synchronous road alike, and kept on the message (its answers go to that frame). They go back into
+        //      the parameters for the built-in cookie and ajax modules that really run (after the method mapping, all keys). An app's module gets
+        //      exactly what the page sent for a call of the main frame: `{}` stays `{}`, no data stays nil; for a call of any other frame it also
+        //      gets `CYLJSBridgeEngine.frameURLKey` (the iframe's address, or "null" when unknown), and nothing else. A call without these keys is a native call.
+        // [CN] 页面的调用已被 `CYLJSBridgeEngine.sealed` 处理：frame、其源与地址在此从数据中取出（异步与同步路径相同），保存在消息上
+        //      （其应答发往该 frame）。实际执行的内置 cookie 与 ajax 模块（方法映射之后）会在参数中重新得到它们（全部键）。App 自己的模块对主 frame 的调用
+        //      得到页面发送的原样数据：`{}` 仍是 `{}`，没有数据仍是 nil；对其他 frame 的调用还会得到 `CYLJSBridgeEngine.frameURLKey`
+        //      （iframe 的地址，未知时为 "null"），不会有其他内容。没有这些键的调用是原生调用。
+        let fromPage = params?[CYLJSBridgeEngine.frameOriginKey] is String
+        var frameKeys: [String: Any] = [:]
+        if fromPage {
+            for key in [CYLJSBridgeEngine.frameURLKey, CYLJSBridgeEngine.frameOriginKey, CYLJSBridgeEngine.frameInfoKey] {
+                if let value = params?[key] { frameKeys[key] = value }
+                params?[key] = nil
+            }
+            message.frameOrigin = frameKeys[CYLJSBridgeEngine.frameOriginKey] as? String
+            message.frameInfo = frameKeys[CYLJSBridgeEngine.frameInfoKey] as? WKFrameInfo
+            if params?[CYLJSBridgeEngine.noDataKey] != nil {
+                params = nil
+            }
+        }
         guard var moduleName = message.module, var methodName = message.method else {
             #if DEBUG
             NSLog("CYLJSBridge Error: module or method is not found")
@@ -128,6 +151,18 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
             }
         }
 
+        if fromPage, CYLJSBridgeEngine.modulesReadingFrameKeys.contains(moduleName) {
+            var withKeys = params ?? [:]
+            for (key, value) in frameKeys { withKeys[key] = value }
+            params = withKeys
+        } else if fromPage, let frame = message.frameInfo, !frame.isMainFrame {
+            // [EN] An app's module: the address of the calling iframe is the released contract (absent for the main frame). The value is WebKit's, or "null" when unknown.
+            // [CN] App 自己的模块：调用方 iframe 的地址是已发布的约定（主 frame 没有该项）。值来自 WebKit，未知时为 "null"。
+            var withURL = params ?? [:]
+            withURL[CYLJSBridgeEngine.frameURLKey] = (frameKeys[CYLJSBridgeEngine.frameURLKey] as? String) ?? "null"
+            params = withURL
+        }
+
         /**
          [EN] Module initialization.
          [CN] 模块初始化
@@ -170,6 +205,8 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
                     let callbackMessageResponse = CYLJSBridgeMessage()
                     callbackMessageResponse.messageType = .callback
                     callbackMessageResponse.callbackId = callbackId
+                    callbackMessageResponse.frameOrigin = message.frameOrigin
+                    callbackMessageResponse.frameInfo = message.frameInfo
                     callbackMessageResponse.data = response
                     CYLJSBridgeLogger.log("Send out", module: resolvedModuleName, method: resolvedMethodName, data: response)
                     self.dispatchMessageResponse(callbackMessageResponse)
@@ -234,10 +271,14 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
         var messageJson = [String: Any]()
         messageJson["messageType"] = message.messageType == .callback ? "callback" : "event"
         messageJson["callbackId"] = message.callbackId
+        messageJson["frameOrigin"] = message.frameOrigin
         messageJson["eventName"] = message.eventName
         messageJson["data"] = message.data
 
-        CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window.CYLJSBridge._handleMessageFromNative", withJson: messageJson, in: engine?.webView) { _, error in
+        // [EN] An answer to a call of a frame is evaluated in that frame (and only if it still shows a document of the same origin); native events
+        //      and answers to native callers go to the main frame.
+        // [CN] 对某个 frame 的调用的应答在该 frame 中执行（且该 frame 仍显示同源文档）；原生事件与对原生调用方的应答发往主 frame。
+        CYLJSBridgeJSExecutor.evaluateJavaScriptFunction("window.CYLJSBridge._handleMessageFromNative", withJson: messageJson, in: engine?.webView, frame: message.frameInfo, origin: message.frameOrigin) { _, error in
             #if DEBUG
             if let error = error {
                 NSLog("CYLJSBridge Error: evaluate JavaScript error %@", error as NSError)

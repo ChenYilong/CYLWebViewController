@@ -18,22 +18,27 @@ import { webview } from '@kit.ArkWeb';
 import { socket, connection } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import {
-  CYLConnectSession, CYLHostMappingTable, CYLProxyClient, CYLProxyNetwork, CYLProxyUpstream, cylParseHostMappings
+  CYLConnectSession, CYLHostMappingTable, CYLProxyClient, CYLProxyNetwork, CYLProxyUpstream, CYLProxyLifecycle,
+  cylCloseQuietly, cylStopProxyServer,
+  CYLOrderedWriter, cylOnSocketEnd,
+  cylParseHostMappings
 } from './CYLHostMappingProxy';
 
 class CYLTcpClient implements CYLProxyClient {
-  private connection: socket.TCPSocketConnection;
+  private writer: CYLOrderedWriter;
 
   constructor(connection: socket.TCPSocketConnection) {
-    this.connection = connection;
+    this.writer = new CYLOrderedWriter(
+      (bytes: Uint8Array): Promise<void> => connection.send({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer }),
+      (): void => cylCloseQuietly((): Promise<void> => connection.close()));
   }
 
   write(bytes: Uint8Array): void {
-    this.connection.send({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer }).catch((): void => {});
+    this.writer.write(bytes);
   }
 
-  close(): void {
-    this.connection.close().catch((): void => {});
+  close(now?: boolean): void {
+    this.writer.close(now === true);
   }
 }
 
@@ -44,7 +49,7 @@ class CYLTcpNetwork implements CYLProxyNetwork {
     this.table = table;
   }
 
-  resolve(host: string): Promise<string | null> {
+  resolve(host: string): Promise<string | string[] | null> {
     return this.table.resolve(host, async (name: string): Promise<string | null> => {
       try {
         const addresses = await connection.getAddressesByName(name);
@@ -60,11 +65,21 @@ class CYLTcpNetwork implements CYLProxyNetwork {
     tcp.on('message', (value: socket.SocketMessageInfo): void => {
       onData(new Uint8Array(value.message));
     });
-    tcp.on('close', (): void => {
-      onClose();
-    });
+    cylOnSocketEnd(
+      (ended: () => void): void => {
+        tcp.on('close', (): void => ended());
+      },
+      (ended: () => void): void => {
+        tcp.on('error', (): void => ended());
+      },
+      onClose);
     const address: socket.NetAddress = { address: ip, port: port, family: ip.includes(':') ? 2 : 1 };
-    await tcp.connect({ address: address, timeout: 15000 });
+    try {
+      await tcp.connect({ address: address, timeout: 15000 });
+    } catch (error) {
+      tcp.close().catch((): void => {});
+      throw error as Error;
+    }
     return {
       write: (bytes: Uint8Array): void => {
         tcp.send({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer }).catch((): void => {});
@@ -82,23 +97,31 @@ export class CYLWebHostMapping {
   private static table: CYLHostMappingTable = new CYLHostMappingTable();
   private static server: socket.TCPSocketServer | null = null;
   private static port: number = 0;
+  private static sessions: Set<CYLConnectSession> = new Set<CYLConnectSession>();
+  private static lifecycle: CYLProxyLifecycle = new CYLProxyLifecycle(
+    (): Promise<string | null> => CYLWebHostMapping.startProxy(), (): Promise<void> => CYLWebHostMapping.stopProxy());
 
   /** [EN] The port of the local proxy while enabled, else 0. [CN] 启用期间本地代理的端口，否则为 0。 */
   static get proxyPort(): number {
     return CYLWebHostMapping.port;
   }
 
+  /** [EN] True from the `enable` call until `disable` is called or `enable` fails. [CN] 从调用 `enable` 起为 true，直到调用 `disable` 或 `enable` 失败。 */
   static get isEnabled(): boolean {
-    return CYLWebHostMapping.server !== null;
+    return CYLWebHostMapping.lifecycle.enabled;
   }
 
   /**
-   * [EN] Starts the proxy (the first call) and sets the mapping. `mappings`: "host=ip" lines or a record. Resolves with null
+   * [EN] Starts the proxy (the first call) and sets the mapping. `mappings`: "host=ip" lines or a record; several IPs ("host=ip1,ip2") are tried in order. Resolves with null
    *      when the proxy override is in place (load pages after this), else with the reason.
-   * [CN] 启动代理（首次调用）并设置映射。`mappings`：“host=ip” 行或对象。代理覆盖生效后以 null 完成（此后再加载页面），否则以原因完成。
+   * [CN] 启动代理（首次调用）并设置映射。`mappings`：“host=ip” 行或对象；多个 IP（“host=ip1,ip2”）按顺序尝试。代理覆盖生效后以 null 完成（此后再加载页面），否则以原因完成。
    */
   static async enable(mappings: string | Record<string, string>): Promise<string | null> {
     CYLWebHostMapping.table.set(cylParseHostMappings(mappings));
+    return CYLWebHostMapping.lifecycle.enable();
+  }
+
+  private static async startProxy(): Promise<string | null> {
     if (CYLWebHostMapping.server !== null) {
       return null;
     }
@@ -107,9 +130,12 @@ export class CYLWebHostMapping {
       await server.listen({ address: '127.0.0.1', port: 0, family: 1 });
       CYLWebHostMapping.port = (await server.getLocalAddress()).port ?? 0;
     } catch (error) {
+      cylCloseQuietly((): Promise<void> => server.close());
+      CYLWebHostMapping.port = 0;
       return 'listen failed: ' + (error as BusinessError).message;
     }
     if (CYLWebHostMapping.port === 0) {
+      cylCloseQuietly((): Promise<void> => server.close());
       return 'the proxy has no port';
     }
     server.on('connect', (client: socket.TCPSocketConnection): void => {
@@ -119,12 +145,21 @@ export class CYLWebHostMapping {
           CYLWebHostMapping.onTunnel(host, port, ip);
         }
       };
+      CYLWebHostMapping.sessions.add(session);
+      session.onClosed = (): void => {
+        CYLWebHostMapping.sessions.delete(session);
+      };
       client.on('message', (value: socket.SocketMessageInfo): void => {
         session.feed(new Uint8Array(value.message));
       });
-      client.on('close', (): void => {
-        session.clientClosed();
-      });
+      cylOnSocketEnd(
+        (ended: () => void): void => {
+          client.on('close', (): void => ended());
+        },
+        (ended: () => void): void => {
+          client.on('error', (): void => ended());
+        },
+        (): void => session.clientClosed());
     });
     CYLWebHostMapping.server = server;
     return new Promise<string | null>((resolve: (value: string | null) => void): void => {
@@ -149,6 +184,10 @@ export class CYLWebHostMapping {
 
   /** [EN] Removes the proxy override and stops the proxy. [CN] 移除代理覆盖并停止代理。 */
   static disable(): Promise<void> {
+    return CYLWebHostMapping.lifecycle.disable();
+  }
+
+  private static stopProxy(): Promise<void> {
     return new Promise<void>((resolve: () => void): void => {
       try {
         webview.ProxyController.removeProxyOverride((): void => {
@@ -168,7 +207,7 @@ export class CYLWebHostMapping {
     CYLWebHostMapping.port = 0;
     if (server !== null) {
       server.off('connect');
-      server.close().catch((): void => {});
     }
+    cylStopProxyServer(CYLWebHostMapping.sessions, server === null ? null : (): Promise<void> => server.close());
   }
 }

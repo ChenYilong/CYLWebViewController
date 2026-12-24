@@ -29,7 +29,7 @@ import {
   cylCompareState, cylCompareSwitch, cylCoveredText, cylDefaultFieldText, cylFieldLabel, cylHasField, cylIsChecklist,
   cylManualVerdict, cylProbeRow, cylRefusal, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows,
   cylRunningText, cylScore, cylSectionTitle, cylSingleSummary, cylStatusOf, cylStatusTitle, cylSummaryOf, cylSwitchUse,
-  cylUnservedLine, cylUnservedText, cylVerdictOf
+  cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches
 } from './CYLExampleScenarioLogic';
 
 /**
@@ -144,6 +144,13 @@ export struct CYLExampleBrowserPage {
   private blankFirst: boolean = false;
   private pendingUrl: string = '';
   private runId: number = 0;
+  // [EN] Settles when the last `hostMapping` switch is in place; a run loads its page only then. [CN] 最近一次 `hostMapping` 开关生效时完成；运行在此之后才加载页面。
+  private mappingReady: Promise<void> = Promise.resolve();
+  // [EN] The switch tags of the open detail and which are selected, to take back one that failed to come on. [CN] 已打开详情的开关标签及其选中项，用于撤回打开失败的开关。
+  private switchServed: string[] = [];
+  // [EN] The `hostMapping` switch as it was before the running card set its own (null: nothing to put back). [CN] 运行中的卡片设置自己的 `hostMapping` 开关之前的状态（null：无需恢复）。
+  private mappingBeforeRun: boolean | null = null;
+  private switchSelected: string[] = [];
   // [EN] UNVERIFIED (static code). The browser is made again when the Ajax hook is switched: the engine reads the script
   //      when it is created. [CN] 未验证（静态代码）。切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本。
   @State private browserVisible: boolean = true;
@@ -196,29 +203,55 @@ export struct CYLExampleBrowserPage {
     return this.cases.find((c: CYLCase): boolean => c.id === this.selectedId);
   }
 
-  // [EN] Opens the detail of a card: the switches it uses that this platform serves (none today) as the example's tags, and
-  //      the field prefilled from the file. [CN] 打开卡片详情：它使用的、本平台可提供的开关（目前没有）以示例的标签显示，以及按文件预填的输入框。
+  // [EN] Opens the detail of a card: the switches it uses that this platform serves as the example's tags, and
+  //      the field prefilled from the file. [CN] 打开卡片详情：它使用的、本平台可提供的开关以示例的标签显示，以及按文件预填的输入框。
   private open(c: CYLCase): void {
     this.selectedId = c.id;
     this.rows = [];
     this.summary = '';
     this.message = '';
     const served = cylSwitchUse(c, this.testData.unserved).served;
-    this.switchList.menuDataSource = cylExampleSwitchSource(
-      served.map((id: string): string => this.testData.toggleTitles.get(id) ?? id),
-      served.map((id: string): string => ''), served.map((id: string): boolean => true));
+    this.switchServed = served;
+    this.showSwitches(served, this.liveSwitches());
     // [EN] UNVERIFIED (static code): `ajaxHook`, `webViewPool` and `hostMapping` are live on HarmonyOS now, so the tags of the case are
     //      selectable and change the switches (`menuDidChangeSelectedItems` is the name of the Android port and was seen working on
     //      the emulator for `ajaxHook`). [CN] 未验证（静态代码）：`ajaxHook`、`webViewPool`、`hostMapping` 现在在鸿蒙上可用，
     //      因此用例的标签可选并会改变开关。
     const switchDelegate: CYLMenuDelegate = {
       menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
-        this.applySwitches(indexPaths.map((p: CYLIndexPath): string => served[p.item]));
+        this.applySwitches(cylMergedSwitches(served, indexPaths.map((p: CYLIndexPath): string => served[p.item]), this.liveSwitches()));
       }
     };
     this.switchList.menuDelegate = switchDelegate;
-    this.switchList.reloadMenuData();
     this.mappingBar.setText(cylDefaultFieldText(c), false);
+  }
+
+  // [EN] The switches that are on now. [CN] 当前已开启的开关。
+  private liveSwitches(): string[] {
+    const on: string[] = [];
+    if (this.config.enableAjaxHook) {
+      on.push('ajaxHook');
+    }
+    if (CYLWebViewPreloader.isEnabled) {
+      on.push('webViewPool');
+    }
+    if (CYLWebHostMapping.isEnabled) {
+      on.push('hostMapping');
+    }
+    return on;
+  }
+
+  // [EN] Every served tag stays selectable; the selection is set after the reload (the setter refuses a position the menu does not have yet).
+  //      [CN] 所有可提供的标签保持可选；重新加载后再设置选中状态（setter 会拒绝菜单中尚不存在的位置）。
+  private showSwitches(served: string[], on: string[]): void {
+    this.switchList.menuDataSource = cylExampleSwitchSource(
+      served.map((id: string): string => this.testData.toggleTitles.get(id) ?? id),
+      served.map((id: string): string => ''), served.map((id: string): boolean => true));
+    this.switchList.reloadMenuData();
+    this.switchList.selectedIndexPaths = cylSelectedPositions(served, on).map((item: number): CYLIndexPath => {
+      const path: CYLIndexPath = { section: 0, item: item };
+      return path;
+    });
   }
 
   // [EN] The text of the field of the open detail, else the file's. [CN] 已打开详情的输入框文字，否则取文件中的值。
@@ -228,9 +261,9 @@ export struct CYLExampleBrowserPage {
 
   // [EN] Runs a card once: loads about:blank first (the end of the previous page is over before the target loads, so a stale event
   //      cannot end this run), then the address; waits for the end of the load (30 s at most), runs the checks and stores the verdict.
-  //      HarmonyOS serves no switch, so `switches` cannot be applied: the page runs as the library is.
+  //      Of the card's `switches` only `hostMapping` is applied by the run; the Ajax hook and the pool stay as the tags are set.
   // [CN] 运行一张卡片：先加载 about:blank（上一页在目标加载前已结束，过期事件无法结束本次运行），再加载地址；等待加载结束（最多 30 秒），
-  //      执行检查并保存结论。鸿蒙不提供任何开关，因此 `switches` 无法应用：页面按库的现状运行。
+  //      执行检查并保存结论。卡片的 `switches` 中只有 `hostMapping` 由运行过程应用；Ajax hook 与池保持标签的现状。
   private runOne(c: CYLCase): Promise<void> {
     return new Promise<void>((resolve: () => void): void => {
       const fieldText = this.fieldText(c);
@@ -239,13 +272,6 @@ export struct CYLExampleBrowserPage {
         this.message = refusal;
         resolve();
         return;
-      }
-      // [EN] A card with a mapping field (DNS cases B, C, D, ...) runs with the mapping of its field while `hostMapping` is on; without this
-      //      the proxy keeps the start parameter's mapping (empty), and case B (github.com=127.0.0.1) would load the real page.
-      // [CN] 带映射输入框的卡片（DNS 用例 B、C、D 等）在 `hostMapping` 开启时使用其输入框中的映射；否则代理沿用启动参数的映射（为空），
-      //      用例 B（github.com=127.0.0.1）就会加载到真实页面。
-      if (CYLWebHostMapping.isEnabled && cylHasField(c)) {
-        CYLWebHostMapping.setHostMappings(fieldText);
       }
       this.runId++;
       const id = this.runId;
@@ -268,6 +294,29 @@ export struct CYLExampleBrowserPage {
   // [EN] A "Local server" card starts the example's own server first (the port is only known then); then about:blank, then the address. [CN] “Local server”卡片先启动示例自己的服务器（此时才知道端口）；然后加载 about:blank，再加载地址。
   private async startAndLoad(c: CYLCase, fieldText: string, id: number): Promise<void> {
     try {
+      await this.mappingReady;
+      if (this.runId !== id || this.waiting !== c) {
+        return;
+      }
+      // [EN] The card runs with its own `hostMapping` switch: on with the text of its field, or off. Set before the local server starts, since closing
+      //      one TCP server may end the others (OpenHarmony 6.0): after a `disable` a running local server is started again.
+      // [CN] 卡片按自己的 `hostMapping` 开关运行：开启时用其输入框文字，否则关闭。在本地服务器启动前设置，因为关闭一个 TCP 服务器可能
+      //      连带结束其他服务器（OpenHarmony 6.0）：`disable` 之后重新启动正在运行的本地服务器。
+      const mapping = cylRunMapping(c, fieldText, AppStorage.get<string>('cylHostMappings') ?? '');
+      if (this.mappingBeforeRun === null) {
+        this.mappingBeforeRun = CYLWebHostMapping.isEnabled;
+      }
+      if (mapping === null) {
+        if (CYLWebHostMapping.isEnabled) {
+          await CYLWebHostMapping.disable();
+          await this.restartLocalServerIfRunning();
+        }
+      } else {
+        const reason: string | null = await CYLWebHostMapping.enable(mapping);
+        if (reason !== null) {
+          throw new Error('host mapping: ' + reason);
+        }
+      }
       if (c.group === 'localServer') {
         await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
       }
@@ -322,9 +371,31 @@ export struct CYLExampleBrowserPage {
     }
   }
 
+  private async restartLocalServerIfRunning(): Promise<void> {
+    if (CYLExampleLocalServer.port > 0) {
+      await CYLExampleLocalServer.stop();
+      await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
+    }
+  }
+
+  // [EN] Puts the `hostMapping` switch back after a run or the whole queue; the next run waits for it. [CN] 单次运行或整个队列结束后恢复 `hostMapping` 开关；下一次运行会等待完成。
+  private restoreMapping(): void {
+    const before = this.mappingBeforeRun;
+    if (before === null) {
+      return;
+    }
+    this.mappingBeforeRun = null;
+    if (before) {
+      this.mappingReady = CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '').then((reason: string | null): void => {});
+    } else if (CYLWebHostMapping.isEnabled) {
+      this.mappingReady = CYLWebHostMapping.disable().then((): Promise<void> => this.restartLocalServerIfRunning());
+    }
+  }
+
   // [EN] `ajaxHook` on or off: the config is set and the browser is made again (the page is loaded again from its start address).
   // [CN] `ajaxHook` 开或关：设置 config 并重新创建浏览器（页面从起始地址重新加载）。
   private applySwitches(selected: string[]): void {
+    this.switchSelected = selected;
     this.applyPoolAndMapping(selected.includes('webViewPool'), selected.includes('hostMapping'));
     const ajaxHook = selected.includes('ajaxHook');
     if (this.config.enableAjaxHook === ajaxHook) {
@@ -357,13 +428,31 @@ export struct CYLExampleBrowserPage {
     }
     if (mapping !== CYLWebHostMapping.isEnabled) {
       if (mapping) {
-        CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '').then((reason: string | null): void => {
-          this.message = reason === null ? 'Host mapping ON: proxy on 127.0.0.1:' + CYLWebHostMapping.proxyPort.toString() : 'Host mapping: ' + reason;
+        this.mappingReady = CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '').then((reason: string | null): void => {
+          this.mappingSettled(true, reason);
         });
       } else {
-        CYLWebHostMapping.disable().then((): void => {
-          this.message = 'Host mapping OFF';
+        this.mappingReady = CYLWebHostMapping.disable().then((): void => {
+          this.mappingSettled(false, null);
         });
+      }
+    }
+  }
+
+  // [EN] A changed mapping reloads the page; a failed `enable` takes its tag back. [CN] 映射改变后刷新页面；`enable` 失败则撤回其标签。
+  private mappingSettled(on: boolean, reason: string | null): void {
+    const outcome = cylMappingOutcome(on, reason, CYLWebHostMapping.proxyPort, CYLWebHostMapping.isEnabled,
+      this.running || this.waiting !== undefined);
+    this.message = outcome.message;
+    if (outcome.untag && this.switchServed.includes('hostMapping')) {
+      const flags = cylSwitchFlags(this.switchServed, this.switchSelected, 'hostMapping');
+      this.showSwitches(this.switchServed, this.switchServed.filter((id: string, index: number): boolean => flags[index]));
+    }
+    if (outcome.reload) {
+      try {
+        this.controller.refresh();
+      } catch (error) {
+        // [EN] No page attached yet: the next load uses the new setting. [CN] 尚未挂载页面：下次加载使用新设置。
       }
     }
   }
@@ -425,6 +514,7 @@ export struct CYLExampleBrowserPage {
     if (this.message.startsWith('Running')) {
       this.message = '';
     }
+    this.restoreMapping();
     this.running = false;
   }
 
@@ -438,6 +528,7 @@ export struct CYLExampleBrowserPage {
       this.message = cylRunAllProgress(i, queue.length, queue[i].title);
       await this.runOne(queue[i]);
     }
+    this.restoreMapping();
     this.running = false;
     this.message = cylRunAllDone(queue.length);
   }
@@ -510,7 +601,7 @@ export struct CYLExampleBrowserPage {
               })
             }
           }
-        }, (c: CYLCase): string => c.id)
+        }, (c: CYLCase): string => c.id + ':' + this.verdictOf(c))  // [EN] The verdict is in the key: `chip` takes its status by value and is not redrawn otherwise. [CN] 结论写进 key：`chip` 按值接收状态，否则不会重绘。
         ListItem() {
           Column({ space: 4 }) {
             Text('Switches').fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_secondary'))
@@ -630,9 +721,8 @@ export struct CYLExampleBrowserPage {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
-  // [EN] Run once, and Compare ON vs OFF when the case has a compare switch; disabled with the plain reason where the switch cannot
-  //      be flipped (HarmonyOS serves none), so only the single run exists here. [CN] 运行一次；用例有对比开关时显示 Compare ON vs OFF，
-  //      开关无法切换时禁用并给出明确原因（鸿蒙一个也不提供），因此这里只能单次运行。
+  // [EN] Run once, and Compare ON vs OFF when the case has a compare switch; the compare button is disabled with the plain reason
+  //      where it cannot run. [CN] 运行一次；用例有对比开关时显示 Compare ON vs OFF，无法运行时禁用并给出明确原因。
   // [EN] The compare switch counts as not flippable until the compare run (flip, load again, run twice) is written for HarmonyOS: the
   //      tags can be switched by hand and Run pressed twice. [CN] 在鸿蒙的对比运行（切换、重新加载、运行两次）写好之前，对比开关视为不可切换：
   //      可手动切换标签并按两次 Run。

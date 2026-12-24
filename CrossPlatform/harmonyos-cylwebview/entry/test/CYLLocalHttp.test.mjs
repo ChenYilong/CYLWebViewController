@@ -235,3 +235,45 @@ test('addresses: {port} is replaced', () => {
   assert.equal(R.cylResolveLocalAddress('http://api.cyl.test:{port}/dns', 5555), 'http://api.cyl.test:5555/dns');
   assert.equal(R.cylResolveLocalAddress('http://127.0.0.1:{port}/web/', 1), 'http://127.0.0.1:1/web/');
 });
+
+test('a Host header outside the allow-list, or none, is a 403 (DNS rebinding)', () => {
+  const r = new H.CYLLocalRouter('t', R.CYL_LOCAL_HOSTS);
+  R.cylRegisterExampleRoutes(r, (host) => 'http://' + host + ':4321');
+  const status = (head) => r.handle(parse('GET /dns?token=t HTTP/1.1\r\n' + head + '\r\n').request).status;
+  assert.equal(status('Host: 127.0.0.1:4321\r\n'), 200);
+  assert.equal(status('Host: LocalHost:4321\r\n'), 200);
+  assert.equal(status('Host: api.cyl.test\r\n'), 200);
+  assert.equal(status('Host: evil.example:4321\r\n'), 403);
+  assert.equal(status('Host: 127.0.0.1.evil.example\r\n'), 403);
+  assert.equal(status(''), 403);
+});
+
+test('the redirect chain passes the token on', () => {
+  const r = router('s3cret');
+  const location = (target) => get(r, target).headers.find((h) => h.name === 'Location').value;
+  assert.match(location('/sso/start?token=s3cret'), /^http:\/\/localhost:4321\/sso\/hop\?start=.*&token=s3cret$/);
+  assert.match(location('/sso/hop?start=a&token=s3cret'), /^http:\/\/127\.0\.0\.1:4321\/sso\/final\?.*&token=s3cret$/);
+  assert.match(location('/sso/final?start=a&hop=b&token=s3cret'), /^\/web\/local\/sso\.html\?.*&token=s3cret$/);
+});
+
+test('the connection deadline: trickled bytes do not extend it, an answer gets its own delay', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let expired = 0;
+  const d = new H.CYLConnectionDeadline(() => expired++, 100);
+  d.start();
+  t.mock.timers.tick(99);
+  assert.equal(expired, 0);
+  t.mock.timers.tick(1);
+  assert.equal(expired, 1);
+  d.start();
+  t.mock.timers.tick(90);
+  d.answering(500);
+  t.mock.timers.tick(599);
+  assert.equal(expired, 1);
+  t.mock.timers.tick(1);
+  assert.equal(expired, 2);
+  d.start();
+  d.stop();
+  t.mock.timers.tick(1000);
+  assert.equal(expired, 2);
+});

@@ -60,10 +60,10 @@ export function cylExampleSwitchSource(titles: string[], subtitles: string[], en
 
 /**
  * [EN] Reads the shared data file (copied into rawfile/ by entry/hvigorfile.ts, as the catalog is).
- *      TODO: HarmonyOS serves none of the 13 switches (no `api` entry for it in the file: the Ajax hook, the HTTPDNS
- *      proxy, the pool and the others are not ported), so every switch is disabled with its `notReady` text.
- * [CN] 读取共用数据文件（与目录一样由 entry/hvigorfile.ts 拷贝到 rawfile/）。TODO：鸿蒙不提供这 13 个开关中的任何一个（文件中没有
- *      鸿蒙的 `api` 项：Ajax hook、HTTPDNS 代理、池等均未移植），因此每个开关都显示为不可用并给出 `notReady` 文字。
+ *      A switch with a `harmonyOS` entry under `api` in the file is served (the Ajax hook, the web view pool, the host mapping);
+ *      every other one is disabled with its `notReady` or `todo` text.
+ * [CN] 读取共用数据文件（与目录一样由 entry/hvigorfile.ts 拷贝到 rawfile/）。文件中 `api` 下有 `harmonyOS` 项的开关可用
+ *      （Ajax hook、WebView 池、主机映射）；其余开关显示为不可用，并给出 `notReady` 或 `todo` 文字。
  */
 export function cylExampleTestData(context: common.Context): CYLExampleTestData {
   const bytes = context.resourceManager.getRawFileContentSync('catalog/cyl_webview_scenarios.json');

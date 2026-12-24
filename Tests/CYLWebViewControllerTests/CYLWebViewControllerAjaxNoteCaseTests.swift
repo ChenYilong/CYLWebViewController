@@ -11,6 +11,7 @@ final class CYLWebViewControllerAjaxNoteCaseTests: XCTestCase {
     private var server = CYLLocalHTTPServer()
     private var webView: CYLWebView?
     private var engine: CYLJSBridgeEngine?
+    private var window: UIWindow?
     private let waiter = CYLNavigationWaiter()
 
     override func setUp() {
@@ -18,6 +19,11 @@ final class CYLWebViewControllerAjaxNoteCaseTests: XCTestCase {
         server = CYLLocalHTTPServer()
         XCTAssertTrue(server.start())
         let webView = makeWebView()
+        // [EN] In a window, as in the other classes: a web view in no window stops answering `evaluateJavaScript` about a second after the page loaded (iOS 26.5 simulator, also a plain web view without this library). [CN] 与其他测试类一样放进窗口：不在窗口里的 web view 在页面加载约一秒后不再应答 `evaluateJavaScript`（iOS 26.5 模拟器，不含本库的普通 web view 也一样）。
+        let window = UIWindow(frame: webView.frame)
+        window.addSubview(webView)
+        window.isHidden = false
+        self.window = window
         webView.navigationDelegate = waiter
         let engine = CYLJSBridgeEngine.bridge(for: webView)
         engine.config.enableAjaxHook = true
@@ -33,6 +39,8 @@ final class CYLWebViewControllerAjaxNoteCaseTests: XCTestCase {
         webView?.navigationDelegate = nil
         webView = nil
         engine = nil
+        window?.isHidden = true
+        window = nil
         deleteTestCookies()
         server.stop()
         super.tearDown()
@@ -255,8 +263,9 @@ final class CYLWebViewControllerAjaxNoteCaseTests: XCTestCase {
     /// [CN] 对照：同一段代码在不带 bridge、不带 hook 的原生 WKWebView 中执行。
     func testSynchronousRequestOrderInAPlainWebView() {
         engine?.config.enableAjaxHook = false
-        let plain = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: WKWebViewConfiguration())
+        let plain = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: cylTestConfiguration())
         let plainWaiter = CYLNavigationWaiter()
+        showInWindow(plain)
         plain.navigationDelegate = plainWaiter
         loadPage(URL(string: "http://127.0.0.1:\(server.port)/page") ?? URL(fileURLWithPath: "/"), in: plain, waiter: plainWaiter)
         XCTAssertEqual(evaluate(synchronousSnippet, in: plain) as? String, "1,2:echo:POST:bodyData,3")

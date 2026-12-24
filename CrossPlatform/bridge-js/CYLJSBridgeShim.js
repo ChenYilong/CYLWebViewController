@@ -9,6 +9,20 @@
  *      window.CYLJSBridgeNative（Android、HarmonyOS、Flutter）或 window.ReactNativeWebView。
  */
 (function () {
+  // [EN] Android answers the calling frame on the object it posted to. [CN] Android 在发消息所用的对象上直接应答调用 frame。
+  var native = window.CYLJSBridgeNative;
+  if (native && typeof native.addEventListener === 'function' && !native.cylListening) {
+    try { native.cylListening = true; } catch (e) {}
+    native.addEventListener('message', function (event) {
+      var message;
+      try { message = JSON.parse(event.data); } catch (e) { return; }
+      if (message && message.messageType) {
+        if (window.CYLJSBridge) window.CYLJSBridge._handleMessageFromNative(event.data, true);
+      } else if (message && message.ajaxType && window._CYLJSBridgeXHR) {
+        window._CYLJSBridgeXHR.setProperties(event.data, true);
+      }
+    });
+  }
   var handlers = (window.webkit = window.webkit || {}).messageHandlers = (window.webkit.messageHandlers || {});
   if (handlers.CYLJSBridgeMessage) return;
   handlers.CYLJSBridgeMessage = {

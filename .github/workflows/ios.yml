@@ -3,19 +3,25 @@
 #      yaml test cases"). See docs/CI.md.
 #      - changes: a push that changed only documents skips the jobs below (scripts/ci-changes.sh, scripts/ci-docs-only.sh).
 #      - shellcheck: the CI scripts, and the test cases of scripts/ci-docs-only.sh.
-#      - js-bundle: the JavaScript the package ships is what TS/src builds (scripts/ts-bundle-check.sh).
-#      - spm: the package manifest parses and the library builds for the iOS simulator.
+#      - js-bundle: the JavaScript the package ships is what TS/src builds (scripts/ts-bundle-check.sh), and
+#        the copies of the other platforms are up to date (scripts/sync-bridge-js.js --check).
+#      - spm: the package manifest parses; the library, every product and every test target build for the iOS simulator.
 #      - unit-tests: the package tests on an iOS simulator (scripts/unit-tests.sh).
 #      - demo: the demo app, which uses the local package (scripts/ci-build-example.sh).
+#      Owner, 2026-12-23: CI keeps only the compile checks (shellcheck, js-bundle, spm, demo); `unit-tests` runs only on a manual
+#      trigger (workflow_dispatch). The integrator tests on its own machine. Nothing is deleted.
 #      Runner: `macos-26`; set the repository variable MACOS_RUNNER to use another one without editing this file.
 # [CN] 在 GitHub 托管 runner 上运行 iOS CI，参照 CYLTabBarController 的 ios.yml（owner，2026-12-12："模仿cyltabbarcontroller
 #      结合所有分支的新增功能，追加ci yaml 测试用例"）。见 docs/CI.md。
 #      - changes：只改文档的推送跳过下面的任务（scripts/ci-changes.sh、scripts/ci-docs-only.sh）。
 #      - shellcheck：CI 脚本，以及 scripts/ci-docs-only.sh 的测试用例。
-#      - js-bundle：包内发布的 JavaScript 与 TS/src 的构建结果一致（scripts/ts-bundle-check.sh）。
-#      - spm：包的 manifest 可解析，库可为 iOS 模拟器编译。
+#      - js-bundle：包内发布的 JavaScript 与 TS/src 的构建结果一致（scripts/ts-bundle-check.sh），
+#        其他平台的拷贝也是最新的（scripts/sync-bridge-js.js --check）。
+#      - spm：包的 manifest 可解析；库、全部 product 与全部测试 target 可为 iOS 模拟器编译。
 #      - unit-tests：在 iOS 模拟器上运行包测试（scripts/unit-tests.sh）。
 #      - demo：使用本地包的 Demo App（scripts/ci-build-example.sh）。
+#      owner，2026-12-23：CI 只保留编译检查（shellcheck、js-bundle、spm、demo）；`unit-tests` 只在手动触发（workflow_dispatch）时运行。
+#      集成者在自己的机器上测试。没有删除任何任务。
 #      Runner：`macos-26`；设置仓库变量 MACOS_RUNNER 可在不改本文件的情况下更换。
 name: iOS
 
@@ -88,6 +94,9 @@ jobs:
         with:
           node-version: 22
       - run: bash scripts/ts-bundle-check.sh
+      # [EN] The copies Android, Flutter, React Native and HarmonyOS ship are those of TS/src. [CN] Android、Flutter、React Native、鸿蒙发布的拷贝与 TS/src 一致。
+      - name: The bridge script copies of the other platforms are up to date
+        run: node scripts/sync-bridge-js.js --check
 
   spm:
     name: SwiftPM manifest and library build
@@ -97,7 +106,7 @@ jobs:
       group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-spm', github.ref) || format('ios-skip-{0}-spm', github.run_id) }}
       cancel-in-progress: false
     runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Versions
@@ -116,6 +125,17 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/DerivedData/spm \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/spm.log
+      # [EN] Compiles every product (the network engine too) and every Swift test target, and runs nothing: with `unit-tests`
+      #      manual, no other automatic job compiles them.
+      # [CN] 编译全部 product（含网络引擎）与全部 Swift 测试 target，不运行任何测试：`unit-tests` 改为手动后，没有其他自动任务编译它们。
+      - name: Compile all products and test targets
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -scheme CYLWebViewController-Package \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData/spm \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/spm-tests.log
       - name: Warnings summary
         if: always()
         run: |
@@ -130,7 +150,7 @@ jobs:
   unit-tests:
     name: Unit tests
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.code == 'true'
     concurrency:
       group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-unit-tests', github.ref) || format('ios-skip-{0}-unit-tests', github.run_id) }}
       cancel-in-progress: false

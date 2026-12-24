@@ -68,6 +68,8 @@ android {
 
     defaultConfig {
         minSdk = 24
+        // [EN] The plugin compiles the core's sources, so it hands the core's R8 rules to the app. [CN] 插件编译核心源码，因此把核心的 R8 规则交给 App。
+        consumerProguardFiles("$cylAndroidRoot/cylwebview/consumer-rules.pro")
     }
 }
 
@@ -98,4 +100,9 @@ dependencies {
     // [EN] CYLLocalProxy (CYLCURLNetworking) for the core's opt-in `CYLWebViewHttpDns`: a static Maven repository, pinned by commit.
     // [CN] 核心可选启用的 `CYLWebViewHttpDns` 所用的 CYLLocalProxy（CYLCURLNetworking）：静态 Maven 仓库，按提交固定。
     implementation("com.chenyilong:cyllocalproxy:0.1.0")
+    // [EN] For the core's `CYLLocalServer`, compiled here: versions of Example-Android/gradle/libs.versions.toml. [CN] 这里一并编译的核心 `CYLLocalServer` 所需，版本同 libs.versions.toml。
+    implementation("io.ktor:ktor-server-cio:3.3.5")
+    implementation("org.slf4j:slf4j-nop:2.0.17")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    testImplementation("junit:junit:4.13.2")
 }

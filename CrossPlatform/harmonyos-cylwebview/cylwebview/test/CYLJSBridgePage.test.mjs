@@ -42,8 +42,8 @@ function page() {
     FileReader: function () {}, Event: function () {}, HTMLFormElement: function () {}, HTMLIFrameElement: function () {},
     Element: function () {}, Node: function () {},
     // CYLJSBridgeEngine.handlePrompt: the answer, or '' for none.
-    prompt(key, text) { return key === 'CYLJSBridge' ? dispatcher.handleSyncCall(text) ?? '' : null; },
-    CYLJSBridgeNative: { postMessage(text) { dispatcher.dispatchMessageFromJS(text); } },
+    prompt(key, text) { return key === 'CYLJSBridge' ? dispatcher.handleSyncCall(text, window.location.href) ?? '' : null; },
+    CYLJSBridgeNative: { postMessage(text) { dispatcher.dispatchMessageFromJS(text, window.location.href); } },
   };
   window.window = window; window.self = window; window.top = window; window.parent = window;
   context = vm.createContext(window);

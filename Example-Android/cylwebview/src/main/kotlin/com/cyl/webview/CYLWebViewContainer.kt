@@ -137,6 +137,9 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     // [CN] 主 frame 被要求加载的地址（SSL 错误之前不会有 `onPageStarted`）：该地址或 WebView 待加载地址的 SSL 错误是页面加载失败，其他地址的是子资源。
     private var startedAddress: String? = null
 
+    // [EN] The address of the load that failed, until another page starts: Retry loads it. [CN] 加载失败的地址，直到下一个页面开始加载：“重试”加载它。
+    private var failedAddress: String? = null
+
     // [EN] When the last rebuild happened: a page that ends its render process on every load must not loop.
     // [CN] 上一次重建的时间：每次加载都会使渲染进程退出的页面不能造成死循环。
     private var lastRebuildUptime = 0L
@@ -243,6 +246,12 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                 this@CYLWebViewContainer.onPageFinished(url)
             }
 
+            // [EN] Called for the main frame's link taps and server redirects (API 24+): the target is the address an SSL error may come from, and no `onPageStarted` comes before it. The load goes on (false). [CN] 主 frame 的链接点击与服务器重定向时调用（API 24+）：目标就是 SSL 错误可能来自的地址，且它之前没有 `onPageStarted`。加载继续（返回 false）。
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (request.isForMainFrame) startedAddress = request.url?.toString()
+                return super.shouldOverrideUrlLoading(view, request)
+            }
+
             // [EN] Called for every committed navigation, also after a redirect and for Back. [CN] 每次导航提交时调用，包括重定向之后与后退。
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
@@ -259,7 +268,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             // [CN] 默认实现会取消证书错误的连接，且不调用 `onReceivedError`，页面保持空白且没有任何提示；现在主 frame 与其他加载失败一样报错。连接仍被取消。
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                 super.onReceivedSslError(view, handler, error)
-                if (error.url == startedAddress || error.url == view.url) onPageLoadFailed(error.url, CYLSslErrorText.of(error.primaryError))
+                if (CYLSslErrorText.isMainFrame(error.url, startedAddress, view.url)) onPageLoadFailed(error.url, CYLSslErrorText.of(error.primaryError))
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
@@ -343,7 +352,9 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     private fun hasPoolOriginRules(config: CYLJSBridgeConfig): Boolean {
         val pool = CYLWebViewPool.config
         return pool.allowedOriginRules == config.allowedOriginRules && pool.requiresOriginScoping == config.requiresOriginScoping &&
-            pool.ajaxConnectionFactory === config.ajaxConnectionFactory
+            pool.ajaxConnectionFactory === config.ajaxConnectionFactory &&
+            pool.ajaxMaxResponseBytes == config.ajaxMaxResponseBytes &&
+            pool.ajaxSameSiteHosts == config.ajaxSameSiteHosts
     }
 
     /**
@@ -541,6 +552,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      */
     protected open fun onPageStarted(url: String?) {
         loadWasStopped = false
+        failedAddress = null
         pageLifecycle.pageStarted(url)
         registerEngineCleanup()
         pageLoadCoordinator.pageStarted(url)
@@ -582,15 +594,17 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      *      “页面加载失败”占位页盖住网页，显示 [description] 与 [url]；其“重试”按钮调用 [onRetryLoad]。
      */
     protected open fun onPageLoadFailed(url: String?, description: String?) {
+        failedAddress = url
         pageLifecycle.pageFailed(url, description)
         pageLoadCoordinator.pageFailed(url, description)
     }
 
     /** [EN] Retry on the error page: loads the failed address again. [CN] 错误页上的“重试”：重新加载失败的地址。 */
     protected open fun onRetryLoad() {
-        // [EN] A web view that was made again after its render process was gone has no page to reload. [CN] 渲染进程退出后重建的 WebView 没有可重新加载的页面。
-        val address = lastCommittedAddress
-        if (webView.url == null && address != null) webView.loadUrl(address) else webView.reload()
+        // [EN] After an SSL error the web view still shows the page before, and a web view made again after its render process was gone shows none: `reload()` would not load the failed address.
+        // [CN] SSL 错误之后 WebView 仍显示上一个页面，渲染进程退出后重建的 WebView 没有页面：`reload()` 都不会加载失败的地址。
+        val address = cylRetryAddress(failedAddress, webView.url, lastCommittedAddress)
+        if (address != null) webView.loadUrl(address) else webView.reload()
     }
 
     /** [EN] The user pulled the page down at its top: reloads it. [CN] 用户在页面顶部下拉：重新加载。 */
@@ -607,4 +621,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         const val ENGINE_CLEANUP_KEY = "com.cyl.webview.engine"
         const val REBUILD_QUIET_MILLIS = 10_000L
     }
+}
+
+/** [EN] What Retry loads: [failed] when the web view shows another page or none, else [committed] when it shows none; null: reload. [CN] “重试”要加载的地址：WebView 显示的是别的页面或没有页面时为 [failed]，否则没有页面时为 [committed]；null 表示刷新。 */
+internal fun cylRetryAddress(failed: String?, shown: String?, committed: String?): String? = when {
+    failed != null && failed != shown -> failed
+    shown == null -> committed
+    else -> null
 }

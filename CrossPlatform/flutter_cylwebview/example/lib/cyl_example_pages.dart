@@ -190,7 +190,7 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
       // [EN] Only the end of the page being waited for counts: while `about:blank` is awaited only its end does, and while the target is awaited the
       //      (late) end of `about:blank` does not (Android: `blankFirst`, `pageFinished`). [CN] 只有正在等待的页面的结束才算：等待 `about:blank` 时只认它自己的结束，等待目标页面时（迟到的）`about:blank` 结束不算（Android：`blankFirst`、`pageFinished`）。
       final end = _loadEnd;
-      final mine = (state.url == 'about:blank') == (_loadingUrl == 'about:blank');
+      final mine = cylEndBelongsToLoad(state.url, _loadingUrl);
       if (end == null || end.isCompleted || !mine) return;
       if (state.phase == CYLWebViewLoadPhase.finished) end.complete(null);
       if (state.phase == CYLWebViewLoadPhase.failed) end.complete(state.description ?? 'load failed');
@@ -221,12 +221,12 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
     if (reload) await _controller.loadUrl(address);
   }
 
-  // [EN] Loads [url] and waits for the end of the load (at most 30 seconds): null is loaded, else why not. The panel adds the wait for the page's scripts. [CN] 加载 [url] 并等待加载结束（最多 30 秒）：null 表示已加载，否则为原因。面板自己再等待页面脚本。
-  Future<String?> _loadAndWait(String url) async {
+  // [EN] Loads [url] and waits for the end of the load (at most [limit]): null is loaded, else why not. The panel adds the wait for the page's scripts. [CN] 加载 [url] 并等待加载结束（最多 [limit]）：null 表示已加载，否则为原因。面板自己再等待页面脚本。
+  Future<String?> _loadAndWait(String url, Duration limit) async {
     final end = _loadEnd = Completer<String?>();
     _loadingUrl = url;
     await _controller.loadUrl(url);
-    final error = await end.future.timeout(const Duration(seconds: cylLimitSeconds), onTimeout: () => cylTimeoutText);
+    final error = await end.future.timeout(limit, onTimeout: () => cylTimeoutText);
     _loadEnd = null;
     return error;
   }

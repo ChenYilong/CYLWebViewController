@@ -3,6 +3,7 @@
 import type {
   CYLJSBridgeData, CYLJSBridgeExecutor, CYLJSBridgeModuleRegister, CYLJSBridgeResponseCallback
 } from './CYLJSBridgeModule';
+import { cylFrameOriginOf } from './CYLJSBridgeFrameOrigin';
 
 /** [EN] The JSON object in a text, or null (broken JSON, or JSON that is not an object). [CN] 文本中的 JSON 对象；JSON 无效或不是对象时为 null。 */
 function cylJSONObject(text: string | null | undefined): Record<string, Object> | null {
@@ -75,7 +76,7 @@ export class CYLJSBridgeMessageDispatcher {
   }
 
   /** [EN] A message the page posted, as JSON text. [CN] 页面发来的消息（JSON 文本）。 */
-  dispatchMessageFromJS(messageJson: string): void {
+  dispatchMessageFromJS(messageJson: string, caller: string = 'null'): void {
     const message = cylJSONObject(messageJson);
     if (message === null) {
       return;
@@ -88,9 +89,15 @@ export class CYLJSBridgeMessageDispatcher {
     }
     const callbackId = cylText(message['callbackId']);
     const callback: CYLJSBridgeResponseCallback | null = callbackId === '' ? null : (responseData: CYLJSBridgeData): void => {
-      this.sendToJS({ 'messageType': 'callback', 'callbackId': callbackId, 'data': responseData ?? null });
+      const answer: Record<string, Object | null> = { 'messageType': 'callback', 'callbackId': callbackId, 'data': responseData ?? null };
+      // [EN] "null" is a frame the web view cannot tell: the answer names no origin and goes to the top page.
+      // [CN] "null" 表示 WebView 无法识别的 frame：应答不带源，交给顶层页面。
+      if (caller !== 'null') {
+        answer['frameOrigin'] = cylFrameOriginOf(caller);
+      }
+      this.sendToJS(answer);
     };
-    this.invoke(cylText(message['module']), cylText(message['method']), cylData(message['data']), callback, false);
+    this.invoke(cylText(message['module']), cylText(message['method']), cylData(message['data']), callback, false, caller);
   }
 
   /** [EN] A call from native code into a module. [CN] 来自原生代码的模块调用。 */
@@ -110,7 +117,7 @@ export class CYLJSBridgeMessageDispatcher {
    * [CN] 同步调用：页面传给 `window.prompt("CYLJSBridge", text)` 的文本。方法在调用方执行，且必须在返回前调用回调。
    *      返回给页面的 JSON 文本；无模块、无应答或应答为空时返回 null（与 iOS 相同）。
    */
-  handleSyncCall(text: string | null | undefined): string | null {
+  handleSyncCall(text: string | null | undefined, caller: string = 'null'): string | null {
     const message = cylJSONObject(text);
     if (message === null) {
       return null;
@@ -118,12 +125,13 @@ export class CYLJSBridgeMessageDispatcher {
     let result: CYLJSBridgeData = null;
     this.invoke(cylText(message['module']), cylText(message['method']), cylData(message['data']), (responseData: CYLJSBridgeData): void => {
       result = responseData;
-    }, true);
+    }, true, caller);
     const answer = result as CYLJSBridgeData;
     return answer !== null && answer !== undefined && Object.keys(answer).length > 0 ? JSON.stringify(answer) : null;
   }
 
-  private invoke(moduleName: string, methodName: string, data: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, sync: boolean): void {
+  private invoke(moduleName: string, methodName: string, data: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, sync: boolean,
+    caller: string | null = null): void {
     if (moduleName === '' || methodName === '') {
       this.fail(callback, sync, 'moduleNotFound', 'the message names no module or no method');
       return;
@@ -152,7 +160,7 @@ export class CYLJSBridgeMessageDispatcher {
     // [EN] A method that throws is answered as failed: the page must not wait for ever. [CN] 方法抛出异常时按失败应答：页面不能一直等待。
     const run = (): void => {
       try {
-        target(data, callback);
+        target(data, callback, caller, sync);
       } catch (error) {
         this.fail(callback, sync, 'failed', name + ': ' + String(error));
       }

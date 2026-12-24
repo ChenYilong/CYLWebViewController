@@ -53,7 +53,9 @@ class CYLWebViewAjaxPageInstrumentedTest {
             when (request.path) {
                 "/echo" -> CYLTestResponse("${request.method}|${request.body}|$sender|ct=${request.headers["content-type"].orEmpty()}", contentType = "text/plain")
                 "/app/start" -> CYLTestResponse(status = "302 Found", headers = listOf("Set-Cookie: cylA=1; Path=/app", "Location: $b/b/hop"))
-                "/b/hop" -> CYLTestResponse(status = "302 Found", headers = listOf("Set-Cookie: cylB=1; Path=/b", "Location: $a/app/final"))
+                // [EN] Another origin than the page's: the redirect answer needs CORS. [CN] 与页面不同源：重定向应答需要 CORS。
+                "/b/hop" -> CYLTestResponse(status = "302 Found", headers = listOf("Set-Cookie: cylB=1; Path=/b", "Location: $a/app/final",
+                    "Access-Control-Allow-Origin: $a", "Access-Control-Allow-Credentials: true"))
                 "/app/final" -> CYLTestResponse("final:$cookie", contentType = "text/plain")
                 "/other/cookies" -> CYLTestResponse("other:$cookie", contentType = "text/plain")
                 else -> CYLTestResponse("<html><body>page</body></html>")

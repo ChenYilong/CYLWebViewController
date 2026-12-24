@@ -22,12 +22,15 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   `https://host/path` for what the package lacks. It is registered in every web view the library makes. Why not
   `https://`: the local proxy of the iOS 17 road tunnels https through CONNECT and cannot answer it from files, and
   WebKit refuses a scheme handler for http / https without a private API. Consequence: the page's origin is
-  `cyl-offline://host`, so cookies, CORS and `localStorage` are separate from the https page.
+  `cyl-offline://host`, so the page's own `document.cookie`, CORS and `localStorage` are separate from the https page.
+  A file that the package lacks is still loaded from `https://host` with the app's cookies for that host
+  (`HTTPCookieStorage.shared`), when WebKit lets the request carry cookies.
 - **[CN]** （#69、#86）本库不负责缓存页面。离线包由 `CYLOfflinePackage` 提供：自有 scheme `cyl-offline://host/path` 上的
   `WKURLSchemeHandler`，文件取自 `directory/host/path`（或你的 `resolver`），包里没有的内容回退到 `https://host/path`。
   本库创建的每个 WebView 都会注册。为什么不用 `https://`：iOS 17 方案的本地代理对 https 走 CONNECT 隧道，无法用文件应答；
   不用私有 API 时 WebKit 也不允许给 http / https 注册 scheme handler。后果：页面 origin 是 `cyl-offline://host`，
-  cookie、CORS、`localStorage` 与 https 页面分开。
+  页面自己的 `document.cookie`、CORS、`localStorage` 与 https 页面分开。包里没有的文件仍从 `https://host` 加载，并在 WebKit 允许该请求携带
+  cookie 时带上 App 为该主机保存的 cookie（`HTTPCookieStorage.shared`）。
 
 - **[EN]** Browser cache: a resource the web view still holds as fresh is not requested at all. Serve package resources
   with a version in the file name.
@@ -70,14 +73,20 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
 - **[EN]** (#43, #64) `async: false` Ajax requests with a text body and `CYLJSBridge.syncCall` work through
   `window.prompt`. Blob and FormData bodies cannot be read synchronously in the main thread, so they stay
   asynchronous. The prompt is answered by `CYLWebView`; if your web view is a plain `WKWebView`, call
-  `-handleSyncCallWithPrompt:defaultText:completionHandler:` first in your `UIDelegate`'s text input method.
+  `-cyl_handleSyncCallWithPrompt:defaultText:initiatedByFrame:completionHandler:` (pass the `initiatedByFrame` of the delegate method; the overload without the frame is deprecated, and with it `document.cookie` reads and synchronous Ajax do not work) first in your `UIDelegate`'s text input method.
   Since the iOS 17 change a synchronous request is sent by the Ajax hook directly (`syncCall`), and its first
   `readystatechange` (readyState 1) is raised when `open` is called, as in a browser.
 - **[CN]** （#43、#64）文本 body 的 `async: false` 请求与 `CYLJSBridge.syncCall` 通过 `window.prompt` 实现。Blob 与
   FormData 无法在主线程同步读取，仍为异步。prompt 由 `CYLWebView` 处理；使用普通 `WKWebView` 时，在 `UIDelegate` 的输入框方法中先调用
-  `-handleSyncCallWithPrompt:defaultText:completionHandler:`。
+  `-cyl_handleSyncCallWithPrompt:defaultText:initiatedByFrame:completionHandler:`（传入代理方法的 `initiatedByFrame`；不带 frame 的重载已弃用，使用它时 `document.cookie` 读取与同步 Ajax 不可用）。
   iOS 17 改造之后，同步请求由 Ajax hook 通过 `syncCall` 直接发送，调用 `open` 时与浏览器一致地触发第一个
   `readystatechange`（readyState 1）。
+- **[EN]** On iOS 27.2 a synchronous call can wait until WebKit's Safe Browsing check of the page has ended (measured on
+  the simulator only). Prefer `CYLJSBridge.call` and asynchronous requests. The library does not change
+  `isFraudulentWebsiteWarningEnabled`, because it protects the user; an app that shows only its own pages can decide
+  this itself.
+- **[CN]** iOS 27.2 上，同步调用可能要等 WebKit 对页面的 Safe Browsing 检查结束（仅在模拟器上测得）。建议使用 `CYLJSBridge.call`
+  与异步请求。本库不修改 `isFraudulentWebsiteWarningEnabled`，因为它保护用户；只显示自有页面的 App 可以自行决定。
 
 ## Upload progress / 上传进度
 
@@ -128,13 +137,13 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   to the page. This is a breaking change for pages that read other origins through the mode without CORS headers.
   Native code still sends the request, outside WebKit's own checks (see the differences listed in
   [AjaxHook.md](AjaxHook.md), "Limits"), so use the mode only for pages the app trusts, named with
-  `allowedOriginRules`. `.protocolHook` mode (the default) leaves CORS to WebKit.
+  `allowedOriginRules`. `.ajaxHook` is the only mode on iOS since iOS 17 (`.protocolHook` was removed); without the hook, WebKit applies CORS itself.
 - **[CN]** `.ajaxHook` 模式（iOS）与 Android 原生 `ajax` 模块（`enableAjaxHook = true`）下，页面的 XMLHttpRequest 由原生
   代码发送，响应交回页面。自任务 25 起两者都遵循浏览器的源规则：只有 `withCredentials` 时才向其他源发送 cookie；发往其他源
   的非简单请求先由 `OPTIONS` 预检允许；其他源的应答需要 `Access-Control-Allow-Origin`；跨源重定向时去掉 `Authorization`；
   `arraybuffer` / `blob` 得到字节；`Set-Cookie` 不会提供给页面。对通过该模式读取其他源、而服务端没有 CORS 头的页面，这是
   破坏性变更。请求仍由原生代码在 WebKit 自身检查之外发送（差异见 [AjaxHook.md](AjaxHook.md) 的"限制"），因此只对 App
-  信任的页面使用此模式，并用 `allowedOriginRules` 列出它们。`.protocolHook` 模式（默认）由 WebKit 处理 CORS。
+  信任的页面使用此模式，并用 `allowedOriginRules` 列出它们。iOS 17 起 iOS 只有 `.ajaxHook` 一种模式（`.protocolHook` 已删除）；不开启 hook 时由 WebKit 处理 CORS。
 
 ## Cookie sync limits / Cookie 同步的限制
 
@@ -397,9 +406,9 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   `CYLJSBridgeConfig.sessionConfigurationHandler`，例如把 Cronet 装入共享 session 的配置（测试
   `testTheSessionConfigurationHandlerCustomizesTheSharedSession`）。Android：`CYLJSBridgeXMLHttpRequest` 有对应的接入点，见该包的 README。
 - **[EN]** Android HTTPDNS: `CYLJSBridgeAjaxConnectionFactory` (`CYLJSBridgeConfig.ajaxConnectionFactory`) opens
-  every hop of a native request. For https to an IP address the app sets SNI and host name verification itself.
+  every hop of a native request, and each preflight. For https to an IP address the app sets SNI and host name verification itself.
 - **[CN]** Android HTTPDNS：`CYLJSBridgeAjaxConnectionFactory`（`CYLJSBridgeConfig.ajaxConnectionFactory`）为原生请求的每一跳
-  打开连接。对 IP 发起 https 时，SNI 与主机名校验由 App 自行设置。
+  打开连接，每个预检也一样。对 IP 发起 https 时，SNI 与主机名校验由 App 自行设置。
 
 ## User agent / 用户代理
 

@@ -239,6 +239,8 @@ class CYLWebView extends StatefulWidget {
     required this.controller,
     this.allowedOriginRules,
     this.enableAjaxHook = false,
+    this.ajaxSameSiteHosts = const <String>{},
+    this.ajaxMaxResponseBytes = 0,
     this.useWebViewPool = false,
     this.usePrerenderedPage = false,
     this.gestureRecognizers,
@@ -256,28 +258,45 @@ class CYLWebView extends StatefulWidget {
   final Set<String>? allowedOriginRules;
 
   /// [EN] true: the page's `XMLHttpRequest` and `fetch` are sent by native code (`CYLJSBridgeConfig.enableAjaxHook` of the
-  ///      Android library, the module `ajax`). Native code sends the request with the WebView's cookies and makes no
-  ///      same-origin / CORS check: only for pages the app fully trusts. Read once, when the native view is created.
+  ///      Android library, the module `ajax`). Native code applies the browser's origin rules itself: cookies go to another origin
+  ///      only with `withCredentials`, a non-simple request there needs a preflight, and an answer of another origin reaches the page
+  ///      only when its CORS headers allow it. The app sends the request, so use it only for pages the app trusts.
+  ///      Read once, when the native view is created.
   /// [CN] 为 true 时，页面的 `XMLHttpRequest` 与 `fetch` 由原生代码发送（Android 库的 `CYLJSBridgeConfig.enableAjaxHook`，即 `ajax` 模块）。
-  ///      原生发送请求时带着 WebView 的 Cookie，且不做同源 / CORS 检查：只用于 App 完全信任的页面。仅在创建原生视图时读取一次。
+  ///      原生代码自己执行浏览器的源规则：仅在 `withCredentials` 时向其他源发送 Cookie，
+  ///      发往其他源的非简单请求需要预检，其他源的应答只有在 CORS 头允许时才交给页面。请求由 App 发出，因此只用于 App 信任的页面。仅在创建原生视图时读取一次。
   final bool enableAjaxHook;
+
+  /// [EN] Hosts (ASCII, as in an address) that count as one site for the Ajax hook, for example `www.example.com` and
+  ///      `api.example.org` (`CYLJSBridgeConfig.ajaxSameSiteHosts` of the Android library): a `withCredentials` request
+  ///      between two of them carries the cookies of a same-site request. Read once, when the native view is created.
+  /// [CN] Ajax hook 视为同一站点的主机（地址中的 ASCII 形式，Android 库的 `CYLJSBridgeConfig.ajaxSameSiteHosts`）：其中两个主机之间的
+  ///      `withCredentials` 请求按同站携带 Cookie。仅在创建原生视图时读取一次。
+  final Set<String> ajaxSameSiteHosts;
+
+  /// [EN] The largest answer body the Ajax hook passes to the page (`CYLJSBridgeConfig.ajaxMaxResponseBytes`); 0: the
+  ///      library's default. Read once, when the native view is created.
+  /// [CN] Ajax hook 传给页面的应答 body 上限（`CYLJSBridgeConfig.ajaxMaxResponseBytes`）；0 为库的默认值。仅在创建原生视图时读取一次。
+  final int ajaxMaxResponseBytes;
 
   /// [EN] true: the native web view is taken from the Android library's `CYLWebViewPool` and given back when the widget
   ///      is disposed; the core keeps a spare web view ready by itself (`CYLWebViewPool.refillsWhenIdle`), and
-  ///      `CYLWebViewPool.prepare` in the host app only makes the very first widget faster too. The pool is used only when [allowedOriginRules] are those of the pool's configuration; otherwise a web
-  ///      view is made as usual. Read once, when the native view is created.
+  ///      `CYLWebViewPool.prepare` in the host app only makes the very first widget faster too. The pool is used only when [allowedOriginRules], [ajaxSameSiteHosts] and [ajaxMaxResponseBytes], and on
+  ///      the Android side `requiresOriginScoping` and `ajaxConnectionFactory`, are those of the pool's
+  ///      configuration; otherwise a web view is made as usual. Read once, when the native view is created.
   /// [CN] 为 true 时，原生 WebView 取自 Android 库的 `CYLWebViewPool`，组件销毁时归还；核心会自行准备一个备用 WebView
-  ///      （`CYLWebViewPool.refillsWhenIdle`），宿主 App 调用 `CYLWebViewPool.prepare` 只会让第一个组件也更快。仅当 [allowedOriginRules] 与复用池配置相同时才使用复用池，
+  ///      （`CYLWebViewPool.refillsWhenIdle`），宿主 App 调用 `CYLWebViewPool.prepare` 只会让第一个组件也更快。仅当 [allowedOriginRules]、[ajaxSameSiteHosts]、[ajaxMaxResponseBytes] 与复用池配置相同时才使用复用池，
   ///      否则照常新建。仅在创建原生视图时读取一次。
   final bool useWebViewPool;
 
   /// [EN] true: when [CYLWebViewController.loadUrl] names an address that [CYLWebViewPreloader.prerender] holds, the
   ///      web view that already loaded it is shown and the page is not requested again. Modules are registered on it
-  ///      when it is shown, after the page loaded. Used only when [allowedOriginRules] and [enableAjaxHook] are those
+  ///      when it is shown, after the page loaded. Used only when [allowedOriginRules], [enableAjaxHook],
+  ///      [ajaxSameSiteHosts] and [ajaxMaxResponseBytes] are those
   ///      of the pool's configuration (the hidden web view was made with it). Read once, when the native view is created.
   /// [CN] 为 true 时，若 [CYLWebViewController.loadUrl] 的地址已由 [CYLWebViewPreloader.prerender] 预渲染，则直接显示那个已加载好的
-  ///      WebView，不会再次请求页面。模块在显示时（页面加载之后）注册到它上面。仅当 [allowedOriginRules] 与 [enableAjaxHook]
-  ///      和复用池配置相同时才使用（隐藏的 WebView 按该配置创建）。仅在创建原生视图时读取一次。
+  ///      WebView，不会再次请求页面。模块在显示时（页面加载之后）注册到它上面。仅当 [allowedOriginRules]、[enableAjaxHook]、
+  ///      [ajaxSameSiteHosts]、[ajaxMaxResponseBytes] 和复用池配置相同时才使用（隐藏的 WebView 按该配置创建）。仅在创建原生视图时读取一次。
   final bool usePrerenderedPage;
 
   /// [EN] Whether the native address field (CYLSearch's `CYLSearchBarView`) is shown above the page. May change while the widget lives.
@@ -333,6 +352,8 @@ class _CYLWebViewState extends State<CYLWebView> {
       creationParams: {
         'allowedOriginRules': widget.allowedOriginRules?.toList(),
         'enableAjaxHook': widget.enableAjaxHook,
+        'ajaxSameSiteHosts': widget.ajaxSameSiteHosts.toList(),
+        'ajaxMaxResponseBytes': widget.ajaxMaxResponseBytes,
         'useWebViewPool': widget.useWebViewPool,
         'usePrerenderedPage': widget.usePrerenderedPage,
         'addressBarVisible': widget.addressBarVisible,
@@ -392,6 +413,18 @@ class CYLWebViewHttpDns {
   CYLWebViewHttpDns._();
 
   static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+
+  /// [EN] The native value (Android), so a value set in Kotlin or before a hot restart is seen; true on other platforms. A caller
+  ///      that changes the flag for a while reads it first and puts it back afterwards (the example panel does).
+  /// [CN] 原生侧的值（Android），因此能读到在 Kotlin 中或热重启前设置的值；其他平台为 true。临时修改该开关的调用方先读取，之后恢复（示例面板就是这样做的）。
+  static Future<bool> get fallbackToSystemDns async {
+    if (defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      return await _channel.invokeMethod<bool>('getFallbackToSystemDns') ?? true;
+    } on MissingPluginException {
+      return true;
+    }
+  }
 
   /// [EN] Starts the proxy for every web view of the process. [hostMappings]: host name to IP literal. False when
   ///      this web view has no proxy override (nothing starts). Calling it again only replaces the mappings.

@@ -45,6 +45,9 @@ export const CYL_PLACEHOLDER: string = '<real IP>';
 /** [EN] The address the cases of `localServerScenarios` with a `path` are loaded from; `{port}` is the running port. [CN] 带 `path` 的 `localServerScenarios` 用例加载的地址前缀；`{port}` 为运行中的端口。 */
 export const CYL_LOCAL_ORIGIN: string = 'http://127.0.0.1:{port}';
 
+/** [EN] The case that needs the fall back to system DNS, which HarmonyOS does not have. [CN] 需要回退到系统 DNS 的用例，鸿蒙没有该功能。 */
+const CYL_SYSTEM_DNS_FALLBACK_CASE: string = 'dnsBadIpFallsBack';
+
 /** [EN] The reason of a card that needs the local web server, while the example has not started one. [CN] 示例尚未启动本地 Web 服务器时，需要它的卡片的原因。 */
 export const CYL_NEEDS_LOCAL_SERVER: string = 'needs the local web server, TODO for this platform';
 
@@ -176,9 +179,9 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     c.group = group;
     c.title = cylPickText(item['title'], locale);
     const path = (item['path'] as string | undefined) ?? '';
-    // [EN] The catalog's `token={token}` is for the Android server; the HarmonyOS one takes no token, so the parameter goes. [CN] 目录中的 `token={token}` 供 Android 服务使用；鸿蒙服务不带令牌，因此去掉该参数。
-    c.url = ((item['url'] as string | undefined) ?? (path.length > 0 ? CYL_LOCAL_ORIGIN + path : ''))
-      .replace('?token={token}&', '?').replace('?token={token}', '').replace('&token={token}', '');
+    // [EN] As Android: a path is an address on the local server with `token={token}`; `{port}` and `{token}` are filled when the card runs. [CN] 与 Android 相同：path 是本地服务器上带 `token={token}` 的地址；`{port}` 与 `{token}` 在卡片运行时填入。
+    c.url = (item['url'] as string | undefined) ??
+      (path.length > 0 ? CYL_LOCAL_ORIGIN + path + (path.includes('?') ? '&' : '?') + 'token={token}' : '');
     c.expectLoadFail = item['expectLoadFail'] === true;
     c.compareSwitchId = (item['compareSwitch'] as string | undefined) ?? '';
     c.automatedBy = (item['automated'] as string | undefined) ?? '';
@@ -205,6 +208,9 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     const blocked = needsSwitches ? c.switches.filter((id: string): boolean => unserved.has(id)) : [];
     if (item['status'] === 'todo') {
       c.todo = ((item['verified'] as string | undefined) ?? 'TODO');
+    } else if (c.id === CYL_SYSTEM_DNS_FALLBACK_CASE) {
+      c.available = false;
+      c.reason = 'HarmonyOS does not fall back to system DNS for a mapped host.';
     } else if (c.automatedBy.length > 0) {
       c.available = true;
     } else if (localServerLive && blocked.length > 0 && !c.manual && !c.notPorted) {
@@ -648,4 +654,54 @@ export function cylUnservedLine(use: CYLSwitchUse, titles: Map<string, string>):
 export function cylCompareLine(c: CYLCase, titles: Map<string, string>): string {
   const key = cylCompareSwitch(c);
   return 'Compare turns off: ' + (titles.get(key) ?? key);
+}
+
+/** [EN] What the panel does after the `hostMapping` switch settled. [CN] `hostMapping` 开关结束后面板要做的事。 */
+export interface CYLMappingOutcome {
+  message: string;
+  /** [EN] Load the page again, so it goes (or no longer goes) through the proxy. [CN] 重新加载页面，使其经过（或不再经过）代理。 */
+  reload: boolean;
+  /** [EN] Take the tag back: the switch did not come on. [CN] 取消标签的选中：开关没有打开。 */
+  untag: boolean;
+}
+
+/**
+ * [EN] `on`: what was asked; `reason`: why `enable` failed (null: it did not); `enabled`: the switch now (a newer call may have
+ *      changed it); `running`: a card is running, which loads its own page.
+ * [CN] `on`：请求的状态；`reason`：`enable` 失败原因（null 表示成功）；`enabled`：开关当前状态（可能已被更新的调用改变）；
+ *      `running`：有卡片正在运行（它会自己加载页面）。
+ */
+export function cylMappingOutcome(on: boolean, reason: string | null, port: number, enabled: boolean, running: boolean): CYLMappingOutcome {
+  const message = reason !== null ? 'Host mapping: ' + reason :
+    (on ? 'Host mapping ON: proxy on 127.0.0.1:' + port.toString() : 'Host mapping OFF');
+  return { message: message, reload: !running && reason === null && enabled === on, untag: on && reason !== null && !enabled };
+}
+
+/** [EN] Which of the `served` tags stay selected when `off` is taken back. [CN] 取消 `off` 后 `served` 标签中哪些保持选中。 */
+export function cylSwitchFlags(served: string[], selected: string[], off: string): boolean[] {
+  return served.map((id: string): boolean => id !== off && selected.includes(id));
+}
+
+/** [EN] The mapping a run of `c` needs: its field's text, else the start parameter's; null when the card runs with the switch off. [CN] 运行 `c` 所需的映射：其输入框文字，否则为启动参数；卡片关闭该开关时为 null。 */
+export function cylRunMapping(c: CYLCase, fieldText: string, startText: string): string | null {
+  if (!c.switches.includes('hostMapping')) {
+    return null;
+  }
+  return cylHasField(c) ? fieldText : startText;
+}
+
+/** [EN] The positions of the `served` tags to show selected: those in `on`. [CN] `served` 标签中应显示为选中的位置：在 `on` 中的项。 */
+export function cylSelectedPositions(served: string[], on: string[]): number[] {
+  const positions: number[] = [];
+  served.forEach((id: string, index: number): void => {
+    if (on.includes(id)) {
+      positions.push(index);
+    }
+  });
+  return positions;
+}
+
+/** [EN] The switches that are on after a tag change: only the `served` ones follow `selected`, the others keep their state. [CN] 标签改变后应开启的开关：只有 `served` 中的跟随 `selected`，其余保持原状。 */
+export function cylMergedSwitches(served: string[], selected: string[], on: string[]): string[] {
+  return on.filter((id: string): boolean => !served.includes(id)).concat(selected);
 }

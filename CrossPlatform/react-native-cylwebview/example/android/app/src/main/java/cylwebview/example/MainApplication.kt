@@ -6,6 +6,7 @@ import android.util.Log
 import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeMethod
 import com.cyl.webview.CYLJSBridgeModule
+import com.cyl.webview.CYLWebViewHttpDns
 import com.cyl.webview.CYLWebViewPool
 import com.cylwebview.CYLWebViewHost
 import com.facebook.react.PackageList
@@ -43,6 +44,8 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    // [EN] Case D of the Test panel needs it: the proxy leaves the silent mapped address while the web view still waits. [CN] Test 面板用例 D 需要：代理在 WebView 仍在等待时放弃无应答的映射地址。
+    CYLWebViewHttpDns.connectTimeoutMillis = 3000
     // [EN] Native modules are registered with each web view the React Native component creates. [CN] React Native 组件每创建一个 WebView，就为其注册原生模块。
     // [EN] The component takes its web view from the core's pool (`CYLWebViewHost.usesWebViewPool`); the core makes a
     //      spare by itself when the main thread is idle, so the app calls no `prepare`. The log line of each web view

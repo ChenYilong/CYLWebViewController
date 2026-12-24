@@ -1,5 +1,9 @@
 # [EN] The checks of the packages that are not iOS which need no device: the copies of the bridge script are those the
 #      iOS core ships, the wire protocol holds, and the dispatchers of every platform pass their unit tests.
+# [EN] Owner, 2026-12-23: CI keeps only the compile checks (android-demo, android-r8, react-native-types, flutter-example-apk, react-native-example-apk); the test jobs
+#      (bridge-script, android, flutter) run only on a manual trigger (workflow_dispatch). Nothing is deleted.
+# [CN] owner，2026-12-23：CI 只保留编译检查（android-demo、android-r8、react-native-types、flutter-example-apk、react-native-example-apk）；测试任务（bridge-script、android、
+#      flutter）只在手动触发（workflow_dispatch）时运行。没有删除任何任务。
 # [CN] 非 iOS 各包中无需设备的检查：桥接脚本的拷贝与 iOS 核心发布的一致、通信协议成立、各平台分发器的单元测试通过。
 name: Cross-platform
 
@@ -7,17 +11,45 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# [EN] The event is part of the group, so a later push does not cancel a manual test run of the same branch.
+# [CN] 组名包含事件类型，之后的推送不会取消同一分支上手动启动的测试运行。
 concurrency:
-  group: cross-platform-${{ github.ref }}
+  group: cross-platform-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # [EN] As in ios.yml: only documents changed since a commit whose run of this workflow succeeded → the compile jobs are skipped.
+  #      A manual run always runs them.
+  # [CN] 与 ios.yml 相同：自某个本 workflow 运行成功的提交以来只改了文档 → 跳过编译任务。手动运行总是执行。
+  changes:
+    name: changes (documents only?)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      code: ${{ steps.decide.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ci-changes.sh cross-platform.yml >> "$GITHUB_OUTPUT"
+
   bridge-script:
     name: Bridge script and JavaScript tests
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +65,7 @@ jobs:
       - name: Ajax hook, the unit tests of cyl-ajax-hook on the merged engine
         run: node TS/test/ajax-hook-engine.test.js
       - name: Ajax hook, the bridge hook
-        run: node --test TS/test/ajax-hook-bridge.test.js
+        run: node --test TS/test/ajax-hook-bridge.test.js TS/test/iframe-forwarding.test.js
       - name: Conformance of the wire protocol
         run: node --test CrossPlatform/bridge-js/test/conformance.test.js CrossPlatform/bridge-js/test/ajax-hook-script.test.js
       - name: The shared tab images are their Android vector drawables
@@ -56,9 +88,22 @@ jobs:
       - name: React Native dispatcher
         working-directory: CrossPlatform/react-native-cylwebview
         run: node --test --experimental-strip-types src/__tests__/CYLJSBridgeMessageDispatcher.test.mjs
+      # [EN] The run-flow test renders the panel: its three packages go into a node_modules above the Yarn workspace, which npm
+      #      itself cannot install (portal:). The test needs Node 22.15 or later (module.registerHooks).
+      # [CN] 运行流程测试会渲染面板：它需要的三个包装到 Yarn workspace 之上的 node_modules 中，因为 npm 无法安装该 workspace
+      #      （portal:）。该测试需要 Node 22.15 或更高版本（module.registerHooks）。
+      - name: React Native example Test panel tests
+        run: |
+          echo '{"private":true}' > CrossPlatform/package.json
+          npm install --prefix CrossPlatform --no-save --ignore-scripts --no-audit --no-fund react@19.3.0 react-test-renderer@19.3.0 typescript@6
+          cd CrossPlatform/react-native-cylwebview/example
+          npm test
+      - name: The release script refuses an unpushed commit (local repositories only)
+        run: bash scripts/tests/sync-spm-mirror-test.sh
 
   android:
     name: Android unit tests
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -83,6 +128,8 @@ jobs:
   #      它是任务记录中已运行过的构建。
   android-demo:
     name: Android demo app build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -98,12 +145,13 @@ jobs:
       #      then; Gradle keeps what it downloaded. A build error does not match and fails at once.
       # [CN] Maven Central 有时会对共享 runner 返回 429 Too Many Requests（CYLTabBarController 的 CI 中出现过）：只在这种情况下重试；
       #      Gradle 会保留已下载的内容。构建错误不会匹配，会立即失败。
-      - name: assembleDebug (retried on a rate limit)
+      # [EN] The unit and device test sources of the library are compiled, not run. [CN] 库的单元测试与设备测试源码只编译，不运行。
+      - name: assembleDebug and compile the library's test sources (retried on a rate limit)
         shell: bash
         run: |
           set -o pipefail
           for attempt in 1 2 3; do
-            if gradle -p Example-Android --console=plain :app:assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            if gradle -p Example-Android --console=plain :app:assembleDebug :cylwebview:compileDebugUnitTestKotlin :cylwebview:compileDebugAndroidTestKotlin 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
               exit 0
             fi
             if ! grep -q "Too Many Requests" "$RUNNER_TEMP/gradle.log"; then
@@ -118,6 +166,8 @@ jobs:
   # [CN] 守住 cylwebview/consumer-rules.pro：没有它，压缩构建会因 "Missing class java.lang.management.ManagementFactory" 中止。
   android-r8:
     name: Android R8 (minified) build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -134,6 +184,8 @@ jobs:
 
   react-native-types:
     name: React Native typecheck
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -155,20 +207,111 @@ jobs:
       - run: npm pkg delete workspaces
       - run: npm install --ignore-scripts --no-audit --no-fund --workspaces=false --legacy-peer-deps
       - run: npx tsc -p tsconfig.build.json --noEmit
+      # [EN] A test, not a compile check: manual runs only. [CN] 这是测试而非编译检查：只在手动运行时执行。
       - run: npm test
+        if: github.event_name == 'workflow_dispatch'
 
   flutter:
     name: Flutter analyze and tests
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: CrossPlatform/flutter_cylwebview
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           channel: stable
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - name: Tests of the example app
+        working-directory: CrossPlatform/flutter_cylwebview/example
+        run: |
+          flutter pub get
+          flutter test
+      - name: Kotlin tests of the Android plugin
+        working-directory: CrossPlatform/flutter_cylwebview/example
+        run: |
+          flutter build apk --config-only
+          cd android
+          ./gradlew :cyl_web_view_controller:testDebugUnitTest
+
+  # [EN] Compile check: the plugin compiles the Android core's sources itself, so a new dependency of the core breaks only
+  #      this build (it did: CYLLocalServer needed Ktor). No test runs here.
+  # [CN] 编译检查：插件直接编译 Android 核心源码，因此核心新增依赖时只有这个构建会失败（确实发生过：CYLLocalServer 需要 Ktor）。
+  #      这里不运行测试。
+  flutter-example-apk:
+    name: Flutter example APK build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          channel: stable
+      # [EN] Release: Flutter turns R8 on there, so this also checks the consumer rules. [CN] 发布版：Flutter 在此开启 R8，同时检查 consumer 规则。
+      - name: flutter build apk --release
+        working-directory: CrossPlatform/flutter_cylwebview/example
+        run: flutter build apk --release
+      # [EN] The plugin's Kotlin unit tests are compiled, not run; the build above wrote gradlew.
+      # [CN] 插件的 Kotlin 单元测试只编译，不运行；gradlew 由上面的构建生成。
+      - name: Compile the Kotlin unit tests of the Android plugin
+        working-directory: CrossPlatform/flutter_cylwebview/example/android
+        run: ./gradlew :cyl_web_view_controller:compileDebugUnitTestKotlin
+
+  # [EN] Compile check, as the one above: the React Native plugin compiles the Android core's sources too. One architecture, no test.
+  #      The workflow has no path filter, so a change under Example-Android/cylwebview starts it.
+  # [CN] 编译检查，同上：React Native 插件也直接编译 Android 核心源码。只编一个架构，不运行测试。本工作流没有路径过滤，
+  #      因此 Example-Android/cylwebview 的改动也会触发它。
+  react-native-example-apk:
+    name: React Native example APK build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: CrossPlatform/react-native-cylwebview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Check out the pinned sibling packages
+        run: |
+          sh example/scripts/fetch-cylsearch.sh
+          sh example/scripts/fetch-cyltabbar.sh
+          sh example/scripts/fetch-classifymenu.sh
+      # [EN] No lock file is committed (AGENTS.md), so Yarn must be allowed to write one.
+      # [CN] 不提交锁文件（AGENTS.md），因此必须允许 Yarn 写入锁文件。
+      - run: |
+          corepack enable
+          yarn install
+        env:
+          YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
+      # [EN] Minified release, so R8 runs and the package's consumer rules are checked. The switch is flipped in the runner's copy only.
+      # [CN] 压缩的发布版，使 R8 运行并检查本包的 consumer 规则。开关只在 runner 的副本中打开。
+      - name: assembleRelease (minified)
+        working-directory: CrossPlatform/react-native-cylwebview/example/android
+        # [EN] `sh`: this gradlew is committed without the executable bit. [CN] 用 `sh`：该 gradlew 提交时没有可执行位。
+        run: |
+          sed -i 's/^def enableProguardInReleaseBuilds = false$/def enableProguardInReleaseBuilds = true/' app/build.gradle
+          grep -q '^def enableProguardInReleaseBuilds = true$' app/build.gradle
+          sh ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon

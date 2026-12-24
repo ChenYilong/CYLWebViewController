@@ -19,7 +19,8 @@ export type CYLJSBridgeResponseCallback = (responseData: CYLJSBridgeData) => voi
  * [CN] 模块的一个方法。iOS 上为 `method:params:responseCallback:`；此处需要引擎的模块在构造时取得。页面未传回调时
  *      `responseCallback` 为 null。
  */
-export type CYLJSBridgeMethod = (params: CYLJSBridgeData, responseCallback: CYLJSBridgeResponseCallback | null) => void;
+export type CYLJSBridgeMethod = (params: CYLJSBridgeData, responseCallback: CYLJSBridgeResponseCallback | null,
+  caller?: string | null, sync?: boolean) => void;
 
 /**
  * [EN] Runs a piece of work, now or later (Android: `Executor`, iOS: a dispatch queue).

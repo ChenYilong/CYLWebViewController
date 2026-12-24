@@ -1,12 +1,20 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cyl_web_view_controller_example/cyl_example_pages.dart';
+import 'package:cyl_web_view_controller_example/cyl_example_panel_logic.dart';
 import 'package:cyl_web_view_controller_example/cyl_example_test_panel.dart';
+import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// [EN] The probe operators, the host mapping input and the switches of the shared data file on Flutter.
 /// [CN] 探针运算符、域名映射输入，以及共用数据文件中各开关在 Flutter 上的状态。
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('probe operators (compared as text, as on Android)', () {
     expect(cylProbePasses('equals', 88, 88.0), isTrue);
     expect(cylProbePasses('equals', true, true), isTrue);
@@ -26,7 +34,7 @@ void main() {
     final model = CYLExampleTestModel(
       data: data,
       setView: ({required ajaxHook, required webViewPool, required reload}) async {},
-      load: (_) async => null,
+      load: (_, _) async => null,
       evaluate: (_) async => null,
       ajaxHook: false,
       webViewPool: true,
@@ -38,4 +46,134 @@ void main() {
       expect(model.disabledReason(toggle), isNotEmpty, reason: '${toggle['id']}');
     }
   });
+
+  // [EN] Review of #53 (run flow): a run loads about:blank first, then the case's address; a page that never ends is a timeout and
+  //      not a refusal. [CN] #53 评审（运行流程）：运行先加载
+  //      about:blank，再加载用例地址；一直不结束的页面是超时而不是被拒绝。
+  test('a run loads about:blank first, and a page that never ends is a timeout', () async {
+    final calls = _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final data = (jsonDecode(File('../../../Example-Shared/catalog/cyl_webview_scenarios.json').readAsStringSync()) as Map).cast<String, Object?>();
+    final loaded = <String>[];
+    var timeOut = true;
+    final model = CYLExampleTestModel(
+      data: data,
+      setView: ({required ajaxHook, required webViewPool, required reload}) async {},
+      load: (url, limit) async {
+        loaded.add('$url ${limit.inSeconds}');
+        return url == 'about:blank' ? null : (timeOut ? cylTimeoutText : null);
+      },
+      evaluate: (_) async => null,
+      ajaxHook: false,
+      webViewPool: true,
+    );
+    final info = model.infos.firstWhere((card) => card.id == 'dnsBaseline');
+    expect(info.automated, isTrue);
+    await model.run(info);
+    expect(loaded.first, 'about:blank 5');
+    expect(loaded.length, 2);
+    expect(loaded.last, endsWith(' $cylLimitSeconds'));
+    expect(model.runs[info.id]!.timedOut, isTrue);
+    expect(model.runs[info.id]!.rows.first.ok, isFalse);
+    // [EN] The next run gets its own answer: nothing of the timeout is kept. [CN] 下一次运行得到自己的结果：超时不留任何痕迹。
+    timeOut = false;
+    loaded.clear();
+    await model.run(info);
+    expect(loaded.first, 'about:blank 5');
+    expect(model.runs[info.id]!.timedOut, isFalse);
+    expect(model.runs[info.id]!.rows.first.ok, isTrue);
+    // [EN] Each run: the value for the run, then the previous one back (true here). [CN] 每次运行：先设置运行用的值，再恢复之前的值（此处为 true）。
+    expect(calls, ['true', 'true', 'true', 'true']);
+  });
+
+  // [EN] A card without `fallbackToSystemDns` runs with true, a DNS case with its own value, and the app's value comes back after each run.
+  // [CN] 没有 `fallbackToSystemDns` 的卡片以 true 运行，DNS 用例以自己的值运行，每次运行后恢复 App 的值。
+  test('the system-DNS fallback of the app comes back after each run', () async {
+    final calls = _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await CYLWebViewHttpDns.setFallbackToSystemDns(false);
+    addTearDown(() => CYLWebViewHttpDns.setFallbackToSystemDns(true));
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    for (final (id, wanted) in [('dnsBaseline', 'true'), ('dnsPollutedLoopback', 'false')]) {
+      calls.clear();
+      await model.run(model.infos.firstWhere((card) => card.id == id));
+      expect(calls, [wanted, 'false'], reason: id);
+    }
+  });
+
+  // [EN] A probe that never answers (the render process is gone) ends the run after one limit for all probes; the panel is free again.
+  // [CN] 一直不应答的检查（渲染进程已丢失）在所有检查共用的时限后结束本次运行；面板恢复可用。
+  testWidgets('a probe that never answers ends the run as timed out', (tester) async {
+    _mockHttpDns();
+    var asked = 0;
+    final model = _model(
+      load: (_, _) async => null,
+      evaluate: (_) {
+        asked++;
+        return Completer<String?>().future;
+      },
+    );
+    final info = model.infos.firstWhere((card) => card.id == 'githubLogin');
+    final probes = info.probes.where((probe) => probe['where'] == 'page').length;
+    expect(probes, greaterThan(1));
+    var done = false;
+    model.run(info).then((_) => done = true);
+    await tester.pump(const Duration(seconds: 1)); // [EN] The wait for the page's scripts. [CN] 等待页面脚本。
+    await tester.pump(const Duration(seconds: 10));
+    expect(done, isTrue);
+    expect(model.running, isNull);
+    expect(asked, 1);
+    final timedOut = model.runs[info.id]!.rows.where((row) => row.value == 'timed out');
+    expect(timedOut.length, probes);
+    expect(timedOut.every((row) => !row.ok && !row.skipped), isTrue);
+  });
+
+  // [EN] The status of a card is a CVCM tag (docs/instructions/examples.md, rule 16), and a tap on it opens the card.
+  // [CN] 卡片状态是 CVCM 标签（docs/instructions/examples.md 规则 16），点击它打开该卡片。
+  testWidgets('the status of a card is a CVCM tag that opens the card', (tester) async {
+    tester.view.physicalSize = const Size(800, 40000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async => call.method == 'create' ? 1 : null);
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform_views, null));
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: CYLExampleTestPanel(model: model, onClose: () {})));
+    final tags = find.byWidgetPredicate((widget) =>
+        widget is CYLExampleTagListView && jsonEncode(widget.configuration).contains('"${cylStatusTitle(CYLStatus.notRun)}"'));
+    expect(tags, findsNWidgets(model.infos.where((info) => model.statusOf(info) == CYLStatus.notRun).length));
+    await tester.tapAt(tester.getTopLeft(tags.first) + const Offset(8, 1));
+    expect(model.selected, model.infos.firstWhere((info) => model.statusOf(info) == CYLStatus.notRun).id);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
+
+/// [EN] Answers the HTTPDNS channel with a stored system-DNS flag (true at first); the result lists every value set.
+/// [CN] 用保存的系统 DNS 开关（初始为 true）应答 HTTPDNS channel；返回值记录每次设置的值。
+List<String> _mockHttpDns() {
+  const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+  final calls = <String>[];
+  var fallback = true;
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(dns, (call) async {
+    if (call.method == 'getFallbackToSystemDns') return fallback;
+    if (call.method == 'setFallbackToSystemDns') {
+      fallback = (call.arguments as Map)['fallbackToSystemDns'] as bool;
+      calls.add('$fallback');
+    }
+    return null;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(dns, null));
+  return calls;
+}
+
+CYLExampleTestModel _model({required Future<String?> Function(String, Duration) load, required Future<String?> Function(String) evaluate}) => CYLExampleTestModel(
+      data: (jsonDecode(File('../../../Example-Shared/catalog/cyl_webview_scenarios.json').readAsStringSync()) as Map).cast<String, Object?>(),
+      setView: ({required ajaxHook, required webViewPool, required reload}) async {},
+      load: load,
+      evaluate: evaluate,
+      ajaxHook: false,
+      webViewPool: true,
+    );

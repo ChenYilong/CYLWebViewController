@@ -48,9 +48,9 @@ bool cylProbePasses(String op, Object? actual, Object? expected) {
 
 /// [EN] The state of the Test panel: the switches, the host mapping input, the cards and the outcome of their runs. The
 ///      Browser tab gives it the three things it cannot do itself: [setView] (a new view for new creation parameters),
-///      [load] (load a page and wait for the end: null is loaded, else why not) and [evaluate] (the page's JavaScript).
+///      [load] (load a page and wait for the end, at most the given time: null is loaded, else why not) and [evaluate] (the page's JavaScript).
 /// [CN] 测试面板的状态：开关、域名映射输入、卡片及其运行结果。Browser 页提供它自己做不到的三件事：[setView]（创建参数变化时换新视图）、
-///      [load]（加载页面并等待结束：null 表示已加载，否则为原因）与 [evaluate]（在页面中执行 JavaScript）。
+///      [load]（加载页面并在给定时间内等待结束：null 表示已加载，否则为原因）与 [evaluate]（在页面中执行 JavaScript）。
 class CYLExampleTestModel extends ChangeNotifier {
   CYLExampleTestModel({
     required this.data,
@@ -65,7 +65,7 @@ class CYLExampleTestModel extends ChangeNotifier {
 
   final Map<String, Object?> data;
   final Future<void> Function({required bool ajaxHook, required bool webViewPool, required bool reload}) setView;
-  final Future<String?> Function(String url) load;
+  final Future<String?> Function(String url, Duration limit) load;
   final Future<String?> Function(String script) evaluate;
 
   /// [EN] The cards (scenarios, local server scenarios, DNS cases). [CN] 卡片（场景、本地服务场景、DNS 用例）。
@@ -201,15 +201,16 @@ class CYLExampleTestModel extends ChangeNotifier {
     on
       ..clear()
       ..addAll(wanted);
+    final previousFallback = await CYLWebViewHttpDns.fallbackToSystemDns;
     try {
-      // [EN] The case's system-DNS setting holds for this run only (Android: `fallbackToSystemDns`). [CN] 用例的系统 DNS 设置只在本次运行有效（Android：`fallbackToSystemDns`）。
+      // [EN] The case's system-DNS setting holds for this run only (Android: `fallbackToSystemDns`); the previous value comes back (review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效（Android：`fallbackToSystemDns`）；之后恢复之前的值（#63 评审）。
       await CYLWebViewHttpDns.setFallbackToSystemDns(info.fallbackToSystemDns ?? true);
       await _apply(mapping, reload: false);
       return await _runPage(info, url.contains('://') ? url : '$cylExampleSharedRoot$url');
     } catch (error) {
       return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: '$error', probes: _unreadProbes(info));
     } finally {
-      await CYLWebViewHttpDns.setFallbackToSystemDns(true);
+      await CYLWebViewHttpDns.setFallbackToSystemDns(previousFallback);
     }
   }
 
@@ -220,29 +221,44 @@ class CYLExampleTestModel extends ChangeNotifier {
   Future<CYLPanelRun> _runPage(CYLScenarioInfo info, String url) async {
     // [EN] about:blank first: the end of the previous page (or its late events) is over before the target loads, so a stale event
     //      cannot end this run. [CN] 先加载 about:blank：上一个页面（及其迟到的事件）在目标加载前已结束，因此过期事件不会结束本次运行。
-    await load('about:blank');
-    final error = await load(url);
+    await load('about:blank', const Duration(seconds: cylBlankLimitSeconds));
+    final error = await load(url, const Duration(seconds: cylLimitSeconds));
     if (error != null) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: error, probes: _unreadProbes(info), timedOut: error == cylTimeoutText);
     // [EN] A second for scripts that build the page after the load event. [CN] 留一秒给 load 事件之后才构建页面的脚本。
     await Future<void>.delayed(Duration(milliseconds: info.probes.isEmpty ? 300 : 1000));
     if (info.expectLoadFail || info.probes.isEmpty) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: true);
     final rows = <CYLPanelRow>[];
-    for (final probe in info.probes) {
-      final id = '${probe['id']}';
-      if (probe['where'] != 'page') {
-        // [EN] A native probe reads the app's cookie store; the Flutter wrapper has no call for it. [CN] 原生检查读取 App 的 cookie 存储；Flutter 封装没有对应调用。
-        rows.add(CYLPanelRow(id, cylProbeLabel(id), false, 'native probe, not read here', skipped: true));
-        continue;
+    // [EN] One limit for all probes: a lost render process never answers, and the panel must get free again. [CN] 所有检查共用一个时限：渲染进程丢失后永远不会应答，面板必须恢复可用。
+    var timedOut = false;
+    final expired = Completer<String?>();
+    final timer = Timer(const Duration(seconds: cylProbeLimitSeconds), () {
+      timedOut = true;
+      expired.complete(null);
+    });
+    try {
+      for (final probe in info.probes) {
+        final id = '${probe['id']}';
+        if (probe['where'] != 'page') {
+          // [EN] A native probe reads the app's cookie store; the Flutter wrapper has no call for it. [CN] 原生检查读取 App 的 cookie 存储；Flutter 封装没有对应调用。
+          rows.add(CYLPanelRow(id, cylProbeLabel(id), false, 'native probe, not read here', skipped: true));
+          continue;
+        }
+        final raw = timedOut ? null : await Future.any([evaluate('${probe['js']}'), expired.future]);
+        if (timedOut) {
+          rows.add(CYLPanelRow(id, cylProbeLabel(id), false, 'timed out'));
+          continue;
+        }
+        Object? actual = raw;
+        try {
+          if (raw != null) actual = jsonDecode(raw);
+        } on FormatException {
+          actual = raw;
+        }
+        final expect = probe['expect'] as Map? ?? const {};
+        rows.add(CYLPanelRow(id, cylProbeLabel(id), cylProbePasses('${expect['op']}', actual, expect['value']), cylShorten(raw)));
       }
-      final raw = await evaluate('${probe['js']}');
-      Object? actual = raw;
-      try {
-        if (raw != null) actual = jsonDecode(raw);
-      } on FormatException {
-        actual = raw;
-      }
-      final expect = probe['expect'] as Map? ?? const {};
-      rows.add(CYLPanelRow(id, cylProbeLabel(id), cylProbePasses('${expect['op']}', actual, expect['value']), cylShorten(raw)));
+    } finally {
+      timer.cancel();
     }
     return cylPanelRun(expectLoadFail: false, loaded: true, probes: rows);
   }
@@ -307,8 +323,8 @@ class CYLExampleTestModel extends ChangeNotifier {
     await _guard(info.id, 'Running ${info.title} with the switch ON, then OFF...', () => _runCompare(info));
   }
 
-  /// [EN] Runs every automated card that needs no real IP, one after the other; each is bounded by 30 s, so the queue always ends.
-  /// [CN] 依次运行所有可自动运行且不需要真实 IP 的卡片；每张最多 30 秒，因此队列一定会结束。
+  /// [EN] Runs every automated card that needs no real IP, one after the other; each step of a card is time-limited, so the queue always ends.
+  /// [CN] 依次运行所有可自动运行且不需要真实 IP 的卡片；每张卡片的每一步都有时限，因此队列一定会结束。
   Future<void> runAll() async {
     if (running != null || runningAll) return;
     runningAll = true;
@@ -347,34 +363,28 @@ class CYLExampleTestModel extends ChangeNotifier {
 
 const Color _green = Color(0xFF34C759);
 const Color _red = Color(0xFFFF3B30);
-const Color _orange = Color(0xFFFF9500);
 const Color _gray = Color(0xFF8E8E93);
-
-Color _chipColor(CYLStatus status) => switch (status) {
-      CYLStatus.passed => _green,
-      CYLStatus.failed => _red,
-      CYLStatus.manual => _orange,
-      _ => _gray,
-    };
 
 TextStyle _style(BuildContext context, {double size = 15, FontWeight weight = FontWeight.w400, bool dim = false}) {
   final base = cylExampleIsDark(context) ? const Color(0xFFFFFFFF) : const Color(0xFF000000);
   return TextStyle(color: dim ? base.withValues(alpha: 0.6) : base, fontSize: size, fontWeight: weight, decoration: TextDecoration.none);
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip(this.status);
+/// [EN] The status of a card: one CVCM tag, as in the Android and React Native panels (rule 16: a state is a tag, never a chip of
+///      my own). It takes no touches, so a tap on it opens the card like a tap anywhere else on it.
+/// [CN] 卡片状态：一个 CVCM 标签，与 Android、React Native 面板相同（规则 16：状态就是标签，不自己画 chip）。它不接收触摸，
+///      点在标签上与点在卡片其他位置一样打开卡片。
+class _StatusTag extends StatelessWidget {
+  const _StatusTag(this.status);
   final CYLStatus status;
 
   @override
-  Widget build(BuildContext context) {
-    final color = _chipColor(status);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
-      child: Text(cylStatusTitle(status), style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600, decoration: TextDecoration.none)),
-    );
-  }
+  Widget build(BuildContext context) => IgnorePointer(
+        child: CYLExampleTagListView(
+          sizesToContent: true,
+          configuration: cylExampleTagList([CYLExampleTagSection('', [CYLExampleTag(cylStatusTitle(status))])]),
+        ),
+      );
 }
 
 class _Button extends StatelessWidget {
@@ -461,7 +471,7 @@ class CYLExampleTestPanel extends StatelessWidget {
             const SizedBox(height: 4),
             Text(info.summary, maxLines: 3, overflow: TextOverflow.ellipsis, style: _style(context, size: 13, dim: true)),
             const SizedBox(height: 4),
-            Align(alignment: Alignment.centerLeft, child: _Chip(model.statusOf(info))),
+            _StatusTag(model.statusOf(info)),
           ]),
         ),
       );
@@ -472,8 +482,10 @@ class CYLExampleTestPanel extends StatelessWidget {
       _header(context, '${(model.data['topRightButton'] as Map?)?['title'] ?? 'Test'}', 'Close', onClose),
       _message(context),
       Expanded(
-        child: SingleChildScrollView(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // [EN] Lazy: only the cards on screen create the native view of their status tag. [CN] 惰性构建：只有屏幕上的卡片创建状态标签的原生视图。
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
             _summary(context),
             for (final group in CYLGroup.values) ...[
               _label(context, '${cylGroupTitle(group)} (${model.infos.where((info) => info.group == group).length})', top: 16, dim: false, size: 15),
@@ -491,7 +503,7 @@ class CYLExampleTestPanel extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 child: Text('Not available on $cylTestPlatformName:\n${[for (final (title, reason) in unavailable) '- $title: $reason'].join('\n')}', style: _style(context, size: 12, dim: true)),
               ),
-          ]),
+          ],
         ),
       ),
     ]);
@@ -576,7 +588,7 @@ class CYLExampleTestPanel extends StatelessWidget {
   Widget _detail(BuildContext context, CYLScenarioInfo info) {
     final children = <Widget>[
       Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text(info.title, style: _style(context, size: 18, weight: FontWeight.w700))),
-      Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Align(alignment: Alignment.centerLeft, child: _Chip(model.statusOf(info)))),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: _StatusTag(model.statusOf(info))),
     ];
     if (info.kind == CYLKind.manual) {
       // [EN] A manual case is a checklist: do this, then look for that. [CN] 手动用例是清单：先做这些，再看那些。

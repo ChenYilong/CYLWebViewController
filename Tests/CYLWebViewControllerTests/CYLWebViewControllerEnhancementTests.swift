@@ -43,6 +43,7 @@ final class CYLWebViewControllerEnhancementTests: XCTestCase {
         XCTAssertTrue(server.start())
         defer { server.stop() }
         let webView = makeWebView()
+        showInWindow(webView)
         webView.navigationDelegate = waiter
         let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(server.port)/page"))
         loadPage(url, in: webView, waiter: waiter)
@@ -82,6 +83,7 @@ final class CYLWebViewControllerEnhancementTests: XCTestCase {
         XCTAssertTrue(server.start())
         defer { server.stop() }
         let webView = makeWebView()
+        showInWindow(webView)
         webView.navigationDelegate = waiter
         let engine = CYLJSBridgeEngine.bridge(for: webView)
         engine.config.enableAjaxHook = true

@@ -63,6 +63,7 @@ function page(options) {
   };
   const document = {
     referrer: '',
+    baseURI: 'https://example.com/a',
     createDocumentFragment() { return new EventTarget(); },
     createElement() { return new EventTarget(); },
   };
@@ -72,7 +73,11 @@ function page(options) {
     convertFormDataToJson() {},
   };
   const forwarded = [];
-  const iframe = { dispatchMessage(message) { forwarded.push(message); } };
+  const iframe = {
+    dispatchMessage(message) { forwarded.push(message); },
+    isForThisFrame(message) { return !message.frameOrigin || message.frameOrigin === 'https://example.com'; },
+  };
+  if (options && options.origin !== undefined) window.origin = options.origin;
   const XHR = new Function('window', 'document', 'navigator', 'CYLJSBridgeUtil', 'CYLJSBridgeIframe',
     source + '\nreturn _CYLJSBridgeXHR;')(window, document, { userAgent: 'test-agent' }, util, iframe);
   XHR.setupHook();
@@ -145,7 +150,9 @@ test('a request goes to native code and the page gets every state, load and load
   assert.strictEqual(xhr.response, 'echo');
   assert.strictEqual(xhr.getResponseHeader('CONTENT-TYPE'), 'text/plain', 'header names are not case sensitive');
   assert.strictEqual(xhr.getAllResponseHeaders(), 'content-type: text/plain\r\nx-trace: abc\r\n');
-  assert.strictEqual(p.forwarded.length, 4, 'every message is passed on to the iframes');
+  assert.strictEqual(p.forwarded.length, 0, 'the page keeps the answers of its own requests');
+  p.answer({ id: open.id + 1, readyState: 4, status: 200, statusText: 'OK' });
+  assert.strictEqual(p.forwarded.length, 1, 'an answer of another frame is passed on');
   assert.deepStrictEqual(Object.keys(p.XHR.cache), [], 'nothing is kept after the request');
 });
 
@@ -457,4 +464,113 @@ test('the engine is on the page as window._CYLJSBridgeAjaxProxy', function () {
   assert.strictEqual(typeof engine.hook, 'function');
   assert.strictEqual(typeof engine.proxy, 'function');
   assert.strictEqual(engine.version, require('../../cyl-ajax-hook/package.json').version);
+});
+
+test('a synchronous request without an answer ends with an error', function () {
+  const p = page({ syncAnswer: function () { return null; } });
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/x', false);
+  const log = record(xhr);
+  xhr.send();
+  assert.strictEqual(xhr.readyState, 4);
+  assert.strictEqual(xhr.status, 0);
+  assert.ok(log.callbacks.indexOf('error') !== -1, log.callbacks.join());
+});
+
+// [EN] A host that is not ASCII goes to native code as a browser would connect to it. [CN] 非 ASCII 主机按浏览器实际连接的形式交给原生。
+test('an address that is not ASCII is sent as the web view parses it', async function () {
+  const cases = [
+    ['https://\u4f8b\u5b50.\u6d4b\u8bd5/x', 'https://xn--fsqu00a.xn--0zwm56d/x'],
+    ['https://fa\u00df.de/', 'https://xn--fa-hia.de/'],
+    ['\u8def\u5f84?q=1', 'https://example.com/%E8%B7%AF%E5%BE%84?q=1'],
+    ['https://\u4f8b:abc/', 'https://\u4f8b:abc/'],
+    ['HTTPS://Other.example:443/a b', 'HTTPS://Other.example:443/a b'],
+    ['../up', '../up'],
+  ];
+  for (const [given, sent] of cases) {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', given);
+    xhr.send();
+    await tick();
+    assert.strictEqual(p.last('open').params.url, sent, given);
+  }
+});
+
+// [EN] A HarmonyOS frame cannot be answered directly: when no answer can reach it, the browser keeps its requests.
+// [CN] 鸿蒙无法直接应答 frame：应答到不了的 frame，请求仍由浏览器发送。
+test('a frame no answer can reach keeps the browser own XMLHttpRequest', async function () {
+  const cases = [
+    { name: 'sandboxed', own: 'null', top: 'https://example.com', direct: false, native: false },
+    { name: 'sandboxed, answered directly', own: 'null', top: 'https://example.com', direct: true, native: true },
+    { name: 'other origin', own: 'https://example.com', top: null, direct: false, native: true },
+    { name: 'other origin, top page only', own: 'https://example.com', top: null, direct: false, topOnly: true, native: false },
+    { name: 'same origin, top page only', own: 'https://example.com', top: 'https://example.com', direct: false, topOnly: true, native: true },
+    { name: 'about:blank, top page only', own: 'null', top: 'https://example.com', direct: false, topOnly: true, native: false },
+  ];
+  for (const c of cases) {
+    const p = page({ origin: c.own });
+    p.window.location.origin = c.own;
+    p.window.top = c.top === null ? { get location() { throw new Error('SecurityError'); } } : { location: { origin: c.top } };
+    p.window.CYLJSBridgeNative = c.direct ? { postMessage() {}, addEventListener() {} } : { postMessage() {} };
+    p.window.__CYLAjaxTopOnly = c.topOnly;
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', '/x');
+    xhr.send();
+    await tick();
+    assert.strictEqual(p.native.length > 0, c.native, c.name);
+  }
+});
+
+test('a page global named origin does not change the sandbox check', async function () {
+  const p = page({ origin: 'https://example.com' });
+  p.window.location.origin = 'https://example.com';
+  p.window.origin = 'null';
+  p.window.top = { location: { origin: 'https://example.com' } };
+  p.window.CYLJSBridgeNative = { postMessage() {} };
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/x');
+  xhr.send();
+  await tick();
+  assert.ok(p.native.length > 0);
+});
+
+// [EN] A `srcdoc` frame has the address `about:srcdoc` and its parent's base address. [CN] `srcdoc` frame 的地址为 `about:srcdoc`，基址沿用父页面。
+test('an about: frame sends the address resolved against its base address, any other page as written', async function () {
+  const cases = [
+    { protocol: 'about:', url: '/body?a=1', sent: 'https://example.com/body?a=1' },
+    { protocol: 'about:', url: 'https://other.example/x', sent: 'https://other.example/x' },
+    { protocol: 'https:', url: '/body?a=1', sent: '/body?a=1' },
+  ];
+  for (const c of cases) {
+    const p = page();
+    p.window.location.protocol = c.protocol;
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', c.url);
+    xhr.send();
+    await tick();
+    assert.strictEqual(p.last('open').params.url, c.sent, c.protocol + ' ' + c.url);
+  }
+});
+
+// [EN] Where native code cannot answer a frame directly (HarmonyOS), its address `about:` says nothing about its origin.
+// [CN] 原生无法直接应答 frame 时（鸿蒙），`about:` 地址不能说明其源。
+test('on HarmonyOS an about: frame keeps the origin xhr, with and without the top page rule', async function () {
+  for (const topOnly of [false, true]) {
+    for (const async of [true, false]) {
+      const p = page({ origin: 'https://example.com' });
+      p.window.location.protocol = 'about:';
+      p.window.location.origin = 'null';
+      p.window.top = { location: { origin: 'https://example.com' } };
+      p.window.CYLJSBridgeNative = { postMessage() {} };
+      p.window.__CYLAjaxTopOnly = topOnly;
+      const xhr = new p.window.XMLHttpRequest();
+      xhr.open('GET', '/x', async);
+      xhr.send();
+      await tick();
+      const name = 'topOnly=' + topOnly + ' async=' + async;
+      assert.deepStrictEqual(p.native, [], name);
+      assert.deepStrictEqual(p.OriginXhr.instances[0].calls.map(function (call) { return call[0]; }), ['open', 'send'], name);
+    }
+  }
 });

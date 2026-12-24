@@ -62,7 +62,7 @@
 
 | Item / 条目 | iOS | Android | HarmonyOS | Flutter | React Native | Mini Program |
 |:---|:---|:---|:---|:---|:---|:---|
-| Request body lost after interception (XHR, fetch, forms, iframes) | hook, done | n/a: WebView sends bodies itself; opt-in native `ajax` module | n/a: ArkWeb sends bodies itself; hook not ported | Android core | Android core | n/a: the page in `web-view` cannot be scripted |
+| Request body lost after interception (XHR, fetch, forms, iframes) | hook, done | n/a: WebView sends bodies itself; opt-in native `ajax` module | n/a: ArkWeb sends bodies itself; opt-in native `ajax` module | Android core | Android core | n/a: the page in `web-view` cannot be scripted |
 | 307 / 308 keep the body | done | done in the native module (20 hops at most) | n/a | Android core | Android core | n/a |
 | Synchronous requests | done: callback order kept in both modes (bodies over 512 KB: late callback in the default mode) | works in the native module (60 s at most) | sync calls through `onPrompt`; no request hook | Android core | Android core | n/a |
 | Ajax body cache limit | done (age and count) | n/a: no body cache, the body travels with the bridge call | n/a | n/a | n/a | n/a |

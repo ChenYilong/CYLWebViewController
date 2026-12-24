@@ -620,7 +620,7 @@ final class CYLWebViewControllerSecondPassTests: XCTestCase {
             let start = Date()
             let webView: WKWebView = pooled
                 ? try XCTUnwrap(pool.dequeueWebView(with: CYLWebView.self, webViewHolder: holder))
-                : CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: WKWebViewConfiguration())
+                : CYLWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: cylTestConfiguration())
             show(webView)
             webView.navigationDelegate = waiter
             let done = expectation(description: "page")

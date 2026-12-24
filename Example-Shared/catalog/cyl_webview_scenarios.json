@@ -771,7 +771,7 @@
       "mapping": {
         "api.cyl.test": "127.0.0.1"
       },
-      "needs": "a local server with the route /web/ (files of Example-Shared/web) and the endpoint `/status/<n>`, used as /status/200: the Android one (PR 51), the iOS one (PR 57, not compiled) and the HarmonyOS one (PR 62) all have both; see docs/Local-Server.md",
+      "needs": "a local server with the route /web/ (files of Example-Shared/web) and the endpoint `/status/<n>`, used as /status/200: the Android one (PR 51), the iOS one (PR 57) and the HarmonyOS one (PR 62) all have both; see docs/Local-Server.md",
       "situation": {
         "en": "The HttpDNS sample app's \"simulation task\": a URL list, a thread pool (default 3 concurrent, 50 requests) and graphs of success and time. A page runs the same burst against the local server.",
         "cn": "HttpDNS 示例应用的“模拟任务”：URL 列表、线程池（默认并发 3、共 50 个请求）以及成功率与耗时图表。页面对本地服务运行同样的并发请求。"

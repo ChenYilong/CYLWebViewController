@@ -75,7 +75,7 @@ export type CYLCard = {
   mapping: string;
   hasMapping: boolean;
   expectLoadFail: boolean;
-  /** [EN] `fallbackToSystemDns` of a DNS case: set before the run, the default (true) put back after it; null leaves the default. [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置，运行后恢复默认值（true）；null 表示保持默认。 */
+  /** [EN] `fallbackToSystemDns` of a DNS case, set for the run only; null: the run sets true. The value from before the run is put back. [CN] DNS 用例的 `fallbackToSystemDns`，仅本次运行有效；null 表示本次运行设为 true。运行后恢复运行前的值。 */
   fallbackToSystemDns: boolean | null;
   needsRealIp: boolean;
   probes: CYLProbeDef[];

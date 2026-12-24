@@ -244,6 +244,7 @@ final class CYLLocalServerTests: XCTestCase {
         try "body {}".write(to: site.appendingPathComponent("sub/page.css"), atomically: true, encoding: .utf8)
         try Data([0, 0x61, 0x73, 0x6d]).write(to: site.appendingPathComponent("m.wasm"))
         try "top secret".write(to: directory.appendingPathComponent("secret.txt"), atomically: true, encoding: .utf8)
+        try "dots".write(to: site.appendingPathComponent("a..b.txt"), atomically: true, encoding: .utf8)
         server.assetRoute("/web/", directory: site)
         try server.start()
 
@@ -258,6 +259,10 @@ final class CYLLocalServerTests: XCTestCase {
         let (wasm, wasmBody) = try await fetch(try url("/web/m.wasm"))
         XCTAssertEqual(wasm.value(forHTTPHeaderField: "Content-Type"), "application/wasm")
         XCTAssertEqual(wasmBody.count, 4)
+        // [EN] Two dots inside a name are not a parent directory. [CN] 文件名里的两个点不是上级目录。
+        let (dots, dotsBody) = try await fetch(try url("/web/a..b.txt"))
+        XCTAssertEqual(dots.statusCode, 200)
+        XCTAssertEqual(text(dotsBody), "dots")
         let (missing, _) = try await fetch(try url("/web/nope.html"))
         XCTAssertEqual(missing.statusCode, 404)
 
@@ -301,6 +306,38 @@ final class CYLLocalServerTests: XCTestCase {
         XCTAssertTrue(garbage.hasPrefix("HTTP/1.1 400"), garbage)
     }
 
+    func testRepeatedHeaderLinesAreJoinedAndCookieIsOneList() async throws {
+        server.route("/h") { request in CYLLocalResponse("cookie=\(request.headers["cookie"] ?? "-")|x=\(request.headers["x-multi"] ?? "-")") }
+        try server.start()
+        let answer = try await raw(["GET /h HTTP/1.1\r\nHost: x\r\nCookie: a=1\r\nCookie: b=2\r\nX-Multi: p\r\nX-Multi: q\r\n\r\n"])
+        XCTAssertTrue(answer.hasSuffix("cookie=a=1; b=2|x=p, q"), answer)
+    }
+
+    func testHeadHasNoBody() async throws {
+        server.route("/ping") { _ in CYLLocalResponse("pong") }
+        try server.start()
+        let answer = try await raw(["HEAD /ping HTTP/1.1\r\nHost: x\r\n\r\n"])
+        XCTAssertTrue(answer.hasPrefix("HTTP/1.1 200"), answer)
+        XCTAssertTrue(answer.hasSuffix("\r\n\r\n"), answer)
+        XCTAssertFalse(answer.contains("pong"), answer)
+    }
+
+    func testACompleteRequestWithHeadersOverTheLimitIsAlso431() async throws {
+        server.route("/ping") { _ in CYLLocalResponse("pong") }
+        try server.start()
+        // [EN] The blank line arrives in the same read: found on a simulator, a 70 KB header used to answer 200. [CN] 空行在同一次读取中到达：在模拟器上发现，70 KB 的头曾得到 200。
+        let answer = try await raw(["GET /ping HTTP/1.1\r\nHost: x\r\nX-Long: " + String(repeating: "a", count: 70 * 1024) + "\r\n\r\n"])
+        XCTAssertTrue(answer.hasPrefix("HTTP/1.1 431"), answer)
+    }
+
+    func testHeadersOverTheLimitAre431() async throws {
+        server.route("/ping") { _ in CYLLocalResponse("pong") }
+        try server.start()
+        // [EN] Just over the 64 KiB limit and never terminated. [CN] 刚超过 64 KiB 上限，且没有结束空行。
+        let answer = try await raw(["GET /ping HTTP/1.1\r\nX-Long: " + String(repeating: "a", count: 64 * 1024)])
+        XCTAssertTrue(answer.hasPrefix("HTTP/1.1 431"), answer)
+    }
+
     func testStopFreesThePort() async throws {
         server.route("/ping") { _ in CYLLocalResponse("pong") }
         let port = try server.start()
@@ -309,20 +346,14 @@ final class CYLLocalServerTests: XCTestCase {
         server.stop()
         XCTAssertFalse(server.isRunning)
         XCTAssertEqual(server.port, 0)
-        // [EN] The system closes the socket a moment after `cancel()`: poll until the connection is refused. [CN] 系统在 `cancel()` 之后
-        //      稍后才关闭 socket：轮询直到连接被拒绝。
+        // [EN] `stop()` returns once the socket is closed: the very next connection is refused, no polling. [CN] `stop()` 在 socket 关闭后才返回：紧接着的连接即被拒绝，无需轮询。
         let target = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/ping"))
-        var refused = false
-        for _ in 0..<30 {
-            do {
-                _ = try await fetch(target)
-                try await Task.sleep(nanoseconds: 100_000_000)
-            } catch {
-                refused = true
-                break
-            }
+        do {
+            _ = try await fetch(target)
+            XCTFail("the port \(port) still answers right after stop()")
+        } catch {
+            // refused, as expected
         }
-        XCTAssertTrue(refused, "the port \(port) still answers 3 s after stop()")
         // [EN] And the server can start again, with routes kept. [CN] 并且可以再次启动，路由保留。
         let again = try server.start()
         XCTAssertNotEqual(again, 0)

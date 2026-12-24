@@ -90,3 +90,37 @@ test('a failed enable restores the previous flag, false result and thrown error 
   await assert.rejects(dns.enable({}, { fallbackToSystemDns: true }), /boom/);
   assert.deepStrictEqual(calls, [true, false], 'back to the value set before');
 });
+
+// [EN] Run (2026-12-22): `npm test` in CrossPlatform/react-native-cylwebview passes, and CI runs it.
+// [CN] 已运行（2026-12-22）：在 CrossPlatform/react-native-cylwebview 执行 `npm test` 通过，CI 也运行它。
+test('fallbackToSystemDns() reads the value last set, true at first', async () => {
+  const dns = createCYLWebViewHttpDns({
+    enable: async () => true,
+    setHostMappings: async () => {},
+    disable: async () => {},
+    isEnabled: async () => false,
+    setFallbackToSystemDns: async () => {},
+  });
+  assert.strictEqual(await dns.fallbackToSystemDns(), true);
+  await dns.setFallbackToSystemDns(false);
+  assert.strictEqual(await dns.fallbackToSystemDns(), false);
+  await dns.setFallbackToSystemDns(true);
+  assert.strictEqual(await dns.fallbackToSystemDns(), true);
+});
+
+// [EN] Review of PR 73 (rn-3): the app may have set the flag natively. [CN] PR 73 评审（rn-3）：App 可能已在原生侧设置该开关。
+test('the value set natively is read, and a failed enable puts it back', async () => {
+  const calls = [];
+  let value = false;
+  const dns = createCYLWebViewHttpDns({
+    enable: async () => false,
+    setHostMappings: async () => {},
+    disable: async () => {},
+    isEnabled: async () => false,
+    getFallbackToSystemDns: async () => value,
+    setFallbackToSystemDns: async (v) => { value = v; calls.push(v); },
+  });
+  assert.strictEqual(await dns.fallbackToSystemDns(), false);
+  await dns.enable({}, { fallbackToSystemDns: true });
+  assert.deepStrictEqual(calls, [true, false]);
+});

@@ -9,6 +9,20 @@
  *      window.CYLJSBridgeNative（Android、HarmonyOS、Flutter）或 window.ReactNativeWebView。
  */
 (function () {
+  // [EN] Android answers the calling frame on the object it posted to. [CN] Android 在发消息所用的对象上直接应答调用 frame。
+  var native = window.CYLJSBridgeNative;
+  if (native && typeof native.addEventListener === 'function' && !native.cylListening) {
+    try { native.cylListening = true; } catch (e) {}
+    native.addEventListener('message', function (event) {
+      var message;
+      try { message = JSON.parse(event.data); } catch (e) { return; }
+      if (message && message.messageType) {
+        if (window.CYLJSBridge) window.CYLJSBridge._handleMessageFromNative(event.data, true);
+      } else if (message && message.ajaxType && window._CYLJSBridgeXHR) {
+        window._CYLJSBridgeXHR.setProperties(event.data, true);
+      }
+    });
+  }
   var handlers = (window.webkit = window.webkit || {}).messageHandlers = (window.webkit.messageHandlers || {});
   if (handlers.CYLJSBridgeMessage) return;
   handlers.CYLJSBridgeMessage = {
@@ -832,26 +846,106 @@
       function CYLJSBridgeIframe() {
       }
       /**
+       * [EN] Whether this frame applies a native answer whose id it knows. The top page takes only answers of its own origin
+       *      (`frameOrigin`): a frame can use the same id. Without a usable origin of its own it takes them.
+       * [CN] 本 frame 是否处理其认识 id 的原生应答。顶层页面只处理自身源（`frameOrigin`）的应答：frame 可能使用相同的 id。
+       *      自身没有可用的源时照常处理。
+       *      [EN] A custom scheme page may report its origin without a host (`myapp://`): it takes that scheme's answers.
+       *      [CN] 自定义 scheme 页面给出的源可能不含主机（`myapp://`）：处理同一 scheme 的应答。
+       */
+      CYLJSBridgeIframe.isForThisFrame = function (message) {
+          var frameOrigin = message ? message.frameOrigin : null;
+          if (window !== window.top || typeof frameOrigin != "string") {
+              return true;
+          }
+          var own = window.location.origin;
+          // [EN] "about:" is a frame without an address of its own. [CN] "about:" 表示没有自身地址的 frame。
+          if (frameOrigin === 'about:') {
+              return !own || own === 'null';
+          }
+          if (!own || own === 'null' || own.indexOf('file:') === 0) {
+              return true;
+          }
+          own = own.toLowerCase();
+          frameOrigin = frameOrigin.toLowerCase();
+          var customScheme = /^[a-z][a-z0-9+.-]*:\/\/$/.test(own) && !/^https?:/.test(own);
+          return customScheme ? frameOrigin.indexOf(own) === 0 : own === frameOrigin;
+      };
+      /**
        * 分发消息
+       * [EN] Only the top page passes a native message on, directly to every frame below it, so no frame passes on what is
+       *      not its own. An answer goes only to frames of `frameOrigin` (the origin native code got from the web view for
+       *      the calling frame; without the field, and for "about:" frames, the top page's own origin); an opaque origin gets nothing. `toAll` is
+       *      for native events, which every frame receives.
+       * [CN] 只有顶层页面转发原生消息，直接发给其下的每个 frame，因此任何 frame 都不会转交不属于自己的内容。应答只发给
+       *      `frameOrigin`（原生从 WebView 得到的调用 frame 的源；没有该字段时为顶层页面自身的源）的 frame；不透明源收不到。
+       *      `toAll` 用于原生事件，所有 frame 都会收到。
        * @param messageString
        */
-      CYLJSBridgeIframe.dispatchMessage = function (messageString) {
-          // 处理有 iframe 的情况
-          var iframes = document.querySelectorAll("iframe");
-          if (iframes) {
-              var len = iframes.length;
-              for (var i = 0; i < len; i++) {
-                  var win = iframes[i].contentWindow;
-                  win.postMessage(messageString, '*');
+      CYLJSBridgeIframe.dispatchMessage = function (messageString, toAll) {
+          if (window !== window.top) {
+              return;
+          }
+          var targetOrigin = '*';
+          if (!toAll) {
+              var message = null;
+              try {
+                  message = typeof messageString == "string" ? JSON.parse(messageString) : messageString;
+              }
+              catch (e) {
+                  return;
+              }
+              var frameOrigin = message ? message.frameOrigin : null;
+              targetOrigin = typeof frameOrigin == "string" && frameOrigin !== 'about:' ? frameOrigin : window.location.origin;
+              if (!targetOrigin || targetOrigin === 'null' || targetOrigin.indexOf('file:') === 0) {
+                  return;
               }
           }
+          // [EN] `parent[i]` on the window itself: a page global named `frames` or `length` replaces the browser's.
+          // [CN] 直接读窗口的 `parent[i]`：页面名为 `frames` 或 `length` 的全局变量会覆盖浏览器的值。
+          var post = function (parent) {
+              for (var i = 0;; i++) {
+                  var frame = void 0;
+                  try {
+                      // [EN] `parent[i]` also finds a frame or element whose name or id is the number. [CN] `parent[i]` 也会找到以该数字为 name 或 id 的 frame 或元素。
+                      if (!Object.prototype.hasOwnProperty.call(parent, i)) {
+                          return;
+                      }
+                      frame = parent[i];
+                  }
+                  catch (e) {
+                      return;
+                  }
+                  if (!frame) {
+                      return;
+                  }
+                  try {
+                      frame.postMessage(messageString, targetOrigin);
+                  }
+                  catch (e) {
+                      console.log('CYLJSBridge: a message could not be passed to a frame', e);
+                  }
+                  try {
+                      post(frame);
+                  }
+                  catch (e) {
+                      console.log('CYLJSBridge: the frames of a frame could not be read', e);
+                  }
+              }
+          };
+          post(window);
       };
       /**
        * 添加消息监听处理
+       * [EN] A frame takes a message only from the top page; the top page takes none (native code calls it directly).
+       * [CN] frame 只接受顶层页面的消息；顶层页面不接受任何消息（原生直接调用它）。
        */
       CYLJSBridgeIframe.addMessageListener = function () {
           // iframe 内处理来自父 window 的消息
           window.addEventListener('message', function (e) {
+              if (window === window.top || e.source !== window.top) {
+                  return;
+              }
               var data = e.data;
               if (typeof data == "string") {
                   var str = data;
@@ -867,6 +961,9 @@
       CYLJSBridgeIframe.addAjaxMessageListener = function () {
           // iframe 内处理来自父 window ajax 回调消息
           window.addEventListener('message', function (e) {
+              if (window === window.top || e.source !== window.top) {
+                  return;
+              }
               var data = e.data;
               if (typeof data == "string") {
                   var str = data;
@@ -972,11 +1069,14 @@
        * 用于处理来自 Native 的消息
        * @param callbackMessage 回调消息
        */
-      CYLJSBridge.prototype._handleMessageFromNative = function (messageString) {
+      CYLJSBridge.prototype._handleMessageFromNative = function (messageString, direct) {
           var callbackMessage = JSON.parse(messageString);
+          // [EN] An answer to a call of this frame stays here. [CN] 本 frame 自己调用的应答不再转发。
+          var own = false;
           if (callbackMessage.messageType === "callback" /* CYL.MessageType.Callback */) { // 回调消息
               var callback = this.callbackCache[callbackMessage.callbackId];
-              if (callback) { // 执行 callback 回调，并删除缓存的 callback
+              if (callback && CYLJSBridgeIframe.isForThisFrame(callbackMessage)) { // 执行 callback 回调，并删除缓存的 callback
+                  own = true;
                   callback(callbackMessage.data);
                   this.callbackCache[callbackMessage.callbackId] = null;
                   delete this.callbackCache[callbackMessage.callbackId];
@@ -995,7 +1095,10 @@
               }
           }
           // 处理有 iframe 的情况
-          CYLJSBridgeIframe.dispatchMessage(messageString);
+          // [EN] What arrived on the native object is already in its frame. [CN] 经原生对象到达的消息已经在它的 frame 中。
+          if (!own && !direct) {
+              CYLJSBridgeIframe.dispatchMessage(messageString, callbackMessage.messageType === "event" /* CYL.MessageType.Event */);
+          }
       };
       /**
        * 异步调用方法

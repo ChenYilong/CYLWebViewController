@@ -119,6 +119,8 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
   private var jsModuleNames = emptySet<String>()
   private var moduleMethodNames = emptyList<String>()
   private var refreshEnabled = true
+  private var ajaxSameSiteHosts = emptySet<String>()
+  private var ajaxMaxResponseBytes = 0L
   private var source: List<String?>? = null
   private var loadedSource: List<String?>? = null
 
@@ -144,6 +146,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     // [CN] 渲染进程丢失后的新 WebView：补上旧 WebView 的 JavaScript 模块与下拉刷新设置。
     clearPending()
     registerModuleMethods(engine, moduleMethodNames)
+    applyAjaxSettings(engine)
     (webView.parent as? CYLRefreshLayout)?.setEnableRefresh(refreshEnabled)
   }
 
@@ -193,6 +196,25 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
    */
   fun applyAddressBarVisible(visible: Boolean) {
     (container.addressBar?.parent as? View)?.visibility = if (visible) View.VISIBLE else View.GONE
+  }
+
+  /** [EN] The prop `ajaxSameSiteHosts`. [CN] 属性 `ajaxSameSiteHosts`。 */
+  fun applyAjaxSameSiteHosts(hosts: Set<String>) {
+    ajaxSameSiteHosts = hosts
+    applyAjaxSettings(engine)
+  }
+
+  /** [EN] The prop `ajaxMaxResponseBytes`. [CN] 属性 `ajaxMaxResponseBytes`。 */
+  fun applyAjaxMaxResponseBytes(bytes: Long) {
+    ajaxMaxResponseBytes = bytes
+    applyAjaxSettings(engine)
+  }
+
+  // [EN] A prop that is not set keeps the host's value; applied to every web view, so a pooled one carries nothing over.
+  // [CN] 未设置的属性沿用宿主的值；对每个 WebView 都应用，复用池中的 WebView 不会带着上一个组件的值。
+  private fun applyAjaxSettings(engine: CYLJSBridgeEngine) {
+    engine.ajaxSameSiteHosts = ajaxSameSiteHosts.ifEmpty { CYLWebViewHost.config.ajaxSameSiteHosts }
+    engine.ajaxMaxResponseBytes = if (ajaxMaxResponseBytes > 0) ajaxMaxResponseBytes else CYLWebViewHost.config.ajaxMaxResponseBytes
   }
 
   /**
@@ -305,6 +327,10 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
   /** [EN] The view is dropped by React Native. [CN] 视图被 React Native 回收。 */
   fun drop() {
     clearPending()
+    // [EN] A web view that goes back to the pool gets the host's values again. [CN] 归还复用池的 WebView 恢复宿主的值。
+    ajaxSameSiteHosts = emptySet()
+    ajaxMaxResponseBytes = 0
+    applyAjaxSettings(engine)
     container.destroy()
   }
 

@@ -49,7 +49,7 @@ B is made deterministic without relying on the fallback: its entry in the shared
 case that tests the fallback. Compare ON vs OFF for B: ON (mapping on, fallback off) must not load, OFF (mapping off) loads, so the verdict is "the switch matters".
 **[CN]** 用例 B 与“回退到系统 DNS”。映射的 IP 全部失败时 `CYLLocalProxy` 会回退到系统 DNS，所以在干净网络上，指向 `127.0.0.1` 的污染映射仍会打开页面，
 B 就与被污染网络上的表现不同（Android 显示 Failed，最初的 Flutter 与 React Native 移植照抄了它）。B 不再依赖回退：共用文件中它的条目带
-`"fallbackToSystemDns": false`，面板运行前设置 `CYLWebViewHttpDns.fallbackToSystemDns = false`，运行后恢复默认值（true）。用例 D 保持回退开启并在文字中说明：
+`"fallbackToSystemDns": false`，面板运行前设置 `CYLWebViewHttpDns.fallbackToSystemDns = false`，运行后恢复运行前的值（App 未改动时为默认值 true）。用例 D 保持回退开启并在文字中说明：
 它正是测试回退的用例。B 的“对比开 / 关”：开（映射开、回退关）必须加载失败，关（映射关）能加载，因此结论是 “the switch matters”。
 
 **[EN]** Evidence (Android API 37 emulator-5558, 2026-12-18, build with applicationId suffix `.dnsb`): `:cylwebview:testDebugUnitTest --tests '*HttpDns*'` 10 tests, 0 failures (including the real proxy on loopback: a dead mapped answer is served through the fallback and fails without it);
@@ -60,6 +60,9 @@ this emulator, the same on the build before this change (`feat/android-panel-v2`
 `:app:testDebugUnitTest --tests '*Panel*'` 7 项，0 失败；`node --test scripts/shared-scenarios.test.js` 12/12；`:app:assembleDebug`。面板：B 单独运行 **Passed**（“Page did not load: expected”，`net::ERR_TUNNEL_CONNECTION_FAILED`）；
 B 的对比 `ON 1/1, OFF 0/1: the switch matters`；A（基线）Passed。用例 D：对比 `ON 0/1, OFF 1/1: the switch matters`，但 D 单独运行在本模拟器上是 **Failed**（`net::ERR_TIMED_OUT`），
 本次改动之前的构建（`feat/android-panel-v2`）结果相同，所以 D 没有变化：页面没有在 Chromium 自己的隧道超时内经回退打开。这是用例 D 已知的未解决事项，与 B 无关。
+
+**[EN]** Case D, 2026-12-23: the Android, React Native and Flutter examples set `CYLWebViewHttpDns.connectTimeoutMillis` to 3000, so the page opens through the system DNS while the web view still waits; case D passed on all three on emulators at `513f568`. HarmonyOS has no fallback to the system DNS for a mapped host: its Test panel shows case D as not available, not as passed.
+**[CN]** 用例 D（2026-12-23）：Android、React Native 与 Flutter 示例把 `CYLWebViewHttpDns.connectTimeoutMillis` 设为 3000，因此页面能在 WebView 仍在等待时经系统 DNS 打开；`513f568` 上三者在模拟器上用例 D 均通过。HarmonyOS 对映射主机没有系统 DNS 回退：其测试面板把用例 D 显示为不可用，而不是通过。
 
 Not run: cases A to G on the real site, on any platform. The Android panel (Panel v2, PR 61) reads `dnsPollutionCases` and runs them on the emulator
 (see docs/Example-Test-Panel.md); the Flutter, React Native and HarmonyOS panels (PRs 64 to 66) follow. Mini Program: none of them can run, IP direct connection is impossible there.
