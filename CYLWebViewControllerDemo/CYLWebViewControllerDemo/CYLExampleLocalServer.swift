@@ -10,7 +10,7 @@
 //  [CN] 演示应用自己的手机端 Web 服务（`CYLLocalServerKit` 包产品中的 `CYLLocalServer`，docs/Local-Server.md）。它从 App 包的
 //       `/web/` 下提供 `Example-Shared/web` 的页面，并提供让 `Example-Shared/catalog/cyl_webview_scenarios.json` 中“Local server”
 //       场景可离线测试的接口，与 Android 的 `CYLExampleLocalServer` 一致：`/echo`、`/sso/start` -> `/sso/hop` -> `/sso/final`、
-//       `/status/<n>`、`/slow?ms=`、`/cookie`、`/dns`。CI 已编译（演示应用构建通过），尚未在模拟器或真机上运行。App 被挂起后服务会失效：`start()` 可再次启动。
+//       `/status/<n>`、`/slow?ms=`、`/cookie`、`/dns`。2026-12-25 在 iOS 26.5 模拟器上运行过（见 docs/Example-Test-Panel.md），未在真机上运行。App 被挂起后服务会失效：`start()` 可再次启动。
 //
 
 import CYLLocalServerKit

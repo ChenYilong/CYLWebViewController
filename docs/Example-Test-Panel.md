@@ -355,3 +355,12 @@ fallback on by design and says so. `scripts/shared-scenarios.test.js` checks tha
 
 **[EN]** The panel has a first group above the scenarios: the **Showcase** (`showcase` of the shared file, details in [Example-Showcase.md](Example-Showcase.md)). It does not run probes: **Open demo** sets the demo's switches (every other live switch off), loads the page in the Browser tab and shows the **What to look at** banner; the person looks and taps. A demo that compares ON and OFF says how: `sideBySide` (two web views at once, `CYLExampleCompareActivity`) or `sequential` (the banner button flips the switch and reloads). Android only so far; the panel opens scrolled to the top.
 **[CN]** 面板在场景列表之上多了第一组：**展示（Showcase）**（共用文件的 `showcase`，详见 [Example-Showcase.md](Example-Showcase.md)）。它不运行探针：**Open demo** 设置示例的开关（其他可用开关一律关闭）、在 Browser 页加载页面并显示 **What to look at** 横幅，由人来看、来点。会对比开 / 关的示例会说明方式：`sideBySide`（同时两个 WebView，`CYLExampleCompareActivity`）或 `sequential`（横幅按钮切换开关并刷新）。目前只有 Android；面板打开时回到顶部。
+
+## iOS run of 2026-12-25 / 2026-12-25 的 iOS 运行
+
+- **[EN]** iOS 26.5 simulator, one run. The panel now lists `localServerScenarios` and `dnsPollutionCases`; the self-check scenario also turns on `cookieSetHook` and `cookieGetHook`. `-CYLDemoRunScenario` also takes a group name and a comma separated list.
+  - Self-check: 23 of 23. Local server: 6 of 8. DNS cases: 4 of 5 run; the other 9 are manual, not ported, left to a JVM test or need a typed IP.
+  - Failed: `localEcho` (the form result stayed empty, fetch and XHR passed; cause not examined), `localStatus` (the 503 page loaded; the iOS browser showed no error page), `dnsPollutedLoopback` (the page loaded; cause not examined). Not run on a device.
+- **[CN]** iOS 26.5 模拟器，运行一次。面板现在列出 `localServerScenarios` 与 `dnsPollutionCases`；自检场景同时开启 `cookieSetHook` 与 `cookieGetHook`。`-CYLDemoRunScenario` 也接受分组名和逗号分隔的列表。
+  - 自检：23/23。本地服务：6/8。DNS 用例：运行 5 个，通过 4 个；另外 9 个为手动、未移植、由 JVM 测试覆盖或需要手填 IP。
+  - 失败：`localEcho`（表单结果一直为空，fetch 与 XHR 通过；原因未排查）、`localStatus`（503 页面正常加载，iOS 浏览器未显示错误页）、`dnsPollutedLoopback`（页面打开了；原因未排查）。未在真机上运行。
