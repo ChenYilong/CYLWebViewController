@@ -240,6 +240,31 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  // [EN] The connect timeout and several addresses per host, with the names of the Android core. [CN] 连接超时与每个域名的多个地址，名称与 Android 核心一致。
+  testWidgets('HTTPDNS passes connectTimeoutMillis and setHostAddresses on Android only', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await CYLWebViewHttpDns.setConnectTimeoutMillis(3000);
+    await CYLWebViewHttpDns.setHostAddresses({'example.com': ['1.2.3.4']});
+    expect(calls, isEmpty);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await CYLWebViewHttpDns.setConnectTimeoutMillis(3000);
+    await CYLWebViewHttpDns.setConnectTimeoutMillis(null);
+    await CYLWebViewHttpDns.setHostAddresses({'example.com': ['1.2.3.4', '5.6.7.8']});
+    expect(calls.map((c) => c.method).toList(), ['setConnectTimeoutMillis', 'setConnectTimeoutMillis', 'setHostAddresses']);
+    expect(calls[0].arguments, {'connectTimeoutMillis': 3000});
+    expect(calls[1].arguments, {'connectTimeoutMillis': null});
+    expect(calls[2].arguments, {'hostAddresses': {'example.com': ['1.2.3.4', '5.6.7.8']}});
+    messenger.setMockMethodCallHandler(channel, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   // [EN] HTTPDNS calls go over their own channel on Android and do nothing elsewhere.
   // [CN] HTTPDNS 调用在 Android 上走自己的 channel，其他平台不做任何事。
   testWidgets('HTTPDNS goes to its channel on Android and is a no-op elsewhere', (tester) async {

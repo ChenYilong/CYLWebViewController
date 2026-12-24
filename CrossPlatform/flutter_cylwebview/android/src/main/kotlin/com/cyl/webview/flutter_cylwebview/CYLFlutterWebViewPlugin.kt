@@ -86,6 +86,10 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
         private fun hostMappings(raw: Map<*, *>?): Map<String, String> =
             raw.orEmpty().entries.mapNotNull { (k, v) -> if (k is String && v is String) k to v else null }.toMap()
 
+        // [EN] Keeps string hosts with the strings of their list; internal for the unit test. [CN] 保留键为字符串的域名及其列表中的字符串；internal 供单元测试使用。
+        internal fun hostAddresses(raw: Map<*, *>?): Map<String, List<String>> =
+            raw.orEmpty().entries.mapNotNull { (k, v) -> if (k is String && v is List<*>) k to v.filterIsInstance<String>() else null }.toMap()
+
         // [EN] The HTTPDNS channel; internal for the unit test. [CN] HTTPDNS channel；internal 供单元测试使用。
         internal fun onHttpDnsCall(call: MethodCall, result: MethodChannel.Result) {
             when (call.method) {
@@ -115,6 +119,20 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
                 "setHostMappings" -> {
                     CYLWebViewHttpDns.setHostMappings(hostMappings(call.argument<Map<*, *>>("hostMappings")))
                     result.success(null)
+                }
+                "setHostAddresses" -> {
+                    CYLWebViewHttpDns.setHostAddresses(hostAddresses(call.argument<Map<*, *>>("hostAddresses")))
+                    result.success(null)
+                }
+                "setConnectTimeoutMillis" -> {
+                    // [EN] Null is the default of the core; a missing argument or another type is an error. [CN] null 为核心默认值；缺少参数或其他类型是错误。
+                    val value = call.argument<Any?>("connectTimeoutMillis")
+                    if (!call.hasArgument("connectTimeoutMillis") || (value != null && value !is Int)) {
+                        result.error("bad_args", "connectTimeoutMillis must be an integer or null", null)
+                    } else {
+                        CYLWebViewHttpDns.connectTimeoutMillis = value as Int?
+                        result.success(null)
+                    }
                 }
                 "disable" -> {
                     CYLWebViewHttpDns.disable()

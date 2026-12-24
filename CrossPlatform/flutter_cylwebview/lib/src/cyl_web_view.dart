@@ -475,6 +475,24 @@ class CYLWebViewHttpDns {
     await _channel.invokeMethod<void>('setHostMappings', {'hostMappings': hostMappings});
   }
 
+  /// [EN] Several IP literals per host, in order of preference: the next is tried when a connection fails. Replaces the
+  ///      mappings; no effect while disabled. Android: `CYLWebViewHttpDns.setHostAddresses`.
+  /// [CN] 每个域名的多个 IP 字面量（按优先顺序）：连接失败时尝试下一个。会替换映射；未启用时无效。
+  ///      Android：`CYLWebViewHttpDns.setHostAddresses`。
+  static Future<void> setHostAddresses(Map<String, List<String>> hostAddresses) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _channel.invokeMethod<void>('setHostAddresses', {'hostAddresses': hostAddresses});
+  }
+
+  /// [EN] How long the proxy waits for a connection, in milliseconds; null is the default of the core (10000). It reaches
+  ///      the running proxy and one started later. Android: `CYLWebViewHttpDns.connectTimeoutMillis`; no effect on other platforms.
+  /// [CN] 代理建立连接的超时（毫秒）；null 为核心默认值（10000）。作用于正在运行的代理以及之后启动的代理。
+  ///      Android：`CYLWebViewHttpDns.connectTimeoutMillis`；其他平台无效果。
+  static Future<void> setConnectTimeoutMillis(int? value) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _channel.invokeMethod<void>('setConnectTimeoutMillis', {'connectTimeoutMillis': value});
+  }
+
   /// [EN] Stops the proxy and restores the default routing. [CN] 停止代理并恢复默认路由。
   static Future<void> disable() async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
