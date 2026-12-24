@@ -32,8 +32,12 @@ import CYLLocalProxy
     /**
      [EN] Maps host names to IP literals (call again when the HTTPDNS answers change; the proxy starts once).
           `completion` runs on the main queue with whether the proxy is active (false on error).
+          Call it before the first page of a host loads: a host that a page loaded directly before can go on without the mapping, over a connection WebKit
+          already has open (measured on iOS 26.5: a direct load of github.com, then the mapping: 3 of 3 loads bypassed the proxy; with the mapping set first: 3 of 3 went through it).
      [CN] 设置域名到 IP 字面量的映射（HTTPDNS 答案变化时再次调用；代理只启动一次）。`completion` 在主队列回调，
           参数为代理是否已生效（出错为 false）。
+          请在某个域名的第一个页面加载之前调用：页面此前已直接加载过的域名，可能经 WebKit 已打开的连接继续绕过映射
+          （在 iOS 26.5 上测得：先直接加载 github.com 再设置映射，3 次加载全部绕过代理；先设置映射则 3 次全部经过代理）。
      */
     @objc public static func setHostMappings(_ mappings: [String: String], completion: ((Bool) -> Void)? = nil) {
         proxy.setHostMappings(mappings)
