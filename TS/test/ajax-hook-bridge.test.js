@@ -1059,3 +1059,33 @@ test('a Blob or a file of a form that cannot be read ends the request with error
     }
   });
 });
+
+test('the timeout of a request whose xhr is opened again aborts it without an event', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.timeout = 20;
+  xhr.open('GET', '/a');
+  xhr.send();
+  await tick();
+  const id = p.last('open').params.id;
+  xhr.open('GET', '/b');
+  const log = record(xhr);
+  await tick(60);
+  assert.deepStrictEqual(p.last('abort').params, { id });
+  assert.deepStrictEqual(log.callbacks, []);
+});
+
+test('a switch-off that waits keeps the hook on while the xhr sends its next request', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/a');
+  xhr.send();
+  await tick();
+  p.XHR.enableAjaxHook(false);
+  xhr.open('GET', '/b');
+  xhr.send();
+  await tick();
+  assert.notStrictEqual(p.window.XMLHttpRequest, p.OriginXhr, 'still hooked after the hand-over');
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'b' });
+  assert.strictEqual(p.window.XMLHttpRequest, p.OriginXhr);
+});
