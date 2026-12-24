@@ -377,3 +377,9 @@ test('a card that could not start loses its older verdict, the others keep their
   assert.deepEqual([...after], [['localStatus', 'failed']]);
   assert.equal(before.size, 2);
 });
+
+// [EN] The end line counts the cards that ran and lists the reasons of the others. [CN] 结束语只统计实际运行的卡片，并列出其余卡片的原因。
+test('the end of Run all names the cards that did not run', () => {
+  assert.equal(L.cylRunAllDone(5, []), 'Run all finished: 5 scenarios run');
+  assert.equal(L.cylRunAllDone(5, ['A: no proxy', 'B: no server']), 'Run all finished: 3 scenarios run\nNot run: A: no proxy\nNot run: B: no server');
+});

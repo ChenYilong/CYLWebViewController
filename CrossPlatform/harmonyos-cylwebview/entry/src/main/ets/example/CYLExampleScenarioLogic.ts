@@ -411,8 +411,8 @@ export function cylRunAllProgress(index: number, total: number, title: string): 
   return 'Running ' + (index + 1) + ' of ' + total + ': ' + title;
 }
 
-export function cylRunAllDone(total: number): string {
-  return 'Run all finished: ' + total + ' scenarios run';
+export function cylRunAllDone(total: number, notRun: string[] = []): string {
+  return 'Run all finished: ' + (total - notRun.length) + ' scenarios run' + notRun.map((line: string): string => '\nNot run: ' + line).join('');
 }
 
 /** [EN] The line while one card runs. [CN] 一张卡片运行时的文字。 */

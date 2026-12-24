@@ -143,6 +143,8 @@ export struct CYLExampleBrowserPage {
   private runDeadline: number = 0;
   private blankTimer: number = -1;
   private blankFirst: boolean = false;
+  // [EN] Why the last card could not start; '' when it ran. [CN] 上一张卡片无法启动的原因；运行了则为 ''。
+  private notRun: string = '';
   private pendingUrl: string = '';
   private runId: number = 0;
   // [EN] Settles when the last `hostMapping` switch is in place; a run loads its page only then. [CN] 最近一次 `hostMapping` 开关生效时完成；运行在此之后才加载页面。
@@ -269,7 +271,9 @@ export struct CYLExampleBrowserPage {
     return new Promise<void>((resolve: () => void): void => {
       const fieldText = this.fieldText(c);
       const refusal = cylRefusal(c, fieldText);
+      this.notRun = '';
       if (refusal.length > 0) {
+        this.drop(c, refusal);
         this.message = refusal;
         resolve();
         return;
@@ -301,6 +305,7 @@ export struct CYLExampleBrowserPage {
         // [EN] A switch change still under way; it restarts the local server, which can fail. [CN] 尚未完成的开关切换；它会重启本地服务器，可能失败。
         await this.mappingReady;
       } catch (error) {
+        this.mappingReady = Promise.resolve();
         if (this.runId === id && this.waiting === c) {
           this.abandon(c, (error as Error).message);
         }
@@ -381,13 +386,19 @@ export struct CYLExampleBrowserPage {
     this.waiting = undefined;
     this.waitingDone = undefined;
     this.blankFirst = false;
-    this.rows = [];
-    this.summary = '';
-    this.verdicts = cylWithoutVerdict(this.verdicts, c.id);
+    this.drop(c, reason);
     this.message = c.id + ': ' + reason;
     if (done !== undefined) {
       done();
     }
+  }
+
+  // [EN] A card that did not run keeps no rows and no older verdict. [CN] 未运行的卡片不保留结果行与旧结论。
+  private drop(c: CYLCase, reason: string): void {
+    this.rows = [];
+    this.summary = '';
+    this.verdicts = cylWithoutVerdict(this.verdicts, c.id);
+    this.notRun = reason;
   }
 
   private finish(c: CYLCase, rows: CYLRunRow[]): void {
@@ -559,13 +570,17 @@ export struct CYLExampleBrowserPage {
     }
     this.running = true;
     const queue = cylRunAllQueue(this.cases);
+    const others: string[] = [];
     for (let i = 0; i < queue.length; i++) {
       this.message = cylRunAllProgress(i, queue.length, queue[i].title);
       await this.runOne(queue[i]);
+      if (this.notRun.length > 0) {
+        others.push(queue[i].title + ': ' + this.notRun);
+      }
     }
     this.restoreMapping();
     this.running = false;
-    this.message = cylRunAllDone(queue.length);
+    this.message = cylRunAllDone(queue.length, others);
   }
 
   private chipColor(status: string): string {
