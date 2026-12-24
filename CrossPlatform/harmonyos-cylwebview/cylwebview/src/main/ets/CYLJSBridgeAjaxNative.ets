@@ -18,8 +18,8 @@ import { CYLAbortRegistrar, CYLAjaxPools } from './CYLAjaxSlots';
  * [CN] 默认传输层。通过 `CYLJSBridgeConfig.ajaxTransport` 替换，可接入 HTTPDNS 或自有网络库。
  */
 export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
-  // [EN] At most `maxConcurrent` sessions live at once; later calls wait in order, and `abort` reaches both (CYLAjaxSlots, test/CYLAjaxSlots.test.mjs).
-  // [CN] 同时最多存在 `maxConcurrent` 个会话，其余调用按顺序等待，`abort` 对两者都有效（CYLAjaxSlots，测试见 test/CYLAjaxSlots.test.mjs）。
+  // [EN] At most `maxConcurrent` sessions live at once for usual requests and `maxKeepalive` for keepalive ones; later calls wait in order, and `abort` reaches both (CYLAjaxSlots, test/CYLAjaxSlots.test.mjs).
+  // [CN] 普通请求最多同时存在 `maxConcurrent` 个会话，keepalive 请求最多 `maxKeepalive` 个，其余调用按顺序等待，`abort` 对两者都有效（CYLAjaxSlots，测试见 test/CYLAjaxSlots.test.mjs）。
   static readonly maxConcurrent: number = 6;
   // [EN] Keepalive requests have their own slots; 2 is chosen, not measured. [CN] keepalive 请求使用单独的名额；2 是选定值，未经测量。
   static readonly maxKeepalive: number = 2;
