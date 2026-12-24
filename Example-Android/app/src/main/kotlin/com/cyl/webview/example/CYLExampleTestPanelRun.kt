@@ -94,10 +94,19 @@ internal fun CYLExampleTestPanel.probe(card: CYLPanelCard, callback: (CYLPanelRu
 
 internal fun CYLExampleTestPanel.shorten(raw: String?): String = (raw ?: "null").removeSurrounding("\"").replace("\\\"", "\"").let { if (it.length > 60) it.take(57) + "..." else it }
 
-/** [EN] Run once, as declared. [CN] 按声明运行一次。 */
-internal fun CYLExampleTestPanel.runOnce(card: CYLPanelCard, finished: () -> Unit = {}) {
+/** [EN] The card could not start: the reason is shown and no older status stays. [CN] 卡片无法启动：显示原因，不保留旧状态。 */
+private fun CYLExampleTestPanel.couldNotStart(card: CYLPanelCard, problem: String?) {
+    cylForgetRun(statuses, outcomes, card.id, card.status0)
+    message(problem)
+}
+
+/** [EN] Run once, as declared; [notRun] gets the reason when it could not start. [CN] 按声明运行一次；无法开始时 [notRun] 得到原因。 */
+internal fun CYLExampleTestPanel.runOnce(card: CYLPanelCard, finished: () -> Unit = {}, notRun: (String) -> Unit = {}) {
     execute(card, null) { run, problem ->
-        if (run == null) message(problem) else {
+        if (run == null) {
+            couldNotStart(card, problem)
+            notRun(problem.orEmpty())
+        } else {
             outcomes[card.id] = CYLPanelLogic.single(run, card.scenario.expectLoadFail)
             statuses[card.id] = CYLPanelLogic.statusOf(run)
         }
@@ -109,9 +118,9 @@ internal fun CYLExampleTestPanel.runOnce(card: CYLPanelCard, finished: () -> Uni
 internal fun CYLExampleTestPanel.runCompare(card: CYLPanelCard, finished: () -> Unit = {}) {
     val switch = card.compareSwitch ?: return finished()
     execute(card, null) { on, problem ->
-        if (on == null) { message(problem); return@execute finished() }
+        if (on == null) { couldNotStart(card, problem); return@execute finished() }
         execute(card, switch) { off, problem2 ->
-            if (off == null) message(problem2) else {
+            if (off == null) couldNotStart(card, problem2) else {
                 outcomes[card.id] = CYLPanelLogic.compare(on, off)
                 statuses[card.id] = CYLPanelLogic.statusOf(on)
             }
@@ -133,10 +142,13 @@ internal fun CYLExampleTestPanel.runAll() {
     if (busy) return
     val queue = CYLPanelLogic.runAll(cards)
     setBusy(true)
+    val others = ArrayList<String>()
     cylRunQueue(queue,
         progress = { index, card -> message(str(R.string.cyl_panel_running_of, index + 1, queue.size, card.title.pick(language))) },
-        run = { card, next -> runOnce(card) { refresh(); next() } },
-        finished = { setBusy(false); message(str(R.string.cyl_panel_run_all_done, queue.size)); refresh() })
+        run = { card, next ->
+            runOnce(card, finished = { refresh(); next() }, notRun = { others.add(str(R.string.cyl_panel_not_run, card.title.pick(language), it)) })
+        },
+        finished = { setBusy(false); message(cylEndLine({ str(R.string.cyl_panel_run_all_done, it) }, queue.size, others)); refresh() })
 }
 
 internal fun CYLExampleTestPanel.setBusy(value: Boolean) {

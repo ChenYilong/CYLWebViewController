@@ -173,4 +173,19 @@ class CYLExamplePanelRunnerTest {
         assertEquals(listOf(listOf("wrong", null)), results)
         assertEquals(listOf(2, 1), asked.toList())
     }
+
+    @Test
+    fun theEndLineCountsTheCardsThatRanAndListsTheOthers() {
+        assertEquals("ran 5", cylEndLine({ "ran $it" }, 5, emptyList()))
+        assertEquals("ran 3\nA: no proxy\nB: no server", cylEndLine({ "ran $it" }, 5, listOf("A: no proxy", "B: no server")))
+    }
+
+    @Test
+    fun aCardThatCouldNotStartLosesItsOlderStatus() {
+        val statuses = linkedMapOf("a" to "Passed", "b" to "Failed")
+        val outcomes = hashMapOf("a" to "ok", "b" to "no")
+        cylForgetRun(statuses, outcomes, "a", "Not run")
+        assertEquals(linkedMapOf("a" to "Not run", "b" to "Failed"), statuses)
+        assertEquals(hashMapOf("b" to "no"), outcomes)
+    }
 }

@@ -131,3 +131,12 @@ fun cylAskChecks(
     }
     repeat(count) { one(it, 0) }
 }
+
+/** [EN] The end of "Run all": [done] gets the number of cards that ran, then one line per card that did not. [CN] “全部运行”的结束语：[done] 得到实际运行的卡片数，之后每张未运行的卡片一行。 */
+fun cylEndLine(done: (Int) -> String, total: Int, notRun: List<String>): String = (listOf(done(total - notRun.size)) + notRun).joinToString("\n")
+
+/** [EN] A card that could not start keeps no older status: it would read as the result of this run. [CN] 未能启动的卡片不保留旧状态：否则会被当成本次结果。 */
+fun <S, O> cylForgetRun(statuses: MutableMap<String, S>, outcomes: MutableMap<String, O>, id: String, initial: S) {
+    statuses[id] = initial
+    outcomes.remove(id)
+}
