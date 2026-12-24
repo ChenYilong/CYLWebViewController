@@ -480,7 +480,7 @@ class CYLJSBridgeXMLHttpRequest(
 
                 val stream: InputStream? = if (statusCode >= 400) connection.errorStream else connection.inputStream
                 val bytes = stream?.use { readAll(it, connection) } ?: ByteArray(0)
-                if (aborted) return errorProperties(0, "aborted", "abort")
+                if (aborted || silent) return errorProperties(0, "aborted", "abort")
                 val result = stateProperties(STATE_DONE, statusCode, statusText).put("headers", pageHeaders)
                     // [EN] The address after the redirects, the page's `responseURL`; only for an answer that passed CORS.
                     // [CN] 重定向之后的地址，即页面的 `responseURL`；只给通过 CORS 检查的应答。
