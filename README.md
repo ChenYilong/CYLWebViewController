@@ -337,6 +337,7 @@ console.log('receive vc title：', res.title);
 
 ```swift
 // [EN] HTTPDNS for the pages (one call feeds the proxy and, when installed, Cronet) [CN] 网页的 HTTPDNS（一次调用同时供给代理与已安装的 Cronet）
+// [EN] Call it before the first page of the host loads (see the note below) [CN] 请在该域名第一个页面加载之前调用（见下方说明）
 CYLWebHostMapping.setHostMappings(["api.example.com": "203.0.113.10"]) { active in }
 // [EN] Optional product `CYLWebViewControllerCronet`: the requests the Ajax hook takes over go through Cronet [CN] 可选产品：Ajax hook 接管的请求经 Cronet 发出
 CYLJSBridgeCronet.install(hostMappings: ["api.example.com": "203.0.113.10"])
@@ -344,6 +345,9 @@ CYLJSBridgeCronet.install(hostMappings: ["api.example.com": "203.0.113.10"])
 //      exclusive with the Cronet line above) [CN] 或可选产品 `CYLWebViewControllerNetworkEngine`：同样的请求经 CYLNetworkEngine（默认 libcurl；需主动开启，默认关闭；与上一行 Cronet 互斥）
 try CYLJSBridgeNetworkEngine.install(hostMappings: ["api.example.com": "203.0.113.10"])
 ```
+
+[CN] 请在该域名的第一个页面加载之前调用 `CYLWebHostMapping.setHostMappings`。此前直连加载过的域名，可能经 WebKit 仍打开着的连接继续访问而不使用映射（iOS 26.5 模拟器实测：3 次中 3 次，代理没有收到该域名的 CONNECT）。  
+[EN] Call `CYLWebHostMapping.setHostMappings` before the first page of that host loads. A host that was loaded directly before can go on without the mapping, over a connection WebKit already has open (measured on the iOS 26.5 simulator: 3 of 3 runs, the proxy got no CONNECT for the host).
 
 [EN] `CYLJSBridgeNetworkEngine` (Swift only) sends the hooked requests with a `URLSession` that the engine of [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) installed itself into: HTTPDNS answers, the page gets the real response headers and the streamed body, the local-proxy road and the default path stay as they are until you call it. The package requires CYLCURLNetworking 1.101.2 or a later 1.101 patch. With the `Cronet` trait of CYLCURLNetworking the engine cannot install into a session and `install` throws; use `CYLJSBridgeCronet`. Notes: [docs/Dual-Platform-Network.md](docs/Dual-Platform-Network.md).
 [CN] `CYLJSBridgeNetworkEngine`（仅 Swift）用 [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) 的引擎自行装入的 `URLSession` 发送被 hook 的请求：支持 HTTPDNS 答案，页面拿到真实响应头与流式响应体；不调用时本地代理路径与默认路径保持不变。包依赖 CYLCURLNetworking 1.101.2 或更高的 1.101 补丁版本。使用 CYLCURLNetworking 的 `Cronet` trait 时引擎无法装入 session，`install` 会抛错；请改用 `CYLJSBridgeCronet`。说明：[docs/Dual-Platform-Network.md](docs/Dual-Platform-Network.md)。
