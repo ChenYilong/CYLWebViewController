@@ -142,6 +142,32 @@ fun cylRefusesMapping(ownMapping: Map<String, String>, turnsMappingOn: Boolean, 
 /** [EN] A person's tap on a switch: the mapping needs something to map. A run does not ask this. [CN] 使用者点按开关：主机映射需要可映射的内容。运行过程不经过此判断。 */
 fun cylRefusesTap(toggleId: String, on: Boolean, text: String?): Boolean = toggleId == "hostMapping" && on && cylUsableMapping(text) == null
 
+/**
+ * [EN] What a run locks: the controls registered here are disabled while it goes, also one that is made during the run (a view that is rebuilt).
+ * [CN] 运行期间锁定的内容：在此登记的控件在运行中被禁用，运行中新建的控件（视图重建）也一样。
+ */
+class CYLPanelBusy {
+    var isBusy = false
+        private set
+    private val controls = HashMap<String, ArrayList<(Boolean) -> Unit>>()
+
+    /** [EN] Registers a control of [group] and gives it the current state at once. [CN] 登记 [group] 的控件，并立即应用当前状态。 */
+    fun add(group: String, setEnabled: (Boolean) -> Unit) {
+        controls.getOrPut(group) { ArrayList() }.add(setEnabled)
+        setEnabled(!isBusy)
+    }
+
+    /** [EN] Forgets the controls of a view that is being rebuilt. [CN] 丢弃即将重建的视图的控件。 */
+    fun clear(group: String) {
+        controls.remove(group)
+    }
+
+    fun set(busy: Boolean) {
+        isBusy = busy
+        controls.values.forEach { group -> group.forEach { it(!busy) } }
+    }
+}
+
 /** [EN] Collects [count] answers and calls [done] once: when all are in, or at [expire] (missing ones are null). [CN] 收集 [count] 个结果并只调用一次 [done]：全部到齐时，或 [expire] 时（缺少的为 null）。 */
 class CYLPanelCollector<T : Any>(count: Int, private val done: (List<T?>) -> Unit) {
     private val values = MutableList<T?>(count) { null }

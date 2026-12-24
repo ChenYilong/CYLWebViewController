@@ -158,7 +158,5 @@ internal fun CYLExampleTestPanel.runAll() {
 }
 
 internal fun CYLExampleTestPanel.setBusy(value: Boolean) {
-    busy = value
-    buttons.forEach { it.isEnabled = !value }
-    runAllButton.isEnabled = !value
+    locks.set(value)
 }

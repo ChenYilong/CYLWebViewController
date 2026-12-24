@@ -66,13 +66,12 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
     internal val statuses = LinkedHashMap<String, CYLPanelStatus>().apply { cards.forEach { put(it.id, it.status0) } }
     internal val outcomes = HashMap<String, CYLPanelOutcome>()
     internal val chips = HashMap<String, StatusTag>()
-    internal val buttons = ArrayList<Button>()
+    internal val locks = CYLPanelBusy()
     internal val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     private lateinit var switchList: CYLTagListView
     internal lateinit var listBody: LinearLayout
     internal lateinit var detailBody: LinearLayout
     internal lateinit var summaryText: TextView
-    internal lateinit var runAllButton: Button
     internal var detailCard: CYLPanelCard? = null
     internal var detailField: CYLSearchBarView? = null
 
@@ -187,7 +186,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
 
     internal val runs = CYLPanelRunScope { delay, action -> handler.postDelayed(action, delay) }
     internal val gate = runs.gate { container()?.webView?.loadUrl(it) }
-    internal var busy = false
+    internal val busy: Boolean get() = locks.isBusy
     internal val PROBE_SECONDS = 10
 
     internal lateinit var switchBlock: View

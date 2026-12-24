@@ -337,6 +337,19 @@ class CYLExamplePanelRunnerTest {
         assertEquals(false, cylRefusesTap("ajaxHook", true, ""))
     }
 
+    // [EN] Closing the detail view during a run builds a new "Run all": it starts disabled. [CN] 运行中关闭详情页会新建“全部运行”：它一开始就是禁用的。
+    @Test
+    fun aControlMadeDuringARunStartsDisabled() {
+        val busy = CYLPanelBusy()
+        val seen = ArrayList<String>()
+        busy.add("list") { seen.add("old $it") }
+        busy.set(true)
+        busy.clear("list")
+        busy.add("list") { seen.add("new $it") }
+        busy.set(false)
+        assertEquals(listOf("old true", "old false", "new false", "new true"), seen)
+    }
+
     @Test
     fun aCardThatCouldNotStartLosesItsOlderStatus() {
         val statuses = linkedMapOf("a" to "Passed", "b" to "Failed")
