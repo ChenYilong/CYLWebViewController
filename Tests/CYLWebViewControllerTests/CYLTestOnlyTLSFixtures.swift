@@ -1,0 +1,111 @@
+import Foundation
+
+/// [EN] TEST-ONLY TLS material for `CYLJSBridgeNetworkEngineTLSTests`. NOTHING here protects anything: the CA and both server keys were made for these tests only (a CA named
+///      "CYL Test CA (tests only)", valid for 100 years: 2026-12-24 to 2126-11-30), are published in this repository, and must never be trusted by an app or by a device. The server certificates
+///      are for the names `cyl-tls-ok.test` and `cyl-tls-other.test` (subjectAltName), signed by that CA, valid for 825 days (until 2029-03-28; measured with the libcurl engine on the iOS 26.5 simulator: a server certificate valid for 3650 days is refused with CURLcode 60, 365 and 825 days are accepted, so 825 is the longest tried; make new ones with the commands below when they expire); the PKCS#12 password is `cyltest`.
+///      Made with: `openssl req -x509 -newkey rsa:2048 -nodes -days 36500 -subj "/CN=CYL Test CA (tests only)"` for the CA, and per name a key, a request and
+///      `openssl x509 -req -CA ca.pem -CAkey ca.key -days 825` with `subjectAltName=DNS:<name>`, then `openssl pkcs12 -export -passout pass:cyltest`.
+/// [CN] 仅供 `CYLJSBridgeNetworkEngineTLSTests` 使用的 TLS 材料。这里的任何东西都不保护任何东西：CA 与两个服务器密钥都只为这些测试生成（CA 名为
+///      "CYL Test CA (tests only)"，有效期 100 年：2026-12-24 至 2126-11-30），已公开在本仓库中，任何应用或设备都绝不能信任它。服务器证书对应域名
+///      `cyl-tls-ok.test` 与 `cyl-tls-other.test`（subjectAltName），由该 CA 签发，有效期 825 天（至 2029-03-28；在 iOS 26.5 模拟器上用 libcurl 引擎实测：有效期 3650 天的服务器证书被拒绝（CURLcode 60），365 与 825 天被接受，所以 825 是试过的最长值；到期后用下面的命令重新生成）；PKCS#12 的密码是 `cyltest`。
+enum CYLTestOnlyTLSFixtures {
+    static let password = "cyltest"
+    /// [EN] The CA certificate (PEM): the file that `caFilePath` points to. [CN] CA 证书（PEM）：`caFilePath` 指向的文件。
+    static let caPEM = """
+-----BEGIN CERTIFICATE-----
+MIIDGDCCAgCgAwIBAgIUTlFX4WSHIeMjbePbqWSYarj2sCIwDQYJKoZIhvcNAQEL
+BQAwIzEhMB8GA1UEAwwYQ1lMIFRlc3QgQ0EgKHRlc3RzIG9ubHkpMCAXDTI2MTIy
+NDIwMTc0N1oYDzIxMjYxMTMwMjAxNzQ3WjAjMSEwHwYDVQQDDBhDWUwgVGVzdCBD
+QSAodGVzdHMgb25seSkwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCw
+TJ9g52rLdBl8XNqtiUwmLaEcGYZ/f32J+Ek2Ezphut41jNejjwPqrgRIccZKCRlh
+3xPt9+1vaWccdJNw7PpwaQlml/yOzHDuDplOAAkyZQJrVfV+MDZOrStAdfFWrV54
+nnp8ubyVTfXQBgjQBbxH2X9l4UQySxGl6LEnVqByx3CSO4a45JA/LaHMb8KdU6m0
+EwCTjV4Czz2CPWSblyhUGa9V/u3KiqUC5K2H7NazIiFWHlWalc3f0a2AQFTZfgmt
+W3Chkwytb2L3cELoui/aZRYUH2x/CwB/EXnU+XU35phDn+j8Tkb0vopMavvf1Lzc
+xNG/xYxmI0b/DHK37TRvAgMBAAGjQjBAMB0GA1UdDgQWBBQCED5E+BNENB/2acRI
+He0mGx1GVzAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBBjANBgkqhkiG
+9w0BAQsFAAOCAQEANnWd54Lp5asuLrszDuar3mjDwphyJ/uX6i/fOMYIXxYdmpI7
+PRvmFheEHWksexjY9HmvyFBO7pfCLR4YG+ecuSdQy8j5y8VISu1fvY6D/XxYhcQ6
+/0j9Sf/aaj7+Wiq4KZSTh8J+z1xmrxvX9HG5KuJNXAErgq38eP1Dey7GRVxfEMD+
+p5On9d4xATHdfBD12KsU0jJcUhz4NSnhmEIJgzqwcEKhfhA9TYnk9QOuPYmo9Src
+zWVBBdhIub7sRxX/W+wWlW7k4DMV9ZOOILCbV9yNzwlyuUge/HLpwhRBt1gOSPYd
+X1aXFlfRohwBW13P3m1QLoPyYzQl5BWkWGVCVw==
+-----END CERTIFICATE-----
+"""
+    /// [EN] Server identity (key and certificate) for `cyl-tls-ok.test`, PKCS#12, base64. [CN] `cyl-tls-ok.test` 的服务器身份（密钥与证书），PKCS#12，base64。
+    static let okP12Base64 = """
+MIIJ9wIBAzCCCaUGCSqGSIb3DQEHAaCCCZYEggmSMIIJjjCCA/oGCSqGSIb3DQEHBqCCA+swggPnAgEAMIID4AYJKoZIhvcNAQcB
+MF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBBIpbQysgE51wHCxJfRCiV0AgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFl
+AwQBKgQQHzgibYU6xL0q1spal5dfG4CCA3CqTpdEmE75uwzlUBPsWJ+6OdOUg7bjtsTMxyavit1V8yyAsDp56ZwTey043bkMnz6a
+MebX7UzcrXAapaimwKc7KCQiBdFuyM/BQq2vvhzj6cYuVI/PSijJDxewwMqoof15fOl41rbV5nyXa9gVdpl+4Ec2FRFs9eBinX3L
+qTB+mHJH8VXmEIO1XFBy1xJGpQcReyW1p7KBHJMtFkx49HvqJqoVaOvgbqRA+wl0JMqH1Q5Ghn7jMK3XZOgJZzt+VZSSQghOiW1X
+CRDcePZk67OeDmN74aTKDbjWYGyUkYAdla5p5g+Mr7Q8fDJO3aawFKuNcyjIbWPB6LhKRg3YhBVE1DQRb4KBE7zP8C+vKWuqbTDq
+MAn+G8+8WUoRMG658djLWa1nJh7QUSaN+vIkMuymEw8Sm4WJgCLRKUzvfx/QvcAYYFDytuJlpZP8LPRWUbc52RWZ+BROHIXORdO3
+0qLC+C7L1ubOC0NNf4IZWtee8hktLWsZQ5wwxv7ZTZpc9bAo5+4Ia44ASqSenj3geCnucc4EHCVapmDQ3rYmvzv9pSHdrwFiY5jA
+zDJ6DJrdrp2BfN2O3T8UWmla5YatbMG0HPO92ZW90E/qbPSXQBzEcqVp+lUn0xT/rXCivsSr4ZWJXuGGLxeLDBrRfzxCzu4GUHri
+8FEuivO5arYRs88l75dsIi9G2JvRBWGYW8P1J8SyKbj66LTZYcZHfbN10H+9ZXXdOnxyXXjxQQSnSjzhF4B+ZNZXLn7UtcSAJ4Hm
+keb6b9qXeohZneyaPXn8jVMizknsuA74RDnCjbtKXCcPr0GyXCyAU9TRP2Co+dBbPzsieVGs4oancuLBOuC3fDFRYSgHte35ocfR
+hdkhdePMldaBv82HVmHkT2sNL8jNfkYURQi9rvnM6ep064e0ITRuCNY3MgtQAMCwAlMCcx+J5LddXVo0uprop23yKRBzmdHDP0m6
+7MTjTPJ9NGvucQEZVMNFktpz0DB50/wCloAyFJL2G0x7AYQOb9F1ySdqgA1hPG6ZXV+znDhHCjw0Bxt9/X/CSAekKM9ItpZfUj0A
+DlV2If4SWxexGAY+/ad+SIQjsoX6QfY+w7wlNfYPKBkg9LxHc09Lnh9Bx7twM6UBwcAuzkMSYdqQYIu+rh6CO3MpfDHwaCvL6IbV
+EQkdLxKaMIIFjAYJKoZIhvcNAQcBoIIFfQSCBXkwggV1MIIFcQYLKoZIhvcNAQwKAQKgggU5MIIFNTBfBgkqhkiG9w0BBQ0wUjAx
+BgkqhkiG9w0BBQwwJAQQSmK6WPFRQRLlYvPlnYNUmgICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEJjSm0n/S0GuNIY1
+uy559HUEggTQfxHOeGHnpT8QKNF/g3sKFQd0MO1uaFa7iQQK3g3OQS4DZYWSvnHZl7/HkO42nnjzSFEAhgsA2QdBRK/4gEQkqB+O
+TEKfUHdpSNDtP6IHJWImjowW5OltkNuHG9Qu+Hdh/UmVvDTHoWbq0r83LT6a42BKkKAFYmL/+pdX2fPnlZtTScIgY+9z9W01bhmr
+uRG0KBZSi8Ir1rwMvC8ddxTpozUVZPrPXIPCBRIvRhRceMixSQ1FA3xAdWMF2yopP2LjpRFBA4oa40/Ba+D2jhAbH0cjaVFTFGis
+RIxKtinsLCUskF+nEJwfy9Dfc9+vN40Bkg7y+iEpxIsdnIjU062DRZ9S2WjboeZ45+J5oxW46tS7aoh89QLieKIIuG554nAtm8uh
+UANA3igsFKjRYtF3KpmQ2C9nwpR72iwJ1dCEEO3ct2eWD09iPPNsIxOWkxJkiEx1x8Am+BdxZ0E9Qg07cCGsfuDz7SbA65ii1E3Z
+AEogiDP8wMpCR2IavC3405dlUtcsHcUOY6UrIRJOfxpMaoYnitz5Dq9n1+dBpNVKUOkc0ALyTRwYO0J6Qw9WP4zu7bubkAyjGyPF
+/keud4V7XI9uMRYDBpfYxX5YqLRv4qz43IuoS64u1q846b2wq/57V1NVxU/IJbOVk+QbwuolybKZDj6ol006TvVjxc5P3xmsVzbI
+JaHP+YamOL9NOkdcYoNEd63MYQdKbYI5StUlKLtpMLivBwz1eV0VFgmrU0u4eSbWuQa7kp8FZnZnXnZrLePJEzB7SK+ycjNZKujd
++M1Hd2wl+lqyEcKKwYUdymZWhXxiSJSViMrLaxWQ9aUS16pfpRpVj6TlZMIiWdatup4p2OCcUHQJ8iHfQx6nY6rjDdH3DNjSu4df
+Xcg/2wlR0OSpMC7mUnx75UR5guhqdMGjGxcrw3N3B1RzcWD69Klwo2zzOodDgNl6uWjvDUVAZq9D4YRfUZFYQaEOAXigUzqWbWb1
+u00bu/T9/RX/5QAXj+kaa2zz6iwJB0bv6MSNcq0VsHF+9Eg3AsFXkwkGLKfJlKezkJXWMsifiDQDgEatKi3OXdQQqMbWPmaroPUy
+/bjKXxfRa9Tp1e1jrTfenXUd9KvlWE3r58p1gcGFm3jQbJSCOKh7dE1vIlzs4lfGfQ1m2DT/qhHqmBKDGrRCdXQTaqYNsM9cmXv+
+ZKDGn1pupZeUoqr3g1QcqSlKszjoTVHLA/yhoyrX/nUR9pKyTAH7SNlnrQSyU4ZLfqNrH95+s7pjV4ZNYhNWHVfAlbz6sjwhl9n0
+cDv3EerkLbL5Yt0uQaGC4lH5QNEJI5rqHfobkcRyEZn/pK7zxVmt+WMgJO9vQUL0sU8iFxMtqvzxvf1COevNJGXcbBQQdyNgdjei
+lq+S8bZ+gIhOP5U7zoAHOlZP6mJ2bZfo4zZBQtO1Tm39/641QFA8M710CygTpPYQXTs4V0QF8+6pd5tmylYiMqsWyGjCfe7iNoS/
+2306gCrvWamRqE157K+MoaRQV03auzRDkJIaMnqItWryLTtUioJhShMEu4zMnWy2w9caKk3wXGUpDFITE+99Hz+v4Iyysxr8Aj71
+DrI96xfuzgCy1RfIQTydhNtMKDZcAFOAOqopr0gxa1a14vBlPlmmXWUxJTAjBgkqhkiG9w0BCRUxFgQU2Egsrve+NZC/GEMxKP6l
+cu7HLDMwSTAxMA0GCWCGSAFlAwQCAQUABCDg2IZkFHwaPOEmxxY97tQEo6xAUanEpupsJU+X/HABkwQQYEONWJeLHjlCCYYvEYtg
+WwICCAA=
+"""
+    /// [EN] Server identity for `cyl-tls-other.test`, PKCS#12, base64. [CN] `cyl-tls-other.test` 的服务器身份，PKCS#12，base64。
+    static let otherP12Base64 = """
+MIIJ9wIBAzCCCaUGCSqGSIb3DQEHAaCCCZYEggmSMIIJjjCCA/oGCSqGSIb3DQEHBqCCA+swggPnAgEAMIID4AYJKoZIhvcNAQcB
+MF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBDYnDm8X6ZVo5pE3XvgJaolAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFl
+AwQBKgQQoM7Dj0oHZVbyYrkmAfZwgoCCA3A5fFCxEhuHwWTron2Nbt1tsGwzJTCqRLdURJdkX+mzZGELP8wqUPjS+4HlJQxrKJy+
+suD+YnIVI7lBrv5AtrVCfHdtMXKZADKrajecWiZplc/ffslhgiJ9pdV351vUWL6HPGRedl5/AeG8HNbzV7gnCEvcv7XDWlIcsbrR
+gVGPOiDNP66g2YjQezVo/s9ZuBoetWQxQpfyp0Yb9gzPhL3WLt7RDpzC6JB7wqjmJxIeypnxSZuRUSwRNg01iPWEdIlpLzPF7w8s
+49fdM/SVaB9IUtYYTf/4McHGENtyIK6y16hkgji+hINnws+ukMNQNlAoL9rdjFsPdEQGJK381ql3ewgGXl15pUF5XXNzlKFTiCwe
+WZk4xw1rVu7eG6NqA8FMxRUql/BuV5dfPvK9bZBk1W4L2bs4ZltMCc1PO63tVRjJUaltH0CrWEVQcO2R6e/z+WCWzXer4nh/E/gW
+Q36MyQd8VweDFWch/3w8YSx5NvP017ciHYciOH/QBAFzkawsJQQKT/iremFn3OgS8F+93WtAYnZ69cC5OaRFio3hOHJik+KzhG5O
+OsyU6nOwRQ3ZVNu/wC5qFdc5+YhgCkOqGyniJivLaIheuAsgJLEL76RRxkn4gp2jDj7Ilh5EOcq4cqgTsQ8JPrXnniKyb1qe0eIa
+3W6CZkQeenbjAUUZPltsP2JfZ1/TYeoKvVr38vS3iVt0GWaagJbHQgKKA8WO80q4UbEVtnh9j9+uBPIo1U8tw8qzh4ui4pGiAplR
+DgLVZNp33YCPS232DTiPH9LggoPde5wx3S1Hb8LS9kyFZhZJ49yelD/fbfWq0krYV2C+xHByagXT4V8jag6Sco89GVWQMTctHZ72
+hSWJlPB4k6rdQnaXdWGQxImcXhR+1oHlezdsSLFX+OQIY/hBgcyi4rzQl4HDSWVfyYm55TPmwwqSfAUfMA9pCLBqWA5eARwNrXez
+UIGLenSwvFJUFyvfOfA/wPABemeOgmvbDw5EUE5UZ+x4GK3gMS8ITZnM0NkX32FowYSb+DWhBUYa9lkNOfQKsW2oyEE8+DJeBofL
+6Z1ydhcMiZjr9MPuaPg7b3JZpo3M1nnpdKPNqVoBSvKl0BAvVYtNWpQkNgpc22KzbPuwyhdohbTWKIf+ueKDQrv8jgaGUmyhjRUR
+dIaScd5AMIIFjAYJKoZIhvcNAQcBoIIFfQSCBXkwggV1MIIFcQYLKoZIhvcNAQwKAQKgggU5MIIFNTBfBgkqhkiG9w0BBQ0wUjAx
+BgkqhkiG9w0BBQwwJAQQKFjZgmz/kuAHhMZIbrnfIAICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEEPOBCecN4W66UGQ
+V1NElIEEggTQDcq9iMaCBautaVFnLvnauQh1UoFmmFfNnxUktNIbwq/MOR2uQcxMLtXIWW9T0CfmLE2OFIGWGp7XMCB4nh91S8Nj
+5iLbORFc2WPKwM3x8j0BHp8gTnOwkXu3fGMNEiFTT6nV98Li/iJyoxuuNgc1a49nqD7PkHHu9DPZsY7QTeZeb02HL2qpraoaYi2C
+wrMFjBpQwsdn8GneSl3IrgBPPRXnvKElBJu3bo69UObC7eCATCC7KkHXH8aKVXf+LCpG4Dlji/3vrgy/umR6FKyMQxldLFcqX93k
+7CMR1G3ZzcnUAS82cuTtPz4BLRWMXVLC3p2FKSZxMxOK5qRot+ywavoAtswscfktTZgw5mXcpt2ycpLswjQwVx58ZCQEuw39QboG
+o3bZFTSCLmBInvQKR9bX85w5+bk7FUo+jGSM8IlzwBNN81oq/gghI8cPG6x7GGTcrdRbJ1pglBrj6Fml/icmcHFlo/Q/eTjyX6gw
+Y/MjwAZTVjxaniablOSqyiPnqw8bDjhcLqsgsV+gEJhMoRUwIajoUmdGJ5aWfSufR1fYmUME+QYCEKRoRsXnSL2uY+06JYOoLc5E
+JZ5HGvbImL9+2MTv+kFKqIdpOQykFjGVteyuBJ2OdgTYsVIeD5OYKHI4R2bJ69rg7w4loKF/b1HUPmAp0J30LCULlMuHB9m8T/mO
+ybsP2/O+6ybLw6DVA54qzBGOJaBqC6x+bVv17RUSgFM64PHsmJCrAct207UdqKJfD6PS/7qu5+LodARPvW5JupX9KtF35JtrajFs
+OzXCtUMFxJMA04JcI6KdV5cptVWYQIjIxvhUjC+KGhbUeGhxMuepkFFdLxSnA4s/fCmwKhx7/lBXc3e/LaMgvUdZ6/gLPUwxe51B
+5zJ4NDwbESb5nWtM1/HtlLb7jLb2bLJSrSukxpwF5bR5l3+4heNlfLck65nYPhnixOF98fUuT5tzktTUp0wDIMhHFaydHrWSKkB7
+uJeiOAirjhkEVWmWwSttSEBIwq0tV3HUl4UPByZumD0c4FGUl962oEGMO5dU1M8KtmGViPjyxoyJw5uqbGW5meOkIWzL/+W0cPbP
+kjL+J4akMzlaDwst74rqwlIKvkG3D8lO6f8X8uxtqLWrtVh6GPDF2L7mRWVSL8YyX/vajdoQl04RLs5F3oMw+Nrl8O2J7oj8C/im
+pgWOCMUZrV6vT+xmIei3nQTDxn1m7Cp/e2VEQ9l2AtojJo3TA3Lnuczi3lV24cW9jwd1jne6uWzubKZN7rmCZG0BBeVihYzX3NUX
+tQU7smL3mRQ5ctIouOuQyB01hr2z0M7h+lqSDp/nJcoyjU2Lhr1K6nElokQXRmouOR/ihFbITpWwg1vLt1Qi0t3RjxSzjFXPXrqd
+ebZC3wdqIYMcUCyIMZrXRGyJUeJyT/0s/BmHStlk5wPyW8Qqo4T+nncZFvRnqnPZHcQ4TH1FFvARXhkCp3DArzqeoKDH5G9U3UP+
+LDKt3PxsTL8kav9o7DcEmVX4ZTGj9B+cKGf4RovV9canBlHiB9a/NG/45d15RfxdkVJEFsFPTuox5gV66pYjnAORs+z42iUHyU1z
+8YQCsWXa9/AZvNTTjiR+U1t5Lh6l0nhUf1iQYw75eKKRI1GFwLOxUOoxJTAjBgkqhkiG9w0BCRUxFgQUJ7qZkaNxmq7zLerVir5g
+gIE9JOkwSTAxMA0GCWCGSAFlAwQCAQUABCB8Hbh0AOcyAaFWHMBaljevNmRl2T8nmJJ36hU0FWvrBAQQEXXw+lKTD580fA4tuRBf
+TwICCAA=
+"""
+}
