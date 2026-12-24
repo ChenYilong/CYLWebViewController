@@ -1,7 +1,7 @@
 # Follow-ups from the merge of PR #24 and PR #25 (2026-12-16)
 
-**[EN]** #73 is merged. Open items since 2026-12-24: only in the follow-up draft pull request [#74](https://github.com/ChenYilong/CYLWebViewController/pull/74) of branch `chore/merge-followups-7`, not here. All lists below are history.
-**[CN]** #73 已合并。2026-12-24 起的未完成事项只在分支 `chore/merge-followups-7` 的后续 draft PR [#74](https://github.com/ChenYilong/CYLWebViewController/pull/74) 中，不在本文件。下面的清单均为历史记录。
+**[EN]** #73 and #74 are merged. Open items since 2026-12-25: only in the follow-up draft pull request [#75](https://github.com/ChenYilong/CYLWebViewController/pull/75) of branch `chore/merge-followups-8`, not here. All lists below are history.
+**[CN]** #73 与 #74 已合并。2026-12-25 起的未完成事项只在分支 `chore/merge-followups-8` 的后续 draft PR [#75](https://github.com/ChenYilong/CYLWebViewController/pull/75) 中，不在本文件。下面的清单均为历史记录。
 
 **[EN]** The last list of this file is [Last list](#last-list-2026-12-24-moved-to-the-follow-up-pull-request--最后的清单已移入后续-pr) at the end.
 **[CN]** 本文件最后的清单是文末的[最后的清单](#last-list-2026-12-24-moved-to-the-follow-up-pull-request--最后的清单已移入后续-pr)。
