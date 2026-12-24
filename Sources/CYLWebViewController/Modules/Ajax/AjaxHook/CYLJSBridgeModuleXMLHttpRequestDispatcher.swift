@@ -242,6 +242,8 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
 
     // [EN] Keyed by the calling frame's origin and the id: a frame of another origin cannot continue, abort or read a request of this frame.
     // [CN] 以调用方 frame 的源和 id 为键：其他源的 frame 不能继续、abort 或读取本 frame 的请求。
+    // [EN] Frames without an origin (sandboxed, `data:`) share the origin part of the key; there only the random start of each document's id keeps their requests apart.
+    // [CN] 没有源的 frame（sandbox、`data:`）共用键中的源部分；在那里只有每个文档 id 的随机起点把它们的请求分开。
     private func getXHR(_ webView: WKWebView?, objectId: NSNumber?, origin: String?) -> CYLJSBridgeXMLHttpRequest? {
         let xhr = xhrMap.object(forKey: uniqueId(with: webView, objectId: objectId, origin: origin)) as? CYLJSBridgeXMLHttpRequest
 
