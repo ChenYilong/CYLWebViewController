@@ -843,3 +843,41 @@ test('pageshow persisted tells native code to abort the open requests, keepalive
   p.emit('pageshow', { persisted: true });
   assert.deepStrictEqual(p.native.filter((call) => call.method === 'abort').map((call) => call.params), [{ id }]);
 });
+
+test('an xhr opened again while its request runs gets the second answer, not the first', async () => {
+  for (const sent of [true, false]) {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', '/first');
+    xhr.send();
+    await tick();
+    const first = p.last('open').params.id;
+    xhr.open('GET', '/second');
+    const log = record(xhr);
+    const answer = (id, text) => p.answer({ id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: text });
+    if (!sent) {
+      answer(first, 'first');
+      assert.deepStrictEqual(log.callbacks, []);
+      assert.strictEqual(Object.keys(p.XHR.cache).length, 0);
+      continue;
+    }
+    xhr.send();
+    await tick();
+    assert.deepStrictEqual(p.last('abort').params, { id: first });
+    answer(first, 'first');
+    assert.deepStrictEqual(log.callbacks, []);
+    answer(p.last('open').params.id, 'second');
+    assert.strictEqual(xhr.responseText, 'second');
+  }
+});
+
+test('an xhr opened again before the first request was handed over sends only the second', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/first');
+  xhr.send();
+  xhr.open('GET', '/second');
+  xhr.send();
+  await tick();
+  assert.deepStrictEqual(p.native.filter((call) => call.method === 'open').map((call) => call.params.url), ['/second']);
+});

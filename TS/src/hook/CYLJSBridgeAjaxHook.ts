@@ -813,6 +813,14 @@ export class _CYLJSBridgeXHR {
 		let xhrProxy: any = record.handler.xhrProxy;
 		let readyState: number = state.readyState;
 
+		// [EN] The xhr was opened again: this answer is for nobody. [CN] xhr 已被重新 open：该应答无人接收。
+		if (record.config !== xhr.config) {
+			if (readyState === 4) {
+				_CYLJSBridgeXHR.forget(record);
+			}
+			return;
+		}
+
 		if (readyState === 4) {
 			_CYLJSBridgeXHR.forget(record);
 			// [EN] `errorType` says which event the page gets; native code older than this field reports a failure as
@@ -1057,11 +1065,23 @@ export class _CYLJSBridgeXHR {
 		if (state.aborted) {// [EN] aborted between `send` and now [CN] 在 `send` 之后、此刻之前已被中止
 			return;
 		}
+		if (xhr.config !== config) {// [EN] opened again since [CN] 此后又被 open
+			return;
+		}
 
 		let id: number = _CYLJSBridgeXHR.globalId++; // 请求 id 计数加 1；同一个 xhr 再次发送时使用新的 id
 		let record: any = {id: id, xhr: xhr, handler: handler, config: config};
 		state.id = id;
 		_CYLJSBridgeXHR.cache[id] = record;
+		// [EN] The earlier request of an xhr that was opened again is over. After the new record is in the cache, so that a
+		//      waiting switch-off does not take the hook off here. [CN] 被重新 open 的 xhr 的旧请求到此结束。在新记录进入缓存之后处理，
+		//      使等待中的关闭不会在此卸载 hook。
+		Object.keys(_CYLJSBridgeXHR.cache).map((key: any) => _CYLJSBridgeXHR.cache[key]).forEach((old: any) => {
+			if (old !== record && old.xhr === xhr) {
+				_CYLJSBridgeXHR.forget(old);
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : old.id});
+			}
+		});
 
 		// [EN] `open(method, url)` without the third argument is an asynchronous request.
 		// [CN] `open(method, url)` 不传第三个参数时是异步请求。
@@ -1115,7 +1135,9 @@ export class _CYLJSBridgeXHR {
 				}
 				_CYLJSBridgeXHR.forget(record);
 				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : id});
-				finishWithError(xhr, eventTimeout);
+				if (xhr.config === config) {
+					finishWithError(xhr, eventTimeout);
+				}
 			}, timeout);
 		}
 
@@ -1135,7 +1157,8 @@ export class _CYLJSBridgeXHR {
 				因为在主线程里进行同步 I/O 操作可能会阻塞用户界面。
 				https://developer.mozilla.org/zh-CN/docs/Web/API/FileReaderSync
 			*/
-			if (state.done) {// [EN] aborted or timed out while the body was read [CN] 读取 body 期间已中止或超时
+			// [EN] aborted, timed out or opened again while the body was read [CN] 读取 body 期间已中止、超时或被重新 open
+			if (state.done || xhr.config !== config) {
 				return;
 			}
 
