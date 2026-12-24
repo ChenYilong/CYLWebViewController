@@ -47,8 +47,8 @@ open class CYLWebView @JvmOverloads constructor(
         internal set
 
     // [EN] Set by CYLWebViewPool when the web view goes back to the pool: the history is cleared when the first page
-    //      of the next use has finished (`clearHistory` keeps the current entry, so it must not run on the blank page).
-    // [CN] WebView 归还复用池时由 CYLWebViewPool 设置：下一次使用的第一个页面加载完成时清空历史
+    //      of the next use is committed (`clearHistory` keeps the current entry, so it must not run on the blank page).
+    // [CN] WebView 归还复用池时由 CYLWebViewPool 设置：下一次使用的第一个页面提交时清空历史
     //      （`clearHistory` 会保留当前条目，因此不能在空白页上执行）。
     internal var clearsHistoryOnNextPage = false
 
@@ -102,7 +102,12 @@ open class CYLWebViewClient : WebViewClient() {
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
         CYLJSBridgeEngine.engineOf(view)?.onPageFinished()
-        if (view is CYLWebView && cylClearsHistoryNow(view.clearsHistoryOnNextPage, url, view.url)) {
+    }
+
+    // [EN] The history of the screen before goes away when the first page of the next use is committed. [CN] 下一次使用的首个页面提交时，清除上一个页面的历史。
+    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+        super.doUpdateVisitedHistory(view, url, isReload)
+        if (view is CYLWebView && cylClearsHistoryNow(view.clearsHistoryOnNextPage, url)) {
             view.clearsHistoryOnNextPage = false
             view.clearHistory()
         }

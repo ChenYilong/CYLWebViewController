@@ -14,35 +14,56 @@ class CYLNavigationRulesTest {
     // [EN] The state that shows the error page decides, not only the failed address. [CN] 由显示错误页的状态决定，而不只看失败地址。
     @Test
     fun reloadOnAFailedPageIsItsRetryAndDoesNotRetryInsideARetry() {
-        assertEquals(CYLReloadPlan.Retry, cylReloadPlan(true, false, a, a, a))
-        assertEquals(CYLReloadPlan.DefaultRetry, cylReloadPlan(true, true, a, a, a))
+        assertEquals(CYLReloadPlan.Retry, cylReloadPlan(true, false, false, a, a))
+        assertEquals(CYLReloadPlan.DefaultRetry, cylReloadPlan(true, true, false, a, a))
     }
 
     @Test
     fun reloadWithNothingCommittedLoadsTheAddressThatWasAskedFor() {
-        assertEquals(CYLReloadPlan.Reload, cylReloadPlan(false, false, a, b, b))
-        assertEquals(CYLReloadPlan.Load(a), cylReloadPlan(false, false, null, a, null))
-        assertEquals(CYLReloadPlan.Load(a), cylReloadPlan(false, false, "about:blank", a, b))
-        assertEquals(CYLReloadPlan.Load(b), cylReloadPlan(false, false, "about:blank", null, b))
-        assertEquals(CYLReloadPlan.Nothing, cylReloadPlan(false, false, null, null, null))
-        assertEquals(CYLReloadPlan.Nothing, cylReloadPlan(false, false, "about:blank", null, "about:blank"))
+        assertEquals(CYLReloadPlan.Reload, cylReloadPlan(false, false, false, b, b))
+        assertEquals(CYLReloadPlan.Load(a), cylReloadPlan(false, false, true, a, null))
+        assertEquals(CYLReloadPlan.Load(a), cylReloadPlan(false, false, true, a, b))
+        assertEquals(CYLReloadPlan.Load(b), cylReloadPlan(false, false, true, null, b))
+        assertEquals(CYLReloadPlan.Nothing, cylReloadPlan(false, false, true, null, null))
+        assertEquals(CYLReloadPlan.Nothing, cylReloadPlan(false, false, true, null, "about:blank"))
+    }
+
+    // [EN] Nothing is committed without an address, or while a reused web view still waits to clear its history; the
+    //      address about:blank alone says nothing. [CN] 没有地址，或复用的 WebView 仍在等待清除历史时，才算尚未提交任何页面；
+    //      仅凭 about:blank 不能判断。
+    @Test
+    fun nothingCommittedIsNotReadFromAboutBlank() {
+        assertEquals(true, cylNothingCommitted(null, false))
+        assertEquals(true, cylNothingCommitted(a, true))
+        assertEquals(false, cylNothingCommitted("about:blank", false))
+        assertEquals(false, cylNothingCommitted(a, false))
+    }
+
+    // [EN] HTML given with a base address shows about:blank: reload() and a stopped load over it keep the page. [CN] 带基础地址的 HTML 显示为 about:blank：刷新以及在其上停止加载都保留该页面。
+    @Test
+    fun reloadKeepsAnHtmlPage() {
+        assertEquals(CYLReloadPlan.Reload, cylReloadPlan(false, false, cylNothingCommitted("about:blank", false), a, null))
+        assertEquals(CYLReloadPlan.Reload, cylReloadPlan(false, false, cylNothingCommitted("about:blank", false), b, a))
     }
 
     // [EN] A page given as HTML without a base address is about:blank itself: it is reloaded, not replaced by the page before. [CN] 不带基础地址的 HTML 页面本身就是 about:blank：刷新它，而不是换成之前的页面。
     @Test
     fun reloadKeepsAPageThatIsAboutBlankItself() {
-        assertEquals(CYLReloadPlan.Reload, cylReloadPlan(false, false, "about:blank", "about:blank", a))
+        assertEquals(CYLReloadPlan.Reload, cylReloadPlan(false, false, false, "about:blank", a))
+        assertEquals(CYLReloadPlan.Reload, cylReloadPlan(false, false, true, "about:blank", a))
     }
 
     @Test
     fun anErrorPageOfANeverCommittedAddressLiesOverThePageBeforeIt() {
-        assertEquals(true, cylErrorPageOverPage(true, b, a, a))
-        assertEquals(false, cylErrorPageOverPage(false, b, a, a))
-        assertEquals(false, cylErrorPageOverPage(true, null, a, a))
-        assertEquals(false, cylErrorPageOverPage(true, b, b, a))
-        assertEquals(false, cylErrorPageOverPage(true, b, a, b))
-        assertEquals(false, cylErrorPageOverPage(true, b, null, null))
-        assertEquals(false, cylErrorPageOverPage(true, b, "about:blank", null))
+        assertEquals(true, cylErrorPageOverPage(true, b, false, a, a))
+        assertEquals(false, cylErrorPageOverPage(false, b, false, a, a))
+        assertEquals(false, cylErrorPageOverPage(true, null, false, a, a))
+        assertEquals(false, cylErrorPageOverPage(true, b, false, b, a))
+        assertEquals(false, cylErrorPageOverPage(true, b, false, a, b))
+        assertEquals(false, cylErrorPageOverPage(true, b, true, null, null))
+        assertEquals(false, cylErrorPageOverPage(true, b, true, a, null))
+        // [EN] A certificate error over an HTML page. [CN] HTML 页面上的证书错误。
+        assertEquals(true, cylErrorPageOverPage(true, b, false, "about:blank", null))
     }
 
     // [EN] A reused pooled web view still holds the history of the screen before until its first page has finished. [CN] 复用池中的 WebView 在首个页面加载完成前仍带着上一个页面的历史。
@@ -56,11 +77,10 @@ class CYLNavigationRulesTest {
 
     @Test
     fun aStoppedFirstLoadDoesNotUseUpTheClearingOfTheHistory() {
-        assertEquals(true, cylClearsHistoryNow(true, a, a))
-        assertEquals(false, cylClearsHistoryNow(true, a, "about:blank"))
-        assertEquals(false, cylClearsHistoryNow(true, "about:blank", "about:blank"))
-        assertEquals(false, cylClearsHistoryNow(true, null, a))
-        assertEquals(false, cylClearsHistoryNow(false, a, a))
+        assertEquals(true, cylClearsHistoryNow(true, a))
+        assertEquals(false, cylClearsHistoryNow(true, "about:blank"))
+        assertEquals(false, cylClearsHistoryNow(true, null))
+        assertEquals(false, cylClearsHistoryNow(false, a))
     }
 
     @Test

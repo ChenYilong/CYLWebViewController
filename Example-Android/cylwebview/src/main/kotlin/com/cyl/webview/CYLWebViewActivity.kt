@@ -56,6 +56,7 @@ open class CYLWebViewActivity : AppCompatActivity(), CYLSearchBarViewDelegate {
         fun defaultOnLoadProgressChanged(progress: Int) = super.onLoadProgressChanged(progress)
         fun defaultOnPageLoadFailed(url: String?, description: String?) = super.onPageLoadFailed(url, description)
         fun defaultOnRetryLoad() = super.onRetryLoad()
+        fun defaultOnPullToRefresh() = super.onPullToRefresh()
     }
 
     private val host = HostContainer()
@@ -95,7 +96,7 @@ open class CYLWebViewActivity : AppCompatActivity(), CYLSearchBarViewDelegate {
                 if (!host.goBack()) finish()
             }
         })
-        intent.getStringExtra(EXTRA_URL)?.let { webView.loadUrl(it) }
+        intent.getStringExtra(EXTRA_URL)?.let { host.loadPage(it) }
     }
 
     /**
@@ -151,7 +152,7 @@ open class CYLWebViewActivity : AppCompatActivity(), CYLSearchBarViewDelegate {
     protected open fun onRetryLoad() = host.defaultOnRetryLoad()
 
     /** [EN] The user pulled the page down, in a drag that started with the page at its top: reloads it. [CN] 用户下拉页面（拖动开始时页面位于顶部）：重新加载。 */
-    protected open fun onPullToRefresh() = webView.reload()
+    protected open fun onPullToRefresh() = host.defaultOnPullToRefresh()
 
     // endregion
 

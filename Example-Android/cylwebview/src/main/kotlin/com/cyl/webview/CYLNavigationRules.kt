@@ -14,17 +14,24 @@ internal sealed class CYLReloadPlan {
 }
 
 /**
- * [EN] `failed`: an error page is shown or an address has failed; `retrying`: inside `onRetryLoad()`. With nothing committed (`shown`
- *      null or about:blank) `WebView.reload()` sends no request, so the address that was asked for is loaded, else the last committed
- *      one. A page whose own address is about:blank (HTML without a base address) is reloaded.
- * [CN] `failed`：错误页正在显示或有地址加载失败；`retrying`：正在 `onRetryLoad()` 中。尚未提交任何页面时（`shown` 为 null 或
- *      about:blank）`WebView.reload()` 不会发请求，因此加载被要求的地址，否则加载最近提交的地址。本身地址就是 about:blank 的页面
- *      （不带基础地址的 HTML）照常刷新。
+ * [EN] Whether the web view shows no committed page: it has no address, or it is a reused one that has not committed its first page yet
+ *      (the history of the screen before is still to be cleared). Its address is then the pending one or nothing. about:blank alone
+ *      says nothing: a page given as HTML has that address too.
+ * [CN] WebView 是否尚未显示任何已提交的页面：没有地址，或是复用的 WebView 且首个页面尚未提交（上一个页面的历史仍待清除），此时它的地址
+ *      是待加载地址或为空。仅凭 about:blank 不能判断：以 HTML 给出的页面也是这个地址。
  */
-internal fun cylReloadPlan(failed: Boolean, retrying: Boolean, shown: String?, started: String?, committed: String?): CYLReloadPlan = when {
+internal fun cylNothingCommitted(shown: String?, clearsHistory: Boolean): Boolean = shown == null || clearsHistory
+
+/**
+ * [EN] `failed`: an error page is shown or an address has failed; `retrying`: inside `onRetryLoad()`. With nothing committed
+ *      ([cylNothingCommitted]) `WebView.reload()` sends no request, so the address that was asked for is loaded, else the last committed
+ *      one; a load of HTML without a base address (about:blank) is reloaded.
+ * [CN] `failed`：错误页正在显示或有地址加载失败；`retrying`：正在 `onRetryLoad()` 中。尚未提交任何页面时（[cylNothingCommitted]）
+ *      `WebView.reload()` 不会发请求，因此加载被要求的地址，否则加载最近提交的地址；不带基础地址的 HTML（about:blank）照常刷新。
+ */
+internal fun cylReloadPlan(failed: Boolean, retrying: Boolean, nothingCommitted: Boolean, started: String?, committed: String?): CYLReloadPlan = when {
     failed -> if (retrying) CYLReloadPlan.DefaultRetry else CYLReloadPlan.Retry
-    shown != null && shown != BLANK -> CYLReloadPlan.Reload
-    started == BLANK -> CYLReloadPlan.Reload
+    !nothingCommitted || started == BLANK -> CYLReloadPlan.Reload
     else -> listOf(started, committed).firstOrNull { it != null && it != BLANK }?.let { CYLReloadPlan.Load(it) } ?: CYLReloadPlan.Nothing
 }
 
@@ -32,16 +39,16 @@ internal fun cylReloadPlan(failed: Boolean, retrying: Boolean, shown: String?, s
  * [EN] True when the error page lies over a page that is still there: the failed address was never committed (a certificate error).
  * [CN] 错误页盖在仍然存在的页面之上时为 true：失败的地址从未提交过（证书错误）。
  */
-internal fun cylErrorPageOverPage(showsFailure: Boolean, failed: String?, shown: String?, committed: String?): Boolean =
-    showsFailure && failed != null && shown != null && shown != BLANK && failed != shown && failed != committed
+internal fun cylErrorPageOverPage(showsFailure: Boolean, failed: String?, nothingCommitted: Boolean, shown: String?, committed: String?): Boolean =
+    showsFailure && failed != null && !nothingCommitted && failed != shown && failed != committed
 
 /** [EN] The one answer to "can Back go anywhere": over an error page, or in a history that is not about to be cleared. [CN] “能否后退”的唯一判断：错误页之下有页面，或历史记录不是即将清除的。 */
 internal fun cylCanGoBack(errorPageOverPage: Boolean, clearsHistory: Boolean, webViewCanGoBack: Boolean): Boolean =
     errorPageOverPage || (!clearsHistory && webViewCanGoBack)
 
-/** [EN] True when the finished page is the first real one of a reused web view, so the history before it is cleared now. [CN] 结束加载的是复用 WebView 的第一个真正页面时为 true，此时清除之前的历史。 */
-internal fun cylClearsHistoryNow(pending: Boolean, finished: String?, shown: String?): Boolean =
-    pending && finished != null && finished != BLANK && shown != BLANK
+/** [EN] True when the committed page is the first real one of a reused web view, so the history before it is cleared now. [CN] 提交的是复用 WebView 的第一个真正页面时为 true，此时清除之前的历史。 */
+internal fun cylClearsHistoryNow(pending: Boolean, committed: String?): Boolean =
+    pending && committed != null && committed != BLANK
 
 /**
  * [EN] What the container has reported of the current load, so that it is closed exactly once. A WebView still reports progress and ends

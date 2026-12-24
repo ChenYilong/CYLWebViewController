@@ -183,6 +183,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         registerEngineCleanup()
         onWebViewCreated(webView)
         if (address == null) return
+        startedAddress = address
         if (again) return onPageLoadFailed(address, "The page ended its process again")
         willLoad()
         webView.loadUrl(address)
@@ -230,6 +231,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         installPageLoadCoordinator()
         registerEngineCleanup()
         onWebViewCreated(webView)
+        startedAddress = url
         lastCommittedAddress = url
         // [EN] The load events of this page went to the preloader: they are reported here, so the field, the progress
         //      bar and the page lifecycle see the page. A page that still loads reports its own end later.
@@ -366,8 +368,10 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         return true
     }
 
+    private fun nothingCommitted(): Boolean = cylNothingCommitted(webView.url, webView.clearsHistoryOnNextPage)
+
     private fun errorPageOverPage(): Boolean =
-        cylErrorPageOverPage(pageLoadCoordinator.state.showsFailure, failedAddress, webView.url, lastCommittedAddress)
+        cylErrorPageOverPage(pageLoadCoordinator.state.showsFailure, failedAddress, nothingCommitted(), webView.url, lastCommittedAddress)
 
     private fun showPageBelowErrorPage() {
         val shown = webView.url
@@ -390,7 +394,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     fun reload(): Boolean {
         if (!isViewCreated) return false
         val failed = failedAddress != null || pageLoadCoordinator.state.showsFailure
-        val plan = cylReloadPlan(failed, retrying, webView.url, startedAddress, lastCommittedAddress)
+        val plan = cylReloadPlan(failed, retrying, nothingCommitted(), startedAddress, lastCommittedAddress)
         if (plan == CYLReloadPlan.Nothing) return false
         willLoad()
         when (plan) {
@@ -588,6 +592,8 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         val canGoBack = cylCanGoBack(errorPageOverPage(), webView.clearsHistoryOnNextPage, webView.canGoBack())
         val canGoForward = !webView.clearsHistoryOnNextPage && webView.canGoForward()
         pageLoadCoordinator.historyChanged(canGoBack, canGoForward)
+        reportedCanGoBack = canGoBack
+        reportedCanGoForward = canGoForward
         onHistoryChanged(canGoBack, canGoForward)
     }
 
@@ -604,10 +610,21 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     }
 
     override fun searchBarViewForwardButtonClicked(searchBarView: CYLSearchBarView) {
-        if (webView.clearsHistoryOnNextPage || !webView.canGoForward()) return
+        goForwardInHistory()
+    }
+
+    internal fun goForwardInHistory(): Boolean {
+        if (!isViewCreated || webView.clearsHistoryOnNextPage || !webView.canGoForward()) return false
         willLoad()
         webView.goForward()
+        return true
     }
+
+    // [EN] What [onHistoryChanged] reported last, for CYLWebBrowser. [CN] [onHistoryChanged] 最近一次上报的值，供 CYLWebBrowser 使用。
+    internal var reportedCanGoBack = false
+        private set
+    internal var reportedCanGoForward = false
+        private set
 
     // [EN] The stop button the field shows while a page loads. Kept in the container, because the coordinator has no "stopped"
     //      event (docs/Lifecycle.md, gaps). Seen on the emulator (WebView 145) for a load stopped before its response was
@@ -705,7 +722,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         loadReport.ended()
         pageLifecycle.pageFinished(url)
         pageLoadCoordinator.pageFinished(url)
-        // [EN] The history of a reused web view is cleared when its first page has finished. [CN] 复用的 WebView 在首个页面结束加载时清除历史。
+        // [EN] The history is settled when the load ends: the buttons follow it. [CN] 加载结束时历史已确定：按钮随之更新。
         updateBackForwardButtons()
     }
 
@@ -757,8 +774,10 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         if (address != null) webView.loadUrl(address) else webView.reload()
     }
 
-    /** [EN] The user pulled the page down at its top: reloads it. [CN] 用户在页面顶部下拉：重新加载。 */
-    protected open fun onPullToRefresh() = webView.reload()
+    /** [EN] The user pulled the page down at its top: [reload]; with nothing to load the refresh ends at once. [CN] 用户在页面顶部下拉：执行 [reload]；没有可加载的内容时刷新立即结束。 */
+    protected open fun onPullToRefresh() {
+        if (!reload()) pageLoadCoordinator.pageFinished(webView.url)
+    }
 
     // endregion
 

@@ -205,8 +205,8 @@ object CYLWebViewPool {
         webView.engine.bridgeReadyCallback = null
         webView.engine.pageStartedCallback = null
         webView.engine.releasePageResources()
-        // [EN] The old page goes away now; its history entries go when the first page of the next use has finished.
-        // [CN] 旧页面立即离开；其历史条目在下一次使用的第一个页面加载完成时清除。
+        // [EN] The old page goes away now; its history entries go when the first page of the next use is committed.
+        // [CN] 旧页面立即离开；其历史条目在下一次使用的第一个页面提交时清除。
         // [EN] `sessionStorage` belongs to the web view, not to the page: without this the next user's page of the
         //      same origin would read the last user's values.
         // [CN] `sessionStorage` 属于 WebView 而不是页面：不清除的话，下一个使用者的同源页面会读到上一个使用者的值。
