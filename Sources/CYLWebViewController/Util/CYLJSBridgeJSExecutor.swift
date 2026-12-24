@@ -65,7 +65,9 @@ public class CYLJSBridgeJSExecutor: NSObject {
                     let withoutFragment = address.absoluteString.components(separatedBy: "#")[0]
                     condition = "location.href.split('#')[0] === '\(escapeForSingleQuotedLiteral(withoutFragment))'"
                 } else {
-                    condition = "location.protocol === 'about:'"
+                    // [EN] `file:` too: an `about:blank` frame that its `file:` parent wrote into (`document.open()`) has the parent's address as its `location`.
+                    // [CN] 也接受 `file:`：被 `file:` 父页面写入内容（`document.open()`）的 `about:blank` frame，其 `location` 是父页面的地址。
+                    condition = "(location.protocol === 'about:' || location.protocol === 'file:')"
                 }
                 script = "if (\(condition)) { \(javaScriptString) }"
             } else if let origin = origin {
