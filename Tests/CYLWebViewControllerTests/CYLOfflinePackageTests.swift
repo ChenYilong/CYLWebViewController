@@ -251,4 +251,32 @@ final class CYLOfflinePackageTests: XCTestCase {
         offline.webView(webView, start: normal)
         XCTAssertEqual((normal.responses.first as? HTTPURLResponse)?.statusCode, 200)
     }
+
+    // [EN] FIX: [165] A link inside the package that points to a file outside it is not served; a link to a file inside, and a package folder reached through a link, work.
+    // [CN] FIX: [165] 包内指向包外文件的链接不会被提供；指向包内文件的链接、以及经链接访问的包目录都能正常使用。
+    func testALinkOutOfThePackageIsNotServedButALinkInsideIs() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("cyl-link-\(UUID().uuidString)")
+        defer { try? fileManager.removeItem(at: root) }
+        let real = root.appendingPathComponent("real"), site = real.appendingPathComponent("h"), outside = root.appendingPathComponent("outside")
+        try fileManager.createDirectory(at: site, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: outside, withIntermediateDirectories: true)
+        try "secret".write(to: outside.appendingPathComponent("s.txt"), atomically: true, encoding: .utf8)
+        try "ok".write(to: site.appendingPathComponent("f.txt"), atomically: true, encoding: .utf8)
+        try fileManager.createSymbolicLink(at: site.appendingPathComponent("out.txt"), withDestinationURL: outside.appendingPathComponent("s.txt"))
+        try fileManager.createSymbolicLink(at: site.appendingPathComponent("in.txt"), withDestinationURL: site.appendingPathComponent("f.txt"))
+        let through = root.appendingPathComponent("through")
+        try fileManager.createSymbolicLink(at: through, withDestinationURL: real)
+        let offline = CYLOfflinePackage(scheme: "cyl-offline-link", directory: through)
+        offline.fallsBackToNetwork = false
+        let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
+        func status(_ path: String) -> Int? {
+            let task = FakeSchemeTask("cyl-offline-link://h/\(path)")
+            offline.webView(webView, start: task)
+            return (task.responses.first as? HTTPURLResponse)?.statusCode
+        }
+        XCTAssertEqual(status("f.txt"), 200, "a file of the package, the folder reached through a link")
+        XCTAssertEqual(status("in.txt"), 200, "a link to a file inside the package")
+        XCTAssertEqual(status("out.txt"), 404, "a link to a file outside the package")
+    }
 }
