@@ -7,6 +7,8 @@ import { NativeModules, Platform } from 'react-native';
 type CYLWebViewHostControlNative = {
   getState(): Promise<{ ajaxHook: boolean; webViewPool: boolean }>;
   getAllowedOriginRules?: () => Promise<string[]>;
+  setAjaxHookIncludedPageRules?: (rules: string[]) => Promise<void>;
+  setAjaxHookExcludedPageRules?: (rules: string[]) => Promise<void>;
   setAjaxHook(enabled: boolean): Promise<void>;
   setUsesWebViewPool(enabled: boolean): Promise<void>;
   evaluateJavaScript(urlPrefix: string, script: string): Promise<string | null>;
@@ -43,6 +45,20 @@ export const CYLWebViewHostControl = {
    */
   setAjaxHook: async (enabled: boolean): Promise<void> => {
     await native?.setAjaxHook(enabled);
+  },
+  /**
+   * [EN] The pages the Ajax hook works for, as origin rules ("*", "https://example.com", a "*." host, "https://"), with the
+   *      name, syntax and default (`*`) of iOS. Each frame is matched by its own origin. For all web views; a change holds
+   *      from the next page that is loaded. No effect without the Android native module.
+   * [CN] Ajax hook 生效的页面，以来源规则表示，名称、语法与默认值（`*`）与 iOS 相同。每个 frame 按自身的源匹配。对所有 WebView 生效；
+   *      修改自下一个加载的页面起生效。没有 Android 原生模块时无效果。
+   */
+  setAjaxHookIncludedPageRules: async (rules: string[]): Promise<void> => {
+    await native?.setAjaxHookIncludedPageRules?.(rules);
+  },
+  /** [EN] The pages the Ajax hook is off for, whatever the included rules say. Default empty. [CN] 无论包含规则如何都关闭 hook 的页面。默认为空。 */
+  setAjaxHookExcludedPageRules: async (rules: string[]): Promise<void> => {
+    await native?.setAjaxHookExcludedPageRules?.(rules);
   },
   /** [EN] `CYLWebViewHost.usesWebViewPool`: read when a web view is created, so it applies to web views made afterwards. [CN] `CYLWebViewHost.usesWebViewPool`：创建 WebView 时读取，只对之后创建的 WebView 生效。 */
   setUsesWebViewPool: async (enabled: boolean): Promise<void> => {
