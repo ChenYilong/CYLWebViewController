@@ -44,6 +44,9 @@ class CYLFlutterHttpDnsChannelTest {
         CYLWebViewHttpDns.connectTimeoutMillis = 4000
         assertEquals("error bad_args", call("setConnectTimeoutMillis", emptyMap<String, Any>()))
         assertEquals("error bad_args", call("setConnectTimeoutMillis", mapOf("connectTimeoutMillis" to "3000")))
+        for (value in listOf<Any>(0, -1, 2147483648L, 1.5)) {
+            assertEquals("error bad_args", call("setConnectTimeoutMillis", mapOf("connectTimeoutMillis" to value)))
+        }
         assertEquals(4000, CYLWebViewHttpDns.connectTimeoutMillis)
     }
 

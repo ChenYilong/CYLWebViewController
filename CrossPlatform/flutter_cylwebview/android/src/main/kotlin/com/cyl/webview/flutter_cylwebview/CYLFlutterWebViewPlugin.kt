@@ -147,8 +147,8 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
                 "setConnectTimeoutMillis" -> {
                     // [EN] Null is the default of the core; a missing argument or another type is an error. [CN] null 为核心默认值；缺少参数或其他类型是错误。
                     val value = call.argument<Any?>("connectTimeoutMillis")
-                    if (!call.hasArgument("connectTimeoutMillis") || (value != null && value !is Int)) {
-                        result.error("bad_args", "connectTimeoutMillis must be an integer or null", null)
+                    if (!call.hasArgument("connectTimeoutMillis") || (value != null && (value !is Int || value < 1))) {
+                        result.error("bad_args", "connectTimeoutMillis must be null or a whole number from 1 to 2147483647", null)
                     } else {
                         CYLWebViewHttpDns.connectTimeoutMillis = value as Int?
                         result.success(null)

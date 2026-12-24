@@ -43,14 +43,18 @@ class CYLWebViewHttpDnsModule(reactContext: ReactApplicationContext) : ReactCont
     null
   }
 
-  // [EN] `{connectTimeoutMillis}`: null is the default of the core; a missing key or another type is rejected. [CN] `{connectTimeoutMillis}`：null 为核心默认值；缺少该键或其他类型会 reject。
+  // [EN] `{connectTimeoutMillis}`: null is the default of the core; a missing key, another type and a number that is not a whole one from 1 to 2147483647 are rejected. [CN] `{connectTimeoutMillis}`：null 为核心默认值；缺少该键、其他类型，以及不是 1 到 2147483647 之间整数的数值都会 reject。
   @ReactMethod
   fun setConnectTimeoutMillis(options: ReadableMap?, promise: Promise) = onMain(promise) {
     val key = "connectTimeoutMillis"
     require(options != null && options.hasKey(key) && (options.isNull(key) || options.getType(key) == ReadableType.Number)) {
       "connectTimeoutMillis must be a number or null"
     }
-    CYLWebViewHttpDns.connectTimeoutMillis = if (options.isNull(key)) null else options.getDouble(key).toInt()
+    val value = if (options.isNull(key)) null else options.getDouble(key)
+    require(value == null || (value >= 1 && value <= Int.MAX_VALUE && value % 1 == 0.0)) {
+      "connectTimeoutMillis must be null or a whole number from 1 to 2147483647"
+    }
+    CYLWebViewHttpDns.connectTimeoutMillis = value?.toInt()
     null
   }
 

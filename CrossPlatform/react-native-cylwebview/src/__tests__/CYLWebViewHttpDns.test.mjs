@@ -161,3 +161,12 @@ test('the native module has both methods', async () => {
   assert.match(module, /@ReactMethod\s+fun setHostAddresses\(/);
   assert.match(module, /@ReactMethod\s+fun setConnectTimeoutMillis\(/);
 });
+
+// [EN] The native side refuses what Flutter refuses: not whole, not finite, below 1 or above the range of an Int.
+// [CN] 原生侧拒绝的值与 Flutter 相同：非整数、非有限值、小于 1 或超出 Int 范围。
+test('the native module refuses a connect timeout out of range', async () => {
+  const { readFileSync } = await import('node:fs');
+  const module = readFileSync(new URL('../../android/src/main/java/com/cylwebview/CYLWebViewHttpDnsModule.kt', import.meta.url), 'utf8');
+  assert.match(module, /value >= 1 && value <= Int\.MAX_VALUE && value % 1 == 0\.0/);
+  assert.match(module, /from 1 to 2147483647/);
+});
