@@ -443,8 +443,8 @@ class CYLJSBridgeXMLHttpRequest(
                 var contentType: String? = null
                 for ((name, values) in responseHeaders) {
                     if (name == null || name.equals("Set-Cookie", ignoreCase = true) || name.equals("Set-Cookie2", ignoreCase = true)) continue
-                    pageHeaders.put(name, values.joinToString(", "))
                     if (name.equals("Content-Type", ignoreCase = true)) contentType = values.firstOrNull()
+                    if (!foreign || isExposed(name, responseHeaders, credentials)) pageHeaders.put(name, values.joinToString(", "))
                 }
                 val statusText = connection.responseMessage ?: ""
                 if (aborted) return errorProperties(0, "aborted", "abort")
@@ -754,6 +754,20 @@ class CYLJSBridgeXMLHttpRequest(
             if (if (pageOrigin == "null") allowed != "null" else originOf(allowed) != pageOrigin) return false
             return !withCredentials || header("Access-Control-Allow-Credentials").equals("true", ignoreCase = true)
         }
+
+        // [EN] Whether the page may read the header `name` of an answer that needs CORS: the safelisted response headers and
+        //      those of `Access-Control-Expose-Headers`, where `*` counts only without credentials.
+        // [CN] 页面能否读取需要 CORS 的应答中的响应头 `name`：CORS 安全名单内的响应头，以及 `Access-Control-Expose-Headers`
+        //      列出的响应头；`*` 仅在不带凭据时有效。
+        internal fun isExposed(name: String, headers: Map<String?, List<String>>, withCredentials: Boolean): Boolean {
+            val lower = name.lowercase(Locale.ROOT)
+            if (lower in SAFE_RESPONSE_HEADERS) return true
+            val exposed = headers.entries.filter { it.key?.equals("Access-Control-Expose-Headers", ignoreCase = true) == true }
+                .flatMap { it.value }.flatMap { it.split(",") }.map { it.trim().lowercase(Locale.ROOT) }
+            return lower in exposed || (!withCredentials && "*" in exposed)
+        }
+
+        private val SAFE_RESPONSE_HEADERS = setOf("cache-control", "content-language", "content-length", "content-type", "expires", "last-modified", "pragma")
 
         // [EN] The origin as the `Origin` header writes it: "scheme://host" plus the port only when it is not the default.
         // [CN] `Origin` 请求头的写法："scheme://host"，端口仅在非默认时写出。

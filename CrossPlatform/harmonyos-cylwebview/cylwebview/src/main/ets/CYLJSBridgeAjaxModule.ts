@@ -370,6 +370,21 @@ export function cylAjaxCorsAllows(headers: Map<string, string[]>, pageOrigin: st
   return !withCredentials || (headerValue(headers, 'Access-Control-Allow-Credentials') ?? '').toLowerCase() === 'true';
 }
 
+const SAFE_RESPONSE_HEADERS: Array<string> = ['cache-control', 'content-language', 'content-length', 'content-type', 'expires',
+  'last-modified', 'pragma'];
+
+// [EN] Whether the page may read a header of an answer that needs CORS: the safelisted response headers and those of
+//      `Access-Control-Expose-Headers`, where `*` counts only without credentials. `name` is in lower case.
+// [CN] 页面能否读取需要 CORS 的应答中的响应头：CORS 安全名单内的响应头，以及 `Access-Control-Expose-Headers` 列出的响应头；
+//      `*` 仅在不带凭据时有效。`name` 为小写。
+function cylAjaxIsExposedHeader(name: string, headers: Map<string, string[]>, withCredentials: boolean): boolean {
+  if (SAFE_RESPONSE_HEADERS.includes(name)) {
+    return true;
+  }
+  const exposed = headerList(headers, 'Access-Control-Expose-Headers').map((value: string): string => value.toLowerCase());
+  return exposed.includes(name) || (!withCredentials && exposed.includes('*'));
+}
+
 /** [EN] The headers that make a cross-origin request non-simple (they need a preflight). [CN] 使跨源请求成为“非简单请求”的请求头。 */
 export function cylAjaxUnsafeHeaderNames(headers: Map<string, string>, contentType: string | null): Array<string> {
   const names: Array<string> = [];
@@ -1093,9 +1108,11 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           if (name === 'set-cookie' || name === 'set-cookie2') {
             return;
           }
-          pageHeaders[name] = values.join(', ');
           if (name === 'content-type') {
             contentType = values[0];
+          }
+          if (!foreign || cylAjaxIsExposedHeader(name, answer.headers, request.withCredentials)) {
+            pageHeaders[name] = values.join(', ');
           }
         });
         const statusText = answer.statusText !== '' ? answer.statusText : cylAjaxStatusText(status);

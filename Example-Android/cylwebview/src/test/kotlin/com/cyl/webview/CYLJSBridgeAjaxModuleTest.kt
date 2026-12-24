@@ -431,6 +431,24 @@ class CYLJSBridgeAjaxModuleTest {
     }
 
     @Test
+    fun theHeadersOfAnotherOriginAreOnlyTheSafeAndTheExposedOnes() {
+        fun names(url: String, expose: String?, withCredentials: Boolean): Set<String> {
+            val headers = mutableMapOf("Content-Type" to "text/plain", "Cache-Control" to "no-store", "X-Shown" to "1", "X-Hidden" to "2",
+                "Set-Cookie" to "s=1", "Access-Control-Allow-Origin" to "https://app.example", "Access-Control-Allow-Credentials" to "true")
+            if (expose != null) headers["Access-Control-Expose-Headers"] = expose
+            val result = chain("GET", url, withCredentials) { _, _ -> 200 to headers }.second
+            return result.getJSONObject("headers").keys().asSequence().map { it.lowercase() }.toSet()
+        }
+        val other = "https://other.example/x"
+        assertEquals(setOf("content-type", "cache-control"), names(other, null, false))
+        assertEquals(setOf("content-type", "cache-control", "x-shown"), names(other, " x-SHOWN , set-cookie", false))
+        val all = names(other, "*", false)
+        assertTrue("$all", all.containsAll(setOf("x-shown", "x-hidden")) && "set-cookie" !in all)
+        assertEquals(setOf("content-type", "cache-control"), names(other, "*", true))
+        assertTrue("x-hidden" in names("https://app.example/x", null, false))
+    }
+
+    @Test
     fun aRefusedPreflightStopsTheRequest() {
         val id = open("DELETE", "http://localhost:${server.port}/pfno")
         send(id)

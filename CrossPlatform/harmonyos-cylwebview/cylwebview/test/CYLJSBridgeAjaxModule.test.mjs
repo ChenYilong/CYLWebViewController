@@ -878,3 +878,24 @@ test('the answer names the address after the redirects, without a fragment; a re
   assert.equal(refused.props().at(-1).status, 0);
   assert.equal(refused.props().at(-1).responseURL, undefined);
 });
+
+test('the headers of another origin are only the safe and the exposed ones', async () => {
+  const names = async (url, expose, withCredentials) => {
+    const headers = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-shown': '1', 'x-hidden': '2',
+      'set-cookie': 's=1', ...allow('https://app.example', credentials) };
+    if (expose !== null) headers['access-control-expose-headers'] = expose;
+    const t = await run(() => reply(200, headers, 'ok'), { url, withCredentials });
+    const states = t.props().filter((p) => p.headers !== undefined);
+    assert.equal(states.length, 2);
+    assert.deepEqual(states[0].headers, states[1].headers);
+    assert.equal(states[1].responseText, 'ok');
+    return Object.keys(states[1].headers).sort();
+  };
+  const other = 'https://other.example/x';
+  assert.deepEqual(await names(other, null, false), ['cache-control', 'content-type']);
+  assert.deepEqual(await names(other, ' x-SHOWN , set-cookie', false), ['cache-control', 'content-type', 'x-shown']);
+  const all = await names(other, '*', false);
+  assert.ok(all.includes('x-shown') && all.includes('x-hidden') && !all.includes('set-cookie'), String(all));
+  assert.deepEqual(await names(other, '*', true), ['cache-control', 'content-type']);
+  assert.ok((await names('https://app.example/x', null, false)).includes('x-hidden'));
+});
