@@ -17,8 +17,8 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 | Example: `ajaxHook` tag live in the Test panel (rebuilds the browser) | written, **compiled and seen on the emulator**: the tag flips, the page is loaded again |
 | Excluded page rules, hook without bridge | TODO (ArkWeb `scriptRules` only includes) |
 | Synchronous XMLHttpRequest | **limit**: `onPrompt` cannot wait for the network; ends with an error |
-| `webViewPool` | written in the next PR (stacked), UNVERIFIED: `CYLWebViewPreloader`, see [HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md) |
-| `hostMapping` (own CONNECT proxy on `TCPSocketServer` + `ProxyController.applyProxyOverride`, #58) | written in the next PR (stacked), UNVERIFIED: `CYLWebHostMapping` |
+| `webViewPool` | written and merged, compiled, **not run**: `CYLWebViewPreloader` (preloading only), see [HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md) |
+| `hostMapping` (own CONNECT proxy on `TCPSocketServer` + `ProxyController.applyProxyOverride`, #58) | written and merged, compiled, run on the emulator (2026-12-19): `CYLWebHostMapping`, see [HarmonyOS-Pool-HostMapping.md](HarmonyOS-Pool-HostMapping.md) |
 | Cookie hooks, `removeCookiesMissingInWebView` | n/a: one cookie store |
 | `offlinePackage` | n/a: `onInterceptRequest` is the app's |
 | `remoteBridgeScript` | no platform has it |

@@ -72,7 +72,7 @@
 | Cookie that is deleted in the page | opt-in `removesCookiesMissingInWebView` | one store | one store | Android core | Android core | n/a |
 | Single sign-on cookies (redirect chain, paths, HttpOnly) | replayed in both modes, two defects fixed | native module stores and reads `CookieManager` at every hop (unit test with a fake store; a chain over two hosts on a real WebView, tested 2026-12-13) | ArkWeb sends cookies itself; no cookie code in the package; one store for page and server, run on the emulator | Android core | Android core | n/a |
 | White screen (render process ended) | WebKit reloads by itself; a delegate that handles it is called once; both tested with a killed process | `CYLWebViewContainer` makes a new web view and loads the page again; the pool drops dead web views; tested on an emulator | TODO for that package: `onRenderExited` (measured on the emulator: white page, no callback) | Android core; modules are put on the new web view again (fixed and run 2026-12-13) | Android core; the same (fixed and run 2026-12-13) | n/a: WeChat owns the process |
-| Web view created ahead of time; clean on reuse | `CYLWebViewPool`, reuse tested; `CYLWebViewPreloader` (preload, prerender), tested | `CYLWebViewPool`, reuse tested on an emulator; `CYLWebViewPreloader.preload`, tested over two processes; `prerender`, tested | TODO for that package: `prepareForPageLoad` / `prefetchPage` | `useWebViewPool`; prerender: `CYLWebViewPreloader.prerender`, `usePrerenderedPage` (run 2026-12-13) | `CYLWebViewHost.usesWebViewPool`; prerender: `usesPrerenderedPages` (run 2026-12-13) | n/a |
+| Web view created ahead of time; clean on reuse | `CYLWebViewPool`, reuse tested; `CYLWebViewPreloader` (preload, prerender), tested | `CYLWebViewPool`, reuse tested on an emulator; `CYLWebViewPreloader.preload`, tested over two processes; `prerender`, tested | preloading only: `CYLWebViewPreloader` (`prepareForPageLoad`, `prefetchPage`), compiled, not run; no pool of web views | `useWebViewPool`; prerender: `CYLWebViewPreloader.prerender`, `usePrerenderedPage` (run 2026-12-13) | `CYLWebViewHost.usesWebViewPool`; prerender: `usesPrerenderedPages` (run 2026-12-13) | n/a |
 | Content height | recipe in the FAQ, tested (`CYLWebViewControllerContentHeightTests`) | recipe in the FAQ, tested on a real WebView (`CYLWebViewContentHeightInstrumentedTest`) | recipe in the FAQ; run on the emulator: 3000 for a page 3000 px high, 1811 for a short page (not its content height) | height reported by the page through a module; run on an emulator (3000, then 4500 after the page grew) | height reported by the page through a module; run on an emulator (3000, then 4500) | n/a: `web-view` fills the page |
 | User agent, read synchronously | answer in the FAQ | answer in the FAQ | answer in the FAQ | Android core | Android core | n/a: set by WeChat |
 | Offline package and browser cache, prefetch | answers in the FAQ | the same advice; `shouldInterceptRequest` is the app's | the same advice; `onInterceptRequest` is the app's | Android core | Android core | n/a |
@@ -109,7 +109,7 @@
 | WKWebView分享QA环节问题收集 | 13 of 15 | 87 | No / 否 | step 15: HarmonyOS has no `onRenderExited` |
 | WKWebView吐槽大会 | 15 of 15 | 100 | already DONE / 已是 DONE | evidence re-checked; rows annotated where they cited removed code / 已复核，引用已移除代码的行已加注 |
 | WKWebView适配-基于磁盘文件系统的  Cookie Hook  方案@iTeaTime | 12 of 14 | 86 | No / 否 | step 14: HarmonyOS has no `saveCookieAsync` |
-| WK启动加速 | 8 of 10 | 80 | No / 否 | step 5: HarmonyOS has no pool, preconnect or prefetch |
+| WK启动加速 | 8 of 10 | 80 | No / 否 | step 5: HarmonyOS has no pool, preconnect or prefetch (2026-12-24: preconnect and prefetch are written in `CYLWebViewPreloader`, not run; no pool; not scored again) |
 | WWDC2021 吃饭、睡觉和敲代码 | 10 of 10 | 100 | already DONE / 已是 DONE | evidence re-checked; rows annotated where they cited removed code / 已复核，引用已移除代码的行已加注 |
 | ajax hook 补充 | 29 of 29 | 100 | already DONE / 已是 DONE | evidence re-checked; rows annotated where they cited removed code / 已复核，引用已移除代码的行已加注 |
 | iOS内存管理 | 7 of 10 | 70 | No / 否 | step 3: video not watched, images missing; step 5: HarmonyOS `onRenderExited` |
@@ -121,7 +121,7 @@
 | 「字节跳动技术沙龙」第三期讲师PPT汇总 | 9 of 11 | 82 | No / 否 | step 11: the 3 h 54 min video not watched |
 | 技术分享 | 9 of 10 | 90 | No / 否 | index note: closes when its sub-notes close / 索引笔记，子笔记关闭后才能关闭 |
 | 知识点 | 10 of 10 | 100 | already DONE / 已是 DONE | evidence re-checked; rows annotated where they cited removed code / 已复核，引用已移除代码的行已加注 |
-| 离屏幕预加载技术 | 15 of 17 | 88 | No / 否 | step 17: HarmonyOS has no `prepareForPageLoad` / `prefetchPage` |
+| 离屏幕预加载技术 | 15 of 17 | 88 | No / 否 | step 17: HarmonyOS has no `prepareForPageLoad` / `prefetchPage` (2026-12-24: both are written in `CYLWebViewPreloader`, not run; not scored again) |
 
 ### Third pass / 第三轮 (2026-12-13, task 21)
 
@@ -181,7 +181,7 @@
     emulator with an unsigned HAP: page and server share one cookie store, `HttpOnly` is hidden from the page, POST
     bodies of XHR, fetch and forms arrive with the hook off, `getPageHeight()` gives 3000 for a page 3000 px high.
     Open: `onRenderExited` is not handled (white page, no callback; a temporary handler with `loadUrl` recovered);
-    cookies are gone after `aa force-stop` (cause not established); no pool, `prepareForPageLoad` or `prefetchPage`;
+    cookies are gone after `aa force-stop` (cause not established); no pool, `prepareForPageLoad` or `prefetchPage` (2026-12-24: the last two are written in `CYLWebViewPreloader`, not run);
     `getPageHeight()` gave 1811 for a short page and `FIT_CONTENT` was not run. The package has no permission,
     debugging or HTTPDNS code: those are the host app's calls.
   - Flutter and React Native: closed in this pass (prerender wiring and a content-height case, both run on the

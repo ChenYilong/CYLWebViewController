@@ -1,6 +1,6 @@
 # Search history tab of the example / 示例的搜索记录 Tab
 
-## TODO (2026-12-13): a tab of search records next to the plus button
+## Task of 2026-12-13 (done 2026-12-14): a tab of search records next to the plus button
 
 Part of [TabBar-Navigation.md](TabBar-Navigation.md) (pull request 9).
 
@@ -25,7 +25,7 @@ English: In this example, the tab bar item next to the CYLWeb plus button is the
 - **[EN]** "Next to the plus button" is item 4: items 1 and 2 on the left are reserved for back and forward. "This example" is the iOS demo first. The database belongs to the example, not to the core.
 - **[CN]** “PlusButton 旁边”指第 4 项：左侧第 1、2 项已保留给后退与前进。“本 example”先指 iOS 示例。数据库放在示例中，不放进核心库。
 
-Status: TODO, score **0 / 100**. / 状态：未开始。
+Status on 2026-12-13: TODO, score 0 / 100. Done on 2026-12-14, see below. / 2026-12-13 时未开始；2026-12-14 已完成，见下。
 
 ## DONE (2026-12-14): in the iOS example, score **100 / 100** / iOS 示例已完成
 

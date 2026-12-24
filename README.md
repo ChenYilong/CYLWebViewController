@@ -171,6 +171,23 @@ This library includes MIT licensed code; the copyright notice is in `LICENSE`. /
 
 
 
+### 下载 / Downloads
+
+- **[EN]** Downloads are not supported: none of the libraries handles a download that a page starts.
+  - iOS: a download that a page starts is not handled.
+  - Android: a download that a page starts is not handled.
+  - HarmonyOS: a download that a page starts is not handled.
+  - Flutter: a download that a page starts is not handled.
+  - React Native: a download that a page starts is not handled.
+  - WeChat Mini Program: a download that a page starts is not handled.
+- **[CN]** 不支持下载：各库都不处理页面发起的下载。
+  - iOS：不处理页面发起的下载。
+  - Android：不处理页面发起的下载。
+  - HarmonyOS：不处理页面发起的下载。
+  - Flutter：不处理页面发起的下载。
+  - React Native：不处理页面发起的下载。
+  - 微信小程序：不处理页面发起的下载。
+
 ## Demo
 [EN] Real screenshots of `CYLWebViewControllerDemo` (iOS 26.5, iPhone 17 Pro simulator, Xcode 27.2, 48e44c4, 2026-12-16). Each image is stitched with a header and a footer (platform, environment, commit, purpose, result). [CN] `CYLWebViewControllerDemo` 的真实截图（iOS 26.5 模拟器，iPhone 17 Pro，Xcode 27.2，提交 `48e44c4`，2026-12-16）；每张图带页眉与页脚（平台、环境、提交、目的、结果）。
 

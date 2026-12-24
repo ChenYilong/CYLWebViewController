@@ -70,6 +70,8 @@ jobs:
         run: node --test CrossPlatform/bridge-js/test/conformance.test.js CrossPlatform/bridge-js/test/ajax-hook-script.test.js
       - name: The shared tab images are their Android vector drawables
         run: node --test scripts/generate-shared-tab-images.test.js
+      - name: Settings of the repository (CI compile targets, gradlew mode, exact tool versions)
+        run: node --test scripts/ci-config.test.js
       - name: The shared checks (JSON) and the page that runs them
         run: node --test scripts/shared-checks.test.js
       - name: The shared scenarios and switches (JSON)
@@ -310,8 +312,11 @@ jobs:
       # [CN] 压缩的发布版，使 R8 运行并检查本包的 consumer 规则。开关只在 runner 的副本中打开。
       - name: assembleRelease (minified)
         working-directory: CrossPlatform/react-native-cylwebview/example/android
-        # [EN] `sh`: this gradlew is committed without the executable bit. [CN] 用 `sh`：该 gradlew 提交时没有可执行位。
         run: |
           sed -i 's/^def enableProguardInReleaseBuilds = false$/def enableProguardInReleaseBuilds = true/' app/build.gradle
           grep -q '^def enableProguardInReleaseBuilds = true$' app/build.gradle
-          sh ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+      # [EN] The package's device test is compiled, not run. [CN] 本包的设备测试只编译，不运行。
+      - name: Compile the device tests of the package
+        working-directory: CrossPlatform/react-native-cylwebview/example/android
+        run: ./gradlew :react-native-cylwebview:compileDebugAndroidTestKotlin -PreactNativeArchitectures=x86_64 --no-daemon

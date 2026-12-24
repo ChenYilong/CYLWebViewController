@@ -15,6 +15,7 @@ of the scenarios in the Enhancements notes more intuitive. An integrator must be
 Rubric (100; never stop below 60) / 评分：sources searched and cited 25 · each case says what you do, what you see and what it proves 30 ·
 data in the shared file and validated 15 · Enhancements scenarios turned into on / off checks 20 · panels run the cases 10.
 Score: **70** (the last 10 are TODO: the panels do not run these cases yet; nothing here was run on a device).
+Update 2026-12-24: the Android, Flutter, React Native and HarmonyOS panels now read these cases; the iOS panel does not. Not scored again. / 2026-12-24 更新：Android、Flutter、React Native、HarmonyOS 的面板现在读取这些用例，iOS 面板不读取。未重新评分。
 
 ## How to read a case / 如何读一个用例
 

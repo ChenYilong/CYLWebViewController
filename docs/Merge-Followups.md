@@ -1,7 +1,7 @@
 # Follow-ups from the merge of PR #24 and PR #25 (2026-12-16)
 
-**[EN]** #73 is merged. Open items since 2026-12-24: only in the follow-up draft pull request of branch `chore/merge-followups-7`, not here. All lists below are history.
-**[CN]** #73 已合并。2026-12-24 起的未完成事项只在分支 `chore/merge-followups-7` 的后续 draft PR 中，不在本文件。下面的清单均为历史记录。
+**[EN]** #73 is merged. Open items since 2026-12-24: only in the follow-up draft pull request [#74](https://github.com/ChenYilong/CYLWebViewController/pull/74) of branch `chore/merge-followups-7`, not here. All lists below are history.
+**[CN]** #73 已合并。2026-12-24 起的未完成事项只在分支 `chore/merge-followups-7` 的后续 draft PR [#74](https://github.com/ChenYilong/CYLWebViewController/pull/74) 中，不在本文件。下面的清单均为历史记录。
 
 **[EN]** The last list of this file is [Last list](#last-list-2026-12-24-moved-to-the-follow-up-pull-request--最后的清单已移入后续-pr) at the end.
 **[CN]** 本文件最后的清单是文末的[最后的清单](#last-list-2026-12-24-moved-to-the-follow-up-pull-request--最后的清单已移入后续-pr)。
@@ -334,7 +334,7 @@ TODO：
 ### Release / 发布
 - [ ] Release blocker: CYLCURLNetworking is pinned by revision and needs a tag. May wait: needs a tag in another repository. / 发布阻塞：CYLCURLNetworking 按提交号固定，需要 tag。可后续处理：需要另一个仓库打 tag。
 - [ ] CYLSearch needs a tag with the pinned commit, then pin it by version. May wait: needs another repository. / CYLSearch 需要包含所固定提交的 tag，再按版本固定。可后续处理：需要另一个仓库。
-- [ ] After both tags, tag a release here and on the mirror and resolve it from an empty package (owner gives the number). May wait: waits for the two tags and the owner's number. / 之后本仓库与镜像打 tag 并用空包验证（版本号由所有者给出）。可后续处理：等待两个 tag 与所有者给的版本号。
+- [ ] After both tags, tag a release here and on the mirror and resolve it from an empty package (the number is 1.102.0, chosen by the owner on 2026-12-24). May wait: waits only for the two tags. / 之后本仓库与镜像打 tag 并用空包验证（版本号为 1.102.0，所有者于 2026-12-24 选定）。可后续处理：现在只等待两个 tag。
 - [ ] The version floor gate is not written and the Android library has no version field. May wait: release process; the owner decides the rule. / 版本下限检查未编写，Android 库无版本字段。可后续处理：发布流程，规则由所有者决定。
 
 ### All platforms / 全平台

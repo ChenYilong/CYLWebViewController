@@ -382,6 +382,23 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
 - **[CN]** Android：页面请求摄像头或麦克风时默认拒绝；重写 `CYLWebChromeClient` 或 `CYLWebViewContainer` 的
   `onPermissionRequest` 以授权（Flutter 的 widget 转发到同一个入口）。
 
+## Downloads / 下载
+
+- **[EN]** Downloads are not supported: none of the libraries handles a download that a page starts.
+  - iOS: a download that a page starts is not handled.
+  - Android: a download that a page starts is not handled.
+  - HarmonyOS: a download that a page starts is not handled.
+  - Flutter: a download that a page starts is not handled.
+  - React Native: a download that a page starts is not handled.
+  - WeChat Mini Program: a download that a page starts is not handled.
+- **[CN]** 不支持下载：各库都不处理页面发起的下载。
+  - iOS：不处理页面发起的下载。
+  - Android：不处理页面发起的下载。
+  - HarmonyOS：不处理页面发起的下载。
+  - Flutter：不处理页面发起的下载。
+  - React Native：不处理页面发起的下载。
+  - 微信小程序：不处理页面发起的下载。
+
 ## Debugging a page / 调试页面
 
 - **[EN]** Web inspector: iOS 16.4 and later, set `webView.isInspectable = true` (the library does not set it; do it
@@ -409,6 +426,11 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   every hop of a native request, and each preflight. For https to an IP address the app sets SNI and host name verification itself.
 - **[CN]** Android HTTPDNS：`CYLJSBridgeAjaxConnectionFactory`（`CYLJSBridgeConfig.ajaxConnectionFactory`）为原生请求的每一跳
   打开连接，每个预检也一样。对 IP 发起 https 时，SNI 与主机名校验由 App 自行设置。
+
+- **[EN]** Requests that the Ajax hook sends (`enableAjaxHook`) do not use the host mapping by default: they use the system DNS
+  unless the app sets `CYLJSBridgeConfig.ajaxConnectionFactory`. On iOS the built-in session of hooked requests follows the mapping.
+- **[CN]** Ajax hook 发出的请求（`enableAjaxHook`）默认不使用主机映射：除非 App 设置 `CYLJSBridgeConfig.ajaxConnectionFactory`，
+  否则使用系统 DNS。iOS 上被 hook 请求的内置 session 遵循该映射。
 
 ## User agent / 用户代理
 

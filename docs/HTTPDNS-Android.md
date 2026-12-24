@@ -26,6 +26,17 @@ CYLWebViewHttpDns.disable()
 - **[CN]** `setHostAddresses`（仅 Android；Flutter 与 React Native 封装尚未提供）在代理未运行时不做任何事。列出的地址全部失败时，与
   `setHostMappings` 一样回退到系统 DNS。已在回环上测试：`CYLWebViewHttpDnsFailoverTest`（见上述文档用例 H）。
 
+- **[EN]** Requests that the Ajax hook sends (`enableAjaxHook`) do not use the host mapping by default: they use the system DNS
+  unless the app sets `CYLJSBridgeConfig.ajaxConnectionFactory`. On iOS the built-in session of hooked requests follows the mapping.
+- **[CN]** Ajax hook 发出的请求（`enableAjaxHook`）默认不使用主机映射：除非 App 设置 `CYLJSBridgeConfig.ajaxConnectionFactory`，
+  否则使用系统 DNS。iOS 上被 hook 请求的内置 session 遵循该映射。
+- **[EN]** `CYLWebViewHttpDns.connectTimeoutMillis` (`Int?`, default `null` = 10000 ms, main thread): the time allowed for one
+  connection attempt of the proxy. It counts for every address: mapped hosts, unmapped hosts and the system DNS fallback. Addresses
+  are tried one after another, so a shorter value reaches the next one sooner (the examples use 3000). It is applied to a running
+  proxy. Flutter and React Native do not offer it.
+- **[CN]** `CYLWebViewHttpDns.connectTimeoutMillis`（`Int?`，默认 `null` 即 10000 毫秒，主线程）：代理单次连接尝试的时限。它对每个
+  地址生效：有映射的域名、没有映射的域名以及系统 DNS 回退。地址逐个尝试，因此较小的值能更快换到下一个（示例使用 3000）。
+  对正在运行的代理立即生效。Flutter 与 React Native 未提供该项。
 - **[EN]** `enable` returns false and starts nothing when the installed WebView has no proxy override; keep the current approach then. A
   host without a mapping, or whose IPs all fail, uses the system DNS. The server at the IP must hold a certificate for the host name: the
   WebView's TLS keeps SNI and the certificate check on the host name. Loopback stays direct.

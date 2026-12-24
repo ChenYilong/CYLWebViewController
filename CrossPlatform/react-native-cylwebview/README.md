@@ -160,8 +160,9 @@ method both have, the native one runs.
   web view ready by itself; `CYLWebViewPool.prepare` in `Application.onCreate` only makes the very first view faster too) and gives it back when the view is dropped.
   Off-screen prerender: with `CYLWebViewHost.usesPrerenderedPages = true`, a page the host loaded ahead of time with the
   core's `CYLWebViewPreloader.prerender(context, url)` is shown by the component whose `url` is the same address, and is
-  not requested again (only when `CYLWebViewHost.config` has the origin rules and the Ajax hook switch of
-  `CYLWebViewPool.config`); the page ran before the JavaScript modules were registered, so a page that calls a module while
+  not requested again (only when `CYLWebViewHost.config` and
+  `CYLWebViewPool.config` have the same `allowedOriginRules`, `requiresOriginScoping`, `enableAjaxHook`,
+  `ajaxSameSiteHosts`, `ajaxMaxResponseBytes` and `ajaxConnectionFactory`, the last one as the same object); the page ran before the JavaScript modules were registered, so a page that calls a module while
   it loads must be ready to call it again.
   When the render process of a web view is lost (a white page), the container makes a new web view and loads the page
   again (a page given as `html` is given again); `CYLWebViewHost.onWebViewCreated` runs for the new web view and the
@@ -172,7 +173,7 @@ method both have, the native one runs.
   下一个页面开始加载时丢弃上一个页面的回调。Android 上不需要 Cookie 同步（页面与 App 共用 `CookieManager`）。
   `CYLWebViewHost.usesWebViewPool = true` 让每个 WebView 取自核心的 `CYLWebViewPool`（核心会自行准备一个备用 WebView；
   在 `Application.onCreate` 中调用 `CYLWebViewPool.prepare` 只会让第一个视图也更快），视图被回收时归还。离屏预渲染：设置 `CYLWebViewHost.usesPrerenderedPages = true` 后，宿主用核心的
-  `CYLWebViewPreloader.prerender(context, url)` 提前加载的页面，会由 `url` 为同一地址的组件直接显示，不会再次请求（仅当 `CYLWebViewHost.config` 的来源规则与 Ajax hook 开关和 `CYLWebViewPool.config` 相同时）；页面在 JavaScript
+  `CYLWebViewPreloader.prerender(context, url)` 提前加载的页面，会由 `url` 为同一地址的组件直接显示，不会再次请求（仅当 `CYLWebViewHost.config` 与 `CYLWebViewPool.config` 的 `allowedOriginRules`、`requiresOriginScoping`、`enableAjaxHook`、`ajaxSameSiteHosts`、`ajaxMaxResponseBytes`、`ajaxConnectionFactory` 都相同时，最后一项须为同一个对象）；页面在 JavaScript
   模块注册之前就已运行，因此加载过程中就调用模块的页面需要能够重新调用。WebView 的渲染进程丢失（白屏）时，容器新建 WebView 并重新加载页面
   （以 `html` 给出的页面会重新给出）；`CYLWebViewHost.onWebViewCreated` 会对新的 WebView 再次执行，JavaScript 模块也会注册到它上面，
   JavaScript 侧无需处理。页面请求摄像头或麦克风时一律拒绝（核心的默认行为）。

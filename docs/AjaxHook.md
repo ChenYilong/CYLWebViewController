@@ -274,6 +274,19 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
   `TRACE` or `TRACK` is dropped on Android and HarmonyOS and sent on iOS.
 - **[CN]** 值为 `CONNECT`、`TRACE`、`TRACK` 的方法覆盖头（`X-HTTP-Method`、`X-HTTP-Method-Override`、`X-Method-Override`）
   在 Android 与 HarmonyOS 上被丢弃，在 iOS 上会发送。
+- **[EN]** `statusText` is a translated system text on iOS and the server's text elsewhere.
+- **[CN]** `statusText` 在 iOS 上是系统的本地化文字，其他平台是服务器返回的文字。
+- **[EN]** `PROPFIND`, `PROPPATCH`, `LOCK` and `SEARCH` are sent on iOS and refused with 405 on HarmonyOS. On Android it depends
+  on the connection: the default `HttpURLConnection` refuses them with 405.
+- **[CN]** `PROPFIND`、`PROPPATCH`、`LOCK`、`SEARCH` 在 iOS 上会发送，在 HarmonyOS 上以 405 拒绝。Android 上取决于连接：默认的
+  `HttpURLConnection` 以 405 拒绝。
+- **[EN]** `ajaxSameSiteHosts` is one value per process on iOS and per engine elsewhere.
+- **[CN]** `ajaxSameSiteHosts` 在 iOS 上每个进程一个值，其他平台每个引擎一个值。
+- **[EN]** The property for the hook state has two names: `isAjaxHookActive` (iOS, HarmonyOS) and `isAjaxHookEnabled` (Android,
+  which can also be set while the app runs).
+- **[CN]** 表示 hook 状态的属性有两个名字：`isAjaxHookActive`（iOS、HarmonyOS）与 `isAjaxHookEnabled`（Android，运行期间还可以设置）。
+- **[EN]** A sandboxed HarmonyOS frame without an origin uses the browser's own `XMLHttpRequest`.
+- **[CN]** HarmonyOS 上没有源的沙箱 frame 使用浏览器自己的 `XMLHttpRequest`。
 
 ## Limits / 限制
 

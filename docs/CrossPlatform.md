@@ -110,6 +110,23 @@ page and one-way messages from the page; a call with a callback completes only o
 build on. None of this has been run in WeChat; the facts about `web-view` are from memory of the
 WeChat documentation, which could not be fetched.
 
+### Downloads / 下载
+
+- **[EN]** Downloads are not supported: none of the libraries handles a download that a page starts.
+  - iOS: a download that a page starts is not handled.
+  - Android: a download that a page starts is not handled.
+  - HarmonyOS: a download that a page starts is not handled.
+  - Flutter: a download that a page starts is not handled.
+  - React Native: a download that a page starts is not handled.
+  - WeChat Mini Program: a download that a page starts is not handled.
+- **[CN]** 不支持下载：各库都不处理页面发起的下载。
+  - iOS：不处理页面发起的下载。
+  - Android：不处理页面发起的下载。
+  - HarmonyOS：不处理页面发起的下载。
+  - Flutter：不处理页面发起的下载。
+  - React Native：不处理页面发起的下载。
+  - 微信小程序：不处理页面发起的下载。
+
 ## Rubric / 评分
 
 | | 100 | 60 |
@@ -141,7 +158,7 @@ WeChat documentation, which could not be fetched.
 - [x] HarmonyOS: a `prompt()` that is not a sync call returns null on the emulator (`promptCancelled`)
 - [x] Flutter: text input in the page with `AndroidView` works on the emulator (`textInput`); not tried on a phone
 - [ ] React Native example: the status bar icons are white on the light page (the report line is below the status bar, not
-      under it, as an earlier line of this list said)
+      under it, as an earlier line of this list said). Since 2026-12-13 the example sets dark icons on light pages (`barStyle` in `src/App.tsx`); not looked at again
 - [ ] WeChat Mini Program: run in DevTools with a real AppID and a business domain (below 60)
 - [ ] Publishing: the Android library is not on Maven, so the Flutter and React Native packages build only inside this repository
 - [ ] README, `docs/README.md`, AGENTS.md (after the Mac session agrees)
