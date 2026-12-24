@@ -43,6 +43,9 @@ final class CYLExampleTester {
     private static var showsEvents = false
     private static var engineKey: UInt8 = 0
     private var run: Task<Void, Never>?
+    /// [EN] The mapping the demo last gave the proxy: the library has no call that reads it back. [CN] 演示应用最近一次交给代理的映射：库没有读取它的接口。
+    // [EN] Set and read on the main thread only. [CN] 仅在主线程读写。
+    nonisolated(unsafe) static var mapping: [String: String] = [:]
     /// [EN] On while the page of a DNS case is made: the web view gets its own data store. [CN] 创建 DNS 用例页面时开启：该 WebView 使用独立的数据存储。
     private var isolatesNextPage = false
 
@@ -105,10 +108,12 @@ final class CYLExampleTester {
     /// [EN] Leaves the panel and opens the demo over the browser. [CN] 关闭面板并在浏览器上打开示例。
     func openShowcase(_ demo: CYLShowcaseDemo) {
         guard let browser else { return }
-        run?.cancel()
+        let earlier = run
+        earlier?.cancel()
         let open = { [weak self, weak browser] in
             guard let browser else { return }
             Task { @MainActor in
+                await earlier?.value
                 guard let problem = await CYLExampleShowcaseViewController.open(demo, from: browser) else { return }
                 guard let self else { return }
                 self.report("Showcase", [Line(title: "\(demo.id) did not open", detail: problem, passed: false)])
@@ -193,6 +198,7 @@ final class CYLExampleTester {
                 CYLWebHostMapping.setHostMappings(mappings) { continuation.resume(returning: $0) }
             }
             if !started { return "the local proxy did not start" }
+            Self.mapping = mappings
         case "cronetTransport":
             if on { CYLJSBridgeCronet.install() } else { CYLJSBridgeCronet.uninstall() }
         case "offlinePackage":
@@ -261,15 +267,24 @@ final class CYLExampleTester {
     // MARK: - Scenarios / 场景
 
     func run(_ scenario: CYLExampleScenario) {
-        run?.cancel()
-        run = Task { @MainActor in _ = await perform(scenario) }
+        start { _ = await self.perform(scenario) }
+    }
+
+    /// [EN] Cancels the earlier run and waits until it has put its settings back, so that it cannot overwrite the next one's.
+    /// [CN] 取消上一次运行并等它恢复设置完毕，避免它覆盖下一次运行的设置。
+    private func start(_ body: @escaping @MainActor () async -> Void) {
+        let earlier = run
+        earlier?.cancel()
+        run = Task { @MainActor in
+            await earlier?.value
+            if !Task.isCancelled { await body() }
+        }
     }
 
     /// [EN] Runs scenarios or whole groups one after the other; a group ends with one line per case and its count.
     /// [CN] 依次运行场景或整个分组；分组结束时每个用例一行，并给出计数。
     private func runScripted(_ names: [String]) {
-        run?.cancel()
-        run = Task { @MainActor in
+        start { [self] in
             let groups = ["localServerScenarios": data.localServerScenarios, "dnsPollutionCases": data.dnsPollutionCases]
             let all = data.scenarios + data.localServerScenarios + data.dnsPollutionCases
             for name in names {
@@ -308,7 +323,15 @@ final class CYLExampleTester {
         // [EN] A case's own mapping and system-DNS setting hold for this run only. [CN] 用例自带的映射与系统 DNS 设置只在本次运行有效。
         let typed = inputs["hostMapping"]
         let fallback = CYLLocalProxy.shared.fallbackToSystemDNS
+        // [EN] The proxy too: the mapping that ran before, or stopped; also when the run is cancelled. [CN] 代理同样恢复：原来的映射，或保持停止；运行被取消时也一样。
+        let before = CYLWebHostMapping.isActive ? Self.mapping : nil
         defer {
+            if let before {
+                Self.mapping = before
+                CYLWebHostMapping.setHostMappings(before)
+            } else if CYLWebHostMapping.isActive {
+                CYLWebHostMapping.stop()
+            }
             inputs["hostMapping"] = typed
             CYLLocalProxy.shared.fallbackToSystemDNS = fallback
         }

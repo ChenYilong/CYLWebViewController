@@ -78,6 +78,7 @@ final class HomeViewController: UITableViewController {
         if mapping.isEmpty {
             push()
         } else {
+            CYLExampleTester.mapping = mapping
             CYLWebHostMapping.setHostMappings(mapping) { _ in push() }
         }
     }
