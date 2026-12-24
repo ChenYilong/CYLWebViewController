@@ -188,6 +188,8 @@ export struct CYLWebViewContainer {
   // [EN] The render process ended and no page has started since: Retry then loads the failed address.
   // [CN] 渲染进程已退出且此后没有页面开始加载：此时“重试”加载失败的地址。
   private renderLost: boolean = false;
+  // [EN] The engine of the web view, for what it keeps per page. [CN] WebView 的引擎，用于释放它按页面保存的内容。
+  private engine: CYLJSBridgeEngine | null = null;
   private failedAddress: string = '';
 
   aboutToAppear(): void {
@@ -367,6 +369,7 @@ export struct CYLWebViewContainer {
   private pageBegan(url: string): void {
     // [EN] The page before this one is gone: its cleanups run, then the app hears of the new page. [CN] 上一个页面已离开：先执行其清理动作，再通知应用新页面开始。
     this.pageLifecycle.pageStarted();
+    this.registerEngineCleanup();
     this.renderLost = false;
     if (url !== this.failedBeforeBegin) {
       this.failure = null;
@@ -378,6 +381,14 @@ export struct CYLWebViewContainer {
     this.showAddress(url);
     this.updateBackForwardButtons();
     this.onPageBegin(url);
+  }
+
+  // [EN] What the engine keeps for a page is released with that page, as on Android. [CN] 引擎为页面保留的内容随该页面一起释放，与 Android 相同。
+  private registerEngineCleanup(): void {
+    const engine = this.engine;
+    if (engine !== null) {
+      this.pageLifecycle.addPageCleanup((): void => engine.releasePageResources(), 'com.cyl.webview.engine');
+    }
   }
 
   private pageFailed(url: string, description: string): void {
@@ -409,7 +420,11 @@ export struct CYLWebViewContainer {
               src: this.src,
               controller: this.controller,
               config: this.config,
-              onEngineCreated: this.onEngineCreated,
+              onEngineCreated: (engine: CYLJSBridgeEngine): void => {
+                this.engine = engine;
+                this.registerEngineCleanup();
+                this.onEngineCreated(engine);
+              },
               onTitleChange: this.onTitleChange,
               onProgressChange: (progress: number): void => {
                 this.showProgress(progress);

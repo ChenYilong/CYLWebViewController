@@ -56,6 +56,8 @@ export class CYLJSBridgeMessageDispatcher {
    */
   onFirstMessage: (() => void) | null = null;
   private receivedMessage: boolean = false;
+  // [EN] Stands for the page whose calls are being answered; a callback keeps the one of the page that made the call. [CN] 代表当前正在应答其调用的页面；每个回调持有发起调用的那个页面的标记。
+  private page: number = 0;
   private moduleRegister: CYLJSBridgeModuleRegister;
   private mainExecutor: CYLJSBridgeExecutor;
   private evaluateJavaScript: (script: string) => void;
@@ -75,6 +77,17 @@ export class CYLJSBridgeMessageDispatcher {
     this.receivedMessage = false;
   }
 
+  /**
+   * [EN] Releases the callbacks of the calls of the page that goes away (navigation, reload, the end of the web view). An answer a module gives
+   *      later is dropped; it would run in the next page, where the same callback id can belong to another call. Called by the owner of the
+   *      page's lifecycle (`CYLJSBridgeEngine.releasePageResources`), as on Android.
+   * [CN] 释放即将离开的页面（导航、刷新、WebView 销毁）的调用回调。模块之后给出的应答会被丢弃；否则它会在下一个页面中执行，而同一个回调 id
+   *      在那里可能属于另一次调用。由页面生命周期的持有者调用（`CYLJSBridgeEngine.releasePageResources`），与 Android 相同。
+   */
+  releasePageCallbacks(): void {
+    this.page++;
+  }
+
   /** [EN] A message the page posted, as JSON text. [CN] 页面发来的消息（JSON 文本）。 */
   dispatchMessageFromJS(messageJson: string, caller: string = 'null'): void {
     const message = cylJSONObject(messageJson);
@@ -88,7 +101,11 @@ export class CYLJSBridgeMessageDispatcher {
       }
     }
     const callbackId = cylText(message['callbackId']);
+    const page = this.page;
     const callback: CYLJSBridgeResponseCallback | null = callbackId === '' ? null : (responseData: CYLJSBridgeData): void => {
+      if (page !== this.page) {
+        return;
+      }
       const answer: Record<string, Object | null> = { 'messageType': 'callback', 'callbackId': callbackId, 'data': responseData ?? null };
       // [EN] "null" is a frame the web view cannot tell: the answer names no origin and goes to the top page.
       // [CN] "null" 表示 WebView 无法识别的 frame：应答不带源，交给顶层页面。

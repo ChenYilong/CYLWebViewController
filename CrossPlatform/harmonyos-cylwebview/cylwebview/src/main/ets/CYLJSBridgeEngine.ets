@@ -256,6 +256,16 @@ export class CYLJSBridgeEngine {
   }
 
   /**
+   * [EN] Releases what is kept for the page that goes away: the callbacks of its calls that are not answered yet. `CYLWebViewContainer` calls it
+   *      through the page lifecycle; with your own `Web` component call it when the page is left (a new page begins, or the component goes away).
+   * [CN] 释放为即将离开的页面保留的内容：尚未应答的调用回调。`CYLWebViewContainer` 经页面生命周期调用；自己使用 `Web` 组件时，在页面离开时调用
+   *      （新页面开始，或组件销毁）。
+   */
+  releasePageResources(): void {
+    this.dispatcher.releasePageCallbacks();
+  }
+
+  /**
    * [EN] Call it from `Web.onPrompt` and return its value. It answers the sync calls of the page
    *      (`window.CYLJSBridge.syncCall`). A sync call from a frame whose URL does not match
    *      `CYLJSBridgeConfig.scriptRules` runs no module: its prompt is cancelled, so the page gets null.
