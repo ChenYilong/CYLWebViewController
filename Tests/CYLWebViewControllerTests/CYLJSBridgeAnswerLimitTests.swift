@@ -85,4 +85,31 @@ final class CYLJSBridgeAnswerLimitTests: XCTestCase {
         CYLJSBridgeConfig.ajaxMaxResponseBytes = 100_000
         XCTAssertEqual(get("/big", in: webView), "0:0", "over the limit: status 0, no body")
     }
+
+    /// [EN] "status:size" of a binary GET (`/bin`, 256 bytes) read as `arraybuffer` or `blob`. [CN] 二进制 GET（`/bin`，256 字节）以 `arraybuffer` 或 `blob` 读取的 "状态码:大小"。
+    private func getBinary(as type: String, in webView: CYLWebView) -> String? {
+        evaluate("""
+        window.cylText = null; var x = new XMLHttpRequest(); x.open('GET', 'http://127.0.0.1:\(server.port)/bin', true); x.responseType = '\(type)';
+        x.onloadend = function () { var r = x.response; window.cylText = x.status + ':' + (r ? (r.byteLength !== undefined ? r.byteLength : r.size) : 0); };
+        x.send(); 1
+        """, in: webView)
+        let deadline = Date(timeIntervalSinceNow: 40)
+        while deadline.timeIntervalSinceNow > 0 {
+            if let text = evaluate("window.cylText || ''", in: webView) as? String, !text.isEmpty { return text }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        return nil
+    }
+
+    // [EN] A binary answer of 256 bytes: exactly at the limit it comes through, one byte over it ends with status 0 (`arraybuffer` and `blob`).
+    // [CN] 256 字节的二进制应答：恰好等于上限时通过，超过一个字节则以状态 0 结束（`arraybuffer` 与 `blob`）。
+    func testABinaryAnswerExactlyAtTheLimitComesThroughAndOneByteOverEndsWithStatusZero() {
+        let webView = showPage()
+        for type in ["arraybuffer", "blob"] {
+            CYLJSBridgeConfig.ajaxMaxResponseBytes = 256
+            XCTAssertEqual(getBinary(as: type, in: webView), "200:256", "\(type): exactly at the limit")
+            CYLJSBridgeConfig.ajaxMaxResponseBytes = 255
+            XCTAssertEqual(getBinary(as: type, in: webView), "0:0", "\(type): one byte over the limit")
+        }
+    }
 }
