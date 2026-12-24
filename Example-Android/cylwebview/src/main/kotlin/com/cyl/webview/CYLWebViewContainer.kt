@@ -266,7 +266,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
-                // [EN] A load that [stopLoading] closed is not ended twice; after a stop the address is the one shown. [CN] 已由 [stopLoading] 结束的加载不再结束第二次；停止之后上报实际显示的地址。
+                // [EN] A load that [stopLoading] or full progress closed is not ended twice; after a stop the address is the one shown. [CN] 已由 [stopLoading] 或满进度结束的加载不再结束第二次；停止之后上报实际显示的地址。
                 if (loadReport.webViewFinished()) this@CYLWebViewContainer.onPageFinished(if (loadReport.dropsProgress) view.url else url)
             }
 
@@ -412,6 +412,14 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         if (!isViewCreated) return false
         webView.stopLoading()
         if (loadReport.stopped()) onPageFinished(webView.url) else pageLoadCoordinator.pageFinished(webView.url)
+        // [EN] A stopped Retry shows the page before again: the next reload() must not load the failed address.
+        // [CN] 停止“重试”后显示的仍是之前的页面：下一次 reload() 不应再加载失败的地址。
+        if (!pageLoadCoordinator.state.showsFailure) failedAddress = null
+        // [EN] The coordinator writes the field only on a change, and already holds the page that is shown: after Go and
+        //      Stop the field would keep the address that never loaded.
+        // [CN] 协调器只在变化时写地址栏，而它持有的已经是正在显示的页面：按“前往”后再停止，地址栏会一直保留从未加载的地址。
+        val shown = webView.url
+        addressBar?.let { if (!it.isActive && shown != null && shown != "about:blank") it.text = shown }
         return true
     }
 
@@ -710,9 +718,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      */
     protected open fun onLoadProgressChanged(progress: Int) {
         if (loadReport.dropsProgress) return
-        loadReport.progressShown(progress)
+        val closes = loadReport.progressShown(progress)
         pageLoadCoordinator.progressChanged(progress / 100f)
         onLoadProgressShown(progress)
+        // [EN] A download reports full progress, but no page start and no end. [CN] 下载只上报满进度，没有页面开始，也没有结束。
+        if (closes) onPageFinished(webView.url)
     }
 
     /**

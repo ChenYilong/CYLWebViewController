@@ -44,60 +44,75 @@ internal fun cylClearsHistoryNow(pending: Boolean, finished: String?, shown: Str
     pending && finished != null && finished != BLANK && shown != BLANK
 
 /**
- * [EN] What the container has reported of the current load, so that a stop closes it exactly once. A WebView still reports progress and
- *      an end for a load that was stopped: both are dropped until a new load. If no end came before the new load, one more is dropped,
- *      since it is the stopped one's; a page that starts or fails ends the dropping.
- * [CN] 容器已上报的当前加载状态，保证停止操作恰好结束它一次。WebView 对已停止的加载仍会上报进度与结束：两者在下一次加载之前丢弃。
- *      新加载之前没有收到过结束时，再丢弃一次（它属于已停止的加载）；页面开始或失败后不再丢弃。
+ * [EN] What the container has reported of the current load, so that it is closed exactly once. A WebView still reports progress and ends
+ *      for a load that was stopped, so after a stop every end is dropped until a page starts or fails: ends are not matched by address,
+ *      since a second load of the same address that never commits has to keep its own. A load that never commits (a download) reports
+ *      neither start nor end: full progress closes it.
+ * [CN] 容器已上报的当前加载状态，保证它恰好结束一次。WebView 对已停止的加载仍会上报进度与结束，因此停止之后、某个页面开始或失败之前的
+ *      结束全部丢弃：不按地址匹配结束，因为对同一地址的第二次、从不提交的加载需要保留它自己的结束。从不提交的加载（下载）既没有开始也没有结束：
+ *      由满进度结束它。
  */
 internal class CYLLoadReport {
     var dropsProgress = false
         private set
     private var open = false
-    private var closedByStop = false
-    private var stoppedEndSeen = false
-    private var loadedSinceStop = false
+    private var asked = false
+    private var pageStarted = false
+    private var dropsEnds = false
+    private var closedByProgress = false
 
     /** [EN] Call once for every end the WebView reports; true when it is to be forwarded. [CN] WebView 每上报一次结束调用一次；应当转发时返回 true。 */
     fun webViewFinished(): Boolean {
-        if (!closedByStop) return true
-        stoppedEndSeen = true
-        if (loadedSinceStop) closedByStop = false
+        if (dropsEnds) return false
+        if (!closedByProgress) return true
+        closedByProgress = false
         return false
     }
 
     fun newLoad() {
         dropsProgress = false
-        if (stoppedEndSeen) closedByStop = false else loadedSinceStop = closedByStop
+        closedByProgress = false
+        asked = true
+        pageStarted = false
     }
 
     fun started() {
         dropsProgress = false
-        closedByStop = false
+        dropsEnds = false
+        closedByProgress = false
         open = true
+        pageStarted = true
     }
 
-    fun progressShown(progress: Int) {
-        if (progress < 100) open = true
+    /** [EN] True when this progress closes the load: it is full and no page started. The container then reports the end. [CN] 本次进度结束了加载时返回 true（进度已满且没有页面开始），由容器上报结束。 */
+    fun progressShown(progress: Int): Boolean {
+        if (progress < 100) {
+            open = true
+            return false
+        }
+        if (!open || pageStarted) return false
+        ended()
+        closedByProgress = true
+        return true
     }
 
     fun ended() {
         open = false
+        asked = false
+        pageStarted = false
     }
 
     fun failed() {
-        open = false
-        closedByStop = false
+        ended()
+        dropsEnds = false
     }
 
     /** [EN] True when a load was open: the container then reports its end itself. [CN] 有未结束的加载时返回 true，由容器自行上报其结束。 */
     fun stopped(): Boolean {
+        val wasOpen = open
         dropsProgress = true
-        if (!open) return false
-        open = false
-        closedByStop = true
-        stoppedEndSeen = false
-        loadedSinceStop = false
-        return true
+        if (open || asked) dropsEnds = true
+        ended()
+        return wasOpen
     }
 }

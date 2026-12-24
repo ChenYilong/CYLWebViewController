@@ -86,26 +86,81 @@ class CYLNavigationRulesTest {
         assertEquals(true, report.webViewFinished())
     }
 
-    // [EN] A link that never commits (a download, a 204) reports no start: its end must still close it. [CN] 从不提交的链接（下载、204）不会报告开始：它的结束仍须结束加载状态。
+    // [EN] After a stop no end counts until a page starts or fails: the stopped load can report more than one, and a new load that never
+    //      commits cannot be told apart from it. [CN] 停止后，直到某个页面开始或失败之前，任何结束都不算：被停止的加载可能上报不止一次，
+    //      而从不提交的新加载无法与它区分。
     @Test
-    fun afterTheStoppedPagesEndTheNextEndIsForwardedEvenWithoutAStart() {
+    fun afterAStopEveryEndIsDroppedUntilAPageStartsOrFails() {
         val report = CYLLoadReport()
         report.started()
         report.stopped()
-        assertEquals(false, report.webViewFinished())
         report.newLoad()
-        report.progressShown(10)
+        assertEquals(false, report.webViewFinished())
+        assertEquals(false, report.webViewFinished())
+        report.started()
+        assertEquals(true, report.webViewFinished())
+        report.started()
+        report.stopped()
+        report.failed()
         assertEquals(true, report.webViewFinished())
     }
 
+    // [EN] Stopped before anything was reported (loadUrl and stop in one turn). [CN] 尚未上报任何内容就停止（loadUrl 与停止在同一轮）。
     @Test
-    fun aNewLoadBeforeTheStoppedPagesEndDropsOneEndOnly() {
+    fun aStopOfALoadThatWasOnlyAskedForDropsItsEndToo() {
         val report = CYLLoadReport()
-        report.started()
-        report.stopped()
+        report.newLoad()
+        assertEquals(false, report.stopped())
         report.newLoad()
         assertEquals(false, report.webViewFinished())
+    }
+
+    // [EN] A download link reports progress 10 and 100, no start and no end; a 204 reports an end. [CN] 下载链接只上报进度 10 与 100，没有开始也没有结束；204 会上报结束。
+    @Test
+    fun fullProgressClosesALoadThatHadNoPageStartOnce() {
+        val report = CYLLoadReport()
+        report.newLoad()
+        assertEquals(false, report.progressShown(10))
+        assertEquals(true, report.progressShown(100))
+        assertEquals(false, report.progressShown(100))
+        assertEquals(false, report.webViewFinished())
+        assertEquals(false, report.stopped())
+    }
+
+    @Test
+    fun fullProgressClosesNothingThatStartedOrAlreadyEnded() {
+        val report = CYLLoadReport()
+        report.progressShown(10)
+        report.started()
+        assertEquals(false, report.progressShown(100))
         assertEquals(true, report.webViewFinished())
+        report.ended()
+        report.newLoad()
+        report.progressShown(10)
+        assertEquals(true, report.webViewFinished())
+        report.ended()
+        assertEquals(false, report.progressShown(100))
+    }
+
+    @Test
+    fun theEndAfterALoadClosedByProgressIsSwallowedOnlyBeforeTheNextLoad() {
+        val report = CYLLoadReport()
+        report.progressShown(10)
+        report.progressShown(100)
+        report.newLoad()
+        assertEquals(true, report.webViewFinished())
+    }
+
+    // [EN] A download, a stop, then a link answered 204: its full progress closes it, its end is dropped. [CN] 下载、停止，再点击应答 204 的链接：满进度结束它，它的结束事件被丢弃。
+    @Test
+    fun aLoadAfterAStopThatNeverStartsIsStillClosed() {
+        val report = CYLLoadReport()
+        report.progressShown(10)
+        report.stopped()
+        report.newLoad()
+        report.progressShown(10)
+        assertEquals(false, report.webViewFinished())
+        assertEquals(true, report.progressShown(100))
     }
 
     @Test
