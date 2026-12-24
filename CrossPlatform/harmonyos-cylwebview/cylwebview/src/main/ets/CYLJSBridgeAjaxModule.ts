@@ -155,6 +155,15 @@ export function cylAjaxIsOwnSite(pageOrigin: string | null, target: string, list
   return own.includes(page) && own.includes(other);
 }
 
+// [EN] As mixed content in a browser: an http address other than the device's loopback is not for an https page.
+// [CN] 与浏览器的混合内容规则一致：https 页面不能请求设备回环地址以外的 http 地址。
+function cylAjaxIsInsecureHttp(url: string): boolean {
+  const m = /^http:\/\/(\[[^\]]*\]|[^:\/]+)/.exec(cylAjaxOriginOf(url) ?? '');
+  return m !== null && m[1] !== 'localhost' && m[1] !== '[::1]' && !/^127\.\d+\.\d+\.\d+$/.test(m[1]);
+}
+
+const INSECURE_TEXT = 'blocked: an https page cannot request an http address';
+
 // [EN] A null page origin is a `file:` page or a call of the app: same-origin. [CN] pageOrigin 为 null 即 `file:` 页面或 App 的调用：按同源处理。
 export function cylAjaxIsSameOrigin(url: string, pageOrigin: string | null): boolean {
   return pageOrigin === null || cylAjaxOriginOf(url) === pageOrigin;
@@ -236,7 +245,10 @@ export function cylAjaxCanonicalUrl(url: string): string | null {
     host = address;
   }
   const rest = parts[3].startsWith('/') ? parts[3] : '/' + parts[3];
-  return parts[1].toLowerCase() + '://' + host.toLowerCase() + (port === '' ? '' : ':' + port) + rest;
+  const scheme = parts[1].toLowerCase();
+  // [EN] As a browser: the default port is not written. [CN] 与浏览器一致：不写默认端口。
+  const implied = port === '' || Number(port) === (scheme === 'https' ? 443 : 80);
+  return scheme + '://' + host.toLowerCase() + (implied ? '' : ':' + port) + rest;
 }
 
 /**
@@ -359,6 +371,21 @@ export function cylAjaxCorsAllows(headers: Map<string, string[]>, pageOrigin: st
     return false;
   }
   return !withCredentials || (headerValue(headers, 'Access-Control-Allow-Credentials') ?? '').toLowerCase() === 'true';
+}
+
+const SAFE_RESPONSE_HEADERS: Array<string> = ['cache-control', 'content-language', 'content-length', 'content-type', 'expires',
+  'last-modified', 'pragma'];
+
+// [EN] Whether the page may read a header of an answer that needs CORS: the safelisted response headers and those of
+//      `Access-Control-Expose-Headers`, where `*` counts only without credentials. `name` is in lower case.
+// [CN] 页面能否读取需要 CORS 的应答中的响应头：CORS 安全名单内的响应头，以及 `Access-Control-Expose-Headers` 列出的响应头；
+//      `*` 仅在不带凭据时有效。`name` 为小写。
+function cylAjaxIsExposedHeader(name: string, headers: Map<string, string[]>, withCredentials: boolean): boolean {
+  if (SAFE_RESPONSE_HEADERS.includes(name)) {
+    return true;
+  }
+  const exposed = headerList(headers, 'Access-Control-Expose-Headers').map((value: string): string => value.toLowerCase());
+  return exposed.includes(name) || (!withCredentials && exposed.includes('*'));
 }
 
 /** [EN] The headers that make a cross-origin request non-simple (they need a preflight). [CN] 使跨源请求成为“非简单请求”的请求头。 */
@@ -520,6 +547,8 @@ class CYLAjaxRequestState {
   headers: Map<string, string> = new Map<string, string>();
   responseCharset: string | null = null;
   pageOrigin: string | null = null;
+  // [EN] The calling page is https. [CN] 调用页面为 https。
+  secure: boolean = false;
   originHeader: string | null = null;
   // [EN] Where the script may pass the answers on; null for a call of the app. [CN] 脚本可把应答转给哪个源；App 的调用为 null。
   frameOrigin: string | null = null;
@@ -761,6 +790,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     const trusted = caller === null || page.toLowerCase().startsWith('file:');
     request.pageOrigin = trusted ? null : cylAjaxOriginOf(page) ?? 'null';
     request.originHeader = trusted ? null : cylOriginHeaderOf(page) ?? 'null';
+    request.secure = !trusted && page.toLowerCase().startsWith('https:');
     // [EN] "null" is a frame the web view cannot tell: the answer names no origin. [CN] "null" 表示 WebView 无法识别的 frame：应答不带源。
     request.frameOrigin = caller === null || caller === 'null' ? null : cylFrameOriginOf(caller);
     request.fromPage = caller !== null;
@@ -934,6 +964,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       return this.errorProperties(request, 0, 'blocked: not a usable http or https address', 'error');
     }
     let url: string = address;
+    if (request.secure && cylAjaxIsInsecureHttp(url)) {
+      return this.blocked(request, INSECURE_TEXT, url);
+    }
     const headers = new Map<string, string>(request.headers);
     const origin = request.pageOrigin;
     let body: CYLAjaxBody | null;
@@ -1010,6 +1043,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           return this.errorProperties(request, 0, 'blocked: answered by an unusable address', 'error');
         }
         url = reached;
+        if (request.secure && cylAjaxIsInsecureHttp(url)) {
+          return this.blocked(request, INSECURE_TEXT, url);
+        }
         status = answer.status;
         foreign = foreign || !cylAjaxIsSameOrigin(url, origin);
         const corsOrigin = opaque ? 'null' : origin;
@@ -1033,6 +1069,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             return this.errorProperties(request, 0, 'blocked: redirect to an unusable address', 'error');
           }
           url = next;
+          if (request.secure && cylAjaxIsInsecureHttp(url)) {
+            return this.blocked(request, INSECURE_TEXT, url);
+          }
           if (cylAjaxOriginOf(previous) !== cylAjaxOriginOf(url)) {
             opaque = opaque || !cylAjaxIsSameOrigin(previous, origin);
             for (const name of Array.from(headers.keys())) {
@@ -1072,9 +1111,11 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           if (name === 'set-cookie' || name === 'set-cookie2') {
             return;
           }
-          pageHeaders[name] = values.join(', ');
           if (name === 'content-type') {
             contentType = values[0];
+          }
+          if (!foreign || cylAjaxIsExposedHeader(name, answer.headers, request.withCredentials)) {
+            pageHeaders[name] = values.join(', ');
           }
         });
         const statusText = answer.statusText !== '' ? answer.statusText : cylAjaxStatusText(status);
@@ -1084,6 +1125,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         this.sendProperties(this.stateProperties(request, STATE_LOADING, status, statusText));
         const result = this.stateProperties(request, STATE_DONE, status, statusText);
         result['headers'] = pageHeaders;
+        // [EN] The address after the redirects, the page's `responseURL`; only for an answer that passed CORS.
+        // [CN] 重定向之后的地址，即页面的 `responseURL`；只给通过 CORS 检查的应答。
+        result['responseURL'] = url.split('#')[0];
         if (responseType === 'arraybuffer' || responseType === 'blob') {
           result['responseText'] = '';
           result['responseBase64'] = this.codec.base64Encode(answer.body);

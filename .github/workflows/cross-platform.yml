@@ -65,11 +65,13 @@ jobs:
       - name: Ajax hook, the unit tests of cyl-ajax-hook on the merged engine
         run: node TS/test/ajax-hook-engine.test.js
       - name: Ajax hook, the bridge hook
-        run: node --test TS/test/ajax-hook-bridge.test.js TS/test/iframe-forwarding.test.js
+        run: node --test TS/test/ajax-hook-bridge.test.js TS/test/iframe-forwarding.test.js TS/test/cookie-hook.test.js TS/test/iframe-sandbox.test.js
       - name: Conformance of the wire protocol
         run: node --test CrossPlatform/bridge-js/test/conformance.test.js CrossPlatform/bridge-js/test/ajax-hook-script.test.js
       - name: The shared tab images are their Android vector drawables
         run: node --test scripts/generate-shared-tab-images.test.js
+      - name: Settings of the repository (CI compile targets, gradlew mode, exact tool versions)
+        run: node --test scripts/ci-config.test.js
       - name: The shared checks (JSON) and the page that runs them
         run: node --test scripts/shared-checks.test.js
       - name: The shared scenarios and switches (JSON)
@@ -82,9 +84,15 @@ jobs:
       - name: HarmonyOS example logic and local server
         working-directory: CrossPlatform/harmonyos-cylwebview
         run: node --test --experimental-strip-types entry/test/CYLExampleScenarioLogic.test.mjs entry/test/CYLLocalHttp.test.mjs
+      # [EN] The component libraries come at the commits the package pins. `bash` gives pipefail; a skipped test fails the step.
+      # [CN] 组件库按本包固定的提交获取。`bash` 带 pipefail；有测试被跳过时该步骤失败。
       - name: Mini Program
         working-directory: CrossPlatform/wechat-miniprogram-cylwebview
-        run: npm test
+        shell: bash
+        run: |
+          npm run install-components --prefix example
+          node --test --test-reporter=tap test/*.test.js | tee "$RUNNER_TEMP/miniprogram.log"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/miniprogram.log"
       - name: React Native dispatcher
         working-directory: CrossPlatform/react-native-cylwebview
         run: node --test --experimental-strip-types src/__tests__/CYLJSBridgeMessageDispatcher.test.mjs
@@ -310,8 +318,11 @@ jobs:
       # [CN] 压缩的发布版，使 R8 运行并检查本包的 consumer 规则。开关只在 runner 的副本中打开。
       - name: assembleRelease (minified)
         working-directory: CrossPlatform/react-native-cylwebview/example/android
-        # [EN] `sh`: this gradlew is committed without the executable bit. [CN] 用 `sh`：该 gradlew 提交时没有可执行位。
         run: |
           sed -i 's/^def enableProguardInReleaseBuilds = false$/def enableProguardInReleaseBuilds = true/' app/build.gradle
           grep -q '^def enableProguardInReleaseBuilds = true$' app/build.gradle
-          sh ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+      # [EN] The package's device test is compiled, not run. [CN] 本包的设备测试只编译，不运行。
+      - name: Compile the device tests of the package
+        working-directory: CrossPlatform/react-native-cylwebview/example/android
+        run: ./gradlew :cyl-web-view-controller-react-native:compileDebugAndroidTestKotlin -PreactNativeArchitectures=x86_64 --no-daemon

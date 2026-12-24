@@ -417,6 +417,52 @@ class CYLJSBridgeAjaxModuleTest {
     }
 
     @Test
+    fun `the answer names no default port`() {
+        for ((location, named) in listOf("https://app.example:443/login" to "https://app.example/login",
+            "https://app.example:0443/login" to "https://app.example/login",
+            "https://app.example:8443/login" to "https://app.example:8443/login")) {
+            val (_, last) = chain("GET", "https://app.example/go") { _, address ->
+                if (address.endsWith("/go")) 302 to mapOf("Location" to location) else 200 to mapOf("Access-Control-Allow-Origin" to "*")
+            }
+            assertEquals(location, named, last.optString("responseURL"))
+        }
+        val (_, plain) = chain("GET", "http://app.example:80/x") { _, _ -> 200 to mapOf("Access-Control-Allow-Origin" to "*") }
+        assertEquals("http://app.example/x", plain.optString("responseURL"))
+    }
+
+    @Test
+    fun theAnswerNamesTheAddressAfterTheRedirectsWithoutAFragment() {
+        val redirected = open("GET", "/r302#part")
+        send(redirected)
+        assertEquals("$viewOrigin/landing", done(redirected).optString("responseURL"))
+        val direct = open("GET", "/echo?a=1#part")
+        send(direct)
+        assertEquals("$viewOrigin/echo?a=1", done(direct).optString("responseURL"))
+        // [EN] A refused answer names no address. [CN] 被拒绝的应答不带地址。
+        val refused = open("GET", "http://localhost:${server.port}/echo")
+        send(refused)
+        assertFalse(done(refused).has("responseURL"))
+    }
+
+    @Test
+    fun theHeadersOfAnotherOriginAreOnlyTheSafeAndTheExposedOnes() {
+        fun names(url: String, expose: String?, withCredentials: Boolean): Set<String> {
+            val headers = mutableMapOf("Content-Type" to "text/plain", "Cache-Control" to "no-store", "X-Shown" to "1", "X-Hidden" to "2",
+                "Set-Cookie" to "s=1", "Access-Control-Allow-Origin" to "https://app.example", "Access-Control-Allow-Credentials" to "true")
+            if (expose != null) headers["Access-Control-Expose-Headers"] = expose
+            val result = chain("GET", url, withCredentials) { _, _ -> 200 to headers }.second
+            return result.getJSONObject("headers").keys().asSequence().map { it.lowercase() }.toSet()
+        }
+        val other = "https://other.example/x"
+        assertEquals(setOf("content-type", "cache-control"), names(other, null, false))
+        assertEquals(setOf("content-type", "cache-control", "x-shown"), names(other, " x-SHOWN , set-cookie", false))
+        val all = names(other, "*", false)
+        assertTrue("$all", all.containsAll(setOf("x-shown", "x-hidden")) && "set-cookie" !in all)
+        assertEquals(setOf("content-type", "cache-control"), names(other, "*", true))
+        assertTrue("x-hidden" in names("https://app.example/x", null, false))
+    }
+
+    @Test
     fun aRefusedPreflightStopsTheRequest() {
         val id = open("DELETE", "http://localhost:${server.port}/pfno")
         send(id)
@@ -1191,6 +1237,135 @@ class CYLJSBridgeAjaxModuleTest {
         own.from(page, "send", JSONObject().put("id", 997).put("bodyType", "String").put("value", JSONObject.NULL))
         assertEquals(200, done(997).getInt("status"))
         return set.map { it.first.requestMethod to it.second }
+    }
+
+    private class Sent(val method: String, val url: String, val headers: java.util.TreeMap<String, String>)
+
+    // [EN] A request of a page of https://app.example through connections with no network; [answer] gives the status and the
+    //      headers of each. The page's state of the request comes back with what was sent.
+    // [CN] https://app.example 页面经无网络连接发出的请求；[answer] 给出每个连接的状态码与响应头。返回发出的内容与页面收到的结果。
+    private fun chain(method: String, url: String, withCredentials: Boolean = false,
+        answer: (String, String) -> Pair<Int, Map<String, String>>): Pair<List<Sent>, JSONObject> {
+        val sent = Collections.synchronizedList(ArrayList<Sent>())
+        val connections = CYLJSBridgeAjaxConnectionFactory { address ->
+            val headers = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
+            object : java.net.HttpURLConnection(java.net.URL(address)) {
+                private val reply by lazy {
+                    sent.add(Sent(requestMethod, address, headers))
+                    answer(requestMethod, address)
+                }
+                override fun connect() {}
+                override fun disconnect() {}
+                override fun usingProxy() = false
+                override fun getResponseCode() = reply.first
+                override fun getResponseMessage() = "OK"
+                override fun getHeaderFields(): Map<String, List<String>> = reply.second.mapValues { listOf(it.value) }
+                override fun getHeaderField(name: String): String? = reply.second.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+                override fun getInputStream() = java.io.ByteArrayInputStream("mine".toByteArray())
+                override fun getOutputStream() = ByteArrayOutputStream()
+                override fun setRequestProperty(key: String, value: String) { headers[key] = value }
+            }
+        }
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) }, connectionFactory = connections)
+        val page = "https://app.example"
+        scripts.clear()
+        cookies.saved.clear()
+        cookies.setCookie("$page/", "sid=1")
+        own.from(page, "open", JSONObject().put("id", 998).put("method", method).put("url", url).put("href", "$page/p").put("withCredentials", withCredentials))
+        own.from(page, "send", JSONObject().put("id", 998).put("bodyType", "String").put("value", "a=1"))
+        val result = done(998)
+        return sent.toList() to result
+    }
+
+    private fun allow(origin: String, credentials: Boolean = false, location: String? = null): Map<String, String> = buildMap {
+        put("Access-Control-Allow-Origin", origin)
+        put("Access-Control-Allow-Methods", "PUT")
+        if (credentials) put("Access-Control-Allow-Credentials", "true")
+        if (location != null) put("Location", location)
+    }
+
+    // [EN] A chain that goes to another origin and comes back to the page: [first] answers there, [last] on the page's origin.
+    // [CN] 先到其他源再回到页面源的链条：其他源应答 [first]，页面源应答 [last]。
+    private fun comeBack(first: Map<String, String>, last: Map<String, String>, withCredentials: Boolean) =
+        chain("POST", "https://other.example/x", withCredentials) { _, url ->
+            if (url.startsWith("https://other.example")) 307 to first + ("Location" to "https://app.example/y")
+            else 200 to last + ("Set-Cookie" to "a=1")
+        }
+
+    @Test
+    fun aRedirectFromAnotherOriginBackToThePageHasNoCookieSaysOriginNullAndNeedsCors() {
+        val (sent, result) = comeBack(allow("*"), allow("null"), false)
+        assertEquals("null", sent[1].headers["Origin"])
+        assertNull(sent[1].headers["Cookie"])
+        assertEquals(1, cookies.saved.size)
+        assertEquals("mine", result.getString("responseText"))
+        for (last in listOf(emptyMap(), allow("https://app.example"))) {
+            val refused = comeBack(allow("*"), last, false).second
+            assertEquals(0, refused.getInt("status"))
+            assertFalse(refused.has("responseText"))
+        }
+    }
+
+    @Test
+    fun theSameWithCredentialsSendsAndStoresCookiesAndNeedsNullAllowed() {
+        val first = allow("https://app.example", credentials = true)
+        val (sent, result) = comeBack(first, allow("null", credentials = true), true)
+        assertEquals("null", sent[1].headers["Origin"])
+        assertEquals("sid=1", sent[1].headers["Cookie"])
+        assertEquals(2, cookies.saved.size)
+        assertEquals("mine", result.getString("responseText"))
+        assertEquals(0, comeBack(first, allow("*", credentials = true), true).second.getInt("status"))
+    }
+
+    @Test
+    fun aNonSimpleRequestThatComesBackToThePageIsPreflightedWithOriginNull() {
+        val (sent, result) = chain("PUT", "https://other.example/x") { method, url ->
+            val other = url.startsWith("https://other.example")
+            val cors = allow(if (other) "https://app.example" else "null")
+            when {
+                method == "OPTIONS" -> 204 to cors
+                other -> 307 to cors + ("Location" to "https://app.example/y")
+                else -> 200 to cors
+            }
+        }
+        assertEquals(listOf("OPTIONS https://other.example/x", "PUT https://other.example/x", "OPTIONS https://app.example/y",
+            "PUT https://app.example/y"), sent.map { "${it.method} ${it.url}" })
+        assertEquals(listOf("null", "null"), sent.drop(2).map { it.headers["Origin"] })
+        assertEquals("mine", result.getString("responseText"))
+    }
+
+    @Test
+    fun originStaysNullOnceAForeignOriginRedirectedToAnotherOne() {
+        val hops = listOf("https://b.example/2", "https://c.example/3", "https://app.example/4", "https://c.example/5")
+        var hop = 0
+        val (sent, result) = chain("GET", "https://app.example/1") { _, _ ->
+            if (hop < hops.size) 302 to allow("*", location = hops[hop++]) else 200 to allow("*")
+        }
+        assertEquals(listOf(null, "https://app.example", "null", "null", "null"), sent.map { it.headers["Origin"] })
+        assertEquals("mine", result.getString("responseText"))
+    }
+
+    @Test
+    fun aRedirectAnswerOnThePageOriginNeedsCorsOnceTheChainHasLeftIt() {
+        val (sent, result) = chain("GET", "https://b.example/1") { _, url ->
+            when (url) {
+                "https://b.example/1" -> 302 to allow("*", location = "https://app.example/x")
+                "https://app.example/x" -> 302 to mapOf("Location" to "/y")
+                else -> 200 to allow("*")
+            }
+        }
+        assertEquals(2, sent.size)
+        assertEquals(0, result.getInt("status"))
+    }
+
+    @Test
+    fun aChainThatStaysOnThePageOriginSendsNoOriginAndNeedsNoCors() {
+        val (sent, result) = chain("PUT", "https://app.example/go") { _, url ->
+            if (url.endsWith("/go")) 307 to mapOf("Location" to "/there") else 200 to emptyMap()
+        }
+        assertEquals(listOf(null, null), sent.map { it.headers["Origin"] })
+        assertEquals("sid=1", sent[1].headers["Cookie"])
+        assertEquals("mine", result.getString("responseText"))
     }
 
     // [EN] The Cookie header a `withCredentials` request of a page of [page] gets for [target]; the store cannot tell SameSite.

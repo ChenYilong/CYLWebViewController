@@ -138,3 +138,10 @@ for (const variant of variants) {
     assert.deepEqual(released, ['page 0', 'page 1']);
   });
 }
+
+test('a lost render process is reloaded, and a second one soon after shows the error instead', async () => {
+  const { cylRenderReloadAllowed } = await import('../src/main/ets/CYLWebViewPageLifecycle.ts');
+  assert.equal(cylRenderReloadAllowed(0, 5), true);
+  assert.equal(cylRenderReloadAllowed(1000, 10999), false);
+  assert.equal(cylRenderReloadAllowed(1000, 11000), true);
+});

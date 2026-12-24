@@ -79,8 +79,6 @@ var init = function() {
 
   // iframe 内处理来自父 window 的消息
   CYLJSBridgeIframe.addMessageListener();
-  // 安装 iframe hook： 设置 iframe 的 sandbox 属性
-  CYLJSBridgeIframe.setupHook();
 
   // 安装 formData hook
   _CYLJSBridgeFormData.setupHook();

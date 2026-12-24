@@ -30,8 +30,8 @@
 - **Done:** `docs/learn-codebase/README.md` (sections 0 to 10), `scripts/sync-spm-mirror.sh`, `scripts/spm-mirror-README.md`, `.claude-plugin/plugin.json` and `marketplace.json`, the skill fix, `docs/README.md` row.
 - **Rubric:** 100 = the first real sync puts the skills into the mirror and `claude plugin install` from it works; 60 = this pull request merged with the dry run and `claude plugin validate .` evidence below. Status: see the verification note at the end of this entry.
 - **UNVERIFIED / TODO (owner items first):**
-  1. Owner: create the public repository `ChenYilong/CYLWebViewController-Swift` (default branch `master`, description) and a fine-grained token with contents: write on it only; decide the secret name if a workflow will run the sync.
-  2. First real sync (`scripts/sync-spm-mirror.sh master` after this pull request is merged), then open the mirror front page.
-  3. `claude plugin marketplace add ...#<tag>` and `claude plugin install` from the real mirror; the `#<tag>` pin form is documented, not run.
-  4. First `learn-codebase` run with the new request format (no run has used it).
+  1. Owner: create the public repository `ChenYilong/CYLWebViewController-Swift` (default branch `master`, description) and a fine-grained token with contents: write on it only; decide the secret name if a workflow will run the sync. **Repository DONE** (checked 2026-12-24: public, `master`; the token was not checked).
+  2. First real sync (`scripts/sync-spm-mirror.sh master` after this pull request is merged), then open the mirror front page. **DONE** (tag `1.101.2` is on the mirror).
+  3. `claude plugin marketplace add ...#<tag>` and `claude plugin install` from the real mirror; the `#<tag>` pin form is documented, not run. **DONE** 2026-12-16 according to Merge-Followups.md item 11 (install and the `#1.101.2` pin, in scratch projects; not tried in a live session). / **已完成** 2026-12-16，依据 Merge-Followups.md 第 11 项（在临时项目中安装并使用 `#1.101.2` 固定形式；未在真实会话中尝试）。
+  4. First `learn-codebase` run with the new request format (no run has used it). **DONE** 2026-12-16 (PR 29, `docs/learn-codebase/notes/`). / **已完成** 2026-12-16（PR 29，`docs/learn-codebase/notes/`）。
   5. Tag `1.101.2` now exists on the source (`7f1a35f`) and the mirror (`a14b6e5`), 2026-12-16.

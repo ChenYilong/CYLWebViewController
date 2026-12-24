@@ -300,6 +300,15 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         XCTAssertNoThrow(try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.2"]), "a second install of its own is a replace")
     }
 
+    // [EN] FIX: [139] `CYLWebHostMapping.stop()` clears the mapping of the libcurl engine. [CN] FIX: [139] `CYLWebHostMapping.stop()` 清除 libcurl 引擎的映射。
+    func testStopOfTheHostMappingClearsTheMappingOfTheEngine() throws {
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        defer { CYLJSBridgeNetworkEngine.uninstall() }
+        XCTAssertEqual(CYLJSBridgeNetworkEngineResolver.shared.resolve(domain: host), ["127.0.0.1"])
+        CYLWebHostMapping.stop()
+        XCTAssertNil(CYLJSBridgeNetworkEngineResolver.shared.resolve(domain: host), "the engine no longer maps the host")
+    }
+
     func testUninstallRestoresTheDefaultPath() throws {
         try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
         XCTAssertNotNil(CYLWebHostMapping.mappingsHandler)

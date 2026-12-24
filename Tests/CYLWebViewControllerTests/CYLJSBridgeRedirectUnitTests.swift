@@ -123,6 +123,166 @@ final class CYLJSBridgeRedirectUnitTests: XCTestCase {
         XCTAssertTrue(CYLJSBridgeXMLHttpRequest.unsafeHeaderNames(xhr.pageRequestHeaders).isEmpty, "\(xhr.pageRequestHeaders)")
     }
 
+    // MARK: - [168] the headers of an answer that needed CORS
+
+    private func pageHeaderNames(page: String, url: String, answer: [String: String]) -> Set<String> {
+        let xhr = makeXHR("GET", url: url, page: page)
+        xhr.jsBridgeAjax(xhr, didReceive: HTTPURLResponse(url: URL(string: url)!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: answer))
+        let headers = xhr.headerProperties?["headers"] as? [AnyHashable: Any] ?? [:]
+        return Set(headers.keys.compactMap { ($0 as? String)?.lowercased() })
+    }
+
+    func testTheHeadersOfAnotherOriginAreOnlyTheSafeAndTheExposedOnes() {
+        let answer = ["Content-Type": "text/plain", "Cache-Control": "no-store", "X-Shown": "1", "X-Hidden": "2",
+                      "Access-Control-Allow-Origin": "http://a.test", "Access-Control-Expose-Headers": " x-SHOWN , set-cookie"]
+        let names = pageHeaderNames(page: "http://a.test/page", url: "http://b.test/x", answer: answer)
+        XCTAssertTrue(names.contains("x-shown") && names.contains("content-type") && names.contains("cache-control"), "\(names)")
+        XCTAssertFalse(names.contains("x-hidden"), "a header the server does not expose stays hidden: \(names)")
+        XCTAssertFalse(names.contains("access-control-allow-origin"), "\(names)")
+
+        var noExpose = answer
+        noExpose["Access-Control-Expose-Headers"] = nil
+        XCTAssertEqual(pageHeaderNames(page: "http://a.test/page", url: "http://b.test/x", answer: noExpose), ["content-type", "cache-control"])
+
+        var star = answer
+        star["Access-Control-Expose-Headers"] = "*"
+        let all = pageHeaderNames(page: "http://a.test/page", url: "http://b.test/x", answer: star)
+        XCTAssertTrue(all.contains("x-shown") && all.contains("x-hidden"), "\(all)")
+        XCTAssertFalse(CYLJSBridgeXMLHttpRequest.isExposedHeader("X-Hidden", in: star, withCredentials: true), "`*` does not count with credentials")
+        XCTAssertTrue(CYLJSBridgeXMLHttpRequest.isExposedHeader("X-Shown", in: answer, withCredentials: true), "a named header counts with credentials")
+
+        // [EN] The page's own origin sees every header. [CN] 页面自己的源看得到全部响应头。
+        let own = pageHeaderNames(page: "http://a.test/page", url: "http://a.test/x", answer: ["X-Hidden": "2"])
+        XCTAssertTrue(own.contains("x-hidden"), "\(own)")
+    }
+
+    // MARK: - [164] a cross-origin redirect to an address with credentials
+
+    func testACrossOriginRedirectToAnAddressWithCredentialsEndsInANetworkError() {
+        let xhr = makeXHR("GET", url: "http://a.test/go", page: "http://a.test/page")
+        let result = redirect(xhr, from: "http://a.test/go", to: "http://user:secret@b.test/x", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "*"])
+        XCTAssertTrue(result.called)
+        XCTAssertNil(result.answer)
+        XCTAssertNil(xhr.pendingHop, "the hop is not made")
+        XCTAssertTrue(xhr.blockedByCors, "the request ended with a network error")
+
+        let onlyName = makeXHR("GET", url: "http://a.test/go", page: "http://a.test/page")
+        redirect(onlyName, from: "http://a.test/go", to: "http://user@b.test/x", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "*"])
+        XCTAssertNil(onlyName.pendingHop)
+        XCTAssertTrue(onlyName.blockedByCors)
+
+        // [EN] The chain decides, not only the previous hop: b -> user@b is another origin than the page's. [CN] 由整条链决定，而不只是上一跳：b -> user@b 与页面不同源。
+        let sameForeign = makeXHR("GET", url: "http://b.test/go", page: "http://a.test/page")
+        redirect(sameForeign, from: "http://b.test/go", to: "http://user:secret@b.test/x", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "*"])
+        XCTAssertNil(sameForeign.pendingHop)
+        XCTAssertTrue(sameForeign.blockedByCors)
+
+        let backHome = makeXHR("GET", url: "http://b.test/go", page: "http://a.test/page")
+        redirect(backHome, from: "http://b.test/go", to: "http://a.test/x", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "*"])
+        XCTAssertNotNil(backHome.pendingHop, "a plain hop back to the page's site is followed")
+        backHome.request = backHome.pendingHop
+        backHome.pendingHop = nil
+        redirect(backHome, from: "http://a.test/x", to: "http://user:secret@a.test/y", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "null"])
+        XCTAssertNil(backHome.pendingHop, "the chain left the page's origin: user info is refused also on the page's own site")
+        XCTAssertTrue(backHome.blockedByCors)
+
+        // [EN] No page origin (a `file:` page, the five-argument open): everything is same-origin, the hop is followed as before. [CN] 没有页面源（`file:` 页面、五参数 open）：全部同源，与之前一样跟随。
+        let file = makeXHR("GET", url: "http://a.test/go", page: "file:///x/index.html")
+        redirect(file, from: "http://a.test/go", to: "http://user:secret@b.test/x", status: 302, newMethod: "GET")
+        XCTAssertNotNil(file.pendingHop)
+        XCTAssertFalse(file.blockedByCors)
+
+        // [EN] Same origin, or no credentials: followed as before. [CN] 同源，或不含凭据：与之前一样被跟随。
+        let same = makeXHR("GET", url: "http://a.test/go", page: "http://a.test/page")
+        redirect(same, from: "http://a.test/go", to: "http://user:secret@a.test/x", status: 302, newMethod: "GET")
+        XCTAssertNotNil(same.pendingHop)
+        XCTAssertFalse(same.blockedByCors)
+        let plain = makeXHR("GET", url: "http://a.test/go", page: "http://a.test/page")
+        redirect(plain, from: "http://a.test/go", to: "http://b.test/x", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "*"])
+        XCTAssertNotNil(plain.pendingHop)
+        XCTAssertFalse(plain.blockedByCors)
+    }
+
+    // MARK: - [14] a request that left the page's origin stays cross-origin until it ends
+
+    // [EN] A foreign server redirects back to the page's own site: that hop must still be handled as cross-origin (no cookie without
+    //      `withCredentials`, an `Origin` header), and the answer of the page's own site needs CORS too.
+    // [CN] 其他源的服务器把请求重定向回页面自己的站点：该跳仍按跨源处理（没有 `withCredentials` 不带 Cookie，带 `Origin` 请求头），
+    //      页面自己站点的应答同样需要 CORS。
+    func testARedirectBackToThePagesOwnSiteStaysCrossOrigin() throws {
+        let cookie = HTTPCookie(properties: [.domain: "cyl-left.test", .path: "/", .name: "ckLeft", .value: "1"])!
+        HTTPCookieStorage.shared.setCookie(cookie)
+        defer { HTTPCookieStorage.shared.deleteCookie(cookie) }
+
+        let left = makeXHR("GET", url: "http://other.test/go", page: "http://cyl-left.test/page")
+        redirect(left, from: "http://other.test/go", to: "http://cyl-left.test/x", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "*"])
+        let hop = try XCTUnwrap(left.pendingHop, "the hop was made")
+        XCTAssertNil(hop.value(forHTTPHeaderField: "Cookie"), "no cookie: the chain left the page's origin and there is no withCredentials")
+        XCTAssertEqual(hop.value(forHTTPHeaderField: "Origin"), "null", "a foreign origin redirected to another one: the origin is null from here on")
+        left.pendingHop = nil
+        left.jsBridgeAjax(left, didReceive: HTTPURLResponse(url: URL(string: "http://cyl-left.test/x")!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:]))
+        XCTAssertTrue(left.blockedByCors, "the answer of the page's own site passes the CORS check after the chain left")
+
+        let allowed = makeXHR("GET", url: "http://other.test/go", page: "http://cyl-left.test/page")
+        redirect(allowed, from: "http://other.test/go", to: "http://cyl-left.test/x", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "*"])
+        allowed.pendingHop = nil
+        allowed.jsBridgeAjax(allowed, didReceive: HTTPURLResponse(url: URL(string: "http://cyl-left.test/x")!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Access-Control-Allow-Origin": "null"]))
+        XCTAssertFalse(allowed.blockedByCors, "an answer that allows null goes through")
+
+        let pageOnly = makeXHR("GET", url: "http://other.test/go", page: "http://cyl-left.test/page")
+        redirect(pageOnly, from: "http://other.test/go", to: "http://cyl-left.test/x", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "*"])
+        pageOnly.pendingHop = nil
+        pageOnly.jsBridgeAjax(pageOnly, didReceive: HTTPURLResponse(url: URL(string: "http://cyl-left.test/x")!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Access-Control-Allow-Origin": "http://cyl-left.test"]))
+        XCTAssertTrue(pageOnly.blockedByCors, "the origin is null now: an answer that allows only the page's origin is refused")
+
+        // [EN] Control: a chain that never left the page's origin keeps its cookies and sends no Origin. [CN] 对照：从未离开页面源的链条保持带 Cookie、不发 Origin。
+        let same = makeXHR("GET", url: "http://cyl-left.test/go", page: "http://cyl-left.test/page")
+        redirect(same, from: "http://cyl-left.test/go", to: "http://cyl-left.test/x", status: 302, newMethod: "GET")
+        let sameHop = try XCTUnwrap(same.pendingHop)
+        XCTAssertEqual(sameHop.value(forHTTPHeaderField: "Cookie"), "ckLeft=1")
+        XCTAssertNil(sameHop.value(forHTTPHeaderField: "Origin"))
+        same.pendingHop = nil
+        same.jsBridgeAjax(same, didReceive: HTTPURLResponse(url: URL(string: "http://cyl-left.test/x")!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:]))
+        XCTAssertFalse(same.blockedByCors)
+    }
+
+    // [EN] FIX: [14] Page origin, foreign origin, page origin: the first hop is still the page's own origin (`Origin` as before); the hop back
+    //      from the foreign origin sends `Origin: null`, and the answer must allow "null".
+    // [CN] FIX: [14] 页面源、其他源、页面源：第一跳仍是页面自己的源（`Origin` 与之前一致）；从其他源回来的那一跳发送 `Origin: null`，应答必须允许 "null"。
+    func testPageOriginForeignOriginPageOriginSendsNullAndChecksTheAnswerAgainstNull() throws {
+        let xhr = makeXHR("GET", url: "http://cyl-left.test/go", page: "http://cyl-left.test/page")
+        redirect(xhr, from: "http://cyl-left.test/go", to: "http://other.test/x", status: 302, newMethod: "GET")
+        let toForeign = try XCTUnwrap(xhr.pendingHop)
+        XCTAssertEqual(toForeign.value(forHTTPHeaderField: "Origin"), "http://cyl-left.test", "the page's origin redirected: not opaque yet")
+        xhr.request = xhr.pendingHop
+        xhr.pendingHop = nil
+        redirect(xhr, from: "http://other.test/x", to: "http://cyl-left.test/y", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "http://cyl-left.test"])
+        let back = try XCTUnwrap(xhr.pendingHop, "the foreign 3xx allows the page's origin, so the hop is made")
+        XCTAssertEqual(back.value(forHTTPHeaderField: "Origin"), "null")
+        XCTAssertNil(back.value(forHTTPHeaderField: "Cookie"))
+        xhr.pendingHop = nil
+        xhr.jsBridgeAjax(xhr, didReceive: HTTPURLResponse(url: URL(string: "http://cyl-left.test/y")!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Access-Control-Allow-Origin": "http://cyl-left.test"]))
+        XCTAssertTrue(xhr.blockedByCors, "the answer must allow null")
+
+        let ok = makeXHR("GET", url: "http://cyl-left.test/go", page: "http://cyl-left.test/page")
+        redirect(ok, from: "http://cyl-left.test/go", to: "http://other.test/x", status: 302, newMethod: "GET")
+        ok.request = ok.pendingHop
+        ok.pendingHop = nil
+        redirect(ok, from: "http://other.test/x", to: "http://cyl-left.test/y", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "http://cyl-left.test"])
+        ok.pendingHop = nil
+        ok.jsBridgeAjax(ok, didReceive: HTTPURLResponse(url: URL(string: "http://cyl-left.test/y")!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Access-Control-Allow-Origin": "null"]))
+        XCTAssertFalse(ok.blockedByCors)
+    }
+
+    func testTheFirstUrlOfAnotherOriginAlsoTaintsTheChain() {
+        let xhr = makeXHR("GET", url: "http://other.test/go", page: "http://cyl-left.test/page")
+        XCTAssertTrue(xhr.isCrossOrigin(xhr.request?.url))
+        XCTAssertTrue(xhr.isCrossOrigin(URL(string: "http://cyl-left.test/x")), "back on the page's origin, still cross-origin")
+        let plain = makeXHR("GET", url: "http://cyl-left.test/go", page: "http://cyl-left.test/page")
+        XCTAssertFalse(plain.isCrossOrigin(plain.request?.url))
+        XCTAssertFalse(plain.isCrossOrigin(URL(string: "http://cyl-left.test/x")))
+    }
+
     // MARK: - the Referer is decided again at every hop
 
     func testTheRefererIsCutAtTheHopToAnotherSiteAndHasNoFragment() throws {

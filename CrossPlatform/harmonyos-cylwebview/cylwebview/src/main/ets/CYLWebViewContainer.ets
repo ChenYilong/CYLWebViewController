@@ -147,6 +147,8 @@ export struct CYLWebViewContainer {
   onAddressChange: (url: string) => void = (url: string): void => {};
   /** [EN] The main frame could not be loaded; the error page is shown. [CN] 主 frame 加载失败；已显示错误页。 */
   onPageLoadFailed: (url: string, description: string) => void = (url: string, description: string): void => {};
+  /** [EN] `CYLWebView.onRenderProcessGone`. [CN] 即 `CYLWebView.onRenderProcessGone`。 */
+  onRenderProcessGone: () => void = (): void => {};
 
   /**
    * [EN] The lifecycle of the page that is shown, kept with CYLDeallocBlockExecutor. A page start (a navigation or a
@@ -183,6 +185,10 @@ export struct CYLWebViewContainer {
   // [EN] The address whose failure was reported before its onPageBegin: that page start keeps the error page.
   // [CN] 在 onPageBegin 之前就已报告失败的地址：该次页面开始须保留错误页。
   private failedBeforeBegin: string | undefined = undefined;
+  // [EN] The render process ended and no page has started since: Retry then loads the failed address.
+  // [CN] 渲染进程已退出且此后没有页面开始加载：此时“重试”加载失败的地址。
+  private renderLost: boolean = false;
+  private failedAddress: string = '';
 
   aboutToAppear(): void {
     const delegate: CYLSearchBarViewDelegate = {
@@ -237,7 +243,13 @@ export struct CYLWebViewContainer {
 
   /** [EN] Loads again what failed (the Retry button of the error page). [CN] 重新加载失败的地址（错误页的“重试”按钮）。 */
   retryLoad(): void {
-    this.controller.refresh();
+    if (!this.renderLost) {
+      this.controller.refresh();
+    } else if (this.failedAddress !== '') {
+      this.controller.loadUrl(this.failedAddress);
+    } else {
+      this.controller.loadUrl(this.src);
+    }
   }
 
   // [EN] The loading state of the address field (CYLSearchViewController's `isLoading`): its search button is a stop button.
@@ -355,6 +367,7 @@ export struct CYLWebViewContainer {
   private pageBegan(url: string): void {
     // [EN] The page before this one is gone: its cleanups run, then the app hears of the new page. [CN] 上一个页面已离开：先执行其清理动作，再通知应用新页面开始。
     this.pageLifecycle.pageStarted();
+    this.renderLost = false;
     if (url !== this.failedBeforeBegin) {
       this.failure = null;
     }
@@ -369,6 +382,7 @@ export struct CYLWebViewContainer {
 
   private pageFailed(url: string, description: string): void {
     this.failedBeforeBegin = url;
+    this.failedAddress = url;
     this.failedLoadEnding = true;
     this.setLoading(false);
     this.progressHUD.dismiss();
@@ -420,6 +434,10 @@ export struct CYLWebViewContainer {
               },
               onPageLoadFailed: (url: string, description: string): void => {
                 this.pageFailed(url, description);
+              },
+              onRenderProcessGone: (): void => {
+                this.renderLost = true;
+                this.onRenderProcessGone();
               },
               onPageScroll: (xOffset: number, yOffset: number): void => {
                 const atTop = yOffset <= 0;

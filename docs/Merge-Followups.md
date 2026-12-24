@@ -1,10 +1,10 @@
 # Follow-ups from the merge of PR #24 and PR #25 (2026-12-16)
 
-**[EN]** Open items since 2026-12-24: in the follow-up draft pull request, not here. The lists below are history.
-**[CN]** 2026-12-24 起的未完成事项在后续的 draft PR 中，不在本文件。下面的清单均为历史记录。
+**[EN]** #73 is merged. Open items since 2026-12-24: only in the follow-up draft pull request [#74](https://github.com/ChenYilong/CYLWebViewController/pull/74) of branch `chore/merge-followups-7`, not here. All lists below are history.
+**[CN]** #73 已合并。2026-12-24 起的未完成事项只在分支 `chore/merge-followups-7` 的后续 draft PR [#74](https://github.com/ChenYilong/CYLWebViewController/pull/74) 中，不在本文件。下面的清单均为历史记录。
 
-**[EN]** The only current list is [Current list](#current-list-2026-12-24-the-only-one-that-counts--当前清单唯一有效) at the end; the lists above it are history.
-**[CN]** 唯一有效的清单是文末的[当前清单](#current-list-2026-12-24-the-only-one-that-counts--当前清单唯一有效)；之前的清单是历史记录。
+**[EN]** The last list of this file is [Last list](#last-list-2026-12-24-moved-to-the-follow-up-pull-request--最后的清单已移入后续-pr) at the end.
+**[CN]** 本文件最后的清单是文末的[最后的清单](#last-list-2026-12-24-moved-to-the-follow-up-pull-request--最后的清单已移入后续-pr)。
 
 [EN] Open items collected from the descriptions and comments of #24 (CYLCURLNetworking) and #25 (iOS 17 only). No review thread was left unresolved on either PR; the items below are the "Still to do" and "Known limit" notes of their descriptions. One branch tracks them all.
 
@@ -326,7 +326,7 @@ TODO：
 - [x] HarmonyOS was run on an emulator (`f995c1e`, Windows session, reported: 12 passed, 1 failed, 4 not run); a real phone stays open. / 鸿蒙已在模拟器运行，真机未做。
 - [x] iOS has the address, header and SameSite rules (`d5e7809`, `cec892a`, `82d11cb`); the answer size limit stays open. / iOS 已有这些规则，应答大小限制未做。
 
-## Current list, 2026-12-24 (the only one that counts) / 当前清单（唯一有效）
+## Last list, 2026-12-24 (moved to the follow-up pull request) / 最后的清单（已移入后续 PR）
 
 **[EN]** Every checklist above this section is history and is not kept up to date. This is the open list of #73 and it moves to one new draft pull request after the merge.
 **[CN]** 本节之前的清单均为历史记录，不再更新。这是 #73 的未完成清单，合并后移入一个新的 draft PR。
@@ -334,7 +334,7 @@ TODO：
 ### Release / 发布
 - [ ] Release blocker: CYLCURLNetworking is pinned by revision and needs a tag. May wait: needs a tag in another repository. / 发布阻塞：CYLCURLNetworking 按提交号固定，需要 tag。可后续处理：需要另一个仓库打 tag。
 - [ ] CYLSearch needs a tag with the pinned commit, then pin it by version. May wait: needs another repository. / CYLSearch 需要包含所固定提交的 tag，再按版本固定。可后续处理：需要另一个仓库。
-- [ ] After both tags, tag a release here and on the mirror and resolve it from an empty package (owner gives the number). May wait: waits for the two tags and the owner's number. / 之后本仓库与镜像打 tag 并用空包验证（版本号由所有者给出）。可后续处理：等待两个 tag 与所有者给的版本号。
+- [ ] After both tags, tag a release here and on the mirror and resolve it from an empty package (the number is 1.102.0, chosen by the owner on 2026-12-24). May wait: waits only for the two tags. / 之后本仓库与镜像打 tag 并用空包验证（版本号为 1.102.0，所有者于 2026-12-24 选定）。可后续处理：现在只等待两个 tag。
 - [ ] The version floor gate is not written and the Android library has no version field. May wait: release process; the owner decides the rule. / 版本下限检查未编写，Android 库无版本字段。可后续处理：发布流程，规则由所有者决定。
 
 ### All platforms / 全平台
@@ -359,7 +359,7 @@ TODO：
 - [ ] Synchronous calls on iOS 27.2 on a real device were not checked. May wait: needs a device. / 未在真机上检查 iOS 27.2 的同步调用。可后续处理：需要真机。
 - [ ] iOS 27.2 simulator: after about ten web views shown in windows within a short time, the next page gives no answer, also with a plain `WKWebView`. May wait: not our code path in the plain control; needs a device or a newer build to judge. / 27.2 模拟器：短时间内在窗口里显示约十个 WebView 之后，下一个页面收不到应答，普通 `WKWebView` 也一样。可后续处理：普通对照中不走本库代码；需要真机或更新的系统版本判断。
 - [ ] On the iOS 27.2 simulator the test `testAnAppModuleGetsExactlyThePagesDataOnTheSynchronousRoad` got no answer to three native synchronous calls, once in 29 recorded runs, on a fully busy Mac. The cause is not known. May wait: it did not happen again in 20 repeats, and it was not seen on iOS 26.5. To do: take a stack sample of the test process when it happens again. / 在 iOS 27.2 模拟器上，测试 `testAnAppModuleGetsExactlyThePagesDataOnTheSynchronousRoad` 的三个原生同步调用没有收到应答：有记录的 29 次运行中出现一次，当时 Mac 满负载。原因不明。可后续处理：重复 20 次未再出现，iOS 26.5 上未见过。待办：再次出现时对测试进程做栈采样。
-- [ ] After `CYLWebHostMapping.stop()` or a change of the mapping, a host loaded before can load again over tunnels WebKit opened earlier; at least two more loads were seen on iOS 26.5. New tunnels are not made. Open question for the tracker: should `stop()` also close idle tunnels (dependency CYLCURLNetworking). May wait: same on `master`. / `CYLWebHostMapping.stop()` 或修改映射后，此前加载过的主机仍可经 WebKit 先前打开的隧道再次加载；在 iOS 26.5 上观察到至少两次额外加载。不会建立新隧道。待跟踪的问题：`stop()` 是否也应关闭空闲隧道（依赖 CYLCURLNetworking）。可后续处理：`master` 相同。
+- [ ] After `CYLWebHostMapping.stop()` or a change of the mapping, a host loaded before can load again over tunnels WebKit opened earlier; at least two more loads were seen on iOS 26.5. New tunnels are not made. Open question for the tracker: should `stop()` also close idle tunnels (dependency CYLCURLNetworking). Also (2026-12-24): after `stop()` libcurl can still use an old address for a host it already used, from its DNS cache (about 60 s) or over an open connection; the repair belongs in CYLCURLNetworking. May wait: same on `master`. / `CYLWebHostMapping.stop()` 或修改映射后，此前加载过的主机仍可经 WebKit 先前打开的隧道再次加载；在 iOS 26.5 上观察到至少两次额外加载。不会建立新隧道。待跟踪的问题：`stop()` 是否也应关闭空闲隧道（依赖 CYLCURLNetworking）。另（2026-12-24）：`stop()` 之后，对已经访问过的主机，libcurl 仍可能从其 DNS 缓存（约 60 秒）或已打开的连接使用旧地址；修复应在 CYLCURLNetworking 中进行。可后续处理：`master` 相同。
 - [x] One synchronous GET test of the hook switch failed on 2026-12-18. Closed: at `e8b4702` all tests passed in one run on iOS 26.5, and each passed in at least one of two runs on 27.2. / hook 开关的一个同步 GET 测试曾失败。已关闭：在 `e8b4702` 上，iOS 26.5 一次运行全部通过；27.2 两次运行中每个测试至少通过一次。
 - [ ] The Cronet path lacks tests for page loads on iOS 17, a second POSTing web view, WebSocket and cookie sync, and engine cookies. May wait: test coverage of an optional product. / Cronet 路径缺少页面加载、第二个 POST WebView、WebSocket 与 Cookie 同步测试。可后续处理：可选产品的测试覆盖。
 - [ ] iOS 17.5 did not load through the proxy (`CYLWebHostMappingTests` itself was repaired in `98a3cf2` and `e8b4702`). May wait: needs more runs on 17.5; the proxy code is the same as on `master`. / iOS 17.5 经代理无法加载（`CYLWebHostMappingTests` 本身已在 `98a3cf2` 与 `e8b4702` 修复）。可后续处理：17.5 需要更多运行；代理代码与 `master` 相同。

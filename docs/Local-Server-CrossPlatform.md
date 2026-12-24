@@ -2,6 +2,8 @@
 
 **[EN]** Status 2026-12-19: **the wrappers (Flutter, React Native) are a plan only; nothing of them exists.** The native components they forward to now exist as pull requests, with different evidence: Android `CYLLocalServer` on Ktor CIO is PR #60 (owner decision; JVM tests and an emulator run of the Local server panel group, see its body), the first Android one without Ktor is PR #51; iOS `CYLLocalServer` on `NWListener` is PR #57 (**written statically, not compiled, not run**: the owner's Mac run is the gate); HarmonyOS `CYLLocalServer` on `TCPSocketServer` is PR #62 (steps H0, H1, H2 done: 15 node tests, `hvigorw assembleHap`, emulator run of the panel group; H3, the CONNECT proxy, is not built, spike (c) was not tried; no real phone). Order of work: (1) the native components (merge #51, then #60; #57 after the Mac run); (2) then the two wrappers below, which only forward to those components. Steps 2 to 5 below are therefore still open; step 1 is open for iOS until the Mac run.
 **[CN]** 状态 2026-12-19：**封装（Flutter、React Native）仍只是方案，尚不存在。** 它们要转发的原生组件现在已有 PR，证据各不相同：Android 的 `CYLLocalServer` 基于 Ktor CIO 是 PR #60（负责人决定；JVM 测试与本地服务面板组的模拟器运行见其说明），不用 Ktor 的第一版是 PR #51；iOS 基于 `NWListener` 的 `CYLLocalServer` 是 PR #57（**静态编写，未编译、未运行**：需负责人在 Mac 上运行）；鸿蒙基于 `TCPSocketServer` 的 `CYLLocalServer` 是 PR #62（H0、H1、H2 已完成：15 个 node 测试、`hvigorw assembleHap`、模拟器上运行面板组；H3 即 CONNECT 代理未构建，探针（c）未试；没有真机）。顺序：（1）原生组件（先合并 #51，再 #60；#57 在 Mac 运行之后）；（2）再做下面两个封装，只转发给原生组件。因此下面第 2 到 5 步仍未开始；第 1 步对 iOS 而言要等 Mac 运行。
+**[EN]** Update 2026-12-24: the native components are merged (PR #51, #60, #57, #62); iOS is compiled and was run on a simulator, not on a device ([Local-Server.md](Local-Server.md)). The paragraph above is the state of 2026-12-19. The two wrappers are still not written.
+**[CN]** 2026-12-24 更新：原生组件已合并（PR #51、#60、#57、#62）；iOS 已编译并在模拟器上运行，未在真机上运行（见 [Local-Server.md](Local-Server.md)）。上一段是 2026-12-19 的状态。两个封装仍未编写。
 
 ## What the repository has today / 现状
 
@@ -66,6 +68,9 @@ server.port; server.origin(); await CYLLocalServer.stop();
 
 **[EN]** H0 spike: (a) and (b) run on the emulator and work, (c) not tried, (d) API levels recorded ([Local-Server.md](Local-Server.md)). H1 done (pure parser, router, routes, 15 node tests, in CI). H2 done (`CYLLocalServer` on `TCPSocketServer`, `CYLExampleLocalServer`, panel group; compiled; A to F and H run on the Mate 70 Pro emulator). **H3 not built**: (c) was not shown to work, so `hostMapping` stays "not ported" and card G stays "Not available here". H4: the HarmonyOS row of Local-Server.md and the evidence are written; `docs/HTTPDNS-Android.md` is unchanged because no HTTPDNS exists on HarmonyOS. The "nothing was compiled or run" statement below is from before this work.
 **[CN]** H0 探针：（a）（b）已在模拟器上运行且可行，（c）未试，（d）已记录 API 级别（[Local-Server.md](Local-Server.md)）。H1 完成（纯解析器、路由器、路由，15 项 node 测试，已进 CI）。H2 完成（基于 `TCPSocketServer` 的 `CYLLocalServer`、`CYLExampleLocalServer`、面板分组；已编译；A 到 F 与 H 已在 Mate 70 Pro 模拟器上运行）。**H3 未做**：（c）未证明可行，因此 `hostMapping` 仍为“未移植”，卡片 G 仍为“Not available here”。H4：Local-Server.md 的鸿蒙行与证据已写；`docs/HTTPDNS-Android.md` 未改，因为鸿蒙上没有 HTTPDNS。下文“没有编译或运行过任何东西”的说法写于本次工作之前。
+
+**[EN]** Update 2026-12-24: the CONNECT proxy of H3 is written (`CYLWebHostMapping`, https only) and `githubLogin` ran through it on the emulator on 2026-12-19; card G loads an http address, so it cannot pass.
+**[CN]** 2026-12-24 更新：H3 的 CONNECT 代理已编写（`CYLWebHostMapping`，仅 https），2026-12-19 在模拟器上经它运行了 `githubLogin`；卡片 G 加载 http 地址，因此无法通过。
 
 ## HarmonyOS (added 2026-12-18) / 鸿蒙（2026-12-18 新增）
 

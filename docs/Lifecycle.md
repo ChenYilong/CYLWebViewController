@@ -155,6 +155,8 @@ The address field against rule 11 of `examples`:
 - TODO (pins): CYLSearchViewController at `76024bdb` names `8af9bfcc` (CYLTableViewPlaceHolder) and `c8e913ff` (CollectionViewClassifyMenu) in its own
   `package.json`; this package pins the newer `37c52061` and `596bf98d` (rule 5 of `examples`; since 2026-12-13 CollectionViewClassifyMenu `da216876`, and since round 4 of that day CYLSearchViewController `4b8e0123` and CollectionViewClassifyMenu `029cf7fe`, then `ee2a1d38` and `10dd7c71`, not compared again). Between them (`git diff --stat`):
   `cyl-tag-button` is unchanged; `cyl-tag-list`, `cyl-placeholder` and `cyl-refresh` are among the folders that changed. Every path resolves; not rendered in WeChat.
+  2026-12-24: the pins are merge commits now (`e3019a4d`, `16bf80e6`, `6883b4fe`, `7f396e06`); CYLSearchViewController `e3019a4d` still names `8af9bfcc` and `c8e913ff`; not rendered in WeChat.
+  2026-12-24：固定提交现在都是合并提交（`e3019a4d`、`16bf80e6`、`6883b4fe`、`7f396e06`）；CYLSearchViewController `e3019a4d` 仍写 `8af9bfcc` 与 `c8e913ff`；未在微信中渲染。
 - TODO: run in WeChat DevTools and on a phone with a real AppID and a business domain; rules 1 to 4 of `examples` (tab bar, Demos tab,
   second-level page, glass tags on the gradient whose colours come from the Mac session) are not started on this platform.
 
@@ -346,6 +348,8 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
 - TODO (pins): `cyl.search.commit` `ee2a1d38` (the last commit of pull request 60, which was merged 2026-12-13 as `e3019a4d`: move the pin to it; was `4b8e0123`, `5c071776`, before that `1db382ce`), `cyl.placeholder.commit` `5a3224d1` (was `1b728942`), `cyl.classifymenu.commit` `10dd7c71` (pull request 78, open; was `029cf7fe`, `fa6a034a`, before that `d2fd13be`; the two moved twice 2026-12-13, round 4: [Examples.md](Examples.md), "Android, Flutter, React Native on CYLSearch 4b8e0123 and CVCM 029cf7fe" and "Android, Flutter, React Native: newest pins, back and forward, dark mode"; the Flutter `pubspec.yaml` and the React Native `package.json` `cylCommits` name the same two) and `cyl.dealloc.commit` `131411e4` in
   `Example-Android/gradle.properties` are commits of pull request branches (`feat/webview-support` of each repository, pull requests
   60, 82 and 80; `fix/title-board-gap`, pull request 78). Pull request 60 merged on 2026-12-13; the others were unmerged when this line was last changed. They must move to the merge commits after the merges.
+  DONE (2026-12-24 note): the Android pins in `Example-Android/gradle.properties` are merge commits now.
+  2026-12-24：`Example-Android/gradle.properties` 中的固定提交现在都是合并提交。
   **[CN]** 这些固定提交都在各仓库的 PR 分支上（`feat/webview-support`，PR 60、82、80；`fix/title-board-gap`，PR 78）；PR 60 已于 2026-12-13 合并，其余在本行最后修改时尚未合并；合并之后须改为合并提交。
 - TODO (CYLSearch): the coordinator has no "stopped" event, and it reads progress below 1 after `pageFinished` as a new load. On the
   emulator (WebView 145), `stopLoading()` on `/slow.html` before the response was followed by `onPageFinished(<the address that never

@@ -55,7 +55,7 @@ The check reads a file outside the repository (`~/.claude-mem/settings.json`); t
 
 ## 1. Notes in this folder
 
-**Decision (2026-12-16): keep one set of notes, not one folder per run.** The notes live in `docs/learn-codebase/notes/` with stable file names. Each run updates only the files whose area changed, and no date appears in a folder or file name. The reasons are in section 7. No run has happened yet in this repository, so `notes/` does not exist; the first run creates it.
+**Decision (2026-12-16): keep one set of notes, not one folder per run.** The notes live in `docs/learn-codebase/notes/` with stable file names. Each run updates only the files whose area changed, and no date appears in a folder or file name. The reasons are in section 7. No run has happened yet in this repository, so `notes/` does not exist; the first run creates it. (2026-12-24: run 1 merged in #29 on 2026-12-16, and `notes/` exists.)
 
 - `notes/report.md` is the entry point: the commit that was read, the date, the state of each area, and the open leads.
 - `notes/notes-<area>-<n>.md` are the per-area reading notes (one area per agent).

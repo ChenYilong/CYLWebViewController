@@ -137,6 +137,14 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     // [CN] 主 frame 被要求加载的地址（SSL 错误之前不会有 `onPageStarted`）：该地址或 WebView 待加载地址的 SSL 错误是页面加载失败，其他地址的是子资源。
     private var startedAddress: String? = null
 
+    // [EN] The main frame's latest request. A form POST and Back / Forward set no [startedAddress], but the request is seen
+    //      (on a background thread). [CN] 主 frame 最近一次请求。表单 POST 与后退 / 前进不会设置 [startedAddress]，但请求能看到
+    //      （在后台线程上）。
+    // [EN] The target of a POST redirected with 307 or 308 is seen by no callback: its certificate error shows no error page.
+    // [CN] 以 307 或 308 重定向的 POST 的目标地址不会出现在任何回调中：其证书错误不显示错误页。
+    @Volatile
+    private var requestedAddress: String? = null
+
     // [EN] The address of the load that failed, until another page starts: Retry loads it. [CN] 加载失败的地址，直到下一个页面开始加载：“重试”加载它。
     private var failedAddress: String? = null
 
@@ -193,8 +201,10 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     fun loadPage(url: String) {
         check(isViewCreated) { "loadPage() is called after createView()" }
         // [EN] A prerendered web view was made with the pool's configuration and its page has run with it: it is shown
-        //      only when this container asks for the same origin rules and the same Ajax hook switch.
-        // [CN] 预渲染的 WebView 是按复用池配置创建的，页面也已按该配置运行：只有本容器要求相同的来源规则与相同的 Ajax hook 开关时才显示它。
+        //      only when this container asks for the same origin rules, `requiresOriginScoping`, `ajaxConnectionFactory`,
+        //      `ajaxMaxResponseBytes`, `ajaxSameSiteHosts` and Ajax hook switch.
+        // [CN] 预渲染的 WebView 是按复用池配置创建的，页面也已按该配置运行：只有本容器要求相同的来源规则、`requiresOriginScoping`、
+        //      `ajaxConnectionFactory`、`ajaxMaxResponseBytes`、`ajaxSameSiteHosts` 与 Ajax hook 开关时才显示它。
         val config = createBridgeConfig()
         val usable = usesPrerenderedPages && hasPoolOriginRules(config) && CYLWebViewPool.config.enableAjaxHook == config.enableAjaxHook
         val finished = usable && CYLWebViewPreloader.hasFinishedPrerendering(url)
@@ -252,6 +262,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                 return super.shouldOverrideUrlLoading(view, request)
             }
 
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (request.isForMainFrame) requestedAddress = request.url?.toString()
+                return super.shouldInterceptRequest(view, request)
+            }
+
             // [EN] Called for every committed navigation, also after a redirect and for Back. [CN] 每次导航提交时调用，包括重定向之后与后退。
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
@@ -268,7 +283,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             // [CN] 默认实现会取消证书错误的连接，且不调用 `onReceivedError`，页面保持空白且没有任何提示；现在主 frame 与其他加载失败一样报错。连接仍被取消。
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                 super.onReceivedSslError(view, handler, error)
-                if (CYLSslErrorText.isMainFrame(error.url, startedAddress, view.url)) onPageLoadFailed(error.url, CYLSslErrorText.of(error.primaryError))
+                if (CYLSslErrorText.isMainFrame(error.url, startedAddress, view.url) || CYLSslErrorText.isMainFrame(error.url, requestedAddress, null)) onPageLoadFailed(error.url, CYLSslErrorText.of(error.primaryError))
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
@@ -376,10 +391,12 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     /**
      * [EN] true: [loadPage] shows the web view `CYLWebViewPreloader.prerender` holds for the address, when there is
      *      one. That web view was made with `CYLWebViewPool.config`, so it is shown only when [createBridgeConfig]
-     *      has the pool's origin rules and Ajax hook switch (otherwise the page is loaded the normal way); it goes
-     *      back to the pool in [destroy]. Default false.
+     *      has the pool's origin rules, `requiresOriginScoping`, `ajaxConnectionFactory`, `ajaxMaxResponseBytes`,
+     *      `ajaxSameSiteHosts` and Ajax hook switch (otherwise the page is loaded the normal way); it goes back to the
+     *      pool in [destroy]. Default false.
      * [CN] 为 true 时，若 `CYLWebViewPreloader.prerender` 保存着该地址的 WebView，[loadPage] 会直接显示它。该 WebView 是按
-     *      `CYLWebViewPool.config` 创建的，因此只有 [createBridgeConfig] 的来源规则与 Ajax hook 开关和复用池相同时才显示它
+     *      `CYLWebViewPool.config` 创建的，因此只有 [createBridgeConfig] 的来源规则、`requiresOriginScoping`、
+     *      `ajaxConnectionFactory`、`ajaxMaxResponseBytes`、`ajaxSameSiteHosts` 与 Ajax hook 开关和复用池相同时才显示它
      *      （否则按普通方式加载页面）；它在 [destroy] 时归还复用池。默认 false。
      */
     protected open val usesPrerenderedPages: Boolean get() = false

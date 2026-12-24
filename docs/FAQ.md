@@ -354,12 +354,13 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   `await CYLWebViewPreloader.prerender(url)`, then `CYLWebView(usePrerenderedPage: true)` whose controller loads the
   same address. React Native: `CYLWebViewHost.usesPrerenderedPages = true` and the host calls
   `CYLWebViewPreloader.prerender(context, url)`. The page is not requested again. It is used only when the view's
-  origin rules and Ajax hook switch are those of `CYLWebViewPool.config`. The page runs before modules are
+  configuration and `CYLWebViewPool.config` have the same `allowedOriginRules`, `requiresOriginScoping`, `enableAjaxHook`,
+  `ajaxSameSiteHosts`, `ajaxMaxResponseBytes` and `ajaxConnectionFactory` (the same object). The page runs before modules are
   registered, so a page that calls a module while it loads must call it again.
 - **[CN]** Flutter 与 React Native 可以显示离屏加载好的页面（Android）。Flutter：`await CYLWebViewPreloader.prerender(url)`，然后使用
   `CYLWebView(usePrerenderedPage: true)` 并由其 controller 加载同一地址。React Native：设置
   `CYLWebViewHost.usesPrerenderedPages = true`，宿主调用 `CYLWebViewPreloader.prerender(context, url)`。页面不会再次请求。
-  仅当视图的来源规则与 Ajax hook 开关和 `CYLWebViewPool.config` 相同时才使用。页面在模块注册之前就已运行，因此加载过程中调用模块的
+  仅当视图的配置与 `CYLWebViewPool.config` 的 `allowedOriginRules`、`requiresOriginScoping`、`enableAjaxHook`、`ajaxSameSiteHosts`、`ajaxMaxResponseBytes`、`ajaxConnectionFactory` 都相同（最后一项为同一对象）时才使用。页面在模块注册之前就已运行，因此加载过程中调用模块的
   页面需要重新调用。
 
 ## Camera and microphone / 摄像头与麦克风
@@ -381,6 +382,23 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   same hook).
 - **[CN]** Android：页面请求摄像头或麦克风时默认拒绝；重写 `CYLWebChromeClient` 或 `CYLWebViewContainer` 的
   `onPermissionRequest` 以授权（Flutter 的 widget 转发到同一个入口）。
+
+## Downloads / 下载
+
+- **[EN]** Downloads are not supported: none of the libraries handles a download that a page starts.
+  - iOS: a download that a page starts is not handled.
+  - Android: a download that a page starts is not handled.
+  - HarmonyOS: a download that a page starts is not handled.
+  - Flutter: a download that a page starts is not handled.
+  - React Native: a download that a page starts is not handled.
+  - WeChat Mini Program: a download that a page starts is not handled.
+- **[CN]** 不支持下载：各库都不处理页面发起的下载。
+  - iOS：不处理页面发起的下载。
+  - Android：不处理页面发起的下载。
+  - HarmonyOS：不处理页面发起的下载。
+  - Flutter：不处理页面发起的下载。
+  - React Native：不处理页面发起的下载。
+  - 微信小程序：不处理页面发起的下载。
 
 ## Debugging a page / 调试页面
 
@@ -409,6 +427,11 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   every hop of a native request, and each preflight. For https to an IP address the app sets SNI and host name verification itself.
 - **[CN]** Android HTTPDNS：`CYLJSBridgeAjaxConnectionFactory`（`CYLJSBridgeConfig.ajaxConnectionFactory`）为原生请求的每一跳
   打开连接，每个预检也一样。对 IP 发起 https 时，SNI 与主机名校验由 App 自行设置。
+
+- **[EN]** Android: requests that the Ajax hook sends (`enableAjaxHook`) do not use the host mapping by default: they use the system DNS
+  unless the app sets `CYLJSBridgeConfig.ajaxConnectionFactory`. On iOS the built-in session of hooked requests follows the mapping.
+- **[CN]** Android：Ajax hook 发出的请求（`enableAjaxHook`）默认不使用主机映射：除非 App 设置 `CYLJSBridgeConfig.ajaxConnectionFactory`，
+  否则使用系统 DNS。iOS 上被 hook 请求的内置 session 遵循该映射。
 
 ## User agent / 用户代理
 

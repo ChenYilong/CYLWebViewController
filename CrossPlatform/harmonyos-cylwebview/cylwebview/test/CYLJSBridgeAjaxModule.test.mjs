@@ -422,7 +422,7 @@ test('the Referer of the page counts only for its own origin', async () => {
   assert.equal(await referer(view, bank, view + '/before?q=1#f'), view + '/before?q=1');
   assert.equal(await referer(view, bank, null), view + '/');
   assert.equal(await referer(view, 'https://other.example/x', view + '/before'), view + '/');
-  assert.equal(await referer(view, 'http://bank.example/x', view + '/before'), undefined);
+  assert.equal(await referer(view, 'http://127.0.0.1/x', view + '/before'), undefined);
   assert.equal(await referer('null', bank, view + '/before'), undefined);
 });
 
@@ -842,4 +842,81 @@ test('a page without a page origin (file: or the app) is never foreign', async (
     assert.deepEqual(t.sent.map((r) => r.headers.get('Origin')), [undefined, undefined], String(view));
     assert.equal(t.props().at(-1).responseText, 'ok', String(view));
   }
+});
+
+test('an https page sends nothing to an http address, first or redirected', async () => {
+  for (const url of ['http://b.example/x', 'http://app.example/x', 'HTTP://10.0.0.1/x', 'http://127.0.0.1.example/x']) {
+    const t = await run(() => reply(200, allow('*'), 'no'), { url });
+    assert.equal(t.sent.length, 0, url);
+    assert.equal(t.props().at(-1).status, 0, url);
+    assert.equal(t.props().at(-1).errorType, 'error', url);
+  }
+  const redirected = await run(() => reply(307, allow('*', { location: 'http://b.example/y' })),
+    { method: 'POST', url: 'https://b.example/x', value: 'a=1' });
+  assert.deepEqual(redirected.sent.map((r) => r.url), ['https://b.example/x']);
+  assert.equal(redirected.props().at(-1).status, 0);
+  // [EN] A transport that followed the redirect itself: the answer is refused. [CN] 传输层自行跟随了重定向时：拒绝应答。
+  const followed = await run(() => ({ ...reply(200, allow('*'), 'no'), url: 'http://b.example/y' }), { url: 'https://b.example/x' });
+  assert.equal(followed.props().at(-1).status, 0);
+  assert.equal(followed.props().at(-1).responseText, undefined);
+});
+
+test('loopback http is still reachable from an https page, and an http page is not restricted', async () => {
+  for (const url of ['http://localhost:8/x', 'http://127.0.0.1/x', 'http://127.9.8.7:80/x', 'http://[::1]:8/x']) {
+    const t = await run(() => reply(200, allow('*'), 'ok'), { url });
+    assert.equal(t.props().at(-1).responseText, 'ok', url);
+  }
+  const plain = await run(() => reply(200, allow('*'), 'ok'),
+    { url: 'http://b.example/x', view: 'http://app.example', href: 'http://app.example/index.html' });
+  assert.equal(plain.props().at(-1).responseText, 'ok');
+});
+
+test('the answer names the address after the redirects, without a fragment; a refused one names none', async () => {
+  const t = await run((r, n) => n === 1 ? reply(302, { location: '/landing?a=1#top' }) : reply(200, {}, 'ok'), { url: 'https://app.example/go#part' });
+  assert.equal(t.props().at(-1).responseURL, 'https://app.example/landing?a=1');
+  const refused = await run(() => reply(200, {}, 'no'), { url: 'https://b.example/x' });
+  assert.equal(refused.props().at(-1).status, 0);
+  assert.equal(refused.props().at(-1).responseURL, undefined);
+});
+
+test('the answer names no default port', async () => {
+  for (const [location, named] of [['https://app.example:443/login', 'https://app.example/login'],
+    ['https://app.example:0443/login', 'https://app.example/login'], ['https://app.example:8443/login', 'https://app.example:8443/login']]) {
+    const t = await run((r, n) => n === 1 ? reply(302, { location }) : reply(200, allow('*'), 'ok'), { url: 'https://app.example/go' });
+    assert.equal(t.props().at(-1).responseURL, named, location);
+  }
+  const plain = await run(() => reply(200, allow('*'), 'ok'),
+    { url: 'http://app.example:80/x', view: 'http://app.example', href: 'http://app.example/index.html' });
+  assert.equal(plain.props().at(-1).responseURL, 'http://app.example/x');
+});
+
+test('a chain that left the page origin and came back shows only the safe and the exposed headers', async () => {
+  const answers = [reply(302, { location: 'https://b.example/x' }), reply(302, { location: 'https://app.example/y', ...allow('*') }),
+    reply(200, { ...allow('*'), 'x-shown': '1', 'x-hidden': '2', 'access-control-expose-headers': 'x-shown' }, 'ok')];
+  const t = await run((r, n) => answers[n - 1], { url: 'https://app.example/go' });
+  const last = t.props().at(-1);
+  assert.equal(last.responseText, 'ok');
+  assert.equal(last.headers['x-shown'], '1');
+  assert.equal(last.headers['x-hidden'], undefined);
+});
+
+test('the headers of another origin are only the safe and the exposed ones', async () => {
+  const names = async (url, expose, withCredentials) => {
+    const headers = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-shown': '1', 'x-hidden': '2',
+      'set-cookie': 's=1', ...allow('https://app.example', credentials) };
+    if (expose !== null) headers['access-control-expose-headers'] = expose;
+    const t = await run(() => reply(200, headers, 'ok'), { url, withCredentials });
+    const states = t.props().filter((p) => p.headers !== undefined);
+    assert.equal(states.length, 2);
+    assert.deepEqual(states[0].headers, states[1].headers);
+    assert.equal(states[1].responseText, 'ok');
+    return Object.keys(states[1].headers).sort();
+  };
+  const other = 'https://other.example/x';
+  assert.deepEqual(await names(other, null, false), ['cache-control', 'content-type']);
+  assert.deepEqual(await names(other, ' x-SHOWN , set-cookie', false), ['cache-control', 'content-type', 'x-shown']);
+  const all = await names(other, '*', false);
+  assert.ok(all.includes('x-shown') && all.includes('x-hidden') && !all.includes('set-cookie'), String(all));
+  assert.deepEqual(await names(other, '*', true), ['cache-control', 'content-type']);
+  assert.ok((await names('https://app.example/x', null, false)).includes('x-hidden'));
 });

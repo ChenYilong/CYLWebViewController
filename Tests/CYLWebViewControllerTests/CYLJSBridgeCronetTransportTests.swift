@@ -32,6 +32,20 @@ final class CYLJSBridgeCronetTransportTests: XCTestCase {
         XCTAssertNil(CYLJSBridgeConfig.ajaxTransport)
     }
 
+    // [EN] FIX: [139] `CYLWebHostMapping.stop()` clears the mapping of Cronet: the host no longer resolves to the old address.
+    // [CN] FIX: [139] `CYLWebHostMapping.stop()` 清除 Cronet 的映射：该域名不再解析到旧地址。
+    func testStopOfTheHostMappingClearsTheMappingOfCronet() throws {
+        guard (try? Data(contentsOf: URL(string: "http://127.0.0.1:8099/")!)) != nil else { throw XCTSkip("start: python3 -m http.server 8099 --bind 127.0.0.1") }
+        CYLJSBridgeCronet.install(hostMappings: ["cyl-mapped-5.invalid": "127.0.0.1"])
+        defer { CYLJSBridgeCronet.uninstall() }
+        let before = run("http://cyl-mapped-5.invalid:8099/")
+        XCTAssertNil(before.error)
+        XCTAssertEqual(before.status, 200)
+        CYLWebHostMapping.stop()
+        let after = run("http://cyl-mapped-5.invalid:8099/")
+        XCTAssertNotNil(after.error, "the host is no longer mapped, and .invalid does not resolve")
+    }
+
     func testARequestUsesTheMappingAndAWrongIPFails() throws {
         guard (try? Data(contentsOf: URL(string: "http://127.0.0.1:8099/")!)) != nil else { throw XCTSkip("start: python3 -m http.server 8099 --bind 127.0.0.1") }
         CYLJSBridgeCronet.install(hostMappings: ["cyl-mapped.invalid": "127.0.0.1"])

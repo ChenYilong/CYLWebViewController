@@ -931,54 +931,6 @@
               }
           });
       };
-      /**
-       * 让 iframe 能够注入 app 里面的脚本
-       */
-      CYLJSBridgeIframe.setupHook = function () {
-          // 设置 iframe 标签 的 sandbox 属性
-          document.addEventListener('DOMContentLoaded', function () {
-              var iframes = document.querySelectorAll("iframe");
-              if (iframes) {
-                  var len = iframes.length;
-                  for (var i = 0; i < len; i++) {
-                      var iframe = iframes[i];
-                      if (iframe.getAttribute('sandbox') && iframe.getAttribute('sandbox').indexOf('allow-scripts') == -1) {
-                          iframe.setAttribute('sandbox', iframe.getAttribute('sandbox') + ' allow-scripts');
-                      }
-                  }
-              }
-          });
-          // 设置 iframe 动态创建的 sandbox 属性
-          var originalCreateElement = document.createElement;
-          document.createElement = function (tag) {
-              var element = originalCreateElement.call(document, tag);
-              if (tag.toLowerCase() === 'iframe') {
-                  try {
-                      var iframeSandbox = Object.getOwnPropertyDescriptor(window.HTMLIFrameElement, 'sandbox') ||
-                          Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'sandbox');
-                      if (iframeSandbox && iframeSandbox.configurable) {
-                          Object.defineProperty(element, 'sandbox', {
-                              configurable: true,
-                              enumerable: true,
-                              get: function () {
-                                  return iframeSandbox.get.call(element);
-                              },
-                              set: function (val) {
-                                  if (val.indexOf('allow-scripts') == -1) {
-                                      val = val + ' allow-scripts';
-                                  }
-                                  iframeSandbox.set.call(element, val);
-                              }
-                          });
-                      }
-                  }
-                  catch (e) {
-                      console.log('this browser does not support reconfigure iframe sandbox property', e);
-                  }
-              }
-              return element;
-          };
-      };
       return CYLJSBridgeIframe;
   }());
 
@@ -1154,7 +1106,11 @@
                               var cookieJson = window.CYLJSBridge.syncCall(_CYLJSBridgeCOOKIE.moduleName, 'cookie', {
                                   "url": window.location.href
                               });
-                              return cookieJson.cookie;
+                              // [EN] No answer (a refused prompt, a page being unloaded): the browser's own value below.
+                              // [CN] 没有应答（prompt 被拒绝、页面正在卸载）时，返回下面浏览器自身的值。
+                              if (cookieJson && typeof cookieJson.cookie === 'string') {
+                                  return cookieJson.cookie;
+                              }
                           }
                           return cookieDesc.get.call(document);
                       },
@@ -1726,8 +1682,6 @@
       window._CYLJSBridgeXHR = _CYLJSBridgeXHR;
       // iframe 内处理来自父 window 的消息
       CYLJSBridgeIframe.addMessageListener();
-      // 安装 iframe hook： 设置 iframe 的 sandbox 属性
-      CYLJSBridgeIframe.setupHook();
       // 安装 formData hook
       _CYLJSBridgeFormData.setupHook();
       // 安装 cookie hook
