@@ -12,7 +12,10 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 test('CI compiles the React Native device tests', () => {
   const workflow = read('.github/workflows/cross-platform.yml');
   const job = workflow.slice(workflow.indexOf('\n  react-native-example-apk:'));
-  assert.match(job, /^\s*(run: )?(sh )?\.\/gradlew :react-native-cylwebview:compileDebugAndroidTestKotlin\b/m);
+  // [EN] Autolinking names the Gradle project after the npm package, not after its folder.
+  // [CN] 自动链接按 npm 包名（而不是目录名）命名 Gradle 工程。
+  const { name } = JSON.parse(read('CrossPlatform/react-native-cylwebview/package.json'));
+  assert.match(job, new RegExp(`^\\s*(run: )?\\./gradlew :${name}:compileDebugAndroidTestKotlin\\b`, 'm'));
 });
 
 test('every committed gradlew is executable', () => {

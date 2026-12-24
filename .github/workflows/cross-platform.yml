@@ -319,4 +319,4 @@ jobs:
       # [EN] The package's device test is compiled, not run. [CN] 本包的设备测试只编译，不运行。
       - name: Compile the device tests of the package
         working-directory: CrossPlatform/react-native-cylwebview/example/android
-        run: ./gradlew :react-native-cylwebview:compileDebugAndroidTestKotlin -PreactNativeArchitectures=x86_64 --no-daemon
+        run: ./gradlew :cyl-web-view-controller-react-native:compileDebugAndroidTestKotlin -PreactNativeArchitectures=x86_64 --no-daemon
