@@ -518,8 +518,11 @@ export function fetch(input, init) {
     }
 
     if (request.keepalive) {
-      // The request outlives the page: native code does not cancel it, and the hook hands it over inside `send`,
-      // because a page that is being left runs no more timers.
+      // The request outlives the page: native code does not cancel it. A page that is being left runs no more timers, so
+      // the hook hands it over inside `send` when the body is text, URLSearchParams, ArrayBuffer or FormData without
+      // files. A Blob or File is read first, and is lost when the page is left before that.
+      // 页面离开后请求继续执行：原生不取消它。正在离开的页面不再执行定时器，因此 body 为文本、URLSearchParams、ArrayBuffer 或不含文件的
+      // FormData 时，hook 在 `send` 内交出请求。Blob 或 File 需先读取，读取完成前离开页面则请求丢失。
       xhr.cylKeepalive = true
       xhr.sendNow = true
     }

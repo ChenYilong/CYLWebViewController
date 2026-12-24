@@ -6,13 +6,15 @@ import { CYLJSBridgeUtil, CYLJSBridgeIframe } from "../util/CYLJSBridgeUtil"
 //      `src/version.js`): ajax-hook 3.1.0 by wendux (https://github.com/wendux/Ajax-hook, MIT) with its open issues and
 //      pull requests applied. Kept as the folder has it, with no bridge code inside, so that the folder's own
 //      `test/unit.js` runs against this file (`node TS/test/ajax-hook-engine.test.js`). A change of the folder is
-//      brought over here; the bridge code is in part 2. The only differences from the folder: three `: any`
-//      annotations the TypeScript build needs.
+//      brought over here; the bridge code is in part 2. The differences from the folder: three `: any` annotations the
+//      TypeScript build needs; a value the proxy holds stays valid after `unHook`; `responseURL` in `responseAttrs` and
+//      `resolve`, cleared in `reject`; the first `readystatechange` of a synchronous request; the `cylPendingSends` count.
 // [CN] 第一部分：hook 引擎。即 `cyl-ajax-hook` 文件夹的代码（`src/xhr-hook.js`、`src/xhr-proxy.js`、`src/version.js`）：
 //      wendux 的 ajax-hook 3.1.0（https://github.com/wendux/Ajax-hook，MIT），并应用了其未关闭的 issue 与 PR。
 //      保持与文件夹一致，内部不含桥接代码，因此文件夹自带的 `test/unit.js` 可直接对本文件运行
 //      （`node TS/test/ajax-hook-engine.test.js`）。文件夹有改动时同步到这里；桥接代码在第二部分。
-//      与文件夹的唯一差异：TypeScript 构建所需的三处 `: any` 标注。
+//      与文件夹的差异：TypeScript 构建所需的三处 `: any` 标注；代理持有的值在 `unHook` 之后仍有效；`responseAttrs` 与 `resolve`
+//      中的 `responseURL`，并在 `reject` 中清除；同步请求的第一个 `readystatechange`；`cylPendingSends` 计数。
 // ===========================================================================
 
 // ---- cyl-ajax-hook/src/version.js
@@ -707,6 +709,8 @@ const REFERRER_POLICIES: Array<string> = ['no-referrer', 'no-referrer-when-downg
 // [EN] The policy of the page's `<meta name="referrer">` elements, the last known value; '' without one. A policy of a
 //      response header cannot be read by a script. [CN] 页面 `<meta name="referrer">` 的策略，取最后一个可识别的值；没有则为 ''。
 //      响应头中的策略脚本无法读取。
+// [EN] Limit: `same-origin` is applied to the first address only; a redirect to another origin still carries the origin.
+// [CN] 限制：`same-origin` 只按首个地址判断；重定向到其他源时仍带有源。
 function referrerPolicy(): string {
 	let policy: string = '';
 	const metas: any = document.querySelectorAll ? document.querySelectorAll('meta[name]') : [];
