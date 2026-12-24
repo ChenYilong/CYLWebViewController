@@ -453,6 +453,11 @@ class CYLLocalRoute {
   }
 }
 
+/** [EN] The route rule of iOS and Android: `/echo` answers `/echo` and `/echo/x`, never `/echoes`. [CN] 与 iOS、Android 相同的路由规则：`/echo` 匹配 `/echo` 与 `/echo/x`，不匹配 `/echoes`。 */
+function cylRouteMatches(path: string, prefix: string): boolean {
+  return prefix.endsWith('/') ? path.startsWith(prefix) : path === prefix || path.startsWith(prefix + '/');
+}
+
 /**
  * [EN] Routes by path prefix, longest prefix first. With a `token`, a request must carry it as the `token` query parameter
  *      or the `x-cyl-token` header, else 403 (checked before the path).
@@ -473,7 +478,7 @@ export class CYLLocalRouter {
     this.allowedHosts = allowedHosts;
   }
 
-  /** [EN] Answers every path that starts with `prefix`; a second call with the same prefix replaces the first. [CN] 处理所有以 `prefix` 开头的路径；相同前缀再次调用会替换。 */
+  /** [EN] Answers `prefix` and the paths below it (whole path parts; a prefix ending in `/` answers what is below it); a second call with the same prefix replaces the first. [CN] 处理 `prefix` 及其下的路径（按完整路径段；以 `/` 结尾的前缀处理其下的路径）；相同前缀再次调用会替换。 */
   route(prefix: string, handler: CYLLocalHandler): void {
     this.routes = this.routes.filter((route: CYLLocalRoute): boolean => route.prefix !== prefix);
     this.routes.push(new CYLLocalRoute(prefix, handler));
@@ -491,7 +496,7 @@ export class CYLLocalRouter {
     }
     let best: CYLLocalRoute | undefined = undefined;
     for (const route of this.routes) {
-      if (request.path.startsWith(route.prefix) && (best === undefined || route.prefix.length > best.prefix.length)) {
+      if (cylRouteMatches(request.path, route.prefix) && (best === undefined || route.prefix.length > best.prefix.length)) {
         best = route;
       }
     }
@@ -576,7 +581,12 @@ export function cylMimeOf(name: string): string {
  */
 export function cylAssetResponse(request: CYLLocalRequest, prefix: string, root: string,
   read: (file: string) => Uint8Array | undefined): CYLLocalResponse {
-  let relative = request.path.substring(prefix.length);
+  // [EN] Percent-decoded once, as on iOS and Android; a backslash is no part of a file name here. [CN] 与 iOS、Android 一致，只做一次百分号解码；反斜杠不作为文件名的一部分。
+  const decoded = cylPercentDecodeBytes(request.path.substring(prefix.length), false);
+  let relative = decoded === undefined ? '' : cylUtf8Decode(decoded);
+  if (decoded === undefined || relative.includes('\\')) {
+    return CYLLocalResponse.text('not found', 404, 'text/plain; charset=utf-8');
+  }
   if (relative.length === 0 || relative.endsWith('/')) {
     relative += 'index.html';
   }

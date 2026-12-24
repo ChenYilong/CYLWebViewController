@@ -72,9 +72,12 @@ export function cylRegisterExampleRoutes(router: CYLLocalRouter, origin: (host: 
     response.delayMs = ms;
     return response;
   });
-  router.route('/cookie', (request: CYLLocalRequest): CYLLocalResponse =>
-    CYLLocalResponse.text('Cookie header the server got: ' + (request.header('cookie') ?? '(none)'), 200, CYL_TEXT,
-      [new CYLHeaderPair('Set-Cookie', 'cylLocal=1; Path=/')]));
+  // [EN] `/cookies` is what the shared self-check page asks. [CN] `/cookies` 是共用自检页面请求的路径。
+  for (const path of ['/cookie', '/cookies']) {
+    router.route(path, (request: CYLLocalRequest): CYLLocalResponse =>
+      CYLLocalResponse.text('Cookie header the server got: ' + (request.header('cookie') ?? '(none)'), 200, CYL_TEXT,
+        [new CYLHeaderPair('Set-Cookie', 'cylLocal=1; Path=/')]));
+  }
   router.route('/dns', (request: CYLLocalRequest): CYLLocalResponse =>
     CYLLocalResponse.text('host ' + request.host, 200, CYL_TEXT));
   router.route('/sso/start', (request: CYLLocalRequest): CYLLocalResponse =>

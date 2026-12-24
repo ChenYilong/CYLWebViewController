@@ -70,7 +70,7 @@ export class CYLLocalServer {
     return 'http://' + host + ':' + this.port;
   }
 
-  /** [EN] Answers every path that starts with `prefix`. [CN] 处理所有以 `prefix` 开头的路径。 */
+  /** [EN] Answers `prefix` and the paths below it (whole path parts). [CN] 处理 `prefix` 及其下的路径（按完整路径段）。 */
   route(prefix: string, handler: CYLLocalHandler): void {
     this.router.route(prefix, handler);
   }

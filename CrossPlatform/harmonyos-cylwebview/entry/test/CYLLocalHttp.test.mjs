@@ -116,6 +116,39 @@ test('longest prefix wins; no route is 404; a throwing handler is 500', () => {
   assert.equal(asText(at('/a/x').body), 'replaced');
 });
 
+test('a route matches whole path parts, as on iOS and Android', () => {
+  const r = new H.CYLLocalRouter();
+  r.route('/echo', () => H.CYLLocalResponse.text('echo'));
+  r.route('/dir/', () => H.CYLLocalResponse.text('dir'));
+  const at = (path) => r.handle(parse('GET ' + path + ' HTTP/1.1\r\n\r\n').request);
+  for (const path of ['/echo', '/echo?a=1', '/echo/', '/echo/x']) assert.equal(at(path).status, 200, path);
+  for (const path of ['/echoes', '/echo.json', '/dir']) assert.equal(at(path).status, 404, path);
+  assert.equal(at('/dir/a').status, 200);
+});
+
+test('the self-check page reads its cookies from /cookies', () => {
+  for (const path of ['/cookie', '/cookies']) {
+    const answer = get(router(undefined), path, 'Cookie: cylJs=1\r\n');
+    assert.equal(answer.status, 200, path);
+    assert.ok(asText(answer.body).includes('cylJs=1'), path);
+  }
+});
+
+test('an asset name is percent-decoded once; two dots are a name, a backslash is refused', () => {
+  const asked = [];
+  const r = new H.CYLLocalRouter();
+  r.route('/web/', (req) => H.cylAssetResponse(req, '/web/', 'web', (file) => { asked.push(file); return utf8(file); }));
+  const at = (path) => r.handle(parse('GET ' + path + ' HTTP/1.1\r\n\r\n').request);
+  for (const path of ['/web/a..b.txt', '/web/my%20file+1.txt', '/web/%E4%B8%AD.txt', '/web/%252e%252e/x', '/web/sub%2fx.js']) {
+    assert.equal(at(path).status, 200, path);
+  }
+  assert.deepEqual(asked, ['web/a..b.txt', 'web/my file+1.txt', 'web/中.txt', 'web/%2e%2e/x', 'web/sub/x.js']);
+  asked.length = 0;
+  for (const path of ['/web/a%5cb', '/web/a\\b']) assert.equal(at(path).status, 404, path);
+  assert.deepEqual(asked, []);
+  assert.equal(at('/web/my%20file+1.txt').contentType, 'text/plain; charset=utf-8');
+});
+
 test('a token is required as query parameter or x-cyl-token header, else 403', () => {
   const r = router('s3cret');
   assert.equal(get(r, '/cookie').status, 403);
