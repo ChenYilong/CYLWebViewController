@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
 
 test('CYLWebViewHostControl reads the rules of the host config and says so where there is no native side', () => {
-  const api = read('src/CYLWebViewHostControl.ts');
+  const api = read('src/CYLWebViewHostControlCore.ts');
   assert.match(api, /getAllowedOriginRules: async \(\): Promise<string\[\]> =>/);
   assert.match(api, /throw new Error\('getAllowedOriginRules needs the Android native module'\)/);
   const module = read('android/src/main/java/com/cylwebview/CYLWebViewHostControlModule.kt');

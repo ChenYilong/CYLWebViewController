@@ -96,6 +96,11 @@ export type CYLWebViewProps = ViewProps & {
    * [CN] 地址栏显示的地址发生变化：正在加载或已展示的页面（导航、重定向、后退）。null 表示没有地址。
    */
   onAddressChange?: (url: string | null) => void;
+  /**
+   * [EN] Whether `goBack()` and a step forward can go anywhere, for the system Back key. Also sent when nothing changed.
+   * [CN] `goBack()` 与前进是否有页面可去，用于系统返回键。即使没有变化也会发送。
+   */
+  onHistoryChange?: (history: { canGoBack: boolean; canGoForward: boolean }) => void;
   /** [EN] Every step of a page load: started, progress, finished, failed. [CN] 页面加载的每一步：开始、进度、结束、失败。 */
   onLoadStateChange?: (state: CYLWebViewLoadState) => void;
   ref?: Ref<CYLWebViewHandle>;
@@ -114,6 +119,7 @@ export function CYLWebView({
   onMessage,
   onBridgeReady,
   onAddressChange,
+  onHistoryChange,
   onAddressBarPress,
   onLoadStateChange,
   ref,
@@ -206,6 +212,11 @@ export function CYLWebView({
       onBridgeReady={onBridgeReady ? () => onBridgeReady() : undefined}
       onAddressBarPress={onAddressBarPress ? () => onAddressBarPress() : undefined}
       onAddressChange={onAddressChange ? (event) => onAddressChange(event.nativeEvent.url || null) : undefined}
+      onHistoryChange={
+        onHistoryChange
+          ? (event) => onHistoryChange({ canGoBack: event.nativeEvent.canGoBack, canGoForward: event.nativeEvent.canGoForward })
+          : undefined
+      }
       onLoadStateChange={
         onLoadStateChange
           ? (event) => {

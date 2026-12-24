@@ -57,9 +57,11 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
   // [EN] The address the Browser tab's field shows, for the second-level page. [CN] Browser 页地址栏当前显示的地址，供二级页面使用。
   const [address, setAddress] = useState<string | null>(null);
   const browser = useRef<CYLWebViewHandle>(null);
+  // [EN] Whether the Browser tab has a page to go back to. [CN] Browser 页是否有可后退的页面。
+  const [canGoBack, setCanGoBack] = useState(false);
   const dark = useColorScheme() === 'dark';
 
-  // [EN] Back closes the page over the screen, then leaves the app. [CN] 返回键先关闭覆盖屏幕的页面，然后退出应用。
+  // [EN] Back closes the page over the screen, then goes back in the Browser tab, then leaves the app. [CN] 返回键先关闭覆盖屏幕的页面，再让 Browser 页后退，最后退出应用。
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (testPanelOpen) {
@@ -74,10 +76,14 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
         setDemoPage(null);
         return true;
       }
+      if (shown === cylExampleTabPageIdentifiers[0] && canGoBack) {
+        browser.current?.goBack();
+        return true;
+      }
       return false;
     });
     return () => subscription.remove();
-  }, [addressPageOpen, demoPage, testPanelOpen]);
+  }, [addressPageOpen, canGoBack, demoPage, shown, testPanelOpen]);
 
   const openAddressPage = useCallback(() => setAddressPageOpen(true), []);
 
@@ -102,7 +108,7 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
 
   // [EN] The pages by page identifier (the shared configuration's CYLTabBarItemPageIdentifier). [CN] 按页面标识（共用配置的 CYLTabBarItemPageIdentifier）索引的页面。
   const pages: Record<string, ReactNode> = {
-    browser: <CYLExampleBrowserPage webView={browser} page={browserPage} onAddressBarPress={openAddressPage} onAddressChange={setAddress} onLoadState={(state) => loadListeners.current.forEach((listener) => listener(state))} onTestPress={() => setTestPanelOpen(true)} />,
+    browser: <CYLExampleBrowserPage webView={browser} page={browserPage} onAddressBarPress={openAddressPage} onAddressChange={setAddress} onHistoryChange={setCanGoBack} onLoadState={(state) => loadListeners.current.forEach((listener) => listener(state))} onTestPress={() => setTestPanelOpen(true)} />,
     demos: <CYLExampleDemosPage onOpenDemo={setDemoPage} />,
     events: <CYLExampleEventsPage active={shown === 'events'} onUnreadChange={setUnreadEvents} />,
     about: <CYLExampleAboutPage onOpenDemo={setDemoPage} />,

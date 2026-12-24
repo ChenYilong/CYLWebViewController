@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
 
 test('CYLWebViewHostControl sets the page rules of the core', () => {
-  const api = read('src/CYLWebViewHostControl.ts');
+  const api = read('src/CYLWebViewHostControlCore.ts');
   const module = read('android/src/main/java/com/cylwebview/CYLWebViewHostControlModule.kt');
   for (const name of ['setAjaxHookIncludedPageRules', 'setAjaxHookExcludedPageRules']) {
     assert.match(api, new RegExp(`${name}: async \\(rules: string\\[\\]\\): Promise<void> =>`), name);

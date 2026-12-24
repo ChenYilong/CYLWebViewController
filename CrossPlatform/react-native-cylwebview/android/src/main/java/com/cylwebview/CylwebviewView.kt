@@ -86,6 +86,10 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
       dispatch(AddressChangeEvent(surfaceId(), id, url.orEmpty()))
     }
 
+    override fun onHistoryChanged(canGoBack: Boolean, canGoForward: Boolean) {
+      dispatch(HistoryChangeEvent(surfaceId(), id, canGoBack, canGoForward))
+    }
+
     override fun onPageStarted(url: String?) {
       super.onPageStarted(url)
       sendLoadState("started", url = url)
@@ -401,6 +405,16 @@ class AddressBarPressEvent(surfaceId: Int, viewId: Int) : Event<AddressBarPressE
 class AddressChangeEvent(surfaceId: Int, viewId: Int, private val url: String) : Event<AddressChangeEvent>(surfaceId, viewId) {
   override fun getEventName() = "topAddressChange"
   override fun getEventData(): WritableMap = Arguments.createMap().apply { putString("url", url) }
+}
+
+/** [EN] The event `onHistoryChange`: whether there is a page to go back or forward to. [CN] 事件 `onHistoryChange`：能否后退与前进。 */
+class HistoryChangeEvent(surfaceId: Int, viewId: Int, private val canGoBack: Boolean, private val canGoForward: Boolean) :
+  Event<HistoryChangeEvent>(surfaceId, viewId) {
+  override fun getEventName() = "topHistoryChange"
+  override fun getEventData(): WritableMap = Arguments.createMap().apply {
+    putBoolean("canGoBack", canGoBack)
+    putBoolean("canGoForward", canGoForward)
+  }
 }
 
 /**

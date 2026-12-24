@@ -577,9 +577,18 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      * [CN] 根据 web view 的历史（`canGoBack`、`canGoForward`）启用前进后退按钮。
      */
     protected open fun updateBackForwardButtons() {
-        pageLoadCoordinator.historyChanged(cylCanGoBack(errorPageOverPage(), webView.clearsHistoryOnNextPage, webView.canGoBack()),
-            !webView.clearsHistoryOnNextPage && webView.canGoForward())
+        val canGoBack = cylCanGoBack(errorPageOverPage(), webView.clearsHistoryOnNextPage, webView.canGoBack())
+        val canGoForward = !webView.clearsHistoryOnNextPage && webView.canGoForward()
+        pageLoadCoordinator.historyChanged(canGoBack, canGoForward)
+        onHistoryChanged(canGoBack, canGoForward)
     }
+
+    /**
+     * [EN] Whether [goBack] and a step forward can go anywhere now; reported when the buttons of the address field are updated,
+     *      also when nothing changed. A host that handles the system Back key overrides it.
+     * [CN] 此刻 [goBack] 与前进是否有页面可去；地址栏按钮更新时上报（即使没有变化）。处理系统返回键的宿主重写本方法。
+     */
+    protected open fun onHistoryChanged(canGoBack: Boolean, canGoForward: Boolean) {}
 
     // [EN] The buttons of the bar go through the history of the web view. [CN] 地址栏的按钮在 web view 的历史中前进后退。
     override fun searchBarViewBackButtonClicked(searchBarView: CYLSearchBarView) {
@@ -688,6 +697,8 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         loadReport.ended()
         pageLifecycle.pageFinished(url)
         pageLoadCoordinator.pageFinished(url)
+        // [EN] The history of a reused web view is cleared when its first page has finished. [CN] 复用的 WebView 在首个页面结束加载时清除历史。
+        updateBackForwardButtons()
     }
 
     /**

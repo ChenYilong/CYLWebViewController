@@ -104,6 +104,19 @@ class CYLWebViewController {
   /// [EN] Called when [address] changes. [CN] [address] 变化时调用。
   ValueChanged<String?>? onAddressChanged;
 
+  /// [EN] Whether [goBack] and a step forward can go anywhere, for the system Back key. Also called when nothing changed.
+  /// [CN] [goBack] 与前进是否有页面可去，用于系统返回键。即使没有变化也会调用。
+  void Function(bool canGoBack, bool canGoForward)? onHistoryChanged;
+
+  bool _canGoBack = false;
+  bool _canGoForward = false;
+
+  /// [EN] The last value reported; false before the first report. [CN] 最近一次上报的值；首次上报前为 false。
+  bool get canGoBack => _canGoBack;
+
+  /// [EN] As [canGoBack], for a step forward. [CN] 同 [canGoBack]，针对前进。
+  bool get canGoForward => _canGoForward;
+
   /// [EN] The last step of the page load the native container reported; null before the first page.
   /// [CN] 原生容器最近一次报告的加载状态；第一个页面之前为 null。
   CYLWebViewLoadState? get loadState => _loadState;
@@ -224,6 +237,14 @@ class CYLWebViewController {
         if (address != _address) {
           _address = address;
           onAddressChanged?.call(address);
+        }
+        return null;
+      case 'historyChanged':
+        final arguments = call.arguments;
+        if (arguments is Map) {
+          _canGoBack = arguments['canGoBack'] == true;
+          _canGoForward = arguments['canGoForward'] == true;
+          onHistoryChanged?.call(_canGoBack, _canGoForward);
         }
         return null;
       case 'addressBarTapped':

@@ -122,6 +122,15 @@ void main() {
     await fromNative('loadStateChanged', {'state': 'failed', 'url': 'http://localhost/a', 'progress': null, 'description': 'HTTP 404'});
     await fromNative('loadStateChanged', {'state': 'unknown'});
     await fromNative('loadStateChanged', 'text');
+    final histories = <List<bool>>[];
+    controller.onHistoryChanged = (canGoBack, canGoForward) => histories.add([canGoBack, canGoForward]);
+    await fromNative('historyChanged', {'canGoBack': true, 'canGoForward': false});
+    await fromNative('historyChanged', 'text');
+    expect(histories, [
+      [true, false],
+    ]);
+    expect(controller.canGoBack, isTrue);
+    expect(controller.canGoForward, isFalse);
     expect(addresses, ['http://localhost/a']);
     expect(controller.address, 'http://localhost/a');
     expect(states, const [

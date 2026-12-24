@@ -114,6 +114,7 @@ export function CYLExampleBrowserPage({
   page,
   onAddressBarPress,
   onAddressChange,
+  onHistoryChange,
   onLoadState,
   onTestPress,
 }: {
@@ -121,6 +122,7 @@ export function CYLExampleBrowserPage({
   page?: string;
   onAddressBarPress: () => void;
   onAddressChange: (address: string | null) => void;
+  onHistoryChange: (canGoBack: boolean) => void;
   onLoadState: (state: CYLWebViewLoadState) => void;
   onTestPress: () => void;
 }) {
@@ -139,6 +141,7 @@ export function CYLExampleBrowserPage({
         addressBarEditable={false}
         onAddressBarPress={onAddressBarPress}
         onBridgeReady={() => console.log('CYLWebViewDemo bridge ready')}
+        onHistoryChange={(history) => onHistoryChange(history.canGoBack)}
         // [EN] What the native container reports; in the log. [CN] 原生容器报告的内容；写入日志。
         onAddressChange={(address) => {
           console.log('CYLWebViewDemo address ' + address);

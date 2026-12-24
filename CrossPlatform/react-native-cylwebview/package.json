@@ -35,7 +35,7 @@
     "clean": "del-cli android/build example/android/build example/android/app/build lib",
     "prepare": "bob build",
     "typecheck": "tsc",
-    "test": "node --test --experimental-strip-types src/__tests__/CYLJSBridgeMessageDispatcher.test.mjs src/__tests__/CYLWebViewLoadState.test.mjs src/__tests__/CYLWebViewHttpDns.test.mjs src/__tests__/CYLWebViewAjaxProps.test.mjs"
+    "test": "node --test --experimental-strip-types src/__tests__/CYLJSBridgeMessageDispatcher.test.mjs src/__tests__/CYLWebViewLoadState.test.mjs src/__tests__/CYLWebViewHttpDns.test.mjs src/__tests__/CYLWebViewAjaxProps.test.mjs src/__tests__/CYLWebViewHostControl.test.mjs src/__tests__/CYLWebViewLoadCommands.test.mjs src/__tests__/CYLWebViewOriginRules.test.mjs src/__tests__/CYLWebViewPageRules.test.mjs"
   },
   "keywords": [
     "react-native",

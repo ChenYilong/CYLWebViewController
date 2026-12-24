@@ -188,6 +188,10 @@ internal class CYLFlutterWebView(
             searchBarViewSearchButtonClicked(bar)
         }
 
+        override fun onHistoryChanged(canGoBack: Boolean, canGoForward: Boolean) {
+            channel.invokeMethod("historyChanged", mapOf("canGoBack" to canGoBack, "canGoForward" to canGoForward))
+        }
+
         override fun onPageStarted(url: String?) {
             super.onPageStarted(url)
             sendLoadState("started", url = url)

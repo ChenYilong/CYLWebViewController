@@ -23,6 +23,9 @@ type AddressBarPressEvent = Readonly<{}>;
 /** [EN] The address the native address field shows; "" when there is none. [CN] 原生地址栏显示的地址；没有时为 ""。 */
 type AddressChangeEvent = Readonly<{ url: string }>;
 
+/** [EN] Whether there is a page to go back or forward to. [CN] 能否后退与前进。 */
+type HistoryChangeEvent = Readonly<{ canGoBack: boolean; canGoForward: boolean }>;
+
 /**
  * [EN] One step of a page load: `state` is "started", "progress", "finished" or "failed"; `url` and `description` are ""
  *      where they do not apply, `progress` is 0 to 100 (with "progress" only).
@@ -71,6 +74,7 @@ export interface NativeProps extends ViewProps {
   /** [EN] The address field was tapped while `addressBarEditable` is false. [CN] `addressBarEditable` 为 false 时地址栏被点击。 */
   onAddressBarPress?: CodegenTypes.DirectEventHandler<AddressBarPressEvent>;
   onAddressChange?: CodegenTypes.DirectEventHandler<AddressChangeEvent>;
+  onHistoryChange?: CodegenTypes.DirectEventHandler<HistoryChangeEvent>;
   onLoadStateChange?: CodegenTypes.DirectEventHandler<LoadStateChangeEvent>;
   onBridgeMessage?: CodegenTypes.DirectEventHandler<BridgeMessageEvent>;
   /**

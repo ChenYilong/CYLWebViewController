@@ -98,6 +98,7 @@ class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewVie
     "topBridgeMessage" to mapOf("registrationName" to "onBridgeMessage"),
     "topBridgeReady" to mapOf("registrationName" to "onBridgeReady"),
     "topAddressChange" to mapOf("registrationName" to "onAddressChange"),
+    "topHistoryChange" to mapOf("registrationName" to "onHistoryChange"),
     "topAddressBarPress" to mapOf("registrationName" to "onAddressBarPress"),
     "topLoadStateChange" to mapOf("registrationName" to "onLoadStateChange"),
   )
