@@ -124,3 +124,40 @@ test('the value set natively is read, and a failed enable puts it back', async (
   await dns.enable({}, { fallbackToSystemDns: true });
   assert.deepStrictEqual(calls, [true, false]);
 });
+
+// [EN] The connect timeout and several addresses per host, with the names of the Android core. [CN] 连接超时与每个域名的多个地址，名称与 Android 核心一致。
+test('setConnectTimeoutMillis and setHostAddresses reach the native side', async () => {
+  const calls = [];
+  const dns = createCYLWebViewHttpDns({
+    enable: async () => true,
+    setHostMappings: async () => {},
+    disable: async () => {},
+    isEnabled: async () => true,
+    setHostAddresses: async (value) => void calls.push(['setHostAddresses', value]),
+    setConnectTimeoutMillis: async (options) => void calls.push(['setConnectTimeoutMillis', options]),
+  });
+  await dns.setConnectTimeoutMillis(3000);
+  await dns.setConnectTimeoutMillis(null);
+  await dns.setHostAddresses({ 'example.com': ['1.2.3.4', '5.6.7.8'] });
+  assert.deepStrictEqual(calls, [
+    ['setConnectTimeoutMillis', { connectTimeoutMillis: 3000 }],
+    ['setConnectTimeoutMillis', { connectTimeoutMillis: null }],
+    ['setHostAddresses', { 'example.com': ['1.2.3.4', '5.6.7.8'] }],
+  ]);
+});
+
+test('setConnectTimeoutMillis and setHostAddresses do nothing without the native methods', async () => {
+  const older = { enable: async () => true, setHostMappings: async () => {}, disable: async () => {}, isEnabled: async () => true };
+  for (const native of [undefined, older]) {
+    const dns = createCYLWebViewHttpDns(native);
+    await dns.setConnectTimeoutMillis(3000);
+    await dns.setHostAddresses({ 'example.com': ['1.2.3.4'] });
+  }
+});
+
+test('the native module has both methods', async () => {
+  const { readFileSync } = await import('node:fs');
+  const module = readFileSync(new URL('../../android/src/main/java/com/cylwebview/CYLWebViewHttpDnsModule.kt', import.meta.url), 'utf8');
+  assert.match(module, /@ReactMethod\s+fun setHostAddresses\(/);
+  assert.match(module, /@ReactMethod\s+fun setConnectTimeoutMillis\(/);
+});
