@@ -140,6 +140,8 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     // [EN] The main frame's latest request. A form POST and Back / Forward set no [startedAddress], but the request is seen
     //      (on a background thread). [CN] 主 frame 最近一次请求。表单 POST 与后退 / 前进不会设置 [startedAddress]，但请求能看到
     //      （在后台线程上）。
+    // [EN] The target of a POST redirected with 307 or 308 is seen by no callback: its certificate error shows no error page.
+    // [CN] 以 307 或 308 重定向的 POST 的目标地址不会出现在任何回调中：其证书错误不显示错误页。
     @Volatile
     private var requestedAddress: String? = null
 
