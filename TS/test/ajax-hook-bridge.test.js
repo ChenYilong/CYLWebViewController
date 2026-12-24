@@ -745,3 +745,27 @@ test('pageshow persisted ends the open requests with error; requests made from t
   p.answer({ id: ids[0], readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'late' });
   assert.strictEqual(log.callbacks.length, 3);
 });
+
+test('pageshow persisted: a throwing handler of the page leaves no other request waiting', async () => {
+  const p = page();
+  const first = new p.window.XMLHttpRequest();
+  const second = new p.window.XMLHttpRequest();
+  for (const xhr of [first, second]) { xhr.open('GET', '/slow'); xhr.send(); }
+  await tick();
+  first.onerror = () => { throw new Error('page handler'); };
+  const events = record(second);
+  // [EN] The error comes back from a timer: take it here, not as a failure of the run. [CN] 该异常从定时器抛出：在此接住。
+  const thrown = [];
+  const others = process.listeners('uncaughtException');
+  process.removeAllListeners('uncaughtException');
+  process.on('uncaughtException', (error) => thrown.push(error.message));
+  try {
+    p.emit('pageshow', { persisted: true });
+    await tick();
+  } finally {
+    process.removeAllListeners('uncaughtException');
+    others.forEach((listener) => process.on('uncaughtException', listener));
+  }
+  assert.deepStrictEqual(events.callbacks, ['readystatechange:4', 'error', 'loadend']);
+  assert.deepStrictEqual(thrown, ['page handler']);
+});

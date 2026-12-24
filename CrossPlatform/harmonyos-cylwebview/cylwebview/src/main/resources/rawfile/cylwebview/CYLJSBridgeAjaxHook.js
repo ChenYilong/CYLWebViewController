@@ -2082,8 +2082,16 @@
           left.forEach(function (record) { return _CYLJSBridgeXHR.forget(record); });
           left.forEach(function (record) {
               // [EN] Unless a handler opened this xhr again. [CN] 除非某个处理函数重新 open 了该 xhr。
-              if (record.xhr.config === record.config) {
+              if (record.xhr.config !== record.config) {
+                  return;
+              }
+              try {
                   finishWithError(record.xhr, eventError);
+              }
+              catch (error) {
+                  // [EN] A throwing handler of the page must not leave the others waiting; the page still sees it.
+                  // [CN] 页面处理函数抛出异常时不能让其他请求一直等待；页面仍能看到该异常。
+                  setTimeout(function () { throw error; });
               }
           });
       };

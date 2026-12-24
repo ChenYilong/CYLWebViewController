@@ -350,6 +350,17 @@ class CYLJSBridgeAjaxModuleTest {
         assertEquals(before, states(id).size)
     }
 
+    // [EN] Without `keepalive` the left page's request is aborted: its answer is never read. [CN] 没有 `keepalive` 时离开页面的请求被中止：应答不会被读取。
+    @Test
+    fun aNewPageAbortsASentRequestWithoutKeepalive() {
+        val id = open("GET", "/slow-kept")
+        send(id)
+        Thread.sleep(300)
+        module.cancelForNewPage()
+        Thread.sleep(2000)
+        assertTrue(cookies.saved.toString(), cookies.saved.none { it.startsWith("/slow-kept|") })
+    }
+
     @Test
     fun anotherOriginGetsNoCookiesWithoutWithCredentials() {
         cookies.setCookie("http://127.0.0.1/", "sid=9; Path=/")
