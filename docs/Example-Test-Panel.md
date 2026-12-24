@@ -170,6 +170,11 @@ Example-Shared/catalog/cyl_webview_scenarios.json, a top-right Test button, one 
 inputs, run a scenario with its runWith switches and show each probe. Public API only; compile check only; record
 evidence in docs/Examples.md."
 
+## A card that could not start / 未能启动的卡片
+
+**[EN]** Android, HarmonyOS, Flutter and React Native (2026-12-25): such a card keeps no older status, and the end line of `Run all automated` counts only the scenarios that ran, followed by one `Not run:` line with the reason for each card that did not.  
+**[CN]** Android、HarmonyOS、Flutter 与 React Native（2026-12-25）：此类卡片不保留旧状态；`Run all automated` 的结束行只计实际运行的场景，之后为每张未运行的卡片给出一行 `Not run:` 及原因。
+
 ## Mini Program status / 小程序状态
 
 **[EN]** partial (compile and node tests only, DevTools not run): the Test tag and panel are written (`pages/test`); 13 of 13 switches are disabled with the `notReady.miniProgram` reason (a web-view cannot be scripted; no library API); scenarios open their url; probes are shown as unavailable with the reason, not evaluated. Evidence: 92 node tests pass, details in `docs/Examples.md`.
