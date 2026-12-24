@@ -154,10 +154,16 @@ class CYLExampleTestModel extends ChangeNotifier {
   Future<void> _apply(String mapping, {required bool reload}) async {
     await setView(ajaxHook: on.contains('ajaxHook'), webViewPool: on.contains('webViewPool'), reload: reload);
     if (on.contains('hostMapping')) {
-      await CYLWebViewHttpDns.enable(cylHostMappings(mapping) ?? const {});
+      // [EN] false: this web view has no proxy override, nothing would go through the proxy. [CN] false：该 WebView 不支持代理覆盖，请求不会经过代理。
+      if (!await CYLWebViewHttpDns.enable(cylHostMappings(mapping) ?? const {})) throw StateError('host mapping: no proxy override in this web view');
     } else {
       await CYLWebViewHttpDns.disable();
     }
+  }
+
+  /// [EN] After a proxy call failed: the switch shows what the proxy is. [CN] 代理调用失败后：开关显示代理的实际状态。
+  Future<void> _showProxy() async {
+    if (!await CYLWebViewHttpDns.isEnabled()) on.remove('hostMapping');
   }
 
   String _effect(String id) => switch (id) {
@@ -182,7 +188,13 @@ class CYLExampleTestModel extends ChangeNotifier {
     }
     message = '${toggle['title']}: ${want ? 'on' : 'off'}, ${_effect(id)}';
     notifyListeners();
-    await _apply(hostInput, reload: true);
+    try {
+      await _apply(hostInput, reload: true);
+    } catch (error) {
+      await _showProxy();
+      message = '${toggle['title']}: $error';
+      notifyListeners();
+    }
   }
 
   /// [EN] Runs [info] once: exactly its `runWith` switches on, except [off] (the Compare button turns one off; those this platform
@@ -206,22 +218,20 @@ class CYLExampleTestModel extends ChangeNotifier {
     on
       ..clear()
       ..addAll(wanted);
-    // [EN] A run with a host mapping starts from a new proxy: a tunnel the last run left open still reaches its address.
-    // [CN] 带主机映射的运行使用新的代理：上一次运行遗留的隧道仍通向其旧地址。
-    if (wanted.contains('hostMapping')) await CYLWebViewHttpDns.disable();
     final previousFallback = await CYLWebViewHttpDns.fallbackToSystemDns;
     try {
       // [EN] The case's system-DNS setting holds for this run only (Android: `fallbackToSystemDns`); the previous value comes back (review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效（Android：`fallbackToSystemDns`）；之后恢复之前的值（#63 评审）。
       await CYLWebViewHttpDns.setFallbackToSystemDns(info.fallbackToSystemDns ?? true);
       try {
+        // [EN] A run with a host mapping starts from a new proxy: a tunnel the last run left open still reaches its address.
+        // [CN] 带主机映射的运行使用新的代理：上一次运行遗留的隧道仍通向其旧地址。
+        if (wanted.contains('hostMapping')) await CYLWebViewHttpDns.disable();
         await _apply(mapping, reload: false);
       } catch (error) {
-        // [EN] The proxy did not start: the card did not run, so it gets no verdict. A failed first row would pass an expectLoadFail card.
-        // [CN] 代理未能启动：卡片没有运行，因此不给结论。失败的首行会让 expectLoadFail 卡片通过。
-        message = '${info.title}: $error';
-        // [EN] The verdict of an earlier run would read as the result of this one. [CN] 先前运行的结论会被当成本次结果。
-        outcomes.remove(info.id);
-        runs.remove(info.id);
+        // [EN] The proxy did not start: the card did not run. A failed first row would pass an expectLoadFail card.
+        // [CN] 代理未能启动：卡片没有运行。失败的首行会让 expectLoadFail 卡片通过。
+        await _showProxy();
+        message = '$error';
         return null;
       }
       return await _runPage(info, url.contains('://') ? url : '$cylExampleSharedRoot$url');
@@ -292,10 +302,17 @@ class CYLExampleTestModel extends ChangeNotifier {
     return cylPanelRun(expectLoadFail: false, loaded: true, probes: rows);
   }
 
+  /// [EN] A card that could not start keeps no older status: it would read as the result of this run.
+  /// [CN] 未能启动的卡片不保留旧状态：否则会被当成本次结果。
+  void _notRun(CYLScenarioInfo info) {
+    outcomes.remove(info.id);
+    runs.remove(info.id);
+  }
+
   /// [EN] Run once, as declared. [CN] 按声明运行一次。
   Future<void> _runOnce(CYLScenarioInfo info) async {
     final run = await _execute(info);
-    if (run == null) return;
+    if (run == null) return _notRun(info);
     outcomes[info.id] = cylSingle(run, info.expectLoadFail);
     runs[info.id] = run;
   }
@@ -306,9 +323,11 @@ class CYLExampleTestModel extends ChangeNotifier {
     final key = info.compareSwitch;
     if (key == null) return;
     final onRun = await _execute(info);
-    if (onRun == null) return;
+    if (onRun == null) return _notRun(info);
     final offRun = await _execute(info, off: key);
-    if (offRun != null) {
+    if (offRun == null) {
+      _notRun(info);
+    } else {
       outcomes[info.id] = cylCompare(onRun, offRun);
       runs[info.id] = onRun;
     }
@@ -359,13 +378,15 @@ class CYLExampleTestModel extends ChangeNotifier {
     runningAll = true;
     final queue = cylRunAll(infos);
     try {
+      final notRun = <String>[];
       for (var i = 0; i < queue.length; i++) {
         running = queue[i].id;
         message = 'Running ${i + 1} of ${queue.length}: ${queue[i].title}';
         notifyListeners();
         await _runOnce(queue[i]);
+        if (runs[queue[i].id] == null) notRun.add('\nNot run: ${queue[i].title}: $message');
       }
-      message = 'Run all finished: ${queue.length} scenarios run';
+      message = 'Run all finished: ${queue.length - notRun.length} scenarios run${notRun.join()}';
     } finally {
       running = null;
       runningAll = false;
