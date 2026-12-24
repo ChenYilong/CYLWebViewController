@@ -393,7 +393,8 @@ class CYLJSBridgeAjaxModuleTest {
         for (withCredentials in listOf(false, true)) {
             assertEquals("withCredentials $withCredentials", "opaque", from("null", "GET", url, withCredentials).optString("responseText"))
         }
-        assertEquals("null", server.headersSeen.last()["origin"])
+        // [EN] The request and its preflight say "null". [CN] 请求及其预检都声明 "null"。
+        assertEquals(listOf("OPTIONS" to "null", "PUT" to "null"), headersSet("null", "PUT", "http://h.test/x").map { it.first to it.second["Origin"] })
         // [EN] The preflight too. [CN] 预检同样适用。
         assertEquals("opaque", from("null", "PUT", url, true).optString("responseText"))
         // [EN] A page with an origin is not "null". [CN] 有源的页面不是 "null"。
@@ -817,7 +818,7 @@ class CYLJSBridgeAjaxModuleTest {
             "Sec-Fetch-Site" to "same-origin", "Proxy-Authorization" to "x", "Via" to "x", "Date" to "x", "X-HTTP-Method-Override" to "TRACE", "X-Test" to "kept")
         val seen = pageRequest(901, "http://127.0.0.1:${server.port}/echo", "https://bank.test/page", forged)
         assertEquals("real=1", seen["cookie"])
-        assertNull(seen["origin"])
+        assertNull(headersSet(viewOrigin, "GET", "http://127.0.0.1:${server.port}/echo", forged).single().second["origin"])
         assertEquals("127.0.0.1:${server.port}", seen["host"])
         assertEquals("$viewOrigin/", seen["referer"])
         for (name in listOf("sec-fetch-site", "proxy-authorization", "via", "date", "x-http-method-override")) assertNull(name, seen[name])
@@ -1145,6 +1146,36 @@ class CYLJSBridgeAjaxModuleTest {
         })
         held.countDown()
         assertEquals(200, result.getInt("status"))
+    }
+
+    // [EN] The method and the headers the module sets on each connection of a `withCredentials` request of a page of [page].
+    //      Read where they are set: the JVM's `HttpURLConnection` silently does not send `Origin`.
+    // [CN] [page] 页面的 `withCredentials` 请求中，模块在每个连接上设置的方法与请求头。在设置处读取：JVM 的
+    //      `HttpURLConnection` 会静默地不发送 `Origin`。
+    private fun headersSet(page: String, method: String, url: String, headers: Map<String, String> = emptyMap()): List<Pair<String, Map<String, String>>> {
+        val set = Collections.synchronizedList(ArrayList<Pair<java.net.HttpURLConnection, java.util.TreeMap<String, String>>>())
+        val recording = CYLJSBridgeAjaxConnectionFactory { address ->
+            val sent = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
+            object : java.net.HttpURLConnection(java.net.URL(address)) {
+                override fun connect() {}
+                override fun disconnect() {}
+                override fun usingProxy() = false
+                override fun getResponseCode() = 200
+                override fun getResponseMessage() = "OK"
+                override fun getHeaderFields(): Map<String, List<String>> = mapOf("Access-Control-Allow-Origin" to listOf(page),
+                    "Access-Control-Allow-Credentials" to listOf("true"), "Access-Control-Allow-Methods" to listOf("PUT"))
+                override fun getInputStream() = java.io.ByteArrayInputStream(ByteArray(0))
+                override fun getOutputStream() = ByteArrayOutputStream()
+                override fun setRequestProperty(key: String, value: String) { sent[key] = value }
+            }.also { set.add(it to sent) }
+        }
+        val own = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) }, connectionFactory = recording)
+        scripts.clear()
+        own.from(page, "open", JSONObject().put("id", 997).put("method", method).put("url", url).put("href", page).put("withCredentials", true))
+        for ((name, value) in headers) own.from(page, "setRequestHeader", JSONObject().put("id", 997).put("headerName", name).put("headerValue", value))
+        own.from(page, "send", JSONObject().put("id", 997).put("bodyType", "String").put("value", JSONObject.NULL))
+        assertEquals(200, done(997).getInt("status"))
+        return set.map { it.first.requestMethod to it.second }
     }
 
     // [EN] The Cookie header a `withCredentials` request of a page of [page] gets for [target]; the store cannot tell SameSite.
