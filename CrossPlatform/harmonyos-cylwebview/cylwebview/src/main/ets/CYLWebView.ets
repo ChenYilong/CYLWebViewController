@@ -1,7 +1,30 @@
+import { i18n } from '@kit.LocalizationKit';
 import { webview } from '@kit.ArkWeb';
 import { CYLJSBridgeConfig, CYLJSBridgeEngine } from './CYLJSBridgeEngine';
+import { cylAnswerResubmission } from './CYLFormResubmission';
 import { cylIsTopPageAddress, cylSourceKey } from './CYLWebViewAddress';
 import { cylRenderReloadAllowed } from './CYLWebViewPageLifecycle';
+
+/** [EN] The default question before a form is sent again, as a browser asks it. [CN] 表单重新发送前的默认询问，与浏览器一致。 */
+export function cylAskToResubmit(uiContext: UIContext): Promise<boolean> {
+  const chinese: boolean = i18n.System.getSystemLanguage().startsWith('zh');
+  return new Promise<boolean>((resolve: (yes: boolean) => void): void => {
+    uiContext.showAlertDialog({
+      title: chinese ? '确认重新提交表单' : 'Confirm form resubmission',
+      message: chinese ? '此页面来自表单提交。继续将再次发送表单，之前的操作（例如付款）可能会重复。' :
+        'This page came from a form. Going on sends the form again, which may repeat what it did (a payment, for example).',
+      primaryButton: {
+        value: chinese ? '取消' : 'Cancel',
+        action: (): void => resolve(false)
+      },
+      secondaryButton: {
+        value: chinese ? '继续' : 'Continue',
+        action: (): void => resolve(true)
+      },
+      cancel: (): void => resolve(false)
+    });
+  });
+}
 
 /**
  * [EN] A Web component with its JSBridge engine (iOS: `CYLWebView`). Register modules in `onEngineCreated`; it runs
@@ -55,6 +78,14 @@ export struct CYLWebView {
    *      调用 `onPageLoadFailed`。
    */
   onRenderProcessGone: () => void = (): void => {};
+  /**
+   * [EN] A page that came from a form POST is loaded again (`Web.onDataResubmitted`): resolve true to send the form again. The default asks the
+   *      user with a dialog, as a browser does.
+   * [CN] 由表单 POST 得到的页面被再次加载（`Web.onDataResubmitted`）：返回 true 则重新发送表单。默认与浏览器一样弹出对话框询问用户。
+   */
+  confirmFormResubmission: () => Promise<boolean> = (): Promise<boolean> => cylAskToResubmit(this.getUIContext());
+  /** [EN] The form was not sent again: the page stays as it is. [CN] 表单没有重新发送：页面保持原样。 */
+  onFormResubmissionCancelled: () => void = (): void => {};
 
   private engine?: CYLJSBridgeEngine;
   // [EN] When the render process ended last, 0 never. [CN] 渲染进程上次退出的时间，0 表示从未。
@@ -164,6 +195,10 @@ export struct CYLWebView {
       })
       .onRenderExited(() => {
         this.renderExited();
+      })
+      .onDataResubmitted((event: OnDataResubmittedEvent) => {
+        cylAnswerResubmission(this.confirmFormResubmission, (): void => event.handler.resend(), (): void => event.handler.cancel(),
+          this.onFormResubmissionCancelled);
       })
       .onScroll((event: OnScrollEvent) => {
         this.onPageScroll(event.xOffset, event.yOffset);
