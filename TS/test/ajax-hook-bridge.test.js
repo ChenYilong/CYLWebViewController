@@ -881,3 +881,27 @@ test('an xhr opened again before the first request was handed over sends only th
   await tick();
   assert.deepStrictEqual(p.native.filter((call) => call.method === 'open').map((call) => call.params.url), ['/second']);
 });
+
+test('pageshow persisted: a handler that aborts one request and opens another again ends each at most once', async () => {
+  const p = page();
+  const [first, second, third] = [0, 1, 2].map(() => new p.window.XMLHttpRequest());
+  for (const xhr of [first, second, third]) { xhr.open('GET', '/slow'); xhr.send(); }
+  await tick();
+  const secondLog = record(second);
+  const thirdLog = record(third);
+  first.onerror = () => { second.abort(); third.open('GET', '/again'); };
+  p.emit('pageshow', { persisted: true });
+  const ends = (log) => log.callbacks.filter((event) => event === 'loadend').length;
+  assert.strictEqual(ends(secondLog), 1);
+  assert.strictEqual(ends(thirdLog), 0);
+});
+
+test('a request id of Math.random can use all 52 bits', () => {
+  const random = Math.random;
+  Math.random = () => 0.999999;
+  try {
+    assert.ok(page().XHR.globalId > Math.pow(2, 51));
+  } finally {
+    Math.random = random;
+  }
+});
