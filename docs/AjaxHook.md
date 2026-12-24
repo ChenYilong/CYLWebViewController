@@ -180,8 +180,9 @@ Task 13 (2026-12-13, owner: "Android 也实现原生 ajax 模块").
   - **Synchronous requests** (`open(…, false)`): the page waits inside `window.prompt`; the module's
     `syncCallExecutor` runs the call off the main thread and the engine confirms the prompt afterwards, so the app
     stays responsive (60 seconds at most).
-  - **A new page** (`onPageStarted`) cancels the requests of the old one; no message of them reaches the new page.
-  - **Request ids** start at a random value below 10^9 in every frame, so the ids of two frames do not overlap in
+  - **A new page** (`onPageStarted`) cancels the requests of the old one; no message of them reaches the new page. A
+    `keepalive` request that was already sent goes on.
+  - **Request ids** start at a random value in a wide range in every frame, so the ids of two frames do not overlap in
     practice (native code keys requests by id).
   - **Wrappers:** Flutter `CYLWebView(enableAjaxHook: true)`; React Native
     `CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)`. Both only pass the flag to this core.
@@ -198,7 +199,8 @@ Task 13 (2026-12-13, owner: "Android 也实现原生 ajax 模块").
   301 / 302 把 POST 变为 GET，303 把 HEAD 以外的方法变为 GET，307 / 308 保留方法与 body，最多 20 次。**Body**：文本、
   类型化数组 / `ArrayBuffer` / `Blob`（base64）、`FormData`（带文件的 multipart，或 urlencoded / text）。**同步请求**：页面在
   `window.prompt` 中等待，模块的 `syncCallExecutor` 在主线程之外执行，引擎随后确认 prompt，App 保持可响应，最长 60 秒。
-  **新页面**（`onPageStarted`）会取消旧页面的请求，且它们的消息不会到达新页面。**请求 id** 在每个 frame 中从 10^9 以下的
+  **新页面**（`onPageStarted`）会取消旧页面的请求，且它们的消息不会到达新页面；已经发出的 `keepalive` 请求继续执行。
+  **请求 id** 在每个 frame 中从很大范围内的
   随机值开始，两个 frame 的 id 实际上不会重叠（原生按 id 存放请求）。
   **封装**：Flutter `CYLWebView(enableAjaxHook: true)`；React Native `CYLWebViewHost.config = CYLJSBridgeConfig(enableAjaxHook = true)`，
   两者都只是把开关传给本核心。
@@ -264,20 +266,15 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 - **[CN]** Android：超过 `ajaxMaxResponseBytes` 的应答以状态 0 和错误结束。默认值为应用最大堆内存的十六分之一；该值是选定的，未经测量。
 - **[EN]** iOS: a hooked answer over `CYLJSBridgeConfig.ajaxMaxResponseBytes` (counted after decompression) ends with status 0 and an error. The default (0) is a sixteenth of the memory the app can still use (`os_proc_available_memory()`), or a sixteenth of a quarter of the physical memory where that is unknown; it was chosen, not measured. With Cronet the answer is received whole first and then refused.
 - **[CN]** iOS：超过 `CYLJSBridgeConfig.ajaxMaxResponseBytes`（解压之后计数）的 hook 应答以状态 0 和错误结束。默认值（0）为 App 仍可使用内存（`os_proc_available_memory()`）的十六分之一，未知时为物理内存四分之一的十六分之一；该值是选定的，未经测量。使用 Cronet 时应答先被完整接收，然后才被拒绝。
-- **[EN]** HarmonyOS (measured on an API 21 emulator): the Ajax hook sets no size limit of its own; an answer of 52,428,799 bytes reaches the page, and one of 52,428,800 bytes (50 MiB) or more fails in the system network kit (error 1007900023), so the request ends with status 0.
-- **[CN]** HarmonyOS（在 API 21 模拟器上实测）：Ajax hook 自身不设大小上限；52,428,799 字节的应答能到达页面，52,428,800 字节（50 MiB）及以上在系统网络套件中失败（错误 1007900023），请求以状态 0 结束。
+- **[EN]** HarmonyOS: an answer over `ajaxMaxResponseBytes` ends with status 0 and an error event. The default is a sixteenth of the memory the app can still use. Measured on an API 21 emulator with the earlier transport, which received the body as one piece: answers of 50 MiB or more failed in the system network kit (error 1007900023).
+- **[CN]** HarmonyOS：超过 `ajaxMaxResponseBytes` 的应答以状态 0 和 error 事件结束。默认值为应用还可使用内存的十六分之一。此前整体接收 body 的传输层在 API 21 模拟器上实测：50 MiB 及以上的应答在系统网络套件中失败（错误 1007900023）。
 - **[EN]** Android: a `dispatchCall` `send` of a request opened with `async=false` answers its callback later, from a network thread.
 - **[CN]** Android：以 `async=false` 打开的请求经 `dispatchCall` 发送 `send` 时，稍后在网络线程回调。
 
 ## Differences between the platforms / 各平台差异
 
-- **[EN]** `Referer`: the hook passes `document.referrer`, and native code decides what is sent. All platforms: nothing
-  for a frame without an origin or from https to http; another origin gets only the frame's origin and `/`. To the
-  page's own origin, a `document.referrer` of that origin is sent; otherwise iOS sends the frame's own address (without
-  fragment and user info), Android and HarmonyOS send the origin and `/`. `Referrer-Policy` is not read.
-- **[CN]** `Referer`：hook 传递 `document.referrer`，由原生代码决定实际发送值。各平台：没有源的 frame、以及 https 到 http
-  时不发送；发往其他源时只发送 frame 的源加 `/`。发往页面自己的源时，若 `document.referrer` 属于该源则发送它；否则 iOS
-  发送 frame 自己的地址（去掉 fragment 与用户信息），Android 与 HarmonyOS 发送源加 `/`。不读取 `Referrer-Policy`。
+- **[EN]** `Referer`: the hook passes the page's own address without the fragment, and native code decides what is sent. The page's own origin gets the full address, another origin only the origin, and nothing is sent from https to http. The meta values `no-referrer`, `origin`, `strict-origin` and `same-origin` and the `fetch` options `referrerPolicy` and `referrer: ''` are followed. An address over 4096 characters is cut to the origin. Limits: a `Referrer-Policy` response header is not seen, and with `same-origin` a redirect to another origin still gets the origin.
+- **[CN]** `Referer`：hook 传递页面自身的地址（不含 fragment），由原生代码决定实际发送值。页面自己的源得到完整地址，其他源只得到源，https 到 http 不发送。遵循 meta 值 `no-referrer`、`origin`、`strict-origin`、`same-origin`，以及 `fetch` 选项 `referrerPolicy` 与 `referrer: ''`。超过 4096 个字符的地址截为源。限制：看不到 `Referrer-Policy` 响应头；`same-origin` 下重定向到其他源仍会得到源。
 - **[EN]** A method override header (`X-HTTP-Method`, `X-HTTP-Method-Override`, `X-Method-Override`) with `CONNECT`,
   `TRACE` or `TRACK` is dropped on iOS, Android and HarmonyOS.
 - **[CN]** 值为 `CONNECT`、`TRACE`、`TRACK` 的方法覆盖头（`X-HTTP-Method`、`X-HTTP-Method-Override`、`X-Method-Override`）

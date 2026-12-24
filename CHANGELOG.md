@@ -1,6 +1,24 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Behaviour change**: the Ajax hook sends the page's own address (without the fragment) as `Referer` instead of the address of the page before it, and follows a meta referrer of `no-referrer`, `origin`, `strict-origin` or `same-origin`; Android and HarmonyOS now send the same as iOS for a directly opened page.
+- **[CN]** **行为变化**：Ajax hook 以页面自身地址（不含片段）作为 `Referer`，不再使用上一个页面的地址，并遵循 meta referrer 的 `no-referrer`、`origin`、`strict-origin` 与 `same-origin`；直接打开的页面在 Android、HarmonyOS 与 iOS 上发送一致。
+- **[EN]** `xhr.responseURL` is set from readyState 2 on (Android, HarmonyOS).
+- **[CN]** `xhr.responseURL` 从 readyState 2 起即有值（Android、HarmonyOS）。
+- **[EN]** `fetch('')` works in a `srcdoc` iframe.
+- **[CN]** `srcdoc` iframe 中的 `fetch('')` 现在可用。
+- **[EN]** Ajax request ids start in a wider range.
+- **[CN]** Ajax 请求 id 的起始值取自更大的范围。
+- **[EN]** `fetch` keeps the `keepalive` option. A text, `URLSearchParams`, `ArrayBuffer` or `FormData` (without files) body is handed over at once and the request goes on after the page is left; a `Blob` or `File` body is read first, and the request is lost when the page is left before that.
+- **[CN]** `fetch` 保留 `keepalive` 选项。文本、`URLSearchParams`、`ArrayBuffer` 与不含文件的 `FormData` 请求体立即交出，离开页面后请求继续执行；`Blob` 或 `File` 请求体要先读取，若在此之前离开页面，请求丢失。
+- **[EN]** A page restored from the back/forward cache gets an error event for every request that was still open, instead of waiting for ever.
+- **[CN]** 从后退/前进缓存恢复的页面，对仍未结束的每个请求收到 error 事件，而不是一直等待。
+- **[EN]** HarmonyOS: `ajaxMaxResponseBytes` limits the size of an answer the Ajax hook passes to the page.
+- **[CN]** HarmonyOS：`ajaxMaxResponseBytes` 限制 Ajax hook 传给页面的应答大小。
+- **[EN]** The Mini Program completes a typed address like CYLSearchViewController: http for `localhost`, `*.localhost` and IP literals.
+- **[CN]** 小程序按 CYLSearchViewController 的规则补全地址：`localhost`、`*.localhost` 与 IP 字面量用 http。
+- **[EN]** Examples: the test panels ask a failed probe again for a few seconds and restart the host mapping proxy for each mapped case.
+- **[CN]** 示例：测试面板会在数秒内重问失败的检查，并为每个带映射的用例重启主机映射代理。
 - **[EN]** **Behaviour change**, iOS: running hooked requests end when another page replaces the page; a `fetch` with `keepalive` goes on. An app with its own `WKWebView` calls `cancelAjaxRequests()` from `webView(_:didCommit:)`.
 - **[CN]** **行为变化**（iOS）：页面被另一个页面取代时，正在进行的 hook 请求随之结束；带 `keepalive` 的 `fetch` 继续。使用自己 `WKWebView` 的 App 在 `webView(_:didCommit:)` 中调用 `cancelAjaxRequests()`。
 - **[EN]** **Behaviour change**, iOS: hooked answers have a size limit by default (`ajaxMaxResponseBytes`: a sixteenth of the memory the app can still use); a larger answer ends with status 0.

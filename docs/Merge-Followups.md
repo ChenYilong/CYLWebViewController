@@ -384,7 +384,7 @@ TODO：
 
 ### HarmonyOS
 - [ ] Plain http does not go through the host mapping (card G fails; `dnsBurst` shows a wrong reason). May wait: same on `master`. / 明文 http 不经主机映射。可后续处理：`master` 相同。
-- [ ] There is no answer size limit setting; the system fails at 50 MiB (API 21 emulator). May wait: `master` has no setting on any platform. / 没有应答大小上限设置；系统在 50 MiB 处失败（API 21 模拟器）。可后续处理：`master` 各平台都没有该设置。
+- [x] HarmonyOS has the answer size limit `ajaxMaxResponseBytes`. / HarmonyOS 已有应答大小上限 `ajaxMaxResponseBytes`。
 - [ ] There is no fallback to the system DNS for a mapped host. May wait: same on `master`. / 映射主机没有系统 DNS 回退。可后续处理：`master` 相同。
 - [ ] Below 6.0 it is not run on a 5.x system. May wait: needs a 5.x system. / 6.0 以下的行为未在 5.x 系统上运行。可后续处理：需要 5.x 系统。
 - [ ] HarmonyOS has no opt-out from the app-wide proxy (multi-IP failover is written, `f14ff90`, node-tested, not run on a device). May wait: same on `master`. / HarmonyOS 无法退出全应用代理（多 IP 切换已编写，`f14ff90`，node 测试，未在设备上运行）。可后续处理：`master` 相同。

@@ -7,7 +7,8 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const root = path.join(__dirname, '..');
-const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+// [EN] A Windows checkout may have CRLF line ends; the patterns below are written for LF. [CN] Windows 检出可能是 CRLF 换行；下面的模式按 LF 编写。
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
 
 test('CI compiles the React Native device tests', () => {
   const workflow = read('.github/workflows/cross-platform.yml');

@@ -132,7 +132,7 @@ The address field against rule 11 of `examples`:
 | URL keyboard | Gap, two layers: `cyl-search-bar` passes no `type` to its `input`; and (from memory) `input` has no URL type |
 | No autocorrection, no capitalisation | No such setting on a Mini Program `input` (from memory); nothing to set |
 | Return key is Go and loads the text | `return-key-type="go"`; `submit` → `go` {url} |
-| A text without a scheme gets one | None in CYLSearch: `cylAddressForInput` of this package's core (the Android rule) |
+| A text without a scheme gets one | None in CYLSearch: `cylAddressForInput` of this package's core (the rule of `CYLSearchURLCompletion.completedURL`) |
 | The text follows the page | Only after the return: `bind:load` reports `detail.src`, the address page shows it. Not while the page is shown (another page) |
 | Focus selects the whole text | Gap: `cyl-search-bar` passes no `selection-start` / `selection-end` to its `input` |
 | Cancel puts the current address back | `shows-cancel-button-when-editing`, `cancel` → `setText(address, false)`. Leaving the field in another way does not put it back |

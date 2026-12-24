@@ -5,13 +5,13 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
 ## Request bodies / 请求 body
 
 - **[EN]** (#33) Since the iOS 17 change there is no `NSURLProtocol` road: nothing registers `http` / `https`, so WebKit
-  sends form posts, `<input type="submit">` forms and `fetch(..., {keepalive})` itself with their bodies, and
-  `XMLHttpRequest`, `fetch` and of a hooked page are sent by native code (the Ajax hook) with the
-  body; `navigator.sendBeacon` is sent by WebKit itself with its body. Your own `NSURLProtocol` is no longer needed to keep a body, and the library no longer touches the process-wide
+  sends form posts, `<input type="submit">` forms and, without the hook, `fetch(..., {keepalive})` itself with their
+  bodies. In a hooked page `XMLHttpRequest` and `fetch` are sent by native code (the Ajax hook) with the body; a
+  `keepalive` request goes on after the page is left, except with a `Blob` or `File` body; `navigator.sendBeacon` is sent by WebKit itself with its body. Your own `NSURLProtocol` is no longer needed to keep a body, and the library no longer touches the process-wide
   protocol registration. Tests: `testSendBeaconReachesTheServerWithItsBody`, `testSubmitButtonFormKeepsItsBody`.
 - **[CN]** （#33）iOS 17 改造之后不再有 `NSURLProtocol` 方案：没有任何代码注册 `http` / `https`，WebKit 自己发送表单、
-  `<input type="submit">` 表单与 `fetch(..., {keepalive})` 并带 body；被 hook 页面的 `XMLHttpRequest`、`fetch`
-  由原生代码（Ajax hook）发送并带 body；`navigator.sendBeacon` 由 WebKit 自己带 body 发送。保留 body 不再需要自己的 `NSURLProtocol`，本库也不再触碰进程级的
+  `<input type="submit">` 表单，以及未 hook 时的 `fetch(..., {keepalive})`，并带 body。被 hook 页面的 `XMLHttpRequest`、`fetch`
+  由原生代码（Ajax hook）发送并带 body；`keepalive` 请求在离开页面后继续执行，`Blob` 或 `File` 请求体除外；`navigator.sendBeacon` 由 WebKit 自己带 body 发送。保留 body 不再需要自己的 `NSURLProtocol`，本库也不再触碰进程级的
   protocol 注册。测试：`testSendBeaconReachesTheServerWithItsBody`、`testSubmitButtonFormKeepsItsBody`。
 
 ## Offline resources / 离线资源
