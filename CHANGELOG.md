@@ -7,6 +7,8 @@
 - **[CN]** Android、Flutter、React Native：启用 HTTPDNS 的 App 可能因未捕获的 `SocketException` “Socket is closed” 退出；CYLCURLNetworking 1.101.2 已修复。
 - **[EN]** iOS: CYLCURLNetworking is required by version (1.101.2 up to the next minor version) instead of by commit.
 - **[CN]** iOS：CYLCURLNetworking 改为按版本号依赖（1.101.2 起、下一个次版本号之前），不再按提交固定。
+- **[EN]** iOS, with the libcurl engine: a 3xx answer without a `Location` header now reaches the page with its real status and body; before, the page got status 0.
+- **[CN]** iOS（libcurl 引擎）：不带 `Location` 头的 3xx 应答现在以真实的状态码和内容到达页面；此前页面得到状态 0。
 - **[EN]** iOS, Ajax: `X-HTTP-Method`, `X-HTTP-Method-Override` and `X-Method-Override` set by a page are dropped when the value names `CONNECT`, `TRACE` or `TRACK`.
 - **[CN]** iOS，Ajax：页面设置的 `X-HTTP-Method`、`X-HTTP-Method-Override`、`X-Method-Override`，当值中含 `CONNECT`、`TRACE` 或 `TRACK` 时被丢弃。
 - **[EN]** **Behaviour change**, iOS, Ajax: a redirect to an address with a user name or password ends in a network error when the target is of another origin than the page or the chain has left the page's origin.
@@ -17,8 +19,8 @@
 - **[CN]** iOS，`CYLWebBrowserViewController`：加载失败后的重试与刷新加载失败的那个地址，而不是它之前的页面；错误页显示该地址。刷新失败时仍按重新加载处理，app 链接失败后回到它之前的页面，后退或前进失败后历史记录保持不变。
 - **[EN]** iOS, `CYLWebHostMapping`: `stop()` while the proxy is still starting is no longer undone by the late start, and every completion of `setHostMappings` is called once (`false` after `stop()`).
 - **[CN]** iOS，`CYLWebHostMapping`：代理仍在启动时调用的 `stop()` 不再被稍后完成的启动撤销；`setHostMappings` 的每个 completion 都调用一次（`stop()` 之后为 `false`）。
-- **[EN]** iOS, `CYLWebHostMapping`: `stop()` also clears the mapping of the installed Cronet or libcurl engine and calls `mappingsHandler` with an empty dictionary. libcurl can still use an old address for a host it already used, from its DNS cache (about 60 s) or over an open connection.
-- **[CN]** iOS，`CYLWebHostMapping`：`stop()` 同时清除已安装的 Cronet 或 libcurl 引擎的映射，并以空字典调用 `mappingsHandler`。对已经访问过的主机，libcurl 仍可能从其 DNS 缓存（约 60 秒）或已打开的连接使用旧地址。
+- **[EN]** iOS, `CYLWebHostMapping`: `stop()` also clears the mapping of the installed Cronet or libcurl engine and calls `mappingsHandler` with an empty dictionary.
+- **[CN]** iOS，`CYLWebHostMapping`：`stop()` 同时清除已安装的 Cronet 或 libcurl 引擎的映射，并以空字典调用 `mappingsHandler`。
 - **[EN]** **Behaviour change**, iOS and Android, Ajax: once a redirect chain has left the page's origin, the request stays cross-origin, also when it comes back: every answer needs CORS and cookies need `withCredentials`, and after another origin has redirected to a different one `Origin` is `null`.
 - **[CN]** **行为变化**（iOS、Android，Ajax）：重定向链一旦离开页面的源，请求即保持跨源，回到页面的源也一样：之后每个应答都需要 CORS，cookie 需要 `withCredentials`；其他源重定向到另一个源之后，`Origin` 为 `null`。
 - **[EN]** **Behaviour change**, HarmonyOS, Ajax: an https page can request only https addresses, redirect targets included; `localhost`, `127.0.0.0/8` and `[::1]` stay allowed over http.
