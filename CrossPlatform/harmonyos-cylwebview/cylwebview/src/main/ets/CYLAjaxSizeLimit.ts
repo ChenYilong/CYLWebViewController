@@ -30,3 +30,54 @@ export function cylAjaxDeclaredTooLarge(method: string, headers: Map<string, str
   const length = (headers.get('content-length') ?? [''])[0].trim();
   return /^[0-9]+$/.test(length) && Number(length) > limit;
 }
+
+/**
+ * [EN] The body of one answer, collected part by part: rcp leaves `Response.body` empty once `onDataReceive` is
+ *      registered. `headers` and `add` return true when the request is to be cancelled. An answer with `location` may be
+ *      a redirect, whose body nobody reads: it is not cancelled, only no longer kept.
+ * [CN] 逐段收集一个应答的 body：注册 `onDataReceive` 后 rcp 的 `Response.body` 为空。`headers` 与 `add` 返回 true 时应取消请求。
+ *      带 `location` 的应答可能是重定向（其 body 无人读取）：不取消，只是不再保存。
+ */
+export class CYLAjaxBodyCollector {
+  /** [EN] The body went over the limit, or the headers say it will. [CN] body 超过上限，或响应头表明将超过。 */
+  over: boolean = false;
+  private parts: Array<Uint8Array> = [];
+  private length: number = 0;
+  private redirect: boolean = false;
+  private method: string;
+  private limit: number | undefined;
+
+  constructor(method: string, limit: number | undefined) {
+    this.method = method;
+    this.limit = limit;
+  }
+
+  headers(headers: Map<string, string[]>): boolean {
+    this.redirect = headers.has('location');
+    if (this.limit !== undefined && cylAjaxDeclaredTooLarge(this.method, headers, this.limit)) {
+      this.over = true;
+    }
+    return this.over;
+  }
+
+  add(part: Uint8Array): boolean {
+    this.length += part.byteLength;
+    if (this.over || (this.limit !== undefined && this.length > this.limit)) {
+      this.over = true;
+      this.parts = [];
+      return !this.redirect;
+    }
+    this.parts.push(part.slice());
+    return false;
+  }
+
+  body(): Uint8Array {
+    const body = new Uint8Array(this.over ? 0 : this.length);
+    let offset = 0;
+    this.parts.forEach((part: Uint8Array): void => {
+      body.set(part, offset);
+      offset += part.byteLength;
+    });
+    return body;
+  }
+}

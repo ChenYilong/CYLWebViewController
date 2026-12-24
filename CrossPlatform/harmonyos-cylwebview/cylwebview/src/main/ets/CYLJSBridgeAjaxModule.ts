@@ -1014,6 +1014,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           return refusal;
         }
       }
+      // [EN] Once per request, and the memory is read only without a setting. [CN] 每个请求计算一次；仅在未设置时读取内存。
+      const limit = cylAjaxResponseLimit(this.maxResponseBytes, this.maxResponseBytes > 0 ? null : this.freeBytes());
       for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
         if (request.aborted) {
           return this.errorProperties(request, 0, 'aborted', 'abort');
@@ -1053,7 +1055,6 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             outgoing.set('Cookie', cookie);
           }
         }
-        const limit = cylAjaxResponseLimit(this.maxResponseBytes, this.freeBytes());
         const answer = await this.transport.send({ token: request.key, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout,
           maxResponseBytes: limit });
         const answered = answer.url;

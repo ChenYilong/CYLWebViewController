@@ -76,3 +76,43 @@ test('a synchronous request stays refused before the network, whatever the limit
   assert.equal(sync.sent.length, 0);
   assert.match(sync.last.statusText, /synchronous/);
 });
+
+test('the collected body: under and at the limit whole, over it nothing and a cancel', () => {
+  const collect = (parts, headers = new Map(), max = 4) => {
+    const c = new limit.CYLAjaxBodyCollector('GET', max ?? undefined);
+    const cancels = [c.headers(headers), ...parts.map((p) => c.add(new Uint8Array(Buffer.from(p))))];
+    return [Buffer.from(c.body()).toString(), c.over, cancels.includes(true)];
+  };
+  assert.deepEqual(collect(['ab', 'c']), ['abc', false, false]);
+  assert.deepEqual(collect(['ab', 'cd']), ['abcd', false, false]);
+  assert.deepEqual(collect(['ab', 'cde', 'f']), ['', true, true]);
+  assert.deepEqual(collect([], new Map([['content-length', ['5']]])), ['', true, true]);
+  // [EN] A redirect with a large body is still followed. [CN] body 很大的重定向仍然跟随。
+  assert.deepEqual(collect(['abcde'], new Map([['location', ['/n']], ['content-length', ['5']]])), ['', true, false]);
+  assert.deepEqual(collect(['abcdefgh'], new Map(), null), ['abcdefgh', false, false]);
+});
+
+test('a part is copied: the buffer of the callback may be reused', () => {
+  const c = new limit.CYLAjaxBodyCollector('GET', 10);
+  const buffer = new Uint8Array([97, 98]);
+  c.add(buffer);
+  buffer.fill(0);
+  assert.equal(Buffer.from(c.body()).toString(), 'ab');
+});
+
+test('the memory is read only without a setting', async () => {
+  let reads = 0;
+  const mod = async (max) => {
+    const transport = { send: async (r) => ({ status: 200, statusText: '', headers: new Map(), url: r.url, ...body('a') }), abort: () => {} };
+    const module = new m.CYLJSBridgeAjaxModule(() => {}, transport, { cookieHeader: () => null, setCookie: () => {} }, codec);
+    module.maxResponseBytes = max;
+    module.freeBytes = () => { reads++; return 160; };
+    module.methods.get('open')({ id: 1, method: 'GET', url: '/x', href: 'https://example.com/', async: true }, null, 'https://example.com');
+    module.methods.get('send')({ id: 1 }, null, 'https://example.com');
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  };
+  await mod(4);
+  assert.equal(reads, 0);
+  await mod(0);
+  assert.equal(reads, 1);
+});

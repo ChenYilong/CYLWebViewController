@@ -9,7 +9,7 @@ import { rcp } from '@kit.RemoteCommunicationKit';
 import { webview } from '@kit.ArkWeb';
 import { util } from '@kit.ArkTS';
 import { hidebug } from '@kit.PerformanceAnalysisKit';
-import { cylAjaxDeclaredTooLarge } from './CYLAjaxSizeLimit';
+import { CYLAjaxBodyCollector } from './CYLAjaxSizeLimit';
 import { CYLAjaxCodec, CYLAjaxCookieStore, CYLAjaxRequest, CYLAjaxResponse, CYLAjaxTransport } from './CYLJSBridgeAjaxModule';
 import { CYLAbortRegistrar, CYLAjaxSlots } from './CYLAjaxSlots';
 
@@ -30,9 +30,8 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
 
   private async fetch(request: CYLAjaxRequest, onAbort: CYLAbortRegistrar): Promise<CYLAjaxResponse> {
     let session: rcp.Session | null = null;
-    // [EN] Set when the answer is stopped at the size limit; its headers. [CN] 应答因超过大小上限而停止时置位；及其响应头。
-    let tooLarge = false;
-    let received = 0;
+    // [EN] The body part by part, and the headers for an answer stopped at the size limit. [CN] 逐段收集的 body；以及因超限而停止时使用的响应头。
+    const collector = new CYLAjaxBodyCollector(request.method, request.maxResponseBytes);
     let headers = new Map<string, string[]>();
     try {
       const opened: rcp.Session = rcp.createSession();
@@ -42,28 +41,22 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
       request.headers.forEach((value: string, name: string): void => {
         header[name] = value;
       });
-      const limit = request.maxResponseBytes;
-      const stop = (): void => {
-        tooLarge = true;
-        opened.cancel();
-      };
-      // [EN] Headers and bytes as they come: the session is cancelled as soon as the answer is known to be too large. The
-      //      body is still collected by rcp, so the module checks its length too. [CN] 逐步接收响应头与字节：一旦确认应答过大就取消会话。
-      //      body 仍由 rcp 收集，因此模块也会检查其长度。
+      // [EN] Headers and bytes as they come: the session is cancelled as soon as the answer is known to be too large. With
+      //      `onDataReceive` registered the response has no `body`. [CN] 逐步接收响应头与字节：一旦确认应答过大就取消会话。
+      //      注册 `onDataReceive` 后应答没有 `body`。
       const configuration: rcp.Configuration = {
         transfer: { autoRedirect: false, timeout: { connectMs: request.timeoutMs, transferMs: request.timeoutMs } },
         tracing: {
           httpEventsHandler: {
             onHeaderReceive: (incoming: rcp.ResponseHeaders): void => {
               headers = CYLNetHttpAjaxTransport.headerMap(incoming);
-              if (limit !== undefined && cylAjaxDeclaredTooLarge(request.method, headers, limit)) {
-                stop();
+              if (collector.headers(headers)) {
+                opened.cancel();
               }
             },
             onDataReceive: (data: ArrayBuffer): void => {
-              received += data.byteLength;
-              if (limit !== undefined && received > limit && !tooLarge) {
-                stop();
+              if (collector.add(new Uint8Array(data))) {
+                opened.cancel();
               }
             }
           }
@@ -72,19 +65,24 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
       const outgoing = new rcp.Request(request.url, request.method, header as rcp.RequestHeaders,
         request.body === null ? undefined : CYLNetHttpAjaxTransport.exactBuffer(request.body), undefined, undefined, configuration);
       const answer = await session.fetch(outgoing);
+      // [EN] Also when `fetch` resolves after `cancel`: a cut body is never an answer. A redirect's body is not read.
+      // [CN] `cancel` 之后 `fetch` 仍成功时也一样：被截断的 body 绝不作为应答。重定向的 body 不读取。
+      if (collector.over && (answer.statusCode < 300 || answer.statusCode > 399)) {
+        return CYLNetHttpAjaxTransport.stopped(request.url, headers);
+      }
       return {
         status: answer.statusCode,
         statusText: '',
         headers: CYLNetHttpAjaxTransport.headerMap(answer.headers),
-        body: answer.body === undefined ? new Uint8Array(0) : new Uint8Array(answer.body),
+        body: collector.body(),
         // [EN] Redirects are off, so without an `effectiveUrl` the requested URL answered. [CN] 重定向已关闭，因此没有 `effectiveUrl` 时应答者就是请求的 URL。
         url: answer.effectiveUrl === undefined ? request.url : answer.effectiveUrl.toString()
       };
     } catch (error) {
-      if (!tooLarge) {
+      if (!collector.over) {
         throw error as Error;
       }
-      return { status: 0, statusText: '', headers: headers, body: new Uint8Array(0), url: request.url, tooLarge: true };
+      return CYLNetHttpAjaxTransport.stopped(request.url, headers);
     } finally {
       if (session !== null) {
         session.close();
@@ -94,6 +92,10 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
 
   abort(token: string): void {
     this.slots.abort(token);
+  }
+
+  private static stopped(url: string, headers: Map<string, string[]>): CYLAjaxResponse {
+    return { status: 0, statusText: '', headers: headers, body: new Uint8Array(0), url: url, tooLarge: true };
   }
 
   // [EN] Lower-case names to values. [CN] 小写名称到值。
