@@ -27,7 +27,7 @@ import {
   CYL_SCENARIO_TIMEOUT_MS, CYL_STATUS_FAILED, CYL_STATUS_MANUAL, CYL_STATUS_NOT_AVAILABLE, CYL_STATUS_NOT_PORTED,
   CYL_STATUS_PASSED, CYL_VERDICT_NONE, CYLCase, CYLCaseProbe, CYLChecklistLine, CYLRunRow, cylChecklist, cylCompareLine,
   cylCompareState, cylCompareSwitch, cylCoveredText, cylDefaultFieldText, cylFieldLabel, cylHasField, cylIsChecklist,
-  cylManualVerdict, cylProbeRow, cylRefusal, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows,
+  cylManualVerdict, cylProbeRow, cylRefusal, cylRunHostMapping, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows,
   cylRunningText, cylScore, cylSectionTitle, cylSingleSummary, cylStatusOf, cylStatusTitle, cylSummaryOf, cylSwitchUse,
   cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches
 } from './CYLExampleScenarioLogic';
@@ -306,17 +306,15 @@ export struct CYLExampleBrowserPage {
       if (this.mappingBeforeRun === null) {
         this.mappingBeforeRun = CYLWebHostMapping.isEnabled;
       }
-      if (mapping === null) {
-        if (CYLWebHostMapping.isEnabled) {
-          await CYLWebHostMapping.disable();
-          await this.restartLocalServerIfRunning();
-        }
-      } else {
-        const reason: string | null = await CYLWebHostMapping.enable(mapping);
+      await cylRunHostMapping(CYLWebHostMapping.isEnabled, mapping, async (): Promise<void> => {
+        await CYLWebHostMapping.disable();
+        await this.restartLocalServerIfRunning();
+      }, async (wanted: string): Promise<void> => {
+        const reason: string | null = await CYLWebHostMapping.enable(wanted);
         if (reason !== null) {
           throw new Error('host mapping: ' + reason);
         }
-      }
+      });
       if (c.group === 'localServer') {
         await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
       }

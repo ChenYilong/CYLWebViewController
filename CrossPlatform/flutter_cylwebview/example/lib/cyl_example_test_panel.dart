@@ -20,6 +20,11 @@ const String cylTestPlatformName = 'Flutter';
 ///      A switch of the data file that is not here is shown disabled, whatever its `api` says.
 /// [CN] 本示例有 Dart 调用可用的开关（docs/Example-Test-Panel.md）：`enableAjaxHook` 与 `useWebViewPool` 是 [CYLWebView] 的创建参数，
 ///      变化会生成新的视图；`hostMapping` 对应 [CYLWebViewHttpDns]。数据文件中不在此列的开关一律显示为不可用，不论其 `api` 写了什么。
+/// [EN] How often and how far apart a failed probe is asked again (8 s of waiting in all).
+/// [CN] 失败的检查再次执行的次数与间隔（共等待 8 秒）。
+const int cylAskAgainTimes = 16;
+Duration cylAskAgainDelay = const Duration(milliseconds: 500);
+
 const Set<String> cylTestLiveToggles = {'ajaxHook', 'webViewPool', 'hostMapping'};
 
 String _text(Object? value) => value == null ? 'null' : (value is num && value.isFinite && value == value.truncateToDouble() ? '${value.toInt()}' : '$value');
@@ -201,6 +206,9 @@ class CYLExampleTestModel extends ChangeNotifier {
     on
       ..clear()
       ..addAll(wanted);
+    // [EN] A run with a host mapping starts from a new proxy: a tunnel the last run left open still reaches its address.
+    // [CN] 带主机映射的运行使用新的代理：上一次运行遗留的隧道仍通向其旧地址。
+    if (wanted.contains('hostMapping')) await CYLWebViewHttpDns.disable();
     final previousFallback = await CYLWebViewHttpDns.fallbackToSystemDns;
     try {
       // [EN] The case's system-DNS setting holds for this run only (Android: `fallbackToSystemDns`); the previous value comes back (review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效（Android：`fallbackToSystemDns`）；之后恢复之前的值（#63 评审）。
@@ -236,18 +244,14 @@ class CYLExampleTestModel extends ChangeNotifier {
       expired.complete(null);
     });
     try {
-      for (final probe in info.probes) {
+      Future<CYLPanelRow> ask(Map probe) async {
         final id = '${probe['id']}';
         if (probe['where'] != 'page') {
           // [EN] A native probe reads the app's cookie store; the Flutter wrapper has no call for it. [CN] 原生检查读取 App 的 cookie 存储；Flutter 封装没有对应调用。
-          rows.add(CYLPanelRow(id, cylProbeLabel(id), false, 'native probe, not read here', skipped: true));
-          continue;
+          return CYLPanelRow(id, cylProbeLabel(id), false, 'native probe, not read here', skipped: true);
         }
         final raw = timedOut ? null : await Future.any([evaluate('${probe['js']}'), expired.future]);
-        if (timedOut) {
-          rows.add(CYLPanelRow(id, cylProbeLabel(id), false, 'timed out'));
-          continue;
-        }
+        if (timedOut) return CYLPanelRow(id, cylProbeLabel(id), false, 'timed out');
         Object? actual = raw;
         try {
           if (raw != null) actual = jsonDecode(raw);
@@ -255,7 +259,22 @@ class CYLExampleTestModel extends ChangeNotifier {
           actual = raw;
         }
         final expect = probe['expect'] as Map? ?? const {};
-        rows.add(CYLPanelRow(id, cylProbeLabel(id), cylProbePasses('${expect['op']}', actual, expect['value']), cylShorten(raw)));
+        return CYLPanelRow(id, cylProbeLabel(id), cylProbePasses('${expect['op']}', actual, expect['value']), cylShorten(raw));
+      }
+
+      final probes = info.probes.toList();
+      for (final probe in probes) {
+        rows.add(await ask(probe));
+      }
+      // [EN] A probe asked right after the load can be early: failed ones are asked again, within the same limit. [CN] 刚加载完就执行的检查可能过早：失败的在同一时限内再次执行。
+      for (var again = 0; again < cylAskAgainTimes && !timedOut && rows.any((row) => !row.ok && !row.skipped); again++) {
+        await Future.any([Future<void>.delayed(cylAskAgainDelay), expired.future]);
+        for (var i = 0; i < probes.length && !timedOut; i++) {
+          if (rows[i].ok || rows[i].skipped) continue;
+          final row = await ask(probes[i]);
+          // [EN] A row that already has an answer keeps it when the time runs out. [CN] 时限到达时，已有应答的行保留原应答。
+          if (!timedOut) rows[i] = row;
+        }
       }
     } finally {
       timer.cancel();

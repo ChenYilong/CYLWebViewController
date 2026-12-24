@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// [CN] 探针运算符、域名映射输入，以及共用数据文件中各开关在 Flutter 上的状态。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => cylAskAgainDelay = Duration.zero);
   test('probe operators (compared as text, as on Android)', () {
     expect(cylProbePasses('equals', 88, 88.0), isTrue);
     expect(cylProbePasses('equals', true, true), isTrue);
@@ -128,6 +129,40 @@ void main() {
     final timedOut = model.runs[info.id]!.rows.where((row) => row.value == 'timed out');
     expect(timedOut.length, probes);
     expect(timedOut.every((row) => !row.ok && !row.skipped), isTrue);
+  });
+
+  test('a failed probe is asked again, and one that stays wrong still fails', () async {
+    _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    var asked = 0;
+    final model = _model(
+        load: (_, _) async => null,
+        evaluate: (_) async {
+          asked++;
+          return null;
+        });
+    final info = model.infos.firstWhere((card) => card.id == 'githubLogin');
+    final probes = info.probes.where((probe) => probe['where'] == 'page').length;
+    await model.run(info);
+    expect(asked, probes * (cylAskAgainTimes + 1));
+    expect(model.runs[info.id]!.rows.where((row) => !row.ok && !row.skipped), isNotEmpty);
+  });
+
+  test('a run with a host mapping starts from a new proxy', () async {
+    final methods = <String>[];
+    const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(dns, (call) async {
+      methods.add(call.method);
+      return call.method == 'getFallbackToSystemDns' || call.method == 'enable' ? true : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(dns, null));
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    await model.run(model.infos.firstWhere((card) => card.id == 'dnsPollutedLoopback'));
+    expect(methods.where((method) => method == 'disable' || method == 'enable').toList(), ['disable', 'enable']);
   });
 
   // [EN] The status of a card is a CVCM tag (docs/instructions/examples.md, rule 16), and a tap on it opens the card.

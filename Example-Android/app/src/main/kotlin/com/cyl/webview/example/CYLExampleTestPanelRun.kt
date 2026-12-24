@@ -42,6 +42,7 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDon
     if (CYLPanelCard.PLACEHOLDER in url) url = url.replace(CYLPanelCard.PLACEHOLDER, text.trim())
     if (scenario.mapping.isNotEmpty()) fields["hostMapping"]?.text = text
     CYLWebViewHttpDns.fallbackToSystemDns = cylRunFallback(scenario.fallbackToSystemDns)
+    if (CYLPanelLogic.restartsProxy(scenario.runWith, off)) CYLWebViewHttpDns.disable()
     val errors = live().mapNotNull { toggle ->
         val want = toggle.id in scenario.runWith && toggle.id != off
         if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" }
@@ -76,15 +77,23 @@ internal fun CYLExampleTestPanel.probe(card: CYLPanelCard, callback: (CYLPanelRu
     // [EN] A script that never answers (a page that navigated away, a web view being destroyed) must not keep the run busy: after PROBE_SECONDS the missing rows fail with "timed out" (review of #61).
     // [CN] 永不应答的脚本（页面已跳走、WebView 正在销毁）不能让运行一直忙碌：PROBE_SECONDS 秒后，缺少结果的行以“timed out”判为失败（#61 评审）。
     handler.postDelayed({ rows.expire() }, PROBE_SECONDS * 1000L)
-    scenario.probes.forEachIndexed { index, probe ->
+    fun ask(index: Int, probe: CYLExampleProbe, askedAgain: Int) {
+        fun answered(raw: String?) {
+            if (CYLPanelLogic.asksAgain(CYLExampleScenarios.passes(probe.op, probe.expected, raw), askedAgain)) {
+                handler.postDelayed({ ask(index, probe, askedAgain + 1) }, CYLPanelLogic.ASK_AGAIN_MS)
+            } else {
+                done(index, probe, raw)
+            }
+        }
         if (probe.where == "native") {
             // [EN] The cookie store of Android's WebView is the app's: names of the host's cookies, HttpOnly ones included. [CN] Android WebView 的 cookie 存储即 App 的存储：该主机的 cookie 名称（含 HttpOnly）。
             val names = CookieManager.getInstance().getCookie("https://" + probe.host)?.split(";")?.map { it.substringBefore("=").trim() }.orEmpty()
-            done(index, probe, JSONArray(names).toString())
+            answered(JSONArray(names).toString())
         } else {
-            web.evaluateJavascript(probe.js ?: "null") { done(index, probe, it) }
+            web.evaluateJavascript(probe.js ?: "null") { answered(it) }
         }
     }
+    scenario.probes.forEachIndexed { index, probe -> ask(index, probe, 0) }
 }
 
 internal fun CYLExampleTestPanel.shorten(raw: String?): String = (raw ?: "null").removeSurrounding("\"").replace("\\\"", "\"").let { if (it.length > 60) it.take(57) + "..." else it }

@@ -43,7 +43,9 @@ import {
   cylFailedRun,
   cylFieldLabel,
   cylResolveUrl,
+  cylAskAgain,
   cylRow,
+  type CYLProbeDef,
   cylRun,
   cylRunAll,
   cylSettleMs,
@@ -295,7 +297,11 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       }
       const want = card.switches.includes(toggle.id) && toggle.id !== off;
       const mapping = toggle.id === 'hostMapping' && card.hasMapping ? fieldOf(card) : (inputsRef.current[toggle.id] ?? '');
-      // [EN] The host mapping is set again on every run that wants it: the field may have changed. [CN] 需要主机映射的每次运行都重新设置：输入框可能已更改。
+      // [EN] The host mapping is set again on every run that wants it: the field may have changed. The proxy starts anew, so
+      //      no tunnel of the run before is used. [CN] 需要主机映射的每次运行都重新设置：输入框可能已更改。代理重新启动，避免沿用上一次运行的隧道。
+      if (want && toggle.id === 'hostMapping') {
+        await CYLWebViewHttpDns.disable();
+      }
       if (onRef.current[toggle.id] !== want || (want && toggle.id === 'hostMapping')) {
         const error = await setSwitch(toggle.id, want, mapping);
         if (error !== null) {
@@ -319,18 +325,17 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     if (card.expectLoadFail || card.probes.length === 0) {
       return cylRun(card.expectLoadFail, true, null, []);
     }
-    const rows: CYLRow[] = [];
-    for (const probe of card.probes) {
+    const ask = async (probe: CYLProbeDef): Promise<CYLRow> => {
       if (probe.where === 'native' || probe.js === undefined) {
-        rows.push(cylSkippedRow(probe));
-        continue;
+        return cylSkippedRow(probe);
       }
       try {
-        rows.push(cylRow(probe, await CYLWebViewHostControl.evaluateJavaScript(cylOrigin(url), probe.js)));
+        return cylRow(probe, await CYLWebViewHostControl.evaluateJavaScript(cylOrigin(url), probe.js));
       } catch (error) {
-        rows.push({ ...cylRow(probe, undefined), ok: false, value: cylShorten(String(error)) });
+        return { ...cylRow(probe, undefined), ok: false, value: cylShorten(String(error)) };
       }
-    }
+    };
+    const rows = await cylAskAgain(card.probes, ask, (ms) => new Promise<void>((resolve) => setTimeout(() => resolve(), ms)));
     return cylRun(false, true, null, rows);
   }
 

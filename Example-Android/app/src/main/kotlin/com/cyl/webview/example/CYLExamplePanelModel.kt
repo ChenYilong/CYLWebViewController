@@ -97,6 +97,17 @@ object CYLPanelLogic {
     /** [EN] Seconds a run may take before it counts as timed out. [CN] 一次运行超过多少秒算超时。 */
     const val LIMIT_SECONDS = 30
 
+    // [EN] A probe asked right after the load can be early: a failed one is asked again, within the probes' time limit.
+    // [CN] 刚加载完就执行的检查可能过早：失败的检查在检查时限内再次执行。
+    const val ASK_AGAIN_TIMES = 16
+    const val ASK_AGAIN_MS = 500L
+
+    fun asksAgain(passed: Boolean, askedAgain: Int): Boolean = !passed && askedAgain < ASK_AGAIN_TIMES
+
+    // [EN] A run with a host mapping starts from a new proxy: a tunnel the last run left open still reaches its address.
+    // [CN] 带主机映射的运行使用新的代理：上一次运行遗留的隧道仍通向其旧地址。
+    fun restartsProxy(runWith: Collection<String>, off: String?): Boolean = "hostMapping" in runWith && off != "hostMapping"
+
     private val WORDS = mapOf("csrf" to "CSRF", "https" to "HTTPS", "http" to "HTTP", "url" to "URL", "dns" to "DNS", "xhr" to "XHR", "sso" to "SSO", "id" to "ID", "ip" to "IP", "js" to "JS", "sid" to "sid")
 
     /** [EN] `csrfToken` becomes "CSRF token", `httpOnlyHidden` "HTTP only hidden". [CN] 把 `csrfToken` 变成 “CSRF token”。 */

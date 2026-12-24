@@ -682,6 +682,40 @@ export function cylSwitchFlags(served: string[], selected: string[], off: string
   return served.map((id: string): boolean => id !== off && selected.includes(id));
 }
 
+// [EN] A probe asked right after the load can be early: failed ones are asked again for up to 8 s of waiting.
+// [CN] 刚加载完就执行的检查可能过早：失败的检查再次执行，最多等待 8 秒。
+export const CYL_ASK_AGAIN_TIMES: number = 16;
+export const CYL_ASK_AGAIN_MS: number = 500;
+
+export async function cylAskAgain(count: number, ask: (index: number) => Promise<CYLRunRow>,
+  sleep: (ms: number) => Promise<void>): Promise<CYLRunRow[]> {
+  const rows: CYLRunRow[] = [];
+  for (let i = 0; i < count; i++) {
+    rows.push(await ask(i));
+  }
+  for (let again = 0; again < CYL_ASK_AGAIN_TIMES && rows.some((row: CYLRunRow): boolean => !row.ok); again++) {
+    await sleep(CYL_ASK_AGAIN_MS);
+    for (let i = 0; i < count; i++) {
+      if (!rows[i].ok) {
+        rows[i] = await ask(i);
+      }
+    }
+  }
+  return rows;
+}
+
+/** [EN] The host mapping of a run: one that is on is turned off first, so no tunnel of the run before is used; then
+ *      `mapping` (null: none) is turned on. [CN] 一次运行的主机映射：已开启的先关闭，避免沿用上一次运行的隧道；再开启 `mapping`（null 表示不用）。 */
+export async function cylRunHostMapping(enabled: boolean, mapping: string | null, disable: () => Promise<void>,
+  enable: (mapping: string) => Promise<void>): Promise<void> {
+  if (enabled) {
+    await disable();
+  }
+  if (mapping !== null) {
+    await enable(mapping);
+  }
+}
+
 /** [EN] The mapping a run of `c` needs: its field's text, else the start parameter's; null when the card runs with the switch off. [CN] 运行 `c` 所需的映射：其输入框文字，否则为启动参数；卡片关闭该开关时为 null。 */
 export function cylRunMapping(c: CYLCase, fieldText: string, startText: string): string | null {
   if (!c.switches.includes('hostMapping')) {

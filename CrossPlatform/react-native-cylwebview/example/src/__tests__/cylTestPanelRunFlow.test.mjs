@@ -16,7 +16,7 @@ const catalog = JSON.parse(readFileSync(new URL('../../../../../Example-Shared/c
 
 // [EN] What the panel did to the native side. [CN] 面板对原生侧做过的操作。
 const native = { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [] };
-const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [] });
+const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [], evaluated: [], answer: () => '' });
 
 globalThis.cylStubs = {
   'react-native': {
@@ -31,7 +31,7 @@ globalThis.cylStubs = {
       getState: async () => ({ ajaxHook: native.ajaxHook, webViewPool: native.webViewPool }),
       setAjaxHook: async (on) => { native.log.push('ajaxHook ' + on); native.ajaxHook = on; },
       setUsesWebViewPool: async (on) => { native.log.push('webViewPool ' + on); native.webViewPool = on; },
-      evaluateJavaScript: async () => '',
+      evaluateJavaScript: async (origin, js) => { native.evaluated.push(js); return native.answer(js); },
     },
     CYLWebViewHttpDns: {
       isEnabled: async () => native.hostMapping,
@@ -84,6 +84,8 @@ const renderer = require('react-test-renderer');
 const { CYLExampleTestPanel } = await import('../CYLExampleTestPanel.tsx');
 const logic = await import('../cylPanelV2Logic.ts');
 const cards = logic.cylBuildCards(catalog, 'en');
+// [EN] The other tests answer every check wrongly and do not wait for the re-asks. [CN] 其他测试的检查结果都是错的，且不等待重问。
+if (logic.cylProbeRetry) Object.assign(logic.cylProbeRetry, { times: 0, everyMs: 0 });
 
 const flush = async () => { for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r)); };
 const textOf = (node) => (typeof node === 'string' ? node : node.children.map(textOf).join(''));
@@ -195,5 +197,29 @@ test('Compare on a host mapping card puts the switch back with the card mapping'
   await tap(tree, 'Compare ON vs OFF', logic.cylSettleMs(card) + 100);
   assert.equal(native.hostMapping, true);
   assert.deepEqual(native.mappings, { 'github.com': '127.0.0.1' });
+  await React.act(async () => tree.unmount());
+});
+
+test('a failed check is asked again, and one that stays wrong still fails', async () => {
+  const card = autoWith((c) => c.probes.some((p) => p.where !== 'native'));
+  const asked = card.probes.filter((p) => p.where !== 'native' && p.js !== undefined).length;
+  const tree = await render(loaded);
+  await open(tree, card);
+  Object.assign(logic.cylProbeRetry, { times: 16 });
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 1500);
+  Object.assign(logic.cylProbeRetry, { times: 0 });
+  assert.equal(native.evaluated.length, asked * 17);
+  assert.ok(texts(tree).some((t) => /checks passed|Page did not load/.test(t)), texts(tree).join('|'));
+  await React.act(async () => tree.unmount());
+});
+
+test('a run with a host mapping starts from a new proxy', async () => {
+  const card = cards.find((c) => c.id === 'dnsPollutedLoopback');
+  const tree = await render(refused);
+  await open(tree, card);
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  native.log.length = 0;
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  assert.deepEqual(native.log.filter((line) => line.startsWith('hostMapping')), ['hostMapping false', 'hostMapping true']);
   await React.act(async () => tree.unmount());
 });

@@ -6,7 +6,7 @@ import { CYLIndexPath } from 'cyl-collection-view-classify-menu';
 import { CYL_EXAMPLE_RAWFILE, CYLExampleSection, CYLExampleSections, CYLExampleTag } from './CYLExampleShared';
 import { CYLExampleLocalServer } from './CYLExampleLocalServer';
 import {
-  CYLCase, CYLCaseProbe, CYLRunRow, cylParseCases, cylProbePasses, cylProbeRow, cylRunUrl
+  CYLCase, CYLCaseProbe, CYLRunRow, cylParseCases, cylProbePasses, cylProbeRow, cylRunUrl, cylAskAgain
 } from './CYLExampleScenarioLogic';
 
 /** [EN] The key of this platform in the `api` and `notReady` maps of the data file. [CN] 本平台在数据文件 `api`、`notReady` 中的键。 */
@@ -119,8 +119,8 @@ export function cylExampleScenarioAddress(scenario: CYLCase, fieldText: string =
  */
 export async function cylExampleRunProbes(controller: webview.WebviewController, probes: CYLCaseProbe[]):
   Promise<CYLRunRow[]> {
-  const results: CYLRunRow[] = [];
-  for (const probe of probes) {
+  const ask = async (index: number): Promise<CYLRunRow> => {
+    const probe = probes[index];
     try {
       let actual = '';
       if (probe.where === 'page') {
@@ -129,10 +129,12 @@ export async function cylExampleRunProbes(controller: webview.WebviewController,
         const cookie = webview.WebCookieManager.fetchCookieSync('https://' + probe.host);
         actual = cookie.split(';').map((pair: string): string => pair.split('=')[0].trim()).join(',');
       }
-      results.push(cylProbeRow(probe.id, cylProbePasses(probe.op, actual, probe.expected), actual));
+      return cylProbeRow(probe.id, cylProbePasses(probe.op, actual, probe.expected), actual);
     } catch (error) {
-      results.push(cylProbeRow(probe.id, false, (error as Error).message));
+      return cylProbeRow(probe.id, false, (error as Error).message);
     }
-  }
-  return results;
+  };
+  return cylAskAgain(probes.length, ask, (ms: number): Promise<void> => new Promise<void>((resolve: () => void): void => {
+    setTimeout(resolve, ms);
+  }));
 }

@@ -333,3 +333,29 @@ test('case D is not available on HarmonyOS, its neighbours still run', () => {
   assert.match(d.reason, /system DNS/);
   for (const id of ['dnsPollutedLoopback', 'dnsCorrectIp']) assert.equal(live.find((c) => c.id === id).available, true, id);
 });
+
+test('a failed probe is asked again, and a result that stays wrong still fails', async () => {
+  const L = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  const asked = [0, 0, 0];
+  const waits = [];
+  const rows = await L.cylAskAgain(3, async (i) => {
+    asked[i] += 1;
+    return new L.CYLRunRow('p' + i, 'p' + i, i === 0 || (i === 1 && asked[i] === 3), String(asked[i]));
+  }, async (ms) => { waits.push(ms); });
+  assert.deepEqual(rows.map((r) => r.ok), [true, true, false]);
+  assert.deepEqual(asked, [1, 3, 17]);
+  assert.ok(waits.reduce((a, b) => a + b, 0) <= 10000);
+});
+
+test('a run with a mapping starts from a new proxy', async () => {
+  const L = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  const calls = async (enabled, mapping) => {
+    const log = [];
+    await L.cylRunHostMapping(enabled, mapping, async () => { log.push('disable'); }, async (m) => { log.push('enable ' + m); });
+    return log;
+  };
+  assert.deepEqual(await calls(true, 'a=1'), ['disable', 'enable a=1']);
+  assert.deepEqual(await calls(false, 'a=1'), ['enable a=1']);
+  assert.deepEqual(await calls(true, null), ['disable']);
+  assert.deepEqual(await calls(false, null), []);
+});
