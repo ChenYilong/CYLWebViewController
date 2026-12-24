@@ -5,7 +5,6 @@
 
 import CYLSearchViewController
 import CYLTabBarController
-import CYLTableViewPlaceHolder
 import UIKit
 import WebKit
 

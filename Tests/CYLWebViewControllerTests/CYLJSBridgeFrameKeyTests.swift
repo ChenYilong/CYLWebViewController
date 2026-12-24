@@ -147,6 +147,10 @@ final class CYLJSBridgeFrameKeyTests: XCTestCase {
         }
         XCTAssertEqual(answer("iframeData")["keys"] as? [String], ["a", "cylFrameURL"], result)
         XCTAssertEqual(answer("iframeNone")["keys"] as? [String], ["cylFrameURL"], result)
+        // [EN] The page is https: the key `sealed` adds for mixed content (`cylPageIsHTTPS`) never reaches an app's module, and data that was nil stays nil. [CN] 页面是 https：`sealed` 为混合内容添加的键（`cylPageIsHTTPS`）绝不会到达 App 的模块，原本为 nil 的数据仍是 nil。
+        for name in ["mainEmpty", "mainNone", "iframeData", "iframeNone", "iframeSync", "iframeSyncNone", "sandbox", "forged"] {
+            XCTAssertFalse((answer(name)["keys"] as? [String] ?? []).contains(CYLJSBridgeEngine.pageIsHTTPSKey), "\(name): \(result)")
+        }
         XCTAssertEqual(answer("sandbox")["frameURL"] as? String, "null", result)
         XCTAssertEqual(answer("forged")["frameURL"] as? String, site, "a forged value is replaced: \(result)")
     }

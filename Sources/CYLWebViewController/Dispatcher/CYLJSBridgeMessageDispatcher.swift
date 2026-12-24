@@ -96,7 +96,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
         let fromPage = params?[CYLJSBridgeEngine.frameOriginKey] is String
         var frameKeys: [String: Any] = [:]
         if fromPage {
-            for key in [CYLJSBridgeEngine.frameURLKey, CYLJSBridgeEngine.frameOriginKey, CYLJSBridgeEngine.frameInfoKey] {
+            for key in [CYLJSBridgeEngine.frameURLKey, CYLJSBridgeEngine.frameOriginKey, CYLJSBridgeEngine.frameInfoKey, CYLJSBridgeEngine.pageIsHTTPSKey] {
                 if let value = params?[key] { frameKeys[key] = value }
                 params?[key] = nil
             }
