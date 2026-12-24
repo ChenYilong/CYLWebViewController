@@ -334,6 +334,8 @@ export function Request(input, options) {
     this.mode = input.mode
     this.signal = input.signal
     this.keepalive = input.keepalive
+    this.referrer = input.referrer
+    this.referrerPolicy = input.referrerPolicy
     if (!body && input._bodyInit != null) {
       body = input._bodyInit
       input.bodyUsed = true
@@ -350,7 +352,9 @@ export function Request(input, options) {
   this.mode = options.mode || this.mode || null
   this.signal = options.signal || this.signal
   this.keepalive = options.keepalive !== undefined ? !!options.keepalive : !!this.keepalive
-  this.referrer = null
+  // `referrer`: only '' (send none) is followed. Limit: another address of the page's origin is not sent as the claim.
+  this.referrer = options.referrer !== undefined ? options.referrer : this.referrer !== undefined ? this.referrer : null
+  this.referrerPolicy = options.referrerPolicy !== undefined ? options.referrerPolicy : this.referrerPolicy || ''
 
   if ((this.method === 'GET' || this.method === 'HEAD') && body) {
     throw new TypeError('Body not allowed for GET or HEAD requests')
@@ -507,6 +511,11 @@ export function fetch(input, init) {
     }
 
     xhr.open(request.method, fixUrl(request.url), true)
+
+    var referrerPolicy = request.referrer === '' ? 'no-referrer' : request.referrerPolicy
+    if (referrerPolicy) {
+      xhr.cylReferrerPolicy = referrerPolicy
+    }
 
     if (request.keepalive) {
       // The request outlives the page: native code does not cancel it, and the hook hands it over inside `send`,

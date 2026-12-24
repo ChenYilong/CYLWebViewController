@@ -769,3 +769,28 @@ test('pageshow persisted: a throwing handler of the page leaves no other request
   assert.deepStrictEqual(events.callbacks, ['readystatechange:4', 'error', 'loadend']);
   assert.deepStrictEqual(thrown, ['page handler']);
 });
+
+// [EN] What `fetch` with these options hands to native code as the referer. [CN] 带这些选项的 `fetch` 交给原生的 referer。
+async function fetchReferer(input, options, meta) {
+  const p = page({ location: deep, meta });
+  const { fetch, Request } = fetchOn(p);
+  fetch(typeof input === 'function' ? input(Request) : input, options);
+  await tick();
+  return p.last('open').params.referer;
+}
+
+test('fetch referrerPolicy wins over the meta policy, from the options and from a Request', async () => {
+  assert.strictEqual(await fetchReferer('/x', { referrerPolicy: 'no-referrer' }), '');
+  assert.strictEqual(await fetchReferer('/x', { referrerPolicy: 'origin' }), 'https://example.com/');
+  assert.strictEqual(await fetchReferer((R) => new R('/x', { referrerPolicy: 'no-referrer' })), '');
+  assert.strictEqual(await fetchReferer((R) => new R(new R('/x', { referrerPolicy: 'no-referrer' })).clone()), '');
+  assert.strictEqual(await fetchReferer('/x', { referrerPolicy: 'unsafe-url' }, [['referrer', 'no-referrer']]), 'https://example.com/a/b?q=1');
+  assert.strictEqual(await fetchReferer('/x', { referrerPolicy: '' }, [['referrer', 'no-referrer']]), '');
+});
+
+test('fetch with an empty referrer sends none, from the options and from a Request', async () => {
+  assert.strictEqual(await fetchReferer('/x', { referrer: '' }), '');
+  assert.strictEqual(await fetchReferer((R) => new R('/x', { referrer: '' })), '');
+  assert.strictEqual(await fetchReferer((R) => new R(new R('/x', { referrer: '' }))), '');
+  assert.strictEqual(await fetchReferer('/x'), 'https://example.com/a/b?q=1');
+});
