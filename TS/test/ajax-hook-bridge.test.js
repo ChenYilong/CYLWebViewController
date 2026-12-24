@@ -794,3 +794,12 @@ test('fetch with an empty referrer sends none, from the options and from a Reque
   assert.strictEqual(await fetchReferer((R) => new R(new R('/x', { referrer: '' }))), '');
   assert.strictEqual(await fetchReferer('/x'), 'https://example.com/a/b?q=1');
 });
+
+test('a page address over 4096 characters is cut to the origin, as a browser does', async () => {
+  const at = (length) => {
+    const href = 'https://example.com/' + 'a'.repeat(length - 'https://example.com/'.length);
+    return { href, location: { protocol: 'https:', hostname: 'example.com', port: '', href: href + '#part' } };
+  };
+  assert.strictEqual(await refererSent({ location: at(4096).location }), at(4096).href);
+  assert.strictEqual(await refererSent({ location: at(4097).location }), 'https://example.com/');
+});

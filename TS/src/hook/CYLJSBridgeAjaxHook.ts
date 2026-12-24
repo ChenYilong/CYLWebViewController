@@ -749,10 +749,11 @@ function refererOfPage(url: string, own_policy?: string): string | null {
 		if (policy === 'same-origin' && new URL(url, document.baseURI).origin !== own.origin) {
 			return '';
 		}
+		// [EN] As a browser: an address over 4096 characters is cut to the origin. [CN] 与浏览器一致：超过 4096 个字符时只发送源。
+		return page.length > 4096 ? own.origin + '/' : page;
 	} catch (e) {
 		return '';
 	}
-	return page;
 }
 
 /**
