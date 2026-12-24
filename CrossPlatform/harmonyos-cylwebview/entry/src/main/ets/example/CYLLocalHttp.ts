@@ -181,9 +181,9 @@ export function cylFormEncode(text: string): string {
 
 /**
  * [EN] False when the path, after percent-decoding, has a `..` segment (also with `\` as separator), a NUL byte, or a bad
- *      percent sequence: `/web/../x`, `/web/%2e%2e/x`, `/web/%2E%2E%2Fx`, `/web/..%5cx`. Android checks only the plain text.
+ *      percent sequence: `/web/../x`, `/web/%2e%2e/x`, `/web/%2E%2E%2Fx`, `/web/..%5cx`.
  * [CN] 路径经百分号解码后含 `..` 段（`\` 也算分隔符）、NUL 字节或非法百分号序列时返回 false：`/web/../x`、`/web/%2e%2e/x`、
- *      `/web/%2E%2E%2Fx`、`/web/..%5cx`。Android 只检查明文。
+ *      `/web/%2E%2E%2Fx`、`/web/..%5cx`。
  */
 export function cylIsSafePath(path: string): boolean {
   const bytes = cylPercentDecodeBytes(path, false);

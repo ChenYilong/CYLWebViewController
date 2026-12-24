@@ -2,11 +2,13 @@
 //      reusable Web instance to hand out (a Web component belongs to a page of the UI tree), so the HarmonyOS "pool" is what
 //      the platform offers: engine start-up, socket preconnect (`prepareForPageLoad`, 1 to 6 sockets) and page prefetch
 //      (`prefetchPage`: one URL, not twice within 500 ms, cached about 5 minutes). Read in the ArkWeb reference on 2026-12-18.
-//      UNVERIFIED: static code, not compiled, not run on a device (docs/HarmonyOS-Pool-HostMapping.md).
+//      UNVERIFIED: compiled (`hvigorw assembleHap`, 2026-12-19), node-tested, not run on an emulator or a device
+//      (docs/HarmonyOS-Pool-HostMapping.md).
 // [CN] 鸿蒙预加载（“池”）中不依赖 ArkUI 的规则：哪些调用允许、何时允许。ArkWeb 没有可复用的 Web 实例可供取用（Web 组件属于 UI 树中的
 //      页面），因此鸿蒙的“池”就是平台提供的能力：引擎启动、预连接（`prepareForPageLoad`，1 到 6 个 socket）、页面预取（`prefetchPage`：
 //      只取一个 URL，500 毫秒内不得重复调用，缓存约 5 分钟）。依据 2026-12-18 的 ArkWeb 参考文档。
-//      未验证：静态代码，未编译，未在设备上运行（docs/HarmonyOS-Pool-HostMapping.md）。
+//      未验证：已编译（`hvigorw assembleHap`，2026-12-19），有 node 测试，未在模拟器或设备上运行
+//      （docs/HarmonyOS-Pool-HostMapping.md）。
 
 export const CYL_PREFETCH_MIN_INTERVAL_MS: number = 500;
 export const CYL_PRECONNECT_MAX_SOCKETS: number = 6;

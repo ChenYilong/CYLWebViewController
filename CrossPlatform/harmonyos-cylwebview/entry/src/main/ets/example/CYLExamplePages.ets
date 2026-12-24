@@ -154,8 +154,8 @@ export struct CYLExampleBrowserPage {
   // [EN] The `hostMapping` switch as it was before the running card set its own (null: nothing to put back). [CN] 运行中的卡片设置自己的 `hostMapping` 开关之前的状态（null：无需恢复）。
   private mappingBeforeRun: boolean | null = null;
   private switchSelected: string[] = [];
-  // [EN] UNVERIFIED (static code). The browser is made again when the Ajax hook is switched: the engine reads the script
-  //      when it is created. [CN] 未验证（静态代码）。切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本。
+  // [EN] The browser is made again when the Ajax hook is switched: the engine reads the script when it is created (seen on
+  //      the emulator, 2026-12-19). [CN] 切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本（2026-12-19 在模拟器上确认）。
   @State private browserVisible: boolean = true;
 
   aboutToAppear(): void {
@@ -216,10 +216,11 @@ export struct CYLExampleBrowserPage {
     const served = cylSwitchUse(c, this.testData.unserved).served;
     this.switchServed = served;
     this.showSwitches(served, this.liveSwitches());
-    // [EN] UNVERIFIED (static code): `ajaxHook`, `webViewPool` and `hostMapping` are live on HarmonyOS now, so the tags of the case are
-    //      selectable and change the switches (`menuDidChangeSelectedItems` is the name of the Android port and was seen working on
-    //      the emulator for `ajaxHook`). [CN] 未验证（静态代码）：`ajaxHook`、`webViewPool`、`hostMapping` 现在在鸿蒙上可用，
-    //      因此用例的标签可选并会改变开关。
+    // [EN] `ajaxHook`, `webViewPool` and `hostMapping` are live on HarmonyOS, so the tags of the case are selectable and change
+    //      the switches (`menuDidChangeSelectedItems` is the name of the Android port). Run on the emulator for `ajaxHook` and
+    //      `hostMapping`; `webViewPool` was never run. [CN] `ajaxHook`、`webViewPool`、`hostMapping` 在鸿蒙上可用，因此用例的标签
+    //      可选并会改变开关（`menuDidChangeSelectedItems` 是 Android 版的名称）。`ajaxHook` 与 `hostMapping` 已在模拟器上运行；
+    //      `webViewPool` 从未运行过。
     const switchDelegate: CYLMenuDelegate = {
       menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
         this.applySwitches(cylMergedSwitches(served, indexPaths.map((p: CYLIndexPath): string => served[p.item]), this.liveSwitches()));
@@ -455,12 +456,12 @@ export struct CYLExampleBrowserPage {
     }, 0);
   }
 
-  // [EN] UNVERIFIED (static code, docs/HarmonyOS-Pool-HostMapping.md). `webViewPool`: the preload calls of
+  // [EN] `webViewPool` (UNVERIFIED, never run; docs/HarmonyOS-Pool-HostMapping.md): the preload calls of
   //      `CYLWebViewPreloader` (a scenario is prefetched before it loads). `hostMapping`: the local proxy of
   //      `CYLWebHostMapping`, with the mapping of the debug start parameter `--ps hostMappings "host=ip"` (empty: every host
-  //      goes through the proxy and the system resolver, which shows the proxy path alone).
-  // [CN] 未验证（静态代码）。`webViewPool`：`CYLWebViewPreloader` 的预加载调用（场景加载前先预取）。`hostMapping`：`CYLWebHostMapping`
-  //      的本地代理，映射取自调试启动参数 `--ps hostMappings "host=ip"`（为空时所有主机经代理并由系统解析，只展示代理路径）。
+  //      goes through the proxy and the system resolver, which shows the proxy path alone); run on the emulator.
+  // [CN] `webViewPool`（未验证，从未运行）：`CYLWebViewPreloader` 的预加载调用（场景加载前先预取）。`hostMapping`：`CYLWebHostMapping`
+  //      的本地代理，映射取自调试启动参数 `--ps hostMappings "host=ip"`（为空时所有主机经代理并由系统解析，只展示代理路径）；已在模拟器上运行。
   private applyPoolAndMapping(pool: boolean, mapping: boolean): void {
     if (pool !== CYLWebViewPreloader.isEnabled) {
       if (pool) {
