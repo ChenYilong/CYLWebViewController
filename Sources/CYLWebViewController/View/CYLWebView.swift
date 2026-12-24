@@ -184,11 +184,28 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
             cylEngine?.config.applyPageRules(forPageURL: navigationAction.request.url)
         }
 
+        // [EN] The HTTP method of the last main frame action that was allowed: a Retry of a status error page must not send a form POST again unasked.
+        // [CN] 最近一次被允许的主框架导航动作的 HTTP 方法：状态码错误页上的"重试"不能未经询问再次发送表单 POST。
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? false
+        let method = navigationAction.request.httpMethod ?? "GET"
+        let recordingHandler: @MainActor (WKNavigationActionPolicy) -> Void = { [weak self] policy in
+            if policy == .allow, isMainFrame, let self {
+                self.lastMainFrameMethod = method
+                self.navigationActionHandler?(webView, navigationAction)
+            }
+            decisionHandler(policy)
+        }
         let mainDelegate = realNavigationDelegate
-        if mainDelegate?.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler) == nil {
-            decisionHandler(.allow)
+        if mainDelegate?.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: recordingHandler) == nil {
+            recordingHandler(.allow)
         }
     }
+
+    /// [EN] Called for every main frame navigation action that was allowed (a new load, a reload, a `#fragment` change), before the load starts. [CN] 每个被允许的主框架导航动作（新加载、重新加载、`#fragment` 变化）在加载开始之前调用。
+    public var navigationActionHandler: ((WKWebView, WKNavigationAction) -> Void)?
+
+    /// [EN] The HTTP method of the last main frame navigation action that was allowed ("GET" until one is). [CN] 最近一次被允许的主框架导航动作的 HTTP 方法（在此之前为 "GET"）。
+    public private(set) var lastMainFrameMethod = "GET"
 
     // [EN] 2. After the response arrives, decide whether to navigate.
     // [CN] 2、在收到响应后，决定是否跳转
