@@ -13,7 +13,8 @@
 //       风格为 `async` 测试，与 `CYLWebHostMappingTests`、`CYLOfflinePackageTests` 一致。
 //
 
-import CYLLocalServerKit
+@testable import CYLLocalServerKit
+import Darwin
 import Foundation
 import Network
 import XCTest
@@ -360,5 +361,144 @@ final class CYLLocalServerTests: XCTestCase {
         let (after, body) = try await fetch(try url("/ping"))
         XCTAssertEqual(after.statusCode, 200)
         XCTAssertEqual(text(body), "pong")
+    }
+
+    /// [EN] A TCP connect to 127.0.0.1:`port` with `connect(2)`, nothing in between: true when it is refused. [CN] 用 `connect(2)` 直接连接 127.0.0.1:`port`，中间没有任何环节：被拒绝时返回 true。
+    private func connectIsRefused(_ port: UInt16) -> Bool {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { return false }
+        defer { close(descriptor) }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let result = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        return result != 0 && errno == ECONNREFUSED
+    }
+
+    // [EN] `stop()` returns when the socket is closed: the very next `connect(2)` is refused. Many rounds, so a late close would show.
+    // [CN] `stop()` 在 socket 关闭时才返回：紧接着的 `connect(2)` 即被拒绝。多轮重复，关闭偏晚就会暴露。
+    func testStopFreesThePortForADirectConnectInManyRounds() throws {
+        for round in 1...40 {
+            let port = try server.start()
+            XCTAssertFalse(connectIsRefused(port), "round \(round): the running server accepts a connection")
+            server.stop()
+            XCTAssertTrue(connectIsRefused(port), "round \(round): the port \(port) is not refused right after stop()")
+        }
+    }
+
+    // MARK: files below the served folder (FIX: [166]) / 文件夹之下的文件
+
+    func testALinkOutOfTheServedFolderIsNotServedButALinkInsideIs() async throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("cyl-local-link-\(UUID().uuidString)")
+        defer { try? fileManager.removeItem(at: root) }
+        let site = root.appendingPathComponent("site"), outside = root.appendingPathComponent("outside")
+        try fileManager.createDirectory(at: site, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: outside, withIntermediateDirectories: true)
+        try "top secret".write(to: outside.appendingPathComponent("s.txt"), atomically: true, encoding: .utf8)
+        try "ok".write(to: site.appendingPathComponent("f.txt"), atomically: true, encoding: .utf8)
+        try fileManager.createSymbolicLink(at: site.appendingPathComponent("out.txt"), withDestinationURL: outside.appendingPathComponent("s.txt"))
+        try fileManager.createSymbolicLink(at: site.appendingPathComponent("in.txt"), withDestinationURL: site.appendingPathComponent("f.txt"))
+        let through = root.appendingPathComponent("through")
+        try fileManager.createSymbolicLink(at: through, withDestinationURL: site)
+        server.assetRoute("/web/", directory: through)
+        try server.start()
+        let (file, fileBody) = try await fetch(try url("/web/f.txt"))
+        XCTAssertEqual(file.statusCode, 200, "the folder is reached through a link")
+        XCTAssertEqual(text(fileBody), "ok")
+        let (inside, _) = try await fetch(try url("/web/in.txt"))
+        XCTAssertEqual(inside.statusCode, 200, "a link to a file inside the folder")
+        let (out, outBody) = try await fetch(try url("/web/out.txt"))
+        XCTAssertEqual(out.statusCode, 404, "a link to a file outside the folder")
+        XCTAssertFalse(text(outBody).contains("top secret"))
+    }
+
+    // MARK: the token comes before the body (FIX: [98]) / 令牌先于请求体
+
+    func testTheTokenIsCheckedAsSoonAsTheHeadIsComplete() async throws {
+        server.route("/secret") { _ in CYLLocalResponse("granted") }
+        try server.start(token: CYLLocalServer.randomToken())
+        // [EN] The head promises a body of 1000 bytes that never comes: the 403 must not wait for it. [CN] 请求头声明了 1000 字节的请求体，但它永远不会到来：403 不能等它。
+        let started = Date()
+        let answer = try await raw(["POST /secret HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n"])
+        XCTAssertTrue(answer.hasPrefix("HTTP/1.1 403"), answer)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "the answer did not wait for the body")
+    }
+
+    // MARK: a refused upload still gets its answer (FIX) / 被拒绝的上传仍得到应答
+
+    func testARefusedLargeUploadGetsItsAnswerInManyRounds() async throws {
+        server.route("/up") { _ in CYLLocalResponse("should not run") }
+        try server.start()
+        let body = Data(repeating: 0x61, count: 9 * 1024 * 1024)
+        for round in 1...15 {
+            let (answer, _) = try await fetch(try url("/up"), method: "POST", body: body)
+            XCTAssertEqual(answer.statusCode, 413, "round \(round)")
+        }
+    }
+
+    // MARK: the limits (FIX) / 时限
+
+    func testTheRequestTimeLimitEndsWhenTheRequestIsComplete() async throws {
+        let saved = CYLLocalServer.requestTimeLimit
+        CYLLocalServer.requestTimeLimit = 0.5
+        defer { CYLLocalServer.requestTimeLimit = saved }
+        server.route("/slow") { _ in
+            Thread.sleep(forTimeInterval: 1.5)
+            return CYLLocalResponse("slow answer")
+        }
+        try server.start()
+        let (slow, body) = try await fetch(try url("/slow"))
+        XCTAssertEqual(slow.statusCode, 200, "the request was complete in time: its answer is not cut off")
+        XCTAssertEqual(text(body), "slow answer")
+    }
+
+    func testAnIncompleteRequestIsStillCutOffByTheRequestTimeLimit() async throws {
+        let saved = CYLLocalServer.requestTimeLimit
+        CYLLocalServer.requestTimeLimit = 0.5
+        defer { CYLLocalServer.requestTimeLimit = saved }
+        server.route("/echo") { _ in CYLLocalResponse("x") }
+        try server.start()
+        let started = Date()
+        let answer = try await raw(["POST /echo HTTP/1.1\r\nHost: x\r\nContent-Length: 10\r\n\r\nabc"])
+        XCTAssertEqual(answer, "", "the connection is closed without an answer")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+    }
+
+    // MARK: the listener (FIX) / 监听器
+
+    func testAListenerThatFailsInTheForegroundIsMadeAgainOnTheSamePort() async throws {
+        server.route("/ping") { _ in CYLLocalResponse("pong") }
+        let port = try server.start()
+        server.simulateListenerFailure()
+        let deadline = Date(timeIntervalSinceNow: 10)
+        while !server.isRunning, deadline.timeIntervalSinceNow > 0 { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertTrue(server.isRunning, "the server listens again")
+        XCTAssertEqual(server.port, port, "on the port it had")
+        let (answer, body) = try await fetch(try url("/ping"))
+        XCTAssertEqual(answer.statusCode, 200)
+        XCTAssertEqual(text(body), "pong")
+    }
+
+    func testTheNumberOfNewListenersIsLimited() throws {
+        let saved = (CYLLocalServer.relistenLimit, CYLLocalServer.relistenDelay)
+        CYLLocalServer.relistenLimit = 0
+        defer { (CYLLocalServer.relistenLimit, CYLLocalServer.relistenDelay) = saved }
+        try server.start()
+        server.simulateListenerFailure()
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertFalse(server.isRunning, "with no attempt left the server stays down")
+    }
+
+    func testAListenerThatWaitsIsMadeAgainAfterTheBackground() {
+        XCTAssertTrue(CYLLocalServer.restartsAfterBackground(.waiting(.posix(.ENETDOWN))))
+        XCTAssertTrue(CYLLocalServer.restartsAfterBackground(.failed(.posix(.ECONNABORTED))))
+        XCTAssertTrue(CYLLocalServer.restartsAfterBackground(.cancelled))
+        XCTAssertFalse(CYLLocalServer.restartsAfterBackground(.ready))
+        XCTAssertFalse(CYLLocalServer.restartsAfterBackground(.setup))
     }
 }
