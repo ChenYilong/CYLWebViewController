@@ -920,3 +920,15 @@ test('the headers of another origin are only the safe and the exposed ones', asy
   assert.deepEqual(await names(other, '*', true), ['cache-control', 'content-type']);
   assert.ok((await names('https://app.example/x', null, false)).includes('x-hidden'));
 });
+
+test('an empty referer from the page sends none', async () => {
+  const { cylAjaxReferer } = await import('../src/main/ets/CYLJSBridgeAjaxModule.ts');
+  assert.equal(cylAjaxReferer('', 'https://a.test', 'https://a.test/x'), null);
+  assert.equal(cylAjaxReferer('', 'https://a.test', 'https://b.test/x'), null);
+});
+
+test('the states before the last one name the address after the redirects', async () => {
+  const t = await run((r, n) => n === 1 ? reply(302, { location: '/landing#top' }) : reply(200, {}, 'ok'), { url: 'https://app.example/go' });
+  const named = t.props().filter((p) => p.readyState >= 2).map((p) => [p.readyState, p.responseURL]);
+  assert.deepEqual(named, [2, 3, 4].map((state) => [state, 'https://app.example/landing']));
+});

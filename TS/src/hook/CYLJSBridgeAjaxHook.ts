@@ -345,6 +345,10 @@ Handler[prototype] = Object.create({
     var xhr = this.xhr;
     xhrProxy.readyState = 4;
     xhrProxy.status = 0;
+    // [EN] A request that ends in an error names no address, also when its headers had arrived. [CN] 以错误结束的请求没有地址，即使已收到响应头。
+    if (xhrProxy.responseURL) {
+      xhrProxy.responseURL = '';
+    }
     // Same order as the browser: readystatechange(4), then the error event.
     // Callers which only listen to `onreadystatechange` (eg. SockJS) would
     // wait forever otherwise (#88, #112, #134).
@@ -684,6 +688,68 @@ function finishWithError(xhr: any, type: string, message?: any) {
 	new (ErrorHandler as any)(xhr, error).reject(error);
 }
 
+// [EN] The first request id of a document: up to 52 random bits, so ids stay exact numbers on both sides.
+// [CN] 文档的第一个请求 id：最多 52 个随机位，两端都能精确表示该数值。
+function firstRequestId(): number {
+	const source: any = (window as any).crypto;
+	if (source && source.getRandomValues) {
+		const parts = source.getRandomValues(new Uint32Array(2));
+		return (parts[0] % 0x100000) * 0x100000000 + parts[1];
+	}
+	return Math.floor(Math.random() * 0x10000000000000);
+}
+
+const REFERRER_POLICIES: Array<string> = ['no-referrer', 'no-referrer-when-downgrade', 'origin', 'origin-when-cross-origin',
+	'same-origin', 'strict-origin', 'strict-origin-when-cross-origin', 'unsafe-url'];
+
+// [EN] The policy of the page's `<meta name="referrer">` elements, the last known value; '' without one. A policy of a
+//      response header cannot be read by a script. [CN] 页面 `<meta name="referrer">` 的策略，取最后一个可识别的值；没有则为 ''。
+//      响应头中的策略脚本无法读取。
+function referrerPolicy(): string {
+	let policy: string = '';
+	const metas: any = document.querySelectorAll ? document.querySelectorAll('meta[name]') : [];
+	for (let i = 0; i < metas.length; i++) {
+		if (String(metas[i].getAttribute('name')).toLowerCase() !== 'referrer') {
+			continue;
+		}
+		let value: string = String(metas[i].getAttribute('content') || '').trim().toLowerCase();
+		value = value === 'never' ? 'no-referrer' : value === 'always' ? 'unsafe-url' :
+			value === 'origin-when-crossorigin' ? 'origin-when-cross-origin' : value;
+		if (REFERRER_POLICIES.indexOf(value) >= 0) {
+			policy = value;
+		}
+	}
+	return policy;
+}
+
+// [EN] The `referer` of a request to `url`, as a browser takes it from the page itself: its address without the
+//      fragment; '' for none. Native code reduces it to the origin for another origin, and drops it from https to http.
+// [CN] 发往 `url` 的请求的 `referer`，与浏览器一致取自页面本身：去掉片段的页面地址；'' 表示不发送。发往其他源时原生只发送源，
+//      https 到 http 时不发送。
+function refererOfPage(url: string): string | null {
+	const policy: string = referrerPolicy();
+	if (policy === 'no-referrer') {
+		return '';
+	}
+	// [EN] An about: document has no address of its own: the one it was given. [CN] about: 文档没有自己的地址：使用它得到的地址。
+	if (window.location.protocol === 'about:') {
+		return document.referrer != "" ? document.referrer : null;
+	}
+	const page: string = window.location.href.split('#')[0];
+	try {
+		const own: URL = new URL(page);
+		if (policy === 'origin' || policy === 'strict-origin') {
+			return own.origin + '/';
+		}
+		if (policy === 'same-origin' && new URL(url, document.baseURI).origin !== own.origin) {
+			return '';
+		}
+	} catch (e) {
+		return '';
+	}
+	return page;
+}
+
 /**
  * AJAX 相关方法
  */
@@ -694,7 +760,7 @@ export class _CYLJSBridgeXHR {
 	//      keys requests by id, so two frames must not pick overlapping ranges (PR 4 review).
 	// [CN] 在较大范围内随机起始：每个 frame（以及每个页面）从各自的起点计数，而原生按 id 存放请求，因此两个 frame
 	//      不能选到重叠的区间（PR 4 评审）。
-	public static globalId: number = Math.floor(Math.random() * 1000000000);
+	public static globalId: number = firstRequestId();
 	// [EN] The requests native code has not finished yet, by id: {id, xhr, handler, config}.
 	// [CN] 原生尚未完成的请求，按 id 存放：{id, xhr, handler, config}。
 	public static cache: any = {};
@@ -791,6 +857,9 @@ export class _CYLJSBridgeXHR {
 		if (readyState >= 2) {
 			xhrProxy.status = state.status;
 			xhrProxy.statusText = state.statusText;
+			if (typeof state.responseURL === 'string') {
+				xhrProxy.responseURL = state.responseURL;
+			}
 			if (state.headers) {
 				xhr.resHeader = lowerCaseHeaders(state.headers);
 			}
@@ -954,7 +1023,7 @@ export class _CYLJSBridgeXHR {
 			"host" : window.location.hostname,
 			"port" : window.location.port,
 			"href" : window.location.href,
-			"referer" : document.referrer != "" ? document.referrer : null,
+			"referer" : refererOfPage(_CYLJSBridgeXHR.addressToSend(config.url)),
 			"useragent" : navigator.userAgent,
 			"async" : requestAsync,
 			"withCredentials" : !!config.withCredentials

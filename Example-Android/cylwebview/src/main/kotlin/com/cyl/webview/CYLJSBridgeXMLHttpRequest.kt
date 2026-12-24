@@ -455,8 +455,9 @@ class CYLJSBridgeXMLHttpRequest(
                     return blocked("blocked by CORS", currentUrl)
                 }
                 if (reportsProgress) {
-                    publish(stateProperties(STATE_HEADERS_RECEIVED, statusCode, statusText).put("headers", pageHeaders))
-                    publish(stateProperties(STATE_LOADING, statusCode, statusText))
+                    val answered = currentUrl.substringBefore('#')
+                    publish(stateProperties(STATE_HEADERS_RECEIVED, statusCode, statusText).put("headers", pageHeaders).put("responseURL", answered))
+                    publish(stateProperties(STATE_LOADING, statusCode, statusText).put("responseURL", answered))
                 }
 
                 val stream: InputStream? = if (statusCode >= 400) connection.errorStream else connection.inputStream
@@ -617,7 +618,8 @@ class CYLJSBridgeXMLHttpRequest(
          * [CN] 页面请求的 `Referer`：页面给出的值属于调用 frame 的源时使用；发往其他源时只发送源；https 到 http 或没有源时不发送。
          */
         internal fun refererFor(candidate: String?, frame: String?, target: String): String? {
-            if (frame == null || frame == "null") return null
+            // [EN] An empty value: the page's referrer policy asks for none. [CN] 空值：页面的 referrer 策略要求不发送。
+            if (candidate == "" || frame == null || frame == "null") return null
             if (frame.startsWith("https:") && !target.trim().startsWith("https:", ignoreCase = true)) return null
             val own = candidate?.takeIf { originHeaderOf(it) == frame }?.substringBefore('#')
             return if (own != null && originHeaderOf(target) == frame) own else "$frame/"

@@ -207,6 +207,8 @@ class CYLJSBridgeAjaxModuleTest {
         assertFalse(result.has("errorType"))
         val all = states(id)
         assertEquals(listOf(1, 2, 3, 4), all.map { it.getInt("readyState") })
+        assertTrue(all[3].optString("responseURL").startsWith("http"))
+        assertEquals(List(3) { all[3].optString("responseURL") }, all.drop(1).map { it.optString("responseURL") })
         assertTrue(all.all { it.getInt("ajaxType") == 1 })
         assertEquals(200, all[1].getInt("status"))
         assertTrue(all[1].getJSONObject("headers").toString(), all[1].getJSONObject("headers").keys().asSequence().any { it.equals("Content-Type", ignoreCase = true) })
@@ -414,6 +416,13 @@ class CYLJSBridgeAjaxModuleTest {
         send(id, value = "a")
         assertTrue(done(id).toString(), done(id).optString("responseText").startsWith("cors:GET:"))
         assertEquals(listOf("OPTIONS /see|", "POST /see|a", "GET /cors|"), server.requests.toList())
+    }
+
+    @Test
+    fun anEmptyRefererFromThePageSendsNone() {
+        for (target in listOf("https://a.test/x", "https://b.test/x")) {
+            assertEquals(null, CYLJSBridgeXMLHttpRequest.refererFor("", "https://a.test", target))
+        }
     }
 
     @Test

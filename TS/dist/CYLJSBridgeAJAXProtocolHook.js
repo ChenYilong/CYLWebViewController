@@ -502,7 +502,9 @@
 
       function fixUrl(url) {
         try {
-          return url === '' && self.location.href ? self.location.href : url
+          // In an about: document (srcdoc) the address of the page is not one a request can go to: the empty text
+          // stays, and resolves against the base address.
+          return url === '' && self.location.protocol !== 'about:' && self.location.href ? self.location.href : url
         } catch (e) {
           return url
         }

@@ -52,7 +52,8 @@ function page(options) {
   const OriginXhr = createOriginXhr();
   const window = {
     XMLHttpRequest: OriginXhr,
-    location: { protocol: 'https:', hostname: 'example.com', port: '', href: 'https://example.com/a' },
+    location: (options && options.location) || { protocol: 'https:', hostname: 'example.com', port: '', href: 'https://example.com/a' },
+    crypto: options && options.crypto,
     CYLJSBridge: {
       call(module, method, params) { native.push({ module, method, params }); },
       syncCall(module, method, params) {
@@ -62,8 +63,14 @@ function page(options) {
     },
   };
   const document = {
-    referrer: '',
+    referrer: (options && options.referrer) || '',
     baseURI: 'https://example.com/a',
+    // [EN] `meta`: [name, content] pairs of the page's <meta> elements. [CN] `meta`：页面 <meta> 元素的 [name, content]。
+    querySelectorAll() {
+      return ((options && options.meta) || []).map(function (pair) {
+        return { getAttribute(name) { return name === 'name' ? pair[0] : pair[1]; } };
+      });
+    },
     createDocumentFragment() { return new EventTarget(); },
     createElement() { return new EventTarget(); },
   };
@@ -573,4 +580,93 @@ test('on HarmonyOS an about: frame keeps the origin xhr, with and without the to
       assert.deepStrictEqual(p.OriginXhr.instances[0].calls.map(function (call) { return call[0]; }), ['open', 'send'], name);
     }
   }
+});
+
+// [EN] The `referer` the page's request hands to native code. [CN] 页面请求交给原生的 `referer`。
+async function refererSent(options, url) {
+  const p = page(options);
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', url || '/x');
+  xhr.send();
+  await tick();
+  return p.last('open').params.referer;
+}
+
+const deep = { protocol: 'https:', hostname: 'example.com', port: '', href: 'https://example.com/a/b?q=1#part' };
+
+test('the referer is the address of the page without its fragment, not the page before it', async function () {
+  assert.strictEqual(await refererSent({ location: deep, referrer: 'https://example.com/previous' }), 'https://example.com/a/b?q=1');
+  assert.strictEqual(await refererSent({ location: deep }), 'https://example.com/a/b?q=1');
+});
+
+test('the referrer policy of the page\'s meta elements is followed', async function () {
+  const sent = (content, url) => refererSent({ location: deep, meta: [['viewport', 'x'], ['Referrer', content]] }, url);
+  assert.strictEqual(await sent('no-referrer'), '');
+  assert.strictEqual(await sent(' NEVER '), '');
+  assert.strictEqual(await sent('origin'), 'https://example.com/');
+  assert.strictEqual(await sent('strict-origin'), 'https://example.com/');
+  assert.strictEqual(await sent('same-origin'), 'https://example.com/a/b?q=1');
+  assert.strictEqual(await sent('same-origin', 'https://other.example/y'), '');
+  assert.strictEqual(await sent('unsafe-url'), 'https://example.com/a/b?q=1');
+  assert.strictEqual(await sent('no-such-value'), 'https://example.com/a/b?q=1');
+  // [EN] The last value the browser knows wins. [CN] 以浏览器认识的最后一个值为准。
+  assert.strictEqual(await refererSent({ location: deep, meta: [['referrer', 'no-referrer'], ['referrer', 'unsafe-url'], ['referrer', 'bogus']] }),
+    'https://example.com/a/b?q=1');
+});
+
+test('an about: document sends the referrer it was given', async function () {
+  const location = { protocol: 'about:', hostname: '', port: '', href: 'about:srcdoc' };
+  assert.strictEqual(await refererSent({ location, referrer: 'https://example.com/parent' }), 'https://example.com/parent');
+});
+
+test('responseURL is set from HEADERS_RECEIVED on, and cleared by an error and by abort', async function () {
+  for (const end of ['done', 'error', 'abort']) {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', '/x');
+    const seen = [];
+    xhr.onreadystatechange = function () { seen.push([xhr.readyState, xhr.responseURL || '']); };
+    xhr.send();
+    await tick();
+    const id = p.last('open').params.id;
+    const responseURL = 'https://example.com/landed';
+    p.answer({ id, readyState: 2, status: 200, statusText: 'OK', headers: {}, responseURL });
+    p.answer({ id, readyState: 3, status: 200, statusText: 'OK', responseURL });
+    assert.deepStrictEqual(seen.filter((s) => s[0] > 1), [[2, responseURL], [3, responseURL]], end);
+    if (end === 'done') p.answer({ id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'ok', responseURL });
+    if (end === 'error') p.answer({ id, readyState: 4, status: 0, statusText: 'lost', errorType: 'error' });
+    if (end === 'abort') xhr.abort();
+    assert.strictEqual(xhr.responseURL || '', end === 'done' ? responseURL : '', end);
+  }
+});
+
+test('request ids start at a random 52 bit value of the page\'s crypto, or of Math.random', async function () {
+  const start = (high, low) => page({ crypto: { getRandomValues(a) { a[0] = high; a[1] = low; return a; } } }).XHR.globalId;
+  assert.strictEqual(start(0xffffffff, 0xffffffff), Math.pow(2, 52) - 1);
+  assert.strictEqual(start(1, 2), Math.pow(2, 32) + 2);
+  const without = page().XHR.globalId;
+  assert.ok(Number.isSafeInteger(without) && without >= 0 && without < Math.pow(2, 52), String(without));
+});
+
+// [EN] `fetch('')` hands the hooked XMLHttpRequest an address it can send. [CN] `fetch('')` 交给 XMLHttpRequest 的是可发送的地址。
+const fetchSource = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'lib', 'fetch.js'), 'utf8').replace(/^export /gm, '');
+
+function fetchedEmpty(location) {
+  const calls = [];
+  function XHR() {}
+  XHR.prototype.open = function (method, url) { calls.push(url); };
+  XHR.prototype.setRequestHeader = function () {};
+  XHR.prototype.send = function () {};
+  const self = { location, fetch: null };
+  const fetch = new Function('self', 'XMLHttpRequest', 'setTimeout', fetchSource + '\nreturn fetch;')(self, XHR, (f) => f());
+  fetch('');
+  return calls[0];
+}
+
+test('the empty address of a page is the page itself', () => {
+  assert.strictEqual(fetchedEmpty({ protocol: 'https:', href: 'https://example.com/a' }), 'https://example.com/a');
+});
+
+test('the empty address of an about: document stays empty, so it resolves against the base address', () => {
+  assert.strictEqual(fetchedEmpty({ protocol: 'about:', href: 'about:srcdoc' }), '');
 });

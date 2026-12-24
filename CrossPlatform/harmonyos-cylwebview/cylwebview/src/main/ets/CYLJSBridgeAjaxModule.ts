@@ -97,7 +97,8 @@ export function cylAjaxCallerKey(address: string | null): string {
  * [CN] 页面请求的 `Referer`：页面给出的值属于调用 frame 的源时使用；发往其他源时只发送源；https 到 http 或没有源时不发送。
  */
 export function cylAjaxReferer(candidate: string | null, frame: string | null, target: string): string | null {
-  if (frame === null || frame === 'null' || (frame.startsWith('https:') && !/^https:/i.test(target))) {
+  // [EN] An empty value: the page's referrer policy asks for none. [CN] 空值：页面的 referrer 策略要求不发送。
+  if (candidate === '' || frame === null || frame === 'null' || (frame.startsWith('https:') && !/^https:/i.test(target))) {
     return null;
   }
   if (candidate === null || cylOriginHeaderOf(candidate) !== frame || cylOriginHeaderOf(target) !== frame) {
@@ -1121,8 +1122,11 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         const statusText = answer.statusText !== '' ? answer.statusText : cylAjaxStatusText(status);
         const headersProperties = this.stateProperties(request, STATE_HEADERS_RECEIVED, status, statusText);
         headersProperties['headers'] = pageHeaders;
+        headersProperties['responseURL'] = url.split('#')[0];
         this.sendProperties(headersProperties);
-        this.sendProperties(this.stateProperties(request, STATE_LOADING, status, statusText));
+        const loadingProperties = this.stateProperties(request, STATE_LOADING, status, statusText);
+        loadingProperties['responseURL'] = url.split('#')[0];
+        this.sendProperties(loadingProperties);
         const result = this.stateProperties(request, STATE_DONE, status, statusText);
         result['headers'] = pageHeaders;
         // [EN] The address after the redirects, the page's `responseURL`; only for an answer that passed CORS.
