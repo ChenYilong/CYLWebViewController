@@ -323,9 +323,10 @@ export async function cylAskAgain(probes: CYLProbeDef[], ask: (probe: CYLProbeDe
   }
   for (let again = 0; again < cylProbeRetry.times && rows.some((row) => !row.ok && !row.skipped); again++) {
     await sleep(cylProbeRetry.everyMs);
-    for (let i = 0; i < probes.length; i++) {
-      if (!rows[i].ok && !rows[i].skipped) {
-        rows[i] = await ask(probes[i]);
+    for (const [i, probe] of probes.entries()) {
+      const row = rows[i];
+      if (row !== undefined && !row.ok && !row.skipped) {
+        rows[i] = await ask(probe);
       }
     }
   }
