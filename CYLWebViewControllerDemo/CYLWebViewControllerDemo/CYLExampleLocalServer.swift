@@ -23,6 +23,9 @@ final class CYLExampleLocalServer {
 
     var port: UInt16 { server.port }
 
+    /// [EN] Set by each start: every request carries it (docs/Local-Server.md). [CN] 每次启动时设置：每个请求都要带上它（docs/Local-Server.md）。
+    private(set) var token = ""
+
     private init() {
         // [EN] Local names, so that the closures capture them and not `self`. [CN] 用局部名称，让闭包捕获它们而不是 `self`。
         let server = self.server
@@ -67,18 +70,19 @@ final class CYLExampleLocalServer {
         // [EN] `[weak server]`: the routes live inside the server. [CN] `[weak server]`：路由存放在服务器内部。
         server.route("/sso/start") { [weak server] request in
             guard let server = server else { return CYLLocalResponse("gone", status: 500, contentType: plain) }
-            return CYLLocalResponse.redirect(server.origin(host: "localhost") + "/sso/hop?start=" + CYLExampleLocalServer.encode(request.headers["cookie"]),
+            return CYLLocalResponse.redirect(CYLExampleLocalServer.passingToken(of: request, to: server.origin(host: "localhost") + "/sso/hop?start=" + CYLExampleLocalServer.encode(request.headers["cookie"])),
                                              headers: [("Set-Cookie", "sid=chain; Path=/")])
         }
         server.route("/sso/hop") { [weak server] request in
             guard let server = server else { return CYLLocalResponse("gone", status: 500, contentType: plain) }
-            return CYLLocalResponse.redirect(server.origin(host: "127.0.0.1") + "/sso/final?start=" + CYLExampleLocalServer.encode(request.param("start"))
-                                             + "&hop=" + CYLExampleLocalServer.encode(request.headers["cookie"]),
-                                             headers: [("Set-Cookie", "hop=chain; Path=/")])
+            let next = server.origin(host: "127.0.0.1") + "/sso/final?start=" + CYLExampleLocalServer.encode(request.param("start"))
+                + "&hop=" + CYLExampleLocalServer.encode(request.headers["cookie"])
+            return CYLLocalResponse.redirect(CYLExampleLocalServer.passingToken(of: request, to: next), headers: [("Set-Cookie", "hop=chain; Path=/")])
         }
         server.route("/sso/final") { request in
-            CYLLocalResponse.redirect("/web/local/sso.html?start=" + CYLExampleLocalServer.encode(request.param("start")) + "&hop=" + CYLExampleLocalServer.encode(request.param("hop"))
-                                      + "&final=" + CYLExampleLocalServer.encode(request.headers["cookie"]))
+            let next = "/web/local/sso.html?start=" + CYLExampleLocalServer.encode(request.param("start")) + "&hop=" + CYLExampleLocalServer.encode(request.param("hop"))
+                + "&final=" + CYLExampleLocalServer.encode(request.headers["cookie"])
+            return CYLLocalResponse.redirect(CYLExampleLocalServer.passingToken(of: request, to: next))
         }
     }
 
@@ -87,15 +91,22 @@ final class CYLExampleLocalServer {
     @discardableResult
     func start() throws -> UInt16 {
         if server.isRunning { return server.port }
-        return try server.start()
+        token = CYLLocalServer.randomToken()
+        return try server.start(token: token)
     }
 
     /// [EN] `http://127.0.0.1:<port>` of the running server. [CN] 运行中服务的 `http://127.0.0.1:<port>`。
     var origin: String { server.origin(host: "127.0.0.1") }
 
-    /// [EN] Replaces `{port}` of a scenario URL with the running port. [CN] 把场景 URL 中的 `{port}` 换成运行中的端口。
+    /// [EN] Replaces `{port}` and `{token}` of a scenario URL with those of this run. [CN] 把场景 URL 中的 `{port}`、`{token}` 换成本次运行的端口和令牌。
     func resolve(_ url: String) -> String {
-        url.replacingOccurrences(of: "{port}", with: String(port))
+        url.replacingOccurrences(of: "{port}", with: String(port)).replacingOccurrences(of: "{token}", with: token)
+    }
+
+    /// [EN] A redirect cannot add a header, so the token of `request` goes on in the query. [CN] 重定向不能加请求头，所以把 `request` 的令牌放进查询参数传下去。
+    private static func passingToken(of request: CYLLocalRequest, to url: String) -> String {
+        guard let token = request.param("token") else { return url }
+        return url + (url.contains("?") ? "&" : "?") + "token=" + encode(token)
     }
 
     private static func encode(_ text: String?) -> String {
