@@ -1000,3 +1000,30 @@ test('after the switch-off a reused xhr does not show the earlier answer', async
   xhr.open('GET', '/y');
   assert.deepStrictEqual([xhr.readyState, xhr.status, xhr.responseText, xhr.getAllResponseHeaders()], [0, 0, '', '']);
 });
+
+// [EN] As in a browser, the finished request has no `load` or `loadend` once its handler opened the xhr again.
+// [CN] 与浏览器一致：处理函数重新 open 该 xhr 后，已完成的请求不再有 `load` 与 `loadend`。
+test('an xhr opened again in its readystatechange 4 handler gets no later events of the first request', async () => {
+  for (const status of [200, 0]) {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    const events = [];
+    ['load', 'error', 'loadend'].forEach((type) => xhr.addEventListener(type, () => events.push(type)));
+    let again = true;
+    xhr.onreadystatechange = () => {
+      if (xhr.readyState === 4 && again) {
+        again = false;
+        xhr.open('GET', '/second');
+        xhr.send();
+      }
+    };
+    xhr.open('GET', '/first');
+    xhr.send();
+    await tick();
+    p.answer({ id: p.last('open').params.id, readyState: 4, status, statusText: '', headers: {}, responseText: 'first' });
+    assert.deepStrictEqual(events, [], 'status ' + status);
+    await tick();
+    p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'second' });
+    assert.deepStrictEqual(events, ['load', 'loadend']);
+  }
+});

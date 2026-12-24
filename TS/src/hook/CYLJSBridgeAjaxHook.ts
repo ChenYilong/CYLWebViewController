@@ -8,13 +8,13 @@ import { CYLJSBridgeUtil, CYLJSBridgeIframe } from "../util/CYLJSBridgeUtil"
 //      `test/unit.js` runs against this file (`node TS/test/ajax-hook-engine.test.js`). A change of the folder is
 //      brought over here; the bridge code is in part 2. The differences from the folder: three `: any` annotations the
 //      TypeScript build needs; a value the proxy holds stays valid after `unHook`; `responseURL` in `responseAttrs` and
-//      `resolve`, cleared in `reject`; `open` after `unHook` drops the values of the earlier request; the first `readystatechange` of a synchronous request; the `cylPendingSends` count.
+//      `resolve`, cleared in `reject`; `open` after `unHook` drops the values of the earlier request; no `load`, `error` or `loadend` after a `readystatechange` handler opened the xhr again; the first `readystatechange` of a synchronous request; the `cylPendingSends` count.
 // [CN] 第一部分：hook 引擎。即 `cyl-ajax-hook` 文件夹的代码（`src/xhr-hook.js`、`src/xhr-proxy.js`、`src/version.js`）：
 //      wendux 的 ajax-hook 3.1.0（https://github.com/wendux/Ajax-hook，MIT），并应用了其未关闭的 issue 与 PR。
 //      保持与文件夹一致，内部不含桥接代码，因此文件夹自带的 `test/unit.js` 可直接对本文件运行
 //      （`node TS/test/ajax-hook-engine.test.js`）。文件夹有改动时同步到这里；桥接代码在第二部分。
 //      与文件夹的差异：TypeScript 构建所需的三处 `: any` 标注；代理持有的值在 `unHook` 之后仍有效；`responseAttrs` 与 `resolve`
-//      中的 `responseURL`，并在 `reject` 中清除；`unHook` 之后的 `open` 丢弃上一个请求的值；同步请求的第一个 `readystatechange`；`cylPendingSends` 计数。
+//      中的 `responseURL`，并在 `reject` 中清除；`unHook` 之后的 `open` 丢弃上一个请求的值；`readystatechange` 处理函数重新 open 后不再触发 `load`、`error`、`loadend`；同步请求的第一个 `readystatechange`；`cylPendingSends` 计数。
 // ===========================================================================
 
 // ---- cyl-ajax-hook/src/version.js
@@ -344,7 +344,10 @@ Handler[prototype] = Object.create({
     if (typeof response.responseURL === 'string') {
       xhrProxy.responseURL = response.responseURL;
     }
+    var config = xhr.config;
     triggerListener(xhr, eventReadyStateChange);
+    // [EN] Opened again by that handler: this request has no further events. [CN] 被该处理函数重新 open：本请求不再有事件。
+    if (xhr.config !== config) return;
     triggerListener(xhr, eventLoad);
     triggerListener(xhr, eventLoadEnd);
   },
@@ -360,7 +363,9 @@ Handler[prototype] = Object.create({
     // Same order as the browser: readystatechange(4), then the error event.
     // Callers which only listen to `onreadystatechange` (eg. SockJS) would
     // wait forever otherwise (#88, #112, #134).
+    var config = xhr.config;
     triggerListener(xhr, eventReadyStateChange);
+    if (xhr.config !== config) return;
     triggerListener(xhr, (error && error.type) || eventError);
     triggerListener(xhr, eventLoadEnd);
   }
