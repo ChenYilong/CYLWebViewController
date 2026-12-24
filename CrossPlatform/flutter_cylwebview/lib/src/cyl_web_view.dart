@@ -217,6 +217,9 @@ class CYLWebViewController {
     _channel?.setMethodCallHandler(null);
     _channel = null;
     _viewId = null;
+    // [EN] No callback: this runs inside `dispose`. [CN] 不回调：本方法在 `dispose` 中执行。
+    _canGoBack = false;
+    _canGoForward = false;
   }
 
   Future<Object?> _handleMethodCall(MethodCall call) async {

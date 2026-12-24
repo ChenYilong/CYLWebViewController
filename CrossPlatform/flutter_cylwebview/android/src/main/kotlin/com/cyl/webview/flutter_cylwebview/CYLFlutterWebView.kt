@@ -35,18 +35,20 @@ import java.util.concurrent.Executor
  *      needs to do nothing. With the creation parameter `useWebViewPool` the web view comes from the core's
  *      `CYLWebViewPool` and goes back to it when the widget is disposed.
  *      Dart to native: `registerModule {name, methods, mapper}`, `loadUrl {url}`, `dispatchEvent {eventName, data}`,
- *      `setAddressBarVisible {visible}`, `setRefreshEnabled {enabled}`, `submitAddress {text}`.
+ *      `setAddressBarVisible {visible}`, `setRefreshEnabled {enabled}`, `submitAddress {text}`, `goBack`, `reload`, `stopLoading`,
+ *      `evaluateJavascript {script}`.
  *      Native to Dart: `call {module, method, data}` (answered with JSON text, or null when Dart has no such method),
  *      `pageStarted` and `bridgeReady` (each once per page), `addressChanged {url}`,
- *      `loadStateChanged {state, url, progress, description}`, `addressBarTapped` (only with the creation parameter
+ *      `loadStateChanged {state, url, progress, description}`, `historyChanged {canGoBack, canGoForward}`, `addressBarTapped` (only with the creation parameter
  *      `addressBarOpensPage`). `data` is JSON text or null in both directions.
  * [CN] 一个 `CYLWebView` 组件：库的容器（[CYLWebViewContainer]：WebView 加上 docs/instructions/lifecycle.md 规定的地址栏、进度 HUD、
  *      错误页、下拉刷新与页面生命周期）与 method channel `com.cyl.webview/CYLWebView/<viewId>`。
  *      WebView 的渲染进程丢失时，容器新建 WebView 并重新加载页面（核心的恢复逻辑）；原生模块与 Dart 注册的模块会放到新的引擎上，
  *      Dart 侧无需处理。创建参数 `useWebViewPool` 为 true 时，WebView 取自核心的 `CYLWebViewPool`，组件销毁时归还。
- *      Dart 到原生：`registerModule`、`loadUrl`、`dispatchEvent`、`setAddressBarVisible`、`setRefreshEnabled`、`submitAddress`。
+ *      Dart 到原生：`registerModule`、`loadUrl`、`dispatchEvent`、`setAddressBarVisible`、`setRefreshEnabled`、`submitAddress`、`goBack`、
+ *      `reload`、`stopLoading`、`evaluateJavascript`。
  *      原生到 Dart：`call`（以 JSON 文本应答；Dart 没有该方法时为 null）、`pageStarted` 与 `bridgeReady`（每个页面各一次）、
- *      `addressChanged`、`loadStateChanged`、`addressBarTapped`（仅在创建参数 `addressBarOpensPage` 为 true 时）。
+ *      `addressChanged`、`loadStateChanged`、`historyChanged`、`addressBarTapped`（仅在创建参数 `addressBarOpensPage` 为 true 时）。
  *      两个方向的 `data` 均为 JSON 文本或 null。
  */
 internal class CYLFlutterWebView(

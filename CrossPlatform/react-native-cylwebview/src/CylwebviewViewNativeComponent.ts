@@ -78,8 +78,8 @@ export interface NativeProps extends ViewProps {
   onLoadStateChange?: CodegenTypes.DirectEventHandler<LoadStateChangeEvent>;
   onBridgeMessage?: CodegenTypes.DirectEventHandler<BridgeMessageEvent>;
   /**
-   * [EN] The page's first message arrived (the bridge script ran). Once per view, not once per page.
-   * [CN] 收到页面的第一条消息（桥接脚本已运行）。每个视图一次，而不是每个页面一次。
+   * [EN] The page's first message arrived (the bridge script ran). Once per page.
+   * [CN] 收到页面的第一条消息（桥接脚本已运行）。每个页面一次。
    */
   onBridgeReady?: CodegenTypes.DirectEventHandler<BridgeReadyEvent>;
 }

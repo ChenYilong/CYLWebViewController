@@ -66,18 +66,33 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
       // [EN] The container loads the last address again. A page given as HTML text has no address to load: it is given again.
       // [CN] 容器会重新加载最后的地址。以 HTML 文本给出的页面没有可加载的地址：这里重新给出。
       if (loadedSource?.getOrNull(1) != null) {
-        loadedSource = null
-        loadSourceIfChanged()
+        // [EN] A page that ends its process every time is not given again without end. [CN] 每次都使进程退出的页面不再无休止地重新给出。
+        if (renderProcessLostAgain) {
+          retryGivesHtml = true
+          onPageLoadFailed(loadedSource?.getOrNull(2) ?: "about:blank", "The page ended its process again")
+        } else {
+          loadedSource = null
+          loadSourceIfChanged()
+        }
       }
     }
 
-    // [EN] The prop `addressBarEditable` (CYLSearchBarViewDelegate): false makes the field a button that reports its tap.
-    // [CN] 属性 `addressBarEditable`（CYLSearchBarViewDelegate）：为 false 时地址栏是一个上报点击的按钮。
+    // [EN] The error page over a page given as HTML: its Retry gives the HTML again. [CN] 盖在 HTML 页面上的错误页：其“重试”重新给出 HTML。
+    private var retryGivesHtml = false
+
+    override fun onRetryLoad() {
+      if (!retryGivesHtml) return super.onRetryLoad()
+      loadedSource = null
+      loadSourceIfChanged()
+    }
+
     fun loadHtml(html: String, baseUrl: String?) {
       willLoad()
       webView.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
     }
 
+    // [EN] The prop `addressBarEditable` (CYLSearchBarViewDelegate): false makes the field a button that reports its tap.
+    // [CN] 属性 `addressBarEditable`（CYLSearchBarViewDelegate）：为 false 时地址栏是一个上报点击的按钮。
     override fun searchBarViewShouldBeginEditing(searchBarView: CYLSearchBarView): Boolean = addressBarEditable
 
     override fun searchBarViewDidTapWhileNotEditable(searchBarView: CYLSearchBarView) {
@@ -95,6 +110,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
 
     override fun onPageStarted(url: String?) {
       super.onPageStarted(url)
+      retryGivesHtml = false
       sendLoadState("started", url = url)
     }
 

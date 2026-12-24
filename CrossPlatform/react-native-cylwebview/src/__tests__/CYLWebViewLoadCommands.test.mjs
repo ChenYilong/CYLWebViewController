@@ -33,11 +33,26 @@ test('the view manager sends each command to the container of the core', () => {
 // [EN] JavaScript is told whether there is a page to go back to, so hardware Back can use goBack(). [CN] JavaScript 得知能否后退，硬件返回键才能使用 goBack()。
 test('the history is reported in every layer and the example uses it for Back', () => {
   assert.match(read('src/CylwebviewViewNativeComponent.ts'), /onHistoryChange\?: CodegenTypes\.DirectEventHandler<HistoryChangeEvent>;/);
-  assert.match(read('src/CYLWebView.android.tsx'), /onHistoryChange=\{/);
+  assert.match(read('src/CYLWebView.android.tsx'),
+    /onHistoryChange=\{\s*onHistoryChange\s*\? \(event\) => onHistoryChange\(\{ canGoBack: event\.nativeEvent\.canGoBack, canGoForward: event\.nativeEvent\.canGoForward \}\)\s*: undefined\s*\}/);
   assert.match(read(native + 'CylwebviewViewManager.kt'), /"topHistoryChange" to mapOf\("registrationName" to "onHistoryChange"\)/);
-  assert.match(read(native + 'CylwebviewView.kt'), /override fun onHistoryChanged\(canGoBack: Boolean, canGoForward: Boolean\) \{[^}]*HistoryChangeEvent\(/);
-  assert.match(read('example/src/App.tsx'), /canGoBack[\s\S]{0,120}browser\.current\?\.goBack\(\)/);
-  assert.match(read('example/src/CYLExamplePages.tsx'), /onHistoryChange=\{/);
+  const view = read(native + 'CylwebviewView.kt');
+  assert.match(view, /override fun onHistoryChanged\(canGoBack: Boolean, canGoForward: Boolean\) \{\s*dispatch\(HistoryChangeEvent\(surfaceId\(\), id, canGoBack, canGoForward\)\)/);
+  assert.match(view, /getEventName\(\) = "topHistoryChange"\s*override fun getEventData\(\): WritableMap = Arguments\.createMap\(\)\.apply \{\s*putBoolean\("canGoBack", canGoBack\)\s*putBoolean\("canGoForward", canGoForward\)/);
+  assert.match(read('example/src/CYLExamplePages.tsx'), /onHistoryChange=\{\(history\) => onHistoryChange\(history\.canGoBack\)\}/);
+  const app = read('example/src/App.tsx');
+  assert.match(app, /onHistoryChange=\{setCanGoBack\}/);
+  assert.match(app, /&& canGoBack\) \{\s*browser\.current\?\.goBack\(\);\s*return true;/);
+});
+
+// [EN] After a lost render process no history event comes by itself, and an HTML page must not be given again without end.
+// [CN] 渲染进程丢失后不会自行上报历史，且 HTML 页面不能无休止地重新给出。
+test('a lost render process reports the history, and a repeated loss of an HTML page shows the error page', () => {
+  const container = read('../../Example-Android/cylwebview/src/main/kotlin/com/cyl/webview/CYLWebViewContainer.kt');
+  assert.match(container, /renderProcessLostAgain = again[\s\S]{0,400}onWebViewCreated\(webView\)\s*(?:\/\/[^\n]*\s*)*updateBackForwardButtons\(\)\s*if \(address == null\) return/);
+  const view = read(native + 'CylwebviewView.kt');
+  assert.match(view, /if \(renderProcessLostAgain\) \{\s*retryGivesHtml = true\s*onPageLoadFailed\(/);
+  assert.match(view, /override fun onRetryLoad\(\) \{\s*if \(!retryGivesHtml\) return super\.onRetryLoad\(\)\s*loadedSource = null\s*loadSourceIfChanged\(\)/);
 });
 
 // [EN] A test file that no script names never runs. [CN] 没有任何脚本列出的测试文件永远不会运行。

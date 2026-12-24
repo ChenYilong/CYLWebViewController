@@ -166,6 +166,17 @@ void main() {
     expect(sent.single.arguments, {'text': 'localhost:8765/index.html'});
   });
 
+  test('a detached controller forgets the history without reporting it', () async {
+    final controller = CYLWebViewController()..attach(7);
+    final histories = <bool>[];
+    controller.onHistoryChanged = (canGoBack, canGoForward) => histories.add(canGoBack);
+    await fromNative('historyChanged', {'canGoBack': true, 'canGoForward': true});
+    controller.detach(7);
+    expect(controller.canGoBack, isFalse);
+    expect(controller.canGoForward, isFalse);
+    expect(histories, [true]);
+  });
+
   test('a detached controller sends and receives nothing', () async {
     final controller = CYLWebViewController()..attach(7);
     controller.detach(8);

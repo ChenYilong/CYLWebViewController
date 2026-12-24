@@ -134,6 +134,15 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     var renderProcessRebuildCount: Int = 0
         private set
 
+    /**
+     * [EN] True when the last lost render process followed another one shortly: a subclass that gives a page again by itself
+     *      (HTML text) shows the error page instead. Read it after `super.onWebViewRenderProcessGone`.
+     * [CN] 最近一次渲染进程丢失紧跟在另一次之后时为 true：自行重新给出页面（HTML 文本）的子类应改为显示错误页。在
+     *      `super.onWebViewRenderProcessGone` 之后读取。
+     */
+    protected var renderProcessLostAgain = false
+        private set
+
     // [EN] The address of the last committed page: what a new web view loads after the render process was gone.
     // [CN] 最近一次提交的页面地址：渲染进程退出后，新的 WebView 加载它。
     private var lastCommittedAddress: String? = null
@@ -182,7 +191,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         installPageLoadCoordinator()
         renderProcessRebuildCount += 1
         registerEngineCleanup()
+        renderProcessLostAgain = again
         onWebViewCreated(webView)
+        // [EN] The new web view has no history and reports none by itself: a host would go on swallowing Back.
+        // [CN] 新的 WebView 没有历史，也不会自行上报：宿主会一直吞掉返回键。
+        updateBackForwardButtons()
         if (address == null) return
         startedAddress = address
         if (again) return onPageLoadFailed(address, "The page ended its process again")
@@ -650,6 +663,8 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      * [EN] Whether [goBack] and a step forward can go anywhere now; reported when the buttons of the address field are updated,
      *      also when nothing changed. A host that handles the system Back key overrides it.
      * [CN] 此刻 [goBack] 与前进是否有页面可去；地址栏按钮更新时上报（即使没有变化）。处理系统返回键的宿主重写本方法。
+     * [EN] A step inside an iframe may not be reported (not verified on a device).
+     * [CN] iframe 内部的跳转可能不会上报（未在设备上验证）。
      */
     protected open fun onHistoryChanged(canGoBack: Boolean, canGoForward: Boolean) {}
 
