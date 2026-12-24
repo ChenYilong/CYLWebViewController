@@ -1,6 +1,24 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Behaviour change**, iOS, default Ajax path: headers a browser forbids to scripts (`Cookie`, `Origin`, `Referer`, `Host`, `Sec-*`, `Proxy-*` and the others of the Fetch standard) are dropped when a page sets them; before, they were passed to `URLSession`.
+- **[CN]** **行为变化**（iOS 默认 Ajax 路径）：页面设置浏览器禁止脚本设置的请求头（`Cookie`、`Origin`、`Referer`、`Host`、`Sec-*`、`Proxy-*` 及 Fetch 标准的其他项）现在被丢弃；此前会交给 `URLSession`。
+- **[EN]** **Behaviour change**, iOS, default Ajax path: native code decides `Referer` (the rule is in docs/AjaxHook.md, "Differences between the platforms"); before, the value of `document.referrer` was sent, or none.
+- **[CN]** **行为变化**（iOS 默认 Ajax 路径）：`Referer` 由原生代码决定（规则见 docs/AjaxHook.md“各平台差异”）；此前发送 `document.referrer` 的值，或不发送。
+- **[EN]** **Behaviour change**, iOS, built-in session: every redirect hop to another origin needs CORS; before, only the final answer counted.
+- **[CN]** **行为变化**（iOS 内置 session）：发往其他源的每一跳重定向都需要 CORS；此前只看最终应答。
+- **[EN]** **Behaviour change**, iOS: a request to another origin for which the app's `ajaxDelegateManager` passes a nil response now ends with an error.
+- **[CN]** **行为变化**（iOS）：发往其他源的请求，若 App 的 `ajaxDelegateManager` 传入 nil 应答，现在以错误结束。
+- **[EN]** iOS: the text of a CORS error no longer contains the address. Unchanged: a network error still carries the system message.
+- **[CN]** iOS：CORS 错误的文字不再包含地址。未改变：网络错误仍带有系统信息。
+- **[EN]** iOS: an app's module finds the address of the calling iframe under `CYLJSBridgeEngine.frameURLKey`, absent for the main frame, as released. New: also for `syncCall` and for calls without data (such a call from an iframe now has parameters instead of nil), and the text `"null"` when the address is unknown (sandboxed, `data:`). A value the page sends under this key is removed. A synchronous call that an app forwards through the deprecated `cylHandleSyncCall(withPrompt:defaultText:completionHandler:)` (no frame) carries no address, as before.
+- **[CN]** iOS：App 模块在 `CYLJSBridgeEngine.frameURLKey` 下得到调用方 iframe 的地址，主 frame 没有该键，与已发布版本一致。新增：`syncCall` 与无数据的调用也带有它（来自 iframe 的此类调用现在有参数而不是 nil）；地址未知（沙箱、`data:`）时为文字 `"null"`。页面用该键发送的值会被删除。App 通过已弃用的 `cylHandleSyncCall(withPrompt:defaultText:completionHandler:)`（不带 frame）转发的同步调用没有地址，与以前相同。
+- **[EN]** **Behaviour change**, HarmonyOS: a `withCredentials` Ajax request to another site carries no cookie at all, sibling subdomains included (`shop.example.org` to `img.example.org`); hosts listed in `ajaxSameSiteHosts` keep them.
+- **[CN]** **行为变化**（HarmonyOS）：发往其他站点的 `withCredentials` Ajax 请求不携带任何 Cookie，兄弟子域名也一样（`shop.example.org` 发往 `img.example.org`）；列在 `ajaxSameSiteHosts` 中的主机照常携带。
+- **[EN]** **Behaviour change**, HarmonyOS: the default Ajax transport is Remote Communication Kit (`rcp`) with redirects off, no longer `@ohos.net.http`.
+- **[CN]** **行为变化**（HarmonyOS）：默认 Ajax 传输层改为关闭重定向的 Remote Communication Kit（`rcp`），不再是 `@ohos.net.http`。
+- **[EN]** HarmonyOS host mapping: `host=ip1,ip2` tries the addresses in order (node tests; not run on a device or emulator). **Behaviour change**: the exported `cylParseHostMappings` now returns `Map<string, string[]>`.
+- **[CN]** HarmonyOS 主机映射：`host=ip1,ip2` 按顺序尝试各地址（node 测试；未在设备或模拟器上运行）。**行为变化**：导出的 `cylParseHostMappings` 现在返回 `Map<string, string[]>`。
 - **[EN]** Android and HarmonyOS: the text of a CORS error no longer contains the address.
 - **[CN]** Android、HarmonyOS：CORS 错误的文字不再包含地址。
 - **[EN]** **Behaviour change**, Android and HarmonyOS: when a request fails in the network, the error text in the bridge message is a short name (for example `UnknownHostException`) or `network error <code>`, no longer the message of the system.
@@ -19,16 +37,16 @@
 - **[CN]** **行为变化**（iOS `CYLJSBridgeNetworkEngine`）：重定向由桥自己逐跳跟随。应答为 307 或 308 的 POST 保留方法与请求体（下文记录的 307 缺口已补上），重定向到其他源时去掉 `Authorization`。
 - **[EN]** **Behaviour change**, iOS: while `CYLJSBridgeNetworkEngine` is installed, the engine's own cookie storage is off for the whole process (the app's other libcurl traffic too); `uninstall` puts the old value back.
 - **[CN]** **行为变化**（iOS）：`CYLJSBridgeNetworkEngine` 安装期间，引擎自带的 cookie 存储在整个进程内关闭（应用的其他 libcurl 流量也一样）；`uninstall` 恢复原值。
-- **[EN]** **Behaviour change**, iOS: a `file:` page stays same-origin with every address, as before, but sets no cookie through the bridge. Another frame without a host (`data:`, sandboxed, HTML loaded without a base address) now needs CORS for an Ajax request. Before, a `data:` page or HTML without a base address counted as same-origin with everything, and a sandboxed frame as the origin of its address. An `about:blank` or `srcdoc` frame of a web page now counts as that page's origin.
-- **[CN]** **行为变化**（iOS）：`file:` 页面与之前一样和所有地址同源，但经桥不设置任何 cookie。其他没有主机的 frame（`data:`、沙箱、不带基准地址加载的 HTML）的 Ajax 请求现在需要 CORS。此前 `data:` 页面与不带基准地址的 HTML 和任何地址都算同源，沙箱 frame 按其地址的源计算。网页中的 `about:blank` 或 `srcdoc` frame 现在按该页面的源计算。
+- **[EN]** **Behaviour change**, iOS: a `file:` page stays same-origin with every address, as before, but sets no cookie through the bridge. Another frame without a host (`data:`, sandboxed, HTML loaded without a base address) now needs CORS for an Ajax request. Before, a `data:` page or HTML without a base address counted as same-origin with everything, and a sandboxed frame as the origin of its address. The `about:blank` and `srcdoc` iframes of a `file:` page keep its rule. An `about:blank` or `srcdoc` frame of a web page now counts as that page's origin.
+- **[CN]** **行为变化**（iOS）：`file:` 页面与之前一样和所有地址同源，但经桥不设置任何 cookie。其他没有主机的 frame（`data:`、沙箱、不带基准地址加载的 HTML）的 Ajax 请求现在需要 CORS。此前 `data:` 页面与不带基准地址的 HTML 和任何地址都算同源，沙箱 frame 按其地址的源计算。`file:` 页面中的 `about:blank` 与 `srcdoc` iframe 沿用该页面的规则。网页中的 `about:blank` 或 `srcdoc` frame 现在按该页面的源计算。
 - **[EN]** Ajax hook: a relative address in a `srcdoc` iframe is resolved against the parent page.
 - **[CN]** Ajax hook：`srcdoc` iframe 中的相对地址按父页面解析。
 - **[EN]** **Behaviour change**, iOS: a page of a custom scheme without a host (`myapp:///...`) now needs CORS for a request to another origin, like a page with a host. Before, it counted as same-origin with every target.
 - **[CN]** **行为变化**（iOS）：没有主机的自定义 scheme 页面（`myapp:///...`）请求其他源时现在需要 CORS，与有主机的页面相同。此前它与任何目标都算同源。
 - **[EN]** **Behaviour change**, iOS: `cylHandleSyncCall(withPrompt:defaultText:completionHandler:)` (without the frame) is deprecated and logs a warning. The caller is unknown without a frame: a hooked `document.cookie` read is empty, `setCookie` sets nothing and a synchronous Ajax request fails. Use `cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` with the `initiatedByFrame` of the prompt delegate method; `CYLWebView` does.
 - **[CN]** **行为变化**（iOS）：`cylHandleSyncCall(withPrompt:defaultText:completionHandler:)`（不带 frame）已弃用并记录警告。没有 frame 时调用方未知：被 hook 的 `document.cookie` 读取为空、`setCookie` 不设置任何内容、同步 Ajax 请求失败。请使用 `cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` 并传入 prompt 代理方法的 `initiatedByFrame`；`CYLWebView` 已经这样做。
-- **[EN]** **Behaviour change**, iOS: a `withCredentials` Ajax request to another site no longer carries cookies marked Strict or Lax, unless the hosts are related, the cookie's `Domain` covers the page's host, or both hosts are in `CYLJSBridgeConfig.ajaxSameSiteHosts`. A cookie without a SameSite mark is sent as before (a known limit). A built-in module only receives the frame keys `cylFrameURL`, `cylFrameOrigin`; an app's own module gets the data as the page sent it.
-- **[CN]** **行为变化**（iOS）：发往其他站点的 `withCredentials` Ajax 请求不再携带标记为 Strict 或 Lax 的 Cookie，除非两个主机相关、Cookie 的 `Domain` 覆盖页面主机，或两个主机都在 `CYLJSBridgeConfig.ajaxSameSiteHosts` 中。没有 SameSite 标记的 Cookie 照旧发送（已知限制）。只有内置模块会收到 frame 键 `cylFrameURL`、`cylFrameOrigin`；App 自己的模块得到页面原样发送的数据。
+- **[EN]** **Behaviour change**, iOS: a `withCredentials` Ajax request to another site no longer carries cookies marked Strict or Lax, unless the hosts are related, the cookie's `Domain` covers the page's host, or both hosts are in `CYLJSBridgeConfig.ajaxSameSiteHosts`. A cookie without a SameSite mark is sent as before (a known limit). `cylFrameOrigin` and `cylFrameInfo` reach the built-in modules only (`cylFrameURL`: see the `frameURLKey` line).
+- **[CN]** **行为变化**（iOS）：发往其他站点的 `withCredentials` Ajax 请求不再携带标记为 Strict 或 Lax 的 Cookie，除非两个主机相关、Cookie 的 `Domain` 覆盖页面主机，或两个主机都在 `CYLJSBridgeConfig.ajaxSameSiteHosts` 中。没有 SameSite 标记的 Cookie 照旧发送（已知限制）。`cylFrameOrigin` 与 `cylFrameInfo` 只传给内置模块（`cylFrameURL` 见 `frameURLKey` 一条）。
 - **[EN]** **Behaviour change**, HarmonyOS below 6.0 (API 20): native Ajax serves only frames of the top page's origin; other frames use the browser's own `XMLHttpRequest` and do not go through the app's transport.
 - **[EN]** **Behaviour change**, HarmonyOS: a sandboxed or `about:` (`srcdoc` too) iframe uses the browser's own `XMLHttpRequest`.
 - **[CN]** **行为变化**（HarmonyOS 6.0 即 API 20 以下）：原生 Ajax 只服务与顶层页面同源的 frame；其他 frame 使用浏览器自带的 `XMLHttpRequest`，不经过 App 的传输层。
@@ -39,8 +57,8 @@
 - **[CN]** **行为变化**（Android）：新增设置 `CYLWebViewHttpDns.connectTimeoutMillis`，默认仍为 10000 毫秒。它限制代理尝试的每个地址的连接时间，包括没有映射的主机与系统 DNS 回退。
 - **[EN]** **Behaviour change**, iOS offline packages (`CYLOfflinePackage`): a page that fetches another host through the network fallback now needs that host's CORS header (the fallback adds no `Access-Control-Allow-Origin: *` of its own; files of the package still carry it). The fallback refuses a redirect to another origin, and a sibling folder of the package folder is no longer served.
 - **[CN]** **行为变化**（iOS 离线包 `CYLOfflinePackage`）：经网络回退请求其他主机的页面现在需要该主机的 CORS 头（回退不再自行添加 `Access-Control-Allow-Origin: *`，包内文件仍带有）。回退拒绝跨源重定向，离线包目录的同级目录不再可读。
-- **[EN]** **Behaviour change**, Android and HarmonyOS: a `withCredentials` Ajax request to another site no longer carries cookies marked Strict or Lax, unless their `Domain` covers the page's host (setting `ajaxSameSiteHosts`; Flutter: `CYLWebView(ajaxSameSiteHosts:)`).
-- **[CN]** **行为变化**（Android、HarmonyOS）：发往其他站点的 `withCredentials` Ajax 请求不再携带标记为 Strict 或 Lax 的 Cookie，除非其 `Domain` 覆盖页面主机（设置 `ajaxSameSiteHosts`；Flutter：`CYLWebView(ajaxSameSiteHosts:)`）。
+- **[EN]** **Behaviour change**, Android (HarmonyOS: see its own line): a `withCredentials` Ajax request to another site no longer carries cookies marked Strict or Lax, unless their `Domain` covers the page's host (setting `ajaxSameSiteHosts`; Flutter: `CYLWebView(ajaxSameSiteHosts:)`).
+- **[CN]** **行为变化**（Android；HarmonyOS 见单独一条）：发往其他站点的 `withCredentials` Ajax 请求不再携带标记为 Strict 或 Lax 的 Cookie，除非其 `Domain` 覆盖页面主机（设置 `ajaxSameSiteHosts`；Flutter：`CYLWebView(ajaxSameSiteHosts:)`）。
 - **[EN]** **Behaviour change**, Android: an Ajax answer over `ajaxMaxResponseBytes` (default: a sixteenth of the largest heap) ends with status 0 and an error. A `dispatchCall` `send` of a synchronous request answers later, from a network thread.
 - **[CN]** **行为变化**（Android）：超过 `ajaxMaxResponseBytes`（默认最大堆内存的十六分之一）的 Ajax 应答以状态 0 和错误结束。同步请求经 `dispatchCall` 发送 `send` 时改为稍后在网络线程回调。
 - **[EN]** Android and HarmonyOS: an Ajax address is parsed once and only http and https are sent; header names must be HTTP tokens and values hold no line break. See [docs/AjaxHook.md](docs/AjaxHook.md).
@@ -53,6 +71,16 @@
 - **[CN]** **行为变化**（Android、HarmonyOS）：Ajax 请求的源取自 WebView 为调用方 frame 报告的源，绝不取页面传来的值。没有源的 frame（`data:`、按地址打开的 `about:`、沙箱）需要 CORS；`file:` 页面保持同源访问。见 [docs/AjaxHook.md](docs/AjaxHook.md)。
 - **[EN]** Ajax hook (Android, HarmonyOS): `blob:` pages get the origin inside, every redirect hop is checked (CORS, new preflight, too many redirects is an error). **Behaviour change** for existing apps: custom HarmonyOS transports must return `url`. **Behaviour change**: React Native `fallbackToSystemDns()` now returns a Promise.
 - **[CN]** Ajax hook（Android、HarmonyOS）：`blob:` 页面使用内部地址的源，每个重定向跳转都检查（CORS、重新预检、重定向过多为错误）。对现有应用的**行为变化**：鸿蒙自定义传输层必须返回 `url`。**行为变化**：React Native 的 `fallbackToSystemDns()` 改为返回 Promise。
+- **[EN]** **Behaviour change**, HarmonyOS: redirect chains of an Ajax request follow the Fetch standard. Once a URL of the chain is not of the page's origin, every later answer needs CORS and cookies need `withCredentials`, also on the page's own origin. After another origin has redirected to a different one, `Origin` is `null`, in the preflight too, and the answer must allow `null` (or `*` without credentials).
+- **[CN]** **行为变化**（HarmonyOS）：Ajax 请求的重定向链遵循 Fetch 标准。链中一旦出现不属于页面源的地址，之后每个应答都需要 CORS，Cookie 需要 `withCredentials`，回到页面自己的源也一样。其他源重定向到另一个源之后，`Origin` 为 `null`（预检中也是），应答必须允许 `null`（不带凭据时也可为 `*`）。
+- **[EN]** Android and HarmonyOS: a page without an origin (`data:`; on Android also a sandboxed one) is allowed by `Access-Control-Allow-Origin: null`, with and without credentials, and only by that text (or `*` without credentials).
+- **[CN]** Android 与 HarmonyOS：没有源的页面（`data:`；Android 上还包括沙箱页面）由 `Access-Control-Allow-Origin: null` 允许（带或不带凭据），且只认这个文本（不带凭据时也可为 `*`）。
+- **[EN]** Android and HarmonyOS: every redirect to another origin than the page's that needs a preflight gets one, also when the host stays the same. A redirect that turns the request into a GET also drops `Content-Encoding`, `Content-Language` and `Content-Location`.
+- **[CN]** Android 与 HarmonyOS：每个指向非页面源且需要预检的重定向都会预检，主机不变时也一样。把请求变成 GET 的重定向还会去掉 `Content-Encoding`、`Content-Language` 与 `Content-Location`。
+- **[EN]** Android: `CYLWebViewPool` puts `ajaxSameSiteHosts` and `ajaxMaxResponseBytes` back to the configuration when a web view is given back.
+- **[CN]** Android：归还 WebView 时 `CYLWebViewPool` 把 `ajaxSameSiteHosts` 与 `ajaxMaxResponseBytes` 恢复为配置值。
+- **[EN]** **Behaviour change**, HarmonyOS host mapping: `100.64.0.0/10`, and a local IPv4 inside NAT64 (`64:ff9b::/96`) or 6to4 (`2002::/16`), count as local. An https host without a mapping that resolves to one gets 502; map it (`host=ip`) to reach it.
+- **[CN]** **行为变化**（HarmonyOS 主机映射）：`100.64.0.0/10`，以及 NAT64（`64:ff9b::/96`）或 6to4（`2002::/16`）中嵌入的本地 IPv4，都算作本地地址。没有映射的 https 主机解析到这类地址时返回 502；要访问它请添加映射（`host=ip`）。
 - **[EN]** Docs: the feature table of docs/CrossPlatform.md and the HarmonyOS README match the code again (Ajax hook, preloading, iOS origin rules and browser), and the Flutter texts no longer say the native Ajax hook makes no CORS check.
 - **[CN]** 文档：docs/CrossPlatform.md 的功能表与鸿蒙 README 重新与代码一致（Ajax hook、预加载、iOS 来源规则与浏览器），Flutter 的说明不再称原生 Ajax hook 不做 CORS 检查。
 - **[EN]** iOS demo: a scene lifecycle (`SceneDelegate`, scene manifest) so it starts on the iOS 27 runtime (`Application failed to launch: UIScene`); `NSAllowsLocalNetworking` removed from its `Info.plist` because next to `NSAllowsArbitraryLoads` it made ATS refuse plain http to the mapped hosts (-1022), so the HTTPDNS rows and scenario G never opened. Test `CYLDemoInfoPlistTests`.

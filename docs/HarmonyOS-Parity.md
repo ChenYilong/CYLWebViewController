@@ -25,7 +25,7 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 
 ### Files / 文件
 
-- `cylwebview/src/main/ets/CYLJSBridgeAjaxModule.ts`: the `ajax` module (pure TypeScript; network, cookies and codecs are interfaces): methods create / open / setRequestHeader / overrideMimeType / send / abort, redirect loop (301/302 POST and 303 become GET, 307/308 keep body, cookies per hop, `Authorization` dropped across origins), CORS and preflight as Android, body building (String, Blob, ArrayBuffer, FormData: urlencoded, text/plain, multipart).
+- `cylwebview/src/main/ets/CYLJSBridgeAjaxModule.ts`: the `ajax` module (pure TypeScript; network, cookies and codecs are interfaces): methods create / open / setRequestHeader / overrideMimeType / send / abort, redirect loop (301/302 POST and 303 become GET, 307/308 keep body, cookies per hop, `Authorization` dropped across origins), CORS, preflight and redirect chains: see docs/AjaxHook.md, body building (String, Blob, ArrayBuffer, FormData: urlencoded, text/plain, multipart).
 - `cylwebview/src/main/ets/CYLJSBridgeAjaxNative.ets`: `CYLNetHttpAjaxTransport` (Remote Communication Kit), `CYLWebCookieStore` (`WebCookieManager`), `CYLAjaxNativeCodec` (`util`).
 - `CYLJSBridgeEngine.ets`: `enableAjaxHook`, `ajaxTransport`, `isAjaxHookActive`, `ajax`; the hook script `rawfile/cylwebview/CYLJSBridgeAjaxHook.js` (written by `scripts/sync-bridge-js.js`, `--check` guards it).
 - Tests: `cylwebview/test/CYLJSBridgeAjaxModule.test.mjs` (9), `scripts/shared-scenarios.test.js` now checks the HarmonyOS identifiers.
@@ -58,11 +58,12 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 **[EN]** The default transport is Remote Communication Kit (`rcp`) with `autoRedirect: false`, no longer `@ohos.net.http`. The
 module's own redirect loop therefore runs: cookies are read and saved at every hop, the method changes as in a browser, and CORS
 is checked against the URL that answered. Everything below that names `net.http`, including the emulator run and its two limits
-(`PATCH`, POST after 302), was measured with the **old** transport. No emulator or device run of the new one is recorded. TODO:
-repeat the Ajax checks with it.
+(`PATCH`, POST after 302), was measured with the **old** transport. With the new one, emulator runs at `78552ca` are recorded
+(Test panel Run all, a redirect to another origin without CORS headers) and the size limit in [AjaxHook.md](AjaxHook.md)
+(API 21). TODO: repeat the `PATCH` and POST after 302 checks with it; no real device.
 **[CN]** 默认传输层改为 Remote Communication Kit（`rcp`，`autoRedirect: false`），不再是 `@ohos.net.http`。因此模块自己的重定向循环会执行：
 每一跳读写 Cookie，方法按浏览器规则改变，CORS 按实际应答的 URL 检查。下文提到 `net.http` 的内容（包括模拟器运行及其两个限制：
-`PATCH`、302 后的 POST）都是用**旧**传输层测得的。没有新传输层在模拟器或设备上运行的记录。TODO：用它重做 Ajax 检查。
+`PATCH`、302 后的 POST）都是用**旧**传输层测得的。新传输层已有 `78552ca` 上的模拟器运行记录（测试面板全部运行、无 CORS 头的跨源重定向）以及 [AjaxHook.md](AjaxHook.md) 中的大小上限测量（API 21）。TODO：用它重做 `PATCH` 与 302 后 POST 的检查；未在真机上运行。
 
 - **[EN]** A custom transport (`ajaxTransport`) must return in `url` the address that really answered: an answer without it is refused as blocked by CORS.
 - **[CN]** 自定义传输层（`ajaxTransport`）必须在 `url` 中返回实际应答的地址：缺少它的应答按 CORS 拦截处理。

@@ -34,14 +34,14 @@ text and the rubric are there. This document holds what was merged, the case tab
 - **[EN]** The merge changes what a page sees where native code sends the request: iOS in `.ajaxHook` mode, and
   Android with `enableAjaxHook = true` (added by task 13). In the protocol hook bundle the page keeps the browser's own
   `XMLHttpRequest`: only `open` and `send` of its prototype are patched (to cache the body), there is no proxy object,
-  and the browser fires every event; the cases of the table below cannot happen there. On Android by default, and on
-  HarmonyOS, Flutter, React Native and the Mini Program, `enableAjaxHook` of the page does nothing
-  ([CrossPlatform.md](CrossPlatform.md), row "Ajax / Fetch / form body hook"). The generated copies of the protocol
+  and the browser fires every event; the cases of the table below cannot happen there. On Android, HarmonyOS,
+  Flutter and React Native the native module is opt-in; while it is off, and always in the Mini Program,
+  `enableAjaxHook` of the page does nothing ([CrossPlatform.md](CrossPlatform.md), row "Ajax / Fetch / form body hook"). The generated copies of the protocol
   hook script changed only in the comment and the console text of `CYLJSBridgeTail.js`.
 - **[CN]** 本次合并改变的是“由原生发送请求”时页面看到的行为：iOS 的 `.ajaxHook` 模式，以及 Android 的
   `enableAjaxHook = true`（任务 13 新增）。protocol hook 包中页面仍使用浏览器自己的 `XMLHttpRequest`：只修改了原型上的
-  `open` 与 `send`（用于缓存 body），没有代理对象，事件全部由浏览器触发，下表的场景在那里不会出现。Android 默认情况，
-  以及 HarmonyOS、Flutter、React Native、小程序上，页面的 `enableAjaxHook` 不做任何事（见 [CrossPlatform.md](CrossPlatform.md)）。
+  `open` 与 `send`（用于缓存 body），没有代理对象，事件全部由浏览器触发，下表的场景在那里不会出现。Android、HarmonyOS、
+  Flutter、React Native 上原生模块需主动开启；未开启时（小程序上则始终），页面的 `enableAjaxHook` 不做任何事（见 [CrossPlatform.md](CrossPlatform.md)）。
   protocol hook 脚本的生成拷贝只有 `CYLJSBridgeTail.js` 的注释与控制台文字发生变化。
 
 ## Case table / 场景表
@@ -101,7 +101,7 @@ page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` and `CYLWebViewControl
   the web view, never from the page: on iOS the security origin WebKit reports for the calling frame (`WKFrameInfo`; an
   `about:blank` or `srcdoc` frame of a web page has that page's origin). A frame without a host (`data:`, sandboxed, HTML
   loaded without a base address) is opaque, so every request of it is cross-origin; a `file:` page stays same-origin with
-  every address. For Android and HarmonyOS see "Where the page origin comes from" below. Swift has the new `open(_:url:userAgent:referer:async:pageUrl:withCredentials:)` (the
+  every address, and so do its `about:blank` and `srcdoc` iframes. For Android and HarmonyOS see "Where the page origin comes from" below. Swift has the new `open(_:url:userAgent:referer:async:pageUrl:withCredentials:)` (the
   five-argument `open` keeps the request same-origin, as before).
   - **Cookies** go with a same-origin request, and with another origin only when the page set `withCredentials`; a
     `Set-Cookie` of another origin is saved under the same rule. On iOS `httpShouldHandleCookies` is turned off as
@@ -130,7 +130,7 @@ page). iOS tests: `CYLWebViewControllerAjaxHookModeTests` and `CYLWebViewControl
   - On iOS a request handed to `CYLJSBridgeConfig.ajaxDelegateManager`, or to a transport that follows redirects itself
     (`CYLJSBridgeCronet`), is outside these per-hop rules: only the first hop's cookies, the preflight and the CORS check
     of the answer apply there.
-- **[CN]** `CYLJSBridgeXMLHttpRequest`（Swift 与 Kotlin）遵循浏览器的源规则。页面的源取自 WebView，绝不取页面传来的值：iOS 上是 WebKit 为调用方 frame 报告的安全源（`WKFrameInfo`；网页中的 `about:blank` 或 `srcdoc` frame 取该页面的源）。没有主机的 frame（`data:`、沙箱、不带基准地址加载的 HTML）为不透明源，其请求全部按跨源处理；`file:` 页面与所有地址同源。Android 与 HarmonyOS 见下文“页面源的来源”。Swift 新增
+- **[CN]** `CYLJSBridgeXMLHttpRequest`（Swift 与 Kotlin）遵循浏览器的源规则。页面的源取自 WebView，绝不取页面传来的值：iOS 上是 WebKit 为调用方 frame 报告的安全源（`WKFrameInfo`；网页中的 `about:blank` 或 `srcdoc` frame 取该页面的源）。没有主机的 frame（`data:`、沙箱、不带基准地址加载的 HTML）为不透明源，其请求全部按跨源处理；`file:` 页面及其 `about:blank`、`srcdoc` iframe 与所有地址同源。Android 与 HarmonyOS 见下文“页面源的来源”。Swift 新增
   `open(_:url:userAgent:referer:async:pageUrl:withCredentials:)`（五个参数的 `open` 仍按同源处理，与之前一致）。
   **Cookie**：同源请求携带；发往其他源的请求只有页面设置了 `withCredentials` 才携带；其他源的 `Set-Cookie` 按同一规则保存。
   iOS 上同时关闭 `httpShouldHandleCookies`，URLSession 不会自行添加。每一跳重定向重新判断。唯一的例外是交给 App 自己的
@@ -235,8 +235,8 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 - **[CN]** Android：`srcdoc` iframe 中的相对地址按父页面的基准地址（base）解析。
 - **[EN]** iOS: a page of a custom scheme without a host (`myapp:///...`) needs CORS for a request to another origin, like a page with a host.
 - **[CN]** iOS：没有主机的自定义 scheme 页面（`myapp:///...`）请求其他源时需要 CORS，与有主机的页面相同。
-- **[EN]** `Origin: null` is not sent after a cross-origin hop.
-- **[CN]** 跨源跳转之后不发送 `Origin: null`。
+- **[EN]** HarmonyOS: once another origin has redirected to a different one (the page's own included), `Origin` is `null`, in the preflight too, and every later answer must allow `null` (or `*` without credentials).
+- **[CN]** HarmonyOS：一旦其他源重定向到另一个源（包括页面自己的源），`Origin` 为 `null`（预检中也是），之后每个应答都必须允许 `null`（不带凭据时也可为 `*`）。
 
 ### Addresses, headers, cookies and size / 地址、请求头、Cookie 与大小
 
@@ -260,6 +260,20 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 - **[CN]** HarmonyOS（在 API 21 模拟器上实测）：Ajax hook 自身不设大小上限；52,428,799 字节的应答能到达页面，52,428,800 字节（50 MiB）及以上在系统网络套件中失败（错误 1007900023），请求以状态 0 结束。
 - **[EN]** Android: a `dispatchCall` `send` of a request opened with `async=false` answers its callback later, from a network thread.
 - **[CN]** Android：以 `async=false` 打开的请求经 `dispatchCall` 发送 `send` 时，稍后在网络线程回调。
+
+## Differences between the platforms / 各平台差异
+
+- **[EN]** `Referer`: the hook passes `document.referrer`, and native code decides what is sent. All platforms: nothing
+  for a frame without an origin or from https to http; another origin gets only the frame's origin and `/`. To the
+  page's own origin, a `document.referrer` of that origin is sent; otherwise iOS sends the frame's own address (without
+  fragment and user info), Android and HarmonyOS send the origin and `/`. `Referrer-Policy` is not read.
+- **[CN]** `Referer`：hook 传递 `document.referrer`，由原生代码决定实际发送值。各平台：没有源的 frame、以及 https 到 http
+  时不发送；发往其他源时只发送 frame 的源加 `/`。发往页面自己的源时，若 `document.referrer` 属于该源则发送它；否则 iOS
+  发送 frame 自己的地址（去掉 fragment 与用户信息），Android 与 HarmonyOS 发送源加 `/`。不读取 `Referrer-Policy`。
+- **[EN]** A method override header (`X-HTTP-Method`, `X-HTTP-Method-Override`, `X-Method-Override`) with `CONNECT`,
+  `TRACE` or `TRACK` is dropped on Android and HarmonyOS and sent on iOS.
+- **[CN]** 值为 `CONNECT`、`TRACE`、`TRACK` 的方法覆盖头（`X-HTTP-Method`、`X-HTTP-Method-Override`、`X-Method-Override`）
+  在 Android 与 HarmonyOS 上被丢弃，在 iOS 上会发送。
 
 ## Limits / 限制
 
@@ -339,19 +353,20 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 
 - [ ] **[EN]** Network stack under the built-in session (task above, 2026-12-14): 90 / 100 (2026-12-15). Run on macOS (iOS 26.5 simulator, merge of `master` into this branch, `CYLWebViewControllerSecondPassTests`: 32 tests, 0 failures, `testTheSessionConfigurationHandlerCustomizesTheSharedSession` among them) and the package compiles; the CI of `390a695` passed 11 of 11. Missing: the Cronet behaviour on a device (a 302 handed back, cookies from `HTTPCookieStorage`, streamed data), 10 points; it is out of this change. **[CN]** 内置 session 下换用其他网络栈（上方任务，2026-12-14）：90 / 100（2026-12-15）。已在 macOS 模拟器运行包测试（`SecondPassTests` 32 个，0 失败，含新增测试），编译通过；`390a695` 的 CI 11/11 通过。缺：Cronet 在真机上的行为，10 分，不在本次改动范围内。
 - [ ] **[EN]** Android limits of the native module, not built: `responseType` `document` still
-  gets text; no upload progress; `HttpURLConnection` has no HTTP/2; a request of an iframe is answered through the top page
-  (`ajaxType` forwarding), which was checked on iOS only by reading the code, on neither platform by a test.
+  gets text; no upload progress; `HttpURLConnection` has no HTTP/2. An iframe's answer goes to the calling frame
+  on iOS (`WKFrameInfo`) and Android (the frame's reply proxy); the forwarding through the top page (`ajaxType`) has
+  tests in `TS/test/iframe-forwarding.test.js`.
   **[CN]** Android 原生模块的限制（未实现）：`responseType` 为 `document` 时仍得到文本；没有上传进度；`HttpURLConnection` 不支持
-  HTTP/2；iframe 内的请求经顶层页面转发应答（`ajaxType`），两个平台都没有针对它的测试。
+  HTTP/2。iframe 的应答在 iOS（`WKFrameInfo`）与 Android（该 frame 的 reply proxy）上直接发给调用方 frame；经顶层页面的转发（`ajaxType`）在 `TS/test/iframe-forwarding.test.js` 中有测试。
 - [x] **[EN]** iOS `.ajaxHook` mode follows the PR 4 review fixes (origins, `withCredentials`, binary answers) and
   both platforms send a CORS preflight (task 25, "Origin rules" above). iOS and Android CI green at `10d7769`.
   **[CN]** iOS `.ajaxHook` 模式已跟进 PR 4 评审修复（源规则、`withCredentials`、二进制应答），两个平台都发送 CORS 预检
   （任务 25，见上文"源规则"）。iOS 与 Android 的 CI 在 `10d7769` 上均已通过。
-- [ ] **[EN]** HarmonyOS: no native `ajax` module; verdict: not written in this task (the owner asked for Android), the
-  ArkTS port would follow the Kotlin one file by file (`CYLJSBridgeXMLHttpRequest.kt`, `CYLJSBridgeAjaxBodyHelper.kt`).
+- [x] **[EN]** HarmonyOS: the native `ajax` module is written and opt-in (`CYLJSBridgeAjaxModule.ts`,
+  `CYLJSBridgeConfig.enableAjaxHook`).
   Mini Program: n/a, a `web-view` component runs no injected script. Flutter and React Native on iOS: their iOS sides
   are not written yet ([CrossPlatform.md](CrossPlatform.md), decision 4).
-  **[CN]** HarmonyOS：没有原生 `ajax` 模块；结论：本任务未编写（负责人要求的是 Android），ArkTS 版可按 Kotlin 版逐文件移植。
+  **[CN]** HarmonyOS：原生 `ajax` 模块已编写，需主动开启（`CYLJSBridgeAjaxModule.ts`、`CYLJSBridgeConfig.enableAjaxHook`）。
   小程序：不适用，`web-view` 组件不能注入脚本。Flutter 与 React Native 的 iOS 侧尚未编写。
 
 ### Behaviours of the old protocol road, on the native road (2026-12-15) / 旧协议方案的行为在原生方案上的对应（2026-12-15）

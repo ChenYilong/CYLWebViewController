@@ -43,7 +43,7 @@
 | **Total** | **100** | **accepted at 90 or more; 60–89 accepted with a list of fixes; below 60 rejected** |
 
 - **[EN]** Known limit for the row "No side effect", same on `master`: after `CYLWebHostMapping.stop()`, or after a
-  change of the mapping, a page of the mapped host can load once more through a tunnel that WebKit opened before; new
-  tunnels are not made. The proxy documents that open tunnels keep running until one side closes.
-- **[CN]** “No side effect” 一行的已知限制，`master` 相同：`CYLWebHostMapping.stop()` 之后，或修改映射之后，映射主机的页面仍可能经
-  WebKit 之前打开的隧道加载一次；不会建立新隧道。代理的文档说明已打开的隧道会保持到任一端关闭。
+  change of the mapping, a host loaded before can load again over tunnels WebKit opened earlier; at least two more loads were
+  seen on iOS 26.5. New tunnels are not made. The proxy documents that open tunnels keep running until one side closes.
+- **[CN]** “No side effect” 一行的已知限制，`master` 相同：`CYLWebHostMapping.stop()` 之后，或修改映射之后，此前加载过的主机仍可经
+  WebKit 先前打开的隧道再次加载；在 iOS 26.5 上观察到至少两次额外加载。不会建立新隧道。代理的文档说明已打开的隧道会保持到任一端关闭。

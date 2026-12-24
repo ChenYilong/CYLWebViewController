@@ -89,3 +89,6 @@ TODO: run `webViewPool` on the emulator and a device; check that the proxy path 
 
 **[EN]** For app developers: an https host without a mapping that resolves to a loopback, private or link-local address (an intranet name) now gets **502**. Map it (`host=ip`) to reach it. Plain http is not proxied and is not affected.
 **[CN]** 应用开发者注意：没有映射的 https 主机如果解析到回环、私有或链路本地地址（例如内网域名），现在返回 **502**。要访问它请添加映射（`host=ip`）。明文 http 不经代理，不受影响。
+
+**[EN]** Since `aaf8b86`, `100.64.0.0/10` and a local IPv4 inside NAT64 (`64:ff9b::/96`) or 6to4 (`2002::/16`) count as local too.
+**[CN]** 自 `aaf8b86` 起，`100.64.0.0/10` 以及 NAT64（`64:ff9b::/96`）或 6to4（`2002::/16`）中嵌入的本地 IPv4 也算作本地地址。
