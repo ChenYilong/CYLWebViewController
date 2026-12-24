@@ -155,14 +155,15 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
         return result
     }
 
-    /// [EN] Whether the frame's own address is https, or (for a `data:`, `about:` or empty address) the top page is: mixed content is judged by that, not by the frame's origin.
-    /// [CN] frame 自己的地址是否为 https，或（地址为 `data:`、`about:` 或空时）顶层页面是否为 https：混合内容以此判断，而不是以 frame 的源。
+    /// [EN] Whether the frame's own address is https, or (for a `data:` address only) the web view's address is: mixed content is judged by that, not by the frame's origin. A frame with no address,
+    ///      `about:` (`srcdoc`) or `javascript:` is not judged by its page: WebKit lets a sandboxed `srcdoc` frame of an https page send to http. Limit: while another main frame load waits, `webView.url`
+    ///      is the pending address, so a `data:` frame is judged by that one.
+    /// [CN] frame 自己的地址是否为 https，或（仅当地址为 `data:`）web view 的地址是否为 https：混合内容以此判断，而不是以 frame 的源。没有地址、`about:`（`srcdoc`）或 `javascript:` 的 frame
+    ///      不按其页面判断：WebKit 允许 https 页面中带 sandbox 的 `srcdoc` frame 向 http 发送。限制：另一个主框架加载在等待时，`webView.url` 是待加载的地址，`data:` frame 按它判断。
     static func frameBelongsToHTTPSPage(_ frame: WKFrameInfo) -> Bool {
         let scheme = frame.request.url?.scheme?.lowercased()
         if scheme == "https" { return true }
-        if scheme == nil || scheme == "data" || scheme == "about" || scheme == "javascript" {
-            return frame.webView?.url?.scheme?.lowercased() == "https"
-        }
+        if scheme == "data" { return frame.webView?.url?.scheme?.lowercased() == "https" }
         return false
     }
 

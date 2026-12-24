@@ -86,8 +86,10 @@ final class CYLJSBridgeMixedContentTests: XCTestCase {
         XCTAssertFalse(server.requests.contains("POST /echo|a=hop"), "the body never reached the http target")
     }
 
-    // [EN] A sandboxed frame (`srcdoc`) and a `data:` frame of an https page count as https: they have no origin of their own, the page decides.
-    // [CN] https 页面中 sandbox 的 frame（`srcdoc`）与 `data:` frame 同样按 https 处理：它们自己没有源，由页面决定。
+    // [EN] A `data:` frame of an https page counts as https (the page decides). A sandboxed `srcdoc` frame does not: WebKit lets it send to http, and it is not refused here. A frame
+    //      with its own https address is refused by the same branch as the page itself (`frameBelongsToHTTPSPage`: scheme `https`); there is no local https server to load one into a frame.
+    // [CN] https 页面中的 `data:` frame 按 https 处理（由页面决定）。带 sandbox 的 `srcdoc` frame 不是：WebKit 允许它向 http 发送，这里也不拒绝。自己有 https 地址的 frame 与页面本身走同一分支
+    //      （`frameBelongsToHTTPSPage`：scheme 为 `https`）；本地没有 https 服务器，无法把这样的 frame 加载进来。
     private func frameResult(html frameHTML: String, attributes: String, srcdoc: Bool, in webView: CYLWebView) -> String? {
         let target = "http://\(host):\(server.port)/echo"
         let inner = "<script>var x = new XMLHttpRequest(); x.open('POST', '\(target)', true); x.onloadend = function () { parent.postMessage(x.status + ':' + x.responseText, '*'); }; x.send('a=frame');</script>"
@@ -103,11 +105,10 @@ final class CYLJSBridgeMixedContentTests: XCTestCase {
         return nil
     }
 
-    func testASandboxedFrameOfAnHttpsPageDoesNotGetAnHttpAddress() {
+    func testASandboxedSrcdocFrameOfAnHttpsPageIsNotJudgedByItsPage() {
         let webView = showPage(scheme: "https")
         let result = frameResult(html: "", attributes: "sandbox", srcdoc: true, in: webView)
-        XCTAssertTrue(result?.hasPrefix("0:") == true, "a sandboxed frame of an https page is https too: \(String(describing: result))")
-        XCTAssertFalse(server.requests.contains { $0.contains("a=frame") }, "the request never went out")
+        XCTAssertTrue(result?.hasPrefix("200:echo:POST:a=frame") == true, "WebKit lets a sandboxed srcdoc frame send, the bridge does not refuse it: \(String(describing: result))")
     }
 
     func testADataFrameOfAnHttpsPageDoesNotGetAnHttpAddress() {
