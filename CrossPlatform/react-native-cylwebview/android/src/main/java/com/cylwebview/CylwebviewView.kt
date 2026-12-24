@@ -70,6 +70,11 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
 
     // [EN] The prop `addressBarEditable` (CYLSearchBarViewDelegate): false makes the field a button that reports its tap.
     // [CN] 属性 `addressBarEditable`（CYLSearchBarViewDelegate）：为 false 时地址栏是一个上报点击的按钮。
+    fun loadHtml(html: String, baseUrl: String?) {
+      willLoad()
+      webView.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
+    }
+
     override fun searchBarViewShouldBeginEditing(searchBarView: CYLSearchBarView): Boolean = addressBarEditable
 
     override fun searchBarViewDidTapWhileNotEditable(searchBarView: CYLSearchBarView) {
@@ -86,8 +91,8 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
       sendLoadState("started", url = url)
     }
 
-    override fun onLoadProgressChanged(progress: Int) {
-      super.onLoadProgressChanged(progress)
+    override fun onLoadProgressShown(progress: Int) {
+      super.onLoadProgressShown(progress)
       sendLoadState("progress", progress = progress)
     }
 
@@ -162,7 +167,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     loadedSource = value
     val (uri, html, baseUrl) = value ?: return
     if (html != null) {
-      webView.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
+      container.loadHtml(html, baseUrl)
     } else if (!uri.isNullOrEmpty()) {
       container.loadPage(uri)
     }

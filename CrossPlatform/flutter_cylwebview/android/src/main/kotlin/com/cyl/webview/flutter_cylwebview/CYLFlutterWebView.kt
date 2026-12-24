@@ -193,8 +193,8 @@ internal class CYLFlutterWebView(
             sendLoadState("started", url = url)
         }
 
-        override fun onLoadProgressChanged(progress: Int) {
-            super.onLoadProgressChanged(progress)
+        override fun onLoadProgressShown(progress: Int) {
+            super.onLoadProgressShown(progress)
             sendLoadState("progress", progress = progress)
         }
 

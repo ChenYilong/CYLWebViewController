@@ -83,7 +83,7 @@ open class CYLWebViewClient : WebViewClient() {
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
         CYLJSBridgeEngine.engineOf(view)?.onPageFinished()
-        if (view is CYLWebView && view.clearsHistoryOnNextPage && url != null && url != "about:blank") {
+        if (view is CYLWebView && cylClearsHistoryNow(view.clearsHistoryOnNextPage, url, view.url)) {
             view.clearsHistoryOnNextPage = false
             view.clearHistory()
         }
