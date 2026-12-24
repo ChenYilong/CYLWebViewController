@@ -171,22 +171,22 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
-    // [EN] The variant with preferences: WebKit calls it instead of the one above when the delegate has it, and `CYLWebView` has it (see `responds(to:)`), so an app delegate that
-    //      implements only this variant is still reached through here. Same work as above; the app's answer (also its preferences) is handed on, and the preferences go back unchanged
-    //      when the app's delegate has the plain variant or none.
-    // [CN] 带 preferences 的变体：delegate 有它时 WebKit 调用它而不是上面的方法；`CYLWebView` 有它（见 `responds(to:)`），所以只实现这个变体的 App delegate 也会经过这里。
-    //      做的事与上面相同；App 的答复（含其 preferences）原样交回；App 的 delegate 只有普通变体或没有时，preferences 原样交回。
+    // [EN] The variant with preferences: WebKit calls it instead of the one above whenever the delegate has it, and `CYLWebView` has it. When the app's delegate has this variant, it gets the call here, after the same
+    //      work as above; its answer (also its preferences) is handed on. Otherwise this method only calls the plain one above (so a subclass that overrides it is still called, and it prepares and records) and
+    //      gives the preferences back unchanged.
+    // [CN] 带 preferences 的变体：delegate 有它时 WebKit 调用它而不是上面的方法，而 `CYLWebView` 有它。App 的 delegate 有这个变体时，调用在这里发给它，先做与上面相同的事；
+    //      它的答复（含其 preferences）原样交回。否则本方法只调用上面的普通变体（因此重写了它的子类仍会被调用，准备与记录也在那里完成），并原样交回 preferences。
     @objc(webView:decidePolicyForNavigationAction:preferences:decisionHandler:)
     open func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences,
                       decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        guard let mainDelegate = realNavigationDelegate,
+              mainDelegate.responds(to: #selector(WKNavigationDelegate.webView(_:decidePolicyFor:preferences:decisionHandler:))) else {
+            self.webView(webView, decidePolicyFor: navigationAction) { decisionHandler($0, preferences) }
+            return
+        }
         prepareNavigationAction(navigationAction)
         let recordingHandler = recordingPolicyHandler(webView, navigationAction) { policy, prefs in decisionHandler(policy, prefs ?? preferences) }
-        let mainDelegate = realNavigationDelegate
-        if mainDelegate?.responds(to: #selector(WKNavigationDelegate.webView(_:decidePolicyFor:preferences:decisionHandler:))) == true {
-            mainDelegate?.webView?(webView, decidePolicyFor: navigationAction, preferences: preferences, decisionHandler: { recordingHandler($0, $1) })
-        } else if mainDelegate?.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: { recordingHandler($0, nil) }) == nil {
-            recordingHandler(.allow, nil)
-        }
+        mainDelegate.webView?(webView, decidePolicyFor: navigationAction, preferences: preferences, decisionHandler: { recordingHandler($0, $1) })
     }
 
     // [EN] The work for every navigation action, whichever variant WebKit calls. [CN] 每个导航动作都要做的事，不论 WebKit 调用哪个变体。
@@ -270,10 +270,12 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     private var provisionalNavigation: WKNavigation?
     private var provisionalURL: URL?
 
-    /// [EN] Called when WebKit shows `about:blank` for an address that the navigation asked for (an address it refuses to open, such as port 9: measured on iOS 26.5, no failure
-    ///      call arrives; iOS 27.2 reports `didFailProvisional` 103 instead and the web view stays on the previous page, so this handler is not called there, only `didStartProvisional` with that address, then `didCommit` and `didFinish` with `about:blank`). Never called for a navigation that asked for `about:blank` itself.
-    /// [CN] 当 WebKit 对导航所请求的地址显示 `about:blank` 时调用（WebKit 拒绝打开的地址，如 9 端口：在 iOS 26.5 上测得没有任何失败回调，只有带该地址的
-    ///      `didStartProvisional`，随后是 `about:blank` 的 `didCommit` 与 `didFinish`）。导航本身请求 `about:blank` 时绝不调用。
+    /// [EN] Called when WebKit shows `about:blank` for an address that the navigation asked for (an address it refuses to open, such as port 9). Measured on iOS 26.5: no failure call arrives, only
+    ///      `didStartProvisional` with that address, then `didCommit` and `didFinish` with `about:blank`; this handler reports it. Measured on iOS 27.2: `didFailProvisional` with error 103 (`WebKitErrorDomain`),
+    ///      and the web view stays on the page before it; this handler is not called there (the normal failure path reports it). Never called for a navigation that asked for `about:blank` itself.
+    /// [CN] 当 WebKit 对导航所请求的地址显示 `about:blank` 时调用（WebKit 拒绝打开的地址，如 9 端口）。iOS 26.5 实测：没有任何失败回调，只有带该地址的 `didStartProvisional`，
+    ///      随后是 `about:blank` 的 `didCommit` 与 `didFinish`；由本回调报告。iOS 27.2 实测：`didFailProvisional`，错误 103（`WebKitErrorDomain`），web view 停留在之前的页面；
+    ///      那里不会调用本回调（由正常的失败路径报告）。导航本身请求 `about:blank` 时绝不调用。
     public var navigationRefusedHandler: ((WKWebView, URL) -> Void)?
 
     @objc(webView:didStartProvisionalNavigation:)
