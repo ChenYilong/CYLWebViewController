@@ -47,6 +47,7 @@ open class CYLWebViewActivity : AppCompatActivity(), CYLSearchBarViewDelegate {
         override fun onPageLoadFailed(url: String?, description: String?) = this@CYLWebViewActivity.onPageLoadFailed(url, description)
         override fun onRetryLoad() = this@CYLWebViewActivity.onRetryLoad()
         override fun onPullToRefresh() = this@CYLWebViewActivity.onPullToRefresh()
+        override fun confirmFormResubmission(answer: (Boolean) -> Unit) = this@CYLWebViewActivity.confirmFormResubmission(answer)
 
         fun defaultCreateAddressBar() = super.createAddressBar()
         fun defaultAddressForInput(text: String) = super.addressForInput(text)
@@ -57,6 +58,7 @@ open class CYLWebViewActivity : AppCompatActivity(), CYLSearchBarViewDelegate {
         fun defaultOnPageLoadFailed(url: String?, description: String?) = super.onPageLoadFailed(url, description)
         fun defaultOnRetryLoad() = super.onRetryLoad()
         fun defaultOnPullToRefresh() = super.onPullToRefresh()
+        fun defaultConfirmFormResubmission(answer: (Boolean) -> Unit) = super.confirmFormResubmission(answer)
     }
 
     private val host = HostContainer()
@@ -153,6 +155,9 @@ open class CYLWebViewActivity : AppCompatActivity(), CYLSearchBarViewDelegate {
 
     /** [EN] The user pulled the page down, in a drag that started with the page at its top: reloads it. [CN] 用户下拉页面（拖动开始时页面位于顶部）：重新加载。 */
     protected open fun onPullToRefresh() = host.defaultOnPullToRefresh()
+
+    /** [EN] [CYLWebViewContainer.confirmFormResubmission]. [CN] 同 [CYLWebViewContainer.confirmFormResubmission]。 */
+    protected open fun confirmFormResubmission(answer: (Boolean) -> Unit) = host.defaultConfirmFormResubmission(answer)
 
     // endregion
 

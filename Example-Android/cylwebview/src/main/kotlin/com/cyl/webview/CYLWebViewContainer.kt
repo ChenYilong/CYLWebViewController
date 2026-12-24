@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.os.SystemClock
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -287,6 +288,10 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                 return super.shouldInterceptRequest(view, request)
             }
 
+            override fun onFormResubmission(view: WebView, dontResend: Message, resend: Message) {
+                resubmit(view, dontResend, resend)
+            }
+
             // [EN] Called for every committed navigation, also after a redirect and for Back. [CN] 每次导航提交时调用，包括重定向之后与后退。
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
@@ -381,13 +386,17 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         cylErrorPageOverPage(pageLoadCoordinator.state.showsFailure, failedAddress, nothingCommitted(), webView.url, lastCommittedAddress)
 
     private fun showPageBelowErrorPage() {
+        // [EN] The failed load may still go on (Back between an HTTP error's headers and its commit): it would replace the
+        //      page without an error page. [CN] 失败的加载可能仍在进行（在 HTTP 错误的响应头与提交之间按后退）：它会换掉页面而没有错误页。
+        webView.stopLoading()
+        pageLifecycle.loadStopped()
+        loadReport.stopped()
         val shown = webView.url
         failedAddress = null
         startedAddress = shown
-        willLoad()
         // [EN] The coordinator keeps a failed state until a page starts: it forgets the page, then takes the one that is there. [CN] 协调器在新页面开始前保持失败状态：先让它忘掉该页面，再接收仍在显示的页面。
         pageLoadCoordinator.pageLeft()
-        pageLoadCoordinator.pageFinished(shown)
+        onPageFinished(shown)
         onAddressChanged(shown)
     }
 
@@ -521,6 +530,38 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      *      重写它以询问用户并调用 `request.grant(request.resources)`；App 自身需要相应的 Android 权限。
      */
     protected open fun onPermissionRequest(request: PermissionRequest) = request.deny()
+
+    /**
+     * [EN] A page that came from a form POST is loaded again (reload, pull to refresh, Back): call [answer] once, true to send
+     *      the form again. The default asks with a dialog. Not asked over an error page: there the address is loaded with GET.
+     * [CN] 由表单 POST 得到的页面被再次加载（刷新、下拉刷新、后退）：调用一次 [answer]，true 表示重新发送表单。默认弹出对话框询问。
+     *      错误页上不询问：那里以 GET 加载该地址。
+     */
+    protected open fun confirmFormResubmission(answer: (Boolean) -> Unit) = cylAskToResubmit(webView, answer)
+
+    // [EN] Without an answer the load never ends. [CN] 不应答则加载永远不会结束。
+    private fun resubmit(view: WebView, dontResend: Message, resend: Message) {
+        val failed = failedAddress
+        if (failed != null) {
+            dontResend.sendToTarget()
+            startedAddress = failed
+            willLoad()
+            view.loadUrl(failed)
+            return
+        }
+        var answered = false
+        confirmFormResubmission { yes ->
+            if (answered || view !== webView) return@confirmFormResubmission
+            answered = true
+            if (yes) {
+                resend.sendToTarget()
+            } else {
+                dontResend.sendToTarget()
+                loadReport.stopped()
+                onPageFinished(view.url)
+            }
+        }
+    }
 
     /**
      * [EN] Ends the web view when the container is destroyed. Override it to give a pooled web view back
