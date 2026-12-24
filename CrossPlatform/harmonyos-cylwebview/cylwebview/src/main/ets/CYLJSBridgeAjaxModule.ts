@@ -1105,6 +1105,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         this.sendProperties(this.stateProperties(request, STATE_LOADING, status, statusText));
         const result = this.stateProperties(request, STATE_DONE, status, statusText);
         result['headers'] = pageHeaders;
+        // [EN] The address after the redirects, the page's `responseURL`; only for an answer that passed CORS.
+        // [CN] 重定向之后的地址，即页面的 `responseURL`；只给通过 CORS 检查的应答。
+        result['responseURL'] = url.split('#')[0];
         if (responseType === 'arraybuffer' || responseType === 'blob') {
           result['responseText'] = '';
           result['responseBase64'] = this.codec.base64Encode(answer.body);

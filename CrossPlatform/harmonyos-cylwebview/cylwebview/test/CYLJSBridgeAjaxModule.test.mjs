@@ -870,3 +870,11 @@ test('loopback http is still reachable from an https page, and an http page is n
     { url: 'http://b.example/x', view: 'http://app.example', href: 'http://app.example/index.html' });
   assert.equal(plain.props().at(-1).responseText, 'ok');
 });
+
+test('the answer names the address after the redirects, without a fragment; a refused one names none', async () => {
+  const t = await run((r, n) => n === 1 ? reply(302, { location: '/landing#top' }) : reply(200, {}, 'ok'), { url: 'https://app.example/go#part' });
+  assert.equal(t.props().at(-1).responseURL, 'https://app.example/landing');
+  const refused = await run(() => reply(200, {}, 'no'), { url: 'https://b.example/x' });
+  assert.equal(refused.props().at(-1).status, 0);
+  assert.equal(refused.props().at(-1).responseURL, undefined);
+});
