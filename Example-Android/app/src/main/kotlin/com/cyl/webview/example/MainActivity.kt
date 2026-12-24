@@ -62,6 +62,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val shown = supportFragmentManager.fragments.filterIsInstance<CYLWebViewFragment>().firstOrNull { it.isVisible }
+                if ((shown as? CYLExampleBrowserFragment)?.handleBack() == true) return
                 if (shown?.container?.goBack() != true) finish()
             }
         })

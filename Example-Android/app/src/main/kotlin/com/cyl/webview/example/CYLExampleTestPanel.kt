@@ -105,6 +105,17 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
         view.visibility = View.GONE
     }
 
+    /** [EN] The system Back key; true when the panel used it. [CN] 系统返回键；面板处理了该键时返回 true。 */
+    fun handleBack(): Boolean {
+        when (cylPanelBack(view.visibility == View.VISIBLE, detailCard != null, busy)) {
+            CYLPanelBack.CloseDetail -> closeDetail()
+            CYLPanelBack.HidePanel -> hide()
+            CYLPanelBack.Ignore -> Unit
+            CYLPanelBack.Web -> return false
+        }
+        return true
+    }
+
     /** [EN] The panel's view is destroyed: a running run and "Run all" stop, their timers are dropped and what they changed is put back. [CN] 面板视图被销毁：正在进行的运行与“全部运行”停止，定时器丢弃，改过的设置恢复。 */
     fun cancelRuns() {
         runs.cancel()
@@ -155,7 +166,8 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
     internal fun say(text: String?) = message(text)
 
     /** [EN] Switches one switch and shows the result in the panel's switch tags; returns why it failed, or null. [CN] 切换一个开关并同步面板中的开关标签；失败返回原因，否则返回 null。 */
-    internal fun applyOne(id: String, on: Boolean): String? = apply(id, on).also { syncSwitches() }
+    internal fun applyOne(id: String, on: Boolean): String? =
+        (if (cylRefusesTap(id, on, fields[id]?.text)) CYLPanelWords.of(cylRefusedTapWord(id)) else apply(id, on)).also { syncSwitches() }
 
     /**
      * [EN] Puts exactly [wanted] on (true) or off (false) and every other live switch off; [mappingText] is the `host=ip` text for the host mapping field. Returns why
@@ -243,6 +255,9 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
                     applyPreset(CYLSearchBarPreset.NavigationField)
                     placeholder = toggle.title + ": " + toggle.input
                     delegate = object : CYLSearchBarViewDelegate {
+                        // [EN] A run owns the fields. [CN] 运行期间输入框归运行所有。
+                        override fun searchBarViewShouldBeginEditing(searchBarView: CYLSearchBarView): Boolean = !busy
+
                         // [EN] Go applies the field to a switch that is on: the mappings to the running proxy, or the page rules. [CN] “前往”把输入应用到已开启的开关：正在运行的代理映射，或页面规则。
                         override fun searchBarViewSearchButtonClicked(searchBarView: CYLSearchBarView) {
                             searchBarView.hideKeyboard()
@@ -258,7 +273,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
                     }
                 }
                 fields[toggle.id] = field
-                locks.add("fields") { field.isEnabled = it; field.alpha = if (it) 1f else 0.4f }
+                locks.add("fields") { field.isEnabled = it; field.alpha = if (it) 1f else 0.4f; if (!it) field.hideKeyboard() }
                 addView(field, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { setMargins(dp(8), dp(4), dp(8), dp(4)) })
             }
             // [EN] The switches this platform cannot serve, with the reason (the same text is the long press of the tag). [CN] 本平台无法提供的开关及原因（同一文字也是标签的长按提示）。

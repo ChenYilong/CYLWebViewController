@@ -16,6 +16,7 @@ import com.cyl.classifymenu.CYLMenuSelectionMode
 import com.cyl.classifymenu.CYLTagListView
 import com.cyl.search.CYLSearchBarPreset
 import com.cyl.search.CYLSearchBarView
+import com.cyl.search.CYLSearchBarViewDelegate
 
 // [EN] The views of the Test panel: the cards, their status tag, the detail view and the result columns (split from CYLExampleTestPanel.kt, review of #61).
 // [CN] 测试面板的视图：卡片、状态标签、详情页与结果列（从 CYLExampleTestPanel.kt 拆出，#61 评审）。
@@ -151,7 +152,11 @@ internal fun CYLExampleTestPanel.showDetail(card: CYLPanelCard) {
             applyPreset(CYLSearchBarPreset.NavigationField)
             text = typed ?: defaultFieldText(card)
             placeholder = "host=ip"
+            delegate = object : CYLSearchBarViewDelegate {
+                override fun searchBarViewShouldBeginEditing(searchBarView: CYLSearchBarView): Boolean = !busy
+            }
         }
+        locks.add("detail") { if (!it) field.hideKeyboard() }
         detailField = field
         detailBody.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { setMargins(dp(8), dp(2), dp(8), dp(4)) })
     }

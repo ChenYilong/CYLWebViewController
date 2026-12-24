@@ -136,8 +136,38 @@ fun cylUsableMapping(text: String?): Map<String, String>? = CYLExampleScenarios.
  *      A case without a mapping of its own runs through the proxy as before.
  * [CN] 自带映射且开启映射的用例，没有可用映射时不运行：否则由普通 DNS 应答，可能误判通过。没有自带映射的用例照旧经代理运行。
  */
-fun cylRefusesMapping(ownMapping: Map<String, String>, turnsMappingOn: Boolean, text: String?): Boolean =
-    ownMapping.isNotEmpty() && turnsMappingOn && cylUsableMapping(text) == null
+fun cylRefusesMapping(ownMapping: Map<String, String>, turnsMappingOn: Boolean, text: String?): Boolean {
+    if (ownMapping.isEmpty() || !turnsMappingOn) return false
+    val typed = cylUsableMapping(text) ?: return true
+    return !typed.keys.containsAll(ownMapping.keys) || !typed.values.all(::cylIsIpLiteral)
+}
+
+/** [EN] True for an IPv4 or IPv6 address written out; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true；不做任何域名解析。 */
+fun cylIsIpLiteral(text: String): Boolean {
+    if (':' in text) return text.all { it in "0123456789abcdefABCDEF:." } && runCatching { java.net.InetAddress.getByName(text) }.isSuccess
+    val parts = text.split('.')
+    return parts.size == 4 && parts.all { part -> part.length in 1..3 && part.all { it in '0'..'9' } && part.toInt() <= 255 }
+}
+
+/** [EN] A url that needs the person's IP does not run without one. [CN] 需要使用者填写 IP 的 url，没有 IP 时不运行。 */
+fun cylRefusesUrlIp(url: String, text: String): Boolean = CYLPanelCard.PLACEHOLDER in url && !cylIsIpLiteral(text.trim())
+
+/** [EN] [url] with the typed IP; IPv6 goes in brackets. [CN] 把输入的 IP 填入 [url]；IPv6 加方括号。 */
+fun cylUrlWithIp(url: String, text: String): String = text.trim().let { url.replace(CYLPanelCard.PLACEHOLDER, if (':' in it) "[$it]" else it) }
+
+/** [EN] What the system Back key does. [CN] 系统返回键要做的事。 */
+enum class CYLPanelBack { CloseDetail, HidePanel, Ignore, Web }
+
+/**
+ * [EN] An open panel takes Back: the detail closes, else the panel. With the panel hidden during a run the key does nothing, so the
+ *      web view of the run does not move.
+ * [CN] 面板打开时由面板处理返回键：先关闭详情，否则关闭面板。运行期间面板已隐藏时该键无效，使运行中的 WebView 不后退。
+ */
+fun cylPanelBack(panelShown: Boolean, detailOpen: Boolean, running: Boolean): CYLPanelBack = when {
+    panelShown -> if (detailOpen) CYLPanelBack.CloseDetail else CYLPanelBack.HidePanel
+    running -> CYLPanelBack.Ignore
+    else -> CYLPanelBack.Web
+}
 
 /** [EN] A person's tap on a switch: the mapping needs something to map. A run does not ask this. [CN] 使用者点按开关：主机映射需要可映射的内容。运行过程不经过此判断。 */
 fun cylRefusesTap(toggleId: String, on: Boolean, text: String?): Boolean = on && when (toggleId) {

@@ -309,7 +309,12 @@ class CYLExamplePanelRunnerTest {
         val own = mapOf("github.com" to "127.0.0.1")
         for (blank in listOf(null, "", "   ", ",", " , ")) assertEquals("\"$blank\"", true, cylRefusesMapping(own, true, blank))
         assertEquals(true, cylRefusesMapping(own, true, "github.com"))
-        assertEquals(false, cylRefusesMapping(own, true, "a.b=1.2.3.4"))
+        // [EN] A typed mapping that leaves the card's host out, or names no IP, would be answered by the normal DNS. [CN] 输入的映射缺少卡片的主机，或值不是 IP 时，会由普通 DNS 应答。
+        assertEquals(true, cylRefusesMapping(own, true, "a.b=1.2.3.4"))
+        assertEquals(true, cylRefusesMapping(own, true, "github.com=<real IP>"))
+        assertEquals(true, cylRefusesMapping(own, true, "github.com=example.com"))
+        assertEquals(false, cylRefusesMapping(own, true, "github.com=1.2.3.4"))
+        assertEquals(false, cylRefusesMapping(own, true, "a.b=1.2.3.4, github.com=::1"))
         assertEquals(null, cylUsableMapping(" "))
     }
 
@@ -387,6 +392,46 @@ class CYLExamplePanelRunnerTest {
         restore()
         assertEquals(setOf("https://a.example"), rules.included)
         assertEquals(setOf("https://b.example"), rules.excluded)
+    }
+
+    @Test
+    fun onlyAnIpLiteralIsAnAddressForTheUrl() {
+        for (bad in listOf("", " ", "abc", "example.com", "1.2.3", "1.2.3.256", "1.2.3.4.5", "<real IP>", ":::", "1.2.3.4:80")) {
+            assertEquals(bad, false, cylIsIpLiteral(bad))
+        }
+        for (good in listOf("1.2.3.4", "255.255.255.255", "::1", "2001:db8::1", "::ffff:1.2.3.4")) assertEquals(good, true, cylIsIpLiteral(good))
+    }
+
+    @Test
+    fun aUrlThatNeedsAnIpRefusesAnythingElseAndBracketsIpv6() {
+        val url = "https://<real IP>/login"
+        for (bad in listOf("", " ", "abc")) assertEquals(bad, true, cylRefusesUrlIp(url, bad))
+        assertEquals(false, cylRefusesUrlIp(url, " 1.2.3.4 "))
+        assertEquals(false, cylRefusesUrlIp("https://a.example/", ""))
+        assertEquals("https://1.2.3.4/login", cylUrlWithIp(url, " 1.2.3.4 "))
+        assertEquals("https://[2001:db8::1]/login", cylUrlWithIp(url, "2001:db8::1"))
+    }
+
+    // [EN] Every card's own default mapping is accepted, except the ones the person has to complete. [CN] 每张卡片自带的默认映射都可接受，需使用者补全的除外。
+    @Test
+    fun theDefaultMappingsOfTheSharedFileAreAccepted() {
+        val cards = CYLPanelCard.parse(org.json.JSONObject(java.io.File("../../Example-Shared/catalog/cyl_webview_scenarios.json").readText()))
+        for (card in cards.filter { it.scenario.mapping.isNotEmpty() && !it.needsRealIp }) {
+            val typed = card.scenario.mapping.entries.joinToString(",") { it.key + "=" + it.value }
+            assertEquals(card.id, false, cylRefusesMapping(card.scenario.mapping, true, typed))
+        }
+    }
+
+    // [EN] While the panel is open the system Back key closes the detail, else the panel; the web view does not move during a run. [CN] 面板打开时系统返回键先关闭详情，否则关闭面板；运行期间 WebView 不后退。
+    @Test
+    fun theBackKeyBelongsToThePanelWhileItIsOpenOrRunning() {
+        assertEquals(CYLPanelBack.CloseDetail, cylPanelBack(panelShown = true, detailOpen = true, running = false))
+        assertEquals(CYLPanelBack.CloseDetail, cylPanelBack(true, true, true))
+        assertEquals(CYLPanelBack.HidePanel, cylPanelBack(true, false, false))
+        assertEquals(CYLPanelBack.HidePanel, cylPanelBack(true, false, true))
+        assertEquals(CYLPanelBack.Ignore, cylPanelBack(false, false, true))
+        assertEquals(CYLPanelBack.Web, cylPanelBack(false, false, false))
+        assertEquals(CYLPanelBack.Web, cylPanelBack(false, true, false))
     }
 
     // [EN] Closing the detail view during a run builds a new "Run all": it starts disabled. [CN] 运行中关闭详情页会新建“全部运行”：它一开始就是禁用的。
