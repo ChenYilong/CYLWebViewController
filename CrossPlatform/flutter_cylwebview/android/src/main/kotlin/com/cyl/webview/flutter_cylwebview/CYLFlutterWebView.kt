@@ -239,6 +239,9 @@ internal class CYLFlutterWebView(
                 container.loadPage(url)
                 result.success(null)
             }
+            "goBack" -> result.success(container.goBack())
+            "reload" -> result.success(container.reload())
+            "stopLoading" -> result.success(container.stopLoading())
             // [EN] Runs a script in the shown page; the answer is the JSON text `WebView.evaluateJavascript` gives ("null" when none).
             // [CN] 在当前页面中执行脚本；应答为 `WebView.evaluateJavascript` 给出的 JSON 文本（没有结果时为 "null"）。
             "evaluateJavascript" -> {

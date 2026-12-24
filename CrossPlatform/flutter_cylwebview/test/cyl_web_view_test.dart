@@ -56,6 +56,33 @@ void main() {
     expect(sent[2].arguments, {'eventName': 'tick', 'data': '{"n":1}'});
   });
 
+  test('goBack, reload and stopLoading go to the view and answer what it says', () async {
+    var canGoBack = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      sent.add(call);
+      return call.method != 'goBack' || canGoBack;
+    });
+    final controller = CYLWebViewController()..attach(7);
+    expect(await controller.goBack(), isFalse);
+    canGoBack = true;
+    expect(await controller.goBack(), isTrue);
+    expect(await controller.reload(), isTrue);
+    expect(await controller.stopLoading(), isTrue);
+    expect(sent.map((call) => call.method), ['goBack', 'goBack', 'reload', 'stopLoading']);
+  });
+
+  // [EN] Before the view exists, and on a platform without one (iOS): the answer is false, and nothing is kept for later.
+  // [CN] 原生视图创建之前，以及没有原生视图的平台（iOS）：应答为 false，且不留到以后发送。
+  test('goBack, reload and stopLoading answer false without a native view', () async {
+    final controller = CYLWebViewController();
+    expect(await controller.goBack(), isFalse);
+    expect(await controller.reload(), isFalse);
+    expect(await controller.stopLoading(), isFalse);
+    controller.attach(7);
+    await pumpEventQueue();
+    expect(sent, isEmpty);
+  });
+
   test('a call from native code reaches the Dart module and is answered', () async {
     final controller = CYLWebViewController()..registerModule(module('demo'));
     controller.attach(7);

@@ -146,6 +146,21 @@ class CYLWebViewController {
     await _channel?.invokeMethod<void>('submitAddress', {'text': text});
   }
 
+  /// [EN] Goes back in the page's history. False when there is no page to go back to (the app then leaves), and
+  ///      without a native view (before the widget is built, and on platforms other than Android).
+  /// [CN] 在网页历史中后退。没有可后退的页面时返回 false（由 App 决定离开）；没有原生视图时（组件构建之前，以及 Android 以外的平台）也返回 false。
+  Future<bool> goBack() => _invokeLoadCommand('goBack');
+
+  /// [EN] Loads the page again; while the error page is shown, the address that failed. False without a native view.
+  /// [CN] 重新加载页面；错误页展示时加载失败的那个地址。没有原生视图时返回 false。
+  Future<bool> reload() => _invokeLoadCommand('reload');
+
+  /// [EN] Stops the load, as the stop button of the address field does. False without a native view.
+  /// [CN] 停止加载，与地址栏的停止按钮相同。没有原生视图时返回 false。
+  Future<bool> stopLoading() => _invokeLoadCommand('stopLoading');
+
+  Future<bool> _invokeLoadCommand(String method) async => await _channel?.invokeMethod<bool>(method) ?? false;
+
   /// [EN] Runs [script] in the shown page and returns the result as JSON text (Android: `WebView.evaluateJavascript`;
   ///      `jsonDecode` turns it into a value). Null without a native view.
   /// [CN] 在当前页面中执行 [script]，以 JSON 文本返回结果（Android：`WebView.evaluateJavascript`；用 `jsonDecode` 转成值）。
