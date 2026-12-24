@@ -829,3 +829,17 @@ test('only a srcdoc document claims the referrer it was given', async () => {
   assert.strictEqual(await refererSent({ location: about('about:srcdoc') }), '');
   assert.strictEqual(await refererSent({ location: about('about:srcdoc#part'), referrer: 'https://example.com/parent' }), 'https://example.com/parent');
 });
+
+// [EN] An app with a web view of its own cancels nothing natively when a page is left. [CN] 使用自有 WebView 的 App 离开页面时原生不会取消请求。
+test('pageshow persisted tells native code to abort the open requests, keepalive ones excepted', async () => {
+  const p = page();
+  const { fetch } = fetchOn(p);
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/slow');
+  xhr.send();
+  fetch('/kept', { keepalive: true }).catch(() => {}); // rejected by the restored page's error
+  await tick();
+  const id = p.native.find((call) => call.method === 'open' && call.params.url === '/slow').params.id;
+  p.emit('pageshow', { persisted: true });
+  assert.deepStrictEqual(p.native.filter((call) => call.method === 'abort').map((call) => call.params), [{ id }]);
+});

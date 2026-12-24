@@ -934,9 +934,11 @@ export class _CYLJSBridgeXHR {
 	}
 
 	/**
-	 * [EN] A page shown again from the back/forward cache: native code cancelled its requests when it was left and sends
-	 *      nothing for them, so each one still open ends with `error`, as in a browser.
-	 * [CN] 从后退/前进缓存中重新显示的页面：离开时原生已取消其请求且不再发送任何消息，因此仍未结束的请求以 `error` 结束，与浏览器一致。
+	 * [EN] A page shown again from the back/forward cache: each request still open ends with `error`, as in a browser.
+	 *      Native code cancels them where it knows that the page was left; elsewhere the `abort` sent here does (not for
+	 *      keepalive requests). An id it does not know does nothing.
+	 * [CN] 从后退/前进缓存中重新显示的页面：仍未结束的请求以 `error` 结束，与浏览器一致。原生在得知页面离开时会取消它们；
+	 *      否则由这里发送的 `abort` 取消（keepalive 请求除外）。原生不认识的 id 不产生任何动作。
 	 */
 	private static onPageShow: Function = (event: any) => {
 		if (!event || event.persisted !== true) {
@@ -946,6 +948,11 @@ export class _CYLJSBridgeXHR {
 		// [CN] 在第一个事件之前全部移除：事件处理函数里发出的请求是新请求。
 		let left: any[] = Object.keys(_CYLJSBridgeXHR.cache).map((id: any) => _CYLJSBridgeXHR.cache[id]);
 		left.forEach((record: any) => _CYLJSBridgeXHR.forget(record));
+		left.forEach((record: any) => {
+			if (!record.handler.xhrProxy.cylKeepalive) {
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : record.id});
+			}
+		});
 		left.forEach((record: any) => {
 			// [EN] Unless a handler opened this xhr again. [CN] 除非某个处理函数重新 open 了该 xhr。
 			if (record.xhr.config !== record.config) {
