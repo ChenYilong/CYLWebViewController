@@ -192,6 +192,30 @@ void main() {
     expect(loads, 0);
   });
 
+  // [EN] The verdict of an earlier run does not stay on a card that could not start.
+  // [CN] 未能启动的卡片不保留先前运行的结论。
+  test('a card whose proxy does not start loses its older verdict', () async {
+    const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var broken = false;
+    messenger.setMockMethodCallHandler(dns, (call) async {
+      if (broken && call.method == 'enable') throw PlatformException(code: 'proxy', message: 'no proxy');
+      return call.method == 'getFallbackToSystemDns' || call.method == 'enable' ? true : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(dns, null));
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    final info = model.infos.firstWhere((card) => card.id == 'dnsPollutedLoopback');
+    await model.run(info);
+    expect(model.outcomes[info.id], isNotNull);
+    expect(model.runs[info.id], isNotNull);
+    broken = true;
+    await model.run(info);
+    expect(model.outcomes[info.id], isNull);
+    expect(model.runs[info.id], isNull);
+  });
+
   // [EN] The status of a card is a CVCM tag (docs/instructions/examples.md, rule 16), and a tap on it opens the card.
   // [CN] 卡片状态是 CVCM 标签（docs/instructions/examples.md 规则 16），点击它打开该卡片。
   testWidgets('the status of a card is a CVCM tag that opens the card', (tester) async {

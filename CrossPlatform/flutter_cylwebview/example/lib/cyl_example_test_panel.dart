@@ -219,6 +219,9 @@ class CYLExampleTestModel extends ChangeNotifier {
         // [EN] The proxy did not start: the card did not run, so it gets no verdict. A failed first row would pass an expectLoadFail card.
         // [CN] 代理未能启动：卡片没有运行，因此不给结论。失败的首行会让 expectLoadFail 卡片通过。
         message = '${info.title}: $error';
+        // [EN] The verdict of an earlier run would read as the result of this one. [CN] 先前运行的结论会被当成本次结果。
+        outcomes.remove(info.id);
+        runs.remove(info.id);
         return null;
       }
       return await _runPage(info, url.contains('://') ? url : '$cylExampleSharedRoot$url');
