@@ -48,6 +48,8 @@ export const CYL_LOCAL_ORIGIN: string = 'http://127.0.0.1:{port}';
 
 /** [EN] The reason of a card that needs the local web server, while the example has not started one. [CN] 示例尚未启动本地 Web 服务器时，需要它的卡片的原因。 */
 export const CYL_NEEDS_LOCAL_SERVER: string = 'needs the local web server, TODO for this platform';
+/** [EN] The first API level with a proxy override for ArkWeb, which the host mapping needs. [CN] 首个支持 ArkWeb 代理覆盖的 API 版本，主机映射需要它。 */
+const CYL_PROXY_OVERRIDE_API: number = 15;
 
 /** [EN] The state of the Compare button: shown only when the case has a compare switch. [CN] Compare 按钮的状态：仅当用例有对比开关时显示。 */
 export class CYLCompareState {
@@ -171,7 +173,7 @@ export function cylHasPlaceholder(text: string): boolean {
  *      `localServerLive` 为 true（示例启动自己的服务器）时，`localServerScenarios` 用例可运行，但需要无法提供的开关为 ON 的用例（主机映射）除外。
  */
 export function cylParseCases(root: Record<string, Object>, locale: string, unserved: Map<string, string>,
-  localServerLive: boolean = false): CYLCase[] {
+  localServerLive: boolean = false, apiVersion: number = CYL_PROXY_OVERRIDE_API): CYLCase[] {
   const cases: CYLCase[] = [];
   const add = (item: Record<string, Object>, group: string): void => {
     const c = new CYLCase();
@@ -211,9 +213,15 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
       c.todo = ((item['verified'] as string | undefined) ?? 'TODO');
     } else if (c.automatedBy.length > 0) {
       c.available = true;
+    } else if (apiVersion < CYL_PROXY_OVERRIDE_API && c.switches.includes('hostMapping') && !c.manual && !c.notPorted) {
+      c.available = false;
+      c.reason = 'the host mapping needs API 15 (ProxyController.applyProxyOverride); this device has API ' + apiVersion.toString();
     } else if (localServerLive && blocked.length > 0 && !c.manual && !c.notPorted) {
       c.available = false;
       c.reason = blocked.map((id: string): string => id + ': ' + unserved.get(id)).join('; ');
+    } else if (localServerLive && c.mapping.length > 0 && c.url.startsWith('http://') && c.switches.includes('hostMapping')) {
+      c.available = false;
+      c.reason = 'its http address goes through a mapping, and the HarmonyOS host mapping covers https only';
     } else if (group === 'localServer' && localServerLive) {
       c.available = true;
     } else if (group === 'localServer' || item['needs'] !== undefined ||

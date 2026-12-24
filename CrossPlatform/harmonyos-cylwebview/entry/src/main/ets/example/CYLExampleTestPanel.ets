@@ -2,6 +2,7 @@ import { util } from '@kit.ArkTS';
 import { webview } from '@kit.ArkWeb';
 import { common } from '@kit.AbilityKit';
 import { i18n } from '@kit.LocalizationKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { CYLIndexPath } from 'cyl-collection-view-classify-menu';
 import { CYL_EXAMPLE_RAWFILE, CYLExampleSection, CYLExampleSections, CYLExampleTag } from './CYLExampleShared';
 import { CYLExampleLocalServer } from './CYLExampleLocalServer';
@@ -91,7 +92,7 @@ export function cylExampleTestData(context: common.Context): CYLExampleTestData 
     }
   });
   // [EN] `true`: the example starts its own local server (CYLExampleLocalServer), so the "Local server" cards can run. [CN] `true`：示例会启动自己的本地服务器（CYLExampleLocalServer），因此“Local server”卡片可以运行。
-  data.cases = cylParseCases(root, i18n.System.getSystemLanguage(), data.unserved, true);
+  data.cases = cylParseCases(root, i18n.System.getSystemLanguage(), data.unserved, true, deviceInfo.sdkApiVersion);
   return data;
 }
 

@@ -263,7 +263,8 @@ test('local server cards with a live server: automated, a failed load is the pas
   assert.equal(liveById('localStatus').expectLoadFail, true);
   assert.equal(liveById('localDnsUnmapped').expectLoadFail, true);
   assert.equal(liveById('localIndex').expectLoadFail, false);
-  assert.equal(L.cylStatusOf(liveById('localDnsMapped'), ''), 'Not run');
+  // [EN] Its address is plain http, which the mapping does not cover. [CN] 它是明文 http 地址，主机映射不覆盖。
+  assert.equal(L.cylStatusOf(liveById('localDnsMapped'), ''), 'Not available here');
   assert.equal(L.cylStatusOf(blockedById('localDnsMapped'), ''), 'Not available here');
   assert.match(blockedById('localDnsMapped').reason, /^hostMapping: /);
 });
@@ -280,7 +281,7 @@ test('live server: scenarios and DNS cases keep their statuses; a DNS case needi
   assert.equal(L.cylStatusOf(liveById('dnsInvalidSystemDns'), ''), 'Manual');
   assert.equal(L.cylStatusOf(liveById('dnsBaseline'), ''), 'Not run');
   assert.equal(L.cylStatusOf(liveById('dnsBurst'), ''), 'Not available here');
-  assert.equal(liveById('dnsBurst').reason, L.CYL_NEEDS_LOCAL_SERVER);
+  assert.match(liveById('dnsBurst').reason, /https only/);
   assert.equal(L.cylStatusOf(blockedById('dnsBurst'), ''), 'Not available here');
   assert.match(blockedById('dnsBurst').reason, /^hostMapping: /);
   assert.equal(L.cylStatusOf(liveById('dnsPollutedLoopback'), ''), 'Not run');
@@ -423,4 +424,51 @@ test('the shared file serves the page rule switches on HarmonyOS', () => {
     assert.ok(toggle.api.harmonyOS);
     assert.equal(toggle.notReady.harmonyOS, undefined);
   }
+});
+
+// [EN] The proxy override is API 15: below it no card that switches the host mapping on can run. [CN] 代理覆盖需要 API 15：更低版本上开启主机映射的卡片都无法运行。
+test('on API 12 to 14 the cards that need the host mapping say so', () => {
+  const none = new Map();
+  for (const api of [12, 14]) {
+    const cards = L.cylParseCases(root, 'en', none, true, api);
+    for (const id of ['githubLogin', 'githubRedirect', 'dnsPollutedLoopback']) {
+      const c = cards.find((card) => card.id === id);
+      assert.equal(c.available, false, id);
+      assert.match(c.reason, new RegExp('API 15.*API ' + api), id);
+    }
+    assert.equal(cards.find((card) => card.id === 'dnsBaseline').available, true);
+    assert.equal(L.cylRunAllQueue(cards).some((card) => card.id === 'githubLogin'), false);
+  }
+  assert.equal(L.cylParseCases(root, 'en', none, true, 15).find((card) => card.id === 'githubLogin').available, true);
+  const fs = process.getBuiltinModule('node:fs');
+  assert.match(fs.readFileSync(new URL('../src/main/ets/example/CYLExampleTestPanel.ets', import.meta.url), 'utf8'), /deviceInfo\.sdkApiVersion\)/);
+});
+
+test('a card whose http address goes through a mapping says that the mapping covers https only', () => {
+  for (const id of ['dnsBurst', 'localDnsMapped']) {
+    const c = live.find((card) => card.id === id);
+    assert.equal(c.available, false, id);
+    assert.match(c.reason, /https only/, id);
+  }
+});
+
+test('two quick calls of a single flight run the work once; a later call runs it again', async () => {
+  const { CYLSingleFlight } = await import('../src/main/ets/example/CYLSingleFlight.ts');
+  const flight = new CYLSingleFlight();
+  let runs = 0;
+  let release;
+  const work = () => { runs++; return new Promise((r) => { release = r; }); };
+  const first = flight.run(work);
+  const second = flight.run(work);
+  await Promise.resolve();
+  assert.equal(runs, 1);
+  release(8);
+  assert.deepEqual(await Promise.all([first, second]), [8, 8]);
+  const third = flight.run(async () => { runs++; throw new Error('no port'); });
+  await assert.rejects(third, /no port/);
+  assert.equal(await flight.run(async () => 9), 9);
+  assert.equal(runs, 2);
+  const fs = process.getBuiltinModule('node:fs');
+  const page = fs.readFileSync(new URL('../src/main/ets/example/CYLExamplePages.ets', import.meta.url), 'utf8');
+  assert.match(page, /CYLExampleLocalServer\.restart\(/);
 });
