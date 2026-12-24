@@ -334,7 +334,12 @@ class CYLExampleTestModel extends ChangeNotifier {
     on
       ..clear()
       ..addAll({for (final id in info.on) if (_reasonOf(id) == null) id});
-    await _apply(_mappingFor(info), reload: false);
+    try {
+      await _apply(_mappingFor(info), reload: false);
+    } catch (error) {
+      await _showProxy();
+      message = '$error';
+    }
   }
 
   Future<void> _guard(String id, String start, Future<void> Function() body) async {

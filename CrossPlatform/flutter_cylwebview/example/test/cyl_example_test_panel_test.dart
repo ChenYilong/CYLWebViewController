@@ -271,6 +271,18 @@ void main() {
     expect(model.on, isNot(contains('hostMapping')));
   });
 
+  // [EN] Compare puts the switches back afterwards; a proxy that does not come back is a message, not an uncaught error.
+  // [CN] “对比”之后恢复开关；代理未能恢复时显示原因，而不是未捕获的错误。
+  test('a proxy that answers false when Compare restores the switches is a message', () async {
+    var enabled = 0;
+    _mockDns((method) => method == 'getFallbackToSystemDns' ? true : (method == 'enable' ? ++enabled == 1 : null));
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    final info = model.infos.firstWhere((card) => card.automated && card.compareSwitch == 'hostMapping' && model.compareBlock(card) == null);
+    await model.compare(info);
+    expect(model.message, contains('proxy'));
+    expect(model.on, isNot(contains('hostMapping')));
+  });
+
   // [EN] The status of a card is a CVCM tag (docs/instructions/examples.md, rule 16), and a tap on it opens the card.
   // [CN] 卡片状态是 CVCM 标签（docs/instructions/examples.md 规则 16），点击它打开该卡片。
   testWidgets('the status of a card is a CVCM tag that opens the card', (tester) async {
