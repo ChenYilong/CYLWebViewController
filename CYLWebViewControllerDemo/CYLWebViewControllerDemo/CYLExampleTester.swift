@@ -314,27 +314,44 @@ final class CYLExampleTester {
     /// [EN] Returns whether every check passed. [CN] 返回是否每项检查都通过。
     @MainActor
     private func perform(_ scenario: CYLExampleScenario) async -> Bool {
+        // [EN] A case's mapping, field text and system-DNS setting hold for this run only; also when it is cancelled.
+        // [CN] 用例的映射、输入框内容与系统 DNS 设置只在本次运行有效；运行被取消时也一样。
+        let typed = inputs["hostMapping"]
+        let fallback = CYLLocalProxy.shared.fallbackToSystemDNS
+        let before = CYLWebHostMapping.isActive ? Self.mapping : nil
+        let passed = await runCase(scenario)
+        inputs["hostMapping"] = typed
+        CYLLocalProxy.shared.fallbackToSystemDNS = fallback
+        await Self.restoreMapping(before)
+        changed()
+        return passed
+    }
+
+    /// [EN] The proxy as before a case: stopped, or running with `before`; a new one when the mapping changed, because an open
+    ///      tunnel keeps its old address. Returns when it runs. [CN] 代理恢复为用例前的状态：停止，或带 `before` 运行；映射变化时使用新代理，
+    ///      因为已打开的隧道保持旧地址。代理运行起来后返回。
+    @MainActor
+    private static func restoreMapping(_ before: [String: String]?) async {
+        if CYLWebHostMapping.isActive, before != mapping { CYLWebHostMapping.stop() }
+        guard let before else {
+            if CYLWebHostMapping.isActive { CYLWebHostMapping.stop() }
+            return
+        }
+        mapping = before
+        _ = await withCheckedContinuation { continuation in
+            CYLWebHostMapping.setHostMappings(before) { continuation.resume(returning: $0) }
+        }
+    }
+
+    @MainActor
+    private func runCase(_ scenario: CYLExampleScenario) async -> Bool {
         report("\(scenario.title): running", [])
         var notes: [Line] = []
         let local = !scenario.url.contains("://")
         let grouped = data.localServerScenarios.contains { $0.id == scenario.id } || data.dnsPollutionCases.contains { $0.id == scenario.id }
         // [EN] The self-check page needs both cookie hooks on iOS (21 of 23 pass without them). [CN] iOS 上自检页需要两个 cookie hook（不开时 23 项只过 21 项）。
         let runWith = local ? scenario.runWith + ["cookieSetHook", "cookieGetHook"] : scenario.runWith
-        // [EN] A case's own mapping and system-DNS setting hold for this run only. [CN] 用例自带的映射与系统 DNS 设置只在本次运行有效。
         let typed = inputs["hostMapping"]
-        let fallback = CYLLocalProxy.shared.fallbackToSystemDNS
-        // [EN] The proxy too: the mapping that ran before, or stopped; also when the run is cancelled. [CN] 代理同样恢复：原来的映射，或保持停止；运行被取消时也一样。
-        let before = CYLWebHostMapping.isActive ? Self.mapping : nil
-        defer {
-            if let before {
-                Self.mapping = before
-                CYLWebHostMapping.setHostMappings(before)
-            } else if CYLWebHostMapping.isActive {
-                CYLWebHostMapping.stop()
-            }
-            inputs["hostMapping"] = typed
-            CYLLocalProxy.shared.fallbackToSystemDNS = fallback
-        }
         var address = scenario.url
         if grouped {
             let ip = (typed ?? "").trimmingCharacters(in: .whitespaces)
@@ -351,7 +368,12 @@ final class CYLExampleTester {
             CYLLocalProxy.shared.fallbackToSystemDNS = scenario.fallbackToSystemDNS ?? true
         }
         for toggle in data.toggles where toggle.unavailable == nil {
-            let on = runWith.contains(toggle.id)
+            var on = runWith.contains(toggle.id)
+            // [EN] Nothing to map: the case runs with the mapping off and its result says so, as on Android. [CN] 没有可映射的内容：用例在映射关闭状态下运行，结果中注明，与 Android 一致。
+            if on, toggle.id == "hostMapping", (CYLExampleScenarios.hostMappings(inputs[toggle.id]) ?? [:]).isEmpty {
+                on = false
+                notes.append(Line(title: "hostMapping not applied", detail: "type host=ip pairs, separated by commas", passed: nil))
+            }
             // [EN] The engine switches are set even when they read as wanted: the new page must be bridged the same way.
             // [CN] engine 开关即使读数已符合也要设置：新页面须以同样方式桥接。
             if let error = await set(toggle.id, on) { notes.append(Line(title: "\(toggle.id) not applied", detail: error, passed: nil)) }
