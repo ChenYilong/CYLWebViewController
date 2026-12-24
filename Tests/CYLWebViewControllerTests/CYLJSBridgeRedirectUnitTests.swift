@@ -300,12 +300,13 @@ final class CYLJSBridgeRedirectUnitTests: XCTestCase {
     func testTheRefererGoesAwayOnADowngradeHopAndComesBackOnTheNext() throws {
         let xhr = makeXHR("GET", url: "https://a.test/go", page: "https://a.test/page?x=1#f")
         xhr.request?.setValue("https://a.test/page?x=1", forHTTPHeaderField: "Referer")
-        redirect(xhr, from: "https://a.test/go", to: "http://a.test/m", status: 302, newMethod: "GET")
+        // [EN] The hop down goes to an http loopback address: an https page gets no other http address (CYLJSBridgeMixedContentTests), the Referer rule is the same. [CN] 降级的一跳指向 http 回环地址：https 页面得不到其他 http 地址（见 CYLJSBridgeMixedContentTests），Referer 规则相同。
+        redirect(xhr, from: "https://a.test/go", to: "http://127.0.0.1/m", status: 302, newMethod: "GET")
         let down = try XCTUnwrap(xhr.pendingHop)
         XCTAssertNil(down.value(forHTTPHeaderField: "Referer"), "no Referer on the way down to http")
         xhr.request = down
         xhr.pendingHop = nil
-        redirect(xhr, from: "http://a.test/m", to: "https://a.test/z", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "https://a.test"])
+        redirect(xhr, from: "http://127.0.0.1/m", to: "https://a.test/z", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "https://a.test"])
         let up = try XCTUnwrap(xhr.pendingHop, "the second hop was made")
         XCTAssertEqual(up.value(forHTTPHeaderField: "Referer"), "https://a.test/page?x=1", "and the Referer is back on the way up to https")
     }
