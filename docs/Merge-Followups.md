@@ -363,6 +363,7 @@ TODO：
 - [x] One synchronous GET test of the hook switch failed on 2026-12-18. Closed: at `e8b4702` all tests passed in one run on iOS 26.5, and each passed in at least one of two runs on 27.2. / hook 开关的一个同步 GET 测试曾失败。已关闭：在 `e8b4702` 上，iOS 26.5 一次运行全部通过；27.2 两次运行中每个测试至少通过一次。
 - [ ] The Cronet path lacks tests for page loads on iOS 17, a second POSTing web view, WebSocket and cookie sync, and engine cookies. May wait: test coverage of an optional product. / Cronet 路径缺少页面加载、第二个 POST WebView、WebSocket 与 Cookie 同步测试。可后续处理：可选产品的测试覆盖。
 - [ ] iOS 17.5 did not load through the proxy (`CYLWebHostMappingTests` itself was repaired in `98a3cf2` and `e8b4702`). May wait: needs more runs on 17.5; the proxy code is the same as on `master`. / iOS 17.5 经代理无法加载（`CYLWebHostMappingTests` 本身已在 `98a3cf2` 与 `e8b4702` 修复）。可后续处理：17.5 需要更多运行；代理代码与 `master` 相同。
+  - 2026-12-25: cause measured, see docs/Local-Server.md: WebKit on iOS 17.5 sends only `https://` through the proxy, so plain-http mapped hosts fail; not the library. / 原因已实测，见 docs/Local-Server.md：iOS 17.5 的 WebKit 只让 `https://` 走代理，明文 http 的映射域名因此失败；不是库的问题。
 
 ### Android
 - [ ] CYLLocalProxy needs a separate connect limit for mapped addresses. May wait: the proxy is in another repository. / CYLLocalProxy 需要单独的映射地址连接时限。可后续处理：代理在另一个仓库。
