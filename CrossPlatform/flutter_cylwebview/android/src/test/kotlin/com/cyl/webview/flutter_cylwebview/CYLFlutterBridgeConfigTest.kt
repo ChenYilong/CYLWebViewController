@@ -1,0 +1,40 @@
+package com.cyl.webview.flutter_cylwebview
+
+import com.cyl.webview.CYLJSBridgeAjaxConnectionFactory
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+// [EN] The engine settings of a widget: its creation parameters and the app's transport. Run in example/android:
+//      `./gradlew :cyl_web_view_controller:testDebugUnitTest`.
+// [CN] 组件的引擎设置：创建参数与 App 的传输层。在 example/android 中运行：
+//      `./gradlew :cyl_web_view_controller:testDebugUnitTest`。
+class CYLFlutterBridgeConfigTest {
+    private val custom = CYLJSBridgeAjaxConnectionFactory { null }
+
+    @After
+    fun restore() {
+        CYLFlutterWebViewPlugin.ajaxConnectionFactory = CYLJSBridgeAjaxConnectionFactory.Default
+    }
+
+    @Test
+    fun theDefaultTransportIsTheCores() {
+        assertSame(CYLJSBridgeAjaxConnectionFactory.Default, CYLFlutterWebViewPlugin.bridgeConfig(emptyMap<String, Any>()).ajaxConnectionFactory)
+    }
+
+    @Test
+    fun theAppsTransportIsUsedWithAndWithoutOriginRules() {
+        CYLFlutterWebViewPlugin.ajaxConnectionFactory = custom
+        assertSame(custom, CYLFlutterWebViewPlugin.bridgeConfig(emptyMap<String, Any>()).ajaxConnectionFactory)
+        val config = CYLFlutterWebViewPlugin.bridgeConfig(
+            mapOf("allowedOriginRules" to listOf("https://example.com"), "enableAjaxHook" to true, "ajaxMaxResponseBytes" to 5,
+                "ajaxSameSiteHosts" to listOf("example.com")),
+        )
+        assertSame(custom, config.ajaxConnectionFactory)
+        assertEquals(setOf("https://example.com"), config.allowedOriginRules)
+        assertEquals(true, config.enableAjaxHook)
+        assertEquals(5L, config.ajaxMaxResponseBytes)
+        assertEquals(setOf("example.com"), config.ajaxSameSiteHosts)
+    }
+}

@@ -77,16 +77,7 @@ internal class CYLFlutterWebView(
     private val usesPrerenderedPages = params["usePrerenderedPage"] as? Boolean ?: false
 
     init {
-        val rules = (params["allowedOriginRules"] as? List<*>)?.filterIsInstance<String>()?.toSet()
-        val enableAjaxHook = params["enableAjaxHook"] as? Boolean ?: false
-        // [EN] A small Dart number arrives as Int, a large one as Long. [CN] 小的 Dart 整数到达时为 Int，大的为 Long。
-        val maxBytes = (params["ajaxMaxResponseBytes"] as? Number)?.toLong() ?: 0L
-        val sameSiteHosts = (params["ajaxSameSiteHosts"] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
-        container = Container(
-            context,
-            if (rules == null) CYLJSBridgeConfig(enableAjaxHook = enableAjaxHook, ajaxMaxResponseBytes = maxBytes, ajaxSameSiteHosts = sameSiteHosts)
-            else CYLJSBridgeConfig(rules, enableAjaxHook = enableAjaxHook, ajaxMaxResponseBytes = maxBytes, ajaxSameSiteHosts = sameSiteHosts),
-        )
+        container = Container(context, CYLFlutterWebViewPlugin.bridgeConfig(params))
         container.createView()
         (params["addressBarPlaceholder"] as? String)?.let { container.addressBar?.placeholder = it }
         setAddressBarVisible(params["addressBarVisible"] as? Boolean ?: true)

@@ -4,6 +4,8 @@ import android.content.Context
 import android.view.ContextThemeWrapper
 import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeModule
+import com.cyl.webview.CYLJSBridgeAjaxConnectionFactory
+import com.cyl.webview.CYLJSBridgeConfig
 import com.cyl.webview.CYLWebViewHttpDns
 import com.cyl.webview.CYLWebViewPreloader
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -140,6 +142,36 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
                 }
                 "isEnabled" -> result.success(CYLWebViewHttpDns.isEnabled)
                 else -> result.notImplemented()
+            }
+        }
+
+        /**
+         * [EN] The transport of hooked requests (`fetch` and `XMLHttpRequest` with `enableAjaxHook`) of every `CYLWebView`
+         *      widget created afterwards: `CYLJSBridgeConfig.ajaxConnectionFactory` of the Android library. Set it from the
+         *      host app before the first widget, for example in `FlutterActivity.configureFlutterEngine`. Web views of the
+         *      pool and prerendered pages have the settings of `CYLWebViewPool.config`: they are used only when that names the
+         *      same factory instance.
+         * [CN] 之后创建的每个 `CYLWebView` 组件中被接管请求（开启 `enableAjaxHook` 时的 `fetch` 与 `XMLHttpRequest`）的传输层：
+         *      即 Android 库的 `CYLJSBridgeConfig.ajaxConnectionFactory`。由宿主 App 在第一个组件之前设置，例如在
+         *      `FlutterActivity.configureFlutterEngine` 中。复用池与预渲染的 WebView 使用 `CYLWebViewPool.config` 的设置：
+         *      仅当其指定同一个工厂实例时才会被使用。
+         */
+        @JvmStatic
+        @Volatile
+        var ajaxConnectionFactory: CYLJSBridgeAjaxConnectionFactory = CYLJSBridgeAjaxConnectionFactory.Default
+
+        // [EN] The engine settings for the creation parameters of one widget; internal for the unit test. [CN] 按单个组件的创建参数生成引擎设置；internal 供单元测试使用。
+        internal fun bridgeConfig(params: Map<*, *>): CYLJSBridgeConfig {
+            val rules = (params["allowedOriginRules"] as? List<*>)?.filterIsInstance<String>()?.toSet()
+            val enableAjaxHook = params["enableAjaxHook"] as? Boolean ?: false
+            // [EN] A small Dart number arrives as Int, a large one as Long. [CN] 小的 Dart 整数到达时为 Int，大的为 Long。
+            val maxBytes = (params["ajaxMaxResponseBytes"] as? Number)?.toLong() ?: 0L
+            val sameSiteHosts = (params["ajaxSameSiteHosts"] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
+            val factory = ajaxConnectionFactory
+            return if (rules == null) {
+                CYLJSBridgeConfig(enableAjaxHook = enableAjaxHook, ajaxConnectionFactory = factory, ajaxMaxResponseBytes = maxBytes, ajaxSameSiteHosts = sameSiteHosts)
+            } else {
+                CYLJSBridgeConfig(rules, enableAjaxHook = enableAjaxHook, ajaxConnectionFactory = factory, ajaxMaxResponseBytes = maxBytes, ajaxSameSiteHosts = sameSiteHosts)
             }
         }
 
