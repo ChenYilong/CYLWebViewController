@@ -98,12 +98,22 @@ export struct CYLWebView {
     this.onRenderProcessGone();
     if (reload) {
       try {
-        this.controller.refresh();
+        // [EN] By address, not `refresh()`: a page that answered a form POST would only ask to send the form again.
+        // [CN] 按地址加载而非 `refresh()`：表单 POST 得到的页面只会请求重新提交表单。
+        const address = this.topPageAddress() ?? '';
+        if (address !== '') {
+          this.controller.loadUrl(address);
+        } else {
+          this.loadSource();
+        }
       } catch (error) {
         // [EN] No Web component is attached any more. [CN] 已没有绑定的 Web 组件。
       }
     } else {
-      this.onPageLoadFailed(this.topPageAddress() ?? '', 'The page ended its process again');
+      const address = this.topPageAddress() ?? '';
+      this.onPageLoadFailed(address, 'The page ended its process again');
+      // [EN] No load is running, so none will end by itself. [CN] 没有正在进行的加载，因此不会自行结束。
+      this.onPageEnd(address);
     }
   }
 
