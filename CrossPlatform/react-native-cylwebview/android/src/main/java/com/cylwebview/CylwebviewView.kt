@@ -54,6 +54,9 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     //      都会放到新的 WebView 上，因此恢复后的页面仍能找到它的模块。
     override fun onWebViewCreated(webView: CYLWebView) {
       CYLWebViewHost.liveWebViews.add(webView)
+      // [EN] React Native's views do not have the activity as their context: the file chooser asks here.
+      // [CN] React Native 视图的 context 不是 Activity：文件选择器从这里取得。
+      webView.activityProvider = { reactContext.currentActivity }
       CYLWebViewHost.onWebViewCreated?.invoke(webView)
       wire(webView)
     }

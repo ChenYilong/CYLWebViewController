@@ -187,6 +187,8 @@ object CYLWebViewPool {
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.stopLoading()
         webView.onRenderProcessGone = null
+        webView.fileRequest.cancel()
+        webView.activityProvider = null
         webView.webViewClient = CYLWebViewClient()
         webView.webChromeClient = CYLWebChromeClient()
         // [EN] What the last user put on the engine goes away, or it would keep that screen alive: its modules, its

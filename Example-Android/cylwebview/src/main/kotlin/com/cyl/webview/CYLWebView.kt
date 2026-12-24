@@ -1,12 +1,15 @@
 package com.cyl.webview
 
 import android.content.Context
+import android.app.Activity
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.AttributeSet
 import android.os.Build
 import android.webkit.JsPromptResult
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -48,6 +51,22 @@ open class CYLWebView @JvmOverloads constructor(
     // [CN] WebView 归还复用池时由 CYLWebViewPool 设置：下一次使用的第一个页面加载完成时清空历史
     //      （`clearHistory` 会保留当前条目，因此不能在空白页上执行）。
     internal var clearsHistoryOnNextPage = false
+
+    // [EN] The open `<input type="file">` request of the page, answered once (CYLFileChooser).
+    // [CN] 页面当前未完成的 `<input type="file">` 请求，只应答一次（CYLFileChooser）。
+    internal val fileRequest = CYLPendingAnswer<List<Uri>>()
+
+    /**
+     * [EN] The activity this web view is in, for a host whose views do not have the activity as their context (the
+     *      React Native package sets it). Not needed otherwise.
+     * [CN] 本 WebView 所在的 Activity，供视图的 context 不是 Activity 的宿主使用（React Native 包会设置它）。其他情况无需设置。
+     */
+    var activityProvider: (() -> Activity?)? = null
+
+    override fun destroy() {
+        fileRequest.cancel()
+        super.destroy()
+    }
 
     // [EN] The modules the engine registered itself; a pooled web view keeps only these between uses.
     // [CN] 引擎自己注册的模块；池中的 WebView 在两次使用之间只保留这些。
@@ -95,6 +114,7 @@ open class CYLWebViewClient : WebViewClient() {
         if (!CYLRenderProcessGonePolicy.handles(view is CYLWebView)) return super.onRenderProcessGone(view, detail)
         val webView = view as CYLWebView
         webView.isRenderProcessGone = true
+        webView.fileRequest.cancel()
         val didCrash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail.didCrash()
         val listener = webView.onRenderProcessGone
         if (listener != null) {
@@ -119,6 +139,18 @@ open class CYLWebViewClient : WebViewClient() {
  */
 open class CYLWebChromeClient : WebChromeClient() {
     override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+
+    // [EN] `<input type="file">` (CYLFileChooser). True: the callback is answered here, now or later.
+    // [CN] `<input type="file">`（CYLFileChooser）。返回 true：回调由这里应答，可能是现在或稍后。
+    override fun onShowFileChooser(
+        webView: WebView,
+        filePathCallback: ValueCallback<Array<Uri>>,
+        fileChooserParams: FileChooserParams,
+    ): Boolean {
+        if (webView !is CYLWebView) return super.onShowFileChooser(webView, filePathCallback, fileChooserParams)
+        CYLFileChooser.open(webView, filePathCallback, fileChooserParams)
+        return true
+    }
 
     override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean {
         if (CYLJSBridgeEngine.engineOf(view)?.handleJsPrompt(url, message, defaultValue, result) == true) return true

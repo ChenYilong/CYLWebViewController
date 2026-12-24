@@ -1,0 +1,105 @@
+package com.cyl.webview
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CYLFileChooserRulesTest {
+    private val endings = mapOf("pdf" to "application/pdf", "png" to "image/png")
+    private fun types(vararg accept: String) = cylAcceptedMimeTypes(accept.toList()) { endings[it] }
+
+    @Test
+    fun acceptTypesBecomeMimeTypes() {
+        assertEquals(emptyList<String>(), types())
+        assertEquals(emptyList<String>(), types(""))
+        assertEquals(listOf("image/*"), types("image/*"))
+        assertEquals(listOf("application/pdf", "image/png"), types(" .PDF , image/png", ".png"))
+        assertEquals(listOf("text/plain"), types("text/plain; charset=utf-8"))
+    }
+
+    @Test
+    fun anAcceptListThatCannotBeNarrowedAllowsEveryType() {
+        assertEquals(emptyList<String>(), types(".pdf", ".unknownending"))
+        assertEquals(emptyList<String>(), types("image/png,*/*"))
+    }
+
+    @Test
+    fun aTokenThatIsNeitherTypeNorEndingIsIgnored() {
+        assertEquals(listOf("image/png"), types("png", "image/png"))
+    }
+
+    private val own = setOf("com.example.app.fileprovider", "com.example.app.other")
+    private fun allows(scheme: String?, authority: String?) = cylFileChooserAllows(scheme, authority, own)
+
+    @Test
+    fun onlyContentAddressesOfOtherAppsReachThePage() {
+        assertTrue(allows("content", "com.android.providers.media.documents"))
+        assertTrue(allows("content", "10@media"))
+        assertFalse(allows("file", ""))
+        assertFalse(allows("file", "media"))
+        assertFalse(allows(null, "media"))
+        assertFalse(allows("content", null))
+        assertFalse(allows("content", ""))
+        assertFalse(allows("content", "0@"))
+        assertFalse(allows("content", "com.example.app.fileprovider"))
+        assertFalse(allows("content", "0@com.example.app.fileprovider"))
+        assertFalse(allows("content", "a@0@com.example.app.other"))
+    }
+
+    private val answers = mutableListOf<String?>()
+
+    @Test
+    fun aRequestIsAnsweredOnce() {
+        var cleanups = 0
+        val pending = CYLPendingAnswer<String>()
+        val request = pending.begin { answers += it }
+        request.whenDone { cleanups++ }
+        request.answer("chosen")
+        pending.cancel()
+        request.answer("late")
+        assertEquals(listOf<String?>("chosen"), answers)
+        assertEquals(1, cleanups)
+    }
+
+    @Test
+    fun aCancelledRequestIgnoresALaterResult() {
+        val pending = CYLPendingAnswer<String>()
+        val request = pending.begin { answers += it }
+        pending.cancel()
+        pending.cancel()
+        request.answer("late")
+        assertEquals(listOf<String?>(null), answers)
+    }
+
+    @Test
+    fun aSecondRequestAnswersTheFirstWithNothing() {
+        val pending = CYLPendingAnswer<String>()
+        val first = pending.begin { answers += "first $it" }
+        val second = pending.begin { answers += "second $it" }
+        first.answer("late")
+        second.answer("file")
+        assertEquals(listOf<String?>("first null", "second file"), answers)
+    }
+
+    @Test
+    fun anAnswerThatAnswersAgainFromItsCallbackIsStillOne() {
+        val pending = CYLPendingAnswer<String>()
+        lateinit var request: CYLAnswerOnce<String>
+        request = pending.begin {
+            answers += it
+            if (answers.size < 3) request.answer("again")
+        }
+        request.answer("one")
+        assertEquals(listOf<String?>("one"), answers)
+    }
+
+    @Test
+    fun whatIsAddedAfterTheAnswerRunsAtOnce() {
+        var cleanups = 0
+        val request = CYLPendingAnswer<String>().begin { answers += it }
+        request.answer(null)
+        request.whenDone { cleanups++ }
+        assertEquals(1, cleanups)
+    }
+}
