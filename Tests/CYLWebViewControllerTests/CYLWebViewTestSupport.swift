@@ -542,6 +542,9 @@ final class CYLLocalHTTPServer {
             // [EN] Redirects to `redirectTarget` (another origin in the redirect tests). [CN] 重定向到 `redirectTarget`（重定向测试中的另一个源）。
             status = "302 Found"
             extraHeaders += "Location: \(redirectTarget)\r\n"
+        case "/big":
+            // [EN] 300 000 bytes, for the answer size limit. [CN] 300 000 字节，用于应答大小上限。
+            responseBody = String(repeating: "x", count: 300_000)
         case "/togo307":
             // [EN] A 307 to `redirectTarget`: the method and the body go on. [CN] 307 重定向到 `redirectTarget`：方法与请求体保持。
             status = "307 Temporary Redirect"

@@ -582,6 +582,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         if blockedByCors || pendingHop != nil {
             return
         }
+        if answerExceedsLimit(adding: data.count) {
+            return
+        }
         receiveData?.append(data)
         returnReadySate(.loading)
     }
@@ -613,6 +616,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     @objc(JSBridgeAjax:didReceiveData:)
     public func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didReceive data: Data) {
         if blockedByCors || pendingHop != nil {
+            return
+        }
+        if answerExceedsLimit(adding: data.count) {
             return
         }
         receiveData?.append(data)
@@ -694,6 +700,23 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         }
         self.response = response
         returnReadySate(.headerReceived)
+    }
+
+    // [EN] FIX: [19] The answer body is counted as it arrives (after decompression). Past `CYLJSBridgeConfig.ajaxMaxResponseBytes` the request ends with status 0 and an error,
+    //      the task is cancelled and later data is dropped. True when it ended the request.
+    // [CN] FIX: [19] 应答体边到达边计数（解压之后）。超过 `CYLJSBridgeConfig.ajaxMaxResponseBytes` 时请求以状态 0 和错误结束，任务被取消，之后的数据丢弃。结束了请求时返回 true。
+    private func answerExceedsLimit(adding count: Int) -> Bool {
+        let limit = CYLJSBridgeConfig.effectiveAjaxMaxResponseBytes
+        guard Int64(receiveData?.length ?? 0) + Int64(count) > limit else { return false }
+        NSLog("CYLJSBridge Warning: an answer larger than %lld bytes was refused", limit)
+        receiveData = nil
+        blockedByCors = true
+        CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request?.url?.absoluteString ?? "", "error": "the answer is larger than \(limit) bytes"])
+        returnError(0, statusText: "the answer is larger than \(limit) bytes", errorType: "error")
+        aborted = true
+        cancelTask()
+        notifyFetchFailed()
+        return true
     }
 
     private func handleCompletion(_ responseData: Data?, error: Error?) {

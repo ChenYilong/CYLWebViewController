@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import os
 import WebKit
 
 // [EN] Objective-C kept the manager in a strong static variable (the property was only declared `weak`); the same
@@ -150,6 +151,21 @@ public class CYLJSBridgeConfig: NSObject {
     /// [CN] （浏览器会扣留它），除非两个主机相同或互为子域、cookie 的 domain 也覆盖调用方 frame 的主机，或目标主机与调用方 frame 的
     /// [CN] 主机都在此列表中。没有 SameSite 标记的 cookie 照旧发送。默认为空。
     @objc public static var ajaxSameSiteHosts: [String] = []
+
+    /// [EN] The largest answer body (bytes, counted after decompression) that the Ajax hook passes to the page, for asynchronous and synchronous requests on every
+    /// [EN] transport (the built-in session, libcurl, Cronet). A larger answer ends the request with status 0 and an error. 0 (default): a sixteenth of the memory the app
+    /// [EN] can still use (`os_proc_available_memory()`; a quarter of the physical memory where that is unknown), the counterpart of Android's "a sixteenth of the largest heap".
+    /// [CN] Ajax hook 交给页面的应答体的最大字节数（解压之后计数），对异步与同步请求、对所有传输层（内置会话、libcurl、Cronet）都有效。更大的应答以状态 0 和错误结束请求。
+    /// [CN] 0（默认）：App 仍可使用内存的十六分之一（`os_proc_available_memory()`；未知时取物理内存的四分之一），对应 Android 的"最大堆内存的十六分之一"。
+    @objc public static var ajaxMaxResponseBytes: Int64 = 0
+
+    /// [EN] The limit in force: `ajaxMaxResponseBytes`, or the default when that is 0 or less. [CN] 实际生效的上限：`ajaxMaxResponseBytes`，其值不大于 0 时取默认值。
+    static var effectiveAjaxMaxResponseBytes: Int64 {
+        if ajaxMaxResponseBytes > 0 { return ajaxMaxResponseBytes }
+        let available = Int64(os_proc_available_memory())
+        let base = available > 0 ? available : Int64(ProcessInfo.processInfo.physicalMemory / 4)
+        return max(base / 16, 1)
+    }
 
     /// [EN] The pages whose `document.cookie` is not hooked (third-party pages that must not read or write the app's
     /// [EN] cookie store). Default empty. The cookies of these hosts are also left out when the web view's cookies
