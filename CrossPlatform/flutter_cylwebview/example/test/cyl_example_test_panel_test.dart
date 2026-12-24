@@ -112,6 +112,49 @@ void main() {
     expect(loaded.last, 'https://[2001:db8::1]/login');
   });
 
+  // [EN] A local card starts the server with a token and loads its address; a server that does not start gives a message and no verdict.
+  // [CN] 本地卡片用令牌启动服务并加载其地址；服务启动失败时给出信息且不产生结论。
+  test('a local server card starts the server and loads from it', () async {
+    _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const server = MethodChannel('com.cyl.webview/CYLLocalServer');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+    final tokens = <String>[];
+    var fails = false;
+    messenger.setMockMethodCallHandler(server, (call) async {
+      calls.add(call.method);
+      if (call.method != 'start') return null;
+      if (fails) throw PlatformException(code: 'start_failed', message: 'no port');
+      tokens.add((call.arguments as Map)['token'] as String);
+      return 4321;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(server, null));
+    final loaded = <String>[];
+    final model = _model(load: (url, _) async {
+      loaded.add(url);
+      return null;
+    }, evaluate: (_) async => null);
+    final echo = model.infos.firstWhere((card) => card.id == 'localEcho');
+    await model.run(echo);
+    // [EN] A server left from before a hot restart has another token: it is stopped first. [CN] 热重启前遗留的服务使用另一个令牌：先停止它。
+    expect(calls, ['stop', 'start']);
+    expect(tokens.single, matches(RegExp(r'^[0-9a-f]{32}$')));
+    expect(loaded.last, 'http://127.0.0.1:4321/web/local/echo.html?auto=1&token=${tokens.single}');
+    calls.clear();
+    await model.run(echo);
+    expect(calls, ['start']);
+    expect(tokens.last, tokens.first);
+    fails = true;
+    loaded.clear();
+    final cookie = model.infos.firstWhere((card) => card.id == 'localCookie');
+    await model.run(cookie);
+    expect(model.message, contains('no port'));
+    expect(model.runs[cookie.id], isNull);
+    expect(loaded, isEmpty);
+  });
+
   // [EN] A card without `fallbackToSystemDns` runs with true, a DNS case with its own value, and the app's value comes back after each run.
   // [CN] 没有 `fallbackToSystemDns` 的卡片以 true 运行，DNS 用例以自己的值运行，每次运行后恢复 App 的值。
   test('the system-DNS fallback of the app comes back after each run', () async {
@@ -330,6 +373,7 @@ void main() {
 /// [EN] Answers the HTTPDNS channel with a stored system-DNS flag (true at first); the result lists every value set.
 /// [CN] 用保存的系统 DNS 开关（初始为 true）应答 HTTPDNS channel；返回值记录每次设置的值。
 List<String> _mockHttpDns() {
+  _mockLocalServer();
   const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
   final calls = <String>[];
   var fallback = true;
@@ -356,8 +400,17 @@ CYLExampleTestModel _model({required Future<String?> Function(String, Duration) 
       webViewPool: true,
     );
 
+// [EN] The local server plugin of the same device. [CN] 同一设备的本地服务插件。
+void _mockLocalServer() {
+  const server = MethodChannel('com.cyl.webview/CYLLocalServer');
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(server, (call) async => call.method == 'start' ? 4321 : null);
+  addTearDown(() => messenger.setMockMethodCallHandler(server, null));
+}
+
 // [EN] The HTTPDNS plugin of an Android device whose answers [answer] gives. [CN] 由 [answer] 给出应答的 Android HTTPDNS 插件。
 void _mockDns(Object? Function(String method) answer) {
+  _mockLocalServer();
   const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(dns, (call) async => answer(call.method));

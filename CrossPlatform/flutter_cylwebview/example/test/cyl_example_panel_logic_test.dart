@@ -123,9 +123,14 @@ void main() {
     // [EN] A TODO scenario is Not run with "Cannot run yet", the JVM-covered case is Not run too (as Android). [CN] TODO 场景为 Not run（“Cannot run yet”），JVM 覆盖的用例同样为 Not run（同 Android）。
     expect(cards['githubLoginPost']!.kind, CYLKind.todo);
     expect(cards['dnsFailoverNextIp']!.automatedBy, startsWith('CYLWebViewHttpDnsFailoverTest'));
-    // [EN] Flutter only: the local web server is Android's. [CN] 仅 Flutter：本地服务是 Android 的。
-    expect(cards['localEcho']!.kind, CYLKind.unavailable);
-    expect(cards['dnsBurst']!.reason, cylNeedsLocalServer);
+    // [EN] Flutter only: the local web server is Android's; without it the card says so. [CN] 仅 Flutter：本地服务是 Android 的；没有时卡片说明原因。
+    final without = {for (final info in cylScenarioInfos(data, 'en', localServer: false)) info.id: info};
+    expect(without['localEcho']!.kind, CYLKind.unavailable);
+    expect(without['dnsBurst']!.reason, cylNeedsLocalServer);
+    expect(cards['localEcho']!.kind, CYLKind.automated);
+    expect(cards['localEcho']!.url, 'http://127.0.0.1:{port}/web/local/echo.html?auto=1&token={token}');
+    expect(cards['localCookie']!.url, 'http://127.0.0.1:{port}/cookie?token={token}');
+    expect(cards['dnsBurst']!.kind, CYLKind.automated);
     expect(cards['localSelfCheck']!.kind, CYLKind.automated);
     // [EN] Which switch Compare turns off. [CN] “对比”关闭哪个开关。
     expect(cards['githubLogin']!.compareSwitch, 'ajaxHook');
@@ -142,10 +147,10 @@ void main() {
     expect(cards['dnsBaseline']!.expectLoadFail, isFalse);
     // [EN] Run all: automated, no real IP, not manual, not ported, no TODO. [CN] 全部运行：可自动、无需真实 IP、非手动、已移植、无 TODO。
     final queue = cylRunAll(cards.values.toList()).map((i) => i.id).toList();
-    for (final id in ['dnsCorrectIp', 'dnsIpInUrl', 'dnsInvalidSystemDns', 'dnsIspSpecific', 'githubLoginPost', 'dnsFailoverNextIp', 'localEcho', 'dnsBurst']) {
+    for (final id in ['dnsCorrectIp', 'dnsIpInUrl', 'dnsInvalidSystemDns', 'dnsIspSpecific', 'githubLoginPost', 'dnsFailoverNextIp']) {
       expect(queue, isNot(contains(id)), reason: id);
     }
-    for (final id in ['githubLogin', 'dnsBaseline', 'dnsPollutedLoopback', 'dnsBadIpFallsBack', 'localSelfCheck']) {
+    for (final id in ['githubLogin', 'dnsBaseline', 'dnsPollutedLoopback', 'dnsBadIpFallsBack', 'localSelfCheck', 'localEcho', 'dnsBurst']) {
       expect(queue, contains(id), reason: id);
     }
     expect(cards['dnsCorrectIp']!.needsRealIp, isTrue);

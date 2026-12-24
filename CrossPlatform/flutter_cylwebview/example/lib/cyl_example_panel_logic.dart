@@ -26,7 +26,7 @@ String cylStatusTitle(CYLStatus status) => switch (status) {
     };
 
 /// [EN] The reason of a card that needs the Android local web server (Flutter has none). [CN] 需要 Android 本地服务的卡片的原因（Flutter 没有）。
-const String cylNeedsLocalServer = 'needs the local web server, TODO for this platform';
+const String cylNeedsLocalServer = 'needs the local web server, which the package has on Android only';
 
 /// [EN] The placeholder the file leaves for the person's real IP. [CN] 数据文件中留给使用者填写真实 IP 的占位符。
 const String cylRealIpPlaceholder = '<real IP>';
@@ -154,9 +154,14 @@ class CYLScenarioInfo {
   String get defaultFieldText => mapping.isNotEmpty ? mappingText : (url.contains(cylRealIpPlaceholder) ? cylRealIpPlaceholder : '');
 }
 
+// [EN] As on Android (`pathUrl`): the port and the token of the running server replace the two marks. [CN] 与 Android（`pathUrl`）一致：运行中服务的端口与令牌替换两个占位符。
+String _localPathUrl(String path) => 'http://127.0.0.1:{port}$path${path.contains('?') ? '&' : '?'}token={token}';
+
 /// [EN] All cards of the data file, in the order of Android's groups: scenarios, local server scenarios, DNS cases.
 /// [CN] 数据文件中的全部卡片，按 Android 的分组顺序：场景、本地服务场景、DNS 用例。
-List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode) {
+/// [EN] [localServer]: the platform has `CYLLocalServer`. A `localServerScenarios` card with a `path` is loaded from it, with the token.
+/// [CN] [localServer]：本平台有 `CYLLocalServer`。带 `path` 的 `localServerScenarios` 卡片从它加载，并带令牌。
+List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode, {bool localServer = true}) {
   String t(Object? v) => cylPickText(v, languageCode);
   List<Map> list(String key) => (data[key] as List? ?? const []).whereType<Map>().toList();
   Set<String> switchesOn(Map s) => {
@@ -179,7 +184,7 @@ List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode) {
                     ? CYLKind.covered
                     : s['status'] == 'todo'
                         ? CYLKind.todo
-                        : needsServer
+                        : needsServer && !localServer
                             ? CYLKind.unavailable
                             : CYLKind.automated);
     return CYLScenarioInfo(
@@ -205,7 +210,7 @@ List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode) {
 
   return [
     for (final s in list('scenarios')) build(s, CYLGroup.realPage),
-    for (final s in list('localServerScenarios')) build(s, CYLGroup.localServer, url: '${s['url'] ?? s['path'] ?? ''}'),
+    for (final s in list('localServerScenarios')) build(s, CYLGroup.localServer, url: s['url'] != null ? '${s['url']}' : _localPathUrl('${s['path'] ?? ''}')),
     for (final s in list('dnsPollutionCases')) build(s, CYLGroup.dnsPollution),
   ];
 }

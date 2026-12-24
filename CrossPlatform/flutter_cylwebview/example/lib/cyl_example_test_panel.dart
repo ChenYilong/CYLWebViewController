@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:cyl_search_view_controller/cyl_search_view_controller.dart';
 import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import 'cyl_example_data.dart';
@@ -66,7 +68,7 @@ class CYLExampleTestModel extends ChangeNotifier {
     required bool webViewPool,
     String languageCode = 'en',
   })  : on = {if (ajaxHook) 'ajaxHook', if (webViewPool) 'webViewPool'},
-        infos = cylScenarioInfos(data, languageCode);
+        infos = cylScenarioInfos(data, languageCode, localServer: defaultTargetPlatform == TargetPlatform.android);
 
   final Map<String, Object?> data;
   final Future<void> Function({required bool ajaxHook, required bool webViewPool, required bool reload}) setView;
@@ -126,6 +128,25 @@ class CYLExampleTestModel extends ChangeNotifier {
         for (final toggle in _toggles)
           if (disabledReason(toggle) case final reason?) ('${toggle['title']}', reason),
       ];
+
+  // [EN] One token for the app process: the server answers only requests that carry it. [CN] 进程内使用同一个令牌：服务只应答带它的请求。
+  static final String _serverToken = () {
+    final random = Random.secure();
+    return List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }();
+  bool _serverStopped = false;
+
+  // [EN] [url] with the running server's port and the token. The first time a server left from before a hot restart is stopped: it has another
+  //      token. [CN] 把运行中服务的端口与令牌填入 [url]。第一次时先停止热重启前遗留的服务：它使用另一个令牌。
+  Future<String> _localUrl(String url) async {
+    if (!_serverStopped) {
+      await CYLLocalServer.stop();
+      _serverStopped = true;
+    }
+    final server = await CYLLocalServer.start(token: _serverToken);
+    if (server == null) throw StateError(cylNeedsLocalServer);
+    return url.replaceAll('{port}', '${server.port}').replaceAll('{token}', _serverToken);
+  }
 
   CYLScenarioInfo? get selectedInfo => infos.where((info) => info.id == selected).firstOrNull;
 
@@ -227,9 +248,10 @@ class CYLExampleTestModel extends ChangeNotifier {
         // [CN] 带主机映射的运行使用新的代理：上一次运行遗留的隧道仍通向其旧地址。
         if (wanted.contains('hostMapping')) await CYLWebViewHttpDns.disable();
         await _apply(mapping, reload: false);
+        if (url.contains('{port}')) url = await _localUrl(url);
       } catch (error) {
-        // [EN] The proxy did not start: the card did not run. A failed first row would pass an expectLoadFail card.
-        // [CN] 代理未能启动：卡片没有运行。失败的首行会让 expectLoadFail 卡片通过。
+        // [EN] The proxy or the local server did not start: the card did not run. A failed first row would pass an expectLoadFail card.
+        // [CN] 代理或本地服务未能启动：卡片没有运行。失败的首行会让 expectLoadFail 卡片通过。
         await _showProxy();
         message = '$error';
         return null;
