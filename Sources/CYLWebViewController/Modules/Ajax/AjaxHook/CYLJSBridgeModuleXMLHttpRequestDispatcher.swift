@@ -224,6 +224,13 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
     }
 
     static func referer(claimed: String?, frameURL: String?, target: String?) -> String? {
+        // [EN] An empty claim means the page's referrer policy sends none (`no-referrer`, or `same-origin` to another origin): no `Referer` header,
+        //      also after a redirect. No claim (`nil`: an older script or another caller) keeps the rule below; a claim of another origin never counts.
+        // [CN] 空的声明表示页面的 referrer 策略不发送 Referer（`no-referrer`，或发往其他源的 `same-origin`）：不带 `Referer` 头，重定向之后也不带。
+        //      没有声明（`nil`：旧脚本或其他调用方）仍按下面的规则；其他源的声明永远无效。
+        if claimed == "" {
+            return nil
+        }
         guard let frame = frameURL.flatMap({ URL(string: $0) }), let frameOrigin = CYLJSBridgeXMLHttpRequest.originOf(frame) else {
             return nil
         }

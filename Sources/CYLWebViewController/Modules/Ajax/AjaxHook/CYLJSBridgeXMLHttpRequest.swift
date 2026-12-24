@@ -801,6 +801,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         properties["status"] = statusCode
         properties["statusText"] = statusText
         properties["errorType"] = errorType
+        // [EN] No answer reached the page: its `responseURL` is empty. [CN] 页面没有得到应答：其 `responseURL` 为空。
+        properties["responseURL"] = ""
         // [EN] The page passes a message on to its iframes only when it holds `ajaxType`: without it a failed request
         //      of an iframe never ended.
         // [CN] 页面只把含有 `ajaxType` 的消息转发给 iframe：缺少它时 iframe 内失败的请求永远不会结束。
@@ -863,6 +865,15 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         properties["statusText"] = statusText
         properties["ajaxType"] = 1
 
+        // [EN] The `responseURL` of the page: the address after the redirects, without fragment and user info, in every state from 2 on (as a browser,
+        //      the streamed answer has it in its first state). A request that ends in an error or is aborted sends "" (see `returnError`).
+        // [CN] 页面的 `responseURL`：重定向之后的地址，不含 fragment 与用户信息，从状态 2 起每个状态都带（与浏览器一致，流式应答在第一个状态就有）。
+        //      以错误结束或被 abort 的请求发送 ""（见 `returnError`）。
+        if readyState == .headerReceived || readyState == .loading || readyState == .done,
+           let finalURL = httpResponse?.url ?? response?.url {
+            properties["responseURL"] = CYLJSBridgeModuleXMLHttpRequestDispatcher.withoutFragmentAndUserInfo(finalURL).absoluteString
+        }
+
         if readyState == .headerReceived && headerProperties == nil, let httpResponse = httpResponse {
             // [EN] The response headers were not saved yet: parse and save them.
             // [CN] 如果响应头没有保存过，那么需要解析响应头，并进行保存
@@ -915,10 +926,6 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             properties["status"] = headerProperties?["status"] ?? properties["status"]
             properties["statusText"] = headerProperties?["statusText"] ?? properties["statusText"]
             properties["responseText"] = responseText
-            // [EN] The URL after the redirects (the page's `responseURL`). [CN] 重定向之后的 URL（页面的 `responseURL`）。
-            if let finalURL = httpResponse?.url ?? response?.url {
-                properties["responseURL"] = finalURL.absoluteString
-            }
             if let responseBase64 = responseBase64 {
                 properties["responseBase64"] = responseBase64
             }
