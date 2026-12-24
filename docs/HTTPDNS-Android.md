@@ -20,10 +20,10 @@ CYLWebViewHttpDns.setHostAddresses(mapOf("api.example.com" to listOf("203.0.113.
 CYLWebViewHttpDns.disable()
 ```
 
-- **[EN]** `setHostAddresses` (Android only; the Flutter and React Native wrappers do not expose it yet) is a no-op while the proxy is not
+- **[EN]** `setHostAddresses` (Android only; from Dart and JavaScript: `await CYLWebViewHttpDns.setHostAddresses({'api.example.com': ['203.0.113.10', '203.0.113.11']})`) is a no-op while the proxy is not
   running. When every listed address fails, the system DNS is tried, as for `setHostMappings`. Tested on loopback:
   `CYLWebViewHttpDnsFailoverTest` (case H of [Example-DNS-Pollution.md](Example-DNS-Pollution.md)).
-- **[CN]** `setHostAddresses`（仅 Android；Flutter 与 React Native 封装尚未提供）在代理未运行时不做任何事。列出的地址全部失败时，与
+- **[CN]** `setHostAddresses`（仅 Android；Dart 与 JavaScript 中调用：`await CYLWebViewHttpDns.setHostAddresses({'api.example.com': ['203.0.113.10', '203.0.113.11']})`）在代理未运行时不做任何事。列出的地址全部失败时，与
   `setHostMappings` 一样回退到系统 DNS。已在回环上测试：`CYLWebViewHttpDnsFailoverTest`（见上述文档用例 H）。
 
 - **[EN]** Requests that the Ajax hook sends (`enableAjaxHook`) do not use the host mapping by default: they use the system DNS
@@ -33,10 +33,10 @@ CYLWebViewHttpDns.disable()
 - **[EN]** `CYLWebViewHttpDns.connectTimeoutMillis` (`Int?`, default `null` = 10000 ms, main thread): the time allowed for one
   connection attempt of the proxy. It counts for every address: mapped hosts, unmapped hosts and the system DNS fallback. Addresses
   are tried one after another, so a shorter value reaches the next one sooner (the examples use 3000). It is applied to a running
-  proxy. Flutter and React Native do not offer it.
+  proxy. From Dart and JavaScript: `await CYLWebViewHttpDns.setConnectTimeoutMillis(3000)`; a value is at least 1 ms, or null for the default.
 - **[CN]** `CYLWebViewHttpDns.connectTimeoutMillis`（`Int?`，默认 `null` 即 10000 毫秒，主线程）：代理单次连接尝试的时限。它对每个
   地址生效：有映射的域名、没有映射的域名以及系统 DNS 回退。地址逐个尝试，因此较小的值能更快换到下一个（示例使用 3000）。
-  对正在运行的代理立即生效。Flutter 与 React Native 未提供该项。
+  对正在运行的代理立即生效。Dart 与 JavaScript 中调用：`await CYLWebViewHttpDns.setConnectTimeoutMillis(3000)`；取值至少 1 毫秒，null 为默认值。
 - **[EN]** `enable` returns false and starts nothing when the installed WebView has no proxy override; keep the current approach then. A
   host without a mapping, or whose IPs all fail, uses the system DNS. The server at the IP must hold a certificate for the host name: the
   WebView's TLS keeps SNI and the certificate check on the host name. Loopback stays direct.

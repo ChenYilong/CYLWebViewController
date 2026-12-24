@@ -50,6 +50,8 @@ function Page() {
 | `addressBarVisible`, `refreshEnabled` | **[EN]** Switches of the core's container the component shows (below); both default true. **[CN]** 组件所展示的核心容器的开关（见下）；默认均为 true。 |
 | `onAddressChange` | **[EN]** The address the native field shows changed (`string`, or null). **[CN]** 原生地址栏显示的地址发生变化（`string` 或 null）。 |
 | `addressBarEditable`, `onAddressBarPress`, `ref`: `loadAddress(text)` | **[EN]** `addressBarEditable={false}` (default true) makes the native field a button: a tap calls `onAddressBarPress` and does not edit. Show your own address page there (the example's second-level page) and hand its result to `loadAddress(text)`, which loads it as Go in the field does (the core completes the scheme, the field shows the address). **[CN]** `addressBarEditable={false}`（默认 true）使原生地址栏成为按钮：点击调用 `onAddressBarPress` 而不进入编辑。在其中展示自己的地址页面（示例的二级页面），并把结果交给 `loadAddress(text)`：与在地址栏中按“前往”相同（核心补全协议，地址栏显示该地址）。 |
+| `ref`: `goBack()`, `reload()`, `stopLoading()` | **[EN]** One step back in the page's history, load again, stop the load: `webView.current?.goBack()`. **[CN]** 网页历史后退一步、重新加载、停止加载。 |
+| `CYLWebViewHostControl.getAllowedOriginRules()` | **[EN]** The origin rules in force (Android): `const rules = await CYLWebViewHostControl.getAllowedOriginRules();`. **[CN]** 当前生效的来源规则（Android）。 |
 | `onLoadStateChange` | **[EN]** Every step of a load: `{state: 'started' \| 'progress' \| 'finished' \| 'failed', url, progress, description}` (`CYLWebViewLoadState`); `finished` also follows `failed`. **[CN]** 加载的每一步（`CYLWebViewLoadState`）；`failed` 之后也会有 `finished`。 |
 | `ref`: `loadUrl(url)`, `dispatchEvent(eventName, data?)`, `respond(callbackId, data?)` | **[EN]** Commands; the event reaches `window.CYLJSBridge.on(eventName, callback)`; `respond` answers a call seen in `onMessage` (a module method answers through its `responseCallback` instead). **[CN]** 命令；事件到达 `window.CYLJSBridge.on`；`respond` 应答 `onMessage` 中看到的调用（模块方法则通过 `responseCallback` 应答）。 |
 
@@ -66,11 +68,11 @@ no switch.
 
 **[EN]** The native component (`src/CylwebviewViewNativeComponent.ts`, name `CylwebviewView`) has the props `source`,
 `moduleMethods`, `addressBarVisible` and `refreshEnabled`, the events `onBridgeMessage`, `onBridgeReady`, `onAddressChange`
-and `onLoadStateChange`, and the commands `loadUrl`, `dispatchEvent` and
+and `onLoadStateChange`, and the commands `loadUrl`, `dispatchEvent`, `goBack`, `reload`, `stopLoading` and
 `respond(callbackId, data)`; `CYLWebView` wraps it.
 
 **[CN]** 原生组件（`src/CylwebviewViewNativeComponent.ts`，名称 `CylwebviewView`）有属性 `source`、`moduleMethods`、
-`addressBarVisible`、`refreshEnabled`，事件 `onBridgeMessage`、`onBridgeReady`、`onAddressChange`、`onLoadStateChange`，命令 `loadUrl`、`dispatchEvent`、`respond(callbackId, data)`；`CYLWebView` 是它的封装。
+`addressBarVisible`、`refreshEnabled`，事件 `onBridgeMessage`、`onBridgeReady`、`onAddressChange`、`onLoadStateChange`，命令 `loadUrl`、`dispatchEvent`、`goBack`、`reload`、`stopLoading`、`respond(callbackId, data)`；`CYLWebView` 是它的封装。
 
 ## How a call travels / 调用的路径
 
@@ -114,8 +116,8 @@ method both have, the native one runs.
 
 ## HTTPDNS (Android) / HTTPDNS（Android）
 
-- **[EN]** Opt-in, off by default. `import { CYLWebViewHttpDns } from 'cyl-web-view-controller-react-native'`; `await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })` (false when the WebView has no proxy override), `setHostMappings(map)`, `disable()`, `await isEnabled()`. A classic native module `NativeModules.CYLWebViewHttpDns` (the package has no TurboModule spec; the New Architecture loads it through interop); every call runs on the main thread. Other platforms do nothing and report false. See `docs/HTTPDNS-Android.md`.
-- **[CN]** 可选启用，默认关闭。`await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })`（WebView 不支持代理覆盖时返回 false）、`setHostMappings(map)`、`disable()`、`await isEnabled()`。经典原生模块 `NativeModules.CYLWebViewHttpDns`（本包没有 TurboModule 规范，新架构经 interop 加载）；每次调用都在主线程运行。其他平台不做任何事并返回 false。见 `docs/HTTPDNS-Android.md`。
+- **[EN]** Opt-in, off by default. `import { CYLWebViewHttpDns } from 'cyl-web-view-controller-react-native'`; `await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })` (false when the WebView has no proxy override), `setHostMappings(map)`, `disable()`, `await isEnabled()`; several addresses per host and the connect timeout: `await CYLWebViewHttpDns.setHostAddresses({ 'example.com': ['1.2.3.4', '1.2.3.5'] })`, `await CYLWebViewHttpDns.setConnectTimeoutMillis(3000)`. A classic native module `NativeModules.CYLWebViewHttpDns` (the package has no TurboModule spec; the New Architecture loads it through interop); every call runs on the main thread. Other platforms do nothing and report false. See `docs/HTTPDNS-Android.md`.
+- **[CN]** 可选启用，默认关闭。`await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })`（WebView 不支持代理覆盖时返回 false）、`setHostMappings(map)`、`disable()`、`await isEnabled()`；每个域名多个地址与连接超时：`await CYLWebViewHttpDns.setHostAddresses({ 'example.com': ['1.2.3.4', '1.2.3.5'] })`、`await CYLWebViewHttpDns.setConnectTimeoutMillis(3000)`。经典原生模块 `NativeModules.CYLWebViewHttpDns`（本包没有 TurboModule 规范，新架构经 interop 加载）；每次调用都在主线程运行。其他平台不做任何事并返回 false。见 `docs/HTTPDNS-Android.md`。
 - **[EN]** Host control (Android; used by the example's Test panel): `CYLWebViewHostControl.getState()`, `setAjaxHook(enabled)` (`CYLJSBridgeEngine.isAjaxHookEnabled` of every live web view, and the setting of later ones), `setUsesWebViewPool(enabled)` (`CYLWebViewHost.usesWebViewPool`, for web views created afterwards), `evaluateJavaScript(urlPrefix, script)` (the JSON result of a script in the live web view whose address starts with `urlPrefix`). Other platforms: switches report off, `evaluateJavaScript` rejects.
 - **[CN]** 宿主控制（Android；供示例测试面板使用）：`CYLWebViewHostControl.getState()`、`setAjaxHook(enabled)`（每个存活 WebView 的 `CYLJSBridgeEngine.isAjaxHookEnabled`，以及之后创建者的设置）、`setUsesWebViewPool(enabled)`（`CYLWebViewHost.usesWebViewPool`，对之后创建的 WebView 生效）、`evaluateJavaScript(urlPrefix, script)`（在地址以 `urlPrefix` 开头的存活 WebView 中执行脚本并返回 JSON 结果）。其他平台：开关报告为关，`evaluateJavaScript` 会 reject。
 - **[EN]** The app adds the Maven repository of the proxy to its Android Gradle files (`example/android/build.gradle`). An app that added the

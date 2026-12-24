@@ -307,8 +307,8 @@ TODO：
 - [ ] gap-4: a file input does nothing in the Android container, and so in Flutter and React Native. / Android 容器中文件选择框无反应，Flutter 与 React Native 同样。
 - [ ] gap-7: iOS has no `fallbackToSystemDns` switch and no list of addresses per host, and no document says why. / iOS 没有系统 DNS 回退开关，也不支持每个主机多个地址，且无文档说明。
 - [ ] gap-8: no library here supports downloads, and no document says so. / 各库均不支持下载，且无文档说明。
-- [ ] gap-13: Flutter cannot set the transport of hooked requests, so HTTPDNS cannot be applied to them. / Flutter 无法设置被 hook 请求的传输层。
-- [ ] gap-14: Flutter and React Native have no goBack, reload or stop command. / Flutter 与 React Native 没有后退、刷新、停止命令。
+- [x] gap-13: Flutter cannot set the transport of hooked requests, so HTTPDNS cannot be applied to them. / Flutter 无法设置被 hook 请求的传输层。 DONE 2026-12-25: `CYLFlutterWebViewPlugin.ajaxConnectionFactory` (Android). / 已提供 `CYLFlutterWebViewPlugin.ajaxConnectionFactory`（Android）。
+- [x] gap-14: Flutter and React Native have no goBack, reload or stop command. / Flutter 与 React Native 没有后退、刷新、停止命令。 DONE 2026-12-25: `goBack`, `reload` and `stopLoading` in both. / 两者均已提供 `goBack`、`reload` 与 `stopLoading`。
 - [ ] The bridge script adds `allow-scripts` to every sandboxed iframe, which weakens a page's own sandbox (`TS/src/util/CYLJSBridgeUtil.ts`, `setupHook`). / 桥接脚本给每个沙箱 iframe 加上 `allow-scripts`，削弱了页面自身的沙箱。
 - [ ] CYLTableViewPlaceHolder declares Google Material as `compileOnly` and ships no R8 rule; the rule belongs in that repository. / CYLTableViewPlaceHolder 把 Google Material 声明为 `compileOnly` 却未附带 R8 规则；规则应放在该仓库。
 
@@ -395,13 +395,13 @@ TODO：
 
 ### Flutter and React Native / Flutter 与 React Native
 - [x] Any app that turns HTTPDNS on can crash with "Socket is closed" in `cyllocalproxy` (seen once each in the React Native and Flutter examples). May wait: same on `master`; the fix is in CYLCURLNetworking and needs a new version of `cyllocalproxy`. / 启用 HTTPDNS 的任何应用都可能在 `cyllocalproxy` 中以 “Socket is closed” 崩溃（RN 与 Flutter 示例中各出现过一次）。可后续处理：`master` 相同；修复在 CYLCURLNetworking，需要 `cyllocalproxy` 新版本。 DONE 2026-12-25: fixed by CYLCURLNetworking 1.101.2 (not reproduced or tested here). / 由 CYLCURLNetworking 1.101.2 修复（本仓库未复现、未测试）。
-- [ ] Flutter cannot set the transport of hooked requests. May wait: same on `master`. / Flutter 无法设置被 hook 请求的传输层。可后续处理：`master` 相同。
-- [ ] There is no goBack, reload or stop command. May wait: same on `master`. / 没有后退、刷新、停止命令。可后续处理：`master` 相同。
+- [x] Flutter cannot set the transport of hooked requests. May wait: same on `master`. / Flutter 无法设置被 hook 请求的传输层。可后续处理：`master` 相同。 DONE 2026-12-25: `CYLFlutterWebViewPlugin.ajaxConnectionFactory` (Android). / 已提供（Android）。
+- [x] There is no goBack, reload or stop command. May wait: same on `master`. / 没有后退、刷新、停止命令。可后续处理：`master` 相同。 DONE 2026-12-25: `goBack`, `reload`, `stopLoading`. / 已提供。
 - [ ] There is no local server, and the iOS side of both packages is not written. May wait: same on `master`. / 没有本地服务器，两个包的 iOS 侧未编写。可后续处理：`master` 相同。
 
 ### Devices and owner / 真机与所有者决定
 - [ ] Nothing is run on a real phone (iOS, Android, HarmonyOS, the Flutter and React Native panels, DNS case M burst, the 23 iOS checks). May wait: needs devices. / 均未在真机上运行。可后续处理：需要真机。
-- [ ] Flutter and React Native have no setter for `connectTimeoutMillis` (new in this PR) or `setHostAddresses`. May wait: an app can set both in Kotlin. / Flutter 与 React Native 没有 `connectTimeoutMillis`（本 PR 新增）与 `setHostAddresses` 的设置接口。可后续处理：应用可在 Kotlin 中设置。
+- [x] Flutter and React Native have no setter for `connectTimeoutMillis` (new in this PR) or `setHostAddresses`. May wait: an app can set both in Kotlin. / Flutter 与 React Native 没有 `connectTimeoutMillis`（本 PR 新增）与 `setHostAddresses` 的设置接口。可后续处理：应用可在 Kotlin 中设置。 DONE 2026-12-25: `setConnectTimeoutMillis` and `setHostAddresses` of `CYLWebViewHttpDns` in both. / 两者的 `CYLWebViewHttpDns` 均已提供 `setConnectTimeoutMillis` 与 `setHostAddresses`。
 - [ ] No CI job compiles the React Native device test `CylwebviewAjaxPropsTest`. May wait: test coverage only. / 没有 CI 任务编译 React Native 设备测试 `CylwebviewAjaxPropsTest`。可后续处理：仅测试覆盖。
 - [ ] DNS case M, off column (a page from `127.0.0.1` with an absolute target) is not in the example. May wait: example only. / 示例中没有 DNS 用例 M 的关闭列（`127.0.0.1` 页面请求绝对地址）。可后续处理：仅示例。
 - [ ] The Showcase was not run in landscape or with a Chinese device language. May wait: example only. / Showcase 未在横屏与中文设备语言下运行。可后续处理：仅示例。
