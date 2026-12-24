@@ -79,6 +79,20 @@ class CYLLocalServerTest {
         assertEquals(32, CYLLocalServer.randomToken().length)
     }
 
+    // [EN] A token that cannot be percent-decoded is a wrong token, not a server error. [CN] 无法百分号解码的令牌是错误的令牌，而不是服务器错误。
+    @Test
+    fun aMalformedTokenIs403() {
+        val s = server(token = "secret")
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        for (bad in listOf("%zz", "%", "secret%2", "%g0")) {
+            val answer = raw(s.port, "GET /?token=$bad HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".toByteArray())
+            assertTrue("$bad: $answer", answer.startsWith("HTTP/1.1 403"))
+        }
+        val header = raw(s.port, "GET /?token=%zz HTTP/1.1\r\nHost: localhost\r\nx-cyl-token: secret\r\nConnection: close\r\n\r\n".toByteArray())
+        assertTrue(header, header.startsWith("HTTP/1.1 200"))
+    }
+
     @Test
     fun repeatedSetCookieAndRedirectAreKept() {
         val s = server()

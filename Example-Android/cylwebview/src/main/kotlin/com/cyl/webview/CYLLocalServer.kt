@@ -217,7 +217,8 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         // [EN] The token is checked before the body is read, so a caller without it cannot make the server buffer up to 8 MiB.
         // [CN] 先检查令牌再读取请求体，没有令牌的调用方无法让服务缓存最多 8 MiB 的数据。
         val withoutBody = CYLLocalRequest(method, path, query, headers, ByteArray(0))
-        val response = if (token != null && withoutBody.param("token") != token && headers["x-cyl-token"] != token) {
+        // [EN] FIX: a query token that cannot be decoded (`%zz`) is a wrong one (403), not a failure of the server (500). [CN] FIX: 无法解码的查询令牌（`%zz`）按错误令牌处理（403），而不是服务器故障（500）。
+        val response = if (token != null && runCatching { withoutBody.param("token") }.getOrNull() != token && headers["x-cyl-token"] != token) {
             log(withoutBody)
             CYLLocalResponse("forbidden: token missing or wrong", 403, "text/plain; charset=utf-8")
         } else {
