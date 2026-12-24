@@ -6,14 +6,15 @@
 //      Run on the emulator (API 21, 2026-12-19): the proxy started, `applyProxyOverride` with `http://127.0.0.1:<port>` took
 //      effect, a mapped host loaded, and a mapping to an address that does not serve it failed the page
 //      (`ERR_TUNNEL_CONNECTION_FAILED`). Several IPs per host have node tests only, and no run was on a physical
-//      device (docs/HarmonyOS-Pool-HostMapping.md).
+//      device (docs/HarmonyOS-Pool-HostMapping.md). The system DNS fallback, `bypassRules` and the ordered writes toward the
+//      server came after that run: node tests only.
 // [CN] ArkWeb 页面的 HTTPDNS：在 127.0.0.1 上启动本地 CONNECT 代理（`TCPSocketServer`），把应用内网页的所有 https 请求指向它
 //      （`ProxyController.applyProxyOverride`，API 15+），http 直连。代理把映射的主机名连接到 App 选定的 IP 并双向拷贝 TLS 字节
 //      （`CYLHostMappingProxy.ts`），页面仍按主机名校验证书。与 Android 的 `CYLWebViewHttpDns` 同一设计。
 //      代理覆盖作用于应用内所有网页（参考文档如此说明）；`disable()` 将其移除。
 //      已在模拟器上运行（API 21，2026-12-19）：代理启动，使用 `http://127.0.0.1:<port>` 的 `applyProxyOverride` 生效，映射的主机加载成功，
 //      映射到不提供该站点的地址时页面失败（`ERR_TUNNEL_CONNECTION_FAILED`）。每个主机多个 IP 只有 node 测试，且未在真机上运行过
-//      （docs/HarmonyOS-Pool-HostMapping.md）。
+//      （docs/HarmonyOS-Pool-HostMapping.md）。系统 DNS 回退、`bypassRules` 与发往服务器的顺序写入在那次运行之后加入，只有 node 测试。
 import { webview } from '@kit.ArkWeb';
 import { socket, connection } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';

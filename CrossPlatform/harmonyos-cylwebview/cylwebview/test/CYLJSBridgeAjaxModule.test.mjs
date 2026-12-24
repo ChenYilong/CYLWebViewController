@@ -1,4 +1,4 @@
-// [EN] The ajax module with a fake network, cookie store and codec. UNVERIFIED on a device. [CN] 用替身网络、Cookie 存储与编解码测试 ajax 模块；未在设备上验证。
+// [EN] The ajax module with a fake network, cookie store and codec. The module has run on an emulator, not on a physical device. [CN] 用替身网络、Cookie 存储与编解码测试 ajax 模块；该模块在模拟器上运行过，未在真机上运行。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './cyl-ts-import.mjs';

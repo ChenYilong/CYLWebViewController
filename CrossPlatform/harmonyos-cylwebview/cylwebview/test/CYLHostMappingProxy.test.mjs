@@ -1,4 +1,4 @@
-// [EN] The local CONNECT proxy with fake sockets. UNVERIFIED on a device. [CN] 用替身 socket 测试本地 CONNECT 代理；未在设备上验证。
+// [EN] The local CONNECT proxy with fake sockets. The mapping has run on an emulator, not on a physical device. [CN] 用替身 socket 测试本地 CONNECT 代理；主机映射在模拟器上运行过，未在真机上运行。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './cyl-ts-import.mjs';

@@ -102,7 +102,7 @@ test('status model and summary line', () => {
   // platform reasons: the local web server and a host mapping this platform cannot switch on
   assert.equal(L.cylStatusOf(byId('dnsBurst'), ''), 'Not available here');
   assert.equal(byId('dnsBurst').reason, 'needs the local web server, TODO for this platform');
-  // hostMapping is served on HarmonyOS since the CYLWebHostMapping proxy (UNVERIFIED), so a case that needs it runs; a switch the data file
+  // hostMapping is served on HarmonyOS since the CYLWebHostMapping proxy (run on an emulator), so a case that needs it runs; a switch the data file
   // still marks as unserved blocks its cases
   assert.equal(L.cylStatusOf(byId('dnsPollutedLoopback'), ''), 'Not run');
   const blocked = L.cylParseCases(root, 'en', new Map([['hostMapping', 'not served in this test']])).find((c) => c.id === 'dnsPollutedLoopback');

@@ -4,13 +4,14 @@
 //      import: the sockets are interfaces, so `node --test` runs it with fakes. The ArkTS side (`TCPSocketServer`,
 //      `ProxyController.applyProxyOverride`) is `CYLWebHostMapping.ets`.
 //      Run on the emulator (API 21, 2026-12-19, one IP per host). Several IPs per host have node tests only, and no run was on a
-//      physical device (docs/HarmonyOS-Pool-HostMapping.md).
+//      physical device (docs/HarmonyOS-Pool-HostMapping.md). The system DNS fallback and the ordered writes toward the
+//      server came after that run: node tests only.
 // [CN] ArkWeb 页面的 HTTPDNS：本地 CONNECT 代理，把主机名连接到 App 解析出的 IP，TLS 保持端到端（页面仍用真实主机名做 TLS，
 //      因此 SNI 与证书校验使用主机名）。与 Android（本地代理）、iOS（`CYLWebHostMapping`）同一设计。本文件为纯 TypeScript，
 //      不导入 ArkUI：socket 是接口，`node --test` 可用替身运行。ArkTS 部分（`TCPSocketServer`、
 //      `ProxyController.applyProxyOverride`）在 `CYLWebHostMapping.ets`。
 //      已在模拟器上运行（API 21，2026-12-19，每个主机一个 IP）。每个主机多个 IP 只有 node 测试，且未在真机上运行过
-//      （docs/HarmonyOS-Pool-HostMapping.md）。
+//      （docs/HarmonyOS-Pool-HostMapping.md）。系统 DNS 回退与发往服务器的顺序写入在那次运行之后加入，只有 node 测试。
 
 /**
  * [EN] "host=ip" lines or a record to a lower-case map of host to its IPs, in order. One host may have several IPs (several A
