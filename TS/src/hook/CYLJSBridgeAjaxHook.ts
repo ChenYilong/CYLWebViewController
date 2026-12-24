@@ -1021,11 +1021,18 @@ export class _CYLJSBridgeXHR {
 	 */
 	private static addressToSend: Function = (url: any) => {
 		let text: string = String(url);
-		if (window.location.protocol !== 'about:' && !/[^\x00-\x7F]/.test(text)) {
+		// [EN] A `<base href>` changes what a relative address means, and native code only knows the page's address.
+		// [CN] `<base href>` 改变相对地址的含义，而原生只知道页面地址。
+		const based: any = document.querySelector && document.querySelector('base[href]');
+		if (!based && window.location.protocol !== 'about:' && !/[^\x00-\x7F]/.test(text)) {
 			return text;
 		}
 		try {
-			return new URL(text, document.baseURI).href;
+			// [EN] `document.baseURI` keeps a `user:password@` of the base. [CN] `document.baseURI` 保留 base 中的 `user:password@`。
+			const base: URL = new URL(document.baseURI);
+			base.username = '';
+			base.password = '';
+			return new URL(text, base.href).href;
 		} catch (e) {
 			return text;
 		}

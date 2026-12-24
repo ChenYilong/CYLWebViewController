@@ -86,6 +86,10 @@ function page(options) {
     dispatchMessage(message) { forwarded.push(message); },
     isForThisFrame(message) { return !message.frameOrigin || message.frameOrigin === 'https://example.com'; },
   };
+  if (options && options.base) {
+    document.baseURI = options.base;
+    document.querySelector = (selector) => (selector === 'base[href]' ? {} : null);
+  }
   if (options && options.origin !== undefined) window.origin = options.origin;
   const XHR = new Function('window', 'document', 'navigator', 'CYLJSBridgeUtil', 'CYLJSBridgeIframe',
     source + '\nreturn _CYLJSBridgeXHR;')(window, document, { userAgent: 'test-agent' }, util, iframe);
@@ -802,4 +806,19 @@ test('a page address over 4096 characters is cut to the origin, as a browser doe
   };
   assert.strictEqual(await refererSent({ location: at(4096).location }), at(4096).href);
   assert.strictEqual(await refererSent({ location: at(4097).location }), 'https://example.com/');
+});
+
+test('a <base href> of the page resolves the address, without the credentials of the base', async () => {
+  const location = { protocol: 'https:', hostname: 'example.com', port: '', href: 'https://example.com/users/5' };
+  const sentUrl = async (base, url) => {
+    const p = page({ location, base });
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', url);
+    xhr.send();
+    await tick();
+    return p.last('open').params.url;
+  };
+  assert.strictEqual(await sentUrl('https://example.com/', 'api/x'), 'https://example.com/api/x');
+  assert.strictEqual(await sentUrl('https://user:pw@example.com/v2/', 'api/x'), 'https://example.com/v2/api/x');
+  assert.strictEqual(await sentUrl(undefined, 'api/x'), 'api/x');
 });
