@@ -172,8 +172,8 @@ evidence in docs/Examples.md."
 
 ## A card that could not start / 未能启动的卡片
 
-**[EN]** Android, HarmonyOS, Flutter and React Native (2026-12-25): such a card keeps no older status, and the end line of `Run all automated` counts only the scenarios that ran, followed by one `Not run:` line with the reason for each card that did not.  
-**[CN]** Android、HarmonyOS、Flutter 与 React Native（2026-12-25）：此类卡片不保留旧状态；`Run all automated` 的结束行只计实际运行的场景，之后为每张未运行的卡片给出一行 `Not run:` 及原因。
+**[EN]** Android, HarmonyOS, Flutter and React Native (2026-12-25): such a card keeps no older status, and the end line of `Run all automated` counts only the scenarios that ran, followed by one line for each card that did not, with its title and the reason (`Not run: …`; Android takes the text from its string resources).  
+**[CN]** Android、HarmonyOS、Flutter 与 React Native（2026-12-25）：此类卡片不保留旧状态；`Run all automated` 的结束行只计实际运行的场景，之后为每张未运行的卡片给出一行标题与原因（`Not run: …`；Android 的文字来自字符串资源）。
 
 ## Mini Program status / 小程序状态
 
