@@ -49,7 +49,20 @@ import WebKit
     // [CN] 网络回退不跟随到其他源的重定向：页面请求的是某个主机的地址，不能得到另一个主机的应答，而且重定向后的请求会带上 App
     //      为该主机保存的 cookie（`HTTPCookieStorage.shared`）。
     private let redirectGuard = CYLOfflineRedirectGuard()
-    private lazy var session = URLSession(configuration: .default, delegate: redirectGuard, delegateQueue: nil)
+    private var storedSession: URLSession?
+    private var storedSessionPort: UInt16?
+    /// [EN] The session of the network fallback, made for the proxy of `CYLWebHostMapping` as it is now (a new one when it started, stopped or changed port; the old one ends its requests): a mapped name
+    ///      is not known to the system DNS. [CN] 网络回退的 session，按 `CYLWebHostMapping` 当前的代理创建（代理启动、停止或换端口后新建一个；旧的把它的请求做完）：系统 DNS 不认识映射的域名。
+    var session: URLSession {
+        lock.lock(); defer { lock.unlock() }
+        let port = CYLWebHostMapping.activeProxyPort
+        if let storedSession, storedSessionPort == port { return storedSession }
+        storedSession?.finishTasksAndInvalidate()
+        let created = URLSession(configuration: CYLJSBridgeAjaxSessionRouter.proxied(.default, port: port), delegate: redirectGuard, delegateQueue: nil)
+        storedSession = created
+        storedSessionPort = port
+        return created
+    }
     /// [EN] The scheme of the fallback request; tests set "http" to reach a local server. [CN] 回退请求的 scheme；测试设为 "http" 以访问本地服务。
     var fallbackScheme = "https"
     private let lock = NSLock()

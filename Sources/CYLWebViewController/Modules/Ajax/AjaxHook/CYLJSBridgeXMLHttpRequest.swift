@@ -1204,7 +1204,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             options.setValue(unsafeHeaders.joined(separator: ","), forHTTPHeaderField: "Access-Control-Request-Headers")
         }
         options.setValue(request.value(forHTTPHeaderField: "User-Agent"), forHTTPHeaderField: "User-Agent")
-        let session = URLSession(configuration: .ephemeral, delegate: CYLJSBridgePreflightDelegate(), delegateQueue: nil)
+        let session = Self.makePreflightSession()
         let task = session.dataTask(with: options) { [weak self] _, response, error in
             guard let self = self else {
                 return
@@ -1405,6 +1405,12 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         }
         let allowedHeaders = Set(list("Access-Control-Allow-Headers").map { $0.lowercased() })
         return unsafeHeaders.allSatisfy { allowedHeaders.contains($0) || (!withCredentials && allowedHeaders.contains("*") && $0 != "authorization") }
+    }
+
+    /// [EN] The session of one CORS preflight: no cache, no cookies, and the local proxy of `CYLWebHostMapping` when it is active (a mapped name is not known to the system DNS). [CN] 一次 CORS 预检的 session：
+    ///      无缓存、无 cookie，`CYLWebHostMapping` 生效时带本地代理（系统 DNS 不认识映射的域名）。
+    static func makePreflightSession() -> URLSession {
+        URLSession(configuration: CYLJSBridgeAjaxSessionRouter.proxied(.ephemeral), delegate: CYLJSBridgePreflightDelegate(), delegateQueue: nil)
     }
 
     // MARK: - util
