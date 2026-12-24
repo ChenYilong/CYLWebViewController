@@ -223,6 +223,9 @@ final class CYLLocalHTTPServer {
     /// [CN] 每个路由都应答 CORS（发起请求的源，允许凭据），每个预检都被允许。源规则测试关闭它：其路由自行应答，其他路由必须拒绝其他源。
     var answersCORSForEveryRoute = true
     /// [EN] The `Location` of the `/togo` route. [CN] `/togo` 路由的 `Location`。
+    /// [EN] The route `/gate` waits on it. [CN] 路由 `/gate` 等待它。
+    private let gate = DispatchSemaphore(value: 0)
+    func releaseGate(_ times: Int = 1) { for _ in 0..<times { gate.signal() } }
     var redirectTarget = ""
     /// [EN] The status of the `/flaky` route. [CN] `/flaky` 路由的状态码。
     var flakyStatus = 500
@@ -424,6 +427,9 @@ final class CYLLocalHTTPServer {
             x.send('a=frame');
             </script>poster</body></html>
             """
+        case "/catchframe":
+            // [EN] A page for an iframe that posts one message to the native handler `catch` (the frame then answers `CYLJSBridgeJSExecutor`). [CN] 用于 iframe 的页面：向原生处理器 `catch` 发一条消息（之后 `CYLJSBridgeJSExecutor` 的应答发给该 frame）。
+            responseBody = "<html><body><script>window.webkit.messageHandlers.catch.postMessage(1)</script>frame</body></html>"
         case "/cookieframe":
             // [EN] A page for an iframe: it sets a cookie without a domain and a path. [CN] 用于 iframe 的页面：设置不带 domain 与 path 的 cookie。
             responseBody = "<html><body><script>document.cookie = 'cylFrame=1'; parent.postMessage('set', '*');</script>frame</body></html>"
@@ -617,6 +623,10 @@ final class CYLLocalHTTPServer {
                 cookieHeader = line.dropFirst(7).trimmingCharacters(in: .whitespaces)
             }
             responseBody = "<html><body>cookies:\(cookieHeader)</body></html>"
+        case "/gate":
+            // [EN] Answers when the test calls `releaseGate()` (at most 60 s): no sleep decides the order of events. [CN] 测试调用 `releaseGate()` 时才应答（最多 60 秒）：事件顺序不靠 sleep 决定。
+            _ = gate.wait(timeout: .now() + 60)
+            responseBody = "gate"
         case "/slow":
             // [EN] Answers after 3 seconds: for the timeout and abort tests. [CN] 3 秒后应答：用于超时与中止测试。
             Thread.sleep(forTimeInterval: 3)
@@ -656,6 +666,23 @@ final class CYLLocalHTTPServer {
             // [EN] The status in `flakyStatus` (a test sets it to 200 before Retry). [CN] `flakyStatus` 中的状态码（测试在重试前把它改为 200）。
             status = "\(flakyStatus) Status"
             responseBody = "<html><body>flaky \(flakyStatus)</body></html>"
+        case "/flakyslow":
+            // [EN] `/flaky` whose body follows its headers 4 s later: the answer is known, the page is not committed yet. [CN] `/flaky`，其正文比响应头晚 4 秒：应答已知，页面尚未提交。
+            status = "\(flakyStatus) Status"
+            responseBody = "<html><body>flaky \(flakyStatus)</body></html>"
+        case "/flakyimg":
+            // [EN] The status in `flakyStatus` and an image that waits at `/gate`: the page keeps loading until the test releases the gate. [CN] `flakyStatus` 中的状态码，外加在 `/gate` 等待的图片：页面一直加载到测试放行。
+            status = "\(flakyStatus) Status"
+            responseBody = "<html><body>flaky \(flakyStatus)<img src='/gate'></body></html>"
+        case "/replace500":
+            // [EN] A 500 whose page changes its own address with `history.replaceState` while it still loads (an image at `/gate`). [CN] 状态码 500，其页面在仍在加载（`/gate` 处的图片）时用 `history.replaceState` 改自己的地址。
+            status = "500 Status"
+            responseBody = "<html><body>replace<script>history.replaceState(null, '', '/replaced')</script><img src='/gate'></body></html>"
+        case "/formpage":
+            responseBody = "<html><body><form id='f' method='post' action='/postform'><input name='a' value='1'></form></body></html>"
+        case "/postform":
+            // [EN] A POST is answered with 500, the same address with GET with 200. [CN] POST 以 500 应答，同一地址的 GET 以 200 应答。
+            if method == "POST" { status = "500 Status"; responseBody = "<html><body>post failed</body></html>" } else { responseBody = "<html><body>get ok</body></html>" }
         case "/subresources500":
             responseBody = "<html><body>ok<iframe src='/status/500'></iframe><img src='/status/500'></body></html>"
         case "/bin":
@@ -668,7 +695,7 @@ final class CYLLocalHTTPServer {
             contentType = "application/javascript"
         }
         sendResponse(client, status: status, cacheControl: cacheControl, contentType: contentType, extraHeaders: extraHeaders,
-                     body: binaryBody ?? Data(responseBody.utf8), bodyDelay: path == "/slow302" ? 0.05 : 0)
+                     body: binaryBody ?? Data(responseBody.utf8), bodyDelay: path == "/slow302" ? 0.05 : (path == "/flakyslow" ? 4.0 : 0))
     }
 
     private func sendResponse(_ client: Int32, status: String, cacheControl: String, contentType: String = "text/html; charset=utf-8",
