@@ -3,8 +3,8 @@
 ## Unreleased
 - **[EN]** **Behaviour change**: the Ajax hook sends the page's own address (without the fragment) as `Referer` instead of the address of the page before it, and follows a meta referrer of `no-referrer`, `origin`, `strict-origin` or `same-origin`; Android and HarmonyOS now send the same as iOS for a directly opened page.
 - **[CN]** **行为变化**：Ajax hook 以页面自身地址（不含片段）作为 `Referer`，不再使用上一个页面的地址，并遵循 meta referrer 的 `no-referrer`、`origin`、`strict-origin` 与 `same-origin`；直接打开的页面在 Android、HarmonyOS 与 iOS 上发送一致。
-- **[EN]** `xhr.responseURL` is set from readyState 2 on (Android, HarmonyOS).
-- **[CN]** `xhr.responseURL` 从 readyState 2 起即有值（Android、HarmonyOS）。
+- **[EN]** With the Ajax hook, `xhr.responseURL` is set from readyState 2 on.
+- **[CN]** 启用 Ajax hook 时，`xhr.responseURL` 从 readyState 2 起即有值。
 - **[EN]** `fetch('')` works in a `srcdoc` iframe.
 - **[CN]** `srcdoc` iframe 中的 `fetch('')` 现在可用。
 - **[EN]** Ajax request ids start in a wider range.
@@ -13,8 +13,8 @@
 - **[CN]** `fetch` 保留 `keepalive` 选项。文本、`URLSearchParams`、`ArrayBuffer` 与不含文件的 `FormData` 请求体立即交出，离开页面后请求继续执行；`Blob` 或 `File` 请求体要先读取，若在此之前离开页面，请求丢失。
 - **[EN]** A page restored from the back/forward cache gets an error event for every request that was still open, instead of waiting for ever.
 - **[CN]** 从后退/前进缓存恢复的页面，对仍未结束的每个请求收到 error 事件，而不是一直等待。
-- **[EN]** HarmonyOS: `ajaxMaxResponseBytes` limits the size of an answer the Ajax hook passes to the page.
-- **[CN]** HarmonyOS：`ajaxMaxResponseBytes` 限制 Ajax hook 传给页面的应答大小。
+- **[EN]** **Behaviour change**, HarmonyOS: hooked answers have a size limit by default (`ajaxMaxResponseBytes`: a sixteenth of the memory the app can still use); a larger answer ends with status 0.
+- **[CN]** **行为变化**（HarmonyOS）：hook 请求的应答默认有大小上限（`ajaxMaxResponseBytes`：App 仍可使用内存的十六分之一）；更大的应答以状态 0 结束。
 - **[EN]** The Mini Program completes a typed address like CYLSearchViewController: http for `localhost`, `*.localhost` and IP literals.
 - **[CN]** 小程序按 CYLSearchViewController 的规则补全地址：`localhost`、`*.localhost` 与 IP 字面量用 http。
 - **[EN]** Examples: the test panels ask a failed probe again for a few seconds and restart the host mapping proxy for each mapped case.
@@ -29,8 +29,8 @@
 - **[CN]** **行为变化**（iOS）：主页面状态码不小于 400 时，`CYLWebBrowserViewController` 显示错误页。
 - **[EN]** **Behaviour change**, iOS: for a network error the page gets a fixed text; the full error goes to `ajaxHookEventHandler`.
 - **[CN]** **行为变化**（iOS）：网络错误时页面得到固定文本；完整错误交给 `ajaxHookEventHandler`。
-- **[EN]** Examples: the burst case (M) loads its page from 127.0.0.1 and sends the requests to `api.cyl.test`, so it also runs with the host mapping off and counts 50 failures. `burst.html` takes `host=api.cyl.test` only. An example server has to send `Access-Control-Allow-Origin` on `/status/<n>` (done for iOS).
-- **[CN]** 示例：并发用例（M）从 127.0.0.1 加载页面、向 `api.cyl.test` 发请求，因此映射关闭时也能运行，并统计出 50 个失败。`burst.html` 只接受 `host=api.cyl.test`。示例服务须在 `/status/<n>` 上返回 `Access-Control-Allow-Origin`（iOS 已完成）。
+- **[EN]** Examples: the burst case (M) loads its page from 127.0.0.1 and sends the requests to `api.cyl.test`, so it also runs with the host mapping off and counts 50 failures. `burst.html` takes `host=api.cyl.test` only. The example servers send `Access-Control-Allow-Origin` on `/status/<n>`.
+- **[CN]** 示例：并发用例（M）从 127.0.0.1 加载页面、向 `api.cyl.test` 发请求，因此映射关闭时也能运行，并统计出 50 个失败。`burst.html` 只接受 `host=api.cyl.test`。示例服务在 `/status/<n>` 上返回 `Access-Control-Allow-Origin`。
 - **[EN]** **Action needed**, Android, Flutter, React Native: the HTTPDNS proxy is now `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2` (CYLCURLNetworking 1.101.2); the Kotlin package is unchanged. An app that added the group `com.chenyilong` to its own Gradle files changes the Maven address to commit `dc46c8d1` and the filter to this module (docs/HTTPDNS-Android.md).
 - **[CN]** **需要操作**（Android、Flutter、React Native）：HTTPDNS 代理改为 `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2`（CYLCURLNetworking 1.101.2），Kotlin 包名不变。在自己的 Gradle 文件里添加过 group `com.chenyilong` 的 App，需要把 Maven 地址改到提交 `dc46c8d1`，过滤改为这一个模块（见 docs/HTTPDNS-Android.md）。
 - **[EN]** Android, Flutter, React Native: an app with HTTPDNS on could stop with an uncaught `SocketException` "Socket is closed"; CYLCURLNetworking 1.101.2 repairs it.
