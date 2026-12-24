@@ -15,16 +15,16 @@ const String cylTestPlatform = 'flutter';
 /// [EN] The name of this platform in "Not available on ...". [CN] “Not available on ...” 中本平台的名称。
 const String cylTestPlatformName = 'Flutter';
 
-/// [EN] The switches this example has a Dart call for (docs/Example-Test-Panel.md): `enableAjaxHook` and `useWebViewPool`
-///      are creation parameters of [CYLWebView], so a change makes a new view; `hostMapping` is [CYLWebViewHttpDns].
-///      A switch of the data file that is not here is shown disabled, whatever its `api` says.
-/// [CN] 本示例有 Dart 调用可用的开关（docs/Example-Test-Panel.md）：`enableAjaxHook` 与 `useWebViewPool` 是 [CYLWebView] 的创建参数，
-///      变化会生成新的视图；`hostMapping` 对应 [CYLWebViewHttpDns]。数据文件中不在此列的开关一律显示为不可用，不论其 `api` 写了什么。
 /// [EN] How often and how far apart a failed probe is asked again (8 s of waiting in all).
 /// [CN] 失败的检查再次执行的次数与间隔（共等待 8 秒）。
 const int cylAskAgainTimes = 16;
 Duration cylAskAgainDelay = const Duration(milliseconds: 500);
 
+/// [EN] The switches this example has a Dart call for (docs/Example-Test-Panel.md): `enableAjaxHook` and `useWebViewPool`
+///      are creation parameters of [CYLWebView], so a change makes a new view; `hostMapping` is [CYLWebViewHttpDns].
+///      A switch of the data file that is not here is shown disabled, whatever its `api` says.
+/// [CN] 本示例有 Dart 调用可用的开关（docs/Example-Test-Panel.md）：`enableAjaxHook` 与 `useWebViewPool` 是 [CYLWebView] 的创建参数，
+///      变化会生成新的视图；`hostMapping` 对应 [CYLWebViewHttpDns]。数据文件中不在此列的开关一律显示为不可用，不论其 `api` 写了什么。
 const Set<String> cylTestLiveToggles = {'ajaxHook', 'webViewPool', 'hostMapping'};
 
 String _text(Object? value) => value == null ? 'null' : (value is num && value.isFinite && value == value.truncateToDouble() ? '${value.toInt()}' : '$value');
