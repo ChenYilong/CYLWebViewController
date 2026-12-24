@@ -56,11 +56,11 @@ public class CYLJSBridgeJSExecutor: NSObject {
                 //      that went to another site since the call gets nothing. Only `location.protocol` and `location.host`, with `===` and no method call (a page can replace
                 //      `String.prototype.split`, and WebKit keeps `{ [ |` raw in `location.href` where `absoluteString` encodes them, so the whole address cannot be compared).
                 //      An address that is empty, `about:` or `javascript:` (a `javascript:` frame has an empty URL, not nil) is still checked: it must be an `about:` document,
-                //      or one that its `file:` or `data:` parent wrote into (`document.open()`); `about:srcdoc` never becomes a `data:` document this way.
+                //      or one that its `file:` parent wrote into (`document.open()`). Limit: an `about:blank` frame that a `data:` page wrote into gets no answer.
                 // [CN] FIX: [162] 没有源的 frame（sandbox、`data:`）无法比较源：改为比较其地址的 scheme 与 host。调用之后已跳转到其他站点的 frame 什么也得不到。
                 //      只用 `location.protocol` 与 `location.host`，用 `===`，不调用任何方法（页面可以替换 `String.prototype.split`；WebKit 在 `location.href` 中保留 `{ [ |`
                 //      原样，而 `absoluteString` 会编码它们，所以不能比较整个地址）。地址为空、`about:` 或 `javascript:`（`javascript:` frame 的地址是空 URL，不是 nil）的 frame 同样检查：
-                //      它必须是 `about:` 文档，或被其 `file:`、`data:` 父页面写入内容（`document.open()`）的文档；`about:srcdoc` 不会因此变成 `data:` 文档。
+                //      它必须是 `about:` 文档，或被其 `file:` 父页面写入内容（`document.open()`）的文档。限制：被 `data:` 页面写入内容的 `about:blank` frame 得不到应答。
                 onFrameAddressRead?(Thread.isMainThread)
                 let address = frame.request.url
                 let condition = nullOriginCondition(for: address)
@@ -94,12 +94,13 @@ public class CYLJSBridgeJSExecutor: NSObject {
     static func nullOriginCondition(for address: URL?) -> String {
         let scheme = address?.scheme?.lowercased()
         guard let address = address, let scheme = scheme, scheme != "about", scheme != "javascript" else {
-            let allowsData = address?.absoluteString.lowercased() != "about:srcdoc"
-            return "(location.protocol === 'about:' || location.protocol === 'file:'\(allowsData ? " || location.protocol === 'data:'" : ""))"
+            return "(location.protocol === 'about:' || location.protocol === 'file:')"
         }
-        var host = address.host?.lowercased() ?? ""
-        if host.contains(":") { host = "[\(host)]" }
         let defaultPorts = ["http": 80, "https": 443, "ws": 80, "wss": 443, "ftp": 21]
+        // [EN] WebKit lowercases the host of the schemes it knows (`location.host` of `HTTP://Host/` is `host`); a custom scheme (`myapp://Host/inner`) keeps its case. [CN] WebKit 会把已知 scheme 的 host 转为小写（`HTTP://Host/` 的 `location.host` 是 `host`）；自定义 scheme（`myapp://Host/inner`）保持原样。
+        var host = address.host ?? ""
+        if defaultPorts[scheme] != nil { host = host.lowercased() }
+        if host.contains(":") { host = "[\(host)]" }
         if let port = address.port, port != defaultPorts[scheme] { host += ":\(port)" }
         return "(location.protocol === '\(escapeForSingleQuotedLiteral(scheme)):' && location.host === '\(escapeForSingleQuotedLiteral(host))')"
     }

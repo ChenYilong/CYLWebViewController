@@ -79,8 +79,8 @@ final class CYLJSBridgeNullOriginAnswerTests: XCTestCase {
     func testAPlainDataIframeGetsItsAnswer() throws {
         let catcher = CYLFrameCatcher()
         let webView = makeView(catcher)
-        let inner = Data("<html><body><script>window.webkit.messageHandlers.catch.postMessage(1)</script><b>x y</b></body></html>".utf8).base64EncodedString()
-        loadHTML("<html><body><iframe src='data:text/html;base64,\(inner)'></iframe></body></html>", baseURL: "http://cyl-null.test/", in: webView, waiter: waiter)
+        // [EN] The raw HTML in the address, not base64: the frame's address is the one WebKit encodes (spaces, quotes, angle brackets). [CN] 地址中是原始 HTML，不是 base64：frame 的地址是 WebKit 编码过的（空格、引号、尖括号）。
+        loadHTML("<html><body><iframe src=\"data:text/html,<html><body><script>window.webkit.messageHandlers.catch.postMessage(1)</script><b>x y</b></body></html>\"></iframe></body></html>", baseURL: "http://cyl-null.test/", in: webView, waiter: waiter)
         let frame = try waitForFrame(catcher)
         XCTAssertEqual(run(in: webView, frame: frame) as? Int, 1)
     }
@@ -110,7 +110,11 @@ final class CYLJSBridgeNullOriginAnswerTests: XCTestCase {
         XCTAssertFalse(CYLJSBridgeJSExecutor.nullOriginCondition(for: URL(string: "http://a.test/x#y")).contains("("+"location.href"), "no whole-address comparison")
         XCTAssertFalse(CYLJSBridgeJSExecutor.nullOriginCondition(for: URL(string: "http://a.test/x")).contains("split"))
         XCTAssertFalse(CYLJSBridgeJSExecutor.nullOriginCondition(for: URL(string: "about:srcdoc")).contains("data:"), "srcdoc never becomes a data: document")
-        XCTAssertTrue(CYLJSBridgeJSExecutor.nullOriginCondition(for: URL(string: "about:blank")).contains("data:"))
+        // [EN] Named limit: an `about:blank` frame that a `data:` page wrote into (`document.open()`) gets no answer: its condition has `about:` and `file:` only. [CN] 已知限制：被 `data:` 页面写入内容（`document.open()`）的 `about:blank` frame 得不到应答：它的条件只有 `about:` 与 `file:`。
+        XCTAssertFalse(CYLJSBridgeJSExecutor.nullOriginCondition(for: URL(string: "about:blank")).contains("data:"))
+        XCTAssertTrue(CYLJSBridgeJSExecutor.nullOriginCondition(for: URL(string: "about:blank")).contains("file:"))
+        // [EN] A custom scheme keeps the case of its host (`location.host` of `myapp://Host/inner`); the schemes WebKit knows are lowercased. [CN] 自定义 scheme 保持 host 的大小写；WebKit 已知的 scheme 转为小写。
+        XCTAssertEqual(CYLJSBridgeJSExecutor.nullOriginCondition(for: URL(string: "myapp://Host/inner")), "(location.protocol === 'myapp:' && location.host === 'Host')")
         XCTAssertTrue(CYLJSBridgeJSExecutor.nullOriginCondition(for: URL(string: "")).contains("about:"), "an empty URL (a javascript: frame) takes the about: branch")
     }
 }
