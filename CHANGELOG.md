@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Action needed**, Android, Flutter, React Native: the HTTPDNS proxy is now `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2` (CYLCURLNetworking 1.101.2); the Kotlin package is unchanged. An app that added the group `com.chenyilong` to its own Gradle files changes the Maven address to commit `dc46c8d1` and the group filter to `io.github.chenyilong` (docs/HTTPDNS-Android.md).
+- **[CN]** **需要操作**（Android、Flutter、React Native）：HTTPDNS 代理改为 `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2`（CYLCURLNetworking 1.101.2），Kotlin 包名不变。在自己的 Gradle 文件里添加过 group `com.chenyilong` 的 App，需要把 Maven 地址改到提交 `dc46c8d1`，group 过滤改为 `io.github.chenyilong`（见 docs/HTTPDNS-Android.md）。
+- **[EN]** Android, Flutter, React Native: an app with HTTPDNS on could stop with an uncaught `SocketException` "Socket is closed"; CYLCURLNetworking 1.101.2 repairs it.
+- **[CN]** Android、Flutter、React Native：启用 HTTPDNS 的 App 可能因未捕获的 `SocketException` “Socket is closed” 退出；CYLCURLNetworking 1.101.2 已修复。
+- **[EN]** iOS: CYLCURLNetworking is required by version (1.101.2 up to the next minor version) instead of by commit.
+- **[CN]** iOS：CYLCURLNetworking 改为按版本号依赖（1.101.2 起、下一个次版本号之前），不再按提交固定。
 - **[EN]** iOS, Ajax: `X-HTTP-Method`, `X-HTTP-Method-Override` and `X-Method-Override` set by a page are dropped when the value names `CONNECT`, `TRACE` or `TRACK`.
 - **[CN]** iOS，Ajax：页面设置的 `X-HTTP-Method`、`X-HTTP-Method-Override`、`X-Method-Override`，当值中含 `CONNECT`、`TRACE` 或 `TRACK` 时被丢弃。
 - **[EN]** **Behaviour change**, iOS, Ajax: a redirect to an address with a user name or password ends in a network error when the target is of another origin than the page or the chain has left the page's origin.

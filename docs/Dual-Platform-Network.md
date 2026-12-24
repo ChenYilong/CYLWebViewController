@@ -42,7 +42,7 @@ CYLWebHostMapping.setHostMappings(mappings) { active in
 | Item / 项 | Status / 状态 |
 |:---|:---|
 | Product `CYLWebViewControllerNetworkEngine`, `CYLJSBridgeNetworkEngine.install(hostMappings:configure:)` / `setHostMappings` / `uninstall` | Added, opt-in, off by default / 新增，需主动开启，默认关闭 |
-| Dependency | `CYLCURLNetworking` by revision `4135ac90ac1588adfa9f76ff8c928808e69ba032` (master with PR 19, 20, 21; 0.3.0 has no libcurl engine). TODO: back to a version once it tags one; an app cannot use this package with `from:` meanwhile (as CYLSearch) / 按 revision；待其发布版本号后改回，期间 App 不能用 `from:` 引用本包（同 CYLSearch） |
+| Dependency | `CYLCURLNetworking` by version, `.upToNextMinor(from: "1.101.2")` (until 2026-12-25 by revision `4135ac90`). An app still cannot use this package with `from:`, because CYLSearch is pinned by commit / 按版本号（2026-12-25 之前按提交 `4135ac90`）。CYLSearch 仍按提交固定，因此 App 仍不能用 `from:` 引用本包 |
 | Transport | A `CYLJSBridgeAjaxTransport` over a `URLSession` that `CYLNetworkEngine.current.install(into:configuration:)` configured: real response headers, streamed body, `dnsResolver` from the host mappings / 基于由引擎装入的 `URLSession`：真实响应头、流式响应体、`dnsResolver` 来自映射 |
 | HTTPDNS | `install(hostMappings:)`, `setHostMappings`, and `CYLWebHostMapping.setHostMappings` (through `mappingsHandler`, so exclusive with `CYLJSBridgeCronet`) / 同左，经 `mappingsHandler`，与 `CYLJSBridgeCronet` 互斥 |
 | Cronet trait | The engine cannot install into a session: `install` throws `unsupported`, nothing changes; use `CYLJSBridgeCronet` / 引擎无法装入 session：`install` 抛错且无任何改变；请用 `CYLJSBridgeCronet` |
