@@ -86,11 +86,13 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
         var params = message.data
         // [EN] A call of a page was sealed (`CYLJSBridgeEngine.sealed`): the frame, its origin and address are taken out of the data here, for
         //      the asynchronous and the synchronous road alike, and kept on the message (its answers go to that frame). They go back into
-        //      the parameters only for the built-in cookie and ajax modules that really run (after the method mapping). An app's module gets
-        //      exactly what the page sent: `{}` stays `{}`, no data stays nil. A call without these keys is a native call.
+        //      the parameters for the built-in cookie and ajax modules that really run (after the method mapping, all keys). An app's module gets
+        //      exactly what the page sent for a call of the main frame: `{}` stays `{}`, no data stays nil; for a call of any other frame it also
+        //      gets `CYLJSBridgeEngine.frameURLKey` (the iframe's address, or "null" when unknown), and nothing else. A call without these keys is a native call.
         // [CN] 页面的调用已被 `CYLJSBridgeEngine.sealed` 处理：frame、其源与地址在此从数据中取出（异步与同步路径相同），保存在消息上
-        //      （其应答发往该 frame）。只有实际执行的内置 cookie 与 ajax 模块（方法映射之后）才会在参数中重新得到它们。App 自己的模块得到
-        //      页面发送的原样数据：`{}` 仍是 `{}`，没有数据仍是 nil。没有这些键的调用是原生调用。
+        //      （其应答发往该 frame）。实际执行的内置 cookie 与 ajax 模块（方法映射之后）会在参数中重新得到它们（全部键）。App 自己的模块对主 frame 的调用
+        //      得到页面发送的原样数据：`{}` 仍是 `{}`，没有数据仍是 nil；对其他 frame 的调用还会得到 `CYLJSBridgeEngine.frameURLKey`
+        //      （iframe 的地址，未知时为 "null"），不会有其他内容。没有这些键的调用是原生调用。
         let fromPage = params?[CYLJSBridgeEngine.frameOriginKey] is String
         var frameKeys: [String: Any] = [:]
         if fromPage {
@@ -153,6 +155,12 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
             var withKeys = params ?? [:]
             for (key, value) in frameKeys { withKeys[key] = value }
             params = withKeys
+        } else if fromPage, let frame = message.frameInfo, !frame.isMainFrame {
+            // [EN] An app's module: the address of the calling iframe is the released contract (absent for the main frame). The value is WebKit's, or "null" when unknown.
+            // [CN] App 自己的模块：调用方 iframe 的地址是已发布的约定（主 frame 没有该项）。值来自 WebKit，未知时为 "null"。
+            var withURL = params ?? [:]
+            withURL[CYLJSBridgeEngine.frameURLKey] = (frameKeys[CYLJSBridgeEngine.frameURLKey] as? String) ?? "null"
+            params = withURL
         }
 
         /**

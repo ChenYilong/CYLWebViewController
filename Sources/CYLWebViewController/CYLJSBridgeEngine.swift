@@ -24,12 +24,15 @@ private var cylKeptEngineKey: UInt8 = 0
 @objc(CYLJSBridgeEngine)
 public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
 
-    /// [EN] The key under which a module finds the address of the frame that called it (main frame or iframe). The value comes from WebKit
-    ///      (`WKFrameInfo`), never from the page: `sealed(_:frame:)` removes whatever the page sends under this key. Absent when WebKit
-    ///      gave no frame, or a frame without a host (sandboxed, `data:`): a module then treats the caller as unknown.
-    /// [CN] 模块据此 key 取得调用它的 frame（主 frame 或 iframe）的地址。值来自 WebKit（`WKFrameInfo`），绝不来自页面：
-    ///      `sealed(_:frame:)` 会删除页面在该 key 下发送的任何值。WebKit 没有给出 frame、或 frame 没有主机（sandbox、`data:`）时没有该项，
-    ///      模块把调用方视为未知。
+    /// [EN] The key under which a module finds the address of the iframe that called it; absent for the main frame. For an app's module
+    ///      the value is present for every call from an iframe (`call` and `syncCall`, with and without data): the address WebKit reports for the
+    ///      frame, or the text "null" when it is unknown (sandboxed, `data:`). The value never comes from the page: whatever the page sends
+    ///      under this key is removed. The built-in cookie and ajax modules get the key for every frame, absent when the frame is unknown.
+    ///      A synchronous call that an app forwards through the deprecated overload without a frame carries no address (as before).
+    /// [CN] 模块据此 key 取得调用它的 iframe 的地址；主 frame 没有该项。对 App 自己的模块，来自 iframe 的每个调用（`call` 与 `syncCall`，
+    ///      有无 data 均如此）都带有该值：WebKit 报告的 frame 地址，未知（sandbox、`data:`）时为文本 "null"。该值绝不来自页面：
+    ///      页面在该 key 下发送的任何内容都会被删除。内置的 cookie 与 ajax 模块对每个 frame 都得到该 key，frame 未知时没有该项。
+    ///      App 通过已弃用的重载转发、不带 frame 的同步调用没有地址（与以前相同）。
     @objc public static let frameURLKey = "cylFrameURL"
 
     /// [EN] The key of the calling frame's origin (`scheme://host[:port]`, "null" when it is opaque), set by `sealed(_:frame:)` from
@@ -87,7 +90,17 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
         // [CN] 本地页面（`file:`）没有主机：传递其自身地址（Ajax 模块仍按以前的方式把这种页面当作同源，内置本地页面可继续使用；
         //      cookie 模块不为它设置 cookie）。其他没有主机的源（sandbox、`data:`）视为未知。
         if origin.host.isEmpty {
-            return origin.protocol.lowercased() == "file" ? frame.request.url?.absoluteString : nil
+            guard origin.protocol.lowercased() == "file" else {
+                return nil
+            }
+            // [EN] A frame of a `file:` page that is not itself a file (`about:blank`, `srcdoc`, `blob:`) has the origin of its page: `file:///`.
+            //      Sandboxed and `data:` frames report another origin and stay unknown.
+            // [CN] `file:` 页面中本身不是文件的 frame（`about:blank`、`srcdoc`、`blob:`）沿用其页面的源：`file:///`。
+            //      sandbox 与 `data:` frame 报告的是别的源，仍视为未知。
+            if let url = frame.request.url, url.isFileURL {
+                return url.absoluteString
+            }
+            return "file:///"
         }
         if let url = frame.request.url, url.host?.lowercased() == origin.host.lowercased(),
            url.scheme?.lowercased() == origin.protocol.lowercased() {
