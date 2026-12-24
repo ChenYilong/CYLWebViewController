@@ -417,11 +417,22 @@ public final class CYLLocalServer {
         queue.sync { if let current = listener { listenerStateChanged(.failed(.posix(.ECONNABORTED)), of: current) } }
     }
 
+    /// [EN] A listener that the system parked in `waiting`: it takes no connection (they are cancelled) and reports `waiting` to the return to the foreground. [CN] 被系统停在 `waiting` 的监听器：不接受连接（连接被取消），回到前台时报告 `waiting`。
+    func simulateListenerWaiting() {
+        queue.sync {
+            simulatedState = .waiting(.posix(.ENETDOWN))
+            listener?.newConnectionHandler = { $0.cancel() }
+        }
+    }
+
+    private var simulatedState: NWListener.State?
+
     func simulateReturnToForeground() {
         queue.sync { resumeAfterBackground() }
     }
 
     private func dropListener() {
+        simulatedState = nil
         listener?.cancel()
         listener = nil
         listenerPort = 0
@@ -438,7 +449,7 @@ public final class CYLLocalServer {
     private func resumeAfterBackground() {
         // [EN] A same-port retry that is already waiting makes the new listener itself, on the old port. [CN] 已在等待的同端口重试会自己建立新监听器，使用旧端口。
         guard wantsRunning, !relistenPending else { return }
-        if let current = listener, !CYLLocalServer.restartsAfterBackground(current.state) { return }
+        if let current = listener, !CYLLocalServer.restartsAfterBackground(simulatedState ?? current.state) { return }
         dropListener()
         // [EN] A failed restart is kept in `startError` and reaches a `start()` that is waiting or under way (its own error, not its time limit): the next `start()` makes a new listener instead of returning a dead port.
         // [CN] 重启失败会记入 `startError`，并传给正在等待或进行中的 `start()`（得到的是这个错误，而不是超时）：下一次 `start()` 会建立新的监听器，而不是返回一个已失效的端口。

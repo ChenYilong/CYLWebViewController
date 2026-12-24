@@ -523,6 +523,26 @@ final class CYLLocalServerTests: XCTestCase {
         XCTAssertFalse(CYLLocalServer.restartsAfterBackground(.setup))
     }
 
+    // [EN] The restart itself: a listener that the system parked in `waiting` takes no connection; the return to the foreground makes a new one and the server answers again.
+    // [CN] 重启本身：被系统停在 `waiting` 的监听器不接受连接；回到前台时建立新的监听器，服务器重新应答。
+    func testAParkedListenerIsReplacedAfterTheBackgroundAndAnswersAgain() async throws {
+        server.route("/ping") { _ in CYLLocalResponse("pong") }
+        _ = try server.start()
+        let before = try await fetch(url("/ping"))
+        XCTAssertEqual(text(before.1), "pong")
+        server.simulateListenerWaiting()
+        var request = URLRequest(url: try url("/ping"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 2)
+        request.httpMethod = "GET"
+        let parked = try? await URLSession(configuration: .ephemeral).data(for: request)
+        XCTAssertNil(parked, "the parked listener answers nothing")
+        server.simulateReturnToForeground()
+        let deadline = Date(timeIntervalSinceNow: 10)
+        while !server.isRunning, deadline.timeIntervalSinceNow > 0 { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertTrue(server.isRunning)
+        let after = try await fetch(url("/ping"))
+        XCTAssertEqual(text(after.1), "pong", "the new listener answers")
+    }
+
     // MARK: the listener, in more detail / 监听器细节
 
     /// [EN] A plain socket that listens on `port` of 127.0.0.1, so that the server cannot take it. [CN] 在 127.0.0.1 的 `port` 上监听的普通 socket，服务器因此无法占用该端口。
