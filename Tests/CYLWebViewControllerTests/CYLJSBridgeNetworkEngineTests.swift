@@ -311,10 +311,10 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         XCTAssertNil(CYLJSBridgeNetworkEngineResolver.shared.resolve(domain: host), "the engine no longer maps the host")
     }
 
-    // [EN] Measured with CYLCURLNetworking 1.101.2: after `CYLWebHostMapping.stop()` a request to the mapped name, on the connection the first
-    //      request opened (same host and port), ends as a network error; the old address is not reached from a DNS cache or an open connection.
-    // [CN] 用 CYLCURLNetworking 1.101.2 测得：`CYLWebHostMapping.stop()` 之后，向映射域名发出的请求（与第一个请求同主机同端口，即可复用其连接）
-    //      以网络错误结束；不会通过 DNS 缓存或已打开的连接到达旧地址。
+    // [EN] Measured with CYLCURLNetworking 1.101.2: after `CYLWebHostMapping.stop()` a request to the mapped name ends as a network error; the old address is not reached
+    //      from a DNS cache. Whether an open connection is reused is not measured here (the test server closes each connection); by the design of `CURLOPT_CONNECT_TO` it is not.
+    // [CN] 用 CYLCURLNetworking 1.101.2 测得：`CYLWebHostMapping.stop()` 之后，向映射域名发出的请求以网络错误结束；不会通过 DNS 缓存到达旧地址。
+    //      已打开的连接是否被复用在这里没有测量（测试服务器会关闭每个连接）；按 `CURLOPT_CONNECT_TO` 的设计不会复用。
     func testARequestAfterStopDoesNotReachTheOldAddress() throws {
         try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
         defer { CYLJSBridgeNetworkEngine.uninstall() }

@@ -9,12 +9,12 @@ import CYLLocalProxy
       `WKWebsiteDataStore.default()`, which every web view of this library uses. Nothing changes until
       `setHostMappings` is called. The library does not query HTTPDNS: pass the answers in. One call feeds every
       network path of the library: the proxy of the web pages and, when installed, Cronet (`CYLJSBridgeCronet`).
- [EN] iOS 17.5 (measured): WebKit sends only https and wss pages through a proxy configuration, so the mapping covers those only; a plain http request
+ [EN] iOS 17.5 (measured): WebKit sends https through a proxy configuration (wss is not measured), so the mapping is known to cover https only; a plain http request
       never reaches the proxy, and a mapped made-up host ends with -1003 (a real host loads through the system DNS, without the mapping). On iOS 26.5
       plain http goes through the proxy too. Other 17.x and all 18.x versions are not measured. Hooked Ajax through Cronet or the libcurl engine
       is not concerned: they apply the mapping themselves (`mappingsHandler`), not through the system proxy. Hooked Ajax of the default session uses
       the same proxy configuration as the page; that case is not measured on 17.5.
- [CN] iOS 17.5（实测）：WebKit 只把 https 与 wss 页面交给代理配置，所以映射只覆盖这两类；普通 http 请求到不了代理，映射的虚构域名以 -1003 结束
+ [CN] iOS 17.5（实测）：WebKit 把 https 交给代理配置（wss 未测），所以已知映射只覆盖 https；普通 http 请求到不了代理，映射的虚构域名以 -1003 结束
       （真实域名走系统 DNS 加载，不使用映射）。iOS 26.5 上普通 http 同样经过代理。其他 17.x 与全部 18.x 版本未测。经 Cronet 或 libcurl 引擎的 hook Ajax
       不受影响：它们自己应用映射（`mappingsHandler`），不走系统代理。默认 session 的 hook Ajax 使用与页面相同的代理配置；该情形未在 17.5 上测量。
  [CN] 网页的 HTTPDNS（需主动开启，iOS 17 及以上）：页面流量经 `CYLLocalProxy`（我们自己的库 CYLCURLNetworking），一个本地
@@ -135,12 +135,12 @@ import CYLLocalProxy
         isActive = false
         // [EN] FIX: [139] The installed engine (Cronet, libcurl) is told too: an empty mapping. Cronet gets a new engine without the mapping at once. libcurl
         //      (CYLCURLNetworking 1.101.2 and later) maps a host with `CURLOPT_CONNECT_TO`, which is part of the connection key: a request after this
-        //      call neither finds the old address in a DNS cache nor reuses a connection that was opened to it (measured, see
-        //      `testARequestAfterStopDoesNotReachTheOldAddress`). Before 1.101.2 (`CURLOPT_RESOLVE` in a cache all handles share) a host it had used
+        //      call finds no old address in a DNS cache (measured, see `testARequestAfterStopDoesNotReachTheOldAddress`) and, by the design of
+        //      `CURLOPT_CONNECT_TO`, does not reuse a connection that was opened to it (the reuse is not measured). Before 1.101.2 (`CURLOPT_RESOLVE` in a cache all handles share) a host it had used
         //      could still go to the old address for about 60 s.
         // [CN] FIX: [139] 已安装的引擎（Cronet、libcurl）同样被通知：空映射。Cronet 立即得到一个不含映射的新引擎。libcurl（CYLCURLNetworking 1.101.2
-        //      及之后）用 `CURLOPT_CONNECT_TO` 映射域名，它是连接键的一部分：本调用之后的请求既不会在 DNS 缓存中找到旧地址，也不会复用已向旧地址
-        //      打开的连接（已测量，见 `testARequestAfterStopDoesNotReachTheOldAddress`）。1.101.2 之前（`CURLOPT_RESOLVE`，缓存由所有 handle 共享）
+        //      及之后）用 `CURLOPT_CONNECT_TO` 映射域名，它是连接键的一部分：本调用之后的请求在 DNS 缓存中找不到旧地址（已测量，见 `testARequestAfterStopDoesNotReachTheOldAddress`），
+        //      并且按 `CURLOPT_CONNECT_TO` 的设计不会复用已向旧地址打开的连接（连接复用未测量）。1.101.2 之前（`CURLOPT_RESOLVE`，缓存由所有 handle 共享）
         //      已用过的域名仍可能在约 60 秒内走向旧地址。
         mappingsHandler?([:])
         CYLJSBridgeAjaxSessionRouter.shared.proxyDidChange()
