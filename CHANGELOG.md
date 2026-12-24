@@ -35,6 +35,14 @@
 - **[CN]** iOS：错误页显示期间，地址栏显示失败的地址，而不是之前页面的地址。
 - **[EN]** iOS: `CYLWebView` also implements the navigation policy method with preferences; a delegate that has only the plain method is asked as before, and a `CYLWebView` subclass that overrides the plain method is called as before.
 - **[CN]** iOS：`CYLWebView` 现在也实现带 preferences 的导航决策方法；只实现普通方法的 delegate 照旧被询问，重写普通方法的 `CYLWebView` 子类照旧被调用。
+- **[EN]** iOS error page: after a form POST that was answered with status 400 or more, Retry and refresh load the address with GET; the form is not sent again. Known cost: after Back and Forward to that page a refresh sends it again.
+- **[CN]** iOS 错误页：表单 POST 得到 400 及以上状态码后，重试与刷新以 GET 加载该地址，不再次发送表单。已知代价：后退再前进回到该页面后，刷新会再次发送。
+- **[EN]** iOS: text that the user types into the address field stays while a page loads or fails; when editing ends without a submit, the page's address is back.
+- **[CN]** iOS：用户在地址栏输入的内容在页面加载或失败期间保留；未提交就结束编辑时，恢复显示页面地址。
+- **[EN]** iOS: in a frame without an origin (sandboxed, `data:`, `file:`), the answer of a hooked request runs only when the scheme and host (with port) of the frame's document fit those of the address that asked; where that address is empty, `about:` or `javascript:`, the document must be an `about:` or `file:` one.
+- **[CN]** iOS：没有源的 frame（sandbox、`data:`、`file:`）中，hook 请求的应答仅在 frame 当前文档的 scheme 与 host（含端口）同发起请求的地址一致时执行；该地址为空、`about:` 或 `javascript:` 时，文档须为 `about:` 或 `file:` 文档。
+- **[EN]** iOS local server (`CYLLocalServerKit`): the folder is resolved for each request, and `start()` reports a listener that failed instead of waiting for its time limit.
+- **[CN]** iOS 本地服务器（`CYLLocalServerKit`）：每个请求都重新解析目录；监听器失败时 `start()` 直接报告，而不是等到超时。
 - **[EN]** Examples: the burst case (M) loads its page from 127.0.0.1 and sends the requests to `api.cyl.test`, so it also runs with the host mapping off and counts 50 failures. `burst.html` takes `host=api.cyl.test` only. The example servers send `Access-Control-Allow-Origin` on `/status/<n>`.
 - **[CN]** 示例：并发用例（M）从 127.0.0.1 加载页面、向 `api.cyl.test` 发请求，因此映射关闭时也能运行，并统计出 50 个失败。`burst.html` 只接受 `host=api.cyl.test`。示例服务在 `/status/<n>` 上返回 `Access-Control-Allow-Origin`。
 - **[EN]** **Action needed**, Android, Flutter, React Native: the HTTPDNS proxy is now `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2` (CYLCURLNetworking 1.101.2); the Kotlin package is unchanged. An app that added the group `com.chenyilong` to its own Gradle files changes the Maven address to commit `dc46c8d1` and the filter to this module (docs/HTTPDNS-Android.md).
