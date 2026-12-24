@@ -16,13 +16,13 @@ typealias CYLWebViewPage = WebPage
  *      (docs/instructions/lifecycle.md, rule 5). A cleanup registered for the current page is a cleanup of that page's
  *      document scope (`WebPage.document`), and it runs once when the page goes away: a navigation or a reload
  *      ([pageStarted]) or the destruction of the web view ([destroy]). The controller also fires the library's web page
- *      events (`LifecycleEvent.webPageDidStart`, `webPageDidFinish`, `webPageDidFail`, `webPageDidLeave`): add blocks for
+ *      events (`LifecycleEvent.webPageDidStart`, `webPageDidCommit`, `webPageDidFinish`, `webPageDidFail`, `webPageDidLeave`): add blocks for
  *      them on [controller]`.registry`. It has no Android class in it, so it is tested on the JVM. Not thread-safe: use it
  *      on the main thread, as the WebView callbacks are.
  * [CN] 一个 WebView 中各页面的生命周期：对 CYLDeallocBlockExecutor 的 `WebPageController` 的一层薄封装
  *      （docs/instructions/lifecycle.md 规则 5）。为当前页面注册的清理动作即该页面文档作用域（`WebPage.document`）的清理动作，
  *      在页面离开时执行一次：导航或刷新（[pageStarted]），或 WebView 销毁（[destroy]）。控制器还会发出该库的网页事件
- *      （`LifecycleEvent.webPageDidStart`、`webPageDidFinish`、`webPageDidFail`、`webPageDidLeave`）：在 [controller]`.registry`
+ *      （`LifecycleEvent.webPageDidStart`、`webPageDidCommit`、`webPageDidFinish`、`webPageDidFail`、`webPageDidLeave`）：在 [controller]`.registry`
  *      上添加对应的 block。不含任何 Android 类，可在 JVM 上测试。非线程安全：与 WebView 的回调一样，在主线程使用。
  */
 class CYLWebViewPageLifecycle {
@@ -68,6 +68,50 @@ class CYLWebViewPageLifecycle {
     @JvmOverloads
     fun pageStarted(url: String? = null) {
         controller.pageStarted(url)
+        val held = heldHttpFailure ?: return
+        // [EN] Kept over one start of another address (a redirect may start with the first one), then forgotten.
+        // [CN] 跨过一次其他地址的开始仍保留（重定向的开始可能带首个地址），之后丢弃。
+        if (!deliverHttpFailure(url)) {
+            if (held.passedAStart) heldHttpFailure = null else held.passedAStart = true
+        }
+    }
+
+    /**
+     * [EN] The first content of the current page is visible (`WebViewClient.onPageCommitVisible`): `webPageDidCommit` fires,
+     *      once per page. Returns whether it fired.
+     * [CN] 当前页面的首批内容已可见（`WebViewClient.onPageCommitVisible`）：发出 `webPageDidCommit`，每个页面一次。返回是否发出。
+     */
+    @JvmOverloads
+    fun pageCommitted(url: String? = null): Boolean = currentPage.isStarted && controller.pageCommitted(url)
+
+    /**
+     * [EN] The server answered the main document at [url] with [status], 400 or more
+     *      (`WebViewClient.onReceivedHttpError`): `webPageDidFail` fires once, with [status] as the code. The answer
+     *      usually arrives before the start of its page; it is then held until that page starts, or, after a redirect,
+     *      until it finishes. The page shown before is never failed by it.
+     * [CN] 服务器以 400 及以上的 [status] 应答了 [url] 的主文档（`WebViewClient.onReceivedHttpError`）：发出一次
+     *      `webPageDidFail`，[status] 为错误码。应答通常早于其页面的开始到达，此时保留到该页面开始时发出；重定向后则保留到它结束时。
+     *      此前展示的页面不会因此失败。
+     */
+    fun httpFailed(url: String?, status: Int, description: String? = null) {
+        heldHttpFailure = HttpFailure(url, status, description)
+        val page = currentPage
+        if (page.url == url) deliverHttpFailure(url)
+    }
+
+    private class HttpFailure(val url: String?, val status: Int, val description: String?, var passedAStart: Boolean = false)
+
+    private var heldHttpFailure: HttpFailure? = null
+
+    private fun deliverHttpFailure(url: String?): Boolean {
+        val held = heldHttpFailure ?: return false
+        val page = currentPage
+        // [EN] A page that failed is not finished either: an error of the same address that arrives now is the next page's.
+        // [CN] 已失败的页面同样未结束：此时到达的同一地址的错误属于下一个页面。
+        if (held.url != url || !page.isStarted || page.isFinished || page.isFailed) return false
+        heldHttpFailure = null
+        controller.pageFailed(url, held.status, held.description)
+        return true
     }
 
     /**
@@ -76,6 +120,8 @@ class CYLWebViewPageLifecycle {
      * [CN] 当前页面加载完成（`WebViewClient.onPageFinished`）：发出 `webPageDidFinish`，每个页面一次，加载失败的页面不发。
      */
     fun pageFinished(url: String? = null) {
+        // [EN] A page that started after the answer and ends without it: the answer was not for it. [CN] 在应答之后开始、结束时仍未匹配的页面：应答并非针对它。
+        if (!deliverHttpFailure(url) && heldHttpFailure?.passedAStart == true) heldHttpFailure = null
         controller.pageFinished(url)
     }
 
@@ -87,6 +133,8 @@ class CYLWebViewPageLifecycle {
      *      否则控制器会为它新开一个页面，而 `WebViewClient.onPageStarted` 随后还会再开一次。
      */
     fun pageFailed(url: String? = null, description: String? = null) {
+        // [EN] [httpFailed] holds this failure for its own page. [CN] [httpFailed] 正为其自身页面保留该失败。
+        if (heldHttpFailure?.let { it.url == url } == true) return
         val page = currentPage
         if (page.isStarted && !page.isFinished) controller.pageFailed(url, 0, description)
     }

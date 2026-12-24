@@ -251,6 +251,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                 this@CYLWebViewContainer.onPageStarted(url)
             }
 
+            override fun onPageCommitVisible(view: WebView, url: String?) {
+                super.onPageCommitVisible(view, url)
+                onPageCommitted(url)
+            }
+
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
                 this@CYLWebViewContainer.onPageFinished(url)
@@ -288,7 +293,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
                 super.onReceivedHttpError(view, request, errorResponse)
-                if (request.isForMainFrame) onPageLoadFailed(request.url?.toString(), "HTTP " + errorResponse.statusCode)
+                if (request.isForMainFrame) {
+                    val description = "HTTP " + errorResponse.statusCode
+                    pageLifecycle.httpFailed(request.url?.toString(), errorResponse.statusCode, description)
+                    onPageLoadFailed(request.url?.toString(), description)
+                }
             }
         }
         webView.webChromeClient = object : CYLWebChromeClient() {
@@ -599,6 +608,16 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         // [EN] The field shows the address that loads; a load that fails never reaches doUpdateVisitedHistory.
         // [CN] 地址栏显示正在加载的地址；加载失败时不会走到 doUpdateVisitedHistory。
         onAddressChanged(url)
+    }
+
+    /**
+     * [EN] The first content of the page is visible (`WebViewClient.onPageCommitVisible`, after [onPageStarted] and
+     *      usually before [onPageFinished]): `webPageDidCommit` of [pageLifecycle] fires.
+     * [CN] 页面首批内容已可见（`WebViewClient.onPageCommitVisible`，晚于 [onPageStarted]，通常早于 [onPageFinished]）：
+     *      发出 [pageLifecycle] 的 `webPageDidCommit`。
+     */
+    protected open fun onPageCommitted(url: String?) {
+        pageLifecycle.pageCommitted(url)
     }
 
     /**
