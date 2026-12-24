@@ -65,7 +65,7 @@ jobs:
       - name: Ajax hook, the unit tests of cyl-ajax-hook on the merged engine
         run: node TS/test/ajax-hook-engine.test.js
       - name: Ajax hook, the bridge hook
-        run: node --test TS/test/ajax-hook-bridge.test.js TS/test/iframe-forwarding.test.js
+        run: node --test TS/test/ajax-hook-bridge.test.js TS/test/iframe-forwarding.test.js TS/test/cookie-hook.test.js TS/test/iframe-sandbox.test.js
       - name: Conformance of the wire protocol
         run: node --test CrossPlatform/bridge-js/test/conformance.test.js CrossPlatform/bridge-js/test/ajax-hook-script.test.js
       - name: The shared tab images are their Android vector drawables

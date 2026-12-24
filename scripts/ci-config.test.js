@@ -31,3 +31,12 @@ test('TS/package.json names exact tool versions', () => {
     assert.match(version, /^\d+\.\d+\.\d+$/, `${name}: ${version}`);
   }
 });
+
+// [EN] A new test file that no job names is run by nothing. [CN] 没有任务点名的新测试文件不会被任何地方运行。
+test('the bridge-script job runs every TS/test file', () => {
+  const workflow = read('.github/workflows/cross-platform.yml');
+  const job = workflow.slice(workflow.indexOf('\n  bridge-script:'), workflow.indexOf('\n  android:'));
+  const commands = job.split('\n').filter((line) => /^\s*(run: )?node /.test(line)).join('\n');
+  const files = fs.readdirSync(path.join(root, 'TS/test')).filter((name) => name.endsWith('.test.js'));
+  for (const name of files) assert.ok(commands.includes(`TS/test/${name}`), `TS/test/${name}`);
+});

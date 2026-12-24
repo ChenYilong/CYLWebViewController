@@ -1,6 +1,22 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Behaviour change**, Android, Ajax: once a redirect chain has left the page's origin, the request stays cross-origin, also when it comes back: every answer needs CORS and cookies need `withCredentials`, and after another origin has redirected to a different one `Origin` is `null`.
+- **[CN]** **行为变化**（Android，Ajax）：重定向链一旦离开页面的源，请求即保持跨源，回到页面的源也一样：之后每个应答都需要 CORS，cookie 需要 `withCredentials`；其他源重定向到另一个源之后，`Origin` 为 `null`。
+- **[EN]** **Behaviour change**, HarmonyOS, Ajax: an https page can request only https addresses, redirect targets included; `localhost`, `127.0.0.0/8` and `[::1]` stay allowed over http.
+- **[CN]** **行为变化**（HarmonyOS，Ajax）：https 页面只能请求 https 地址，重定向目标也一样；`localhost`、`127.0.0.0/8` 与 `[::1]` 仍可用 http。
+- **[EN]** iOS: a `document.cookie` read through the cookie get hook, when native code gives no answer, returns the browser's own value and no longer throws (the other platforms turn that hook off).
+- **[CN]** iOS：经 cookie get hook 读取 `document.cookie` 时，若原生代码没有应答，返回浏览器自身的值，不再抛出异常（其他平台关闭该 hook）。
+- **[EN]** **Behaviour change**, iOS, Android, HarmonyOS, Flutter, React Native: the bridge script no longer adds `allow-scripts` to a sandboxed iframe.
+- **[CN]** **行为变化**（iOS、Android、HarmonyOS、Flutter、React Native）：桥接脚本不再给沙箱 iframe 添加 `allow-scripts`。
+- **[EN]** Android: a certificate error of a form POST or of Back shows the error page; before, the page stayed as it was without a message. Not covered: a POST that the server redirects with 307 or 308.
+- **[CN]** Android：表单 POST 或后退时的证书错误会显示错误页；此前页面原样停留且没有任何提示。未覆盖：服务器以 307 或 308 重定向的 POST。
+- **[EN]** Android and HarmonyOS: `xhr.responseURL` and `response.url` give the final address after redirects, without a default port (`https://app.example:443/login` is given as `https://app.example/login`).
+- **[CN]** Android、HarmonyOS：`xhr.responseURL` 与 `response.url` 给出重定向之后的最终地址，不含默认端口（`https://app.example:443/login` 给出为 `https://app.example/login`）。
+- **[EN]** HarmonyOS: the web view loads the address of the page again (`loadUrl`) after its render process ended, so a page that answered a form POST is asked for with GET and the form is not sent again (Retry on the error page does the same); a second loss within 10 seconds goes to `onPageLoadFailed` (the error page of `CYLWebViewContainer`); new callback `onRenderProcessGone`. Not run on a device or emulator yet.
+- **[CN]** HarmonyOS：渲染进程退出后 WebView 按页面地址重新加载（`loadUrl`），因此表单 POST 得到的页面改用 GET 请求，表单不会再次提交（错误页上的重试也一样）；10 秒内再次退出时调用 `onPageLoadFailed`（`CYLWebViewContainer` 显示错误页）；新增回调 `onRenderProcessGone`。尚未在设备或模拟器上运行。
+- **[EN]** **Behaviour change**, Android and HarmonyOS, Ajax: of an answer from another origin, a page gets only the safelisted headers and those named in `Access-Control-Expose-Headers` (`*` counts only without credentials).
+- **[CN]** **行为变化**（Android、HarmonyOS，Ajax）：对于来自其他源的应答，页面只能得到安全名单内的响应头以及 `Access-Control-Expose-Headers` 列出的响应头（`*` 仅在不带凭据时有效）。
 - **[EN]** **Behaviour change**, iOS, default Ajax path: headers a browser forbids to scripts (`Cookie`, `Origin`, `Referer`, `Host`, `Sec-*`, `Proxy-*` and the others of the Fetch standard) are dropped when a page sets them; before, they were passed to `URLSession`.
 - **[CN]** **行为变化**（iOS 默认 Ajax 路径）：页面设置浏览器禁止脚本设置的请求头（`Cookie`、`Origin`、`Referer`、`Host`、`Sec-*`、`Proxy-*` 及 Fetch 标准的其他项）现在被丢弃；此前会交给 `URLSession`。
 - **[EN]** **Behaviour change**, iOS, default Ajax path: native code decides `Referer` (the rule is in docs/AjaxHook.md, "Differences between the platforms"); before, the value of `document.referrer` was sent, or none.
