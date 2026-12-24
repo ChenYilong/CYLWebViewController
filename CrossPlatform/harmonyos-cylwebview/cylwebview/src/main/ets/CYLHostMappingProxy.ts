@@ -290,6 +290,18 @@ export class CYLOrderedWriter {
   }
 }
 
+/**
+ * [EN] The server side of a tunnel: sends go one after another and `close` waits for the last one (at most `limitMs`), so bytes the client sent are not lost.
+ * [CN] 隧道的服务器一侧：逐个发送，`close` 等最后一个发送结束（最长 `limitMs`），客户端已发的字节不会丢失。
+ */
+export function cylOrderedUpstream(send: (bytes: Uint8Array) => Promise<void>, closeSocket: () => void, limitMs: number = CYL_FLUSH_LIMIT_MS): CYLProxyUpstream {
+  const writer = new CYLOrderedWriter(send, closeSocket, limitMs);
+  return {
+    write: (bytes: Uint8Array): void => writer.write(bytes),
+    close: (): void => writer.close(false)
+  };
+}
+
 /** [EN] A socket ends on `close` or on `error`; some failures report only `error`. [CN] socket 以 `close` 或 `error` 结束；有些故障只报告 `error`。 */
 export function cylOnSocketEnd(onClose: (handler: () => void) => void, onError: (handler: () => void) => void, ended: () => void): void {
   onClose(ended);

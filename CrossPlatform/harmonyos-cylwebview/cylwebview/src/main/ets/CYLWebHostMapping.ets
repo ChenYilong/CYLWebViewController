@@ -20,7 +20,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import {
   CYLConnectSession, CYLHostMappingTable, CYLProxyClient, CYLProxyNetwork, CYLProxyUpstream, CYLProxyLifecycle,
   cylCloseQuietly, cylStopProxyServer,
-  CYLOrderedWriter, cylOnSocketEnd,
+  CYLOrderedWriter, cylOrderedUpstream, cylOnSocketEnd,
   cylParseHostMappings
 } from './CYLHostMappingProxy';
 
@@ -80,14 +80,11 @@ class CYLTcpNetwork implements CYLProxyNetwork {
       tcp.close().catch((): void => {});
       throw error as Error;
     }
-    return {
-      write: (bytes: Uint8Array): void => {
-        tcp.send({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer }).catch((): void => {});
-      },
-      close: (): void => {
+    return cylOrderedUpstream(
+      (bytes: Uint8Array): Promise<void> => tcp.send({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer }),
+      (): void => {
         tcp.close().catch((): void => {});
-      }
-    };
+      });
   }
 }
 

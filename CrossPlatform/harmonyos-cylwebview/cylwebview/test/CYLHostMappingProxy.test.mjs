@@ -398,3 +398,34 @@ test('carrier-grade NAT and a local IPv4 inside NAT64 or 6to4 are local; public 
     assert.equal(m.cylIsLocalAddress(ip), false, ip);
   }
 });
+
+// [EN] A server socket whose `send` ends late, the first one latest: unordered calls would arrive reversed. [CN] `send` 完成较慢的服务器 socket，第一次最慢：不排序的调用会颠倒到达。
+function slowSocket() {
+  const log = [];
+  let calls = 0;
+  const upstream = m.cylOrderedUpstream((b) => new Promise((resolve) => {
+    const delay = 15 - 5 * Math.min(calls++, 2);
+    setTimeout(() => { log.push(text(b)); resolve(); }, delay);
+  }), () => log.push('close'));
+  return { log, upstream };
+}
+
+test('bytes toward a slow server arrive in order, and a client that leaves loses none: the close comes last', async () => {
+  const server = slowSocket();
+  const client = { write: () => {}, close: () => {} };
+  const network = { resolve: async () => '1.1.1.1', connect: async () => server.upstream };
+  const s = new m.CYLConnectSession(client, network);
+  s.feed(bytes('CONNECT a.test:443 HTTP/1.1\r\n\r\nA'));
+  await tick();
+  s.feed(bytes('B'));
+  s.feed(bytes('C'));
+  s.clientClosed();
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual(server.log, ['A', 'B', 'C', 'close']);
+});
+
+test('the ArkTS glue sends to the server through the ordered writer', async () => {
+  const fs = await import('node:fs');
+  const glue = fs.readFileSync(new URL('../src/main/ets/CYLWebHostMapping.ets', import.meta.url), 'utf8');
+  assert.match(glue, /return cylOrderedUpstream\(/);
+});
