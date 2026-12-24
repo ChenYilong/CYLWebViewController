@@ -552,7 +552,9 @@
         try {
           // In an about: document (srcdoc) the address of the page is not one a request can go to: the empty text
           // stays, and resolves against the base address.
-          return url === '' && self.location.protocol !== 'about:' && self.location.href ? self.location.href : url
+          // A <base href> decides the same way.
+          var based = self.document && self.document.querySelector && self.document.querySelector('base[href]');
+          return url === '' && !based && self.location.protocol !== 'about:' && self.location.href ? self.location.href : url
         } catch (e) {
           return url
         }
