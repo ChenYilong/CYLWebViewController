@@ -67,7 +67,7 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
       const answer = await session.fetch(outgoing);
       // [EN] Also when `fetch` resolves after `cancel`: a cut body is never an answer. A redirect's body is not read.
       // [CN] `cancel` 之后 `fetch` 仍成功时也一样：被截断的 body 绝不作为应答。重定向的 body 不读取。
-      if (collector.over && (answer.statusCode < 300 || answer.statusCode > 399)) {
+      if (collector.cut(answer.statusCode)) {
         return CYLNetHttpAjaxTransport.stopped(request.url, headers);
       }
       return {

@@ -1,6 +1,9 @@
 // [EN] The size limit of a hooked answer (`CYLJSBridgeConfig.ajaxMaxResponseBytes`): plain decisions, so `node --test`
 //      covers them. [CN] 经 hook 的应答大小上限（`CYLJSBridgeConfig.ajaxMaxResponseBytes`）：纯判断函数，由 `node --test` 覆盖。
 
+/** [EN] The statuses the module follows when the answer has a `location`. [CN] 应答带 `location` 时模块会跟随的状态码。 */
+export const CYL_AJAX_REDIRECTS: Array<number> = [301, 302, 303, 307, 308];
+
 /** [EN] The default when the free memory is unknown; chosen, not measured. [CN] 可用内存未知时的默认值；该值是选定的，未经测量。 */
 export const CYL_AJAX_FALLBACK_MAX_BYTES = 32 * 1024 * 1024;
 
@@ -69,6 +72,14 @@ export class CYLAjaxBodyCollector {
     }
     this.parts.push(part.slice());
     return false;
+  }
+
+  /**
+   * [EN] True when the answer of `status` misses a body that somebody would read: everything over the limit but a
+   *      redirect that is followed. [CN] `status` 应答缺少本应被读取的 body 时返回 true：超限的应答中，只有会被跟随的重定向除外。
+   */
+  cut(status: number): boolean {
+    return this.over && !(this.redirect && CYL_AJAX_REDIRECTS.indexOf(status) >= 0);
   }
 
   body(): Uint8Array {

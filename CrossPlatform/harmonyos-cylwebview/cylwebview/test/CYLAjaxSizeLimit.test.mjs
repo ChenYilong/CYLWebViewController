@@ -116,3 +116,18 @@ test('the memory is read only without a setting', async () => {
   await mod(0);
   assert.equal(reads, 1);
 });
+
+test('after cancel only the body of a followed redirect may be missing', () => {
+  const cut = (status, headers, text = 'abcde') => {
+    const c = new limit.CYLAjaxBodyCollector('GET', 4);
+    c.headers(new Map(Object.entries(headers).map(([k, v]) => [k, [v]])));
+    c.add(new Uint8Array(Buffer.from(text)));
+    return c.cut(status);
+  };
+  assert.equal(cut(302, {}), true);
+  assert.equal(cut(302, { location: '/n' }), false);
+  assert.equal(cut(201, { location: '/n' }), true);
+  assert.equal(cut(300, { location: '/n' }), true);
+  assert.equal(cut(200, {}), true);
+  assert.equal(cut(200, {}, 'abcd'), false);
+});

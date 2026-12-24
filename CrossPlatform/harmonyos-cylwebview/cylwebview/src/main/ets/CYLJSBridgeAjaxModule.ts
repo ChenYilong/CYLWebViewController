@@ -10,7 +10,7 @@
 import type { CYLJSBridgeData, CYLJSBridgeMethod, CYLJSBridgeModule, CYLJSBridgeResponseCallback } from './CYLJSBridgeModule';
 import { cylFrameOriginOf, cylOriginHeaderOf, cylPageOf } from './CYLJSBridgeFrameOrigin';
 import { cylJSBridgeError } from './CYLJSBridgeMessageDispatcher';
-import { cylAjaxResponseLimit } from './CYLAjaxSizeLimit';
+import { CYL_AJAX_REDIRECTS, cylAjaxResponseLimit } from './CYLAjaxSizeLimit';
 
 /** [EN] One answer of the network. `headers`: lower-case name to values, `Set-Cookie` as separate values. [CN] 网络的一次应答。 */
 export interface CYLAjaxResponse {
@@ -66,7 +66,6 @@ export interface CYLAjaxCodec {
 const METHODS: Array<string> = ['GET', 'POST', 'PUT', 'DELETE', 'HEAD', 'OPTIONS', 'PATCH'];
 const SIMPLE_METHODS: Array<string> = ['GET', 'HEAD', 'POST'];
 const SIMPLE_CONTENT_TYPES: Array<string> = ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'];
-const REDIRECTS: Array<number> = [301, 302, 303, 307, 308];
 const MAX_REDIRECTS = 20;
 const DEFAULT_TIMEOUT_MS = 30000;
 
@@ -1079,7 +1078,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           }
         }
         const location = headerValue(answer.headers, 'Location');
-        if (REDIRECTS.includes(status) && location !== null) {
+        if (CYL_AJAX_REDIRECTS.includes(status) && location !== null) {
           if (hop === MAX_REDIRECTS) {
             return this.errorProperties(request, 0, 'too many redirects', 'error');
           }
