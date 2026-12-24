@@ -52,23 +52,18 @@ public class CYLJSBridgeJSExecutor: NSObject {
         let run = { [weak webView] in
             var script = javaScriptString
             if origin == "null" {
-                // [EN] FIX: [162] A frame without an origin (sandboxed, `data:`) has no origin to compare: it is compared by its address. A frame that went to another
-                //      site since the call (its `location.href` differs from the address WebKit gave) gets nothing. A frame whose own address is `about:` (or none, a
-                //      `javascript:` frame) is still checked: it must still be an `about:` document.
-                // [CN] FIX: [162] 没有源的 frame（sandbox、`data:`）无法比较源：改为比较其地址。调用之后已跳转到其他站点的 frame（其 `location.href` 与 WebKit 给出的地址
-                //      不同）什么也得不到。自身地址为 `about:`（或没有地址，如 `javascript:` frame）的 frame 同样检查：它必须仍是 `about:` 文档。
+                // [EN] FIX: [162] A frame without an origin (sandboxed, `data:`) has no origin to compare: it is compared by the scheme and the host of its address. A frame
+                //      that went to another site since the call gets nothing. Only `location.protocol` and `location.host`, with `===` and no method call (a page can replace
+                //      `String.prototype.split`, and WebKit keeps `{ [ |` raw in `location.href` where `absoluteString` encodes them, so the whole address cannot be compared).
+                //      An address that is empty, `about:` or `javascript:` (a `javascript:` frame has an empty URL, not nil) is still checked: it must be an `about:` document,
+                //      or one that its `file:` or `data:` parent wrote into (`document.open()`); `about:srcdoc` never becomes a `data:` document this way.
+                // [CN] FIX: [162] 没有源的 frame（sandbox、`data:`）无法比较源：改为比较其地址的 scheme 与 host。调用之后已跳转到其他站点的 frame 什么也得不到。
+                //      只用 `location.protocol` 与 `location.host`，用 `===`，不调用任何方法（页面可以替换 `String.prototype.split`；WebKit 在 `location.href` 中保留 `{ [ |`
+                //      原样，而 `absoluteString` 会编码它们，所以不能比较整个地址）。地址为空、`about:` 或 `javascript:`（`javascript:` frame 的地址是空 URL，不是 nil）的 frame 同样检查：
+                //      它必须是 `about:` 文档，或被其 `file:`、`data:` 父页面写入内容（`document.open()`）的文档；`about:srcdoc` 不会因此变成 `data:` 文档。
                 onFrameAddressRead?(Thread.isMainThread)
                 let address = frame.request.url
-                let condition: String
-                if let address = address, address.scheme?.lowercased() != "about", address.scheme?.lowercased() != "javascript" {
-                    // [EN] Without the fragment: a `#` change keeps the document. [CN] 不含 fragment：`#` 的变化不换文档。
-                    let withoutFragment = address.absoluteString.components(separatedBy: "#")[0]
-                    condition = "location.href.split('#')[0] === '\(escapeForSingleQuotedLiteral(withoutFragment))'"
-                } else {
-                    // [EN] `file:` too: an `about:blank` frame that its `file:` parent wrote into (`document.open()`) has the parent's address as its `location`.
-                    // [CN] 也接受 `file:`：被 `file:` 父页面写入内容（`document.open()`）的 `about:blank` frame，其 `location` 是父页面的地址。
-                    condition = "(location.protocol === 'about:' || location.protocol === 'file:')"
-                }
+                let condition = nullOriginCondition(for: address)
                 script = "if (\(condition)) { \(javaScriptString) }"
             } else if let origin = origin {
                 let quoted = escapeForSingleQuotedLiteral(origin)
@@ -93,6 +88,20 @@ public class CYLJSBridgeJSExecutor: NSObject {
             }
         }
         if Thread.current.isMainThread { run() } else { DispatchQueue.main.async { run() } }
+    }
+
+    /// [EN] The condition that a frame without an origin still shows the document of `address` (see FIX [162]). [CN] 没有源的 frame 仍显示 `address` 对应文档的条件（见 FIX [162]）。
+    static func nullOriginCondition(for address: URL?) -> String {
+        let scheme = address?.scheme?.lowercased()
+        guard let address = address, let scheme = scheme, scheme != "about", scheme != "javascript" else {
+            let allowsData = address?.absoluteString.lowercased() != "about:srcdoc"
+            return "(location.protocol === 'about:' || location.protocol === 'file:'\(allowsData ? " || location.protocol === 'data:'" : ""))"
+        }
+        var host = address.host?.lowercased() ?? ""
+        if host.contains(":") { host = "[\(host)]" }
+        let defaultPorts = ["http": 80, "https": 443, "ws": 80, "wss": 443, "ftp": 21]
+        if let port = address.port, port != defaultPorts[scheme] { host += ":\(port)" }
+        return "(location.protocol === '\(escapeForSingleQuotedLiteral(scheme)):' && location.host === '\(escapeForSingleQuotedLiteral(host))')"
     }
 
     /// [EN] `function(json, true)` in `frame`: the second argument tells the script that it is already in the right frame. [CN] 在 `frame` 中执行 `function(json, true)`：第二个参数告诉脚本已经在正确的 frame 中。
