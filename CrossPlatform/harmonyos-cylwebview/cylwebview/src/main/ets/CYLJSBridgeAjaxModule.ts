@@ -10,6 +10,7 @@
 import type { CYLJSBridgeData, CYLJSBridgeMethod, CYLJSBridgeModule, CYLJSBridgeResponseCallback } from './CYLJSBridgeModule';
 import { cylFrameOriginOf, cylOriginHeaderOf, cylPageOf } from './CYLJSBridgeFrameOrigin';
 import { cylJSBridgeError } from './CYLJSBridgeMessageDispatcher';
+import { cylAjaxResponseLimit } from './CYLAjaxSizeLimit';
 
 /** [EN] One answer of the network. `headers`: lower-case name to values, `Set-Cookie` as separate values. [CN] 网络的一次应答。 */
 export interface CYLAjaxResponse {
@@ -23,6 +24,8 @@ export interface CYLAjaxResponse {
    *      模块按此 URL 做 CORS 检查，缺少它的应答会被拒绝，因此其他源的应答无法冒充请求的地址。
    */
   url: string | undefined;
+  /** [EN] The transport stopped at `CYLAjaxRequest.maxResponseBytes`; `body` is empty. [CN] 传输层在 `CYLAjaxRequest.maxResponseBytes` 处停止接收；`body` 为空。 */
+  tooLarge?: boolean;
 }
 
 /** [EN] What the transport gets: no redirect is followed by it (the module follows them). [CN] 传给传输层的请求：传输层不得自行跟随重定向。 */
@@ -34,6 +37,8 @@ export interface CYLAjaxRequest {
   headers: Map<string, string>;
   body: Uint8Array | null;
   timeoutMs: number;
+  /** [EN] A transport may stop an answer over this many bytes; the module checks it in any case. [CN] 传输层可在应答超过此字节数时停止接收；模块无论如何都会检查。 */
+  maxResponseBytes?: number;
 }
 
 /** [EN] The entry point for HTTPDNS and for the network library of the app. [CN] 接入 HTTPDNS 与 App 网络库的位置。 */
@@ -594,6 +599,12 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   /** [EN] Hosts that count as one site for cookies. [CN] 视为同一站点的主机。 */
   sameSiteHosts: Array<string> = [];
 
+  /** [EN] Set from `CYLJSBridgeConfig.ajaxMaxResponseBytes`; 0: by the free memory. [CN] 由 `CYLJSBridgeConfig.ajaxMaxResponseBytes` 设置；0 表示按可用内存决定。 */
+  maxResponseBytes: number = 0;
+
+  /** [EN] The bytes of memory the app can still use; null: unknown. [CN] 应用还可使用的内存字节数；null 表示未知。 */
+  freeBytes: () => number | null = (): number | null => null;
+
   /**
    * [EN] Set where only frames of the top page's origin are served (ArkWeb may report a kept proxy object with another
    *      frame's address): asks the top page for its address. The web view's own URL is not that: it differs
@@ -1042,7 +1053,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             outgoing.set('Cookie', cookie);
           }
         }
-        const answer = await this.transport.send({ token: request.key, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout });
+        const limit = cylAjaxResponseLimit(this.maxResponseBytes, this.freeBytes());
+        const answer = await this.transport.send({ token: request.key, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout,
+          maxResponseBytes: limit });
         const answered = answer.url;
         if (answered === undefined || answered === '') {
           return this.blocked(request, 'blocked by CORS', url);
@@ -1114,6 +1127,10 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         }
         if (foreign && !cylAjaxCorsAllows(answer.headers, corsOrigin, request.withCredentials)) {
           return this.blocked(request, 'blocked by CORS', url);
+        }
+        // [EN] Before the body is copied into text or base64. [CN] 在 body 被复制为文本或 base64 之前。
+        if (answer.tooLarge === true || answer.body.byteLength > limit) {
+          return this.errorProperties(request, 0, 'the answer is larger than ' + limit + ' bytes', 'error');
         }
         const pageHeaders: Record<string, Object> = {};
         let contentType: string | null = null;
