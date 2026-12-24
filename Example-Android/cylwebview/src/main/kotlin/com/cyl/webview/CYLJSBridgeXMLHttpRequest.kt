@@ -420,7 +420,7 @@ class CYLJSBridgeXMLHttpRequest(
                     if ((statusCode == 303 && currentMethod != "HEAD") || ((statusCode == 301 || statusCode == 302) && currentMethod == "POST")) {
                         currentMethod = "GET"
                         currentBody = null
-                        requestHeaders.keys.filter { it.equals("Content-Type", ignoreCase = true) }.forEach { requestHeaders.remove(it) }
+                        requestHeaders.keys.filter { it.lowercase(Locale.ROOT) in BODY_HEADERS }.forEach { requestHeaders.remove(it) }
                     }
                     preflightIfNeeded(currentUrl)?.let { return it }
                     continue
@@ -782,6 +782,9 @@ class CYLJSBridgeXMLHttpRequest(
             return unsafeHeaders.all { it in allowedHeaders || (!withCredentials && "*" in allowedHeaders && it != "authorization") }
         }
 
+        // [EN] The headers that describe a body: they go when a redirect drops it, as in the Fetch standard.
+        // [CN] 描述请求体的请求头：重定向丢弃请求体时一并移除（同 Fetch 标准）。
+        private val BODY_HEADERS = setOf("content-type", "content-encoding", "content-language", "content-location")
         private val SIMPLE_METHODS = setOf("GET", "HEAD", "POST")
         private val SIMPLE_CONTENT_TYPES = setOf("application/x-www-form-urlencoded", "multipart/form-data", "text/plain")
 

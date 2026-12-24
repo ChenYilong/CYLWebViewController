@@ -65,6 +65,10 @@ const REDIRECTS: Array<number> = [301, 302, 303, 307, 308];
 const MAX_REDIRECTS = 20;
 const DEFAULT_TIMEOUT_MS = 30000;
 
+// [EN] The headers that describe a body: they go when a redirect drops it, as in the Fetch standard.
+// [CN] 描述请求体的请求头：重定向丢弃请求体时一并移除（同 Fetch 标准）。
+const BODY_HEADERS: Array<string> = ['content-type', 'content-encoding', 'content-language', 'content-location'];
+
 /** [EN] scheme://host:port with the default port made explicit; null when the URL has no host. [CN] 源；URL 无主机时为 null。 */
 export function cylAjaxOriginOf(url: string | null | undefined): string | null {
   const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/(?:[^/?#@]*@)?(\[[^\]]+\]|[^/?#:]+)(?::(\d+))?/.exec(url ?? '');
@@ -1041,7 +1045,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             method = 'GET';
             body = null;
             for (const name of Array.from(headers.keys())) {
-              if (name.toLowerCase() === 'content-type') {
+              if (BODY_HEADERS.includes(name.toLowerCase())) {
                 headers.delete(name);
               }
             }

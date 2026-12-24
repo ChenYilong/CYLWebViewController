@@ -762,7 +762,7 @@ test('a redirect from another origin back to the page: no cookie, Origin null an
   assert.equal(t.sent[1].headers.get('Cookie'), undefined);
   assert.deepEqual(t.jar, []);
   assert.equal(t.props().at(-1).responseText, 'mine');
-  for (const last of [{}, allow('https://app.example')]) {
+  for (const last of [{}, allow('https://app.example'), allow('app.example')]) {
     const refused = await run(back(allow('*'), last), request);
     assert.equal(refused.props().at(-1).status, 0);
     assert.equal(refused.props().at(-1).responseText, undefined);
@@ -800,4 +800,46 @@ test('a chain that stays on the page origin sends no Origin, sends the cookie an
   assert.deepEqual(t.sent.map((r) => r.headers.get('Origin')), [undefined, undefined]);
   assert.equal(t.sent[1].headers.get('Cookie'), 'sid=1');
   assert.equal(t.props().at(-1).responseText, 'mine');
+});
+
+test('a redirect that turns a POST into a GET drops the headers that describe the body', async () => {
+  const cors = allow('https://app.example', { 'access-control-allow-headers': 'content-encoding, content-language, content-location' });
+  const t = make((r) => {
+    if (r.method === 'OPTIONS') return r.url.endsWith('/x') ? reply(204, cors) : reply(403);
+    return r.url.endsWith('/x') ? reply(303, { ...cors, location: '/result' }) : reply(200, cors, 'ok');
+  }, 'https://app.example');
+  t.call('open', { id: 1, method: 'POST', url: 'https://b.example/x', href: 'https://app.example/index.html', async: true });
+  for (const headerName of ['Content-Encoding', 'content-language', 'CONTENT-LOCATION']) {
+    t.call('setRequestHeader', { id: 1, headerName, headerValue: 'gzip' });
+  }
+  t.call('send', { id: 1, bodyType: 'String', value: 'a=1' });
+  await t.done();
+  assert.deepEqual(t.sent.map((r) => r.method), ['OPTIONS', 'POST', 'GET']);
+  assert.deepEqual([...t.sent[2].headers.keys()].filter((name) => name.toLowerCase().startsWith('content-')), []);
+  assert.equal(t.props().at(-1).responseText, 'ok');
+});
+
+test('Origin stays "null" for the rest of a chain once a foreign origin redirected to another one', async () => {
+  const hops = ['https://b.example/2', 'https://c.example/3', 'https://app.example/4', 'https://c.example/5'];
+  const t = await run((r, n) => n <= hops.length ? reply(302, allow('*', { location: hops[n - 1] })) : reply(200, allow('*'), 'ok'),
+    { url: 'https://app.example/1' });
+  assert.deepEqual(t.sent.map((r) => r.headers.get('Origin')), [undefined, 'https://app.example', 'null', 'null', 'null']);
+  assert.equal(t.props().at(-1).responseText, 'ok');
+});
+
+test('a redirect answer on the page origin needs CORS once the chain has left it', async () => {
+  const t = await run((r, n) => n === 1 ? reply(302, allow('*', { location: 'https://app.example/x' }))
+    : n === 2 ? reply(302, { location: '/y' }) : reply(200, allow('*'), 'no'), { url: 'https://b.example/1' });
+  assert.equal(t.sent.length, 2);
+  assert.equal(t.props().at(-1).status, 0);
+});
+
+test('a page without a page origin (file: or the app) is never foreign', async () => {
+  for (const view of ['file:///data/a.html', null]) {
+    const t = await run((r, n) => n === 1 ? reply(307, { location: 'https://c.example/y' }) : reply(200, {}, 'ok'),
+      { method: 'PUT', url: 'https://b.example/x', view, href: view, value: 'a=1' });
+    assert.deepEqual(t.sent.map((r) => r.method), ['PUT', 'PUT'], String(view));
+    assert.deepEqual(t.sent.map((r) => r.headers.get('Origin')), [undefined, undefined], String(view));
+    assert.equal(t.props().at(-1).responseText, 'ok', String(view));
+  }
 });

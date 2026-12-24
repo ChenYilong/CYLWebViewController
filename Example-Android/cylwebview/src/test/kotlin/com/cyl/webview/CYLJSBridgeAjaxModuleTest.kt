@@ -122,6 +122,10 @@ class CYLJSBridgeAjaxModuleTest {
                     extra = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: PUT\r\n"
                     if (method != "OPTIONS") { status = "307 Temporary Redirect"; extra += "Location: /pf\r\n" }
                 }
+                "/see" -> {
+                    extra = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Encoding, Content-Language, Content-Location\r\n"
+                    if (method != "OPTIONS") { status = "303 See Other"; extra += "Location: /cors\r\n" }
+                }
                 "/bin" -> { contentType = "application/octet-stream"; response = ByteArray(256) { it.toByte() } }
                 else -> { status = "404 Not Found"; response = "nope".toByteArray() }
             }
@@ -399,6 +403,17 @@ class CYLJSBridgeAjaxModuleTest {
         assertEquals("opaque", from("null", "PUT", url, true).optString("responseText"))
         // [EN] A page with an origin is not "null". [CN] 有源的页面不是 "null"。
         assertEquals("error", from(viewOrigin, "GET", url, true).optString("errorType"))
+    }
+
+    @Test
+    fun aRedirectThatTurnsAPostIntoAGetDropsTheHeadersOfTheBody() {
+        val id = open("POST", "http://localhost:${server.port}/see")
+        for (name in listOf("Content-Encoding", "content-language", "CONTENT-LOCATION")) {
+            call("setRequestHeader", JSONObject().put("id", id).put("headerName", name).put("headerValue", "gzip"))
+        }
+        send(id, value = "a")
+        assertTrue(done(id).toString(), done(id).optString("responseText").startsWith("cors:GET:"))
+        assertEquals(listOf("OPTIONS /see|", "POST /see|a", "GET /cors|"), server.requests.toList())
     }
 
     @Test
