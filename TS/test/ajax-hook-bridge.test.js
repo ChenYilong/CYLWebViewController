@@ -987,3 +987,16 @@ test('fetch of the empty address follows a <base href>', async () => {
   await tick();
   assert.strictEqual(p.last('open').params.url, 'https://example.com/v2/');
 });
+
+test('after the switch-off a reused xhr does not show the earlier answer', async () => {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/x');
+  xhr.send();
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: { a: 'b' }, responseText: 'old' });
+  p.XHR.enableAjaxHook(false);
+  assert.strictEqual(xhr.responseText, 'old', 'kept until the xhr is opened again');
+  xhr.open('GET', '/y');
+  assert.deepStrictEqual([xhr.readyState, xhr.status, xhr.responseText, xhr.getAllResponseHeaders()], [0, 0, '', '']);
+});
