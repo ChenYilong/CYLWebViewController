@@ -224,6 +224,8 @@ final class CYLLocalHTTPServer {
     var answersCORSForEveryRoute = true
     /// [EN] The `Location` of the `/togo` route. [CN] `/togo` 路由的 `Location`。
     var redirectTarget = ""
+    /// [EN] The status of the `/flaky` route. [CN] `/flaky` 路由的状态码。
+    var flakyStatus = 500
     /// [EN] Where /rauth redirects to ("http://127.0.0.1:port"). [CN] /rauth 重定向的目标（"http://127.0.0.1:port"）。
     var redirectOrigin = ""
     private var listenSocket: Int32 = -1
@@ -645,6 +647,17 @@ final class CYLLocalHTTPServer {
         case "/pfno":
             extraHeaders = "Access-Control-Allow-Origin: *\r\n"
             responseBody = method == "OPTIONS" ? "" : "reached"
+        case _ where path.hasPrefix("/status/"):
+            // [EN] `/status/NNN`: that status with a small page (a 401 gives a login page). [CN] `/status/NNN`：该状态码与一个小页面（401 给出登录页）。
+            let code = Int(path.dropFirst("/status/".count)) ?? 500
+            status = "\(code) Status"
+            responseBody = code == 401 ? "<html><body><form>login</form></body></html>" : "<html><body>status page \(code)</body></html>"
+        case "/flaky":
+            // [EN] The status in `flakyStatus` (a test sets it to 200 before Retry). [CN] `flakyStatus` 中的状态码（测试在重试前把它改为 200）。
+            status = "\(flakyStatus) Status"
+            responseBody = "<html><body>flaky \(flakyStatus)</body></html>"
+        case "/subresources500":
+            responseBody = "<html><body>ok<iframe src='/status/500'></iframe><img src='/status/500'></body></html>"
         case "/bin":
             contentType = "application/octet-stream"
             binaryBody = Data((0..<256).map { UInt8($0) })

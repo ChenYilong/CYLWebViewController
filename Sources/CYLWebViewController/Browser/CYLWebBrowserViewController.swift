@@ -284,6 +284,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         // [CN] 浏览器通过 WebView 的失败回调接收页面加载失败，App 在 `makeWebView` 中设置的 navigation delegate 照常收到回调；
         //      下拉刷新由 CYLSearch 提供。
         webView.navigationFailureHandler = { [weak self] web, error in self?.navigationFailed(of: web, error: error) }
+        webView.navigationResponseHandler = { [weak self] web, response in self?.responseReceived(of: web, response) }
         CYLSearchView.setRefreshHandler({ [weak self, weak webView] in
             guard let self, let webView else { return }
             self.refresh(webView)
@@ -340,6 +341,11 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
 
     func loadChanged(isLoading: Bool, progress: Float, url: String?) {
         if isLoading {
+            // [EN] The load of the page behind an error page for its status goes on (progress and address changes report "loading" again): that is no new page.
+            // [CN] 状态码错误页之后的那个页面仍在加载（进度与地址变化会再次报告"加载中"）：这不是新页面。
+            if pageLoadState.showsFailure, let shown = statusFailureURL, shown == url {
+                return
+            }
             if !pageLoadState.isLoading {
                 pageLoadState.pageStarted(url)
                 // [EN] A new page starts loading: the failed address of an earlier one is not a refresh target any more. Not while the error page stays (the
@@ -347,9 +353,12 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
                 if !pageLoadState.showsFailure { failedURL = nil }
             }
             pageLoadState.progressChanged(progress)
-        } else if pageLoadState.isLoading {
-            pageLoadState.pageFinished(url)
-            if !pageLoadState.showsFailure { failedURL = nil }
+        } else {
+            statusFailureURL = nil
+            if pageLoadState.isLoading {
+                pageLoadState.pageFinished(url)
+                if !pageLoadState.showsFailure { failedURL = nil }
+            }
         }
     }
 
@@ -434,8 +443,38 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         //      重试必须是 reload，保留页面自己的请求头与请求体）、未知地址。
         let neverLoads = nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorUnsupportedURL
         failedURL = (neverLoads || failing == nil || failing == webView.url) ? nil : failing
-        pageLoadState.pageFailed(failing?.absoluteString ?? webView.url?.absoluteString, description: nsError.localizedDescription)
+        pageLoadFailed(url: failing?.absoluteString ?? webView.url?.absoluteString, description: nsError.localizedDescription)
     }
+
+    /// [EN] The main frame of the page on screen could not be loaded, or the server answered it with a status of 400 or more: shows the error page with `url` and `description`
+    ///      ("HTTP 503" for a status). Override it to keep the server's page on screen (as the Android `onPageLoadFailed`). [CN] 当前页面的主框架无法加载，或服务器以不小于 400 的状态码应答：
+    ///      显示带 `url` 与 `description`（状态码时为 "HTTP 503"）的错误页。重写它可让服务器的页面继续显示（与 Android 的 `onPageLoadFailed` 相同）。
+    open func pageLoadFailed(url: String?, description: String) {
+        pageLoadState.pageFailed(url, description: description)
+    }
+
+    // [EN] FIX: An answer of the main frame with a status of 400 or more is a failed load, as on Android (`onReceivedHttpError`) and HarmonyOS: the error page covers the page,
+    //      which stays behind it and in the history (no cancel: that would cut the history and end in error 102). Retry and refresh reload it (`failedURL` is nil: the
+    //      failing page is the one shown). Not for a frame, an image, a download or an answer the web view does not show (`canShowMIMEType`).
+    // [CN] FIX: 主框架的应答状态码不小于 400 即加载失败，与 Android（`onReceivedHttpError`）和 HarmonyOS 一致：错误页盖在页面上，页面留在其后和历史中
+    //      （不取消：取消会截断历史并以错误 102 结束）。重试与刷新会重新加载它（`failedURL` 为 nil：出错的页面就是正在显示的页面）。
+    //      子 frame、图片、下载以及 web view 不显示的应答不受影响（`canShowMIMEType`）。
+    func responseReceived(of webView: WKWebView, _ response: WKNavigationResponse) {
+        guard webView === currentWebView, response.isForMainFrame, response.canShowMIMEType,
+              let http = response.response as? HTTPURLResponse else { return }
+        guard http.statusCode >= 400 else {
+            // [EN] The same address answered well this time (it was entered again): the old error page leaves. [CN] 同一地址这次应答正常（再次输入了它）：旧的错误页退出。
+            if statusFailureURL != nil, pageLoadState.showsFailure { pageLoadState.retryStarted() }
+            statusFailureURL = nil
+            return
+        }
+        failedURL = nil
+        statusFailureURL = http.url?.absoluteString
+        pageLoadFailed(url: http.url?.absoluteString, description: "HTTP \(http.statusCode)")
+    }
+
+    // [EN] The address whose status of 400 or more put the error page on screen, while its page still loads. [CN] 因状态码不小于 400 而显示错误页的地址（其页面仍在加载期间）。
+    private var statusFailureURL: String?
 
     private func updateState() {
         let canGoBack = currentWebView?.canGoBack ?? false

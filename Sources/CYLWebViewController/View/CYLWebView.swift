@@ -202,11 +202,22 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         // [CN] 【COOKIE 4】同步 WKWebView cookie 到 NSHTTPCookieStorage。
         CYLWebViewCookieManager.copyWKHTTPCookieStoreToNSHTTPCookieStorage(forWebViewOniOS11: webView, withCompletion: nil)
 
+        // [EN] A container (`CYLWebBrowserViewController`) hears the answers that are shown, after the app's own delegate decided to allow them; this class does nothing with them.
+        // [CN] 容器（`CYLWebBrowserViewController`）在 App 自己的 delegate 决定允许之后，得知将要显示的应答；本类自己不处理它们。
+        let observer = navigationResponseHandler
+        let reported: @MainActor (WKNavigationResponsePolicy) -> Void = { policy in
+            decisionHandler(policy)
+            if policy == .allow { observer?(webView, navigationResponse) }
+        }
         let mainDelegate = realNavigationDelegate
-        if mainDelegate?.webView?(webView, decidePolicyFor: navigationResponse, decisionHandler: decisionHandler) == nil {
-            decisionHandler(.allow)
+        if mainDelegate?.webView?(webView, decidePolicyFor: navigationResponse, decisionHandler: reported) == nil {
+            reported(.allow)
         }
     }
+
+    /// [EN] Called with each answer of a navigation that the web view shows (after the app's delegate allowed it). A container such as `CYLWebBrowserViewController`
+    ///      watches the status here, so it does not take the delegate slot. [CN] 每个将被显示的导航应答（App 的 delegate 允许之后）都会调用。`CYLWebBrowserViewController` 等容器在此监听状态码，因此不占用 delegate 位置。
+    public var navigationResponseHandler: ((WKWebView, WKNavigationResponse) -> Void)?
 
     // [EN] Called when the page content starts to arrive.
     // [CN] 页面内容开始返回时调用
