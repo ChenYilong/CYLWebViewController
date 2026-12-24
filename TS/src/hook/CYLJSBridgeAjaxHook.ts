@@ -1208,6 +1208,25 @@ export class _CYLJSBridgeXHR {
 			_CYLJSBridgeXHR.setProperties(response || {id: bodyRequest.id, readyState: 4, status: 0, statusText: '', errorType: 'error'});
 		}
 
+		// [EN] A Blob or a file of the body cannot be read: the request is not sent and ends with `error`.
+		// [CN] body 中的 Blob 或文件无法读取：不发送请求，以 `error` 结束。
+		function bodyFailed() {
+			if (state.done) {
+				return;
+			}
+			let reopened: boolean = xhr.config !== config;
+			if (reopened) {
+				state.done = true;
+				_CYLJSBridgeXHR.deleteObject(id);
+			} else {
+				_CYLJSBridgeXHR.forget(record);
+			}
+			window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : id});
+			if (!reopened) {
+				finishWithError(xhr, eventError);
+			}
+		}
+
 		if (body === undefined || body === null) {
 			bodyRequest.value = null;
 		} else if (typeof Document !== 'undefined' && body instanceof Document) {
@@ -1232,6 +1251,7 @@ export class _CYLJSBridgeXHR {
 				sendBody(bodyRequest);
 			};
 
+			fileReader.onerror = bodyFailed;
 			fileReader.readAsDataURL(body);
 			return;
 		} else if (body instanceof FormData) {// 说明是表单
@@ -1240,7 +1260,7 @@ export class _CYLJSBridgeXHR {
 			CYLJSBridgeUtil.convertFormDataToJson(body, (json: any) => {
 				bodyRequest.value = json; 
 				sendBody(bodyRequest);
-			});
+			}, bodyFailed);
 			return;
 		} else {// 说明是字符串或者json
 			bodyRequest.value = body;

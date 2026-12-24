@@ -79,7 +79,7 @@ function page(options) {
   const util = {
     convertArrayBufferToBase64(buffer) { return Buffer.from(buffer).toString('base64'); },
     convertArrayBufferViewToArrayBuffer(view) { return view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength); },
-    convertFormDataToJson() {},
+    convertFormDataToJson: (options && options.formData) || function () {},
   };
   const forwarded = [];
   const iframe = {
@@ -1040,4 +1040,22 @@ test('a relative address keeps the page address and base of open', async () => {
   await tick();
   assert.strictEqual(p.last('open').params.url, 'https://example.com/one/rel');
   assert.strictEqual(p.last('open').params.href, 'https://example.com/a');
+});
+
+test('a Blob or a file of a form that cannot be read ends the request with error', async () => {
+  await withFileReaders(async (readers) => {
+    const formData = (body, callback, onError) => setTimeout(() => onError(new Error('unreadable')));
+    for (const body of [new Blob(['a']), new FormData()]) {
+      const p = page({ formData });
+      const xhr = new p.window.XMLHttpRequest();
+      xhr.open('POST', '/x');
+      const log = record(xhr);
+      xhr.send(body);
+      await tick(30);
+      if (body instanceof Blob) readers.pop().onerror();
+      assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'error', 'loadend']);
+      assert.deepStrictEqual(p.methods(), ['open', 'abort']);
+      assert.strictEqual(Object.keys(p.XHR.cache).length, 0);
+    }
+  });
 });
