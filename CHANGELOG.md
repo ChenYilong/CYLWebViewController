@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** **Behaviour change**, iOS: running hooked requests end when another page replaces the page; a `fetch` with `keepalive` goes on. An app with its own `WKWebView` calls `cancelAjaxRequests()` from `webView(_:didCommit:)`.
+- **[CN]** **行为变化**（iOS）：页面被另一个页面取代时，正在进行的 hook 请求随之结束；带 `keepalive` 的 `fetch` 继续。使用自己 `WKWebView` 的 App 在 `webView(_:didCommit:)` 中调用 `cancelAjaxRequests()`。
+- **[EN]** **Behaviour change**, iOS: hooked answers have a size limit by default (`ajaxMaxResponseBytes`: a sixteenth of the memory the app can still use); a larger answer ends with status 0.
+- **[CN]** **行为变化**（iOS）：hook 请求的应答默认有大小上限（`ajaxMaxResponseBytes`：App 仍可使用内存的十六分之一）；更大的应答以状态 0 结束。
+- **[EN]** **Behaviour change**, iOS: an https page can no longer request an http address (`localhost`, `127.0.0.0/8` and `[::1]` stay allowed).
+- **[CN]** **行为变化**（iOS）：https 页面不能再请求 http 地址（`localhost`、`127.0.0.0/8` 与 `[::1]` 仍允许）。
+- **[EN]** **Behaviour change**, iOS: `CYLWebBrowserViewController` shows its error page for a main page with status 400 or more.
+- **[CN]** **行为变化**（iOS）：主页面状态码不小于 400 时，`CYLWebBrowserViewController` 显示错误页。
+- **[EN]** **Behaviour change**, iOS: for a network error the page gets a fixed text; the full error goes to `ajaxHookEventHandler`.
+- **[CN]** **行为变化**（iOS）：网络错误时页面得到固定文本；完整错误交给 `ajaxHookEventHandler`。
 - **[EN]** Examples: the burst case (M) loads its page from 127.0.0.1 and sends the requests to `api.cyl.test`, so it also runs with the host mapping off and counts 50 failures. `burst.html` takes `host=api.cyl.test` only. An example server has to send `Access-Control-Allow-Origin` on `/status/<n>` (done for iOS).
 - **[CN]** 示例：并发用例（M）从 127.0.0.1 加载页面、向 `api.cyl.test` 发请求，因此映射关闭时也能运行，并统计出 50 个失败。`burst.html` 只接受 `host=api.cyl.test`。示例服务须在 `/status/<n>` 上返回 `Access-Control-Allow-Origin`（iOS 已完成）。
 - **[EN]** **Action needed**, Android, Flutter, React Native: the HTTPDNS proxy is now `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2` (CYLCURLNetworking 1.101.2); the Kotlin package is unchanged. An app that added the group `com.chenyilong` to its own Gradle files changes the Maven address to commit `dc46c8d1` and the filter to this module (docs/HTTPDNS-Android.md).

@@ -241,6 +241,8 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 - **[CN]** iOS、Android 与 HarmonyOS：对于来自其他源的应答，页面只能得到安全名单内的响应头以及 `Access-Control-Expose-Headers` 列出的响应头（`*` 仅在不带凭据时有效）。在 Android 与 HarmonyOS 上 `responseURL` 是重定向之后的最终地址，不含默认端口。
 - **[EN]** HarmonyOS: an https page can request only https addresses, redirect targets included; `localhost`, `127.0.0.0/8` and `[::1]` stay allowed over http.
 - **[CN]** HarmonyOS：https 页面只能请求 https 地址，重定向目标也一样；`localhost`、`127.0.0.0/8` 与 `[::1]` 仍可用 http。
+- **[EN]** iOS: an https page gets only https addresses, redirect targets included; `localhost`, `127.0.0.0/8` and `[::1]` stay allowed over http. With `CYLJSBridgeCronet` and with `ajaxDelegateManager` only the first address is checked. A page with the policy `upgrade-insecure-requests` has to write `https` itself, because the hook sees the address before the browser changes it.
+- **[CN]** iOS：https 页面只能得到 https 地址，重定向目标也一样；`localhost`、`127.0.0.0/8` 与 `[::1]` 仍可用 http。使用 `CYLJSBridgeCronet` 或 `ajaxDelegateManager` 时只检查第一个地址。带 `upgrade-insecure-requests` 策略的页面需要自己写 `https`，因为 hook 在浏览器改写地址之前就拿到了它。
 
 ### Addresses, headers, cookies and size / 地址、请求头、Cookie 与大小
 
@@ -260,6 +262,8 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 - **[CN]** iOS 27：系统自身会经 http 向回环地址（`localhost`、`127.0.0.1`）发送 Secure cookie，对其他主机不会。桥从不这样做。
 - **[EN]** Android: an answer over `ajaxMaxResponseBytes` ends with status 0 and an error. The default is a sixteenth of the app's largest heap; this value was chosen, not measured.
 - **[CN]** Android：超过 `ajaxMaxResponseBytes` 的应答以状态 0 和错误结束。默认值为应用最大堆内存的十六分之一；该值是选定的，未经测量。
+- **[EN]** iOS: a hooked answer over `CYLJSBridgeConfig.ajaxMaxResponseBytes` (counted after decompression) ends with status 0 and an error. The default (0) is a sixteenth of the memory the app can still use (`os_proc_available_memory()`), or a sixteenth of a quarter of the physical memory where that is unknown; it was chosen, not measured. With Cronet the answer is received whole first and then refused.
+- **[CN]** iOS：超过 `CYLJSBridgeConfig.ajaxMaxResponseBytes`（解压之后计数）的 hook 应答以状态 0 和错误结束。默认值（0）为 App 仍可使用内存（`os_proc_available_memory()`）的十六分之一，未知时为物理内存四分之一的十六分之一；该值是选定的，未经测量。使用 Cronet 时应答先被完整接收，然后才被拒绝。
 - **[EN]** HarmonyOS (measured on an API 21 emulator): the Ajax hook sets no size limit of its own; an answer of 52,428,799 bytes reaches the page, and one of 52,428,800 bytes (50 MiB) or more fails in the system network kit (error 1007900023), so the request ends with status 0.
 - **[CN]** HarmonyOS（在 API 21 模拟器上实测）：Ajax hook 自身不设大小上限；52,428,799 字节的应答能到达页面，52,428,800 字节（50 MiB）及以上在系统网络套件中失败（错误 1007900023），请求以状态 0 结束。
 - **[EN]** Android: a `dispatchCall` `send` of a request opened with `async=false` answers its callback later, from a network thread.

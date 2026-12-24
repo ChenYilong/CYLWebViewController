@@ -88,7 +88,8 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
    *Success / 成功标志:* an XHR / fetch POST with a body reaches your server whole.
 10. **Optional: a plain `WKWebView` instead of `CYLWebView` / 可选：用普通 WKWebView.** Forward the JS prompt to
     `webView.cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` (this is what makes `syncCall` work) and
-    call `engine.config.applyPageRules(forPageURL:)` on every main-frame navigation.
+    call `engine.config.applyPageRules(forPageURL:)` on every main-frame navigation. Call `engine.cancelAjaxRequests()` from
+    `webView(_:didCommit:)`, so the requests of the replaced page end / 在 `webView(_:didCommit:)` 中调用它，结束被取代页面的请求。
 11. **Optional: HTTPDNS, offline packages, tab bar, search field / 可选：HTTPDNS、离线包、Tab、搜索栏.** `CYLWebHostMapping.setHostMappings`,
     `CYLOfflinePackage` (`cyl-offline://` scheme) and the compositions with the sibling libraries are in the skill, sections 3 and 4.
 12. **Build, then run the checklist / 编译并执行清单.** Build once on a Mac (the skill's snippets were compiled with Xcode 27.2 only), then go through

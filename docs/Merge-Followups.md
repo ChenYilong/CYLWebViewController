@@ -324,7 +324,7 @@ TODO：
 - [x] A POST answered 307 through the iOS engine keeps method and body (`30bdba4`); the rest of C12 (HTTPS with a mapped host) stays open. / 307 已修复，C12 其余保留。
 - [x] A1, DNS case D: the Android, React Native and Flutter examples open it through the system DNS (`513f568`). / DNS 用例 D 已定。
 - [x] HarmonyOS was run on an emulator (`f995c1e`, Windows session, reported: 12 passed, 1 failed, 4 not run); a real phone stays open. / 鸿蒙已在模拟器运行，真机未做。
-- [x] iOS has the address, header and SameSite rules (`d5e7809`, `cec892a`, `82d11cb`); the answer size limit stays open. / iOS 已有这些规则，应答大小限制未做。
+- [x] iOS has the address, header and SameSite rules (`d5e7809`, `cec892a`, `82d11cb`) and the answer size limit (`ajaxMaxResponseBytes`). / iOS 已有地址、请求头、SameSite 规则与应答大小限制。
 
 ## Last list, 2026-12-24 (moved to the follow-up pull request) / 最后的清单（已移入后续 PR）
 
@@ -332,7 +332,7 @@ TODO：
 **[CN]** 本节之前的清单均为历史记录，不再更新。这是 #73 的未完成清单，合并后移入一个新的 draft PR。
 
 ### Release / 发布
-- [x] Release blocker: CYLCURLNetworking is pinned by revision and needs a tag. May wait: needs a tag in another repository. / 发布阻塞：CYLCURLNetworking 按提交号固定，需要 tag。可后续处理：需要另一个仓库打 tag。 DONE 2026-12-25: version 1.101.2. / 2026-12-25 已按版本号 1.101.2 依赖。
+- [x] Release blocker: CYLCURLNetworking is pinned by revision and needs a tag. May wait: needs a tag in another repository. / 发布阻塞：CYLCURLNetworking 按提交号固定，需要 tag。可后续处理：需要另一个仓库打 tag。 DONE 2026-12-25: version 1.101.2. / 2026-12-25 已按版本号 1.101.2 依赖。 Only CYLSearchViewController is pinned by commit. / 只有 CYLSearchViewController 仍按提交号固定。
 - [ ] CYLSearch needs a tag with the pinned commit, then pin it by version. May wait: needs another repository. / CYLSearch 需要包含所固定提交的 tag，再按版本固定。可后续处理：需要另一个仓库。
 - [ ] After both tags, tag a release here and on the mirror and resolve it from an empty package (the number is 1.102.0, chosen by the owner on 2026-12-24). May wait: waits only for the two tags. / 之后本仓库与镜像打 tag 并用空包验证（版本号为 1.102.0，所有者于 2026-12-24 选定）。可后续处理：现在只等待两个 tag。
 - [ ] The version floor gate is not written and the Android library has no version field. May wait: release process; the owner decides the rule. / 版本下限检查未编写，Android 库无版本字段。可后续处理：发布流程，规则由所有者决定。
@@ -348,8 +348,8 @@ TODO：
 ### iOS
 - [x] No green iOS library or demo CI job. Closed: both green in runs 51470042488 (`cf0fb66`), 51477990539 (`d10a6f6`) and 51485148891 (`e8b4702`). / iOS 库或演示的 CI 任务没有通过记录。已关闭：两者在 51470042488（`cf0fb66`）、51477990539（`d10a6f6`）与 51485148891（`e8b4702`）中均通过。
 - [ ] A custom transport such as Cronet follows redirects by itself, outside the per-hop rules. May wait: same on `master`. / Cronet 等自定义传输层自行跟随重定向，不适用逐跳规则。可后续处理：`master` 相同。
-- [ ] Requests of a page that was left are not aborted. May wait: same on `master`. / 离开页面后其请求不会中止。可后续处理：`master` 相同。
-- [ ] The size limit for answers exists only on Android. May wait: `master` has no limit on any platform. / 应答大小限制只有 Android 有。可后续处理：`master` 各平台都没有上限。
+- [x] iOS cancels the requests of a page that was left (a `fetch` with `keepalive` goes on). / iOS 会取消已离开页面的请求（带 `keepalive` 的 `fetch` 继续）。
+- [x] iOS limits the size of hooked answers (`ajaxMaxResponseBytes`). / iOS 对 hook 请求的应答大小设有上限。
 - [x] Through the libcurl engine a 3xx without Location gives status 0 (needs a change in CYLCURLNetworking). May wait: needs another repository. / 经 libcurl 引擎，无 Location 的 3xx 得到状态 0。可后续处理：需要另一个仓库。 DONE 2026-12-25: with CYLCURLNetworking 1.101.2. / 2026-12-25 已随 CYLCURLNetworking 1.101.2 解决。
 - [ ] The iOS hook script is injected into every frame, also frames outside `allowedOriginRules` (their messages and synchronous calls are dropped). May wait: same on `master`. / iOS 的 hook 脚本注入每个 frame，包括 `allowedOriginRules` 之外的 frame（它们的消息与同步调用会被丢弃）。可后续处理：`master` 相同。
 - [ ] There is no `fallbackToSystemDns` switch and no list of addresses per host, and no document says why. May wait: same on `master`. / 没有系统 DNS 回退开关和多地址支持，且无说明。可后续处理：`master` 相同。
