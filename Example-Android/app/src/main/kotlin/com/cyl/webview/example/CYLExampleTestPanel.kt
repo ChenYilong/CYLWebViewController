@@ -85,6 +85,12 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
         view.visibility = View.GONE
     }
 
+    /** [EN] The panel's view is destroyed: a running run and "Run all" stop, their timers are dropped and what they changed is put back. [CN] 面板视图被销毁：正在进行的运行与“全部运行”停止，定时器丢弃，改过的设置恢复。 */
+    fun cancelRuns() {
+        runs.cancel()
+        handler.removeCallbacksAndMessages(null)
+    }
+
     // region the live state of a switch, read from the library
 
     internal fun stateOf(id: String): Boolean = when (id) {
@@ -166,7 +172,8 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
         syncSwitches()
     }
 
-    internal val gate = CYLPanelLoadGate({ delay, action -> handler.postDelayed(action, delay) }) { container()?.webView?.loadUrl(it) }
+    internal val runs = CYLPanelRunScope { delay, action -> handler.postDelayed(action, delay) }
+    internal val gate = runs.gate { container()?.webView?.loadUrl(it) }
     internal var busy = false
     internal val PROBE_SECONDS = 10
 

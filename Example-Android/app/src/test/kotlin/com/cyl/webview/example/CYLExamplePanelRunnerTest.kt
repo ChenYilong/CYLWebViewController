@@ -180,6 +180,64 @@ class CYLExamplePanelRunnerTest {
         assertEquals("ran 3\nA: no proxy\nB: no server", cylEndLine({ "ran $it" }, 5, listOf("A: no proxy", "B: no server")))
     }
 
+    // [EN] The view is destroyed while "Run all" loads a card: nothing loads, runs or reports afterwards. [CN] “全部运行”加载某张卡片时视图被销毁：之后不再加载、运行或上报。
+    private fun scopedRunAll(scope: CYLPanelRunScope, gate: CYLPanelLoadGate, settings: ArrayList<String>) {
+        cylRunQueue(listOf("a", "b"), { _, item -> events.add("start $item") }, { item, next ->
+            val done = scope.open<String, String>({ settings.add("restored $item") }) { result, _ -> events.add("$result $item"); next() }
+            gate.start(item, 30_000, 1_000, { done("loaded", "") }, { done("failed", "") }, { done("timeout", "") })
+        }, { events.add("finished") })
+    }
+
+    @Test
+    fun cancelStopsTheTimersAndTheQueueAndRestoresOnce() {
+        val scope = CYLPanelRunScope(clock.post)
+        val scopedGate = scope.gate { loads.add(it) }
+        val settings = ArrayList<String>()
+        scopedRunAll(scope, scopedGate, settings)
+        scopedGate.pageFinished(CYLPanelLoadGate.BLANK)
+        scope.cancel()
+        scope.cancel()
+        assertEquals(listOf("restored a"), settings)
+        scopedGate.pageFinished("a")
+        clock.advance(120_000)
+        assertEquals(listOf("start a"), events)
+        assertEquals(listOf(CYLPanelLoadGate.BLANK, "a"), loads)
+    }
+
+    // [EN] The end of the blank page arrives after the cancel: the target is not loaded. [CN] 取消之后空白页才结束：不再加载目标页。
+    @Test
+    fun aLateEndOfTheBlankPageLoadsNothingAfterCancel() {
+        val scope = CYLPanelRunScope(clock.post)
+        val scopedGate = scope.gate { loads.add(it) }
+        scopedRunAll(scope, scopedGate, ArrayList())
+        scope.cancel()
+        scopedGate.pageFinished(CYLPanelLoadGate.BLANK)
+        assertEquals(listOf(CYLPanelLoadGate.BLANK), loads)
+    }
+
+    // [EN] A script answer that arrives after the cancel ends no run. [CN] 取消之后才到的脚本应答不结束任何运行。
+    @Test
+    fun aLateAnswerAfterCancelReportsNothing() {
+        val scope = CYLPanelRunScope(clock.post)
+        val done = scope.open<String, String>({ events.add("restored") }) { result, _ -> events.add(result) }
+        var answer: ((String?) -> Unit)? = null
+        cylAskChecks(1, 10_000, scope.post, { _, answered -> answer = answered }, { _, _ -> true }, { done("checked", "") })
+        scope.cancel()
+        answer!!("late")
+        clock.advance(60_000)
+        assertEquals(listOf("restored"), events)
+    }
+
+    @Test
+    fun aRunThatEndsNormallyRestoresThenReports() {
+        val scope = CYLPanelRunScope(clock.post)
+        val done = scope.open<String, String>({ events.add("restored") }) { result, _ -> events.add(result) }
+        done("ran", "")
+        done("again", "")
+        scope.cancel()
+        assertEquals(listOf("restored", "ran"), events)
+    }
+
     @Test
     fun aCardThatCouldNotStartLosesItsOlderStatus() {
         val statuses = linkedMapOf("a" to "Passed", "b" to "Failed")

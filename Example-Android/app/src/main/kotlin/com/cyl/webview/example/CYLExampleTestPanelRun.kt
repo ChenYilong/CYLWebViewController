@@ -33,7 +33,8 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDon
     val scenario = card.scenario
     showcase.hideBanner()
     // [EN] The case's system-DNS setting holds for this run only: every way out puts back the value the app had before (not a fixed true; review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都恢复运行前 App 已有的值（不是固定的 true；#63 评审）。
-    val done = cylRestoring({ CYLWebViewHttpDns.fallbackToSystemDns }, { CYLWebViewHttpDns.fallbackToSystemDns = it }, onDone)
+    val restore = cylRestoring<Boolean, Unit, Unit>({ CYLWebViewHttpDns.fallbackToSystemDns }, { CYLWebViewHttpDns.fallbackToSystemDns = it }) { _, _ -> }
+    val done = runs.open({ restore(Unit, Unit) }, onDone)
     val web = container()?.webView ?: return done(null, "the Browser tab has no web view")
     val text = mappingText(card)
     if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, str(R.string.cyl_panel_type_ip, CYLPanelCard.PLACEHOLDER))
@@ -72,7 +73,7 @@ internal fun CYLExampleTestPanel.probe(card: CYLPanelCard, callback: (CYLPanelRu
     // [EN] A script that never answers (a page that navigated away, a web view being destroyed) must not keep the run busy: after PROBE_SECONDS a check without any answer fails with "timed out" (review of #61), one still being asked again shows its last answer.
     // [CN] 永不应答的脚本（页面已跳走、WebView 正在销毁）不能让运行一直忙碌：PROBE_SECONDS 秒后，从未应答的检查以“timed out”判为失败（#61 评审），仍在重试的显示最后一次应答。
     fun passes(index: Int, raw: String?) = scenario.probes[index].let { CYLExampleScenarios.passes(it.op, it.expected, raw) }
-    cylAskChecks(scenario.probes.size, PROBE_SECONDS * 1000L, { delay, action -> handler.postDelayed(action, delay) },
+    cylAskChecks(scenario.probes.size, PROBE_SECONDS * 1000L, runs.post,
         ask = { index, answered ->
             val probe = scenario.probes[index]
             if (probe.where == "native") {

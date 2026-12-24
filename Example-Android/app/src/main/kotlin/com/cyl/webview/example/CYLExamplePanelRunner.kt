@@ -57,6 +57,36 @@ class CYLPanelLoadGate(private val post: (Long, () -> Unit) -> Unit, private val
     }
 }
 
+/**
+ * [EN] The timers and unfinished runs of one Test panel. [cancel] is for the end of the panel's view: no timer set with [post] runs any more, the queue
+ *      does not go on (the end of a cancelled run is never reported) and every setting a run changed is put back, once.
+ * [CN] 一个测试面板的定时器与未结束的运行。[cancel] 用于面板视图结束时：经 [post] 设置的定时器不再执行，队列不再继续（被取消运行的结束永不上报），
+ *      运行改过的设置恢复原值，且只恢复一次。
+ */
+class CYLPanelRunScope(private val delayed: (Long, () -> Unit) -> Unit) {
+    var isCancelled = false
+        private set
+    private val open = LinkedHashSet<() -> Unit>()
+
+    val post: (Long, () -> Unit) -> Unit = { delay, action -> delayed(delay) { if (!isCancelled) action() } }
+
+    /** [EN] A load gate of these runs: after [cancel] it loads nothing. [CN] 本范围的加载闸门：[cancel] 之后不再加载任何页面。 */
+    fun gate(load: (String) -> Unit) = CYLPanelLoadGate(post) { if (!isCancelled) load(it) }
+
+    /** [EN] A run begins: the returned callback ends it ([restore], then [done]); [cancel] before that only calls [restore]. [CN] 一次运行开始：返回的回调结束它（先 [restore] 再 [done]）；在此之前 [cancel] 只调用 [restore]。 */
+    fun <A, B> open(restore: () -> Unit, done: (A, B) -> Unit): (A, B) -> Unit {
+        val abandon: () -> Unit = { restore() }
+        open.add(abandon)
+        return { a, b -> if (open.remove(abandon)) { restore(); done(a, b) } }
+    }
+
+    fun cancel() {
+        if (isCancelled) return
+        isCancelled = true
+        open.toList().also { open.clear() }.forEach { it() }
+    }
+}
+
 /** [EN] Collects [count] answers and calls [done] once: when all are in, or at [expire] (missing ones are null). [CN] 收集 [count] 个结果并只调用一次 [done]：全部到齐时，或 [expire] 时（缺少的为 null）。 */
 class CYLPanelCollector<T : Any>(count: Int, private val done: (List<T?>) -> Unit) {
     private val values = MutableList<T?>(count) { null }

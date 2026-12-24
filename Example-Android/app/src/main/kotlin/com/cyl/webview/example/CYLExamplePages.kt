@@ -271,6 +271,7 @@ class CYLExampleBrowserFragment : CYLWebViewFragment() {
     override fun onDestroyView() {
         addressPage?.remove()
         addressPage = null
+        testPanel?.cancelRuns()
         testPanel = null
         super.onDestroyView()
     }
