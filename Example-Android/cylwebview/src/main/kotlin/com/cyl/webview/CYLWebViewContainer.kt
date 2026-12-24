@@ -214,9 +214,8 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         //      `ajaxConnectionFactory`、`ajaxMaxResponseBytes`、`ajaxSameSiteHosts` 与 Ajax hook 开关时才显示它。
         val config = createBridgeConfig()
         val usable = usesPrerenderedPages && hasPoolOriginRules(config) && CYLWebViewPool.config.enableAjaxHook == config.enableAjaxHook
-        val finished = usable && CYLWebViewPreloader.hasFinishedPrerendering(url)
-        val prerendered = if (usable) CYLWebViewPreloader.takePrerenderedWebView(context, url) else null
-        if (prerendered == null) {
+        val taken = if (usable) CYLWebViewPreloader.takeForPage(context, url) else null
+        if (taken == null) {
             startedAddress = url
             willLoad()
             webView.loadUrl(url)
@@ -226,18 +225,20 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         pageLoadCoordinator.pageLeft()
         pageContainer.removeAllViews()
         destroyWebView(old)
+        val (prerendered, record) = taken
         prerenderedForInstall = prerendered
         installWebView()
         installPageLoadCoordinator()
         registerEngineCleanup()
         onWebViewCreated(webView)
-        startedAddress = url
-        lastCommittedAddress = url
-        // [EN] The load events of this page went to the preloader: they are reported here, so the field, the progress
-        //      bar and the page lifecycle see the page. A page that still loads reports its own end later.
-        // [CN] 该页面的加载事件发生在预加载器中：在这里补报，使地址栏、进度条与页面生命周期得知该页面。仍在加载的页面稍后自行报告结束。
-        onPageStarted(url)
-        if (finished) onPageFinished(url)
+        startedAddress = record.startedAddress ?: url
+        record.committedAddress?.let { lastCommittedAddress = it }
+        // [EN] The load events of this page went to the preloader: what it saw is reported here, so the field, the progress
+        //      bar and the page lifecycle see the page. The rest the web view reports itself, the start too when there was
+        //      none yet. [CN] 该页面的加载事件发生在预加载器中：在这里补报它见到的部分，使地址栏、进度条与页面生命周期得知该页面。
+        //      其余由 WebView 自行上报；尚未开始时，开始事件也是如此。
+        if (record.startedAddress == null) willLoad()
+        record.replay(::onPageStarted, { pageLifecycle.documentCommitted(); onPageCommitted(it) }, ::onPageFinished)
     }
 
     // [EN] Makes the web view, wires it to the container and puts it at the back of the page area.
@@ -290,6 +291,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
                 if (url != null && url != "about:blank") lastCommittedAddress = url
+                pageLifecycle.documentCommitted()
                 onAddressChanged(url)
             }
 
@@ -309,7 +311,12 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                 super.onReceivedHttpError(view, request, errorResponse)
                 if (request.isForMainFrame) {
                     val description = "HTTP " + errorResponse.statusCode
-                    pageLifecycle.httpFailed(request.url?.toString(), errorResponse.statusCode, description)
+                    // [EN] Over a committed page the error is the next page's: the coordinator lets go of this one, so the
+                    //      error page stays when the next one starts. [CN] 在已提交的页面上，该错误属于下一个页面：协调器先放开本页面，
+                    //      使下一个页面开始时错误页仍然保留。
+                    if (pageLifecycle.httpFailed(request.url?.toString(), errorResponse.statusCode, description)) {
+                        pageLoadCoordinator.pageFinished(webView.url)
+                    }
                     onPageLoadFailed(request.url?.toString(), description)
                 }
             }
@@ -415,6 +422,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     fun stopLoading(): Boolean {
         if (!isViewCreated) return false
         webView.stopLoading()
+        pageLifecycle.loadStopped()
         if (loadReport.stopped()) onPageFinished(webView.url) else pageLoadCoordinator.pageFinished(webView.url)
         // [EN] A stopped Retry shows the page before again: the next reload() must not load the failed address.
         // [CN] 停止“重试”后显示的仍是之前的页面：下一次 reload() 不应再加载失败的地址。

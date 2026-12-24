@@ -160,6 +160,7 @@ object CYLWebViewPreloader {
     }
 
     private class Prerendered(val webView: CYLWebView) {
+        val record = CYLPrerenderRecord()
         var finished = false
     }
 
@@ -192,9 +193,41 @@ object CYLWebViewPreloader {
         val webView = CYLWebViewPool.take(context.applicationContext)
         val entry = Prerendered(webView)
         webView.webViewClient = object : CYLWebViewClient() {
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                entry.record.pageStarted(url)
+            }
+
+            override fun onPageCommitVisible(view: WebView, url: String?) {
+                super.onPageCommitVisible(view, url)
+                entry.record.pageCommitted(url)
+            }
+
+            // [EN] A web view in no window may report no visible commit. [CN] 不在任何 window 中的 WebView 可能不上报可见的提交。
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                entry.record.pageCommitted(url)
+            }
+
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
+                entry.record.pageFinished(url)
                 if (url != null && url != "about:blank") entry.finished = true
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                super.onReceivedError(view, request, error)
+                if (request.isForMainFrame) entry.record.mainFrameFailed()
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: android.webkit.WebResourceResponse) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (request.isForMainFrame) entry.record.mainFrameFailed()
+            }
+
+            override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+                super.onReceivedSslError(view, handler, error)
+                if (CYLSslErrorText.isMainFrame(error.url, url, view.url)) entry.record.mainFrameFailed()
             }
         }
         configure?.invoke(webView)
@@ -216,7 +249,19 @@ object CYLWebViewPreloader {
      *      用完后通过 [CYLWebViewPool.give] 归还。
      */
     @JvmStatic
-    fun takePrerenderedWebView(context: Context, url: String): CYLWebView? {
+    fun takePrerenderedWebView(context: Context, url: String): CYLWebView? = take(context, url)?.webView
+
+    // [EN] For `loadPage`: a page that failed goes back to the pool, so the address is loaded the normal way. [CN] 供 `loadPage` 使用：加载失败的页面归还复用池，按普通方式加载该地址。
+    internal fun takeForPage(context: Context, url: String): Pair<CYLWebView, CYLPrerenderRecord>? {
+        val entry = take(context, url) ?: return null
+        if (entry.record.failed) {
+            CYLWebViewPool.give(entry.webView)
+            return null
+        }
+        return entry.webView to entry.record
+    }
+
+    private fun take(context: Context, url: String): Prerendered? {
         check(Looper.myLooper() == Looper.getMainLooper()) { "CYLWebViewPreloader is used on the main thread only" }
         val entry = prerendered.remove(url) ?: return null
         val webView = entry.webView
@@ -226,7 +271,7 @@ object CYLWebViewPreloader {
         }
         webView.webViewClient = CYLWebViewClient()
         (webView.context as? android.content.MutableContextWrapper)?.baseContext = context
-        return webView
+        return entry
     }
 
     /** [EN] Gives every prerendered page that was not taken back to the pool. [CN] 把所有未被取走的预渲染页面归还复用池。 */
