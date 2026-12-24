@@ -978,3 +978,12 @@ test('pageshow persisted: a bridge that throws on abort still leaves the page it
   assert.throws(() => p.emit('pageshow', { persisted: true }), /bridge gone/);
   assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'error', 'loadend']);
 });
+
+test('fetch of the empty address follows a <base href>', async () => {
+  const p = page({ base: 'https://example.com/v2/' });
+  const self = { location: p.window.location, fetch: null, document: { querySelector: (s) => (s === 'base[href]' ? {} : null) } };
+  const { fetch } = new Function('self', 'XMLHttpRequest', 'setTimeout', fetchSource + '\nreturn { fetch: fetch };')(self, p.window.XMLHttpRequest, setTimeout);
+  fetch('').catch(() => {});
+  await tick();
+  assert.strictEqual(p.last('open').params.url, 'https://example.com/v2/');
+});
