@@ -66,7 +66,8 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
     @objc(open:params:responseCallback:)
     func open(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
         let objectId = params?["id"] as? NSNumber
-        let xhr = getXHR(engine.webView, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String) ?? generateXHR(engine, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String, frame: params?[CYLJSBridgeEngine.frameInfoKey] as? WKFrameInfo, responseCallback: responseCallback)
+        let xhr = getXHR(engine.webView, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String) ?? generateXHR(engine, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String, frame: params?[CYLJSBridgeEngine.frameInfoKey] as? WKFrameInfo, responseCallback: responseCallback,
+                                                keepalive: boolValue(params?["keepalive"]), pageIsHTTPSHint: params?[CYLJSBridgeEngine.pageIsHTTPSKey] as? Bool == true)
         let method = params?["method"] as? String
         var url = params?["url"] as? String
         // [EN] A user agent or referer with CR, LF or NUL is ignored (the default agent / the frame's own address is used).
@@ -118,6 +119,7 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
         // [CN] 按浏览器的方式发送 `Referer`：只有页面自己的地址（页面发来的其他源的 `referer` 被忽略），发往其他源时只保留"源 + 斜杠"，
         //      从 https 到 http 不发送。
         let safeReferer = CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: referer, frameURL: frameURL, target: url)
+        // [EN] Also for a request object that already existed (`create` made it): the values of this `open`. A new object has them already (set before it went into `xhrMap`). [CN] 对已存在的请求对象（由 `create` 创建）同样设置本次 `open` 的值；新对象在放入 `xhrMap` 之前已经有了它们。
         xhr.keepalive = boolValue(params?["keepalive"])
         xhr.pageIsHTTPSHint = params?[CYLJSBridgeEngine.pageIsHTTPSKey] as? Bool == true
         xhr.refererClaim = referer
@@ -262,11 +264,15 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
     }
 
     @discardableResult
-    private func generateXHR(_ engine: CYLJSBridgeEngine, objectId: NSNumber?, origin: String?, frame: WKFrameInfo?, responseCallback: (([String: Any]?) -> Void)?) -> CYLJSBridgeXMLHttpRequest {
+    private func generateXHR(_ engine: CYLJSBridgeEngine, objectId: NSNumber?, origin: String?, frame: WKFrameInfo?, responseCallback: (([String: Any]?) -> Void)?,
+                             keepalive: Bool = false, pageIsHTTPSHint: Bool = false) -> CYLJSBridgeXMLHttpRequest {
         let xhr = CYLJSBridgeXMLHttpRequest(objectId: objectId, engine: engine)
         xhr.delegate = self
         xhr.frameOrigin = origin
         xhr.frameInfo = frame
+        // [EN] Before the request is in `xhrMap`: `cancelAllRequests` may run on another thread at once and must see `keepalive`. [CN] 在请求放入 `xhrMap` 之前：`cancelAllRequests` 可能立即在另一个线程运行，必须看到 `keepalive`。
+        xhr.keepalive = keepalive
+        xhr.pageIsHTTPSHint = pageIsHTTPSHint
 
         xhrMap.setObject(xhr, forKey: uniqueId(with: engine.webView, objectId: objectId, origin: origin) as NSString)
 
