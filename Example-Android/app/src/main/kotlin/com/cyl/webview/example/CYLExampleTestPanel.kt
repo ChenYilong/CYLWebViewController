@@ -36,12 +36,12 @@ object CYLExampleTestSettings {
     var usesWebViewPool: Boolean = false
 }
 
-/** [EN] The process has one proxy, so what the panel gave it outlives a panel's view. [CN] 进程只有一个代理，因此面板交给它的映射比面板视图存在得更久。 */
 // [EN] The page rules of the Ajax hook, the library's process-wide settings. [CN] Ajax hook 的页面规则，库的进程级设置。
 internal val cylExamplePageRules = CYLPanelPageRules(
     { CYLJSBridgeConfig.ajaxHookIncludedPageRules }, { CYLJSBridgeConfig.ajaxHookIncludedPageRules = it },
     { CYLJSBridgeConfig.ajaxHookExcludedPageRules }, { CYLJSBridgeConfig.ajaxHookExcludedPageRules = it })
 
+/** [EN] The process has one proxy, so what the panel gave it outlives a panel's view. [CN] 进程只有一个代理，因此面板交给它的映射比面板视图存在得更久。 */
 internal val cylExampleMapping = CYLPanelMapping(
     { CYLWebViewHttpDns.isEnabled },
     { CYLWebViewHttpDns.enable(it) },
