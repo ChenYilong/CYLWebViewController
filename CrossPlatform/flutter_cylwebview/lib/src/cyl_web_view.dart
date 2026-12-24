@@ -552,3 +552,45 @@ class CYLWebViewHttpDns {
     return await _channel.invokeMethod<bool>('isEnabled') ?? false;
   }
 }
+
+/// [EN] The web server on the phone (Android: `CYLLocalServer` of the Android library, see docs/Local-Server.md): loopback only, on a port the
+///      system picks. One server per Flutter engine; it stops with the engine. On other platforms there is none: [start] returns null.
+///      The app needs a Network Security Config that allows cleartext to `127.0.0.1` / `localhost`.
+/// [CN] 手机上的 Web 服务（Android：Android 库的 `CYLLocalServer`，见 docs/Local-Server.md）：只绑回环，端口由系统分配。每个 Flutter 引擎一个服务，
+///      随引擎停止。其他平台没有：[start] 返回 null。App 需要 Network Security Config 允许对 `127.0.0.1` / `localhost` 的明文流量。
+class CYLLocalServer {
+  CYLLocalServer._(this.port);
+
+  static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLLocalServer');
+
+  /// [EN] The port the server listens on. [CN] 服务监听的端口。
+  final int port;
+
+  /// [EN] `http://<host>:<port>`; `127.0.0.1` and `localhost` are two origins of one server. [CN] `http://<host>:<port>`；`127.0.0.1` 与 `localhost` 是同一服务的两个来源。
+  String origin({String host = '127.0.0.1'}) => 'http://$host:$port';
+
+  /// [EN] Starts the server, or returns the running one when [token] and [exampleRoutes] are the same; with other ones it throws. With a
+  ///      [token] every request must carry it (`?token=` or the `x-cyl-token` header); without one every app on the phone can read what is
+  ///      served. [exampleRoutes]: the built-in endpoints (`/echo`, `/sso/*`, `/status/<n>`, `/slow`, `/cookie`, `/dns`) and, under `/web/`,
+  ///      the app's Android assets folder `web`. Without them every path answers 404.
+  /// [CN] 启动服务；[token] 与 [exampleRoutes] 相同时返回正在运行的服务，不同时抛出异常。设置 [token] 后每个请求都必须带上它（`?token=` 或
+  ///      `x-cyl-token` 头）；不设置时手机上任何 App 都能读取所提供的内容。[exampleRoutes]：内置接口（`/echo`、`/sso/*`、`/status/<n>`、`/slow`、
+  ///      `/cookie`、`/dns`），以及在 `/web/` 下提供 App 的 Android assets 目录 `web`。不启用时任何路径都返回 404。
+  static Future<CYLLocalServer?> start({String? token, bool exampleRoutes = true}) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return null;
+    final port = await _channel.invokeMethod<int>('start', {'token': token, 'exampleRoutes': exampleRoutes});
+    return port == null ? null : CYLLocalServer._(port);
+  }
+
+  /// [EN] Stops the server; also one whose [start] has not answered yet. [CN] 停止服务；也包括 [start] 尚未返回的服务。
+  static Future<void> stop() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _channel.invokeMethod<void>('stop');
+  }
+
+  /// [EN] True while the server listens. [CN] 服务监听中时为 true。
+  static Future<bool> isRunning() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    return await _channel.invokeMethod<bool>('isRunning') ?? false;
+  }
+}

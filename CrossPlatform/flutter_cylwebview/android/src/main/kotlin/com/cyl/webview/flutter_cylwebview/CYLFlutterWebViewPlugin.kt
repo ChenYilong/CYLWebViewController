@@ -6,6 +6,8 @@ import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeModule
 import com.cyl.webview.CYLJSBridgeAjaxConnectionFactory
 import com.cyl.webview.CYLJSBridgeConfig
+import com.cyl.webview.CYLLocalServerHost
+import com.cyl.webview.asLocalAssets
 import com.cyl.webview.CYLWebViewHttpDns
 import com.cyl.webview.CYLWebViewPreloader
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -37,6 +39,8 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
     private var preloaderChannel: MethodChannel? = null
     private var httpDnsChannel: MethodChannel? = null
     private var configChannel: MethodChannel? = null
+    private var localServerChannel: MethodChannel? = null
+    private var localServer: CYLLocalServerHost? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         // [EN] `CYLWebViewPreloader` of Dart: `prerender {url}` and `discardPrerenderedPages` of the core's preloader.
@@ -68,6 +72,12 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
         configChannel = MethodChannel(binding.binaryMessenger, CONFIG_CHANNEL).also { channel ->
             channel.setMethodCallHandler(::onConfigCall)
         }
+        // [EN] `CYLLocalServer` of Dart: one server per engine, stopped with it. [CN] Dart 的 `CYLLocalServer`：每个引擎一个服务，随引擎停止。
+        val server = CYLLocalServerHost(applicationContext.assets.asLocalAssets())
+        localServer = server
+        localServerChannel = MethodChannel(binding.binaryMessenger, LOCAL_SERVER_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result -> onLocalServerCall(server, call, result) }
+        }
         binding.platformViewRegistry.registerViewFactory(VIEW_TYPE, object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
             override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
                 // [EN] The container's address field, HUD and error page are AppCompat views; Flutter's context has no AppCompat
@@ -95,6 +105,10 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
         httpDnsChannel = null
         configChannel?.setMethodCallHandler(null)
         configChannel = null
+        localServerChannel?.setMethodCallHandler(null)
+        localServerChannel = null
+        localServer?.stop()
+        localServer = null
     }
 
     companion object {
@@ -102,6 +116,33 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
         const val PRELOADER_CHANNEL = "com.cyl.webview/CYLWebViewPreloader"
         const val HTTPDNS_CHANNEL = "com.cyl.webview/CYLWebViewHttpDns"
         const val CONFIG_CHANNEL = "com.cyl.webview/CYLJSBridgeConfig"
+        const val LOCAL_SERVER_CHANNEL = "com.cyl.webview/CYLLocalServer"
+
+        // [EN] The local server channel. The handler runs on the main thread, so a stop sent after a start runs after it; internal for the unit test.
+        // [CN] 本地服务器 channel。处理器运行在主线程，因此在启动之后发出的停止一定在启动之后执行；internal 供单元测试使用。
+        internal fun onLocalServerCall(host: CYLLocalServerHost, call: MethodCall, result: MethodChannel.Result) {
+            when (call.method) {
+                "start" -> {
+                    val token = call.argument<Any?>("token")
+                    val exampleRoutes = call.argument<Any?>("exampleRoutes")
+                    if (token != null && token !is String || exampleRoutes !is Boolean) {
+                        return result.error("bad_args", "token must be null or a string, exampleRoutes a boolean", null)
+                    }
+                    val port = try {
+                        host.start(token as String?, exampleRoutes)
+                    } catch (error: Throwable) {
+                        return result.error("start_failed", error.message, null)
+                    }
+                    result.success(port)
+                }
+                "stop" -> {
+                    host.stop()
+                    result.success(null)
+                }
+                "isRunning" -> result.success(host.isRunning)
+                else -> result.notImplemented()
+            }
+        }
 
         // [EN] The settings channel; internal for the unit test. [CN] 设置 channel；internal 供单元测试使用。
         internal fun onConfigCall(call: MethodCall, result: MethodChannel.Result) {
