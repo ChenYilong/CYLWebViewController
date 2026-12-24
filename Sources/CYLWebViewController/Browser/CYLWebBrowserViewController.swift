@@ -570,8 +570,38 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
 
     private var fieldShowsFailure = false
 
+    // [EN] The error page of a load that never committed (a refused connection, a certificate error, an unknown host) is on top of the page that the web view still shows: that page is the current history
+    //      item, and the failed address has no entry. Back takes the error page away and shows that page (it is not a step in the history, so with the page first in the history `canGoBack` is false, and with
+    //      an older page behind it `goBack()` would skip it). An error page for a status (400 or more) is of a committed page: Back is the history's Back. WebKit's own entry for a refused address
+    //      (iOS 26.5: `about:blank`, its `initialURL` is the address) is a history entry too.
+    // [CN] 从未提交的加载（连接被拒绝、证书错误、未知主机）的错误页盖在 web view 仍显示的页面上：该页面是当前历史条目，失败的地址没有条目。后退撤掉错误页并显示该页面（这不是历史中的一步：
+    //      该页面是历史中的第一页时 `canGoBack` 为 false，它之前还有更早的页面时 `goBack()` 会跳过它）。状态码（不小于 400）的错误页属于已提交的页面：后退就是历史的后退。
+    //      WebKit 为被拒绝地址保留的条目（iOS 26.5：`about:blank`，其 `initialURL` 是该地址）同样是历史条目。
+    var errorPageCoversTheCurrentPage: Bool {
+        guard pageLoadState.showsFailure, statusFailureURL == nil, let failed = failedURL, let webView = currentWebView,
+              let item = webView.backForwardList.currentItem else { return false }
+        return item.url != failed && item.initialURL != failed
+    }
+
+    private func goBack() {
+        guard errorPageCoversTheCurrentPage, let webView = currentWebView else {
+            _ = currentWebView?.goBack()
+            return
+        }
+        webView.stopLoading()
+        failedURL = nil
+        statusFailureURL = nil
+        ignoresLoadEvents = false
+        // [EN] The page that was on screen before the failed load is shown again, as loaded. [CN] 失败的加载之前屏幕上的页面再次显示，状态为已加载。
+        let address = webView.url?.absoluteString
+        pageLoadState.pageLeft()
+        pageLoadState.pageStarted(address)
+        pageLoadState.pageFinished(address)
+        updateState()
+    }
+
     private func updateState() {
-        let canGoBack = currentWebView?.canGoBack ?? false
+        let canGoBack = (currentWebView?.canGoBack ?? false) || errorPageCoversTheCurrentPage
         let canGoForward = currentWebView?.canGoForward ?? false
         backItem.isEnabled = canGoBack
         forwardItem.isEnabled = canGoForward
@@ -621,7 +651,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         // [EN] A tool bar button leaves the address field. [CN] 点底部按钮即离开地址栏。
         addressBar.hideKeyboard()
         if item === backItem {
-            _ = currentWebView?.goBack()
+            goBack()
         } else if item === forwardItem {
             _ = currentWebView?.goForward()
         } else if item === newPageItem {
@@ -713,7 +743,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     }
 
     public func searchBarViewBackButtonClicked(_ searchBarView: CYLSearchBarView) {
-        _ = currentWebView?.goBack()
+        goBack()
     }
 
     public func searchBarViewForwardButtonClicked(_ searchBarView: CYLSearchBarView) {
