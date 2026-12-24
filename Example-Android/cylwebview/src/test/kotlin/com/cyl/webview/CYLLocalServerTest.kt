@@ -62,7 +62,8 @@ class CYLLocalServerTest {
         s.route("/boom") { error("bad") }
         s.start()
         assertEquals("long", call(s.origin() + "/a/b/c").second)
-        assertEquals("short", call(s.origin() + "/ax").second)
+        assertEquals("short", call(s.origin() + "/a/x").second)
+        assertEquals(404, call(s.origin() + "/ax").first)
         assertEquals(404, call(s.origin() + "/nothing").first)
         assertEquals(500, call(s.origin() + "/boom").first)
     }
@@ -118,6 +119,56 @@ class CYLLocalServerTest {
         assertEquals(404, call(s.origin() + "/web/none.js").first)
         assertEquals("text/javascript; charset=utf-8", CYLLocalServer.mimeOf("a.js"))
         assertEquals("application/json; charset=utf-8", CYLLocalServer.mimeOf("a.JSON"))
+    }
+
+    // [EN] A route matches whole path parts, as on iOS. [CN] 路由按完整路径段匹配，与 iOS 一致。
+    @Test
+    fun aRouteMatchesWholePathPartsOnly() {
+        val s = server()
+        s.route("/echo") { CYLLocalResponse("echo") }
+        s.route("/dir/") { CYLLocalResponse("dir") }
+        s.start()
+        assertEquals("echo", call(s.origin() + "/echo").second)
+        assertEquals("echo", call(s.origin() + "/echo?a=1").second)
+        assertEquals("echo", call(s.origin() + "/echo/").second)
+        assertEquals("echo", call(s.origin() + "/echo/x").second)
+        assertEquals(404, call(s.origin() + "/echoes").first)
+        assertEquals(404, call(s.origin() + "/echo.json").first)
+        assertEquals("dir", call(s.origin() + "/dir/").second)
+        assertEquals("dir", call(s.origin() + "/dir/a").second)
+        assertEquals(404, call(s.origin() + "/dir").first)
+    }
+
+    /** [EN] An asset source that has every file it is asked for, and remembers the names. [CN] 任何被请求的文件都存在的资源来源，并记录文件名。 */
+    private fun everyFile(asked: MutableList<String>) = CYLLocalAssets { path -> asked += path; path.byteInputStream() }
+
+    private fun status(s: CYLLocalServer, path: String) = raw(s.port, "GET $path HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".toByteArray()).substringBefore("\r\n")
+
+    // [EN] Every written form of a parent step is refused before the asset source is asked. [CN] 任何写法的上级目录步骤都在访问资源来源之前被拒绝。
+    @Test
+    fun assetRouteRefusesEveryFormOfAParentStep() {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val s = server()
+        s.assetRoute("/web/", everyFile(asked), root = "web")
+        s.start()
+        for (path in listOf(
+            "/web/../secret", "/web/a/../../secret", "/web/..", "/web/a/..",
+            "/web/%2e%2e/secret", "/web/%2E%2E/secret", "/web/.%2e/secret", "/web/%2e%2e%2fsecret", "/web/..%2Fsecret", "/web/a%2f..%2f..%2fsecret",
+            "/web/..%5csecret", "/web/%2e%2e%5csecret", "/web/a%5cb", "/web/..\\secret", "/web/a%00.html", "/web/%zz", "/web/100%",
+        )) assertEquals(path, "HTTP/1.1 404 Not Found", status(s, path))
+        assertEquals(emptyList<String>(), asked.toList())
+    }
+
+    // [EN] Two dots inside a name are a name; the path is percent-decoded once, so `%252e%252e` is a folder of that name. [CN] 文件名内的两个点只是文件名；路径只做一次百分号解码，因此 `%252e%252e` 是同名文件夹。
+    @Test
+    fun assetRouteServesDotsInNamesAndDecodesOnce() {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val s = server()
+        s.assetRoute("/web/", everyFile(asked), root = "web")
+        s.start()
+        for (path in listOf("/web/a..b.txt", "/web/..a", "/web/a..", "/web/...", "/web/my%20file+1.txt", "/web/%E4%B8%AD.txt", "/web/%252e%252e/x", "/web/sub%2fx.js"))
+            assertEquals(path, "HTTP/1.1 200 OK", status(s, path))
+        assertEquals(listOf("web/a..b.txt", "web/..a", "web/a..", "web/...", "web/my file+1.txt", "web/\u4e2d.txt", "web/%2e%2e/x", "web/sub/x.js"), asked.toList())
     }
 
     @Test

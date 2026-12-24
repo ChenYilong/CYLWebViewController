@@ -111,23 +111,28 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     /** [EN] "http://<host>:<port>"; `127.0.0.1` and `localhost` are two origins of one server. [CN] "http://<host>:<port>"；`127.0.0.1` 与 `localhost` 是同一服务的两个来源。 */
     fun origin(host: String = "127.0.0.1") = "http://$host:$port"
 
-    /** [EN] Answers every path that starts with [prefix]. [CN] 处理所有以 [prefix] 开头的路径。 */
+    /** [EN] Answers [prefix] and the paths below it (whole path parts). [CN] 处理 [prefix] 及其下的路径（按完整路径段）。 */
     fun route(prefix: String, handler: (CYLLocalRequest) -> CYLLocalResponse) {
         routes.removeAll { it.prefix == prefix }
         routes.add(Route(prefix, handler))
     }
 
     /**
-     * [EN] Serves the files below [prefix] from [assets] (`<prefix>index.html`, a path ending in `/` serves `index.html`); `..` is refused.
-     *      The MIME type comes from the extension ([mimeOf]).
-     * [CN] 从 [assets] 提供 [prefix] 之下的文件（路径以 `/` 结尾时提供 `index.html`）；拒绝 `..`。MIME 类型由扩展名决定（[mimeOf]）。
+     * [EN] Serves the files below [prefix] from [assets] (`<prefix>index.html`, a path ending in `/` serves `index.html`). The path is
+     *      percent-decoded once; a `..` part, a backslash, a NUL or a wrong encoding is a 404 (two dots inside a name are served). The MIME
+     *      type comes from the extension ([mimeOf]).
+     * [CN] 从 [assets] 提供 [prefix] 之下的文件（路径以 `/` 结尾时提供 `index.html`）。路径做一次百分号解码；`..` 路径段、反斜杠、NUL 或错误的
+     *      编码返回 404（文件名内的两个点照常提供）。MIME 类型由扩展名决定（[mimeOf]）。
      */
     fun assetRoute(prefix: String, assets: CYLLocalAssets, root: String = "") {
         route(prefix) { request ->
-            var rel = request.path.removePrefix(prefix)
+            // [EN] `+` is a plus sign in a path, not a space as in a query. [CN] 路径中的 `+` 就是加号，不像查询串中表示空格。
+            val decoded = runCatching { URLDecoder.decode(request.path.removePrefix(prefix).replace("+", "%2B"), "UTF-8") }.getOrNull()
+            var rel = decoded.orEmpty()
             if (rel.isEmpty() || rel.endsWith("/")) rel += "index.html"
             val file = (root.trimEnd('/') + "/" + rel).trimStart('/')
-            val stream = if (".." in rel) null else runCatching { assets.open(file) }.getOrNull()
+            val refused = decoded == null || rel.split('/').any { it == ".." } || '\\' in rel || '\u0000' in rel
+            val stream = if (refused) null else runCatching { assets.open(file) }.getOrNull()
             if (stream == null) CYLLocalResponse("not found: $file", 404, "text/plain; charset=utf-8")
             else CYLLocalResponse(200, stream.use { it.readBytes() }, mimeOf(file))
         }
@@ -228,7 +233,8 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
             else {
                 val request = CYLLocalRequest(method, path, query, headers, body)
                 log(request)
-                val route = routes.filter { request.path.startsWith(it.prefix) }.maxByOrNull { it.prefix.length }
+                // [EN] A prefix matches whole path parts, as on iOS: `/echo` answers `/echo` and `/echo/x`, never `/echoes`; a prefix ending in `/` answers what is below it. [CN] 前缀按完整路径段匹配，与 iOS 一致：`/echo` 匹配 `/echo` 与 `/echo/x`，不匹配 `/echoes`；以 `/` 结尾的前缀匹配其下的路径。
+                val route = routes.filter { matches(request.path, it.prefix) }.maxByOrNull { it.prefix.length }
                 if (route == null) CYLLocalResponse("no route for ${request.path}", 404, "text/plain; charset=utf-8")
                 else runCatching { route.handler(request) }.getOrElse { CYLLocalResponse("handler failed: $it", 500, "text/plain; charset=utf-8") }
             }
@@ -256,6 +262,9 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
             call.respondBytes(response.body, mime, httpStatus)
         }
     }
+
+    private fun matches(path: String, prefix: String) =
+        if (prefix.endsWith("/")) path.startsWith(prefix) else path == prefix || path.startsWith("$prefix/")
 
     private fun log(request: CYLLocalRequest) {
         // [EN] One lock for add and trim: from several handler threads, trimming without it could drop more than the oldest. [CN] 添加与裁剪用同一把锁：多个处理线程下，不加锁的裁剪可能丢掉不止最旧的那条。
