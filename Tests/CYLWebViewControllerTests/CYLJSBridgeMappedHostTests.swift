@@ -12,6 +12,15 @@ final class CYLJSBridgeMappedHostTests: XCTestCase {
     private var proxyLog: [String] = []
     private let lock = NSLock()
 
+    // [EN] Measured on the iOS 17.5 simulator: a plain `URLSession` with `proxyConfigurations` does not send a plain http request to the proxy (-1003, the proxy log is empty), also in the first request of a session. So the tests that need the request to reach the proxy are skipped before iOS 18; the configuration test below needs no request and runs everywhere.
+    // [CN] 在 iOS 17.5 模拟器上实测：带 `proxyConfigurations` 的普通 `URLSession` 不会把普通 http 请求发给代理（-1003，代理日志为空），session 的第一个请求也一样。所以需要请求到达代理的测试在 iOS 18 之前跳过；下面的配置测试不需要请求，在所有版本上运行。
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        if #unavailable(iOS 18), invocation?.selector != #selector(testThePreflightSessionAndTheOfflinePackagesSessionCarryTheProxy) {
+            throw XCTSkip("iOS 17: plain http does not go through the URLSession proxy (measured on 17.5)")
+        }
+    }
+
     override func setUp() {
         super.setUp()
         server = CYLLocalHTTPServer()
