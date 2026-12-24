@@ -5,18 +5,18 @@
  *      the socket part (`CYLLocalServer.ets`) only feeds bytes in and writes bytes out. ArkTS compiles this file too:
  *      no `any`, no object literal types, no enum, no global TextEncoder / TextDecoder (bytes are converted here).
  *      Same behaviour as the Android `CYLLocalServer`: longest prefix wins, no route is a 404, a handler that throws is a
- *      500, `Connection: close`, `Cache-Control: no-store` unless a handler sets it, an optional token (403). Limits
- *      (Android drops the connection instead): the head is at most 16 KiB (else 431), the body at most 1 MiB (else 413),
- *      `Transfer-Encoding` other than `identity` is 501, a malformed request is 400, and a path with a `..` segment, plain
- *      or percent-encoded, is 400.
+ *      500, `Connection: close`, `Cache-Control: no-store` unless a handler sets it, an optional token (403). Limits here:
+ *      the head at most 16 KiB (else 431), the body at most 1 MiB (else 413; Android answers 413 above 8 MiB),
+ *      `Transfer-Encoding` other than `identity` is 501 (Android accepts a chunked body), a malformed request is 400, and a
+ *      path with a `..` segment, plain or percent-encoded, is 400.
  * [CN] 鸿蒙上手机自带 Web 服务的纯 HTTP 部分（docs/Local-Server.md，docs/Local-Server-CrossPlatform.md 的 H1）：增量请求解析器、
  *      路由器与响应写出。不依赖 ArkUI 与鸿蒙模块，因此可用 `node --test --experimental-strip-types
  *      entry/test/CYLLocalHttp.test.mjs` 运行；socket 部分（`CYLLocalServer.ets`）只负责送入字节、写出字节。ArkTS 同样会编译
  *      本文件：不使用 `any`、对象字面量类型、enum，也不使用全局 TextEncoder / TextDecoder（字节转换在这里完成）。
  *      行为与 Android 的 `CYLLocalServer` 相同：最长前缀优先、无匹配为 404、处理器抛错为 500、`Connection: close`、
- *      除非处理器设置否则加 `Cache-Control: no-store`、可选令牌（403）。限制（Android 是直接断开连接）：请求头最多 16 KiB
- *      （否则 431），请求体最多 1 MiB（否则 413），`Transfer-Encoding` 不是 `identity` 为 501，格式错误为 400，路径含 `..` 段
- *      （明文或百分号编码）为 400。
+ *      除非处理器设置否则加 `Cache-Control: no-store`、可选令牌（403）。本实现的限制：请求头最多 16 KiB（否则 431），请求体最多
+ *      1 MiB（否则 413；Android 超过 8 MiB 时应答 413），`Transfer-Encoding` 不是 `identity` 为 501（Android 接受分块请求体），
+ *      格式错误为 400，路径含 `..` 段（明文或百分号编码）为 400。
  */
 
 /** [EN] The largest head (request line and headers) and body accepted. [CN] 接受的请求头（请求行与头部）与请求体的最大字节数。 */

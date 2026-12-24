@@ -60,7 +60,7 @@ class CYLExampleLocalServerTest {
         assertEquals(200, get(server.origin() + "/status/200", mapOf("x-cyl-token" to token)).responseCode)
     }
 
-    // [EN] The shared self-check page asks `/cookies`; a route matches whole path parts, so it is registered on its own. [CN] 共用自检页面请求 `/cookies`；路由按完整路径段匹配，因此单独注册。
+    // [EN] `/cookies` is an alias of `/cookie`; a route matches whole path parts, so it is registered on its own. [CN] `/cookies` 是 `/cookie` 的别名；路由按完整路径段匹配，因此单独注册。
     @Test
     fun theSelfCheckPageReadsItsCookies() {
         for (path in listOf("/cookie", "/cookies")) {

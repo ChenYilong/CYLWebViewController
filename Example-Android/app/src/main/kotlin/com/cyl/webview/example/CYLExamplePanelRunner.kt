@@ -133,8 +133,8 @@ fun cylUsableMapping(text: String?): Map<String, String>? = CYLExampleScenarios.
 
 /**
  * [EN] A case with a mapping of its own that turns the mapping on does not run without one: it would be answered by the normal DNS and could pass.
- *      A case without a mapping of its own runs through the proxy as before.
- * [CN] 自带映射且开启映射的用例，没有可用映射时不运行：否则由普通 DNS 应答，可能误判通过。没有自带映射的用例照旧经代理运行。
+ *      A case without a mapping of its own runs through the proxy with what is typed, and with the mapping off when nothing is (cylLeavesMappingOff).
+ * [CN] 自带映射且开启映射的用例，没有可用映射时不运行：否则由普通 DNS 应答，可能误判通过。没有自带映射的用例按输入的内容经代理运行，未输入内容时关闭映射运行（cylLeavesMappingOff）。
  */
 fun cylRefusesMapping(ownMapping: Map<String, String>, turnsMappingOn: Boolean, text: String?): Boolean {
     if (ownMapping.isEmpty() || !turnsMappingOn) return false

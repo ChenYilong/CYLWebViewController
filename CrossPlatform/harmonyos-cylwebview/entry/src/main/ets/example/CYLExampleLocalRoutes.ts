@@ -72,7 +72,7 @@ export function cylRegisterExampleRoutes(router: CYLLocalRouter, origin: (host: 
     response.delayMs = ms;
     return response;
   });
-  // [EN] `/cookies` is what the shared self-check page asks. [CN] `/cookies` 是共用自检页面请求的路径。
+  // [EN] `/cookies` is an alias of `/cookie`; no page asks for it. [CN] `/cookies` 是 `/cookie` 的别名；没有页面请求它。
   for (const path of ['/cookie', '/cookies']) {
     router.route(path, (request: CYLLocalRequest): CYLLocalResponse =>
       CYLLocalResponse.text('Cookie header the server got: ' + (request.header('cookie') ?? '(none)'), 200, CYL_TEXT,

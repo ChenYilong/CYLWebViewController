@@ -55,7 +55,7 @@ object CYLExampleLocalServer {
             Thread.sleep(ms)
             CYLLocalResponse("slow done after $ms ms", contentType = "text/plain; charset=utf-8")
         }
-        // [EN] `/cookies` is what the shared self-check page asks. [CN] `/cookies` 是共用自检页面请求的路径。
+        // [EN] `/cookies` is an alias of `/cookie`; no page asks for it. [CN] `/cookies` 是 `/cookie` 的别名；没有页面请求它。
         for (path in listOf("/cookie", "/cookies")) server.route(path) {
             CYLLocalResponse("Cookie header the server got: ${it.headers["cookie"] ?: "(none)"}", contentType = "text/plain; charset=utf-8",
                 headers = listOf("Set-Cookie" to "cylLocal=1; Path=/"))

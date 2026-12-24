@@ -125,7 +125,7 @@ internal fun CYLExampleTestPanel.runOnce(card: CYLPanelCard, finished: () -> Uni
     }
 }
 
-/** [EN] Run with the key switch as declared, then with it off; the switches are put back as declared afterwards. [CN] 先按声明运行，再关闭关键开关运行；之后把开关恢复为声明的状态。 */
+/** [EN] Run with the key switch as declared, then with it off. Afterwards the mapping, the page rules and the pool switch are what they were before; another compared switch is left as declared. [CN] 先按声明运行，再关闭关键开关运行。之后映射、页面规则与复用池开关恢复为运行前的状态；其他参与对比的开关保持声明的状态。 */
 internal fun CYLExampleTestPanel.runCompare(card: CYLPanelCard, finished: () -> Unit = {}) {
     val switch = card.compareSwitch ?: return finished()
     // [EN] Read once: closing the detail view during the first half must not change the second. [CN] 只读取一次：前半程中关闭详情页不能影响后半程。

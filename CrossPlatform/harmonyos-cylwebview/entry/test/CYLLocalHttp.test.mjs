@@ -126,7 +126,7 @@ test('a route matches whole path parts, as on iOS and Android', () => {
   assert.equal(at('/dir/a').status, 200);
 });
 
-test('the self-check page reads its cookies from /cookies', () => {
+test('/cookies answers as /cookie does', () => {
   for (const path of ['/cookie', '/cookies']) {
     const answer = get(router(undefined), path, 'Cookie: cylJs=1\r\n');
     assert.equal(answer.status, 200, path);
