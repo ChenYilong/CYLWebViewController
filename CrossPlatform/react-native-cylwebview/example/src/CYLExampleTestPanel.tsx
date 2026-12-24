@@ -26,16 +26,17 @@
  *      React Native 没有读取 Cookie 存储的调用。句子、状态与规则在 cylPanelV2Logic.ts（有单元测试），与 Android 相同。
  */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useColorScheme, View, Platform } from 'react-native';
 import { CylTagListView } from 'cyl-collection-view-classify-menu-react-native';
 import { CYLSearchBarView, cylSearchNavigationBarStandardHeight } from 'cyl-search-view-controller-react-native';
-import { CYLWebViewHostControl, CYLWebViewHttpDns } from 'cyl-web-view-controller-react-native';
+import { CYLLocalServer, CYLWebViewHostControl, CYLWebViewHttpDns } from 'cyl-web-view-controller-react-native';
 import { cylExampleTagList, cylExampleTestData } from './CYLExampleShared';
 import { cylOrigin, cylParseHostMappings, cylToggleState, type CYLTestToggle } from './cylTestPanelLogic';
 import {
   CYL_RUN_LIMIT_MS,
   cylBlocker,
   cylBuildCards,
+  cylLocalUrl,
   cylChecklist,
   cylCompare,
   cylCompareBlocker,
@@ -67,7 +68,12 @@ import {
 type Toggle = CYLTestToggle & { default: boolean };
 
 const toggles = cylExampleTestData.toggles as unknown as Toggle[];
-const cards = cylBuildCards(cylExampleTestData as unknown as Parameters<typeof cylBuildCards>[0], cylDeviceLocale(Intl.DateTimeFormat().resolvedOptions().locale));
+const cards = cylBuildCards(cylExampleTestData as unknown as Parameters<typeof cylBuildCards>[0], cylDeviceLocale(Intl.DateTimeFormat().resolvedOptions().locale), Platform.OS === 'android');
+
+// [EN] One token for the app's JavaScript; the server answers only requests that carry it. `Math.random` is not a cryptographic source: what the
+//      server serves here is test data only. [CN] JavaScript 进程内使用同一个令牌，服务只应答带它的请求。`Math.random` 不是密码学随机源：这里
+//      提供的只是测试数据。
+const serverToken = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 
 /** [EN] The real call of each live switch: read now, set. [CN] 每个可用开关的真实调用：读取当前值、设置。 */
 const actions: Record<string, { get: () => Promise<boolean>; set: (on: boolean, input: string) => Promise<void> }> = {
@@ -288,6 +294,22 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
 
   const fieldOf = (card: CYLCard) => fieldsRef.current[card.id] ?? card.mapping;
 
+  const serverStoppedRef = useRef(false);
+
+  // [EN] Starts the server, or gets the running one. The first time a server left from before a JavaScript reload is stopped: it has another
+  //      token. [CN] 启动服务或取得运行中的服务。第一次时先停止 JavaScript 重新加载前遗留的服务：它使用另一个令牌。
+  async function localUrl(url: string): Promise<string> {
+    if (!serverStoppedRef.current) {
+      await CYLLocalServer.stop();
+      serverStoppedRef.current = true;
+    }
+    const server = await CYLLocalServer.start({ token: serverToken });
+    if (server === null) {
+      throw new Error('no local web server on this platform');
+    }
+    return cylLocalUrl(url, server.port, serverToken);
+  }
+
   /** [EN] Exactly the card's switches on, except `off`; false when one failed (the text says which). [CN] 恰好开启卡片的开关（`off` 除外）；有失败时返回错误文字。 */
   async function applySwitches(card: CYLCard, off: string | null): Promise<string | null> {
     const errors: string[] = [];
@@ -365,12 +387,21 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       if (errors !== null) {
         return { run: null, problem: errors };
       }
+      let address = cylResolveUrl(card.url, text);
+      if (address.includes('{port}')) {
+        try {
+          address = await localUrl(address);
+        } catch (error) {
+          // [EN] The card did not run: a failed load would pass a case that expects it. [CN] 卡片没有运行：否则期望加载失败的用例会误判通过。
+          return { run: null, problem: 'Local server: ' + (error instanceof Error ? error.message : String(error)) };
+        }
+      }
       const late = new Promise<CYLRun>((resolve) => {
         timer = setTimeout(() => resolve(cylFailedRun(card, 'did not finish loading in 30 s', true)), CYL_RUN_LIMIT_MS);
       });
       // [EN] One second before the run is cut off. [CN] 在运行被中断前一秒。
       const deadline = Date.now() + CYL_RUN_LIMIT_MS - 1000;
-      return { run: await Promise.race([loadAndProbe(card, cylResolveUrl(card.url, text), deadline), late]), problem: null };
+      return { run: await Promise.race([loadAndProbe(card, address, deadline), late]), problem: null };
     } finally {
       clearTimeout(timer);
       await CYLWebViewHttpDns.setFallbackToSystemDns(previousFallback);

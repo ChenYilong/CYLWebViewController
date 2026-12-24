@@ -157,9 +157,15 @@ test('cards of the shared file', () => {
   assert.ok(cards.dnsCorrectIp.needsRealIp && cards.dnsIpInUrl.needsRealIp);
   assert.ok(!cards.dnsBaseline.needsRealIp);
   // what cannot run here keeps its reason
-  assert.strictEqual(cards.localEcho.kind, 'cannotRun');
-  assert.strictEqual(cards.localEcho.reason, 'needs the local web server, TODO for this platform');
-  assert.ok(!cylAutomated(cards.localEcho) && cylAutomated(cards.githubLogin));
+  // [EN] The local web server is Android's: without it the card says so. [CN] 本地服务是 Android 的：没有时卡片说明原因。
+  const without = Object.fromEntries(cylBuildCards(data, 'en', false).map((card) => [card.id, card]));
+  assert.strictEqual(without.localEcho.kind, 'cannotRun');
+  assert.strictEqual(without.localEcho.reason, 'needs the local web server, which the package has on Android only');
+  assert.ok(!cylAutomated(without.localEcho) && cylAutomated(without.githubLogin));
+  assert.strictEqual(cards.localEcho.kind, 'auto');
+  assert.strictEqual(cards.localEcho.url, 'http://127.0.0.1:{port}/web/local/echo.html?auto=1&token={token}');
+  assert.strictEqual(cards.localCookie.url, 'http://127.0.0.1:{port}/cookie?token={token}');
+  assert.ok(queue.includes('localEcho') && queue.includes('dnsBurst'));
   // Chinese title and the first sentence of the situation
   assert.ok(cylBuildCards(data, 'cn').find((card) => card.id === 'localDnsMapped').title.startsWith('G.'));
   assert.strictEqual(cards.dnsBaseline.summary, 'Nothing is changed.');

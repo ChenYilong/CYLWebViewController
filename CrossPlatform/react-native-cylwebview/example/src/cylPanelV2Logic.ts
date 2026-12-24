@@ -88,7 +88,15 @@ type RawCase = Record<string, any>;
 /** [EN] The placeholder of an IP only the person's own network knows. [CN] 只有使用者自己网络才知道的 IP 的占位符。 */
 export const CYL_PLACEHOLDER = '<real IP>';
 
-const localServerReason = 'needs the local web server, TODO for this platform';
+const localServerReason = 'needs the local web server, which the package has on Android only';
+
+// [EN] As on Android (`pathUrl`): the port and the token of the running server replace the two marks. [CN] 与 Android（`pathUrl`）一致：运行中服务的端口与令牌替换两个占位符。
+const localPathUrl = (path: string): string => 'http://127.0.0.1:{port}' + path + (path.includes('?') ? '&' : '?') + 'token={token}';
+
+/** [EN] `url` with the running server's port and token. [CN] 把运行中服务的端口与令牌填入 `url`。 */
+export function cylLocalUrl(url: string, port: number, token: string): string {
+  return url.split('{port}').join(String(port)).split('{token}').join(token);
+}
 
 /** [EN] The first sentence (what a card shows), capitalised. [CN] 第一句（卡片显示的内容），首字母大写。 */
 export function cylFirstSentence(text: string): string {
@@ -130,7 +138,9 @@ function probesOf(raw: RawCase): CYLProbeDef[] {
  */
 export function cylBuildCards(
   data: { scenarios?: RawCase[]; dnsPollutionCases?: RawCase[]; localServerScenarios?: RawCase[] },
-  locale: CYLLocale
+  locale: CYLLocale,
+  // [EN] The platform has `CYLLocalServer`. [CN] 本平台有 `CYLLocalServer`。
+  localServer: boolean = true,
 ): CYLCard[] {
   const groups: [CYLGroup, RawCase[]][] = [
     ['Real page', data.scenarios ?? []],
@@ -140,7 +150,7 @@ export function cylBuildCards(
   const cards: CYLCard[] = [];
   for (const [group, list] of groups) {
     for (const raw of list) {
-      const url = String(raw.url ?? (raw.path !== undefined ? 'http://127.0.0.1:{port}' + raw.path : ''));
+      const url = String(raw.url ?? (raw.path !== undefined ? localPathUrl(String(raw.path)) : ''));
       // [EN] `scenarios` list the switches in `runWith`; the other two lists in `switches` (the `true` ones). [CN] `scenarios` 的开关在 `runWith`；另两个列表在 `switches`（值为 true 的）。
       const switches: string[] = Array.isArray(raw.runWith)
         ? raw.runWith
@@ -175,7 +185,7 @@ export function cylBuildCards(
       } else if (todo !== null) {
         kind = 'cannotRun';
         reason = todo;
-      } else if (!url.includes('://') || url.includes('{port}')) {
+      } else if ((!url.includes('://') || url.includes('{port}')) && !localServer) {
         kind = 'cannotRun';
         reason = localServerReason;
       }

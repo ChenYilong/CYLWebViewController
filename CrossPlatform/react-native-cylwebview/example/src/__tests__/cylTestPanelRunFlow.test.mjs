@@ -16,17 +16,22 @@ const catalog = JSON.parse(readFileSync(new URL('../../../../../Example-Shared/c
 
 // [EN] What the panel did to the native side. [CN] 面板对原生侧做过的操作。
 const native = { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [] };
-const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [], evaluated: [], answer: () => '', failMapping: false, failDisable: false });
+const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [], evaluated: [], answer: () => '', failMapping: false, failDisable: false, server: [], tokens: [], failServer: false });
 
 globalThis.cylStubs = {
   'react-native': {
     Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View',
     StyleSheet: { create: (styles) => styles, hairlineWidth: 1 },
     useColorScheme: () => 'light',
+    Platform: { OS: 'android' },
   },
   'cyl-collection-view-classify-menu-react-native': { CylTagListView: 'CylTagListView' },
   'cyl-search-view-controller-react-native': { CYLSearchBarView: 'CYLSearchBarView', cylSearchNavigationBarStandardHeight: () => 44 },
   'cyl-web-view-controller-react-native': {
+    CYLLocalServer: {
+      start: async (options) => { native.server.push('start'); if (native.failServer) throw new Error('no port'); native.tokens.push(options.token); return { port: 4321 }; },
+      stop: async () => { native.server.push('stop'); },
+    },
     CYLWebViewHostControl: {
       getState: async () => ({ ajaxHook: native.ajaxHook, webViewPool: native.webViewPool }),
       setAjaxHook: async (on) => { native.log.push('ajaxHook ' + on); native.ajaxHook = on; },
@@ -174,6 +179,30 @@ test('Run all runs the queue one by one and says when it is done', async () => {
   await tap(tree, 'Run all automated');
   assert.equal(native.loads.filter((url) => url !== 'about:blank').length, queue.length);
   assert.ok(texts(tree).includes('Run all finished: ' + queue.length + ' scenarios run'), texts(tree).join('|'));
+  await React.act(async () => tree.unmount());
+});
+
+// [EN] A local card starts the server with a token and loads its address; a server that does not start gives a message and no load.
+// [CN] 本地卡片用令牌启动服务并加载其地址；服务启动失败时给出信息且不加载。
+test('a local server card starts the server and loads from it', async () => {
+  const card = cards.find((c) => c.id === 'localCookie');
+  let tree = await render(loaded);
+  await open(tree, card);
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  // [EN] A server left from before a JS reload has another token: it is stopped first. [CN] JS 重新加载前遗留的服务使用另一个令牌：先停止它。
+  assert.deepEqual(native.server, ['stop', 'start']);
+  const token = native.tokens[0];
+  assert.match(token, /^[0-9a-f]{32}$/);
+  assert.equal(native.loads.at(-1), 'http://127.0.0.1:4321/cookie?token=' + token);
+  await React.act(async () => tree.unmount());
+  tree = await render(loaded);
+  native.failServer = true;
+  await open(tree, card);
+  await tap(tree, 'Run');
+  // [EN] A reopened panel asks the same way. [CN] 重新打开的面板以同样方式请求。
+  assert.deepEqual(native.server, ['stop', 'start']);
+  assert.deepEqual(native.loads, []);
+  assert.ok(texts(tree).some((t) => t.includes('no port')), texts(tree).join('|'));
   await React.act(async () => tree.unmount());
 });
 
