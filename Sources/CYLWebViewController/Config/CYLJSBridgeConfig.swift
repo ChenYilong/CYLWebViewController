@@ -275,9 +275,8 @@ public class CYLJSBridgeConfig: NSObject {
         }
         set {
             storedEnableCookieSetHook = newValue
-
-            let script = "window.CYLJSBridgeConfig.enableCookieSetHook(\(newValue ? 1 : 0))"
-            evaluateConfigScript(script, key: "cookieSetHook")
+            // [EN] FIX: [140] Through the shared method: a page of `cookieHookExcludedPageRules` keeps the hook off. [CN] 经由共用方法：`cookieHookExcludedPageRules` 中的页面保持关闭 hook。
+            applyCookieHookState()
         }
     }
 
@@ -305,9 +304,8 @@ public class CYLJSBridgeConfig: NSObject {
         }
         set {
             storedEnableCookieGetHook = newValue
-
-            let script = "window.CYLJSBridgeConfig.enableCookieGetHook(\(newValue ? 1 : 0))"
-            evaluateConfigScript(script, key: "cookieGetHook")
+            // [EN] FIX: [140] As the set hook above. [CN] 同上面的 set hook。
+            applyCookieHookState()
         }
     }
 

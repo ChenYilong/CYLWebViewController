@@ -131,6 +131,12 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         set { stateLock.lock(); storedPendingHop = newValue; stateLock.unlock() }
     }
     private var hops = 0
+    // [EN] FIX: [14] Set when the request, or any hop of its redirect chain, was at an address outside the page's origin; it stays set until
+    //      the request ends. A foreign server can redirect back to the page's own site: that hop is still cross-origin (no cookies without
+    //      `withCredentials`, an `Origin` header, a preflight when not simple, and the CORS check of the answer). Read through `isCrossOrigin`.
+    // [CN] FIX: [14] 请求本身或重定向链中任一跳位于页面源之外的地址时置位，直到请求结束都保持。其他源的服务器可以把请求重定向回页面自己的站点：
+    //      该跳仍然是跨源（没有 `withCredentials` 就不带 Cookie、带 `Origin` 请求头、非简单请求要预检、应答要过 CORS 检查）。通过 `isCrossOrigin` 读取。
+    private var leftPageOrigin = false
     // [EN] The headers the page set on the first request (for the preflight of a later hop). [CN] 页面在第一个请求上设置的请求头（供后续跳的预检使用）。
     var pageRequestHeaders: [String: String] = [:]
     private var storedPreflightTask: URLSessionDataTask?
@@ -331,6 +337,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         //      `httpShouldHandleCookies` stops URLSession from adding (and saving) them by itself.
         // [CN] 与浏览器一致：同源请求携带 Cookie，跨源请求仅在 `withCredentials` 时携带。
         //      `httpShouldHandleCookies` 阻止 URLSession 自行添加（和保存）Cookie。
+        leftPageOrigin = false
         prepareCookiesAndOrigin(of: request)
 
         responseType = (body?["responseType"] as? String)?.lowercased() ?? ""
@@ -353,7 +360,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
         // [EN] As a browser: a request to another origin that is not "simple" is first allowed by an OPTIONS preflight.
         // [CN] 与浏览器一致：发往其他源的非"简单"请求，先由 OPTIONS 预检允许。
-        if !CYLJSBridgeXMLHttpRequest.isSameOrigin(request.url, pageOrigin: pageOrigin) {
+        if isCrossOrigin(request.url) {
             let method = request.httpMethod.uppercased()
             let unsafeHeaders = CYLJSBridgeXMLHttpRequest.unsafeHeaderNames(request.allHTTPHeaderFields ?? [:])
             if !CYLJSBridgeXMLHttpRequest.simpleMethods.contains(method) || !unsafeHeaders.isEmpty {
@@ -619,7 +626,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         // [CN] 不是 HTTP 的应答（重定向后会话完成的 `file:` 或 `data:` 加载）绝不交给已知源的页面：它没有可检查的 CORS 头。
         // [EN] A missing response (`nil`, allowed by the protocol) goes on only for an address of the page's own origin: it has no CORS headers.
         // [CN] 没有 response（`nil`，协议允许）时只有页面自己源的地址才继续：它没有 CORS 头可检查。
-        let missingResponseIsRefused = response == nil && !CYLJSBridgeXMLHttpRequest.isSameOrigin(request?.url, pageOrigin: pageOrigin)
+        let missingResponseIsRefused = response == nil && isCrossOrigin(request?.url)
         if pageOrigin != nil, (response != nil && !(response is HTTPURLResponse)) || missingResponseIsRefused {
             blockedByCors = true
             NSLog("CYLJSBridge Warning: a non-HTTP answer (%@) was refused", response?.url?.scheme ?? "none")
@@ -629,7 +636,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             return
         }
         if let http = response as? HTTPURLResponse,
-           !CYLJSBridgeXMLHttpRequest.isSameOrigin(http.url, pageOrigin: pageOrigin),
+           isCrossOrigin(http.url),
            !CYLJSBridgeXMLHttpRequest.corsAllows(http.allHeaderFields, pageOrigin: pageOrigin, withCredentials: withCredentials) {
             blockedByCors = true
             // [EN] The address goes to the native log only: a page can wrap `setProperties`, and the address of a redirect target can hold a one-time code.
@@ -871,8 +878,18 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         return manager.responds(to: #selector(CYLJSBridgeAjaxDelegateManager.dataTask(with:callbackDelegate:)))
     }
 
+    // [EN] Whether `url` counts as another origin for this request: it is not of the page's origin, or the chain was already outside it.
+    //      Looking at a foreign address sets the flag, so every later hop is cross-origin too.
+    // [CN] `url` 对本请求是否算其他源：它不属于页面的源，或链条此前已在页面的源之外。看到一个外源地址就置位，之后的每一跳都是跨源。
+    func isCrossOrigin(_ url: URL?) -> Bool {
+        if !CYLJSBridgeXMLHttpRequest.isSameOrigin(url, pageOrigin: pageOrigin) {
+            leftPageOrigin = true
+        }
+        return leftPageOrigin
+    }
+
     private func sendsCookies(to url: URL?) -> Bool {
-        return withCredentials || CYLJSBridgeXMLHttpRequest.isSameOrigin(url, pageOrigin: pageOrigin)
+        return withCredentials || !isCrossOrigin(url)
     }
 
     private func prepareCookiesAndOrigin(of request: NSMutableURLRequest) {
@@ -894,7 +911,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             request.setValue(nil, forHTTPHeaderField: "Cookie")
         }
         // [EN] Another origin learns who asks. [CN] 让其他源知道请求来自哪个源。
-        let crossOrigin = !CYLJSBridgeXMLHttpRequest.isSameOrigin(request.url, pageOrigin: pageOrigin)
+        let crossOrigin = isCrossOrigin(request.url)
         request.setValue(crossOrigin ? originHeader : nil, forHTTPHeaderField: "Origin")
     }
 
@@ -937,10 +954,19 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             refuseRedirect(statusText: "blocked: redirect to a non-http URL", completionHandler: completionHandler)
             return
         }
-        if !CYLJSBridgeXMLHttpRequest.isSameOrigin(response.url, pageOrigin: pageOrigin),
+        if isCrossOrigin(response.url),
            !CYLJSBridgeXMLHttpRequest.corsAllows(response.allHeaderFields, pageOrigin: pageOrigin, withCredentials: withCredentials) {
             NSLog("CYLJSBridge Warning: blocked by CORS: %@", response.url?.absoluteString ?? "")
             refuseRedirect(statusText: "blocked by CORS", completionHandler: completionHandler)
+            return
+        }
+        // [EN] FIX: [164] As the Fetch standard: a redirect to another origin whose address holds a user name or password ends in a network
+        //      error (the page learns nothing of the address, and `responseURL` never shows it).
+        // [CN] FIX: [164] 与 Fetch 标准一致：重定向到其他源、且地址含用户名或密码时，以网络错误结束（页面得不到该地址，`responseURL` 也不会显示它）。
+        if CYLJSBridgeXMLHttpRequest.originOf(response.url) != CYLJSBridgeXMLHttpRequest.originOf(request.url),
+           request.url?.user != nil || request.url?.password != nil {
+            NSLog("CYLJSBridge Warning: a cross-origin redirect to an address with credentials was refused")
+            refuseRedirect(statusText: "blocked: redirect to an address with credentials", completionHandler: completionHandler)
             return
         }
         if sendsCookies(to: response.url) {
@@ -1017,7 +1043,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             return true
         }
         request = next
-        if !CYLJSBridgeXMLHttpRequest.isSameOrigin(next.url, pageOrigin: pageOrigin) {
+        if isCrossOrigin(next.url) {
             let method = next.httpMethod.uppercased()
             let unsafeHeaders = CYLJSBridgeXMLHttpRequest.unsafeHeaderNames(pageRequestHeaders)
             if !CYLJSBridgeXMLHttpRequest.simpleMethods.contains(method) || !unsafeHeaders.isEmpty {
@@ -1101,8 +1127,17 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         guard isHTTPToken(name), !isForbiddenRequestHeader(name) else { return nil }
         let stripped = (value ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \t\r\n"))
         guard !hasLineBreakOrNUL(stripped) else { return nil }
+        // [EN] FIX: [167] As a browser: a method override header that names CONNECT, TRACE or TRACK is dropped (a server that honours it would run the forbidden method).
+        // [CN] FIX: [167] 与浏览器一致：值含 CONNECT、TRACE、TRACK 的方法覆盖头被丢弃（遵循它的服务端会执行被禁止的方法）。
+        if methodOverrideHeaderNames.contains(name.lowercased()),
+           stripped.split(separator: ",").contains(where: { forbiddenMethods.contains($0.trimmingCharacters(in: .whitespaces).uppercased()) }) {
+            return nil
+        }
         return (name, stripped)
     }
+
+    static let methodOverrideHeaderNames: Set<String> = ["x-http-method", "x-http-method-override", "x-method-override"]
+    static let forbiddenMethods: Set<String> = ["CONNECT", "TRACE", "TRACK"]
 
     static func isHTTPToken(_ name: String) -> Bool {
         let allowed = CharacterSet(charactersIn: "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")

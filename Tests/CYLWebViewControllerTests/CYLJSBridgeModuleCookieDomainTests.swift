@@ -486,6 +486,15 @@ final class CYLJSBridgeHeaderRuleTests: XCTestCase {
         XCTAssertEqual(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "X-A", value: " \t v \r\n")?.value, "v")
         XCTAssertNil(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "X-A", value: "a\r\nCookie: x"))
         XCTAssertNil(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "X-A", value: "a\0b"))
+        // [EN] FIX: [167] A method override header that names CONNECT, TRACE or TRACK is dropped; other values and other headers stay.
+        // [CN] FIX: [167] 值含 CONNECT、TRACE、TRACK 的方法覆盖头被丢弃；其他值与其他头保留。
+        for name in ["X-HTTP-Method", "x-http-method-override", "X-Method-Override"] {
+            for value in ["TRACE", "track", " Connect ", "put, trace", "GET,CONNECT"] {
+                XCTAssertNil(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: name, value: value), "\(name): \(value)")
+            }
+            XCTAssertEqual(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: name, value: "PUT")?.value, "PUT")
+        }
+        XCTAssertEqual(CYLJSBridgeXMLHttpRequest.acceptedHeader(name: "X-Other", value: "TRACE")?.value, "TRACE")
     }
 
     func testARefererOrUserAgentWithALineBreakIsDetected() {
