@@ -550,8 +550,10 @@ final class CYLLocalServerTests: XCTestCase {
         let port = try server.start()
         server.simulateListenerFailure()
         let taken = try XCTUnwrap(occupy(port: port), "the plain socket took the port")
-        defer { close(taken) }
-        Thread.sleep(forTimeInterval: 3)
+        // [EN] The port is free again after 1.5 s: a limit of 3 to 5 would still have an attempt left to take it, a limit of 2 has none (both attempts ran at about 0.3 s and 0.6 s). [CN] 1.5 秒后端口重新空闲：上限为 3 到 5 时还有尝试可以占用它，上限为 2 时没有（两次尝试在约 0.3 秒与 0.6 秒时已用完）。
+        Thread.sleep(forTimeInterval: 1.5)
+        close(taken)
+        Thread.sleep(forTimeInterval: 1.5)
         XCTAssertFalse(server.isRunning, "both attempts found the port taken and no attempt is left")
     }
 

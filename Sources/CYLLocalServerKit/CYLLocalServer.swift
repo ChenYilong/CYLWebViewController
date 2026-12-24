@@ -440,9 +440,13 @@ public final class CYLLocalServer {
         guard wantsRunning, !relistenPending else { return }
         if let current = listener, !CYLLocalServer.restartsAfterBackground(current.state) { return }
         dropListener()
-        // [EN] A failed restart is kept in `startError`: the next `start()` throws it instead of returning a dead port.
-        // [CN] 重启失败会记入 `startError`：下一次 `start()` 抛出它，而不是返回一个已失效的端口。
-        do { try beginListening() } catch { startError = CYLLocalServerError.listenerFailed("\(error)") }
+        // [EN] A failed restart is kept in `startError` and ends a `start()` that waits (its own error, not its time limit): the next `start()` throws it instead of returning a dead port.
+        // [CN] 重启失败会记入 `startError`，并结束正在等待的 `start()`（得到的是这个错误，而不是超时）：下一次 `start()` 抛出它，而不是返回一个已失效的端口。
+        do { try beginListening() } catch {
+            let failure = CYLLocalServerError.listenerFailed("\(error)")
+            startError = failure
+            finishStart(failure)
+        }
     }
 
     private func accept(_ connection: NWConnection) {
