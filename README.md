@@ -32,11 +32,11 @@ of `SKILL.md`.
 
 - **[CN]** Skill 内容：SwiftPM 安装、WebView 复用池、引擎与模块、来源规则、Ajax hook、从上游项目迁移，
   以及与 CYLTabBarController、CollectionViewClassifyMenu、CYLSearchViewController、CYLTableViewPlaceHolder
-  组合使用的写法和检查清单（第 6 节是 2026-12-16 在提交 `a8194f9` 上对照代码核对过的事实）。片段尚未在 Mac 上编译，集成后请自己编译一次。
+  组合使用的写法和检查清单（第 6 节是 2026-12-16 在提交 `a8194f9` 上对照代码核对过的事实）。第 3、4 节的 Swift 代码块在 2026-12-25 用 Xcode 27.2（27B52）编译过（通用 iOS 模拟器目标，Swift 5 语言模式），没有运行；用编码助手执行本 skill 尚未试过。集成后请自己编译一次。
 - **[EN]** What the skill covers: the SwiftPM install, the web view pool, the engine and a module, the origin rules, the
   Ajax hook, the upstream migration, composing it with CYLTabBarController, CollectionViewClassifyMenu,
   CYLSearchViewController and CYLTableViewPlaceHolder, and a checklist (section 6 holds facts checked against the code
-  on 2026-12-16 at commit `a8194f9`). The snippets are not yet compiled on a Mac; build once after integrating.
+  on 2026-12-16 at commit `a8194f9`). The Swift code blocks of sections 3 and 4.1 to 4.4 were compiled on 2026-12-25 with Xcode 27.2 (27B52), for the generic iOS Simulator destination in Swift 5 language mode, and not run; using the skill with a coding assistant is untested. Build once after integrating.
 - **[CN]** 不用编码助手？见下方 [安装](#安装--installation)。**[EN]** No coding assistant? See
   [Installation](#安装--installation) below.
 
@@ -91,7 +91,7 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
     call `engine.config.applyPageRules(forPageURL:)` on every main-frame navigation.
 11. **Optional: HTTPDNS, offline packages, tab bar, search field / 可选：HTTPDNS、离线包、Tab、搜索栏.** `CYLWebHostMapping.setHostMappings`,
     `CYLOfflinePackage` (`cyl-offline://` scheme) and the compositions with the sibling libraries are in the skill, sections 3 and 4.
-12. **Build, then run the checklist / 编译并执行清单.** Build once on a Mac (the skill's snippets are not compiled), then go through
+12. **Build, then run the checklist / 编译并执行清单.** Build once on a Mac (the skill's snippets were compiled with Xcode 27.2 only), then go through
     the skill's section 5 checklist. If something fails, read [docs/Issues.md](docs/Issues.md) and [docs/FAQ.md](docs/FAQ.md) first.
 13. **Update the skill later / 以后更新 skill.** Run the same `curl` again after you move to a newer commit of the library, so the
     skill matches the code you build. 升级库之后重新执行同一条 `curl`。

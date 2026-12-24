@@ -173,6 +173,7 @@ by the naming rules. Task 4, implement the to-fix and optimization parts of `iss
   from `TS/src`; [Issues.md](Issues.md) rows 83 and 82 from PR 1 with the `CYL` names of PR 3; both task lists kept
   here (PR 1's task 8 is task 10 now). Not squashed: two of the branches belong to other sessions and already hold
   each other's commits.
+- Note on task 22, 2026-12-25: the Swift snippets of the skill and of `README.md` were compiled with Xcode 27.2 (27B52) against `8e10dfe` (generic iOS Simulator), not run. Swift 5 mode builds; Swift 6 mode needs the `@preconcurrency` additions the skill names. / [CN] 2026-12-25：skill 与 `README.md` 的 Swift 片段已用 Xcode 27.2 编译过，未运行：Swift 5 模式直接通过；Swift 6 模式需要 skill 中列出的 `@preconcurrency`。
 - [ ] Task 22 (score 85, added 2026-12-12; written as task 10 on its branch, then task 12 on `master`; renumbered to 22 when pull request 6 brought its own tasks 12 and 13; first renumbered when `master` already had
   tasks 10 and 11). Owner prompt (verbatim): "advisor 继续 学习 本项目如何应用在CYLTabBar cvcm
   cylplaceholder cylsearchviewController 生成人供第三方使用的skills 文件，生成新的skills文件到docs文件夹，并更新readme

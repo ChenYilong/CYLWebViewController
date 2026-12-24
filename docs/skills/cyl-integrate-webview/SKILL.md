@@ -7,7 +7,7 @@ description: Integrate CYLWebViewController (a WKWebView JSBridge with Ajax / Fe
 
 | 中文 | English |
 | --- | --- |
-| 这是给**使用本库的 App 或库**的 skill：把本文件交给你的编码助手（Claude Code、Codex、Cursor 等），它会按下面的步骤集成。本库自己的开发规则在 `AGENTS.md`，与你无关。内容来自本仓库的 `Package.swift`、`Sources/`、`README.md`、`docs/FAQ.md`、`docs/Examples.md`，以及四个兄弟仓库的 `Package.swift`、源码与 README（2026-12-12 读取）。所有代码片段写于 Linux，**没有在 Mac 上编译**，集成后请自己编译一次。 | This skill is for **an app or library that uses this library**: hand this file to your coding assistant (Claude Code, Codex, Cursor and others) and it integrates by the steps below. The library's own development rules live in `AGENTS.md` and do not concern you. It is drawn from this repository's `Package.swift`, `Sources/`, `README.md`, `docs/FAQ.md` and `docs/Examples.md`, and from the `Package.swift`, sources and READMEs of the four sibling repositories (read 2026-12-12). Every snippet was written on Linux and is **not compiled on a Mac**; build once after integrating. |
+| 这是给**使用本库的 App 或库**的 skill：把本文件交给你的编码助手（Claude Code、Codex、Cursor 等），它会按下面的步骤集成。本库自己的开发规则在 `AGENTS.md`，与你无关。内容来自本仓库的 `Package.swift`、`Sources/`、`README.md`、`docs/FAQ.md`、`docs/Examples.md`，以及四个兄弟仓库的 `Package.swift`、源码与 README（2026-12-12 读取）。代码片段写于 Linux；2026-12-25 用 Xcode 27.2（27B52）对本库提交 `8e10dfe` 编译过第 3 节与 4.1 至 4.4 的 Swift 代码块（通用 iOS 模拟器目标，Swift 5 语言模式），只编译、没有运行；第 2 节与第 4 节的 `dependencies:` 片段只做过依赖解析，表格里的行内代码没有编译。用编码助手执行本 skill 尚未试过。集成后请自己编译一次。 | This skill is for **an app or library that uses this library**: hand this file to your coding assistant (Claude Code, Codex, Cursor and others) and it integrates by the steps below. The library's own development rules live in `AGENTS.md` and do not concern you. It is drawn from this repository's `Package.swift`, `Sources/`, `README.md`, `docs/FAQ.md` and `docs/Examples.md`, and from the `Package.swift`, sources and READMEs of the four sibling repositories (read 2026-12-12). The snippets were written on Linux; the Swift blocks of section 3 and sections 4.1 to 4.4 were compiled on 2026-12-25 with Xcode 27.2 (27B52) against commit `8e10dfe` of this library (generic iOS Simulator destination, Swift 5 language mode), built and not run; the `dependencies:` fragments of sections 2 and 4 were only resolved, and inline code in the tables was not compiled. Using this skill with a coding assistant is untested. Build once after integrating. |
 
 ## 1. 先判断 / Decide first
 
@@ -131,14 +131,14 @@ var res = window.CYLJSBridge.syncCall('app', 'title', {});   // [CN] 做不到�
 
 | 中文 | English |
 | --- | --- |
-| 兄弟库都通过 **`-Swift` 镜像**接入（只含源码，比主仓库小得多）。它们共用 `https://github.com/ChenYilong/CYLTabBarController-Swift.git`；版本要求各不相同（CollectionViewClassifyMenu 与 CYLSearchViewController 的源码仓库写 `from: "1.100.2"`，CYLTableViewPlaceHolder 的源码仓库写 `from: "1.100.6"`，而它的 `-Swift` 镜像当前写 `from: "1.100.1"`），SwiftPM 会选一个满足全部要求的版本。下面的版本号是 2026-12-12 用 `git ls-remote --tags` 核对过的已有 tag（TabBar 镜像最新 `1.101.2`，分类菜单镜像 `1.0.5`，搜索镜像 `0.1.4`，占位图镜像 `2.0.3`）。**不要同时引用主仓库和镜像**（两份同名包）。CYLSearchViewController 依赖 `CYLTableViewPlaceHolder-Swift`，所以 App 同时用占位图时也写这个镜像地址。 | The siblings come in through their **`-Swift` mirrors** (sources only, far smaller than the main repositories). They share `https://github.com/ChenYilong/CYLTabBarController-Swift.git`; their requirements differ (the source repositories of CollectionViewClassifyMenu and CYLSearchViewController write `from: "1.100.2"`, CYLTableViewPlaceHolder's writes `from: "1.100.6"` while its `-Swift` mirror currently writes `from: "1.100.1"`), and SwiftPM picks one version that satisfies all of them. The versions below are existing tags checked with `git ls-remote --tags` on 2026-12-12 (tab bar mirror newest `1.101.2`, classify menu mirror `1.0.5`, search mirror `0.1.4`, placeholder mirror `2.0.3`). **Never reference both a main repository and its mirror** (two same-named packages). CYLSearchViewController depends on `CYLTableViewPlaceHolder-Swift`, so an app that also uses placeholders writes that mirror URL too. |
+| 除 CYLSearchViewController 外，兄弟库通过 **`-Swift` 镜像**接入（只含源码，比主仓库小得多）。**CYLSearchViewController 要写主仓库**：本库的核心已按提交依赖它，App 必须写同一个地址和同一个 `revision:`（以本库 `Package.swift` 为准）。写它的 `-Swift` 镜像会因两个同名目标而解析失败；写另一个提交会因两个不同的 revision 要求而解析失败。各兄弟库共用 `https://github.com/ChenYilong/CYLTabBarController-Swift.git`，版本要求各不相同（CollectionViewClassifyMenu 与 CYLSearchViewController 的源码仓库写 `from: "1.100.2"`，CYLTableViewPlaceHolder 的源码仓库写 `from: "1.100.6"`，而它的 `-Swift` 镜像当前写 `from: "1.100.1"`），SwiftPM 会选一个满足全部要求的版本。CYLSearchViewController 依赖 `CYLTableViewPlaceHolder-Swift`，所以 App 同时用占位图时也写这个镜像地址。下面的依赖块在 2026-12-25 用 Xcode 27.2 对 `master`（`7cd939b`）解析通过。其他版本号是 2026-12-12 用 `git ls-remote --tags` 核对过的已有 tag（TabBar 镜像最新 `1.101.2`，分类菜单镜像 `1.0.5`，占位图镜像 `2.0.3`）。**不要同时引用主仓库和镜像**（两份同名包）。 | Except for CYLSearchViewController, the siblings come in through their **`-Swift` mirrors** (sources only, far smaller than the main repositories). **CYLSearchViewController is the main repository**: the core of this library already depends on it by commit, and the app has to write the same URL and the same `revision:` (take it from this library's `Package.swift`). Its `-Swift` mirror fails to resolve (two targets with one name); another commit fails to resolve (two different revision requirements). The siblings share `https://github.com/ChenYilong/CYLTabBarController-Swift.git`; their requirements differ (the source repositories of CollectionViewClassifyMenu and CYLSearchViewController write `from: "1.100.2"`, CYLTableViewPlaceHolder's writes `from: "1.100.6"` while its `-Swift` mirror currently writes `from: "1.100.1"`), and SwiftPM picks one version that satisfies all of them. CYLSearchViewController depends on `CYLTableViewPlaceHolder-Swift`, so an app that also uses placeholders writes that mirror URL too. The block below resolved against `master` (`7cd939b`) with Xcode 27.2 on 2026-12-25. The other versions are existing tags checked with `git ls-remote --tags` on 2026-12-12 (tab bar mirror newest `1.101.2`, classify menu mirror `1.0.5`, placeholder mirror `2.0.3`). **Never reference both a main repository and its mirror** (two same-named packages). |
 
 ```swift
 dependencies: [
     .package(url: "https://github.com/ChenYilong/CYLWebViewController.git", branch: "master"),
     .package(url: "https://github.com/ChenYilong/CYLTabBarController-Swift.git", from: "1.100.6"),
     .package(url: "https://github.com/ChenYilong/CollectionViewClassifyMenu-Swift.git", from: "1.0.5"),
-    .package(url: "https://github.com/ChenYilong/CYLSearchViewController-Swift.git", from: "0.1.0"),
+    .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "0f06d696620c00bd4c2dc302531fe1dfe9a06d25"),
     .package(url: "https://github.com/ChenYilong/CYLTableViewPlaceHolder-Swift.git", from: "2.0.0"),
 ],
 ```
@@ -147,10 +147,12 @@ dependencies: [
 | --- | --- |
 | 本仓库示例的统一设计（[docs/Examples.md](https://github.com/ChenYilong/CYLWebViewController/blob/master/docs/Examples.md)）：CYLTabBarController 作根，Browser 页导航栏里是 CYLSearchBarView，Demos 页是 CollectionViewClassifyMenu 标签列表，加号按钮打开自检页。下面的片段按这个设计组合；iOS 示例 `CYLWebViewControllerDemo/` 已在仓库中（CI 的 Demo 任务会编译它，但不会运行它）；可复制的集成代码是它的 `WebViewController.swift` 与 `DemoModules.swift`。 | This repository's example design ([docs/Examples.md](https://github.com/ChenYilong/CYLWebViewController/blob/master/docs/Examples.md)): CYLTabBarController as the root, a CYLSearchBarView in the Browser page's navigation bar, a CollectionViewClassifyMenu tag list on the Demos page, a self-check page behind the plus button. The snippets below compose that design; the iOS example `CYLWebViewControllerDemo/` is in the repository (the CI Demo job builds it but never launches it); the integration code to copy is its `WebViewController.swift` and `DemoModules.swift`. |
 | 现状（2026-12-16 在 `a8194f9` 核对）：核心**已经直接依赖 CYLSearchViewController**（`Package.swift` 的目标依赖），并带有现成的浏览器页 `CYLWebBrowserViewController`（`Browser/`）。下面 4.2 与 4.4 的片段仍然是自己接线的写法，不依赖该类；该类的使用方法本 skill 尚未验证。 | State (checked 2026-12-16 at `a8194f9`): the core **already depends on CYLSearchViewController** directly (a target dependency in `Package.swift`) and ships a ready-made browser page, `CYLWebBrowserViewController` (`Browser/`). The snippets in 4.2 and 4.4 below still wire things by hand and do not use that class; how to use the class is not verified in this skill yet. |
+| **Swift 6 语言模式**（2026-12-25，Xcode 27.2）：片段需要三处补充：4.2 写 `@preconcurrency CYLSearchBarViewDelegate`；4.3 写 `@preconcurrency CYLMenuDataSource, @preconcurrency CYLMenuDelegate`。README 里设置 `CYLJSBridgeConfig` 静态属性的代码要写 `@preconcurrency import CYLWebViewController`。加上后可以编译，仍有关于主线程隔离的警告。Swift 5 模式下不需要这些。 | **Swift 6 language mode** (2026-12-25, Xcode 27.2): the snippets need three additions: `@preconcurrency CYLSearchBarViewDelegate` in 4.2, and `@preconcurrency CYLMenuDataSource, @preconcurrency CYLMenuDelegate` in 4.3. The README code that sets the static properties of `CYLJSBridgeConfig` needs `@preconcurrency import CYLWebViewController`. With these it compiles, and warnings about main actor isolation remain. Swift 5 mode needs none of this. |
 
 ### 4.1 CYLTabBarController：浏览器作为一个 Tab / A browser tab
 
 ```swift
+import UIKit
 import CYLTabBarController
 
 // [CN] 先注册页面，再在主线程从配置文件创建 / [EN] Register pages first, then build from the file on the main thread
@@ -176,6 +178,8 @@ do {
 ### 4.2 CYLSearchViewController：地址栏 / The address field
 
 ```swift
+import UIKit
+import WebKit
 import CYLSearchViewController
 
 final class CYLAppBrowserViewController: CYLAppWebViewController, CYLSearchBarViewDelegate {
@@ -203,11 +207,12 @@ final class CYLAppBrowserViewController: CYLAppWebViewController, CYLSearchBarVi
 | 中文 | English |
 | --- | --- |
 | 不要用 `UISearchBar` / `UISearchController` 做地址栏，兄弟库的规则是所有搜索框都用 `CYLSearchBarView`，并保留它默认的搜索按钮。 | Do not use `UISearchBar` / `UISearchController` for the address field: the siblings' rule is that every search field is a `CYLSearchBarView` that keeps its default search button. |
-| `CYLAppWebViewController` 已是 `WKNavigationDelegate`；若父类也实现了 `webView(_:didFinish:)`（例如 4.4 的 HUD），子类这里要写 `override` 并调用 `super`（未编译验证）。 | `CYLAppWebViewController` is already the `WKNavigationDelegate`; if the base class also implements `webView(_:didFinish:)` (the HUD of 4.4, for example), the subclass writes `override` and calls `super` here (not compiled). |
+| `CYLAppWebViewController` 已是 `WKNavigationDelegate`；若父类也实现了 `webView(_:didFinish:)`（例如 4.4 的 HUD），子类这里要写 `override` 并调用 `super`（2026-12-25 编译过这种写法，未运行）。 | `CYLAppWebViewController` is already the `WKNavigationDelegate`; if the base class also implements `webView(_:didFinish:)` (the HUD of 4.4, for example), the subclass writes `override` and calls `super` here (this form was compiled on 2026-12-25, not run). |
 
 ### 4.3 CollectionViewClassifyMenu：页面目录标签 / A tag list of pages
 
 ```swift
+import UIKit
 import CollectionViewClassifyMenu
 
 final class CYLAppDemosViewController: UIViewController, CYLMenuDataSource, CYLMenuDelegate {
@@ -283,7 +288,7 @@ func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError 
 
 | 中文 | English |
 | --- | --- |
-| 1. 在 Mac 上用 Xcode 16.3 以上编译（本 skill 的片段**未编译**）；依赖图里每个兄弟库只有一份。 | 1. Build on a Mac with Xcode 16.3 or later (the snippets here are **not compiled**); the package graph has one copy of each sibling. |
+| 1. 在 Mac 上用 Xcode 16.3 以上编译（本 skill 的片段只用 Xcode 27.2 编译过）；依赖图里每个兄弟库只有一份。 | 1. Build on a Mac with Xcode 16.3 or later (the snippets here were compiled with Xcode 27.2 only); the package graph has one copy of each sibling. |
 | 2. 页面里 `window.CYLJSBridge` 存在，`CYLJSBridgeReady` 事件触发，`bridgeReadyCallback` 被调用。 | 2. `window.CYLJSBridge` exists on the page, the `CYLJSBridgeReady` event fires, and `bridgeReadyCallback` runs. |
 | 3. `call` 收到回调；`syncCall` 一个不存在的方法返回 null。 | 3. `call` gets its callback; `syncCall` of a method that does not exist returns null. |
 | 4. 不在 `allowedOriginRules` 里的页面（或 iframe）调用不到模块（控制台有 `CYLJSBridge Warning`）。 | 4. A page (or iframe) outside `allowedOriginRules` cannot reach a module (the console shows `CYLJSBridge Warning`). |
