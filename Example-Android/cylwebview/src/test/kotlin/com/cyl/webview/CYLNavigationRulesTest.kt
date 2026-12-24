@@ -69,7 +69,7 @@ class CYLNavigationRulesTest {
         report.started()
         assertEquals(true, report.stopped())
         assertEquals(true, report.dropsProgress)
-        assertEquals(false, report.forwardsWebViewFinish)
+        assertEquals(false, report.webViewFinished())
         assertEquals(false, report.stopped())
     }
 
@@ -81,16 +81,38 @@ class CYLNavigationRulesTest {
         assertEquals(true, report.stopped())
         report.newLoad()
         assertEquals(false, report.dropsProgress)
-        assertEquals(false, report.forwardsWebViewFinish)
+        assertEquals(false, report.webViewFinished())
         report.started()
-        assertEquals(true, report.forwardsWebViewFinish)
+        assertEquals(true, report.webViewFinished())
+    }
+
+    // [EN] A link that never commits (a download, a 204) reports no start: its end must still close it. [CN] 从不提交的链接（下载、204）不会报告开始：它的结束仍须结束加载状态。
+    @Test
+    fun afterTheStoppedPagesEndTheNextEndIsForwardedEvenWithoutAStart() {
+        val report = CYLLoadReport()
+        report.started()
+        report.stopped()
+        assertEquals(false, report.webViewFinished())
+        report.newLoad()
+        report.progressShown(10)
+        assertEquals(true, report.webViewFinished())
+    }
+
+    @Test
+    fun aNewLoadBeforeTheStoppedPagesEndDropsOneEndOnly() {
+        val report = CYLLoadReport()
+        report.started()
+        report.stopped()
+        report.newLoad()
+        assertEquals(false, report.webViewFinished())
+        assertEquals(true, report.webViewFinished())
     }
 
     @Test
     fun aStopWithNothingOpenClosesNothing() {
         val report = CYLLoadReport()
         assertEquals(false, report.stopped())
-        assertEquals(true, report.forwardsWebViewFinish)
+        assertEquals(true, report.webViewFinished())
         report.started()
         report.ended()
         assertEquals(false, report.stopped())

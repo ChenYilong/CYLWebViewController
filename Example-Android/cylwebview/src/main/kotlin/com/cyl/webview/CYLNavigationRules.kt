@@ -45,20 +45,30 @@ internal fun cylClearsHistoryNow(pending: Boolean, finished: String?, shown: Str
 
 /**
  * [EN] What the container has reported of the current load, so that a stop closes it exactly once. A WebView still reports progress and
- *      an end for a load that was stopped: the progress is dropped until a new load, the end until a page really starts or fails.
- * [CN] 容器已上报的当前加载状态，保证停止操作恰好结束它一次。WebView 对已停止的加载仍会上报进度与结束：进度在下一次加载之前丢弃，
- *      结束在页面真正开始或失败之前丢弃。
+ *      an end for a load that was stopped: both are dropped until a new load. If no end came before the new load, one more is dropped,
+ *      since it is the stopped one's; a page that starts or fails ends the dropping.
+ * [CN] 容器已上报的当前加载状态，保证停止操作恰好结束它一次。WebView 对已停止的加载仍会上报进度与结束：两者在下一次加载之前丢弃。
+ *      新加载之前没有收到过结束时，再丢弃一次（它属于已停止的加载）；页面开始或失败后不再丢弃。
  */
 internal class CYLLoadReport {
     var dropsProgress = false
         private set
     private var open = false
     private var closedByStop = false
+    private var stoppedEndSeen = false
+    private var loadedSinceStop = false
 
-    val forwardsWebViewFinish: Boolean get() = !closedByStop
+    /** [EN] Call once for every end the WebView reports; true when it is to be forwarded. [CN] WebView 每上报一次结束调用一次；应当转发时返回 true。 */
+    fun webViewFinished(): Boolean {
+        if (!closedByStop) return true
+        stoppedEndSeen = true
+        if (loadedSinceStop) closedByStop = false
+        return false
+    }
 
     fun newLoad() {
         dropsProgress = false
+        if (stoppedEndSeen) closedByStop = false else loadedSinceStop = closedByStop
     }
 
     fun started() {
@@ -86,6 +96,8 @@ internal class CYLLoadReport {
         if (!open) return false
         open = false
         closedByStop = true
+        stoppedEndSeen = false
+        loadedSinceStop = false
         return true
     }
 }
