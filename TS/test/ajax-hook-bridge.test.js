@@ -50,7 +50,9 @@ function createOriginXhr() {
 function page(options) {
   const native = [];
   const OriginXhr = createOriginXhr();
+  const listeners = [];
   const window = {
+    addEventListener(type, listener, capture) { listeners.push({ type, listener, capture }); },
     XMLHttpRequest: OriginXhr,
     location: (options && options.location) || { protocol: 'https:', hostname: 'example.com', port: '', href: 'https://example.com/a' },
     crypto: options && options.crypto,
@@ -90,7 +92,9 @@ function page(options) {
   XHR.setupHook();
   XHR.enableAjaxHook(true);
   return {
-    window, native, XHR, OriginXhr, forwarded,
+    window, native, XHR, OriginXhr, forwarded, listeners,
+    // [EN] The window events the bridge listens to, then the ones of the page. [CN] 桥接监听的 window 事件，随后是页面的。
+    emit(type, event) { listeners.filter((entry) => entry.type === type).forEach((entry) => entry.listener(event)); },
     methods() { return native.map(function (call) { return call.method; }); },
     last(method) { return native.filter(function (call) { return call.method === method; }).pop(); },
     answer(state) { XHR.setProperties(JSON.stringify(state)); },
@@ -669,4 +673,75 @@ test('the empty address of a page is the page itself', () => {
 
 test('the empty address of an about: document stays empty, so it resolves against the base address', () => {
   assert.strictEqual(fetchedEmpty({ protocol: 'about:', href: 'about:srcdoc' }), '');
+});
+
+// [EN] The fetch of the bundle on the hooked XMLHttpRequest of a fake page. [CN] 模拟页面上基于 hook 的 XMLHttpRequest 的 fetch。
+function fetchOn(p) {
+  const self = { location: p.window.location, fetch: null };
+  return new Function('self', 'XMLHttpRequest', 'setTimeout', fetchSource + '\nreturn { fetch: fetch, Request: Request };')(self, p.window.XMLHttpRequest, setTimeout);
+}
+
+test('fetch keepalive reaches the open message, and the request is handed over before fetch returns', () => {
+  const p = page();
+  const { fetch } = fetchOn(p);
+  fetch('/beacon', { method: 'POST', body: 'x', keepalive: true });
+  // [EN] No tick: a page that is being left runs no more timers. [CN] 不等待：正在离开的页面不再执行定时器。
+  assert.deepStrictEqual(p.methods(), ['open', 'setRequestHeader', 'send']);
+  assert.strictEqual(p.last('open').params.keepalive, true);
+});
+
+test('keepalive of a Request is kept through clone; the options win; absent when not true', async () => {
+  const p = page();
+  const { fetch, Request } = fetchOn(p);
+  const kept = new Request('/a', { keepalive: true });
+  const sent = async (input, options) => {
+    fetch(input, options);
+    await tick();
+    return p.last('open').params;
+  };
+  assert.strictEqual((await sent(kept)).keepalive, true);
+  assert.strictEqual((await sent(kept.clone())).keepalive, true);
+  assert.strictEqual((await sent(new Request(kept))).keepalive, true);
+  assert.strictEqual('keepalive' in (await sent(kept, { keepalive: false })), false);
+  assert.strictEqual('keepalive' in (await sent('/b')), false);
+  assert.strictEqual((await sent(new Request('/c'), { keepalive: true })).keepalive, true);
+});
+
+// [EN] A page shown again from the back/forward cache: native code cancelled its requests when it was left.
+// [CN] 从后退/前进缓存中重新显示的页面：离开时原生已取消它的请求。
+test('pageshow persisted ends the open requests with error; requests made from then on stay', async () => {
+  const p = page();
+  const first = new p.window.XMLHttpRequest();
+  const second = new p.window.XMLHttpRequest();
+  const log = record(first);
+  const secondLog = record(second);
+  let again = null;
+  first.addEventListener('error', () => {
+    again = new p.window.XMLHttpRequest();
+    again.open('GET', '/again');
+    again.send();
+  });
+  for (const xhr of [first, second]) { xhr.open('GET', '/slow'); xhr.send(); }
+  await tick();
+  const listener = p.listeners.find((entry) => entry.type === 'pageshow');
+  assert.ok(listener && listener.capture === true, 'registered before the page, in the capture phase');
+  p.emit('pageshow', { persisted: false });
+  assert.strictEqual(first.readyState, 1);
+  p.window.addEventListener('pageshow', () => {
+    const own = new p.window.XMLHttpRequest();
+    own.open('GET', '/own');
+    own.send();
+  });
+  const ids = p.native.filter((call) => call.method === 'open').map((call) => call.params.id);
+  p.emit('pageshow', { persisted: true });
+  for (const events of [log, secondLog]) {
+    assert.deepStrictEqual(events.callbacks, ['readystatechange:4', 'error', 'loadend']);
+  }
+  await tick();
+  const open = Object.keys(p.XHR.cache).map(Number);
+  assert.strictEqual(open.length, 2, 'the request of the error handler and the one of the page\'s pageshow handler');
+  assert.strictEqual(open.some((id) => ids.indexOf(id) >= 0), false);
+  // [EN] A late answer of native code changes nothing. [CN] 原生迟到的应答不改变任何状态。
+  p.answer({ id: ids[0], readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'late' });
+  assert.strictEqual(log.callbacks.length, 3);
 });

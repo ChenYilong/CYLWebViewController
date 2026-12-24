@@ -219,7 +219,7 @@ export class CYLJSBridgeEngine {
   onPageBegin(): void {
     this.isBridgeReady = false;
     if (this.ajaxModule !== null) {
-      this.ajaxModule.cancelAll();
+      this.ajaxModule.cancelAll(true);
     }
     this.dispatcher.pageStarted();
   }

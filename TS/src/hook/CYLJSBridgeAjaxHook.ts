@@ -571,7 +571,9 @@ function proxyAjax(proxy, win) {
           counter.cylPendingSends--;
           onRequest(config, new RequestHandler(xhr, config));
         }
-        config.async === false ? req() : setTimeout(req)
+        // [EN] `sendNow` on the xhr: its callbacks are set already, and the page may be left before a timer runs.
+        // [CN] xhr 上的 `sendNow`：回调已经设置好，而页面可能在定时器执行前就已离开。
+        config.async === false || this.sendNow ? req() : setTimeout(req)
         return true;
       }
     },
@@ -726,6 +728,8 @@ function referrerPolicy(): string {
 //      fragment; '' for none. Native code reduces it to the origin for another origin, and drops it from https to http.
 // [CN] 发往 `url` 的请求的 `referer`，与浏览器一致取自页面本身：去掉片段的页面地址；'' 表示不发送。发往其他源时原生只发送源，
 //      https 到 http 时不发送。
+// [EN] A native side from before this change ignores '' and falls back to the frame address.
+// [CN] 本次改动之前的原生端会忽略 ''，并退回使用 frame 地址。
 function refererOfPage(url: string): string | null {
 	const policy: string = referrerPolicy();
 	if (policy === 'no-referrer') {
@@ -919,6 +923,32 @@ export class _CYLJSBridgeXHR {
 			proxy: proxy,
 			version: version
 		};
+		// [EN] Registered before the page's own listeners, in the capture phase: their requests are not among the old ones.
+		// [CN] 在页面自己的监听器之前、于捕获阶段注册：它们发出的请求不会混入旧请求。
+		if (typeof window.addEventListener === 'function') {
+			window.addEventListener('pageshow', _CYLJSBridgeXHR.onPageShow as any, true);
+		}
+	}
+
+	/**
+	 * [EN] A page shown again from the back/forward cache: native code cancelled its requests when it was left and sends
+	 *      nothing for them, so each one still open ends with `error`, as in a browser.
+	 * [CN] 从后退/前进缓存中重新显示的页面：离开时原生已取消其请求且不再发送任何消息，因此仍未结束的请求以 `error` 结束，与浏览器一致。
+	 */
+	private static onPageShow: Function = (event: any) => {
+		if (!event || event.persisted !== true) {
+			return;
+		}
+		// [EN] All are forgotten before the first event: a request its handler sends is a new one.
+		// [CN] 在第一个事件之前全部移除：事件处理函数里发出的请求是新请求。
+		let left: any[] = Object.keys(_CYLJSBridgeXHR.cache).map((id: any) => _CYLJSBridgeXHR.cache[id]);
+		left.forEach((record: any) => _CYLJSBridgeXHR.forget(record));
+		left.forEach((record: any) => {
+			// [EN] Unless a handler opened this xhr again. [CN] 除非某个处理函数重新 open 了该 xhr。
+			if (record.xhr.config === record.config) {
+				finishWithError(record.xhr, eventError);
+			}
+		});
 	}
 
 	/**
@@ -1015,7 +1045,7 @@ export class _CYLJSBridgeXHR {
 		let timeout: number = requestAsync ? (Number(xhrProxy.timeout) || 0) : 0;
 		state.timeout = timeout;
 
-		window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'open', {
+		let opened: any = {
 			"id" : id,
 			"method" : config.method,
 			"url" : _CYLJSBridgeXHR.addressToSend(config.url),
@@ -1027,7 +1057,13 @@ export class _CYLJSBridgeXHR {
 			"useragent" : navigator.userAgent,
 			"async" : requestAsync,
 			"withCredentials" : !!config.withCredentials
-		});
+		};
+		// [EN] `fetch(…, {keepalive: true})`: native code does not cancel it when the page is left.
+		// [CN] `fetch(…, {keepalive: true})`：页面离开时原生不取消该请求。
+		if (xhrProxy.cylKeepalive) {
+			opened["keepalive"] = true;
+		}
+		window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'open', opened);
 
 		for (let headerName in config.headers) {
 			window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'setRequestHeader', {

@@ -560,6 +560,8 @@ class CYLAjaxRequestState {
   done: boolean = false;
   silent: boolean = false;
   sending: boolean = false;
+  // [EN] `fetch(…, {keepalive: true})`: goes on after the page is left. [CN] `fetch(…, {keepalive: true})`：页面离开后继续。
+  keepalive: boolean = false;
 
   constructor(id: string) {
     this.id = id;
@@ -728,8 +730,12 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     }
   }
 
-  /** [EN] A new page: its requests end, with no message to the page. [CN] 新页面：旧请求结束，且不向页面发消息。 */
-  cancelAll(): void {
+  /**
+   * [EN] A new page: its requests end, with no message to the page. With `keepsKeepalive` (a page was left) a keepalive
+   *      request that was sent goes on, also with no message.
+   * [CN] 新页面：旧请求结束，且不向页面发消息。`keepsKeepalive` 为 true（页面已离开）时，已发送的 keepalive 请求继续执行，同样不发消息。
+   */
+  cancelAll(keepsKeepalive: boolean = false): void {
     this.pageNumber++;
     this.topOrigin = null;
     this.asking = false;
@@ -738,7 +744,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     this.requests.clear();
     current.forEach((request: CYLAjaxRequestState): void => {
       request.silent = true;
-      this.abort(request);
+      if (!(keepsKeepalive && request.keepalive && request.async && request.sending)) {
+        this.abort(request);
+      }
     });
   }
 
@@ -798,6 +806,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     const given = this.text(params, 'referer');
     request.pageReferer = given !== null && /[\r\n\u0000]/.test(given) ? null : given;
     request.withCredentials = params['withCredentials'] === true;
+    request.keepalive = params['keepalive'] === true;
     if (!METHODS.includes(method) || absolute === null) {
       this.finish(request, this.errorProperties(request, 405, 'Method Not Allowed', 'error'), null);
       return;
@@ -1123,10 +1132,14 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         const headersProperties = this.stateProperties(request, STATE_HEADERS_RECEIVED, status, statusText);
         headersProperties['headers'] = pageHeaders;
         headersProperties['responseURL'] = url.split('#')[0];
-        this.sendProperties(headersProperties);
+        if (!request.silent) {
+          this.sendProperties(headersProperties);
+        }
         const loadingProperties = this.stateProperties(request, STATE_LOADING, status, statusText);
         loadingProperties['responseURL'] = url.split('#')[0];
-        this.sendProperties(loadingProperties);
+        if (!request.silent) {
+          this.sendProperties(loadingProperties);
+        }
         const result = this.stateProperties(request, STATE_DONE, status, statusText);
         result['headers'] = pageHeaders;
         // [EN] The address after the redirects, the page's `responseURL`; only for an answer that passed CORS.

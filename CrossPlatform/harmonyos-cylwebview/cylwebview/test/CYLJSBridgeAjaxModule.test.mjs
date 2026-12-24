@@ -932,3 +932,30 @@ test('the states before the last one name the address after the redirects', asyn
   const named = t.props().filter((p) => p.readyState >= 2).map((p) => [p.readyState, p.responseURL]);
   assert.deepEqual(named, [2, 3, 4].map((state) => [state, 'https://app.example/landing']));
 });
+
+test('a new page keeps a sent keepalive request running, with no message to the page', async () => {
+  const answers = [];
+  const t = make(() => new Promise((resolve) => answers.push(resolve)));
+  const ended = [];
+  t.mod.onRequestFinished = (url, status) => ended.push(status);
+  t.call('open', { id: 1, method: 'GET', url: '/kept', href: page, async: true, keepalive: true });
+  t.call('send', { id: 1 });
+  t.call('open', { id: 2, method: 'GET', url: '/other', href: page, async: true });
+  t.call('send', { id: 2 });
+  t.call('open', { id: 3, method: 'GET', url: '/never-sent', href: page, async: true, keepalive: true });
+  const before = t.scripts.length;
+  t.mod.cancelAll(true);
+  assert.deepEqual(t.aborted, [token(2)]);
+  answers.forEach((resolve) => resolve(reply(200)));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(t.scripts.length, before);
+  assert.ok(ended.includes(200), 'the keepalive request got its answer');
+});
+
+test('cancelAll of a switched-off hook ends keepalive requests too', () => {
+  const t = make(() => new Promise(() => {}));
+  t.call('open', { id: 1, method: 'GET', url: '/kept', href: page, async: true, keepalive: true });
+  t.call('send', { id: 1 });
+  t.mod.cancelAll();
+  assert.deepEqual(t.aborted, [token(1)]);
+});

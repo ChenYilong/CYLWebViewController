@@ -92,6 +92,7 @@ class CYLJSBridgeAjaxModuleTest {
                 "/landing" -> response = "landing:$described".toByteArray()
                 "/json" -> { contentType = "application/json"; extra = "X-CYL-Trace: json-1\r\n"; response = "{\"a\":[1,2]}".toByteArray() }
                 "/slow" -> { Thread.sleep(3000); response = "slow".toByteArray() }
+                "/slow-kept" -> { Thread.sleep(1000); extra = "Set-Cookie: kept=1; Path=/\r\n"; response = "kept".toByteArray() }
                 "/r302" -> { status = "302 Found"; extra = "Location: /landing\r\nSet-Cookie: hop=1; Path=/\r\n" }
                 "/r307" -> { status = "307 Temporary Redirect"; extra = "Location: /echo\r\n" }
                 "/cookies" -> { extra = "Set-Cookie: a=1; Path=/\r\nSet-Cookie: b=2; Path=/; HttpOnly\r\n"; response = "set".toByteArray() }
@@ -330,6 +331,23 @@ class CYLJSBridgeAjaxModuleTest {
         assertTrue(states(id).none { it.getInt("readyState") == 4 })
         // [EN] The id belongs to the new page now. [CN] 该 id 现在属于新页面。
         call("abort", JSONObject().put("id", id))
+    }
+
+    // [EN] `fetch(…, {keepalive: true})`: the answer is still taken (its cookie is saved), and no state reaches the new page.
+    // [CN] `fetch(…, {keepalive: true})`：应答仍会接收（其 Cookie 被保存），且没有任何状态到达新页面。
+    @Test
+    fun aNewPageKeepsASentKeepaliveRequestWithoutAMessage() {
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", "GET").put("url", "/slow-kept").put("href", href).put("async", true).put("keepalive", true))
+        send(id)
+        Thread.sleep(300)
+        val before = states(id).size
+        module.cancelForNewPage()
+        val end = System.currentTimeMillis() + 5000
+        while (cookies.saved.none { it.startsWith("/slow-kept|") } && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertTrue(cookies.saved.toString(), cookies.saved.any { it.startsWith("/slow-kept|") })
+        Thread.sleep(500)
+        assertEquals(before, states(id).size)
     }
 
     @Test

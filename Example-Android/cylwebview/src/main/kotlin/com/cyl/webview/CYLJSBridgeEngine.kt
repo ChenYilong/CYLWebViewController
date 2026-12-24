@@ -278,7 +278,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         pageAddress = url
         replies.clear()
         isBridgeReady = false
-        ajaxModule?.cancelAll()
+        ajaxModule?.cancelForNewPage()
         dispatcher.pageStarted()
         pageStartedCallback?.invoke(this)
         injectOnOldWebView()

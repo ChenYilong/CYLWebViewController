@@ -136,6 +136,13 @@ class CYLJSBridgeXMLHttpRequest(
     @Volatile
     private var silent = false
 
+    // [EN] `fetch(…, {keepalive: true})`: goes on after the page is left. [CN] `fetch(…, {keepalive: true})`：页面离开后继续。
+    @Volatile
+    internal var isKeepalive = false
+
+    @Volatile
+    private var sent = false
+
     @Volatile
     private var done = false
 
@@ -182,6 +189,7 @@ class CYLJSBridgeXMLHttpRequest(
         this.url = url
         done = false
         aborted = false
+        sent = false
         sentByPrompt.set(false)
         headers.clear()
         if (!userAgent.isNullOrEmpty()) headers["User-Agent"] = userAgent
@@ -228,6 +236,7 @@ class CYLJSBridgeXMLHttpRequest(
             requestHeaders = LinkedHashMap(headers)
             async = this.async
             aborted = false
+            sent = true
         }
         val timeout = body?.optLong("timeout", 0L) ?: 0L
         if (async || responseCallback == null) {
@@ -285,6 +294,13 @@ class CYLJSBridgeXMLHttpRequest(
     fun cancel() {
         silent = true
         abort()
+    }
+
+    // [EN] The page was left: as [cancel], but a keepalive request that was sent goes on, with no message to any page.
+    // [CN] 页面已离开：同 [cancel]，但已发送的 keepalive 请求继续执行，且不向任何页面发消息。
+    internal fun leavePage() {
+        silent = true
+        if (!(isKeepalive && async && sent)) abort()
     }
 
     fun abort() {
@@ -547,6 +563,8 @@ class CYLJSBridgeXMLHttpRequest(
         .putOpt("frameOrigin", synchronized(this) { frameOrigin })
 
     private fun publish(properties: JSONObject) {
+        // [EN] Every message to the page: a cancelled or left request sends none. [CN] 所有发给页面的消息：已取消或已离开页面的请求一律不发。
+        if (silent) return
         val direct = synchronized(this) { reply }
         if (direct != null) direct(properties.toString()) else environment.sendProperties(properties)
     }

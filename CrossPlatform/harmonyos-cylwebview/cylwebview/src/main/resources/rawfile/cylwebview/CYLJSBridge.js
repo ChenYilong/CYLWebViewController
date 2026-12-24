@@ -381,6 +381,7 @@
       this.method = input.method;
       this.mode = input.mode;
       this.signal = input.signal;
+      this.keepalive = input.keepalive;
       if (!body && input._bodyInit != null) {
         body = input._bodyInit;
         input.bodyUsed = true;
@@ -396,6 +397,7 @@
     this.method = normalizeMethod(options.method || this.method || 'GET');
     this.mode = options.mode || this.mode || null;
     this.signal = options.signal || this.signal;
+    this.keepalive = options.keepalive !== undefined ? !!options.keepalive : !!this.keepalive;
     this.referrer = null;
 
     if ((this.method === 'GET' || this.method === 'HEAD') && body) {
@@ -553,6 +555,13 @@
       }
 
       xhr.open(request.method, fixUrl(request.url), true);
+
+      if (request.keepalive) {
+        // The request outlives the page: native code does not cancel it, and the hook hands it over inside `send`,
+        // because a page that is being left runs no more timers.
+        xhr.cylKeepalive = true;
+        xhr.sendNow = true;
+      }
 
       if (request.credentials === 'include') {
         xhr.withCredentials = true;
