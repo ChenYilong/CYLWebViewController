@@ -181,6 +181,11 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
     func testAConnectionErrorEndsWithStatusZero() throws {
         try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
         let webView = showHookedPage()
+        // [EN] First a request that only the libcurl engine can answer: the name exists only in the engine's host mapping, the built-in path cannot resolve it. So the refusal below
+        //      comes from the engine, not from a request that never reached it. [CN] 先发一个只有 libcurl 引擎能应答的请求：该域名只存在于引擎的域名映射中，内置路径无法解析。
+        //      所以下面的拒绝来自引擎，而不是来自一个根本没到达引擎的请求。
+        let mapped = post("a=mapped", to: "http://\(host):\(server.port)/echo", in: webView)
+        XCTAssertTrue(mapped?.hasPrefix("200:echo:POST:a=mapped|") == true, "the engine answers through its host mapping: \(String(describing: mapped))")
         // [EN] An IP literal: no name lookup, so the refusal is immediate (a name would also go through the DNS fallback, which is slow). [CN] 用 IP 字面量：不做域名解析，拒绝立即发生（域名还会走 DNS 回退，很慢）。
         let result = post("a=refused", to: "http://127.0.0.1:1/echo", in: webView)
         XCTAssertTrue(result?.hasPrefix("0:") == true, "port 1 refuses: \(String(describing: result))")
