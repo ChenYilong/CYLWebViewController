@@ -476,3 +476,10 @@ test('a card on a {port} address starts the local server, whatever its group', (
   const page = fs.readFileSync(new URL('../src/main/ets/example/CYLExamplePages.ets', import.meta.url), 'utf8');
   assert.match(page, /c\.url\.includes\('\{port\}'\)\) \{\s*await CYLExampleLocalServer\.start\(/);
 });
+
+test('every way of starting the local server goes through one flight', () => {
+  const fs = process.getBuiltinModule('node:fs');
+  const read = (name) => fs.readFileSync(new URL('../src/main/ets/example/' + name, import.meta.url), 'utf8');
+  assert.match(read('CYLLocalServer.ets'), /return this\.starting\.run\(\(\): Promise<number> => this\.listen\(\)\);/);
+  assert.match(read('CYLExamplePages.ets'), /private async restartLocalServerIfRunning\(\)[^}]*CYLExampleLocalServer\.restart\(/);
+});

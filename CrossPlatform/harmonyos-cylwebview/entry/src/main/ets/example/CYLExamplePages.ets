@@ -514,8 +514,7 @@ export struct CYLExampleBrowserPage {
 
   private async restartLocalServerIfRunning(): Promise<void> {
     if (CYLExampleLocalServer.port > 0) {
-      await CYLExampleLocalServer.stop();
-      await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
+      await CYLExampleLocalServer.restart(this.getUIContext().getHostContext() as common.Context);
     }
   }
 
