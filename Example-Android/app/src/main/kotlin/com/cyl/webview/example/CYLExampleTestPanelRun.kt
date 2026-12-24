@@ -69,31 +69,27 @@ internal fun CYLExampleTestPanel.probe(card: CYLPanelCard, callback: (CYLPanelRu
     // [EN] The load timeout no longer applies here: every way out calls `callback`, else the panel stays busy. [CN] 加载超时在此已不适用：任何出口都要调用 `callback`，否则面板一直处于忙碌状态。
     if (web == null) return callback(failedRun(card, "the Browser tab has no web view"))
     if (scenario.expectLoadFail || scenario.probes.isEmpty()) return callback(CYLPanelLogic.run(scenario.expectLoadFail, true, null, emptyList()))
-    val rows = CYLPanelCollector<CYLPanelRow>(scenario.probes.size) { answers ->
-        callback(CYLPanelLogic.run(false, true, null, answers.mapIndexed { i, row -> row ?: scenario.probes[i].let { CYLPanelRow(it.id, CYLPanelLogic.probeLabel(it.id), false, "timed out") } }))
-    }
-    fun done(index: Int, probe: CYLExampleProbe, raw: String?) =
-        rows.put(index, CYLPanelRow(probe.id, CYLPanelLogic.probeLabel(probe.id), CYLExampleScenarios.passes(probe.op, probe.expected, raw), shorten(raw)))
-    // [EN] A script that never answers (a page that navigated away, a web view being destroyed) must not keep the run busy: after PROBE_SECONDS the missing rows fail with "timed out" (review of #61).
-    // [CN] 永不应答的脚本（页面已跳走、WebView 正在销毁）不能让运行一直忙碌：PROBE_SECONDS 秒后，缺少结果的行以“timed out”判为失败（#61 评审）。
-    handler.postDelayed({ rows.expire() }, PROBE_SECONDS * 1000L)
-    fun ask(index: Int, probe: CYLExampleProbe, askedAgain: Int) {
-        fun answered(raw: String?) {
-            if (CYLPanelLogic.asksAgain(CYLExampleScenarios.passes(probe.op, probe.expected, raw), askedAgain)) {
-                handler.postDelayed({ ask(index, probe, askedAgain + 1) }, CYLPanelLogic.ASK_AGAIN_MS)
+    // [EN] A script that never answers (a page that navigated away, a web view being destroyed) must not keep the run busy: after PROBE_SECONDS a check without any answer fails with "timed out" (review of #61), one still being asked again shows its last answer.
+    // [CN] 永不应答的脚本（页面已跳走、WebView 正在销毁）不能让运行一直忙碌：PROBE_SECONDS 秒后，从未应答的检查以“timed out”判为失败（#61 评审），仍在重试的显示最后一次应答。
+    fun passes(index: Int, raw: String?) = scenario.probes[index].let { CYLExampleScenarios.passes(it.op, it.expected, raw) }
+    cylAskChecks(scenario.probes.size, PROBE_SECONDS * 1000L, { delay, action -> handler.postDelayed(action, delay) },
+        ask = { index, answered ->
+            val probe = scenario.probes[index]
+            if (probe.where == "native") {
+                // [EN] The cookie store of Android's WebView is the app's: names of the host's cookies, HttpOnly ones included. [CN] Android WebView 的 cookie 存储即 App 的存储：该主机的 cookie 名称（含 HttpOnly）。
+                val names = CookieManager.getInstance().getCookie("https://" + probe.host)?.split(";")?.map { it.substringBefore("=").trim() }.orEmpty()
+                answered(JSONArray(names).toString())
             } else {
-                done(index, probe, raw)
+                web.evaluateJavascript(probe.js ?: "null") { answered(it) }
             }
-        }
-        if (probe.where == "native") {
-            // [EN] The cookie store of Android's WebView is the app's: names of the host's cookies, HttpOnly ones included. [CN] Android WebView 的 cookie 存储即 App 的存储：该主机的 cookie 名称（含 HttpOnly）。
-            val names = CookieManager.getInstance().getCookie("https://" + probe.host)?.split(";")?.map { it.substringBefore("=").trim() }.orEmpty()
-            answered(JSONArray(names).toString())
-        } else {
-            web.evaluateJavascript(probe.js ?: "null") { answered(it) }
-        }
-    }
-    scenario.probes.forEachIndexed { index, probe -> ask(index, probe, 0) }
+        },
+        passes = ::passes,
+        done = { answers ->
+            callback(CYLPanelLogic.run(false, true, null, answers.mapIndexed { index, answer ->
+                val probe = scenario.probes[index]
+                CYLPanelRow(probe.id, CYLPanelLogic.probeLabel(probe.id), answer != null && passes(index, answer.raw), if (answer == null) "timed out" else shorten(answer.raw))
+            }))
+        })
 }
 
 internal fun CYLExampleTestPanel.shorten(raw: String?): String = (raw ?: "null").removeSurrounding("\"").replace("\\\"", "\"").let { if (it.length > 60) it.take(57) + "..." else it }

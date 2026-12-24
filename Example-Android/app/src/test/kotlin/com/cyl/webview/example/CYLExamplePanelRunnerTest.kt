@@ -133,4 +133,44 @@ class CYLExamplePanelRunnerTest {
             assertEquals(!sent, setting)
         }
     }
+
+    private fun checks(answer: (index: Int, asked: Int) -> String?): Pair<IntArray, ArrayList<List<String?>?>> {
+        val asked = IntArray(2)
+        val results = ArrayList<List<String?>?>()
+        cylAskChecks(2, 10_000, clock.post,
+            ask = { index, answered -> answer(index, asked[index]++)?.let(answered) },
+            passes = { _, raw -> raw == "right" },
+            done = { answers -> results.add(answers.map { it?.raw }) })
+        return asked to results
+    }
+
+    @Test
+    fun aCheckThatIsRightOnTheThirdAskPasses() {
+        val (asked, results) = checks { index, times -> if (index == 0 || times >= 2) "right" else "early" }
+        clock.advance(999)
+        assertEquals(0, results.size)
+        clock.advance(1)
+        assertEquals(listOf(listOf("right", "right")), results)
+        clock.advance(60_000)
+        assertEquals(listOf(1, 3), asked.toList())
+        assertEquals(1, results.size)
+    }
+
+    @Test
+    fun aCheckThatStaysWrongEndsWithItsValue() {
+        val (asked, results) = checks { index, _ -> if (index == 0) "right" else "wrong" }
+        clock.advance(10_000)
+        assertEquals(listOf(listOf("right", "wrong")), results)
+        assertEquals(listOf(1, 1 + CYLPanelLogic.ASK_AGAIN_TIMES), asked.toList())
+    }
+
+    @Test
+    fun atTheLimitASlowWrongCheckShowsItsValueAndASilentOneNothing() {
+        val (asked, results) = checks { index, times -> if (index == 0 && times == 0) "wrong" else null }
+        clock.advance(9_999)
+        assertEquals(0, results.size)
+        clock.advance(1)
+        assertEquals(listOf(listOf("wrong", null)), results)
+        assertEquals(listOf(2, 1), asked.toList())
+    }
 }
