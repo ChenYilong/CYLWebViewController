@@ -229,6 +229,8 @@ final class CYLLocalHTTPServer {
     var redirectTarget = ""
     /// [EN] The status of the `/flaky` route. [CN] `/flaky` 路由的状态码。
     var flakyStatus = 500
+    /// [EN] While true, a GET of `/postform` gets no answer at all (the connection closes): a Retry that fails in the network. [CN] 为 true 时，`/postform` 的 GET 得不到任何应答（连接被关闭）：在网络中失败的重试。
+    var dropsPostformGet = false
     /// [EN] Where /rauth redirects to ("http://127.0.0.1:port"). [CN] /rauth 重定向的目标（"http://127.0.0.1:port"）。
     var redirectOrigin = ""
     private var listenSocket: Int32 = -1
@@ -372,6 +374,8 @@ final class CYLLocalHTTPServer {
             active -= 1
             lock.unlock()
         }
+
+        if path == "/postform", method == "GET", dropsPostformGet { return }
 
         var status = "200 OK"
         var extraHeaders = ""
@@ -667,7 +671,8 @@ final class CYLLocalHTTPServer {
             status = "\(flakyStatus) Status"
             responseBody = "<html><body>flaky \(flakyStatus)</body></html>"
         case "/flakyslow":
-            // [EN] `/flaky` whose body follows its headers 4 s later: the answer is known, the page is not committed yet. [CN] `/flaky`，其正文比响应头晚 4 秒：应答已知，页面尚未提交。
+            // [EN] `/flaky` whose body follows its headers only when the test releases the gate (with `nosniff`, so WebKit does not wait to sniff the type): the answer is known, the page is not committed yet. [CN] `/flaky`，其正文在测试放行之后才跟在响应头后面（带 `nosniff`，WebKit 不会为判断类型而等待）：应答已知，页面尚未提交。
+            extraHeaders += "X-Content-Type-Options: nosniff\r\n"
             status = "\(flakyStatus) Status"
             responseBody = "<html><body>flaky \(flakyStatus)</body></html>"
         case "/flakyimg":
@@ -680,6 +685,13 @@ final class CYLLocalHTTPServer {
             responseBody = "<html><body>replace<script>history.replaceState(null, '', '/replaced')</script><img src='/gate'></body></html>"
         case "/formpage":
             responseBody = "<html><body><form id='f' method='post' action='/postform'><input name='a' value='1'></form></body></html>"
+        case "/scriptpage":
+            responseBody = "<html><head><title>no</title></head><body><script>document.title='yes'</script></body></html>"
+        case "/formpageimg":
+            responseBody = "<html><body><form id='f' method='post' action='/postformimg'><input name='a' value='1'></form></body></html>"
+        case "/postformimg":
+            // [EN] A POST is answered with 500 and a page whose image waits at `/gate` (the page still loads), the same address with GET with 200. [CN] POST 以 500 及一个图片在 `/gate` 等待的页面（页面仍在加载）应答，同一地址的 GET 以 200 应答。
+            if method == "POST" { status = "500 Status"; responseBody = "<html><body>post failed<img src='/gate'></body></html>" } else { responseBody = "<html><body>get ok</body></html>" }
         case "/postform":
             // [EN] A POST is answered with 500, the same address with GET with 200. [CN] POST 以 500 应答，同一地址的 GET 以 200 应答。
             if method == "POST" { status = "500 Status"; responseBody = "<html><body>post failed</body></html>" } else { responseBody = "<html><body>get ok</body></html>" }
@@ -695,16 +707,16 @@ final class CYLLocalHTTPServer {
             contentType = "application/javascript"
         }
         sendResponse(client, status: status, cacheControl: cacheControl, contentType: contentType, extraHeaders: extraHeaders,
-                     body: binaryBody ?? Data(responseBody.utf8), bodyDelay: path == "/slow302" ? 0.05 : (path == "/flakyslow" ? 4.0 : 0))
+                     body: binaryBody ?? Data(responseBody.utf8), bodyDelay: path == "/slow302" ? 0.05 : 0, bodyAtGate: path == "/flakyslow")
     }
 
     private func sendResponse(_ client: Int32, status: String, cacheControl: String, contentType: String = "text/html; charset=utf-8",
-                              extraHeaders: String, body bodyData: Data, bodyDelay: TimeInterval = 0) {
+                              extraHeaders: String, body bodyData: Data, bodyDelay: TimeInterval = 0, bodyAtGate: Bool = false) {
         var response = Data("HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(bodyData.count)\r\nCache-Control: \(cacheControl)\r\nConnection: close\r\n\(extraHeaders)\r\n".utf8)
-        if bodyDelay > 0 {
-            // [EN] The headers go out first, the body follows later (a 3xx whose transfer is not finished when the headers are read). [CN] 先发响应头，稍后再发响应体（读到响应头时传输还没有结束的 3xx）。
+        if bodyDelay > 0 || bodyAtGate {
+            // [EN] The headers go out first, the body follows later (a 3xx whose transfer is not finished when the headers are read); `bodyAtGate` waits for `releaseGate()` instead of a time. [CN] 先发响应头，稍后再发响应体（读到响应头时传输还没有结束的 3xx）；`bodyAtGate` 等待 `releaseGate()` 而不是一段时间。
             response.withUnsafeBytes { _ = send(client, $0.baseAddress, $0.count, 0) }
-            Thread.sleep(forTimeInterval: bodyDelay)
+            if bodyAtGate { _ = gate.wait(timeout: .now() + 60) } else { Thread.sleep(forTimeInterval: bodyDelay) }
             response = Data()
         }
         response.append(bodyData)

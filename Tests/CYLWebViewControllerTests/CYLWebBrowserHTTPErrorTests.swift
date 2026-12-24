@@ -158,20 +158,129 @@ final class CYLWebBrowserHTTPErrorTests: XCTestCase {
         XCTAssertTrue(server.requests.contains { $0.hasPrefix("GET /postform") })
     }
 
-    // [EN] A Retry between the answer's headers and its first body byte loads the failing address, not the page before it.
-    // [CN] 在应答头与第一个正文字节之间点"重试"，加载的是出错的地址，而不是它之前的页面。
-    func testRetryBeforeTheFailingPageCommitsLoadsTheFailingAddress() throws {
+    // [EN] A Retry between the answer's headers and its first body byte loads the failing address, not the page before it. The body waits at the gate (`nosniff`, so WebKit does not sniff for the type first).
+    // [CN] 在应答头与第一个正文字节之间点"重试"，加载的是出错的地址，而不是它之前的页面。正文在 gate 处等待（`nosniff`，WebKit 不会先嗅探类型）。
+    func testRetryBeforeTheFailingPageCommitsLoadsTheFailingAddress() {
         loadAndSettle("/page")
         server.flakyStatus = 500
         _ = web.load(URLRequest(url: url("/flakyslow")))
         waitFor { self.browser.pageLoadState.showsFailure }
-        try XCTSkipIf(web.backForwardList.currentItem?.url.path == "/flakyslow", "the failing page was committed already (the Mac is too fast or too slow for this window)")
-        XCTAssertEqual(web.backForwardList.currentItem?.url.path, "/page", "the failing page is not committed yet")
+        XCTAssertEqual(web.backForwardList.currentItem?.url.path, "/page", "the failing page is not committed yet (its body waits at the gate)")
         server.flakyStatus = 200
         browser.retry()
+        server.releaseGate(2)
         waitFor { !self.browser.pageLoadState.showsFailure && !self.web.isLoading && self.web.url?.path == "/flakyslow" }
         XCTAssertEqual(web.url?.path, "/flakyslow", "Retry loaded the failing address")
         XCTAssertEqual(evaluate("document.body.innerText", in: web) as? String, "flaky 200")
+    }
+
+    private func postCount(_ path: String) -> Int { server.requests.filter { $0.hasPrefix("POST \(path)") }.count }
+    private func getCount(_ path: String) -> Int { server.requests.filter { $0.hasPrefix("GET \(path)") }.count }
+
+    // [EN] Back to a page of the page cache while the 503 page behind the error page still loads: the error page leaves.
+    // [CN] 错误页后面的 503 页面仍在加载时后退到页面缓存中的页面：错误页退出。
+    func testBackToAPageFromTheCacheLeavesTheErrorPageWhileThe503PageStillLoads() {
+        _ = web.load(URLRequest(url: url("/page#sec")))
+        waitFor { self.web.url?.path == "/page" && !self.web.isLoading }
+        server.flakyStatus = 503
+        _ = web.load(URLRequest(url: url("/flakyimg")))
+        waitFor { self.browser.pageLoadState.failureDescription == "HTTP 503" && self.web.url?.path == "/flakyimg" }
+        XCTAssertTrue(web.isLoading, "the 503 page still loads (its image waits at the gate)")
+        _ = web.goBack()
+        waitFor { self.web.url?.path == "/page" }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "the page on screen is a healthy one")
+    }
+
+    // [EN] The same when the new address carries a `#fragment` (WebKit shows it in `webView.url` while it loads).
+    // [CN] 新地址带有 `#fragment` 时同样如此（加载期间 WebKit 在 `webView.url` 中显示它）。
+    func testANewAddressWithAFragmentLeavesTheErrorPageWhileThe503PageStillLoads() {
+        server.flakyStatus = 503
+        _ = web.load(URLRequest(url: url("/flakyimg")))
+        waitFor { self.browser.pageLoadState.failureDescription == "HTTP 503" && self.web.url?.path == "/flakyimg" }
+        XCTAssertTrue(web.isLoading)
+        // [EN] The new address answers at the gate only: the error page must leave before its server answers. [CN] 新地址只在 gate 处应答：错误页必须在它的服务器应答之前退出。
+        _ = web.load(URLRequest(url: url("/gate#sec")))
+        waitFor { self.web.url?.path == "/gate" }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "the new address replaced the error page")
+    }
+
+    // [EN] Retry while the failing page still loads (an image waits): the page loads again, no stored answer is shown and a form is not sent twice.
+    // [CN] 出错的页面仍在加载（一张图片在等待）时点"重试"：页面重新加载，不会再次显示保存的应答，表单也不会被发送两次。
+    func testRetryWhileTheFailingPageStillLoadsSendsAGetRequest() {
+        server.flakyStatus = 503
+        _ = web.load(URLRequest(url: url("/flakyimg")))
+        waitFor { self.browser.pageLoadState.showsFailure && self.web.url?.path == "/flakyimg" }
+        XCTAssertTrue(web.isLoading)
+        XCTAssertEqual(getCount("/flakyimg"), 1)
+        server.flakyStatus = 200
+        browser.retry()
+        waitFor(10) { self.getCount("/flakyimg") == 2 }
+        XCTAssertEqual(getCount("/flakyimg"), 2, "Retry sent a request")
+    }
+
+    func testRetryWhileTheFailingPostPageStillLoadsSendsOneGetAndNoSecondPost() {
+        loadAndSettle("/formpageimg")
+        _ = evaluate("document.getElementById('f').submit(); 1", in: web)
+        waitFor { self.browser.pageLoadState.failureDescription == "HTTP 500" && self.web.url?.path == "/postformimg" }
+        XCTAssertTrue(web.isLoading, "the page of the POST still loads (its image waits at the gate)")
+        browser.retry()
+        waitFor(10) { self.getCount("/postformimg") == 1 }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertEqual(getCount("/postformimg"), 1, "Retry loaded the address with GET")
+        XCTAssertEqual(postCount("/postformimg"), 1, "the form was not sent again")
+    }
+
+    // [EN] A Retry that fails in the network keeps the rule: the next Retry loads the address with GET, it never sends the form.
+    // [CN] 在网络中失败的重试保持规则：下一次重试以 GET 加载该地址，绝不发送表单。
+    func testARetryThatFailsInTheNetworkDoesNotMakeTheNextOneSendThePostAgain() {
+        loadAndSettle("/formpage")
+        _ = evaluate("document.getElementById('f').submit(); 1", in: web)
+        waitFor { self.browser.pageLoadState.failureDescription == "HTTP 500" }
+        waitFor { !self.web.isLoading }
+        server.dropsPostformGet = true
+        browser.retry()
+        waitFor { self.browser.pageLoadState.showsFailure && self.browser.pageLoadState.failureDescription?.hasPrefix("HTTP") == false }
+        server.dropsPostformGet = false
+        browser.retry()
+        waitFor { !self.browser.pageLoadState.showsFailure && !self.web.isLoading }
+        XCTAssertEqual(postCount("/postform"), 1, "the form was sent once only")
+        XCTAssertEqual(evaluate("document.body.innerText", in: web) as? String, "get ok")
+    }
+
+    // [EN] The "load with GET" rule belongs to the page of the POST: another tab, Back and a page without an HTTP answer end it.
+    // [CN] "以 GET 加载"的规则属于 POST 的页面：另一个标签页、后退、没有 HTTP 应答的页面都会结束它。
+    private func showAPostFailure() {
+        loadAndSettle("/formpage")
+        _ = evaluate("document.getElementById('f').submit(); 1", in: web)
+        waitFor { self.browser.pageLoadState.failureDescription == "HTTP 500" }
+        waitFor { !self.web.isLoading }
+        XCTAssertTrue(browser.retryLoadsWithGET, "after the POST 500")
+    }
+
+    func testAnotherTabEndsTheLoadWithGetRule() {
+        showAPostFailure()
+        _ = browser.openPage(nil)
+        browser.showPage(at: 0)
+        XCTAssertFalse(browser.retryLoadsWithGET)
+    }
+
+    func testBackEndsTheLoadWithGetRule() {
+        showAPostFailure()
+        _ = web.goBack()
+        waitFor { self.web.url?.path == "/formpage" && !self.web.isLoading }
+        XCTAssertFalse(browser.retryLoadsWithGET)
+    }
+
+    func testAPageWithoutAnHTTPAnswerEndsTheLoadWithGetRule() throws {
+        showAPostFailure()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-get-rule-\(UUID().uuidString).html")
+        try "<html><body>file</body></html>".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        _ = web.load(URLRequest(url: file))
+        waitFor { self.web.url?.isFileURL == true && !self.web.isLoading }
+        XCTAssertFalse(browser.retryLoadsWithGET)
     }
 
     // [EN] The page behind the error page changes its own address while it still loads: that is no new page, the error page stays.
@@ -187,8 +296,10 @@ final class CYLWebBrowserHTTPErrorTests: XCTestCase {
         XCTAssertTrue(browser.pageLoadState.showsFailure)
     }
 
-    // [EN] The same address answered well this time, while the first load of it still runs (an image waits): the error page leaves.
-    // [CN] 同一地址这次应答正常，而它的第一次加载仍在进行（一张图片在等待）：错误页退出。
+    // [EN] The same address answered well this time, while the first load of it still runs (an image waits): the error page leaves. This shows the visible result only: the
+    //      branch of `responseReceived` that ends the error page is a safety net (the load of the new answer also ends it).
+    // [CN] 同一地址这次应答正常，而它的第一次加载仍在进行（一张图片在等待）：错误页退出。这里只展示可见结果：`responseReceived` 中结束错误页的分支是保险措施
+    //      （新应答的加载本身也会结束它）。
     func testTheSameAddressAnsweredWellThisTimeRemovesTheErrorPage() {
         server.flakyStatus = 500
         _ = web.load(URLRequest(url: url("/flakyimg")))
@@ -199,5 +310,78 @@ final class CYLWebBrowserHTTPErrorTests: XCTestCase {
         XCTAssertFalse(browser.pageLoadState.showsFailure)
         server.releaseGate(2)
         waitFor { !self.web.isLoading }
+    }
+
+    // MARK: - The two variants of the action policy / 导航动作策略的两个变体
+
+    private final class PlainPolicyDelegate: NSObject, WKNavigationDelegate {
+        var calls = 0
+        var answer: WKNavigationActionPolicy = .allow
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+            calls += 1
+            decisionHandler(answer)
+        }
+    }
+
+    private final class PreferencesPolicyDelegate: NSObject, WKNavigationDelegate {
+        var calls = 0
+        var answer: WKNavigationActionPolicy = .allow
+        var scriptsOff = false
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences,
+                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+            calls += 1
+            if scriptsOff { preferences.allowsContentJavaScript = false }
+            decisionHandler(answer, preferences)
+        }
+    }
+
+    func testADelegateWithThePlainVariantGetsOneCallPerActionAndItsCancelIsRespected() {
+        let delegate = PlainPolicyDelegate()
+        web.navigationDelegate = delegate
+        loadAndSettle("/page")
+        XCTAssertEqual(delegate.calls, 1)
+        delegate.answer = .cancel
+        _ = web.load(URLRequest(url: url("/other")))
+        waitFor { delegate.calls == 2 }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertEqual(delegate.calls, 2)
+        XCTAssertEqual(web.url?.path, "/page", "the cancel was respected")
+        withExtendedLifetime(delegate) {}
+    }
+
+    func testADelegateWithThePreferencesVariantGetsOneCallPerActionAndItsAnswerIsRespected() {
+        let delegate = PreferencesPolicyDelegate()
+        web.navigationDelegate = delegate
+        loadAndSettle("/scriptpage")
+        XCTAssertEqual(delegate.calls, 1)
+        XCTAssertEqual(evaluate("document.title", in: web) as? String, "yes", "control: the page script runs")
+        delegate.scriptsOff = true
+        _ = web.load(URLRequest(url: url("/scriptpage?off")))
+        waitFor { delegate.calls == 2 && self.web.url?.query == "off" && !self.web.isLoading }
+        XCTAssertEqual(delegate.calls, 2)
+        XCTAssertEqual(evaluate("document.title", in: web) as? String, "no", "the app's preferences (no page script) were respected")
+        delegate.answer = .cancel
+        _ = web.load(URLRequest(url: url("/other")))
+        waitFor { delegate.calls == 3 }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertEqual(delegate.calls, 3)
+        XCTAssertEqual(web.url?.path, "/scriptpage", "the cancel was respected")
+        withExtendedLifetime(delegate) {}
+    }
+
+    // [EN] The method is recorded for the preferences variant too (a Retry after a POST must not send the form again), and the action handler hears the action.
+    // [CN] 带 preferences 的变体同样记录 HTTP 方法（POST 之后的重试不能再次发送表单），动作回调也能收到该动作。
+    func testThePreferencesVariantRecordsThePostAndRetryDoesNotSendItAgain() {
+        let delegate = PreferencesPolicyDelegate()
+        web.navigationDelegate = delegate
+        loadAndSettle("/formpage")
+        _ = evaluate("document.getElementById('f').submit(); 1", in: web)
+        waitFor { self.browser.pageLoadState.failureDescription == "HTTP 500" }
+        waitFor { !self.web.isLoading }
+        XCTAssertEqual(web.lastMainFrameMethod, "POST")
+        browser.retry()
+        waitFor { !self.browser.pageLoadState.showsFailure && !self.web.isLoading }
+        XCTAssertEqual(postCount("/postform"), 1, "the form was not sent again")
+        withExtendedLifetime(delegate) {}
     }
 }

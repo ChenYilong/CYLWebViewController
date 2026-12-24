@@ -163,7 +163,34 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     // [CN] 1、在发送请求之前，决定是否跳转
     @objc(webView:decidePolicyForNavigationAction:decisionHandler:)
     open func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        prepareNavigationAction(navigationAction)
+        let recordingHandler = recordingPolicyHandler(webView, navigationAction) { policy, _ in decisionHandler(policy) }
+        let mainDelegate = realNavigationDelegate
+        if mainDelegate?.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: { recordingHandler($0, nil) }) == nil {
+            recordingHandler(.allow, nil)
+        }
+    }
 
+    // [EN] The variant with preferences: WebKit calls it instead of the one above when the delegate has it, and `CYLWebView` has it (see `responds(to:)`), so an app delegate that
+    //      implements only this variant is still reached through here. Same work as above; the app's answer (also its preferences) is handed on, and the preferences go back unchanged
+    //      when the app's delegate has the plain variant or none.
+    // [CN] 带 preferences 的变体：delegate 有它时 WebKit 调用它而不是上面的方法；`CYLWebView` 有它（见 `responds(to:)`），所以只实现这个变体的 App delegate 也会经过这里。
+    //      做的事与上面相同；App 的答复（含其 preferences）原样交回；App 的 delegate 只有普通变体或没有时，preferences 原样交回。
+    @objc(webView:decidePolicyForNavigationAction:preferences:decisionHandler:)
+    open func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences,
+                      decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        prepareNavigationAction(navigationAction)
+        let recordingHandler = recordingPolicyHandler(webView, navigationAction) { policy, prefs in decisionHandler(policy, prefs ?? preferences) }
+        let mainDelegate = realNavigationDelegate
+        if mainDelegate?.responds(to: #selector(WKNavigationDelegate.webView(_:decidePolicyFor:preferences:decisionHandler:))) == true {
+            mainDelegate?.webView?(webView, decidePolicyFor: navigationAction, preferences: preferences, decisionHandler: { recordingHandler($0, $1) })
+        } else if mainDelegate?.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: { recordingHandler($0, nil) }) == nil {
+            recordingHandler(.allow, nil)
+        }
+    }
+
+    // [EN] The work for every navigation action, whichever variant WebKit calls. [CN] 每个导航动作都要做的事，不论 WebKit 调用哪个变体。
+    private func prepareNavigationAction(_ navigationAction: WKNavigationAction) {
         // [EN] [COOKIE 3] Sync cookies for server redirects (302) and browser redirects (`a` tags, including
         //      target="_blank"). Every navigation is an NSMutableURLRequest and a 302 server redirect cannot be told
         //      apart, so cookies are synced for all of them here.
@@ -183,28 +210,30 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         if navigationAction.targetFrame?.isMainFrame ?? false {
             cylEngine?.config.applyPageRules(forPageURL: navigationAction.request.url)
         }
+    }
 
-        // [EN] The HTTP method of the last main frame action that was allowed: a Retry of a status error page must not send a form POST again unasked.
-        // [CN] 最近一次被允许的主框架导航动作的 HTTP 方法：状态码错误页上的"重试"不能未经询问再次发送表单 POST。
+    // [EN] The answer of the app's delegate, recorded on its way to WebKit: every policy except `.cancel` and `.download` starts a load, so the HTTP method of a main frame action
+    //      (a Retry of a status error page must not send a form POST again unasked) and the action handler follow it. `prefs` is nil when the app's delegate has no preferences.
+    // [CN] App delegate 的答复在交给 WebKit 的途中被记录：除 `.cancel` 与 `.download` 之外的每种策略都会开始加载，因此主框架动作的 HTTP 方法
+    //      （状态码错误页上的"重试"不能未经询问再次发送表单 POST）与动作回调随之记录。`prefs` 为 nil 表示 App 的 delegate 没有 preferences。
+    private func recordingPolicyHandler(_ webView: WKWebView, _ navigationAction: WKNavigationAction,
+                                        finish: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences?) -> Void)
+        -> @MainActor (WKNavigationActionPolicy, WKWebpagePreferences?) -> Void {
         let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? false
         let method = navigationAction.request.httpMethod ?? "GET"
-        let recordingHandler: @MainActor (WKNavigationActionPolicy) -> Void = { [weak self] policy in
-            if policy == .allow, isMainFrame, let self {
+        return { [weak self] policy, prefs in
+            if policy != .cancel, policy != .download, isMainFrame, let self {
                 self.lastMainFrameMethod = method
                 self.navigationActionHandler?(webView, navigationAction)
             }
-            decisionHandler(policy)
-        }
-        let mainDelegate = realNavigationDelegate
-        if mainDelegate?.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: recordingHandler) == nil {
-            recordingHandler(.allow)
+            finish(policy, prefs)
         }
     }
 
-    /// [EN] Called for every main frame navigation action that was allowed (a new load, a reload, a `#fragment` change), before the load starts. [CN] 每个被允许的主框架导航动作（新加载、重新加载、`#fragment` 变化）在加载开始之前调用。
+    /// [EN] Called for every main frame navigation action that the app's delegate answered with anything but `.cancel` or `.download` (a new load, a reload, a `#fragment` change), before the load starts. [CN] 每个主框架导航动作在 App 的 delegate 答复为 `.cancel` 与 `.download` 之外的任何策略时调用（新加载、重新加载、`#fragment` 变化），在加载开始之前。
     public var navigationActionHandler: ((WKWebView, WKNavigationAction) -> Void)?
 
-    /// [EN] The HTTP method of the last main frame navigation action that was allowed ("GET" until one is). [CN] 最近一次被允许的主框架导航动作的 HTTP 方法（在此之前为 "GET"）。
+    /// [EN] The HTTP method of the last main frame navigation action that started a load (not answered with `.cancel` or `.download`; "GET" until one is). [CN] 最近一次开始加载的主框架导航动作（答复不是 `.cancel` 或 `.download`）的 HTTP 方法（在此之前为 "GET"）。
     public private(set) var lastMainFrameMethod = "GET"
 
     // [EN] 2. After the response arrives, decide whether to navigate.
