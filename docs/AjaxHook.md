@@ -235,10 +235,10 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 - **[CN]** Android：`srcdoc` iframe 中的相对地址按父页面的基准地址（base）解析。
 - **[EN]** iOS: a page of a custom scheme without a host (`myapp:///...`) needs CORS for a request to another origin, like a page with a host.
 - **[CN]** iOS：没有主机的自定义 scheme 页面（`myapp:///...`）请求其他源时需要 CORS，与有主机的页面相同。
-- **[EN]** Android and HarmonyOS: once a redirect chain has left the page's origin, the request stays cross-origin, also when it comes back: every answer needs CORS and cookies need `withCredentials`. Once another origin has redirected to a different one (the page's own included), `Origin` is `null`, in the preflight too, and every later answer must allow `null` (or `*` without credentials).
-- **[CN]** Android 与 HarmonyOS：重定向链一旦离开页面的源，请求即保持跨源，回到页面的源也一样：之后每个应答都需要 CORS，cookie 需要 `withCredentials`。一旦其他源重定向到另一个源（包括页面自己的源），`Origin` 为 `null`（预检中也是），之后每个应答都必须允许 `null`（不带凭据时也可为 `*`）。
-- **[EN]** Android and HarmonyOS: of an answer from another origin, the page gets only the safelisted response headers and those named in `Access-Control-Expose-Headers` (`*` counts only without credentials). `responseURL` is the final address after redirects, without a default port.
-- **[CN]** Android 与 HarmonyOS：对于来自其他源的应答，页面只能得到安全名单内的响应头以及 `Access-Control-Expose-Headers` 列出的响应头（`*` 仅在不带凭据时有效）。`responseURL` 是重定向之后的最终地址，不含默认端口。
+- **[EN]** iOS, Android and HarmonyOS: once a redirect chain has left the page's origin, the request stays cross-origin, also when it comes back: every answer needs CORS and cookies need `withCredentials`. Once another origin has redirected to a different one (the page's own included), `Origin` is `null`, in the preflight too, and every later answer must allow `null` (or `*` without credentials).
+- **[CN]** iOS、Android 与 HarmonyOS：重定向链一旦离开页面的源，请求即保持跨源，回到页面的源也一样：之后每个应答都需要 CORS，cookie 需要 `withCredentials`。一旦其他源重定向到另一个源（包括页面自己的源），`Origin` 为 `null`（预检中也是），之后每个应答都必须允许 `null`（不带凭据时也可为 `*`）。
+- **[EN]** iOS, Android and HarmonyOS: of an answer from another origin, the page gets only the safelisted response headers and those named in `Access-Control-Expose-Headers` (`*` counts only without credentials). On Android and HarmonyOS `responseURL` is the final address after redirects, without a default port.
+- **[CN]** iOS、Android 与 HarmonyOS：对于来自其他源的应答，页面只能得到安全名单内的响应头以及 `Access-Control-Expose-Headers` 列出的响应头（`*` 仅在不带凭据时有效）。在 Android 与 HarmonyOS 上 `responseURL` 是重定向之后的最终地址，不含默认端口。
 - **[EN]** HarmonyOS: an https page can request only https addresses, redirect targets included; `localhost`, `127.0.0.0/8` and `[::1]` stay allowed over http.
 - **[CN]** HarmonyOS：https 页面只能请求 https 地址，重定向目标也一样；`localhost`、`127.0.0.0/8` 与 `[::1]` 仍可用 http。
 
@@ -275,9 +275,9 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
   时不发送；发往其他源时只发送 frame 的源加 `/`。发往页面自己的源时，若 `document.referrer` 属于该源则发送它；否则 iOS
   发送 frame 自己的地址（去掉 fragment 与用户信息），Android 与 HarmonyOS 发送源加 `/`。不读取 `Referrer-Policy`。
 - **[EN]** A method override header (`X-HTTP-Method`, `X-HTTP-Method-Override`, `X-Method-Override`) with `CONNECT`,
-  `TRACE` or `TRACK` is dropped on Android and HarmonyOS and sent on iOS.
+  `TRACE` or `TRACK` is dropped on iOS, Android and HarmonyOS.
 - **[CN]** 值为 `CONNECT`、`TRACE`、`TRACK` 的方法覆盖头（`X-HTTP-Method`、`X-HTTP-Method-Override`、`X-Method-Override`）
-  在 Android 与 HarmonyOS 上被丢弃，在 iOS 上会发送。
+  在 iOS、Android 与 HarmonyOS 上被丢弃。
 - **[EN]** `statusText` is a translated system text on iOS, the server's text on Android, and by default a built-in English phrase for the status code on HarmonyOS (empty for a code without one).
 - **[CN]** `statusText` 在 iOS 上是系统的本地化文字，在 Android 上是服务器返回的文字，在 HarmonyOS 上默认是状态码对应的内置英文短语（没有对应短语的状态码为空）。
 - **[EN]** `PROPFIND`, `PROPPATCH`, `LOCK` and `SEARCH` are sent on iOS and refused on HarmonyOS: the page's `XMLHttpRequest` gets an `error` event and status 0, not 405. On Android it depends on the connection: the default `HttpURLConnection` refuses them in the same way.
