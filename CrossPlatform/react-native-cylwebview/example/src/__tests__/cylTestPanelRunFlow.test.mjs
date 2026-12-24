@@ -16,7 +16,7 @@ const catalog = JSON.parse(readFileSync(new URL('../../../../../Example-Shared/c
 
 // [EN] What the panel did to the native side. [CN] 面板对原生侧做过的操作。
 const native = { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [] };
-const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [], evaluated: [], answer: () => '' });
+const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [], evaluated: [], answer: () => '', failMapping: false, failDisable: false });
 
 globalThis.cylStubs = {
   'react-native': {
@@ -35,8 +35,8 @@ globalThis.cylStubs = {
     },
     CYLWebViewHttpDns: {
       isEnabled: async () => native.hostMapping,
-      enable: async (mappings) => { native.log.push('hostMapping true'); native.mappings = mappings; native.hostMapping = true; return true; },
-      disable: async () => { native.log.push('hostMapping false'); native.hostMapping = false; },
+      enable: async (mappings) => { if (native.failMapping) throw new Error('bad mapping'); native.log.push('hostMapping true'); native.mappings = mappings; native.hostMapping = true; return true; },
+      disable: async () => { if (native.failDisable) throw new Error('stuck'); native.log.push('hostMapping false'); native.hostMapping = false; },
       fallbackToSystemDns: async () => native.fallback,
       setFallbackToSystemDns: async (value) => { native.fallback = value; native.fallbackLog.push(value); },
     },
@@ -240,4 +240,47 @@ test('a page that loads late with one wrong check ends with its checks, not as t
     Object.assign(logic.cylProbeRetry, { times: 0, everyMs: 0 });
     Date.now = now;
   }
+});
+
+// [EN] Whether the tag of the host mapping switch is selected; the switches are on the list, not on a card. [CN] 主机映射开关标签是否选中；开关在列表页而不在卡片页。
+async function mappingTagOn(tree, card) {
+  await tap(tree, '< Back');
+  const title = 'HTTPDNS host mapping';
+  for (const view of tree.root.findAll((n) => n.type === 'CylTagListView')) {
+    const index = view.props.configuration.sections[0].title !== 'Switches' ? -1 : view.props.configuration.sections[0].items.findIndex((item) => item.title === title);
+    if (index >= 0) {
+      const on = view.props.configuration.selectedItems.some((item) => item.item === index);
+      await open(tree, card);
+      return on;
+    }
+  }
+  assert.fail('no host mapping tag ' + title);
+}
+
+test('a mapping that cannot be set after a good run leaves the tag off with the proxy', async () => {
+  const card = cards.find((c) => c.id === 'dnsPollutedLoopback');
+  const tree = await render(refused);
+  await open(tree, card);
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  assert.equal(await mappingTagOn(tree, card), true);
+  native.failMapping = true;
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  assert.equal(native.hostMapping, false);
+  assert.equal(await mappingTagOn(tree, card), false);
+  await React.act(async () => tree.unmount());
+});
+
+test('a proxy that cannot be stopped is reported, and the panel takes the next run', async () => {
+  const card = cards.find((c) => c.id === 'dnsPollutedLoopback');
+  const tree = await render(refused);
+  await open(tree, card);
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  native.failDisable = true;
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  assert.ok(texts(tree).some((t) => t.includes('stuck')), texts(tree).join('|'));
+  native.failDisable = false;
+  native.loads.length = 0;
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  assert.ok(native.loads.length > 0);
+  await React.act(async () => tree.unmount());
 });

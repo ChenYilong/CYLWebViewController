@@ -300,7 +300,11 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       // [EN] The host mapping is set again on every run that wants it: the field may have changed. The proxy starts anew, so
       //      no tunnel of the run before is used. [CN] 需要主机映射的每次运行都重新设置：输入框可能已更改。代理重新启动，避免沿用上一次运行的隧道。
       if (want && toggle.id === 'hostMapping') {
-        await CYLWebViewHttpDns.disable();
+        const stopped = await setSwitch(toggle.id, false, '');
+        if (stopped !== null) {
+          errors.push(stopped);
+          continue;
+        }
       }
       if (onRef.current[toggle.id] !== want || (want && toggle.id === 'hostMapping')) {
         const error = await setSwitch(toggle.id, want, mapping);
