@@ -29,7 +29,8 @@ import {
   cylCompareState, cylCompareSwitch, cylCoveredText, cylDefaultFieldText, cylFieldLabel, cylHasField, cylIsChecklist,
   cylManualVerdict, cylProbeRow, cylRefusal, cylRunHostMapping, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows, cylWithoutVerdict,
   cylRunningText, cylScore, cylSectionTitle, cylSingleSummary, cylStatusOf, cylStatusTitle, cylSummaryOf, cylSwitchUse,
-  cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches
+  cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches,
+  CYL_PAGE_RULE_SWITCHES, CYLPageRuleResult, CYLPageRuleSet, cylPageRuleApply, cylPageRuleOn
 } from './CYLExampleScenarioLogic';
 
 /**
@@ -137,6 +138,11 @@ export struct CYLExampleBrowserPage {
   private switchList: CYLTagListState = cylExampleTagList();
   // [EN] The host mapping input: the example's CYLSearch field, prefilled from the case's `mapping` (or `<real IP>`). [CN] 主机映射输入框：示例的 CYLSearch 输入框，按用例的 `mapping`（或 `<real IP>`）预填。
   private mappingBar: CYLSearchBarView = new CYLSearchBarView();
+  // [EN] The page-rule switches of the Ajax hook: tags and one CYLSearch field each, under "Switches" of the card list. [CN] Ajax hook 的页面规则开关：卡片列表“Switches”下的标签，以及每个开关一个 CYLSearch 输入框。
+  private pageRuleList: CYLTagListState = cylExampleTagList();
+  private includedBar: CYLSearchBarView = new CYLSearchBarView();
+  private excludedBar: CYLSearchBarView = new CYLSearchBarView();
+  @State private pageRuleMessage: string = '';
   private waiting: CYLCase | undefined = undefined;
   private waitingDone: (() => void) | undefined = undefined;
   private waitingTimer: number = -1;
@@ -190,6 +196,92 @@ export struct CYLExampleBrowserPage {
     this.mappingBar.placeholder = 'host=ip';
     this.switchList.selectionMode = CYLMenuSelectionMode.multiple;
     this.switchList.isScrollEnabled = true;
+    this.setUpPageRules();
+  }
+
+  private setUpPageRules(): void {
+    this.pageRuleList.selectionMode = CYLMenuSelectionMode.multiple;
+    this.pageRuleList.isScrollEnabled = true;
+    CYL_PAGE_RULE_SWITCHES.forEach((id: string): void => {
+      const bar = this.pageRuleBar(id);
+      bar.applyPreset(CYLSearchBarPreset.navigationField);
+      bar.placeholder = (this.testData.toggleTitles.get(id) ?? id) + ': origin rule';
+      // [EN] Go applies the field to a switch that is on. [CN] “前往”把输入应用到已开启的开关。
+      const delegate: CYLSearchBarViewDelegate = {
+        searchBarViewSearchButtonClicked: (searched: CYLSearchBarView): void => {
+          if (!this.running && cylPageRuleOn(this.pageRules(), id)) {
+            this.applyPageRules(this.selectedPageRules());
+          }
+        }
+      };
+      bar.delegate = delegate;
+    });
+    const menuDelegate: CYLMenuDelegate = {
+      menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
+        this.applyPageRules(indexPaths.map((p: CYLIndexPath): string => CYL_PAGE_RULE_SWITCHES[p.item]));
+      }
+    };
+    this.pageRuleList.menuDelegate = menuDelegate;
+    this.showPageRuleTags();
+  }
+
+  private pageRuleBar(id: string): CYLSearchBarView {
+    return id === 'hookIncludedPages' ? this.includedBar : this.excludedBar;
+  }
+
+  private pageRules(): CYLPageRuleSet {
+    const rules = new CYLPageRuleSet();
+    rules.included = CYLJSBridgeConfig.ajaxHookIncludedPageRules;
+    rules.excluded = CYLJSBridgeConfig.ajaxHookExcludedPageRules;
+    return rules;
+  }
+
+  private selectedPageRules(): string[] {
+    return CYL_PAGE_RULE_SWITCHES.filter((id: string): boolean => cylPageRuleOn(this.pageRules(), id));
+  }
+
+  private showPageRuleTags(): void {
+    this.pageRuleList.menuDataSource = cylExampleSwitchSource(
+      CYL_PAGE_RULE_SWITCHES.map((id: string): string => this.testData.toggleTitles.get(id) ?? id),
+      CYL_PAGE_RULE_SWITCHES.map((id: string): string => ''), CYL_PAGE_RULE_SWITCHES.map((id: string): boolean => true));
+    this.pageRuleList.reloadMenuData();
+    this.pageRuleList.selectedIndexPaths = cylSelectedPositions(CYL_PAGE_RULE_SWITCHES, this.selectedPageRules()).map((item: number): CYLIndexPath => {
+      const path: CYLIndexPath = { section: 0, item: item };
+      return path;
+    });
+  }
+
+  // [EN] Sets the rules of the switches in `selected` from their fields and puts the others back to the default. The rules are read when a
+  //      web view is created, so the browser is made again after a change. [CN] 按输入框设置 `selected` 中开关的规则，其余恢复默认值。
+  //      规则在创建 WebView 时读取，因此变化后重新创建浏览器。
+  private applyPageRules(selected: string[]): void {
+    // [EN] A run owns the switches: a tap is put back. [CN] 运行期间开关归运行所有：点击会被撤销。
+    if (this.running) {
+      this.showPageRuleTags();
+      return;
+    }
+    const before = this.pageRules();
+    let rules = before;
+    const refused: string[] = [];
+    CYL_PAGE_RULE_SWITCHES.forEach((id: string): void => {
+      const result: CYLPageRuleResult = cylPageRuleApply(rules, id, selected.includes(id), this.pageRuleBar(id).text);
+      if (result.refused) {
+        refused.push(this.testData.toggleTitles.get(id) ?? id);
+      }
+      rules = result.rules;
+    });
+    const changed = rules.included.join(',') !== before.included.join(',') || rules.excluded.join(',') !== before.excluded.join(',');
+    CYLJSBridgeConfig.ajaxHookIncludedPageRules = rules.included;
+    CYLJSBridgeConfig.ajaxHookExcludedPageRules = rules.excluded;
+    this.pageRuleMessage = refused.length > 0 ? refused.join(', ') + ': type an origin rule, for example https://github.com' :
+      (changed ? 'Page rules set: the page is loaded again' : '');
+    this.showPageRuleTags();
+    if (changed) {
+      this.browserVisible = false;
+      setTimeout((): void => {
+        this.browserVisible = true;
+      }, 0);
+    }
   }
 
   private verdictOf(c: CYLCase): string {
@@ -657,6 +749,12 @@ export struct CYLExampleBrowserPage {
           Column({ space: 4 }) {
             Text('Switches').fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_secondary'))
               .width('100%').margin({ top: 8 })
+            CYLTagListView({ tagList: this.pageRuleList }).width('100%').height(56)
+            CYLSearchNavigationTitleBar({ searchBarView: this.includedBar })
+            CYLSearchNavigationTitleBar({ searchBarView: this.excludedBar })
+            if (this.pageRuleMessage.length > 0) {
+              Text(this.pageRuleMessage).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+            }
             Text(cylUnservedText(this.testData.toggleTitles, this.testData.unserved)).fontSize(12)
               .fontColor($r('sys.color.font_secondary')).width('100%')
           }

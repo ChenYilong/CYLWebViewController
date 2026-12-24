@@ -655,6 +655,44 @@ export function cylUnservedText(titles: Map<string, string>, unserved: Map<strin
   return 'Not available on HarmonyOS:\n' + lines.join('\n');
 }
 
+/** [EN] The switches that hold page rules of the Ajax hook. [CN] 保存 Ajax hook 页面规则的开关。 */
+export const CYL_PAGE_RULE_SWITCHES: string[] = ['hookIncludedPages', 'hookExcludedPages'];
+
+export class CYLPageRuleSet {
+  included: string[] = ['*'];
+  excluded: string[] = [];
+}
+
+export class CYLPageRuleResult {
+  rules: CYLPageRuleSet = new CYLPageRuleSet();
+  /** [EN] True when the switch was turned on without a rule: `rules` are then the ones that were given. [CN] 开启开关但没有规则时为 true，此时 `rules` 保持传入的值。 */
+  refused: boolean = false;
+}
+
+/** [EN] A switch is on while its rules differ from the library's default (every page included, none excluded). [CN] 规则与库的默认值（包含全部页面、不排除任何页面）不同即视为开启。 */
+export function cylPageRuleOn(rules: CYLPageRuleSet, id: string): boolean {
+  if (id === 'hookIncludedPages') {
+    return rules.included.length !== 1 || rules.included[0] !== '*';
+  }
+  return rules.excluded.length > 0;
+}
+
+/** [EN] The switch `id` set `on` with the comma separated origin rules of `text`, as on iOS; off puts the default back. [CN] 用 `text` 中逗号分隔的来源规则把开关 `id` 设为 `on`，与 iOS 一致；关闭时恢复默认值。 */
+export function cylPageRuleApply(current: CYLPageRuleSet, id: string, on: boolean, text: string): CYLPageRuleResult {
+  const typed = text.split(',').map((rule: string): string => rule.trim()).filter((rule: string): boolean => rule.length > 0);
+  const result = new CYLPageRuleResult();
+  result.rules.included = current.included;
+  result.rules.excluded = current.excluded;
+  if (on && typed.length === 0) {
+    result.refused = true;
+  } else if (id === 'hookIncludedPages') {
+    result.rules.included = on ? typed : ['*'];
+  } else {
+    result.rules.excluded = on ? typed : [];
+  }
+  return result;
+}
+
 /** [EN] The line of the switches of a card this platform cannot serve. [CN] 卡片所用开关中本平台无法提供的一行。 */
 export function cylUnservedLine(use: CYLSwitchUse, titles: Map<string, string>): string {
   return 'Not available on HarmonyOS: ' + use.unserved.map((id: string): string => titles.get(id) ?? id).join(', ');

@@ -43,12 +43,12 @@
       "input": "origin rule",
       "api": {
         "ios": "CYLJSBridgeConfig.ajaxHookIncludedPageRules",
-        "android": "CYLJSBridgeConfig.ajaxHookIncludedPageRules"
+        "android": "CYLJSBridgeConfig.ajaxHookIncludedPageRules",
+        "harmonyOS": "CYLJSBridgeConfig.ajaxHookIncludedPageRules"
       },
       "notReady": {
         "flutter": "TODO",
         "reactNative": "TODO",
-        "harmonyOS": "hook not ported",
         "miniProgram": "n/a: a web-view page cannot be scripted"
       }
     },
@@ -61,12 +61,12 @@
       "input": "origin rule",
       "api": {
         "ios": "CYLJSBridgeConfig.ajaxHookExcludedPageRules",
-        "android": "CYLJSBridgeConfig.ajaxHookExcludedPageRules"
+        "android": "CYLJSBridgeConfig.ajaxHookExcludedPageRules",
+        "harmonyOS": "CYLJSBridgeConfig.ajaxHookExcludedPageRules"
       },
       "notReady": {
         "flutter": "TODO",
         "reactNative": "TODO",
-        "harmonyOS": "hook not ported",
         "miniProgram": "n/a: a web-view page cannot be scripted"
       }
     },

@@ -383,3 +383,41 @@ test('the end of Run all names the cards that did not run', () => {
   assert.equal(L.cylRunAllDone(5, []), 'Run all finished: 5 scenarios run');
   assert.equal(L.cylRunAllDone(5, ['A: no proxy', 'B: no server']), 'Run all finished: 3 scenarios run\nNot run: A: no proxy\nNot run: B: no server');
 });
+
+// [EN] The page-rule switches, as on iOS: on writes the typed list, off the library's default.
+// [CN] 页面规则开关与 iOS 一致：开启时写入输入的列表，关闭时写入库的默认值。
+test('a page rule switch writes the typed list, off the default', async () => {
+  const { cylPageRuleApply, cylPageRuleOn } = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  const start = { included: ['*'], excluded: [] };
+  assert.equal(cylPageRuleOn(start, 'hookIncludedPages'), false);
+  assert.equal(cylPageRuleOn(start, 'hookExcludedPages'), false);
+  const on = cylPageRuleApply(start, 'hookIncludedPages', true, ' https://a.example, ,https://*.b.example ');
+  assert.equal(on.refused, false);
+  assert.deepEqual(on.rules.included, ['https://a.example', 'https://*.b.example']);
+  assert.equal(cylPageRuleOn(on.rules, 'hookIncludedPages'), true);
+  const both = cylPageRuleApply(on.rules, 'hookExcludedPages', true, 'https://ads.example');
+  assert.deepEqual(both.rules.excluded, ['https://ads.example']);
+  assert.deepEqual(both.rules.included, on.rules.included);
+  assert.equal(cylPageRuleOn(both.rules, 'hookExcludedPages'), true);
+  assert.deepEqual(cylPageRuleApply(both.rules, 'hookIncludedPages', false, '').rules.included, ['*']);
+  assert.deepEqual(cylPageRuleApply(both.rules, 'hookExcludedPages', false, '').rules.excluded, []);
+});
+
+test('a page rule switch needs a rule', async () => {
+  const { cylPageRuleApply } = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  const start = { included: ['*'], excluded: [] };
+  for (const id of ['hookIncludedPages', 'hookExcludedPages']) {
+    const result = cylPageRuleApply(start, id, true, ' , ');
+    assert.equal(result.refused, true);
+    assert.deepEqual({ ...result.rules }, start);
+  }
+});
+
+test('the shared file serves the page rule switches on HarmonyOS', () => {
+  const root = JSON.parse(readFileSync(new URL('../../../../Example-Shared/catalog/cyl_webview_scenarios.json', import.meta.url), 'utf8'));
+  for (const id of ['hookIncludedPages', 'hookExcludedPages']) {
+    const toggle = root.toggles.find((item) => item.id === id);
+    assert.ok(toggle.api.harmonyOS);
+    assert.equal(toggle.notReady.harmonyOS, undefined);
+  }
+});
