@@ -43,5 +43,20 @@ expect(CYLExampleScenarios.hostMappings("a.com") == nil, "no =")
 expect(CYLExampleScenarios.hostMappings("") == [:], "empty input maps nothing")
 expect(CYLExampleScenarios.list(" https://a.com, ,https://") == ["https://a.com", "https://"], "rule list")
 
+// [EN] `sentBy` of `/echo`, with the header names measured from WKWebView and from the hook. [CN] `/echo` 的 `sentBy`，用实测到的头名称。
+let plain = ["accept": "*/*", "content-type": "text/plain", "host": "127.0.0.1:1", "user-agent": "x"]
+let form = ["origin": "null", "priority": "u=0, i", "upgrade-insecure-requests": "1"]
+let fetched = ["origin": "http://api.cyl.test:1", "priority": "u=3, i"]
+let secure = ["sec-fetch-mode": "cors", "sec-fetch-dest": "empty", "sec-fetch-site": "same-origin"]
+func sentBy(_ extra: [String: String]...) -> String {
+    CYLExampleSentBy.sentBy(headers: extra.reduce(plain) { $0.merging($1) { _, new in new } })
+}
+expect(sentBy() == "app", "the hook's own connection")
+expect(sentBy(["origin": "http://127.0.0.1:1"]) == "app", "the hook's cross-origin request has Origin")
+expect(sentBy(fetched, secure) == "web view", "a fetch of the web view to 127.0.0.1")
+expect(sentBy(form, ["sec-fetch-mode": "navigate"]) == "web view", "a form of the web view to 127.0.0.1")
+expect(sentBy(fetched) == "web view", "a fetch of the web view to a mapped name has no Sec-Fetch")
+expect(sentBy(form) == "web view", "a form of the web view to a mapped name has no Sec-Fetch")
+
 print("\(checks - failures)/\(checks) passed")
 exit(failures == 0 ? 0 : 1)

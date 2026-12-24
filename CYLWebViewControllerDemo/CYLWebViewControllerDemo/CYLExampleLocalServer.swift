@@ -42,6 +42,7 @@ final class CYLExampleLocalServer {
                 "contentType": contentType,
                 "body": request.bodyText,
                 "length": request.body.count,
+                "sentBy": CYLExampleSentBy.sentBy(headers: request.headers),
             ]
             // [EN] No `\/` escapes: the page compares the text. [CN] 不转义 `/`：页面会比较文本。
             let data = try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys, .withoutEscapingSlashes])
