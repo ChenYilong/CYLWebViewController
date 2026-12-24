@@ -11,11 +11,13 @@ import java.util.concurrent.Executors
  *      which the hook builds on it) is sent by native code. Port of the iOS
  *      `CYLJSBridgeModuleXMLHttpRequestDispatcher`; the JavaScript side is `TS/src/hook/CYLJSBridgeAjaxHook.ts`.
  *      Methods: `create`, `open`, `setRequestHeader`, `overrideMimeType`, `send`, `abort`; every message names its
- *      request by `id`.
+ *      request by `id`. HTTP/2 stays out of this module: it takes the
+ *      `HttpURLConnection` of [connectionFactory] and adds no protocol of its own (Android's own one speaks HTTP/1.1).
  * [CN] 原生 `ajax` 模块：开启 [CYLJSBridgeConfig.enableAjaxHook] 后，页面的 `XMLHttpRequest`（以及 hook 基于它实现的
  *      `fetch`）由原生代码发送。移植自 iOS 的 `CYLJSBridgeModuleXMLHttpRequestDispatcher`；JavaScript 侧为
  *      `TS/src/hook/CYLJSBridgeAjaxHook.ts`。方法：`create`、`open`、`setRequestHeader`、`overrideMimeType`、`send`、
- *      `abort`；每条消息用 `id` 指明请求。
+ *      `abort`；每条消息用 `id` 指明请求。本模块不包含 HTTP/2：使用 [connectionFactory] 返回的 `HttpURLConnection`，
+ *      不自行实现协议（Android 自带的实现使用 HTTP/1.1）。
  *
  *      The origin of a request is the one the web view reports for the calling frame; `href` of the message only resolves
  *      relative addresses. A page's call without a reported origin counts as an opaque origin, and only the origin that opened a

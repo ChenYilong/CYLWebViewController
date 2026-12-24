@@ -24,7 +24,7 @@ function createOriginXhr() {
   }
   OriginXhr.instances = [];
   // [EN] As in a browser, the response attributes have no setter. [CN] 与浏览器一致，响应属性没有 setter。
-  const readOnly = { readyState: 0, status: 0, statusText: '', response: '', responseText: '' };
+  const readOnly = { readyState: 0, status: 0, statusText: '', response: '', responseText: '', responseXML: null };
   Object.keys(readOnly).forEach(function (name) {
     Object.defineProperty(OriginXhr.prototype, name, { get() { return readOnly[name]; }, enumerable: true, configurable: true });
   });
@@ -1132,4 +1132,224 @@ test('a switch-off that waits keeps the hook on while the xhr sends its next req
   assert.notStrictEqual(p.window.XMLHttpRequest, p.OriginXhr, 'still hooked after the hand-over');
   p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'b' });
   assert.strictEqual(p.window.XMLHttpRequest, p.OriginXhr);
+});
+
+// [EN] A stand-in for XMLHttpRequestUpload that records its events. [CN] 记录事件的 XMLHttpRequestUpload 替身。
+function watchUpload(p, xhr) {
+  const log = [];
+  const upload = {
+    dispatchEvent(event) { log.push([event.type, event.loaded, event.total, event.lengthComputable, xhr.readyState]); },
+  };
+  p.OriginXhr.instances[p.OriginXhr.instances.length - 1].upload = upload;
+  return log;
+}
+
+test('a body of a known size reports its upload: loadstart when it leaves, then progress, load and loadend', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/echo');
+  const log = watchUpload(p, xhr);
+  xhr.send('a=é');
+  // [EN] In `send` itself. [CN] 在 `send` 内部触发。
+  assert.deepStrictEqual(log, [['loadstart', 0, 4, true, 1]]);
+  await tick();
+  const id = p.last('open').params.id;
+  p.answer({ id, readyState: 2, status: 200, statusText: 'OK', headers: {} });
+  p.answer({ id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: '' });
+  // [EN] The upload ends while the state is still 1. [CN] 上传在状态仍为 1 时结束。
+  assert.deepStrictEqual(log, [
+    ['loadstart', 0, 4, true, 1], ['progress', 4, 4, true, 1], ['load', 4, 4, true, 1], ['loadend', 4, 4, true, 1],
+  ]);
+});
+
+test('the size of a binary body is its byte length, and an answer without headers first still ends the upload', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('PUT', '/bytes');
+  const log = watchUpload(p, xhr);
+  xhr.send(new Uint8Array([1, 2, 3]));
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 201, statusText: 'Created', headers: {}, responseText: '' });
+  assert.deepStrictEqual(log.map((entry) => [entry[0], entry[2]]), [['loadstart', 3], ['progress', 3], ['load', 3], ['loadend', 3]]);
+});
+
+test('a failed request ends an unfinished upload with its error and loadend, after readystatechange', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/x');
+  const log = watchUpload(p, xhr);
+  xhr.send('abc');
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 0, statusText: 'offline', errorType: 'error' });
+  assert.deepStrictEqual(log.slice(1), [['error', 0, 0, false, 4], ['loadend', 0, 0, false, 4]]);
+});
+
+test('no upload events without a body, for GET, for FormData or for a synchronous request', async function () {
+  const cases = [['POST', undefined, true], ['GET', 'ignored', true], ['POST', 'sync', false]];
+  if (typeof FormData === 'function') cases.push(['POST', new FormData(), true]);
+  for (const [method, body, async] of cases) {
+    const p = page({ formData: (value, done) => done({}), syncAnswer: (params) => ({ id: params.id, readyState: 4, status: 200, statusText: 'OK', responseText: '' }) });
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open(method, '/x', async);
+    const log = watchUpload(p, xhr);
+    xhr.send(body);
+    await tick();
+    assert.deepStrictEqual(log, [], method + ' ' + String(body));
+  }
+});
+
+// [EN] The events of the upload and of the xhr in one list. [CN] 上传与 xhr 的事件记录在同一列表。
+function watchBoth(p, xhr) {
+  const log = [];
+  p.OriginXhr.instances[p.OriginXhr.instances.length - 1].upload = {
+    dispatchEvent(event) { log.push('upload ' + event.type); },
+  };
+  xhr.onreadystatechange = () => log.push('state ' + xhr.readyState);
+  ['load', 'error', 'timeout', 'abort', 'loadend'].forEach((type) => { xhr['on' + type] = () => log.push(type); });
+  return log;
+}
+
+test('abort and timeout end the upload between readystatechange and the event of the xhr', async function () {
+  for (const type of ['abort', 'timeout']) {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('POST', '/x');
+    if (type === 'timeout') xhr.timeout = 1;
+    const log = watchBoth(p, xhr);
+    xhr.send('abc');
+    await tick(20);
+    if (type === 'abort') xhr.abort();
+    assert.deepStrictEqual(log, ['upload loadstart', 'state 4', 'upload ' + type, 'upload loadend', type, 'loadend'], type);
+  }
+});
+
+test('an abort right after send, or in the loadstart of the upload, ends it once and sends nothing', async function () {
+  for (const inside of [false, true]) {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('POST', '/x');
+    const log = watchBoth(p, xhr);
+    if (inside) {
+      p.OriginXhr.instances[0].upload = {
+        dispatchEvent(event) { log.push('upload ' + event.type); if (event.type === 'loadstart') xhr.abort(); },
+      };
+    }
+    xhr.send('abc');
+    if (!inside) xhr.abort();
+    await tick();
+    assert.deepStrictEqual(log, ['upload loadstart', 'state 4', 'upload abort', 'upload loadend', 'abort', 'loadend']);
+    assert.deepStrictEqual(p.methods(), []);
+  }
+});
+
+test('after the headers an abort says nothing about the upload, and a reopened xhr ignores the old answer', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/x');
+  const log = watchBoth(p, xhr);
+  xhr.send('abc');
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 2, status: 200, statusText: 'OK', headers: {} });
+  log.length = 0;
+  xhr.abort();
+  assert.deepStrictEqual(log, ['state 4', 'abort', 'loadend']);
+
+  xhr.open('POST', '/y');
+  xhr.send('abc');
+  await tick();
+  const id = p.last('open').params.id;
+  xhr.open('GET', '/z');
+  log.length = 0;
+  p.answer({ id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: '' });
+  assert.deepStrictEqual(log, []);
+});
+
+test('an abort in the load of the upload aborts the request, also when the answer is already complete', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/x');
+  const log = watchBoth(p, xhr);
+  p.OriginXhr.instances[0].upload = {
+    dispatchEvent(event) { log.push('upload ' + event.type); if (event.type === 'load') xhr.abort(); },
+  };
+  xhr.send('abc');
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: 'no' });
+  assert.deepStrictEqual(log, ['upload loadstart', 'upload progress', 'upload load', 'state 4', 'abort', 'loadend', 'upload loadend']);
+});
+
+// [EN] A stand-in for DOMParser: it records what it was asked and marks a broken XML text. [CN] DOMParser 替身：记录请求内容，并标记损坏的 XML。
+function withParser(run) {
+  const before = global.DOMParser;
+  global.DOMParser = class {
+    parseFromString(text, type) {
+      return { text, type, getElementsByTagName: (name) => (name === 'parsererror' && text === '<broken' ? [{}] : []) };
+    }
+  };
+  return Promise.resolve(run()).finally(function () { global.DOMParser = before; });
+}
+
+async function documentFor(contentType, text, override) {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/d');
+  xhr.responseType = 'document';
+  if (override) xhr.overrideMimeType(override);
+  xhr.send();
+  await tick();
+  assert.strictEqual(p.last('send').params.responseType, 'document');
+  const headers = contentType ? { 'Content-Type': contentType } : {};
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers, responseText: text });
+  assert.strictEqual(xhr.response, xhr.responseXML);
+  return xhr.response;
+}
+
+test('responseXML is null for a request that did not ask for a document', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('GET', '/t');
+  xhr.send();
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: { 'Content-Type': 'text/plain' }, responseText: '<a/>' });
+  assert.strictEqual(xhr.responseXML, null);
+});
+
+test('open() again drops the document of the earlier answer', function () {
+  return withParser(async function () {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('GET', '/d');
+    xhr.responseType = 'document';
+    xhr.send();
+    await tick();
+    p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: '<a/>' });
+    assert.strictEqual(xhr.responseXML.text, '<a/>');
+    xhr.open('GET', '/e');
+    assert.strictEqual(xhr.responseXML, null);
+  });
+});
+
+test('a listener the page adds to xhr.upload gets the progress event', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/x');
+  p.OriginXhr.instances[0].upload = new EventTarget();
+  const seen = [];
+  xhr.upload.addEventListener('progress', (event) => seen.push([event.type, event.loaded, event.total, event.target === xhr.upload]));
+  xhr.send('abc');
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: '' });
+  assert.deepStrictEqual(seen, [['progress', 3, 3, true]]);
+});
+
+test('responseType "document" gives the parsed document of an HTML or XML answer', function () {
+  return withParser(async function () {
+    assert.strictEqual((await documentFor('text/html; charset=utf-8', '<p>a</p>')).type, 'text/html');
+    assert.strictEqual((await documentFor('application/xml', '<a/>')).type, 'application/xml');
+    assert.strictEqual((await documentFor('image/svg+xml', '<svg/>')).type, 'application/xml');
+    assert.strictEqual((await documentFor(null, '<a/>')).type, 'application/xml');
+    assert.strictEqual((await documentFor('text/plain', '<a/>', 'text/xml')).text, '<a/>');
+    assert.strictEqual(await documentFor('application/json', '{}'), null);
+    assert.strictEqual(await documentFor('text/xml', '<broken'), null);
+  });
 });

@@ -8,13 +8,13 @@ import { CYLJSBridgeUtil, CYLJSBridgeIframe } from "../util/CYLJSBridgeUtil"
 //      `test/unit.js` runs against this file (`node TS/test/ajax-hook-engine.test.js`). A change of the folder is
 //      brought over here; the bridge code is in part 2. The differences from the folder: three `: any` annotations the
 //      TypeScript build needs; a value the proxy holds stays valid after `unHook`; `responseURL` in `responseAttrs` and
-//      `resolve`, cleared in `reject`; `open` after `unHook` drops the values of the earlier request; no `load`, `error` or `loadend` after a `readystatechange` handler opened the xhr again; the first `readystatechange` of a synchronous request; the `cylPendingSends` count.
+//      `resolve`, cleared in `reject`; `responseXML` likewise; `onSend` and `endUpload` for the upload events; `open` after `unHook` drops the values of the earlier request; no `load`, `error` or `loadend` after a `readystatechange` handler opened the xhr again; the first `readystatechange` of a synchronous request; the `cylPendingSends` count.
 // [CN] 第一部分：hook 引擎。即 `cyl-ajax-hook` 文件夹的代码（`src/xhr-hook.js`、`src/xhr-proxy.js`、`src/version.js`）：
 //      wendux 的 ajax-hook 3.1.0（https://github.com/wendux/Ajax-hook，MIT），并应用了其未关闭的 issue 与 PR。
 //      保持与文件夹一致，内部不含桥接代码，因此文件夹自带的 `test/unit.js` 可直接对本文件运行
 //      （`node TS/test/ajax-hook-engine.test.js`）。文件夹有改动时同步到这里；桥接代码在第二部分。
 //      与文件夹的差异：TypeScript 构建所需的三处 `: any` 标注；代理持有的值在 `unHook` 之后仍有效；`responseAttrs` 与 `resolve`
-//      中的 `responseURL`，并在 `reject` 中清除；`unHook` 之后的 `open` 丢弃上一个请求的值；`readystatechange` 处理函数重新 open 后不再触发 `load`、`error`、`loadend`；同步请求的第一个 `readystatechange`；`cylPendingSends` 计数。
+//      中的 `responseURL`，并在 `reject` 中清除；`responseXML` 同样处理；上传事件用的 `onSend` 与 `endUpload`；`unHook` 之后的 `open` 丢弃上一个请求的值；`readystatechange` 处理函数重新 open 后不再触发 `load`、`error`、`loadend`；同步请求的第一个 `readystatechange`；`cylPendingSends` 计数。
 // ===========================================================================
 
 // ---- cyl-ajax-hook/src/version.js
@@ -275,7 +275,7 @@ var eventLoad = events[0],
 var prototype = 'prototype';
 
 // Response state kept on the proxy xhr, cleared when the xhr is opened again.
-var responseAttrs = ['readyState', 'status', 'statusText', 'response', 'responseText', 'responseURL'];
+var responseAttrs = ['readyState', 'status', 'statusText', 'response', 'responseText', 'responseURL', 'responseXML'];
 
 
 export function proxy(proxy, win) {
@@ -338,6 +338,9 @@ Handler[prototype] = Object.create({
     xhrProxy.readyState = 4;
     xhr.resHeader = response.headers || {};
     xhrProxy.response = xhrProxy.responseText = response.response;
+    if ('responseXML' in response) {
+      xhrProxy.responseXML = response.responseXML;
+    }
     xhrProxy.statusText = response.statusText;
     xhrProxy.status = response.status;
     // [EN] The URL after the redirects, as `responseURL` of a browser request. [CN] 重定向之后的 URL，即浏览器请求的 `responseURL`。
@@ -365,6 +368,9 @@ Handler[prototype] = Object.create({
     // wait forever otherwise (#88, #112, #134).
     var config = xhr.config;
     triggerListener(xhr, eventReadyStateChange);
+    if (xhr.config !== config) return;
+    // [EN] An upload that had not finished ends before the events of the xhr. [CN] 未完成的上传先于 xhr 的事件结束。
+    endUpload(xhr, config, (error && error.type) || eventError);
     if (xhr.config !== config) return;
     triggerListener(xhr, (error && error.type) || eventError);
     triggerListener(xhr, eventLoadEnd);
@@ -573,6 +579,10 @@ function proxyAjax(proxy, win) {
       config.withCredentials = this.withCredentials
       config.body = args[0];
       if (intercepted(xhr)) {
+        // [EN] In `send` itself, as the browser raises `loadstart` of the upload. [CN] 在 `send` 内部调用，与浏览器触发上传的 `loadstart` 时机一致。
+        if (proxy.onSend && config.async !== false) {
+          proxy.onSend(config, this);
+        }
         // In 'onRequest', we may call XHR's event handler, such as `xhr.onload`.
         // However, XHR's event handler may not be set until xhr.send is called in
         // the user's code, so we use `setTimeout` to avoid this situation
@@ -781,6 +791,86 @@ function refererOfPage(url: string, own_policy?: string, claim?: string): string
 	}
 }
 
+// [EN] The size of a body in bytes, as the upload events report it; null when it is not known (no body, FormData).
+// [CN] 上传事件报告的 body 字节数；未知时（没有 body、FormData）返回 null。
+function uploadSize(body: any): number | null {
+	if (typeof body === 'string') {
+		return new Blob([body]).size;
+	}
+	if (body === undefined || body === null) {
+		return null;
+	}
+	if (ArrayBuffer.isView(body) || body instanceof ArrayBuffer) {
+		return body.byteLength;
+	}
+	if (typeof Blob !== 'undefined' && body instanceof Blob) {
+		return body.size;
+	}
+	if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
+		return new Blob([body.toString()]).size;
+	}
+	if (typeof Document !== 'undefined' && body instanceof Document) {
+		return new Blob([new XMLSerializer().serializeToString(body)]).size;
+	}
+	return null;
+}
+
+function fireUpload(xhr: any, type: string, size: number) {
+	const upload: any = xhr.upload;
+	if (!upload || !upload.dispatchEvent) {
+		return;
+	}
+	const init: any = {lengthComputable: size > 0, loaded: size, total: size};
+	if (type === 'loadstart') {
+		init.loaded = 0;
+	}
+	let event: any;
+	if (typeof ProgressEvent === 'function') {
+		event = new ProgressEvent(type, init);
+	} else {
+		event = new Event(type);
+		for (const key in init) {
+			Object.defineProperty(event, key, {value: init[key]});
+		}
+	}
+	upload.dispatchEvent(event);
+}
+
+// [EN] Ends the upload of the request of `config`, once: `progress`, `load`, `loadend` when an answer arrived, else the
+//      event of the failure and `loadend`. Native code reports no progress of an upload, so it is one step.
+// [CN] 结束 `config` 对应请求的上传，只执行一次：收到应答时触发 `progress`、`load`、`loadend`，否则触发失败事件与
+//      `loadend`。原生不上报上传进度，因此只有一步。
+function endUpload(xhr: any, config: any, type: string) {
+	const state: any = config && config.cylRequest;
+	if (!state || !state.upload) {
+		return;
+	}
+	const size: number = type === 'load' ? state.upload.size : 0;
+	state.upload = null;
+	if (type === 'load') {
+		fireUpload(xhr, 'progress', size);
+	}
+	fireUpload(xhr, type, size);
+	fireUpload(xhr, 'loadend', size);
+}
+
+// [EN] The document of a `responseType` of `document`: HTML and XML types, XML without a type; null for another type or
+//      for XML that does not parse. [CN] `responseType` 为 `document` 时的文档：支持 HTML 与 XML 类型，没有类型时按 XML；
+//      其他类型或无法解析的 XML 返回 null。
+function parseDocument(text: any, contentType: any): any {
+	const mime: string = String(contentType || '').split(';')[0].trim().toLowerCase();
+	const html: boolean = mime === 'text/html';
+	if (!html && mime !== '' && mime !== 'text/xml' && mime !== 'application/xml' && !/\+xml$/.test(mime)) {
+		return null;
+	}
+	try {
+		const parsed: any = new DOMParser().parseFromString(String(text || ''), html ? 'text/html' : 'application/xml');
+		return !html && parsed.getElementsByTagName('parsererror').length ? null : parsed;
+	} catch (e) {
+		return null;
+	}
+}
+
 /**
  * AJAX 相关方法
  */
@@ -845,6 +935,22 @@ export class _CYLJSBridgeXHR {
 			return;
 		}
 
+		// [EN] An answer ends the upload first, while the request can still be aborted by its handlers.
+		// [CN] 收到应答时先结束上传，此时其处理函数仍可中止请求。
+		const failed: boolean = readyState === 4 && !!(state.errorType || state.status === 0);
+		if (readyState >= 2 && !failed) {
+			endUpload(xhr, record.config, 'load');
+			if (requestState(record.config).aborted) {
+				return;
+			}
+			if (record.config !== xhr.config) {
+				if (readyState === 4) {
+					_CYLJSBridgeXHR.forget(record);
+				}
+				return;
+			}
+		}
+
 		if (readyState === 4) {
 			_CYLJSBridgeXHR.forget(record);
 			// [EN] `errorType` says which event the page gets; native code older than this field reports a failure as
@@ -879,8 +985,14 @@ export class _CYLJSBridgeXHR {
 					body = null;
 				}
 			}
+			let documentBody: any = null;
+			if (xhrProxy.responseType === 'document') {
+				const contentType: any = requestState(record.config).mimeType || lowerCaseHeaders(state.headers)['content-type'];
+				body = documentBody = parseDocument(state.responseText, contentType);
+			}
 			record.handler.resolve({
 				config: record.config,
+				responseXML: documentBody,
 				response: body,
 				status: state.status,
 				statusText: state.statusText,
@@ -1077,6 +1189,23 @@ export class _CYLJSBridgeXHR {
 		} catch (e) {
 			return text;
 		}
+	}
+
+	/**
+	 * [EN] Called in `send` of an asynchronous request the bridge takes over: the upload of a body of a known size starts.
+	 * [CN] 在桥接接管的异步请求的 `send` 中调用：大小已知的 body 开始上传。
+	 */
+	private static startUpload: Function = (config: any, xhrProxy: any) => {
+		const state: any = requestState(config);
+		if (state.upload !== undefined || /^(get|head)$/i.test(String(config.method))) {
+			return;
+		}
+		const size: number | null = uploadSize(config.body);
+		if (size === null) {
+			return;
+		}
+		state.upload = {size: size};
+		fireUpload(xhrProxy.xhr, 'loadstart', size);
 	}
 
 	/**
@@ -1370,6 +1499,9 @@ export class _CYLJSBridgeXHR {
 				state.href = window.location.href;
 				state.url = _CYLJSBridgeXHR.addressToSend(config.url);
 				return true;
+			},
+			onSend: function (config: any, xhrProxy: any) {
+				_CYLJSBridgeXHR.startUpload(config, xhrProxy);
 			},
 			onRequest: function (config: any, handler: any) {
 				_CYLJSBridgeXHR.sendToNative(config, handler);
