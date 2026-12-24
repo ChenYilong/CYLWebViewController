@@ -1,10 +1,10 @@
 # Follow-ups from the merge of PR #24 and PR #25 (2026-12-16)
 
-**[EN]** Open items since 2026-12-24: in the follow-up draft pull request, not here. The lists below are history.
-**[CN]** 2026-12-24 起的未完成事项在后续的 draft PR 中，不在本文件。下面的清单均为历史记录。
+**[EN]** #73 is merged. Open items since 2026-12-24: only in the follow-up draft pull request of branch `chore/merge-followups-7`, not here. All lists below are history.
+**[CN]** #73 已合并。2026-12-24 起的未完成事项只在分支 `chore/merge-followups-7` 的后续 draft PR 中，不在本文件。下面的清单均为历史记录。
 
-**[EN]** The only current list is [Current list](#current-list-2026-12-24-the-only-one-that-counts--当前清单唯一有效) at the end; the lists above it are history.
-**[CN]** 唯一有效的清单是文末的[当前清单](#current-list-2026-12-24-the-only-one-that-counts--当前清单唯一有效)；之前的清单是历史记录。
+**[EN]** The last list of this file is [Last list](#last-list-2026-12-24-moved-to-the-follow-up-pull-request--最后的清单已移入后续-pr) at the end.
+**[CN]** 本文件最后的清单是文末的[最后的清单](#last-list-2026-12-24-moved-to-the-follow-up-pull-request--最后的清单已移入后续-pr)。
 
 [EN] Open items collected from the descriptions and comments of #24 (CYLCURLNetworking) and #25 (iOS 17 only). No review thread was left unresolved on either PR; the items below are the "Still to do" and "Known limit" notes of their descriptions. One branch tracks them all.
 
@@ -326,7 +326,7 @@ TODO：
 - [x] HarmonyOS was run on an emulator (`f995c1e`, Windows session, reported: 12 passed, 1 failed, 4 not run); a real phone stays open. / 鸿蒙已在模拟器运行，真机未做。
 - [x] iOS has the address, header and SameSite rules (`d5e7809`, `cec892a`, `82d11cb`); the answer size limit stays open. / iOS 已有这些规则，应答大小限制未做。
 
-## Current list, 2026-12-24 (the only one that counts) / 当前清单（唯一有效）
+## Last list, 2026-12-24 (moved to the follow-up pull request) / 最后的清单（已移入后续 PR）
 
 **[EN]** Every checklist above this section is history and is not kept up to date. This is the open list of #73 and it moves to one new draft pull request after the merge.
 **[CN]** 本节之前的清单均为历史记录，不再更新。这是 #73 的未完成清单，合并后移入一个新的 draft PR。
