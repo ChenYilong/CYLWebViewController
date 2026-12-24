@@ -50,14 +50,20 @@ class CYLTcpNetwork implements CYLProxyNetwork {
   }
 
   resolve(host: string): Promise<string | string[] | null> {
-    return this.table.resolve(host, async (name: string): Promise<string | null> => {
-      try {
-        const addresses = await connection.getAddressesByName(name);
-        return addresses.length > 0 ? addresses[0].address : null;
-      } catch (error) {
-        return null;
-      }
-    });
+    return this.table.resolve(host, (name: string): Promise<string | null> => this.systemResolve(name));
+  }
+
+  fallback(host: string): (() => Promise<string | null>) | null {
+    return this.table.fallback(host, (name: string): Promise<string | null> => this.systemResolve(name));
+  }
+
+  private async systemResolve(name: string): Promise<string | null> {
+    try {
+      const addresses = await connection.getAddressesByName(name);
+      return addresses.length > 0 ? addresses[0].address : null;
+    } catch (error) {
+      return null;
+    }
   }
 
   async connect(ip: string, port: number, onData: (bytes: Uint8Array) => void, onClose: () => void): Promise<CYLProxyUpstream> {
@@ -97,6 +103,20 @@ export class CYLWebHostMapping {
   private static sessions: Set<CYLConnectSession> = new Set<CYLConnectSession>();
   private static lifecycle: CYLProxyLifecycle = new CYLProxyLifecycle(
     (): Promise<string | null> => CYLWebHostMapping.startProxy(), (): Promise<void> => CYLWebHostMapping.stopProxy());
+
+  /**
+   * [EN] Whether a host whose mapped addresses all fail is looked up with the system DNS afterwards. Default true, as `fallbackToSystemDns` on Android and iOS.
+   *      Set false to let a polluted or wrong answer fail visibly. A host without a mapping always uses the system DNS.
+   * [CN] 映射地址全部失败的主机之后是否改用系统 DNS。默认 true，与 Android、iOS 的 `fallbackToSystemDns` 一致。设为 false 可让被污染或错误的答案明确失败。
+   *      没有映射的主机总是使用系统 DNS。
+   */
+  static get fallbackToSystemDns(): boolean {
+    return CYLWebHostMapping.table.fallbackToSystemDns;
+  }
+
+  static set fallbackToSystemDns(value: boolean) {
+    CYLWebHostMapping.table.fallbackToSystemDns = value;
+  }
 
   /** [EN] The port of the local proxy while enabled, else 0. [CN] 启用期间本地代理的端口，否则为 0。 */
   static get proxyPort(): number {

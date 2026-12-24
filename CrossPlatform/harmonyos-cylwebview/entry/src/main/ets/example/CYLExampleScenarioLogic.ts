@@ -45,8 +45,6 @@ export const CYL_PLACEHOLDER: string = '<real IP>';
 /** [EN] The address the cases of `localServerScenarios` with a `path` are loaded from; `{port}` is the running port. [CN] 带 `path` 的 `localServerScenarios` 用例加载的地址前缀；`{port}` 为运行中的端口。 */
 export const CYL_LOCAL_ORIGIN: string = 'http://127.0.0.1:{port}';
 
-/** [EN] The case that needs the fall back to system DNS, which HarmonyOS does not have. [CN] 需要回退到系统 DNS 的用例，鸿蒙没有该功能。 */
-const CYL_SYSTEM_DNS_FALLBACK_CASE: string = 'dnsBadIpFallsBack';
 
 /** [EN] The reason of a card that needs the local web server, while the example has not started one. [CN] 示例尚未启动本地 Web 服务器时，需要它的卡片的原因。 */
 export const CYL_NEEDS_LOCAL_SERVER: string = 'needs the local web server, TODO for this platform';
@@ -94,6 +92,8 @@ export class CYLCase {
   /** [EN] The text for the host mapping field, `host=ip` per entry joined by a comma. [CN] 主机映射输入框的预填文字。 */
   mapping: string = '';
   mappingHint: string = '';
+  /** [EN] `CYLWebHostMapping.fallbackToSystemDns` during the run. [CN] 运行期间的 `CYLWebHostMapping.fallbackToSystemDns`。 */
+  fallbackToSystemDns: boolean = true;
   manual: boolean = false;
   notPorted: boolean = false;
   available: boolean = true;
@@ -188,6 +188,7 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     c.probes = cylProbesOf(item['probes'] as Object | undefined);
     c.mapping = cylMappingText(item['mapping'] as Object | undefined);
     c.mappingHint = cylPickText(item['mappingHint'] as Object | undefined, locale);
+    c.fallbackToSystemDns = item['fallbackToSystemDns'] !== false;
     c.manual = item['manual'] === true;
     c.notPorted = item['notPorted'] === true;
     const switches = item['switches'] as Record<string, boolean> | undefined;
@@ -208,9 +209,6 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     const blocked = needsSwitches ? c.switches.filter((id: string): boolean => unserved.has(id)) : [];
     if (item['status'] === 'todo') {
       c.todo = ((item['verified'] as string | undefined) ?? 'TODO');
-    } else if (c.id === CYL_SYSTEM_DNS_FALLBACK_CASE) {
-      c.available = false;
-      c.reason = 'HarmonyOS does not fall back to system DNS for a mapped host.';
     } else if (c.automatedBy.length > 0) {
       c.available = true;
     } else if (localServerLive && blocked.length > 0 && !c.manual && !c.notPorted) {

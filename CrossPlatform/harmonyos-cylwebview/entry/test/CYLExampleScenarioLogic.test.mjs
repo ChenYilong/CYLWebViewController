@@ -108,10 +108,9 @@ test('status model and summary line', () => {
   const blocked = L.cylParseCases(root, 'en', new Map([['hostMapping', 'not served in this test']])).find((c) => c.id === 'dnsPollutedLoopback');
   assert.equal(L.cylStatusOf(blocked, ''), 'Not available here');
   assert.match(blocked.reason, /hostMapping/);
-  // [EN] The file's `fallbackToSystemDns: false` of case B is not read by the panel: the HarmonyOS proxy (`CYLHostMappingProxy`) sends only unmapped hosts to the system resolver and never falls back from a mapped IP, so B already behaves as the field asks (UNVERIFIED: not run).
-  // [CN] 面板不读取文件中用例 B 的 `fallbackToSystemDns: false`：鸿蒙的代理（`CYLHostMappingProxy`）只把未映射的主机交给系统解析，对已映射的 IP 从不回退，所以 B 本来就符合该字段的要求（未验证：未运行）。
-  assert.equal(root.dnsPollutionCases.find((c) => c.id === 'dnsPollutedLoopback').fallbackToSystemDns, false);
-  assert.equal('fallbackToSystemDns' in byId('dnsPollutedLoopback'), false);
+  // [EN] The card carries the file's `fallbackToSystemDns`, true when the file says nothing. [CN] 卡片带有文件中的 `fallbackToSystemDns`，未写时为 true。
+  assert.equal(byId('dnsPollutedLoopback').fallbackToSystemDns, false);
+  assert.equal(byId('dnsBaseline').fallbackToSystemDns, true);
   // a DNS case without checks is run: the load is the check, as on Android
   assert.equal(L.cylStatusOf(byId('dnsBaseline'), ''), 'Not run');
   assert.equal(L.cylSummaryLine(['Passed', 'Failed', 'Manual']), 'Passed 1   Failed 1   Not run 0');
@@ -326,12 +325,16 @@ test('tags show the live switches, and a tag change leaves the other switches al
 });
 
 
-// [EN] HarmonyOS never falls back to system DNS for a mapped host, so D is not available, never passed. [CN] 鸿蒙对已映射主机从不回退到系统 DNS，因此 D 不可用，绝不算通过。
-test('case D is not available on HarmonyOS, its neighbours still run', () => {
+test('case D runs with the system DNS fallback on, case B with it off', () => {
   const d = live.find((c) => c.id === 'dnsBadIpFallsBack');
-  assert.equal(d.available, false);
-  assert.match(d.reason, /system DNS/);
+  assert.equal(d.available, true);
+  assert.equal(d.fallbackToSystemDns, true);
+  assert.equal(live.find((c) => c.id === 'dnsPollutedLoopback').fallbackToSystemDns, false);
   for (const id of ['dnsPollutedLoopback', 'dnsCorrectIp']) assert.equal(live.find((c) => c.id === id).available, true, id);
+  const fs = process.getBuiltinModule('node:fs');
+  const page = fs.readFileSync(new URL('../src/main/ets/example/CYLExamplePages.ets', import.meta.url), 'utf8');
+  assert.match(page, /CYLWebHostMapping\.fallbackToSystemDns = c\.fallbackToSystemDns/);
+  assert.match(page, /CYLWebHostMapping\.fallbackToSystemDns = this\.fallbackBeforeRun/);
 });
 
 test('a failed probe is asked again, and a result that stays wrong still fails', async () => {

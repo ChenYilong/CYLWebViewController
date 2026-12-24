@@ -94,18 +94,20 @@ test('an unmapped host falls back to the system resolver', async () => {
 
 // [EN] Review of #66 (DNS case B on HarmonyOS): a mapped host whose IP refuses the connection ends with 502 and the system resolver is NEVER asked,
 //      so a polluted answer fails visibly (no hidden fallback). An unmapped host does reach the system resolver. This is the behaviour behind
-//      "case B needs no fallbackToSystemDns on HarmonyOS"; it replaces reading that the key is absent.
+//      case B, which switches `fallbackToSystemDns` off (the default is on, tested below).
 // [CN] #66 评审（鸿蒙的 DNS 用例 B）：已映射主机的 IP 拒绝连接时以 502 结束，且系统解析器从不被询问，被污染的答案因此明确失败（没有隐藏的回退）。
-//      未映射的主机才会走系统解析。这是“鸿蒙上用例 B 不需要 fallbackToSystemDns”背后的行为，取代只检查键不存在。
+//      未映射的主机才会走系统解析。即关闭 `fallbackToSystemDns` 的用例 B（默认开启，见下方测试）。
 test('a mapped IP that refuses ends with 502 and the system resolver is never asked', async () => {
   const asked = [];
   const t = new m.CYLHostMappingTable();
   t.set(m.cylParseHostMappings('x.test=127.0.0.1'));
+  t.fallbackToSystemDns = false;
   const closed = { client: 0 };
   const written = [];
   const client = { write: (b) => written.push(text(b)), close: () => { closed.client++; } };
   const network = {
     resolve: (h) => t.resolve(h, async (host) => { asked.push(host); return '8.8.8.8'; }),
+    fallback: (h) => t.fallback(h, async (host) => { asked.push(host); return '8.8.8.8'; }),
     connect: async () => { throw new Error('ECONNREFUSED'); },
   };
   const s = new m.CYLConnectSession(client, network);
@@ -428,4 +430,63 @@ test('the ArkTS glue sends to the server through the ordered writer', async () =
   const fs = await import('node:fs');
   const glue = fs.readFileSync(new URL('../src/main/ets/CYLWebHostMapping.ets', import.meta.url), 'utf8');
   assert.match(glue, /return cylOrderedUpstream\(/);
+});
+
+// [EN] `fallbackToSystemDns`, as on Android and iOS: the mapped addresses first, then the system's answer. [CN] 与 Android、iOS 相同：先试映射地址，再用系统解析结果。
+async function throughFallback({ mappings, system, dead, off }) {
+  const t = new m.CYLHostMappingTable();
+  t.set(m.cylParseHostMappings(mappings));
+  if (off) t.fallbackToSystemDns = false;
+  const tried = [], asked = [], written = [];
+  const look = async (h) => { asked.push(h); return system; };
+  const network = {
+    resolve: (h) => t.resolve(h, look),
+    fallback: (h) => t.fallback(h, look),
+    connect: async (ip) => { tried.push(ip); if (dead.includes(ip)) throw new Error('refused'); return { write() {}, close() {} }; },
+  };
+  const s = new m.CYLConnectSession({ write: (b) => written.push(text(b)), close: () => {} }, network);
+  s.feed(bytes('CONNECT x.test:443 HTTP/1.1\r\n\r\n'));
+  await tick();
+  return { tried, asked, status: written[0].slice(9, 12) };
+}
+
+test('when every mapped address fails, the system DNS is asked, by default', async () => {
+  assert.equal(new m.CYLHostMappingTable().fallbackToSystemDns, true);
+  const r = await throughFallback({ mappings: 'x.test=203.0.113.10,203.0.113.11', system: '8.8.8.8', dead: ['203.0.113.10', '203.0.113.11'] });
+  assert.deepEqual(r.tried, ['203.0.113.10', '203.0.113.11', '8.8.8.8']);
+  assert.equal(r.status, '200');
+});
+
+test('no fallback when it is off, when a mapped address connects, or for a local answer to a public mapping', async () => {
+  const off = await throughFallback({ mappings: 'x.test=203.0.113.10', system: '8.8.8.8', dead: ['203.0.113.10'], off: true });
+  assert.deepEqual([off.tried, off.asked, off.status], [['203.0.113.10'], [], '502']);
+  const up = await throughFallback({ mappings: 'x.test=203.0.113.10', system: '8.8.8.8', dead: [] });
+  assert.deepEqual(up.asked, []);
+  const local = await throughFallback({ mappings: 'x.test=203.0.113.10', system: '127.0.0.1', dead: ['203.0.113.10'] });
+  assert.deepEqual([local.tried, local.status], [['203.0.113.10'], '502']);
+  // [EN] A host mapped into the local network may be answered from it. [CN] 映射到内网的主机可以用内网答案。
+  const intranet = await throughFallback({ mappings: 'x.test=10.0.0.1', system: '10.0.0.2', dead: ['10.0.0.1'] });
+  assert.deepEqual(intranet.tried, ['10.0.0.1', '10.0.0.2']);
+});
+
+test('a silent mapped address leaves time for the system answer', async () => {
+  const t = new m.CYLHostMappingTable();
+  t.set(m.cylParseHostMappings('x.test=203.0.113.10'));
+  const written = [];
+  const network = {
+    resolve: (h) => t.resolve(h, async () => '8.8.8.8'),
+    fallback: (h) => t.fallback(h, async () => '8.8.8.8'),
+    connect: (ip) => ip === '8.8.8.8' ? Promise.resolve({ write() {}, close() {} }) : new Promise(() => {}),
+  };
+  const s = new m.CYLConnectSession({ write: (b) => written.push(text(b)), close: () => {} }, network, 60);
+  s.feed(bytes('CONNECT x.test:443 HTTP/1.1\r\n\r\n'));
+  await new Promise((r) => setTimeout(r, 90));
+  assert.match(written[0], /^HTTP\/1\.1 200/);
+});
+
+test('the ArkTS glue has the switch and hands the fallback to the session', async () => {
+  const fs = await import('node:fs');
+  const glue = fs.readFileSync(new URL('../src/main/ets/CYLWebHostMapping.ets', import.meta.url), 'utf8');
+  assert.match(glue, /static set fallbackToSystemDns/);
+  assert.match(glue, /this\.table\.fallback\(/);
 });

@@ -159,6 +159,7 @@ export struct CYLExampleBrowserPage {
   private switchServed: string[] = [];
   // [EN] The `hostMapping` switch as it was before the running card set its own (null: nothing to put back). [CN] 运行中的卡片设置自己的 `hostMapping` 开关之前的状态（null：无需恢复）。
   private mappingBeforeRun: boolean | null = null;
+  private fallbackBeforeRun: boolean = true;
   private switchSelected: string[] = [];
   // [EN] The browser is made again when the Ajax hook is switched: the engine reads the script when it is created (seen on
   //      the emulator, 2026-12-19). [CN] 切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本（2026-12-19 在模拟器上确认）。
@@ -414,7 +415,9 @@ export struct CYLExampleBrowserPage {
       const mapping = cylRunMapping(c, fieldText, AppStorage.get<string>('cylHostMappings') ?? '');
       if (this.mappingBeforeRun === null) {
         this.mappingBeforeRun = CYLWebHostMapping.isEnabled;
+        this.fallbackBeforeRun = CYLWebHostMapping.fallbackToSystemDns;
       }
+      CYLWebHostMapping.fallbackToSystemDns = c.fallbackToSystemDns;
       try {
         await cylRunHostMapping(CYLWebHostMapping.isEnabled, mapping, async (): Promise<void> => {
           await CYLWebHostMapping.disable();
@@ -524,6 +527,7 @@ export struct CYLExampleBrowserPage {
       return;
     }
     this.mappingBeforeRun = null;
+    CYLWebHostMapping.fallbackToSystemDns = this.fallbackBeforeRun;
     if (before) {
       this.mappingReady = CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '').then((reason: string | null): void => {});
     } else if (CYLWebHostMapping.isEnabled) {
