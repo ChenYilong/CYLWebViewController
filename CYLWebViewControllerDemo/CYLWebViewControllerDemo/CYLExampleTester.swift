@@ -193,7 +193,7 @@ final class CYLExampleTester {
                 if CYLWebHostMapping.isActive { CYLWebHostMapping.stop() }
                 return nil
             }
-            guard let mappings = CYLExampleScenarios.hostMappings(inputs[id]) else { return "type host=ip pairs, separated by commas" }
+            guard let mappings = CYLExampleScenarios.hostMappings(inputs[id]), !mappings.isEmpty else { return "type host=ip pairs, separated by commas" }
             let started = await withCheckedContinuation { continuation in
                 CYLWebHostMapping.setHostMappings(mappings) { continuation.resume(returning: $0) }
             }
