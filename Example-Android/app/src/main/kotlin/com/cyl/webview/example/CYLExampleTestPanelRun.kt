@@ -34,7 +34,9 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDon
     showcase.hideBanner()
     // [EN] The case's system-DNS setting holds for this run only: every way out puts back the value the app had before (not a fixed true; review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都恢复运行前 App 已有的值（不是固定的 true；#63 评审）。
     val restore = cylRestoring<Boolean, Unit, Unit>({ CYLWebViewHttpDns.fallbackToSystemDns }, { CYLWebViewHttpDns.fallbackToSystemDns = it }) { _, _ -> }
-    val done = runs.open({ restore(Unit, Unit) }, onDone)
+    // [EN] So do the mapping field and the proxy's mapping: after the case they hold what they held before it. [CN] 映射输入框与代理的映射同样：用例结束后恢复为运行前的内容。
+    val restoreMapping = cylExampleMapping.remember({ fields["hostMapping"]?.text }, { fields["hostMapping"]?.text = it })
+    val done = runs.open({ restoreMapping(); restore(Unit, Unit); syncSwitches() }, onDone)
     val web = container()?.webView ?: return done(null, "the Browser tab has no web view")
     val text = mappingText(card)
     if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, str(R.string.cyl_panel_type_ip, CYLPanelCard.PLACEHOLDER))
@@ -48,7 +50,7 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDon
         val want = toggle.id in scenario.runWith && toggle.id != off
         if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" }
     }
-    if (scenario.mapping.isNotEmpty() && CYLWebViewHttpDns.isEnabled) CYLExampleScenarios.hostMappings(text)?.let { CYLWebViewHttpDns.setHostMappings(it) }
+    if (scenario.mapping.isNotEmpty() && CYLWebViewHttpDns.isEnabled) CYLExampleScenarios.hostMappings(text)?.let { cylExampleMapping.replace(it) }
     syncSwitches()
     if (errors.isNotEmpty()) return done(null, errors.joinToString("; "))
     // [EN] Not finished in 30 seconds is a timed out run (never a pass, not even for a case that expects the load to fail), so a page that never ends cannot block the panel. [CN] 30 秒内未完成是“超时”的运行（绝不算通过，即使用例期望加载失败），因此永不结束的页面不会卡住面板。
@@ -125,8 +127,9 @@ internal fun CYLExampleTestPanel.runCompare(card: CYLPanelCard, finished: () -> 
                 outcomes[card.id] = CYLPanelLogic.compare(on, off)
                 statuses[card.id] = CYLPanelLogic.statusOf(on)
             }
+            // [EN] The host mapping is already back as it was before the case; another switch is put back as declared. [CN] 主机映射已恢复为用例前的状态；其他开关按声明恢复。
             val declared = switch in card.scenario.runWith
-            if (stateOf(switch) != declared) apply(switch, declared)
+            if (switch != "hostMapping" && stateOf(switch) != declared) apply(switch, declared)
             syncSwitches()
             finished()
         }

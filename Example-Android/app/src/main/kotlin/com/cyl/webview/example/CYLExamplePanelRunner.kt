@@ -87,6 +87,47 @@ class CYLPanelRunScope(private val delayed: (Long, () -> Unit) -> Unit) {
     }
 }
 
+/**
+ * [EN] The host mapping the panel last gave the proxy ([applied]; the library has no getter), and putting it back after a case.
+ * [CN] 面板最近一次交给代理的主机映射（[applied]；库没有读取接口），以及在用例结束后把它恢复。
+ */
+class CYLPanelMapping(
+    private val isEnabled: () -> Boolean,
+    private val start: (Map<String, String>) -> Boolean,
+    private val replaceRunning: (Map<String, String>) -> Unit,
+    private val stop: () -> Unit,
+) {
+    var applied: Map<String, String> = emptyMap()
+        private set
+
+    /** [EN] Starts the proxy, or replaces the mapping of the running one; false when this WebView cannot. [CN] 启动代理，或替换运行中代理的映射；WebView 不支持时返回 false。 */
+    fun enable(mappings: Map<String, String>): Boolean = start(mappings).also { if (it) applied = mappings }
+
+    /** [EN] Replaces the mapping of a running proxy; nothing while it is off. [CN] 替换运行中代理的映射；代理关闭时无效。 */
+    fun replace(mappings: Map<String, String>) {
+        if (!isEnabled()) return
+        replaceRunning(mappings)
+        applied = mappings
+    }
+
+    /**
+     * [EN] Reads the field and the proxy now; the returned action puts both back: the text, and the proxy with that mapping, or off when it was off.
+     * [CN] 现在读取输入框与代理；返回的动作把两者恢复：文字，以及带原映射的代理；原来关闭则关闭。
+     */
+    fun remember(readText: () -> String?, writeText: (String) -> Unit): () -> Unit {
+        val text = readText().orEmpty()
+        val wasOn = isEnabled()
+        val before = applied
+        return {
+            writeText(text)
+            // [EN] A new proxy when the mapping changed: an open tunnel keeps its old address. [CN] 映射变化时使用新代理：已打开的隧道保持旧地址。
+            if (!wasOn || (isEnabled() && applied != before)) stop()
+            if (wasOn) start(before)
+            applied = before
+        }
+    }
+}
+
 /** [EN] Collects [count] answers and calls [done] once: when all are in, or at [expire] (missing ones are null). [CN] 收集 [count] 个结果并只调用一次 [done]：全部到齐时，或 [expire] 时（缺少的为 null）。 */
 class CYLPanelCollector<T : Any>(count: Int, private val done: (List<T?>) -> Unit) {
     private val values = MutableList<T?>(count) { null }

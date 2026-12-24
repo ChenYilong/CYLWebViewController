@@ -238,6 +238,71 @@ class CYLExamplePanelRunnerTest {
         assertEquals(listOf("restored", "ran"), events)
     }
 
+    private var proxy: Map<String, String>? = null
+    private var field = ""
+    private val mapping = CYLPanelMapping({ proxy != null }, { proxy = it; true }, { proxy = it }, { proxy = null })
+
+    // [EN] After a case the field and the running proxy hold what they held before it. [CN] 用例结束后，输入框与运行中的代理恢复为运行前的内容。
+    @Test
+    fun aCaseLeavesTheMappingFromBeforeInTheFieldAndTheProxy() {
+        mapping.enable(mapOf("a" to "1.1.1.1"))
+        field = "typed, not applied"
+        val restore = mapping.remember({ field }, { field = it })
+        field = "b=2.2.2.2"
+        mapping.replace(mapOf("b" to "2.2.2.2"))
+        restore()
+        assertEquals("typed, not applied", field)
+        assertEquals(mapOf("a" to "1.1.1.1"), proxy)
+        assertEquals(mapOf("a" to "1.1.1.1"), mapping.applied)
+    }
+
+    @Test
+    fun aProxyThatWasOffBeforeTheCaseIsOffAfterIt() {
+        val restore = mapping.remember({ field }, { field = it })
+        field = "b=2.2.2.2"
+        mapping.enable(mapOf("b" to "2.2.2.2"))
+        restore()
+        assertEquals("", field)
+        assertEquals(null, proxy)
+    }
+
+    // [EN] A case that switched the mapping off (the OFF half of a comparison) gets it back. [CN] 关闭过映射的用例（对比的 OFF 半程）结束后映射恢复。
+    @Test
+    fun aCaseThatStoppedTheProxyStartsItAgainWithTheOldMapping() {
+        mapping.enable(mapOf("a" to "1.1.1.1"))
+        val restore = mapping.remember({ field }, { field = it })
+        proxy = null
+        restore()
+        assertEquals(mapOf("a" to "1.1.1.1"), proxy)
+    }
+
+    // [EN] A tunnel the case opened still reaches the case's address, so the proxy is new when its mapping changed. [CN] 用例打开的隧道仍通向用例的地址，因此映射变化时使用新的代理。
+    @Test
+    fun puttingBackAChangedMappingStartsANewProxy() {
+        val calls = ArrayList<String>()
+        var on = false
+        val logged = CYLPanelMapping({ on }, { on = true; calls.add("start $it"); true }, { calls.add("replace $it") }, { on = false; calls.add("stop") })
+        logged.enable(mapOf("a" to "1"))
+        val unchanged = logged.remember({ "" }, {})
+        calls.clear()
+        unchanged()
+        assertEquals(listOf("start {a=1}"), calls)
+        val changed = logged.remember({ "" }, {})
+        logged.replace(mapOf("a" to "2"))
+        calls.clear()
+        changed()
+        assertEquals(listOf("stop", "start {a=1}"), calls)
+    }
+
+    @Test
+    fun aRefusedStartAndAReplaceWhileOffAreNotRemembered() {
+        val refusing = CYLPanelMapping({ false }, { false }, { proxy = it }, {})
+        assertEquals(false, refusing.enable(mapOf("a" to "1.1.1.1")))
+        refusing.replace(mapOf("b" to "2.2.2.2"))
+        assertEquals(emptyMap<String, String>(), refusing.applied)
+        assertEquals(null, proxy)
+    }
+
     @Test
     fun aCardThatCouldNotStartLosesItsOlderStatus() {
         val statuses = linkedMapOf("a" to "Passed", "b" to "Failed")

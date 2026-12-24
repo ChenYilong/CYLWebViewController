@@ -35,6 +35,14 @@ object CYLExampleTestSettings {
     var usesWebViewPool: Boolean = false
 }
 
+/** [EN] The process has one proxy, so what the panel gave it outlives a panel's view. [CN] 进程只有一个代理，因此面板交给它的映射比面板视图存在得更久。 */
+internal val cylExampleMapping = CYLPanelMapping(
+    { CYLWebViewHttpDns.isEnabled },
+    { CYLWebViewHttpDns.enable(it) },
+    { CYLWebViewHttpDns.setHostMappings(it) },
+    { CYLWebViewHttpDns.disable() },
+)
+
 /**
  * [EN] The Test panel (docs/Example-Test-Panel.md): opened by the Test button at the top right of the Browser tab. Part 1: one tag per
  *      switch of Example-Shared/catalog/cyl_webview_scenarios.json (a selected tag is on; a switch Android cannot serve is disabled and
@@ -107,7 +115,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
             val mappings = CYLExampleScenarios.hostMappings(fields["hostMapping"]?.text)
             when {
                 mappings == null -> "type host=ip pairs, separated by commas"
-                CYLWebViewHttpDns.enable(mappings) -> null
+                cylExampleMapping.enable(mappings) -> null
                 else -> "this WebView has no proxy override"
             }
         }
@@ -146,7 +154,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
             val want = wanted[toggle.id] ?: false
             if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" }
         }
-        if (wanted["hostMapping"] == true && CYLWebViewHttpDns.isEnabled) CYLExampleScenarios.hostMappings(mappingText)?.let { CYLWebViewHttpDns.setHostMappings(it) }
+        if (wanted["hostMapping"] == true && CYLWebViewHttpDns.isEnabled) CYLExampleScenarios.hostMappings(mappingText)?.let { cylExampleMapping.replace(it) }
         syncSwitches()
         return errors.joinToString("; ").ifEmpty { null }
     }
@@ -216,7 +224,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
                         // [EN] Go applies the mappings to a running proxy. [CN] “前往”把映射应用到正在运行的代理。
                         override fun searchBarViewSearchButtonClicked(searchBarView: CYLSearchBarView) {
                             searchBarView.hideKeyboard()
-                            if (stateOf(toggle.id)) CYLExampleScenarios.hostMappings(searchBarView.text)?.let { CYLWebViewHttpDns.setHostMappings(it) }
+                            if (stateOf(toggle.id)) CYLExampleScenarios.hostMappings(searchBarView.text)?.let { cylExampleMapping.replace(it) }
                         }
                     }
                 }
