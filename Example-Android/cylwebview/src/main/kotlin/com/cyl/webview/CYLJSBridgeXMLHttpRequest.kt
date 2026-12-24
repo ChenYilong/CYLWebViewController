@@ -679,7 +679,10 @@ class CYLJSBridgeXMLHttpRequest(
             } ?: return null
             if (!host.startsWith("[")) host = ipv4Host(host) ?: return null
             val suffix = if (rest.startsWith("/")) rest else "/$rest"
-            return scheme.lowercase(Locale.ROOT) + "://" + host + (if (port.isEmpty()) "" else ":$port") + suffix
+            val protocol = scheme.lowercase(Locale.ROOT)
+            // [EN] As a browser: the default port is not written. [CN] 与浏览器一致：不写默认端口。
+            val implied = port.isEmpty() || port.toInt() == (if (protocol == "https") 443 else 80)
+            return "$protocol://$host" + (if (implied) "" else ":$port") + suffix
         }
 
         private val NUMBER = Regex("[0-9]+|0x[0-9a-f]*")

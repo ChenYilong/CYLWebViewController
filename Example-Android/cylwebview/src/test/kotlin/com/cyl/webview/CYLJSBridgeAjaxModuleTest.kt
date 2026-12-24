@@ -417,6 +417,20 @@ class CYLJSBridgeAjaxModuleTest {
     }
 
     @Test
+    fun `the answer names no default port`() {
+        for ((location, named) in listOf("https://app.example:443/login" to "https://app.example/login",
+            "https://app.example:0443/login" to "https://app.example/login",
+            "https://app.example:8443/login" to "https://app.example:8443/login")) {
+            val (_, last) = chain("GET", "https://app.example/go") { _, address ->
+                if (address.endsWith("/go")) 302 to mapOf("Location" to location) else 200 to emptyMap()
+            }
+            assertEquals(location, named, last.optString("responseURL"))
+        }
+        val (_, plain) = chain("GET", "http://app.example:80/x") { _, _ -> 200 to mapOf("Access-Control-Allow-Origin" to "*") }
+        assertEquals("http://app.example/x", plain.optString("responseURL"))
+    }
+
+    @Test
     fun theAnswerNamesTheAddressAfterTheRedirectsWithoutAFragment() {
         val redirected = open("GET", "/r302#part")
         send(redirected)

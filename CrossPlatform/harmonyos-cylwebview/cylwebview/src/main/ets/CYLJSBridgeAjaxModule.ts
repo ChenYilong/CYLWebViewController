@@ -245,7 +245,10 @@ export function cylAjaxCanonicalUrl(url: string): string | null {
     host = address;
   }
   const rest = parts[3].startsWith('/') ? parts[3] : '/' + parts[3];
-  return parts[1].toLowerCase() + '://' + host.toLowerCase() + (port === '' ? '' : ':' + port) + rest;
+  const scheme = parts[1].toLowerCase();
+  // [EN] As a browser: the default port is not written. [CN] 与浏览器一致：不写默认端口。
+  const implied = port === '' || Number(port) === (scheme === 'https' ? 443 : 80);
+  return scheme + '://' + host.toLowerCase() + (implied ? '' : ':' + port) + rest;
 }
 
 /**
