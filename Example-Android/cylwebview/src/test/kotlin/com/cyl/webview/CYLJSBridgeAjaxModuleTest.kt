@@ -114,6 +114,14 @@ class CYLJSBridgeAjaxModuleTest {
                 "/to-final" -> { status = "302 Found"; extra = "Location: http://localhost:$port/landing?m=zz-marker\r\n" }
                 "/to-preflight" -> { status = "307 Temporary Redirect"; extra = "Location: http://localhost:$port/landing?m=zz-marker\r\n" }
                 "/to-unknown" -> { status = "302 Found"; extra = "Location: http://zz-marker.invalid/x\r\n" }
+                "/nullorigin" -> {
+                    extra = "Access-Control-Allow-Origin: null\r\nAccess-Control-Allow-Credentials: true\r\nAccess-Control-Allow-Methods: PUT\r\n"
+                    if (method != "OPTIONS") response = "opaque".toByteArray()
+                }
+                "/pf307" -> {
+                    extra = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: PUT\r\n"
+                    if (method != "OPTIONS") { status = "307 Temporary Redirect"; extra += "Location: /pf\r\n" }
+                }
                 "/bin" -> { contentType = "application/octet-stream"; response = ByteArray(256) { it.toByte() } }
                 else -> { status = "404 Not Found"; response = "nope".toByteArray() }
             }
@@ -360,6 +368,36 @@ class CYLJSBridgeAjaxModuleTest {
         send(id, value = "{}")
         assertTrue(done(id).getString("responseText").startsWith("pf:PUT:{}"))
         assertEquals(listOf("OPTIONS /pf|", "PUT /pf|{}"), server.requests.toList())
+    }
+
+    @Test
+    fun aRedirectOnAnotherOriginIsPreflightedAgain() {
+        val id = open("PUT", "http://localhost:${server.port}/pf307")
+        send(id, value = "a")
+        assertTrue(done(id).getString("responseText").startsWith("pf:PUT:a"))
+        assertEquals(listOf("OPTIONS /pf307|", "PUT /pf307|a", "OPTIONS /pf|", "PUT /pf|a"), server.requests.toList())
+    }
+
+    // [EN] A request of a page whose calling frame is `caller`, finished. [CN] 调用 frame 为 `caller` 的页面发出的请求，直到结束。
+    private fun from(caller: String, method: String, url: String, withCredentials: Boolean): JSONObject {
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", method).put("url", url).put("href", caller)
+            .put("useragent", "TestAgent/1").put("referer", JSONObject.NULL).put("async", true).put("withCredentials", withCredentials), caller)
+        call("send", JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL).put("timeout", 0), caller)
+        return done(id)
+    }
+
+    @Test
+    fun aPageWithoutAnOriginIsAllowedByAllowOriginNull() {
+        val url = "http://localhost:${server.port}/nullorigin"
+        for (withCredentials in listOf(false, true)) {
+            assertEquals("withCredentials $withCredentials", "opaque", from("null", "GET", url, withCredentials).optString("responseText"))
+        }
+        assertEquals("null", server.headersSeen.last()["origin"])
+        // [EN] The preflight too. [CN] 预检同样适用。
+        assertEquals("opaque", from("null", "PUT", url, true).optString("responseText"))
+        // [EN] A page with an origin is not "null". [CN] 有源的页面不是 "null"。
+        assertEquals("error", from(viewOrigin, "GET", url, true).optString("errorType"))
     }
 
     @Test

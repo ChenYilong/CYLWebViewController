@@ -195,6 +195,9 @@ object CYLWebViewPool {
         // [EN] The Ajax hook switch goes back to the pool's configuration (a user may have changed it while the app ran).
         // [CN] Ajax hook 开关恢复为复用池的配置（使用者可能在运行期间修改过）。
         webView.engine.isAjaxHookEnabled = webView.engine.config.enableAjaxHook
+        // [EN] So do the Ajax settings. [CN] Ajax 设置同样恢复。
+        webView.engine.ajaxSameSiteHosts = webView.engine.config.ajaxSameSiteHosts
+        webView.engine.ajaxMaxResponseBytes = webView.engine.config.ajaxMaxResponseBytes
         val register = webView.engine.moduleRegister
         (register.moduleNames() - webView.builtInModuleNames).forEach { register.unregisterModule(it) }
         webView.engine.bridgeReadyCallback = null

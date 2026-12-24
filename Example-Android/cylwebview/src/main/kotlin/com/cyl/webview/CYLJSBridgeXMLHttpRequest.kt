@@ -329,7 +329,7 @@ class CYLJSBridgeXMLHttpRequest(
         try {
             // [EN] As a browser: a request to another origin that is not "simple" is first allowed by an OPTIONS preflight.
             // [CN] 与浏览器一致：发往其他源的非"简单"请求，先由 OPTIONS 预检允许。
-            // [EN] Also run for a redirect target on another origin. [CN] 重定向到其他源时同样执行。
+            // [EN] Also run for every redirect target. [CN] 每个重定向目标同样执行。
             fun preflightIfNeeded(target: String): JSONObject? {
                 if (isSameOrigin(target, origin)) return null
                 val bodyType = currentBody?.contentType?.takeIf { currentMethod != "GET" && currentMethod != "HEAD" }
@@ -422,7 +422,7 @@ class CYLJSBridgeXMLHttpRequest(
                         currentBody = null
                         requestHeaders.keys.filter { it.equals("Content-Type", ignoreCase = true) }.forEach { requestHeaders.remove(it) }
                     }
-                    if (originOf(previousUrl) != originOf(currentUrl)) preflightIfNeeded(currentUrl)?.let { return it }
+                    preflightIfNeeded(currentUrl)?.let { return it }
                     continue
                 }
 
@@ -734,7 +734,8 @@ class CYLJSBridgeXMLHttpRequest(
             fun header(name: String) = headers.entries.firstOrNull { it.key?.equals(name, ignoreCase = true) == true }?.value?.firstOrNull()?.trim()
             val allowed = header("Access-Control-Allow-Origin") ?: return false
             if (allowed == "*") return !withCredentials
-            if (originOf(allowed) != pageOrigin) return false
+            // [EN] A page without an origin ("null") is allowed by the text "null" only. [CN] 没有源（"null"）的页面只能由文本 "null" 允许。
+            if (if (pageOrigin == "null") allowed != "null" else originOf(allowed) != pageOrigin) return false
             return !withCredentials || header("Access-Control-Allow-Credentials").equals("true", ignoreCase = true)
         }
 
