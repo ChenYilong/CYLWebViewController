@@ -1,0 +1,55 @@
+// [EN] The pages the Ajax hook works for, over the case table the script and Android tests read too; and the module's
+//      refusal. UNVERIFIED on a device. [CN] Ajax hook 生效的页面（与脚本测试、Android 测试共用用例表），以及模块的拒绝；未在设备上验证。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import './cyl-ts-import.mjs';
+
+const rules = await import('../src/main/ets/CYLAjaxPageRules.ts');
+const m = await import('../src/main/ets/CYLJSBridgeAjaxModule.ts');
+const cases = JSON.parse(readFileSync(new URL('../../../bridge-js/test/cyl_ajax_page_rules_cases.json', import.meta.url), 'utf8'));
+
+for (const c of cases) {
+  test('page rules: ' + c.name, () => {
+    assert.equal(rules.cylAjaxHookApplies(c.included, c.excluded, c.address), c.hooked);
+  });
+}
+
+test('the script gets the rules only when they are not the default', () => {
+  assert.equal(rules.cylAjaxPageRulesScript(['*'], []), '');
+  assert.equal(rules.cylAjaxPageRulesScript(['https://a.example'], []), 'window.__CYLAjaxPageRules={"included":["https://a.example"],"excluded":[]};\n');
+});
+
+function make() {
+  const sent = [], scripts = [];
+  const transport = { send: async (r) => { sent.push(r); return { status: 200, statusText: 'OK', headers: new Map(), body: new Uint8Array(), url: r.url }; }, abort: () => {} };
+  const codec = { base64Decode: (t) => new Uint8Array(Buffer.from(t, 'base64')), base64Encode: (b) => Buffer.from(b).toString('base64'),
+    utf8Encode: (t) => new Uint8Array(Buffer.from(t, 'utf8')), decode: (b) => Buffer.from(b).toString('utf8') };
+  const mod = new m.CYLJSBridgeAjaxModule((s) => scripts.push(s), transport, { cookieHeader: () => '', setCookie: () => {} }, codec);
+  mod.pageHooked = (caller) => rules.cylAjaxHookApplies(['*'], ['https://ads.example'], caller);
+  const call = (name, params, caller, cb = null, sync = false) => mod.methods.get(name)(params, cb, caller, sync);
+  const done = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  const props = () => scripts.filter((s) => s.includes('setProperties')).map((s) => JSON.parse(JSON.parse(s.slice(s.indexOf('(') + 1, s.lastIndexOf(')')))));
+  return { sent, call, done, props };
+}
+
+test('a frame outside the page rules is refused with an error, and nothing is sent', async () => {
+  const t = make();
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: 'https://ads.example/p', async: true }, 'https://ads.example/p');
+  t.call('send', { id: 1, bodyType: 'String', value: null }, 'https://ads.example/p');
+  await t.done();
+  assert.equal(t.sent.length, 0);
+  const last = t.props().at(-1);
+  assert.equal(last.errorType, 'error');
+  assert.ok(last.statusText.startsWith('blocked'), last.statusText);
+});
+
+test('a frame inside the page rules and a call of the app are sent', async () => {
+  const t = make();
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: 'https://a.example/p', async: true }, 'https://a.example/p');
+  t.call('send', { id: 1, bodyType: 'String', value: null }, 'https://a.example/p');
+  t.call('open', { id: 2, method: 'GET', url: 'https://ads.example/x', async: true }, null);
+  t.call('send', { id: 2, bodyType: 'String', value: null }, null);
+  await t.done();
+  assert.equal(t.sent.length, 2);
+});

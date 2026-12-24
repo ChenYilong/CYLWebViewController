@@ -788,13 +788,18 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       (this.topOrigin === null || this.topOrigin === '' || cylAjaxCallerKey(caller) !== cylAjaxCallerKey(this.topOrigin));
   }
 
+  // [EN] The page rules, by the calling frame's address; null: every page. Calls of the app (no caller) pass. [CN] 页面规则，按调用 frame 的地址；null：所有页面。App 的调用（无 caller）不受限。
+  pageHooked: ((caller: string) => boolean) | null = null;
+
   private open(params: CYLJSBridgeData, caller: string | null): void {
-    if (this.refused(caller)) {
+    const outsideRules = caller !== null && this.pageHooked !== null && !this.pageHooked(caller);
+    if (outsideRules || this.refused(caller)) {
       const refused = this.state(params, caller, true);
       if (refused !== undefined) {
         refused.frameOrigin = caller === null || caller === 'null' ? null : cylFrameOriginOf(caller);
         refused.done = false;
-        this.finish(refused, this.errorProperties(refused, 0, 'blocked: only frames of the top page are served', 'error'), null);
+        this.finish(refused, this.errorProperties(refused, 0,
+          outsideRules ? 'blocked: the Ajax hook is off for this page' : 'blocked: only frames of the top page are served', 'error'), null);
       }
       return;
     }

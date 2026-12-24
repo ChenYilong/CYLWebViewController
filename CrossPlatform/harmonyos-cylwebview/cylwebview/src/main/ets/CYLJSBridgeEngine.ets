@@ -1,4 +1,5 @@
 import { deviceInfo } from '@kit.BasicServicesKit';
+import { cylAjaxHookApplies, cylAjaxPageRulesScript } from './CYLAjaxPageRules';
 import { CYL_AJAX_TOP_ADDRESS_SCRIPT, cylAjaxTopPageOnly } from './CYLAjaxTopPageRule';
 import { webview } from '@kit.ArkWeb';
 import { util } from '@kit.ArkTS';
@@ -45,14 +46,28 @@ export class CYLJSBridgeConfig {
    * [EN] Run on the emulator (not a physical device). True sends the page's XMLHttpRequest and fetch from native code (module `ajax`, as the
    *      iOS `.ajaxHook` mode and Android `enableAjaxHook`), so a request body and the cookies stay under the app's control.
    *      Off by default. The pages that get the hook are the pages of `scriptRules`. Synchronous XMLHttpRequest is not
-   *      supported (ArkWeb's `onPrompt` cannot wait for the network); it ends with an error. Not here yet: excluded pages
-   *      (`ajaxHookExcludedPageRules` of iOS), a hook without a bridge, the cookie hooks (one cookie store).
+   *      supported (ArkWeb's `onPrompt` cannot wait for the network); it ends with an error. `ajaxHookIncludedPageRules` and `ajaxHookExcludedPageRules` narrow them. Not here yet:
+   *      a hook without a bridge, the cookie hooks (one cookie store).
    * [CN] 已在模拟器上运行（未在真机）。为 true 时页面的 XMLHttpRequest 与 fetch 由原生发送（模块 `ajax`，与 iOS `.ajaxHook` 模式、
    *      Android `enableAjaxHook` 相同），请求体与 Cookie 因此由 App 掌控。默认关闭。获得 hook 的页面即 `scriptRules` 的页面。
-   *      不支持同步 XMLHttpRequest（ArkWeb 的 `onPrompt` 无法等待网络），会以错误结束。尚未提供：排除页面（iOS 的
-   *      `ajaxHookExcludedPageRules`）、不带桥接的 hook、Cookie hook（只有一个 Cookie 存储）。
+   *      不支持同步 XMLHttpRequest（ArkWeb 的 `onPrompt` 无法等待网络），会以错误结束。`ajaxHookIncludedPageRules` 与 `ajaxHookExcludedPageRules` 可进一步限定。尚未提供：
+   *      不带桥接的 hook、Cookie hook（只有一个 Cookie 存储）。
    */
   enableAjaxHook: boolean = false;
+
+  /**
+   * [EN] The pages the Ajax hook works for, as origin rules (the syntax of `scriptRules` on Android and iOS: "*",
+   *      "https://example.com", a "*." host for subdomains, "https://"), as `ajaxHookIncludedPageRules` of iOS. Default
+   *      `*`. Decided for each frame by the frame's address (iOS decides once, by the main page). A frame outside keeps its
+   *      own `XMLHttpRequest` and `fetch`; native code refuses its hooked requests. For all web views; read when a web view
+   *      is created, so a change holds for the web views made afterwards.
+   * [CN] Ajax hook 生效的页面，以来源规则表示，同 iOS 的 `ajaxHookIncludedPageRules`。默认 `*`。按每个 frame 的地址决定（iOS 按主页面
+   *      决定一次）。规则之外的 frame 保留自身的 `XMLHttpRequest` 与 `fetch`；原生拒绝其经 hook 发出的请求。对所有 WebView 生效；
+   *      在创建 WebView 时读取，修改只对之后创建的 WebView 生效。
+   */
+  static ajaxHookIncludedPageRules: Array<string> = ['*'];
+  /** [EN] The pages the Ajax hook is off for, whatever the included rules say. Default empty. [CN] 无论包含规则如何都关闭 hook 的页面。默认为空。 */
+  static ajaxHookExcludedPageRules: Array<string> = [];
 
   /**
    * [EN] The network of the `ajax` module; null is Remote Communication Kit with redirects off (`CYLNetHttpAjaxTransport`). The place for HTTPDNS.
@@ -138,6 +153,12 @@ export class CYLJSBridgeEngine {
     // [EN] A HAR's rawfiles are built into the app, so the app's resource manager reads them. [CN] HAR 的 rawfile 会并入应用，由应用的资源管理器读取。
     this.bridgeScript = util.TextDecoder.create('utf-8').decodeToString(context.resourceManager.getRawFileContentSync(
       config.enableAjaxHook ? AJAX_HOOK_SCRIPT_RAWFILE : BRIDGE_SCRIPT_RAWFILE));
+    // [EN] The script and the native check of this web view use the same rules. [CN] 本 WebView 的脚本与原生检查使用同一份规则。
+    const includedPages = CYLJSBridgeConfig.ajaxHookIncludedPageRules.slice();
+    const excludedPages = CYLJSBridgeConfig.ajaxHookExcludedPageRules.slice();
+    if (config.enableAjaxHook) {
+      this.bridgeScript = cylAjaxPageRulesScript(includedPages, excludedPages) + this.bridgeScript;
+    }
     // [EN] ArkWeb calls the native object on the UI thread, so methods run at once. [CN] ArkWeb 在 UI 线程调用原生对象，方法立即执行。
     this.dispatcher = new CYLJSBridgeMessageDispatcher(this.moduleRegister, (run: () => void): void => run(), (script: string): void => {
       this.runJavaScript(script);
@@ -157,6 +178,7 @@ export class CYLJSBridgeEngine {
         this.runJavaScript(script);
       }, config.ajaxTransport ?? new CYLNetHttpAjaxTransport(), new CYLWebCookieStore(), new CYLAjaxNativeCodec());
       this.ajaxModule.sameSiteHosts = config.ajaxSameSiteHosts;
+      this.ajaxModule.pageHooked = (caller: string): boolean => cylAjaxHookApplies(includedPages, excludedPages, caller);
       this.ajaxModule.maxResponseBytes = config.ajaxMaxResponseBytes;
       this.ajaxModule.freeBytes = cylAjaxFreeBytes;
       if (topPageOnly) {
