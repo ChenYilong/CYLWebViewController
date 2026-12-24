@@ -463,7 +463,9 @@ class CYLJSBridgeXMLHttpRequest(
                     if (!foreign || isExposed(name, responseHeaders, credentials)) pageHeaders.put(name, values.joinToString(", "))
                 }
                 val statusText = connection.responseMessage ?: ""
-                if (aborted) return errorProperties(0, "aborted", "abort")
+                // [EN] A keepalive request of a left page: its cookies are saved, nobody takes the answer.
+                // [CN] 已离开页面的 keepalive 请求：Cookie 已保存，应答无人接收。
+                if (aborted || silent) return errorProperties(0, "aborted", "abort")
                 // [EN] As a browser: the answer of another origin reaches the page only when its
                 //      `Access-Control-Allow-Origin` allows the page (a non-simple request was already allowed by its preflight).
                 // [CN] 与浏览器一致：其他源的应答只有在其 `Access-Control-Allow-Origin` 允许本页面时才交给页面（非简单请求已先通过预检）。
@@ -545,6 +547,11 @@ class CYLJSBridgeXMLHttpRequest(
         while (true) {
             val count = stream.read(buffer)
             if (count < 0) break
+            // [EN] The page was left while the body arrived. [CN] body 接收期间页面已离开。
+            if (silent) {
+                connection.disconnect()
+                break
+            }
             if (out.size() + count.toLong() > limit) {
                 connection.disconnect()
                 throw AnswerTooLargeException("the answer is larger than $limit bytes")

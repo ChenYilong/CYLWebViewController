@@ -95,6 +95,8 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
      * [EN] A new page: its requests are over, and the ids start again. No message of an old request reaches the new
      *      page, which may use the same ids.
      * [CN] 新页面：旧页面的请求全部结束，id 重新开始。旧请求的消息不会到达可能使用相同 id 的新页面。
+     *      [EN] Keepalive requests of pages that were already left are not ended.
+     *      [CN] 已离开页面的 keepalive 请求不会被结束。
      */
     fun cancelAll() {
         val current = ArrayList(requests.values)

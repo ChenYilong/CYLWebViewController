@@ -48,6 +48,10 @@ class CYLJSBridgeAjaxModuleTest {
         val requests = Collections.synchronizedList(ArrayList<String>())
         val headersSeen: MutableList<Map<String, String>> = Collections.synchronizedList(ArrayList<Map<String, String>>())
 
+        // [EN] For `/stall-body` and `/drip-body`: whether the client closed the connection before the body was over.
+        // [CN] 用于 `/stall-body` 与 `/drip-body`：客户端是否在 body 结束前关闭了连接。
+        val hungUp = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+
         init {
             thread(isDaemon = true) {
                 while (!socket.isClosed) {
@@ -82,6 +86,23 @@ class CYLJSBridgeAjaxModuleTest {
             requests.add("$method $path|$text")
             headersSeen.add(headers)
             val described = "$method:$text|ct=${headers["content-type"] ?: ""}|cookie=${headers["cookie"] ?: ""}|x=${headers["x-test"] ?: ""}|ua=${headers["user-agent"] ?: ""}|referer=${headers["referer"] ?: ""}"
+
+            if (path == "/stall-body" || path == "/drip-body") {
+                Thread.sleep(if (path == "/stall-body") 1000 else 0)
+                val out = client.getOutputStream()
+                out.write("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n".toByteArray())
+                out.flush()
+                if (path == "/stall-body") {
+                    client.soTimeout = 4000
+                    hungUp.add(try { input.read() < 0 } catch (e: java.net.SocketTimeoutException) { false } catch (e: java.io.IOException) { true })
+                } else {
+                    hungUp.add(try {
+                        repeat(40) { Thread.sleep(100); out.write(1); out.flush() }
+                        false
+                    } catch (e: java.io.IOException) { true })
+                }
+                return
+            }
 
             var status = "200 OK"
             var extra = ""
@@ -360,6 +381,23 @@ class CYLJSBridgeAjaxModuleTest {
         Thread.sleep(2000)
         assertTrue(cookies.saved.toString(), cookies.saved.none { it.startsWith("/slow-kept|") })
     }
+
+    private fun leaveDuring(path: String) {
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", "GET").put("url", path).put("href", href).put("async", true).put("keepalive", true))
+        send(id)
+        Thread.sleep(300)
+        module.cancelForNewPage()
+        assertEquals(true, server.hungUp.poll(6, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
+    // [EN] A kept request reads no body for nobody: not after the headers, and not further while it arrives.
+    // [CN] 保留的请求不为无人接收而读取 body：响应头之后不读，接收途中也不再继续。
+    @Test
+    fun aKeptRequestAnsweredAfterTheLeaveReadsNoBody() = leaveDuring("/stall-body")
+
+    @Test
+    fun aKeptRequestStopsReadingTheBodyWhenThePageIsLeft() = leaveDuring("/drip-body")
 
     @Test
     fun anotherOriginGetsNoCookiesWithoutWithCredentials() {
