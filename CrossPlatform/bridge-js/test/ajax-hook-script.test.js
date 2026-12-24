@@ -185,3 +185,34 @@ test('page rules: an about:srcdoc frame is matched by the origin it has', () => 
   const p = page({ prefix: rulesPrefix(['https://a.example'], []), location, origin: 'https://a.example' });
   assert.notStrictEqual(p.window.XMLHttpRequest, p.OriginXhr);
 });
+
+test('page rules: a page outside them cannot turn the hook on itself', () => {
+  const p = pageAt('https://ads.example', ['*'], ['https://ads.example']);
+  p.window.CYLJSBridgeConfig.enableAjaxHook(1);
+  assert.strictEqual(p.window.XMLHttpRequest, p.OriginXhr);
+  assert.strictEqual(p.window.fetch, p.fetch);
+});
+
+// [EN] HarmonyOS native matches the frame's address, so the script does for a scheme of the app's own, where the origin is "null".
+// [CN] 鸿蒙原生按 frame 地址匹配，因此对 App 自定义 scheme（源为 "null"）脚本也按地址匹配。
+test('page rules: a page of an app scheme is matched by its address where native does so', () => {
+  const at = (included, excluded, extra) => {
+    const location = { href: 'myapp://app/p', protocol: 'myapp:', origin: 'null' };
+    const prefix = 'window.__CYLAjaxPageRules=' + JSON.stringify(Object.assign({ included, excluded }, extra)) + ';\n';
+    const p = page({ prefix, location, origin: 'null' });
+    return p.window.XMLHttpRequest !== p.OriginXhr;
+  };
+  const own = { matchOwnScheme: true };
+  assert.strictEqual(at(['*'], ['myapp://app'], own), false);
+  assert.strictEqual(at(['myapp://app'], [], own), true);
+  // [EN] Android: by the origin. [CN] Android：按源匹配。
+  assert.strictEqual(at(['*'], ['myapp://app']), true);
+  assert.strictEqual(at(['myapp://app'], []), false);
+});
+
+test('page rules: a sandboxed web page is not matched by its address', () => {
+  const location = { href: 'https://ads.example/p', protocol: 'https:', origin: 'null' };
+  const prefix = 'window.__CYLAjaxPageRules={"included":["*"],"excluded":["https://ads.example"],"matchOwnScheme":true};\n';
+  const p = page({ prefix, location, origin: 'null' });
+  assert.notStrictEqual(p.window.XMLHttpRequest, p.OriginXhr);
+});

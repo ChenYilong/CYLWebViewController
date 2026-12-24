@@ -58,6 +58,11 @@
   function hooked() {
     if (rules === undefined) return true;
     var address = window.location.protocol === 'file:' ? window.location.href : String(window.origin);
+    // [EN] HarmonyOS native matches the frame's address; for a scheme of the app's own the origin here is "null".
+    // [CN] 鸿蒙原生按 frame 地址匹配；对 App 自定义 scheme，这里的源为 "null"。
+    if (address === 'null' && rules.matchOwnScheme && ['about:', 'data:', 'blob:', 'http:', 'https:'].indexOf(window.location.protocol) < 0) {
+      address = window.location.href;
+    }
     var origin = parse(address);
     return matches(rules.included, origin) && !(rules.excluded.length > 0 && matches(rules.excluded, origin));
   }
@@ -67,6 +72,10 @@
     window.CYLJSBridgeConfig.enableCookieGetHook(false);
     if (hooked()) {
       window.CYLJSBridgeConfig.enableAjaxHook(true);
+    } else {
+      // [EN] Native refuses this frame's requests: a page that turns the hook on itself would lose them all.
+      // [CN] 原生会拒绝此 frame 的请求：页面若自行开启 hook，请求会全部失败。
+      window.CYLJSBridgeConfig.enableAjaxHook = function () {};
     }
   }
 })();

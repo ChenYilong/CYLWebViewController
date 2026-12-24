@@ -68,7 +68,7 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
             val target = request(params, caller, reply, create = true)
             // [EN] The page rules, by the frame's address: what the script does is not asked. The app's calls (no caller) pass.
             // [CN] 页面规则按 frame 地址决定，不以脚本行为为准。App 的调用（无 caller）不受限。
-            if (caller != null && !cylAjaxHookApplies(CYLJSBridgeConfig.ajaxHookIncludedPageRules, CYLJSBridgeConfig.ajaxHookExcludedPageRules, caller)) {
+            if (caller != null && !pageRulesAllow(caller)) {
                 if (params?.opt("async") == false) params.opt("id")?.let { key(it) }?.let { refusedSynchronous.add(it) }
                 target?.refuse(caller, reply)
                 return@open
@@ -114,6 +114,7 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
      *      [CN] 已离开页面的 keepalive 请求不会被结束。
      */
     fun cancelAll() {
+        forgetOldPageRules()
         refusedSynchronous.clear()
         val current = ArrayList(requests.values)
         requests.clear()
@@ -123,10 +124,31 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
     // [EN] A page was left: as [cancelAll], but keepalive requests that were sent go on.
     // [CN] 页面已离开：同 [cancelAll]，但已发送的 keepalive 请求继续执行。
     internal fun cancelForNewPage() {
+        forgetOldPageRules()
         refusedSynchronous.clear()
         val current = ArrayList(requests.values)
         requests.clear()
         current.forEach { it.leavePage() }
+    }
+
+    // [EN] Every page rule set in force since the page started: its script has the one of then, a new iframe the newest.
+    // [CN] 页面开始以来生效过的每一套页面规则：页面脚本带当时的规则，新的 iframe 带最新的。
+    private val rulesSincePageStart = linkedSetOf(presentPageRules())
+
+    private fun presentPageRules() = CYLJSBridgeConfig.ajaxHookIncludedPageRules to CYLJSBridgeConfig.ajaxHookExcludedPageRules
+
+    internal fun pageRulesChanged() {
+        rulesSincePageStart.add(presentPageRules())
+    }
+
+    private fun forgetOldPageRules() {
+        rulesSincePageStart.clear()
+        rulesSincePageStart.add(presentPageRules())
+    }
+
+    private fun pageRulesAllow(caller: String): Boolean {
+        pageRulesChanged()
+        return rulesSincePageStart.any { (included, excluded) -> cylAjaxHookApplies(included, excluded, caller) }
     }
 
     // [EN] The ids of refused synchronous requests whose `send` has not arrived. [CN] 被拒绝且 `send` 尚未到达的同步请求 id。

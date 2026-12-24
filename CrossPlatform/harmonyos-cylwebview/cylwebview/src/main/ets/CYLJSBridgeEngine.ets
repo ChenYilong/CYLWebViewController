@@ -56,7 +56,7 @@ export class CYLJSBridgeConfig {
   enableAjaxHook: boolean = false;
 
   /**
-   * [EN] The pages the Ajax hook works for, as origin rules (the syntax of `scriptRules` on Android and iOS: "*",
+   * [EN] The pages the Ajax hook works for, as origin rules (the syntax of `scriptRules` here and of `allowedOriginRules` on Android: "*",
    *      "https://example.com", a "*." host for subdomains, "https://"), as `ajaxHookIncludedPageRules` of iOS. Default
    *      `*`. Decided for each frame by the frame's address (iOS decides once, by the main page). A frame outside keeps its
    *      own `XMLHttpRequest` and `fetch`; native code refuses its hooked requests. For all web views; read when a web view

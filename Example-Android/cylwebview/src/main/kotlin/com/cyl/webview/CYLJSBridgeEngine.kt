@@ -78,14 +78,20 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
         @JvmStatic
         var ajaxHookIncludedPageRules: Set<String> = setOf("*")
             set(value) {
+                CYLJSBridgeEngine.checkPageRulesThread()
                 field = value.toSet()
                 CYLJSBridgeEngine.pageRulesChanged()
             }
 
-        /** [EN] The pages the Ajax hook is off for, whatever [ajaxHookIncludedPageRules] says. Default empty. [CN] 无论 [ajaxHookIncludedPageRules] 如何都关闭 hook 的页面。默认为空。 */
+        /**
+         * [EN] The pages the Ajax hook is off for, whatever [ajaxHookIncludedPageRules] says. Default empty. A rule does not
+         *      reach a sandboxed frame, which has no origin.
+         * [CN] 无论 [ajaxHookIncludedPageRules] 如何都关闭 hook 的页面。默认为空。规则覆盖不到沙盒 frame（它没有源）。
+         */
         @JvmStatic
         var ajaxHookExcludedPageRules: Set<String> = emptySet()
             set(value) {
+                CYLJSBridgeEngine.checkPageRulesThread()
                 field = value.toSet()
                 CYLJSBridgeEngine.pageRulesChanged()
             }
@@ -387,11 +393,16 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         // [EN] The engines that are alive (weak; main thread only). [CN] 仍存活的引擎（弱引用；仅主线程）。
         private val engines: MutableSet<CYLJSBridgeEngine> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
 
-        internal fun pageRulesChanged() {
+        // [EN] Before the value is written. Without an engine there is nothing to reach, so any thread may set the rules. [CN] 在写入值之前检查。没有引擎时无需通知，任何线程都可设置。
+        internal fun checkPageRulesThread() {
             if (engines.isEmpty()) return
             check(Looper.myLooper() == Looper.getMainLooper()) { "the Ajax hook page rules are set on the main thread only" }
+        }
+
+        internal fun pageRulesChanged() {
+            if (engines.isEmpty()) return
             // [EN] A destroyed web view that is not collected yet takes no script. [CN] 已销毁但尚未回收的 WebView 不接受脚本。
-            engines.forEach { engine -> runCatching { engine.reinstallScript() }.onFailure { Log.w("CYLJSBridge", "the page rules did not reach a web view", it) } }
+            engines.forEach { engine -> runCatching { engine.ajaxModule?.pageRulesChanged(); engine.reinstallScript() }.onFailure { Log.w("CYLJSBridge", "the page rules did not reach a web view", it) } }
         }
 
         private const val NATIVE_OBJECT_NAME = "CYLJSBridgeNative"

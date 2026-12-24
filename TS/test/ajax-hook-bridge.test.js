@@ -681,9 +681,75 @@ test('the empty address of an about: document stays empty, so it resolves agains
 
 // [EN] The fetch of the bundle on the hooked XMLHttpRequest of a fake page. [CN] 模拟页面上基于 hook 的 XMLHttpRequest 的 fetch。
 function fetchOn(p) {
-  const self = { location: p.window.location, fetch: null };
-  return new Function('self', 'XMLHttpRequest', 'setTimeout', fetchSource + '\nreturn { fetch: fetch, Request: Request };')(self, p.window.XMLHttpRequest, setTimeout);
+  const self = { location: p.window.location, origin: p.window.origin, document: p.document, fetch: null };
+  return Object.assign({ self },
+    new Function('self', 'XMLHttpRequest', 'setTimeout', fetchSource + '\nreturn { fetch: fetch, Request: Request };')(self, p.window.XMLHttpRequest, setTimeout));
 }
+
+// [EN] The `referer` a fetch of the page hands to native code. [CN] 页面的 fetch 交给原生的 `referer`。
+async function fetchedReferer(options, make) {
+  const p = page(Object.assign({ origin: 'https://example.com' }, options));
+  const f = fetchOn(p);
+  make(f);
+  await tick();
+  return p.last('open').params.referer;
+}
+
+const own = 'https://example.com/a/b?q=1';
+
+test('a Request used as options keeps the page as its referrer, not the text "null"', async () => {
+  const forms = {
+    plain: (f) => f.fetch('/y'),
+    asOptions: (f) => f.fetch(new f.Request('/y', new f.Request('/x'))),
+    spread: (f) => f.fetch('/y', Object.assign({}, new f.Request('/x'))),
+    referrerOfARequest: (f) => f.fetch('/y', { referrer: new f.Request('/x').referrer }),
+    clone: (f) => f.fetch(new f.Request('/x').clone()),
+  };
+  for (const name of Object.keys(forms)) {
+    assert.strictEqual(await fetchedReferer({ location: deep }, forms[name]), own, name);
+  }
+  const f = fetchOn(page({ origin: 'https://example.com' }));
+  assert.strictEqual(new f.Request('/x').referrer, 'about:client');
+  assert.strictEqual(new f.Request('/x', { referrer: 'https://other.example/' }).referrer, 'about:client');
+  assert.strictEqual(new f.Request('/x', { referrer: 'about:client' }).referrer, 'about:client');
+});
+
+test('on about:blank a Request used as options is sent', async () => {
+  const location = { protocol: 'about:', hostname: '', port: '', href: 'about:blank' };
+  const referer = await fetchedReferer({ location, referrer: 'https://example.com/parent', base: 'about:blank' },
+    (f) => f.fetch(new f.Request('https://example.com/y', new f.Request('https://example.com/x'))));
+  // [EN] Sent, with no referrer: an about:blank page has none of its own. [CN] 请求已发送且不带 referrer：about:blank 页面自身没有地址。
+  assert.strictEqual(referer, '');
+});
+
+test('an explicit null referrer is the relative address "null", as in a browser', async () => {
+  assert.strictEqual(await fetchedReferer({ location: deep }, (f) => f.fetch('/y', { referrer: null })), 'https://example.com/null');
+});
+
+test('a copy with options starts again from the page, a copy without and a clone keep referrer and policy', () => {
+  const f = fetchOn(page({ origin: 'https://example.com' }));
+  const given = new f.Request('/x', { referrer: '/from', referrerPolicy: 'origin' });
+  const both = (r) => [r.referrer, r.referrerPolicy];
+  assert.deepStrictEqual(both(new f.Request(given)), ['https://example.com/from', 'origin']);
+  assert.deepStrictEqual(both(new f.Request(given, {})), ['https://example.com/from', 'origin']);
+  assert.deepStrictEqual(both(given.clone()), ['https://example.com/from', 'origin']);
+  assert.deepStrictEqual(both(new f.Request(given, { method: 'GET' })), ['about:client', '']);
+  assert.deepStrictEqual(both(new f.Request(given, { referrerPolicy: 'no-referrer' })), ['about:client', 'no-referrer']);
+});
+
+test('a page variable named origin does not change which referrer is its own', () => {
+  const f = fetchOn(page({ origin: 'https://example.com' }));
+  f.self.origin = 'https://other.example';
+  assert.strictEqual(new f.Request('/x', { referrer: '/from' }).referrer, 'https://example.com/from');
+});
+
+test('a relative referrer resolves against the base address, in a srcdoc frame and with base href', () => {
+  const location = { protocol: 'about:', hostname: '', port: '', href: 'about:srcdoc' };
+  const srcdoc = fetchOn(page({ location, origin: 'https://example.com', base: 'https://example.com/dir/page' }));
+  assert.strictEqual(new srcdoc.Request('https://example.com/x', { referrer: 'from' }).referrer, 'https://example.com/dir/from');
+  const based = fetchOn(page({ location: deep, origin: 'https://example.com', base: 'https://example.com/other/' }));
+  assert.strictEqual(new based.Request('/x', { referrer: 'from' }).referrer, 'https://example.com/other/from');
+});
 
 test('fetch keepalive reaches the open message, and the request is handed over before fetch returns', () => {
   const p = page();

@@ -17,7 +17,7 @@ for (const c of cases) {
 
 test('the script gets the rules only when they are not the default', () => {
   assert.equal(rules.cylAjaxPageRulesScript(['*'], []), '');
-  assert.equal(rules.cylAjaxPageRulesScript(['https://a.example'], []), 'window.__CYLAjaxPageRules={"included":["https://a.example"],"excluded":[]};\n');
+  assert.equal(rules.cylAjaxPageRulesScript(['https://a.example'], []), 'window.__CYLAjaxPageRules={"included":["https://a.example"],"excluded":[],"matchOwnScheme":true};\n');
 });
 
 function make() {
@@ -52,4 +52,9 @@ test('a frame inside the page rules and a call of the app are sent', async () =>
   t.call('send', { id: 2, bodyType: 'String', value: null }, null);
   await t.done();
   assert.equal(t.sent.length, 2);
+});
+
+test('a blob: frame is matched by the address inside it', () => {
+  assert.equal(rules.cylAjaxHookApplies(['*'], ['https://ads.example'], 'blob:https://ads.example/id'), false);
+  assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'blob:https://a.example/id'), true);
 });

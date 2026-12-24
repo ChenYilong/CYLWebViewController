@@ -665,11 +665,56 @@ class CYLJSBridgeAjaxModuleTest {
         assertEquals("error", answer?.getString("errorType"))
     }
 
+    // [EN] The page that is shown keeps the script it got, and a new iframe has the new one: every rule set in force since the page
+    //      started counts. [CN] 当前页面保留它得到的脚本，新的 iframe 拿到新脚本：页面开始以来生效过的每一套规则都算数。
+    private fun sends(expected: Boolean) {
+        val id = open("GET", "/echo")
+        send(id)
+        val result = done(id)
+        assertEquals(result.toString(), expected, result.getInt("status") == 200)
+    }
+
+    private fun exclude(rules: Set<String>) {
+        CYLJSBridgeConfig.ajaxHookExcludedPageRules = rules
+        module.pageRulesChanged()
+    }
+
+    @Test
+    fun rulesNarrowedAfterThePageStartedDoNotCutItsRequests() {
+        try {
+            exclude(setOf(viewOrigin))
+            sends(true)
+            module.cancelForNewPage()
+            sends(false)
+        } finally {
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = emptySet()
+        }
+    }
+
+    @Test
+    fun aFrameThatOnlyTheNewRulesAllowGoesThrough() {
+        try {
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = setOf(viewOrigin)
+            module.cancelForNewPage()
+            sends(false)
+            exclude(emptySet())
+            sends(true)
+            // [EN] A rule set that was only in force between two requests still counts. [CN] 仅在两次请求之间生效过的规则同样算数。
+            exclude(setOf(viewOrigin))
+            sends(true)
+            module.cancelAll()
+            sends(false)
+        } finally {
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = emptySet()
+        }
+    }
+
     // [EN] The page rules are decided from the calling frame's address: what the script does is not asked. [CN] 页面规则按调用 frame 的地址决定，不以脚本行为为准。
     @Test
     fun aFrameOutsideThePageRulesIsRefused() {
         try {
             CYLJSBridgeConfig.ajaxHookExcludedPageRules = setOf(viewOrigin)
+            module.cancelForNewPage() // [EN] the page started under these rules [CN] 页面在这些规则下开始
             val id = open("GET", "/echo")
             send(id)
             val result = done(id)
@@ -686,6 +731,7 @@ class CYLJSBridgeAjaxModuleTest {
     fun aRefusedSynchronousSendIsAnswered() {
         try {
             CYLJSBridgeConfig.ajaxHookIncludedPageRules = emptySet()
+            module.cancelForNewPage()
             val id = open("GET", "/echo", async = false)
             var answer: JSONObject? = null
             prompted(JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL)) { answer = it }
