@@ -23,8 +23,8 @@
 | Ajax hook only / 仅 Ajax hook | `CYLJSBridgeEngine.injectAjaxHook(into: webView)` | The app sends the hooked XHR requests natively; to send them to an IP, set `CYLJSBridgeConfig.ajaxTransport` or `ajaxDelegateManager` / 由 App 原生发送被 hook 的请求 |
 | Both / 同时使用 | both of the above / 两者都写 | |
 
-[EN] Call `CYLWebHostMapping.setHostMappings` before the first page of that host loads. A host that was loaded directly before can go on without the mapping, over a connection WebKit already has open (measured on the iOS 26.5 simulator: 3 of 3 runs, the proxy got no CONNECT for the host).  
-[CN] 请在该域名的第一个页面加载之前调用 `CYLWebHostMapping.setHostMappings`。此前直连加载过的域名，可能经 WebKit 仍打开着的连接继续访问而不使用映射（iOS 26.5 模拟器实测：3 次中 3 次，代理没有收到该域名的 CONNECT）。
+[EN] Call `CYLWebHostMapping.setHostMappings` before the first page of that host loads. A host that was loaded directly before can go on without the mapping, over a connection WebKit already has open (measured on the iOS 26.5 simulator: 3 of 3 runs, the proxy got no CONNECT for the host). On iOS 17.5 (simulator) WebKit sends only `https://` and `wss://` through the proxy, so a mapped `http://` host is not mapped there; on iOS 26.5 `http://` works too; other 17.x and 18.x versions are not measured.  
+[CN] 请在该域名的第一个页面加载之前调用 `CYLWebHostMapping.setHostMappings`。此前直连加载过的域名，可能经 WebKit 仍打开着的连接继续访问而不使用映射（iOS 26.5 模拟器实测：3 次中 3 次，代理没有收到该域名的 CONNECT）。iOS 17.5（模拟器）上 WebKit 只让 `https://` 与 `wss://` 走代理，因此映射的 `http://` 域名在该系统上不生效；iOS 26.5 上 `http://` 也生效；其他 17.x 与 18.x 版本未测。
 
 Pick the mode from the call's result / 按调用结果决定用法:
 
