@@ -21,9 +21,9 @@ allprojects {
 rootProject.allprojects {
     repositories {
         maven("https://jitpack.io") { content { includeGroupByRegex("com\\.github\\.ChenYilong(\\..+)?") } }
-        // [EN] CYLLocalProxy (CYLCURLNetworking) for the core's opt-in `CYLWebViewHttpDns`: a static Maven repository, pinned by commit.
-        // [CN] 核心可选启用的 `CYLWebViewHttpDns` 所用的 CYLLocalProxy（CYLCURLNetworking）：静态 Maven 仓库，按提交固定。
-        maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/dc46c8d1532a8065394e45f496620eb0998ece30/Binaries/android/maven") { content { includeGroup("io.github.chenyilong") } }
+        // [EN] CYLLocalProxy (CYLCURLNetworking) for the core's opt-in `CYLWebViewHttpDns`: a static Maven repository, pinned by commit. Only that module is asked from it.
+        // [CN] 核心可选启用的 `CYLWebViewHttpDns` 所用的 CYLLocalProxy（CYLCURLNetworking）：静态 Maven 仓库，按提交固定。只有该模块向它请求。
+        maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/dc46c8d1532a8065394e45f496620eb0998ece30/Binaries/android/maven") { content { includeModule("io.github.chenyilong", "cyl-curl-networking-local-proxy") } }
     }
 }
 
