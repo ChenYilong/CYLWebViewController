@@ -17,6 +17,14 @@ expect(data.toggles.filter { $0.unavailable != nil }.map(\.id) == ["remoteBridge
 expect(data.scenarios.first { $0.id == "githubLoginPost" }?.todo != nil, "the POST scenario is TODO")
 expect(data.scenarios.first { $0.id == "githubLogin" }?.probes.count == 8, "githubLogin has 8 probes")
 
+expect(data.localServerScenarios.count == 8, "8 local server scenarios")
+expect(data.localServerScenarios.filter(\.isAutomated).count == 8, "all of them are automated")
+expect(data.localServerScenarios.first?.url == "http://127.0.0.1:{port}/web/local/index.html?token={token}", "a path gets the server and the token")
+expect(data.localServerScenarios.first { $0.id == "localEcho" }?.url.hasSuffix("?auto=1&token={token}") == true, "a path with a query")
+expect(data.dnsPollutionCases.count == 14, "14 DNS cases")
+expect(data.dnsPollutionCases.filter(\.isAutomated).map(\.id) == ["dnsBaseline", "dnsPollutedLoopback", "dnsBadIpFallsBack", "dnsNxdomainHijack", "dnsBurst"], "the automated DNS cases")
+expect(data.dnsPollutionCases.first { $0.id == "dnsPollutedLoopback" }?.fallbackToSystemDNS == false, "case B turns the fallback off")
+
 let passes = CYLExampleScenarios.passes
 expect(passes("equals", true, "true"), "boolean equals")
 expect(!passes("equals", true, "1"), "1 is not true")

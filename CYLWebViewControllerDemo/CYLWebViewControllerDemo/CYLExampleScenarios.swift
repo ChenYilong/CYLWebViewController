@@ -38,6 +38,20 @@ struct CYLExampleScenario {
     let probes: [CYLExampleProbe]
     /// [EN] Set when it cannot run yet. [CN] 尚不能运行时设置。
     let todo: String?
+    // [EN] The rest is only set for `localServerScenarios` and `dnsPollutionCases`. [CN] 以下仅 `localServerScenarios` 与 `dnsPollutionCases` 设置。
+    var mapping: [String: String] = [:]
+    var expectLoadFail = false
+    var fallbackToSystemDNS: Bool?
+    var isManual = false
+    var isNotPorted = false
+    var automatedBy: String?
+
+    static let realIP = "<real IP>"
+
+    var needsRealIP: Bool { url.contains(Self.realIP) || mapping.values.contains(Self.realIP) }
+    /// [EN] Part of a group run, as on Android: not manual, not ported, no TODO, not left to a JVM test, no IP to type.
+    /// [CN] 是否参加整组运行（与 Android 一致）：非手动、已移植、无 TODO、不是改由 JVM 测试覆盖、不需要手填 IP。
+    var isAutomated: Bool { !isManual && !isNotPorted && todo == nil && automatedBy == nil && !needsRealIP }
 }
 
 struct CYLExampleScenarios {
@@ -48,6 +62,8 @@ struct CYLExampleScenarios {
     let foldRows: Int
     let toggles: [CYLExampleToggle]
     let scenarios: [CYLExampleScenario]
+    let localServerScenarios: [CYLExampleScenario]
+    let dnsPollutionCases: [CYLExampleScenario]
 
     init?(json: Data) {
         guard let root = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any],
@@ -76,6 +92,32 @@ struct CYLExampleScenarios {
                                       url: item["url"] as? String ?? "", runWith: item["runWith"] as? [String] ?? [],
                                       probes: probes,
                                       todo: item["status"] as? String == "todo" ? item["verified"] as? String ?? "TODO" : nil)
+        }
+        localServerScenarios = Self.cases(root["localServerScenarios"])
+        dnsPollutionCases = Self.cases(root["dnsPollutionCases"])
+    }
+
+    /// [EN] The two groups: `switches` is a map (the `true` ones are `runWith`), and a `path` is read against the app's own server.
+    /// [CN] 两个分组：`switches` 是映射（值为 `true` 的是 `runWith`），`path` 相对 App 自己的服务。
+    private static func cases(_ list: Any?) -> [CYLExampleScenario] {
+        (list as? [[String: Any]] ?? []).map { item in
+            let probes = (item["probes"] as? [[String: Any]] ?? []).map { probe in
+                let expect = probe["expect"] as? [String: Any] ?? [:]
+                return CYLExampleProbe(id: probe["id"] as? String ?? "", place: "page", js: probe["js"] as? String, host: nil,
+                                       op: expect["op"] as? String ?? "", expected: expect["value"] ?? NSNull())
+            }
+            let path = item["path"] as? String ?? ""
+            let url = item["url"] as? String ?? "http://127.0.0.1:{port}\(path)\(path.contains("?") ? "&" : "?")token={token}"
+            let switches = (item["switches"] as? [String: Bool] ?? [:]).filter(\.value).keys.sorted()
+            var scenario = CYLExampleScenario(id: item["id"] as? String ?? "", title: (item["title"] as? [String: String])?["en"] ?? "",
+                                              url: url, runWith: switches, probes: probes, todo: nil)
+            scenario.mapping = item["mapping"] as? [String: String] ?? [:]
+            scenario.expectLoadFail = item["expectLoadFail"] as? Bool ?? false
+            scenario.fallbackToSystemDNS = item["fallbackToSystemDns"] as? Bool
+            scenario.isManual = item["manual"] as? Bool ?? false
+            scenario.isNotPorted = item["notPorted"] as? Bool ?? false
+            scenario.automatedBy = item["automated"] as? String
+            return scenario
         }
     }
 
