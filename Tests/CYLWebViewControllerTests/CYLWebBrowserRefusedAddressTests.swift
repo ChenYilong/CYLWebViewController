@@ -135,6 +135,8 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
         assertRetryKeepsTheAddress(refused)
     }
 
+    // [EN] On iOS 26.5 this one also passes without the three `statusFailureURL = nil` lines (the refused-address test above does not): it shows the visible result only.
+    // [CN] 在 iOS 26.5 上，没有那三行 `statusFailureURL = nil` 时这个测试同样通过（上面的被拒绝地址的测试则不会）：它只展示可见结果。
     func testAClosedPortAfterAStillLoading503PageKeepsItsRetryAddress() {
         let closed = CYLLocalHTTPServer()
         XCTAssertTrue(closed.start())

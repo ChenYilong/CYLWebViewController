@@ -679,6 +679,11 @@ final class CYLLocalHTTPServer {
             // [EN] The status in `flakyStatus` and an image that waits at `/gate`: the page keeps loading until the test releases the gate. [CN] `flakyStatus` 中的状态码，外加在 `/gate` 等待的图片：页面一直加载到测试放行。
             status = "\(flakyStatus) Status"
             responseBody = "<html><body>flaky \(flakyStatus)<img src='/gate'></body></html>"
+        case "/flakyimgcached":
+            // [EN] `/flakyimg` that the web view may keep for ten minutes: a reload of the current history entry could show the stored answer without a request. [CN] 可被 web view 保存十分钟的 `/flakyimg`：重新加载当前历史条目时可能不发请求而显示保存的应答。
+            cacheControl = "max-age=600"
+            status = "\(flakyStatus) Status"
+            responseBody = "<html><body>flaky \(flakyStatus)<img src='/gate'></body></html>"
         case "/replace500":
             // [EN] A 500 whose page changes its own address with `history.replaceState` while it still loads (an image at `/gate`). [CN] 状态码 500，其页面在仍在加载（`/gate` 处的图片）时用 `history.replaceState` 改自己的地址。
             status = "500 Status"

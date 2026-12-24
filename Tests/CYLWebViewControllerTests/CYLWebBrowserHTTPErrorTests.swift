@@ -208,16 +208,18 @@ final class CYLWebBrowserHTTPErrorTests: XCTestCase {
 
     // [EN] Retry while the failing page still loads (an image waits): the page loads again, no stored answer is shown and a form is not sent twice.
     // [CN] 出错的页面仍在加载（一张图片在等待）时点"重试"：页面重新加载，不会再次显示保存的应答，表单也不会被发送两次。
+    // [EN] The answer may be kept for ten minutes (`max-age`): without the repair a "go to the current entry" shows the stored 503 and sends nothing.
+    // [CN] 应答可被保存十分钟（`max-age`）：没有这个修复时，"前往当前条目"会显示保存的 503，不发任何请求。
     func testRetryWhileTheFailingPageStillLoadsSendsAGetRequest() {
         server.flakyStatus = 503
-        _ = web.load(URLRequest(url: url("/flakyimg")))
-        waitFor { self.browser.pageLoadState.showsFailure && self.web.url?.path == "/flakyimg" }
+        _ = web.load(URLRequest(url: url("/flakyimgcached")))
+        waitFor { self.browser.pageLoadState.showsFailure && self.web.url?.path == "/flakyimgcached" }
         XCTAssertTrue(web.isLoading)
-        XCTAssertEqual(getCount("/flakyimg"), 1)
+        XCTAssertEqual(getCount("/flakyimgcached"), 1)
         server.flakyStatus = 200
         browser.retry()
-        waitFor(10) { self.getCount("/flakyimg") == 2 }
-        XCTAssertEqual(getCount("/flakyimg"), 2, "Retry sent a request")
+        waitFor(10) { self.getCount("/flakyimgcached") == 2 }
+        XCTAssertEqual(getCount("/flakyimgcached"), 2, "Retry sent a request")
     }
 
     func testRetryWhileTheFailingPostPageStillLoadsSendsOneGetAndNoSecondPost() {
@@ -259,11 +261,19 @@ final class CYLWebBrowserHTTPErrorTests: XCTestCase {
         XCTAssertTrue(browser.retryLoadsWithGET, "after the POST 500")
     }
 
-    func testAnotherTabEndsTheLoadWithGetRule() {
+    // [EN] The rule belongs to the page: another tab has none, and the page has it again when it is shown again; a refresh then sends one GET and no second POST.
+    // [CN] 该规则属于页面：另一个标签页没有它，页面再次显示时它又在；此时刷新发送一次 GET，不会再次发送 POST。
+    func testTheLoadWithGetRuleBelongsToThePageAcrossTabs() {
         showAPostFailure()
         _ = browser.openPage(nil)
+        XCTAssertFalse(browser.retryLoadsWithGET, "the new tab has no such rule")
         browser.showPage(at: 0)
-        XCTAssertFalse(browser.retryLoadsWithGET)
+        XCTAssertTrue(browser.retryLoadsWithGET, "the page has it again")
+        browser.refresh(web)
+        waitFor(10) { self.getCount("/postform") == 1 }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertEqual(getCount("/postform"), 1, "the refresh loaded the address with GET")
+        XCTAssertEqual(postCount("/postform"), 1, "the form was not sent again")
     }
 
     func testBackEndsTheLoadWithGetRule() {
@@ -294,6 +304,30 @@ final class CYLWebBrowserHTTPErrorTests: XCTestCase {
         server.releaseGate()
         waitFor { !self.web.isLoading }
         XCTAssertTrue(browser.pageLoadState.showsFailure)
+    }
+
+    // [EN] The 503 page that still loads goes to a `#fragment` of its own address (the web view shows it already when the action is decided): nothing loads, the error page stays.
+    // [CN] 仍在加载的 503 页面前往自己地址的 `#fragment`（决定该动作时 web view 已经显示它）：没有加载任何页面，错误页保持。
+    func testAFragmentChangeOfThe503PageThatStillLoadsKeepsTheErrorPage() {
+        server.flakyStatus = 503
+        _ = web.load(URLRequest(url: url("/flakyimg")))
+        waitFor { self.browser.pageLoadState.failureDescription == "HTTP 503" && self.web.url?.path == "/flakyimg" }
+        XCTAssertTrue(web.isLoading)
+        _ = web.load(URLRequest(url: url("/flakyimg#sec")))
+        waitFor { self.web.url?.fragment == "sec" }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
+        XCTAssertTrue(browser.pageLoadState.showsFailure, "no page was loaded, the error page stays")
+    }
+
+    // [EN] A status error page whose page changes its own address (`replaceState`): the field shows the address of the page.
+    // [CN] 状态码错误页的页面改了自己的地址（`replaceState`）：地址栏显示页面的地址。
+    func testTheFieldFollowsTheAddressThatThePageBehindAStatusErrorSetsItself() {
+        _ = web.load(URLRequest(url: url("/replace500")))
+        waitFor { self.browser.pageLoadState.showsFailure }
+        waitFor { self.web.url?.path == "/replaced" }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertTrue(browser.pageLoadState.showsFailure)
+        XCTAssertEqual(URL(string: browser.addressBar.text ?? "")?.path, "/replaced")
     }
 
     // [EN] The same address answered well this time, while the first load of it still runs (an image waits): the error page leaves. This shows the visible result only: the

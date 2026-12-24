@@ -224,6 +224,7 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         return { [weak self] policy, prefs in
             if policy != .cancel, policy != .download, isMainFrame, let self {
                 self.lastMainFrameMethod = method
+                self.lastMainFrameActionMovedInHistory = navigationAction.navigationType == .backForward
                 self.navigationActionHandler?(webView, navigationAction)
             }
             finish(policy, prefs)
@@ -235,6 +236,12 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
 
     /// [EN] The HTTP method of the last main frame navigation action that started a load (not answered with `.cancel` or `.download`; "GET" until one is). [CN] 最近一次开始加载的主框架导航动作（答复不是 `.cancel` 或 `.download`）的 HTTP 方法（在此之前为 "GET"）。
     public private(set) var lastMainFrameMethod = "GET"
+
+    // [EN] The page of this web view answered a form POST (or another request that is not a GET) with a status of 400 or more: `CYLWebBrowserViewController` loads its address with GET on Retry. It is the page's, not the
+    //      controller's, so it follows the page through tabs. Cleared when a Back or Forward commits (the last main frame action was one). [CN] 此 web view 的页面以不小于 400 的状态码应答了表单 POST（或其他非 GET 请求）：
+    //      `CYLWebBrowserViewController` 在重试时以 GET 加载其地址。它属于页面而不是控制器，因此随页面在标签页之间保持。后退或前进提交时清除（最近一次主框架动作是它们之一）。
+    var retryLoadsWithGET = false
+    private var lastMainFrameActionMovedInHistory = false
 
     // [EN] 2. After the response arrives, decide whether to navigate.
     // [CN] 2、在收到响应后，决定是否跳转
@@ -296,6 +303,10 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         }
         provisionalNavigation = nil
         provisionalURL = nil
+        if lastMainFrameActionMovedInHistory {
+            lastMainFrameActionMovedInHistory = false
+            retryLoadsWithGET = false
+        }
         // [EN] FIX: [18] `didCommit` is called for a new document (not for a `#fragment` change or `pushState`, which keep the document), and also for a page that returns from the
         //      page cache (Back or Forward): the native requests of the page that this document replaces are cancelled.
         // [CN] FIX: [18] `didCommit` 在新文档提交时调用（`#fragment` 变化与 `pushState` 保持原文档，不会调用），从页面缓存返回的页面（后退或前进）也会调用：

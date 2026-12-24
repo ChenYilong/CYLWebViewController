@@ -190,7 +190,8 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         progressHUD = CYLSearchLoadProgressHUD(state: pageLoadState, container: pageContainer)
         let errorPage = CYLSearchLoadErrorPage(state: pageLoadState, container: pageContainer)
         // [EN] The search bar's Retry hook stays the one place an app sets (`addressBar.loadRetryHandler`); the error page of this controller calls it. [CN] 搜索栏的重试回调仍是 App 设置的唯一位置（`addressBar.loadRetryHandler`），本控制器的错误页调用它。
-        addressBar.loadRetryHandler = { [weak self] in self?.reloadFailedPage() }
+        // [EN] Only when the app has not set one before the view loaded. [CN] 仅当 App 在视图加载之前没有设置时。
+        if addressBar.loadRetryHandler == nil { addressBar.loadRetryHandler = { [weak self] in self?.reloadFailedPage() } }
         errorPage.retryHandler = { [weak self] in self?.addressBar.loadRetryHandler?() }
         loadErrorPage = errorPage
         // [EN] The pull to refresh ends where the load ends: finished, failed or left. [CN] 加载结束（完成、失败、离开）时结束下拉刷新。
@@ -340,7 +341,6 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         // [EN] The state follows the page on screen. [CN] 状态跟随当前页面。
         pageLoadState.pageLeft()
         failedURL = nil
-        retryLoadsWithGET = false
         loadChanged(of: webView)
         updateState()
     }
@@ -496,24 +496,23 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     //      （不取消：取消会截断历史并以错误 102 结束）。重试与刷新会重新加载它（出错的页面成为当前页面之后 `failedURL` 为 nil；在此之前它保存出错的地址）。
     //      子 frame、图片、下载以及 web view 不显示的应答不受影响（`canShowMIMEType`）。
     func responseReceived(of webView: WKWebView, _ response: WKNavigationResponse) {
-        guard webView === currentWebView, response.isForMainFrame, response.canShowMIMEType else { return }
-        guard let http = response.response as? HTTPURLResponse else {
-            // [EN] A page without an HTTP answer (`file:`) is no page of the form POST. [CN] 没有 HTTP 应答的页面（`file:`）不是表单 POST 的页面。
-            retryLoadsWithGET = false
-            return
-        }
+        guard response.isForMainFrame, response.canShowMIMEType else { return }
+        // [EN] The load-with-GET rule belongs to the page (the web view), so it is written for a web view in a background tab too, before the check of the tab on screen. A page without an HTTP answer
+        //      (`file:`) and an answer below 400 are no page of a form POST. [CN] "以 GET 加载"的规则属于页面（web view），所以后台标签页的 web view 也写入，先于对屏幕上标签页的判断。没有 HTTP 应答的页面（`file:`）与
+        //      小于 400 的应答不是表单 POST 的页面。
+        let http = response.response as? HTTPURLResponse
+        (webView as? CYLWebView)?.retryLoadsWithGET = (http?.statusCode ?? 0) >= 400 && (webView as? CYLWebView)?.lastMainFrameMethod != "GET"
+        guard webView === currentWebView, let http else { return }
         guard http.statusCode >= 400 else {
             // [EN] The same address answered well this time (it was entered again): the old error page leaves. [CN] 同一地址这次应答正常（再次输入了它）：旧的错误页退出。
             if statusFailureURL != nil, pageLoadState.showsFailure { pageLoadState.retryStarted() }
             statusFailureURL = nil
-            retryLoadsWithGET = false
             return
         }
         // [EN] Until the failing page commits (its first body bytes) the web view still shows the page before it: a Retry then loads the failing address, not that page. [CN] 出错的页面提交（收到第一批正文字节）之前，web view 仍显示它之前的页面：此时重试加载出错的地址，而不是那个页面。
         failedURL = (http.url != nil && http.url != webView.backForwardList.currentItem?.url) ? http.url : nil
         statusFailureURL = http.url?.absoluteString
         ignoresLoadEvents = true
-        retryLoadsWithGET = (webView as? CYLWebView).map { $0.lastMainFrameMethod != "GET" } ?? false
         loadErrorPage?.scenario = http.statusCode >= 500 ? .serverError : .retryOutlinedButton
         pageLoadFailed(url: http.url?.absoluteString, description: "HTTP \(http.statusCode)")
         updateState()
@@ -538,24 +537,25 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     // [CN] 从状态码不小于 400 的应答起，到新导航开始或加载结束为止为 true：错误页后面的页面的加载事件不算新页面。
     private var ignoresLoadEvents = false
 
-    // [EN] The page behind the status error page answered a request that was not a GET (a form POST): Retry loads its address with GET once, it never sends the form again unasked.
-    // [CN] 状态码错误页后面的页面应答的是非 GET 请求（表单 POST）：重试以 GET 加载其地址一次，不会未经询问再次发送表单。
-    // [EN] Reset when the page on screen changes, on Back and Forward, and by an answer that is not a status error. Known cost: after POST 500, Back, Forward, a refresh sends the POST again (as before).
-    // [CN] 当前页面切换、后退与前进、以及非状态码错误的应答时重置。已知代价：POST 500 之后后退、前进再刷新，会再次发送该 POST（与之前相同）。
-    private(set) var retryLoadsWithGET = false
+    // [EN] The page behind the status error page answered a request that was not a GET (a form POST): Retry loads its address with GET once, it never sends the form again unasked. The flag is kept
+    //      by the web view (`CYLWebView.retryLoadsWithGET`), so it follows the page into another tab and back; it is cleared when a Back or Forward commits, and by a new answer of the web view. Known cost:
+    //      after POST 500, Back, Forward, a refresh sends the POST again (as before).
+    // [CN] 状态码错误页后面的页面应答的是非 GET 请求（表单 POST）：重试以 GET 加载其地址一次，不会未经询问再次发送表单。该标记由 web view 保存（`CYLWebView.retryLoadsWithGET`），
+    //      因此随页面切换到其他标签页再回来仍在；后退或前进提交时、以及 web view 有新应答时清除。已知代价：POST 500 之后后退、前进再刷新，会再次发送该 POST（与之前相同）。
+    var retryLoadsWithGET: Bool {
+        get { (currentWebView as? CYLWebView)?.retryLoadsWithGET ?? false }
+        set { (currentWebView as? CYLWebView)?.retryLoadsWithGET = newValue }
+    }
 
     // [EN] A new main frame navigation (not a `#fragment` change of the page on screen) starts: the page behind a status error page is no longer the one that loads.
     // [CN] 新的主框架导航开始（不是当前页面的 `#fragment` 变化）：状态码错误页后面的页面不再是正在加载的页面。
     func navigationStarted(of webView: WKWebView, _ action: WKNavigationAction) {
         guard webView === currentWebView else { return }
-        // [EN] Before the `#fragment` check below returns: Back and Forward leave the page of the POST. [CN] 在下面 `#fragment` 判断返回之前：后退与前进离开了 POST 的页面。
+        // [EN] A `#fragment` change keeps the document and has the address of the history entry on screen without its fragment. Not Back or Forward (they load a page), and not a reload. `webView.url`
+        //      is not used: WebKit moves it to the asked address when a navigation starts, and a new address that it shows is a new page. [CN] `#fragment` 变化保持文档，其地址与屏幕上历史条目的地址
+        //      （不含 fragment）相同。后退与前进（它们会加载页面）、重新加载不算。不使用 `webView.url`：导航开始时 WebKit 就把它改为所请求的地址，而它显示的新地址是一个新页面。
         let movesInHistory = action.navigationType == .backForward
-        if movesInHistory { retryLoadsWithGET = false }
-        // [EN] A `#fragment` change keeps the document and has a different address from the page on screen. Not Back or Forward, and not an address that `webView.url` already shows (WebKit
-        //      moves `url` to the asked address when the navigation starts, and to the history entry on Back): those load a page. [CN] `#fragment` 变化保持文档，且地址与当前页面不同。后退与前进、以及
-        //      `webView.url` 已经显示的地址（导航开始时 WebKit 就把 `url` 改为所请求的地址，后退时改为历史条目的地址）都不是：它们会加载页面。
-        if !movesInHistory, let target = action.request.url, let current = webView.url, target.fragment != nil, action.navigationType != .reload,
-           target.absoluteString != current.absoluteString,
+        if !movesInHistory, let target = action.request.url, let current = webView.backForwardList.currentItem?.url, target.fragment != nil, action.navigationType != .reload,
            target.absoluteString.components(separatedBy: "#")[0] == current.absoluteString.components(separatedBy: "#")[0] {
             return
         }
@@ -576,10 +576,12 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         forwardItem.isEnabled = canGoForward
         addressBar.canGoBack = canGoBack
         addressBar.canGoForward = canGoForward
-        // [EN] While an error page shows, the field names the address that failed (the typed one), as in Chrome; WebKit's own address is the page before it or `about:blank`. [CN] 错误页显示期间，地址栏显示失败的地址（用户输入的），与 Chrome 一致；WebKit 自己的地址是之前的页面或 `about:blank`。
-        // [EN] Not while the user edits the field: what they type stays (the setter writes into the text field also during editing); `searchBarViewDidEndEditing` shows the address after it. [CN] 用户正在编辑地址栏时不赋值：输入的内容保留（setter 在编辑期间也会写入文本框）；编辑结束后由 `addressFieldEndedEditing` 显示地址。
+        // [EN] While an error page shows, the field names the address that failed (the typed one), as in Chrome: WebKit's own address is the page before it or `about:blank`. For a status error
+        //      the failing page is WebKit's own address (it follows the page's `history.replaceState` and `location.hash`), so there `failedURL` is not used. [CN] 错误页显示期间，地址栏显示失败的地址（用户输入的），与 Chrome 一致：
+        //      WebKit 自己的地址是之前的页面或 `about:blank`。状态码错误时出错的页面就是 WebKit 自己的地址（随页面的 `history.replaceState` 与 `location.hash` 变化），所以那里不用 `failedURL`。
+        // [EN] Not while the user edits the field: what they type stays (the setter writes into the text field also during editing); `searchBarViewDidEndEditing` shows the address after it. [CN] 用户正在编辑地址栏时不赋值：输入的内容保留（setter 在编辑期间也会写入文本框）；编辑结束后由 `searchBarViewDidEndEditing` 显示地址。
         if !addressBar.textField.isFirstResponder {
-            addressBar.text = (pageLoadState.showsFailure ? pageLoadState.url : nil) ?? currentWebView?.url?.absoluteString
+            addressBar.text = (pageLoadState.showsFailure && statusFailureURL == nil ? failedURL?.absoluteString : nil) ?? currentWebView?.url?.absoluteString
         }
         updatePopGestures()
         pageCountItem.image = UIImage(systemName: "\(min(max(webViews.count, 1), 50)).square")

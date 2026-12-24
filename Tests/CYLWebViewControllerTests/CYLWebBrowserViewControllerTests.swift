@@ -630,6 +630,19 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         XCTAssertEqual(calls, 1)
     }
 
+    // [EN] A handler that the app set before the view loaded is not replaced.
+    // [CN] App 在视图加载之前设置的回调不会被替换。
+    func testAHandlerSetBeforeTheViewLoadsStays() {
+        let browser = CYLWebBrowserViewController()
+        var calls = 0
+        browser.addressBar.loadRetryHandler = { calls += 1 }
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadViewIfNeeded()
+        browser.loadErrorPage?.retryHandler?()
+        XCTAssertEqual(calls, 1)
+    }
+
     func testAPageThatDeallocatesRunsItsTeardown() {
         let before = CYLWebBrowserViewController.pageTeardownCount
         autoreleasepool {
