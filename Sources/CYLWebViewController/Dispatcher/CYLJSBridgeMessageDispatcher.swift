@@ -112,7 +112,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
             #endif
             // [EN] A native caller (the sync call of a prompt) waits for an answer: every way out answers, with nil.
             // [CN] 原生调用方（prompt 的同步调用）在等待应答：每个出口都要应答，应答 nil。
-            message.callback?(nil)
+            fail(message, "moduleNotFound", "the message names no module or no method")
             return
         }
 
@@ -120,7 +120,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
             #if DEBUG
             NSLog("CYLJSBridge Error: module %@ is not registered", moduleName)
             #endif
-            message.callback?(nil)
+            fail(message, "moduleNotFound", moduleName)
             return
         }
 
@@ -143,7 +143,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
                         #if DEBUG
                         NSLog("CYLJSBridge Error: module %@ is not registered", moduleName)
                         #endif
-                        message.callback?(nil)
+                        fail(message, "moduleNotFound", moduleName)
                         return
                     }
                     metaClass = mappedMetaClass
@@ -168,7 +168,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
          [CN] 模块初始化
          */
         guard let generatedInstance = engine?.moduleRegister.generateInstance(from: metaClass) else {
-            message.callback?(nil)
+            fail(message, "failed", "\(moduleName).\(methodName): the module instance cannot be made")
             return
         }
         let instance = generatedInstance as AnyObject
@@ -223,7 +223,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
                 //      engine, so the call is skipped once the engine is gone.
                 // [CN] Objective-C 会把 nil engine 传给模块；Swift 模块方法的 engine 参数非可选，因此 engine 释放后跳过调用。
                 guard let engine = self.engine else {
-                    message.callback?(nil)
+                    self.fail(message, "failed", "\(resolvedModuleName).\(resolvedMethodName): the engine is gone")
                     return
                 }
                 #if DEBUG
@@ -244,8 +244,29 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
             #if DEBUG
             NSLog("CYLJSBridge Error: method %@ is not defined in module %@", methodName, moduleName)
             #endif
-            message.callback?(nil)
+            fail(message, "methodNotFound", "\(moduleName).\(methodName)")
         }
+    }
+
+    /// [EN] A call that cannot be done. A native caller (`message.callback`: the synchronous call of a prompt, `CYLJSBridgeEngine.dispatchCall`) is answered with nil, as before. A call of a page with a
+    ///      `callbackId` and no native callback is answered with `{"error": code, "message": text}` (docs/CrossPlatform.md, "Failures"), once, in the frame and origin that asked, so the page does not wait
+    ///      for ever as on the other platforms; a call without a callback gets no answer. [CN] 无法完成的调用。原生调用方（`message.callback`：prompt 的同步调用、`CYLJSBridgeEngine.dispatchCall`）
+    ///      像以前一样以 nil 应答。带 `callbackId` 且没有原生回调的页面调用，以 `{"error": 代码, "message": 文本}` 应答（docs/CrossPlatform.md，"Failures"），只一次，发往发出调用的 frame 与源，
+    ///      页面因此不会像以前那样一直等待，与其他平台一致；不带回调的调用不应答。
+    private func fail(_ message: CYLJSBridgeMessage, _ error: String, _ text: String) {
+        if let native = message.callback {
+            native(nil)
+            return
+        }
+        guard let callbackId = message.callbackId else { return }
+        let answer = CYLJSBridgeMessage()
+        answer.messageType = .callback
+        answer.callbackId = callbackId
+        answer.frameOrigin = message.frameOrigin
+        answer.frameInfo = message.frameInfo
+        answer.data = ["error": error, "message": text]
+        CYLJSBridgeLogger.log("Send out", module: message.module, method: message.method, data: answer.data)
+        dispatchMessageResponse(answer)
     }
 
     /**
