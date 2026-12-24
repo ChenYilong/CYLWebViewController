@@ -822,3 +822,10 @@ test('a <base href> of the page resolves the address, without the credentials of
   assert.strictEqual(await sentUrl('https://user:pw@example.com/v2/', 'api/x'), 'https://example.com/v2/api/x');
   assert.strictEqual(await sentUrl(undefined, 'api/x'), 'api/x');
 });
+
+test('only a srcdoc document claims the referrer it was given', async () => {
+  const about = (href) => ({ protocol: 'about:', hostname: '', port: '', href });
+  assert.strictEqual(await refererSent({ location: about('about:blank'), referrer: 'https://example.com/parent' }), '');
+  assert.strictEqual(await refererSent({ location: about('about:srcdoc') }), '');
+  assert.strictEqual(await refererSent({ location: about('about:srcdoc#part'), referrer: 'https://example.com/parent' }), 'https://example.com/parent');
+});

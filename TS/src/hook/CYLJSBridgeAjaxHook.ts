@@ -736,9 +736,10 @@ function refererOfPage(url: string, own_policy?: string): string | null {
 	if (policy === 'no-referrer') {
 		return '';
 	}
-	// [EN] An about: document has no address of its own: the one it was given. [CN] about: 文档没有自己的地址：使用它得到的地址。
+	// [EN] An about: document has no address of its own: a srcdoc one claims the one it was given, any other none.
+	// [CN] about: 文档没有自己的地址：srcdoc 使用它得到的地址，其他的不发送。
 	if (window.location.protocol === 'about:') {
-		return document.referrer != "" ? document.referrer : null;
+		return window.location.href.split('#')[0] === 'about:srcdoc' ? document.referrer : '';
 	}
 	const page: string = window.location.href.split('#')[0];
 	try {
