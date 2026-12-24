@@ -417,6 +417,20 @@ class CYLJSBridgeAjaxModuleTest {
     }
 
     @Test
+    fun theAnswerNamesTheAddressAfterTheRedirectsWithoutAFragment() {
+        val redirected = open("GET", "/r302#part")
+        send(redirected)
+        assertEquals("$viewOrigin/landing", done(redirected).optString("responseURL"))
+        val direct = open("GET", "/echo?a=1#part")
+        send(direct)
+        assertEquals("$viewOrigin/echo?a=1", done(direct).optString("responseURL"))
+        // [EN] A refused answer names no address. [CN] 被拒绝的应答不带地址。
+        val refused = open("GET", "http://localhost:${server.port}/echo")
+        send(refused)
+        assertFalse(done(refused).has("responseURL"))
+    }
+
+    @Test
     fun aRefusedPreflightStopsTheRequest() {
         val id = open("DELETE", "http://localhost:${server.port}/pfno")
         send(id)
