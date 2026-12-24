@@ -9,8 +9,67 @@ import org.json.JSONObject
  * [CN] 测试面板 v2 的纯逻辑（不使用 Android 类，有 JVM 单元测试）：场景的状态、中英文文字的选择、检查项 id 的白话名称、一次运行的结论，
  *      以及“开关开启”与“关闭该开关”两次运行的对比。
  */
-enum class CYLPanelStatus(val label: String) {
-    NotRun("Not run"), Passed("Passed"), Failed("Failed"), Manual("Manual"), NotPorted("Not ported");
+/**
+ * [EN] The panel's words for results, statuses and messages. English is built in; the app sets [source] to its string resources (`cyl_word_<key>`), so
+ *      the model stays free of Android classes.
+ * [CN] 面板的结果、状态与提示文字。内置英文；App 把 [source] 指向字符串资源（`cyl_word_<key>`），模型因此不依赖 Android 类。
+ */
+object CYLPanelWords {
+    var source: (String) -> String? = { null }
+
+    val english: Map<String, String> = mapOf(
+        "not_run" to "Not run",
+        "passed" to "Passed",
+        "failed" to "Failed",
+        "manual" to "Manual",
+        "not_ported" to "Not ported",
+        "summary_line" to "Passed %1\$d   Failed %2\$d   Not run %3\$d",
+        "page_ended" to "Page ended within %1\$d s",
+        "neither" to "timed out: neither loaded nor refused",
+        "not_loaded_expected" to "Page did not load: expected",
+        "it_loaded" to "it loaded",
+        "did_not_load" to "did not load",
+        "page_loads" to "Page loads",
+        "loaded" to "loaded",
+        "page_did_not_load" to "page did not load",
+        "timed_out_after" to "Timed out after %1\$d s: the page neither loaded nor was refused, so this is not a pass",
+        "loaded_unexpectedly" to "Page loaded, but this scenario expects it not to load",
+        "checks_passed" to "%1\$s checks passed",
+        "checks_failed" to "%1\$s checks passed, failed: %2\$s",
+        "column_result" to "Result",
+        "column_on" to "ON",
+        "column_off" to "OFF",
+        "same_result" to "Same result (ON %1\$s, OFF %2\$s): this switch does not matter here",
+        "switch_matters" to "ON %1\$s, OFF %2\$s: the switch matters (changed: %3\$s)",
+        "timed_out" to "timed out",
+        "load_failed" to "load failed",
+        "load_limit" to "did not finish loading in %1\$d s",
+        "no_web_view" to "the Browser tab has no web view",
+        "type_pairs" to "type host=ip pairs, separated by commas",
+        "no_proxy" to "this WebView has no proxy override",
+        "no_switch" to "no switch for %1\$s",
+        "side_by_side" to "a side by side demo needs a compareSwitch",
+        "switch_on" to "%1\$s: on, %2\$s",
+        "switch_off" to "%1\$s: off, %2\$s",
+        "effect_ajax" to "holds from the next page load",
+        "effect_mapping" to "holds from the next load",
+        "effect_pool" to "holds for the next Browser view that is created, not this one",
+        "not_available_list" to "Not available on Android:",
+    )
+
+    fun of(key: String, vararg args: Any): String {
+        val text = source(key) ?: english.getValue(key)
+        return if (args.isEmpty()) text else String.format(text, *args)
+    }
+
+    /** [EN] Why a switch is unavailable: the app's translation of [reason], else [reason] itself. [CN] 开关不可用的原因：App 对 [reason] 的译文，否则为原文。 */
+    fun reason(toggleId: String, reason: String): String = source("why_$toggleId") ?: reason
+}
+
+enum class CYLPanelStatus(private val word: String) {
+    NotRun("not_run"), Passed("passed"), Failed("failed"), Manual("manual"), NotPorted("not_ported");
+
+    val label: String get() = CYLPanelWords.of(word)
 }
 
 /** [EN] Text in two languages. [CN] 双语文字。 */
@@ -128,36 +187,36 @@ object CYLPanelLogic {
      */
     fun run(expectLoadFail: Boolean, loaded: Boolean, loadError: String?, probes: List<CYLPanelRow>, timedOut: Boolean = false): CYLPanelRun {
         if (timedOut) {
-            val first = CYLPanelRow("load", "Page ended within $LIMIT_SECONDS s", false, "timed out: neither loaded nor refused")
-            return CYLPanelRun(listOf(first) + if (expectLoadFail) emptyList() else probes.map { CYLPanelRow(it.id, it.label, false, "page did not load") }, timedOut = true)
+            val first = CYLPanelRow("load", CYLPanelWords.of("page_ended", LIMIT_SECONDS), false, CYLPanelWords.of("neither"))
+            return CYLPanelRun(listOf(first) + if (expectLoadFail) emptyList() else probes.map { CYLPanelRow(it.id, it.label, false, CYLPanelWords.of("page_did_not_load")) }, timedOut = true)
         }
         val first = if (expectLoadFail) {
-            CYLPanelRow("load", "Page did not load: expected", !loaded, if (loaded) "it loaded" else loadError ?: "did not load")
+            CYLPanelRow("load", CYLPanelWords.of("not_loaded_expected"), !loaded, if (loaded) CYLPanelWords.of("it_loaded") else loadError ?: CYLPanelWords.of("did_not_load"))
         } else {
-            CYLPanelRow("load", "Page loads", loaded, if (loaded) "loaded" else loadError ?: "did not load")
+            CYLPanelRow("load", CYLPanelWords.of("page_loads"), loaded, if (loaded) CYLPanelWords.of("loaded") else loadError ?: CYLPanelWords.of("did_not_load"))
         }
-        return CYLPanelRun(listOf(first) + if (expectLoadFail) emptyList() else probes.map { if (loaded) it else CYLPanelRow(it.id, it.label, false, "page did not load") })
+        return CYLPanelRun(listOf(first) + if (expectLoadFail) emptyList() else probes.map { if (loaded) it else CYLPanelRow(it.id, it.label, false, CYLPanelWords.of("page_did_not_load")) })
     }
 
     /** [EN] The summary of a single run. [CN] 单次运行的总结。 */
     fun single(run: CYLPanelRun, expectLoadFail: Boolean): CYLPanelOutcome {
         val text = when {
-            run.timedOut -> "Timed out after $LIMIT_SECONDS s: the page neither loaded nor was refused, so this is not a pass"
-            expectLoadFail && run.passed -> "Page did not load: expected"
-            expectLoadFail -> "Page loaded, but this scenario expects it not to load"
-            run.passed -> "${run.score} checks passed"
-            else -> "${run.score} checks passed, failed: ${names(run.rows.filter { !it.ok })}"
+            run.timedOut -> CYLPanelWords.of("timed_out_after", LIMIT_SECONDS)
+            expectLoadFail && run.passed -> CYLPanelWords.of("not_loaded_expected")
+            expectLoadFail -> CYLPanelWords.of("loaded_unexpectedly")
+            run.passed -> CYLPanelWords.of("checks_passed", run.score)
+            else -> CYLPanelWords.of("checks_failed", run.score, names(run.rows.filter { !it.ok }))
         }
-        return CYLPanelOutcome(text, run.passed, listOf("Result" to run))
+        return CYLPanelOutcome(text, run.passed, listOf(CYLPanelWords.of("column_result") to run))
     }
 
     /** [EN] ON versus OFF: which checks changed, and whether the switch matters here. [CN] 开启与关闭的对比：哪些检查变了，这个开关在这里是否重要。 */
     fun compare(on: CYLPanelRun, off: CYLPanelRun): CYLPanelOutcome {
         val offById = off.rows.associateBy { it.id }
         val changed = on.rows.filter { row -> offById[row.id]?.ok != row.ok }
-        val text = if (changed.isEmpty()) "Same result (ON ${on.score}, OFF ${off.score}): this switch does not matter here"
-        else "ON ${on.score}, OFF ${off.score}: the switch matters (changed: ${names(changed)})"
-        return CYLPanelOutcome(text, on.passed, listOf("ON" to on, "OFF" to off))
+        val text = if (changed.isEmpty()) CYLPanelWords.of("same_result", on.score, off.score)
+        else CYLPanelWords.of("switch_matters", on.score, off.score, names(changed))
+        return CYLPanelOutcome(text, on.passed, listOf(CYLPanelWords.of("column_on") to on, CYLPanelWords.of("column_off") to off))
     }
 
     private fun names(rows: List<CYLPanelRow>): String = rows.take(4).joinToString(", ") { it.label.lowercase() } + if (rows.size > 4) ", ..." else ""
@@ -169,7 +228,7 @@ object CYLPanelLogic {
     fun counts(statuses: Collection<CYLPanelStatus>): Map<CYLPanelStatus, Int> = CYLPanelStatus.values().associateWith { s -> statuses.count { it == s } }
 
     fun summaryLine(statuses: Collection<CYLPanelStatus>): String = counts(statuses).let {
-        "Passed ${it.getValue(CYLPanelStatus.Passed)}   Failed ${it.getValue(CYLPanelStatus.Failed)}   Not run ${it.getValue(CYLPanelStatus.NotRun)}"
+        CYLPanelWords.of("summary_line", it.getValue(CYLPanelStatus.Passed), it.getValue(CYLPanelStatus.Failed), it.getValue(CYLPanelStatus.NotRun))
     }
 
     /** [EN] What "Run all automated" runs, in order: automated, and no real IP needed. [CN] “全部自动运行”按顺序运行的场景：可自动运行且不需要真实 IP。 */

@@ -57,6 +57,13 @@ internal val cylExampleMapping = CYLPanelMapping(
  * @param container [EN] The Browser tab's container, while it has a view. [CN] Browser 页的容器（有视图期间）。
  */
 class CYLExampleTestPanel(internal val context: Context, internal val container: () -> CYLWebViewContainer?) {
+    // [EN] Before anything that shows a word: the panel's results and messages come from the string resources. [CN] 在显示任何文字之前：面板的结果与提示来自字符串资源。
+    init {
+        val app = context.applicationContext
+        val names = app.resources.getResourcePackageName(R.string.cyl_panel_title)
+        CYLPanelWords.source = { key -> app.resources.getIdentifier("cyl_word_$key", "string", names).takeIf { it != 0 }?.let { app.getString(it) } }
+    }
+
     internal val data = JSONObject(context.assets.open("catalog/cyl_webview_scenarios.json").bufferedReader().use { it.readText() })
     internal val toggles = CYLExampleScenarios.toggles(data)
     internal val cards = CYLPanelCard.parse(data)
@@ -109,23 +116,23 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
 
     /** [EN] Switches `id`; returns why it failed, or null. Main thread (`isAjaxHookEnabled` demands it). [CN] 切换开关；失败返回原因，否则返回 null。主线程（`isAjaxHookEnabled` 要求）。 */
     internal fun apply(id: String, on: Boolean): String? = when (id) {
-        "ajaxHook" -> container()?.webView.let { web -> if (web == null) "the Browser tab has no web view" else { web.engine.isAjaxHookEnabled = on; null } }
+        "ajaxHook" -> container()?.webView.let { web -> if (web == null) CYLPanelWords.of("no_web_view") else { web.engine.isAjaxHookEnabled = on; null } }
         "hostMapping" -> if (!on) { CYLWebViewHttpDns.disable(); null } else {
             val mappings = CYLExampleScenarios.hostMappings(fields["hostMapping"]?.text)
             when {
-                mappings == null -> "type host=ip pairs, separated by commas"
+                mappings == null -> CYLPanelWords.of("type_pairs")
                 cylExampleMapping.enable(mappings) -> null
-                else -> "this WebView has no proxy override"
+                else -> CYLPanelWords.of("no_proxy")
             }
         }
         "webViewPool" -> { CYLExampleTestSettings.usesWebViewPool = on; null }
-        else -> "no switch for $id"
+        else -> CYLPanelWords.of("no_switch", id)
     }
 
     private fun effect(id: String) = when (id) {
-        "ajaxHook" -> "holds from the next page load"
-        "hostMapping" -> "holds from the next load"
-        "webViewPool" -> "holds for the next Browser view that is created, not this one"
+        "ajaxHook" -> CYLPanelWords.of("effect_ajax")
+        "hostMapping" -> CYLPanelWords.of("effect_mapping")
+        "webViewPool" -> CYLPanelWords.of("effect_pool")
         else -> ""
     }
 
@@ -175,12 +182,12 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
             if (toggle.unavailable != null || (index in on) == stateOf(toggle.id)) return@forEachIndexed
             val want = index in on
             if (cylRefusesTap(toggle.id, want, fields["hostMapping"]?.text)) {
-                messages += "${toggle.title}: type host=ip pairs, separated by commas"
+                messages += "${toggle.title}: " + CYLPanelWords.of("type_pairs")
                 return@forEachIndexed
             }
 
             val error = apply(toggle.id, want)
-            messages += if (error == null) "${toggle.title}: ${if (want) "on" else "off"}, ${effect(toggle.id)}" else "${toggle.title}: $error"
+            messages += if (error == null) CYLPanelWords.of(if (want) "switch_on" else "switch_off", toggle.title, effect(toggle.id)) else "${toggle.title}: $error"
         }
         message(messages.joinToString("\n"))
         syncSwitches()
@@ -208,9 +215,9 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
             menuDataSource = object : CYLMenuDataSource {
                 override fun numberOfSectionsInMenu() = 1
                 override fun menuNumberOfItemsInSection(section: Int) = toggles.size
-                override fun menuTitleForSection(section: Int) = "Switches"
+                override fun menuTitleForSection(section: Int) = str(R.string.cyl_panel_switches)
                 override fun menuTitleForItemAtIndexPath(indexPath: CYLIndexPath) = toggles[indexPath.item].title
-                override fun menuSubtitleForItemAtIndexPath(indexPath: CYLIndexPath): String? = toggles[indexPath.item].let { it.unavailable ?: it.subtitle }
+                override fun menuSubtitleForItemAtIndexPath(indexPath: CYLIndexPath): String? = toggles[indexPath.item].let { toggle -> toggle.unavailable?.let { CYLPanelWords.reason(toggle.id, it) } ?: toggle.subtitle }
                 override fun menuItemIsEnabledAtIndexPath(indexPath: CYLIndexPath) = !busy && toggles[indexPath.item].unavailable == null
             }
             menuDelegate = object : CYLMenuDelegate {
@@ -235,7 +242,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
                             // [EN] A blank or broken mapping is refused; the running one stays. [CN] 空白或格式错误的映射被拒绝；正在生效的保持不变。
                             if (!stateOf(toggle.id)) return
                             val mappings = cylUsableMapping(searchBarView.text)
-                            if (mappings == null) message("${toggle.title}: type host=ip pairs, separated by commas") else cylExampleMapping.replace(mappings)
+                            if (mappings == null) message("${toggle.title}: " + CYLPanelWords.of("type_pairs")) else cylExampleMapping.replace(mappings)
                         }
                     }
                 }
@@ -244,7 +251,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
                 addView(field, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { setMargins(dp(8), dp(4), dp(8), dp(4)) })
             }
             // [EN] The switches this platform cannot serve, with the reason (the same text is the long press of the tag). [CN] 本平台无法提供的开关及原因（同一文字也是标签的长按提示）。
-            addView(text("Not available on Android:\n" + toggles.filter { it.unavailable != null }.joinToString("\n") { "- ${it.title}: ${it.unavailable}" }, 12f, dim).apply { setPadding(dp(16), dp(8), dp(16), dp(8)) })
+            addView(text(CYLPanelWords.of("not_available_list") + "\n" + toggles.filter { it.unavailable != null }.joinToString("\n") { "- ${it.title}: ${CYLPanelWords.reason(it.id, it.unavailable.orEmpty())}" }, 12f, dim).apply { setPadding(dp(16), dp(8), dp(16), dp(8)) })
         }
         listBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         detailBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }

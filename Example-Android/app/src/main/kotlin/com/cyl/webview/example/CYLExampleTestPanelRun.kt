@@ -37,11 +37,11 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDon
     // [EN] So do the mapping field and the proxy's mapping: after the case they hold what they held before it. [CN] 映射输入框与代理的映射同样：用例结束后恢复为运行前的内容。
     val restoreMapping = cylExampleMapping.remember({ fields["hostMapping"]?.text }, { fields["hostMapping"]?.text = it })
     val done = runs.open({ restoreMapping(); restore(Unit, Unit); syncSwitches() }, onDone)
-    val web = container()?.webView ?: return done(null, "the Browser tab has no web view")
+    val web = container()?.webView ?: return done(null, CYLPanelWords.of("no_web_view"))
     val text = mappingText(card)
     if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, str(R.string.cyl_panel_type_ip, CYLPanelCard.PLACEHOLDER))
     val turnsMappingOn = "hostMapping" in scenario.runWith && off != "hostMapping"
-    if (cylRefusesMapping(scenario.mapping, turnsMappingOn, text)) return done(null, "type host=ip pairs, separated by commas")
+    if (cylRefusesMapping(scenario.mapping, turnsMappingOn, text)) return done(null, CYLPanelWords.of("type_pairs"))
     // [EN] A "Local server" scenario starts the app's own server first (the port is only known then). [CN] “Local server”场景先启动 App 自己的服务（此时才知道端口）。
     var url = if (scenario.isLocal) { CYLExampleLocalServer.start(context); CYLExampleLocalServer.resolve(scenario.url) } else scenario.url
     if (CYLPanelCard.PLACEHOLDER in url) url = url.replace(CYLPanelCard.PLACEHOLDER, text.trim())
@@ -58,8 +58,8 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDon
     // [EN] Not finished in 30 seconds is a timed out run (never a pass, not even for a case that expects the load to fail), so a page that never ends cannot block the panel. [CN] 30 秒内未完成是“超时”的运行（绝不算通过，即使用例期望加载失败），因此永不结束的页面不会卡住面板。
     gate.start(url, CYLPanelLogic.LIMIT_SECONDS * 1000L, if (scenario.probes.isEmpty()) 300L else 1000L,
         onLoaded = { probe(card) { done(it, null) } },
-        onFailed = { done(failedRun(card, it), null) },
-        onTimeout = { done(failedRun(card, "did not finish loading in ${CYLPanelLogic.LIMIT_SECONDS} s", timedOut = true), null) })
+        onFailed = { done(failedRun(card, if (it == "load failed") CYLPanelWords.of("load_failed") else it), null) },
+        onTimeout = { done(failedRun(card, CYLPanelWords.of("load_limit", CYLPanelLogic.LIMIT_SECONDS), timedOut = true), null) })
 }
 
 /** [EN] The container reports the end of a load. [CN] 容器上报加载结束。 */
@@ -72,7 +72,7 @@ internal fun CYLExampleTestPanel.probe(card: CYLPanelCard, callback: (CYLPanelRu
     val scenario = card.scenario
     val web = container()?.webView
     // [EN] The load timeout no longer applies here: every way out calls `callback`, else the panel stays busy. [CN] 加载超时在此已不适用：任何出口都要调用 `callback`，否则面板一直处于忙碌状态。
-    if (web == null) return callback(failedRun(card, "the Browser tab has no web view"))
+    if (web == null) return callback(failedRun(card, CYLPanelWords.of("no_web_view")))
     if (scenario.expectLoadFail || scenario.probes.isEmpty()) return callback(CYLPanelLogic.run(scenario.expectLoadFail, true, null, emptyList()))
     // [EN] A script that never answers (a page that navigated away, a web view being destroyed) must not keep the run busy: after PROBE_SECONDS a check without any answer fails with "timed out" (review of #61), one still being asked again shows its last answer.
     // [CN] 永不应答的脚本（页面已跳走、WebView 正在销毁）不能让运行一直忙碌：PROBE_SECONDS 秒后，从未应答的检查以“timed out”判为失败（#61 评审），仍在重试的显示最后一次应答。
@@ -92,7 +92,7 @@ internal fun CYLExampleTestPanel.probe(card: CYLPanelCard, callback: (CYLPanelRu
         done = { answers ->
             callback(CYLPanelLogic.run(false, true, null, answers.mapIndexed { index, answer ->
                 val probe = scenario.probes[index]
-                CYLPanelRow(probe.id, CYLPanelLogic.probeLabel(probe.id), answer != null && passes(index, answer.raw), if (answer == null) "timed out" else shorten(answer.raw))
+                CYLPanelRow(probe.id, CYLPanelLogic.probeLabel(probe.id), answer != null && passes(index, answer.raw), if (answer == null) CYLPanelWords.of("timed_out") else shorten(answer.raw))
             }))
         })
 }

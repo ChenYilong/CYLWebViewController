@@ -264,7 +264,7 @@ internal fun CYLExampleTestPanel.summaryStrip(): View = LinearLayout(context).ap
  * [CN] 场景的状态是一个 CVCM 标签（规则 16：状态就是标签，不自己画 chip）；标题带对勾或叉号。
  */
 internal class StatusTag(panel: CYLExampleTestPanel, var status: CYLPanelStatus) {
-    fun title() = when (status) { CYLPanelStatus.Passed -> "✓ Passed"; CYLPanelStatus.Failed -> "✗ Failed"; else -> status.label }
+    fun title() = when (status) { CYLPanelStatus.Passed -> "✓ ${status.label}"; CYLPanelStatus.Failed -> "✗ ${status.label}"; else -> status.label }
     val view: CYLTagListView = panel.compactTagList().apply {
         menuDataSource = object : CYLMenuDataSource {
             override fun numberOfSectionsInMenu() = 1

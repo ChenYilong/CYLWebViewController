@@ -159,7 +159,7 @@ internal class CYLExampleShowcase(private val context: Context, private val pane
         val url = CYLShowcase.urlFor(demo, if (demo.isLocal) CYLExampleLocalServer.start(context) else 0, CYLExampleLocalServer.token)
         val caption = demo.caption.pick(language)
         if (demo.isSideBySide) {
-            val switch = demo.compareSwitch ?: return "a side by side demo needs a compareSwitch"
+            val switch = demo.compareSwitch ?: return CYLPanelWords.of("side_by_side")
             // [EN] Every other live switch off (a host mapping is process wide and would reach both halves); the compared one is set per half. [CN] 其余可用开关全部关闭（主机映射作用于整个进程，会影响两半）；被对比的开关由每一半自己设置。
             panel.applyForShowcase(demo.switches - switch, CYLShowcase.mappingText(demo))?.let { return it }
             panel.hide()
@@ -167,7 +167,7 @@ internal class CYLExampleShowcase(private val context: Context, private val pane
                 .putExtra("url", CYLShowcase.halfUrl(url)).putExtra("title", demo.title.pick(language)).putExtra("caption", caption).putExtra("switchTitle", panel.toggleTitle(switch)))
             return null
         }
-        val web = container()?.webView ?: return "the Browser tab has no web view"
+        val web = container()?.webView ?: return CYLPanelWords.of("no_web_view")
         panel.applyForShowcase(demo.switches, CYLShowcase.mappingText(demo))?.let { return it }
         panel.hide()
         web.loadUrl(url)
