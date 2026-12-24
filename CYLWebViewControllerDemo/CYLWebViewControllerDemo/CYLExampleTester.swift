@@ -25,6 +25,8 @@ final class CYLExampleTester {
     }
 
     let data: CYLExampleScenarios
+    /// [EN] The demo sites of the Showcase (docs/Example-Showcase.md). [CN] 展示示例。
+    private(set) var demos: [CYLShowcaseDemo] = []
     private weak var browser: CYLWebBrowserViewController?
     /// [EN] The texts of the input fields, by switch id. [CN] 各输入框的内容，按开关 id。
     var inputs: [String: String] = [:]
@@ -45,10 +47,13 @@ final class CYLExampleTester {
     private var isolatesNextPage = false
 
     /// [EN] Puts the Test button at the top right of `browser`; call before its first page is opened. [CN] 在 `browser` 右上角放置 Test 按钮；需在打开第一个页面之前调用。
-    static func install(in browser: CYLWebBrowserViewController) {
+    /// [EN] `scripted` false: the launch arguments are not read (the browser of a Showcase demo). [CN] `scripted` 为 false：不读启动参数（展示示例的浏览器）。
+    @discardableResult
+    static func install(in browser: CYLWebBrowserViewController, scripted: Bool = true) -> CYLExampleTester? {
         guard let json = DemoChecks.sharedFile("cyl_webview_scenarios", "json", "catalog").flatMap({ try? Data(contentsOf: $0) }),
-              let data = CYLExampleScenarios(json: json) else { return }
+              let data = CYLExampleScenarios(json: json) else { return nil }
         let tester = CYLExampleTester(data: data, browser: browser)
+        tester.demos = CYLShowcase.demos(json: json)
         let makeDefault = browser.makeWebView
         browser.makeWebView = { [weak browser] in
             let pooled = usesPool && !tester.isolatesNextPage ? CYLWebViewPool.sharedInstance().dequeueWebView(with: CYLWebView.self, webViewHolder: browser) as? CYLWebView : nil
@@ -61,9 +66,14 @@ final class CYLExampleTester {
                                      primaryAction: UIAction { _ in tester.showPanel() })
         button.accessibilityLabel = data.buttonTitle
         browser.navigationItem.rightBarButtonItem = button
+        guard scripted else { return tester }
         // [EN] Scripted runs (screenshots): `-CYLDemoTestPanel YES`, `-CYLDemoRunScenario <id>`, `-CYLDemoHostMapping host=ip`.
         // [CN] 脚本运行（截图）：`-CYLDemoTestPanel YES`、`-CYLDemoRunScenario <id>`、`-CYLDemoHostMapping host=ip`。
         let defaults = UserDefaults.standard
+        // [EN] `-CYLDemoShowcase <id>` opens that demo. [CN] `-CYLDemoShowcase <id>` 打开该示例。
+        if let id = defaults.string(forKey: "CYLDemoShowcase"), let demo = tester.demos.first(where: { $0.id == id }) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { tester.openShowcase(demo) }
+        }
         tester.inputs["hostMapping"] = defaults.string(forKey: "CYLDemoHostMapping")
         // [EN] `-CYLDemoRunScenario` also takes a group name, and a comma separated list runs in order. [CN] `-CYLDemoRunScenario` 也接受分组名，逗号分隔的列表按顺序运行。
         let wanted = CYLExampleScenarios.list(defaults.string(forKey: "CYLDemoRunScenario"))
@@ -73,6 +83,39 @@ final class CYLExampleTester {
                 if !wanted.isEmpty { tester.runScripted(wanted) }
             }
         }
+        return tester
+    }
+
+    // MARK: - Showcase / 展示
+
+    func title(ofSwitch id: String) -> String { data.toggles.first { $0.id == id }?.title ?? id }
+
+    /// [EN] Sets one switch for the banner button; returns why it could not, or nil. [CN] 供横幅按钮设置一个开关；做不到时返回原因。
+    func apply(_ id: String, on: Bool) async -> String? { await set(id, on) }
+
+    /// [EN] The demo's switches, every other live switch off, so that the state is known. [CN] 设置示例的开关，其余可用开关全部关闭，使状态已知。
+    func prepare(_ demo: CYLShowcaseDemo) async -> String? {
+        inputs["hostMapping"] = demo.mappingText
+        for toggle in data.toggles where toggle.unavailable == nil {
+            if let error = await set(toggle.id, demo.switches[toggle.id] == true) { return "\(toggle.title): \(error)" }
+        }
+        return nil
+    }
+
+    /// [EN] Leaves the panel and opens the demo over the browser. [CN] 关闭面板并在浏览器上打开示例。
+    func openShowcase(_ demo: CYLShowcaseDemo) {
+        guard let browser else { return }
+        run?.cancel()
+        let open = { [weak self, weak browser] in
+            guard let browser else { return }
+            Task { @MainActor in
+                guard let problem = await CYLExampleShowcaseViewController.open(demo, from: browser) else { return }
+                guard let self else { return }
+                self.report("Showcase", [Line(title: "\(demo.id) did not open", detail: problem, passed: false)])
+                self.showPanel()
+            }
+        }
+        if browser.presentedViewController == nil { open() } else { browser.dismiss(animated: true, completion: open) }
     }
 
     /// [EN] A web view on a new non-persistent data store. WebKit goes on using a connection it already has, so after the baseline case

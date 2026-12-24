@@ -153,6 +153,7 @@ Run on 2026-12-18 on emulator-5558 (1080x2400, API 37), debug build with the app
 3. The CVCM tag list draws a black board in dark mode inside a card (the library's default look). Per the examples rules that is fixed in CVCM, not in the example.
 4. The address bar shows the token of the local address (as the existing Local server scenarios do).
 5. `webViewPool`, `cookieSetHook`, `cookieGetHook`, hook page rules and offline package have no Showcase demo on Android (no visible effect or not on this platform).
+6. **iOS: a call of a method that does not exist gets no answer.** `CYLJSBridgeMessageDispatcher` calls only a native caller's callback for it, so the page's callback never runs and the fourth button of `bridge` shows nothing (seen on the simulator, not changed here). The same page on a module or method that exists answers.
 
 **[CN]**
 1. **证书错误原先是静默的（2026-12-19 已在核心中修复）。**核心没有 `onReceivedSslError`：默认处理会取消加载但不触发 `onReceivedError`，所以占位页和 `onPageLoadFailed` 都不会触发，页面保持空白。`CYLWebViewContainer` 现在重写了它（连接仍被取消），并用 `CYLSslErrorText` 的文字（`SSL: the certificate is not trusted` 等）报告主框架加载失败，于是显示带“重试”的组件错误页。已在模拟器上用本机自签名 https 服务（`https://10.0.2.2:8443/`）验证：错误页显示 `SSL: the certificate is not trusted` 与地址。未验证：`expired.badssl.com`（本模拟器的网络在任何证书之前就返回 `net::ERR_CONNECTION_RESET`）；在已加载页面上点链接进入坏证书站点（错误按“容器被要求加载的地址或 WebView 待加载地址”匹配，因为 SSL 错误之前不会有 `onPageStarted`）；子资源（其错误不作为页面失败报告）。展示中没有证书示例：示例需要所有测试者都能访问的坏证书站点。
@@ -160,6 +161,7 @@ Run on 2026-12-18 on emulator-5558 (1080x2400, API 37), debug build with the app
 3. CVCM 标签列表在深色模式下于卡片内绘制出黑色底板（库的默认外观）。按示例规则，这应在 CVCM 中修复，而不是在示例中。
 4. 地址栏显示本地地址的令牌（与现有的本地服务场景一致）。
 5. `webViewPool`、`cookieSetHook`、`cookieGetHook`、钩子页面规则和离线包在 Android 上没有展示示例（没有可见效果，或不适用于该平台）。
+6. **iOS：调用不存在的方法没有应答。**`CYLJSBridgeMessageDispatcher` 此时只调用原生调用方的回调，页面的回调永远不会执行，因此 `bridge` 的第四个按钮不显示任何内容（模拟器上所见，本次未改）。存在的模块与方法正常应答。
 
 ## 7. Other platforms / 其他平台
 
@@ -170,7 +172,7 @@ Run on 2026-12-18 on emulator-5558 (1080x2400, API 37), debug build with the app
 | Platform | Status | What it needs |
 |:---|:---|:---|
 | Android | **done** | - |
-| iOS | TODO (Mac session) | The Showcase group and banner in the example (CVCM, CYLSearch); the iOS local server of PR `feat/ios-local-server` serves the same pages; the side by side Ajax demo needs two `CYLWebView` with `enableAjaxHook` on and off (check that the hook switch is per web view on iOS); `dns` only where `CYLWebViewHttpDns`-like mapping exists. |
+| iOS | Done (2026-12-25), looked at on an iOS 26.5 simulator, no device | The Showcase group, card and banner are in the demo (`CYLExampleShowcaseModel`, `CYLExampleShowcaseViewController`); data and pages are the shared ones. Looked at: `dns` (mapping ON, then OFF), `ajax` (side by side, all five rows), `bridge` (echo, sync call, event; the fourth button shows no answer, finding 6), `cookies` (both hosts), `sso` (the real run), `network` (the 4 s request and the 503 error page), `githubLogin` (hook ON, then OFF, nothing typed), `redirectCookie`. Dark mode (`dns`, the card), a large text size (`dns`, the card) and landscape (`ajax`, the halves are then left and right, the caption still says top and bottom) were each looked at once. |
 | Flutter | TODO | The local server wrapper (docs/Local-Server.md, TODO) first; then the group and banner in the example page, `hostMapping` and `ajaxHook` through the plugin; compare sequential only (one web view at a time in the widget tree). |
 | React Native | TODO | Same as Flutter; `ajaxHook` is one setting for the process (`CYLWebViewHost.config`), so compare is sequential, not side by side. |
 | HarmonyOS | TODO (re-checked 2026-12-22) | No Showcase group exists on HarmonyOS yet. The local server (task 36) exists, and `ajaxHook` and `hostMapping` are live switches now (platform matrix in docs/Example-Test-Panel.md), so `ajax` and `dns` could run too. Since `1e0265e` (2026-12-23) the HarmonyOS example server needs a token, as Android's: a random one per process plus a Host allow-list; card URLs keep `token={token}`, filled when the card runs (`CYLExampleScenarioLogic.ts`), and the Showcase pages need the token too. HAP built by the Windows session, not run on a device. |
@@ -181,7 +183,7 @@ Run on 2026-12-18 on emulator-5558 (1080x2400, API 37), debug build with the app
 | 平台 | 状态 | 需要什么 |
 |:---|:---|:---|
 | Android | **完成** | - |
-| iOS | 待办（Mac 会话） | 示例中的展示组与横幅（CVCM、CYLSearch）；PR `feat/ios-local-server` 的 iOS 本地服务提供相同的页面；并排 Ajax 示例需要两个 `CYLWebView`，一个开启一个关闭 `enableAjaxHook`（确认 iOS 上钩子开关是按 web view 生效）；`dns` 只在存在类似 `CYLWebViewHttpDns` 的映射处提供。 |
+| iOS | 已完成（2026-12-25），在 iOS 26.5 模拟器上看过，未在真机上运行 | 演示应用中已有展示分组、卡片与横幅（`CYLExampleShowcaseModel`、`CYLExampleShowcaseViewController`）；数据与页面使用共享的那一份。看过：`dns`（映射开启，再关闭）、`ajax`（并排，五行全部）、`bridge`（echo、同步调用、事件；第四个按钮没有应答，见发现 6）、`cookies`（两个主机）、`sso`（真实运行）、`network`（4 秒请求与 503 错误页）、`githubLogin`（钩子开启，再关闭，未输入任何内容）、`redirectCookie`。深色模式（`dns`、卡片）、大字体（`dns`、卡片）与横屏（`ajax`，此时两半为左右排列，说明文字仍写上下）各看过一次。 |
 | Flutter | 待办 | 先要有本地服务封装（docs/Local-Server.md，待办）；然后在示例页面中加入展示组与横幅，通过插件提供 `hostMapping` 和 `ajaxHook`；只做先后对比（组件树中一次只有一个 web view）。 |
 | React Native | 待办 | 与 Flutter 相同；`ajaxHook` 是整个进程的单一设置（`CYLWebViewHost.config`），所以对比是先后，不是并排。 |
 | HarmonyOS | 待办（2026-12-22 复查） | 鸿蒙上还没有展示组。本地服务（任务 36）已存在，`ajaxHook` 与 `hostMapping` 现在是可用开关（见 docs/Example-Test-Panel.md 的平台矩阵），因此 `ajax` 和 `dns` 也可以运行。自 `1e0265e`（2026-12-23）起鸿蒙示例服务与 Android 一样需要令牌：每个进程一个随机令牌，外加 Host 白名单；卡片 URL 保留 `token={token}`，运行卡片时填入（`CYLExampleScenarioLogic.ts`），展示页同样需要令牌。HAP 由 Windows 会话构建，未在设备上运行。 |

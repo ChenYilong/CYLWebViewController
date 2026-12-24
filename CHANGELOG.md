@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** iOS demo: the Showcase (`docs/Example-Showcase.md`) is the first group of the Test panel, with the shared catalog and pages (eight demos); the example server's `/echo` says who sent a request (`sentBy`), and the `demo` module of the shared bridge page is there.
+- **[CN]** iOS 演示应用：展示（Showcase，`docs/Example-Showcase.md`）是测试面板的第一组，使用共享的清单与页面（八个示例）；示例服务的 `/echo` 会说明请求由谁发送（`sentBy`），并提供共享 bridge 页面所需的 `demo` 模块。
 - **[EN]** **Behaviour change**: the Ajax hook sends the page's own address (without the fragment) as `Referer` instead of the address of the page before it, and follows a meta referrer of `no-referrer`, `origin`, `strict-origin` or `same-origin`, and the `fetch` options `referrerPolicy` and `referrer: ''` (another `referrer` address is not followed); an address over 4096 characters is cut to the origin; Android and HarmonyOS now send the same as iOS for a directly opened page.
 - **[CN]** **行为变化**：Ajax hook 以页面自身地址（不含片段）作为 `Referer`，不再使用上一个页面的地址，并遵循 meta referrer 的 `no-referrer`、`origin`、`strict-origin` 与 `same-origin`，以及 `fetch` 的 `referrerPolicy` 与 `referrer: ''`（其他 `referrer` 地址不按它发送）；超过 4096 个字符的地址截为源；直接打开的页面在 Android、HarmonyOS 与 iOS 上发送一致。
 - **[EN]** With the Ajax hook, `xhr.responseURL` is set from readyState 2 on.

@@ -43,6 +43,28 @@ expect(CYLExampleScenarios.hostMappings("a.com") == nil, "no =")
 expect(CYLExampleScenarios.hostMappings("") == [:], "empty input maps nothing")
 expect(CYLExampleScenarios.list(" https://a.com, ,https://") == ["https://a.com", "https://"], "rule list")
 
+// [EN] The Showcase (docs/Example-Showcase.md). [CN] 展示示例。
+let demos = CYLShowcase.demos(json: FileManager.default.contents(atPath: file) ?? Data())
+expect(demos.map(\.id) == ["dns", "ajax", "bridge", "cookies", "sso", "network", "githubLogin", "redirectCookie"], "the iOS demos, without the Android only cleartext")
+expect(demos.filter { $0.compare == .sideBySide }.map(\.id) == ["ajax"], "only the Ajax inspector is side by side")
+expect(demos.filter { $0.compare == .sequential }.map(\.id) == ["dns", "githubLogin"], "the sequential demos")
+expect(demos.allSatisfy { $0.compare == .none || $0.switches[$0.compareSwitch ?? ""] == true }, "a compared switch is one the demo turns on")
+let toggleIDs = Set(data.toggles.filter { $0.unavailable == nil }.map(\.id))
+expect(demos.allSatisfy { $0.switches.keys.allSatisfy(toggleIDs.contains) }, "every switch of a demo is live on iOS")
+if let dns = demos.first(where: { $0.id == "dns" }), let login = demos.first(where: { $0.id == "githubLogin" }) {
+    expect(dns.isLocal && CYLShowcase.address(of: dns, port: 8123, token: "t") == "http://127.0.0.1:8123/web/showcase/dns.html?token=t", "a local address gets port and token")
+    expect(dns.mappingText == "api.cyl.test=127.0.0.1", "mapping text")
+    expect(!login.isLocal && CYLShowcase.address(of: login, port: 8123, token: "t") == "https://github.com/login", "a real site is unchanged")
+    expect(CYLShowcase.placeLine(dns, chinese: false) == "on the phone" && CYLShowcase.placeLine(login, chinese: true) == "真实网站", "place words")
+    expect(CYLShowcase.compareLine(dns, chinese: false).contains("one after the other"), "compare words")
+} else {
+    expect(false, "dns and githubLogin are listed")
+}
+expect(CYLShowcase.stateLine("Ajax hook", on: true, chinese: false) == "Ajax hook: ON", "state words")
+expect(CYLShowcase.flipLabel(on: true, chinese: false) == "Turn OFF and reload" && CYLShowcase.flipLabel(on: false, chinese: true) == "开启并刷新", "button words")
+expect(CYLShowcase.halfAddress("http://x/a.html?token=t") == "http://x/a.html?token=t&compact=1&auto=1", "a half is compact and runs by itself")
+expect(CYLShowcase.halfTitles("Ajax hook") == ("Ajax hook ON", "Ajax hook OFF"), "half titles")
+
 // [EN] `sentBy` of `/echo`, with the header names measured from WKWebView and from the hook. [CN] `/echo` 的 `sentBy`，用实测到的头名称。
 let plain = ["accept": "*/*", "content-type": "text/plain", "host": "127.0.0.1:1", "user-agent": "x"]
 let form = ["origin": "null", "priority": "u=0, i", "upgrade-insecure-requests": "1"]
