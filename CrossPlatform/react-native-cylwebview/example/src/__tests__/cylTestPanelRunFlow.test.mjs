@@ -209,7 +209,8 @@ test('a failed check is asked again, and one that stays wrong still fails', asyn
   await tap(tree, 'Run', logic.cylSettleMs(card) + 1500);
   Object.assign(logic.cylProbeRetry, { times: 0 });
   assert.equal(native.evaluated.length, asked * 17);
-  assert.ok(texts(tree).some((t) => /checks passed|Page did not load/.test(t)), texts(tree).join('|'));
+  assert.ok(texts(tree).some((t) => t.includes('checks passed, failed: ')), texts(tree).join('|'));
+  assert.ok(tagTitles(tree).includes('✗ Failed'), tagTitles(tree).join('|'));
   await React.act(async () => tree.unmount());
 });
 
