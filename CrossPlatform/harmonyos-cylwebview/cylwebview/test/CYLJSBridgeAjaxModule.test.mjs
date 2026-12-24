@@ -422,7 +422,7 @@ test('the Referer of the page counts only for its own origin', async () => {
   assert.equal(await referer(view, bank, view + '/before?q=1#f'), view + '/before?q=1');
   assert.equal(await referer(view, bank, null), view + '/');
   assert.equal(await referer(view, 'https://other.example/x', view + '/before'), view + '/');
-  assert.equal(await referer(view, 'http://bank.example/x', view + '/before'), undefined);
+  assert.equal(await referer(view, 'http://127.0.0.1/x', view + '/before'), undefined);
   assert.equal(await referer('null', bank, view + '/before'), undefined);
 });
 
@@ -842,4 +842,31 @@ test('a page without a page origin (file: or the app) is never foreign', async (
     assert.deepEqual(t.sent.map((r) => r.headers.get('Origin')), [undefined, undefined], String(view));
     assert.equal(t.props().at(-1).responseText, 'ok', String(view));
   }
+});
+
+test('an https page sends nothing to an http address, first or redirected', async () => {
+  for (const url of ['http://b.example/x', 'http://app.example/x', 'HTTP://10.0.0.1/x', 'http://127.0.0.1.example/x']) {
+    const t = await run(() => reply(200, allow('*'), 'no'), { url });
+    assert.equal(t.sent.length, 0, url);
+    assert.equal(t.props().at(-1).status, 0, url);
+    assert.equal(t.props().at(-1).errorType, 'error', url);
+  }
+  const redirected = await run(() => reply(307, allow('*', { location: 'http://b.example/y' })),
+    { method: 'POST', url: 'https://b.example/x', value: 'a=1' });
+  assert.deepEqual(redirected.sent.map((r) => r.url), ['https://b.example/x']);
+  assert.equal(redirected.props().at(-1).status, 0);
+  // [EN] A transport that followed the redirect itself: the answer is refused. [CN] 传输层自行跟随了重定向时：拒绝应答。
+  const followed = await run(() => ({ ...reply(200, allow('*'), 'no'), url: 'http://b.example/y' }), { url: 'https://b.example/x' });
+  assert.equal(followed.props().at(-1).status, 0);
+  assert.equal(followed.props().at(-1).responseText, undefined);
+});
+
+test('loopback http is still reachable from an https page, and an http page is not restricted', async () => {
+  for (const url of ['http://localhost:8/x', 'http://127.0.0.1/x', 'http://127.9.8.7:80/x', 'http://[::1]:8/x']) {
+    const t = await run(() => reply(200, allow('*'), 'ok'), { url });
+    assert.equal(t.props().at(-1).responseText, 'ok', url);
+  }
+  const plain = await run(() => reply(200, allow('*'), 'ok'),
+    { url: 'http://b.example/x', view: 'http://app.example', href: 'http://app.example/index.html' });
+  assert.equal(plain.props().at(-1).responseText, 'ok');
 });

@@ -155,6 +155,15 @@ export function cylAjaxIsOwnSite(pageOrigin: string | null, target: string, list
   return own.includes(page) && own.includes(other);
 }
 
+// [EN] As mixed content in a browser: an http address other than the device's loopback is not for an https page.
+// [CN] 与浏览器的混合内容规则一致：https 页面不能请求设备回环地址以外的 http 地址。
+function cylAjaxIsInsecureHttp(url: string): boolean {
+  const m = /^http:\/\/(\[[^\]]*\]|[^:\/]+)/.exec(cylAjaxOriginOf(url) ?? '');
+  return m !== null && m[1] !== 'localhost' && m[1] !== '[::1]' && !/^127\.\d+\.\d+\.\d+$/.test(m[1]);
+}
+
+const INSECURE_TEXT = 'blocked: an https page cannot request an http address';
+
 // [EN] A null page origin is a `file:` page or a call of the app: same-origin. [CN] pageOrigin 为 null 即 `file:` 页面或 App 的调用：按同源处理。
 export function cylAjaxIsSameOrigin(url: string, pageOrigin: string | null): boolean {
   return pageOrigin === null || cylAjaxOriginOf(url) === pageOrigin;
@@ -520,6 +529,8 @@ class CYLAjaxRequestState {
   headers: Map<string, string> = new Map<string, string>();
   responseCharset: string | null = null;
   pageOrigin: string | null = null;
+  // [EN] The calling page is https. [CN] 调用页面为 https。
+  secure: boolean = false;
   originHeader: string | null = null;
   // [EN] Where the script may pass the answers on; null for a call of the app. [CN] 脚本可把应答转给哪个源；App 的调用为 null。
   frameOrigin: string | null = null;
@@ -761,6 +772,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     const trusted = caller === null || page.toLowerCase().startsWith('file:');
     request.pageOrigin = trusted ? null : cylAjaxOriginOf(page) ?? 'null';
     request.originHeader = trusted ? null : cylOriginHeaderOf(page) ?? 'null';
+    request.secure = !trusted && page.toLowerCase().startsWith('https:');
     // [EN] "null" is a frame the web view cannot tell: the answer names no origin. [CN] "null" 表示 WebView 无法识别的 frame：应答不带源。
     request.frameOrigin = caller === null || caller === 'null' ? null : cylFrameOriginOf(caller);
     request.fromPage = caller !== null;
@@ -934,6 +946,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       return this.errorProperties(request, 0, 'blocked: not a usable http or https address', 'error');
     }
     let url: string = address;
+    if (request.secure && cylAjaxIsInsecureHttp(url)) {
+      return this.blocked(request, INSECURE_TEXT, url);
+    }
     const headers = new Map<string, string>(request.headers);
     const origin = request.pageOrigin;
     let body: CYLAjaxBody | null;
@@ -1010,6 +1025,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           return this.errorProperties(request, 0, 'blocked: answered by an unusable address', 'error');
         }
         url = reached;
+        if (request.secure && cylAjaxIsInsecureHttp(url)) {
+          return this.blocked(request, INSECURE_TEXT, url);
+        }
         status = answer.status;
         foreign = foreign || !cylAjaxIsSameOrigin(url, origin);
         const corsOrigin = opaque ? 'null' : origin;
@@ -1033,6 +1051,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             return this.errorProperties(request, 0, 'blocked: redirect to an unusable address', 'error');
           }
           url = next;
+          if (request.secure && cylAjaxIsInsecureHttp(url)) {
+            return this.blocked(request, INSECURE_TEXT, url);
+          }
           if (cylAjaxOriginOf(previous) !== cylAjaxOriginOf(url)) {
             opaque = opaque || !cylAjaxIsSameOrigin(previous, origin);
             for (const name of Array.from(headers.keys())) {
