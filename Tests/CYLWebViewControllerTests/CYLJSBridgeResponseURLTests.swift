@@ -3,9 +3,9 @@ import WebKit
 @testable import CYLWebViewController
 
 /// [EN] The native states 2 and 3 carry `responseURL` like state 4: the address after the redirects, without fragment and user info; "" after an error.
-///      The tests read what native code sends (a wrapped `setProperties`), not the page's `responseURL`, because an older page script ignores the field at 2 and 3.
+///      The tests read what native code sends (a wrapped `setProperties`), not the page's `responseURL`, because the page script of this commit ignores the field at 2 and 3 (the new script bundle reads it).
 /// [CN] 原生的状态 2 与 3 和状态 4 一样带 `responseURL`：重定向之后的地址，不含 fragment 与用户信息；出错后为 ""。
-///      测试读取原生发送的内容（包装后的 `setProperties`），而不是页面的 `responseURL`，因为旧的页面脚本在状态 2、3 忽略该字段。
+///      测试读取原生发送的内容（包装后的 `setProperties`），而不是页面的 `responseURL`，因为本提交时的页面脚本在状态 2、3 忽略该字段（新的脚本包才会读取）。
 final class CYLJSBridgeResponseURLTests: XCTestCase {
     private var server = CYLLocalHTTPServer()
     private var window: UIWindow?

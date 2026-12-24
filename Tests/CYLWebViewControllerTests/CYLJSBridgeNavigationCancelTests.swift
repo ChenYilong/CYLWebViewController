@@ -19,13 +19,14 @@ final class CYLJSBridgeNavigationCancelTests: XCTestCase {
     override func tearDown() {
         engine?.config.enableAjaxHook = false
         engine = nil
+        server.releaseGate(4)
         window?.isHidden = true
         window = nil
         server.stop()
         super.tearDown()
     }
 
-    /// [EN] A page with one request in flight (the server answers /slow after 3 s). [CN] 有一个请求在途的页面（服务器 3 秒后应答 /slow）。
+    /// [EN] A page with one request in flight (the server answers /gate when the test releases it). [CN] 有一个请求在途的页面（服务器在测试放行 /gate 时才应答）。
     private func pageWithARequestInFlight() -> CYLWebView {
         let webView = makeWebView()
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
@@ -34,7 +35,7 @@ final class CYLJSBridgeNavigationCancelTests: XCTestCase {
         engine = CYLJSBridgeEngine.injectAjaxHook(into: webView)
         webView.navigationDelegate = waiter
         loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
-        evaluate("window.cylDone = ''; var x = new XMLHttpRequest(); x.open('GET', '/slow'); x.onloadend = function () { window.cylDone = x.status + ':' + x.responseText; }; x.send(); 1", in: webView)
+        evaluate("window.cylDone = ''; var x = new XMLHttpRequest(); x.open('GET', '/gate'); x.onloadend = function () { window.cylDone = x.status + ':' + x.responseText; }; x.send(); 1", in: webView)
         waitUntil { (self.engine?.ajaxDispatcher?.pendingRequestCount ?? 0) == 1 }
         XCTAssertEqual(engine?.ajaxDispatcher?.pendingRequestCount, 1, "the request is in flight")
         return webView
@@ -50,7 +51,7 @@ final class CYLJSBridgeNavigationCancelTests: XCTestCase {
     func testAnotherDocumentCancelsTheRequestsOfTheOldPage() {
         let webView = pageWithARequestInFlight()
         loadPage(URL(string: "http://127.0.0.1:\(server.port)/page?second")!, in: webView, waiter: waiter)
-        XCTAssertEqual(engine?.ajaxDispatcher?.pendingRequestCount, 0, "the new document cancelled the request of the old page (it would run for 3 s)")
+        XCTAssertEqual(engine?.ajaxDispatcher?.pendingRequestCount, 0, "the new document cancelled the request of the old page (the gate is still closed)")
     }
 
     func testAFragmentChangeKeepsTheRequests() {
@@ -58,8 +59,9 @@ final class CYLJSBridgeNavigationCancelTests: XCTestCase {
         evaluate("location.hash = '#next'; 1", in: webView)
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.8))
         XCTAssertEqual(engine?.ajaxDispatcher?.pendingRequestCount, 1, "the same document keeps its request")
+        server.releaseGate()
         waitUntil { (evaluate("window.cylDone", in: webView) as? String ?? "") != "" }
-        XCTAssertEqual(evaluate("window.cylDone", in: webView) as? String, "200:slow", "and the page gets its answer")
+        XCTAssertEqual(evaluate("window.cylDone", in: webView) as? String, "200:gate", "and the page gets its answer")
     }
 
     func testPushStateKeepsTheRequests() {
@@ -67,7 +69,24 @@ final class CYLJSBridgeNavigationCancelTests: XCTestCase {
         evaluate("history.pushState({}, '', '/pushed'); 1", in: webView)
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.8))
         XCTAssertEqual(engine?.ajaxDispatcher?.pendingRequestCount, 1, "the same document keeps its request")
+        server.releaseGate()
         waitUntil { (evaluate("window.cylDone", in: webView) as? String ?? "") != "" }
-        XCTAssertEqual(evaluate("window.cylDone", in: webView) as? String, "200:slow", "and the page gets its answer")
+        XCTAssertEqual(evaluate("window.cylDone", in: webView) as? String, "200:gate", "and the page gets its answer")
+    }
+
+    // [EN] A `keepalive` request (the page script sends `keepalive` with `open`) outlives its page; any other request does not. Sent as direct messages.
+    // [CN] `keepalive` 请求（页面脚本随 `open` 发送 `keepalive`）比页面活得更久；其他请求不会。以直接消息发送。
+    func testAKeepaliveRequestIsNotCancelledWhenANewDocumentCommits() throws {
+        let webView = pageWithARequestInFlight()
+        let dispatcher = try XCTUnwrap(engine?.ajaxDispatcher)
+        let url = "http://127.0.0.1:\(server.port)/gate"
+        for (id, keepalive) in [(901, true), (902, false)] {
+            let params: [String: Any] = ["id": NSNumber(value: id), "method": "GET", "url": url, "async": true, "keepalive": keepalive]
+            dispatcher.open(try XCTUnwrap(engine), params: params, responseCallback: nil)
+            dispatcher.send(try XCTUnwrap(engine), params: ["id": NSNumber(value: id)], responseCallback: nil)
+        }
+        XCTAssertEqual(dispatcher.pendingRequestCount, 3)
+        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page?second")!, in: webView, waiter: waiter)
+        XCTAssertEqual(dispatcher.pendingRequestCount, 1, "only the keepalive request is left (the page's own request and the other direct one are cancelled)")
     }
 }

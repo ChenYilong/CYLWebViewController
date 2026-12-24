@@ -155,8 +155,10 @@ public class CYLJSBridgeConfig: NSObject {
     /// [EN] The largest answer body (bytes, counted after decompression) that the Ajax hook passes to the page, for asynchronous and synchronous requests on every
     /// [EN] transport (the built-in session, libcurl, Cronet). A larger answer ends the request with status 0 and an error. 0 (default): a sixteenth of the memory the app
     /// [EN] can still use (`os_proc_available_memory()`; a quarter of the physical memory where that is unknown), the counterpart of Android's "a sixteenth of the largest heap".
+    /// [EN] With Cronet the answer is received whole first and then refused (the transport has no streaming call): the memory is used before the limit applies.
     /// [CN] Ajax hook 交给页面的应答体的最大字节数（解压之后计数），对异步与同步请求、对所有传输层（内置会话、libcurl、Cronet）都有效。更大的应答以状态 0 和错误结束请求。
     /// [CN] 0（默认）：App 仍可使用内存的十六分之一（`os_proc_available_memory()`；未知时取物理内存的四分之一），对应 Android 的"最大堆内存的十六分之一"。
+    /// [CN] 使用 Cronet 时，应答先被完整接收再被拒绝（该传输层没有流式接口）：内存在上限生效之前已被占用。
     @objc public static var ajaxMaxResponseBytes: Int64 = 0
 
     /// [EN] The limit in force: `ajaxMaxResponseBytes`, or the default when that is 0 or less. [CN] 实际生效的上限：`ajaxMaxResponseBytes`，其值不大于 0 时取默认值。

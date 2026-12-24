@@ -85,4 +85,71 @@ final class CYLJSBridgeMixedContentTests: XCTestCase {
         XCTAssertTrue(result?.hasPrefix("0:") == true, "the redirect to an http address ends as a network error: \(String(describing: result))")
         XCTAssertFalse(server.requests.contains("POST /echo|a=hop"), "the body never reached the http target")
     }
+
+    // [EN] A sandboxed frame (`srcdoc`) and a `data:` frame of an https page count as https: they have no origin of their own, the page decides.
+    // [CN] https 页面中 sandbox 的 frame（`srcdoc`）与 `data:` frame 同样按 https 处理：它们自己没有源，由页面决定。
+    private func frameResult(html frameHTML: String, attributes: String, srcdoc: Bool, in webView: CYLWebView) -> String? {
+        let target = "http://\(host):\(server.port)/echo"
+        let inner = "<script>var x = new XMLHttpRequest(); x.open('POST', '\(target)', true); x.onloadend = function () { parent.postMessage(x.status + ':' + x.responseText, '*'); }; x.send('a=frame');</script>"
+        let encoded = Data(inner.utf8).base64EncodedString()
+        let setup = srcdoc ? "f.srcdoc = atob('\(encoded)');" : "f.src = 'data:text/html;base64,\(encoded)';"
+        let sandbox = attributes.isEmpty ? "" : "f.setAttribute('sandbox', 'allow-scripts');"
+        evaluate("window.cylText = null; window.addEventListener('message', function (e) { window.cylText = String(e.data); }); var f = document.createElement('iframe'); \(sandbox) \(setup) document.body.appendChild(f); 1", in: webView)
+        let deadline = Date(timeIntervalSinceNow: 40)
+        while deadline.timeIntervalSinceNow > 0 {
+            if let text = evaluate("window.cylText || ''", in: webView) as? String, !text.isEmpty { return text }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        return nil
+    }
+
+    func testASandboxedFrameOfAnHttpsPageDoesNotGetAnHttpAddress() {
+        let webView = showPage(scheme: "https")
+        let result = frameResult(html: "", attributes: "sandbox", srcdoc: true, in: webView)
+        XCTAssertTrue(result?.hasPrefix("0:") == true, "a sandboxed frame of an https page is https too: \(String(describing: result))")
+        XCTAssertFalse(server.requests.contains { $0.contains("a=frame") }, "the request never went out")
+    }
+
+    func testADataFrameOfAnHttpsPageDoesNotGetAnHttpAddress() {
+        let webView = showPage(scheme: "https")
+        let result = frameResult(html: "", attributes: "", srcdoc: false, in: webView)
+        XCTAssertTrue(result?.hasPrefix("0:") == true, "a data: frame of an https page is https too: \(String(describing: result))")
+        XCTAssertFalse(server.requests.contains { $0.contains("a=frame") }, "the request never went out")
+    }
+
+    func testControlASandboxedFrameOfAnHttpPageStillGetsAnHttpAddress() {
+        let webView = showPage(scheme: "http")
+        let result = frameResult(html: "", attributes: "sandbox", srcdoc: true, in: webView)
+        XCTAssertTrue(result?.hasPrefix("200:echo:POST:a=frame") == true, "a frame of an http page is not affected: \(String(describing: result))")
+    }
+
+    // [EN] An address in which Foundation sees no host is refused too (URLSession would still connect to the host).
+    // [CN] Foundation 看不到主机的地址同样被拒绝（URLSession 仍会连接该主机）。
+    func testAnAddressWithoutAHostThatFoundationSeesIsInsecureToo() {
+        XCTAssertTrue(CYLJSBridgeXMLHttpRequest.isInsecureHTTP(URL(string: "http:/example.test/x")))
+        XCTAssertTrue(CYLJSBridgeXMLHttpRequest.isInsecureHTTP(URL(string: "http:example.test/x")))
+        XCTAssertTrue(CYLJSBridgeXMLHttpRequest.isInsecureHTTP(URL(string: "http://example.test/x")))
+        XCTAssertFalse(CYLJSBridgeXMLHttpRequest.isInsecureHTTP(URL(string: "http://127.0.0.1/x")))
+        XCTAssertFalse(CYLJSBridgeXMLHttpRequest.isInsecureHTTP(URL(string: "https://example.test/x")))
+    }
+
+    // [EN] Both refusals (the first request and a redirect hop) tell the app: `.requestFailed` with the address and the reason.
+    // [CN] 两种拒绝（第一个请求与重定向的一跳）都会告知 App：带地址与原因的 `.requestFailed`。
+    func testBothRefusalsReachTheAppsEventHandlerWithTheAddress() {
+        let lock = NSLock()
+        var events = [[String: Any]]()
+        CYLJSBridgeConfig.ajaxHookEventHandler = { event, info in
+            guard event == .requestFailed else { return }
+            lock.lock(); events.append(info); lock.unlock()
+        }
+        defer { CYLJSBridgeConfig.ajaxHookEventHandler = nil }
+        let webView = showPage(scheme: "https")
+        _ = send("GET", "", to: "http://\(host):\(server.port)/echo", in: webView)
+        server.redirectTarget = "http://\(host):\(server.port)/echo?hop"
+        _ = send("POST", "a=hop", to: "http://127.0.0.1:\(server.port)/togo307", in: webView)
+        lock.lock(); let urls = events.compactMap { $0["url"] as? String }; let reasons = events.compactMap { $0["error"] as? String }; lock.unlock()
+        XCTAssertTrue(urls.contains { $0.hasSuffix("/echo") }, "the first request: \(urls)")
+        XCTAssertTrue(urls.contains { $0.hasSuffix("/echo?hop") }, "the redirect hop: \(urls)")
+        XCTAssertTrue(reasons.allSatisfy { $0.hasPrefix("blocked:") }, "\(reasons)")
+    }
 }

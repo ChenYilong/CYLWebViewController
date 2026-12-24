@@ -118,6 +118,8 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
         // [CN] 按浏览器的方式发送 `Referer`：只有页面自己的地址（页面发来的其他源的 `referer` 被忽略），发往其他源时只保留"源 + 斜杠"，
         //      从 https 到 http 不发送。
         let safeReferer = CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: referer, frameURL: frameURL, target: url)
+        xhr.keepalive = boolValue(params?["keepalive"])
+        xhr.pageIsHTTPSHint = params?[CYLJSBridgeEngine.pageIsHTTPSKey] as? Bool == true
         xhr.refererClaim = referer
         xhr.refererFrame = frameURL
         xhr.open(method, url: url, userAgent: userAgent, referer: safeReferer, async: async, pageUrl: frameURL ?? (params?[CYLJSBridgeEngine.frameOriginKey] == nil ? nil : "null:"), withCredentials: boolValue(params?["withCredentials"]))
@@ -182,15 +184,22 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
     /// [EN] The requests of this web view that have not ended. [CN] 此 WebView 中尚未结束的请求个数。
     var pendingRequestCount: Int { xhrMap.count }
 
-    /// [EN] FIX: [18] Cancels every request that has not ended, without an answer: the page that asked is gone (another document replaced it). The libcurl and
-    ///      Cronet transports stop at once. No `keepalive` request is known to this module (the page script does not tell it), so none is spared.
-    /// [CN] FIX: [18] 取消所有尚未结束的请求，不给任何应答：发起请求的页面已不存在（被另一个文档取代）。libcurl 与 Cronet 传输层会立即停止。
-    ///      本模块不知道哪些是 `keepalive` 请求（页面脚本没有告诉它），所以不会保留任何请求。
+    /// [EN] FIX: [18] Cancels every request of this web view that has not ended, without an answer: the page that asked is gone (another document replaced it). The libcurl and
+    ///      Cronet transports stop at once. A `keepalive` request (`fetch(url, {keepalive: true})`; the page script sends it with `open`) is spared, as a browser lets it outlive
+    ///      its page. A request of another web view that shares the content controller (a popup) is spared too. `didCommit` also comes for a page that returns from the page cache
+    ///      (Back / Forward): the requests that were cancelled when it was left get their end from the page script (`pageshow`, native half: nothing to answer here).
+    /// [CN] FIX: [18] 取消本 web view 中所有尚未结束的请求，不给任何应答：发起请求的页面已不存在（被另一个文档取代）。libcurl 与 Cronet 传输层会立即停止。
+    ///      `keepalive` 请求（`fetch(url, {keepalive: true})`；页面脚本随 `open` 发送）不取消，与浏览器一致：它可以比页面活得更久。共用 content controller 的其他 web view（弹出窗口）的请求
+    ///      同样不取消。从页面缓存返回的页面（后退 / 前进）也会触发 `didCommit`：离开它时被取消的请求，由页面脚本（`pageshow`）给出结束（原生一侧：这里没有可应答的内容）。
     func cancelAllRequests() {
         for key in xhrMap.keyEnumerator() {
-            if let xhr = xhrMap.object(forKey: key) as? CYLJSBridgeXMLHttpRequest {
-                xhr.cancelWithoutAnswer()
+            guard let xhr = xhrMap.object(forKey: key) as? CYLJSBridgeXMLHttpRequest else {
+                xhrMap.removeObject(forKey: key)
+                continue
             }
+            if xhr.keepalive { continue }
+            if let owner = xhr.frameInfo?.webView, let own = xhr.webView, owner !== own { continue }
+            xhr.cancelWithoutAnswer()
             xhrMap.removeObject(forKey: key)
         }
     }
@@ -228,6 +237,7 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
         //      also after a redirect. No claim (`nil`: an older script or another caller) keeps the rule below; a claim of another origin never counts.
         // [CN] 空的声明表示页面的 referrer 策略不发送 Referer（`no-referrer`，或发往其他源的 `same-origin`）：不带 `Referer` 头，重定向之后也不带。
         //      没有声明（`nil`：旧脚本或其他调用方）仍按下面的规则；其他源的声明永远无效。
+        // [EN] This is the native half: the page script that sends "" arrives with the script bundle (the other platform's change); the bundle of this commit never sends it. [CN] 这是原生一侧：发送 "" 的页面脚本随脚本包到达（另一平台的改动）；本提交时的脚本包不会发送它。
         if claimed == "" {
             return nil
         }

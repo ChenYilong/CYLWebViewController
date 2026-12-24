@@ -115,10 +115,20 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     private var callerHost: String?
     // [EN] The page is https: it gets no http address (as a browser blocks mixed content), loopback excepted. [CN] 页面是 https：得不到 http 地址（与浏览器拦截混合内容一致），回环地址除外。
     private var pageIsHTTPS = false
+    /// [EN] Set by the dispatcher from `sealed`: the calling frame belongs to an https page though it has no origin of its own. [CN] 由 dispatcher 依据 `sealed` 设置：调用方 frame 属于 https 页面，尽管它自己没有源。
+    var pageIsHTTPSHint = false
     private var withCredentials = false
     private var responseType = ""
     private var responseBase64: String?
-    var blockedByCors = false
+    // [EN] Read by the session's delegate queue, written by the module queue and (`cancelWithoutAnswer`) the main thread: every access goes through `stateLock`.
+    // [CN] 由 session 的代理队列读取，由模块队列与（`cancelWithoutAnswer`）主线程写入：每次访问都经过 `stateLock`。
+    private var storedBlockedByCors = false
+    var blockedByCors: Bool {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return storedBlockedByCors }
+        set { stateLock.lock(); storedBlockedByCors = newValue; stateLock.unlock() }
+    }
+    /// [EN] A `fetch` with `keepalive: true`: it outlives its page, so a new document does not cancel it (the page script sends it with `open`). [CN] `keepalive: true` 的 `fetch`：它比页面活得更久，新文档不会取消它（页面脚本随 `open` 发送）。
+    var keepalive = false
     /// [EN] The origin of the frame that owns this request (set by the dispatcher from WebKit); every state sent to the page carries it. [CN] 拥有该请求的 frame 的源（由 dispatcher 依据 WebKit 设置）；发给页面的每个状态都带着它。
     var frameOrigin: String?
     /// [EN] The calling frame (from WebKit): every answer to the page is evaluated in it. nil for a native caller (the main frame). [CN] 调用方 frame（来自 WebKit）：给页面的每个应答都在其中执行。原生调用方为 nil（主 frame）。
@@ -282,7 +292,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         // [CN] `file:` 页面保持原规则（与所有地址同源）：内置本地页面仍可使用。这是已知限制（见 CHANGELOG）。
         pageOrigin = (pageUrl == nil || page?.isFileURL == true) ? nil : (CYLJSBridgeXMLHttpRequest.originOf(page) ?? "null")
         callerHost = page?.host
-        pageIsHTTPS = page?.scheme?.lowercased() == "https"
+        pageIsHTTPS = page?.scheme?.lowercased() == "https" || pageIsHTTPSHint
         originHeader = CYLJSBridgeXMLHttpRequest.originHeaderOf(page) ?? (pageUrl == nil ? nil : "null")
         self.withCredentials = withCredentials
         createHttpRequest(withMethod: method, url: url)
@@ -318,6 +328,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         // [CN] FIX: [混合内容] https 页面得不到 http 地址，与浏览器一致（回环地址例外）：请求不会发出（预检也不发）。
         if pageIsHTTPS, CYLJSBridgeXMLHttpRequest.isInsecureHTTP(request.url) {
             NSLog("CYLJSBridge Warning: an https page asked for an http address; it was blocked")
+            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request.url?.absoluteString ?? "", "error": "blocked: an https page cannot request an http address"])
             blockedByCors = true
             aborted = true
             returnError(0, statusText: "blocked: an https page cannot request an http address", errorType: "error")
@@ -528,8 +539,15 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     /// [EN] Cancels the request and drops what the cancelled task reports: nothing goes to the page (it is gone). [CN] 取消请求并丢弃被取消任务的回报：不向页面发送任何内容（页面已不存在）。
     func cancelWithoutAnswer() {
-        blockedByCors = true
-        abort()
+        // [EN] Both flags in one locked step: no thread sees "aborted" without "blocked". [CN] 两个标志在同一次加锁中设置：任何线程都不会看到"已 abort"而没有"已拦截"。
+        stateLock.lock()
+        storedBlockedByCors = true
+        let shouldCancel = !storedAborted && state != .done
+        if shouldCancel { storedAborted = true }
+        stateLock.unlock()
+        if shouldCancel {
+            cancelTask()
+        }
     }
 
     /**
@@ -869,6 +887,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         //      the streamed answer has it in its first state). A request that ends in an error or is aborted sends "" (see `returnError`).
         // [CN] 页面的 `responseURL`：重定向之后的地址，不含 fragment 与用户信息，从状态 2 起每个状态都带（与浏览器一致，流式应答在第一个状态就有）。
         //      以错误结束或被 abort 的请求发送 ""（见 `returnError`）。
+        // [EN] Native half: the page script reads the field at states 2 and 3 with the new script bundle (the other platform's change); the bundle before it reads `responseURL` at state 4 only. [CN] 原生一侧：页面脚本在新的脚本包中才在状态 2、3 读取该字段（另一平台的改动）；此前的脚本包只在状态 4 读取 `responseURL`。
         if readyState == .headerReceived || readyState == .loading || readyState == .done,
            let finalURL = httpResponse?.url ?? response?.url {
             properties["responseURL"] = CYLJSBridgeModuleXMLHttpRequestDispatcher.withoutFragmentAndUserInfo(finalURL).absoluteString
@@ -1047,6 +1066,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         if pageIsHTTPS, CYLJSBridgeXMLHttpRequest.isInsecureHTTP(request.url) {
             // [EN] Same rule at each hop: a 307 that carries a body never sends it to an http address. [CN] 每一跳同一规则：带请求体的 307 绝不会把请求体发往 http 地址。
             NSLog("CYLJSBridge Warning: a redirect of an https page to an http address was blocked")
+            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request.url?.absoluteString ?? "", "error": "blocked: an https page cannot request an http address"])
             refuseRedirect(statusText: "blocked: an https page cannot request an http address", completionHandler: completionHandler)
             return
         }
@@ -1262,7 +1282,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     // [EN] An `http://` address whose host is not loopback (`localhost`, `::1`, `127.x.x.x`). [CN] 主机不是回环地址（`localhost`、`::1`、`127.x.x.x`）的 `http://` 地址。
     static func isInsecureHTTP(_ url: URL?) -> Bool {
-        guard let url = url, url.scheme?.lowercased() == "http", let host = url.host?.lowercased(), !host.isEmpty else { return false }
+        guard let url = url, url.scheme?.lowercased() == "http" else { return false }
+        // [EN] `http:/host/x` and `http:host/x`: Foundation sees no host, URLSession still connects to one, so no host counts as not loopback. [CN] `http:/host/x` 与 `http:host/x`：Foundation 看不到主机，URLSession 仍会连接某个主机，所以没有主机按"非回环"处理。
+        guard let host = url.host?.lowercased(), !host.isEmpty else { return true }
         if host == "localhost" || host == "::1" || host == "[::1]" { return false }
         let octets = host.split(separator: ".", omittingEmptySubsequences: false)
         if octets.count == 4, octets[0] == "127", octets.allSatisfy({ !$0.isEmpty && $0.count <= 3 && $0.allSatisfy(\.isNumber) }) { return false }
