@@ -82,6 +82,7 @@ final class CYLJSBridgeNewBundleTests: XCTestCase {
             evaluate("window.cylDone = ''; var x = new XMLHttpRequest(); x.open('GET', '/togo'); x.onloadend = function () { window.cylDone = x.status + ':' + x.responseText; }; x.send(); 1", in: webView)
             waitUntil { (evaluate("window.cylDone", in: webView) as? String ?? "") != "" }
             let head = server.heads.last { $0.hasPrefix("GET /echo?policy=") } ?? ""
+            XCTAssertFalse(head.isEmpty, "the request reached the server (policy '\(policy)')")
             XCTAssertEqual(head.lowercased().contains("\r\nreferer:"), expectsReferer, "policy '\(policy)': \(head)")
             window?.isHidden = true
         }
