@@ -54,6 +54,16 @@ class CYLLocalServerHostTest {
         assertEquals(404, status(bare, "/web/page.html"))
     }
 
+    // [EN] A start still queued when the wrapper's instance ends must not leave a server behind. [CN] 封装实例结束时仍在排队的启动不能留下服务。
+    @Test
+    fun aClosedHostStartsNothing() {
+        val port = host.start(null, true)
+        host.close()
+        ServerSocket(port).close()
+        refused { host.start(null, true) }
+        assertFalse(host.isRunning)
+    }
+
     @Test
     fun stopFreesThePortAndAStartAfterItWorks() {
         host.stop()

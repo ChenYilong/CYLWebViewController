@@ -9,11 +9,13 @@ package com.cyl.webview
 internal class CYLLocalServerHost(private val assets: CYLLocalAssets) {
     private var server: CYLLocalServer? = null
     private var options: Pair<String?, Boolean>? = null
+    private var closed = false
 
     val isRunning: Boolean @Synchronized get() = server?.isRunning == true
 
     @Synchronized
     fun start(token: String?, exampleRoutes: Boolean): Int {
+        check(!closed) { "the local server's host has ended" }
         server?.let {
             check(options == token to exampleRoutes) { "the local server is already running with another token or other routes; stop it first" }
             return it.port
@@ -27,6 +29,13 @@ internal class CYLLocalServerHost(private val assets: CYLLocalAssets) {
         server = fresh
         options = token to exampleRoutes
         return port
+    }
+
+    // [EN] The wrapper's instance ends: stop, and start nothing afterwards. [CN] 封装实例结束：停止，并且之后不再启动。
+    @Synchronized
+    fun close() {
+        closed = true
+        stop()
     }
 
     @Synchronized
