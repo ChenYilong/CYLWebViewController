@@ -137,6 +137,12 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     // [CN] 主 frame 被要求加载的地址（SSL 错误之前不会有 `onPageStarted`）：该地址或 WebView 待加载地址的 SSL 错误是页面加载失败，其他地址的是子资源。
     private var startedAddress: String? = null
 
+    // [EN] The main frame's latest request. A form POST and Back / Forward set no [startedAddress], but the request is seen
+    //      (on a background thread). [CN] 主 frame 最近一次请求。表单 POST 与后退 / 前进不会设置 [startedAddress]，但请求能看到
+    //      （在后台线程上）。
+    @Volatile
+    private var requestedAddress: String? = null
+
     // [EN] The address of the load that failed, until another page starts: Retry loads it. [CN] 加载失败的地址，直到下一个页面开始加载：“重试”加载它。
     private var failedAddress: String? = null
 
@@ -252,6 +258,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                 return super.shouldOverrideUrlLoading(view, request)
             }
 
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (request.isForMainFrame) requestedAddress = request.url?.toString()
+                return super.shouldInterceptRequest(view, request)
+            }
+
             // [EN] Called for every committed navigation, also after a redirect and for Back. [CN] 每次导航提交时调用，包括重定向之后与后退。
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
@@ -268,7 +279,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             // [CN] 默认实现会取消证书错误的连接，且不调用 `onReceivedError`，页面保持空白且没有任何提示；现在主 frame 与其他加载失败一样报错。连接仍被取消。
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                 super.onReceivedSslError(view, handler, error)
-                if (CYLSslErrorText.isMainFrame(error.url, startedAddress, view.url)) onPageLoadFailed(error.url, CYLSslErrorText.of(error.primaryError))
+                if (CYLSslErrorText.isMainFrame(error.url, startedAddress, view.url) || CYLSslErrorText.isMainFrame(error.url, requestedAddress, null)) onPageLoadFailed(error.url, CYLSslErrorText.of(error.primaryError))
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
