@@ -625,6 +625,21 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         if blockedByCors {
             return
         }
+        // [EN] A redirect answer whose `Location` is not an http(s) address that the transport left unfollowed (CYLCURLNetworking 1.101.2 delivers it as the answer;
+        //      before, it ended the request with an error) is a network error as for a hop that was refused: a `file:` target never gives the page a 302.
+        // [CN] `Location` 不是 http(s) 地址、传输层未跟随的重定向应答（CYLCURLNetworking 1.101.2 把它作为应答交付；此前它以错误结束请求）和被拒绝的一跳一样是网络错误：
+        //      指向 `file:` 的目标绝不会给页面一个 302。
+        if let http = response as? HTTPURLResponse, [301, 302, 303, 307, 308].contains(http.statusCode),
+           let location = http.value(forHTTPHeaderField: "Location"),
+           let target = URL(string: location, relativeTo: http.url),
+           let scheme = target.scheme?.lowercased(), scheme != "http", scheme != "https" {
+            NSLog("CYLJSBridge Warning: a redirect to a non-http URL (%@) was refused", scheme)
+            blockedByCors = true
+            aborted = true
+            returnError(0, statusText: "blocked: redirect to a non-http URL", errorType: "error")
+            notifyFetchFailed()
+            return
+        }
         // [EN] As a browser: the answer of another origin reaches the page only when its `Access-Control-Allow-Origin`
         //      allows the page; nothing of it (not even its headers) goes to the page otherwise.
         // [CN] 与浏览器一致：其他源的应答只有在其 `Access-Control-Allow-Origin` 允许本页面时才交给页面；

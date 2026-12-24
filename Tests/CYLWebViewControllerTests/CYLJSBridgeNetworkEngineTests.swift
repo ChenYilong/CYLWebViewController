@@ -240,13 +240,15 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         XCTAssertFalse(server.requests.dropFirst(before).contains { $0.hasPrefix("GET /echo") }, "the redirect target was not requested")
     }
 
-    // [EN] engine-empty-200: a 3xx without `Location` ends without any answer; that is a network error, never "200" with an empty body.
-    // [CN] engine-empty-200：没有 `Location` 的 3xx 没有任何应答就结束；这是网络错误，绝不是带空响应体的 "200"。
+    // [EN] engine-empty-200: a 3xx without `Location` is not a redirect: the page gets its real status and body, as in a browser; never "200" with an empty body.
+    //      CYLCURLNetworking 1.101.2 delivers that answer (before it the request ended without any answer, status 0).
+    // [CN] engine-empty-200：没有 `Location` 的 3xx 不是重定向：页面像在浏览器中一样得到它真实的状态码和响应体；绝不是带空响应体的 "200"。
+    //      CYLCURLNetworking 1.101.2 会交付该应答（此前请求没有任何应答就结束，状态码 0）。
     func testAThreeXXWithoutLocationIsNotAnEmpty200() throws {
         try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
         let webView = showHookedPage()
         let result = send("GET", "", to: "http://127.0.0.1:\(server.port)/nolocation", in: webView)
-        XCTAssertFalse(result?.hasPrefix("200:") == true, "a 302 without Location is not a successful empty answer: \(String(describing: result))")
+        XCTAssertTrue(result?.hasPrefix("302:no location|") == true, "a 302 without Location is the page's 302 with its body: \(String(describing: result))")
     }
 
     func testTheDefaultPathIsUnchangedWithoutInstall() {
@@ -307,6 +309,25 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         XCTAssertEqual(CYLJSBridgeNetworkEngineResolver.shared.resolve(domain: host), ["127.0.0.1"])
         CYLWebHostMapping.stop()
         XCTAssertNil(CYLJSBridgeNetworkEngineResolver.shared.resolve(domain: host), "the engine no longer maps the host")
+    }
+
+    // [EN] Measured with CYLCURLNetworking 1.101.2: after `CYLWebHostMapping.stop()` a request to the mapped name, on the connection the first
+    //      request opened (same host and port), ends as a network error; the old address is not reached from a DNS cache or an open connection.
+    // [CN] 用 CYLCURLNetworking 1.101.2 测得：`CYLWebHostMapping.stop()` 之后，向映射域名发出的请求（与第一个请求同主机同端口，即可复用其连接）
+    //      以网络错误结束；不会通过 DNS 缓存或已打开的连接到达旧地址。
+    func testARequestAfterStopDoesNotReachTheOldAddress() throws {
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        defer { CYLJSBridgeNetworkEngine.uninstall() }
+        let webView = showHookedPage()
+        let url = "http://\(host):\(server.port)/echo"
+        let before = post("a=before", to: url, in: webView)
+        XCTAssertTrue(before?.hasPrefix("200:echo:POST:a=before|") == true, "the mapped name is reached before stop(): \(String(describing: before))")
+        CYLWebHostMapping.stop()
+        let reached = server.requests.count
+        let after = post("a=after", to: url, in: webView)
+        NSLog("CYLMEASURE after stop(): \(String(describing: after)) reachedServer=\(server.requests.count > reached)")
+        XCTAssertTrue(after?.hasPrefix("0:") == true, "after stop() the old address is not reached: \(String(describing: after))")
+        XCTAssertFalse(server.requests.contains("POST /echo|a=after"), "the old address received the request")
     }
 
     func testUninstallRestoresTheDefaultPath() throws {
