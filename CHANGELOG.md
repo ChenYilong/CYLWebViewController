@@ -1,6 +1,24 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** Android example: a case without a host mapping of its own, run with nothing typed, leaves the mapping off and says so in its result.
+- **[CN]** Android 示例：自身不带主机映射且未输入映射的用例在映射关闭状态下运行，并在结果中注明。
+- **[EN]** HarmonyOS example server: a route matches whole path parts; asset names are percent-decoded once and a backslash is refused.
+- **[CN]** 鸿蒙示例服务器：路由按完整路径段匹配；资源文件名做一次百分号解码，拒绝反斜杠。
+- **[EN]** Android: `CYLWebViewContainer` has `reload()` and `stopLoading()`.
+- **[CN]** Android：`CYLWebViewContainer` 新增 `reload()` 与 `stopLoading()`。
+- **[EN]** **Behaviour change**, Android: an app whose subclass of `CYLWebViewContainer` already has a method `reload()` or `stopLoading()` no longer compiles until it renames it (the new methods are final).
+- **[CN]** **行为变化**（Android）：`CYLWebViewContainer` 的子类如果已有 `reload()` 或 `stopLoading()` 方法，需改名后才能编译（新方法是 final 的）。
+- **[EN]** Flutter: `CYLWebViewController` has `goBack()`, `reload()` and `stopLoading()`.
+- **[CN]** Flutter：`CYLWebViewController` 新增 `goBack()`、`reload()` 与 `stopLoading()`。
+- **[EN]** React Native: the `CYLWebView` ref has `goBack`, `reload` and `stopLoading`.
+- **[CN]** React Native：`CYLWebView` 的 ref 新增 `goBack`、`reload` 与 `stopLoading`。
+- **[EN]** Flutter and React Native: `CYLWebViewHttpDns` has `setConnectTimeoutMillis` and `setHostAddresses`.
+- **[CN]** Flutter 与 React Native：`CYLWebViewHttpDns` 新增 `setConnectTimeoutMillis` 与 `setHostAddresses`。
+- **[EN]** Flutter (Android): an app can set the transport of hooked requests with `CYLFlutterWebViewPlugin.ajaxConnectionFactory`.
+- **[CN]** Flutter（Android）：App 可通过 `CYLFlutterWebViewPlugin.ajaxConnectionFactory` 设置被接管请求的传输层。
+- **[EN]** React Native: `CYLWebViewHostControl.getAllowedOriginRules()` reads the origin rules; the example's About page lists them.
+- **[CN]** React Native：`CYLWebViewHostControl.getAllowedOriginRules()` 读取来源规则；示例的 About 页列出这些规则。
 - **[EN]** A Test panel run stops when its view is destroyed. During a run the switches, "Open demo", Go and "Run all" are locked. After each case the earlier host mapping is back. Results and status texts are also in Chinese.
 - **[CN]** 测试面板的视图销毁时运行随之停止。运行期间开关、“打开示例”、“前往”与“全部运行”被锁定。每个用例结束后恢复原来的主机映射。结果与状态文字提供中文。
 - **[EN]** **Behaviour change**: the local server answers 403, not 500, to a token that cannot be decoded. A route matches whole path parts, as on iOS (`/echo` no longer answers `/echoes`). A file name with two dots is served.
