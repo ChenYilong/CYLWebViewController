@@ -219,10 +219,7 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     } else if (localServerLive && blocked.length > 0 && !c.manual && !c.notPorted) {
       c.available = false;
       c.reason = blocked.map((id: string): string => id + ': ' + unserved.get(id)).join('; ');
-    } else if (localServerLive && c.mapping.length > 0 && c.url.startsWith('http://') && c.switches.includes('hostMapping')) {
-      c.available = false;
-      c.reason = 'its http address goes through a mapping, and the HarmonyOS host mapping covers https only';
-    } else if (group === 'localServer' && localServerLive) {
+    } else if (localServerLive && (group === 'localServer' || (c.url.includes('{port}') && c.mapping.length > 0))) {
       c.available = true;
     } else if (group === 'localServer' || item['needs'] !== undefined ||
       (!c.url.includes('://') && c.url.length > 0) || c.url.includes('{port}')) {

@@ -263,8 +263,7 @@ test('local server cards with a live server: automated, a failed load is the pas
   assert.equal(liveById('localStatus').expectLoadFail, true);
   assert.equal(liveById('localDnsUnmapped').expectLoadFail, true);
   assert.equal(liveById('localIndex').expectLoadFail, false);
-  // [EN] Its address is plain http, which the mapping does not cover. [CN] 它是明文 http 地址，主机映射不覆盖。
-  assert.equal(L.cylStatusOf(liveById('localDnsMapped'), ''), 'Not available here');
+  assert.equal(L.cylStatusOf(liveById('localDnsMapped'), ''), 'Not run');
   assert.equal(L.cylStatusOf(blockedById('localDnsMapped'), ''), 'Not available here');
   assert.match(blockedById('localDnsMapped').reason, /^hostMapping: /);
 });
@@ -280,8 +279,7 @@ test('live server: scenarios and DNS cases keep their statuses; a DNS case needi
   assert.equal(L.cylStatusOf(liveById('githubLogin'), ''), 'Not run');
   assert.equal(L.cylStatusOf(liveById('dnsInvalidSystemDns'), ''), 'Manual');
   assert.equal(L.cylStatusOf(liveById('dnsBaseline'), ''), 'Not run');
-  assert.equal(L.cylStatusOf(liveById('dnsBurst'), ''), 'Not available here');
-  assert.match(liveById('dnsBurst').reason, /https only/);
+  assert.equal(L.cylStatusOf(liveById('dnsBurst'), ''), 'Not run');
   assert.equal(L.cylStatusOf(blockedById('dnsBurst'), ''), 'Not available here');
   assert.match(blockedById('dnsBurst').reason, /^hostMapping: /);
   assert.equal(L.cylStatusOf(liveById('dnsPollutedLoopback'), ''), 'Not run');
@@ -444,11 +442,11 @@ test('on API 12 to 14 the cards that need the host mapping say so', () => {
   assert.match(fs.readFileSync(new URL('../src/main/ets/example/CYLExampleTestPanel.ets', import.meta.url), 'utf8'), /deviceInfo\.sdkApiVersion\)/);
 });
 
-test('a card whose http address goes through a mapping says that the mapping covers https only', () => {
+test('cards whose http address goes through a mapping run: the proxy takes plain http too', () => {
   for (const id of ['dnsBurst', 'localDnsMapped']) {
     const c = live.find((card) => card.id === id);
-    assert.equal(c.available, false, id);
-    assert.match(c.reason, /https only/, id);
+    assert.equal(c.available, true, id);
+    assert.equal(c.reason, '', id);
   }
 });
 
@@ -471,4 +469,10 @@ test('two quick calls of a single flight run the work once; a later call runs it
   const fs = process.getBuiltinModule('node:fs');
   const page = fs.readFileSync(new URL('../src/main/ets/example/CYLExamplePages.ets', import.meta.url), 'utf8');
   assert.match(page, /CYLExampleLocalServer\.restart\(/);
+});
+
+test('a card on a {port} address starts the local server, whatever its group', () => {
+  const fs = process.getBuiltinModule('node:fs');
+  const page = fs.readFileSync(new URL('../src/main/ets/example/CYLExamplePages.ets', import.meta.url), 'utf8');
+  assert.match(page, /c\.url\.includes\('\{port\}'\)\) \{\s*await CYLExampleLocalServer\.start\(/);
 });

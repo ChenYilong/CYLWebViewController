@@ -1,17 +1,18 @@
-// [EN] HTTPDNS for ArkWeb pages: a local CONNECT proxy that connects a host name to the IP the app resolved, with TLS kept
-//      end to end (the page still talks TLS to the real host name, so SNI and the certificate check use the host name).
+// [EN] HTTPDNS for ArkWeb pages: a local proxy that connects a host name to the IP the app resolved. For https (CONNECT) TLS is
+//      kept end to end (the page still talks TLS to the real host name, so SNI and the certificate check use the host name); a plain
+//      http request is forwarded with a rewritten head, one request per connection.
 //      The same design as Android (a local proxy) and iOS (`CYLWebHostMapping`). This file is plain TypeScript with no ArkUI
 //      import: the sockets are interfaces, so `node --test` runs it with fakes. The ArkTS side (`TCPSocketServer`,
 //      `ProxyController.applyProxyOverride`) is `CYLWebHostMapping.ets`.
 //      Run on the emulator (API 21, 2026-12-19, one IP per host). Several IPs per host have node tests only, and no run was on a
-//      physical device (docs/HarmonyOS-Pool-HostMapping.md). The system DNS fallback and the ordered writes toward the
-//      server came after that run: node tests only.
-// [CN] ArkWeb 页面的 HTTPDNS：本地 CONNECT 代理，把主机名连接到 App 解析出的 IP，TLS 保持端到端（页面仍用真实主机名做 TLS，
-//      因此 SNI 与证书校验使用主机名）。与 Android（本地代理）、iOS（`CYLWebHostMapping`）同一设计。本文件为纯 TypeScript，
+//      physical device (docs/HarmonyOS-Pool-HostMapping.md). The system DNS fallback, plain http and the ordered
+//      writes toward the server came after that run: node tests only.
+// [CN] ArkWeb 页面的 HTTPDNS：本地代理，把主机名连接到 App 解析出的 IP。https（CONNECT）的 TLS 保持端到端（页面仍用真实主机名做 TLS，
+//      因此 SNI 与证书校验使用主机名）；明文 http 请求改写请求头后转发，一个连接一个请求。与 Android（本地代理）、iOS（`CYLWebHostMapping`）同一设计。本文件为纯 TypeScript，
 //      不导入 ArkUI：socket 是接口，`node --test` 可用替身运行。ArkTS 部分（`TCPSocketServer`、
 //      `ProxyController.applyProxyOverride`）在 `CYLWebHostMapping.ets`。
 //      已在模拟器上运行（API 21，2026-12-19，每个主机一个 IP）。每个主机多个 IP 只有 node 测试，且未在真机上运行过
-//      （docs/HarmonyOS-Pool-HostMapping.md）。系统 DNS 回退与发往服务器的顺序写入在那次运行之后加入，只有 node 测试。
+//      （docs/HarmonyOS-Pool-HostMapping.md）。系统 DNS 回退、明文 http 与发往服务器的顺序写入在那次运行之后加入，只有 node 测试。
 
 /**
  * [EN] "host=ip" lines or a record to a lower-case map of host to its IPs, in order. One host may have several IPs (several A
@@ -84,6 +85,98 @@ export function cylParseConnectHead(bytes: Uint8Array): CYLConnectHead | 'incomp
     return 'invalid';
   }
   return { host: m[1].replace(/^\[|\]$/g, '').toLowerCase(), port: port, length: end };
+}
+
+export interface CYLHttpHead {
+  host: string;
+  port: number;
+  /** [EN] Bytes of the head as the client sent it, with the blank line. [CN] 客户端发来的请求头字节数（含空行）。 */
+  length: number;
+  /** [EN] The head for the server: origin form, `Host` of the address, `Connection: close`. [CN] 发给服务器的请求头：origin 形式、地址中的 `Host`、`Connection: close`。 */
+  forward: string;
+  bodyLength: number;
+}
+
+// [EN] The longest head of a plain http request (its cookies are in it). [CN] 明文 http 请求头的最大长度（含 cookie）。
+const CYL_MAX_HTTP_HEAD_BYTES = 64 * 1024;
+
+/**
+ * [EN] A plain http request to a proxy: `METHOD http://host[:port]/path HTTP/1.x` and its headers. The head is rewritten for the server, and the
+ *      connection serves this one request: `bodyLength` (from `Content-Length`) says where it ends. `'invalid'`: another form, user information,
+ *      `Transfer-Encoding`, more than one `Content-Length`, a folded or malformed header line, a head over 64 KiB.
+ * [CN] 发给代理的明文 http 请求：`METHOD http://host[:port]/path HTTP/1.x` 及请求头。请求头为服务器改写，一个连接只处理这一个请求：
+ *      `bodyLength`（取自 `Content-Length`）决定它在哪里结束。`'invalid'`：其他形式、带用户信息、`Transfer-Encoding`、多个 `Content-Length`、
+ *      折行或格式错误的头行、超过 64 KiB 的请求头。
+ */
+export function cylParseHttpHead(bytes: Uint8Array): CYLHttpHead | 'incomplete' | 'invalid' {
+  const limit = Math.min(bytes.length, CYL_MAX_HTTP_HEAD_BYTES);
+  let end = -1;
+  for (let i = 3; i < limit; i++) {
+    if (bytes[i] === 10 && bytes[i - 1] === 13 && bytes[i - 2] === 10 && bytes[i - 3] === 13) {
+      end = i + 1;
+      break;
+    }
+  }
+  if (end < 0) {
+    return bytes.length >= CYL_MAX_HTTP_HEAD_BYTES ? 'invalid' : 'incomplete';
+  }
+  let text = '';
+  for (let i = 0; i < end - 4; i++) {
+    text += String.fromCharCode(bytes[i]);
+  }
+  const lines: string[] = text.split('\r\n');
+  if (lines.some((line: string): boolean => /[\r\n\0]/.test(line))) {
+    return 'invalid';
+  }
+  const request = /^([!#$%&'*+.^_`|~0-9A-Za-z-]+) http:\/\/(\[[0-9a-fA-F:.]+\]|[^\s:\/?#@\[\]]+)(?::(\d{1,5}))?([\/?][^\s#]*)? (HTTP\/1\.[01])$/i.exec(lines[0]);
+  if (request === null) {
+    return 'invalid';
+  }
+  const written: string | undefined = request[3];
+  const port = written === undefined ? 80 : Number(written);
+  if (port < 1 || port > 65535) {
+    return 'invalid';
+  }
+  const names: string[] = [];
+  const values: string[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const header = /^([!#$%&'*+.^_`|~0-9A-Za-z-]+):[ \t]*(.*)$/.exec(lines[i]);
+    if (header === null) {
+      return 'invalid';
+    }
+    names.push(header[1].toLowerCase());
+    values.push(header[2].trim());
+  }
+  // [EN] Headers of this hop only are not passed on; the ones that frame the request stay. [CN] 仅本跳有效的头不转发；决定请求边界的头保留。
+  const dropped: string[] = ['host', 'connection', 'keep-alive', 'proxy-connection', 'proxy-authorization'];
+  let bodyLength = 0;
+  let lengths = 0;
+  for (let i = 0; i < names.length; i++) {
+    if (names[i] === 'transfer-encoding') {
+      return 'invalid';
+    }
+    if (names[i] === 'content-length') {
+      if (++lengths > 1 || !/^\d{1,15}$/.test(values[i])) {
+        return 'invalid';
+      }
+      bodyLength = Number(values[i]);
+    } else if (names[i] === 'connection') {
+      values[i].toLowerCase().split(',').forEach((token: string): void => {
+        if (token.trim() !== 'content-length') {
+          dropped.push(token.trim());
+        }
+      });
+    }
+  }
+  const path: string = request[4] === undefined ? '/' : (request[4].startsWith('?') ? '/' + request[4] : request[4]);
+  let forward = request[1] + ' ' + path + ' ' + request[5].toUpperCase() + '\r\nHost: ' + request[2] + (written === undefined ? '' : ':' + written) + '\r\n';
+  for (let i = 0; i < names.length; i++) {
+    if (dropped.indexOf(names[i]) < 0) {
+      forward += lines[i + 1] + '\r\n';
+    }
+  }
+  forward += 'Connection: close\r\n\r\n';
+  return { host: request[2].replace(/^\[|\]$/g, '').toLowerCase(), port: port, length: end, forward: forward, bodyLength: bodyLength };
 }
 
 function cylIPv4Bytes(text: string): number[] | null {
@@ -170,6 +263,20 @@ export function cylBypassRules(rules: string[]): string[] {
     }
   });
   return out;
+}
+
+/**
+ * [EN] Bypass rules for private IPv4 literals (10/8, 172.16/12, 192.168/16), always set: such pages connect directly, as before http used the proxy,
+ *      which refuses a local target without a mapping. Wildcards, the documented form of a rule.
+ * [CN] 私有 IPv4 字面量（10/8、172.16/12、192.168/16）的绕过规则，始终设置：这类页面直接连接，与 http 走代理之前一致（代理拒绝没有映射的本地目标）。
+ *      使用规则文档给出的通配符形式。
+ */
+export function cylPrivateBypassRules(): string[] {
+  const rules: string[] = ['10.*', '192.168.*'];
+  for (let second = 16; second <= 31; second++) {
+    rules.push('172.' + second.toString() + '.*');
+  }
+  return rules;
 }
 
 export function cylSameRules(a: string[], b: string[]): boolean {
@@ -344,6 +451,8 @@ export interface CYLProxyNetwork {
 
 // [EN] Bytes a client may send before its tunnel is up (the head is capped at 8 KiB by the parser): more closes the session. [CN] 隧道建立前客户端最多可发送的字节数（请求头由解析器限制为 8 KiB）：超过则关闭会话。
 export const CYL_MAX_PENDING_BYTES = 1024 * 1024;
+// [EN] The same for a plain http request, whose body a browser sends at once. [CN] 明文 http 请求的同类上限：浏览器会立即发送请求体。
+export const CYL_MAX_PENDING_HTTP_BYTES = 16 * 1024 * 1024;
 
 // [EN] How long a tunnel may take to come up (resolve and connect together) before the client gets a 502. [CN] 隧道建立（解析加连接）允许的最长时间，超过则客户端收到 502。
 export const CYL_CONNECT_TIMEOUT_MS = 15000;
@@ -368,11 +477,13 @@ function join(a: Uint8Array, b: Uint8Array): Uint8Array {
 }
 
 /**
- * [EN] One client of the local proxy. Bytes of the client go to `feed`; the session reads the CONNECT head, asks for the IP
+ * [EN] One client of the local proxy. Bytes of the client go to `feed`. A plain http request is forwarded to its server with a rewritten head, one request
+ *      per connection (`cylParseHttpHead`). Else the session reads the CONNECT head, asks for the IP
  *      (the mapping makes the host name go to the IP the app chose), connects, answers 200 and then copies bytes both ways
  *      without looking at them (TLS stays end to end). Bytes that arrived with the head or before the connection is up are
  *      kept and sent first. Any failure answers 400 or 502 and closes.
- * [CN] 本地代理的一个客户端。客户端的字节交给 `feed`；会话读取 CONNECT 请求头，查询 IP（映射使主机名走向 App 选定的 IP），
+ * [CN] 本地代理的一个客户端。客户端的字节交给 `feed`。明文 http 请求改写请求头后转发给服务器，一个连接一个请求（`cylParseHttpHead`）。
+ *      否则会话读取 CONNECT 请求头，查询 IP（映射使主机名走向 App 选定的 IP），
  *      建立连接，应答 200，然后双向拷贝字节且不查看内容（TLS 保持端到端）。与请求头一起到达或连接建立前到达的字节会被保留并先发送。
  *      任何失败都应答 400 或 502 并关闭。
  */
@@ -389,6 +500,9 @@ export class CYLConnectSession {
   private state: 'head' | 'connecting' | 'open' | 'closed' = 'head';
   private timeoutMs: number;
   private timer: number = -1;
+  // [EN] A plain http request: the head for the server, and the body bytes still to pass. Both null for a tunnel. [CN] 明文 http 请求：发给服务器的请求头与尚需转发的请求体字节数；隧道时均为 null。
+  private forward: string | null = null;
+  private remaining: number | null = null;
 
   constructor(client: CYLProxyClient, network: CYLProxyNetwork, timeoutMs: number = CYL_CONNECT_TIMEOUT_MS) {
     this.client = client;
@@ -401,17 +515,21 @@ export class CYLConnectSession {
       return;
     }
     if (this.state === 'open' && this.upstream !== null) {
-      this.upstream.write(bytes);
+      this.pass(this.upstream, bytes);
       return;
     }
     this.buffer = join(this.buffer, bytes);
     if (this.state !== 'head') {
-      if (this.buffer.length > CYL_MAX_PENDING_BYTES) {
+      if (this.buffer.length > (this.forward === null ? CYL_MAX_PENDING_BYTES : CYL_MAX_PENDING_HTTP_BYTES)) {
         this.fail(ENCODER_BAD_REQUEST);
       }
       return;
     }
-    const head = cylParseConnectHead(this.buffer);
+    let tunnel = true;
+    for (let i = 0; i < this.buffer.length && i < 8; i++) {
+      tunnel = tunnel && this.buffer[i] === 'CONNECT '.charCodeAt(i);
+    }
+    const head: CYLConnectHead | CYLHttpHead | 'incomplete' | 'invalid' = tunnel ? cylParseConnectHead(this.buffer) : cylParseHttpHead(this.buffer);
     if (head === 'incomplete') {
       return;
     }
@@ -419,9 +537,30 @@ export class CYLConnectSession {
       this.fail(ENCODER_BAD_REQUEST);
       return;
     }
+    if (!tunnel) {
+      this.forward = (head as CYLHttpHead).forward;
+      this.remaining = (head as CYLHttpHead).bodyLength;
+    }
     this.state = 'connecting';
     this.buffer = this.buffer.slice(head.length);
     this.open(head.host, head.port);
+  }
+
+  // [EN] Bytes of the client to the server. For a plain request only its own body passes: more would be a second request, maybe for another host, so
+  //      the connection closes instead. [CN] 客户端字节发往服务器。明文请求只转发它自己的请求体：多出的字节是第二个请求（可能发往其他主机），因此关闭连接。
+  private pass(upstream: CYLProxyUpstream, bytes: Uint8Array): void {
+    if (this.remaining === null) {
+      upstream.write(bytes);
+      return;
+    }
+    const own = bytes.length > this.remaining ? bytes.slice(0, this.remaining) : bytes;
+    this.remaining -= own.length;
+    if (own.length > 0) {
+      upstream.write(own);
+    }
+    if (own.length < bytes.length) {
+      this.close();
+    }
   }
 
   /** [EN] The client went away. [CN] 客户端已断开。 */
@@ -449,10 +588,15 @@ export class CYLConnectSession {
       this.stopTimer();
       this.upstream = upstream;
       this.state = 'open';
-      this.client.write(ascii(ENCODER_OK));
-      if (this.buffer.length > 0) {
-        upstream.write(this.buffer);
-        this.buffer = new Uint8Array(0);
+      if (this.forward === null) {
+        this.client.write(ascii(ENCODER_OK));
+      } else {
+        upstream.write(ascii(this.forward));
+      }
+      const waiting = this.buffer;
+      this.buffer = new Uint8Array(0);
+      if (waiting.length > 0) {
+        this.pass(upstream, waiting);
       }
     }, (): void => {
       this.fail(ENCODER_BAD_GATEWAY);

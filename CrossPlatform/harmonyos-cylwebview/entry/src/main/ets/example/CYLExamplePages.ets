@@ -428,7 +428,7 @@ export struct CYLExampleBrowserPage {
             throw new Error('host mapping: ' + reason);
           }
         });
-        if (c.group === 'localServer') {
+        if (c.group === 'localServer' || c.url.includes('{port}')) {
           await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
         }
       } catch (error) {

@@ -504,3 +504,99 @@ test('the ArkTS glue hands the bypass rules to the proxy configuration, again wh
   assert.equal(m.cylSameRules(['a', 'b'], ['a', 'b']), true);
   assert.equal(m.cylSameRules(['a'], ['a', 'b']), false);
 });
+
+// [EN] Plain http: the web view sends the whole address to the proxy. [CN] 明文 http：WebView 把完整地址发给代理。
+async function plain(request, { mappings = 'api.test=127.0.0.1', more = [] } = {}) {
+  const written = [], upstream = [], connected = [], log = { closed: 0 };
+  let push = null, end = null;
+  const network = {
+    resolve: (h) => table(mappings).resolve(h, async () => null),
+    connect: async (ip, port, onData, onClose) => { connected.push([ip, port]); push = onData; end = onClose; return { write: (b) => upstream.push(text(b)), close() {} }; },
+  };
+  const s = new m.CYLConnectSession({ write: (b) => written.push(text(b)), close: () => { log.closed++; } }, network);
+  s.feed(bytes(request));
+  await tick();
+  for (const part of more) s.feed(bytes(part));
+  return { written, upstream, connected, log, answer: (t) => push(bytes(t)), end: () => end() };
+}
+
+test('an absolute http request is forwarded in origin form, to the mapped address, one request per connection', async () => {
+  const t = await plain('GET http://api.test:8080/a/b?c=1 HTTP/1.1\r\nHost: evil.test\r\nProxy-Connection: keep-alive\r\nConnection: keep-alive, X-Hop\r\nX-Hop: 1\r\nProxy-Authorization: x\r\nCookie: a=1\r\n\r\n');
+  assert.deepEqual(t.connected, [['127.0.0.1', 8080]]);
+  assert.equal(t.upstream.join(''), 'GET /a/b?c=1 HTTP/1.1\r\nHost: api.test:8080\r\nCookie: a=1\r\nConnection: close\r\n\r\n');
+  assert.deepEqual(t.written, [], 'no tunnel answer of our own');
+  t.answer('HTTP/1.1 200 OK\r\n\r\nhi');
+  t.end();
+  assert.deepEqual(t.written, ['HTTP/1.1 200 OK\r\n\r\nhi']);
+  assert.equal(t.log.closed, 1);
+});
+
+test('the default port is 80, an address without a path asks for "/", a body follows by its Content-Length', async () => {
+  const t = await plain('POST http://api.test HTTP/1.1\r\nContent-Length: 5\r\n\r\nab', { more: ['cde'] });
+  assert.deepEqual(t.connected, [['127.0.0.1', 80]]);
+  assert.equal(t.upstream.join(''), 'POST / HTTP/1.1\r\nHost: api.test\r\nContent-Length: 5\r\nConnection: close\r\n\r\nabcde');
+  const q = await plain('GET http://api.test?x=1 HTTP/1.1\r\n\r\n');
+  assert.match(q.upstream.join(''), /^GET \/\?x=1 HTTP\/1\.1\r\n/);
+});
+
+test('bytes past the request (a second request) close the connection and never reach the server', async () => {
+  const early = await plain('GET http://api.test/ HTTP/1.1\r\n\r\nGET http://other.test/ HTTP/1.1\r\n\r\n');
+  assert.equal(early.upstream.join('').includes('other.test'), false);
+  assert.equal(early.log.closed, 1);
+  const late = await plain('GET http://api.test/ HTTP/1.1\r\n\r\n', { more: ['GET http://other.test/ HTTP/1.1\r\n\r\n'] });
+  assert.equal(late.upstream.join('').includes('other.test'), false);
+  assert.equal(late.log.closed, 1);
+});
+
+test('a request the proxy cannot frame or trust ends with 400, a local target without a mapping with 502', async () => {
+  for (const request of [
+    'GET http://user@api.test/ HTTP/1.1\r\n\r\n', 'GET https://api.test/ HTTP/1.1\r\n\r\n', 'GET http://api.test:0/ HTTP/1.1\r\n\r\n',
+    'POST http://api.test/ HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n', 'POST http://api.test/ HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n',
+    'POST http://api.test/ HTTP/1.1\r\nContent-Length: -1\r\n\r\n', 'GET http://api.test/ HTTP/1.1\r\nX : 1\r\n\r\n',
+    'GET http://api.test/ HTTP/1.1\r\nA: 1\r\n folded\r\n\r\n', 'GET http://api.test/ HTTP/1.1\r\nA: 1\nB: 2\r\n\r\n',
+  ]) {
+    const t = await plain(request);
+    assert.match(t.written[0] ?? '', /^HTTP\/1\.1 400/, request);
+    assert.deepEqual(t.connected, [], request);
+  }
+  const local = new m.CYLHostMappingTable();
+  const written = [];
+  const s = new m.CYLConnectSession({ write: (b) => written.push(text(b)), close() {} },
+    { resolve: (h) => local.resolve(h, async () => '192.168.0.1'), connect: async () => assert.fail('connected') });
+  s.feed(bytes('GET http://router.test/ HTTP/1.1\r\n\r\n'));
+  await tick();
+  assert.match(written[0], /^HTTP\/1\.1 502/);
+});
+
+test('a long request head (large cookies) is still read', async () => {
+  const cookie = 'c=' + 'x'.repeat(20000);
+  const t = await plain('GET http://api.test/ HTTP/1.1\r\nCookie: ' + cookie + '\r\n\r\n');
+  assert.equal(t.upstream.join('').includes(cookie), true);
+});
+
+test('the ArkTS glue sends http to the proxy too', async () => {
+  const fs = await import('node:fs');
+  const glue = fs.readFileSync(new URL('../src/main/ets/CYLWebHostMapping.ets', import.meta.url), 'utf8');
+  assert.match(glue, /insertProxyRule\(proxy, webview\.ProxySchemeFilter\.MATCH_HTTP\)/);
+  assert.doesNotMatch(glue, /insertDirectRule/);
+});
+
+// [EN] A browser sends a request body without waiting for the connection, unlike bytes after CONNECT. [CN] 与 CONNECT 之后的字节不同，浏览器不等连接建立就发送请求体。
+test('a body of 2 MiB sent while the connection is coming up arrives whole', async () => {
+  const size = 2 * 1024 * 1024;
+  const t = await plain('POST http://api.test/ HTTP/1.1\r\nContent-Length: ' + size + '\r\n\r\n' + 'z'.repeat(size));
+  assert.equal(t.upstream.join('').endsWith('z'.repeat(size)), true);
+  assert.equal(t.log.closed, 0);
+});
+
+// [EN] Pages on a private address went direct before http used the proxy, and must still do so: the proxy refuses local targets it has no mapping for.
+// [CN] http 走代理之前私有地址的页面是直连的，现在仍须直连：代理会拒绝没有映射的本地目标。
+test('private IPv4 literals are left out of the proxy, next to the rules of the app', async () => {
+  const rules = m.cylPrivateBypassRules();
+  assert.equal(rules.length, 18);
+  for (const rule of ['10.*', '192.168.*', '172.16.*', '172.31.*']) assert.equal(rules.includes(rule), true, rule);
+  assert.equal(rules.includes('172.15.*') || rules.includes('172.32.*'), false);
+  const fs = await import('node:fs');
+  const glue = fs.readFileSync(new URL('../src/main/ets/CYLWebHostMapping.ets', import.meta.url), 'utf8');
+  assert.match(glue, /cylPrivateBypassRules\(\)\.concat\(rules\)\.forEach/);
+});
