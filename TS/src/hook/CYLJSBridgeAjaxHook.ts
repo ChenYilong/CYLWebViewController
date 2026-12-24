@@ -745,7 +745,7 @@ function referrerPolicy(): string {
 //      https 到 http 时不发送。
 // [EN] A native side from before this change ignores '' and falls back to the frame address.
 // [CN] 本次改动之前的原生端会忽略 ''，并退回使用 frame 地址。
-function refererOfPage(url: string, own_policy?: string): string | null {
+function refererOfPage(url: string, own_policy?: string, claim?: string): string | null {
 	// [EN] The policy of the request itself (`fetch`) wins over the page's. [CN] 请求自身（`fetch`）的策略优先于页面的策略。
 	const policy: string = REFERRER_POLICIES.indexOf(own_policy) >= 0 ? own_policy : referrerPolicy();
 	if (policy === 'no-referrer') {
@@ -757,6 +757,11 @@ function refererOfPage(url: string, own_policy?: string): string | null {
 	let page: string = window.location.href.split('#')[0];
 	if (window.location.protocol === 'about:') {
 		page = page === 'about:srcdoc' ? document.referrer.split('#')[0] : '';
+	}
+	// [EN] `fetch(…, {referrer})`: an address of the page's own origin, checked by the fetch hook; native code checks the
+	//      origin again. [CN] `fetch(…, {referrer})`：页面自身源的地址，已由 fetch hook 检查；原生端会再次检查源。
+	if (claim) {
+		page = claim.split('#')[0];
 	}
 	if (page === '') {
 		return '';
@@ -1121,7 +1126,7 @@ export class _CYLJSBridgeXHR {
 			"host" : window.location.hostname,
 			"port" : window.location.port,
 			"href" : state.href,
-			"referer" : refererOfPage(state.url, xhrProxy.cylReferrerPolicy),
+			"referer" : refererOfPage(state.url, xhrProxy.cylReferrerPolicy, xhrProxy.cylReferrer),
 			"useragent" : navigator.userAgent,
 			"async" : requestAsync,
 			"withCredentials" : !!config.withCredentials

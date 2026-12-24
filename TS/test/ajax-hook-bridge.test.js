@@ -799,6 +799,42 @@ test('fetch with an empty referrer sends none, from the options and from a Reque
   assert.strictEqual(await fetchReferer('/x'), 'https://example.com/a/b?q=1');
 });
 
+test('fetch with an address of the own origin as referrer claims it, from the options and from a Request', async () => {
+  const claim = 'https://example.com/other?x=1';
+  assert.strictEqual(await fetchReferer('/x', { referrer: claim + '#part' }), claim);
+  assert.strictEqual(await fetchReferer('/x', { referrer: '/other?x=1' }), claim);
+  assert.strictEqual(await fetchReferer('/x', { referrer: 'https://user:secret@example.com/other?x=1' }), claim);
+  assert.strictEqual(await fetchReferer((R) => new R('/x', { referrer: claim })), claim);
+  assert.strictEqual(await fetchReferer((R) => new R(new R('/x', { referrer: claim })).clone()), claim);
+});
+
+test('the referrer policy applies to the claimed address', async () => {
+  const claim = 'https://example.com/other';
+  assert.strictEqual(await fetchReferer('/x', { referrer: claim, referrerPolicy: 'no-referrer' }), '');
+  assert.strictEqual(await fetchReferer('/x', { referrer: claim, referrerPolicy: 'origin' }), 'https://example.com/');
+  assert.strictEqual(await fetchReferer('/x', { referrer: claim }, [['referrer', 'no-referrer']]), '');
+  assert.strictEqual(await fetchReferer('https://other.example/y', { referrer: claim, referrerPolicy: 'same-origin' }), '');
+  const long = 'https://example.com/' + 'a'.repeat(4096);
+  assert.strictEqual(await fetchReferer('/x', { referrer: long }), 'https://example.com/');
+});
+
+test('fetch with a referrer of another origin or about:client claims the page itself', async () => {
+  const own = 'https://example.com/a/b?q=1';
+  assert.strictEqual(await fetchReferer('/x', { referrer: 'https://other.example/secret' }), own);
+  assert.strictEqual(await fetchReferer('/x', { referrer: 'http://example.com/a' }), own);
+  assert.strictEqual(await fetchReferer('/x', { referrer: 'about:client' }), own);
+  assert.strictEqual(await fetchReferer('/x', { referrer: 'data:text/plain,x' }), own);
+});
+
+test('fetch with a referrer that cannot be parsed is a TypeError, and nothing is sent', async () => {
+  const p = page({ location: deep });
+  const { fetch, Request } = fetchOn(p);
+  assert.throws(() => new Request('/x', { referrer: 'https://[' }), TypeError);
+  await assert.rejects(fetch('/x', { referrer: 'https://[' }), TypeError);
+  await tick();
+  assert.deepStrictEqual(p.methods(), []);
+});
+
 test('a page address over 4096 characters is cut to the origin, as a browser does', async () => {
   const at = (length) => {
     const href = 'https://example.com/' + 'a'.repeat(length - 'https://example.com/'.length);

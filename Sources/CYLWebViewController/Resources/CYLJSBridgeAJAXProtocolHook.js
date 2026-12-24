@@ -323,6 +323,31 @@
     return methods.indexOf(upcased) > -1 ? upcased : method
   }
 
+  // The `referrer` of the options, as a browser takes it: '' sends none; an address of the page's own origin is the claim;
+  // another origin or "about:client" means the page's own address (null); an address that cannot be parsed is a TypeError.
+  // 按浏览器的方式处理选项中的 `referrer`：'' 表示不发送；页面自身源的地址作为声明值；其他源或 "about:client" 表示页面自身的地址
+  // （null）；无法解析的地址抛 TypeError。
+  function parseReferrer(value) {
+    value = String(value);
+    if (value === '') {
+      return ''
+    }
+    var parsed;
+    try {
+      parsed = new URL(value, (self.document && self.document.baseURI) || self.location.href);
+    } catch (e) {
+      throw new TypeError("Referrer '" + value + "' is not a valid URL")
+    }
+    // In an about:srcdoc document `self.origin` is the parent's origin. about:srcdoc 文档中 `self.origin` 为父页面的源。
+    var origin = self.origin || new URL(self.location.href).origin;
+    if (value === 'about:client' || origin === 'null' || parsed.origin !== origin) {
+      return null
+    }
+    parsed.username = '';
+    parsed.password = '';
+    return parsed.href
+  }
+
   function Request(input, options) {
     options = options || {};
     var body = options.body;
@@ -358,8 +383,7 @@
     this.mode = options.mode || this.mode || null;
     this.signal = options.signal || this.signal;
     this.keepalive = options.keepalive !== undefined ? !!options.keepalive : !!this.keepalive;
-    // `referrer`: only '' (send none) is followed. Limit: another address of the page's origin is not sent as the claim.
-    this.referrer = options.referrer !== undefined ? options.referrer : this.referrer !== undefined ? this.referrer : null;
+    this.referrer = options.referrer !== undefined ? parseReferrer(options.referrer) : this.referrer !== undefined ? this.referrer : null;
     this.referrerPolicy = options.referrerPolicy !== undefined ? options.referrerPolicy : this.referrerPolicy || '';
 
     if ((this.method === 'GET' || this.method === 'HEAD') && body) {
@@ -523,6 +547,9 @@
       var referrerPolicy = request.referrer === '' ? 'no-referrer' : request.referrerPolicy;
       if (referrerPolicy) {
         xhr.cylReferrerPolicy = referrerPolicy;
+      }
+      if (request.referrer) {
+        xhr.cylReferrer = request.referrer;
       }
 
       if (request.keepalive) {
