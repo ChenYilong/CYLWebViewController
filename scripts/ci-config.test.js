@@ -40,3 +40,13 @@ test('the bridge-script job runs every TS/test file', () => {
   const files = fs.readdirSync(path.join(root, 'TS/test')).filter((name) => name.endsWith('.test.js'));
   for (const name of files) assert.ok(commands.includes(`TS/test/${name}`), `TS/test/${name}`);
 });
+
+// [EN] Without the component libraries the Mini Program tests that need them are skipped, and a skip does not fail a run.
+// [CN] 没有组件库时，需要它们的小程序测试会被跳过，而跳过不会让任务失败。
+test('the bridge-script job installs the Mini Program components and fails on a skipped test', () => {
+  const workflow = read('.github/workflows/cross-platform.yml');
+  const job = workflow.slice(workflow.indexOf('\n  bridge-script:'), workflow.indexOf('\n  android:'));
+  const step = job.slice(job.indexOf('- name: Mini Program'), job.indexOf('- name: React Native dispatcher'));
+  assert.match(step, /shell: bash/);
+  assert.match(step, /npm run install-components --prefix example\n[\s\S]*node --test --test-reporter=tap test\/\*\.test\.js \| tee [\s\S]*grep -qx '# skipped 0'/);
+});

@@ -84,9 +84,15 @@ jobs:
       - name: HarmonyOS example logic and local server
         working-directory: CrossPlatform/harmonyos-cylwebview
         run: node --test --experimental-strip-types entry/test/CYLExampleScenarioLogic.test.mjs entry/test/CYLLocalHttp.test.mjs
+      # [EN] The component libraries come at the commits the package pins. `bash` gives pipefail; a skipped test fails the step.
+      # [CN] 组件库按本包固定的提交获取。`bash` 带 pipefail；有测试被跳过时该步骤失败。
       - name: Mini Program
         working-directory: CrossPlatform/wechat-miniprogram-cylwebview
-        run: npm test
+        shell: bash
+        run: |
+          npm run install-components --prefix example
+          node --test --test-reporter=tap test/*.test.js | tee "$RUNNER_TEMP/miniprogram.log"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/miniprogram.log"
       - name: React Native dispatcher
         working-directory: CrossPlatform/react-native-cylwebview
         run: node --test --experimental-strip-types src/__tests__/CYLJSBridgeMessageDispatcher.test.mjs
