@@ -988,3 +988,21 @@ test('the preflight of a keepalive request uses its slots too', async () => {
   t.call('send', { id: 1 });
   assert.deepEqual([t.sent[0].method, t.sent[0].keepalive], ['OPTIONS', true]);
 });
+
+// [EN] `abort` reaches the keepalive slots too: a running request is cancelled, a waiting one never starts. [CN] `abort` 同样作用于 keepalive 名额：运行中的请求被取消，等待中的不会启动。
+test('abort reaches the running and the waiting keepalive requests', async () => {
+  const { CYLAjaxPools } = await import('../src/main/ets/CYLAjaxSlots.ts');
+  const pools = new CYLAjaxPools(6, 2);
+  const log = [];
+  for (const id of ['1', '2', '3', '4']) {
+    pools.run(id, true, (onAbort) => new Promise((resolve, reject) => {
+      log.push('start ' + id);
+      onAbort(() => { log.push('cancel ' + id); reject(new Error('aborted')); });
+    })).catch(() => log.push('end ' + id));
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  pools.abort('3');
+  pools.abort('1');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([...log].sort(), ['cancel 1', 'end 1', 'end 3', 'start 1', 'start 2', 'start 4']);
+});
