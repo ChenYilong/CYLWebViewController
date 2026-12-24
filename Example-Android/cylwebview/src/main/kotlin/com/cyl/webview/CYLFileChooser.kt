@@ -54,6 +54,14 @@ fun interface CYLFileChooserOpener {
     fun open(webView: CYLWebView, request: CYLFileChooserRequest, answer: (List<Uri>) -> Unit): Boolean
 }
 
+/** [EN] The addresses a chooser's activity result names, unchecked. [CN] 选择器返回结果中给出的地址（尚未检查）。 */
+internal fun cylChosenFiles(resultCode: Int, data: Intent?): List<Uri> {
+    if (resultCode != Activity.RESULT_OK || data == null) return emptyList()
+    val clip = data.clipData
+    if (clip != null && clip.itemCount > 0) return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+    return listOfNotNull(data.data)
+}
+
 /**
  * [EN] `<input type="file">` of a [CYLWebView]. Nothing has to be set up: the chooser is opened through the
  *      `ActivityResultRegistry` of the activity the web view is in (`ComponentActivity`, so also `AppCompatActivity` and
@@ -88,7 +96,7 @@ object CYLFileChooser {
             val owner = registryOwnerOf(webView)
             if (owner != null) {
                 openThrough(owner, request, pending, deliver)
-            } else if (openerWithoutActivity?.open(webView, request, deliver) != true) {
+            } else if (cylOpenerWithoutActivity(openerWithoutActivity, webView.hostFileChooserOpener)?.open(webView, request, deliver) != true) {
                 pending.answer(null)
             }
         } catch (e: RuntimeException) {
@@ -110,7 +118,7 @@ object CYLFileChooser {
         val launcher = owner.activityResultRegistry.register(
             "com.cyl.webview.fileChooser#" + UUID.randomUUID(),
             ActivityResultContracts.StartActivityForResult(),
-        ) { result -> deliver(filesOf(result)) }
+        ) { result: ActivityResult -> deliver(cylChosenFiles(result.resultCode, result.data)) }
         pending.whenDone { launcher.unregister() }
         // [EN] A recreated activity has a new web view; the old page's request ends here.
         // [CN] 重建后的 Activity 使用新的 WebView；旧页面的请求在此结束。
@@ -120,14 +128,6 @@ object CYLFileChooser {
             pending.whenDone { lifecycle.removeObserver(observer) }
         }
         launcher.launch(request.createIntent())
-    }
-
-    private fun filesOf(result: ActivityResult): List<Uri> {
-        if (result.resultCode != Activity.RESULT_OK) return emptyList()
-        val data = result.data ?: return emptyList()
-        val clip = data.clipData
-        if (clip != null && clip.itemCount > 0) return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
-        return listOfNotNull(data.data)
     }
 
     private fun allowed(context: Context, files: List<Uri>, multiple: Boolean): List<Uri> {

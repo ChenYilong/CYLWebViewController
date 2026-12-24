@@ -102,4 +102,13 @@ class CYLFileChooserRulesTest {
         request.whenDone { cleanups++ }
         assertEquals(1, cleanups)
     }
+
+    // [EN] An opener the app set wins over the one of a hosting package. [CN] App 设置的选择器优先于宿主包提供的选择器。
+    @Test
+    fun theAppsOwnOpenerWinsOverTheHostPackages() {
+        assertEquals("app", cylOpenerWithoutActivity("app", "host"))
+        assertEquals("host", cylOpenerWithoutActivity(null, "host"))
+        assertEquals("app", cylOpenerWithoutActivity("app", null))
+        assertEquals(null, cylOpenerWithoutActivity<String>(null, null))
+    }
 }

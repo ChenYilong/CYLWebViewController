@@ -9,6 +9,8 @@ import com.cyl.webview.CYLJSBridgeConfig
 import com.cyl.webview.CYLWebViewHttpDns
 import com.cyl.webview.CYLWebViewPreloader
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
@@ -30,7 +32,8 @@ fun interface CYLFlutterNativeModuleFactory {
  * [CN] 注册平台视图 `com.cyl.webview/CYLWebView`：Android 库的容器（`CYLWebViewContainer`）及其 `CYLWebView` 与 JSBridge 引擎。Dart 中注册的模块通过
  *      method channel 调用；需要应答同步调用的模块见 [registerNativeModule]。
  */
-class CYLFlutterWebViewPlugin : FlutterPlugin {
+class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
+    private val fileChooser = CYLFlutterFileChooser()
     private var preloaderChannel: MethodChannel? = null
     private var httpDnsChannel: MethodChannel? = null
     private var configChannel: MethodChannel? = null
@@ -72,10 +75,18 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
                 // [CN] 容器的地址栏、HUD 与错误页是 AppCompat 视图；Flutter 的 context 没有 AppCompat 主题
                 //      （CYLSearchViewController 的 flutter_cylsearch 以同样方式包装 context）。DayNight 跟随系统设置。
                 val themed = ContextThemeWrapper(context, androidx.appcompat.R.style.Theme_AppCompat_DayNight_NoActionBar)
-                return CYLFlutterWebView(themed, viewId, args as? Map<*, *> ?: emptyMap<String, Any?>(), binding.binaryMessenger)
+                return CYLFlutterWebView(themed, viewId, args as? Map<*, *> ?: emptyMap<String, Any?>(), binding.binaryMessenger, fileChooser)
             }
         })
     }
+
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) = fileChooser.attach(binding)
+
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) = fileChooser.attach(binding)
+
+    override fun onDetachedFromActivityForConfigChanges() = fileChooser.detach()
+
+    override fun onDetachedFromActivity() = fileChooser.detach()
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         preloaderChannel?.setMethodCallHandler(null)

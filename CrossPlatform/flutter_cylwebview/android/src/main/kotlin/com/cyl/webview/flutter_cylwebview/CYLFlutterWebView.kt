@@ -56,6 +56,7 @@ internal class CYLFlutterWebView(
     viewId: Int,
     params: Map<*, *>,
     messenger: BinaryMessenger,
+    private val fileChooser: CYLFlutterFileChooser,
 ) : PlatformView, MethodChannel.MethodCallHandler {
     private val channel = MethodChannel(messenger, CYLFlutterWebViewPlugin.VIEW_TYPE + "/" + viewId)
     private val container: Container
@@ -91,6 +92,10 @@ internal class CYLFlutterWebView(
     // [CN] 本组件放在 WebView 及其引擎上的全部内容。首个 WebView 以及渲染进程丢失后容器新建的每个 WebView 都会调用，
     //      因此恢复后的页面仍能找到它的模块。
     private fun wire(webView: CYLWebView) {
+        // [EN] For `<input type="file">`: the activity, for its registry when the view's context does not lead to it, and the plugin's chooser.
+        // [CN] 用于 `<input type="file">`：Activity（视图 context 通不到它时用其 registry）与插件的选择器。
+        webView.activityProvider = { fileChooser.activity }
+        webView.hostFileChooserOpener = fileChooser
         val engine = webView.engine
         for (factory in CYLFlutterWebViewPlugin.nativeModuleFactories()) {
             engine.moduleRegister.registerModule(factory.create(engine))
