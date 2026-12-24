@@ -113,6 +113,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     private var pageOrigin: String?
     private var originHeader: String?
     private var callerHost: String?
+    // [EN] The page is https: it gets no http address (as a browser blocks mixed content), loopback excepted. [CN] 页面是 https：得不到 http 地址（与浏览器拦截混合内容一致），回环地址除外。
+    private var pageIsHTTPS = false
     private var withCredentials = false
     private var responseType = ""
     private var responseBase64: String?
@@ -280,6 +282,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         // [CN] `file:` 页面保持原规则（与所有地址同源）：内置本地页面仍可使用。这是已知限制（见 CHANGELOG）。
         pageOrigin = (pageUrl == nil || page?.isFileURL == true) ? nil : (CYLJSBridgeXMLHttpRequest.originOf(page) ?? "null")
         callerHost = page?.host
+        pageIsHTTPS = page?.scheme?.lowercased() == "https"
         originHeader = CYLJSBridgeXMLHttpRequest.originHeaderOf(page) ?? (pageUrl == nil ? nil : "null")
         self.withCredentials = withCredentials
         createHttpRequest(withMethod: method, url: url)
@@ -310,6 +313,17 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         self.responseCallback = responseCallback
 
         aborted = false
+
+        // [EN] FIX: [mixed content] An https page does not get an http address, as in a browser (loopback is exempt): the request never goes out (no preflight either).
+        // [CN] FIX: [混合内容] https 页面得不到 http 地址，与浏览器一致（回环地址例外）：请求不会发出（预检也不发）。
+        if pageIsHTTPS, CYLJSBridgeXMLHttpRequest.isInsecureHTTP(request.url) {
+            NSLog("CYLJSBridge Warning: an https page asked for an http address; it was blocked")
+            blockedByCors = true
+            aborted = true
+            returnError(0, statusText: "blocked: an https page cannot request an http address", errorType: "error")
+            notifyFetchFailed()
+            return
+        }
 
         /**
          [EN] The shared understanding: NSHTTPCookieStorage is the only store Cookies are read from and saved to. The
@@ -983,6 +997,12 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             refuseRedirect(statusText: "blocked: redirect to a non-http URL", completionHandler: completionHandler)
             return
         }
+        if pageIsHTTPS, CYLJSBridgeXMLHttpRequest.isInsecureHTTP(request.url) {
+            // [EN] Same rule at each hop: a 307 that carries a body never sends it to an http address. [CN] 每一跳同一规则：带请求体的 307 绝不会把请求体发往 http 地址。
+            NSLog("CYLJSBridge Warning: a redirect of an https page to an http address was blocked")
+            refuseRedirect(statusText: "blocked: an https page cannot request an http address", completionHandler: completionHandler)
+            return
+        }
         if isCrossOrigin(response.url),
            !CYLJSBridgeXMLHttpRequest.corsAllows(response.allHeaderFields, pageOrigin: corsOrigin, withCredentials: withCredentials) {
             NSLog("CYLJSBridge Warning: blocked by CORS: %@", response.url?.absoluteString ?? "")
@@ -1190,6 +1210,15 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     static let simpleMethods: Set<String> = ["GET", "HEAD", "POST"]
     static let simpleContentTypes: Set<String> = ["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"]
+
+    // [EN] An `http://` address whose host is not loopback (`localhost`, `::1`, `127.x.x.x`). [CN] 主机不是回环地址（`localhost`、`::1`、`127.x.x.x`）的 `http://` 地址。
+    static func isInsecureHTTP(_ url: URL?) -> Bool {
+        guard let url = url, url.scheme?.lowercased() == "http", let host = url.host?.lowercased(), !host.isEmpty else { return false }
+        if host == "localhost" || host == "::1" || host == "[::1]" { return false }
+        let octets = host.split(separator: ".", omittingEmptySubsequences: false)
+        if octets.count == 4, octets[0] == "127", octets.allSatisfy({ !$0.isEmpty && $0.count <= 3 && $0.allSatisfy(\.isNumber) }) { return false }
+        return true
+    }
 
     // [EN] "scheme://host:port" with the default port made explicit; nil for a URL without a host.
     // [CN] "scheme://host:port"，默认端口写明；没有主机的 URL 返回 nil。

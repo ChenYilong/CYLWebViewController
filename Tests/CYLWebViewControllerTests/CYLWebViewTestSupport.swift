@@ -542,6 +542,10 @@ final class CYLLocalHTTPServer {
             // [EN] Redirects to `redirectTarget` (another origin in the redirect tests). [CN] 重定向到 `redirectTarget`（重定向测试中的另一个源）。
             status = "302 Found"
             extraHeaders += "Location: \(redirectTarget)\r\n"
+        case "/togo307":
+            // [EN] A 307 to `redirectTarget`: the method and the body go on. [CN] 307 重定向到 `redirectTarget`：方法与请求体保持。
+            status = "307 Temporary Redirect"
+            extraHeaders += "Location: \(redirectTarget)\r\n"
         case "/r307c":
             status = "307 Temporary Redirect"
             extraHeaders += "Location: /echo\r\nSet-Cookie: cyl307=1; Path=/\r\n"
