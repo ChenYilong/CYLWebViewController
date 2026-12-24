@@ -399,6 +399,44 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         wait(for: [failedAgain], timeout: 30)
     }
 
+    // [EN] FIX: [137] A navigation from a loaded page A to page B fails: Retry (the method and the error page's button) loads B, not A.
+    // [CN] FIX: [137] 从已加载的页面 A 导航到页面 B 失败：重试（方法与错误页的按钮）加载的是 B，不是 A。
+    func testRetryAfterAFailedNavigationFromALoadedPageLoadsTheFailedAddress() throws {
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadViewIfNeeded()
+        let web = try XCTUnwrap(browser.currentWebView)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-retry-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pageA = folder.appendingPathComponent("a.html")
+        try "<html><body>A</body></html>".write(to: pageA, atomically: true, encoding: .utf8)
+        let pageB = folder.appendingPathComponent("b-missing.html")
+        _ = web.loadFileURL(pageA, allowingReadAccessTo: folder)
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in web.url?.lastPathComponent == "a.html" && !web.isLoading }, object: nil)
+        wait(for: [loaded], timeout: 30)
+
+        _ = web.load(URLRequest(url: pageB))
+        let failed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in browser.pageLoadState.showsFailure }, object: nil)
+        wait(for: [failed], timeout: 30)
+        XCTAssertEqual(web.url?.lastPathComponent, "a.html", "the web view still shows page A")
+
+        for useButton in [false, true] {
+            if useButton {
+                // [EN] What CYLSearch's Retry button does: `retryStarted()`, then the handler. [CN] 重试按钮所做的：`retryStarted()`，再调用回调。
+                browser.pageLoadState.retryStarted()
+                browser.addressBar.loadRetryHandler?()
+            } else {
+                browser.retry()
+            }
+            // [EN] B is missing, so loading B fails again; loading A would succeed. [CN] B 不存在，加载 B 会再次失败；加载 A 则会成功。
+            let failedAgain = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in browser.pageLoadState.showsFailure }, object: nil)
+            wait(for: [failedAgain], timeout: 30)
+            XCTAssertEqual(browser.pageLoadState.url.flatMap { URL(string: $0) }?.lastPathComponent, "b-missing.html", useButton ? "button" : "retry()")
+        }
+    }
+
     func testTheAppsOwnNavigationDelegateStillHearsAFailureOfAPageTheBrowserOpens() throws {
         final class FailureCatcher: NSObject, WKNavigationDelegate {
             var failures = 0

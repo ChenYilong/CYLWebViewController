@@ -166,4 +166,32 @@ final class CYLWebHostMappingTests: XCTestCase {
         let again = await load(fresh(), urlC)
         XCTAssertTrue(again, "c loads once it is mapped again: \(lastError)")
     }
+
+    // [EN] FIX: [138] `stop()` comes while the proxy is still starting: the late start result must not set the proxy again or mark the mapping
+    //      active, and the completion is called once, with false. No page is loaded.
+    // [CN] FIX: [138] 代理还在启动时调用 `stop()`：迟到的启动结果不能再次设置代理、也不能把映射标为生效，completion 以 false 调用一次。不加载页面。
+    func testAStopWhileTheProxyIsStartingIsNotUndoneByTheLateStartResult() async throws {
+        CYLWebHostMapping.stop()
+        var answers = [Bool]()
+        let answered = expectation(description: "completion")
+        CYLWebHostMapping.setHostMappings(["cyl-mapped-4.invalid": "127.0.0.1"]) { answers.append($0); answered.fulfill() }
+        // [EN] The main thread is held for a second: the proxy finishes its start meanwhile and queues the result for the main queue, so the result arrives after `stop()`.
+        // [CN] 主线程停留一秒：代理在此期间完成启动并把结果排入主队列，因此结果在 `stop()` 之后到达。
+        Thread.sleep(forTimeInterval: 1.0)
+        CYLWebHostMapping.stop()
+        await fulfillment(of: [answered], timeout: 20)
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        XCTAssertEqual(answers, [false], "the completion is called once, and says the mapping is not active")
+        XCTAssertFalse(CYLWebHostMapping.isActive, "the late start result did not mark the mapping active")
+        XCTAssertNil(CYLWebHostMapping.activeProxyPort)
+        XCTAssertTrue(WKWebsiteDataStore.default().proxyConfigurations.isEmpty, "the late start result did not set the proxy again")
+
+        // [EN] Control: a start that nothing stops still works. [CN] 对照：没有被 stop 的启动照常生效。
+        let active = await withCheckedContinuation { c in
+            CYLWebHostMapping.setHostMappings(["cyl-mapped-4.invalid": "127.0.0.1"]) { c.resume(returning: $0) }
+        }
+        XCTAssertTrue(active)
+        XCTAssertTrue(CYLWebHostMapping.isActive)
+        CYLWebHostMapping.stop()
+    }
 }

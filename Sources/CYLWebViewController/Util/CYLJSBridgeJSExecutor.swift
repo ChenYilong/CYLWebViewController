@@ -33,6 +33,9 @@ public class CYLJSBridgeJSExecutor: NSObject {
         }
     }
 
+    /// [EN] Test seam: told, with `Thread.isMainThread`, each time the frame's address is read. [CN] 测试接缝：每次读取 frame 地址时被告知 `Thread.isMainThread`。
+    nonisolated(unsafe) static var onFrameAddressRead: ((Bool) -> Void)?
+
     /// [EN] Runs `javaScriptString` in `frame` (the page world) when a frame is given, else in the main frame as `evaluateJavaScript(_:in:completionHandler:)`.
     ///      With `origin` (not opaque) the script runs only when the frame shows a document of that origin: a frame that was navigated to another
     ///      site since the call gets nothing. An answer for a frame must never be evaluated in the top page, which another site may own.
@@ -44,22 +47,25 @@ public class CYLJSBridgeJSExecutor: NSObject {
             evaluateJavaScript(javaScriptString, in: webView, completionHandler: completionHandler)
             return
         }
-        var script = javaScriptString
-        if let origin = origin, origin != "null" {
-            let quoted = escapeForSingleQuotedLiteral(origin)
-            // [EN] A frame whose own address is `about:` (srcdoc, about:blank) has the parent's origin in WebKit's frame info, but its
-            //      `location.origin` is "null": there `self.origin` is the inherited one.
-            // [CN] 自身地址为 `about:` 的 frame（srcdoc、about:blank）在 WebKit 的 frame 信息中带有父页面的源，但它的 `location.origin`
-            //      是 "null"：这类 frame 中 `self.origin` 才是继承来的源。
-            // [EN] A `javascript:` iframe (`src="javascript:'<body></body>'"`) is the same: WebKit's frame info has no address for it.
-            // [CN] `javascript:` iframe（`src="javascript:'<body></body>'"`）同理：WebKit 的 frame 信息中它没有地址。
-            let scheme = frame.request.url?.scheme?.lowercased()
-            let condition = (scheme == nil || scheme == "about")
-                ? "(location.origin === '\(quoted)' || (location.protocol === 'about:' && self.origin === '\(quoted)'))"
-                : "location.origin === '\(quoted)'"
-            script = "if (\(condition)) { \(javaScriptString) }"
-        }
+        // [EN] FIX: [147] The frame's address is read inside `run`, on the main thread (WebKit objects belong there; this method is also called from network callbacks).
+        // [CN] FIX: [147] frame 的地址在 `run` 内读取，即在主线程（WebKit 对象属于主线程；本方法也会在网络回调中被调用）。
         let run = { [weak webView] in
+            var script = javaScriptString
+            if let origin = origin, origin != "null" {
+                let quoted = escapeForSingleQuotedLiteral(origin)
+                // [EN] A frame whose own address is `about:` (srcdoc, about:blank) has the parent's origin in WebKit's frame info, but its
+                //      `location.origin` is "null": there `self.origin` is the inherited one.
+                // [CN] 自身地址为 `about:` 的 frame（srcdoc、about:blank）在 WebKit 的 frame 信息中带有父页面的源，但它的 `location.origin`
+                //      是 "null"：这类 frame 中 `self.origin` 才是继承来的源。
+                // [EN] A `javascript:` iframe (`src="javascript:'<body></body>'"`) is the same: WebKit's frame info has no address for it.
+                // [CN] `javascript:` iframe（`src="javascript:'<body></body>'"`）同理：WebKit 的 frame 信息中它没有地址。
+                onFrameAddressRead?(Thread.isMainThread)
+                let scheme = frame.request.url?.scheme?.lowercased()
+                let condition = (scheme == nil || scheme == "about")
+                    ? "(location.origin === '\(quoted)' || (location.protocol === 'about:' && self.origin === '\(quoted)'))"
+                    : "location.origin === '\(quoted)'"
+                script = "if (\(condition)) { \(javaScriptString) }"
+            }
             webView?.evaluateJavaScript(script, in: frame, in: .page) { result in
                 switch result {
                 case .success(let value): completionHandler?(value, nil)

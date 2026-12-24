@@ -41,18 +41,66 @@ import CYLLocalProxy
             DispatchQueue.main.async { completion?(true) }
             return
         }
-        proxy.portDidChange = { _ in DispatchQueue.main.async { apply(to: WKWebsiteDataStore.default()); CYLJSBridgeAjaxSessionRouter.shared.proxyDidChange() } }
+        // [EN] FIX: [138] A start result that comes after `stop()` is out of date: it must not set the proxy again or mark the mapping active,
+        //      and the completion of a start that `stop()` overtook is called (with false) by `stop()` itself, once.
+        // [CN] FIX: [138] `stop()` 之后才到达的启动结果已过期：不能再次设置代理或把映射标为生效；被 `stop()` 超过的启动，其 completion 由 `stop()` 以 false 调用一次。
+        let (generation, token) = state.begin(completion)
+        proxy.portDidChange = { _ in
+            DispatchQueue.main.async {
+                guard state.isCurrent(generation) else { return }
+                apply(to: WKWebsiteDataStore.default())
+                CYLJSBridgeAjaxSessionRouter.shared.proxyDidChange()
+            }
+        }
         proxy.start { _, error in
             DispatchQueue.main.async {
-                if error == nil {
+                let current = state.isCurrent(generation)
+                if error == nil && current {
                     apply(to: WKWebsiteDataStore.default())
                     isActive = true
                     CYLJSBridgeAjaxSessionRouter.shared.proxyDidChange()
                 }
-                completion?(isActive)
+                // [EN] `nil` when `stop()` already answered it. [CN] `stop()` 已应答时为 nil。
+                state.finish(token)?(current && isActive)
             }
         }
     }
+
+    /// [EN] The starts in flight: their generation (it changes at `stop()`) and the completions not answered yet. [CN] 进行中的启动：其代数（`stop()` 时改变）与尚未应答的 completion。
+    private final class StartState: @unchecked Sendable {
+        private let lock = NSLock()
+        private var generation = 0
+        private var nextToken = 0
+        private var pending: [Int: (Bool) -> Void] = [:]
+
+        func begin(_ completion: ((Bool) -> Void)?) -> (generation: Int, token: Int) {
+            lock.lock(); defer { lock.unlock() }
+            nextToken += 1
+            if let completion = completion { pending[nextToken] = completion }
+            return (generation, nextToken)
+        }
+
+        func isCurrent(_ value: Int) -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            return value == generation
+        }
+
+        func finish(_ token: Int) -> ((Bool) -> Void)? {
+            lock.lock(); defer { lock.unlock() }
+            return pending.removeValue(forKey: token)
+        }
+
+        /// [EN] Outdates every start in flight and returns the completions to answer. [CN] 使所有进行中的启动过期，并返回需要应答的 completion。
+        func invalidate() -> [(Bool) -> Void] {
+            lock.lock(); defer { lock.unlock() }
+            generation += 1
+            let answered = Array(pending.values)
+            pending.removeAll()
+            return answered
+        }
+    }
+
+    private static let state = StartState()
 
     /**
      [EN] Sets the proxy on another data store (for example a non-persistent one), before its web view loads a page.
@@ -62,11 +110,18 @@ import CYLLocalProxy
         proxy.apply(to: dataStore)
     }
 
-    /// [EN] Stops the proxy and takes it off the default data store. [CN] 停止代理并从默认数据存储移除。
+    /// [EN] Stops the proxy, takes it off the default data store and clears the mapping of the installed engine (Cronet or libcurl). [CN] 停止代理，从默认数据存储移除，并清除已安装引擎（Cronet 或 libcurl）的映射。
     @objc public static func stop() {
+        let unanswered = state.invalidate()
         proxy.remove(from: WKWebsiteDataStore.default())
         proxy.stop()
         isActive = false
+        // [EN] FIX: [139] The installed engine (Cronet, libcurl) is told too: an empty mapping clears the old addresses, so hooked requests stop using them.
+        // [CN] FIX: [139] 已安装的引擎（Cronet、libcurl）同样被通知：空映射清除旧地址，被 hook 的请求不再使用它们。
+        mappingsHandler?([:])
         CYLJSBridgeAjaxSessionRouter.shared.proxyDidChange()
+        for completion in unanswered {
+            DispatchQueue.main.async { completion(false) }
+        }
     }
 }

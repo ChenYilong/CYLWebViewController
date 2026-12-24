@@ -343,6 +343,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             pageLoadState.progressChanged(progress)
         } else if pageLoadState.isLoading {
             pageLoadState.pageFinished(url)
+            if !pageLoadState.showsFailure { failedURL = nil }
         }
     }
 
@@ -374,8 +375,17 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         webView.url ?? (webView === currentWebView ? pageLoadState.url.flatMap { URL(string: $0) } : nil)
     }
 
+    // [EN] FIX: [137] The address of the main frame navigation that failed last. A failed navigation from page A to page B leaves the web view
+    //      on A, so a reload would load A: Retry and refresh load this address instead, once. Cleared when a page finishes.
+    // [CN] FIX: [137] 最近一次失败的主框架导航的地址。从页面 A 到页面 B 的导航失败后，web view 仍停留在 A，直接重新加载会加载 A：
+    //      重试与刷新改为加载这个地址（一次）。页面加载完成时清除。
+    private var failedURL: URL?
+
     private func reload(_ webView: WKWebView) {
-        if webView.url != nil {
+        if let failed = failedURL, webView === currentWebView {
+            failedURL = nil
+            _ = webView.load(URLRequest(url: failed))
+        } else if webView.url != nil {
             _ = webView.reload()
         } else if let url = reloadableURL(of: webView) {
             _ = webView.load(URLRequest(url: url))
@@ -401,8 +411,12 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         let interrupted = nsError.domain == "WebKitErrorDomain" && nsError.code == 102
         let cancelled = nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
         guard webView === currentWebView, !cancelled, !interrupted else { return }
-        let failing = nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String
-        pageLoadState.pageFailed(failing ?? webView.url?.absoluteString, description: nsError.localizedDescription)
+        // [EN] The address that failed: WebKit gives it as a URL (`NSURLErrorFailingURLErrorKey`) or as text; only without it the web view's own address (the previous page) is used.
+        // [CN] 失败的地址：WebKit 以 URL（`NSURLErrorFailingURLErrorKey`）或文本给出；都没有时才用 web view 自己的地址（上一个页面）。
+        let failing = (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
+            ?? (nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).flatMap { URL(string: $0) }
+        failedURL = failing ?? webView.url
+        pageLoadState.pageFailed(failing?.absoluteString ?? webView.url?.absoluteString, description: nsError.localizedDescription)
     }
 
     private func updateState() {

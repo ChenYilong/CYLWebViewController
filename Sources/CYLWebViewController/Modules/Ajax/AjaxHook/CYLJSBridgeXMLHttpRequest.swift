@@ -137,6 +137,13 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     // [CN] FIX: [14] 请求本身或重定向链中任一跳位于页面源之外的地址时置位，直到请求结束都保持。其他源的服务器可以把请求重定向回页面自己的站点：
     //      该跳仍然是跨源（没有 `withCredentials` 就不带 Cookie、带 `Origin` 请求头、非简单请求要预检、应答要过 CORS 检查）。通过 `isCrossOrigin` 读取。
     private var leftPageOrigin = false
+    // [EN] FIX: [14] Set when a foreign origin redirected to a different origin (as the Fetch standard's tainted origin): from then on the request's origin is
+    //      the text "null": `Origin` says "null" and the answers (also a preflight's) must allow "null" (or `*`), as on Android and HarmonyOS.
+    // [CN] FIX: [14] 其他源重定向到另一个源后置位（即 Fetch 标准的 tainted origin）：此后请求的源为文本 "null"：`Origin` 写 "null"，
+    //      应答（包括预检的应答）必须允许 "null"（或 `*`），与 Android、HarmonyOS 一致。
+    private var opaqueOrigin = false
+    private var corsOrigin: String? { opaqueOrigin && pageOrigin != nil ? "null" : pageOrigin }
+    private var requestOriginHeader: String? { opaqueOrigin && originHeader != nil ? "null" : originHeader }
     // [EN] The headers the page set on the first request (for the preflight of a later hop). [CN] 页面在第一个请求上设置的请求头（供后续跳的预检使用）。
     var pageRequestHeaders: [String: String] = [:]
     private var storedPreflightTask: URLSessionDataTask?
@@ -146,7 +153,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     }
     private var receiveData: NSMutableData?
 
-    private var headerProperties: [String: Any]?
+    var headerProperties: [String: Any]?
     private var async = false
     private var storedAborted = false
     private var aborted: Bool {
@@ -338,6 +345,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         // [CN] 与浏览器一致：同源请求携带 Cookie，跨源请求仅在 `withCredentials` 时携带。
         //      `httpShouldHandleCookies` 阻止 URLSession 自行添加（和保存）Cookie。
         leftPageOrigin = false
+        opaqueOrigin = false
         prepareCookiesAndOrigin(of: request)
 
         responseType = (body?["responseType"] as? String)?.lowercased() ?? ""
@@ -637,7 +645,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         }
         if let http = response as? HTTPURLResponse,
            isCrossOrigin(http.url),
-           !CYLJSBridgeXMLHttpRequest.corsAllows(http.allHeaderFields, pageOrigin: pageOrigin, withCredentials: withCredentials) {
+           !CYLJSBridgeXMLHttpRequest.corsAllows(http.allHeaderFields, pageOrigin: corsOrigin, withCredentials: withCredentials) {
             blockedByCors = true
             // [EN] The address goes to the native log only: a page can wrap `setProperties`, and the address of a redirect target can hold a one-time code.
             // [CN] 地址只写入原生日志：页面可以包装 `setProperties`，而重定向目标的地址可能带有一次性 code。
@@ -805,9 +813,15 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             // [CN] 与浏览器一样，`Set-Cookie` / `Set-Cookie2` 不提供给页面脚本：其中有 HttpOnly cookie。
             //      cookie 在下面由原生代码保存。
             var pageHeaders = [AnyHashable: Any]()
+            // [EN] FIX: [168] As a browser: an answer that needed CORS (the request is cross-origin) shows the page only the safelisted response
+            //      headers and those named in `Access-Control-Expose-Headers` (`*` only without credentials), the same list as on Android and HarmonyOS.
+            // [CN] FIX: [168] 与浏览器一致：需要 CORS 的应答（请求为跨源）只把 CORS 安全名单内的响应头和 `Access-Control-Expose-Headers` 列出的响应头
+            //      交给页面（`*` 仅在不带凭据时有效），与 Android、HarmonyOS 使用同一份名单。
+            let restricted = isCrossOrigin(httpResponse.url)
             for (key, value) in httpResponse.allHeaderFields {
                 let name = (key as? String)?.lowercased()
-                if name != "set-cookie" && name != "set-cookie2" {
+                if name != "set-cookie" && name != "set-cookie2",
+                   !restricted || CYLJSBridgeXMLHttpRequest.isExposedHeader(key as? String ?? "", in: httpResponse.allHeaderFields, withCredentials: withCredentials) {
                     pageHeaders[key] = value
                 }
             }
@@ -912,7 +926,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         }
         // [EN] Another origin learns who asks. [CN] 让其他源知道请求来自哪个源。
         let crossOrigin = isCrossOrigin(request.url)
-        request.setValue(crossOrigin ? originHeader : nil, forHTTPHeaderField: "Origin")
+        request.setValue(crossOrigin ? requestOriginHeader : nil, forHTTPHeaderField: "Origin")
     }
 
     /**
@@ -955,7 +969,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             return
         }
         if isCrossOrigin(response.url),
-           !CYLJSBridgeXMLHttpRequest.corsAllows(response.allHeaderFields, pageOrigin: pageOrigin, withCredentials: withCredentials) {
+           !CYLJSBridgeXMLHttpRequest.corsAllows(response.allHeaderFields, pageOrigin: corsOrigin, withCredentials: withCredentials) {
             NSLog("CYLJSBridge Warning: blocked by CORS: %@", response.url?.absoluteString ?? "")
             refuseRedirect(statusText: "blocked by CORS", completionHandler: completionHandler)
             return
@@ -1009,6 +1023,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         }
         if method == "HEAD" || method == "GET" { next.httpMethod = method }
         if CYLJSBridgeXMLHttpRequest.originOf(response.url) != CYLJSBridgeXMLHttpRequest.originOf(request.url) {
+            // [EN] FIX: [14] A foreign origin redirects to a different origin (also back to the page's own): the origin is "null" from here on.
+            // [CN] FIX: [14] 其他源重定向到另一个源（包括回到页面自己的源）：从这里起源为 "null"。
+            if !CYLJSBridgeXMLHttpRequest.isSameOrigin(response.url, pageOrigin: pageOrigin) { opaqueOrigin = true }
             next.setValue(nil, forHTTPHeaderField: "Authorization")
             pageRequestHeaders = pageRequestHeaders.filter { $0.key.caseInsensitiveCompare("Authorization") != .orderedSame }
         }
@@ -1076,7 +1093,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         // [EN] No cookies and no page headers: only what the preflight asks for.
         // [CN] 不带 Cookie 和页面的请求头：只带预检所需的内容。
         options.httpShouldHandleCookies = false
-        options.setValue(originHeader, forHTTPHeaderField: "Origin")
+        options.setValue(requestOriginHeader, forHTTPHeaderField: "Origin")
         options.setValue(method, forHTTPHeaderField: "Access-Control-Request-Method")
         if !unsafeHeaders.isEmpty {
             options.setValue(unsafeHeaders.joined(separator: ","), forHTTPHeaderField: "Access-Control-Request-Headers")
@@ -1099,7 +1116,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
                 return
             }
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  CYLJSBridgeXMLHttpRequest.preflightAllows(http.allHeaderFields, pageOrigin: self.pageOrigin, withCredentials: self.withCredentials, method: method, unsafeHeaders: unsafeHeaders) else {
+                  CYLJSBridgeXMLHttpRequest.preflightAllows(http.allHeaderFields, pageOrigin: self.corsOrigin, withCredentials: self.withCredentials, method: method, unsafeHeaders: unsafeHeaders) else {
                 // [EN] The address goes to the native log only (a redirect target can hold a one-time code). [CN] 地址只写入原生日志（重定向目标可能带有一次性 code）。
                 NSLog("CYLJSBridge Warning: blocked by CORS preflight: %@", url.absoluteString)
                 self.returnError(0, statusText: "blocked by CORS preflight", errorType: "error")
@@ -1192,6 +1209,23 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             }
         }
         return values
+    }
+
+    static let safeResponseHeaders: Set<String> = ["cache-control", "content-language", "content-length", "content-type", "expires", "last-modified", "pragma"]
+
+    // [EN] Whether the page may read the header `name` of an answer that needed CORS: the safelisted response headers and those of
+    //      `Access-Control-Expose-Headers`, where `*` counts only without credentials.
+    // [CN] 页面能否读取需要 CORS 的应答中的响应头 `name`：CORS 安全名单内的响应头，以及 `Access-Control-Expose-Headers` 列出的响应头；
+    //      `*` 仅在不带凭据时有效。
+    static func isExposedHeader(_ name: String, in headers: [AnyHashable: Any], withCredentials: Bool) -> Bool {
+        let lower = name.lowercased()
+        if safeResponseHeaders.contains(lower) {
+            return true
+        }
+        let exposed = headerValues("Access-Control-Expose-Headers", in: headers)
+            .flatMap { $0.split(separator: ",") }
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        return exposed.contains(lower) || (!withCredentials && exposed.contains("*"))
     }
 
     static func corsAllows(_ headers: [AnyHashable: Any], pageOrigin: String?, withCredentials: Bool) -> Bool {
