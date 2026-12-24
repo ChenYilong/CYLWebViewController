@@ -154,6 +154,64 @@ final class CYLWebHostMappingTests: XCTestCase {
         }
     }
 
+    private func setAddresses(_ addresses: [String: [String]]) async -> Bool {
+        await withCheckedContinuation { c in
+            CYLWebHostMapping.setHostAddresses(addresses) { c.resume(returning: $0) }
+        }
+    }
+
+    // [EN] Several addresses per host (as `setHostAddresses` on Android): the first does not answer, the second does; with no address that answers, the made-up host fails.
+    // [CN] 每个域名多个地址（与 Android 的 `setHostAddresses` 一致）：第一个没有应答，第二个有；没有任何地址应答时，虚构的域名失败。
+    func testTheSecondAddressServesWhenTheFirstDoesNotAnswer() async throws {
+        try XCTSkipUnless(serverIsUp(), "start: python3 -m http.server 8099 --bind 127.0.0.1")
+        try XCTSkipUnless(plainHTTPReachesTheProxy, "plain http does not reach the proxy on iOS 17")
+        defer { CYLWebHostMapping.stop() }
+        let active = await setAddresses(["cyl-mapped-4.invalid": ["127.0.0.9", "127.0.0.1"], "cyl-mapped-5.invalid": ["127.0.0.9"]])
+        XCTAssertTrue(active)
+        var loaded = await load(sharedView(), URL(string: "http://cyl-mapped-4.invalid:8099/")!)
+        if !loaded { loaded = await load(windowedView(), URL(string: "http://cyl-mapped-4.invalid:8099/")!) }
+        XCTAssertTrue(loaded, "the second address serves the page: \(lastError)")
+        let failed = await load(sharedView(), URL(string: "http://cyl-mapped-5.invalid:8099/")!)
+        XCTAssertFalse(failed, "a host whose only address does not answer fails (a made-up name has no system DNS answer)")
+    }
+
+    // [EN] `fallbackToSystemDns` (default true, as on Android): `localhost` is mapped to an address that does not answer. Off: the load fails. On: the system DNS serves it.
+    // [CN] `fallbackToSystemDns`（默认 true，与 Android 一致）：`localhost` 映射到一个没有应答的地址。关闭时加载失败；开启时由系统 DNS 提供服务。
+    func testFallbackToSystemDnsDecidesWhatHappensWhenEveryMappedAddressFails() async throws {
+        try XCTSkipUnless(serverIsUp(), "start: python3 -m http.server 8099 --bind 127.0.0.1")
+        try XCTSkipUnless(plainHTTPReachesTheProxy, "plain http does not reach the proxy on iOS 17")
+        XCTAssertTrue(CYLWebHostMapping.fallbackToSystemDns, "on by default")
+        // [EN] A silent address takes the proxy's connect time (10 s by default) before the next one is tried: 2 s keeps the load inside the 20 s limit of `load`. [CN] 没有应答的地址会占用代理的连接时间（默认 10 秒）之后才尝试下一个：2 秒使加载保持在 `load` 的 20 秒限制之内。
+        let savedTimeout = CYLWebHostMapping.proxy.connectTimeout
+        CYLWebHostMapping.proxy.connectTimeout = 2
+        defer { CYLWebHostMapping.proxy.connectTimeout = savedTimeout; CYLWebHostMapping.fallbackToSystemDns = true; CYLWebHostMapping.stop() }
+        CYLWebHostMapping.fallbackToSystemDns = false
+        XCTAssertFalse(CYLWebHostMapping.proxy.fallbackToSystemDNS)
+        _ = await setAddresses(["localhost": ["127.0.0.9"], "localhost.": ["127.0.0.9"]])
+        let off = await load(sharedView(), URL(string: "http://localhost:8099/")!)
+        XCTAssertFalse(off, "fallback off: the wrong answer fails visibly")
+        CYLWebHostMapping.fallbackToSystemDns = true
+        XCTAssertTrue(CYLWebHostMapping.proxy.fallbackToSystemDNS, "it reaches the running proxy at once")
+        // [EN] A second spelling of the name (a trailing dot) in a new web view: the failed load of the first must not decide the second. [CN] 名称的第二种写法（末尾加点），用新的 web view：第一次失败的加载不能决定第二次。
+        let on = await load(windowedView(), URL(string: "http://localhost.:8099/")!)
+        XCTAssertTrue(on, "fallback on: the system DNS serves it: \(lastError)")
+    }
+
+    // [EN] `fallbackToSystemDns` is the proxy's own property: a value an app set on `CYLLocalProxy.shared` survives `setHostMappings` and `setHostAddresses`, and the other way round.
+    // [CN] `fallbackToSystemDns` 就是代理自己的属性：应用在 `CYLLocalProxy.shared` 上设置的值，在 `setHostMappings` 与 `setHostAddresses` 之后仍然保留，反过来也一样。
+    func testAValueSetOnTheProxyIsNotOverwrittenByTheMappingCalls() async {
+        let saved = CYLWebHostMapping.proxy.fallbackToSystemDNS
+        defer { CYLWebHostMapping.proxy.fallbackToSystemDNS = saved; CYLWebHostMapping.stop() }
+        CYLWebHostMapping.proxy.fallbackToSystemDNS = false
+        _ = await setMappings(["cyl-mapped-6.invalid": "127.0.0.1"])
+        XCTAssertFalse(CYLWebHostMapping.proxy.fallbackToSystemDNS, "setHostMappings leaves it")
+        XCTAssertFalse(CYLWebHostMapping.fallbackToSystemDns)
+        _ = await setAddresses(["cyl-mapped-6.invalid": ["127.0.0.1"]])
+        XCTAssertFalse(CYLWebHostMapping.proxy.fallbackToSystemDNS, "setHostAddresses leaves it")
+        CYLWebHostMapping.fallbackToSystemDns = true
+        XCTAssertTrue(CYLWebHostMapping.proxy.fallbackToSystemDNS, "writing the property reaches the proxy")
+    }
+
     func testNothingChangesUntilMappingsAreSet() {
         XCTAssertFalse(CYLWebHostMapping.isActive)
     }

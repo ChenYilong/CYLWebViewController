@@ -50,6 +50,37 @@ import CYLLocalProxy
     @objc public static func setHostMappings(_ mappings: [String: String], completion: ((Bool) -> Void)? = nil) {
         proxy.setHostMappings(mappings)
         mappingsHandler?(mappings)
+        startOrAnswer(completion)
+    }
+
+    /**
+     [EN] Like `setHostMappings`, with several addresses per host in order of preference (an HTTPDNS answer has several A records), as `setHostAddresses` on Android: the proxy of
+          the web pages tries them one after the other and takes the next when a connection fails. A silent address takes the connect time of the proxy (`CYLLocalProxy.shared.connectTimeout`, 10 s by default) before the next one is tried. Cronet and the libcurl engine take the first address of each host only
+          (`mappingsHandler` carries one address per host; they do not fail over).
+     [CN] 与 `setHostMappings` 相同，但每个域名可有多个按优先顺序排列的地址（HTTPDNS 的答案有多条 A 记录），与 Android 的 `setHostAddresses` 一致：网页的代理依次尝试，
+          连接失败就换下一个。不应答的地址会占用代理的连接超时（`CYLLocalProxy.shared.connectTimeout`，默认 10 秒），之后才试下一个。Cronet 与 libcurl 引擎只取每个域名的第一个地址（`mappingsHandler` 每个域名只带一个地址，不会换地址重试）。
+     */
+    @objc public static func setHostAddresses(_ hostAddresses: [String: [String]], completion: ((Bool) -> Void)? = nil) {
+        proxy.setHostAddresses(hostAddresses)
+        mappingsHandler?(hostAddresses.compactMapValues { $0.first })
+        startOrAnswer(completion)
+    }
+
+    /**
+     [EN] Whether a host whose mapped addresses all fail is looked up with the system DNS afterwards. Default true, as `fallbackToSystemDns` on Android. Set false to let a polluted or wrong
+          answer fail visibly. A host without a mapping is always looked up with the system DNS, whatever this says; so is a host whose list is empty or holds no IP literal (it counts as not mapped).
+          It is the property `fallbackToSystemDNS` of `CYLLocalProxy.shared` itself (read and written there, so a value an app set on the proxy is not overwritten by `setHostMappings`),
+          and it stays across `stop()`.
+     [CN] 映射的地址全部失败的域名，之后是否改用系统 DNS 解析。默认 true，与 Android 的 `fallbackToSystemDns` 一致。设为 false 可让被污染或错误的答案明确失败。没有映射的域名无论如何都用系统 DNS
+          解析；列表为空或不含 IP 字面量的域名也是（视为没有映射）。它就是 `CYLLocalProxy.shared` 的 `fallbackToSystemDNS` 属性本身（在那里读写，因此应用已在代理上设置的值不会被 `setHostMappings` 覆盖），
+          `stop()` 之后保持不变。
+     */
+    @objc public static var fallbackToSystemDns: Bool {
+        get { proxy.fallbackToSystemDNS }
+        set { proxy.fallbackToSystemDNS = newValue }
+    }
+
+    private static func startOrAnswer(_ completion: ((Bool) -> Void)?) {
         if isActive {
             DispatchQueue.main.async { completion?(true) }
             return
