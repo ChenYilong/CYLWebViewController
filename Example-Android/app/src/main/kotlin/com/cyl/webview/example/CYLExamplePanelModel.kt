@@ -46,6 +46,7 @@ object CYLPanelWords {
         "load_limit" to "did not finish loading in %1\$d s",
         "no_web_view" to "the Browser tab has no web view",
         "type_pairs" to "type host=ip pairs, separated by commas",
+        "type_rule" to "type an origin rule, for example https://github.com",
         "mapping_not_applied" to "host mapping not applied, no mapping typed",
         "no_proxy" to "this WebView has no proxy override",
         "no_switch" to "no switch for %1\$s",

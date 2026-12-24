@@ -42,10 +42,10 @@
       "reload": true,
       "input": "origin rule",
       "api": {
-        "ios": "CYLJSBridgeConfig.ajaxHookIncludedPageRules"
+        "ios": "CYLJSBridgeConfig.ajaxHookIncludedPageRules",
+        "android": "CYLJSBridgeConfig.ajaxHookIncludedPageRules"
       },
       "notReady": {
-        "android": "TODO: no page rules on Android",
         "flutter": "TODO",
         "reactNative": "TODO",
         "harmonyOS": "hook not ported",
@@ -60,10 +60,10 @@
       "reload": true,
       "input": "origin rule",
       "api": {
-        "ios": "CYLJSBridgeConfig.ajaxHookExcludedPageRules"
+        "ios": "CYLJSBridgeConfig.ajaxHookExcludedPageRules",
+        "android": "CYLJSBridgeConfig.ajaxHookExcludedPageRules"
       },
       "notReady": {
-        "android": "TODO: no page rules on Android",
         "flutter": "TODO",
         "reactNative": "TODO",
         "harmonyOS": "hook not ported",

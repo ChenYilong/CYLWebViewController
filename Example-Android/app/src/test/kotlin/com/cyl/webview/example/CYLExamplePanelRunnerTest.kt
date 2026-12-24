@@ -337,6 +337,58 @@ class CYLExamplePanelRunnerTest {
         assertEquals(false, cylRefusesTap("ajaxHook", true, ""))
     }
 
+    private class Rules {
+        var included = setOf("*")
+        var excluded = emptySet<String>()
+        val panel = CYLPanelPageRules({ included }, { included = it }, { excluded }, { excluded = it })
+    }
+
+    // [EN] The page-rule switches, as on iOS: on sets the typed list, off puts the library's default back. [CN] 页面规则开关与 iOS 一致：开启时写入输入的列表，关闭时恢复库的默认值。
+    @Test
+    fun aPageRuleSwitchSetsTheTypedListAndOffPutsTheDefaultBack() {
+        val rules = Rules()
+        assertEquals(false, rules.panel.isOn("hookIncludedPages"))
+        assertEquals(false, rules.panel.isOn("hookExcludedPages"))
+        assertEquals(true, rules.panel.set("hookIncludedPages", true, " https://a.example, ,https://*.b.example "))
+        assertEquals(setOf("https://a.example", "https://*.b.example"), rules.included)
+        assertEquals(true, rules.panel.isOn("hookIncludedPages"))
+        assertEquals(true, rules.panel.set("hookExcludedPages", true, "https://ads.example"))
+        assertEquals(setOf("https://ads.example"), rules.excluded)
+        assertEquals(true, rules.panel.isOn("hookExcludedPages"))
+        assertEquals(true, rules.panel.set("hookIncludedPages", false, ""))
+        assertEquals(true, rules.panel.set("hookExcludedPages", false, ""))
+        assertEquals(setOf("*"), rules.included)
+        assertEquals(emptySet<String>(), rules.excluded)
+    }
+
+    @Test
+    fun aPageRuleSwitchNeedsARule() {
+        val rules = Rules()
+        assertEquals(false, rules.panel.set("hookIncludedPages", true, " , "))
+        assertEquals(false, rules.panel.set("hookExcludedPages", true, null))
+        assertEquals(setOf("*"), rules.included)
+        assertEquals(true, cylRefusesTap("hookIncludedPages", true, " "))
+        assertEquals(true, cylRefusesTap("hookExcludedPages", true, ""))
+        assertEquals(false, cylRefusesTap("hookExcludedPages", true, "https://a.example"))
+        assertEquals(false, cylRefusesTap("hookIncludedPages", false, ""))
+        assertEquals("type_rule", cylRefusedTapWord("hookIncludedPages"))
+        assertEquals("type_pairs", cylRefusedTapWord("hostMapping"))
+    }
+
+    // [EN] A run turns the switches its case does not name off: afterwards the rules are those from before. [CN] 运行会关闭用例未列出的开关：结束后规则恢复为运行前的值。
+    @Test
+    fun theRulesFromBeforeARunComeBack() {
+        val rules = Rules()
+        rules.panel.set("hookIncludedPages", true, "https://a.example")
+        rules.panel.set("hookExcludedPages", true, "https://b.example")
+        val restore = rules.panel.remember()
+        rules.panel.set("hookIncludedPages", false, "")
+        rules.panel.set("hookExcludedPages", false, "")
+        restore()
+        assertEquals(setOf("https://a.example"), rules.included)
+        assertEquals(setOf("https://b.example"), rules.excluded)
+    }
+
     // [EN] Closing the detail view during a run builds a new "Run all": it starts disabled. [CN] 运行中关闭详情页会新建“全部运行”：它一开始就是禁用的。
     @Test
     fun aControlMadeDuringARunStartsDisabled() {

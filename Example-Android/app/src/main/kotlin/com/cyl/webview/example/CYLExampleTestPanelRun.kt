@@ -36,7 +36,9 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDon
     val restore = cylRestoring<Boolean, Unit, Unit>({ CYLWebViewHttpDns.fallbackToSystemDns }, { CYLWebViewHttpDns.fallbackToSystemDns = it }) { _, _ -> }
     // [EN] So do the mapping field and the proxy's mapping: after the case they hold what they held before it. [CN] 映射输入框与代理的映射同样：用例结束后恢复为运行前的内容。
     val restoreMapping = cylExampleMapping.remember({ fields["hostMapping"]?.text }, { fields["hostMapping"]?.text = it })
-    val done = runs.open({ restoreMapping(); restore(Unit, Unit); syncSwitches() }, onDone)
+    // [EN] And the page rules of the Ajax hook, which a case turns off. [CN] 以及会被用例关闭的 Ajax hook 页面规则。
+    val restorePageRules = cylExamplePageRules.remember()
+    val done = runs.open({ restoreMapping(); restorePageRules(); restore(Unit, Unit); syncSwitches() }, onDone)
     val web = container()?.webView ?: return done(null, CYLPanelWords.of("no_web_view"))
     val text = mappingText(card)
     if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, str(R.string.cyl_panel_type_ip, CYLPanelCard.PLACEHOLDER))

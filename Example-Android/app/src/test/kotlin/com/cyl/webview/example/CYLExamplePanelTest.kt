@@ -106,6 +106,16 @@ class CYLExamplePanelTest {
     }
 
     @Test
+    fun thePageRuleSwitchesAreLiveAndTakeARule() {
+        val toggles = CYLExampleScenarios.toggles(JSONObject(java.io.File("../../Example-Shared/catalog/cyl_webview_scenarios.json").readText()))
+        for (id in listOf("hookIncludedPages", "hookExcludedPages")) {
+            val toggle = toggles.first { it.id == id }
+            assertEquals(null, toggle.unavailable)
+            assertEquals("origin rule", toggle.input)
+        }
+    }
+
+    @Test
     fun cardsOfTheSharedFile() {
         // [EN] The count comes from the file: a new scenario does not break this test. [CN] 数量取自文件：新增场景不会让本测试失败。
         assertEquals(json.getJSONArray("scenarios").length() + json.getJSONArray("localServerScenarios").length() + json.getJSONArray("dnsPollutionCases").length(), cards.size)

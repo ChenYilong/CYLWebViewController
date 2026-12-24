@@ -140,7 +140,53 @@ fun cylRefusesMapping(ownMapping: Map<String, String>, turnsMappingOn: Boolean, 
     ownMapping.isNotEmpty() && turnsMappingOn && cylUsableMapping(text) == null
 
 /** [EN] A person's tap on a switch: the mapping needs something to map. A run does not ask this. [CN] 使用者点按开关：主机映射需要可映射的内容。运行过程不经过此判断。 */
-fun cylRefusesTap(toggleId: String, on: Boolean, text: String?): Boolean = toggleId == "hostMapping" && on && cylUsableMapping(text) == null
+fun cylRefusesTap(toggleId: String, on: Boolean, text: String?): Boolean = on && when (toggleId) {
+    "hostMapping" -> cylUsableMapping(text) == null
+    in CYL_PAGE_RULE_SWITCHES -> cylPageRules(text).isEmpty()
+    else -> false
+}
+
+/** [EN] The word that says why [cylRefusesTap] refused. [CN] 说明 [cylRefusesTap] 拒绝原因的词条。 */
+fun cylRefusedTapWord(toggleId: String): String = if (toggleId in CYL_PAGE_RULE_SWITCHES) "type_rule" else "type_pairs"
+
+/** [EN] The switches that hold page rules of the Ajax hook. [CN] 保存 Ajax hook 页面规则的开关。 */
+val CYL_PAGE_RULE_SWITCHES = setOf("hookIncludedPages", "hookExcludedPages")
+
+/** [EN] A comma separated list of origin rules without empty entries, as on iOS. [CN] 逗号分隔的来源规则列表，去掉空项，与 iOS 一致。 */
+fun cylPageRules(text: String?): Set<String> = text.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+/**
+ * [EN] The two page-rule switches over the library's included and excluded rules: on writes the typed list, off the library's default
+ *      (every page included, none excluded); a switch is on while its rules differ from that default.
+ * [CN] 两个页面规则开关，对应库的包含与排除规则：开启时写入输入的列表，关闭时写入库的默认值（包含全部页面、不排除任何页面）；
+ *      规则与默认值不同即视为开启。
+ */
+class CYLPanelPageRules(
+    private val included: () -> Set<String>,
+    private val setIncluded: (Set<String>) -> Unit,
+    private val excluded: () -> Set<String>,
+    private val setExcluded: (Set<String>) -> Unit,
+) {
+    fun isOn(id: String): Boolean = if (id == "hookIncludedPages") included() != setOf("*") else excluded().isNotEmpty()
+
+    /** [EN] False when `id` is turned on without a rule: nothing changes then. [CN] 开启 `id` 但没有规则时返回 false，且不做任何改动。 */
+    fun set(id: String, on: Boolean, text: String?): Boolean {
+        val rules = cylPageRules(text)
+        if (on && rules.isEmpty()) return false
+        if (id == "hookIncludedPages") setIncluded(if (on) rules else setOf("*")) else setExcluded(if (on) rules else emptySet())
+        return true
+    }
+
+    /** [EN] Reads both rule sets now; the returned action writes back the ones that changed. [CN] 现在读取两组规则；返回的动作写回发生变化的部分。 */
+    fun remember(): () -> Unit {
+        val beforeIncluded = included()
+        val beforeExcluded = excluded()
+        return {
+            if (included() != beforeIncluded) setIncluded(beforeIncluded)
+            if (excluded() != beforeExcluded) setExcluded(beforeExcluded)
+        }
+    }
+}
 
 /**
  * [EN] What a run locks: the controls registered here are disabled while it goes, also one that is made during the run (a view that is rebuilt).

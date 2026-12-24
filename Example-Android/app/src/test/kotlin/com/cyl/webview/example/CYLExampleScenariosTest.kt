@@ -18,8 +18,8 @@ class CYLExampleScenariosTest {
     fun scenarioParsesTheSharedFile() {
         val toggles = CYLExampleScenarios.toggles(json).associateBy { it.id }
         assertEquals(13, toggles.size)
-        // [EN] Exactly the three switches that name an Android API are live. [CN] 只有三个写明 Android API 的开关可用。
-        assertEquals(setOf("ajaxHook", "hostMapping", "webViewPool"), toggles.values.filter { it.unavailable == null }.map { it.id }.toSet())
+        // [EN] Exactly the five switches that name an Android API are live. [CN] 只有五个写明 Android API 的开关可用。
+        assertEquals(setOf("ajaxHook", "hookIncludedPages", "hookExcludedPages", "hostMapping", "webViewPool"), toggles.values.filter { it.unavailable == null }.map { it.id }.toSet())
         assertEquals("host=ip", toggles.getValue("hostMapping").input)
         assertTrue(toggles.getValue("remoteBridgeScript").unavailable!!.startsWith("TODO"))
         assertEquals("n/a: one cookie store", toggles.getValue("cookieSetHook").unavailable)

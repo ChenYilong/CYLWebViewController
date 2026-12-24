@@ -29,6 +29,7 @@
     <string name="cyl_word_load_limit">"%1$d 秒内未加载完成"</string>
     <string name="cyl_word_no_web_view">"Browser 页没有 WebView"</string>
     <string name="cyl_word_type_pairs">"请输入 host=ip，多组用逗号分隔"</string>
+    <string name="cyl_word_type_rule">"请输入来源规则，例如 https://github.com"</string>
     <string name="cyl_word_no_proxy">"此 WebView 不支持代理覆盖"</string>
     <string name="cyl_word_no_switch">"没有开关 %1$s"</string>
     <string name="cyl_word_side_by_side">"并排示例需要 compareSwitch"</string>
@@ -38,8 +39,6 @@
     <string name="cyl_word_effect_mapping">"从下次加载起生效"</string>
     <string name="cyl_word_effect_pool">"对下一个创建的 Browser 视图生效，当前视图不变"</string>
     <string name="cyl_word_not_available_list">"Android 上不可用："</string>
-    <string name="cyl_word_why_hookIncludedPages">"待办：Android 上没有页面规则"</string>
-    <string name="cyl_word_why_hookExcludedPages">"待办：Android 上没有页面规则"</string>
     <string name="cyl_word_why_cookieSetHook">"不适用：只有一个 cookie 存储"</string>
     <string name="cyl_word_why_cookieGetHook">"不适用：只有一个 cookie 存储"</string>
     <string name="cyl_word_why_cookieHookExcludedPages">"不适用：只有一个 cookie 存储"</string>

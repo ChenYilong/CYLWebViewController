@@ -21,6 +21,7 @@ import com.cyl.search.CYLSearchBarPreset
 import com.cyl.search.CYLSearchBarView
 import com.cyl.search.CYLSearchBarViewDelegate
 import com.cyl.search.CYLSearchNavigationBar
+import com.cyl.webview.CYLJSBridgeConfig
 import com.cyl.webview.CYLWebViewContainer
 import com.cyl.webview.CYLWebViewHttpDns
 import org.json.JSONObject
@@ -36,6 +37,11 @@ object CYLExampleTestSettings {
 }
 
 /** [EN] The process has one proxy, so what the panel gave it outlives a panel's view. [CN] 进程只有一个代理，因此面板交给它的映射比面板视图存在得更久。 */
+// [EN] The page rules of the Ajax hook, the library's process-wide settings. [CN] Ajax hook 的页面规则，库的进程级设置。
+internal val cylExamplePageRules = CYLPanelPageRules(
+    { CYLJSBridgeConfig.ajaxHookIncludedPageRules }, { CYLJSBridgeConfig.ajaxHookIncludedPageRules = it },
+    { CYLJSBridgeConfig.ajaxHookExcludedPageRules }, { CYLJSBridgeConfig.ajaxHookExcludedPageRules = it })
+
 internal val cylExampleMapping = CYLPanelMapping(
     { CYLWebViewHttpDns.isEnabled },
     { CYLWebViewHttpDns.enable(it) },
@@ -111,6 +117,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
         "ajaxHook" -> container()?.webView?.engine?.isAjaxHookEnabled ?: false
         "hostMapping" -> CYLWebViewHttpDns.isEnabled
         "webViewPool" -> CYLExampleTestSettings.usesWebViewPool
+        in CYL_PAGE_RULE_SWITCHES -> cylExamplePageRules.isOn(id)
         else -> false
     }
 
@@ -126,11 +133,12 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
             }
         }
         "webViewPool" -> { CYLExampleTestSettings.usesWebViewPool = on; null }
+        in CYL_PAGE_RULE_SWITCHES -> if (cylExamplePageRules.set(id, on, fields[id]?.text)) null else CYLPanelWords.of("type_rule")
         else -> CYLPanelWords.of("no_switch", id)
     }
 
     private fun effect(id: String) = when (id) {
-        "ajaxHook" -> CYLPanelWords.of("effect_ajax")
+        "ajaxHook", in CYL_PAGE_RULE_SWITCHES -> CYLPanelWords.of("effect_ajax")
         "hostMapping" -> CYLPanelWords.of("effect_mapping")
         "webViewPool" -> CYLPanelWords.of("effect_pool")
         else -> ""
@@ -182,7 +190,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
             if (toggle.unavailable != null || (index in on) == stateOf(toggle.id)) return@forEachIndexed
             val want = index in on
             if (cylRefusesTap(toggle.id, want, fields["hostMapping"]?.text)) {
-                messages += "${toggle.title}: " + CYLPanelWords.of("type_pairs")
+                messages += "${toggle.title}: " + CYLPanelWords.of(cylRefusedTapWord(toggle.id))
                 return@forEachIndexed
             }
 
@@ -235,12 +243,15 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
                     applyPreset(CYLSearchBarPreset.NavigationField)
                     placeholder = toggle.title + ": " + toggle.input
                     delegate = object : CYLSearchBarViewDelegate {
-                        // [EN] Go applies the mappings to a running proxy. [CN] “前往”把映射应用到正在运行的代理。
+                        // [EN] Go applies the field to a switch that is on: the mappings to the running proxy, or the page rules. [CN] “前往”把输入应用到已开启的开关：正在运行的代理映射，或页面规则。
                         override fun searchBarViewSearchButtonClicked(searchBarView: CYLSearchBarView) {
                             searchBarView.hideKeyboard()
                             if (busy) return
                             // [EN] A blank or broken mapping is refused; the running one stays. [CN] 空白或格式错误的映射被拒绝；正在生效的保持不变。
                             if (!stateOf(toggle.id)) return
+                            if (toggle.id in CYL_PAGE_RULE_SWITCHES) {
+                                return message("${toggle.title}: " + (apply(toggle.id, true) ?: effect(toggle.id)))
+                            }
                             val mappings = cylUsableMapping(searchBarView.text)
                             if (mappings == null) message("${toggle.title}: " + CYLPanelWords.of("type_pairs")) else cylExampleMapping.replace(mappings)
                         }

@@ -29,6 +29,7 @@
     <string name="cyl_word_load_limit">"did not finish loading in %1$d s"</string>
     <string name="cyl_word_no_web_view">"the Browser tab has no web view"</string>
     <string name="cyl_word_type_pairs">"type host=ip pairs, separated by commas"</string>
+    <string name="cyl_word_type_rule">"type an origin rule, for example https://github.com"</string>
     <string name="cyl_word_no_proxy">"this WebView has no proxy override"</string>
     <string name="cyl_word_no_switch">"no switch for %1$s"</string>
     <string name="cyl_word_side_by_side">"a side by side demo needs a compareSwitch"</string>
@@ -38,8 +39,6 @@
     <string name="cyl_word_effect_mapping">"holds from the next load"</string>
     <string name="cyl_word_effect_pool">"holds for the next Browser view that is created, not this one"</string>
     <string name="cyl_word_not_available_list">"Not available on Android:"</string>
-    <string name="cyl_word_why_hookIncludedPages">"TODO: no page rules on Android"</string>
-    <string name="cyl_word_why_hookExcludedPages">"TODO: no page rules on Android"</string>
     <string name="cyl_word_why_cookieSetHook">"n/a: one cookie store"</string>
     <string name="cyl_word_why_cookieGetHook">"n/a: one cookie store"</string>
     <string name="cyl_word_why_cookieHookExcludedPages">"n/a: one cookie store"</string>
