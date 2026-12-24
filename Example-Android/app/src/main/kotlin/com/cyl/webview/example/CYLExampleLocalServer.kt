@@ -45,7 +45,11 @@ object CYLExampleLocalServer {
     /** [EN] The endpoints (everything but the pages), on any server so a test can run them. [CN] 各接口（页面除外），可装到任意服务上，便于测试。 */
     internal fun addRoutes(server: CYLLocalServer) {
         server.route("/echo", ::echo)
-        server.route("/status/") { CYLLocalResponse("status ${it.path.substringAfterLast('/')}", it.path.substringAfterLast('/').toIntOrNull() ?: 400, "text/plain; charset=utf-8") }
+        // [EN] The burst page asks it from another origin. [CN] 并发页面从另一个源请求它。
+        server.route("/status/") {
+            CYLLocalResponse("status ${it.path.substringAfterLast('/')}", it.path.substringAfterLast('/').toIntOrNull() ?: 400, "text/plain; charset=utf-8",
+                headers = listOf("Access-Control-Allow-Origin" to "*"))
+        }
         server.route("/slow") {
             val ms = (it.param("ms")?.toLongOrNull() ?: 1000).coerceIn(0, 10_000)
             Thread.sleep(ms)

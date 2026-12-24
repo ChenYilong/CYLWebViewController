@@ -277,3 +277,8 @@ test('the connection deadline: trickled bytes do not extend it, an answer gets i
   t.mock.timers.tick(1000);
   assert.equal(expired, 2);
 });
+
+test('example /status/<n> may be read by a page of another origin', () => {
+  const answer = get(router(), '/status/200');
+  assert.ok(answer.headers.some((h) => h.name === 'Access-Control-Allow-Origin' && h.value === '*'));
+});

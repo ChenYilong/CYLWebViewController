@@ -55,6 +55,8 @@ class CYLExampleLocalServerTest {
         }
         assertEquals(403, get(server.origin() + "/status/200?token=wrong").responseCode)
         assertEquals(200, get(server.origin() + "/status/200?token=$token").responseCode)
+        // [EN] The burst page asks it from another origin. [CN] 并发页面从另一个源请求它。
+        assertEquals("*", get(server.origin() + "/status/200?token=$token").getHeaderField("Access-Control-Allow-Origin"))
         assertEquals(200, get(server.origin() + "/status/200", mapOf("x-cyl-token" to token)).responseCode)
     }
 
