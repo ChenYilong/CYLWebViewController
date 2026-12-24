@@ -181,9 +181,19 @@ public class CYLJSBridgeConfig: NSObject {
     /// [CN] 为即将展示的页面应用页面规则。`CYLWebView` 在每次主 frame 导航时调用。
     @objc(applyPageRulesForPageURL:)
     public func applyPageRules(forPageURL url: URL?) {
+        // [EN] The same decision as the other platforms (the case table `cyl_ajax_page_rules_cases.json`): an IPv6 host is written with its brackets, as a rule writes it
+        //      (`URL.host` gives `::1`); an address without a host (`file:///a.html`, `myapp:///index.html`) is matched by a rule that is only its scheme (`file://`) and by "*";
+        //      an address without a scheme (an opaque origin) only by "*". Only these page rules change: `allowedOriginRules` is checked by `CYLJSBridgeEngine` as before.
+        // [CN] 与其他平台相同的判定（用例表 `cyl_ajax_page_rules_cases.json`）：IPv6 主机带方括号，与规则的写法一致（`URL.host` 给出 `::1`）；没有主机的地址
+        //      （`file:///a.html`、`myapp:///index.html`）由只有协议的规则（`file://`）与 "*" 匹配；没有协议的地址（不透明的源）只由 "*" 匹配。只有这些页面规则改变：
+        //      `allowedOriginRules` 仍由 `CYLJSBridgeEngine` 照旧检查。
         func matches(_ rules: [String]) -> Bool {
-            guard let url = url, let scheme = url.scheme, let host = url.host else {
+            guard let url = url, let scheme = url.scheme else {
                 return rules.contains("*")
+            }
+            var host = url.host ?? ""
+            if host.contains(":"), !host.hasPrefix("[") {
+                host = "[\(host)]"
             }
             return CYLJSBridgeOriginRules.matches(rules, scheme: scheme, host: host, port: url.port ?? 0)
         }
