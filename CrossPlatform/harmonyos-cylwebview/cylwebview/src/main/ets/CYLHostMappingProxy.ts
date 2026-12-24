@@ -125,13 +125,14 @@ function cylIPv6Groups(text: string): number[] | null {
 }
 
 function cylIsLocalIPv4(a: number, b: number): boolean {
-  return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }
 
 /**
- * [EN] True for an address on the device or its local network: loopback, unspecified, private and link-local, IPv4, IPv6 and
- *      IPv4-mapped IPv6. A text that is no IP address is true (refused). [CN] 设备本机或本地网络的地址返回 true：回环、未指定、
- *      私有与链路本地地址（IPv4、IPv6 及 IPv4 映射的 IPv6）。不是 IP 地址的文本也返回 true（拒绝）。
+ * [EN] True for an address on the device or its local network: loopback, unspecified, private, carrier-grade NAT and
+ *      link-local, IPv4, IPv6, and an IPv4 inside IPv4-mapped, NAT64 or 6to4 IPv6. A text that is no IP address is true
+ *      (refused). [CN] 设备本机或本地网络的地址返回 true：回环、未指定、私有、运营商级 NAT 与链路本地地址（IPv4、IPv6，以及
+ *      IPv4 映射、NAT64、6to4 IPv6 中嵌入的 IPv4）。不是 IP 地址的文本也返回 true（拒绝）。
  */
 export function cylIsLocalAddress(ip: string): boolean {
   const v4 = cylIPv4Bytes(ip);
@@ -145,6 +146,13 @@ export function cylIsLocalAddress(ip: string): boolean {
   if (g.slice(0, 5).every((n: number): boolean => n === 0) && (g[5] === 0xffff || g[5] === 0)) {
     // [EN] `::`, `::1` and the IPv4-mapped / compatible forms. [CN] `::`、`::1` 以及 IPv4 映射 / 兼容形式。
     return cylIsLocalIPv4(g[6] >> 8, g[6] & 255);
+  }
+  // [EN] The IPv4 inside NAT64 (64:ff9b::/96) and 6to4 (2002::/16). [CN] NAT64（64:ff9b::/96）与 6to4（2002::/16）中嵌入的 IPv4。
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((n: number): boolean => n === 0)) {
+    return cylIsLocalIPv4(g[6] >> 8, g[6] & 255);
+  }
+  if (g[0] === 0x2002) {
+    return cylIsLocalIPv4(g[1] >> 8, g[1] & 255);
   }
   return (g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80;
 }

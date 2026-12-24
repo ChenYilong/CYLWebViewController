@@ -387,3 +387,14 @@ test('a socket that only reports an error ends the session once', async () => {
   assert.deepEqual([log.closedClient, log.closed], [1, 1]);
 });
 
+
+// [EN] Carrier-grade NAT, and a local IPv4 inside NAT64 (64:ff9b::/96) or 6to4 (2002::/16). [CN] 运营商级 NAT，以及 NAT64、6to4 中嵌入的本地 IPv4。
+test('carrier-grade NAT and a local IPv4 inside NAT64 or 6to4 are local; public ones are not', () => {
+  for (const ip of ['100.64.0.1', '100.127.255.255', '::ffff:100.64.0.1', '64:ff9b::a00:1', '64:ff9b::192.168.1.1', '64:ff9b::7f00:1',
+    '64:ff9b::6440:1', '2002:7f00:1::', '2002:c0a8:101::1', '2002:a00:1::', '2002:6440:1::1']) {
+    assert.equal(m.cylIsLocalAddress(ip), true, ip);
+  }
+  for (const ip of ['100.63.255.255', '100.128.0.1', '64:ff9b::808:808', '64:ff9b::8.8.8.8', '2002:808:808::1']) {
+    assert.equal(m.cylIsLocalAddress(ip), false, ip);
+  }
+});
