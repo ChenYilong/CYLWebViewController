@@ -350,7 +350,8 @@ export function cylAjaxCorsAllows(headers: Map<string, string[]>, pageOrigin: st
   if (allowed === '*') {
     return !withCredentials;
   }
-  if (cylAjaxOriginOf(allowed) !== pageOrigin) {
+  // [EN] A page without an origin ("null") is allowed by the text "null" only. [CN] 没有源（"null"）的页面只能由文本 "null" 允许。
+  if (pageOrigin === 'null' ? allowed !== 'null' : cylAjaxOriginOf(allowed) !== pageOrigin) {
     return false;
   }
   return !withCredentials || (headerValue(headers, 'Access-Control-Allow-Credentials') ?? '').toLowerCase() === 'true';
@@ -873,10 +874,13 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     return properties;
   }
 
-  private async preflight(request: CYLAjaxRequestState, url: string, method: string, unsafe: Array<string>, timeout: number): Promise<Record<string, Object> | null> {
+  // [EN] `opaque`: the chain's origin is "null" (see `perform`). [CN] `opaque`：链条的源为 "null"（见 `perform`）。
+  private async preflight(request: CYLAjaxRequestState, url: string, method: string, unsafe: Array<string>, timeout: number,
+    opaque: boolean): Promise<Record<string, Object> | null> {
     const headers = new Map<string, string>();
-    if (request.originHeader !== null) {
-      headers.set('Origin', request.originHeader);
+    const originHeader = opaque ? 'null' : request.originHeader;
+    if (originHeader !== null) {
+      headers.set('Origin', originHeader);
     }
     headers.set('Access-Control-Request-Method', method);
     if (unsafe.length > 0) {
@@ -888,17 +892,18 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     }
     // [EN] As a browser: a preflight must not be redirected to another origin. [CN] 与浏览器一致：预检不得被重定向到其他源。
     if (answer.url === undefined || cylAjaxOriginOf(answer.url) !== cylAjaxOriginOf(url) || answer.status < 200 || answer.status > 299 ||
-      !cylAjaxPreflightAllows(answer.headers, request.pageOrigin, request.withCredentials, method, unsafe)) {
+      !cylAjaxPreflightAllows(answer.headers, opaque ? 'null' : request.pageOrigin, request.withCredentials, method, unsafe)) {
       return this.blocked(request, 'blocked by CORS preflight', url);
     }
     return null;
   }
 
-  // [EN] Null when no preflight is needed or the server allows the request; run for the first URL and for a redirect to another origin.
-  //      [CN] 无需预检或服务器允许时返回 null；首个 URL 与重定向到其他源时执行。
+  // [EN] Null when no preflight is needed or the server allows the request; run for the first URL and for every redirect.
+  //      `foreign`: this URL or an earlier one of the chain is not of the page's origin.
+  // [CN] 无需预检或服务器允许时返回 null；首个 URL 与每次重定向时执行。`foreign`：本 URL 或链条中更早的 URL 不属于页面的源。
   private preflightIfNeeded(request: CYLAjaxRequestState, url: string, method: string, headers: Map<string, string>, body: CYLAjaxBody | null,
-    timeout: number): Promise<Record<string, Object> | null> | null {
-    if (cylAjaxIsSameOrigin(url, request.pageOrigin)) {
+    timeout: number, foreign: boolean, opaque: boolean): Promise<Record<string, Object> | null> | null {
+    if (!foreign) {
       return null;
     }
     let contentType: string | null = null;
@@ -911,7 +916,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     if (SIMPLE_METHODS.includes(method) && unsafe.length === 0) {
       return null;
     }
-    return this.preflight(request, url, method, unsafe, timeout);
+    return this.preflight(request, url, method, unsafe, timeout, opaque);
   }
 
   // [EN] Redirects are followed here, as on Android: cookies are read and saved at every hop, and the method and body
@@ -934,8 +939,16 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       return this.errorProperties(request, 0, String(error), 'error');
     }
     let status = 0;
+    // [EN] The redirect rules of the Fetch standard. `foreign`: a URL of the chain was not of the page's origin; from then
+    //      on every answer needs CORS and cookies need `withCredentials`, also on the page's origin. `opaque`: a foreign
+    //      origin redirected to a different one; `Origin` is "null" from then on. A null page origin is never foreign.
+    // [CN] Fetch 标准的重定向规则。`foreign`：链条中有 URL 不属于页面的源；此后每个应答都需要 CORS，Cookie 需要
+    //      `withCredentials`，回到页面的源也一样。`opaque`：其他源重定向到了另一个源；此后 `Origin` 为 "null"。
+    //      页面源为 null 时永远不是 foreign。
+    let foreign = !cylAjaxIsSameOrigin(url, origin);
+    let opaque = false;
     try {
-      const first = this.preflightIfNeeded(request, url, method, headers, body, timeout);
+      const first = this.preflightIfNeeded(request, url, method, headers, body, timeout, foreign, opaque);
       // [EN] No `await` without a preflight: the transport gets the request within `send`, so `abort` reaches it. [CN] 无预检时不 `await`：传输层在 `send` 内拿到请求，`abort` 才能作用到它。
       if (first !== null) {
         const refusal = await first;
@@ -964,19 +977,19 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         } else if (sent !== null && this.headerOf(outgoing, 'Content-Type') === null) {
           outgoing.set('Content-Type', sent.fallbackContentType);
         }
-        const sameOrigin = cylAjaxIsSameOrigin(url, origin);
-        const sendsCookies = request.withCredentials || sameOrigin;
+        const sendsCookies = request.withCredentials || !foreign;
+        const originHeader = opaque ? 'null' : request.originHeader;
         if (request.fromPage && this.headerOf(outgoing, 'Referer') === null) {
           const referer = cylAjaxReferer(request.pageReferer, request.originHeader, url);
           if (referer !== null) {
             outgoing.set('Referer', referer);
           }
         }
-        if (!sameOrigin && request.originHeader !== null) {
-          outgoing.set('Origin', request.originHeader);
+        if (foreign && originHeader !== null) {
+          outgoing.set('Origin', originHeader);
         }
         // [EN] ArkWeb tells nothing about SameSite, so another site gets no cookie. [CN] ArkWeb 不提供 SameSite 信息，其他站点不带 Cookie。
-        if (sendsCookies && (sameOrigin || cylAjaxIsOwnSite(origin, url, this.sameSiteHosts))) {
+        if (sendsCookies && (cylAjaxIsSameOrigin(url, origin) || cylAjaxIsOwnSite(origin, url, this.sameSiteHosts))) {
           const cookie = this.cookies.cookieHeader(url);
           if (cookie !== null && cookie !== '') {
             outgoing.set('Cookie', cookie);
@@ -994,7 +1007,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         }
         url = reached;
         status = answer.status;
-        if (sendsCookies && (request.withCredentials || cylAjaxIsSameOrigin(url, origin))) {
+        foreign = foreign || !cylAjaxIsSameOrigin(url, origin);
+        const corsOrigin = opaque ? 'null' : origin;
+        if (request.withCredentials || !foreign) {
           for (const value of answer.headers.get('set-cookie') ?? []) {
             this.cookies.setCookie(url, value);
           }
@@ -1005,7 +1020,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             return this.errorProperties(request, 0, 'too many redirects', 'error');
           }
           // [EN] As a browser: a redirect answer of another origin needs CORS too. [CN] 与浏览器一致：其他源的重定向应答同样需要 CORS。
-          if (!cylAjaxIsSameOrigin(url, origin) && !cylAjaxCorsAllows(answer.headers, origin, request.withCredentials)) {
+          if (foreign && !cylAjaxCorsAllows(answer.headers, corsOrigin, request.withCredentials)) {
             return this.blocked(request, 'blocked by CORS', url);
           }
           const previous = url;
@@ -1015,6 +1030,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           }
           url = next;
           if (cylAjaxOriginOf(previous) !== cylAjaxOriginOf(url)) {
+            opaque = opaque || !cylAjaxIsSameOrigin(previous, origin);
             for (const name of Array.from(headers.keys())) {
               if (name.toLowerCase() === 'authorization') {
                 headers.delete(name);
@@ -1030,7 +1046,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
               }
             }
           }
-          const again = cylAjaxOriginOf(previous) !== cylAjaxOriginOf(url) ? this.preflightIfNeeded(request, url, method, headers, body, timeout) : null;
+          foreign = foreign || !cylAjaxIsSameOrigin(url, origin);
+          const again = this.preflightIfNeeded(request, url, method, headers, body, timeout, foreign, opaque);
           if (again !== null) {
             const refusal = await again;
             if (refusal !== null) {
@@ -1042,7 +1059,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         if (request.aborted) {
           return this.errorProperties(request, 0, 'aborted', 'abort');
         }
-        if (!cylAjaxIsSameOrigin(url, origin) && !cylAjaxCorsAllows(answer.headers, origin, request.withCredentials)) {
+        if (foreign && !cylAjaxCorsAllows(answer.headers, corsOrigin, request.withCredentials)) {
           return this.blocked(request, 'blocked by CORS', url);
         }
         const pageHeaders: Record<string, Object> = {};

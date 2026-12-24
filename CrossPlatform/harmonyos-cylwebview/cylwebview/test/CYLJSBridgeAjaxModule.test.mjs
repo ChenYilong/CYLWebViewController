@@ -714,3 +714,90 @@ test('a held call that throws does not drop the calls behind it', async () => {
   assert.equal(t.sent.length, 1);
   assert.equal(failed[0].error, 'failed');
 });
+
+// [EN] One request of a page to `url`; `handler` answers every hop. [CN] 页面向 `url` 发出的一个请求；每一跳由 `handler` 应答。
+const run = async (handler, { method = 'GET', url, view = 'https://app.example', href = 'https://app.example/index.html', withCredentials = false, value = null }) => {
+  const t = make(handler, view);
+  t.call('open', { id: 1, method, url, href, async: true, withCredentials });
+  t.call('send', value === null ? { id: 1 } : { id: 1, bodyType: 'String', value });
+  await t.done();
+  return t;
+};
+const allow = (origin, extra = {}) => ({ 'access-control-allow-origin': origin, ...extra });
+const credentials = { 'access-control-allow-credentials': 'true' };
+
+test('a page without an origin is allowed by Access-Control-Allow-Origin: null, with and without credentials', async () => {
+  const opaque = { url: 'https://api.example/x', view: 'null', href: 'null' };
+  for (const withCredentials of [false, true]) {
+    const t = await run(() => reply(200, allow('null', credentials), 'ok'), { ...opaque, withCredentials });
+    assert.equal(t.sent[0].headers.get('Origin'), 'null');
+    assert.equal(t.props().at(-1).responseText, 'ok', 'withCredentials ' + withCredentials);
+  }
+  const put = await run((r) => reply(200, allow('null', { ...credentials, 'access-control-allow-methods': 'PUT' }), 'ok'),
+    { ...opaque, method: 'PUT', withCredentials: true });
+  assert.deepEqual(put.sent.map((r) => r.method), ['OPTIONS', 'PUT']);
+  assert.equal(put.props().at(-1).responseText, 'ok');
+  const normal = await run(() => reply(200, allow('null', credentials), 'no'), { url: 'https://api.example/x', withCredentials: true });
+  assert.equal(normal.props().at(-1).status, 0);
+});
+
+test('a redirect on another origin is preflighted again, also without a change of origin', async () => {
+  const t = await run((r) => {
+    const cors = allow('https://app.example', { 'access-control-allow-methods': 'PUT' });
+    if (r.method === 'OPTIONS') return reply(204, cors);
+    return r.url.endsWith('/x') ? reply(307, { ...cors, location: '/y' }) : reply(200, cors, 'ok');
+  }, { method: 'PUT', url: 'https://b.example/x' });
+  assert.deepEqual(t.sent.map((r) => r.method + ' ' + r.url), ['OPTIONS https://b.example/x', 'PUT https://b.example/x',
+    'OPTIONS https://b.example/y', 'PUT https://b.example/y']);
+  assert.equal(t.props().at(-1).responseText, 'ok');
+});
+
+const back = (first, last) => (r) => r.url.startsWith('https://other.example')
+  ? reply(307, { ...first, location: 'https://app.example/y' }) : reply(200, { ...last, 'set-cookie': 'a=1' }, 'mine');
+
+test('a redirect from another origin back to the page: no cookie, Origin null and the CORS check', async () => {
+  const request = { method: 'POST', url: 'https://other.example/x', value: 'a=1' };
+  const t = await run(back(allow('*'), allow('null')), request);
+  assert.equal(t.sent[1].headers.get('Origin'), 'null');
+  assert.equal(t.sent[1].headers.get('Cookie'), undefined);
+  assert.deepEqual(t.jar, []);
+  assert.equal(t.props().at(-1).responseText, 'mine');
+  for (const last of [{}, allow('https://app.example')]) {
+    const refused = await run(back(allow('*'), last), request);
+    assert.equal(refused.props().at(-1).status, 0);
+    assert.equal(refused.props().at(-1).responseText, undefined);
+  }
+});
+
+test('the same with credentials: cookies are sent and stored, and the answer must allow "null"', async () => {
+  const request = { method: 'POST', url: 'https://other.example/x', value: 'a=1', withCredentials: true };
+  const first = allow('https://app.example', credentials);
+  const t = await run(back(first, allow('null', credentials)), request);
+  assert.equal(t.sent[1].headers.get('Origin'), 'null');
+  assert.equal(t.sent[1].headers.get('Cookie'), 'sid=1');
+  assert.deepEqual(t.jar, [['https://app.example/y', 'a=1']]);
+  assert.equal(t.props().at(-1).responseText, 'mine');
+  const star = await run(back(first, allow('*', credentials)), request);
+  assert.equal(star.props().at(-1).status, 0);
+});
+
+test('a non-simple request that comes back to the page is preflighted with Origin null', async () => {
+  const t = await run((r) => {
+    const cors = allow(r.url.startsWith('https://other.example') ? 'https://app.example' : 'null', { 'access-control-allow-methods': 'PUT' });
+    if (r.method === 'OPTIONS') return reply(204, cors);
+    return r.url.startsWith('https://other.example') ? reply(307, { ...cors, location: 'https://app.example/y' }) : reply(200, cors, 'mine');
+  }, { method: 'PUT', url: 'https://other.example/x' });
+  assert.deepEqual(t.sent.map((r) => r.method + ' ' + r.url), ['OPTIONS https://other.example/x', 'PUT https://other.example/x',
+    'OPTIONS https://app.example/y', 'PUT https://app.example/y']);
+  assert.deepEqual(t.sent.slice(2).map((r) => r.headers.get('Origin')), ['null', 'null']);
+  assert.equal(t.props().at(-1).responseText, 'mine');
+});
+
+test('a chain that stays on the page origin sends no Origin, sends the cookie and needs no CORS', async () => {
+  const t = await run((r, n) => n === 1 ? reply(307, { location: '/there' }) : reply(200, {}, 'mine'),
+    { method: 'PUT', url: 'https://app.example/go', value: 'a=1' });
+  assert.deepEqual(t.sent.map((r) => r.method + ' ' + r.url), ['PUT https://app.example/go', 'PUT https://app.example/there']);
+  assert.deepEqual(t.sent.map((r) => r.headers.get('Origin')), [undefined, undefined]);
+  assert.equal(t.sent[1].headers.get('Cookie'), 'sid=1');
+  assert.equal(t.props().at(-1).responseText, 'mine');
+});
