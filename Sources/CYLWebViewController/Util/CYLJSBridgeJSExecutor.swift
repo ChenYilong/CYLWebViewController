@@ -51,7 +51,24 @@ public class CYLJSBridgeJSExecutor: NSObject {
         // [CN] FIX: [147] frame 的地址在 `run` 内读取，即在主线程（WebKit 对象属于主线程；本方法也会在网络回调中被调用）。
         let run = { [weak webView] in
             var script = javaScriptString
-            if let origin = origin, origin != "null" {
+            if origin == "null" {
+                // [EN] FIX: [162] A frame without an origin (sandboxed, `data:`) has no origin to compare: it is compared by its address. A frame that went to another
+                //      site since the call (its `location.href` differs from the address WebKit gave) gets nothing. A frame whose own address is `about:` (or none, a
+                //      `javascript:` frame) is still checked: it must still be an `about:` document.
+                // [CN] FIX: [162] 没有源的 frame（sandbox、`data:`）无法比较源：改为比较其地址。调用之后已跳转到其他站点的 frame（其 `location.href` 与 WebKit 给出的地址
+                //      不同）什么也得不到。自身地址为 `about:`（或没有地址，如 `javascript:` frame）的 frame 同样检查：它必须仍是 `about:` 文档。
+                onFrameAddressRead?(Thread.isMainThread)
+                let address = frame.request.url
+                let condition: String
+                if let address = address, address.scheme?.lowercased() != "about", address.scheme?.lowercased() != "javascript" {
+                    // [EN] Without the fragment: a `#` change keeps the document. [CN] 不含 fragment：`#` 的变化不换文档。
+                    let withoutFragment = address.absoluteString.components(separatedBy: "#")[0]
+                    condition = "location.href.split('#')[0] === '\(escapeForSingleQuotedLiteral(withoutFragment))'"
+                } else {
+                    condition = "location.protocol === 'about:'"
+                }
+                script = "if (\(condition)) { \(javaScriptString) }"
+            } else if let origin = origin {
                 let quoted = escapeForSingleQuotedLiteral(origin)
                 // [EN] A frame whose own address is `about:` (srcdoc, about:blank) has the parent's origin in WebKit's frame info, but its
                 //      `location.origin` is "null": there `self.origin` is the inherited one.
