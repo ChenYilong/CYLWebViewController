@@ -25,12 +25,12 @@ dependencyResolutionManagement {
             filter { includeGroupByRegex("com\\.github\\.ChenYilong(\\..+)?") }
         }
         // [EN] CYLLocalProxy (CYLCURLNetworking), the opt-in HTTPDNS proxy of CYLWebViewHttpDns: a static Maven repository inside the GitHub repository,
-        //      pinned by commit (not by branch). Only the group `com.chenyilong` is asked from it.
+        //      pinned by commit (not by branch). Only the group `io.github.chenyilong` is asked from it.
         // [CN] CYLLocalProxy（CYLCURLNetworking），CYLWebViewHttpDns 可选启用的 HTTPDNS 代理：GitHub 仓库内的静态 Maven 仓库，
-        //      按提交固定（不按分支）。只有 group `com.chenyilong` 向它请求。
+        //      按提交固定（不按分支）。只有 group `io.github.chenyilong` 向它请求。
         exclusiveContent {
-            forRepository { maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/2358b7bdbdffe733df8b2b5f5b95e96836c324b1/Binaries/android/maven") }
-            filter { includeGroup("com.chenyilong") }
+            forRepository { maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/dc46c8d1532a8065394e45f496620eb0998ece30/Binaries/android/maven") }
+            filter { includeGroup("io.github.chenyilong") }
         }
     }
 }

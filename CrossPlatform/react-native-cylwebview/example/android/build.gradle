@@ -31,8 +31,8 @@ allprojects {
         // [EN] CYLLocalProxy (CYLCURLNetworking) for the core's opt-in `CYLWebViewHttpDns`: a static Maven repository, pinned by commit.
         // [CN] 核心可选启用的 `CYLWebViewHttpDns` 所用的 CYLLocalProxy（CYLCURLNetworking）：静态 Maven 仓库，按提交固定。
         maven {
-            url "https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/2358b7bdbdffe733df8b2b5f5b95e96836c324b1/Binaries/android/maven"
-            content { includeGroup "com.chenyilong" }
+            url "https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/dc46c8d1532a8065394e45f496620eb0998ece30/Binaries/android/maven"
+            content { includeGroup "io.github.chenyilong" }
         }
     }
 }
