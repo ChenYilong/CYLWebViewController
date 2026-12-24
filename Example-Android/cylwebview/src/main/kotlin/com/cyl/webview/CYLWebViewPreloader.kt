@@ -93,9 +93,9 @@ object CYLWebViewPreloader {
             override fun onPageFinished(view: WebView, url: String?) {
                 // [EN] One step per page: a second `onPageFinished` of the same page (a redirect) is ignored.
                 // [CN] 每个页面只前进一步：同一页面的第二次 `onPageFinished`（重定向）被忽略。
-                if (index !in urls.indices || !step.ends(url) || finishedIndex == index) return
+                if (index !in urls.indices || !step.ends(url, urls[index]) || finishedIndex == index) return
                 finishedIndex = index
-                if (!step.failed) loaded.add(urls[index])
+                if (step.succeeded) loaded.add(urls[index])
                 next()
             }
 
@@ -121,6 +121,9 @@ object CYLWebViewPreloader {
         var failed = false
             private set
 
+        /** [EN] Whether the page counts as loaded: it started and had no error. [CN] 页面是否算加载成功：已开始且没有出错。 */
+        val succeeded: Boolean get() = started && !failed
+
         fun reset() {
             started = false
             failed = false
@@ -134,8 +137,20 @@ object CYLWebViewPreloader {
             if (started || sameAddress) failed = true
         }
 
-        /** [EN] Whether this finish ends the current page. [CN] 此次结束是否属于当前页面。 */
-        fun ends(url: String?): Boolean = started && url != "about:blank"
+        /**
+         * [EN] Whether this finish ends the current page: the page has started, or the finish names [address], the page's own (a page that ends
+         *      before its start event would else wait for the time limit). [CN] 此次结束是否属于当前页面：页面已开始，或结束事件给出的就是
+         *      该页面自己的地址 [address]（否则在开始事件之前结束的页面要等到超时）。
+         */
+        fun ends(url: String?, address: String? = null): Boolean =
+            url != "about:blank" && (started || (url != null && address != null && normalized(url) == normalized(address)))
+
+        /** [EN] Scheme and host in lower case, an empty path as `/`, as the web view reports an address. [CN] 协议与主机小写、空路径记为 `/`，与 WebView 上报的地址一致。 */
+        private fun normalized(address: String): String = runCatching {
+            val uri = java.net.URI(address)
+            val path = uri.rawPath.orEmpty().ifEmpty { "/" }
+            "${uri.scheme.lowercase()}://${uri.rawAuthority.lowercase()}$path${uri.rawQuery?.let { "?$it" }.orEmpty()}${uri.rawFragment?.let { "#$it" }.orEmpty()}"
+        }.getOrDefault(address)
     }
 
     private class Prerendered(val webView: CYLWebView) {
