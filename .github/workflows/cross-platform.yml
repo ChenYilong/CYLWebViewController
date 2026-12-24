@@ -65,7 +65,7 @@ jobs:
       - name: Ajax hook, the unit tests of cyl-ajax-hook on the merged engine
         run: node TS/test/ajax-hook-engine.test.js
       - name: Ajax hook, the bridge hook
-        run: node --test TS/test/ajax-hook-bridge.test.js
+        run: node --test TS/test/ajax-hook-bridge.test.js TS/test/iframe-forwarding.test.js
       - name: Conformance of the wire protocol
         run: node --test CrossPlatform/bridge-js/test/conformance.test.js CrossPlatform/bridge-js/test/ajax-hook-script.test.js
       - name: The shared tab images are their Android vector drawables
@@ -145,12 +145,13 @@ jobs:
       #      then; Gradle keeps what it downloaded. A build error does not match and fails at once.
       # [CN] Maven Central 有时会对共享 runner 返回 429 Too Many Requests（CYLTabBarController 的 CI 中出现过）：只在这种情况下重试；
       #      Gradle 会保留已下载的内容。构建错误不会匹配，会立即失败。
-      - name: assembleDebug (retried on a rate limit)
+      # [EN] The unit and device test sources of the library are compiled, not run. [CN] 库的单元测试与设备测试源码只编译，不运行。
+      - name: assembleDebug and compile the library's test sources (retried on a rate limit)
         shell: bash
         run: |
           set -o pipefail
           for attempt in 1 2 3; do
-            if gradle -p Example-Android --console=plain :app:assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            if gradle -p Example-Android --console=plain :app:assembleDebug :cylwebview:compileDebugUnitTestKotlin :cylwebview:compileDebugAndroidTestKotlin 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
               exit 0
             fi
             if ! grep -q "Too Many Requests" "$RUNNER_TEMP/gradle.log"; then
@@ -265,6 +266,11 @@ jobs:
       - name: flutter build apk --release
         working-directory: CrossPlatform/flutter_cylwebview/example
         run: flutter build apk --release
+      # [EN] The plugin's Kotlin unit tests are compiled, not run; the build above wrote gradlew.
+      # [CN] 插件的 Kotlin 单元测试只编译，不运行；gradlew 由上面的构建生成。
+      - name: Compile the Kotlin unit tests of the Android plugin
+        working-directory: CrossPlatform/flutter_cylwebview/example/android
+        run: ./gradlew :cyl_web_view_controller:compileDebugUnitTestKotlin
 
   # [EN] Compile check, as the one above: the React Native plugin compiles the Android core's sources too. One architecture, no test.
   #      The workflow has no path filter, so a change under Example-Android/cylwebview starts it.

@@ -3,7 +3,8 @@
 #      yaml test cases"). See docs/CI.md.
 #      - changes: a push that changed only documents skips the jobs below (scripts/ci-changes.sh, scripts/ci-docs-only.sh).
 #      - shellcheck: the CI scripts, and the test cases of scripts/ci-docs-only.sh.
-#      - js-bundle: the JavaScript the package ships is what TS/src builds (scripts/ts-bundle-check.sh).
+#      - js-bundle: the JavaScript the package ships is what TS/src builds (scripts/ts-bundle-check.sh), and
+#        the copies of the other platforms are up to date (scripts/sync-bridge-js.js --check).
 #      - spm: the package manifest parses; the library, every product and every test target build for the iOS simulator.
 #      - unit-tests: the package tests on an iOS simulator (scripts/unit-tests.sh).
 #      - demo: the demo app, which uses the local package (scripts/ci-build-example.sh).
@@ -14,7 +15,8 @@
 #      结合所有分支的新增功能，追加ci yaml 测试用例"）。见 docs/CI.md。
 #      - changes：只改文档的推送跳过下面的任务（scripts/ci-changes.sh、scripts/ci-docs-only.sh）。
 #      - shellcheck：CI 脚本，以及 scripts/ci-docs-only.sh 的测试用例。
-#      - js-bundle：包内发布的 JavaScript 与 TS/src 的构建结果一致（scripts/ts-bundle-check.sh）。
+#      - js-bundle：包内发布的 JavaScript 与 TS/src 的构建结果一致（scripts/ts-bundle-check.sh），
+#        其他平台的拷贝也是最新的（scripts/sync-bridge-js.js --check）。
 #      - spm：包的 manifest 可解析；库、全部 product 与全部测试 target 可为 iOS 模拟器编译。
 #      - unit-tests：在 iOS 模拟器上运行包测试（scripts/unit-tests.sh）。
 #      - demo：使用本地包的 Demo App（scripts/ci-build-example.sh）。
@@ -92,6 +94,9 @@ jobs:
         with:
           node-version: 22
       - run: bash scripts/ts-bundle-check.sh
+      # [EN] The copies Android, Flutter, React Native and HarmonyOS ship are those of TS/src. [CN] Android、Flutter、React Native、鸿蒙发布的拷贝与 TS/src 一致。
+      - name: The bridge script copies of the other platforms are up to date
+        run: node scripts/sync-bridge-js.js --check
 
   spm:
     name: SwiftPM manifest and library build

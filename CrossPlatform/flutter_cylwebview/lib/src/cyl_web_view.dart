@@ -281,8 +281,9 @@ class CYLWebView extends StatefulWidget {
 
   /// [EN] true: the native web view is taken from the Android library's `CYLWebViewPool` and given back when the widget
   ///      is disposed; the core keeps a spare web view ready by itself (`CYLWebViewPool.refillsWhenIdle`), and
-  ///      `CYLWebViewPool.prepare` in the host app only makes the very first widget faster too. The pool is used only when [allowedOriginRules] are those of the pool's configuration; otherwise a web
-  ///      view is made as usual. Read once, when the native view is created.
+  ///      `CYLWebViewPool.prepare` in the host app only makes the very first widget faster too. The pool is used only when [allowedOriginRules], [ajaxSameSiteHosts] and [ajaxMaxResponseBytes], and on
+  ///      the Android side `requiresOriginScoping` and `ajaxConnectionFactory`, are those of the pool's
+  ///      configuration; otherwise a web view is made as usual. Read once, when the native view is created.
   /// [CN] 为 true 时，原生 WebView 取自 Android 库的 `CYLWebViewPool`，组件销毁时归还；核心会自行准备一个备用 WebView
   ///      （`CYLWebViewPool.refillsWhenIdle`），宿主 App 调用 `CYLWebViewPool.prepare` 只会让第一个组件也更快。仅当 [allowedOriginRules]、[ajaxSameSiteHosts]、[ajaxMaxResponseBytes] 与复用池配置相同时才使用复用池，
   ///      否则照常新建。仅在创建原生视图时读取一次。
