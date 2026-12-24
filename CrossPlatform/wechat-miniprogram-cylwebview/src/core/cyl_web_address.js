@@ -7,22 +7,40 @@
 const { cylStripHash, cylPageFragment } = require('../cyl-web-view/cyl_jsbridge_hash')
 
 /**
- * [EN] Turns what the user typed into the address to load: surrounding spaces are removed, a text without a scheme gets
- *      one (http for this machine: localhost, 127.0.0.1, 10.0.2.2; https otherwise). An empty text gives ''.
- *      CYLSearchViewController has the same completion since 4b8e0123 (CYLSearchURLCompletion.completedURL, which a
- *      URL field's history is recorded with); its rule also gives http to every IP literal and to *.localhost. This file
- *      stays plain JavaScript, because cyl-web-view needs no other package (TODO: one rule, docs/Examples.md).
- * [CN] 把用户输入的文本变为要加载的地址：去掉首尾空格，给没有协议的文本补上协议（本机 localhost、127.0.0.1、10.0.2.2 用 http，
- *      其余用 https）。空文本返回 ''。CYLSearchViewController 自 4b8e0123 起有相同的补全（CYLSearchURLCompletion.completedURL，
- *      URL 输入框的历史即按它记录）；其规则还给所有 IP 字面量与 *.localhost 补 http。本文件保持纯 JavaScript，
- *      因为 cyl-web-view 不需要其他包（TODO：统一为一条规则，见 docs/Examples.md）。
+ * [EN] Turns what the user typed into the address to load, by the rule of CYLSearchViewController
+ *      (CYLSearchURLCompletion.completedURL): surrounding spaces are removed; an empty text gives ''; a text with a
+ *      scheme stays; any other (also `//host`) gets http for localhost, *.localhost and every IP literal, else https.
+ *      Repeated here because cyl-web-view needs no other package.
+ * [CN] 按 CYLSearchViewController 的规则（CYLSearchURLCompletion.completedURL）把用户输入的文本变为要加载的地址：去掉首尾空格；
+ *      空文本返回 ''；带协议的文本保持原样；其他（含 `//host`）对 localhost、*.localhost 与所有 IP 字面量补 http，其余补
+ *      https。因为 cyl-web-view 不需要其他包，规则在此重复实现。
  */
 function cylAddressForInput(text) {
   const input = String(text == null ? '' : text).trim()
-  if (!input) return ''
-  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(input)) return input
-  if (/^(localhost|127\.0\.0\.1|10\.0\.2\.2)([:/]|$)/.test(input)) return 'http://' + input
-  return 'https://' + input
+  if (!input || cylHasScheme(input)) return input
+  const rest = input.startsWith('//') ? input.substring(2) : input
+  return (cylIsLocalOrLiteralHost(cylHostOfInput(rest)) ? 'http://' : 'https://') + rest
+}
+
+// [EN] `localhost:8765` is a host with a port, not a scheme. [CN] `localhost:8765` 是带端口的主机，不是协议。
+function cylHasScheme(text) {
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(text)) return true
+  const prefix = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(text)
+  return prefix !== null && !/^[0-9]{1,5}([/?#][\s\S]*)?$/.test(text.substring(prefix[0].length))
+}
+
+// [EN] The host of a text without a scheme, without user information and port. [CN] 无协议文本中的主机，不含用户信息与端口。
+function cylHostOfInput(text) {
+  const authority = text.split(/[/?#]/)[0]
+  const host = authority.substring(authority.lastIndexOf('@') + 1)
+  if (host.startsWith('[')) return host.substring(0, host.indexOf(']') + 1)
+  return host.split(':')[0]
+}
+
+function cylIsLocalOrLiteralHost(host) {
+  const name = host.toLowerCase()
+  return name === 'localhost' || name.endsWith('.localhost') || (name.startsWith('[') && name.endsWith(']')) ||
+    /^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$/.test(name)
 }
 
 /**

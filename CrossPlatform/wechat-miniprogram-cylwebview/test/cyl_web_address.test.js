@@ -12,24 +12,35 @@ const fs = require('fs')
 const path = require('path')
 const { cylAddressForInput, cylAddressOfPage, CYLWebAddressHistory, CYLWebAddressMemoryCache, cylEncodeHash } = require('../src/index')
 
-test('a text without a scheme gets one: http for this machine, https otherwise', () => {
-  assert.strictEqual(cylAddressForInput('example.org'), 'https://example.org')
-  assert.strictEqual(cylAddressForInput('  example.org/a?b=1#c  '), 'https://example.org/a?b=1#c')
-  assert.strictEqual(cylAddressForInput('localhost:8765/index.html'), 'http://localhost:8765/index.html')
-  assert.strictEqual(cylAddressForInput('localhost'), 'http://localhost')
-  assert.strictEqual(cylAddressForInput('127.0.0.1/x'), 'http://127.0.0.1/x')
-  assert.strictEqual(cylAddressForInput('10.0.2.2:80'), 'http://10.0.2.2:80')
-  assert.strictEqual(cylAddressForInput('localhost.example.org'), 'https://localhost.example.org')
-})
-
-test('a text with a scheme is kept; an empty text gives nothing', () => {
-  assert.strictEqual(cylAddressForInput('http://example.org'), 'http://example.org')
-  assert.strictEqual(cylAddressForInput('HTTPS://Example.org/A'), 'HTTPS://Example.org/A')
-  assert.strictEqual(cylAddressForInput('ftp://example.org'), 'ftp://example.org')
-  assert.strictEqual(cylAddressForInput(''), '')
-  assert.strictEqual(cylAddressForInput('   '), '')
-  assert.strictEqual(cylAddressForInput(null), '')
-  assert.strictEqual(cylAddressForInput(undefined), '')
+test('a typed text becomes an address by the rule of CYLSearchViewController', () => {
+  const table = [
+    ['example.org', 'https://example.org'],
+    ['  example.org/a?b=1#c  ', 'https://example.org/a?b=1#c'],
+    ['localhost.example.org', 'https://localhost.example.org'],
+    ['user@example.org:8443', 'https://user@example.org:8443'],
+    ['//example.org/a', 'https://example.org/a'],
+    ['1.2.3', 'https://1.2.3'],
+    ['256.0.0.1', 'https://256.0.0.1'],
+    ['localhost', 'http://localhost'],
+    ['LocalHost:8765/index.html', 'http://LocalHost:8765/index.html'],
+    ['app.localhost:3000', 'http://app.localhost:3000'],
+    ['127.0.0.1/x', 'http://127.0.0.1/x'],
+    ['10.0.2.2:80', 'http://10.0.2.2:80'],
+    ['192.168.1.20:8080/a', 'http://192.168.1.20:8080/a'],
+    ['8.8.8.8', 'http://8.8.8.8'],
+    ['[::1]:8765/x', 'http://[::1]:8765/x'],
+    ['//localhost/x', 'http://localhost/x'],
+    ['http://example.org', 'http://example.org'],
+    ['HTTPS://Example.org/A', 'HTTPS://Example.org/A'],
+    ['ftp://example.org', 'ftp://example.org'],
+    ['about:blank', 'about:blank'],
+    ['mailto:a@example.org', 'mailto:a@example.org'],
+    ['', ''],
+    ['   ', ''],
+    [null, ''],
+    [undefined, ''],
+  ]
+  for (const [typed, address] of table) assert.strictEqual(cylAddressForInput(typed), address, String(typed))
 })
 
 test('the address of a page reported by bindload has no bridge messages, and keeps its own fragment', () => {
