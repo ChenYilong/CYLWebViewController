@@ -353,7 +353,8 @@ List<CYLScenarioInfo> cylRunAll(List<CYLScenarioInfo> infos) => [for (final info
 /// [EN] [text] without blanks around it and without one pair of brackets. [CN] 去掉首尾空白与一对方括号后的 [text]。
 String cylBareIp(String text) {
   final bare = text.trim();
-  return bare.startsWith('[') && bare.endsWith(']') ? bare.substring(1, bare.length - 1) : bare;
+  // [EN] Only an IPv6 address is written in brackets. [CN] 只有 IPv6 地址用方括号书写。
+  return bare.startsWith('[') && bare.endsWith(']') && bare.contains(':') ? bare.substring(1, bare.length - 1) : bare;
 }
 
 /// [EN] True for an IPv4 or IPv6 address written out, as on Android; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true（与 Android 一致）；不做域名解析。

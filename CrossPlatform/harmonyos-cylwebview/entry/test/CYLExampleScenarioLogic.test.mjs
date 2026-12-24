@@ -495,7 +495,7 @@ test('only an IP literal goes into the url, IPv6 in one pair of brackets', async
     assert.equal(M.cylIsIpLiteral(good), true, good);
   }
   const url = 'https://<real IP>/login';
-  for (const bad of ['', ' ', 'abc', '[]', '<real IP>']) assert.equal(M.cylRefusesUrlIp(url, bad), true, bad);
+  for (const bad of ['', ' ', 'abc', '[]', '[1.2.3.4]', '<real IP>']) assert.equal(M.cylRefusesUrlIp(url, bad), true, bad);
   for (const good of [' 1.2.3.4 ', '2001:db8::1', '[2001:db8::1]']) assert.equal(M.cylRefusesUrlIp(url, good), false, good);
   assert.equal(M.cylRefusesUrlIp('https://a.example/', ''), false);
   assert.equal(M.cylUrlWithIp(url, ' 1.2.3.4 '), 'https://1.2.3.4/login');

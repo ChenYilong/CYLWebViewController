@@ -363,6 +363,9 @@ class CYLExamplePanelRunnerTest {
         assertEquals(null, cylMappingRefusal(mapOf("GitHub.com" to "x"), true, "github.com=1.2.3.4"))
         assertEquals("type_pairs", cylMappingRefusal(own, true, "github.com=[[::1]]"))
         assertEquals("type_pairs", cylMappingRefusal(own, true, "github.com=[]"))
+        // [EN] Brackets are IPv6 syntax only. [CN] 方括号只用于 IPv6。
+        assertEquals("type_pairs", cylMappingRefusal(own, true, "github.com=[1.2.3.4]"))
+        assertEquals(listOf("c.d"), cylMissingHosts(mapOf("GitHub.com" to "x", "c.d" to "x"), "github.com=1.2.3.4"))
         assertEquals("type_pairs", cylMappingRefusal(own, true, ""))
         assertEquals("no_host", cylMappingRefusal(own, true, "a.b=1.2.3.4"))
         assertEquals(null, cylMappingRefusal(own, false, ""))
@@ -373,6 +376,7 @@ class CYLExamplePanelRunnerTest {
         val url = "https://<real IP>/login"
         assertEquals(false, cylRefusesUrlIp(url, " [2001:db8::1] "))
         assertEquals(true, cylRefusesUrlIp(url, "[]"))
+        assertEquals(true, cylRefusesUrlIp(url, "[1.2.3.4]"))
         assertEquals("https://[2001:db8::1]/login", cylUrlWithIp(url, "[2001:db8::1]"))
     }
 

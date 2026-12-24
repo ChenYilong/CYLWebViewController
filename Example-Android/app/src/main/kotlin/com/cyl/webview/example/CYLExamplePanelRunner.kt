@@ -147,16 +147,21 @@ fun cylRefusesMapping(ownMapping: Map<String, String>, turnsMappingOn: Boolean, 
 fun cylMappingRefusal(ownMapping: Map<String, String>, turnsMappingOn: Boolean, text: String?): String? {
     if (ownMapping.isEmpty() || !turnsMappingOn) return null
     val typed = cylUsableMapping(text) ?: return "type_pairs"
-    val hosts = typed.keys.map { it.lowercase(java.util.Locale.ROOT) }.toSet()
     return when {
-        !ownMapping.keys.all { it.lowercase(java.util.Locale.ROOT) in hosts } -> "no_host"
+        cylMissingHosts(ownMapping, text).isNotEmpty() -> "no_host"
         !typed.values.all { cylIsIpLiteral(cylBareIp(it)) } -> "type_pairs"
         else -> null
     }
 }
 
-/** [EN] [text] without blanks around it and without one pair of brackets. [CN] 去掉首尾空白与一对方括号后的 [text]。 */
-fun cylBareIp(text: String): String = text.trim().let { if (it.startsWith('[') && it.endsWith(']')) it.substring(1, it.length - 1) else it }
+/** [EN] The hosts of the card that the typed mapping leaves out; names compare in any case. [CN] 输入的映射缺少的卡片主机；主机名不区分大小写。 */
+fun cylMissingHosts(ownMapping: Map<String, String>, text: String?): List<String> {
+    val typed = cylUsableMapping(text)?.keys.orEmpty()
+    return ownMapping.keys.filter { host -> typed.none { it.equals(host, ignoreCase = true) } }
+}
+
+/** [EN] [text] without blanks around it and without one pair of brackets. Only an IPv6 address is written in brackets. [CN] 去掉首尾空白与一对方括号后的 [text]；只有 IPv6 地址用方括号书写。 */
+fun cylBareIp(text: String): String = text.trim().let { if (it.startsWith('[') && it.endsWith(']') && ':' in it) it.substring(1, it.length - 1) else it }
 
 /** [EN] True for an IPv4 or IPv6 address written out; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true；不做任何域名解析。 */
 fun cylIsIpLiteral(text: String): Boolean {

@@ -435,7 +435,8 @@ export function cylSettleMs(card: CYLCard): number {
 /** [EN] `text` without blanks around it and without one pair of brackets. [CN] 去掉首尾空白与一对方括号后的 `text`。 */
 export function cylBareIp(text: string): string {
   const bare = text.trim();
-  return bare.startsWith('[') && bare.endsWith(']') ? bare.substring(1, bare.length - 1) : bare;
+  // [EN] Only an IPv6 address is written in brackets. [CN] 只有 IPv6 地址用方括号书写。
+  return bare.startsWith('[') && bare.endsWith(']') && bare.includes(':') ? bare.substring(1, bare.length - 1) : bare;
 }
 
 function cylIsIpv4(text: string): boolean {

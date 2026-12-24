@@ -185,7 +185,7 @@ void main() {
       expect(cylIsIpLiteral(good), isTrue, reason: good);
     }
     const url = 'https://<real IP>/login';
-    for (final bad in ['', ' ', 'abc', '[]', '<real IP>']) {
+    for (final bad in ['', ' ', 'abc', '[]', '[1.2.3.4]', '<real IP>']) {
       expect(cylRefusesUrlIp(url, bad), isTrue, reason: bad);
     }
     for (final good in [' 1.2.3.4 ', '2001:db8::1', '[2001:db8::1]']) {

@@ -88,6 +88,30 @@ void main() {
     expect(calls, ['true', 'true', 'true', 'true']);
   });
 
+  // [EN] The case with the IP in the url loads nothing without an IP: a failed load would count as its pass.
+  // [CN] URL 中写 IP 的用例没有 IP 时什么都不加载：否则加载失败会算作它通过。
+  test('the card with the IP in the url runs only with an IP', () async {
+    _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final loaded = <String>[];
+    final model = _model(load: (url, _) async {
+      loaded.add(url);
+      return null;
+    }, evaluate: (_) async => null);
+    final info = model.infos.firstWhere((card) => card.id == 'dnsIpInUrl');
+    for (final text in ['', 'abc']) {
+      model.setInput(info, text);
+      await model.run(info);
+      expect(model.message, contains('real IP'), reason: text);
+      expect(model.runs[info.id], isNull, reason: text);
+      expect(loaded, isEmpty, reason: text);
+    }
+    model.setInput(info, '2001:db8::1');
+    await model.run(info);
+    expect(loaded.last, 'https://[2001:db8::1]/login');
+  });
+
   // [EN] A card without `fallbackToSystemDns` runs with true, a DNS case with its own value, and the app's value comes back after each run.
   // [CN] 没有 `fallbackToSystemDns` 的卡片以 true 运行，DNS 用例以自己的值运行，每次运行后恢复 App 的值。
   test('the system-DNS fallback of the app comes back after each run', () async {
