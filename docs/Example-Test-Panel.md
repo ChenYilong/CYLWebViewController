@@ -64,9 +64,21 @@ both on (an earlier build, host mapping off), the reloaded page shows 23 PASS of
 crash. `scripts/ios-scenarios-test.sh` 19/19; `node --test scripts/shared-scenarios.test.js` 6/6; the package tests (`CYLWebViewController-Package`)
 162 with 3 skipped and 0 failures, plus 2 in the Objective-C target.
 
-**TODO (not verified) / 未验证：** the effect of `cronetTransport`, `webViewPool`, `eventLog` (no event was shown),
-`removeCookiesMissingInWebView`, `offlinePackage` and the three page-rule switches; an origin rule typed into a field;
-the hook on a POST (`githubLoginPost`); a device; screenshots in the image repository.
+**Verified by taps (2026-12-25, own iOS 26.5 iPhone 15 simulator, load average 300 to 1000; screenshots and server log kept outside the repository) / 2026-12-25 用点击验证：**
+
+| Item / 项目 | What was done, what was seen / 做了什么，看到什么 |
+|:---|:---|
+| `cronetTransport` | A hooked POST to a local test server, switch off, on, off: with it on the request headers change (`Accept-Encoding` gains `br`, no `Accept` or `Accept-Language`). / 开关关、开、关各发一次 hook POST：开启时请求头改变。 |
+| `webViewPool` | Reopened the browser 3 times with it on: each time the web view on screen existed before the open. 3 times with it off: each time a new one. / 开启时 3 次重开浏览器，屏幕上的 web view 都是打开前已存在的；关闭时 3 次都是新建的。 |
+| `eventLog` | A request to a closed port: the panel lists `requestFailed http://127.0.0.1:1/x`. / 请求未监听端口后，面板列出该事件。 |
+| `removeCookiesMissingInWebView` | A cookie set by the page, then deleted with the write hook off. Switch off: the app's request still sent it after reloads. Switch on: after a reload it sent no cookie. / 关闭时页面删掉的 cookie 仍随请求发送；开启并重新加载后不再发送。 |
+| `offlinePackage` | Typed `cyl-offline://shop.example.com/` in a new browser: the page shows 4 PASS. / 页面显示 4 项 PASS。 |
+| Page rules, typed into the fields / 在输入框中键入规则 | `hookIncludedPages` = another origin: `fetch` is not hooked; `hookExcludedPages` = the page's origin: not hooked; `cookieHookExcludedPages` = the page's origin: the page's set and get flags are 0. Off again: hooked, flags 1. / 三个开关都按预期生效，关闭后恢复。 |
+| Pull to refresh / 下拉刷新 | A swipe down: the server got a second request for the page. / 服务器收到第二次页面请求。 |
+| Retry | On the error page, after starting the server, a tap on Retry loaded the page. / 错误页上点击 Retry 后页面加载成功。 |
+| A load WebKit refuses / WebKit 拒绝的加载 | `http://127.0.0.1:9/` typed once: a blank page, the field shows `about:blank`, no error page. / 输入一次：空白页，地址栏显示 `about:blank`，没有错误页。 |
+
+**TODO (not verified) / 未验证：** the hook on a POST of a real login (`githubLoginPost`); a device; screenshots in the image repository.
 The data file's `verified` texts of the two GitHub scenarios still say the native probe was not run.
 
 ## Design / 设计
