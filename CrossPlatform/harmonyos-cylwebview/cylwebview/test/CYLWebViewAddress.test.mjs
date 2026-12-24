@@ -63,3 +63,23 @@ test('a history button is enabled by the answer of the controller', () => {
 test('a controller that cannot be asked enables no history button', () => {
   assert.equal(cylHistoryStepAllowed(() => { throw new Error('the controller is not attached'); }), false);
 });
+
+// [EN] The cases of CYLSearchURLCompletionTest (Android): one rule for the address field on every platform. [CN] CYLSearchURLCompletionTest（Android）的用例：各平台地址栏同一规则。
+test('the shared address rule: localhost names and every IP literal get http', () => {
+  for (const [typed, address] of [
+    ['app.localhost:3000', 'http://app.localhost:3000'], ['LOCALHOST/x', 'http://LOCALHOST/x'], ['10.0.2.2:8766', 'http://10.0.2.2:8766'],
+    ['192.168.1.20/admin', 'http://192.168.1.20/admin'], ['[::1]:8080/x', 'http://[::1]:8080/x'], ['[fe80::1]', 'http://[fe80::1]'],
+    ['user@localhost:9000', 'http://user@localhost:9000'], ['999.1.1.1', 'https://999.1.1.1'], ['1.2.3.example', 'https://1.2.3.example'],
+    ['user@example.com', 'https://user@example.com'], ['[::1', 'http://[::1'],
+  ]) assert.equal(cylAddressForInput(typed), address, typed);
+});
+
+test('the shared address rule: a scheme stays, a port is no scheme, // gets one, nothing stays nothing', () => {
+  for (const text of ['about:blank', 'mailto:someone@example.com', 'data:text/html,<b>x</b>', 'javascript:void(0)', 'tel:+123', 'name:123456']) {
+    assert.equal(cylAddressForInput(text), text);
+  }
+  assert.equal(cylAddressForInput('example.com:65535?x=1'), 'https://example.com:65535?x=1');
+  assert.equal(cylAddressForInput('//example.com/x'), 'https://example.com/x');
+  assert.equal(cylAddressForInput('//localhost:8080'), 'http://localhost:8080');
+  assert.equal(cylAddressForInput('   '), '');
+});

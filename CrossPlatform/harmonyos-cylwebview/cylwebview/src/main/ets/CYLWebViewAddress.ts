@@ -2,24 +2,43 @@
 // [CN] 纯 TypeScript，不导入 ArkUI 与 ArkWeb，因此 `node --test` 可以运行（test/CYLWebViewAddress.test.mjs）。
 
 /**
- * [EN] Turns what the user typed in the address field into the address to load (Android: `CYLWebViewActivity.addressForInput`).
- *      A text without a scheme gets one: http for this machine (localhost, 127.0.0.1), https otherwise. The text is
- *      trimmed first. Since CYLSearchViewController 4b8e0123 the container's default is the library's
- *      CYLSearchURLCompletion.completedURL; this function stays exported, with its node tests, for apps that pass it as addressForInput.
- *      Here *.localhost names, and every IP literal except 127.0.0.1, get https.
- * [CN] 把用户在地址栏输入的文本变为要加载的地址（Android：`CYLWebViewActivity.addressForInput`）。没有协议的文本会补上协议：
- *      本机（localhost、127.0.0.1）用 http，其余用 https。先去掉首尾空白。自 CYLSearchViewController 4b8e0123 起，容器默认使用库的 CYLSearchURLCompletion.completedURL；本函数连同其 node 测试
- *      仍然导出，供把它作为 addressForInput 传入的应用使用。本函数对 *.localhost 名称以及 127.0.0.1 以外的所有 IP 字面量补 https。
+ * [EN] Turns what the user typed in the address field into the address to load, by the shared rule of the address field
+ *      (CYLSearchViewController's `CYLSearchURLCompletion.completedURL`, the container's default): surrounding spaces are removed; an
+ *      empty text stays empty; a text with a scheme stays; any other (also `//host`) gets http for localhost, *.localhost and every
+ *      IP literal, else https. Repeated here as plain TypeScript for apps and node tests that use it without the field.
+ * [CN] 按地址栏的共用规则（CYLSearchViewController 的 `CYLSearchURLCompletion.completedURL`，即容器默认值）把用户输入的文本变为要加载的地址：
+ *      去掉首尾空白；空文本仍为空；带协议的文本保持原样；其他（含 `//host`）对 localhost、*.localhost 与所有 IP 字面量补 http，其余补 https。
+ *      这里以纯 TypeScript 重复实现，供不使用地址栏的应用与 node 测试使用。
  */
 export function cylAddressForInput(text: string): string {
   const trimmed = text.trim();
-  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(trimmed)) {
+  if (trimmed === '' || cylHasScheme(trimmed)) {
     return trimmed;
   }
-  if (/^(localhost|127\.0\.0\.1)([:\/]|$)/.test(trimmed)) {
-    return 'http://' + trimmed;
+  const rest = trimmed.startsWith('//') ? trimmed.substring(2) : trimmed;
+  return (cylIsLocalOrLiteralHost(cylHostOfInput(rest)) ? 'http://' : 'https://') + rest;
+}
+
+// [EN] `localhost:8765` is a host with a port, not a scheme. [CN] `localhost:8765` 是带端口的主机，不是协议。
+function cylHasScheme(text: string): boolean {
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(text)) {
+    return true;
   }
-  return 'https://' + trimmed;
+  const prefix = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(text);
+  return prefix !== null && !/^[0-9]{1,5}([\/?#][\s\S]*)?$/.test(text.substring(prefix[0].length));
+}
+
+// [EN] The host of a text without a scheme, without user information and port. [CN] 无协议文本中的主机，不含用户信息与端口。
+function cylHostOfInput(text: string): string {
+  const authority = text.split(/[\/?#]/)[0];
+  const host = authority.substring(authority.lastIndexOf('@') + 1);
+  return host.startsWith('[') ? host.split(']')[0] + ']' : host.split(':')[0];
+}
+
+function cylIsLocalOrLiteralHost(host: string): boolean {
+  const name = host.toLowerCase();
+  return name === 'localhost' || name.endsWith('.localhost') || (name.startsWith('[') && name.endsWith(']')) ||
+    /^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$/.test(name);
 }
 
 /**
