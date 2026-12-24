@@ -167,6 +167,8 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
     }
 
     private fun switchesChanged(selected: List<CYLIndexPath>) {
+        // [EN] A run owns the switches: a tap is put back. [CN] 运行期间开关归运行所有：点击会被撤销。
+        if (busy) return syncSwitches()
         val on = selected.map { it.item }.toSet()
         val messages = ArrayList<String>()
         toggles.forEachIndexed { index, toggle ->
@@ -209,13 +211,14 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
                 override fun menuTitleForSection(section: Int) = "Switches"
                 override fun menuTitleForItemAtIndexPath(indexPath: CYLIndexPath) = toggles[indexPath.item].title
                 override fun menuSubtitleForItemAtIndexPath(indexPath: CYLIndexPath): String? = toggles[indexPath.item].let { it.unavailable ?: it.subtitle }
-                override fun menuItemIsEnabledAtIndexPath(indexPath: CYLIndexPath) = toggles[indexPath.item].unavailable == null
+                override fun menuItemIsEnabledAtIndexPath(indexPath: CYLIndexPath) = !busy && toggles[indexPath.item].unavailable == null
             }
             menuDelegate = object : CYLMenuDelegate {
                 override fun menuDidChangeSelectedItems(menu: Any, indexPaths: List<CYLIndexPath>) = switchesChanged(indexPaths)
             }
             reloadMenuData()
         }
+        locks.add("switches") { switchList.reloadMenuData() }
         switchBlock = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(switchList, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -228,6 +231,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
                         // [EN] Go applies the mappings to a running proxy. [CN] “前往”把映射应用到正在运行的代理。
                         override fun searchBarViewSearchButtonClicked(searchBarView: CYLSearchBarView) {
                             searchBarView.hideKeyboard()
+                            if (busy) return
                             // [EN] A blank or broken mapping is refused; the running one stays. [CN] 空白或格式错误的映射被拒绝；正在生效的保持不变。
                             if (!stateOf(toggle.id)) return
                             val mappings = cylUsableMapping(searchBarView.text)
@@ -236,6 +240,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
                     }
                 }
                 fields[toggle.id] = field
+                locks.add("fields") { field.isEnabled = it; field.alpha = if (it) 1f else 0.4f }
                 addView(field, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { setMargins(dp(8), dp(4), dp(8), dp(4)) })
             }
             // [EN] The switches this platform cannot serve, with the reason (the same text is the long press of the tag). [CN] 本平台无法提供的开关及原因（同一文字也是标签的长按提示）。

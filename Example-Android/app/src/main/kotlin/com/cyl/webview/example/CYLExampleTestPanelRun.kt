@@ -159,4 +159,5 @@ internal fun CYLExampleTestPanel.runAll() {
 
 internal fun CYLExampleTestPanel.setBusy(value: Boolean) {
     locks.set(value)
+    syncSwitches()
 }

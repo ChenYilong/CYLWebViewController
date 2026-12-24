@@ -236,6 +236,7 @@ internal fun CYLExampleTestPanel.outcomeView(outcome: CYLPanelOutcome): View = L
 internal fun CYLExampleTestPanel.buildCardChips() {
     listBody.removeAllViews()
     locks.clear("list")
+    locks.clear("showcase")
     listBody.addView(section(str(R.string.cyl_panel_showcase, showcase.demos.size)))
     listBody.addView(showcase.view())
     listBody.addView(summaryStrip())

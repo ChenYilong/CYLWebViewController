@@ -351,6 +351,19 @@ class CYLExamplePanelRunnerTest {
     }
 
     @Test
+    fun aPersonsActionDoesNothingDuringARun() {
+        val busy = CYLPanelBusy()
+        var count = 0
+        busy.unlessBusy { count++ }
+        busy.set(true)
+        busy.unlessBusy { count++ }
+        assertEquals(1, count)
+        busy.set(false)
+        busy.unlessBusy { count++ }
+        assertEquals(2, count)
+    }
+
+    @Test
     fun aCardThatCouldNotStartLosesItsOlderStatus() {
         val statuses = linkedMapOf("a" to "Passed", "b" to "Failed")
         val outcomes = hashMapOf("a" to "ok", "b" to "no")

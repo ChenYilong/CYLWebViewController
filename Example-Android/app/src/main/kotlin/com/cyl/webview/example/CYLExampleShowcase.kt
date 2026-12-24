@@ -149,7 +149,9 @@ internal class CYLExampleShowcase(private val context: Context, private val pane
         if (used.isEmpty()) addView(look.text(if (language == "zh") "无：没有需要开关的功能" else "None: nothing to turn on or off", 13f))
         else addView(cylExampleReadOnlyTags(context, used.map { panel.toggleTitle(it) }, used.indices.filter { demo.switches.getValue(used[it]) }), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(look.text(CYLShowcase.compareLine(demo, language), 12f, look.dim).apply { setPadding(0, look.dp(4), 0, 0) })
-        addView(look.button(if (language == "zh") "打开示例" else "Open demo", true) { panel.say(open(demo)) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val openDemo = look.button(if (language == "zh") "打开示例" else "Open demo", true) { panel.locks.unlessBusy { panel.say(open(demo)) } }
+        panel.locks.add("showcase") { openDemo.isEnabled = it; openDemo.alpha = if (it) 1f else 0.4f }
+        addView(openDemo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
     /** [EN] Opens [demo]; returns why it could not, or null. [CN] 打开 [demo]；无法打开时返回原因，否则返回 null。 */

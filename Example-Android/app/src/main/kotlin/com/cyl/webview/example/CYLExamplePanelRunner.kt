@@ -144,7 +144,8 @@ fun cylRefusesTap(toggleId: String, on: Boolean, text: String?): Boolean = toggl
 
 /**
  * [EN] What a run locks: the controls registered here are disabled while it goes, also one that is made during the run (a view that is rebuilt).
- * [CN] 运行期间锁定的内容：在此登记的控件在运行中被禁用，运行中新建的控件（视图重建）也一样。
+ *      [unlessBusy] is for a person's action that must do nothing then.
+ * [CN] 运行期间锁定的内容：在此登记的控件在运行中被禁用，运行中新建的控件（视图重建）也一样。[unlessBusy] 用于此时必须无效的用户操作。
  */
 class CYLPanelBusy {
     var isBusy = false
@@ -165,6 +166,10 @@ class CYLPanelBusy {
     fun set(busy: Boolean) {
         isBusy = busy
         controls.values.forEach { group -> group.forEach { it(!busy) } }
+    }
+
+    fun unlessBusy(action: () -> Unit) {
+        if (!isBusy) action()
     }
 }
 
