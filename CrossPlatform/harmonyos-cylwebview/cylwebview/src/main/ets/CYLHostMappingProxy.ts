@@ -159,6 +159,22 @@ export function cylIsLocalAddress(ip: string): boolean {
   return (g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80;
 }
 
+/** [EN] Bypass rules as the proxy gets them: trimmed, lower case, without blanks and repeats. [CN] 交给代理的绕过规则：去空白、转小写、去掉空项与重复项。 */
+export function cylBypassRules(rules: string[]): string[] {
+  const out: string[] = [];
+  rules.forEach((rule: string): void => {
+    const text = rule.trim().toLowerCase();
+    if (text !== '' && out.indexOf(text) < 0) {
+      out.push(text);
+    }
+  });
+  return out;
+}
+
+export function cylSameRules(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((rule: string, index: number): boolean => rule === b[index]);
+}
+
 /** [EN] Runs asynchronous works one after another, in the order they were asked; a failure does not stop the next. [CN] 按请求顺序依次执行异步任务；某个失败不影响下一个。 */
 export class CYLSerialQueue {
   private tail: Promise<void> = Promise.resolve();

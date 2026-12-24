@@ -19,7 +19,7 @@ import { socket, connection } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import {
   CYLConnectSession, CYLHostMappingTable, CYLProxyClient, CYLProxyNetwork, CYLProxyUpstream, CYLProxyLifecycle,
-  cylCloseQuietly, cylStopProxyServer,
+  cylCloseQuietly, cylStopProxyServer, cylBypassRules, cylSameRules,
   CYLOrderedWriter, cylOrderedUpstream, cylOnSocketEnd,
   cylParseHostMappings
 } from './CYLHostMappingProxy';
@@ -100,6 +100,9 @@ export class CYLWebHostMapping {
   private static table: CYLHostMappingTable = new CYLHostMappingTable();
   private static server: socket.TCPSocketServer | null = null;
   private static port: number = 0;
+  private static bypass: string[] = [];
+  // [EN] The bypass rules of the proxy override in place. [CN] 当前代理覆盖所用的绕过规则。
+  private static applied: string[] = [];
   private static sessions: Set<CYLConnectSession> = new Set<CYLConnectSession>();
   private static lifecycle: CYLProxyLifecycle = new CYLProxyLifecycle(
     (): Promise<string | null> => CYLWebHostMapping.startProxy(), (): Promise<void> => CYLWebHostMapping.stopProxy());
@@ -116,6 +119,20 @@ export class CYLWebHostMapping {
 
   static set fallbackToSystemDns(value: boolean) {
     CYLWebHostMapping.table.fallbackToSystemDns = value;
+  }
+
+  /**
+   * [EN] Hosts the proxy leaves out: pages reach them directly and the mapping does not apply to them. The rule syntax of `ProxyConfig.insertBypassRule`
+   *      (API 15+): a host name or IP, with wildcards, for example "*.example.com". Read by `enable`; call it again to apply a change while enabled.
+   * [CN] 不经代理的主机：页面直接连接，映射对它们不生效。规则语法同 `ProxyConfig.insertBypassRule`（API 15+）：主机名或 IP，可用通配符，
+   *      例如 "*.example.com"。由 `enable` 读取；启用期间修改后需再次调用 `enable` 生效。
+   */
+  static get bypassRules(): string[] {
+    return CYLWebHostMapping.bypass.slice();
+  }
+
+  static set bypassRules(rules: string[]) {
+    CYLWebHostMapping.bypass = cylBypassRules(rules);
   }
 
   /** [EN] The port of the local proxy while enabled, else 0. [CN] 启用期间本地代理的端口，否则为 0。 */
@@ -140,7 +157,14 @@ export class CYLWebHostMapping {
 
   private static async startProxy(): Promise<string | null> {
     if (CYLWebHostMapping.server !== null) {
-      return null;
+      if (cylSameRules(CYLWebHostMapping.applied, CYLWebHostMapping.bypass)) {
+        return null;
+      }
+      const reason: string | null = await CYLWebHostMapping.applyOverride();
+      if (reason !== null) {
+        await CYLWebHostMapping.stopProxy();
+      }
+      return reason;
     }
     const server = socket.constructTCPSocketServerInstance();
     try {
@@ -179,16 +203,28 @@ export class CYLWebHostMapping {
         (): void => session.clientClosed());
     });
     CYLWebHostMapping.server = server;
+    const reason: string | null = await CYLWebHostMapping.applyOverride();
+    if (reason !== null) {
+      CYLWebHostMapping.stopServer();
+    }
+    return reason;
+  }
+
+  private static applyOverride(): Promise<string | null> {
     return new Promise<string | null>((resolve: (value: string | null) => void): void => {
       try {
+        const rules: string[] = CYLWebHostMapping.bypass.slice();
         const config = new webview.ProxyConfig();
         config.insertProxyRule('http://127.0.0.1:' + CYLWebHostMapping.port.toString(), webview.ProxySchemeFilter.MATCH_HTTPS);
         config.insertDirectRule(webview.ProxySchemeFilter.MATCH_HTTP);
+        rules.forEach((rule: string): void => {
+          config.insertBypassRule(rule);
+        });
         webview.ProxyController.applyProxyOverride(config, (): void => {
+          CYLWebHostMapping.applied = rules;
           resolve(null);
         });
       } catch (error) {
-        CYLWebHostMapping.stopServer();
         resolve('applyProxyOverride failed: ' + (error as BusinessError).message);
       }
     });

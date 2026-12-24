@@ -490,3 +490,17 @@ test('the ArkTS glue has the switch and hands the fallback to the session', asyn
   assert.match(glue, /static set fallbackToSystemDns/);
   assert.match(glue, /this\.table\.fallback\(/);
 });
+
+test('bypass rules: trimmed, blanks and repeats dropped, the order kept', () => {
+  assert.deepEqual(m.cylBypassRules([' *.Example.com ', '', 'a.test', '*.example.com', '  ']), ['*.example.com', 'a.test']);
+});
+
+test('the ArkTS glue hands the bypass rules to the proxy configuration, again when they changed', async () => {
+  const fs = await import('node:fs');
+  const glue = fs.readFileSync(new URL('../src/main/ets/CYLWebHostMapping.ets', import.meta.url), 'utf8');
+  assert.match(glue, /static set bypassRules/);
+  assert.match(glue, /config\.insertBypassRule\(rule\)/);
+  assert.match(glue, /cylSameRules\(CYLWebHostMapping\.applied, CYLWebHostMapping\.bypass\)/);
+  assert.equal(m.cylSameRules(['a', 'b'], ['a', 'b']), true);
+  assert.equal(m.cylSameRules(['a'], ['a', 'b']), false);
+});
