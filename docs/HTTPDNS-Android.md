@@ -50,12 +50,12 @@ CYLWebViewHttpDns.disable()
   而不被系统 DNS 掩盖时设为 `false`（[Example-DNS-Pollution.md](Example-DNS-Pollution.md) 的 DNS 用例 B）。它立即作用于正在运行的代理，也作用于之后创建的代理，
   并在 `disable` / `enable` 之后保持。对应 `CYLLocalProxy.fallbackToSystemDns`（库中的 volatile 属性，代理线程能看到变化）。
 - **[EN]** The library depends on `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2` from the CYLCURLNetworking static Maven repository, pinned by
-  commit `dc46c8d1` in `Example-Android/settings.gradle.kts` (exclusive content for the group `io.github.chenyilong`). It needs `INTERNET`
+  commit `dc46c8d1` in `Example-Android/settings.gradle.kts` (exclusive content for this one module). It needs `INTERNET`
   (the core declares it) and `ACCESS_NETWORK_STATE` (the app declares it). The Kotlin package is unchanged.
 - **[CN]** 库依赖 CYLCURLNetworking 静态 Maven 仓库中的 `io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2`，在 `Example-Android/settings.gradle.kts` 中按提交 `dc46c8d1` 固定
-  （group `io.github.chenyilong` 独占该仓库）。需要 `INTERNET`（核心已声明）与 `ACCESS_NETWORK_STATE`（由 App 声明）。Kotlin 包名不变。
-- **[EN]** An app that named the old group `com.chenyilong` in its own Gradle files changes the repository address and the group filter to the ones below.
-- **[CN]** 在自己的 Gradle 文件里写过旧 group `com.chenyilong` 的 App，需要把仓库地址与 group 过滤改成下面的内容。
+  （仅这一个模块由该仓库独占）。需要 `INTERNET`（核心已声明）与 `ACCESS_NETWORK_STATE`（由 App 声明）。Kotlin 包名不变。
+- **[EN]** An app that named the old group `com.chenyilong` in its own Gradle files changes the repository address and the filter to the ones below. The filter names the module, not the group, because the other CYL Android libraries have the same group `io.github.chenyilong`. An app that also uses the Cronet example below adds a second line, `includeModule("io.github.chenyilong", "cyl-curl-networking-cronet")`, because that artifact comes from the same repository.
+- **[CN]** 在自己的 Gradle 文件里写过旧 group `com.chenyilong` 的 App，需要把仓库地址与过滤改成下面的内容。过滤写模块而不是 group，因为其他 CYL Android 库使用同一个 group `io.github.chenyilong`。同时使用下面 Cronet 示例的 App 再加一行 `includeModule("io.github.chenyilong", "cyl-curl-networking-cronet")`，因为该构件来自同一个仓库。
 
 ```kotlin
 // settings.gradle.kts, dependencyResolutionManagement.repositories
@@ -63,7 +63,7 @@ CYLWebViewHttpDns.disable()
 // [CN] CYLLocalProxy（CYLCURLNetworking）：GitHub 仓库内的静态 Maven 仓库，按提交固定（不按分支）。
 exclusiveContent {
     forRepository { maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/dc46c8d1532a8065394e45f496620eb0998ece30/Binaries/android/maven") }
-    filter { includeGroup("io.github.chenyilong") }
+    filter { includeModule("io.github.chenyilong", "cyl-curl-networking-local-proxy") }
 }
 ```
 

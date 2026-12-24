@@ -126,7 +126,7 @@ method both have, the native one runs.
 ```groovy
 maven {
   url "https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/dc46c8d1532a8065394e45f496620eb0998ece30/Binaries/android/maven"
-  content { includeGroup "io.github.chenyilong" }
+  content { includeModule "io.github.chenyilong", "cyl-curl-networking-local-proxy" }
 }
 ```
 
