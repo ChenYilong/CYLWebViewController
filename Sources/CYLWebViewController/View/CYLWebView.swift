@@ -236,10 +236,33 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     ///      watches the status here, so it does not take the delegate slot. [CN] 每个将被显示的导航应答（App 的 delegate 允许之后）都会调用。`CYLWebBrowserViewController` 等容器在此监听状态码，因此不占用 delegate 位置。
     public var navigationResponseHandler: ((WKWebView, WKNavigationResponse) -> Void)?
 
+    // [EN] The navigation that started last and the address it asked for (`webView.url` is that address while a navigation is provisional).
+    // [CN] 最近开始的导航及其请求的地址（导航处于 provisional 阶段时，`webView.url` 就是该地址）。
+    private var provisionalNavigation: WKNavigation?
+    private var provisionalURL: URL?
+
+    /// [EN] Called when WebKit shows `about:blank` for an address that the navigation asked for (an address it refuses to open, such as port 9: measured on iOS 26.5, no failure
+    ///      call arrives, only `didStartProvisional` with that address, then `didCommit` and `didFinish` with `about:blank`). Never called for a navigation that asked for `about:blank` itself.
+    /// [CN] 当 WebKit 对导航所请求的地址显示 `about:blank` 时调用（WebKit 拒绝打开的地址，如 9 端口：在 iOS 26.5 上测得没有任何失败回调，只有带该地址的
+    ///      `didStartProvisional`，随后是 `about:blank` 的 `didCommit` 与 `didFinish`）。导航本身请求 `about:blank` 时绝不调用。
+    public var navigationRefusedHandler: ((WKWebView, URL) -> Void)?
+
+    @objc(webView:didStartProvisionalNavigation:)
+    open func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        provisionalNavigation = navigation
+        provisionalURL = webView.url
+        realNavigationDelegate?.webView?(webView, didStartProvisionalNavigation: navigation)
+    }
+
     // [EN] Called when the page content starts to arrive.
     // [CN] 页面内容开始返回时调用
     @objc(webView:didCommitNavigation:)
     open func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if navigation === provisionalNavigation, let asked = provisionalURL, asked.scheme?.lowercased() != "about",
+           webView.url?.absoluteString == "about:blank" {
+            navigationRefusedHandler?(webView, asked)
+        }
+        provisionalNavigation = nil
         // [EN] FIX: [18] `didCommit` is called for a new document only (not for a `#fragment` change or `pushState`, which keep the document): the native requests of the
         //      page that this document replaces are cancelled.
         // [CN] FIX: [18] `didCommit` 只在新文档提交时调用（`#fragment` 变化与 `pushState` 保持原文档，不会调用）：被本文档取代的页面所发起的原生请求会被取消。

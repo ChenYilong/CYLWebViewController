@@ -92,9 +92,9 @@ final class CYLWebHostMappingTests: XCTestCase {
     }
 
     /// [EN] iOS 17 (measured on 17.5): WebKit sends https through `proxyConfigurations` (wss is not measured); a plain http request never reaches the proxy, so a mapped
-    ///      http host does not load there. On newer systems (measured on 26.5) plain http goes through it too, and the tests below expect the page to load.
+    ///      http host does not load there. On 26.5 (measured) plain http goes through it too, and the tests below expect the page to load; they assume that iOS 18 and 27 behave like 26.5, which nobody measured (no iOS 18 simulator).
     /// [CN] iOS 17（在 17.5 上测得）：WebKit 把 https 交给 `proxyConfigurations`（wss 未测）；普通 http 请求到不了代理，所以映射的 http 域名在那里无法加载。
-    ///      较新系统（在 26.5 上测得）普通 http 也经过代理，下面的测试期望页面能加载。
+    ///      26.5 上（实测）普通 http 也经过代理，下面的测试期望页面能加载；它们假定 iOS 18 与 27 的行为和 26.5 相同，这一点没有人测过（没有 iOS 18 模拟器）。
     private var plainHTTPReachesTheProxy: Bool { ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 18 }
 
     /// [EN] Loads an https address of a mapped name (port 8099: the local server takes the connection the proxy makes; the TLS part fails) and returns the address the proxy connected to
