@@ -523,6 +523,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     //      typed, Retry loads that address again, and the page before it stays in the history (Back reaches it).
     // [CN] WebKit 拒绝打开 `address` 并显示 `about:blank`（没有失败回调，见 `CYLWebView.navigationRefusedHandler`）：错误页显示用户输入的地址，重试再次加载该地址，
     //      之前的页面留在历史中（后退可以回到它）。
+    // [EN] Measured on iOS 26.5: Forward to that entry shows a blank `about:blank` page (no error page, the field shows `about:blank`). Not handled. [CN] iOS 26.5 实测：前进到该条目时显示空白的 `about:blank` 页面（没有错误页，地址栏显示 `about:blank`）。未处理。
     func navigationRefused(of webView: WKWebView, address: URL) {
         guard webView === currentWebView else { return }
         failedURL = address
