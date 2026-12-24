@@ -278,12 +278,10 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
   `TRACE` or `TRACK` is dropped on Android and HarmonyOS and sent on iOS.
 - **[CN]** 值为 `CONNECT`、`TRACE`、`TRACK` 的方法覆盖头（`X-HTTP-Method`、`X-HTTP-Method-Override`、`X-Method-Override`）
   在 Android 与 HarmonyOS 上被丢弃，在 iOS 上会发送。
-- **[EN]** `statusText` is a translated system text on iOS and the server's text elsewhere.
-- **[CN]** `statusText` 在 iOS 上是系统的本地化文字，其他平台是服务器返回的文字。
-- **[EN]** `PROPFIND`, `PROPPATCH`, `LOCK` and `SEARCH` are sent on iOS and refused with 405 on HarmonyOS. On Android it depends
-  on the connection: the default `HttpURLConnection` refuses them with 405.
-- **[CN]** `PROPFIND`、`PROPPATCH`、`LOCK`、`SEARCH` 在 iOS 上会发送，在 HarmonyOS 上以 405 拒绝。Android 上取决于连接：默认的
-  `HttpURLConnection` 以 405 拒绝。
+- **[EN]** `statusText` is a translated system text on iOS, the server's text on Android, and by default a built-in English phrase for the status code on HarmonyOS (empty for a code without one).
+- **[CN]** `statusText` 在 iOS 上是系统的本地化文字，在 Android 上是服务器返回的文字，在 HarmonyOS 上默认是状态码对应的内置英文短语（没有对应短语的状态码为空）。
+- **[EN]** `PROPFIND`, `PROPPATCH`, `LOCK` and `SEARCH` are sent on iOS and refused on HarmonyOS: the page's `XMLHttpRequest` gets an `error` event and status 0, not 405. On Android it depends on the connection: the default `HttpURLConnection` refuses them in the same way.
+- **[CN]** `PROPFIND`、`PROPPATCH`、`LOCK`、`SEARCH` 在 iOS 上会发送，在 HarmonyOS 上被拒绝：页面的 `XMLHttpRequest` 收到 `error` 事件，状态为 0，而不是 405。Android 上取决于连接：默认的 `HttpURLConnection` 以同样方式拒绝。
 - **[EN]** `ajaxSameSiteHosts` is one value per process on iOS and per engine elsewhere.
 - **[CN]** `ajaxSameSiteHosts` 在 iOS 上每个进程一个值，其他平台每个引擎一个值。
 - **[EN]** The property for the hook state has two names: `isAjaxHookActive` (iOS, HarmonyOS) and `isAjaxHookEnabled` (Android,

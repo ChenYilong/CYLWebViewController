@@ -64,9 +64,9 @@
 |:---|:---|:---|:---|:---|:---|:---|
 | Request body lost after interception (XHR, fetch, forms, iframes) | hook, done | n/a: WebView sends bodies itself; opt-in native `ajax` module | n/a: ArkWeb sends bodies itself; opt-in native `ajax` module | Android core | Android core | n/a: the page in `web-view` cannot be scripted |
 | 307 / 308 keep the body | done | done in the native module (20 hops at most) | n/a | Android core | Android core | n/a |
-| Synchronous requests | done: callback order kept in both modes (bodies over 512 KB: late callback in the default mode) | works in the native module (60 s at most) | sync calls through `onPrompt`; no request hook | Android core | Android core | n/a |
+| Synchronous requests | done: callback order kept in both modes (bodies over 512 KB: late callback in the default mode) | works in the native module (60 s at most) | sync calls through `onPrompt`; with the hook on, a synchronous `XMLHttpRequest` ends with an error | Android core | Android core | n/a |
 | Ajax body cache limit | done (age and count) | n/a: no body cache, the body travels with the bridge call | n/a | n/a | n/a | n/a |
-| Pages that must not be hooked | per web view switch; page-side switch; white / black lists of pages; pause while an un-hooked web view is shown; all tested | hook is off by default; `CYLJSBridgeEngine.isAjaxHookEnabled` changes it at run time (from the next page), tested | hook not ported | per widget (`enableAjaxHook`) | one setting for the process (`CYLWebViewHost.config`) | n/a |
+| Pages that must not be hooked | per web view switch; page-side switch; white / black lists of pages; pause while an un-hooked web view is shown; all tested | hook is off by default; `CYLJSBridgeEngine.isAjaxHookEnabled` changes it at run time (from the next page), tested | hook is off by default (`enableAjaxHook`, read when the engine is created); no excluded pages yet | per widget (`enableAjaxHook`) | one setting for the process (`CYLWebViewHost.config`) | n/a |
 | Cookie sync between the page and the app | `WKHTTPCookieStore` copy and the `document.cookie` hook | n/a: `CookieManager` is one store; the native module writes to it and flushes | n/a: `WebCookieManager` is one store | Android core | Android core | n/a: cookies belong to WeChat |
 | Session cookies | synced as they are, tested | one store | one store | Android core | Android core | n/a |
 | Cookie that is deleted in the page | opt-in `removesCookiesMissingInWebView` | one store | one store | Android core | Android core | n/a |
@@ -106,13 +106,13 @@
 | Ajax hook待解决问题总计 | 16 of 16 | 100 | already DONE / 已是 DONE | evidence re-checked; rows annotated where they cited removed code / 已复核，引用已移除代码的行已加注 |
 | sso问题 | 15 of 17 | 88 | No / 否 | step 17: the original login system is not available (cannot replay); step 12 waits for it |
 | WKWebView 高度判断KVO法与JS脚本法对比 | 10 of 12 | 83 | No / 否 | step 12: HarmonyOS `FIT_CONTENT` not run (package unchanged) |
-| WKWebView分享QA环节问题收集 | 13 of 15 | 87 | No / 否 | step 15: HarmonyOS has no `onRenderExited` |
+| WKWebView分享QA环节问题收集 | 13 of 15 | 87 | No / 否 | step 15: HarmonyOS has no `onRenderExited` (2026-12-24: handled in `CYLWebView`, not run; not scored again) |
 | WKWebView吐槽大会 | 15 of 15 | 100 | already DONE / 已是 DONE | evidence re-checked; rows annotated where they cited removed code / 已复核，引用已移除代码的行已加注 |
 | WKWebView适配-基于磁盘文件系统的  Cookie Hook  方案@iTeaTime | 12 of 14 | 86 | No / 否 | step 14: HarmonyOS has no `saveCookieAsync` |
 | WK启动加速 | 8 of 10 | 80 | No / 否 | step 5: HarmonyOS has no pool, preconnect or prefetch (2026-12-24: preconnect and prefetch are written in `CYLWebViewPreloader`, not run; no pool; not scored again) |
 | WWDC2021 吃饭、睡觉和敲代码 | 10 of 10 | 100 | already DONE / 已是 DONE | evidence re-checked; rows annotated where they cited removed code / 已复核，引用已移除代码的行已加注 |
 | ajax hook 补充 | 29 of 29 | 100 | already DONE / 已是 DONE | evidence re-checked; rows annotated where they cited removed code / 已复核，引用已移除代码的行已加注 |
-| iOS内存管理 | 7 of 10 | 70 | No / 否 | step 3: video not watched, images missing; step 5: HarmonyOS `onRenderExited` |
+| iOS内存管理 | 7 of 10 | 70 | No / 否 | step 3: video not watched, images missing; step 5: HarmonyOS `onRenderExited` (2026-12-24: handled in `CYLWebView`, not run; not scored again) |
 | iOS面试题奇葩排行榜 | 10 of 10 | 100 | already DONE / 已是 DONE | evidence re-checked; rows annotated where they cited removed code / 已复核，引用已移除代码的行已加注 |
 | 技术分享-面试题3 | 10 of 10 | 100 | already DONE / 已是 DONE | evidence re-checked; rows annotated where they cited removed code / 已复核，引用已移除代码的行已加注 |
 | 技术分享-面试题4 | 13 of 15 | 87 | No / 否 | step 15: HarmonyOS `saveCookieAsync` |
@@ -180,10 +180,10 @@
   - HarmonyOS (7 steps; the package belongs to another session, nothing was committed there). Run on the Mate 70 Pro
     emulator with an unsigned HAP: page and server share one cookie store, `HttpOnly` is hidden from the page, POST
     bodies of XHR, fetch and forms arrive with the hook off, `getPageHeight()` gives 3000 for a page 3000 px high.
-    Open: `onRenderExited` is not handled (white page, no callback; a temporary handler with `loadUrl` recovered);
+    Open: `onRenderExited` is not handled (white page, no callback; a temporary handler with `loadUrl` recovered) (2026-12-24: handled in `CYLWebView`, not run; not scored again);
     cookies are gone after `aa force-stop` (cause not established); no pool, `prepareForPageLoad` or `prefetchPage` (2026-12-24: the last two are written in `CYLWebViewPreloader`, not run);
     `getPageHeight()` gave 1811 for a short page and `FIT_CONTENT` was not run. The package has no permission,
-    debugging or HTTPDNS code: those are the host app's calls.
+    debugging or HTTPDNS code: those are the host app's calls (2026-12-24: HTTPDNS is now in the package: `CYLWebHostMapping`).
   - Flutter and React Native: closed in this pass (prerender wiring and a content-height case, both run on the
     emulator). Their iOS sides are not written (package scope, [CrossPlatform.md](CrossPlatform.md)).
   - Two videos the notes link (2 steps): not watched; the captions could not be downloaded.
@@ -191,9 +191,9 @@
 - **[CN]** 第三轮（2026-12-13，任务 21）之后仍未完成：笔记共 253 步，20 步未完成（以下 10 步，加上 10 个“关闭本笔记”的行）；第二轮为 90 步。
   - HarmonyOS（7 步；该包属于另一个会话，未在其中提交任何改动）。已用未签名 HAP 在 Mate 70 Pro 模拟器上运行：页面与服务端共用一个
     cookie 存储，`HttpOnly` 对页面不可见；hook 关闭时 XHR、fetch、表单的 POST body 均到达；3000 px 高的页面 `getPageHeight()` 为 3000。
-    未完成：`onRenderExited` 未处理（白屏、无回调；临时加入处理并 `loadUrl` 后可恢复）；`aa force-stop` 之后 cookie 丢失（原因未确定）；
-    没有复用池、`prepareForPageLoad`、`prefetchPage`；短页面的 `getPageHeight()` 为 1811，`FIT_CONTENT` 未运行。包内没有权限、调试、
-    HTTPDNS 代码：这些由宿主 App 调用。
+    未完成：`onRenderExited` 未处理（白屏、无回调；临时加入处理并 `loadUrl` 后可恢复）（2026-12-24：已在 `CYLWebView` 中处理，未运行；未重新评分）；`aa force-stop` 之后 cookie 丢失（原因未确定）；
+    没有复用池、`prepareForPageLoad`、`prefetchPage`（2026-12-24：后两项已写在 `CYLWebViewPreloader` 中，未运行）；短页面的 `getPageHeight()` 为 1811，`FIT_CONTENT` 未运行。包内没有权限、调试、
+    HTTPDNS 代码：这些由宿主 App 调用（2026-12-24：HTTPDNS 现已在包内：`CYLWebHostMapping`）。
   - Flutter 与 React Native：本轮已关闭（接入预渲染、内容高度用例，均已在模拟器上运行）。两者的 iOS 侧尚未编写（属于包的范围，见 CrossPlatform.md）。
   - 笔记链接的两个视频（2 步）：未观看；字幕无法下载。
   - 单点登录（1 步）：笔记自身的失败变体需要原登录系统。

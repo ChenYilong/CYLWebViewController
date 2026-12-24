@@ -155,6 +155,8 @@ The address field against rule 11 of `examples`:
 - TODO (pins): CYLSearchViewController at `76024bdb` names `8af9bfcc` (CYLTableViewPlaceHolder) and `c8e913ff` (CollectionViewClassifyMenu) in its own
   `package.json`; this package pins the newer `37c52061` and `596bf98d` (rule 5 of `examples`; since 2026-12-13 CollectionViewClassifyMenu `da216876`, and since round 4 of that day CYLSearchViewController `4b8e0123` and CollectionViewClassifyMenu `029cf7fe`, then `ee2a1d38` and `10dd7c71`, not compared again). Between them (`git diff --stat`):
   `cyl-tag-button` is unchanged; `cyl-tag-list`, `cyl-placeholder` and `cyl-refresh` are among the folders that changed. Every path resolves; not rendered in WeChat.
+  2026-12-24: the pins are merge commits now (`e3019a4d`, `16bf80e6`, `6883b4fe`, `7f396e06`); CYLSearchViewController `e3019a4d` still names `8af9bfcc` and `c8e913ff`; not rendered in WeChat.
+  2026-12-24：固定提交现在都是合并提交（`e3019a4d`、`16bf80e6`、`6883b4fe`、`7f396e06`）；CYLSearchViewController `e3019a4d` 仍写 `8af9bfcc` 与 `c8e913ff`；未在微信中渲染。
 - TODO: run in WeChat DevTools and on a phone with a real AppID and a business domain; rules 1 to 4 of `examples` (tab bar, Demos tab,
   second-level page, glass tags on the gradient whose colours come from the Mac session) are not started on this platform.
 

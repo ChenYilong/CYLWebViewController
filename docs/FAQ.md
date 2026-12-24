@@ -354,12 +354,13 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   `await CYLWebViewPreloader.prerender(url)`, then `CYLWebView(usePrerenderedPage: true)` whose controller loads the
   same address. React Native: `CYLWebViewHost.usesPrerenderedPages = true` and the host calls
   `CYLWebViewPreloader.prerender(context, url)`. The page is not requested again. It is used only when the view's
-  origin rules and Ajax hook switch are those of `CYLWebViewPool.config`. The page runs before modules are
+  configuration and `CYLWebViewPool.config` have the same `allowedOriginRules`, `requiresOriginScoping`, `enableAjaxHook`,
+  `ajaxSameSiteHosts`, `ajaxMaxResponseBytes` and `ajaxConnectionFactory` (the same object). The page runs before modules are
   registered, so a page that calls a module while it loads must call it again.
 - **[CN]** Flutter 与 React Native 可以显示离屏加载好的页面（Android）。Flutter：`await CYLWebViewPreloader.prerender(url)`，然后使用
   `CYLWebView(usePrerenderedPage: true)` 并由其 controller 加载同一地址。React Native：设置
   `CYLWebViewHost.usesPrerenderedPages = true`，宿主调用 `CYLWebViewPreloader.prerender(context, url)`。页面不会再次请求。
-  仅当视图的来源规则与 Ajax hook 开关和 `CYLWebViewPool.config` 相同时才使用。页面在模块注册之前就已运行，因此加载过程中调用模块的
+  仅当视图的配置与 `CYLWebViewPool.config` 的 `allowedOriginRules`、`requiresOriginScoping`、`enableAjaxHook`、`ajaxSameSiteHosts`、`ajaxMaxResponseBytes`、`ajaxConnectionFactory` 都相同（最后一项为同一对象）时才使用。页面在模块注册之前就已运行，因此加载过程中调用模块的
   页面需要重新调用。
 
 ## Camera and microphone / 摄像头与麦克风
@@ -427,9 +428,9 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
 - **[CN]** Android HTTPDNS：`CYLJSBridgeAjaxConnectionFactory`（`CYLJSBridgeConfig.ajaxConnectionFactory`）为原生请求的每一跳
   打开连接，每个预检也一样。对 IP 发起 https 时，SNI 与主机名校验由 App 自行设置。
 
-- **[EN]** Requests that the Ajax hook sends (`enableAjaxHook`) do not use the host mapping by default: they use the system DNS
+- **[EN]** Android: requests that the Ajax hook sends (`enableAjaxHook`) do not use the host mapping by default: they use the system DNS
   unless the app sets `CYLJSBridgeConfig.ajaxConnectionFactory`. On iOS the built-in session of hooked requests follows the mapping.
-- **[CN]** Ajax hook 发出的请求（`enableAjaxHook`）默认不使用主机映射：除非 App 设置 `CYLJSBridgeConfig.ajaxConnectionFactory`，
+- **[CN]** Android：Ajax hook 发出的请求（`enableAjaxHook`）默认不使用主机映射：除非 App 设置 `CYLJSBridgeConfig.ajaxConnectionFactory`，
   否则使用系统 DNS。iOS 上被 hook 请求的内置 session 遵循该映射。
 
 ## User agent / 用户代理

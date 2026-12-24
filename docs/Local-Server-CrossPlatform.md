@@ -69,6 +69,9 @@ server.port; server.origin(); await CYLLocalServer.stop();
 **[EN]** H0 spike: (a) and (b) run on the emulator and work, (c) not tried, (d) API levels recorded ([Local-Server.md](Local-Server.md)). H1 done (pure parser, router, routes, 15 node tests, in CI). H2 done (`CYLLocalServer` on `TCPSocketServer`, `CYLExampleLocalServer`, panel group; compiled; A to F and H run on the Mate 70 Pro emulator). **H3 not built**: (c) was not shown to work, so `hostMapping` stays "not ported" and card G stays "Not available here". H4: the HarmonyOS row of Local-Server.md and the evidence are written; `docs/HTTPDNS-Android.md` is unchanged because no HTTPDNS exists on HarmonyOS. The "nothing was compiled or run" statement below is from before this work.
 **[CN]** H0 探针：（a）（b）已在模拟器上运行且可行，（c）未试，（d）已记录 API 级别（[Local-Server.md](Local-Server.md)）。H1 完成（纯解析器、路由器、路由，15 项 node 测试，已进 CI）。H2 完成（基于 `TCPSocketServer` 的 `CYLLocalServer`、`CYLExampleLocalServer`、面板分组；已编译；A 到 F 与 H 已在 Mate 70 Pro 模拟器上运行）。**H3 未做**：（c）未证明可行，因此 `hostMapping` 仍为“未移植”，卡片 G 仍为“Not available here”。H4：Local-Server.md 的鸿蒙行与证据已写；`docs/HTTPDNS-Android.md` 未改，因为鸿蒙上没有 HTTPDNS。下文“没有编译或运行过任何东西”的说法写于本次工作之前。
 
+**[EN]** Update 2026-12-24: the CONNECT proxy of H3 is written (`CYLWebHostMapping`, https only) and `githubLogin` ran through it on the emulator on 2026-12-19; card G loads an http address, so it cannot pass.
+**[CN]** 2026-12-24 更新：H3 的 CONNECT 代理已编写（`CYLWebHostMapping`，仅 https），2026-12-19 在模拟器上经它运行了 `githubLogin`；卡片 G 加载 http 地址，因此无法通过。
+
 ## HarmonyOS (added 2026-12-18) / 鸿蒙（2026-12-18 新增）
 
 **[EN]** Same three layers as the other platforms. Everything here comes from reading the documentation; **nothing was compiled or run on HarmonyOS**, and the API levels of the first two rows were not found.
