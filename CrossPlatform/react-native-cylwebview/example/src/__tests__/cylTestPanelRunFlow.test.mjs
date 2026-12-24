@@ -223,3 +223,21 @@ test('a run with a host mapping starts from a new proxy', async () => {
   assert.deepEqual(native.log.filter((line) => line.startsWith('hostMapping')), ['hostMapping false', 'hostMapping true']);
   await React.act(async () => tree.unmount());
 });
+
+test('a page that loads late with one wrong check ends with its checks, not as timed out', async () => {
+  const card = autoWith((c) => c.probes.some((p) => p.where !== 'native'));
+  const now = Date.now;
+  let late = 0;
+  Date.now = () => now() + late;
+  try {
+    const tree = await render(async (url) => { if (url !== 'about:blank') late = 28900; return { loaded: true, error: null }; });
+    await open(tree, card);
+    Object.assign(logic.cylProbeRetry, { times: 16, everyMs: 200 });
+    await tap(tree, 'Run', logic.cylSettleMs(card) + 700);
+    assert.ok(texts(tree).some((t) => t.includes('checks passed, failed: ')), texts(tree).join('|'));
+    await React.act(async () => tree.unmount());
+  } finally {
+    Object.assign(logic.cylProbeRetry, { times: 0, everyMs: 0 });
+    Date.now = now;
+  }
+});

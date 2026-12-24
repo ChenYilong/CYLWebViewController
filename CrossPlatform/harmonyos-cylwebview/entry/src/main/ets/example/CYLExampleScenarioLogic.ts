@@ -688,15 +688,17 @@ export const CYL_ASK_AGAIN_TIMES: number = 16;
 export const CYL_ASK_AGAIN_MS: number = 500;
 
 export async function cylAskAgain(count: number, ask: (index: number) => Promise<CYLRunRow>,
-  sleep: (ms: number) => Promise<void>): Promise<CYLRunRow[]> {
+  sleep: (ms: number) => Promise<void>, inTime: () => boolean = (): boolean => true): Promise<CYLRunRow[]> {
   const rows: CYLRunRow[] = [];
   for (let i = 0; i < count; i++) {
     rows.push(await ask(i));
   }
-  for (let again = 0; again < CYL_ASK_AGAIN_TIMES && rows.some((row: CYLRunRow): boolean => !row.ok); again++) {
+  // [EN] The first round always asks every check; later ones stop when the run's time is nearly over.
+  // [CN] 第一轮总是执行全部检查；之后的重问在运行时间即将用完时停止。
+  for (let again = 0; again < CYL_ASK_AGAIN_TIMES && inTime() && rows.some((row: CYLRunRow): boolean => !row.ok); again++) {
     await sleep(CYL_ASK_AGAIN_MS);
     for (let i = 0; i < count; i++) {
-      if (!rows[i].ok) {
+      if (!rows[i].ok && inTime()) {
         rows[i] = await ask(i);
       }
     }

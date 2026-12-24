@@ -313,7 +313,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
   }
 
   /** [EN] Loads the address and evaluates the checks. [CN] 加载地址并执行检查。 */
-  async function loadAndProbe(card: CYLCard, url: string): Promise<CYLRun> {
+  async function loadAndProbe(card: CYLCard, url: string, deadline: number): Promise<CYLRun> {
     // [EN] about:blank first: the end of the previous page (or its late events) is over before the target loads, so a stale event cannot end this run. [CN] 先加载 about:blank：上一个页面（及其迟到的事件）在目标加载前已结束，因此过期事件不会结束本次运行。
     await loadAndWait('about:blank', 5000);
     const result = await loadAndWait(url, CYL_RUN_LIMIT_MS);
@@ -335,7 +335,8 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
         return { ...cylRow(probe, undefined), ok: false, value: cylShorten(String(error)) };
       }
     };
-    const rows = await cylAskAgain(card.probes, ask, (ms) => new Promise<void>((resolve) => setTimeout(() => resolve(), ms)));
+    const rows = await cylAskAgain(card.probes, ask, (ms) => new Promise<void>((resolve) => setTimeout(() => resolve(), ms)),
+      () => Date.now() < deadline);
     return cylRun(false, true, null, rows);
   }
 
@@ -363,7 +364,9 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       const late = new Promise<CYLRun>((resolve) => {
         timer = setTimeout(() => resolve(cylFailedRun(card, 'did not finish loading in 30 s', true)), CYL_RUN_LIMIT_MS);
       });
-      return { run: await Promise.race([loadAndProbe(card, cylResolveUrl(card.url, text)), late]), problem: null };
+      // [EN] One second before the run is cut off. [CN] 在运行被中断前一秒。
+      const deadline = Date.now() + CYL_RUN_LIMIT_MS - 1000;
+      return { run: await Promise.race([loadAndProbe(card, cylResolveUrl(card.url, text), deadline), late]), problem: null };
     } finally {
       clearTimeout(timer);
       await CYLWebViewHttpDns.setFallbackToSystemDns(previousFallback);

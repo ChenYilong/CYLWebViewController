@@ -117,8 +117,8 @@ export function cylExampleScenarioAddress(scenario: CYLCase, fieldText: string =
  * [CN] 在已加载的页面中执行卡片的检查项：`page` 检查用 `WebviewController.runJavaScript` 执行其 JavaScript；`native` 检查从 web view 的
  *      Cookie 存储读取其主机的 Cookie 名称（`WebCookieManager.fetchCookieSync`；鸿蒙只有一个存储，App 与页面共用）。
  */
-export async function cylExampleRunProbes(controller: webview.WebviewController, probes: CYLCaseProbe[]):
-  Promise<CYLRunRow[]> {
+export async function cylExampleRunProbes(controller: webview.WebviewController, probes: CYLCaseProbe[],
+  inTime: () => boolean): Promise<CYLRunRow[]> {
   const ask = async (index: number): Promise<CYLRunRow> => {
     const probe = probes[index];
     try {
@@ -136,5 +136,5 @@ export async function cylExampleRunProbes(controller: webview.WebviewController,
   };
   return cylAskAgain(probes.length, ask, (ms: number): Promise<void> => new Promise<void>((resolve: () => void): void => {
     setTimeout(resolve, ms);
-  }));
+  }), inTime);
 }

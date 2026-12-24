@@ -140,6 +140,7 @@ export struct CYLExampleBrowserPage {
   private waiting: CYLCase | undefined = undefined;
   private waitingDone: (() => void) | undefined = undefined;
   private waitingTimer: number = -1;
+  private runDeadline: number = 0;
   private blankTimer: number = -1;
   private blankFirst: boolean = false;
   private pendingUrl: string = '';
@@ -281,6 +282,8 @@ export struct CYLExampleBrowserPage {
       this.waitingDone = resolve;
       this.blankFirst = true;
       this.pendingUrl = '';
+      // [EN] One second before the run is cut off. [CN] 在运行被中断前一秒。
+      this.runDeadline = Date.now() + CYL_SCENARIO_TIMEOUT_MS - 1000;
       this.waitingTimer = setTimeout((): void => {
         if (this.runId === id && this.waiting === c) {
           this.finish(c, cylRunRows(c.expectLoadFail, false, 'did not finish loading in ' + CYL_SCENARIO_TIMEOUT_MS / 1000 + ' s',
@@ -484,7 +487,7 @@ export struct CYLExampleBrowserPage {
         this.finish(c, cylRunRows(c.expectLoadFail, true, '', []));
         return;
       }
-      cylExampleRunProbes(this.controller, c.probes).then((rows: CYLRunRow[]): void => {
+      cylExampleRunProbes(this.controller, c.probes, (): boolean => Date.now() < this.runDeadline).then((rows: CYLRunRow[]): void => {
         if (this.runId === id && this.waiting === c) {
           this.finish(c, cylRunRows(false, true, '', rows));
         }

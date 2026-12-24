@@ -359,3 +359,12 @@ test('a run with a mapping starts from a new proxy', async () => {
   assert.deepEqual(await calls(true, null), ['disable']);
   assert.deepEqual(await calls(false, null), []);
 });
+
+test('asking again stops at the end of the time and keeps the rows found so far', async () => {
+  const L = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  let asks = 0;
+  const rows = await L.cylAskAgain(2, async (i) => { asks += 1; return new L.CYLRunRow('p' + i, 'p' + i, i === 0, ''); },
+    async () => {}, () => asks < 4);
+  assert.deepEqual(rows.map((r) => r.ok), [true, false]);
+  assert.equal(asks, 4);
+});

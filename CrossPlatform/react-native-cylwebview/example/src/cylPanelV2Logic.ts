@@ -316,16 +316,18 @@ export function cylRow(probe: CYLProbeDef, found: unknown): CYLRow {
 export const cylProbeRetry = { times: 16, everyMs: 500 };
 
 export async function cylAskAgain(probes: CYLProbeDef[], ask: (probe: CYLProbeDef) => Promise<CYLRow>,
-  sleep: (ms: number) => Promise<void>): Promise<CYLRow[]> {
+  sleep: (ms: number) => Promise<void>, inTime: () => boolean = () => true): Promise<CYLRow[]> {
   const rows: CYLRow[] = [];
   for (const probe of probes) {
     rows.push(await ask(probe));
   }
-  for (let again = 0; again < cylProbeRetry.times && rows.some((row) => !row.ok && !row.skipped); again++) {
+  // [EN] The first round always asks every check; later ones stop when the run's time is nearly over, so a late page ends with
+  //      what its checks found. [CN] 第一轮总是执行全部检查；之后的重问在运行时间即将用完时停止，较晚加载的页面以检查结果结束。
+  for (let again = 0; again < cylProbeRetry.times && inTime() && rows.some((row) => !row.ok && !row.skipped); again++) {
     await sleep(cylProbeRetry.everyMs);
     for (const [i, probe] of probes.entries()) {
       const row = rows[i];
-      if (row !== undefined && !row.ok && !row.skipped) {
+      if (row !== undefined && !row.ok && !row.skipped && inTime()) {
         rows[i] = await ask(probe);
       }
     }
