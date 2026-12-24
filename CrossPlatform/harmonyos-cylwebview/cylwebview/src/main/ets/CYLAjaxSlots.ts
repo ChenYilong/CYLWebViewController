@@ -86,3 +86,26 @@ export class CYLAjaxSlots {
     next.wake?.();
   }
 }
+
+/**
+ * [EN] Two caps: keepalive requests outlive their page, and must not hold the slots of the next one.
+ * [CN] 两个并发上限：keepalive 请求在页面离开后继续执行，不能占用下一个页面的名额。
+ */
+export class CYLAjaxPools {
+  private usual: CYLAjaxSlots;
+  private kept: CYLAjaxSlots;
+
+  constructor(max: number, keptMax: number) {
+    this.usual = new CYLAjaxSlots(max);
+    this.kept = new CYLAjaxSlots(keptMax);
+  }
+
+  run<T>(token: string, keepalive: boolean, job: (onAbort: CYLAbortRegistrar) => Promise<T>): Promise<T> {
+    return (keepalive ? this.kept : this.usual).run<T>(token, job);
+  }
+
+  abort(token: string): void {
+    this.usual.abort(token);
+    this.kept.abort(token);
+  }
+}

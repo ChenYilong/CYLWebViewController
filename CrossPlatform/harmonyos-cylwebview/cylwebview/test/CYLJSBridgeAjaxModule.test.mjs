@@ -959,3 +959,32 @@ test('cancelAll of a switched-off hook ends keepalive requests too', () => {
   t.mod.cancelAll();
   assert.deepEqual(t.aborted, [token(1)]);
 });
+
+// [EN] The pools of the real transport: kept requests to a silent server leave the slots of the new page free.
+// [CN] 真实传输层的并发池：发往无响应服务器的保留请求不占用新页面的名额。
+test('keepalive requests have their own slots, so six silent ones do not block the next page', async () => {
+  const { CYLAjaxPools } = await import('../src/main/ets/CYLAjaxSlots.ts');
+  const pools = new CYLAjaxPools(6, 2);
+  const started = [], flags = [];
+  const transport = {
+    send: (r) => { flags.push(r.keepalive === true); return pools.run(r.token, r.keepalive === true, () => { started.push(r.url); return new Promise(() => {}); }); },
+    abort: (t) => pools.abort(t),
+  };
+  const mod = new m.CYLJSBridgeAjaxModule(() => {}, transport, { cookieHeader: () => null, setCookie: () => {} }, codec);
+  const call = (name, params) => mod.methods.get(name)(params, null, 'https://example.com');
+  const send = (id, url, keepalive) => { call('open', { id, method: 'GET', url, href: page, async: true, keepalive }); call('send', { id }); };
+  for (let id = 1; id <= 6; id++) send(id, '/kept' + id, true);
+  mod.cancelAll(true);
+  send(7, '/next', false);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(started.at(-1), 'https://example.com/next');
+  assert.equal(started.length, 3);
+  assert.deepEqual(flags.slice(0, 6), Array(6).fill(true));
+});
+
+test('the preflight of a keepalive request uses its slots too', async () => {
+  const t = make(() => new Promise(() => {}));
+  t.call('open', { id: 1, method: 'PUT', url: 'https://other.example/x', href: page, async: true, keepalive: true });
+  t.call('send', { id: 1 });
+  assert.deepEqual([t.sent[0].method, t.sent[0].keepalive], ['OPTIONS', true]);
+});

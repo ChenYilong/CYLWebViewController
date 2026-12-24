@@ -39,6 +39,8 @@ export interface CYLAjaxRequest {
   timeoutMs: number;
   /** [EN] A transport may stop an answer over this many bytes; the module checks it in any case. [CN] 传输层可在应答超过此字节数时停止接收；模块无论如何都会检查。 */
   maxResponseBytes?: number;
+  /** [EN] `fetch(…, {keepalive: true})`: it may run after its page was left. [CN] `fetch(…, {keepalive: true})`：可能在页面离开后仍在执行。 */
+  keepalive?: boolean;
 }
 
 /** [EN] The entry point for HTTPDNS and for the network library of the app. [CN] 接入 HTTPDNS 与 App 网络库的位置。 */
@@ -940,7 +942,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     if (unsafe.length > 0) {
       headers.set('Access-Control-Request-Headers', unsafe.join(','));
     }
-    const answer = await this.transport.send({ token: request.key, method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout });
+    const answer = await this.transport.send({ token: request.key, method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout,
+      keepalive: request.keepalive });
     if (request.aborted) {
       return this.errorProperties(request, 0, 'aborted', 'abort');
     }
@@ -1055,7 +1058,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           }
         }
         const answer = await this.transport.send({ token: request.key, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout,
-          maxResponseBytes: limit });
+          maxResponseBytes: limit, keepalive: request.keepalive });
         const answered = answer.url;
         if (answered === undefined || answered === '') {
           return this.blocked(request, 'blocked by CORS', url);

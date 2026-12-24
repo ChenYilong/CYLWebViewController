@@ -11,7 +11,7 @@ import { util } from '@kit.ArkTS';
 import { hidebug } from '@kit.PerformanceAnalysisKit';
 import { CYLAjaxBodyCollector } from './CYLAjaxSizeLimit';
 import { CYLAjaxCodec, CYLAjaxCookieStore, CYLAjaxRequest, CYLAjaxResponse, CYLAjaxTransport } from './CYLJSBridgeAjaxModule';
-import { CYLAbortRegistrar, CYLAjaxSlots } from './CYLAjaxSlots';
+import { CYLAbortRegistrar, CYLAjaxPools } from './CYLAjaxSlots';
 
 /**
  * [EN] The default transport. Replace it (`CYLJSBridgeConfig.ajaxTransport`) to send through HTTPDNS or an own network library.
@@ -21,10 +21,12 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
   // [EN] At most `maxConcurrent` sessions live at once; later calls wait in order, and `abort` reaches both (CYLAjaxSlots, test/CYLAjaxSlots.test.mjs).
   // [CN] 同时最多存在 `maxConcurrent` 个会话，其余调用按顺序等待，`abort` 对两者都有效（CYLAjaxSlots，测试见 test/CYLAjaxSlots.test.mjs）。
   static readonly maxConcurrent: number = 6;
-  private slots: CYLAjaxSlots = new CYLAjaxSlots(CYLNetHttpAjaxTransport.maxConcurrent);
+  // [EN] Keepalive requests have their own slots; 2 is chosen, not measured. [CN] keepalive 请求使用单独的名额；2 是选定值，未经测量。
+  static readonly maxKeepalive: number = 2;
+  private slots: CYLAjaxPools = new CYLAjaxPools(CYLNetHttpAjaxTransport.maxConcurrent, CYLNetHttpAjaxTransport.maxKeepalive);
 
   send(request: CYLAjaxRequest): Promise<CYLAjaxResponse> {
-    return this.slots.run<CYLAjaxResponse>(request.token,
+    return this.slots.run<CYLAjaxResponse>(request.token, request.keepalive === true,
       (onAbort: CYLAbortRegistrar): Promise<CYLAjaxResponse> => this.fetch(request, onAbort));
   }
 
