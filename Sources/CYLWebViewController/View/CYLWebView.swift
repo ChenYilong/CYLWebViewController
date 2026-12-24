@@ -212,6 +212,10 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     // [CN] 页面内容开始返回时调用
     @objc(webView:didCommitNavigation:)
     open func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // [EN] FIX: [18] `didCommit` is called for a new document only (not for a `#fragment` change or `pushState`, which keep the document): the native requests of the
+        //      page that this document replaces are cancelled.
+        // [CN] FIX: [18] `didCommit` 只在新文档提交时调用（`#fragment` 变化与 `pushState` 保持原文档，不会调用）：被本文档取代的页面所发起的原生请求会被取消。
+        cylEngine?.cancelAjaxRequests()
         // FIX: issue #78
         if cylNeedsClearBackForwardListOnCommit {
             cylNeedsClearBackForwardListOnCommit = false

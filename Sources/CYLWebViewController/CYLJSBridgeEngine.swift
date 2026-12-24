@@ -148,6 +148,17 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
         return result
     }
 
+    /// [EN] FIX: [18] Another document replaced the page: the requests it started are cancelled (see `CYLJSBridgeModuleXMLHttpRequestDispatcher.cancelAllRequests`).
+    /// [CN] FIX: [18] 另一个文档取代了页面：它发起的请求被取消（见 `CYLJSBridgeModuleXMLHttpRequestDispatcher.cancelAllRequests`）。
+    func cancelAjaxRequests() {
+        ajaxDispatcher?.cancelAllRequests()
+    }
+
+    var ajaxDispatcher: CYLJSBridgeModuleXMLHttpRequestDispatcher? {
+        guard let meta = moduleRegister.getModuleMetaClass(byModuleName: CYLJSBridgeModuleXMLHttpRequestDispatcher.moduleName()) else { return nil }
+        return moduleRegister.generateInstance(from: meta) as? CYLJSBridgeModuleXMLHttpRequestDispatcher
+    }
+
     // [EN] The web view that belongs to the bridge.
     // [CN] 与桥接器对应的 webView
     @objc public private(set) weak var webView: WKWebView?

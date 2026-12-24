@@ -179,6 +179,22 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
 
     // MARK: - CYLJSBridgeXMLHttpRequestDelegate
 
+    /// [EN] The requests of this web view that have not ended. [CN] 此 WebView 中尚未结束的请求个数。
+    var pendingRequestCount: Int { xhrMap.count }
+
+    /// [EN] FIX: [18] Cancels every request that has not ended, without an answer: the page that asked is gone (another document replaced it). The libcurl and
+    ///      Cronet transports stop at once. No `keepalive` request is known to this module (the page script does not tell it), so none is spared.
+    /// [CN] FIX: [18] 取消所有尚未结束的请求，不给任何应答：发起请求的页面已不存在（被另一个文档取代）。libcurl 与 Cronet 传输层会立即停止。
+    ///      本模块不知道哪些是 `keepalive` 请求（页面脚本没有告诉它），所以不会保留任何请求。
+    func cancelAllRequests() {
+        for key in xhrMap.keyEnumerator() {
+            if let xhr = xhrMap.object(forKey: key) as? CYLJSBridgeXMLHttpRequest {
+                xhr.cancelWithoutAnswer()
+            }
+            xhrMap.removeObject(forKey: key)
+        }
+    }
+
     /**
      [EN] The request finished: free its object.
      [CN] 请求完成：释放对应的对象。

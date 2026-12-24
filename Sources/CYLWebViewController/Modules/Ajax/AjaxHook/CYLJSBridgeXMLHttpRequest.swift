@@ -526,6 +526,12 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         return state == .opened
     }
 
+    /// [EN] Cancels the request and drops what the cancelled task reports: nothing goes to the page (it is gone). [CN] 取消请求并丢弃被取消任务的回报：不向页面发送任何内容（页面已不存在）。
+    func cancelWithoutAnswer() {
+        blockedByCors = true
+        abort()
+    }
+
     /**
      [EN] Aborts the request unless it is done.
      [CN] 中止请求（已完成的请求除外）。
