@@ -1,6 +1,9 @@
 package com.cyl.webview.flutter_cylwebview
 
 import com.cyl.webview.CYLJSBridgeAjaxConnectionFactory
+import com.cyl.webview.CYLJSBridgeConfig
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -16,6 +19,30 @@ class CYLFlutterBridgeConfigTest {
     @After
     fun restore() {
         CYLFlutterWebViewPlugin.ajaxConnectionFactory = CYLJSBridgeAjaxConnectionFactory.Default
+    }
+
+    private class Recorder : MethodChannel.Result {
+        var answer: Any? = "no answer"
+        override fun success(result: Any?) { answer = result }
+        override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) { answer = "error $errorCode" }
+        override fun notImplemented() { answer = "not implemented" }
+    }
+
+    private fun call(method: String, arguments: Any?): Any? = Recorder().also { CYLFlutterWebViewPlugin.onConfigCall(MethodCall(method, arguments), it) }.answer
+
+    @Test
+    fun thePageRulesReachTheCore() {
+        try {
+            assertEquals(null, call("setAjaxHookIncludedPageRules", mapOf("rules" to listOf("https://a.example", 1))))
+            assertEquals(setOf("https://a.example"), CYLJSBridgeConfig.ajaxHookIncludedPageRules)
+            assertEquals(null, call("setAjaxHookExcludedPageRules", mapOf("rules" to listOf("https://b.example"))))
+            assertEquals(setOf("https://b.example"), CYLJSBridgeConfig.ajaxHookExcludedPageRules)
+            assertEquals("error bad_args", call("setAjaxHookIncludedPageRules", emptyMap<String, Any>()))
+            assertEquals(setOf("https://a.example"), CYLJSBridgeConfig.ajaxHookIncludedPageRules)
+        } finally {
+            CYLJSBridgeConfig.ajaxHookIncludedPageRules = setOf("*")
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = emptySet()
+        }
     }
 
     @Test

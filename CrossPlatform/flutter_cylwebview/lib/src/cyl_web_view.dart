@@ -242,6 +242,29 @@ class CYLWebViewController {
   }
 }
 
+/// [EN] Settings of the Android library for all web views: the pages the Ajax hook works for, with the names, syntax and
+///      default of iOS. No effect on other platforms.
+/// [CN] Android 库对所有 WebView 的设置：Ajax hook 生效的页面，名称、语法与默认值与 iOS 相同。其他平台无效果。
+class CYLJSBridgeConfig {
+  CYLJSBridgeConfig._();
+
+  static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLJSBridgeConfig');
+
+  /// [EN] The pages the Ajax hook works for, as origin rules ("*", "https://example.com", a "*." host, "https://").
+  ///      Default `*`. Each frame is matched by its own origin. A change holds from the next page that is loaded.
+  /// [CN] Ajax hook 生效的页面，以来源规则表示。默认 `*`。每个 frame 按自身的源匹配。修改自下一个加载的页面起生效。
+  static Future<void> setAjaxHookIncludedPageRules(Set<String> rules) => _set('setAjaxHookIncludedPageRules', rules);
+
+  /// [EN] The pages the Ajax hook is off for, whatever the included rules say. Default empty.
+  /// [CN] 无论包含规则如何都关闭 hook 的页面。默认为空。
+  static Future<void> setAjaxHookExcludedPageRules(Set<String> rules) => _set('setAjaxHookExcludedPageRules', rules);
+
+  static Future<void> _set(String method, Set<String> rules) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _channel.invokeMethod<void>(method, {'rules': rules.toList()});
+  }
+}
+
 /// [EN] A web view with the JSBridge (Android: the container of the Android library in a platform view: its `CYLWebView`
 ///      with the native address field, progress HUD, error page with Retry and pull to refresh). The
 ///      [controller] belongs to one widget and is not exchanged while the widget lives. On other platforms the widget

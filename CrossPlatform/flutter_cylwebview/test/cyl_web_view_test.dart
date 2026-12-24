@@ -265,6 +265,29 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  // [EN] The page rules of the Ajax hook go to the Android core. [CN] Ajax hook 的页面规则传给 Android 核心。
+  testWidgets('the Ajax hook page rules reach their channel on Android only', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('com.cyl.webview/CYLJSBridgeConfig');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await CYLJSBridgeConfig.setAjaxHookIncludedPageRules({'https://a.example'});
+    await CYLJSBridgeConfig.setAjaxHookExcludedPageRules({'https://b.example'});
+    expect(calls, isEmpty);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await CYLJSBridgeConfig.setAjaxHookIncludedPageRules({'https://a.example'});
+    await CYLJSBridgeConfig.setAjaxHookExcludedPageRules(<String>{});
+    expect(calls.map((c) => c.method).toList(), ['setAjaxHookIncludedPageRules', 'setAjaxHookExcludedPageRules']);
+    expect(calls[0].arguments, {'rules': ['https://a.example']});
+    expect(calls[1].arguments, {'rules': <String>[]});
+    messenger.setMockMethodCallHandler(channel, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   // [EN] HTTPDNS calls go over their own channel on Android and do nothing elsewhere.
   // [CN] HTTPDNS 调用在 Android 上走自己的 channel，其他平台不做任何事。
   testWidgets('HTTPDNS goes to its channel on Android and is a no-op elsewhere', (tester) async {

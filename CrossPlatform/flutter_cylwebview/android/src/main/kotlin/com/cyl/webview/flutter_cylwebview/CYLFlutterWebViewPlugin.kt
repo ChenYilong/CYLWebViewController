@@ -33,6 +33,7 @@ fun interface CYLFlutterNativeModuleFactory {
 class CYLFlutterWebViewPlugin : FlutterPlugin {
     private var preloaderChannel: MethodChannel? = null
     private var httpDnsChannel: MethodChannel? = null
+    private var configChannel: MethodChannel? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         // [EN] `CYLWebViewPreloader` of Dart: `prerender {url}` and `discardPrerenderedPages` of the core's preloader.
@@ -60,6 +61,10 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
         httpDnsChannel = MethodChannel(binding.binaryMessenger, HTTPDNS_CHANNEL).also { channel ->
             channel.setMethodCallHandler(::onHttpDnsCall)
         }
+        // [EN] `CYLJSBridgeConfig` of Dart: the core's settings for all web views. [CN] Dart 的 `CYLJSBridgeConfig`：核心对所有 WebView 的设置。
+        configChannel = MethodChannel(binding.binaryMessenger, CONFIG_CHANNEL).also { channel ->
+            channel.setMethodCallHandler(::onConfigCall)
+        }
         binding.platformViewRegistry.registerViewFactory(VIEW_TYPE, object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
             override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
                 // [EN] The container's address field, HUD and error page are AppCompat views; Flutter's context has no AppCompat
@@ -77,12 +82,25 @@ class CYLFlutterWebViewPlugin : FlutterPlugin {
         preloaderChannel = null
         httpDnsChannel?.setMethodCallHandler(null)
         httpDnsChannel = null
+        configChannel?.setMethodCallHandler(null)
+        configChannel = null
     }
 
     companion object {
         const val VIEW_TYPE = "com.cyl.webview/CYLWebView"
         const val PRELOADER_CHANNEL = "com.cyl.webview/CYLWebViewPreloader"
         const val HTTPDNS_CHANNEL = "com.cyl.webview/CYLWebViewHttpDns"
+        const val CONFIG_CHANNEL = "com.cyl.webview/CYLJSBridgeConfig"
+
+        // [EN] The settings channel; internal for the unit test. [CN] 设置 channel；internal 供单元测试使用。
+        internal fun onConfigCall(call: MethodCall, result: MethodChannel.Result) {
+            if (call.method != "setAjaxHookIncludedPageRules" && call.method != "setAjaxHookExcludedPageRules") return result.notImplemented()
+            val rules = call.argument<List<*>>("rules")?.filterIsInstance<String>()?.toSet()
+                ?: return result.error("bad_args", "rules must be a list", null)
+            if (call.method == "setAjaxHookIncludedPageRules") CYLJSBridgeConfig.ajaxHookIncludedPageRules = rules
+            else CYLJSBridgeConfig.ajaxHookExcludedPageRules = rules
+            result.success(null)
+        }
 
         // [EN] Keeps the entries whose key and value are both strings. [CN] 只保留键和值都是字符串的条目。
         private fun hostMappings(raw: Map<*, *>?): Map<String, String> =
