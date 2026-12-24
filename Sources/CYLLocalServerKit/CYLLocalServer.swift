@@ -165,8 +165,10 @@ public final class CYLLocalServer {
     /// [EN] "http://<host>:<port>"; `127.0.0.1` and `localhost` are two origins of one server. [CN] "http://<host>:<port>"；`127.0.0.1` 与 `localhost` 是同一服务的两个来源。
     public func origin(host: String = "127.0.0.1") -> String { "http://\(host):\(port)" }
 
-    /// [EN] Answers every path that starts with `prefix` (replaces a route with the same prefix). Call it before or after `start`.
-    /// [CN] 处理所有以 `prefix` 开头的路径（替换同前缀的路由）。可在 `start` 之前或之后调用。
+    /// [EN] Answers `prefix` and the paths below it, by whole path parts: `/echo` answers `/echo` and `/echo/x`, never `/echoes`; a `prefix` that ends in `/` answers every path that starts with it.
+    ///      The longest matching `prefix` wins. Replaces a route with the same `prefix`. Call it before or after `start`.
+    /// [CN] 处理 `prefix` 及其下的路径，按完整的路径段匹配：`/echo` 处理 `/echo` 与 `/echo/x`，不处理 `/echoes`；以 `/` 结尾的 `prefix` 处理所有以它开头的路径。
+    ///      最长的匹配 `prefix` 优先。替换同 `prefix` 的路由。可在 `start` 之前或之后调用。
     public func route(_ prefix: String, _ handler: @escaping Handler) {
         queue.sync {
             routes.removeAll { $0.prefix == prefix }
