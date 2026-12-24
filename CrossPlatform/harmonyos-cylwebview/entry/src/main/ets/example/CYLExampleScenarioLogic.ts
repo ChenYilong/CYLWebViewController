@@ -384,6 +384,16 @@ export function cylSummaryOf(cases: CYLCase[], verdicts: Map<string, string>): s
   return cylSummaryLine(cases.map((c: CYLCase): string => cylStatusOf(c, verdicts.get(c.id) ?? CYL_VERDICT_NONE)));
 }
 
+/**
+ * [EN] The verdicts without that of one card: a card whose proxy or local server did not start did not run.
+ * [CN] 去掉某张卡片结论后的结论表：代理或本地服务器未能启动的卡片没有运行。
+ */
+export function cylWithoutVerdict(verdicts: Map<string, string>, id: string): Map<string, string> {
+  const next = new Map<string, string>(verdicts);
+  next.delete(id);
+  return next;
+}
+
 /** [EN] The section title above the first card of a group ('' for any other card): as Android, in the order scenarios, local server, DNS. [CN] 每组第一张卡片上方的分组标题（其他卡片为空）：与 Android 相同，顺序为场景、本地服务、DNS。 */
 export function cylSectionTitle(cases: CYLCase[], index: number): string {
   const c = cases[index];

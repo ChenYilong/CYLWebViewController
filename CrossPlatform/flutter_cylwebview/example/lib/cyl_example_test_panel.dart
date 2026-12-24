@@ -213,7 +213,14 @@ class CYLExampleTestModel extends ChangeNotifier {
     try {
       // [EN] The case's system-DNS setting holds for this run only (Android: `fallbackToSystemDns`); the previous value comes back (review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效（Android：`fallbackToSystemDns`）；之后恢复之前的值（#63 评审）。
       await CYLWebViewHttpDns.setFallbackToSystemDns(info.fallbackToSystemDns ?? true);
-      await _apply(mapping, reload: false);
+      try {
+        await _apply(mapping, reload: false);
+      } catch (error) {
+        // [EN] The proxy did not start: the card did not run, so it gets no verdict. A failed first row would pass an expectLoadFail card.
+        // [CN] 代理未能启动：卡片没有运行，因此不给结论。失败的首行会让 expectLoadFail 卡片通过。
+        message = '${info.title}: $error';
+        return null;
+      }
       return await _runPage(info, url.contains('://') ? url : '$cylExampleSharedRoot$url');
     } catch (error) {
       return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: '$error', probes: _unreadProbes(info));

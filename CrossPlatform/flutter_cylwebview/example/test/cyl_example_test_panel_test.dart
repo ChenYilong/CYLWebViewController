@@ -165,6 +165,33 @@ void main() {
     expect(methods.where((method) => method == 'disable' || method == 'enable').toList(), ['disable', 'enable']);
   });
 
+  // [EN] A proxy that does not start: the card did not run. An expectLoadFail card would otherwise pass without having loaded anything.
+  // [CN] 代理未能启动：卡片没有运行。否则 expectLoadFail 卡片什么都没加载就会通过。
+  test('a card whose proxy does not start has a message and no verdict', () async {
+    const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(dns, (call) async {
+      if (call.method == 'enable') throw PlatformException(code: 'proxy', message: 'no proxy');
+      return call.method == 'getFallbackToSystemDns' ? true : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(dns, null));
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    var loads = 0;
+    final model = _model(
+        load: (_, _) async {
+          loads++;
+          return null;
+        },
+        evaluate: (_) async => null);
+    final info = model.infos.firstWhere((card) => card.id == 'dnsPollutedLoopback');
+    await model.run(info);
+    expect(model.message, contains('no proxy'));
+    expect(model.outcomes[info.id], isNull);
+    expect(model.runs[info.id], isNull);
+    expect(loads, 0);
+  });
+
   // [EN] The status of a card is a CVCM tag (docs/instructions/examples.md, rule 16), and a tap on it opens the card.
   // [CN] 卡片状态是 CVCM 标签（docs/instructions/examples.md 规则 16），点击它打开该卡片。
   testWidgets('the status of a card is a CVCM tag that opens the card', (tester) async {

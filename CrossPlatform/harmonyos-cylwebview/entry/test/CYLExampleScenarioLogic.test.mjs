@@ -368,3 +368,12 @@ test('asking again stops at the end of the time and keeps the rows found so far'
   assert.deepEqual(rows.map((r) => r.ok), [true, false]);
   assert.equal(asks, 4);
 });
+
+// [EN] A card whose proxy or local server did not start keeps no verdict: a failed first row would pass an expectLoadFail card.
+// [CN] 代理或本地服务器未能启动的卡片不保留结论：失败的首行会让 expectLoadFail 卡片通过。
+test('a card that could not start loses its older verdict, the others keep theirs', () => {
+  const before = new Map([['dnsPollutedLoopback', 'passed'], ['localStatus', 'failed']]);
+  const after = L.cylWithoutVerdict(before, 'dnsPollutedLoopback');
+  assert.deepEqual([...after], [['localStatus', 'failed']]);
+  assert.equal(before.size, 2);
+});

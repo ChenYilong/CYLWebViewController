@@ -27,7 +27,7 @@ import {
   CYL_SCENARIO_TIMEOUT_MS, CYL_STATUS_FAILED, CYL_STATUS_MANUAL, CYL_STATUS_NOT_AVAILABLE, CYL_STATUS_NOT_PORTED,
   CYL_STATUS_PASSED, CYL_VERDICT_NONE, CYLCase, CYLCaseProbe, CYLChecklistLine, CYLRunRow, cylChecklist, cylCompareLine,
   cylCompareState, cylCompareSwitch, cylCoveredText, cylDefaultFieldText, cylFieldLabel, cylHasField, cylIsChecklist,
-  cylManualVerdict, cylProbeRow, cylRefusal, cylRunHostMapping, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows,
+  cylManualVerdict, cylProbeRow, cylRefusal, cylRunHostMapping, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows, cylWithoutVerdict,
   cylRunningText, cylScore, cylSectionTitle, cylSingleSummary, cylStatusOf, cylStatusTitle, cylSummaryOf, cylSwitchUse,
   cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches
 } from './CYLExampleScenarioLogic';
@@ -297,7 +297,15 @@ export struct CYLExampleBrowserPage {
   // [EN] A "Local server" card starts the example's own server first (the port is only known then); then about:blank, then the address. [CN] “Local server”卡片先启动示例自己的服务器（此时才知道端口）；然后加载 about:blank，再加载地址。
   private async startAndLoad(c: CYLCase, fieldText: string, id: number): Promise<void> {
     try {
-      await this.mappingReady;
+      try {
+        // [EN] A switch change still under way; it restarts the local server, which can fail. [CN] 尚未完成的开关切换；它会重启本地服务器，可能失败。
+        await this.mappingReady;
+      } catch (error) {
+        if (this.runId === id && this.waiting === c) {
+          this.abandon(c, (error as Error).message);
+        }
+        return;
+      }
       if (this.runId !== id || this.waiting !== c) {
         return;
       }
@@ -309,17 +317,24 @@ export struct CYLExampleBrowserPage {
       if (this.mappingBeforeRun === null) {
         this.mappingBeforeRun = CYLWebHostMapping.isEnabled;
       }
-      await cylRunHostMapping(CYLWebHostMapping.isEnabled, mapping, async (): Promise<void> => {
-        await CYLWebHostMapping.disable();
-        await this.restartLocalServerIfRunning();
-      }, async (wanted: string): Promise<void> => {
-        const reason: string | null = await CYLWebHostMapping.enable(wanted);
-        if (reason !== null) {
-          throw new Error('host mapping: ' + reason);
+      try {
+        await cylRunHostMapping(CYLWebHostMapping.isEnabled, mapping, async (): Promise<void> => {
+          await CYLWebHostMapping.disable();
+          await this.restartLocalServerIfRunning();
+        }, async (wanted: string): Promise<void> => {
+          const reason: string | null = await CYLWebHostMapping.enable(wanted);
+          if (reason !== null) {
+            throw new Error('host mapping: ' + reason);
+          }
+        });
+        if (c.group === 'localServer') {
+          await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
         }
-      });
-      if (c.group === 'localServer') {
-        await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
+      } catch (error) {
+        if (this.runId === id && this.waiting === c) {
+          this.abandon(c, (error as Error).message);
+        }
+        return;
       }
       if (this.runId !== id || this.waiting !== c) {
         return;
@@ -353,6 +368,25 @@ export struct CYLExampleBrowserPage {
       this.message = 'Server restarted: port ' + before + ' -> ' + port + '. Run the card again.';
     } catch (error) {
       this.message = 'Server restart failed: ' + (error as Error).message;
+    }
+  }
+
+  // [EN] The proxy or the local server did not start: the card did not run. No verdict (a failed row would pass an expectLoadFail card),
+  //      an older one is dropped, and the reason is shown.
+  // [CN] 代理或本地服务器未能启动：卡片没有运行。不给结论（失败的行会让 expectLoadFail 卡片通过），删除旧结论，并显示原因。
+  private abandon(c: CYLCase, reason: string): void {
+    clearTimeout(this.waitingTimer);
+    clearTimeout(this.blankTimer);
+    const done = this.waitingDone;
+    this.waiting = undefined;
+    this.waitingDone = undefined;
+    this.blankFirst = false;
+    this.rows = [];
+    this.summary = '';
+    this.verdicts = cylWithoutVerdict(this.verdicts, c.id);
+    this.message = c.id + ': ' + reason;
+    if (done !== undefined) {
+      done();
     }
   }
 
