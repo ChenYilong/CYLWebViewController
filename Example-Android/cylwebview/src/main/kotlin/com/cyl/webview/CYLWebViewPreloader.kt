@@ -93,7 +93,7 @@ object CYLWebViewPreloader {
             override fun onPageFinished(view: WebView, url: String?) {
                 // [EN] One step per page: a second `onPageFinished` of the same page (a redirect) is ignored.
                 // [CN] 每个页面只前进一步：同一页面的第二次 `onPageFinished`（重定向）被忽略。
-                if (index !in urls.indices || !step.ends(url, urls[index]) || finishedIndex == index) return
+                if (index !in urls.indices || !step.ends(url, urls[index], urls.getOrNull(index - 1)) || finishedIndex == index) return
                 finishedIndex = index
                 if (step.succeeded) loaded.add(urls[index])
                 next()
@@ -102,8 +102,11 @@ object CYLWebViewPreloader {
             // [EN] A preloader page whose render process is gone ends the whole preload; the app is not ended.
             // [CN] 预加载页的渲染进程退出时结束整个预加载；App 不会因此被结束。
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                index = urls.size - 1
-                next()
+                // [EN] The renderer can go after the last page, when the end is already posted: it is reported once. [CN] 渲染进程可能在最后一页之后退出，此时结束已投递：只上报一次。
+                if (index in urls.indices) {
+                    index = urls.size - 1
+                    next()
+                }
                 return true
             }
         }
@@ -142,8 +145,11 @@ object CYLWebViewPreloader {
          *      before its start event would else wait for the time limit). [CN] 此次结束是否属于当前页面：页面已开始，或结束事件给出的就是
          *      该页面自己的地址 [address]（否则在开始事件之前结束的页面要等到超时）。
          */
-        fun ends(url: String?, address: String? = null): Boolean =
-            url != "about:blank" && (started || (url != null && address != null && normalized(url) == normalized(address)))
+        fun ends(url: String?, address: String? = null, previous: String? = null): Boolean {
+            // [EN] After the same address, a finish before the start may be the late one of the page before. [CN] 与上一个地址相同时，开始之前的结束可能是上一个页面迟到的结束。
+            val repeated = address != null && previous != null && normalized(address) == normalized(previous)
+            return url != "about:blank" && (started || (!repeated && url != null && address != null && normalized(url) == normalized(address)))
+        }
 
         /** [EN] Scheme and host in lower case, an empty path as `/`, as the web view reports an address. [CN] 协议与主机小写、空路径记为 `/`，与 WebView 上报的地址一致。 */
         private fun normalized(address: String): String = runCatching {

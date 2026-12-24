@@ -121,6 +121,22 @@ class CYLLocalServerTest {
         assertEquals("application/json; charset=utf-8", CYLLocalServer.mimeOf("a.JSON"))
     }
 
+    // [EN] A prefix without its closing slash, and a doubled slash, name the same file. [CN] 不带末尾斜杠的前缀以及重复的斜杠指向同一个文件。
+    @Test
+    fun assetRouteAsksForAFileWithoutADoubledSlash() {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val bare = server()
+        bare.assetRoute("/web", everyFile(asked), root = "web")
+        bare.start()
+        assertEquals("HTTP/1.1 200 OK", status(bare, "/web/index.html"))
+        val slashed = server()
+        slashed.assetRoute("/web/", everyFile(asked), root = "web")
+        slashed.start()
+        assertEquals("HTTP/1.1 200 OK", status(slashed, "/web//index.html"))
+        assertEquals("HTTP/1.1 404 Not Found", status(slashed, "/web//../secret"))
+        assertEquals(listOf("web/index.html", "web/index.html"), asked.toList())
+    }
+
     // [EN] A route matches whole path parts, as on iOS. [CN] 路由按完整路径段匹配，与 iOS 一致。
     @Test
     fun aRouteMatchesWholePathPartsOnly() {

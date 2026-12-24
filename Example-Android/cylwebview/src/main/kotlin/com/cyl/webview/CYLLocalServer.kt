@@ -128,7 +128,8 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         route(prefix) { request ->
             // [EN] `+` is a plus sign in a path, not a space as in a query. [CN] 路径中的 `+` 就是加号，不像查询串中表示空格。
             val decoded = runCatching { URLDecoder.decode(request.path.removePrefix(prefix).replace("+", "%2B"), "UTF-8") }.getOrNull()
-            var rel = decoded.orEmpty()
+            // [EN] A prefix without its closing slash leaves one here. [CN] 不带末尾斜杠的前缀会在此留下一个斜杠。
+            var rel = decoded.orEmpty().trimStart('/')
             if (rel.isEmpty() || rel.endsWith("/")) rel += "index.html"
             val file = (root.trimEnd('/') + "/" + rel).trimStart('/')
             val refused = decoded == null || rel.split('/').any { it == ".." } || '\\' in rel || '\u0000' in rel
