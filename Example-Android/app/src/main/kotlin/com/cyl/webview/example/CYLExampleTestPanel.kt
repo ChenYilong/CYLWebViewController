@@ -173,6 +173,11 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
         toggles.forEachIndexed { index, toggle ->
             if (toggle.unavailable != null || (index in on) == stateOf(toggle.id)) return@forEachIndexed
             val want = index in on
+            if (cylRefusesTap(toggle.id, want, fields["hostMapping"]?.text)) {
+                messages += "${toggle.title}: type host=ip pairs, separated by commas"
+                return@forEachIndexed
+            }
+
             val error = apply(toggle.id, want)
             messages += if (error == null) "${toggle.title}: ${if (want) "on" else "off"}, ${effect(toggle.id)}" else "${toggle.title}: $error"
         }
@@ -224,7 +229,10 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
                         // [EN] Go applies the mappings to a running proxy. [CN] “前往”把映射应用到正在运行的代理。
                         override fun searchBarViewSearchButtonClicked(searchBarView: CYLSearchBarView) {
                             searchBarView.hideKeyboard()
-                            if (stateOf(toggle.id)) CYLExampleScenarios.hostMappings(searchBarView.text)?.let { cylExampleMapping.replace(it) }
+                            // [EN] A blank or broken mapping is refused; the running one stays. [CN] 空白或格式错误的映射被拒绝；正在生效的保持不变。
+                            if (!stateOf(toggle.id)) return
+                            val mappings = cylUsableMapping(searchBarView.text)
+                            if (mappings == null) message("${toggle.title}: type host=ip pairs, separated by commas") else cylExampleMapping.replace(mappings)
                         }
                     }
                 }

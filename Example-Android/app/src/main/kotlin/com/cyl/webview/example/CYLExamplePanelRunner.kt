@@ -128,6 +128,20 @@ class CYLPanelMapping(
     }
 }
 
+/** [EN] [text] as a mapping that maps something; null for a blank or broken one. [CN] [text] 解析出的非空映射；空白或格式错误时为 null。 */
+fun cylUsableMapping(text: String?): Map<String, String>? = CYLExampleScenarios.hostMappings(text)?.takeIf { it.isNotEmpty() }
+
+/**
+ * [EN] A case with a mapping of its own that turns the mapping on does not run without one: it would be answered by the normal DNS and could pass.
+ *      A case without a mapping of its own runs through the proxy as before.
+ * [CN] 自带映射且开启映射的用例，没有可用映射时不运行：否则由普通 DNS 应答，可能误判通过。没有自带映射的用例照旧经代理运行。
+ */
+fun cylRefusesMapping(ownMapping: Map<String, String>, turnsMappingOn: Boolean, text: String?): Boolean =
+    ownMapping.isNotEmpty() && turnsMappingOn && cylUsableMapping(text) == null
+
+/** [EN] A person's tap on a switch: the mapping needs something to map. A run does not ask this. [CN] 使用者点按开关：主机映射需要可映射的内容。运行过程不经过此判断。 */
+fun cylRefusesTap(toggleId: String, on: Boolean, text: String?): Boolean = toggleId == "hostMapping" && on && cylUsableMapping(text) == null
+
 /** [EN] Collects [count] answers and calls [done] once: when all are in, or at [expire] (missing ones are null). [CN] 收集 [count] 个结果并只调用一次 [done]：全部到齐时，或 [expire] 时（缺少的为 null）。 */
 class CYLPanelCollector<T : Any>(count: Int, private val done: (List<T?>) -> Unit) {
     private val values = MutableList<T?>(count) { null }

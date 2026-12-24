@@ -40,6 +40,8 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDon
     val web = container()?.webView ?: return done(null, "the Browser tab has no web view")
     val text = mappingText(card)
     if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, str(R.string.cyl_panel_type_ip, CYLPanelCard.PLACEHOLDER))
+    val turnsMappingOn = "hostMapping" in scenario.runWith && off != "hostMapping"
+    if (cylRefusesMapping(scenario.mapping, turnsMappingOn, text)) return done(null, "type host=ip pairs, separated by commas")
     // [EN] A "Local server" scenario starts the app's own server first (the port is only known then). [CN] “Local server”场景先启动 App 自己的服务（此时才知道端口）。
     var url = if (scenario.isLocal) { CYLExampleLocalServer.start(context); CYLExampleLocalServer.resolve(scenario.url) } else scenario.url
     if (CYLPanelCard.PLACEHOLDER in url) url = url.replace(CYLPanelCard.PLACEHOLDER, text.trim())

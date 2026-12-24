@@ -303,6 +303,40 @@ class CYLExamplePanelRunnerTest {
         assertEquals(null, proxy)
     }
 
+    // [EN] A blanked mapping field would let the case pass over the normal DNS. [CN] 映射输入框被清空时，用例可能经普通 DNS 误判通过。
+    @Test
+    fun aCaseWithItsOwnMappingIsRefusedWhenTheMappingIsBlank() {
+        val own = mapOf("github.com" to "127.0.0.1")
+        for (blank in listOf(null, "", "   ", ",", " , ")) assertEquals("\"$blank\"", true, cylRefusesMapping(own, true, blank))
+        assertEquals(true, cylRefusesMapping(own, true, "github.com"))
+        assertEquals(false, cylRefusesMapping(own, true, "a.b=1.2.3.4"))
+        assertEquals(null, cylUsableMapping(" "))
+    }
+
+    @Test
+    fun aCaseWithoutAMappingOfItsOwnOrWithTheMappingOffRunsWithABlankOne() {
+        assertEquals(false, cylRefusesMapping(emptyMap(), true, ""))
+        assertEquals(false, cylRefusesMapping(emptyMap(), true, "1.2.3.4"))
+        assertEquals(false, cylRefusesMapping(mapOf("a" to "1"), false, ""))
+    }
+
+    // [EN] Over the shared file: exactly the cards that bring a mapping and turn the mapping on are refused with a blank field. [CN] 对共用文件：只有自带映射且开启映射的卡片在输入框空白时被拒绝。
+    @Test
+    fun ofTheSharedCardsThoseWithAMappingOfTheirOwnNeedOne() {
+        val cards = CYLPanelCard.parse(org.json.JSONObject(java.io.File("../../Example-Shared/catalog/cyl_webview_scenarios.json").readText()))
+        val refused = cards.filter { cylRefusesMapping(it.scenario.mapping, "hostMapping" in it.scenario.runWith, "") }.map { it.id }.toSet()
+        assertEquals(setOf("localDnsMapped", "dnsPollutedLoopback", "dnsCorrectIp", "dnsBadIpFallsBack", "dnsInvalidSystemDns", "dnsFailoverNextIp", "dnsBurst"), refused)
+    }
+
+    // [EN] Turning the switch on by hand with a blank field is refused as Go is. [CN] 手动开启开关时输入框空白，与“前往”一样被拒绝。
+    @Test
+    fun switchingTheMappingOnByHandNeedsAMapping() {
+        assertEquals(true, cylRefusesTap("hostMapping", true, " "))
+        assertEquals(false, cylRefusesTap("hostMapping", true, "a=1.2.3.4"))
+        assertEquals(false, cylRefusesTap("hostMapping", false, ""))
+        assertEquals(false, cylRefusesTap("ajaxHook", true, ""))
+    }
+
     @Test
     fun aCardThatCouldNotStartLosesItsOlderStatus() {
         val statuses = linkedMapOf("a" to "Passed", "b" to "Failed")
