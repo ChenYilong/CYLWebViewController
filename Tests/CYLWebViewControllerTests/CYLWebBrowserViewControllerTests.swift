@@ -437,6 +437,141 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         }
     }
 
+    // MARK: - what Retry and refresh load after a failure
+
+    private struct RetryPages {
+        let folder: URL
+        func url(_ name: String) -> URL { folder.appendingPathComponent(name) }
+        func write(_ name: String) throws { try "<html><body>\(name)</body></html>".write(to: url(name), atomically: true, encoding: .utf8) }
+        func remove(_ name: String) { try? FileManager.default.removeItem(at: url(name)) }
+    }
+
+    private func makeRetryPages(_ names: [String]) throws -> RetryPages {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cyl-retry-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let pages = RetryPages(folder: folder)
+        for name in names { try pages.write(name) }
+        return pages
+    }
+
+    private func openFile(_ pages: RetryPages, _ name: String, in web: WKWebView) {
+        _ = web.loadFileURL(pages.url(name), allowingReadAccessTo: pages.folder)
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in web.url?.lastPathComponent == name && !web.isLoading }, object: nil)
+        wait(for: [loaded], timeout: 30)
+    }
+
+    private func waitFor(_ description: String, timeout: TimeInterval = 30, _ condition: @escaping () -> Bool) {
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)], timeout: timeout)
+    }
+
+    // [EN] FIX: [137] B failed on page 1; the user shows page 2 and refreshes it: page 2 reloads itself, not B.
+    // [CN] FIX: [137] B 在第 1 页失败；用户切换到第 2 页并刷新：第 2 页重新加载自己，而不是 B。
+    func testAFailedAddressOfOnePageIsNotLoadedByARefreshOfAnotherPage() throws {
+        let pages = try makeRetryPages(["a.html", "c.html"])
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadViewIfNeeded()
+        let first = try XCTUnwrap(browser.currentWebView)
+        let second = browser.openPage(nil)
+        showInWindow(second)
+        openFile(pages, "c.html", in: second)
+        browser.showPage(at: 0)
+        openFile(pages, "a.html", in: first)
+        _ = first.load(URLRequest(url: pages.url("b-missing.html")))
+        waitFor("failure") { browser.pageLoadState.showsFailure }
+
+        browser.showPage(at: 1)
+        browser.refresh(second)
+        waitFor("reloaded") { !second.isLoading && browser.pageLoadState.phase != .loading }
+        XCTAssertEqual(second.url?.lastPathComponent, "c.html", "page 2 keeps its address")
+        XCTAssertFalse(browser.pageLoadState.showsFailure)
+    }
+
+    // [EN] FIX: [137] B failed; the page loads C: a refresh in between goes to the shown page, not to B.
+    // [CN] FIX: [137] B 失败；页面加载 C：其间的刷新作用于当前页面，而不是 B。
+    func testARefreshWhileTheNextPageLoadsDoesNotGoToTheFailedAddress() throws {
+        let pages = try makeRetryPages(["a.html"])
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadViewIfNeeded()
+        let web = try XCTUnwrap(browser.currentWebView)
+        openFile(pages, "a.html", in: web)
+        _ = web.load(URLRequest(url: pages.url("b-missing.html")))
+        waitFor("failure") { browser.pageLoadState.showsFailure }
+        // [EN] The next page starts loading (what the web view's `isLoading` reports). [CN] 下一个页面开始加载（web view 的 `isLoading` 所报告的）。
+        browser.loadChanged(isLoading: true, progress: 0.2, url: pages.url("c.html").absoluteString)
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "the new load ends the error state")
+        browser.refresh(web)
+        waitFor("reloaded") { !web.isLoading && browser.pageLoadState.phase != .loading }
+        XCTAssertEqual(web.url?.lastPathComponent, "a.html")
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "the refresh loaded the shown page, not the failed address")
+    }
+
+    // [EN] FIX: [137] A refresh of the shown page fails: Retry is a reload (the page's own headers and body stay), not a new plain GET.
+    // [CN] FIX: [137] 刷新当前页面失败：重试是 reload（页面自己的请求头与请求体保留），不是新的普通 GET。
+    func testRetryAfterAFailedRefreshIsAReload() throws {
+        let pages = try makeRetryPages(["a.html"])
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadViewIfNeeded()
+        let web = try XCTUnwrap(browser.currentWebView)
+        openFile(pages, "a.html", in: web)
+        pages.remove("a.html")
+        browser.refresh(web)
+        waitFor("failure") { browser.pageLoadState.showsFailure }
+        XCTAssertNil(browser.failedURL, "the failed address is the shown page's own: Retry is a reload, which keeps the page's headers and body")
+        try pages.write("a.html")
+        // [EN] A plain `load(URLRequest)` of a file address has no read access: only `reload()` brings the page back. [CN] 对文件地址的普通 `load(URLRequest)` 没有读取权限：只有 `reload()` 能让页面回来。
+        browser.retry()
+        waitFor("page back") { !web.isLoading && browser.pageLoadState.phase != .loading }
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "the reload loaded the page again")
+        XCTAssertEqual(web.url?.lastPathComponent, "a.html")
+    }
+
+    // [EN] FIX: [137] An app link (an address no web view loads) fails from page A: Retry shows page A again instead of failing every time.
+    // [CN] FIX: [137] 从页面 A 打开 App 链接（没有 web view 能加载的地址）失败：重试重新显示页面 A，而不是每次都失败。
+    func testRetryAfterAnAppLinkShowsThePageAgain() throws {
+        let pages = try makeRetryPages(["a.html"])
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadViewIfNeeded()
+        let web = try XCTUnwrap(browser.currentWebView)
+        openFile(pages, "a.html", in: web)
+        browser.navigationFailed(of: web, error: NSError(domain: NSURLErrorDomain, code: NSURLErrorUnsupportedURL,
+                                                         userInfo: [NSURLErrorFailingURLErrorKey: URL(string: "weixin://dl/business")!]))
+        XCTAssertTrue(browser.pageLoadState.showsFailure)
+        XCTAssertNil(browser.failedURL, "an address no web view loads is not remembered")
+        browser.retry()
+        waitFor("page back") { !web.isLoading && browser.pageLoadState.phase != .loading }
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "page A is shown again")
+        XCTAssertEqual(web.url?.lastPathComponent, "a.html")
+    }
+
+    // [EN] A failed Back (the failed address is a history entry): Retry goes to that entry again, so the entries after it stay.
+    // [CN] 后退失败（失败的地址是一个历史条目）：重试回到该条目，其后的条目保留。
+    func testRetryAfterAFailedBackKeepsTheForwardEntries() throws {
+        let pages = try makeRetryPages(["a.html", "b.html", "c.html"])
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadViewIfNeeded()
+        let web = try XCTUnwrap(browser.currentWebView)
+        for name in ["a.html", "b.html", "c.html"] { openFile(pages, name, in: web) }
+        // [EN] The failure is handed in: WebKit answers a Back to a file from its page cache, so a real failed Back cannot be made with a file. [CN] 失败由测试交入：WebKit 对文件的后退会从页面缓存应答，因此无法用文件制造真实的后退失败。
+        browser.navigationFailed(of: web, error: NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut, userInfo: [NSURLErrorFailingURLErrorKey: pages.url("b.html")]))
+        XCTAssertTrue(browser.pageLoadState.showsFailure)
+        browser.retry()
+        waitFor("b shown") { web.url?.lastPathComponent == "b.html" && !web.isLoading && browser.pageLoadState.phase != .loading }
+        XCTAssertFalse(browser.pageLoadState.showsFailure)
+        XCTAssertEqual(web.backForwardList.forwardList.map { $0.url.lastPathComponent }, ["c.html"], "c is still forward of b")
+        XCTAssertEqual(web.backForwardList.backList.map { $0.url.lastPathComponent }, ["a.html"])
+    }
+
     func testTheAppsOwnNavigationDelegateStillHearsAFailureOfAPageTheBrowserOpens() throws {
         final class FailureCatcher: NSObject, WKNavigationDelegate {
             var failures = 0

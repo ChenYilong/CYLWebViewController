@@ -171,6 +171,27 @@ final class CYLJSBridgeRedirectUnitTests: XCTestCase {
         XCTAssertNil(onlyName.pendingHop)
         XCTAssertTrue(onlyName.blockedByCors)
 
+        // [EN] The chain decides, not only the previous hop: b -> user@b is another origin than the page's. [CN] 由整条链决定，而不只是上一跳：b -> user@b 与页面不同源。
+        let sameForeign = makeXHR("GET", url: "http://b.test/go", page: "http://a.test/page")
+        redirect(sameForeign, from: "http://b.test/go", to: "http://user:secret@b.test/x", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "*"])
+        XCTAssertNil(sameForeign.pendingHop)
+        XCTAssertTrue(sameForeign.blockedByCors)
+
+        let backHome = makeXHR("GET", url: "http://b.test/go", page: "http://a.test/page")
+        redirect(backHome, from: "http://b.test/go", to: "http://a.test/x", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "*"])
+        XCTAssertNotNil(backHome.pendingHop, "a plain hop back to the page's site is followed")
+        backHome.request = backHome.pendingHop
+        backHome.pendingHop = nil
+        redirect(backHome, from: "http://a.test/x", to: "http://user:secret@a.test/y", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "null"])
+        XCTAssertNil(backHome.pendingHop, "the chain left the page's origin: user info is refused also on the page's own site")
+        XCTAssertTrue(backHome.blockedByCors)
+
+        // [EN] No page origin (a `file:` page, the five-argument open): everything is same-origin, the hop is followed as before. [CN] 没有页面源（`file:` 页面、五参数 open）：全部同源，与之前一样跟随。
+        let file = makeXHR("GET", url: "http://a.test/go", page: "file:///x/index.html")
+        redirect(file, from: "http://a.test/go", to: "http://user:secret@b.test/x", status: 302, newMethod: "GET")
+        XCTAssertNotNil(file.pendingHop)
+        XCTAssertFalse(file.blockedByCors)
+
         // [EN] Same origin, or no credentials: followed as before. [CN] 同源，或不含凭据：与之前一样被跟随。
         let same = makeXHR("GET", url: "http://a.test/go", page: "http://a.test/page")
         redirect(same, from: "http://a.test/go", to: "http://user:secret@a.test/x", status: 302, newMethod: "GET")

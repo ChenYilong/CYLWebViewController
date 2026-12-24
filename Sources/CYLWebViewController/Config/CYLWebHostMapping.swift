@@ -22,7 +22,8 @@ import CYLLocalProxy
     static var activeProxyPort: UInt16? { isActive ? proxy.port : nil }
 
     /// [EN] Called with the answers on every `setHostMappings`: the Cronet product listens here, so one call feeds
-    ///      the proxy and Cronet. [CN] 每次 `setHostMappings` 都以答案调用：Cronet 产品在此监听，一次调用即同时供给代理与 Cronet。
+    ///      the proxy and Cronet. `stop()` calls it with an empty dictionary, which means: clear the mapping.
+    /// [CN] 每次 `setHostMappings` 都以答案调用：Cronet 产品在此监听，一次调用即同时供给代理与 Cronet。`stop()` 以空字典调用它，意思是：清除映射。
     public static var mappingsHandler: (([String: String]) -> Void)?
 
     /// [EN] Test seam: the proxy used (default: the shared one). [CN] 测试接缝：所使用的代理（默认共享实例）。
@@ -44,7 +45,7 @@ import CYLLocalProxy
         // [EN] FIX: [138] A start result that comes after `stop()` is out of date: it must not set the proxy again or mark the mapping active,
         //      and the completion of a start that `stop()` overtook is called (with false) by `stop()` itself, once.
         // [CN] FIX: [138] `stop()` 之后才到达的启动结果已过期：不能再次设置代理或把映射标为生效；被 `stop()` 超过的启动，其 completion 由 `stop()` 以 false 调用一次。
-        let (generation, token) = state.begin(completion)
+        let generation = state.begin(completion)
         proxy.portDidChange = { _ in
             DispatchQueue.main.async {
                 guard state.isCurrent(generation) else { return }
@@ -60,8 +61,10 @@ import CYLLocalProxy
                     isActive = true
                     CYLJSBridgeAjaxSessionRouter.shared.proxyDidChange()
                 }
-                // [EN] `nil` when `stop()` already answered it. [CN] `stop()` 已应答时为 nil。
-                state.finish(token)?(current && isActive)
+                // [EN] Every call that still waits is waiting for this one proxy: the result answers all of them (a second call while the first
+                //      start ran too), in order; none when `stop()` already answered them. [CN] 仍在等待的调用等的都是同一个代理：本次结果按顺序应答全部
+                //      （第一次启动期间的第二次调用也是）；`stop()` 已应答的则没有。
+                for completion in state.finishAll(of: generation) { completion(current && isActive) }
             }
         }
     }
@@ -71,13 +74,13 @@ import CYLLocalProxy
         private let lock = NSLock()
         private var generation = 0
         private var nextToken = 0
-        private var pending: [Int: (Bool) -> Void] = [:]
+        private var pending: [Int: (generation: Int, completion: (Bool) -> Void)] = [:]
 
-        func begin(_ completion: ((Bool) -> Void)?) -> (generation: Int, token: Int) {
+        func begin(_ completion: ((Bool) -> Void)?) -> Int {
             lock.lock(); defer { lock.unlock() }
             nextToken += 1
-            if let completion = completion { pending[nextToken] = completion }
-            return (generation, nextToken)
+            if let completion = completion { pending[nextToken] = (generation, completion) }
+            return generation
         }
 
         func isCurrent(_ value: Int) -> Bool {
@@ -85,16 +88,18 @@ import CYLLocalProxy
             return value == generation
         }
 
-        func finish(_ token: Int) -> ((Bool) -> Void)? {
+        /// [EN] Takes every waiting completion of this generation, in the order of the calls (none of an older one: `stop()` answered those). [CN] 取出本代所有等待中的 completion，按调用顺序（更早一代的没有：`stop()` 已应答）。
+        func finishAll(of generation: Int) -> [(Bool) -> Void] {
             lock.lock(); defer { lock.unlock() }
-            return pending.removeValue(forKey: token)
+            let keys = pending.filter { $0.value.generation == generation }.keys.sorted()
+            return keys.compactMap { pending.removeValue(forKey: $0)?.completion }
         }
 
         /// [EN] Outdates every start in flight and returns the completions to answer. [CN] 使所有进行中的启动过期，并返回需要应答的 completion。
         func invalidate() -> [(Bool) -> Void] {
             lock.lock(); defer { lock.unlock() }
             generation += 1
-            let answered = Array(pending.values)
+            let answered = pending.keys.sorted().compactMap { pending[$0]?.completion }
             pending.removeAll()
             return answered
         }
@@ -116,8 +121,11 @@ import CYLLocalProxy
         proxy.remove(from: WKWebsiteDataStore.default())
         proxy.stop()
         isActive = false
-        // [EN] FIX: [139] The installed engine (Cronet, libcurl) is told too: an empty mapping clears the old addresses, so hooked requests stop using them.
-        // [CN] FIX: [139] 已安装的引擎（Cronet、libcurl）同样被通知：空映射清除旧地址，被 hook 的请求不再使用它们。
+        // [EN] FIX: [139] The installed engine (Cronet, libcurl) is told too: an empty mapping. Cronet gets a new engine without the mapping at once. libcurl
+        //      no longer hands out the old addresses, but a host it already used can still go to the old address from its DNS cache (about 60 s) or over a
+        //      connection that is still open (a limit of CYLCURLNetworking, not of this call).
+        // [CN] FIX: [139] 已安装的引擎（Cronet、libcurl）同样被通知：空映射。Cronet 立即得到一个不含映射的新引擎。libcurl 不再给出旧地址，
+        //      但它已用过的域名仍可能因其 DNS 缓存（约 60 秒）或仍未关闭的连接而走向旧地址（这是 CYLCURLNetworking 的限制，不属于本调用）。
         mappingsHandler?([:])
         CYLJSBridgeAjaxSessionRouter.shared.proxyDidChange()
         for completion in unanswered {

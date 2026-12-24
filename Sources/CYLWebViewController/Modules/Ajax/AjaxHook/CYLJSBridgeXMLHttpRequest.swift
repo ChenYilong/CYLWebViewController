@@ -974,11 +974,14 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             refuseRedirect(statusText: "blocked by CORS", completionHandler: completionHandler)
             return
         }
-        // [EN] FIX: [164] As the Fetch standard: a redirect to another origin whose address holds a user name or password ends in a network
-        //      error (the page learns nothing of the address, and `responseURL` never shows it).
-        // [CN] FIX: [164] 与 Fetch 标准一致：重定向到其他源、且地址含用户名或密码时，以网络错误结束（页面得不到该地址，`responseURL` 也不会显示它）。
-        if CYLJSBridgeXMLHttpRequest.originOf(response.url) != CYLJSBridgeXMLHttpRequest.originOf(request.url),
-           request.url?.user != nil || request.url?.password != nil {
+        // [EN] FIX: [164] As the Fetch standard: a redirect to an address that holds a user name or password ends in a network error when the target is
+        //      another origin than the page's, or the chain has already left the page's origin (the page learns nothing of the address, and `responseURL`
+        //      never shows it). A request without a page origin counts everything as same-origin. The user info is asked first: `isCrossOrigin` marks the
+        //      chain, and asked first on a plain hop it would drop the cookies of the page's own 3xx answer. `isEmpty`: Foundation gives "" for `http://@b.test/`.
+        // [CN] FIX: [164] 与 Fetch 标准一致：重定向到含用户名或密码的地址时，若目标与页面不同源、或链条此前已离开页面的源，则以网络错误结束
+        //      （页面得不到该地址，`responseURL` 也不会显示它）。没有页面源的请求视为全部同源。先检查用户信息：`isCrossOrigin` 会给链条打标记，
+        //      对普通的一跳先问它，会丢掉页面自己 3xx 应答的 cookie。`isEmpty`：Foundation 对 `http://@b.test/` 给出 ""。
+        if !(request.url?.user ?? "").isEmpty || !(request.url?.password ?? "").isEmpty, isCrossOrigin(request.url) {
             NSLog("CYLJSBridge Warning: a cross-origin redirect to an address with credentials was refused")
             refuseRedirect(statusText: "blocked: redirect to an address with credentials", completionHandler: completionHandler)
             return

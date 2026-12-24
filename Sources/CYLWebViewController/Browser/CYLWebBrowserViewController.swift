@@ -321,6 +321,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         ]
         // [EN] The state follows the page on screen. [CN] 状态跟随当前页面。
         pageLoadState.pageLeft()
+        failedURL = nil
         loadChanged(of: webView)
         updateState()
     }
@@ -339,7 +340,12 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
 
     func loadChanged(isLoading: Bool, progress: Float, url: String?) {
         if isLoading {
-            if !pageLoadState.isLoading { pageLoadState.pageStarted(url) }
+            if !pageLoadState.isLoading {
+                pageLoadState.pageStarted(url)
+                // [EN] A new page starts loading: the failed address of an earlier one is not a refresh target any more. Not while the error page stays (the
+                //      user entered the failed address again): Retry must still load it. [CN] 新页面开始加载：更早失败的地址不再是刷新目标。错误页仍在时（用户再次输入失败的地址）不清除：重试仍须加载它。
+                if !pageLoadState.showsFailure { failedURL = nil }
+            }
             pageLoadState.progressChanged(progress)
         } else if pageLoadState.isLoading {
             pageLoadState.pageFinished(url)
@@ -376,15 +382,22 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     }
 
     // [EN] FIX: [137] The address of the main frame navigation that failed last. A failed navigation from page A to page B leaves the web view
-    //      on A, so a reload would load A: Retry and refresh load this address instead, once. Cleared when a page finishes.
+    //      on A, so a reload would load A: Retry and refresh load this address instead, once. Cleared when a page finishes loading or a new one starts
+    //      (while no error page shows), when the page on screen changes, and when it is used.
     // [CN] FIX: [137] 最近一次失败的主框架导航的地址。从页面 A 到页面 B 的导航失败后，web view 仍停留在 A，直接重新加载会加载 A：
-    //      重试与刷新改为加载这个地址（一次）。页面加载完成时清除。
-    private var failedURL: URL?
+    //      重试与刷新改为加载这个地址（一次）。页面加载完成或新页面开始加载（且没有显示错误页）、当前页面切换、以及被使用时清除。
+    private(set) var failedURL: URL?
 
     private func reload(_ webView: WKWebView) {
         if let failed = failedURL, webView === currentWebView {
             failedURL = nil
-            _ = webView.load(URLRequest(url: failed))
+            // [EN] A failed Back or Forward: the history entry is gone to again, so the entries after it stay. [CN] 失败的后退或前进：回到该历史条目，其后的条目得以保留。
+            let list = webView.backForwardList
+            if let item = [list.currentItem, list.backItem, list.forwardItem].compactMap({ $0 }).first(where: { $0.url == failed }) {
+                _ = webView.go(to: item)
+            } else {
+                _ = webView.load(URLRequest(url: failed))
+            }
         } else if webView.url != nil {
             _ = webView.reload()
         } else if let url = reloadableURL(of: webView) {
@@ -415,7 +428,12 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         // [CN] 失败的地址：WebKit 以 URL（`NSURLErrorFailingURLErrorKey`）或文本给出；都没有时才用 web view 自己的地址（上一个页面）。
         let failing = (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
             ?? (nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).flatMap { URL(string: $0) }
-        failedURL = failing ?? webView.url
+        // [EN] Not remembered: an address no web view can load (an app link such as `weixin://`: Retry would fail every time and page A would not come back), the
+        //      address of the shown page (a failed refresh: Retry must be a reload with the page's own headers and body), and an unknown address.
+        // [CN] 不记录：没有 web view 能加载的地址（`weixin://` 这类 App 链接：重试每次都会失败，页面 A 回不来）、当前显示页面自己的地址（刷新失败：
+        //      重试必须是 reload，保留页面自己的请求头与请求体）、未知地址。
+        let neverLoads = nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorUnsupportedURL
+        failedURL = (neverLoads || failing == nil || failing == webView.url) ? nil : failing
         pageLoadState.pageFailed(failing?.absoluteString ?? webView.url?.absoluteString, description: nsError.localizedDescription)
     }
 

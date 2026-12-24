@@ -18,9 +18,9 @@ public enum CYLJSBridgeCronet {
     /// [EN] Starts the Cronet engine and makes it the transport of the bridge. [CN] 启动 Cronet 引擎并设为桥的传输层。
     public static func install(hostMappings: [String: String] = [:]) {
         // [EN] `CYLCronet.start` does nothing once the engine runs, so a second `install` hands the answers over as new
-        //      mappings (Cronet cannot clear a mapping: an empty dictionary changes nothing).
-        // [CN] 引擎运行后 `CYLCronet.start` 不再有效，因此再次 `install` 把答案作为新映射交给它（Cronet 不能清除映射：
-        //      空字典不会改变任何东西）。
+        //      mappings (an empty dictionary builds a new engine without rules, as `CYLWebHostMapping.stop()` does; here it is skipped).
+        // [CN] 引擎运行后 `CYLCronet.start` 不再有效，因此再次 `install` 把答案作为新映射交给它（空字典会新建一个不含规则的引擎，
+        //      `CYLWebHostMapping.stop()` 即这样做；这里则跳过）。
         if CYLCronet.engineVersion.isEmpty {
             let options = CYLCronetOptions()
             options.hostMappings = hostMappings

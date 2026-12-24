@@ -186,6 +186,18 @@ final class CYLWebHostMappingTests: XCTestCase {
         XCTAssertNil(CYLWebHostMapping.activeProxyPort)
         XCTAssertTrue(WKWebsiteDataStore.default().proxyConfigurations.isEmpty, "the late start result did not set the proxy again")
 
+        // [EN] Two calls back to back while the first start runs: the result of the start answers both, once each, with true. [CN] 第一次启动期间连续两次调用：启动结果以 true 各应答一次。
+        var both = [String]()
+        let bothAnswered = expectation(description: "both completions")
+        bothAnswered.expectedFulfillmentCount = 2
+        CYLWebHostMapping.setHostMappings(["cyl-mapped-4.invalid": "127.0.0.1"]) { both.append("first:\($0)"); bothAnswered.fulfill() }
+        CYLWebHostMapping.setHostMappings(["cyl-mapped-4.invalid": "127.0.0.1"]) { both.append("second:\($0)"); bothAnswered.fulfill() }
+        await fulfillment(of: [bothAnswered], timeout: 20)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertEqual(both, ["first:true", "second:true"], "each completion once, in order")
+        XCTAssertTrue(CYLWebHostMapping.isActive)
+        CYLWebHostMapping.stop()
+
         // [EN] Control: a start that nothing stops still works. [CN] 对照：没有被 stop 的启动照常生效。
         let active = await withCheckedContinuation { c in
             CYLWebHostMapping.setHostMappings(["cyl-mapped-4.invalid": "127.0.0.1"]) { c.resume(returning: $0) }

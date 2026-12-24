@@ -39,6 +39,8 @@ final class CYLJSBridgeConfigHookTests: XCTestCase {
         config.enableCookieSetHook = false
         config.enableCookieGetHook = false
         config.enableCookieSetHook = true
+        // [EN] Before the get setter runs (it writes both scripts): the set setter alone must keep the hook off. [CN] 在 get setter 之前检查（它会写两个脚本）：单独的 set setter 必须保持 hook 关闭。
+        XCTAssertEqual(lastScript(containing: "enableCookieSetHook"), "window.CYLJSBridgeConfig.enableCookieSetHook(0)", "the set setter alone keeps the hook off")
         config.enableCookieGetHook = true
         XCTAssertEqual(lastScript(containing: "enableCookieSetHook"), "window.CYLJSBridgeConfig.enableCookieSetHook(0)", "the set hook stays off on the excluded page")
         XCTAssertEqual(lastScript(containing: "enableCookieGetHook"), "window.CYLJSBridgeConfig.enableCookieGetHook(0)", "the get hook stays off on the excluded page")
