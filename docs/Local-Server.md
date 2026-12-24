@@ -324,7 +324,7 @@ Mate 70 Pro emulator, HarmonyOS 6.0.1, `const.ohos.apiversion` 21, unsigned HAP 
 | Rule | Android (`CYLLocalServer.kt`, Ktor CIO) | iOS (`CYLLocalServer.swift`, `NWListener`) |
 |:---|:---|:---|
 | Bind | 127.0.0.1, port from the system | same |
-| Token | `token` query or `x-cyl-token` header, else 403; checked before the body is read | same token and 403, but checked after the whole body is read (without a token: up to 8 MiB buffered; a chunked body is 501 and one over 8 MiB is 413 before the token is looked at) **differs** |
+| Token | `token` query or `x-cyl-token` header, else 403; checked before the body is read | same token and 403, checked before the body is read |
 | Route match | longest prefix, a plain string prefix (`/echo` also answers `/echoes`) **differs** | longest prefix on whole path segments (`/echo` does not answer `/echoes`) |
 | Request body | up to 8 MiB, 413 above; a chunked body is counted while read **differs** | up to 8 MiB, 413 above; a chunked body is 501 |
 | Header size | Ktor's own limit (no 431 of our own) **differs** | 64 KiB, 431 above |
