@@ -29,6 +29,7 @@ test('a typed text becomes an address by the rule of CYLSearchViewController', (
     ['192.168.1.20:8080/a', 'http://192.168.1.20:8080/a'],
     ['8.8.8.8', 'http://8.8.8.8'],
     ['[::1]:8765/x', 'http://[::1]:8765/x'],
+    ['[::1', 'http://[::1'],
     ['//localhost/x', 'http://localhost/x'],
     ['http://example.org', 'http://example.org'],
     ['HTTPS://Example.org/A', 'HTTPS://Example.org/A'],

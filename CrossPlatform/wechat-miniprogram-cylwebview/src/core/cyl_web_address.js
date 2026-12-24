@@ -33,7 +33,7 @@ function cylHasScheme(text) {
 function cylHostOfInput(text) {
   const authority = text.split(/[/?#]/)[0]
   const host = authority.substring(authority.lastIndexOf('@') + 1)
-  if (host.startsWith('[')) return host.substring(0, host.indexOf(']') + 1)
+  if (host.startsWith('[')) return host.split(']')[0] + ']'
   return host.split(':')[0]
 }
 
