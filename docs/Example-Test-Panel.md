@@ -76,7 +76,7 @@ crash. `scripts/ios-scenarios-test.sh` 19/19; `node --test scripts/shared-scenar
 | Page rules, typed into the fields / 在输入框中键入规则 | `hookIncludedPages` = another origin: `fetch` is not hooked; `hookExcludedPages` = the page's origin: not hooked; `cookieHookExcludedPages` = the page's origin: the page's set and get flags are 0. Off again: hooked, flags 1. / 三个开关都按预期生效，关闭后恢复。 |
 | Pull to refresh / 下拉刷新 | A swipe down: the server got a second request and the page's load counter went up. / 服务器收到第二次页面请求。 |
 | Retry | On the error page, after starting the server, a tap on Retry loaded the page. / 错误页上点击 Retry 后页面加载成功。 |
-| A load WebKit refuses / WebKit 拒绝的加载 | `http://127.0.0.1:9/`, once typed and once opened at launch: a blank page, the field shows `about:blank`, no error page (cause not located). / 输入一次、启动时打开一次：空白页，地址栏显示 `about:blank`，没有错误页（原因未定位）。 |
+| A load WebKit refuses / WebKit 拒绝的加载 | `http://127.0.0.1:9/`, once typed and once opened at launch: a blank page, the field shows `about:blank`, no error page (cause not located). / 输入一次、启动时打开一次：空白页，地址栏显示 `about:blank`，没有错误页（原因未定位）。 Measured before the repair; the browser now shows its error page ([Lifecycle.md](Lifecycle.md), not run again here). / 此为修复前的结果；现在浏览器显示错误页（本处未重新运行）。 |
 
 **TODO (not verified) / 未验证：** the hook on a POST of a real login (`githubLoginPost`); a device; screenshots in the image repository.
 The data file's `verified` texts of the two GitHub scenarios still say the native probe was not run.
