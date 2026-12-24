@@ -195,8 +195,11 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         loadErrorPage = errorPage
         // [EN] The pull to refresh ends where the load ends: finished, failed or left. [CN] 加载结束（完成、失败、离开）时结束下拉刷新。
         loadEndObserver = pageLoadState.addChangeObserver { [weak self] state in
-            // [EN] The address field follows the failure state (it names the failed address while the error page shows). [CN] 地址栏跟随失败状态（错误页显示期间显示失败的地址）。
-            self?.updateState()
+            // [EN] The address field names the failed address while the error page shows: only when the failure appears or leaves (CYLSearch notifies on every progress step too). [CN] 错误页显示期间地址栏显示失败的地址：只在失败出现或退出时更新（CYLSearch 每个进度步也会通知）。
+            if let self, self.fieldShowsFailure != state.showsFailure {
+                self.fieldShowsFailure = state.showsFailure
+                self.updateState()
+            }
             guard let self, state.phase != .loading, let scrollView = self.currentWebView?.scrollView,
                   CYLSearchView.isRefreshing(in: scrollView) else { return }
             CYLSearchView.endRefreshing(in: scrollView)
@@ -563,6 +566,8 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     // [EN] The address whose status of 400 or more put the error page on screen, while its page still loads. [CN] 因状态码不小于 400 而显示错误页的地址（其页面仍在加载期间）。
     private var statusFailureURL: String?
 
+    private var fieldShowsFailure = false
+
     private func updateState() {
         let canGoBack = currentWebView?.canGoBack ?? false
         let canGoForward = currentWebView?.canGoForward ?? false
@@ -571,7 +576,10 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         addressBar.canGoBack = canGoBack
         addressBar.canGoForward = canGoForward
         // [EN] While an error page shows, the field names the address that failed (the typed one), as in Chrome; WebKit's own address is the page before it or `about:blank`. [CN] 错误页显示期间，地址栏显示失败的地址（用户输入的），与 Chrome 一致；WebKit 自己的地址是之前的页面或 `about:blank`。
-        addressBar.text = (pageLoadState.showsFailure ? pageLoadState.url : nil) ?? currentWebView?.url?.absoluteString
+        // [EN] Not while the user edits the field: what they type stays (the setter writes into the text field also during editing); `searchBarViewDidEndEditing` shows the address after it. [CN] 用户正在编辑地址栏时不赋值：输入的内容保留（setter 在编辑期间也会写入文本框）；编辑结束后由 `addressFieldEndedEditing` 显示地址。
+        if !addressBar.textField.isFirstResponder {
+            addressBar.text = (pageLoadState.showsFailure ? pageLoadState.url : nil) ?? currentWebView?.url?.absoluteString
+        }
         updatePopGestures()
         pageCountItem.image = UIImage(systemName: "\(min(max(webViews.count, 1), 50)).square")
     }
@@ -682,6 +690,8 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         }
         suggestionView.isHidden = true
         searchBarView.dismissesKeyboardOnOutsideTouch = true
+        // [EN] The user left the field without a submit: it shows the page's address again (after the field has resigned: the call comes while `isFirstResponder` may still be true). [CN] 用户离开地址栏而没有提交：地址栏重新显示页面的地址（在文本框放弃第一响应者之后：调用到达时 `isFirstResponder` 可能仍为 true）。
+        scheduleStateUpdate()
     }
 
     // MARK: - CYLSearchViewDelegate
