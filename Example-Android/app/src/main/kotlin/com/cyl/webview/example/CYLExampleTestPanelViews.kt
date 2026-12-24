@@ -228,6 +228,7 @@ internal fun CYLExampleTestPanel.outcomeView(outcome: CYLPanelOutcome): View = L
             line.addView(words, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             column.addView(line)
         }
+        run.notes.forEach { column.addView(text(it, 11f, dim).apply { setPadding(0, dp(6), 0, 0) }) }
         columns.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (index > 0) marginStart = dp(8) })
     }
     addView(columns)

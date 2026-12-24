@@ -48,4 +48,5 @@
     <string name="cyl_word_why_offlinePackage">"不适用：shouldInterceptRequest 由 App 使用"</string>
     <string name="cyl_word_why_eventLog">"待办"</string>
     <string name="cyl_word_why_remoteBridgeScript">"待办：核心库尚未实现"</string>
+    <string name="cyl_word_mapping_not_applied">"未应用主机映射：没有输入映射"</string>
 </resources>

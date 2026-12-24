@@ -42,6 +42,9 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDon
     if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, str(R.string.cyl_panel_type_ip, CYLPanelCard.PLACEHOLDER))
     val turnsMappingOn = "hostMapping" in scenario.runWith && off != "hostMapping"
     if (cylRefusesMapping(scenario.mapping, turnsMappingOn, text)) return done(null, CYLPanelWords.of("type_pairs"))
+    // [EN] Nothing typed for a case without a mapping of its own: it runs with the mapping off, and its result says so. [CN] 自身不带映射的用例且未输入内容：在映射关闭状态下运行，结果中注明。
+    val mappingOff = cylLeavesMappingOff(scenario.mapping, turnsMappingOn, fields["hostMapping"]?.text)
+    val end: (CYLPanelRun?, String?) -> Unit = { run, problem -> done(if (mappingOff) run?.let { CYLPanelLogic.mappingNotApplied(it) } else run, problem) }
     // [EN] A "Local server" scenario starts the app's own server first (the port is only known then). [CN] “Local server”场景先启动 App 自己的服务（此时才知道端口）。
     var url = if (scenario.isLocal) { CYLExampleLocalServer.start(context); CYLExampleLocalServer.resolve(scenario.url) } else scenario.url
     if (CYLPanelCard.PLACEHOLDER in url) url = url.replace(CYLPanelCard.PLACEHOLDER, text.trim())
@@ -49,7 +52,7 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDon
     CYLWebViewHttpDns.fallbackToSystemDns = cylRunFallback(scenario.fallbackToSystemDns)
     if (CYLPanelLogic.restartsProxy(scenario.runWith, off)) CYLWebViewHttpDns.disable()
     val errors = live().mapNotNull { toggle ->
-        val want = toggle.id in scenario.runWith && toggle.id != off
+        val want = toggle.id in scenario.runWith && toggle.id != off && !(mappingOff && toggle.id == "hostMapping")
         if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" }
     }
     if (scenario.mapping.isNotEmpty() && CYLWebViewHttpDns.isEnabled) CYLExampleScenarios.hostMappings(text)?.let { cylExampleMapping.replace(it) }
@@ -57,9 +60,9 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDon
     if (errors.isNotEmpty()) return done(null, errors.joinToString("; "))
     // [EN] Not finished in 30 seconds is a timed out run (never a pass, not even for a case that expects the load to fail), so a page that never ends cannot block the panel. [CN] 30 秒内未完成是“超时”的运行（绝不算通过，即使用例期望加载失败），因此永不结束的页面不会卡住面板。
     gate.start(url, CYLPanelLogic.LIMIT_SECONDS * 1000L, if (scenario.probes.isEmpty()) 300L else 1000L,
-        onLoaded = { probe(card) { done(it, null) } },
-        onFailed = { done(failedRun(card, if (it == "load failed") CYLPanelWords.of("load_failed") else it), null) },
-        onTimeout = { done(failedRun(card, CYLPanelWords.of("load_limit", CYLPanelLogic.LIMIT_SECONDS), timedOut = true), null) })
+        onLoaded = { probe(card) { end(it, null) } },
+        onFailed = { end(failedRun(card, if (it == "load failed") CYLPanelWords.of("load_failed") else it), null) },
+        onTimeout = { end(failedRun(card, CYLPanelWords.of("load_limit", CYLPanelLogic.LIMIT_SECONDS), timedOut = true), null) })
 }
 
 /** [EN] The container reports the end of a load. [CN] 容器上报加载结束。 */

@@ -46,6 +46,7 @@ object CYLPanelWords {
         "load_limit" to "did not finish loading in %1\$d s",
         "no_web_view" to "the Browser tab has no web view",
         "type_pairs" to "type host=ip pairs, separated by commas",
+        "mapping_not_applied" to "host mapping not applied, no mapping typed",
         "no_proxy" to "this WebView has no proxy override",
         "no_switch" to "no switch for %1\$s",
         "side_by_side" to "a side by side demo needs a compareSwitch",
@@ -143,7 +144,7 @@ class CYLPanelCard(
 class CYLPanelRow(val id: String, val label: String, val ok: Boolean, val value: String)
 
 /** [EN] The outcome of one run: whether the page loaded, and one row per check (the first row is the load itself). [CN] 一次运行的结果：页面是否加载，以及每项检查一行（第一行是加载本身）。 */
-class CYLPanelRun(val rows: List<CYLPanelRow>, val timedOut: Boolean = false) {
+class CYLPanelRun(val rows: List<CYLPanelRow>, val timedOut: Boolean = false, val notes: List<String> = emptyList()) {
     val passedCount: Int get() = rows.count { it.ok }
     val passed: Boolean get() = rows.all { it.ok }
     val score: String get() = "$passedCount/${rows.size}"
@@ -197,6 +198,9 @@ object CYLPanelLogic {
         }
         return CYLPanelRun(listOf(first) + if (expectLoadFail) emptyList() else probes.map { if (loaded) it else CYLPanelRow(it.id, it.label, false, CYLPanelWords.of("page_did_not_load")) })
     }
+
+    /** [EN] [run] with the line that says the mapping was not used; it is no row, so it counts neither as passed nor as failed. [CN] 给 [run] 加一行说明映射未被使用；它不是检查行，因此既不算通过也不算失败。 */
+    fun mappingNotApplied(run: CYLPanelRun): CYLPanelRun = CYLPanelRun(run.rows, run.timedOut, run.notes + CYLPanelWords.of("mapping_not_applied"))
 
     /** [EN] The summary of a single run. [CN] 单次运行的总结。 */
     fun single(run: CYLPanelRun, expectLoadFail: Boolean): CYLPanelOutcome {

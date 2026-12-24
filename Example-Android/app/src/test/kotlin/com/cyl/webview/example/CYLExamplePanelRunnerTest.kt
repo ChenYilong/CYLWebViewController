@@ -363,6 +363,29 @@ class CYLExamplePanelRunnerTest {
         assertEquals(2, count)
     }
 
+    // [EN] The GitHub and self-check cards bring no mapping: with a blank field they run with it off. [CN] GitHub 与自检卡片不带映射：输入框空白时在映射关闭状态下运行。
+    @Test
+    fun aCaseWithoutItsOwnMappingAndABlankFieldRunsWithTheMappingOff() {
+        for (blank in listOf(null, "", "  ", ",")) assertEquals("\"$blank\"", true, cylLeavesMappingOff(emptyMap(), true, blank))
+        assertEquals(false, cylLeavesMappingOff(emptyMap(), true, "a=1.2.3.4"))
+        // [EN] A broken text is refused with its message, not dropped. [CN] 格式错误的文字按提示拒绝，而不是忽略。
+        assertEquals(false, cylLeavesMappingOff(emptyMap(), true, "github.com"))
+        assertEquals(false, cylLeavesMappingOff(emptyMap(), false, ""))
+        assertEquals(false, cylLeavesMappingOff(mapOf("a" to "1"), true, ""))
+    }
+
+    @Test
+    fun theMappingNotAppliedLineCountsNeitherAsPassedNorAsFailed() {
+        for (ok in listOf(true, false)) {
+            val run = CYLPanelLogic.run(false, ok, null, emptyList())
+            val noted = CYLPanelLogic.mappingNotApplied(run)
+            assertEquals(listOf("host mapping not applied, no mapping typed"), noted.notes)
+            assertEquals(run.score, noted.score)
+            assertEquals(run.passed, noted.passed)
+            assertEquals(run.rows, noted.rows)
+        }
+    }
+
     @Test
     fun aCardThatCouldNotStartLosesItsOlderStatus() {
         val statuses = linkedMapOf("a" to "Passed", "b" to "Failed")

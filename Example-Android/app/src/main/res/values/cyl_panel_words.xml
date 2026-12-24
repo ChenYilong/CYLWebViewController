@@ -48,4 +48,5 @@
     <string name="cyl_word_why_offlinePackage">"n/a: shouldInterceptRequest is the app\'s"</string>
     <string name="cyl_word_why_eventLog">"TODO"</string>
     <string name="cyl_word_why_remoteBridgeScript">"TODO: not implemented in the core"</string>
+    <string name="cyl_word_mapping_not_applied">"host mapping not applied, no mapping typed"</string>
 </resources>

@@ -173,6 +173,13 @@ class CYLPanelBusy {
     }
 }
 
+/**
+ * [EN] A case that turns the mapping on without one of its own, with nothing typed: there is nothing to map, so it runs with the mapping off.
+ * [CN] 开启映射但自身不带映射、且输入框空白的用例：没有可映射的内容，因此在映射关闭的状态下运行。
+ */
+fun cylLeavesMappingOff(ownMapping: Map<String, String>, turnsMappingOn: Boolean, text: String?): Boolean =
+    ownMapping.isEmpty() && turnsMappingOn && text.orEmpty().all { it == ',' || it.isWhitespace() }
+
 /** [EN] Collects [count] answers and calls [done] once: when all are in, or at [expire] (missing ones are null). [CN] 收集 [count] 个结果并只调用一次 [done]：全部到齐时，或 [expire] 时（缺少的为 null）。 */
 class CYLPanelCollector<T : Any>(count: Int, private val done: (List<T?>) -> Unit) {
     private val values = MutableList<T?>(count) { null }
