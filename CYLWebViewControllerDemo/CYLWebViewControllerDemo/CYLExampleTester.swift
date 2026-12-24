@@ -41,6 +41,8 @@ final class CYLExampleTester {
     private static var showsEvents = false
     private static var engineKey: UInt8 = 0
     private var run: Task<Void, Never>?
+    /// [EN] On while the page of a DNS case is made: the web view gets its own data store. [CN] 创建 DNS 用例页面时开启：该 WebView 使用独立的数据存储。
+    private var isolatesNextPage = false
 
     /// [EN] Puts the Test button at the top right of `browser`; call before its first page is opened. [CN] 在 `browser` 右上角放置 Test 按钮；需在打开第一个页面之前调用。
     static func install(in browser: CYLWebBrowserViewController) {
@@ -49,8 +51,8 @@ final class CYLExampleTester {
         let tester = CYLExampleTester(data: data, browser: browser)
         let makeDefault = browser.makeWebView
         browser.makeWebView = { [weak browser] in
-            let pooled = usesPool ? CYLWebViewPool.sharedInstance().dequeueWebView(with: CYLWebView.self, webViewHolder: browser) as? CYLWebView : nil
-            let webView = pooled ?? makeDefault()
+            let pooled = usesPool && !tester.isolatesNextPage ? CYLWebViewPool.sharedInstance().dequeueWebView(with: CYLWebView.self, webViewHolder: browser) as? CYLWebView : nil
+            let webView = pooled ?? (tester.isolatesNextPage ? Self.isolatedWebView() : makeDefault())
             tester.applyEngineSwitches(to: webView)
             return webView
         }
@@ -71,6 +73,18 @@ final class CYLExampleTester {
                 if !wanted.isEmpty { tester.runScripted(wanted) }
             }
         }
+    }
+
+    /// [EN] A web view on a new non-persistent data store. WebKit goes on using a connection it already has, so after the baseline case
+    ///      github.com loaded without the proxy being asked and the next cases tested nothing.
+    /// [CN] 使用全新非持久化数据存储的 WebView。WebKit 会继续使用已有连接，因此基线用例之后 github.com 不经代理就能加载，后面的用例等于没测。
+    private static func isolatedWebView() -> CYLWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        CYLOfflinePackage.installRegistered(in: configuration)
+        // [EN] `setHostMappings` puts the proxy on the default store only. [CN] `setHostMappings` 只把代理设置到默认数据存储。
+        if CYLWebHostMapping.isActive { CYLWebHostMapping.apply(to: configuration.websiteDataStore) }
+        return CYLWebView(frame: .zero, configuration: configuration)
     }
 
     private init(data: CYLExampleScenarios, browser: CYLWebBrowserViewController) {
@@ -287,7 +301,9 @@ final class CYLExampleTester {
         }
         for host in Set(scenario.probes.compactMap(\.host)) { await Self.removeCookies(of: host) }
         guard !Task.isCancelled, let browser, let url = URL(string: address) else { return false }
+        isolatesNextPage = data.dnsPollutionCases.contains { $0.id == scenario.id }
         let webView = browser.openPage(url)
+        isolatesNextPage = false
         // [EN] Loaded: not loading for a second (scripts that build the page after the load event). [CN] 加载完成：持续一秒不在加载（给 load 事件之后才构建页面的脚本留时间）。
         var quiet = 0
         for _ in 0..<60 where quiet < 2 {
@@ -308,7 +324,19 @@ final class CYLExampleTester {
         if local {
             lines = await selfCheckLines(webView)
         } else {
-            for probe in scenario.probes { lines.append(await line(of: probe, in: webView)) }
+            // [EN] A page can fill its result after the load (a hidden frame, a request still running): a failed check is asked again for
+            //      up to 10 s in all. A result that never comes, or is wrong, still fails.
+            // [CN] 页面可能在加载完成后才写出结果（隐藏框架、尚未结束的请求）：失败的检查项会重新查询，总计最多 10 秒。一直没有结果或结果错误仍判失败。
+            let deadline = Date().addingTimeInterval(10)
+            for probe in scenario.probes {
+                var result = await line(of: probe, in: webView)
+                while result.passed != true, Date() < deadline {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    if Task.isCancelled { return false }
+                    result = await line(of: probe, in: webView)
+                }
+                lines.append(result)
+            }
         }
         // [EN] A case without probes checks the load itself. [CN] 没有检查项的用例，检查的就是加载本身。
         if lines.isEmpty { lines = [Line(title: "load: PASS", detail: "the page loaded", passed: true)] }

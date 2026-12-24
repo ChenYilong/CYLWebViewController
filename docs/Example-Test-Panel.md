@@ -364,3 +364,6 @@ fallback on by design and says so. `scripts/shared-scenarios.test.js` checks tha
 - **[CN]** iOS 26.5 模拟器，运行一次。面板现在列出 `localServerScenarios` 与 `dnsPollutionCases`；自检场景同时开启 `cookieSetHook` 与 `cookieGetHook`。`-CYLDemoRunScenario` 也接受分组名和逗号分隔的列表。
   - 自检：23/23。本地服务：6/8。DNS 用例：运行 5 个，通过 4 个；另外 9 个为手动、未移植、由 JVM 测试覆盖或需要手填 IP。
   - 失败：`localEcho`（表单结果一直为空，fetch 与 XHR 通过；原因未排查）、`localStatus`（503 页面正常加载，iOS 浏览器未显示错误页）、`dnsPollutedLoopback`（页面打开了；原因未排查）。未在真机上运行。
+
+- **[EN]** Later the same day, causes measured and the panel changed: a failed probe is now asked again for up to 10 s (the echo form's hidden frame can load after the probes; with the answer delayed 3 s the old check failed the same way, and a lost body still fails), and each DNS case gets its own non-persistent data store (after the baseline, `github.com` loaded without the proxy getting a CONNECT). Local server: 7 of 8 (`localStatus` remains). DNS cases: 5 of 5 run.
+- **[CN]** 同日晚些时候测得原因并修改了面板：失败的检查项现在会重新查询，最长 10 秒（回显表单的隐藏框架可能在检查之后才加载完；把应答延迟 3 秒时旧的检查以同样方式失败，请求体丢失时仍判失败）；每个 DNS 用例使用自己的非持久化数据存储（基线用例之后，`github.com` 不经代理收到 CONNECT 就能加载）。本地服务：7/8（剩 `localStatus`）。DNS 用例：运行的 5 个全部通过。
