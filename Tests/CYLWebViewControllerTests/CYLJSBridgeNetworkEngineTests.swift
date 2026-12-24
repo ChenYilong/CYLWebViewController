@@ -328,6 +328,11 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         NSLog("CYLMEASURE after stop(): \(String(describing: after)) reachedServer=\(server.requests.count > reached)")
         XCTAssertTrue(after?.hasPrefix("0:") == true, "after stop() the old address is not reached: \(String(describing: after))")
         XCTAssertFalse(server.requests.contains("POST /echo|a=after"), "the old address received the request")
+        // [EN] Clean-up check: nothing of the mapping is left for the next test class. [CN] 清理检查：不给下一个测试类留下任何映射。
+        CYLJSBridgeNetworkEngine.uninstall()
+        XCTAssertNil(CYLJSBridgeNetworkEngineResolver.shared.resolve(domain: host), "no mapping is left in the engine")
+        XCTAssertNil(CYLWebHostMapping.mappingsHandler, "no handler is left in the host mapping")
+        XCTAssertNil(CYLJSBridgeConfig.ajaxTransport, "no transport is left")
     }
 
     func testUninstallRestoresTheDefaultPath() throws {

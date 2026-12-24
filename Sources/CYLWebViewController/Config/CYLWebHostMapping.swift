@@ -122,10 +122,14 @@ import CYLLocalProxy
         proxy.stop()
         isActive = false
         // [EN] FIX: [139] The installed engine (Cronet, libcurl) is told too: an empty mapping. Cronet gets a new engine without the mapping at once. libcurl
-        //      no longer hands out the old addresses, but a host it already used can still go to the old address from its DNS cache (about 60 s) or over a
-        //      connection that is still open (a limit of CYLCURLNetworking, not of this call).
-        // [CN] FIX: [139] 已安装的引擎（Cronet、libcurl）同样被通知：空映射。Cronet 立即得到一个不含映射的新引擎。libcurl 不再给出旧地址，
-        //      但它已用过的域名仍可能因其 DNS 缓存（约 60 秒）或仍未关闭的连接而走向旧地址（这是 CYLCURLNetworking 的限制，不属于本调用）。
+        //      (CYLCURLNetworking 1.101.2 and later) maps a host with `CURLOPT_CONNECT_TO`, which is part of the connection key: a request after this
+        //      call neither finds the old address in a DNS cache nor reuses a connection that was opened to it (measured, see
+        //      `testARequestAfterStopDoesNotReachTheOldAddress`). Before 1.101.2 (`CURLOPT_RESOLVE` in a cache all handles share) a host it had used
+        //      could still go to the old address for about 60 s.
+        // [CN] FIX: [139] 已安装的引擎（Cronet、libcurl）同样被通知：空映射。Cronet 立即得到一个不含映射的新引擎。libcurl（CYLCURLNetworking 1.101.2
+        //      及之后）用 `CURLOPT_CONNECT_TO` 映射域名，它是连接键的一部分：本调用之后的请求既不会在 DNS 缓存中找到旧地址，也不会复用已向旧地址
+        //      打开的连接（已测量，见 `testARequestAfterStopDoesNotReachTheOldAddress`）。1.101.2 之前（`CURLOPT_RESOLVE`，缓存由所有 handle 共享）
+        //      已用过的域名仍可能在约 60 秒内走向旧地址。
         mappingsHandler?([:])
         CYLJSBridgeAjaxSessionRouter.shared.proxyDidChange()
         for completion in unanswered {
