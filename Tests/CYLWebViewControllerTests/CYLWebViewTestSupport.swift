@@ -55,30 +55,61 @@ enum CYLWebKitWarmUp {
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed = true }
     }
 
+    /// [EN] The longest the warm-up takes, in seconds. [CN] 预热最长耗时（秒）。
+    static let limit: TimeInterval = 900
+
+    /// [EN] Pause after a failed load before the next web view is made. Without it a refused load (nothing listens) made a new web view every 0.1 s,
+    ///      up to thousands in 900 s, and one run took 1155 s. [CN] 加载失败后，创建下一个 WebView 之前的停顿。没有它时，被拒绝的加载每 0.1 秒
+    ///      就创建一个新 WebView，900 秒内可达数千个，曾有一次运行耗时 1155 秒。
+    static let pauseAfterFailure: TimeInterval = 1
+
     static func runOnce() {
         guard !done else { return }
         done = true
         let server = CYLLocalHTTPServer()
+        // [EN] The limit counts from here: starting the server is part of it. [CN] 限时从这里开始计：启动服务也算在内。
+        let start = Date()
         guard server.start(), let url = URL(string: "http://127.0.0.1:\(server.port)/page") else { return }
+        let result = warmUp(url: url, limit: limit - Date().timeIntervalSince(start), attemptLength: 20, pauseAfterFailure: pauseAfterFailure)
+        print("CYLWebKitWarmUp: finished=\(result.finished) attempts=\(result.attempts) seconds=\(Int(Date().timeIntervalSince(start)))")
+        server.stop()
+    }
+
+    /// [EN] Loads `url` with a new web view every `attemptLength` seconds or `pauseAfterFailure` seconds after a failure, until a load has finished or
+    ///      `limit` seconds are over. The limit holds for everything this loop does (the run loop slices end at it, no web view is made after it, a failed
+    ///      one is dropped). What can still go over it: a single `WKWebView(frame:configuration:)` or `server.stop()` that blocks the main
+    ///      thread (WebKit's processes do not start), because nothing on the main thread can interrupt a call that does not return.
+    /// [CN] 用新的 WebView 加载 `url`，每 `attemptLength` 秒、或失败后 `pauseAfterFailure` 秒换一个，直到有一次加载完成或超过 `limit` 秒。
+    ///      限时对这个循环做的所有事都有效（run loop 的每一小段都在限时处结束、限时之后不再创建 WebView、失败的 WebView 被丢弃）。
+    ///      仍可能超出的情况：单次 `WKWebView(frame:configuration:)` 或 `server.stop()` 阻塞主线程（WebKit 进程无法启动），
+    ///      因为主线程上没有任何东西能打断一个不返回的调用。
+    static func warmUp(url: URL, limit: TimeInterval, attemptLength: TimeInterval, pauseAfterFailure: TimeInterval) -> (finished: Bool, attempts: Int) {
         let delegate = Delegate()
         var webViews: [WKWebView] = []
-        let start = Date()
-        let deadline = Date(timeIntervalSinceNow: 900)
+        var attempts = 0
+        let deadline = Date(timeIntervalSinceNow: limit)
+        var nextAttempt = Date.distantPast
         var attemptEnd = Date.distantPast
         while !delegate.finished, deadline.timeIntervalSinceNow > 0 {
-            if delegate.failed || attemptEnd.timeIntervalSinceNow <= 0 {
+            if delegate.failed {
                 delegate.failed = false
-                attemptEnd = Date(timeIntervalSinceNow: 20)
+                // [EN] A failed web view is dead: drop it. A slow one stays, it may still finish. [CN] 失败的 WebView 已无用：丢弃。慢的保留，它仍可能完成。
+                webViews.popLast()?.navigationDelegate = nil
+                attemptEnd = Date.distantPast
+                nextAttempt = Date(timeIntervalSinceNow: pauseAfterFailure)
+            }
+            if attemptEnd.timeIntervalSinceNow <= 0, nextAttempt.timeIntervalSinceNow <= 0 {
+                attemptEnd = Date(timeIntervalSinceNow: attemptLength)
                 let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
                 webView.navigationDelegate = delegate
                 webView.load(URLRequest(url: url))
                 webViews.append(webView)
+                attempts += 1
             }
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: min(0.1, max(deadline.timeIntervalSinceNow, 0.01))))
         }
-        print("CYLWebKitWarmUp: finished=\(delegate.finished) attempts=\(webViews.count) seconds=\(Int(Date().timeIntervalSince(start)))")
         webViews.forEach { $0.navigationDelegate = nil }
-        server.stop()
+        return (delegate.finished, attempts)
     }
 }
 
@@ -733,5 +764,20 @@ final class CYLLocalHTTPServer {
                 sent += count
             }
         }
+    }
+}
+
+/// [EN] The warm-up stops at its limit and does not make a web view per tick while every load fails. [CN] 预热在限时处停止，且在每次加载都失败时不会每个循环周期创建一个 WebView。
+final class CYLWebKitWarmUpTests: XCTestCase {
+    func testTheWarmUpStopsAtItsLimitAndPausesAfterEveryFailedLoad() throws {
+        // [EN] A name that never resolves: every load fails at once. [CN] 永远无法解析的域名：每次加载都立即失败。
+        let url = try XCTUnwrap(URL(string: "http://cyl-warmup.invalid/page"))
+        let start = Date()
+        let result = CYLWebKitWarmUp.warmUp(url: url, limit: 5, attemptLength: 20, pauseAfterFailure: 1)
+        let seconds = Date().timeIntervalSince(start)
+        XCTAssertFalse(result.finished)
+        XCTAssertLessThan(seconds, 7, "the limit of 5 s holds")
+        XCTAssertLessThanOrEqual(result.attempts, 6, "one web view per second at most, not one per run loop tick: \(result.attempts)")
+        XCTAssertGreaterThanOrEqual(result.attempts, 2)
     }
 }
