@@ -9,6 +9,14 @@ import CYLLocalProxy
       `WKWebsiteDataStore.default()`, which every web view of this library uses. Nothing changes until
       `setHostMappings` is called. The library does not query HTTPDNS: pass the answers in. One call feeds every
       network path of the library: the proxy of the web pages and, when installed, Cronet (`CYLJSBridgeCronet`).
+ [EN] iOS 17.5 (measured): WebKit sends only https and wss pages through a proxy configuration, so the mapping covers those only; a plain http request
+      never reaches the proxy, and a mapped made-up host ends with -1003 (a real host loads through the system DNS, without the mapping). On iOS 26.5
+      plain http goes through the proxy too. Other 17.x and all 18.x versions are not measured. Hooked Ajax through Cronet or the libcurl engine
+      is not concerned: they apply the mapping themselves (`mappingsHandler`), not through the system proxy. Hooked Ajax of the default session uses
+      the same proxy configuration as the page; that case is not measured on 17.5.
+ [CN] iOS 17.5（实测）：WebKit 只把 https 与 wss 页面交给代理配置，所以映射只覆盖这两类；普通 http 请求到不了代理，映射的虚构域名以 -1003 结束
+      （真实域名走系统 DNS 加载，不使用映射）。iOS 26.5 上普通 http 同样经过代理。其他 17.x 与全部 18.x 版本未测。经 Cronet 或 libcurl 引擎的 hook Ajax
+      不受影响：它们自己应用映射（`mappingsHandler`），不走系统代理。默认 session 的 hook Ajax 使用与页面相同的代理配置；该情形未在 17.5 上测量。
  [CN] 网页的 HTTPDNS（需主动开启，iOS 17 及以上）：页面流量经 `CYLLocalProxy`（我们自己的库 CYLCURLNetworking），一个本地
       CONNECT 代理，连接你给出的 IP 并只转发字节，因此页面自己的 TLS 仍以域名做 SNI 与证书校验。代理设置在
       `WKWebsiteDataStore.default()` 上，本库所有 web view 都使用它。调用 `setHostMappings` 之前不改变任何行为；

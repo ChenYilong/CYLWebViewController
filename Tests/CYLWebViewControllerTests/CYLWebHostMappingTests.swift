@@ -91,6 +91,24 @@ final class CYLWebHostMappingTests: XCTestCase {
         }
     }
 
+    /// [EN] iOS 17 (measured on 17.5): WebKit sends only https and wss through `proxyConfigurations`; a plain http request never reaches the proxy, so a mapped
+    ///      http host does not load there. On newer systems (measured on 26.5) plain http goes through it too, and the tests below expect the page to load.
+    /// [CN] iOS 17（在 17.5 上测得）：WebKit 只把 https 与 wss 交给 `proxyConfigurations`；普通 http 请求到不了代理，所以映射的 http 域名在那里无法加载。
+    ///      较新系统（在 26.5 上测得）普通 http 也经过代理，下面的测试期望页面能加载。
+    private var plainHTTPReachesTheProxy: Bool { ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 18 }
+
+    /// [EN] Loads an https address of a mapped name and returns whether a CONNECT for that host reached the proxy (the TLS part may fail: nothing listens on the mapped IP).
+    /// [CN] 加载映射名称的 https 地址，返回该域名的 CONNECT 是否到达代理（TLS 部分可以失败：映射的 IP 上没有服务监听）。
+    private func httpsReachesTheProxy(_ host: String) async -> Bool {
+        let lock = NSLock()
+        var hosts = [String]()
+        CYLWebHostMapping.proxy.connectionLogger = { host, _, _, _ in lock.lock(); hosts.append(host); lock.unlock() }
+        defer { CYLWebHostMapping.proxy.connectionLogger = nil }
+        _ = await load(windowedView(), URL(string: "https://\(host):8443/")!)
+        lock.lock(); defer { lock.unlock() }
+        return hosts.contains(host)
+    }
+
     func testAMappedHostLoadsFromItsIPAndAWrongIPFails() async throws {
         try XCTSkipUnless(serverIsUp(), "start: python3 -m http.server 8099 --bind 127.0.0.1")
         defer { CYLWebHostMapping.stop() }
@@ -106,7 +124,13 @@ final class CYLWebHostMappingTests: XCTestCase {
         //      可能赶不上代理配置（出现过一次）：用新的 web view 再试一次。
         var loaded = await load(good)
         if !loaded { loaded = await load(windowedView()) }
-        XCTAssertTrue(loaded, "the mapped IP serves the page: \(lastError)")
+        if plainHTTPReachesTheProxy {
+            XCTAssertTrue(loaded, "the mapped IP serves the page: \(lastError)")
+        } else {
+            XCTAssertFalse(loaded, "iOS 17: plain http never reaches the proxy, so the made-up host does not load")
+            let reached = await httpsReachesTheProxy("cyl-mapped.invalid")
+            XCTAssertTrue(reached, "iOS 17: an https request to the mapped name reaches the proxy")
+        }
 
         // [EN] The name b was never loaded: its first load, and a second one, must fail on the wrong IP. [CN] 名称 b 从未加载过：在错误的 IP 上，它的第一次加载和第二次加载都必须失败。
         _ = await setMappings(["cyl-mapped.invalid": "127.0.0.9", "cyl-mapped-2.invalid": "127.0.0.9"])
@@ -117,7 +141,13 @@ final class CYLWebHostMappingTests: XCTestCase {
         // [EN] Control: the name and the server are fine, and a change at run time takes effect. [CN] 对照：名称与服务器没有问题，运行时的变更会生效。
         _ = await setMappings(["cyl-mapped-2.invalid": "127.0.0.1"])
         let control = await load(sharedView(), urlB)
-        XCTAssertTrue(control, "b loads from the mapped IP: \(lastError)")
+        if plainHTTPReachesTheProxy {
+            XCTAssertTrue(control, "b loads from the mapped IP: \(lastError)")
+        } else {
+            XCTAssertFalse(control, "iOS 17: b is plain http and does not load")
+            let reached = await httpsReachesTheProxy("cyl-mapped-2.invalid")
+            XCTAssertTrue(reached, "iOS 17: an https request to b reaches the proxy")
+        }
     }
 
     func testNothingChangesUntilMappingsAreSet() {
@@ -164,7 +194,13 @@ final class CYLWebHostMappingTests: XCTestCase {
         // [EN] Control: mapped again, c loads. [CN] 对照：重新映射后 c 可以加载。
         _ = await setMappings(["cyl-mapped-3.invalid": "127.0.0.1"])
         let again = await load(fresh(), urlC)
-        XCTAssertTrue(again, "c loads once it is mapped again: \(lastError)")
+        if plainHTTPReachesTheProxy {
+            XCTAssertTrue(again, "c loads once it is mapped again: \(lastError)")
+        } else {
+            XCTAssertFalse(again, "iOS 17: c is plain http and does not load")
+            let reached = await httpsReachesTheProxy("cyl-mapped-3.invalid")
+            XCTAssertTrue(reached, "iOS 17: an https request to c reaches the proxy once it is mapped again")
+        }
     }
 
     // [EN] FIX: [138] `stop()` comes while the proxy is still starting: the late start result must not set the proxy again or mark the mapping
