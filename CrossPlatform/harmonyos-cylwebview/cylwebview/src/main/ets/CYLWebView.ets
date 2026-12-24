@@ -97,7 +97,11 @@ export struct CYLWebView {
     this.lastRenderExit = now;
     this.onRenderProcessGone();
     if (reload) {
-      this.controller.refresh();
+      try {
+        this.controller.refresh();
+      } catch (error) {
+        // [EN] No Web component is attached any more. [CN] 已没有绑定的 Web 组件。
+      }
     } else {
       this.onPageLoadFailed(this.topPageAddress() ?? '', 'The page ended its process again');
     }

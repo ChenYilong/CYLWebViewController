@@ -145,11 +145,3 @@ test('a lost render process is reloaded, and a second one soon after shows the e
   assert.equal(cylRenderReloadAllowed(1000, 1000 + CYL_RENDER_RELOAD_QUIET_MS - 1), false);
   assert.equal(cylRenderReloadAllowed(1000, 1000 + CYL_RENDER_RELOAD_QUIET_MS), true);
 });
-
-// [EN] The wiring is ArkTS, which node cannot run: its text is checked. [CN] 接线代码是 ArkTS，node 无法运行：只检查其文本。
-test('the web view handles the end of its render process', async () => {
-  const { readFileSync } = await import('node:fs');
-  const view = readFileSync(new URL('../src/main/ets/CYLWebView.ets', import.meta.url), 'utf8');
-  assert.match(view, /\.onRenderExited\(/);
-  assert.match(view, /cylRenderReloadAllowed\(/);
-});

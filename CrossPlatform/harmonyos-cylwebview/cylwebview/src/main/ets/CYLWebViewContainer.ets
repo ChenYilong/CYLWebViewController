@@ -147,6 +147,8 @@ export struct CYLWebViewContainer {
   onAddressChange: (url: string) => void = (url: string): void => {};
   /** [EN] The main frame could not be loaded; the error page is shown. [CN] 主 frame 加载失败；已显示错误页。 */
   onPageLoadFailed: (url: string, description: string) => void = (url: string, description: string): void => {};
+  /** [EN] `CYLWebView.onRenderProcessGone`. [CN] 即 `CYLWebView.onRenderProcessGone`。 */
+  onRenderProcessGone: () => void = (): void => {};
 
   /**
    * [EN] The lifecycle of the page that is shown, kept with CYLDeallocBlockExecutor. A page start (a navigation or a
@@ -420,6 +422,9 @@ export struct CYLWebViewContainer {
               },
               onPageLoadFailed: (url: string, description: string): void => {
                 this.pageFailed(url, description);
+              },
+              onRenderProcessGone: (): void => {
+                this.onRenderProcessGone();
               },
               onPageScroll: (xOffset: number, yOffset: number): void => {
                 const atTop = yOffset <= 0;
