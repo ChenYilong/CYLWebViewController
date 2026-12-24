@@ -128,6 +128,14 @@ class CYLJSBridgeXMLHttpRequest(
         openedByPage = pageOpens.incrementAndGet()
     }
 
+    // [EN] A frame outside the page rules: the request ends with an error, nothing is sent. [CN] 页面规则之外的 frame：请求以错误结束，不发送任何内容。
+    @Synchronized
+    internal fun refuse(caller: String, reply: ((String) -> Unit)?) {
+        this.reply = reply
+        frameOrigin = if (reply != null) null else frameOriginOf(caller)
+        finish(errorProperties(0, "blocked: the Ajax hook is off for this page", "error"), null)
+    }
+
     @Volatile
     private var aborted = false
 

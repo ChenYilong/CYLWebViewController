@@ -7,10 +7,66 @@
  *      （iOS 核心的 CYLJSBridgeAJAXHook.js）之后注入。Cookie hook 与 CYLJSBridgeTail.js 一样保持关闭（WebView 与 App
  *      共用 Cookie 存储，原生模块在其中读写 Cookie）。Ajax hook 被开启：页面的 XMLHttpRequest 与 fetch 由原生代码发送。
  */
+/*
+ * [EN] Page rules (`ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules`): when they are not the default, native code
+ *      puts `window.__CYLAjaxPageRules={included,excluded}` in front of this script. A frame outside them is not hooked and
+ *      keeps its own XMLHttpRequest and fetch. Native code checks every request against the same rules again. The
+ *      matching is that of `allowedOriginRules`, over the frame's origin (`window.origin`; a file: page: its address).
+ * [CN] 页面规则（`ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules`）：非默认值时，原生在本脚本前放置
+ *      `window.__CYLAjaxPageRules={included,excluded}`。规则之外的 frame 不安装 hook，保留自身的 XMLHttpRequest 与 fetch。
+ *      原生端会用相同规则再次检查每个请求。匹配方式与 `allowedOriginRules` 相同，对象为 frame 的源（`window.origin`；file: 页面取其地址）。
+ */
 (function () {
+  var rules = window.__CYLAjaxPageRules;
+  if (rules !== undefined) {
+    delete window.__CYLAjaxPageRules;
+  }
+
+  function parse(text) {
+    var separator = text.indexOf('://');
+    if (separator <= 0) return null;
+    var scheme = text.slice(0, separator).toLowerCase();
+    var authority = text.slice(separator + 3).split(/[\/?#]/)[0];
+    authority = authority.slice(authority.lastIndexOf('@') + 1);
+    var host = authority;
+    var port = scheme === 'http' || scheme === 'ws' ? 80 : scheme === 'https' || scheme === 'wss' ? 443 : -1;
+    var bracket = authority.indexOf(']:');
+    var colon = authority.charAt(0) === '[' ? (bracket < 0 ? -1 : bracket + 1) : authority.lastIndexOf(':');
+    if (colon >= 0) {
+      host = authority.slice(0, colon);
+      var digits = authority.slice(colon + 1);
+      if (!/^\d+$/.test(digits)) return null;
+      port = Number(digits);
+    }
+    return { scheme: scheme, host: host.toLowerCase(), port: port };
+  }
+
+  function matches(list, origin) {
+    if (list.indexOf('*') >= 0) return true;
+    if (origin === null) return false;
+    return list.some(function (rule) {
+      var pattern = parse(rule);
+      if (pattern === null || pattern.scheme !== origin.scheme) return false;
+      if (pattern.host === '') return true;
+      if (pattern.port !== origin.port) return false;
+      if (pattern.host.indexOf('*.') !== 0) return pattern.host === origin.host;
+      var suffix = pattern.host.slice(1);
+      return origin.host.length > suffix.length && origin.host.slice(-suffix.length) === suffix;
+    });
+  }
+
+  function hooked() {
+    if (rules === undefined) return true;
+    var address = window.location.protocol === 'file:' ? window.location.href : String(window.origin);
+    var origin = parse(address);
+    return matches(rules.included, origin) && !(rules.excluded.length > 0 && matches(rules.excluded, origin));
+  }
+
   if (window.CYLJSBridgeConfig) {
     window.CYLJSBridgeConfig.enableCookieSetHook(false);
     window.CYLJSBridgeConfig.enableCookieGetHook(false);
-    window.CYLJSBridgeConfig.enableAjaxHook(true);
+    if (hooked()) {
+      window.CYLJSBridgeConfig.enableAjaxHook(true);
+    }
   }
 })();

@@ -64,6 +64,13 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
             val url = params?.string("url")
             val href = params?.string("href")
             val target = request(params, caller, reply, create = true)
+            // [EN] The page rules, by the frame's address: what the script does is not asked. The app's calls (no caller) pass.
+            // [CN] 页面规则按 frame 地址决定，不以脚本行为为准。App 的调用（无 caller）不受限。
+            if (caller != null && !cylAjaxHookApplies(CYLJSBridgeConfig.ajaxHookIncludedPageRules, CYLJSBridgeConfig.ajaxHookExcludedPageRules, caller)) {
+                if (params?.opt("async") == false) params.opt("id")?.let { key(it) }?.let { refusedSynchronous.add(it) }
+                target?.refuse(caller, reply)
+                return@open
+            }
             val method = params?.string("method")
             val absolute = absoluteUrl(url, href)
             val userAgent = params?.string("useragent")
@@ -86,7 +93,13 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
             if (!sync) params?.string("mimetype")?.let { request(params, caller, reply)?.overrideMimeType(it) }
         },
         "send" to CYLJSBridgeCallerMethod { params, callback, caller, sync, reply ->
-            (if (sync) takeSynchronousRequest(params) else request(params, caller, reply))?.send(params, callback, waits = sync)
+            val request = if (sync) takeSynchronousRequest(params) else request(params, caller, reply)
+            if (request != null) request.send(params, callback, waits = sync)
+            // [EN] The `send` of a refused synchronous request: the page waits inside `prompt()` and is told. [CN] 被拒绝的同步请求的 `send`：页面阻塞在 `prompt()` 中，须告知它。
+            else if (sync) key(params?.opt("id"))?.takeIf { refusedSynchronous.remove(it) }?.let { id ->
+                callback?.invoke(JSONObject().put("id", id).put("readyState", 4).put("status", 0)
+                    .put("statusText", "blocked: the Ajax hook is off for this page").put("ajaxType", 1).put("errorType", "error"))
+            }
         },
         "abort" to CYLJSBridgeCallerMethod { params, _, caller, sync, reply -> if (!sync) request(params, caller, reply)?.abort() },
     )
@@ -99,6 +112,7 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
      *      [CN] 已离开页面的 keepalive 请求不会被结束。
      */
     fun cancelAll() {
+        refusedSynchronous.clear()
         val current = ArrayList(requests.values)
         requests.clear()
         current.forEach { it.cancel() }
@@ -107,10 +121,14 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
     // [EN] A page was left: as [cancelAll], but keepalive requests that were sent go on.
     // [CN] 页面已离开：同 [cancelAll]，但已发送的 keepalive 请求继续执行。
     internal fun cancelForNewPage() {
+        refusedSynchronous.clear()
         val current = ArrayList(requests.values)
         requests.clear()
         current.forEach { it.leavePage() }
     }
+
+    // [EN] The ids of refused synchronous requests whose `send` has not arrived. [CN] 被拒绝且 `send` 尚未到达的同步请求 id。
+    private val refusedSynchronous = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     override fun sendProperties(properties: JSONObject) {
         // [EN] A string, not an object: the page passes it on to its iframes with `postMessage`.

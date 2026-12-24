@@ -665,6 +665,49 @@ class CYLJSBridgeAjaxModuleTest {
         assertEquals("error", answer?.getString("errorType"))
     }
 
+    // [EN] The page rules are decided from the calling frame's address: what the script does is not asked. [CN] 页面规则按调用 frame 的地址决定，不以脚本行为为准。
+    @Test
+    fun aFrameOutsideThePageRulesIsRefused() {
+        try {
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = setOf(viewOrigin)
+            val id = open("GET", "/echo")
+            send(id)
+            val result = done(id)
+            assertEquals("error", result.getString("errorType"))
+            assertEquals(0, result.getInt("status"))
+            assertTrue(result.getString("statusText"), result.getString("statusText").startsWith("blocked"))
+            assertTrue(server.requests.isEmpty())
+        } finally {
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = emptySet()
+        }
+    }
+
+    @Test
+    fun aRefusedSynchronousSendIsAnswered() {
+        try {
+            CYLJSBridgeConfig.ajaxHookIncludedPageRules = emptySet()
+            val id = open("GET", "/echo", async = false)
+            var answer: JSONObject? = null
+            prompted(JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL)) { answer = it }
+            assertEquals("error", answer?.getString("errorType"))
+            assertTrue(server.requests.isEmpty())
+        } finally {
+            CYLJSBridgeConfig.ajaxHookIncludedPageRules = setOf("*")
+        }
+    }
+
+    @Test
+    fun theAppsOwnCallsIgnoreThePageRules() {
+        try {
+            CYLJSBridgeConfig.ajaxHookIncludedPageRules = emptySet()
+            bridge.dispatchCall("ajax", "open", openData(952, null), null)
+            bridge.dispatchCall("ajax", "send", sendData(952), null)
+            assertEquals(200, done(952).getInt("status"))
+        } finally {
+            CYLJSBridgeConfig.ajaxHookIncludedPageRules = setOf("*")
+        }
+    }
+
     @Test
     fun anUnknownMethodEndsWith405() {
         val id = open("BREW", "/echo")

@@ -16,7 +16,7 @@ const vm = require('vm');
 const root = path.join(__dirname, '..', '..', '..');
 const script = require(path.join(root, 'scripts/sync-bridge-js.js')).buildAjaxHookScript();
 
-function page() {
+function page(options = {}) {
   const sent = [];
   const cookies = [];
   function Doc() {}
@@ -55,10 +55,14 @@ function page() {
     CYLJSBridgeNative: { postMessage(text) { sent.push(JSON.parse(text)); } },
   };
   window.window = window; window.self = window; window.top = window; window.parent = window;
+  if (options.location) window.location = options.location;
+  window.origin = options.origin !== undefined ? options.origin : window.location.origin;
+  const fetch = () => 'the page\'s fetch';
+  window.fetch = fetch;
   document.location = window.location;
-  vm.runInNewContext(script, window, { filename: 'CYLJSBridgeAjaxHook.js' });
+  vm.runInNewContext((options.prefix || '') + script, window, { filename: 'CYLJSBridgeAjaxHook.js' });
   const ajax = () => sent.filter((message) => message.module === 'ajax');
-  return { window, sent, ajax, OriginXhr };
+  return { window, sent, ajax, OriginXhr, fetch };
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -150,4 +154,34 @@ test('a binary answer (responseBase64) reaches the page as an ArrayBuffer', asyn
   assert.ok(loaded);
   assert.ok(xhr.response instanceof ArrayBuffer, typeof xhr.response);
   assert.deepStrictEqual(Array.from(new Uint8Array(xhr.response)), [0, 1, 255]);
+});
+
+// [EN] `ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules`: native code puts them in front of the script; a page
+//      outside them keeps its own XMLHttpRequest and fetch, and the bridge. [CN] 原生把规则放在脚本前面；规则之外的页面保留自己的
+//      XMLHttpRequest 与 fetch，桥照常可用。
+const rulesPrefix = (included, excluded) => 'window.__CYLAjaxPageRules=' + JSON.stringify({ included, excluded }) + ';\n';
+
+function pageAt(address, included, excluded) {
+  const match = /^([a-z]+):\/\/([^/]*)/.exec(address);
+  const file = address.startsWith('file:');
+  const location = match
+    ? { href: file ? address : address + '/p', protocol: match[1] + ':', origin: file ? 'null' : address }
+    : { href: 'data:text/html,x', protocol: 'data:', origin: 'null' };
+  return page({ prefix: rulesPrefix(included, excluded), location, origin: location.origin });
+}
+
+for (const c of require('./cyl_ajax_page_rules_cases.json')) {
+  test('page rules: ' + c.name, () => {
+    const p = pageAt(c.address, c.included, c.excluded);
+    assert.strictEqual(p.window.XMLHttpRequest !== p.OriginXhr, c.hooked);
+    assert.strictEqual(p.window.fetch !== p.fetch, c.hooked, 'fetch');
+    assert.ok(p.window.CYLJSBridge, 'the bridge stays');
+    assert.strictEqual(p.window.__CYLAjaxPageRules, undefined, 'the rules do not stay on the page');
+  });
+}
+
+test('page rules: an about:srcdoc frame is matched by the origin it has', () => {
+  const location = { href: 'about:srcdoc', protocol: 'about:', origin: 'null' };
+  const p = page({ prefix: rulesPrefix(['https://a.example'], []), location, origin: 'https://a.example' });
+  assert.notStrictEqual(p.window.XMLHttpRequest, p.OriginXhr);
 });
