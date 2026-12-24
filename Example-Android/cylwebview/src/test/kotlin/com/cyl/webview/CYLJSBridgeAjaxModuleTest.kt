@@ -422,7 +422,7 @@ class CYLJSBridgeAjaxModuleTest {
             "https://app.example:0443/login" to "https://app.example/login",
             "https://app.example:8443/login" to "https://app.example:8443/login")) {
             val (_, last) = chain("GET", "https://app.example/go") { _, address ->
-                if (address.endsWith("/go")) 302 to mapOf("Location" to location) else 200 to emptyMap()
+                if (address.endsWith("/go")) 302 to mapOf("Location" to location) else 200 to mapOf("Access-Control-Allow-Origin" to "*")
             }
             assertEquals(location, named, last.optString("responseURL"))
         }

@@ -201,8 +201,10 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     fun loadPage(url: String) {
         check(isViewCreated) { "loadPage() is called after createView()" }
         // [EN] A prerendered web view was made with the pool's configuration and its page has run with it: it is shown
-        //      only when this container asks for the same origin rules and the same Ajax hook switch.
-        // [CN] 预渲染的 WebView 是按复用池配置创建的，页面也已按该配置运行：只有本容器要求相同的来源规则与相同的 Ajax hook 开关时才显示它。
+        //      only when this container asks for the same origin rules, `requiresOriginScoping`, `ajaxConnectionFactory`,
+        //      `ajaxMaxResponseBytes`, `ajaxSameSiteHosts` and Ajax hook switch.
+        // [CN] 预渲染的 WebView 是按复用池配置创建的，页面也已按该配置运行：只有本容器要求相同的来源规则、`requiresOriginScoping`、
+        //      `ajaxConnectionFactory`、`ajaxMaxResponseBytes`、`ajaxSameSiteHosts` 与 Ajax hook 开关时才显示它。
         val config = createBridgeConfig()
         val usable = usesPrerenderedPages && hasPoolOriginRules(config) && CYLWebViewPool.config.enableAjaxHook == config.enableAjaxHook
         val finished = usable && CYLWebViewPreloader.hasFinishedPrerendering(url)
@@ -389,10 +391,12 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     /**
      * [EN] true: [loadPage] shows the web view `CYLWebViewPreloader.prerender` holds for the address, when there is
      *      one. That web view was made with `CYLWebViewPool.config`, so it is shown only when [createBridgeConfig]
-     *      has the pool's origin rules and Ajax hook switch (otherwise the page is loaded the normal way); it goes
-     *      back to the pool in [destroy]. Default false.
+     *      has the pool's origin rules, `requiresOriginScoping`, `ajaxConnectionFactory`, `ajaxMaxResponseBytes`,
+     *      `ajaxSameSiteHosts` and Ajax hook switch (otherwise the page is loaded the normal way); it goes back to the
+     *      pool in [destroy]. Default false.
      * [CN] 为 true 时，若 `CYLWebViewPreloader.prerender` 保存着该地址的 WebView，[loadPage] 会直接显示它。该 WebView 是按
-     *      `CYLWebViewPool.config` 创建的，因此只有 [createBridgeConfig] 的来源规则与 Ajax hook 开关和复用池相同时才显示它
+     *      `CYLWebViewPool.config` 创建的，因此只有 [createBridgeConfig] 的来源规则、`requiresOriginScoping`、
+     *      `ajaxConnectionFactory`、`ajaxMaxResponseBytes`、`ajaxSameSiteHosts` 与 Ajax hook 开关和复用池相同时才显示它
      *      （否则按普通方式加载页面）；它在 [destroy] 时归还复用池。默认 false。
      */
     protected open val usesPrerenderedPages: Boolean get() = false
