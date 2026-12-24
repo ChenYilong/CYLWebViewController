@@ -90,6 +90,12 @@ interface NativeCommands {
    * [CN] 像在地址栏中输入并按下“前往”一样加载一段文本：核心补全协议，地址栏显示该地址。
    */
   loadAddress: (viewRef: React.ElementRef<ComponentType>, text: string) => void;
+  /** [EN] One step back in the page's history; nothing without a page to go back to. [CN] 网页历史后退一步；没有可后退的页面时不做任何事。 */
+  goBack: (viewRef: React.ElementRef<ComponentType>) => void;
+  /** [EN] Loads the page again; on the error page, the address that failed. [CN] 重新加载页面；在错误页上则加载失败的地址。 */
+  reload: (viewRef: React.ElementRef<ComponentType>) => void;
+  /** [EN] Stops the load. [CN] 停止加载。 */
+  stopLoading: (viewRef: React.ElementRef<ComponentType>) => void;
   /** [EN] `data` is JSON text: an object, or "null". [CN] `data` 为 JSON 文本：对象或 "null"。 */
   dispatchEvent: (viewRef: React.ElementRef<ComponentType>, eventName: string, data: string) => void;
   /** [EN] `data` is JSON text: an object, or "null". [CN] `data` 为 JSON 文本：对象或 "null"。 */
@@ -97,7 +103,7 @@ interface NativeCommands {
 }
 
 export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
-  supportedCommands: ['loadUrl', 'loadAddress', 'dispatchEvent', 'respond'],
+  supportedCommands: ['loadUrl', 'loadAddress', 'goBack', 'reload', 'stopLoading', 'dispatchEvent', 'respond'],
 });
 
 export default codegenNativeComponent<NativeProps>('CylwebviewView') as ComponentType;

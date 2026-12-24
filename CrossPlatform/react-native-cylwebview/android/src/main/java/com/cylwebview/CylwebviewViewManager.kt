@@ -69,6 +69,18 @@ class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewVie
     if (text != null) view?.loadAddress(text)
   }
 
+  override fun goBack(view: CylwebviewView?) {
+    view?.goBack()
+  }
+
+  override fun reload(view: CylwebviewView?) {
+    view?.reload()
+  }
+
+  override fun stopLoading(view: CylwebviewView?) {
+    view?.stopLoading()
+  }
+
   override fun dispatchEvent(view: CylwebviewView?, eventName: String?, data: String?) {
     if (eventName != null) view?.dispatchEventToPage(eventName, data)
   }

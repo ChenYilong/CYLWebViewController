@@ -171,6 +171,19 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
   /** [EN] The command `loadUrl`. [CN] 命令 `loadUrl`。 */
   fun loadUrl(url: String) = container.loadPage(url)
 
+  // [EN] The commands of the same names. [CN] 同名命令。
+  fun goBack() {
+    container.goBack()
+  }
+
+  fun reload() {
+    container.reload()
+  }
+
+  fun stopLoading() {
+    container.stopLoading()
+  }
+
   /** [EN] The prop `addressBarEditable`. [CN] 属性 `addressBarEditable`。 */
   var addressBarEditable = true
 

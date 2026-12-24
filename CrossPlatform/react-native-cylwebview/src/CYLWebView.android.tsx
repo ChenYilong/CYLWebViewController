@@ -33,6 +33,12 @@ export type CYLWebViewHandle = {
    * [CN] 像在地址栏中输入并按下“前往”一样加载一段文本（核心补全协议）。
    */
   loadAddress: (text: string) => void;
+  /** [EN] One step back in the page's history. Nothing happens without a page to go back to. [CN] 网页历史后退一步。没有可后退的页面时不做任何事。 */
+  goBack: () => void;
+  /** [EN] Loads the page again; while the error page is shown, the address that failed. [CN] 重新加载页面；错误页展示时加载失败的地址。 */
+  reload: () => void;
+  /** [EN] Stops the load, as the stop button of the address field does. [CN] 停止加载，与地址栏的停止按钮相同。 */
+  stopLoading: () => void;
   /** [EN] Sends an event to the page: `window.CYLJSBridge.on(eventName, callback)`. [CN] 向页面发送事件。 */
   dispatchEvent: (eventName: string, data?: CYLJSBridgeData | null) => void;
   /**
@@ -154,6 +160,21 @@ export function CYLWebView({
       loadAddress: (text) => {
         if (nativeRef.current) {
           Commands.loadAddress(nativeRef.current, text);
+        }
+      },
+      goBack: () => {
+        if (nativeRef.current) {
+          Commands.goBack(nativeRef.current);
+        }
+      },
+      reload: () => {
+        if (nativeRef.current) {
+          Commands.reload(nativeRef.current);
+        }
+      },
+      stopLoading: () => {
+        if (nativeRef.current) {
+          Commands.stopLoading(nativeRef.current);
         }
       },
       dispatchEvent: (eventName, data) => dispatcher.dispatchEvent(eventName, data),
