@@ -146,7 +146,7 @@ These are forum posts, blogs and vendor documents, 2015 to 2024; addresses and o
 |:---|:---|:---|
 | Android | `CYLWebViewHttpDns.fallbackToSystemDns` | implemented, unit-tested / 已实现并有单元测试 |
 | React Native (Android) | `setFallbackToSystemDns`, `enable(map, { fallbackToSystemDns })` | implemented; optional on older native modules; restored when `enable` fails; node-tested, no device run / 已实现；旧原生模块可缺；`enable` 失败时恢复；有 node 测试，未在设备上运行 |
-| iOS | `CYLWebHostMapping.fallbackToSystemDns` | implemented, with package tests (`CYLWebHostMappingTests`, not run for this text) / 已实现，有包测试（撰写本文时未运行） |
+| iOS | `CYLWebHostMapping.fallbackToSystemDns` | implemented; `CYLWebHostMappingTests` 7 of 7 on the iOS 26.5 simulator (2026-12-25) / 已实现；`CYLWebHostMappingTests` 在 iOS 26.5 模拟器上 7/7 通过（2026-12-25） |
 | React Native (iOS), other platforms / 其他平台 | no native side / 无原生侧 | no-op, `enable` gives false / 不做任何事，`enable` 返回 false |
 | Flutter | see PR 64 / 见 PR 64 | separate PR / 单独 PR |
 | HarmonyOS | see PR 66 / 见 PR 66 | separate PR / 单独 PR |
