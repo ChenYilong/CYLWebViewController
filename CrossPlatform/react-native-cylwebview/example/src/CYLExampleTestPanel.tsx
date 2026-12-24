@@ -382,14 +382,23 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     setStatuses((current) => ({ ...current, [card.id]: cylStatusOf(declared) }));
   }
 
-  /** [EN] Run once, as declared. [CN] 按声明运行一次。 */
-  async function runOnce(card: CYLCard) {
+  /** [EN] A card that could not start keeps no older status: it would read as the result of this run. [CN] 未能启动的卡片不保留旧状态：否则会被当成本次结果。 */
+  function notRun(card: CYLCard, problem: string | null): string {
+    const without = <T,>(current: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(current).filter(([id]) => id !== card.id));
+    setOutcomes(without);
+    setStatuses(without);
+    setMessage(problem ?? '');
+    return problem ?? '';
+  }
+
+  /** [EN] Run once, as declared; why it could not start, else null. [CN] 按声明运行一次；返回无法开始的原因，否则为 null。 */
+  async function runOnce(card: CYLCard): Promise<string | null> {
     const { run, problem } = await execute(card, null);
     if (run === null) {
-      setMessage(problem ?? '');
-    } else {
-      record(card, cylSingle(run, card.expectLoadFail), run);
+      return notRun(card, problem);
     }
+    record(card, cylSingle(run, card.expectLoadFail), run);
+    return null;
   }
 
   /** [EN] Run as declared, then with the compare switch off; the switch is put back afterwards. [CN] 先按声明运行，再关闭对比开关运行；之后把开关恢复。 */
@@ -405,12 +414,12 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     }
     const first = await execute(card, null);
     if (first.run === null) {
-      setMessage(first.problem ?? '');
+      notRun(card, first.problem);
       return;
     }
     const second = await execute(card, key);
     if (second.run === null) {
-      setMessage(second.problem ?? '');
+      notRun(card, second.problem);
     } else {
       record(card, cylCompare(first.run, second.run), first.run);
     }
@@ -442,11 +451,15 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     }
     const queue = cylRunAll(cards);
     setBusy(true);
+    const others: string[] = [];
     for (const [index, card] of queue.entries()) {
       setMessage('Running ' + (index + 1) + ' of ' + queue.length + ': ' + card.title);
-      await runOnce(card);
+      const problem = await runOnce(card);
+      if (problem !== null) {
+        others.push('\nNot run: ' + card.title + ': ' + problem);
+      }
     }
-    setMessage('Run all finished: ' + queue.length + ' scenarios run');
+    setMessage('Run all finished: ' + (queue.length - others.length) + ' scenarios run' + others.join(''));
     setBusy(false);
   }
 

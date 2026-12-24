@@ -285,3 +285,23 @@ test('a proxy that cannot be stopped is reported, and the panel takes the next r
   assert.ok(native.loads.length > 0);
   await React.act(async () => tree.unmount());
 });
+
+// [EN] A card that did not run keeps no older status, and Run all counts the cards that ran and names the others. [CN] 未运行的卡片不保留旧状态；“全部运行”统计实际运行的卡片并列出其余卡片。
+test('Run all lists the cards that could not start and drops their older status', async () => {
+  const queue = logic.cylRunAll(cards);
+  const mapped = queue.filter((card) => card.switches.includes('hostMapping'));
+  assert.ok(mapped.length > 0);
+  const tree = await render(refused);
+  const summary = () => texts(tree).find((t) => t.startsWith('Passed '));
+  const notRun = () => Number(/Not run (\d+)/.exec(summary())[1]);
+  await tap(tree, 'Run all automated');
+  const before = notRun();
+  native.failMapping = true;
+  await tap(tree, 'Run all automated');
+  const end = texts(tree).find((t) => t.startsWith('Run all finished: '));
+  assert.ok(end.startsWith('Run all finished: ' + (queue.length - mapped.length) + ' scenarios run\n'), end);
+  for (const card of mapped) assert.ok(end.includes('\nNot run: ' + card.title + ': '), end);
+  assert.ok(end.includes('bad mapping'), end);
+  assert.equal(notRun(), before + mapped.length, summary());
+  await React.act(async () => tree.unmount());
+});
