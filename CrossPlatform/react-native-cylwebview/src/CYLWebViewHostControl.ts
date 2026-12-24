@@ -6,6 +6,7 @@ import { NativeModules, Platform } from 'react-native';
  */
 type CYLWebViewHostControlNative = {
   getState(): Promise<{ ajaxHook: boolean; webViewPool: boolean }>;
+  getAllowedOriginRules?: () => Promise<string[]>;
   setAjaxHook(enabled: boolean): Promise<void>;
   setUsesWebViewPool(enabled: boolean): Promise<void>;
   evaluateJavaScript(urlPrefix: string, script: string): Promise<string | null>;
@@ -24,6 +25,18 @@ export const CYLWebViewHostControl = {
   /** [EN] The switches now: the Ajax hook (`CYLWebViewHost.config.enableAjaxHook`) and the pool (`CYLWebViewHost.usesWebViewPool`). [CN] 当前开关：Ajax hook 与复用池。 */
   getState: async (): Promise<{ ajaxHook: boolean; webViewPool: boolean }> =>
     native ? await native.getState() : { ajaxHook: false, webViewPool: false },
+  /**
+   * [EN] The origin rules in force: `CYLWebViewHost.config.allowedOriginRules`, those of the web views created from now on
+   *      (`*`: every origin). Rejects without the Android native module: an empty list would say that no origin gets the bridge.
+   * [CN] 当前生效的来源规则：`CYLWebViewHost.config.allowedOriginRules`，即此后创建的 WebView 所用规则（`*` 表示所有来源）。
+   *      没有 Android 原生模块时 reject：空列表会表示任何来源都得不到桥。
+   */
+  getAllowedOriginRules: async (): Promise<string[]> => {
+    if (!native?.getAllowedOriginRules) {
+      throw new Error('getAllowedOriginRules needs the Android native module');
+    }
+    return await native.getAllowedOriginRules();
+  },
   /**
    * [EN] `CYLJSBridgeEngine.isAjaxHookEnabled` of every live web view, and the setting of the web views created afterwards. Reload the page to see it.
    * [CN] 设置每个存活 WebView 的 `CYLJSBridgeEngine.isAjaxHookEnabled`，以及之后创建的 WebView 的设置。重新加载页面后生效。

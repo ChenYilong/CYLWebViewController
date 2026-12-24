@@ -20,6 +20,7 @@ import {
   type CYLSearchViewHandle,
 } from 'cyl-search-view-controller-react-native';
 import {
+  CYLWebViewHostControl,
   CYLJSBridgeModuleRegister,
   CYLWebView,
   type CYLJSBridgeData,
@@ -27,6 +28,7 @@ import {
   type CYLWebViewLoadState,
 } from 'cyl-web-view-controller-react-native';
 import { version } from '../package.json';
+import { cylOriginTags } from './cylAboutLogic';
 import { cylCheckListConfiguration } from './checkList';
 import { CYLExampleTagButton } from './CYLExampleTestPanel';
 import {
@@ -403,23 +405,27 @@ export function CYLExampleSelfCheckPage() {
  *      the shared catalog). While the person types, only the catalog titles that contain the text (any case) are listed;
  *      with no match the list has no section. A long press shows the subtitle; a tap on a catalog title opens its page, as
  *      on the Demos tab.
- *      TODO: the origin rules in force (the Android example lists them): this package gives JavaScript no way to read
- *      `CYLWebViewHost.config.allowedOriginRules`, and the value is not written here by hand.
+ *      The section About also lists the origin rules in force, as the Android example does.
  * [CN] About 页：搜索框（CYLSearchBarView，规则 15）位于作为页面的标签列表上方。搜索框为空时，列表包含 About 分组（示例版本、平台标识）
  *      与 Catalog 分组（共用目录的全部标题）。输入时只列出包含该文本（不区分大小写）的目录标题；没有匹配时列表没有分组。
  *      长按显示副标题；点击目录标题打开其页面，与 Demos 页相同。
- *      TODO：当前生效的来源规则（Android 示例会列出）：本包没有让 JavaScript 读取 `CYLWebViewHost.config.allowedOriginRules` 的途径，
- *      这里也不手写该值。
+ *      About 分组同时列出当前生效的来源规则，与 Android 示例一致。
  */
 export function CYLExampleAboutPage({ onOpenDemo }: { onOpenDemo: (page: string) => void }) {
   const searchBar = useRef<CYLSearchBarHandle>(null);
   const [query, setQuery] = useState('');
+  const [origins, setOrigins] = useState<string[]>([]);
+  // [EN] Without a native side there are no rules to show. [CN] 没有原生侧时没有可显示的规则。
+  useEffect(() => {
+    CYLWebViewHostControl.getAllowedOriginRules().then(setOrigins, () => {});
+  }, []);
   const text = query.trim().toLowerCase();
   const catalog = cylExampleCatalog.sections.flatMap((section) => section.items);
   const matches = text === '' ? catalog : catalog.filter((item) => item.title.toLowerCase().includes(text));
   const about = [
     { title: 'version ' + version, subtitle: 'The version of the example (package.json)' },
     { title: 'platform android', subtitle: 'The platform id the demo module reports (deviceInfo)' },
+    ...cylOriginTags(origins),
   ];
   const sections = [
     ...(text === '' ? [{ title: 'About', items: about, pages: [] as string[] }] : []),

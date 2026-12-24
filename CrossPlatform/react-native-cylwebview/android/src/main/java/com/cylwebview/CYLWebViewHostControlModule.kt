@@ -33,6 +33,11 @@ class CYLWebViewHostControlModule(reactContext: ReactApplicationContext) : React
   }
 
   @ReactMethod
+  fun getAllowedOriginRules(promise: Promise) = onMain(promise) {
+    Arguments.createArray().apply { CYLWebViewHost.config.allowedOriginRules.forEach { pushString(it) } }
+  }
+
+  @ReactMethod
   fun setAjaxHook(enabled: Boolean, promise: Promise) = onMain(promise) {
     CYLWebViewHost.config = CYLWebViewHost.config.withAjaxHook(enabled)
     CYLWebViewHost.liveWebViews.forEach { it.engine.isAjaxHookEnabled = enabled }
