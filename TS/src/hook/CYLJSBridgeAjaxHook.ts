@@ -740,12 +740,16 @@ function refererOfPage(url: string, own_policy?: string): string | null {
 	if (policy === 'no-referrer') {
 		return '';
 	}
-	// [EN] An about: document has no address of its own: a srcdoc one claims the one it was given, any other none.
-	// [CN] about: 文档没有自己的地址：srcdoc 使用它得到的地址，其他的不发送。
+	// [EN] An about: document has no address of its own: a srcdoc one claims the one it was given, any other none. The rules below
+	//      hold for that address too.
+	// [CN] about: 文档没有自己的地址：srcdoc 使用它得到的地址，其他的不发送。下面的规则同样适用于该地址。
+	let page: string = window.location.href.split('#')[0];
 	if (window.location.protocol === 'about:') {
-		return window.location.href.split('#')[0] === 'about:srcdoc' ? document.referrer : '';
+		page = page === 'about:srcdoc' ? document.referrer.split('#')[0] : '';
 	}
-	const page: string = window.location.href.split('#')[0];
+	if (page === '') {
+		return '';
+	}
 	try {
 		const own: URL = new URL(page);
 		if (policy === 'origin' || policy === 'strict-origin') {

@@ -823,6 +823,20 @@ test('a <base href> of the page resolves the address, without the credentials of
   assert.strictEqual(await sentUrl(undefined, 'api/x'), 'api/x');
 });
 
+// [EN] The address a srcdoc document claims goes through its policies and the length cut like the address of any page.
+// [CN] srcdoc 文档使用的地址与任何页面的地址一样，经过其策略与长度截断。
+test('the referrer policy and the length limit apply to a srcdoc document', async () => {
+  const location = { protocol: 'about:', hostname: '', port: '', href: 'about:srcdoc' };
+  const referrer = 'https://example.com/a/b?q=1';
+  const sent = (content, url, from) => refererSent({ location, referrer: from || referrer, meta: content ? [['referrer', content]] : [] }, url);
+  assert.strictEqual(await sent(''), referrer);
+  assert.strictEqual(await sent('origin'), 'https://example.com/');
+  assert.strictEqual(await sent('strict-origin'), 'https://example.com/');
+  assert.strictEqual(await sent('same-origin', 'https://example.com/y'), referrer);
+  assert.strictEqual(await sent('same-origin', 'https://other.example/y'), '');
+  assert.strictEqual(await sent('', '/x', 'https://example.com/' + 'a'.repeat(4096)), 'https://example.com/');
+});
+
 test('only a srcdoc document claims the referrer it was given', async () => {
   const about = (href) => ({ protocol: 'about:', hostname: '', port: '', href });
   assert.strictEqual(await refererSent({ location: about('about:blank'), referrer: 'https://example.com/parent' }), '');
