@@ -155,7 +155,9 @@ jobs:
       group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-unit-tests', github.ref) || format('ios-skip-{0}-unit-tests', github.run_id) }}
       cancel-in-progress: false
     runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
-    timeout-minutes: 45
+    # [EN] Run 51646107718 passed in 41 minutes (11 before the first test, 30 for the tests), and more tests are coming.
+    # [CN] 运行 51646107718 用 41 分钟通过（第一个测试开始前 11 分钟，测试 30 分钟），且测试还会增加。
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: xcodebuild test
