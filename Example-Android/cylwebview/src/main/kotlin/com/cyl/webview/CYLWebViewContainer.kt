@@ -333,6 +333,31 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     }
 
     /**
+     * [EN] Loads the page again. While the error page is shown this is its Retry ([onRetryLoad]), so the address that
+     *      failed is loaded, not the page behind it. Returns false before [createView].
+     * [CN] 重新加载页面。错误页展示时等同于其“重试”（[onRetryLoad]），即加载失败的那个地址，而不是它后面的页面。
+     *      [createView] 之前返回 false。
+     */
+    fun reload(): Boolean {
+        if (!isViewCreated) return false
+        loadWasStopped = false
+        if (failedAddress != null) onRetryLoad() else webView.reload()
+        return true
+    }
+
+    /**
+     * [EN] Stops the load, as the stop button of the address field does. Returns false before [createView].
+     * [CN] 停止加载，与地址栏的停止按钮相同。[createView] 之前返回 false。
+     */
+    fun stopLoading(): Boolean {
+        if (!isViewCreated) return false
+        webView.stopLoading()
+        loadWasStopped = true
+        pageLoadCoordinator.pageFinished(webView.url)
+        return true
+    }
+
+    /**
      * [EN] The host's view goes away: the cleanups of the current page run, the web view is destroyed. Call it once.
      * [CN] 宿主的视图销毁：执行当前页面的清理动作并销毁 WebView。只调用一次。
      */
@@ -509,9 +534,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     //      随后还会再上报一次小于 100 的进度，协调器把它当作新的加载（停止按钮一直显示）。因此由容器自行结束加载状态，
     //      在下一次加载之前丢弃进度上报，并把地址栏恢复为仍在显示的页面的地址。
     override fun searchBarViewStopButtonClicked(searchBarView: CYLSearchBarView) {
-        webView.stopLoading()
-        loadWasStopped = true
-        pageLoadCoordinator.pageFinished(webView.url)
+        stopLoading()
     }
 
     /**
