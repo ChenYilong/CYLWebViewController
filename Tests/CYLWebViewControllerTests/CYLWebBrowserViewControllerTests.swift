@@ -617,6 +617,19 @@ final class CYLWebBrowserViewControllerTests: XCTestCase {
         browser = nil
     }
 
+    // [EN] A handler that the app sets on the address bar is called by the error page's Retry button.
+    // [CN] App 设在搜索栏上的回调，由错误页的"重试"按钮调用。
+    func testTheAppsRetryHandlerOnTheAddressBarIsCalledByTheErrorPagesRetry() {
+        let browser = CYLWebBrowserViewController()
+        let window = show(UINavigationController(rootViewController: browser))
+        defer { withExtendedLifetime(window) {} }
+        browser.loadViewIfNeeded()
+        var calls = 0
+        browser.addressBar.loadRetryHandler = { calls += 1 }
+        browser.loadErrorPage?.retryHandler?()
+        XCTAssertEqual(calls, 1)
+    }
+
     func testAPageThatDeallocatesRunsItsTeardown() {
         let before = CYLWebBrowserViewController.pageTeardownCount
         autoreleasepool {

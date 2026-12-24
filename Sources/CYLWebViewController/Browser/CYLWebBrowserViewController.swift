@@ -189,10 +189,14 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         //      （搜索栏自己的错误页总显示"网络较慢"）。"重试"按钮先结束失败状态（`retryStarted()`），再调用 `retryHandler`。
         progressHUD = CYLSearchLoadProgressHUD(state: pageLoadState, container: pageContainer)
         let errorPage = CYLSearchLoadErrorPage(state: pageLoadState, container: pageContainer)
-        errorPage.retryHandler = { [weak self] in self?.reloadFailedPage() }
+        // [EN] The search bar's Retry hook stays the one place an app sets (`addressBar.loadRetryHandler`); the error page of this controller calls it. [CN] 搜索栏的重试回调仍是 App 设置的唯一位置（`addressBar.loadRetryHandler`），本控制器的错误页调用它。
+        addressBar.loadRetryHandler = { [weak self] in self?.reloadFailedPage() }
+        errorPage.retryHandler = { [weak self] in self?.addressBar.loadRetryHandler?() }
         loadErrorPage = errorPage
         // [EN] The pull to refresh ends where the load ends: finished, failed or left. [CN] 加载结束（完成、失败、离开）时结束下拉刷新。
         loadEndObserver = pageLoadState.addChangeObserver { [weak self] state in
+            // [EN] The address field follows the failure state (it names the failed address while the error page shows). [CN] 地址栏跟随失败状态（错误页显示期间显示失败的地址）。
+            self?.updateState()
             guard let self, state.phase != .loading, let scrollView = self.currentWebView?.scrollView,
                   CYLSearchView.isRefreshing(in: scrollView) else { return }
             CYLSearchView.endRefreshing(in: scrollView)
@@ -462,8 +466,10 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         //      重试必须是 reload，保留页面自己的请求头与请求体）、未知地址。
         let neverLoads = nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorUnsupportedURL
         failedURL = (neverLoads || failing == nil || failing == webView.url) ? nil : failing
+        statusFailureURL = nil
         loadErrorPage?.scenario = .retryButton
         pageLoadFailed(url: failing?.absoluteString ?? webView.url?.absoluteString, description: nsError.localizedDescription)
+        updateState()
     }
 
     /// [EN] The main frame of the page on screen could not be loaded, or the server answered it with a status of 400 or more: shows the error page of CYLSearch. `url` and
@@ -500,6 +506,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         retryLoadsWithGET = (webView as? CYLWebView).map { $0.lastMainFrameMethod != "GET" } ?? false
         loadErrorPage?.scenario = http.statusCode >= 500 ? .serverError : .retryOutlinedButton
         pageLoadFailed(url: http.url?.absoluteString, description: "HTTP \(http.statusCode)")
+        updateState()
     }
 
     // [EN] WebKit refused to open `address` and shows `about:blank` (no failure call arrives, see `CYLWebView.navigationRefusedHandler`): the error page shows with the address that was
@@ -509,15 +516,12 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     func navigationRefused(of webView: WKWebView, address: URL) {
         guard webView === currentWebView else { return }
         failedURL = address
-        refusedAddress = address.absoluteString
+        statusFailureURL = nil
         ignoresLoadEvents = true
         loadErrorPage?.scenario = .retryButton
         pageLoadFailed(url: address.absoluteString, description: "WebKit does not open this address")
         updateState()
     }
-
-    // [EN] The address that WebKit refused while `about:blank` is shown; the address field shows it. [CN] WebKit 拒绝的地址，此时显示的是 `about:blank`；地址栏显示该地址。
-    private var refusedAddress: String?
 
     // [EN] True from the answer with a status of 400 or more until a new navigation starts or the load ends: the load events of the page behind the error page are not a new page.
     // [CN] 从状态码不小于 400 的应答起，到新导航开始或加载结束为止为 true：错误页后面的页面的加载事件不算新页面。
@@ -536,7 +540,8 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             return
         }
         ignoresLoadEvents = false
-        refusedAddress = nil
+        // [EN] The page behind an earlier status error page is no longer the one that loads: its address must not clear the `failedURL` of the next failure. [CN] 之前状态码错误页后面的页面不再是正在加载的页面：它的地址不能清除下一次失败的 `failedURL`。
+        statusFailureURL = nil
     }
 
     // [EN] The address whose status of 400 or more put the error page on screen, while its page still loads. [CN] 因状态码不小于 400 而显示错误页的地址（其页面仍在加载期间）。
@@ -549,7 +554,8 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         forwardItem.isEnabled = canGoForward
         addressBar.canGoBack = canGoBack
         addressBar.canGoForward = canGoForward
-        addressBar.text = (pageLoadState.showsFailure ? refusedAddress : nil) ?? currentWebView?.url?.absoluteString
+        // [EN] While an error page shows, the field names the address that failed (the typed one), as in Chrome; WebKit's own address is the page before it or `about:blank`. [CN] 错误页显示期间，地址栏显示失败的地址（用户输入的），与 Chrome 一致；WebKit 自己的地址是之前的页面或 `about:blank`。
+        addressBar.text = (pageLoadState.showsFailure ? pageLoadState.url : nil) ?? currentWebView?.url?.absoluteString
         updatePopGestures()
         pageCountItem.image = UIImage(systemName: "\(min(max(webViews.count, 1), 50)).square")
     }
