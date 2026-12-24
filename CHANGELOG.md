@@ -1,18 +1,18 @@
 # Changelog
 
 ## Unreleased
-- **[EN]** **Behaviour change**: the Ajax hook sends the page's own address (without the fragment) as `Referer` instead of the address of the page before it, and follows a meta referrer of `no-referrer`, `origin`, `strict-origin` or `same-origin`; Android and HarmonyOS now send the same as iOS for a directly opened page.
-- **[CN]** **行为变化**：Ajax hook 以页面自身地址（不含片段）作为 `Referer`，不再使用上一个页面的地址，并遵循 meta referrer 的 `no-referrer`、`origin`、`strict-origin` 与 `same-origin`；直接打开的页面在 Android、HarmonyOS 与 iOS 上发送一致。
+- **[EN]** **Behaviour change**: the Ajax hook sends the page's own address (without the fragment) as `Referer` instead of the address of the page before it, and follows a meta referrer of `no-referrer`, `origin`, `strict-origin` or `same-origin`, and the `fetch` options `referrerPolicy` and `referrer: ''` (another `referrer` address is not followed); an address over 4096 characters is cut to the origin; Android and HarmonyOS now send the same as iOS for a directly opened page.
+- **[CN]** **行为变化**：Ajax hook 以页面自身地址（不含片段）作为 `Referer`，不再使用上一个页面的地址，并遵循 meta referrer 的 `no-referrer`、`origin`、`strict-origin` 与 `same-origin`，以及 `fetch` 的 `referrerPolicy` 与 `referrer: ''`（其他 `referrer` 地址不按它发送）；超过 4096 个字符的地址截为源；直接打开的页面在 Android、HarmonyOS 与 iOS 上发送一致。
 - **[EN]** With the Ajax hook, `xhr.responseURL` is set from readyState 2 on.
 - **[CN]** 启用 Ajax hook 时，`xhr.responseURL` 从 readyState 2 起即有值。
-- **[EN]** `fetch('')` works in a `srcdoc` iframe.
-- **[CN]** `srcdoc` iframe 中的 `fetch('')` 现在可用。
+- **[EN]** `fetch('')` works in a `srcdoc` iframe. Only a `srcdoc` document claims its `document.referrer`; other `about:` documents send no `Referer`.
+- **[CN]** `srcdoc` iframe 中的 `fetch('')` 现在可用。只有 `srcdoc` 文档声明其 `document.referrer`；其他 `about:` 文档不发送 `Referer`。
 - **[EN]** Ajax request ids start in a wider range.
 - **[CN]** Ajax 请求 id 的起始值取自更大的范围。
 - **[EN]** `fetch` keeps the `keepalive` option. A text, `URLSearchParams`, `ArrayBuffer` or `FormData` (without files) body is handed over at once and the request goes on after the page is left; a `Blob` or `File` body is read first, and the request is lost when the page is left before that.
 - **[CN]** `fetch` 保留 `keepalive` 选项。文本、`URLSearchParams`、`ArrayBuffer` 与不含文件的 `FormData` 请求体立即交出，离开页面后请求继续执行；`Blob` 或 `File` 请求体要先读取，若在此之前离开页面，请求丢失。
-- **[EN]** A page restored from the back/forward cache gets an error event for every request that was still open, instead of waiting for ever.
-- **[CN]** 从后退/前进缓存恢复的页面，对仍未结束的每个请求收到 error 事件，而不是一直等待。
+- **[EN]** A page restored from the back/forward cache gets an error event for every request that was still open, instead of waiting for ever, and aborts it in native code (not `keepalive`). A relative request address follows `<base href>`, an xhr opened again does not get the earlier answer, and on HarmonyOS `keepalive` requests have their own slots.
+- **[CN]** 从后退/前进缓存恢复的页面，对仍未结束的每个请求收到 error 事件，而不是一直等待，并在原生中止该请求（`keepalive` 除外）。请求的相对地址按 `<base href>` 解析；重新 `open` 的 xhr 不会收到之前的应答；HarmonyOS 上 `keepalive` 请求使用单独的并发名额。
 - **[EN]** **Behaviour change**, HarmonyOS: hooked answers have a size limit by default (`ajaxMaxResponseBytes`: a sixteenth of the memory the app can still use); a larger answer ends with status 0.
 - **[CN]** **行为变化**（HarmonyOS）：hook 请求的应答默认有大小上限（`ajaxMaxResponseBytes`：App 仍可使用内存的十六分之一）；更大的应答以状态 0 结束。
 - **[EN]** The Mini Program completes a typed address like CYLSearchViewController: http for `localhost`, `*.localhost` and IP literals.
