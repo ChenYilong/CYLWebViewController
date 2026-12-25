@@ -80,6 +80,8 @@ final class HomeViewController: UITableViewController {
         } else {
             Task { @MainActor in
                 await CYLExampleTester.stopRun()
+                // [EN] The demo's own delegate sends on a session without the proxy: a mapped name would end with -1003. [CN] 演示应用自己的 delegate 用不经代理的 session 发送：映射的域名会以 -1003 结束。
+                CYLJSBridgeConfig.ajaxDelegateManager = nil
                 CYLExampleTester.mapping = mapping
                 CYLWebHostMapping.setHostMappings(mapping) { _ in push() }
             }
