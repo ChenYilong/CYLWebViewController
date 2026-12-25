@@ -57,6 +57,8 @@
 - **[CN]** Android：App 的文件选择器未打开任何界面时，改问宿主包的选择器。
 - **[EN]** Android bridge: a call whose module or method name is null has no name.
 - **[CN]** Android bridge：模块名或方法名为 null 的调用视为没有名称。
+- **[EN]** Android: CYLWebViewHttpDns.proxiesAjax (off by default) sends the Ajax hook's requests through the local proxy, so they use the host mapping.
+- **[CN]** Android：CYLWebViewHttpDns.proxiesAjax（默认关闭）让 Ajax hook 的请求经由本地代理，从而使用域名映射。
 - **[EN]** Android: a stopped load, a download link and a load that never starts no longer leave the loading state open or change the address bar to a page that is not shown.
 - **[CN]** Android：停止的加载、下载链接以及从未开始的加载，不再让加载状态一直不结束，也不会让地址栏显示并未展示的页面地址。
 - **[EN]** Android: reload and Back work over a page given as HTML; page events of prerendered, failed and replaced pages go to the right page.
