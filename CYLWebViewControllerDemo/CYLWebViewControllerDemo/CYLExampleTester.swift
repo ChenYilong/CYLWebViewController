@@ -424,6 +424,10 @@ final class CYLExampleTester {
             if let text = CYLExampleScenarios.caseFieldText(mapping) { inputs["hostMapping"] = text }
             CYLLocalProxy.shared.fallbackToSystemDNS = scenario.fallbackToSystemDNS ?? true
         }
+        // [EN] Refused before any switch changes. [CN] 在改动任何开关之前拒绝。
+        if runWith.contains("hostMapping"), CYLExampleScenarios.mappingChoice(inputs["hostMapping"]) == .malformed {
+            return fail(scenario, "not run", "type host=ip pairs, separated by commas")
+        }
         for toggle in data.toggles where toggle.unavailable == nil {
             var on = runWith.contains(toggle.id)
             // [EN] Nothing to map: the case runs with the mapping off and its result says so, as on Android. [CN] 没有可映射的内容：用例在映射关闭状态下运行，结果中注明，与 Android 一致。
@@ -433,8 +437,7 @@ final class CYLExampleTester {
                 case .leaveOff:
                     on = false
                     notes.append(Line(title: "hostMapping not applied", detail: "type host=ip pairs, separated by commas", passed: nil))
-                case .malformed:
-                    return fail(scenario, "not run", "type host=ip pairs, separated by commas")
+                case .malformed: break
                 }
             }
             // [EN] The engine switches are set even when they read as wanted: the new page must be bridged the same way.
