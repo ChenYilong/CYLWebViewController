@@ -167,6 +167,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     // [CN] 以 307 或 308 重定向的 POST 的目标地址不会出现在任何回调中：其证书错误不显示错误页。
     @Volatile
     private var requestedAddress: String? = null
+    private val heldSslErrors = CYLHeldSslErrors()
 
     // [EN] The address of the load that failed, until another page starts: Retry loads it. [CN] 加载失败的地址，直到下一个页面开始加载：“重试”加载它。
     private var failedAddress: String? = null
@@ -269,6 +270,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     private fun installWebView() {
         loadReport = CYLLoadReport()
         webView = prerenderedForInstall ?: createWebView(createBridgeConfig())
+        heldSslErrors.clear()
         if (prerenderedForInstall != null) shownPrerenderedWebView = webView
         prerenderedForInstall = null
         // [EN] Posted: the dead web view must not be destroyed inside its own callback. To the main looper, not to
@@ -292,6 +294,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
+                heldSslErrors.take(url, view.url)?.let { (failed, description) ->
+                    // [EN] The redirect's target joins the page's addresses first, so the lifecycle takes its failure. [CN] 先把重定向目标记为页面地址，生命周期才会接收它的失败。
+                    pageLifecycle.addressChanged(failed)
+                    onPageLoadFailed(failed, description)
+                }
                 // [EN] A load that [stopLoading] or full progress closed is not ended twice; after a stop the address is the one shown. [CN] 已由 [stopLoading] 或满进度结束的加载不再结束第二次；停止之后上报实际显示的地址。
                 if (loadReport.webViewFinished()) this@CYLWebViewContainer.onPageFinished(if (loadReport.dropsProgress) view.url else url)
             }
@@ -318,6 +325,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
                 if (url != null && url != "about:blank") lastCommittedAddress = url
+                heldSslErrors.clear()
                 pageLifecycle.documentCommitted()
                 onAddressChanged(url)
             }
@@ -331,7 +339,12 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             // [CN] 默认实现会取消证书错误的连接，且不调用 `onReceivedError`，页面保持空白且没有任何提示；现在主 frame 与其他加载失败一样报错。连接仍被取消。
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                 super.onReceivedSslError(view, handler, error)
-                if (CYLSslErrorText.isMainFrame(error.url, startedAddress, view.url) || CYLSslErrorText.isMainFrame(error.url, requestedAddress, null)) onPageLoadFailed(error.url, CYLSslErrorText.of(error.primaryError))
+                if (CYLSslErrorText.isMainFrame(error.url, startedAddress, view.url) || CYLSslErrorText.isMainFrame(error.url, requestedAddress, null)) {
+                    onPageLoadFailed(error.url, CYLSslErrorText.of(error.primaryError))
+                } else {
+                    // [EN] No callback names the target of a redirected form POST (307, 308): `onPageFinished` decides. [CN] 被重定向的表单 POST（307、308）的目标没有回调预告：由 `onPageFinished` 判断。
+                    heldSslErrors.hold(error.url, CYLSslErrorText.of(error.primaryError))
+                }
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
@@ -413,6 +426,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         webView.stopLoading()
         pageLifecycle.loadStopped()
         loadReport.stopped()
+        heldSslErrors.clear()
         val shown = webView.url
         failedAddress = null
         startedAddress = shown
@@ -451,6 +465,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      * [CN] 停止加载，与地址栏的停止按钮相同。已上报过的加载经 [onPageFinished] 结束一次，带实际显示的地址。[createView] 之前返回 false。
      */
     fun stopLoading(): Boolean {
+        heldSslErrors.clear()
         if (!isViewCreated) return false
         webView.stopLoading()
         pageLifecycle.loadStopped()
@@ -472,6 +487,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      * [CN] 直接对 [webView] 发起加载（`loadUrl`、`loadDataWithBaseURL`）之前调用，使 [stopLoading] 之后的加载能显示进度。
      */
     protected fun willLoad() {
+        heldSslErrors.clear()
         loadReport.newLoad()
     }
 
