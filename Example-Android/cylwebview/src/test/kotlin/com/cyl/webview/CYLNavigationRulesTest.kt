@@ -351,6 +351,28 @@ class CYLNavigationRulesTest {
         assertEquals(a, cylFinishedAddress(b, a, true, true, 10))
     }
 
+    // [EN] A failed load still ends: that end keeps the failed address. [CN] 失败的加载仍会结束：该结束事件保留失败的地址。
+    @Test
+    fun theEndOfAFailedLoadKeepsItsAddress() {
+        val report = CYLLoadReport()
+        report.started()
+        report.failed(b)
+        assertEquals(true, report.webViewFinished())
+        assertEquals(b, cylFinishedAddress(b, a, false, report.pageStarted, 100, report.failedAddress))
+        report.ended()
+        assertEquals(b, report.failedAddress)
+        // [EN] An end with another address is still read as a link without a page. [CN] 地址不同的结束仍按没有页面的链接处理。
+        assertEquals(a, cylFinishedAddress("https://c.example/", a, false, false, 100, b))
+        report.newLoad()
+        assertEquals(null, report.failedAddress)
+        report.failed(b)
+        report.started()
+        assertEquals(null, report.failedAddress)
+        report.failed(b)
+        report.stopped()
+        assertEquals(null, report.failedAddress)
+    }
+
     @Test
     fun oneFormQuestionIsOpenAtATime() {
         val log = ArrayList<String>()

@@ -98,6 +98,7 @@ internal class CYLLoadReport {
         asked = true
         quietEnd = false
         failedBeforeStart = false
+        failedAddress = null
     }
 
     fun started() {
@@ -108,6 +109,7 @@ internal class CYLLoadReport {
         pageStarted = true
         quietEnd = false
         failedBeforeStart = false
+        failedAddress = null
     }
 
     /** [EN] True when this progress closes the load: it is full and no page started. The container then reports the end. [CN] 本次进度结束了加载时返回 true（进度已满且没有页面开始），由容器上报结束。 */
@@ -134,10 +136,15 @@ internal class CYLLoadReport {
         pageStarted = false
     }
 
-    fun failed() {
+    /** [EN] The address of a failed load, for its trailing end. [CN] 失败加载的地址，供其后续的结束事件使用。 */
+    var failedAddress: String? = null
+        private set
+
+    fun failed(url: String? = null) {
         if (!pageStarted) failedBeforeStart = true
         ended()
         dropsEnds = false
+        failedAddress = url
     }
 
     /** [EN] True when a load was open: the container then reports its end itself. [CN] 有未结束的加载时返回 true，由容器自行上报其结束。 */
@@ -146,6 +153,7 @@ internal class CYLLoadReport {
         dropsProgress = true
         if (open || asked || failedBeforeStart) dropsEnds = true
         ended()
+        failedAddress = null
         return wasOpen
     }
 }
@@ -225,9 +233,10 @@ internal class CYLPooledHistory {
 }
 
 // [EN] An end without a page start (a link answered 204) carries the address that was asked for: the one shown is reported.
-// [CN] 没有页面开始的结束（应答 204 的链接）带的是请求的地址：上报实际显示的地址。
-internal fun cylFinishedAddress(url: String?, shown: String?, dropsProgress: Boolean, pageStarted: Boolean, progress: Int): String? =
-    if (dropsProgress || (!pageStarted && progress == 100 && shown != null && shown != BLANK)) shown else url
+//      The end of a load that [failed] also has no page start left and keeps its own address.
+// [CN] 没有页面开始的结束（应答 204 的链接）带的是请求的地址：上报实际显示的地址。失败（[failed]）加载的结束同样已没有页面开始，保留它自己的地址。
+internal fun cylFinishedAddress(url: String?, shown: String?, dropsProgress: Boolean, pageStarted: Boolean, progress: Int, failed: String? = null): String? =
+    if (dropsProgress || (!pageStarted && progress == 100 && shown != null && shown != BLANK && (failed == null || url != failed))) shown else url
 
 /** [EN] The one open question about a form (send it again?): a later one, or the end of its load, drops it. [CN] 唯一未应答的表单询问（是否重新提交）：新的询问或其加载结束会丢弃它。 */
 internal class CYLOpenQuestion {
