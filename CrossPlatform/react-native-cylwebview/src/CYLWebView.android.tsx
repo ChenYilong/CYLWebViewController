@@ -83,6 +83,11 @@ export type CYLWebViewProps = ViewProps & {
   /** [EN] Whether a pull at the top of the page reloads it. Default true. [CN] 在页面顶部下拉是否重新加载。默认 true。 */
   refreshEnabled?: boolean;
   /**
+   * [EN] true keeps the page the server sent with a main frame answer of 401, 403 or 404: it counts as loaded. Default false: every status of 400 or more shows the error page. An answer with `Content-Length: 0` shows the error page. A change counts for the next answer.
+   * [CN] 为 true 时保留主 frame 的 401、403、404 应答中服务器发来的页面，视为加载成功。默认 false：任何不小于 400 的状态码都显示错误页。`Content-Length: 0` 的应答仍显示错误页。修改从下一个应答起生效。
+   */
+  keepsServerErrorPage?: boolean;
+  /**
    * [EN] Whether a tap on the native address field edits it. Default true. False makes the field a button that calls
    *      `onAddressBarPress`: show your own address page there and load its result with `loadAddress`.
    * [CN] 点击原生地址栏是否进入编辑。默认 true。为 false 时地址栏是一个调用 `onAddressBarPress` 的按钮：

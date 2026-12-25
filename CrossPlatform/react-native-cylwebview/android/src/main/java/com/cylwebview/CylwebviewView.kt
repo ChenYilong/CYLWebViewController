@@ -212,6 +212,13 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     container.stopLoading()
   }
 
+  /** [EN] The prop `keepsServerErrorPage`, kept by the container. [CN] 属性 `keepsServerErrorPage`，由容器保存。 */
+  var keepsServerErrorPage: Boolean
+    get() = container.keepsServerErrorPage
+    set(value) {
+      container.keepsServerErrorPage = value
+    }
+
   /** [EN] The prop `addressBarEditable`. [CN] 属性 `addressBarEditable`。 */
   var addressBarEditable = true
 
@@ -372,6 +379,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     ajaxSameSiteHosts = emptySet()
     ajaxMaxResponseBytes = 0
     applyAjaxSettings(engine)
+    keepsServerErrorPage = false
     container.destroy()
   }
 

@@ -212,6 +212,28 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('keepsServerErrorPage is off by default, goes into the creation parameters and reaches the view when it changes', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async => call.method == 'create' ? 1 : null);
+    final controller = CYLWebViewController();
+    Widget page(bool keeps) =>
+        Directionality(textDirection: TextDirection.ltr, child: CYLWebView(controller: controller, keepsServerErrorPage: keeps));
+    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: CYLWebView(controller: controller)));
+    expect((tester.widget<AndroidView>(find.byType(AndroidView)).creationParams as Map)['keepsServerErrorPage'], false);
+    controller.attach(7);
+    await tester.pump();
+    sent.clear();
+    await tester.pumpWidget(page(true));
+    await tester.pumpWidget(page(true));
+    await tester.pumpWidget(page(false));
+    await tester.pump();
+    expect(sent.map((call) => '${call.method} ${(call.arguments as Map)['keeps']}'),
+        ['setKeepsServerErrorPage true', 'setKeepsServerErrorPage false']);
+    await tester.pumpWidget(const SizedBox());
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('on Android the creation parameters carry the Ajax settings', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async => call.method == 'create' ? 1 : null);

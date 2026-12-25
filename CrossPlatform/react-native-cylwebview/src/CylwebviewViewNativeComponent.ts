@@ -66,6 +66,11 @@ export interface NativeProps extends ViewProps {
   /** [EN] Whether a pull at the top of the page reloads it. [CN] 在页面顶部下拉是否重新加载。 */
   refreshEnabled?: CodegenTypes.WithDefault<boolean, true>;
   /**
+   * [EN] true keeps the page the server sent with a main frame answer of 401, 403 or 404: it counts as loaded. Default false: every status of 400 or more shows the error page. An answer with `Content-Length: 0` shows the error page. A change counts for the next answer.
+   * [CN] 为 true 时保留主 frame 的 401、403、404 应答中服务器发来的页面，视为加载成功。默认 false：任何不小于 400 的状态码都显示错误页。`Content-Length: 0` 的应答仍显示错误页。修改从下一个应答起生效。
+   */
+  keepsServerErrorPage?: CodegenTypes.WithDefault<boolean, false>;
+  /**
    * [EN] Whether a tap on the native address field edits it. False makes the field a button: a tap sends `onAddressBarPress`
    *      and the text is not edited (its back, forward and stop buttons work as before).
    * [CN] 点击原生地址栏是否进入编辑。为 false 时地址栏是一个按钮：点击发送 `onAddressBarPress`，文字不可编辑（后退、前进与停止按钮照常工作）。

@@ -84,6 +84,7 @@ internal class CYLFlutterWebView(
         container.createView()
         (params["addressBarPlaceholder"] as? String)?.let { container.addressBar?.placeholder = it }
         setAddressBarVisible(params["addressBarVisible"] as? Boolean ?: true)
+        container.keepsServerErrorPage = params["keepsServerErrorPage"] as? Boolean ?: false
         channel.setMethodCallHandler(this)
     }
 
@@ -262,6 +263,10 @@ internal class CYLFlutterWebView(
             "submitAddress" -> {
                 val text = call.argument<String>("text") ?: return result.error("argument", "submitAddress needs a text", null)
                 container.submitAddress(text)
+                result.success(null)
+            }
+            "setKeepsServerErrorPage" -> {
+                container.keepsServerErrorPage = call.argument<Boolean>("keeps") ?: false
                 result.success(null)
             }
             "setRefreshEnabled" -> {

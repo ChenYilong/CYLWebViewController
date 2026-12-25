@@ -78,6 +78,15 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      */
     val pageLifecycle = CYLWebViewPageLifecycle()
 
+    /**
+     * [EN] True keeps the page the server sent with a main frame answer of 401, 403 or 404: it counts as loaded. Default
+     *      false: every status of 400 or more shows the error page. An answer with `Content-Length: 0` has no page to keep
+     *      and shows the error page. A change counts for the next answer, not for the page on screen.
+     * [CN] 为 true 时保留主 frame 的 401、403、404 应答中服务器发来的页面，视为加载成功。默认 false：任何不小于 400 的状态码都显示错误页。
+     *      `Content-Length: 0` 的应答没有可保留的页面，仍显示错误页。修改从下一个应答起生效，不影响屏幕上的页面。
+     */
+    var keepsServerErrorPage: Boolean = false
+
     /** [EN] True after [createView]. [CN] 调用 [createView] 之后为 true。 */
     val isViewCreated: Boolean get() = ::contentView.isInitialized
 
@@ -327,7 +336,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
                 super.onReceivedHttpError(view, request, errorResponse)
-                if (request.isForMainFrame) {
+                if (request.isForMainFrame && !cylKeepsServerPage(keepsServerErrorPage, errorResponse.statusCode, errorResponse.responseHeaders)) {
                     val description = "HTTP " + errorResponse.statusCode
                     // [EN] Over a committed page the error is the next page's: the coordinator lets go of this one, so the
                     //      error page stays when the next one starts. [CN] 在已提交的页面上，该错误属于下一个页面：协调器先放开本页面，
@@ -855,6 +864,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         const val REBUILD_QUIET_MILLIS = 10_000L
     }
 }
+
+/** [EN] Whether an answer of [status] keeps the server's page (`keepsServerErrorPage`). [CN] [status] 应答是否保留服务器页面（`keepsServerErrorPage`）。 */
+internal fun cylKeepsServerPage(keeps: Boolean, status: Int, headers: Map<String, String>?): Boolean =
+    keeps && (status == 401 || status == 403 || status == 404) &&
+        headers?.entries?.none { it.key.equals("Content-Length", ignoreCase = true) && it.value.trim() == "0" } != false
 
 /** [EN] What Retry loads: [failed] when the web view shows another page or none, else [committed] when it shows none; null: reload. [CN] “重试”要加载的地址：WebView 显示的是别的页面或没有页面时为 [failed]，否则没有页面时为 [committed]；null 表示刷新。 */
 internal fun cylRetryAddress(failed: String?, shown: String?, committed: String?): String? = when {

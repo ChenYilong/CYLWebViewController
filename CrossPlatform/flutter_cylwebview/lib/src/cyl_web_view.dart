@@ -195,6 +195,11 @@ class CYLWebViewController {
     _channel?.invokeMethod<void>('setRefreshEnabled', {'enabled': enabled});
   }
 
+  /// [EN] Called by [CYLWebView] when its `keepsServerErrorPage` changes. [CN] [CYLWebView] 的 `keepsServerErrorPage` 变化时由其调用。
+  void setKeepsServerErrorPage(bool keeps) {
+    _channel?.invokeMethod<void>('setKeepsServerErrorPage', {'keeps': keeps});
+  }
+
   /// [EN] Called by [CYLWebView] when its native view exists. [CN] 原生视图创建后由 [CYLWebView] 调用。
   void attach(int viewId) {
     detach(_viewId);
@@ -310,6 +315,7 @@ class CYLWebView extends StatefulWidget {
     this.addressBarPlaceholder,
     this.addressBarOpensPage = false,
     this.refreshEnabled = true,
+    this.keepsServerErrorPage = false,
   });
 
   final CYLWebViewController controller;
@@ -380,6 +386,10 @@ class CYLWebView extends StatefulWidget {
   /// [CN] 在页面顶部下拉是否重新加载。组件存在期间可以更改。
   final bool refreshEnabled;
 
+  /// [EN] true keeps the page the server sent with a main frame answer of 401, 403 or 404: it counts as loaded. Default false: every status of 400 or more shows the error page. An answer with `Content-Length: 0` shows the error page. A change counts for the next answer.
+  /// [CN] 为 true 时保留主 frame 的 401、403、404 应答中服务器发来的页面，视为加载成功。默认 false：任何不小于 400 的状态码都显示错误页。`Content-Length: 0` 的应答仍显示错误页。修改从下一个应答起生效。
+  final bool keepsServerErrorPage;
+
   /// [EN] As [AndroidView.gestureRecognizers]. [CN] 同 [AndroidView.gestureRecognizers]。
   final Set<Factory<OneSequenceGestureRecognizer>>? gestureRecognizers;
 
@@ -395,6 +405,7 @@ class _CYLWebViewState extends State<CYLWebView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.addressBarVisible != widget.addressBarVisible) widget.controller.setAddressBarVisible(widget.addressBarVisible);
     if (oldWidget.refreshEnabled != widget.refreshEnabled) widget.controller.setRefreshEnabled(widget.refreshEnabled);
+    if (oldWidget.keepsServerErrorPage != widget.keepsServerErrorPage) widget.controller.setKeepsServerErrorPage(widget.keepsServerErrorPage);
   }
 
   @override
@@ -422,6 +433,7 @@ class _CYLWebViewState extends State<CYLWebView> {
         'addressBarPlaceholder': widget.addressBarPlaceholder,
         'addressBarOpensPage': widget.addressBarOpensPage,
         'refreshEnabled': widget.refreshEnabled,
+        'keepsServerErrorPage': widget.keepsServerErrorPage,
       },
       creationParamsCodec: const StandardMessageCodec(),
       gestureRecognizers: widget.gestureRecognizers,

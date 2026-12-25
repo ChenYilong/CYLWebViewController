@@ -50,6 +50,11 @@ class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewVie
     view?.applyRefreshEnabled(value)
   }
 
+  @ReactProp(name = "keepsServerErrorPage", defaultBoolean = false)
+  override fun setKeepsServerErrorPage(view: CylwebviewView?, value: Boolean) {
+    view?.keepsServerErrorPage = value
+  }
+
   @ReactProp(name = "addressBarEditable", defaultBoolean = true)
   override fun setAddressBarEditable(view: CylwebviewView?, value: Boolean) {
     view?.addressBarEditable = value
