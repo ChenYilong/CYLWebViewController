@@ -16,7 +16,7 @@ const catalog = JSON.parse(readFileSync(new URL('../../../../../Example-Shared/c
 
 // [EN] What the panel did to the native side. [CN] 面板对原生侧做过的操作。
 const native = { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [] };
-const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [], evaluated: [], answer: () => '', failMapping: false, failDisable: false, server: [], tokens: [], failServer: false });
+const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [], evaluated: [], answer: () => '', failMapping: false, failDisable: false, server: [], tokens: [], failServer: false, holdServer: null });
 
 globalThis.cylStubs = {
   'react-native': {
@@ -29,7 +29,7 @@ globalThis.cylStubs = {
   'cyl-search-view-controller-react-native': { CYLSearchBarView: 'CYLSearchBarView', cylSearchNavigationBarStandardHeight: () => 44 },
   'cyl-web-view-controller-react-native': {
     CYLLocalServer: {
-      start: async (options) => { native.server.push('start'); if (native.failServer) throw new Error('no port'); native.tokens.push(options.token); return { port: 4321 }; },
+      start: async (options) => { native.server.push('start'); if (native.failServer) throw new Error('no port'); await native.holdServer; native.tokens.push(options.token); return { port: 4321 }; },
       stop: async () => { native.server.push('stop'); },
     },
     CYLWebViewHostControl: {
@@ -371,11 +371,12 @@ test('Showcase: a panel closed while a demo opens hands nothing to the Browser t
     tree = renderer.create(React.createElement(CYLExampleTestPanel, { onClose: () => {}, loadAndWait: loaded, onOpenDemo: (url, demo) => opened.push(demo.id) }));
     await flush();
   });
-  await React.act(async () => {
-    cardButton(demoCard(tree, 'dns'), 'Open demo').props.onTagTap();
-    tree.unmount();
-    await flush();
-  });
+  let answer;
+  native.holdServer = new Promise((resolve) => { answer = resolve; });
+  await React.act(async () => { cardButton(demoCard(tree, 'dns'), 'Open demo').props.onTagTap(); await flush(); });
+  assert.ok(native.server.includes('start'), 'the demo is still opening');
+  await React.act(async () => tree.unmount());
+  await React.act(async () => { answer(); await flush(); });
   assert.deepEqual(opened, []);
 });
 
