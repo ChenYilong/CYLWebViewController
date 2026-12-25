@@ -90,6 +90,9 @@ export const CYL_PLACEHOLDER = '<real IP>';
 
 const localServerReason = 'needs the local web server, which the package has on Android only';
 
+// [EN] The self-check page: the built-in routes do not serve its cases. [CN] 自检页面：内置路由不提供其用例所需的接口。
+const selfCheckReason = 'its 23 cases need routes the built-in local server does not have (/beacon, /form, /r302, /setc)';
+
 // [EN] As on Android (`pathUrl`): the port and the token of the running server replace the two marks. [CN] 与 Android（`pathUrl`）一致：运行中服务的端口与令牌替换两个占位符。
 const localPathUrl = (path: string): string => 'http://127.0.0.1:{port}' + path + (path.includes('?') ? '&' : '?') + 'token={token}';
 
@@ -175,7 +178,10 @@ export function cylBuildCards(
       const needsRealIp = url.includes(CYL_PLACEHOLDER) || Object.values(mappingObject).some((ip) => ip.includes(CYL_PLACEHOLDER));
       let kind: CYLKind = 'auto';
       let reason = '';
-      if (notPorted) {
+      if (url === 'web/checks.html') {
+        kind = 'cannotRun';
+        reason = selfCheckReason;
+      } else if (notPorted) {
         kind = 'notPorted';
       } else if (manual) {
         kind = 'manual';

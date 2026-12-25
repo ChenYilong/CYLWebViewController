@@ -166,6 +166,10 @@ test('cards of the shared file', () => {
   assert.strictEqual(cards.localEcho.url, 'http://127.0.0.1:{port}/web/local/echo.html?auto=1&token={token}');
   assert.strictEqual(cards.localCookie.url, 'http://127.0.0.1:{port}/cookie?token={token}');
   assert.ok(queue.includes('localEcho') && queue.includes('dnsBurst'));
+  // [EN] The page needs routes the built-in server has not: it would report a pass without running a case. [CN] 该页面需要内置服务没有的路由：否则一个用例都不运行也会报告通过。
+  assert.strictEqual(cards.localSelfCheck.kind, 'cannotRun');
+  for (const route of ['/beacon', '/form', '/r302', '/setc']) assert.ok(cards.localSelfCheck.reason.includes(route), route);
+  assert.ok(!queue.includes('localSelfCheck'));
   // Chinese title and the first sentence of the situation
   assert.ok(cylBuildCards(data, 'cn').find((card) => card.id === 'localDnsMapped').title.startsWith('G.'));
   assert.strictEqual(cards.dnsBaseline.summary, 'Nothing is changed.');

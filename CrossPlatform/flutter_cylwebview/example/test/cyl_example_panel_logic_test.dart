@@ -131,7 +131,9 @@ void main() {
     expect(cards['localEcho']!.url, 'http://127.0.0.1:{port}/web/local/echo.html?auto=1&token={token}');
     expect(cards['localCookie']!.url, 'http://127.0.0.1:{port}/cookie?token={token}');
     expect(cards['dnsBurst']!.kind, CYLKind.automated);
-    expect(cards['localSelfCheck']!.kind, CYLKind.automated);
+    // [EN] The page needs routes the built-in server has not: it would report a pass without running a case. [CN] 该页面需要内置服务没有的路由：否则一个用例都不运行也会报告通过。
+    expect(cards['localSelfCheck']!.kind, CYLKind.unavailable);
+    expect(cards['localSelfCheck']!.reason, allOf(contains('/beacon'), contains('/form'), contains('/r302'), contains('/setc')));
     // [EN] Which switch Compare turns off. [CN] “对比”关闭哪个开关。
     expect(cards['githubLogin']!.compareSwitch, 'ajaxHook');
     expect(cards['localEcho']!.compareSwitch, 'ajaxHook');
@@ -150,9 +152,10 @@ void main() {
     for (final id in ['dnsCorrectIp', 'dnsIpInUrl', 'dnsInvalidSystemDns', 'dnsIspSpecific', 'githubLoginPost', 'dnsFailoverNextIp']) {
       expect(queue, isNot(contains(id)), reason: id);
     }
-    for (final id in ['githubLogin', 'dnsBaseline', 'dnsPollutedLoopback', 'dnsBadIpFallsBack', 'localSelfCheck', 'localEcho', 'dnsBurst']) {
+    for (final id in ['githubLogin', 'dnsBaseline', 'dnsPollutedLoopback', 'dnsBadIpFallsBack', 'localEcho', 'dnsBurst']) {
       expect(queue, contains(id), reason: id);
     }
+    expect(queue, isNot(contains('localSelfCheck')));
     expect(cards['dnsCorrectIp']!.needsRealIp, isTrue);
     expect(cards['dnsIpInUrl']!.needsRealIp, isTrue);
     expect(cards['dnsCorrectIp']!.defaultFieldText, 'github.com=<real IP>');

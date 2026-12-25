@@ -28,6 +28,9 @@ String cylStatusTitle(CYLStatus status) => switch (status) {
 /// [EN] The reason of a card that needs the Android local web server (Flutter has none). [CN] 需要 Android 本地服务的卡片的原因（Flutter 没有）。
 const String cylNeedsLocalServer = 'needs the local web server, which the package has on Android only';
 
+/// [EN] Why the self-check page cannot run here. [CN] 自检页面在此不能运行的原因。
+const String cylSelfCheckNeedsRoutes = 'its 23 cases need routes the built-in local server does not have (/beacon, /form, /r302, /setc)';
+
 /// [EN] The placeholder the file leaves for the person's real IP. [CN] 数据文件中留给使用者填写真实 IP 的占位符。
 const String cylRealIpPlaceholder = '<real IP>';
 
@@ -176,7 +179,9 @@ List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode, {bool loca
     final automatedBy = '${s['automated'] ?? ''}'.isEmpty ? null : '${s['automated']}';
     final needsServer = theUrl.contains('{port}') || s['needs'] != null || group == CYLGroup.localServer;
     final kind = forced ??
-        (s['notPorted'] == true
+        (theUrl == 'web/checks.html'
+            ? CYLKind.unavailable
+            : s['notPorted'] == true
             ? CYLKind.notPorted
             : s['manual'] == true
                 ? CYLKind.manual
@@ -200,7 +205,7 @@ List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode, {bool loca
       on: switchesOn(s),
       fileCompareSwitch: '${s['compareSwitch'] ?? ''}'.isEmpty ? null : '${s['compareSwitch']}',
       mapping: mapping,
-      reason: kind == CYLKind.unavailable ? cylNeedsLocalServer : (kind == CYLKind.todo ? ('${s['verified'] ?? ''}'.isEmpty ? 'TODO' : t(s['verified'])) : reason),
+      reason: theUrl == 'web/checks.html' ? cylSelfCheckNeedsRoutes : kind == CYLKind.unavailable ? cylNeedsLocalServer : (kind == CYLKind.todo ? ('${s['verified'] ?? ''}'.isEmpty ? 'TODO' : t(s['verified'])) : reason),
       probes: probes ?? (s['probes'] as List? ?? const []).whereType<Map>().toList(),
       expectLoadFail: s['expectLoadFail'] == true,
       fallbackToSystemDns: s['fallbackToSystemDns'] is bool ? s['fallbackToSystemDns'] as bool : null,
