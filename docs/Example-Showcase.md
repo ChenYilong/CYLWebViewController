@@ -177,7 +177,7 @@ Run on 2026-12-18 on emulator-5558 (1080x2400, API 37), debug build with the app
 | iOS | Done (2026-12-25), looked at on an iOS 26.5 simulator, no device | The Showcase group, card and banner are in the demo (`CYLExampleShowcaseModel`, `CYLExampleShowcaseViewController`); data and pages are the shared ones. Looked at: `dns` (mapping ON, then OFF), `ajax` (side by side, all five rows), `bridge` (echo, sync call, event; the fourth button shows no answer, finding 6), `cookies` (both hosts), `sso` (the real run), `network` (the 4 s request and the 503 error page), `githubLogin` (hook ON, then OFF, nothing typed), `redirectCookie`. Dark mode (`dns`, the card), a large text size (`dns`, the card) and landscape (`ajax`, the halves are then left and right, the caption still says top and bottom) were each looked at once. On iOS 17.5 the `dns` demo cannot show the mapping, because WebKit sends plain http past the proxy (docs/Local-Server.md); other 17.x and 18.x versions were not measured. / iOS 17.5 上 `dns` 示例无法展示映射，因为 WebKit 发送普通 http 时绕过代理（docs/Local-Server.md）；其他 17.x 与 18.x 版本未测量。 |
 | Flutter | TODO | The local server wrapper (docs/Local-Server.md, TODO) first; then the group and banner in the example page, `hostMapping` and `ajaxHook` through the plugin; compare sequential only (one web view at a time in the widget tree). |
 | React Native | TODO | Same as Flutter; `ajaxHook` is one setting for the process (`CYLWebViewHost.config`), so compare is sequential, not side by side. |
-| HarmonyOS | Showcase group with dns, ajax, bridge, cookies, sso, network, githubLogin, redirectCookie; sentBy in its server; not yet run on a device. |
+| HarmonyOS | Written, not yet run on a device | Showcase group with dns, ajax, bridge, cookies, sso, network, githubLogin, redirectCookie; `sentBy` in its server. |
 | Mini Program | not possible for local pages | A web-view page cannot be scripted and there is no server; only the real sites can be opened. |
 
 **[CN]**
@@ -188,7 +188,7 @@ Run on 2026-12-18 on emulator-5558 (1080x2400, API 37), debug build with the app
 | iOS | 已完成（2026-12-25），在 iOS 26.5 模拟器上看过，未在真机上运行 | 演示应用中已有展示分组、卡片与横幅（`CYLExampleShowcaseModel`、`CYLExampleShowcaseViewController`）；数据与页面使用共享的那一份。看过：`dns`（映射开启，再关闭）、`ajax`（并排，五行全部）、`bridge`（echo、同步调用、事件；第四个按钮没有应答，见发现 6）、`cookies`（两个主机）、`sso`（真实运行）、`network`（4 秒请求与 503 错误页）、`githubLogin`（钩子开启，再关闭，未输入任何内容）、`redirectCookie`。深色模式（`dns`、卡片）、大字体（`dns`、卡片）与横屏（`ajax`，此时两半为左右排列，说明文字仍写上下）各看过一次。 |
 | Flutter | 待办 | 先要有本地服务封装（docs/Local-Server.md，待办）；然后在示例页面中加入展示组与横幅，通过插件提供 `hostMapping` 和 `ajaxHook`；只做先后对比（组件树中一次只有一个 web view）。 |
 | React Native | 待办 | 与 Flutter 相同；`ajaxHook` 是整个进程的单一设置（`CYLWebViewHost.config`），所以对比是先后，不是并排。 |
-| HarmonyOS | 展示组包含 dns、ajax、bridge、cookies、sso、network、githubLogin、redirectCookie；其服务器返回 sentBy；尚未在设备上运行。 |
+| HarmonyOS | 已编写，尚未在设备上运行 | 展示组包含 dns、ajax、bridge、cookies、sso、network、githubLogin、redirectCookie；其服务器返回 `sentBy`。 |
 | 小程序 | 本地页面做不到 | web-view 页面无法编写脚本，也没有服务器；只能打开真实站点。 |
 
 ## 8. Rubric (task 38, 100) / 评分

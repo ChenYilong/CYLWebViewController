@@ -97,7 +97,6 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
   (`engine dispatchEvent:`). Which bodies raise no events: [AjaxHook.md](AjaxHook.md#limits--限制).
 - **[CN]** （#67）被 hook 的请求会触发 `xhr.upload` 事件，但只有一步：发送 body 期间 App 不上报进度。需要进度条时对该页面关闭 hook，
   或由 App 通过事件（`engine dispatchEvent:`）通知进度。哪些 body 不触发事件见 [AjaxHook.md](AjaxHook.md#limits--限制)。
-  hook，或由 App 通过事件（`engine dispatchEvent:`）通知进度。
 
 ## Android: `evaluateJavascript` right after `loadUrl` / Android：`loadUrl` 之后立即 `evaluateJavascript`
 

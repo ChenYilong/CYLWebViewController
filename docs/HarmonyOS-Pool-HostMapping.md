@@ -34,7 +34,7 @@ returns a reason string instead of throwing. Example: the `webViewPool` tag turn
 the app resolved; TLS stays end to end, so SNI and the certificate check still use the host name.
 
 - `ProxyController.applyProxyOverride(config, callback)` (API 15+) sets the proxy of **all web pages of the app**; `removeProxyOverride` undoes it; the reference says the new proxy may not be used at once and to wait for the callback before loading.
-- The config here: `insertProxyRule('http://127.0.0.1:<port>', MATCH_HTTPS)` and `insertDirectRule(MATCH_HTTP)`.
+- The config here: `insertProxyRule('http://127.0.0.1:<port>', ...)` for `MATCH_HTTPS` and, since plain http is forwarded, for `MATCH_HTTP`.
 - The proxy is a `TCPSocketServer` on `127.0.0.1` (`listen` with port 0: "randomly allocated by the system", then `getLocalAddress()` for the port, API 12+). Upstream is a `TCPSocket` to the IP.
 - `CYLHostMappingProxy.ts` (pure, 6 node tests with fake sockets): the CONNECT head parser, the session (resolve, connect, answer 200, copy bytes both ways, 400 and 502 answers, bytes sent before the connection is up are kept in order), the mapping table (unmapped hosts go to the system resolver; one that resolves to a loopback, private or link-local address gets 502. To reach such a name, for example an intranet host over https, map it: `host=ip`. Only https goes through the proxy; plain http goes direct).
 - `CYLWebHostMapping.ets`: `enable(mappings)` (returns a Promise with null or a reason), `setHostMappings`, `disable()`, `onTunnel` for an event log. Mapping text is `host=ip` lines.
@@ -53,8 +53,8 @@ the app resolved; TLS stays end to end, so SNI and the certificate check still u
 ### Limits written down / 已知限制
 
 - HTTPS is tunnelled; a plain http request is forwarded with a rewritten head, one request per connection. / HTTPS 走隧道；明文 http 请求改写请求头后转发，一个连接一个请求。
-- **[EN]** Limits: with the back/forward cache on, answers to calls still open are lost; upload progress through the proxy measures the way to the proxy, not to the server; the queue limit is per connection; a body above 16 MiB sent while connecting gets 413.
-- **[CN]** 限制：开启后退/前进缓存时，未完成调用的应答会丢失；经代理的上传进度量到的是到代理而非到服务器；队列上限按连接计算；连接建立期间超过 16 MiB 的 body 返回 413。
+- **[EN]** Limits: with the back/forward cache on, a page restored from it has lost the answers to the calls it had open; upload progress through the proxy measures the way to the proxy, not to the server; the queue limit is per connection; a body above 16 MiB sent while connecting gets 413.
+- **[CN]** 限制：开启后退/前进缓存时，从缓存恢复的页面收不到它原先未完成调用的应答；经代理的上传进度量到的是到代理而非到服务器；队列上限按连接计算；连接建立期间超过 16 MiB 的 body 返回 413。
 - The proxy override is for every web page of the app, not one Web component.
 - Hosts whose mapped addresses all fail are looked up with the system DNS (`fallbackToSystemDns`, default true), and `CYLWebHostMapping.bypassRules` leaves hosts out of the proxy (read by `enable`). / 映射地址全部失败的主机改用系统 DNS（`fallbackToSystemDns`，默认 true）；`CYLWebHostMapping.bypassRules` 让指定主机不经代理（由 `enable` 读取）。
 - IP in a URL, HTTP/2 coalescing and DNS pollution cases of `docs/Example-DNS-Pollution.md` are not reasoned through for ArkWeb.
@@ -87,6 +87,9 @@ Written and node-tested (72 tests); **compiled** with `hvigorw assembleHap` (BUI
 TODO: run `webViewPool` on the emulator and a device; check that the proxy path works with ArkWeb (rule format, wait for callback); whether Remote Communication Kit uses the override; a real instance pool is not possible on ArkWeb (a dynamic Web component with `NodeController` is the nearest idea, not read yet).
 
 ## Build and hardening / 编译与加固 (2026-12-23, Windows session, commits `01352db`, `1e0265e`)
+
+**[EN]** Note 2026-12-25: this pass is history; plain http now goes through the proxy too.
+**[CN]** 2026-12-25 注：本节为历史记录；明文 http 现在也经过代理。
 
 **[EN]** The HAP now compiles: DevEco Studio 6.0.1, hvigor 6.0.1, `hvigorw.bat assembleHap --no-daemon`, unsigned, BUILD SUCCESSFUL, ArkTS warnings only. It was **not run on a HarmonyOS device or emulator** in this pass. Proxy (`CYLHostMappingProxy.ts`, `CYLWebHostMapping.ets`): a 15 s timeout for resolve and connect (502), a 1 MiB cap on bytes buffered before the tunnel opens, an unmapped host that resolves to a loopback, private or link-local address is refused (the mapping is the allow-list, so the example's `127.0.0.1` mapping works), `disable()` closes open tunnels, `enable()` and `disable()` run in order and the example awaits `enable()` before it loads. Example local server: a random token on every request, a Host allow-list, one request deadline per connection. Node tests 125 of 125, `scripts/shared-scenarios.test.js` 20 of 20 (reported by the Windows session; read from the commit message).
 **[CN]** HAP 现在可以编译：DevEco Studio 6.0.1、hvigor 6.0.1、`hvigorw.bat assembleHap --no-daemon`、未签名、BUILD SUCCESSFUL，只有 ArkTS 警告。本轮**没有在鸿蒙设备或模拟器上运行**。代理：解析与连接 15 秒超时（502），隧道打开前缓冲上限 1 MiB，解析到回环、私有或链路本地地址的未映射域名被拒绝（映射即白名单，示例的 `127.0.0.1` 映射仍可用），`disable()` 关闭已打开的隧道，`enable()` 与 `disable()` 按顺序执行且示例在加载前等待 `enable()`。示例本地服务：每个请求带随机令牌、Host 白名单、每个连接一个请求期限。node 测试 125 项全部通过，`scripts/shared-scenarios.test.js` 20 项全部通过（Windows 会话报告，取自提交说明）。

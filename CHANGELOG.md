@@ -7,7 +7,7 @@
 - **[CN]** iOS：Ajax hook 与 cookie hook 的页面规则可匹配带方括号的 IPv6 主机；仅含协议的规则可匹配没有主机的地址。
 - **[EN]** Ajax hook: a hooked request raises the `xhr.upload` events, in one step, and `responseType` `document` gives a Document, also for a synchronous request (text before). Limits: `docs/AjaxHook.md`.
 - **[CN]** Ajax hook：被 hook 的请求触发 `xhr.upload` 事件（只有一步）；`responseType` 为 `document` 时得到 Document，同步请求也是（以前是文本）。限制见 `docs/AjaxHook.md`。
-- **[EN]** Ajax: with responseType document or json, document keeps text/xml, application/xhtml+xml and image/svg+xml; on a page that requires Trusted Types the hook uses the policy "cylwebview" and document is null when the page refuses it; overrideMimeType set before open is kept.
+- **[EN]** Ajax: with responseType document, document keeps text/xml, application/xhtml+xml and image/svg+xml; on a page that requires Trusted Types the hook uses the policy "cylwebview" and document is null when the page refuses it; overrideMimeType set before open is kept.
 - **[CN]** Ajax：responseType 为 document 时保留 text/xml、application/xhtml+xml、image/svg+xml 类型；要求 Trusted Types 的页面使用 "cylwebview" 策略，页面拒绝时 document 为 null；open 之前设置的 overrideMimeType 保留。
 - **[EN]** Ajax: a UTF-8 byte order mark is not part of responseText or response, as in a browser.
 - **[CN]** Ajax：与浏览器一致，responseText 与 response 不包含 UTF-8 BOM。
@@ -41,8 +41,8 @@
 - **[CN]** Android：停止的加载、下载链接以及从未开始的加载，不再让加载状态一直不结束，也不会让地址栏显示并未展示的页面地址。
 - **[EN]** Android: reload and Back work over a page given as HTML; page events of prerendered, failed and replaced pages go to the right page.
 - **[CN]** Android：以 HTML 方式给出的页面可正常刷新与后退；预渲染、失败和被替换页面的页面事件会发给正确的页面。
-- **[EN]** Android: reloading a page that came from a form asks before sending it again (CYLWebViewContainer.confirmFormResubmission); over an error page it loads the address with GET.
-- **[CN]** Android：刷新表单提交得到的页面时，会先询问是否重新提交（CYLWebViewContainer.confirmFormResubmission）；在错误页上则用 GET 加载该地址。
+- **[EN]** Android: reloading a page that came from a form asks before sending it again (CYLWebViewContainer.confirmFormResubmission).
+- **[CN]** Android：刷新表单提交得到的页面时，会先询问是否重新提交（CYLWebViewContainer.confirmFormResubmission）。
 - **[EN]** Android: over an error page a form is not sent again; its address is loaded with GET, also after an HTTP error.
 - **[CN]** Android：错误页上不再重新提交表单，而是以 GET 加载其地址，HTTP 错误之后也是如此。
 - **[EN]** Android: one form resubmission question at a time; a new load, stopLoading() or destroy() closes it, and no event follows destroy().

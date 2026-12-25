@@ -79,7 +79,7 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
    *Success / 成功标志:* a page outside the rules cannot reach a module and the console shows `CYLJSBridge Warning`.
 8. **Register a module / 注册模块.** A module has a static `moduleName()` and methods with the Objective-C selector
    `<method>:params:responseCallback:`; register it with `engine.moduleRegister.registerModuleClass(_:withContext:)`.
-   *Success / 成功标志:* in the page, `window.CYLJSBridge.call('app', 'title', {}, cb)` runs `cb`, the `CYLJSBridgeReady` event
+   *Success / 成功标志:* in the page, `window.CYLJSBridge.call('app', 'title', {}, cb)` runs `cb` with `{title: ...}`, the `CYLJSBridgeReady` event
    fires and `engine.bridgeReadyCallback` is called. An answer with the key `error` means that the module or method was
    not found. / 应答带 `error` 键表示未找到该模块或方法。
 9. **Optional: turn the Ajax hook on / 可选：开启 Ajax hook.** It is **off** by default: `engine.config.enableAjaxHook = true`.
