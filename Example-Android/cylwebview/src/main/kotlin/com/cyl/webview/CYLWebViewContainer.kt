@@ -296,7 +296,8 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                 super.onPageFinished(view, url)
                 heldSslErrors.take(url, view.url)?.let { (failed, description) ->
                     // [EN] The redirect's target joins the page's addresses first, so the lifecycle takes its failure. [CN] 先把重定向目标记为页面地址，生命周期才会接收它的失败。
-                    pageLifecycle.addressChanged(failed)
+                    // [EN] Only for a page that is still loading: a finished one stays on screen with its own address. [CN] 仅限仍在加载的页面：已结束的页面保留自己的地址。
+                    if (pageLifecycle.currentPage.let { it.isStarted && !it.isFinished }) pageLifecycle.addressChanged(failed)
                     onPageLoadFailed(failed, description)
                 }
                 // [EN] A load that [stopLoading] or full progress closed is not ended twice; after a stop the address is the one shown. [CN] 已由 [stopLoading] 或满进度结束的加载不再结束第二次；停止之后上报实际显示的地址。
