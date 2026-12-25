@@ -255,3 +255,27 @@ test('only an IP literal goes into the url, IPv6 in one pair of brackets', async
   assert.equal(L.cylBlocker(card, '1.2.3.4'), null);
   assert.equal(L.cylResolveUrl(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
 });
+
+// [EN] The rule of the Android panel (cylMappingRefusal): a card with a mapping of its own does not run without one for each of its hosts. [CN] 与 Android 面板（cylMappingRefusal）同一规则：自带映射的卡片，缺少任一主机的映射时不运行。
+const cylMappingTable = [
+  ['github.com', 'GitHub.com=1.2.3.4', null],
+  ['github.com', 'github.com=[2001:db8::1]', null],
+  ['github.com', 'github.com=[[::1]]', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com=[1.2.3.4]', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com=example.com', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com', 'type host=ip pairs, separated by commas'],
+  ['github.com', '', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'a.b=1.2.3.4', 'the mapping has no entry for github.com'],
+  ['github.com,c.d,e.f', 'github.com=1.2.3.4', 'the mapping has no entry for c.d, e.f'],
+];
+
+test('a card with a mapping of its own is refused without one for each of its hosts', async () => {
+  const L = await import('../cylPanelV2Logic.ts');
+  for (const [hosts, typed, message] of cylMappingTable) {
+    const card = { url: 'https://github.com/', switches: ['hostMapping'], hasMapping: true, mapping: hosts.split(',').map((host) => host + '=1.1.1.1').join(',') };
+    assert.equal(L.cylBlocker(card, typed), message, typed);
+    // [EN] The half of Compare with the mapping off needs none. [CN] Compare 中关闭映射的一半不需要映射。
+    assert.equal(L.cylBlocker(card, typed, 'hostMapping'), null, typed);
+  }
+  assert.equal(L.cylBlocker({ url: 'https://github.com/', switches: [], hasMapping: true, mapping: 'github.com=1.1.1.1' }, ''), null);
+});

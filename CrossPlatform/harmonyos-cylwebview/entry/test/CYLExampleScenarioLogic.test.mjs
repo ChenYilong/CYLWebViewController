@@ -526,3 +526,25 @@ test('a tap applies only the page rule switch that changed, and the one whose Go
   assert.deepEqual(empty.refused, ['hookIncludedPages']);
   assert.deepEqual(empty.rules.included, ['https://a.example']);
 });
+
+// [EN] The rule of the Android panel (cylMappingRefusal): a card with a mapping of its own does not run without one for each of its hosts. [CN] 与 Android 面板（cylMappingRefusal）同一规则：自带映射的卡片，缺少任一主机的映射时不运行。
+const cylMappingTable = [
+  ['github.com', 'GitHub.com=1.2.3.4', null],
+  ['github.com', 'github.com=[2001:db8::1]', null],
+  ['github.com', 'github.com=[[::1]]', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com=[1.2.3.4]', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com=example.com', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com', 'type host=ip pairs, separated by commas'],
+  ['github.com', '', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'a.b=1.2.3.4', 'the mapping has no entry for github.com'],
+  ['github.com,c.d,e.f', 'github.com=1.2.3.4', 'the mapping has no entry for c.d, e.f'],
+];
+
+test('a card with a mapping of its own is refused without one for each of its hosts', () => {
+  for (const [hosts, typed, message] of cylMappingTable) {
+    const card = { url: 'https://github.com/', switches: ['hostMapping'], mapping: hosts.split(',').map((host) => host + '=1.1.1.1').join(',') };
+    assert.equal(L.cylRefusal(card, typed), message ?? '', typed);
+  }
+  assert.equal(L.cylRefusal({ url: 'https://github.com/', switches: [], mapping: 'github.com=1.1.1.1' }, ''), '');
+  assert.equal(L.cylRefusal({ url: 'https://github.com/', switches: ['hostMapping'], mapping: '' }, ''), '');
+});

@@ -386,6 +386,21 @@ String cylUrlWithIp(String url, String text) {
   return url.replaceAll(cylRealIpPlaceholder, ip.contains(':') ? '[$ip]' : ip);
 }
 
+/// [EN] Why a card with a mapping of its own does not run with what is typed, or null: it needs a `host=ip` entry with a written address
+/// for each of its hosts, else the normal DNS would answer and the card could pass (Android: `cylMappingRefusal`).
+/// [CN] 自带映射的卡片用当前输入不能运行的原因，可运行时为 null：它的每个主机都需要一条写明地址的 `host=ip`，否则由普通 DNS 应答，卡片
+/// 可能误判通过（Android：`cylMappingRefusal`）。
+String? cylMappingRefusal(Map<String, String> ownMapping, bool turnsMappingOn, String? text) {
+  if (ownMapping.isEmpty || !turnsMappingOn) return null;
+  const pairs = 'type host=ip pairs, separated by commas';
+  final typed = cylHostMappings(text);
+  if (typed == null || typed.isEmpty) return pairs;
+  final hosts = {for (final host in typed.keys) host.toLowerCase()};
+  final missing = [for (final host in ownMapping.keys) if (!hosts.contains(host.toLowerCase())) host];
+  if (missing.isNotEmpty) return 'the mapping has no entry for ${missing.join(', ')}';
+  return typed.values.every((ip) => cylIsIpLiteral(cylBareIp(ip))) ? null : pairs;
+}
+
 /// [EN] Parses `host=ip` pairs separated by commas; null when a pair is malformed; empty text is no mapping (Android: `hostMappings`).
 /// [CN] 解析以逗号分隔的 `host=ip`；格式错误返回 null；空文本表示没有映射。
 Map<String, String>? cylHostMappings(String? text) {

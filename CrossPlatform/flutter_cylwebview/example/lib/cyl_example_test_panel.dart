@@ -232,6 +232,11 @@ class CYLExampleTestModel extends ChangeNotifier {
     if (url.contains(cylRealIpPlaceholder)) url = cylUrlWithIp(url, text);
     final wanted = {for (final id in info.on) if (id != off && _reasonOf(id) == null) id};
     final mapping = _mappingFor(info);
+    final refused = cylMappingRefusal(info.mapping, wanted.contains('hostMapping'), mapping);
+    if (refused != null) {
+      message = refused;
+      return null;
+    }
     if (wanted.contains('hostMapping') && cylHostMappings(mapping) == null) {
       message = '${_titleOf('hostMapping')}: type host=ip pairs, separated by commas';
       return null;

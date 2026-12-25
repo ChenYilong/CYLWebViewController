@@ -374,7 +374,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
    */
   async function execute(card: CYLCard, off: string | null): Promise<{ run: CYLRun | null; problem: string | null }> {
     const text = fieldOf(card);
-    const refused = cylBlocker(card, text);
+    const refused = cylBlocker(card, text, off);
     if (refused !== null) {
       return { run: null, problem: refused };
     }

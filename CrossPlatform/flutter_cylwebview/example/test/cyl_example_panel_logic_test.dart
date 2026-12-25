@@ -201,4 +201,25 @@ void main() {
     expect(cylUrlWithIp(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
     expect(cylUrlWithIp(url, '[2001:db8::1]'), 'https://[2001:db8::1]/login');
   });
+
+  // [EN] The rule of the Android panel (cylMappingRefusal). [CN] 与 Android 面板（cylMappingRefusal）同一规则。
+  test('a card with a mapping of its own is refused without one for each of its hosts', () {
+    const own = {'github.com': '1.1.1.1'};
+    const typed = <(String, String?)>[
+      ('GitHub.com=1.2.3.4', null),
+      ('github.com=[2001:db8::1]', null),
+      ('github.com=[[::1]]', 'type host=ip pairs, separated by commas'),
+      ('github.com=[1.2.3.4]', 'type host=ip pairs, separated by commas'),
+      ('github.com=example.com', 'type host=ip pairs, separated by commas'),
+      ('github.com', 'type host=ip pairs, separated by commas'),
+      ('', 'type host=ip pairs, separated by commas'),
+      ('a.b=1.2.3.4', 'the mapping has no entry for github.com'),
+    ];
+    for (final (text, message) in typed) {
+      expect(cylMappingRefusal(own, true, text), message, reason: text);
+    }
+    expect(cylMappingRefusal({'github.com': '1', 'c.d': '1'}, true, 'github.com=1.2.3.4'), 'the mapping has no entry for c.d');
+    expect(cylMappingRefusal(own, false, ''), isNull);
+    expect(cylMappingRefusal(const {}, true, ''), isNull);
+  });
 }

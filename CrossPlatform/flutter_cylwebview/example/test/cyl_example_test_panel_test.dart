@@ -259,6 +259,30 @@ void main() {
     expect(loads, 0);
   });
 
+  // [EN] A field without the card's host is refused before anything loads: the normal DNS would answer and the card could pass.
+  // [CN] 缺少卡片主机的输入在加载前就被拒绝：否则由普通 DNS 应答，卡片可能误判通过。
+  test('a card does not run with a mapping that lacks its host', () async {
+    _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    var loads = 0;
+    final model = _model(
+        load: (_, _) async {
+          loads++;
+          return null;
+        },
+        evaluate: (_) async => null);
+    final info = model.infos.firstWhere((card) => card.id == 'dnsCorrectIp');
+    model.setInput(info, 'a.b=1.2.3.4');
+    await model.run(info);
+    expect(model.message, 'the mapping has no entry for github.com');
+    expect(model.runs[info.id], isNull);
+    model.setInput(info, ' ');
+    await model.run(info);
+    expect(model.message, 'type host=ip pairs, separated by commas');
+    expect(loads, 0);
+  });
+
   // [EN] The verdict of an earlier run does not stay on a card that could not start.
   // [CN] 未能启动的卡片不保留先前运行的结论。
   test('a card whose proxy does not start loses its older verdict', () async {

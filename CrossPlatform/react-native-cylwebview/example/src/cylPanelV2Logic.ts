@@ -495,9 +495,36 @@ export function cylUrlWithIp(url: string, text: string): string {
   return url.split(CYL_PLACEHOLDER).join(ip.includes(':') ? '[' + ip + ']' : ip);
 }
 
-/** [EN] Whether a run is refused: `<real IP>` is still in the field of a case that has one. [CN] 运行是否被拒绝：有输入框的用例，其中仍有 `<real IP>`。 */
-export function cylBlocker(card: CYLCard, fieldText: string): string | null {
-  return (fieldText.includes(CYL_PLACEHOLDER) && card.hasMapping) || cylRefusesUrlIp(card.url, fieldText) ? 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')' : null;
+/**
+ * [EN] Why a card with a mapping of its own does not run with what is typed, or null: it needs a `host=ip` entry with a written address
+ * for each of its hosts, else the normal DNS would answer and the card could pass (Android: `cylMappingRefusal`).
+ * [CN] 自带映射的卡片用当前输入不能运行的原因，可运行时为 null：它的每个主机都需要一条写明地址的 `host=ip`，否则由普通 DNS 应答，卡片
+ * 可能误判通过（Android：`cylMappingRefusal`）。
+ */
+function cylMappingRefusal(card: CYLCard, fieldText: string, off: string | null): string | null {
+  const own = card.mapping ?? '';
+  if (!own.includes('=') || !card.switches?.includes('hostMapping') || off === 'hostMapping') {
+    return null;
+  }
+  const pairs = 'type host=ip pairs, separated by commas';
+  const typed = fieldText.split(',').map((entry) => entry.trim()).filter((entry) => entry !== '').map((entry) => entry.split('=').map((part) => part.trim()));
+  if (typed.length === 0 || typed.some((parts) => parts.length !== 2 || !parts[0] || !parts[1])) {
+    return pairs;
+  }
+  const hosts = typed.map((parts) => parts[0]!.toLowerCase());
+  const missing = own.split(',').map((pair) => pair.split('=')[0]!.trim()).filter((host) => !hosts.includes(host.toLowerCase()));
+  if (missing.length > 0) {
+    return 'the mapping has no entry for ' + missing.join(', ');
+  }
+  return typed.every((parts) => cylIsIpLiteral(cylBareIp(parts[1]!))) ? null : pairs;
+}
+
+/** [EN] Why a run is refused, or null: `<real IP>` is still in the field, or the card's mapping is not typed. `off`: the switch Compare turns off. [CN] 运行被拒绝的原因，可运行时为 null：输入框中仍有 `<real IP>`，或没有输入卡片所需的映射。`off`：Compare 关闭的开关。 */
+export function cylBlocker(card: CYLCard, fieldText: string, off: string | null = null): string | null {
+  if ((fieldText.includes(CYL_PLACEHOLDER) && card.hasMapping) || cylRefusesUrlIp(card.url, fieldText)) {
+    return 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')';
+  }
+  return cylMappingRefusal(card, fieldText, off);
 }
 
 /** [EN] The address to load: `<real IP>` of the address becomes the field's text. [CN] 要加载的地址：地址中的 `<real IP>` 换成输入框中的文本。 */

@@ -360,9 +360,49 @@ export function cylUrlWithIp(url: string, text: string): string {
   return url.split(CYL_PLACEHOLDER).join(ip.includes(':') ? '[' + ip + ']' : ip);
 }
 
-/** [EN] The reason a run is refused (empty: go on): the field still holds `<real IP>`. [CN] 拒绝运行的原因（为空则继续）：输入框中仍是 `<real IP>`。 */
+/**
+ * [EN] Why a card with a mapping of its own does not run with what is typed, or null: it needs a `host=ip` entry with a written address
+ * for each of its hosts, else the normal DNS would answer and the card could pass (Android: `cylMappingRefusal`).
+ * [CN] 自带映射的卡片用当前输入不能运行的原因，可运行时为 null：它的每个主机都需要一条写明地址的 `host=ip`，否则由普通 DNS 应答，卡片
+ * 可能误判通过（Android：`cylMappingRefusal`）。
+ */
+function cylMappingRefusal(c: CYLCase, fieldText: string): string {
+  if (c.mapping.length === 0 || !c.switches.includes('hostMapping')) {
+    return '';
+  }
+  const pairs = 'type host=ip pairs, separated by commas';
+  const hosts: string[] = [];
+  let written = true;
+  for (const entry of fieldText.split(',').map((part: string): string => part.trim())) {
+    if (entry.length === 0) {
+      continue;
+    }
+    const at = entry.indexOf('=');
+    const host = entry.substring(0, at < 0 ? 0 : at).trim();
+    const ip = at < 0 ? '' : entry.substring(at + 1).trim();
+    if (host.length === 0 || ip.length === 0) {
+      return pairs;
+    }
+    hosts.push(host.toLowerCase());
+    written = written && cylIsIpLiteral(cylBareIp(ip));
+  }
+  if (hosts.length === 0) {
+    return pairs;
+  }
+  const missing = c.mapping.split(',').map((part: string): string => part.split('=')[0].trim())
+    .filter((host: string): boolean => !hosts.includes(host.toLowerCase()));
+  if (missing.length > 0) {
+    return 'the mapping has no entry for ' + missing.join(', ');
+  }
+  return written ? '' : pairs;
+}
+
+/** [EN] The reason a run is refused (empty: go on): the field still holds `<real IP>`, or the card's mapping is not typed. [CN] 拒绝运行的原因（为空则继续）：输入框中仍是 `<real IP>`，或没有输入卡片所需的映射。 */
 export function cylRefusal(c: CYLCase, fieldText: string): string {
-  return (cylHasPlaceholder(fieldText) && cylHasField(c)) || cylRefusesUrlIp(c.url, fieldText) ? 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')' : '';
+  if ((cylHasPlaceholder(fieldText) && cylHasField(c)) || cylRefusesUrlIp(c.url, fieldText)) {
+    return 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')';
+  }
+  return cylMappingRefusal(c, fieldText);
 }
 
 /** [EN] The url of a run: `<real IP>` replaced by what the person typed. [CN] 一次运行的 url：把 `<real IP>` 换成使用者填写的内容。 */
