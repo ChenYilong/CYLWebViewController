@@ -189,10 +189,10 @@ export struct CYLWebViewContainer {
   // [CN] 渲染进程已退出且此后没有页面开始加载：此时“重试”加载失败的地址。
   private renderLost: boolean = false;
   /**
-   * [EN] A page that came from a form POST is loaded again (reload, pull to refresh, Back): resolve true to send the form again. The default is the
-   *      container's dialog; an app gives its own here. After a no the refresh header ends and the page stays.
-   * [CN] 由表单 POST 得到的页面被再次加载（刷新、下拉刷新、后退）：返回 true 则重新发送表单。默认为容器的对话框；应用可在此提供自己的实现。
-   *      选择否后刷新头收起，页面保持不变。
+   * [EN] A page that came from a form POST is loaded again (reload, pull to refresh): resolve true to send the form again. The default is the
+   *      container's dialog; an app gives its own here. The refresh header ends when the question is asked; after a no the page stays.
+   * [CN] 由表单 POST 得到的页面被再次加载（刷新、下拉刷新）：返回 true 则重新发送表单。默认为容器的对话框；应用可在此提供自己的实现。
+   *      询问时刷新头即收起；选择否后页面保持不变。
    */
   confirmFormResubmission: () => Promise<boolean> = (): Promise<boolean> => cylAskToResubmit(this.getUIContext());
   // [EN] The engine of the web view, for what it keeps per page. [CN] WebView 的引擎，用于释放它按页面保存的内容。
@@ -429,7 +429,6 @@ export struct CYLWebViewContainer {
               config: this.config,
               onEngineCreated: (engine: CYLJSBridgeEngine): void => {
                 this.engine = engine;
-                this.registerEngineCleanup();
                 this.onEngineCreated(engine);
               },
               onTitleChange: this.onTitleChange,
@@ -458,8 +457,8 @@ export struct CYLWebViewContainer {
                 this.pageFailed(url, description);
               },
               confirmFormResubmission: this.confirmFormResubmission,
-              onFormResubmissionCancelled: (): void => {
-                // [EN] No load follows: what a reload had started ends here. [CN] 不会有后续加载：刷新已开始的状态在此结束。
+              onFormResubmissionAsked: (): void => {
+                // [EN] What a reload had started ends now; after a yes the new load starts it again. [CN] 刷新已开始的状态现在结束；选“是”后新的加载会重新开始。
                 this.setLoading(false);
                 this.progressHUD.dismiss();
                 this.endRefreshing();

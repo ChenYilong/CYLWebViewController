@@ -576,10 +576,9 @@ export struct CYLExampleBrowserPage {
   }
 
   private async restartServer(): Promise<void> {
-    const before = CYLExampleLocalServer.port;
     try {
-      const port = await CYLExampleLocalServer.restart(this.getUIContext().getHostContext() as common.Context);
-      this.message = 'Server restarted: port ' + before + ' -> ' + port + '. Run the card again.';
+      const ports = await CYLExampleLocalServer.restart(this.getUIContext().getHostContext() as common.Context);
+      this.message = 'Server restarted: port ' + ports.before + ' -> ' + ports.after + '. Run the card again.';
     } catch (error) {
       this.message = 'Server restart failed: ' + (error as Error).message;
     }

@@ -86,12 +86,18 @@ export struct CYLWebView {
   confirmFormResubmission: () => Promise<boolean> = (): Promise<boolean> => cylAskToResubmit(this.getUIContext());
   /** [EN] The form was not sent again: the page stays as it is. [CN] 表单没有重新发送：页面保持原样。 */
   onFormResubmissionCancelled: () => void = (): void => {};
+  /** [EN] The question about sending a form again is about to be asked: the load that led to it has stopped. [CN] 即将询问是否重新发送表单：引出它的加载已停下。 */
+  onFormResubmissionAsked: () => void = (): void => {};
 
   private engine?: CYLJSBridgeEngine;
   // [EN] When the render process ended last, 0 never. [CN] 渲染进程上次退出的时间，0 表示从未。
   private lastRenderExit: number = 0;
   private scripts: Array<ScriptItem> = [];
   private attached: boolean = false;
+  // [EN] The component is gone: an open question about a form must not be answered any more. [CN] 组件已销毁：尚未回答的表单询问不得再应答。
+  private gone: boolean = false;
+  // [EN] Calls the first page makes may arrive before its onPageBegin, so only later page starts release. [CN] 第一个页面的调用可能早于它的 onPageBegin 到达，因此只有之后的页面开始才释放。
+  private pageHasBegun: boolean = false;
   // [EN] `cylSourceKey` of the `src` that was loaded last. [CN] 最近一次加载的 `src` 的 `cylSourceKey`。
   private loadedSourceKey: string | undefined = undefined;
 
@@ -156,6 +162,7 @@ export struct CYLWebView {
   }
 
   aboutToDisappear(): void {
+    this.gone = true;
     this.engine?.destroy();
   }
 
@@ -171,6 +178,10 @@ export struct CYLWebView {
       })
       .onPageBegin((event: OnPageBeginEvent) => {
         this.engine?.onPageBegin();
+        if (this.pageHasBegun) {
+          this.engine?.releasePageResources();
+        }
+        this.pageHasBegun = true;
         this.onPageBegin(event.url);
       })
       .onPageEnd((event: OnPageEndEvent) => {
@@ -197,8 +208,9 @@ export struct CYLWebView {
         this.renderExited();
       })
       .onDataResubmitted((event: OnDataResubmittedEvent) => {
+        this.onFormResubmissionAsked();
         cylAnswerResubmission(this.confirmFormResubmission, (): void => event.handler.resend(), (): void => event.handler.cancel(),
-          this.onFormResubmissionCancelled);
+          this.onFormResubmissionCancelled, (): boolean => this.gone);
       })
       .onScroll((event: OnScrollEvent) => {
         this.onPageScroll(event.xOffset, event.yOffset);

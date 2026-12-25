@@ -110,7 +110,7 @@ class CYLJSBridgeNativeObject {
  *      `CYLJSBridgeReady`. `CYLWebView` does the wiring below; with your own `Web` component:
  *      `.javaScriptAccess(true)`, `.javaScriptOnDocumentStart(engine.documentStartScripts())`,
  *      `.onControllerAttached(() => { engine.onControllerAttached(); controller.loadUrl(url); })`,
- *      `.onPageBegin(() => engine.onPageBegin())`,
+ *      `.onPageBegin(() => engine.onPageBegin())` (from the second page on also `engine.releasePageResources()` right after it),
  *      `.onPrompt((event) => engine.handlePrompt(event))`, and `engine.destroy()` in `aboutToDisappear`.
  * [CN] 一个 Web 组件的 JSBridge 引擎：提供待注入的桥接脚本、接收页面消息、管理模块。与 iOS 运行相同的页面。
  *      `CYLWebView` 已完成下列接线；使用自己的 `Web` 组件时需自行接线（见上）。
@@ -258,8 +258,9 @@ export class CYLJSBridgeEngine {
   /**
    * [EN] Releases what is kept for the page that goes away: the callbacks of its calls that are not answered yet. `CYLWebViewContainer` calls it
    *      through the page lifecycle; with your own `Web` component call it when the page is left (a new page begins, or the component goes away).
+   *      With the back/forward cache on, a page that is restored from it has lost the answers to the calls it had open.
    * [CN] 释放为即将离开的页面保留的内容：尚未应答的调用回调。`CYLWebViewContainer` 经页面生命周期调用；自己使用 `Web` 组件时，在页面离开时调用
-   *      （新页面开始，或组件销毁）。
+   *      （新页面开始，或组件销毁）。开启前进/后退缓存时，从缓存恢复的页面收不到它此前未完成调用的应答。
    */
   releasePageResources(): void {
     this.dispatcher.releasePageCallbacks();

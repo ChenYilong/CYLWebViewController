@@ -211,11 +211,12 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     const blocked = needsSwitches ? c.switches.filter((id: string): boolean => unserved.has(id)) : [];
     if (item['status'] === 'todo') {
       c.todo = ((item['verified'] as string | undefined) ?? 'TODO');
-    } else if (c.automatedBy.length > 0) {
-      c.available = true;
-    } else if (apiVersion < CYL_PROXY_OVERRIDE_API && c.switches.includes('hostMapping') && !c.manual && !c.notPorted) {
+    } else if (apiVersion < CYL_PROXY_OVERRIDE_API && c.switches.includes('hostMapping') && !c.notPorted && (group === 'dns' || !c.manual)) {
+      // [EN] A DNS card is about the mapping, also when it is done by hand or covered elsewhere. [CN] DNS 卡片考察的就是映射，手动或由别处覆盖时也一样。
       c.available = false;
       c.reason = 'the host mapping needs API 15 (ProxyController.applyProxyOverride); this device has API ' + apiVersion.toString();
+    } else if (c.automatedBy.length > 0) {
+      c.available = true;
     } else if (localServerLive && blocked.length > 0 && !c.manual && !c.notPorted) {
       c.available = false;
       c.reason = blocked.map((id: string): string => id + ': ' + unserved.get(id)).join('; ');

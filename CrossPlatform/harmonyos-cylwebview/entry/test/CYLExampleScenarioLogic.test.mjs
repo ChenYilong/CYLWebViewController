@@ -434,6 +434,12 @@ test('on API 12 to 14 the cards that need the host mapping say so', () => {
       assert.equal(c.available, false, id);
       assert.match(c.reason, new RegExp('API 15.*API ' + api), id);
     }
+    // [EN] Manual DNS cards and cards covered by another test too. [CN] 手动 DNS 卡片与由其他测试覆盖的卡片也一样。
+    for (const id of ['dnsInvalidSystemDns', 'dnsServerDownUseSystem', 'dnsAnswerExpires', 'dnsNetworkSwitch', 'dnsFailoverNextIp']) {
+      const c = cards.find((card) => card.id === id);
+      assert.equal(c.available, false, id);
+      assert.match(c.reason, new RegExp('API 15.*API ' + api), id);
+    }
     assert.equal(cards.find((card) => card.id === 'dnsBaseline').available, true);
     assert.equal(L.cylRunAllQueue(cards).some((card) => card.id === 'githubLogin'), false);
   }
