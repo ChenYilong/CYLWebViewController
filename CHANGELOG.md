@@ -1,14 +1,22 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** iOS demo: after a test case the earlier host mapping is back, a blank mapping is refused by the switch, and only an IP literal is taken as the real IP. A run is cancelled when its browser screen is left, and the switches and fields take no input during a run.
+- **[CN]** iOS 演示应用：测试用例结束后恢复原来的主机映射，开关拒绝空白映射，真实 IP 只接受 IP 字面量。离开浏览器页面时取消运行；运行期间开关与输入框不接受输入。
+- **[EN]** Android, HarmonyOS, Flutter, React Native: page rules of the Ajax hook (`docs/AjaxHook.md`).
+- **[CN]** Android、HarmonyOS、Flutter、React Native：Ajax hook 的页面规则（见 `docs/AjaxHook.md`）。
+- **[EN]** Flutter `onHistoryChanged`, React Native `onHistoryChange`: whether the page can go back or forward.
+- **[CN]** Flutter `onHistoryChanged`、React Native `onHistoryChange`：页面能否后退或前进。
+- **[EN]** Android: Back, reload and Retry after a failed or stopped load go to the right page.
+- **[CN]** Android：加载失败或停止后，后退、重新加载与重试回到正确的页面。
 - **[EN]** Android example: a case without a host mapping of its own, run with nothing typed, leaves the mapping off and says so in its result.
 - **[CN]** Android 示例：自身不带主机映射且未输入映射的用例在映射关闭状态下运行，并在结果中注明。
 - **[EN]** HarmonyOS example server: a route matches whole path parts; asset names are percent-decoded once and a backslash is refused.
 - **[CN]** 鸿蒙示例服务器：路由按完整路径段匹配；资源文件名做一次百分号解码，拒绝反斜杠。
 - **[EN]** Android: `CYLWebViewContainer` has `reload()` and `stopLoading()`.
 - **[CN]** Android：`CYLWebViewContainer` 新增 `reload()` 与 `stopLoading()`。
-- **[EN]** **Behaviour change**, Android: an app whose subclass of `CYLWebViewContainer` already has a method `reload()` or `stopLoading()` no longer compiles until it renames it (the new methods are final).
-- **[CN]** **行为变化**（Android）：`CYLWebViewContainer` 的子类如果已有 `reload()` 或 `stopLoading()` 方法，需改名后才能编译（新方法是 final 的）。
+- **[EN]** **Behaviour change**, Android: an app whose subclass of `CYLWebViewContainer` already has a method `reload()`, `stopLoading()` or `willLoad()` no longer compiles until it renames it (the new methods are final); its own `onPageCommitted`, `onHistoryChanged` or `onLoadProgressShown` with the same parameters now needs `override`.
+- **[CN]** **行为变化**（Android）：`CYLWebViewContainer` 的子类如果已有 `reload()`、`stopLoading()` 或 `willLoad()` 方法，需改名后才能编译（新方法是 final 的）；参数相同的自有 `onPageCommitted`、`onHistoryChanged` 或 `onLoadProgressShown` 现在需要加 `override`。
 - **[EN]** Flutter: `CYLWebViewController` has `goBack()`, `reload()` and `stopLoading()`.
 - **[CN]** Flutter：`CYLWebViewController` 新增 `goBack()`、`reload()` 与 `stopLoading()`。
 - **[EN]** React Native: the `CYLWebView` ref has `goBack`, `reload` and `stopLoading`.
@@ -19,16 +27,16 @@
 - **[CN]** Flutter（Android）：App 可通过 `CYLFlutterWebViewPlugin.ajaxConnectionFactory` 设置被接管请求的传输层。
 - **[EN]** React Native: `CYLWebViewHostControl.getAllowedOriginRules()` reads the origin rules; the example's About page lists them.
 - **[CN]** React Native：`CYLWebViewHostControl.getAllowedOriginRules()` 读取来源规则；示例的 About 页列出这些规则。
-- **[EN]** A Test panel run stops when its view is destroyed. During a run the switches, "Open demo", Go and "Run all" are locked. After each case the earlier host mapping is back. Results and status texts are also in Chinese.
-- **[CN]** 测试面板的视图销毁时运行随之停止。运行期间开关、“打开示例”、“前往”与“全部运行”被锁定。每个用例结束后恢复原来的主机映射。结果与状态文字提供中文。
-- **[EN]** **Behaviour change**: the local server answers 403, not 500, to a token that cannot be decoded. A route matches whole path parts, as on iOS (`/echo` no longer answers `/echoes`). A file name with two dots is served.
-- **[CN]** **行为变化**：本地服务器对无法解码的令牌返回 403，而不是 500。路由按完整路径段匹配，与 iOS 一致（`/echo` 不再匹配 `/echoes`）。文件名内含两个点可以访问。
-- **[EN]** The preloader goes on at once when a page finishes before its start event, and does not report it as loaded.
-- **[CN]** 页面在开始事件之前结束时，预加载器立即继续，且不将其计为加载成功。
+- **[EN]** Android example: a Test panel run stops when its view is destroyed. During a run the switches, "Open demo", Go and "Run all" are locked. After each case the earlier host mapping is back. Results and status texts are also in Chinese.
+- **[CN]** Android 示例：测试面板的视图销毁时运行随之停止。运行期间开关、“打开示例”、“前往”与“全部运行”被锁定。每个用例结束后恢复原来的主机映射。结果与状态文字提供中文。
+- **[EN]** **Behaviour change**, Android: the local server answers 403, not 500, to a token that cannot be decoded. A route matches whole path parts, as on iOS (`/echo` no longer answers `/echoes`). A file name with two dots is served.
+- **[CN]** **行为变化**（Android）：本地服务器对无法解码的令牌返回 403，而不是 500。路由按完整路径段匹配，与 iOS 一致（`/echo` 不再匹配 `/echoes`）。文件名内含两个点可以访问。
+- **[EN]** Android: the preloader goes on at once when a page finishes before its start event, and does not report it as loaded.
+- **[CN]** Android：页面在开始事件之前结束时，预加载器立即继续，且不将其计为加载成功。
 - **[EN]** iOS demo: the Showcase (`docs/Example-Showcase.md`) is the first group of the Test panel, with the shared catalog and pages (eight demos); the example server's `/echo` says who sent a request (`sentBy`), and the `demo` module of the shared bridge page is there.
 - **[CN]** iOS 演示应用：展示（Showcase，`docs/Example-Showcase.md`）是测试面板的第一组，使用共享的清单与页面（八个示例）；示例服务的 `/echo` 会说明请求由谁发送（`sentBy`），并提供共享 bridge 页面所需的 `demo` 模块。
-- **[EN]** **Behaviour change**: the Ajax hook sends the page's own address (without the fragment) as `Referer` instead of the address of the page before it, and follows a meta referrer of `no-referrer`, `origin`, `strict-origin` or `same-origin`, and the `fetch` options `referrerPolicy` and `referrer: ''` (another `referrer` address is not followed); an address over 4096 characters is cut to the origin; Android and HarmonyOS now send the same as iOS for a directly opened page.
-- **[CN]** **行为变化**：Ajax hook 以页面自身地址（不含片段）作为 `Referer`，不再使用上一个页面的地址，并遵循 meta referrer 的 `no-referrer`、`origin`、`strict-origin` 与 `same-origin`，以及 `fetch` 的 `referrerPolicy` 与 `referrer: ''`（其他 `referrer` 地址不按它发送）；超过 4096 个字符的地址截为源；直接打开的页面在 Android、HarmonyOS 与 iOS 上发送一致。
+- **[EN]** **Behaviour change**: the Ajax hook sends the page's own address (without the fragment) as `Referer` instead of the address of the page before it, and follows a meta referrer of `no-referrer`, `origin`, `strict-origin` or `same-origin`, and the `fetch` options `referrerPolicy` and `referrer: ''` (a `referrer` of the page's own origin is followed, one of another origin is not); an address over 4096 characters is cut to the origin; Android and HarmonyOS now send the same as iOS for a directly opened page.
+- **[CN]** **行为变化**：Ajax hook 以页面自身地址（不含片段）作为 `Referer`，不再使用上一个页面的地址，并遵循 meta referrer 的 `no-referrer`、`origin`、`strict-origin` 与 `same-origin`，以及 `fetch` 的 `referrerPolicy` 与 `referrer: ''`（页面自身源的 `referrer` 地址会遵循，其他源的不遵循）；超过 4096 个字符的地址截为源；直接打开的页面在 Android、HarmonyOS 与 iOS 上发送一致。
 - **[EN]** With the Ajax hook, `xhr.responseURL` is set from readyState 2 on.
 - **[CN]** 启用 Ajax hook 时，`xhr.responseURL` 从 readyState 2 起即有值。
 - **[EN]** `fetch('')` works in a `srcdoc` iframe. Only a `srcdoc` document claims its `document.referrer`; other `about:` documents send no `Referer`. The referrer policies and the 4096 cut apply in `srcdoc` too, and `fetch('')` follows a `<base href>`.
@@ -163,8 +171,8 @@
 - **[CN]** **行为变化**（HarmonyOS）：沙箱或 `about:`（含 `srcdoc`）iframe 使用浏览器自带的 `XMLHttpRequest`。
 - **[EN]** **Behaviour change**, Android and HarmonyOS: a header value from a page is stripped of spaces, tabs and line breaks at both ends, as in a browser. For the form type of a request only the three HTML form types are accepted.
 - **[CN]** **行为变化**（Android、HarmonyOS）：页面给出的请求头值与浏览器一样去掉两端的空格、制表符与换行。请求的表单类型只接受三种 HTML 表单类型。
-- **[EN]** **Behaviour change**, Android: new setting `CYLWebViewHttpDns.connectTimeoutMillis`, default 10000 ms as before. It limits the connection to every address the proxy tries, also hosts without a mapping and the system DNS fallback.
-- **[CN]** **行为变化**（Android）：新增设置 `CYLWebViewHttpDns.connectTimeoutMillis`，默认仍为 10000 毫秒。它限制代理尝试的每个地址的连接时间，包括没有映射的主机与系统 DNS 回退。
+- **[EN]** **Behaviour change**, Android: new setting `CYLWebViewHttpDns.connectTimeoutMillis`, default 10000 ms as before. It limits the connection to every address the proxy tries, also hosts without a mapping and the system DNS fallback. A value is 1 to 2147483647, or null for the default; another value is refused.
+- **[CN]** **行为变化**（Android）：新增设置 `CYLWebViewHttpDns.connectTimeoutMillis`，默认仍为 10000 毫秒。它限制代理尝试的每个地址的连接时间，包括没有映射的主机与系统 DNS 回退。取值为 1 到 2147483647，null 为默认值；其他值会被拒绝。
 - **[EN]** **Behaviour change**, iOS offline packages (`CYLOfflinePackage`): a page that fetches another host through the network fallback now needs that host's CORS header (the fallback adds no `Access-Control-Allow-Origin: *` of its own; files of the package still carry it). The fallback refuses a redirect to another origin, and a sibling folder of the package folder is no longer served.
 - **[CN]** **行为变化**（iOS 离线包 `CYLOfflinePackage`）：经网络回退请求其他主机的页面现在需要该主机的 CORS 头（回退不再自行添加 `Access-Control-Allow-Origin: *`，包内文件仍带有）。回退拒绝跨源重定向，离线包目录的同级目录不再可读。
 - **[EN]** **Behaviour change**, Android (HarmonyOS: see its own line): a `withCredentials` Ajax request to another site no longer carries cookies marked Strict or Lax, unless their `Domain` covers the page's host (setting `ajaxSameSiteHosts`; Flutter: `CYLWebView(ajaxSameSiteHosts:)`).
