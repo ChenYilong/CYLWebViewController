@@ -218,7 +218,7 @@
         "ios": "CYLJSBridgeConfig.ajaxHookEventHandler"
       },
       "notReady": {
-        "harmonyOS": "the library has the hook (CYLJSBridgeAjaxModule.onRequestFinished) but the example has no event tags yet",
+        "harmonyOS": "the library reports the events (CYLJSBridgeConfig.ajaxHookEventHandler) but the example has no event tags yet",
         "android": "TODO",
         "flutter": "TODO",
         "reactNative": "TODO",

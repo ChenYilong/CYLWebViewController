@@ -89,6 +89,22 @@ export class CYLJSBridgeConfig {
    * [CN] `ajax` 模块传给页面的应答 body 上限（解压后计算）；超过时以状态 0 和 `error` 事件结束。0 表示应用还可使用内存的十六分之一。
    */
   ajaxMaxResponseBytes: number = 0;
+
+  /**
+   * [EN] Told about hooked requests, for the app's own log; the names, fields and `(event, info)` shape are those of
+   *      `ajaxHookEventHandler` of iOS. Each hooked request ends in exactly one of two events, and a request the page
+   *      aborted (also by leaving, unless it is `keepalive`) in none. `requestFinished`, for every answer, also with a status
+   *      of 400 or more: `method` (string, upper case), `url` (the final address after redirects), `status`, `size`
+   *      (bytes of the body handed to the page, after decompression) and `time` (milliseconds, redirects included).
+   *      `requestFailed`: `url` and `error`. No headers, no cookies and no bodies; addresses carry no user name and no
+   *      fragment. Called on the UI thread; what it throws is ignored. For all web views; null reports nothing.
+   * [CN] 向 App 自己的日志报告被接管的请求；事件名、字段与 `(event, info)` 形式同 iOS 的 `ajaxHookEventHandler`。每个被接管的
+   *      请求恰好以两个事件之一结束；页面中止的请求（包括离开页面，`keepalive` 除外）不上报。`requestFinished`：收到应答即上报，
+   *      状态码 400 及以上也算：`method`（大写）、`url`（重定向后的最终地址）、`status`、`size`（交给页面的 body 字节数，解压之后）
+   *      与 `time`（毫秒，含重定向）。`requestFailed`：`url` 与 `error`。不含请求头、Cookie 与 body；地址不含用户名与片段。
+   *      在 UI 线程调用；其抛出的异常会被忽略。对所有 WebView 生效；null 表示不上报。
+   */
+  static ajaxHookEventHandler: ((event: string, info: Record<string, Object>) => void) | null = null;
 }
 
 /**
@@ -142,7 +158,7 @@ export class CYLJSBridgeEngine {
     return this.ajaxModule !== null;
   }
 
-  /** [EN] The `ajax` module, or null; its `onRequestFinished` feeds an event log. [CN] `ajax` 模块或 null；其 `onRequestFinished` 可用于事件日志。 */
+  /** [EN] The `ajax` module, or null. [CN] `ajax` 模块或 null。 */
   get ajax(): CYLJSBridgeAjaxModule | null {
     return this.ajaxModule;
   }
@@ -178,6 +194,13 @@ export class CYLJSBridgeEngine {
         this.runJavaScript(script);
       }, config.ajaxTransport ?? new CYLNetHttpAjaxTransport(), new CYLWebCookieStore(), new CYLAjaxNativeCodec());
       this.ajaxModule.sameSiteHosts = config.ajaxSameSiteHosts;
+      // [EN] Read at each event, so a handler set later counts. [CN] 每次事件时读取，之后设置的处理器同样有效。
+      this.ajaxModule.eventHandler = (event: string, info: Record<string, Object>): void => {
+        const handler = CYLJSBridgeConfig.ajaxHookEventHandler;
+        if (handler !== null) {
+          handler(event, info);
+        }
+      };
       this.ajaxModule.pageHooked = (caller: string): boolean => cylAjaxHookApplies(includedPages, excludedPages, caller);
       this.ajaxModule.maxResponseBytes = config.ajaxMaxResponseBytes;
       this.ajaxModule.freeBytes = cylAjaxFreeBytes;
