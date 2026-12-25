@@ -407,4 +407,14 @@ class CYLNavigationRulesTest {
         assertFalse(cylIsGivenHtmlAddress("https://a.example/next", "https://a.example/"))
         assertFalse(cylIsGivenHtmlAddress("https://a.example/", null))
     }
+
+    // [EN] The container needs a WebView, so its certificate paths are checked in its source. [CN] 容器需要 WebView，因此在源码中检查其证书路径。
+    @Test
+    fun aCertificateErrorFailsOnePageOnce() {
+        val source = java.io.File("src/main/kotlin/com/cyl/webview/CYLWebViewContainer.kt").readText().replace("\r\n", "\n")
+        // [EN] Reported at once: a held error of the same address is not reported again. [CN] 已立即上报：同一地址暂存的错误不再上报。
+        assertTrue(Regex("heldSslErrors\\.clear\\(\\)\\s*onPageLoadFailed\\(error\\.url, CYLSslErrorText").containsMatchIn(source))
+        // [EN] The page with the form keeps its address. [CN] 表单所在页面保留自己的地址。
+        assertFalse("addressChanged(failed)" in source)
+    }
 }

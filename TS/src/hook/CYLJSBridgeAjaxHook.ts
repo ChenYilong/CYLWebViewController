@@ -1356,7 +1356,12 @@ export class _CYLJSBridgeXHR {
 				if (state.done) {
 					return;
 				}
-				_CYLJSBridgeXHR.forget(record);
+				// [EN] Opened again: `forget` could take the hook off before the page's `send`. [CN] 已重新 open：`forget` 可能在页面 `send` 之前卸载 hook。
+				if (xhr.config === config) {
+					_CYLJSBridgeXHR.forget(record);
+				} else {
+					_CYLJSBridgeXHR.dropReplaced(record);
+				}
 				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : id});
 				if (xhr.config === config) {
 					finishWithError(xhr, eventTimeout);

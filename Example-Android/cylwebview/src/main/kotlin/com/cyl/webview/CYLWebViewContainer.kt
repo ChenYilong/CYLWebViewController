@@ -82,9 +82,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     /**
      * [EN] True keeps the page the server sent with a main frame answer of 401, 403 or 404: it counts as loaded. Default
      *      false: every status of 400 or more shows the error page. An answer with `Content-Length: 0` has no page to keep
-     *      and shows the error page. A change counts for the next answer, not for the page on screen.
+     *      and shows the error page. A change counts for the next answer, not for the page on screen. A limit: an empty
+     *      answer without a `Content-Length` (chunked, HTTP/2) shows WebView's own error page and counts as loaded.
      * [CN] 为 true 时保留主 frame 的 401、403、404 应答中服务器发来的页面，视为加载成功。默认 false：任何不小于 400 的状态码都显示错误页。
-     *      `Content-Length: 0` 的应答没有可保留的页面，仍显示错误页。修改从下一个应答起生效，不影响屏幕上的页面。
+     *      `Content-Length: 0` 的应答没有可保留的页面，仍显示错误页。修改从下一个应答起生效，不影响屏幕上的页面。限制：
+     *      没有 `Content-Length` 的空应答（分块传输、HTTP/2）显示 WebView 自带的错误页，并视为加载成功。
      */
     var keepsServerErrorPage: Boolean = false
 
@@ -164,8 +166,8 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     // [EN] The main frame's latest request. A form POST and Back / Forward set no [startedAddress], but the request is seen
     //      (on a background thread). [CN] 主 frame 最近一次请求。表单 POST 与后退 / 前进不会设置 [startedAddress]，但请求能看到
     //      （在后台线程上）。
-    // [EN] The target of a POST redirected with 307 or 308 is seen by no callback: its certificate error shows no error page.
-    // [CN] 以 307 或 308 重定向的 POST 的目标地址不会出现在任何回调中：其证书错误不显示错误页。
+    // [EN] No callback announces the target of a POST redirected with 307 or 308: its certificate error is held until
+    //      `onPageFinished` names it. [CN] 没有回调预告 307 或 308 重定向 POST 的目标地址：其证书错误暂存到 `onPageFinished` 给出该地址为止。
     @Volatile
     private var requestedAddress: String? = null
     private val heldSslErrors = CYLHeldSslErrors()
@@ -315,9 +317,6 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
                 heldSslErrors.take(url, view.url)?.let { (failed, description) ->
-                    // [EN] The redirect's target joins the page's addresses first, so the lifecycle takes its failure. [CN] 先把重定向目标记为页面地址，生命周期才会接收它的失败。
-                    // [EN] Only for a page that is still loading: a finished one stays on screen with its own address. [CN] 仅限仍在加载的页面：已结束的页面保留自己的地址。
-                    if (pageLifecycle.currentPage.let { it.isStarted && !it.isFinished }) pageLifecycle.addressChanged(failed)
                     onPageLoadFailed(failed, description)
                 }
                 // [EN] A load that [stopLoading] or full progress closed is not ended twice; after a stop the address is the one shown. [CN] 已由 [stopLoading] 或满进度结束的加载不再结束第二次；停止之后上报实际显示的地址。
@@ -365,6 +364,8 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                 super.onReceivedSslError(view, handler, error)
                 if (CYLSslErrorText.isMainFrame(error.url, startedAddress, view.url) || CYLSslErrorText.isMainFrame(error.url, requestedAddress, null)) {
+                    // [EN] One failure for one load: an error of this address that was held before goes. [CN] 一次加载只失败一次：此前暂存的同一地址错误丢弃。
+                    heldSslErrors.clear()
                     onPageLoadFailed(error.url, CYLSslErrorText.of(error.primaryError))
                 } else {
                     // [EN] No callback names the target of a redirected form POST (307, 308): `onPageFinished` decides. [CN] 被重定向的表单 POST（307、308）的目标没有回调预告：由 `onPageFinished` 判断。
