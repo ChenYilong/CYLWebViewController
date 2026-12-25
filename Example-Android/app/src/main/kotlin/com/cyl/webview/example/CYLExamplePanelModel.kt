@@ -57,6 +57,7 @@ object CYLPanelWords {
         "effect_ajax" to "holds from the next page load",
         "effect_mapping" to "holds from the next load",
         "effect_pool" to "holds for the next Browser view that is created, not this one",
+        "effect_events" to "failed and finished hooked requests are listed under the switches",
         "not_available_list" to "Not available on Android:",
     )
 

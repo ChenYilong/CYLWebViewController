@@ -54,7 +54,7 @@ internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, text:
     if (scenario.mapping.isNotEmpty()) fields["hostMapping"]?.text = text
     CYLWebViewHttpDns.fallbackToSystemDns = cylRunFallback(scenario.fallbackToSystemDns)
     if (CYLPanelLogic.restartsProxy(scenario.runWith, off)) CYLWebViewHttpDns.disable()
-    val errors = live().mapNotNull { toggle ->
+    val errors = switchable().mapNotNull { toggle ->
         val want = toggle.id in scenario.runWith && toggle.id != off && !(mappingOff && toggle.id == "hostMapping")
         if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" }
     }

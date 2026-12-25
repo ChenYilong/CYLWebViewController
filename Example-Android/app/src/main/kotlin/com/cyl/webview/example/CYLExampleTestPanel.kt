@@ -68,6 +68,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
         val app = context.applicationContext
         val names = app.resources.getResourcePackageName(R.string.cyl_panel_title)
         CYLPanelWords.source = { key -> app.resources.getIdentifier("cyl_word_$key", "string", names).takeIf { it != 0 }?.let { app.getString(it) } }
+        CYLExampleEventLog.start()
     }
 
     internal val data = JSONObject(context.assets.open("catalog/cyl_webview_scenarios.json").bufferedReader().use { it.readText() })
@@ -94,7 +95,18 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
     /** [EN] The panel's view, hidden until [show]. [CN] 面板的视图，[show] 之前隐藏。 */
     val view: View = build().apply { visibility = View.GONE }
 
+    private lateinit var eventBlock: LinearLayout
+
+    // [EN] The hooked requests as read-only tags. [CN] 以只读标签显示被接管的请求。
+    private fun showEvents() {
+        eventBlock.removeAllViews()
+        val lines = CYLExampleEventLog.lines
+        if (lines.isNotEmpty()) eventBlock.addView(readOnlyTags(lines, emptyList()))
+    }
+
     fun show() {
+        showEvents()
+        CYLExampleEventLog.onChange = { if (view.visibility == View.VISIBLE) showEvents() }
         syncSwitches()
         refresh()
         view.visibility = View.VISIBLE
@@ -118,6 +130,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
 
     /** [EN] The panel's view is destroyed: a running run and "Run all" stop, their timers are dropped and what they changed is put back. [CN] 面板视图被销毁：正在进行的运行与“全部运行”停止，定时器丢弃，改过的设置恢复。 */
     fun cancelRuns() {
+        CYLExampleEventLog.onChange = null
         runs.cancel()
         handler.removeCallbacksAndMessages(null)
     }
@@ -128,6 +141,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
         "ajaxHook" -> container()?.webView?.engine?.isAjaxHookEnabled ?: false
         "hostMapping" -> CYLWebViewHttpDns.isEnabled
         "webViewPool" -> CYLExampleTestSettings.usesWebViewPool
+        CYLExampleEventLog.SWITCH -> CYLExampleEventLog.isOn
         in CYL_PAGE_RULE_SWITCHES -> cylExamplePageRules.isOn(id)
         else -> false
     }
@@ -144,6 +158,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
             }
         }
         "webViewPool" -> { CYLExampleTestSettings.usesWebViewPool = on; null }
+        CYLExampleEventLog.SWITCH -> { CYLExampleEventLog.set(on); null }
         in CYL_PAGE_RULE_SWITCHES -> if (cylExamplePageRules.set(id, on, fields[id]?.text)) null else CYLPanelWords.of("type_rule")
         else -> CYLPanelWords.of("no_switch", id)
     }
@@ -152,6 +167,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
         "ajaxHook", in CYL_PAGE_RULE_SWITCHES -> CYLPanelWords.of("effect_ajax")
         "hostMapping" -> CYLPanelWords.of("effect_mapping")
         "webViewPool" -> CYLPanelWords.of("effect_pool")
+        CYLExampleEventLog.SWITCH -> CYLPanelWords.of("effect_events")
         else -> ""
     }
 
@@ -178,7 +194,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
      */
     internal fun applyForShowcase(wanted: Map<String, Boolean>, mappingText: String): String? {
         if (mappingText.isNotEmpty()) fields["hostMapping"]?.text = mappingText
-        val errors = live().mapNotNull { toggle ->
+        val errors = switchable().mapNotNull { toggle ->
             val want = wanted[toggle.id] ?: false
             if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" }
         }
@@ -190,6 +206,9 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
     // endregion
 
     internal fun live() = toggles.filter { it.unavailable == null }
+
+    // [EN] The switches a run or a demo sets: `eventLog` only watches and stays as the user left it. [CN] 运行或示例会设置的开关：`eventLog` 只做观察，保持用户的选择。
+    internal fun switchable() = live().filter { it.id != CYLExampleEventLog.SWITCH }
 
     internal fun syncSwitches() {
         switchList.selectedIndexPaths = toggles.indices.filter { toggles[it].unavailable == null && stateOf(toggles[it].id) }.map { CYLIndexPath(it, 0) }
@@ -251,6 +270,8 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
         switchBlock = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(switchList, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            eventBlock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            addView(eventBlock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             // [EN] One CYLSearch field per switch that is live and has an input. [CN] 每个可用且带输入的开关一个 CYLSearch 输入框。
             toggles.filter { it.unavailable == null && it.input != null }.forEach { toggle ->
                 val field = CYLSearchBarView(context).apply {

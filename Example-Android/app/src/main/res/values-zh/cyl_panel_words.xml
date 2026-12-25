@@ -39,6 +39,7 @@
     <string name="cyl_word_effect_ajax">"从下次页面加载起生效"</string>
     <string name="cyl_word_effect_mapping">"从下次加载起生效"</string>
     <string name="cyl_word_effect_pool">"对下一个创建的 Browser 视图生效，当前视图不变"</string>
+    <string name="cyl_word_effect_events">"被接管请求的完成与失败列在开关下方"</string>
     <string name="cyl_word_not_available_list">"Android 上不可用："</string>
     <string name="cyl_word_why_cookieSetHook">"不适用：只有一个 cookie 存储"</string>
     <string name="cyl_word_why_cookieGetHook">"不适用：只有一个 cookie 存储"</string>
@@ -46,7 +47,6 @@
     <string name="cyl_word_why_removeCookiesMissingInWebView">"不适用：只有一个 cookie 存储"</string>
     <string name="cyl_word_why_cronetTransport">"待办：移植 CYLCURLNetworking"</string>
     <string name="cyl_word_why_offlinePackage">"不适用：shouldInterceptRequest 由 App 使用"</string>
-    <string name="cyl_word_why_eventLog">"待办"</string>
     <string name="cyl_word_why_remoteBridgeScript">"待办：核心库尚未实现"</string>
     <string name="cyl_word_mapping_not_applied">"未应用主机映射：没有输入映射"</string>
 </resources>

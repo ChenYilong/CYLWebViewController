@@ -211,17 +211,17 @@
     {
       "id": "eventLog",
       "title": "Show hook events",
-      "subtitle": "failed requests and page switches appear as tags",
+      "subtitle": "hooked requests and page switches appear as tags",
       "default": true,
       "reload": false,
       "api": {
-        "ios": "CYLJSBridgeConfig.ajaxHookEventHandler"
+        "ios": "CYLJSBridgeConfig.ajaxHookEventHandler",
+        "android": "CYLJSBridgeConfig.ajaxHookEventHandler",
+        "flutter": "CYLJSBridgeConfig.setAjaxHookEventHandler",
+        "reactNative": "CYLWebViewHostControl.setAjaxHookEventHandler",
+        "harmonyOS": "CYLJSBridgeConfig.ajaxHookEventHandler"
       },
       "notReady": {
-        "harmonyOS": "the library reports the events (CYLJSBridgeConfig.ajaxHookEventHandler) but the example has no event tags yet",
-        "android": "TODO",
-        "flutter": "TODO",
-        "reactNative": "TODO",
         "miniProgram": "n/a"
       }
     },
