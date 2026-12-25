@@ -55,6 +55,14 @@ class CYLLocalServerHostTest {
     }
 
     // [EN] A start still queued when the wrapper's instance ends must not leave a server behind. [CN] 封装实例结束时仍在排队的启动不能留下服务。
+    // [EN] Nothing reads a wrapper's request log, so none is kept. [CN] 封装层的请求日志没有读取者，因此不保存。
+    @Test
+    fun aWrappersServerKeepsNoRequests() {
+        val port = host.start(null, true)
+        assertEquals(200, status(port, "/status/200"))
+        assertEquals(0, host.loggedRequests)
+    }
+
     @Test
     fun aClosedHostStartsNothing() {
         val port = host.start(null, true)

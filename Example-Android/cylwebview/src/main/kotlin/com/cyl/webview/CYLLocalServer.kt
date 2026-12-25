@@ -22,6 +22,9 @@ import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.utils.io.readAvailable
 import java.io.InputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.net.URLDecoder
 import java.security.SecureRandom
 import java.util.concurrent.CopyOnWriteArrayList
@@ -37,8 +40,11 @@ import kotlinx.coroutines.withTimeout
 /**
  * [EN] One request of [CYLLocalServer]. Header names are lower case; [host] is the Host header (so a handler can tell `127.0.0.1` from `localhost`).
  * [CN] [CYLLocalServer] 收到的一个请求。请求头名称为小写；[host] 是 Host 头（处理器据此区分 `127.0.0.1` 与 `localhost`）。
+ *
+ * [EN] [bodyCut] is true in [CYLLocalServer.requests] when only the first 4 KiB of a longer body were kept; a handler gets the whole body.
+ * [CN] [CYLLocalServer.requests] 中只保留了较长请求体的前 4 KiB 时 [bodyCut] 为 true；处理器拿到的是完整请求体。
  */
-class CYLLocalRequest(val method: String, val path: String, val query: String, val headers: Map<String, String>, val body: ByteArray) {
+class CYLLocalRequest(val method: String, val path: String, val query: String, val headers: Map<String, String>, val body: ByteArray, val bodyCut: Boolean = false) {
     val host: String get() = headers["host"].orEmpty()
     val bodyText: String get() = String(body, Charsets.UTF_8)
 
@@ -75,24 +81,33 @@ fun interface CYLLocalAssets {
 /**
  * [EN] A small HTTP/1.1 server on the loopback address, for test pages and scenarios and for pages that need a `http://localhost` origin
  *      (docs/Local-Server.md). Since 2026-12-18 it runs on the Ktor server with the CIO engine (pure Kotlin, no Netty), by the owner's decision; the
- *      public shape did not change and no Ktor type appears in it. It binds `127.0.0.1` only, with a port the system assigns ([start] returns it),
+ *      public shape did not change and no Ktor type appears in it. It binds the loopback addresses only (`127.0.0.1` and, where the device has it, `::1`, on one port, which [start] returns),
  *      answers one request per connection (`Connection: close`), runs the route handlers on a pool of at most [maxConnections] threads (more
- *      requests wait), and routes by path prefix (the longest prefix wins; no route is a 404). With a [token], a request must carry it as the
+ *      requests wait), and routes by path prefix (the longest prefix wins; no route is a 404). It answers only a request whose Host is `127.0.0.1`, `localhost`, `[::1]` or a name of `allowedHosts`, others get a 403. With a [token], a request must carry it as the
  *      `token` query parameter or the `x-cyl-token` header, else it gets a 403. The server dies with the process: start it again after a
  *      restart. An app that loads it needs a Network Security Config allowing cleartext to `127.0.0.1` / `localhost`; the library cannot set it for the app.
  *      Ktor, kotlinx-coroutines and slf4j are `implementation` dependencies of the core, so they reach the app's APK.
  *      **Security:** loopback is not private. Any other app on the same phone can connect to `127.0.0.1:<port>` (port numbers are easy to scan); only the [token]
  *      (off by default) keeps them out. Use [randomToken] unless the pages cannot send it, and never serve anything secret from an open server.
  * [CN] 回环地址上的小型 HTTP/1.1 服务，用于测试页面与场景，以及需要 `http://localhost` 来源的页面（docs/Local-Server.md）。自 2026-12-18 起按负责人的决定
- *      运行在 Ktor server 的 CIO 引擎上（纯 Kotlin，不用 Netty）；公开形态没有变化，公开 API 中没有 Ktor 类型。只绑定 `127.0.0.1`，端口由系统分配
- *      （[start] 返回），每个连接只处理一个请求（`Connection: close`），路由处理器在最多 [maxConnections] 个线程的线程池上运行（更多请求排队），
- *      按路径前缀路由（最长前缀优先；无匹配返回 404）。设置了 [token] 时，请求必须以 `token` 查询参数或 `x-cyl-token` 头带上它，否则返回 403。
+ *      运行在 Ktor server 的 CIO 引擎上（纯 Kotlin，不用 Netty）；公开形态没有变化，公开 API 中没有 Ktor 类型。只绑定回环地址（`127.0.0.1`，设备支持时还有 `::1`，两者同一端口，
+ *      由 [start] 返回），每个连接只处理一个请求（`Connection: close`），路由处理器在最多 [maxConnections] 个线程的线程池上运行（更多请求排队），
+ *      按路径前缀路由（最长前缀优先；无匹配返回 404）。只应答 Host 为 `127.0.0.1`、`localhost`、`[::1]` 或 `allowedHosts` 中名称的请求，其他返回 403。设置了 [token] 时，请求必须以 `token` 查询参数或 `x-cyl-token` 头带上它，否则返回 403。
  *      服务随进程消失：重启后需再次启动。加载它的 App 需要 Network Security Config 允许对 `127.0.0.1` / `localhost` 的明文流量，库无法替 App 设置。
  *      Ktor、kotlinx-coroutines 与 slf4j 是核心的 `implementation` 依赖，会进入 App 的 APK。
  *      **安全：**回环地址并不私密。同一手机上的其他 App 都能连接 `127.0.0.1:<端口>`（端口很容易被扫描）；只有 [token]（默认关闭）能把它们挡在外面。
  *      页面能带令牌时请使用 [randomToken]；不要在没有令牌的服务里提供任何机密内容。
  */
-class CYLLocalServer(private val token: String? = null, private val maxConnections: Int = 16) {
+class CYLLocalServer(private val token: String? = null, private val maxConnections: Int = 16, allowedHosts: List<String> = emptyList()) {
+    // [EN] 0: any free port. A test names the ports. [CN] 0：任意空闲端口。测试可指定端口。
+    internal var choosePort: () -> Int = { 0 }
+    internal var logsRequests = true
+    private val hosts = (LOOPBACK_HOSTS + allowedHosts).map { it.lowercase() }.toSet()
+
+    init {
+        require(token == null || token.isNotEmpty()) { "an empty token is refused: pass null for a server without a token" }
+    }
+
     private class Route(val prefix: String, val handler: (CYLLocalRequest) -> CYLLocalResponse)
 
     private val routes = CopyOnWriteArrayList<Route>()
@@ -100,7 +115,7 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     private var pool: ExecutorService? = null
     @Volatile private var boundPort = 0
 
-    /** [EN] The last [MAX_LOGGED] requests received, for tests and for the example's pages (older ones are dropped). [CN] 最近收到的 [MAX_LOGGED] 个请求，供测试与示例页面使用（更早的会被丢弃）。 */
+    /** [EN] The last [MAX_LOGGED] requests received, each with at most 4 KiB of its body, for tests and for the example's pages (older ones are dropped). [CN] 最近收到的 [MAX_LOGGED] 个请求（请求体最多保留 4 KiB），供测试与示例页面使用（更早的会被丢弃）。 */
     val requests = CopyOnWriteArrayList<CYLLocalRequest>()
 
     val isRunning: Boolean get() = boundPort != 0
@@ -140,20 +155,44 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     }
 
     /**
-     * [EN] Starts listening on 127.0.0.1 and returns the port; a running server just returns its port. Ktor reports the real port only through a
+     * [EN] Starts listening on the loopback addresses and returns the port; a running server just returns its port. Ktor reports the real port only through a
      *      suspend call, so this blocks the calling thread until the port is bound (a few milliseconds; at most 3 s, then it throws; use [startAsync] to not block at all). That is safe on
      *      the main thread: the server runs on its own threads and never waits for the caller's.
-     * [CN] 开始监听 127.0.0.1 并返回端口；已运行则直接返回端口。Ktor 只能通过 suspend 调用得到真实端口，所以这里会阻塞调用线程直到端口绑定
+     * [CN] 开始监听回环地址并返回端口；已运行则直接返回端口。Ktor 只能通过 suspend 调用得到真实端口，所以这里会阻塞调用线程直到端口绑定
      *      （几毫秒；最长 3 秒，超时抛出异常；完全不想阻塞请用 [startAsync]）。在主线程调用是安全的：服务运行在自己的线程上，不会等待调用者的线程。
      */
     @Synchronized
     fun start(): Int {
         if (isRunning) return port
         val began = System.nanoTime()
+        // [EN] `localhost` names both loopback addresses and a browser asks `::1` first: both are held, or the port is not used.
+        // [CN] `localhost` 同时指向两个回环地址，浏览器先访问 `::1`：两者都占住，否则不使用该端口。
+        val addresses = if (bindable("::1", 0)) listOf("127.0.0.1", "::1") else listOf("127.0.0.1")
+        var failure: Throwable? = null
+        repeat(PORT_ATTEMPTS) {
+            val wanted = choosePort().takeIf { it != 0 } ?: ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+            if (addresses.all { bindable(it, wanted) }) {
+                try {
+                    listen(addresses, wanted)
+                    // [EN] The start cost, for the numbers in docs/Local-Server.md; android.util.Log is a stub that throws in JVM tests. [CN] 启动耗时，供 docs/Local-Server.md 的数字使用；JVM 测试中 android.util.Log 是会抛异常的桩。
+                    runCatching { android.util.Log.i("CYLLocalServer", "started on port $boundPort in ${(System.nanoTime() - began) / 1_000_000} ms") }
+                    return boundPort
+                } catch (error: Exception) {
+                    failure = error
+                }
+            }
+        }
+        throw IllegalStateException("no port is free on ${addresses.joinToString()}", failure)
+    }
+
+    private fun bindable(address: String, port: Int) =
+        runCatching { ServerSocket().use { it.bind(InetSocketAddress(address, port)) } }.isSuccess
+
+    private fun listen(addresses: List<String>, wanted: Int) {
         val executor = Executors.newFixedThreadPool(maxConnections) { runnable -> Thread(runnable, "CYLLocalServer").apply { isDaemon = true } }
         val dispatcher = executor.asCoroutineDispatcher()
         val server = embeddedServer(CIO, applicationEnvironment { }, configure = {
-            connector { host = "127.0.0.1"; port = 0 }
+            addresses.forEach { address -> connector { host = address; port = wanted } }
             connectionIdleTimeoutSeconds = 15
         }) {
             intercept(ApplicationCallPipeline.Call) { withContext(dispatcher) { serve(call) } }
@@ -168,9 +207,6 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         }
         engine = server
         pool = executor
-        // [EN] The start cost, for the numbers in docs/Local-Server.md; android.util.Log is a stub that throws in JVM tests. [CN] 启动耗时，供 docs/Local-Server.md 的数字使用；JVM 测试中 android.util.Log 是会抛异常的桩。
-        runCatching { android.util.Log.i("CYLLocalServer", "started on 127.0.0.1:$boundPort in ${(System.nanoTime() - began) / 1_000_000} ms") }
-        return boundPort
     }
 
     /**
@@ -224,7 +260,10 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         // [CN] 先检查令牌再读取请求体，没有令牌的调用方无法让服务缓存最多 8 MiB 的数据。
         val withoutBody = CYLLocalRequest(method, path, query, headers, ByteArray(0))
         // [EN] FIX: a query token that cannot be decoded (`%zz`) is a wrong one (403), not a failure of the server (500). [CN] FIX: 无法解码的查询令牌（`%zz`）按错误令牌处理（403），而不是服务器故障（500）。
-        val response = if (token != null && runCatching { withoutBody.param("token") }.getOrNull() != token && headers["x-cyl-token"] != token) {
+        val response = if (!allowsHost(headers["host"].orEmpty())) {
+            log(withoutBody)
+            CYLLocalResponse("forbidden: host not allowed", 403, "text/plain; charset=utf-8")
+        } else if (token != null && runCatching { withoutBody.param("token") }.getOrNull() != token && headers["x-cyl-token"] != token) {
             log(withoutBody)
             CYLLocalResponse("forbidden: token missing or wrong", 403, "text/plain; charset=utf-8")
         } else {
@@ -267,16 +306,26 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     private fun matches(path: String, prefix: String) =
         if (prefix.endsWith("/")) path.startsWith(prefix) else path == prefix || path.startsWith("$prefix/")
 
+    private fun allowsHost(header: String) = HOST_HEADER.matchEntire(header)?.let { it.groupValues[1].lowercase() in hosts } == true
+
     private fun log(request: CYLLocalRequest) {
+        if (!logsRequests) return
+        val kept = if (request.body.size <= MAX_LOGGED_BODY) request else request.run {
+            CYLLocalRequest(method, path, query, headers, body.copyOf(MAX_LOGGED_BODY), bodyCut = true)
+        }
         // [EN] One lock for add and trim: from several handler threads, trimming without it could drop more than the oldest. [CN] 添加与裁剪用同一把锁：多个处理线程下，不加锁的裁剪可能丢掉不止最旧的那条。
         synchronized(requests) {
-            requests.add(request)
+            requests.add(kept)
             while (requests.size > MAX_LOGGED) requests.removeAt(0)
         }
     }
 
     companion object {
         private const val MAX_LOGGED = 200
+        private const val MAX_LOGGED_BODY = 4 * 1024
+        private const val PORT_ATTEMPTS = 5
+        private val LOOPBACK_HOSTS = listOf("127.0.0.1", "localhost", "[::1]")
+        private val HOST_HEADER = Regex("(\\[[^\\]]*]|[^:\\[\\]]+)(?::\\d*)?")
         private const val MAX_BODY = 8 * 1024 * 1024
         private const val START_TIMEOUT_MS = 3_000L
         private const val STOP_TIMEOUT_MS = 1_000L

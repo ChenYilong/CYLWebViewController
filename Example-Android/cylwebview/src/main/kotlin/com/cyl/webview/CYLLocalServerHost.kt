@@ -11,6 +11,8 @@ internal class CYLLocalServerHost(private val assets: CYLLocalAssets) {
     private var options: Pair<String?, Boolean>? = null
     private var closed = false
 
+    internal val loggedRequests: Int @Synchronized get() = server?.requests?.size ?: 0
+
     val isRunning: Boolean @Synchronized get() = server?.isRunning == true
 
     @Synchronized
@@ -21,6 +23,7 @@ internal class CYLLocalServerHost(private val assets: CYLLocalAssets) {
             return it.port
         }
         val fresh = CYLLocalServer(token)
+        fresh.logsRequests = false
         if (exampleRoutes) {
             fresh.assetRoute("/web/", assets, root = "web")
             CYLLocalServerExampleRoutes.addTo(fresh)

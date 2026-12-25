@@ -222,6 +222,84 @@ class CYLLocalServerTest {
         assertTrue("reachable on ${other!!.hostAddress}: $result", result is ConnectException || result is java.net.SocketTimeoutException)
     }
 
+    // [EN] A page of `localhost` asks `::1` first, so the server holds its port on both loopback addresses. [CN] `localhost` 的页面先访问 `::1`，因此服务在两个回环地址上都占用端口。
+    @Test
+    fun listensOnBothLoopbackAddresses() {
+        assumeTrue("no IPv6 loopback", ipv6Holder(0)?.also { it.close() } != null)
+        val s = server()
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        assertEquals(200, call("http://[::1]:${s.port}/").first)
+        assertEquals(200, call(s.origin("127.0.0.1") + "/").first)
+        assertEquals(null, ipv6Holder(s.port))
+    }
+
+    @Test
+    fun aPortHeldOnTheIpv6LoopbackIsNotUsed() {
+        val held = ipv6Holder(0)
+        assumeTrue("no IPv6 loopback", held != null)
+        held!!.use {
+            val free = java.net.ServerSocket(0).use { socket -> socket.localPort }
+            val ports = ArrayDeque(listOf(it.localPort, free))
+            val s = server().apply { choosePort = { ports.removeFirst() } }
+            assertEquals(free, s.start())
+            val stuck = server().apply { choosePort = { it.localPort } }
+            assertTrue(runCatching { stuck.start() }.isFailure)
+            assertFalse(stuck.isRunning)
+        }
+    }
+
+    private fun ipv6Holder(port: Int): java.net.ServerSocket? = runCatching {
+        java.net.ServerSocket().apply { bind(InetSocketAddress("::1", port)) }
+    }.getOrNull()
+
+    @Test
+    fun theLogKeepsOnlyTheStartOfABody() {
+        val s = server()
+        s.start()
+        assertEquals(404, call(s.origin() + "/nowhere", "POST", "x".repeat(100_000)).first)
+        call(s.origin() + "/nowhere", "POST", "short")
+        assertEquals(4096, s.requests[0].body.size)
+        assertTrue(s.requests[0].bodyCut)
+        assertEquals("short", s.requests[1].bodyText)
+        assertFalse(s.requests[1].bodyCut)
+    }
+
+    @Test
+    fun aHandlerStillGetsTheWholeBody() {
+        val s = server()
+        s.route("/size") { CYLLocalResponse("${it.body.size}") }
+        s.start()
+        assertEquals("100000", call(s.origin() + "/size", "POST", "x".repeat(100_000)).second)
+    }
+
+    @Test
+    fun aServerWithItsLogOffKeepsNothing() {
+        val s = server().apply { logsRequests = false }
+        s.start()
+        call(s.origin() + "/nowhere")
+        assertEquals(0, s.requests.size)
+    }
+
+    // [EN] A web page that points its own name at 127.0.0.1 is refused. [CN] 把自己的域名指向 127.0.0.1 的网页会被拒绝。
+    @Test
+    fun onlyTheLoopbackNamesAndTheAppsNamesAreAnswered() {
+        val s = CYLLocalServer(allowedHosts = listOf("Api.cyl.test")).also { servers += it }
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        fun status(host: String?): String {
+            val line = if (host == null) "" else "Host: $host\r\n"
+            return raw(s.port, "GET / HTTP/1.1\r\n${line}Connection: close\r\n\r\n".toByteArray()).substringAfter(' ').take(3)
+        }
+        for (host in listOf("127.0.0.1", "127.0.0.1:${s.port}", "LocalHost:80", "[::1]", "[::1]:${s.port}", "api.cyl.test:9")) assertEquals(host, "200", status(host))
+        for (host in listOf("other.example", "other.example:${s.port}", "api.cyl.test.other.example", "[::2]", "", null)) assertEquals("$host", "403", status(host))
+    }
+
+    @Test
+    fun anEmptyTokenIsRefused() {
+        assertTrue(runCatching { CYLLocalServer("") }.exceptionOrNull() is IllegalArgumentException)
+    }
+
     @Test
     fun handlersRunAtMostMaxConnectionsAtOnce() {
         // [EN] Ktor (2026-12-18): the pool bound is kept: 6 slow requests, 2 slots, never more than 2 handlers at once, all answered.
