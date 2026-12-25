@@ -165,9 +165,15 @@ fun cylBareIp(text: String): String = text.trim().let { if (it.startsWith('[') &
 
 /** [EN] True for an IPv4 or IPv6 address written out; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true；不做任何域名解析。 */
 fun cylIsIpLiteral(text: String): Boolean {
-    if (':' in text) return text.all { it in "0123456789abcdefABCDEF:." } && runCatching { java.net.InetAddress.getByName(text) }.isSuccess
+    if (':' in text) {
+        // [EN] An IPv4 tail follows the IPv4 rule. [CN] IPv4 结尾遵循 IPv4 的规则。
+        val tail = text.substringAfterLast(':')
+        if ('.' in tail && !cylIsIpLiteral(tail)) return false
+        return text.all { it in "0123456789abcdefABCDEF:." } && runCatching { java.net.InetAddress.getByName(text) }.isSuccess
+    }
+    // [EN] No leading zero: `010` reads as 8. [CN] 不允许前导零：`010` 会被读成 8。
     val parts = text.split('.')
-    return parts.size == 4 && parts.all { part -> part.length in 1..3 && part.all { it in '0'..'9' } && part.toInt() <= 255 }
+    return parts.size == 4 && parts.all { part -> part.length in 1..3 && part.all { it in '0'..'9' } && (part.length == 1 || part[0] != '0') && part.toInt() <= 255 }
 }
 
 /** [EN] A url that needs the person's IP does not run without one. [CN] 需要使用者填写 IP 的 url，没有 IP 时不运行。 */

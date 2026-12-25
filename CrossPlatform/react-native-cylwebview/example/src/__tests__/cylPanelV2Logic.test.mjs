@@ -291,3 +291,8 @@ test('an expected failure with another text does not pass', () => {
   assert.equal(passed(null, 'HTTP 503'), false);
   assert.equal(passed('anything', null), true);
 });
+
+test('an IP part with a leading zero is refused', async () => {
+  for (const text of ['08.8.8.8', '01.2.3.4', '010.0.0.1', '::1.2.3.04']) assert.equal((await import('../cylPanelV2Logic.ts')).cylIsIpLiteral(text), false, text);
+  for (const text of ['0.0.0.0', '10.0.0.1', '::1.2.3.4', '2001:0db8::1']) assert.equal((await import('../cylPanelV2Logic.ts')).cylIsIpLiteral(text), true, text);
+});

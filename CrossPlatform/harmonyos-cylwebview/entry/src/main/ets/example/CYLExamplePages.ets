@@ -681,7 +681,7 @@ export struct CYLExampleBrowserPage {
       this.blankTimer = setTimeout((): void => {
         if (this.runId === id && this.waiting === c && this.blankFirst) {
           this.blankFirst = false;
-          this.controller.loadUrl(this.pendingUrl);
+          this.loadPending(c);
         }
       }, 3000);
       this.controller.loadUrl(CYL_BLANK_URL);
@@ -834,6 +834,15 @@ export struct CYLExampleBrowserPage {
   }
 
   // [EN] The container reports the end of a load. [CN] 容器上报加载结束。
+  // [EN] A load that throws ends the card as "did not run". [CN] 抛出异常的加载使卡片以“未运行”结束。
+  private loadPending(c: CYLCase): void {
+    try {
+      this.controller.loadUrl(this.pendingUrl);
+    } catch (error) {
+      this.abandon(c, (error as Error).message);
+    }
+  }
+
   private pageEnded(url: string): void {
     const c = this.waiting;
     if (c === undefined) {
@@ -843,7 +852,7 @@ export struct CYLExampleBrowserPage {
       if (url === CYL_BLANK_URL) {
         this.blankFirst = false;
         clearTimeout(this.blankTimer);
-        this.controller.loadUrl(this.pendingUrl);
+        this.loadPending(c);
       }
       return;
     }

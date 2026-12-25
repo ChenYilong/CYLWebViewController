@@ -87,6 +87,8 @@ class CYLExampleLocalServerTest {
 
     @Test
     fun redirectChainKeepsTheTokenOverBothHosts() {
+        // [EN] The app serves the chain's last page from its assets. [CN] 应用从 assets 提供链末页面。
+        server.assetRoute("/web/", { java.io.ByteArrayInputStream(ByteArray(0)) }, root = "web")
         val hop = location(get(server.origin() + "/sso/start?token=$token"))
         assertTrue(hop, hop.startsWith("http://localhost:${server.port}/sso/hop?") && hop.endsWith("&token=$token"))
         val final = location(get(hop))

@@ -233,4 +233,13 @@ void main() {
     expect(passed(null, 'HTTP 503'), isFalse);
     expect(passed('anything', null), isTrue);
   });
+
+  test('an IP part with a leading zero is refused', () {
+    for (final text in ['08.8.8.8', '01.2.3.4', '010.0.0.1', '::1.2.3.04']) {
+      expect(cylIsIpLiteral(text), isFalse, reason: text);
+    }
+    for (final text in ['0.0.0.0', '10.0.0.1', '::1.2.3.4', '2001:0db8::1']) {
+      expect(cylIsIpLiteral(text), isTrue, reason: text);
+    }
+  });
 }

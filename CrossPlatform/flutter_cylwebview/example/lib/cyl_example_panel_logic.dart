@@ -377,8 +377,12 @@ String cylBareIp(String text) {
 bool cylIsIpLiteral(String text) {
   if (!text.contains(':')) {
     final parts = text.split('.');
-    return parts.length == 4 && parts.every((part) => RegExp(r'^[0-9]{1,3}$').hasMatch(part) && int.parse(part) <= 255);
+    // [EN] No leading zero: `010` reads as 8. [CN] 不允许前导零：`010` 会被读成 8。
+    return parts.length == 4 && parts.every((part) => RegExp(r'^(0|[1-9][0-9]{0,2})$').hasMatch(part) && int.parse(part) <= 255);
   }
+  // [EN] An IPv4 tail follows the IPv4 rule. [CN] IPv4 结尾遵循 IPv4 的规则。
+  final tail = text.substring(text.lastIndexOf(':') + 1);
+  if (tail.contains('.') && !cylIsIpLiteral(tail)) return false;
   if (!RegExp(r'^[0-9a-fA-F:.]+$').hasMatch(text)) return false;
   try {
     Uri.parseIPv6Address(text);

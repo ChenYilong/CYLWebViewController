@@ -175,4 +175,11 @@ class CYLExamplePanelTest {
         assertFalse(CYLPanelLogic.run(true, false, null, emptyList(), loadErrorContains = "HTTP 503").passed)
         assertTrue(CYLPanelLogic.run(true, false, "anything", emptyList()).passed)
     }
+
+    // [EN] A part with a leading zero is read as another number, or as no address. [CN] 带前导零的部分会被读成别的数，或根本不是地址。
+    @Test
+    fun anIpPartWithALeadingZeroIsRefused() {
+        for (text in listOf("08.8.8.8", "01.2.3.4", "010.0.0.1", "::1.2.3.04")) assertFalse(text, cylIsIpLiteral(text))
+        for (text in listOf("0.0.0.0", "10.0.0.1", "::1.2.3.4", "2001:0db8::1")) assertTrue(text, cylIsIpLiteral(text))
+    }
 }

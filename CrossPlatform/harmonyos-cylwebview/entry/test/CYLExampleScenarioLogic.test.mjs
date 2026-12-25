@@ -554,3 +554,15 @@ test('a card with a mapping of its own is refused without one for each of its ho
   assert.equal(L.cylRefusal({ url: 'https://github.com/', switches: [], mapping: 'github.com=1.1.1.1' }, ''), '');
   assert.equal(L.cylRefusal({ url: 'https://github.com/', switches: ['hostMapping'], mapping: '' }, ''), '');
 });
+
+test('an IP part with a leading zero is refused', () => {
+  for (const text of ['08.8.8.8', '01.2.3.4', '010.0.0.1', '::1.2.3.04']) assert.equal(L.cylIsIpLiteral(text), false, text);
+  for (const text of ['0.0.0.0', '10.0.0.1', '::1.2.3.4', '2001:0db8::1']) assert.equal(L.cylIsIpLiteral(text), true, text);
+});
+
+// [EN] A load that throws ends the card as "did not run" rather than leaving it waiting. [CN] 抛出异常的加载使卡片以“未运行”结束，而不是一直等待。
+test('the pending address of a card is loaded inside a try', () => {
+  const page = readFileSync(new URL('../src/main/ets/example/CYLExamplePages.ets', import.meta.url), 'utf8');
+  assert.equal(page.split('this.controller.loadUrl(this.pendingUrl)').length - 1, 1);
+  assert.match(page, /private loadPending\(c: CYLCase\): void \{\s*try \{\s*this\.controller\.loadUrl\(this\.pendingUrl\);\s*\} catch \(error\) \{\s*this\.abandon\(c, /);
+});
