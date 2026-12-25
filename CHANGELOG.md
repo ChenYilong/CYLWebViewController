@@ -19,6 +19,12 @@
 - **[CN]** iOS 错误页：在被 WebKit 拒绝的地址的历史条目之下另一个地址失败时，错误页显示那个地址。
 - **[EN]** iOS local server: the port is also held on `[::1]` when the system has an IPv6 loopback (another port is taken if it is in use there); `start(token:)` refuses an empty token (pass nil for none).
 - **[CN]** iOS 本地服务：系统有 IPv6 回环时，同一端口在 `[::1]` 上也被占住（该处已被占用时换一个端口）；`start(token:)` 拒绝空令牌（不要令牌时传 nil）。
+- **[EN]** iOS Ajax hook: a UTF-8 answer (or one that names no charset) with bytes that do not decode still gives the page its text, with U+FFFD for them; before, the page got no text.
+- **[CN]** iOS Ajax hook：含无法解码字节的 UTF-8 应答（或未声明 charset 的应答）仍向页面提供文本，这些字节显示为 U+FFFD；以前页面得不到文本。
+- **[EN]** iOS: with `CYLJSBridgeConfig.ajaxTransport` set (for example Cronet), the CORS preflight goes through that transport too, so a mapping given to it applies to the `OPTIONS` request.
+- **[CN]** iOS：设置了 `CYLJSBridgeConfig.ajaxTransport`（例如 Cronet）时，CORS 预检也经该传输层发送，因此给它的域名映射同样适用于 `OPTIONS` 请求。
+- **[EN]** iOS: after the host mappings change while the mapping is active, the next hooked request sent by the library's own session uses a new session, not a connection kept to the old address.
+- **[CN]** iOS：映射生效期间修改域名映射后，经本库自带 session 发送的下一个被 hook 请求使用新的 session，而不是沿用到旧地址的连接。
 - **[EN]** Ajax hook: a hooked request raises the `xhr.upload` events, in one step, and `responseType` `document` gives a Document, also for a synchronous request (text before). Limits: `docs/AjaxHook.md`.
 - **[CN]** Ajax hook：被 hook 的请求触发 `xhr.upload` 事件（只有一步）；`responseType` 为 `document` 时得到 Document，同步请求也是（以前是文本）。限制见 `docs/AjaxHook.md`。
 - **[EN]** Ajax: with responseType document, document keeps text/xml, application/xhtml+xml and image/svg+xml; on a page that requires Trusted Types the hook uses the policy "cylwebview" and document is null when the page refuses it; overrideMimeType set before open is kept.
