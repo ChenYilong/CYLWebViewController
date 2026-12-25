@@ -145,6 +145,7 @@ public final class CYLLocalServer {
     // [EN] The same port on `[::1]`: `localhost` may resolve to it, so something else must not be able to hold it. Nil when this system has no IPv6 loopback. [CN] 同一端口在 `[::1]` 上：`localhost` 可能解析到它，所以不能让别的东西占着它。系统没有 IPv6 回环时为 nil。
     private var companion: NWListener?
     private var companionAttempts = 0
+    private var companionWasReady = false
     /// [EN] Test seam: the port the first listener of a `start()` asks for (0: the system chooses). [CN] 测试接缝：`start()` 的第一个监听器请求的端口（0：由系统选择）。
     var firstPortForTests: UInt16 = 0
     static let companionPortAttempts = 5
@@ -422,25 +423,51 @@ public final class CYLLocalServer {
         }
         created.stateUpdateHandler = { [weak self, weak created, weak primary] state in
             guard let self = self, let created = created, let primary = primary, created === self.companion, primary === self.listener else { return }
-            switch state {
-            case .ready:
-                self.companionAttempts = 0
-                self.finishStart(nil)
-            case .failed(let error), .waiting(let error):
-                self.companion = nil
-                created.cancel()
-                if case .posix(let code) = error, code == .EADDRINUSE {
-                    self.portIsHeldOnIPv6()
-                } else {
-                    // [EN] No IPv6 loopback here: the server goes on with 127.0.0.1 alone. [CN] 这里没有 IPv6 回环：服务只用 127.0.0.1 继续。
-                    self.finishStart(nil)
-                }
-            default:
-                break
-            }
+            self.companionStateChanged(state, of: created)
         }
         created.start(queue: queue)
     }
+
+    private func companionStateChanged(_ state: NWListener.State, of created: NWListener) {
+        switch state {
+        case .ready:
+            companionAttempts = 0
+            companionWasReady = true
+            finishStart(nil)
+        case .failed(let error), .waiting(let error):
+            companion = nil
+            created.cancel()
+            if companionWasReady {
+                // [EN] FIX: The `[::1]` listener of a running server failed or was parked: the port may be taken there by another process while `localhost` pages still send the token to it. The pair is made again, first on the same port,
+                //      then on another one if `[::1]` of it is held by then (the primary listener fails the same way and takes the path above). [CN] FIX: 运行中服务的 `[::1]` 监听器失败或被停住：该端口可能被其他进程占住，而 `localhost` 页面仍会把令牌发给它。
+                //      两个监听器重新建立，先用同一端口，若其 `[::1]` 此时已被占用则换端口（主监听器同样失败并走上面的路径）。
+                companionWasReady = false
+                if listenerPort != 0 { relistenPort = listenerPort }
+                dropListener()
+                scheduleRelisten()
+            } else if case .posix(let code) = error, code == .EADDRINUSE {
+                portIsHeldOnIPv6()
+            } else {
+                // [EN] No IPv6 loopback here: the server goes on with 127.0.0.1 alone. [CN] 这里没有 IPv6 回环：服务只用 127.0.0.1 继续。
+                finishStart(nil)
+            }
+        default:
+            break
+        }
+    }
+
+    /// [EN] Test seam: the `[::1]` listener fails as the system would report it. [CN] 测试接缝：按系统会报告的方式让 `[::1]` 监听器失败。
+    func simulateCompanionFailure() {
+        queue.sync { if let current = companion { companionStateChanged(.failed(.posix(.ECONNABORTED)), of: current) } }
+    }
+
+    /// [EN] Test seam: the `[::1]` listener disappears without a failure report (a parked or cancelled one). [CN] 测试接缝：`[::1]` 监听器无声消失（被停住或被取消）。
+    func dropCompanionForTests() {
+        queue.sync { companion?.cancel(); companion = nil }
+    }
+
+    /// [EN] Test seam: whether the `[::1]` listener exists. [CN] 测试接缝：`[::1]` 监听器是否存在。
+    var hasCompanionForTests: Bool { queue.sync { companion != nil } }
 
     private func portIsHeldOnIPv6() {
         companionAttempts += 1
@@ -505,6 +532,7 @@ public final class CYLLocalServer {
 
     private func dropListener() {
         simulatedState = nil
+        companionWasReady = false
         companion?.cancel()
         companion = nil
         listener?.cancel()
@@ -523,7 +551,9 @@ public final class CYLLocalServer {
     private func resumeAfterBackground() {
         // [EN] A same-port retry that is already waiting makes the new listener itself, on the old port. [CN] 已在等待的同端口重试会自己建立新监听器，使用旧端口。
         guard wantsRunning, !relistenPending else { return }
-        if let current = listener, !CYLLocalServer.restartsAfterBackground(simulatedState ?? current.state) { return }
+        // [EN] The `[::1]` listener counts too: one that was ready and is gone or parked is made again together with the primary one. [CN] `[::1]` 监听器同样要看：曾经就绪、现在已消失或被停住的，与主监听器一起重建。
+        let companionLost = companionWasReady && (companion.map { CYLLocalServer.restartsAfterBackground($0.state) } ?? true)
+        if let current = listener, !CYLLocalServer.restartsAfterBackground(simulatedState ?? current.state), !companionLost { return }
         dropListener()
         // [EN] A failed restart is kept in `startError` and reaches a `start()` that is waiting or under way (its own error, not its time limit): the next `start()` makes a new listener instead of returning a dead port.
         // [CN] 重启失败会记入 `startError`，并传给正在等待或进行中的 `start()`（得到的是这个错误，而不是超时）：下一次 `start()` 会建立新的监听器，而不是返回一个已失效的端口。

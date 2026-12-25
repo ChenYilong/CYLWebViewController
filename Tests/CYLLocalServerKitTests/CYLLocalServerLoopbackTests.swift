@@ -116,4 +116,37 @@ final class CYLLocalServerLoopbackTests: XCTestCase {
         let answer = await fetch("http://localhost:\(port)/who")
         XCTAssertEqual(answer, "ours")
     }
+
+    // [EN] The `[::1]` listener of a running server fails: the pair is made again, so the port is held on both addresses and `localhost` is answered by the server. Before, the server went on with
+    //      `127.0.0.1` alone and another process could take the port on `[::1]`.
+    // [CN] 运行中服务的 `[::1]` 监听器失败：两个监听器重新建立，端口在两个地址上都被占住，`localhost` 由本服务回答。此前服务只用 `127.0.0.1` 继续，别的进程可以占住 `[::1]` 上的该端口。
+    func testALostIPv6ListenerIsMadeAgain() async throws {
+        try XCTSkipUnless(systemHasIPv6Loopback(), "this system has no IPv6 loopback")
+        _ = try server.start()
+        XCTAssertTrue(server.hasCompanionForTests)
+        server.simulateCompanionFailure()
+        let deadline = Date(timeIntervalSinceNow: 30)
+        while !server.hasCompanionForTests, deadline.timeIntervalSinceNow > 0 { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertTrue(server.hasCompanionForTests, "the [::1] listener is back")
+        let port = try server.start()
+        let viaV6 = await fetch("http://[::1]:\(port)/who")
+        XCTAssertEqual(viaV6, "ours")
+        XCTAssertFalse(hold(port), "the port is held on ::1 by the server again")
+    }
+
+    // [EN] Back from the background: a `[::1]` listener that is gone is made again together with the primary one (the foreground check looked at the `127.0.0.1` listener only).
+    // [CN] 从后台回到前台：已消失的 `[::1]` 监听器与主监听器一起重建（此前前台检查只看 `127.0.0.1` 监听器）。
+    func testAMissingIPv6ListenerIsMadeAgainWhenTheAppReturnsToTheForeground() async throws {
+        try XCTSkipUnless(systemHasIPv6Loopback(), "this system has no IPv6 loopback")
+        _ = try server.start()
+        server.dropCompanionForTests()
+        XCTAssertFalse(server.hasCompanionForTests)
+        server.simulateReturnToForeground()
+        let deadline = Date(timeIntervalSinceNow: 30)
+        while !server.hasCompanionForTests, deadline.timeIntervalSinceNow > 0 { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertTrue(server.hasCompanionForTests, "the [::1] listener is back")
+        let port = try server.start()
+        let answer = await fetch("http://[::1]:\(port)/who")
+        XCTAssertEqual(answer, "ours")
+    }
 }
