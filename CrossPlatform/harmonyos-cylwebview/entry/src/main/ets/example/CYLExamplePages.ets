@@ -993,6 +993,7 @@ export struct CYLExampleBrowserPage {
   checklistButtons(c: CYLCase) {
     Column({ space: 8 }) {
       Button('Open the page').height(32).fontSize(13).onClick((): void => {
+        this.closeShowcase();
         this.controller.loadUrl(cylExampleScenarioAddress(c));
         this.showsPanel = false;
       })
