@@ -18,5 +18,6 @@ oh-package-lock.json5
 /entry/src/main/resources/rawfile/Configurations
 /entry/src/main/resources/rawfile/catalog
 /entry/src/main/resources/rawfile/images
+/entry/src/main/resources/rawfile/web/dns
 /entry/src/main/resources/rawfile/web/local
 /entry/src/main/resources/rawfile/web/showcase

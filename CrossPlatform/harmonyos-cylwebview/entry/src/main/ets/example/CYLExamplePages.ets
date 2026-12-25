@@ -33,7 +33,7 @@ import {
   cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches,
   CYL_PAGE_RULE_SWITCHES, CYLPageRuleSet, CYLPageRulesTap, cylPageRuleOn, cylPageRulesTap
 } from './CYLExampleScenarioLogic';
-import {
+import { CYLExampleBack,
   CYLShowcaseDemo, cylShowcaseAddress, cylShowcaseCompareLine, cylShowcaseFlipLabel, cylShowcaseHalfTitles,
   cylShowcaseHalfUrl, cylShowcaseIsSequential, cylShowcaseIsSideBySide, cylShowcaseStateLine, cylShowcaseSwitchesFor,
   cylShowcaseWhere
@@ -127,6 +127,9 @@ const eventLog: CYLExampleEventLog = new CYLExampleEventLog((handler: CYLExample
 export struct CYLExampleBrowserPage {
   controller: webview.WebviewController = new webview.WebviewController();
   addressPage: CYLExampleAddressPage = new CYLExampleAddressPage();
+  // [EN] Back asks this page first: it closes the side by side demo. [CN] 后退先询问本页面：它关闭并排示例。
+  back: CYLExampleBack = new CYLExampleBack();
+  private remakeTimer: number = -1;
   // [EN] Set by EntryAbility from the test parameters of a debug build; undefined otherwise. [CN] 由 EntryAbility 根据调试版的测试参数设置；否则为 undefined。
   private testUrl: string | undefined = AppStorage.get<string>('cylTestUrl');
   private config: CYLJSBridgeConfig = cylTestConfig(AppStorage.get<string>('cylTestOrigins'));
@@ -185,7 +188,7 @@ export struct CYLExampleBrowserPage {
   // [EN] The Showcase: the page the browser is made again with ('' = the usual start page), the banner of the open demo ('' id:
   //      none), and the page of a side by side demo ('' = closed). [CN] 展示（Showcase）：重新创建浏览器时加载的页面（'' 为通常的起始页）、
   //      当前示例的横幅（id 为 '' 表示没有），以及并排示例的页面（'' 表示已关闭）。
-  private showcaseStartUrl: string = '';
+  @State private showcaseStartUrl: string = '';
   private showcaseTags: Map<string, CYLTagListState> = new Map<string, CYLTagListState>();
   private bannerCompareOn: boolean = true;
   @State private bannerId: string = '';
@@ -196,6 +199,13 @@ export struct CYLExampleBrowserPage {
   private compareDemo: CYLShowcaseDemo = new CYLShowcaseDemo();
 
   aboutToAppear(): void {
+    this.back.handler = (): boolean => {
+      if (this.compareUrl.length === 0) {
+        return false;
+      }
+      this.compareUrl = '';
+      return true;
+    };
     this.config.enableAjaxHook = AppStorage.get<boolean>('cylTestAjaxHook') === true;
     this.setUpTestPanel();
     this.addressBar.placeholder = 'Enter an address';
@@ -248,11 +258,16 @@ export struct CYLExampleBrowserPage {
     return this.testData.locale.startsWith('zh') ? cn : en;
   }
 
+  // [EN] The new browser comes only after the old one is gone (both changes in one frame would keep the old one), with a page
+  //      lifecycle of its own: the old one ends with the old container.
+  // [CN] 旧浏览器移除之后才创建新的（两次改变落在同一帧会保留旧的），并使用自己的页面生命周期：旧对象随旧容器结束。
   private remakeBrowser(): void {
     this.browserVisible = false;
-    setTimeout((): void => {
+    clearTimeout(this.remakeTimer);
+    this.remakeTimer = setTimeout((): void => {
+      this.pageLifecycle = cylWebViewPageLifecycle();
       this.browserVisible = true;
-    }, 0);
+    }, 100);
   }
 
   private closeShowcase(): void {
@@ -265,6 +280,11 @@ export struct CYLExampleBrowserPage {
   // [CN] 设置示例的开关（其他可用开关一律关闭），本地示例启动本地服务器，返回要加载的地址。映射在服务器启动前设置，与卡片运行相同
   //      （关闭一个 TCP 服务器可能连带结束其他服务器）。
   private async prepareShowcase(demo: CYLShowcaseDemo, on: string[]): Promise<string> {
+    // [EN] A demo's hook means every page: rules set on the panel would leave its "Ajax hook ON" side without it. [CN] 示例的 hook 指每个页面：面板上设置的规则会使其“Ajax hook ON”一侧没有 hook。
+    CYLJSBridgeConfig.ajaxHookIncludedPageRules = ['*'];
+    CYLJSBridgeConfig.ajaxHookExcludedPageRules = [];
+    this.pageRuleMessage = '';
+    this.showPageRuleTags();
     try {
       await this.mappingReady;
     } catch (error) {

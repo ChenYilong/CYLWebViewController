@@ -118,3 +118,12 @@ export function cylShowcaseWhere(demo: CYLShowcaseDemo, locale: string): string 
   return demo.isLocal ? cylWords('on the phone, no internet needed', '在手机上，不需要联网', locale) :
     cylWords('real site, needs internet', '真实网站，需要联网', locale);
 }
+
+/** [EN] What Back closes in the Browser tab before its history: the page sets [handler], `pages/Index` calls [close]. [CN] Browser 页中后退先于历史关闭的内容：页面设置 [handler]，`pages/Index` 调用 [close]。 */
+export class CYLExampleBack {
+  handler: () => boolean = (): boolean => false;
+
+  close(): boolean {
+    return this.handler();
+  }
+}

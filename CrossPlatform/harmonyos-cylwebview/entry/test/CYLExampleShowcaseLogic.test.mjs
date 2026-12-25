@@ -2,7 +2,10 @@
 // [EN] The expected words are those of the Android Showcase (CYLExampleShowcaseModel.kt). [CN] 期望的文字与 Android 的展示（CYLExampleShowcaseModel.kt）相同。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import * as path from 'node:path';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import '../../cylwebview/test/cyl-ts-import.mjs';
 
 const S = await import('../src/main/ets/example/CYLExampleShowcaseLogic.ts');
@@ -85,8 +88,66 @@ test('/echo says who sent the request: a web view adds its own headers, the app�
   assert.equal(sentBy('Sec-Fetch-Mode: cors\r\n'), 'web view');
 });
 
-test('the build copies the showcase pages into rawfile, and git ignores the copies', () => {
-  const module = new URL('../../', import.meta.url);
-  assert.match(readFileSync(new URL('entry/hvigorfile.ts', module), 'utf8'), /'web\/showcase\/'/);
-  assert.match(readFileSync(new URL('.gitignore', module), 'utf8'), /^\/entry\/src\/main\/resources\/rawfile\/web\/showcase\r?$/m);
+// [EN] Runs the copy step of entry/hvigorfile.ts with a stand-in for `fs`, and gives the files it copies. [CN] 用 `fs` 的替身执行 entry/hvigorfile.ts 的拷贝步骤，返回它拷贝的文件。
+function copiedIntoRawfile() {
+  const module = fileURLToPath(new URL('../../', import.meta.url));
+  const code = readFileSync(join(module, 'entry/hvigorfile.ts'), 'utf8')
+    .replace(/^import .*$/gm, '').replace(/export default[\s\S]*$/, '').replace(/(\w+): string\)/g, '$1)');
+  const copied = [];
+  const fs = {
+    existsSync: () => true, mkdirSync: () => {}, readdirSync,
+    copyFileSync: (from, to) => { assert.ok(existsSync(from), from); copied.push(relative(join(module, 'entry/src/main/resources/rawfile'), to).replaceAll('\\', '/')); },
+  };
+  new Function('fs', 'path', '__dirname', 'process', code)(fs, path, join(module, 'entry'), process);
+  return copied;
+}
+
+test('every /web/ page a card or a demo loads is copied into rawfile, and git ignores the copies', () => {
+  const copied = copiedIntoRawfile();
+  const addresses = [...['scenarios', 'localServerScenarios', 'dnsPollutionCases'].flatMap((list) => root[list] ?? []), ...demos]
+    .map((item) => String(item.url ?? item.path ?? ''));
+  const pages = new Set(addresses.map((address) => /\/(web\/[^?#]+)/.exec(address)?.[1]).filter(Boolean));
+  assert.ok(pages.has('web/dns/burst.html'), [...pages].join());
+  for (const page of pages) assert.ok(copied.includes(page), `${page} is not copied`);
+  const ignored = readFileSync(new URL('../../.gitignore', import.meta.url), 'utf8').split(/\r?\n/).map((line) => line.replace('/entry/src/main/resources/rawfile/', ''));
+  for (const file of copied) assert.ok(ignored.some((folder) => folder !== '' && file.startsWith(folder + '/')), `${file} is not ignored`);
+});
+
+const source = (name) => readFileSync(new URL('../src/main/ets/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const body = (text, head) => {
+  const from = text.indexOf(head);
+  assert.ok(from >= 0, head);
+  return text.slice(from, text.indexOf('\n  }\n', from));
+};
+
+// [EN] The ArkUI files do not run under node: these read their source. [CN] ArkUI 文件无法在 node 下运行：以下用例读取源码。
+test('a demo opens with the page rules that hook every page', () => {
+  const prepare = body(source('example/CYLExamplePages.ets'), 'private async prepareShowcase(');
+  assert.match(prepare, /ajaxHookIncludedPageRules = \['\*'\]/);
+  assert.match(prepare, /ajaxHookExcludedPageRules = \[\]/);
+  assert.match(prepare, /this\.pageRuleMessage = ''/);
+  assert.ok(prepare.indexOf('this.showPageRuleTags()') < prepare.indexOf('cylRunHostMapping'));
+});
+
+test('the browser comes back only after the old one is gone, with a lifecycle of its own', () => {
+  const pages = source('example/CYLExamplePages.ets');
+  const remake = body(pages, 'private remakeBrowser(');
+  assert.match(remake, /this\.pageLifecycle = cylWebViewPageLifecycle\(\);[\s\S]*this\.browserVisible = true;[\s\S]*\}, 100\);/);
+  assert.match(remake, /clearTimeout\(/);
+  assert.match(pages, /@State private showcaseStartUrl: string/);
+});
+
+test('Back closes the side by side demo', () => {
+  const back = new S.CYLExampleBack();
+  assert.equal(back.close(), false);
+  let open = true;
+  back.handler = () => { const was = open; open = false; return was; };
+  assert.equal(back.close(), true);
+  assert.equal(back.close(), false);
+  const index = source('pages/Index.ets');
+  const onBack = body(index, 'onBackPress(): boolean {');
+  assert.match(onBack, /pageIdentifier === 'browser' && this\.browserBack\.close\(\)/);
+  assert.ok(onBack.indexOf('closeSearch') < onBack.indexOf('browserBack.close') && onBack.indexOf('browserBack.close') < onBack.indexOf('accessBackward'));
+  assert.match(index, /CYLExampleBrowserPage\(\{[^}]*back: this\.browserBack/);
+  assert.match(source('example/CYLExamplePages.ets'), /this\.back\.handler = /);
 });
