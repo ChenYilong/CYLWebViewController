@@ -37,9 +37,12 @@ public enum CYLJSBridgeNetworkEngine {
           from `makeConfiguration()`); `dnsResolver` is set by this call. Throws what the engine throws (`unsupported`);
           nothing changes then. Throws `anotherTransportInstalled` while another module's transport is set (the two exclude each
           other; nothing changes then either). A second call replaces the mappings and the configuration.
+          The CORS preflight (OPTIONS) of a hooked request goes through the engine too, so the mappings apply to it; this engine does not follow a redirect of the preflight (it is refused). Cronet follows such a
+          redirect itself and cannot refuse it: there the answer of the final address is checked.
      [CN] 把引擎设为桥的传输层。`configure` 调整引擎配置（默认值来自 `makeConfiguration()`）；`dnsResolver` 由本调用设置。
           引擎抛出的错误（`unsupported`）原样抛出，此时不改变任何东西。其他模块的传输层已设置时抛出 `anotherTransportInstalled`
           （两者互斥，此时同样不改变任何东西）。再次调用会替换映射与配置。
+          被接管请求的 CORS 预检（OPTIONS）同样经引擎发送，所以映射对它也适用；本引擎不跟随预检的重定向（被拒绝）。Cronet 自行跟随这种重定向、无法拒绝：那里被检查的是最终地址的应答。
      */
     public static func install(hostMappings: [String: String] = [:],
                                configure: ((any CYLNetworkEngineConfiguration) -> Void)? = nil) throws {
