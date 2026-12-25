@@ -456,33 +456,46 @@ export const CYL_FLUSH_LIMIT_MS = 5000;
 //      所以经由较慢一端、超过该大小的上传或下载会失败。
 export const CYL_MAX_QUEUED_BYTES = 64 * 1024 * 1024;
 export const CYL_MAX_HELD_BYTES = 128 * 1024 * 1024;
-// [EN] The first bytes a connection holds are outside the total, so connections that fill it do not end all the others. [CN] 每个连接最初持有的字节不计入总量，占满总量的连接不会使其他连接全部结束。
-export const CYL_FREE_HELD_BYTES = 1024 * 1024;
+// [EN] The first bytes a connection holds are outside that total, so connections that fill it do not end all the others. All those first bytes
+//      together have a room of their own, so the bytes held never go over the total plus that room, however many connections there are.
+// [CN] 每个连接最初持有的字节不计入该总量，占满总量的连接不会使其他连接全部结束。这些最初字节合计另有上限空间，因此无论有多少连接，持有的
+//      字节都不会超过总量加上该空间。
+export const CYL_FREE_HELD_BYTES = 64 * 1024;
+export const CYL_RESERVE_HELD_BYTES = 32 * 1024 * 1024;
 
-/** [EN] The bytes all connections may hold together, not counting the first `free` of each. [CN] 所有连接合计可持有的字节数，各连接最初的 `free` 字节不计。 */
+/**
+ * [EN] The bytes all connections may hold together, not counting the first `free` of each; with those counted, never over `limit + reserve`.
+ * [CN] 所有连接合计可持有的字节数，各连接最初的 `free` 字节不计；计入它们时也绝不超过 `limit + reserve`。
+ */
 export class CYLByteBudget {
   used: number = 0;
   private limit: number;
   private free: number;
+  private reserve: number;
+  // [EN] Every byte held, the free ones too. [CN] 持有的全部字节，含不计入总量的部分。
+  private total: number = 0;
 
-  constructor(limit: number, free: number = 0) {
+  constructor(limit: number, free: number = 0, reserve: number = 0) {
     this.limit = limit;
     this.free = free;
+    this.reserve = reserve;
   }
 
   /** [EN] `count` more bytes for a connection that holds `held`. [CN] 已持有 `held` 字节的连接再持有 `count` 字节。 */
   take(count: number, held: number = 0): boolean {
     const charged: number = this.charged(count, held);
-    if (this.used + charged > this.limit) {
+    if (this.used + charged > this.limit || this.total + count > this.limit + this.reserve) {
       return false;
     }
     this.used += charged;
+    this.total += count;
     return true;
   }
 
   /** [EN] `count` bytes back from a connection that holds `held` afterwards. [CN] 连接归还 `count` 字节后持有 `held` 字节。 */
   give(count: number, held: number = 0): void {
     this.used -= this.charged(count, held);
+    this.total -= count;
   }
 
   private charged(count: number, held: number): number {
@@ -490,7 +503,7 @@ export class CYLByteBudget {
   }
 }
 
-const CYL_PROXY_BUDGET = new CYLByteBudget(CYL_MAX_HELD_BYTES, CYL_FREE_HELD_BYTES);
+const CYL_PROXY_BUDGET = new CYLByteBudget(CYL_MAX_HELD_BYTES, CYL_FREE_HELD_BYTES, CYL_RESERVE_HELD_BYTES);
 
 /**
  * [EN] Sends one after another: a socket `send` is asynchronous, so two un-awaited calls can overlap and a close can cut the last one off.

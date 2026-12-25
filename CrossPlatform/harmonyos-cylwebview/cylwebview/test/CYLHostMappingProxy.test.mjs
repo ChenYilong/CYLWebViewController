@@ -799,10 +799,10 @@ test('stalled connections that fill the total do not end a connection that holds
   const stalled = [writer(), writer(), writer()];
   stalled[0].writer.write(new Uint8Array(64 * mib));
   stalled[1].writer.write(new Uint8Array(64 * mib));
-  stalled[2].writer.write(new Uint8Array(3 * mib));
+  stalled[2].writer.write(new Uint8Array(3 * m.CYL_FREE_HELD_BYTES));
   const small = writer();
-  small.writer.write(new Uint8Array(mib));
-  assert.equal(small.socket.log.closed, 0, 'the first MiB of a connection is outside the total');
+  small.writer.write(new Uint8Array(m.CYL_FREE_HELD_BYTES));
+  assert.equal(small.socket.log.closed, 0, 'the first bytes of a connection are outside the total');
   small.writer.write(new Uint8Array(1));
   assert.equal(small.socket.log.closed, 1, 'more than that counts, and the total is full');
   for (const s of stalled) s.writer.close(true);
@@ -972,4 +972,28 @@ test('a connection leaves the set once its socket is closed', async () => {
 test('a start that fails removes the override too: it may still take effect later', async () => {
   const glue = (await import('node:fs')).readFileSync(new URL('../src/main/ets/CYLWebHostMapping.ets', import.meta.url), 'utf8');
   assert.equal(glue.match(/if \(reason !== null\) \{\s*await CYLWebHostMapping\.stopProxy\(\);/g).length, 2);
+});
+
+// [EN] A socket cannot be paused, so stalled connections are what fills memory: the total has a hard end, however many there are. [CN] socket 无法暂停，占用内存的正是停滞的连接：无论有多少连接，总量都有硬上限。
+test('the bytes of any number of stalled connections stay under one bound', () => {
+  const chunk = new Uint8Array(1024 * 1024);
+  const small = new Uint8Array(64 * 1024);
+  for (const piece of [chunk, small]) {
+    const open = [];
+    let held = 0;
+    for (let i = 0; i < 4000; i++) {
+      const socket = manualSocket();
+      const writer = new m.CYLOrderedWriter(socket.send, socket.close, 0);
+      writer.write(piece);
+      if (socket.log.closed === 0) held += piece.length;
+      open.push(writer);
+    }
+    for (const writer of open) writer.close(true);
+    assert.ok(held <= 160 * 1024 * 1024, `held ${held / 1024 / 1024} MiB`);
+  }
+  const socket = manualSocket();
+  const next = new m.CYLOrderedWriter(socket.send, socket.close, 0);
+  next.write(chunk);
+  assert.equal(socket.log.closed, 0, 'everything was given back');
+  next.close(true);
 });
