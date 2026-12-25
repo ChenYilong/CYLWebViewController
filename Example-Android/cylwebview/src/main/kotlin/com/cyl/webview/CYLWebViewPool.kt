@@ -137,6 +137,7 @@ object CYLWebViewPool {
     fun take(context: Context): CYLWebView {
         checkMainThread()
         val webView = poolFor(context).take()
+        webView.pooledHistory.taken()
         (webView.context as? MutableContextWrapper)?.baseContext = context
         return webView
     }
@@ -213,7 +214,7 @@ object CYLWebViewPool {
         // [CN] `sessionStorage` 属于 WebView 而不是页面：不清除的话，下一个使用者的同源页面会读到上一个使用者的值。
         webView.evaluateJavascript("try { sessionStorage.clear() } catch (e) {}", null)
         webView.loadUrl("about:blank")
-        webView.clearsHistoryOnNextPage = true
+        webView.pooledHistory.givenBack()
         wrapper.baseContext = application
         return true
     }

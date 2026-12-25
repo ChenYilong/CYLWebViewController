@@ -135,7 +135,7 @@ class CYLNavigationRulesTest {
         assertEquals(false, report.webViewFinished())
     }
 
-    // [EN] A download link reports progress 10 and 100, no start and no end; a 204 reports an end. [CN] 下载链接只上报进度 10 与 100，没有开始也没有结束；204 会上报结束。
+    // [EN] A download link reports progress and full progress, no start and no end; a 204 reports an end. [CN] 下载链接只上报进度与满进度，没有开始也没有结束；204 会上报结束。
     @Test
     fun fullProgressClosesALoadThatHadNoPageStartOnce() {
         val report = CYLLoadReport()
@@ -169,6 +169,152 @@ class CYLNavigationRulesTest {
         report.progressShown(100)
         report.newLoad()
         assertEquals(true, report.webViewFinished())
+    }
+
+    // [EN] WebView 149 to 159 reports 10 for a download link or a 204, not 100: the web view's own progress counts. [CN] WebView 149 至 159 对下载链接与 204 上报 10 而非 100：以 WebView 自身的进度为准。
+    @Test
+    fun theWebViewsOwnProgressCounts() {
+        assertEquals(10, cylShownProgress(10, 10))
+        assertEquals(100, cylShownProgress(10, 100))
+        assertEquals(100, cylShownProgress(100, 100))
+        assertEquals(40, cylShownProgress(40, 40))
+    }
+
+    // [EN] The 100 of a stopped load that arrives in the next one does not end it. [CN] 被停止加载的 100 在下一次加载中到达时不结束它。
+    @Test
+    fun aLateFullProgressEndsNothing() {
+        assertEquals(10, cylShownProgress(100, 10))
+    }
+
+    @Test
+    fun aFailedLoadIsNotEndedAgainByItsErrorPage() {
+        val report = CYLLoadReport()
+        report.started()
+        report.failed()
+        assertEquals(true, report.webViewFinished())
+        report.ended()
+        report.historyStepped()
+        assertEquals(false, report.progressShown(80))
+        assertEquals(false, report.progressShown(100))
+        assertEquals(true, report.closesStateOnly)
+    }
+
+    @Test
+    fun anHttpErrorBeforeTheStartIsNotEndedAgain() {
+        val report = CYLLoadReport()
+        report.failed()
+        report.started()
+        report.ended()
+        report.historyStepped()
+        report.progressShown(80)
+        assertEquals(false, report.progressShown(100))
+        assertEquals(true, report.closesStateOnly)
+    }
+
+    @Test
+    fun aPushStateOnAFinishedPageEndsOnlyTheState() {
+        val report = CYLLoadReport()
+        report.started()
+        report.ended()
+        repeat(2) {
+            report.progressShown(10)
+            report.historyStepped()
+            assertEquals(false, report.progressShown(100))
+            assertEquals(true, report.closesStateOnly)
+        }
+        // [EN] A form POST answered with a download afterwards is still closed. [CN] 之后以下载应答的表单 POST 仍会结束。
+        report.progressShown(10)
+        assertEquals(true, report.progressShown(100))
+        assertEquals(false, report.closesStateOnly)
+    }
+
+    @Test
+    fun aNewLoadForgetsTheHistoryStep() {
+        val report = CYLLoadReport()
+        report.historyStepped()
+        report.newLoad()
+        report.progressShown(10)
+        assertEquals(true, report.progressShown(100))
+    }
+
+    @Test
+    fun aLoadAskedForWhileAPageLoadsDoesNotEndThatPage() {
+        val report = CYLLoadReport()
+        report.started()
+        report.progressShown(70)
+        report.newLoad()
+        assertEquals(false, report.progressShown(100))
+    }
+
+    @Test
+    fun theAddressOfANetworkFailureIsKept() {
+        val failure = CYLShownFailure()
+        failure.pageStarted(false)
+        failure.failed(b)
+        assertEquals(b, failure.address)
+        failure.gone()
+        assertEquals(null, failure.address)
+    }
+
+    // [EN] An HTTP error arrives before its page starts, and the error page stays. [CN] HTTP 错误早于其页面开始，错误页保留。
+    @Test
+    fun theAddressOfAnHttpErrorOutlivesItsPageStart() {
+        val failure = CYLShownFailure()
+        failure.failed(b)
+        failure.pageStarted(true)
+        assertEquals(b, failure.address)
+    }
+
+    // [EN] A good page, also a server error page that is kept. [CN] 正常页面，包括被保留的服务器错误页。
+    @Test
+    fun aPageThatShowsNoFailureForgetsTheAddress() {
+        val failure = CYLShownFailure()
+        failure.failed(b)
+        failure.pageStarted(false)
+        assertEquals(null, failure.address)
+    }
+
+    private fun reused() = CYLPooledHistory().apply {
+        givenBack()
+        taken()
+    }
+
+    @Test
+    fun aLateHistoryStepOfTheOldPageClearsNothing() {
+        val history = CYLPooledHistory()
+        history.givenBack()
+        history.started(a)
+        assertEquals(false, history.clearsNow(a))
+        history.taken()
+        assertEquals(true, history.pending)
+        assertEquals(false, history.clearsNow(a))
+        history.started("about:blank")
+        assertEquals(false, history.clearsNow(a))
+        assertEquals(false, history.clearsNow("about:blank"))
+        history.started(b)
+        assertEquals(true, history.clearsNow(b))
+        assertEquals(false, history.pending)
+        assertEquals(false, history.clearsNow(b))
+    }
+
+    @Test
+    fun aNewWebViewHasNoHistoryToClear() {
+        val history = CYLPooledHistory()
+        history.taken()
+        assertEquals(false, history.pending)
+        history.started(a)
+        assertEquals(false, history.clearsNow(a))
+    }
+
+    // [EN] HTML without a base address is the app's page at about:blank. [CN] 没有基准地址的 HTML 是 about:blank 上的应用页面。
+    @Test
+    fun htmlWithoutABaseAddressClearsTheOldHistory() {
+        val history = reused()
+        history.appPageComing()
+        history.started("about:blank")
+        assertEquals(true, history.clearsNow("about:blank"))
+        history.started(a)
+        assertEquals(false, history.clearsNow(a))
     }
 
     // [EN] A download, a stop, then a link answered 204: its full progress closes it, its end is dropped. [CN] 下载、停止，再点击应答 204 的链接：满进度结束它，它的结束事件被丢弃。

@@ -172,6 +172,9 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     // [EN] The address of the load that failed, until another page starts: Retry loads it. [CN] 加载失败的地址，直到下一个页面开始加载：“重试”加载它。
     private var failedAddress: String? = null
 
+    // [EN] The address of the failure the error page shows: a form POST is not sent again over it. [CN] 错误页所显示失败的地址：其上不重新提交表单 POST。
+    private val shownFailure = CYLShownFailure()
+
     // [EN] When the last rebuild happened: a page that ends its render process on every load must not loop.
     // [CN] 上一次重建的时间：每次加载都会使渲染进程退出的页面不能造成死循环。
     private var lastRebuildUptime = 0L
@@ -269,6 +272,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     // [CN] 创建 WebView，与容器接好，并放在页面区域的最底层。
     private fun installWebView() {
         loadReport = CYLLoadReport()
+        shownFailure.gone()
         webView = prerenderedForInstall ?: createWebView(createBridgeConfig())
         heldSslErrors.clear()
         if (prerenderedForInstall != null) shownPrerenderedWebView = webView
@@ -327,6 +331,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                 super.doUpdateVisitedHistory(view, url, isReload)
                 if (url != null && url != "about:blank") lastCommittedAddress = url
                 heldSslErrors.clear()
+                loadReport.historyStepped()
                 pageLifecycle.documentCommitted()
                 onAddressChanged(url)
             }
@@ -430,6 +435,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         heldSslErrors.clear()
         val shown = webView.url
         failedAddress = null
+        shownFailure.gone()
         startedAddress = shown
         // [EN] The coordinator keeps a failed state until a page starts: it forgets the page, then takes the one that is there. [CN] 协调器在新页面开始前保持失败状态：先让它忘掉该页面，再接收仍在显示的页面。
         pageLoadCoordinator.pageLeft()
@@ -473,7 +479,10 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         if (loadReport.stopped()) onPageFinished(webView.url) else pageLoadCoordinator.pageFinished(webView.url)
         // [EN] A stopped Retry shows the page before again: the next reload() must not load the failed address.
         // [CN] 停止“重试”后显示的仍是之前的页面：下一次 reload() 不应再加载失败的地址。
-        if (!pageLoadCoordinator.state.showsFailure) failedAddress = null
+        if (!pageLoadCoordinator.state.showsFailure) {
+            failedAddress = null
+            shownFailure.gone()
+        }
         // [EN] The coordinator writes the field only on a change, and already holds the page that is shown: after Go and
         //      Stop the field would keep the address that never loaded.
         // [CN] 协调器只在变化时写地址栏，而它持有的已经是正在显示的页面：按“前往”后再停止，地址栏会一直保留从未加载的地址。
@@ -580,7 +589,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
 
     // [EN] Without an answer the load never ends. [CN] 不应答则加载永远不会结束。
     private fun resubmit(view: WebView, dontResend: Message, resend: Message) {
-        val failed = failedAddress
+        val failed = shownFailure.address
         if (failed != null) {
             dontResend.sendToTarget()
             startedAddress = failed
@@ -788,6 +797,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         pageLifecycle.pageStarted(url)
         registerEngineCleanup()
         pageLoadCoordinator.pageStarted(url)
+        shownFailure.pageStarted(pageLoadCoordinator.state.showsFailure)
         // [EN] The field shows the address that loads; a load that fails never reaches doUpdateVisitedHistory.
         // [CN] 地址栏显示正在加载的地址；加载失败时不会走到 doUpdateVisitedHistory。
         onAddressChanged(url)
@@ -804,9 +814,11 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     }
 
     /**
-     * [EN] The load ended (`WebViewClient.onPageFinished`; it is also called after a failed load): the progress bar, the
-     *      refresh indicator and the field's stop button go away.
-     * [CN] 加载结束（`WebViewClient.onPageFinished`；加载失败之后也会调用）：隐藏进度条、刷新指示与地址栏的停止按钮。
+     * [EN] The load ended (`WebViewClient.onPageFinished`; it is also called once after a failed load): the progress bar, the
+     *      refresh indicator and the field's stop button go away. A load without a page start or end (a download, a 204) is
+     *      ended here at full progress.
+     * [CN] 加载结束（`WebViewClient.onPageFinished`；加载失败之后也会调用一次）：隐藏进度条、刷新指示与地址栏的停止按钮。
+     *      没有页面开始与结束的加载（下载、204）在进度满时在此结束。
      */
     protected open fun onPageFinished(url: String?) {
         loadReport.ended()
@@ -825,11 +837,14 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      */
     protected open fun onLoadProgressChanged(progress: Int) {
         if (loadReport.dropsProgress) return
-        val closes = loadReport.progressShown(progress)
-        pageLoadCoordinator.progressChanged(progress / 100f)
-        onLoadProgressShown(progress)
+        val shown = cylShownProgress(progress, webView.progress)
+        val closes = loadReport.progressShown(shown)
+        pageLoadCoordinator.progressChanged(shown / 100f)
+        onLoadProgressShown(shown)
         // [EN] A download reports full progress, but no page start and no end. [CN] 下载只上报满进度，没有页面开始，也没有结束。
         if (closes) onPageFinished(webView.url)
+        // [EN] `pushState` and the error page of a failed load report progress too: only the loading state ends, nothing is reported. [CN] `pushState` 与失败加载的错误页也会上报进度：仅结束加载状态，不上报任何事件。
+        if (loadReport.closesStateOnly) pageLoadCoordinator.pageFinished(webView.url)
     }
 
     /**
@@ -848,6 +863,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      */
     protected open fun onPageLoadFailed(url: String?, description: String?) {
         failedAddress = url
+        shownFailure.failed(url)
         loadReport.failed()
         pageLifecycle.pageFailed(url, description)
         pageLoadCoordinator.pageFailed(url, description)

@@ -46,11 +46,17 @@ open class CYLWebView @JvmOverloads constructor(
     var isRenderProcessGone: Boolean = false
         internal set
 
-    // [EN] Set by CYLWebViewPool when the web view goes back to the pool: the history is cleared when the first page
-    //      of the next use is committed (`clearHistory` keeps the current entry, so it must not run on the blank page).
-    // [CN] WebView 归还复用池时由 CYLWebViewPool 设置：下一次使用的第一个页面提交时清空历史
+    // [EN] Fed by CYLWebViewPool and CYLWebViewClient: the history is cleared when the first page of the next use is
+    //      committed (`clearHistory` keeps the current entry, so it must not run on the blank page).
+    // [CN] 由 CYLWebViewPool 与 CYLWebViewClient 驱动：下一次使用的第一个页面提交时清空历史
     //      （`clearHistory` 会保留当前条目，因此不能在空白页上执行）。
-    internal var clearsHistoryOnNextPage = false
+    internal val pooledHistory = CYLPooledHistory()
+    internal val clearsHistoryOnNextPage: Boolean get() = pooledHistory.pending
+
+    override fun loadDataWithBaseURL(baseUrl: String?, data: String, mimeType: String?, encoding: String?, historyUrl: String?) {
+        if (baseUrl == null || baseUrl == "about:blank") pooledHistory.appPageComing()
+        super.loadDataWithBaseURL(baseUrl, data, mimeType, encoding, historyUrl)
+    }
 
     // [EN] The open `<input type="file">` request of the page, answered once (CYLFileChooser).
     // [CN] 页面当前未完成的 `<input type="file">` 请求，只应答一次（CYLFileChooser）。
@@ -99,9 +105,16 @@ object CYLRenderProcessGonePolicy {
     fun handles(isCYLWebView: Boolean): Boolean = isCYLWebView
 }
 
+/**
+ * [EN] The client of a [CYLWebView]. A subclass calls `super` in `onPageStarted` and `doUpdateVisitedHistory`: without
+ *      both, a pooled web view keeps the history of the screen before.
+ * [CN] [CYLWebView] 的 client。子类须在 `onPageStarted` 与 `doUpdateVisitedHistory` 中调用 `super`：缺少任一个，
+ *      复用池中的 WebView 会保留上一个页面的历史。
+ */
 open class CYLWebViewClient : WebViewClient() {
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         super.onPageStarted(view, url, favicon)
+        (view as? CYLWebView)?.pooledHistory?.started(url)
         CYLJSBridgeEngine.engineOf(view)?.onPageStarted(url)
     }
 
@@ -113,10 +126,7 @@ open class CYLWebViewClient : WebViewClient() {
     // [EN] The history of the screen before goes away when the first page of the next use is committed. [CN] 下一次使用的首个页面提交时，清除上一个页面的历史。
     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
         super.doUpdateVisitedHistory(view, url, isReload)
-        if (view is CYLWebView && cylClearsHistoryNow(view.clearsHistoryOnNextPage, url)) {
-            view.clearsHistoryOnNextPage = false
-            view.clearHistory()
-        }
+        if (view is CYLWebView && view.pooledHistory.clearsNow(url)) view.clearHistory()
     }
 
     // [EN] Without this override a gone render process ends the whole app (API 26 and later).

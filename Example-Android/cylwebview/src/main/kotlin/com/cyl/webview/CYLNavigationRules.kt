@@ -54,10 +54,12 @@ internal fun cylClearsHistoryNow(pending: Boolean, committed: String?): Boolean 
  * [EN] What the container has reported of the current load, so that it is closed exactly once. A WebView still reports progress and ends
  *      for a load that was stopped, so after a stop every end is dropped until a page starts or fails: ends are not matched by address,
  *      since a second load of the same address that never commits has to keep its own. A load that never commits (a download) reports
- *      neither start nor end: full progress closes it.
+ *      neither start nor end: full progress closes it. A history step without a page start (`pushState`, the error page of a
+ *      failed load) gives progress too: it ends the loading state only, since no load is left to report.
  * [CN] 容器已上报的当前加载状态，保证它恰好结束一次。WebView 对已停止的加载仍会上报进度与结束，因此停止之后、某个页面开始或失败之前的
  *      结束全部丢弃：不按地址匹配结束，因为对同一地址的第二次、从不提交的加载需要保留它自己的结束。从不提交的加载（下载）既没有开始也没有结束：
- *      由满进度结束它。
+ *      由满进度结束它。没有页面开始的历史步骤（`pushState`、失败加载的错误页）同样会上报进度：
+ *      只结束加载状态，因为已没有需要上报的加载。
  */
 internal class CYLLoadReport {
     var dropsProgress = false
@@ -67,6 +69,16 @@ internal class CYLLoadReport {
     private var pageStarted = false
     private var dropsEnds = false
     private var closedByProgress = false
+
+    /** [EN] True when the last progress ended a load whose end was reported: only the loading state ends. [CN] 上一次进度结束的加载已上报过结束时为 true：仅结束加载状态。 */
+    var closesStateOnly = false
+        private set
+    private var quietEnd = false
+
+    /** [EN] A history step (`doUpdateVisitedHistory`): without a page start it is no load of its own. [CN] 历史步骤（`doUpdateVisitedHistory`）：没有页面开始时它不是一次独立的加载。 */
+    fun historyStepped() {
+        if (!pageStarted) quietEnd = true
+    }
 
     /** [EN] Call once for every end the WebView reports; true when it is to be forwarded. [CN] WebView 每上报一次结束调用一次；应当转发时返回 true。 */
     fun webViewFinished(): Boolean {
@@ -80,7 +92,7 @@ internal class CYLLoadReport {
         dropsProgress = false
         closedByProgress = false
         asked = true
-        pageStarted = false
+        quietEnd = false
     }
 
     fun started() {
@@ -89,16 +101,23 @@ internal class CYLLoadReport {
         closedByProgress = false
         open = true
         pageStarted = true
+        quietEnd = false
     }
 
     /** [EN] True when this progress closes the load: it is full and no page started. The container then reports the end. [CN] 本次进度结束了加载时返回 true（进度已满且没有页面开始），由容器上报结束。 */
     fun progressShown(progress: Int): Boolean {
+        closesStateOnly = false
         if (progress < 100) {
             open = true
             return false
         }
         if (!open || pageStarted) return false
         ended()
+        if (quietEnd) {
+            quietEnd = false
+            closesStateOnly = true
+            return false
+        }
         closedByProgress = true
         return true
     }
@@ -121,5 +140,79 @@ internal class CYLLoadReport {
         if (open || asked) dropsEnds = true
         ended()
         return wasOpen
+    }
+}
+
+// [EN] The web view's own progress counts: WebView 149 to 159 delivers 10 where it holds 100, and a delivered 100 can be the
+//      one of a stopped load. [CN] 以 WebView 自身的进度为准：WebView 149 至 159 在进度已为 100 时仍上报 10，而上报的 100 可能属于被停止的加载。
+internal fun cylShownProgress(delivered: Int, current: Int): Int = when {
+    current == 100 -> 100
+    delivered >= 100 -> current
+    else -> delivered
+}
+
+/** [EN] The address of the failure that is shown: a form is not sent again over an error page. [CN] 正在显示的失败的地址：错误页上不重新提交表单。 */
+internal class CYLShownFailure {
+    var address: String? = null
+        private set
+
+    fun failed(url: String?) {
+        address = url
+    }
+
+    /** [EN] A page started; [stillShown] is true when the error page stays. [CN] 页面开始加载；错误页保留时 [stillShown] 为 true。 */
+    fun pageStarted(stillShown: Boolean) {
+        if (!stillShown) address = null
+    }
+
+    fun gone() {
+        address = null
+    }
+}
+
+/**
+ * [EN] When a pooled web view clears the history of the screen before: at the first history step that follows a page
+ *      start seen since it was taken. Late steps of the old page, and the blank page of the pool, have none.
+ * [CN] 复用池中的 WebView 何时清除上一个页面的历史：取出后见到页面开始之后的第一个历史步骤。旧页面迟到的步骤与复用池的空白页都没有页面开始。
+ */
+internal class CYLPooledHistory {
+    var pending = false
+        private set
+    private var givenBack = false
+    private var started = false
+    private var appPageNext = false
+    private var blankIsAppPage = false
+
+    fun givenBack() {
+        givenBack = true
+        pending = false
+    }
+
+    fun taken() {
+        if (!givenBack) return
+        givenBack = false
+        pending = true
+        started = false
+        appPageNext = false
+        blankIsAppPage = false
+    }
+
+    /** [EN] The app gives HTML without a base address: the next `about:blank` is its page. [CN] 应用给出没有基准地址的 HTML：下一个 `about:blank` 是应用的页面。 */
+    fun appPageComing() {
+        if (pending) appPageNext = true
+    }
+
+    fun started(url: String?) {
+        if (!pending || url == null || (url == "about:blank" && !appPageNext)) return
+        blankIsAppPage = url == "about:blank"
+        appPageNext = false
+        started = true
+    }
+
+    /** [EN] True once: clear the history now. [CN] 仅一次返回 true：现在清除历史。 */
+    fun clearsNow(committed: String?): Boolean {
+        if (!started || !(cylClearsHistoryNow(pending, committed) || (blankIsAppPage && pending && committed == "about:blank"))) return false
+        pending = false
+        return true
     }
 }
