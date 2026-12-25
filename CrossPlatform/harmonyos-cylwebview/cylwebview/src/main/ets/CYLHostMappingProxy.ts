@@ -283,6 +283,25 @@ export function cylSameRules(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((rule: string, index: number): boolean => rule === b[index]);
 }
 
+/**
+ * [EN] Waits for a call that answers through a callback, at most `limitMs`; then `late` is the reason, so the queue goes on.
+ * [CN] 等待通过回调应答的调用，最长 `limitMs`；超时以 `late` 作为原因返回，使队列继续。
+ */
+export function cylAnswerWithin(call: (done: (reason: string | null) => void) => void, limitMs: number, late: string): Promise<string | null> {
+  return new Promise<string | null>((resolve: (value: string | null) => void, reject: (error: Error) => void): void => {
+    const timer: number = setTimeout((): void => resolve(late), limitMs) as number;
+    try {
+      call((reason: string | null): void => {
+        clearTimeout(timer);
+        resolve(reason);
+      });
+    } catch (error) {
+      clearTimeout(timer);
+      reject(error as Error);
+    }
+  });
+}
+
 /** [EN] Runs asynchronous works one after another, in the order they were asked; a failure does not stop the next. [CN] 按请求顺序依次执行异步任务；某个失败不影响下一个。 */
 export class CYLSerialQueue {
   private tail: Promise<void> = Promise.resolve();
@@ -414,36 +433,117 @@ export class CYLProxyLifecycle {
 
 export interface CYLProxyClient {
   write(bytes: Uint8Array): void;
+  /** [EN] Set by the session; called when a send toward the client failed. [CN] 由会话设置；向客户端发送失败时调用。 */
+  onSendFailed?: (() => void) | null;
+  /** [EN] Calls `done` once the socket is closed, which may be after `close` while queued bytes are sent. [CN] socket 关闭后调用 `done`；发送排队字节时可能晚于 `close`。 */
+  whenClosed?(done: () => void): void;
   /** [EN] `now`: the client is gone or the proxy stops, so what is still queued is dropped; else the queued bytes are sent first. [CN] `now`：客户端已离开或代理停止，丢弃排队字节；否则先发送完排队字节。 */
   close(now?: boolean): void;
 }
 
-// [EN] How long a close waits for the queued sends. [CN] 关闭时等待排队发送的最长时间。
+// [EN] How long a close waits for the queued sends toward the server. Toward a client there is no limit (0): a page that reads slowly gets the
+//      whole response. [CN] 关闭时等待发往服务器的排队数据的最长时间。发往客户端没有时限（0）：读得慢的页面也能拿到完整响应。
 export const CYL_FLUSH_LIMIT_MS = 5000;
+
+// [EN] A socket cannot be paused here, so the bytes waiting for a slower side are limited: per connection and per direction, and over all
+//      connections. A connection that would go over is ended, so an upload or download of more than this over a slow side fails.
+// [CN] 这里的 socket 无法暂停，因此等待较慢一端的字节数设上限：每个连接每个方向一个，所有连接合计一个。将超限的连接会被结束，
+//      所以经由较慢一端、超过该大小的上传或下载会失败。
+export const CYL_MAX_QUEUED_BYTES = 64 * 1024 * 1024;
+export const CYL_MAX_HELD_BYTES = 128 * 1024 * 1024;
+
+/** [EN] The bytes all connections may hold together. [CN] 所有连接合计可持有的字节数。 */
+export class CYLByteBudget {
+  used: number = 0;
+  private limit: number;
+
+  constructor(limit: number) {
+    this.limit = limit;
+  }
+
+  take(count: number): boolean {
+    if (this.used + count > this.limit) {
+      return false;
+    }
+    this.used += count;
+    return true;
+  }
+
+  give(count: number): void {
+    this.used -= count;
+  }
+}
+
+const CYL_PROXY_BUDGET = new CYLByteBudget(CYL_MAX_HELD_BYTES);
 
 /**
  * [EN] Sends one after another: a socket `send` is asynchronous, so two un-awaited calls can overlap and a close can cut the last one off.
  * [CN] 逐个发送：socket 的 `send` 是异步的，两个不等待的调用可能交叠，关闭也可能截断最后一个。
  */
 export class CYLOrderedWriter {
+  /** [EN] Called once when a send failed or the queue went over a limit; the socket is closed already and the queue dropped. [CN] 发送失败或队列超限时调用一次；此时 socket 已关闭、队列已丢弃。 */
+  onFail: (() => void) | null = null;
+  private shutDone: (() => void) | null = null;
+
   private tail: Promise<void> = Promise.resolve();
   private closing: boolean = false;
   private shut: boolean = false;
   private send: (bytes: Uint8Array) => Promise<void>;
   private closeSocket: () => void;
   private limitMs: number;
+  private budget: CYLByteBudget;
+  private maxQueued: number;
+  private queued: number = 0;
 
-  constructor(send: (bytes: Uint8Array) => Promise<void>, closeSocket: () => void, limitMs: number = CYL_FLUSH_LIMIT_MS) {
+  constructor(send: (bytes: Uint8Array) => Promise<void>, closeSocket: () => void, limitMs: number = CYL_FLUSH_LIMIT_MS,
+    budget: CYLByteBudget = CYL_PROXY_BUDGET, maxQueued: number = CYL_MAX_QUEUED_BYTES) {
     this.send = send;
     this.closeSocket = closeSocket;
     this.limitMs = limitMs;
+    this.budget = budget;
+    this.maxQueued = maxQueued;
+  }
+
+  /** [EN] Calls `done` once the socket is closed, at once when it already is. [CN] socket 关闭后调用 `done`，已关闭则立即调用。 */
+  whenShut(done: () => void): void {
+    if (this.shut) {
+      done();
+    } else {
+      this.shutDone = done;
+    }
   }
 
   write(bytes: Uint8Array): void {
     if (this.closing) {
       return;
     }
-    this.tail = this.tail.then((): Promise<void> => this.shut ? Promise.resolve() : this.send(bytes)).catch((): void => {});
+    const count: number = bytes.length;
+    if (this.queued + count > this.maxQueued || !this.budget.take(count)) {
+      this.fail();
+      return;
+    }
+    this.queued += count;
+    this.tail = this.tail.then((): Promise<void> => this.shut ? Promise.resolve() : this.send(bytes).then((): void => this.sent(count)))
+      .catch((): void => this.fail());
+  }
+
+  private sent(count: number): void {
+    if (!this.shut) {
+      this.queued -= count;
+      this.budget.give(count);
+    }
+  }
+
+  // [EN] The next bytes must not follow a gap, so nothing more is sent. [CN] 缺口之后的字节不能再发，因此不再发送任何内容。
+  private fail(): void {
+    if (this.shut) {
+      return;
+    }
+    this.closing = true;
+    this.finish();
+    if (this.onFail !== null) {
+      this.onFail();
+    }
   }
 
   close(now: boolean): void {
@@ -452,7 +552,7 @@ export class CYLOrderedWriter {
       this.finish();
       return;
     }
-    const timer = setTimeout((): void => this.finish(), this.limitMs);
+    const timer: number = this.limitMs > 0 ? setTimeout((): void => this.finish(), this.limitMs) as number : -1;
     this.tail.then((): void => {
       clearTimeout(timer);
       this.finish();
@@ -462,21 +562,35 @@ export class CYLOrderedWriter {
   private finish(): void {
     if (!this.shut) {
       this.shut = true;
+      this.budget.give(this.queued);
+      this.queued = 0;
       this.closeSocket();
+      if (this.shutDone !== null) {
+        this.shutDone();
+      }
     }
   }
 }
 
 /**
- * [EN] The server side of a tunnel: sends go one after another and `close` waits for the last one (at most `limitMs`), so bytes the client sent are not lost.
- * [CN] 隧道的服务器一侧：逐个发送，`close` 等最后一个发送结束（最长 `limitMs`），客户端已发的字节不会丢失。
+ * [EN] The server side: sends go one after another and `close` waits for the last one (at most `limitMs`), so bytes the client sent are not lost;
+ *      `close(true)` drops them.
+ * [CN] 服务器一侧：逐个发送，`close` 等最后一个发送结束（最长 `limitMs`），客户端已发的字节不会丢失；`close(true)` 则丢弃。
  */
-export function cylOrderedUpstream(send: (bytes: Uint8Array) => Promise<void>, closeSocket: () => void, limitMs: number = CYL_FLUSH_LIMIT_MS): CYLProxyUpstream {
-  const writer = new CYLOrderedWriter(send, closeSocket, limitMs);
-  return {
+export function cylOrderedUpstream(send: (bytes: Uint8Array) => Promise<void>, closeSocket: () => void, limitMs: number = CYL_FLUSH_LIMIT_MS,
+  budget: CYLByteBudget = CYL_PROXY_BUDGET): CYLProxyUpstream {
+  const writer = new CYLOrderedWriter(send, closeSocket, limitMs, budget);
+  const upstream: CYLProxyUpstream = {
     write: (bytes: Uint8Array): void => writer.write(bytes),
-    close: (): void => writer.close(false)
+    close: (now?: boolean): void => writer.close(now === true),
+    onSendFailed: null
   };
+  writer.onFail = (): void => {
+    if (upstream.onSendFailed !== null && upstream.onSendFailed !== undefined) {
+      upstream.onSendFailed();
+    }
+  };
+  return upstream;
 }
 
 /** [EN] A socket ends on `close` or on `error`; some failures report only `error`. [CN] socket 以 `close` 或 `error` 结束；有些故障只报告 `error`。 */
@@ -487,7 +601,10 @@ export function cylOnSocketEnd(onClose: (handler: () => void) => void, onError: 
 
 export interface CYLProxyUpstream {
   write(bytes: Uint8Array): void;
-  close(): void;
+  /** [EN] `now`: what is still queued is dropped. [CN] `now`：丢弃排队字节。 */
+  close(now?: boolean): void;
+  /** [EN] Set by the session; called when a send toward the server failed. [CN] 由会话设置；向服务器发送失败时调用。 */
+  onSendFailed?: (() => void) | null;
 }
 
 /**
@@ -507,12 +624,16 @@ export const CYL_MAX_PENDING_BYTES = 1024 * 1024;
 // [EN] The same for a plain http request, whose body a browser sends at once. [CN] 明文 http 请求的同类上限：浏览器会立即发送请求体。
 export const CYL_MAX_PENDING_HTTP_BYTES = 16 * 1024 * 1024;
 
-// [EN] How long a tunnel may take to come up (resolve and connect together) before the client gets a 502. [CN] 隧道建立（解析加连接）允许的最长时间，超过则客户端收到 502。
+// [EN] How long a tunnel may take to come up (resolve and connect together) before the client gets a 502. With several addresses each one has
+//      two thirds of it (10 s, as on Android and iOS) and the total grows, up to four times this.
+// [CN] 隧道建立（解析加连接）允许的最长时间，超过则客户端收到 502。有多个地址时每个地址得到它的三分之二（10 秒，与 Android、iOS 一致），
+//      总时间随之增长，最多为它的四倍。
 export const CYL_CONNECT_TIMEOUT_MS = 15000;
 
 const ENCODER_OK = 'HTTP/1.1 200 Connection Established\r\n\r\n';
 const ENCODER_BAD_REQUEST = 'HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n';
 const ENCODER_BAD_GATEWAY = 'HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n';
+const ENCODER_TOO_LARGE = 'HTTP/1.1 413 Payload Too Large\r\nConnection: close\r\n\r\n';
 
 function ascii(text: string): Uint8Array {
   const out = new Uint8Array(text.length);
@@ -534,16 +655,19 @@ function join(a: Uint8Array, b: Uint8Array): Uint8Array {
  *      per connection (`cylParseHttpHead`). Else the session reads the CONNECT head, asks for the IP
  *      (the mapping makes the host name go to the IP the app chose), connects, answers 200 and then copies bytes both ways
  *      without looking at them (TLS stays end to end). Bytes that arrived with the head or before the connection is up are
- *      kept and sent first. Any failure answers 400 or 502 and closes.
+ *      kept and sent first (up to 1 MiB for a tunnel, else 400; up to 16 MiB of a plain request's body, else 413). Any failure answers 400 or 502 and closes.
+ *      A plain request whose client leaves before the answer ended is aborted: what is queued for the server is dropped, so a cancelled
+ *      POST is not completed by the proxy. A tunnel sends what it has first (5 s at most). Upload progress in a page measures the way to the proxy.
  * [CN] 本地代理的一个客户端。客户端的字节交给 `feed`。明文 http 请求改写请求头后转发给服务器，一个连接一个请求（`cylParseHttpHead`）。
  *      否则会话读取 CONNECT 请求头，查询 IP（映射使主机名走向 App 选定的 IP），
- *      建立连接，应答 200，然后双向拷贝字节且不查看内容（TLS 保持端到端）。与请求头一起到达或连接建立前到达的字节会被保留并先发送。
- *      任何失败都应答 400 或 502 并关闭。
+ *      建立连接，应答 200，然后双向拷贝字节且不查看内容（TLS 保持端到端）。与请求头一起到达或连接建立前到达的字节会被保留并先发送
+ *      （隧道最多 1 MiB，否则 400；明文请求体最多 16 MiB，否则 413）。任何失败都应答 400 或 502 并关闭。明文请求的客户端在响应结束前离开即为中止：
+ *      发往服务器的排队数据被丢弃，因此代理不会替已取消的 POST 把它发完。隧道则先发完已有数据（最长 5 秒）。页面里的上传进度量的是到代理这一段。
  */
 export class CYLConnectSession {
-  /** [EN] Called once with host, port and the IP used (null: none found), for an event log. [CN] 以主机、端口与所用 IP 调用一次（null 表示未找到），用于事件日志。 */
+  /** [EN] Called once for every tunnel and plain http request: host, port and the IP connected to (null: none connected), for an event log. [CN] 每条隧道与每个明文 http 请求调用一次：主机、端口与连上的 IP（null 表示没有连上），用于事件日志。 */
   onTunnel: ((host: string, port: number, ip: string | null) => void) | null = null;
-  /** [EN] Called once when the session has closed, whoever closed it. [CN] 会话关闭时调用一次（无论由谁关闭）。 */
+  /** [EN] Called once when the session has closed, whoever closed it, and its client socket too. [CN] 会话关闭（无论由谁关闭）且客户端 socket 也已关闭时调用一次。 */
   onClosed: (() => void) | null = null;
 
   private client: CYLProxyClient;
@@ -553,14 +677,24 @@ export class CYLConnectSession {
   private state: 'head' | 'connecting' | 'open' | 'closed' = 'head';
   private timeoutMs: number;
   private timer: number = -1;
+  private addressMs: number;
+  private budget: CYLByteBudget;
+  // [EN] Body pieces that arrived while connecting; joined once, when the connection is up. [CN] 连接期间到达的请求体分块；连接建立后一次性拼接。
+  private pending: Uint8Array[] = [];
+  private pendingBytes: number = 0;
+  private abandonAttempt: (() => void) | null = null;
+  private gone: boolean = false;
   // [EN] A plain http request: the head for the server, and the body bytes still to pass. Both null for a tunnel. [CN] 明文 http 请求：发给服务器的请求头与尚需转发的请求体字节数；隧道时均为 null。
   private forward: string | null = null;
   private remaining: number | null = null;
 
-  constructor(client: CYLProxyClient, network: CYLProxyNetwork, timeoutMs: number = CYL_CONNECT_TIMEOUT_MS) {
+  constructor(client: CYLProxyClient, network: CYLProxyNetwork, timeoutMs: number = CYL_CONNECT_TIMEOUT_MS, budget: CYLByteBudget = CYL_PROXY_BUDGET) {
     this.client = client;
     this.network = network;
     this.timeoutMs = timeoutMs;
+    this.addressMs = Math.floor(timeoutMs * 2 / 3);
+    this.budget = budget;
+    this.client.onSendFailed = (): void => this.close(true, true);
   }
 
   feed(bytes: Uint8Array): void {
@@ -571,13 +705,11 @@ export class CYLConnectSession {
       this.pass(this.upstream, bytes);
       return;
     }
-    this.buffer = join(this.buffer, bytes);
     if (this.state !== 'head') {
-      if (this.buffer.length > (this.forward === null ? CYL_MAX_PENDING_BYTES : CYL_MAX_PENDING_HTTP_BYTES)) {
-        this.fail(ENCODER_BAD_REQUEST);
-      }
+      this.hold(bytes);
       return;
     }
+    this.buffer = join(this.buffer, bytes);
     let tunnel = true;
     for (let i = 0; i < this.buffer.length && i < 8; i++) {
       tunnel = tunnel && this.buffer[i] === 'CONNECT '.charCodeAt(i);
@@ -595,8 +727,42 @@ export class CYLConnectSession {
       this.remaining = (head as CYLHttpHead).bodyLength;
     }
     this.state = 'connecting';
-    this.buffer = this.buffer.slice(head.length);
+    const rest: Uint8Array = this.buffer.slice(head.length);
+    this.buffer = new Uint8Array(0);
     this.open(head.host, head.port);
+    if (rest.length > 0) {
+      this.hold(rest);
+    }
+  }
+
+  private hold(bytes: Uint8Array): void {
+    if (this.state === 'closed') {
+      return;
+    }
+    const limit: number = this.forward === null ? CYL_MAX_PENDING_BYTES : CYL_MAX_PENDING_HTTP_BYTES;
+    if (this.pendingBytes + bytes.length > limit || !this.budget.take(bytes.length)) {
+      this.fail(this.forward === null ? ENCODER_BAD_REQUEST : ENCODER_TOO_LARGE);
+      return;
+    }
+    this.pendingBytes += bytes.length;
+    this.pending.push(bytes);
+  }
+
+  private takePending(): Uint8Array {
+    const out = new Uint8Array(this.pendingBytes);
+    let at = 0;
+    this.pending.forEach((piece: Uint8Array): void => {
+      out.set(piece, at);
+      at += piece.length;
+    });
+    this.dropPending();
+    return out;
+  }
+
+  private dropPending(): void {
+    this.budget.give(this.pendingBytes);
+    this.pendingBytes = 0;
+    this.pending = [];
   }
 
   // [EN] Bytes of the client to the server. For a plain request only its own body passes: more would be a second request, maybe for another host, so
@@ -618,7 +784,16 @@ export class CYLConnectSession {
 
   /** [EN] The client went away. [CN] 客户端已断开。 */
   clientClosed(): void {
-    this.close(true);
+    if (this.gone) {
+      return;
+    }
+    this.gone = true;
+    if (this.state === 'closed') {
+      // [EN] Still sending the end of the response: nobody reads it now. [CN] 仍在发送响应的末尾：现在已无人接收。
+      this.client.close(true);
+      return;
+    }
+    this.close(true, this.forward !== null);
   }
 
   private open(host: string, port: number): void {
@@ -641,13 +816,13 @@ export class CYLConnectSession {
       this.stopTimer();
       this.upstream = upstream;
       this.state = 'open';
+      upstream.onSendFailed = (): void => this.close();
       if (this.forward === null) {
         this.client.write(ascii(ENCODER_OK));
       } else {
         upstream.write(ascii(this.forward));
       }
-      const waiting = this.buffer;
-      this.buffer = new Uint8Array(0);
+      const waiting = this.takePending();
       if (waiting.length > 0) {
         this.pass(upstream, waiting);
       }
@@ -656,13 +831,19 @@ export class CYLConnectSession {
     });
   }
 
-  // [EN] The IPs in order until one connects (failover). The overall timer still bounds the whole; each attempt but the last gets an equal share of it, so a silent first address cannot use up the time of the next. [CN] 按顺序尝试各 IP，直到某个连接成功（故障切换）。整体仍受总定时器限制；除最后一次外每次尝试分得相等的时间，因此无应答的第一个地址不会耗尽后续地址的时间。
+  // [EN] The IPs in order until one connects (failover). Each attempt has its own time, so a silent first address cannot use up the time of the next; the overall limit grows with their number. [CN] 按顺序尝试各 IP，直到某个连接成功（故障切换）。每次尝试单独限时，无应答的第一个地址不会耗尽后续地址的时间；总时限随地址数增长。
   private async connectFirst(host: string, port: number, ips: string[]): Promise<CYLProxyUpstream | null> {
     const fallback: (() => Promise<string | null>) | null = ips.length > 0 && this.network.fallback !== undefined ? this.network.fallback(host) : null;
-    const share = ips.length > 0 ? Math.floor(this.timeoutMs / (ips.length + (fallback === null ? 0 : 1))) : 0;
+    const attempts: number = ips.length + (fallback === null ? 0 : 1);
+    if (attempts > 1 && this.state !== 'closed') {
+      this.stopTimer();
+      this.timer = setTimeout((): void => {
+        this.fail(ENCODER_BAD_GATEWAY);
+      }, Math.min(this.timeoutMs * 4, this.timeoutMs + (attempts - 1) * this.addressMs)) as number;
+    }
     for (let i = 0; i < ips.length && this.state !== 'closed'; i++) {
       try {
-        const upstream = await this.attempt(ips[i], port, i < ips.length - 1 || fallback !== null ? share : 0);
+        const upstream = await this.attempt(ips[i], port, this.addressMs);
         this.report(host, port, ips[i]);
         return upstream;
       } catch (error) {
@@ -673,7 +854,7 @@ export class CYLConnectSession {
       try {
         const ip = await fallback();
         if (ip !== null && ips.indexOf(ip) < 0) {
-          const upstream = await this.attempt(ip, port, 0);
+          const upstream = await this.attempt(ip, port, this.addressMs);
           this.report(host, port, ip);
           return upstream;
         }
@@ -681,29 +862,36 @@ export class CYLConnectSession {
         // [EN] No system answer either. [CN] 系统解析也没有可用结果。
       }
     }
-    this.report(host, port, ips.length > 0 ? ips[ips.length - 1] : null);
+    this.report(host, port, null);
     return null;
   }
 
   private report(host: string, port: number, ip: string | null): void {
     if (this.onTunnel !== null) {
-      this.onTunnel(host, port, ip);
+      try {
+        this.onTunnel(host, port, ip);
+      } catch (error) {
+        // [EN] The app's callback: its error says nothing about the address. [CN] App 的回调：它的异常与地址无关。
+        console.warn('CYLWebHostMapping.onTunnel threw: ' + (error as Error).message);
+      }
     }
   }
 
-  // [EN] One connection attempt (`limitMs` 0: no limit of its own). The data and close callbacks of an abandoned or failed attempt do nothing to the session. [CN] 一次连接尝试（`limitMs` 为 0 表示不单独限时）。被放弃或失败的尝试，其数据与关闭回调对会话不起作用。
+  // [EN] One connection attempt. The data and close callbacks of an abandoned or failed attempt do nothing to the session. [CN] 一次连接尝试。被放弃或失败的尝试，其数据与关闭回调对会话不起作用。
   private attempt(ip: string, port: number, limitMs: number): Promise<CYLProxyUpstream> {
     return new Promise<CYLProxyUpstream>((resolve: (upstream: CYLProxyUpstream) => void, reject: (error: Error) => void): void => {
       let connected = false;
       let abandoned = false;
       let closedEarly = false;
-      let timer = -1;
-      if (limitMs > 0) {
-        timer = setTimeout((): void => {
-          abandoned = true;
-          reject(new Error('connect timed out'));
-        }, limitMs) as number;
-      }
+      const abandon = (): void => {
+        abandoned = true;
+        reject(new Error('connect abandoned'));
+      };
+      const timer: number = setTimeout(abandon, limitMs) as number;
+      this.abandonAttempt = (): void => {
+        clearTimeout(timer);
+        abandon();
+      };
       this.network.connect(ip, port, (data: Uint8Array): void => {
         if (!abandoned && this.state !== 'closed') {
           this.client.write(data);
@@ -748,19 +936,32 @@ export class CYLConnectSession {
     this.close();
   }
 
-  private close(now: boolean = false): void {
+  // [EN] `now` is about the client side, `abort` about the server side. [CN] `now` 针对客户端一侧，`abort` 针对服务器一侧。
+  private close(now: boolean = false, abort: boolean = false): void {
     if (this.state === 'closed') {
       return;
     }
     this.state = 'closed';
     this.stopTimer();
+    if (this.abandonAttempt !== null) {
+      this.abandonAttempt();
+      this.abandonAttempt = null;
+    }
+    this.dropPending();
     if (this.upstream !== null) {
-      this.upstream.close();
+      this.upstream.close(abort);
       this.upstream = null;
     }
     this.client.close(now);
-    if (this.onClosed !== null) {
-      this.onClosed();
+    const done = (): void => {
+      if (this.onClosed !== null) {
+        this.onClosed();
+      }
+    };
+    if (this.client.whenClosed !== undefined) {
+      this.client.whenClosed(done);
+    } else {
+      done();
     }
   }
 }

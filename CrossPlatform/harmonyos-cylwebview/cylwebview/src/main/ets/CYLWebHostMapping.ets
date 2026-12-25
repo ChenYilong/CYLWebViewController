@@ -23,21 +23,37 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import {
   CYLConnectSession, CYLHostMappingTable, CYLProxyClient, CYLProxyNetwork, CYLProxyUpstream, CYLProxyLifecycle,
   cylCloseQuietly, cylStopProxyServer, cylBypassRules, cylSameRules, cylPrivateBypassRules,
-  CYLOrderedWriter, cylOrderedUpstream, cylOnSocketEnd,
+  CYLOrderedWriter, cylOrderedUpstream, cylOnSocketEnd, cylAnswerWithin,
   cylParseHostMappings, CYLListening, CYLProxyPort
 } from './CYLHostMappingProxy';
 
+// [EN] How long a proxy override call may take to call back. [CN] 代理覆盖调用回调的最长等待时间。
+const CYL_PROXY_CALL_MS = 10000;
+// [EN] For the accepted sockets: the system ends a blocked send after 20 s by default, too short for a page that reads slowly. [CN] 针对已接受的 socket：系统默认在发送阻塞 20 秒后结束它，对读得慢的页面太短。
+const CYL_SOCKET_TIMEOUT_MS = 600000;
+
 class CYLTcpClient implements CYLProxyClient {
+  onSendFailed: (() => void) | null = null;
   private writer: CYLOrderedWriter;
 
   constructor(connection: socket.TCPSocketConnection) {
     this.writer = new CYLOrderedWriter(
       (bytes: Uint8Array): Promise<void> => connection.send({ data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer }),
-      (): void => cylCloseQuietly((): Promise<void> => connection.close()));
+      (): void => cylCloseQuietly((): Promise<void> => connection.close()),
+      0);
+    this.writer.onFail = (): void => {
+      if (this.onSendFailed !== null) {
+        this.onSendFailed();
+      }
+    };
   }
 
   write(bytes: Uint8Array): void {
     this.writer.write(bytes);
+  }
+
+  whenClosed(done: () => void): void {
+    this.writer.whenShut(done);
   }
 
   close(now?: boolean): void {
@@ -173,6 +189,7 @@ export class CYLWebHostMapping {
       }
       return reason;
     }
+    // [EN] A late override would point every page at a closed port, so a failed start removes it too. [CN] 迟到的覆盖会让所有页面指向已关闭的端口，因此启动失败时也移除它。
     try {
       CYLWebHostMapping.port = await CYLWebHostMapping.listener.open(CYLWebHostMapping.listen,
         (client: socket.TCPSocketConnection): void => CYLWebHostMapping.serve(client));
@@ -183,7 +200,7 @@ export class CYLWebHostMapping {
     CYLWebHostMapping.serving = true;
     const reason: string | null = await CYLWebHostMapping.applyOverride();
     if (reason !== null) {
-      CYLWebHostMapping.stopServer();
+      await CYLWebHostMapping.stopProxy();
     }
     return reason;
   }
@@ -201,6 +218,11 @@ export class CYLWebHostMapping {
     if (port === 0) {
       cylCloseQuietly((): Promise<void> => server.close());
       throw new Error('the proxy has no port');
+    }
+    try {
+      await server.setExtraOptions({ socketTimeout: CYL_SOCKET_TIMEOUT_MS });
+    } catch (error) {
+      // [EN] The system's own limit stays. [CN] 保留系统自己的时限。
     }
     const listening: CYLListening<socket.TCPSocketConnection> = {
       port: port,
@@ -238,7 +260,7 @@ export class CYLWebHostMapping {
   }
 
   private static applyOverride(): Promise<string | null> {
-    return new Promise<string | null>((resolve: (value: string | null) => void): void => {
+    return cylAnswerWithin((resolve: (value: string | null) => void): void => {
       try {
         const rules: string[] = CYLWebHostMapping.bypass.slice();
         const config = new webview.ProxyConfig();
@@ -255,7 +277,7 @@ export class CYLWebHostMapping {
       } catch (error) {
         resolve('applyProxyOverride failed: ' + (error as BusinessError).message);
       }
-    });
+    }, CYL_PROXY_CALL_MS, 'applyProxyOverride did not answer');
   }
 
   /** [EN] Changes the mapping while enabled. [CN] 启用期间更换映射。 */
@@ -268,18 +290,15 @@ export class CYLWebHostMapping {
     return CYLWebHostMapping.lifecycle.disable();
   }
 
-  private static stopProxy(): Promise<void> {
-    return new Promise<void>((resolve: () => void): void => {
-      try {
-        webview.ProxyController.removeProxyOverride((): void => {
-          CYLWebHostMapping.stopServer();
-          resolve();
-        });
-      } catch (error) {
-        CYLWebHostMapping.stopServer();
-        resolve();
-      }
-    });
+  private static async stopProxy(): Promise<void> {
+    try {
+      await cylAnswerWithin((done: (value: string | null) => void): void => {
+        webview.ProxyController.removeProxyOverride((): void => done(null));
+      }, CYL_PROXY_CALL_MS, 'removeProxyOverride did not answer');
+    } catch (error) {
+      // [EN] The server is stopped either way. [CN] 无论如何都停止服务器。
+    }
+    CYLWebHostMapping.stopServer();
   }
 
   private static stopServer(): void {
