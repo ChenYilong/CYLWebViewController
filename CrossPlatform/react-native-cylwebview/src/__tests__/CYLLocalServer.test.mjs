@@ -13,18 +13,25 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').repl
 test('start, origin, isRunning and stop reach the native side', async () => {
   const calls = [];
   const api = createCYLLocalServer({
-    start: async (options) => (calls.push(['start', options]), 4321),
+    start: async (options) => (calls.push(['start', options]), { port: 4321, token: 'made' }),
     stop: async () => void calls.push(['stop']),
     isRunning: async () => true,
   });
   const server = await api.start({ token: 't' });
   assert.strictEqual(server.port, 4321);
+  assert.strictEqual(server.token, 'made');
   assert.strictEqual(server.origin(), 'http://127.0.0.1:4321');
   assert.strictEqual(server.origin('localhost'), 'http://localhost:4321');
   await api.start();
+  await api.start({ exampleRoutes: true, allowedHosts: ['api.cyl.test'] });
   assert.strictEqual(await api.isRunning(), true);
   await api.stop();
-  assert.deepStrictEqual(calls, [['start', { token: 't', exampleRoutes: true }], ['start', { token: null, exampleRoutes: true }], ['stop']]);
+  assert.deepStrictEqual(calls, [
+    ['start', { token: 't', exampleRoutes: false, allowedHosts: [] }],
+    ['start', { token: null, exampleRoutes: false, allowedHosts: [] }],
+    ['start', { token: null, exampleRoutes: true, allowedHosts: ['api.cyl.test'] }],
+    ['stop'],
+  ]);
 });
 
 test('without a native side there is no server', async () => {
@@ -38,7 +45,7 @@ test('without a native side there is no server', async () => {
 test('the Android module forwards to the core and is registered', () => {
   const module = read('../../android/src/main/java/com/cylwebview/CYLLocalServerModule.kt');
   assert.match(module, /const val NAME = "CYLLocalServer"/);
-  assert.match(module, /fun start\(options: ReadableMap\?, promise: Promise\)[^}]*[\s\S]*?host\.start\(token, exampleRoutes\)/);
+  assert.match(module, /fun start\(options: ReadableMap\?, promise: Promise\)[^}]*[\s\S]*?host\.start\(token, exampleRoutes, /);
   assert.match(module, /fun stop\(promise: Promise\) = answer\(promise\) \{\s*host\.stop\(\)/);
   assert.match(module, /fun isRunning\(promise: Promise\) = answer\(promise\) \{ host\.isRunning \}/);
   assert.match(module, /override fun invalidate\(\) \{\s*host\.close\(\)/);

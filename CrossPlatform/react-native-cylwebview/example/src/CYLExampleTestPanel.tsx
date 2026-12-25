@@ -376,7 +376,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose, onOpenDemo }: { load
       await CYLLocalServer.stop();
       serverStoppedRef.current = true;
     }
-    const server = await CYLLocalServer.start({ token: serverToken });
+    const server = await CYLLocalServer.start({ token: serverToken, exampleRoutes: true, allowedHosts: ['api.cyl.test'] });
     if (server === null) {
       throw new Error('no local web server on this platform');
     }

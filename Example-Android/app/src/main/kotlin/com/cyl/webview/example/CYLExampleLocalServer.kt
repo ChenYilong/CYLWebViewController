@@ -18,7 +18,8 @@ import com.cyl.webview.asLocalAssets
 object CYLExampleLocalServer {
     // [EN] Loopback is open to every app on the phone, so the server wants a random token on every request (docs/Local-Server.md). [CN] 回环地址对手机上的所有 App 开放，所以服务要求每个请求都带随机令牌（docs/Local-Server.md）。
     val token: String = CYLLocalServer.randomToken()
-    private val server = CYLLocalServer(token)
+    // [EN] The host mapping cards reach the server as api.cyl.test. [CN] 主机映射卡片以 api.cyl.test 访问服务。
+    private val server = CYLLocalServer(token, allowedHosts = listOf("api.cyl.test"))
 
     val port: Int get() = server.port
 

@@ -164,7 +164,7 @@ class CYLExampleTestModel extends ChangeNotifier {
       await CYLLocalServer.stop();
       _serverStopped = true;
     }
-    final server = await CYLLocalServer.start(token: _serverToken);
+    final server = await CYLLocalServer.start(token: _serverToken, exampleRoutes: true, allowedHosts: const ['api.cyl.test']);
     if (server == null) throw StateError(cylNeedsLocalServer);
     return url.replaceAll('{port}', '${server.port}').replaceAll('{token}', _serverToken);
   }

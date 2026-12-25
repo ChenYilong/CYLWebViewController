@@ -130,7 +130,7 @@ void main() {
       if (call.method != 'start') return null;
       if (fails) throw PlatformException(code: 'start_failed', message: 'no port');
       tokens.add((call.arguments as Map)['token'] as String);
-      return 4321;
+      return <String, Object?>{'port': 4321, 'token': 'made'};
     });
     addTearDown(() => messenger.setMockMethodCallHandler(server, null));
     final loaded = <String>[];
@@ -430,7 +430,7 @@ CYLExampleTestModel _model({required Future<String?> Function(String, Duration) 
 void _mockLocalServer() {
   const server = MethodChannel('com.cyl.webview/CYLLocalServer');
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(server, (call) async => call.method == 'start' ? 4321 : null);
+  messenger.setMockMethodCallHandler(server, (call) async => call.method == 'start' ? <String, Object?>{'port': 4321, 'token': 'made'} : null);
   addTearDown(() => messenger.setMockMethodCallHandler(server, null));
 }
 

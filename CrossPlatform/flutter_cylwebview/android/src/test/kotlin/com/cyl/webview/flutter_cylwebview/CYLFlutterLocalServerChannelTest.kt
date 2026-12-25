@@ -26,16 +26,18 @@ class CYLFlutterLocalServerChannelTest {
     @Test
     fun startStopAndIsRunning() {
         call("start", mapOf("token" to null, "exampleRoutes" to true))
-        val port = answers.single() as Int
+        val started = answers.single() as Map<*, *>
+        assertEquals(32, (started["token"] as String).length)
         answers.clear()
         call("start", mapOf("token" to null, "exampleRoutes" to true))
         call("start", mapOf("token" to "t", "exampleRoutes" to true))
         call("start", mapOf("token" to 1, "exampleRoutes" to true))
         call("start", mapOf("token" to null))
+        call("start", mapOf("token" to null, "exampleRoutes" to true, "allowedHosts" to listOf(1)))
         call("isRunning")
         call("stop")
         call("isRunning")
         call("restart")
-        assertEquals(listOf(port, "error start_failed", "error bad_args", "error bad_args", true, null, false, "notImplemented"), answers)
+        assertEquals(listOf(started, "error start_failed", "error bad_args", "error bad_args", "error bad_args", true, null, false, "notImplemented"), answers)
     }
 }

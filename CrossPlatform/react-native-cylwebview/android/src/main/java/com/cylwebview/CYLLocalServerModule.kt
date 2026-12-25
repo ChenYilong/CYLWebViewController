@@ -2,6 +2,7 @@ package com.cylwebview
 
 import com.cyl.webview.CYLLocalServerHost
 import com.cyl.webview.asLocalAssets
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -20,7 +21,7 @@ class CYLLocalServerModule(reactContext: ReactApplicationContext) : ReactContext
 
   override fun getName(): String = NAME
 
-  // [EN] `{token, exampleRoutes}`: token is null or a string. Resolves to the port. [CN] `{token, exampleRoutes}`：token 为 null 或字符串。resolve 为端口号。
+  // [EN] `{token, exampleRoutes, allowedHosts}`: token is null or a string. Resolves to `{port, token}`. [CN] `{token, exampleRoutes, allowedHosts}`：token 为 null 或字符串。resolve 为 `{port, token}`。
   @ReactMethod
   fun start(options: ReadableMap?, promise: Promise) = answer(promise) {
     require(options != null && options.hasKey("exampleRoutes") && options.getType("exampleRoutes") == ReadableType.Boolean &&
@@ -29,7 +30,13 @@ class CYLLocalServerModule(reactContext: ReactApplicationContext) : ReactContext
     }
     val token = if (options.hasKey("token") && !options.isNull("token")) options.getString("token") else null
     val exampleRoutes = options.getBoolean("exampleRoutes")
-    host.start(token, exampleRoutes)
+    val names = if (options.hasKey("allowedHosts") && !options.isNull("allowedHosts")) options.getArray("allowedHosts")!!.toArrayList() else emptyList<Any>()
+    require(names.all { it is String }) { "allowedHosts must be a list of strings" }
+    val started = host.start(token, exampleRoutes, names.filterIsInstance<String>())
+    Arguments.createMap().apply {
+      putInt("port", started.port)
+      putString("token", started.token)
+    }
   }
 
   @ReactMethod

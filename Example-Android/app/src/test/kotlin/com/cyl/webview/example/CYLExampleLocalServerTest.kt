@@ -29,6 +29,21 @@ class CYLExampleLocalServerTest {
         return connection
     }
 
+    // [EN] The host mapping cards load the server under this name. [CN] 主机映射卡片以该域名访问服务。
+    @Test
+    fun theMappedNameOfTheExamplesIsAnswered() {
+        val port = CYLExampleLocalServer.startWithoutPages()
+        try {
+            java.net.Socket("127.0.0.1", port).use { socket ->
+                socket.soTimeout = 3000
+                socket.getOutputStream().apply { write("GET /status/200?token=${CYLExampleLocalServer.token} HTTP/1.1\r\nHost: api.cyl.test:$port\r\nConnection: close\r\n\r\n".toByteArray()); flush() }
+                assertEquals("HTTP/1.1 200", socket.getInputStream().bufferedReader().readLine().take(12))
+            }
+        } finally {
+            CYLExampleLocalServer.stopForTest()
+        }
+    }
+
     @Test
     fun resolveFillsPortAndToken() {
         assertEquals("http://127.0.0.1:8080/cookie?token=t0", CYLExampleLocalServer.resolve("http://127.0.0.1:{port}/cookie?token={token}", 8080, "t0"))

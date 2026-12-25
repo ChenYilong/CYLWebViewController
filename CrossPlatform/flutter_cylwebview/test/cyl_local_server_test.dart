@@ -15,7 +15,7 @@ void main() {
     calls.clear();
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add('${call.method} ${call.arguments}');
-      return switch (call.method) { 'start' => 4321, 'isRunning' => true, _ => null };
+      return switch (call.method) { 'start' => {'port': 4321, 'token': 'made'}, 'isRunning' => true, _ => null };
     });
   });
   tearDown(() {
@@ -27,11 +27,18 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final server = await CYLLocalServer.start(token: 't');
     expect(server!.port, 4321);
+    expect(server.token, 'made');
     expect(server.origin(), 'http://127.0.0.1:4321');
     expect(server.origin(host: 'localhost'), 'http://localhost:4321');
     expect(await CYLLocalServer.isRunning(), isTrue);
     await CYLLocalServer.stop();
-    expect(calls, ['start {token: t, exampleRoutes: true}', 'isRunning null', 'stop null']);
+    await CYLLocalServer.start(exampleRoutes: true, allowedHosts: ['api.cyl.test']);
+    expect(calls, [
+      'start {token: t, exampleRoutes: false, allowedHosts: []}',
+      'isRunning null',
+      'stop null',
+      'start {token: null, exampleRoutes: true, allowedHosts: [api.cyl.test]}',
+    ]);
   });
 
   test('on another platform there is no server and nothing is sent', () async {

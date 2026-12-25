@@ -135,15 +135,16 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
                 "start" -> {
                     val token = call.argument<Any?>("token")
                     val exampleRoutes = call.argument<Any?>("exampleRoutes")
-                    if (token != null && token !is String || exampleRoutes !is Boolean) {
-                        return result.error("bad_args", "token must be null or a string, exampleRoutes a boolean", null)
+                    val names = call.argument<Any?>("allowedHosts") ?: emptyList<String>()
+                    if (token != null && token !is String || exampleRoutes !is Boolean || names !is List<*> || names.any { it !is String }) {
+                        return result.error("bad_args", "token must be null or a string, exampleRoutes a boolean, allowedHosts a list of strings", null)
                     }
-                    val port = try {
-                        host.start(token as String?, exampleRoutes)
+                    val started = try {
+                        host.start(token as String?, exampleRoutes, names.filterIsInstance<String>())
                     } catch (error: Throwable) {
                         return result.error("start_failed", error.message, null)
                     }
-                    result.success(port)
+                    result.success(mapOf("port" to started.port, "token" to started.token))
                 }
                 "stop" -> {
                     host.stop()
