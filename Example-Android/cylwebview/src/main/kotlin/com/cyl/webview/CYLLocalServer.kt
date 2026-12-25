@@ -221,8 +221,9 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     @Synchronized
     fun stop() {
         boundPort = 0
-        runCatching { engine?.stop(0, STOP_TIMEOUT_MS) }
+        // [EN] First the handlers are interrupted: the engine would wait for a running one. [CN] 先中断处理器：否则引擎会等待正在运行的处理器。
         pool?.shutdownNow()
+        runCatching { engine?.stop(0, STOP_TIMEOUT_MS) }
         engine = null
         pool = null
     }

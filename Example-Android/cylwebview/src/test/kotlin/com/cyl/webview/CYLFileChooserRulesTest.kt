@@ -166,12 +166,18 @@ class CYLFileChooserRulesTest {
         assertEquals(1, cleanups)
     }
 
-    // [EN] An opener the app set wins over the one of a hosting package. [CN] App 设置的选择器优先于宿主包提供的选择器。
+    // [EN] The app's opener is asked first; when it opens nothing, the hosting package's. [CN] 先问 App 的选择器；它什么都没打开时再问宿主包的。
     @Test
-    fun theAppsOwnOpenerWinsOverTheHostPackages() {
-        assertEquals("app", cylOpenerWithoutActivity("app", "host"))
-        assertEquals("host", cylOpenerWithoutActivity(null, "host"))
-        assertEquals("app", cylOpenerWithoutActivity("app", null))
-        assertEquals(null, cylOpenerWithoutActivity<String>(null, null))
+    fun theAppsOwnOpenerIsAskedBeforeTheHostPackages() {
+        fun asked(app: String?, host: String?, opens: Set<String>): Pair<Boolean, List<String>> {
+            val order = mutableListOf<String>()
+            val opened = cylOpenWithoutActivity(app, host) { order.add(it); it in opens }
+            return opened to order
+        }
+        assertEquals(true to listOf("app"), asked("app", "host", setOf("app", "host")))
+        assertEquals(true to listOf("app", "host"), asked("app", "host", setOf("host")))
+        assertEquals(false to listOf("app", "host"), asked("app", "host", emptySet()))
+        assertEquals(true to listOf("host"), asked(null, "host", setOf("host")))
+        assertEquals(false to emptyList<String>(), asked(null, null, emptySet()))
     }
 }

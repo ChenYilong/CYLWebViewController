@@ -16,6 +16,8 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
+import io.flutter.plugin.common.StandardMethodCodec
+import kotlin.concurrent.thread
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
 
@@ -82,7 +84,9 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
         // [EN] `CYLLocalServer` of Dart: one server per engine, stopped with it. [CN] Dart 的 `CYLLocalServer`：每个引擎一个服务，随引擎停止。
         val server = CYLLocalServerHost(applicationContext.assets.asLocalAssets())
         localServer = server
-        localServerChannel = MethodChannel(binding.binaryMessenger, LOCAL_SERVER_CHANNEL).also { channel ->
+        // [EN] On a background queue: starting and stopping a server must not block the main thread. [CN] 在后台队列上处理：启停服务不得阻塞主线程。
+        val queue = binding.binaryMessenger.makeBackgroundTaskQueue()
+        localServerChannel = MethodChannel(binding.binaryMessenger, LOCAL_SERVER_CHANNEL, StandardMethodCodec.INSTANCE, queue).also { channel ->
             channel.setMethodCallHandler { call, result -> onLocalServerCall(server, call, result) }
         }
         binding.platformViewRegistry.registerViewFactory(VIEW_TYPE, object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
@@ -117,7 +121,8 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
         eventHandler = null
         localServerChannel?.setMethodCallHandler(null)
         localServerChannel = null
-        localServer?.stop()
+        // [EN] `close` also refuses a start that is still queued. [CN] `close` 同时拒绝仍在排队的启动。
+        localServer?.let { server -> thread(name = "CYLLocalServer-close") { server.close() } }
         localServer = null
     }
 
@@ -128,8 +133,8 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
         const val CONFIG_CHANNEL = "com.cyl.webview/CYLJSBridgeConfig"
         const val LOCAL_SERVER_CHANNEL = "com.cyl.webview/CYLLocalServer"
 
-        // [EN] The local server channel. The handler runs on the main thread, so a stop sent after a start runs after it; internal for the unit test.
-        // [CN] 本地服务器 channel。处理器运行在主线程，因此在启动之后发出的停止一定在启动之后执行；internal 供单元测试使用。
+        // [EN] The local server channel. The handler runs on one serial background queue, so a stop sent after a start runs after it; internal for the unit test.
+        // [CN] 本地服务器 channel。处理器运行在一个串行后台队列上，因此在启动之后发出的停止一定在启动之后执行；internal 供单元测试使用。
         internal fun onLocalServerCall(host: CYLLocalServerHost, call: MethodCall, result: MethodChannel.Result) {
             when (call.method) {
                 "start" -> {

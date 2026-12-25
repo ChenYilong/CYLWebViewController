@@ -47,10 +47,10 @@ class CYLFileChooserRequest(val mimeTypes: List<String>, val allowsMultiple: Boo
  */
 fun interface CYLFileChooserOpener {
     /**
-     * [EN] Returns false when nothing was opened. Otherwise [answer] must be called once, in every case (also when your
+     * [EN] Returns false when nothing was opened: a hosting package's opener is then asked. Otherwise [answer] must be called once, in every case (also when your
      *      screen is swiped away), on the main thread, with the chosen addresses (empty when the user cancelled). They pass the same check as those of the system chooser: `content`
      *      addresses of other apps only.
-     * [CN] 未打开任何界面时返回 false。否则无论何种情况（包括界面被划掉）都必须在主线程调用一次 [answer]，传入所选地址（用户取消时传空列表）。这些地址与系统
+     * [CN] 未打开任何界面时返回 false：此时再询问宿主包的选择器。否则无论何种情况（包括界面被划掉）都必须在主线程调用一次 [answer]，传入所选地址（用户取消时传空列表）。这些地址与系统
      *      选择器的结果经过同样的检查：只接受其他应用的 `content` 地址。
      */
     fun open(webView: CYLWebView, request: CYLFileChooserRequest, answer: (List<Uri>) -> Unit): Boolean
@@ -106,7 +106,7 @@ object CYLFileChooser {
             val owner = registryOwnerOf(webView)
             if (owner != null) {
                 openThrough(owner, request, pending, deliver)
-            } else if (cylOpenerWithoutActivity(openerWithoutActivity, webView.hostFileChooserOpener)?.open(webView, request, deliver) != true) {
+            } else if (!cylOpenWithoutActivity(openerWithoutActivity, webView.hostFileChooserOpener) { it.open(webView, request, deliver) }) {
                 pending.answer(null)
             }
         } catch (e: RuntimeException) {

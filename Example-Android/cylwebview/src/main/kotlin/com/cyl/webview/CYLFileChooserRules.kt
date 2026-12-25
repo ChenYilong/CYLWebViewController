@@ -122,6 +122,9 @@ internal class CYLPendingAnswer<T : Any> {
     }
 }
 
-// [EN] Without an activity with a registry: the app's own opener, else the one of the package that hosts the web view.
-// [CN] 没有带 registry 的 Activity 时：先用 App 自己的选择器，否则用承载 WebView 的宿主包提供的选择器。
-internal fun <T : Any> cylOpenerWithoutActivity(app: T?, host: T?): T? = app ?: host
+// [EN] Without an activity with a registry: the app's own opener is asked, then, when it opened nothing (false), the one of
+//      the package that hosts the web view. False: nobody opened a chooser.
+// [CN] 没有带 registry 的 Activity 时：先问 App 自己的选择器，它什么都没打开（false）时再问承载 WebView 的宿主包的选择器。
+//      返回 false 表示没有任何一方打开选择器。
+internal fun <T : Any> cylOpenWithoutActivity(app: T?, host: T?, open: (T) -> Boolean): Boolean =
+    (app != null && open(app)) || (host != null && open(host))

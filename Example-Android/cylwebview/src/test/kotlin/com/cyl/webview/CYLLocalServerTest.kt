@@ -455,4 +455,18 @@ class CYLLocalServerTest {
         assertEquals(s.port, result!!.getOrThrow())
         assertTrue(s.isRunning)
     }
+
+    @Test
+    fun stopDoesNotWaitForARunningHandler() {
+        val s = server()
+        val running = java.util.concurrent.CountDownLatch(1)
+        s.route("/sleep") { running.countDown(); Thread.sleep(5_000); CYLLocalResponse("late") }
+        val port = s.start()
+        kotlin.concurrent.thread(isDaemon = true) { runCatching { java.net.URL("http://127.0.0.1:$port/sleep").readText() } }
+        org.junit.Assert.assertTrue(running.await(3, java.util.concurrent.TimeUnit.SECONDS))
+        val before = System.nanoTime()
+        s.stop()
+        val millis = (System.nanoTime() - before) / 1_000_000
+        org.junit.Assert.assertTrue("stop took $millis ms", millis < 600)
+    }
 }

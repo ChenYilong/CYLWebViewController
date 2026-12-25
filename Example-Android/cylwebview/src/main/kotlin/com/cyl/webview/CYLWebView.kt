@@ -71,8 +71,8 @@ open class CYLWebView @JvmOverloads constructor(
      */
     var activityProvider: (() -> Activity?)? = null
 
-    // [EN] Set by a package that hosts the web view (the Flutter plugin); the app's `CYLFileChooser.openerWithoutActivity` wins over it.
-    // [CN] 由承载 WebView 的宿主包（Flutter 插件）设置；App 的 `CYLFileChooser.openerWithoutActivity` 优先于它。
+    // [EN] Set by a package that hosts the web view (the Flutter plugin); the app's `CYLFileChooser.openerWithoutActivity` is asked before it.
+    // [CN] 由承载 WebView 的宿主包（Flutter 插件）设置；App 的 `CYLFileChooser.openerWithoutActivity` 先于它被询问。
     internal var hostFileChooserOpener: CYLFileChooserOpener? = null
 
     override fun destroy() {
