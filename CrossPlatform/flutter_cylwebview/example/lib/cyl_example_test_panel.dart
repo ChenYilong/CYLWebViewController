@@ -66,6 +66,7 @@ class CYLExampleTestModel extends ChangeNotifier {
     required this.setView,
     required this.load,
     required this.evaluate,
+    required this.reloadPage,
     required bool ajaxHook,
     required bool webViewPool,
     this.languageCode = 'en',
@@ -90,6 +91,9 @@ class CYLExampleTestModel extends ChangeNotifier {
   final Future<void> Function({required bool ajaxHook, required bool webViewPool, required bool reload}) setView;
   final Future<String?> Function(String url, Duration limit) load;
   final Future<String?> Function(String script) evaluate;
+
+  /// [EN] Loads the page shown again. [CN] 重新加载当前页面。
+  final Future<void> Function() reloadPage;
 
   /// [EN] The cards (scenarios, local server scenarios, DNS cases). [CN] 卡片（场景、本地服务场景、DNS 用例）。
   final List<CYLScenarioInfo> infos;
@@ -172,6 +176,9 @@ class CYLExampleTestModel extends ChangeNotifier {
   /// [EN] Exactly [demo]'s switches on and its page's address; null, with [message] set, when it could not start. [CN] 恰好开启 [demo] 的开关并返回页面地址；无法开始时返回 null，并设置 [message]。
   Future<String?> openDemo(CYLShowcaseDemo demo) async {
     if (running != null || runningAll || demo.reason.isNotEmpty) return null;
+    // [EN] Busy until the address is known: a second Open would pop a second route. [CN] 拿到地址前处于忙碌状态：第二次“打开”会多弹出一个路由。
+    running = 'showcase:${demo.id}';
+    notifyListeners();
     on
       ..clear()
       ..addAll(demo.switchesOn.where((id) => _reasonOf(id) == null));
@@ -188,6 +195,9 @@ class CYLExampleTestModel extends ChangeNotifier {
       message = '${demo.title}: $error';
       notifyListeners();
       return null;
+    } finally {
+      running = null;
+      notifyListeners();
     }
   }
 
@@ -197,6 +207,8 @@ class CYLExampleTestModel extends ChangeNotifier {
     if (!on.remove(id)) on.add(id);
     try {
       await _apply(demo.mapping, reload: true);
+      // [EN] These two make a new view, which loads the page; any other switch changes nothing of the view. [CN] 这两个开关会换新视图并由它加载页面；其他开关不改变视图。
+      if (id != 'ajaxHook' && id != 'webViewPool') await reloadPage();
       message = '';
     } catch (error) {
       await _showProxy();

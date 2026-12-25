@@ -37,6 +37,7 @@ void main() {
     final model = CYLExampleTestModel(
       data: data,
       setView: ({required ajaxHook, required webViewPool, required reload}) async {},
+      reloadPage: () async {},
       load: (_, _) async => null,
       evaluate: (_) async => null,
       ajaxHook: false,
@@ -63,6 +64,7 @@ void main() {
     final model = CYLExampleTestModel(
       data: data,
       setView: ({required ajaxHook, required webViewPool, required reload}) async {},
+      reloadPage: () async {},
       load: (url, limit) async {
         loaded.add('$url ${limit.inSeconds}');
         return url == 'about:blank' ? null : (timeOut ? cylTimeoutText : null);
@@ -420,6 +422,7 @@ List<String> _mockHttpDns() {
 CYLExampleTestModel _model({required Future<String?> Function(String, Duration) load, required Future<String?> Function(String) evaluate}) => CYLExampleTestModel(
       data: (jsonDecode(File('../../../Example-Shared/catalog/cyl_webview_scenarios.json').readAsStringSync()) as Map).cast<String, Object?>(),
       setView: ({required ajaxHook, required webViewPool, required reload}) async {},
+      reloadPage: () async {},
       load: load,
       evaluate: evaluate,
       ajaxHook: false,
@@ -449,6 +452,74 @@ Map _hostMapping(CYLExampleTestModel model) => model.shownToggles({'hostMapping'
 
 // [EN] Showcase (docs/Example-Showcase.md). [CN] 展示组。
 void showcaseTests() {
+  // [EN] The dns demo flips the proxy only: no new view, so the flip loads the page again itself. [CN] dns 示例只切换代理：不会换新视图，因此由切换本身重新加载页面。
+  test('Showcase: a flip that makes no new view loads the page again, after the proxy changed', () async {
+    final calls = <String>[];
+    _mockDns((method) {
+      calls.add(method);
+      return method == 'enable' ? true : null;
+    });
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final data = (jsonDecode(File('../../../Example-Shared/catalog/cyl_webview_scenarios.json').readAsStringSync()) as Map).cast<String, Object?>();
+    var view = (false, true);
+    final model = CYLExampleTestModel(
+      data: data,
+      // [EN] The page's rule: the same view settings make no new view and load nothing. [CN] 页面的规则：视图设置相同时不换视图，也不加载。
+      setView: ({required ajaxHook, required webViewPool, required reload}) async {
+        if ((ajaxHook, webViewPool) == view) return;
+        view = (ajaxHook, webViewPool);
+        if (reload) calls.add('load');
+      },
+      reloadPage: () async => calls.add('load'),
+      load: (_, _) async => null,
+      evaluate: (_) async => null,
+      ajaxHook: false,
+      webViewPool: true,
+    );
+    CYLShowcaseDemo demo(String id) => model.demos.firstWhere((d) => d.id == id);
+    await model.openDemo(demo('dns'));
+    calls.clear();
+    await model.flipDemo(demo('dns'));
+    expect(calls.where((call) => call == 'load'), hasLength(1));
+    expect(calls.indexOf('disable'), lessThan(calls.indexOf('load')));
+    await model.openDemo(demo('githubLogin'));
+    calls.clear();
+    await model.flipDemo(demo('githubLogin'));
+    expect(calls.where((call) => call == 'load'), hasLength(1));
+  });
+
+  test('Showcase: a second Open while one is opening does nothing', () async {
+    _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    final demo = model.demos.firstWhere((d) => d.id == 'githubLogin');
+    final first = model.openDemo(demo);
+    expect(model.running, isNotNull);
+    expect(await model.openDemo(demo), isNull);
+    expect(await first, isNotNull);
+    expect(model.running, isNull);
+  });
+
+  testWidgets('Showcase: the panel route is popped only while it is the current one', (tester) async {
+    late BuildContext panel;
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: Navigator(key: navigator, onGenerateRoute: (_) => cylExampleRoute<void>((_) => const Text('browser')))));
+    void open() => navigator.currentState!.push<void>(cylExampleRoute<void>((context) {
+          panel = context;
+          return const Text('panel');
+        }));
+    open();
+    await tester.pumpAndSettle();
+    expect(cylPopCurrentRoute(panel), isTrue);
+    // [EN] Already on its way out: a second pop would take the Browser page. [CN] 正在退出：再次弹出会弹掉 Browser 页。
+    expect(cylPopCurrentRoute(panel), isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('browser'), findsOneWidget);
+  });
+
   test('Showcase: opening a demo sets exactly its switches and gives the address to load; flipping turns the compared one', () async {
     _mockHttpDns();
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -458,6 +529,7 @@ void showcaseTests() {
     final model = CYLExampleTestModel(
       data: data,
       setView: ({required ajaxHook, required webViewPool, required reload}) async => views.add('$ajaxHook $reload'),
+      reloadPage: () async {},
       load: (_, _) async => null,
       evaluate: (_) async => null,
       ajaxHook: false,

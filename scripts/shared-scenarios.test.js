@@ -269,6 +269,10 @@ test('showcase: ids, bilingual text, known switches, compare mode and platforms'
       const toggle = config.toggles.find((t) => t.id === id)
       for (const p of d.platforms) assert.ok(toggle.api && toggle.api[p], `${d.id}: switch ${id} has no API on ${p}, so the demo cannot run there`)
     }
+    // [EN] An app with one web view shows the halves one after the other, so it has its own words. [CN] 只有一个 WebView 的 App 先后显示两半，因此另有文字。
+    if (d.compare === 'sideBySide') {
+      for (const key of ['sequentialPromise', 'sequentialCaption']) assert.ok(d[key] && d[key].en && d[key].cn, `${d.id}: ${key} needs en and cn text`)
+    }
     if (d.mapping) assert.ok(d.switches.hostMapping === true, `${d.id}: a mapping needs hostMapping on`)
   }
 })

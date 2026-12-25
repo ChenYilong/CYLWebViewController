@@ -24,6 +24,14 @@ void main() {
     expect(demo('redirectCookie', ios).reason, isEmpty);
   });
 
+  test('a side by side demo shown one after the other has its own words and runs by itself', () {
+    final ajax = demo('ajax');
+    expect(ajax.url, endsWith('/web/showcase/ajax.html?token={token}&auto=1'));
+    expect('${ajax.promise} ${ajax.caption}', isNot(contains('half')));
+    expect(ajax.promise, contains('once'));
+    expect(demo('bridge').url, isNot(contains('auto=1')));
+  });
+
   test('side by side is shown one after the other, and the words', () {
     expect((demo('ajax').sequential, demo('ajax').compareSwitch), (true, 'ajaxHook'));
     expect(demo('bridge').sequential, isFalse);

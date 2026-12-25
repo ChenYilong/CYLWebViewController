@@ -9,6 +9,7 @@ type Text = string | { en?: string; cn?: string } | undefined;
 type RawDemo = {
   id: string; title: Text; promise: Text; caption: Text; url: string; switches?: Record<string, boolean>;
   mapping?: Record<string, string>; compare?: string; compareSwitch?: string; platforms: string[];
+  sequentialPromise?: Text; sequentialCaption?: Text;
 };
 
 export type CYLShowcaseDemo = {
@@ -40,8 +41,14 @@ export function cylShowcaseDemos(data: unknown, locale: Locale, androidCore: boo
     } else if (switchIds.length > 0 && !androidCore) {
       reason = 'needs a switch of the Android core';
     }
+    // [EN] One web view shows a side by side demo one after the other: its own words, and the page runs by itself.
+    // [CN] 只有一个 WebView 时，并排示例改为先后显示：使用对应的文字，页面自动运行。
+    const halves = raw.compare === 'sideBySide';
+    const promise = pick(halves ? (raw.sequentialPromise ?? raw.promise) : raw.promise, locale);
+    const caption = pick(halves ? (raw.sequentialCaption ?? raw.caption) : raw.caption, locale);
+    const url = halves ? raw.url + (raw.url.includes('?') ? '&' : '?') + 'auto=1' : raw.url;
     return {
-      id: raw.id, title: pick(raw.title, locale), promise: pick(raw.promise, locale), caption: pick(raw.caption, locale), url: raw.url, isLocal,
+      id: raw.id, title: pick(raw.title, locale), promise, caption, url, isLocal,
       switchIds, switchesOn: switchIds.filter((id) => switches[id] === true),
       mapping: Object.entries(raw.mapping ?? {}).map(([host, ip]) => host + '=' + ip).join(','),
       compare: (raw.compare === 'sideBySide' || raw.compare === 'sequential') && compareSwitch !== '' ? 'sequential' : 'none',

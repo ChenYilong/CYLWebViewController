@@ -59,6 +59,7 @@ void main() {
       setView: ({required ajaxHook, required webViewPool, required reload}) async => views++,
       load: (_, _) async => null,
       evaluate: (_) async => null,
+      reloadPage: () async {},
       ajaxHook: true,
       webViewPool: true,
       events: log,

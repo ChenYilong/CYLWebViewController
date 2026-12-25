@@ -47,12 +47,16 @@ List<CYLShowcaseDemo> cylShowcaseDemos(Map data, String language, {required bool
         } else if (switches.isNotEmpty && !androidCore) {
           reason = 'needs a switch of the Android core';
         }
+        // [EN] One web view shows a side by side demo one after the other: its own words, and the page runs by itself.
+        // [CN] 只有一个 WebView 时，并排示例改为先后显示：使用对应的文字，页面自动运行。
+        final halves = compare == 'sideBySide';
+        String text(String key, String sequentialKey) => _pick(halves ? raw[sequentialKey] ?? raw[key] : raw[key], language);
         return CYLShowcaseDemo(
           id: '${raw['id']}',
           title: _pick(raw['title'], language),
-          promise: _pick(raw['promise'], language),
-          caption: _pick(raw['caption'], language),
-          url: url,
+          promise: text('promise', 'sequentialPromise'),
+          caption: text('caption', 'sequentialCaption'),
+          url: halves ? '$url${url.contains('?') ? '&' : '?'}auto=1' : url,
           switchIds: [for (final id in switches.keys) '$id'],
           switchesOn: [for (final entry in switches.entries) if (entry.value == true) '${entry.key}'],
           mapping: [for (final entry in (raw['mapping'] as Map? ?? const {}).entries) '${entry.key}=${entry.value}'].join(','),

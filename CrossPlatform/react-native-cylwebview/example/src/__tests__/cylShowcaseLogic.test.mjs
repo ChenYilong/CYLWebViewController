@@ -29,6 +29,14 @@ test('side by side is shown one after the other: one web view at a time', () => 
   assert.equal(demo('bridge').compare, 'none');
 });
 
+test('a side by side demo shown one after the other has its own words and runs by itself', () => {
+  const ajax = demo('ajax');
+  assert.ok(ajax.url.endsWith('/web/showcase/ajax.html?token={token}&auto=1'), ajax.url);
+  assert.doesNotMatch(ajax.promise + ' ' + ajax.caption, /half/);
+  assert.match(ajax.promise, /once/);
+  assert.doesNotMatch(demo('bridge').url, /auto=1/);
+});
+
 test('the switches, the mapping text, the address kind and the words', () => {
   const dns = demo('dns');
   assert.deepEqual(dns.switchesOn, ['hostMapping']);
