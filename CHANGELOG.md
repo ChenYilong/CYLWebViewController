@@ -25,6 +25,10 @@
 - **[CN]** iOS：设置了 `CYLJSBridgeConfig.ajaxTransport`（例如 Cronet）时，CORS 预检也经该传输层发送，因此给它的域名映射同样适用于 `OPTIONS` 请求。
 - **[EN]** iOS: after the host mappings change while the mapping is active, the next hooked request sent by the library's own session uses a new session, not a connection kept to the old address.
 - **[CN]** iOS：映射生效期间修改域名映射后，经本库自带 session 发送的下一个被 hook 请求使用新的 session，而不是沿用到旧地址的连接。
+- **[EN]** iOS: a page timeout of a hooked request reports `requestFailed` once, also through `CYLJSBridgeCronet` (which reported nothing before), and a request the page aborts no longer reports it. `requestFinished` and `requestFailed` both arrive on the main thread.
+- **[CN]** iOS：被 hook 请求的页面超时上报一次 `requestFailed`，经 `CYLJSBridgeCronet` 时也是（以前不上报）；被页面中止的请求不再上报它。`requestFinished` 与 `requestFailed` 两个事件都在主线程到达。
+- **[EN]** iOS: `install(hostMappings:)` of `CYLJSBridgeCronet` and `CYLJSBridgeNetworkEngine` merges over the table in force (the hosts passed win); before, a later call replaced the table. The new public `CYLWebHostMapping.hostMappingsInForce` gives that table.
+- **[CN]** iOS：`CYLJSBridgeCronet` 与 `CYLJSBridgeNetworkEngine` 的 `install(hostMappings:)` 合并到生效的表之上（同名主机以传入值为准）；以前后一次调用会替换整张表。新增公开属性 `CYLWebHostMapping.hostMappingsInForce` 返回该表。
 - **[EN]** Ajax hook: a hooked request raises the `xhr.upload` events, in one step, and `responseType` `document` gives a Document, also for a synchronous request (text before). Limits: `docs/AjaxHook.md`.
 - **[CN]** Ajax hook：被 hook 的请求触发 `xhr.upload` 事件（只有一步）；`responseType` 为 `document` 时得到 Document，同步请求也是（以前是文本）。限制见 `docs/AjaxHook.md`。
 - **[EN]** Ajax: with responseType document, document keeps text/xml, application/xhtml+xml and image/svg+xml; on a page that requires Trusted Types the hook uses the policy "cylwebview" and document is null when the page refuses it; overrideMimeType set before open is kept.
