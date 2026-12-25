@@ -297,6 +297,17 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
 - An HTTP error (status 400 or more) of the main frame shows the error page too, and so covers the server's own error page.
 - The refresh header's texts come from cylplaceholder and were Chinese on the emulator (system language Chinese).
 
+## Keeping the server's error page / 保留服务器的错误页
+
+- **[EN]** iOS: `CYLWebBrowserViewController.keepsServerErrorPage`, off by default. Off: a main frame answer of 400 or
+  more shows the error page. On: 401, 403 and 404 keep the server's page, which counts as loaded (finished, no error
+  page, the address field shows its address, Back and Forward treat it as an ordinary page). Other statuses of 400 or
+  more, an answer with `Content-Length: 0` and a load without an answer still show the error page. A change holds from
+  the next answer.
+- **[CN]** iOS：`CYLWebBrowserViewController.keepsServerErrorPage`，默认关闭。关闭时主 frame 不小于 400 的应答显示错误页。
+  开启时 401、403、404 保留服务器的页面并按已加载处理（状态为完成、不显示错误页、地址栏显示其地址、后退与前进把它当作
+  普通页面）。其他不小于 400 的状态码、`Content-Length: 0` 的应答以及没有应答的加载仍显示错误页。修改从下一个应答起生效。
+
 ## Gaps to close in the libraries (order: cylplaceholder, CYLSearch, CYLDealloc) / 各库待补的缺口
 
 **cylplaceholder (CYLTableViewPlaceHolder)**

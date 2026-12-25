@@ -45,7 +45,7 @@ of the answer is `{"error": code, "message": text}`:
 
 | `error` | When / 何时 |
 |:---|:---|
-| `moduleNotFound` | no module of that name (also the target of a `methodInvokeMapper` entry) / 没有该名称的模块（包括方法映射的目标） |
+| `moduleNotFound` | no module of that name (also the target of a `methodInvokeMapper` entry; iOS: also an empty module or method name) / 没有该名称的模块（包括方法映射的目标；iOS：也包括空的模块名或方法名） |
 | `methodNotFound` | the module has no such method / 模块没有该方法 |
 | `failed` | the method threw (iOS: the module instance could not be made); React Native: also no answer from JavaScript within 30 s / 方法抛出异常（iOS：无法创建模块实例）；React Native 还包括 JavaScript 30 秒内未应答 |
 

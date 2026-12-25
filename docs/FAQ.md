@@ -60,11 +60,11 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
     Android、HarmonyOS、Flutter 与 React Native 也有这两个页面名单，按 frame 决定（见 docs/AjaxHook.md）。
   - a black list for the cookie hook: `CYLJSBridgeConfig.cookieHookExcludedPageRules`. On such a page
     `document.cookie` is not hooked, and the cookies of that host are not copied into `HTTPCookieStorage`.
-- **[EN]** Reporting (`CYLJSBridgeConfig.ajaxHookEventHandler`): a failed request (`requestFailed`, with the URL and
-  the error) and a switch made by a page (`pageSwitchedHook`). All intercepted requests share one `URLSession` with
+- **[EN]** Reporting (`CYLJSBridgeConfig.ajaxHookEventHandler`): a request that got an answer (`requestFinished`: method, final URL, status,
+  size, time), a failed request (`requestFailed`, with the URL and the error) and a switch made by a page (`pageSwitchedHook`). All intercepted requests share one `URLSession` with
   `maximumConnectionsPerHost` (default 6).
-- **[CN]** 上报（`CYLJSBridgeConfig.ajaxHookEventHandler`）：失败的请求（`requestFailed`，带 URL 与错误）、页面所做的开关
-  （`pageSwitchedHook`）。所有被拦截的请求共用一个 `URLSession`，受 `maximumConnectionsPerHost`（默认 6）限制。
+- **[CN]** 上报（`CYLJSBridgeConfig.ajaxHookEventHandler`）：得到应答的请求（`requestFinished`：method、最终 URL、status、size、time）、
+  失败的请求（`requestFailed`，带 URL 与错误）、页面所做的开关（`pageSwitchedHook`）。所有被拦截的请求共用一个 `URLSession`，受 `maximumConnectionsPerHost`（默认 6）限制。
 
 - **[EN]** Android: `CYLJSBridgeEngine.isAjaxHookEnabled` turns the native Ajax module on and off while the app
   runs; the change holds from the next page.

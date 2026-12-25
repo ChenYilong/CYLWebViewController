@@ -5,6 +5,20 @@
 - **[CN]** **行为变化**（iOS）：无法完成的带回调调用现在会得到 {error, message} 应答；请检查 data.error，仅收到应答不再表示方法存在。
 - **[EN]** iOS: page rules of the Ajax hook and of the cookie hooks match an IPv6 host written with brackets, and a rule that is only a scheme matches an address without a host.
 - **[CN]** iOS：Ajax hook 与 cookie hook 的页面规则可匹配带方括号的 IPv6 主机；仅含协议的规则可匹配没有主机的地址。
+- **[EN]** iOS: `ajaxHookEventHandler` has a new event, `requestFinished`, for a hooked request that got an answer (method, final url, status, size, time; on the main thread). A request ends in exactly one of `requestFinished` and `requestFailed`, also one refused by CORS; one the page aborted reports nothing. A Swift `switch` over the event needs the new case.
+- **[CN]** iOS：`ajaxHookEventHandler` 新增事件 `requestFinished`，用于得到应答的被 hook 请求（method、最终 url、status、size、time；在主线程）。一个请求恰好以 `requestFinished` 与 `requestFailed` 之一结束，被 CORS 拒绝的请求也是；被页面中止的请求不上报。对该事件做 `switch` 的 Swift 代码需要处理新的 case。
+- **[EN]** iOS: page rules of the Ajax hook and of the cookie hooks switch the page on screen when a page commits, so a link that is cancelled or fails before that leaves the shown page as it was. An app with its own web view also calls `pageCommitted(forPageURL:)` from `webView(_:didCommit:)`.
+- **[CN]** iOS：Ajax hook 与 cookie hook 的页面规则在页面提交时切换屏幕上的页面，因此在此之前被取消或失败的链接不改变当前页面。使用自己 web view 的 App 还需在 `webView(_:didCommit:)` 中调用 `pageCommitted(forPageURL:)`。
+- **[EN]** iOS: page rules judge a `blob:` address by the address inside it.
+- **[CN]** iOS：页面规则按 `blob:` 地址内部的地址判断。
+- **[EN]** iOS: a call whose module or method name is empty is answered with `moduleNotFound`, like one without the name; a call with an empty `callbackId` gets no answer.
+- **[CN]** iOS：模块名或方法名为空的调用与缺少名称一样，以 `moduleNotFound` 应答；`callbackId` 为空的调用不应答。
+- **[EN]** iOS: `CYLWebBrowserViewController` has `keepsServerErrorPage` (default false): a 401, 403 or 404 keeps the server's page, which counts as loaded; an answer with `Content-Length: 0` still shows the error page.
+- **[CN]** iOS：`CYLWebBrowserViewController` 新增 `keepsServerErrorPage`（默认 false）：401、403、404 保留服务器的页面并按已加载处理；`Content-Length: 0` 的应答仍显示错误页。
+- **[EN]** iOS error page: when another address fails over the entry of an address that WebKit refused, the error page names that other address.
+- **[CN]** iOS 错误页：在被 WebKit 拒绝的地址的历史条目之下另一个地址失败时，错误页显示那个地址。
+- **[EN]** iOS local server: the port is also held on `[::1]` when the system has an IPv6 loopback (another port is taken if it is in use there); `start(token:)` refuses an empty token (pass nil for none).
+- **[CN]** iOS 本地服务：系统有 IPv6 回环时，同一端口在 `[::1]` 上也被占住（该处已被占用时换一个端口）；`start(token:)` 拒绝空令牌（不要令牌时传 nil）。
 - **[EN]** Ajax hook: a hooked request raises the `xhr.upload` events, in one step, and `responseType` `document` gives a Document, also for a synchronous request (text before). Limits: `docs/AjaxHook.md`.
 - **[CN]** Ajax hook：被 hook 的请求触发 `xhr.upload` 事件（只有一步）；`responseType` 为 `document` 时得到 Document，同步请求也是（以前是文本）。限制见 `docs/AjaxHook.md`。
 - **[EN]** Ajax: with responseType document, document keeps text/xml, application/xhtml+xml and image/svg+xml; on a page that requires Trusted Types the hook uses the policy "cylwebview" and document is null when the page refuses it; overrideMimeType set before open is kept.
@@ -65,8 +79,8 @@
 - **[CN]** Flutter 与 React Native：CYLLocalServer 可在 Android 上启动本地 Web 服务器（启动、停止、origin）。
 - **[EN]** Flutter, React Native: CYLLocalServer.start() has exampleRoutes off by default; with it on there is always a token, returned as token.
 - **[CN]** Flutter、React Native：CYLLocalServer.start() 的 exampleRoutes 默认关闭；开启时总有令牌，并以 token 返回。
-- **[EN]** Local server: listens on 127.0.0.1 and ::1; answers only loopback Host names and allowedHosts (403 otherwise); refuses an empty token; logs at most 4 KiB of a body, and the Flutter and React Native server logs nothing.
-- **[CN]** 本地服务：监听 127.0.0.1 与 ::1；只应答回环主机名与 allowedHosts（否则 403）；拒绝空令牌；请求日志每个请求体最多 4 KiB，Flutter 与 React Native 的服务不记录日志。
+- **[EN]** Local server on Android, Flutter, React Native and HarmonyOS: listens on 127.0.0.1 and ::1; answers only loopback Host names and allowedHosts (403 otherwise); refuses an empty token; logs at most 4 KiB of a body, and the Flutter and React Native server logs nothing.
+- **[CN]** Android、Flutter、React Native、HarmonyOS 的本地服务：监听 127.0.0.1 与 ::1；只应答回环主机名与 allowedHosts（否则 403）；拒绝空令牌；请求日志每个请求体最多 4 KiB，Flutter 与 React Native 的服务不记录日志。
 - **[EN]** Android, Flutter: stopping the local server no longer blocks the main thread while a handler runs.
 - **[CN]** Android、Flutter：处理器运行时停止本地服务不再阻塞主线程。
 - **[EN]** Android local server example routes: /sso/final answers text when the app has no sso.html; the test cookies expire after 60 s (HarmonyOS example too).
