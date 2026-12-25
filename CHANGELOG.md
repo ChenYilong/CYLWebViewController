@@ -97,8 +97,8 @@
 - **[CN]** 示例（Flutter、React Native、HarmonyOS）：自带域名映射的卡片，只有映射包含它的每个域名时才运行。
 - **[EN]** HarmonyOS example: the Test panel has the Showcase group; /echo says who sent the request (sentBy).
 - **[CN]** HarmonyOS 示例：测试面板新增“展示（Showcase）”组；/echo 返回请求的发送者（sentBy）。
-- **[EN]** HarmonyOS host mapping proxy: responses are delivered whole; it holds at most 64 MiB per connection and 128 MiB in total; a plain http body over 16 MiB gets 413; a failed send or a cancelled request ends the connection; each address has 10 s to connect.
-- **[CN]** HarmonyOS 域名映射代理：应答完整送达；每个连接最多缓存 64 MiB，总计 128 MiB；超过 16 MiB 的明文 http body 返回 413；发送失败或请求取消时结束连接；每个地址的连接时限 10 秒。
+- **[EN]** HarmonyOS host mapping proxy: responses are delivered whole; it holds at most 64 MiB per connection and 160 MiB in total; a plain http body over 16 MiB gets 413; a failed send or a cancelled request ends the connection; each address has 10 s to connect.
+- **[CN]** HarmonyOS 域名映射代理：应答完整送达；每个连接最多缓存 64 MiB，总计 160 MiB；超过 16 MiB 的明文 http body 返回 413；发送失败或请求取消时结束连接；每个地址的连接时限 10 秒。
 - **[EN]** HarmonyOS: a mapped IPv6 address written with brackets now connects.
 - **[CN]** HarmonyOS：带方括号写的映射 IPv6 地址现在可以连接。
 - **[EN]** HarmonyOS: an excluded top page with a sandbox CSP is no longer hooked, so its requests work.
