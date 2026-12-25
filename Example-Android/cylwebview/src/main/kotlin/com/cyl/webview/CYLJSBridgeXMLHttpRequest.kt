@@ -32,9 +32,12 @@ fun interface CYLJSBridgeAjaxConnectionFactory {
     fun open(url: String): HttpURLConnection?
 
     companion object {
-        /** [EN] `URL(url).openConnection()`. [CN] 即 `URL(url).openConnection()`。 */
+        /** [EN] `URL(url).openConnection()`, through the local proxy with `CYLWebViewHttpDns.proxiesAjax`. [CN] 即 `URL(url).openConnection()`；开启 `CYLWebViewHttpDns.proxiesAjax` 时经由本地代理。 */
         @JvmField
-        val Default = CYLJSBridgeAjaxConnectionFactory { url -> URL(url).openConnection() as? HttpURLConnection }
+        val Default = CYLJSBridgeAjaxConnectionFactory { url ->
+            val proxy = CYLWebViewHttpDns.ajaxProxy(url)
+            (if (proxy == null) URL(url).openConnection() else URL(url).openConnection(proxy)) as? HttpURLConnection
+        }
     }
 }
 
