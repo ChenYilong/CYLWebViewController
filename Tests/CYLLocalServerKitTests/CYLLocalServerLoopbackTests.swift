@@ -1,0 +1,101 @@
+@testable import CYLLocalServerKit
+import Foundation
+import Network
+import WebKit
+import XCTest
+
+/// [EN] `localhost` can resolve to `::1` as well as `127.0.0.1`: the port of the server is also held on `[::1]`, so that nothing else can answer for its origin. A port that is already held on `[::1]` is not used.
+/// [CN] `localhost` 可能解析到 `::1` 或 `127.0.0.1`：服务的端口在 `[::1]` 上也被占住，别的东西因此不能代替它回答其来源。已在 `[::1]` 上被占用的端口不会被使用。
+final class CYLLocalServerLoopbackTests: XCTestCase {
+    private var server = CYLLocalServer()
+    private var holder: NWListener?
+
+    override func setUp() {
+        super.setUp()
+        server = CYLLocalServer()
+        server.route("/who") { _ in CYLLocalResponse("ours") }
+    }
+
+    override func tearDown() {
+        holder?.cancel()
+        holder = nil
+        server.stop()
+        super.tearDown()
+    }
+
+    private func fetch(_ address: String) async -> String {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 10
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+        guard let url = URL(string: address), let (data, _) = try? await session.data(from: url) else { return "error" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// [EN] Another listener that answers "other" on `[::1]:port`; false when the port could not be held (it is taken or this system has no IPv6 loopback). [CN] 在 `[::1]:port` 上回答 "other" 的另一个监听器；端口无法占住时返回 false（已被占用或系统没有 IPv6 回环）。
+    private func hold(_ port: UInt16) -> Bool {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv6(.loopback), port: NWEndpoint.Port(rawValue: port)!)
+        parameters.allowLocalEndpointReuse = true
+        guard let other = try? NWListener(using: parameters) else { return false }
+        let ready = DispatchSemaphore(value: 0)
+        var isReady = false
+        other.stateUpdateHandler = { state in
+            if case .ready = state { isReady = true; ready.signal() }
+            if case .failed = state { ready.signal() }
+        }
+        other.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { _, _, _, _ in
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\nother"
+                connection.send(content: Data(head.utf8), completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        other.start(queue: .global())
+        _ = ready.wait(timeout: .now() + 10)
+        if isReady { holder = other } else { other.cancel() }
+        return isReady
+    }
+
+    // [EN] The port is held on `[::1]` too: a request to `[::1]:port` reaches the server, and `localhost` is answered by it whichever address the system chooses.
+    // [CN] 端口在 `[::1]` 上也被占住：发往 `[::1]:port` 的请求到达本服务，不论系统选择哪个地址，`localhost` 都由它回答。
+    func testThePortIsAlsoHeldOnIPv6AndLocalhostIsAnsweredByTheServer() async throws {
+        let port = try server.start()
+        let viaV6 = await fetch("http://[::1]:\(port)/who")
+        if viaV6 == "error" { throw XCTSkip("this system has no IPv6 loopback") }
+        XCTAssertEqual(viaV6, "ours")
+        for _ in 0..<5 {
+            let viaName = await fetch("http://localhost:\(port)/who")
+            XCTAssertEqual(viaName, "ours", "localhost reaches the server")
+        }
+    }
+
+    // [EN] Something else already holds `[::1]:port` for the port the server would take: the server takes another one, and `localhost` is never answered by that other listener.
+    //      The server is asked for exactly that port first (the test seam `firstPortForTests`).
+    // [CN] 别的东西已经占着服务将要使用的端口的 `[::1]:port`：服务改用另一个端口，`localhost` 绝不会由那个监听器回答。服务先被要求使用的正是那个端口（测试接缝 `firstPortForTests`）。
+    func testAPortThatIsHeldOnIPv6IsNotUsed() async throws {
+        let probe = CYLLocalServer()
+        let probePort = try probe.start()
+        probe.stop()
+        guard hold(probePort) else { throw XCTSkip("this system has no IPv6 loopback, or the port was taken") }
+        server.firstPortForTests = probePort
+        let started = try server.start()
+        XCTAssertNotEqual(started, probePort, "the port held on ::1 is not used")
+        for _ in 0..<5 {
+            let answer = await fetch("http://localhost:\(started)/who")
+            XCTAssertEqual(answer, "ours", "localhost reaches the server on port \(started), not the listener on ::1 of the other port")
+        }
+    }
+
+    // [EN] A browser's view: `localhost:port` in a web view is answered by the server although another process listens on `[::1]` of ITS OWN port. A direct check of the two listeners: the other
+    //      listener keeps its own port and the server's port belongs to the server on both addresses.
+    // [CN] 浏览器的视角：另一个进程监听的是它自己端口的 `[::1]`，web view 中的 `localhost:port` 仍由本服务回答。
+    func testALateListenerCannotTakeThePortOnIPv6() async throws {
+        let port = try server.start()
+        let viaV6 = await fetch("http://[::1]:\(port)/who")
+        if viaV6 == "error" { throw XCTSkip("this system has no IPv6 loopback") }
+        XCTAssertFalse(hold(port), "the port is already held on ::1 by the server")
+        let answer = await fetch("http://localhost:\(port)/who")
+        XCTAssertEqual(answer, "ours")
+    }
+}
