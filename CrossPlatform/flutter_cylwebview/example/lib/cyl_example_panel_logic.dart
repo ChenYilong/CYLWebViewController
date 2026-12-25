@@ -250,7 +250,10 @@ class CYLPanelRow {
 
 /// [EN] The outcome of one run: one row per check, the first row is the load itself. [CN] 一次运行的结果：每项检查一行，第一行是加载本身。
 class CYLPanelRun {
-  const CYLPanelRun(this.rows, {this.timedOut = false});
+  const CYLPanelRun(this.rows, {this.timedOut = false, this.otherError = false});
+
+  /// [EN] A card that expects a failure got one with another text. [CN] 期望失败的卡片得到了另一种文字的失败。
+  final bool otherError;
 
   final List<CYLPanelRow> rows;
 
@@ -308,7 +311,7 @@ CYLPanelRun cylPanelRun({required bool expectLoadFail, required bool loaded, Str
     first,
     if (!expectLoadFail)
       for (final probe in probes) loaded ? probe : CYLPanelRow(probe.id, probe.label, false, 'page did not load', skipped: probe.skipped),
-  ]);
+  ], otherError: expectLoadFail && !loaded && !first.ok);
 }
 
 String _names(List<CYLPanelRow> rows) => rows.take(4).map((row) => row.label.toLowerCase()).join(', ') + (rows.length > 4 ? ', ...' : '');
@@ -319,7 +322,9 @@ CYLPanelOutcome cylSingle(CYLPanelRun run, bool expectLoadFail) {
       ? 'Timed out after $cylLimitSeconds s: the page neither loaded nor was refused, so this is not a pass'
       : expectLoadFail && run.passed
       ? 'Page did not load: expected'
-      : expectLoadFail
+      : expectLoadFail && run.otherError
+          ? 'Page did not load, but not with the error this scenario expects'
+          : expectLoadFail
           ? 'Page loaded, but this scenario expects it not to load'
           : run.passed
               ? '${run.score} checks passed'

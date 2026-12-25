@@ -306,6 +306,8 @@ export type CYLRun = {
   rows: CYLRow[];
   /** [EN] The page neither finished nor failed in `CYL_LIMIT_SECONDS` s: its own result, never a pass (Android: `timedOut`). [CN] 页面在 `CYL_LIMIT_SECONDS` 秒内既没有结束也没有失败：单独的结果，绝不算通过（Android：`timedOut`）。 */
   timedOut?: boolean;
+  /** [EN] A card that expects a failure got one with another text. [CN] 期望失败的卡片得到了另一种文字的失败。 */
+  otherError?: boolean;
 };
 
 /** [EN] Seconds a run may take before it counts as timed out. [CN] 一次运行超过多少秒算超时。 */
@@ -378,7 +380,7 @@ export function cylRun(expectLoadFail: boolean, loaded: boolean, loadError: stri
     ? { id: 'load', label: 'Page did not load: expected', ok: !loaded && (loadErrorContains === null || (loadError ?? '').includes(loadErrorContains)), value: loaded ? 'it loaded' : (loadError ?? 'did not load') }
     : { id: 'load', label: 'Page loads', ok: loaded, value: loaded ? 'loaded' : (loadError ?? 'did not load') };
   const rest = expectLoadFail ? [] : probes.map((row): CYLRow => (loaded ? row : { id: row.id, label: row.label, ok: false, value: 'page did not load' }));
-  return { rows: [first, ...rest] };
+  return { rows: [first, ...rest], otherError: expectLoadFail && !loaded && !first.ok };
 }
 
 /** [EN] A run that could not finish (the load failed, or `timedOut`: 30 s passed). [CN] 未能完成的运行（加载失败，或 `timedOut`：超过 30 秒）。 */
@@ -406,6 +408,8 @@ export function cylSingle(run: CYLRun, expectLoadFail: boolean): CYLOutcome {
     : expectLoadFail
     ? passed
       ? 'Page did not load: expected'
+      : run.otherError
+      ? 'Page did not load, but not with the error this scenario expects'
       : 'Page loaded, but this scenario expects it not to load'
     : passed
       ? cylScore(run) + ' checks passed'

@@ -84,9 +84,11 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     // [EN] The address of the latest failed load: WebView may commit its own error document for it. [CN] 最近一次加载失败的地址：WebView 可能为它提交自己的错误文档。
     private var lastFailedUrl: String? = null
 
-    override fun onPageCommitted(url: String?) {
-      super.onPageCommitted(url)
-      if (url != null && url != lastFailedUrl && !cylIsGivenHtmlAddress(url, givenHtmlBase)) showsGivenHtml = false
+    // [EN] A new document of another address: a `pushState` of the HTML has no page start before it. [CN] 另一地址的新文档：HTML 自身的 `pushState` 之前没有页面开始事件。
+    private var startedElsewhere = false
+
+    override fun onHistoryCommitted(url: String) {
+      if (startedElsewhere && url != lastFailedUrl && !cylIsGivenHtmlAddress(url, givenHtmlBase)) showsGivenHtml = false
     }
 
     // [EN] The error page over a page given as HTML: its Retry gives the HTML again. [CN] 盖在 HTML 页面上的错误页：其“重试”重新给出 HTML。
@@ -101,6 +103,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     fun loadHtml(html: String, baseUrl: String?) {
       willLoad()
       showsGivenHtml = true
+      startedElsewhere = false
       givenHtmlBase = baseUrl
       webView.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
     }
@@ -126,6 +129,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
       super.onPageStarted(url)
       retryGivesHtml = false
       lastFailedUrl = null
+      startedElsewhere = url != null && !cylIsGivenHtmlAddress(url, givenHtmlBase)
       sendLoadState("started", url = url)
     }
 

@@ -34,6 +34,7 @@ object CYLPanelWords {
         "page_did_not_load" to "page did not load",
         "timed_out_after" to "Timed out after %1\$d s: the page neither loaded nor was refused, so this is not a pass",
         "loaded_unexpectedly" to "Page loaded, but this scenario expects it not to load",
+        "failed_otherwise" to "Page did not load, but not with the error this scenario expects",
         "checks_passed" to "%1\$s checks passed",
         "checks_failed" to "%1\$s checks passed, failed: %2\$s",
         "column_result" to "Result",
@@ -147,7 +148,7 @@ class CYLPanelCard(
 class CYLPanelRow(val id: String, val label: String, val ok: Boolean, val value: String)
 
 /** [EN] The outcome of one run: whether the page loaded, and one row per check (the first row is the load itself). [CN] 一次运行的结果：页面是否加载，以及每项检查一行（第一行是加载本身）。 */
-class CYLPanelRun(val rows: List<CYLPanelRow>, val timedOut: Boolean = false, val notes: List<String> = emptyList()) {
+class CYLPanelRun(val rows: List<CYLPanelRow>, val timedOut: Boolean = false, val notes: List<String> = emptyList(), val otherError: Boolean = false) {
     val passedCount: Int get() = rows.count { it.ok }
     val passed: Boolean get() = rows.all { it.ok }
     val score: String get() = "$passedCount/${rows.size}"
@@ -199,17 +200,19 @@ object CYLPanelLogic {
         } else {
             CYLPanelRow("load", CYLPanelWords.of("page_loads"), loaded, if (loaded) CYLPanelWords.of("loaded") else loadError ?: CYLPanelWords.of("did_not_load"))
         }
-        return CYLPanelRun(listOf(first) + if (expectLoadFail) emptyList() else probes.map { if (loaded) it else CYLPanelRow(it.id, it.label, false, CYLPanelWords.of("page_did_not_load")) })
+        return CYLPanelRun(listOf(first) + if (expectLoadFail) emptyList() else probes.map { if (loaded) it else CYLPanelRow(it.id, it.label, false, CYLPanelWords.of("page_did_not_load")) },
+            otherError = expectLoadFail && !loaded && !first.ok)
     }
 
     /** [EN] [run] with the line that says the mapping was not used; it is no row, so it counts neither as passed nor as failed. [CN] 给 [run] 加一行说明映射未被使用；它不是检查行，因此既不算通过也不算失败。 */
-    fun mappingNotApplied(run: CYLPanelRun): CYLPanelRun = CYLPanelRun(run.rows, run.timedOut, run.notes + CYLPanelWords.of("mapping_not_applied"))
+    fun mappingNotApplied(run: CYLPanelRun): CYLPanelRun = CYLPanelRun(run.rows, run.timedOut, run.notes + CYLPanelWords.of("mapping_not_applied"), run.otherError)
 
     /** [EN] The summary of a single run. [CN] 单次运行的总结。 */
     fun single(run: CYLPanelRun, expectLoadFail: Boolean): CYLPanelOutcome {
         val text = when {
             run.timedOut -> CYLPanelWords.of("timed_out_after", LIMIT_SECONDS)
             expectLoadFail && run.passed -> CYLPanelWords.of("not_loaded_expected")
+            expectLoadFail && run.otherError -> CYLPanelWords.of("failed_otherwise")
             expectLoadFail -> CYLPanelWords.of("loaded_unexpectedly")
             run.passed -> CYLPanelWords.of("checks_passed", run.score)
             else -> CYLPanelWords.of("checks_failed", run.score, names(run.rows.filter { !it.ok }))

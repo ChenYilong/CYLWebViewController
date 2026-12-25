@@ -834,6 +834,18 @@ export struct CYLExampleBrowserPage {
   }
 
   // [EN] The container reports the end of a load. [CN] 容器上报加载结束。
+  // [EN] The end of a demo can make the browser again and change the mapping: both first. [CN] 示例结束可能重新创建浏览器并改变映射：先等两者完成。
+  private async openCase(c: CYLCase): Promise<void> {
+    try {
+      await this.browserReady;
+      await this.mappingReady;
+      this.controller.loadUrl(cylExampleScenarioAddress(c));
+    } catch (error) {
+      this.mappingReady = Promise.resolve();
+      this.message = (error as Error).message;
+    }
+  }
+
   // [EN] A load that throws ends the card as "did not run". [CN] 抛出异常的加载使卡片以“未运行”结束。
   private loadPending(c: CYLCase): void {
     try {
@@ -1129,8 +1141,8 @@ export struct CYLExampleBrowserPage {
     Column({ space: 8 }) {
       Button('Open the page').height(32).fontSize(13).onClick((): void => {
         this.endShowcase();
-        this.controller.loadUrl(cylExampleScenarioAddress(c));
         this.showsPanel = false;
+        this.openCase(c);
       })
       Row({ space: 8 }) {
         Button('I saw it').height(32).fontSize(13).layoutWeight(1).onClick((): void => {

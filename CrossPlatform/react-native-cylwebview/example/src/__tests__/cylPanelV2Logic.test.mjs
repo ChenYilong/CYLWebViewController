@@ -296,3 +296,9 @@ test('an IP part with a leading zero is refused', async () => {
   for (const text of ['08.8.8.8', '01.2.3.4', '010.0.0.1', '::1.2.3.04']) assert.equal((await import('../cylPanelV2Logic.ts')).cylIsIpLiteral(text), false, text);
   for (const text of ['0.0.0.0', '10.0.0.1', '::1.2.3.4', '2001:0db8::1']) assert.equal((await import('../cylPanelV2Logic.ts')).cylIsIpLiteral(text), true, text);
 });
+
+test('a failure with another text is not called a load', async () => {
+  const { cylSingle } = await import('../cylPanelV2Logic.ts');
+  const run = cylRun(true, false, 'net::ERR_CONNECTION_REFUSED', [], false, 'HTTP 503');
+  assert.equal(cylSingle(run, true).summary, 'Page did not load, but not with the error this scenario expects');
+});

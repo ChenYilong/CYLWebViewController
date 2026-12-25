@@ -17,6 +17,7 @@
     <string name="cyl_word_page_did_not_load">"页面未加载"</string>
     <string name="cyl_word_timed_out_after">"%1$d 秒后超时：页面既未加载也未被拒绝，不算通过"</string>
     <string name="cyl_word_loaded_unexpectedly">"页面加载了，但本场景预期它不应加载"</string>
+    <string name="cyl_word_failed_otherwise">"页面没有加载，但错误不是本场景预期的那一种"</string>
     <string name="cyl_word_checks_passed">"%1$s 项检查通过"</string>
     <string name="cyl_word_checks_failed">"%1$s 项检查通过，失败：%2$s"</string>
     <string name="cyl_word_column_result">"结果"</string>

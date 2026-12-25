@@ -17,6 +17,7 @@
     <string name="cyl_word_page_did_not_load">"page did not load"</string>
     <string name="cyl_word_timed_out_after">"Timed out after %1$d s: the page neither loaded nor was refused, so this is not a pass"</string>
     <string name="cyl_word_loaded_unexpectedly">"Page loaded, but this scenario expects it not to load"</string>
+    <string name="cyl_word_failed_otherwise">"Page did not load, but not with the error this scenario expects"</string>
     <string name="cyl_word_checks_passed">"%1$s checks passed"</string>
     <string name="cyl_word_checks_failed">"%1$s checks passed, failed: %2$s"</string>
     <string name="cyl_word_column_result">"Result"</string>

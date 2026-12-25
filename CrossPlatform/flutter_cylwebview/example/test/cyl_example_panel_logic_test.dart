@@ -242,4 +242,9 @@ void main() {
       expect(cylIsIpLiteral(text), isTrue, reason: text);
     }
   });
+
+  test('a failure with another text is not called a load', () {
+    final run = cylPanelRun(expectLoadFail: true, loaded: false, loadError: 'net::ERR_CONNECTION_REFUSED', loadErrorContains: 'HTTP 503');
+    expect(cylSingle(run, true).summary, 'Page did not load, but not with the error this scenario expects');
+  });
 }

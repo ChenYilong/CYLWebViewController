@@ -175,3 +175,12 @@ test('the page puts them back when the banner closes, and a changed tag closes t
   assert.match(body(page, 'private async startAndLoad('), /await this\.browserReady/);
   assert.match(body(page, 'private async prepareShowcase('), /this\.demoSwitches\.remember\(/);
 });
+
+// [EN] The demo's end can make the browser again: a page is opened once it is there. [CN] 示例结束可能重新创建浏览器：待其就绪后再打开页面。
+test('Open the page waits for the browser and the mapping', () => {
+  const page = source('example/CYLExamplePages.ets');
+  assert.match(body(page, "Button('Open the page')"), /this\.endShowcase\(\);\s*this\.showsPanel = false;\s*this\.openCase\(c\);/);
+  const open = body(page, 'private async openCase(c: CYLCase): Promise<void> {');
+  assert.ok(open.indexOf('await this.browserReady') >= 0 && open.indexOf('await this.mappingReady') > open.indexOf('await this.browserReady'));
+  assert.ok(open.indexOf('this.controller.loadUrl(') > open.indexOf('await this.mappingReady'));
+});

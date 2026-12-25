@@ -348,6 +348,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
                 if (url != null && url != "about:blank") lastCommittedAddress = url
+                if (url != null) onHistoryCommitted(url)
                 heldSslErrors.clear()
                 loadReport.historyStepped()
                 pageLifecycle.documentCommitted()
@@ -831,6 +832,9 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         // [CN] 地址栏显示正在加载的地址；加载失败时不会走到 doUpdateVisitedHistory。
         onAddressChanged(url)
     }
+
+    // [EN] A navigation was committed (also a `pushState`): [url] is what the history holds now. [CN] 导航已提交（含 `pushState`）：[url] 是历史中当前的地址。
+    protected open fun onHistoryCommitted(url: String) {}
 
     /**
      * [EN] The first content of the page is visible (`WebViewClient.onPageCommitVisible`, after [onPageStarted] and

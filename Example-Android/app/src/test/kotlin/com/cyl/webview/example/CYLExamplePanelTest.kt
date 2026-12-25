@@ -182,4 +182,11 @@ class CYLExamplePanelTest {
         for (text in listOf("08.8.8.8", "01.2.3.4", "010.0.0.1", "::1.2.3.04")) assertFalse(text, cylIsIpLiteral(text))
         for (text in listOf("0.0.0.0", "10.0.0.1", "::1.2.3.4", "2001:0db8::1")) assertTrue(text, cylIsIpLiteral(text))
     }
+
+    @Test
+    fun aFailureWithAnotherTextIsNotCalledALoad() {
+        val run = CYLPanelLogic.run(true, false, "net::ERR_CONNECTION_REFUSED", emptyList(), loadErrorContains = "HTTP 503")
+        assertEquals("Page did not load, but not with the error this scenario expects", CYLPanelLogic.single(run, true).summary)
+        assertEquals("Page loaded, but this scenario expects it not to load", CYLPanelLogic.single(CYLPanelLogic.run(true, true, null, emptyList()), true).summary)
+    }
 }
