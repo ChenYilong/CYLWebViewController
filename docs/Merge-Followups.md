@@ -339,7 +339,7 @@ TODO：
 
 ### All platforms / 全平台
 - [ ] Redirect rules of hooked requests: compare them once more with the Fetch standard. / 被 hook 请求的重定向规则：与 Fetch 标准再核对一遍。
-- [ ] `fetch('')` in a `srcdoc` iframe asks for `about:srcdoc`. May wait: only the empty address; other relative addresses work. / `srcdoc` iframe 中的 `fetch('')` 请求的是 `about:srcdoc`。可后续处理：仅限空地址，其他相对地址正常。
+- [x] `fetch('')` in a `srcdoc` iframe asks for `about:srcdoc`. May wait: only the empty address; other relative addresses work. / `srcdoc` iframe 中的 `fetch('')` 请求的是 `about:srcdoc`。可后续处理：仅限空地址，其他相对地址正常。 DONE (CHANGELOG, `fetch('')` in `srcdoc`). / 已完成（见 CHANGELOG）。
 - [ ] No library supports downloads, and no document says so. May wait: same on `master`. / 各库均不支持下载，且无文档说明。可后续处理：`master` 相同。
 - [ ] The bridge script adds `allow-scripts` to every sandboxed iframe, which weakens the page's own sandbox. May wait: same on `master`. / 桥接脚本给沙箱 iframe 加 `allow-scripts`，削弱页面自身沙箱。可后续处理：`master` 相同。
 - [ ] Platforms other than iOS do not run the shared checks file. May wait: test coverage only. / iOS 以外的平台不运行共享检查文件。可后续处理：仅测试覆盖。
@@ -352,7 +352,7 @@ TODO：
 - [x] iOS limits the size of hooked answers (`ajaxMaxResponseBytes`). / iOS 对 hook 请求的应答大小设有上限。
 - [x] Through the libcurl engine a 3xx without Location gives status 0 (needs a change in CYLCURLNetworking). May wait: needs another repository. / 经 libcurl 引擎，无 Location 的 3xx 得到状态 0。可后续处理：需要另一个仓库。 DONE 2026-12-25: with CYLCURLNetworking 1.101.2. / 2026-12-25 已随 CYLCURLNetworking 1.101.2 解决。
 - [ ] The iOS hook script is injected into every frame, also frames outside `allowedOriginRules` (their messages and synchronous calls are dropped). May wait: same on `master`. / iOS 的 hook 脚本注入每个 frame，包括 `allowedOriginRules` 之外的 frame（它们的消息与同步调用会被丢弃）。可后续处理：`master` 相同。
-- [ ] There is no `fallbackToSystemDns` switch and no list of addresses per host, and no document says why. May wait: same on `master`. / 没有系统 DNS 回退开关和多地址支持，且无说明。可后续处理：`master` 相同。
+- [x] There is no `fallbackToSystemDns` switch and no list of addresses per host, and no document says why. May wait: same on `master`. / 没有系统 DNS 回退开关和多地址支持，且无说明。可后续处理：`master` 相同。 DONE: `CYLWebHostMapping.setHostAddresses`, `CYLWebHostMapping.fallbackToSystemDns`. / 已完成：同上两个接口。
 - [ ] HTTPS with a mapped host is not tested through the engine. May wait: needs another repository (the engine cannot trust a test certificate). / 引擎下映射主机的 HTTPS 未测试。可后续处理：需要另一个仓库（引擎无法信任测试证书）。
 - [ ] The local server's `resumeAfterBackground` returns early on `.waiting`, with no restart test. May wait: same on `master`. / 本地服务器在 `.waiting` 时提前返回，无重启测试。可后续处理：`master` 相同。
 - [ ] `document.cookie` with the hook throws a TypeError in the page when the native side gives no answer, because `syncCall` returns null (`TS/src/hook/CYLJSBridgeCookieHook.ts:29`, the shared script; the cookie hooks are on by default only on iOS). Repair: return an empty string or the browser's own value. May wait: same on `master`. / 原生端不应答时，hook 下的 `document.cookie` 在页面抛 TypeError，因为 `syncCall` 返回 null（共享脚本；Cookie hook 仅在 iOS 上默认开启）。修复：返回空字符串或浏览器自身的值。可后续处理：`master` 相同。
@@ -369,17 +369,17 @@ TODO：
 - [ ] CYLLocalProxy needs a separate connect limit for mapped addresses. May wait: the proxy is in another repository. / CYLLocalProxy 需要单独的映射地址连接时限。可后续处理：代理在另一个仓库。
 - [ ] With `shrinkResources` on, the app crashes at launch in CYLTabBarController. May wait: needs another repository; shrinking is off in the committed config. / 开启 `shrinkResources` 时应用启动崩溃。可后续处理：需要另一个仓库；提交的配置未开启缩减。
 - [ ] An SSL error of a POST or of Back shows no error page. May wait: same on `master`, which shows the page in fewer cases. / POST 或后退的 SSL 错误无错误页。可后续处理：`master` 相同，且它显示错误页的情况更少。
-- [ ] A panel run is not cancelled when its view is destroyed. May wait: example app only. / 视图销毁时面板运行未取消。可后续处理：仅示例应用。
-- [ ] The demo and the switches stay active during a run. May wait: example app only. / 运行期间演示与开关仍可操作。可后续处理：仅示例应用。
-- [ ] A blank mapping gives a false Passed. May wait: example app only. / 空白映射得到错误的“通过”。可后续处理：仅示例应用。
-- [ ] A case's mapping stays for the next scenario. May wait: example app only. / 用例映射残留到下一场景。可后续处理：仅示例应用。
-- [ ] Run all looks enabled after leaving the detail view. May wait: example app only. / 离开详情页后“全部运行”看似可点。可后续处理：仅示例应用。
+- [x] A panel run is not cancelled when its view is destroyed. May wait: example app only. / 视图销毁时面板运行未取消。可后续处理：仅示例应用。 DONE 2026-12-25: the run stops with its view. / 已完成：运行随视图销毁而停止。
+- [x] The demo and the switches stay active during a run. May wait: example app only. / 运行期间演示与开关仍可操作。可后续处理：仅示例应用。 DONE 2026-12-25: they are locked during a run. / 已完成：运行期间已锁定。
+- [x] A blank mapping gives a false Passed. May wait: example app only. / 空白映射得到错误的“通过”。可后续处理：仅示例应用。 DONE 2026-12-25: the mapping stays off and the result says so. / 已完成：映射保持关闭并在结果中注明。
+- [x] A case's mapping stays for the next scenario. May wait: example app only. / 用例映射残留到下一场景。可后续处理：仅示例应用。 DONE 2026-12-25: the earlier mapping is back after each case. / 已完成：每个用例后恢复原映射。
+- [x] Run all looks enabled after leaving the detail view. May wait: example app only. / 离开详情页后“全部运行”看似可点。可后续处理：仅示例应用。 DONE 2026-12-25: it is locked during a run. / 已完成：运行期间已锁定。
 - [ ] The finished count includes refused cards. May wait: example app only. / 完成计数包含被拒卡片。可后续处理：仅示例应用。
-- [ ] A malformed `%zz` token gives 500 instead of 403. May wait: same on `master`; a wrong token is still refused. / 错误令牌返回 500 而非 403。可后续处理：`master` 相同；错误令牌仍被拒绝。
+- [x] A malformed `%zz` token gives 500 instead of 403. May wait: same on `master`; a wrong token is still refused. / 错误令牌返回 500 而非 403。可后续处理：`master` 相同；错误令牌仍被拒绝。 DONE 2026-12-25: it answers 403. / 已完成：返回 403。
 - [ ] The pool can give a view with older origin rules. May wait: same on `master`. / 复用池可能给出旧源规则的视图。可后续处理：`master` 相同。
-- [ ] The preloader waits the full timeout for a page cancelled before it starts. May wait: it only delays preloading; it comes from this PR's fix for late callbacks of a timed-out page. / 预加载器对开始前取消的页面等满超时。可后续处理：仅推迟预加载；来自本 PR 对超时页面迟到回调的修复。
+- [x] The preloader waits the full timeout for a page cancelled before it starts. May wait: it only delays preloading; it comes from this PR's fix for late callbacks of a timed-out page. / 预加载器对开始前取消的页面等满超时。可后续处理：仅推迟预加载；来自本 PR 对超时页面迟到回调的修复。 DONE 2026-12-25: it goes on at once. / 已完成：立即继续。
 - [ ] A file input does nothing in the container (also Flutter and React Native). May wait: same on `master`. / 文件选择框无反应（Flutter、React Native 同样）。可后续处理：`master` 相同。
-- [ ] Verdict and status wording of the panel is English only, and the Ajax card does not say when there is no difference. May wait: example app only. / 面板结论仅英文，Ajax 卡片不提示无差异。可后续处理：仅示例应用。
+- [ ] Verdict and status wording of the panel is English only, and the Ajax card does not say when there is no difference. May wait: example app only. / 面板结论仅英文，Ajax 卡片不提示无差异。可后续处理：仅示例应用。 Since 2026-12-25 the wording is bilingual; the Ajax card half is open. / 自 2026-12-25 起文案为双语；Ajax 卡片一项仍待办。
 - [ ] CYLTableViewPlaceHolder ships no R8 rule for Google Material; the rule belongs in that repository. May wait: needs another repository. / CYLTableViewPlaceHolder 缺 R8 规则。可后续处理：需要另一个仓库。
 
 ### HarmonyOS

@@ -1,13 +1,13 @@
 # Example Showcase: demo sites that make each feature visible / 示例展示：让每个功能看得见的演示网站
 
-Task 38, 2026-12-18. Branch `feat/example-showcase` (PR into `feat/android-example-token`, PR #68). Android done; the other platforms are TODO (table at the end).
-任务 38，2026-12-18。分支 `feat/example-showcase`（PR 合入 `feat/android-example-token`，即 PR #68）。Android 已完成；其他平台待办（见文末表格）。
+Task 38, 2026-12-18. Branch `feat/example-showcase` (PR into `feat/android-example-token`, PR #68). Android and iOS done; the other platforms are TODO (table at the end).
+任务 38，2026-12-18。分支 `feat/example-showcase`（PR 合入 `feat/android-example-token`，即 PR #68）。Android 与 iOS 已完成；其他平台待办（见文末表格）。
 
 **Prompt (owner, Chinese, summarised) / 提示（负责人，中文摘要）：** keep designing the example UI so it is more intuitive; pick suitable websites, and where none exists write our own HTML sites and use the on-device web server to show how the component works.
 继续设计示例界面，让它更直观；挑选合适的网站，没有合适的就自己写 HTML 网站，并用手机端 Web 服务来展示组件的工作方式。
 
-**[EN]** The Test panel (docs/Example-Test-Panel.md) answers "does it still work?" with pass or fail. The **Showcase** answers "what does the component do?": a page a person who never read the docs can look at and tap for ten seconds, with the component on and off. It is the first group of the Test panel on the Android example: one card per demo, an **Open demo** button, and a dismissable **What to look at** banner above the page while it runs.
-**[CN]** 测试面板（docs/Example-Test-Panel.md）回答“还能不能用”，给出通过或失败。**展示（Showcase）** 回答“组件做了什么”：没读过文档的人看十秒、点几下就能明白的页面，并能看到组件开启与关闭的差别。它是 Android 示例测试面板的第一组：每个示例一张卡片、一个 **Open demo** 按钮，页面运行时上方有可关闭的 **What to look at** 横幅。
+**[EN]** The Test panel (docs/Example-Test-Panel.md) answers "does it still work?" with pass or fail. The **Showcase** answers "what does the component do?": a page a person who never read the docs can look at and tap for ten seconds, with the component on and off. It is the first group of the Test panel on the Android and iOS examples: one card per demo, an **Open demo** button, and a dismissable **What to look at** banner above the page while it runs.
+**[CN]** 测试面板（docs/Example-Test-Panel.md）回答“还能不能用”，给出通过或失败。**展示（Showcase）** 回答“组件做了什么”：没读过文档的人看十秒、点几下就能明白的页面，并能看到组件开启与关闭的差别。它是 Android 与 iOS 示例测试面板的第一组：每个示例一张卡片、一个 **Open demo** 按钮，页面运行时上方有可关闭的 **What to look at** 横幅。
 
 ## 1. Research: what the component shows a user / 调研：用户能看到组件的哪些功能
 
@@ -23,7 +23,8 @@ Read: README.md, docs/Examples.md, docs/Example-Test-Panel.md, docs/instructions
 | Ajax hook (XHR / fetch / form sent by the app; redirects per hop, CORS and preflight, bodies) | On iOS a URL protocol loses request bodies. | Bodies arrive intact; the hook is per web view. On Android the web view keeps bodies anyway. | `ajax` (side by side), `githubLogin` |
 | Cookies across hops and hosts | A login that hops between hosts loses its cookie. | One cookie jar per host, each hop carries the right cookie. Android has one store (no switch). | `cookies`, `sso`, `redirectCookie` |
 | Single sign-on chain | The failing scenario of the notes needs the original login system. | Reproduced offline: `/sso/start` -> `/sso/hop` -> `/sso/final`. | `sso` |
-| Cookie sync hooks, excluded pages, offline package | iOS only (`notReady` on Android in the shared file). | Not shown on Android: nothing to switch. | none (TODO iOS) |
+| Cookie sync hooks, offline package | iOS only (`notReady` on Android in the shared file). | Not shown on Android: nothing to switch. | none (TODO iOS) |
+| Excluded pages | iOS, Android, HarmonyOS. | A switch of the Test panel. | no Showcase demo |
 | Web view pool | The first page opens slower. | The next screen takes a ready web view. | none: the gain is milliseconds, not visible (no honest demo) |
 | HTTPDNS host mapping | A name no DNS knows cannot be opened; a polluted answer sends a page to 127.0.0.1. | `api.cyl.test=127.0.0.1` opens it, the server still sees the name. | `dns` (one after the other) |
 | Load lifecycle (progress bar, error page, Retry) | A white page. | Loading bar and stop button; "This page couldn't be loaded" with the reason. | `network`, `cleartext` |
@@ -40,7 +41,8 @@ Read: README.md, docs/Examples.md, docs/Example-Test-Panel.md, docs/instructions
 | Ajax 钩子（应用发出的 XHR / fetch / 表单；每一跳的重定向、CORS 与预检、请求体） | 在 iOS 上，URL 协议会丢失请求体。 | 请求体完整到达；钩子按 web view 生效。在 Android 上 web view 本来就保留请求体。 | `ajax`（并排）、`githubLogin` |
 | 跨跳转与跨主机的 Cookie | 在多个主机之间跳转的登录会丢失 Cookie。 | 每个主机一个 Cookie 罐，每一跳都带上正确的 Cookie。Android 只有一个存储（没有开关）。 | `cookies`、`sso`、`redirectCookie` |
 | 单点登录链 | 笔记中的失败场景需要原来的登录系统。 | 离线复现：`/sso/start` -> `/sso/hop` -> `/sso/final`。 | `sso` |
-| Cookie 同步钩子、排除页面、离线包 | 仅 iOS（共享文件中在 Android 上为 `notReady`）。 | Android 上不展示：没有可切换的开关。 | 无（iOS 待办） |
+| Cookie 同步钩子、离线包 | 仅 iOS（共享文件中在 Android 上为 `notReady`）。 | Android 上不展示：没有可切换的开关。 | 无（iOS 待办） |
+| 排除页面 | iOS、Android、HarmonyOS。 | 测试面板的开关。 | 没有展示示例 |
 | Web view 池 | 第一个页面打开较慢。 | 下一屏直接取用已准备好的 web view。 | 无：收益是毫秒级，看不出来（没有诚实的示例） |
 | HTTPDNS 主机映射 | 没有任何 DNS 认识的名字打不开；被污染的答复会把页面指到 127.0.0.1。 | `api.cyl.test=127.0.0.1` 可以打开，服务器仍看到这个名字。 | `dns`（先后对比） |
 | 加载生命周期（进度条、错误页、重试） | 一片白页。 | 加载条与停止按钮；“This page couldn't be loaded”并给出原因。 | `network`、`cleartext` |
@@ -74,9 +76,9 @@ Verified with `curl` from the development machine on 2026-12-18 and, for the one
 | `https://expired.badssl.com/`、`self-signed`、`wrong.host` | curl 拒绝该证书 | **组件什么也不显示**：上一页保留，地址栏保持加载状态（见发现） | 不作示例：这是平台行为，不是组件功能 |
 | `https://jsonplaceholder.typicode.com/todos/1` | 200 JSON | 未运行 | 不用：没有可展示的组件功能 |
 
-Everything else is our own page in `Example-Shared/web/showcase/` (static HTML, CSS and JS inline, dark mode with CSS variables, bilingual visible text, no external script or style, one identical `withToken` snippet): a request for a sub-file without the token is refused by the server, so nothing is loaded by URL. They use only the routes of the Android server (`/web/`, `/echo`, `/sso/start|hop|final`, `/status/<n>`, `/slow?ms=`, `/cookie`, `/dns`), which the iOS and HarmonyOS example servers also have. The iOS demo opens the pages (section 7); HarmonyOS has no Showcase yet. The node test checks a fixed route list, not a running server. **[CN]** 页面只用 Android 服务的路由（同上），iOS 与 HarmonyOS 的示例服务也有这些路由。iOS 演示应用已打开这些页面（见第 7 节）；HarmonyOS 还没有 Showcase。node 测试检查的是固定的路由列表，不是运行中的服务。
+Everything else is our own page in `Example-Shared/web/showcase/` (static HTML, CSS and JS inline, dark mode with CSS variables, bilingual visible text, no external script or style, one identical `withToken` snippet): a request for a sub-file without the token is refused by the server, so nothing is loaded by URL. They use only the routes of the Android server (`/web/`, `/echo`, `/sso/start|hop|final`, `/status/<n>`, `/slow?ms=`, `/cookie`, `/dns`), which the iOS and HarmonyOS example servers also have. The iOS demo opens the pages (section 7); HarmonyOS has no Showcase yet. The node test checks a fixed route list, not a running server.
 
-**[CN]** 其余都是我们自己写的页面，位于 `Example-Shared/web/showcase/`（静态 HTML，CSS 和 JS 内联，用 CSS 变量支持深色模式，可见文字为双语，没有外部脚本或样式，统一使用同一个 `withToken` 代码片段）：不带令牌请求子文件会被服务器拒绝，所以不会通过 URL 加载任何东西。页面只使用 Android 服务器的路由（`/web/`、`/echo`、`/sso/start|hop|final`、`/status/<n>`、`/slow?ms=`、`/cookie`、`/dns`），PR #57 的 iOS 服务器与 PR #62 的 HarmonyOS 服务器也有这些路由；在它们合并之前，iOS 只有 `DemoCheckServer`（`/echo`、`/cookies`），HarmonyOS 没有服务器，所以这些页面只能在 Android 上运行。node 测试检查的是固定的路由列表，不是运行中的服务器。
+**[CN]** 其余都是我们自己写的页面，位于 `Example-Shared/web/showcase/`（静态 HTML，CSS 和 JS 内联，用 CSS 变量支持深色模式，可见文字为双语，没有外部脚本或样式，统一使用同一个 `withToken` 代码片段）：不带令牌请求子文件会被服务器拒绝，所以不会通过 URL 加载任何东西。页面只使用 Android 服务器的路由（`/web/`、`/echo`、`/sso/start|hop|final`、`/status/<n>`、`/slow?ms=`、`/cookie`、`/dns`），iOS 与 HarmonyOS 的示例服务器也有这些路由。iOS 演示应用会打开这些页面（第 7 节）；HarmonyOS 还没有 Showcase。node 测试检查的是固定的路由列表，不是运行中的服务器。
 
 ## 3. The demos / 示例列表
 
@@ -152,7 +154,7 @@ Run on 2026-12-18 on emulator-5558 (1080x2400, API 37), debug build with the app
 2. **Ajax inspector on Android: the bodies agree, the sender differs (done on Android, 2026-12-19).** `/echo` of the Android example server now also answers `sentBy`: `web view` when the request has `X-Requested-With` or `Sec-Fetch-*` (the web view adds them), `app` when it has not (the app's own connection of the hook does not). The page shows it on the last line of each row; on the emulator the ON half reads `sent by: the app` and the OFF half `sent by: the web view`. A JVM test pins the route (`echoSaysWhoSentTheRequest`; only `X-Requested-With` is tested, `HttpURLConnection` refuses to send `Sec-*`). iOS answers it too since 2026-12-25, with its own rule (`CYLExampleSentBy`): `web view` when the request has `Sec-Fetch-Mode` or `Priority`, else `app`. To `127.0.0.1` WKWebView sends both; to a mapped name over plain http it sends no `Sec-Fetch-*`, only `Priority`; the app's own connection of the hook sent neither. `Origin` cannot be used: the hook sets it on a cross-origin request. Measured on an iOS 26.5 simulator with POST requests only; iOS 27.2 and a device were not measured. In the side by side demo the ON half reads `the app` for the four fetch / XHR rows and `the web view` for the HTML form, which is a navigation that WebKit sends; the OFF half reads `the web view` for all five. On `api.cyl.test` with the hook off the page reads `the web view` too (two rows were read on the page; all five requests carried `Priority`). With the hook on, the requests of that page to the mapped name failed (no address for the name), so that case has no data. The HarmonyOS server has no `sentBy` yet: the page shows no sender line there.
 3. The CVCM tag list draws a black board in dark mode inside a card (the library's default look). Per the examples rules that is fixed in CVCM, not in the example.
 4. The address bar shows the token of the local address (as the existing Local server scenarios do).
-5. `webViewPool`, `cookieSetHook`, `cookieGetHook`, hook page rules and offline package have no Showcase demo on Android (no visible effect or not on this platform).
+5. `webViewPool`, `cookieSetHook`, `cookieGetHook`, hook page rules (no demo written) and offline package have no Showcase demo on Android (no visible effect or not on this platform).
 6. **iOS: a call of a method that does not exist gets no answer.** `CYLJSBridgeMessageDispatcher` calls only a native caller's callback for it, so the page's callback never runs and the fourth button of `bridge` shows nothing (seen on the simulator, not changed here). The same page on a module or method that exists answers.
 
 **[CN]**
@@ -160,7 +162,7 @@ Run on 2026-12-18 on emulator-5558 (1080x2400, API 37), debug build with the app
 2. **Android 上的 Ajax 检查器：请求体一致，发送者不同（Android 已完成，2026-12-19）。**Android 示例服务的 `/echo` 现在还返回 `sentBy`：请求带有 `X-Requested-With` 或 `Sec-Fetch-*`（WebView 会加）时为 `web view`，没有时（钩子使用的 App 自己的连接不会加）为 `app`。页面在每行最后一行显示它；在模拟器上，开启的上半屏显示 `sent by: the app`，关闭的下半屏显示 `sent by: the web view`。一个 JVM 测试固定了该路由（`echoSaysWhoSentTheRequest`；只测了 `X-Requested-With`，`HttpURLConnection` 不允许发送 `Sec-*`）。iOS 自 2026-12-25 起也返回它，规则不同（`CYLExampleSentBy`）：请求带有 `Sec-Fetch-Mode` 或 `Priority` 时为 `web view`，否则为 `app`。WKWebView 向 `127.0.0.1` 两者都发；向明文 http 的映射域名不发 `Sec-Fetch-*`，只发 `Priority`；钩子所用的 App 自己的连接两者都没有发。不能用 `Origin`：钩子会在跨源请求上设置它。仅在 iOS 26.5 模拟器上用 POST 请求实测；iOS 27.2 与真机未测。并排示例中，开启的一半里四行 fetch / XHR 显示 `the app`，HTML 表单一行显示 `the web view`（它是由 WebKit 发送的导航）；关闭的一半五行都显示 `the web view`。钩子关闭时 `api.cyl.test` 上的页面同样显示 `the web view`（在页面上读了两行；五个请求都带有 `Priority`）。钩子开启时，该页面发往映射域名的请求失败了（域名没有地址），所以这一情形没有数据。HarmonyOS 的服务还没有 `sentBy`：该平台上页面不显示发送者一行。
 3. CVCM 标签列表在深色模式下于卡片内绘制出黑色底板（库的默认外观）。按示例规则，这应在 CVCM 中修复，而不是在示例中。
 4. 地址栏显示本地地址的令牌（与现有的本地服务场景一致）。
-5. `webViewPool`、`cookieSetHook`、`cookieGetHook`、钩子页面规则和离线包在 Android 上没有展示示例（没有可见效果，或不适用于该平台）。
+5. `webViewPool`、`cookieSetHook`、`cookieGetHook`、钩子页面规则（尚未编写示例）和离线包在 Android 上没有展示示例（没有可见效果，或不适用于该平台）。
 6. **iOS：调用不存在的方法没有应答。**`CYLJSBridgeMessageDispatcher` 此时只调用原生调用方的回调，页面的回调永远不会执行，因此 `bridge` 的第四个按钮不显示任何内容（模拟器上所见，本次未改）。存在的模块与方法正常应答。
 
 ## 7. Other platforms / 其他平台
@@ -172,7 +174,7 @@ Run on 2026-12-18 on emulator-5558 (1080x2400, API 37), debug build with the app
 | Platform | Status | What it needs |
 |:---|:---|:---|
 | Android | **done** | - |
-| iOS | Done (2026-12-25), looked at on an iOS 26.5 simulator, no device | The Showcase group, card and banner are in the demo (`CYLExampleShowcaseModel`, `CYLExampleShowcaseViewController`); data and pages are the shared ones. Looked at: `dns` (mapping ON, then OFF), `ajax` (side by side, all five rows), `bridge` (echo, sync call, event; the fourth button shows no answer, finding 6), `cookies` (both hosts), `sso` (the real run), `network` (the 4 s request and the 503 error page), `githubLogin` (hook ON, then OFF, nothing typed), `redirectCookie`. Dark mode (`dns`, the card), a large text size (`dns`, the card) and landscape (`ajax`, the halves are then left and right, the caption still says top and bottom) were each looked at once. |
+| iOS | Done (2026-12-25), looked at on an iOS 26.5 simulator, no device | The Showcase group, card and banner are in the demo (`CYLExampleShowcaseModel`, `CYLExampleShowcaseViewController`); data and pages are the shared ones. Looked at: `dns` (mapping ON, then OFF), `ajax` (side by side, all five rows), `bridge` (echo, sync call, event; the fourth button shows no answer, finding 6), `cookies` (both hosts), `sso` (the real run), `network` (the 4 s request and the 503 error page), `githubLogin` (hook ON, then OFF, nothing typed), `redirectCookie`. Dark mode (`dns`, the card), a large text size (`dns`, the card) and landscape (`ajax`, the halves are then left and right, the caption still says top and bottom) were each looked at once. On iOS 17.5 the `dns` demo cannot show the mapping, because WebKit sends plain http past the proxy (docs/Local-Server.md); other 17.x and 18.x versions were not measured. / iOS 17.5 上 `dns` 示例无法展示映射，因为 WebKit 发送普通 http 时绕过代理（docs/Local-Server.md）；其他 17.x 与 18.x 版本未测量。 |
 | Flutter | TODO | The local server wrapper (docs/Local-Server.md, TODO) first; then the group and banner in the example page, `hostMapping` and `ajaxHook` through the plugin; compare sequential only (one web view at a time in the widget tree). |
 | React Native | TODO | Same as Flutter; `ajaxHook` is one setting for the process (`CYLWebViewHost.config`), so compare is sequential, not side by side. |
 | HarmonyOS | TODO (re-checked 2026-12-22) | No Showcase group exists on HarmonyOS yet. The local server (task 36) exists, and `ajaxHook` and `hostMapping` are live switches now (platform matrix in docs/Example-Test-Panel.md), so `ajax` and `dns` could run too. Since `1e0265e` (2026-12-23) the HarmonyOS example server needs a token, as Android's: a random one per process plus a Host allow-list; card URLs keep `token={token}`, filled when the card runs (`CYLExampleScenarioLogic.ts`), and the Showcase pages need the token too. HAP built by the Windows session, not run on a device. |

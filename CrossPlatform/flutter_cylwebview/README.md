@@ -60,10 +60,13 @@ CYLWebView(controller: controller)
 - `controller.address` and `controller.onAddressChanged` follow the address the field shows; `controller.loadState` and
   `controller.onLoadStateChanged` give every step of a load (`CYLWebViewLoadState`: `started`, `progress` with 0 to 100,
   `finished`, `failed` with a description; `finished` also follows `failed`).
-- Calls on the controller before the native view exists are kept and sent when it does: the modules first, then the
-  last `loadUrl`. Events sent without a native view are dropped.
-- `controller.goBack()`, `controller.reload()` and `controller.stopLoading()` (Android) answer false when they did
-  nothing: `if (!await controller.goBack()) Navigator.of(context).pop();`
+- Modules and the last `loadUrl` set before the native view exists are kept and sent when it does: the modules first.
+  `goBack`, `reload` and `stopLoading` are not kept. Events sent without a native view are dropped.
+- `controller.canGoBack`, `controller.canGoForward` and `controller.onHistoryChanged` (Android) follow the page's
+  history. `await CYLJSBridgeConfig.setAjaxHookIncludedPageRules({'https://*.example.com'})` and
+  `setAjaxHookExcludedPageRules(...)` choose the pages the Ajax hook works for (all web views, from the next page).
+- `controller.goBack()`, `controller.reload()` and `controller.stopLoading()` (Android) answer false without a native
+  view; `goBack()` also when there is no page to go back to, `reload()` also when there is no address to load: `if (!await controller.goBack()) Navigator.of(context).pop();`
 - The transport of hooked requests (Android) is set in Kotlin before the first widget, for example in
   `FlutterActivity.configureFlutterEngine`: `CYLFlutterWebViewPlugin.ajaxConnectionFactory = myFactory`
   (a `CYLJSBridgeAjaxConnectionFactory`).
@@ -90,8 +93,11 @@ CYLWebView(controller: controller)
   （两个参数仅在创建原生视图时读取一次）。
 - `controller.address` 与 `controller.onAddressChanged` 跟随地址栏显示的地址；`controller.loadState` 与 `controller.onLoadStateChanged`
   给出加载的每一步（`CYLWebViewLoadState`：`started`、带 0 到 100 的 `progress`、`finished`、带原因的 `failed`；`failed` 之后也会有 `finished`）。
-- 原生视图创建之前对 controller 的调用会被保留，创建后发送：先模块，后最近一次 `loadUrl`。没有原生视图时发送的事件会被丢弃。
-- `controller.goBack()`、`controller.reload()` 与 `controller.stopLoading()`（Android）在什么都没做时返回 false：
+- 原生视图创建之前设置的模块与最近一次 `loadUrl` 会被保留，创建后发送：先模块。`goBack`、`reload` 与 `stopLoading` 不保留。没有原生视图时发送的事件会被丢弃。
+- `controller.canGoBack`、`controller.canGoForward` 与 `controller.onHistoryChanged`（Android）跟随网页历史。
+  `await CYLJSBridgeConfig.setAjaxHookIncludedPageRules({'https://*.example.com'})` 与 `setAjaxHookExcludedPageRules(...)`
+  选择 Ajax hook 生效的页面（对所有 WebView，自下一个页面起）。
+- 没有原生视图时，`controller.goBack()`、`controller.reload()` 与 `controller.stopLoading()`（Android）返回 false；没有可后退的页面时 `goBack()`、没有可加载的地址时 `reload()` 也返回 false：
   `if (!await controller.goBack()) Navigator.of(context).pop();`
 - 被接管请求的传输层（Android）在第一个组件之前用 Kotlin 设置，例如在 `FlutterActivity.configureFlutterEngine` 中：
   `CYLFlutterWebViewPlugin.ajaxConnectionFactory = myFactory`（一个 `CYLJSBridgeAjaxConnectionFactory`）。

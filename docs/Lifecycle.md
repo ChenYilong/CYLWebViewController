@@ -374,8 +374,8 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
 
 ## Limits / 已知限制
 
-- The engine alone (a `CYLWebView` outside `CYLWebViewContainer`, and so the Flutter and React Native plugins) does not run the page cleanup:
-  it has `releasePageResources()`, and the host calls it. The plugins do not yet.
+- The engine alone (a `CYLWebView` outside `CYLWebViewContainer`) does not run the page cleanup:
+  it has `releasePageResources()`, and the host calls it. The Flutter and React Native plugins host the container, which runs it.
 - `onPageStarted` arrives when the response is committed on the emulator's WebView (145): during the 4 seconds of `/slow.html` the HUD
   showed (from `onProgressChanged`), the address field still had the old text.
 - An HTTP error (status 400 or more) of the main frame shows the error page too, and so covers the server's own error page.
