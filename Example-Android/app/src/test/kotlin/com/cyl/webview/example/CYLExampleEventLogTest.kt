@@ -26,6 +26,8 @@ class CYLExampleEventLogTest {
         report("requestFailed", mapOf("url" to "https://a.example/y", "error" to "network error"))
         assertEquals(listOf("requestFailed https://a.example/y network error", "requestFinished GET 200 4 B 12 ms https://a.example/x"), CYLExampleEventLog.lines)
         assertEquals(2, changes)
+        report("pageSwitchedHook", mapOf("enabled" to false, "url" to "https://a.example/z"))
+        assertEquals("pageSwitchedHook false https://a.example/z", CYLExampleEventLog.lines.first())
     }
 
     @Test

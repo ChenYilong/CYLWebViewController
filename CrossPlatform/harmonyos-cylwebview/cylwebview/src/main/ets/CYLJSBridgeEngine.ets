@@ -92,7 +92,9 @@ export class CYLJSBridgeConfig {
 
   /**
    * [EN] Told about hooked requests, for the app's own log; the names, fields and `(event, info)` shape are those of
-   *      `ajaxHookEventHandler` of iOS. Each hooked request ends in exactly one of two events, and a request the page
+   *      `ajaxHookEventHandler` of iOS. `pageSwitchedHook` (`enabled`, `url`): a page switched its own hook with
+   *      `enableAjaxHook(0 / 1)`; it holds for that document until its next load, and any page script can send it.
+   *      `pageSwitchedHook`：页面用 `enableAjaxHook(0 / 1)` 切换了自己的 hook，仅对该文档生效至下次加载。Each hooked request ends in exactly one of two events, and a request the page
    *      aborted (also by leaving, unless it is `keepalive`) in none. `requestFinished`, for every answer, also with a status
    *      of 400 or more: `method` (string, upper case), `url` (the final address after redirects), `status`, `size`
    *      (bytes of the body handed to the page, after decompression) and `time` (milliseconds, redirects included).
@@ -199,6 +201,13 @@ export class CYLJSBridgeEngine {
         const handler = CYLJSBridgeConfig.ajaxHookEventHandler;
         if (handler !== null) {
           handler(event, info);
+        }
+      };
+      this.ajaxModule.pageAddress = (): string => {
+        try {
+          return this.controller.getUrl();
+        } catch (error) {
+          return '';
         }
       };
       this.ajaxModule.pageHooked = (caller: string): boolean => cylAjaxHookApplies(includedPages, excludedPages, caller);

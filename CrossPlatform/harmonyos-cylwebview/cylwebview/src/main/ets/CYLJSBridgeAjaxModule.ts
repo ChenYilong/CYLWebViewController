@@ -687,6 +687,13 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       sync?: boolean): void => {
       this.send(params, callback, caller ?? null, sync === true);
     });
+    // [EN] The page switched its own hook (`enableAjaxHook(0 / 1)`): nothing changes here, the app is told. [CN] 页面切换了自己的 hook：原生端无需改变，只告知 App。
+    this.methods.set('setAjaxHookEnabled', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      if (sync !== true) {
+        this.pageSwitched(params, callback, caller ?? null);
+      }
+    });
     this.methods.set('abort', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
       sync?: boolean): void => {
       if (sync === true) {
@@ -798,6 +805,32 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
 
   // [EN] The page rules, by the calling frame's address; null: every page. Calls of the app (no caller) pass. [CN] 页面规则，按调用 frame 的地址；null：所有页面。App 的调用（无 caller）不受限。
   pageHooked: ((caller: string) => boolean) | null = null;
+
+  // [EN] The page the web view shows, for `pageSwitchedHook`. [CN] WebView 显示的页面，用于 `pageSwitchedHook`。
+  pageAddress: () => string = (): string => '';
+
+  private pageSwitched(params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller: string | null): void {
+    const accepted = caller !== null && (this.pageHooked === null || this.pageHooked(caller));
+    const value: Object | undefined = params === null || params === undefined ? undefined : (params as Record<string, Object>)['enable'];
+    const enabled = accepted && (value === true || value === 1);
+    const handler = this.eventHandler;
+    if (accepted && handler !== null) {
+      const info: Record<string, Object> = { 'enabled': enabled, 'url': this.loggable(this.pageAddress()) };
+      try {
+        handler('pageSwitchedHook', info);
+      } catch (error) {
+        console.warn('CYLJSBridge: ajaxHookEventHandler threw ' + String(error));
+      }
+    }
+    if (callback !== null) {
+      callback({ 'enabled': enabled });
+    }
+  }
+
+  // [EN] An address for the app's log: no user name, no password, no fragment. [CN] 写入 App 日志的地址：不含用户名、密码与片段。
+  private loggable(address: string): string {
+    return (cylAjaxCanonicalUrl(address) ?? address.replace(/\/\/[^\/?#]*@/, '//')).split('#')[0];
+  }
 
   private open(params: CYLJSBridgeData, caller: string | null): void {
     const outsideRules = caller !== null && this.pageHooked !== null && !this.pageHooked(caller);
@@ -941,8 +974,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     if (handler === null || request.aborted || properties['errorType'] === 'abort') {
       return;
     }
-    const address = request.finalUrl;
-    const url = (cylAjaxCanonicalUrl(address) ?? address.replace(/\/\/[^\/?#]*@/, '//')).split('#')[0];
+    const url = this.loggable(request.finalUrl);
     try {
       if (properties['errorType'] === undefined) {
         const info: Record<string, Object> = { 'method': request.method ?? '', 'url': url, 'status': Number(properties['status'] ?? 0),

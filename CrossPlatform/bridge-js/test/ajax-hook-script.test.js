@@ -186,6 +186,26 @@ test('page rules: an about:srcdoc frame is matched by the origin it has', () => 
   assert.notStrictEqual(p.window.XMLHttpRequest, p.OriginXhr);
 });
 
+// [EN] The page switches its own document at once; native is only told, for the app's `pageSwitchedHook`. [CN] 页面立即切换自己的文档；原生端只被告知，用于 App 的 `pageSwitchedHook`。
+test('page switch: off and on act at once and each tells native once', () => {
+  const p = pageAt('https://a.example', ['*'], []);
+  const told = () => p.sent.map((m) => (typeof m === 'string' ? JSON.parse(m) : m)).filter((m) => m.method === 'setAjaxHookEnabled').map((m) => [m.module, m.data.enable]);
+  assert.deepStrictEqual(told(), []);
+  p.window.CYLJSBridgeConfig.enableAjaxHook(false);
+  assert.strictEqual(p.window.fetch, p.fetch);
+  p.window.CYLJSBridgeConfig.enableAjaxHook(1);
+  assert.notStrictEqual(p.window.fetch, p.fetch);
+  assert.deepStrictEqual(told(), [['ajax', 0], ['ajax', 1]]);
+});
+
+test('page switch: a call marked as the app’s tells native nothing, and neither does an excluded page', () => {
+  const p = pageAt('https://a.example', ['*'], []);
+  p.window.CYLJSBridgeConfig.enableAjaxHook(false, true);
+  const outside = pageAt('https://ads.example', ['*'], ['https://ads.example']);
+  outside.window.CYLJSBridgeConfig.enableAjaxHook(0);
+  for (const each of [p, outside]) assert.ok(!each.sent.some((m) => JSON.stringify(m).includes('setAjaxHookEnabled')));
+});
+
 test('page rules: a page outside them cannot turn the hook on itself', () => {
   const p = pageAt('https://ads.example', ['*'], ['https://ads.example']);
   p.window.CYLJSBridgeConfig.enableAjaxHook(1);

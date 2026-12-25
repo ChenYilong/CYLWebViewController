@@ -42,6 +42,8 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
     },
     override val connectionFactory: CYLJSBridgeAjaxConnectionFactory = CYLJSBridgeAjaxConnectionFactory.Default,
     override val eventExecutor: Executor = Executor { it.run() },
+    // [EN] The page the web view shows, for `pageSwitchedHook`; read on [eventExecutor]. [CN] WebView 显示的页面，用于 `pageSwitchedHook`；在 [eventExecutor] 上读取。
+    private val pageAddress: () -> String? = { null },
 ) : CYLJSBridgeModule, CYLJSBridgeXMLHttpRequest.Environment {
     private val requests = ConcurrentHashMap<Key, CYLJSBridgeXMLHttpRequest>()
 
@@ -103,6 +105,18 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
                 callback?.invoke(JSONObject().put("id", id).put("readyState", 4).put("status", 0)
                     .put("statusText", "blocked: the Ajax hook is off for this page").put("ajaxType", 1).put("errorType", "error"))
             }
+        },
+        // [EN] The page switched its own hook (`enableAjaxHook(0 / 1)`): nothing changes here, the app is told. [CN] 页面切换了自己的 hook：原生端无需改变，只告知 App。
+        "setAjaxHookEnabled" to CYLJSBridgeCallerMethod switch@{ params, callback, caller, sync, _ ->
+            if (sync) return@switch
+            val accepted = caller != null && pageRulesAllow(caller)
+            val value = params?.opt("enable")
+            val enabled = accepted && (value == true || (value as? Number)?.toInt() == 1)
+            val handler = CYLJSBridgeConfig.ajaxHookEventHandler
+            if (accepted && handler != null) eventExecutor.execute {
+                runCatching { handler("pageSwitchedHook", mapOf("enabled" to enabled, "url" to CYLJSBridgeXMLHttpRequest.loggable(pageAddress().orEmpty()))) }
+            }
+            callback?.invoke(JSONObject().put("enabled", enabled))
         },
         "abort" to CYLJSBridgeCallerMethod { params, _, caller, sync, reply -> if (!sync) request(params, caller, reply)?.abort() },
     )

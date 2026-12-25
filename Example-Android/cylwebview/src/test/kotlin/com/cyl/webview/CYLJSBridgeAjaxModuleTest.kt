@@ -301,6 +301,33 @@ class CYLJSBridgeAjaxModuleTest {
         assertTrue(done(id).getString("responseText").startsWith("echo:GET:|"))
     }
 
+    // [EN] A page's switch is told to the app; only a page call the page rules allow counts. [CN] 页面的开关会告知 App；只有页面规则允许的页面调用有效。
+    private fun switched(caller: String?, enable: Any, sync: Boolean = false): String? {
+        var answer: String? = null
+        val method = module.methods["setAjaxHookEnabled"] as CYLJSBridgeCallerMethod
+        method.invoke(JSONObject().put("enable", enable), { answer = it?.opt("enabled")?.toString() }, caller, sync, null)
+        return answer
+    }
+
+    @Test
+    fun aPageSwitchIsReportedToTheApp() = events { events ->
+        assertEquals("false", switched(viewOrigin, 0))
+        assertEquals("pageSwitchedHook" to mapOf<String, Any>("enabled" to false, "url" to ""), events.next())
+        assertEquals("true", switched(viewOrigin, 1))
+        assertEquals("pageSwitchedHook" to mapOf<String, Any>("enabled" to true, "url" to ""), events.next())
+    }
+
+    @Test
+    fun aSwitchThatIsNotAPagesOrNotAllowedIsNotReported() = events { events ->
+        assertEquals("false", switched(null, 1))
+        assertEquals(null, switched(viewOrigin, 1, sync = true))
+        // [EN] Excluded when the page started. [CN] 页面开始时即被排除。
+        exclude(setOf(viewOrigin))
+        module.cancelForNewPage()
+        try { assertEquals("false", switched(viewOrigin, 1)) } finally { exclude(emptySet()) }
+        assertEquals(0, events.size)
+    }
+
     // [EN] What the app's handler is told while [block] runs. [CN] [block] 运行期间 App 处理器收到的事件。
     private fun events(block: (java.util.concurrent.LinkedBlockingQueue<Pair<String, Map<String, Any>>>) -> Unit) {
         val events = java.util.concurrent.LinkedBlockingQueue<Pair<String, Map<String, Any>>>()

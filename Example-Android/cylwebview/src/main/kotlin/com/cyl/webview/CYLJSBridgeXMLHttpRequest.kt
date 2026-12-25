@@ -328,9 +328,6 @@ class CYLJSBridgeXMLHttpRequest(
         environment.eventExecutor.execute { runCatching { handler(event, info) } }
     }
 
-    // [EN] An address for the app's log: no user name, no password, no fragment. [CN] 写入 App 日志的地址：不含用户名、密码与片段。
-    private fun loggable(url: String): String = (canonicalUrl(url) ?: url.replace(USER_INFO, "")).substringBefore('#')
-
     private fun outOfMemory() = errorProperties(0, "out of memory", "error")
 
     /**
@@ -748,6 +745,9 @@ class CYLJSBridgeXMLHttpRequest(
 
         // [EN] Letters `java.net.IDN` (IDNA2003) maps to another host than a browser does. [CN] `java.net.IDN`（IDNA2003）与浏览器映射结果不同的字符。
         private const val DEVIATIONS = "\u00DF\u1E9E\u03C2\u200C\u200D"
+
+        // [EN] An address for the app's log: no user name, no password, no fragment. [CN] 写入 App 日志的地址：不含用户名、密码与片段。
+        internal fun loggable(url: String): String = (canonicalUrl(url) ?: url.replace(USER_INFO, "")).substringBefore('#')
 
         /**
          * [EN] [url] rebuilt as `scheme://host[:port]/…` without user info and with an ASCII host; null when it is not http or

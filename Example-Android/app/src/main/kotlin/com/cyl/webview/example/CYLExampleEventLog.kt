@@ -50,5 +50,6 @@ internal object CYLExampleEventLog {
 
     private fun line(event: String, info: Map<String, Any>): String =
         if (event == "requestFinished") "$event ${info["method"]} ${info["status"]} ${info["size"]} B ${info["time"]} ms ${info["url"]}"
+        else if (event == "pageSwitchedHook") "$event ${info["enabled"]} ${info["url"]}"
         else "$event ${info["url"]} ${info["error"]}"
 }

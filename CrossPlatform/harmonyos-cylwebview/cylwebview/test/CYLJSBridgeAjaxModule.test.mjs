@@ -1111,3 +1111,24 @@ test('a request the page aborts reports nothing, and a handler that throws does 
   assert.equal(t.props().at(-1).responseText, 'ok');
 });
 
+test('a page switch of an allowed page is told to the app, with the page’s address', () => {
+  const t = observed(reply(200, {}, 'ok'));
+  t.mod.pageAddress = () => 'https://user:secret@example.com/a#b';
+  const answers = [];
+  t.call('setAjaxHookEnabled', { enable: 0 }, (r) => answers.push(r.enabled));
+  t.call('setAjaxHookEnabled', { enable: 1 }, (r) => answers.push(r.enabled), 'https://frame.example');
+  assert.deepEqual(answers, [false, true]);
+  assert.deepEqual(t.events, [['pageSwitchedHook', { enabled: false, url: 'https://example.com/a' }], ['pageSwitchedHook', { enabled: true, url: 'https://example.com/a' }]]);
+});
+
+test('a switch of the app, a sync one or one of a page outside the rules is not reported', () => {
+  const t = observed(reply(200, {}, 'ok'));
+  t.mod.pageHooked = (caller) => caller !== 'https://ads.example';
+  const answers = [];
+  const cb = (r) => answers.push(r.enabled);
+  t.call('setAjaxHookEnabled', { enable: 1 }, cb, null);
+  t.call('setAjaxHookEnabled', { enable: 1 }, cb, 'https://ads.example');
+  t.mod.methods.get('setAjaxHookEnabled')({ enable: 1 }, cb, 'https://example.com', true);
+  assert.deepEqual(answers, [false, false]);
+  assert.deepEqual(t.events, []);
+});

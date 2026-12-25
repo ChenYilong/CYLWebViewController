@@ -2946,7 +2946,14 @@
     window.CYLJSBridgeConfig.enableCookieSetHook(false);
     window.CYLJSBridgeConfig.enableCookieGetHook(false);
     if (hooked()) {
-      window.CYLJSBridgeConfig.enableAjaxHook(true);
+      var set = window.CYLJSBridgeConfig.enableAjaxHook;
+      set(true);
+      // [EN] A page's call switches this document at once; native is only told, for the app's `pageSwitchedHook`. A call with the second argument is the app's own.
+      // [CN] 页面的调用立即切换本文档；原生端只被告知，用于 App 的 `pageSwitchedHook`。带第二个参数的调用来自 App。
+      window.CYLJSBridgeConfig.enableAjaxHook = function (enable, fromNative) {
+        set(enable);
+        if (!fromNative) window.CYLJSBridge.call('ajax', 'setAjaxHookEnabled', { enable: enable ? 1 : 0 });
+      };
     } else {
       // [EN] Native refuses this frame's requests: a page that turns the hook on itself would lose them all.
       // [CN] 原生会拒绝此 frame 的请求：页面若自行开启 hook，请求会全部失败。

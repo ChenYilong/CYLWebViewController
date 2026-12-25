@@ -36,6 +36,8 @@ void main() {
     await report('requestFinished', {'method': 'GET', 'url': 'https://a.example/x', 'status': 200, 'size': 4, 'time': 12});
     await report('requestFailed', {'url': 'https://a.example/y', 'error': 'network error'});
     expect(log.lines, ['requestFailed https://a.example/y network error', 'requestFinished GET 200 4 B 12 ms https://a.example/x']);
+    await report('pageSwitchedHook', {'enabled': false, 'url': 'https://a.example/z'});
+    expect(log.lines.first, 'pageSwitchedHook false https://a.example/z');
     for (var i = 0; i < 25; i++) {
       await report('requestFailed', {'url': 'u$i', 'error': 'e'});
     }

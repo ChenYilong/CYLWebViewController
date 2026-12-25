@@ -33,7 +33,9 @@ class CYLExampleEventLog extends ChangeNotifier {
   void _add(String event, Map<String, Object?> info) {
     final line = event == 'requestFinished'
         ? '$event ${info['method']} ${info['status']} ${info['size']} B ${info['time']} ms ${info['url']}'
-        : '$event ${info['url']} ${info['error']}';
+        : event == 'pageSwitchedHook'
+            ? '$event ${info['enabled']} ${info['url']}'
+            : '$event ${info['url']} ${info['error']}';
     _lines = [line, ..._lines.take(_kept - 1)];
     notifyListeners();
   }

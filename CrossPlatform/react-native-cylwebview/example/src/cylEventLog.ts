@@ -21,7 +21,9 @@ export function createCYLEventLog(control: CYLEventControl) {
     const line =
       event === 'requestFinished'
         ? `${event} ${info.method} ${info.status} ${info.size} B ${info.time} ms ${info.url}`
-        : `${event} ${info.url} ${info.error}`;
+        : event === 'pageSwitchedHook'
+          ? `${event} ${info.enabled} ${info.url}`
+          : `${event} ${info.url} ${info.error}`;
     lines = [line, ...lines.slice(0, KEPT - 1)];
     changed();
   };

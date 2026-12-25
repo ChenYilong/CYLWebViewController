@@ -98,7 +98,10 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
 
         /**
          * [EN] Told about hooked requests, for the app's own log; the names, fields and `(event, info)` shape are those of
-         *      `ajaxHookEventHandler` of iOS. Each hooked request ends in exactly one of two events, and a request the page
+         *      `ajaxHookEventHandler` of iOS. `pageSwitchedHook` (`enabled` Boolean, `url`): a page switched its own hook with
+         *      `enableAjaxHook(0 / 1)`; it holds for that document until its next load, and any page script can send it, so it
+         *      is information, not proof. `pageSwitchedHook`（`enabled`、`url`）：页面用 `enableAjaxHook(0 / 1)` 切换了自己的 hook；
+         *      仅对该文档生效至下次加载，页面脚本可直接发送它，因此只作参考。Each hooked request ends in exactly one of two events, and a request the page
          *      aborted (also by leaving, unless it is `keepalive`) in none.
          *      `requestFinished`, for every answer, also with a status of 400 or more: `method` (String, upper case),
          *      `url` (String, the final address after redirects), `status` (Int), `size` (Long, bytes of the body handed
@@ -246,6 +249,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         { text -> android.util.Base64.decode(text, android.util.Base64.DEFAULT) },
         connectionFactory = config.ajaxConnectionFactory,
         eventExecutor = mainExecutor,
+        pageAddress = { pageAddress },
     ).also { applyAjaxSettings(it) }
 
     /**

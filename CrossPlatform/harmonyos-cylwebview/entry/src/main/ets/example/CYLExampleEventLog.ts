@@ -24,7 +24,8 @@ export class CYLExampleEventLog {
     this.handler = (event: string, info: Record<string, Object>): void => {
       const line = event === 'requestFinished' ?
         event + ' ' + info['method'] + ' ' + info['status'] + ' ' + info['size'] + ' B ' + info['time'] + ' ms ' + info['url'] :
-        event + ' ' + info['url'] + ' ' + info['error'];
+        (event === 'pageSwitchedHook' ? event + ' ' + info['enabled'] + ' ' + info['url'] :
+          event + ' ' + info['url'] + ' ' + info['error']);
       this.lines = [line].concat(this.lines.slice(0, KEPT - 1));
       this.changed();
     };

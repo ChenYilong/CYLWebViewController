@@ -293,12 +293,12 @@ class CYLJSBridgeConfig {
   /// [EN] Told about hooked requests, for the app's own log, with the names, fields and `(event, info)` shape of
   ///      `ajaxHookEventHandler` of iOS; null stops it. Each hooked request ends in one of `requestFinished` (`method`,
   ///      the final `url`, `status`, `size` in bytes of the body handed to the page, `time` in milliseconds; also for a
-  ///      status of 400 or more) and `requestFailed` (`url`, `error`); a request the page aborted in neither. No
-  ///      headers, no cookies and no bodies.
+  ///      status of 400 or more) and `requestFailed` (`url`, `error`); a request the page aborted in neither.
+  ///      `pageSwitchedHook` (`enabled`, `url`): a page switched its own hook. No headers, no cookies and no bodies.
   /// [CN] 向 App 自己的日志报告被接管的请求，事件名、字段与 `(event, info)` 形式同 iOS 的 `ajaxHookEventHandler`；null 表示停止。
   ///      每个被接管的请求以 `requestFinished`（`method`、最终 `url`、`status`、交给页面的 body 字节数 `size`、毫秒 `time`；
   ///      状态码 400 及以上也算）或 `requestFailed`（`url`、`error`）之一结束；页面中止的请求两者都不上报。
-  ///      不含请求头、Cookie 与 body。
+  ///      `pageSwitchedHook`（`enabled`、`url`）：页面切换了自己的 hook。不含请求头、Cookie 与 body。
   static Future<void> setAjaxHookEventHandler(void Function(String event, Map<String, Object?> info)? handler) async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     _ajaxHookEventHandler = handler;
