@@ -21,13 +21,18 @@
  * [CN] 把 “host=ip” 行或对象转为小写主机名到 IP 列表（保持顺序）的映射。一个主机可有多个 IP（多条 A 记录）：写作 “host=ip1,ip2”，
  *      或多行同一主机。不含 “=” 且是 IP 的部分归属它前面的主机；其他不含 “=”、一侧为空或空白的部分被忽略。
  */
+// [EN] `[::1]` as `::1`: `connect` takes the address without brackets. [CN] `[::1]` 变为 `::1`：`connect` 接收不带方括号的地址。
+function cylUnbracketed(address: string): string {
+  return address.startsWith('[') && address.endsWith(']') ? address.slice(1, -1) : address;
+}
+
 export function cylParseHostMappings(input: string | Record<string, string>): Map<string, string[]> {
   const out = new Map<string, string[]>();
   const pairs: Array<Array<string>> = [];
   if (typeof input === 'string') {
     input.split(/[\n,;]/).forEach((line: string): void => {
       const i = line.indexOf('=');
-      const part = line.trim();
+      const part = cylUnbracketed(line.trim());
       if (i > 0) {
         pairs.push([line.slice(0, i), line.slice(i + 1)]);
       } else if (pairs.length > 0 && (cylIPv4Bytes(part) !== null || cylIPv6Groups(part) !== null)) {
@@ -39,7 +44,7 @@ export function cylParseHostMappings(input: string | Record<string, string>): Ma
   }
   for (const pair of pairs) {
     const host = pair[0].trim().toLowerCase();
-    const ips = pair[1].split(',').map((ip: string): string => ip.trim()).filter((ip: string): boolean => ip !== '');
+    const ips = pair[1].split(',').map((ip: string): string => cylUnbracketed(ip.trim())).filter((ip: string): boolean => ip !== '');
     if (host !== '' && ips.length > 0) {
       out.set(host, (out.get(host) ?? []).concat(ips));
     }

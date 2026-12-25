@@ -33,6 +33,16 @@ test('mapping text and records', () => {
   assert.equal(m.cylParseHostMappings({ 'A.Test': '1.2.3.4' }).get('a.test').join(), '1.2.3.4');
 });
 
+// [EN] An address written with brackets goes to `connect` without them. [CN] 带方括号写的地址去掉方括号后交给 `connect`。
+test('mapping: an IPv6 address loses its brackets', () => {
+  const read = (input) => [...m.cylParseHostMappings(input)];
+  assert.deepEqual(read('GitHub.com=[2001:db8::1]'), [['github.com', ['2001:db8::1']]]);
+  assert.deepEqual(read({ 'A.Test': ' [::1] ' }), [['a.test', ['::1']]]);
+  assert.deepEqual(read('a.test=[2001:db8::1],[2001:db8::2]'), [['a.test', ['2001:db8::1', '2001:db8::2']]]);
+  assert.deepEqual(read('a.test=[2001:db8::1];[2001:db8::2]'), [['a.test', ['2001:db8::1', '2001:db8::2']]]);
+  assert.deepEqual(read('a.test=1.2.3.4\na.test=[::1]'), [['a.test', ['1.2.3.4', '::1']]]);
+});
+
 test('head parsing: complete, incomplete, invalid, ipv6', () => {
   const ok = m.cylParseConnectHead(bytes('CONNECT github.com:443 HTTP/1.1\r\nHost: github.com:443\r\n\r\nEXTRA'));
   assert.equal(ok.host, 'github.com'); assert.equal(ok.port, 443); assert.equal(ok.length, 'CONNECT github.com:443 HTTP/1.1\r\nHost: github.com:443\r\n\r\n'.length);
