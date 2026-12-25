@@ -325,12 +325,15 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         self.responseCallback = responseCallback
 
         aborted = false
+        startedAt = Date()
+        stateLock.lock(); endReported = false; stateLock.unlock()
+        lastErrorText = "error"
 
         // [EN] FIX: [mixed content] An https page does not get an http address, as in a browser (loopback is exempt): the request never goes out (no preflight either).
         // [CN] FIX: [混合内容] https 页面得不到 http 地址，与浏览器一致（回环地址例外）：请求不会发出（预检也不发）。
         if pageIsHTTPS, CYLJSBridgeXMLHttpRequest.isInsecureHTTP(request.url) {
             NSLog("CYLJSBridge Warning: an https page asked for an http address; it was blocked")
-            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request.url?.absoluteString ?? "", "error": "blocked: an https page cannot request an http address"])
+            reportFailed("blocked: an https page cannot request an http address")
             blockedByCors = true
             aborted = true
             returnError(0, statusText: "blocked: an https page cannot request an http address", errorType: "error")
@@ -731,7 +734,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         NSLog("CYLJSBridge Warning: an answer larger than %lld bytes was refused", limit)
         receiveData = nil
         blockedByCors = true
-        CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request?.url?.absoluteString ?? "", "error": "the answer is larger than \(limit) bytes"])
+        reportFailed("the answer is larger than \(limit) bytes")
         returnError(0, statusText: "the answer is larger than \(limit) bytes", errorType: "error")
         aborted = true
         cancelTask()
@@ -740,21 +743,21 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     }
 
     private func handleCompletion(_ responseData: Data?, error: Error?) {
-        if blockedByCors {
+        // [EN] A request the page aborted, or that ended with an error already, reports nothing more (the cancelled task still calls back). [CN] 被页面中止的请求，或已因错误结束的请求，不再上报任何内容（被取消的任务仍会回调）。
+        if blockedByCors || aborted {
             return
         }
         if let error = error {
             #if DEBUG
             NSLog("ajax didCompleteWithError %@ %@", request?.url?.absoluteString ?? "(null)", error.localizedDescription)
             #endif
-            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request?.url?.absoluteString ?? "",
-                                                                         "error": error.localizedDescription])
+            reportFailed(error.localizedDescription)
             returnError(httpResponse?.statusCode ?? 0, statusText: CYLJSBridgeXMLHttpRequest.pageStatusText(of: error), errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
             notifyFetchFailed()
         } else if response == nil && (responseData?.isEmpty ?? true) {
             // [EN] A task that ended without any answer (a refused redirect, a 3xx without `Location`) is a network error, not an empty 200.
             // [CN] 没有任何应答就结束的任务（被拒绝的重定向、没有 `Location` 的 3xx）是网络错误，不是空的 200。
-            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request?.url?.absoluteString ?? "", "error": "no response"])
+            reportFailed("no response")
             returnError(0, statusText: "no response", errorType: "error")
             notifyFetchFailed()
         } else {
@@ -777,8 +780,46 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             } else {
                 responseText = CYLJSBridgeXMLHttpRequest.text(of: responseData ?? Data(), encoding: stringEncoding)
             }
+            reportFinished(bodySize: responseData?.count ?? 0)
             returnReadySate(.done)
             notifyFetchComplete()
+        }
+    }
+
+    // MARK: - [EN] the end of a request, for the app [CN] 请求的结束，上报给 App
+
+    private var startedAt = Date()
+    private var endReported = false
+    private var lastErrorText = "error"
+
+    /// [EN] True once for each request: a request ends in exactly one of `requestFinished` and `requestFailed`. [CN] 每个请求只有一次为 true：请求恰好以 `requestFinished` 与 `requestFailed` 之一结束。
+    private func claimTheEndReport() -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        if endReported { return false }
+        endReported = true
+        return true
+    }
+
+    /// [EN] `url`: the address that failed when it is not the request's own (a hop of a redirect, the preflight). [CN] `url`：失败的地址，不是请求自己的地址时给出（重定向的某一跳、预检）。
+    private func reportFailed(_ error: String, url: URL? = nil) {
+        guard claimTheEndReport() else { return }
+        CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": (url ?? request?.url)?.absoluteString ?? "", "error": error])
+    }
+
+    private func reportFinished(bodySize: Int) {
+        guard claimTheEndReport() else { return }
+        let info: [String: Any] = [
+            "method": (request?.httpMethod ?? "GET").uppercased(),
+            "url": (httpResponse?.url ?? response?.url ?? request?.url)?.absoluteString ?? "",
+            "status": httpResponse?.statusCode ?? 0,
+            "size": bodySize,
+            "time": Int(Date().timeIntervalSince(startedAt) * 1000)
+        ]
+        if Thread.isMainThread {
+            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFinished, info: info)
+        } else {
+            DispatchQueue.main.async { CYLJSBridgeConfig.reportAjaxHookEvent(.requestFinished, info: info) }
         }
     }
 
@@ -831,6 +872,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     }
 
     private func returnError(_ statusCode: Int, statusText: String, errorType: String) {
+        lastErrorText = statusText
         var properties = [String: Any]()
         properties["id"] = objectId
         properties["frameOrigin"] = frameOrigin
@@ -996,6 +1038,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     }
 
     private func notifyFetchFailed() {
+        // [EN] An end that no site above reported (a refusal by CORS, a non-HTTP answer) still counts as failed, once. [CN] 上面各处都没有上报的结束（被 CORS 拒绝、非 HTTP 应答）同样算失败，且只一次。
+        reportFailed(lastErrorText)
         delegate?.notifyDispatcherFetchFailed(self)
     }
 
@@ -1085,7 +1129,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         if pageIsHTTPS, CYLJSBridgeXMLHttpRequest.isInsecureHTTP(request.url) {
             // [EN] Same rule at each hop: a 307 that carries a body never sends it to an http address. [CN] 每一跳同一规则：带请求体的 307 绝不会把请求体发往 http 地址。
             NSLog("CYLJSBridge Warning: a redirect of an https page to an http address was blocked")
-            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request.url?.absoluteString ?? "", "error": "blocked: an https page cannot request an http address"])
+            reportFailed("blocked: an https page cannot request an http address", url: request.url)
             refuseRedirect(statusText: "blocked: an https page cannot request an http address", completionHandler: completionHandler)
             return
         }
@@ -1231,7 +1275,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             self.preflightAdapter = nil
             if let error = error {
                 // [EN] FIX: [173] Same for the preflight: the full error goes to the app's log, the page gets the fixed text. [CN] FIX: [173] 预检同样：完整错误写入 App 日志，页面得到固定文本。
-                CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request.url?.absoluteString ?? "", "error": error.localizedDescription])
+                reportFailed(error.localizedDescription, url: request.url)
                 self.returnError(0, statusText: CYLJSBridgeXMLHttpRequest.pageStatusText(of: error), errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
                 self.notifyFetchFailed()
                 return

@@ -30,6 +30,12 @@ private var globalAjaxHookEventHandler: ((CYLJSBridgeAjaxHookEvent, [String: Any
     /// [EN] A page turned the hook of its web view off or on (info: "enabled", "url").
     /// [CN] 页面关闭或开启了所在 WebView 的 hook（info："enabled"、"url"）。
     case pageSwitchedHook
+    /// [EN] An intercepted request ended with an answer (info: "method" upper case, "url" the final address after redirects, "status" Int, "size" Int: the bytes of the body given to the page after decompression,
+    ///      "time" Int: milliseconds from the start to the end, redirects included). A status of 400 or more is an answer too. A request ends in exactly one of this and `requestFailed`; one the page aborted
+    ///      reports nothing. The handler is called on the main thread for this event. No headers, cookies or body are in it.
+    /// [CN] 被拦截的请求以应答结束（info："method" 大写、"url" 重定向之后的最终地址、"status" Int、"size" Int：解压之后交给页面的 body 字节数、"time" Int：从开始到结束的毫秒数，含重定向）。
+    ///      状态码不小于 400 也是应答。一个请求恰好以本事件与 `requestFailed` 之一结束；被页面中止的请求不上报。本事件在主线程调用 handler。其中没有请求头、cookie 或 body。
+    case requestFinished
 }
 
 /**
