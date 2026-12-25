@@ -2933,9 +2933,12 @@
   function hooked() {
     if (rules === undefined) return true;
     var address = window.location.protocol === 'file:' ? window.location.href : String(window.origin);
-    // [EN] HarmonyOS native matches the frame's address; for a scheme of the app's own the origin here is "null".
-    // [CN] 鸿蒙原生按 frame 地址匹配；对 App 自定义 scheme，这里的源为 "null"。
-    if (address === 'null' && rules.matchOwnScheme && ['about:', 'data:', 'blob:', 'http:', 'https:'].indexOf(window.location.protocol) < 0) {
+    // [EN] HarmonyOS native matches the frame's address; the origin here is "null" for a scheme of the app's own, and for a
+    //      sandboxed page. A sandboxed http(s) frame stays unmatched: only the top page's address is surely its own.
+    // [CN] 鸿蒙原生按 frame 地址匹配；对 App 自定义 scheme 与沙盒页面，这里的源为 "null"。沙盒的 http(s) frame 仍不匹配：
+    //      只有顶层页面的地址一定是它自己的。
+    var unmatched = window === window.top ? ['about:', 'data:', 'blob:'] : ['about:', 'data:', 'blob:', 'http:', 'https:'];
+    if (address === 'null' && rules.matchOwnScheme && unmatched.indexOf(window.location.protocol) < 0) {
       address = window.location.href;
     }
     var origin = parse(address);

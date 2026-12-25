@@ -17,6 +17,8 @@
   {"name": "opaque origin, default", "included": ["*"], "excluded": [], "address": "null", "hooked": true},
   {"name": "opaque origin, listed rules", "included": ["https://a.example"], "excluded": [], "address": "null", "hooked": false},
   {"name": "opaque origin is not excluded by an origin", "included": ["*"], "excluded": ["https://a.example"], "address": "null", "hooked": true},
+  {"name": "blob: page excluded by the address inside", "included": ["*"], "excluded": ["https://a.example"], "address": "blob:https://a.example/0d6b7a52-1f0e-4f5a-9d2c-3f2a9d0c1b11", "hooked": false},
+  {"name": "blob: page included by the address inside", "included": ["https://a.example"], "excluded": [], "address": "blob:https://a.example/0d6b7a52-1f0e-4f5a-9d2c-3f2a9d0c1b11", "hooked": true},
   {"name": "excluded wins", "included": ["https://a.example"], "excluded": ["https://a.example"], "address": "https://a.example", "hooked": false},
   {"name": "excluded third party", "included": ["*"], "excluded": ["https://*.ads.example"], "address": "https://x.ads.example", "hooked": false},
   {"name": "not excluded", "included": ["*"], "excluded": ["https://*.ads.example"], "address": "https://a.example", "hooked": true},

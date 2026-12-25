@@ -119,7 +119,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     }
 
     override fun onHistoryChanged(canGoBack: Boolean, canGoForward: Boolean) {
-      dispatch(HistoryChangeEvent(surfaceId(), id, canGoBack, canGoForward))
+      dispatch(HistoryChangeEvent(surfaceId(), id, canGoBack = canGoBack, canGoForward = canGoForward))
     }
 
     override fun onPageStarted(url: String?) {

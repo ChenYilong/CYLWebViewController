@@ -37,7 +37,7 @@ test('the history is reported in every layer and the example uses it for Back', 
     /onHistoryChange=\{\s*onHistoryChange\s*\? \(event\) => onHistoryChange\(\{ canGoBack: event\.nativeEvent\.canGoBack, canGoForward: event\.nativeEvent\.canGoForward \}\)\s*: undefined\s*\}/);
   assert.match(read(native + 'CylwebviewViewManager.kt'), /"topHistoryChange" to mapOf\("registrationName" to "onHistoryChange"\)/);
   const view = read(native + 'CylwebviewView.kt');
-  assert.match(view, /override fun onHistoryChanged\(canGoBack: Boolean, canGoForward: Boolean\) \{\s*dispatch\(HistoryChangeEvent\(surfaceId\(\), id, canGoBack, canGoForward\)\)/);
+  assert.match(view, /override fun onHistoryChanged\(canGoBack: Boolean, canGoForward: Boolean\) \{\s*dispatch\(HistoryChangeEvent\(surfaceId\(\), id, canGoBack = canGoBack, canGoForward = canGoForward\)\)/);
   assert.match(view, /getEventName\(\) = "topHistoryChange"\s*override fun getEventData\(\): WritableMap = Arguments\.createMap\(\)\.apply \{\s*putBoolean\("canGoBack", canGoBack\)\s*putBoolean\("canGoForward", canGoForward\)/);
   assert.match(read('example/src/CYLExamplePages.tsx'), /onHistoryChange=\{\(history\) => onHistoryChange\(history\.canGoBack\)\}/);
   const app = read('example/src/App.tsx');

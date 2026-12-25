@@ -55,6 +55,7 @@ function page(options = {}) {
     CYLJSBridgeNative: { postMessage(text) { sent.push(JSON.parse(text)); } },
   };
   window.window = window; window.self = window; window.top = window; window.parent = window;
+  if (options.frame) window.top = window.parent = {};
   if (options.location) window.location = options.location;
   window.origin = options.origin !== undefined ? options.origin : window.location.origin;
   const fetch = () => 'the page\'s fetch';
@@ -162,6 +163,11 @@ test('a binary answer (responseBase64) reaches the page as an ArrayBuffer', asyn
 const rulesPrefix = (included, excluded) => 'window.__CYLAjaxPageRules=' + JSON.stringify({ included, excluded }) + ';\n';
 
 function pageAt(address, included, excluded) {
+  // [EN] A blob: page has the origin of the address inside it. [CN] blob: 页面的源是其内部地址的源。
+  if (address.startsWith('blob:')) {
+    const origin = new URL(address.slice('blob:'.length)).origin;
+    return page({ prefix: rulesPrefix(included, excluded), location: { href: address, protocol: 'blob:', origin }, origin });
+  }
   const match = /^([a-z]+):\/\/([^/]*)/.exec(address);
   const file = address.startsWith('file:');
   const location = match
@@ -230,9 +236,19 @@ test('page rules: a page of an app scheme is matched by its address where native
   assert.strictEqual(at(['myapp://app'], []), false);
 });
 
-test('page rules: a sandboxed web page is not matched by its address', () => {
-  const location = { href: 'https://ads.example/p', protocol: 'https:', origin: 'null' };
-  const prefix = 'window.__CYLAjaxPageRules={"included":["*"],"excluded":["https://ads.example"],"matchOwnScheme":true};\n';
-  const p = page({ prefix, location, origin: 'null' });
-  assert.notStrictEqual(p.window.XMLHttpRequest, p.OriginXhr);
+// [EN] Native matches the frame's address. A top page's is known to the script too; a sandboxed frame's may not be its own.
+// [CN] 原生按 frame 地址匹配。顶层页面的地址脚本同样可知；沙盒 frame 的地址未必是它自己的。
+test('page rules: a sandboxed top web page is matched by its address where native does so, a frame is not', () => {
+  const hooked = (protocol, extra, frame) => {
+    const location = { href: protocol + '//ads.example/p', protocol, origin: 'null' };
+    const prefix = 'window.__CYLAjaxPageRules=' + JSON.stringify(Object.assign({ included: ['*'], excluded: [protocol + '//ads.example'] }, extra)) + ';\n';
+    const p = page({ prefix, location, origin: 'null', frame });
+    return p.window.XMLHttpRequest !== p.OriginXhr;
+  };
+  for (const protocol of ['https:', 'http:']) {
+    assert.strictEqual(hooked(protocol, { matchOwnScheme: true }), false, protocol);
+    assert.strictEqual(hooked(protocol, { matchOwnScheme: true }, true), true, protocol + ' frame');
+    // [EN] Android: by the origin. [CN] Android：按源匹配。
+    assert.strictEqual(hooked(protocol, {}), true, protocol + ' Android');
+  }
 });

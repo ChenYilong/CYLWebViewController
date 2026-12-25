@@ -58,3 +58,13 @@ test('a blob: frame is matched by the address inside it', () => {
   assert.equal(rules.cylAjaxHookApplies(['*'], ['https://ads.example'], 'blob:https://ads.example/id'), false);
   assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'blob:https://a.example/id'), true);
 });
+
+// [EN] ArkWeb reports only `about:blank` for a page given with loadData and a base address; the script decided by its origin.
+// [CN] 以 loadData 加基地址给出的页面，ArkWeb 只上报 `about:blank`；脚本已按其源决定。
+test('an about: caller is inside the included rules', () => {
+  for (const address of ['about:blank', 'about:srcdoc']) {
+    assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], address), true, address);
+    assert.equal(rules.cylAjaxHookApplies([], [], address), false, 'no page is included');
+    assert.equal(rules.cylAjaxHookApplies(['*'], ['*'], address), false, 'every page is excluded');
+  }
+});

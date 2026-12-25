@@ -24,7 +24,8 @@ class CYLAjaxPageRulesTest {
         for (i in 0 until cases.length()) {
             val case = cases.getJSONObject(i)
             assertEquals(case.getString("name"), case.getBoolean("hooked"),
-                cylAjaxHookApplies(strings(case.getJSONArray("included")), strings(case.getJSONArray("excluded")), case.getString("address")))
+                // [EN] Android gives the origin: for a blob: page that of the address inside. [CN] Android 传入源：blob: 页面为其内部地址的源。
+                cylAjaxHookApplies(strings(case.getJSONArray("included")), strings(case.getJSONArray("excluded")), case.getString("address").removePrefix("blob:")))
         }
     }
 
