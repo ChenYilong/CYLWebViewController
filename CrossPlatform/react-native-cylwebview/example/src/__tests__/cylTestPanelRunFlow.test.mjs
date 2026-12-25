@@ -363,6 +363,22 @@ test('Showcase: Open demo sets exactly its switches, serves a local page and han
   await React.act(async () => tree.unmount());
 });
 
+test('Showcase: a panel closed while a demo opens hands nothing to the Browser tab', async () => {
+  const opened = [];
+  reset();
+  let tree;
+  await React.act(async () => {
+    tree = renderer.create(React.createElement(CYLExampleTestPanel, { onClose: () => {}, loadAndWait: loaded, onOpenDemo: (url, demo) => opened.push(demo.id) }));
+    await flush();
+  });
+  await React.act(async () => {
+    cardButton(demoCard(tree, 'dns'), 'Open demo').props.onTagTap();
+    tree.unmount();
+    await flush();
+  });
+  assert.deepEqual(opened, []);
+});
+
 test('Showcase: a demo that cannot run is listed with its reason and has no Open button', async () => {
   const tree = await render(loaded);
   const card = demoCard(tree, 'cleartext');

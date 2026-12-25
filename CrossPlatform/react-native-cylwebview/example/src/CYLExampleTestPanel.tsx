@@ -339,6 +339,12 @@ export function CYLExampleTestPanel({ loadAndWait, onClose, onOpenDemo }: { load
   const [openId, setOpenId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  // [EN] False once the panel is closed: a late answer opens nothing. [CN] 面板关闭后为 false：迟到的结果不再打开任何内容。
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   // [EN] The switches start from what the app really is now. [CN] 开关的初值取自应用当前的真实状态。
   useEffect(() => {
@@ -585,7 +591,9 @@ export function CYLExampleTestPanel({ loadAndWait, onClose, onOpenDemo }: { load
       }
       const address = demo.isLocal ? await localUrl(demo.url) : demo.url;
       setMessage('');
-      onOpenDemo?.(address, demo);
+      if (mountedRef.current) {
+        onOpenDemo?.(address, demo);
+      }
     } catch (error) {
       setMessage(demo.title + ': ' + (error instanceof Error ? error.message : String(error)));
     } finally {
