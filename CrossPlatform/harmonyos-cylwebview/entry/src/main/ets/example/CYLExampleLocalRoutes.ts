@@ -82,17 +82,17 @@ export function cylRegisterExampleRoutes(router: CYLLocalRouter, origin: (host: 
   for (const path of ['/cookie', '/cookies']) {
     router.route(path, (request: CYLLocalRequest): CYLLocalResponse =>
       CYLLocalResponse.text('Cookie header the server got: ' + (request.header('cookie') ?? '(none)'), 200, CYL_TEXT,
-        [new CYLHeaderPair('Set-Cookie', 'cylLocal=1; Path=/')]));
+        [new CYLHeaderPair('Set-Cookie', 'cylLocal=1; Path=/; Max-Age=60')]));
   }
   router.route('/dns', (request: CYLLocalRequest): CYLLocalResponse =>
     CYLLocalResponse.text('host ' + request.host, 200, CYL_TEXT));
   router.route('/sso/start', (request: CYLLocalRequest): CYLLocalResponse =>
     CYLLocalResponse.redirect(
       cylWithToken(origin('localhost') + '/sso/hop?start=' + cylEnc(request.header('cookie')), request.param('token')),
-      [new CYLHeaderPair('Set-Cookie', 'sid=chain; Path=/')]));
+      [new CYLHeaderPair('Set-Cookie', 'sid=chain; Path=/; Max-Age=60')]));
   router.route('/sso/hop', (request: CYLLocalRequest): CYLLocalResponse =>
     CYLLocalResponse.redirect(cylWithToken(origin('127.0.0.1') + '/sso/final?start=' + cylEnc(request.param('start')) + '&hop=' +
-      cylEnc(request.header('cookie')), request.param('token')), [new CYLHeaderPair('Set-Cookie', 'hop=chain; Path=/')]));
+      cylEnc(request.header('cookie')), request.param('token')), [new CYLHeaderPair('Set-Cookie', 'hop=chain; Path=/; Max-Age=60')]));
   router.route('/sso/final', (request: CYLLocalRequest): CYLLocalResponse =>
     CYLLocalResponse.redirect(cylWithToken('/web/local/sso.html?start=' + cylEnc(request.param('start')) + '&hop=' +
       cylEnc(request.param('hop')) + '&final=' + cylEnc(request.header('cookie')), request.param('token'))));

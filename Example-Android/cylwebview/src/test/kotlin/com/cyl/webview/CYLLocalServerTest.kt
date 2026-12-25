@@ -469,4 +469,34 @@ class CYLLocalServerTest {
         val millis = (System.nanoTime() - before) / 1_000_000
         org.junit.Assert.assertTrue("stop took $millis ms", millis < 600)
     }
+
+    private fun answer(s: CYLLocalServer, path: String, cookie: String? = null): HttpURLConnection =
+        (URL(s.origin() + path).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            if (cookie != null) setRequestProperty("Cookie", cookie)
+            responseCode
+        }
+
+    @Test
+    fun theTestCookiesLastAMinute() {
+        val s = server()
+        CYLLocalServerExampleRoutes.addTo(s)
+        s.start()
+        for ((path, cookie) in listOf("/cookie" to "cylLocal=1", "/sso/start" to "sid=chain", "/sso/hop" to "hop=chain")) {
+            assertEquals("$cookie; Path=/; Max-Age=60", answer(s, path).getHeaderField("Set-Cookie"))
+        }
+    }
+
+    // [EN] An app without the example pages gets the values as text, not a 404. [CN] 没有示例页面的应用得到文本形式的值，而不是 404。
+    @Test
+    fun theSignOnChainEndsInTextWithoutItsPage() {
+        val s = server()
+        CYLLocalServerExampleRoutes.addTo(s)
+        s.start()
+        val alone = answer(s, "/sso/final?start=a&hop=b", "sid=chain; hop=chain")
+        assertEquals(200, alone.responseCode)
+        assertEquals("start: a\nhop: b\nfinal: sid=chain; hop=chain", alone.inputStream.bufferedReader().readText())
+        s.assetRoute("/web/", { java.io.ByteArrayInputStream(it.toByteArray()) }, root = "web")
+        assertEquals(302, answer(s, "/sso/final?start=a&hop=b").responseCode)
+    }
 }

@@ -26,18 +26,24 @@ object CYLLocalServerExampleRoutes {
         // [EN] `/cookies` is an alias of `/cookie`; no page asks for it. [CN] `/cookies` 是 `/cookie` 的别名；没有页面请求它。
         for (path in listOf("/cookie", "/cookies")) server.route(path) {
             CYLLocalResponse("Cookie header the server got: ${it.headers["cookie"] ?: "(none)"}", contentType = "text/plain; charset=utf-8",
-                headers = listOf("Set-Cookie" to "cylLocal=1; Path=/"))
+                headers = listOf("Set-Cookie" to "cylLocal=1; Path=/; Max-Age=60"))
         }
         server.route("/dns") { CYLLocalResponse("host ${it.host}", contentType = "text/plain; charset=utf-8") }
         // [EN] The single sign-on style chain over two hosts of one server; each hop passes on the Cookie header it received. [CN] 同一服务两个主机之间的单点登录式重定向链；每一跳把收到的 Cookie 头传下去。
         server.route("/sso/start") {
-            redirectWithToken(it, server.origin("localhost") + "/sso/hop?start=" + enc(it.headers["cookie"]), listOf("Set-Cookie" to "sid=chain; Path=/"))
+            redirectWithToken(it, server.origin("localhost") + "/sso/hop?start=" + enc(it.headers["cookie"]), listOf("Set-Cookie" to "sid=chain; Path=/; Max-Age=60"))
         }
         server.route("/sso/hop") {
-            redirectWithToken(it, server.origin("127.0.0.1") + "/sso/final?start=" + enc(it.param("start")) + "&hop=" + enc(it.headers["cookie"]), listOf("Set-Cookie" to "hop=chain; Path=/"))
+            redirectWithToken(it, server.origin("127.0.0.1") + "/sso/final?start=" + enc(it.param("start")) + "&hop=" + enc(it.headers["cookie"]), listOf("Set-Cookie" to "hop=chain; Path=/; Max-Age=60"))
         }
         server.route("/sso/final") {
-            redirectWithToken(it, "/web/local/sso.html?start=" + enc(it.param("start")) + "&hop=" + enc(it.param("hop")) + "&final=" + enc(it.headers["cookie"]))
+            // [EN] The page is the example app's; another app gets the three values as text. [CN] 该页面属于示例应用；其他应用得到文本形式的三个值。
+            if (server.answers("/web/local/sso.html")) {
+                redirectWithToken(it, "/web/local/sso.html?start=" + enc(it.param("start")) + "&hop=" + enc(it.param("hop")) + "&final=" + enc(it.headers["cookie"]))
+            } else {
+                CYLLocalResponse("start: ${it.param("start") ?: "(none)"}\nhop: ${it.param("hop") ?: "(none)"}\nfinal: ${it.headers["cookie"] ?: "(none)"}",
+                    contentType = "text/plain; charset=utf-8")
+            }
         }
     }
 

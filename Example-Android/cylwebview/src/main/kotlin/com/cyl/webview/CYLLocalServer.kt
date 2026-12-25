@@ -132,6 +132,12 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         routes.add(Route(prefix, handler))
     }
 
+    // [EN] Whether a route answers [path] with 200: asks its handler with an empty request. [CN] 是否有路由以 200 应答 [path]：用空请求询问其处理器。
+    internal fun answers(path: String): Boolean {
+        val route = routes.filter { matches(path, it.prefix) }.maxByOrNull { it.prefix.length } ?: return false
+        return runCatching { route.handler(CYLLocalRequest("GET", path, "", emptyMap(), ByteArray(0))).status == 200 }.getOrDefault(false)
+    }
+
     /**
      * [EN] Serves the files below [prefix] from [assets] (`<prefix>index.html`, a path ending in `/` serves `index.html`). The path is
      *      percent-decoded once; a `..` part, a backslash, a NUL or a wrong encoding is a 404 (two dots inside a name are served). The MIME

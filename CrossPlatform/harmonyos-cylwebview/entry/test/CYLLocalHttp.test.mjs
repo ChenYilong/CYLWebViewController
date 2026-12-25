@@ -246,7 +246,7 @@ test('example /status/<n>, /slow, /cookie, /dns', () => {
   assert.equal(get(r, '/slow?ms=-5').delayMs, 0);
   const none = get(r, '/cookie');
   assert.equal(asText(none.body), 'Cookie header the server got: (none)');
-  assert.deepEqual(none.headers.map((h) => [h.name, h.value]), [['Set-Cookie', 'cylLocal=1; Path=/']]);
+  assert.deepEqual(none.headers.map((h) => [h.name, h.value]), [['Set-Cookie', 'cylLocal=1; Path=/; Max-Age=60']]);
   assert.equal(asText(get(r, '/cookie', 'Cookie: a=1; b=2\r\n').body), 'Cookie header the server got: a=1; b=2');
   assert.equal(asText(get(r, '/dns').body), 'host 127.0.0.1:4321');
   assert.equal(get(r, '/dns').contentType, 'text/plain; charset=utf-8');
@@ -257,9 +257,9 @@ test('example single sign-on chain: /sso/start -> /sso/hop -> /sso/final, each h
   const start = get(r, '/sso/start');
   assert.equal(start.status, 302);
   const pairs = (res) => res.headers.map((h) => [h.name, h.value]);
-  assert.deepEqual(pairs(start), [['Location', 'http://localhost:4321/sso/hop?start=%28none%29'], ['Set-Cookie', 'sid=chain; Path=/']]);
+  assert.deepEqual(pairs(start), [['Location', 'http://localhost:4321/sso/hop?start=%28none%29'], ['Set-Cookie', 'sid=chain; Path=/; Max-Age=60']]);
   const hop = get(r, '/sso/hop?start=%28none%29', 'Cookie: sid=chain\r\n');
-  assert.deepEqual(pairs(hop), [['Location', 'http://127.0.0.1:4321/sso/final?start=%28none%29&hop=sid%3Dchain'], ['Set-Cookie', 'hop=chain; Path=/']]);
+  assert.deepEqual(pairs(hop), [['Location', 'http://127.0.0.1:4321/sso/final?start=%28none%29&hop=sid%3Dchain'], ['Set-Cookie', 'hop=chain; Path=/; Max-Age=60']]);
   const last = get(r, '/sso/final?start=%28none%29&hop=sid%3Dchain', 'Cookie: sid=chain; hop=chain\r\n');
   assert.deepEqual(pairs(last), [['Location', '/web/local/sso.html?start=%28none%29&hop=sid%3Dchain&final=sid%3Dchain%3B+hop%3Dchain']]);
 });
