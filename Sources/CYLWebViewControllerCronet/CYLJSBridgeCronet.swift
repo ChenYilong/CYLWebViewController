@@ -41,10 +41,10 @@ public enum CYLJSBridgeCronet {
         }
         CYLJSBridgeConfig.ajaxTransport = CYLJSBridgeCronetTransport.shared
         // [EN] One HTTPDNS entry point: `CYLWebHostMapping.setHostMappings` feeds Cronet too. [CN] 唯一的 HTTPDNS 入口：`CYLWebHostMapping.setHostMappings` 同时供给 Cronet。
-        // [EN] An `install` after `setHostMappings` gets the table in force from the assignment (`mappingsHandler`); mappings passed to `install` itself go after it and win. [CN] 在 `setHostMappings`
-        //      之后调用的 `install` 从这次赋值得到生效的表（`mappingsHandler`）；传给 `install` 本身的映射在其后设置，并优先。
+        // [EN] An `install` after `setHostMappings` gets the table in force from the assignment (`mappingsHandler`); mappings passed to `install` itself are merged over it and win (whether or not the proxy is active). [CN] 在 `setHostMappings`
+        //      之后调用的 `install` 从这次赋值得到生效的表（`mappingsHandler`）；传给 `install` 本身的映射合并在其上并优先（无论代理是否已生效）。
         CYLWebHostMapping.mappingsHandler = { CYLCronet.setHostMappings($0) }
-        if !hostMappings.isEmpty, CYLWebHostMapping.isActive { CYLCronet.setHostMappings(hostMappings) }
+        if !hostMappings.isEmpty { CYLCronet.setHostMappings(CYLWebHostMapping.hostMappingsInForce.merging(hostMappings) { _, passed in passed }) }
         return true
     }
 

@@ -101,6 +101,21 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         XCTAssertTrue(server.heads.contains { $0.hasPrefix("POST /echo") && $0.contains("Host: \(host):\(server.port)") }, "\(server.heads)")
     }
 
+    // [EN] `install(hostMappings:)` after `setHostMappings`: the table in force and the mappings passed to `install` both count, the passed ones winning for a name that is in both, with or without an active proxy.
+    //      Before, the table replaced the passed mappings (they were set again only while the proxy was active).
+    // [CN] 在 `setHostMappings` 之后调用 `install(hostMappings:)`：生效的表与传给 `install` 的映射都有效，同名时传入的优先，不论代理是否已生效。此前表会替换传入的映射（仅在代理已生效时才再次设置）。
+    func testInstallMergesItsOwnMappingsOverTheTableInForce() throws {
+        let done = expectation(description: "table")
+        CYLWebHostMapping.setHostMappings(["a.cyl-merge.invalid": "10.0.0.1", "c.cyl-merge.invalid": "10.0.0.4"]) { _ in done.fulfill() }
+        wait(for: [done], timeout: 30)
+        defer { CYLWebHostMapping.stop() }
+        try CYLJSBridgeNetworkEngine.install(hostMappings: ["a.cyl-merge.invalid": "10.0.0.2", "b.cyl-merge.invalid": "10.0.0.3"])
+        let resolver = CYLJSBridgeNetworkEngineResolver.shared
+        XCTAssertEqual(resolver.resolve(domain: "a.cyl-merge.invalid"), ["10.0.0.2"], "the passed mapping wins")
+        XCTAssertEqual(resolver.resolve(domain: "b.cyl-merge.invalid"), ["10.0.0.3"], "the passed mapping is not dropped")
+        XCTAssertEqual(resolver.resolve(domain: "c.cyl-merge.invalid"), ["10.0.0.4"], "the table in force stays")
+    }
+
     // [EN] The CORS preflight (OPTIONS) of a cross-origin JSON request goes through the engine too, so the mapping given to the engine applies to it: the request itself is sent after an allowed preflight.
     //      Before, the preflight used a session of its own and the system DNS did not know the mapped name.
     // [CN] 跨源 JSON 请求的 CORS 预检（OPTIONS）同样经过引擎，因此给引擎的映射也适用于它：预检被允许后才发送请求本身。此前预检用它自己的 session，系统 DNS 不认识映射的域名。

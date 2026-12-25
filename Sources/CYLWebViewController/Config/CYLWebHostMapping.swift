@@ -44,6 +44,9 @@ import CYLLocalProxy
         }
     }
 
+    /// [EN] The table in force with the first address of each host (what `mappingsHandler` carries; empty before `setHostMappings` and after `stop()`). The `install` of an engine merges its own mappings over it. [CN] 生效的表，每个域名取第一个地址（即 `mappingsHandler` 所带的内容；`setHostMappings` 之前与 `stop()` 之后为空）。引擎的 `install` 把自己的映射合并在它之上。
+    public static var hostMappingsInForce: [String: String] { currentTable.compactMapValues { $0.first } }
+
     // [EN] The table in force (every address of each host, as the app gave them; empty after `stop()`) and a counter that goes up when the table, the proxy or its port really changed. The
     //      sessions of the library that carry the proxy (the bridge's own, the offline package's) make a new session when the counter differs from the one they were made with: a kept connection
     //      to the old address does not live on in them. [CN] 生效的表（每个域名按 App 给出的全部地址；`stop()` 之后为空）与一个计数：表、代理或其端口真正变化时加一。带代理的本库 session
