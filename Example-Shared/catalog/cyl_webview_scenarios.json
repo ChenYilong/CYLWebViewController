@@ -1035,7 +1035,8 @@
         "cn": "不需要真的坏掉的服务器，就能测试容器的错误处理；可在地址栏试其他数字。"
       },
       "probes": [],
-      "expectLoadFail": true
+      "expectLoadFail": true,
+      "loadErrorContains": "HTTP 503"
     },
     {
       "id": "localSlow",
@@ -1149,6 +1150,7 @@
         "hostMapping": false
       },
       "expectLoadFail": true,
+      "loadErrorContains": "ERR_NAME_NOT_RESOLVED",
       "situation": {
         "en": "The same address with the host mapping off.",
         "cn": "同一地址，关闭主机映射。"

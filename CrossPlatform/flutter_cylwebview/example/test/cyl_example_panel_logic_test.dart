@@ -225,4 +225,12 @@ void main() {
     expect(cylMappingRefusal(own, false, ''), isNull);
     expect(cylMappingRefusal(const {}, true, ''), isNull);
   });
+
+  test('an expected failure with another text does not pass', () {
+    bool passed(String? error, String? wanted) => cylPanelRun(expectLoadFail: true, loaded: false, loadError: error, loadErrorContains: wanted).passed;
+    expect(passed('HTTP 503', 'HTTP 503'), isTrue);
+    expect(passed('net::ERR_CONNECTION_REFUSED', 'HTTP 503'), isFalse);
+    expect(passed(null, 'HTTP 503'), isFalse);
+    expect(passed('anything', null), isTrue);
+  });
 }

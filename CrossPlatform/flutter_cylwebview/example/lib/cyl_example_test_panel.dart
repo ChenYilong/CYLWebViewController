@@ -327,7 +327,7 @@ class CYLExampleTestModel extends ChangeNotifier {
       }
       return await _runPage(info, url.contains('://') ? url : '$cylExampleSharedRoot$url');
     } catch (error) {
-      return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: '$error', probes: _unreadProbes(info));
+      return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: '$error', probes: _unreadProbes(info), loadErrorContains: info.loadErrorContains);
     } finally {
       await CYLWebViewHttpDns.setFallbackToSystemDns(previousFallback);
     }
@@ -342,7 +342,7 @@ class CYLExampleTestModel extends ChangeNotifier {
     //      cannot end this run. [CN] 先加载 about:blank：上一个页面（及其迟到的事件）在目标加载前已结束，因此过期事件不会结束本次运行。
     await load('about:blank', const Duration(seconds: cylBlankLimitSeconds));
     final error = await load(url, const Duration(seconds: cylLimitSeconds));
-    if (error != null) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: error, probes: _unreadProbes(info), timedOut: error == cylTimeoutText);
+    if (error != null) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: error, probes: _unreadProbes(info), timedOut: error == cylTimeoutText, loadErrorContains: info.loadErrorContains);
     // [EN] A second for scripts that build the page after the load event. [CN] 留一秒给 load 事件之后才构建页面的脚本。
     await Future<void>.delayed(Duration(milliseconds: info.probes.isEmpty ? 300 : 1000));
     if (info.expectLoadFail || info.probes.isEmpty) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: true);

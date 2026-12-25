@@ -75,6 +75,8 @@ export type CYLCard = {
   mapping: string;
   hasMapping: boolean;
   expectLoadFail: boolean;
+  /** [EN] The text the expected failure has on this platform; null: any failure passes. [CN] 期望的失败在本平台的文字；null 表示任何失败都通过。 */
+  loadErrorContains: string | null;
   /** [EN] `fallbackToSystemDns` of a DNS case, set for the run only; null: the run sets true. The value from before the run is put back. [CN] DNS 用例的 `fallbackToSystemDns`，仅本次运行有效；null 表示本次运行设为 true。运行后恢复运行前的值。 */
   fallbackToSystemDns: boolean | null;
   needsRealIp: boolean;
@@ -210,6 +212,8 @@ export function cylBuildCards(
         mapping: hasMapping ? cylMappingText(mappingObject) : url.includes(CYL_PLACEHOLDER) ? CYL_PLACEHOLDER : '',
         hasMapping: hasMapping || url.includes(CYL_PLACEHOLDER),
         expectLoadFail: raw.expectLoadFail === true,
+        // [EN] The texts are Android WebView's. [CN] 这些文字来自 Android WebView。
+        loadErrorContains: localServer && typeof raw.loadErrorContains === 'string' ? raw.loadErrorContains : null,
         fallbackToSystemDns: typeof raw.fallbackToSystemDns === 'boolean' ? raw.fallbackToSystemDns : null,
         needsRealIp,
         probes: probesOf(raw),
@@ -364,14 +368,14 @@ export function cylSkippedRow(probe: CYLProbeDef): CYLRow {
  *      `timedOut`: neither loaded nor refused in `CYL_LIMIT_SECONDS` s, its own result and never a pass, not even with `expectLoadFail` ("timed out" is not "refused").
  *      `timedOut`：在 `CYL_LIMIT_SECONDS` 秒内既没有加载也没有被拒绝，是单独的结果，绝不算通过，即使有 `expectLoadFail`（"超时"不等于"被拒绝"）。
  */
-export function cylRun(expectLoadFail: boolean, loaded: boolean, loadError: string | null, probes: CYLRow[], timedOut = false): CYLRun {
+export function cylRun(expectLoadFail: boolean, loaded: boolean, loadError: string | null, probes: CYLRow[], timedOut = false, loadErrorContains: string | null = null): CYLRun {
   if (timedOut) {
     const row: CYLRow = { id: 'load', label: 'Page ended within ' + CYL_LIMIT_SECONDS + ' s', ok: false, value: 'timed out: neither loaded nor refused' };
     const rest = expectLoadFail ? [] : probes.map((probe): CYLRow => ({ id: probe.id, label: probe.label, ok: false, value: 'page did not load' }));
     return { rows: [row, ...rest], timedOut: true };
   }
   const first: CYLRow = expectLoadFail
-    ? { id: 'load', label: 'Page did not load: expected', ok: !loaded, value: loaded ? 'it loaded' : (loadError ?? 'did not load') }
+    ? { id: 'load', label: 'Page did not load: expected', ok: !loaded && (loadErrorContains === null || (loadError ?? '').includes(loadErrorContains)), value: loaded ? 'it loaded' : (loadError ?? 'did not load') }
     : { id: 'load', label: 'Page loads', ok: loaded, value: loaded ? 'loaded' : (loadError ?? 'did not load') };
   const rest = expectLoadFail ? [] : probes.map((row): CYLRow => (loaded ? row : { id: row.id, label: row.label, ok: false, value: 'page did not load' }));
   return { rows: [first, ...rest] };
@@ -379,7 +383,7 @@ export function cylRun(expectLoadFail: boolean, loaded: boolean, loadError: stri
 
 /** [EN] A run that could not finish (the load failed, or `timedOut`: 30 s passed). [CN] 未能完成的运行（加载失败，或 `timedOut`：超过 30 秒）。 */
 export function cylFailedRun(card: CYLCard, why: string, timedOut = false): CYLRun {
-  return cylRun(card.expectLoadFail, false, why, card.probes.map((probe) => ({ id: probe.id, label: cylProbeLabel(probe.id), ok: false, value: '' })), timedOut);
+  return cylRun(card.expectLoadFail, false, why, card.probes.map((probe) => ({ id: probe.id, label: cylProbeLabel(probe.id), ok: false, value: '' })), timedOut, card.loadErrorContains);
 }
 
 /** [EN] Result shown to the person: a summary line, whether it is good news (null: neutral) and one column per run. [CN] 展示给使用者的结果：一行总结、是否是好消息（null 为中性）、每次运行一列。 */

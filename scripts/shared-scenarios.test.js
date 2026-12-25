@@ -385,3 +385,14 @@ test('the documents say that the HarmonyOS example server needs a token', () => 
     assert.doesNotMatch(text, /HarmonyOS (example )?server takes no token|HarmonyOS servers?, which run without a token|鸿蒙示例服务不使用令牌|鸿蒙服务照常工作/, doc)
   }
 })
+
+// [EN] A card that expects a failure may name the text of it, so another failure does not pass. [CN] 期望失败的卡片可写明失败文字，使别的失败不算通过。
+test('loadErrorContains: only with expectLoadFail, and on the two local failure cards', () => {
+  const all = [...config.localServerScenarios, ...config.dnsPollutionCases, ...config.scenarios]
+  for (const s of all.filter((x) => x.loadErrorContains !== undefined)) {
+    assert.ok(typeof s.loadErrorContains === 'string' && s.loadErrorContains.length > 0, `${s.id}: loadErrorContains is a text`)
+    assert.strictEqual(s.expectLoadFail, true, `${s.id}: loadErrorContains without expectLoadFail`)
+  }
+  const text = Object.fromEntries(all.filter((x) => x.loadErrorContains).map((x) => [x.id, x.loadErrorContains]))
+  assert.deepStrictEqual(text, { localStatus: 'HTTP 503', localDnsUnmapped: 'ERR_NAME_NOT_RESOLVED' })
+})

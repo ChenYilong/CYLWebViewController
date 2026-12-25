@@ -92,6 +92,7 @@ class CYLScenarioInfo {
     required this.reason,
     required this.probes,
     required this.expectLoadFail,
+    this.loadErrorContains,
     this.fallbackToSystemDns,
     this.automatedBy,
   });
@@ -121,6 +122,9 @@ class CYLScenarioInfo {
 
   /// [EN] The page must NOT load for the scenario to pass. [CN] 页面“没有加载”才算通过。
   final bool expectLoadFail;
+
+  /// [EN] The text the expected failure has on this platform; null: any failure passes. [CN] 期望的失败在本平台的文字；null 表示任何失败都通过。
+  final String? loadErrorContains;
 
   /// [EN] `fallbackToSystemDns` of a DNS case: set before the run (true when null), the app's previous value put back after it.
   /// [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置（null 时为 true），运行后恢复 App 之前的值。
@@ -208,6 +212,8 @@ List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode, {bool loca
       reason: theUrl == 'web/checks.html' ? cylSelfCheckNeedsRoutes : kind == CYLKind.unavailable ? cylNeedsLocalServer : (kind == CYLKind.todo ? ('${s['verified'] ?? ''}'.isEmpty ? 'TODO' : t(s['verified'])) : reason),
       probes: probes ?? (s['probes'] as List? ?? const []).whereType<Map>().toList(),
       expectLoadFail: s['expectLoadFail'] == true,
+      // [EN] The texts are Android WebView's. [CN] 这些文字来自 Android WebView。
+      loadErrorContains: localServer && s['loadErrorContains'] is String ? s['loadErrorContains'] as String : null,
       fallbackToSystemDns: s['fallbackToSystemDns'] is bool ? s['fallbackToSystemDns'] as bool : null,
       automatedBy: automatedBy,
     );
@@ -288,7 +294,7 @@ const String cylTimeoutText = 'did not finish loading in 30 s';
 ///      有 [expectLoadFail] 时，只有页面“没有加载”才算通过。
 ///      [timedOut]: neither loaded nor refused in [cylLimitSeconds] s, its own result and never a pass, not even with [expectLoadFail] ("timed out" is not "refused").
 ///      [timedOut]：在 [cylLimitSeconds] 秒内既没有加载也没有被拒绝，是单独的结果，绝不算通过，即使有 [expectLoadFail]（“超时”不等于“被拒绝”）。
-CYLPanelRun cylPanelRun({required bool expectLoadFail, required bool loaded, String? loadError, List<CYLPanelRow> probes = const [], bool timedOut = false}) {
+CYLPanelRun cylPanelRun({required bool expectLoadFail, required bool loaded, String? loadError, List<CYLPanelRow> probes = const [], bool timedOut = false, String? loadErrorContains}) {
   if (timedOut) {
     return CYLPanelRun([
       const CYLPanelRow('load', 'Page ended within $cylLimitSeconds s', false, 'timed out: neither loaded nor refused'),
@@ -296,7 +302,7 @@ CYLPanelRun cylPanelRun({required bool expectLoadFail, required bool loaded, Str
     ], timedOut: true);
   }
   final first = expectLoadFail
-      ? CYLPanelRow('load', 'Page did not load: expected', !loaded, loaded ? 'it loaded' : loadError ?? 'did not load')
+      ? CYLPanelRow('load', 'Page did not load: expected', !loaded && (loadErrorContains == null || (loadError ?? '').contains(loadErrorContains)), loaded ? 'it loaded' : loadError ?? 'did not load')
       : CYLPanelRow('load', 'Page loads', loaded, loaded ? 'loaded' : loadError ?? 'did not load');
   return CYLPanelRun([
     first,

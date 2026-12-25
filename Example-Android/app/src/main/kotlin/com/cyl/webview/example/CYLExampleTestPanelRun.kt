@@ -21,7 +21,7 @@ internal fun CYLExampleTestPanel.defaultFieldText(card: CYLPanelCard): String =
 internal fun CYLExampleTestPanel.hasField(card: CYLPanelCard) = card.scenario.mapping.isNotEmpty() || CYLPanelCard.PLACEHOLDER in card.scenario.url
 
 internal fun CYLExampleTestPanel.failedRun(card: CYLPanelCard, why: String, timedOut: Boolean = false) =
-    CYLPanelLogic.run(card.scenario.expectLoadFail, false, why, card.scenario.probes.map { CYLPanelRow(it.id, CYLPanelLogic.probeLabel(it.id), false, "") }, timedOut)
+    CYLPanelLogic.run(card.scenario.expectLoadFail, false, why, card.scenario.probes.map { CYLPanelRow(it.id, CYLPanelLogic.probeLabel(it.id), false, "") }, timedOut, card.scenario.loadErrorContains)
 
 /**
  * [EN] Runs [card] once: exactly its `runWith` switches on, except [off] (the Compare button turns one off), loads its URL, waits for the end of

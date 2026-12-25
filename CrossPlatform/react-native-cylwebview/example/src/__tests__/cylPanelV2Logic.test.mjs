@@ -283,3 +283,11 @@ test('a card with a mapping of its own is refused without one for each of its ho
   }
   assert.equal(L.cylBlocker({ url: 'https://github.com/', switches: [], hasMapping: true, mapping: 'github.com=1.1.1.1' }, ''), null);
 });
+
+test('an expected failure with another text does not pass', () => {
+  const passed = (error, wanted) => cylRun(true, false, error, [], false, wanted).rows[0].ok;
+  assert.equal(passed('HTTP 503', 'HTTP 503'), true);
+  assert.equal(passed('net::ERR_CONNECTION_REFUSED', 'HTTP 503'), false);
+  assert.equal(passed(null, 'HTTP 503'), false);
+  assert.equal(passed('anything', null), true);
+});

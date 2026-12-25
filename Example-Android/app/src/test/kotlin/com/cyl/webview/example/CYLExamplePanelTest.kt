@@ -167,4 +167,12 @@ class CYLExamplePanelTest {
         assertFalse(CYLPanelLogic.restartsProxy(listOf("hostMapping"), off = "hostMapping"))
         assertFalse(CYLPanelLogic.restartsProxy(listOf("ajaxHook"), off = null))
     }
+
+    @Test
+    fun anExpectedFailureWithAnotherTextDoesNotPass() {
+        assertTrue(CYLPanelLogic.run(true, false, "HTTP 503", emptyList(), loadErrorContains = "HTTP 503").passed)
+        assertFalse(CYLPanelLogic.run(true, false, "net::ERR_CONNECTION_REFUSED", emptyList(), loadErrorContains = "HTTP 503").passed)
+        assertFalse(CYLPanelLogic.run(true, false, null, emptyList(), loadErrorContains = "HTTP 503").passed)
+        assertTrue(CYLPanelLogic.run(true, false, "anything", emptyList()).passed)
+    }
 }

@@ -189,13 +189,13 @@ object CYLPanelLogic {
      *      [expectLoadFail] it fails (a hanging page proves nothing about the mapping). [timedOut]：页面在 [LIMIT_SECONDS] 秒内既没有结束也没有失败。这是单独的结果，
      *      绝不算通过：“超时”不等于“被拒绝”，因此即使有 [expectLoadFail] 也算失败（一直挂起的页面什么也证明不了）。
      */
-    fun run(expectLoadFail: Boolean, loaded: Boolean, loadError: String?, probes: List<CYLPanelRow>, timedOut: Boolean = false): CYLPanelRun {
+    fun run(expectLoadFail: Boolean, loaded: Boolean, loadError: String?, probes: List<CYLPanelRow>, timedOut: Boolean = false, loadErrorContains: String? = null): CYLPanelRun {
         if (timedOut) {
             val first = CYLPanelRow("load", CYLPanelWords.of("page_ended", LIMIT_SECONDS), false, CYLPanelWords.of("neither"))
             return CYLPanelRun(listOf(first) + if (expectLoadFail) emptyList() else probes.map { CYLPanelRow(it.id, it.label, false, CYLPanelWords.of("page_did_not_load")) }, timedOut = true)
         }
         val first = if (expectLoadFail) {
-            CYLPanelRow("load", CYLPanelWords.of("not_loaded_expected"), !loaded, if (loaded) CYLPanelWords.of("it_loaded") else loadError ?: CYLPanelWords.of("did_not_load"))
+            CYLPanelRow("load", CYLPanelWords.of("not_loaded_expected"), !loaded && (loadErrorContains == null || loadError.orEmpty().contains(loadErrorContains)), if (loaded) CYLPanelWords.of("it_loaded") else loadError ?: CYLPanelWords.of("did_not_load"))
         } else {
             CYLPanelRow("load", CYLPanelWords.of("page_loads"), loaded, if (loaded) CYLPanelWords.of("loaded") else loadError ?: CYLPanelWords.of("did_not_load"))
         }
