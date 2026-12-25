@@ -114,7 +114,7 @@ class CYLTcpNetwork implements CYLProxyNetwork {
 }
 
 export class CYLWebHostMapping {
-  /** [EN] Called for every tunnel: host, port, the IP used (null: none). For an event log. [CN] 每条隧道调用一次：主机、端口、所用 IP（null 为无）。用于事件日志。 */
+  /** [EN] Called for every tunnel and plain http request: host, port, the IP connected to (null: none connected). For an event log. [CN] 每条隧道与每个明文 http 请求调用一次：主机、端口、连上的 IP（null 表示没有连上）。用于事件日志。 */
   static onTunnel: ((host: string, port: number, ip: string | null) => void) | null = null;
   private static table: CYLHostMappingTable = new CYLHostMappingTable();
   private static serving: boolean = false;
