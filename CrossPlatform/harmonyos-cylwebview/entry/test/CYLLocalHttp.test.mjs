@@ -224,7 +224,7 @@ test('example /echo: JSON with method, content type, body and the length in byte
   assert.equal(body.length, 8);
   const plain = r.handle(parse('GET /echo HTTP/1.1\r\n\r\n').request);
   assert.equal(plain.contentType, 'application/json; charset=utf-8');
-  assert.equal(asText(plain.body), '{"method":"GET","contentType":null,"body":"","length":0}');
+  assert.equal(asText(plain.body), '{"method":"GET","contentType":null,"body":"","length":0,"sentBy":"app"}');
   const utf = r.handle(parse(new Uint8Array([...bytes('POST /echo HTTP/1.1\r\nContent-Length: 3\r\n\r\n'), ...utf8('中')])).request);
   assert.equal(JSON.parse(asText(utf.body)).body, '中');
   assert.equal(JSON.parse(asText(utf.body)).length, 3);

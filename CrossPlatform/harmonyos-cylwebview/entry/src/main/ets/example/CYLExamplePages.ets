@@ -27,11 +27,19 @@ import {
   CYL_SCENARIO_TIMEOUT_MS, CYL_STATUS_FAILED, CYL_STATUS_MANUAL, CYL_STATUS_NOT_AVAILABLE, CYL_STATUS_NOT_PORTED,
   CYL_STATUS_PASSED, CYL_VERDICT_NONE, CYLCase, CYLCaseProbe, CYLChecklistLine, CYLRunRow, cylChecklist, cylCompareLine,
   cylCompareState, cylCompareSwitch, cylCoveredText, cylDefaultFieldText, cylFieldLabel, cylHasField, cylIsChecklist,
-  cylManualVerdict, cylProbeRow, cylRefusal, cylRunHostMapping, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows, cylWithoutVerdict,
+  cylManualVerdict, cylPickText, cylProbeRow, cylRefusal, cylRunHostMapping, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows, cylWithoutVerdict,
   cylRunningText, cylScore, cylSectionTitle, cylSingleSummary, cylStatusOf, cylStatusTitle, cylSummaryOf, cylSwitchUse,
   cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches,
   CYL_PAGE_RULE_SWITCHES, CYLPageRuleSet, CYLPageRulesTap, cylPageRuleOn, cylPageRulesTap
 } from './CYLExampleScenarioLogic';
+import {
+  CYLShowcaseDemo, cylShowcaseAddress, cylShowcaseCompareLine, cylShowcaseFlipLabel, cylShowcaseHalfTitles,
+  cylShowcaseHalfUrl, cylShowcaseIsSequential, cylShowcaseIsSideBySide, cylShowcaseStateLine, cylShowcaseSwitchesFor,
+  cylShowcaseWhere
+} from './CYLExampleShowcaseLogic';
+import {
+  CYLExampleShowcaseBanner, CYLExampleShowcaseCard, CYLExampleShowcaseCompare, cylExampleReadOnlyTags
+} from './CYLExampleShowcaseViews';
 
 /**
  * [EN] The second-level page of the Browser tab (docs/instructions/examples.md, rule 4): CYLSearchViewController's own
@@ -164,6 +172,18 @@ export struct CYLExampleBrowserPage {
   // [EN] The browser is made again when the Ajax hook is switched: the engine reads the script when it is created (seen on
   //      the emulator, 2026-12-19). [CN] 切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本（2026-12-19 在模拟器上确认）。
   @State private browserVisible: boolean = true;
+  // [EN] The Showcase: the page the browser is made again with ('' = the usual start page), the banner of the open demo ('' id:
+  //      none), and the page of a side by side demo ('' = closed). [CN] 展示（Showcase）：重新创建浏览器时加载的页面（'' 为通常的起始页）、
+  //      当前示例的横幅（id 为 '' 表示没有），以及并排示例的页面（'' 表示已关闭）。
+  private showcaseStartUrl: string = '';
+  private showcaseTags: Map<string, CYLTagListState> = new Map<string, CYLTagListState>();
+  private bannerCompareOn: boolean = true;
+  @State private bannerId: string = '';
+  @State private bannerCaption: string = '';
+  @State private bannerState: string = '';
+  @State private bannerFlip: string = '';
+  @State private compareUrl: string = '';
+  private compareDemo: CYLShowcaseDemo = new CYLShowcaseDemo();
 
   aboutToAppear(): void {
     this.config.enableAjaxHook = AppStorage.get<boolean>('cylTestAjaxHook') === true;
@@ -198,6 +218,105 @@ export struct CYLExampleBrowserPage {
     this.switchList.selectionMode = CYLMenuSelectionMode.multiple;
     this.switchList.isScrollEnabled = true;
     this.setUpPageRules();
+    this.testData.showcase.forEach((demo: CYLShowcaseDemo): void => {
+      if (demo.switchIds.length > 0) {
+        const titles = demo.switchIds.map((id: string): string => this.testData.toggleTitles.get(id) ?? id);
+        const on: number[] = [];
+        demo.switchIds.forEach((id: string, index: number): void => {
+          if (demo.switchesOn.includes(id)) {
+            on.push(index);
+          }
+        });
+        this.showcaseTags.set(demo.id, cylExampleReadOnlyTags(titles, on));
+      }
+    });
+  }
+
+  // [EN] The Showcase's own two words per language, as the Android example. [CN] 展示自己的中英文字，与 Android 示例相同。
+  private showcaseWord(en: string, cn: string): string {
+    return this.testData.locale.startsWith('zh') ? cn : en;
+  }
+
+  private remakeBrowser(): void {
+    this.browserVisible = false;
+    setTimeout((): void => {
+      this.browserVisible = true;
+    }, 0);
+  }
+
+  private closeShowcase(): void {
+    this.bannerId = '';
+    this.compareUrl = '';
+  }
+
+  // [EN] Sets the demo's switches (every other live one off), starts the local server for a local demo and resolves the address
+  //      to load. The mapping is set before the server starts, as a card run does (closing one TCP server may end the others).
+  // [CN] 设置示例的开关（其他可用开关一律关闭），本地示例启动本地服务器，返回要加载的地址。映射在服务器启动前设置，与卡片运行相同
+  //      （关闭一个 TCP 服务器可能连带结束其他服务器）。
+  private async prepareShowcase(demo: CYLShowcaseDemo, on: string[]): Promise<string> {
+    try {
+      await this.mappingReady;
+    } catch (error) {
+      this.mappingReady = Promise.resolve();
+    }
+    if (CYLWebViewPreloader.isEnabled) {
+      CYLWebViewPreloader.disable();
+    }
+    await cylRunHostMapping(CYLWebHostMapping.isEnabled, on.includes('hostMapping') ? demo.mapping : null,
+      async (): Promise<void> => {
+        await CYLWebHostMapping.disable();
+        await this.restartLocalServerIfRunning();
+      }, async (wanted: string): Promise<void> => {
+        const reason: string | null = await CYLWebHostMapping.enable(wanted);
+        if (reason !== null) {
+          throw new Error('host mapping: ' + reason);
+        }
+      });
+    if (demo.isLocal) {
+      await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
+    }
+    return cylShowcaseAddress(demo, (url: string): string => CYLExampleLocalServer.resolve(url));
+  }
+
+  // [EN] Open demo, and the banner's flip button: the whole setup runs again, since a changed mapping can move the server to
+  //      another port; the demo's start page is loaded. `running` keeps card runs and a second open out meanwhile.
+  // [CN] “Open demo”以及横幅的切换按钮：整个设置过程重新执行（映射改变可能使服务器换端口），加载示例的起始页。
+  //      期间 `running` 阻止卡片运行与再次打开。
+  private async openShowcase(demo: CYLShowcaseDemo, compareOn: boolean): Promise<void> {
+    if (this.running || this.waiting !== undefined) {
+      this.message = 'a run is in progress';
+      return;
+    }
+    this.running = true;
+    this.message = '';
+    try {
+      const on = cylShowcaseSwitchesFor(demo, compareOn);
+      const url = await this.prepareShowcase(demo, on);
+      this.closeShowcase();
+      this.showsPanel = false;
+      if (cylShowcaseIsSideBySide(demo)) {
+        this.compareDemo = demo;
+        this.compareUrl = cylShowcaseHalfUrl(url);
+      } else {
+        this.config.enableAjaxHook = on.includes('ajaxHook');
+        this.showcaseStartUrl = url;
+        this.bannerCompareOn = compareOn;
+        const title = this.testData.toggleTitles.get(demo.compareSwitch) ?? demo.compareSwitch;
+        const locale = this.testData.locale;
+        this.bannerCaption = cylPickText(demo.caption, locale);
+        this.bannerState = cylShowcaseIsSequential(demo) ? cylShowcaseStateLine(title, compareOn, locale) : '';
+        this.bannerFlip = cylShowcaseIsSequential(demo) ? cylShowcaseFlipLabel(compareOn, locale) : '';
+        this.bannerId = demo.id;
+        this.remakeBrowser();
+      }
+    } catch (error) {
+      this.message = (error as Error).message;
+      if (this.bannerId === demo.id) {
+        this.bannerState = this.message;
+      }
+    } finally {
+      this.running = false;
+    }
   }
 
   private setUpPageRules(): void {
@@ -272,10 +391,9 @@ export struct CYLExampleBrowserPage {
       (changed ? 'Page rules set: the start page is loaded' : '');
     this.showPageRuleTags();
     if (changed) {
-      this.browserVisible = false;
-      setTimeout((): void => {
-        this.browserVisible = true;
-      }, 0);
+      this.closeShowcase();
+      this.showcaseStartUrl = '';
+      this.remakeBrowser();
     }
   }
 
@@ -357,6 +475,8 @@ export struct CYLExampleBrowserPage {
   //      执行检查并保存结论。卡片的 `switches` 中只有 `hostMapping` 由运行过程应用；Ajax hook 与池保持标签的现状。
   private runOne(c: CYLCase): Promise<void> {
     return new Promise<void>((resolve: () => void): void => {
+      // [EN] A run changes the mapping under an open demo. [CN] 运行卡片会改变已打开示例所用的映射。
+      this.closeShowcase();
       const fieldText = this.fieldText(c);
       const refusal = cylRefusal(c, fieldText);
       this.notRun = '';
@@ -538,10 +658,9 @@ export struct CYLExampleBrowserPage {
     }
     this.config.enableAjaxHook = ajaxHook;
     this.message = 'Ajax hook ' + (ajaxHook ? 'ON' : 'OFF') + ': the start page is loaded';
-    this.browserVisible = false;
-    setTimeout((): void => {
-      this.browserVisible = true;
-    }, 0);
+    this.closeShowcase();
+    this.showcaseStartUrl = '';
+    this.remakeBrowser();
   }
 
   // [EN] `webViewPool` (UNVERIFIED, never run; docs/HarmonyOS-Pool-HostMapping.md): the preload calls of
@@ -717,6 +836,28 @@ export struct CYLExampleBrowserPage {
         Text(this.message).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
       }
       List({ space: 8 }) {
+        ListItem() {
+          Column({ space: 8 }) {
+            Text(this.showcaseWord('Showcase', '展示')).fontSize(13).fontWeight(FontWeight.Bold)
+              .fontColor($r('sys.color.font_secondary')).width('100%').margin({ top: 8 })
+            ForEach(this.testData.showcase, (demo: CYLShowcaseDemo) => {
+              CYLExampleShowcaseCard({
+                title: cylPickText(demo.title, this.testData.locale),
+                where: cylShowcaseWhere(demo, this.testData.locale),
+                promise: cylPickText(demo.promise, this.testData.locale),
+                switchesTitle: this.showcaseWord('Switches used (highlighted = on)', '用到的开关（高亮 = 开启）'),
+                noSwitchesText: this.showcaseWord('None: nothing to turn on or off', '无：没有需要开关的功能'),
+                compareLine: cylShowcaseCompareLine(demo, this.testData.locale),
+                openTitle: this.showcaseWord('Open demo', '打开示例'),
+                tags: this.showcaseTags.get(demo.id),
+                busy: this.running,
+                onOpen: (): void => {
+                  this.openShowcase(demo, true);
+                }
+              })
+            }, (demo: CYLShowcaseDemo): string => demo.id)
+          }
+        }
         ForEach(this.cases, (c: CYLCase, index: number) => {
           ListItem() {
             Column({ space: 4 }) {
@@ -940,6 +1081,7 @@ export struct CYLExampleBrowserPage {
   }
 
   build() {
+    Stack() {
     Column() {
       // [EN] The top-right button of `topRightButton` (the title; its SF Symbol icon has no image here). [CN] 数据文件 `topRightButton` 的右上角按钮（标题；其 SF Symbol 图标在此没有对应图片）。
       Row() {
@@ -949,9 +1091,50 @@ export struct CYLExampleBrowserPage {
         })
       }
       .width('100%')
-      if (this.browserVisible) {
-        this.browser()
+      if (this.bannerId.length > 0) {
+        CYLExampleShowcaseBanner({
+          title: this.showcaseWord('What to look at', '看什么'),
+          caption: this.bannerCaption,
+          hideTitle: this.showcaseWord('Hide', '隐藏'),
+          stateLine: this.bannerState,
+          flipLabel: this.bannerFlip,
+          busy: this.running,
+          onHide: (): void => {
+            this.bannerId = '';
+          },
+          onFlip: (): void => {
+            const demo = this.testData.showcase.find((d: CYLShowcaseDemo): boolean => d.id === this.bannerId);
+            if (demo !== undefined) {
+              this.openShowcase(demo, !this.bannerCompareOn);
+            }
+          }
+        })
       }
+      Column() {
+        if (this.browserVisible) {
+          this.browser()
+        }
+      }.layoutWeight(1)
+    }
+    .width('100%')
+    .height('100%')
+    // [EN] Over the browser, which stays attached for later card runs. [CN] 覆盖在浏览器之上；浏览器保持挂载，供之后运行卡片使用。
+    if (this.compareUrl.length > 0) {
+      CYLExampleShowcaseCompare({
+        url: this.compareUrl,
+        title: cylPickText(this.compareDemo.title, this.testData.locale),
+        caption: cylPickText(this.compareDemo.caption, this.testData.locale),
+        bannerTitle: this.showcaseWord('What to look at', '看什么'),
+        hideTitle: this.showcaseWord('Hide', '隐藏'),
+        closeTitle: this.showcaseWord('Close', '关闭'),
+        halfTitles: cylShowcaseHalfTitles(this.testData.toggleTitles.get(this.compareDemo.compareSwitch) ??
+          this.compareDemo.compareSwitch),
+        origins: AppStorage.get<string>('cylTestOrigins'),
+        onClose: (): void => {
+          this.compareUrl = '';
+        }
+      })
+    }
     }
     .width('100%')
     .height('100%')
@@ -961,7 +1144,7 @@ export struct CYLExampleBrowserPage {
   @Builder
   browser() {
     CYLWebViewContainer({
-      src: this.testUrl ?? $rawfile('web/index.html'),
+      src: this.showcaseStartUrl.length > 0 ? this.showcaseStartUrl : (this.testUrl ?? $rawfile('web/index.html')),
       controller: this.controller,
       config: this.config,
       addressBar: this.addressBar,

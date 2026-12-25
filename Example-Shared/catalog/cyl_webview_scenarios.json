@@ -1199,7 +1199,8 @@
           "ios",
           "android",
           "flutter",
-          "reactNative"
+          "reactNative",
+          "harmonyOS"
         ]
       },
       {
@@ -1227,7 +1228,8 @@
           "ios",
           "android",
           "flutter",
-          "reactNative"
+          "reactNative",
+          "harmonyOS"
         ]
       },
       {
@@ -1359,7 +1361,8 @@
           "ios",
           "android",
           "flutter",
-          "reactNative"
+          "reactNative",
+          "harmonyOS"
         ]
       },
       {

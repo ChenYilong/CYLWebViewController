@@ -9,6 +9,7 @@ import { CYLExampleLocalServer } from './CYLExampleLocalServer';
 import {
   CYLCase, CYLCaseProbe, CYLRunRow, cylParseCases, cylProbePasses, cylProbeRow, cylRunUrl, cylAskAgain
 } from './CYLExampleScenarioLogic';
+import { CYLShowcaseDemo, cylShowcaseParse } from './CYLExampleShowcaseLogic';
 
 /** [EN] The key of this platform in the `api` and `notReady` maps of the data file. [CN] 本平台在数据文件 `api`、`notReady` 中的键。 */
 const CYL_PLATFORM: string = 'harmonyOS';
@@ -37,6 +38,9 @@ export class CYLExampleTestData {
   /** [EN] The id and the reason of every switch this platform cannot serve. [CN] 本平台无法提供的每个开关的 id 与原因。 */
   unserved: Map<string, string> = new Map<string, string>();
   toggleTitles: Map<string, string> = new Map<string, string>();
+  /** [EN] The demos of the Showcase on this platform. [CN] 本平台的展示示例。 */
+  showcase: CYLShowcaseDemo[] = [];
+  locale: string = 'en';
 }
 
 /**
@@ -91,6 +95,8 @@ export function cylExampleTestData(context: common.Context): CYLExampleTestData 
   });
   // [EN] `true`: the example starts its own local server (CYLExampleLocalServer), so the "Local server" cards can run. [CN] `true`：示例会启动自己的本地服务器（CYLExampleLocalServer），因此“Local server”卡片可以运行。
   data.cases = cylParseCases(root, i18n.System.getSystemLanguage(), data.unserved, true, deviceInfo.sdkApiVersion);
+  data.showcase = cylShowcaseParse(root);
+  data.locale = i18n.System.getSystemLanguage();
   return data;
 }
 
