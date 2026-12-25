@@ -29,7 +29,8 @@ import {
   CYLExampleEventsPage,
   CYLExampleSelfCheckPage,
 } from './CYLExamplePages';
-import { CYLExampleTestPanel } from './CYLExampleTestPanel';
+import { CYLExampleShowcaseBanner, CYLExampleTestPanel } from './CYLExampleTestPanel';
+import type { CYLShowcaseDemo } from './cylShowcaseLogic';
 import {
   CYL_EXAMPLE_TAB_BAR_ROUTE,
   cylExamplePlusButtonPageIdentifier,
@@ -53,6 +54,8 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
   const [addressPageOpen, setAddressPageOpen] = useState(false);
   // [EN] The Test panel (docs/Example-Test-Panel.md) and the listeners of the Browser tab's load states it waits on. [CN] 测试面板，以及它等待的 Browser 页加载状态的监听者。
   const [testPanelOpen, setTestPanelOpen] = useState(false);
+  // [EN] The Showcase demo whose banner is above the Browser tab's page. [CN] 横幅显示在 Browser 页上方的展示示例。
+  const [showcase, setShowcase] = useState<CYLShowcaseDemo | null>(null);
   const loadListeners = useRef(new Set<(state: CYLWebViewLoadState) => void>());
   // [EN] The address the Browser tab's field shows, for the second-level page. [CN] Browser 页地址栏当前显示的地址，供二级页面使用。
   const [address, setAddress] = useState<string | null>(null);
@@ -108,7 +111,7 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
 
   // [EN] The pages by page identifier (the shared configuration's CYLTabBarItemPageIdentifier). [CN] 按页面标识（共用配置的 CYLTabBarItemPageIdentifier）索引的页面。
   const pages: Record<string, ReactNode> = {
-    browser: <CYLExampleBrowserPage webView={browser} page={browserPage} onAddressBarPress={openAddressPage} onAddressChange={setAddress} onHistoryChange={setCanGoBack} onLoadState={(state) => loadListeners.current.forEach((listener) => listener(state))} onTestPress={() => setTestPanelOpen(true)} />,
+    browser: <CYLExampleBrowserPage webView={browser} page={browserPage} onAddressBarPress={openAddressPage} onAddressChange={setAddress} onHistoryChange={setCanGoBack} onLoadState={(state) => loadListeners.current.forEach((listener) => listener(state))} onTestPress={() => { setShowcase(null); setTestPanelOpen(true); }} banner={showcase !== null ? <CYLExampleShowcaseBanner key={showcase.id} demo={showcase} onReload={() => browser.current?.reload()} onHide={() => setShowcase(null)} /> : null} />,
     demos: <CYLExampleDemosPage onOpenDemo={setDemoPage} />,
     events: <CYLExampleEventsPage active={shown === 'events'} onUnreadChange={setUnreadEvents} />,
     about: <CYLExampleAboutPage onOpenDemo={setDemoPage} />,
@@ -145,7 +148,16 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
       ) : null}
       {testPanelOpen ? (
         <SafeAreaView style={overlay} edges={['top', 'bottom', 'left', 'right']}>
-          <CYLExampleTestPanel loadAndWait={loadAndWait} onClose={() => setTestPanelOpen(false)} />
+          <CYLExampleTestPanel
+            loadAndWait={loadAndWait}
+            onClose={() => setTestPanelOpen(false)}
+            onOpenDemo={(url, demo) => {
+              setTestPanelOpen(false);
+              setShown(cylExampleTabPageIdentifiers[0] ?? shown);
+              setShowcase(demo);
+              browser.current?.loadUrl(url);
+            }}
+          />
         </SafeAreaView>
       ) : null}
       {addressPageOpen ? (

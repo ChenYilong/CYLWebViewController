@@ -64,11 +64,22 @@ import {
   type CYLRun,
   type CYLStatus,
 } from './cylPanelV2Logic';
+import {
+  cylShowcaseCompareLine,
+  cylShowcaseDemos,
+  cylShowcaseFlipLabel,
+  cylShowcaseStateLine,
+  cylShowcaseWhere,
+  type CYLShowcaseDemo,
+} from './cylShowcaseLogic';
 
 type Toggle = CYLTestToggle & { default: boolean };
 
 const toggles = cylExampleTestData.toggles as unknown as Toggle[];
 const cards = cylBuildCards(cylExampleTestData as unknown as Parameters<typeof cylBuildCards>[0], cylDeviceLocale(Intl.DateTimeFormat().resolvedOptions().locale), Platform.OS === 'android');
+
+const locale = cylDeviceLocale(Intl.DateTimeFormat().resolvedOptions().locale);
+const demos = cylShowcaseDemos(cylExampleTestData, locale, Platform.OS === 'android');
 
 // [EN] One token for the app's JavaScript; the server answers only requests that carry it. `Math.random` is not a cryptographic source: what the
 //      server serves here is test data only. [CN] JavaScript 进程内使用同一个令牌，服务只应答带它的请求。`Math.random` 不是密码学随机源：这里
@@ -246,9 +257,44 @@ function Checklist({ title, lines, palette }: { title: string; lines: string[]; 
 }
 
 /**
+ * [EN] The banner above a running demo: what to look at, and for a compared demo the state of the switch and the button that flips it.
+ * [CN] 示例运行时上方的横幅：看什么；对比示例还显示开关状态和切换按钮。
+ */
+export function CYLExampleShowcaseBanner({ demo, onReload, onHide }: { demo: CYLShowcaseDemo; onReload: () => void; onHide: () => void }) {
+  const palette = useColorScheme() === 'dark' ? darkPalette : lightPalette;
+  const [on, setOn] = useState(demo.switchesOn.includes(demo.compareSwitch));
+  const [problem, setProblem] = useState('');
+  async function flip() {
+    try {
+      await actions[demo.compareSwitch]?.set(!on, demo.mapping);
+      setOn(!on);
+      setProblem('');
+      onReload();
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    }
+  }
+  return (
+    <View style={[styles.strip, { backgroundColor: palette.card, borderColor: palette.border }]}>
+      <Text style={[styles.heading, { color: palette.text }]}>What to look at</Text>
+      <Text style={[styles.body, { color: palette.text }]}>{demo.caption}</Text>
+      {demo.compare === 'sequential' ? (
+        <>
+          <Text style={[styles.body, { color: palette.text }]}>{cylShowcaseStateLine(titleOf(demo.compareSwitch), on, locale)}</Text>
+          <CYLExampleTagButton title={cylShowcaseFlipLabel(on, locale)} width={220} onPress={() => void flip()} />
+        </>
+      ) : null}
+      {problem !== '' ? <Text style={[styles.line, { color: palette.bad }]}>{problem}</Text> : null}
+      <CYLExampleTagButton title="Hide" onPress={onHide} />
+    </View>
+  );
+}
+
+/**
+ * @param onOpenDemo [EN] Shows a Showcase demo in the Browser tab, under its banner. [CN] 在 Browser 页横幅下方显示展示示例。
  * @param loadAndWait [EN] Loads the address in the Browser tab and resolves when that page finished (`loaded`) or failed (`error` says why), after `limit` ms at the latest. [CN] 在 Browser 页加载地址，页面加载结束（`loaded`）或失败（`error` 为原因）时 resolve，最迟 `limit` 毫秒。
  */
-export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (url: string, limit?: number) => Promise<{ loaded: boolean; error: string | null; timedOut?: boolean }>; onClose: () => void }) {
+export function CYLExampleTestPanel({ loadAndWait, onClose, onOpenDemo }: { loadAndWait: (url: string, limit?: number) => Promise<{ loaded: boolean; error: string | null; timedOut?: boolean }>; onClose: () => void; onOpenDemo?: (url: string, demo: CYLShowcaseDemo) => void }) {
   const dark = useColorScheme() === 'dark';
   const palette = dark ? darkPalette : lightPalette;
   const [on, setOn] = useState<Record<string, boolean>>({});
@@ -494,6 +540,29 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     setBusy(false);
   }
 
+  /** [EN] Exactly the demo's switches on, its page served when it is local, then the Browser tab takes over. [CN] 恰好开启示例的开关，本地页面由本地服务提供，然后交给 Browser 页。 */
+  async function openDemo(demo: CYLShowcaseDemo) {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const card = { id: 'showcase-' + demo.id, switches: demo.switchesOn, hasMapping: demo.mapping !== '', mapping: demo.mapping } as CYLCard;
+      const errors = await applySwitches(card, null);
+      if (errors !== null) {
+        setMessage(demo.title + ': ' + errors);
+        return;
+      }
+      const address = demo.isLocal ? await localUrl(demo.url) : demo.url;
+      setMessage('');
+      onOpenDemo?.(address, demo);
+    } catch (error) {
+      setMessage(demo.title + ': ' + (error instanceof Error ? error.message : String(error)));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const statusOf = (card: CYLCard): CYLStatus => statuses[card.id] ?? cylStatus0(card);
   const open = cards.find((card) => card.id === openId);
 
@@ -516,6 +585,21 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
         <Text style={[styles.heading, { color: palette.text }]}>{cylSummaryLine(cards.map(statusOf))}</Text>
       </View>
       <CYLExampleTagButton title="Run all automated" width={200} enabled={!busy} onPress={() => void runAll()} />
+      <Text style={[styles.sectionTitle, { color: palette.text }]}>{'Showcase (' + demos.length + ')'}</Text>
+      {demos.map((demo) => (
+        <View key={demo.id} testID={'showcase-' + demo.id} style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <Text style={[styles.cardTitle, { color: palette.text }]}>{demo.title}</Text>
+          <Text style={[styles.body, { color: palette.sub }]}>{cylShowcaseWhere(demo, locale)}</Text>
+          <Text style={[styles.body, { color: palette.text }]}>{demo.promise}</Text>
+          {demo.switchIds.length > 0 ? <ReadOnlyTags ids={demo.switchIds} on={demo.switchesOn} /> : null}
+          <Text style={[styles.body, { color: palette.sub }]}>{cylShowcaseCompareLine(demo, locale)}</Text>
+          {demo.reason !== '' ? (
+            <Text style={[styles.body, { color: palette.sub }]}>{'Cannot run here: ' + demo.reason}</Text>
+          ) : (
+            <CYLExampleTagButton title="Open demo" width={160} enabled={!busy} onPress={() => void openDemo(demo)} />
+          )}
+        </View>
+      ))}
       {groups.map(({ group, title }) => {
         const inGroup = cards.filter((card) => card.group === group);
         return (

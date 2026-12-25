@@ -9,7 +9,7 @@
  *      每个 WebView 都是本包的 Fabric 视图，承载核心的原生容器。每个输入框都来自 CYLSearchViewController（其 React Native 包），
  *      每个标签都是 CollectionViewClassifyMenu 标签列表（其 React Native 包）中的标签；示例没有 TextInput，也没有自绘的标签。
  */
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { CylTagListView } from 'cyl-collection-view-classify-menu-react-native';
 import {
@@ -117,6 +117,7 @@ export function CYLExampleBrowserPage({
   onHistoryChange,
   onLoadState,
   onTestPress,
+  banner,
 }: {
   webView: RefObject<CYLWebViewHandle | null>;
   page?: string;
@@ -125,6 +126,8 @@ export function CYLExampleBrowserPage({
   onHistoryChange: (canGoBack: boolean) => void;
   onLoadState: (state: CYLWebViewLoadState) => void;
   onTestPress: () => void;
+  /** [EN] The banner of a running Showcase demo. [CN] 运行中的展示示例的横幅。 */
+  banner?: ReactNode;
 }) {
   const [contentHeight, setContentHeight] = useState<unknown>(null);
   const [contentHeightListHeight, setContentHeightListHeight] = useState(1);
@@ -133,6 +136,7 @@ export function CYLExampleBrowserPage({
     <View style={styles.fill}>
       {/* [EN] The Test button at the top right (`topRightButton` of the shared scenarios file). [CN] 右上角的测试按钮（共用场景文件的 `topRightButton`）。 */}
       <CYLExampleTagButton title={cylExampleTestData.topRightButton.title} onPress={onTestPress} />
+      {banner}
       <CYLWebView
         ref={webView}
         style={styles.fill}

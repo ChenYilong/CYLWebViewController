@@ -334,3 +334,52 @@ test('Run all lists the cards that could not start and drops their older status'
   assert.equal(notRun(), before + mapped.length, summary());
   await React.act(async () => tree.unmount());
 });
+
+// [EN] Showcase (docs/Example-Showcase.md). [CN] 展示组。
+const demoCard = (tree, id) => tree.root.findAll((n) => n.type === 'View' && n.props.testID === 'showcase-' + id)[0];
+const cardButton = (card, title) => card.findAll((n) => n.type === 'CylTagListView' && n.props.configuration.sections[0].items[0]?.title === title)[0];
+
+test('Showcase: Open demo sets exactly its switches, serves a local page and hands both to the Browser tab', async () => {
+  const opened = [];
+  reset();
+  let tree;
+  await React.act(async () => {
+    tree = renderer.create(React.createElement(CYLExampleTestPanel, { onClose: () => {}, loadAndWait: loaded, onOpenDemo: (url, demo) => opened.push([url, demo.id]) }));
+    await flush();
+  });
+  native.ajaxHook = false;
+  await React.act(async () => { cardButton(demoCard(tree, 'dns'), 'Open demo').props.onTagTap(); await flush(); });
+  assert.equal(native.hostMapping, true);
+  assert.equal(native.ajaxHook, false);
+  assert.equal(native.mappings['api.cyl.test'], '127.0.0.1');
+  assert.equal(opened.length, 1);
+  assert.match(opened[0][0], /^http:\/\/127\.0\.0\.1:4321\/web\/showcase\/dns\.html\?token=[0-9a-f]{32}$/);
+  assert.equal(opened[0][1], 'dns');
+  await React.act(async () => tree.unmount());
+});
+
+test('Showcase: a demo that cannot run is listed with its reason and has no Open button', async () => {
+  const tree = await render(loaded);
+  const card = demoCard(tree, 'cleartext');
+  assert.ok(card);
+  assert.equal(cardButton(card, 'Open demo'), undefined);
+  assert.ok(card.findAll((n) => n.type === 'Text').map(textOf).includes('Cannot run here: for the Android example only'));
+  await React.act(async () => tree.unmount());
+});
+
+test('Showcase banner: the button flips the compared switch, reloads and says the new state', async () => {
+  const { CYLExampleShowcaseBanner } = await import('../CYLExampleTestPanel.tsx');
+  const demo = (await import('../cylShowcaseLogic.ts')).cylShowcaseDemos(catalog, 'en', true).find((d) => d.id === 'ajax');
+  reset();
+  native.ajaxHook = true;
+  let reloads = 0;
+  let tree;
+  await React.act(async () => {
+    tree = renderer.create(React.createElement(CYLExampleShowcaseBanner, { demo, onReload: () => { reloads++; }, onHide: () => {} }));
+    await flush();
+  });
+  await tap(tree, 'Turn OFF and reload');
+  assert.deepEqual([native.ajaxHook, reloads], [false, 1]);
+  assert.ok(texts(tree).some((t) => t.endsWith(': OFF')), texts(tree).join('|'));
+  await React.act(async () => tree.unmount());
+});
