@@ -56,6 +56,8 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
     `ajaxHookIncludedPageRules` (origin rules, the syntax of `allowedOriginRules`). `CYLWebView` reads them at every
     main frame navigation; `engine.config.isAjaxHookActive` tells the result, `enableAjaxHook` keeps the app's value.
     Set them at any time, for example from a list your server sends.
+    Android, HarmonyOS, Flutter and React Native have the two page lists too; they decide per frame (docs/AjaxHook.md).
+    Android、HarmonyOS、Flutter 与 React Native 也有这两个页面名单，按 frame 决定（见 docs/AjaxHook.md）。
   - a black list for the cookie hook: `CYLJSBridgeConfig.cookieHookExcludedPageRules`. On such a page
     `document.cookie` is not hooked, and the cookies of that host are not copied into `HTTPCookieStorage`.
 - **[EN]** Reporting (`CYLJSBridgeConfig.ajaxHookEventHandler`): a failed request (`requestFailed`, with the URL and
