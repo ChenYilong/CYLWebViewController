@@ -878,7 +878,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         pageLoadCoordinator.progressChanged(shown / 100f)
         onLoadProgressShown(shown)
         // [EN] A download reports full progress, but no page start and no end. [CN] 下载只上报满进度，没有页面开始，也没有结束。
-        if (closes) onPageFinished(webView.url)
+        if (closes) onPageFinished(loadReport.failedAddress ?: webView.url)
         // [EN] `pushState` and the error page of a failed load report progress too: only the loading state ends, nothing is reported. [CN] `pushState` 与失败加载的错误页也会上报进度：仅结束加载状态，不上报任何事件。
         if (loadReport.closesStateOnly) pageLoadCoordinator.pageFinished(webView.url)
     }

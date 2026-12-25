@@ -306,6 +306,8 @@ class CYLGivenHtmlPage {
      *      地址就是又回到了 HTML（后退、前进）。[failedUrl]：最近一次失败的加载，其错误文档可能被提交。
      */
     fun committed(url: String, failedUrl: String?, index: Int, size: Int) {
+        // [EN] A new navigation from an earlier entry, or a shorter history of a reused web view, dropped it. [CN] 从更早记录发起的新导航，或复用 WebView 的历史变短，已将其移除。
+        if (size <= entry) entry = -1
         val given = cylIsGivenHtmlAddress(url, base)
         if (isShown && entry < 0 && given) entry = index
         if (startedElsewhere && url != failedUrl && !given) {
@@ -314,8 +316,6 @@ class CYLGivenHtmlPage {
         } else if (index == entry && given) {
             isShown = true
         }
-        // [EN] A new navigation from an earlier entry dropped it. [CN] 从更早记录发起的新导航已将其移除。
-        if (size <= entry) entry = -1
     }
 
     /** [EN] The web view was made again: the history is new. [CN] WebView 已重建：历史记录是新的。 */

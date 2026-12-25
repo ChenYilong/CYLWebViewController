@@ -373,6 +373,31 @@ class CYLNavigationRulesTest {
         assertEquals(null, report.failedAddress)
     }
 
+    // [EN] Full progress can close a failed load before its end: that close names the failed address too. [CN] 满进度可能在结束事件之前结束失败的加载：该结束同样给出失败的地址。
+    @Test
+    fun fullProgressAfterAFailureKeepsTheFailedAddress() {
+        val report = CYLLoadReport()
+        report.started()
+        report.failed(b)
+        report.progressShown(80)
+        assertEquals(true, report.progressShown(100))
+        assertEquals(b, report.failedAddress)
+        val source = java.io.File("src/main/kotlin/com/cyl/webview/CYLWebViewContainer.kt").readText()
+        assertTrue("if (closes) onPageFinished(loadReport.failedAddress ?: webView.url)" in source)
+    }
+
+    // [EN] A shorter history of a reused web view drops the old place first, then the HTML takes its own. [CN] 复用 WebView 的历史变短时，先丢弃旧位置，HTML 再记录自己的位置。
+    @Test
+    fun theHtmlTakesItsPlaceAgainAfterTheHistoryGotShorter() {
+        val page = CYLGivenHtmlPage()
+        page.given(null)
+        page.committed("about:blank", null, 3, 4)
+        page.committed("about:blank", null, 0, 1)
+        page.open(b, 1)
+        page.open("about:blank", 0, 2)
+        assertTrue(page.isShown)
+    }
+
     private fun CYLGivenHtmlPage.open(url: String, index: Int, size: Int = index + 1) {
         pageStarted(url)
         committed(url, null, index, size)
