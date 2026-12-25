@@ -528,6 +528,41 @@ test('a silent mapped address leaves time for the system answer', async () => {
   assert.match(written[0], /^HTTP\/1\.1 200/);
 });
 
+// [EN] Every address of the system answer is tried, not only the first. [CN] 系统应答的每个地址都会尝试，不只第一个。
+test('the system fallback tries all of its addresses in order, leaving out local and tried ones', async () => {
+  const r = await throughFallback({ mappings: 'x.test=203.0.113.10', system: ['203.0.113.10', '127.0.0.1', '8.8.8.8', '9.9.9.9'],
+    dead: ['203.0.113.10', '8.8.8.8'] });
+  assert.deepEqual([r.tried, r.status], [['203.0.113.10', '8.8.8.8', '9.9.9.9'], '200']);
+});
+
+test('silent system addresses each get their own time', async () => {
+  const t = new m.CYLHostMappingTable();
+  t.set(m.cylParseHostMappings('x.test=203.0.113.10'));
+  const written = [];
+  const look = async () => ['8.8.8.8', '8.8.4.4', '9.9.9.9'];
+  const network = {
+    resolve: (h) => t.resolve(h, look),
+    fallback: (h) => t.fallback(h, look),
+    connect: (ip) => ip === '9.9.9.9' ? Promise.resolve({ write() {}, close() {} }) : new Promise(() => {}),
+  };
+  const s = new m.CYLConnectSession({ write: (b) => written.push(text(b)), close: () => {} }, network, 150);
+  s.feed(bytes('CONNECT x.test:443 HTTP/1.1\r\n\r\n'));
+  await new Promise((r) => setTimeout(r, 420));
+  assert.match(written[0], /^HTTP\/1\.1 200/);
+});
+
+test('an unmapped name keeps only the system addresses that are not local', async () => {
+  const t = new m.CYLHostMappingTable();
+  assert.deepEqual(await t.resolve('y.test', async () => ['10.0.0.1', '8.8.8.8', '9.9.9.9']), ['8.8.8.8', '9.9.9.9']);
+  assert.equal(await t.resolve('y.test', async () => ['10.0.0.1', '127.0.0.1']), null);
+});
+
+test('the ArkTS glue asks for every system address', async () => {
+  const fs = await import('node:fs');
+  const glue = fs.readFileSync(new URL('../src/main/ets/CYLWebHostMapping.ets', import.meta.url), 'utf8');
+  assert.doesNotMatch(glue, /addresses\[0\]/);
+});
+
 test('the ArkTS glue has the switch and hands the fallback to the session', async () => {
   const fs = await import('node:fs');
   const glue = fs.readFileSync(new URL('../src/main/ets/CYLWebHostMapping.ets', import.meta.url), 'utf8');

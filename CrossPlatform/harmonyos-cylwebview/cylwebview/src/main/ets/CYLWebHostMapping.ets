@@ -69,17 +69,17 @@ class CYLTcpNetwork implements CYLProxyNetwork {
   }
 
   resolve(host: string): Promise<string | string[] | null> {
-    return this.table.resolve(host, (name: string): Promise<string | null> => this.systemResolve(name));
+    return this.table.resolve(host, (name: string): Promise<string[] | null> => this.systemResolve(name));
   }
 
-  fallback(host: string): (() => Promise<string | null>) | null {
-    return this.table.fallback(host, (name: string): Promise<string | null> => this.systemResolve(name));
+  fallback(host: string): (() => Promise<string[] | null>) | null {
+    return this.table.fallback(host, (name: string): Promise<string[] | null> => this.systemResolve(name));
   }
 
-  private async systemResolve(name: string): Promise<string | null> {
+  private async systemResolve(name: string): Promise<string[] | null> {
     try {
       const addresses = await connection.getAddressesByName(name);
-      return addresses.length > 0 ? addresses[0].address : null;
+      return addresses.map((found: connection.NetAddress): string => found.address);
     } catch (error) {
       return null;
     }

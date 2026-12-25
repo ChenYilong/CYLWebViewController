@@ -614,8 +614,8 @@ export interface CYLProxyUpstream {
  */
 export interface CYLProxyNetwork {
   resolve(host: string): Promise<string | string[] | null>;
-  /** [EN] Asked when every address of `resolve` failed: a lookup of one more address, or null when there is no fallback for the host. [CN] `resolve` 的地址全部失败时询问：再查一个地址的方法；该主机没有回退时返回 null。 */
-  fallback?(host: string): (() => Promise<string | null>) | null;
+  /** [EN] Asked when every address of `resolve` failed: a lookup of more addresses, or null when there is no fallback for the host. [CN] `resolve` 的地址全部失败时询问：查询更多地址的方法；该主机没有回退时返回 null。 */
+  fallback?(host: string): (() => Promise<string | string[] | null>) | null;
   connect(ip: string, port: number, onData: (bytes: Uint8Array) => void, onClose: () => void): Promise<CYLProxyUpstream>;
 }
 
@@ -833,13 +833,11 @@ export class CYLConnectSession {
 
   // [EN] The IPs in order until one connects (failover). Each attempt has its own time, so a silent first address cannot use up the time of the next; the overall limit grows with their number. [CN] 按顺序尝试各 IP，直到某个连接成功（故障切换）。每次尝试单独限时，无应答的第一个地址不会耗尽后续地址的时间；总时限随地址数增长。
   private async connectFirst(host: string, port: number, ips: string[]): Promise<CYLProxyUpstream | null> {
-    const fallback: (() => Promise<string | null>) | null = ips.length > 0 && this.network.fallback !== undefined ? this.network.fallback(host) : null;
+    const fallback: (() => Promise<string | string[] | null>) | null = ips.length > 0 && this.network.fallback !== undefined ? this.network.fallback(host) : null;
     const attempts: number = ips.length + (fallback === null ? 0 : 1);
-    if (attempts > 1 && this.state !== 'closed') {
-      this.stopTimer();
-      this.timer = setTimeout((): void => {
-        this.fail(ENCODER_BAD_GATEWAY);
-      }, Math.min(this.timeoutMs * 4, this.timeoutMs + (attempts - 1) * this.addressMs)) as number;
+    const startedAt: number = Date.now();
+    if (attempts > 1) {
+      this.allowFor(attempts, startedAt);
     }
     for (let i = 0; i < ips.length && this.state !== 'closed'; i++) {
       try {
@@ -852,11 +850,20 @@ export class CYLConnectSession {
     }
     if (fallback !== null && this.state !== 'closed') {
       try {
-        const ip = await fallback();
-        if (ip !== null && ips.indexOf(ip) < 0) {
-          const upstream = await this.attempt(ip, port, this.addressMs);
-          this.report(host, port, ip);
-          return upstream;
+        const answer = await fallback();
+        const found: string[] = answer === null ? [] : (typeof answer === 'string' ? [answer] : answer);
+        const more: string[] = found.filter((ip: string): boolean => ips.indexOf(ip) < 0);
+        if (more.length > 1) {
+          this.allowFor(ips.length + more.length, startedAt);
+        }
+        for (let i = 0; i < more.length && this.state !== 'closed'; i++) {
+          try {
+            const upstream = await this.attempt(more[i], port, this.addressMs);
+            this.report(host, port, more[i]);
+            return upstream;
+          } catch (error) {
+            // [EN] The next address. [CN] 换下一个地址。
+          }
         }
       } catch (error) {
         // [EN] No system answer either. [CN] 系统解析也没有可用结果。
@@ -864,6 +871,18 @@ export class CYLConnectSession {
     }
     this.report(host, port, null);
     return null;
+  }
+
+  // [EN] The overall limit for that many attempts, counted from `startedAt`. [CN] 按尝试次数设置总时限，从 `startedAt` 起计算。
+  private allowFor(attempts: number, startedAt: number): void {
+    if (this.state === 'closed') {
+      return;
+    }
+    this.stopTimer();
+    const limit: number = Math.min(this.timeoutMs * 4, this.timeoutMs + (attempts - 1) * this.addressMs);
+    this.timer = setTimeout((): void => {
+      this.fail(ENCODER_BAD_GATEWAY);
+    }, Math.max(0, limit - (Date.now() - startedAt))) as number;
   }
 
   private report(host: string, port: number, ip: string | null): void {
@@ -973,6 +992,13 @@ export class CYLConnectSession {
  * [CN] 代理据以应答的映射：有条目则使用，其他主机交给系统解析。映射同时是本地目标的白名单：手机上任何 App 都能连到代理，
  *      因此解析到回环、私有或链路本地地址的未映射主机得不到地址（客户端收到 502）。内网主机需用“host=ip”映射后才能访问。
  */
+// [EN] A system answer as a list, without local addresses unless they are allowed; null when nothing is left. [CN] 系统应答转为列表，除非允许否则去掉本地地址；没有剩余时返回 null。
+function cylUsableAddresses(answer: string | string[] | null, localAllowed: boolean): string[] | null {
+  const all: string[] = answer === null ? [] : (typeof answer === 'string' ? [answer] : answer);
+  const usable: string[] = all.filter((ip: string): boolean => localAllowed || !cylIsLocalAddress(ip));
+  return usable.length > 0 ? usable : null;
+}
+
 export class CYLHostMappingTable {
   private entries: Map<string, string[]> = new Map<string, string[]>();
   /** [EN] Whether a mapped host whose addresses all fail is looked up with the system DNS afterwards. Default true, as on Android and iOS. [CN] 映射地址全部失败的主机之后是否改用系统 DNS。默认 true，与 Android、iOS 一致。 */
@@ -991,25 +1017,22 @@ export class CYLHostMappingTable {
    *      mapped to a local address: a public host that resolves into the local network stays refused.
    * [CN] 映射地址全部失败后的系统解析；关闭或主机未映射时返回 null。只有映射到本地地址的主机才接受本地解析结果：解析到内网的公网主机仍然拒绝。
    */
-  fallback(host: string, systemResolve: (host: string) => Promise<string | null>): (() => Promise<string | null>) | null {
+  fallback(host: string, systemResolve: (host: string) => Promise<string | string[] | null>): (() => Promise<string[] | null>) | null {
     const mapped = this.entries.get(host.toLowerCase());
     if (!this.fallbackToSystemDns || mapped === undefined) {
       return null;
     }
     const local: boolean = mapped.some((ip: string): boolean => cylIsLocalAddress(ip));
-    return async (): Promise<string | null> => {
-      const ip = await systemResolve(host);
-      return ip !== null && !local && cylIsLocalAddress(ip) ? null : ip;
-    };
+    return async (): Promise<string[] | null> => cylUsableAddresses(await systemResolve(host), local);
   }
 
   // [EN] A mapped host with one IP answers that IP, with several the list; the system resolver is not asked here (`fallback` asks it after a failure). [CN] 映射到一个 IP 的主机返回该 IP，多个则返回列表；此处不询问系统解析器（失败后由 `fallback` 询问）。
-  async resolve(host: string, systemResolve: (host: string) => Promise<string | null>): Promise<string | string[] | null> {
+  async resolve(host: string, systemResolve: (host: string) => Promise<string | string[] | null>): Promise<string | string[] | null> {
     const mapped = this.entries.get(host.toLowerCase());
     if (mapped !== undefined) {
       return mapped.length === 1 ? mapped[0] : mapped.slice();
     }
-    const ip = await systemResolve(host);
-    return ip !== null && cylIsLocalAddress(ip) ? null : ip;
+    const usable = cylUsableAddresses(await systemResolve(host), false);
+    return usable !== null && usable.length === 1 ? usable[0] : usable;
   }
 }
