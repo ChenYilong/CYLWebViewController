@@ -32,6 +32,24 @@ final class CYLLocalServerLoopbackTests: XCTestCase {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// [EN] Whether this system has an IPv6 loopback at all (found without the server). [CN] 系统是否有 IPv6 回环（不经过服务而判断）。
+    private func systemHasIPv6Loopback() -> Bool {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv6(.loopback), port: .any)
+        guard let probe = try? NWListener(using: parameters) else { return false }
+        let ready = DispatchSemaphore(value: 0)
+        var isReady = false
+        probe.stateUpdateHandler = { state in
+            if case .ready = state { isReady = true; ready.signal() }
+            if case .failed = state { ready.signal() }
+        }
+        probe.newConnectionHandler = { $0.cancel() }
+        probe.start(queue: .global())
+        _ = ready.wait(timeout: .now() + 10)
+        probe.cancel()
+        return isReady
+    }
+
     /// [EN] Another listener that answers "other" on `[::1]:port`; false when the port could not be held (it is taken or this system has no IPv6 loopback). [CN] 在 `[::1]:port` 上回答 "other" 的另一个监听器；端口无法占住时返回 false（已被占用或系统没有 IPv6 回环）。
     private func hold(_ port: UInt16) -> Bool {
         let parameters = NWParameters.tcp
@@ -60,10 +78,10 @@ final class CYLLocalServerLoopbackTests: XCTestCase {
     // [EN] The port is held on `[::1]` too: a request to `[::1]:port` reaches the server, and `localhost` is answered by it whichever address the system chooses.
     // [CN] 端口在 `[::1]` 上也被占住：发往 `[::1]:port` 的请求到达本服务，不论系统选择哪个地址，`localhost` 都由它回答。
     func testThePortIsAlsoHeldOnIPv6AndLocalhostIsAnsweredByTheServer() async throws {
+        try XCTSkipUnless(systemHasIPv6Loopback(), "this system has no IPv6 loopback")
         let port = try server.start()
         let viaV6 = await fetch("http://[::1]:\(port)/who")
-        if viaV6 == "error" { throw XCTSkip("this system has no IPv6 loopback") }
-        XCTAssertEqual(viaV6, "ours")
+        XCTAssertEqual(viaV6, "ours", "the port is held on ::1 by the server")
         for _ in 0..<5 {
             let viaName = await fetch("http://localhost:\(port)/who")
             XCTAssertEqual(viaName, "ours", "localhost reaches the server")
@@ -74,10 +92,11 @@ final class CYLLocalServerLoopbackTests: XCTestCase {
     //      The server is asked for exactly that port first (the test seam `firstPortForTests`).
     // [CN] 别的东西已经占着服务将要使用的端口的 `[::1]:port`：服务改用另一个端口，`localhost` 绝不会由那个监听器回答。服务先被要求使用的正是那个端口（测试接缝 `firstPortForTests`）。
     func testAPortThatIsHeldOnIPv6IsNotUsed() async throws {
+        try XCTSkipUnless(systemHasIPv6Loopback(), "this system has no IPv6 loopback")
         let probe = CYLLocalServer()
         let probePort = try probe.start()
         probe.stop()
-        guard hold(probePort) else { throw XCTSkip("this system has no IPv6 loopback, or the port was taken") }
+        XCTAssertTrue(hold(probePort), "the port of the probe was free on ::1")
         server.firstPortForTests = probePort
         let started = try server.start()
         XCTAssertNotEqual(started, probePort, "the port held on ::1 is not used")
@@ -91,9 +110,8 @@ final class CYLLocalServerLoopbackTests: XCTestCase {
     //      listener keeps its own port and the server's port belongs to the server on both addresses.
     // [CN] 浏览器的视角：另一个进程监听的是它自己端口的 `[::1]`，web view 中的 `localhost:port` 仍由本服务回答。
     func testALateListenerCannotTakeThePortOnIPv6() async throws {
+        try XCTSkipUnless(systemHasIPv6Loopback(), "this system has no IPv6 loopback")
         let port = try server.start()
-        let viaV6 = await fetch("http://[::1]:\(port)/who")
-        if viaV6 == "error" { throw XCTSkip("this system has no IPv6 loopback") }
         XCTAssertFalse(hold(port), "the port is already held on ::1 by the server")
         let answer = await fetch("http://localhost:\(port)/who")
         XCTAssertEqual(answer, "ours")

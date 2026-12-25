@@ -174,7 +174,12 @@ final class CYLJSBridgePageRulesLifecycleTests: XCTestCase {
         settle(2)
         XCTAssertEqual(engine?.config.isAjaxHookActive, false, "the restored page is excluded")
         XCTAssertEqual(scriptForTheNextDocument(of: webView), "window.CYLJSBridgeConfig.enableAjaxHook(0, 1)")
-        // [EN] The page that was left must not have been switched when Back was decided. [CN] 被离开的页面在决定后退时不能被切换。
-        XCTAssertNil(switches(in: webView).flatMap { $0.isEmpty ? nil : $0 }, "the restored page has no record of the earlier page's wrapper, or none was sent to it before it committed: \(String(describing: switches(in: webView)))")
+        // [EN] The page that was left must not have been switched when Back was decided: go Forward to it and read what it recorded (a page that was not kept in the page cache has no record: nothing to compare). [CN] 被离开的页面在决定后退时不能被切换：前进回到它，读取它的记录（没有留在页面缓存中的页面没有记录：无可比较）。
+        webView.goForward()
+        let forwardDeadline = Date(timeIntervalSinceNow: 40)
+        while webView.url?.host != "127.0.0.1", forwardDeadline.timeIntervalSinceNow > 0 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1)) }
+        settle(1.5)
+        // [EN] Its own commit (Forward) switches it to "1,1" (included); what it must not have is the "0,1" of the address that Back asked for. [CN] 它自己的提交（前进）把它切换为 "1,1"（包含）；它不能有的是后退所请求地址的 "0,1"。
+        XCTAssertFalse((switches(in: webView) ?? []).contains("0,1"), "the page that was left got no switch of the address that was asked for: \(String(describing: switches(in: webView)))")
     }
 }
