@@ -7,6 +7,7 @@ import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'cyl_example_event_log.dart';
 import 'cyl_example_data.dart';
 import 'cyl_example_pages.dart';
 import 'cyl_example_panel_logic.dart';
@@ -28,7 +29,7 @@ Duration cylAskAgainDelay = const Duration(milliseconds: 500);
 ///      A switch of the data file that is not here is shown disabled, whatever its `api` says.
 /// [CN] 本示例有 Dart 调用可用的开关（docs/Example-Test-Panel.md）：`enableAjaxHook` 与 `useWebViewPool` 是 [CYLWebView] 的创建参数，
 ///      变化会生成新的视图；`hostMapping` 对应 [CYLWebViewHttpDns]。数据文件中不在此列的开关一律显示为不可用，不论其 `api` 写了什么。
-const Set<String> cylTestLiveToggles = {'ajaxHook', 'webViewPool', 'hostMapping'};
+const Set<String> cylTestLiveToggles = {'ajaxHook', 'webViewPool', 'hostMapping', 'eventLog'};
 
 String _text(Object? value) => value == null ? 'null' : (value is num && value.isFinite && value == value.truncateToDouble() ? '${value.toInt()}' : '$value');
 
@@ -68,9 +69,22 @@ class CYLExampleTestModel extends ChangeNotifier {
     required bool ajaxHook,
     required bool webViewPool,
     this.languageCode = 'en',
-  })  : demos = cylShowcaseDemos(data, languageCode, androidCore: defaultTargetPlatform == TargetPlatform.android),
+    CYLExampleEventLog? events,
+  })  : events = events ?? CYLExampleEventLog.instance,
+        demos = cylShowcaseDemos(data, languageCode, androidCore: defaultTargetPlatform == TargetPlatform.android),
         on = {if (ajaxHook) 'ajaxHook', if (webViewPool) 'webViewPool'},
-        infos = cylScenarioInfos(data, languageCode, localServer: defaultTargetPlatform == TargetPlatform.android);
+        infos = cylScenarioInfos(data, languageCode, localServer: defaultTargetPlatform == TargetPlatform.android) {
+    this.events.addListener(notifyListeners);
+  }
+
+  /// [EN] The switch `eventLog` and its lines; it is not in [on], which a run or a demo replaces. [CN] 开关 `eventLog` 及其各行；它不在运行或示例会替换的 [on] 中。
+  final CYLExampleEventLog events;
+
+  @override
+  void dispose() {
+    events.removeListener(notifyListeners);
+    super.dispose();
+  }
 
   final Map<String, Object?> data;
   final Future<void> Function({required bool ajaxHook, required bool webViewPool, required bool reload}) setView;
@@ -239,6 +253,13 @@ class CYLExampleTestModel extends ChangeNotifier {
   Future<void> toggle(Map toggle) async {
     final id = '${toggle['id']}';
     if (disabledReason(toggle) != null || running != null) return;
+    if (id == 'eventLog') {
+      final want = !events.isOn;
+      message = '${toggle['title']}: ${want ? 'on' : 'off'}';
+      await events.set(want);
+      notifyListeners();
+      return;
+    }
     final want = !on.contains(id);
     if (id == 'hostMapping' && want && cylHostMappings(hostInput) == null) {
       message = '${toggle['title']}: type host=ip pairs, separated by commas';
@@ -482,7 +503,7 @@ class CYLExampleTestModel extends ChangeNotifier {
           else
             CYLExampleTag('${toggle['title']}',
                 subtitle: '${toggle['subtitle']}',
-                image: (declared ?? on).contains(toggle['id']) ? 'cyl_check_passed' : 'cyl_check_failed'),
+                image: (declared ?? on).contains(toggle['id']) || (toggle['id'] == 'eventLog' && events.isOn) ? 'cyl_check_passed' : 'cyl_check_failed'),
       ]);
 }
 
@@ -653,6 +674,11 @@ class CYLExampleTestPanel extends StatelessWidget {
               configuration: cylExampleTagList([model.switchSection('Switches')]),
               onTap: (tap) => model.toggle(model.shownToggles()[tap.item]),
             ),
+            if (model.events.lines.isNotEmpty)
+              CYLExampleTagListView(
+                sizesToContent: true,
+                configuration: cylExampleTagList([CYLExampleTagSection('', [for (final line in model.events.lines) CYLExampleTag(line)])]),
+              ),
             _searchField(null),
             if (unavailable.isNotEmpty)
               Padding(

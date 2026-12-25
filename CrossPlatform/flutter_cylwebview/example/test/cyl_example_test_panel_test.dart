@@ -44,7 +44,7 @@ void main() {
     );
     final toggles = (data['toggles'] as List).whereType<Map>();
     final live = {for (final toggle in toggles) if (model.disabledReason(toggle) == null) toggle['id']};
-    expect(live, {'ajaxHook', 'webViewPool', 'hostMapping'});
+    expect(live, {'ajaxHook', 'webViewPool', 'hostMapping', 'eventLog'});
     for (final toggle in toggles.where((toggle) => !live.contains(toggle['id']))) {
       expect(model.disabledReason(toggle), isNotEmpty, reason: '${toggle['id']}');
     }

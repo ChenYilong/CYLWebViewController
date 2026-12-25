@@ -6,6 +6,7 @@ import 'package:cyl_search_view_controller/cyl_search_view_controller.dart';
 import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
 import 'package:flutter/widgets.dart';
 
+import 'cyl_example_event_log.dart';
 import 'cyl_example_showcase.dart';
 import 'cyl_example_data.dart';
 import 'cyl_example_panel_logic.dart';
@@ -205,6 +206,8 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
   @override
   void initState() {
     super.initState();
+    // [EN] Before the first page, so its requests are listed. [CN] 在第一个页面之前，使其请求能被列出。
+    CYLExampleEventLog.instance.start();
     _controller.loadUrl(widget.page);
     CYLExampleShared.readJson('catalog/cyl_webview_scenarios.json').then((data) {
       if (mounted) setState(() => _testData = data);
