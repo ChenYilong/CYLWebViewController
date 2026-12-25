@@ -11,6 +11,9 @@ internal class CYLPrerenderRecord {
         private set
     var committedAddress: String? = null
         private set
+    // [EN] Where the page is now, when it replaced or pushed an address after its commit. [CN] 页面提交后又替换或压入地址时，当前所在的地址。
+    var latestAddress: String? = null
+        private set
     private var finishedAddress: String? = null
 
     /** [EN] The main frame had a network, HTTP or certificate error: the page is not shown, the address is loaded again. [CN] 主 frame 出现网络、HTTP 或证书错误：不显示该页面，重新加载该地址。 */
@@ -21,11 +24,17 @@ internal class CYLPrerenderRecord {
         if (url == null || url == "about:blank") return
         startedAddress = url
         committedAddress = null
+        latestAddress = null
         finishedAddress = null
     }
 
     fun pageCommitted(url: String?) {
-        if (url != null && url != "about:blank") committedAddress = url
+        if (committedAddress == null && url != null && url != "about:blank") committedAddress = url
+    }
+
+    fun historyStepped(url: String?) {
+        pageCommitted(url)
+        if (url != null && url != "about:blank") latestAddress = url
     }
 
     fun pageFinished(url: String?) {
@@ -38,9 +47,10 @@ internal class CYLPrerenderRecord {
     }
 
     /** [EN] In the order of a load; nothing without a start. [CN] 按加载顺序；没有开始时什么都不上报。 */
-    fun replay(started: (String) -> Unit, committed: (String) -> Unit, finished: (String) -> Unit) {
+    fun replay(started: (String) -> Unit, committed: (String) -> Unit, finished: (String) -> Unit, moved: (String) -> Unit = {}) {
         started(startedAddress ?: return)
         committedAddress?.let(committed)
+        latestAddress?.takeIf { it != committedAddress }?.let(moved)
         finishedAddress?.let(finished)
     }
 }

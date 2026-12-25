@@ -12,11 +12,14 @@ import java.util.Locale
  * [CN] `CYLWebViewContainer.confirmFormResubmission` 的默认实现：与 HarmonyOS 相同的对话框与文字。没有可显示对话框的 Activity 时回答
  *      “否”，因此表单绝不会在未询问的情况下重新发送。
  */
-internal fun cylAskToResubmit(webView: CYLWebView, answer: (Boolean) -> Unit) {
+internal fun cylAskToResubmit(webView: CYLWebView, answer: (Boolean) -> Unit): AlertDialog? {
     val activity = webView.activityProvider?.invoke() ?: activityOf(webView.context)
-    if (activity == null || activity.isFinishing || activity.isDestroyed) return answer(false)
+    if (activity == null || activity.isFinishing || activity.isDestroyed) {
+        answer(false)
+        return null
+    }
     val chinese = Locale.getDefault().language == "zh"
-    AlertDialog.Builder(activity)
+    return AlertDialog.Builder(activity)
         .setTitle(if (chinese) "确认重新提交表单" else "Confirm form resubmission")
         .setMessage(
             if (chinese) "此页面来自表单提交。继续将再次发送表单，之前的操作（例如付款）可能会重复。"

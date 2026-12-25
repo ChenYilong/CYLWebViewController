@@ -1,5 +1,6 @@
 package com.cyl.webview
 
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.http.SslError
@@ -172,6 +173,10 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     // [EN] The address of the load that failed, until another page starts: Retry loads it. [CN] 加载失败的地址，直到下一个页面开始加载：“重试”加载它。
     private var failedAddress: String? = null
 
+    // [EN] The form question that is open, and the dialog of the default one. [CN] 尚未应答的表单询问，以及默认实现的对话框。
+    private val formQuestion = CYLOpenQuestion()
+    private var formDialog: AlertDialog? = null
+
     // [EN] The address of the failure the error page shows: a form POST is not sent again over it. [CN] 错误页所显示失败的地址：其上不重新提交表单 POST。
     private val shownFailure = CYLShownFailure()
 
@@ -259,13 +264,13 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         registerEngineCleanup()
         onWebViewCreated(webView)
         startedAddress = record.startedAddress ?: url
-        record.committedAddress?.let { lastCommittedAddress = it }
+        (record.latestAddress ?: record.committedAddress)?.let { lastCommittedAddress = it }
         // [EN] The load events of this page went to the preloader: what it saw is reported here, so the field, the progress
         //      bar and the page lifecycle see the page. The rest the web view reports itself, the start too when there was
         //      none yet. [CN] 该页面的加载事件发生在预加载器中：在这里补报它见到的部分，使地址栏、进度条与页面生命周期得知该页面。
         //      其余由 WebView 自行上报；尚未开始时，开始事件也是如此。
         if (record.startedAddress == null) willLoad()
-        record.replay(::onPageStarted, { pageLifecycle.documentCommitted(); onPageCommitted(it) }, ::onPageFinished)
+        record.replay(::onPageStarted, { pageLifecycle.documentCommitted(); onPageCommitted(it) }, ::onPageFinished, ::onAddressChanged)
     }
 
     // [EN] Makes the web view, wires it to the container and puts it at the back of the page area.
@@ -305,7 +310,9 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                     onPageLoadFailed(failed, description)
                 }
                 // [EN] A load that [stopLoading] or full progress closed is not ended twice; after a stop the address is the one shown. [CN] 已由 [stopLoading] 或满进度结束的加载不再结束第二次；停止之后上报实际显示的地址。
-                if (loadReport.webViewFinished()) this@CYLWebViewContainer.onPageFinished(if (loadReport.dropsProgress) view.url else url)
+                if (loadReport.webViewFinished()) {
+                    this@CYLWebViewContainer.onPageFinished(cylFinishedAddress(url, view.url, loadReport.dropsProgress, loadReport.pageStarted, view.progress))
+                }
             }
 
             // [EN] Called for the main frame's link taps and server redirects (API 24+): the target is the address an SSL error may come from, and no `onPageStarted` comes before it. The load goes on (false). [CN] 主 frame 的链接点击与服务器重定向时调用（API 24+）：目标就是 SSL 错误可能来自的地址，且它之前没有 `onPageStarted`。加载继续（返回 false）。
@@ -474,6 +481,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     fun stopLoading(): Boolean {
         heldSslErrors.clear()
         if (!isViewCreated) return false
+        formQuestion.drop()
         webView.stopLoading()
         pageLifecycle.loadStopped()
         if (loadReport.stopped()) onPageFinished(webView.url) else pageLoadCoordinator.pageFinished(webView.url)
@@ -497,6 +505,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      * [CN] 直接对 [webView] 发起加载（`loadUrl`、`loadDataWithBaseURL`）之前调用，使 [stopLoading] 之后的加载能显示进度。
      */
     protected fun willLoad() {
+        formQuestion.drop()
         heldSslErrors.clear()
         loadReport.newLoad()
     }
@@ -506,6 +515,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      * [CN] 宿主的视图销毁：执行当前页面的清理动作并销毁 WebView。只调用一次。
      */
     fun destroy() {
+        formQuestion.drop()
         pageLifecycle.destroy()
         if (!isViewCreated) return
         pageLoadCoordinator.pageLeft()
@@ -580,12 +590,14 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     protected open fun onPermissionRequest(request: PermissionRequest) = request.deny()
 
     /**
-     * [EN] A page that came from a form POST is loaded again (reload, pull to refresh, Back): call [answer] once, true to send
+     * [EN] A page that came from a form POST is loaded again (reload, pull to refresh): call [answer] once, true to send
      *      the form again. The default asks with a dialog. Not asked over an error page: there the address is loaded with GET.
-     * [CN] 由表单 POST 得到的页面被再次加载（刷新、下拉刷新、后退）：调用一次 [answer]，true 表示重新发送表单。默认弹出对话框询问。
+     * [CN] 由表单 POST 得到的页面被再次加载（刷新、下拉刷新）：调用一次 [answer]，true 表示重新发送表单。默认弹出对话框询问。
      *      错误页上不询问：那里以 GET 加载该地址。
      */
-    protected open fun confirmFormResubmission(answer: (Boolean) -> Unit) = cylAskToResubmit(webView, answer)
+    protected open fun confirmFormResubmission(answer: (Boolean) -> Unit) {
+        formDialog = cylAskToResubmit(webView, answer)
+    }
 
     // [EN] Without an answer the load never ends. [CN] 不应答则加载永远不会结束。
     private fun resubmit(view: WebView, dontResend: Message, resend: Message) {
@@ -597,18 +609,23 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
             view.loadUrl(failed)
             return
         }
-        var answered = false
-        confirmFormResubmission { yes ->
-            if (answered || view !== webView) return@confirmFormResubmission
-            answered = true
-            if (yes) {
-                resend.sendToTarget()
-            } else {
-                dontResend.sendToTarget()
-                loadReport.stopped()
-                onPageFinished(view.url)
+        val answer = formQuestion.ask({ yes ->
+            formDialog = null
+            if (view === webView) {
+                if (yes) {
+                    resend.sendToTarget()
+                } else {
+                    dontResend.sendToTarget()
+                    loadReport.stopped()
+                    onPageFinished(view.url)
+                }
             }
-        }
+        }, {
+            formDialog?.dismiss()
+            formDialog = null
+            dontResend.sendToTarget()
+        })
+        confirmFormResubmission(answer)
     }
 
     /**
@@ -792,6 +809,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
      *      协调器移除错误页、显示进度条与地址栏的停止按钮。
      */
     protected open fun onPageStarted(url: String?) {
+        formQuestion.drop()
         loadReport.started()
         failedAddress = null
         pageLifecycle.pageStarted(url)

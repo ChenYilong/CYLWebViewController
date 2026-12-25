@@ -66,7 +66,10 @@ internal class CYLLoadReport {
         private set
     private var open = false
     private var asked = false
-    private var pageStarted = false
+    var pageStarted = false
+        private set
+    // [EN] A failure that came before its page started (an HTTP error): that load still reports an end. [CN] 早于页面开始的失败（HTTP 错误）：该加载仍会上报结束。
+    private var failedBeforeStart = false
     private var dropsEnds = false
     private var closedByProgress = false
 
@@ -83,6 +86,7 @@ internal class CYLLoadReport {
     /** [EN] Call once for every end the WebView reports; true when it is to be forwarded. [CN] WebView 每上报一次结束调用一次；应当转发时返回 true。 */
     fun webViewFinished(): Boolean {
         if (dropsEnds) return false
+        failedBeforeStart = false
         if (!closedByProgress) return true
         closedByProgress = false
         return false
@@ -93,6 +97,7 @@ internal class CYLLoadReport {
         closedByProgress = false
         asked = true
         quietEnd = false
+        failedBeforeStart = false
     }
 
     fun started() {
@@ -102,6 +107,7 @@ internal class CYLLoadReport {
         open = true
         pageStarted = true
         quietEnd = false
+        failedBeforeStart = false
     }
 
     /** [EN] True when this progress closes the load: it is full and no page started. The container then reports the end. [CN] 本次进度结束了加载时返回 true（进度已满且没有页面开始），由容器上报结束。 */
@@ -129,6 +135,7 @@ internal class CYLLoadReport {
     }
 
     fun failed() {
+        if (!pageStarted) failedBeforeStart = true
         ended()
         dropsEnds = false
     }
@@ -137,7 +144,7 @@ internal class CYLLoadReport {
     fun stopped(): Boolean {
         val wasOpen = open
         dropsProgress = true
-        if (open || asked) dropsEnds = true
+        if (open || asked || failedBeforeStart) dropsEnds = true
         ended()
         return wasOpen
     }
@@ -214,5 +221,33 @@ internal class CYLPooledHistory {
         if (!started || !(cylClearsHistoryNow(pending, committed) || (blankIsAppPage && pending && committed == "about:blank"))) return false
         pending = false
         return true
+    }
+}
+
+// [EN] An end without a page start (a link answered 204) carries the address that was asked for: the one shown is reported.
+// [CN] 没有页面开始的结束（应答 204 的链接）带的是请求的地址：上报实际显示的地址。
+internal fun cylFinishedAddress(url: String?, shown: String?, dropsProgress: Boolean, pageStarted: Boolean, progress: Int): String? =
+    if (dropsProgress || (!pageStarted && progress == 100 && shown != null && shown != BLANK)) shown else url
+
+/** [EN] The one open question about a form (send it again?): a later one, or the end of its load, drops it. [CN] 唯一未应答的表单询问（是否重新提交）：新的询问或其加载结束会丢弃它。 */
+internal class CYLOpenQuestion {
+    private var dropCurrent: (() -> Unit)? = null
+
+    /** [EN] Drops an open one and gives the function that answers this one, once. [CN] 丢弃未应答的询问，返回应答本次询问（仅一次）的函数。 */
+    fun ask(answer: (Boolean) -> Unit, drop: () -> Unit): (Boolean) -> Unit {
+        this.drop()
+        dropCurrent = drop
+        return { yes ->
+            if (dropCurrent === drop) {
+                dropCurrent = null
+                answer(yes)
+            }
+        }
+    }
+
+    fun drop() {
+        val open = dropCurrent ?: return
+        dropCurrent = null
+        open()
     }
 }

@@ -66,7 +66,7 @@ class CYLNavigationRulesTest {
         assertEquals(true, cylErrorPageOverPage(true, b, false, "about:blank", null))
     }
 
-    // [EN] A reused pooled web view still holds the history of the screen before until its first page has finished. [CN] 复用池中的 WebView 在首个页面加载完成前仍带着上一个页面的历史。
+    // [EN] A reused pooled web view still holds the history of the screen before until its first page is committed. [CN] 复用池中的 WebView 在首个页面加载完成前仍带着上一个页面的历史。
     @Test
     fun historyThatIsToBeClearedCountsAsNoHistory() {
         assertEquals(true, cylCanGoBack(false, false, true))
@@ -315,6 +315,55 @@ class CYLNavigationRulesTest {
         assertEquals(true, history.clearsNow("about:blank"))
         history.started(a)
         assertEquals(false, history.clearsNow(a))
+    }
+
+    // [EN] Back between an HTTP error's headers and its commit: the failed load still reports an end. [CN] 在 HTTP 错误的响应头与提交之间后退：失败的加载仍会上报结束。
+    @Test
+    fun aStopOfALoadThatFailedBeforeItStartedDropsItsEnd() {
+        val report = CYLLoadReport()
+        report.newLoad()
+        report.failed()
+        report.stopped()
+        assertEquals(false, report.webViewFinished())
+    }
+
+    @Test
+    fun aStopAfterAFailedLoadHasEndedDropsNothing() {
+        val report = CYLLoadReport()
+        report.failed()
+        report.started()
+        report.webViewFinished()
+        report.ended()
+        report.stopped()
+        assertEquals(true, report.webViewFinished())
+    }
+
+    // [EN] A link answered 204 ends with its own address and no page start: the address shown is reported. [CN] 应答 204 的链接以它自己的地址结束且没有页面开始：上报实际显示的地址。
+    @Test
+    fun anEndWithoutAPageStartHasTheAddressThatIsShown() {
+        assertEquals(a, cylFinishedAddress(b, a, false, false, 100))
+        assertEquals(b, cylFinishedAddress(b, a, false, true, 100))
+        assertEquals(b, cylFinishedAddress(b, a, false, false, 80))
+        assertEquals(b, cylFinishedAddress(b, null, false, false, 100))
+        assertEquals(b, cylFinishedAddress(b, "about:blank", false, false, 100))
+        assertEquals(a, cylFinishedAddress(b, a, true, true, 10))
+    }
+
+    @Test
+    fun oneFormQuestionIsOpenAtATime() {
+        val log = ArrayList<String>()
+        val question = CYLOpenQuestion()
+        val first = question.ask({ log += "first $it" }, { log += "first dropped" })
+        val second = question.ask({ log += "second $it" }, { log += "second dropped" })
+        first(true)
+        second(false)
+        second(true)
+        question.drop()
+        assertEquals(listOf("first dropped", "second false"), log)
+        val third = question.ask({ log += "third $it" }, { log += "third dropped" })
+        question.drop()
+        third(true)
+        assertEquals("third dropped", log.last())
     }
 
     // [EN] A download, a stop, then a link answered 204: its full progress closes it, its end is dropped. [CN] 下载、停止，再点击应答 204 的链接：满进度结束它，它的结束事件被丢弃。

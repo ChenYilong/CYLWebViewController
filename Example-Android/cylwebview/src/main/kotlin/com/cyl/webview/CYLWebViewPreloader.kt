@@ -206,7 +206,7 @@ object CYLWebViewPreloader {
             // [EN] A web view in no window may report no visible commit. [CN] 不在任何 window 中的 WebView 可能不上报可见的提交。
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
-                entry.record.pageCommitted(url)
+                entry.record.historyStepped(url)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {

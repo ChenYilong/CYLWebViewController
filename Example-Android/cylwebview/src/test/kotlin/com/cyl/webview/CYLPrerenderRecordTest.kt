@@ -14,6 +14,18 @@ class CYLPrerenderRecordTest {
     private val events = ArrayList<String>()
     private fun replay() = record.replay({ events += "started $it" }, { events += "committed $it" }, { events += "finished $it" })
 
+    // [EN] A page that replaced its address before it was taken keeps the commit of the loaded one and shows the new one. [CN] 取走前替换了地址的页面：保留已加载地址的提交，并显示新地址。
+    @Test
+    fun anAddressReplacedBeforeThePageIsTakenComesAfterTheCommit() {
+        record.pageStarted("http://a/")
+        record.historyStepped("http://a/")
+        record.historyStepped("http://a/home")
+        record.pageCommitted("http://a/home")
+        record.pageFinished("http://a/home")
+        record.replay({ events += "started $it" }, { events += "committed $it" }, { events += "finished $it" }, { events += "moved $it" })
+        assertEquals(listOf("started http://a/", "committed http://a/", "moved http://a/home", "finished http://a/home"), events)
+    }
+
     @Test
     fun nothingSeenReportsNothing() {
         record.pageStarted("about:blank")
