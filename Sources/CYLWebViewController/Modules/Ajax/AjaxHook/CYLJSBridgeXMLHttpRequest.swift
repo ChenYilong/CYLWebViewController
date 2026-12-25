@@ -561,6 +561,12 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
      */
     @objc(abort)
     public func abort() {
+        abort(timedOut: false)
+    }
+
+    /// [EN] `timedOut`: the page's `xhr.timeout` ran out, so the end is reported once as a failure (a plain abort reports nothing). [CN] `timedOut`：页面的 `xhr.timeout` 已到，结束作为失败上报一次（普通 abort 不上报）。
+    func abort(timedOut: Bool) {
+        if timedOut, !aborted, state != .done { reportFailed("The request timed out.") }
         stateLock.lock()
         let shouldCancel = !storedAborted && state != .done
         if shouldCancel { storedAborted = true }
@@ -744,7 +750,10 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     private func handleCompletion(_ responseData: Data?, error: Error?) {
         // [EN] A request the page aborted, or that ended with an error already, reports nothing more (the cancelled task still calls back). [CN] 被页面中止的请求，或已因错误结束的请求，不再上报任何内容（被取消的任务仍会回调）。
-        if blockedByCors || aborted {
+        if blockedByCors { return }
+        if aborted {
+            // [EN] The page aborted: no report, no answer, but the object is freed (the dispatcher keeps it until the end of the request). [CN] 页面已 abort：不上报、不应答，但要释放对象（调度器在请求结束前一直持有它）。
+            delegate?.notifyDispatcherFetchFailed(self)
             return
         }
         if let error = error {
@@ -804,7 +813,13 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     /// [EN] `url`: the address that failed when it is not the request's own (a hop of a redirect, the preflight). [CN] `url`：失败的地址，不是请求自己的地址时给出（重定向的某一跳、预检）。
     private func reportFailed(_ error: String, url: URL? = nil) {
         guard claimTheEndReport() else { return }
-        CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": (url ?? request?.url)?.absoluteString ?? "", "error": error])
+        let info: [String: Any] = ["url": (url ?? request?.url)?.absoluteString ?? "", "error": error]
+        // [EN] Both end events reach the handler on the main thread, so one handler needs no locking of its own for them. [CN] 两个结束事件都在主线程到达 handler，同一个 handler 处理它们不需要自己加锁。
+        if Thread.isMainThread {
+            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: info)
+        } else {
+            DispatchQueue.main.async { CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: info) }
+        }
     }
 
     private func reportFinished(bodySize: Int) {
@@ -1223,7 +1238,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             return true
         }
         if aborted {
-            // [EN] The page aborted during the hop: it still gets its `abort` event. [CN] 页面在这一跳期间 abort：仍然要给它 `abort` 事件。
+            // [EN] The page aborted during the hop: nothing is reported, the object is freed (`handleCompletion`). [CN] 页面在这一跳期间 abort：不上报，释放对象（`handleCompletion`）。
             handleCompletion(nil, error: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
             return true
         }
@@ -1273,15 +1288,15 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             }
             self.preflightTask = nil
             self.preflightAdapter = nil
+            if self.aborted {
+                // [EN] The page aborted (or left) during the preflight: nothing is reported or answered, the object is freed. [CN] 页面在预检期间 abort（或离开）：不上报、不应答，只释放对象。
+                self.delegate?.notifyDispatcherFetchFailed(self)
+                return
+            }
             if let error = error {
                 // [EN] FIX: [173] Same for the preflight: the full error goes to the app's log, the page gets the fixed text. [CN] FIX: [173] 预检同样：完整错误写入 App 日志，页面得到固定文本。
                 reportFailed(error.localizedDescription, url: request.url)
                 self.returnError(0, statusText: CYLJSBridgeXMLHttpRequest.pageStatusText(of: error), errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
-                self.notifyFetchFailed()
-                return
-            }
-            if self.aborted {
-                self.returnError(0, statusText: "aborted", errorType: "abort")
                 self.notifyFetchFailed()
                 return
             }

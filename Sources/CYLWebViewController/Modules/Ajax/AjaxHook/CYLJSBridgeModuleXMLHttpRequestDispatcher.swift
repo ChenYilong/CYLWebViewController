@@ -177,7 +177,7 @@ public class CYLJSBridgeModuleXMLHttpRequestDispatcher: NSObject, CYLJSBridgeMod
     func abort(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
         let objectId = params?["id"] as? NSNumber
         if let xhr = getXHR(engine.webView, objectId: objectId, origin: params?[CYLJSBridgeEngine.frameOriginKey] as? String) {
-            xhr.abort()
+            xhr.abort(timedOut: (params?["timedOut"] as? Bool) == true)
         }
     }
 

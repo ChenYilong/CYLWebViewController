@@ -427,6 +427,8 @@ final class CYLLocalHTTPServer {
             extraHeaders += "Access-Control-Allow-Origin: \(origin)\r\nAccess-Control-Allow-Credentials: true\r\n"
         }
         if answersCORS, method == "OPTIONS", header("Access-Control-Request-Method") != nil {
+            // [EN] `/gatepf`: the preflight is answered when the test calls `releaseGate()`. [CN] `/gatepf`：测试调用 `releaseGate()` 时才应答预检。
+            if path == "/gatepf" { _ = gate.wait(timeout: .now() + 60) }
             extraHeaders += "Access-Control-Allow-Methods: GET, POST, PUT, DELETE\r\n"
                 + "Access-Control-Allow-Headers: \(header("Access-Control-Request-Headers") ?? "*")\r\nAccess-Control-Max-Age: 0\r\n"
             sendResponse(client, status: "204 No Content", cacheControl: cacheControl, extraHeaders: extraHeaders, body: Data())

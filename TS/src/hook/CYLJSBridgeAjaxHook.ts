@@ -1158,7 +1158,7 @@ export class _CYLJSBridgeXHR {
 					return;
 				}
 				_CYLJSBridgeXHR.forget(record);
-				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : id});
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : id, "timedOut" : true});
 				if (xhr.config === config) {
 					finishWithError(xhr, eventTimeout);
 				}
