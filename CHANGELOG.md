@@ -1,6 +1,20 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** HarmonyOS: host mapping falls back to the system DNS when every mapped address fails (`fallbackToSystemDns`, default true).
+- **[CN]** 鸿蒙：映射地址全部失败时回退到系统 DNS（`fallbackToSystemDns`，默认 true）。
+- **[EN]** HarmonyOS: new `CYLWebHostMapping.bypassRules` leaves hosts out of the proxy.
+- **[CN]** 鸿蒙：新增 `CYLWebHostMapping.bypassRules`，可让指定主机不经代理。
+- **[EN]** HarmonyOS: host mapping sends data to the server in order and closes after the last write.
+- **[CN]** 鸿蒙：主机映射按顺序向服务器发送数据，最后一次写入完成后才关闭。
+- **[EN]** HarmonyOS: a late answer to a call is dropped once its page was left.
+- **[CN]** 鸿蒙：页面离开后才到达的调用应答会被丢弃。
+- **[EN]** HarmonyOS: a page from a form POST asks before the form is sent again (`confirmFormResubmission`).
+- **[CN]** 鸿蒙：来自表单 POST 的页面在重新发送表单前先询问（`confirmFormResubmission`）。
+- **[EN]** HarmonyOS: `cylAddressForInput` follows the address field's rule (IP literals and localhost names get http).
+- **[CN]** 鸿蒙：`cylAddressForInput` 遵循地址栏规则（IP 字面量与 localhost 名称补 http）。
+- **[EN]** HarmonyOS example: cards say why they cannot run (below API 15), and two quick starts give one local server.
+- **[CN]** 鸿蒙示例：卡片说明无法运行的原因（API 15 以下），快速两次启动只产生一个本地服务器。
 - **[EN]** iOS demo: after a test case the earlier host mapping is back, a blank mapping is refused by the switch, and only an IP literal is taken as the real IP. A run is cancelled when its browser screen is left, and the switches and fields take no input during a run.
 - **[CN]** iOS 演示应用：测试用例结束后恢复原来的主机映射，开关拒绝空白映射，真实 IP 只接受 IP 字面量。离开浏览器页面时取消运行；运行期间开关与输入框不接受输入。
 - **[EN]** Android, HarmonyOS, Flutter, React Native: page rules of the Ajax hook (`docs/AjaxHook.md`).

@@ -53,6 +53,7 @@ the app resolved; TLS stays end to end, so SNI and the certificate check still u
 ### Limits written down / 已知限制
 
 - HTTPS only is proxied; a plain http page is not proxied and goes direct, so a mapping does not apply to it. / 只代理 HTTPS；明文 http 页面不经代理直连，映射对它不生效。 The proxy override is for every web page of the app, not one Web component.
+- Hosts whose mapped addresses all fail are looked up with the system DNS (`fallbackToSystemDns`, default true), and `CYLWebHostMapping.bypassRules` leaves hosts out of the proxy (read by `enable`). / 映射地址全部失败的主机改用系统 DNS（`fallbackToSystemDns`，默认 true）；`CYLWebHostMapping.bypassRules` 让指定主机不经代理（由 `enable` 读取）。
 - IP in a URL, HTTP/2 coalescing and DNS pollution cases of `docs/Example-DNS-Pollution.md` are not reasoned through for ArkWeb.
 - The default `ajaxTransport` (Remote Communication Kit) does **not** go through this proxy as a separate decision: whether it honours `applyProxyOverride` is unchecked (the override is documented for web pages).
 - Not here: IPv6 literal mapping tests beyond the head parser, proxy authentication, a cap on concurrent tunnels.
@@ -80,7 +81,7 @@ Written and node-tested (72 tests); **compiled** with `hvigorw assembleHap` (BUI
 **[EN]** Run on the Mate 70 Pro emulator (API 21, 2026-12-19) with the HAP of PR 55 (this code plus the panel): `githubLogin` with the `hostMapping` tag ON and `--ps hostMappings "github.com=4.237.22.38"` (a GitHub address): **9 of 9 checks passed**; with `github.com=127.0.0.1` the page fails with `ERR_TUNNEL_CONNECTION_FAILED` (0 of 9), which proves the mapping is used; the proxy started and `applyProxyOverride` worked, no crash. `webViewPool` was **not run**.
 **[CN]** 在 Mate 70 Pro 模拟器（API 21，2026-12-19）上用 PR 55 的 HAP（本代码加面板）运行：开启 `hostMapping` 标签并使用 `--ps hostMappings "github.com=4.237.22.38"`（GitHub 地址）时 `githubLogin` **9 项检查全部通过**；映射为 `github.com=127.0.0.1` 时页面以 `ERR_TUNNEL_CONNECTION_FAILED` 失败（0/9），证明映射确实被使用；代理已启动，`applyProxyOverride` 生效，没有崩溃。`webViewPool` **未运行**。
 
-TODO: run `webViewPool` on the emulator and a device; check that the proxy path works with ArkWeb (rule format, wait for callback); whether Remote Communication Kit uses the override; excluded hosts; a real instance pool is not possible on ArkWeb (a dynamic Web component with `NodeController` is the nearest idea, not read yet).
+TODO: run `webViewPool` on the emulator and a device; check that the proxy path works with ArkWeb (rule format, wait for callback); whether Remote Communication Kit uses the override; a real instance pool is not possible on ArkWeb (a dynamic Web component with `NodeController` is the nearest idea, not read yet).
 
 ## Build and hardening / 编译与加固 (2026-12-23, Windows session, commits `01352db`, `1e0265e`)
 
