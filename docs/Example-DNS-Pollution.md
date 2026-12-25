@@ -64,6 +64,8 @@ B 的对比 `ON 1/1, OFF 0/1: the switch matters`；A（基线）Passed。用例
 
 **[EN]** Case D, 2026-12-23: the Android, React Native and Flutter examples set `CYLWebViewHttpDns.connectTimeoutMillis` to 3000, so the page opens through the system DNS while the web view still waits; case D passed on all three on emulators at `513f568`. HarmonyOS has no fallback to the system DNS for a mapped host: its Test panel shows case D as not available, not as passed.
 **[CN]** 用例 D（2026-12-23）：Android、React Native 与 Flutter 示例把 `CYLWebViewHttpDns.connectTimeoutMillis` 设为 3000，因此页面能在 WebView 仍在等待时经系统 DNS 打开；`513f568` 上三者在模拟器上用例 D 均通过。HarmonyOS 对映射主机没有系统 DNS 回退：其测试面板把用例 D 显示为不可用，而不是通过。
+**[EN]** Update 2026-12-25: HarmonyOS now falls back to the system DNS (`fallbackToSystemDns`, default true); case D was not run there.
+**[CN]** 2026-12-25 更新：HarmonyOS 现在可回退到系统 DNS（`fallbackToSystemDns`，默认 true）；用例 D 未在该平台运行。
 
 Not run: cases A to G on the real site, on any platform. The Android panel (Panel v2, PR 61) reads `dnsPollutionCases` and runs them on the emulator
 (see docs/Example-Test-Panel.md); the Flutter, React Native and HarmonyOS panels (PRs 64 to 66) follow. Mini Program: none of them can run, IP direct connection is impossible there.

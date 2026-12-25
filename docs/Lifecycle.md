@@ -260,6 +260,7 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
 - CLOSED 2026-12-13 ([pull request 82](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/82), `5a3224d1`: `CYLPlaceholderHUDProgressStyle.TopBar`, `CYLPlaceholderHUDTopBarView`, and `graceTimeInterval` also delays `showProgress`; re-exported by CYLSearch [pull request 60](https://github.com/ChenYilong/CYLSearchViewController/pull/60), `cd867e1d`; the core shows the bar in its own `Stack`, one HUD per container, seen on the emulator; the grace time is left at its default 0 and was not observed). Was: TODO (cylplaceholder): the HUD on HarmonyOS is drawn in the window's `OverlayManager`, sized to the display: a box in the centre of the
   window, not of the page area, and the same HUD for every container in the window. There is no thin bar at the top edge (the Android gap
   too) and no grace time for `showProgress`, so a page that loads at once shows the box for a moment. The core shows the centred box.
+- With the back/forward cache on (off by default), a page restored from it has lost the answers to the calls it had open.
 - Closed by `1633d21`: the dispatcher has `releasePageCallbacks()`, as on Android. An app registers its own cleanup with
   `pageLifecycle.addPageCleanup`.
 - Closed 2026-12-13 by the re-export at `1db382ce` (was: TODO (CYLSearch)): the page lifecycle. The same probe with `import { LifecycleRegistry } from 'cyl-dealloc-block-executor'` failed with

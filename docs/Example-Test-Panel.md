@@ -278,6 +278,9 @@ Ajax hook 关闭，因此这两个标签显示的是该状态，而非数据文�
 **[EN]** State: **done for the cards that can run, G not available**. The panel reads `localServerScenarios` (`path` against `http://127.0.0.1:{port}`, `expectLoadFail`); a tap on **Run** starts the example's own `CYLLocalServer` (on `TCPSocketServer`) and loads the page; a card that needs `hostMapping` ON shows 'Not available here' with the switch's reason (G); D and H pass by a failed load; Compare ON vs OFF stays disabled with 'this platform cannot flip this switch' (PR 55's rule: no switch is live). Evidence (Mate 70 Pro emulator, API 21): A 3/3, B 6/6, C 4/4, D pass (HTTP 503 reported as a failed load), E 1/1, F 1/1, H pass (`ERR_NAME_NOT_RESOLVED`), summary Passed 7 / Failed 0; node tests 16 (panel logic) and 15 (HTTP). Details: [Local-Server.md](Local-Server.md). Not run: a real phone, the Ajax hook comparison.
 **[CN]** 状态：**可运行的卡片已完成，G 不可用**。面板读取 `localServerScenarios`（`path` 相对 `http://127.0.0.1:{port}`、`expectLoadFail`）；点击 **Run** 会启动示例自己的 `CYLLocalServer`（基于 `TCPSocketServer`）并加载页面；需要 `hostMapping` 开启的卡片（G）显示 “Not available here” 及该开关的原因；D 与 H 以加载失败为通过；Compare ON vs OFF 仍禁用并写明 “this platform cannot flip this switch”（沿用 PR 55 的规则：没有可用开关）。证据（Mate 70 Pro 模拟器，API 21）：A 3/3、B 6/6、C 4/4、D 通过（HTTP 503 被报告为加载失败）、E 1/1、F 1/1、H 通过（`ERR_NAME_NOT_RESOLVED`），汇总 Passed 7 / Failed 0；node 测试：面板逻辑 16 项、HTTP 15 项。详见 [Local-Server.md](Local-Server.md)。未运行：真机、Ajax 钩子对照。
 
+**[EN]** Update 2026-12-25: HarmonyOS now forwards plain http through its proxy, falls back to the system DNS and reads `fallbackToSystemDns` of a case (read in the code; card G and case B were not run again).
+**[CN]** 2026-12-25 更新：鸿蒙的代理现在也转发明文 http、可回退到系统 DNS，并读取用例的 `fallbackToSystemDns`（依据代码；卡片 G 与用例 B 未重新运行）。
+
 **[EN]** After merging `feat/panel-v2-harmony` (2026-12-18) the local cards use the Android wording and rules of that branch: plain probe words ("Form", "CSRF token"), the first row 'Page loads' / 'Page did not load: expected' (`expectLoadFail`), verdict sentences such as '3/3 checks passed' and 'Page did not load: expected', `about:blank` before each run, and 'Run all automated' runs them (server started on the first local card). Restart server stays as written above. Checked after the merge: `node --test --experimental-strip-types` on `CYLExampleScenarioLogic.test.mjs` and `CYLLocalHttp.test.mjs` (33 tests), `node --test scripts/shared-scenarios.test.js` (11), `hvigorw assembleHap` for `entry@default` (BUILD SUCCESSFUL); not run on the emulator.
 **[CN]** 合并 `feat/panel-v2-harmony`（2026-12-18）后，本地卡片采用该分支与 Android 一致的措辞与规则：白话检查名（“Form”、“CSRF token”）、第一行“Page loads” / “Page did not load: expected”（`expectLoadFail`）、结论句如“3/3 checks passed”、每次运行前加载 `about:blank`，且“Run all automated”会运行它们（第一张本地卡片时启动服务器）。Restart server 保持不变。合并后已检查：两个鸿蒙 node 测试文件（33 项）、`scripts/shared-scenarios.test.js`（11 项）、`entry@default` 的 `hvigorw assembleHap`（BUILD SUCCESSFUL）；未在模拟器上运行。
 
@@ -333,6 +336,9 @@ The Flutter panel also limits `about:blank` to 5 s and all probes of one run tog
 **[CN]** DNS 用例字段 `fallbackToSystemDns`（可选布尔，任务 37）。面板在运行前把 `CYLWebViewHttpDns.fallbackToSystemDns` 设为该值，运行后无论结果如何都恢复运行前的值（App 未改动时为默认值 true）；
 没有该字段的用例以 true 运行。只有用例 B 把它设为 `false`，使污染不被系统 DNS 回退掩盖；用例 D 有意保持回退开启并在文字中说明。`scripts/shared-scenarios.test.js` 校验它是布尔值，
 且只有 B 把它关闭。小程序没有域名映射，忽略该字段。鸿蒙也不读取它：其代理（`CYLHostMappingProxy`，静态代码，未验证）对已映射的 IP 从不回退到系统 DNS，所以用例 B 本来就等同于 `false`。在模拟器上运行（Mate 70 Pro，API 21，2026-12-19，PR 62 头提交 `0700d7a` 的构建，其鸿蒙代码与本分支相同）：用例 B 使用 `github.com=127.0.0.1` 并开启 `hostMapping` 标签：**Passed**，"Page did not load: expected"，`ERR_TUNNEL_CONNECTION_FAILED`（运行还发现面板忽略了映射输入框，已在 PR 55 修复）。
+
+**[EN]** Update 2026-12-25: HarmonyOS now forwards plain http through its proxy, falls back to the system DNS and reads `fallbackToSystemDns` of a case (read in the code; card G and case B were not run again).
+**[CN]** 2026-12-25 更新：鸿蒙的代理现在也转发明文 http、可回退到系统 DNS，并读取用例的 `fallbackToSystemDns`（依据代码；卡片 G 与用例 B 未重新运行）。
 Flutter 面板还把 `about:blank` 限时 5 秒、一次运行的全部检查合计限时 10 秒（缺失的行显示 “timed out”）。
 
 ### React Native: aligned with Android (PR #61) on 2026-12-18 / 与 Android（PR #61）对齐，2026-12-18
@@ -347,6 +353,9 @@ fallback on by design and says so. `scripts/shared-scenarios.test.js` checks tha
 **[CN]** DNS 用例字段 `fallbackToSystemDns`（可选布尔，任务 37）。面板在运行前把 `CYLWebViewHttpDns.fallbackToSystemDns` 设为该值，运行后无论结果如何都恢复运行前的值（App 未改动时为默认值 true）；
 没有该字段的用例以 true 运行。只有用例 B 把它设为 `false`，使污染不被系统 DNS 回退掩盖；用例 D 有意保持回退开启并在文字中说明。`scripts/shared-scenarios.test.js` 校验它是布尔值，
 且只有 B 把它关闭。鸿蒙有域名映射但不读取该字段（其代理对已映射的 IP 从不回退，见上文）；小程序没有域名映射，忽略该字段。
+
+**[EN]** Update 2026-12-25: HarmonyOS now forwards plain http through its proxy, falls back to the system DNS and reads `fallbackToSystemDns` of a case (read in the code; card G and case B were not run again).
+**[CN]** 2026-12-25 更新：鸿蒙的代理现在也转发明文 http、可回退到系统 DNS，并读取用例的 `fallbackToSystemDns`（依据代码；卡片 G 与用例 B 未重新运行）。
 
 ### The `{token}` placeholder (task 35) / 占位符 `{token}`（任务 35）
 

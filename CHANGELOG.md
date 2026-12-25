@@ -17,8 +17,8 @@
 - **[CN]** Ajax：没有任何已知选项带值时，fetch(request, options) 保留请求的 referrer 与策略。
 - **[EN]** fetch: a copied Request keeps a valid referrer and no longer sends ".../null" or throws on about:blank.
 - **[CN]** fetch：复制的 Request 保留有效的 referrer，不再发送 ".../null"，在 about:blank 上也不再抛错。
-- **[EN]** Ajax hook: changing the page rules no longer breaks the page that is shown; an excluded page cannot turn the hook on for itself; HarmonyOS matches app scheme pages as the other side of the bridge does.
-- **[CN]** Ajax hook：修改页面规则不再让当前页面的请求失效；被排除的页面无法自行开启 hook；HarmonyOS 上应用自定义协议页面的匹配在桥两侧一致。
+- **[EN]** Ajax hook: changing the page rules no longer breaks the page that is shown; on Android and HarmonyOS an excluded page cannot turn the hook on for itself; HarmonyOS matches app scheme pages as the other side of the bridge does.
+- **[CN]** Ajax hook：修改页面规则不再让当前页面的请求失效；Android 与 HarmonyOS 上被排除的页面无法自行开启 hook；HarmonyOS 上应用自定义协议页面的匹配在桥两侧一致。
 - **[EN]** Android, Flutter, React Native, HarmonyOS: the app can receive requestFinished and requestFailed for hooked requests.
 - **[CN]** Android、Flutter、React Native、HarmonyOS：应用可接收被 hook 请求的 requestFinished 与 requestFailed 事件。
 - **[EN]** Android, HarmonyOS (also Flutter and React Native on Android): when a page calls window.CYLJSBridgeConfig.enableAjaxHook(0/1), the app receives pageSwitchedHook with enabled and url. The switch holds until that document next load, for the calling document only (on iOS it holds for the whole web view).
@@ -47,8 +47,6 @@
 - **[CN]** Android：错误页上不再重新提交表单，而是以 GET 加载其地址，HTTP 错误之后也是如此。
 - **[EN]** Android: one form resubmission question at a time; a new load, stopLoading() or destroy() closes it, and no event follows destroy().
 - **[CN]** Android：同一时间只有一个表单重新提交询问；新的加载、stopLoading() 或 destroy() 会关闭它，destroy() 之后不再发出事件。
-- **[EN]** Android: a form POST redirected (307, 308) to an address with a bad certificate shows the error page; the connection stays cancelled.
-- **[CN]** Android：表单 POST 经 307、308 重定向到证书错误的地址时显示错误页；连接仍被取消。
 - **[EN]** Android: each load is reported finished once; pushState and replaceState no longer report it. A download link or a 204 ends the loading state on WebView 149 to 159 too.
 - **[CN]** Android：每次加载只上报一次结束；pushState 与 replaceState 不再上报。下载链接与 204 在 WebView 149 至 159 上也会结束加载状态。
 - **[EN]** Android: Back during an error answer reports "finished" once.
