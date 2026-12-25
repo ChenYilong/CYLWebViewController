@@ -20,13 +20,14 @@ test('the script gets the rules only when they are not the default', () => {
   assert.equal(rules.cylAjaxPageRulesScript(['https://a.example'], []), 'window.__CYLAjaxPageRules={"included":["https://a.example"],"excluded":[],"matchOwnScheme":true};\n');
 });
 
-function make() {
+function make(setUp = () => {}) {
   const sent = [], scripts = [];
   const transport = { send: async (r) => { sent.push(r); return { status: 200, statusText: 'OK', headers: new Map(), body: new Uint8Array(), url: r.url }; }, abort: () => {} };
   const codec = { base64Decode: (t) => new Uint8Array(Buffer.from(t, 'base64')), base64Encode: (b) => Buffer.from(b).toString('base64'),
     utf8Encode: (t) => new Uint8Array(Buffer.from(t, 'utf8')), decode: (b) => Buffer.from(b).toString('utf8') };
   const mod = new m.CYLJSBridgeAjaxModule((s) => scripts.push(s), transport, { cookieHeader: () => '', setCookie: () => {} }, codec);
   mod.pageHooked = (caller) => rules.cylAjaxHookApplies(['*'], ['https://ads.example'], caller);
+  setUp(mod);
   const call = (name, params, caller, cb = null, sync = false) => mod.methods.get(name)(params, cb, caller, sync);
   const done = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
   const props = () => scripts.filter((s) => s.includes('setProperties')).map((s) => JSON.parse(JSON.parse(s.slice(s.indexOf('(') + 1, s.lastIndexOf(')')))));
@@ -82,4 +83,15 @@ test('an about: caller of a page without a known address is inside the included 
 test('the address of the page shown does not change the answer for other callers', () => {
   assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'https://a.example/f', 'https://b.example/p'), true);
   assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'https://b.example/f', 'https://a.example/p'), false);
+});
+
+test('the module reads the rules of an about: frame against the page shown', async () => {
+  const t = make((mod) => {
+    mod.pageAddress = () => 'https://b.example/p';
+    mod.pageHooked = (caller, shown) => rules.cylAjaxHookApplies(['https://a.example'], [], caller, shown);
+  });
+  t.call('open', { id: 1, method: 'GET', url: 'https://c.example/x', async: true }, 'about:blank');
+  t.call('send', { id: 1, bodyType: 'String', value: null }, 'about:blank');
+  await t.done();
+  assert.equal(t.sent.length, 0);
 });

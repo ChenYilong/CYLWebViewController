@@ -203,15 +203,15 @@ export class CYLJSBridgeEngine {
           handler(event, info);
         }
       };
-      const shownPage = (): string => {
+      this.ajaxModule.pageAddress = (): string => {
         try {
           return this.controller.getUrl();
         } catch (error) {
           return '';
         }
       };
-      this.ajaxModule.pageAddress = shownPage;
-      this.ajaxModule.pageHooked = (caller: string): boolean => cylAjaxHookApplies(includedPages, excludedPages, caller, shownPage());
+      this.ajaxModule.pageHooked = (caller: string, shownPage: string): boolean =>
+        cylAjaxHookApplies(includedPages, excludedPages, caller, shownPage);
       this.ajaxModule.maxResponseBytes = config.ajaxMaxResponseBytes;
       this.ajaxModule.freeBytes = cylAjaxFreeBytes;
       if (topPageOnly) {

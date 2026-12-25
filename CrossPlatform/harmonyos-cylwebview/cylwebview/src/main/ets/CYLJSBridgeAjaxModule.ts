@@ -804,13 +804,13 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   }
 
   // [EN] The page rules, by the calling frame's address; null: every page. Calls of the app (no caller) pass. [CN] 页面规则，按调用 frame 的地址；null：所有页面。App 的调用（无 caller）不受限。
-  pageHooked: ((caller: string) => boolean) | null = null;
+  pageHooked: ((caller: string, shownPage: string) => boolean) | null = null;
 
   // [EN] The page the web view shows, for `pageSwitchedHook`. [CN] WebView 显示的页面，用于 `pageSwitchedHook`。
   pageAddress: () => string = (): string => '';
 
   private pageSwitched(params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller: string | null): void {
-    const accepted = caller !== null && (this.pageHooked === null || this.pageHooked(caller));
+    const accepted = caller !== null && (this.pageHooked === null || this.pageHooked(caller, this.pageAddress()));
     const value: Object | undefined = params === null || params === undefined ? undefined : (params as Record<string, Object>)['enable'];
     const enabled = accepted && (value === true || value === 1);
     const handler = this.eventHandler;
@@ -833,7 +833,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   }
 
   private open(params: CYLJSBridgeData, caller: string | null): void {
-    const outsideRules = caller !== null && this.pageHooked !== null && !this.pageHooked(caller);
+    const outsideRules = caller !== null && this.pageHooked !== null && !this.pageHooked(caller, this.pageAddress());
     if (outsideRules || this.refused(caller)) {
       const refused = this.state(params, caller, true);
       if (refused !== undefined) {
