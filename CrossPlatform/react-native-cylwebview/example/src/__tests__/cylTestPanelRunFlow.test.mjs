@@ -37,6 +37,7 @@ globalThis.cylStubs = {
       setAjaxHook: async (on) => { native.log.push('ajaxHook ' + on); native.ajaxHook = on; },
       setUsesWebViewPool: async (on) => { native.log.push('webViewPool ' + on); native.webViewPool = on; },
       evaluateJavaScript: async (origin, js) => { native.evaluated.push(js); return native.answer(js); },
+      setAjaxHookEventHandler: async (handler) => { native.log.push('eventHandler ' + (handler !== null)); },
     },
     CYLWebViewHttpDns: {
       isEnabled: async () => native.hostMapping,
@@ -86,7 +87,7 @@ registerHooks({
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const React = require('react');
 const renderer = require('react-test-renderer');
-const { CYLExampleTestPanel } = await import('../CYLExampleTestPanel.tsx');
+const { CYLExampleTestPanel, cylExampleEventLog } = await import('../CYLExampleTestPanel.tsx');
 const logic = await import('../cylPanelV2Logic.ts');
 const cards = logic.cylBuildCards(catalog, 'en');
 // [EN] The other tests answer every check wrongly and do not wait for the re-asks. [CN] 其他测试的检查结果都是错的，且不等待重问。
@@ -382,4 +383,15 @@ test('Showcase banner: the button flips the compared switch, reloads and says th
   assert.deepEqual([native.ajaxHook, reloads], [false, 1]);
   assert.ok(texts(tree).some((t) => t.endsWith(': OFF')), texts(tree).join('|'));
   await React.act(async () => tree.unmount());
+});
+
+// [EN] `eventLog` only watches: a run sets the other switches and leaves it on. [CN] `eventLog` 只做观察：运行设置其他开关，保持它开启。
+test('a run leaves the switch eventLog as the user left it', async () => {
+  const tree = await render(loaded);
+  await React.act(async () => { await cylExampleEventLog.start(); await flush(); });
+  const card = autoWith((c) => c.switches.length > 0 && c.probes.length === 0) ?? autoWith((c) => c.probes.length === 0);
+  await open(tree, card);
+  await tap(tree, 'Run', 1500);
+  assert.equal(cylExampleEventLog.isOn(), true);
+  assert.equal(native.log.includes('eventHandler false'), false);
 });

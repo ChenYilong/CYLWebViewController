@@ -5,7 +5,8 @@
  *      hidden); the input of a switch is in CYLSearchViewController's `CYLSearchBarView`.
  *      Live switches (the real call each one makes): `ajaxHook` -> `CYLWebViewHostControl.setAjaxHook` (`CYLJSBridgeEngine.isAjaxHookEnabled`),
  *      `webViewPool` -> `CYLWebViewHostControl.setUsesWebViewPool` (`CYLWebViewHost.usesWebViewPool`, applies to web views created afterwards),
- *      `hostMapping` -> `CYLWebViewHttpDns.enable(hostMappings)` / `disable()`.
+ *      `hostMapping` -> `CYLWebViewHttpDns.enable(hostMappings)` / `disable()`,
+ *      `eventLog` -> `CYLWebViewHostControl.setAjaxHookEventHandler` (cylEventLog.ts; a run does not change it).
  *      Cards (Panel v2): every scenario, local server scenario and DNS case is a card (title, first sentence, status chip) in three groups.
  *      A card opens a detail view: what happens, what you should see, what it proves, the switches it uses as read-only on / off tags, the
  *      host mapping in a CYLSearch field, Run and "Compare ON vs OFF" (as declared, then the compare switch off; two columns, a tick or a
@@ -18,7 +19,8 @@
  *      原因列在 "Not available on React Native" 下，绝不隐藏）；开关的输入使用 CYLSearchViewController 的 `CYLSearchBarView`。
  *      可用的开关（各自调用的真实接口）：`ajaxHook` -> `CYLWebViewHostControl.setAjaxHook`（`CYLJSBridgeEngine.isAjaxHookEnabled`），
  *      `webViewPool` -> `CYLWebViewHostControl.setUsesWebViewPool`（`CYLWebViewHost.usesWebViewPool`，只对之后创建的 WebView 生效），
- *      `hostMapping` -> `CYLWebViewHttpDns.enable(hostMappings)` / `disable()`。
+ *      `hostMapping` -> `CYLWebViewHttpDns.enable(hostMappings)` / `disable()`，
+ *      `eventLog` -> `CYLWebViewHostControl.setAjaxHookEventHandler`（cylEventLog.ts；运行不改变它）。
  *      卡片（面板 v2）：每个场景、本地服务场景与 DNS 用例是一张卡片（标题、第一句、状态标签），分三组。点开卡片进入详情：发生了什么、应该看到什么、
  *      证明了什么、用到的开关（只读的开 / 关标签）、CYLSearch 输入框中的主机映射、Run 与 "Compare ON vs OFF"（先按声明运行，再关掉对比开关；
  *      两列并排，每项检查一个对勾或叉及找到的值，一行结论）。每次运行先加载 about:blank，再加载用例地址，等待加载结束，在页面中执行检查，30 秒后强制结束。

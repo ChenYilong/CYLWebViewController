@@ -25,10 +25,10 @@ const int cylAskAgainTimes = 16;
 Duration cylAskAgainDelay = const Duration(milliseconds: 500);
 
 /// [EN] The switches this example has a Dart call for (docs/Example-Test-Panel.md): `enableAjaxHook` and `useWebViewPool`
-///      are creation parameters of [CYLWebView], so a change makes a new view; `hostMapping` is [CYLWebViewHttpDns].
+///      are creation parameters of [CYLWebView], so a change makes a new view; `hostMapping` is [CYLWebViewHttpDns], `eventLog` is [CYLExampleEventLog].
 ///      A switch of the data file that is not here is shown disabled, whatever its `api` says.
 /// [CN] 本示例有 Dart 调用可用的开关（docs/Example-Test-Panel.md）：`enableAjaxHook` 与 `useWebViewPool` 是 [CYLWebView] 的创建参数，
-///      变化会生成新的视图；`hostMapping` 对应 [CYLWebViewHttpDns]。数据文件中不在此列的开关一律显示为不可用，不论其 `api` 写了什么。
+///      变化会生成新的视图；`hostMapping` 对应 [CYLWebViewHttpDns]，`eventLog` 对应 [CYLExampleEventLog]。数据文件中不在此列的开关一律显示为不可用，不论其 `api` 写了什么。
 const Set<String> cylTestLiveToggles = {'ajaxHook', 'webViewPool', 'hostMapping', 'eventLog'};
 
 String _text(Object? value) => value == null ? 'null' : (value is num && value.isFinite && value == value.truncateToDouble() ? '${value.toInt()}' : '$value');
