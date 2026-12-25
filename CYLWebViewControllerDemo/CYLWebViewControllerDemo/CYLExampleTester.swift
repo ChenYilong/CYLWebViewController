@@ -239,7 +239,7 @@ final class CYLExampleTester {
     private func installEventHandler() {
         // [EN] Called on any thread, hence `@Sendable`. [CN] 任意线程回调，因此标注 `@Sendable`。
         CYLJSBridgeConfig.ajaxHookEventHandler = { @Sendable [weak self] event, info in
-            let name = event == .requestFailed ? "requestFailed" : "pageSwitchedHook"
+            let name = event == .requestFailed ? "requestFailed" : (event == .pageSwitchedHook ? "pageSwitchedHook" : "requestFinished")
             let line = "\(name) \(info["url"] ?? "")"
             // [EN] The checks page reads it back (check D1). [CN] 检查页读回它（检查 D1）。
             DemoCheckServer.shared.recordEvent(line)

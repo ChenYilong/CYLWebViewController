@@ -18,7 +18,7 @@ enum DemoChecks {
         server.startIfNeeded()
         // [EN] What the native Ajax hook reports goes to the page's `/events` (check D1). [CN] 原生 Ajax hook 的上报写入页面的 `/events`（检查 D1）。
         CYLJSBridgeConfig.ajaxHookEventHandler = { event, info in
-            let name = event == .requestFailed ? "requestFailed" : (event == .pageSwitchedHook ? "pageSwitchedHook" : "event\(event.rawValue)")
+            let name = event == .requestFailed ? "requestFailed" : (event == .pageSwitchedHook ? "pageSwitchedHook" : "requestFinished")
             server.recordEvent("\(name) \(info["url"] ?? "")")
         }
         // [EN] This row tests the library's own session, not the demo's network code. [CN] 本条目测试库自带的 session，而不是示例的网络代码。
