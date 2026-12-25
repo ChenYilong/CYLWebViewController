@@ -53,7 +53,10 @@ CYLWebView(controller: controller)
   page; CYLSearch's back and forward buttons before and after it, enabled from the page's history, also when the field is
   a button), over the page the progress HUD and, after a failed load, the error page with Retry; a pull at the top reloads.
   `CYLWebView(addressBarVisible: false, refreshEnabled: false)` switches the field and the pull off (both default true; they
-  may change while the widget lives). There is no switch for the HUD and the error page.
+  may change while the widget lives). There is no switch for the HUD or to turn the error page off.
+  On Android `keepsServerErrorPage: true` (default false) keeps the server's page for 401, 403 and 404; an answer with
+  `Content-Length: 0` still shows the error page. / Android 上 `keepsServerErrorPage: true`（默认 false）保留服务器为
+  401、403、404 发来的页面；`Content-Length: 0` 的应答仍显示错误页。
   `addressBarPlaceholder` is the field's placeholder text. `addressBarOpensPage: true` uses the field as a button: a tap
   does not edit it and calls `controller.onAddressBarTap`; `controller.submitAddress(text)` then loads what was chosen
   on your page, as Go in the field does (both parameters are read once, when the native view is created).
@@ -87,7 +90,7 @@ CYLWebView(controller: controller)
   限制应答大小（0 为库的默认值）。
 - 组件展示 Android 库的容器（`CYLWebViewContainer`）：网页上方是原生地址栏（CYLSearch 的 `CYLSearchBarView`：URL 键盘、“前往”加载输入的文本、
   没有协议的文本自动补上、文本跟随页面；其前后是 CYLSearch 的后退与前进按钮，按页面历史启用，地址栏作为按钮时同样可用），网页之上是进度 HUD，加载失败后是带“重试”的错误页；在顶部下拉会重新加载。
-  `CYLWebView(addressBarVisible: false, refreshEnabled: false)` 关闭地址栏与下拉（默认均为 true，组件存在期间可更改）。HUD 与错误页没有开关。
+  `CYLWebView(addressBarVisible: false, refreshEnabled: false)` 关闭地址栏与下拉（默认均为 true，组件存在期间可更改）。HUD 没有开关，错误页不能关闭。
   `addressBarPlaceholder` 是地址栏的占位文字。`addressBarOpensPage: true` 把地址栏当作按钮：点击不进入编辑，而是调用
   `controller.onAddressBarTap`；随后 `controller.submitAddress(text)` 加载在你的页面中选定的内容，与在地址栏中按“前往”相同
   （两个参数仅在创建原生视图时读取一次）。

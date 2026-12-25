@@ -60,12 +60,13 @@ function Page() {
 field (CYLSearch's `CYLSearchBarView`: URL keyboard, Go loads the text, a text without a scheme gets one, the text follows
 the page; CYLSearch's back and forward buttons before and after it, enabled from the page's history, also with
 `addressBarEditable={false}`), over the page the progress HUD and, after a failed load, the error page with Retry; a pull at the top reloads.
-`addressBarVisible={false}` and `refreshEnabled={false}` switch the field and the pull off; the HUD and the error page have
-no switch.
+`addressBarVisible={false}` and `refreshEnabled={false}` switch the field and the pull off; the HUD has no switch and the error page cannot be
+turned off. `keepsServerErrorPage` (default false) keeps the server's page for 401, 403 and 404; an answer with
+`Content-Length: 0` still shows the error page.
 
 **[CN]** 在 Android 上组件展示核心的容器（`CYLWebViewContainer`）：网页上方是原生地址栏（CYLSearch 的 `CYLSearchBarView`：URL 键盘、
 “前往”加载输入的文本、没有协议的文本自动补上、文本跟随页面；其前后是 CYLSearch 的后退与前进按钮，按页面历史启用，`addressBarEditable={false}` 时同样可用），网页之上是进度 HUD，加载失败后是带“重试”的错误页；在顶部下拉会重新加载。
-`addressBarVisible={false}` 与 `refreshEnabled={false}` 关闭地址栏与下拉；HUD 与错误页没有开关。
+`addressBarVisible={false}` 与 `refreshEnabled={false}` 关闭地址栏与下拉；HUD 没有开关，错误页不能关闭。`keepsServerErrorPage`（默认 false）保留服务器为 401、403、404 发来的页面；`Content-Length: 0` 的应答仍显示错误页。
 
 **[EN]** The native component (`src/CylwebviewViewNativeComponent.ts`, name `CylwebviewView`) has the props `source`,
 `moduleMethods`, `addressBarVisible`, `refreshEnabled`, `addressBarEditable`, `ajaxSameSiteHosts` and `ajaxMaxResponseBytes`, the events `onBridgeMessage`, `onBridgeReady`, `onAddressBarPress`, `onAddressChange`,
