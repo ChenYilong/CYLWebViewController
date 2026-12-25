@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cyl_web_view_controller_example/cyl_example_pages.dart';
+import 'package:cyl_web_view_controller_example/cyl_example_showcase.dart';
 import 'package:cyl_web_view_controller_example/cyl_example_panel_logic.dart';
 import 'package:cyl_web_view_controller_example/cyl_example_test_panel.dart';
 import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => cylAskAgainDelay = Duration.zero);
+  showcaseTests();
   test('probe operators (compared as text, as on Android)', () {
     expect(cylProbePasses('equals', 88, 88.0), isTrue);
     expect(cylProbePasses('equals', true, true), isTrue);
@@ -444,3 +446,31 @@ void _mockDns(Object? Function(String method) answer) {
 }
 
 Map _hostMapping(CYLExampleTestModel model) => model.shownToggles({'hostMapping'}).single;
+
+// [EN] Showcase (docs/Example-Showcase.md). [CN] 展示组。
+void showcaseTests() {
+  test('Showcase: opening a demo sets exactly its switches and gives the address to load; flipping turns the compared one', () async {
+    _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final views = <String>[];
+    final data = (jsonDecode(File('../../../Example-Shared/catalog/cyl_webview_scenarios.json').readAsStringSync()) as Map).cast<String, Object?>();
+    final model = CYLExampleTestModel(
+      data: data,
+      setView: ({required ajaxHook, required webViewPool, required reload}) async => views.add('$ajaxHook $reload'),
+      load: (_, _) async => null,
+      evaluate: (_) async => null,
+      ajaxHook: false,
+      webViewPool: true,
+    );
+    CYLShowcaseDemo demo(String id) => model.demos.firstWhere((d) => d.id == id);
+    expect(await model.openDemo(demo('dns')), matches(r'^http://127\.0\.0\.1:\d+/web/showcase/dns\.html\?token=[0-9a-f]{32}$'));
+    expect(model.on, {'hostMapping'});
+    expect(await model.openDemo(demo('githubLogin')), 'https://github.com/login');
+    expect(model.on, {'ajaxHook'});
+    views.clear();
+    await model.flipDemo(demo('githubLogin'));
+    expect(model.on, isEmpty);
+    expect(views, ['false true']);
+  });
+}

@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'cyl_example_data.dart';
 import 'cyl_example_pages.dart';
 import 'cyl_example_panel_logic.dart';
+import 'cyl_example_showcase.dart';
 
 /// [EN] The platform key of Example-Shared/catalog/cyl_webview_scenarios.json. [CN] cyl_webview_scenarios.json 中本平台的键。
 const String cylTestPlatform = 'flutter';
@@ -66,8 +67,9 @@ class CYLExampleTestModel extends ChangeNotifier {
     required this.evaluate,
     required bool ajaxHook,
     required bool webViewPool,
-    String languageCode = 'en',
-  })  : on = {if (ajaxHook) 'ajaxHook', if (webViewPool) 'webViewPool'},
+    this.languageCode = 'en',
+  })  : demos = cylShowcaseDemos(data, languageCode, androidCore: defaultTargetPlatform == TargetPlatform.android),
+        on = {if (ajaxHook) 'ajaxHook', if (webViewPool) 'webViewPool'},
         infos = cylScenarioInfos(data, languageCode, localServer: defaultTargetPlatform == TargetPlatform.android);
 
   final Map<String, Object?> data;
@@ -77,6 +79,11 @@ class CYLExampleTestModel extends ChangeNotifier {
 
   /// [EN] The cards (scenarios, local server scenarios, DNS cases). [CN] 卡片（场景、本地服务场景、DNS 用例）。
   final List<CYLScenarioInfo> infos;
+
+  final String languageCode;
+
+  /// [EN] The Showcase demos. [CN] 展示示例。
+  final List<CYLShowcaseDemo> demos;
 
   /// [EN] The switches that are on. [CN] 已开启的开关。
   final Set<String> on;
@@ -146,6 +153,42 @@ class CYLExampleTestModel extends ChangeNotifier {
     final server = await CYLLocalServer.start(token: _serverToken);
     if (server == null) throw StateError(cylNeedsLocalServer);
     return url.replaceAll('{port}', '${server.port}').replaceAll('{token}', _serverToken);
+  }
+
+  /// [EN] Exactly [demo]'s switches on and its page's address; null, with [message] set, when it could not start. [CN] 恰好开启 [demo] 的开关并返回页面地址；无法开始时返回 null，并设置 [message]。
+  Future<String?> openDemo(CYLShowcaseDemo demo) async {
+    if (running != null || runningAll || demo.reason.isNotEmpty) return null;
+    on
+      ..clear()
+      ..addAll(demo.switchesOn.where((id) => _reasonOf(id) == null));
+    try {
+      // [EN] A new proxy: a tunnel of an earlier run still reaches its address. [CN] 使用新的代理：之前运行的隧道仍通向旧地址。
+      if (on.contains('hostMapping')) await CYLWebViewHttpDns.disable();
+      await _apply(demo.mapping, reload: false);
+      final url = demo.isLocal ? await _localUrl(demo.url) : demo.url;
+      message = '';
+      notifyListeners();
+      return url;
+    } catch (error) {
+      await _showProxy();
+      message = '${demo.title}: $error';
+      notifyListeners();
+      return null;
+    }
+  }
+
+  /// [EN] The banner's button: the compared switch the other way, then the page again. [CN] 横幅按钮：切换对比开关并重新加载页面。
+  Future<void> flipDemo(CYLShowcaseDemo demo) async {
+    final id = demo.compareSwitch;
+    if (!on.remove(id)) on.add(id);
+    try {
+      await _apply(demo.mapping, reload: true);
+      message = '';
+    } catch (error) {
+      await _showProxy();
+      message = '${_titleOf(id)}: $error';
+    }
+    notifyListeners();
   }
 
   CYLScenarioInfo? get selectedInfo => infos.where((info) => info.id == selected).firstOrNull;
@@ -501,7 +544,10 @@ Color _cardColor(BuildContext context) => cylExampleIsDark(context) ? const Colo
 ///      （发生什么、应看到什么、证明什么、所用开关、Run 与 Compare ON vs OFF）。域名映射输入框为 CYLSearch 的 `CYLSearchBarView`
 ///      （规则 15）；开关为示例的标签列表。
 class CYLExampleTestPanel extends StatelessWidget {
-  const CYLExampleTestPanel({super.key, required this.model, required this.onClose});
+  const CYLExampleTestPanel({super.key, required this.model, required this.onClose, this.onOpenDemo});
+
+  /// [EN] Shows a Showcase demo in the Browser tab, under its banner. [CN] 在 Browser 页横幅下方显示展示示例。
+  final void Function(String url, CYLShowcaseDemo demo)? onOpenDemo;
 
   final CYLExampleTestModel model;
   final VoidCallback onClose;
@@ -558,6 +604,32 @@ class CYLExampleTestPanel extends StatelessWidget {
         ),
       );
 
+  Widget _demo(BuildContext context, CYLShowcaseDemo demo) => Container(
+        key: ValueKey('showcase-${demo.id}'),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: _cardColor(context), borderRadius: BorderRadius.circular(12)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(demo.title, style: _style(context, size: 15, weight: FontWeight.w700)),
+          Text(cylShowcaseWhere(demo, model.languageCode), style: _style(context, size: 12, dim: true)),
+          Text(demo.promise, style: _style(context, size: 13)),
+          if (demo.switchIds.isNotEmpty)
+            CYLExampleTagListView(
+              sizesToContent: true,
+              configuration: cylExampleTagList([model.switchSection('', ids: demo.switchIds.toSet(), declared: demo.switchesOn.toSet())]),
+            ),
+          Text(cylShowcaseCompareLine(demo, model.languageCode), style: _style(context, size: 12, dim: true)),
+          const SizedBox(height: 6),
+          if (demo.reason.isNotEmpty)
+            Text('Cannot run here: ${demo.reason}', style: _style(context, size: 12, dim: true))
+          else
+            _Button('Open demo', () async {
+              final url = await model.openDemo(demo);
+              if (url != null) onOpenDemo?.call(url, demo);
+            }, enabled: model.running == null && !model.runningAll),
+        ]),
+      );
+
   Widget _list(BuildContext context) {
     final unavailable = model.unavailable;
     return Column(children: [
@@ -569,6 +641,8 @@ class CYLExampleTestPanel extends StatelessWidget {
           padding: EdgeInsets.zero,
           children: [
             _summary(context),
+            _label(context, 'Showcase (${model.demos.length})', top: 16, dim: false, size: 15),
+            for (final demo in model.demos) _demo(context, demo),
             for (final group in CYLGroup.values) ...[
               _label(context, '${cylGroupTitle(group)} (${model.infos.where((info) => info.group == group).length})', top: 16, dim: false, size: 15),
               for (final info in model.infos.where((info) => info.group == group)) _card(context, info),
@@ -754,5 +828,41 @@ class CYLExampleTestPanel extends StatelessWidget {
             },
           ),
         ),
+      );
+}
+
+/// [EN] The banner above a running demo: what to look at, and for a compared demo the state of the switch and the button that flips it.
+/// [CN] 示例运行时上方的横幅：看什么；对比示例还显示开关状态和切换按钮。
+class CYLExampleShowcaseBanner extends StatelessWidget {
+  const CYLExampleShowcaseBanner({super.key, required this.demo, required this.model, required this.onHide});
+  final CYLShowcaseDemo demo;
+  final CYLExampleTestModel model;
+  final VoidCallback onHide;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: model,
+        builder: (context, _) {
+          final on = model.on.contains(demo.compareSwitch);
+          return Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            color: _cardColor(context),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('What to look at', style: _style(context, size: 14, weight: FontWeight.w700)),
+              Text(demo.caption, style: _style(context, size: 13)),
+              if (demo.sequential) Text(cylShowcaseStateLine(model._titleOf(demo.compareSwitch), on, model.languageCode), style: _style(context, size: 13)),
+              if (model.message.isNotEmpty) Text(model.message, style: _style(context, size: 12)),
+              const SizedBox(height: 6),
+              Row(children: [
+                if (demo.sequential) ...[
+                  _Button(cylShowcaseFlipLabel(on, model.languageCode), () => model.flipDemo(demo)),
+                  const SizedBox(width: 8),
+                ],
+                _Button('Hide', onHide, primary: false),
+              ]),
+            ]),
+          );
+        },
       );
 }

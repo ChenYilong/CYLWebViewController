@@ -6,6 +6,7 @@ import 'package:cyl_search_view_controller/cyl_search_view_controller.dart';
 import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
 import 'package:flutter/widgets.dart';
 
+import 'cyl_example_showcase.dart';
 import 'cyl_example_data.dart';
 import 'cyl_example_panel_logic.dart';
 import 'cyl_example_test_panel.dart';
@@ -170,6 +171,8 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
   String _loadingUrl = '';
   Map<String, Object?>? _testData;
   CYLExampleTestModel? _testModel;
+  // [EN] The Showcase demo whose banner is above the page. [CN] 横幅显示在页面上方的展示示例。
+  CYLShowcaseDemo? _demo;
 
   void _setContentHeight(Object? height) {
     if (mounted && height != _contentHeight) setState(() => _contentHeight = height);
@@ -244,8 +247,15 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
       languageCode: WidgetsBinding.instance.platformDispatcher.locale.languageCode,
     );
     if (!mounted) return;
-    await Navigator.of(context).push<void>(cylExampleRoute<void>((routeContext) =>
-        CYLExampleTestPanel(model: model, onClose: () => Navigator.of(routeContext).pop())));
+    setState(() => _demo = null);
+    await Navigator.of(context).push<void>(cylExampleRoute<void>((routeContext) => CYLExampleTestPanel(
+        model: model,
+        onClose: () => Navigator.of(routeContext).pop(),
+        onOpenDemo: (url, demo) {
+          Navigator.of(routeContext).pop();
+          setState(() => _demo = demo);
+          _controller.loadUrl(url);
+        })));
   }
 
   Future<void> _openAddressPage() async {
@@ -273,6 +283,7 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
             ),
           ),
         ),
+        if (_demo case final demo?) CYLExampleShowcaseBanner(demo: demo, model: _testModel!, onHide: () => setState(() => _demo = null)),
         Expanded(
           child: CYLWebView(
             key: ValueKey(_generation),
