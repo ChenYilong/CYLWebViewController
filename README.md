@@ -80,7 +80,8 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
 8. **Register a module / 注册模块.** A module has a static `moduleName()` and methods with the Objective-C selector
    `<method>:params:responseCallback:`; register it with `engine.moduleRegister.registerModuleClass(_:withContext:)`.
    *Success / 成功标志:* in the page, `window.CYLJSBridge.call('app', 'title', {}, cb)` runs `cb`, the `CYLJSBridgeReady` event
-   fires and `engine.bridgeReadyCallback` is called.
+   fires and `engine.bridgeReadyCallback` is called. An answer with the key `error` means that the module or method was
+   not found. / 应答带 `error` 键表示未找到该模块或方法。
 9. **Optional: turn the Ajax hook on / 可选：开启 Ajax hook.** It is **off** by default: `engine.config.enableAjaxHook = true`.
    Requests then go out natively, in this order: `CYLJSBridgeConfig.ajaxDelegateManager`, then `ajaxTransport` (Cronet, Swift only,
    optional product `CYLWebViewControllerCronet`, about 20 MB, or the optional product `CYLWebViewControllerNetworkEngine`: libcurl through
@@ -347,8 +348,8 @@ CYLJSBridgeCronet.install(hostMappings: ["api.example.com": "203.0.113.10"])
 try CYLJSBridgeNetworkEngine.install(hostMappings: ["api.example.com": "203.0.113.10"])
 ```
 
-[CN] 请在该域名的第一个页面加载之前调用 `CYLWebHostMapping.setHostMappings`。此前直连加载过的域名，可能经 WebKit 仍打开着的连接继续访问而不使用映射（iOS 26.5 模拟器实测：3 次中 3 次，代理没有收到该域名的 CONNECT）。iOS 17.5（模拟器）上 WebKit 让 `https://` 走代理，明文 `http://` 不走，因此映射的 `http://` 域名在该系统上不生效（`wss://` 未测）；iOS 26.5 上 `http://` 也生效；其他 17.x 与 18.x 版本未测。  
-[EN] Call `CYLWebHostMapping.setHostMappings` before the first page of that host loads. A host that was loaded directly before can go on without the mapping, over a connection WebKit already has open (measured on the iOS 26.5 simulator: 3 of 3 runs, the proxy got no CONNECT for the host). On iOS 17.5 (simulator) WebKit sends `https://` through the proxy and plain `http://` not, so a mapped `http://` host is not mapped there (`wss://` is not measured); on iOS 26.5 `http://` works too; other 17.x and 18.x versions are not measured.
+[CN] 请在该域名的第一个页面加载之前调用 `CYLWebHostMapping.setHostMappings`。此前直连加载过的域名，可能经 WebKit 仍打开着的连接继续访问而不使用映射（iOS 26.5 模拟器实测：3 次中 3 次，代理没有收到该域名的 CONNECT）。iOS 17.5（模拟器）上 WebKit 让 `https://` 走代理，明文 `http://` 不走，因此映射的 `http://` 域名在该系统上不生效（`wss://` 未测）；该系统上本库被 hook 的请求发往此类域名同样以 -1003 结束（改用 libcurl 或 Cronet 引擎）；iOS 26.5 上 `http://` 也生效；其他 17.x 与 18.x 版本未测。  
+[EN] Call `CYLWebHostMapping.setHostMappings` before the first page of that host loads. A host that was loaded directly before can go on without the mapping, over a connection WebKit already has open (measured on the iOS 26.5 simulator: 3 of 3 runs, the proxy got no CONNECT for the host). On iOS 17.5 (simulator) WebKit sends `https://` through the proxy and plain `http://` not, so a mapped `http://` host is not mapped there (`wss://` is not measured); the library's hooked requests to such a host end with -1003 there too (use the libcurl or Cronet engine for them); on iOS 26.5 `http://` works too; other 17.x and 18.x versions are not measured.
 
 [CN] `CYLWebHostMapping.setHostAddresses` 每个域名可给多个地址：网页的代理按顺序尝试，不应答的地址占用 10 秒（`CYLLocalProxy.shared.connectTimeout` 默认值）后才试下一个；Cronet 与 libcurl 引擎只用第一个地址。某域名映射的地址全部失败时如何处理由 `CYLWebHostMapping.fallbackToSystemDns`（默认 true）决定；没有映射、或列表中没有有效 IP 字面量的域名总是使用系统 DNS。它就是 `CYLLocalProxy.shared` 的值，没有自己的副本。  
 [EN] `CYLWebHostMapping.setHostAddresses` takes several addresses per host: the proxy of the web pages tries them in order, and a silent one takes 10 s (`CYLLocalProxy.shared.connectTimeout`, the default) before the next; Cronet and the libcurl engine use the first address only. `CYLWebHostMapping.fallbackToSystemDns` (default true) decides what happens when every mapped address of a host fails; a host without a mapping, or without a valid IP literal in its list, always goes to the system DNS. It is the value of `CYLLocalProxy.shared`, not a copy of its own.

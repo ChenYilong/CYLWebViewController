@@ -52,7 +52,10 @@ the app resolved; TLS stays end to end, so SNI and the certificate check still u
 
 ### Limits written down / 已知限制
 
-- HTTPS only is proxied; a plain http page is not proxied and goes direct, so a mapping does not apply to it. / 只代理 HTTPS；明文 http 页面不经代理直连，映射对它不生效。 The proxy override is for every web page of the app, not one Web component.
+- HTTPS is tunnelled; a plain http request is forwarded with a rewritten head, one request per connection. / HTTPS 走隧道；明文 http 请求改写请求头后转发，一个连接一个请求。
+- **[EN]** Limits: with the back/forward cache on, answers to calls still open are lost; upload progress through the proxy measures the way to the proxy, not to the server; the queue limit is per connection; a body above 16 MiB sent while connecting gets 413.
+- **[CN]** 限制：开启后退/前进缓存时，未完成调用的应答会丢失；经代理的上传进度量到的是到代理而非到服务器；队列上限按连接计算；连接建立期间超过 16 MiB 的 body 返回 413。
+- The proxy override is for every web page of the app, not one Web component.
 - Hosts whose mapped addresses all fail are looked up with the system DNS (`fallbackToSystemDns`, default true), and `CYLWebHostMapping.bypassRules` leaves hosts out of the proxy (read by `enable`). / 映射地址全部失败的主机改用系统 DNS（`fallbackToSystemDns`，默认 true）；`CYLWebHostMapping.bypassRules` 让指定主机不经代理（由 `enable` 读取）。
 - IP in a URL, HTTP/2 coalescing and DNS pollution cases of `docs/Example-DNS-Pollution.md` are not reasoned through for ArkWeb.
 - The default `ajaxTransport` (Remote Communication Kit) does **not** go through this proxy as a separate decision: whether it honours `applyProxyOverride` is unchecked (the override is documented for web pages).

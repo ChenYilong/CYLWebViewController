@@ -92,11 +92,17 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
 
 ## Upload progress / 上传进度
 
-- **[EN]** (#67) `xhr.upload` progress events do not fire for hooked requests: JS reads the whole body, sends it to the
-  app as base64, then the real request starts. Turn the hook off for pages that need upload progress, or report
-  progress from the app with an event (`engine dispatchEvent:`).
-- **[CN]** （#67）被 hook 的请求不会触发 `xhr.upload` 进度事件：JS 一次性读取 body，以 base64 发给 App 后才发出真实请求。需要上传进度的页面关闭
+- **[EN]** (#67) A hooked request raises the `xhr.upload` events, but in one step: the app does not report progress while
+  the body goes out. For a progress bar, turn the hook off for that page, or report progress from the app with an event
+  (`engine dispatchEvent:`). Which bodies raise no events: [AjaxHook.md](AjaxHook.md#limits--限制).
+- **[CN]** （#67）被 hook 的请求会触发 `xhr.upload` 事件，但只有一步：发送 body 期间 App 不上报进度。需要进度条时对该页面关闭 hook，
+  或由 App 通过事件（`engine dispatchEvent:`）通知进度。哪些 body 不触发事件见 [AjaxHook.md](AjaxHook.md#limits--限制)。
   hook，或由 App 通过事件（`engine dispatchEvent:`）通知进度。
+
+## Android: `evaluateJavascript` right after `loadUrl` / Android：`loadUrl` 之后立即 `evaluateJavascript`
+
+- **[EN]** On a web view that already showed a page, `evaluateJavascript` called right after `loadUrl` lost its callback 10 of 10 times; called after `onPageStarted`, `onPageCommitVisible` or `onPageFinished`, 0 of 10 (measured on an API 37 emulator). Wait for one of these.
+- **[CN]** 对已经显示过页面的 WebView，在 `loadUrl` 之后立即调用 `evaluateJavascript`，回调 10 次丢失 10 次；在 `onPageStarted`、`onPageCommitVisible` 或 `onPageFinished` 之后调用，10 次丢失 0 次（API 37 模拟器实测）。请等这些回调之一。
 
 ## WebSocket
 

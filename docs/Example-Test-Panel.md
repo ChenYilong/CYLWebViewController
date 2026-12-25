@@ -224,6 +224,9 @@ evidence in docs/Examples.md."
 
 **[CN]** React Native 面板 v2（分支 `feat/panel-v2-rn`，基于 `feat/example-test-panel-rn`）：**部分完成，已编写并静态检查，未在模拟器或设备上运行**。面板显示 18 张卡片（4 个 `scenarios` 加 14 个 `dnsPollutionCases`；数据文件还没有 `localServerScenarios` 键，有了之后每项各生成一张卡片）：8 个自动（未运行 / 通过 / 失败）、4 个手动（检查清单，I saw it / I did not）、3 个未移植、3 个本平台不可用（`localSelfCheck`、`dnsFailoverNextIp`、`dnsBurst`：需要本地 Web 服务器，本平台待办）。五点：1 卡片、状态标签与顶部统计条（通过 / 失败 / 未运行、Run all automated、每个场景 30 秒）已完成；2 详情页（发生了什么 / 应该看到什么 / 证明了什么、用例的开关以可操作的开 / 关标签显示、CYLSearch 输入框中的主机映射由 `mapping` 预填）已完成；3 Compare ON vs OFF 已完成（先按声明开启，再关掉关键开关：场景用 `ajaxHook`、DNS 用例用 `hostMapping`；两列并排每个探针一个对勾或叉；一行结论，如 "ON 3/3, OFF 1/3: the switch matters (changed: form, fields)" 或 "same result: this switch does not matter here"；RN 不能提供的开关会禁用对应的一半，按钮会说明是哪一半）；4 手动检查清单与未移植文字已完成；5 已完成。DNS 用例在数据文件中没有探针，由 `cylDnsProbes` 推导（应能打开：页面加载完成且主机名不变；应被拦截：页面没有加载）。写作时 Android 的 v2 分支尚不存在，措辞按任务说明。逻辑：`example/src/cylPanelV2Logic.ts`（无任何 import）。已运行：`node --test --experimental-strip-types example/src/__tests__/cylPanelV2Logic.test.mjs`（6 个测试，通过）、v1 测试（3 个，通过）、对 `cylPanelV2Logic.ts` 的 `tsc --strict`（无错误）、以及对 `CYLExampleTestPanel.tsx` 用 CollectionViewClassifyMenu（`C:/w/cm-05ba`）、CYLSearchViewController（`C:/w/csrn`）与本包真实源码做的 `tsc --strict`（无错误；这些检出不是 `package.json` 固定的提交）。未运行：Metro、Gradle、模拟器，因此没有截图；DNS 用例中"页面未打开"的判定依赖连接错误与证书错误时加载状态为 `failed`，尚未验证。
 
+**[EN]** Update 2026-12-25: the local server cards of the Flutter and React Native examples run on Android (not looked at here).
+**[CN]** 2026-12-25 更新：Flutter 与 React Native 示例的本地服务器卡片可在 Android 上运行（此处未实际查看）。
+
 ## Flutter status / Flutter 状态 (2026-12-18, branch `feat/example-test-panel-flutter`)
 
 **[EN]** State: **partial** (written, compiled, not run on a device). The Browser tab has a **Test** button at the top right

@@ -133,6 +133,11 @@ maven {
 }
 ```
 
+## Local server (Android) / 本地服务器（Android）
+
+- **[EN]** `CYLLocalServer` serves on the phone itself (loopback only); on other platforms `start` gives null. Use `CYLLocalServer.start()`, `stop()`, `isRunning()` and the handle's `origin()`. The built-in routes (`exampleRoutes`) are off by default; with them on there is always a token, made by the host and returned as `token`. Only the Host names `127.0.0.1`, `localhost`, `[::1]` and `allowedHosts` are answered. The app needs a Network Security Config that allows cleartext to these hosts.
+- **[CN]** `CYLLocalServer` 在手机本机提供服务（仅回环）；其他平台 `start` 返回 null。内置接口（`exampleRoutes`）默认关闭；开启时总有令牌，由宿主生成并以 `token` 返回。只应答 Host 为 `127.0.0.1`、`localhost`、`[::1]` 与 `allowedHosts` 的请求。App 需要 Network Security Config 允许对这些主机的明文流量。
+
 ## Limits / 限制
 
 - **[EN]** Sync calls: native modules only (`WebChromeClient.onJsPrompt`, above). **[CN]** 同步调用仅限原生模块（见上）。

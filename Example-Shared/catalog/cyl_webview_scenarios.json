@@ -1218,8 +1218,8 @@
           "ajaxHook": true
         },
         "caption": {
-          "en": "The top half has the Ajax hook ON, the bottom half OFF. Each sends five requests by itself: a row shows what was sent and what the server got, and the rows should agree in both halves. The bodies agree in both halves (on iOS the hook is what keeps them), but the last line of each row says who sent the request: the app with the hook ON, the web view with it OFF. One exception on iOS: the HTML form row says the web view in both halves.",
-          "cn": "上半屏 Ajax 钩子开启，下半屏关闭。两半各自发送五个请求：每行显示发出的内容和服务端收到的内容，两半的各行应当一致。两半的请求体一致（在 iOS 上钩子的作用是保住请求体），但每行最后一行写明发送者：开启钩子时是 App，关闭时是 WebView。iOS 上的例外：HTML 表单行在两半都写 WebView。"
+          "en": "The top half has the Ajax hook ON, the bottom half OFF. Each sends five requests by itself: a row shows what was sent and what the server got, and the rows should agree in both halves. The bodies agree in both halves. The last line of each row says who sent the request: the four fetch and XHR rows say the app with the hook ON and the web view with it OFF; the HTML form row may say the web view in both halves.",
+          "cn": "上半屏 Ajax 钩子开启，下半屏关闭。两半各自发送五个请求：每行显示发出的内容和服务端收到的内容，两半的各行应当一致。两半的请求体一致。每行最后一行写明发送者：开启钩子时四个 fetch 与 XHR 行写 App，关闭时写 WebView；HTML 表单行在两半都可能写 WebView。"
         },
         "compare": "sideBySide",
         "compareSwitch": "ajaxHook",
@@ -1244,8 +1244,8 @@
         "url": "http://127.0.0.1:{port}/web/showcase/bridge.html?token={token}",
         "switches": {},
         "caption": {
-          "en": "Press the four buttons from the top. Each shows the code it runs and the answer from the app. The bar must say 'Bridge found'. On iOS button 4 gets no answer yet.",
-          "cn": "从上往下按四个按钮。每个都显示它执行的代码和 App 的回答。状态条应显示“桥已连接”。iOS 上按钮 4 目前没有回答。"
+          "en": "Press the four buttons from the top. Each shows the code it runs and the answer from the app. The bar must say 'Bridge found'.",
+          "cn": "从上往下按四个按钮。每个都显示它执行的代码和 App 的回答。状态条应显示“桥已连接”。"
         },
         "compare": "none",
         "platforms": [

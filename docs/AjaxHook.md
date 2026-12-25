@@ -299,16 +299,30 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 
 ## Limits / 限制
 
-- **[EN]** Still as before in `.ajaxHook` mode: no upload progress; `responseType` `document` gets text; setting one
+- **[EN]** Still as before in `.ajaxHook` mode: `xhr.upload` events come in one step (below); setting one
   request header twice keeps the last value (the engine does the same). On iOS the origin rules (task 25) differ from a
   browser in these points: a preflight is not cached; a `file:` page is same-origin with every address; a redirect chain
   that crosses sites does not yet follow the Fetch standard in every detail; redirects that an app's own network library
   or `CYLJSBridgeCronet` follows are outside the per-hop rules.
   Native code still sends the request, so treat the mode as trusted pages only ([FAQ.md](FAQ.md)).
-- **[CN]** `.ajaxHook` 模式下仍与之前相同：没有上传进度；`responseType` 为 `document` 时得到文本；同一个请求头设置两次时
+- **[CN]** `.ajaxHook` 模式下仍与之前相同：`xhr.upload` 事件只有一步（见下）；同一个请求头设置两次时
   保留最后一次的值（引擎本身如此）。iOS 上的源规则（任务 25）与浏览器的不同之处：预检不缓存；`file:` 页面与所有地址同源；
   跨站的重定向链尚未在所有细节上遵循 Fetch 标准；App 自己的网络库或 `CYLJSBridgeCronet` 跟随的重定向不适用逐跳规则。
   请求仍由原生代码发送，因此该模式只用于受信任的页面（[FAQ.md](FAQ.md)）。
+- **[EN]** `xhr.upload` and `responseType` `document` with the hook:
+  - All progress is reported at once, when the answer arrives.
+  - No upload events for a `FormData` body, a synchronous request, or a number, boolean, plain object, array or `String` object.
+  - Listeners added after `send()` get no `loadstart`. A request opened again in `readystatechange` of a failed request: the first upload gets no end event.
+  - An empty body raises four events with 0 / 0; Chrome and WebKit raise only `loadstart`.
+  - On a page with a Trusted Types list that lacks the policy `cylwebview`, the document is null. A synchronous request with `responseType` `document` gets a Document (text before).
+- **[CN]** hook 下的 `xhr.upload` 与 `responseType` `document`：
+  - 应答到达时一次报告全部进度。
+  - `FormData` body、同步请求，以及数字、布尔、普通对象、数组或 `String` 对象不触发上传事件。
+  - `send()` 之后添加的监听器收不到 `loadstart`。在失败请求的 `readystatechange` 中重新 `open` 时，第一次上传没有结束事件。
+  - 空 body 触发四个 0 / 0 的事件；Chrome 与 WebKit 只触发 `loadstart`。
+  - 页面的 Trusted Types 列表没有 `cylwebview` 策略时，document 为 null。`responseType` 为 `document` 的同步请求得到 Document（以前是文本）。
+- **[EN]** `window.CYLJSBridgeConfig.enableAjaxHook(0 / 1)` called by a page (reported as `pageSwitchedHook`) holds for that document only; on iOS it holds for the whole web view.
+- **[CN]** 页面调用 `window.CYLJSBridgeConfig.enableAjaxHook(0 / 1)`（以 `pageSwitchedHook` 上报）只对该文档生效；iOS 上对整个 WebView 生效。
 
 - **[EN]** An iframe inside a shadow root gets no forwarded answers or events on HarmonyOS and through the relay (as before). HarmonyOS: an `about:` frame inside an iframe of another origin gets no answer. The rule for HarmonyOS below 6.0 has not been run on a 5.x system. An address with an odd number of slashes after the scheme (`https:///host`) is refused.
 - **[CN]** HarmonyOS 与经中继时，shadow root 内的 iframe 收不到转发的应答与事件（与之前一样）。HarmonyOS：位于其他源 iframe 内的 `about:` frame 收不到应答。HarmonyOS 6.0 以下的规则未在 5.x 系统上运行过。协议后斜杠数为奇数的地址（`https:///host`）会被拒绝。
@@ -344,15 +358,16 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
   303 handed back to the web view), because the external library follows redirects itself.
 - **[CN]** 在 CYLWebViewController 提 PR，让内置 session 可以使用 Cronet 的配置。背景：CYLCURLNetworking 的验证文档（风险 1）发现，
   经 `ajaxDelegateManager` 发送被拦截的请求时，重定向由外部库自己跟随，issue #66 的修复（301 / 302 / 303 交还 WebView）失效。
-- **[EN]** Change: `CYLJSBridgeConfig.sessionConfigurationHandler`, called once with the `URLSessionConfiguration` of the
+- **[EN]** Change: `CYLJSBridgeConfig.sessionConfigurationHandler`, called with the `URLSessionConfiguration` of the
   shared session (`CYLJSBridgeAjaxSessionRouter`) before that session is made, after `maximumConnectionsPerHost` is set.
   The app installs its network stack there, for example
   `CYLJSBridgeConfig.sessionConfigurationHandler = ^(NSURLSessionConfiguration *c) { [Cronet installIntoSessionConfiguration:c]; };`.
   Requests stay on the built-in path, so its redirect handling (issue #66), cookie sync and connection limit hold.
-  Read once, at the first intercepted request; not used for requests handed to `ajaxDelegateManager`.
+  Called each time that session is made: at the first intercepted request, and again after the host mapping starts,
+  stops or changes port. Not used for requests handed to `ajaxDelegateManager`.
 - **[CN]** 改动：新增 `CYLJSBridgeConfig.sessionConfigurationHandler`，在共享 session（`CYLJSBridgeAjaxSessionRouter`）创建前、
-  设置 `maximumConnectionsPerHost` 之后，以该 session 的 `URLSessionConfiguration` 调用一次。App 在这里装入自己的网络栈（如 Cronet，
-  写法见上）。请求仍走内置路径，重定向处理（issue #66）、Cookie 同步与连接数上限都保留。只在拦截第一个请求时读取一次；
+  设置 `maximumConnectionsPerHost` 之后，以该 session 的 `URLSessionConfiguration` 调用。App 在这里装入自己的网络栈（如 Cronet，
+  写法见上）。请求仍走内置路径，重定向处理（issue #66）、Cookie 同步与连接数上限都保留。每次创建该 session 时调用：拦截第一个请求时，以及主机映射启动、停止或换端口之后；
   交给 `ajaxDelegateManager` 的请求不使用它。
 - **Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:**
 
@@ -374,11 +389,11 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 ## TODO
 
 - [ ] **[EN]** Network stack under the built-in session (task above, 2026-12-14): 90 / 100 (2026-12-15). Run on macOS (iOS 26.5 simulator, merge of `master` into this branch, `CYLWebViewControllerSecondPassTests`: 32 tests, 0 failures, `testTheSessionConfigurationHandlerCustomizesTheSharedSession` among them) and the package compiles; the CI of `390a695` passed 11 of 11. Missing: the Cronet behaviour on a device (a 302 handed back, cookies from `HTTPCookieStorage`, streamed data), 10 points; it is out of this change. **[CN]** 内置 session 下换用其他网络栈（上方任务，2026-12-14）：90 / 100（2026-12-15）。已在 macOS 模拟器运行包测试（`SecondPassTests` 32 个，0 失败，含新增测试），编译通过；`390a695` 的 CI 11/11 通过。缺：Cronet 在真机上的行为，10 分，不在本次改动范围内。
-- [ ] **[EN]** Android limits of the native module, not built: `responseType` `document` still
-  gets text; no upload progress; `HttpURLConnection` has no HTTP/2. An iframe's answer goes to the calling frame
+- [ ] **[EN]** Android limits of the native module, not built: `HttpURLConnection` has no
+  HTTP/2. An iframe's answer goes to the calling frame
   on iOS (`WKFrameInfo`) and Android (the frame's reply proxy); the forwarding through the top page (`ajaxType`) has
   tests in `TS/test/iframe-forwarding.test.js`.
-  **[CN]** Android 原生模块的限制（未实现）：`responseType` 为 `document` 时仍得到文本；没有上传进度；`HttpURLConnection` 不支持
+  **[CN]** Android 原生模块的限制（未实现）：`HttpURLConnection` 不支持
   HTTP/2。iframe 的应答在 iOS（`WKFrameInfo`）与 Android（该 frame 的 reply proxy）上直接发给调用方 frame；经顶层页面的转发（`ajaxType`）在 `TS/test/iframe-forwarding.test.js` 中有测试。
 - [x] **[EN]** iOS `.ajaxHook` mode follows the PR 4 review fixes (origins, `withCredentials`, binary answers) and
   both platforms send a CORS preflight (task 25, "Origin rules" above). iOS and Android CI green at `10d7769`.

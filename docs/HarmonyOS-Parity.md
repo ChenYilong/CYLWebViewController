@@ -13,7 +13,7 @@ other sessions. **[CN]** 静态编写鸿蒙代码，全部标记未验证，一�
 |:---|:---|
 | `ajaxHook`: page XMLHttpRequest and fetch sent by native code (`CYLJSBridgeConfig.enableAjaxHook`, `CYLJSBridgeEngine.isAjaxHookActive`) | **written**, node-tested, **compiled** (`hvigorw assembleHap`), **run on the emulator** (see Evidence) |
 | Transport interface for HTTPDNS / own network library (`CYLJSBridgeConfig.ajaxTransport`) | written; default `CYLNetHttpAjaxTransport`, over Remote Communication Kit since `e36cbe6` (the class name is from the `net.http` version) |
-| `eventLog`: `CYLJSBridgeAjaxModule.onRequestFinished` | written (callback only) |
+| `eventLog`: the Ajax hook's event handler (`requestFinished`, `requestFailed`, `pageSwitchedHook`, as on Android and iOS) | written (callback only) |
 | Example: `ajaxHook` tag live in the Test panel (rebuilds the browser) | written, **compiled and seen on the emulator**: the tag flips, the page is loaded again |
 | Page rules of the hook (`ajaxHookIncludedPageRules`, `ajaxHookExcludedPageRules`) | written, node-tested; decided for each frame by its address, read when a web view is created |
 | Hook without bridge | TODO |
