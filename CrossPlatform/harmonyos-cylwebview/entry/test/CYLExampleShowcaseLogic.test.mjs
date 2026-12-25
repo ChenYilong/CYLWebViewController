@@ -151,3 +151,27 @@ test('Back closes the side by side demo', () => {
   assert.match(index, /CYLExampleBrowserPage\(\{[^}]*back: this\.browserBack/);
   assert.match(source('example/CYLExamplePages.ets'), /this\.back\.handler = /);
 });
+
+// [EN] A demo's switches do not stay for later card runs. [CN] 示例的开关不会留给之后运行的卡片。
+test('the switches from before the first demo are given back once', () => {
+  const demo = new S.CYLDemoSwitches();
+  assert.equal(demo.take(), null);
+  demo.remember({ hook: false, pool: false, mapping: true });
+  demo.remember({ hook: true, pool: true, mapping: false });
+  assert.deepEqual(demo.take(), { hook: false, pool: false, mapping: true });
+  assert.equal(demo.take(), null);
+  demo.remember({ hook: true, pool: false, mapping: false });
+  demo.forget();
+  assert.equal(demo.take(), null);
+});
+
+test('the page puts them back when the banner closes, and a changed tag closes the banner', () => {
+  const page = source('example/CYLExamplePages.ets');
+  assert.match(body(page, 'onHide: (): void => {'), /this\.endShowcase\(\)/);
+  assert.match(body(page, 'private runOne(c: CYLCase): Promise<void> {'), /this\.endShowcase\(\)/);
+  const apply = body(page, 'private applySwitches(selected: string[]): void {');
+  assert.ok(apply.indexOf('this.closeShowcase()') >= 0 && apply.indexOf('this.closeShowcase()') < apply.indexOf('this.applyPoolAndMapping('));
+  assert.match(apply, /this\.demoSwitches\.forget\(\)/);
+  assert.match(body(page, 'private async startAndLoad('), /await this\.browserReady/);
+  assert.match(body(page, 'private async prepareShowcase('), /this\.demoSwitches\.remember\(/);
+});

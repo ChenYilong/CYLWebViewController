@@ -218,6 +218,8 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
         // [EN] A run owns the switches: a tap is put back. [CN] 运行期间开关归运行所有：点击会被撤销。
         if (busy) return syncSwitches()
         val on = selected.map { it.item }.toSet()
+        // [EN] A changed tag ends the demo's banner: it would go on naming the old state. [CN] 改动标签即关闭示例横幅：否则它仍显示旧状态。
+        if (toggles.indices.any { toggles[it].unavailable == null && (it in on) != stateOf(toggles[it].id) }) showcase.hideBanner()
         val messages = ArrayList<String>()
         toggles.forEachIndexed { index, toggle ->
             if (toggle.unavailable != null || (index in on) == stateOf(toggle.id)) return@forEachIndexed

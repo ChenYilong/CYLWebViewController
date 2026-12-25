@@ -33,7 +33,7 @@ import {
   cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches,
   CYL_PAGE_RULE_SWITCHES, CYLPageRuleSet, CYLPageRulesTap, cylPageRuleOn, cylPageRulesTap
 } from './CYLExampleScenarioLogic';
-import { CYLExampleBack,
+import { CYLDemoState, CYLDemoSwitches, CYLExampleBack,
   CYLShowcaseDemo, cylShowcaseAddress, cylShowcaseCompareLine, cylShowcaseFlipLabel, cylShowcaseHalfTitles,
   cylShowcaseHalfUrl, cylShowcaseIsSequential, cylShowcaseIsSideBySide, cylShowcaseStateLine, cylShowcaseSwitchesFor,
   cylShowcaseWhere
@@ -197,13 +197,17 @@ export struct CYLExampleBrowserPage {
   @State private bannerFlip: string = '';
   @State private compareUrl: string = '';
   private compareDemo: CYLShowcaseDemo = new CYLShowcaseDemo();
+  private demoSwitches: CYLDemoSwitches = new CYLDemoSwitches();
+  // [EN] Settles when a browser that is being made again is there: a card run waits for it. [CN] 重新创建的浏览器就绪后完成：卡片运行会等待它。
+  private browserReady: Promise<void> = Promise.resolve();
+  private browserReadyDone: (() => void) | null = null;
 
   aboutToAppear(): void {
     this.back.handler = (): boolean => {
       if (this.compareUrl.length === 0) {
         return false;
       }
-      this.compareUrl = '';
+      this.endShowcase();
       return true;
     };
     this.config.enableAjaxHook = AppStorage.get<boolean>('cylTestAjaxHook') === true;
@@ -262,6 +266,13 @@ export struct CYLExampleBrowserPage {
   //      lifecycle of its own: the old one ends with the old container.
   // [CN] 旧浏览器移除之后才创建新的（两次改变落在同一帧会保留旧的），并使用自己的页面生命周期：旧对象随旧容器结束。
   private remakeBrowser(): void {
+    if (this.browserReadyDone === null) {
+      this.browserReady = new Promise<void>((resolve: () => void): void => {
+        this.browserReadyDone = resolve;
+        // [EN] A browser that never attaches must not stop a run. [CN] 一直未挂载的浏览器不能让运行停住。
+        setTimeout((): void => this.browserAttached(resolve), 3000);
+      });
+    }
     this.browserVisible = false;
     clearTimeout(this.remakeTimer);
     this.remakeTimer = setTimeout((): void => {
@@ -270,9 +281,44 @@ export struct CYLExampleBrowserPage {
     }, 100);
   }
 
+  private browserAttached(done: (() => void) | null): void {
+    if (done !== null && done === this.browserReadyDone) {
+      this.browserReadyDone = null;
+      done();
+    }
+  }
+
   private closeShowcase(): void {
     this.bannerId = '';
     this.compareUrl = '';
+  }
+
+  // [EN] The demo is over (Hide, Close, a card run): the switches from before the first demo come back. [CN] 示例结束（隐藏、关闭、运行卡片）：恢复第一个示例之前的开关。
+  private endShowcase(): void {
+    this.closeShowcase();
+    const before: CYLDemoState | null = this.demoSwitches.take();
+    if (before === null) {
+      return;
+    }
+    if (before.pool !== CYLWebViewPreloader.isEnabled) {
+      this.applyPoolAndMapping(before.pool, CYLWebHostMapping.isEnabled);
+    }
+    // [EN] The demo's table goes even when the mapping was on before. [CN] 即使此前映射已开启，也要换掉示例的映射表。
+    this.mappingReady = this.mappingReady.then(async (): Promise<void> => {
+      if (CYLWebHostMapping.isEnabled) {
+        await CYLWebHostMapping.disable();
+        await this.restartLocalServerIfRunning();
+      }
+      if (before.mapping) {
+        await CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '');
+      }
+      this.showSwitches(this.switchServed, this.liveSwitches());
+    });
+    if (this.config.enableAjaxHook !== before.hook) {
+      this.config.enableAjaxHook = before.hook;
+      this.showcaseStartUrl = '';
+      this.remakeBrowser();
+    }
   }
 
   // [EN] Sets the demo's switches (every other live one off), starts the local server for a local demo and resolves the address
@@ -290,6 +336,8 @@ export struct CYLExampleBrowserPage {
     } catch (error) {
       this.mappingReady = Promise.resolve();
     }
+    const before: CYLDemoState = { hook: this.config.enableAjaxHook, pool: CYLWebViewPreloader.isEnabled, mapping: CYLWebHostMapping.isEnabled };
+    this.demoSwitches.remember(before);
     if (CYLWebViewPreloader.isEnabled) {
       CYLWebViewPreloader.disable();
     }
@@ -344,6 +392,8 @@ export struct CYLExampleBrowserPage {
       this.message = (error as Error).message;
       if (this.bannerId === demo.id) {
         this.bannerState = this.message;
+      } else {
+        this.endShowcase();
       }
     } finally {
       this.running = false;
@@ -458,7 +508,7 @@ export struct CYLExampleBrowserPage {
       (changed ? 'Page rules set: the start page is loaded' : '');
     this.showPageRuleTags();
     if (changed) {
-      this.closeShowcase();
+      this.endShowcase();
       this.showcaseStartUrl = '';
       this.remakeBrowser();
     }
@@ -543,7 +593,7 @@ export struct CYLExampleBrowserPage {
   private runOne(c: CYLCase): Promise<void> {
     return new Promise<void>((resolve: () => void): void => {
       // [EN] A run changes the mapping under an open demo. [CN] 运行卡片会改变已打开示例所用的映射。
-      this.closeShowcase();
+      this.endShowcase();
       const fieldText = this.fieldText(c);
       const refusal = cylRefusal(c, fieldText);
       this.notRun = '';
@@ -576,6 +626,7 @@ export struct CYLExampleBrowserPage {
   // [EN] A "Local server" card starts the example's own server first (the port is only known then); then about:blank, then the address. [CN] “Local server”卡片先启动示例自己的服务器（此时才知道端口）；然后加载 about:blank，再加载地址。
   private async startAndLoad(c: CYLCase, fieldText: string, id: number): Promise<void> {
     try {
+      await this.browserReady;
       try {
         // [EN] A switch change still under way; it restarts the local server, which can fail. [CN] 尚未完成的开关切换；它会重启本地服务器，可能失败。
         await this.mappingReady;
@@ -717,6 +768,12 @@ export struct CYLExampleBrowserPage {
   // [CN] `ajaxHook` 开或关：设置 config 并重新创建浏览器（页面从起始地址重新加载）。
   private applySwitches(selected: string[]): void {
     this.switchSelected = selected;
+    // [EN] A changed tag ends the demo's banner; the switches are the person's now. [CN] 改动标签即关闭示例横幅；开关从此归使用者所有。
+    if (selected.includes('ajaxHook') !== this.config.enableAjaxHook || selected.includes('webViewPool') !== CYLWebViewPreloader.isEnabled ||
+      selected.includes('hostMapping') !== CYLWebHostMapping.isEnabled) {
+      this.demoSwitches.forget();
+      this.closeShowcase();
+    }
     this.applyPoolAndMapping(selected.includes('webViewPool'), selected.includes('hostMapping'));
     const ajaxHook = selected.includes('ajaxHook');
     if (this.config.enableAjaxHook === ajaxHook) {
@@ -724,7 +781,6 @@ export struct CYLExampleBrowserPage {
     }
     this.config.enableAjaxHook = ajaxHook;
     this.message = 'Ajax hook ' + (ajaxHook ? 'ON' : 'OFF') + ': the start page is loaded';
-    this.closeShowcase();
     this.showcaseStartUrl = '';
     this.remakeBrowser();
   }
@@ -1063,7 +1119,7 @@ export struct CYLExampleBrowserPage {
   checklistButtons(c: CYLCase) {
     Column({ space: 8 }) {
       Button('Open the page').height(32).fontSize(13).onClick((): void => {
-        this.closeShowcase();
+        this.endShowcase();
         this.controller.loadUrl(cylExampleScenarioAddress(c));
         this.showsPanel = false;
       })
@@ -1171,7 +1227,7 @@ export struct CYLExampleBrowserPage {
           flipLabel: this.bannerFlip,
           busy: this.running,
           onHide: (): void => {
-            this.bannerId = '';
+            this.endShowcase();
           },
           onFlip: (): void => {
             const demo = this.testData.showcase.find((d: CYLShowcaseDemo): boolean => d.id === this.bannerId);
@@ -1202,7 +1258,7 @@ export struct CYLExampleBrowserPage {
           this.compareDemo.compareSwitch),
         origins: AppStorage.get<string>('cylTestOrigins'),
         onClose: (): void => {
-          this.compareUrl = '';
+          this.endShowcase();
         }
       })
     }
@@ -1221,6 +1277,9 @@ export struct CYLExampleBrowserPage {
       addressBar: this.addressBar,
       pageLifecycle: this.pageLifecycle,
       onEngineCreated: (engine: CYLJSBridgeEngine): void => {
+        // [EN] After the start page's load was asked for. [CN] 在起始页的加载请求发出之后。
+        const ready = this.browserReadyDone;
+        setTimeout((): void => this.browserAttached(ready), 100);
         engine.moduleRegister.registerModule(new DemoModule(engine));
         engine.bridgeReadyCallback = (ready: CYLJSBridgeEngine): void => {
           hilog.info(0x0000, 'CYLWebViewDemo', 'bridge ready');

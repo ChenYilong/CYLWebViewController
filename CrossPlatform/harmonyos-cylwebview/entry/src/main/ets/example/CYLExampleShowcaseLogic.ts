@@ -120,6 +120,35 @@ export function cylShowcaseWhere(demo: CYLShowcaseDemo, locale: string): string 
 }
 
 /** [EN] What Back closes in the Browser tab before its history: the page sets [handler], `pages/Index` calls [close]. [CN] Browser 页中后退先于历史关闭的内容：页面设置 [handler]，`pages/Index` 调用 [close]。 */
+// [EN] The three switches a demo changes. [CN] 示例会改动的三个开关。
+export interface CYLDemoState {
+  hook: boolean;
+  pool: boolean;
+  mapping: boolean;
+}
+
+// [EN] The switches as they were before the first demo, given back once when the banner closes. A tag the person taps makes
+//      the present switches theirs: forgotten. [CN] 第一个示例打开之前的开关状态，横幅关闭时归还一次。使用者点击标签后当前开关即归其所有：遗忘。
+export class CYLDemoSwitches {
+  private before: CYLDemoState | null = null;
+
+  remember(state: CYLDemoState): void {
+    if (this.before === null) {
+      this.before = state;
+    }
+  }
+
+  take(): CYLDemoState | null {
+    const state = this.before;
+    this.before = null;
+    return state;
+  }
+
+  forget(): void {
+    this.before = null;
+  }
+}
+
 export class CYLExampleBack {
   handler: () => boolean = (): boolean => false;
 
