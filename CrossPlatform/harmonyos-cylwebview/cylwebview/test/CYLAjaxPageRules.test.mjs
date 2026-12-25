@@ -59,12 +59,27 @@ test('a blob: frame is matched by the address inside it', () => {
   assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'blob:https://a.example/id'), true);
 });
 
-// [EN] ArkWeb reports only `about:blank` for a page given with loadData and a base address; the script decided by its origin.
-// [CN] 以 loadData 加基地址给出的页面，ArkWeb 只上报 `about:blank`；脚本已按其源决定。
-test('an about: caller is inside the included rules', () => {
+// [EN] ArkWeb reports only `about:blank` for an `about:` frame: the rules are read against the address of the page shown.
+// [CN] 对 `about:` frame，ArkWeb 只上报 `about:blank`：按正在显示页面的地址判断规则。
+test('an about: caller follows the rules of the page shown', () => {
   for (const address of ['about:blank', 'about:srcdoc']) {
-    assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], address), true, address);
-    assert.equal(rules.cylAjaxHookApplies([], [], address), false, 'no page is included');
-    assert.equal(rules.cylAjaxHookApplies(['*'], ['*'], address), false, 'every page is excluded');
+    assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], address, 'https://a.example/p'), true, address);
+    assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], address, 'https://b.example/p'), false, 'the page is not included');
+    assert.equal(rules.cylAjaxHookApplies(['*'], ['https://ads.example'], address, 'https://ads.example/p'), false, 'the page is excluded');
   }
+});
+
+// [EN] A page given with loadData reports `about:blank` itself, so nothing more is known: inside when pages are included.
+// [CN] 以 loadData 给出的页面自身也上报 `about:blank`，无法得知更多：存在包含规则即视为在其中。
+test('an about: caller of a page without a known address is inside the included rules', () => {
+  for (const shown of ['about:blank', '', null]) {
+    assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'about:blank', shown), true, String(shown));
+    assert.equal(rules.cylAjaxHookApplies([], [], 'about:blank', shown), false, 'no page is included');
+    assert.equal(rules.cylAjaxHookApplies(['*'], ['*'], 'about:blank', shown), false, 'every page is excluded');
+  }
+});
+
+test('the address of the page shown does not change the answer for other callers', () => {
+  assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'https://a.example/f', 'https://b.example/p'), true);
+  assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'https://b.example/f', 'https://a.example/p'), false);
 });
