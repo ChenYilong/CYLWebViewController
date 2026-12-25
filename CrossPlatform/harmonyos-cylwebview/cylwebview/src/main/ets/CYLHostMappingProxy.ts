@@ -316,6 +316,59 @@ export function cylStopProxyServer(sessions: Set<CYLConnectSession>, close: (() 
   }
 }
 
+/** [EN] One listening socket of the proxy. `close` is null where the system has none. [CN] 代理的一个监听套接字；系统没有 `close` 时为 null。 */
+export interface CYLListening<C> {
+  port: number;
+  onConnect: (handler: (client: C) => void) => void;
+  close: (() => Promise<void>) | null;
+}
+
+/**
+ * [EN] The port of the proxy. After `shut` a client that still reaches a listening socket is handed to `refuse`: below API 20
+ *      `TCPSocketServer.close` is missing, so the socket stays open, and it must not go on serving as a proxy for any app on the
+ *      phone. Such a socket is used again by the next `open`, instead of one more port each time.
+ * [CN] 代理的端口。`shut` 之后仍连到监听套接字的客户端交给 `refuse`：API 20 以下没有 `TCPSocketServer.close`，套接字保持打开，
+ *      但不能继续为手机上任意应用充当代理。下一次 `open` 复用该套接字，而不是每次再开一个端口。
+ */
+export class CYLProxyPort<C> {
+  private current: CYLListening<C> | null = null;
+  private accept: ((client: C) => void) | null = null;
+  private refuse: (client: C) => void;
+
+  constructor(refuse: (client: C) => void) {
+    this.refuse = refuse;
+  }
+
+  /** [EN] Serves clients with `accept` and returns the port; `listen` is called only when no socket is open. [CN] 用 `accept` 处理客户端并返回端口；只有没有打开的套接字时才调用 `listen`。 */
+  async open(listen: () => Promise<CYLListening<C>>, accept: (client: C) => void): Promise<number> {
+    let listening = this.current;
+    if (listening === null) {
+      const made: CYLListening<C> = await listen();
+      made.onConnect((client: C): void => {
+        const serve = this.accept;
+        if (this.current === made && serve !== null) {
+          serve(client);
+        } else {
+          this.refuse(client);
+        }
+      });
+      this.current = made;
+      listening = made;
+    }
+    this.accept = accept;
+    return listening.port;
+  }
+
+  shut(): void {
+    this.accept = null;
+    const listening = this.current;
+    if (listening !== null && listening.close !== null) {
+      this.current = null;
+      cylCloseQuietly(listening.close);
+    }
+  }
+}
+
 /**
  * [EN] `enable` / `disable` of the proxy, one after another. `enabled` is true from an `enable` call until `disable`, or until the latest `enable` fails;
  *      a start that throws is a reason, not a rejected promise. [CN] 代理的 `enable` / `disable`，依次执行。`enabled` 从调用 `enable` 起为 true，

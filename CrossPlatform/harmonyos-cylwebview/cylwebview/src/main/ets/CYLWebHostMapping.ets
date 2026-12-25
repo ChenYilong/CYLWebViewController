@@ -24,7 +24,7 @@ import {
   CYLConnectSession, CYLHostMappingTable, CYLProxyClient, CYLProxyNetwork, CYLProxyUpstream, CYLProxyLifecycle,
   cylCloseQuietly, cylStopProxyServer, cylBypassRules, cylSameRules, cylPrivateBypassRules,
   CYLOrderedWriter, cylOrderedUpstream, cylOnSocketEnd,
-  cylParseHostMappings
+  cylParseHostMappings, CYLListening, CYLProxyPort
 } from './CYLHostMappingProxy';
 
 class CYLTcpClient implements CYLProxyClient {
@@ -101,7 +101,11 @@ export class CYLWebHostMapping {
   /** [EN] Called for every tunnel: host, port, the IP used (null: none). For an event log. [CN] 每条隧道调用一次：主机、端口、所用 IP（null 为无）。用于事件日志。 */
   static onTunnel: ((host: string, port: number, ip: string | null) => void) | null = null;
   private static table: CYLHostMappingTable = new CYLHostMappingTable();
-  private static server: socket.TCPSocketServer | null = null;
+  private static serving: boolean = false;
+  private static listener: CYLProxyPort<socket.TCPSocketConnection> =
+    new CYLProxyPort<socket.TCPSocketConnection>((client: socket.TCPSocketConnection): void => {
+      cylCloseQuietly((): Promise<void> => client.close());
+    });
   private static port: number = 0;
   private static bypass: string[] = [];
   // [EN] The bypass rules of the proxy override in place. [CN] 当前代理覆盖所用的绕过规则。
@@ -159,7 +163,7 @@ export class CYLWebHostMapping {
   }
 
   private static async startProxy(): Promise<string | null> {
-    if (CYLWebHostMapping.server !== null) {
+    if (CYLWebHostMapping.serving) {
       if (cylSameRules(CYLWebHostMapping.applied, CYLWebHostMapping.bypass)) {
         return null;
       }
@@ -169,48 +173,68 @@ export class CYLWebHostMapping {
       }
       return reason;
     }
-    const server = socket.constructTCPSocketServerInstance();
     try {
-      await server.listen({ address: '127.0.0.1', port: 0, family: 1 });
-      CYLWebHostMapping.port = (await server.getLocalAddress()).port ?? 0;
+      CYLWebHostMapping.port = await CYLWebHostMapping.listener.open(CYLWebHostMapping.listen,
+        (client: socket.TCPSocketConnection): void => CYLWebHostMapping.serve(client));
     } catch (error) {
-      cylCloseQuietly((): Promise<void> => server.close());
       CYLWebHostMapping.port = 0;
       return 'listen failed: ' + (error as BusinessError).message;
     }
-    if (CYLWebHostMapping.port === 0) {
-      cylCloseQuietly((): Promise<void> => server.close());
-      return 'the proxy has no port';
-    }
-    server.on('connect', (client: socket.TCPSocketConnection): void => {
-      const session = new CYLConnectSession(new CYLTcpClient(client), new CYLTcpNetwork(CYLWebHostMapping.table));
-      session.onTunnel = (host: string, port: number, ip: string | null): void => {
-        if (CYLWebHostMapping.onTunnel !== null) {
-          CYLWebHostMapping.onTunnel(host, port, ip);
-        }
-      };
-      CYLWebHostMapping.sessions.add(session);
-      session.onClosed = (): void => {
-        CYLWebHostMapping.sessions.delete(session);
-      };
-      client.on('message', (value: socket.SocketMessageInfo): void => {
-        session.feed(new Uint8Array(value.message));
-      });
-      cylOnSocketEnd(
-        (ended: () => void): void => {
-          client.on('close', (): void => ended());
-        },
-        (ended: () => void): void => {
-          client.on('error', (): void => ended());
-        },
-        (): void => session.clientClosed());
-    });
-    CYLWebHostMapping.server = server;
+    CYLWebHostMapping.serving = true;
     const reason: string | null = await CYLWebHostMapping.applyOverride();
     if (reason !== null) {
       CYLWebHostMapping.stopServer();
     }
     return reason;
+  }
+
+  private static async listen(): Promise<CYLListening<socket.TCPSocketConnection>> {
+    const server = socket.constructTCPSocketServerInstance();
+    let port: number = 0;
+    try {
+      await server.listen({ address: '127.0.0.1', port: 0, family: 1 });
+      port = (await server.getLocalAddress()).port ?? 0;
+    } catch (error) {
+      cylCloseQuietly((): Promise<void> => server.close());
+      throw error as Error;
+    }
+    if (port === 0) {
+      cylCloseQuietly((): Promise<void> => server.close());
+      throw new Error('the proxy has no port');
+    }
+    const listening: CYLListening<socket.TCPSocketConnection> = {
+      port: port,
+      onConnect: (handler: (client: socket.TCPSocketConnection) => void): void => {
+        server.on('connect', (client: socket.TCPSocketConnection): void => handler(client));
+      },
+      // [EN] API 20; below it the method is missing. [CN] API 20；低版本没有该方法。
+      close: typeof server.close === 'function' ? (): Promise<void> => server.close() : null
+    };
+    return listening;
+  }
+
+  private static serve(client: socket.TCPSocketConnection): void {
+    const session = new CYLConnectSession(new CYLTcpClient(client), new CYLTcpNetwork(CYLWebHostMapping.table));
+    session.onTunnel = (host: string, port: number, ip: string | null): void => {
+      if (CYLWebHostMapping.onTunnel !== null) {
+        CYLWebHostMapping.onTunnel(host, port, ip);
+      }
+    };
+    CYLWebHostMapping.sessions.add(session);
+    session.onClosed = (): void => {
+      CYLWebHostMapping.sessions.delete(session);
+    };
+    client.on('message', (value: socket.SocketMessageInfo): void => {
+      session.feed(new Uint8Array(value.message));
+    });
+    cylOnSocketEnd(
+      (ended: () => void): void => {
+        client.on('close', (): void => ended());
+      },
+      (ended: () => void): void => {
+        client.on('error', (): void => ended());
+      },
+      (): void => session.clientClosed());
   }
 
   private static applyOverride(): Promise<string | null> {
@@ -259,12 +283,9 @@ export class CYLWebHostMapping {
   }
 
   private static stopServer(): void {
-    const server = CYLWebHostMapping.server;
-    CYLWebHostMapping.server = null;
+    CYLWebHostMapping.serving = false;
     CYLWebHostMapping.port = 0;
-    if (server !== null) {
-      server.off('connect');
-    }
-    cylStopProxyServer(CYLWebHostMapping.sessions, server === null ? null : (): Promise<void> => server.close());
+    cylStopProxyServer(CYLWebHostMapping.sessions, null);
+    CYLWebHostMapping.listener.shut();
   }
 }

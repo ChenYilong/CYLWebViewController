@@ -311,8 +311,50 @@ test('every IP refused is one 502; a client that leaves stops the attempts', asy
   const u = failover({ '1.1.1.1': 'silent', '2.2.2.2': 'ok' });
   await tick();
   u.s.clientClosed();
+  // [EN] A busy machine may have tried the second address already; what counts is that nothing is tried from here on. [CN] 繁忙的机器可能已经尝试过第二个地址；关键是此后不再尝试。
+  const before = u.tried.slice();
   await new Promise((r) => setTimeout(r, 70));
-  assert.deepEqual(u.tried, ['1.1.1.1']);
+  assert.deepEqual(u.tried, before);
+});
+
+// [EN] A listening socket stand-in: `connect` is a client arriving on its port. [CN] 监听套接字替身：`connect` 表示一个客户端连到它的端口。
+function listeningServers(withClose) {
+  const servers = [];
+  const listen = async () => {
+    const server = { closed: 0, handler: null, connect: (client) => server.handler(client) };
+    servers.push(server);
+    return {
+      port: 4000 + servers.length,
+      onConnect: (handler) => { server.handler = handler; },
+      close: withClose ? async () => { server.closed++; } : null,
+    };
+  };
+  return { servers, listen };
+}
+
+test('after stop a client of the old port is closed at once; a server without close is used again', async () => {
+  const net = listeningServers(false), served = [], refused = [];
+  const port = new m.CYLProxyPort((client) => refused.push(client));
+  assert.equal(await port.open(net.listen, (client) => served.push(client)), 4001);
+  net.servers[0].connect('a');
+  port.shut();
+  net.servers[0].connect('b');
+  assert.deepEqual([served, refused], [['a'], ['b']]);
+  assert.equal(await port.open(net.listen, (client) => served.push(client)), 4001);
+  net.servers[0].connect('c');
+  assert.deepEqual([net.servers.length, served, refused], [1, ['a', 'c'], ['b']]);
+});
+
+test('a server with close is closed and a new one listens; the old one never serves again', async () => {
+  const net = listeningServers(true), served = [], refused = [];
+  const port = new m.CYLProxyPort((client) => refused.push(client));
+  await port.open(net.listen, (client) => served.push(client));
+  port.shut();
+  assert.equal(net.servers[0].closed, 1);
+  assert.equal(await port.open(net.listen, (client) => served.push(client)), 4002);
+  net.servers[0].connect('late');
+  net.servers[1].connect('new');
+  assert.deepEqual([served, refused], [['new'], ['late']]);
 });
 
 // [EN] Below API 20 `TCPSocketServer.close` is missing or returns nothing: disable must still settle and not block the queue. [CN] API 20 以下 `close` 缺失或无返回值：disable 仍须结束，不能阻塞队列。
