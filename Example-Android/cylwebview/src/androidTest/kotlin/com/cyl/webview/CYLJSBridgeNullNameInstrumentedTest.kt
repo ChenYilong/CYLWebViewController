@@ -23,7 +23,7 @@ class CYLJSBridgeNullNameInstrumentedTest {
         })
         val dispatcher = CYLJSBridgeMessageDispatcher(register, Executor { it.run() }) { scripts += it }
         for (call in listOf("""{"module":"m","method":null,"data":{},"callbackId":"1"}""", """{"module":null,"method":"x","callbackId":"2"}""")) {
-            dispatcher.handleMessage(call)
+            dispatcher.dispatchMessageFromJS(call)
         }
         assertEquals(scripts.toString(), 2, scripts.count { "moduleNotFound" in it })
         assertEquals(null, dispatcher.handleSyncCall(JSONObject().put("module", JSONObject.NULL).put("method", "x").toString()))
