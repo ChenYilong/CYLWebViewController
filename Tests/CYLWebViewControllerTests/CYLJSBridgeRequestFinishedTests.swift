@@ -20,6 +20,10 @@ final class CYLJSBridgeRequestFinishedTests: XCTestCase {
         events = []
         CYLJSBridgeConfig.ajaxHookEventHandler = { [weak self] event, info in
             guard let self, event == .requestFinished || event == .requestFailed else { return }
+            // [EN] The handler is global and a failure reaches it through the main queue: a request of an earlier test (another server) can end after this test began. Only requests of this test's server and of the closed port 1 count.
+            // [CN] handler 是全局的，失败经主队列到达它：较早测试（另一个服务）的请求可能在本测试开始之后才结束。只计本测试的服务与关闭的 1 号端口的请求。
+            let address = info["url"] as? String ?? ""
+            guard address.hasPrefix("http://127.0.0.1:\(self.server.port)/") || address.hasPrefix("http://localhost:\(self.server.port)/") || address.hasPrefix("http://127.0.0.1:1/") else { return }
             self.lock.lock(); self.events.append((event, info, Thread.isMainThread)); self.lock.unlock()
         }
     }
