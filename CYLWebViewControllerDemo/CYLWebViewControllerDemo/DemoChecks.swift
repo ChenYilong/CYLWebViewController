@@ -61,9 +61,12 @@ enum DemoChecks {
     ///      `CYLWebHostMapping` 映射到 127.0.0.1，页面与桥接的每个请求只有经过 iOS 17 代理才能工作。
     static func mappedChecksURL(completion: @escaping (String) -> Void) {
         _ = checksURL()
-        CYLExampleTester.mapping = [mappedHost: "127.0.0.1"]
-        CYLWebHostMapping.setHostMappings([mappedHost: "127.0.0.1"]) { _ in
-            completion("http://\(mappedHost):\(DemoCheckServer.shared.port)/\(autorun)")
+        Task { @MainActor in
+            await CYLExampleTester.stopRun()
+            CYLExampleTester.mapping = [mappedHost: "127.0.0.1"]
+            CYLWebHostMapping.setHostMappings([mappedHost: "127.0.0.1"]) { _ in
+                completion("http://\(mappedHost):\(DemoCheckServer.shared.port)/\(autorun)")
+            }
         }
     }
 

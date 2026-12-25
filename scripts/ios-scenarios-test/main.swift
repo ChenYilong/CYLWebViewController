@@ -42,6 +42,11 @@ expect(CYLExampleScenarios.hostMappings(" a.com = 1.2.3.4 , b.com=5.6.7.8,") == 
 expect(CYLExampleScenarios.hostMappings("a.com") == nil, "no =")
 expect(CYLExampleScenarios.hostMappings("") == [:], "empty input maps nothing")
 expect(CYLExampleScenarios.list(" https://a.com, ,https://") == ["https://a.com", "https://"], "rule list")
+expect(CYLExampleScenarios.caseFieldText([:]) == nil, "a case without a mapping keeps the typed text")
+expect(CYLExampleScenarios.caseFieldText(["b.com": "2.2.2.2", "a.com": "1.1.1.1"]) == "a.com=1.1.1.1,b.com=2.2.2.2", "a case's mapping replaces the text")
+expect(CYLExampleScenarios.mappingChoice(nil) == .leaveOff && CYLExampleScenarios.mappingChoice(" , ") == .leaveOff, "a blank field leaves the mapping off")
+expect(CYLExampleScenarios.mappingChoice("abc") == .malformed && CYLExampleScenarios.mappingChoice("140.82.112.3") == .malformed, "a malformed text is not a blank one")
+expect(CYLExampleScenarios.mappingChoice("a.com=1.1.1.1") == .apply(["a.com": "1.1.1.1"]), "pairs are applied")
 
 // [EN] A case that needs a real IP. [CN] 需要真实 IP 的用例。
 let own = ["github.com": CYLExampleScenario.realIP]

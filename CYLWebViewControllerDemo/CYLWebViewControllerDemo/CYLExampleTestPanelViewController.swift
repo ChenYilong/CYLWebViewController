@@ -103,6 +103,10 @@ final class CYLExampleTestPanelViewController: UIViewController, CYLMenuDataSour
 
     /// [EN] Every switch and every probe stays visible: no section starts folded. [CN] 每个开关与每项检查都可见：各组默认展开。
     private func reload() {
+        for field in fields.keys {
+            field.isUserInteractionEnabled = !tester.isRunning
+            field.alpha = tester.isRunning ? 0.5 : 1
+        }
         tagList.reloadMenuData()
         for index in sections.indices {
             tagList.setExpanded(true, forSection: index, animated: false)
@@ -117,11 +121,11 @@ final class CYLExampleTestPanelViewController: UIViewController, CYLMenuDataSour
     // MARK: - CYLSearchBarViewDelegate
 
     func searchBarView(_ searchBarView: CYLSearchBarView, textDidChange text: String) {
-        if let id = fields[searchBarView] { tester.inputs[id] = text }
+        if !tester.isRunning, let id = fields[searchBarView] { tester.inputs[id] = text }
     }
 
     func searchBarViewSearchButtonClicked(_ searchBarView: CYLSearchBarView) {
-        guard let id = fields[searchBarView] else { return }
+        guard !tester.isRunning, let id = fields[searchBarView] else { return searchBarView.hideKeyboard() }
         tester.inputs[id] = searchBarView.text
         searchBarView.hideKeyboard()
         tester.inputSubmitted(id)
@@ -212,7 +216,7 @@ final class CYLExampleTestPanelViewController: UIViewController, CYLMenuDataSour
     @objc(menuItemIsEnabledAtIndexPath:)
     func menuItemIsEnabled(at indexPath: IndexPath) -> Bool {
         switch sections[indexPath.section] {
-        case .switches: return tester.data.toggles[indexPath.item].unavailable == nil
+        case .switches: return tester.data.toggles[indexPath.item].unavailable == nil && !tester.isRunning
         case .scenarios, .localServer, .dns:
             let scenario = scenarios(in: sections[indexPath.section])[indexPath.item]
             return scenario.todo == nil && !scenario.isNotPorted

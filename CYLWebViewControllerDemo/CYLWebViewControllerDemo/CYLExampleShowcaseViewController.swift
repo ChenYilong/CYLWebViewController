@@ -153,6 +153,9 @@ final class CYLExampleShowcaseViewController: UIViewController {
     private let halves = UIStackView()
     /// [EN] A web view holds its engine weakly. [CN] WebView 只弱引用 engine。
     private var engines: [CYLJSBridgeEngine] = []
+    /// [EN] The mapping the user had before this demo; close() gives it back. [CN] 打开示例前用户的映射；close() 时还原。
+    private var mappingBefore: [String: String]?
+    private weak var opener: CYLWebBrowserViewController?
 
     /// [EN] Sets the demo's switches on a new browser, then presents it over `presenter`; returns why it could not, or nil.
     /// [CN] 在新的浏览器上设置示例的开关，然后在 `presenter` 上展示；做不到时返回原因。
@@ -171,8 +174,12 @@ final class CYLExampleShowcaseViewController: UIViewController {
         }
         let text = CYLShowcase.address(of: demo, port: CYLExampleLocalServer.shared.port, token: CYLExampleLocalServer.shared.token)
         guard let address = URL(string: text) else { return "not an address: \(text)" }
+        await CYLExampleTester.stopRun()
+        let before = CYLWebHostMapping.isActive ? CYLExampleTester.mapping : nil
         if let problem = await tester.prepare(demo) { return problem }
         let controller = CYLExampleShowcaseViewController(demo: demo, tester: tester, browser: browser, address: address)
+        controller.mappingBefore = before
+        controller.opener = presenter as? CYLWebBrowserViewController
         let navigation = UINavigationController(rootViewController: controller)
         navigation.modalPresentationStyle = .fullScreen
         presenter.present(navigation, animated: true)
@@ -270,7 +277,7 @@ final class CYLExampleShowcaseViewController: UIViewController {
             let problem = await tester.apply(id, on: !tester.isOn(id))
             showState(id, problem: problem)
             flipButton?.isEnabled = true
-            if problem == nil { _ = browser.currentWebView?.reload() }
+            if problem == nil { CYLExampleTester.reload(browser) }
         }
     }
 
@@ -304,7 +311,13 @@ final class CYLExampleShowcaseViewController: UIViewController {
 
     private func close() {
         // [EN] The host mapping is process wide: it goes with the demo that set it. [CN] 主机映射对整个进程生效：随设置它的示例一起关闭。
-        if !demo.mapping.isEmpty, CYLWebHostMapping.isActive { CYLWebHostMapping.stop() }
+        // [EN] stop() also while a start is in flight: it answers it. [CN] 启动尚未完成时也调用 stop()：它会应答该启动。
+        if !demo.mapping.isEmpty { CYLWebHostMapping.stop() }
+        let before = mappingBefore
+        Task { @MainActor [opener] in
+            await CYLExampleTester.restoreMapping(before)
+            if let opener { CYLExampleTester.applyProxy(to: opener) }
+        }
         dismiss(animated: true)
     }
 }

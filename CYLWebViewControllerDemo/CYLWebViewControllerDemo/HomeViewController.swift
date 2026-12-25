@@ -35,7 +35,7 @@ final class HomeViewController: UITableViewController {
                 navigation.pushViewController(DemoChecksViewController(url: url), animated: true)
             }
         },
-        Row(title: "Local server: test pages (CYLLocalServer)", detail: "app-hosted http://127.0.0.1:<port>/web/local/index.html; the Test panel group waits for the iOS panel") { navigation in
+        Row(title: "Local server: test pages (CYLLocalServer)", detail: "app-hosted http://127.0.0.1:<port>/web/local/index.html; the Test panel has the same pages as cases") { navigation in
             HomeViewController.openLocalServer(from: navigation, mapping: [:])
         },
         Row(title: "Local server with host mapping", detail: "same page, api.cyl.test mapped to 127.0.0.1 (iOS 17 proxy): scenario G; the row above is H") { navigation in
@@ -78,8 +78,11 @@ final class HomeViewController: UITableViewController {
         if mapping.isEmpty {
             push()
         } else {
-            CYLExampleTester.mapping = mapping
-            CYLWebHostMapping.setHostMappings(mapping) { _ in push() }
+            Task { @MainActor in
+                await CYLExampleTester.stopRun()
+                CYLExampleTester.mapping = mapping
+                CYLWebHostMapping.setHostMappings(mapping) { _ in push() }
+            }
         }
     }
 

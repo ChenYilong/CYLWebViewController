@@ -164,6 +164,18 @@ struct CYLExampleScenarios {
         return result
     }
 
+    /// [EN] The field text a case brings; nil for a case without a mapping: what the user typed stays. [CN] 用例带来的输入框内容；没有映射的用例返回 nil：保留用户输入的内容。
+    static func caseFieldText(_ mapping: [String: String]) -> String? {
+        mapping.isEmpty ? nil : mapping.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
+    }
+
+    /// [EN] What a case does with the field: a blank one leaves the mapping off, a malformed one does not run (as on Android).
+    /// [CN] 用例如何处理输入框内容：空白时映射保持关闭，格式错误时不运行（与 Android 一致）。
+    static func mappingChoice(_ input: String?) -> CYLExampleMappingChoice {
+        guard let pairs = hostMappings(input) else { return .malformed }
+        return pairs.isEmpty ? .leaveOff : .apply(pairs)
+    }
+
     /// [EN] An IPv4 or IPv6 literal. [CN] IPv4 或 IPv6 字面量。
     static func isIPLiteral(_ text: String) -> Bool {
         var buffer = in6_addr()
@@ -186,4 +198,8 @@ struct CYLExampleScenarios {
     static func list(_ input: String?) -> [String] {
         (input ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
+}
+
+enum CYLExampleMappingChoice: Equatable {
+    case apply([String: String]), leaveOff, malformed
 }
