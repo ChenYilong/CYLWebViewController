@@ -582,6 +582,12 @@ class CYLAjaxRequestState {
   }
 }
 
+// [EN] Modules whose top address is asked for the page rules only: frames of other origins are served. Not exported by the package. [CN] 仅为页面规则询问顶层地址的模块：其他源的 frame 照常服务。包不导出。
+const CYL_AJAX_ANY_ORIGIN: WeakSet<Object> = new WeakSet<Object>();
+export function cylAjaxServeOtherOrigins(module: CYLJSBridgeAjaxModule): void {
+  CYL_AJAX_ANY_ORIGIN.add(module);
+}
+
 /**
  * [EN] The `ajax` module. `evaluateJavaScript` runs a script in the page. A synchronous XMLHttpRequest cannot be served:
  *      ArkWeb's `onPrompt` is answered at once, while a request needs the network; it ends with status 0 and errorType
@@ -616,9 +622,10 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
 
   /**
    * [EN] Set where only frames of the top page's origin are served (ArkWeb may report a kept proxy object with another
-   *      frame's address): asks the top page for its address. The web view's own URL is not that: it differs
+   *      frame's address), and where page rules need the top address for an `about:` caller: asks the top page for its address. The web view's own URL is not that: it differs
    *      after `loadData` with a base URL and during a pending load. Calls of pages wait for the answer.
-   * [CN] 仅服务与顶层页面同源的 frame 时设置（ArkWeb 可能用其他 frame 的地址报告保留下来的代理对象）：向顶层页面询问其
+   * [CN] 仅服务与顶层页面同源的 frame 时（ArkWeb 可能用其他 frame 的地址报告保留下来的代理对象），以及页面规则需要为 `about:`
+   *      调用方取得顶层地址时设置：向顶层页面询问其
    *      地址。WebView 自身的 URL 并不等同：带 base URL 的 `loadData` 之后以及加载进行中时两者不同。页面的调用等待应答。
    */
   askTopOrigin: (() => Promise<string>) | null = null;
@@ -707,7 +714,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       const method = this.methods.get(name) as CYLJSBridgeMethod;
       this.methods.set(name, (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
         sync?: boolean): void => {
-        if (this.askTopOrigin !== null && this.topOrigin === null && (caller ?? null) !== null && sync !== true) {
+        if (this.askTopOrigin !== null && this.topOrigin === null && this.needsTopAddress(caller ?? null) && sync !== true) {
           // [EN] As in the dispatcher: a method that throws is answered as failed, and the calls behind it still run.
           //      [CN] 与分发器一致：抛出异常的方法按失败应答，其后的调用照常执行。
           this.held.push((): void => {
@@ -798,8 +805,17 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     return made;
   }
 
+  private needsTopAddress(caller: string | null): boolean {
+    return caller !== null && (!CYL_AJAX_ANY_ORIGIN.has(this) || caller.toLowerCase().startsWith('about:'));
+  }
+
+  // [EN] The page the rules read an `about:` caller against: the top page's answer where it is asked for, else the web view's address. [CN] 页面规则判断 `about:` 调用方所依据的页面：询问顶层页面时取其应答，否则取 WebView 的地址。
+  private rulesPage(): string {
+    return this.askTopOrigin === null ? this.pageAddress() : this.topOrigin ?? '';
+  }
+
   private refused(caller: string | null): boolean {
-    return this.askTopOrigin !== null && caller !== null &&
+    return this.askTopOrigin !== null && !CYL_AJAX_ANY_ORIGIN.has(this) && caller !== null &&
       (this.topOrigin === null || this.topOrigin === '' || cylAjaxCallerKey(caller) !== cylAjaxCallerKey(this.topOrigin));
   }
 
@@ -810,7 +826,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   pageAddress: () => string = (): string => '';
 
   private pageSwitched(params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller: string | null): void {
-    const accepted = caller !== null && (this.pageHooked === null || this.pageHooked(caller, this.pageAddress()));
+    const accepted = caller !== null && (this.pageHooked === null || this.pageHooked(caller, this.rulesPage()));
     const value: Object | undefined = params === null || params === undefined ? undefined : (params as Record<string, Object>)['enable'];
     const enabled = accepted && (value === true || value === 1);
     const handler = this.eventHandler;
@@ -833,7 +849,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   }
 
   private open(params: CYLJSBridgeData, caller: string | null): void {
-    const outsideRules = caller !== null && this.pageHooked !== null && !this.pageHooked(caller, this.pageAddress());
+    const outsideRules = caller !== null && this.pageHooked !== null && !this.pageHooked(caller, this.rulesPage());
     if (outsideRules || this.refused(caller)) {
       const refused = this.state(params, caller, true);
       if (refused !== undefined) {

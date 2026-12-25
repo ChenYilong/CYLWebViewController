@@ -72,14 +72,6 @@ test('an about: caller follows the rules of the page shown', () => {
 
 // [EN] A page given with loadData reports `about:blank` itself, so nothing more is known: inside when pages are included.
 // [CN] 以 loadData 给出的页面自身也上报 `about:blank`，无法得知更多：存在包含规则即视为在其中。
-test('an about: caller of a page without a known address is inside the included rules', () => {
-  for (const shown of ['about:blank', '', null]) {
-    assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'about:blank', shown), true, String(shown));
-    assert.equal(rules.cylAjaxHookApplies([], [], 'about:blank', shown), false, 'no page is included');
-    assert.equal(rules.cylAjaxHookApplies(['*'], ['*'], 'about:blank', shown), false, 'every page is excluded');
-  }
-});
-
 test('the address of the page shown does not change the answer for other callers', () => {
   assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'https://a.example/f', 'https://b.example/p'), true);
   assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'https://b.example/f', 'https://a.example/p'), false);
@@ -94,4 +86,21 @@ test('the module reads the rules of an about: frame against the page shown', asy
   t.call('send', { id: 1, bodyType: 'String', value: null }, 'about:blank');
   await t.done();
   assert.equal(t.sent.length, 0);
+});
+
+test('an about: caller with no page to judge by passes the default rules only', () => {
+  for (const shown of [null, '', 'about:blank']) {
+    assert.equal(rules.cylAjaxHookApplies(['*'], [], 'about:blank', shown), true);
+    assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'about:blank', shown), false);
+    assert.equal(rules.cylAjaxHookApplies(['*'], ['https://b.example'], 'about:blank', shown), false);
+  }
+  assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'about:blank', 'https://a.example/'), true);
+  assert.equal(rules.cylAjaxHookApplies(['https://a.example'], [], 'about:blank', 'null'), false);
+});
+
+// [EN] The engine needs ArkWeb, so its wiring is checked in its source. [CN] engine 需要 ArkWeb，因此在源码中检查其接线。
+test('the engine asks the top page for its address when the rules are not the default', () => {
+  const source = readFileSync(new URL('../src/main/ets/CYLJSBridgeEngine.ets', import.meta.url), 'utf8');
+  assert.match(source, /if \(topPageOnly \|\| !cylAjaxDefaultPageRules\(includedPages, excludedPages\)\) \{\s*this\.ajaxModule\.askTopOrigin =/);
+  assert.match(source, /if \(!topPageOnly\) \{\s*cylAjaxServeOtherOrigins\(this\.ajaxModule\);/);
 });

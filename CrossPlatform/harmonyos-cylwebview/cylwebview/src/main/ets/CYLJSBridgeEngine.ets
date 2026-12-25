@@ -1,5 +1,5 @@
 import { deviceInfo } from '@kit.BasicServicesKit';
-import { cylAjaxHookApplies, cylAjaxPageRulesScript } from './CYLAjaxPageRules';
+import { cylAjaxHookApplies, cylAjaxPageRulesScript, cylAjaxDefaultPageRules } from './CYLAjaxPageRules';
 import { CYL_AJAX_TOP_ADDRESS_SCRIPT, cylAjaxTopPageOnly } from './CYLAjaxTopPageRule';
 import { webview } from '@kit.ArkWeb';
 import { util } from '@kit.ArkTS';
@@ -7,7 +7,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CYLJSBridgeData, CYLJSBridgeModuleRegister, CYLJSBridgeResponseCallback } from './CYLJSBridgeModule';
 import { CYLJSBridgeMessageDispatcher } from './CYLJSBridgeMessageDispatcher';
 import { cylOriginMatches } from './CYLJSBridgeOriginRules';
-import { CYLAjaxTransport, CYLJSBridgeAjaxModule } from './CYLJSBridgeAjaxModule';
+import { CYLAjaxTransport, CYLJSBridgeAjaxModule, cylAjaxServeOtherOrigins } from './CYLJSBridgeAjaxModule';
 import { cylAjaxFreeBytes, CYLAjaxNativeCodec, CYLNetHttpAjaxTransport, CYLWebCookieStore } from './CYLJSBridgeAjaxNative';
 
 const NATIVE_OBJECT_NAME: string = 'CYLJSBridgeNative';
@@ -214,8 +214,12 @@ export class CYLJSBridgeEngine {
         cylAjaxHookApplies(includedPages, excludedPages, caller, shownPage);
       this.ajaxModule.maxResponseBytes = config.ajaxMaxResponseBytes;
       this.ajaxModule.freeBytes = cylAjaxFreeBytes;
-      if (topPageOnly) {
+      // [EN] With page rules of its own the app needs the top address for `about:` frames on every system. [CN] App 设置了页面规则时，任何系统版本都需要为 `about:` frame 取得顶层地址。
+      if (topPageOnly || !cylAjaxDefaultPageRules(includedPages, excludedPages)) {
         this.ajaxModule.askTopOrigin = (): Promise<string> => this.controller.runJavaScript(CYL_AJAX_TOP_ADDRESS_SCRIPT);
+      }
+      if (!topPageOnly) {
+        cylAjaxServeOtherOrigins(this.ajaxModule);
       }
       this.moduleRegister.registerModule(this.ajaxModule);
     }
