@@ -67,7 +67,10 @@ public enum CYLJSBridgeNetworkEngine {
         CYLJSBridgeNetworkEngineResolver.shared.set(hostMappings)
         CYLJSBridgeConfig.ajaxTransport = CYLJSBridgeNetworkEngineTransport.shared
         // [EN] One HTTPDNS entry point: `CYLWebHostMapping.setHostMappings` feeds the engine too. [CN] 唯一的 HTTPDNS 入口：`CYLWebHostMapping.setHostMappings` 同时供给引擎。
+        // [EN] An `install` after `setHostMappings` gets the table in force from the assignment (`mappingsHandler`); mappings passed to `install` itself go after it and win. [CN] 在 `setHostMappings`
+        //      之后调用的 `install` 从这次赋值得到生效的表（`mappingsHandler`）；传给 `install` 本身的映射在其后设置，并优先。
         CYLWebHostMapping.mappingsHandler = { CYLJSBridgeNetworkEngineResolver.shared.set($0) }
+        if !hostMappings.isEmpty, CYLWebHostMapping.isActive { CYLJSBridgeNetworkEngineResolver.shared.set(hostMappings) }
     }
 
     /// [EN] The engine's own cookie storage switch (global; `install` turns it off). [CN] 引擎自带 cookie 存储的开关（全局；`install` 会关闭它）。

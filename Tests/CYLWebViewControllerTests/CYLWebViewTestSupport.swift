@@ -736,6 +736,21 @@ final class CYLLocalHTTPServer {
         case "/bin":
             contentType = "application/octet-stream"
             binaryBody = Data((0..<256).map { UInt8($0) })
+        case "/badutf8":
+            // [EN] One byte that is not UTF-8, no charset. [CN] 一个不是 UTF-8 的字节，没有 charset。
+            contentType = "text/plain"
+            binaryBody = Data("ab".utf8) + Data([0xFF]) + Data("cd".utf8)
+        case "/bombad":
+            // [EN] A BOM, then a byte that is not UTF-8, charset utf-8. [CN] BOM，然后一个不是 UTF-8 的字节，charset 为 utf-8。
+            contentType = "text/plain; charset=utf-8"
+            binaryBody = Data([0xEF, 0xBB, 0xBF]) + Data("ab".utf8) + Data([0xFF]) + Data("cd".utf8)
+        case "/gbk":
+            // [EN] "你好" in GBK, no charset (a page that never said). [CN] GBK 编码的"你好"，没有 charset（页面从未声明）。
+            contentType = "text/html"
+            binaryBody = Data([0xC4, 0xE3, 0xBA, 0xC3])
+        case "/gbkdeclared":
+            contentType = "text/html; charset=gbk"
+            binaryBody = Data([0xC4, 0xE3, 0xBA, 0xC3])
         default:
             status = "404 Not Found"
         }

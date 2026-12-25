@@ -158,12 +158,14 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     private var requestOriginHeader: String? { opaqueOrigin && originHeader != nil ? "null" : originHeader }
     // [EN] The headers the page set on the first request (for the preflight of a later hop). [CN] 页面在第一个请求上设置的请求头（供后续跳的预检使用）。
     var pageRequestHeaders: [String: String] = [:]
-    private var storedPreflightTask: URLSessionDataTask?
-    private var preflightTask: URLSessionDataTask? {
+    private var storedPreflightTask: CYLJSBridgeAjaxTask?
+    private var preflightTask: CYLJSBridgeAjaxTask? {
         get { stateLock.lock(); defer { stateLock.unlock() }; return storedPreflightTask }
         set { stateLock.lock(); storedPreflightTask = newValue; stateLock.unlock() }
     }
     private var receiveData: NSMutableData?
+    // [EN] Holds the adapter of a preflight sent through the transport (a transport keeps its delegate weakly). [CN] 持有经传输层发送的预检的适配对象（传输层只弱引用其 delegate）。
+    private var preflightAdapter: AnyObject?
 
     var headerProperties: [String: Any]?
     private var async = false
@@ -773,12 +775,29 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
                 responseText = ""
                 responseBase64 = (responseData ?? Data()).base64EncodedString()
             } else {
-                let responseString = NSString(data: responseData ?? Data(), encoding: stringEncoding)
-                responseText = responseString as String?
+                responseText = CYLJSBridgeXMLHttpRequest.text(of: responseData ?? Data(), encoding: stringEncoding)
             }
             returnReadySate(.done)
             notifyFetchComplete()
         }
+    }
+
+    /// [EN] The text of an answer. A body that is not valid in its encoding gives no `NSString`; when the encoding is UTF-8 (the charset says so, or says nothing: the default of a browser) the page still gets the text,
+    ///      with U+FFFD for the bytes that do not decode and a leading BOM taken off, as a browser reads it. Another charset that fails keeps giving nil (the page gets no text), as before.
+    /// [CN] 应答的文本。在其编码中不合法的 body 得不到 `NSString`；编码是 UTF-8（charset 这样说，或没有说：浏览器的默认）时，页面仍得到文本，无法解码的字节显示为 U+FFFD，开头的 BOM 被去掉，与浏览器的读法一致。
+    ///      其他 charset 解码失败时仍然是 nil（页面得不到文本），与之前一致。
+    static func text(of data: Data, encoding: UInt) -> String? {
+        if let string = NSString(data: data, encoding: encoding) {
+            return string as String
+        }
+        guard encoding == String.Encoding.utf8.rawValue else {
+            return nil
+        }
+        var bytes = data
+        if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
+            bytes = bytes.dropFirst(3)
+        }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     // MARK: - js result handle
@@ -1204,12 +1223,12 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             options.setValue(unsafeHeaders.joined(separator: ","), forHTTPHeaderField: "Access-Control-Request-Headers")
         }
         options.setValue(request.value(forHTTPHeaderField: "User-Agent"), forHTTPHeaderField: "User-Agent")
-        let session = Self.makePreflightSession()
-        let task = session.dataTask(with: options) { [weak self] _, response, error in
+        let finish: (URLResponse?, Error?) -> Void = { [weak self] response, error in
             guard let self = self else {
                 return
             }
             self.preflightTask = nil
+            self.preflightAdapter = nil
             if let error = error {
                 // [EN] FIX: [173] Same for the preflight: the full error goes to the app's log, the page gets the fixed text. [CN] FIX: [173] 预检同样：完整错误写入 App 日志，页面得到固定文本。
                 CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request.url?.absoluteString ?? "", "error": error.localizedDescription])
@@ -1232,6 +1251,20 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             }
             self.start(request)
         }
+        // [EN] With an engine set as `CYLJSBridgeConfig.ajaxTransport` (libcurl, Cronet) the preflight goes through it, so the mapping given to that engine applies to the OPTIONS request too; redirects are refused
+        //      (an engine that follows them itself, as Cronet, cannot refuse: the answer of the final address is checked then) and no cookies are sent. Otherwise a session of its own is used.
+        // [CN] 设置了 `CYLJSBridgeConfig.ajaxTransport` 的引擎（libcurl、Cronet）时，预检经它发送，因此给该引擎的映射同样适用于 OPTIONS 请求；重定向被拒绝
+        //      （像 Cronet 那样自行跟随的引擎无法拒绝：此时检查最终地址的应答），且不发送 cookie。否则使用它自己的 session。
+        if CYLJSBridgeConfig.ajaxDelegateManager == nil, let transport = CYLJSBridgeConfig.ajaxTransport {
+            let adapter = CYLJSBridgePreflightAdapter(finish: finish)
+            preflightAdapter = adapter
+            let task = transport.task(with: options, callbackDelegate: adapter)
+            preflightTask = task
+            task.resume()
+            return
+        }
+        let session = Self.makePreflightSession()
+        let task = session.dataTask(with: options) { _, response, error in finish(response, error) }
         preflightTask = task
         session.finishTasksAndInvalidate()
         task.resume()
@@ -1484,6 +1517,42 @@ extension CYLJSBridgeXMLHttpRequest: CYLJSBridgeAjaxSessionTarget {}
  [CN] 预检 session 的代理：预检不跟随重定向（浏览器会使其失败），因此 3xx 应答本身即拒绝该请求。
  */
 private final class CYLJSBridgePreflightDelegate: NSObject, URLSessionTaskDelegate {
+    @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+/**
+ [EN] Receives the answer of a preflight that went through the transport: the response and the end of the request, once. A redirect is refused (a preflight does not follow it).
+ [CN] 接收经传输层发送的预检的应答：响应与请求结束，只一次。重定向被拒绝（预检不跟随重定向）。
+ */
+private final class CYLJSBridgePreflightAdapter: NSObject, CYLJSBridgeAjaxDelegate, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var response: URLResponse?
+    private var finished = false
+    private let finish: (URLResponse?, Error?) -> Void
+
+    init(finish: @escaping (URLResponse?, Error?) -> Void) {
+        self.finish = finish
+        super.init()
+    }
+
+    func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didReceive response: URLResponse?) {
+        lock.lock(); self.response = response; lock.unlock()
+    }
+
+    func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didReceive data: Data) {}
+
+    func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didCompleteWithError error: Error?) {
+        lock.lock()
+        let already = finished
+        finished = true
+        let answer = response
+        lock.unlock()
+        if !already { finish(answer, error) }
+    }
+
     @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)

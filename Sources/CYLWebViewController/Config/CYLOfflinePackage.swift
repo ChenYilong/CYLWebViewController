@@ -51,16 +51,20 @@ import WebKit
     private let redirectGuard = CYLOfflineRedirectGuard()
     private var storedSession: URLSession?
     private var storedSessionPort: UInt16?
+    private var storedSessionGeneration = 0
     /// [EN] The session of the network fallback, made for the proxy of `CYLWebHostMapping` as it is now (a new one when it started, stopped or changed port; the old one ends its requests): a mapped name
     ///      is not known to the system DNS. [CN] 网络回退的 session，按 `CYLWebHostMapping` 当前的代理创建（代理启动、停止或换端口后新建一个；旧的把它的请求做完）：系统 DNS 不认识映射的域名。
     var session: URLSession {
         lock.lock(); defer { lock.unlock() }
         let port = CYLWebHostMapping.activeProxyPort
-        if let storedSession, storedSessionPort == port { return storedSession }
+        // [EN] Also a new session when the table of `CYLWebHostMapping` changed (its counter): a connection kept to the old address is not used again. [CN] 当 `CYLWebHostMapping` 的表变化（其计数）时也新建 session：不再使用到旧地址的保持连接。
+        let generation = CYLWebHostMapping.generation
+        if let storedSession, storedSessionPort == port, storedSessionGeneration == generation { return storedSession }
         storedSession?.finishTasksAndInvalidate()
         let created = URLSession(configuration: CYLJSBridgeAjaxSessionRouter.proxied(.default, port: port), delegate: redirectGuard, delegateQueue: nil)
         storedSession = created
         storedSessionPort = port
+        storedSessionGeneration = generation
         return created
     }
     /// [EN] The scheme of the fallback request; tests set "http" to reach a local server. [CN] 回退请求的 scheme；测试设为 "http" 以访问本地服务。
@@ -194,11 +198,12 @@ private func finishNetwork(_ task: WKURLSchemeTask, url: URL, http: HTTPURLRespo
 /// [CN] 拒绝到其他源（scheme、主机或端口）的重定向，并记住被拒绝的任务。
 final class CYLOfflineRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let lock = NSLock()
-    private var refused = Set<Int>()
+    // [EN] The task objects themselves, not their numbers: a task number is only unique within one session and a new session counts from 1 again. [CN] 记任务对象本身而不是编号：任务编号只在一个 session 内唯一，新 session 又从 1 开始计数。
+    private let refused = NSHashTable<URLSessionTask>.weakObjects()
 
     func wasRefused(_ task: URLSessionTask) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        return refused.contains(task.taskIdentifier)
+        return refused.contains(task)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -210,7 +215,7 @@ final class CYLOfflineRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecke
         if origin(task.originalRequest?.url) == origin(request.url) {
             completionHandler(request)
         } else {
-            lock.lock(); refused.insert(task.taskIdentifier); lock.unlock()
+            lock.lock(); refused.add(task); lock.unlock()
             completionHandler(nil)
         }
     }
