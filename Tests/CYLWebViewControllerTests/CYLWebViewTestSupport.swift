@@ -692,6 +692,9 @@ final class CYLLocalHTTPServer {
         case "/pfno":
             extraHeaders = "Access-Control-Allow-Origin: *\r\n"
             responseBody = method == "OPTIONS" ? "" : "reached"
+        case _ where path.hasPrefix("/empty/"):
+            // [EN] `/empty/NNN`: that status with no body at all (`Content-Length: 0`). [CN] `/empty/NNN`：该状态码，完全没有正文（`Content-Length: 0`）。
+            status = "\(Int(path.dropFirst("/empty/".count)) ?? 500) Status"
         case _ where path.hasPrefix("/status/"):
             // [EN] `/status/NNN`: that status with a small page (a 401 gives a login page). [CN] `/status/NNN`：该状态码与一个小页面（401 给出登录页）。
             let code = Int(path.dropFirst("/status/".count)) ?? 500

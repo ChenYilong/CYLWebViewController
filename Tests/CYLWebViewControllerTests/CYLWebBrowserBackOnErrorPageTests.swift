@@ -99,4 +99,117 @@ final class CYLWebBrowserBackOnErrorPageTests: XCTestCase {
         waitFor { self.web.url?.path == "/page" && !self.web.isLoading && !self.browser.pageLoadState.showsFailure }
         XCTAssertEqual(web.url?.path, "/page")
     }
+    private func requestCount(_ path: String) -> Int { server.requests.filter { $0.contains(" \(path)") }.count }
+
+    // [EN] D0: an app link (`weixin://`) that no web view can load is no address to retry: the page before it comes back with Back, and Retry has no address to load.
+    // [CN] D0：没有 web view 能加载的 App 链接（`weixin://`）不是可重试的地址：后退回到它之前的页面，重试没有地址可加载。
+    func testAnAppLinkThatNoWebViewCanLoadLeavesNoRetryAddressAndBackShowsThePage() {
+        load(url("/page"))
+        _ = web.load(URLRequest(url: URL(string: "weixin://dl/business")!))
+        waitFor { self.browser.pageLoadState.showsFailure && !self.web.isLoading }
+        XCTAssertNil(browser.failedURL, "Retry would fail every time")
+        pressBack()
+        waitFor { !self.browser.pageLoadState.showsFailure }
+        XCTAssertEqual(web.url?.path, "/page")
+        XCTAssertEqual(browser.addressBar.text, url("/page").absoluteString)
+    }
+
+    // [EN] D0: a form POST to the address of the shown page that is answered with 500 has no other address to retry; Back from there is the history's.
+    // [CN] D0：向屏幕上页面自己的地址提交表单（POST）且应答 500 时，没有别的地址可重试；从那里后退是历史的后退。
+    func testAFormPostToTheShownAddressAnswered500HasNoOtherRetryAddress() {
+        load(url("/page"))
+        load(url("/postform"))
+        var post = URLRequest(url: url("/postform"))
+        post.httpMethod = "POST"
+        post.httpBody = Data("a=1".utf8)
+        _ = web.load(post)
+        waitFor { self.browser.pageLoadState.failureDescription == "HTTP 500" && !self.web.isLoading }
+        XCTAssertNil(browser.failedURL, "the failing page is the one shown")
+        pressBack()
+        waitFor { self.web.url?.path == "/page" && !self.web.isLoading && !self.browser.pageLoadState.showsFailure }
+        XCTAssertEqual(web.url?.path, "/page")
+    }
+
+    // [EN] D1: a page from `loadHTMLString` (with and without a base address) has no history entry: the error page of a failed load covers it and Back shows it again.
+    // [CN] D1：来自 `loadHTMLString` 的页面（有无基准地址）没有历史条目：失败加载的错误页盖在它上面，后退再次显示它。
+    func testAPageFromLoadHTMLStringIsCoveredAndBackShowsItAgain() {
+        for base in [nil, url("/")] as [URL?] {
+            _ = web.loadHTMLString("<html><body>mine</body></html>", baseURL: base)
+            waitFor { !self.web.isLoading && (self.evaluate("document.body.innerText", in: self.web) as? String) == "mine" }
+            showFailureOfTheClosedPort()
+            XCTAssertTrue(browser.backItem.isEnabled, "base \(String(describing: base))")
+            pressBack()
+            waitFor { !self.browser.pageLoadState.showsFailure }
+            XCTAssertEqual(evaluate("document.body.innerText", in: web) as? String, "mine", "base \(String(describing: base))")
+        }
+    }
+
+    private func showFailureOfTheClosedPort() {
+        _ = web.load(URLRequest(url: closed))
+        waitFor { self.browser.pageLoadState.showsFailure && !self.web.isLoading }
+        XCTAssertTrue(browser.pageLoadState.showsFailure)
+    }
+
+    // [EN] D2: a second failed load while the first one's error page is up: the second address is the one named and retried, and Back still reaches the page before both.
+    // [CN] D2：第一个错误页显示期间第二次加载失败：显示并重试的是第二个地址，后退仍能回到两者之前的页面。
+    func testASecondFailureUnderTheFirstErrorPageNamesTheSecondAddress() {
+        load(url("/page"))
+        _ = web.load(URLRequest(url: URL(string: "http://127.0.0.1:9/")!))
+        waitFor { self.browser.pageLoadState.showsFailure && !self.web.isLoading }
+        showFailureOfTheClosedPort()
+        XCTAssertEqual(browser.pageLoadState.url, closed.absoluteString)
+        XCTAssertEqual(browser.failedURL, closed)
+        pressBack()
+        waitFor { !self.browser.pageLoadState.showsFailure }
+        XCTAssertEqual(web.url?.path, "/page")
+    }
+
+    // [EN] D4: Back to a page that was answered with 503 shows its error page again (the answer is not sent again); the next Back is the history's.
+    // [CN] D4：后退到曾以 503 应答的页面时再次显示其错误页（不会再次发送请求）；再下一次后退是历史的后退。
+    func testBackToAPageAnsweredWith503ShowsItsErrorPageAgainThenTheHistoryGoesOn() {
+        load(url("/page"))
+        server.flakyStatus = 503
+        _ = web.load(URLRequest(url: url("/flaky")))
+        waitFor { self.browser.pageLoadState.failureDescription == "HTTP 503" && !self.web.isLoading }
+        load(url("/dir/page"))
+        XCTAssertFalse(browser.pageLoadState.showsFailure)
+        let before = requestCount("/flaky")
+        pressBack()
+        waitFor { self.web.url?.path == "/flaky" && self.browser.pageLoadState.failureDescription == "HTTP 503" && !self.web.isLoading }
+        XCTAssertTrue(browser.pageLoadState.showsFailure, "its error page again")
+        XCTAssertEqual(requestCount("/flaky"), before, "no new request (the page comes from the history)")
+        XCTAssertTrue(browser.backItem.isEnabled)
+        pressBack()
+        waitFor { self.web.url?.path == "/page" && !self.web.isLoading && !self.browser.pageLoadState.showsFailure }
+        XCTAssertEqual(web.url?.path, "/page", "the next Back is the history's")
+    }
+
+    // [EN] D5: while an error page covers a page the web view's own swipe is off (it would skip the covered page) and the left edge swipe of the browser is on; both turn back with Back.
+    // [CN] D5：错误页盖住页面期间，web view 自己的滑动关闭（它会跳过被盖住的页面），浏览器的左边缘滑动开启；后退之后两者恢复。
+    func testTheEdgeSwipeIsOnOnlyWhileTheErrorPageCoversAPage() {
+        browser.allowsBackForwardNavigationGestures = true
+        func edge() -> UIGestureRecognizer? { browser.view.gestureRecognizers?.first { $0 is UIScreenEdgePanGestureRecognizer && $0.isEnabled } }
+        load(url("/page"))
+        XCTAssertNil(edge())
+        XCTAssertTrue(web.allowsBackForwardNavigationGestures)
+        showErrorPageForTheClosedPort()
+        XCTAssertNotNil(edge(), "the edge swipe is on")
+        XCTAssertFalse(web.allowsBackForwardNavigationGestures)
+        pressBack()
+        waitFor { !self.browser.pageLoadState.showsFailure }
+        XCTAssertNil(edge())
+        XCTAssertTrue(web.allowsBackForwardNavigationGestures)
+    }
+
+    // [EN] D6: Back on the error page of an uncommitted load starts no load: the server sees no new request for the page that comes back.
+    // [CN] D6：未提交加载的错误页上的后退不会开始任何加载：服务器看不到该页面的新请求。
+    func testBackOnTheErrorPageSendsNoRequest() {
+        load(url("/page"))
+        showErrorPageForTheClosedPort()
+        let before = requestCount("/page")
+        pressBack()
+        waitFor { !self.browser.pageLoadState.showsFailure }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8))
+        XCTAssertEqual(requestCount("/page"), before)
+    }
 }

@@ -14,6 +14,7 @@ private final class CYLLocalTLSServer: @unchecked Sendable {
     private let lock = NSLock()
     private var pairs: [String] = []
     private var failedHandshakes = 0
+    private var connectionCount = 0
     private(set) var port: UInt16 = 0
 
     init?(identityBase64: String) {
@@ -44,10 +45,15 @@ private final class CYLLocalTLSServer: @unchecked Sendable {
 
     func stop() { listener.cancel() }
 
+    /// [EN] How many connections reached the server: a refused certificate still shows here (the client connected, then ended the handshake), so "nothing seen" is not "nothing tried".
+    ///      [CN] 到达服务器的连接数：被拒绝的证书也会在这里出现（客户端已连接，随后结束握手），所以"没有看到请求"不等于"没有尝试"。
+    var connections: Int { lock.lock(); defer { lock.unlock() }; return connectionCount }
+
     /// [EN] "Host|SNI" of each request that arrived. [CN] 每个到达请求的 "Host|SNI"。
     var seen: [String] { lock.lock(); defer { lock.unlock() }; return pairs }
 
     private func serve(_ connection: NWConnection) {
+        lock.lock(); connectionCount += 1; lock.unlock()
         connection.stateUpdateHandler = { [weak self] state in
             if case .failed = state { self?.lock.lock(); self?.failedHandshakes += 1; self?.lock.unlock() }
         }
@@ -162,6 +168,7 @@ final class CYLJSBridgeNetworkEngineTLSTests: XCTestCase {
         let result = get("https://\(host):\(server.port)/tls", in: webView)
         XCTAssertEqual(result?.hasPrefix("0:"), true, "refused: \(String(describing: result))")
         XCTAssertTrue(server.seen.isEmpty, "no request got through: \(server.seen)")
+        XCTAssertGreaterThanOrEqual(server.connections, 1, "the client did connect (the refusal came from the handshake, not from a request that never left)")
     }
 
     // [EN] Without the CA the certificate is not trusted: refused.
@@ -173,5 +180,6 @@ final class CYLJSBridgeNetworkEngineTLSTests: XCTestCase {
         let result = get("https://\(host):\(server.port)/tls", in: webView)
         XCTAssertEqual(result?.hasPrefix("0:"), true, "refused: \(String(describing: result))")
         XCTAssertTrue(server.seen.isEmpty, "no request got through: \(server.seen)")
+        XCTAssertGreaterThanOrEqual(server.connections, 1, "the client did connect (the refusal came from the handshake, not from a request that never left)")
     }
 }

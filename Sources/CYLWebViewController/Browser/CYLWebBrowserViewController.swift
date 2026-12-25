@@ -474,7 +474,9 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         // [EN] The entry that WebKit kept for a refused address (iOS 26.5: `about:blank`, its `initialURL` the address) fails again (Retry): the error page names that address and the load events that follow are not ignored (no
         //      `about:blank` commit comes after a failure). [CN] WebKit 为被拒绝地址保留的条目（iOS 26.5：`about:blank`，其 `initialURL` 是该地址）再次失败（重试）：错误页显示该地址，之后的加载事件不再被忽略
         //      （失败之后没有 `about:blank` 的提交）。
-        if webView.url?.absoluteString == "about:blank", let entry = webView.backForwardList.currentItem?.initialURL, entry.scheme?.lowercased() != "about" {
+        // [EN] Only when the failing address is that entry's (or none is given): a different address that fails under it is a failure of its own and names itself. [CN] 只有失败的地址就是该条目的地址（或没有给出地址）时才如此：在它之下失败的另一个地址是它自己的失败，显示它自己。
+        if webView.url?.absoluteString == "about:blank", let entry = webView.backForwardList.currentItem?.initialURL, entry.scheme?.lowercased() != "about",
+           failing == nil || failing == entry {
             navigationRefused(of: webView, address: entry)
             ignoresLoadEvents = false
             return

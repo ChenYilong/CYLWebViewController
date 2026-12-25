@@ -75,8 +75,9 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
         waitFor { self.browser.pageLoadState.showsFailure && !self.web.isLoading }
         assertErrorPage("after a loaded page")
         // [EN] iOS 26.5: `about:blank` is the current page and `/page` is the entry before it (Back goes there). iOS 27.2: the web view never left `/page`. [CN] iOS 26.5：`about:blank` 是当前页面，`/page` 是它之前的条目（后退回到那里）。iOS 27.2：web view 一直停留在 `/page`。
+        XCTAssertTrue(browser.backItem.isEnabled, "the Back item is on for the error page")
         if web.backForwardList.backItem?.url.path == "/page" {
-            _ = web.goBack()
+            browser.tabBar(browser.tabBar, didSelect: browser.backItem)
         } else {
             XCTAssertEqual(web.url?.path, "/page", "the page before it stays on screen")
             _ = web.load(URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/page")!))
@@ -101,14 +102,15 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
             XCTAssertEqual(web.url?.path, "/page", "and the page before it stays on screen")
             throw XCTSkip("no history entry for the refused address on this system")
         }
-        _ = web.goBack()
+        browser.tabBar(browser.tabBar, didSelect: browser.backItem)
         waitFor { self.web.url?.path == "/page" && !self.web.isLoading && !self.browser.pageLoadState.showsFailure }
         XCTAssertTrue(web.canGoForward)
-        _ = web.goForward()
+        XCTAssertTrue(browser.forwardItem.isEnabled)
+        browser.tabBar(browser.tabBar, didSelect: browser.forwardItem)
         waitFor { self.browser.pageLoadState.showsFailure && !self.web.isLoading }
         assertErrorPage("after Forward")
         XCTAssertEqual(browser.failedURL, refused, "Retry has the address to load")
-        _ = web.goBack()
+        browser.tabBar(browser.tabBar, didSelect: browser.backItem)
         waitFor { self.web.url?.path == "/page" && !self.web.isLoading && !self.browser.pageLoadState.showsFailure }
         XCTAssertFalse(browser.pageLoadState.showsFailure, "Back from the error page of Forward reaches the page before it")
         XCTAssertEqual(browser.addressBar.text, page.absoluteString)
@@ -124,16 +126,23 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
         waitFor { self.web.url?.absoluteString == "about:blank" && !self.web.isLoading }
         _ = web.load(URLRequest(url: page))
         waitFor { self.web.url?.path == "/page" && !self.web.isLoading }
-        _ = web.goBack()
+        browser.tabBar(browser.tabBar, didSelect: browser.backItem)
         waitFor { self.web.url?.absoluteString == "about:blank" && !self.web.isLoading }
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
         XCTAssertFalse(browser.pageLoadState.showsFailure, "Back to an asked-for about:blank")
-        _ = web.goForward()
+        browser.tabBar(browser.tabBar, didSelect: browser.forwardItem)
         waitFor { self.web.url?.path == "/page" && !self.web.isLoading }
-        _ = web.goBack()
+        browser.tabBar(browser.tabBar, didSelect: browser.backItem)
         waitFor { self.web.url?.absoluteString == "about:blank" && !self.web.isLoading }
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
         XCTAssertFalse(browser.pageLoadState.showsFailure, "and Back again")
+        // [EN] Forward to the about:blank itself (Back to the page before it, then Forward). [CN] 前进到 about:blank 本身（先后退到它之前的页面，再前进）。
+        browser.tabBar(browser.tabBar, didSelect: browser.backItem)
+        waitFor { self.web.url?.path == "/page" && !self.web.isLoading }
+        browser.tabBar(browser.tabBar, didSelect: browser.forwardItem)
+        waitFor { self.web.url?.absoluteString == "about:blank" && !self.web.isLoading }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertFalse(browser.pageLoadState.showsFailure, "and Forward to it")
     }
 
     // [EN] A load of `about:blank` that the app or a page asks for is no failure. [CN] App 或页面请求的 `about:blank` 不是失败。

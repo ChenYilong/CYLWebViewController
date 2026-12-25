@@ -4,7 +4,8 @@ import Foundation
 ///      "CYL Test CA (tests only)", valid for 100 years: 2026-12-24 to 2126-11-30), are published in this repository, and must never be trusted by an app or by a device. The server certificates
 ///      are for the names `cyl-tls-ok.test` and `cyl-tls-other.test` (subjectAltName), signed by that CA, valid for 825 days (until 2029-03-28; measured with the libcurl engine on the iOS 26.5 simulator: a server certificate valid for 3650 days is refused with CURLcode 60, 365 and 825 days are accepted, so 825 is the longest tried; make new ones with the commands below when they expire); the PKCS#12 password is `cyltest`.
 ///      Made with: `openssl req -x509 -newkey rsa:2048 -nodes -days 36500 -subj "/CN=CYL Test CA (tests only)"` for the CA, and per name a key, a request and
-///      `openssl x509 -req -CA ca.pem -CAkey ca.key -days 825` with `subjectAltName=DNS:<name>`, then `openssl pkcs12 -export -passout pass:cyltest`.
+///      `openssl x509 -req -CA ca.pem -CAkey ca.key -days 825` with an extension file that holds `subjectAltName=DNS:<name>`, `extendedKeyUsage=serverAuth` and `basicConstraints=CA:FALSE`, then `openssl pkcs12 -export -passout pass:cyltest`.
+///      The CA's private key was not kept: to make new server certificates, make a new CA and replace `caPEM` too.
 /// [CN] 仅供 `CYLJSBridgeNetworkEngineTLSTests` 使用的 TLS 材料。这里的任何东西都不保护任何东西：CA 与两个服务器密钥都只为这些测试生成（CA 名为
 ///      "CYL Test CA (tests only)"，有效期 100 年：2026-12-24 至 2126-11-30），已公开在本仓库中，任何应用或设备都绝不能信任它。服务器证书对应域名
 ///      `cyl-tls-ok.test` 与 `cyl-tls-other.test`（subjectAltName），由该 CA 签发，有效期 825 天（至 2029-03-28；在 iOS 26.5 模拟器上用 libcurl 引擎实测：有效期 3650 天的服务器证书被拒绝（CURLcode 60），365 与 825 天被接受，所以 825 是试过的最长值；到期后用下面的命令重新生成）；PKCS#12 的密码是 `cyltest`。

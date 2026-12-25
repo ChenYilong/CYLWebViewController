@@ -136,7 +136,7 @@ final class CYLWebBrowserHTTPErrorTests: XCTestCase {
         _ = web.load(URLRequest(url: url("/status/404")))
         waitFor { self.browser.pageLoadState.failureDescription == "HTTP 404" }
         XCTAssertEqual(browser.loadErrorPage?.scenario, .retryOutlinedButton)
-        // [EN] A load that failed (as `didFailProvisionalNavigation` reports it; the simulator does not deliver a refused connection to a port as a failure). [CN] 加载失败（与 `didFailProvisionalNavigation` 的报告方式相同；模拟器不会把被拒绝的端口连接作为失败交付）。
+        // [EN] A load that failed (as `didFailProvisionalNavigation` reports it; built by hand here because this test only looks at the scenario). A real closed port does arrive as this failure on the simulator (`CYLWebBrowserBackOnErrorPageTests` loads one: a local server that was started and stopped); a low fixed port such as 1 did not fail within 60 s there. [CN] 加载失败（与 `didFailProvisionalNavigation` 的报告方式相同；这里手工构造，因为这个测试只看场景）。真实的关闭端口在模拟器上确实以这种失败到达（`CYLWebBrowserBackOnErrorPageTests` 加载的就是：先启动再停止的本地服务器）；固定的低端口如 1 在那里 60 秒内没有失败。
         browser.navigationFailed(of: web, error: NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost, userInfo: [NSURLErrorFailingURLErrorKey: url("/other")]))
         XCTAssertTrue(browser.pageLoadState.showsFailure)
         XCTAssertEqual(browser.pageLoadState.failureDescription?.hasPrefix("HTTP"), false)
