@@ -6,21 +6,29 @@ package com.cyl.webview
 /**
  * [EN] The MIME types the chooser is limited to, from the `accept` entries of the input (MIME types and file name
  *      endings, one per entry or joined by commas). Empty means every type: nothing was asked for, any type was asked
- *      for, or an ending has no known MIME type (a narrower list would keep the user from that file). A token that is
- *      neither a type nor an ending is ignored, as browsers do.
+ *      for, or a type or an ending is unknown to the system (a narrower list would keep the user from that file). An exact
+ *      type also names the type the system gives files of its ending (`image/jpg` and `image/jpeg`), and `.csv` also
+ *      `text/csv`. A token that is neither a type nor an ending is ignored, as browsers do.
  * [CN] 由输入框的 `accept` 条目（MIME 类型与文件扩展名，每项一个或以逗号连接）得到选择器限定的 MIME 类型。空列表表示不限类型：
- *      未作要求、要求任意类型，或某个扩展名没有对应的已知 MIME 类型（收窄会使用户选不到该文件）。既不是类型也不是扩展名的
- *      内容会被忽略，与浏览器一致。
+ *      未作要求、要求任意类型，或系统不认识某个类型或扩展名（收窄会使用户选不到该文件）。精确类型还会带上系统给其扩展名文件的类型
+ *      （`image/jpg` 与 `image/jpeg`），`.csv` 还带上 `text/csv`。既不是类型也不是扩展名的内容会被忽略，与浏览器一致。
  */
-internal fun cylAcceptedMimeTypes(acceptTypes: List<String>, mimeOfEnding: (String) -> String?): List<String> {
+internal fun cylAcceptedMimeTypes(acceptTypes: List<String>, mimeOfEnding: (String) -> String?, endingOfMime: (String) -> String?): List<String> {
     val types = LinkedHashSet<String>()
     for (entry in acceptTypes.flatMap { it.split(',') }) {
         val token = entry.substringBefore(';').trim().lowercase()
         if (token.startsWith(".")) {
             types += mimeOfEnding(token.substring(1)) ?: return emptyList()
+            if (token == ".csv") types += "text/csv"
         } else if ('/' in token) {
             if (token == "*/*") return emptyList()
-            types += token
+            if (token.endsWith("/*")) {
+                types += token
+            } else {
+                val ending = endingOfMime(token) ?: return emptyList()
+                types += token
+                mimeOfEnding(ending)?.let { types += it }
+            }
         }
     }
     return types.toList()
@@ -51,6 +59,19 @@ internal fun cylFileChooserAllowsText(text: String, ownAuthorities: Set<String>)
     return cylFileChooserAllows("content", authority, ownAuthorities)
 }
 
+/** [EN] A chooser only opens for the two modes that read existing files. [CN] 只有读取现有文件的两种模式才打开选择器。 */
+internal fun cylFileChooserOpens(mode: Int, open: Int, openMultiple: Int): Boolean = mode == open || mode == openMultiple
+
+/** [EN] The addresses of a result: [data] first, then those of the clip, each once. [CN] 结果中的地址：[data] 在前，其后是 clip 中的，各出现一次。 */
+internal fun <T : Any> cylChosenAddresses(data: T?, clip: List<T?>): List<T> =
+    LinkedHashSet<T>().apply {
+        data?.let { add(it) }
+        clip.forEach { address -> address?.let { add(it) } }
+    }.toList()
+
+/** [EN] The first of [owners] that is not destroyed. [CN] [owners] 中第一个未销毁的。 */
+internal fun <T : Any> cylFirstAlive(owners: Sequence<T>, destroyed: (T) -> Boolean): T? = owners.firstOrNull { !destroyed(it) }
+
 /**
  * [EN] One callback of a page, answered once. A callback that is never answered leaves its input dead.
  * [CN] 页面的一个回调，只应答一次。从未应答的回调会使对应的输入框失效。
@@ -65,23 +86,31 @@ internal class CYLAnswerOnce<T : Any>(private var callback: ((T?) -> Unit)?) {
 
     fun answer(value: T?) {
         val current = callback ?: return
+        drop()
+        current(value)
+    }
+
+    /** [EN] Ends the request without calling the callback; the cleanups run. [CN] 结束请求但不调用回调；清理动作照常执行。 */
+    fun drop() {
+        if (callback == null) return
         callback = null
         cleanups.forEach { it() }
         cleanups.clear()
-        current(value)
     }
 }
 
 /**
- * [EN] The open request of one web view. A new request answers the older one with nothing, so that a chooser that never
- *      returns does not leave the next input dead.
- * [CN] 一个 WebView 当前未完成的请求。新请求会先以“未选择”应答旧请求，这样永不返回的选择器不会让下一个输入框失效。
+ * [EN] The open request of one web view. A new request drops the older one without calling it: the web view has put the
+ *      new callback in its place already, and the old one would cancel the new request. Only an answer frees an input;
+ *      not even a reload does.
+ * [CN] 一个 WebView 当前未完成的请求。新请求直接丢弃旧请求而不调用它：WebView 已用新回调替换旧回调，调用旧的会取消新请求。
+ *      只有应答才能让输入框恢复可用，刷新也不行。
  */
 internal class CYLPendingAnswer<T : Any> {
     private var current: CYLAnswerOnce<T>? = null
 
     fun begin(callback: (T?) -> Unit): CYLAnswerOnce<T> {
-        cancel()
+        current?.drop()
         return CYLAnswerOnce(callback).also { current = it }
     }
 

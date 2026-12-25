@@ -6,8 +6,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CYLFileChooserRulesTest {
-    private val endings = mapOf("pdf" to "application/pdf", "png" to "image/png")
-    private fun types(vararg accept: String) = cylAcceptedMimeTypes(accept.toList()) { endings[it] }
+    // [EN] The two lookups as `MimeTypeMap` answers them: one type per ending, and no ending for some types. [CN] 模拟 `MimeTypeMap` 的两个查询：每个扩展名一个类型，部分类型没有扩展名。
+    private val endings = mapOf("pdf" to "application/pdf", "png" to "image/png", "jpg" to "image/jpeg",
+        "csv" to "text/comma-separated-values", "mp3" to "audio/mpeg", "xml" to "text/xml", "bmp" to "image/x-ms-bmp", "txt" to "text/plain")
+    private val extensions = mapOf("application/pdf" to "pdf", "image/png" to "png", "image/jpeg" to "jpg", "image/jpg" to "jpg",
+        "text/comma-separated-values" to "csv", "audio/mp3" to "mp3", "audio/mpeg" to "mp3", "application/xml" to "xml", "text/xml" to "xml",
+        "image/bmp" to "bmp", "text/plain" to "txt")
+    private fun types(vararg accept: String) = cylAcceptedMimeTypes(accept.toList(), { endings[it] }, { extensions[it] })
+
+    @Test
+    fun anExactTypeAlsoNamesTheTypeTheSystemGivesItsFiles() {
+        assertEquals(listOf("image/jpg", "image/jpeg"), types("image/jpg"))
+        assertEquals(listOf("audio/mp3", "audio/mpeg"), types("audio/mp3"))
+        assertEquals(listOf("application/xml", "text/xml"), types("application/xml"))
+        assertEquals(listOf("image/bmp", "image/x-ms-bmp"), types("image/bmp"))
+        // [EN] A type the system knows no ending for cannot be narrowed to. [CN] 系统没有对应扩展名的类型无法据以收窄。
+        assertEquals(emptyList<String>(), types("text/csv"))
+        assertEquals(emptyList<String>(), types("image/png", "text/csv"))
+        assertEquals(listOf("audio/*", "image/png"), types("audio/*", "image/png"))
+        assertEquals(listOf("text/comma-separated-values", "text/csv"), types(".csv"))
+    }
+
+    @Test
+    fun onlyTheTwoOpenModesShowAChooser() {
+        // [EN] `FileChooserParams.MODE_OPEN` 0, `MODE_OPEN_MULTIPLE` 1; folder 2 and save 3. [CN] 0 打开，1 多选；2 文件夹、3 保存。
+        assertEquals(listOf(true, true, false, false, false), listOf(0, 1, 2, 3, 4).map { cylFileChooserOpens(it, 0, 1) })
+    }
+
+    @Test
+    fun dataComesFirstAndNoAddressTwice() {
+        assertEquals(listOf("d", "a", "b"), cylChosenAddresses("d", listOf("a", null, "d", "b", "a")))
+        assertEquals(listOf("a"), cylChosenAddresses(null, listOf("a")))
+        assertEquals(listOf("d"), cylChosenAddresses("d", emptyList()))
+        assertEquals(emptyList<String>(), cylChosenAddresses<String>(null, emptyList()))
+    }
+
+    @Test
+    fun aDestroyedOwnerIsPassedOverForTheNextOne() {
+        val destroyed = setOf("activity")
+        assertEquals("parent", cylFirstAlive(sequenceOf("activity", "parent", "top")) { it in destroyed })
+        assertEquals(null, cylFirstAlive(sequenceOf("activity")) { it in destroyed })
+    }
 
     @Test
     fun acceptTypesBecomeMimeTypes() {
@@ -92,14 +131,18 @@ class CYLFileChooserRulesTest {
         assertEquals(listOf<String?>(null), answers)
     }
 
+    // [EN] The web view holds one callback only, and has the new one already: calling the old one would cancel the new request. [CN] WebView 只保存一个回调且已换成新的：调用旧回调会取消新请求。
     @Test
-    fun aSecondRequestAnswersTheFirstWithNothing() {
+    fun aSecondRequestDropsTheFirstWithoutCallingIt() {
+        var cleanups = 0
         val pending = CYLPendingAnswer<String>()
         val first = pending.begin { answers += "first $it" }
+        first.whenDone { cleanups++ }
         val second = pending.begin { answers += "second $it" }
+        assertEquals(1, cleanups)
         first.answer("late")
         second.answer("file")
-        assertEquals(listOf<String?>("first null", "second file"), answers)
+        assertEquals(listOf<String?>("second file"), answers)
     }
 
     @Test

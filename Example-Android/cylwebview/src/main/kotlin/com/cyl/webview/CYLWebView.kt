@@ -58,8 +58,10 @@ open class CYLWebView @JvmOverloads constructor(
 
     /**
      * [EN] The activity this web view is in, for a host whose views do not have the activity as their context (the
-     *      React Native package sets it). Not needed otherwise.
-     * [CN] 本 WebView 所在的 Activity，供视图的 context 不是 Activity 的宿主使用（React Native 包会设置它）。其他情况无需设置。
+     *      React Native package sets it). It also helps a web view that is kept when its activity is made again. Not needed
+     *      otherwise.
+     * [CN] 本 WebView 所在的 Activity，供视图的 context 不是 Activity 的宿主使用（React Native 包会设置它）。Activity 重建而 WebView 被保留时
+     *      它也有用。其他情况无需设置。
      */
     var activityProvider: (() -> Activity?)? = null
 
