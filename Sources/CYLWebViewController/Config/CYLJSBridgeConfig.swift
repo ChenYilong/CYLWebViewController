@@ -49,6 +49,11 @@ public class CYLJSBridgeConfig: NSObject {
     // [CN] 当前页面不在 `ajaxHookIncludedPageRules` 之内，或在 `ajaxHookExcludedPageRules` 之内。
     private var ajaxHookExcludedForPage = false
     private var cookieHookExcludedForPage = false
+    // [EN] The same two decisions for the NEXT document: made when a navigation starts (`applyPageRules`), they only go into the scripts that run at the start of that document. The two above
+    //      are for the page on screen and change when a page has committed (`pageCommitted`). [CN] 针对下一个文档的同样两个判定：导航开始时作出（`applyPageRules`），只写入该文档开始时运行的脚本。
+    //      上面两个针对屏幕上的页面，在页面提交之后才改变（`pageCommitted`）。
+    private var nextAjaxHookExcluded = false
+    private var nextCookieHookExcluded = false
     private var storedAjaxHookActive = false
     private var storedEnableCookieSetHook = true
     private var storedEnableCookieGetHook = true
@@ -91,14 +96,20 @@ public class CYLJSBridgeConfig: NSObject {
         return storedAjaxHookActive
     }
 
-    private func applyAjaxHookState() {
+    /// [EN] Whether the cookie hooks work for the page shown now (the app's switches, and the page is not in `cookieHookExcludedPageRules`). Read by the tests. [CN] cookie hook 对当前页面是否生效（App 的开关，且页面不在 `cookieHookExcludedPageRules` 中）。供测试读取。
+    var isCookieHookActiveForThePage: Bool { (storedEnableCookieSetHook || storedEnableCookieGetHook) && !cookieHookExcludedForPage }
+
+    // [EN] `live`: also tell the page on screen (when the bridge is ready); the script for the next document is always written, from the decision for the next document.
+    // [CN] `live`：同时通知屏幕上的页面（桥就绪时）；给下一个文档的脚本总是写入，取自针对下一个文档的判定。
+    private func applyAjaxHookState(live: Bool = true) {
         let active = storedEnableAjaxHook && !pageTurnedAjaxHookOff && !ajaxHookExcludedForPage
-        storedAjaxHookActive = active
+        if live { storedAjaxHookActive = active }
         // [EN] The second argument tells the page script that the value comes from the app (a call made by the page
         //      has one argument and is sent to the app first, see `pageRequestedAjaxHook`).
         // [CN] 第二个参数告诉页面脚本该值来自 App（页面自己的调用只有一个参数，会先发给 App，见 `pageRequestedAjaxHook`）。
-        let script = "window.CYLJSBridgeConfig.enableAjaxHook(\(active ? 1 : 0), 1)"
-        evaluateConfigScript(script, key: "ajaxHook")
+        func script(_ on: Bool) -> String { "window.CYLJSBridgeConfig.enableAjaxHook(\(on ? 1 : 0), 1)" }
+        let nextActive = storedEnableAjaxHook && !pageTurnedAjaxHookOff && !nextAjaxHookExcluded
+        evaluateConfigScript(script(active), forNextDocument: script(nextActive), live: live, key: "ajaxHook")
     }
 
     /**
@@ -176,17 +187,58 @@ public class CYLJSBridgeConfig: NSObject {
     /// [CN] 把 WebView 的 cookie 复制到 `HTTPCookieStorage` 时，这些主机的 cookie 也会被跳过。
     @objc public static var cookieHookExcludedPageRules: [String] = []
 
-    /// [EN] Applies the page rules for the page that is about to be shown. `CYLWebView` calls it for every main frame
-    /// [EN] navigation.
-    /// [CN] 为即将展示的页面应用页面规则。`CYLWebView` 在每次主 frame 导航时调用。
+    /// [EN] Prepares the page rules for the page that is about to load: only the scripts that run at the start of the next document change; the page on screen keeps its hook state until a page commits
+    /// [EN] (`pageCommitted(forPageURL:)`, which switches the hooks by the committed address). `CYLWebView` calls it when a main frame navigation starts, and with the address of the page on screen when
+    /// [EN] such a navigation ends without a commit. The rules are the white and black lists above and `cookieHookExcludedPageRules`.
+    /// [CN] 为即将加载的页面准备页面规则：只改变下一个文档开始时运行的脚本；在页面提交（`pageCommitted(forPageURL:)`，按提交的地址切换 hook）之前，屏幕上的页面保持它的 hook 状态。
+    ///      `CYLWebView` 在主 frame 导航开始时调用，这样的导航没有提交就结束时，以屏幕上页面的地址再调用一次。规则是上面的白名单、黑名单与 `cookieHookExcludedPageRules`。
     @objc(applyPageRulesForPageURL:)
     public func applyPageRules(forPageURL url: URL?) {
+        let (ajaxExcluded, cookieExcluded) = pageRuleDecisions(forPageURL: url)
+        guard ajaxExcluded != nextAjaxHookExcluded || cookieExcluded != nextCookieHookExcluded else { return }
+        nextAjaxHookExcluded = ajaxExcluded
+        nextCookieHookExcluded = cookieExcluded
+        // [EN] Only the scripts of the next document: the page on screen keeps what it has until a page commits (the load may be cancelled, fail or be a download). [CN] 只写给下一个文档的脚本：
+        //      在页面提交之前，屏幕上的页面保持它现有的状态（加载可能被取消、失败或是下载）。
+        applyAjaxHookState(live: false)
+        applyCookieHookState(live: false)
+    }
+
+    /// [EN] A page committed (`CYLWebView` calls it from `didCommit`; an app with its own web view: from `webView(_:didCommit:)`, also for a page that returns from the page cache, which runs no start-of-document script):
+    ///      the rules of the address that is now on screen switch the hooks of that page. `applyPageRules(forPageURL:)` alone only prepares the next document.
+    /// [CN] 页面已提交（`CYLWebView` 在 `didCommit` 中调用；使用自己 web view 的 App：在 `webView(_:didCommit:)` 中调用，从页面缓存返回、不会运行文档开始脚本的页面也是）：现在屏幕上的地址的规则切换该页面的 hook。
+    ///      单独的 `applyPageRules(forPageURL:)` 只为下一个文档做准备。
+    @objc(pageCommittedForPageURL:)
+    public func pageCommitted(forPageURL url: URL?) {
+        let (ajaxExcluded, cookieExcluded) = pageRuleDecisions(forPageURL: url)
+        nextAjaxHookExcluded = ajaxExcluded
+        nextCookieHookExcluded = cookieExcluded
+        if ajaxExcluded != ajaxHookExcludedForPage {
+            ajaxHookExcludedForPage = ajaxExcluded
+            applyAjaxHookState()
+        } else {
+            applyAjaxHookState(live: false)
+        }
+        if cookieExcluded != cookieHookExcludedForPage {
+            cookieHookExcludedForPage = cookieExcluded
+            applyCookieHookState()
+        } else {
+            applyCookieHookState(live: false)
+        }
+    }
+
+    private func pageRuleDecisions(forPageURL url: URL?) -> (ajaxExcluded: Bool, cookieExcluded: Bool) {
         // [EN] The same decision as the other platforms (the case table `cyl_ajax_page_rules_cases.json`): an IPv6 host is written with its brackets, as a rule writes it
         //      (`URL.host` gives `::1`); an address without a host (`file:///a.html`, `myapp:///index.html`) is matched by a rule that is only its scheme (`file://`) and by "*";
-        //      an address without a scheme (an opaque origin) only by "*". Only these page rules change: `allowedOriginRules` is checked by `CYLJSBridgeEngine` as before.
+        //      an address without a scheme (an opaque origin) only by "*"; a `blob:` address is judged by the address inside it (`blob:https://a.example/<id>` by `https://a.example`).
+        //      Only these page rules change: `allowedOriginRules` is checked by `CYLJSBridgeEngine` as before.
         // [CN] 与其他平台相同的判定（用例表 `cyl_ajax_page_rules_cases.json`）：IPv6 主机带方括号，与规则的写法一致（`URL.host` 给出 `::1`）；没有主机的地址
-        //      （`file:///a.html`、`myapp:///index.html`）由只有协议的规则（`file://`）与 "*" 匹配；没有协议的地址（不透明的源）只由 "*" 匹配。只有这些页面规则改变：
-        //      `allowedOriginRules` 仍由 `CYLJSBridgeEngine` 照旧检查。
+        //      （`file:///a.html`、`myapp:///index.html`）由只有协议的规则（`file://`）与 "*" 匹配；没有协议的地址（不透明的源）只由 "*" 匹配；`blob:` 地址按其中的地址判断
+        //      （`blob:https://a.example/<id>` 按 `https://a.example`）。只有这些页面规则改变：`allowedOriginRules` 仍由 `CYLJSBridgeEngine` 照旧检查。
+        var url = url
+        if let text = url?.absoluteString, text.lowercased().hasPrefix("blob:") {
+            url = URL(string: String(text.dropFirst("blob:".count)))
+        }
         func matches(_ rules: [String]) -> Bool {
             guard let url = url, let scheme = url.scheme else {
                 return rules.contains("*")
@@ -199,21 +251,16 @@ public class CYLJSBridgeConfig: NSObject {
         }
         let ajaxExcluded = !matches(CYLJSBridgeConfig.ajaxHookIncludedPageRules) || (!CYLJSBridgeConfig.ajaxHookExcludedPageRules.isEmpty && matches(CYLJSBridgeConfig.ajaxHookExcludedPageRules))
         let cookieExcluded = !CYLJSBridgeConfig.cookieHookExcludedPageRules.isEmpty && matches(CYLJSBridgeConfig.cookieHookExcludedPageRules)
-        if ajaxExcluded != ajaxHookExcludedForPage {
-            ajaxHookExcludedForPage = ajaxExcluded
-            applyAjaxHookState()
-        }
-        if cookieExcluded != cookieHookExcludedForPage {
-            cookieHookExcludedForPage = cookieExcluded
-            applyCookieHookState()
-        }
+        return (ajaxExcluded, cookieExcluded)
     }
 
-    private func applyCookieHookState() {
+    private func applyCookieHookState(live: Bool = true) {
         let set = storedEnableCookieSetHook && !cookieHookExcludedForPage
         let get = storedEnableCookieGetHook && !cookieHookExcludedForPage
-        evaluateConfigScript("window.CYLJSBridgeConfig.enableCookieSetHook(\(set ? 1 : 0))", key: "cookieSetHook")
-        evaluateConfigScript("window.CYLJSBridgeConfig.enableCookieGetHook(\(get ? 1 : 0))", key: "cookieGetHook")
+        let nextSet = storedEnableCookieSetHook && !nextCookieHookExcluded
+        let nextGet = storedEnableCookieGetHook && !nextCookieHookExcluded
+        evaluateConfigScript("window.CYLJSBridgeConfig.enableCookieSetHook(\(set ? 1 : 0))", forNextDocument: "window.CYLJSBridgeConfig.enableCookieSetHook(\(nextSet ? 1 : 0))", live: live, key: "cookieSetHook")
+        evaluateConfigScript("window.CYLJSBridgeConfig.enableCookieGetHook(\(get ? 1 : 0))", forNextDocument: "window.CYLJSBridgeConfig.enableCookieGetHook(\(nextGet ? 1 : 0))", live: live, key: "cookieGetHook")
     }
 
     // MARK: - [EN] reporting [CN] 上报
@@ -373,8 +420,8 @@ public class CYLJSBridgeConfig: NSObject {
     //      first page was ready reached only that page: the next page ran the user script of the old value.
     // [CN] 设置对当前页面生效（在其中执行脚本），也对之后的每个页面生效（document start 时的用户脚本；替换上一个值的脚本）。
     //      此前，在第一个页面就绪后设置的值只作用于该页面：下一个页面执行的仍是旧值的用户脚本。
-    private func evaluateConfigScript(_ script: String, key: String) {
-        if engine?.bridgeReady == true {
+    private func evaluateConfigScript(_ script: String, forNextDocument next: String, live: Bool, key: String) {
+        if live, engine?.bridgeReady == true {
             CYLJSBridgeJSExecutor.evaluateJavaScript(script, in: engine?.webView, completionHandler: nil)
         }
         guard let controller = engine?.webView?.configuration.userContentController else {
@@ -391,7 +438,7 @@ public class CYLJSBridgeConfig: NSObject {
                 controller.addUserScript(userScript)
             }
         }
-        let userScript = WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        let userScript = WKUserScript(source: next, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         controller.addUserScript(userScript)
         configUserScripts[key] = userScript
     }

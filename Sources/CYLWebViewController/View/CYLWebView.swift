@@ -344,6 +344,8 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
             }
         }
         pendingEntryStatus = nil
+        // [EN] The rules of the address that committed now switch the hooks of the page on screen (also for a page that returns from the page cache). [CN] 提交的地址的规则此时切换屏幕上页面的 hook（从页面缓存返回的页面也是）。
+        cylEngine?.config.pageCommitted(forPageURL: webView.url)
         navigationCommittedHandler?(webView)
         // [EN] Only when the start of this very navigation was seen (a `nil` navigation must not match a `nil` start). [CN] 仅当见到这次导航自己的开始（`nil` 不能与 `nil` 的开始相等）。
         if let navigation, navigation === provisionalNavigation, webView.url?.absoluteString == "about:blank" {
