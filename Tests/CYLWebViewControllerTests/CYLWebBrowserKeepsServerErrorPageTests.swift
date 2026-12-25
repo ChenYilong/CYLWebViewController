@@ -122,4 +122,36 @@ final class CYLWebBrowserKeepsServerErrorPageTests: XCTestCase {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
         assertKept("/status/404", "after Forward")
     }
+
+    // [EN] A kept 404 that commits while another tab is on screen is stored as a page without a status error, so Back to it in that tab shows it. Before, the mark was written only for the tab on screen and
+    //      the entry kept 404.
+    // [CN] 在另一个标签页位于屏幕上时提交的保留 404 被记为没有状态码错误的页面，因此在该标签页后退到它会显示它。此前只给屏幕上的标签页写标记，该条目保留 404。
+    func testAKept404ThatCommitsInABackgroundTabIsStoredAsAPage() {
+        browser.keepsServerErrorPage = true
+        loadAndSettle("/page")
+        let second = browser.openPage(nil)
+        browser.showPage(at: 0)
+        XCTAssertTrue(browser.currentWebView === web)
+        _ = web.load(URLRequest(url: url("/status/404")))
+        browser.showPage(at: 1)
+        XCTAssertFalse(browser.currentWebView === web, "another tab is on screen")
+        waitFor { self.web.url?.path == "/status/404" && !self.web.isLoading }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+        XCTAssertEqual(web.currentEntryStatus, 0, "stored as a page that loaded")
+        _ = second
+    }
+
+    // [EN] The status of an answer that never committed does not stay for a later navigation that gets no answer (a page from the page cache): a start and a failure of a navigation clear it.
+    // [CN] 从未提交的应答的状态码不会留给之后没有应答的导航（来自页面缓存的页面）：导航开始与导航失败都会清除它。
+    func testAStatusThatNeverCommittedIsClearedByTheNextStartAndByAFailure() {
+        web.pendingEntryStatus = 500
+        web.webView(web, didStartProvisionalNavigation: nil)
+        XCTAssertNil(web.pendingEntryStatus, "a new navigation starts without the old status")
+        web.pendingEntryStatus = 500
+        web.webView(web, didFailProvisionalNavigation: nil, withError: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+        XCTAssertNil(web.pendingEntryStatus)
+        web.pendingEntryStatus = 500
+        web.webView(web, didFail: nil, withError: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+        XCTAssertNil(web.pendingEntryStatus)
+    }
 }

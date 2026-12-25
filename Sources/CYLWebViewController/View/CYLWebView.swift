@@ -329,7 +329,19 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         provisionalNavigation = navigation
         provisionalURL = webView.url
         allowedActionsAtStart = allowedMainFrameActions
+        // [EN] The status of an answer that never committed (its body stalled and the load was stopped) must not reach the entry of a later navigation that gets no answer (a page from the page cache). [CN] 从未提交的应答（正文停滞、加载被停止）的状态码不能落到之后没有应答的导航（来自页面缓存的页面）的条目上。
+        pendingEntryStatus = nil
         realNavigationDelegate?.webView?(webView, didStartProvisionalNavigation: navigation)
+    }
+
+    // [EN] A server redirect of the provisional navigation asks the app's delegate again (its action counts in `allowedMainFrameActions`): the count the navigation started with moves along, so a failure after the redirect
+    //      still gives the page on screen its rules back (it is the same navigation; only a newer navigation changes the count behind its back).
+    // [CN] 供应阶段导航的服务器重定向会再次询问 App 的 delegate（其动作计入 `allowedMainFrameActions`）：导航开始时记下的计数随之移动，因此重定向之后的失败仍会让屏幕上的页面恢复它的规则
+    //      （仍是同一次导航；只有更新的导航才会在背后改变计数）。
+    @objc(webView:didReceiveServerRedirectForProvisionalNavigation:)
+    open func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        if navigation === provisionalNavigation { allowedActionsAtStart = allowedMainFrameActions }
+        realNavigationDelegate?.webView?(webView, didReceiveServerRedirectForProvisionalNavigation: navigation)
     }
 
     // [EN] Called when the page content starts to arrive.
@@ -394,6 +406,7 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         if navigation === provisionalNavigation, allowedActionsAtStart == allowedMainFrameActions {
             restorePageRulesOfTheShownPage()
         }
+        pendingEntryStatus = nil
         provisionalFailureCoveredShownPage = lastMainFrameActionType != .backForward && lastMainFrameActionType != .reload
         navigationFailureHandler?(webView, error)
         realNavigationDelegate?.webView?(webView, didFailProvisionalNavigation: navigation, withError: error)
@@ -401,6 +414,7 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
 
     @objc(webView:didFailNavigation:withError:)
     open func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        pendingEntryStatus = nil
         provisionalFailureCoveredShownPage = false
         navigationFailureHandler?(webView, error)
         realNavigationDelegate?.webView?(webView, didFail: navigation, withError: error)

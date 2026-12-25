@@ -514,12 +514,13 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         //      小于 400 的应答不是表单 POST 的页面。
         let http = response.response as? HTTPURLResponse
         (webView as? CYLWebView)?.retryLoadsWithGET = (http?.statusCode ?? 0) >= 400 && (webView as? CYLWebView)?.lastMainFrameMethod != "GET"
-        guard webView === currentWebView, let http else { return }
         // [EN] `keepsServerErrorPage`: the page the server sent for 401, 403 or 404 stays, as a page that loaded (not for an answer without a body: there is no page to keep). The web view remembers it as a
         //      page without a status error, so a Back to it later shows it too, whatever the switch says by then. [CN] `keepsServerErrorPage`：服务器为 401、403、404 发来的页面保留，按已加载的页面处理
         //      （没有正文的应答除外：没有页面可保留）。web view 把它记为没有状态码错误的页面，所以之后后退到它时同样显示，不论那时开关怎么设。
-        let keepsPage = keepsServerErrorPage && [401, 403, 404].contains(http.statusCode) && http.expectedContentLength != 0
+        // [EN] Written before the check of the tab on screen: a kept page that commits in a background tab is stored as a page without a status error too. [CN] 先于对屏幕上标签页的判断写入：在后台标签页提交的保留页面同样记为没有状态码错误的页面。
+        let keepsPage = keepsServerErrorPage && http != nil && [401, 403, 404].contains(http!.statusCode) && http!.expectedContentLength != 0
         if keepsPage { (webView as? CYLWebView)?.pendingEntryStatus = 0 }
+        guard webView === currentWebView, let http else { return }
         guard http.statusCode >= 400, !keepsPage else {
             // [EN] The same address answered well this time (it was entered again): the old error page leaves. [CN] 同一地址这次应答正常（再次输入了它）：旧的错误页退出。
             if statusFailureURL != nil, pageLoadState.showsFailure { pageLoadState.retryStarted() }

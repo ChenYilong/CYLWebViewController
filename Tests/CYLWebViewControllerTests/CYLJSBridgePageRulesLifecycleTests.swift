@@ -85,6 +85,30 @@ final class CYLJSBridgePageRulesLifecycleTests: XCTestCase {
         wait(for: [app.failed!], timeout: 60)
         settle(0.5)
         XCTAssertEqual(engine?.config.isAjaxHookActive, true, "the load failed: the page on screen has its own rules again")
+        XCTAssertEqual(scriptForTheNextDocument(of: webView), "window.CYLJSBridgeConfig.enableAjaxHook(1, 1)", "the script for the next document is the rules of the page on screen again (a frame added later gets them)")
+    }
+
+    // [EN] The same when the address that fails is reached through a redirect (the redirect asks the app's delegate again, so the count of allowed actions has moved by the time the load fails): the script for the next
+    //      document is the rules of the page on screen again. Before, it stayed the rules of the closed port (hook off) for the iframes that the page adds later.
+    // [CN] 失败的地址经由重定向到达时同样如此（重定向会再次询问 App 的 delegate，所以加载失败时允许动作的计数已经移动）：给下一个文档的脚本重新是屏幕上页面的规则。此前它一直是关闭端口的规则（hook 关闭），
+    //      页面之后添加的 iframe 会得到它。
+    func testAFailedLoadAfterARedirectGivesTheNextDocumentTheRulesOfThePageOnScreen() {
+        let dead = CYLLocalHTTPServer()
+        XCTAssertTrue(dead.start())
+        let closedPort = dead.port
+        dead.stop()
+        CYLJSBridgeConfig.ajaxHookExcludedPageRules = ["http://127.0.0.1:\(closedPort)"]
+        let webView = showHookedPage()
+        XCTAssertEqual(engine?.config.isAjaxHookActive, true)
+        server.redirectOrigin = "http://127.0.0.1:\(closedPort)"
+        let app = AppDelegate()
+        app.failed = expectation(description: "load failed")
+        webView.navigationDelegate = app
+        webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/rauth")!))
+        wait(for: [app.failed!], timeout: 60)
+        settle(0.5)
+        XCTAssertEqual(engine?.config.isAjaxHookActive, true, "the page on screen is untouched")
+        XCTAssertEqual(scriptForTheNextDocument(of: webView), "window.CYLJSBridgeConfig.enableAjaxHook(1, 1)")
     }
     // MARK: - [EN] the page on screen is switched when a page commits, not when a navigation starts [CN] 页面提交时才切换屏幕上的页面，而不是导航开始时
 
