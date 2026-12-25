@@ -373,6 +373,65 @@ class CYLNavigationRulesTest {
         assertEquals(null, report.failedAddress)
     }
 
+    private fun CYLGivenHtmlPage.open(url: String, index: Int, size: Int = index + 1) {
+        pageStarted(url)
+        committed(url, null, index, size)
+    }
+
+    @Test
+    fun backToTheGivenHtmlShowsItAgain() {
+        for (base in listOf(null, a)) {
+            val page = CYLGivenHtmlPage()
+            page.given(base)
+            val html = base ?: "about:blank"
+            page.committed(html, null, 0, 1)
+            page.open(b, 1)
+            assertFalse(page.isShown)
+            page.open(html, 0, 2)
+            assertTrue(page.isShown)
+            page.open(b, 1, 2)
+            assertFalse(page.isShown)
+        }
+    }
+
+    @Test
+    fun anotherPageAtTheHtmlsPlaceIsNotTheHtml() {
+        val page = CYLGivenHtmlPage()
+        page.given(a)
+        page.committed(a, null, 1, 2)
+        // [EN] Replaced at its own place. [CN] 在原位置被替换。
+        page.open(b, 1, 2)
+        page.open(a, 1, 2)
+        assertFalse(page.isShown)
+        // [EN] A new navigation from an earlier entry drops the HTML from the history. [CN] 从更早的记录发起的新导航会把 HTML 从历史中移除。
+        val dropped = CYLGivenHtmlPage()
+        dropped.given(null)
+        dropped.committed("about:blank", null, 2, 3)
+        dropped.open(b, 1, 2)
+        dropped.open(b, 2, 3)
+        dropped.open("about:blank", 2, 3)
+        assertFalse(dropped.isShown)
+    }
+
+    @Test
+    fun aPushStateOfTheHtmlAndAFailedLoadKeepIt() {
+        val page = CYLGivenHtmlPage()
+        page.given(a)
+        page.committed(a, null, 0, 1)
+        page.committed(a + "step", null, 1, 2)
+        assertTrue(page.isShown)
+        page.pageStarted(b)
+        page.committed(b, b, 2, 3)
+        assertTrue(page.isShown)
+    }
+
+    @Test
+    fun aPageThatWasNeverGivenIsNotShown() {
+        val page = CYLGivenHtmlPage()
+        page.open("about:blank", 0)
+        assertFalse(page.isShown)
+    }
+
     @Test
     fun oneFormQuestionIsOpenAtATime() {
         val log = ArrayList<String>()

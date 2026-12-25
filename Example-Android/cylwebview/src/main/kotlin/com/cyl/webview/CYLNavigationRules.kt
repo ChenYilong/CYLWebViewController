@@ -272,3 +272,54 @@ fun cylIsGivenHtmlAddress(url: String, baseUrl: String?): Boolean {
     fun plain(address: String) = address.substringBefore('#').trimEnd('/')
     return baseUrl != null && plain(url) == plain(baseUrl)
 }
+
+/**
+ * [EN] Whether the page shown is the one given as HTML text, which has no address to load again.
+ * [CN] 当前显示的页面是否为以 HTML 文本给出的页面（它没有可重新加载的地址）。
+ */
+class CYLGivenHtmlPage {
+    var isShown = false
+        private set
+    private var base: String? = null
+    // [EN] The HTML's place in the back / forward list; -1 when it is not known or gone. [CN] HTML 在后退 / 前进列表中的位置；未知或已不在时为 -1。
+    private var entry = -1
+    // [EN] A new document of another address: a `pushState` of the HTML has no page start before it. [CN] 另一地址的新文档：HTML 自身的 `pushState` 之前没有页面开始事件。
+    private var startedElsewhere = false
+
+    /** [EN] The HTML is given with [baseUrl]. [CN] 以 [baseUrl] 给出 HTML。 */
+    fun given(baseUrl: String?) {
+        isShown = true
+        startedElsewhere = false
+        base = baseUrl
+        entry = -1
+    }
+
+    fun pageStarted(url: String?) {
+        startedElsewhere = url != null && !cylIsGivenHtmlAddress(url, base)
+    }
+
+    /**
+     * [EN] A navigation committed [url], at [index] of a back / forward list of [size] entries. The first commit of the
+     *      HTML's address is its place: a commit there with such an address is the HTML again (Back, Forward).
+     *      [failedUrl]: the latest failed load, whose error document may commit.
+     * [CN] 导航提交了 [url]，位于长度为 [size] 的后退 / 前进列表的 [index] 处。首次提交 HTML 地址的位置即其所在位置：之后在该位置提交这样的
+     *      地址就是又回到了 HTML（后退、前进）。[failedUrl]：最近一次失败的加载，其错误文档可能被提交。
+     */
+    fun committed(url: String, failedUrl: String?, index: Int, size: Int) {
+        val given = cylIsGivenHtmlAddress(url, base)
+        if (isShown && entry < 0 && given) entry = index
+        if (startedElsewhere && url != failedUrl && !given) {
+            isShown = false
+            if (index == entry) entry = -1
+        } else if (index == entry && given) {
+            isShown = true
+        }
+        // [EN] A new navigation from an earlier entry dropped it. [CN] 从更早记录发起的新导航已将其移除。
+        if (size <= entry) entry = -1
+    }
+
+    /** [EN] The web view was made again: the history is new. [CN] WebView 已重建：历史记录是新的。 */
+    fun newHistory() {
+        entry = -1
+    }
+}

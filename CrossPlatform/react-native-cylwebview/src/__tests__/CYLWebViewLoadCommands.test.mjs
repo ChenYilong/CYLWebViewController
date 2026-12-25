@@ -55,15 +55,17 @@ test('a lost render process reports the history, and a repeated loss of an HTML 
   assert.match(container, /updateBackForwardButtons\(\)\s*showPageAfterRenderProcessLoss\(address, again\)\s*\}/);
   assert.match(container, /protected open fun showPageAfterRenderProcessLoss\(address: String\?, again: Boolean\)/);
   assert.doesNotMatch(view, /override fun onWebViewRenderProcessGone/);
-  assert.match(view, /override fun showPageAfterRenderProcessLoss\(address: String\?, again: Boolean\) \{\s*(?:\/\/[^\n]*\s*)*if \(!showsGivenHtml\) return super\.showPageAfterRenderProcessLoss\(address, again\)/);
+  assert.match(view, /override fun showPageAfterRenderProcessLoss\(address: String\?, again: Boolean\) \{\s*(?:\/\/[^\n]*\s*)*if \(!givenHtml\.isShown\) return super\.showPageAfterRenderProcessLoss\(address, again\)/);
   // [EN] A later failure of another kind resets it: Retry must not give old HTML. [CN] 之后其他类型的失败会重置它：“重试”不得给出旧的 HTML。
   assert.match(view, /override fun onPageLoadFailed\(url: String\?, description: String\?\) \{\s*retryGivesHtml = false\s*/);
   assert.match(view, /onPageLoadFailed\(loadedSource[^\n]*\n\s*retryGivesHtml = true/);
-  assert.match(view, /fun loadHtml\(html: String, baseUrl: String\?\) \{[\s\S]{0,200}showsGivenHtml = true/);
+  assert.match(view, /fun loadHtml\(html: String, baseUrl: String\?\) \{[\s\S]{0,200}givenHtml\.given\(baseUrl\)/);
   // [EN] At the same moment the container notes the address a new web view would load, not at first paint. [CN] 与容器记录“新 WebView 要加载的地址”同一时刻，而不是首帧绘制时。
   assert.match(container, /lastCommittedAddress = url\s*if \(url != null\) onHistoryCommitted\(url\)/);
-  assert.match(view, /override fun onHistoryCommitted\(url: String\) \{\s*(?:\/\/[^\n]*\s*)*if \(startedElsewhere && [^\n]*!cylIsGivenHtmlAddress\(url, givenHtmlBase\)\) showsGivenHtml = false/);
-  assert.match(view, /override fun onPageStarted\(url: String\?\) \{[\s\S]{0,300}startedElsewhere = url != null && !cylIsGivenHtmlAddress\(url, givenHtmlBase\)/);
+  assert.match(view, /override fun onHistoryCommitted\(url: String\) \{\s*val history = webView\.copyBackForwardList\(\)\s*givenHtml\.committed\(url, lastFailedUrl, history\.currentIndex, history\.size\)/);
+  assert.match(view, /override fun onPageStarted\(url: String\?\) \{[\s\S]{0,300}givenHtml\.pageStarted\(url\)/);
+  // [EN] A new web view has a new history. [CN] 新的 WebView 有新的历史记录。
+  assert.match(view, /override fun onWebViewCreated\(webView: CYLWebView\) \{\s*givenHtml\.newHistory\(\)/);
   assert.match(view, /override fun onRetryLoad\(\) \{\s*if \(!retryGivesHtml\) return super\.onRetryLoad\(\)\s*loadedSource = null\s*loadSourceIfChanged\(\)/);
 });
 
