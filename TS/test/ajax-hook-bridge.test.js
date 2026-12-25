@@ -56,6 +56,7 @@ function page(options) {
     XMLHttpRequest: OriginXhr,
     location: (options && options.location) || { protocol: 'https:', hostname: 'example.com', port: '', href: 'https://example.com/a' },
     crypto: options && options.crypto,
+    trustedTypes: options && options.trustedTypes,
     CYLJSBridge: {
       call(module, method, params) { native.push({ module, method, params }); },
       syncCall(module, method, params) {
@@ -1473,9 +1474,15 @@ test('where Trusted Types exist one policy named cylwebview is made, at the firs
   return withParser(async function () {
     const made = [];
     const policy = (name, rules) => { made.push(name); return { createHTML: (text) => ({ trusted: rules.createHTML(text) }) }; };
-    const p = page();
-    p.window.trustedTypes = { createPolicy: policy };
-    assert.deepStrictEqual(made, []);
+    // [EN] There before the script runs, as in a browser. [CN] 与浏览器一样，在脚本运行前就存在。
+    const p = page({ trustedTypes: { createPolicy: policy } });
+    const text = new p.window.XMLHttpRequest();
+    text.open('GET', '/t');
+    text.send();
+    await tick();
+    p.answer(ok(p.last('open').params.id, { responseText: 'plain' }));
+    assert.strictEqual(text.responseText, 'plain');
+    assert.deepStrictEqual(made, [], 'no policy at the start or for a text answer');
     for (let i = 0; i < 2; i++) {
       const xhr = new p.window.XMLHttpRequest();
       xhr.open('GET', '/d');
@@ -1489,23 +1496,28 @@ test('where Trusted Types exist one policy named cylwebview is made, at the firs
   });
 });
 
-test('a page that refuses the policy gets no document and one warning', function () {
+test('a page that refuses the policy has the plain text parsed, with one warning', function () {
+  // [EN] The browser decides: it takes a string where Trusted Types are not enforced or a default policy exists. [CN] 由浏览器决定：未强制 Trusted Types 或存在默认策略时接受字符串。
   return withParser(async function () {
     const p = page();
     p.window.trustedTypes = { createPolicy() { throw new TypeError('not in trusted-types'); } };
     const warnings = [];
     const before = console.warn;
     console.warn = (text) => warnings.push(text);
+    const read = async () => {
+      const xhr = new p.window.XMLHttpRequest();
+      xhr.open('GET', '/d');
+      xhr.responseType = 'document';
+      xhr.send();
+      await tick();
+      p.answer(ok(p.last('open').params.id, { headers: { 'Content-Type': 'text/html' }, responseText: '<p>' }));
+      return xhr.response;
+    };
     try {
-      for (let i = 0; i < 2; i++) {
-        const xhr = new p.window.XMLHttpRequest();
-        xhr.open('GET', '/d');
-        xhr.responseType = 'document';
-        xhr.send();
-        await tick();
-        p.answer(ok(p.last('open').params.id, { headers: { 'Content-Type': 'text/html' }, responseText: '<p>' }));
-        assert.strictEqual(xhr.response, null);
-      }
+      for (let i = 0; i < 2; i++) assert.strictEqual((await read()).text, '<p>');
+      // [EN] A page that enforces them without a default policy. [CN] 强制执行且没有默认策略的页面。
+      global.DOMParser = class { parseFromString() { throw new TypeError('requires TrustedHTML'); } };
+      assert.strictEqual(await read(), null);
     } finally {
       console.warn = before;
     }
@@ -1609,6 +1621,17 @@ test('a second send() without open() raises no second loadstart, whatever the fi
     xhr.send('abcdef');
     assert.strictEqual(log.filter((entry) => entry[0] === 'loadstart').length, first === null ? 0 : 1, String(first));
   }
+});
+
+test('two send() calls in one turn raise one loadstart', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/x');
+  const log = watchUpload(p, xhr);
+  xhr.send('abc');
+  xhr.send('abcdef');
+  await tick();
+  assert.strictEqual(log.filter((entry) => entry[0] === 'loadstart').length, 1);
 });
 
 test('no upload events for HEAD; a status 0 without errorType ends the upload with error', async function () {

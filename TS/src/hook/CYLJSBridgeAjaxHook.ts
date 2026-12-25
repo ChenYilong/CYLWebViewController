@@ -867,11 +867,13 @@ function endUpload(xhr: any, config: any, type: string) {
 // [CN] hook 的 Trusted Types 策略：第一个文档之前为 undefined，页面拒绝时为 null。
 let trustedPolicy: any;
 
-// [EN] `text` as `DOMParser` takes it on a page with `require-trusted-types-for 'script'`; null when the page refuses the
-//      policy `cylwebview`. The policy is made at the first document only: a page whose `trusted-types` list lacks the name
+// [EN] `text` as `DOMParser` takes it on a page with `require-trusted-types-for 'script'`; the plain text when the page
+//      refuses the policy `cylwebview`: the browser takes it where Trusted Types are not enforced or a default policy exists,
+//      and throws elsewhere. The policy is made at the first document only: a page whose `trusted-types` list lacks the name
 //      reports a violation.
-// [CN] 在带 `require-trusted-types-for 'script'` 的页面上交给 `DOMParser` 的 `text`；页面拒绝 `cylwebview` 策略时为 null。
-//      只在第一个文档时创建策略：`trusted-types` 列表中没有该名称的页面会上报一次违规。
+// [CN] 在带 `require-trusted-types-for 'script'` 的页面上交给 `DOMParser` 的 `text`；页面拒绝 `cylwebview` 策略时为原文本：
+//      未强制 Trusted Types 或存在默认策略时浏览器接受它，否则抛出异常。只在第一个文档时创建策略：`trusted-types` 列表中
+//      没有该名称的页面会上报一次违规。
 function trustedText(text: string): any {
 	const factory: any = (window as any).trustedTypes;
 	if (!factory || !factory.createPolicy) {
@@ -882,10 +884,10 @@ function trustedText(text: string): any {
 			trustedPolicy = factory.createPolicy('cylwebview', {createHTML: (value: string) => value});
 		} catch (e) {
 			trustedPolicy = null;
-			console.warn('CYLWebView: responseType "document" is null, the page refused the Trusted Types policy cylwebview: ' + (e && (e as any).message));
+			console.warn('CYLWebView: the page refused the Trusted Types policy cylwebview, so responseType "document" is null where Trusted Types are enforced without a default policy: ' + (e && (e as any).message));
 		}
 	}
-	return trustedPolicy ? trustedPolicy.createHTML(text) : null;
+	return trustedPolicy ? trustedPolicy.createHTML(text) : text;
 }
 
 // [EN] The document of a `responseType` of `document`: HTML and XML types, XML without a type; null for another type or
@@ -904,9 +906,6 @@ function parseDocument(text: any, contentType: any): any {
 		mime : 'application/xml';
 	try {
 		const source: any = trustedText(text);
-		if (source === null) {
-			return null;
-		}
 		const parsed: any = new DOMParser().parseFromString(source, type);
 		// [EN] Browsers put their error element in the XHTML namespace; the answer may have its own `parsererror`.
 		// [CN] 浏览器把错误元素放在 XHTML 命名空间中；应答自身可能也有 `parsererror` 元素。
