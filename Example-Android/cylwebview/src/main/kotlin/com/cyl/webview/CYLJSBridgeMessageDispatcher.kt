@@ -9,11 +9,11 @@ import java.util.concurrent.Executor
  *      `{module, method, data, callbackId}`; native answers `{messageType: "callback", callbackId, data}` or sends
  *      `{messageType: "event", eventName, data}` through `window.CYLJSBridge._handleMessageFromNative(string)`.
  *      A call that cannot be done is answered too, when the page gave a callback: the data is
- *      `{"error": "moduleNotFound" | "methodNotFound" | "failed", "message": text}`, the same on every platform that is
- *      not iOS (iOS sends nothing). A sync call that cannot be done returns null, as on iOS.
+ *      `{"error": "moduleNotFound" | "methodNotFound" | "failed", "message": text}`, the same on every platform. A sync
+ *      call that cannot be done returns null.
  * [CN] 在页面与模块之间分发消息。不依赖任何 Android 类，可在 JVM 上测试。消息格式与 iOS 核心一致。
  *      无法完成的调用在页面带回调时也会应答：数据为 `{"error": "moduleNotFound" | "methodNotFound" | "failed", "message": 文本}`，
- *      非 iOS 各平台一致（iOS 不应答）。无法完成的同步调用返回 null，与 iOS 相同。
+ *      各平台一致。无法完成的同步调用返回 null。
  *
  * @param mainExecutor [EN] runs module methods that name no executor. [CN] 执行未指定线程的模块方法。
  * @param evaluateJavaScript [EN] runs a script in the page; called from any thread. [CN] 在页面中执行脚本；可能在任意线程调用。
@@ -96,7 +96,7 @@ class CYLJSBridgeMessageDispatcher(
                 }
             }
         }
-        invoke(message.optString("module", ""), message.optString("method", ""), message.optJSONObject("data"), callback, sync = false, caller = caller, reply = reply)
+        invoke(name(message, "module"), name(message, "method"), message.optJSONObject("data"), callback, sync = false, caller = caller, reply = reply)
     }
 
     /** [EN] A call from native code, or from the page, into a module. [CN] 来自原生代码或页面的模块调用。 */
@@ -131,8 +131,8 @@ class CYLJSBridgeMessageDispatcher(
         } catch (e: Exception) {
             return null
         }
-        val module = moduleRegister.getModule(message.optString("module", "")) ?: return null
-        val mapped = module.methodInvokeMapper[message.optString("method", "")]?.split(".")
+        val module = moduleRegister.getModule(name(message, "module")) ?: return null
+        val mapped = module.methodInvokeMapper[name(message, "method")]?.split(".")
         if (mapped != null && mapped.size == 2) return moduleRegister.getModule(mapped[0])?.syncCallExecutor
         return module.syncCallExecutor
     }
@@ -146,10 +146,13 @@ class CYLJSBridgeMessageDispatcher(
             return null
         }
         var result: JSONObject? = null
-        invoke(message.optString("module", ""), message.optString("method", ""), message.optJSONObject("data"),
+        invoke(name(message, "module"), name(message, "method"), message.optJSONObject("data"),
             CYLJSBridgeResponseCallback { result = it }, sync = true, caller = caller)
         return result?.takeIf { it.length() > 0 }?.toString()
     }
+
+    // [EN] Android's `optString` reads a JSON `null` as the text "null". [CN] Android 的 `optString` 把 JSON `null` 读成文本 "null"。
+    private fun name(message: JSONObject, key: String): String = if (message.isNull(key)) "" else message.optString(key, "")
 
     private fun invoke(moduleName: String, methodName: String, data: JSONObject?, callback: CYLJSBridgeResponseCallback?, sync: Boolean, caller: String? = null,
         reply: ((String) -> Unit)? = null) {

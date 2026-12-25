@@ -20,9 +20,9 @@ function cylText(value) {
 }
 
 /**
- * [EN] The data of an answer that reports a failure, the same on every platform that is not iOS:
+ * [EN] The data of an answer that reports a failure, the same on every platform:
  *      {error: "moduleNotFound" | "methodNotFound" | "failed", message} (docs/CrossPlatform.md, "Failures").
- * [CN] 报告失败的应答数据，非 iOS 各平台一致：{error: "moduleNotFound" | "methodNotFound" | "failed", message}。
+ * [CN] 报告失败的应答数据，各平台一致：{error: "moduleNotFound" | "methodNotFound" | "failed", message}。
  */
 function cylJSBridgeError(error, message) {
   return { error, message }
