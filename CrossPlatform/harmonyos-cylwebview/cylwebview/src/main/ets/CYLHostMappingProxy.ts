@@ -456,30 +456,41 @@ export const CYL_FLUSH_LIMIT_MS = 5000;
 //      所以经由较慢一端、超过该大小的上传或下载会失败。
 export const CYL_MAX_QUEUED_BYTES = 64 * 1024 * 1024;
 export const CYL_MAX_HELD_BYTES = 128 * 1024 * 1024;
+// [EN] The first bytes a connection holds are outside the total, so connections that fill it do not end all the others. [CN] 每个连接最初持有的字节不计入总量，占满总量的连接不会使其他连接全部结束。
+export const CYL_FREE_HELD_BYTES = 1024 * 1024;
 
-/** [EN] The bytes all connections may hold together. [CN] 所有连接合计可持有的字节数。 */
+/** [EN] The bytes all connections may hold together, not counting the first `free` of each. [CN] 所有连接合计可持有的字节数，各连接最初的 `free` 字节不计。 */
 export class CYLByteBudget {
   used: number = 0;
   private limit: number;
+  private free: number;
 
-  constructor(limit: number) {
+  constructor(limit: number, free: number = 0) {
     this.limit = limit;
+    this.free = free;
   }
 
-  take(count: number): boolean {
-    if (this.used + count > this.limit) {
+  /** [EN] `count` more bytes for a connection that holds `held`. [CN] 已持有 `held` 字节的连接再持有 `count` 字节。 */
+  take(count: number, held: number = 0): boolean {
+    const charged: number = this.charged(count, held);
+    if (this.used + charged > this.limit) {
       return false;
     }
-    this.used += count;
+    this.used += charged;
     return true;
   }
 
-  give(count: number): void {
-    this.used -= count;
+  /** [EN] `count` bytes back from a connection that holds `held` afterwards. [CN] 连接归还 `count` 字节后持有 `held` 字节。 */
+  give(count: number, held: number = 0): void {
+    this.used -= this.charged(count, held);
+  }
+
+  private charged(count: number, held: number): number {
+    return Math.max(0, held + count - this.free) - Math.max(0, held - this.free);
   }
 }
 
-const CYL_PROXY_BUDGET = new CYLByteBudget(CYL_MAX_HELD_BYTES);
+const CYL_PROXY_BUDGET = new CYLByteBudget(CYL_MAX_HELD_BYTES, CYL_FREE_HELD_BYTES);
 
 /**
  * [EN] Sends one after another: a socket `send` is asynchronous, so two un-awaited calls can overlap and a close can cut the last one off.
@@ -523,7 +534,7 @@ export class CYLOrderedWriter {
       return;
     }
     const count: number = bytes.length;
-    if (this.queued + count > this.maxQueued || !this.budget.take(count)) {
+    if (this.queued + count > this.maxQueued || !this.budget.take(count, this.queued)) {
       this.fail();
       return;
     }
@@ -535,7 +546,7 @@ export class CYLOrderedWriter {
   private sent(count: number): void {
     if (!this.shut) {
       this.queued -= count;
-      this.budget.give(count);
+      this.budget.give(count, this.queued);
     }
   }
 
@@ -745,7 +756,7 @@ export class CYLConnectSession {
       return;
     }
     const limit: number = this.forward === null ? CYL_MAX_PENDING_BYTES : CYL_MAX_PENDING_HTTP_BYTES;
-    if (this.pendingBytes + bytes.length > limit || !this.budget.take(bytes.length)) {
+    if (this.pendingBytes + bytes.length > limit || !this.budget.take(bytes.length, this.pendingBytes)) {
       this.fail(this.forward === null ? ENCODER_BAD_REQUEST : ENCODER_TOO_LARGE);
       return;
     }
@@ -996,13 +1007,6 @@ export class CYLConnectSession {
   }
 }
 
-/**
- * [EN] The mapping the proxy answers from: an entry wins, any other host is left to the system resolver. The mapping is also the
- *      allow-list for local targets: any app on the phone can reach the proxy, so an unmapped host that resolves to a loopback,
- *      private or link-local address gets no address (the client gets a 502). Map an intranet host ("host=ip") to reach it.
- * [CN] 代理据以应答的映射：有条目则使用，其他主机交给系统解析。映射同时是本地目标的白名单：手机上任何 App 都能连到代理，
- *      因此解析到回环、私有或链路本地地址的未映射主机得不到地址（客户端收到 502）。内网主机需用“host=ip”映射后才能访问。
- */
 // [EN] A system answer as a list, without local addresses unless they are allowed; null when nothing is left. [CN] 系统应答转为列表，除非允许否则去掉本地地址；没有剩余时返回 null。
 function cylUsableAddresses(answer: string | string[] | null, localAllowed: boolean): string[] | null {
   const all: string[] = answer === null ? [] : (typeof answer === 'string' ? [answer] : answer);
@@ -1010,6 +1014,13 @@ function cylUsableAddresses(answer: string | string[] | null, localAllowed: bool
   return usable.length > 0 ? usable : null;
 }
 
+/**
+ * [EN] The mapping the proxy answers from: an entry wins, any other host is left to the system resolver. The mapping is also the
+ *      allow-list for local targets: any app on the phone can reach the proxy, so an unmapped host that resolves to a loopback,
+ *      private or link-local address gets no address (the client gets a 502). Map an intranet host ("host=ip") to reach it.
+ * [CN] 代理据以应答的映射：有条目则使用，其他主机交给系统解析。映射同时是本地目标的白名单：手机上任何 App 都能连到代理，
+ *      因此解析到回环、私有或链路本地地址的未映射主机得不到地址（客户端收到 502）。内网主机需用“host=ip”映射后才能访问。
+ */
 export class CYLHostMappingTable {
   private entries: Map<string, string[]> = new Map<string, string[]>();
   /** [EN] Whether a mapped host whose addresses all fail is looked up with the system DNS afterwards. Default true, as on Android and iOS. [CN] 映射地址全部失败的主机之后是否改用系统 DNS。默认 true，与 Android、iOS 一致。 */

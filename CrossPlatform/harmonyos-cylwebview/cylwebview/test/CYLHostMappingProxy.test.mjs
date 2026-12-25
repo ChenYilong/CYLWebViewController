@@ -790,6 +790,28 @@ test('queued bytes are limited per connection and over all connections; the conn
   assert.deepEqual([m.CYL_MAX_QUEUED_BYTES, m.CYL_MAX_HELD_BYTES], [64 * 1024 * 1024, 128 * 1024 * 1024]);
 });
 
+test('stalled connections that fill the total do not end a connection that holds little', () => {
+  const writer = () => {
+    const socket = manualSocket();
+    return { socket, writer: new m.CYLOrderedWriter(socket.send, socket.close, 0) };
+  };
+  const mib = 1024 * 1024;
+  const stalled = [writer(), writer(), writer()];
+  stalled[0].writer.write(new Uint8Array(64 * mib));
+  stalled[1].writer.write(new Uint8Array(64 * mib));
+  stalled[2].writer.write(new Uint8Array(3 * mib));
+  const small = writer();
+  small.writer.write(new Uint8Array(mib));
+  assert.equal(small.socket.log.closed, 0, 'the first MiB of a connection is outside the total');
+  small.writer.write(new Uint8Array(1));
+  assert.equal(small.socket.log.closed, 1, 'more than that counts, and the total is full');
+  for (const s of stalled) s.writer.close(true);
+  const next = writer();
+  next.writer.write(new Uint8Array(2 * mib));
+  assert.equal(next.socket.log.closed, 0, 'everything was given back');
+  next.writer.close(true);
+});
+
 // [EN] A connection that is held: the head is fed, then the body in pieces. [CN] 暂不放行的连接：先送请求头，再分块送请求体。
 async function held(head, budget) {
   let release;
