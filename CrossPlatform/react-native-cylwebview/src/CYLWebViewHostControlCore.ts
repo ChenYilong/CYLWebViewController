@@ -54,9 +54,9 @@ export const createCYLWebViewHostControl = (
   /**
    * [EN] The pages the Ajax hook works for, as origin rules ("*", "https://example.com", a "*." host, "https://"), with the
    *      name, syntax and default (`*`) of iOS. Each frame is matched by its own origin. For all web views; a change holds
-   *      from the next page that is loaded. No effect without the Android native module.
+   *      from the load after it: a page that is loading meanwhile may keep the old script until a reload. No effect without the Android native module.
    * [CN] Ajax hook 生效的页面，以来源规则表示，名称、语法与默认值（`*`）与 iOS 相同。每个 frame 按自身的源匹配。对所有 WebView 生效；
-   *      修改自下一个加载的页面起生效。没有 Android 原生模块时无效果。
+   *      修改自之后发起的加载起生效：修改时正在加载的页面可能沿用旧脚本，直到刷新。没有 Android 原生模块时无效果。
    */
   setAjaxHookIncludedPageRules: async (rules: string[]): Promise<void> => {
     await native?.setAjaxHookIncludedPageRules?.(rules);

@@ -69,11 +69,11 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
          *      "https://": the syntax of `allowedOriginRules`), as `ajaxHookIncludedPageRules` of iOS. Default `*`. With
          *      [ajaxHookExcludedPageRules] it is decided for each frame by the frame's own origin (iOS decides once, by the
          *      main page). A frame outside keeps its own `XMLHttpRequest` and `fetch`; native code refuses its hooked requests.
-         *      For all web views; set on the main thread. A change holds from the next page that is loaded.
+         *      For all web views; set on the main thread. A change holds from the load after it: a page that is loading meanwhile may keep the old script until a reload.
          * [CN] Ajax hook 生效的页面，以来源规则表示（与 `allowedOriginRules` 语法相同），同 iOS 的 `ajaxHookIncludedPageRules`。
          *      默认 `*`。它与 [ajaxHookExcludedPageRules] 按每个 frame 自身的源决定（iOS 按主页面决定一次）。规则之外的 frame
          *      保留自身的 `XMLHttpRequest` 与 `fetch`；原生拒绝其经 hook 发出的请求。对所有 WebView 生效；在主线程设置。
-         *      修改自下一个加载的页面起生效。
+         *      修改自之后发起的加载起生效：修改时正在加载的页面可能沿用旧脚本，直到刷新。
          */
         @JvmStatic
         var ajaxHookIncludedPageRules: Set<String> = setOf("*")

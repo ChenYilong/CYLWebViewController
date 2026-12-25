@@ -280,8 +280,8 @@ class CYLJSBridgeConfig {
   static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLJSBridgeConfig');
 
   /// [EN] The pages the Ajax hook works for, as origin rules ("*", "https://example.com", a "*." host, "https://").
-  ///      Default `*`. Each frame is matched by its own origin. A change holds from the next page that is loaded.
-  /// [CN] Ajax hook 生效的页面，以来源规则表示。默认 `*`。每个 frame 按自身的源匹配。修改自下一个加载的页面起生效。
+  ///      Default `*`. Each frame is matched by its own origin. A change holds from the load after it: a page that is loading meanwhile may keep the old script until a reload.
+  /// [CN] Ajax hook 生效的页面，以来源规则表示。默认 `*`。每个 frame 按自身的源匹配。修改自之后发起的加载起生效：修改时正在加载的页面可能沿用旧脚本，直到刷新。
   static Future<void> setAjaxHookIncludedPageRules(Set<String> rules) => _set('setAjaxHookIncludedPageRules', rules);
 
   /// [EN] The pages the Ajax hook is off for, whatever the included rules say. Default empty.
