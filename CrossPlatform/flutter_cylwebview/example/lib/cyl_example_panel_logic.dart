@@ -25,7 +25,7 @@ String cylStatusTitle(CYLStatus status) => switch (status) {
       _ => cylStatusLabel(status),
     };
 
-/// [EN] The reason of a card that needs the Android local web server (Flutter has none). [CN] 需要 Android 本地服务的卡片的原因（Flutter 没有）。
+/// [EN] The reason of a card that needs the local web server, where there is none (not Android). [CN] 需要本地 Web 服务、而当前平台没有（非 Android）时卡片的原因。
 const String cylNeedsLocalServer = 'needs the local web server, which the package has on Android only';
 
 /// [EN] Why the self-check page cannot run here. [CN] 自检页面在此不能运行的原因。

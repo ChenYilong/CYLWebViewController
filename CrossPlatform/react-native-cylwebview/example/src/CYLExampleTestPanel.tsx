@@ -88,6 +88,10 @@ const demos = cylShowcaseDemos(cylExampleTestData, locale, Platform.OS === 'andr
 //      server serves here is test data only. [CN] JavaScript 进程内使用同一个令牌，服务只应答带它的请求。`Math.random` 不是密码学随机源：这里
 //      提供的只是测试数据。
 const serverToken = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+// [EN] Beside the token on purpose: Fast Refresh runs this module again (a new token) and keeps a component's refs, so the server of
+//      the old token has to be stopped once per module. [CN] 特意与令牌放在一起：Fast Refresh 会重新执行本模块（令牌改变）而保留组件的
+//      ref，因此旧令牌的服务要按模块停止一次。
+let serverStopped = false;
 
 /** [EN] The log of the switch `eventLog`; `App` starts it. [CN] 开关 `eventLog` 的日志；由 `App` 启动。 */
 export const cylExampleEventLog = createCYLEventLog(CYLWebViewHostControl);
@@ -367,14 +371,12 @@ export function CYLExampleTestPanel({ loadAndWait, onClose, onOpenDemo }: { load
 
   const fieldOf = (card: CYLCard) => fieldsRef.current[card.id] ?? card.mapping;
 
-  const serverStoppedRef = useRef(false);
-
-  // [EN] Starts the server, or gets the running one. The first time a server left from before a JavaScript reload is stopped: it has another
-  //      token. [CN] 启动服务或取得运行中的服务。第一次时先停止 JavaScript 重新加载前遗留的服务：它使用另一个令牌。
+  // [EN] Starts the server, or gets the running one. The first time a server left from before a Fast Refresh is stopped: it has another
+  //      token. [CN] 启动服务或取得运行中的服务。第一次时先停止 Fast Refresh 之前遗留的服务：它使用另一个令牌。
   async function localUrl(url: string): Promise<string> {
-    if (!serverStoppedRef.current) {
+    if (!serverStopped) {
       await CYLLocalServer.stop();
-      serverStoppedRef.current = true;
+      serverStopped = true;
     }
     const server = await CYLLocalServer.start({ token: serverToken, exampleRoutes: true, allowedHosts: ['api.cyl.test'] });
     if (server === null) {

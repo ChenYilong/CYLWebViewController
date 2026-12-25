@@ -2,12 +2,12 @@
  * [EN] The pure logic of "Test panel v2" (docs/Example-Test-Panel.md, Panel v2), aligned with the Android panel (PR #61,
  *      `CYLExamplePanelModel.kt`): the scenario cards, the status model, the verdict wording, the ON / OFF comparison, the plain
  *      words of a check, the Run all queue and the locale pick. Every sentence and rule is the Android one; where React Native cannot
- *      do something (the local web server, the cookie store, a switch without a JavaScript call) the card keeps its own reason text
+ *      do something (the local web server except on Android, the cookie store, a switch without a JavaScript call) the card keeps its own reason text
  *      in Android's sentence shape. No import at all (not even React Native or `cylTestPanelLogic.ts`), so Node runs its test and
  *      `tsc --strict` checks it alone (`node --test --experimental-strip-types example/src/__tests__/cylPanelV2Logic.test.mjs`).
  * [CN] "测试面板 v2"的纯逻辑（docs/Example-Test-Panel.md，Panel v2），与 Android 面板（PR #61，`CYLExamplePanelModel.kt`）对齐：
  *      场景卡片、状态模型、结论措辞、开 / 关对比、检查项白话名称、"全部自动运行"队列、语言选择。每个句子与规则都是 Android 的；
- *      React Native 做不到的事（本地 Web 服务、Cookie 存储、没有 JavaScript 调用的开关）保留自己的原因文字，句式用 Android 的。
+ *      React Native 做不到的事（Android 之外的本地 Web 服务、Cookie 存储、没有 JavaScript 调用的开关）保留自己的原因文字，句式用 Android 的。
  *      不引用任何模块（连 React Native 与 `cylTestPanelLogic.ts` 都不引用），因此 Node 可运行其测试，`tsc --strict` 可单独检查。
  */
 

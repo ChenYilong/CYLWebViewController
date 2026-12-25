@@ -61,7 +61,7 @@ registerHooks({
     if (specifier in reactUrls) {
       return { url: reactUrls[specifier], shortCircuit: true };
     }
-    if (specifier.startsWith('./cyl') && !/\.tsx?$/.test(specifier) && context.parentURL?.endsWith('.tsx')) {
+    if (specifier.startsWith('./cyl') && !/\.tsx?$/.test(specifier) && context.parentURL?.split('?')[0].endsWith('.tsx')) {
       return nextResolve(specifier + '.ts', context);
     }
     return nextResolve(specifier, context);
@@ -74,7 +74,8 @@ registerHooks({
         .join('\n');
       return { format: 'module', source, shortCircuit: true };
     }
-    if (url.endsWith('.tsx')) {
+    // [EN] `?fresh` gives a second copy of a module, with its own module state. [CN] `?fresh` 得到模块的另一个副本，有自己的模块状态。
+    if (url.split('?')[0].endsWith('.tsx')) {
       const { outputText } = ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), {
         compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
       });
@@ -99,11 +100,11 @@ const texts = (tree) => tree.root.findAll((n) => n.type === 'Text').map(textOf);
 // [EN] The titles of every tag (a card's status is one). [CN] 所有标签的标题（卡片状态是其中之一）。
 const tagTitles = (tree) => tree.root.findAll((n) => n.type === 'CylTagListView').flatMap((n) => n.props.configuration.sections.flatMap((s) => s.items.map((i) => i.title)));
 
-async function render(loadAndWait) {
+async function render(loadAndWait, Panel = CYLExampleTestPanel) {
   reset();
   let tree;
   await React.act(async () => {
-    tree = renderer.create(React.createElement(CYLExampleTestPanel, {
+    tree = renderer.create(React.createElement(Panel, {
       onClose: () => {},
       loadAndWait: (url, limit) => { native.loads.push(url); return loadAndWait(url, limit); },
     }));
@@ -187,21 +188,24 @@ test('Run all runs the queue one by one and says when it is done', async () => {
 // [CN] 本地卡片用令牌启动服务并加载其地址；服务启动失败时给出信息且不加载。
 test('a local server card starts the server and loads from it', async () => {
   const card = cards.find((c) => c.id === 'localCookie');
-  let tree = await render(loaded);
+  // [EN] A module that has not started a server yet. [CN] 尚未启动过服务的模块副本。
+  const { CYLExampleTestPanel: Panel } = await import('../CYLExampleTestPanel.tsx?fresh');
+  let tree = await render(loaded, Panel);
   await open(tree, card);
   await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
-  // [EN] A server left from before a JS reload has another token: it is stopped first. [CN] JS 重新加载前遗留的服务使用另一个令牌：先停止它。
+  // [EN] After Fast Refresh the module has a new token while the server of the old one runs: it is stopped first. [CN] Fast Refresh 之后模块换了新令牌，而旧令牌的服务还在运行：先停止它。
   assert.deepEqual(native.server, ['stop', 'start']);
   const token = native.tokens[0];
   assert.match(token, /^[0-9a-f]{32}$/);
   assert.equal(native.loads.at(-1), 'http://127.0.0.1:4321/cookie?token=' + token);
   await React.act(async () => tree.unmount());
-  tree = await render(loaded);
+  // [EN] Once per module, not once per mounted panel. [CN] 每个模块只停一次，而不是每个挂载的面板各停一次。
+  tree = await render(loaded, Panel);
   native.failServer = true;
   await open(tree, card);
   await tap(tree, 'Run');
   // [EN] A reopened panel asks the same way. [CN] 重新打开的面板以同样方式请求。
-  assert.deepEqual(native.server, ['stop', 'start']);
+  assert.deepEqual(native.server, ['start']);
   assert.deepEqual(native.loads, []);
   assert.ok(texts(tree).some((t) => t.includes('no port')), texts(tree).join('|'));
   await React.act(async () => tree.unmount());
