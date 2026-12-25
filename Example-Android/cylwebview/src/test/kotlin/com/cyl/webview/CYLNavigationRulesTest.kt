@@ -523,4 +523,64 @@ class CYLNavigationRulesTest {
         // [EN] The page with the form keeps its address. [CN] 表单所在页面保留自己的地址。
         assertFalse("addressChanged(failed)" in source)
     }
+
+    @Test
+    fun aLaterRequestForgetsTheFailedAddress() {
+        val report = CYLLoadReport()
+        report.newLoad()
+        report.failed("https://f.example/")
+        // [EN] A form POST of the page that is still loaded: no link callback, no page start. [CN] 仍在加载中的页面提交表单：没有链接回调，也没有页面开始。
+        report.requested()
+        report.progressShown(10)
+        assertTrue(report.progressShown(100))
+        assertEquals(null, report.failedAddress)
+        val source = java.io.File("src/main/kotlin/com/cyl/webview/CYLWebViewContainer.kt").readText().replace("\r\n", "\n")
+        assertTrue(Regex("requestedAddress = request\\.url\\?\\.toString\\(\\)\\s*loadReport\\.requested\\(\\)").containsMatchIn(source))
+    }
+
+    @Test
+    fun aLinkToTheHtmlsAddressAfterBackIsNotTheHtml() {
+        val page = CYLGivenHtmlPage()
+        page.open("https://a.example/start", 0)
+        page.given(a)
+        page.committed(a, null, 1, 2)
+        page.open("https://a.example/start", 0, 2)
+        page.newNavigation()
+        page.open(a, 1, 2)
+        assertFalse(page.isShown)
+        // [EN] The HTML left the history: Forward to that place is the server's page. [CN] HTML 已离开历史记录：前进到该位置是服务器的页面。
+        page.open("https://a.example/start", 0, 2)
+        page.open(a, 1, 2)
+        assertFalse(page.isShown)
+    }
+
+    @Test
+    fun aLinkFromTheHtmlLeavesItAndBackShowsItAgain() {
+        val page = CYLGivenHtmlPage()
+        page.given(a)
+        page.committed(a, null, 0, 1)
+        page.newNavigation()
+        // [EN] A server redirect starts a second page for the same navigation. [CN] 服务器重定向会为同一次导航再开始一个页面。
+        page.pageStarted("https://b.example/r")
+        page.open(a, 1, 2)
+        assertFalse(page.isShown)
+        page.open(a, 0, 2)
+        assertTrue(page.isShown)
+        // [EN] A fragment link starts no page; a navigation that never commits ends with its load. [CN] 片段链接不开始页面；从未提交的导航随其加载结束。
+        page.newNavigation()
+        page.committed(a + "#part", null, 1, 2)
+        assertTrue(page.isShown)
+        page.newNavigation()
+        page.ended()
+        page.open(a, 0, 2)
+        assertTrue(page.isShown)
+    }
+
+    @Test
+    fun theNavigationsThatAreNewAreTold() {
+        fun read(path: String) = java.io.File(path).readText().replace("\r\n", "\n")
+        val container = read("src/main/kotlin/com/cyl/webview/CYLWebViewContainer.kt")
+        assertTrue(Regex("if \\(!overridden && request\\.isForMainFrame && !request\\.isRedirect\\) onNewNavigation\\(\\)").containsMatchIn(container))
+        assertEquals(3, Regex("\\n +onNewNavigation\\(\\)|\\) onNewNavigation\\(\\)").findAll(container).count())
+    }
 }

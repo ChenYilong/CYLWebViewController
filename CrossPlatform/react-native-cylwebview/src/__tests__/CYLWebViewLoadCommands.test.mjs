@@ -78,3 +78,12 @@ test('every test file is in a test script', () => {
     }
   }
 });
+
+// [EN] The given HTML leaves only for a new navigation: the view tells the core's record about each. [CN] 给出的 HTML 只因新的导航而离开：视图把每次新导航告知核心的记录。
+test('the view tells the given HTML about new navigations and ended loads', () => {
+  const view = read(native + 'CylwebviewView.kt');
+  assert.match(view, /override fun onNewNavigation\(\) \{\s*super\.onNewNavigation\(\)\s*givenHtml\.newNavigation\(\)/);
+  assert.match(view, /override fun onPageFinished\(url: String\?\) \{\s*super\.onPageFinished\(url\)\s*givenHtml\.ended\(\)/);
+  assert.match(view, /fun loadDirectly\(url: String\) \{\s*onNewNavigation\(\)\s*webView\.loadUrl\(url\)/);
+  assert.match(view, /container\.loadDirectly\(CYLSearchURLCompletion\.completedURL\(text\)\)/);
+});

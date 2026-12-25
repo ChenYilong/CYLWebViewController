@@ -98,6 +98,17 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
       loadSourceIfChanged()
     }
 
+    override fun onNewNavigation() {
+      super.onNewNavigation()
+      givenHtml.newNavigation()
+    }
+
+    // [EN] A load that goes to the web view directly is a new navigation too. [CN] 直接交给 WebView 的加载也是一次新的导航。
+    fun loadDirectly(url: String) {
+      onNewNavigation()
+      webView.loadUrl(url)
+    }
+
     fun loadHtml(html: String, baseUrl: String?) {
       willLoad()
       givenHtml.given(baseUrl)
@@ -136,6 +147,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
 
     override fun onPageFinished(url: String?) {
       super.onPageFinished(url)
+      givenHtml.ended()
       sendLoadState("finished", url = url)
     }
 
@@ -247,7 +259,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
   fun loadAddress(text: String) {
     val addressBar = container.addressBar
     if (addressBar == null) {
-      webView.loadUrl(CYLSearchURLCompletion.completedURL(text))
+      container.loadDirectly(CYLSearchURLCompletion.completedURL(text))
       return
     }
     addressBar.text = text

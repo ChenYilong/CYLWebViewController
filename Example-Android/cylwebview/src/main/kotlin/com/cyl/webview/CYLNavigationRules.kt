@@ -137,6 +137,7 @@ internal class CYLLoadReport {
     }
 
     /** [EN] The address of a failed load, for its trailing end. [CN] 失败加载的地址，供其后续的结束事件使用。 */
+    @Volatile
     var failedAddress: String? = null
         private set
 
@@ -148,6 +149,11 @@ internal class CYLLoadReport {
     }
 
     /** [EN] True when a load was open: the container then reports its end itself. [CN] 有未结束的加载时返回 true，由容器自行上报其结束。 */
+    /** [EN] The main frame asked for a page: an earlier failure is not its address. [CN] 主 frame 请求了页面：此前失败的地址与它无关。 */
+    fun requested() {
+        failedAddress = null
+    }
+
     fun stopped(): Boolean {
         val wasOpen = open
         dropsProgress = true
@@ -290,12 +296,25 @@ class CYLGivenHtmlPage {
     fun given(baseUrl: String?) {
         isShown = true
         startedElsewhere = false
+        leaving = false
         base = baseUrl
         entry = -1
     }
 
+    // [EN] A new navigation is on its way (a link, the app's load): what commits next is not a step through the history. [CN] 新的导航正在进行（链接、App 发起的加载）：接下来提交的不是历史记录中的前进后退。
+    private var leaving = false
+
+    fun newNavigation() {
+        leaving = true
+    }
+
+    /** [EN] The load ended: a navigation that never committed is over. [CN] 加载结束：从未提交的导航到此为止。 */
+    fun ended() {
+        leaving = false
+    }
+
     fun pageStarted(url: String?) {
-        startedElsewhere = url != null && !cylIsGivenHtmlAddress(url, base)
+        startedElsewhere = url != null && (leaving || !cylIsGivenHtmlAddress(url, base))
     }
 
     /**
@@ -310,7 +329,9 @@ class CYLGivenHtmlPage {
         if (size <= entry) entry = -1
         val given = cylIsGivenHtmlAddress(url, base)
         if (isShown && entry < 0 && given) entry = index
-        if (startedElsewhere && url != failedUrl && !given) {
+        val left = leaving
+        leaving = false
+        if (startedElsewhere && url != failedUrl && (left || !given)) {
             isShown = false
             if (index == entry) entry = -1
         } else if (index == entry && given) {

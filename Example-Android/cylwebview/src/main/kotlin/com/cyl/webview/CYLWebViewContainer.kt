@@ -263,6 +263,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         if (taken == null) {
             startedAddress = url
             willLoad()
+            onNewNavigation()
             webView.loadUrl(url)
             return
         }
@@ -334,11 +335,16 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                     startedAddress = request.url?.toString()
                     willLoad()
                 }
-                return super.shouldOverrideUrlLoading(view, request)
+                val overridden = super.shouldOverrideUrlLoading(view, request)
+                if (!overridden && request.isForMainFrame && !request.isRedirect) onNewNavigation()
+                return overridden
             }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                if (request.isForMainFrame) requestedAddress = request.url?.toString()
+                if (request.isForMainFrame) {
+                    requestedAddress = request.url?.toString()
+                    loadReport.requested()
+                }
                 return super.shouldInterceptRequest(view, request)
             }
 
@@ -514,6 +520,12 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         addressBar?.let { if (!it.isActive && shown != null && shown != "about:blank") it.text = shown }
         return true
     }
+
+    /**
+     * [EN] A navigation that is not a step through the history starts: a link, [loadPage] or the address field.
+     * [CN] 开始一次不属于历史前进后退的导航：链接、[loadPage] 或地址栏。
+     */
+    protected open fun onNewNavigation() {}
 
     /**
      * [EN] Call this before a load that goes to [webView] directly (`loadUrl`, `loadDataWithBaseURL`), so the progress of a load
@@ -800,6 +812,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         searchBarView.hideKeyboard()
         searchBarView.text = address
         willLoad()
+        onNewNavigation()
         startedAddress = address
         webView.loadUrl(address)
     }
