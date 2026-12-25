@@ -40,6 +40,18 @@ internal fun cylFileChooserAllows(scheme: String?, authority: String?, ownAuthor
 }
 
 /**
+ * [EN] [cylFileChooserAllows] for the text of an address. The web view opens the text and reads it again, so what counts
+ *      is where the authority ends in the text: at the first `/`, `?` or `#`. A text with a NUL is refused.
+ * [CN] 针对地址文本的 [cylFileChooserAllows]。WebView 打开的是文本并重新解析，因此以文本中 authority 的结束位置为准：
+ *      第一个 `/`、`?` 或 `#`。含 NUL 的文本一律拒绝。
+ */
+internal fun cylFileChooserAllowsText(text: String, ownAuthorities: Set<String>): Boolean {
+    if ('\u0000' in text || !text.startsWith("content://")) return false
+    val authority = text.substring("content://".length).takeWhile { it != '/' && it != '?' && it != '#' }
+    return cylFileChooserAllows("content", authority, ownAuthorities)
+}
+
+/**
  * [EN] One callback of a page, answered once. A callback that is never answered leaves its input dead.
  * [CN] 页面的一个回调，只应答一次。从未应答的回调会使对应的输入框失效。
  */

@@ -49,6 +49,26 @@ class CYLFileChooserRulesTest {
 
     private val answers = mutableListOf<String?>()
 
+    // [EN] The address is checked as the text that is opened later: where its authority ends is decided by that text.
+    // [CN] 按之后实际打开的文本检查地址：authority 在哪里结束由该文本决定。
+    @Test
+    fun theTextOfAnAddressDecidesWhereItsAuthorityEnds() {
+        for (end in listOf("/root/file", "?x=1", "#part")) {
+            assertFalse(end, cylFileChooserAllowsText("content://com.example.app.fileprovider$end", own))
+            assertFalse(end, cylFileChooserAllowsText("content://10@com.example.app.fileprovider$end", own))
+            assertTrue(end, cylFileChooserAllowsText("content://com.other.files$end", own))
+        }
+        assertTrue(cylFileChooserAllowsText("content://com.other.files", own))
+    }
+
+    @Test
+    fun aTextThatIsNoContentAddressOrHoldsANulIsRefused() {
+        for (text in listOf("file:///data/x", "content:x", "content:/x", "content:///x", "", "content://com.other.files/a\u0000b",
+            "content://com.other.files\u0000@com.example.app.fileprovider/x")) {
+            assertFalse(text, cylFileChooserAllowsText(text, own))
+        }
+    }
+
     @Test
     fun aRequestIsAnsweredOnce() {
         var cleanups = 0

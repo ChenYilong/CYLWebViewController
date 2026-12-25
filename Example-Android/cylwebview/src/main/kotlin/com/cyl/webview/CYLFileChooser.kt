@@ -134,7 +134,10 @@ object CYLFileChooser {
         // [EN] Without the list of this app's providers nothing can be checked, so nothing passes.
         // [CN] 拿不到本应用的 provider 列表就无法检查，因此一律不放行。
         val own = ownAuthorities(context) ?: return emptyList()
-        val passed = files.filter { cylFileChooserAllows(it.scheme, it.authority, own) }
+        // [EN] The web view gets the text of an address and parses it again: check, and hand on, what that parse gives.
+        // [CN] WebView 拿到的是地址文本并重新解析：检查并交出按该文本解析得到的结果。
+        val passed = files.map { it.toString() }.filter { cylFileChooserAllowsText(it, own) }.map { Uri.parse(it) }
+            .filter { cylFileChooserAllows(it.scheme, it.authority, own) }
         return if (multiple) passed else passed.take(1)
     }
 
