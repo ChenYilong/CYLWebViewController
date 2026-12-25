@@ -14,11 +14,11 @@ import CYLLocalProxy
       plain http goes through the proxy too. Other 17.x and all 18.x versions are not measured. Hooked Ajax through Cronet or the libcurl engine
       is not concerned: they apply the mapping themselves (`mappingsHandler`), not through the system proxy. Hooked Ajax of the default session uses
       the same proxy configuration as the page, but on 17.5 a plain http request of that session also goes around the proxy (-1003 for a made-up name, the proxy log empty), so neither the mapping nor
-      `fallbackToSystemDns = false` applies to it there: for mapped http hosts on iOS 17 the libcurl engine (`CYLJSBridgeNetworkEngine`) or Cronet is the way. Https of that session through the proxy is not measured on 17.5.
+      `fallbackToSystemDns = false` applies to it there: for mapped http hosts on iOS 17 the libcurl engine (`CYLJSBridgeNetworkEngine`) or Cronet is the way. Https goes through the proxy in WebKit; for the bridge's own URLSession https was not measured on 17.5.
  [CN] iOS 17.5（实测）：WebKit 把 https 交给代理配置（wss 未测），所以已知映射只覆盖 https；普通 http 请求到不了代理，映射的虚构域名以 -1003 结束
       （真实域名走系统 DNS 加载，不使用映射）。iOS 26.5 上普通 http 同样经过代理。其他 17.x 与全部 18.x 版本未测。经 Cronet 或 libcurl 引擎的 hook Ajax
       不受影响：它们自己应用映射（`mappingsHandler`），不走系统代理。默认 session 的 hook Ajax 使用与页面相同的代理配置，但在 17.5 上该 session 的普通 http 请求同样绕过代理（虚构域名得到 -1003，代理日志为空），所以映射与
-      `fallbackToSystemDns = false` 在那里都不适用于它：iOS 17 上映射的 http 主机请用 libcurl 引擎（`CYLJSBridgeNetworkEngine`）或 Cronet。该 session 的 https 经代理的情形未在 17.5 上测量。
+      `fallbackToSystemDns = false` 在那里都不适用于它：iOS 17 上映射的 http 主机请用 libcurl 引擎（`CYLJSBridgeNetworkEngine`）或 Cronet。https 在 WebKit 中经过代理；桥自己的 URLSession 的 https 在 17.5 上未测量。
  [CN] 网页的 HTTPDNS（需主动开启，iOS 17 及以上）：页面流量经 `CYLLocalProxy`（我们自己的库 CYLCURLNetworking），一个本地
       CONNECT 代理，连接你给出的 IP 并只转发字节，因此页面自己的 TLS 仍以域名做 SNI 与证书校验。代理设置在
       `WKWebsiteDataStore.default()` 上，本库所有 web view 都使用它。调用 `setHostMappings` 之前不改变任何行为；
@@ -107,11 +107,11 @@ import CYLLocalProxy
           answer fail visibly. A host without a mapping is always looked up with the system DNS, whatever this says; so is a host whose list is empty or holds no IP literal (it counts as not mapped).
           It is the property `fallbackToSystemDNS` of `CYLLocalProxy.shared` itself (read and written there, so a value an app set on the proxy is not overwritten by `setHostMappings`),
           and it stays across `stop()`. On iOS 17.5 a plain http request of the bridge's own `URLSession` goes around the proxy (-1003 for a made-up name, the proxy log empty), so neither the mapping nor
-          `fallbackToSystemDns = false` applies to it there; the libcurl engine or Cronet is the way for mapped http hosts. Https of that session is not measured on 17.5.
+          `fallbackToSystemDns = false` applies to it there; the libcurl engine or Cronet is the way for mapped http hosts. Https goes through the proxy in WebKit; for the bridge's own URLSession https was not measured on 17.5.
      [CN] 映射的地址全部失败的域名，之后是否改用系统 DNS 解析。默认 true，与 Android 的 `fallbackToSystemDns` 一致。设为 false 可让被污染或错误的答案明确失败。没有映射的域名无论如何都用系统 DNS
           解析；列表为空或不含 IP 字面量的域名也是（视为没有映射）。它就是 `CYLLocalProxy.shared` 的 `fallbackToSystemDNS` 属性本身（在那里读写，因此应用已在代理上设置的值不会被 `setHostMappings` 覆盖），
           `stop()` 之后保持不变。在 iOS 17.5 上，桥自己的 `URLSession` 的普通 http 请求绕过代理（虚构域名得到 -1003，代理日志为空），所以映射与 `fallbackToSystemDns = false` 在那里都不适用于它；
-          映射的 http 主机请用 libcurl 引擎或 Cronet。该 session 的 https 在 17.5 上未测量。
+          映射的 http 主机请用 libcurl 引擎或 Cronet。https 在 WebKit 中经过代理；桥自己的 URLSession 的 https 在 17.5 上未测量。
      */
     @objc public static var fallbackToSystemDns: Bool {
         get { proxy.fallbackToSystemDNS }

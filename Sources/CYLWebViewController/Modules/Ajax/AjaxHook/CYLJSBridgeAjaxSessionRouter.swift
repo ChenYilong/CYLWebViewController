@@ -53,10 +53,10 @@ final class CYLJSBridgeAjaxSessionRouter: NSObject, URLSessionDataDelegate {
         // [EN] With `CYLWebHostMapping` active the bridge's own requests use the same local proxy as the page, so HTTPDNS covers them too (no Cronet needed). Measured on iOS 26.5:
         //      a plain http request to a mapped name goes through the proxy as well as an https one. On iOS 17.5 a plain http request of this session also goes around the proxy (-1003 for a made-up name,
         //      the proxy log empty), so neither the mapping nor `fallbackToSystemDns = false` applies to it there; the libcurl engine (`CYLJSBridgeNetworkEngine`) or Cronet is the way for mapped http hosts on iOS 17.
-        //      Https goes through the proxy in WebKit; for this session https was not measured on 17.5.
+        //      Https goes through the proxy in WebKit; for the bridge's own URLSession https was not measured on 17.5.
         // [CN] `CYLWebHostMapping` 生效时，桥接自己发送的请求与页面使用同一个本地代理，HTTPDNS 同样覆盖它们（无需 Cronet）。在 iOS 26.5 上实测：发往映射域名的普通 http 请求与 https 请求一样经过代理。
         //      在 iOS 17.5 上，本 session 的普通 http 请求同样绕过代理（虚构域名得到 -1003，代理日志为空），所以映射与 `fallbackToSystemDns = false` 在那里都不适用于它；iOS 17 上映射的 http 主机请用 libcurl 引擎
-        //      （`CYLJSBridgeNetworkEngine`）或 Cronet。https 在 WebKit 中经过代理；本 session 的 https 在 17.5 上未测量。
+        //      （`CYLJSBridgeNetworkEngine`）或 Cronet。https 在 WebKit 中经过代理；桥自己的 URLSession 的 https 在 17.5 上未测量。
         proxied(configuration, port: proxyPort)
         CYLJSBridgeConfig.sessionConfigurationHandler?(configuration)
         return configuration

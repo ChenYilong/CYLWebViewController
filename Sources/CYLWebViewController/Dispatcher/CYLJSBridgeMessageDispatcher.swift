@@ -106,7 +106,7 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
                 params = nil
             }
         }
-        guard var moduleName = message.module, var methodName = message.method else {
+        guard var moduleName = message.module, var methodName = message.method, !moduleName.isEmpty, !methodName.isEmpty else {
             #if DEBUG
             NSLog("CYLJSBridge Error: module or method is not found")
             #endif
@@ -249,16 +249,18 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
     }
 
     /// [EN] A call that cannot be done. A native caller (`message.callback`: the synchronous call of a prompt, `CYLJSBridgeEngine.dispatchCall`) is answered with nil, as before. A call of a page with a
-    ///      `callbackId` and no native callback is answered with `{"error": code, "message": text}` (docs/CrossPlatform.md, "Failures"), once, in the frame and origin that asked, so the page does not wait
-    ///      for ever as on the other platforms; a call without a callback gets no answer. [CN] 无法完成的调用。原生调用方（`message.callback`：prompt 的同步调用、`CYLJSBridgeEngine.dispatchCall`）
-    ///      像以前一样以 nil 应答。带 `callbackId` 且没有原生回调的页面调用，以 `{"error": 代码, "message": 文本}` 应答（docs/CrossPlatform.md，"Failures"），只一次，发往发出调用的 frame 与源，
-    ///      页面因此不会像以前那样一直等待，与其他平台一致；不带回调的调用不应答。
+    ///      `callbackId` and no native callback is answered with `{"error": code, "message": text}` (docs/CrossPlatform.md, "Failures"), once, in the frame and origin that asked, so the page is not left
+    ///      waiting (the answer the contract gives on every platform); a call without a callback, or with an empty one, gets no answer. Once the engine is gone no answer reaches the page: the web
+    ///      view is reached through the engine. An empty module or method counts as a missing one.
+    ///      [CN] 无法完成的调用。原生调用方（`message.callback`：prompt 的同步调用、`CYLJSBridgeEngine.dispatchCall`）像以前一样以 nil 应答。带 `callbackId` 且没有原生回调的页面调用，
+    ///      以 `{"error": 代码, "message": 文本}` 应答（docs/CrossPlatform.md，"Failures"），只一次，发往发出调用的 frame 与源，页面因此不会一直等待（这是约定在每个平台上给出的应答）；
+    ///      不带回调或回调为空的调用不应答。engine 释放之后没有应答能到达页面：web view 要经 engine 才能找到。空的模块名或方法名按缺失处理。
     private func fail(_ message: CYLJSBridgeMessage, _ error: String, _ text: String) {
         if let native = message.callback {
             native(nil)
             return
         }
-        guard let callbackId = message.callbackId else { return }
+        guard let callbackId = message.callbackId, !callbackId.isEmpty else { return }
         let answer = CYLJSBridgeMessage()
         answer.messageType = .callback
         answer.callbackId = callbackId
