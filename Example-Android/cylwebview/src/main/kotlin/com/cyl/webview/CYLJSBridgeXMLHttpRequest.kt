@@ -85,6 +85,9 @@ class CYLJSBridgeXMLHttpRequest(
         fun requestFinished(request: CYLJSBridgeXMLHttpRequest)
     }
 
+    // [EN] Bytes of the last answer body, for `requestFinished`. [CN] 最近一次应答 body 的字节数，供 `requestFinished` 使用。
+    @Volatile
+    private var responseBytes = 0L
     private var method: String? = null
     private var url: String? = null
     private var async = true
@@ -246,13 +249,16 @@ class CYLJSBridgeXMLHttpRequest(
             aborted = false
             sent = true
         }
+        responseBytes = 0
+        val started = System.nanoTime()
+        val report = { properties: JSONObject -> reportFinished(method, url, properties.optInt("status"), started) }
         val timeout = body?.optLong("timeout", 0L) ?: 0L
         if (async || responseCallback == null) {
-            environment.networkExecutor.execute { answer(null) { perform(method, url, requestHeaders, body, timeout, true, responseType) } }
+            environment.networkExecutor.execute { answer(null, report) { perform(method, url, requestHeaders, body, timeout, true, responseType) } }
             return
         }
         if (!waits) {
-            environment.networkExecutor.execute { answer(responseCallback) { perform(method, url, requestHeaders, body, timeout, false, responseType) } }
+            environment.networkExecutor.execute { answer(responseCallback, report) { perform(method, url, requestHeaders, body, timeout, false, responseType) } }
             return
         }
         // [EN] A synchronous request: the page waits inside `window.prompt`, and the caller's thread waits for the
@@ -270,23 +276,34 @@ class CYLJSBridgeXMLHttpRequest(
             abort()
             failed(e, "timeout")
         }
-        answer(responseCallback) { properties }
+        answer(responseCallback, report) { properties }
     }
 
     // [EN] Ends the request with [result]; building or passing on a large answer can run out of memory, and then a short
     //      error is sent instead, so the page is always answered.
     // [CN] 以 [result] 结束请求；构造或传递大应答可能内存不足，此时改发一个很小的错误，保证页面总能得到应答。
-    private fun answer(responseCallback: CYLJSBridgeResponseCallback?, result: () -> JSONObject) {
+    private fun answer(responseCallback: CYLJSBridgeResponseCallback?, report: (JSONObject) -> Unit, result: () -> JSONObject) {
         try {
-            finish(result(), responseCallback)
+            val properties = result()
+            if (finish(properties, responseCallback)) report(properties)
         } catch (e: OutOfMemoryError) {
             synchronized(this) { done = true }
             try {
                 if (responseCallback != null) responseCallback.invoke(outOfMemory()) else if (!silent) publish(outOfMemory())
             } finally {
                 environment.requestFinished(this)
+                report(outOfMemory())
             }
         }
+    }
+
+    // [EN] `requestFinished` of `CYLJSBridgeConfig.ajaxHookEventHandler`. An address that cannot be rebuilt was never sent and is not reported.
+    // [CN] `CYLJSBridgeConfig.ajaxHookEventHandler` 的 `requestFinished`。无法重建的地址从未发送过，不上报。
+    private fun reportFinished(method: String, url: String, status: Int, started: Long) {
+        val handler = CYLJSBridgeConfig.ajaxHookEventHandler ?: return
+        val address = canonicalUrl(url)?.substringBefore('#') ?: return
+        val time = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+        runCatching { handler("requestFinished", mapOf("method" to method, "url" to address, "status" to status, "size" to responseBytes, "time" to time)) }
     }
 
     private fun outOfMemory() = errorProperties(0, "out of memory", "error")
@@ -322,13 +339,15 @@ class CYLJSBridgeXMLHttpRequest(
 
     // [EN] The last message of a request: once, through the callback (synchronous) or the page message.
     // [CN] 请求的最后一条消息：只发一次，通过回调（同步）或页面消息。
-    private fun finish(properties: JSONObject, responseCallback: CYLJSBridgeResponseCallback?) {
+    // [EN] False when the request had already been answered. [CN] 请求此前已应答时返回 false。
+    private fun finish(properties: JSONObject, responseCallback: CYLJSBridgeResponseCallback?): Boolean {
         synchronized(this) {
-            if (done) return
+            if (done) return false
             done = true
         }
         if (responseCallback != null) responseCallback.invoke(properties) else if (!silent) publish(properties)
         environment.requestFinished(this)
+        return true
     }
 
     // [EN] Runs on a worker thread; returns the DONE message. Redirects are followed here, not by HttpURLConnection:
@@ -488,6 +507,7 @@ class CYLJSBridgeXMLHttpRequest(
 
                 val stream: InputStream? = if (statusCode >= 400) connection.errorStream else connection.inputStream
                 val bytes = stream?.use { readAll(it, connection) } ?: ByteArray(0)
+                responseBytes = bytes.size.toLong()
                 if (aborted || silent) return errorProperties(0, "aborted", "abort")
                 val result = stateProperties(STATE_DONE, statusCode, statusText).put("headers", pageHeaders)
                     // [EN] The address after the redirects, the page's `responseURL`; only for an answer that passed CORS.

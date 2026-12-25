@@ -95,6 +95,22 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
                 field = value.toSet()
                 CYLJSBridgeEngine.pageRulesChanged()
             }
+
+        /**
+         * [EN] Told about hooked requests, for the app's own log; the name and the `(event, info)` shape are those of
+         *      `ajaxHookEventHandler` of iOS. One event so far, `requestFinished`, once for every request native code
+         *      ran for a page, with a result or a failure: `method` (String), `url` (String: the address the page asked
+         *      for, without user name and fragment), `status` (Int, 0 for a failure), `size` (Long, bytes of the answer
+         *      body) and `time` (Long, milliseconds since `send`). No header values and no bodies. Called on a worker
+         *      thread; what it throws is ignored. For all web views; null (the default) reports nothing.
+         * [CN] 向 App 自己的日志报告被接管的请求；名称与 `(event, info)` 形式同 iOS 的 `ajaxHookEventHandler`。目前只有一个事件
+         *      `requestFinished`，原生代码为页面执行的每个请求无论成败各报一次：`method`（String）、`url`（String：页面请求的地址，
+         *      不含用户名与片段）、`status`（Int，失败为 0）、`size`（Long，应答 body 字节数）、`time`（Long，自 `send` 起的毫秒数）。
+         *      不含任何请求头值与 body。在工作线程调用；其抛出的异常会被忽略。对所有 WebView 生效；null（默认）不上报。
+         */
+        @JvmStatic
+        @Volatile
+        var ajaxHookEventHandler: ((String, Map<String, Any>) -> Unit)? = null
     }
 }
 

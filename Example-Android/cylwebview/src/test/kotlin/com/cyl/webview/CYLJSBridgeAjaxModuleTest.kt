@@ -298,6 +298,43 @@ class CYLJSBridgeAjaxModuleTest {
     }
 
     @Test
+    fun aFinishedRequestIsReportedToTheAppWithoutHeadersOrBodies() {
+        val events = java.util.concurrent.LinkedBlockingQueue<Pair<String, Map<String, Any>>>()
+        CYLJSBridgeConfig.ajaxHookEventHandler = { event, info -> events.add(event to info) }
+        try {
+            val id = open("POST", "http://user:secret@127.0.0.1:${server.port}/echo?a=1#part")
+            send(id, value = "hi")
+            val answer = done(id)
+            val (event, info) = events.poll(8, java.util.concurrent.TimeUnit.SECONDS)!!
+            assertEquals("requestFinished", event)
+            assertEquals(setOf("method", "url", "status", "size", "time"), info.keys)
+            assertEquals("POST", info["method"])
+            assertEquals("http://127.0.0.1:${server.port}/echo?a=1", info["url"])
+            assertEquals(200, info["status"])
+            assertEquals(answer.getString("responseText").toByteArray().size.toLong(), info["size"])
+            assertTrue((info["time"] as Long) >= 0)
+        } finally {
+            CYLJSBridgeConfig.ajaxHookEventHandler = null
+        }
+    }
+
+    @Test
+    fun aFailedRequestIsReportedAndAHandlerThatThrowsDoesNotStopTheAnswer() {
+        val events = java.util.concurrent.LinkedBlockingQueue<Map<String, Any>>()
+        CYLJSBridgeConfig.ajaxHookEventHandler = { _, info -> events.add(info); throw IllegalStateException("the app's handler") }
+        try {
+            val id = open("GET", "http://127.0.0.1:1/nothing")
+            send(id)
+            assertEquals("error", done(id).getString("errorType"))
+            val info = events.poll(8, java.util.concurrent.TimeUnit.SECONDS)!!
+            assertEquals(0, info["status"])
+            assertEquals(0L, info["size"])
+        } finally {
+            CYLJSBridgeConfig.ajaxHookEventHandler = null
+        }
+    }
+
+    @Test
     fun aStatusOf404IsAResultNotAnError() {
         val id = open("GET", "/missing")
         send(id)
