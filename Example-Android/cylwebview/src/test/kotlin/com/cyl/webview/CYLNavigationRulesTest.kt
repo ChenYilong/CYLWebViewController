@@ -1,6 +1,8 @@
 package com.cyl.webview
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -391,5 +393,18 @@ class CYLNavigationRulesTest {
         assertEquals(false, report.stopped())
         report.progressShown(100)
         assertEquals(false, report.stopped())
+    }
+
+    // [EN] What a page given as HTML text commits as; any other address is another page. [CN] 以 HTML 文本给出的页面提交时的地址；其他地址都是别的页面。
+    @Test
+    fun givenHtmlAddress() {
+        assertTrue(cylIsGivenHtmlAddress("about:blank", null))
+        assertTrue(cylIsGivenHtmlAddress("about:blank", "https://a.example/"))
+        assertTrue(cylIsGivenHtmlAddress("data:text/html;charset=utf-8;base64,", null))
+        assertTrue(cylIsGivenHtmlAddress("https://a.example/", "https://a.example"))
+        assertTrue(cylIsGivenHtmlAddress("https://a.example/x/#top", "https://a.example/x/"))
+        assertFalse(cylIsGivenHtmlAddress("https://b.example/", "https://a.example/"))
+        assertFalse(cylIsGivenHtmlAddress("https://a.example/next", "https://a.example/"))
+        assertFalse(cylIsGivenHtmlAddress("https://a.example/", null))
     }
 }

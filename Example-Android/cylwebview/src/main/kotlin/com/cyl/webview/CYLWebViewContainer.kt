@@ -214,6 +214,17 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         // [EN] The new web view has no history and reports none by itself: a host would go on swallowing Back.
         // [CN] 新的 WebView 没有历史，也不会自行上报：宿主会一直吞掉返回键。
         updateBackForwardButtons()
+        showPageAfterRenderProcessLoss(address, again)
+    }
+
+    /**
+     * [EN] What the new web view shows after a lost render process: [address], the last committed one, is loaded again; a
+     *      loss that follows another one shortly ([again]) shows the error page instead. A subclass that gave the page
+     *      itself (HTML text) overrides this, so that only one side reports.
+     * [CN] 渲染进程丢失后新 WebView 显示什么：重新加载最后提交的 [address]；紧接着再次丢失（[again]）时改为显示错误页。
+     *      自行给出页面（HTML 文本）的子类重写本方法，使失败只由一方上报。
+     */
+    protected open fun showPageAfterRenderProcessLoss(address: String?, again: Boolean) {
         if (address == null) return
         startedAddress = address
         if (again) return onPageLoadFailed(address, "The page ended its process again")

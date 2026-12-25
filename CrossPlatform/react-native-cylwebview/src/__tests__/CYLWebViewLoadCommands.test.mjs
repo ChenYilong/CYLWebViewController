@@ -49,9 +49,18 @@ test('the history is reported in every layer and the example uses it for Back', 
 // [CN] 渲染进程丢失后不会自行上报历史，且 HTML 页面不能无休止地重新给出。
 test('a lost render process reports the history, and a repeated loss of an HTML page shows the error page', () => {
   const container = read('../../Example-Android/cylwebview/src/main/kotlin/com/cyl/webview/CYLWebViewContainer.kt');
-  assert.match(container, /renderProcessLostAgain = again[\s\S]{0,400}onWebViewCreated\(webView\)\s*(?:\/\/[^\n]*\s*)*updateBackForwardButtons\(\)\s*if \(address == null\) return/);
+  assert.match(container, /renderProcessLostAgain = again[\s\S]{0,400}onWebViewCreated\(webView\)\s*(?:\/\/[^\n]*\s*)*updateBackForwardButtons\(\)\s*showPageAfterRenderProcessLoss/);
   const view = read(native + 'CylwebviewView.kt');
-  assert.match(view, /if \(renderProcessLostAgain\) \{\s*retryGivesHtml = true\s*onPageLoadFailed\(/);
+  // [EN] One method decides what a loss shows, so a failure is reported once. [CN] 由一个方法决定丢失后显示什么，失败只上报一次。
+  assert.match(container, /updateBackForwardButtons\(\)\s*showPageAfterRenderProcessLoss\(address, again\)\s*\}/);
+  assert.match(container, /protected open fun showPageAfterRenderProcessLoss\(address: String\?, again: Boolean\)/);
+  assert.doesNotMatch(view, /override fun onWebViewRenderProcessGone/);
+  assert.match(view, /override fun showPageAfterRenderProcessLoss\(address: String\?, again: Boolean\) \{\s*(?:\/\/[^\n]*\s*)*if \(!showsGivenHtml\) return super\.showPageAfterRenderProcessLoss\(address, again\)/);
+  // [EN] A later failure of another kind resets it: Retry must not give old HTML. [CN] 之后其他类型的失败会重置它：“重试”不得给出旧的 HTML。
+  assert.match(view, /override fun onPageLoadFailed\(url: String\?, description: String\?\) \{\s*retryGivesHtml = false\s*/);
+  assert.match(view, /onPageLoadFailed\(loadedSource[^\n]*\n\s*retryGivesHtml = true/);
+  assert.match(view, /fun loadHtml\(html: String, baseUrl: String\?\) \{[\s\S]{0,200}showsGivenHtml = true/);
+  assert.match(view, /override fun onPageCommitted\(url: String\?\) \{\s*super\.onPageCommitted\(url\)\s*if \([^\n]*!cylIsGivenHtmlAddress\(url, givenHtmlBase\)\) showsGivenHtml = false/);
   assert.match(view, /override fun onRetryLoad\(\) \{\s*if \(!retryGivesHtml\) return super\.onRetryLoad\(\)\s*loadedSource = null\s*loadSourceIfChanged\(\)/);
 });
 

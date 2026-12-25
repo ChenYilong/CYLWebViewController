@@ -8,6 +8,7 @@ import android.widget.FrameLayout
 import com.cyl.refresh.layout.CYLRefreshLayout
 import com.cyl.search.CYLSearchBarView
 import com.cyl.search.CYLSearchURLCompletion
+import com.cyl.webview.cylIsGivenHtmlAddress
 import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeMessageDispatcher
 import com.cyl.webview.CYLJSBridgeMethod
@@ -61,20 +62,31 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
       wire(webView)
     }
 
-    override fun onWebViewRenderProcessGone(didCrash: Boolean) {
-      super.onWebViewRenderProcessGone(didCrash)
-      // [EN] The container loads the last address again. A page given as HTML text has no address to load: it is given again.
-      // [CN] 容器会重新加载最后的地址。以 HTML 文本给出的页面没有可加载的地址：这里重新给出。
-      if (loadedSource?.getOrNull(1) != null) {
-        // [EN] A page that ends its process every time is not given again without end. [CN] 每次都使进程退出的页面不再无休止地重新给出。
-        if (renderProcessLostAgain) {
-          retryGivesHtml = true
-          onPageLoadFailed(loadedSource?.getOrNull(2) ?: "about:blank", "The page ended its process again")
-        } else {
-          loadedSource = null
-          loadSourceIfChanged()
-        }
+    // [EN] The container loads the last address again. A page given as HTML text has no address to load: it is given again.
+    // [CN] 容器会重新加载最后的地址。以 HTML 文本给出的页面没有可加载的地址：这里重新给出。
+    override fun showPageAfterRenderProcessLoss(address: String?, again: Boolean) {
+      // [EN] Another page may have been opened from the HTML: then that one is loaded. [CN] 可能已从该 HTML 打开了别的页面：此时加载那个页面。
+      if (!showsGivenHtml) return super.showPageAfterRenderProcessLoss(address, again)
+      // [EN] A page that ends its process every time is not given again without end. [CN] 每次都使进程退出的页面不再无休止地重新给出。
+      if (again) {
+        onPageLoadFailed(loadedSource?.getOrNull(2) ?: "about:blank", "The page ended its process again")
+        retryGivesHtml = true
+      } else {
+        loadedSource = null
+        loadSourceIfChanged()
       }
+    }
+
+    // [EN] The HTML given by [loadHtml] is the page that is shown, until another page commits. [CN] [loadHtml] 给出的 HTML 是当前显示的页面，直到别的页面提交。
+    private var showsGivenHtml = false
+    private var givenHtmlBase: String? = null
+
+    // [EN] The address of the latest failed load: WebView may commit its own error document for it. [CN] 最近一次加载失败的地址：WebView 可能为它提交自己的错误文档。
+    private var lastFailedUrl: String? = null
+
+    override fun onPageCommitted(url: String?) {
+      super.onPageCommitted(url)
+      if (url != null && url != lastFailedUrl && !cylIsGivenHtmlAddress(url, givenHtmlBase)) showsGivenHtml = false
     }
 
     // [EN] The error page over a page given as HTML: its Retry gives the HTML again. [CN] 盖在 HTML 页面上的错误页：其“重试”重新给出 HTML。
@@ -88,6 +100,8 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
 
     fun loadHtml(html: String, baseUrl: String?) {
       willLoad()
+      showsGivenHtml = true
+      givenHtmlBase = baseUrl
       webView.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
     }
 
@@ -111,6 +125,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     override fun onPageStarted(url: String?) {
       super.onPageStarted(url)
       retryGivesHtml = false
+      lastFailedUrl = null
       sendLoadState("started", url = url)
     }
 
@@ -125,6 +140,8 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     }
 
     override fun onPageLoadFailed(url: String?, description: String?) {
+      retryGivesHtml = false
+      lastFailedUrl = url
       super.onPageLoadFailed(url, description)
       sendLoadState("failed", url = url, description = description)
     }

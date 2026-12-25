@@ -251,3 +251,15 @@ internal class CYLOpenQuestion {
         open()
     }
 }
+
+/**
+ * [EN] True when [url], committed by a document, belongs to a page given as HTML text with [baseUrl]: the base address, or
+ *      what WebView reports without one. A fragment does not make it another page.
+ * [CN] 文档提交时的 [url] 属于以 HTML 文本（基地址 [baseUrl]）给出的页面时为 true：基地址，或没有基地址时 WebView 上报的
+ *      地址。片段不同不算另一个页面。
+ */
+fun cylIsGivenHtmlAddress(url: String, baseUrl: String?): Boolean {
+    if (url == "about:blank" || url.startsWith("data:")) return true
+    fun plain(address: String) = address.substringBefore('#').trimEnd('/')
+    return baseUrl != null && plain(url) == plain(baseUrl)
+}
