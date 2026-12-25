@@ -29,7 +29,7 @@ import {
   CYLExampleEventsPage,
   CYLExampleSelfCheckPage,
 } from './CYLExamplePages';
-import { CYLExampleShowcaseBanner, CYLExampleTestPanel } from './CYLExampleTestPanel';
+import { CYLExampleShowcaseBanner, CYLExampleTestPanel, cylExampleEventLog } from './CYLExampleTestPanel';
 import type { CYLShowcaseDemo } from './cylShowcaseLogic';
 import {
   CYL_EXAMPLE_TAB_BAR_ROUTE,
@@ -63,6 +63,11 @@ export default function App({ demoPage: browserPage }: { demoPage?: string }) {
   // [EN] Whether the Browser tab has a page to go back to. [CN] Browser 页是否有可后退的页面。
   const [canGoBack, setCanGoBack] = useState(false);
   const dark = useColorScheme() === 'dark';
+
+  // [EN] The Test panel's event log is on from the start, so the first page's requests are listed. [CN] 测试面板的事件日志启动即开启，使第一个页面的请求能被列出。
+  useEffect(() => {
+    cylExampleEventLog.start();
+  }, []);
 
   // [EN] Back closes the page over the screen, then goes back in the Browser tab, then leaves the app. [CN] 返回键先关闭覆盖屏幕的页面，再让 Browser 页后退，最后退出应用。
   useEffect(() => {

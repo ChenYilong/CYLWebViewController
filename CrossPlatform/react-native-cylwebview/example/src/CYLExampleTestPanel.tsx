@@ -72,6 +72,7 @@ import {
   cylShowcaseWhere,
   type CYLShowcaseDemo,
 } from './cylShowcaseLogic';
+import { createCYLEventLog } from './cylEventLog';
 
 type Toggle = CYLTestToggle & { default: boolean };
 
@@ -85,6 +86,9 @@ const demos = cylShowcaseDemos(cylExampleTestData, locale, Platform.OS === 'andr
 //      server serves here is test data only. [CN] JavaScript 进程内使用同一个令牌，服务只应答带它的请求。`Math.random` 不是密码学随机源：这里
 //      提供的只是测试数据。
 const serverToken = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+
+/** [EN] The log of the switch `eventLog`; `App` starts it. [CN] 开关 `eventLog` 的日志；由 `App` 启动。 */
+export const cylExampleEventLog = createCYLEventLog(CYLWebViewHostControl);
 
 /** [EN] The real call of each live switch: read now, set. [CN] 每个可用开关的真实调用：读取当前值、设置。 */
 const actions: Record<string, { get: () => Promise<boolean>; set: (on: boolean, input: string) => Promise<void> }> = {
@@ -107,6 +111,7 @@ const actions: Record<string, { get: () => Promise<boolean>; set: (on: boolean, 
     },
   },
 };
+actions.eventLog = { get: async () => cylExampleEventLog.isOn(), set: (on) => cylExampleEventLog.set(on) };
 const callable = new Set(Object.keys(actions));
 const states = toggles.map((toggle) => cylToggleState(toggle, callable));
 const switchStates = Object.fromEntries(toggles.map((toggle, index) => [toggle.id, states[index]]));
@@ -167,6 +172,26 @@ function SwitchTags({ on, busy, apply }: { on: Record<string, boolean>; busy: bo
           }
         });
       }}
+      onContentHeightChange={setHeight}
+    />
+  );
+}
+
+/** [EN] The hooked requests of the switch `eventLog`, one tag each. [CN] 开关 `eventLog` 的被接管请求，每个一个标签。 */
+function EventTags() {
+  const [height, setHeight] = useState(1);
+  const [lines, setLines] = useState(cylExampleEventLog.lines());
+  useEffect(() => {
+    setLines(cylExampleEventLog.lines());
+    return cylExampleEventLog.subscribe(() => setLines(cylExampleEventLog.lines()));
+  }, []);
+  if (lines.length === 0) {
+    return null;
+  }
+  return (
+    <CylTagListView
+      style={{ height }}
+      configuration={cylExampleTagList([{ title: '', items: lines.map((title, index) => ({ id: String(index), title })) }])}
       onContentHeightChange={setHeight}
     />
   );
@@ -360,7 +385,8 @@ export function CYLExampleTestPanel({ loadAndWait, onClose, onOpenDemo }: { load
   async function applySwitches(card: CYLCard, off: string | null): Promise<string | null> {
     const errors: string[] = [];
     for (const [index, toggle] of toggles.entries()) {
-      if (!states[index]?.enabled) {
+      // [EN] `eventLog` only watches: it stays as the user left it. [CN] `eventLog` 只做观察：保持用户的选择。
+      if (!states[index]?.enabled || toggle.id === 'eventLog') {
         continue;
       }
       const want = card.switches.includes(toggle.id) && toggle.id !== off;
@@ -621,6 +647,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose, onOpenDemo }: { load
       })}
       <Text style={[styles.sectionTitle, { color: palette.text }]}>Switches</Text>
       <SwitchTags on={on} busy={busy} apply={(id, value) => void applyTag(id, value)} />
+      <EventTags />
       {toggles.map((toggle, index) =>
         toggle.input && states[index]?.enabled ? (
           <CYLSearchBarView
