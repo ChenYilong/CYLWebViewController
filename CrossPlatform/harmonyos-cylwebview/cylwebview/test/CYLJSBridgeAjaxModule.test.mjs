@@ -1078,6 +1078,9 @@ test('every failure and refusal is one requestFailed with the address and a text
   };
   t.call('open', { id: 1, method: 'GET', url: '/down', href: page, async: true });
   t.call('send', { id: 1 });
+  // [EN] The app gets the real message, as on iOS; the page keeps its fixed text. [CN] App 得到原始错误消息（同 iOS）；页面仍是固定文本。
+  assert.match(t.events[0][1].error, /down/);
+  assert.equal(t.props().at(-1).statusText, 'network error 7');
   await only(1, 'https://example.com/down');
   t.call('open', { id: 2, method: 'BREW', url: '/brew#x', href: page, async: true });
   await only(2, 'https://example.com/brew');

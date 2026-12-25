@@ -574,6 +574,8 @@ class CYLAjaxRequestState {
   answerBytes: number = 0;
   // [EN] Its error may quote the body, so the event does not repeat it. [CN] 其错误可能引用 body，事件中不转述。
   bodyUnreadable: boolean = false;
+  // [EN] A network error's own message, for the app's event only. [CN] 网络错误的原始消息，仅供 App 事件使用。
+  failure: string = '';
 
   constructor(id: string) {
     this.id = id;
@@ -885,6 +887,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     request.finalUrl = request.url;
     request.answerBytes = 0;
     request.bodyUnreadable = false;
+    request.failure = '';
     if (!request.async || callback !== null) {
       // [EN] A synchronous request is a limit of ArkWeb's onPrompt (see the class comment). [CN] 同步请求受 ArkWeb onPrompt 限制（见类注释）。
       this.finish(request, this.errorProperties(request, 0, 'synchronous XMLHttpRequest is not supported on HarmonyOS', 'error'), callback);
@@ -946,7 +949,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           'size': request.answerBytes, 'time': Math.max(0, Date.now() - request.startedAt) };
         handler('requestFinished', info);
       } else {
-        const info: Record<string, Object> = { 'url': url, 'error': request.bodyUnreadable ? 'the request body could not be read' : String(properties['statusText'] ?? '') };
+        const info: Record<string, Object> = { 'url': url, 'error': request.bodyUnreadable ? 'the request body could not be read' :
+          request.failure !== '' ? request.failure : String(properties['statusText'] ?? '') };
         handler('requestFailed', info);
       }
     } catch (error) {
@@ -1229,6 +1233,10 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       // [CN] 网络错误的消息可能包含地址：写入日志，页面只得到错误码。
       console.warn('CYLJSBridge: ' + String(error));
       const code = (error as Record<string, Object> | null)?.['code'];
+      // [EN] Only for errors with a code (the network's): others may quote a header or the body. [CN] 仅限带错误码的（网络）错误：其他错误可能引用请求头或 body。
+      if (typeof code === 'number') {
+        request.failure = 'network error ' + code + ': ' + String((error as Record<string, Object>)['message']);
+      }
       return this.errorProperties(request, 0, typeof code === 'number' ? 'network error ' + code : 'network error',
         request.aborted ? 'abort' : 'error');
     }
