@@ -62,7 +62,12 @@ final class CYLWebNetworkModesTests: XCTestCase {
         return nil
     }
 
-    func testLocalProxyOnly() {
+    func testLocalProxyOnly() throws {
+        // [EN] Plain http to a mapped name does not go through the proxy before iOS 18: measured on 17.5, the page itself ends with -1003 (also on 2a9712a), so no mapped plain http page can load there. The mapped-name part
+        //      is skipped by version (17.5 and 26.5 are the only versions measured); `testTheHookTakesTheRequestWhileTheProxyIsOn` covers the hook with the proxy on, on every version.
+        // [CN] iOS 18 之前，发往映射域名的普通 http 不经过代理：17.5 实测页面本身以 -1003 结束（2a9712a 上同样如此），所以那里加载不了映射域名的普通 http 页面。涉及映射域名的部分按版本跳过
+        //      （只测过 17.5 与 26.5）；`testTheHookTakesTheRequestWhileTheProxyIsOn` 在所有版本上覆盖代理开启时的 hook。
+        if #unavailable(iOS 18) { throw XCTSkip("iOS 17: plain http to a mapped name does not go through the proxy (measured on 17.5)") }
         mapHost()
         let webView = show("http://\(host):\(server.port)/page", hook: false)
         XCTAssertEqual(post("a=proxy", to: "/echo", in: webView), "200:echo:POST:a=proxy")
@@ -79,7 +84,12 @@ final class CYLWebNetworkModesTests: XCTestCase {
         XCTAssertTrue(spy.sawPath("/echo"), "the app sends the request")
     }
 
-    func testBoth() {
+    func testBoth() throws {
+        // [EN] Plain http to a mapped name does not go through the proxy before iOS 18: measured on 17.5, the page itself ends with -1003 (also on 2a9712a), so no mapped plain http page can load there. The mapped-name part
+        //      is skipped by version (17.5 and 26.5 are the only versions measured); `testTheHookTakesTheRequestWhileTheProxyIsOn` covers the hook with the proxy on, on every version.
+        // [CN] iOS 18 之前，发往映射域名的普通 http 不经过代理：17.5 实测页面本身以 -1003 结束（2a9712a 上同样如此），所以那里加载不了映射域名的普通 http 页面。涉及映射域名的部分按版本跳过
+        //      （只测过 17.5 与 26.5）；`testTheHookTakesTheRequestWhileTheProxyIsOn` 在所有版本上覆盖代理开启时的 hook。
+        if #unavailable(iOS 18) { throw XCTSkip("iOS 17: plain http to a mapped name does not go through the proxy (measured on 17.5)") }
         mapHost()
         let webView = show("http://\(host):\(server.port)/page", hook: true)
         let spy = CYLForwardingAjaxManager()
@@ -93,5 +103,18 @@ final class CYLWebNetworkModesTests: XCTestCase {
         // [EN] The bridge's own session sends this one: the name resolves only if that session uses the proxy.
         // [CN] 这一次由桥接自己的 session 发送：只有该 session 使用代理时该域名才能解析。
         XCTAssertEqual(post("a=both", to: "/echo", in: webView), "200:echo:POST:a=both")
+    }
+
+    // [EN] The hook takes a request while the proxy is on, with the page from 127.0.0.1 (no mapped plain http page needed): runs on every version.
+    // [CN] 代理开启时 hook 接管请求，页面来自 127.0.0.1（不需要映射域名的普通 http 页面）：在所有版本上运行。
+    func testTheHookTakesTheRequestWhileTheProxyIsOn() {
+        mapHost()
+        let webView = show("http://127.0.0.1:\(server.port)/page", hook: true)
+        let spy = CYLForwardingAjaxManager()
+        CYLJSBridgeConfig.ajaxDelegateManager = spy
+        defer { CYLJSBridgeConfig.ajaxDelegateManager = nil; spy.invalidate() }
+        XCTAssertTrue(CYLWebHostMapping.isActive)
+        XCTAssertEqual(post("a=taken", to: "/echo", in: webView), "200:echo:POST:a=taken")
+        XCTAssertTrue(spy.sawPath("/echo"), "the hook takes the request while the proxy is on")
     }
 }

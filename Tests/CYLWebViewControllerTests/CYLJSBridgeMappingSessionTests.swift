@@ -60,18 +60,23 @@ final class CYLJSBridgeMappingSessionTests: XCTestCase {
     //      同一张表再次设置不改变任何东西。此前 session 保持不变。
     func testATableChangedWhileTheMappingIsActiveGivesNewSessions() {
         let host = "cyl-mapsession-1.invalid"
+        // [EN] Before iOS 18 a plain http request of the bridge's session does not go through the proxy (measured on 17.5: -1003 for a made-up name), so there the requests go to 127.0.0.1 itself: they still prove that
+        //      the session after the change works; the table, the counter and the offline package's session are checked on every version. [CN] iOS 18 之前，桥的 session 的普通 http 请求不经过代理（17.5 实测：虚构域名得到 -1003），
+        //      所以那里请求直接发往 127.0.0.1：它们仍能证明变化之后的 session 可用；表、计数与离线包的 session 在所有版本上检查。
+        let target: String
+        if #available(iOS 18, *) { target = "http://\(host):\(server.port)/echo" } else { target = "http://127.0.0.1:\(server.port)/echo" }
         map { CYLWebHostMapping.setHostMappings([host: "127.0.0.1"], completion: $0) }
         let package = CYLOfflinePackage(scheme: "cyl-offline-table")
         let before = package.session
         let generation = CYLWebHostMapping.generation
-        XCTAssertEqual(send("http://\(host):\(server.port)/echo"), 200)
+        XCTAssertEqual(send(target), 200)
         map { CYLWebHostMapping.setHostMappings([host: "127.0.0.1"], completion: $0) }
         XCTAssertEqual(CYLWebHostMapping.generation, generation, "an unchanged table changes nothing")
         XCTAssertTrue(package.session === before, "an unchanged table keeps the offline package's session")
         map { CYLWebHostMapping.setHostAddresses([host: ["127.0.0.1", "127.0.0.1"]], completion: $0) }
         XCTAssertGreaterThan(CYLWebHostMapping.generation, generation, "a changed table counts")
         XCTAssertFalse(package.session === before, "the offline package's session is new")
-        XCTAssertEqual(send("http://\(host):\(server.port)/echo"), 200, "the bridge's next request works on its new session")
+        XCTAssertEqual(send(target), 200, "the bridge's next request works on its new session")
     }
 
     // [EN] The app's `sessionConfigurationHandler` waits for the main queue while the main queue calls `proxyDidChange()` (here `stop()`): no deadlock. The queue `main` below stands for the main
