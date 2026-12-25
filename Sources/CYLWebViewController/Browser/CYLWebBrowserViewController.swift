@@ -269,7 +269,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     private func updatePopGestures() {
         pausedPopGestures.forEach { $0.isEnabled = true }
         pausedPopGestures = []
-        guard isOnScreen, allowsBackForwardNavigationGestures, currentWebView?.canGoBack == true,
+        guard isOnScreen, allowsBackForwardNavigationGestures, currentWebView?.canGoBack == true || errorPageCoversTheCurrentPage,
               let navigationController else { return }
         var popGestures = [navigationController.interactivePopGestureRecognizer]
         #if compiler(>=6.2)
@@ -303,6 +303,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         webView.navigationResponseHandler = { [weak self] web, response in self?.responseReceived(of: web, response) }
         webView.navigationRefusedHandler = { [weak self] web, address in self?.navigationRefused(of: web, address: address) }
         webView.navigationActionHandler = { [weak self] web, action in self?.navigationStarted(of: web, action) }
+        webView.navigationCommittedHandler = { [weak self] web in self?.navigationCommitted(of: web) }
         CYLSearchView.setRefreshHandler({ [weak self, weak webView] in
             guard let self, let webView else { return }
             self.refresh(webView)
@@ -470,9 +471,18 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         //      address of the shown page (a failed refresh: Retry must be a reload with the page's own headers and body), and an unknown address.
         // [CN] 不记录：没有 web view 能加载的地址（`weixin://` 这类 App 链接：重试每次都会失败，页面 A 回不来）、当前显示页面自己的地址（刷新失败：
         //      重试必须是 reload，保留页面自己的请求头与请求体）、未知地址。
+        // [EN] The entry that WebKit kept for a refused address (iOS 26.5: `about:blank`, its `initialURL` the address) fails again (Retry): the error page names that address and the load events that follow are not ignored (no
+        //      `about:blank` commit comes after a failure). [CN] WebKit 为被拒绝地址保留的条目（iOS 26.5：`about:blank`，其 `initialURL` 是该地址）再次失败（重试）：错误页显示该地址，之后的加载事件不再被忽略
+        //      （失败之后没有 `about:blank` 的提交）。
+        if webView.url?.absoluteString == "about:blank", let entry = webView.backForwardList.currentItem?.initialURL, entry.scheme?.lowercased() != "about" {
+            navigationRefused(of: webView, address: entry)
+            ignoresLoadEvents = false
+            return
+        }
         let neverLoads = nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorUnsupportedURL
         failedURL = (neverLoads || failing == nil || failing == webView.url) ? nil : failing
         statusFailureURL = nil
+        errorCoversShownPage = (webView as? CYLWebView)?.provisionalFailureCoveredShownPage ?? false
         loadErrorPage?.scenario = .retryButton
         pageLoadFailed(url: failing?.absoluteString ?? webView.url?.absoluteString, description: nsError.localizedDescription)
         updateState()
@@ -503,15 +513,23 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         let http = response.response as? HTTPURLResponse
         (webView as? CYLWebView)?.retryLoadsWithGET = (http?.statusCode ?? 0) >= 400 && (webView as? CYLWebView)?.lastMainFrameMethod != "GET"
         guard webView === currentWebView, let http else { return }
-        guard http.statusCode >= 400 else {
+        // [EN] `keepsServerErrorPage`: the page the server sent for 401, 403 or 404 stays, as a page that loaded (not for an answer without a body: there is no page to keep). The web view remembers it as a
+        //      page without a status error, so a Back to it later shows it too, whatever the switch says by then. [CN] `keepsServerErrorPage`：服务器为 401、403、404 发来的页面保留，按已加载的页面处理
+        //      （没有正文的应答除外：没有页面可保留）。web view 把它记为没有状态码错误的页面，所以之后后退到它时同样显示，不论那时开关怎么设。
+        let keepsPage = keepsServerErrorPage && [401, 403, 404].contains(http.statusCode) && http.expectedContentLength != 0
+        if keepsPage { (webView as? CYLWebView)?.pendingEntryStatus = 0 }
+        guard http.statusCode >= 400, !keepsPage else {
             // [EN] The same address answered well this time (it was entered again): the old error page leaves. [CN] 同一地址这次应答正常（再次输入了它）：旧的错误页退出。
             if statusFailureURL != nil, pageLoadState.showsFailure { pageLoadState.retryStarted() }
             statusFailureURL = nil
+            errorCoversShownPage = false
             return
         }
         // [EN] Until the failing page commits (its first body bytes) the web view still shows the page before it: a Retry then loads the failing address, not that page. [CN] 出错的页面提交（收到第一批正文字节）之前，web view 仍显示它之前的页面：此时重试加载出错的地址，而不是那个页面。
         failedURL = (http.url != nil && http.url != webView.backForwardList.currentItem?.url) ? http.url : nil
         statusFailureURL = http.url?.absoluteString
+        // [EN] Until its page commits, the error page covers the page before it (a step of its own, not of the history); the commit ends that (`navigationCommitted`). [CN] 出错的页面提交之前，错误页盖在它之前的页面上（这是它自己的一步，不是历史中的一步）；提交时结束（`navigationCommitted`）。
+        errorCoversShownPage = failedURL != nil
         ignoresLoadEvents = true
         loadErrorPage?.scenario = http.statusCode >= 500 ? .serverError : .retryOutlinedButton
         pageLoadFailed(url: http.url?.absoluteString, description: "HTTP \(http.statusCode)")
@@ -529,6 +547,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         failedURL = address
         statusFailureURL = nil
         ignoresLoadEvents = true
+        errorCoversShownPage = false
         loadErrorPage?.scenario = .retryButton
         pageLoadFailed(url: address.absoluteString, description: "WebKit does not open this address")
         updateState()
@@ -578,9 +597,34 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     //      该页面是历史中的第一页时 `canGoBack` 为 false，它之前还有更早的页面时 `goBack()` 会跳过它）。状态码（不小于 400）的错误页属于已提交的页面：后退就是历史的后退。
     //      WebKit 为被拒绝地址保留的条目（iOS 26.5：`about:blank`，其 `initialURL` 是该地址）同样是历史条目。
     var errorPageCoversTheCurrentPage: Bool {
-        guard pageLoadState.showsFailure, statusFailureURL == nil, let failed = failedURL, let webView = currentWebView,
-              let item = webView.backForwardList.currentItem else { return false }
-        return item.url != failed && item.initialURL != failed
+        // [EN] No page address: nothing is behind the error page. `about:blank` with a history entry is an entry of its own (WebKit's entry for a refused address): Back is the history's. A page from
+        //      `loadHTMLString` has no history entry and is covered like any other. [CN] 没有页面地址：错误页之后什么也没有。带历史条目的 `about:blank` 是它自己的条目（WebKit 为被拒绝地址保留的条目）：后退就是历史的后退。
+        //      来自 `loadHTMLString` 的页面没有历史条目，与其他页面一样被盖住。
+        guard pageLoadState.showsFailure, errorCoversShownPage, let webView = currentWebView, let url = webView.url else { return false }
+        return !(url.absoluteString == "about:blank" && webView.backForwardList.currentItem != nil)
+    }
+
+    // [EN] The error page lies over the page that was on screen when a load never committed (also while a status error page waits for its own page to commit). Set by the failure and the status answer, cleared when
+    //      the error page leaves and when a page commits. [CN] 错误页盖在加载从未提交时屏幕上的页面上（状态码错误页等待其自己的页面提交期间也是）。由失败与状态码应答设置，错误页退出与页面提交时清除。
+    private var errorCoversShownPage = false
+
+    // [EN] A page of the main frame committed: a status error page now lies over its own page (a step in the history). A Back or Forward to a page that was answered with 400 or more shows its error page again
+    //      (the answer is not sent again); the next Back is the history's. [CN] 主框架的页面提交：状态码错误页此时盖在它自己的页面上（历史中的一步）。后退或前进到曾以不小于 400 的状态码应答的页面时，再次显示其错误页
+    //      （应答不会再次发送）；再下一次后退是历史的后退。
+    func navigationCommitted(of webView: WKWebView) {
+        guard webView === currentWebView else { return }
+        errorCoversShownPage = false
+        let status = (webView as? CYLWebView)?.currentEntryStatus ?? 0
+        guard status >= 400, !pageLoadState.showsFailure else {
+            updateState()
+            return
+        }
+        failedURL = nil
+        statusFailureURL = webView.url?.absoluteString
+        ignoresLoadEvents = true
+        loadErrorPage?.scenario = status >= 500 ? .serverError : .retryOutlinedButton
+        pageLoadFailed(url: webView.url?.absoluteString, description: "HTTP \(status)")
+        updateState()
     }
 
     private func goBack() {
@@ -588,16 +632,38 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             _ = currentWebView?.goBack()
             return
         }
-        webView.stopLoading()
+        // [EN] Only a load that still runs is stopped (it ends the requests the shown page made since); no load starts. [CN] 只停止仍在进行的加载（它会结束屏幕上页面此后发出的请求）；不会开始任何加载。
+        if webView.isLoading { webView.stopLoading() }
         failedURL = nil
         statusFailureURL = nil
         ignoresLoadEvents = false
+        errorCoversShownPage = false
         // [EN] The page that was on screen before the failed load is shown again, as loaded. [CN] 失败的加载之前屏幕上的页面再次显示，状态为已加载。
         let address = webView.url?.absoluteString
         pageLoadState.pageLeft()
-        pageLoadState.pageStarted(address)
         pageLoadState.pageFinished(address)
         updateState()
+    }
+
+    /**
+     [EN] Whether an answer of 401, 403 or 404 keeps the page the server sent: it counts as loaded (finished, no error page, the address field shows its address, Back and Forward treat it as an ordinary page).
+          Default false: an answer of 400 or more shows the error page. Every other status of 400 or more still shows the error page, and so does an answer without a body (`Content-Length: 0`). The value
+          counts for the next answer, not for the page on screen. A Reload of a kept page loads it again with the rules of its status.
+     [CN] 401、403、404 的应答是否保留服务器发来的页面：它按已加载处理（状态为完成、不显示错误页、地址栏显示其地址、后退与前进把它当作普通页面）。默认 false：不小于 400 的应答显示错误页。
+          其他不小于 400 的状态码仍显示错误页，没有正文的应答（`Content-Length: 0`）也一样。该值对下一个应答生效，不改变屏幕上的页面。重新加载保留的页面时，按它的状态码规则再次加载。
+     */
+    @objc public var keepsServerErrorPage = false
+
+    // [EN] Pan from the left edge while the error page covers a page: the same as the Back item (the web view's own swipe would skip the covered page). [CN] 错误页盖住页面时从左边缘滑动：与后退项相同（web view 自己的滑动会跳过被盖住的页面）。
+    private lazy var errorEdgeSwipe: UIScreenEdgePanGestureRecognizer = {
+        let gesture = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(errorPageEdgeSwiped(_:)))
+        gesture.edges = .left
+        gesture.isEnabled = false
+        return gesture
+    }()
+
+    @objc private func errorPageEdgeSwiped(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        if gesture.state == .ended { goBack() }
     }
 
     private func updateState() {
@@ -605,6 +671,9 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         let canGoForward = currentWebView?.canGoForward ?? false
         backItem.isEnabled = canGoBack
         forwardItem.isEnabled = canGoForward
+        if errorEdgeSwipe.view == nil { view.addGestureRecognizer(errorEdgeSwipe) }
+        errorEdgeSwipe.isEnabled = allowsBackForwardNavigationGestures && errorPageCoversTheCurrentPage
+        currentWebView?.allowsBackForwardNavigationGestures = allowsBackForwardNavigationGestures && !errorPageCoversTheCurrentPage
         addressBar.canGoBack = canGoBack
         addressBar.canGoForward = canGoForward
         // [EN] While an error page shows, the field names the address that failed (the typed one), as in Chrome: WebKit's own address is the page before it or `about:blank`. For a status error

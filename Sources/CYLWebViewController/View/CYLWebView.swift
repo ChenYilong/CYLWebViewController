@@ -204,12 +204,21 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         if let mutableRequest = requestObject as? NSMutableURLRequest {
             CYLWebViewCookieManager.syncRequestCookie(mutableRequest)
         }
+    }
 
-        // [EN] The white list / black list of the Ajax hook and of the cookie hook, for the page that is about to load.
-        // [CN] 为即将加载的页面应用 Ajax hook 与 cookie hook 的白名单 / 黑名单。
-        if navigationAction.targetFrame?.isMainFrame ?? false {
-            cylEngine?.config.applyPageRules(forPageURL: navigationAction.request.url)
-        }
+    // [EN] The white list / black list of the Ajax hook and of the cookie hook, for the page that is about to load. The switch acts in the page that is still on screen, so it is made only
+    //      when the load really starts (the policy is neither `.cancel` nor `.download`; see `recordingPolicyHandler`), and undone when that load ends without a commit
+    //      (`restorePageRulesOfTheShownPage`). Before, the rules of the new address were applied before the app's delegate was asked: a cancelled `weixin://` link, a download or a failed load
+    //      left the page on screen with the hook state of an address it does not have.
+    // [CN] 为即将加载的页面应用 Ajax hook 与 cookie hook 的白名单 / 黑名单。该切换作用于仍在屏幕上的页面，所以只在加载真正开始时进行（策略既不是 `.cancel` 也不是 `.download`；见
+    //      `recordingPolicyHandler`），加载没有提交就结束时撤销（`restorePageRulesOfTheShownPage`）。此前新地址的规则在询问 App 的 delegate 之前就已应用：被取消的 `weixin://` 链接、
+    //      下载或失败的加载，会让屏幕上的页面带着它并不拥有的地址的 hook 状态。
+    private var lastCommittedURL: URL?
+    private var allowedMainFrameActions = 0
+
+    private func restorePageRulesOfTheShownPage() {
+        guard let url = lastCommittedURL else { return }
+        cylEngine?.config.applyPageRules(forPageURL: url)
     }
 
     // [EN] The answer of the app's delegate, recorded on its way to WebKit: every policy except `.cancel` and `.download` starts a load, so the HTTP method of a main frame action
@@ -223,7 +232,10 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         let method = navigationAction.request.httpMethod ?? "GET"
         return { [weak self] policy, prefs in
             if policy != .cancel, policy != .download, isMainFrame, let self {
+                self.allowedMainFrameActions += 1
+                self.cylEngine?.config.applyPageRules(forPageURL: navigationAction.request.url)
                 self.lastMainFrameMethod = method
+                self.lastMainFrameActionType = navigationAction.navigationType
                 self.lastMainFrameActionMovedInHistory = navigationAction.navigationType == .backForward
                 self.navigationActionHandler?(webView, navigationAction)
             }
@@ -242,6 +254,26 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     //      `CYLWebBrowserViewController` 在重试时以 GET 加载其地址。它属于页面而不是控制器，因此随页面在标签页之间保持。后退或前进提交时清除（最近一次主框架动作是它们之一）。
     var retryLoadsWithGET = false
     private var lastMainFrameActionMovedInHistory = false
+    private var lastMainFrameActionType: WKNavigationType = .other
+
+    // [EN] True when the last failure was a provisional one (the load never committed: the page that was on screen is still the web view's page) of a main frame action that was not a Back, a Forward
+    //      or a reload. A reload that fails, and a failure after the commit, are of the page itself and a step in the history; a form POST or a link to the same address is not. Read by
+    //      `CYLWebBrowserViewController` in its failure handler. [CN] 最近一次失败是 provisional 失败（加载从未提交：之前在屏幕上的页面仍是 web view 的页面），且主框架动作不是后退、前进或重新加载时为 true。
+    //      失败的重新加载与提交之后的失败属于页面自己，是历史中的一步；表单 POST 或指向同一地址的链接则不是。由 `CYLWebBrowserViewController` 在其失败回调中读取。
+    private(set) var provisionalFailureCoveredShownPage = false
+
+    // [EN] The HTTP status of the answer that each history entry was loaded with (0: none, or kept by the container), so a Back or Forward to a page that was answered with 400 or more shows its error page again
+    //      (the page comes from WebKit's cache without a new answer). `pendingEntryStatus` is the status of the answer on its way to the commit; a container may set it (for example to 0 for a page it keeps).
+    // [CN] 每个历史条目加载时所得应答的 HTTP 状态码（0：没有，或由容器保留），因此后退或前进到曾以不小于 400 的状态码应答的页面时，再次显示其错误页（页面来自 WebKit 缓存，没有新的应答）。
+    //      `pendingEntryStatus` 是正在走向提交的应答的状态码；容器可以改写它（例如对它保留的页面写 0）。
+    private let entryStatuses = NSMapTable<WKBackForwardListItem, NSNumber>.weakToStrongObjects()
+    var pendingEntryStatus: Int?
+    var currentEntryStatus: Int {
+        backForwardList.currentItem.flatMap { entryStatuses.object(forKey: $0)?.intValue } ?? 0
+    }
+
+    /// [EN] Called when a new document of the main frame commits, after the status of its history entry is stored and before `navigationRefusedHandler`. [CN] 主框架的新文档提交时调用，在其历史条目的状态码保存之后、`navigationRefusedHandler` 之前。
+    var navigationCommittedHandler: ((WKWebView) -> Void)?
 
     // [EN] 2. After the response arrives, decide whether to navigate.
     // [CN] 2、在收到响应后，决定是否跳转
@@ -258,9 +290,15 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         // [EN] A container (`CYLWebBrowserViewController`) hears the answers that are shown, after the app's own delegate decided to allow them; this class does nothing with them.
         // [CN] 容器（`CYLWebBrowserViewController`）在 App 自己的 delegate 决定允许之后，得知将要显示的应答；本类自己不处理它们。
         let observer = navigationResponseHandler
-        let reported: @MainActor (WKNavigationResponsePolicy) -> Void = { policy in
+        let reported: @MainActor (WKNavigationResponsePolicy) -> Void = { [weak self] policy in
             decisionHandler(policy)
-            if policy == .allow { observer?(webView, navigationResponse) }
+            if policy == .allow {
+                if navigationResponse.isForMainFrame { self?.pendingEntryStatus = (navigationResponse.response as? HTTPURLResponse)?.statusCode }
+                observer?(webView, navigationResponse)
+            } else if navigationResponse.isForMainFrame {
+                // [EN] A download or a cancelled answer: the load ends without a commit, the page on screen stays. [CN] 下载或被取消的应答：加载没有提交就结束，屏幕上的页面保持不变。
+                self?.restorePageRulesOfTheShownPage()
+            }
         }
         let mainDelegate = realNavigationDelegate
         if mainDelegate?.webView?(webView, decidePolicyFor: navigationResponse, decisionHandler: reported) == nil {
@@ -276,6 +314,7 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     // [CN] 最近开始的导航及其请求的地址（导航处于 provisional 阶段时，`webView.url` 就是该地址）。
     private var provisionalNavigation: WKNavigation?
     private var provisionalURL: URL?
+    private var allowedActionsAtStart = 0
 
     /// [EN] Called when WebKit shows `about:blank` for an address that the navigation asked for (an address it refuses to open, such as port 9). Measured on iOS 26.5: no failure call arrives, only
     ///      `didStartProvisional` with that address, then `didCommit` and `didFinish` with `about:blank`; this handler reports it. Measured on iOS 27.2: `didFailProvisional` with error 103 (`WebKitErrorDomain`),
@@ -289,6 +328,7 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     open func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         provisionalNavigation = navigation
         provisionalURL = webView.url
+        allowedActionsAtStart = allowedMainFrameActions
         realNavigationDelegate?.webView?(webView, didStartProvisionalNavigation: navigation)
     }
 
@@ -296,6 +336,15 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     // [CN] 页面内容开始返回时调用
     @objc(webView:didCommitNavigation:)
     open func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if let item = webView.backForwardList.currentItem {
+            if let status = pendingEntryStatus {
+                entryStatuses.setObject(NSNumber(value: status), forKey: item)
+            } else if !lastMainFrameActionMovedInHistory {
+                entryStatuses.removeObject(forKey: item)
+            }
+        }
+        pendingEntryStatus = nil
+        navigationCommittedHandler?(webView)
         // [EN] Only when the start of this very navigation was seen (a `nil` navigation must not match a `nil` start). [CN] 仅当见到这次导航自己的开始（`nil` 不能与 `nil` 的开始相等）。
         if let navigation, navigation === provisionalNavigation, webView.url?.absoluteString == "about:blank" {
             if let asked = provisionalURL, asked.scheme?.lowercased() != "about" {
@@ -310,6 +359,7 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
         }
         provisionalNavigation = nil
         provisionalURL = nil
+        lastCommittedURL = webView.url
         if lastMainFrameActionMovedInHistory {
             lastMainFrameActionMovedInHistory = false
             retryLoadsWithGET = false
@@ -337,12 +387,19 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
 
     @objc(webView:didFailProvisionalNavigation:withError:)
     open func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        // [EN] The load ended without a commit: the page on screen gets the rules of its own address again, unless a newer navigation took over (its `-999` for this one must not undo the rules of that navigation).
+        // [CN] 加载没有提交就结束：屏幕上的页面重新得到它自己地址的规则，除非更新的导航已接手（它对本次导航产生的 `-999` 不能撤销那次导航的规则）。
+        if navigation === provisionalNavigation, allowedActionsAtStart == allowedMainFrameActions {
+            restorePageRulesOfTheShownPage()
+        }
+        provisionalFailureCoveredShownPage = lastMainFrameActionType != .backForward && lastMainFrameActionType != .reload
         navigationFailureHandler?(webView, error)
         realNavigationDelegate?.webView?(webView, didFailProvisionalNavigation: navigation, withError: error)
     }
 
     @objc(webView:didFailNavigation:withError:)
     open func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        provisionalFailureCoveredShownPage = false
         navigationFailureHandler?(webView, error)
         realNavigationDelegate?.webView?(webView, didFail: navigation, withError: error)
     }
