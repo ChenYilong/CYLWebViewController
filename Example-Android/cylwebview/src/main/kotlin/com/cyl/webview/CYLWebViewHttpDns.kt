@@ -58,11 +58,11 @@ object CYLWebViewHttpDns {
         get() = proxy?.isRunning == true
 
     /**
-     * [EN] Whether a host whose mapped IPs all fail (or that has no mapping) is looked up with the system DNS. Default true. Set false when a
-     *      polluted or wrong answer must fail visibly instead of being hidden by the system DNS. Applied to the running proxy now and to a proxy
-     *      created later; it stays across [disable] and [enable]. Main thread only.
-     * [CN] 映射的 IP 全部失败（或没有映射）的域名，是否改用系统 DNS 解析。默认 true。需要让被污染或错误的答案明确失败、而不被系统 DNS 掩盖时设为 false。
-     *      立即作用于正在运行的代理，也作用于之后创建的代理；[disable] 与 [enable] 之后保持不变。仅限主线程。
+     * [EN] Whether a mapped host whose IPs all fail is looked up with the system DNS. Default true. Set false when a wrong mapping must fail
+     *      visibly instead of being hidden by the system DNS. A host without a mapping is resolved by the system DNS either way. Applied to the
+     *      running proxy now and to a proxy created later; it stays across [disable] and [enable]. Main thread only.
+     * [CN] 有映射且 IP 全部失败的域名，是否改用系统 DNS 解析。默认 true。需要让错误的映射明确失败、而不被系统 DNS 掩盖时设为 false。
+     *      没有映射的域名无论如何都由系统 DNS 解析。立即作用于正在运行的代理，也作用于之后创建的代理；[disable] 与 [enable] 之后保持不变。仅限主线程。
      */
     var fallbackToSystemDns: Boolean = true
         set(value) {

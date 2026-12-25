@@ -32,11 +32,12 @@ export type CYLWebViewHttpDns = {
    */
   enable(hostMappings: Record<string, string>, options?: { fallbackToSystemDns?: boolean }): Promise<boolean>;
   /**
-   * [EN] Whether a host without a mapping, or whose mapped IPs all fail, is looked up with the system DNS (default true). Set false when a polluted or
-   *      wrong answer must fail visibly instead of being hidden by the system DNS (DNS case B of docs/Example-DNS-Pollution.md). It reaches the running
+   * [EN] Whether a mapped host whose IPs all fail is looked up with the system DNS (default true). Set false when a wrong mapping must fail visibly
+   *      instead of being hidden by the system DNS (DNS case B of docs/Example-DNS-Pollution.md). A host without a mapping is resolved by the system
+   *      DNS either way. It reaches the running
    *      proxy and one started later, and stays after `disable` and `enable`. Android: `CYLWebViewHttpDns.fallbackToSystemDns`; no effect without a native side.
-   * [CN] 没有映射的域名，或映射的 IP 全部失败时，是否改用系统 DNS 解析（默认 true）。需要让被污染或错误的答案明确失败、而不被系统 DNS 掩盖时设为 false
-   *      （docs/Example-DNS-Pollution.md 的 DNS 用例 B）。立即作用于正在运行的代理，也作用于之后启动的代理，`disable` 与 `enable` 之后保持不变。
+   * [CN] 有映射且 IP 全部失败的域名，是否改用系统 DNS 解析（默认 true）。需要让错误的映射明确失败、而不被系统 DNS 掩盖时设为 false
+   *      （docs/Example-DNS-Pollution.md 的 DNS 用例 B）。没有映射的域名无论如何都由系统 DNS 解析。立即作用于正在运行的代理，也作用于之后启动的代理，`disable` 与 `enable` 之后保持不变。
    *      Android：`CYLWebViewHttpDns.fallbackToSystemDns`；没有原生侧时无效果。
    */
   setFallbackToSystemDns(value: boolean): Promise<void>;
