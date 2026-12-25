@@ -179,6 +179,16 @@ class CYLWebViewPageLifecycle {
     }
 
     /**
+     * [EN] A redirect without a callback (a form POST answered 307 or 308) reached [url]: a page still loading takes it as one of its
+     *      addresses, so [pageFailed] counts its failure. The page keeps its own address.
+     * [CN] 没有回调的重定向（307 或 308 应答的表单 POST）到达了 [url]：仍在加载的页面将其记为自己的地址之一，因此 [pageFailed] 认可其失败。
+     *      页面保留自己的地址。
+     */
+    internal fun redirectedTo(url: String) {
+        if (currentPage.isStarted && !currentPage.isFinished) addresses.add(url)
+    }
+
+    /**
      * [EN] The address of the current page changed without a new page (`WebViewClient.doUpdateVisitedHistory`: a redirect,
      *      a fragment, `pushState`): [currentPage]`.url` follows it.
      * [CN] 当前页面的地址变化但页面未更换（`WebViewClient.doUpdateVisitedHistory`：重定向、fragment、`pushState`）：
