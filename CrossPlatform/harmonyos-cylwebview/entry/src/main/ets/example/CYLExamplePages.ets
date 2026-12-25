@@ -21,6 +21,7 @@ import {
 import {
   CYLExampleTestData, cylExampleRunProbes, cylExampleScenarioAddress, cylExampleSwitchSource, cylExampleTestData
 } from './CYLExampleTestPanel';
+import { CYLExampleEventHandler, CYLExampleEventLog } from './CYLExampleEventLog';
 import { CYLExampleLocalServer } from './CYLExampleLocalServer';
 import {
   CYL_BLANK_URL, CYL_LOAD_FAIL_GRACE_MS, CYL_NO_PROBE_SETTLE_MS, CYL_NOT_PORTED_TEXT, CYL_PROBE_SETTLE_MS,
@@ -117,6 +118,11 @@ export class CYLExampleAddressPage {
  *      `onFirstLevelTap`），点击后打开二级页面（`CYLExampleAddressPage`）；在那里选择或输入的地址由核心自身的“前往”逻辑
  *      在此加载（`setText(text, true)`）。
  */
+// [EN] One log for the app: the library has one handler. [CN] 整个应用一个日志：库只有一个处理器。
+const eventLog: CYLExampleEventLog = new CYLExampleEventLog((handler: CYLExampleEventHandler | null): void => {
+  CYLJSBridgeConfig.ajaxHookEventHandler = handler;
+});
+
 @Component
 export struct CYLExampleBrowserPage {
   controller: webview.WebviewController = new webview.WebviewController();
@@ -151,6 +157,10 @@ export struct CYLExampleBrowserPage {
   private includedBar: CYLSearchBarView = new CYLSearchBarView();
   private excludedBar: CYLSearchBarView = new CYLSearchBarView();
   @State private pageRuleMessage: string = '';
+  // [EN] The switch `eventLog`: its tag, the lines as read-only tags, and how many lines there are. [CN] 开关 `eventLog`：它的标签、以只读标签显示的各行，以及行数。
+  private eventSwitchList: CYLTagListState = cylExampleTagList();
+  private eventLineList: CYLTagListState = cylExampleTagList();
+  @State private eventLineCount: number = 0;
   private waiting: CYLCase | undefined = undefined;
   private waitingDone: (() => void) | undefined = undefined;
   private waitingTimer: number = -1;
@@ -218,6 +228,7 @@ export struct CYLExampleBrowserPage {
     this.switchList.selectionMode = CYLMenuSelectionMode.multiple;
     this.switchList.isScrollEnabled = true;
     this.setUpPageRules();
+    this.setUpEventLog();
     this.testData.showcase.forEach((demo: CYLShowcaseDemo): void => {
       if (demo.switchIds.length > 0) {
         const titles = demo.switchIds.map((id: string): string => this.testData.toggleTitles.get(id) ?? id);
@@ -358,6 +369,42 @@ export struct CYLExampleBrowserPage {
 
   private selectedPageRules(): string[] {
     return CYL_PAGE_RULE_SWITCHES.filter((id: string): boolean => cylPageRuleOn(this.pageRules(), id));
+  }
+
+  // [EN] Before the first page, so its requests are listed. [CN] 在第一个页面之前，使其请求能被列出。
+  private setUpEventLog(): void {
+    this.eventSwitchList.selectionMode = CYLMenuSelectionMode.multiple;
+    this.eventLineList.isScrollEnabled = true;
+    eventLog.onChange = (): void => {
+      this.showEventLines();
+    };
+    eventLog.start();
+    this.showEventSwitch();
+    const delegate: CYLMenuDelegate = {
+      menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
+        const on = indexPaths.length > 0;
+        if (on !== eventLog.isOn) {
+          eventLog.set(on);
+        }
+      }
+    };
+    this.eventSwitchList.menuDelegate = delegate;
+  }
+
+  private showEventSwitch(): void {
+    this.eventSwitchList.menuDataSource = cylExampleSwitchSource(
+      [this.testData.toggleTitles.get('eventLog') ?? 'eventLog'], [''], [true]);
+    this.eventSwitchList.reloadMenuData();
+    const path: CYLIndexPath = { section: 0, item: 0 };
+    this.eventSwitchList.selectedIndexPaths = eventLog.isOn ? [path] : [];
+    this.showEventLines();
+  }
+
+  private showEventLines(): void {
+    this.eventLineList.menuDataSource = cylExampleSwitchSource(eventLog.lines,
+      eventLog.lines.map((line: string): string => ''), eventLog.lines.map((line: string): boolean => true));
+    this.eventLineList.reloadMenuData();
+    this.eventLineCount = eventLog.lines.length;
   }
 
   private showPageRuleTags(): void {
@@ -890,6 +937,10 @@ export struct CYLExampleBrowserPage {
             CYLSearchNavigationTitleBar({ searchBarView: this.excludedBar })
             if (this.pageRuleMessage.length > 0) {
               Text(this.pageRuleMessage).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+            }
+            CYLTagListView({ tagList: this.eventSwitchList }).width('100%').height(56)
+            if (this.eventLineCount > 0) {
+              CYLTagListView({ tagList: this.eventLineList }).width('100%').height(200)
             }
             Text(cylUnservedText(this.testData.toggleTitles, this.testData.unserved)).fontSize(12)
               .fontColor($r('sys.color.font_secondary')).width('100%')
