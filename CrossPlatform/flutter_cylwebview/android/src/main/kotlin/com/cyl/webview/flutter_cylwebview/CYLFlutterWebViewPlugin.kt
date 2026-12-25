@@ -39,6 +39,8 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
     private var preloaderChannel: MethodChannel? = null
     private var httpDnsChannel: MethodChannel? = null
     private var configChannel: MethodChannel? = null
+    // [EN] What this engine gave the core as `ajaxHookEventHandler`. [CN] 本引擎交给核心的 `ajaxHookEventHandler`。
+    private var eventHandler: ((String, Map<String, Any>) -> Unit)? = null
     private var localServerChannel: MethodChannel? = null
     private var localServer: CYLLocalServerHost? = null
 
@@ -70,7 +72,12 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
         }
         // [EN] `CYLJSBridgeConfig` of Dart: the core's settings for all web views. [CN] Dart 的 `CYLJSBridgeConfig`：核心对所有 WebView 的设置。
         configChannel = MethodChannel(binding.binaryMessenger, CONFIG_CHANNEL).also { channel ->
-            channel.setMethodCallHandler(::onConfigCall)
+            // [EN] The core calls this on the main thread, where a channel is used. [CN] 核心在主线程调用，channel 正需在主线程使用。
+            val send: (String, Map<String, Any>) -> Unit = { event, info ->
+                channel.invokeMethod("ajaxHookEvent", mapOf("event" to event, "info" to info))
+            }
+            eventHandler = send
+            channel.setMethodCallHandler { call, result -> onConfigCall(call, result, send) }
         }
         // [EN] `CYLLocalServer` of Dart: one server per engine, stopped with it. [CN] Dart 的 `CYLLocalServer`：每个引擎一个服务，随引擎停止。
         val server = CYLLocalServerHost(applicationContext.assets.asLocalAssets())
@@ -105,6 +112,9 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
         httpDnsChannel = null
         configChannel?.setMethodCallHandler(null)
         configChannel = null
+        // [EN] Another engine may have set its own since. [CN] 此后可能已由另一个引擎设置了它自己的处理器。
+        if (CYLJSBridgeConfig.ajaxHookEventHandler === eventHandler) CYLJSBridgeConfig.ajaxHookEventHandler = null
+        eventHandler = null
         localServerChannel?.setMethodCallHandler(null)
         localServerChannel = null
         localServer?.stop()
@@ -145,7 +155,12 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
         }
 
         // [EN] The settings channel; internal for the unit test. [CN] 设置 channel；internal 供单元测试使用。
-        internal fun onConfigCall(call: MethodCall, result: MethodChannel.Result) {
+        internal fun onConfigCall(call: MethodCall, result: MethodChannel.Result, send: (String, Map<String, Any>) -> Unit = { _, _ -> }) {
+            if (call.method == "setAjaxHookEventHandlerEnabled") {
+                val enabled = call.argument<Any?>("enabled") as? Boolean ?: return result.error("bad_args", "enabled must be a boolean", null)
+                CYLJSBridgeConfig.ajaxHookEventHandler = if (enabled) send else null
+                return result.success(null)
+            }
             if (call.method != "setAjaxHookIncludedPageRules" && call.method != "setAjaxHookExcludedPageRules") return result.notImplemented()
             val rules = call.argument<List<*>>("rules")?.filterIsInstance<String>()?.toSet()
                 ?: return result.error("bad_args", "rules must be a list", null)

@@ -288,6 +288,32 @@ class CYLJSBridgeConfig {
   /// [CN] 无论包含规则如何都关闭 hook 的页面。默认为空。
   static Future<void> setAjaxHookExcludedPageRules(Set<String> rules) => _set('setAjaxHookExcludedPageRules', rules);
 
+  static void Function(String event, Map<String, Object?> info)? _ajaxHookEventHandler;
+
+  /// [EN] Told about hooked requests, for the app's own log, with the names, fields and `(event, info)` shape of
+  ///      `ajaxHookEventHandler` of iOS; null stops it. Each hooked request ends in one of `requestFinished` (`method`,
+  ///      the final `url`, `status`, `size` in bytes of the body handed to the page, `time` in milliseconds; also for a
+  ///      status of 400 or more) and `requestFailed` (`url`, `error`); a request the page aborted in neither. No
+  ///      headers, no cookies and no bodies.
+  /// [CN] 向 App 自己的日志报告被接管的请求，事件名、字段与 `(event, info)` 形式同 iOS 的 `ajaxHookEventHandler`；null 表示停止。
+  ///      每个被接管的请求以 `requestFinished`（`method`、最终 `url`、`status`、交给页面的 body 字节数 `size`、毫秒 `time`；
+  ///      状态码 400 及以上也算）或 `requestFailed`（`url`、`error`）之一结束；页面中止的请求两者都不上报。
+  ///      不含请求头、Cookie 与 body。
+  static Future<void> setAjaxHookEventHandler(void Function(String event, Map<String, Object?> info)? handler) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    _ajaxHookEventHandler = handler;
+    _channel.setMethodCallHandler(handler == null ? null : _onNativeCall);
+    await _channel.invokeMethod<void>('setAjaxHookEventHandlerEnabled', {'enabled': handler != null});
+  }
+
+  static Future<void> _onNativeCall(MethodCall call) async {
+    final arguments = call.arguments;
+    if (call.method != 'ajaxHookEvent' || arguments is! Map) return;
+    final event = arguments['event'];
+    final info = arguments['info'];
+    if (event is String && info is Map) _ajaxHookEventHandler?.call(event, info.cast<String, Object?>());
+  }
+
   static Future<void> _set(String method, Set<String> rules) async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     await _channel.invokeMethod<void>(method, {'rules': rules.toList()});

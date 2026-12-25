@@ -41,6 +41,7 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
         Thread(runnable, "CYLJSBridgeAjax").apply { isDaemon = true }
     },
     override val connectionFactory: CYLJSBridgeAjaxConnectionFactory = CYLJSBridgeAjaxConnectionFactory.Default,
+    override val eventExecutor: Executor = Executor { it.run() },
 ) : CYLJSBridgeModule, CYLJSBridgeXMLHttpRequest.Environment {
     private val requests = ConcurrentHashMap<Key, CYLJSBridgeXMLHttpRequest>()
 
@@ -70,7 +71,7 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
             // [CN] 页面规则按 frame 地址决定，不以脚本行为为准。App 的调用（无 caller）不受限。
             if (caller != null && !pageRulesAllow(caller)) {
                 if (params?.opt("async") == false) params.opt("id")?.let { key(it) }?.let { refusedSynchronous.add(it) }
-                target?.refuse(caller, reply)
+                target?.refuse(caller, reply, absoluteUrl(url, href))
                 return@open
             }
             val method = params?.string("method")

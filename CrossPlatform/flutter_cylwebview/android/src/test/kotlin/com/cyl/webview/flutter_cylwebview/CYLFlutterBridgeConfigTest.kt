@@ -64,4 +64,24 @@ class CYLFlutterBridgeConfigTest {
         assertEquals(5L, config.ajaxMaxResponseBytes)
         assertEquals(setOf("example.com"), config.ajaxSameSiteHosts)
     }
+
+    @Test
+    fun theAjaxHookEventHandlerSendsToDartAndIsCleared() {
+        val seen = ArrayList<String>()
+        fun send(enabled: Any?): Any? = Recorder().also { recorder ->
+            CYLFlutterWebViewPlugin.onConfigCall(MethodCall("setAjaxHookEventHandlerEnabled", mapOf("enabled" to enabled)), recorder) { event, info ->
+                seen.add("$event ${info["url"]}")
+            }
+        }.answer
+        try {
+            assertEquals(null, send(true))
+            CYLJSBridgeConfig.ajaxHookEventHandler!!("requestFinished", mapOf("url" to "u"))
+            assertEquals(listOf("requestFinished u"), seen)
+            assertEquals(null, send(false))
+            assertEquals(null, CYLJSBridgeConfig.ajaxHookEventHandler)
+            assertEquals("error bad_args", send("yes"))
+        } finally {
+            CYLJSBridgeConfig.ajaxHookEventHandler = null
+        }
+    }
 }

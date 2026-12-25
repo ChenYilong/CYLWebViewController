@@ -47,3 +47,28 @@ test('without a native module the reads say so and the setters do nothing', asyn
   await assert.rejects(control.getAllowedOriginRules(), /needs the Android native module/);
   await assert.rejects(control.evaluateJavaScript('x', '1'), /needs the Android native module/);
 });
+
+test('the ajax hook event handler is switched on and off with its subscription', async () => {
+  const calls = [];
+  const listeners = new Set();
+  const events = {
+    addListener: (name, listener) => {
+      assert.equal(name, 'CYLAjaxHookEvent');
+      listeners.add(listener);
+      return { remove: () => listeners.delete(listener) };
+    },
+  };
+  const control = createCYLWebViewHostControl({ setAjaxHookEventHandlerEnabled: async (on) => calls.push(on) }, events);
+  const seen = [];
+  await control.setAjaxHookEventHandler((name, info) => seen.push([name, info]));
+  await control.setAjaxHookEventHandler((name, info) => seen.push([name, info]));
+  assert.equal(listeners.size, 1);
+  const info = { method: 'GET', url: 'https://a.example/x', status: 200, size: 3, time: 5 };
+  for (const listener of listeners) listener({ event: 'requestFinished', ...info });
+  assert.deepEqual(seen, [['requestFinished', info]]);
+  await control.setAjaxHookEventHandler(null);
+  assert.equal(listeners.size, 0);
+  assert.deepEqual(calls, [true, true, false]);
+  await createCYLWebViewHostControl(undefined, events).setAjaxHookEventHandler(() => {});
+  assert.equal(listeners.size, 0);
+});

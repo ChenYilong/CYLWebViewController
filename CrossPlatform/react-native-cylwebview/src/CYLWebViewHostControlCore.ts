@@ -8,6 +8,7 @@ export type CYLWebViewHostControlNative = {
   setAjaxHookIncludedPageRules?: (rules: string[]) => Promise<void>;
   setAjaxHookExcludedPageRules?: (rules: string[]) => Promise<void>;
   setAjaxHook(enabled: boolean): Promise<void>;
+  setAjaxHookEventHandlerEnabled?: (enabled: boolean) => Promise<void>;
   setUsesWebViewPool(enabled: boolean): Promise<void>;
   evaluateJavaScript(urlPrefix: string, script: string): Promise<string | null>;
 };
@@ -18,7 +19,16 @@ export type CYLWebViewHostControlNative = {
  * [CN] 从 JavaScript 访问 Android 核心的宿主设置（供示例的测试面板使用，见 docs/Example-Test-Panel.md）。
  *      没有原生侧（其他平台）时 `getState` 报告两个开关都为关，`evaluateJavaScript` 会 reject。
  */
-export const createCYLWebViewHostControl = (native: CYLWebViewHostControlNative | undefined) => ({
+/** [EN] Where the native side emits its events (`DeviceEventEmitter`). [CN] 原生侧发出事件的地方（`DeviceEventEmitter`）。 */
+export type CYLWebViewHostControlEvents = {
+  addListener(name: string, listener: (body: Record<string, unknown>) => void): { remove(): void };
+};
+
+export const createCYLWebViewHostControl = (
+  native: CYLWebViewHostControlNative | undefined,
+  events?: CYLWebViewHostControlEvents,
+  subscriptions: { remove(): void }[] = []
+) => ({
   /** [EN] The switches now: the Ajax hook (`CYLWebViewHost.config.enableAjaxHook`) and the pool (`CYLWebViewHost.usesWebViewPool`). [CN] 当前开关：Ajax hook 与复用池。 */
   getState: async (): Promise<{ ajaxHook: boolean; webViewPool: boolean }> =>
     native ? await native.getState() : { ajaxHook: false, webViewPool: false },
@@ -54,6 +64,29 @@ export const createCYLWebViewHostControl = (native: CYLWebViewHostControlNative 
   /** [EN] The pages the Ajax hook is off for, whatever the included rules say. Default empty. [CN] 无论包含规则如何都关闭 hook 的页面。默认为空。 */
   setAjaxHookExcludedPageRules: async (rules: string[]): Promise<void> => {
     await native?.setAjaxHookExcludedPageRules?.(rules);
+  },
+  /**
+   * [EN] Told about hooked requests, for the app's own log, with the names, fields and `(event, info)` shape of
+   *      `ajaxHookEventHandler` of iOS; null stops it. Each hooked request ends in one of `requestFinished` (`method`,
+   *      the final `url`, `status`, `size` in bytes of the body handed to the page, `time` in milliseconds; also for a
+   *      status of 400 or more) and `requestFailed` (`url`, `error`); a request the page aborted in neither. No
+   *      headers, no cookies and no bodies. No effect without the Android native module.
+   * [CN] 向 App 自己的日志报告被接管的请求，事件名、字段与 `(event, info)` 形式同 iOS 的 `ajaxHookEventHandler`；null 表示停止。
+   *      每个被接管的请求以 `requestFinished`（`method`、最终 `url`、`status`、交给页面的 body 字节数 `size`、毫秒 `time`；
+   *      状态码 400 及以上也算）或 `requestFailed`（`url`、`error`）之一结束；页面中止的请求两者都不上报。
+   *      不含请求头、Cookie 与 body。没有 Android 原生模块时无效果。
+   */
+  setAjaxHookEventHandler: async (
+    handler: ((event: string, info: Record<string, unknown>) => void) | null
+  ): Promise<void> => {
+    if (!native?.setAjaxHookEventHandlerEnabled || !events) return;
+    subscriptions.splice(0).forEach((subscription) => subscription.remove());
+    if (handler) {
+      subscriptions.push(
+        events.addListener('CYLAjaxHookEvent', ({ event, ...info }) => handler(String(event), info))
+      );
+    }
+    await native.setAjaxHookEventHandlerEnabled(handler !== null);
   },
   /** [EN] `CYLWebViewHost.usesWebViewPool`: read when a web view is created, so it applies to web views made afterwards. [CN] `CYLWebViewHost.usesWebViewPool`：创建 WebView 时读取，只对之后创建的 WebView 生效。 */
   setUsesWebViewPool: async (enabled: boolean): Promise<void> => {

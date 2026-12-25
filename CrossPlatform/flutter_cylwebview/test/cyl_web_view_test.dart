@@ -384,4 +384,36 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
     debugDefaultTargetPlatformOverride = null;
   });
+
+  test('the ajax hook event handler receives requestFinished, on Android only', () async {
+    const config = MethodChannel('com.cyl.webview/CYLJSBridgeConfig');
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(config, (call) async {
+      calls.add(call);
+      return null;
+    });
+    Future<void> event() => messenger.handlePlatformMessage(
+          config.name,
+          config.codec.encodeMethodCall(const MethodCall('ajaxHookEvent', {
+            'event': 'requestFinished',
+            'info': {'method': 'GET', 'url': 'https://a.example/x', 'status': 200, 'size': 3, 'time': 5},
+          })),
+          (_) {},
+        );
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final seen = <String>[];
+    await CYLJSBridgeConfig.setAjaxHookEventHandler((name, info) => seen.add('$name ${info['method']} ${info['status']} ${info['size']} ${info['time']}'));
+    await event();
+    expect(seen, ['requestFinished GET 200 3 5']);
+    await CYLJSBridgeConfig.setAjaxHookEventHandler(null);
+    await event();
+    expect(seen.length, 1);
+    expect(calls.map((c) => (c.arguments as Map)['enabled']), [true, false]);
+    calls.clear();
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await CYLJSBridgeConfig.setAjaxHookEventHandler((name, info) {});
+    expect(calls, isEmpty);
+    debugDefaultTargetPlatformOverride = null;
+    messenger.setMockMethodCallHandler(config, null);
+  });
 }

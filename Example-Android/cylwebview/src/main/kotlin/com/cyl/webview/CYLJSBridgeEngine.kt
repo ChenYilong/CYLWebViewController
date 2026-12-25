@@ -97,16 +97,24 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
             }
 
         /**
-         * [EN] Told about hooked requests, for the app's own log; the name and the `(event, info)` shape are those of
-         *      `ajaxHookEventHandler` of iOS. One event so far, `requestFinished`, once for every request native code
-         *      ran for a page, with a result or a failure: `method` (String), `url` (String: the address the page asked
-         *      for, without user name and fragment), `status` (Int, 0 for a failure), `size` (Long, bytes of the answer
-         *      body) and `time` (Long, milliseconds since `send`). No header values and no bodies. Called on a worker
+         * [EN] Told about hooked requests, for the app's own log; the names, fields and `(event, info)` shape are those of
+         *      `ajaxHookEventHandler` of iOS. Each hooked request ends in exactly one of two events, and a request the page
+         *      aborted (also by leaving, unless it is `keepalive`) in none.
+         *      `requestFinished`, for every answer, also with a status of 400 or more: `method` (String, upper case),
+         *      `url` (String, the final address after redirects), `status` (Int), `size` (Long, bytes of the body handed
+         *      to the page, after decompression: what `ajaxMaxResponseBytes` counts) and `time` (Long, milliseconds from
+         *      the start of the request to its end, redirects included).
+         *      `requestFailed`, when there is no answer for the page: `url` and `error` (String).
+         *      No headers, no cookies and no bodies; addresses carry no user name and no fragment. Called on the main
          *      thread; what it throws is ignored. For all web views; null (the default) reports nothing.
-         * [CN] 向 App 自己的日志报告被接管的请求；名称与 `(event, info)` 形式同 iOS 的 `ajaxHookEventHandler`。目前只有一个事件
-         *      `requestFinished`，原生代码为页面执行的每个请求无论成败各报一次：`method`（String）、`url`（String：页面请求的地址，
-         *      不含用户名与片段）、`status`（Int，失败为 0）、`size`（Long，应答 body 字节数）、`time`（Long，自 `send` 起的毫秒数）。
-         *      不含任何请求头值与 body。在工作线程调用；其抛出的异常会被忽略。对所有 WebView 生效；null（默认）不上报。
+         * [CN] 向 App 自己的日志报告被接管的请求；事件名、字段与 `(event, info)` 形式同 iOS 的 `ajaxHookEventHandler`。每个被接管的
+         *      请求恰好以两个事件之一结束；页面中止的请求（包括离开页面，`keepalive` 除外）不上报。
+         *      `requestFinished`：收到应答即上报，状态码 400 及以上也算：`method`（String，大写）、`url`（String，重定向后的最终
+         *      地址）、`status`（Int）、`size`（Long，交给页面的 body 字节数，解压之后，即 `ajaxMaxResponseBytes` 计数的值）与
+         *      `time`（Long，从请求开始到结束的毫秒数，含重定向）。
+         *      `requestFailed`：没有可交给页面的应答时上报：`url` 与 `error`（String）。
+         *      不含请求头、Cookie 与 body；地址不含用户名与片段。在主线程调用；其抛出的异常会被忽略。对所有 WebView 生效；
+         *      null（默认）不上报。
          */
         @JvmStatic
         @Volatile
@@ -237,6 +245,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         CYLJSBridgeWebKitCookieStore(),
         { text -> android.util.Base64.decode(text, android.util.Base64.DEFAULT) },
         connectionFactory = config.ajaxConnectionFactory,
+        eventExecutor = mainExecutor,
     ).also { applyAjaxSettings(it) }
 
     /**
