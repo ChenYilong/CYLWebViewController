@@ -856,7 +856,7 @@ export class CYLConnectSession {
         if (more.length > 1) {
           this.allowFor(ips.length + more.length, startedAt);
         }
-        for (let i = 0; i < more.length && this.state !== 'closed'; i++) {
+        for (let i = 0; i < more.length && !this.isClosed(); i++) {
           try {
             const upstream = await this.attempt(more[i], port, this.addressMs);
             this.report(host, port, more[i]);
@@ -871,6 +871,12 @@ export class CYLConnectSession {
     }
     this.report(host, port, null);
     return null;
+  }
+
+  // [EN] A question of its own: `state` can change while an `await` waits, and the compiler does not see that.
+  // [CN] 单独的判断：`await` 等待期间 `state` 可能改变，而编译器不会考虑这一点。
+  private isClosed(): boolean {
+    return this.state === 'closed';
   }
 
   // [EN] The overall limit for that many attempts, counted from `startedAt`. [CN] 按尝试次数设置总时限，从 `startedAt` 起计算。
