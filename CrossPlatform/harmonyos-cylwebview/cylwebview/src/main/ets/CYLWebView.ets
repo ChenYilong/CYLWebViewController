@@ -68,6 +68,14 @@ export struct CYLWebView {
    *      `Web.onHttpErrorReceive`（`description` 为 "HTTP " 加状态码）。其他 frame 与资源不报告。
    */
   onPageLoadFailed: (url: string, description: string) => void = (url: string, description: string): void => {};
+  /**
+   * [EN] Asked for a main frame answer of 400 or more: true keeps the server's page, which then counts as loaded and is not
+   *      reported to `onPageLoadFailed`. Default false. `CYLWebViewContainer` answers it from `keepsServerErrorPage`.
+   * [CN] 主 frame 应答 400 及以上时询问：返回 true 则保留服务器页面，视为加载成功，不再报告给 `onPageLoadFailed`。默认 false。
+   *      `CYLWebViewContainer` 按 `keepsServerErrorPage` 应答。
+   */
+  keepsServerPage: (status: number, contentLength: string | undefined) => boolean =
+    (status: number, contentLength: string | undefined): boolean => false;
   /** [EN] The page scrolled (`Web.onScroll`, offsets in vp). [CN] 页面发生滚动（`Web.onScroll`，偏移单位为 vp）。 */
   onPageScroll: (xOffset: number, yOffset: number) => void = (xOffset: number, yOffset: number): void => {};
 
@@ -201,7 +209,15 @@ export struct CYLWebView {
       })
       .onHttpErrorReceive((event: OnHttpErrorReceiveEvent) => {
         if (event.request.isMainFrame() && event.response.getResponseCode() >= 400) {
-          this.onPageLoadFailed(event.request.getRequestUrl(), 'HTTP ' + event.response.getResponseCode());
+          let length: string | undefined = undefined;
+          event.response.getResponseHeader().forEach((header: Header): void => {
+            if (header.headerKey.toLowerCase() === 'content-length') {
+              length = header.headerValue;
+            }
+          });
+          if (!this.keepsServerPage(event.response.getResponseCode(), length)) {
+            this.onPageLoadFailed(event.request.getRequestUrl(), 'HTTP ' + event.response.getResponseCode());
+          }
         }
       })
       .onRenderExited(() => {

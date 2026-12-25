@@ -21,7 +21,7 @@ import {
 import { CYLJSBridgeConfig, CYLJSBridgeEngine } from './CYLJSBridgeEngine';
 import { CYLWebView, cylAskToResubmit } from './CYLWebView';
 import { cylHistoryStepAllowed } from './CYLWebViewAddress';
-import { CYLWebViewPage, CYLWebViewPageCleanups, CYLWebViewPageLifecycle } from './CYLWebViewPageLifecycle';
+import { CYLWebViewPage, CYLWebViewPageCleanups, CYLWebViewPageLifecycle, cylKeepsServerPage } from './CYLWebViewPageLifecycle';
 
 // [EN] The teardown blocks of a page are those of CYLDeallocBlockExecutor's registry for it (`LifecycleRegistry`,
 //      re-exported by cyl-search-view-controller).
@@ -116,6 +116,14 @@ export function cylWebViewAddressBar(): CYLSearchBarView {
 @Component
 export struct CYLWebViewContainer {
   @Prop src: string | Resource = '';
+  /**
+   * [EN] True keeps the page the server sent with a main frame answer of 401, 403 or 404: it counts as loaded. Default false:
+   *      every status of 400 or more shows the error page. An answer with `Content-Length: 0` shows the error page. A change
+   *      counts for the next answer, not for the page on screen.
+   * [CN] 为 true 时保留主 frame 的 401、403、404 应答中服务器发来的页面，视为加载成功。默认 false：任何不小于 400 的状态码都显示错误页。
+   *      `Content-Length: 0` 的应答仍显示错误页。修改从下一个应答起生效，不影响屏幕上的页面。
+   */
+  @Prop keepsServerErrorPage: boolean = false;
   controller: webview.WebviewController = new webview.WebviewController();
   config: CYLJSBridgeConfig = new CYLJSBridgeConfig();
   onEngineCreated: (engine: CYLJSBridgeEngine) => void = (engine: CYLJSBridgeEngine): void => {};
@@ -456,6 +464,8 @@ export struct CYLWebViewContainer {
               onPageLoadFailed: (url: string, description: string): void => {
                 this.pageFailed(url, description);
               },
+              keepsServerPage: (status: number, contentLength: string | undefined): boolean =>
+                cylKeepsServerPage(this.keepsServerErrorPage, status, contentLength),
               confirmFormResubmission: this.confirmFormResubmission,
               onFormResubmissionAsked: (): void => {
                 // [EN] What a reload had started ends now; after a yes the new load starts it again. [CN] 刷新已开始的状态现在结束；选“是”后新的加载会重新开始。
