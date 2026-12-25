@@ -1,8 +1,10 @@
 package com.cyl.webview
 
+import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.ValueCallback
@@ -81,6 +83,26 @@ class CYLFileChooserInstrumentedTest {
         assertEquals(0, live.launched.size)
         assertEquals(listOf<Array<Uri>?>(null), answers)
         webView.destroy()
+    }
+
+    // [EN] The step that turns the received Uri into what the page gets. [CN] 把收到的 Uri 变成页面所得内容的那一步。
+    @Test
+    fun anAddressOfThisAppsProviderDoesNotReachThePage() {
+        val own = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PROVIDERS).providers!!.first().authority.substringBefore(';')
+        fun chosen(address: Uri): Array<Uri>? {
+            val live = onMain { Owner(app) }
+            val webView = onMain { CYLWebView(live) }
+            val answers = java.util.concurrent.CopyOnWriteArrayList<Array<Uri>?>()
+            onMain {
+                open(webView, WebChromeClient.FileChooserParams.MODE_OPEN, answers)
+                live.activityResultRegistry.dispatchResult(live.launched.last(), Activity.RESULT_OK, Intent().setData(address))
+            }
+            assertTrue(waitUntil { answers.size == 1 })
+            onMain { webView.destroy() }
+            return answers.single()
+        }
+        assertEquals(null, chosen(Uri.Builder().scheme("content").encodedAuthority("$own/root/file?").build()))
+        assertEquals(listOf("content://nobody.example/x"), chosen(Uri.parse("content://nobody.example/x"))?.map { it.toString() })
     }
 
     @Test

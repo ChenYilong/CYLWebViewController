@@ -180,4 +180,25 @@ class CYLFileChooserRulesTest {
         assertEquals(true to listOf("host"), asked(null, "host", setOf("host")))
         assertEquals(false to emptyList<String>(), asked(null, null, emptySet()))
     }
+
+    // [EN] A name the package list does not give can still be a provider under this app's user id. [CN] 包清单没有给出的名称，仍可能是本应用用户 id 下的 provider。
+    @Test
+    fun aProviderUnderThisAppsUserIdIsRefused() {
+        val uids = mapOf("second.name" to 10007, "com.other.files" to 10055)
+        fun passes(authority: String?) = cylProvidedByAnotherApp(authority, { uids[it] }, 10007)
+        assertFalse(passes("second.name"))
+        assertFalse(passes("10@second.name"))
+        assertTrue(passes("com.other.files"))
+        assertTrue(passes("nobody.example"))
+        assertFalse("a lookup that fails refuses", cylProvidedByAnotherApp("x", { throw SecurityException() }, 10007))
+    }
+
+    // [EN] An address whose provider refuses the question would end the process inside WebView. [CN] provider 拒绝查询的地址会使进程在 WebView 内部退出。
+    @Test
+    fun anAddressThatCannotBeAskedForItsNameIsDropped() {
+        val asked = mutableListOf<String>()
+        val kept = cylReadableAddresses(listOf("a", "denied", "b")) { asked.add(it); if (it == "denied") throw SecurityException() }
+        assertEquals(listOf("a", "b"), kept)
+        assertEquals(listOf("a", "denied", "b"), asked)
+    }
 }

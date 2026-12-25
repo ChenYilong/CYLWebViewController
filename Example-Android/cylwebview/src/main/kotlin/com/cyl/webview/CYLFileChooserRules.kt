@@ -59,6 +59,20 @@ internal fun cylFileChooserAllowsText(text: String, ownAuthorities: Set<String>)
     return cylFileChooserAllows("content", authority, ownAuthorities)
 }
 
+/**
+ * [EN] False when the provider of [authority] runs under [myUid]; [ownerUid] gives the user id of a provider name, or null.
+ *      A second name of a syncable provider and a provider of a package with the same user id are found only this way.
+ *      A lookup that fails refuses.
+ * [CN] [authority] 的 provider 运行在 [myUid] 下时返回 false；[ownerUid] 给出 provider 名称对应的用户 id，没有则为 null。
+ *      syncable provider 的第二个名称、共享用户 id 的其他包的 provider，只能这样发现。查询失败时拒绝。
+ */
+internal fun cylProvidedByAnotherApp(authority: String?, ownerUid: (String) -> Int?, myUid: Int): Boolean =
+    runCatching { ownerUid(authority.orEmpty().substringAfterLast('@')) != myUid }.getOrDefault(false)
+
+// [EN] The addresses whose provider answers [ask]: WebView asks too, and ends the process when that throws.
+// [CN] provider 能应答 [ask] 的地址：WebView 也会查询，查询抛出异常时进程会退出。
+internal fun <T> cylReadableAddresses(files: List<T>, ask: (T) -> Unit): List<T> = files.filter { runCatching { ask(it) }.isSuccess }
+
 /** [EN] A chooser only opens for the two modes that read existing files. [CN] 只有读取现有文件的两种模式才打开选择器。 */
 internal fun cylFileChooserOpens(mode: Int, open: Int, openMultiple: Int): Boolean = mode == open || mode == openMultiple
 

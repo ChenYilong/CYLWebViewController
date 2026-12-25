@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
+import android.provider.OpenableColumns
 import android.util.Log
 import android.view.View
 import android.webkit.MimeTypeMap
@@ -20,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import java.util.UUID
+import kotlin.concurrent.thread
 
 /**
  * [EN] What a file input of the page asks for.
@@ -98,7 +101,15 @@ object CYLFileChooser {
         )
         val context = webView.context.applicationContext
         val deliver: (List<Uri>) -> Unit = { files ->
-            onMainThread { pending.answer(allowed(context, files, request.allowsMultiple).ifEmpty { null }) }
+            // [EN] The providers are asked off the main thread: one can be slow. [CN] 在主线程之外查询 provider：它可能很慢。
+            if (files.isEmpty()) {
+                onMainThread { pending.answer(null) }
+            } else {
+                thread(name = "CYLFileChooser") {
+                    val passed = runCatching { allowed(context, files, request.allowsMultiple) }.getOrDefault(emptyList())
+                    onMainThread { pending.answer(passed.ifEmpty { null }) }
+                }
+            }
         }
         // [EN] Whatever goes wrong while a chooser is opened, the page still gets its answer.
         // [CN] 打开选择器时无论出现什么错误，页面仍会得到应答。
@@ -163,14 +174,23 @@ object CYLFileChooser {
         val own = ownAuthorities(context) ?: return emptyList()
         // [EN] The web view gets the text of an address and parses it again: check, and hand on, what that parse gives.
         // [CN] WebView 拿到的是地址文本并重新解析：检查并交出按该文本解析得到的结果。
-        val passed = files.map { it.toString() }.filter { cylFileChooserAllowsText(it, own) }.map { Uri.parse(it) }
+        val allowed = files.map { it.toString() }.filter { cylFileChooserAllowsText(it, own) }.map { Uri.parse(it) }
             .filter { cylFileChooserAllows(it.scheme, it.authority, own) }
+            .filter { cylProvidedByAnotherApp(it.authority, { name -> ownerUid(context, name) }, Process.myUid()) }
+        // [EN] The question WebView asks, asked first: a provider that refuses it must not reach WebView. [CN] 先问 WebView 会问的问题：拒绝回答的 provider 不能交给 WebView。
+        val passed = cylReadableAddresses(allowed) { address ->
+            context.contentResolver.query(address, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) }
+        }
         if (passed.size < files.size) {
             val refused = files.filter { it !in passed }.map { it.authority }.distinct()
             Log.w("CYLFileChooser", "addresses not given to the page, authority: $refused")
         }
         return if (multiple) passed else passed.take(1)
     }
+
+    @Suppress("DEPRECATION")
+    private fun ownerUid(context: Context, name: String): Int? =
+        context.packageManager.resolveContentProvider(name, PackageManager.MATCH_DISABLED_COMPONENTS)?.applicationInfo?.uid
 
     @Suppress("DEPRECATION")
     private fun ownAuthorities(context: Context): Set<String>? = try {
