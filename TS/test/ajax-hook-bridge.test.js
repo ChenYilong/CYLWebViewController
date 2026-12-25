@@ -1349,7 +1349,13 @@ function withParser(run) {
   const before = global.DOMParser;
   global.DOMParser = class {
     parseFromString(text, type) {
-      return { text, type, getElementsByTagName: (name) => (name === 'parsererror' && text === '<broken' ? [{}] : []) };
+      // [EN] The error element of a browser's parser is in the XHTML namespace; a page's own `parsererror` is not. [CN] 浏览器解析器的错误元素在 XHTML 命名空间中；页面自己的 `parsererror` 不在。
+      const xhtml = 'http://www.w3.org/1999/xhtml';
+      return {
+        text, type,
+        getElementsByTagName: (name) => (name === 'parsererror' && /parsererror|<broken/.test(String(text)) ? [{}] : []),
+        getElementsByTagNameNS: (space, name) => (space === xhtml && name === 'parsererror' && text === '<broken' ? [{}] : []),
+      };
     }
   };
   return Promise.resolve(run()).finally(function () { global.DOMParser = before; });
@@ -1370,14 +1376,16 @@ async function documentFor(contentType, text, override) {
   return xhr.response;
 }
 
-test('responseXML is null for a request that did not ask for a document', async function () {
+test('responseXML is null for a request that did not ask for a document', function () {
+  return withParser(async function () {
   const p = page();
   const xhr = new p.window.XMLHttpRequest();
   xhr.open('GET', '/t');
   xhr.send();
   await tick();
-  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: { 'Content-Type': 'text/plain' }, responseText: '<a/>' });
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 200, statusText: 'OK', headers: { 'Content-Type': 'application/xml' }, responseText: '<a/>' });
   assert.strictEqual(xhr.responseXML, null);
+  });
 });
 
 test('open() again drops the document of the earlier answer', function () {
@@ -1412,10 +1420,239 @@ test('responseType "document" gives the parsed document of an HTML or XML answer
   return withParser(async function () {
     assert.strictEqual((await documentFor('text/html; charset=utf-8', '<p>a</p>')).type, 'text/html');
     assert.strictEqual((await documentFor('application/xml', '<a/>')).type, 'application/xml');
-    assert.strictEqual((await documentFor('image/svg+xml', '<svg/>')).type, 'application/xml');
+    assert.strictEqual((await documentFor('image/svg+xml', '<svg/>')).type, 'image/svg+xml');
+    assert.strictEqual((await documentFor('text/xml', '<a/>')).type, 'text/xml');
+    assert.strictEqual((await documentFor('application/xhtml+xml', '<a/>')).type, 'application/xhtml+xml');
+    assert.strictEqual((await documentFor('application/atom+xml', '<a/>')).type, 'application/xml');
     assert.strictEqual((await documentFor(null, '<a/>')).type, 'application/xml');
     assert.strictEqual((await documentFor('text/plain', '<a/>', 'text/xml')).text, '<a/>');
     assert.strictEqual(await documentFor('application/json', '{}'), null);
     assert.strictEqual(await documentFor('text/xml', '<broken'), null);
   });
+});
+
+const ok = (id, more) => Object.assign({ id, readyState: 4, status: 200, statusText: 'OK', headers: {}, responseText: '' }, more);
+
+test('an answer that starts with a BOM reaches the page without it: text, json and document', function () {
+  return withParser(async function () {
+    for (const [type, text, read] of [['', '\uFEFF<p>a</p>', (x) => x.responseText], ['json', '\uFEFF{"a":1}', (x) => x.response.a], ['document', '\uFEFF<p>a</p>', (x) => x.response.text]]) {
+      const p = page();
+      const xhr = new p.window.XMLHttpRequest();
+      xhr.open('GET', '/bom');
+      xhr.responseType = type;
+      xhr.send();
+      await tick();
+      p.answer(ok(p.last('open').params.id, { headers: { 'Content-Type': 'text/html' }, responseText: text }));
+      assert.strictEqual(read(xhr), type === 'json' ? 1 : '<p>a</p>', type);
+      // [EN] Only one is taken off. [CN] 只去掉一个。
+    }
+    assert.strictEqual((await documentFor('text/html', '\uFEFF\uFEFFx')).text, '\uFEFFx');
+  });
+});
+
+test('an answer without responseText gives no document', function () {
+  return withParser(async function () {
+    assert.strictEqual(await documentFor('text/html', undefined), null);
+    assert.strictEqual(await documentFor('text/xml', null), null);
+  });
+});
+
+test('where Trusted Types exist one policy named cylwebview is made, at the first document', function () {
+  return withParser(async function () {
+    const made = [];
+    const policy = (name, rules) => { made.push(name); return { createHTML: (text) => ({ trusted: rules.createHTML(text) }) }; };
+    const p = page();
+    p.window.trustedTypes = { createPolicy: policy };
+    assert.deepStrictEqual(made, []);
+    for (let i = 0; i < 2; i++) {
+      const xhr = new p.window.XMLHttpRequest();
+      xhr.open('GET', '/d');
+      xhr.responseType = 'document';
+      xhr.send();
+      await tick();
+      p.answer(ok(p.last('open').params.id, { headers: { 'Content-Type': 'text/html' }, responseText: '<p>' }));
+      assert.deepStrictEqual(xhr.response.text, { trusted: '<p>' });
+    }
+    assert.deepStrictEqual(made, ['cylwebview']);
+  });
+});
+
+test('a page that refuses the policy gets no document and one warning', function () {
+  return withParser(async function () {
+    const p = page();
+    p.window.trustedTypes = { createPolicy() { throw new TypeError('not in trusted-types'); } };
+    const warnings = [];
+    const before = console.warn;
+    console.warn = (text) => warnings.push(text);
+    try {
+      for (let i = 0; i < 2; i++) {
+        const xhr = new p.window.XMLHttpRequest();
+        xhr.open('GET', '/d');
+        xhr.responseType = 'document';
+        xhr.send();
+        await tick();
+        p.answer(ok(p.last('open').params.id, { headers: { 'Content-Type': 'text/html' }, responseText: '<p>' }));
+        assert.strictEqual(xhr.response, null);
+      }
+    } finally {
+      console.warn = before;
+    }
+    assert.strictEqual(warnings.length, 1);
+    assert.match(warnings[0], /cylwebview.*not in trusted-types/);
+  });
+});
+
+test('a switch-off asked for in the loadstart of the upload waits for the request', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  const hooked = p.window.XMLHttpRequest;
+  xhr.open('POST', '/x');
+  p.OriginXhr.instances[0].upload = { dispatchEvent(event) { if (event.type === 'loadstart') p.XHR.enableAjaxHook(false); } };
+  xhr.send('abc');
+  assert.strictEqual(p.window.XMLHttpRequest, hooked);
+  await tick();
+  assert.deepStrictEqual(p.methods(), ['open', 'send']);
+  p.answer(ok(p.last('open').params.id));
+  assert.strictEqual(p.window.XMLHttpRequest, p.OriginXhr);
+});
+
+test('a send which throws while the size is read leaves nothing counted', function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/x');
+  const buffer = new ArrayBuffer(4);
+  const view = new DataView(buffer);
+  structuredClone(buffer, { transfer: [buffer] });
+  assert.throws(() => xhr.send(view), TypeError);
+  assert.strictEqual(p.window.cylPendingSends, 0);
+});
+
+test('open() in the load of the upload keeps the hook for the send() that follows a waiting switch-off', async function () {
+  for (const readyState of [2, 4]) {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    const hooked = p.window.XMLHttpRequest;
+    xhr.open('POST', '/x');
+    p.OriginXhr.instances[0].upload = {
+      dispatchEvent(event) { if (event.type === 'load') xhr.open('GET', '/next'); },
+    };
+    xhr.send('abc');
+    await tick();
+    const id = p.last('open').params.id;
+    p.XHR.enableAjaxHook(false);
+    p.answer(ok(id, { readyState }));
+    if (readyState === 2) p.answer(ok(id));
+    assert.strictEqual(p.window.XMLHttpRequest, hooked, String(readyState));
+    xhr.send();
+    await tick();
+    assert.strictEqual(p.last('open').params.url, '/next');
+    assert.deepStrictEqual(p.OriginXhr.instances[0].calls, []);
+  }
+});
+
+test('open() and send() inside the load of the upload, with a complete answer: only the new request goes on', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/x');
+  const log = [];
+  p.OriginXhr.instances[0].upload = {
+    dispatchEvent(event) { if (event.type === 'load') { xhr.open('GET', '/next'); xhr.send(); } },
+  };
+  xhr.onload = () => log.push(xhr.responseText);
+  xhr.send('abc');
+  await tick();
+  p.answer(ok(p.last('open').params.id, { responseText: 'old' }));
+  await tick();
+  p.answer(ok(p.last('open').params.id, { responseText: 'new' }));
+  assert.deepStrictEqual(log, ['new']);
+});
+
+test('open() inside the error event of the upload: the old request fires nothing more', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/x');
+  const log = [];
+  p.OriginXhr.instances[0].upload = {
+    dispatchEvent(event) { log.push('upload ' + event.type); if (event.type === 'error') xhr.open('GET', '/next'); },
+  };
+  ['error', 'loadend'].forEach((type) => { xhr['on' + type] = () => log.push(type); });
+  xhr.send('abc');
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 0, statusText: '', errorType: 'error' });
+  assert.deepStrictEqual(log, ['upload loadstart', 'upload error', 'upload loadend']);
+  assert.strictEqual(xhr.readyState, 1);
+});
+
+test('a second send() without open() raises no second loadstart, whatever the first body was', async function () {
+  for (const first of ['abc', null]) {
+    const p = page();
+    const xhr = new p.window.XMLHttpRequest();
+    xhr.open('POST', '/x');
+    const log = watchUpload(p, xhr);
+    xhr.send(first);
+    await tick();
+    xhr.send('abcdef');
+    await tick();
+    p.answer(ok(p.last('open').params.id));
+    xhr.send('abcdef');
+    assert.strictEqual(log.filter((entry) => entry[0] === 'loadstart').length, first === null ? 0 : 1, String(first));
+  }
+});
+
+test('no upload events for HEAD; a status 0 without errorType ends the upload with error', async function () {
+  const head = page();
+  let xhr = new head.window.XMLHttpRequest();
+  xhr.open('HEAD', '/x');
+  let log = watchUpload(head, xhr);
+  xhr.send('abc');
+  assert.deepStrictEqual(log, []);
+
+  const p = page();
+  xhr = new p.window.XMLHttpRequest();
+  xhr.open('POST', '/x');
+  log = watchUpload(p, xhr);
+  xhr.send('abc');
+  await tick();
+  p.answer({ id: p.last('open').params.id, readyState: 4, status: 0, statusText: '' });
+  assert.deepStrictEqual(log.map((entry) => entry[0]), ['loadstart', 'error', 'loadend']);
+});
+
+test('the upload size of a view, a Blob, URLSearchParams and a Document', async function () {
+  const before = [global.Document, global.XMLSerializer, global.FileReader];
+  // [EN] The Blob is read after `send`; this test looks at the size only. [CN] Blob 在 `send` 之后读取；本测试只看大小。
+  global.FileReader = class { readAsDataURL() {} };
+  global.Document = class {};
+  global.XMLSerializer = class { serializeToString() { return '<a>é</a>'; } };
+  try {
+    for (const [body, size] of [[new Uint8Array(10).subarray(3, 6), 3], [new Blob(['é1']), 3], [new URLSearchParams({ a: 'é' }), 8], [new global.Document(), 9]]) {
+      const p = page();
+      const xhr = new p.window.XMLHttpRequest();
+      xhr.open('POST', '/x');
+      const log = watchUpload(p, xhr);
+      xhr.send(body);
+      assert.deepStrictEqual(log, [['loadstart', 0, size, true, 1]], String(body));
+      await tick();
+    }
+  } finally {
+    [global.Document, global.XMLSerializer, global.FileReader] = before;
+  }
+});
+
+test('an XML answer with its own parsererror element is still a document', function () {
+  return withParser(async function () {
+    assert.strictEqual((await documentFor('text/xml', '<parsererror/>')).text, '<parsererror/>');
+  });
+});
+
+test('overrideMimeType() before open() holds for the request', async function () {
+  const p = page();
+  const xhr = new p.window.XMLHttpRequest();
+  xhr.overrideMimeType('text/plain;charset=gbk');
+  for (let i = 0; i < 2; i++) {
+    xhr.open('GET', '/x');
+    xhr.send();
+    await tick();
+    assert.deepStrictEqual(p.last('overrideMimeType').params, { id: p.last('open').params.id, mimetype: 'text/plain;charset=gbk' });
+    p.answer(ok(p.last('open').params.id));
+  }
 });
