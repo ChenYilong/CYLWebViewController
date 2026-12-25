@@ -353,9 +353,16 @@ var pageOrigin = (function() {
 
 // A copy with options of its own starts again from the page's referrer and an empty policy, as in a browser.
 // 带有自身选项的副本重新从页面的 referrer 与空策略开始，与浏览器一致。
+// Only the members of RequestInit count, and only with a value: {signal: undefined} is no option.
+// 只有 RequestInit 的成员且带值时才算：{signal: undefined} 不是选项。
+var REQUEST_INIT_MEMBERS = ['body', 'cache', 'credentials', 'duplex', 'headers', 'integrity', 'keepalive', 'method', 'mode',
+  'priority', 'redirect', 'referrer', 'referrerPolicy', 'signal', 'window']
+
 function hasMembers(options) {
-  for (var key in options) {
-    return true
+  for (var i = 0; i < REQUEST_INIT_MEMBERS.length; i++) {
+    if (options[REQUEST_INIT_MEMBERS[i]] !== undefined) {
+      return true
+    }
   }
   return false
 }

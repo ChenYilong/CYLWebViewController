@@ -737,6 +737,18 @@ test('a copy with options starts again from the page, a copy without and a clone
   assert.deepStrictEqual(both(new f.Request(given, { referrerPolicy: 'no-referrer' })), ['about:client', 'no-referrer']);
 });
 
+test('only a known option that has a value starts a copy again from the page', () => {
+  const f = fetchOn(page({ origin: 'https://example.com' }));
+  const given = new f.Request('/x', { referrer: '/from', referrerPolicy: 'no-referrer' });
+  const both = (r) => [r.referrer, r.referrerPolicy];
+  const kept = ['https://example.com/from', 'no-referrer'];
+  assert.deepStrictEqual(both(new f.Request(given, { signal: undefined })), kept);
+  assert.deepStrictEqual(both(new f.Request(given, { headers: undefined, body: undefined })), kept);
+  assert.deepStrictEqual(both(new f.Request(given, { retries: 3 })), kept);
+  assert.deepStrictEqual(both(new f.Request(given, { method: 'GET' })), ['about:client', '']);
+  assert.deepStrictEqual(both(new f.Request(given, { signal: null })), ['about:client', '']);
+});
+
 test('a page variable named origin does not change which referrer is its own', () => {
   const f = fetchOn(page({ origin: 'https://example.com' }));
   f.self.origin = 'https://other.example';
