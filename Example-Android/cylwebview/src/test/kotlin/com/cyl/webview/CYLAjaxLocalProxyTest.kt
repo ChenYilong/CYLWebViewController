@@ -2,7 +2,6 @@ package com.cyl.webview
 
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
@@ -15,7 +14,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
@@ -165,14 +163,13 @@ class CYLAjaxLocalProxyTest {
         assertEquals("error", result.getString("errorType"))
     }
 
-    // [EN] The machine's own name resolves with the system DNS; its mapped address does not answer. Skipped where that name does not resolve or
-    //      does not reach this machine.
-    // [CN] 本机名可由系统 DNS 解析；它的映射地址无应答。当该名称无法解析或无法连到本机时跳过。
+    // [EN] `fallback.cyl.test` is in the tests' own hosts file (build.gradle.kts), so the system lookup takes it to this machine; its mapped address
+    //      does not answer.
+    // [CN] `fallback.cyl.test` 写在测试自带的 hosts 文件中（build.gradle.kts），系统解析会指向本机；它的映射地址无应答。
     @Test
     fun theProxysSystemFallbackAlsoServesAjax() {
-        val name = runCatching { InetAddress.getLocalHost().hostName.lowercase() }.getOrNull()
-        assumeTrue("this machine's host name cannot be looked up", name != null)
-        assumeTrue("the system DNS does not take the host name $name to this machine", reaches(name!!, origin.port))
+        val name = "fallback.cyl.test"
+        assertEquals("the test JVM needs -Djdk.net.hosts.file (build.gradle.kts)", "127.0.0.1", InetAddress.getByName(name).hostAddress)
         CYLWebViewHttpDns.connectTimeoutMillis = 2000
         CYLWebViewHttpDns.proxiesAjax = true
         proxy(name to "0.0.0.1")
@@ -183,12 +180,6 @@ class CYLAjaxLocalProxyTest {
         proxy(name to "0.0.0.1")
         assertNotEquals(200, request(module(), name, "/a").getInt("status"))
     }
-
-    private fun reaches(name: String, port: Int): Boolean = runCatching {
-        InetAddress.getAllByName(name).any { address ->
-            runCatching { Socket().use { it.connect(InetSocketAddress(address, port), 2000) } }.isSuccess
-        }
-    }.getOrDefault(false)
 
     @Test
     fun withoutARunningProxyAndForLoopbackTheRequestGoesDirect() {
