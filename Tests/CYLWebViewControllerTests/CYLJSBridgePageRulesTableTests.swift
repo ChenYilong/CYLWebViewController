@@ -17,7 +17,7 @@ final class CYLJSBridgePageRulesTableTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let table = root.appendingPathComponent("CrossPlatform/bridge-js/test/cyl_ajax_page_rules_cases.json")
         let cases = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: table)) as? [[String: Any]])
-        XCTAssertEqual(cases.count, 23, "the table has 23 cases")
+        XCTAssertEqual(cases.count, 25, "the table has 25 cases")
         let view = makeWebView()
         let engine = CYLJSBridgeEngine.bridge(for: view)
         let config = engine.config
@@ -39,8 +39,8 @@ final class CYLJSBridgePageRulesTableTests: XCTestCase {
         XCTAssertEqual(wrong, [], "cases that differ from the shared table")
         withExtendedLifetime(engine) {}
     }
-    // [EN] A `blob:` address is judged by the address inside it. These cases are mine until the shared table has them.
-    // [CN] `blob:` 地址按其中的地址判断。共用的用例表有这些用例之前，它们由本测试自己持有。
+    // [EN] A `blob:` address is judged by the address inside it. The shared table has two such cases; this test checks more of them.
+    // [CN] `blob:` 地址按其中的地址判断。共用的用例表有两个此类用例；本测试检查得更多。
     func testABlobAddressIsJudgedByTheAddressInsideIt() {
         let engine = CYLJSBridgeEngine.bridge(for: makeWebView())
         let config = engine.config
