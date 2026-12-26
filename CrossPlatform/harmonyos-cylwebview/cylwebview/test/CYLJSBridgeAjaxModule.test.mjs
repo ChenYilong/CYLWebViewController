@@ -1122,6 +1122,19 @@ test('a native HTTP timeout ends as a timeout, with the same report', async () =
   assert.equal(t.props().at(-1).errorType, 'timeout');
 });
 
+// [EN] The page's timer can run out while it still reads a large body: `send` never comes. [CN] 页面读取大请求体时计时器可能已到期：`send` 不会到来。
+test('a page timeout before send is one failed request, and nothing is sent afterwards', async () => {
+  let sends = 0;
+  const t = observed(() => { sends++; return reply(200); });
+  t.call('open', { id: 1, method: 'POST', url: '/upload', href: page, async: true });
+  t.call('abort', { id: 1, timedOut: true });
+  t.call('send', { id: 1 });
+  t.call('abort', { id: 1, timedOut: true });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(t.events, [['requestFailed', { url: 'https://example.com/upload', error: 'The request timed out.' }]]);
+  assert.equal(sends, 0);
+});
+
 test('a request the page aborts reports nothing, and a handler that throws does not stop the answer', async () => {
   const answers = [];
   const t = observed(() => new Promise((resolve) => answers.push(resolve)));

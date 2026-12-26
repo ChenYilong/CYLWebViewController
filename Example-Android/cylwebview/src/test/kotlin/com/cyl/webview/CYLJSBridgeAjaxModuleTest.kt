@@ -376,6 +376,18 @@ class CYLJSBridgeAjaxModuleTest {
         assertEquals(null, events.poll(1, java.util.concurrent.TimeUnit.SECONDS))
     }
 
+    // [EN] The page's timer can run out while it still reads a large body: `send` never comes. [CN] 页面读取大请求体时计时器可能已到期：`send` 不会到来。
+    @Test
+    fun aPageTimeoutBeforeSendIsOneFailedRequestAndNothingIsSent() = events { events ->
+        val id = open("POST", "http://127.0.0.1:${server.port}/upload")
+        call("abort", JSONObject().put("id", id).put("timedOut", true))
+        send(id)
+        val (event, info) = events.next()
+        assertEquals("requestFailed" to "The request timed out.", event to info["error"])
+        assertEquals("http://127.0.0.1:${server.port}/upload", info["url"])
+        assertEquals(null, events.poll(1, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
     @Test
     fun nativeCodeThatGivesUpFirstReportsTheSameText() = events { events ->
         val id = open("GET", "http://127.0.0.1:${server.port}/slow")

@@ -972,6 +972,11 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       if (this.requests.get(request.key) === request) {
         this.requests.delete(request.key);
       }
+      // [EN] The page's `xhr.timeout` ran out before `send` (a large body still being read): the app is told, the page knows.
+      // [CN] 页面的 `xhr.timeout` 在 `send` 之前到期（大请求体仍在读取）：告知 App，页面自己已知道。
+      if (request.timedOut && request.method !== null) {
+        this.report(request, this.errorProperties(request, 0, '', 'timeout'));
+      }
       return;
     }
     this.transport.abort(request.key);

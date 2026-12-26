@@ -414,6 +414,6 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 | submit-button forms | not hooked: with no NSURLProtocol WebKit sends the body itself | `testSubmitButtonFormKeepsItsBody`, `testSubmitButtonFormBodyReachesTheServer` |
 | app-to-page `document.cookie` | `CYLJSBridgeConfig.ajaxHook` is set by `enableAjaxHook`, so the cookie getter reads the app's store | `testCookieSetByTheAppIsReadByThePageThroughTheHook` |
 | `responseURL` after a redirect | native state carries the final URL (`responseURL`), set on the proxy xhr | `testIssue66Redirect302IsFollowedByTheWebView` |
-| `requestFinished` / `requestFailed` events | the native request reports exactly one for each request; an aborted one reports neither | `CYLJSBridgeRequestFinishedTests`, `testTheHookReportsItsEvents` |
+| `requestFinished` / `requestFailed` events | the native request reports exactly one for each request; a request the page aborts reports neither, but one that `xhr.timeout` ends reports `requestFailed` ("The request timed out."), also before `send` | `CYLJSBridgeRequestFinishedTests`, `testTheHookReportsItsEvents` |
 | `readystatechange` 1 of a synchronous XHR | raised by the proxy in `open` | `testSynchronousRequestEventsArriveOnceBeforeSendReturns` |
 | page switch `enableAjaxHook(0 / 1)` | the page call goes to the app (`setAjaxHookEnabled`) once the app has called with the second argument (iOS); other platforms switch directly | `CYLWebViewControllerAjaxHookSwitchTests` |
