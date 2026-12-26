@@ -158,29 +158,40 @@ final class CYLWebBrowserHTTPErrorTests: XCTestCase {
         XCTAssertTrue(server.requests.contains { $0.hasPrefix("GET /postform") })
     }
 
-    // [EN] A Retry between the decision on the answer and the commit of its page loads the failing address, not the page before it. The Retry is made inside the answer handler, right after the browser has seen the 500:
-    //      the page has not committed then, on every version. (Holding the body at the gate does not make that window on iOS 17.5: measured, WebKit gives no decision on the answer until the first body bytes
-    //      arrive: 8 s with the headers sent and the body held, no 500 seen.) The body still waits at the gate, so the page cannot commit before the Retry.
-    // [CN] 在对应答作出决定与其页面提交之间点"重试"，加载的是出错的地址，而不是它之前的页面。"重试"在应答回调内发起，即浏览器刚得知 500 之后：此时页面尚未提交，各版本都一样。
-    //      （让正文停在 gate 处在 iOS 17.5 上造不出这个窗口：实测 WebKit 在第一批正文字节到达之前不会对应答作出决定：响应头已发出、正文被扣住的 8 秒内没有看到 500。）正文仍停在 gate 处，所以页面不可能先于"重试"提交。
+    // [EN] A Retry between the answer's headers and the commit of its page loads the failing address, not the page before it. The body waits at the gate (`nosniff`, so WebKit does not sniff for the type first).
+    //      iOS 18 and later: Retry is made after the error page shows, with the body held. Before iOS 18 (measured on 17.5) WebKit gives no decision on the answer until the first body bytes arrive, so that window does not exist:
+    //      there Retry is made inside the answer handler, right after the browser has seen the 500.
+    // [CN] 在应答头与其页面提交之间点"重试"，加载的是出错的地址，而不是它之前的页面。正文在 gate 处等待（`nosniff`，WebKit 不会先嗅探类型）。
+    //      iOS 18 及以上：正文被扣住时错误页已显示，随后点"重试"。iOS 18 之前（17.5 实测）WebKit 在第一批正文字节到达之前不会对应答作出决定，不存在这个窗口：
+    //      因此在应答回调内、浏览器刚得知 500 之后点"重试"。
     func testRetryBeforeTheFailingPageCommitsLoadsTheFailingAddress() {
         loadAndSettle("/page")
         var retried = false
         var behindPage = ""
-        let browserHandler = web.navigationResponseHandler
-        web.navigationResponseHandler = { [unowned self] webView, response in
-            browserHandler?(webView, response)
-            guard !retried, (response.response as? HTTPURLResponse)?.statusCode == 500 else { return }
-            retried = true
-            behindPage = webView.backForwardList.currentItem?.url.path ?? ""
-            server.flakyStatus = 200
-            browser.retry()
+        if #unavailable(iOS 18) {
+            let browserHandler = web.navigationResponseHandler
+            web.navigationResponseHandler = { [unowned self] webView, response in
+                browserHandler?(webView, response)
+                guard !retried, (response.response as? HTTPURLResponse)?.statusCode == 500 else { return }
+                retried = true
+                behindPage = webView.backForwardList.currentItem?.url.path ?? ""
+                server.flakyStatus = 200
+                browser.retry()
+            }
         }
         server.flakyStatus = 500
         _ = web.load(URLRequest(url: url("/flakyslow")))
-        server.releaseGate(2)
-        waitFor { retried }
-        XCTAssertEqual(behindPage, "/page", "the failing page was not committed when Retry was made")
+        if #available(iOS 18, *) {
+            waitFor { self.browser.pageLoadState.showsFailure }
+            XCTAssertEqual(web.backForwardList.currentItem?.url.path, "/page", "the failing page is not committed yet (its body waits at the gate)")
+            server.flakyStatus = 200
+            browser.retry()
+            server.releaseGate(2)
+        } else {
+            server.releaseGate(2)
+            waitFor { retried }
+            XCTAssertEqual(behindPage, "/page", "the failing page was not committed when Retry was made")
+        }
         waitFor { !self.browser.pageLoadState.showsFailure && !self.web.isLoading && self.web.url?.path == "/flakyslow" }
         XCTAssertEqual(web.url?.path, "/flakyslow", "Retry loaded the failing address")
         XCTAssertEqual(evaluate("document.body.innerText", in: web) as? String, "flaky 200")
