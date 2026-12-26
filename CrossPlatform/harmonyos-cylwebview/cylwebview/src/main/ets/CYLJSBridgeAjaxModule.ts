@@ -986,13 +986,14 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     }
     const url = this.loggable(request.finalUrl);
     try {
-      if (!request.timedOut && properties['errorType'] === undefined) {
+      const tooLong = request.timedOut || properties['errorType'] === 'timeout';
+      if (!tooLong && properties['errorType'] === undefined) {
         const info: Record<string, Object> = { 'method': request.method ?? '', 'url': url, 'status': Number(properties['status'] ?? 0),
           'size': request.answerBytes, 'time': Math.max(0, Date.now() - request.startedAt) };
         handler('requestFinished', info);
       } else {
         // [EN] For a timeout, the text iOS reports. [CN] 超时时使用与 iOS 相同的文字。
-        const info: Record<string, Object> = { 'url': url, 'error': request.timedOut ? 'The request timed out.' :
+        const info: Record<string, Object> = { 'url': url, 'error': tooLong ? 'The request timed out.' :
           request.bodyUnreadable ? 'the request body could not be read' :
             request.failure !== '' ? request.failure : String(properties['statusText'] ?? '') };
         handler('requestFailed', info);
@@ -1282,7 +1283,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         request.failure = 'network error ' + code + ': ' + String((error as Record<string, Object>)['message']);
       }
       return this.errorProperties(request, 0, typeof code === 'number' ? 'network error ' + code : 'network error',
-        request.aborted ? 'abort' : 'error');
+        // [EN] 1007900028: rcp's own limit, the same as the page's, ran out. [CN] 1007900028：rcp 自身的时限（与页面相同）到期。
+        request.aborted ? 'abort' : code === 1007900028 ? 'timeout' : 'error');
     }
   }
 

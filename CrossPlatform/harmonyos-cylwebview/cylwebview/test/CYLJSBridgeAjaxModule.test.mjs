@@ -1112,6 +1112,16 @@ test('a page timeout is one failed request; the next request with the same id is
   assert.deepEqual(t.events.map(([event]) => event), ['requestFinished']);
 });
 
+// [EN] The native request has the same limit as the page and can give up first. [CN] 原生请求与页面时限相同，可能先放弃。
+test('a native HTTP timeout ends as a timeout, with the same report', async () => {
+  const t = observed(() => { throw Object.assign(new Error('Timeout was reached'), { code: 1007900028 }); });
+  t.call('open', { id: 1, method: 'GET', url: '/slow', href: page, async: true });
+  t.call('send', { id: 1, timeout: 1000 });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(t.events, [['requestFailed', { url: 'https://example.com/slow', error: 'The request timed out.' }]]);
+  assert.equal(t.props().at(-1).errorType, 'timeout');
+});
+
 test('a request the page aborts reports nothing, and a handler that throws does not stop the answer', async () => {
   const answers = [];
   const t = observed(() => new Promise((resolve) => answers.push(resolve)));
