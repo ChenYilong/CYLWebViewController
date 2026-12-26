@@ -12,3 +12,19 @@ analyzer:
 
 # Additional information about this file can be found at
 # https://dart.dev/guides/language/analysis-options
+
+linter:
+  rules:
+    # [EN] Lint quality profile: rules that find bugs (docs/Lint.md). [CN] lint 质量配置：发现缺陷的规则（docs/Lint.md）。
+    - avoid_empty_else
+    - cancel_subscriptions
+    - close_sinks
+    - empty_statements
+    - literal_only_boolean_expressions
+    - no_adjacent_strings_in_list
+    - test_types_in_equals
+    - throw_in_finally
+    - unnecessary_statements
+    - hash_and_equals
+    - avoid_slow_async_io
+    - valid_regexps

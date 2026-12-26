@@ -131,3 +131,6 @@ xcuserdata/
 .env
 .env.*
 node_modules/
+
+# lint tools installed by scripts/lint.sh
+lint/node_modules

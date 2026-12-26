@@ -1,0 +1,16 @@
+// [EN] Android Lint settings applied from outside the build files, so no product file changes: docs/Lint.md.
+//      Findings do not fail Gradle; lint/gate.mjs fails on the ones on new lines.
+// [CN] 从构建文件之外施加的 Android Lint 设置，不改产品文件：见 docs/Lint.md。Gradle 不因发现而失败；由 lint/gate.mjs 对新行上的发现判失败。
+beforeProject { project ->
+    ['com.android.application', 'com.android.library'].each { id ->
+        project.pluginManager.withPlugin(id) {
+            project.extensions.getByName('androidComponents').finalizeDsl { dsl ->
+                dsl.lint.abortOnError = false
+                dsl.lint.checkReleaseBuilds = false
+                dsl.lint.xmlReport = true
+                // [EN] Off: version age checks change without a change to the code. [CN] 关闭：版本新旧检查会在代码不变时改变结果。
+                dsl.lint.disable.addAll(['GradleDependency', 'NewerVersionAvailable', 'AndroidGradlePluginVersion', 'OldTargetApi'])
+            }
+        }
+    }
+}

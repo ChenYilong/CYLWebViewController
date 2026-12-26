@@ -27,4 +27,5 @@
 | [Search-History-Tab.md](Search-History-Tab.md) | The example's search history tab: task | example 中的搜索记录页：任务 |
 | [learn-codebase/README.md](learn-codebase/README.md) | Guide for the learn-codebase run: notes, skills, mirror, plugin; notes in `learn-codebase/notes/` | learn-codebase 运行指南：笔记、skills、镜像、插件；笔记在 `learn-codebase/notes/` |
 | [Learn-Codebase-Skills-Mirror.md](Learn-Codebase-Skills-Mirror.md) | learn-codebase guide, skills mirror and Claude plugin: task log, decisions, owner items | learn-codebase 指南、skills 镜像与 Claude 插件：任务记录、决策、负责人事项 |
+| [Lint.md](Lint.md) | Lint of every language, the new-code gate, SonarQube Cloud | 各语言静态检查、新代码门禁、SonarQube Cloud |
 | [skills/cyl-integrate-webview/SKILL.md](skills/cyl-integrate-webview/SKILL.md) | The skill for third-party integrators (with the sibling projects) | 给第三方集成方的 skill（含与同系列项目组合） |

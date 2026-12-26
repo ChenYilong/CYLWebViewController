@@ -1,0 +1,23 @@
+# [EN] SwiftLint quality profile: the default rules plus opt-in rules that find bugs. docs/Lint.md.
+# [CN] SwiftLint 质量配置：默认规则加上用于发现缺陷的可选规则。见 docs/Lint.md。
+disabled_rules:
+  # [EN] Off: layout and length style, not defects; Sonar way has no counterpart. [CN] 关闭：排版与长度风格，不是缺陷。
+  - line_length
+  - trailing_comma
+  - trailing_whitespace
+  - vertical_whitespace
+  - opening_brace
+  # [EN] Off: the repository records open work in TODO notes (AGENTS.md). [CN] 关闭：仓库用 TODO 记录未完成工作。
+  - todo
+  # [EN] Off: public names keep their Objective-C form and the CYL / cyl_ prefixes (docs/instructions/code.md). [CN] 关闭：公开名称保留 ObjC 形式与 CYL 前缀。
+  - identifier_name
+  - type_name
+opt_in_rules:
+  - discarded_notification_center_observer
+  - empty_count
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - last_where
+  - first_where
+  - unhandled_throwing_task
+  - weak_delegate
