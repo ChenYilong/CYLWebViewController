@@ -365,7 +365,25 @@ class CYLJSBridgeXMLHttpRequest(
     internal fun timeOut() {
         if (done || aborted) return
         timedOut = true
-        abort()
+        // [EN] Opened and not sent yet (the page still reads a large body): nothing would report it, and a late `send` must not go out.
+        // [CN] 已 open 但尚未发送（页面仍在读取大请求体）：没有任何调用会上报它，且迟到的 `send` 不得发出。
+        val unsent = synchronized(this) {
+            val address = url
+            if (sent || method == null || address == null) {
+                null
+            } else {
+                method = null
+                aborted = true
+                done = true
+                address
+            }
+        }
+        if (unsent == null) {
+            abort()
+            return
+        }
+        environment.requestFinished(this)
+        tell("requestFailed", mapOf("url" to loggable(unsent), "error" to "The request timed out."))
     }
 
     fun abort() {
