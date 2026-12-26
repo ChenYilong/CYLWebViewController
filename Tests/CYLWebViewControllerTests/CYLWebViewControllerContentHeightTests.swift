@@ -147,7 +147,9 @@ final class CYLWebViewControllerContentHeightTests: XCTestCase {
         waitForExpectations(timeout: 60)
         evaluate("var f = document.createElement('iframe'); f.src = '/landing'; document.body.appendChild(f); 1", in: webView)
         wait(upTo: 20) { recorder.actions["/landing"] != nil }
-        XCTAssertEqual(recorder.actions["/page"], "true:true", "the page itself: the main frame")
+        // [EN] Only the target is asserted for the page the app loaded itself: its source frame is the main frame on iOS 26.5 and not on iOS 17.5 (measured: "true:false"), so WebKit gives no fixed answer for it. The iframe's source frame is the page, on both.
+        // [CN] 对 App 自己加载的页面只断言目标 frame：其来源 frame 在 iOS 26.5 上是主 frame，在 iOS 17.5 上不是（实测 "true:false"），WebKit 对此没有固定答案。iframe 的来源 frame 是页面，两个版本都一样。
+        XCTAssertEqual(recorder.actions["/page"]?.hasPrefix("true:"), true, "the page itself: the target is the main frame (\(recorder.actions["/page"] ?? "nil"))")
         XCTAssertEqual(recorder.actions["/landing"], "false:true", "the iframe: target not the main frame, source the main frame")
     }
 
