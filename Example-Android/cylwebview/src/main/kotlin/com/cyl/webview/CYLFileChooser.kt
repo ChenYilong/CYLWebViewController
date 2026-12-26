@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
+import android.os.CancellationSignal
 import android.os.Looper
 import android.os.Process
 import android.provider.OpenableColumns
@@ -22,6 +23,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 
 /**
@@ -57,6 +63,27 @@ fun interface CYLFileChooserOpener {
      *      选择器的结果经过同样的检查：只接受其他应用的 `content` 地址。
      */
     fun open(webView: CYLWebView, request: CYLFileChooserRequest, answer: (List<Uri>) -> Unit): Boolean
+}
+
+// [EN] How long the providers of the chosen files are asked. [CN] 查询所选文件的 provider 的最长时间。
+internal const val CYL_FILE_CHOOSER_QUERY_MS = 30_000L
+
+/**
+ * [EN] The result of [work], or [fallback] when it throws or takes longer than [limitMs]; a timeout also calls [cancel]. Work that does not
+ *      heed that goes on in its own thread.
+ * [CN] [work] 的结果；超时还会调用 [cancel]。抛出异常或超过 [limitMs] 时为 [fallback]，此时该工作仍在自己的线程中继续。
+ */
+internal fun <T> cylAnswerWithin(limitMs: Long, fallback: T, cancel: () -> Unit = {}, work: () -> T): T {
+    val result = FutureTask(Callable { work() })
+    thread(name = "CYLFileChooserQuery", isDaemon = true) { result.run() }
+    return try {
+        result.get(limitMs, TimeUnit.MILLISECONDS)
+    } catch (e: ExecutionException) {
+        fallback
+    } catch (e: TimeoutException) {
+        cancel()
+        fallback
+    }
 }
 
 /** [EN] The addresses a chooser's activity result names, unchecked. [CN] 选择器返回结果中给出的地址（尚未检查）。 */
@@ -106,7 +133,10 @@ object CYLFileChooser {
                 onMainThread { pending.answer(null) }
             } else {
                 thread(name = "CYLFileChooser") {
-                    val passed = runCatching { allowed(context, files, request.allowsMultiple) }.getOrDefault(emptyList())
+                    val signal = CancellationSignal()
+                    val passed = cylAnswerWithin(CYL_FILE_CHOOSER_QUERY_MS, emptyList(), signal::cancel) {
+                        allowed(context, files, request.allowsMultiple, signal)
+                    }
                     onMainThread { pending.answer(passed.ifEmpty { null }) }
                 }
             }
@@ -168,7 +198,7 @@ object CYLFileChooser {
         }
     }
 
-    private fun allowed(context: Context, files: List<Uri>, multiple: Boolean): List<Uri> {
+    private fun allowed(context: Context, files: List<Uri>, multiple: Boolean, signal: CancellationSignal): List<Uri> {
         // [EN] Without the list of this app's providers nothing can be checked, so nothing passes.
         // [CN] 拿不到本应用的 provider 列表就无法检查，因此一律不放行。
         val own = ownAuthorities(context) ?: return emptyList()
@@ -179,7 +209,7 @@ object CYLFileChooser {
             .filter { cylProvidedByAnotherApp(it.authority, { name -> ownerUid(context, name) }, Process.myUid()) }
         // [EN] The question WebView asks, asked first: a provider that refuses it must not reach WebView. [CN] 先问 WebView 会问的问题：拒绝回答的 provider 不能交给 WebView。
         val passed = cylReadableAddresses(allowed) { address ->
-            context.contentResolver.query(address, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) }
+            context.contentResolver.query(address, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null, signal)?.use { if (it.moveToFirst()) it.getString(0) }
         }
         if (passed.size < files.size) {
             val refused = files.filter { it !in passed }.map { it.authority }.distinct()

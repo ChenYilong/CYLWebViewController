@@ -263,6 +263,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         if (taken == null) {
             startedAddress = url
             willLoad()
+            onNewNavigation()
             webView.loadUrl(url)
             return
         }
@@ -316,12 +317,15 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
+                // [EN] Read before the held error below: that one is not a failure of an earlier callback. [CN] 在下面的暂存错误之前读取：暂存错误不是此前回调报告的失败。
+                val failedBefore = loadReport.failedAddress
                 heldSslErrors.take(url, view.url)?.let { (failed, description) ->
+                    pageLifecycle.redirectedTo(failed)
                     onPageLoadFailed(failed, description)
                 }
                 // [EN] A load that [stopLoading] or full progress closed is not ended twice; after a stop the address is the one shown. [CN] 已由 [stopLoading] 或满进度结束的加载不再结束第二次；停止之后上报实际显示的地址。
                 if (loadReport.webViewFinished()) {
-                    this@CYLWebViewContainer.onPageFinished(cylFinishedAddress(url, view.url, loadReport.dropsProgress, loadReport.pageStarted, view.progress))
+                    this@CYLWebViewContainer.onPageFinished(cylFinishedAddress(url, view.url, loadReport.dropsProgress, loadReport.pageStarted, view.progress, failedBefore))
                 }
             }
 
@@ -331,11 +335,16 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                     startedAddress = request.url?.toString()
                     willLoad()
                 }
-                return super.shouldOverrideUrlLoading(view, request)
+                val overridden = super.shouldOverrideUrlLoading(view, request)
+                if (!overridden && request.isForMainFrame && !request.isRedirect) onNewNavigation()
+                return overridden
             }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                if (request.isForMainFrame) requestedAddress = request.url?.toString()
+                if (request.isForMainFrame) {
+                    requestedAddress = request.url?.toString()
+                    loadReport.requested()
+                }
                 return super.shouldInterceptRequest(view, request)
             }
 
@@ -511,6 +520,12 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         addressBar?.let { if (!it.isActive && shown != null && shown != "about:blank") it.text = shown }
         return true
     }
+
+    /**
+     * [EN] A navigation that is not a step through the history starts: a link, [loadPage] or the address field.
+     * [CN] 开始一次不属于历史前进后退的导航：链接、[loadPage] 或地址栏。
+     */
+    protected open fun onNewNavigation() {}
 
     /**
      * [EN] Call this before a load that goes to [webView] directly (`loadUrl`, `loadDataWithBaseURL`), so the progress of a load
@@ -797,6 +812,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         searchBarView.hideKeyboard()
         searchBarView.text = address
         willLoad()
+        onNewNavigation()
         startedAddress = address
         webView.loadUrl(address)
     }
@@ -876,7 +892,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
         pageLoadCoordinator.progressChanged(shown / 100f)
         onLoadProgressShown(shown)
         // [EN] A download reports full progress, but no page start and no end. [CN] 下载只上报满进度，没有页面开始，也没有结束。
-        if (closes) onPageFinished(webView.url)
+        if (closes) onPageFinished(loadReport.failedAddress ?: webView.url)
         // [EN] `pushState` and the error page of a failed load report progress too: only the loading state ends, nothing is reported. [CN] `pushState` 与失败加载的错误页也会上报进度：仅结束加载状态，不上报任何事件。
         if (loadReport.closesStateOnly) pageLoadCoordinator.pageFinished(webView.url)
     }
@@ -898,7 +914,7 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
     protected open fun onPageLoadFailed(url: String?, description: String?) {
         failedAddress = url
         shownFailure.failed(url)
-        loadReport.failed()
+        loadReport.failed(url)
         pageLifecycle.pageFailed(url, description)
         pageLoadCoordinator.pageFailed(url, description)
         updateBackForwardButtons()

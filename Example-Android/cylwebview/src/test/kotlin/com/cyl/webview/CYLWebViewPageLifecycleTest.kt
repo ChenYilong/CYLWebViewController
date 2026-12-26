@@ -276,4 +276,28 @@ class CYLWebViewPageLifecycleTest {
         lifecycle.pageFailed(null, "net::ERR")
         assertTrue(lifecycle.currentPage.isFailed)
     }
+
+    @Test
+    fun theFailedTargetOfARedirectedFormFailsThePageWithTheForm() {
+        lifecycle.pageStarted("https://a.example/form")
+        val page = lifecycle.currentPage
+        lifecycle.redirectedTo("https://bad.example/x")
+        lifecycle.pageFailed("https://bad.example/x", "certificate")
+        assertTrue(page.isFailed)
+        assertEquals("https://a.example/form", page.url)
+        lifecycle.pageFinished("https://bad.example/x")
+        assertFalse(page.isFinished)
+        // [EN] A finished page stays as it ended. [CN] 已结束的页面保持原状。
+        lifecycle.pageStarted("https://a.example/done")
+        lifecycle.pageFinished("https://a.example/done")
+        lifecycle.redirectedTo("https://bad.example/x")
+        lifecycle.pageFailed("https://bad.example/x", "certificate")
+        assertFalse(lifecycle.currentPage.isFailed)
+    }
+
+    @Test
+    fun theContainerFailsThePageForAHeldCertificateError() {
+        val source = java.io.File("src/main/kotlin/com/cyl/webview/CYLWebViewContainer.kt").readText().replace("\r\n", "\n")
+        assertTrue(Regex("pageLifecycle\\.redirectedTo\\(failed\\)\\s*onPageLoadFailed\\(failed, description\\)").containsMatchIn(source))
+    }
 }

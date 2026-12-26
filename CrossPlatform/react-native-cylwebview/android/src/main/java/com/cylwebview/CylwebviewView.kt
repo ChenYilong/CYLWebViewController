@@ -8,7 +8,7 @@ import android.widget.FrameLayout
 import com.cyl.refresh.layout.CYLRefreshLayout
 import com.cyl.search.CYLSearchBarView
 import com.cyl.search.CYLSearchURLCompletion
-import com.cyl.webview.cylIsGivenHtmlAddress
+import com.cyl.webview.CYLGivenHtmlPage
 import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeMessageDispatcher
 import com.cyl.webview.CYLJSBridgeMethod
@@ -54,6 +54,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     // [CN] 首个 WebView 以及上一个 WebView 的渲染进程丢失后容器新建的每个 WebView 都会调用：本视图放在 WebView 上的全部内容
     //      都会放到新的 WebView 上，因此恢复后的页面仍能找到它的模块。
     override fun onWebViewCreated(webView: CYLWebView) {
+      givenHtml.newHistory()
       CYLWebViewHost.liveWebViews.add(webView)
       // [EN] React Native's views do not have the activity as their context: the file chooser asks here.
       // [CN] React Native 视图的 context 不是 Activity：文件选择器从这里取得。
@@ -66,7 +67,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     // [CN] 容器会重新加载最后的地址。以 HTML 文本给出的页面没有可加载的地址：这里重新给出。
     override fun showPageAfterRenderProcessLoss(address: String?, again: Boolean) {
       // [EN] Another page may have been opened from the HTML: then that one is loaded. [CN] 可能已从该 HTML 打开了别的页面：此时加载那个页面。
-      if (!showsGivenHtml) return super.showPageAfterRenderProcessLoss(address, again)
+      if (!givenHtml.isShown) return super.showPageAfterRenderProcessLoss(address, again)
       // [EN] A page that ends its process every time is not given again without end. [CN] 每次都使进程退出的页面不再无休止地重新给出。
       if (again) {
         onPageLoadFailed(loadedSource?.getOrNull(2) ?: "about:blank", "The page ended its process again")
@@ -77,18 +78,15 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
       }
     }
 
-    // [EN] The HTML given by [loadHtml] is the page that is shown, until another page commits. [CN] [loadHtml] 给出的 HTML 是当前显示的页面，直到别的页面提交。
-    private var showsGivenHtml = false
-    private var givenHtmlBase: String? = null
+    // [EN] Whether the HTML given by [loadHtml] is the page that is shown: not after another page commits, again after Back to it. [CN] [loadHtml] 给出的 HTML 是否为当前显示的页面：别的页面提交后不是，后退回到它后又是。
+    private val givenHtml = CYLGivenHtmlPage()
 
     // [EN] The address of the latest failed load: WebView may commit its own error document for it. [CN] 最近一次加载失败的地址：WebView 可能为它提交自己的错误文档。
     private var lastFailedUrl: String? = null
 
-    // [EN] A new document of another address: a `pushState` of the HTML has no page start before it. [CN] 另一地址的新文档：HTML 自身的 `pushState` 之前没有页面开始事件。
-    private var startedElsewhere = false
-
     override fun onHistoryCommitted(url: String) {
-      if (startedElsewhere && url != lastFailedUrl && !cylIsGivenHtmlAddress(url, givenHtmlBase)) showsGivenHtml = false
+      val history = webView.copyBackForwardList()
+      givenHtml.committed(url, lastFailedUrl, history.currentIndex, history.size)
     }
 
     // [EN] The error page over a page given as HTML: its Retry gives the HTML again. [CN] 盖在 HTML 页面上的错误页：其“重试”重新给出 HTML。
@@ -100,11 +98,20 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
       loadSourceIfChanged()
     }
 
+    override fun onNewNavigation() {
+      super.onNewNavigation()
+      givenHtml.newNavigation()
+    }
+
+    // [EN] A load that goes to the web view directly is a new navigation too. [CN] 直接交给 WebView 的加载也是一次新的导航。
+    fun loadDirectly(url: String) {
+      onNewNavigation()
+      webView.loadUrl(url)
+    }
+
     fun loadHtml(html: String, baseUrl: String?) {
       willLoad()
-      showsGivenHtml = true
-      startedElsewhere = false
-      givenHtmlBase = baseUrl
+      givenHtml.given(baseUrl)
       webView.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
     }
 
@@ -129,7 +136,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
       super.onPageStarted(url)
       retryGivesHtml = false
       lastFailedUrl = null
-      startedElsewhere = url != null && !cylIsGivenHtmlAddress(url, givenHtmlBase)
+      givenHtml.pageStarted(url)
       sendLoadState("started", url = url)
     }
 
@@ -140,6 +147,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
 
     override fun onPageFinished(url: String?) {
       super.onPageFinished(url)
+      givenHtml.ended()
       sendLoadState("finished", url = url)
     }
 
@@ -251,7 +259,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
   fun loadAddress(text: String) {
     val addressBar = container.addressBar
     if (addressBar == null) {
-      webView.loadUrl(CYLSearchURLCompletion.completedURL(text))
+      container.loadDirectly(CYLSearchURLCompletion.completedURL(text))
       return
     }
     addressBar.text = text

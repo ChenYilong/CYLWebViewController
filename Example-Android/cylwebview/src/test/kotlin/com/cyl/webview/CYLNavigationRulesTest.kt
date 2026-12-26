@@ -351,6 +351,112 @@ class CYLNavigationRulesTest {
         assertEquals(a, cylFinishedAddress(b, a, true, true, 10))
     }
 
+    // [EN] A failed load still ends: that end keeps the failed address. [CN] 失败的加载仍会结束：该结束事件保留失败的地址。
+    @Test
+    fun theEndOfAFailedLoadKeepsItsAddress() {
+        val report = CYLLoadReport()
+        report.started()
+        report.failed(b)
+        assertEquals(true, report.webViewFinished())
+        assertEquals(b, cylFinishedAddress(b, a, false, report.pageStarted, 100, report.failedAddress))
+        report.ended()
+        assertEquals(b, report.failedAddress)
+        // [EN] An end with another address is still read as a link without a page. [CN] 地址不同的结束仍按没有页面的链接处理。
+        assertEquals(a, cylFinishedAddress("https://c.example/", a, false, false, 100, b))
+        report.newLoad()
+        assertEquals(null, report.failedAddress)
+        report.failed(b)
+        report.started()
+        assertEquals(null, report.failedAddress)
+        report.failed(b)
+        report.stopped()
+        assertEquals(null, report.failedAddress)
+    }
+
+    // [EN] Full progress can close a failed load before its end: that close names the failed address too. [CN] 满进度可能在结束事件之前结束失败的加载：该结束同样给出失败的地址。
+    @Test
+    fun fullProgressAfterAFailureKeepsTheFailedAddress() {
+        val report = CYLLoadReport()
+        report.started()
+        report.failed(b)
+        report.progressShown(80)
+        assertEquals(true, report.progressShown(100))
+        assertEquals(b, report.failedAddress)
+        val source = java.io.File("src/main/kotlin/com/cyl/webview/CYLWebViewContainer.kt").readText()
+        assertTrue("if (closes) onPageFinished(loadReport.failedAddress ?: webView.url)" in source)
+    }
+
+    // [EN] A shorter history of a reused web view drops the old place first, then the HTML takes its own. [CN] 复用 WebView 的历史变短时，先丢弃旧位置，HTML 再记录自己的位置。
+    @Test
+    fun theHtmlTakesItsPlaceAgainAfterTheHistoryGotShorter() {
+        val page = CYLGivenHtmlPage()
+        page.given(null)
+        page.committed("about:blank", null, 3, 4)
+        page.committed("about:blank", null, 0, 1)
+        page.open(b, 1)
+        page.open("about:blank", 0, 2)
+        assertTrue(page.isShown)
+    }
+
+    private fun CYLGivenHtmlPage.open(url: String, index: Int, size: Int = index + 1) {
+        pageStarted(url)
+        committed(url, null, index, size)
+    }
+
+    @Test
+    fun backToTheGivenHtmlShowsItAgain() {
+        for (base in listOf(null, a)) {
+            val page = CYLGivenHtmlPage()
+            page.given(base)
+            val html = base ?: "about:blank"
+            page.committed(html, null, 0, 1)
+            page.open(b, 1)
+            assertFalse(page.isShown)
+            page.open(html, 0, 2)
+            assertTrue(page.isShown)
+            page.open(b, 1, 2)
+            assertFalse(page.isShown)
+        }
+    }
+
+    @Test
+    fun anotherPageAtTheHtmlsPlaceIsNotTheHtml() {
+        val page = CYLGivenHtmlPage()
+        page.given(a)
+        page.committed(a, null, 1, 2)
+        // [EN] Replaced at its own place. [CN] 在原位置被替换。
+        page.open(b, 1, 2)
+        page.open(a, 1, 2)
+        assertFalse(page.isShown)
+        // [EN] A new navigation from an earlier entry drops the HTML from the history. [CN] 从更早的记录发起的新导航会把 HTML 从历史中移除。
+        val dropped = CYLGivenHtmlPage()
+        dropped.given(null)
+        dropped.committed("about:blank", null, 2, 3)
+        dropped.open(b, 1, 2)
+        dropped.open(b, 2, 3)
+        dropped.open("about:blank", 2, 3)
+        assertFalse(dropped.isShown)
+    }
+
+    @Test
+    fun aPushStateOfTheHtmlAndAFailedLoadKeepIt() {
+        val page = CYLGivenHtmlPage()
+        page.given(a)
+        page.committed(a, null, 0, 1)
+        page.committed(a + "step", null, 1, 2)
+        assertTrue(page.isShown)
+        page.pageStarted(b)
+        page.committed(b, b, 2, 3)
+        assertTrue(page.isShown)
+    }
+
+    @Test
+    fun aPageThatWasNeverGivenIsNotShown() {
+        val page = CYLGivenHtmlPage()
+        page.open("about:blank", 0)
+        assertFalse(page.isShown)
+    }
+
     @Test
     fun oneFormQuestionIsOpenAtATime() {
         val log = ArrayList<String>()
@@ -416,5 +522,65 @@ class CYLNavigationRulesTest {
         assertTrue(Regex("heldSslErrors\\.clear\\(\\)\\s*onPageLoadFailed\\(error\\.url, CYLSslErrorText").containsMatchIn(source))
         // [EN] The page with the form keeps its address. [CN] 表单所在页面保留自己的地址。
         assertFalse("addressChanged(failed)" in source)
+    }
+
+    @Test
+    fun aLaterRequestForgetsTheFailedAddress() {
+        val report = CYLLoadReport()
+        report.newLoad()
+        report.failed("https://f.example/")
+        // [EN] A form POST of the page that is still loaded: no link callback, no page start. [CN] 仍在加载中的页面提交表单：没有链接回调，也没有页面开始。
+        report.requested()
+        report.progressShown(10)
+        assertTrue(report.progressShown(100))
+        assertEquals(null, report.failedAddress)
+        val source = java.io.File("src/main/kotlin/com/cyl/webview/CYLWebViewContainer.kt").readText().replace("\r\n", "\n")
+        assertTrue(Regex("requestedAddress = request\\.url\\?\\.toString\\(\\)\\s*loadReport\\.requested\\(\\)").containsMatchIn(source))
+    }
+
+    @Test
+    fun aLinkToTheHtmlsAddressAfterBackIsNotTheHtml() {
+        val page = CYLGivenHtmlPage()
+        page.open("https://a.example/start", 0)
+        page.given(a)
+        page.committed(a, null, 1, 2)
+        page.open("https://a.example/start", 0, 2)
+        page.newNavigation()
+        page.open(a, 1, 2)
+        assertFalse(page.isShown)
+        // [EN] The HTML left the history: Forward to that place is the server's page. [CN] HTML 已离开历史记录：前进到该位置是服务器的页面。
+        page.open("https://a.example/start", 0, 2)
+        page.open(a, 1, 2)
+        assertFalse(page.isShown)
+    }
+
+    @Test
+    fun aLinkFromTheHtmlLeavesItAndBackShowsItAgain() {
+        val page = CYLGivenHtmlPage()
+        page.given(a)
+        page.committed(a, null, 0, 1)
+        page.newNavigation()
+        // [EN] A server redirect starts a second page for the same navigation. [CN] 服务器重定向会为同一次导航再开始一个页面。
+        page.pageStarted("https://b.example/r")
+        page.open(a, 1, 2)
+        assertFalse(page.isShown)
+        page.open(a, 0, 2)
+        assertTrue(page.isShown)
+        // [EN] A fragment link starts no page; a navigation that never commits ends with its load. [CN] 片段链接不开始页面；从未提交的导航随其加载结束。
+        page.newNavigation()
+        page.committed(a + "#part", null, 1, 2)
+        assertTrue(page.isShown)
+        page.newNavigation()
+        page.ended()
+        page.open(a, 0, 2)
+        assertTrue(page.isShown)
+    }
+
+    @Test
+    fun theNavigationsThatAreNewAreTold() {
+        fun read(path: String) = java.io.File(path).readText().replace("\r\n", "\n")
+        val container = read("src/main/kotlin/com/cyl/webview/CYLWebViewContainer.kt")
+        assertTrue(Regex("if \\(!overridden && request\\.isForMainFrame && !request\\.isRedirect\\) onNewNavigation\\(\\)").containsMatchIn(container))
+        assertEquals(3, Regex("\\n +onNewNavigation\\(\\)|\\) onNewNavigation\\(\\)").findAll(container).count())
     }
 }

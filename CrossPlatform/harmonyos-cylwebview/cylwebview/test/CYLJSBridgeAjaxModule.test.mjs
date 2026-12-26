@@ -1132,3 +1132,34 @@ test('a switch of the app, a sync one or one of a page outside the rules is not 
   assert.deepEqual(answers, [false, false]);
   assert.deepEqual(t.events, []);
 });
+
+// [EN] A page given with loadData: the web view reports `about:blank` for the caller and the page shown, so the top page is asked. [CN] 以 loadData 给出的页面：WebView 对调用方与当前页面都只报告 `about:blank`，因此向顶层页面询问。
+const rules = await import('../src/main/ets/CYLAjaxPageRules.ts');
+async function aboutCall(included, excluded, ask, { anyOrigin = true, caller = 'about:blank' } = {}) {
+  const t = make(() => reply(200, { 'Access-Control-Allow-Origin': '*' }, 'x'), caller);
+  if (ask !== null) t.mod.askTopOrigin = ask;
+  if (anyOrigin) m.cylAjaxServeOtherOrigins?.(t.mod);
+  t.mod.pageAddress = () => 'about:blank';
+  t.mod.pageHooked = (from, shown) => rules.cylAjaxHookApplies(included, excluded, from, shown);
+  t.call('open', { id: 1, method: 'GET', url: 'https://api.example/x', async: true });
+  t.call('send', { id: 1 });
+  await t.done();
+  return t.sent.length;
+}
+
+test('an about: caller of a loadData page is judged by the address of the top page', async () => {
+  const top = async () => '"https://b.example/"';
+  assert.equal(await aboutCall(['https://a.example'], [], top), 0);
+  assert.equal(await aboutCall(['*'], ['https://b.example'], top), 0);
+  assert.equal(await aboutCall(['https://b.example'], [], top), 1);
+  assert.equal(await aboutCall(['https://a.example'], [], async () => 'null'), 0, 'a data: page');
+  assert.equal(await aboutCall(['*'], ['https://b.example'], async () => { throw new Error('no page'); }), 0, 'no answer');
+  assert.equal(await aboutCall(['*'], ['https://b.example'], null), 0, 'nothing to ask');
+});
+
+test('asking for the rules does not refuse a frame of another origin', async () => {
+  const top = async () => '"https://b.example/"';
+  assert.equal(await aboutCall(['*'], ['https://ads.example'], top, { caller: 'https://other.example/f' }), 1);
+  assert.equal(await aboutCall(['*'], ['https://ads.example'], () => new Promise(() => {}), { caller: 'https://other.example/f' }), 1, 'does not wait');
+  assert.equal(await aboutCall(['*'], ['https://ads.example'], top, { anyOrigin: false, caller: 'https://other.example/f' }), 0, 'below API 20');
+});

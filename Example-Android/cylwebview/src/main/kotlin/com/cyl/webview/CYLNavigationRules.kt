@@ -98,6 +98,7 @@ internal class CYLLoadReport {
         asked = true
         quietEnd = false
         failedBeforeStart = false
+        failedAddress = null
     }
 
     fun started() {
@@ -108,6 +109,7 @@ internal class CYLLoadReport {
         pageStarted = true
         quietEnd = false
         failedBeforeStart = false
+        failedAddress = null
     }
 
     /** [EN] True when this progress closes the load: it is full and no page started. The container then reports the end. [CN] 本次进度结束了加载时返回 true（进度已满且没有页面开始），由容器上报结束。 */
@@ -134,18 +136,30 @@ internal class CYLLoadReport {
         pageStarted = false
     }
 
-    fun failed() {
+    /** [EN] The address of a failed load, for its trailing end. [CN] 失败加载的地址，供其后续的结束事件使用。 */
+    @Volatile
+    var failedAddress: String? = null
+        private set
+
+    fun failed(url: String? = null) {
         if (!pageStarted) failedBeforeStart = true
         ended()
         dropsEnds = false
+        failedAddress = url
     }
 
     /** [EN] True when a load was open: the container then reports its end itself. [CN] 有未结束的加载时返回 true，由容器自行上报其结束。 */
+    /** [EN] The main frame asked for a page: an earlier failure is not its address. [CN] 主 frame 请求了页面：此前失败的地址与它无关。 */
+    fun requested() {
+        failedAddress = null
+    }
+
     fun stopped(): Boolean {
         val wasOpen = open
         dropsProgress = true
         if (open || asked || failedBeforeStart) dropsEnds = true
         ended()
+        failedAddress = null
         return wasOpen
     }
 }
@@ -225,9 +239,10 @@ internal class CYLPooledHistory {
 }
 
 // [EN] An end without a page start (a link answered 204) carries the address that was asked for: the one shown is reported.
-// [CN] 没有页面开始的结束（应答 204 的链接）带的是请求的地址：上报实际显示的地址。
-internal fun cylFinishedAddress(url: String?, shown: String?, dropsProgress: Boolean, pageStarted: Boolean, progress: Int): String? =
-    if (dropsProgress || (!pageStarted && progress == 100 && shown != null && shown != BLANK)) shown else url
+//      The end of a load that [failed] also has no page start left and keeps its own address.
+// [CN] 没有页面开始的结束（应答 204 的链接）带的是请求的地址：上报实际显示的地址。失败（[failed]）加载的结束同样已没有页面开始，保留它自己的地址。
+internal fun cylFinishedAddress(url: String?, shown: String?, dropsProgress: Boolean, pageStarted: Boolean, progress: Int, failed: String? = null): String? =
+    if (dropsProgress || (!pageStarted && progress == 100 && shown != null && shown != BLANK && (failed == null || url != failed))) shown else url
 
 /** [EN] The one open question about a form (send it again?): a later one, or the end of its load, drops it. [CN] 唯一未应答的表单询问（是否重新提交）：新的询问或其加载结束会丢弃它。 */
 internal class CYLOpenQuestion {
@@ -262,4 +277,70 @@ fun cylIsGivenHtmlAddress(url: String, baseUrl: String?): Boolean {
     if (url == "about:blank" || url.startsWith("data:")) return true
     fun plain(address: String) = address.substringBefore('#').trimEnd('/')
     return baseUrl != null && plain(url) == plain(baseUrl)
+}
+
+/**
+ * [EN] Whether the page shown is the one given as HTML text, which has no address to load again.
+ * [CN] 当前显示的页面是否为以 HTML 文本给出的页面（它没有可重新加载的地址）。
+ */
+class CYLGivenHtmlPage {
+    var isShown = false
+        private set
+    private var base: String? = null
+    // [EN] The HTML's place in the back / forward list; -1 when it is not known or gone. [CN] HTML 在后退 / 前进列表中的位置；未知或已不在时为 -1。
+    private var entry = -1
+    // [EN] A new document of another address: a `pushState` of the HTML has no page start before it. [CN] 另一地址的新文档：HTML 自身的 `pushState` 之前没有页面开始事件。
+    private var startedElsewhere = false
+
+    /** [EN] The HTML is given with [baseUrl]. [CN] 以 [baseUrl] 给出 HTML。 */
+    fun given(baseUrl: String?) {
+        isShown = true
+        startedElsewhere = false
+        leaving = false
+        base = baseUrl
+        entry = -1
+    }
+
+    // [EN] A new navigation is on its way (a link, the app's load): what commits next is not a step through the history. [CN] 新的导航正在进行（链接、App 发起的加载）：接下来提交的不是历史记录中的前进后退。
+    private var leaving = false
+
+    fun newNavigation() {
+        leaving = true
+    }
+
+    /** [EN] The load ended: a navigation that never committed is over. [CN] 加载结束：从未提交的导航到此为止。 */
+    fun ended() {
+        leaving = false
+    }
+
+    fun pageStarted(url: String?) {
+        startedElsewhere = url != null && (leaving || !cylIsGivenHtmlAddress(url, base))
+    }
+
+    /**
+     * [EN] A navigation committed [url], at [index] of a back / forward list of [size] entries. The first commit of the
+     *      HTML's address is its place: a commit there with such an address is the HTML again (Back, Forward).
+     *      [failedUrl]: the latest failed load, whose error document may commit.
+     * [CN] 导航提交了 [url]，位于长度为 [size] 的后退 / 前进列表的 [index] 处。首次提交 HTML 地址的位置即其所在位置：之后在该位置提交这样的
+     *      地址就是又回到了 HTML（后退、前进）。[failedUrl]：最近一次失败的加载，其错误文档可能被提交。
+     */
+    fun committed(url: String, failedUrl: String?, index: Int, size: Int) {
+        // [EN] A new navigation from an earlier entry, or a shorter history of a reused web view, dropped it. [CN] 从更早记录发起的新导航，或复用 WebView 的历史变短，已将其移除。
+        if (size <= entry) entry = -1
+        val given = cylIsGivenHtmlAddress(url, base)
+        if (isShown && entry < 0 && given) entry = index
+        val left = leaving
+        leaving = false
+        if (startedElsewhere && url != failedUrl && (left || !given)) {
+            isShown = false
+            if (index == entry) entry = -1
+        } else if (index == entry && given) {
+            isShown = true
+        }
+    }
+
+    /** [EN] The web view was made again: the history is new. [CN] WebView 已重建：历史记录是新的。 */
+    fun newHistory() {
+        entry = -1
+    }
 }

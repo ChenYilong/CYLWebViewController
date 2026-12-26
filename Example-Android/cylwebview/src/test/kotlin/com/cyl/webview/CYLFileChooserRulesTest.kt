@@ -201,4 +201,23 @@ class CYLFileChooserRulesTest {
         assertEquals(listOf("a", "b"), kept)
         assertEquals(listOf("a", "denied", "b"), asked)
     }
+
+    // [EN] A provider that never answers must not keep the page's input. [CN] 永不应答的 provider 不能一直占住页面的输入框。
+    @Test
+    fun aProviderThatNeverAnswersIsAnsweredWithNothing() {
+        val hung = java.util.concurrent.CountDownLatch(1)
+        val answers = java.util.concurrent.LinkedBlockingQueue<List<String>>()
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean()
+        kotlin.concurrent.thread(isDaemon = true) {
+            answers.add(cylAnswerWithin(50, emptyList(), { cancelled.set(true) }) { hung.await(); listOf("late") })
+        }
+        assertEquals(emptyList<String>(), answers.poll(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue("the query is cancelled", cancelled.get())
+        assertEquals(listOf("a"), cylAnswerWithin(5000, emptyList()) { listOf("a") })
+        assertEquals(emptyList<String>(), cylAnswerWithin(5000, emptyList<String>()) { throw IllegalStateException("provider") })
+        hung.countDown()
+        val source = java.io.File("src/main/kotlin/com/cyl/webview/CYLFileChooser.kt").readText().replace("\r\n", "\n")
+        assertTrue("cylAnswerWithin(CYL_FILE_CHOOSER_QUERY_MS, emptyList(), signal::cancel)" in source)
+        assertTrue("null, null, null, signal)" in source)
+    }
 }
