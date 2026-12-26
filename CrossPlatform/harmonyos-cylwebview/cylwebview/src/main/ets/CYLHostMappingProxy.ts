@@ -923,7 +923,8 @@ export class CYLConnectSession {
 
   // [EN] The overall limit for that many attempts, counted from `startedAt`. [CN] 按尝试次数设置总时限，从 `startedAt` 起计算。
   private allowFor(attempts: number, startedAt: number): void {
-    if (this.state === 'closed') {
+    // [EN] A tunnel that is up, or closed, has no limit: a late system answer must not arm one. [CN] 已建立或已关闭的隧道没有时限：迟到的系统应答不得重新设置。
+    if (this.state !== 'connecting') {
       return;
     }
     this.stopTimer();

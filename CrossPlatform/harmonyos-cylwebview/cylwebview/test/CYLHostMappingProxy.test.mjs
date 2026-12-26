@@ -612,6 +612,24 @@ test('a silent only mapped address with no other system address ends at the limi
   assert.ok(Date.now() - started < 900, String(Date.now() - started));
 });
 
+test('a system answer that arrives after the connection is up does not end the tunnel', async () => {
+  const t = new m.CYLHostMappingTable();
+  t.set(m.cylParseHostMappings('x.test=203.0.113.10'));
+  const written = [];
+  let closed = 0;
+  // [EN] The share ends at 400 ms and asks the system; connected at 450 ms, the system answers at 520 ms; one address has 600 ms. [CN] 第 400 ms 份额到期并询问系统；第 450 ms 连上，系统第 520 ms 应答；单个地址时限 600 ms。
+  const after = (ms, value) => new Promise((r) => setTimeout(() => r(value), ms));
+  const network = {
+    resolve: (h) => t.resolve(h, async () => null),
+    fallback: (h) => t.fallback(h, () => after(120, null)),
+    connect: () => after(450, { write() {}, close() {} }),
+  };
+  const s = new m.CYLConnectSession({ write: (b) => written.push(text(b)), close: () => { closed++; } }, network, 600);
+  s.feed(bytes('CONNECT x.test:443 HTTP/1.1\r\n\r\n'));
+  await new Promise((r) => setTimeout(r, 900));
+  assert.deepEqual([written.map((line) => line.split(' ')[1]), closed], [['200'], 0]);
+});
+
 test('an unmapped name keeps only the system addresses that are not local', async () => {
   const t = new m.CYLHostMappingTable();
   assert.deepEqual(await t.resolve('y.test', async () => ['10.0.0.1', '8.8.8.8', '9.9.9.9']), ['8.8.8.8', '9.9.9.9']);
