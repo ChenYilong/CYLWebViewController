@@ -35,6 +35,8 @@ jobs:
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           channel: stable
+      - name: xmllint
+        run: command -v xmllint || { sudo apt-get update -q && sudo apt-get install -yq libxml2-utils; }
       - name: scripts/lint.sh
         env:
           BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}

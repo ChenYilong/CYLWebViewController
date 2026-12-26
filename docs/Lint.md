@@ -17,7 +17,7 @@ bash scripts/lint.sh swift shell  # [EN] chosen steps; each must run / [CN] æŒ‡å
 | JavaScript, TypeScript, TSX (Mini Program, React Native, scripts) | ESLint 10, typescript-eslint, eslint-plugin-sonarjs, react-hooks | `lint/eslint.config.mjs`: recommended sets; sonarjs is SonarSource's own JS/TS rules | 888 |
 | Swift | SwiftLint 0.65.1 | `lint/swiftlint.yml`: defaults and bug-finding opt-in rules | 165 |
 | Kotlin, `.gradle.kts` | detekt 1.23.8 | `lint/detekt.yml` on the default sets | 112 |
-| Android XML, manifests, resources (`Example-Android`) | Android Lint | defaults; `lint/android-lint.init.gradle` | ANDROID_COUNT |
+| Android XML, manifests, resources (`Example-Android`) | Android Lint | defaults; `lint/android-lint.init.gradle` | 35 |
 | Dart | `dart analyze` | `flutter_lints` and bug rules in the two `analysis_options.yaml` | 0 |
 | ArkTS | DevEco Code Linter | `lint/code-linter.json5`: typescript-eslint, performance, security, correctness | 9 |
 | Python | Ruff | `lint/ruff.toml`: E, F, W, B, S (Bandit), SIM, C90, UP | 119 |
