@@ -323,10 +323,10 @@ test('every IP refused is one 502; a client that leaves stops the attempts', asy
   const u = failover({ '1.1.1.1': 'silent', '2.2.2.2': 'ok' }, 3000);
   await tick();
   u.s.clientClosed();
-  // [EN] A busy machine may have tried the second address already; what counts is that nothing is tried from here on. [CN] 繁忙的机器可能已经尝试过第二个地址；关键是此后不再尝试。
-  const before = u.tried.slice();
-  await new Promise((r) => setTimeout(r, 70));
-  assert.deepEqual(u.tried, before);
+  // [EN] Long before the first address's 2 s share ends: its attempt is over at once, and the second address is not tried. [CN] 远早于第一个地址的 2 秒份额到期：其尝试立即结束，且不再尝试第二个地址。
+  await tick();
+  assert.deepEqual(u.tried, ['1.1.1.1']);
+  assert.deepEqual(u.tunnels, [null]);
 });
 
 // [EN] A listening socket stand-in: `connect` is a client arriving on its port. [CN] 监听套接字替身：`connect` 表示一个客户端连到它的端口。
