@@ -561,6 +561,57 @@ test('silent system addresses each get their own time', async () => {
   assert.match(written[0], /^HTTP\/1\.1 200/);
 });
 
+// [EN] One client, with `dead` addresses silent and `slow` answering after 500 of 600 ms (more than the 400 ms share). [CN] 一个客户端：`dead` 中的地址无应答，`slow` 在 600 ms 中的第 500 ms 应答（超过 400 ms 的份额）。
+async function slowConnect({ mappings, system, dead = [], slow, off = false }) {
+  const t = new m.CYLHostMappingTable();
+  t.fallbackToSystemDns = !off;
+  if (mappings) { t.set(m.cylParseHostMappings(mappings)); }
+  const written = [];
+  const look = async () => system;
+  const network = {
+    resolve: (h) => t.resolve(h, look),
+    fallback: (h) => t.fallback(h, look),
+    connect: (ip) => ip === slow && !dead.includes(ip) ? new Promise((r) => setTimeout(() => r({ write() {}, close() {} }), 500)) : new Promise(() => {}),
+  };
+  const s = new m.CYLConnectSession({ write: (b) => written.push(text(b)), close: () => {} }, network, 600);
+  s.feed(bytes('CONNECT x.test:443 HTTP/1.1\r\n\r\n'));
+  await until(() => written.length > 0, 3000);
+  return (written[0] ?? '').split(' ')[1];
+}
+
+test('the only address of the system DNS has the whole time', async () => {
+  assert.equal(await slowConnect({ system: '8.8.8.8', slow: '8.8.8.8' }), '200');
+});
+
+test('the only mapped address has the whole time when the system DNS is off', async () => {
+  assert.equal(await slowConnect({ mappings: 'x.test=203.0.113.10', system: '8.8.8.8', slow: '203.0.113.10', off: true }), '200');
+});
+
+test('a mapped address keeps its attempt when the system DNS has no other address', async () => {
+  assert.equal(await slowConnect({ mappings: 'x.test=203.0.113.10', system: '203.0.113.10', slow: '203.0.113.10' }), '200');
+  assert.equal(await slowConnect({ mappings: 'x.test=203.0.113.10', system: null, slow: '203.0.113.10' }), '200');
+});
+
+test('the last of several addresses has what is left of the time', async () => {
+  // [EN] 600 + 400 ms in total: the first takes 400, the last would answer at 900. [CN] 总时限 600 + 400 ms：第一个占 400，最后一个在第 900 ms 应答。
+  assert.equal(await slowConnect({ mappings: 'x.test=203.0.113.10,203.0.113.11', system: null, dead: ['203.0.113.10'], slow: '203.0.113.11', off: true }), '200');
+});
+
+test('a silent only address still ends with one 502 at the time limit', async () => {
+  const t = failover({ '1.1.1.1': 'silent' }, 100);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(t.out.length, 1);
+  assert.match(t.out[0], /^HTTP\/1\.1 502/);
+  assert.deepEqual(t.tunnels, [null]);
+});
+
+test('a silent only mapped address with no other system address ends at the limit of one address', async () => {
+  const started = Date.now();
+  assert.equal(await slowConnect({ mappings: 'x.test=203.0.113.10', system: null, slow: '' }), '502');
+  // [EN] 600 ms for one address, not 600 + 400. [CN] 单个地址为 600 ms，而非 600 + 400。
+  assert.ok(Date.now() - started < 900, String(Date.now() - started));
+});
+
 test('an unmapped name keeps only the system addresses that are not local', async () => {
   const t = new m.CYLHostMappingTable();
   assert.deepEqual(await t.resolve('y.test', async () => ['10.0.0.1', '8.8.8.8', '9.9.9.9']), ['8.8.8.8', '9.9.9.9']);
