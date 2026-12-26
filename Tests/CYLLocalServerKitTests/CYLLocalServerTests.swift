@@ -221,6 +221,19 @@ final class CYLLocalServerTests: XCTestCase {
         XCTAssertEqual(header.statusCode, 200)
     }
 
+    // [EN] An empty token is refused: with it, a request of `?token=` would have been enough. A server with no token is `start()` or `start(token: nil)`.
+    // [CN] 空令牌被拒绝：否则带 `?token=` 的请求就足够了。没有令牌的服务是 `start()` 或 `start(token: nil)`。
+    func testAnEmptyTokenIsRefused() async throws {
+        server.route("/secret") { _ in CYLLocalResponse("granted") }
+        XCTAssertThrowsError(try server.start(token: "")) { error in
+            guard case CYLLocalServerError.emptyToken = error else { return XCTFail("\(error)") }
+        }
+        XCTAssertFalse(server.isRunning, "nothing was started")
+        try server.start(token: nil)
+        let (open, _) = try await fetch(try url("/secret"))
+        XCTAssertEqual(open.statusCode, 200, "nil is a server without a token")
+    }
+
     func testRepeatedSetCookieSurvives() async throws {
         server.route("/cookies") { _ in
             CYLLocalResponse("set", headers: [("Set-Cookie", "a=1; Path=/"), ("Set-Cookie", "b=2; Path=/; HttpOnly")])

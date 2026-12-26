@@ -9,10 +9,13 @@ import CYLWebViewController
       connection keeps the host name for SNI and the certificate check.
       Differences from the built-in path: Cronet follows redirects itself (the web view does not see a 301 / 302 / 303
       of these requests), and the response arrives as a whole (no streaming of the body).
+      The CORS preflight (OPTIONS) of such a request goes through Cronet too, so the mappings apply to it; Cronet follows a redirect of the preflight itself and cannot refuse it, so the answer of the final
+      address is what is checked.
  [CN] 把 Cronet（CYLCURLNetworking）作为 JavaScript 桥所接管请求的网络栈。尽早调用一次
       `CYLJSBridgeCronet.install(hostMappings:)`（在第一个页面加载之前）。需主动开启：不调用则内置 `URLSession` 路径不变。
       hostMappings 是 HTTPDNS 答案（域名到 IP 字面量）；连接仍以域名做 SNI 与证书校验。
       与内置路径的差别：Cronet 自行跟随重定向（WebView 看不到这些请求的 301 / 302 / 303），响应整体到达（不流式）。
+      这类请求的 CORS 预检（OPTIONS）同样经 Cronet 发送，所以映射对它也适用；Cronet 自行跟随预检的重定向、无法拒绝它，因此被检查的是最终地址的应答。
  */
 public enum CYLJSBridgeCronet {
     /// [EN] Starts the Cronet engine and makes it the transport of the bridge. Returns false, with nothing changed and the engine not started, when another module's transport
@@ -38,7 +41,10 @@ public enum CYLJSBridgeCronet {
         }
         CYLJSBridgeConfig.ajaxTransport = CYLJSBridgeCronetTransport.shared
         // [EN] One HTTPDNS entry point: `CYLWebHostMapping.setHostMappings` feeds Cronet too. [CN] 唯一的 HTTPDNS 入口：`CYLWebHostMapping.setHostMappings` 同时供给 Cronet。
+        // [EN] An `install` after `setHostMappings` gets the table in force from the assignment (`mappingsHandler`); mappings passed to `install` itself are merged over it and win (whether or not the proxy is active). [CN] 在 `setHostMappings`
+        //      之后调用的 `install` 从这次赋值得到生效的表（`mappingsHandler`）；传给 `install` 本身的映射合并在其上并优先（无论代理是否已生效）。
         CYLWebHostMapping.mappingsHandler = { CYLCronet.setHostMappings($0) }
+        if !hostMappings.isEmpty { CYLCronet.setHostMappings(CYLWebHostMapping.hostMappingsInForce.merging(hostMappings) { _, passed in passed }) }
         return true
     }
 

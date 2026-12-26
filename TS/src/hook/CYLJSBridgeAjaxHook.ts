@@ -1362,7 +1362,7 @@ export class _CYLJSBridgeXHR {
 				} else {
 					_CYLJSBridgeXHR.dropReplaced(record);
 				}
-				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : id});
+				window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', {"id" : id, "timedOut" : true});
 				if (xhr.config === config) {
 					finishWithError(xhr, eventTimeout);
 				}

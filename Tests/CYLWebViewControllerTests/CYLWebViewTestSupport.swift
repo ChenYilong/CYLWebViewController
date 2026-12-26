@@ -427,6 +427,8 @@ final class CYLLocalHTTPServer {
             extraHeaders += "Access-Control-Allow-Origin: \(origin)\r\nAccess-Control-Allow-Credentials: true\r\n"
         }
         if answersCORS, method == "OPTIONS", header("Access-Control-Request-Method") != nil {
+            // [EN] `/gatepf`: the preflight is answered when the test calls `releaseGate()`. [CN] `/gatepf`：测试调用 `releaseGate()` 时才应答预检。
+            if path == "/gatepf" { _ = gate.wait(timeout: .now() + 60) }
             extraHeaders += "Access-Control-Allow-Methods: GET, POST, PUT, DELETE\r\n"
                 + "Access-Control-Allow-Headers: \(header("Access-Control-Request-Headers") ?? "*")\r\nAccess-Control-Max-Age: 0\r\n"
             sendResponse(client, status: "204 No Content", cacheControl: cacheControl, extraHeaders: extraHeaders, body: Data())
@@ -692,6 +694,9 @@ final class CYLLocalHTTPServer {
         case "/pfno":
             extraHeaders = "Access-Control-Allow-Origin: *\r\n"
             responseBody = method == "OPTIONS" ? "" : "reached"
+        case _ where path.hasPrefix("/empty/"):
+            // [EN] `/empty/NNN`: that status with no body at all (`Content-Length: 0`). [CN] `/empty/NNN`：该状态码，完全没有正文（`Content-Length: 0`）。
+            status = "\(Int(path.dropFirst("/empty/".count)) ?? 500) Status"
         case _ where path.hasPrefix("/status/"):
             // [EN] `/status/NNN`: that status with a small page (a 401 gives a login page). [CN] `/status/NNN`：该状态码与一个小页面（401 给出登录页）。
             let code = Int(path.dropFirst("/status/".count)) ?? 500
@@ -736,6 +741,21 @@ final class CYLLocalHTTPServer {
         case "/bin":
             contentType = "application/octet-stream"
             binaryBody = Data((0..<256).map { UInt8($0) })
+        case "/badutf8":
+            // [EN] One byte that is not UTF-8, no charset. [CN] 一个不是 UTF-8 的字节，没有 charset。
+            contentType = "text/plain"
+            binaryBody = Data("ab".utf8) + Data([0xFF]) + Data("cd".utf8)
+        case "/bombad":
+            // [EN] A BOM, then a byte that is not UTF-8, charset utf-8. [CN] BOM，然后一个不是 UTF-8 的字节，charset 为 utf-8。
+            contentType = "text/plain; charset=utf-8"
+            binaryBody = Data([0xEF, 0xBB, 0xBF]) + Data("ab".utf8) + Data([0xFF]) + Data("cd".utf8)
+        case "/gbk":
+            // [EN] "你好" in GBK, no charset (a page that never said). [CN] GBK 编码的"你好"，没有 charset（页面从未声明）。
+            contentType = "text/html"
+            binaryBody = Data([0xC4, 0xE3, 0xBA, 0xC3])
+        case "/gbkdeclared":
+            contentType = "text/html; charset=gbk"
+            binaryBody = Data([0xC4, 0xE3, 0xBA, 0xC3])
         default:
             status = "404 Not Found"
         }

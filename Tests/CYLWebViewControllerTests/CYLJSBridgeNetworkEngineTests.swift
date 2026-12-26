@@ -85,6 +85,58 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
                       "the connection went to the mapped IP and kept the host name: \(server.heads)")
     }
 
+    // [EN] The engine is installed after `CYLWebHostMapping.setHostMappings`: it gets the table in force at once (`mappingsHandler` hands it over), so the hooked request to the mapped name reaches the server.
+    //      Before, only a later `setHostMappings` reached the engine: the page used the mapping, the hooked request did not.
+    // [CN] 引擎在 `CYLWebHostMapping.setHostMappings` 之后安装：它立即得到生效的表（`mappingsHandler` 交给它），因此被 hook 的、发往映射域名的请求能到达服务器。
+    //      此前只有之后的 `setHostMappings` 才会到达引擎：页面用了映射，被 hook 的请求却没有。
+    func testAnEngineInstalledAfterTheHostMappingGetsTheTableInForce() throws {
+        let active = expectation(description: "mapping")
+        CYLWebHostMapping.setHostMappings([host: "127.0.0.1"]) { _ in active.fulfill() }
+        wait(for: [active], timeout: 30)
+        defer { CYLWebHostMapping.stop() }
+        try CYLJSBridgeNetworkEngine.install()
+        let webView = showHookedPage()
+        let result = post("a=late", to: "http://\(host):\(server.port)/echo", in: webView)
+        XCTAssertTrue(result?.hasPrefix("200:echo:POST:a=late|") == true, "\(String(describing: result))")
+        XCTAssertTrue(server.heads.contains { $0.hasPrefix("POST /echo") && $0.contains("Host: \(host):\(server.port)") }, "\(server.heads)")
+    }
+
+    // [EN] `install(hostMappings:)` after `setHostMappings`: the table in force and the mappings passed to `install` both count, the passed ones winning for a name that is in both, with or without an active proxy.
+    //      Before, the table replaced the passed mappings (they were set again only while the proxy was active).
+    // [CN] 在 `setHostMappings` 之后调用 `install(hostMappings:)`：生效的表与传给 `install` 的映射都有效，同名时传入的优先，不论代理是否已生效。此前表会替换传入的映射（仅在代理已生效时才再次设置）。
+    func testInstallMergesItsOwnMappingsOverTheTableInForce() throws {
+        let done = expectation(description: "table")
+        CYLWebHostMapping.setHostMappings(["a.cyl-merge.invalid": "10.0.0.1", "c.cyl-merge.invalid": "10.0.0.4"]) { _ in done.fulfill() }
+        wait(for: [done], timeout: 30)
+        defer { CYLWebHostMapping.stop() }
+        try CYLJSBridgeNetworkEngine.install(hostMappings: ["a.cyl-merge.invalid": "10.0.0.2", "b.cyl-merge.invalid": "10.0.0.3"])
+        let resolver = CYLJSBridgeNetworkEngineResolver.shared
+        XCTAssertEqual(resolver.resolve(domain: "a.cyl-merge.invalid"), ["10.0.0.2"], "the passed mapping wins")
+        XCTAssertEqual(resolver.resolve(domain: "b.cyl-merge.invalid"), ["10.0.0.3"], "the passed mapping is not dropped")
+        XCTAssertEqual(resolver.resolve(domain: "c.cyl-merge.invalid"), ["10.0.0.4"], "the table in force stays")
+    }
+
+    // [EN] The CORS preflight (OPTIONS) of a cross-origin JSON request goes through the engine too, so the mapping given to the engine applies to it: the request itself is sent after an allowed preflight.
+    //      Before, the preflight used a session of its own and the system DNS did not know the mapped name.
+    // [CN] 跨源 JSON 请求的 CORS 预检（OPTIONS）同样经过引擎，因此给引擎的映射也适用于它：预检被允许后才发送请求本身。此前预检用它自己的 session，系统 DNS 不认识映射的域名。
+    func testTheCorsPreflightOfACrossOriginRequestGoesThroughTheEngine() throws {
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        let webView = showHookedPage()
+        evaluate("""
+        window.cylText = null; var x = new XMLHttpRequest(); x.open('POST', 'http://\(host):\(server.port)/echo', true);
+        x.setRequestHeader('Content-Type', 'application/json');
+        x.onloadend = function () { window.cylText = x.status + ':' + x.responseText; }; x.send('{"a":1}'); 1
+        """, in: webView)
+        var text = ""
+        let deadline = Date(timeIntervalSinceNow: 40)
+        while text.isEmpty, deadline.timeIntervalSinceNow > 0 {
+            text = evaluate("window.cylText || ''", in: webView) as? String ?? ""
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        XCTAssertEqual(text, "200:echo:POST:{\"a\":1}")
+        XCTAssertTrue(server.heads.contains { $0.hasPrefix("OPTIONS /echo") && $0.contains("Host: \(host):\(server.port)") }, "the preflight reached the mapped address with the host name: \(server.heads)")
+    }
+
     // [EN] Review of #67 (redirects): the engine follows them through the bridge (`isBuiltInRedirectionEnabled` is off, the transport answers
     //      each hop), and the page sees the final answer only, never the 3xx. A GET through a 301/302/307 ends on the target; a 302 of a POST
     //      ends as a GET (the browser rule); a POST answered 307 keeps method and body (the browser sends it again). Before 2026-12-23 the

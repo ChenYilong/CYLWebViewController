@@ -37,9 +37,12 @@ public enum CYLJSBridgeNetworkEngine {
           from `makeConfiguration()`); `dnsResolver` is set by this call. Throws what the engine throws (`unsupported`);
           nothing changes then. Throws `anotherTransportInstalled` while another module's transport is set (the two exclude each
           other; nothing changes then either). A second call replaces the mappings and the configuration.
+          The CORS preflight (OPTIONS) of a hooked request goes through the engine too, so the mappings apply to it; this engine does not follow a redirect of the preflight (it is refused). Cronet follows such a
+          redirect itself and cannot refuse it: there the answer of the final address is checked.
      [CN] 把引擎设为桥的传输层。`configure` 调整引擎配置（默认值来自 `makeConfiguration()`）；`dnsResolver` 由本调用设置。
           引擎抛出的错误（`unsupported`）原样抛出，此时不改变任何东西。其他模块的传输层已设置时抛出 `anotherTransportInstalled`
           （两者互斥，此时同样不改变任何东西）。再次调用会替换映射与配置。
+          被接管请求的 CORS 预检（OPTIONS）同样经引擎发送，所以映射对它也适用；本引擎不跟随预检的重定向（被拒绝）。Cronet 自行跟随这种重定向、无法拒绝：那里被检查的是最终地址的应答。
      */
     public static func install(hostMappings: [String: String] = [:],
                                configure: ((any CYLNetworkEngineConfiguration) -> Void)? = nil) throws {
@@ -67,7 +70,10 @@ public enum CYLJSBridgeNetworkEngine {
         CYLJSBridgeNetworkEngineResolver.shared.set(hostMappings)
         CYLJSBridgeConfig.ajaxTransport = CYLJSBridgeNetworkEngineTransport.shared
         // [EN] One HTTPDNS entry point: `CYLWebHostMapping.setHostMappings` feeds the engine too. [CN] 唯一的 HTTPDNS 入口：`CYLWebHostMapping.setHostMappings` 同时供给引擎。
+        // [EN] An `install` after `setHostMappings` gets the table in force from the assignment (`mappingsHandler`); mappings passed to `install` itself are merged over it and win (whether or not the proxy is active). [CN] 在 `setHostMappings`
+        //      之后调用的 `install` 从这次赋值得到生效的表（`mappingsHandler`）；传给 `install` 本身的映射合并在其上并优先（无论代理是否已生效）。
         CYLWebHostMapping.mappingsHandler = { CYLJSBridgeNetworkEngineResolver.shared.set($0) }
+        if !hostMappings.isEmpty { CYLJSBridgeNetworkEngineResolver.shared.set(CYLWebHostMapping.hostMappingsInForce.merging(hostMappings) { _, passed in passed }) }
     }
 
     /// [EN] The engine's own cookie storage switch (global; `install` turns it off). [CN] 引擎自带 cookie 存储的开关（全局；`install` 会关闭它）。
