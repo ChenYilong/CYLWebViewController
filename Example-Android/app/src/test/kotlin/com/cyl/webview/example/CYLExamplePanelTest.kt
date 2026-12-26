@@ -106,6 +106,16 @@ class CYLExamplePanelTest {
     }
 
     @Test
+    fun thePageRuleSwitchesAreLiveAndTakeARule() {
+        val toggles = CYLExampleScenarios.toggles(JSONObject(java.io.File("../../Example-Shared/catalog/cyl_webview_scenarios.json").readText()))
+        for (id in listOf("hookIncludedPages", "hookExcludedPages")) {
+            val toggle = toggles.first { it.id == id }
+            assertEquals(null, toggle.unavailable)
+            assertEquals("origin rule", toggle.input)
+        }
+    }
+
+    @Test
     fun cardsOfTheSharedFile() {
         // [EN] The count comes from the file: a new scenario does not break this test. [CN] 数量取自文件：新增场景不会让本测试失败。
         assertEquals(json.getJSONArray("scenarios").length() + json.getJSONArray("localServerScenarios").length() + json.getJSONArray("dnsPollutionCases").length(), cards.size)
@@ -156,5 +166,27 @@ class CYLExamplePanelTest {
         assertTrue(CYLPanelLogic.restartsProxy(listOf("hostMapping"), off = null))
         assertFalse(CYLPanelLogic.restartsProxy(listOf("hostMapping"), off = "hostMapping"))
         assertFalse(CYLPanelLogic.restartsProxy(listOf("ajaxHook"), off = null))
+    }
+
+    @Test
+    fun anExpectedFailureWithAnotherTextDoesNotPass() {
+        assertTrue(CYLPanelLogic.run(true, false, "HTTP 503", emptyList(), loadErrorContains = "HTTP 503").passed)
+        assertFalse(CYLPanelLogic.run(true, false, "net::ERR_CONNECTION_REFUSED", emptyList(), loadErrorContains = "HTTP 503").passed)
+        assertFalse(CYLPanelLogic.run(true, false, null, emptyList(), loadErrorContains = "HTTP 503").passed)
+        assertTrue(CYLPanelLogic.run(true, false, "anything", emptyList()).passed)
+    }
+
+    // [EN] A part with a leading zero is read as another number, or as no address. [CN] 带前导零的部分会被读成别的数，或根本不是地址。
+    @Test
+    fun anIpPartWithALeadingZeroIsRefused() {
+        for (text in listOf("08.8.8.8", "01.2.3.4", "010.0.0.1", "::1.2.3.04")) assertFalse(text, cylIsIpLiteral(text))
+        for (text in listOf("0.0.0.0", "10.0.0.1", "::1.2.3.4", "2001:0db8::1")) assertTrue(text, cylIsIpLiteral(text))
+    }
+
+    @Test
+    fun aFailureWithAnotherTextIsNotCalledALoad() {
+        val run = CYLPanelLogic.run(true, false, "net::ERR_CONNECTION_REFUSED", emptyList(), loadErrorContains = "HTTP 503")
+        assertEquals("Page did not load, but not with the error this scenario expects", CYLPanelLogic.single(run, true).summary)
+        assertEquals("Page loaded, but this scenario expects it not to load", CYLPanelLogic.single(CYLPanelLogic.run(true, true, null, emptyList()), true).summary)
     }
 }

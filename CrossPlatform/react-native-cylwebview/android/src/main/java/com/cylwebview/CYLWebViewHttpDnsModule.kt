@@ -38,6 +38,27 @@ class CYLWebViewHttpDnsModule(reactContext: ReactApplicationContext) : ReactCont
   }
 
   @ReactMethod
+  fun setHostAddresses(hostAddresses: ReadableMap?, promise: Promise) = onMain(promise) {
+    CYLWebViewHttpDns.setHostAddresses(toListMap(hostAddresses))
+    null
+  }
+
+  // [EN] `{connectTimeoutMillis}`: null is the default of the core; a missing key, another type and a number that is not a whole one from 1 to 2147483647 are rejected. [CN] `{connectTimeoutMillis}`：null 为核心默认值；缺少该键、其他类型，以及不是 1 到 2147483647 之间整数的数值都会 reject。
+  @ReactMethod
+  fun setConnectTimeoutMillis(options: ReadableMap?, promise: Promise) = onMain(promise) {
+    val key = "connectTimeoutMillis"
+    require(options != null && options.hasKey(key) && (options.isNull(key) || options.getType(key) == ReadableType.Number)) {
+      "connectTimeoutMillis must be a number or null"
+    }
+    val value = if (options.isNull(key)) null else options.getDouble(key)
+    require(value == null || (value >= 1 && value <= Int.MAX_VALUE && value % 1 == 0.0)) {
+      "connectTimeoutMillis must be null or a whole number from 1 to 2147483647"
+    }
+    CYLWebViewHttpDns.connectTimeoutMillis = value?.toInt()
+    null
+  }
+
+  @ReactMethod
   fun disable(promise: Promise) = onMain(promise) {
     CYLWebViewHttpDns.disable()
     null
@@ -63,6 +84,19 @@ class CYLWebViewHttpDnsModule(reactContext: ReactApplicationContext) : ReactCont
     while (it.hasNextKey()) {
       val key = it.nextKey()
       if (map.getType(key) == ReadableType.String) map.getString(key)?.let { v -> out[key] = v }
+    }
+    return out
+  }
+
+  // [EN] Keeps the arrays, with their strings. [CN] 只保留数组及其中的字符串。
+  private fun toListMap(map: ReadableMap?): Map<String, List<String>> {
+    val out = LinkedHashMap<String, List<String>>()
+    val it = map?.keySetIterator() ?: return out
+    while (it.hasNextKey()) {
+      val key = it.nextKey()
+      if (map.getType(key) != ReadableType.Array) continue
+      val array = map.getArray(key) ?: continue
+      out[key] = (0 until array.size()).mapNotNull { i -> if (array.getType(i) == ReadableType.String) array.getString(i) else null }
     }
     return out
   }

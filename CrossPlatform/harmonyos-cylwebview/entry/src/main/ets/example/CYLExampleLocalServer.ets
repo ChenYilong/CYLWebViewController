@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { CYLLocalRequest, CYLLocalResponse, cylAssetResponse } from './CYLLocalHttp';
 import { CYLLocalServer } from './CYLLocalServer';
+import { CYLRestartPorts, CYLSingleFlight, cylRestartServer } from './CYLSingleFlight';
 import { CYL_LOCAL_HOSTS, cylRegisterExampleRoutes, cylResolveLocalAddress } from './CYLExampleLocalRoutes';
 
 /** [EN] 16 random bytes as hex. [CN] 16 个随机字节的十六进制。 */
@@ -30,6 +31,7 @@ export class CYLExampleLocalServer {
   private static token: string = cylRandomToken();
   private static server: CYLLocalServer = new CYLLocalServer(CYLExampleLocalServer.token, 16, CYL_LOCAL_HOSTS);
   private static ready: boolean = false;
+  private static restarting: CYLSingleFlight<CYLRestartPorts> = new CYLSingleFlight<CYLRestartPorts>();
 
   static get port(): number {
     return CYLExampleLocalServer.server.port;
@@ -60,6 +62,12 @@ export class CYLExampleLocalServer {
   /** [EN] Stops the server (API 20 and above frees the port). [CN] 停止服务（API 20 及以上才会释放端口）。 */
   static async stop(): Promise<void> {
     await CYLExampleLocalServer.server.stop();
+  }
+
+  /** [EN] Stops and starts the server once, however often it is asked while that runs; resolves the old and the new port. [CN] 停止并启动服务一次（执行期间重复请求不再重启），返回旧端口与新端口。 */
+  static restart(context: common.Context): Promise<CYLRestartPorts> {
+    return cylRestartServer(CYLExampleLocalServer.restarting, (): number => CYLExampleLocalServer.port,
+      (): Promise<void> => CYLExampleLocalServer.stop(), (): Promise<number> => CYLExampleLocalServer.start(context));
   }
 
   /** [EN] Replaces `{port}` and `{token}` of a catalog address with the running port and this run's token. [CN] 把目录地址中的 `{port}`、`{token}` 换成运行中的端口和本次的令牌。 */

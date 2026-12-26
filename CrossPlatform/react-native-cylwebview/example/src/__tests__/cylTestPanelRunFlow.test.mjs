@@ -16,22 +16,28 @@ const catalog = JSON.parse(readFileSync(new URL('../../../../../Example-Shared/c
 
 // [EN] What the panel did to the native side. [CN] 面板对原生侧做过的操作。
 const native = { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [] };
-const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [], evaluated: [], answer: () => '', failMapping: false, failDisable: false });
+const reset = () => Object.assign(native, { ajaxHook: false, webViewPool: false, hostMapping: false, fallback: true, fallbackLog: [], mappings: null, log: [], loads: [], evaluated: [], answer: () => '', failMapping: false, failDisable: false, server: [], tokens: [], failServer: false, holdServer: null });
 
 globalThis.cylStubs = {
   'react-native': {
     Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View',
     StyleSheet: { create: (styles) => styles, hairlineWidth: 1 },
     useColorScheme: () => 'light',
+    Platform: { OS: 'android' },
   },
   'cyl-collection-view-classify-menu-react-native': { CylTagListView: 'CylTagListView' },
   'cyl-search-view-controller-react-native': { CYLSearchBarView: 'CYLSearchBarView', cylSearchNavigationBarStandardHeight: () => 44 },
   'cyl-web-view-controller-react-native': {
+    CYLLocalServer: {
+      start: async (options) => { native.server.push('start'); if (native.failServer) throw new Error('no port'); await native.holdServer; native.tokens.push(options.token); return { port: 4321 }; },
+      stop: async () => { native.server.push('stop'); },
+    },
     CYLWebViewHostControl: {
       getState: async () => ({ ajaxHook: native.ajaxHook, webViewPool: native.webViewPool }),
       setAjaxHook: async (on) => { native.log.push('ajaxHook ' + on); native.ajaxHook = on; },
       setUsesWebViewPool: async (on) => { native.log.push('webViewPool ' + on); native.webViewPool = on; },
       evaluateJavaScript: async (origin, js) => { native.evaluated.push(js); return native.answer(js); },
+      setAjaxHookEventHandler: async (handler) => { native.log.push('eventHandler ' + (handler !== null)); },
     },
     CYLWebViewHttpDns: {
       isEnabled: async () => native.hostMapping,
@@ -55,7 +61,7 @@ registerHooks({
     if (specifier in reactUrls) {
       return { url: reactUrls[specifier], shortCircuit: true };
     }
-    if (specifier.startsWith('./cyl') && !/\.tsx?$/.test(specifier) && context.parentURL?.endsWith('.tsx')) {
+    if (specifier.startsWith('./cyl') && !/\.tsx?$/.test(specifier) && context.parentURL?.split('?')[0].endsWith('.tsx')) {
       return nextResolve(specifier + '.ts', context);
     }
     return nextResolve(specifier, context);
@@ -68,7 +74,8 @@ registerHooks({
         .join('\n');
       return { format: 'module', source, shortCircuit: true };
     }
-    if (url.endsWith('.tsx')) {
+    // [EN] `?fresh` gives a second copy of a module, with its own module state. [CN] `?fresh` 得到模块的另一个副本，有自己的模块状态。
+    if (url.split('?')[0].endsWith('.tsx')) {
       const { outputText } = ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), {
         compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
       });
@@ -81,7 +88,7 @@ registerHooks({
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const React = require('react');
 const renderer = require('react-test-renderer');
-const { CYLExampleTestPanel } = await import('../CYLExampleTestPanel.tsx');
+const { CYLExampleTestPanel, cylExampleEventLog } = await import('../CYLExampleTestPanel.tsx');
 const logic = await import('../cylPanelV2Logic.ts');
 const cards = logic.cylBuildCards(catalog, 'en');
 // [EN] The other tests answer every check wrongly and do not wait for the re-asks. [CN] 其他测试的检查结果都是错的，且不等待重问。
@@ -93,11 +100,11 @@ const texts = (tree) => tree.root.findAll((n) => n.type === 'Text').map(textOf);
 // [EN] The titles of every tag (a card's status is one). [CN] 所有标签的标题（卡片状态是其中之一）。
 const tagTitles = (tree) => tree.root.findAll((n) => n.type === 'CylTagListView').flatMap((n) => n.props.configuration.sections.flatMap((s) => s.items.map((i) => i.title)));
 
-async function render(loadAndWait) {
+async function render(loadAndWait, Panel = CYLExampleTestPanel) {
   reset();
   let tree;
   await React.act(async () => {
-    tree = renderer.create(React.createElement(CYLExampleTestPanel, {
+    tree = renderer.create(React.createElement(Panel, {
       onClose: () => {},
       loadAndWait: (url, limit) => { native.loads.push(url); return loadAndWait(url, limit); },
     }));
@@ -174,6 +181,33 @@ test('Run all runs the queue one by one and says when it is done', async () => {
   await tap(tree, 'Run all automated');
   assert.equal(native.loads.filter((url) => url !== 'about:blank').length, queue.length);
   assert.ok(texts(tree).includes('Run all finished: ' + queue.length + ' scenarios run'), texts(tree).join('|'));
+  await React.act(async () => tree.unmount());
+});
+
+// [EN] A local card starts the server with a token and loads its address; a server that does not start gives a message and no load.
+// [CN] 本地卡片用令牌启动服务并加载其地址；服务启动失败时给出信息且不加载。
+test('a local server card starts the server and loads from it', async () => {
+  const card = cards.find((c) => c.id === 'localCookie');
+  // [EN] A module that has not started a server yet. [CN] 尚未启动过服务的模块副本。
+  const { CYLExampleTestPanel: Panel } = await import('../CYLExampleTestPanel.tsx?fresh');
+  let tree = await render(loaded, Panel);
+  await open(tree, card);
+  await tap(tree, 'Run', logic.cylSettleMs(card) + 100);
+  // [EN] After Fast Refresh the module has a new token while the server of the old one runs: it is stopped first. [CN] Fast Refresh 之后模块换了新令牌，而旧令牌的服务还在运行：先停止它。
+  assert.deepEqual(native.server, ['stop', 'start']);
+  const token = native.tokens[0];
+  assert.match(token, /^[0-9a-f]{32}$/);
+  assert.equal(native.loads.at(-1), 'http://127.0.0.1:4321/cookie?token=' + token);
+  await React.act(async () => tree.unmount());
+  // [EN] Once per module, not once per mounted panel. [CN] 每个模块只停一次，而不是每个挂载的面板各停一次。
+  tree = await render(loaded, Panel);
+  native.failServer = true;
+  await open(tree, card);
+  await tap(tree, 'Run');
+  // [EN] A reopened panel asks the same way. [CN] 重新打开的面板以同样方式请求。
+  assert.deepEqual(native.server, ['start']);
+  assert.deepEqual(native.loads, []);
+  assert.ok(texts(tree).some((t) => t.includes('no port')), texts(tree).join('|'));
   await React.act(async () => tree.unmount());
 });
 
@@ -304,4 +338,81 @@ test('Run all lists the cards that could not start and drops their older status'
   assert.ok(end.includes('bad mapping'), end);
   assert.equal(notRun(), before + mapped.length, summary());
   await React.act(async () => tree.unmount());
+});
+
+// [EN] Showcase (docs/Example-Showcase.md). [CN] 展示组。
+const demoCard = (tree, id) => tree.root.findAll((n) => n.type === 'View' && n.props.testID === 'showcase-' + id)[0];
+const cardButton = (card, title) => card.findAll((n) => n.type === 'CylTagListView' && n.props.configuration.sections[0].items[0]?.title === title)[0];
+
+test('Showcase: Open demo sets exactly its switches, serves a local page and hands both to the Browser tab', async () => {
+  const opened = [];
+  reset();
+  let tree;
+  await React.act(async () => {
+    tree = renderer.create(React.createElement(CYLExampleTestPanel, { onClose: () => {}, loadAndWait: loaded, onOpenDemo: (url, demo) => opened.push([url, demo.id]) }));
+    await flush();
+  });
+  native.ajaxHook = false;
+  await React.act(async () => { cardButton(demoCard(tree, 'dns'), 'Open demo').props.onTagTap(); await flush(); });
+  assert.equal(native.hostMapping, true);
+  assert.equal(native.ajaxHook, false);
+  assert.equal(native.mappings['api.cyl.test'], '127.0.0.1');
+  assert.equal(opened.length, 1);
+  assert.match(opened[0][0], /^http:\/\/127\.0\.0\.1:4321\/web\/showcase\/dns\.html\?token=[0-9a-f]{32}$/);
+  assert.equal(opened[0][1], 'dns');
+  await React.act(async () => tree.unmount());
+});
+
+test('Showcase: a panel closed while a demo opens hands nothing to the Browser tab', async () => {
+  const opened = [];
+  reset();
+  let tree;
+  await React.act(async () => {
+    tree = renderer.create(React.createElement(CYLExampleTestPanel, { onClose: () => {}, loadAndWait: loaded, onOpenDemo: (url, demo) => opened.push(demo.id) }));
+    await flush();
+  });
+  let answer;
+  native.holdServer = new Promise((resolve) => { answer = resolve; });
+  await React.act(async () => { cardButton(demoCard(tree, 'dns'), 'Open demo').props.onTagTap(); await flush(); });
+  assert.ok(native.server.includes('start'), 'the demo is still opening');
+  await React.act(async () => tree.unmount());
+  await React.act(async () => { answer(); await flush(); });
+  assert.deepEqual(opened, []);
+});
+
+test('Showcase: a demo that cannot run is listed with its reason and has no Open button', async () => {
+  const tree = await render(loaded);
+  const card = demoCard(tree, 'cleartext');
+  assert.ok(card);
+  assert.equal(cardButton(card, 'Open demo'), undefined);
+  assert.ok(card.findAll((n) => n.type === 'Text').map(textOf).includes('Cannot run here: for the Android example only'));
+  await React.act(async () => tree.unmount());
+});
+
+test('Showcase banner: the button flips the compared switch, reloads and says the new state', async () => {
+  const { CYLExampleShowcaseBanner } = await import('../CYLExampleTestPanel.tsx');
+  const demo = (await import('../cylShowcaseLogic.ts')).cylShowcaseDemos(catalog, 'en', true).find((d) => d.id === 'ajax');
+  reset();
+  native.ajaxHook = true;
+  let reloads = 0;
+  let tree;
+  await React.act(async () => {
+    tree = renderer.create(React.createElement(CYLExampleShowcaseBanner, { demo, onReload: () => { reloads++; }, onHide: () => {} }));
+    await flush();
+  });
+  await tap(tree, 'Turn OFF and reload');
+  assert.deepEqual([native.ajaxHook, reloads], [false, 1]);
+  assert.ok(texts(tree).some((t) => t.endsWith(': OFF')), texts(tree).join('|'));
+  await React.act(async () => tree.unmount());
+});
+
+// [EN] `eventLog` only watches: a run sets the other switches and leaves it on. [CN] `eventLog` 只做观察：运行设置其他开关，保持它开启。
+test('a run leaves the switch eventLog as the user left it', async () => {
+  const tree = await render(loaded);
+  await React.act(async () => { await cylExampleEventLog.start(); await flush(); });
+  const card = autoWith((c) => c.switches.length > 0 && c.probes.length === 0) ?? autoWith((c) => c.probes.length === 0);
+  await open(tree, card);
+  await tap(tree, 'Run', 1500);
+  assert.equal(cylExampleEventLog.isOn(), true);
+  assert.equal(native.log.includes('eventHandler false'), false);
 });

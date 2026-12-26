@@ -9,6 +9,9 @@ export type CYLWebViewHttpDnsNative = {
   isEnabled(): Promise<boolean>;
   getFallbackToSystemDns?: () => Promise<boolean>;
   setFallbackToSystemDns?(value: boolean): Promise<void>;
+  setHostAddresses?(hostAddresses: Record<string, string[]>): Promise<void>;
+  // [EN] A map, so that null arrives as null. [CN] 使用 map，使 null 原样到达。
+  setConnectTimeoutMillis?(options: { connectTimeoutMillis: number | null }): Promise<void>;
 };
 
 /**
@@ -45,6 +48,20 @@ export type CYLWebViewHttpDns = {
   fallbackToSystemDns(): Promise<boolean>;
   /** [EN] Replaces the mappings; no effect while disabled. [CN] 替换映射；未启用时无效。 */
   setHostMappings(hostMappings: Record<string, string>): Promise<void>;
+  /**
+   * [EN] Several IP literals per host, in order of preference: the next is tried when a connection fails. Replaces the
+   *      mappings; no effect while disabled, without a native side or with an older one. Android: `CYLWebViewHttpDns.setHostAddresses`.
+   * [CN] 每个域名的多个 IP 字面量（按优先顺序）：连接失败时尝试下一个。会替换映射；未启用时、没有原生侧或原生侧较旧时无效。
+   *      Android：`CYLWebViewHttpDns.setHostAddresses`。
+   */
+  setHostAddresses(hostAddresses: Record<string, string[]>): Promise<void>;
+  /**
+   * [EN] How long the proxy waits for a connection, in milliseconds; null is the default of the core (10000). It reaches the
+   *      running proxy and one started later. Android: `CYLWebViewHttpDns.connectTimeoutMillis`; no effect without a native side.
+   * [CN] 代理建立连接的超时（毫秒）；null 为核心默认值（10000）。作用于正在运行的代理以及之后启动的代理。
+   *      Android：`CYLWebViewHttpDns.connectTimeoutMillis`；没有原生侧时无效果。
+   */
+  setConnectTimeoutMillis(value: number | null): Promise<void>;
   /** [EN] Stops the proxy and restores the default routing. [CN] 停止代理并恢复默认路由。 */
   disable(): Promise<void>;
   /** [EN] True while web views go through the proxy. [CN] WebView 的流量正经由代理时为 true。 */
@@ -98,6 +115,12 @@ export function createCYLWebViewHttpDns(native: CYLWebViewHttpDnsNative | null |
     fallbackToSystemDns: readFlag,
     setHostMappings: async (hostMappings) => {
       await native?.setHostMappings(hostMappings);
+    },
+    setHostAddresses: async (hostAddresses) => {
+      await native?.setHostAddresses?.(hostAddresses);
+    },
+    setConnectTimeoutMillis: async (value) => {
+      await native?.setConnectTimeoutMillis?.({ connectTimeoutMillis: value });
     },
     disable: async () => {
       await native?.disable();

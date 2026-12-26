@@ -3,6 +3,7 @@ package com.cyl.webview
 import android.net.http.SslError
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,6 +18,49 @@ class CYLSslErrorTextTest {
         val words = kinds.map { CYLSslErrorText.of(it) }
         assertEquals(kinds.size, words.toSet().size)
         assertTrue(words.all { it.startsWith("SSL: ") })
+    }
+
+    // [EN] An error that no callback announced is held, and reported when the page ends at its address. [CN] 没有回调预告的错误先保留，页面在该地址结束时上报。
+    @Test
+    fun aHeldErrorIsReportedOnceWhenThePageEndsAtItsAddress() {
+        val held = CYLHeldSslErrors()
+        held.hold("https://B.test/next", "SSL: x")
+        assertEquals("https://B.test/next" to "SSL: x", held.take("https://b.test/next/#top", null))
+        assertNull(held.take("https://b.test/next", null))
+        held.hold("https://b.test/next", "SSL: x")
+        assertEquals("the shown address counts too", "SSL: x", held.take("http://a.test/form", "https://b.test/next")?.second)
+    }
+
+    @Test
+    fun aSubResourceErrorLeavesThePageAlone() {
+        val held = CYLHeldSslErrors()
+        held.hold("https://cdn.test/app.js", "SSL: x")
+        assertNull(held.take("https://a.test/", "https://a.test/"))
+        assertNull(held.take(null, null))
+    }
+
+    @Test
+    fun aLaterSubResourceErrorDoesNotHideTheMainOne() {
+        val held = CYLHeldSslErrors()
+        held.hold("https://b.test/next", "SSL: main")
+        repeat(3) { held.hold("https://cdn.test/$it.js", "SSL: sub") }
+        assertEquals("SSL: main", held.take("https://b.test/next", null)?.second)
+    }
+
+    @Test
+    fun theListIsShortAndKeepsTheLatest() {
+        val held = CYLHeldSslErrors()
+        repeat(100) { held.hold("https://cdn.test/$it.js", "SSL: sub") }
+        assertNull(held.take("https://cdn.test/0.js", null))
+        assertEquals("https://cdn.test/99.js", held.take("https://cdn.test/99.js", null)?.first)
+    }
+
+    @Test
+    fun clearedErrorsAreNotReported() {
+        val held = CYLHeldSslErrors()
+        held.hold("https://b.test/next", "SSL: x")
+        held.clear()
+        assertNull(held.take("https://b.test/next", null))
     }
 
     // [EN] Review of #69: the main-frame decision. [CN] #69 评审：主 frame 的判断。

@@ -21,16 +21,26 @@ import {
 import {
   CYLExampleTestData, cylExampleRunProbes, cylExampleScenarioAddress, cylExampleSwitchSource, cylExampleTestData
 } from './CYLExampleTestPanel';
+import { CYLExampleEventHandler, CYLExampleEventLog } from './CYLExampleEventLog';
 import { CYLExampleLocalServer } from './CYLExampleLocalServer';
 import {
   CYL_BLANK_URL, CYL_LOAD_FAIL_GRACE_MS, CYL_NO_PROBE_SETTLE_MS, CYL_NOT_PORTED_TEXT, CYL_PROBE_SETTLE_MS,
   CYL_SCENARIO_TIMEOUT_MS, CYL_STATUS_FAILED, CYL_STATUS_MANUAL, CYL_STATUS_NOT_AVAILABLE, CYL_STATUS_NOT_PORTED,
   CYL_STATUS_PASSED, CYL_VERDICT_NONE, CYLCase, CYLCaseProbe, CYLChecklistLine, CYLRunRow, cylChecklist, cylCompareLine,
   cylCompareState, cylCompareSwitch, cylCoveredText, cylDefaultFieldText, cylFieldLabel, cylHasField, cylIsChecklist,
-  cylManualVerdict, cylProbeRow, cylRefusal, cylRunHostMapping, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows, cylWithoutVerdict,
+  cylManualVerdict, cylPickText, cylProbeRow, cylRefusal, cylRunHostMapping, cylRowsPassed, cylRunAllDone, cylRunAllProgress, cylRunAllQueue, cylRunRows, cylWithoutVerdict,
   cylRunningText, cylScore, cylSectionTitle, cylSingleSummary, cylStatusOf, cylStatusTitle, cylSummaryOf, cylSwitchUse,
-  cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches
+  cylUnservedLine, cylUnservedText, cylVerdictOf, cylMappingOutcome, cylSwitchFlags, cylRunMapping, cylSelectedPositions, cylMergedSwitches,
+  CYL_PAGE_RULE_SWITCHES, CYLPageRuleSet, CYLPageRulesTap, cylPageRuleOn, cylPageRulesTap
 } from './CYLExampleScenarioLogic';
+import { CYLDemoState, CYLDemoSwitches, CYLExampleBack,
+  CYLShowcaseDemo, cylShowcaseAddress, cylShowcaseCompareLine, cylShowcaseFlipLabel, cylShowcaseHalfTitles,
+  cylShowcaseHalfUrl, cylShowcaseIsSequential, cylShowcaseIsSideBySide, cylShowcaseStateLine, cylShowcaseSwitchesFor,
+  cylShowcaseWhere
+} from './CYLExampleShowcaseLogic';
+import {
+  CYLExampleShowcaseBanner, CYLExampleShowcaseCard, CYLExampleShowcaseCompare, cylExampleReadOnlyTags
+} from './CYLExampleShowcaseViews';
 
 /**
  * [EN] The second-level page of the Browser tab (docs/instructions/examples.md, rule 4): CYLSearchViewController's own
@@ -108,10 +118,18 @@ export class CYLExampleAddressPage {
  *      `onFirstLevelTap`），点击后打开二级页面（`CYLExampleAddressPage`）；在那里选择或输入的地址由核心自身的“前往”逻辑
  *      在此加载（`setText(text, true)`）。
  */
+// [EN] One log for the app: the library has one handler. [CN] 整个应用一个日志：库只有一个处理器。
+const eventLog: CYLExampleEventLog = new CYLExampleEventLog((handler: CYLExampleEventHandler | null): void => {
+  CYLJSBridgeConfig.ajaxHookEventHandler = handler;
+});
+
 @Component
 export struct CYLExampleBrowserPage {
   controller: webview.WebviewController = new webview.WebviewController();
   addressPage: CYLExampleAddressPage = new CYLExampleAddressPage();
+  // [EN] Back asks this page first: it closes the side by side demo. [CN] 后退先询问本页面：它关闭并排示例。
+  back: CYLExampleBack = new CYLExampleBack();
+  private remakeTimer: number = -1;
   // [EN] Set by EntryAbility from the test parameters of a debug build; undefined otherwise. [CN] 由 EntryAbility 根据调试版的测试参数设置；否则为 undefined。
   private testUrl: string | undefined = AppStorage.get<string>('cylTestUrl');
   private config: CYLJSBridgeConfig = cylTestConfig(AppStorage.get<string>('cylTestOrigins'));
@@ -137,6 +155,15 @@ export struct CYLExampleBrowserPage {
   private switchList: CYLTagListState = cylExampleTagList();
   // [EN] The host mapping input: the example's CYLSearch field, prefilled from the case's `mapping` (or `<real IP>`). [CN] 主机映射输入框：示例的 CYLSearch 输入框，按用例的 `mapping`（或 `<real IP>`）预填。
   private mappingBar: CYLSearchBarView = new CYLSearchBarView();
+  // [EN] The page-rule switches of the Ajax hook: tags and one CYLSearch field each, under "Switches" of the card list. [CN] Ajax hook 的页面规则开关：卡片列表“Switches”下的标签，以及每个开关一个 CYLSearch 输入框。
+  private pageRuleList: CYLTagListState = cylExampleTagList();
+  private includedBar: CYLSearchBarView = new CYLSearchBarView();
+  private excludedBar: CYLSearchBarView = new CYLSearchBarView();
+  @State private pageRuleMessage: string = '';
+  // [EN] The switch `eventLog`: its tag, the lines as read-only tags, and how many lines there are. [CN] 开关 `eventLog`：它的标签、以只读标签显示的各行，以及行数。
+  private eventSwitchList: CYLTagListState = cylExampleTagList();
+  private eventLineList: CYLTagListState = cylExampleTagList();
+  @State private eventLineCount: number = 0;
   private waiting: CYLCase | undefined = undefined;
   private waitingDone: (() => void) | undefined = undefined;
   private waitingTimer: number = -1;
@@ -153,12 +180,36 @@ export struct CYLExampleBrowserPage {
   private switchServed: string[] = [];
   // [EN] The `hostMapping` switch as it was before the running card set its own (null: nothing to put back). [CN] 运行中的卡片设置自己的 `hostMapping` 开关之前的状态（null：无需恢复）。
   private mappingBeforeRun: boolean | null = null;
+  private fallbackBeforeRun: boolean = true;
   private switchSelected: string[] = [];
-  // [EN] UNVERIFIED (static code). The browser is made again when the Ajax hook is switched: the engine reads the script
-  //      when it is created. [CN] 未验证（静态代码）。切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本。
+  // [EN] The browser is made again when the Ajax hook is switched: the engine reads the script when it is created (seen on
+  //      the emulator, 2026-12-19). [CN] 切换 Ajax hook 时重新创建浏览器：引擎在创建时读取脚本（2026-12-19 在模拟器上确认）。
   @State private browserVisible: boolean = true;
+  // [EN] The Showcase: the page the browser is made again with ('' = the usual start page), the banner of the open demo ('' id:
+  //      none), and the page of a side by side demo ('' = closed). [CN] 展示（Showcase）：重新创建浏览器时加载的页面（'' 为通常的起始页）、
+  //      当前示例的横幅（id 为 '' 表示没有），以及并排示例的页面（'' 表示已关闭）。
+  @State private showcaseStartUrl: string = '';
+  private showcaseTags: Map<string, CYLTagListState> = new Map<string, CYLTagListState>();
+  private bannerCompareOn: boolean = true;
+  @State private bannerId: string = '';
+  @State private bannerCaption: string = '';
+  @State private bannerState: string = '';
+  @State private bannerFlip: string = '';
+  @State private compareUrl: string = '';
+  private compareDemo: CYLShowcaseDemo = new CYLShowcaseDemo();
+  private demoSwitches: CYLDemoSwitches = new CYLDemoSwitches();
+  // [EN] Settles when a browser that is being made again is there: a card run waits for it. [CN] 重新创建的浏览器就绪后完成：卡片运行会等待它。
+  private browserReady: Promise<void> = Promise.resolve();
+  private browserReadyDone: (() => void) | null = null;
 
   aboutToAppear(): void {
+    this.back.handler = (): boolean => {
+      if (this.compareUrl.length === 0) {
+        return false;
+      }
+      this.endShowcase();
+      return true;
+    };
     this.config.enableAjaxHook = AppStorage.get<boolean>('cylTestAjaxHook') === true;
     this.setUpTestPanel();
     this.addressBar.placeholder = 'Enter an address';
@@ -190,6 +241,277 @@ export struct CYLExampleBrowserPage {
     this.mappingBar.placeholder = 'host=ip';
     this.switchList.selectionMode = CYLMenuSelectionMode.multiple;
     this.switchList.isScrollEnabled = true;
+    this.setUpPageRules();
+    this.setUpEventLog();
+    this.testData.showcase.forEach((demo: CYLShowcaseDemo): void => {
+      if (demo.switchIds.length > 0) {
+        const titles = demo.switchIds.map((id: string): string => this.testData.toggleTitles.get(id) ?? id);
+        const on: number[] = [];
+        demo.switchIds.forEach((id: string, index: number): void => {
+          if (demo.switchesOn.includes(id)) {
+            on.push(index);
+          }
+        });
+        this.showcaseTags.set(demo.id, cylExampleReadOnlyTags(titles, on));
+      }
+    });
+  }
+
+  // [EN] The Showcase's own two words per language, as the Android example. [CN] 展示自己的中英文字，与 Android 示例相同。
+  private showcaseWord(en: string, cn: string): string {
+    return this.testData.locale.startsWith('zh') ? cn : en;
+  }
+
+  // [EN] The new browser comes only after the old one is gone (both changes in one frame would keep the old one), with a page
+  //      lifecycle of its own: the old one ends with the old container.
+  // [CN] 旧浏览器移除之后才创建新的（两次改变落在同一帧会保留旧的），并使用自己的页面生命周期：旧对象随旧容器结束。
+  private remakeBrowser(): void {
+    if (this.browserReadyDone === null) {
+      this.browserReady = new Promise<void>((resolve: () => void): void => {
+        this.browserReadyDone = resolve;
+        // [EN] A browser that never attaches must not stop a run. [CN] 一直未挂载的浏览器不能让运行停住。
+        setTimeout((): void => this.browserAttached(resolve), 3000);
+      });
+    }
+    this.browserVisible = false;
+    clearTimeout(this.remakeTimer);
+    this.remakeTimer = setTimeout((): void => {
+      this.pageLifecycle = cylWebViewPageLifecycle();
+      this.browserVisible = true;
+    }, 100);
+  }
+
+  private browserAttached(done: (() => void) | null): void {
+    if (done !== null && done === this.browserReadyDone) {
+      this.browserReadyDone = null;
+      done();
+    }
+  }
+
+  private closeShowcase(): void {
+    this.bannerId = '';
+    this.compareUrl = '';
+  }
+
+  // [EN] The demo is over (Hide, Close, a card run): the switches from before the first demo come back. [CN] 示例结束（隐藏、关闭、运行卡片）：恢复第一个示例之前的开关。
+  private endShowcase(): void {
+    this.closeShowcase();
+    const before: CYLDemoState | null = this.demoSwitches.take();
+    if (before === null) {
+      return;
+    }
+    if (before.pool !== CYLWebViewPreloader.isEnabled) {
+      this.applyPoolAndMapping(before.pool, CYLWebHostMapping.isEnabled);
+    }
+    // [EN] The demo's table goes even when the mapping was on before. [CN] 即使此前映射已开启，也要换掉示例的映射表。
+    this.mappingReady = this.mappingReady.then(async (): Promise<void> => {
+      if (CYLWebHostMapping.isEnabled) {
+        await CYLWebHostMapping.disable();
+        await this.restartLocalServerIfRunning();
+      }
+      if (before.mapping) {
+        await CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '');
+      }
+      this.showSwitches(this.switchServed, this.liveSwitches());
+    });
+    if (this.config.enableAjaxHook !== before.hook) {
+      this.config.enableAjaxHook = before.hook;
+      this.showcaseStartUrl = '';
+      this.remakeBrowser();
+    }
+  }
+
+  // [EN] Sets the demo's switches (every other live one off), starts the local server for a local demo and resolves the address
+  //      to load. The mapping is set before the server starts, as a card run does (closing one TCP server may end the others).
+  // [CN] 设置示例的开关（其他可用开关一律关闭），本地示例启动本地服务器，返回要加载的地址。映射在服务器启动前设置，与卡片运行相同
+  //      （关闭一个 TCP 服务器可能连带结束其他服务器）。
+  private async prepareShowcase(demo: CYLShowcaseDemo, on: string[]): Promise<string> {
+    // [EN] A demo's hook means every page: rules set on the panel would leave its "Ajax hook ON" side without it. [CN] 示例的 hook 指每个页面：面板上设置的规则会使其“Ajax hook ON”一侧没有 hook。
+    CYLJSBridgeConfig.ajaxHookIncludedPageRules = ['*'];
+    CYLJSBridgeConfig.ajaxHookExcludedPageRules = [];
+    this.pageRuleMessage = '';
+    this.showPageRuleTags();
+    try {
+      await this.mappingReady;
+    } catch (error) {
+      this.mappingReady = Promise.resolve();
+    }
+    const before: CYLDemoState = { hook: this.config.enableAjaxHook, pool: CYLWebViewPreloader.isEnabled, mapping: CYLWebHostMapping.isEnabled };
+    this.demoSwitches.remember(before);
+    if (CYLWebViewPreloader.isEnabled) {
+      CYLWebViewPreloader.disable();
+    }
+    await cylRunHostMapping(CYLWebHostMapping.isEnabled, on.includes('hostMapping') ? demo.mapping : null,
+      async (): Promise<void> => {
+        await CYLWebHostMapping.disable();
+        await this.restartLocalServerIfRunning();
+      }, async (wanted: string): Promise<void> => {
+        const reason: string | null = await CYLWebHostMapping.enable(wanted);
+        if (reason !== null) {
+          throw new Error('host mapping: ' + reason);
+        }
+      });
+    if (demo.isLocal) {
+      await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
+    }
+    return cylShowcaseAddress(demo, (url: string): string => CYLExampleLocalServer.resolve(url));
+  }
+
+  // [EN] Open demo, and the banner's flip button: the whole setup runs again, since a changed mapping can move the server to
+  //      another port; the demo's start page is loaded. `running` keeps card runs and a second open out meanwhile.
+  // [CN] “Open demo”以及横幅的切换按钮：整个设置过程重新执行（映射改变可能使服务器换端口），加载示例的起始页。
+  //      期间 `running` 阻止卡片运行与再次打开。
+  private async openShowcase(demo: CYLShowcaseDemo, compareOn: boolean): Promise<void> {
+    if (this.running || this.waiting !== undefined) {
+      this.message = 'a run is in progress';
+      return;
+    }
+    this.running = true;
+    this.message = '';
+    try {
+      const on = cylShowcaseSwitchesFor(demo, compareOn);
+      const url = await this.prepareShowcase(demo, on);
+      this.closeShowcase();
+      this.showsPanel = false;
+      if (cylShowcaseIsSideBySide(demo)) {
+        this.compareDemo = demo;
+        this.compareUrl = cylShowcaseHalfUrl(url);
+      } else {
+        this.config.enableAjaxHook = on.includes('ajaxHook');
+        this.showcaseStartUrl = url;
+        this.bannerCompareOn = compareOn;
+        const title = this.testData.toggleTitles.get(demo.compareSwitch) ?? demo.compareSwitch;
+        const locale = this.testData.locale;
+        this.bannerCaption = cylPickText(demo.caption, locale);
+        this.bannerState = cylShowcaseIsSequential(demo) ? cylShowcaseStateLine(title, compareOn, locale) : '';
+        this.bannerFlip = cylShowcaseIsSequential(demo) ? cylShowcaseFlipLabel(compareOn, locale) : '';
+        this.bannerId = demo.id;
+        this.remakeBrowser();
+      }
+    } catch (error) {
+      this.message = (error as Error).message;
+      if (this.bannerId === demo.id) {
+        this.bannerState = this.message;
+      } else {
+        this.endShowcase();
+      }
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private setUpPageRules(): void {
+    this.pageRuleList.selectionMode = CYLMenuSelectionMode.multiple;
+    this.pageRuleList.isScrollEnabled = true;
+    CYL_PAGE_RULE_SWITCHES.forEach((id: string): void => {
+      const bar = this.pageRuleBar(id);
+      bar.applyPreset(CYLSearchBarPreset.navigationField);
+      bar.placeholder = (this.testData.toggleTitles.get(id) ?? id) + ': origin rule';
+      // [EN] Go applies the field to a switch that is on. [CN] “前往”把输入应用到已开启的开关。
+      const delegate: CYLSearchBarViewDelegate = {
+        searchBarViewSearchButtonClicked: (searched: CYLSearchBarView): void => {
+          if (!this.running && cylPageRuleOn(this.pageRules(), id)) {
+            this.applyPageRules(this.selectedPageRules(), id);
+          }
+        }
+      };
+      bar.delegate = delegate;
+    });
+    const menuDelegate: CYLMenuDelegate = {
+      menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
+        this.applyPageRules(indexPaths.map((p: CYLIndexPath): string => CYL_PAGE_RULE_SWITCHES[p.item]), '');
+      }
+    };
+    this.pageRuleList.menuDelegate = menuDelegate;
+    this.showPageRuleTags();
+  }
+
+  private pageRuleBar(id: string): CYLSearchBarView {
+    return id === 'hookIncludedPages' ? this.includedBar : this.excludedBar;
+  }
+
+  private pageRules(): CYLPageRuleSet {
+    const rules = new CYLPageRuleSet();
+    rules.included = CYLJSBridgeConfig.ajaxHookIncludedPageRules;
+    rules.excluded = CYLJSBridgeConfig.ajaxHookExcludedPageRules;
+    return rules;
+  }
+
+  private selectedPageRules(): string[] {
+    return CYL_PAGE_RULE_SWITCHES.filter((id: string): boolean => cylPageRuleOn(this.pageRules(), id));
+  }
+
+  // [EN] Before the first page, so its requests are listed. [CN] 在第一个页面之前，使其请求能被列出。
+  private setUpEventLog(): void {
+    this.eventSwitchList.selectionMode = CYLMenuSelectionMode.multiple;
+    this.eventLineList.isScrollEnabled = true;
+    eventLog.onChange = (): void => {
+      this.showEventLines();
+    };
+    eventLog.start();
+    this.showEventSwitch();
+    const delegate: CYLMenuDelegate = {
+      menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
+        const on = indexPaths.length > 0;
+        if (on !== eventLog.isOn) {
+          eventLog.set(on);
+        }
+      }
+    };
+    this.eventSwitchList.menuDelegate = delegate;
+  }
+
+  private showEventSwitch(): void {
+    this.eventSwitchList.menuDataSource = cylExampleSwitchSource(
+      [this.testData.toggleTitles.get('eventLog') ?? 'eventLog'], [''], [true]);
+    this.eventSwitchList.reloadMenuData();
+    const path: CYLIndexPath = { section: 0, item: 0 };
+    this.eventSwitchList.selectedIndexPaths = eventLog.isOn ? [path] : [];
+    this.showEventLines();
+  }
+
+  private showEventLines(): void {
+    this.eventLineList.menuDataSource = cylExampleSwitchSource(eventLog.lines,
+      eventLog.lines.map((line: string): string => ''), eventLog.lines.map((line: string): boolean => true));
+    this.eventLineList.reloadMenuData();
+    this.eventLineCount = eventLog.lines.length;
+  }
+
+  private showPageRuleTags(): void {
+    this.pageRuleList.menuDataSource = cylExampleSwitchSource(
+      CYL_PAGE_RULE_SWITCHES.map((id: string): string => this.testData.toggleTitles.get(id) ?? id),
+      CYL_PAGE_RULE_SWITCHES.map((id: string): string => ''), CYL_PAGE_RULE_SWITCHES.map((id: string): boolean => true));
+    this.pageRuleList.reloadMenuData();
+    this.pageRuleList.selectedIndexPaths = cylSelectedPositions(CYL_PAGE_RULE_SWITCHES, this.selectedPageRules()).map((item: number): CYLIndexPath => {
+      const path: CYLIndexPath = { section: 0, item: item };
+      return path;
+    });
+  }
+
+  // [EN] A tap on a switch, or Go in the field of `pressed` (cylPageRulesTap). The rules are read when a web view is created, so the browser is
+  //      made again after a change and loads its start page. [CN] 点按开关，或在 `pressed` 的输入框按“前往”（cylPageRulesTap）。规则在创建
+  //      WebView 时读取，因此变化后重新创建浏览器并加载起始页。
+  private applyPageRules(selected: string[], pressed: string): void {
+    // [EN] A run owns the switches: a tap is put back. [CN] 运行期间开关归运行所有：点击会被撤销。
+    if (this.running) {
+      this.showPageRuleTags();
+      return;
+    }
+    const before = this.pageRules();
+    const tap: CYLPageRulesTap = cylPageRulesTap(before, selected, pressed, (id: string): string => this.pageRuleBar(id).text);
+    const rules = tap.rules;
+    const refused: string[] = tap.refused.map((id: string): string => this.testData.toggleTitles.get(id) ?? id);
+    const changed = rules.included.join(',') !== before.included.join(',') || rules.excluded.join(',') !== before.excluded.join(',');
+    CYLJSBridgeConfig.ajaxHookIncludedPageRules = rules.included;
+    CYLJSBridgeConfig.ajaxHookExcludedPageRules = rules.excluded;
+    this.pageRuleMessage = refused.length > 0 ? refused.join(', ') + ': type an origin rule, for example https://github.com' :
+      (changed ? 'Page rules set: the start page is loaded' : '');
+    this.showPageRuleTags();
+    if (changed) {
+      this.endShowcase();
+      this.showcaseStartUrl = '';
+      this.remakeBrowser();
+    }
   }
 
   private verdictOf(c: CYLCase): string {
@@ -216,10 +538,11 @@ export struct CYLExampleBrowserPage {
     const served = cylSwitchUse(c, this.testData.unserved).served;
     this.switchServed = served;
     this.showSwitches(served, this.liveSwitches());
-    // [EN] UNVERIFIED (static code): `ajaxHook`, `webViewPool` and `hostMapping` are live on HarmonyOS now, so the tags of the case are
-    //      selectable and change the switches (`menuDidChangeSelectedItems` is the name of the Android port and was seen working on
-    //      the emulator for `ajaxHook`). [CN] 未验证（静态代码）：`ajaxHook`、`webViewPool`、`hostMapping` 现在在鸿蒙上可用，
-    //      因此用例的标签可选并会改变开关。
+    // [EN] `ajaxHook`, `webViewPool` and `hostMapping` are live on HarmonyOS, so the tags of the case are selectable and change
+    //      the switches (`menuDidChangeSelectedItems` is the name of the Android port). Run on the emulator for `ajaxHook` and
+    //      `hostMapping`; `webViewPool` was never run. [CN] `ajaxHook`、`webViewPool`、`hostMapping` 在鸿蒙上可用，因此用例的标签
+    //      可选并会改变开关（`menuDidChangeSelectedItems` 是 Android 版的名称）。`ajaxHook` 与 `hostMapping` 已在模拟器上运行；
+    //      `webViewPool` 从未运行过。
     const switchDelegate: CYLMenuDelegate = {
       menuDidChangeSelectedItems: (menu: Object, indexPaths: CYLIndexPath[]): void => {
         this.applySwitches(cylMergedSwitches(served, indexPaths.map((p: CYLIndexPath): string => served[p.item]), this.liveSwitches()));
@@ -269,6 +592,8 @@ export struct CYLExampleBrowserPage {
   //      执行检查并保存结论。卡片的 `switches` 中只有 `hostMapping` 由运行过程应用；Ajax hook 与池保持标签的现状。
   private runOne(c: CYLCase): Promise<void> {
     return new Promise<void>((resolve: () => void): void => {
+      // [EN] A run changes the mapping under an open demo. [CN] 运行卡片会改变已打开示例所用的映射。
+      this.endShowcase();
       const fieldText = this.fieldText(c);
       const refusal = cylRefusal(c, fieldText);
       this.notRun = '';
@@ -301,6 +626,7 @@ export struct CYLExampleBrowserPage {
   // [EN] A "Local server" card starts the example's own server first (the port is only known then); then about:blank, then the address. [CN] “Local server”卡片先启动示例自己的服务器（此时才知道端口）；然后加载 about:blank，再加载地址。
   private async startAndLoad(c: CYLCase, fieldText: string, id: number): Promise<void> {
     try {
+      await this.browserReady;
       try {
         // [EN] A switch change still under way; it restarts the local server, which can fail. [CN] 尚未完成的开关切换；它会重启本地服务器，可能失败。
         await this.mappingReady;
@@ -321,7 +647,9 @@ export struct CYLExampleBrowserPage {
       const mapping = cylRunMapping(c, fieldText, AppStorage.get<string>('cylHostMappings') ?? '');
       if (this.mappingBeforeRun === null) {
         this.mappingBeforeRun = CYLWebHostMapping.isEnabled;
+        this.fallbackBeforeRun = CYLWebHostMapping.fallbackToSystemDns;
       }
+      CYLWebHostMapping.fallbackToSystemDns = c.fallbackToSystemDns;
       try {
         await cylRunHostMapping(CYLWebHostMapping.isEnabled, mapping, async (): Promise<void> => {
           await CYLWebHostMapping.disable();
@@ -332,7 +660,7 @@ export struct CYLExampleBrowserPage {
             throw new Error('host mapping: ' + reason);
           }
         });
-        if (c.group === 'localServer') {
+        if (c.group === 'localServer' || c.url.includes('{port}')) {
           await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
         }
       } catch (error) {
@@ -353,7 +681,7 @@ export struct CYLExampleBrowserPage {
       this.blankTimer = setTimeout((): void => {
         if (this.runId === id && this.waiting === c && this.blankFirst) {
           this.blankFirst = false;
-          this.controller.loadUrl(this.pendingUrl);
+          this.loadPending(c);
         }
       }, 3000);
       this.controller.loadUrl(CYL_BLANK_URL);
@@ -366,11 +694,9 @@ export struct CYLExampleBrowserPage {
   }
 
   private async restartServer(): Promise<void> {
-    const before = CYLExampleLocalServer.port;
     try {
-      await CYLExampleLocalServer.stop();
-      const port = await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
-      this.message = 'Server restarted: port ' + before + ' -> ' + port + '. Run the card again.';
+      const ports = await CYLExampleLocalServer.restart(this.getUIContext().getHostContext() as common.Context);
+      this.message = 'Server restarted: port ' + ports.before + ' -> ' + ports.after + '. Run the card again.';
     } catch (error) {
       this.message = 'Server restart failed: ' + (error as Error).message;
     }
@@ -419,8 +745,7 @@ export struct CYLExampleBrowserPage {
 
   private async restartLocalServerIfRunning(): Promise<void> {
     if (CYLExampleLocalServer.port > 0) {
-      await CYLExampleLocalServer.stop();
-      await CYLExampleLocalServer.start(this.getUIContext().getHostContext() as common.Context);
+      await CYLExampleLocalServer.restart(this.getUIContext().getHostContext() as common.Context);
     }
   }
 
@@ -431,6 +756,7 @@ export struct CYLExampleBrowserPage {
       return;
     }
     this.mappingBeforeRun = null;
+    CYLWebHostMapping.fallbackToSystemDns = this.fallbackBeforeRun;
     if (before) {
       this.mappingReady = CYLWebHostMapping.enable(AppStorage.get<string>('cylHostMappings') ?? '').then((reason: string | null): void => {});
     } else if (CYLWebHostMapping.isEnabled) {
@@ -442,25 +768,29 @@ export struct CYLExampleBrowserPage {
   // [CN] `ajaxHook` 开或关：设置 config 并重新创建浏览器（页面从起始地址重新加载）。
   private applySwitches(selected: string[]): void {
     this.switchSelected = selected;
+    // [EN] A changed tag ends the demo's banner; the switches are the person's now. [CN] 改动标签即关闭示例横幅；开关从此归使用者所有。
+    if (selected.includes('ajaxHook') !== this.config.enableAjaxHook || selected.includes('webViewPool') !== CYLWebViewPreloader.isEnabled ||
+      selected.includes('hostMapping') !== CYLWebHostMapping.isEnabled) {
+      this.demoSwitches.forget();
+      this.closeShowcase();
+    }
     this.applyPoolAndMapping(selected.includes('webViewPool'), selected.includes('hostMapping'));
     const ajaxHook = selected.includes('ajaxHook');
     if (this.config.enableAjaxHook === ajaxHook) {
       return;
     }
     this.config.enableAjaxHook = ajaxHook;
-    this.message = 'Ajax hook ' + (ajaxHook ? 'ON' : 'OFF') + ': the page is loaded again';
-    this.browserVisible = false;
-    setTimeout((): void => {
-      this.browserVisible = true;
-    }, 0);
+    this.message = 'Ajax hook ' + (ajaxHook ? 'ON' : 'OFF') + ': the start page is loaded';
+    this.showcaseStartUrl = '';
+    this.remakeBrowser();
   }
 
-  // [EN] UNVERIFIED (static code, docs/HarmonyOS-Pool-HostMapping.md). `webViewPool`: the preload calls of
+  // [EN] `webViewPool` (UNVERIFIED, never run; docs/HarmonyOS-Pool-HostMapping.md): the preload calls of
   //      `CYLWebViewPreloader` (a scenario is prefetched before it loads). `hostMapping`: the local proxy of
   //      `CYLWebHostMapping`, with the mapping of the debug start parameter `--ps hostMappings "host=ip"` (empty: every host
-  //      goes through the proxy and the system resolver, which shows the proxy path alone).
-  // [CN] 未验证（静态代码）。`webViewPool`：`CYLWebViewPreloader` 的预加载调用（场景加载前先预取）。`hostMapping`：`CYLWebHostMapping`
-  //      的本地代理，映射取自调试启动参数 `--ps hostMappings "host=ip"`（为空时所有主机经代理并由系统解析，只展示代理路径）。
+  //      goes through the proxy and the system resolver, which shows the proxy path alone); run on the emulator.
+  // [CN] `webViewPool`（未验证，从未运行）：`CYLWebViewPreloader` 的预加载调用（场景加载前先预取）。`hostMapping`：`CYLWebHostMapping`
+  //      的本地代理，映射取自调试启动参数 `--ps hostMappings "host=ip"`（为空时所有主机经代理并由系统解析，只展示代理路径）；已在模拟器上运行。
   private applyPoolAndMapping(pool: boolean, mapping: boolean): void {
     if (pool !== CYLWebViewPreloader.isEnabled) {
       if (pool) {
@@ -504,6 +834,27 @@ export struct CYLExampleBrowserPage {
   }
 
   // [EN] The container reports the end of a load. [CN] 容器上报加载结束。
+  // [EN] The end of a demo can make the browser again and change the mapping: both first. [CN] 示例结束可能重新创建浏览器并改变映射：先等两者完成。
+  private async openCase(c: CYLCase): Promise<void> {
+    try {
+      await this.browserReady;
+      await this.mappingReady;
+      this.controller.loadUrl(cylExampleScenarioAddress(c));
+    } catch (error) {
+      this.mappingReady = Promise.resolve();
+      this.message = (error as Error).message;
+    }
+  }
+
+  // [EN] A load that throws ends the card as "did not run". [CN] 抛出异常的加载使卡片以“未运行”结束。
+  private loadPending(c: CYLCase): void {
+    try {
+      this.controller.loadUrl(this.pendingUrl);
+    } catch (error) {
+      this.abandon(c, (error as Error).message);
+    }
+  }
+
   private pageEnded(url: string): void {
     const c = this.waiting;
     if (c === undefined) {
@@ -513,7 +864,7 @@ export struct CYLExampleBrowserPage {
       if (url === CYL_BLANK_URL) {
         this.blankFirst = false;
         clearTimeout(this.blankTimer);
-        this.controller.loadUrl(this.pendingUrl);
+        this.loadPending(c);
       }
       return;
     }
@@ -628,6 +979,28 @@ export struct CYLExampleBrowserPage {
         Text(this.message).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
       }
       List({ space: 8 }) {
+        ListItem() {
+          Column({ space: 8 }) {
+            Text(this.showcaseWord('Showcase', '展示')).fontSize(13).fontWeight(FontWeight.Bold)
+              .fontColor($r('sys.color.font_secondary')).width('100%').margin({ top: 8 })
+            ForEach(this.testData.showcase, (demo: CYLShowcaseDemo) => {
+              CYLExampleShowcaseCard({
+                title: cylPickText(demo.title, this.testData.locale),
+                where: cylShowcaseWhere(demo, this.testData.locale),
+                promise: cylPickText(demo.promise, this.testData.locale),
+                switchesTitle: this.showcaseWord('Switches used (highlighted = on)', '用到的开关（高亮 = 开启）'),
+                noSwitchesText: this.showcaseWord('None: nothing to turn on or off', '无：没有需要开关的功能'),
+                compareLine: cylShowcaseCompareLine(demo, this.testData.locale),
+                openTitle: this.showcaseWord('Open demo', '打开示例'),
+                tags: this.showcaseTags.get(demo.id),
+                busy: this.running,
+                onOpen: (): void => {
+                  this.openShowcase(demo, true);
+                }
+              })
+            }, (demo: CYLShowcaseDemo): string => demo.id)
+          }
+        }
         ForEach(this.cases, (c: CYLCase, index: number) => {
           ListItem() {
             Column({ space: 4 }) {
@@ -656,6 +1029,16 @@ export struct CYLExampleBrowserPage {
           Column({ space: 4 }) {
             Text('Switches').fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_secondary'))
               .width('100%').margin({ top: 8 })
+            CYLTagListView({ tagList: this.pageRuleList }).width('100%').height(56)
+            CYLSearchNavigationTitleBar({ searchBarView: this.includedBar })
+            CYLSearchNavigationTitleBar({ searchBarView: this.excludedBar })
+            if (this.pageRuleMessage.length > 0) {
+              Text(this.pageRuleMessage).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+            }
+            CYLTagListView({ tagList: this.eventSwitchList }).width('100%').height(56)
+            if (this.eventLineCount > 0) {
+              CYLTagListView({ tagList: this.eventLineList }).width('100%').height(200)
+            }
             Text(cylUnservedText(this.testData.toggleTitles, this.testData.unserved)).fontSize(12)
               .fontColor($r('sys.color.font_secondary')).width('100%')
           }
@@ -757,8 +1140,9 @@ export struct CYLExampleBrowserPage {
   checklistButtons(c: CYLCase) {
     Column({ space: 8 }) {
       Button('Open the page').height(32).fontSize(13).onClick((): void => {
-        this.controller.loadUrl(cylExampleScenarioAddress(c));
+        this.endShowcase();
         this.showsPanel = false;
+        this.openCase(c);
       })
       Row({ space: 8 }) {
         Button('I saw it').height(32).fontSize(13).layoutWeight(1).onClick((): void => {
@@ -845,6 +1229,7 @@ export struct CYLExampleBrowserPage {
   }
 
   build() {
+    Stack() {
     Column() {
       // [EN] The top-right button of `topRightButton` (the title; its SF Symbol icon has no image here). [CN] 数据文件 `topRightButton` 的右上角按钮（标题；其 SF Symbol 图标在此没有对应图片）。
       Row() {
@@ -854,9 +1239,50 @@ export struct CYLExampleBrowserPage {
         })
       }
       .width('100%')
-      if (this.browserVisible) {
-        this.browser()
+      if (this.bannerId.length > 0) {
+        CYLExampleShowcaseBanner({
+          title: this.showcaseWord('What to look at', '看什么'),
+          caption: this.bannerCaption,
+          hideTitle: this.showcaseWord('Hide', '隐藏'),
+          stateLine: this.bannerState,
+          flipLabel: this.bannerFlip,
+          busy: this.running,
+          onHide: (): void => {
+            this.endShowcase();
+          },
+          onFlip: (): void => {
+            const demo = this.testData.showcase.find((d: CYLShowcaseDemo): boolean => d.id === this.bannerId);
+            if (demo !== undefined) {
+              this.openShowcase(demo, !this.bannerCompareOn);
+            }
+          }
+        })
       }
+      Column() {
+        if (this.browserVisible) {
+          this.browser()
+        }
+      }.layoutWeight(1)
+    }
+    .width('100%')
+    .height('100%')
+    // [EN] Over the browser, which stays attached for later card runs. [CN] 覆盖在浏览器之上；浏览器保持挂载，供之后运行卡片使用。
+    if (this.compareUrl.length > 0) {
+      CYLExampleShowcaseCompare({
+        url: this.compareUrl,
+        title: cylPickText(this.compareDemo.title, this.testData.locale),
+        caption: cylPickText(this.compareDemo.caption, this.testData.locale),
+        bannerTitle: this.showcaseWord('What to look at', '看什么'),
+        hideTitle: this.showcaseWord('Hide', '隐藏'),
+        closeTitle: this.showcaseWord('Close', '关闭'),
+        halfTitles: cylShowcaseHalfTitles(this.testData.toggleTitles.get(this.compareDemo.compareSwitch) ??
+          this.compareDemo.compareSwitch),
+        origins: AppStorage.get<string>('cylTestOrigins'),
+        onClose: (): void => {
+          this.endShowcase();
+        }
+      })
+    }
     }
     .width('100%')
     .height('100%')
@@ -866,12 +1292,15 @@ export struct CYLExampleBrowserPage {
   @Builder
   browser() {
     CYLWebViewContainer({
-      src: this.testUrl ?? $rawfile('web/index.html'),
+      src: this.showcaseStartUrl.length > 0 ? this.showcaseStartUrl : (this.testUrl ?? $rawfile('web/index.html')),
       controller: this.controller,
       config: this.config,
       addressBar: this.addressBar,
       pageLifecycle: this.pageLifecycle,
       onEngineCreated: (engine: CYLJSBridgeEngine): void => {
+        // [EN] After the start page's load was asked for. [CN] 在起始页的加载请求发出之后。
+        const ready = this.browserReadyDone;
+        setTimeout((): void => this.browserAttached(ready), 100);
         engine.moduleRegister.registerModule(new DemoModule(engine));
         engine.bridgeReadyCallback = (ready: CYLJSBridgeEngine): void => {
           hilog.info(0x0000, 'CYLWebViewDemo', 'bridge ready');

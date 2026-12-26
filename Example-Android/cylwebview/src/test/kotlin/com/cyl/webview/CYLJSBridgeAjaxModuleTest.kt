@@ -27,7 +27,11 @@ import kotlin.concurrent.thread
 class CYLJSBridgeAjaxModuleTest {
     private val scripts = Collections.synchronizedList(ArrayList<String>())
     private val cookies = FakeCookieStore()
-    private val module = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) })
+    // [EN] Events the dispatcher handed to its `eventExecutor` (the main thread in the app). [CN] 分发器交给 `eventExecutor`（App 中为主线程）的事件数。
+    @Volatile
+    private var handedOver = 0
+    private val module = CYLJSBridgeModuleXMLHttpRequestDispatcher({ scripts.add(it) }, cookies, { Base64.getDecoder().decode(it) },
+        eventExecutor = { handedOver++; it.run() })
     private lateinit var server: LocalServer
     private var nextId = 100
 
@@ -295,6 +299,129 @@ class CYLJSBridgeAjaxModuleTest {
         val id = open("GET", "/echo")
         send(id, value = "ignored")
         assertTrue(done(id).getString("responseText").startsWith("echo:GET:|"))
+    }
+
+    // [EN] A page's switch is told to the app; only a page call the page rules allow counts. [CN] 页面的开关会告知 App；只有页面规则允许的页面调用有效。
+    private fun switched(caller: String?, enable: Any, sync: Boolean = false): String? {
+        var answer: String? = null
+        val method = module.methods["setAjaxHookEnabled"] as CYLJSBridgeCallerMethod
+        method.invoke(JSONObject().put("enable", enable), { answer = it?.opt("enabled")?.toString() }, caller, sync, null)
+        return answer
+    }
+
+    @Test
+    fun aPageSwitchIsReportedToTheApp() = events { events ->
+        assertEquals("false", switched(viewOrigin, 0))
+        assertEquals("pageSwitchedHook" to mapOf<String, Any>("enabled" to false, "url" to ""), events.next())
+        assertEquals("true", switched(viewOrigin, 1))
+        assertEquals("pageSwitchedHook" to mapOf<String, Any>("enabled" to true, "url" to ""), events.next())
+    }
+
+    @Test
+    fun aSwitchThatIsNotAPagesOrNotAllowedIsNotReported() = events { events ->
+        assertEquals("false", switched(null, 1))
+        assertEquals(null, switched(viewOrigin, 1, sync = true))
+        // [EN] Excluded when the page started. [CN] 页面开始时即被排除。
+        exclude(setOf(viewOrigin))
+        module.cancelForNewPage()
+        try { assertEquals("false", switched(viewOrigin, 1)) } finally { exclude(emptySet()) }
+        assertEquals(0, events.size)
+    }
+
+    // [EN] What the app's handler is told while [block] runs. [CN] [block] 运行期间 App 处理器收到的事件。
+    private fun events(block: (java.util.concurrent.LinkedBlockingQueue<Pair<String, Map<String, Any>>>) -> Unit) {
+        val events = java.util.concurrent.LinkedBlockingQueue<Pair<String, Map<String, Any>>>()
+        CYLJSBridgeConfig.ajaxHookEventHandler = { event, info -> events.add(event to info) }
+        try { block(events) } finally { CYLJSBridgeConfig.ajaxHookEventHandler = null }
+    }
+
+    private fun java.util.concurrent.LinkedBlockingQueue<Pair<String, Map<String, Any>>>.next() =
+        poll(8, java.util.concurrent.TimeUnit.SECONDS)!!
+
+    @Test
+    fun aFinishedRequestIsReportedWithItsFinalAddressAndWithoutHeadersOrBodies() = events { events ->
+        val id = open("post", "http://user:secret@127.0.0.1:${server.port}/r307?a=1#part")
+        send(id, value = "hi")
+        val answer = done(id)
+        val (event, info) = events.next()
+        assertEquals("requestFinished", event)
+        assertEquals(setOf("method", "url", "status", "size", "time"), info.keys)
+        assertEquals("POST", info["method"])
+        assertEquals("http://127.0.0.1:${server.port}/echo", info["url"])
+        assertEquals(200, info["status"])
+        assertEquals(answer.getString("responseText").toByteArray().size.toLong(), info["size"])
+        assertTrue((info["time"] as Long) >= 0)
+        assertTrue(handedOver > 0)
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun aStatusOf400OrMoreIsAFinishedRequest() = events { events ->
+        val id = open("GET", "http://127.0.0.1:${server.port}/no-such-path")
+        send(id)
+        val status = done(id).getInt("status")
+        assertTrue(status >= 400)
+        assertEquals("requestFinished" to status, events.next().let { it.first to it.second["status"] })
+    }
+
+    @Test
+    fun aFailedRequestIsReportedOnceAndAHandlerThatThrowsDoesNotStopTheAnswer() {
+        val events = java.util.concurrent.LinkedBlockingQueue<Pair<String, Map<String, Any>>>()
+        CYLJSBridgeConfig.ajaxHookEventHandler = { event, info -> events.add(event to info); throw IllegalStateException("the app's handler") }
+        try {
+            val id = open("GET", "http://127.0.0.1:1/nothing")
+            send(id)
+            assertEquals("error", done(id).getString("errorType"))
+            val (event, info) = events.next()
+            assertEquals("requestFailed", event)
+            assertEquals(setOf("url", "error"), info.keys)
+            assertEquals("http://127.0.0.1:1/nothing", info["url"])
+            assertTrue((info["error"] as String).isNotEmpty())
+            val refused = open("TRACE", "http://user:secret@127.0.0.1:1/method")
+            assertEquals(405, done(refused).getInt("status"))
+            assertEquals("requestFailed" to "http://127.0.0.1:1/method", events.next().let { it.first to it.second["url"] })
+            assertTrue(events.isEmpty())
+        } finally {
+            CYLJSBridgeConfig.ajaxHookEventHandler = null
+        }
+    }
+
+    @Test
+    fun aKeepaliveRequestOfALeftPageIsStillReported() = events { events ->
+        val id = nextId++
+        call("open", JSONObject().put("id", id).put("method", "GET").put("url", "/slow-kept").put("href", href).put("async", true).put("keepalive", true))
+        send(id)
+        Thread.sleep(300)
+        module.cancelForNewPage()
+        val (event, info) = events.next()
+        assertEquals("requestFinished", event)
+        assertEquals(200, info["status"])
+        assertEquals(0L, info["size"])
+    }
+
+    @Test
+    fun aRequestRefusedByThePageRulesIsAFailedRequest() = events { events ->
+        CYLJSBridgeConfig.ajaxHookExcludedPageRules = setOf(viewOrigin)
+        try {
+            module.cancelForNewPage()
+            val id = nextId++
+            call("open", JSONObject().put("id", id).put("method", "GET").put("url", "/echo").put("href", href).put("async", true))
+            val (event, info) = events.next()
+            assertEquals("requestFailed", event)
+            assertEquals("http://127.0.0.1:${server.port}/echo", info["url"])
+            assertTrue(events.isEmpty())
+        } finally {
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = emptySet()
+        }
+    }
+
+    @Test
+    fun aRequestThePageAbortsReportsNothing() = events { events ->
+        val id = open("GET", "http://127.0.0.1:${server.port}/slow")
+        send(id)
+        Thread.sleep(300)
+        call("abort", JSONObject().put("id", id))
+        assertNull(events.poll(5, java.util.concurrent.TimeUnit.SECONDS))
     }
 
     @Test
@@ -663,6 +790,95 @@ class CYLJSBridgeAjaxModuleTest {
         var answer: JSONObject? = null
         prompted(JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL)) { answer = it }
         assertEquals("error", answer?.getString("errorType"))
+    }
+
+    // [EN] The page that is shown keeps the script it got, and a new iframe has the new one: every rule set in force since the page
+    //      started counts. [CN] 当前页面保留它得到的脚本，新的 iframe 拿到新脚本：页面开始以来生效过的每一套规则都算数。
+    private fun sends(expected: Boolean) {
+        val id = open("GET", "/echo")
+        send(id)
+        val result = done(id)
+        assertEquals(result.toString(), expected, result.getInt("status") == 200)
+    }
+
+    private fun exclude(rules: Set<String>) {
+        CYLJSBridgeConfig.ajaxHookExcludedPageRules = rules
+        module.pageRulesChanged()
+    }
+
+    @Test
+    fun rulesNarrowedAfterThePageStartedDoNotCutItsRequests() {
+        try {
+            exclude(setOf(viewOrigin))
+            sends(true)
+            module.cancelForNewPage()
+            sends(false)
+        } finally {
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = emptySet()
+        }
+    }
+
+    @Test
+    fun aFrameThatOnlyTheNewRulesAllowGoesThrough() {
+        try {
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = setOf(viewOrigin)
+            module.cancelForNewPage()
+            sends(false)
+            exclude(emptySet())
+            sends(true)
+            // [EN] A rule set that was only in force between two requests still counts. [CN] 仅在两次请求之间生效过的规则同样算数。
+            exclude(setOf(viewOrigin))
+            sends(true)
+            module.cancelAll()
+            sends(false)
+        } finally {
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = emptySet()
+        }
+    }
+
+    // [EN] The page rules are decided from the calling frame's address: what the script does is not asked. [CN] 页面规则按调用 frame 的地址决定，不以脚本行为为准。
+    @Test
+    fun aFrameOutsideThePageRulesIsRefused() {
+        try {
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = setOf(viewOrigin)
+            module.cancelForNewPage() // [EN] the page started under these rules [CN] 页面在这些规则下开始
+            val id = open("GET", "/echo")
+            send(id)
+            val result = done(id)
+            assertEquals("error", result.getString("errorType"))
+            assertEquals(0, result.getInt("status"))
+            assertTrue(result.getString("statusText"), result.getString("statusText").startsWith("blocked"))
+            assertTrue(server.requests.isEmpty())
+        } finally {
+            CYLJSBridgeConfig.ajaxHookExcludedPageRules = emptySet()
+        }
+    }
+
+    @Test
+    fun aRefusedSynchronousSendIsAnswered() {
+        try {
+            CYLJSBridgeConfig.ajaxHookIncludedPageRules = emptySet()
+            module.cancelForNewPage()
+            val id = open("GET", "/echo", async = false)
+            var answer: JSONObject? = null
+            prompted(JSONObject().put("id", id).put("bodyType", "String").put("value", JSONObject.NULL)) { answer = it }
+            assertEquals("error", answer?.getString("errorType"))
+            assertTrue(server.requests.isEmpty())
+        } finally {
+            CYLJSBridgeConfig.ajaxHookIncludedPageRules = setOf("*")
+        }
+    }
+
+    @Test
+    fun theAppsOwnCallsIgnoreThePageRules() {
+        try {
+            CYLJSBridgeConfig.ajaxHookIncludedPageRules = emptySet()
+            bridge.dispatchCall("ajax", "open", openData(952, null), null)
+            bridge.dispatchCall("ajax", "send", sendData(952), null)
+            assertEquals(200, done(952).getInt("status"))
+        } finally {
+            CYLJSBridgeConfig.ajaxHookIncludedPageRules = setOf("*")
+        }
     }
 
     @Test

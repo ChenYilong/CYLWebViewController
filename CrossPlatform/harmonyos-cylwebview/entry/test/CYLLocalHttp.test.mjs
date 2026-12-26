@@ -116,6 +116,39 @@ test('longest prefix wins; no route is 404; a throwing handler is 500', () => {
   assert.equal(asText(at('/a/x').body), 'replaced');
 });
 
+test('a route matches whole path parts, as on iOS and Android', () => {
+  const r = new H.CYLLocalRouter();
+  r.route('/echo', () => H.CYLLocalResponse.text('echo'));
+  r.route('/dir/', () => H.CYLLocalResponse.text('dir'));
+  const at = (path) => r.handle(parse('GET ' + path + ' HTTP/1.1\r\n\r\n').request);
+  for (const path of ['/echo', '/echo?a=1', '/echo/', '/echo/x']) assert.equal(at(path).status, 200, path);
+  for (const path of ['/echoes', '/echo.json', '/dir']) assert.equal(at(path).status, 404, path);
+  assert.equal(at('/dir/a').status, 200);
+});
+
+test('/cookies answers as /cookie does', () => {
+  for (const path of ['/cookie', '/cookies']) {
+    const answer = get(router(undefined), path, 'Cookie: cylJs=1\r\n');
+    assert.equal(answer.status, 200, path);
+    assert.ok(asText(answer.body).includes('cylJs=1'), path);
+  }
+});
+
+test('an asset name is percent-decoded once; two dots are a name, a backslash is refused', () => {
+  const asked = [];
+  const r = new H.CYLLocalRouter();
+  r.route('/web/', (req) => H.cylAssetResponse(req, '/web/', 'web', (file) => { asked.push(file); return utf8(file); }));
+  const at = (path) => r.handle(parse('GET ' + path + ' HTTP/1.1\r\n\r\n').request);
+  for (const path of ['/web/a..b.txt', '/web/my%20file+1.txt', '/web/%E4%B8%AD.txt', '/web/%252e%252e/x', '/web/sub%2fx.js']) {
+    assert.equal(at(path).status, 200, path);
+  }
+  assert.deepEqual(asked, ['web/a..b.txt', 'web/my file+1.txt', 'web/中.txt', 'web/%2e%2e/x', 'web/sub/x.js']);
+  asked.length = 0;
+  for (const path of ['/web/a%5cb', '/web/a\\b']) assert.equal(at(path).status, 404, path);
+  assert.deepEqual(asked, []);
+  assert.equal(at('/web/my%20file+1.txt').contentType, 'text/plain; charset=utf-8');
+});
+
 test('a token is required as query parameter or x-cyl-token header, else 403', () => {
   const r = router('s3cret');
   assert.equal(get(r, '/cookie').status, 403);
@@ -191,7 +224,7 @@ test('example /echo: JSON with method, content type, body and the length in byte
   assert.equal(body.length, 8);
   const plain = r.handle(parse('GET /echo HTTP/1.1\r\n\r\n').request);
   assert.equal(plain.contentType, 'application/json; charset=utf-8');
-  assert.equal(asText(plain.body), '{"method":"GET","contentType":null,"body":"","length":0}');
+  assert.equal(asText(plain.body), '{"method":"GET","contentType":null,"body":"","length":0,"sentBy":"app"}');
   const utf = r.handle(parse(new Uint8Array([...bytes('POST /echo HTTP/1.1\r\nContent-Length: 3\r\n\r\n'), ...utf8('中')])).request);
   assert.equal(JSON.parse(asText(utf.body)).body, '中');
   assert.equal(JSON.parse(asText(utf.body)).length, 3);
@@ -213,7 +246,7 @@ test('example /status/<n>, /slow, /cookie, /dns', () => {
   assert.equal(get(r, '/slow?ms=-5').delayMs, 0);
   const none = get(r, '/cookie');
   assert.equal(asText(none.body), 'Cookie header the server got: (none)');
-  assert.deepEqual(none.headers.map((h) => [h.name, h.value]), [['Set-Cookie', 'cylLocal=1; Path=/']]);
+  assert.deepEqual(none.headers.map((h) => [h.name, h.value]), [['Set-Cookie', 'cylLocal=1; Path=/; Max-Age=60']]);
   assert.equal(asText(get(r, '/cookie', 'Cookie: a=1; b=2\r\n').body), 'Cookie header the server got: a=1; b=2');
   assert.equal(asText(get(r, '/dns').body), 'host 127.0.0.1:4321');
   assert.equal(get(r, '/dns').contentType, 'text/plain; charset=utf-8');
@@ -224,9 +257,9 @@ test('example single sign-on chain: /sso/start -> /sso/hop -> /sso/final, each h
   const start = get(r, '/sso/start');
   assert.equal(start.status, 302);
   const pairs = (res) => res.headers.map((h) => [h.name, h.value]);
-  assert.deepEqual(pairs(start), [['Location', 'http://localhost:4321/sso/hop?start=%28none%29'], ['Set-Cookie', 'sid=chain; Path=/']]);
+  assert.deepEqual(pairs(start), [['Location', 'http://localhost:4321/sso/hop?start=%28none%29'], ['Set-Cookie', 'sid=chain; Path=/; Max-Age=60']]);
   const hop = get(r, '/sso/hop?start=%28none%29', 'Cookie: sid=chain\r\n');
-  assert.deepEqual(pairs(hop), [['Location', 'http://127.0.0.1:4321/sso/final?start=%28none%29&hop=sid%3Dchain'], ['Set-Cookie', 'hop=chain; Path=/']]);
+  assert.deepEqual(pairs(hop), [['Location', 'http://127.0.0.1:4321/sso/final?start=%28none%29&hop=sid%3Dchain'], ['Set-Cookie', 'hop=chain; Path=/; Max-Age=60']]);
   const last = get(r, '/sso/final?start=%28none%29&hop=sid%3Dchain', 'Cookie: sid=chain; hop=chain\r\n');
   assert.deepEqual(pairs(last), [['Location', '/web/local/sso.html?start=%28none%29&hop=sid%3Dchain&final=sid%3Dchain%3B+hop%3Dchain']]);
 });

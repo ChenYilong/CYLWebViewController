@@ -365,6 +365,56 @@
     return methods.indexOf(upcased) > -1 ? upcased : method
   }
 
+  // The `referrer` of the options, as a browser takes it: '' sends none; an address of the page's own origin is the claim;
+  // another origin or "about:client" means the page's own address (kept as "about:client"); an address that cannot be parsed is a TypeError.
+  // 按浏览器的方式处理选项中的 `referrer`：'' 表示不发送；页面自身源的地址作为声明值；其他源或 "about:client" 表示页面自身的地址
+  // （保留为 "about:client"）；无法解析的地址抛 TypeError。
+  function parseReferrer(value) {
+    value = String(value);
+    if (value === '' || value === 'about:client') {
+      return value
+    }
+    var parsed;
+    try {
+      parsed = new URL(value, (self.document && self.document.baseURI) || self.location.href);
+    } catch (e) {
+      throw new TypeError("Referrer '" + value + "' is not a valid URL")
+    }
+    if (pageOrigin === 'null' || parsed.origin !== pageOrigin) {
+      return 'about:client'
+    }
+    parsed.username = '';
+    parsed.password = '';
+    return parsed.href
+  }
+
+  // The origin of the page, read once at load: a page variable named `origin` must not change it. In an about:srcdoc document
+  // `self.origin` is the parent's origin.
+  // 页面的源，加载时读取一次：页面中名为 `origin` 的变量不应改变它。about:srcdoc 文档中 `self.origin` 为父页面的源。
+  var pageOrigin = (function() {
+    try {
+      return self.origin || new URL(self.location.href).origin
+    } catch (e) {
+      return 'null'
+    }
+  })();
+
+  // A copy with options of its own starts again from the page's referrer and an empty policy, as in a browser.
+  // 带有自身选项的副本重新从页面的 referrer 与空策略开始，与浏览器一致。
+  // Only the members of RequestInit count, and only with a value: {signal: undefined} is no option.
+  // 只有 RequestInit 的成员且带值时才算：{signal: undefined} 不是选项。
+  var REQUEST_INIT_MEMBERS = ['body', 'cache', 'credentials', 'duplex', 'headers', 'integrity', 'keepalive', 'method', 'mode',
+    'priority', 'redirect', 'referrer', 'referrerPolicy', 'signal', 'window'];
+
+  function hasMembers(options) {
+    for (var i = 0; i < REQUEST_INIT_MEMBERS.length; i++) {
+      if (options[REQUEST_INIT_MEMBERS[i]] !== undefined) {
+        return true
+      }
+    }
+    return false
+  }
+
   function Request(input, options) {
     options = options || {};
     var body = options.body;
@@ -382,8 +432,8 @@
       this.mode = input.mode;
       this.signal = input.signal;
       this.keepalive = input.keepalive;
-      this.referrer = input.referrer;
-      this.referrerPolicy = input.referrerPolicy;
+      this.referrer = hasMembers(options) ? 'about:client' : input.referrer;
+      this.referrerPolicy = hasMembers(options) ? '' : input.referrerPolicy;
       if (!body && input._bodyInit != null) {
         body = input._bodyInit;
         input.bodyUsed = true;
@@ -400,8 +450,7 @@
     this.mode = options.mode || this.mode || null;
     this.signal = options.signal || this.signal;
     this.keepalive = options.keepalive !== undefined ? !!options.keepalive : !!this.keepalive;
-    // `referrer`: only '' (send none) is followed. Limit: another address of the page's origin is not sent as the claim.
-    this.referrer = options.referrer !== undefined ? options.referrer : this.referrer !== undefined ? this.referrer : null;
+    this.referrer = options.referrer !== undefined ? parseReferrer(options.referrer) : this.referrer !== undefined ? this.referrer : 'about:client';
     this.referrerPolicy = options.referrerPolicy !== undefined ? options.referrerPolicy : this.referrerPolicy || '';
 
     if ((this.method === 'GET' || this.method === 'HEAD') && body) {
@@ -411,7 +460,10 @@
   }
 
   Request.prototype.clone = function() {
-    return new Request(this, {body: this._bodyInit})
+    var copy = new Request(this, {body: this._bodyInit});
+    copy.referrer = this.referrer;
+    copy.referrerPolicy = this.referrerPolicy;
+    return copy
   };
 
   function decode(body) {
@@ -565,6 +617,9 @@
       var referrerPolicy = request.referrer === '' ? 'no-referrer' : request.referrerPolicy;
       if (referrerPolicy) {
         xhr.cylReferrerPolicy = referrerPolicy;
+      }
+      if (request.referrer && request.referrer !== 'about:client') {
+        xhr.cylReferrer = request.referrer;
       }
 
       if (request.keepalive) {
@@ -1208,13 +1263,13 @@
   //      `test/unit.js` runs against this file (`node TS/test/ajax-hook-engine.test.js`). A change of the folder is
   //      brought over here; the bridge code is in part 2. The differences from the folder: three `: any` annotations the
   //      TypeScript build needs; a value the proxy holds stays valid after `unHook`; `responseURL` in `responseAttrs` and
-  //      `resolve`, cleared in `reject`; `open` after `unHook` drops the values of the earlier request; no `load`, `error` or `loadend` after a `readystatechange` handler opened the xhr again; the first `readystatechange` of a synchronous request; the `cylPendingSends` count.
+  //      `resolve`, cleared in `reject`; `responseXML` in `responseAttrs` and `resolve` (not cleared in `reject`, `open` drops it); `onSend` and `endUpload` for the upload events; `open` after `unHook` drops the values of the earlier request; no `load`, `error` or `loadend` after a `readystatechange` handler opened the xhr again; the first `readystatechange` of a synchronous request; the `cylPendingSends` count.
   // [CN] 第一部分：hook 引擎。即 `cyl-ajax-hook` 文件夹的代码（`src/xhr-hook.js`、`src/xhr-proxy.js`、`src/version.js`）：
   //      wendux 的 ajax-hook 3.1.0（https://github.com/wendux/Ajax-hook，MIT），并应用了其未关闭的 issue 与 PR。
   //      保持与文件夹一致，内部不含桥接代码，因此文件夹自带的 `test/unit.js` 可直接对本文件运行
   //      （`node TS/test/ajax-hook-engine.test.js`）。文件夹有改动时同步到这里；桥接代码在第二部分。
   //      与文件夹的差异：TypeScript 构建所需的三处 `: any` 标注；代理持有的值在 `unHook` 之后仍有效；`responseAttrs` 与 `resolve`
-  //      中的 `responseURL`，并在 `reject` 中清除；`unHook` 之后的 `open` 丢弃上一个请求的值；`readystatechange` 处理函数重新 open 后不再触发 `load`、`error`、`loadend`；同步请求的第一个 `readystatechange`；`cylPendingSends` 计数。
+  //      中的 `responseURL`，并在 `reject` 中清除；`responseAttrs` 与 `resolve` 中的 `responseXML`（`reject` 不清除，由 `open` 丢弃）；上传事件用的 `onSend` 与 `endUpload`；`unHook` 之后的 `open` 丢弃上一个请求的值；`readystatechange` 处理函数重新 open 后不再触发 `load`、`error`、`loadend`；同步请求的第一个 `readystatechange`；`cylPendingSends` 计数。
   // ===========================================================================
   // ---- cyl-ajax-hook/src/version.js
   // Keep in sync with "version" in package.json (checked by test/unit.js).
@@ -1460,7 +1515,7 @@
   var eventLoad = events[0], eventLoadEnd = events[1], eventTimeout = events[2], eventError = events[3], eventReadyStateChange = events[4], eventAbort = events[5];
   var prototype = 'prototype';
   // Response state kept on the proxy xhr, cleared when the xhr is opened again.
-  var responseAttrs = ['readyState', 'status', 'statusText', 'response', 'responseText', 'responseURL'];
+  var responseAttrs = ['readyState', 'status', 'statusText', 'response', 'responseText', 'responseURL', 'responseXML'];
   function proxy(proxy, win) {
       win = win || window;
       return proxyAjax(proxy, win);
@@ -1515,6 +1570,9 @@
           xhrProxy.readyState = 4;
           xhr.resHeader = response.headers || {};
           xhrProxy.response = xhrProxy.responseText = response.response;
+          if ('responseXML' in response) {
+              xhrProxy.responseXML = response.responseXML;
+          }
           xhrProxy.statusText = response.statusText;
           xhrProxy.status = response.status;
           // [EN] The URL after the redirects, as `responseURL` of a browser request. [CN] 重定向之后的 URL，即浏览器请求的 `responseURL`。
@@ -1543,6 +1601,10 @@
           // wait forever otherwise (#88, #112, #134).
           var config = xhr.config;
           triggerListener(xhr, eventReadyStateChange);
+          if (xhr.config !== config)
+              return;
+          // [EN] An upload that had not finished ends before the events of the xhr. [CN] 未完成的上传先于 xhr 的事件结束。
+          endUpload(xhr, config, (error && error.type) || eventError);
           if (xhr.config !== config)
               return;
           triggerListener(xhr, (error && error.type) || eventError);
@@ -1742,6 +1804,17 @@
                   // [CN] 计数到原生拿到请求为止，这期间的关闭会等待（见 `enableAjaxHook`）。
                   var counter = window;
                   counter.cylPendingSends = (counter.cylPendingSends || 0) + 1;
+                  // [EN] In `send` itself, as the browser raises `loadstart` of the upload; counted first, since page code runs here.
+                  // [CN] 在 `send` 内部调用，与浏览器触发上传的 `loadstart` 时机一致；此处会运行页面代码，因此先计数。
+                  if (proxy.onSend && config.async !== false) {
+                      try {
+                          proxy.onSend(config, this);
+                      }
+                      catch (e) {
+                          counter.cylPendingSends--;
+                          throw e;
+                      }
+                  }
                   var req = function () {
                       counter.cylPendingSends--;
                       onRequest(config, new RequestHandler(xhr, config));
@@ -1904,7 +1977,7 @@
   //      https 到 http 时不发送。
   // [EN] A native side from before this change ignores '' and falls back to the frame address.
   // [CN] 本次改动之前的原生端会忽略 ''，并退回使用 frame 地址。
-  function refererOfPage(url, own_policy) {
+  function refererOfPage(url, own_policy, claim) {
       // [EN] The policy of the request itself (`fetch`) wins over the page's. [CN] 请求自身（`fetch`）的策略优先于页面的策略。
       var policy = REFERRER_POLICIES.indexOf(own_policy) >= 0 ? own_policy : referrerPolicy();
       if (policy === 'no-referrer') {
@@ -1916,6 +1989,11 @@
       var page = window.location.href.split('#')[0];
       if (window.location.protocol === 'about:') {
           page = page === 'about:srcdoc' ? document.referrer.split('#')[0] : '';
+      }
+      // [EN] `fetch(…, {referrer})`: an address of the page's own origin, checked by the fetch hook; native code checks the
+      //      origin again. [CN] `fetch(…, {referrer})`：页面自身源的地址，已由 fetch hook 检查；原生端会再次检查源。
+      if (claim) {
+          page = claim.split('#')[0];
       }
       if (page === '') {
           return '';
@@ -1933,6 +2011,121 @@
       }
       catch (e) {
           return '';
+      }
+  }
+  // [EN] The size of a body in bytes, as the upload events report it; null (no upload events) for no body, FormData and any
+  //      other value (number, boolean, plain object, array, `String` object): `String(body)` is not measured, since the
+  //      platforms send objects in different ways.
+  // [CN] 上传事件报告的 body 字节数；没有 body、FormData 以及其他值（数字、布尔、普通对象、数组、`String` 对象）返回 null（不触发
+  //      上传事件）：各平台发送对象的方式不同，因此不按 `String(body)` 计算。
+  function uploadSize(body) {
+      if (typeof body === 'string') {
+          return new Blob([body]).size;
+      }
+      if (body === undefined || body === null) {
+          return null;
+      }
+      if (ArrayBuffer.isView(body) || body instanceof ArrayBuffer) {
+          return body.byteLength;
+      }
+      if (typeof Blob !== 'undefined' && body instanceof Blob) {
+          return body.size;
+      }
+      if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
+          return new Blob([body.toString()]).size;
+      }
+      if (typeof Document !== 'undefined' && body instanceof Document) {
+          return new Blob([new XMLSerializer().serializeToString(body)]).size;
+      }
+      return null;
+  }
+  function fireUpload(xhr, type, size) {
+      var upload = xhr.upload;
+      if (!upload || !upload.dispatchEvent) {
+          return;
+      }
+      var init = { lengthComputable: size > 0, loaded: size, total: size };
+      if (type === 'loadstart') {
+          init.loaded = 0;
+      }
+      var event;
+      if (typeof ProgressEvent === 'function') {
+          event = new ProgressEvent(type, init);
+      }
+      else {
+          event = new Event(type);
+          for (var key in init) {
+              Object.defineProperty(event, key, { value: init[key] });
+          }
+      }
+      upload.dispatchEvent(event);
+  }
+  // [EN] Ends the upload of the request of `config`, once: `progress`, `load`, `loadend` when an answer arrived, else the
+  //      event of the failure and `loadend`. Native code reports no progress of an upload, so it is one step.
+  // [CN] 结束 `config` 对应请求的上传，只执行一次：收到应答时触发 `progress`、`load`、`loadend`，否则触发失败事件与
+  //      `loadend`。原生不上报上传进度，因此只有一步。
+  function endUpload(xhr, config, type) {
+      var state = config && config.cylRequest;
+      if (!state || !state.upload) {
+          return;
+      }
+      var size = type === 'load' ? state.upload.size : 0;
+      state.upload = null;
+      if (type === 'load') {
+          fireUpload(xhr, 'progress', size);
+      }
+      fireUpload(xhr, type, size);
+      fireUpload(xhr, 'loadend', size);
+  }
+  // [EN] The Trusted Types policy of the hook: undefined until the first document, null when the page refused it.
+  // [CN] hook 的 Trusted Types 策略：第一个文档之前为 undefined，页面拒绝时为 null。
+  var trustedPolicy;
+  // [EN] `text` as `DOMParser` takes it on a page with `require-trusted-types-for 'script'`; the plain text when the page
+  //      refuses the policy `cylwebview`: the browser takes it where Trusted Types are not enforced or a default policy exists,
+  //      and throws elsewhere. The policy is made at the first document only: a page whose `trusted-types` list lacks the name
+  //      reports a violation.
+  // [CN] 在带 `require-trusted-types-for 'script'` 的页面上交给 `DOMParser` 的 `text`；页面拒绝 `cylwebview` 策略时为原文本：
+  //      未强制 Trusted Types 或存在默认策略时浏览器接受它，否则抛出异常。只在第一个文档时创建策略：`trusted-types` 列表中
+  //      没有该名称的页面会上报一次违规。
+  function trustedText(text) {
+      var factory = window.trustedTypes;
+      if (!factory || !factory.createPolicy) {
+          return text;
+      }
+      if (trustedPolicy === undefined) {
+          try {
+              trustedPolicy = factory.createPolicy('cylwebview', { createHTML: function (value) { return value; } });
+          }
+          catch (e) {
+              trustedPolicy = null;
+              console.warn('CYLWebView: the page refused the Trusted Types policy cylwebview, so responseType "document" is null where Trusted Types are enforced without a default policy: ' + (e && e.message));
+          }
+      }
+      return trustedPolicy ? trustedPolicy.createHTML(text) : text;
+  }
+  // [EN] The document of a `responseType` of `document`: HTML and XML types, XML without a type; null for another type or
+  //      for XML that does not parse. [CN] `responseType` 为 `document` 时的文档：支持 HTML 与 XML 类型，没有类型时按 XML；
+  //      其他类型或无法解析的 XML 返回 null。
+  function parseDocument(text, contentType) {
+      if (typeof text !== 'string') {
+          return null;
+      }
+      var mime = String(contentType || '').split(';')[0].trim().toLowerCase();
+      var html = mime === 'text/html';
+      if (!html && mime !== '' && mime !== 'text/xml' && mime !== 'application/xml' && !/\+xml$/.test(mime)) {
+          return null;
+      }
+      var type = html || mime === 'text/xml' || mime === 'application/xhtml+xml' || mime === 'image/svg+xml' ?
+          mime : 'application/xml';
+      try {
+          var source = trustedText(text);
+          var parsed = new DOMParser().parseFromString(source, type);
+          // [EN] Browsers put their error element in the XHTML namespace; the answer may have its own `parsererror`.
+          // [CN] 浏览器把错误元素放在 XHTML 命名空间中；应答自身可能也有 `parsererror` 元素。
+          return !html && parsed.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'parsererror').length ? null : parsed;
+      }
+      catch (e) {
+          return null;
       }
   }
   /**
@@ -1991,9 +2184,24 @@
           // [EN] The xhr was opened again: this answer is for nobody. [CN] xhr 已被重新 open：该应答无人接收。
           if (record.config !== xhr.config) {
               if (readyState === 4) {
-                  _CYLJSBridgeXHR.forget(record);
+                  _CYLJSBridgeXHR.dropReplaced(record);
               }
               return;
+          }
+          // [EN] An answer ends the upload first, while the request can still be aborted by its handlers.
+          // [CN] 收到应答时先结束上传，此时其处理函数仍可中止请求。
+          var failed = readyState === 4 && !!(state.errorType || state.status === 0);
+          if (readyState >= 2 && !failed) {
+              endUpload(xhr, record.config, 'load');
+              if (requestState(record.config).aborted) {
+                  return;
+              }
+              if (record.config !== xhr.config) {
+                  if (readyState === 4) {
+                      _CYLJSBridgeXHR.dropReplaced(record);
+                  }
+                  return;
+              }
           }
           if (readyState === 4) {
               _CYLJSBridgeXHR.forget(record);
@@ -2011,7 +2219,12 @@
                   finishWithError(xhr, type, state.statusText);
                   return;
               }
-              var body = state.responseText;
+              // [EN] A UTF-8 byte order mark is not part of the text, as in a browser. [CN] 与浏览器一致，UTF-8 BOM 不属于文本。
+              var text = state.responseText;
+              if (typeof text === 'string' && text.charCodeAt(0) === 0xFEFF) {
+                  text = text.slice(1);
+              }
+              var body = text;
               if (typeof state.responseBase64 === 'string') {
                   // [EN] A binary answer (native code that knows `responseType`): bytes, not a decoded string.
                   // [CN] 二进制应答（支持 `responseType` 的原生代码）：字节，而不是解码后的字符串。
@@ -2025,14 +2238,20 @@
               }
               else if (xhrProxy.responseType === 'json') {
                   try {
-                      body = JSON.parse(state.responseText);
+                      body = JSON.parse(text);
                   }
                   catch (e) {
                       body = null;
                   }
               }
+              var documentBody = null;
+              if (xhrProxy.responseType === 'document') {
+                  var contentType = requestState(record.config).mimeType || lowerCaseHeaders(state.headers)['content-type'];
+                  body = documentBody = parseDocument(text, contentType);
+              }
               record.handler.resolve({
                   config: record.config,
+                  responseXML: documentBody,
                   response: body,
                   status: state.status,
                   statusText: state.statusText,
@@ -2085,6 +2304,20 @@
               clearTimeout(state.timer);
               state.timer = null;
           }
+      };
+      /**
+       * [EN] The answer of a request whose xhr was opened again: it is over, but not by `forget`, since with a switch-off waiting
+       *      that would take the hook off between the page's `open` and its `send`.
+       * [CN] xhr 已被重新 open 的请求的应答：该请求结束，但不用 `forget`，否则在有等待中的关闭时，会在页面的 `open` 与 `send` 之间卸载 hook。
+       */
+      _CYLJSBridgeXHR.dropReplaced = function (record) {
+          var state = requestState(record.config);
+          state.done = true;
+          if (state.timer) {
+              clearTimeout(state.timer);
+              state.timer = null;
+          }
+          _CYLJSBridgeXHR.deleteObject(record.id);
       };
       /**
        * 删除已经已经处理过的请求
@@ -2227,6 +2460,23 @@
           }
       };
       /**
+       * [EN] Called in `send` of an asynchronous request the bridge takes over: the upload of a body of a known size starts.
+       * [CN] 在桥接接管的异步请求的 `send` 中调用：大小已知的 body 开始上传。
+       */
+      _CYLJSBridgeXHR.startUpload = function (config, xhrProxy) {
+          var state = requestState(config);
+          // [EN] Once: a `send` again without `open` starts nothing. [CN] 只一次：未重新 `open` 的再次 `send` 不开始任何上传。
+          if (state.upload !== undefined || state.id !== undefined || state.done || /^(get|head)$/i.test(String(config.method))) {
+              return;
+          }
+          var size = uploadSize(config.body);
+          if (size === null) {
+              return;
+          }
+          state.upload = { size: size };
+          fireUpload(xhrProxy.xhr, 'loadstart', size);
+      };
+      /**
        * [EN] Hands one request to native code. Called by the engine after the page called `send`.
        * [CN] 把一次请求交给原生。页面调用 `send` 之后由引擎调用。
        */
@@ -2270,7 +2520,7 @@
               "host": window.location.hostname,
               "port": window.location.port,
               "href": state.href,
-              "referer": refererOfPage(state.url, xhrProxy.cylReferrerPolicy),
+              "referer": refererOfPage(state.url, xhrProxy.cylReferrerPolicy, xhrProxy.cylReferrer),
               "useragent": navigator.userAgent,
               "async": requestAsync,
               "withCredentials": !!config.withCredentials
@@ -2303,7 +2553,13 @@
                   if (state.done) {
                       return;
                   }
-                  _CYLJSBridgeXHR.forget(record);
+                  // [EN] Opened again: `forget` could take the hook off before the page's `send`. [CN] 已重新 open：`forget` 可能在页面 `send` 之前卸载 hook。
+                  if (xhr.config === config) {
+                      _CYLJSBridgeXHR.forget(record);
+                  }
+                  else {
+                      _CYLJSBridgeXHR.dropReplaced(record);
+                  }
                   window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', { "id": id });
                   if (xhr.config === config) {
                       finishWithError(xhr, eventTimeout);
@@ -2455,6 +2711,8 @@
               this.readyState = 0;
           };
           hookedPrototype.overrideMimeType = function () {
+              // [EN] It holds across `open`, so it is kept on the xhr for the requests opened later. [CN] 它在 `open` 之后仍然有效，因此保存在 xhr 上供之后打开的请求使用。
+              this.cylMimeType = arguments[0];
               var config = nativeConfig(this);
               if (!config) {
                   return engineOverrideMimeType.apply(this, arguments);
@@ -2504,7 +2762,14 @@
                   var state = requestState(config);
                   state.href = window.location.href;
                   state.url = _CYLJSBridgeXHR.addressToSend(config.url);
+                  var opened = config.xhr && config.xhr.getProxy && config.xhr.getProxy();
+                  if (opened && opened.cylMimeType !== undefined) {
+                      state.mimeType = opened.cylMimeType;
+                  }
                   return true;
+              },
+              onSend: function (config, xhrProxy) {
+                  _CYLJSBridgeXHR.startUpload(config, xhrProxy);
               },
               onRequest: function (config, handler) {
                   _CYLJSBridgeXHR.sendToNative(config, handler);
@@ -2622,10 +2887,85 @@
  *      （iOS 核心的 CYLJSBridgeAJAXHook.js）之后注入。Cookie hook 与 CYLJSBridgeTail.js 一样保持关闭（WebView 与 App
  *      共用 Cookie 存储，原生模块在其中读写 Cookie）。Ajax hook 被开启：页面的 XMLHttpRequest 与 fetch 由原生代码发送。
  */
+/*
+ * [EN] Page rules (`ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules`): when they are not the default, native code
+ *      puts `window.__CYLAjaxPageRules={included,excluded}` in front of this script. A frame outside them is not hooked and
+ *      keeps its own XMLHttpRequest and fetch. Native code checks every request against the same rules again. The
+ *      matching is that of `allowedOriginRules`, over the frame's origin (`window.origin`; a file: page: its address).
+ * [CN] 页面规则（`ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules`）：非默认值时，原生在本脚本前放置
+ *      `window.__CYLAjaxPageRules={included,excluded}`。规则之外的 frame 不安装 hook，保留自身的 XMLHttpRequest 与 fetch。
+ *      原生端会用相同规则再次检查每个请求。匹配方式与 `allowedOriginRules` 相同，对象为 frame 的源（`window.origin`；file: 页面取其地址）。
+ */
 (function () {
+  var rules = window.__CYLAjaxPageRules;
+  if (rules !== undefined) {
+    delete window.__CYLAjaxPageRules;
+  }
+
+  function parse(text) {
+    var separator = text.indexOf('://');
+    if (separator <= 0) return null;
+    var scheme = text.slice(0, separator).toLowerCase();
+    var authority = text.slice(separator + 3).split(/[\/?#]/)[0];
+    authority = authority.slice(authority.lastIndexOf('@') + 1);
+    var host = authority;
+    var port = scheme === 'http' || scheme === 'ws' ? 80 : scheme === 'https' || scheme === 'wss' ? 443 : -1;
+    var bracket = authority.indexOf(']:');
+    var colon = authority.charAt(0) === '[' ? (bracket < 0 ? -1 : bracket + 1) : authority.lastIndexOf(':');
+    if (colon >= 0) {
+      host = authority.slice(0, colon);
+      var digits = authority.slice(colon + 1);
+      if (!/^\d+$/.test(digits)) return null;
+      port = Number(digits);
+    }
+    return { scheme: scheme, host: host.toLowerCase(), port: port };
+  }
+
+  function matches(list, origin) {
+    if (list.indexOf('*') >= 0) return true;
+    if (origin === null) return false;
+    return list.some(function (rule) {
+      var pattern = parse(rule);
+      if (pattern === null || pattern.scheme !== origin.scheme) return false;
+      if (pattern.host === '') return true;
+      if (pattern.port !== origin.port) return false;
+      if (pattern.host.indexOf('*.') !== 0) return pattern.host === origin.host;
+      var suffix = pattern.host.slice(1);
+      return origin.host.length > suffix.length && origin.host.slice(-suffix.length) === suffix;
+    });
+  }
+
+  function hooked() {
+    if (rules === undefined) return true;
+    var address = window.location.protocol === 'file:' ? window.location.href : String(window.origin);
+    // [EN] HarmonyOS native matches the frame's address; the origin here is "null" for a scheme of the app's own, and for a
+    //      sandboxed page. A sandboxed http(s) frame stays unmatched: only the top page's address is surely its own.
+    // [CN] 鸿蒙原生按 frame 地址匹配；对 App 自定义 scheme 与沙盒页面，这里的源为 "null"。沙盒的 http(s) frame 仍不匹配：
+    //      只有顶层页面的地址一定是它自己的。
+    var unmatched = window === window.top ? ['about:', 'data:', 'blob:'] : ['about:', 'data:', 'blob:', 'http:', 'https:'];
+    if (address === 'null' && rules.matchOwnScheme && unmatched.indexOf(window.location.protocol) < 0) {
+      address = window.location.href;
+    }
+    var origin = parse(address);
+    return matches(rules.included, origin) && !(rules.excluded.length > 0 && matches(rules.excluded, origin));
+  }
+
   if (window.CYLJSBridgeConfig) {
     window.CYLJSBridgeConfig.enableCookieSetHook(false);
     window.CYLJSBridgeConfig.enableCookieGetHook(false);
-    window.CYLJSBridgeConfig.enableAjaxHook(true);
+    if (hooked()) {
+      var set = window.CYLJSBridgeConfig.enableAjaxHook;
+      set(true);
+      // [EN] A page's call switches this document at once; native is only told, for the app's `pageSwitchedHook`. A call with the second argument is the app's own.
+      // [CN] 页面的调用立即切换本文档；原生端只被告知，用于 App 的 `pageSwitchedHook`。带第二个参数的调用来自 App。
+      window.CYLJSBridgeConfig.enableAjaxHook = function (enable, fromNative) {
+        set(enable);
+        if (!fromNative) window.CYLJSBridge.call('ajax', 'setAjaxHookEnabled', { enable: enable ? 1 : 0 });
+      };
+    } else {
+      // [EN] Native refuses this frame's requests: a page that turns the hook on itself would lose them all.
+      // [CN] 原生会拒绝此 frame 的请求：页面若自行开启 hook，请求会全部失败。
+      window.CYLJSBridgeConfig.enableAjaxHook = function () {};
+    }
   }
 })();

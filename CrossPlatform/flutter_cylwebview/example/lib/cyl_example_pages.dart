@@ -6,6 +6,8 @@ import 'package:cyl_search_view_controller/cyl_search_view_controller.dart';
 import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
 import 'package:flutter/widgets.dart';
 
+import 'cyl_example_event_log.dart';
+import 'cyl_example_showcase.dart';
 import 'cyl_example_data.dart';
 import 'cyl_example_panel_logic.dart';
 import 'cyl_example_test_panel.dart';
@@ -83,6 +85,14 @@ Color cylExamplePageColor(BuildContext context) => cylExampleIsDark(context) ? c
 /// [EN] A full screen route of the example, without a transition of its own. [CN] 示例的全屏路由，不带自己的转场。
 PageRoute<T> cylExampleRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(pageBuilder: (context, _, _) => builder(context));
 
+/// [EN] Pops the route of [context] if it is still the current one; false when it is closed or on its way out, so a late answer
+///      never pops the page under it. [CN] 仅当 [context] 的路由仍是当前路由时弹出；已关闭或正在退出时返回 false，避免迟到的结果弹掉下面的页面。
+bool cylPopCurrentRoute(BuildContext context) {
+  if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return false;
+  Navigator.of(context).pop();
+  return true;
+}
+
 /// [EN] Registers the Dart part of the module the shared demo page talks to. The page calls the module "demo": the
 ///      native module of that name (android/.../MainActivity.kt) answers `deviceInfo` itself, because the page calls it
 ///      synchronously, and maps the other methods to this Dart module, "demoDart".
@@ -158,6 +168,8 @@ class CYLExampleBrowserPage extends StatefulWidget {
 class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
   late CYLWebViewController _controller = _makeController();
   Object? _contentHeight;
+  // [EN] The address of a view made again that nothing was loaded into yet. [CN] 换新但尚未加载任何内容的视图原来的地址。
+  String? _unloaded;
 
   // [EN] The Test panel's view settings: `enableAjaxHook` and `useWebViewPool` are creation parameters, so a change makes a
   //      new view (new key, new controller). The pool is on as before; the Ajax hook was never on in this tab.
@@ -170,6 +182,8 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
   String _loadingUrl = '';
   Map<String, Object?>? _testData;
   CYLExampleTestModel? _testModel;
+  // [EN] The Showcase demo whose banner is above the page. [CN] 横幅显示在页面上方的展示示例。
+  CYLShowcaseDemo? _demo;
 
   void _setContentHeight(Object? height) {
     if (mounted && height != _contentHeight) setState(() => _contentHeight = height);
@@ -202,6 +216,8 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
   @override
   void initState() {
     super.initState();
+    // [EN] Before the first page, so its requests are listed. [CN] 在第一个页面之前，使其请求能被列出。
+    CYLExampleEventLog.instance.start();
     _controller.loadUrl(widget.page);
     CYLExampleShared.readJson('catalog/cyl_webview_scenarios.json').then((data) {
       if (mounted) setState(() => _testData = data);
@@ -218,6 +234,7 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
       _generation++;
       _controller = _makeController();
     });
+    _unloaded = reload ? null : address;
     if (reload) await _controller.loadUrl(address);
   }
 
@@ -239,13 +256,25 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
       setView: _setView,
       load: _loadAndWait,
       evaluate: (script) async => _controller.evaluateJavascript(script),
+      reloadPage: () => _controller.loadUrl(_controller.address ?? widget.page),
       ajaxHook: _ajaxHook,
       webViewPool: _webViewPool,
       languageCode: WidgetsBinding.instance.platformDispatcher.locale.languageCode,
     );
     if (!mounted) return;
-    await Navigator.of(context).push<void>(cylExampleRoute<void>((routeContext) =>
-        CYLExampleTestPanel(model: model, onClose: () => Navigator.of(routeContext).pop())));
+    setState(() => _demo = null);
+    await Navigator.of(context).push<void>(cylExampleRoute<void>((routeContext) => CYLExampleTestPanel(
+        model: model,
+        onClose: () => Navigator.of(routeContext).pop(),
+        onOpenDemo: (url, demo) {
+          if (!cylPopCurrentRoute(routeContext)) {
+            // [EN] The panel was closed meanwhile: nothing is opened, and a view made again gets its page back. [CN] 面板已关闭：不打开任何内容，换新的视图恢复原来的页面。
+            if (_controller.address == null && _unloaded != null) _controller.loadUrl(_unloaded!);
+            return;
+          }
+          setState(() => _demo = demo);
+          _controller.loadUrl(url);
+        })));
   }
 
   Future<void> _openAddressPage() async {
@@ -273,6 +302,7 @@ class _CYLExampleBrowserPageState extends State<CYLExampleBrowserPage> {
             ),
           ),
         ),
+        if (_demo case final demo?) CYLExampleShowcaseBanner(demo: demo, model: _testModel!, onHide: () => setState(() => _demo = null)),
         Expanded(
           child: CYLWebView(
             key: ValueKey(_generation),

@@ -5,7 +5,8 @@
  *      hidden); the input of a switch is in CYLSearchViewController's `CYLSearchBarView`.
  *      Live switches (the real call each one makes): `ajaxHook` -> `CYLWebViewHostControl.setAjaxHook` (`CYLJSBridgeEngine.isAjaxHookEnabled`),
  *      `webViewPool` -> `CYLWebViewHostControl.setUsesWebViewPool` (`CYLWebViewHost.usesWebViewPool`, applies to web views created afterwards),
- *      `hostMapping` -> `CYLWebViewHttpDns.enable(hostMappings)` / `disable()`.
+ *      `hostMapping` -> `CYLWebViewHttpDns.enable(hostMappings)` / `disable()`,
+ *      `eventLog` -> `CYLWebViewHostControl.setAjaxHookEventHandler` (cylEventLog.ts; a run does not change it).
  *      Cards (Panel v2): every scenario, local server scenario and DNS case is a card (title, first sentence, status chip) in three groups.
  *      A card opens a detail view: what happens, what you should see, what it proves, the switches it uses as read-only on / off tags, the
  *      host mapping in a CYLSearch field, Run and "Compare ON vs OFF" (as declared, then the compare switch off; two columns, a tick or a
@@ -18,7 +19,8 @@
  *      原因列在 "Not available on React Native" 下，绝不隐藏）；开关的输入使用 CYLSearchViewController 的 `CYLSearchBarView`。
  *      可用的开关（各自调用的真实接口）：`ajaxHook` -> `CYLWebViewHostControl.setAjaxHook`（`CYLJSBridgeEngine.isAjaxHookEnabled`），
  *      `webViewPool` -> `CYLWebViewHostControl.setUsesWebViewPool`（`CYLWebViewHost.usesWebViewPool`，只对之后创建的 WebView 生效），
- *      `hostMapping` -> `CYLWebViewHttpDns.enable(hostMappings)` / `disable()`。
+ *      `hostMapping` -> `CYLWebViewHttpDns.enable(hostMappings)` / `disable()`，
+ *      `eventLog` -> `CYLWebViewHostControl.setAjaxHookEventHandler`（cylEventLog.ts；运行不改变它）。
  *      卡片（面板 v2）：每个场景、本地服务场景与 DNS 用例是一张卡片（标题、第一句、状态标签），分三组。点开卡片进入详情：发生了什么、应该看到什么、
  *      证明了什么、用到的开关（只读的开 / 关标签）、CYLSearch 输入框中的主机映射、Run 与 "Compare ON vs OFF"（先按声明运行，再关掉对比开关；
  *      两列并排，每项检查一个对勾或叉及找到的值，一行结论）。每次运行先加载 about:blank，再加载用例地址，等待加载结束，在页面中执行检查，30 秒后强制结束。
@@ -26,16 +28,17 @@
  *      React Native 没有读取 Cookie 存储的调用。句子、状态与规则在 cylPanelV2Logic.ts（有单元测试），与 Android 相同。
  */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useColorScheme, View, Platform } from 'react-native';
 import { CylTagListView } from 'cyl-collection-view-classify-menu-react-native';
 import { CYLSearchBarView, cylSearchNavigationBarStandardHeight } from 'cyl-search-view-controller-react-native';
-import { CYLWebViewHostControl, CYLWebViewHttpDns } from 'cyl-web-view-controller-react-native';
+import { CYLLocalServer, CYLWebViewHostControl, CYLWebViewHttpDns } from 'cyl-web-view-controller-react-native';
 import { cylExampleTagList, cylExampleTestData } from './CYLExampleShared';
 import { cylOrigin, cylParseHostMappings, cylToggleState, type CYLTestToggle } from './cylTestPanelLogic';
 import {
   CYL_RUN_LIMIT_MS,
   cylBlocker,
   cylBuildCards,
+  cylLocalUrl,
   cylChecklist,
   cylCompare,
   cylCompareBlocker,
@@ -63,11 +66,35 @@ import {
   type CYLRun,
   type CYLStatus,
 } from './cylPanelV2Logic';
+import {
+  cylShowcaseCompareLine,
+  cylShowcaseDemos,
+  cylShowcaseFlipLabel,
+  cylShowcaseStateLine,
+  cylShowcaseWhere,
+  type CYLShowcaseDemo,
+} from './cylShowcaseLogic';
+import { createCYLEventLog } from './cylEventLog';
 
 type Toggle = CYLTestToggle & { default: boolean };
 
 const toggles = cylExampleTestData.toggles as unknown as Toggle[];
-const cards = cylBuildCards(cylExampleTestData as unknown as Parameters<typeof cylBuildCards>[0], cylDeviceLocale(Intl.DateTimeFormat().resolvedOptions().locale));
+const cards = cylBuildCards(cylExampleTestData as unknown as Parameters<typeof cylBuildCards>[0], cylDeviceLocale(Intl.DateTimeFormat().resolvedOptions().locale), Platform.OS === 'android');
+
+const locale = cylDeviceLocale(Intl.DateTimeFormat().resolvedOptions().locale);
+const demos = cylShowcaseDemos(cylExampleTestData, locale, Platform.OS === 'android');
+
+// [EN] One token for the app's JavaScript; the server answers only requests that carry it. `Math.random` is not a cryptographic source: what the
+//      server serves here is test data only. [CN] JavaScript 进程内使用同一个令牌，服务只应答带它的请求。`Math.random` 不是密码学随机源：这里
+//      提供的只是测试数据。
+const serverToken = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+// [EN] Beside the token on purpose: Fast Refresh runs this module again (a new token) and keeps a component's refs, so the server of
+//      the old token has to be stopped once per module. [CN] 特意与令牌放在一起：Fast Refresh 会重新执行本模块（令牌改变）而保留组件的
+//      ref，因此旧令牌的服务要按模块停止一次。
+let serverStopped = false;
+
+/** [EN] The log of the switch `eventLog`; `App` starts it. [CN] 开关 `eventLog` 的日志；由 `App` 启动。 */
+export const cylExampleEventLog = createCYLEventLog(CYLWebViewHostControl);
 
 /** [EN] The real call of each live switch: read now, set. [CN] 每个可用开关的真实调用：读取当前值、设置。 */
 const actions: Record<string, { get: () => Promise<boolean>; set: (on: boolean, input: string) => Promise<void> }> = {
@@ -90,6 +117,7 @@ const actions: Record<string, { get: () => Promise<boolean>; set: (on: boolean, 
     },
   },
 };
+actions.eventLog = { get: async () => cylExampleEventLog.isOn(), set: (on) => cylExampleEventLog.set(on) };
 const callable = new Set(Object.keys(actions));
 const states = toggles.map((toggle) => cylToggleState(toggle, callable));
 const switchStates = Object.fromEntries(toggles.map((toggle, index) => [toggle.id, states[index]]));
@@ -150,6 +178,26 @@ function SwitchTags({ on, busy, apply }: { on: Record<string, boolean>; busy: bo
           }
         });
       }}
+      onContentHeightChange={setHeight}
+    />
+  );
+}
+
+/** [EN] The hooked requests of the switch `eventLog`, one tag each. [CN] 开关 `eventLog` 的被接管请求，每个一个标签。 */
+function EventTags() {
+  const [height, setHeight] = useState(1);
+  const [lines, setLines] = useState(cylExampleEventLog.lines());
+  useEffect(() => {
+    setLines(cylExampleEventLog.lines());
+    return cylExampleEventLog.subscribe(() => setLines(cylExampleEventLog.lines()));
+  }, []);
+  if (lines.length === 0) {
+    return null;
+  }
+  return (
+    <CylTagListView
+      style={{ height }}
+      configuration={cylExampleTagList([{ title: '', items: lines.map((title, index) => ({ id: String(index), title })) }])}
       onContentHeightChange={setHeight}
     />
   );
@@ -240,9 +288,44 @@ function Checklist({ title, lines, palette }: { title: string; lines: string[]; 
 }
 
 /**
+ * [EN] The banner above a running demo: what to look at, and for a compared demo the state of the switch and the button that flips it.
+ * [CN] 示例运行时上方的横幅：看什么；对比示例还显示开关状态和切换按钮。
+ */
+export function CYLExampleShowcaseBanner({ demo, onReload, onHide }: { demo: CYLShowcaseDemo; onReload: () => void; onHide: () => void }) {
+  const palette = useColorScheme() === 'dark' ? darkPalette : lightPalette;
+  const [on, setOn] = useState(demo.switchesOn.includes(demo.compareSwitch));
+  const [problem, setProblem] = useState('');
+  async function flip() {
+    try {
+      await actions[demo.compareSwitch]?.set(!on, demo.mapping);
+      setOn(!on);
+      setProblem('');
+      onReload();
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    }
+  }
+  return (
+    <View style={[styles.strip, { backgroundColor: palette.card, borderColor: palette.border }]}>
+      <Text style={[styles.heading, { color: palette.text }]}>What to look at</Text>
+      <Text style={[styles.body, { color: palette.text }]}>{demo.caption}</Text>
+      {demo.compare === 'sequential' ? (
+        <>
+          <Text style={[styles.body, { color: palette.text }]}>{cylShowcaseStateLine(titleOf(demo.compareSwitch), on, locale)}</Text>
+          <CYLExampleTagButton title={cylShowcaseFlipLabel(on, locale)} width={220} onPress={() => void flip()} />
+        </>
+      ) : null}
+      {problem !== '' ? <Text style={[styles.line, { color: palette.bad }]}>{problem}</Text> : null}
+      <CYLExampleTagButton title="Hide" onPress={onHide} />
+    </View>
+  );
+}
+
+/**
+ * @param onOpenDemo [EN] Shows a Showcase demo in the Browser tab, under its banner. [CN] 在 Browser 页横幅下方显示展示示例。
  * @param loadAndWait [EN] Loads the address in the Browser tab and resolves when that page finished (`loaded`) or failed (`error` says why), after `limit` ms at the latest. [CN] 在 Browser 页加载地址，页面加载结束（`loaded`）或失败（`error` 为原因）时 resolve，最迟 `limit` 毫秒。
  */
-export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (url: string, limit?: number) => Promise<{ loaded: boolean; error: string | null; timedOut?: boolean }>; onClose: () => void }) {
+export function CYLExampleTestPanel({ loadAndWait, onClose, onOpenDemo }: { loadAndWait: (url: string, limit?: number) => Promise<{ loaded: boolean; error: string | null; timedOut?: boolean }>; onClose: () => void; onOpenDemo?: (url: string, demo: CYLShowcaseDemo) => void }) {
   const dark = useColorScheme() === 'dark';
   const palette = dark ? darkPalette : lightPalette;
   const [on, setOn] = useState<Record<string, boolean>>({});
@@ -256,6 +339,12 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
   const [openId, setOpenId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  // [EN] False once the panel is closed: a late answer opens nothing. [CN] 面板关闭后为 false：迟到的结果不再打开任何内容。
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   // [EN] The switches start from what the app really is now. [CN] 开关的初值取自应用当前的真实状态。
   useEffect(() => {
@@ -288,11 +377,26 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
 
   const fieldOf = (card: CYLCard) => fieldsRef.current[card.id] ?? card.mapping;
 
+  // [EN] Starts the server, or gets the running one. The first time a server left from before a Fast Refresh is stopped: it has another
+  //      token. [CN] 启动服务或取得运行中的服务。第一次时先停止 Fast Refresh 之前遗留的服务：它使用另一个令牌。
+  async function localUrl(url: string): Promise<string> {
+    if (!serverStopped) {
+      await CYLLocalServer.stop();
+      serverStopped = true;
+    }
+    const server = await CYLLocalServer.start({ token: serverToken, exampleRoutes: true, allowedHosts: ['api.cyl.test'] });
+    if (server === null) {
+      throw new Error('no local web server on this platform');
+    }
+    return cylLocalUrl(url, server.port, serverToken);
+  }
+
   /** [EN] Exactly the card's switches on, except `off`; false when one failed (the text says which). [CN] 恰好开启卡片的开关（`off` 除外）；有失败时返回错误文字。 */
   async function applySwitches(card: CYLCard, off: string | null): Promise<string | null> {
     const errors: string[] = [];
     for (const [index, toggle] of toggles.entries()) {
-      if (!states[index]?.enabled) {
+      // [EN] `eventLog` only watches: it stays as the user left it. [CN] `eventLog` 只做观察：保持用户的选择。
+      if (!states[index]?.enabled || toggle.id === 'eventLog') {
         continue;
       }
       const want = card.switches.includes(toggle.id) && toggle.id !== off;
@@ -352,7 +456,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
    */
   async function execute(card: CYLCard, off: string | null): Promise<{ run: CYLRun | null; problem: string | null }> {
     const text = fieldOf(card);
-    const refused = cylBlocker(card, text);
+    const refused = cylBlocker(card, text, off);
     if (refused !== null) {
       return { run: null, problem: refused };
     }
@@ -365,12 +469,21 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       if (errors !== null) {
         return { run: null, problem: errors };
       }
+      let address = cylResolveUrl(card.url, text);
+      if (address.includes('{port}')) {
+        try {
+          address = await localUrl(address);
+        } catch (error) {
+          // [EN] The card did not run: a failed load would pass a case that expects it. [CN] 卡片没有运行：否则期望加载失败的用例会误判通过。
+          return { run: null, problem: 'Local server: ' + (error instanceof Error ? error.message : String(error)) };
+        }
+      }
       const late = new Promise<CYLRun>((resolve) => {
         timer = setTimeout(() => resolve(cylFailedRun(card, 'did not finish loading in 30 s', true)), CYL_RUN_LIMIT_MS);
       });
       // [EN] One second before the run is cut off. [CN] 在运行被中断前一秒。
       const deadline = Date.now() + CYL_RUN_LIMIT_MS - 1000;
-      return { run: await Promise.race([loadAndProbe(card, cylResolveUrl(card.url, text), deadline), late]), problem: null };
+      return { run: await Promise.race([loadAndProbe(card, address, deadline), late]), problem: null };
     } finally {
       clearTimeout(timer);
       await CYLWebViewHttpDns.setFallbackToSystemDns(previousFallback);
@@ -463,6 +576,31 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
     setBusy(false);
   }
 
+  /** [EN] Exactly the demo's switches on, its page served when it is local, then the Browser tab takes over. [CN] 恰好开启示例的开关，本地页面由本地服务提供，然后交给 Browser 页。 */
+  async function openDemo(demo: CYLShowcaseDemo) {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const card = { id: 'showcase-' + demo.id, switches: demo.switchesOn, hasMapping: demo.mapping !== '', mapping: demo.mapping } as CYLCard;
+      const errors = await applySwitches(card, null);
+      if (errors !== null) {
+        setMessage(demo.title + ': ' + errors);
+        return;
+      }
+      const address = demo.isLocal ? await localUrl(demo.url) : demo.url;
+      setMessage('');
+      if (mountedRef.current) {
+        onOpenDemo?.(address, demo);
+      }
+    } catch (error) {
+      setMessage(demo.title + ': ' + (error instanceof Error ? error.message : String(error)));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const statusOf = (card: CYLCard): CYLStatus => statuses[card.id] ?? cylStatus0(card);
   const open = cards.find((card) => card.id === openId);
 
@@ -485,6 +623,21 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
         <Text style={[styles.heading, { color: palette.text }]}>{cylSummaryLine(cards.map(statusOf))}</Text>
       </View>
       <CYLExampleTagButton title="Run all automated" width={200} enabled={!busy} onPress={() => void runAll()} />
+      <Text style={[styles.sectionTitle, { color: palette.text }]}>{'Showcase (' + demos.length + ')'}</Text>
+      {demos.map((demo) => (
+        <View key={demo.id} testID={'showcase-' + demo.id} style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <Text style={[styles.cardTitle, { color: palette.text }]}>{demo.title}</Text>
+          <Text style={[styles.body, { color: palette.sub }]}>{cylShowcaseWhere(demo, locale)}</Text>
+          <Text style={[styles.body, { color: palette.text }]}>{demo.promise}</Text>
+          {demo.switchIds.length > 0 ? <ReadOnlyTags ids={demo.switchIds} on={demo.switchesOn} /> : null}
+          <Text style={[styles.body, { color: palette.sub }]}>{cylShowcaseCompareLine(demo, locale)}</Text>
+          {demo.reason !== '' ? (
+            <Text style={[styles.body, { color: palette.sub }]}>{'Cannot run here: ' + demo.reason}</Text>
+          ) : (
+            <CYLExampleTagButton title="Open demo" width={160} enabled={!busy} onPress={() => void openDemo(demo)} />
+          )}
+        </View>
+      ))}
       {groups.map(({ group, title }) => {
         const inGroup = cards.filter((card) => card.group === group);
         return (
@@ -506,6 +659,7 @@ export function CYLExampleTestPanel({ loadAndWait, onClose }: { loadAndWait: (ur
       })}
       <Text style={[styles.sectionTitle, { color: palette.text }]}>Switches</Text>
       <SwitchTags on={on} busy={busy} apply={(id, value) => void applyTag(id, value)} />
+      <EventTags />
       {toggles.map((toggle, index) =>
         toggle.input && states[index]?.enabled ? (
           <CYLSearchBarView

@@ -21,6 +21,7 @@ import com.cyl.search.CYLSearchBarPreset
 import com.cyl.search.CYLSearchBarView
 import com.cyl.search.CYLSearchBarViewDelegate
 import com.cyl.search.CYLSearchNavigationBar
+import com.cyl.webview.CYLJSBridgeConfig
 import com.cyl.webview.CYLWebViewContainer
 import com.cyl.webview.CYLWebViewHttpDns
 import org.json.JSONObject
@@ -34,6 +35,19 @@ import org.json.JSONObject
 object CYLExampleTestSettings {
     var usesWebViewPool: Boolean = false
 }
+
+// [EN] The page rules of the Ajax hook, the library's process-wide settings. [CN] Ajax hook 的页面规则，库的进程级设置。
+internal val cylExamplePageRules = CYLPanelPageRules(
+    { CYLJSBridgeConfig.ajaxHookIncludedPageRules }, { CYLJSBridgeConfig.ajaxHookIncludedPageRules = it },
+    { CYLJSBridgeConfig.ajaxHookExcludedPageRules }, { CYLJSBridgeConfig.ajaxHookExcludedPageRules = it })
+
+/** [EN] The process has one proxy, so what the panel gave it outlives a panel's view. [CN] 进程只有一个代理，因此面板交给它的映射比面板视图存在得更久。 */
+internal val cylExampleMapping = CYLPanelMapping(
+    { CYLWebViewHttpDns.isEnabled },
+    { CYLWebViewHttpDns.enable(it) },
+    { CYLWebViewHttpDns.setHostMappings(it) },
+    { CYLWebViewHttpDns.disable() },
+)
 
 /**
  * [EN] The Test panel (docs/Example-Test-Panel.md): opened by the Test button at the top right of the Browser tab. Part 1: one tag per
@@ -49,6 +63,14 @@ object CYLExampleTestSettings {
  * @param container [EN] The Browser tab's container, while it has a view. [CN] Browser 页的容器（有视图期间）。
  */
 class CYLExampleTestPanel(internal val context: Context, internal val container: () -> CYLWebViewContainer?) {
+    // [EN] Before anything that shows a word: the panel's results and messages come from the string resources. [CN] 在显示任何文字之前：面板的结果与提示来自字符串资源。
+    init {
+        val app = context.applicationContext
+        val names = app.resources.getResourcePackageName(R.string.cyl_panel_title)
+        CYLPanelWords.source = { key -> app.resources.getIdentifier("cyl_word_$key", "string", names).takeIf { it != 0 }?.let { app.getString(it) } }
+        CYLExampleEventLog.start()
+    }
+
     internal val data = JSONObject(context.assets.open("catalog/cyl_webview_scenarios.json").bufferedReader().use { it.readText() })
     internal val toggles = CYLExampleScenarios.toggles(data)
     internal val cards = CYLPanelCard.parse(data)
@@ -58,13 +80,12 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
     internal val statuses = LinkedHashMap<String, CYLPanelStatus>().apply { cards.forEach { put(it.id, it.status0) } }
     internal val outcomes = HashMap<String, CYLPanelOutcome>()
     internal val chips = HashMap<String, StatusTag>()
-    internal val buttons = ArrayList<Button>()
+    internal val locks = CYLPanelBusy()
     internal val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     private lateinit var switchList: CYLTagListView
     internal lateinit var listBody: LinearLayout
     internal lateinit var detailBody: LinearLayout
     internal lateinit var summaryText: TextView
-    internal lateinit var runAllButton: Button
     internal var detailCard: CYLPanelCard? = null
     internal var detailField: CYLSearchBarView? = null
 
@@ -74,7 +95,18 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
     /** [EN] The panel's view, hidden until [show]. [CN] 面板的视图，[show] 之前隐藏。 */
     val view: View = build().apply { visibility = View.GONE }
 
+    private lateinit var eventBlock: LinearLayout
+
+    // [EN] The hooked requests as read-only tags. [CN] 以只读标签显示被接管的请求。
+    private fun showEvents() {
+        eventBlock.removeAllViews()
+        val lines = CYLExampleEventLog.lines
+        if (lines.isNotEmpty()) eventBlock.addView(readOnlyTags(lines, emptyList()))
+    }
+
     fun show() {
+        showEvents()
+        CYLExampleEventLog.onChange = { if (view.visibility == View.VISIBLE) showEvents() }
         syncSwitches()
         refresh()
         view.visibility = View.VISIBLE
@@ -85,34 +117,57 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
         view.visibility = View.GONE
     }
 
+    /** [EN] The system Back key; true when the panel used it. [CN] 系统返回键；面板处理了该键时返回 true。 */
+    fun handleBack(): Boolean {
+        when (cylPanelBack(view.visibility == View.VISIBLE, detailCard != null, busy)) {
+            CYLPanelBack.CloseDetail -> closeDetail()
+            CYLPanelBack.HidePanel -> hide()
+            CYLPanelBack.Ignore -> Unit
+            CYLPanelBack.Web -> return false
+        }
+        return true
+    }
+
+    /** [EN] The panel's view is destroyed: a running run and "Run all" stop, their timers are dropped and what they changed is put back. [CN] 面板视图被销毁：正在进行的运行与“全部运行”停止，定时器丢弃，改过的设置恢复。 */
+    fun cancelRuns() {
+        CYLExampleEventLog.onChange = null
+        runs.cancel()
+        handler.removeCallbacksAndMessages(null)
+    }
+
     // region the live state of a switch, read from the library
 
     internal fun stateOf(id: String): Boolean = when (id) {
         "ajaxHook" -> container()?.webView?.engine?.isAjaxHookEnabled ?: false
         "hostMapping" -> CYLWebViewHttpDns.isEnabled
         "webViewPool" -> CYLExampleTestSettings.usesWebViewPool
+        CYLExampleEventLog.SWITCH -> CYLExampleEventLog.isOn
+        in CYL_PAGE_RULE_SWITCHES -> cylExamplePageRules.isOn(id)
         else -> false
     }
 
     /** [EN] Switches `id`; returns why it failed, or null. Main thread (`isAjaxHookEnabled` demands it). [CN] 切换开关；失败返回原因，否则返回 null。主线程（`isAjaxHookEnabled` 要求）。 */
     internal fun apply(id: String, on: Boolean): String? = when (id) {
-        "ajaxHook" -> container()?.webView.let { web -> if (web == null) "the Browser tab has no web view" else { web.engine.isAjaxHookEnabled = on; null } }
+        "ajaxHook" -> container()?.webView.let { web -> if (web == null) CYLPanelWords.of("no_web_view") else { web.engine.isAjaxHookEnabled = on; null } }
         "hostMapping" -> if (!on) { CYLWebViewHttpDns.disable(); null } else {
             val mappings = CYLExampleScenarios.hostMappings(fields["hostMapping"]?.text)
             when {
-                mappings == null -> "type host=ip pairs, separated by commas"
-                CYLWebViewHttpDns.enable(mappings) -> null
-                else -> "this WebView has no proxy override"
+                mappings == null -> CYLPanelWords.of("type_pairs")
+                cylExampleMapping.enable(mappings) -> null
+                else -> CYLPanelWords.of("no_proxy")
             }
         }
         "webViewPool" -> { CYLExampleTestSettings.usesWebViewPool = on; null }
-        else -> "no switch for $id"
+        CYLExampleEventLog.SWITCH -> { CYLExampleEventLog.set(on); null }
+        in CYL_PAGE_RULE_SWITCHES -> if (cylExamplePageRules.set(id, on, fields[id]?.text)) null else CYLPanelWords.of("type_rule")
+        else -> CYLPanelWords.of("no_switch", id)
     }
 
     private fun effect(id: String) = when (id) {
-        "ajaxHook" -> "holds from the next page load"
-        "hostMapping" -> "holds from the next load"
-        "webViewPool" -> "holds for the next Browser view that is created, not this one"
+        "ajaxHook", in CYL_PAGE_RULE_SWITCHES -> CYLPanelWords.of("effect_ajax")
+        "hostMapping" -> CYLPanelWords.of("effect_mapping")
+        "webViewPool" -> CYLPanelWords.of("effect_pool")
+        CYLExampleEventLog.SWITCH -> CYLPanelWords.of("effect_events")
         else -> ""
     }
 
@@ -127,7 +182,10 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
     internal fun say(text: String?) = message(text)
 
     /** [EN] Switches one switch and shows the result in the panel's switch tags; returns why it failed, or null. [CN] 切换一个开关并同步面板中的开关标签；失败返回原因，否则返回 null。 */
-    internal fun applyOne(id: String, on: Boolean): String? = apply(id, on).also { syncSwitches() }
+    internal fun applyOne(id: String, on: Boolean): String? =
+        (tapRefusal(id, on) ?: apply(id, on)).also { syncSwitches() }
+
+    private fun tapRefusal(id: String, on: Boolean): String? = cylTapRefusal(id, on) { fields[it]?.text }?.let { CYLPanelWords.of(it) }
 
     /**
      * [EN] Puts exactly [wanted] on (true) or off (false) and every other live switch off; [mappingText] is the `host=ip` text for the host mapping field. Returns why
@@ -136,11 +194,11 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
      */
     internal fun applyForShowcase(wanted: Map<String, Boolean>, mappingText: String): String? {
         if (mappingText.isNotEmpty()) fields["hostMapping"]?.text = mappingText
-        val errors = live().mapNotNull { toggle ->
+        val errors = switchable().mapNotNull { toggle ->
             val want = wanted[toggle.id] ?: false
             if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" }
         }
-        if (wanted["hostMapping"] == true && CYLWebViewHttpDns.isEnabled) CYLExampleScenarios.hostMappings(mappingText)?.let { CYLWebViewHttpDns.setHostMappings(it) }
+        if (wanted["hostMapping"] == true && CYLWebViewHttpDns.isEnabled) CYLExampleScenarios.hostMappings(mappingText)?.let { cylExampleMapping.replace(it) }
         syncSwitches()
         return errors.joinToString("; ").ifEmpty { null }
     }
@@ -149,25 +207,38 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
 
     internal fun live() = toggles.filter { it.unavailable == null }
 
+    // [EN] The switches a run or a demo sets: `eventLog` only watches and stays as the user left it. [CN] 运行或示例会设置的开关：`eventLog` 只做观察，保持用户的选择。
+    internal fun switchable() = live().filter { it.id != CYLExampleEventLog.SWITCH }
+
     internal fun syncSwitches() {
         switchList.selectedIndexPaths = toggles.indices.filter { toggles[it].unavailable == null && stateOf(toggles[it].id) }.map { CYLIndexPath(it, 0) }
     }
 
     private fun switchesChanged(selected: List<CYLIndexPath>) {
+        // [EN] A run owns the switches: a tap is put back. [CN] 运行期间开关归运行所有：点击会被撤销。
+        if (busy) return syncSwitches()
         val on = selected.map { it.item }.toSet()
+        // [EN] A changed tag ends the demo's banner: it would go on naming the old state. [CN] 改动标签即关闭示例横幅：否则它仍显示旧状态。
+        if (toggles.indices.any { toggles[it].unavailable == null && (it in on) != stateOf(toggles[it].id) }) showcase.hideBanner()
         val messages = ArrayList<String>()
         toggles.forEachIndexed { index, toggle ->
             if (toggle.unavailable != null || (index in on) == stateOf(toggle.id)) return@forEachIndexed
             val want = index in on
+            val refusal = tapRefusal(toggle.id, want)
+            if (refusal != null) {
+                messages += "${toggle.title}: $refusal"
+                return@forEachIndexed
+            }
             val error = apply(toggle.id, want)
-            messages += if (error == null) "${toggle.title}: ${if (want) "on" else "off"}, ${effect(toggle.id)}" else "${toggle.title}: $error"
+            messages += if (error == null) CYLPanelWords.of(if (want) "switch_on" else "switch_off", toggle.title, effect(toggle.id)) else "${toggle.title}: $error"
         }
         message(messages.joinToString("\n"))
         syncSwitches()
     }
 
-    internal val gate = CYLPanelLoadGate({ delay, action -> handler.postDelayed(action, delay) }) { container()?.webView?.loadUrl(it) }
-    internal var busy = false
+    internal val runs = CYLPanelRunScope { delay, action -> handler.postDelayed(action, delay) }
+    internal val gate = runs.gate { container()?.webView?.loadUrl(it) }
+    internal val busy: Boolean get() = locks.isBusy
     internal val PROBE_SECONDS = 10
 
     internal lateinit var switchBlock: View
@@ -187,37 +258,51 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
             menuDataSource = object : CYLMenuDataSource {
                 override fun numberOfSectionsInMenu() = 1
                 override fun menuNumberOfItemsInSection(section: Int) = toggles.size
-                override fun menuTitleForSection(section: Int) = "Switches"
+                override fun menuTitleForSection(section: Int) = str(R.string.cyl_panel_switches)
                 override fun menuTitleForItemAtIndexPath(indexPath: CYLIndexPath) = toggles[indexPath.item].title
-                override fun menuSubtitleForItemAtIndexPath(indexPath: CYLIndexPath): String? = toggles[indexPath.item].let { it.unavailable ?: it.subtitle }
-                override fun menuItemIsEnabledAtIndexPath(indexPath: CYLIndexPath) = toggles[indexPath.item].unavailable == null
+                override fun menuSubtitleForItemAtIndexPath(indexPath: CYLIndexPath): String? = toggles[indexPath.item].let { toggle -> toggle.unavailable?.let { CYLPanelWords.reason(toggle.id, it) } ?: toggle.subtitle }
+                override fun menuItemIsEnabledAtIndexPath(indexPath: CYLIndexPath) = !busy && toggles[indexPath.item].unavailable == null
             }
             menuDelegate = object : CYLMenuDelegate {
                 override fun menuDidChangeSelectedItems(menu: Any, indexPaths: List<CYLIndexPath>) = switchesChanged(indexPaths)
             }
             reloadMenuData()
         }
+        locks.add("switches") { switchList.reloadMenuData() }
         switchBlock = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(switchList, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            eventBlock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            addView(eventBlock, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             // [EN] One CYLSearch field per switch that is live and has an input. [CN] 每个可用且带输入的开关一个 CYLSearch 输入框。
             toggles.filter { it.unavailable == null && it.input != null }.forEach { toggle ->
                 val field = CYLSearchBarView(context).apply {
                     applyPreset(CYLSearchBarPreset.NavigationField)
                     placeholder = toggle.title + ": " + toggle.input
                     delegate = object : CYLSearchBarViewDelegate {
-                        // [EN] Go applies the mappings to a running proxy. [CN] “前往”把映射应用到正在运行的代理。
+                        // [EN] A run owns the fields. [CN] 运行期间输入框归运行所有。
+                        override fun searchBarViewShouldBeginEditing(searchBarView: CYLSearchBarView): Boolean = !busy
+
+                        // [EN] Go applies the field to a switch that is on: the mappings to the running proxy, or the page rules. [CN] “前往”把输入应用到已开启的开关：正在运行的代理映射，或页面规则。
                         override fun searchBarViewSearchButtonClicked(searchBarView: CYLSearchBarView) {
                             searchBarView.hideKeyboard()
-                            if (stateOf(toggle.id)) CYLExampleScenarios.hostMappings(searchBarView.text)?.let { CYLWebViewHttpDns.setHostMappings(it) }
+                            if (busy) return
+                            // [EN] A blank or broken mapping is refused; the running one stays. [CN] 空白或格式错误的映射被拒绝；正在生效的保持不变。
+                            if (!stateOf(toggle.id)) return
+                            if (toggle.id in CYL_PAGE_RULE_SWITCHES) {
+                                return message("${toggle.title}: " + (apply(toggle.id, true) ?: effect(toggle.id)))
+                            }
+                            val mappings = cylUsableMapping(searchBarView.text)
+                            if (mappings == null) message("${toggle.title}: " + CYLPanelWords.of("type_pairs")) else cylExampleMapping.replace(mappings)
                         }
                     }
                 }
                 fields[toggle.id] = field
+                locks.add("fields") { field.isEnabled = it; field.alpha = if (it) 1f else 0.4f; if (!it) field.hideKeyboard() }
                 addView(field, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { setMargins(dp(8), dp(4), dp(8), dp(4)) })
             }
             // [EN] The switches this platform cannot serve, with the reason (the same text is the long press of the tag). [CN] 本平台无法提供的开关及原因（同一文字也是标签的长按提示）。
-            addView(text("Not available on Android:\n" + toggles.filter { it.unavailable != null }.joinToString("\n") { "- ${it.title}: ${it.unavailable}" }, 12f, dim).apply { setPadding(dp(16), dp(8), dp(16), dp(8)) })
+            addView(text(CYLPanelWords.of("not_available_list") + "\n" + toggles.filter { it.unavailable != null }.joinToString("\n") { "- ${it.title}: ${CYLPanelWords.reason(it.id, it.unavailable.orEmpty())}" }, 12f, dim).apply { setPadding(dp(16), dp(8), dp(16), dp(8)) })
         }
         listBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         detailBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }

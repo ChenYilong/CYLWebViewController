@@ -35,18 +35,20 @@ import java.util.concurrent.Executor
  *      needs to do nothing. With the creation parameter `useWebViewPool` the web view comes from the core's
  *      `CYLWebViewPool` and goes back to it when the widget is disposed.
  *      Dart to native: `registerModule {name, methods, mapper}`, `loadUrl {url}`, `dispatchEvent {eventName, data}`,
- *      `setAddressBarVisible {visible}`, `setRefreshEnabled {enabled}`, `submitAddress {text}`.
+ *      `setAddressBarVisible {visible}`, `setRefreshEnabled {enabled}`, `submitAddress {text}`, `goBack`, `reload`, `stopLoading`,
+ *      `evaluateJavascript {script}`.
  *      Native to Dart: `call {module, method, data}` (answered with JSON text, or null when Dart has no such method),
  *      `pageStarted` and `bridgeReady` (each once per page), `addressChanged {url}`,
- *      `loadStateChanged {state, url, progress, description}`, `addressBarTapped` (only with the creation parameter
+ *      `loadStateChanged {state, url, progress, description}`, `historyChanged {canGoBack, canGoForward}`, `addressBarTapped` (only with the creation parameter
  *      `addressBarOpensPage`). `data` is JSON text or null in both directions.
  * [CN] 一个 `CYLWebView` 组件：库的容器（[CYLWebViewContainer]：WebView 加上 docs/instructions/lifecycle.md 规定的地址栏、进度 HUD、
  *      错误页、下拉刷新与页面生命周期）与 method channel `com.cyl.webview/CYLWebView/<viewId>`。
  *      WebView 的渲染进程丢失时，容器新建 WebView 并重新加载页面（核心的恢复逻辑）；原生模块与 Dart 注册的模块会放到新的引擎上，
  *      Dart 侧无需处理。创建参数 `useWebViewPool` 为 true 时，WebView 取自核心的 `CYLWebViewPool`，组件销毁时归还。
- *      Dart 到原生：`registerModule`、`loadUrl`、`dispatchEvent`、`setAddressBarVisible`、`setRefreshEnabled`、`submitAddress`。
+ *      Dart 到原生：`registerModule`、`loadUrl`、`dispatchEvent`、`setAddressBarVisible`、`setRefreshEnabled`、`submitAddress`、`goBack`、
+ *      `reload`、`stopLoading`、`evaluateJavascript`。
  *      原生到 Dart：`call`（以 JSON 文本应答；Dart 没有该方法时为 null）、`pageStarted` 与 `bridgeReady`（每个页面各一次）、
- *      `addressChanged`、`loadStateChanged`、`addressBarTapped`（仅在创建参数 `addressBarOpensPage` 为 true 时）。
+ *      `addressChanged`、`loadStateChanged`、`historyChanged`、`addressBarTapped`（仅在创建参数 `addressBarOpensPage` 为 true 时）。
  *      两个方向的 `data` 均为 JSON 文本或 null。
  */
 internal class CYLFlutterWebView(
@@ -54,6 +56,7 @@ internal class CYLFlutterWebView(
     viewId: Int,
     params: Map<*, *>,
     messenger: BinaryMessenger,
+    private val fileChooser: CYLFlutterFileChooser,
 ) : PlatformView, MethodChannel.MethodCallHandler {
     private val channel = MethodChannel(messenger, CYLFlutterWebViewPlugin.VIEW_TYPE + "/" + viewId)
     private val container: Container
@@ -77,19 +80,11 @@ internal class CYLFlutterWebView(
     private val usesPrerenderedPages = params["usePrerenderedPage"] as? Boolean ?: false
 
     init {
-        val rules = (params["allowedOriginRules"] as? List<*>)?.filterIsInstance<String>()?.toSet()
-        val enableAjaxHook = params["enableAjaxHook"] as? Boolean ?: false
-        // [EN] A small Dart number arrives as Int, a large one as Long. [CN] 小的 Dart 整数到达时为 Int，大的为 Long。
-        val maxBytes = (params["ajaxMaxResponseBytes"] as? Number)?.toLong() ?: 0L
-        val sameSiteHosts = (params["ajaxSameSiteHosts"] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
-        container = Container(
-            context,
-            if (rules == null) CYLJSBridgeConfig(enableAjaxHook = enableAjaxHook, ajaxMaxResponseBytes = maxBytes, ajaxSameSiteHosts = sameSiteHosts)
-            else CYLJSBridgeConfig(rules, enableAjaxHook = enableAjaxHook, ajaxMaxResponseBytes = maxBytes, ajaxSameSiteHosts = sameSiteHosts),
-        )
+        container = Container(context, CYLFlutterWebViewPlugin.bridgeConfig(params))
         container.createView()
         (params["addressBarPlaceholder"] as? String)?.let { container.addressBar?.placeholder = it }
         setAddressBarVisible(params["addressBarVisible"] as? Boolean ?: true)
+        container.keepsServerErrorPage = params["keepsServerErrorPage"] as? Boolean ?: false
         channel.setMethodCallHandler(this)
     }
 
@@ -98,6 +93,10 @@ internal class CYLFlutterWebView(
     // [CN] 本组件放在 WebView 及其引擎上的全部内容。首个 WebView 以及渲染进程丢失后容器新建的每个 WebView 都会调用，
     //      因此恢复后的页面仍能找到它的模块。
     private fun wire(webView: CYLWebView) {
+        // [EN] For `<input type="file">`: the activity, for its registry when the view's context does not lead to it, and the plugin's chooser.
+        // [CN] 用于 `<input type="file">`：Activity（视图 context 通不到它时用其 registry）与插件的选择器。
+        webView.activityProvider = { fileChooser.activity }
+        webView.hostFileChooserOpener = fileChooser
         val engine = webView.engine
         for (factory in CYLFlutterWebViewPlugin.nativeModuleFactories()) {
             engine.moduleRegister.registerModule(factory.create(engine))
@@ -197,13 +196,17 @@ internal class CYLFlutterWebView(
             searchBarViewSearchButtonClicked(bar)
         }
 
+        override fun onHistoryChanged(canGoBack: Boolean, canGoForward: Boolean) {
+            channel.invokeMethod("historyChanged", mapOf("canGoBack" to canGoBack, "canGoForward" to canGoForward))
+        }
+
         override fun onPageStarted(url: String?) {
             super.onPageStarted(url)
             sendLoadState("started", url = url)
         }
 
-        override fun onLoadProgressChanged(progress: Int) {
-            super.onLoadProgressChanged(progress)
+        override fun onLoadProgressShown(progress: Int) {
+            super.onLoadProgressShown(progress)
             sendLoadState("progress", progress = progress)
         }
 
@@ -239,6 +242,9 @@ internal class CYLFlutterWebView(
                 container.loadPage(url)
                 result.success(null)
             }
+            "goBack" -> result.success(container.goBack())
+            "reload" -> result.success(container.reload())
+            "stopLoading" -> result.success(container.stopLoading())
             // [EN] Runs a script in the shown page; the answer is the JSON text `WebView.evaluateJavascript` gives ("null" when none).
             // [CN] 在当前页面中执行脚本；应答为 `WebView.evaluateJavascript` 给出的 JSON 文本（没有结果时为 "null"）。
             "evaluateJavascript" -> {
@@ -257,6 +263,10 @@ internal class CYLFlutterWebView(
             "submitAddress" -> {
                 val text = call.argument<String>("text") ?: return result.error("argument", "submitAddress needs a text", null)
                 container.submitAddress(text)
+                result.success(null)
+            }
+            "setKeepsServerErrorPage" -> {
+                container.keepsServerErrorPage = call.argument<Boolean>("keeps") ?: false
                 result.success(null)
             }
             "setRefreshEnabled" -> {

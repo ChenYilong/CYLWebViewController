@@ -28,6 +28,39 @@ class CYLFlutterHttpDnsChannelTest {
     @After
     fun restore() {
         CYLWebViewHttpDns.fallbackToSystemDns = true
+        CYLWebViewHttpDns.connectTimeoutMillis = null
+    }
+
+    @Test
+    fun connectTimeoutReachesTheNativeValueAndNullIsTheDefault() {
+        assertEquals(null, call("setConnectTimeoutMillis", mapOf("connectTimeoutMillis" to 3000)))
+        assertEquals(3000, CYLWebViewHttpDns.connectTimeoutMillis)
+        assertEquals(null, call("setConnectTimeoutMillis", mapOf("connectTimeoutMillis" to null)))
+        assertEquals(null, CYLWebViewHttpDns.connectTimeoutMillis)
+    }
+
+    @Test
+    fun aMissingOrWrongConnectTimeoutIsAnErrorAndChangesNothing() {
+        CYLWebViewHttpDns.connectTimeoutMillis = 4000
+        assertEquals("error bad_args", call("setConnectTimeoutMillis", emptyMap<String, Any>()))
+        assertEquals("error bad_args", call("setConnectTimeoutMillis", mapOf("connectTimeoutMillis" to "3000")))
+        for (value in listOf<Any>(0, -1, 2147483648L, 1.5)) {
+            assertEquals("error bad_args", call("setConnectTimeoutMillis", mapOf("connectTimeoutMillis" to value)))
+        }
+        assertEquals(4000, CYLWebViewHttpDns.connectTimeoutMillis)
+    }
+
+    // [EN] No proxy runs here: the call is accepted and has no effect, as in the core. [CN] 这里没有运行代理：调用被接受且无效果，与核心一致。
+    @Test
+    fun hostAddressesAreAccepted() {
+        assertEquals(null, call("setHostAddresses", mapOf("hostAddresses" to mapOf("example.com" to listOf("1.2.3.4")))))
+    }
+
+    @Test
+    fun hostAddressesKeepTheOrderAndOnlyStrings() {
+        val raw = mapOf("a.example" to listOf("5.6.7.8", 1, "1.2.3.4"), "b.example" to "1.2.3.4", 2 to listOf("1.2.3.4"))
+        assertEquals(mapOf("a.example" to listOf("5.6.7.8", "1.2.3.4")), CYLFlutterWebViewPlugin.hostAddresses(raw))
+        assertEquals(emptyMap<String, List<String>>(), CYLFlutterWebViewPlugin.hostAddresses(null))
     }
 
     @Test

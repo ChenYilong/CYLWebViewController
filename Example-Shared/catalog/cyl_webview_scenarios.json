@@ -42,13 +42,13 @@
       "reload": true,
       "input": "origin rule",
       "api": {
-        "ios": "CYLJSBridgeConfig.ajaxHookIncludedPageRules"
+        "ios": "CYLJSBridgeConfig.ajaxHookIncludedPageRules",
+        "android": "CYLJSBridgeConfig.ajaxHookIncludedPageRules",
+        "harmonyOS": "CYLJSBridgeConfig.ajaxHookIncludedPageRules"
       },
       "notReady": {
-        "android": "TODO: no page rules on Android",
         "flutter": "TODO",
         "reactNative": "TODO",
-        "harmonyOS": "hook not ported",
         "miniProgram": "n/a: a web-view page cannot be scripted"
       }
     },
@@ -60,13 +60,13 @@
       "reload": true,
       "input": "origin rule",
       "api": {
-        "ios": "CYLJSBridgeConfig.ajaxHookExcludedPageRules"
+        "ios": "CYLJSBridgeConfig.ajaxHookExcludedPageRules",
+        "android": "CYLJSBridgeConfig.ajaxHookExcludedPageRules",
+        "harmonyOS": "CYLJSBridgeConfig.ajaxHookExcludedPageRules"
       },
       "notReady": {
-        "android": "TODO: no page rules on Android",
         "flutter": "TODO",
         "reactNative": "TODO",
-        "harmonyOS": "hook not ported",
         "miniProgram": "n/a: a web-view page cannot be scripted"
       }
     },
@@ -211,17 +211,17 @@
     {
       "id": "eventLog",
       "title": "Show hook events",
-      "subtitle": "failed requests and page switches appear as tags",
+      "subtitle": "hooked requests and page switches appear as tags",
       "default": true,
       "reload": false,
       "api": {
-        "ios": "CYLJSBridgeConfig.ajaxHookEventHandler"
+        "ios": "CYLJSBridgeConfig.ajaxHookEventHandler",
+        "android": "CYLJSBridgeConfig.ajaxHookEventHandler",
+        "flutter": "CYLJSBridgeConfig.setAjaxHookEventHandler",
+        "reactNative": "CYLWebViewHostControl.setAjaxHookEventHandler",
+        "harmonyOS": "CYLJSBridgeConfig.ajaxHookEventHandler"
       },
       "notReady": {
-        "harmonyOS": "the library has the hook (CYLJSBridgeAjaxModule.onRequestFinished) but the example has no event tags yet",
-        "android": "TODO",
-        "flutter": "TODO",
-        "reactNative": "TODO",
         "miniProgram": "n/a"
       }
     },
@@ -1035,7 +1035,8 @@
         "cn": "不需要真的坏掉的服务器，就能测试容器的错误处理；可在地址栏试其他数字。"
       },
       "probes": [],
-      "expectLoadFail": true
+      "expectLoadFail": true,
+      "loadErrorContains": "HTTP 503"
     },
     {
       "id": "localSlow",
@@ -1149,6 +1150,7 @@
         "hostMapping": false
       },
       "expectLoadFail": true,
+      "loadErrorContains": "ERR_NAME_NOT_RESOLVED",
       "situation": {
         "en": "The same address with the host mapping off.",
         "cn": "同一地址，关闭主机映射。"
@@ -1199,7 +1201,8 @@
           "ios",
           "android",
           "flutter",
-          "reactNative"
+          "reactNative",
+          "harmonyOS"
         ]
       },
       {
@@ -1221,13 +1224,22 @@
           "en": "The top half has the Ajax hook ON, the bottom half OFF. Each sends five requests by itself: a row shows what was sent and what the server got, and the rows should agree in both halves. The bodies agree in both halves (on iOS the hook is what keeps them), but the last line of each row says who sent the request: the app with the hook ON, the web view with it OFF.",
           "cn": "上半屏 Ajax 钩子开启，下半屏关闭。两半各自发送五个请求：每行显示发出的内容和服务端收到的内容，两半的各行应当一致。两半的请求体一致（在 iOS 上钩子的作用是保住请求体），但每行最后一行写明发送者：开启钩子时是 App，关闭时是 WebView。"
         },
+        "sequentialPromise": {
+          "en": "Send five request bodies and compare what was sent with what arrived, once with the hook ON and once with it OFF.",
+          "cn": "发送五种请求体，对比发出与收到的内容，钩子开启、关闭各一次。"
+        },
+        "sequentialCaption": {
+          "en": "The page sends five requests by itself: a row shows what was sent and what the server got. The button below flips the Ajax hook and loads the page again, which sends them once more. The bodies should agree both times (on iOS the hook is what keeps them), but the last line of each row says who sent the request: the app with the hook ON, the web view with it OFF.",
+          "cn": "页面自动发送五个请求：每行显示发出的内容和服务端收到的内容。用下方按钮切换 Ajax 钩子并重新加载页面，页面会再发送一次。两次的请求体应当一致（在 iOS 上钩子的作用是保住请求体），但每行最后一行写明发送者：开启钩子时是 App，关闭时是 WebView。"
+        },
         "compare": "sideBySide",
         "compareSwitch": "ajaxHook",
         "platforms": [
           "ios",
           "android",
           "flutter",
-          "reactNative"
+          "reactNative",
+          "harmonyOS"
         ]
       },
       {
@@ -1359,7 +1371,8 @@
           "ios",
           "android",
           "flutter",
-          "reactNative"
+          "reactNative",
+          "harmonyOS"
         ]
       },
       {

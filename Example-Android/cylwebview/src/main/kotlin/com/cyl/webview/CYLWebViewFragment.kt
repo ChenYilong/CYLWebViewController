@@ -28,7 +28,7 @@ open class CYLWebViewFragment : Fragment() {
         val created = createContainer(requireContext())
         this.container = created
         val view = created.createView()
-        arguments?.getString(ARG_URL)?.let { created.webView.loadUrl(it) }
+        arguments?.getString(ARG_URL)?.let { created.loadPage(it) }
         return view
     }
 

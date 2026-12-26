@@ -11,6 +11,7 @@ import {
   CYLExampleAboutPage, CYLExampleAddressPage, CYLExampleBrowserPage, CYLExampleDemoPage, CYLExampleDemosPage,
   CYLExampleEvents, CYLExampleEventsPage, CYLExampleSelfCheckPage
 } from '../example/CYLExamplePages';
+import { CYLExampleBack } from '../example/CYLExampleShowcaseLogic';
 
 /**
  * [EN] The demo (docs/Examples.md; docs/instructions/examples.md, rules 1 to 4): a CYLTabBarController built from
@@ -43,6 +44,7 @@ struct Index {
   private badges: CYLBadge[] = [];
   private stacks: Record<string, NavPathStack> = {};
   private browserController: webview.WebviewController = new webview.WebviewController();
+  private browserBack: CYLExampleBack = new CYLExampleBack();
   private addressPage: CYLExampleAddressPage = new CYLExampleAddressPage();
   private events: CYLExampleEvents = new CYLExampleEvents();
 
@@ -93,7 +95,7 @@ struct Index {
   @Builder
   rootPage(pageIdentifier: string) {
     if (pageIdentifier === 'browser') {
-      CYLExampleBrowserPage({ controller: this.browserController, addressPage: this.addressPage })
+      CYLExampleBrowserPage({ controller: this.browserController, addressPage: this.addressPage, back: this.browserBack })
     } else if (pageIdentifier === 'demos') {
       CYLExampleDemosPage({ stack: this.stack(pageIdentifier) })
     } else if (pageIdentifier === 'events') {
@@ -165,6 +167,9 @@ struct Index {
     const stack = this.stacks[pageIdentifier];
     if (stack !== undefined && stack.size() > 0) {
       stack.pop();
+      return true;
+    }
+    if (pageIdentifier === 'browser' && this.browserBack.close()) {
       return true;
     }
     if (pageIdentifier === 'browser' && this.browserController.accessBackward()) {

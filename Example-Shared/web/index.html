@@ -63,8 +63,8 @@ function callSync() {
   record('syncCall', !!info && !!info.platform, JSON.stringify(info));
   return info;
 }
-// [EN] Platforms that are not iOS answer a call that cannot be done with {error, message} (docs/CrossPlatform.md, "Failures").
-// [CN] 非 iOS 平台对无法完成的调用以 {error, message} 应答（docs/CrossPlatform.md「失败」）。
+// [EN] Every platform answers a call that cannot be done with {error, message} (docs/CrossPlatform.md, "Failures").
+// [CN] 各平台对无法完成的调用以 {error, message} 应答（docs/CrossPlatform.md「失败」）。
 function callMissing() {
   CYLJSBridge.call('demo', 'noSuchMethod', {}, function (data) {
     record('failure', !!data && data.error === 'methodNotFound', JSON.stringify(data));

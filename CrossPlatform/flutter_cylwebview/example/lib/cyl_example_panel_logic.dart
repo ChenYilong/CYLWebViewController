@@ -25,8 +25,11 @@ String cylStatusTitle(CYLStatus status) => switch (status) {
       _ => cylStatusLabel(status),
     };
 
-/// [EN] The reason of a card that needs the Android local web server (Flutter has none). [CN] 需要 Android 本地服务的卡片的原因（Flutter 没有）。
-const String cylNeedsLocalServer = 'needs the local web server, TODO for this platform';
+/// [EN] The reason of a card that needs the local web server, where there is none (not Android). [CN] 需要本地 Web 服务、而当前平台没有（非 Android）时卡片的原因。
+const String cylNeedsLocalServer = 'needs the local web server, which the package has on Android only';
+
+/// [EN] Why the self-check page cannot run here. [CN] 自检页面在此不能运行的原因。
+const String cylSelfCheckNeedsRoutes = 'its 23 cases need routes the built-in local server does not have (/beacon, /form, /r302, /setc)';
 
 /// [EN] The placeholder the file leaves for the person's real IP. [CN] 数据文件中留给使用者填写真实 IP 的占位符。
 const String cylRealIpPlaceholder = '<real IP>';
@@ -89,6 +92,7 @@ class CYLScenarioInfo {
     required this.reason,
     required this.probes,
     required this.expectLoadFail,
+    this.loadErrorContains,
     this.fallbackToSystemDns,
     this.automatedBy,
   });
@@ -118,6 +122,9 @@ class CYLScenarioInfo {
 
   /// [EN] The page must NOT load for the scenario to pass. [CN] 页面“没有加载”才算通过。
   final bool expectLoadFail;
+
+  /// [EN] The text the expected failure has on this platform; null: any failure passes. [CN] 期望的失败在本平台的文字；null 表示任何失败都通过。
+  final String? loadErrorContains;
 
   /// [EN] `fallbackToSystemDns` of a DNS case: set before the run (true when null), the app's previous value put back after it.
   /// [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置（null 时为 true），运行后恢复 App 之前的值。
@@ -154,9 +161,14 @@ class CYLScenarioInfo {
   String get defaultFieldText => mapping.isNotEmpty ? mappingText : (url.contains(cylRealIpPlaceholder) ? cylRealIpPlaceholder : '');
 }
 
+// [EN] As on Android (`pathUrl`): the port and the token of the running server replace the two marks. [CN] 与 Android（`pathUrl`）一致：运行中服务的端口与令牌替换两个占位符。
+String _localPathUrl(String path) => 'http://127.0.0.1:{port}$path${path.contains('?') ? '&' : '?'}token={token}';
+
 /// [EN] All cards of the data file, in the order of Android's groups: scenarios, local server scenarios, DNS cases.
 /// [CN] 数据文件中的全部卡片，按 Android 的分组顺序：场景、本地服务场景、DNS 用例。
-List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode) {
+/// [EN] [localServer]: the platform has `CYLLocalServer`. A `localServerScenarios` card with a `path` is loaded from it, with the token.
+/// [CN] [localServer]：本平台有 `CYLLocalServer`。带 `path` 的 `localServerScenarios` 卡片从它加载，并带令牌。
+List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode, {bool localServer = true}) {
   String t(Object? v) => cylPickText(v, languageCode);
   List<Map> list(String key) => (data[key] as List? ?? const []).whereType<Map>().toList();
   Set<String> switchesOn(Map s) => {
@@ -171,7 +183,9 @@ List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode) {
     final automatedBy = '${s['automated'] ?? ''}'.isEmpty ? null : '${s['automated']}';
     final needsServer = theUrl.contains('{port}') || s['needs'] != null || group == CYLGroup.localServer;
     final kind = forced ??
-        (s['notPorted'] == true
+        (theUrl == 'web/checks.html'
+            ? CYLKind.unavailable
+            : s['notPorted'] == true
             ? CYLKind.notPorted
             : s['manual'] == true
                 ? CYLKind.manual
@@ -179,7 +193,7 @@ List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode) {
                     ? CYLKind.covered
                     : s['status'] == 'todo'
                         ? CYLKind.todo
-                        : needsServer
+                        : needsServer && !localServer
                             ? CYLKind.unavailable
                             : CYLKind.automated);
     return CYLScenarioInfo(
@@ -195,9 +209,11 @@ List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode) {
       on: switchesOn(s),
       fileCompareSwitch: '${s['compareSwitch'] ?? ''}'.isEmpty ? null : '${s['compareSwitch']}',
       mapping: mapping,
-      reason: kind == CYLKind.unavailable ? cylNeedsLocalServer : (kind == CYLKind.todo ? ('${s['verified'] ?? ''}'.isEmpty ? 'TODO' : t(s['verified'])) : reason),
+      reason: theUrl == 'web/checks.html' ? cylSelfCheckNeedsRoutes : kind == CYLKind.unavailable ? cylNeedsLocalServer : (kind == CYLKind.todo ? ('${s['verified'] ?? ''}'.isEmpty ? 'TODO' : t(s['verified'])) : reason),
       probes: probes ?? (s['probes'] as List? ?? const []).whereType<Map>().toList(),
       expectLoadFail: s['expectLoadFail'] == true,
+      // [EN] The texts are Android WebView's. [CN] 这些文字来自 Android WebView。
+      loadErrorContains: localServer && s['loadErrorContains'] is String ? s['loadErrorContains'] as String : null,
       fallbackToSystemDns: s['fallbackToSystemDns'] is bool ? s['fallbackToSystemDns'] as bool : null,
       automatedBy: automatedBy,
     );
@@ -205,7 +221,7 @@ List<CYLScenarioInfo> cylScenarioInfos(Map data, String languageCode) {
 
   return [
     for (final s in list('scenarios')) build(s, CYLGroup.realPage),
-    for (final s in list('localServerScenarios')) build(s, CYLGroup.localServer, url: '${s['url'] ?? s['path'] ?? ''}'),
+    for (final s in list('localServerScenarios')) build(s, CYLGroup.localServer, url: s['url'] != null ? '${s['url']}' : _localPathUrl('${s['path'] ?? ''}')),
     for (final s in list('dnsPollutionCases')) build(s, CYLGroup.dnsPollution),
   ];
 }
@@ -234,7 +250,10 @@ class CYLPanelRow {
 
 /// [EN] The outcome of one run: one row per check, the first row is the load itself. [CN] 一次运行的结果：每项检查一行，第一行是加载本身。
 class CYLPanelRun {
-  const CYLPanelRun(this.rows, {this.timedOut = false});
+  const CYLPanelRun(this.rows, {this.timedOut = false, this.otherError = false});
+
+  /// [EN] A card that expects a failure got one with another text. [CN] 期望失败的卡片得到了另一种文字的失败。
+  final bool otherError;
 
   final List<CYLPanelRow> rows;
 
@@ -278,7 +297,7 @@ const String cylTimeoutText = 'did not finish loading in 30 s';
 ///      有 [expectLoadFail] 时，只有页面“没有加载”才算通过。
 ///      [timedOut]: neither loaded nor refused in [cylLimitSeconds] s, its own result and never a pass, not even with [expectLoadFail] ("timed out" is not "refused").
 ///      [timedOut]：在 [cylLimitSeconds] 秒内既没有加载也没有被拒绝，是单独的结果，绝不算通过，即使有 [expectLoadFail]（“超时”不等于“被拒绝”）。
-CYLPanelRun cylPanelRun({required bool expectLoadFail, required bool loaded, String? loadError, List<CYLPanelRow> probes = const [], bool timedOut = false}) {
+CYLPanelRun cylPanelRun({required bool expectLoadFail, required bool loaded, String? loadError, List<CYLPanelRow> probes = const [], bool timedOut = false, String? loadErrorContains}) {
   if (timedOut) {
     return CYLPanelRun([
       const CYLPanelRow('load', 'Page ended within $cylLimitSeconds s', false, 'timed out: neither loaded nor refused'),
@@ -286,13 +305,13 @@ CYLPanelRun cylPanelRun({required bool expectLoadFail, required bool loaded, Str
     ], timedOut: true);
   }
   final first = expectLoadFail
-      ? CYLPanelRow('load', 'Page did not load: expected', !loaded, loaded ? 'it loaded' : loadError ?? 'did not load')
+      ? CYLPanelRow('load', 'Page did not load: expected', !loaded && (loadErrorContains == null || (loadError ?? '').contains(loadErrorContains)), loaded ? 'it loaded' : loadError ?? 'did not load')
       : CYLPanelRow('load', 'Page loads', loaded, loaded ? 'loaded' : loadError ?? 'did not load');
   return CYLPanelRun([
     first,
     if (!expectLoadFail)
       for (final probe in probes) loaded ? probe : CYLPanelRow(probe.id, probe.label, false, 'page did not load', skipped: probe.skipped),
-  ]);
+  ], otherError: expectLoadFail && !loaded && !first.ok);
 }
 
 String _names(List<CYLPanelRow> rows) => rows.take(4).map((row) => row.label.toLowerCase()).join(', ') + (rows.length > 4 ? ', ...' : '');
@@ -303,7 +322,9 @@ CYLPanelOutcome cylSingle(CYLPanelRun run, bool expectLoadFail) {
       ? 'Timed out after $cylLimitSeconds s: the page neither loaded nor was refused, so this is not a pass'
       : expectLoadFail && run.passed
       ? 'Page did not load: expected'
-      : expectLoadFail
+      : expectLoadFail && run.otherError
+          ? 'Page did not load, but not with the error this scenario expects'
+          : expectLoadFail
           ? 'Page loaded, but this scenario expects it not to load'
           : run.passed
               ? '${run.score} checks passed'
@@ -349,6 +370,56 @@ String cylSummaryLine(Iterable<CYLStatus> statuses) {
 
 /// [EN] What "Run all automated" runs, in order: automated, and no real IP needed. [CN] “全部自动运行”按顺序运行的场景：可自动运行且不需要真实 IP。
 List<CYLScenarioInfo> cylRunAll(List<CYLScenarioInfo> infos) => [for (final info in infos) if (info.automated && !info.needsRealIp) info];
+
+/// [EN] [text] without blanks around it and without one pair of brackets. [CN] 去掉首尾空白与一对方括号后的 [text]。
+String cylBareIp(String text) {
+  final bare = text.trim();
+  // [EN] Only an IPv6 address is written in brackets. [CN] 只有 IPv6 地址用方括号书写。
+  return bare.startsWith('[') && bare.endsWith(']') && bare.contains(':') ? bare.substring(1, bare.length - 1) : bare;
+}
+
+/// [EN] True for an IPv4 or IPv6 address written out, as on Android; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true（与 Android 一致）；不做域名解析。
+bool cylIsIpLiteral(String text) {
+  if (!text.contains(':')) {
+    final parts = text.split('.');
+    // [EN] No leading zero: `010` reads as 8. [CN] 不允许前导零：`010` 会被读成 8。
+    return parts.length == 4 && parts.every((part) => RegExp(r'^(0|[1-9][0-9]{0,2})$').hasMatch(part) && int.parse(part) <= 255);
+  }
+  // [EN] An IPv4 tail follows the IPv4 rule. [CN] IPv4 结尾遵循 IPv4 的规则。
+  final tail = text.substring(text.lastIndexOf(':') + 1);
+  if (tail.contains('.') && !cylIsIpLiteral(tail)) return false;
+  if (!RegExp(r'^[0-9a-fA-F:.]+$').hasMatch(text)) return false;
+  try {
+    Uri.parseIPv6Address(text);
+    return true;
+  } on FormatException {
+    return false;
+  }
+}
+
+/// [EN] A url that needs the person's IP does not run without one: a failed load would pass a case that expects it. [CN] 需要使用者填写 IP 的 url，没有 IP 时不运行：否则期望加载失败的用例会误判通过。
+bool cylRefusesUrlIp(String url, String text) => url.contains(cylRealIpPlaceholder) && !cylIsIpLiteral(cylBareIp(text));
+
+/// [EN] [url] with the typed IP; IPv6 goes in one pair of brackets. [CN] 把输入的 IP 填入 [url]；IPv6 加一对方括号。
+String cylUrlWithIp(String url, String text) {
+  final ip = cylBareIp(text);
+  return url.replaceAll(cylRealIpPlaceholder, ip.contains(':') ? '[$ip]' : ip);
+}
+
+/// [EN] Why a card with a mapping of its own does not run with what is typed, or null: it needs a `host=ip` entry with a written address
+/// for each of its hosts, else the normal DNS would answer and the card could pass (Android: `cylMappingRefusal`).
+/// [CN] 自带映射的卡片用当前输入不能运行的原因，可运行时为 null：它的每个主机都需要一条写明地址的 `host=ip`，否则由普通 DNS 应答，卡片
+/// 可能误判通过（Android：`cylMappingRefusal`）。
+String? cylMappingRefusal(Map<String, String> ownMapping, bool turnsMappingOn, String? text) {
+  if (ownMapping.isEmpty || !turnsMappingOn) return null;
+  const pairs = 'type host=ip pairs, separated by commas';
+  final typed = cylHostMappings(text);
+  if (typed == null || typed.isEmpty) return pairs;
+  final hosts = {for (final host in typed.keys) host.toLowerCase()};
+  final missing = [for (final host in ownMapping.keys) if (!hosts.contains(host.toLowerCase())) host];
+  if (missing.isNotEmpty) return 'the mapping has no entry for ${missing.join(', ')}';
+  return typed.values.every((ip) => cylIsIpLiteral(cylBareIp(ip))) ? null : pairs;
+}
 
 /// [EN] Parses `host=ip` pairs separated by commas; null when a pair is malformed; empty text is no mapping (Android: `hostMappings`).
 /// [CN] 解析以逗号分隔的 `host=ip`；格式错误返回 null；空文本表示没有映射。

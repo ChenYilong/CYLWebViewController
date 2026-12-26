@@ -2,12 +2,14 @@ import { util } from '@kit.ArkTS';
 import { webview } from '@kit.ArkWeb';
 import { common } from '@kit.AbilityKit';
 import { i18n } from '@kit.LocalizationKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { CYLIndexPath } from 'cyl-collection-view-classify-menu';
 import { CYL_EXAMPLE_RAWFILE, CYLExampleSection, CYLExampleSections, CYLExampleTag } from './CYLExampleShared';
 import { CYLExampleLocalServer } from './CYLExampleLocalServer';
 import {
   CYLCase, CYLCaseProbe, CYLRunRow, cylParseCases, cylProbePasses, cylProbeRow, cylRunUrl, cylAskAgain
 } from './CYLExampleScenarioLogic';
+import { CYLShowcaseDemo, cylShowcaseParse } from './CYLExampleShowcaseLogic';
 
 /** [EN] The key of this platform in the `api` and `notReady` maps of the data file. [CN] 本平台在数据文件 `api`、`notReady` 中的键。 */
 const CYL_PLATFORM: string = 'harmonyOS';
@@ -36,6 +38,9 @@ export class CYLExampleTestData {
   /** [EN] The id and the reason of every switch this platform cannot serve. [CN] 本平台无法提供的每个开关的 id 与原因。 */
   unserved: Map<string, string> = new Map<string, string>();
   toggleTitles: Map<string, string> = new Map<string, string>();
+  /** [EN] The demos of the Showcase on this platform. [CN] 本平台的展示示例。 */
+  showcase: CYLShowcaseDemo[] = [];
+  locale: string = 'en';
 }
 
 /**
@@ -60,10 +65,8 @@ export function cylExampleSwitchSource(titles: string[], subtitles: string[], en
 
 /**
  * [EN] Reads the shared data file (copied into rawfile/ by entry/hvigorfile.ts, as the catalog is).
- *      A switch with a `harmonyOS` entry under `api` in the file is served (the Ajax hook, the web view pool, the host mapping);
- *      every other one is disabled with its `notReady` or `todo` text.
- * [CN] 读取共用数据文件（与目录一样由 entry/hvigorfile.ts 拷贝到 rawfile/）。文件中 `api` 下有 `harmonyOS` 项的开关可用
- *      （Ajax hook、WebView 池、主机映射）；其余开关显示为不可用，并给出 `notReady` 或 `todo` 文字。
+ *      A switch with a `harmonyOS` entry under `api` in the file is served; every other one is disabled with its `notReady` or `todo` text.
+ * [CN] 读取共用数据文件（与目录一样由 entry/hvigorfile.ts 拷贝到 rawfile/）。文件中 `api` 下有 `harmonyOS` 项的开关可用；其余开关显示为不可用，并给出 `notReady` 或 `todo` 文字。
  */
 export function cylExampleTestData(context: common.Context): CYLExampleTestData {
   const bytes = context.resourceManager.getRawFileContentSync('catalog/cyl_webview_scenarios.json');
@@ -91,7 +94,9 @@ export function cylExampleTestData(context: common.Context): CYLExampleTestData 
     }
   });
   // [EN] `true`: the example starts its own local server (CYLExampleLocalServer), so the "Local server" cards can run. [CN] `true`：示例会启动自己的本地服务器（CYLExampleLocalServer），因此“Local server”卡片可以运行。
-  data.cases = cylParseCases(root, i18n.System.getSystemLanguage(), data.unserved, true);
+  data.cases = cylParseCases(root, i18n.System.getSystemLanguage(), data.unserved, true, deviceInfo.sdkApiVersion);
+  data.showcase = cylShowcaseParse(root);
+  data.locale = i18n.System.getSystemLanguage();
   return data;
 }
 

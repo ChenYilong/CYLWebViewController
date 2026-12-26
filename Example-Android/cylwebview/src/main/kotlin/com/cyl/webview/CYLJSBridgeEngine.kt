@@ -62,7 +62,68 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
     val ajaxConnectionFactory: CYLJSBridgeAjaxConnectionFactory = CYLJSBridgeAjaxConnectionFactory.Default,
     val ajaxMaxResponseBytes: Long = 0,
     val ajaxSameSiteHosts: Set<String> = emptySet(),
-)
+) {
+    companion object {
+        /**
+         * [EN] The pages the Ajax hook works for, as origin rules ("*", "https://example.com", a "*." host for subdomains,
+         *      "https://": the syntax of `allowedOriginRules`), as `ajaxHookIncludedPageRules` of iOS. Default `*`. With
+         *      [ajaxHookExcludedPageRules] it is decided for each frame by the frame's own origin (iOS decides once, by the
+         *      main page). A frame outside keeps its own `XMLHttpRequest` and `fetch`; native code refuses its hooked requests.
+         *      For all web views; set on the main thread. A change holds from the load after it: a page that is loading meanwhile may keep the old script until a reload.
+         * [CN] Ajax hook 生效的页面，以来源规则表示（与 `allowedOriginRules` 语法相同），同 iOS 的 `ajaxHookIncludedPageRules`。
+         *      默认 `*`。它与 [ajaxHookExcludedPageRules] 按每个 frame 自身的源决定（iOS 按主页面决定一次）。规则之外的 frame
+         *      保留自身的 `XMLHttpRequest` 与 `fetch`；原生拒绝其经 hook 发出的请求。对所有 WebView 生效；在主线程设置。
+         *      修改自之后发起的加载起生效：修改时正在加载的页面可能沿用旧脚本，直到刷新。
+         */
+        @JvmStatic
+        var ajaxHookIncludedPageRules: Set<String> = setOf("*")
+            set(value) {
+                CYLJSBridgeEngine.checkPageRulesThread()
+                field = value.toSet()
+                CYLJSBridgeEngine.pageRulesChanged()
+            }
+
+        /**
+         * [EN] The pages the Ajax hook is off for, whatever [ajaxHookIncludedPageRules] says. Default empty. A rule does not
+         *      reach a sandboxed frame, which has no origin.
+         * [CN] 无论 [ajaxHookIncludedPageRules] 如何都关闭 hook 的页面。默认为空。规则覆盖不到沙盒 frame（它没有源）。
+         */
+        @JvmStatic
+        var ajaxHookExcludedPageRules: Set<String> = emptySet()
+            set(value) {
+                CYLJSBridgeEngine.checkPageRulesThread()
+                field = value.toSet()
+                CYLJSBridgeEngine.pageRulesChanged()
+            }
+
+        /**
+         * [EN] Told about hooked requests, for the app's own log; the names, fields and `(event, info)` shape are those of
+         *      `ajaxHookEventHandler` of iOS. `pageSwitchedHook` (`enabled` Boolean, `url`): a page switched its own hook with
+         *      `enableAjaxHook(0 / 1)`; it holds for that document until its next load, and any page script can send it, so it
+         *      is information, not proof. `pageSwitchedHook`（`enabled`、`url`）：页面用 `enableAjaxHook(0 / 1)` 切换了自己的 hook；
+         *      仅对该文档生效至下次加载，页面脚本可直接发送它，因此只作参考。Each hooked request ends in exactly one of two events, and a request the page
+         *      aborted (also by leaving, unless it is `keepalive`) in none.
+         *      `requestFinished`, for every answer, also with a status of 400 or more: `method` (String, upper case),
+         *      `url` (String, the final address after redirects), `status` (Int), `size` (Long, bytes of the body handed
+         *      to the page, after decompression: what `ajaxMaxResponseBytes` counts) and `time` (Long, milliseconds from
+         *      the start of the request to its end, redirects included).
+         *      `requestFailed`, when there is no answer for the page: `url` and `error` (String).
+         *      No headers, no cookies and no bodies; addresses carry no user name and no fragment. Called on the main
+         *      thread; what it throws is ignored. For all web views; null (the default) reports nothing.
+         * [CN] 向 App 自己的日志报告被接管的请求；事件名、字段与 `(event, info)` 形式同 iOS 的 `ajaxHookEventHandler`。每个被接管的
+         *      请求恰好以两个事件之一结束；页面中止的请求（包括离开页面，`keepalive` 除外）不上报。
+         *      `requestFinished`：收到应答即上报，状态码 400 及以上也算：`method`（String，大写）、`url`（String，重定向后的最终
+         *      地址）、`status`（Int）、`size`（Long，交给页面的 body 字节数，解压之后，即 `ajaxMaxResponseBytes` 计数的值）与
+         *      `time`（Long，从请求开始到结束的毫秒数，含重定向）。
+         *      `requestFailed`：没有可交给页面的应答时上报：`url` 与 `error`（String）。
+         *      不含请求头、Cookie 与 body；地址不含用户名与片段。在主线程调用；其抛出的异常会被忽略。对所有 WebView 生效；
+         *      null（默认）不上报。
+         */
+        @JvmStatic
+        @Volatile
+        var ajaxHookEventHandler: ((String, Map<String, Any>) -> Unit)? = null
+    }
+}
 
 /**
  * [EN] This configuration with the Ajax hook on or off; the origin rules, scoping and connection factory stay as they are.
@@ -132,9 +193,21 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
     private val dispatcher = CYLJSBridgeMessageDispatcher(moduleRegister, mainExecutor) { script ->
         mainExecutor.execute { webView.evaluateJavascript(script, null) }
     }
-    private fun readScript(ajaxHook: Boolean): String =
-        webView.context.assets.open(if (ajaxHook) "cylwebview/CYLJSBridgeAjaxHook.js" else "cylwebview/CYLJSBridge.js")
+    private fun readScript(ajaxHook: Boolean): String {
+        val script = webView.context.assets.open(if (ajaxHook) "cylwebview/CYLJSBridgeAjaxHook.js" else "cylwebview/CYLJSBridge.js")
             .bufferedReader().use { it.readText() }
+        if (!ajaxHook) return script
+        return cylAjaxPageRulesScript(CYLJSBridgeConfig.ajaxHookIncludedPageRules, CYLJSBridgeConfig.ajaxHookExcludedPageRules) + script
+    }
+
+    // [EN] The page rules changed: the script of the next page carries the new ones. [CN] 页面规则已改变：下一个页面的脚本带新规则。
+    private fun reinstallScript() {
+        bridgeScript = readScript(isAjaxHookEnabled)
+        if (isOriginScoped) {
+            bridgeScriptHandler?.remove()
+            bridgeScriptHandler = WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, config.allowedOriginRules)
+        }
+    }
 
     private var bridgeScript: String = readScript(cylAjaxHookAllowed(config.enableAjaxHook, supportsOriginScoping()))
 
@@ -175,6 +248,8 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
         CYLJSBridgeWebKitCookieStore(),
         { text -> android.util.Base64.decode(text, android.util.Base64.DEFAULT) },
         connectionFactory = config.ajaxConnectionFactory,
+        eventExecutor = mainExecutor,
+        pageAddress = { pageAddress },
     ).also { applyAjaxSettings(it) }
 
     /**
@@ -203,11 +278,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
                 ajaxModule?.let { moduleRegister.unregisterModule(it.moduleName) }
                 ajaxModule = null
             }
-            bridgeScript = readScript(on)
-            if (isOriginScoped) {
-                bridgeScriptHandler?.remove()
-                bridgeScriptHandler = WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, config.allowedOriginRules)
-            }
+            reinstallScript()
         }
 
     init {
@@ -243,6 +314,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
             }, NATIVE_OBJECT_NAME)
         }
         webView.setTag(R.id.cyl_jsbridge_engine, this)
+        engines.add(this)
     }
 
     /** [EN] Sends an event to the page. [CN] 向页面发送事件。 */
@@ -347,6 +419,21 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
     }
 
     companion object {
+        // [EN] The engines that are alive (weak; main thread only). [CN] 仍存活的引擎（弱引用；仅主线程）。
+        private val engines: MutableSet<CYLJSBridgeEngine> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
+
+        // [EN] Before the value is written. Without an engine there is nothing to reach, so any thread may set the rules. [CN] 在写入值之前检查。没有引擎时无需通知，任何线程都可设置。
+        internal fun checkPageRulesThread() {
+            if (engines.isEmpty()) return
+            check(Looper.myLooper() == Looper.getMainLooper()) { "the Ajax hook page rules are set on the main thread only" }
+        }
+
+        internal fun pageRulesChanged() {
+            if (engines.isEmpty()) return
+            // [EN] A destroyed web view that is not collected yet takes no script. [CN] 已销毁但尚未回收的 WebView 不接受脚本。
+            engines.forEach { engine -> runCatching { engine.ajaxModule?.pageRulesChanged(); engine.reinstallScript() }.onFailure { Log.w("CYLJSBridge", "the page rules did not reach a web view", it) } }
+        }
+
         private const val NATIVE_OBJECT_NAME = "CYLJSBridgeNative"
         private fun supportsOriginScoping(): Boolean =
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&

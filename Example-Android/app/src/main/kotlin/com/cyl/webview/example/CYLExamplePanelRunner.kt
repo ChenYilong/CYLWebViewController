@@ -57,6 +57,236 @@ class CYLPanelLoadGate(private val post: (Long, () -> Unit) -> Unit, private val
     }
 }
 
+/**
+ * [EN] The timers and unfinished runs of one Test panel. [cancel] is for the end of the panel's view: no timer set with [post] runs any more, the queue
+ *      does not go on (the end of a cancelled run is never reported) and every setting a run changed is put back, once.
+ * [CN] 一个测试面板的定时器与未结束的运行。[cancel] 用于面板视图结束时：经 [post] 设置的定时器不再执行，队列不再继续（被取消运行的结束永不上报），
+ *      运行改过的设置恢复原值，且只恢复一次。
+ */
+class CYLPanelRunScope(private val delayed: (Long, () -> Unit) -> Unit) {
+    var isCancelled = false
+        private set
+    private val open = LinkedHashSet<() -> Unit>()
+
+    val post: (Long, () -> Unit) -> Unit = { delay, action -> delayed(delay) { if (!isCancelled) action() } }
+
+    /** [EN] A load gate of these runs: after [cancel] it loads nothing. [CN] 本范围的加载闸门：[cancel] 之后不再加载任何页面。 */
+    fun gate(load: (String) -> Unit) = CYLPanelLoadGate(post) { if (!isCancelled) load(it) }
+
+    /** [EN] A run begins: the returned callback ends it ([restore], then [done]); [cancel] before that only calls [restore]. [CN] 一次运行开始：返回的回调结束它（先 [restore] 再 [done]）；在此之前 [cancel] 只调用 [restore]。 */
+    fun <A, B> open(restore: () -> Unit, done: (A, B) -> Unit): (A, B) -> Unit {
+        val abandon: () -> Unit = { restore() }
+        open.add(abandon)
+        return { a, b -> if (open.remove(abandon)) { restore(); done(a, b) } }
+    }
+
+    fun cancel() {
+        if (isCancelled) return
+        isCancelled = true
+        open.toList().also { open.clear() }.forEach { it() }
+    }
+}
+
+/**
+ * [EN] The host mapping the panel last gave the proxy ([applied]; the library has no getter), and putting it back after a case.
+ * [CN] 面板最近一次交给代理的主机映射（[applied]；库没有读取接口），以及在用例结束后把它恢复。
+ */
+class CYLPanelMapping(
+    private val isEnabled: () -> Boolean,
+    private val start: (Map<String, String>) -> Boolean,
+    private val replaceRunning: (Map<String, String>) -> Unit,
+    private val stop: () -> Unit,
+) {
+    var applied: Map<String, String> = emptyMap()
+        private set
+
+    /** [EN] Starts the proxy, or replaces the mapping of the running one; false when this WebView cannot. [CN] 启动代理，或替换运行中代理的映射；WebView 不支持时返回 false。 */
+    fun enable(mappings: Map<String, String>): Boolean = start(mappings).also { if (it) applied = mappings }
+
+    /** [EN] Replaces the mapping of a running proxy; nothing while it is off. [CN] 替换运行中代理的映射；代理关闭时无效。 */
+    fun replace(mappings: Map<String, String>) {
+        if (!isEnabled()) return
+        replaceRunning(mappings)
+        applied = mappings
+    }
+
+    /**
+     * [EN] Reads the field and the proxy now; the returned action puts both back: the text, and the proxy with that mapping, or off when it was off.
+     * [CN] 现在读取输入框与代理；返回的动作把两者恢复：文字，以及带原映射的代理；原来关闭则关闭。
+     */
+    fun remember(readText: () -> String?, writeText: (String) -> Unit): () -> Unit {
+        val text = readText().orEmpty()
+        val wasOn = isEnabled()
+        val before = applied
+        return {
+            writeText(text)
+            // [EN] A new proxy when the mapping changed: an open tunnel keeps its old address. [CN] 映射变化时使用新代理：已打开的隧道保持旧地址。
+            if (!wasOn || (isEnabled() && applied != before)) stop()
+            if (wasOn) start(before)
+            applied = before
+        }
+    }
+}
+
+/** [EN] [text] as a mapping that maps something; null for a blank or broken one. [CN] [text] 解析出的非空映射；空白或格式错误时为 null。 */
+fun cylUsableMapping(text: String?): Map<String, String>? = CYLExampleScenarios.hostMappings(text)?.takeIf { it.isNotEmpty() }
+
+/**
+ * [EN] A case with a mapping of its own that turns the mapping on does not run without one: it would be answered by the normal DNS and could pass.
+ *      A case without a mapping of its own runs through the proxy with what is typed, and with the mapping off when nothing is (cylLeavesMappingOff).
+ * [CN] 自带映射且开启映射的用例，没有可用映射时不运行：否则由普通 DNS 应答，可能误判通过。没有自带映射的用例按输入的内容经代理运行，未输入内容时关闭映射运行（cylLeavesMappingOff）。
+ */
+fun cylRefusesMapping(ownMapping: Map<String, String>, turnsMappingOn: Boolean, text: String?): Boolean =
+    cylMappingRefusal(ownMapping, turnsMappingOn, text) != null
+
+/**
+ * [EN] The word that says why a mapping is refused, or null. Read as the proxy reads it: host names in any case, an address with or without one
+ *      pair of brackets. `no_host`: a usable mapping that leaves a host of the card out.
+ * [CN] 说明映射被拒绝原因的词条，可接受时为 null。按代理的读法：主机名不区分大小写，地址可带或不带一对方括号。`no_host`：映射可用，但缺少卡片的主机。
+ */
+fun cylMappingRefusal(ownMapping: Map<String, String>, turnsMappingOn: Boolean, text: String?): String? {
+    if (ownMapping.isEmpty() || !turnsMappingOn) return null
+    val typed = cylUsableMapping(text) ?: return "type_pairs"
+    return when {
+        cylMissingHosts(ownMapping, text).isNotEmpty() -> "no_host"
+        !typed.values.all { cylIsIpLiteral(cylBareIp(it)) } -> "type_pairs"
+        else -> null
+    }
+}
+
+/** [EN] The hosts of the card that the typed mapping leaves out; names compare in any case. [CN] 输入的映射缺少的卡片主机；主机名不区分大小写。 */
+fun cylMissingHosts(ownMapping: Map<String, String>, text: String?): List<String> {
+    val typed = cylUsableMapping(text)?.keys.orEmpty()
+    return ownMapping.keys.filter { host -> typed.none { it.equals(host, ignoreCase = true) } }
+}
+
+/** [EN] [text] without blanks around it and without one pair of brackets. Only an IPv6 address is written in brackets. [CN] 去掉首尾空白与一对方括号后的 [text]；只有 IPv6 地址用方括号书写。 */
+fun cylBareIp(text: String): String = text.trim().let { if (it.startsWith('[') && it.endsWith(']') && ':' in it) it.substring(1, it.length - 1) else it }
+
+/** [EN] True for an IPv4 or IPv6 address written out; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true；不做任何域名解析。 */
+fun cylIsIpLiteral(text: String): Boolean {
+    if (':' in text) {
+        // [EN] An IPv4 tail follows the IPv4 rule. [CN] IPv4 结尾遵循 IPv4 的规则。
+        val tail = text.substringAfterLast(':')
+        if ('.' in tail && !cylIsIpLiteral(tail)) return false
+        return text.all { it in "0123456789abcdefABCDEF:." } && runCatching { java.net.InetAddress.getByName(text) }.isSuccess
+    }
+    // [EN] No leading zero: `010` reads as 8. [CN] 不允许前导零：`010` 会被读成 8。
+    val parts = text.split('.')
+    return parts.size == 4 && parts.all { part -> part.length in 1..3 && part.all { it in '0'..'9' } && (part.length == 1 || part[0] != '0') && part.toInt() <= 255 }
+}
+
+/** [EN] A url that needs the person's IP does not run without one. [CN] 需要使用者填写 IP 的 url，没有 IP 时不运行。 */
+fun cylRefusesUrlIp(url: String, text: String): Boolean = CYLPanelCard.PLACEHOLDER in url && !cylIsIpLiteral(cylBareIp(text))
+
+/** [EN] [url] with the typed IP; IPv6 goes in brackets. [CN] 把输入的 IP 填入 [url]；IPv6 加方括号。 */
+fun cylUrlWithIp(url: String, text: String): String = cylBareIp(text).let { url.replace(CYLPanelCard.PLACEHOLDER, if (':' in it) "[$it]" else it) }
+
+/** [EN] What the system Back key does. [CN] 系统返回键要做的事。 */
+enum class CYLPanelBack { CloseDetail, HidePanel, Ignore, Web }
+
+/**
+ * [EN] An open panel takes Back: the detail closes, else the panel. With the panel hidden during a run the key does nothing, so the
+ *      web view of the run does not move.
+ * [CN] 面板打开时由面板处理返回键：先关闭详情，否则关闭面板。运行期间面板已隐藏时该键无效，使运行中的 WebView 不后退。
+ */
+fun cylPanelBack(panelShown: Boolean, detailOpen: Boolean, running: Boolean): CYLPanelBack = when {
+    panelShown -> if (detailOpen) CYLPanelBack.CloseDetail else CYLPanelBack.HidePanel
+    running -> CYLPanelBack.Ignore
+    else -> CYLPanelBack.Web
+}
+
+/** [EN] A person's tap on a switch: the mapping needs something to map. A run does not ask this. [CN] 使用者点按开关：主机映射需要可映射的内容。运行过程不经过此判断。 */
+fun cylRefusesTap(toggleId: String, on: Boolean, text: String?): Boolean = on && when (toggleId) {
+    "hostMapping" -> cylUsableMapping(text) == null
+    in CYL_PAGE_RULE_SWITCHES -> cylPageRules(text).isEmpty()
+    else -> false
+}
+
+/** [EN] The word that says why [cylRefusesTap] refused. [CN] 说明 [cylRefusesTap] 拒绝原因的词条。 */
+fun cylRefusedTapWord(toggleId: String): String = if (toggleId in CYL_PAGE_RULE_SWITCHES) "type_rule" else "type_pairs"
+
+/** [EN] Why a tap that turns `toggleId` to `on` is refused, or null; [field] gives the text of a switch's own field. [CN] 点按把 `toggleId` 设为 `on` 时被拒绝的原因词条，可接受时为 null；[field] 返回开关自身输入框的文字。 */
+fun cylTapRefusal(toggleId: String, on: Boolean, field: (String) -> String?): String? =
+    if (cylRefusesTap(toggleId, on, field(toggleId))) cylRefusedTapWord(toggleId) else null
+
+/** [EN] The switches that hold page rules of the Ajax hook. [CN] 保存 Ajax hook 页面规则的开关。 */
+val CYL_PAGE_RULE_SWITCHES = setOf("hookIncludedPages", "hookExcludedPages")
+
+/** [EN] A comma separated list of origin rules without empty entries, as on iOS. [CN] 逗号分隔的来源规则列表，去掉空项，与 iOS 一致。 */
+fun cylPageRules(text: String?): Set<String> = text.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+/**
+ * [EN] The two page-rule switches over the library's included and excluded rules: on writes the typed list, off the library's default
+ *      (every page included, none excluded); a switch is on while its rules differ from that default.
+ * [CN] 两个页面规则开关，对应库的包含与排除规则：开启时写入输入的列表，关闭时写入库的默认值（包含全部页面、不排除任何页面）；
+ *      规则与默认值不同即视为开启。
+ */
+class CYLPanelPageRules(
+    private val included: () -> Set<String>,
+    private val setIncluded: (Set<String>) -> Unit,
+    private val excluded: () -> Set<String>,
+    private val setExcluded: (Set<String>) -> Unit,
+) {
+    fun isOn(id: String): Boolean = if (id == "hookIncludedPages") included() != setOf("*") else excluded().isNotEmpty()
+
+    /** [EN] False when `id` is turned on without a rule: nothing changes then. [CN] 开启 `id` 但没有规则时返回 false，且不做任何改动。 */
+    fun set(id: String, on: Boolean, text: String?): Boolean {
+        val rules = cylPageRules(text)
+        if (on && rules.isEmpty()) return false
+        if (id == "hookIncludedPages") setIncluded(if (on) rules else setOf("*")) else setExcluded(if (on) rules else emptySet())
+        return true
+    }
+
+    /** [EN] Reads both rule sets now; the returned action writes back the ones that changed. [CN] 现在读取两组规则；返回的动作写回发生变化的部分。 */
+    fun remember(): () -> Unit {
+        val beforeIncluded = included()
+        val beforeExcluded = excluded()
+        return {
+            if (included() != beforeIncluded) setIncluded(beforeIncluded)
+            if (excluded() != beforeExcluded) setExcluded(beforeExcluded)
+        }
+    }
+}
+
+/**
+ * [EN] What a run locks: the controls registered here are disabled while it goes, also one that is made during the run (a view that is rebuilt).
+ *      [unlessBusy] is for a person's action that must do nothing then.
+ * [CN] 运行期间锁定的内容：在此登记的控件在运行中被禁用，运行中新建的控件（视图重建）也一样。[unlessBusy] 用于此时必须无效的用户操作。
+ */
+class CYLPanelBusy {
+    var isBusy = false
+        private set
+    private val controls = HashMap<String, ArrayList<(Boolean) -> Unit>>()
+
+    /** [EN] Registers a control of [group] and gives it the current state at once. [CN] 登记 [group] 的控件，并立即应用当前状态。 */
+    fun add(group: String, setEnabled: (Boolean) -> Unit) {
+        controls.getOrPut(group) { ArrayList() }.add(setEnabled)
+        setEnabled(!isBusy)
+    }
+
+    /** [EN] Forgets the controls of a view that is being rebuilt. [CN] 丢弃即将重建的视图的控件。 */
+    fun clear(group: String) {
+        controls.remove(group)
+    }
+
+    fun set(busy: Boolean) {
+        isBusy = busy
+        controls.values.forEach { group -> group.forEach { it(!busy) } }
+    }
+
+    fun unlessBusy(action: () -> Unit) {
+        if (!isBusy) action()
+    }
+}
+
+/**
+ * [EN] A case that turns the mapping on without one of its own, with nothing typed: there is nothing to map, so it runs with the mapping off.
+ * [CN] 开启映射但自身不带映射、且输入框空白的用例：没有可映射的内容，因此在映射关闭的状态下运行。
+ */
+fun cylLeavesMappingOff(ownMapping: Map<String, String>, turnsMappingOn: Boolean, text: String?): Boolean =
+    ownMapping.isEmpty() && turnsMappingOn && text.orEmpty().all { it == ',' || it.isWhitespace() }
+
 /** [EN] Collects [count] answers and calls [done] once: when all are in, or at [expire] (missing ones are null). [CN] 收集 [count] 个结果并只调用一次 [done]：全部到齐时，或 [expire] 时（缺少的为 null）。 */
 class CYLPanelCollector<T : Any>(count: Int, private val done: (List<T?>) -> Unit) {
     private val values = MutableList<T?>(count) { null }

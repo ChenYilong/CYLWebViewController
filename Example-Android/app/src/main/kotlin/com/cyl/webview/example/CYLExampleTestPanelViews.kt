@@ -16,6 +16,7 @@ import com.cyl.classifymenu.CYLMenuSelectionMode
 import com.cyl.classifymenu.CYLTagListView
 import com.cyl.search.CYLSearchBarPreset
 import com.cyl.search.CYLSearchBarView
+import com.cyl.search.CYLSearchBarViewDelegate
 
 // [EN] The views of the Test panel: the cards, their status tag, the detail view and the result columns (split from CYLExampleTestPanel.kt, review of #61).
 // [CN] 测试面板的视图：卡片、状态标签、详情页与结果列（从 CYLExampleTestPanel.kt 拆出，#61 评审）。
@@ -42,12 +43,13 @@ internal fun CYLExampleTestPanel.text(value: String, size: Float, color: Int? = 
     if (bold) typeface = Typeface.DEFAULT_BOLD
 }
 
-internal fun CYLExampleTestPanel.button(label: String, primary: Boolean, action: () -> Unit) = Button(context).apply {
+/** [EN] A button; with a [lock] group it is disabled while a run is going. [CN] 按钮；指定 [lock] 分组时，运行期间禁用。 */
+internal fun CYLExampleTestPanel.button(label: String, primary: Boolean, lock: String? = "detail", action: () -> Unit) = Button(context).apply {
     text = label
     isAllCaps = false
     if (primary) typeface = Typeface.DEFAULT_BOLD
     setOnClickListener { action() }
-    buttons += this
+    if (lock != null) locks.add(lock) { isEnabled = it }
 }
 
 /**
@@ -87,10 +89,10 @@ internal fun CYLExampleTestPanel.showDetail(card: CYLPanelCard) {
     listBody.visibility = View.GONE
     detailBody.visibility = View.VISIBLE
     detailBody.removeAllViews()
-    buttons.clear()
+    locks.clear("detail")
     detailField = null
     val pad = dp(16)
-    detailBody.addView(button(str(R.string.cyl_panel_back), false) { closeDetail() }.also { buttons.remove(it) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(8), dp(4), 0, 0) })
+    detailBody.addView(button(str(R.string.cyl_panel_back), false, lock = null) { closeDetail() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { setMargins(dp(8), dp(4), 0, 0) })
     detailBody.addView(text(card.title.pick(language), 18f, bold = true).apply { setPadding(pad, dp(4), pad, 0) })
     detailBody.addView(StatusTag(this, statuses.getValue(card.id)).also { chips[card.id] = it }.view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     fun block(title: String, body: CYLPanelText) {
@@ -150,7 +152,11 @@ internal fun CYLExampleTestPanel.showDetail(card: CYLPanelCard) {
             applyPreset(CYLSearchBarPreset.NavigationField)
             text = typed ?: defaultFieldText(card)
             placeholder = "host=ip"
+            delegate = object : CYLSearchBarViewDelegate {
+                override fun searchBarViewShouldBeginEditing(searchBarView: CYLSearchBarView): Boolean = !busy
+            }
         }
+        locks.add("detail") { if (!it) field.hideKeyboard() }
         detailField = field
         detailBody.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply { setMargins(dp(8), dp(2), dp(8), dp(4)) })
     }
@@ -159,7 +165,6 @@ internal fun CYLExampleTestPanel.showDetail(card: CYLPanelCard) {
     if (card.compareSwitch != null) row.addView(button(str(R.string.cyl_panel_compare), true) { startRun(card, true) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 2f).apply { marginStart = dp(8) })
     detailBody.addView(row)
     outcomes[card.id]?.let { detailBody.addView(outcomeView(it)) }
-    busy.let { setBusy(it) }
 }
 
 internal fun CYLExampleTestPanel.startRun(card: CYLPanelCard, compare: Boolean) {
@@ -228,6 +233,7 @@ internal fun CYLExampleTestPanel.outcomeView(outcome: CYLPanelOutcome): View = L
             line.addView(words, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             column.addView(line)
         }
+        run.notes.forEach { column.addView(text(it, 11f, dim).apply { setPadding(0, dp(6), 0, 0) }) }
         columns.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (index > 0) marginStart = dp(8) })
     }
     addView(columns)
@@ -235,6 +241,8 @@ internal fun CYLExampleTestPanel.outcomeView(outcome: CYLPanelOutcome): View = L
 
 internal fun CYLExampleTestPanel.buildCardChips() {
     listBody.removeAllViews()
+    locks.clear("list")
+    locks.clear("showcase")
     listBody.addView(section(str(R.string.cyl_panel_showcase, showcase.demos.size)))
     listBody.addView(showcase.view())
     listBody.addView(summaryStrip())
@@ -254,8 +262,7 @@ internal fun CYLExampleTestPanel.summaryStrip(): View = LinearLayout(context).ap
     layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(12), dp(12), dp(12), dp(4)) }
     summaryText = text(CYLPanelLogic.summaryLine(statuses.values), 14f, bold = true)
     addView(summaryText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-    runAllButton = button(str(R.string.cyl_panel_run_all), true) { runAll() }.also { buttons.remove(it) }
-    addView(runAllButton)
+    addView(button(str(R.string.cyl_panel_run_all), true, lock = "list") { runAll() })
 }
 
 /**
@@ -263,7 +270,7 @@ internal fun CYLExampleTestPanel.summaryStrip(): View = LinearLayout(context).ap
  * [CN] 场景的状态是一个 CVCM 标签（规则 16：状态就是标签，不自己画 chip）；标题带对勾或叉号。
  */
 internal class StatusTag(panel: CYLExampleTestPanel, var status: CYLPanelStatus) {
-    fun title() = when (status) { CYLPanelStatus.Passed -> "✓ Passed"; CYLPanelStatus.Failed -> "✗ Failed"; else -> status.label }
+    fun title() = when (status) { CYLPanelStatus.Passed -> "✓ ${status.label}"; CYLPanelStatus.Failed -> "✗ ${status.label}"; else -> status.label }
     val view: CYLTagListView = panel.compactTagList().apply {
         menuDataSource = object : CYLMenuDataSource {
             override fun numberOfSectionsInMenu() = 1

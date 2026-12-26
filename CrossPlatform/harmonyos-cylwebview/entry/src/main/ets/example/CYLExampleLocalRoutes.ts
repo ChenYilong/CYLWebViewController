@@ -27,12 +27,18 @@ function cylEnc(text: string | undefined): string {
   return cylFormEncode(text ?? '(none)');
 }
 
-/** [EN] The body of `/echo`: method, content type (null when absent), body text and its length in bytes. [CN] `/echo` 的正文：方法、内容类型（没有则为 null）、正文文本及其字节数。 */
+/**
+ * [EN] The body of `/echo`: method, content type (null when absent), body text, its length in bytes and who sent it, as on
+ *      Android: a web view adds `X-Requested-With` or `Sec-Fetch-Mode`, the app's own connection (the Ajax hook) does not.
+ * [CN] `/echo` 的正文：方法、内容类型（没有则为 null）、正文文本、字节数以及发送者，与 Android 相同：WebView 会添加
+ *      `X-Requested-With` 或 `Sec-Fetch-Mode`，App 自己的连接（Ajax hook）不会。
+ */
 export function cylEchoBody(request: CYLLocalRequest): string {
   const contentType = request.header('content-type');
+  const fromWebView = request.header('x-requested-with') !== undefined || request.header('sec-fetch-mode') !== undefined;
   return '{"method":' + JSON.stringify(request.method) + ',"contentType":' +
     (contentType === undefined ? 'null' : JSON.stringify(contentType)) + ',"body":' + JSON.stringify(request.bodyText) +
-    ',"length":' + request.body.length + '}';
+    ',"length":' + request.body.length + ',"sentBy":' + (fromWebView ? '"web view"' : '"app"') + '}';
 }
 
 /** [EN] The milliseconds of `/slow?ms=`: 1000 when missing or not a number, clamped to 0..10000. [CN] `/slow?ms=` 的毫秒数：缺失或不是数字时为 1000，限制在 0..10000。 */
@@ -72,18 +78,21 @@ export function cylRegisterExampleRoutes(router: CYLLocalRouter, origin: (host: 
     response.delayMs = ms;
     return response;
   });
-  router.route('/cookie', (request: CYLLocalRequest): CYLLocalResponse =>
-    CYLLocalResponse.text('Cookie header the server got: ' + (request.header('cookie') ?? '(none)'), 200, CYL_TEXT,
-      [new CYLHeaderPair('Set-Cookie', 'cylLocal=1; Path=/')]));
+  // [EN] `/cookies` is an alias of `/cookie`; no page asks for it. [CN] `/cookies` 是 `/cookie` 的别名；没有页面请求它。
+  for (const path of ['/cookie', '/cookies']) {
+    router.route(path, (request: CYLLocalRequest): CYLLocalResponse =>
+      CYLLocalResponse.text('Cookie header the server got: ' + (request.header('cookie') ?? '(none)'), 200, CYL_TEXT,
+        [new CYLHeaderPair('Set-Cookie', 'cylLocal=1; Path=/; Max-Age=60')]));
+  }
   router.route('/dns', (request: CYLLocalRequest): CYLLocalResponse =>
     CYLLocalResponse.text('host ' + request.host, 200, CYL_TEXT));
   router.route('/sso/start', (request: CYLLocalRequest): CYLLocalResponse =>
     CYLLocalResponse.redirect(
       cylWithToken(origin('localhost') + '/sso/hop?start=' + cylEnc(request.header('cookie')), request.param('token')),
-      [new CYLHeaderPair('Set-Cookie', 'sid=chain; Path=/')]));
+      [new CYLHeaderPair('Set-Cookie', 'sid=chain; Path=/; Max-Age=60')]));
   router.route('/sso/hop', (request: CYLLocalRequest): CYLLocalResponse =>
     CYLLocalResponse.redirect(cylWithToken(origin('127.0.0.1') + '/sso/final?start=' + cylEnc(request.param('start')) + '&hop=' +
-      cylEnc(request.header('cookie')), request.param('token')), [new CYLHeaderPair('Set-Cookie', 'hop=chain; Path=/')]));
+      cylEnc(request.header('cookie')), request.param('token')), [new CYLHeaderPair('Set-Cookie', 'hop=chain; Path=/; Max-Age=60')]));
   router.route('/sso/final', (request: CYLLocalRequest): CYLLocalResponse =>
     CYLLocalResponse.redirect(cylWithToken('/web/local/sso.html?start=' + cylEnc(request.param('start')) + '&hop=' +
       cylEnc(request.param('hop')) + '&final=' + cylEnc(request.header('cookie')), request.param('token'))));

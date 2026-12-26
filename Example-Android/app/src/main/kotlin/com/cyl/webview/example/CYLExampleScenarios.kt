@@ -24,6 +24,8 @@ class CYLExampleScenario(
     val compareSwitch: String? = null,
     // [EN] The `fallbackToSystemDns` of a DNS case: set before the run, the value from before the run is restored after; null: the run sets true ([cylRunFallback]). [CN] DNS 用例的 `fallbackToSystemDns`：运行前设置，运行后恢复运行前的值；null 表示本次运行设为 true。
     val fallbackToSystemDns: Boolean? = null,
+    // [EN] The text the expected failure has (`loadErrorContains`); null: any failure passes. [CN] 期望失败的文字（`loadErrorContains`）；null 表示任何失败都通过。
+    val loadErrorContains: String? = null,
 ) {
     val isLocal: Boolean get() = "{port}" in url
 }
@@ -75,7 +77,8 @@ object CYLExampleScenarios {
         CYLExampleScenario(scenario.getString("id"), scenario.getJSONObject("title").getString("en"),
             scenario.optString("url").ifEmpty { pathUrl(scenario.getString("path")) },
             switches.keys().asSequence().filter { switches.getBoolean(it) }.toList(), probes, null, mapping, scenario.optBoolean("expectLoadFail"),
-            "Situation: ${text("situation")}\nExpect: ${text("expect")}\nProves: ${text("proves")}", scenario.optString("compareSwitch").takeIf { it.isNotEmpty() })
+            "Situation: ${text("situation")}\nExpect: ${text("expect")}\nProves: ${text("proves")}", scenario.optString("compareSwitch").takeIf { it.isNotEmpty() },
+            loadErrorContains = scenario.optString("loadErrorContains").takeIf { it.isNotEmpty() })
     }
 
     /**
@@ -91,7 +94,8 @@ object CYLExampleScenarios {
         val mapping = case.optJSONObject("mapping")?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } }.orEmpty()
         CYLExampleScenario(case.getString("id"), case.getJSONObject("title").getString("en"), case.getString("url"),
             switches.keys().asSequence().filter { switches.getBoolean(it) }.toList(), probes, null, mapping, case.optBoolean("expectLoadFail"), "",
-            case.optString("compareSwitch").takeIf { it.isNotEmpty() }, if (case.has("fallbackToSystemDns")) case.getBoolean("fallbackToSystemDns") else null)
+            case.optString("compareSwitch").takeIf { it.isNotEmpty() }, if (case.has("fallbackToSystemDns")) case.getBoolean("fallbackToSystemDns") else null,
+            case.optString("loadErrorContains").takeIf { it.isNotEmpty() })
     }
 
     /**

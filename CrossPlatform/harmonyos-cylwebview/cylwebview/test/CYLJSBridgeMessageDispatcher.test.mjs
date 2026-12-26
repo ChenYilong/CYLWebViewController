@@ -200,3 +200,26 @@ test('line separators in the data do not break the script', () => {
   assert.ok(!/[\u2028\u2029]/.test(t.scripts[0]));
   assert.equal(t.sent().data.text, 'a\u2028b\u2029c');
 });
+
+// [EN] As Android: an answer that comes after its page was left must not reach the next page. [CN] 与 Android 相同：页面离开后才到达的应答不得进入下一个页面。
+test('releasePageCallbacks drops the late answers of the page that was left, not those of the next one', () => {
+  const t = setup();
+  const held = [];
+  t.register.registerModule({ moduleName: 'late', methods: new Map([['keep', (params, callback) => held.push(callback)]]) });
+  t.dispatcher.dispatchMessageFromJS('{"module":"late","method":"keep","callbackId":"old"}');
+  t.dispatcher.releasePageCallbacks();
+  t.dispatcher.dispatchMessageFromJS('{"module":"late","method":"keep","callbackId":"new"}');
+  held[0]({ n: 1 });
+  assert.equal(t.scripts.length, 0);
+  held[1]({ n: 2 });
+  assert.equal(t.sent().callbackId, 'new');
+});
+
+test('the engine and the container release the callbacks through the page lifecycle', async () => {
+  const fs = await import('node:fs');
+  const read = (name) => fs.readFileSync(new URL('../src/main/ets/' + name, import.meta.url), 'utf8');
+  assert.match(read('CYLJSBridgeEngine.ets'), /releasePageResources\(\): void \{\s*this\.dispatcher\.releasePageCallbacks\(\);/);
+  const container = read('CYLWebViewContainer.ets');
+  assert.match(container, /addPageCleanup\([^\n]*releasePageResources\(\)/);
+  assert.match(container, /pageLifecycle\.pageStarted\(\);\s+this\.registerEngineCleanup\(\);/);
+});

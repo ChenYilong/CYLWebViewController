@@ -56,6 +56,33 @@ void main() {
     expect(sent[2].arguments, {'eventName': 'tick', 'data': '{"n":1}'});
   });
 
+  test('goBack, reload and stopLoading go to the view and answer what it says', () async {
+    var canGoBack = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      sent.add(call);
+      return call.method != 'goBack' || canGoBack;
+    });
+    final controller = CYLWebViewController()..attach(7);
+    expect(await controller.goBack(), isFalse);
+    canGoBack = true;
+    expect(await controller.goBack(), isTrue);
+    expect(await controller.reload(), isTrue);
+    expect(await controller.stopLoading(), isTrue);
+    expect(sent.map((call) => call.method), ['goBack', 'goBack', 'reload', 'stopLoading']);
+  });
+
+  // [EN] Before the view exists, and on a platform without one (iOS): the answer is false, and nothing is kept for later.
+  // [CN] 原生视图创建之前，以及没有原生视图的平台（iOS）：应答为 false，且不留到以后发送。
+  test('goBack, reload and stopLoading answer false without a native view', () async {
+    final controller = CYLWebViewController();
+    expect(await controller.goBack(), isFalse);
+    expect(await controller.reload(), isFalse);
+    expect(await controller.stopLoading(), isFalse);
+    controller.attach(7);
+    await pumpEventQueue();
+    expect(sent, isEmpty);
+  });
+
   test('a call from native code reaches the Dart module and is answered', () async {
     final controller = CYLWebViewController()..registerModule(module('demo'));
     controller.attach(7);
@@ -95,6 +122,15 @@ void main() {
     await fromNative('loadStateChanged', {'state': 'failed', 'url': 'http://localhost/a', 'progress': null, 'description': 'HTTP 404'});
     await fromNative('loadStateChanged', {'state': 'unknown'});
     await fromNative('loadStateChanged', 'text');
+    final histories = <List<bool>>[];
+    controller.onHistoryChanged = (canGoBack, canGoForward) => histories.add([canGoBack, canGoForward]);
+    await fromNative('historyChanged', {'canGoBack': true, 'canGoForward': false});
+    await fromNative('historyChanged', 'text');
+    expect(histories, [
+      [true, false],
+    ]);
+    expect(controller.canGoBack, isTrue);
+    expect(controller.canGoForward, isFalse);
     expect(addresses, ['http://localhost/a']);
     expect(controller.address, 'http://localhost/a');
     expect(states, const [
@@ -130,6 +166,17 @@ void main() {
     expect(sent.single.arguments, {'text': 'localhost:8765/index.html'});
   });
 
+  test('a detached controller forgets the history without reporting it', () async {
+    final controller = CYLWebViewController()..attach(7);
+    final histories = <bool>[];
+    controller.onHistoryChanged = (canGoBack, canGoForward) => histories.add(canGoBack);
+    await fromNative('historyChanged', {'canGoBack': true, 'canGoForward': true});
+    controller.detach(7);
+    expect(controller.canGoBack, isFalse);
+    expect(controller.canGoForward, isFalse);
+    expect(histories, [true]);
+  });
+
   test('a detached controller sends and receives nothing', () async {
     final controller = CYLWebViewController()..attach(7);
     controller.detach(8);
@@ -160,6 +207,28 @@ void main() {
     expect((view.creationParams as Map)['usePrerenderedPage'], false);
     expect((view.creationParams as Map)['ajaxSameSiteHosts'], isEmpty);
     expect((view.creationParams as Map)['ajaxMaxResponseBytes'], 0);
+    await tester.pumpWidget(const SizedBox());
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('keepsServerErrorPage is off by default, goes into the creation parameters and reaches the view when it changes', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async => call.method == 'create' ? 1 : null);
+    final controller = CYLWebViewController();
+    Widget page(bool keeps) =>
+        Directionality(textDirection: TextDirection.ltr, child: CYLWebView(controller: controller, keepsServerErrorPage: keeps));
+    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: CYLWebView(controller: controller)));
+    expect((tester.widget<AndroidView>(find.byType(AndroidView)).creationParams as Map)['keepsServerErrorPage'], false);
+    controller.attach(7);
+    await tester.pump();
+    sent.clear();
+    await tester.pumpWidget(page(true));
+    await tester.pumpWidget(page(true));
+    await tester.pumpWidget(page(false));
+    await tester.pump();
+    expect(sent.map((call) => '${call.method} ${(call.arguments as Map)['keeps']}'),
+        ['setKeepsServerErrorPage true', 'setKeepsServerErrorPage false']);
     await tester.pumpWidget(const SizedBox());
     messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
     debugDefaultTargetPlatformOverride = null;
@@ -210,6 +279,54 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     messenger.setMockMethodCallHandler(preloader, null);
     messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  // [EN] The connect timeout and several addresses per host, with the names of the Android core. [CN] 连接超时与每个域名的多个地址，名称与 Android 核心一致。
+  testWidgets('HTTPDNS passes connectTimeoutMillis and setHostAddresses on Android only', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await CYLWebViewHttpDns.setConnectTimeoutMillis(3000);
+    await CYLWebViewHttpDns.setHostAddresses({'example.com': ['1.2.3.4']});
+    expect(calls, isEmpty);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await CYLWebViewHttpDns.setConnectTimeoutMillis(3000);
+    await CYLWebViewHttpDns.setConnectTimeoutMillis(null);
+    await CYLWebViewHttpDns.setHostAddresses({'example.com': ['1.2.3.4', '5.6.7.8']});
+    expect(calls.map((c) => c.method).toList(), ['setConnectTimeoutMillis', 'setConnectTimeoutMillis', 'setHostAddresses']);
+    expect(calls[0].arguments, {'connectTimeoutMillis': 3000});
+    expect(calls[1].arguments, {'connectTimeoutMillis': null});
+    expect(calls[2].arguments, {'hostAddresses': {'example.com': ['1.2.3.4', '5.6.7.8']}});
+    messenger.setMockMethodCallHandler(channel, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  // [EN] The page rules of the Ajax hook go to the Android core. [CN] Ajax hook 的页面规则传给 Android 核心。
+  testWidgets('the Ajax hook page rules reach their channel on Android only', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('com.cyl.webview/CYLJSBridgeConfig');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await CYLJSBridgeConfig.setAjaxHookIncludedPageRules({'https://a.example'});
+    await CYLJSBridgeConfig.setAjaxHookExcludedPageRules({'https://b.example'});
+    expect(calls, isEmpty);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await CYLJSBridgeConfig.setAjaxHookIncludedPageRules({'https://a.example'});
+    await CYLJSBridgeConfig.setAjaxHookExcludedPageRules(<String>{});
+    expect(calls.map((c) => c.method).toList(), ['setAjaxHookIncludedPageRules', 'setAjaxHookExcludedPageRules']);
+    expect(calls[0].arguments, {'rules': ['https://a.example']});
+    expect(calls[1].arguments, {'rules': <String>[]});
+    messenger.setMockMethodCallHandler(channel, null);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -266,5 +383,37 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     messenger.setMockMethodCallHandler(channel, null);
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('the ajax hook event handler receives requestFinished, on Android only', () async {
+    const config = MethodChannel('com.cyl.webview/CYLJSBridgeConfig');
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(config, (call) async {
+      calls.add(call);
+      return null;
+    });
+    Future<void> event() => messenger.handlePlatformMessage(
+          config.name,
+          config.codec.encodeMethodCall(const MethodCall('ajaxHookEvent', {
+            'event': 'requestFinished',
+            'info': {'method': 'GET', 'url': 'https://a.example/x', 'status': 200, 'size': 3, 'time': 5},
+          })),
+          (_) {},
+        );
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final seen = <String>[];
+    await CYLJSBridgeConfig.setAjaxHookEventHandler((name, info) => seen.add('$name ${info['method']} ${info['status']} ${info['size']} ${info['time']}'));
+    await event();
+    expect(seen, ['requestFinished GET 200 3 5']);
+    await CYLJSBridgeConfig.setAjaxHookEventHandler(null);
+    await event();
+    expect(seen.length, 1);
+    expect(calls.map((c) => (c.arguments as Map)['enabled']), [true, false]);
+    calls.clear();
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await CYLJSBridgeConfig.setAjaxHookEventHandler((name, info) {});
+    expect(calls, isEmpty);
+    debugDefaultTargetPlatformOverride = null;
+    messenger.setMockMethodCallHandler(config, null);
   });
 }

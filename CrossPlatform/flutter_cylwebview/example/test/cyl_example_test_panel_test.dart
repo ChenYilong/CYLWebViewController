@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cyl_web_view_controller_example/cyl_example_pages.dart';
+import 'package:cyl_web_view_controller_example/cyl_example_showcase.dart';
 import 'package:cyl_web_view_controller_example/cyl_example_panel_logic.dart';
 import 'package:cyl_web_view_controller_example/cyl_example_test_panel.dart';
 import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => cylAskAgainDelay = Duration.zero);
+  showcaseTests();
   test('probe operators (compared as text, as on Android)', () {
     expect(cylProbePasses('equals', 88, 88.0), isTrue);
     expect(cylProbePasses('equals', true, true), isTrue);
@@ -35,6 +37,7 @@ void main() {
     final model = CYLExampleTestModel(
       data: data,
       setView: ({required ajaxHook, required webViewPool, required reload}) async {},
+      reloadPage: () async {},
       load: (_, _) async => null,
       evaluate: (_) async => null,
       ajaxHook: false,
@@ -42,7 +45,7 @@ void main() {
     );
     final toggles = (data['toggles'] as List).whereType<Map>();
     final live = {for (final toggle in toggles) if (model.disabledReason(toggle) == null) toggle['id']};
-    expect(live, {'ajaxHook', 'webViewPool', 'hostMapping'});
+    expect(live, {'ajaxHook', 'webViewPool', 'hostMapping', 'eventLog'});
     for (final toggle in toggles.where((toggle) => !live.contains(toggle['id']))) {
       expect(model.disabledReason(toggle), isNotEmpty, reason: '${toggle['id']}');
     }
@@ -61,6 +64,7 @@ void main() {
     final model = CYLExampleTestModel(
       data: data,
       setView: ({required ajaxHook, required webViewPool, required reload}) async {},
+      reloadPage: () async {},
       load: (url, limit) async {
         loaded.add('$url ${limit.inSeconds}');
         return url == 'about:blank' ? null : (timeOut ? cylTimeoutText : null);
@@ -86,6 +90,73 @@ void main() {
     expect(model.runs[info.id]!.rows.first.ok, isTrue);
     // [EN] Each run: the value for the run, then the previous one back (true here). [CN] 每次运行：先设置运行用的值，再恢复之前的值（此处为 true）。
     expect(calls, ['true', 'true', 'true', 'true']);
+  });
+
+  // [EN] The case with the IP in the url loads nothing without an IP: a failed load would count as its pass.
+  // [CN] URL 中写 IP 的用例没有 IP 时什么都不加载：否则加载失败会算作它通过。
+  test('the card with the IP in the url runs only with an IP', () async {
+    _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final loaded = <String>[];
+    final model = _model(load: (url, _) async {
+      loaded.add(url);
+      return null;
+    }, evaluate: (_) async => null);
+    final info = model.infos.firstWhere((card) => card.id == 'dnsIpInUrl');
+    for (final text in ['', 'abc']) {
+      model.setInput(info, text);
+      await model.run(info);
+      expect(model.message, contains('real IP'), reason: text);
+      expect(model.runs[info.id], isNull, reason: text);
+      expect(loaded, isEmpty, reason: text);
+    }
+    model.setInput(info, '2001:db8::1');
+    await model.run(info);
+    expect(loaded.last, 'https://[2001:db8::1]/login');
+  });
+
+  // [EN] A local card starts the server with a token and loads its address; a server that does not start gives a message and no verdict.
+  // [CN] 本地卡片用令牌启动服务并加载其地址；服务启动失败时给出信息且不产生结论。
+  test('a local server card starts the server and loads from it', () async {
+    _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const server = MethodChannel('com.cyl.webview/CYLLocalServer');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+    final tokens = <String>[];
+    var fails = false;
+    messenger.setMockMethodCallHandler(server, (call) async {
+      calls.add(call.method);
+      if (call.method != 'start') return null;
+      if (fails) throw PlatformException(code: 'start_failed', message: 'no port');
+      tokens.add((call.arguments as Map)['token'] as String);
+      return <String, Object?>{'port': 4321, 'token': 'made'};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(server, null));
+    final loaded = <String>[];
+    final model = _model(load: (url, _) async {
+      loaded.add(url);
+      return null;
+    }, evaluate: (_) async => null);
+    final echo = model.infos.firstWhere((card) => card.id == 'localEcho');
+    await model.run(echo);
+    // [EN] A server left from before a hot restart has another token: it is stopped first. [CN] 热重启前遗留的服务使用另一个令牌：先停止它。
+    expect(calls, ['stop', 'start']);
+    expect(tokens.single, matches(RegExp(r'^[0-9a-f]{32}$')));
+    expect(loaded.last, 'http://127.0.0.1:4321/web/local/echo.html?auto=1&token=${tokens.single}');
+    calls.clear();
+    await model.run(echo);
+    expect(calls, ['start']);
+    expect(tokens.last, tokens.first);
+    fails = true;
+    loaded.clear();
+    final cookie = model.infos.firstWhere((card) => card.id == 'localCookie');
+    await model.run(cookie);
+    expect(model.message, contains('no port'));
+    expect(model.runs[cookie.id], isNull);
+    expect(loaded, isEmpty);
   });
 
   // [EN] A card without `fallbackToSystemDns` runs with true, a DNS case with its own value, and the app's value comes back after each run.
@@ -189,6 +260,30 @@ void main() {
     expect(model.message, contains('no proxy'));
     expect(model.outcomes[info.id], isNull);
     expect(model.runs[info.id], isNull);
+    expect(loads, 0);
+  });
+
+  // [EN] A field without the card's host is refused before anything loads: the normal DNS would answer and the card could pass.
+  // [CN] 缺少卡片主机的输入在加载前就被拒绝：否则由普通 DNS 应答，卡片可能误判通过。
+  test('a card does not run with a mapping that lacks its host', () async {
+    _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    var loads = 0;
+    final model = _model(
+        load: (_, _) async {
+          loads++;
+          return null;
+        },
+        evaluate: (_) async => null);
+    final info = model.infos.firstWhere((card) => card.id == 'dnsCorrectIp');
+    model.setInput(info, 'a.b=1.2.3.4');
+    await model.run(info);
+    expect(model.message, 'the mapping has no entry for github.com');
+    expect(model.runs[info.id], isNull);
+    model.setInput(info, ' ');
+    await model.run(info);
+    expect(model.message, 'type host=ip pairs, separated by commas');
     expect(loads, 0);
   });
 
@@ -306,6 +401,7 @@ void main() {
 /// [EN] Answers the HTTPDNS channel with a stored system-DNS flag (true at first); the result lists every value set.
 /// [CN] 用保存的系统 DNS 开关（初始为 true）应答 HTTPDNS channel；返回值记录每次设置的值。
 List<String> _mockHttpDns() {
+  _mockLocalServer();
   const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
   final calls = <String>[];
   var fallback = true;
@@ -326,14 +422,24 @@ List<String> _mockHttpDns() {
 CYLExampleTestModel _model({required Future<String?> Function(String, Duration) load, required Future<String?> Function(String) evaluate}) => CYLExampleTestModel(
       data: (jsonDecode(File('../../../Example-Shared/catalog/cyl_webview_scenarios.json').readAsStringSync()) as Map).cast<String, Object?>(),
       setView: ({required ajaxHook, required webViewPool, required reload}) async {},
+      reloadPage: () async {},
       load: load,
       evaluate: evaluate,
       ajaxHook: false,
       webViewPool: true,
     );
 
+// [EN] The local server plugin of the same device. [CN] 同一设备的本地服务插件。
+void _mockLocalServer() {
+  const server = MethodChannel('com.cyl.webview/CYLLocalServer');
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(server, (call) async => call.method == 'start' ? <String, Object?>{'port': 4321, 'token': 'made'} : null);
+  addTearDown(() => messenger.setMockMethodCallHandler(server, null));
+}
+
 // [EN] The HTTPDNS plugin of an Android device whose answers [answer] gives. [CN] 由 [answer] 给出应答的 Android HTTPDNS 插件。
 void _mockDns(Object? Function(String method) answer) {
+  _mockLocalServer();
   const dns = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(dns, (call) async => answer(call.method));
@@ -343,3 +449,100 @@ void _mockDns(Object? Function(String method) answer) {
 }
 
 Map _hostMapping(CYLExampleTestModel model) => model.shownToggles({'hostMapping'}).single;
+
+// [EN] Showcase (docs/Example-Showcase.md). [CN] 展示组。
+void showcaseTests() {
+  // [EN] The dns demo flips the proxy only: no new view, so the flip loads the page again itself. [CN] dns 示例只切换代理：不会换新视图，因此由切换本身重新加载页面。
+  test('Showcase: a flip that makes no new view loads the page again, after the proxy changed', () async {
+    final calls = <String>[];
+    _mockDns((method) {
+      calls.add(method);
+      return method == 'enable' ? true : null;
+    });
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final data = (jsonDecode(File('../../../Example-Shared/catalog/cyl_webview_scenarios.json').readAsStringSync()) as Map).cast<String, Object?>();
+    var view = (false, true);
+    final model = CYLExampleTestModel(
+      data: data,
+      // [EN] The page's rule: the same view settings make no new view and load nothing. [CN] 页面的规则：视图设置相同时不换视图，也不加载。
+      setView: ({required ajaxHook, required webViewPool, required reload}) async {
+        if ((ajaxHook, webViewPool) == view) return;
+        view = (ajaxHook, webViewPool);
+        if (reload) calls.add('load');
+      },
+      reloadPage: () async => calls.add('load'),
+      load: (_, _) async => null,
+      evaluate: (_) async => null,
+      ajaxHook: false,
+      webViewPool: true,
+    );
+    CYLShowcaseDemo demo(String id) => model.demos.firstWhere((d) => d.id == id);
+    await model.openDemo(demo('dns'));
+    calls.clear();
+    await model.flipDemo(demo('dns'));
+    expect(calls.where((call) => call == 'load'), hasLength(1));
+    expect(calls.indexOf('disable'), lessThan(calls.indexOf('load')));
+    await model.openDemo(demo('githubLogin'));
+    calls.clear();
+    await model.flipDemo(demo('githubLogin'));
+    expect(calls.where((call) => call == 'load'), hasLength(1));
+  });
+
+  test('Showcase: a second Open while one is opening does nothing', () async {
+    _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final model = _model(load: (_, _) async => null, evaluate: (_) async => null);
+    final demo = model.demos.firstWhere((d) => d.id == 'githubLogin');
+    final first = model.openDemo(demo);
+    expect(model.running, isNotNull);
+    expect(await model.openDemo(demo), isNull);
+    expect(await first, isNotNull);
+    expect(model.running, isNull);
+  });
+
+  testWidgets('Showcase: the panel route is popped only while it is the current one', (tester) async {
+    late BuildContext panel;
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: Navigator(key: navigator, onGenerateRoute: (_) => cylExampleRoute<void>((_) => const Text('browser')))));
+    void open() => navigator.currentState!.push<void>(cylExampleRoute<void>((context) {
+          panel = context;
+          return const Text('panel');
+        }));
+    open();
+    await tester.pumpAndSettle();
+    expect(cylPopCurrentRoute(panel), isTrue);
+    // [EN] Already on its way out: a second pop would take the Browser page. [CN] 正在退出：再次弹出会弹掉 Browser 页。
+    expect(cylPopCurrentRoute(panel), isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('browser'), findsOneWidget);
+  });
+
+  test('Showcase: opening a demo sets exactly its switches and gives the address to load; flipping turns the compared one', () async {
+    _mockHttpDns();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final views = <String>[];
+    final data = (jsonDecode(File('../../../Example-Shared/catalog/cyl_webview_scenarios.json').readAsStringSync()) as Map).cast<String, Object?>();
+    final model = CYLExampleTestModel(
+      data: data,
+      setView: ({required ajaxHook, required webViewPool, required reload}) async => views.add('$ajaxHook $reload'),
+      reloadPage: () async {},
+      load: (_, _) async => null,
+      evaluate: (_) async => null,
+      ajaxHook: false,
+      webViewPool: true,
+    );
+    CYLShowcaseDemo demo(String id) => model.demos.firstWhere((d) => d.id == id);
+    expect(await model.openDemo(demo('dns')), matches(r'^http://127\.0\.0\.1:\d+/web/showcase/dns\.html\?token=[0-9a-f]{32}$'));
+    expect(model.on, {'hostMapping'});
+    expect(await model.openDemo(demo('githubLogin')), 'https://github.com/login');
+    expect(model.on, {'ajaxHook'});
+    views.clear();
+    await model.flipDemo(demo('githubLogin'));
+    expect(model.on, isEmpty);
+    expect(views, ['false true']);
+  });
+}

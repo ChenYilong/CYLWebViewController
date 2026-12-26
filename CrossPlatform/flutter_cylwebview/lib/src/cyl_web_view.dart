@@ -104,6 +104,19 @@ class CYLWebViewController {
   /// [EN] Called when [address] changes. [CN] [address] 变化时调用。
   ValueChanged<String?>? onAddressChanged;
 
+  /// [EN] Whether [goBack] and a step forward can go anywhere, for the system Back key. Also called when nothing changed.
+  /// [CN] [goBack] 与前进是否有页面可去，用于系统返回键。即使没有变化也会调用。
+  void Function(bool canGoBack, bool canGoForward)? onHistoryChanged;
+
+  bool _canGoBack = false;
+  bool _canGoForward = false;
+
+  /// [EN] The last value reported; false before the first report. [CN] 最近一次上报的值；首次上报前为 false。
+  bool get canGoBack => _canGoBack;
+
+  /// [EN] As [canGoBack], for a step forward. [CN] 同 [canGoBack]，针对前进。
+  bool get canGoForward => _canGoForward;
+
   /// [EN] The last step of the page load the native container reported; null before the first page.
   /// [CN] 原生容器最近一次报告的加载状态；第一个页面之前为 null。
   CYLWebViewLoadState? get loadState => _loadState;
@@ -146,6 +159,21 @@ class CYLWebViewController {
     await _channel?.invokeMethod<void>('submitAddress', {'text': text});
   }
 
+  /// [EN] Goes back in the page's history. False when there is no page to go back to (the app then leaves), and
+  ///      without a native view (before the widget is built, and on platforms other than Android).
+  /// [CN] 在网页历史中后退。没有可后退的页面时返回 false（由 App 决定离开）；没有原生视图时（组件构建之前，以及 Android 以外的平台）也返回 false。
+  Future<bool> goBack() => _invokeLoadCommand('goBack');
+
+  /// [EN] Loads the page again; while the error page is shown, the address that failed. False without a native view.
+  /// [CN] 重新加载页面；错误页展示时加载失败的那个地址。没有原生视图时返回 false。
+  Future<bool> reload() => _invokeLoadCommand('reload');
+
+  /// [EN] Stops the load, as the stop button of the address field does. False without a native view.
+  /// [CN] 停止加载，与地址栏的停止按钮相同。没有原生视图时返回 false。
+  Future<bool> stopLoading() => _invokeLoadCommand('stopLoading');
+
+  Future<bool> _invokeLoadCommand(String method) async => await _channel?.invokeMethod<bool>(method) ?? false;
+
   /// [EN] Runs [script] in the shown page and returns the result as JSON text (Android: `WebView.evaluateJavascript`;
   ///      `jsonDecode` turns it into a value). Null without a native view.
   /// [CN] 在当前页面中执行 [script]，以 JSON 文本返回结果（Android：`WebView.evaluateJavascript`；用 `jsonDecode` 转成值）。
@@ -165,6 +193,11 @@ class CYLWebViewController {
   /// [EN] Called by [CYLWebView] when its `refreshEnabled` changes. [CN] [CYLWebView] 的 `refreshEnabled` 变化时由其调用。
   void setRefreshEnabled(bool enabled) {
     _channel?.invokeMethod<void>('setRefreshEnabled', {'enabled': enabled});
+  }
+
+  /// [EN] Called by [CYLWebView] when its `keepsServerErrorPage` changes. [CN] [CYLWebView] 的 `keepsServerErrorPage` 变化时由其调用。
+  void setKeepsServerErrorPage(bool keeps) {
+    _channel?.invokeMethod<void>('setKeepsServerErrorPage', {'keeps': keeps});
   }
 
   /// [EN] Called by [CYLWebView] when its native view exists. [CN] 原生视图创建后由 [CYLWebView] 调用。
@@ -189,6 +222,9 @@ class CYLWebViewController {
     _channel?.setMethodCallHandler(null);
     _channel = null;
     _viewId = null;
+    // [EN] No callback: this runs inside `dispose`. [CN] 不回调：本方法在 `dispose` 中执行。
+    _canGoBack = false;
+    _canGoForward = false;
   }
 
   Future<Object?> _handleMethodCall(MethodCall call) async {
@@ -211,6 +247,14 @@ class CYLWebViewController {
           onAddressChanged?.call(address);
         }
         return null;
+      case 'historyChanged':
+        final arguments = call.arguments;
+        if (arguments is Map) {
+          _canGoBack = arguments['canGoBack'] == true;
+          _canGoForward = arguments['canGoForward'] == true;
+          onHistoryChanged?.call(_canGoBack, _canGoForward);
+        }
+        return null;
       case 'addressBarTapped':
         onAddressBarTap?.call();
         return null;
@@ -224,6 +268,55 @@ class CYLWebViewController {
       default:
         throw MissingPluginException();
     }
+  }
+}
+
+/// [EN] Settings of the Android library for all web views: the pages the Ajax hook works for, with the names, syntax and
+///      default of iOS. No effect on other platforms.
+/// [CN] Android 库对所有 WebView 的设置：Ajax hook 生效的页面，名称、语法与默认值与 iOS 相同。其他平台无效果。
+class CYLJSBridgeConfig {
+  CYLJSBridgeConfig._();
+
+  static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLJSBridgeConfig');
+
+  /// [EN] The pages the Ajax hook works for, as origin rules ("*", "https://example.com", a "*." host, "https://").
+  ///      Default `*`. Each frame is matched by its own origin. A change holds from the load after it: a page that is loading meanwhile may keep the old script until a reload.
+  /// [CN] Ajax hook 生效的页面，以来源规则表示。默认 `*`。每个 frame 按自身的源匹配。修改自之后发起的加载起生效：修改时正在加载的页面可能沿用旧脚本，直到刷新。
+  static Future<void> setAjaxHookIncludedPageRules(Set<String> rules) => _set('setAjaxHookIncludedPageRules', rules);
+
+  /// [EN] The pages the Ajax hook is off for, whatever the included rules say. Default empty.
+  /// [CN] 无论包含规则如何都关闭 hook 的页面。默认为空。
+  static Future<void> setAjaxHookExcludedPageRules(Set<String> rules) => _set('setAjaxHookExcludedPageRules', rules);
+
+  static void Function(String event, Map<String, Object?> info)? _ajaxHookEventHandler;
+
+  /// [EN] Told about hooked requests, for the app's own log, with the names, fields and `(event, info)` shape of
+  ///      `ajaxHookEventHandler` of iOS; null stops it. Each hooked request ends in one of `requestFinished` (`method`,
+  ///      the final `url`, `status`, `size` in bytes of the body handed to the page, `time` in milliseconds; also for a
+  ///      status of 400 or more) and `requestFailed` (`url`, `error`); a request the page aborted in neither.
+  ///      `pageSwitchedHook` (`enabled`, `url`): a page switched its own hook. No headers, no cookies and no bodies.
+  /// [CN] 向 App 自己的日志报告被接管的请求，事件名、字段与 `(event, info)` 形式同 iOS 的 `ajaxHookEventHandler`；null 表示停止。
+  ///      每个被接管的请求以 `requestFinished`（`method`、最终 `url`、`status`、交给页面的 body 字节数 `size`、毫秒 `time`；
+  ///      状态码 400 及以上也算）或 `requestFailed`（`url`、`error`）之一结束；页面中止的请求两者都不上报。
+  ///      `pageSwitchedHook`（`enabled`、`url`）：页面切换了自己的 hook。不含请求头、Cookie 与 body。
+  static Future<void> setAjaxHookEventHandler(void Function(String event, Map<String, Object?> info)? handler) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    _ajaxHookEventHandler = handler;
+    _channel.setMethodCallHandler(handler == null ? null : _onNativeCall);
+    await _channel.invokeMethod<void>('setAjaxHookEventHandlerEnabled', {'enabled': handler != null});
+  }
+
+  static Future<void> _onNativeCall(MethodCall call) async {
+    final arguments = call.arguments;
+    if (call.method != 'ajaxHookEvent' || arguments is! Map) return;
+    final event = arguments['event'];
+    final info = arguments['info'];
+    if (event is String && info is Map) _ajaxHookEventHandler?.call(event, info.cast<String, Object?>());
+  }
+
+  static Future<void> _set(String method, Set<String> rules) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _channel.invokeMethod<void>(method, {'rules': rules.toList()});
   }
 }
 
@@ -248,6 +341,7 @@ class CYLWebView extends StatefulWidget {
     this.addressBarPlaceholder,
     this.addressBarOpensPage = false,
     this.refreshEnabled = true,
+    this.keepsServerErrorPage = false,
   });
 
   final CYLWebViewController controller;
@@ -318,6 +412,10 @@ class CYLWebView extends StatefulWidget {
   /// [CN] 在页面顶部下拉是否重新加载。组件存在期间可以更改。
   final bool refreshEnabled;
 
+  /// [EN] true keeps the page the server sent with a main frame answer of 401, 403 or 404: it counts as loaded. Default false: every status of 400 or more shows the error page. An answer with `Content-Length: 0` shows the error page. A change counts for the next answer. An empty answer without a `Content-Length` shows WebView's own error page and counts as loaded.
+  /// [CN] 为 true 时保留主 frame 的 401、403、404 应答中服务器发来的页面，视为加载成功。默认 false：任何不小于 400 的状态码都显示错误页。`Content-Length: 0` 的应答仍显示错误页。修改从下一个应答起生效。没有 `Content-Length` 的空应答显示 WebView 自带的错误页，并视为加载成功。
+  final bool keepsServerErrorPage;
+
   /// [EN] As [AndroidView.gestureRecognizers]. [CN] 同 [AndroidView.gestureRecognizers]。
   final Set<Factory<OneSequenceGestureRecognizer>>? gestureRecognizers;
 
@@ -333,6 +431,7 @@ class _CYLWebViewState extends State<CYLWebView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.addressBarVisible != widget.addressBarVisible) widget.controller.setAddressBarVisible(widget.addressBarVisible);
     if (oldWidget.refreshEnabled != widget.refreshEnabled) widget.controller.setRefreshEnabled(widget.refreshEnabled);
+    if (oldWidget.keepsServerErrorPage != widget.keepsServerErrorPage) widget.controller.setKeepsServerErrorPage(widget.keepsServerErrorPage);
   }
 
   @override
@@ -360,6 +459,7 @@ class _CYLWebViewState extends State<CYLWebView> {
         'addressBarPlaceholder': widget.addressBarPlaceholder,
         'addressBarOpensPage': widget.addressBarOpensPage,
         'refreshEnabled': widget.refreshEnabled,
+        'keepsServerErrorPage': widget.keepsServerErrorPage,
       },
       creationParamsCodec: const StandardMessageCodec(),
       gestureRecognizers: widget.gestureRecognizers,
@@ -460,6 +560,24 @@ class CYLWebViewHttpDns {
     await _channel.invokeMethod<void>('setHostMappings', {'hostMappings': hostMappings});
   }
 
+  /// [EN] Several IP literals per host, in order of preference: the next is tried when a connection fails. Replaces the
+  ///      mappings; no effect while disabled. Android: `CYLWebViewHttpDns.setHostAddresses`.
+  /// [CN] 每个域名的多个 IP 字面量（按优先顺序）：连接失败时尝试下一个。会替换映射；未启用时无效。
+  ///      Android：`CYLWebViewHttpDns.setHostAddresses`。
+  static Future<void> setHostAddresses(Map<String, List<String>> hostAddresses) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _channel.invokeMethod<void>('setHostAddresses', {'hostAddresses': hostAddresses});
+  }
+
+  /// [EN] How long the proxy waits for a connection, in milliseconds; null is the default of the core (10000). It reaches
+  ///      the running proxy and one started later. Android: `CYLWebViewHttpDns.connectTimeoutMillis`; no effect on other platforms.
+  /// [CN] 代理建立连接的超时（毫秒）；null 为核心默认值（10000）。作用于正在运行的代理以及之后启动的代理。
+  ///      Android：`CYLWebViewHttpDns.connectTimeoutMillis`；其他平台无效果。
+  static Future<void> setConnectTimeoutMillis(int? value) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _channel.invokeMethod<void>('setConnectTimeoutMillis', {'connectTimeoutMillis': value});
+  }
+
   /// [EN] Stops the proxy and restores the default routing. [CN] 停止代理并恢复默认路由。
   static Future<void> disable() async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
@@ -470,5 +588,54 @@ class CYLWebViewHttpDns {
   static Future<bool> isEnabled() async {
     if (defaultTargetPlatform != TargetPlatform.android) return false;
     return await _channel.invokeMethod<bool>('isEnabled') ?? false;
+  }
+}
+
+/// [EN] The web server on the phone (Android: `CYLLocalServer` of the Android library, see docs/Local-Server.md): loopback only, on a port the
+///      system picks. One server per Flutter engine; it stops with the engine. On other platforms there is none: [start] returns null.
+///      The app needs a Network Security Config that allows cleartext to `127.0.0.1` / `localhost`.
+/// [CN] 手机上的 Web 服务（Android：Android 库的 `CYLLocalServer`，见 docs/Local-Server.md）：只绑回环，端口由系统分配。每个 Flutter 引擎一个服务，
+///      随引擎停止。其他平台没有：[start] 返回 null。App 需要 Network Security Config 允许对 `127.0.0.1` / `localhost` 的明文流量。
+class CYLLocalServer {
+  CYLLocalServer._(this.port, this.token);
+
+  static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLLocalServer');
+
+  /// [EN] The port the server listens on. [CN] 服务监听的端口。
+  final int port;
+
+  /// [EN] The token every request must carry (`?token=` or the `x-cyl-token` header); null for a server without one.
+  /// [CN] 每个请求必须带上的令牌（`?token=` 或 `x-cyl-token` 头）；没有令牌的服务为 null。
+  final String? token;
+
+  /// [EN] `http://<host>:<port>`; `127.0.0.1` and `localhost` are two origins of one server. [CN] `http://<host>:<port>`；`127.0.0.1` 与 `localhost` 是同一服务的两个来源。
+  String origin({String host = '127.0.0.1'}) => 'http://$host:$port';
+
+  /// [EN] Starts the server, or returns the running one when [token], [exampleRoutes] and [allowedHosts] are the same; with other ones it
+  ///      throws. [exampleRoutes] (off by default): the built-in endpoints (`/echo`, `/sso/*`, `/status/<n>`, `/slow`, `/cookie`, `/dns`) and,
+  ///      under `/web/`, the app's Android assets folder `web`; without them every path answers 404. They always want a token: without a
+  ///      [token] one is made and returned as `token`. An empty token is refused. Only the Host names `127.0.0.1`, `localhost`, `[::1]` and
+  ///      [allowedHosts] are answered. After a hot restart the old server still runs; call [stop] first when the token is made anew.
+  /// [CN] 启动服务；[token]、[exampleRoutes] 与 [allowedHosts] 相同时返回正在运行的服务，不同时抛出异常。[exampleRoutes]（默认关闭）：内置接口
+  ///      （`/echo`、`/sso/*`、`/status/<n>`、`/slow`、`/cookie`、`/dns`），以及在 `/web/` 下提供 App 的 Android assets 目录 `web`；不启用时
+  ///      任何路径都返回 404。这些接口总是需要令牌：未给 [token] 时生成一个并在 `token` 中返回。空令牌会被拒绝。只应答 Host 为 `127.0.0.1`、
+  ///      `localhost`、`[::1]` 与 [allowedHosts] 的请求。热重启后旧服务仍在运行；重新生成令牌时请先调用 [stop]。
+  static Future<CYLLocalServer?> start({String? token, bool exampleRoutes = false, List<String> allowedHosts = const []}) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return null;
+    final started = await _channel
+        .invokeMapMethod<String, Object?>('start', {'token': token, 'exampleRoutes': exampleRoutes, 'allowedHosts': allowedHosts});
+    return started == null ? null : CYLLocalServer._(started['port']! as int, started['token'] as String?);
+  }
+
+  /// [EN] Stops the server; also one whose [start] has not answered yet. [CN] 停止服务；也包括 [start] 尚未返回的服务。
+  static Future<void> stop() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    await _channel.invokeMethod<void>('stop');
+  }
+
+  /// [EN] True while the server listens. [CN] 服务监听中时为 true。
+  static Future<bool> isRunning() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    return await _channel.invokeMethod<bool>('isRunning') ?? false;
   }
 }

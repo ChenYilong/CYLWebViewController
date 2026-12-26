@@ -269,6 +269,10 @@ test('showcase: ids, bilingual text, known switches, compare mode and platforms'
       const toggle = config.toggles.find((t) => t.id === id)
       for (const p of d.platforms) assert.ok(toggle.api && toggle.api[p], `${d.id}: switch ${id} has no API on ${p}, so the demo cannot run there`)
     }
+    // [EN] An app with one web view shows the halves one after the other, so it has its own words. [CN] 只有一个 WebView 的 App 先后显示两半，因此另有文字。
+    if (d.compare === 'sideBySide') {
+      for (const key of ['sequentialPromise', 'sequentialCaption']) assert.ok(d[key] && d[key].en && d[key].cn, `${d.id}: ${key} needs en and cn text`)
+    }
     if (d.mapping) assert.ok(d.switches.hostMapping === true, `${d.id}: a mapping needs hostMapping on`)
   }
 })
@@ -384,4 +388,15 @@ test('the documents say that the HarmonyOS example server needs a token', () => 
     const text = fs.readFileSync(path.join(root, doc), 'utf8')
     assert.doesNotMatch(text, /HarmonyOS (example )?server takes no token|HarmonyOS servers?, which run without a token|鸿蒙示例服务不使用令牌|鸿蒙服务照常工作/, doc)
   }
+})
+
+// [EN] A card that expects a failure may name the text of it, so another failure does not pass. [CN] 期望失败的卡片可写明失败文字，使别的失败不算通过。
+test('loadErrorContains: only with expectLoadFail, and on the two local failure cards', () => {
+  const all = [...config.localServerScenarios, ...config.dnsPollutionCases, ...config.scenarios]
+  for (const s of all.filter((x) => x.loadErrorContains !== undefined)) {
+    assert.ok(typeof s.loadErrorContains === 'string' && s.loadErrorContains.length > 0, `${s.id}: loadErrorContains is a text`)
+    assert.strictEqual(s.expectLoadFail, true, `${s.id}: loadErrorContains without expectLoadFail`)
+  }
+  const text = Object.fromEntries(all.filter((x) => x.loadErrorContains).map((x) => [x.id, x.loadErrorContains]))
+  assert.deepStrictEqual(text, { localStatus: 'HTTP 503', localDnsUnmapped: 'ERR_NAME_NOT_RESOLVED' })
 })

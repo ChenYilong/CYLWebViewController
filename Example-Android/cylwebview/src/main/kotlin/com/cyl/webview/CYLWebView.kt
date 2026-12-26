@@ -1,12 +1,15 @@
 package com.cyl.webview
 
 import android.content.Context
+import android.app.Activity
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.AttributeSet
 import android.os.Build
 import android.webkit.JsPromptResult
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -43,11 +46,39 @@ open class CYLWebView @JvmOverloads constructor(
     var isRenderProcessGone: Boolean = false
         internal set
 
-    // [EN] Set by CYLWebViewPool when the web view goes back to the pool: the history is cleared when the first page
-    //      of the next use has finished (`clearHistory` keeps the current entry, so it must not run on the blank page).
-    // [CN] WebView 归还复用池时由 CYLWebViewPool 设置：下一次使用的第一个页面加载完成时清空历史
+    // [EN] Fed by CYLWebViewPool and CYLWebViewClient: the history is cleared when the first page of the next use is
+    //      committed (`clearHistory` keeps the current entry, so it must not run on the blank page).
+    // [CN] 由 CYLWebViewPool 与 CYLWebViewClient 驱动：下一次使用的第一个页面提交时清空历史
     //      （`clearHistory` 会保留当前条目，因此不能在空白页上执行）。
-    internal var clearsHistoryOnNextPage = false
+    internal val pooledHistory = CYLPooledHistory()
+    internal val clearsHistoryOnNextPage: Boolean get() = pooledHistory.pending
+
+    override fun loadDataWithBaseURL(baseUrl: String?, data: String, mimeType: String?, encoding: String?, historyUrl: String?) {
+        if (baseUrl == null || baseUrl == "about:blank") pooledHistory.appPageComing()
+        super.loadDataWithBaseURL(baseUrl, data, mimeType, encoding, historyUrl)
+    }
+
+    // [EN] The open `<input type="file">` request of the page, answered once (CYLFileChooser).
+    // [CN] 页面当前未完成的 `<input type="file">` 请求，只应答一次（CYLFileChooser）。
+    internal val fileRequest = CYLPendingAnswer<List<Uri>>()
+
+    /**
+     * [EN] The activity this web view is in, for a host whose views do not have the activity as their context (the
+     *      React Native package sets it). It also helps a web view that is kept when its activity is made again. Not needed
+     *      otherwise.
+     * [CN] 本 WebView 所在的 Activity，供视图的 context 不是 Activity 的宿主使用（React Native 包会设置它）。Activity 重建而 WebView 被保留时
+     *      它也有用。其他情况无需设置。
+     */
+    var activityProvider: (() -> Activity?)? = null
+
+    // [EN] Set by a package that hosts the web view (the Flutter plugin); the app's `CYLFileChooser.openerWithoutActivity` is asked before it.
+    // [CN] 由承载 WebView 的宿主包（Flutter 插件）设置；App 的 `CYLFileChooser.openerWithoutActivity` 先于它被询问。
+    internal var hostFileChooserOpener: CYLFileChooserOpener? = null
+
+    override fun destroy() {
+        fileRequest.cancel()
+        super.destroy()
+    }
 
     // [EN] The modules the engine registered itself; a pooled web view keeps only these between uses.
     // [CN] 引擎自己注册的模块；池中的 WebView 在两次使用之间只保留这些。
@@ -74,19 +105,28 @@ object CYLRenderProcessGonePolicy {
     fun handles(isCYLWebView: Boolean): Boolean = isCYLWebView
 }
 
+/**
+ * [EN] The client of a [CYLWebView]. A subclass calls `super` in `onPageStarted` and `doUpdateVisitedHistory`: without
+ *      both, a pooled web view keeps the history of the screen before.
+ * [CN] [CYLWebView] 的 client。子类须在 `onPageStarted` 与 `doUpdateVisitedHistory` 中调用 `super`：缺少任一个，
+ *      复用池中的 WebView 会保留上一个页面的历史。
+ */
 open class CYLWebViewClient : WebViewClient() {
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         super.onPageStarted(view, url, favicon)
+        (view as? CYLWebView)?.pooledHistory?.started(url)
         CYLJSBridgeEngine.engineOf(view)?.onPageStarted(url)
     }
 
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
         CYLJSBridgeEngine.engineOf(view)?.onPageFinished()
-        if (view is CYLWebView && view.clearsHistoryOnNextPage && url != null && url != "about:blank") {
-            view.clearsHistoryOnNextPage = false
-            view.clearHistory()
-        }
+    }
+
+    // [EN] The history of the screen before goes away when the first page of the next use is committed. [CN] 下一次使用的首个页面提交时，清除上一个页面的历史。
+    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+        super.doUpdateVisitedHistory(view, url, isReload)
+        if (view is CYLWebView && view.pooledHistory.clearsNow(url)) view.clearHistory()
     }
 
     // [EN] Without this override a gone render process ends the whole app (API 26 and later).
@@ -95,6 +135,7 @@ open class CYLWebViewClient : WebViewClient() {
         if (!CYLRenderProcessGonePolicy.handles(view is CYLWebView)) return super.onRenderProcessGone(view, detail)
         val webView = view as CYLWebView
         webView.isRenderProcessGone = true
+        webView.fileRequest.cancel()
         val didCrash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail.didCrash()
         val listener = webView.onRenderProcessGone
         if (listener != null) {
@@ -119,6 +160,18 @@ open class CYLWebViewClient : WebViewClient() {
  */
 open class CYLWebChromeClient : WebChromeClient() {
     override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+
+    // [EN] `<input type="file">` (CYLFileChooser). True: the callback is answered here, now or later.
+    // [CN] `<input type="file">`（CYLFileChooser）。返回 true：回调由这里应答，可能是现在或稍后。
+    override fun onShowFileChooser(
+        webView: WebView,
+        filePathCallback: ValueCallback<Array<Uri>>,
+        fileChooserParams: FileChooserParams,
+    ): Boolean {
+        if (webView !is CYLWebView) return super.onShowFileChooser(webView, filePathCallback, fileChooserParams)
+        CYLFileChooser.open(webView, filePathCallback, fileChooserParams)
+        return true
+    }
 
     override fun onJsPrompt(view: WebView, url: String?, message: String?, defaultValue: String?, result: JsPromptResult): Boolean {
         if (CYLJSBridgeEngine.engineOf(view)?.handleJsPrompt(url, message, defaultValue, result) == true) return true

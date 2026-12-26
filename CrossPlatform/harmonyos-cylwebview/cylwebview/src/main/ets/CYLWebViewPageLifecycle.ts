@@ -135,3 +135,13 @@ export class CYLWebViewPageLifecycle {
     this.destroyed = true;
   }
 }
+
+/**
+ * [EN] Whether a main frame answer of [status] keeps the page the server sent (`keepsServerErrorPage`): 401, 403 and 404 only,
+ *      and not an answer with `Content-Length: 0`, which has no page.
+ * [CN] 主 frame 的 [status] 应答是否保留服务器发来的页面（`keepsServerErrorPage`）：仅 401、403、404，且 `Content-Length: 0`
+ *      的应答没有页面，不保留。
+ */
+export function cylKeepsServerPage(keeps: boolean, status: number, contentLength: string | undefined): boolean {
+  return keeps && (status === 401 || status === 403 || status === 404) && (contentLength === undefined || contentLength.trim() !== '0');
+}

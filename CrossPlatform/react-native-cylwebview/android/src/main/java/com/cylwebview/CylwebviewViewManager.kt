@@ -50,6 +50,11 @@ class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewVie
     view?.applyRefreshEnabled(value)
   }
 
+  @ReactProp(name = "keepsServerErrorPage", defaultBoolean = false)
+  override fun setKeepsServerErrorPage(view: CylwebviewView?, value: Boolean) {
+    view?.keepsServerErrorPage = value
+  }
+
   @ReactProp(name = "addressBarEditable", defaultBoolean = true)
   override fun setAddressBarEditable(view: CylwebviewView?, value: Boolean) {
     view?.addressBarEditable = value
@@ -69,6 +74,18 @@ class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewVie
     if (text != null) view?.loadAddress(text)
   }
 
+  override fun goBack(view: CylwebviewView?) {
+    view?.goBack()
+  }
+
+  override fun reload(view: CylwebviewView?) {
+    view?.reload()
+  }
+
+  override fun stopLoading(view: CylwebviewView?) {
+    view?.stopLoading()
+  }
+
   override fun dispatchEvent(view: CylwebviewView?, eventName: String?, data: String?) {
     if (eventName != null) view?.dispatchEventToPage(eventName, data)
   }
@@ -86,6 +103,7 @@ class CylwebviewViewManager : SimpleViewManager<CylwebviewView>(), CylwebviewVie
     "topBridgeMessage" to mapOf("registrationName" to "onBridgeMessage"),
     "topBridgeReady" to mapOf("registrationName" to "onBridgeReady"),
     "topAddressChange" to mapOf("registrationName" to "onAddressChange"),
+    "topHistoryChange" to mapOf("registrationName" to "onHistoryChange"),
     "topAddressBarPress" to mapOf("registrationName" to "onAddressBarPress"),
     "topLoadStateChange" to mapOf("registrationName" to "onLoadStateChange"),
   )

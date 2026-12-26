@@ -123,10 +123,17 @@ void main() {
     // [EN] A TODO scenario is Not run with "Cannot run yet", the JVM-covered case is Not run too (as Android). [CN] TODO 场景为 Not run（“Cannot run yet”），JVM 覆盖的用例同样为 Not run（同 Android）。
     expect(cards['githubLoginPost']!.kind, CYLKind.todo);
     expect(cards['dnsFailoverNextIp']!.automatedBy, startsWith('CYLWebViewHttpDnsFailoverTest'));
-    // [EN] Flutter only: the local web server is Android's. [CN] 仅 Flutter：本地服务是 Android 的。
-    expect(cards['localEcho']!.kind, CYLKind.unavailable);
-    expect(cards['dnsBurst']!.reason, cylNeedsLocalServer);
-    expect(cards['localSelfCheck']!.kind, CYLKind.automated);
+    // [EN] Flutter only: the local web server is Android's; without it the card says so. [CN] 仅 Flutter：本地服务是 Android 的；没有时卡片说明原因。
+    final without = {for (final info in cylScenarioInfos(data, 'en', localServer: false)) info.id: info};
+    expect(without['localEcho']!.kind, CYLKind.unavailable);
+    expect(without['dnsBurst']!.reason, cylNeedsLocalServer);
+    expect(cards['localEcho']!.kind, CYLKind.automated);
+    expect(cards['localEcho']!.url, 'http://127.0.0.1:{port}/web/local/echo.html?auto=1&token={token}');
+    expect(cards['localCookie']!.url, 'http://127.0.0.1:{port}/cookie?token={token}');
+    expect(cards['dnsBurst']!.kind, CYLKind.automated);
+    // [EN] The page needs routes the built-in server has not: it would report a pass without running a case. [CN] 该页面需要内置服务没有的路由：否则一个用例都不运行也会报告通过。
+    expect(cards['localSelfCheck']!.kind, CYLKind.unavailable);
+    expect(cards['localSelfCheck']!.reason, allOf(contains('/beacon'), contains('/form'), contains('/r302'), contains('/setc')));
     // [EN] Which switch Compare turns off. [CN] “对比”关闭哪个开关。
     expect(cards['githubLogin']!.compareSwitch, 'ajaxHook');
     expect(cards['localEcho']!.compareSwitch, 'ajaxHook');
@@ -142,12 +149,13 @@ void main() {
     expect(cards['dnsBaseline']!.expectLoadFail, isFalse);
     // [EN] Run all: automated, no real IP, not manual, not ported, no TODO. [CN] 全部运行：可自动、无需真实 IP、非手动、已移植、无 TODO。
     final queue = cylRunAll(cards.values.toList()).map((i) => i.id).toList();
-    for (final id in ['dnsCorrectIp', 'dnsIpInUrl', 'dnsInvalidSystemDns', 'dnsIspSpecific', 'githubLoginPost', 'dnsFailoverNextIp', 'localEcho', 'dnsBurst']) {
+    for (final id in ['dnsCorrectIp', 'dnsIpInUrl', 'dnsInvalidSystemDns', 'dnsIspSpecific', 'githubLoginPost', 'dnsFailoverNextIp']) {
       expect(queue, isNot(contains(id)), reason: id);
     }
-    for (final id in ['githubLogin', 'dnsBaseline', 'dnsPollutedLoopback', 'dnsBadIpFallsBack', 'localSelfCheck']) {
+    for (final id in ['githubLogin', 'dnsBaseline', 'dnsPollutedLoopback', 'dnsBadIpFallsBack', 'localEcho', 'dnsBurst']) {
       expect(queue, contains(id), reason: id);
     }
+    expect(queue, isNot(contains('localSelfCheck')));
     expect(cards['dnsCorrectIp']!.needsRealIp, isTrue);
     expect(cards['dnsIpInUrl']!.needsRealIp, isTrue);
     expect(cards['dnsCorrectIp']!.defaultFieldText, 'github.com=<real IP>');
@@ -174,5 +182,69 @@ void main() {
     expect(cylShorten('"Sign in"'), 'Sign in');
     expect(cylShorten(null), 'null');
     expect(cylShorten('x' * 70), '${'x' * 57}...');
+  });
+  // [EN] The case with the IP in the url does not run without an IP: its failed load would count as a pass.
+  // [CN] URL 中写 IP 的用例没有 IP 时不运行：否则加载失败会被算作通过。
+  test('only an IP literal goes into the url, IPv6 in one pair of brackets', () {
+    for (final bad in ['', ' ', 'abc', '1.2.3', '1.2.3.256', '<real IP>', ':::', '1.2.3.4:80', '1::2::3', '12345::', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '[::1]']) {
+      expect(cylIsIpLiteral(bad), isFalse, reason: bad);
+    }
+    for (final good in ['1.2.3.4', '255.255.255.255', '::', '::1', '2001:db8::1', '1:2:3:4:5:6:7:8', '::ffff:1.2.3.4']) {
+      expect(cylIsIpLiteral(good), isTrue, reason: good);
+    }
+    const url = 'https://<real IP>/login';
+    for (final bad in ['', ' ', 'abc', '[]', '[1.2.3.4]', '<real IP>']) {
+      expect(cylRefusesUrlIp(url, bad), isTrue, reason: bad);
+    }
+    for (final good in [' 1.2.3.4 ', '2001:db8::1', '[2001:db8::1]']) {
+      expect(cylRefusesUrlIp(url, good), isFalse, reason: good);
+    }
+    expect(cylRefusesUrlIp('https://a.example/', ''), isFalse);
+    expect(cylUrlWithIp(url, ' 1.2.3.4 '), 'https://1.2.3.4/login');
+    expect(cylUrlWithIp(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
+    expect(cylUrlWithIp(url, '[2001:db8::1]'), 'https://[2001:db8::1]/login');
+  });
+
+  // [EN] The rule of the Android panel (cylMappingRefusal). [CN] 与 Android 面板（cylMappingRefusal）同一规则。
+  test('a card with a mapping of its own is refused without one for each of its hosts', () {
+    const own = {'github.com': '1.1.1.1'};
+    const typed = <(String, String?)>[
+      ('GitHub.com=1.2.3.4', null),
+      ('github.com=[2001:db8::1]', null),
+      ('github.com=[[::1]]', 'type host=ip pairs, separated by commas'),
+      ('github.com=[1.2.3.4]', 'type host=ip pairs, separated by commas'),
+      ('github.com=example.com', 'type host=ip pairs, separated by commas'),
+      ('github.com', 'type host=ip pairs, separated by commas'),
+      ('', 'type host=ip pairs, separated by commas'),
+      ('a.b=1.2.3.4', 'the mapping has no entry for github.com'),
+    ];
+    for (final (text, message) in typed) {
+      expect(cylMappingRefusal(own, true, text), message, reason: text);
+    }
+    expect(cylMappingRefusal({'github.com': '1', 'c.d': '1'}, true, 'github.com=1.2.3.4'), 'the mapping has no entry for c.d');
+    expect(cylMappingRefusal(own, false, ''), isNull);
+    expect(cylMappingRefusal(const {}, true, ''), isNull);
+  });
+
+  test('an expected failure with another text does not pass', () {
+    bool passed(String? error, String? wanted) => cylPanelRun(expectLoadFail: true, loaded: false, loadError: error, loadErrorContains: wanted).passed;
+    expect(passed('HTTP 503', 'HTTP 503'), isTrue);
+    expect(passed('net::ERR_CONNECTION_REFUSED', 'HTTP 503'), isFalse);
+    expect(passed(null, 'HTTP 503'), isFalse);
+    expect(passed('anything', null), isTrue);
+  });
+
+  test('an IP part with a leading zero is refused', () {
+    for (final text in ['08.8.8.8', '01.2.3.4', '010.0.0.1', '::1.2.3.04']) {
+      expect(cylIsIpLiteral(text), isFalse, reason: text);
+    }
+    for (final text in ['0.0.0.0', '10.0.0.1', '::1.2.3.4', '2001:0db8::1']) {
+      expect(cylIsIpLiteral(text), isTrue, reason: text);
+    }
+  });
+
+  test('a failure with another text is not called a load', () {
+    final run = cylPanelRun(expectLoadFail: true, loaded: false, loadError: 'net::ERR_CONNECTION_REFUSED', loadErrorContains: 'HTTP 503');
+    expect(cylSingle(run, true).summary, 'Page did not load, but not with the error this scenario expects');
   });
 }

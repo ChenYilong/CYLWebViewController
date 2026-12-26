@@ -1,4 +1,4 @@
-// [EN] The ajax module with a fake network, cookie store and codec. UNVERIFIED on a device. [CN] 用替身网络、Cookie 存储与编解码测试 ajax 模块；未在设备上验证。
+// [EN] The ajax module with a fake network, cookie store and codec. The module has run on an emulator, not on a physical device. [CN] 用替身网络、Cookie 存储与编解码测试 ajax 模块；该模块在模拟器上运行过，未在真机上运行。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './cyl-ts-import.mjs';
@@ -936,8 +936,8 @@ test('the states before the last one name the address after the redirects', asyn
 test('a new page keeps a sent keepalive request running, with no message to the page', async () => {
   const answers = [];
   const t = make(() => new Promise((resolve) => answers.push(resolve)));
-  const ended = [];
-  t.mod.onRequestFinished = (url, status) => ended.push(status);
+  const events = [];
+  t.mod.eventHandler = (event, info) => events.push([event, info]);
   t.call('open', { id: 1, method: 'GET', url: '/kept', href: page, async: true, keepalive: true });
   t.call('send', { id: 1 });
   t.call('open', { id: 2, method: 'GET', url: '/other', href: page, async: true });
@@ -949,7 +949,8 @@ test('a new page keeps a sent keepalive request running, with no message to the 
   answers.forEach((resolve) => resolve(reply(200)));
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(t.scripts.length, before);
-  assert.ok(ended.includes(200), 'the keepalive request got its answer');
+  // [EN] Only the keepalive request is reported; nothing of its body reaches a page. [CN] 只上报 keepalive 请求；其 body 不交给任何页面。
+  assert.deepEqual(events.map(([event, info]) => [event, info.status, info.size]), [['requestFinished', 200, 0]]);
 });
 
 test('cancelAll of a switched-off hook ends keepalive requests too', () => {
@@ -1005,4 +1006,129 @@ test('abort reaches the running and the waiting keepalive requests', async () =>
   pools.abort('1');
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual([...log].sort(), ['cancel 1', 'end 1', 'end 3', 'start 1', 'start 2', 'start 4']);
+});
+
+// [EN] `ajaxMaxResponseBytes` with binary answers: the limit itself passes as bytes, one byte more is an error with no data.
+// [CN] 二进制应答与 `ajaxMaxResponseBytes`：恰好等于上限按字节返回，多一个字节则报错且不带数据。
+test('a binary answer at ajaxMaxResponseBytes arrives whole, one byte above it is refused', async () => {
+  const bytes = (n) => Uint8Array.from({ length: n }, (_, i) => (i * 7 + 200) % 256);
+  for (const responseType of ['arraybuffer', 'blob']) {
+    for (const [size, fits] of [[16, true], [17, false]]) {
+      const t = make(() => ({ ...reply(200, { 'Content-Type': 'application/octet-stream' }), body: bytes(size) }));
+      t.mod.maxResponseBytes = 16;
+      t.call('open', { id: 1, method: 'GET', url: '/bin', href: page, async: true });
+      t.call('send', { id: 1, responseType });
+      await t.done();
+      assert.equal(t.sent[0].maxResponseBytes, 16);
+      const last = t.props().at(-1);
+      const name = responseType + ' ' + size;
+      if (fits) {
+        assert.equal(last.status, 200, name);
+        assert.equal(last.responseText, '', name);
+        assert.deepEqual(Buffer.from(last.responseBase64, 'base64'), Buffer.from(bytes(size)), name);
+      } else {
+        assert.equal(last.errorType, 'error', name);
+        assert.equal(last.status, 0, name);
+        assert.equal('responseBase64' in last, false, name);
+      }
+    }
+  }
+});
+
+// [EN] `requestFinished` / `requestFailed`: one for each hooked request, none for a request the page aborts.
+// [CN] `requestFinished` / `requestFailed`：每个被接管请求恰好一个；页面中止的请求没有。
+const observed = (answer) => {
+  const t = make(answer);
+  const events = [];
+  t.mod.eventHandler = (event, info) => events.push([event, info]);
+  return { ...t, events };
+};
+
+test('a finished request is reported with its method, final address, status, body size and time, and nothing else', async () => {
+  const t = observed((r, n) => n === 1 ? reply(302, { Location: '/home#top' }) : reply(200, {}, 'home'));
+  t.call('open', { id: 1, method: 'post', url: 'https://user:secret@example.com/session', href: page, async: true });
+  t.call('send', { id: 1, bodyType: 'String', value: 'x' });
+  await t.done();
+  assert.equal(t.events.length, 1);
+  const [event, info] = t.events[0];
+  assert.equal(event, 'requestFinished');
+  assert.deepEqual(Object.keys(info).sort(), ['method', 'size', 'status', 'time', 'url']);
+  assert.deepEqual([info.method, info.url, info.status, info.size], ['POST', 'https://example.com/home', 200, 4]);
+  assert.ok(Number.isInteger(info.time) && info.time >= 0);
+});
+
+test('a status of 400 or more is a finished request', async () => {
+  const t = observed(() => reply(503, {}, 'busy'));
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: page, async: true });
+  t.call('send', { id: 1 });
+  await t.done();
+  assert.deepEqual(t.events.map(([event, info]) => [event, info.status]), [['requestFinished', 503]]);
+});
+
+test('every failure and refusal is one requestFailed with the address and a text', async () => {
+  const t = observed(() => Promise.reject(Object.assign(new Error('down'), { code: 7 })));
+  const only = async (id, url) => {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(t.events.length, 1, url);
+    const [event, info] = t.events.pop();
+    assert.equal(event, 'requestFailed');
+    assert.deepEqual(Object.keys(info).sort(), ['error', 'url']);
+    assert.equal(info.url, url);
+    assert.ok(info.error.length > 0, id);
+  };
+  t.call('open', { id: 1, method: 'GET', url: '/down', href: page, async: true });
+  t.call('send', { id: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  // [EN] The app gets the real message, as on iOS; the page keeps its fixed text. [CN] App 得到原始错误消息（同 iOS）；页面仍是固定文本。
+  assert.match(t.events[0][1].error, /down/);
+  assert.equal(t.props().at(-1).statusText, 'network error 7');
+  await only(1, 'https://example.com/down');
+  t.call('open', { id: 2, method: 'BREW', url: '/brew#x', href: page, async: true });
+  await only(2, 'https://example.com/brew');
+  t.call('open', { id: 3, method: 'GET', url: '/sync', href: page, async: false });
+  t.call('send', { id: 3 }, () => {});
+  await only(3, 'https://example.com/sync');
+  t.mod.pageHooked = () => false;
+  t.call('open', { id: 4, method: 'GET', url: '/outside', href: page, async: true });
+  t.call('send', { id: 4 });
+  await only(4, 'https://example.com/outside');
+});
+
+test('a request the page aborts reports nothing, and a handler that throws does not stop the answer', async () => {
+  const answers = [];
+  const t = observed(() => new Promise((resolve) => answers.push(resolve)));
+  t.call('open', { id: 1, method: 'GET', url: '/a', href: page, async: true });
+  t.call('send', { id: 1 });
+  t.call('abort', { id: 1 });
+  answers[0](reply(200));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(t.events, []);
+  t.mod.eventHandler = () => { throw new Error('the app'); };
+  t.call('open', { id: 2, method: 'GET', url: '/b', href: page, async: true });
+  t.call('send', { id: 2 });
+  answers[1](reply(200, {}, 'ok'));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(t.props().at(-1).responseText, 'ok');
+});
+
+test('a page switch of an allowed page is told to the app, with the page’s address', () => {
+  const t = observed(reply(200, {}, 'ok'));
+  t.mod.pageAddress = () => 'https://user:secret@example.com/a#b';
+  const answers = [];
+  t.call('setAjaxHookEnabled', { enable: 0 }, (r) => answers.push(r.enabled));
+  t.call('setAjaxHookEnabled', { enable: 1 }, (r) => answers.push(r.enabled), 'https://frame.example');
+  assert.deepEqual(answers, [false, true]);
+  assert.deepEqual(t.events, [['pageSwitchedHook', { enabled: false, url: 'https://example.com/a' }], ['pageSwitchedHook', { enabled: true, url: 'https://example.com/a' }]]);
+});
+
+test('a switch of the app, a sync one or one of a page outside the rules is not reported', () => {
+  const t = observed(reply(200, {}, 'ok'));
+  t.mod.pageHooked = (caller) => caller !== 'https://ads.example';
+  const answers = [];
+  const cb = (r) => answers.push(r.enabled);
+  t.call('setAjaxHookEnabled', { enable: 1 }, cb, null);
+  t.call('setAjaxHookEnabled', { enable: 1 }, cb, 'https://ads.example');
+  t.mod.methods.get('setAjaxHookEnabled')({ enable: 1 }, cb, 'https://example.com', true);
+  assert.deepEqual(answers, [false, false]);
+  assert.deepEqual(t.events, []);
 });

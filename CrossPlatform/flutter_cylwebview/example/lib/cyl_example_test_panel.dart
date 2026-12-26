@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:cyl_search_view_controller/cyl_search_view_controller.dart';
 import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'cyl_example_event_log.dart';
 import 'cyl_example_data.dart';
 import 'cyl_example_pages.dart';
 import 'cyl_example_panel_logic.dart';
+import 'cyl_example_showcase.dart';
 
 /// [EN] The platform key of Example-Shared/catalog/cyl_webview_scenarios.json. [CN] cyl_webview_scenarios.json 中本平台的键。
 const String cylTestPlatform = 'flutter';
@@ -21,11 +25,11 @@ const int cylAskAgainTimes = 16;
 Duration cylAskAgainDelay = const Duration(milliseconds: 500);
 
 /// [EN] The switches this example has a Dart call for (docs/Example-Test-Panel.md): `enableAjaxHook` and `useWebViewPool`
-///      are creation parameters of [CYLWebView], so a change makes a new view; `hostMapping` is [CYLWebViewHttpDns].
+///      are creation parameters of [CYLWebView], so a change makes a new view; `hostMapping` is [CYLWebViewHttpDns], `eventLog` is [CYLExampleEventLog].
 ///      A switch of the data file that is not here is shown disabled, whatever its `api` says.
 /// [CN] 本示例有 Dart 调用可用的开关（docs/Example-Test-Panel.md）：`enableAjaxHook` 与 `useWebViewPool` 是 [CYLWebView] 的创建参数，
-///      变化会生成新的视图；`hostMapping` 对应 [CYLWebViewHttpDns]。数据文件中不在此列的开关一律显示为不可用，不论其 `api` 写了什么。
-const Set<String> cylTestLiveToggles = {'ajaxHook', 'webViewPool', 'hostMapping'};
+///      变化会生成新的视图；`hostMapping` 对应 [CYLWebViewHttpDns]，`eventLog` 对应 [CYLExampleEventLog]。数据文件中不在此列的开关一律显示为不可用，不论其 `api` 写了什么。
+const Set<String> cylTestLiveToggles = {'ajaxHook', 'webViewPool', 'hostMapping', 'eventLog'};
 
 String _text(Object? value) => value == null ? 'null' : (value is num && value.isFinite && value == value.truncateToDouble() ? '${value.toInt()}' : '$value');
 
@@ -62,19 +66,42 @@ class CYLExampleTestModel extends ChangeNotifier {
     required this.setView,
     required this.load,
     required this.evaluate,
+    required this.reloadPage,
     required bool ajaxHook,
     required bool webViewPool,
-    String languageCode = 'en',
-  })  : on = {if (ajaxHook) 'ajaxHook', if (webViewPool) 'webViewPool'},
-        infos = cylScenarioInfos(data, languageCode);
+    this.languageCode = 'en',
+    CYLExampleEventLog? events,
+  })  : events = events ?? CYLExampleEventLog.instance,
+        demos = cylShowcaseDemos(data, languageCode, androidCore: defaultTargetPlatform == TargetPlatform.android),
+        on = {if (ajaxHook) 'ajaxHook', if (webViewPool) 'webViewPool'},
+        infos = cylScenarioInfos(data, languageCode, localServer: defaultTargetPlatform == TargetPlatform.android) {
+    this.events.addListener(notifyListeners);
+  }
+
+  /// [EN] The switch `eventLog` and its lines; it is not in [on], which a run or a demo replaces. [CN] 开关 `eventLog` 及其各行；它不在运行或示例会替换的 [on] 中。
+  final CYLExampleEventLog events;
+
+  @override
+  void dispose() {
+    events.removeListener(notifyListeners);
+    super.dispose();
+  }
 
   final Map<String, Object?> data;
   final Future<void> Function({required bool ajaxHook, required bool webViewPool, required bool reload}) setView;
   final Future<String?> Function(String url, Duration limit) load;
   final Future<String?> Function(String script) evaluate;
 
+  /// [EN] Loads the page shown again. [CN] 重新加载当前页面。
+  final Future<void> Function() reloadPage;
+
   /// [EN] The cards (scenarios, local server scenarios, DNS cases). [CN] 卡片（场景、本地服务场景、DNS 用例）。
   final List<CYLScenarioInfo> infos;
+
+  final String languageCode;
+
+  /// [EN] The Showcase demos. [CN] 展示示例。
+  final List<CYLShowcaseDemo> demos;
 
   /// [EN] The switches that are on. [CN] 已开启的开关。
   final Set<String> on;
@@ -127,6 +154,69 @@ class CYLExampleTestModel extends ChangeNotifier {
           if (disabledReason(toggle) case final reason?) ('${toggle['title']}', reason),
       ];
 
+  // [EN] One token for the app process: the server answers only requests that carry it. [CN] 进程内使用同一个令牌：服务只应答带它的请求。
+  static final String _serverToken = () {
+    final random = Random.secure();
+    return List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }();
+  bool _serverStopped = false;
+
+  // [EN] [url] with the running server's port and the token. The first time a server left from before a hot restart is stopped: it has another
+  //      token. [CN] 把运行中服务的端口与令牌填入 [url]。第一次时先停止热重启前遗留的服务：它使用另一个令牌。
+  Future<String> _localUrl(String url) async {
+    if (!_serverStopped) {
+      await CYLLocalServer.stop();
+      _serverStopped = true;
+    }
+    final server = await CYLLocalServer.start(token: _serverToken, exampleRoutes: true, allowedHosts: const ['api.cyl.test']);
+    if (server == null) throw StateError(cylNeedsLocalServer);
+    return url.replaceAll('{port}', '${server.port}').replaceAll('{token}', _serverToken);
+  }
+
+  /// [EN] Exactly [demo]'s switches on and its page's address; null, with [message] set, when it could not start. [CN] 恰好开启 [demo] 的开关并返回页面地址；无法开始时返回 null，并设置 [message]。
+  Future<String?> openDemo(CYLShowcaseDemo demo) async {
+    if (running != null || runningAll || demo.reason.isNotEmpty) return null;
+    // [EN] Busy until the address is known: a second Open would pop a second route. [CN] 拿到地址前处于忙碌状态：第二次“打开”会多弹出一个路由。
+    running = 'showcase:${demo.id}';
+    notifyListeners();
+    on
+      ..clear()
+      ..addAll(demo.switchesOn.where((id) => _reasonOf(id) == null));
+    try {
+      // [EN] A new proxy: a tunnel of an earlier run still reaches its address. [CN] 使用新的代理：之前运行的隧道仍通向旧地址。
+      if (on.contains('hostMapping')) await CYLWebViewHttpDns.disable();
+      await _apply(demo.mapping, reload: false);
+      final url = demo.isLocal ? await _localUrl(demo.url) : demo.url;
+      message = '';
+      notifyListeners();
+      return url;
+    } catch (error) {
+      await _showProxy();
+      message = '${demo.title}: $error';
+      notifyListeners();
+      return null;
+    } finally {
+      running = null;
+      notifyListeners();
+    }
+  }
+
+  /// [EN] The banner's button: the compared switch the other way, then the page again. [CN] 横幅按钮：切换对比开关并重新加载页面。
+  Future<void> flipDemo(CYLShowcaseDemo demo) async {
+    final id = demo.compareSwitch;
+    if (!on.remove(id)) on.add(id);
+    try {
+      await _apply(demo.mapping, reload: true);
+      // [EN] These two make a new view, which loads the page; any other switch changes nothing of the view. [CN] 这两个开关会换新视图并由它加载页面；其他开关不改变视图。
+      if (id != 'ajaxHook' && id != 'webViewPool') await reloadPage();
+      message = '';
+    } catch (error) {
+      await _showProxy();
+      message = '${_titleOf(id)}: $error';
+    }
+    notifyListeners();
+  }
+
   CYLScenarioInfo? get selectedInfo => infos.where((info) => info.id == selected).firstOrNull;
 
   /// [EN] The `input` hint of the host mapping switch (the placeholder of the list page's field). [CN] 域名映射开关的 `input` 提示（列表页输入框的占位文字）。
@@ -175,6 +265,13 @@ class CYLExampleTestModel extends ChangeNotifier {
   Future<void> toggle(Map toggle) async {
     final id = '${toggle['id']}';
     if (disabledReason(toggle) != null || running != null) return;
+    if (id == 'eventLog') {
+      final want = !events.isOn;
+      message = '${toggle['title']}: ${want ? 'on' : 'off'}';
+      await events.set(want);
+      notifyListeners();
+      return;
+    }
     final want = !on.contains(id);
     if (id == 'hostMapping' && want && cylHostMappings(hostInput) == null) {
       message = '${toggle['title']}: type host=ip pairs, separated by commas';
@@ -203,14 +300,19 @@ class CYLExampleTestModel extends ChangeNotifier {
   ///      然后 about:blank、页面、每项检查。无法开始时返回 null，并设置 [message]。
   Future<CYLPanelRun?> _execute(CYLScenarioInfo info, {String? off}) async {
     final text = fieldText(info);
-    if (info.hasField && text.contains(cylRealIpPlaceholder)) {
+    if ((info.hasField && text.contains(cylRealIpPlaceholder)) || cylRefusesUrlIp(info.url, text)) {
       message = 'Type the real IP in the field first (replace $cylRealIpPlaceholder)';
       return null;
     }
     var url = info.url;
-    if (url.contains(cylRealIpPlaceholder)) url = url.replaceAll(cylRealIpPlaceholder, text.trim());
+    if (url.contains(cylRealIpPlaceholder)) url = cylUrlWithIp(url, text);
     final wanted = {for (final id in info.on) if (id != off && _reasonOf(id) == null) id};
     final mapping = _mappingFor(info);
+    final refused = cylMappingRefusal(info.mapping, wanted.contains('hostMapping'), mapping);
+    if (refused != null) {
+      message = refused;
+      return null;
+    }
     if (wanted.contains('hostMapping') && cylHostMappings(mapping) == null) {
       message = '${_titleOf('hostMapping')}: type host=ip pairs, separated by commas';
       return null;
@@ -227,16 +329,17 @@ class CYLExampleTestModel extends ChangeNotifier {
         // [CN] 带主机映射的运行使用新的代理：上一次运行遗留的隧道仍通向其旧地址。
         if (wanted.contains('hostMapping')) await CYLWebViewHttpDns.disable();
         await _apply(mapping, reload: false);
+        if (url.contains('{port}')) url = await _localUrl(url);
       } catch (error) {
-        // [EN] The proxy did not start: the card did not run. A failed first row would pass an expectLoadFail card.
-        // [CN] 代理未能启动：卡片没有运行。失败的首行会让 expectLoadFail 卡片通过。
+        // [EN] The proxy or the local server did not start: the card did not run. A failed first row would pass an expectLoadFail card.
+        // [CN] 代理或本地服务未能启动：卡片没有运行。失败的首行会让 expectLoadFail 卡片通过。
         await _showProxy();
         message = '$error';
         return null;
       }
       return await _runPage(info, url.contains('://') ? url : '$cylExampleSharedRoot$url');
     } catch (error) {
-      return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: '$error', probes: _unreadProbes(info));
+      return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: '$error', probes: _unreadProbes(info), loadErrorContains: info.loadErrorContains);
     } finally {
       await CYLWebViewHttpDns.setFallbackToSystemDns(previousFallback);
     }
@@ -251,7 +354,7 @@ class CYLExampleTestModel extends ChangeNotifier {
     //      cannot end this run. [CN] 先加载 about:blank：上一个页面（及其迟到的事件）在目标加载前已结束，因此过期事件不会结束本次运行。
     await load('about:blank', const Duration(seconds: cylBlankLimitSeconds));
     final error = await load(url, const Duration(seconds: cylLimitSeconds));
-    if (error != null) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: error, probes: _unreadProbes(info), timedOut: error == cylTimeoutText);
+    if (error != null) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: false, loadError: error, probes: _unreadProbes(info), timedOut: error == cylTimeoutText, loadErrorContains: info.loadErrorContains);
     // [EN] A second for scripts that build the page after the load event. [CN] 留一秒给 load 事件之后才构建页面的脚本。
     await Future<void>.delayed(Duration(milliseconds: info.probes.isEmpty ? 300 : 1000));
     if (info.expectLoadFail || info.probes.isEmpty) return cylPanelRun(expectLoadFail: info.expectLoadFail, loaded: true);
@@ -412,7 +515,7 @@ class CYLExampleTestModel extends ChangeNotifier {
           else
             CYLExampleTag('${toggle['title']}',
                 subtitle: '${toggle['subtitle']}',
-                image: (declared ?? on).contains(toggle['id']) ? 'cyl_check_passed' : 'cyl_check_failed'),
+                image: (declared ?? on).contains(toggle['id']) || (toggle['id'] == 'eventLog' && events.isOn) ? 'cyl_check_passed' : 'cyl_check_failed'),
       ]);
 }
 
@@ -474,7 +577,10 @@ Color _cardColor(BuildContext context) => cylExampleIsDark(context) ? const Colo
 ///      （发生什么、应看到什么、证明什么、所用开关、Run 与 Compare ON vs OFF）。域名映射输入框为 CYLSearch 的 `CYLSearchBarView`
 ///      （规则 15）；开关为示例的标签列表。
 class CYLExampleTestPanel extends StatelessWidget {
-  const CYLExampleTestPanel({super.key, required this.model, required this.onClose});
+  const CYLExampleTestPanel({super.key, required this.model, required this.onClose, this.onOpenDemo});
+
+  /// [EN] Shows a Showcase demo in the Browser tab, under its banner. [CN] 在 Browser 页横幅下方显示展示示例。
+  final void Function(String url, CYLShowcaseDemo demo)? onOpenDemo;
 
   final CYLExampleTestModel model;
   final VoidCallback onClose;
@@ -531,6 +637,32 @@ class CYLExampleTestPanel extends StatelessWidget {
         ),
       );
 
+  Widget _demo(BuildContext context, CYLShowcaseDemo demo) => Container(
+        key: ValueKey('showcase-${demo.id}'),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: _cardColor(context), borderRadius: BorderRadius.circular(12)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(demo.title, style: _style(context, size: 15, weight: FontWeight.w700)),
+          Text(cylShowcaseWhere(demo, model.languageCode), style: _style(context, size: 12, dim: true)),
+          Text(demo.promise, style: _style(context, size: 13)),
+          if (demo.switchIds.isNotEmpty)
+            CYLExampleTagListView(
+              sizesToContent: true,
+              configuration: cylExampleTagList([model.switchSection('', ids: demo.switchIds.toSet(), declared: demo.switchesOn.toSet())]),
+            ),
+          Text(cylShowcaseCompareLine(demo, model.languageCode), style: _style(context, size: 12, dim: true)),
+          const SizedBox(height: 6),
+          if (demo.reason.isNotEmpty)
+            Text('Cannot run here: ${demo.reason}', style: _style(context, size: 12, dim: true))
+          else
+            _Button('Open demo', () async {
+              final url = await model.openDemo(demo);
+              if (url != null) onOpenDemo?.call(url, demo);
+            }, enabled: model.running == null && !model.runningAll),
+        ]),
+      );
+
   Widget _list(BuildContext context) {
     final unavailable = model.unavailable;
     return Column(children: [
@@ -542,6 +674,8 @@ class CYLExampleTestPanel extends StatelessWidget {
           padding: EdgeInsets.zero,
           children: [
             _summary(context),
+            _label(context, 'Showcase (${model.demos.length})', top: 16, dim: false, size: 15),
+            for (final demo in model.demos) _demo(context, demo),
             for (final group in CYLGroup.values) ...[
               _label(context, '${cylGroupTitle(group)} (${model.infos.where((info) => info.group == group).length})', top: 16, dim: false, size: 15),
               for (final info in model.infos.where((info) => info.group == group)) _card(context, info),
@@ -552,6 +686,11 @@ class CYLExampleTestPanel extends StatelessWidget {
               configuration: cylExampleTagList([model.switchSection('Switches')]),
               onTap: (tap) => model.toggle(model.shownToggles()[tap.item]),
             ),
+            if (model.events.lines.isNotEmpty)
+              CYLExampleTagListView(
+                sizesToContent: true,
+                configuration: cylExampleTagList([CYLExampleTagSection('', [for (final line in model.events.lines) CYLExampleTag(line)])]),
+              ),
             _searchField(null),
             if (unavailable.isNotEmpty)
               Padding(
@@ -727,5 +866,41 @@ class CYLExampleTestPanel extends StatelessWidget {
             },
           ),
         ),
+      );
+}
+
+/// [EN] The banner above a running demo: what to look at, and for a compared demo the state of the switch and the button that flips it.
+/// [CN] 示例运行时上方的横幅：看什么；对比示例还显示开关状态和切换按钮。
+class CYLExampleShowcaseBanner extends StatelessWidget {
+  const CYLExampleShowcaseBanner({super.key, required this.demo, required this.model, required this.onHide});
+  final CYLShowcaseDemo demo;
+  final CYLExampleTestModel model;
+  final VoidCallback onHide;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: model,
+        builder: (context, _) {
+          final on = model.on.contains(demo.compareSwitch);
+          return Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            color: _cardColor(context),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('What to look at', style: _style(context, size: 14, weight: FontWeight.w700)),
+              Text(demo.caption, style: _style(context, size: 13)),
+              if (demo.sequential) Text(cylShowcaseStateLine(model._titleOf(demo.compareSwitch), on, model.languageCode), style: _style(context, size: 13)),
+              if (model.message.isNotEmpty) Text(model.message, style: _style(context, size: 12)),
+              const SizedBox(height: 6),
+              Row(children: [
+                if (demo.sequential) ...[
+                  _Button(cylShowcaseFlipLabel(on, model.languageCode), () => model.flipDemo(demo)),
+                  const SizedBox(width: 8),
+                ],
+                _Button('Hide', onHide, primary: false),
+              ]),
+            ]),
+          );
+        },
       );
 }

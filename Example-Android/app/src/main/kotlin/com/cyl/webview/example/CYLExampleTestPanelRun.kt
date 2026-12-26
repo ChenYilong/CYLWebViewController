@@ -21,7 +21,7 @@ internal fun CYLExampleTestPanel.defaultFieldText(card: CYLPanelCard): String =
 internal fun CYLExampleTestPanel.hasField(card: CYLPanelCard) = card.scenario.mapping.isNotEmpty() || CYLPanelCard.PLACEHOLDER in card.scenario.url
 
 internal fun CYLExampleTestPanel.failedRun(card: CYLPanelCard, why: String, timedOut: Boolean = false) =
-    CYLPanelLogic.run(card.scenario.expectLoadFail, false, why, card.scenario.probes.map { CYLPanelRow(it.id, CYLPanelLogic.probeLabel(it.id), false, "") }, timedOut)
+    CYLPanelLogic.run(card.scenario.expectLoadFail, false, why, card.scenario.probes.map { CYLPanelRow(it.id, CYLPanelLogic.probeLabel(it.id), false, "") }, timedOut, card.scenario.loadErrorContains)
 
 /**
  * [EN] Runs [card] once: exactly its `runWith` switches on, except [off] (the Compare button turns one off), loads its URL, waits for the end of
@@ -29,32 +29,43 @@ internal fun CYLExampleTestPanel.failedRun(card: CYLPanelCard, why: String, time
  * [CN] 运行 [card] 一次：恰好开启其 `runWith` 开关，但 [off] 除外（“对比”按钮关闭其中一个），加载 URL，等待加载结束（最多 30 秒），执行检查，
  *      并在主线程调用 [done]。[done] 的第二个参数有内容表示无法开始。
  */
-internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, onDone: (CYLPanelRun?, String?) -> Unit) {
+internal fun CYLExampleTestPanel.execute(card: CYLPanelCard, off: String?, text: String, onDone: (CYLPanelRun?, String?) -> Unit) {
     val scenario = card.scenario
     showcase.hideBanner()
     // [EN] The case's system-DNS setting holds for this run only: every way out puts back the value the app had before (not a fixed true; review of #63). [CN] 用例的系统 DNS 设置只在本次运行有效：任何出口都恢复运行前 App 已有的值（不是固定的 true；#63 评审）。
-    val done = cylRestoring({ CYLWebViewHttpDns.fallbackToSystemDns }, { CYLWebViewHttpDns.fallbackToSystemDns = it }, onDone)
-    val web = container()?.webView ?: return done(null, "the Browser tab has no web view")
-    val text = mappingText(card)
-    if (CYLPanelCard.PLACEHOLDER in text && hasField(card)) return done(null, str(R.string.cyl_panel_type_ip, CYLPanelCard.PLACEHOLDER))
+    val restore = cylRestoring<Boolean, Unit, Unit>({ CYLWebViewHttpDns.fallbackToSystemDns }, { CYLWebViewHttpDns.fallbackToSystemDns = it }) { _, _ -> }
+    // [EN] So do the mapping field and the proxy's mapping: after the case they hold what they held before it. [CN] 映射输入框与代理的映射同样：用例结束后恢复为运行前的内容。
+    val restoreMapping = cylExampleMapping.remember({ fields["hostMapping"]?.text }, { fields["hostMapping"]?.text = it })
+    // [EN] And the page rules of the Ajax hook, which a case turns off. [CN] 以及会被用例关闭的 Ajax hook 页面规则。
+    val restorePageRules = cylExamplePageRules.remember()
+    // [EN] And the pool switch, which the next web view reads. [CN] 以及下一个 WebView 会读取的复用池开关。
+    val pooled = CYLExampleTestSettings.usesWebViewPool
+    val done = runs.open({ restoreMapping(); restorePageRules(); restore(Unit, Unit); CYLExampleTestSettings.usesWebViewPool = pooled; syncSwitches() }, onDone)
+    val web = container()?.webView ?: return done(null, CYLPanelWords.of("no_web_view"))
+    if ((CYLPanelCard.PLACEHOLDER in text && hasField(card)) || cylRefusesUrlIp(scenario.url, text)) return done(null, str(R.string.cyl_panel_type_ip, CYLPanelCard.PLACEHOLDER))
+    val turnsMappingOn = "hostMapping" in scenario.runWith && off != "hostMapping"
+    cylMappingRefusal(scenario.mapping, turnsMappingOn, text)?.let { return done(null, CYLPanelWords.of(it, cylMissingHosts(scenario.mapping, text).joinToString(", "))) }
+    // [EN] Nothing typed for a case without a mapping of its own: it runs with the mapping off, and its result says so. [CN] 自身不带映射的用例且未输入内容：在映射关闭状态下运行，结果中注明。
+    val mappingOff = cylLeavesMappingOff(scenario.mapping, turnsMappingOn, fields["hostMapping"]?.text)
+    val end: (CYLPanelRun?, String?) -> Unit = { run, problem -> done(if (mappingOff) run?.let { CYLPanelLogic.mappingNotApplied(it) } else run, problem) }
     // [EN] A "Local server" scenario starts the app's own server first (the port is only known then). [CN] “Local server”场景先启动 App 自己的服务（此时才知道端口）。
     var url = if (scenario.isLocal) { CYLExampleLocalServer.start(context); CYLExampleLocalServer.resolve(scenario.url) } else scenario.url
-    if (CYLPanelCard.PLACEHOLDER in url) url = url.replace(CYLPanelCard.PLACEHOLDER, text.trim())
+    if (CYLPanelCard.PLACEHOLDER in url) url = cylUrlWithIp(url, text)
     if (scenario.mapping.isNotEmpty()) fields["hostMapping"]?.text = text
     CYLWebViewHttpDns.fallbackToSystemDns = cylRunFallback(scenario.fallbackToSystemDns)
     if (CYLPanelLogic.restartsProxy(scenario.runWith, off)) CYLWebViewHttpDns.disable()
-    val errors = live().mapNotNull { toggle ->
-        val want = toggle.id in scenario.runWith && toggle.id != off
+    val errors = switchable().mapNotNull { toggle ->
+        val want = toggle.id in scenario.runWith && toggle.id != off && !(mappingOff && toggle.id == "hostMapping")
         if (stateOf(toggle.id) == want) null else apply(toggle.id, want)?.let { "${toggle.title}: $it" }
     }
-    if (scenario.mapping.isNotEmpty() && CYLWebViewHttpDns.isEnabled) CYLExampleScenarios.hostMappings(text)?.let { CYLWebViewHttpDns.setHostMappings(it) }
+    if (scenario.mapping.isNotEmpty() && CYLWebViewHttpDns.isEnabled) CYLExampleScenarios.hostMappings(text)?.let { cylExampleMapping.replace(it) }
     syncSwitches()
     if (errors.isNotEmpty()) return done(null, errors.joinToString("; "))
     // [EN] Not finished in 30 seconds is a timed out run (never a pass, not even for a case that expects the load to fail), so a page that never ends cannot block the panel. [CN] 30 秒内未完成是“超时”的运行（绝不算通过，即使用例期望加载失败），因此永不结束的页面不会卡住面板。
     gate.start(url, CYLPanelLogic.LIMIT_SECONDS * 1000L, if (scenario.probes.isEmpty()) 300L else 1000L,
-        onLoaded = { probe(card) { done(it, null) } },
-        onFailed = { done(failedRun(card, it), null) },
-        onTimeout = { done(failedRun(card, "did not finish loading in ${CYLPanelLogic.LIMIT_SECONDS} s", timedOut = true), null) })
+        onLoaded = { probe(card) { end(it, null) } },
+        onFailed = { end(failedRun(card, if (it == "load failed") CYLPanelWords.of("load_failed") else it), null) },
+        onTimeout = { end(failedRun(card, CYLPanelWords.of("load_limit", CYLPanelLogic.LIMIT_SECONDS), timedOut = true), null) })
 }
 
 /** [EN] The container reports the end of a load. [CN] 容器上报加载结束。 */
@@ -67,12 +78,12 @@ internal fun CYLExampleTestPanel.probe(card: CYLPanelCard, callback: (CYLPanelRu
     val scenario = card.scenario
     val web = container()?.webView
     // [EN] The load timeout no longer applies here: every way out calls `callback`, else the panel stays busy. [CN] 加载超时在此已不适用：任何出口都要调用 `callback`，否则面板一直处于忙碌状态。
-    if (web == null) return callback(failedRun(card, "the Browser tab has no web view"))
+    if (web == null) return callback(failedRun(card, CYLPanelWords.of("no_web_view")))
     if (scenario.expectLoadFail || scenario.probes.isEmpty()) return callback(CYLPanelLogic.run(scenario.expectLoadFail, true, null, emptyList()))
     // [EN] A script that never answers (a page that navigated away, a web view being destroyed) must not keep the run busy: after PROBE_SECONDS a check without any answer fails with "timed out" (review of #61), one still being asked again shows its last answer.
     // [CN] 永不应答的脚本（页面已跳走、WebView 正在销毁）不能让运行一直忙碌：PROBE_SECONDS 秒后，从未应答的检查以“timed out”判为失败（#61 评审），仍在重试的显示最后一次应答。
     fun passes(index: Int, raw: String?) = scenario.probes[index].let { CYLExampleScenarios.passes(it.op, it.expected, raw) }
-    cylAskChecks(scenario.probes.size, PROBE_SECONDS * 1000L, { delay, action -> handler.postDelayed(action, delay) },
+    cylAskChecks(scenario.probes.size, PROBE_SECONDS * 1000L, runs.post,
         ask = { index, answered ->
             val probe = scenario.probes[index]
             if (probe.where == "native") {
@@ -87,7 +98,7 @@ internal fun CYLExampleTestPanel.probe(card: CYLPanelCard, callback: (CYLPanelRu
         done = { answers ->
             callback(CYLPanelLogic.run(false, true, null, answers.mapIndexed { index, answer ->
                 val probe = scenario.probes[index]
-                CYLPanelRow(probe.id, CYLPanelLogic.probeLabel(probe.id), answer != null && passes(index, answer.raw), if (answer == null) "timed out" else shorten(answer.raw))
+                CYLPanelRow(probe.id, CYLPanelLogic.probeLabel(probe.id), answer != null && passes(index, answer.raw), if (answer == null) CYLPanelWords.of("timed_out") else shorten(answer.raw))
             }))
         })
 }
@@ -102,7 +113,7 @@ private fun CYLExampleTestPanel.couldNotStart(card: CYLPanelCard, problem: Strin
 
 /** [EN] Run once, as declared; [notRun] gets the reason when it could not start. [CN] 按声明运行一次；无法开始时 [notRun] 得到原因。 */
 internal fun CYLExampleTestPanel.runOnce(card: CYLPanelCard, finished: () -> Unit = {}, notRun: (String) -> Unit = {}) {
-    execute(card, null) { run, problem ->
+    execute(card, null, mappingText(card)) { run, problem ->
         if (run == null) {
             couldNotStart(card, problem)
             notRun(problem.orEmpty())
@@ -114,18 +125,21 @@ internal fun CYLExampleTestPanel.runOnce(card: CYLPanelCard, finished: () -> Uni
     }
 }
 
-/** [EN] Run with the key switch as declared, then with it off; the switches are put back as declared afterwards. [CN] 先按声明运行，再关闭关键开关运行；之后把开关恢复为声明的状态。 */
+/** [EN] Run with the key switch as declared, then with it off. Afterwards the mapping, the page rules and the pool switch are what they were before; another compared switch is left as declared. [CN] 先按声明运行，再关闭关键开关运行。之后映射、页面规则与复用池开关恢复为运行前的状态；其他参与对比的开关保持声明的状态。 */
 internal fun CYLExampleTestPanel.runCompare(card: CYLPanelCard, finished: () -> Unit = {}) {
     val switch = card.compareSwitch ?: return finished()
-    execute(card, null) { on, problem ->
+    // [EN] Read once: closing the detail view during the first half must not change the second. [CN] 只读取一次：前半程中关闭详情页不能影响后半程。
+    val text = mappingText(card)
+    execute(card, null, text) { on, problem ->
         if (on == null) { couldNotStart(card, problem); return@execute finished() }
-        execute(card, switch) { off, problem2 ->
+        execute(card, switch, text) { off, problem2 ->
             if (off == null) couldNotStart(card, problem2) else {
                 outcomes[card.id] = CYLPanelLogic.compare(on, off)
                 statuses[card.id] = CYLPanelLogic.statusOf(on)
             }
+            // [EN] The host mapping is already back as it was before the case; another switch is put back as declared. [CN] 主机映射已恢复为用例前的状态；其他开关按声明恢复。
             val declared = switch in card.scenario.runWith
-            if (stateOf(switch) != declared) apply(switch, declared)
+            if (switch != "hostMapping" && switch != "webViewPool" && stateOf(switch) != declared) apply(switch, declared)
             syncSwitches()
             finished()
         }
@@ -152,7 +166,6 @@ internal fun CYLExampleTestPanel.runAll() {
 }
 
 internal fun CYLExampleTestPanel.setBusy(value: Boolean) {
-    busy = value
-    buttons.forEach { it.isEnabled = !value }
-    runAllButton.isEnabled = !value
+    locks.set(value)
+    syncSwitches()
 }

@@ -45,11 +45,11 @@ export const CYL_PLACEHOLDER: string = '<real IP>';
 /** [EN] The address the cases of `localServerScenarios` with a `path` are loaded from; `{port}` is the running port. [CN] 带 `path` 的 `localServerScenarios` 用例加载的地址前缀；`{port}` 为运行中的端口。 */
 export const CYL_LOCAL_ORIGIN: string = 'http://127.0.0.1:{port}';
 
-/** [EN] The case that needs the fall back to system DNS, which HarmonyOS does not have. [CN] 需要回退到系统 DNS 的用例，鸿蒙没有该功能。 */
-const CYL_SYSTEM_DNS_FALLBACK_CASE: string = 'dnsBadIpFallsBack';
 
 /** [EN] The reason of a card that needs the local web server, while the example has not started one. [CN] 示例尚未启动本地 Web 服务器时，需要它的卡片的原因。 */
 export const CYL_NEEDS_LOCAL_SERVER: string = 'needs the local web server, TODO for this platform';
+/** [EN] The first API level with a proxy override for ArkWeb, which the host mapping needs. [CN] 首个支持 ArkWeb 代理覆盖的 API 版本，主机映射需要它。 */
+const CYL_PROXY_OVERRIDE_API: number = 15;
 
 /** [EN] The state of the Compare button: shown only when the case has a compare switch. [CN] Compare 按钮的状态：仅当用例有对比开关时显示。 */
 export class CYLCompareState {
@@ -94,6 +94,8 @@ export class CYLCase {
   /** [EN] The text for the host mapping field, `host=ip` per entry joined by a comma. [CN] 主机映射输入框的预填文字。 */
   mapping: string = '';
   mappingHint: string = '';
+  /** [EN] `CYLWebHostMapping.fallbackToSystemDns` during the run. [CN] 运行期间的 `CYLWebHostMapping.fallbackToSystemDns`。 */
+  fallbackToSystemDns: boolean = true;
   manual: boolean = false;
   notPorted: boolean = false;
   available: boolean = true;
@@ -171,7 +173,7 @@ export function cylHasPlaceholder(text: string): boolean {
  *      `localServerLive` 为 true（示例启动自己的服务器）时，`localServerScenarios` 用例可运行，但需要无法提供的开关为 ON 的用例（主机映射）除外。
  */
 export function cylParseCases(root: Record<string, Object>, locale: string, unserved: Map<string, string>,
-  localServerLive: boolean = false): CYLCase[] {
+  localServerLive: boolean = false, apiVersion: number = CYL_PROXY_OVERRIDE_API): CYLCase[] {
   const cases: CYLCase[] = [];
   const add = (item: Record<string, Object>, group: string): void => {
     const c = new CYLCase();
@@ -188,6 +190,7 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     c.probes = cylProbesOf(item['probes'] as Object | undefined);
     c.mapping = cylMappingText(item['mapping'] as Object | undefined);
     c.mappingHint = cylPickText(item['mappingHint'] as Object | undefined, locale);
+    c.fallbackToSystemDns = item['fallbackToSystemDns'] !== false;
     c.manual = item['manual'] === true;
     c.notPorted = item['notPorted'] === true;
     const switches = item['switches'] as Record<string, boolean> | undefined;
@@ -208,15 +211,16 @@ export function cylParseCases(root: Record<string, Object>, locale: string, unse
     const blocked = needsSwitches ? c.switches.filter((id: string): boolean => unserved.has(id)) : [];
     if (item['status'] === 'todo') {
       c.todo = ((item['verified'] as string | undefined) ?? 'TODO');
-    } else if (c.id === CYL_SYSTEM_DNS_FALLBACK_CASE) {
+    } else if (apiVersion < CYL_PROXY_OVERRIDE_API && c.switches.includes('hostMapping') && !c.notPorted && (group === 'dns' || !c.manual)) {
+      // [EN] A DNS card is about the mapping, also when it is done by hand or covered elsewhere. [CN] DNS 卡片考察的就是映射，手动或由别处覆盖时也一样。
       c.available = false;
-      c.reason = 'HarmonyOS does not fall back to system DNS for a mapped host.';
+      c.reason = 'the host mapping needs API 15 (ProxyController.applyProxyOverride); this device has API ' + apiVersion.toString();
     } else if (c.automatedBy.length > 0) {
       c.available = true;
     } else if (localServerLive && blocked.length > 0 && !c.manual && !c.notPorted) {
       c.available = false;
       c.reason = blocked.map((id: string): string => id + ': ' + unserved.get(id)).join('; ');
-    } else if (group === 'localServer' && localServerLive) {
+    } else if (localServerLive && (group === 'localServer' || (c.url.includes('{port}') && c.mapping.length > 0))) {
       c.available = true;
     } else if (group === 'localServer' || item['needs'] !== undefined ||
       (!c.url.includes('://') && c.url.length > 0) || c.url.includes('{port}')) {
@@ -304,14 +308,108 @@ export function cylFieldLabel(c: CYLCase): string {
   return c.mapping.length > 0 ? 'Host mapping (host=ip)' : 'IP for the URL';
 }
 
-/** [EN] The reason a run is refused (empty: go on): the field still holds `<real IP>`. [CN] 拒绝运行的原因（为空则继续）：输入框中仍是 `<real IP>`。 */
+/** [EN] `text` without blanks around it and without one pair of brackets. [CN] 去掉首尾空白与一对方括号后的 `text`。 */
+export function cylBareIp(text: string): string {
+  const bare = text.trim();
+  // [EN] Only an IPv6 address is written in brackets. [CN] 只有 IPv6 地址用方括号书写。
+  return bare.startsWith('[') && bare.endsWith(']') && bare.includes(':') ? bare.substring(1, bare.length - 1) : bare;
+}
+
+// [EN] No leading zero: `010` reads as 8. [CN] 不允许前导零：`010` 会被读成 8。
+function cylIsIpv4(text: string): boolean {
+  const parts = text.split('.');
+  return parts.length === 4 && parts.every((part: string): boolean => /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255);
+}
+
+/** [EN] True for an IPv4 or IPv6 address written out, as on Android; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true（与 Android 一致）；不做域名解析。 */
+export function cylIsIpLiteral(text: string): boolean {
+  if (!text.includes(':')) {
+    return cylIsIpv4(text);
+  }
+  let address = text;
+  const last = text.substring(text.lastIndexOf(':') + 1);
+  // [EN] An IPv4 tail stands for two groups. [CN] IPv4 结尾相当于两组。
+  if (last.includes('.')) {
+    if (!cylIsIpv4(last)) {
+      return false;
+    }
+    address = text.substring(0, text.length - last.length) + '0:0';
+  }
+  const halves = address.split('::');
+  if (halves.length > 2) {
+    return false;
+  }
+  let count = 0;
+  for (const half of halves) {
+    for (const group of half === '' ? [] : half.split(':')) {
+      if (!/^[0-9a-fA-F]{1,4}$/.test(group)) {
+        return false;
+      }
+      count++;
+    }
+  }
+  return halves.length === 2 ? count < 8 : count === 8;
+}
+
+/** [EN] A url that needs the person's IP does not run without one: a failed load would pass a case that expects it. [CN] 需要使用者填写 IP 的 url，没有 IP 时不运行：否则期望加载失败的用例会误判通过。 */
+export function cylRefusesUrlIp(url: string, text: string): boolean {
+  return url.includes(CYL_PLACEHOLDER) && !cylIsIpLiteral(cylBareIp(text));
+}
+
+/** [EN] `url` with the typed IP; IPv6 goes in one pair of brackets. [CN] 把输入的 IP 填入 `url`；IPv6 加一对方括号。 */
+export function cylUrlWithIp(url: string, text: string): string {
+  const ip = cylBareIp(text);
+  return url.split(CYL_PLACEHOLDER).join(ip.includes(':') ? '[' + ip + ']' : ip);
+}
+
+/**
+ * [EN] Why a card with a mapping of its own does not run with what is typed, or null: it needs a `host=ip` entry with a written address
+ * for each of its hosts, else the normal DNS would answer and the card could pass (Android: `cylMappingRefusal`).
+ * [CN] 自带映射的卡片用当前输入不能运行的原因，可运行时为 null：它的每个主机都需要一条写明地址的 `host=ip`，否则由普通 DNS 应答，卡片
+ * 可能误判通过（Android：`cylMappingRefusal`）。
+ */
+function cylMappingRefusal(c: CYLCase, fieldText: string): string {
+  if (c.mapping.length === 0 || !c.switches.includes('hostMapping')) {
+    return '';
+  }
+  const pairs = 'type host=ip pairs, separated by commas';
+  const hosts: string[] = [];
+  let written = true;
+  for (const entry of fieldText.split(',').map((part: string): string => part.trim())) {
+    if (entry.length === 0) {
+      continue;
+    }
+    const at = entry.indexOf('=');
+    const host = entry.substring(0, at < 0 ? 0 : at).trim();
+    const ip = at < 0 ? '' : entry.substring(at + 1).trim();
+    if (host.length === 0 || ip.length === 0) {
+      return pairs;
+    }
+    hosts.push(host.toLowerCase());
+    written = written && cylIsIpLiteral(cylBareIp(ip));
+  }
+  if (hosts.length === 0) {
+    return pairs;
+  }
+  const missing = c.mapping.split(',').map((part: string): string => part.split('=')[0].trim())
+    .filter((host: string): boolean => !hosts.includes(host.toLowerCase()));
+  if (missing.length > 0) {
+    return 'the mapping has no entry for ' + missing.join(', ');
+  }
+  return written ? '' : pairs;
+}
+
+/** [EN] The reason a run is refused (empty: go on): the field still holds `<real IP>`, or the card's mapping is not typed. [CN] 拒绝运行的原因（为空则继续）：输入框中仍是 `<real IP>`，或没有输入卡片所需的映射。 */
 export function cylRefusal(c: CYLCase, fieldText: string): string {
-  return cylHasPlaceholder(fieldText) && cylHasField(c) ? 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')' : '';
+  if ((cylHasPlaceholder(fieldText) && cylHasField(c)) || cylRefusesUrlIp(c.url, fieldText)) {
+    return 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')';
+  }
+  return cylMappingRefusal(c, fieldText);
 }
 
 /** [EN] The url of a run: `<real IP>` replaced by what the person typed. [CN] 一次运行的 url：把 `<real IP>` 换成使用者填写的内容。 */
 export function cylRunUrl(c: CYLCase, fieldText: string): string {
-  return cylHasPlaceholder(c.url) ? c.url.split(CYL_PLACEHOLDER).join(fieldText.trim()) : c.url;
+  return cylHasPlaceholder(c.url) ? cylUrlWithIp(c.url, fieldText) : c.url;
 }
 
 /**
@@ -653,6 +751,73 @@ export function cylUnservedText(titles: Map<string, string>, unserved: Map<strin
     lines.push('- ' + (titles.get(id) ?? id) + ': ' + reason);
   });
   return 'Not available on HarmonyOS:\n' + lines.join('\n');
+}
+
+/** [EN] The switches that hold page rules of the Ajax hook. [CN] 保存 Ajax hook 页面规则的开关。 */
+export const CYL_PAGE_RULE_SWITCHES: string[] = ['hookIncludedPages', 'hookExcludedPages'];
+
+export class CYLPageRuleSet {
+  included: string[] = ['*'];
+  excluded: string[] = [];
+}
+
+export class CYLPageRulesTap {
+  rules: CYLPageRuleSet = new CYLPageRuleSet();
+  refused: string[] = [];
+}
+
+export class CYLPageRuleResult {
+  rules: CYLPageRuleSet = new CYLPageRuleSet();
+  /** [EN] True when the switch was turned on without a rule: `rules` are then the ones that were given. [CN] 开启开关但没有规则时为 true，此时 `rules` 保持传入的值。 */
+  refused: boolean = false;
+}
+
+/** [EN] A switch is on while its rules differ from the library's default (every page included, none excluded). [CN] 规则与库的默认值（包含全部页面、不排除任何页面）不同即视为开启。 */
+export function cylPageRuleOn(rules: CYLPageRuleSet, id: string): boolean {
+  if (id === 'hookIncludedPages') {
+    return rules.included.length !== 1 || rules.included[0] !== '*';
+  }
+  return rules.excluded.length > 0;
+}
+
+/** [EN] The switch `id` set `on` with the comma separated origin rules of `text`, as on iOS; off puts the default back. [CN] 用 `text` 中逗号分隔的来源规则把开关 `id` 设为 `on`，与 iOS 一致；关闭时恢复默认值。 */
+export function cylPageRuleApply(current: CYLPageRuleSet, id: string, on: boolean, text: string): CYLPageRuleResult {
+  const typed = text.split(',').map((rule: string): string => rule.trim()).filter((rule: string): boolean => rule.length > 0);
+  const result = new CYLPageRuleResult();
+  result.rules.included = current.included;
+  result.rules.excluded = current.excluded;
+  if (on && typed.length === 0) {
+    result.refused = true;
+  } else if (id === 'hookIncludedPages') {
+    result.rules.included = on ? typed : ['*'];
+  } else {
+    result.rules.excluded = on ? typed : [];
+  }
+  return result;
+}
+
+/**
+ * [EN] One tap, or Go in the field of `pressed` (else ''): only a switch whose state `selected` changes, and the pressed one, take their fields.
+ *      `refused` names those turned on without a rule.
+ * [CN] 一次点按，或在 `pressed` 的输入框按“前往”（否则为 ''）：只有状态被 `selected` 改变的开关和按下“前往”的开关读取其输入框。
+ *      `refused` 为开启时没有规则的开关。
+ */
+export function cylPageRulesTap(current: CYLPageRuleSet, selected: string[], pressed: string,
+  textOf: (id: string) => string): CYLPageRulesTap {
+  const result = new CYLPageRulesTap();
+  result.rules = current;
+  CYL_PAGE_RULE_SWITCHES.forEach((id: string): void => {
+    const on = selected.includes(id);
+    if (on === cylPageRuleOn(current, id) && id !== pressed) {
+      return;
+    }
+    const applied = cylPageRuleApply(result.rules, id, on, textOf(id));
+    if (applied.refused) {
+      result.refused.push(id);
+    }
+    result.rules = applied.rules;
+  });
+  return result;
 }
 
 /** [EN] The line of the switches of a card this platform cannot serve. [CN] 卡片所用开关中本平台无法提供的一行。 */

@@ -29,6 +29,21 @@ class CYLExampleLocalServerTest {
         return connection
     }
 
+    // [EN] The host mapping cards load the server under this name. [CN] 主机映射卡片以该域名访问服务。
+    @Test
+    fun theMappedNameOfTheExamplesIsAnswered() {
+        val port = CYLExampleLocalServer.startWithoutPages()
+        try {
+            java.net.Socket("127.0.0.1", port).use { socket ->
+                socket.soTimeout = 3000
+                socket.getOutputStream().apply { write("GET /status/200?token=${CYLExampleLocalServer.token} HTTP/1.1\r\nHost: api.cyl.test:$port\r\nConnection: close\r\n\r\n".toByteArray()); flush() }
+                assertEquals("HTTP/1.1 200", socket.getInputStream().bufferedReader().readLine().take(12))
+            }
+        } finally {
+            CYLExampleLocalServer.stopForTest()
+        }
+    }
+
     @Test
     fun resolveFillsPortAndToken() {
         assertEquals("http://127.0.0.1:8080/cookie?token=t0", CYLExampleLocalServer.resolve("http://127.0.0.1:{port}/cookie?token={token}", 8080, "t0"))
@@ -60,8 +75,20 @@ class CYLExampleLocalServerTest {
         assertEquals(200, get(server.origin() + "/status/200", mapOf("x-cyl-token" to token)).responseCode)
     }
 
+    // [EN] `/cookies` is an alias of `/cookie`; a route matches whole path parts, so it is registered on its own. [CN] `/cookies` 是 `/cookie` 的别名；路由按完整路径段匹配，因此单独注册。
+    @Test
+    fun cookiesIsAnAliasOfCookie() {
+        for (path in listOf("/cookie", "/cookies")) {
+            val connection = get(server.origin() + "$path?token=$token", mapOf("Cookie" to "cylJs=1"))
+            assertEquals(path, 200, connection.responseCode)
+            assertTrue(path, connection.inputStream.bufferedReader().readText().contains("cylJs=1"))
+        }
+    }
+
     @Test
     fun redirectChainKeepsTheTokenOverBothHosts() {
+        // [EN] The app serves the chain's last page from its assets. [CN] 应用从 assets 提供链末页面。
+        server.assetRoute("/web/", { java.io.ByteArrayInputStream(ByteArray(0)) }, root = "web")
         val hop = location(get(server.origin() + "/sso/start?token=$token"))
         assertTrue(hop, hop.startsWith("http://localhost:${server.port}/sso/hop?") && hop.endsWith("&token=$token"))
         val final = location(get(hop))

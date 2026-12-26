@@ -2,12 +2,12 @@
  * [EN] The pure logic of "Test panel v2" (docs/Example-Test-Panel.md, Panel v2), aligned with the Android panel (PR #61,
  *      `CYLExamplePanelModel.kt`): the scenario cards, the status model, the verdict wording, the ON / OFF comparison, the plain
  *      words of a check, the Run all queue and the locale pick. Every sentence and rule is the Android one; where React Native cannot
- *      do something (the local web server, the cookie store, a switch without a JavaScript call) the card keeps its own reason text
+ *      do something (the local web server except on Android, the cookie store, a switch without a JavaScript call) the card keeps its own reason text
  *      in Android's sentence shape. No import at all (not even React Native or `cylTestPanelLogic.ts`), so Node runs its test and
  *      `tsc --strict` checks it alone (`node --test --experimental-strip-types example/src/__tests__/cylPanelV2Logic.test.mjs`).
  * [CN] "测试面板 v2"的纯逻辑（docs/Example-Test-Panel.md，Panel v2），与 Android 面板（PR #61，`CYLExamplePanelModel.kt`）对齐：
  *      场景卡片、状态模型、结论措辞、开 / 关对比、检查项白话名称、"全部自动运行"队列、语言选择。每个句子与规则都是 Android 的；
- *      React Native 做不到的事（本地 Web 服务、Cookie 存储、没有 JavaScript 调用的开关）保留自己的原因文字，句式用 Android 的。
+ *      React Native 做不到的事（Android 之外的本地 Web 服务、Cookie 存储、没有 JavaScript 调用的开关）保留自己的原因文字，句式用 Android 的。
  *      不引用任何模块（连 React Native 与 `cylTestPanelLogic.ts` 都不引用），因此 Node 可运行其测试，`tsc --strict` 可单独检查。
  */
 
@@ -75,6 +75,8 @@ export type CYLCard = {
   mapping: string;
   hasMapping: boolean;
   expectLoadFail: boolean;
+  /** [EN] The text the expected failure has on this platform; null: any failure passes. [CN] 期望的失败在本平台的文字；null 表示任何失败都通过。 */
+  loadErrorContains: string | null;
   /** [EN] `fallbackToSystemDns` of a DNS case, set for the run only; null: the run sets true. The value from before the run is put back. [CN] DNS 用例的 `fallbackToSystemDns`，仅本次运行有效；null 表示本次运行设为 true。运行后恢复运行前的值。 */
   fallbackToSystemDns: boolean | null;
   needsRealIp: boolean;
@@ -88,7 +90,18 @@ type RawCase = Record<string, any>;
 /** [EN] The placeholder of an IP only the person's own network knows. [CN] 只有使用者自己网络才知道的 IP 的占位符。 */
 export const CYL_PLACEHOLDER = '<real IP>';
 
-const localServerReason = 'needs the local web server, TODO for this platform';
+const localServerReason = 'needs the local web server, which the package has on Android only';
+
+// [EN] The self-check page: the built-in routes do not serve its cases. [CN] 自检页面：内置路由不提供其用例所需的接口。
+const selfCheckReason = 'its 23 cases need routes the built-in local server does not have (/beacon, /form, /r302, /setc)';
+
+// [EN] As on Android (`pathUrl`): the port and the token of the running server replace the two marks. [CN] 与 Android（`pathUrl`）一致：运行中服务的端口与令牌替换两个占位符。
+const localPathUrl = (path: string): string => 'http://127.0.0.1:{port}' + path + (path.includes('?') ? '&' : '?') + 'token={token}';
+
+/** [EN] `url` with the running server's port and token. [CN] 把运行中服务的端口与令牌填入 `url`。 */
+export function cylLocalUrl(url: string, port: number, token: string): string {
+  return url.split('{port}').join(String(port)).split('{token}').join(token);
+}
 
 /** [EN] The first sentence (what a card shows), capitalised. [CN] 第一句（卡片显示的内容），首字母大写。 */
 export function cylFirstSentence(text: string): string {
@@ -130,7 +143,9 @@ function probesOf(raw: RawCase): CYLProbeDef[] {
  */
 export function cylBuildCards(
   data: { scenarios?: RawCase[]; dnsPollutionCases?: RawCase[]; localServerScenarios?: RawCase[] },
-  locale: CYLLocale
+  locale: CYLLocale,
+  // [EN] The platform has `CYLLocalServer`. [CN] 本平台有 `CYLLocalServer`。
+  localServer: boolean = true,
 ): CYLCard[] {
   const groups: [CYLGroup, RawCase[]][] = [
     ['Real page', data.scenarios ?? []],
@@ -140,7 +155,7 @@ export function cylBuildCards(
   const cards: CYLCard[] = [];
   for (const [group, list] of groups) {
     for (const raw of list) {
-      const url = String(raw.url ?? (raw.path !== undefined ? 'http://127.0.0.1:{port}' + raw.path : ''));
+      const url = String(raw.url ?? (raw.path !== undefined ? localPathUrl(String(raw.path)) : ''));
       // [EN] `scenarios` list the switches in `runWith`; the other two lists in `switches` (the `true` ones). [CN] `scenarios` 的开关在 `runWith`；另两个列表在 `switches`（值为 true 的）。
       const switches: string[] = Array.isArray(raw.runWith)
         ? raw.runWith
@@ -165,7 +180,10 @@ export function cylBuildCards(
       const needsRealIp = url.includes(CYL_PLACEHOLDER) || Object.values(mappingObject).some((ip) => ip.includes(CYL_PLACEHOLDER));
       let kind: CYLKind = 'auto';
       let reason = '';
-      if (notPorted) {
+      if (url === 'web/checks.html') {
+        kind = 'cannotRun';
+        reason = selfCheckReason;
+      } else if (notPorted) {
         kind = 'notPorted';
       } else if (manual) {
         kind = 'manual';
@@ -175,7 +193,7 @@ export function cylBuildCards(
       } else if (todo !== null) {
         kind = 'cannotRun';
         reason = todo;
-      } else if (!url.includes('://') || url.includes('{port}')) {
+      } else if ((!url.includes('://') || url.includes('{port}')) && !localServer) {
         kind = 'cannotRun';
         reason = localServerReason;
       }
@@ -194,6 +212,8 @@ export function cylBuildCards(
         mapping: hasMapping ? cylMappingText(mappingObject) : url.includes(CYL_PLACEHOLDER) ? CYL_PLACEHOLDER : '',
         hasMapping: hasMapping || url.includes(CYL_PLACEHOLDER),
         expectLoadFail: raw.expectLoadFail === true,
+        // [EN] The texts are Android WebView's. [CN] 这些文字来自 Android WebView。
+        loadErrorContains: localServer && typeof raw.loadErrorContains === 'string' ? raw.loadErrorContains : null,
         fallbackToSystemDns: typeof raw.fallbackToSystemDns === 'boolean' ? raw.fallbackToSystemDns : null,
         needsRealIp,
         probes: probesOf(raw),
@@ -286,6 +306,8 @@ export type CYLRun = {
   rows: CYLRow[];
   /** [EN] The page neither finished nor failed in `CYL_LIMIT_SECONDS` s: its own result, never a pass (Android: `timedOut`). [CN] 页面在 `CYL_LIMIT_SECONDS` 秒内既没有结束也没有失败：单独的结果，绝不算通过（Android：`timedOut`）。 */
   timedOut?: boolean;
+  /** [EN] A card that expects a failure got one with another text. [CN] 期望失败的卡片得到了另一种文字的失败。 */
+  otherError?: boolean;
 };
 
 /** [EN] Seconds a run may take before it counts as timed out. [CN] 一次运行超过多少秒算超时。 */
@@ -348,22 +370,22 @@ export function cylSkippedRow(probe: CYLProbeDef): CYLRow {
  *      `timedOut`: neither loaded nor refused in `CYL_LIMIT_SECONDS` s, its own result and never a pass, not even with `expectLoadFail` ("timed out" is not "refused").
  *      `timedOut`：在 `CYL_LIMIT_SECONDS` 秒内既没有加载也没有被拒绝，是单独的结果，绝不算通过，即使有 `expectLoadFail`（"超时"不等于"被拒绝"）。
  */
-export function cylRun(expectLoadFail: boolean, loaded: boolean, loadError: string | null, probes: CYLRow[], timedOut = false): CYLRun {
+export function cylRun(expectLoadFail: boolean, loaded: boolean, loadError: string | null, probes: CYLRow[], timedOut = false, loadErrorContains: string | null = null): CYLRun {
   if (timedOut) {
     const row: CYLRow = { id: 'load', label: 'Page ended within ' + CYL_LIMIT_SECONDS + ' s', ok: false, value: 'timed out: neither loaded nor refused' };
     const rest = expectLoadFail ? [] : probes.map((probe): CYLRow => ({ id: probe.id, label: probe.label, ok: false, value: 'page did not load' }));
     return { rows: [row, ...rest], timedOut: true };
   }
   const first: CYLRow = expectLoadFail
-    ? { id: 'load', label: 'Page did not load: expected', ok: !loaded, value: loaded ? 'it loaded' : (loadError ?? 'did not load') }
+    ? { id: 'load', label: 'Page did not load: expected', ok: !loaded && (loadErrorContains === null || (loadError ?? '').includes(loadErrorContains)), value: loaded ? 'it loaded' : (loadError ?? 'did not load') }
     : { id: 'load', label: 'Page loads', ok: loaded, value: loaded ? 'loaded' : (loadError ?? 'did not load') };
   const rest = expectLoadFail ? [] : probes.map((row): CYLRow => (loaded ? row : { id: row.id, label: row.label, ok: false, value: 'page did not load' }));
-  return { rows: [first, ...rest] };
+  return { rows: [first, ...rest], otherError: expectLoadFail && !loaded && !first.ok };
 }
 
 /** [EN] A run that could not finish (the load failed, or `timedOut`: 30 s passed). [CN] 未能完成的运行（加载失败，或 `timedOut`：超过 30 秒）。 */
 export function cylFailedRun(card: CYLCard, why: string, timedOut = false): CYLRun {
-  return cylRun(card.expectLoadFail, false, why, card.probes.map((probe) => ({ id: probe.id, label: cylProbeLabel(probe.id), ok: false, value: '' })), timedOut);
+  return cylRun(card.expectLoadFail, false, why, card.probes.map((probe) => ({ id: probe.id, label: cylProbeLabel(probe.id), ok: false, value: '' })), timedOut, card.loadErrorContains);
 }
 
 /** [EN] Result shown to the person: a summary line, whether it is good news (null: neutral) and one column per run. [CN] 展示给使用者的结果：一行总结、是否是好消息（null 为中性）、每次运行一列。 */
@@ -386,6 +408,8 @@ export function cylSingle(run: CYLRun, expectLoadFail: boolean): CYLOutcome {
     : expectLoadFail
     ? passed
       ? 'Page did not load: expected'
+      : run.otherError
+      ? 'Page did not load, but not with the error this scenario expects'
       : 'Page loaded, but this scenario expects it not to load'
     : passed
       ? cylScore(run) + ' checks passed'
@@ -432,14 +456,95 @@ export function cylSettleMs(card: CYLCard): number {
 
 // region the field / 输入框
 
-/** [EN] Whether a run is refused: `<real IP>` is still in the field of a case that has one. [CN] 运行是否被拒绝：有输入框的用例，其中仍有 `<real IP>`。 */
-export function cylBlocker(card: CYLCard, fieldText: string): string | null {
-  return fieldText.includes(CYL_PLACEHOLDER) && card.hasMapping ? 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')' : null;
+/** [EN] `text` without blanks around it and without one pair of brackets. [CN] 去掉首尾空白与一对方括号后的 `text`。 */
+export function cylBareIp(text: string): string {
+  const bare = text.trim();
+  // [EN] Only an IPv6 address is written in brackets. [CN] 只有 IPv6 地址用方括号书写。
+  return bare.startsWith('[') && bare.endsWith(']') && bare.includes(':') ? bare.substring(1, bare.length - 1) : bare;
+}
+
+// [EN] No leading zero: `010` reads as 8. [CN] 不允许前导零：`010` 会被读成 8。
+function cylIsIpv4(text: string): boolean {
+  const parts = text.split('.');
+  return parts.length === 4 && parts.every((part: string): boolean => /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255);
+}
+
+/** [EN] True for an IPv4 or IPv6 address written out, as on Android; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true（与 Android 一致）；不做域名解析。 */
+export function cylIsIpLiteral(text: string): boolean {
+  if (!text.includes(':')) {
+    return cylIsIpv4(text);
+  }
+  let address = text;
+  const last = text.substring(text.lastIndexOf(':') + 1);
+  // [EN] An IPv4 tail stands for two groups. [CN] IPv4 结尾相当于两组。
+  if (last.includes('.')) {
+    if (!cylIsIpv4(last)) {
+      return false;
+    }
+    address = text.substring(0, text.length - last.length) + '0:0';
+  }
+  const halves = address.split('::');
+  if (halves.length > 2) {
+    return false;
+  }
+  let count = 0;
+  for (const half of halves) {
+    for (const group of half === '' ? [] : half.split(':')) {
+      if (!/^[0-9a-fA-F]{1,4}$/.test(group)) {
+        return false;
+      }
+      count++;
+    }
+  }
+  return halves.length === 2 ? count < 8 : count === 8;
+}
+
+/** [EN] A url that needs the person's IP does not run without one: a failed load would pass a case that expects it. [CN] 需要使用者填写 IP 的 url，没有 IP 时不运行：否则期望加载失败的用例会误判通过。 */
+export function cylRefusesUrlIp(url: string, text: string): boolean {
+  return url.includes(CYL_PLACEHOLDER) && !cylIsIpLiteral(cylBareIp(text));
+}
+
+/** [EN] `url` with the typed IP; IPv6 goes in one pair of brackets. [CN] 把输入的 IP 填入 `url`；IPv6 加一对方括号。 */
+export function cylUrlWithIp(url: string, text: string): string {
+  const ip = cylBareIp(text);
+  return url.split(CYL_PLACEHOLDER).join(ip.includes(':') ? '[' + ip + ']' : ip);
+}
+
+/**
+ * [EN] Why a card with a mapping of its own does not run with what is typed, or null: it needs a `host=ip` entry with a written address
+ * for each of its hosts, else the normal DNS would answer and the card could pass (Android: `cylMappingRefusal`).
+ * [CN] 自带映射的卡片用当前输入不能运行的原因，可运行时为 null：它的每个主机都需要一条写明地址的 `host=ip`，否则由普通 DNS 应答，卡片
+ * 可能误判通过（Android：`cylMappingRefusal`）。
+ */
+function cylMappingRefusal(card: CYLCard, fieldText: string, off: string | null): string | null {
+  const own = card.mapping ?? '';
+  if (!own.includes('=') || !card.switches?.includes('hostMapping') || off === 'hostMapping') {
+    return null;
+  }
+  const pairs = 'type host=ip pairs, separated by commas';
+  const typed = fieldText.split(',').map((entry) => entry.trim()).filter((entry) => entry !== '').map((entry) => entry.split('=').map((part) => part.trim()));
+  if (typed.length === 0 || typed.some((parts) => parts.length !== 2 || !parts[0] || !parts[1])) {
+    return pairs;
+  }
+  const hosts = typed.map((parts) => parts[0]!.toLowerCase());
+  const missing = own.split(',').map((pair) => pair.split('=')[0]!.trim()).filter((host) => !hosts.includes(host.toLowerCase()));
+  if (missing.length > 0) {
+    return 'the mapping has no entry for ' + missing.join(', ');
+  }
+  return typed.every((parts) => cylIsIpLiteral(cylBareIp(parts[1]!))) ? null : pairs;
+}
+
+/** [EN] Why a run is refused, or null: `<real IP>` is still in the field, or the card's mapping is not typed. `off`: the switch Compare turns off. [CN] 运行被拒绝的原因，可运行时为 null：输入框中仍有 `<real IP>`，或没有输入卡片所需的映射。`off`：Compare 关闭的开关。 */
+export function cylBlocker(card: CYLCard, fieldText: string, off: string | null = null): string | null {
+  if ((fieldText.includes(CYL_PLACEHOLDER) && card.hasMapping) || cylRefusesUrlIp(card.url, fieldText)) {
+    return 'Type the real IP in the field first (replace ' + CYL_PLACEHOLDER + ')';
+  }
+  return cylMappingRefusal(card, fieldText, off);
 }
 
 /** [EN] The address to load: `<real IP>` of the address becomes the field's text. [CN] 要加载的地址：地址中的 `<real IP>` 换成输入框中的文本。 */
 export function cylResolveUrl(url: string, fieldText: string): string {
-  return url.includes(CYL_PLACEHOLDER) ? url.split(CYL_PLACEHOLDER).join(fieldText.trim()) : url;
+  return url.includes(CYL_PLACEHOLDER) ? cylUrlWithIp(url, fieldText) : url;
 }
 
 /** [EN] The label above the field. [CN] 输入框上方的标签。 */

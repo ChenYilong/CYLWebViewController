@@ -11,11 +11,13 @@ import java.util.concurrent.Executors
  *      which the hook builds on it) is sent by native code. Port of the iOS
  *      `CYLJSBridgeModuleXMLHttpRequestDispatcher`; the JavaScript side is `TS/src/hook/CYLJSBridgeAjaxHook.ts`.
  *      Methods: `create`, `open`, `setRequestHeader`, `overrideMimeType`, `send`, `abort`; every message names its
- *      request by `id`.
+ *      request by `id`. HTTP/2 stays out of this module: it takes the
+ *      `HttpURLConnection` of [connectionFactory] and adds no protocol of its own (Android's own one speaks HTTP/1.1).
  * [CN] 原生 `ajax` 模块：开启 [CYLJSBridgeConfig.enableAjaxHook] 后，页面的 `XMLHttpRequest`（以及 hook 基于它实现的
  *      `fetch`）由原生代码发送。移植自 iOS 的 `CYLJSBridgeModuleXMLHttpRequestDispatcher`；JavaScript 侧为
  *      `TS/src/hook/CYLJSBridgeAjaxHook.ts`。方法：`create`、`open`、`setRequestHeader`、`overrideMimeType`、`send`、
- *      `abort`；每条消息用 `id` 指明请求。
+ *      `abort`；每条消息用 `id` 指明请求。本模块不包含 HTTP/2：使用 [connectionFactory] 返回的 `HttpURLConnection`，
+ *      不自行实现协议（Android 自带的实现使用 HTTP/1.1）。
  *
  *      The origin of a request is the one the web view reports for the calling frame; `href` of the message only resolves
  *      relative addresses. A page's call without a reported origin counts as an opaque origin, and only the origin that opened a
@@ -39,6 +41,9 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
         Thread(runnable, "CYLJSBridgeAjax").apply { isDaemon = true }
     },
     override val connectionFactory: CYLJSBridgeAjaxConnectionFactory = CYLJSBridgeAjaxConnectionFactory.Default,
+    override val eventExecutor: Executor = Executor { it.run() },
+    // [EN] The page the web view shows, for `pageSwitchedHook`; read on [eventExecutor]. [CN] WebView 显示的页面，用于 `pageSwitchedHook`；在 [eventExecutor] 上读取。
+    private val pageAddress: () -> String? = { null },
 ) : CYLJSBridgeModule, CYLJSBridgeXMLHttpRequest.Environment {
     private val requests = ConcurrentHashMap<Key, CYLJSBridgeXMLHttpRequest>()
 
@@ -64,6 +69,13 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
             val url = params?.string("url")
             val href = params?.string("href")
             val target = request(params, caller, reply, create = true)
+            // [EN] The page rules, by the frame's address: what the script does is not asked. The app's calls (no caller) pass.
+            // [CN] 页面规则按 frame 地址决定，不以脚本行为为准。App 的调用（无 caller）不受限。
+            if (caller != null && !pageRulesAllow(caller)) {
+                if (params?.opt("async") == false) params.opt("id")?.let { key(it) }?.let { refusedSynchronous.add(it) }
+                target?.refuse(caller, reply, absoluteUrl(url, href))
+                return@open
+            }
             val method = params?.string("method")
             val absolute = absoluteUrl(url, href)
             val userAgent = params?.string("useragent")
@@ -86,7 +98,25 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
             if (!sync) params?.string("mimetype")?.let { request(params, caller, reply)?.overrideMimeType(it) }
         },
         "send" to CYLJSBridgeCallerMethod { params, callback, caller, sync, reply ->
-            (if (sync) takeSynchronousRequest(params) else request(params, caller, reply))?.send(params, callback, waits = sync)
+            val request = if (sync) takeSynchronousRequest(params) else request(params, caller, reply)
+            if (request != null) request.send(params, callback, waits = sync)
+            // [EN] The `send` of a refused synchronous request: the page waits inside `prompt()` and is told. [CN] 被拒绝的同步请求的 `send`：页面阻塞在 `prompt()` 中，须告知它。
+            else if (sync) key(params?.opt("id"))?.takeIf { refusedSynchronous.remove(it) }?.let { id ->
+                callback?.invoke(JSONObject().put("id", id).put("readyState", 4).put("status", 0)
+                    .put("statusText", "blocked: the Ajax hook is off for this page").put("ajaxType", 1).put("errorType", "error"))
+            }
+        },
+        // [EN] The page switched its own hook (`enableAjaxHook(0 / 1)`): nothing changes here, the app is told. [CN] 页面切换了自己的 hook：原生端无需改变，只告知 App。
+        "setAjaxHookEnabled" to CYLJSBridgeCallerMethod switch@{ params, callback, caller, sync, _ ->
+            if (sync) return@switch
+            val accepted = caller != null && pageRulesAllow(caller)
+            val value = params?.opt("enable")
+            val enabled = accepted && (value == true || (value as? Number)?.toInt() == 1)
+            val handler = CYLJSBridgeConfig.ajaxHookEventHandler
+            if (accepted && handler != null) eventExecutor.execute {
+                runCatching { handler("pageSwitchedHook", mapOf("enabled" to enabled, "url" to CYLJSBridgeXMLHttpRequest.loggable(pageAddress().orEmpty()))) }
+            }
+            callback?.invoke(JSONObject().put("enabled", enabled))
         },
         "abort" to CYLJSBridgeCallerMethod { params, _, caller, sync, reply -> if (!sync) request(params, caller, reply)?.abort() },
     )
@@ -99,6 +129,8 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
      *      [CN] 已离开页面的 keepalive 请求不会被结束。
      */
     fun cancelAll() {
+        forgetOldPageRules()
+        refusedSynchronous.clear()
         val current = ArrayList(requests.values)
         requests.clear()
         current.forEach { it.cancel() }
@@ -107,10 +139,35 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
     // [EN] A page was left: as [cancelAll], but keepalive requests that were sent go on.
     // [CN] 页面已离开：同 [cancelAll]，但已发送的 keepalive 请求继续执行。
     internal fun cancelForNewPage() {
+        forgetOldPageRules()
+        refusedSynchronous.clear()
         val current = ArrayList(requests.values)
         requests.clear()
         current.forEach { it.leavePage() }
     }
+
+    // [EN] Every page rule set in force since the page started: its script has the one of then, a new iframe the newest.
+    // [CN] 页面开始以来生效过的每一套页面规则：页面脚本带当时的规则，新的 iframe 带最新的。
+    private val rulesSincePageStart = linkedSetOf(presentPageRules())
+
+    private fun presentPageRules() = CYLJSBridgeConfig.ajaxHookIncludedPageRules to CYLJSBridgeConfig.ajaxHookExcludedPageRules
+
+    internal fun pageRulesChanged() {
+        rulesSincePageStart.add(presentPageRules())
+    }
+
+    private fun forgetOldPageRules() {
+        rulesSincePageStart.clear()
+        rulesSincePageStart.add(presentPageRules())
+    }
+
+    private fun pageRulesAllow(caller: String): Boolean {
+        pageRulesChanged()
+        return rulesSincePageStart.any { (included, excluded) -> cylAjaxHookApplies(included, excluded, caller) }
+    }
+
+    // [EN] The ids of refused synchronous requests whose `send` has not arrived. [CN] 被拒绝且 `send` 尚未到达的同步请求 id。
+    private val refusedSynchronous = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     override fun sendProperties(properties: JSONObject) {
         // [EN] A string, not an object: the page passes it on to its iframes with `postMessage`.

@@ -102,16 +102,15 @@ test('status model and summary line', () => {
   // platform reasons: the local web server and a host mapping this platform cannot switch on
   assert.equal(L.cylStatusOf(byId('dnsBurst'), ''), 'Not available here');
   assert.equal(byId('dnsBurst').reason, 'needs the local web server, TODO for this platform');
-  // hostMapping is served on HarmonyOS since the CYLWebHostMapping proxy (UNVERIFIED), so a case that needs it runs; a switch the data file
+  // hostMapping is served on HarmonyOS since the CYLWebHostMapping proxy (run on an emulator), so a case that needs it runs; a switch the data file
   // still marks as unserved blocks its cases
   assert.equal(L.cylStatusOf(byId('dnsPollutedLoopback'), ''), 'Not run');
   const blocked = L.cylParseCases(root, 'en', new Map([['hostMapping', 'not served in this test']])).find((c) => c.id === 'dnsPollutedLoopback');
   assert.equal(L.cylStatusOf(blocked, ''), 'Not available here');
   assert.match(blocked.reason, /hostMapping/);
-  // [EN] The file's `fallbackToSystemDns: false` of case B is not read by the panel: the HarmonyOS proxy (`CYLHostMappingProxy`) sends only unmapped hosts to the system resolver and never falls back from a mapped IP, so B already behaves as the field asks (UNVERIFIED: not run).
-  // [CN] 面板不读取文件中用例 B 的 `fallbackToSystemDns: false`：鸿蒙的代理（`CYLHostMappingProxy`）只把未映射的主机交给系统解析，对已映射的 IP 从不回退，所以 B 本来就符合该字段的要求（未验证：未运行）。
-  assert.equal(root.dnsPollutionCases.find((c) => c.id === 'dnsPollutedLoopback').fallbackToSystemDns, false);
-  assert.equal('fallbackToSystemDns' in byId('dnsPollutedLoopback'), false);
+  // [EN] The card carries the file's `fallbackToSystemDns`, true when the file says nothing. [CN] 卡片带有文件中的 `fallbackToSystemDns`，未写时为 true。
+  assert.equal(byId('dnsPollutedLoopback').fallbackToSystemDns, false);
+  assert.equal(byId('dnsBaseline').fallbackToSystemDns, true);
   // a DNS case without checks is run: the load is the check, as on Android
   assert.equal(L.cylStatusOf(byId('dnsBaseline'), ''), 'Not run');
   assert.equal(L.cylSummaryLine(['Passed', 'Failed', 'Manual']), 'Passed 1   Failed 1   Not run 0');
@@ -280,8 +279,7 @@ test('live server: scenarios and DNS cases keep their statuses; a DNS case needi
   assert.equal(L.cylStatusOf(liveById('githubLogin'), ''), 'Not run');
   assert.equal(L.cylStatusOf(liveById('dnsInvalidSystemDns'), ''), 'Manual');
   assert.equal(L.cylStatusOf(liveById('dnsBaseline'), ''), 'Not run');
-  assert.equal(L.cylStatusOf(liveById('dnsBurst'), ''), 'Not available here');
-  assert.equal(liveById('dnsBurst').reason, L.CYL_NEEDS_LOCAL_SERVER);
+  assert.equal(L.cylStatusOf(liveById('dnsBurst'), ''), 'Not run');
   assert.equal(L.cylStatusOf(blockedById('dnsBurst'), ''), 'Not available here');
   assert.match(blockedById('dnsBurst').reason, /^hostMapping: /);
   assert.equal(L.cylStatusOf(liveById('dnsPollutedLoopback'), ''), 'Not run');
@@ -326,12 +324,16 @@ test('tags show the live switches, and a tag change leaves the other switches al
 });
 
 
-// [EN] HarmonyOS never falls back to system DNS for a mapped host, so D is not available, never passed. [CN] 鸿蒙对已映射主机从不回退到系统 DNS，因此 D 不可用，绝不算通过。
-test('case D is not available on HarmonyOS, its neighbours still run', () => {
+test('case D runs with the system DNS fallback on, case B with it off', () => {
   const d = live.find((c) => c.id === 'dnsBadIpFallsBack');
-  assert.equal(d.available, false);
-  assert.match(d.reason, /system DNS/);
+  assert.equal(d.available, true);
+  assert.equal(d.fallbackToSystemDns, true);
+  assert.equal(live.find((c) => c.id === 'dnsPollutedLoopback').fallbackToSystemDns, false);
   for (const id of ['dnsPollutedLoopback', 'dnsCorrectIp']) assert.equal(live.find((c) => c.id === id).available, true, id);
+  const fs = process.getBuiltinModule('node:fs');
+  const page = fs.readFileSync(new URL('../src/main/ets/example/CYLExamplePages.ets', import.meta.url), 'utf8');
+  assert.match(page, /CYLWebHostMapping\.fallbackToSystemDns = c\.fallbackToSystemDns/);
+  assert.match(page, /CYLWebHostMapping\.fallbackToSystemDns = this\.fallbackBeforeRun/);
 });
 
 test('a failed probe is asked again, and a result that stays wrong still fails', async () => {
@@ -382,4 +384,185 @@ test('a card that could not start loses its older verdict, the others keep their
 test('the end of Run all names the cards that did not run', () => {
   assert.equal(L.cylRunAllDone(5, []), 'Run all finished: 5 scenarios run');
   assert.equal(L.cylRunAllDone(5, ['A: no proxy', 'B: no server']), 'Run all finished: 3 scenarios run\nNot run: A: no proxy\nNot run: B: no server');
+});
+
+// [EN] The page-rule switches, as on iOS: on writes the typed list, off the library's default.
+// [CN] 页面规则开关与 iOS 一致：开启时写入输入的列表，关闭时写入库的默认值。
+test('a page rule switch writes the typed list, off the default', async () => {
+  const { cylPageRuleApply, cylPageRuleOn } = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  const start = { included: ['*'], excluded: [] };
+  assert.equal(cylPageRuleOn(start, 'hookIncludedPages'), false);
+  assert.equal(cylPageRuleOn(start, 'hookExcludedPages'), false);
+  const on = cylPageRuleApply(start, 'hookIncludedPages', true, ' https://a.example, ,https://*.b.example ');
+  assert.equal(on.refused, false);
+  assert.deepEqual(on.rules.included, ['https://a.example', 'https://*.b.example']);
+  assert.equal(cylPageRuleOn(on.rules, 'hookIncludedPages'), true);
+  const both = cylPageRuleApply(on.rules, 'hookExcludedPages', true, 'https://ads.example');
+  assert.deepEqual(both.rules.excluded, ['https://ads.example']);
+  assert.deepEqual(both.rules.included, on.rules.included);
+  assert.equal(cylPageRuleOn(both.rules, 'hookExcludedPages'), true);
+  assert.deepEqual(cylPageRuleApply(both.rules, 'hookIncludedPages', false, '').rules.included, ['*']);
+  assert.deepEqual(cylPageRuleApply(both.rules, 'hookExcludedPages', false, '').rules.excluded, []);
+});
+
+test('a page rule switch needs a rule', async () => {
+  const { cylPageRuleApply } = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  const start = { included: ['*'], excluded: [] };
+  for (const id of ['hookIncludedPages', 'hookExcludedPages']) {
+    const result = cylPageRuleApply(start, id, true, ' , ');
+    assert.equal(result.refused, true);
+    assert.deepEqual({ ...result.rules }, start);
+  }
+});
+
+test('the shared file serves the page rule switches on HarmonyOS', () => {
+  const root = JSON.parse(readFileSync(new URL('../../../../Example-Shared/catalog/cyl_webview_scenarios.json', import.meta.url), 'utf8'));
+  for (const id of ['hookIncludedPages', 'hookExcludedPages']) {
+    const toggle = root.toggles.find((item) => item.id === id);
+    assert.ok(toggle.api.harmonyOS);
+    assert.equal(toggle.notReady.harmonyOS, undefined);
+  }
+});
+
+// [EN] The proxy override is API 15: below it no card that switches the host mapping on can run. [CN] 代理覆盖需要 API 15：更低版本上开启主机映射的卡片都无法运行。
+test('on API 12 to 14 the cards that need the host mapping say so', () => {
+  const none = new Map();
+  for (const api of [12, 14]) {
+    const cards = L.cylParseCases(root, 'en', none, true, api);
+    for (const id of ['githubLogin', 'githubRedirect', 'dnsPollutedLoopback']) {
+      const c = cards.find((card) => card.id === id);
+      assert.equal(c.available, false, id);
+      assert.match(c.reason, new RegExp('API 15.*API ' + api), id);
+    }
+    // [EN] Manual DNS cards and cards covered by another test too. [CN] 手动 DNS 卡片与由其他测试覆盖的卡片也一样。
+    for (const id of ['dnsInvalidSystemDns', 'dnsServerDownUseSystem', 'dnsAnswerExpires', 'dnsNetworkSwitch', 'dnsFailoverNextIp']) {
+      const c = cards.find((card) => card.id === id);
+      assert.equal(c.available, false, id);
+      assert.match(c.reason, new RegExp('API 15.*API ' + api), id);
+    }
+    assert.equal(cards.find((card) => card.id === 'dnsBaseline').available, true);
+    assert.equal(L.cylRunAllQueue(cards).some((card) => card.id === 'githubLogin'), false);
+  }
+  assert.equal(L.cylParseCases(root, 'en', none, true, 15).find((card) => card.id === 'githubLogin').available, true);
+  const fs = process.getBuiltinModule('node:fs');
+  assert.match(fs.readFileSync(new URL('../src/main/ets/example/CYLExampleTestPanel.ets', import.meta.url), 'utf8'), /deviceInfo\.sdkApiVersion\)/);
+});
+
+test('cards whose http address goes through a mapping run: the proxy takes plain http too', () => {
+  for (const id of ['dnsBurst', 'localDnsMapped']) {
+    const c = live.find((card) => card.id === id);
+    assert.equal(c.available, true, id);
+    assert.equal(c.reason, '', id);
+  }
+});
+
+test('two quick calls of a single flight run the work once; a later call runs it again', async () => {
+  const { CYLSingleFlight } = await import('../src/main/ets/example/CYLSingleFlight.ts');
+  const flight = new CYLSingleFlight();
+  let runs = 0;
+  let release;
+  const work = () => { runs++; return new Promise((r) => { release = r; }); };
+  const first = flight.run(work);
+  const second = flight.run(work);
+  await Promise.resolve();
+  assert.equal(runs, 1);
+  release(8);
+  assert.deepEqual(await Promise.all([first, second]), [8, 8]);
+  const third = flight.run(async () => { runs++; throw new Error('no port'); });
+  await assert.rejects(third, /no port/);
+  assert.equal(await flight.run(async () => 9), 9);
+  assert.equal(runs, 2);
+  const fs = process.getBuiltinModule('node:fs');
+  const page = fs.readFileSync(new URL('../src/main/ets/example/CYLExamplePages.ets', import.meta.url), 'utf8');
+  assert.match(page, /CYLExampleLocalServer\.restart\(/);
+});
+
+test('a card on a {port} address starts the local server, whatever its group', () => {
+  const fs = process.getBuiltinModule('node:fs');
+  const page = fs.readFileSync(new URL('../src/main/ets/example/CYLExamplePages.ets', import.meta.url), 'utf8');
+  assert.match(page, /c\.url\.includes\('\{port\}'\)\) \{\s*await CYLExampleLocalServer\.start\(/);
+});
+
+test('every way of starting the local server goes through one flight', () => {
+  const fs = process.getBuiltinModule('node:fs');
+  const read = (name) => fs.readFileSync(new URL('../src/main/ets/example/' + name, import.meta.url), 'utf8');
+  assert.match(read('CYLLocalServer.ets'), /return this\.starting\.run\(\(\): Promise<number> => this\.listen\(\)\);/);
+  assert.match(read('CYLExamplePages.ets'), /private async restartLocalServerIfRunning\(\)[^}]*CYLExampleLocalServer\.restart\(/);
+});
+
+// [EN] The case with the IP in the url does not run without an IP: its failed load would count as a pass.
+// [CN] URL 中写 IP 的用例没有 IP 时不运行：否则加载失败会被算作通过。
+test('only an IP literal goes into the url, IPv6 in one pair of brackets', async () => {
+  const M = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  for (const bad of ['', ' ', 'abc', '1.2.3', '1.2.3.256', '<real IP>', ':::', '1.2.3.4:80', '1::2::3', '12345::', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '[::1]']) {
+    assert.equal(M.cylIsIpLiteral(bad), false, bad);
+  }
+  for (const good of ['1.2.3.4', '255.255.255.255', '::', '::1', '2001:db8::1', '1:2:3:4:5:6:7:8', '::ffff:1.2.3.4']) {
+    assert.equal(M.cylIsIpLiteral(good), true, good);
+  }
+  const url = 'https://<real IP>/login';
+  for (const bad of ['', ' ', 'abc', '[]', '[1.2.3.4]', '<real IP>']) assert.equal(M.cylRefusesUrlIp(url, bad), true, bad);
+  for (const good of [' 1.2.3.4 ', '2001:db8::1', '[2001:db8::1]']) assert.equal(M.cylRefusesUrlIp(url, good), false, good);
+  assert.equal(M.cylRefusesUrlIp('https://a.example/', ''), false);
+  assert.equal(M.cylUrlWithIp(url, ' 1.2.3.4 '), 'https://1.2.3.4/login');
+  assert.equal(M.cylUrlWithIp(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
+  assert.equal(M.cylUrlWithIp(url, '[2001:db8::1]'), 'https://[2001:db8::1]/login');
+  const card = { url, mapping: '' };
+  for (const bad of ['', ' ', 'abc']) assert.notEqual(M.cylRefusal(card, bad), '', bad);
+  assert.equal(M.cylRefusal(card, '1.2.3.4'), '');
+  assert.equal(M.cylRunUrl(card, '2001:db8::1'), 'https://[2001:db8::1]/login');
+});
+
+// [EN] One tap does not apply the other field: it may hold a rule that is still being typed. [CN] 一次点按不应用另一个输入框：其中可能是尚未输完的规则。
+test('a tap applies only the page rule switch that changed, and the one whose Go was pressed', async () => {
+  const { cylPageRulesTap } = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
+  const current = { included: ['https://a.example'], excluded: [] };
+  const texts = { hookIncludedPages: 'https://half.ty', hookExcludedPages: 'https://ads.example' };
+  const textOf = (id) => texts[id];
+  const tapped = cylPageRulesTap(current, ['hookIncludedPages', 'hookExcludedPages'], '', textOf);
+  assert.deepEqual(tapped.rules.included, ['https://a.example']);
+  assert.deepEqual(tapped.rules.excluded, ['https://ads.example']);
+  assert.deepEqual(tapped.refused, []);
+  const off = cylPageRulesTap(tapped.rules, ['hookIncludedPages'], '', textOf);
+  assert.deepEqual(off.rules.included, ['https://a.example']);
+  assert.deepEqual(off.rules.excluded, []);
+  const go = cylPageRulesTap(current, ['hookIncludedPages'], 'hookIncludedPages', textOf);
+  assert.deepEqual(go.rules.included, ['https://half.ty']);
+  const empty = cylPageRulesTap(current, ['hookIncludedPages'], 'hookIncludedPages', () => ' ');
+  assert.deepEqual(empty.refused, ['hookIncludedPages']);
+  assert.deepEqual(empty.rules.included, ['https://a.example']);
+});
+
+// [EN] The rule of the Android panel (cylMappingRefusal): a card with a mapping of its own does not run without one for each of its hosts. [CN] 与 Android 面板（cylMappingRefusal）同一规则：自带映射的卡片，缺少任一主机的映射时不运行。
+const cylMappingTable = [
+  ['github.com', 'GitHub.com=1.2.3.4', null],
+  ['github.com', 'github.com=[2001:db8::1]', null],
+  ['github.com', 'github.com=[[::1]]', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com=[1.2.3.4]', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com=example.com', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com', 'type host=ip pairs, separated by commas'],
+  ['github.com', '', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'a.b=1.2.3.4', 'the mapping has no entry for github.com'],
+  ['github.com,c.d,e.f', 'github.com=1.2.3.4', 'the mapping has no entry for c.d, e.f'],
+];
+
+test('a card with a mapping of its own is refused without one for each of its hosts', () => {
+  for (const [hosts, typed, message] of cylMappingTable) {
+    const card = { url: 'https://github.com/', switches: ['hostMapping'], mapping: hosts.split(',').map((host) => host + '=1.1.1.1').join(',') };
+    assert.equal(L.cylRefusal(card, typed), message ?? '', typed);
+  }
+  assert.equal(L.cylRefusal({ url: 'https://github.com/', switches: [], mapping: 'github.com=1.1.1.1' }, ''), '');
+  assert.equal(L.cylRefusal({ url: 'https://github.com/', switches: ['hostMapping'], mapping: '' }, ''), '');
+});
+
+test('an IP part with a leading zero is refused', () => {
+  for (const text of ['08.8.8.8', '01.2.3.4', '010.0.0.1', '::1.2.3.04']) assert.equal(L.cylIsIpLiteral(text), false, text);
+  for (const text of ['0.0.0.0', '10.0.0.1', '::1.2.3.4', '2001:0db8::1']) assert.equal(L.cylIsIpLiteral(text), true, text);
+});
+
+// [EN] A load that throws ends the card as "did not run" rather than leaving it waiting. [CN] 抛出异常的加载使卡片以“未运行”结束，而不是一直等待。
+test('the pending address of a card is loaded inside a try', () => {
+  const page = readFileSync(new URL('../src/main/ets/example/CYLExamplePages.ets', import.meta.url), 'utf8');
+  assert.equal(page.split('this.controller.loadUrl(this.pendingUrl)').length - 1, 1);
+  assert.match(page, /private loadPending\(c: CYLCase\): void \{\s*try \{\s*this\.controller\.loadUrl\(this\.pendingUrl\);\s*\} catch \(error\) \{\s*this\.abandon\(c, /);
 });

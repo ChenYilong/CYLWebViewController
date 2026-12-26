@@ -90,6 +90,89 @@ class CYLWebViewPageLifecycleTest {
         assertEquals("http://c/", lifecycle.currentPage.url)
     }
 
+    @Test
+    fun anHttpErrorBeforeThePageStartFailsThatPageWhenItStarts() {
+        lifecycle.pageStarted("http://a/")
+        lifecycle.pageFinished("http://a/")
+        lifecycle.httpFailed("http://b/", 404, "HTTP 404")
+        lifecycle.pageFailed("http://b/", "HTTP 404") // the container reports it too
+        assertFalse(lifecycle.currentPage.isFailed)
+        lifecycle.pageStarted("http://b/")
+        assertTrue(lifecycle.currentPage.isFailed)
+        assertEquals(404, lifecycle.currentPage.error!!.code)
+        lifecycle.pageFinished("http://b/")
+        assertFalse(lifecycle.currentPage.isFinished)
+    }
+
+    @Test
+    fun anHttpErrorOfThePageBeforeLeavesAPageThatStillLoads() {
+        lifecycle.pageStarted("http://a/")
+        lifecycle.httpFailed("http://b/", 500, "HTTP 500")
+        lifecycle.pageFailed("http://b/", "HTTP 500")
+        assertFalse(lifecycle.currentPage.isFailed)
+        lifecycle.pageFinished("http://a/")
+        assertFalse(lifecycle.currentPage.isFailed)
+        lifecycle.pageStarted("http://b/")
+        assertTrue(lifecycle.currentPage.isFailed)
+    }
+
+    @Test
+    fun anHttpErrorAfterTheStartFailsAtOnce() {
+        lifecycle.pageStarted("http://a/")
+        lifecycle.httpFailed("http://a/", 404, "HTTP 404")
+        assertTrue(lifecycle.currentPage.isFailed)
+    }
+
+    /** After a server redirect the start can carry the first address: the error is delivered when the page finishes. */
+    @Test
+    fun anHttpErrorOfARedirectFailsThePageBeforeItFinishes() {
+        lifecycle.httpFailed("http://a/final", 404, "HTTP 404")
+        lifecycle.pageStarted("http://a/first")
+        assertFalse(lifecycle.currentPage.isFailed)
+        lifecycle.pageFinished("http://a/final")
+        assertTrue(lifecycle.currentPage.isFailed)
+        assertFalse(lifecycle.currentPage.isFinished)
+    }
+
+    @Test
+    fun anHttpErrorWhosePageNeverStartsIsForgottenAfterTheNextPage() {
+        lifecycle.httpFailed("http://b/", 404, "HTTP 404")
+        lifecycle.pageStarted("http://c/")
+        lifecycle.pageFinished("http://c/")
+        lifecycle.pageStarted("http://b/")
+        assertFalse(lifecycle.currentPage.isFailed)
+    }
+
+    @Test
+    fun aSecondHttpErrorOfTheSameAddressFailsTheSecondPage() {
+        lifecycle.httpFailed("http://a/", 404, "HTTP 404")
+        lifecycle.pageStarted("http://a/")
+        lifecycle.pageFinished("http://a/")
+        lifecycle.httpFailed("http://a/", 404, "HTTP 404") // Retry
+        lifecycle.pageStarted("http://a/")
+        assertEquals(2, lifecycle.currentPage.index)
+        assertTrue(lifecycle.currentPage.isFailed)
+    }
+
+    @Test
+    fun aRetryThatSucceedsFinishesTheSecondPage() {
+        lifecycle.httpFailed("http://a/", 404, "HTTP 404")
+        lifecycle.pageStarted("http://a/")
+        lifecycle.pageFinished("http://a/")
+        lifecycle.pageStarted("http://a/")
+        lifecycle.pageFinished("http://a/")
+        assertFalse(lifecycle.currentPage.isFailed)
+        assertTrue(lifecycle.currentPage.isFinished)
+    }
+
+    @Test
+    fun theCommitOfAPageIsReportedOnce() {
+        lifecycle.pageStarted("http://a/")
+        assertTrue(lifecycle.pageCommitted("http://a/"))
+        assertTrue(lifecycle.currentPage.isCommitted)
+        assertFalse(lifecycle.pageCommitted("http://a/"))
+    }
+
     /** What CYLWebViewContainer registers: the dispatcher's pending callbacks are released with the page. */
     @Test
     fun theDispatchersPendingCallbacksAreReleasedWithThePage() {
@@ -106,5 +189,91 @@ class CYLWebViewPageLifecycleTest {
         lifecycle.pageStarted()
         late!!.invoke(null)
         assertTrue(scripts.isEmpty())
+    }
+
+    /** A commit that names an older address must not write it into the page. */
+    @Test
+    fun aCommitDoesNotPutAnOlderAddressBackIntoThePage() {
+        lifecycle.pageStarted("http://a/")
+        lifecycle.addressChanged("http://a/replaced")
+        assertTrue(lifecycle.pageCommitted("http://a/"))
+        assertEquals("http://a/replaced", lifecycle.currentPage.url)
+    }
+
+    @Test
+    fun aLateCommitOfThePageBeforeDoesNotCount() {
+        lifecycle.pageStarted("http://a/")
+        lifecycle.pageStarted("http://b/")
+        assertFalse(lifecycle.pageCommitted("http://a/"))
+        assertFalse(lifecycle.currentPage.isCommitted)
+        assertTrue(lifecycle.pageCommitted(null))
+    }
+
+    /** A reload answered 404 while the images of the page still load. */
+    @Test
+    fun anHttpErrorAfterTheCommitBelongsToTheNextPage() {
+        lifecycle.pageStarted("http://a/")
+        lifecycle.documentCommitted()
+        assertTrue(lifecycle.httpFailed("http://a/", 404, "HTTP 404"))
+        lifecycle.pageFailed("http://a/", "HTTP 404")
+        val first = lifecycle.currentPage
+        assertFalse(first.isFailed)
+        lifecycle.pageStarted("http://a/")
+        lifecycle.pageFinished("http://a/")
+        assertFalse(first.isFailed)
+        assertTrue(lifecycle.currentPage.isFailed)
+        assertFalse(lifecycle.currentPage.isFinished)
+    }
+
+    @Test
+    fun theEndOfThePageBeforeDoesNotTakeThatError() {
+        lifecycle.pageStarted("http://a/")
+        lifecycle.documentCommitted()
+        lifecycle.httpFailed("http://a/", 500, "HTTP 500")
+        val first = lifecycle.currentPage
+        lifecycle.pageFinished("http://a/")
+        assertFalse(first.isFailed)
+        assertTrue(first.isFinished)
+        lifecycle.pageStarted("http://a/")
+        assertTrue(lifecycle.currentPage.isFailed)
+    }
+
+    @Test
+    fun anHttpErrorBeforeTheCommitIsNotHeldForThatReason() {
+        lifecycle.pageStarted("http://a/")
+        assertFalse(lifecycle.httpFailed("http://a/", 404, "HTTP 404"))
+        assertTrue(lifecycle.currentPage.isFailed)
+    }
+
+    @Test
+    fun aStopForgetsAnHttpErrorWhosePageHasNotStarted() {
+        lifecycle.httpFailed("http://b/", 404, "HTTP 404")
+        lifecycle.loadStopped()
+        lifecycle.pageStarted("http://b/")
+        assertFalse(lifecycle.currentPage.isFailed)
+    }
+
+    @Test
+    fun anEndWithoutAStartForgetsAnErrorThatAFinishedPageCannotTake() {
+        lifecycle.pageStarted("http://a/")
+        lifecycle.pageFinished("http://a/")
+        lifecycle.httpFailed("http://b/", 404, "HTTP 404")
+        lifecycle.pageFinished("http://b/")
+        lifecycle.pageStarted("http://b/")
+        assertFalse(lifecycle.currentPage.isFailed)
+    }
+
+    /** A certificate error of a link must not fail the page that still loads. */
+    @Test
+    fun aFailureOfAnotherAddressDoesNotFailThePage() {
+        lifecycle.pageStarted("http://a/")
+        lifecycle.pageFailed("https://b/", "certificate")
+        assertFalse(lifecycle.currentPage.isFailed)
+        lifecycle.addressChanged("http://a/redirected")
+        lifecycle.pageFailed("http://a/", "net::ERR")
+        assertTrue(lifecycle.currentPage.isFailed)
+        lifecycle.pageStarted("http://c/")
+        lifecycle.pageFailed(null, "net::ERR")
+        assertTrue(lifecycle.currentPage.isFailed)
     }
 }
