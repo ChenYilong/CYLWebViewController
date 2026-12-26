@@ -364,6 +364,28 @@ class CYLJSBridgeAjaxModuleTest {
         assertEquals("requestFinished" to status, events.next().let { it.first to it.second["status"] })
     }
 
+    // [EN] The hook's `xhr.timeout` timer ends a request with `abort` and `timedOut`: a failure for the app, as on iOS. [CN] hook 的 `xhr.timeout` 计时器以带 `timedOut` 的 `abort` 结束请求：对 App 而言是失败（同 iOS）。
+    @Test
+    fun aPageTimeoutIsOneFailedRequest() = events { events ->
+        val id = open("GET", "http://127.0.0.1:${server.port}/slow")
+        send(id, timeout = 2000)
+        call("abort", JSONObject().put("id", id).put("timedOut", true))
+        val (event, info) = events.next()
+        assertEquals("requestFailed" to "The request timed out.", event to info["error"])
+        assertEquals("http://127.0.0.1:${server.port}/slow", info["url"])
+        assertEquals(null, events.poll(1, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun nativeCodeThatGivesUpFirstReportsTheSameText() = events { events ->
+        val id = open("GET", "http://127.0.0.1:${server.port}/slow")
+        send(id, timeout = 1000)
+        assertEquals("timeout", done(id).getString("errorType"))
+        val (event, info) = events.next()
+        assertEquals("requestFailed" to "The request timed out.", event to info["error"])
+        assertTrue(events.isEmpty())
+    }
+
     @Test
     fun aFailedRequestIsReportedOnceAndAHandlerThatThrowsDoesNotStopTheAnswer() {
         val events = java.util.concurrent.LinkedBlockingQueue<Pair<String, Map<String, Any>>>()

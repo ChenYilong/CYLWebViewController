@@ -153,6 +153,9 @@ class CYLJSBridgeXMLHttpRequest(
 
     @Volatile
     private var aborted = false
+    // [EN] The page's `xhr.timeout` ended this request. [CN] 页面的 `xhr.timeout` 结束了本请求。
+    @Volatile
+    private var timedOut = false
 
     // [EN] Cancelled by a new page: the old page is gone, so no message goes to the page any more.
     // [CN] 被新页面取消：旧页面已不存在，因此不再向页面发送任何消息。
@@ -213,6 +216,7 @@ class CYLJSBridgeXMLHttpRequest(
         this.url = url
         done = false
         aborted = false
+        timedOut = false
         sent = false
         sentByPrompt.set(false)
         headers.clear()
@@ -260,6 +264,7 @@ class CYLJSBridgeXMLHttpRequest(
             requestHeaders = LinkedHashMap(headers)
             async = this.async
             aborted = false
+            timedOut = false
             sent = true
         }
         responseBytes = 0
@@ -317,12 +322,15 @@ class CYLJSBridgeXMLHttpRequest(
     // [CN] 请求结束时的唯一事件（`CYLJSBridgeConfig.ajaxHookEventHandler`）。同步请求等待超时由原生中止：这算失败，而不是页面中止。
     private fun report(method: String, properties: JSONObject, started: Long) {
         val errorType = properties.optString("errorType")
-        if (errorType == "abort" || (aborted && errorType != "timeout")) return
-        if (errorType.isEmpty()) {
+        val tooLong = timedOut || errorType == "timeout"
+        if (!tooLong && (errorType == "abort" || aborted)) return
+        if (!tooLong && errorType.isEmpty()) {
             val time = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
             tell("requestFinished", mapOf("method" to method, "url" to loggable(finalUrl), "status" to properties.optInt("status"), "size" to responseBytes, "time" to time))
         } else {
-            tell("requestFailed", mapOf("url" to loggable(finalUrl), "error" to (failure ?: properties.optString("statusText"))))
+            // [EN] The text iOS reports for a timeout. [CN] 与 iOS 超时时上报的文字相同。
+            val error = if (tooLong) "The request timed out." else failure ?: properties.optString("statusText")
+            tell("requestFailed", mapOf("url" to loggable(finalUrl), "error" to error))
         }
     }
 
@@ -351,6 +359,13 @@ class CYLJSBridgeXMLHttpRequest(
     internal fun leavePage() {
         silent = true
         if (!(isKeepalive && async && sent)) abort()
+    }
+
+    // [EN] [abort] for the page's own `xhr.timeout`: the app is told it failed. [CN] 因页面自身的 `xhr.timeout` 而 [abort]：告知 App 请求失败。
+    internal fun timeOut() {
+        if (done || aborted) return
+        timedOut = true
+        abort()
     }
 
     fun abort() {

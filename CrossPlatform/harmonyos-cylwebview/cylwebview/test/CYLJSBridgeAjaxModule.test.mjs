@@ -1094,6 +1094,24 @@ test('every failure and refusal is one requestFailed with the address and a text
   await only(4, 'https://example.com/outside');
 });
 
+// [EN] The hook's `xhr.timeout` timer ends a request with `abort` and `timedOut`: a failure for the app, as on iOS. [CN] hook 的 `xhr.timeout` 计时器以带 `timedOut` 的 `abort` 结束请求：对 App 而言是失败（同 iOS）。
+test('a page timeout is one failed request; the next request with the same id is not marked', async () => {
+  const answers = [];
+  const t = observed(() => new Promise((resolve) => answers.push(resolve)));
+  t.call('open', { id: 1, method: 'GET', url: '/slow', href: page, async: true });
+  t.call('send', { id: 1 });
+  t.call('abort', { id: 1, timedOut: true });
+  answers[0](reply(200));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(t.events, [['requestFailed', { url: 'https://example.com/slow', error: 'The request timed out.' }]]);
+  t.events.length = 0;
+  t.call('open', { id: 1, method: 'GET', url: '/next', href: page, async: true });
+  t.call('send', { id: 1 });
+  answers[1](reply(200, {}, 'ok'));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(t.events.map(([event]) => event), ['requestFinished']);
+});
+
 test('a request the page aborts reports nothing, and a handler that throws does not stop the answer', async () => {
   const answers = [];
   const t = observed(() => new Promise((resolve) => answers.push(resolve)));

@@ -118,7 +118,11 @@ class CYLJSBridgeModuleXMLHttpRequestDispatcher @JvmOverloads constructor(
             }
             callback?.invoke(JSONObject().put("enabled", enabled))
         },
-        "abort" to CYLJSBridgeCallerMethod { params, _, caller, sync, reply -> if (!sync) request(params, caller, reply)?.abort() },
+        "abort" to CYLJSBridgeCallerMethod abort@{ params, _, caller, sync, reply ->
+            if (sync) return@abort
+            val target = request(params, caller, reply)
+            if (params?.opt("timedOut") == true) target?.timeOut() else target?.abort()
+        },
     )
 
     /**
