@@ -102,7 +102,7 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
          *      `enableAjaxHook(0 / 1)`; it holds for that document until its next load, and any page script can send it, so it
          *      is information, not proof. `pageSwitchedHook`（`enabled`、`url`）：页面用 `enableAjaxHook(0 / 1)` 切换了自己的 hook；
          *      仅对该文档生效至下次加载，页面脚本可直接发送它，因此只作参考。Each hooked request ends in exactly one of two events, and a request the page
-         *      aborted (also by leaving, unless it is `keepalive`) in none.
+         *      aborted (also by leaving, unless it is `keepalive`) in none. One that `xhr.timeout` ends is a `requestFailed`.
          *      `requestFinished`, for every answer, also with a status of 400 or more: `method` (String, upper case),
          *      `url` (String, the final address after redirects), `status` (Int), `size` (Long, bytes of the body handed
          *      to the page, after decompression: what `ajaxMaxResponseBytes` counts) and `time` (Long, milliseconds from
@@ -111,7 +111,7 @@ class CYLJSBridgeConfig @JvmOverloads constructor(
          *      No headers, no cookies and no bodies; addresses carry no user name and no fragment. Called on the main
          *      thread; what it throws is ignored. For all web views; null (the default) reports nothing.
          * [CN] 向 App 自己的日志报告被接管的请求；事件名、字段与 `(event, info)` 形式同 iOS 的 `ajaxHookEventHandler`。每个被接管的
-         *      请求恰好以两个事件之一结束；页面中止的请求（包括离开页面，`keepalive` 除外）不上报。
+         *      请求恰好以两个事件之一结束；页面中止的请求（包括离开页面，`keepalive` 除外）不上报；因 `xhr.timeout` 结束的请求上报 `requestFailed`。
          *      `requestFinished`：收到应答即上报，状态码 400 及以上也算：`method`（String，大写）、`url`（String，重定向后的最终
          *      地址）、`status`（Int）、`size`（Long，交给页面的 body 字节数，解压之后，即 `ajaxMaxResponseBytes` 计数的值）与
          *      `time`（Long，从请求开始到结束的毫秒数，含重定向）。
