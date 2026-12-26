@@ -653,9 +653,9 @@ export const CYL_MAX_PENDING_BYTES = 1024 * 1024;
 // [EN] The same for a plain http request, whose body a browser sends at once. [CN] 明文 http 请求的同类上限：浏览器会立即发送请求体。
 export const CYL_MAX_PENDING_HTTP_BYTES = 16 * 1024 * 1024;
 
-// [EN] How long a tunnel may take to come up (resolve and connect together) before the client gets a 502. With several addresses each one has
-//      two thirds of it (10 s, as on Android and iOS) and the total grows, up to four times this.
-// [CN] 隧道建立（解析加连接）允许的最长时间，超过则客户端收到 502。有多个地址时每个地址得到它的三分之二（10 秒，与 Android、iOS 一致），
+// [EN] How long a tunnel may take to come up (resolve and connect together) before the client gets a 502. With several addresses each one but the last has
+//      two thirds of it (10 s, as on Android and iOS), the last has what is left, and the total grows, up to four times this.
+// [CN] 隧道建立（解析加连接）允许的最长时间，超过则客户端收到 502。有多个地址时除最后一个外每个地址得到它的三分之二（10 秒，与 Android、iOS 一致），最后一个使用剩余时间，
 //      总时间随之增长，最多为它的四倍。
 export const CYL_CONNECT_TIMEOUT_MS = 15000;
 
@@ -860,7 +860,10 @@ export class CYLConnectSession {
     });
   }
 
-  // [EN] The IPs in order until one connects (failover). Each attempt has its own time, so a silent first address cannot use up the time of the next; the overall limit grows with their number. [CN] 按顺序尝试各 IP，直到某个连接成功（故障切换）。每次尝试单独限时，无应答的第一个地址不会耗尽后续地址的时间；总时限随地址数增长。
+  // [EN] The IPs in order until one connects (failover). Each address but the last has its own time, so a silent one cannot use up the time of the next;
+  //      the last one has what is left of the overall limit, which grows with their number.
+  // [CN] 按顺序尝试各 IP，直到某个连接成功（故障切换）。除最后一个外每个地址单独限时，无应答的地址不会耗尽后续地址的时间；
+  //      最后一个地址使用总时限的剩余部分，总时限随地址数增长。
   private async connectFirst(host: string, port: number, ips: string[]): Promise<CYLProxyUpstream | null> {
     const fallback: (() => Promise<string | string[] | null>) | null = ips.length > 0 && this.network.fallback !== undefined ? this.network.fallback(host) : null;
     const attempts: number = ips.length + (fallback === null ? 0 : 1);
@@ -868,38 +871,61 @@ export class CYLConnectSession {
     if (attempts > 1) {
       this.allowFor(attempts, startedAt);
     }
+    // [EN] The system DNS is asked once, when it is first needed. [CN] 系统 DNS 只在首次需要时询问一次。
+    let looked: Promise<string[]> | null = null;
+    const more = (): Promise<string[]> => {
+      if (looked === null) {
+        looked = fallback === null ? Promise.resolve([] as string[]) : this.otherAddresses(fallback, ips);
+      }
+      return looked;
+    };
     for (let i = 0; i < ips.length && this.state !== 'closed'; i++) {
+      const last: boolean = i === ips.length - 1;
+      // [EN] The last mapped address is given up only when the system DNS has another one to try. [CN] 最后一个映射地址仅在系统 DNS 有其他地址可试时才放弃。
+      const another: (() => Promise<boolean>) | null = last && fallback !== null ? async (): Promise<boolean> => {
+        const found: string[] = await more();
+        if (found.length === 0) {
+          // [EN] Nothing follows: the overall limit is the one of the mapped addresses alone. [CN] 后面没有地址：总时限只按映射地址计算。
+          this.allowFor(ips.length, startedAt);
+        }
+        return found.length > 0;
+      } : null;
       try {
-        const upstream = await this.attempt(ips[i], port, this.addressMs);
+        const upstream = await this.attempt(ips[i], port, last && fallback === null ? 0 : this.addressMs, another);
         this.report(host, port, ips[i]);
         return upstream;
       } catch (error) {
         // [EN] The next address. [CN] 换下一个地址。
       }
     }
-    if (fallback !== null && this.state !== 'closed') {
-      try {
-        const answer = await fallback();
-        const found: string[] = answer === null ? [] : (typeof answer === 'string' ? [answer] : answer);
-        const more: string[] = found.filter((ip: string): boolean => ips.indexOf(ip) < 0);
-        if (more.length > 1) {
-          this.allowFor(ips.length + more.length, startedAt);
+    if (fallback !== null && !this.isClosed()) {
+      const found: string[] = await more();
+      if (found.length > 1) {
+        this.allowFor(ips.length + found.length, startedAt);
+      }
+      for (let i = 0; i < found.length && !this.isClosed(); i++) {
+        try {
+          const upstream = await this.attempt(found[i], port, i < found.length - 1 ? this.addressMs : 0, null);
+          this.report(host, port, found[i]);
+          return upstream;
+        } catch (error) {
+          // [EN] The next address. [CN] 换下一个地址。
         }
-        for (let i = 0; i < more.length && !this.isClosed(); i++) {
-          try {
-            const upstream = await this.attempt(more[i], port, this.addressMs);
-            this.report(host, port, more[i]);
-            return upstream;
-          } catch (error) {
-            // [EN] The next address. [CN] 换下一个地址。
-          }
-        }
-      } catch (error) {
-        // [EN] No system answer either. [CN] 系统解析也没有可用结果。
       }
     }
     this.report(host, port, null);
     return null;
+  }
+
+  // [EN] The addresses of the system answer that are not among the tried ones; none when the lookup failed. [CN] 系统应答中尚未尝试过的地址；查询失败时为空。
+  private async otherAddresses(fallback: () => Promise<string | string[] | null>, tried: string[]): Promise<string[]> {
+    try {
+      const answer = await fallback();
+      const found: string[] = answer === null ? [] : (typeof answer === 'string' ? [answer] : answer);
+      return found.filter((ip: string): boolean => tried.indexOf(ip) < 0);
+    } catch (error) {
+      return [];
+    }
   }
 
   // [EN] A question of its own: `state` can change while an `await` waits, and the compiler does not see that.
@@ -910,7 +936,8 @@ export class CYLConnectSession {
 
   // [EN] The overall limit for that many attempts, counted from `startedAt`. [CN] 按尝试次数设置总时限，从 `startedAt` 起计算。
   private allowFor(attempts: number, startedAt: number): void {
-    if (this.state === 'closed') {
+    // [EN] A tunnel that is up, or closed, has no limit: a late system answer must not arm one. [CN] 已建立或已关闭的隧道没有时限：迟到的系统应答不得重新设置。
+    if (this.state !== 'connecting') {
       return;
     }
     this.stopTimer();
@@ -931,8 +958,8 @@ export class CYLConnectSession {
     }
   }
 
-  // [EN] One connection attempt. The data and close callbacks of an abandoned or failed attempt do nothing to the session. [CN] 一次连接尝试。被放弃或失败的尝试，其数据与关闭回调对会话不起作用。
-  private attempt(ip: string, port: number, limitMs: number): Promise<CYLProxyUpstream> {
+  // [EN] One connection attempt (`limitMs` 0: no limit of its own). With `another`, the attempt is given up at its limit only if that answers true. The data and close callbacks of an abandoned or failed attempt do nothing to the session. [CN] 一次连接尝试。被放弃或失败的尝试，其数据与关闭回调对会话不起作用。`limitMs` 为 0 表示不单独限时；提供 `another` 时，到时限后仅当其返回 true 才放弃。
+  private attempt(ip: string, port: number, limitMs: number, another: (() => Promise<boolean>) | null): Promise<CYLProxyUpstream> {
     return new Promise<CYLProxyUpstream>((resolve: (upstream: CYLProxyUpstream) => void, reject: (error: Error) => void): void => {
       let connected = false;
       let abandoned = false;
@@ -941,7 +968,20 @@ export class CYLConnectSession {
         abandoned = true;
         reject(new Error('connect abandoned'));
       };
-      const timer: number = setTimeout(abandon, limitMs) as number;
+      let timer: number = -1;
+      if (limitMs > 0) {
+        timer = setTimeout((): void => {
+          if (another === null) {
+            abandon();
+            return;
+          }
+          another().then((yes: boolean): void => {
+            if (yes && !connected) {
+              abandon();
+            }
+          });
+        }, limitMs) as number;
+      }
       this.abandonAttempt = (): void => {
         clearTimeout(timer);
         abandon();

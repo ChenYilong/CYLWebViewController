@@ -246,7 +246,7 @@ test('xhr.timeout: the value goes to native code, the page gets timeout after it
   assert.deepStrictEqual(log.callbacks, []);
   await tick(60);
   assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'timeout', 'loadend']);
-  assert.deepStrictEqual(p.last('abort').params, { id, timedOut: true });
+  assert.deepStrictEqual(p.last('abort').params, { id, timedOut: true }, 'native code tells the app it was a timeout');
   p.answer({ id, readyState: 4, status: 200, statusText: 'OK', responseText: 'late' });
   assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'timeout', 'loadend'], 'a late answer is dropped');
 });

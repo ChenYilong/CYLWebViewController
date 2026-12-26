@@ -2518,6 +2518,7 @@
                   else {
                       _CYLJSBridgeXHR.dropReplaced(record);
                   }
+                  // [EN] `timedOut`: to the app's handler this is a failure, not the page's abort. [CN] `timedOut`：对 App 的处理器而言这是失败，而不是页面中止。
                   window.CYLJSBridge.call(_CYLJSBridgeXHR.moduleName, 'abort', { "id": id, "timedOut": true });
                   if (xhr.config === config) {
                       finishWithError(xhr, eventTimeout);
