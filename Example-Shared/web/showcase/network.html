@@ -36,7 +36,7 @@
   <p class="dim">[EN] <code>/slow?ms=N</code> answers after N milliseconds. The bar fills while the page waits.<br>[CN] <code>/slow?ms=N</code> 在 N 毫秒后响应。等待期间进度条逐步填满。</p>
   <div class="bar"><i id="fill"></i></div><p id="slowText" class="mono">&nbsp;</p>
   <button class="primary" onclick="slow(1500)">1.5 s</button><button class="primary" onclick="slow(4000)">4 s</button><button class="primary" onclick="slow(8000)">8 s</button>
-  <p><a id="slowPage" href="#">Open /slow?ms=4000 as a page: watch the address bar's loading bar and stop button / 把 /slow?ms=4000 作为页面打开：观察地址栏的加载条与停止按钮</a></p></div>
+  <p><a id="slowPage" href="#">Open /slow?ms=4000 as a page: watch the loading bar; on Android also the stop button in the address bar / 把 /slow?ms=4000 作为页面打开：观察加载条；Android 上还有地址栏的停止按钮</a></p></div>
 <div class="card"><h2>An HTTP status / HTTP 状态码</h2>
   <p class="dim">[EN] <code>/status/N</code> answers with status N.<br>[CN] <code>/status/N</code> 返回状态码 N。</p>
   <button onclick="status(200)">200</button><button onclick="status(404)">404</button><button onclick="status(500)">500</button><button onclick="status(503)">503</button>

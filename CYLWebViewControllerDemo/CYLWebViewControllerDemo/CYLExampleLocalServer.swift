@@ -42,6 +42,7 @@ final class CYLExampleLocalServer {
                 "contentType": contentType,
                 "body": request.bodyText,
                 "length": request.body.count,
+                "sentBy": CYLExampleSentBy.sentBy(headers: request.headers),
             ]
             // [EN] No `\/` escapes: the page compares the text. [CN] 不转义 `/`：页面会比较文本。
             let data = try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys, .withoutEscapingSlashes])
@@ -62,7 +63,7 @@ final class CYLExampleLocalServer {
         }
         server.route("/cookie") { request in
             CYLLocalResponse("Cookie header the server got: \(request.headers["cookie"] ?? "(none)")", contentType: plain,
-                             headers: [("Set-Cookie", "cylLocal=1; Path=/")])
+                             headers: [("Set-Cookie", "cylLocal=1; Path=/; Max-Age=60")])
         }
         server.route("/dns") { request in
             CYLLocalResponse("host \(request.host)", contentType: plain)
@@ -73,13 +74,13 @@ final class CYLExampleLocalServer {
         server.route("/sso/start") { [weak server] request in
             guard let server = server else { return CYLLocalResponse("gone", status: 500, contentType: plain) }
             return CYLLocalResponse.redirect(CYLExampleLocalServer.passingToken(of: request, to: server.origin(host: "localhost") + "/sso/hop?start=" + CYLExampleLocalServer.encode(request.headers["cookie"])),
-                                             headers: [("Set-Cookie", "sid=chain; Path=/")])
+                                             headers: [("Set-Cookie", "sid=chain; Path=/; Max-Age=60")])
         }
         server.route("/sso/hop") { [weak server] request in
             guard let server = server else { return CYLLocalResponse("gone", status: 500, contentType: plain) }
             let next = server.origin(host: "127.0.0.1") + "/sso/final?start=" + CYLExampleLocalServer.encode(request.param("start"))
                 + "&hop=" + CYLExampleLocalServer.encode(request.headers["cookie"])
-            return CYLLocalResponse.redirect(CYLExampleLocalServer.passingToken(of: request, to: next), headers: [("Set-Cookie", "hop=chain; Path=/")])
+            return CYLLocalResponse.redirect(CYLExampleLocalServer.passingToken(of: request, to: next), headers: [("Set-Cookie", "hop=chain; Path=/; Max-Age=60")])
         }
         server.route("/sso/final") { request in
             let next = "/web/local/sso.html?start=" + CYLExampleLocalServer.encode(request.param("start")) + "&hop=" + CYLExampleLocalServer.encode(request.param("hop"))

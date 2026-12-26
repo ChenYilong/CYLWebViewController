@@ -64,6 +64,8 @@ B 的对比 `ON 1/1, OFF 0/1: the switch matters`；A（基线）Passed。用例
 
 **[EN]** Case D, 2026-12-23: the Android, React Native and Flutter examples set `CYLWebViewHttpDns.connectTimeoutMillis` to 3000, so the page opens through the system DNS while the web view still waits; case D passed on all three on emulators at `513f568`. HarmonyOS has no fallback to the system DNS for a mapped host: its Test panel shows case D as not available, not as passed.
 **[CN]** 用例 D（2026-12-23）：Android、React Native 与 Flutter 示例把 `CYLWebViewHttpDns.connectTimeoutMillis` 设为 3000，因此页面能在 WebView 仍在等待时经系统 DNS 打开；`513f568` 上三者在模拟器上用例 D 均通过。HarmonyOS 对映射主机没有系统 DNS 回退：其测试面板把用例 D 显示为不可用，而不是通过。
+**[EN]** Update 2026-12-25: HarmonyOS now falls back to the system DNS (`fallbackToSystemDns`, default true); case D was not run there.
+**[CN]** 2026-12-25 更新：HarmonyOS 现在可回退到系统 DNS（`fallbackToSystemDns`，默认 true）；用例 D 未在该平台运行。
 
 Not run: cases A to G on the real site, on any platform. The Android panel (Panel v2, PR 61) reads `dnsPollutionCases` and runs them on the emulator
 (see docs/Example-Test-Panel.md); the Flutter, React Native and HarmonyOS panels (PRs 64 to 66) follow. Mini Program: none of them can run, IP direct connection is impossible there.
@@ -121,7 +123,7 @@ Each row: the user-visible symptom, the switch, and what changes when you flip i
 | Single sign-on across redirects / 单点登录跨重定向 | open a page that needs login; you land on the login page and the session cookie of every hop is kept | `ajaxHook`, `cookieSetHook`, `cookieGetHook` | scenario `githubRedirect`: landed on `/login`, `return_to` set, native probe finds `_gh_sess` | not observed yet: the panel has not been run with the switches off | `githubRedirect` | Android run 2026-12-17 (8/8 on `githubLogin`); other platforms not run |
 | Form POST loses its body / 表单 POST 丢 body | submit a form through the hook; the server echoes what it got | `ajaxHook` | body arrives complete | iOS NSURLProtocol road loses it; Android WebView sends it itself | `localSelfCheck` (23 cases) | iOS: tests; Android: instrumented test; panel run not done |
 | HTTPDNS / IP direct / HTTPDNS 与 IP 直连 | the page opens although the local DNS is polluted | `hostMapping` (+ `cronetTransport` for native requests) | cases B to D above | polluted names fail | `dnsPollutionCases` | see the table above |
-| Page that must not be hooked / 不能被 hook 的页面 | a payment or login page misbehaves when hooked | `hookExcludedPages` | the page runs un-hooked | the page is hooked | none yet (needs the origin-rule input) | iOS only; Android TODO |
+| Page that must not be hooked / 不能被 hook 的页面 | a payment or login page misbehaves when hooked | `hookExcludedPages` | the page runs un-hooked | the page is hooked | switch `hookExcludedPages` with an origin rule | iOS, Android, HarmonyOS; Flutter and React Native have the call, not the switch |
 | Reuse of web views / WebView 复用 | the next Browser view is a reused web view, cleaned | `webViewPool` | reused view, cleaned | new view each time (applies to the next view) | none yet | tested in `CYLWebViewPoolInstrumentedTest`; not shown in the panel |
 | Remote bridge script / 远程下发 bridge 脚本 | the bridge script comes from a server | `remoteBridgeScript` | TODO: no API | built-in script | disabled tag with the reason | TODO |
 

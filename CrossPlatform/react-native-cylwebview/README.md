@@ -50,6 +50,9 @@ function Page() {
 | `addressBarVisible`, `refreshEnabled` | **[EN]** Switches of the core's container the component shows (below); both default true. **[CN]** 组件所展示的核心容器的开关（见下）；默认均为 true。 |
 | `onAddressChange` | **[EN]** The address the native field shows changed (`string`, or null). **[CN]** 原生地址栏显示的地址发生变化（`string` 或 null）。 |
 | `addressBarEditable`, `onAddressBarPress`, `ref`: `loadAddress(text)` | **[EN]** `addressBarEditable={false}` (default true) makes the native field a button: a tap calls `onAddressBarPress` and does not edit. Show your own address page there (the example's second-level page) and hand its result to `loadAddress(text)`, which loads it as Go in the field does (the core completes the scheme, the field shows the address). **[CN]** `addressBarEditable={false}`（默认 true）使原生地址栏成为按钮：点击调用 `onAddressBarPress` 而不进入编辑。在其中展示自己的地址页面（示例的二级页面），并把结果交给 `loadAddress(text)`：与在地址栏中按“前往”相同（核心补全协议，地址栏显示该地址）。 |
+| `ref`: `goBack()`, `reload()`, `stopLoading()` | **[EN]** One step back in the page's history, load again, stop the load: `webView.current?.goBack()`. **[CN]** 网页历史后退一步、重新加载、停止加载。 |
+| `CYLWebViewHostControl.getAllowedOriginRules()` | **[EN]** The origin rules in force (Android): `const rules = await CYLWebViewHostControl.getAllowedOriginRules();` (Android; rejects on other platforms). **[CN]** 当前生效的来源规则（Android；其他平台会 reject）。 |
+| `onHistoryChange` | **[EN]** Whether the page's history has a page before or after: `{canGoBack, canGoForward}` (Android). **[CN]** 网页历史中是否有前一页或后一页（Android）。 |
 | `onLoadStateChange` | **[EN]** Every step of a load: `{state: 'started' \| 'progress' \| 'finished' \| 'failed', url, progress, description}` (`CYLWebViewLoadState`); `finished` also follows `failed`. **[CN]** 加载的每一步（`CYLWebViewLoadState`）；`failed` 之后也会有 `finished`。 |
 | `ref`: `loadUrl(url)`, `dispatchEvent(eventName, data?)`, `respond(callbackId, data?)` | **[EN]** Commands; the event reaches `window.CYLJSBridge.on(eventName, callback)`; `respond` answers a call seen in `onMessage` (a module method answers through its `responseCallback` instead). **[CN]** 命令；事件到达 `window.CYLJSBridge.on`；`respond` 应答 `onMessage` 中看到的调用（模块方法则通过 `responseCallback` 应答）。 |
 
@@ -57,20 +60,21 @@ function Page() {
 field (CYLSearch's `CYLSearchBarView`: URL keyboard, Go loads the text, a text without a scheme gets one, the text follows
 the page; CYLSearch's back and forward buttons before and after it, enabled from the page's history, also with
 `addressBarEditable={false}`), over the page the progress HUD and, after a failed load, the error page with Retry; a pull at the top reloads.
-`addressBarVisible={false}` and `refreshEnabled={false}` switch the field and the pull off; the HUD and the error page have
-no switch.
+`addressBarVisible={false}` and `refreshEnabled={false}` switch the field and the pull off; the HUD has no switch and the error page cannot be
+turned off. `keepsServerErrorPage` (default false) keeps the server's page for 401, 403 and 404; an answer with
+`Content-Length: 0` still shows the error page.
 
 **[CN]** 在 Android 上组件展示核心的容器（`CYLWebViewContainer`）：网页上方是原生地址栏（CYLSearch 的 `CYLSearchBarView`：URL 键盘、
 “前往”加载输入的文本、没有协议的文本自动补上、文本跟随页面；其前后是 CYLSearch 的后退与前进按钮，按页面历史启用，`addressBarEditable={false}` 时同样可用），网页之上是进度 HUD，加载失败后是带“重试”的错误页；在顶部下拉会重新加载。
-`addressBarVisible={false}` 与 `refreshEnabled={false}` 关闭地址栏与下拉；HUD 与错误页没有开关。
+`addressBarVisible={false}` 与 `refreshEnabled={false}` 关闭地址栏与下拉；HUD 没有开关，错误页不能关闭。`keepsServerErrorPage`（默认 false）保留服务器为 401、403、404 发来的页面；`Content-Length: 0` 的应答仍显示错误页。
 
 **[EN]** The native component (`src/CylwebviewViewNativeComponent.ts`, name `CylwebviewView`) has the props `source`,
-`moduleMethods`, `addressBarVisible` and `refreshEnabled`, the events `onBridgeMessage`, `onBridgeReady`, `onAddressChange`
-and `onLoadStateChange`, and the commands `loadUrl`, `dispatchEvent` and
+`moduleMethods`, `addressBarVisible`, `refreshEnabled`, `addressBarEditable`, `ajaxSameSiteHosts` and `ajaxMaxResponseBytes`, the events `onBridgeMessage`, `onBridgeReady`, `onAddressBarPress`, `onAddressChange`,
+`onHistoryChange` and `onLoadStateChange`, and the commands `loadUrl`, `loadAddress`, `dispatchEvent`, `goBack`, `reload`, `stopLoading` and
 `respond(callbackId, data)`; `CYLWebView` wraps it.
 
 **[CN]** 原生组件（`src/CylwebviewViewNativeComponent.ts`，名称 `CylwebviewView`）有属性 `source`、`moduleMethods`、
-`addressBarVisible`、`refreshEnabled`，事件 `onBridgeMessage`、`onBridgeReady`、`onAddressChange`、`onLoadStateChange`，命令 `loadUrl`、`dispatchEvent`、`respond(callbackId, data)`；`CYLWebView` 是它的封装。
+`addressBarVisible`、`refreshEnabled`、`addressBarEditable`、`ajaxSameSiteHosts`、`ajaxMaxResponseBytes`，事件 `onBridgeMessage`、`onBridgeReady`、`onAddressBarPress`、`onAddressChange`、`onHistoryChange`、`onLoadStateChange`，命令 `loadUrl`、`loadAddress`、`dispatchEvent`、`goBack`、`reload`、`stopLoading`、`respond(callbackId, data)`；`CYLWebView` 是它的封装。
 
 ## How a call travels / 调用的路径
 
@@ -114,10 +118,10 @@ method both have, the native one runs.
 
 ## HTTPDNS (Android) / HTTPDNS（Android）
 
-- **[EN]** Opt-in, off by default. `import { CYLWebViewHttpDns } from 'cyl-web-view-controller-react-native'`; `await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })` (false when the WebView has no proxy override), `setHostMappings(map)`, `disable()`, `await isEnabled()`. A classic native module `NativeModules.CYLWebViewHttpDns` (the package has no TurboModule spec; the New Architecture loads it through interop); every call runs on the main thread. Other platforms do nothing and report false. See `docs/HTTPDNS-Android.md`.
-- **[CN]** 可选启用，默认关闭。`await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })`（WebView 不支持代理覆盖时返回 false）、`setHostMappings(map)`、`disable()`、`await isEnabled()`。经典原生模块 `NativeModules.CYLWebViewHttpDns`（本包没有 TurboModule 规范，新架构经 interop 加载）；每次调用都在主线程运行。其他平台不做任何事并返回 false。见 `docs/HTTPDNS-Android.md`。
-- **[EN]** Host control (Android; used by the example's Test panel): `CYLWebViewHostControl.getState()`, `setAjaxHook(enabled)` (`CYLJSBridgeEngine.isAjaxHookEnabled` of every live web view, and the setting of later ones), `setUsesWebViewPool(enabled)` (`CYLWebViewHost.usesWebViewPool`, for web views created afterwards), `evaluateJavaScript(urlPrefix, script)` (the JSON result of a script in the live web view whose address starts with `urlPrefix`). Other platforms: switches report off, `evaluateJavaScript` rejects.
-- **[CN]** 宿主控制（Android；供示例测试面板使用）：`CYLWebViewHostControl.getState()`、`setAjaxHook(enabled)`（每个存活 WebView 的 `CYLJSBridgeEngine.isAjaxHookEnabled`，以及之后创建者的设置）、`setUsesWebViewPool(enabled)`（`CYLWebViewHost.usesWebViewPool`，对之后创建的 WebView 生效）、`evaluateJavaScript(urlPrefix, script)`（在地址以 `urlPrefix` 开头的存活 WebView 中执行脚本并返回 JSON 结果）。其他平台：开关报告为关，`evaluateJavaScript` 会 reject。
+- **[EN]** Opt-in, off by default. `import { CYLWebViewHttpDns } from 'cyl-web-view-controller-react-native'`; `await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })` (false when the WebView has no proxy override), `setHostMappings(map)`, `disable()`, `await isEnabled()`; several addresses per host and the connect timeout: `await CYLWebViewHttpDns.setHostAddresses({ 'example.com': ['1.2.3.4', '1.2.3.5'] })`, `await CYLWebViewHttpDns.setConnectTimeoutMillis(3000)`. A classic native module `NativeModules.CYLWebViewHttpDns` (the package has no TurboModule spec; the New Architecture loads it through interop); every call runs on the main thread. Other platforms do nothing and report false. See `docs/HTTPDNS-Android.md`.
+- **[CN]** 可选启用，默认关闭。`await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })`（WebView 不支持代理覆盖时返回 false）、`setHostMappings(map)`、`disable()`、`await isEnabled()`；每个域名多个地址与连接超时：`await CYLWebViewHttpDns.setHostAddresses({ 'example.com': ['1.2.3.4', '1.2.3.5'] })`、`await CYLWebViewHttpDns.setConnectTimeoutMillis(3000)`。经典原生模块 `NativeModules.CYLWebViewHttpDns`（本包没有 TurboModule 规范，新架构经 interop 加载）；每次调用都在主线程运行。其他平台不做任何事并返回 false。见 `docs/HTTPDNS-Android.md`。
+- **[EN]** Host control (Android; used by the example's Test panel): `CYLWebViewHostControl.getState()`, `setAjaxHook(enabled)` (`CYLJSBridgeEngine.isAjaxHookEnabled` of every live web view, and the setting of later ones), `setUsesWebViewPool(enabled)` (`CYLWebViewHost.usesWebViewPool`, for web views created afterwards), `setAjaxHookIncludedPageRules(rules)` and `setAjaxHookExcludedPageRules(rules)` (from the next page), `getAllowedOriginRules()`, `evaluateJavaScript(urlPrefix, script)` (the JSON result of a script in the live web view whose address starts with `urlPrefix`). Other platforms: switches report off, `evaluateJavaScript` and `getAllowedOriginRules` reject.
+- **[CN]** 宿主控制（Android；供示例测试面板使用）：`CYLWebViewHostControl.getState()`、`setAjaxHook(enabled)`（每个存活 WebView 的 `CYLJSBridgeEngine.isAjaxHookEnabled`，以及之后创建者的设置）、`setUsesWebViewPool(enabled)`（`CYLWebViewHost.usesWebViewPool`，对之后创建的 WebView 生效）、`setAjaxHookIncludedPageRules(rules)` 与 `setAjaxHookExcludedPageRules(rules)`（自下一个页面起生效）、`getAllowedOriginRules()`、`evaluateJavaScript(urlPrefix, script)`（在地址以 `urlPrefix` 开头的存活 WebView 中执行脚本并返回 JSON 结果）。其他平台：开关报告为关，`evaluateJavaScript` 与 `getAllowedOriginRules` 会 reject。
 - **[EN]** The app adds the Maven repository of the proxy to its Android Gradle files (`example/android/build.gradle`). An app that added the
   group `com.chenyilong` before replaces it with this:
 - **[CN]** App 需要在自己的 Android Gradle 文件中添加代理所在的 Maven 仓库（见 `example/android/build.gradle`）。此前添加过 group `com.chenyilong`
@@ -129,6 +133,11 @@ maven {
   content { includeModule "io.github.chenyilong", "cyl-curl-networking-local-proxy" }
 }
 ```
+
+## Local server (Android) / 本地服务器（Android）
+
+- **[EN]** `CYLLocalServer` serves on the phone itself (loopback only); on other platforms `start` gives null. Use `CYLLocalServer.start()`, `stop()`, `isRunning()` and the handle's `origin()`. The built-in routes (`exampleRoutes`) are off by default; with them on there is always a token, made by the host and returned as `token`. Only the Host names `127.0.0.1`, `localhost`, `[::1]` and `allowedHosts` are answered. The app needs a Network Security Config that allows cleartext to these hosts.
+- **[CN]** `CYLLocalServer` 在手机本机提供服务（仅回环）；其他平台 `start` 返回 null。内置接口（`exampleRoutes`）默认关闭；开启时总有令牌，由宿主生成并以 `token` 返回。只应答 Host 为 `127.0.0.1`、`localhost`、`[::1]` 与 `allowedHosts` 的请求。App 需要 Network Security Config 允许对这些主机的明文流量。
 
 ## Limits / 限制
 

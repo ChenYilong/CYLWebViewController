@@ -1,8 +1,168 @@
 # Changelog
 
 ## Unreleased
-- **[EN]** **Behaviour change**: the Ajax hook sends the page's own address (without the fragment) as `Referer` instead of the address of the page before it, and follows a meta referrer of `no-referrer`, `origin`, `strict-origin` or `same-origin`, and the `fetch` options `referrerPolicy` and `referrer: ''` (another `referrer` address is not followed); an address over 4096 characters is cut to the origin; Android and HarmonyOS now send the same as iOS for a directly opened page.
-- **[CN]** **行为变化**：Ajax hook 以页面自身地址（不含片段）作为 `Referer`，不再使用上一个页面的地址，并遵循 meta referrer 的 `no-referrer`、`origin`、`strict-origin` 与 `same-origin`，以及 `fetch` 的 `referrerPolicy` 与 `referrer: ''`（其他 `referrer` 地址不按它发送）；超过 4096 个字符的地址截为源；直接打开的页面在 Android、HarmonyOS 与 iOS 上发送一致。
+- **[EN]** **Behaviour change**, iOS: a call with a callback that cannot be done is answered with {error, message}; check data.error, an answer alone no longer means that the method exists.
+- **[CN]** **行为变化**（iOS）：无法完成的带回调调用现在会得到 {error, message} 应答；请检查 data.error，仅收到应答不再表示方法存在。
+- **[EN]** iOS: page rules of the Ajax hook and of the cookie hooks match an IPv6 host written with brackets, and a rule that is only a scheme matches an address without a host.
+- **[CN]** iOS：Ajax hook 与 cookie hook 的页面规则可匹配带方括号的 IPv6 主机；仅含协议的规则可匹配没有主机的地址。
+- **[EN]** iOS: `ajaxHookEventHandler` has a new event, `requestFinished`, for a hooked request that got an answer (method, final url, status, size, time; on the main thread). A request ends in exactly one of `requestFinished` and `requestFailed`, also one refused by CORS; one the page aborted reports nothing. A Swift `switch` over the event needs the new case.
+- **[CN]** iOS：`ajaxHookEventHandler` 新增事件 `requestFinished`，用于得到应答的被 hook 请求（method、最终 url、status、size、time；在主线程）。一个请求恰好以 `requestFinished` 与 `requestFailed` 之一结束，被 CORS 拒绝的请求也是；被页面中止的请求不上报。对该事件做 `switch` 的 Swift 代码需要处理新的 case。
+- **[EN]** iOS: page rules of the Ajax hook and of the cookie hooks switch the page on screen when a page commits, so a link that is cancelled or fails before that leaves the shown page as it was. An app with its own web view also calls `pageCommitted(forPageURL:)` from `webView(_:didCommit:)`.
+- **[CN]** iOS：Ajax hook 与 cookie hook 的页面规则在页面提交时切换屏幕上的页面，因此在此之前被取消或失败的链接不改变当前页面。使用自己 web view 的 App 还需在 `webView(_:didCommit:)` 中调用 `pageCommitted(forPageURL:)`。
+- **[EN]** iOS: page rules judge a `blob:` address by the address inside it.
+- **[CN]** iOS：页面规则按 `blob:` 地址内部的地址判断。
+- **[EN]** iOS: a call whose module or method name is empty is answered with `moduleNotFound`, like one without the name; a call with an empty `callbackId` gets no answer.
+- **[CN]** iOS：模块名或方法名为空的调用与缺少名称一样，以 `moduleNotFound` 应答；`callbackId` 为空的调用不应答。
+- **[EN]** iOS: `CYLWebBrowserViewController` has `keepsServerErrorPage` (default false): a 401, 403 or 404 keeps the server's page, which counts as loaded; an answer with `Content-Length: 0` still shows the error page.
+- **[CN]** iOS：`CYLWebBrowserViewController` 新增 `keepsServerErrorPage`（默认 false）：401、403、404 保留服务器的页面并按已加载处理；`Content-Length: 0` 的应答仍显示错误页。
+- **[EN]** iOS error page: when another address fails over the entry of an address that WebKit refused, the error page names that other address.
+- **[CN]** iOS 错误页：在被 WebKit 拒绝的地址的历史条目之下另一个地址失败时，错误页显示那个地址。
+- **[EN]** iOS local server: the port is also held on `[::1]` when the system has an IPv6 loopback (another port is taken if it is in use there); `start(token:)` refuses an empty token (pass nil for none).
+- **[CN]** iOS 本地服务：系统有 IPv6 回环时，同一端口在 `[::1]` 上也被占住（该处已被占用时换一个端口）；`start(token:)` 拒绝空令牌（不要令牌时传 nil）。
+- **[EN]** iOS Ajax hook: a UTF-8 answer (or one that names no charset) with bytes that do not decode still gives the page its text, with U+FFFD for them; before, the page got no text.
+- **[CN]** iOS Ajax hook：含无法解码字节的 UTF-8 应答（或未声明 charset 的应答）仍向页面提供文本，这些字节显示为 U+FFFD；以前页面得不到文本。
+- **[EN]** iOS: with `CYLJSBridgeConfig.ajaxTransport` set (for example Cronet), the CORS preflight goes through that transport too, so a mapping given to it applies to the `OPTIONS` request.
+- **[CN]** iOS：设置了 `CYLJSBridgeConfig.ajaxTransport`（例如 Cronet）时，CORS 预检也经该传输层发送，因此给它的域名映射同样适用于 `OPTIONS` 请求。
+- **[EN]** iOS: after the host mappings change while the mapping is active, the next hooked request sent by the library's own session uses a new session, not a connection kept to the old address.
+- **[CN]** iOS：映射生效期间修改域名映射后，经本库自带 session 发送的下一个被 hook 请求使用新的 session，而不是沿用到旧地址的连接。
+- **[EN]** iOS: a page timeout of a hooked request reports `requestFailed` once, also through `CYLJSBridgeCronet` (which reported nothing before), and a request the page aborts no longer reports it. `requestFinished` and `requestFailed` both arrive on the main thread.
+- **[CN]** iOS：被 hook 请求的页面超时上报一次 `requestFailed`，经 `CYLJSBridgeCronet` 时也是（以前不上报）；被页面中止的请求不再上报它。`requestFinished` 与 `requestFailed` 两个事件都在主线程到达。
+- **[EN]** iOS: `install(hostMappings:)` of `CYLJSBridgeCronet` and `CYLJSBridgeNetworkEngine` merges over the table in force (the hosts passed win); before, a later call replaced the table. The new public `CYLWebHostMapping.hostMappingsInForce` gives that table.
+- **[CN]** iOS：`CYLJSBridgeCronet` 与 `CYLJSBridgeNetworkEngine` 的 `install(hostMappings:)` 合并到生效的表之上（同名主机以传入值为准）；以前后一次调用会替换整张表。新增公开属性 `CYLWebHostMapping.hostMappingsInForce` 返回该表。
+- **[EN]** Ajax hook: a hooked request raises the `xhr.upload` events, in one step, and `responseType` `document` gives a Document, also for a synchronous request (text before). Limits: `docs/AjaxHook.md`.
+- **[CN]** Ajax hook：被 hook 的请求触发 `xhr.upload` 事件（只有一步）；`responseType` 为 `document` 时得到 Document，同步请求也是（以前是文本）。限制见 `docs/AjaxHook.md`。
+- **[EN]** Ajax: with responseType document, document keeps text/xml, application/xhtml+xml and image/svg+xml; on a page that requires Trusted Types the hook uses the policy "cylwebview" and document is null when the page refuses it; overrideMimeType set before open is kept.
+- **[CN]** Ajax：responseType 为 document 时保留 text/xml、application/xhtml+xml、image/svg+xml 类型；要求 Trusted Types 的页面使用 "cylwebview" 策略，页面拒绝时 document 为 null；open 之前设置的 overrideMimeType 保留。
+- **[EN]** Ajax: a UTF-8 byte order mark is not part of responseText or response, as in a browser.
+- **[CN]** Ajax：与浏览器一致，responseText 与 response 不包含 UTF-8 BOM。
+- **[EN]** Ajax upload events: none for a body that is a number, boolean, plain object or array; a second send without open starts no second upload.
+- **[CN]** Ajax 上传事件：body 为数字、布尔、普通对象或数组时不触发；未重新 open 的再次 send 不开始第二次上传。
+- **[EN]** Ajax: fetch(request, options) keeps the request's referrer and policy when no known option has a value.
+- **[CN]** Ajax：没有任何已知选项带值时，fetch(request, options) 保留请求的 referrer 与策略。
+- **[EN]** fetch: a copied Request keeps a valid referrer and no longer sends ".../null" or throws on about:blank.
+- **[CN]** fetch：复制的 Request 保留有效的 referrer，不再发送 ".../null"，在 about:blank 上也不再抛错。
+- **[EN]** Ajax hook: changing the page rules no longer breaks the page that is shown; on Android and HarmonyOS an excluded page cannot turn the hook on for itself; HarmonyOS matches app scheme pages as the other side of the bridge does.
+- **[CN]** Ajax hook：修改页面规则不再让当前页面的请求失效；Android 与 HarmonyOS 上被排除的页面无法自行开启 hook；HarmonyOS 上应用自定义协议页面的匹配在桥两侧一致。
+- **[EN]** Android, Flutter, React Native, HarmonyOS: the app can receive requestFinished and requestFailed for hooked requests.
+- **[CN]** Android、Flutter、React Native、HarmonyOS：应用可接收被 hook 请求的 requestFinished 与 requestFailed 事件。
+- **[EN]** Android, HarmonyOS (also Flutter and React Native on Android): when a page calls window.CYLJSBridgeConfig.enableAjaxHook(0/1), the app receives pageSwitchedHook with enabled and url. The switch holds until that document next load, for the calling document only (on iOS it holds for the whole web view).
+- **[CN]** Android、HarmonyOS（Flutter 与 React Native 在 Android 上同样）：页面调用 window.CYLJSBridgeConfig.enableAjaxHook(0/1) 时，应用收到带 enabled 与 url 的 pageSwitchedHook。该开关仅持续到此文档下次加载，且只对调用它的文档生效（iOS 上对整个 WebView 生效）。
+- **[EN]** Android, Flutter, React Native, HarmonyOS: keepsServerErrorPage (default false) keeps the server's own page for 401, 403 and 404; an empty 404 still shows the error page.
+- **[CN]** Android、Flutter、React Native、HarmonyOS：keepsServerErrorPage（默认 false）对 401、403、404 保留服务器自己的页面；空的 404 仍显示错误页。
+- **[EN]** Android: web pages can choose files (input type=file) through the system picker.
+- **[CN]** Android：网页可以通过系统选择器选择文件（input type=file）。
+- **[EN]** Flutter: a file input opens the system chooser in a plain FlutterActivity too, with no line in the app.
+- **[CN]** Flutter：普通的 FlutterActivity 中点击文件输入框也会打开系统选择器，App 无需添加任何代码。
+- **[EN]** Android, source change: a subclass of CYLWebChromeClient declares the three parameters of onShowFileChooser without question marks.
+- **[CN]** Android，源码变更：CYLWebChromeClient 的子类声明 onShowFileChooser 的三个参数时不带问号。
+- **[EN]** Android file chooser: save and folder modes are not opened; a second request replaces the first; accept accepts file endings such as .csv; only addresses the app may hand to the page are returned.
+- **[CN]** Android 文件选择器：不打开保存和文件夹模式；第二次请求替换第一次；accept 支持 .csv 等扩展名；只返回应用可以交给页面的地址。
+- **[EN]** Android: when an app's file opener opens nothing, the hosting package's opener is asked.
+- **[CN]** Android：App 的文件选择器未打开任何界面时，改问宿主包的选择器。
+- **[EN]** Android bridge: a call whose module or method name is null has no name.
+- **[CN]** Android bridge：模块名或方法名为 null 的调用视为没有名称。
+- **[EN]** Android: CYLWebViewHttpDns.proxiesAjax (off by default) sends the Ajax hook's requests through the local proxy, so they use the host mapping.
+- **[CN]** Android：CYLWebViewHttpDns.proxiesAjax（默认关闭）让 Ajax hook 的请求经由本地代理，从而使用域名映射。
+- **[EN]** Android: a stopped load, a download link and a load that never starts no longer leave the loading state open or change the address bar to a page that is not shown.
+- **[CN]** Android：停止的加载、下载链接以及从未开始的加载，不再让加载状态一直不结束，也不会让地址栏显示并未展示的页面地址。
+- **[EN]** Android: reload and Back work over a page given as HTML; page events of prerendered, failed and replaced pages go to the right page.
+- **[CN]** Android：以 HTML 方式给出的页面可正常刷新与后退；预渲染、失败和被替换页面的页面事件会发给正确的页面。
+- **[EN]** Android: reloading a page that came from a form asks before sending it again (CYLWebViewContainer.confirmFormResubmission).
+- **[CN]** Android：刷新表单提交得到的页面时，会先询问是否重新提交（CYLWebViewContainer.confirmFormResubmission）。
+- **[EN]** Android: over an error page a form is not sent again; its address is loaded with GET, also after an HTTP error.
+- **[CN]** Android：错误页上不再重新提交表单，而是以 GET 加载其地址，HTTP 错误之后也是如此。
+- **[EN]** Android: one form resubmission question at a time; a new load, stopLoading() or destroy() closes it, and no event follows destroy().
+- **[CN]** Android：同一时间只有一个表单重新提交询问；新的加载、stopLoading() 或 destroy() 会关闭它，destroy() 之后不再发出事件。
+- **[EN]** Android: each load is reported finished once; pushState and replaceState no longer report it. A download link or a 204 ends the loading state on WebView 149 to 159 too.
+- **[CN]** Android：每次加载只上报一次结束；pushState 与 replaceState 不再上报。下载链接与 204 在 WebView 149 至 159 上也会结束加载状态。
+- **[EN]** Android: Back during an error answer reports "finished" once.
+- **[CN]** Android：错误应答期间按返回只上报一次 "finished"。
+- **[EN]** Android: a pooled web view no longer keeps the history of the screen before. A CYLWebViewClient subclass must call super in onPageStarted and doUpdateVisitedHistory.
+- **[CN]** Android：复用池中的 WebView 不再保留上一个页面的历史。CYLWebViewClient 的子类须在 onPageStarted 与 doUpdateVisitedHistory 中调用 super。
+- **[EN]** Android: a prerendered page that called replaceState keeps its committed address.
+- **[CN]** Android：调用过 replaceState 的预渲染页面保留其提交地址。
+- **[EN]** Android: a link answered without a page (204) no longer writes its address into the field.
+- **[CN]** Android：没有页面的应答（204）不再把链接地址写入地址栏。
+- **[EN]** React Native and Flutter: the history state is right after a detach or a lost render process; React Native stops giving an HTML page again when it crashes the render process repeatedly.
+- **[CN]** React Native 与 Flutter：视图分离或渲染进程丢失后历史状态正确；React Native 中反复导致渲染进程崩溃的 HTML 页面不再被一再重新加载。
+- **[EN]** React Native Android: after a lost render process a site opened from an HTML source comes back as the site, a repeated loss reports "failed" once, and Retry gives the HTML only for that error.
+- **[CN]** React Native Android：渲染进程丢失后，从 HTML 源打开的站点恢复为该站点；再次丢失只上报一次 "failed"；仅该错误的“重试”重新给出 HTML。
+- **[EN]** Flutter and React Native: CYLLocalServer starts the local web server on Android (start, stop, origin).
+- **[CN]** Flutter 与 React Native：CYLLocalServer 可在 Android 上启动本地 Web 服务器（启动、停止、origin）。
+- **[EN]** Flutter, React Native: CYLLocalServer.start() has exampleRoutes off by default; with it on there is always a token, returned as token.
+- **[CN]** Flutter、React Native：CYLLocalServer.start() 的 exampleRoutes 默认关闭；开启时总有令牌，并以 token 返回。
+- **[EN]** Local server on Android, Flutter, React Native and HarmonyOS: listens on 127.0.0.1 and ::1; answers only loopback Host names and allowedHosts (403 otherwise); refuses an empty token; logs at most 4 KiB of a body, and the Flutter and React Native server logs nothing.
+- **[CN]** Android、Flutter、React Native、HarmonyOS 的本地服务：监听 127.0.0.1 与 ::1；只应答回环主机名与 allowedHosts（否则 403）；拒绝空令牌；请求日志每个请求体最多 4 KiB，Flutter 与 React Native 的服务不记录日志。
+- **[EN]** Android, Flutter: stopping the local server no longer blocks the main thread while a handler runs.
+- **[CN]** Android、Flutter：处理器运行时停止本地服务不再阻塞主线程。
+- **[EN]** Android local server example routes: /sso/final answers text when the app has no sso.html; the test cookies expire after 60 s (HarmonyOS example too).
+- **[CN]** Android 本地服务示例路由：应用没有 sso.html 时 /sso/final 以文本应答；测试 Cookie 60 秒后过期（HarmonyOS 示例同样）。
+- **[EN]** Flutter and React Native examples: a Showcase group in the Test panel opens the demo pages with a "What to look at" banner; the local server cards run on Android.
+- **[CN]** Flutter 与 React Native 示例：测试面板新增展示（Showcase）组，打开演示页面并显示 “What to look at” 横幅；本地服务器卡片可在 Android 上运行。
+- **[EN]** Examples (Flutter, React Native, HarmonyOS): a card with its own host mapping does not run unless the mapping has an entry for each of its hosts.
+- **[CN]** 示例（Flutter、React Native、HarmonyOS）：自带域名映射的卡片，只有映射包含它的每个域名时才运行。
+- **[EN]** HarmonyOS example: the Test panel has the Showcase group; /echo says who sent the request (sentBy).
+- **[CN]** HarmonyOS 示例：测试面板新增“展示（Showcase）”组；/echo 返回请求的发送者（sentBy）。
+- **[EN]** HarmonyOS host mapping proxy: responses are delivered whole; it holds at most 64 MiB per connection and 160 MiB in total; a plain http body over 16 MiB gets 413; a failed send or a cancelled request ends the connection; each address has 10 s to connect.
+- **[CN]** HarmonyOS 域名映射代理：应答完整送达；每个连接最多缓存 64 MiB，总计 160 MiB；超过 16 MiB 的明文 http body 返回 413；发送失败或请求取消时结束连接；每个地址的连接时限 10 秒。
+- **[EN]** HarmonyOS: a mapped IPv6 address written with brackets now connects.
+- **[CN]** HarmonyOS：带方括号写的映射 IPv6 地址现在可以连接。
+- **[EN]** HarmonyOS: an excluded top page with a sandbox CSP is no longer hooked, so its requests work.
+- **[CN]** HarmonyOS：带沙盒 CSP 的被排除顶层页面不再被 hook，请求恢复正常。
+- **[EN]** HarmonyOS: hooked requests of a page given with loadData and a base address work on a narrowed included list.
+- **[CN]** HarmonyOS：收窄包含列表时，以 loadData 加基地址给出的页面其 hook 请求可用。
+- **[EN]** HarmonyOS: a form resubmission answered after its view is gone is handled once; page resources are released from the second page on; restarting the local server reports the port before and after.
+- **[CN]** HarmonyOS：视图销毁后的表单重新提交只处理一次；页面资源从第二个页面起释放；重启本地服务器时返回前后端口。
+- **[EN]** HarmonyOS: host mapping falls back to the system DNS when every mapped address fails (`fallbackToSystemDns`, default true).
+- **[CN]** 鸿蒙：映射地址全部失败时回退到系统 DNS（`fallbackToSystemDns`，默认 true）。
+- **[EN]** HarmonyOS: new `CYLWebHostMapping.bypassRules` leaves hosts out of the proxy.
+- **[CN]** 鸿蒙：新增 `CYLWebHostMapping.bypassRules`，可让指定主机不经代理。
+- **[EN]** HarmonyOS: host mapping sends data to the server in order and closes after the last write.
+- **[CN]** 鸿蒙：主机映射按顺序向服务器发送数据，最后一次写入完成后才关闭。
+- **[EN]** HarmonyOS: a late answer to a call is dropped once its page was left.
+- **[CN]** 鸿蒙：页面离开后才到达的调用应答会被丢弃。
+- **[EN]** HarmonyOS: a page from a form POST asks before a reload sends the form again (`confirmFormResubmission`).
+- **[CN]** 鸿蒙：来自表单 POST 的页面在刷新重新发送表单前先询问（`confirmFormResubmission`）。
+- **[EN]** HarmonyOS: `cylAddressForInput` follows the address field's rule (IP literals and localhost names get http); a text that already has a scheme (also `javascript:`, `data:`, `mailto:`) stays as it is, and an empty text stays empty.
+- **[CN]** 鸿蒙：`cylAddressForInput` 遵循地址栏规则（IP 字面量与 localhost 名称补 http）；已带协议的文本（含 `javascript:`、`data:`、`mailto:`）保持原样，空文本仍为空。
+- **[EN]** HarmonyOS example: below API 15 the cards that need the host mapping and run by themselves, and all DNS cards that need it, say why they cannot run; and two quick starts give one local server.
+- **[CN]** 鸿蒙示例：API 15 以下，需要主机映射的非手动卡片以及所有需要它的 DNS 卡片说明无法运行的原因；快速两次启动只产生一个本地服务器。
+- **[EN]** iOS demo: after a test case the earlier host mapping is back, a blank mapping is refused by the switch, and only an IP literal is taken as the real IP. A run is cancelled when its browser screen is left, and the switches and fields take no input during a run.
+- **[CN]** iOS 演示应用：测试用例结束后恢复原来的主机映射，开关拒绝空白映射，真实 IP 只接受 IP 字面量。离开浏览器页面时取消运行；运行期间开关与输入框不接受输入。
+- **[EN]** Android, HarmonyOS, Flutter, React Native: page rules of the Ajax hook (`docs/AjaxHook.md`).
+- **[CN]** Android、HarmonyOS、Flutter、React Native：Ajax hook 的页面规则（见 `docs/AjaxHook.md`）。
+- **[EN]** Flutter `onHistoryChanged`, React Native `onHistoryChange`: whether the page can go back or forward.
+- **[CN]** Flutter `onHistoryChanged`、React Native `onHistoryChange`：页面能否后退或前进。
+- **[EN]** Android: Back, reload and Retry after a failed or stopped load go to the right page.
+- **[CN]** Android：加载失败或停止后，后退、重新加载与重试回到正确的页面。
+- **[EN]** Android example: a case without a host mapping of its own, run with nothing typed, leaves the mapping off and says so in its result.
+- **[CN]** Android 示例：自身不带主机映射且未输入映射的用例在映射关闭状态下运行，并在结果中注明。
+- **[EN]** HarmonyOS example server: a route matches whole path parts; asset names are percent-decoded once and a backslash is refused.
+- **[CN]** 鸿蒙示例服务器：路由按完整路径段匹配；资源文件名做一次百分号解码，拒绝反斜杠。
+- **[EN]** Android: `CYLWebViewContainer` has `reload()` and `stopLoading()`.
+- **[CN]** Android：`CYLWebViewContainer` 新增 `reload()` 与 `stopLoading()`。
+- **[EN]** **Behaviour change**, Android: an app whose subclass of `CYLWebViewContainer` already has a method `reload()`, `stopLoading()` or `willLoad()` no longer compiles until it renames it (the new methods are final); its own `onPageCommitted`, `onHistoryChanged` or `onLoadProgressShown` with the same parameters now needs `override`.
+- **[CN]** **行为变化**（Android）：`CYLWebViewContainer` 的子类如果已有 `reload()`、`stopLoading()` 或 `willLoad()` 方法，需改名后才能编译（新方法是 final 的）；参数相同的自有 `onPageCommitted`、`onHistoryChanged` 或 `onLoadProgressShown` 现在需要加 `override`。
+- **[EN]** Flutter: `CYLWebViewController` has `goBack()`, `reload()` and `stopLoading()`.
+- **[CN]** Flutter：`CYLWebViewController` 新增 `goBack()`、`reload()` 与 `stopLoading()`。
+- **[EN]** React Native: the `CYLWebView` ref has `goBack`, `reload` and `stopLoading`.
+- **[CN]** React Native：`CYLWebView` 的 ref 新增 `goBack`、`reload` 与 `stopLoading`。
+- **[EN]** Flutter and React Native: `CYLWebViewHttpDns` has `setConnectTimeoutMillis` and `setHostAddresses`.
+- **[CN]** Flutter 与 React Native：`CYLWebViewHttpDns` 新增 `setConnectTimeoutMillis` 与 `setHostAddresses`。
+- **[EN]** Flutter (Android): an app can set the transport of hooked requests with `CYLFlutterWebViewPlugin.ajaxConnectionFactory`.
+- **[CN]** Flutter（Android）：App 可通过 `CYLFlutterWebViewPlugin.ajaxConnectionFactory` 设置被接管请求的传输层。
+- **[EN]** React Native: `CYLWebViewHostControl.getAllowedOriginRules()` reads the origin rules; the example's About page lists them.
+- **[CN]** React Native：`CYLWebViewHostControl.getAllowedOriginRules()` 读取来源规则；示例的 About 页列出这些规则。
+- **[EN]** Android example: a Test panel run stops when its view is destroyed. During a run the switches, "Open demo", Go and "Run all" are locked. After each case the earlier host mapping is back. Results and status texts are also in Chinese.
+- **[CN]** Android 示例：测试面板的视图销毁时运行随之停止。运行期间开关、“打开示例”、“前往”与“全部运行”被锁定。每个用例结束后恢复原来的主机映射。结果与状态文字提供中文。
+- **[EN]** **Behaviour change**, Android: the local server answers 403, not 500, to a token that cannot be decoded. A route matches whole path parts, as on iOS (`/echo` no longer answers `/echoes`). A file name with two dots is served.
+- **[CN]** **行为变化**（Android）：本地服务器对无法解码的令牌返回 403，而不是 500。路由按完整路径段匹配，与 iOS 一致（`/echo` 不再匹配 `/echoes`）。文件名内含两个点可以访问。
+- **[EN]** Android: the preloader goes on at once when a page finishes before its start event, and does not report it as loaded.
+- **[CN]** Android：页面在开始事件之前结束时，预加载器立即继续，且不将其计为加载成功。
+- **[EN]** iOS demo: the Showcase (`docs/Example-Showcase.md`) is the first group of the Test panel, with the shared catalog and pages (eight demos); the example server's `/echo` says who sent a request (`sentBy`), and the `demo` module of the shared bridge page is there.
+- **[CN]** iOS 演示应用：展示（Showcase，`docs/Example-Showcase.md`）是测试面板的第一组，使用共享的清单与页面（八个示例）；示例服务的 `/echo` 会说明请求由谁发送（`sentBy`），并提供共享 bridge 页面所需的 `demo` 模块。
+- **[EN]** **Behaviour change**: the Ajax hook sends the page's own address (without the fragment) as `Referer` instead of the address of the page before it, and follows a meta referrer of `no-referrer`, `origin`, `strict-origin` or `same-origin`, and the `fetch` options `referrerPolicy` and `referrer: ''` (a `referrer` of the page's own origin is followed, one of another origin is not); an address over 4096 characters is cut to the origin; Android and HarmonyOS now send the same as iOS for a directly opened page.
+- **[CN]** **行为变化**：Ajax hook 以页面自身地址（不含片段）作为 `Referer`，不再使用上一个页面的地址，并遵循 meta referrer 的 `no-referrer`、`origin`、`strict-origin` 与 `same-origin`，以及 `fetch` 的 `referrerPolicy` 与 `referrer: ''`（页面自身源的 `referrer` 地址会遵循，其他源的不遵循）；超过 4096 个字符的地址截为源；直接打开的页面在 Android、HarmonyOS 与 iOS 上发送一致。
 - **[EN]** With the Ajax hook, `xhr.responseURL` is set from readyState 2 on.
 - **[CN]** 启用 Ajax hook 时，`xhr.responseURL` 从 readyState 2 起即有值。
 - **[EN]** `fetch('')` works in a `srcdoc` iframe. Only a `srcdoc` document claims its `document.referrer`; other `about:` documents send no `Referer`. The referrer policies and the 4096 cut apply in `srcdoc` too, and `fetch('')` follows a `<base href>`.
@@ -137,8 +297,8 @@
 - **[CN]** **行为变化**（HarmonyOS）：沙箱或 `about:`（含 `srcdoc`）iframe 使用浏览器自带的 `XMLHttpRequest`。
 - **[EN]** **Behaviour change**, Android and HarmonyOS: a header value from a page is stripped of spaces, tabs and line breaks at both ends, as in a browser. For the form type of a request only the three HTML form types are accepted.
 - **[CN]** **行为变化**（Android、HarmonyOS）：页面给出的请求头值与浏览器一样去掉两端的空格、制表符与换行。请求的表单类型只接受三种 HTML 表单类型。
-- **[EN]** **Behaviour change**, Android: new setting `CYLWebViewHttpDns.connectTimeoutMillis`, default 10000 ms as before. It limits the connection to every address the proxy tries, also hosts without a mapping and the system DNS fallback.
-- **[CN]** **行为变化**（Android）：新增设置 `CYLWebViewHttpDns.connectTimeoutMillis`，默认仍为 10000 毫秒。它限制代理尝试的每个地址的连接时间，包括没有映射的主机与系统 DNS 回退。
+- **[EN]** **Behaviour change**, Android: new setting `CYLWebViewHttpDns.connectTimeoutMillis`, default 10000 ms as before. It limits the connection to every address the proxy tries, also hosts without a mapping and the system DNS fallback. A value is 1 to 2147483647, or null for the default; another value is refused.
+- **[CN]** **行为变化**（Android）：新增设置 `CYLWebViewHttpDns.connectTimeoutMillis`，默认仍为 10000 毫秒。它限制代理尝试的每个地址的连接时间，包括没有映射的主机与系统 DNS 回退。取值为 1 到 2147483647，null 为默认值；其他值会被拒绝。
 - **[EN]** **Behaviour change**, iOS offline packages (`CYLOfflinePackage`): a page that fetches another host through the network fallback now needs that host's CORS header (the fallback adds no `Access-Control-Allow-Origin: *` of its own; files of the package still carry it). The fallback refuses a redirect to another origin, and a sibling folder of the package folder is no longer served.
 - **[CN]** **行为变化**（iOS 离线包 `CYLOfflinePackage`）：经网络回退请求其他主机的页面现在需要该主机的 CORS 头（回退不再自行添加 `Access-Control-Allow-Origin: *`，包内文件仍带有）。回退拒绝跨源重定向，离线包目录的同级目录不再可读。
 - **[EN]** **Behaviour change**, Android (HarmonyOS: see its own line): a `withCredentials` Ajax request to another site no longer carries cookies marked Strict or Lax, unless their `Domain` covers the page's host (setting `ajaxSameSiteHosts`; Flutter: `CYLWebView(ajaxSameSiteHosts:)`).

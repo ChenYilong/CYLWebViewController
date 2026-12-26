@@ -809,6 +809,8 @@ TODO (`DONE` only at 100): case D itself fails with `ERR_TIMED_OUT` on the emula
 
 **[EN]** Case D, 2026-12-23: the Android, React Native and Flutter examples set `CYLWebViewHttpDns.connectTimeoutMillis` to 3000, so the page opens through the system DNS while the web view still waits; case D passed on all three on emulators at `513f568`. HarmonyOS has no fallback to the system DNS for a mapped host: its Test panel shows case D as not available, not as passed.
 **[CN]** 用例 D（2026-12-23）：Android、React Native 与 Flutter 示例把 `CYLWebViewHttpDns.connectTimeoutMillis` 设为 3000，因此页面能在 WebView 仍在等待时经系统 DNS 打开；`513f568` 上三者在模拟器上用例 D 均通过。HarmonyOS 对映射主机没有系统 DNS 回退：其测试面板把用例 D 显示为不可用，而不是通过。
+**[EN]** Update 2026-12-25: HarmonyOS now falls back to the system DNS (`fallbackToSystemDns`, default true); case D was not run there.
+**[CN]** 2026-12-25 更新：HarmonyOS 现在可回退到系统 DNS（`fallbackToSystemDns`，默认 true）；用例 D 未在该平台运行。
 
 
 ## Task 35: Android example server with a token (2026-12-18) / 任务 35：Android 示例服务使用令牌
@@ -843,7 +845,7 @@ Design, research, evidence: [Example-Showcase.md](Example-Showcase.md). Branch `
 | Docs and per-platform table | 10 | 10 |
 | **Total** | 100 | **97** |
 
-TODO (`DONE` only at 100): `sentBy` in the iOS and HarmonyOS servers; the Showcase on iOS, Flutter, React Native, HarmonyOS; a Chinese device language and landscape run; a certificate demo with a bad certificate every tester can reach.
+TODO (`DONE` only at 100): `sentBy` in the HarmonyOS server; the Showcase on Flutter, React Native, HarmonyOS; a Chinese device language and landscape run; a certificate demo with a bad certificate every tester can reach.
 ## Task 32: HarmonyOS parity, Ajax hook (2026-12-18)
 
 [HarmonyOS-Parity.md](HarmonyOS-Parity.md). [EN] Compiled (`hvigorw assembleHap`, 4 errors fixed) and run on the emulator, hook ON and OFF: 18 of 20 Ajax checks, `githubLogin` 8 of 8; 67 node tests; 7 bugs fixed; limits: `PATCH`, POST after 302 (`net.http`). Own estimate 88/100 (no physical device). [CN] 已编译（修复 4 个错误）并在模拟器上运行，hook 开/关：Ajax 检查 18/20，`githubLogin` 8/8；67 个 node 测试；修复 7 个缺陷；限制：`PATCH`、POST 遇 302（`net.http`）。自评 88/100（无真机）。

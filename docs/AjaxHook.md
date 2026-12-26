@@ -273,8 +273,10 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 
 ## Differences between the platforms / 各平台差异
 
-- **[EN]** `Referer`: the hook passes the page's own address without the fragment, and native code decides what is sent. The page's own origin gets the full address, another origin only the origin, and nothing is sent from https to http. The meta values `no-referrer`, `origin`, `strict-origin` and `same-origin` and the `fetch` options `referrerPolicy` and `referrer: ''` are followed. The values `unsafe-url` and `no-referrer-when-downgrade` are accepted, but another origin still gets only the origin. An address over 4096 characters is cut to the origin. A `<base href>` changes how a relative request address is resolved, not the claimed address. In a `srcdoc` document the claim is `document.referrer`, and the policies and the 4096 cut apply to it too; other `about:` documents send none. Limits: a `fetch` `referrer` naming another address is not sent (the page's own address is claimed), a `Referrer-Policy` response header is not seen, and with `same-origin` a redirect to another origin still gets the origin.
-- **[CN]** `Referer`：hook 传递页面自身的地址（不含 fragment），由原生代码决定实际发送值。页面自己的源得到完整地址，其他源只得到源，https 到 http 不发送。遵循 meta 值 `no-referrer`、`origin`、`strict-origin`、`same-origin`，以及 `fetch` 选项 `referrerPolicy` 与 `referrer: ''`。`unsafe-url` 与 `no-referrer-when-downgrade` 会被接受，但其他源仍只得到源。超过 4096 个字符的地址截为源。`<base href>` 改变请求相对地址的解析，不改变声明的页面地址。`srcdoc` 文档声明 `document.referrer`，各策略与 4096 字符的截断对它同样适用；其他 `about:` 文档不发送。限制：`fetch` 的 `referrer` 指向其他地址时不按它发送（仍声明页面自身地址）；看不到 `Referrer-Policy` 响应头；`same-origin` 下重定向到其他源仍会得到源。
+- **[EN]** `Referer`: the hook passes the page's own address without the fragment, and native code decides what is sent. The page's own origin gets the full address, another origin only the origin, and nothing is sent from https to http. The meta values `no-referrer`, `origin`, `strict-origin` and `same-origin` and the `fetch` options `referrerPolicy` and `referrer: ''` are followed. Two values are still different from a browser: with `unsafe-url` and `no-referrer-when-downgrade` a browser sends the full address to another origin (with `unsafe-url` also from https to http), while iOS, Android and HarmonyOS send another origin only the origin. They also send nothing from https to http, where a browser with `origin` or `origin-when-cross-origin` still sends the origin. An address over 4096 characters is cut to the origin. A `<base href>` changes how a relative request address is resolved, not the claimed address. In a `srcdoc` document the claim is `document.referrer`, and the policies and the 4096 cut apply to it too; other `about:` documents send none. Limits: a `fetch` `referrer` of the page's own origin is sent as the claim; one of another origin is not (the page's own address is claimed), a `Referrer-Policy` response header is not seen, and with `same-origin` a redirect to another origin still gets the origin.
+- **[CN]** `Referer`：hook 传递页面自身的地址（不含 fragment），由原生代码决定实际发送值。页面自己的源得到完整地址，其他源只得到源，https 到 http 不发送。遵循 meta 值 `no-referrer`、`origin`、`strict-origin`、`same-origin`，以及 `fetch` 选项 `referrerPolicy` 与 `referrer: ''`。有两个值仍与浏览器不同：`unsafe-url` 与 `no-referrer-when-downgrade` 下浏览器向其他源发送完整地址（`unsafe-url` 从 https 到 http 也发送），而 iOS、Android 与 HarmonyOS 向其他源只发送源。它们从 https 到 http 也不发送任何值，而浏览器在 `origin` 与 `origin-when-cross-origin` 下仍发送源。超过 4096 个字符的地址截为源。`<base href>` 改变请求相对地址的解析，不改变声明的页面地址。`srcdoc` 文档声明 `document.referrer`，各策略与 4096 字符的截断对它同样适用；其他 `about:` 文档不发送。限制：`fetch` 的 `referrer` 为页面自身源的地址时按它声明；指向其他源时不按它发送（仍声明页面自身地址）；看不到 `Referrer-Policy` 响应头；`same-origin` 下重定向到其他源仍会得到源。
+- **[EN]** Page rules (`ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules` of `CYLJSBridgeConfig`): iOS decides once, by the main page, and switches the page on screen when a page commits (an app with its own web view calls `applyPageRules(forPageURL:)` from `decidePolicyFor navigationAction` and `pageCommitted(forPageURL:)` from `didCommit`). Android and HarmonyOS decide for each frame by its own origin; a frame outside keeps its own `XMLHttpRequest` and `fetch`, and native code refuses its hooked requests. On Android a change holds from the next page and the page that is shown goes on as before; on HarmonyOS the rules are read when a web view is created. Flutter: `CYLJSBridgeConfig.setAjaxHookIncludedPageRules`; React Native: `CYLWebViewHostControl.setAjaxHookIncludedPageRules` (and `...Excluded...`).
+- **[CN]** 页面规则（`CYLJSBridgeConfig` 的 `ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules`）：iOS 按主页面决定一次，并在页面提交时切换屏幕上的页面（使用自己 web view 的 App 在 `decidePolicyFor navigationAction` 中调用 `applyPageRules(forPageURL:)`，在 `didCommit` 中调用 `pageCommitted(forPageURL:)`）；Android 与 HarmonyOS 按每个 frame 自身的源决定，规则之外的 frame 保留自身的 `XMLHttpRequest` 与 `fetch`，原生拒绝其经 hook 发出的请求。Android 上修改自下一个页面起生效，正在显示的页面保持原样；HarmonyOS 上在创建 WebView 时读取规则。Flutter 用 `CYLJSBridgeConfig.setAjaxHookIncludedPageRules`，React Native 用 `CYLWebViewHostControl.setAjaxHookIncludedPageRules`（以及 `...Excluded...`）。
 - **[EN]** A page restored from the back/forward cache gets an `error` event for every request still open, and tells native code to abort it (`keepalive` requests are not aborted). After an xhr is opened again the earlier answer is ignored, and the next `send` aborts the earlier request. On HarmonyOS `keepalive` requests have slots of their own (2, chosen, not measured), so they do not hold those of other requests.
 - **[CN]** 从后退/前进缓存恢复的页面，对仍未结束的每个请求收到 `error` 事件，并通知原生中止（`keepalive` 请求除外）。xhr 被重新 `open` 后，之前的应答被忽略，下一次 `send` 中止之前的请求。HarmonyOS 上 `keepalive` 请求使用单独的并发名额（2 个，选定值，未经测量），不占用其他请求的名额。
 - **[EN]** Limits of the hooked `XMLHttpRequest` and `fetch`: a native `Request` object given to the hooked `fetch` (made before the hook was switched on, or in a frame without it) is not read as a request; an xhr opened before the hook is switched off and sent after it fails; when a page puts its own proxy on top of the hook, `fetch` loses `referrerPolicy` and `keepalive` there.
@@ -297,16 +299,30 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 
 ## Limits / 限制
 
-- **[EN]** Still as before in `.ajaxHook` mode: no upload progress; `responseType` `document` gets text; setting one
+- **[EN]** Still as before in `.ajaxHook` mode: `xhr.upload` events come in one step (below); setting one
   request header twice keeps the last value (the engine does the same). On iOS the origin rules (task 25) differ from a
   browser in these points: a preflight is not cached; a `file:` page is same-origin with every address; a redirect chain
   that crosses sites does not yet follow the Fetch standard in every detail; redirects that an app's own network library
   or `CYLJSBridgeCronet` follows are outside the per-hop rules.
   Native code still sends the request, so treat the mode as trusted pages only ([FAQ.md](FAQ.md)).
-- **[CN]** `.ajaxHook` 模式下仍与之前相同：没有上传进度；`responseType` 为 `document` 时得到文本；同一个请求头设置两次时
+- **[CN]** `.ajaxHook` 模式下仍与之前相同：`xhr.upload` 事件只有一步（见下）；同一个请求头设置两次时
   保留最后一次的值（引擎本身如此）。iOS 上的源规则（任务 25）与浏览器的不同之处：预检不缓存；`file:` 页面与所有地址同源；
   跨站的重定向链尚未在所有细节上遵循 Fetch 标准；App 自己的网络库或 `CYLJSBridgeCronet` 跟随的重定向不适用逐跳规则。
   请求仍由原生代码发送，因此该模式只用于受信任的页面（[FAQ.md](FAQ.md)）。
+- **[EN]** `xhr.upload` and `responseType` `document` with the hook:
+  - All progress is reported at once, when the answer arrives.
+  - No upload events for a `FormData` body, a synchronous request, or a number, boolean, plain object, array or `String` object.
+  - Listeners added after `send()` get no `loadstart`. A request opened again in `readystatechange` of a failed request: the first upload gets no end event.
+  - An empty body raises four events with 0 / 0; Chrome and WebKit raise only `loadstart`.
+  - On a page with a Trusted Types list that lacks the policy `cylwebview`, the document is null. A synchronous request with `responseType` `document` gets a Document (text before).
+- **[CN]** hook 下的 `xhr.upload` 与 `responseType` `document`：
+  - 应答到达时一次报告全部进度。
+  - `FormData` body、同步请求，以及数字、布尔、普通对象、数组或 `String` 对象不触发上传事件。
+  - `send()` 之后添加的监听器收不到 `loadstart`。在失败请求的 `readystatechange` 中重新 `open` 时，第一次上传没有结束事件。
+  - 空 body 触发四个 0 / 0 的事件；Chrome 与 WebKit 只触发 `loadstart`。
+  - 页面的 Trusted Types 列表没有 `cylwebview` 策略时，document 为 null。`responseType` 为 `document` 的同步请求得到 Document（以前是文本）。
+- **[EN]** `window.CYLJSBridgeConfig.enableAjaxHook(0 / 1)` called by a page (reported as `pageSwitchedHook`) holds for that document only; on iOS it holds for the whole web view.
+- **[CN]** 页面调用 `window.CYLJSBridgeConfig.enableAjaxHook(0 / 1)`（以 `pageSwitchedHook` 上报）只对该文档生效；iOS 上对整个 WebView 生效。
 
 - **[EN]** An iframe inside a shadow root gets no forwarded answers or events on HarmonyOS and through the relay (as before). HarmonyOS: an `about:` frame inside an iframe of another origin gets no answer. The rule for HarmonyOS below 6.0 has not been run on a 5.x system. An address with an odd number of slashes after the scheme (`https:///host`) is refused.
 - **[CN]** HarmonyOS 与经中继时，shadow root 内的 iframe 收不到转发的应答与事件（与之前一样）。HarmonyOS：位于其他源 iframe 内的 `about:` frame 收不到应答。HarmonyOS 6.0 以下的规则未在 5.x 系统上运行过。协议后斜杠数为奇数的地址（`https:///host`）会被拒绝。
@@ -342,15 +358,16 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
   303 handed back to the web view), because the external library follows redirects itself.
 - **[CN]** 在 CYLWebViewController 提 PR，让内置 session 可以使用 Cronet 的配置。背景：CYLCURLNetworking 的验证文档（风险 1）发现，
   经 `ajaxDelegateManager` 发送被拦截的请求时，重定向由外部库自己跟随，issue #66 的修复（301 / 302 / 303 交还 WebView）失效。
-- **[EN]** Change: `CYLJSBridgeConfig.sessionConfigurationHandler`, called once with the `URLSessionConfiguration` of the
+- **[EN]** Change: `CYLJSBridgeConfig.sessionConfigurationHandler`, called with the `URLSessionConfiguration` of the
   shared session (`CYLJSBridgeAjaxSessionRouter`) before that session is made, after `maximumConnectionsPerHost` is set.
   The app installs its network stack there, for example
   `CYLJSBridgeConfig.sessionConfigurationHandler = ^(NSURLSessionConfiguration *c) { [Cronet installIntoSessionConfiguration:c]; };`.
   Requests stay on the built-in path, so its redirect handling (issue #66), cookie sync and connection limit hold.
-  Read once, at the first intercepted request; not used for requests handed to `ajaxDelegateManager`.
+  Called each time that session is made: at the first intercepted request, and again after the host mapping starts,
+  stops or changes port. Not used for requests handed to `ajaxDelegateManager`.
 - **[CN]** 改动：新增 `CYLJSBridgeConfig.sessionConfigurationHandler`，在共享 session（`CYLJSBridgeAjaxSessionRouter`）创建前、
-  设置 `maximumConnectionsPerHost` 之后，以该 session 的 `URLSessionConfiguration` 调用一次。App 在这里装入自己的网络栈（如 Cronet，
-  写法见上）。请求仍走内置路径，重定向处理（issue #66）、Cookie 同步与连接数上限都保留。只在拦截第一个请求时读取一次；
+  设置 `maximumConnectionsPerHost` 之后，以该 session 的 `URLSessionConfiguration` 调用。App 在这里装入自己的网络栈（如 Cronet，
+  写法见上）。请求仍走内置路径，重定向处理（issue #66）、Cookie 同步与连接数上限都保留。每次创建该 session 时调用：拦截第一个请求时，以及主机映射启动、停止或换端口之后；
   交给 `ajaxDelegateManager` 的请求不使用它。
 - **Rubric (100; never stop below 60) / 评分（100 分；低于 60 不停止）:**
 
@@ -372,11 +389,11 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 ## TODO
 
 - [ ] **[EN]** Network stack under the built-in session (task above, 2026-12-14): 90 / 100 (2026-12-15). Run on macOS (iOS 26.5 simulator, merge of `master` into this branch, `CYLWebViewControllerSecondPassTests`: 32 tests, 0 failures, `testTheSessionConfigurationHandlerCustomizesTheSharedSession` among them) and the package compiles; the CI of `390a695` passed 11 of 11. Missing: the Cronet behaviour on a device (a 302 handed back, cookies from `HTTPCookieStorage`, streamed data), 10 points; it is out of this change. **[CN]** 内置 session 下换用其他网络栈（上方任务，2026-12-14）：90 / 100（2026-12-15）。已在 macOS 模拟器运行包测试（`SecondPassTests` 32 个，0 失败，含新增测试），编译通过；`390a695` 的 CI 11/11 通过。缺：Cronet 在真机上的行为，10 分，不在本次改动范围内。
-- [ ] **[EN]** Android limits of the native module, not built: `responseType` `document` still
-  gets text; no upload progress; `HttpURLConnection` has no HTTP/2. An iframe's answer goes to the calling frame
+- [ ] **[EN]** Android limits of the native module, not built: `HttpURLConnection` has no
+  HTTP/2. An iframe's answer goes to the calling frame
   on iOS (`WKFrameInfo`) and Android (the frame's reply proxy); the forwarding through the top page (`ajaxType`) has
   tests in `TS/test/iframe-forwarding.test.js`.
-  **[CN]** Android 原生模块的限制（未实现）：`responseType` 为 `document` 时仍得到文本；没有上传进度；`HttpURLConnection` 不支持
+  **[CN]** Android 原生模块的限制（未实现）：`HttpURLConnection` 不支持
   HTTP/2。iframe 的应答在 iOS（`WKFrameInfo`）与 Android（该 frame 的 reply proxy）上直接发给调用方 frame；经顶层页面的转发（`ajaxType`）在 `TS/test/iframe-forwarding.test.js` 中有测试。
 - [x] **[EN]** iOS `.ajaxHook` mode follows the PR 4 review fixes (origins, `withCredentials`, binary answers) and
   both platforms send a CORS preflight (task 25, "Origin rules" above). iOS and Android CI green at `10d7769`.
@@ -397,6 +414,6 @@ adb logcat -d -s CYLWebViewDemo        # report {…}
 | submit-button forms | not hooked: with no NSURLProtocol WebKit sends the body itself | `testSubmitButtonFormKeepsItsBody`, `testSubmitButtonFormBodyReachesTheServer` |
 | app-to-page `document.cookie` | `CYLJSBridgeConfig.ajaxHook` is set by `enableAjaxHook`, so the cookie getter reads the app's store | `testCookieSetByTheAppIsReadByThePageThroughTheHook` |
 | `responseURL` after a redirect | native state carries the final URL (`responseURL`), set on the proxy xhr | `testIssue66Redirect302IsFollowedByTheWebView` |
-| `requestFailed` event | reported by the native request on error | `testTheHookReportsItsEvents` |
+| `requestFinished` / `requestFailed` events | the native request reports exactly one for each request; an aborted one reports neither | `CYLJSBridgeRequestFinishedTests`, `testTheHookReportsItsEvents` |
 | `readystatechange` 1 of a synchronous XHR | raised by the proxy in `open` | `testSynchronousRequestEventsArriveOnceBeforeSendReturns` |
 | page switch `enableAjaxHook(0 / 1)` | the page call goes to the app (`setAjaxHookEnabled`) once the app has called with the second argument (iOS); other platforms switch directly | `CYLWebViewControllerAjaxHookSwitchTests` |

@@ -84,3 +84,26 @@ final class ModuleDefault: NSObject, CYLJSBridgeModule {
         responseCallback?(["desc": "我是默认模块"])
     }
 }
+
+/// [EN] Module "demo": what the shared Showcase page `bridge.html` calls (the Android example has the same module).
+/// [CN] 模块 "demo"：共享展示页面 `bridge.html` 调用的模块（Android 示例有同样的模块）。
+@objc(ModuleDemo)
+final class ModuleDemo: NSObject, CYLJSBridgeModule {
+    static func moduleName() -> String { "demo" }
+
+    @objc(echo:params:responseCallback:)
+    func echo(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
+        // [EN] Without the frame keys the bridge adds. [CN] 去掉桥接附加的 frame 字段。
+        responseCallback?(params?.filter { !$0.key.hasPrefix("cyl") })
+    }
+
+    @objc(deviceInfo:params:responseCallback:)
+    func deviceInfo(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
+        responseCallback?(["platform": "ios", "model": UIDevice.current.model, "system": UIDevice.current.systemVersion])
+    }
+
+    @objc(sendEvent:params:responseCallback:)
+    func sendEvent(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
+        engine.dispatchEvent(params?["name"] as? String ?? "demoEvent", data: ["from": "native"])
+    }
+}

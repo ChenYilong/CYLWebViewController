@@ -45,16 +45,17 @@ of the answer is `{"error": code, "message": text}`:
 
 | `error` | When / 何时 |
 |:---|:---|
-| `moduleNotFound` | no module of that name (also the target of a `methodInvokeMapper` entry) / 没有该名称的模块（包括方法映射的目标） |
+| `moduleNotFound` | no module of that name (also the target of a `methodInvokeMapper` entry; iOS: also an empty module or method name) / 没有该名称的模块（包括方法映射的目标；iOS：也包括空的模块名或方法名） |
 | `methodNotFound` | the module has no such method / 模块没有该方法 |
-| `failed` | the method threw; React Native: also no answer from JavaScript within 30 s / 方法抛出异常；React Native 还包括 JavaScript 30 秒内未应答 |
+| `failed` | the method threw (iOS: the module instance could not be made); React Native: also no answer from JavaScript within 30 s / 方法抛出异常（iOS：无法创建模块实例）；React Native 还包括 JavaScript 30 秒内未应答 |
 
 A method's own answers should therefore not use the key `error` for anything else. A call without a callback gets no
 answer. A sync call that cannot be done returns `null` here (the prompt is cancelled). iOS does the same since `746a4b3`:
-every exit of its dispatcher answers the prompt with `nil`, once, on the main thread (not yet run on a device). Asynchronous calls
-with a callback that cannot be done get no answer on iOS; whether they should is a question for pull request 1. **[CN]** 带回调的页面调用无法完成时也会得到应答，页面不会一直等待；应答数据为
+every exit of its dispatcher answers the prompt with `nil`, once, on the main thread (not yet run on a device). Since `d65a7ae` iOS
+also answers a call with a callback that cannot be done. An exception inside an iOS module method is not caught.
+Module names, method names and `callbackId` are strings. **[CN]** 带回调的页面调用无法完成时也会得到应答，页面不会一直等待；应答数据为
 `{"error": 代码, "message": 文本}`。模块方法自己的应答因此不应把 `error` 键另作他用。不带回调的调用不应答。无法完成的同步调用在这里返回 `null`（prompt 被取消）；iOS 自 `746a4b3` 起相同：其 dispatcher 的每个出口都在主线程上
-以 `nil` 应答 prompt 一次（尚未在设备上运行）。无法完成的带回调异步调用在 iOS 上不应答；是否改为应答由 PR 1 决定。
+以 `nil` 应答 prompt 一次（尚未在设备上运行）。自 `d65a7ae` 起，iOS 也会应答无法完成的带回调调用。iOS 模块方法内部的异常不会被捕获。模块名、方法名与 `callbackId` 是字符串。
 
 **Which pages may call native.** The default on every platform is the default of iOS: every frame of every page the
 web view shows can call every registered module. **An app that shows pages it does not own (links from users, ads in

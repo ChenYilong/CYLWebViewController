@@ -56,13 +56,15 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
     `ajaxHookIncludedPageRules` (origin rules, the syntax of `allowedOriginRules`). `CYLWebView` reads them at every
     main frame navigation; `engine.config.isAjaxHookActive` tells the result, `enableAjaxHook` keeps the app's value.
     Set them at any time, for example from a list your server sends.
+    Android, HarmonyOS, Flutter and React Native have the two page lists too; they decide per frame (docs/AjaxHook.md).
+    Android、HarmonyOS、Flutter 与 React Native 也有这两个页面名单，按 frame 决定（见 docs/AjaxHook.md）。
   - a black list for the cookie hook: `CYLJSBridgeConfig.cookieHookExcludedPageRules`. On such a page
     `document.cookie` is not hooked, and the cookies of that host are not copied into `HTTPCookieStorage`.
-- **[EN]** Reporting (`CYLJSBridgeConfig.ajaxHookEventHandler`): a failed request (`requestFailed`, with the URL and
-  the error) and a switch made by a page (`pageSwitchedHook`). All intercepted requests share one `URLSession` with
+- **[EN]** Reporting (`CYLJSBridgeConfig.ajaxHookEventHandler`): a request that got an answer (`requestFinished`: method, final URL, status,
+  size, time), a failed request (`requestFailed`, with the URL and the error) and a switch made by a page (`pageSwitchedHook`). All intercepted requests share one `URLSession` with
   `maximumConnectionsPerHost` (default 6).
-- **[CN]** 上报（`CYLJSBridgeConfig.ajaxHookEventHandler`）：失败的请求（`requestFailed`，带 URL 与错误）、页面所做的开关
-  （`pageSwitchedHook`）。所有被拦截的请求共用一个 `URLSession`，受 `maximumConnectionsPerHost`（默认 6）限制。
+- **[CN]** 上报（`CYLJSBridgeConfig.ajaxHookEventHandler`）：得到应答的请求（`requestFinished`：method、最终 URL、status、size、time）、
+  失败的请求（`requestFailed`，带 URL 与错误）、页面所做的开关（`pageSwitchedHook`）。所有被拦截的请求共用一个 `URLSession`，受 `maximumConnectionsPerHost`（默认 6）限制。
 
 - **[EN]** Android: `CYLJSBridgeEngine.isAjaxHookEnabled` turns the native Ajax module on and off while the app
   runs; the change holds from the next page.
@@ -90,11 +92,16 @@ Answers to the upstream questions listed in [Issues.md](Issues.md). / 对 [Issue
 
 ## Upload progress / 上传进度
 
-- **[EN]** (#67) `xhr.upload` progress events do not fire for hooked requests: JS reads the whole body, sends it to the
-  app as base64, then the real request starts. Turn the hook off for pages that need upload progress, or report
-  progress from the app with an event (`engine dispatchEvent:`).
-- **[CN]** （#67）被 hook 的请求不会触发 `xhr.upload` 进度事件：JS 一次性读取 body，以 base64 发给 App 后才发出真实请求。需要上传进度的页面关闭
-  hook，或由 App 通过事件（`engine dispatchEvent:`）通知进度。
+- **[EN]** (#67) A hooked request raises the `xhr.upload` events, but in one step: the app does not report progress while
+  the body goes out. For a progress bar, turn the hook off for that page, or report progress from the app with an event
+  (`engine dispatchEvent:`). Which bodies raise no events: [AjaxHook.md](AjaxHook.md#limits--限制).
+- **[CN]** （#67）被 hook 的请求会触发 `xhr.upload` 事件，但只有一步：发送 body 期间 App 不上报进度。需要进度条时对该页面关闭 hook，
+  或由 App 通过事件（`engine dispatchEvent:`）通知进度。哪些 body 不触发事件见 [AjaxHook.md](AjaxHook.md#limits--限制)。
+
+## Android: `evaluateJavascript` right after `loadUrl` / Android：`loadUrl` 之后立即 `evaluateJavascript`
+
+- **[EN]** On a web view that already showed a page, `evaluateJavascript` called right after `loadUrl` lost its callback 10 of 10 times; called after `onPageStarted`, `onPageCommitVisible` or `onPageFinished`, 0 of 10 (measured on an API 37 emulator). Wait for one of these.
+- **[CN]** 对已经显示过页面的 WebView，在 `loadUrl` 之后立即调用 `evaluateJavascript`，回调 10 次丢失 10 次；在 `onPageStarted`、`onPageCommitVisible` 或 `onPageFinished` 之后调用，10 次丢失 0 次（API 37 模拟器实测）。请等这些回调之一。
 
 ## WebSocket
 

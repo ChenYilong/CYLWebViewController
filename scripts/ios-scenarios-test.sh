@@ -6,5 +6,5 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=$(mktemp -d "${TMPDIR:-/tmp}/cyl-ios-scenarios.XXXXXX")
 trap 'rm -rf "$out"' EXIT
-swiftc "$root/CYLWebViewControllerDemo/CYLWebViewControllerDemo/CYLExampleScenarios.swift" "$root/scripts/ios-scenarios-test/main.swift" -o "$out/test"
+swiftc "$root/CYLWebViewControllerDemo/CYLWebViewControllerDemo/CYLExampleScenarios.swift" "$root/CYLWebViewControllerDemo/CYLWebViewControllerDemo/CYLExampleShowcaseModel.swift" "$root/CYLWebViewControllerDemo/CYLWebViewControllerDemo/CYLExampleSentBy.swift" "$root/scripts/ios-scenarios-test/main.swift" -o "$out/test"
 "$out/test" "$root/Example-Shared/catalog/cyl_webview_scenarios.json"
