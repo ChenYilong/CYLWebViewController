@@ -1,0 +1,21 @@
+# [EN] detekt quality profile (Kotlin and .kts), on top of detekt's defaults: docs/Lint.md.
+# [CN] detekt 质量配置（Kotlin 与 .kts），基于 detekt 默认规则：见 docs/Lint.md。
+build:
+  maxIssues: -1
+
+naming:
+  # [EN] Off: the package names follow the repository's published coordinates. [CN] 关闭：包名沿用仓库已发布的坐标。
+  PackageNaming:
+    active: false
+
+style:
+  # [EN] Off: these report on most lines of this code base without pointing at a defect. [CN] 关闭：在本代码库几乎处处命中且不指向缺陷。
+  MagicNumber:
+    active: false
+  ReturnCount:
+    active: false
+  MaxLineLength:
+    active: false
+  # [EN] Off: the repository records open work in TODO notes (AGENTS.md). [CN] 关闭：仓库用 TODO 记录未完成工作（AGENTS.md）。
+  ForbiddenComment:
+    active: false
