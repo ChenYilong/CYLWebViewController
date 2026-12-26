@@ -246,7 +246,7 @@ test('xhr.timeout: the value goes to native code, the page gets timeout after it
   assert.deepStrictEqual(log.callbacks, []);
   await tick(60);
   assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'timeout', 'loadend']);
-  assert.deepStrictEqual(p.last('abort').params, { id });
+  assert.deepStrictEqual(p.last('abort').params, { id, timedOut: true });
   p.answer({ id, readyState: 4, status: 200, statusText: 'OK', responseText: 'late' });
   assert.deepStrictEqual(log.callbacks, ['readystatechange:4', 'timeout', 'loadend'], 'a late answer is dropped');
 });
@@ -1194,7 +1194,7 @@ test('the timeout of a request whose xhr is opened again aborts it without an ev
   xhr.open('GET', '/b');
   const log = record(xhr);
   await tick(60);
-  assert.deepStrictEqual(p.last('abort').params, { id });
+  assert.deepStrictEqual(p.last('abort').params, { id, timedOut: true });
   assert.deepStrictEqual(log.callbacks, []);
 });
 
@@ -1703,7 +1703,7 @@ test('the old timeout does not take the hook off between open() and send()', asy
   p.XHR.enableAjaxHook(false);
   xhr.open('GET', '/b');
   await tick(60);
-  assert.deepStrictEqual(p.last('abort').params, { id });
+  assert.deepStrictEqual(p.last('abort').params, { id, timedOut: true });
   xhr.send();
   await tick();
   assert.strictEqual(p.last('open').params.url.endsWith('/b'), true);
