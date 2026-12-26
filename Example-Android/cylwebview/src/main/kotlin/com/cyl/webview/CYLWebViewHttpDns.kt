@@ -2,6 +2,9 @@ package com.cyl.webview
 
 import com.chenyilong.cyllocalproxy.CYLLocalProxy
 import com.chenyilong.cyllocalproxy.CYLLocalProxyWebView
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.URL
 
 /**
  * [EN] Opt-in HTTPDNS / IP direct connection for every WebView of the process (CYLCURLNetworking's `CYLLocalProxy`). A local proxy on
@@ -16,7 +19,33 @@ import com.chenyilong.cyllocalproxy.CYLLocalProxyWebView
  */
 object CYLWebViewHttpDns {
 
+    // [EN] Also read by the threads that send Ajax requests. [CN] 发送 Ajax 请求的线程也会读取。
+    @Volatile
     private var proxy: CYLLocalProxy? = null
+
+    /**
+     * [EN] Send the requests of the Ajax hook through the local proxy while it runs, so they use the same mapping and fallback
+     *      as the page. Off by default. A request to the device itself, or with no running proxy, goes as usual, and an app's own
+     *      `ajaxConnectionFactory` wins. While on, the system's proxy settings do not apply to these requests, and a server the
+     *      proxy cannot reach is answered by the proxy with an HTTP error status instead of a network error. HTTP/1.1 only.
+     * [CN] 代理运行期间，让 Ajax hook 的请求经由本地代理，使用与页面相同的映射与回退。默认关闭。发往本机的请求，或代理未运行时，
+     *      按原方式发送；App 自己的 `ajaxConnectionFactory` 优先。开启时系统代理设置不作用于这些请求；代理无法连接的服务器由代理
+     *      以 HTTP 错误状态应答，而不是网络错误。仅 HTTP/1.1。
+     */
+    @JvmStatic
+    @Volatile
+    var proxiesAjax: Boolean = false
+
+    /** [EN] The proxy an Ajax request of [url] goes through; null: none. [CN] [url] 的 Ajax 请求要经由的代理；null 表示不经代理。 */
+    internal fun ajaxProxy(url: String): Proxy? {
+        if (!proxiesAjax) return null
+        val running = proxy?.takeIf { it.isRunning } ?: return null
+        val host = runCatching { URL(url).host.lowercase().removeSurrounding("[", "]") }.getOrNull() ?: return null
+        if (host == "localhost" || host.endsWith(".localhost") || host == "::1" || LOOPBACK_V4.matches(host)) return null
+        return Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", running.port))
+    }
+
+    private val LOOPBACK_V4 = Regex("127(\\.\\d{1,3}){3}")
 
     /** [EN] For tests: the proxy's WebView hooks. [CN] 测试用：代理的 WebView 挂接。 */
     internal var applyToWebViews: (CYLLocalProxy) -> Boolean = { CYLLocalProxyWebView.apply(it) }
@@ -29,11 +58,11 @@ object CYLWebViewHttpDns {
         get() = proxy?.isRunning == true
 
     /**
-     * [EN] Whether a host whose mapped IPs all fail (or that has no mapping) is looked up with the system DNS. Default true. Set false when a
-     *      polluted or wrong answer must fail visibly instead of being hidden by the system DNS. Applied to the running proxy now and to a proxy
-     *      created later; it stays across [disable] and [enable]. Main thread only.
-     * [CN] 映射的 IP 全部失败（或没有映射）的域名，是否改用系统 DNS 解析。默认 true。需要让被污染或错误的答案明确失败、而不被系统 DNS 掩盖时设为 false。
-     *      立即作用于正在运行的代理，也作用于之后创建的代理；[disable] 与 [enable] 之后保持不变。仅限主线程。
+     * [EN] Whether a mapped host whose IPs all fail is looked up with the system DNS. Default true. Set false when a wrong mapping must fail
+     *      visibly instead of being hidden by the system DNS. A host without a mapping is resolved by the system DNS either way. Applied to the
+     *      running proxy now and to a proxy created later; it stays across [disable] and [enable]. Main thread only.
+     * [CN] 有映射且 IP 全部失败的域名，是否改用系统 DNS 解析。默认 true。需要让错误的映射明确失败、而不被系统 DNS 掩盖时设为 false。
+     *      没有映射的域名无论如何都由系统 DNS 解析。立即作用于正在运行的代理，也作用于之后创建的代理；[disable] 与 [enable] 之后保持不变。仅限主线程。
      */
     var fallbackToSystemDns: Boolean = true
         set(value) {
