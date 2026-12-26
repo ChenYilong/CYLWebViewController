@@ -151,7 +151,7 @@ step_arkts() {
     (cd "$project" && DEVECO_SDK_HOME="$deveco/sdk" PATH="$deveco/tools/node/bin:$PATH" \
       node "$deveco/plugins/codelinter/run/index.js" -c cyl-lint.json5 -f json -o "$work/report.json" . >"$OUT/codelinter.log" 2>&1)
     if [[ -s "$work/report.json" ]] && ! grep -q 'Some error occurred' "$OUT/codelinter.log"; then
-      sed "s#$project/#CrossPlatform/harmonyos-cylwebview/#g" "$work/report.json" >"$OUT/codelinter.report"
+      sed "s#$project#CrossPlatform/harmonyos-cylwebview#g" "$work/report.json" >"$OUT/codelinter.report"
     else
       error "codelinter did not finish: $OUT/codelinter.log"
     fi

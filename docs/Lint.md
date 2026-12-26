@@ -14,7 +14,7 @@ bash scripts/lint.sh swift shell  # [EN] chosen steps; each must run / [CN] 指�
 
 | Language / 语言 | Tool / 工具 | Profile / 规则集 | Findings in the tree / 全仓库发现数（2026-12-26） |
 |:---|:---|:---|---:|
-| JavaScript, TypeScript, TSX (Mini Program, React Native, scripts) | ESLint 10, typescript-eslint, eslint-plugin-sonarjs, react-hooks | `lint/eslint.config.mjs`: recommended sets; sonarjs is SonarSource's own JS/TS rules | 888 |
+| JavaScript, TypeScript, TSX (Mini Program, React Native, scripts) | ESLint 10, typescript-eslint, eslint-plugin-sonarjs, react-hooks | `lint/eslint.config.mjs`: recommended sets; sonarjs is SonarSource's own JS/TS rules | 888 (`.ts` 666, `.js` 111, `.mjs` 106, `.tsx` 5) |
 | Swift | SwiftLint 0.65.1 | `lint/swiftlint.yml`: defaults and bug-finding opt-in rules | 165 |
 | Kotlin, `.gradle.kts` | detekt 1.23.8 | `lint/detekt.yml` on the default sets | 112 |
 | Android XML, manifests, resources (`Example-Android`) | Android Lint | defaults; `lint/android-lint.init.gradle` | 35 |
@@ -54,8 +54,12 @@ bash scripts/lint.sh swift shell  # [EN] chosen steps; each must run / [CN] 指�
 - **[CN]** Java：仓库无 Java 文件。Groovy `.gradle`（React Native）：未配置规则。`.wxml` / `.wxss`：无可用工具。
 - **[EN]** Android resources of the Flutter and React Native packages get the XML check only; Android Lint runs on `Example-Android`.
 - **[CN]** Flutter 与 React Native 包的 Android 资源只做 XML 检查；Android Lint 只运行在 `Example-Android`。
-- **[EN]** The Python file is Python 2; Ruff reports it as syntax errors.
-- **[CN]** 唯一的 Python 文件是 Python 2，Ruff 报语法错误。
+- **[EN]** The only Python file is Python 2; Ruff cannot parse it, so Python is effectively not linted.
+- **[CN]** 唯一的 Python 文件是 Python 2，Ruff 无法解析，等于未检查。
+- **[EN]** SwiftLint and detekt have few vulnerability or security-hotspot rules: for Swift and Kotlin those two categories are covered only once SonarQube Cloud runs.
+- **[CN]** SwiftLint 与 detekt 几乎没有漏洞、安全热点规则：Swift 与 Kotlin 的这两类要等 SonarQube Cloud 运行后才覆盖。
+- **[EN]** Gate limit: a finding that an edit causes on an unchanged line (a variable that became unused) passes.
+- **[CN]** 门禁局限：改动在未修改行上引发的发现（例如变量变为未使用）不会失败。
 - **[EN]** ArkTS runs only where DevEco Studio is installed (not in CI). Built files and third-party code are excluded from ESLint.
 - **[CN]** ArkTS 只在装有 DevEco Studio 的机器运行（CI 不运行）。构建产物与第三方代码不做 ESLint 检查。
 
@@ -80,12 +84,18 @@ bash scripts/lint.sh swift shell  # [EN] chosen steps; each must run / [CN] 指�
 **[EN]** Owner steps (not done; no token was created or requested):
 1. Import the repository in SonarQube Cloud (organization `chenyilong`; no project with key `ChenYilong_CYLWebViewController` answered on 2026-12-26).
 2. Turn Automatic Analysis **off** for it (it conflicts with a CI analysis).
-3. Add the secret `SONAR_TOKEN`.
+3. Check the project's New Code definition (the gate needs one for `master`; not verified).
+4. Add the secret `SONAR_TOKEN`. The dashboard of a public project is public, including the imported findings.
+
+Android Lint reports are not imported into SonarQube Cloud. No scan has run yet: only the skip path is tested.
 
 **[CN]** 需 owner 完成（未做；未创建、未索要任何 token）：
 1. 在 SonarQube Cloud 导入本仓库（组织 `chenyilong`；2026-12-26 时键 `ChenYilong_CYLWebViewController` 查不到项目）。
 2. 关闭该项目的 Automatic Analysis（与 CI 分析冲突）。
-3. 添加密钥 `SONAR_TOKEN`。
+3. 检查项目的 New Code 定义（`master` 的门禁需要；未验证）。
+4. 添加密钥 `SONAR_TOKEN`。公开项目的面板是公开的，含导入的发现。
+
+Android Lint 报告未导入 SonarQube Cloud。尚未运行过任何扫描：只测试了跳过路径。
 
 ## Task / 任务 (2026-12-26)
 
