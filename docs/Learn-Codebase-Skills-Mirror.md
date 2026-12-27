@@ -35,3 +35,15 @@
   3. `claude plugin marketplace add ...#<tag>` and `claude plugin install` from the real mirror; the `#<tag>` pin form is documented, not run. **DONE** 2026-12-16 according to Merge-Followups.md item 11 (install and the `#1.101.2` pin, in scratch projects; not tried in a live session). / **已完成** 2026-12-16，依据 Merge-Followups.md 第 11 项（在临时项目中安装并使用 `#1.101.2` 固定形式；未在真实会话中尝试）。
   4. First `learn-codebase` run with the new request format (no run has used it). **DONE** 2026-12-16 (PR 29, `docs/learn-codebase/notes/`). / **已完成** 2026-12-16（PR 29，`docs/learn-codebase/notes/`）。
   5. Tag `1.101.2` now exists on the source (`7f1a35f`) and the mirror (`a14b6e5`), 2026-12-16.
+
+## TODO: split the guide over 200 lines (2026-12-27, branch `docs/split-learn-codebase-guide`)
+
+- **User prompt (condensed by the agent; local path prefixes and agent IDs left out):**
+
+  > Docs-only change. Goal: locate the instruction files of this project, confirm how each is categorised, and move the ones that are too long for the agent file rules into docs/instructions, together with the skill files and the learn-codebase files. Read the Git and ci/cd tag guides in full first. Any agent Claude file over 200 lines: relocate the content to docs/instructions/; keep each file at or under 200 lines; leave a short pointer in the root file; do not change the meaning of any rule. If docs/learn-codebase/README.md does not exist, create it, in English. Where the details match a platform, name it; do not guess. Commit on a new branch from master; no push, no pull request. Scan the staged diff for local paths, host names and private security findings. Also in the prompt: report a category table (path, category, line count); if a workflow file changes, its CI job must not run for draft pull requests; the request said to execute a command only once but gave no command, so none was run.
+
+- [EN] Requirements and prompt are in English above. [CN] 中文摘要：查清说明类文件并分类；超过 200 行的移入 `docs/instructions/`；不改规则含义；只提交，不推送、不开 PR。
+- **Rubric / 评分:** 100 = every file that could move without breaking tooling is at most 200 lines, moved text is verbatim, links resolve; 60 = guide split and verified. Score / 得分: 80 (owner decision below is open / 下面的决定待定).
+- [EN] Result: `AGENTS.md` and `CLAUDE.md` were already under 200 lines. Guide sections 3, 4, 7 moved to [instructions/learn-codebase.md](instructions/learn-codebase.md), sections 9, 10 to [instructions/skills-mirror.md](instructions/skills-mirror.md). [CN] 结果：根说明文件本就少于 200 行；指南第 3、4、7、9、10 节已原文移出。
+- **TODO** [EN] Not moved, owner decision (20 points): `docs/skills/cyl-integrate-webview/SKILL.md` (`plugin.json` points at it and the mirror sync does not copy `docs/instructions/`) and the four notes over 200 lines in `learn-codebase/notes/` (claude-mem watch root, stable file names). [CN] 未移动，由仓库主人决定：集成 skill（插件与镜像依赖其路径）和四个超过 200 行的笔记（监视目录与固定文件名）。
+
