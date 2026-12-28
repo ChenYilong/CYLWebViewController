@@ -27,6 +27,7 @@ name: iOS
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [ master ]
   workflow_dispatch:
@@ -40,6 +41,9 @@ jobs:
   # [CN] 按每次推送（before 到 head）决定下面的任务是否运行：自某个本 workflow 运行成功的提交以来只改了文档 → 跳过；其他情况都运行。
   #      提交信息中不要使用跳过标记。
   changes:
+    # [EN] A draft pull request runs no job; marking it ready starts the run (docs/instructions/ci-cd.md, "Draft pull requests run no CI").
+    # [CN] 草稿 PR 不运行任何任务；标记为 ready 时开始运行（见 docs/instructions/ci-cd.md，"Draft pull requests run no CI"）。
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     name: changes (documents only?)
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -42,3 +42,15 @@ the local CI, or reading CI results to decide on a merge. Then do the CI/CD oper
    `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`. Android CI's SDK is at `/Volumes/MacData/Developer/AndroidSDK` on this Mac.
 5. **Screenshots are evidence, not attachments**: they go to the image repository ([documentation.md](documentation.md)), never into this one.
 6. **Record the dry run** in [docs/CI.md](../CI.md) (steps run, steps not run, date) when the CI changed.
+
+## Draft pull requests run no CI (added 2026-12-28)
+
+- **[EN]** Every workflow with a `pull_request` trigger skips its jobs while the pull request is a draft. Mark it ready to start CI.
+- **[CN]** 带 `pull_request` 触发器的 workflow 在 PR 为草稿时跳过任务。标记为 ready 后开始运行 CI。
+- **[EN]** The root job (`changes`) has `if: github.event_name != 'pull_request' || github.event.pull_request.draft == false`; jobs
+  that `need` it are skipped with it. A new `pull_request` workflow, or a new job without `needs`, takes the same condition.
+  `push` and `workflow_dispatch` runs are not affected.
+- **[CN]** 根任务（`changes`）带有上述条件，`needs` 它的任务随之跳过。新增的 `pull_request` workflow 或没有 `needs` 的新任务要带同样的条件。
+  `push` 与 `workflow_dispatch` 不受影响。
+- **[EN]** The trigger lists `ready_for_review` in `types`; without it, marking a pull request ready starts nothing until the next push.
+- **[CN]** 触发器的 `types` 包含 `ready_for_review`；没有它，标记为 ready 后要等下一次推送才运行。

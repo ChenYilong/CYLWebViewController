@@ -53,6 +53,16 @@ Carthage framework, no release workflow and no screenshot tests yet).
 - **[EN]** Since 2026-12-23 the manual `cross-platform.yml` run also starts the React Native example's three Test panel files (with `react`, `react-test-renderer` and `typescript` installed above the Yarn workspace, Node 22), the Flutter example's tests, the Flutter Android plugin's Kotlin tests (`:cyl_web_view_controller:testDebugUnitTest`) and `scripts/tests/sync-spm-mirror-test.sh`; its concurrency group includes the event name, so a later push does not cancel it.
 - **[CN]** 自 2026-12-23 起，手动触发的 `cross-platform.yml` 还运行 React Native 示例的三个测试面板测试文件（`react`、`react-test-renderer`、`typescript` 装在 Yarn workspace 之上，Node 22）、Flutter 示例的测试、Flutter Android 插件的 Kotlin 测试（`:cyl_web_view_controller:testDebugUnitTest`）与 `scripts/tests/sync-spm-mirror-test.sh`；并发组包含事件名，之后的推送不会取消它。
 
+## Draft pull requests run no CI (2026-12-28) / 草稿 PR 不运行 CI
+- **[EN]** `ios.yml` and `cross-platform.yml` skip every job of a `pull_request` run while the pull request is a draft; marking it ready
+  starts the run. `push` to `master` and `workflow_dispatch` are unchanged. Rule: [ci-cd.md](instructions/ci-cd.md).
+  Checked before the push (Mac): `actionlint`, `shellcheck`, `node --test scripts/ci-config.test.js`, `scripts/tests/ci-docs-only-test.sh`,
+  `scripts/tests/sync-spm-mirror-test.sh`, `claude plugin validate .`. Not run: the iOS, Android, Flutter and React Native builds
+  (no build input changed), and marking a pull request ready.
+- **[CN]** 草稿状态的 PR，`ios.yml` 与 `cross-platform.yml` 的 `pull_request` 运行跳过全部任务；标记为 ready 后开始运行。推送到 `master` 与
+  `workflow_dispatch` 不变。规则见 [ci-cd.md](instructions/ci-cd.md)。推送前在 Mac 上检查了上述命令。未运行：iOS、Android、Flutter、
+  React Native 构建（构建输入未改变），也未验证标记 ready。
+
 ## Dry run of the local CI / 本地 CI 干跑 (2026-12-18, rule: [ci-cd.md](instructions/ci-cd.md))
 
 - **[EN]** Ran on the Mac, on `master` content plus the instruction files: the 11 `node` steps of `cross-platform.yml` and `ios.yml`, `shellcheck`
