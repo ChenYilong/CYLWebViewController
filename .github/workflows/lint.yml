@@ -5,12 +5,17 @@ name: Lint
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
   workflow_dispatch:
 
+# [EN] A failed job cancels its own run, which can no longer succeed: each job's last step (docs/instructions/ci-cd.md,
+#      "A failed job stops the run").
+# [CN] 任务失败时取消本次运行（它已无法成功）：见各任务的最后一步（docs/instructions/ci-cd.md，"A failed job stops the run"）。
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: lint-${{ github.event_name }}-${{ github.ref }}
@@ -19,6 +24,9 @@ concurrency:
 jobs:
   lint:
     name: Lint (all languages but Android resources and ArkTS)
+    # [EN] A draft pull request runs no job; marking it ready starts the run (docs/instructions/ci-cd.md, "Draft pull requests run no CI").
+    # [CN] 草稿 PR 不运行任何任务；标记为 ready 时开始运行（见 docs/instructions/ci-cd.md，"Draft pull requests run no CI"）。
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -43,9 +51,18 @@ jobs:
         run: |
           git cat-file -e "${BEFORE:-none}^{commit}" 2>/dev/null || BEFORE=$(git rev-parse HEAD^)
           LINT_BASE="$BEFORE" bash scripts/lint.sh js json shell yaml xml markdown python swift kotlin dart
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   android:
     name: Android Lint
+    # [EN] A draft pull request runs no job; marking it ready starts the run (docs/instructions/ci-cd.md, "Draft pull requests run no CI").
+    # [CN] 草稿 PR 不运行任何任务；标记为 ready 时开始运行（见 docs/instructions/ci-cd.md，"Draft pull requests run no CI"）。
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -65,3 +82,9 @@ jobs:
         run: |
           git cat-file -e "${BEFORE:-none}^{commit}" 2>/dev/null || BEFORE=$(git rev-parse HEAD^)
           LINT_BASE="$BEFORE" bash scripts/lint.sh android
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"

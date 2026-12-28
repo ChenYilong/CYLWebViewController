@@ -68,6 +68,9 @@ bash scripts/lint.sh swift shell  # [EN] chosen steps; each must run / [CN] 指�
 - **[EN]** `.github/workflows/lint.yml`: job `lint` (all steps but Android and ArkTS) and job `android`. No test suite runs.
 - **[CN]** `.github/workflows/lint.yml`：`lint` 任务（除 Android、ArkTS 外全部步骤）与 `android` 任务。不运行测试。
 
+- **[EN]** As in the other workflows, `lint.yml` and `sonar.yml` run no job on a draft pull request, and a failed job cancels its run.
+- **[CN]** 与其他 workflow 一样，`lint.yml` 与 `sonar.yml` 在草稿 PR 上不运行任务，任务失败时取消本次运行。
+
 ## SonarQube Cloud quality gate / 质量门禁
 
 **[EN]** `.github/workflows/sonar.yml` runs the analysis of `sonar-project.properties` and waits for the gate. Without the secret `SONAR_TOKEN` it skips and succeeds. The gate is the built-in "Sonar way" (server side), on new code:
