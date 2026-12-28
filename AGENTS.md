@@ -130,6 +130,16 @@ table, no other part of this file may contain links.
 - If it is still unclear which document is meant, create a new document instead of searching for one.
 - Full rule: at reference of this tag (not required; do not read by default).
 
+## Learn-codebase runs (tag: `learn-codebase`)
+
+- Before a `learn-codebase` run, read `docs/learn-codebase/README.md` in full, and this tag's file (output folder, claude-mem watch roots, routine).
+- Full rule: at reference of this tag (not required; do not read by default).
+
+## Skills mirror and Claude plugin, iOS (tag: `skills-mirror`)
+
+- The integrator skills reach the Swift mirror through `scripts/sync-spm-mirror.sh`, run only when the owner asks, and are installed with `claude plugin`.
+- Full rule: at reference of this tag (not required; do not read by default).
+
 ## Reply greeting (tag: `reply-greeting`)
 
 - Start every reply with `Hi, <OS>/<project>:`; `<project>` is the Git project folder (`CYLWebViewController`).
@@ -157,5 +167,7 @@ table, no other part of this file may contain links.
 | `lifecycle` | Page load lifecycle and its libraries | [reference](docs/instructions/lifecycle.md) (not required; do not read by default) |
 | `tabbar` | Tab bar and plus button | [reference](docs/instructions/tabbar.md) (not required; do not read by default) |
 | `docs-lookup` | Finding the document a prompt refers to | [reference](docs/instructions/docs-lookup.md) (not required; do not read by default) |
+| `learn-codebase` | Learn-codebase runs | [reference](docs/instructions/learn-codebase.md) (not required; do not read by default) |
+| `skills-mirror` | Skills mirror and Claude plugin, iOS | [reference](docs/instructions/skills-mirror.md) (not required; do not read by default) |
 | `reply-greeting` | Reply greeting | [reference](docs/instructions/reply-greeting.md) (not required; do not read by default) |
 | `instructions` | How this file is organized | [reference](docs/instructions/instructions.md) (not required; do not read by default) |
