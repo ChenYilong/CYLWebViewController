@@ -566,12 +566,13 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     /// [EN] `timedOut`: the page's `xhr.timeout` ran out, so the end is reported once as a failure (a plain abort reports nothing). [CN] `timedOut`：页面的 `xhr.timeout` 已到，结束作为失败上报一次（普通 abort 不上报）。
     func abort(timedOut: Bool) {
-        if timedOut, !aborted, state != .done { reportFailed("The request timed out.") }
         stateLock.lock()
         let shouldCancel = !storedAborted && state != .done
         if shouldCancel { storedAborted = true }
         stateLock.unlock()
         if shouldCancel {
+            // [EN] Decided by the same locked step that decides the cancel: a timeout that lost the race to an abort or to the end reports nothing. [CN] 与决定取消的是同一次加锁：在竞争中输给 abort 或请求结束的超时不上报。
+            if timedOut { reportFailed("The request timed out.") }
             cancelTask()
         }
     }

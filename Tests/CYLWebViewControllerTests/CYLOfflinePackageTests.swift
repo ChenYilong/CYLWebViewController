@@ -308,4 +308,24 @@ final class CYLOfflinePackageTests: XCTestCase {
         XCTAssertEqual(status("in.txt"), 200, "a link to a file inside the package")
         XCTAssertEqual(status("out.txt"), 404, "a link to a file outside the package")
     }
+
+    // [EN] The MIME type comes from the file a link points to, not from the name of the link: `pic.link` -> `p.png` is served as `image/png`.
+    // [CN] MIME 类型取自链接指向的文件，而不是链接的名字：`pic.link` -> `p.png` 以 `image/png` 提供。
+    func testTheTypeOfALinkedFileComesFromTheFileNotTheLinkName() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("cyl-linktype-\(UUID().uuidString)")
+        defer { try? fileManager.removeItem(at: root) }
+        let site = root.appendingPathComponent("h")
+        try fileManager.createDirectory(at: site, withIntermediateDirectories: true)
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: site.appendingPathComponent("p.png"))
+        try fileManager.createSymbolicLink(at: site.appendingPathComponent("pic.link"), withDestinationURL: site.appendingPathComponent("p.png"))
+        let offline = CYLOfflinePackage(scheme: "cyl-offline-linktype", directory: root)
+        offline.fallsBackToNetwork = false
+        let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
+        let task = FakeSchemeTask("cyl-offline-linktype://h/pic.link")
+        offline.webView(webView, start: task)
+        let response = task.responses.first as? HTTPURLResponse
+        XCTAssertEqual(response?.statusCode, 200)
+        XCTAssertEqual(response?.mimeType, "image/png")
+    }
 }

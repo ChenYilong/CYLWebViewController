@@ -153,6 +153,9 @@ final class CYLExampleShowcaseViewController: UIViewController {
     private let halves = UIStackView()
     /// [EN] A web view holds its engine weakly. [CN] WebView 只弱引用 engine。
     private var engines: [CYLJSBridgeEngine] = []
+    // [EN] The app-wide delegate manager before the halves took it away; `close()` puts it back. [CN] 两个半屏取走它之前的全局 delegate manager；`close()` 把它放回去。
+    private var managerBeforeHalves: CYLJSBridgeAjaxDelegateManager?
+    private var tookTheManager = false
     /// [EN] The mapping the user had before this demo; close() gives it back. [CN] 打开示例前用户的映射；close() 时还原。
     private var mappingBefore: [String: String]?
     private weak var opener: CYLWebBrowserViewController?
@@ -294,6 +297,10 @@ final class CYLExampleShowcaseViewController: UIViewController {
         let id = demo.compareSwitch ?? ""
         let names = CYLShowcase.halfTitles(tester.title(ofSwitch: id))
         // [EN] The demo's own delegate (its network code) would replace the library's session. [CN] 示例自己的 delegate 会替换库的 session。
+        if !tookTheManager {
+            tookTheManager = true
+            managerBeforeHalves = CYLJSBridgeConfig.ajaxDelegateManager
+        }
         CYLJSBridgeConfig.ajaxDelegateManager = nil
         for on in [true, false] {
             let web = CYLWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -310,6 +317,12 @@ final class CYLExampleShowcaseViewController: UIViewController {
     }
 
     private func close() {
+        // [EN] The delegate manager is process wide too: the one that was set before the halves is back. [CN] delegate manager 同样对整个进程生效：恢复半屏之前设置的那个。
+        if tookTheManager {
+            tookTheManager = false
+            CYLJSBridgeConfig.ajaxDelegateManager = managerBeforeHalves
+            managerBeforeHalves = nil
+        }
         // [EN] The host mapping is process wide: it goes with the demo that set it. [CN] 主机映射对整个进程生效：随设置它的示例一起关闭。
         // [EN] stop() also while a start is in flight: it answers it. [CN] 启动尚未完成时也调用 stop()：它会应答该启动。
         if !demo.mapping.isEmpty { CYLWebHostMapping.stop() }

@@ -154,7 +154,8 @@ import WebKit
         let resolved = file.standardizedFileURL.resolvingSymlinksInPath()
         guard resolved.path.hasPrefix(directory.standardizedFileURL.resolvingSymlinksInPath().path + "/"),
               let data = try? Data(contentsOf: resolved) else { return nil }
-        let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        // [EN] The type comes from the file that is served, not from the name of a link to it. [CN] 类型取自实际提供的文件，而不是指向它的链接的名字。
+        let type = UTType(filenameExtension: resolved.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         return CYLOfflineResource(data: data, mimeType: type)
     }
 
