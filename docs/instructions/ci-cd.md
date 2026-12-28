@@ -47,10 +47,10 @@ the local CI, or reading CI results to decide on a merge. Then do the CI/CD oper
 
 - **[EN]** Every workflow with a `pull_request` trigger skips its jobs while the pull request is a draft. Mark it ready to start CI.
 - **[CN]** 带 `pull_request` 触发器的 workflow 在 PR 为草稿时跳过任务。标记为 ready 后开始运行 CI。
-- **[EN]** The root job (`changes`) has `if: github.event_name != 'pull_request' || github.event.pull_request.draft == false`; jobs
+- **[EN]** The root jobs (`merge-conflicts`, and `changes`) have `if: github.event_name != 'pull_request' || github.event.pull_request.draft == false`; jobs
   that `need` it are skipped with it. A new `pull_request` workflow, or a new job without `needs`, takes the same condition.
   `push` and `workflow_dispatch` runs are not affected.
-- **[CN]** 根任务（`changes`）带有上述条件，`needs` 它的任务随之跳过。新增的 `pull_request` workflow 或没有 `needs` 的新任务要带同样的条件。
+- **[CN]** 根任务（`merge-conflicts` 与 `changes`）带有上述条件，`needs` 它的任务随之跳过。新增的 `pull_request` workflow 或没有 `needs` 的新任务要带同样的条件。
   `push` 与 `workflow_dispatch` 不受影响。
 - **[EN]** The trigger lists `ready_for_review` in `types`; without it, marking a pull request ready starts nothing until the next push.
 - **[CN]** 触发器的 `types` 包含 `ready_for_review`；没有它，标记为 ready 后要等下一次推送才运行。
@@ -61,3 +61,12 @@ the local CI, or reading CI results to decide on a merge. Then do the CI/CD oper
   (`actions: write`). A new job takes the same step, after its `if: always()` steps. `ios.yml`'s `changes` needs none: every job needs it.
 - **[CN]** `ios.yml` 与 `cross-platform.yml` 中，任务的最后一步是带 `if: failure()` 的 `gh run cancel "$GITHUB_RUN_ID"`（需要 `actions: write`）。
   新任务要带同样的步骤，放在 `if: always()` 步骤之后。`ios.yml` 的 `changes` 不需要：所有任务都依赖它。
+
+## Merge conflicts stop CI (added 2026-12-28)
+
+- **[EN]** In `ios.yml` and `cross-platform.yml` every job needs `merge-conflicts`, which fails when `git merge-tree --write-tree` of the
+  event's base and head commits fails. A new job lists it in `needs`. `scripts/ci-changes.sh` does not count it as a tested job.
+  GitHub already starts no `pull_request` run while a pull request has conflicts, so this job is a backstop.
+- **[CN]** `ios.yml` 与 `cross-platform.yml` 中所有任务都依赖 `merge-conflicts`：对事件中的 base 与 head 提交执行 `git merge-tree --write-tree`
+  失败时它失败。新任务要在 `needs` 中列出它。`scripts/ci-changes.sh` 不把它算作已测试的任务。PR 有冲突时 GitHub 本就不启动
+  `pull_request` 运行，因此它只是兜底。
