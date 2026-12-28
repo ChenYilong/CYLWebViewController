@@ -140,7 +140,7 @@ step_android() {
 #      copy, with the pinned sibling libraries checked out into it. [CN] DevEco 的 Code Linter 无法公开下载，只在装有 DevEco Studio
 #      的机器上运行；在副本上运行，并在副本中检出固定提交的依赖库。
 step_arkts() {
-  local deveco="${DEVECO_HOME:-/Applications/DevEco-Studio.app/Contents}" work
+  local deveco="${DEVECO_HOME:-/Applications/DevEco-Studio.app/Contents}" work pattern
   [[ -f "$deveco/plugins/codelinter/run/index.js" ]] || { not_run arkts "DevEco Studio (DEVECO_HOME) is needed"; return; }
   work=$(mktemp -d "${TMPDIR:-/tmp}/cyl-arkts.XXXXXX") || { error mktemp; return; }
   work=$(cd "$work" && pwd -P)
@@ -151,7 +151,9 @@ step_arkts() {
     (cd "$project" && DEVECO_SDK_HOME="$deveco/sdk" PATH="$deveco/tools/node/bin:$PATH" \
       node "$deveco/plugins/codelinter/run/index.js" -c cyl-lint.json5 -f json -o "$work/report.json" . >"$OUT/codelinter.log" 2>&1)
     if [[ -s "$work/report.json" ]] && ! grep -q 'Some error occurred' "$OUT/codelinter.log"; then
-      sed "s#$project#CrossPlatform/harmonyos-cylwebview#g" "$work/report.json" >"$OUT/codelinter.report"
+      # [EN] The report names files under the copy and the copy's root itself. [CN] 报告中既有副本内的文件，也有副本根目录本身。
+      pattern=$(printf '%s' "$project" | sed 's/[][\\.*^$#]/\\&/g')
+      sed "s#$pattern\([/\"]\)#CrossPlatform/harmonyos-cylwebview\1#g" "$work/report.json" >"$OUT/codelinter.report"
     else
       error "codelinter did not finish: $OUT/codelinter.log"
     fi

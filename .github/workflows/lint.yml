@@ -49,7 +49,10 @@ jobs:
         env:
           BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          git cat-file -e "${BEFORE:-none}^{commit}" 2>/dev/null || BEFORE=$(git rev-parse HEAD^)
+          # [EN] No usable base: take the merge base with master; on master itself that is HEAD, so take HEAD^.
+          # [CN] 没有可用的基点：取与 master 的合并基点；在 master 上它就是 HEAD，此时取 HEAD^。
+          git cat-file -e "${BEFORE:-none}^{commit}" 2>/dev/null || BEFORE=$(git merge-base origin/master HEAD)
+          [ "$BEFORE" != "$(git rev-parse HEAD)" ] || BEFORE=$(git rev-parse HEAD^)
           LINT_BASE="$BEFORE" bash scripts/lint.sh js json shell yaml xml markdown python swift kotlin dart
       - name: Stop the run after a failure
         if: failure()
@@ -80,7 +83,10 @@ jobs:
         env:
           BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          git cat-file -e "${BEFORE:-none}^{commit}" 2>/dev/null || BEFORE=$(git rev-parse HEAD^)
+          # [EN] No usable base: take the merge base with master; on master itself that is HEAD, so take HEAD^.
+          # [CN] 没有可用的基点：取与 master 的合并基点；在 master 上它就是 HEAD，此时取 HEAD^。
+          git cat-file -e "${BEFORE:-none}^{commit}" 2>/dev/null || BEFORE=$(git merge-base origin/master HEAD)
+          [ "$BEFORE" != "$(git rev-parse HEAD)" ] || BEFORE=$(git rev-parse HEAD^)
           LINT_BASE="$BEFORE" bash scripts/lint.sh android
       - name: Stop the run after a failure
         if: failure()
