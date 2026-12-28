@@ -32,8 +32,12 @@ on:
     branches: [ master ]
   workflow_dispatch:
 
+# [EN] A failed job cancels its own run, which can no longer succeed: each job's last step (docs/instructions/ci-cd.md,
+#      "A failed job stops the run").
+# [CN] 任务失败时取消本次运行（它已无法成功）：见各任务的最后一步（docs/instructions/ci-cd.md，"A failed job stops the run"）。
 permissions:
   contents: read
+  actions: write
 
 jobs:
   # [EN] Decides per push (before to head) whether the jobs below run: only documents changed since a commit whose run of this workflow
@@ -82,6 +86,12 @@ jobs:
       - run: shellcheck scripts/*.sh scripts/tests/*.sh
       - name: Test cases of scripts/ci-docs-only.sh
         run: bash scripts/tests/ci-docs-only-test.sh
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   js-bundle:
     name: JavaScript bundle is what TS/src builds
@@ -101,6 +111,12 @@ jobs:
       # [EN] The copies Android, Flutter, React Native and HarmonyOS ship are those of TS/src. [CN] Android、Flutter、React Native、鸿蒙发布的拷贝与 TS/src 一致。
       - name: The bridge script copies of the other platforms are up to date
         run: node scripts/sync-bridge-js.js --check
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   spm:
     name: SwiftPM manifest and library build
@@ -150,6 +166,12 @@ jobs:
             grep -h ': warning: ' build/spm.log 2>/dev/null | grep "Sources/CYLWebViewController" | sed "s|$PWD/||" | sort -u | head -200 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   unit-tests:
     name: Unit tests
@@ -173,6 +195,12 @@ jobs:
           name: unit-tests-log
           path: build/unit-tests.log
           if-no-files-found: ignore
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   demo:
     name: Demo CYLWebViewControllerDemo
@@ -195,3 +223,9 @@ jobs:
             echo "|:---|:---|:---:|---:|"
             cat build/summary.md 2>/dev/null || echo "| CYLWebViewControllerDemo | - | ❌ | - |"
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"

@@ -63,6 +63,15 @@ Carthage framework, no release workflow and no screenshot tests yet).
   `workflow_dispatch` 不变。规则见 [ci-cd.md](instructions/ci-cd.md)。推送前在 Mac 上检查了上述命令。未运行：iOS、Android、Flutter、
   React Native 构建（构建输入未改变），也未验证标记 ready。
 
+## A failed job stops the run (2026-12-28) / 任务失败即停止本次运行
+- **[EN]** The first failed job of an `ios.yml` or `cross-platform.yml` run cancels that run; the other jobs end as cancelled, and the run
+  itself may show "cancelled", not "failure": read the failed step. Not covered: a pull request from a fork (read-only token), and a job
+  that ends at `timeout-minutes`. Checked before the push (Mac): `actionlint`, `node --test scripts/ci-config.test.js`, a parse of both
+  files. Not tested: a real cancel, which needs a failing run.
+- **[CN]** `ios.yml` 或 `cross-platform.yml` 中第一个失败的任务会取消本次运行；其他任务以 cancelled 结束，整个运行可能显示 "cancelled" 而不是
+  "failure"，以失败步骤为准。不覆盖：来自 fork 的 PR（令牌只读）与因 `timeout-minutes` 结束的任务。推送前在 Mac 上检查了 `actionlint`、
+  `node --test scripts/ci-config.test.js` 与两个文件的解析。未测试：真实的取消（需要一次失败的运行）。
+
 ## Dry run of the local CI / 本地 CI 干跑 (2026-12-18, rule: [ci-cd.md](instructions/ci-cd.md))
 
 - **[EN]** Ran on the Mac, on `master` content plus the instruction files: the 11 `node` steps of `cross-platform.yml` and `ios.yml`, `shellcheck`
