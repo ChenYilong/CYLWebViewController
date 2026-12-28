@@ -5,11 +5,11 @@ description: "Use when a task touches what the web view shows while a page loads
 
 # Page load lifecycle through CYLSearch, cylplaceholder and CYLDealloc
 
-Full rule: [docs/instructions/lifecycle.md](../../../docs/instructions/lifecycle.md) (tag: `lifecycle`). Status: [docs/Lifecycle.md](../../../docs/Lifecycle.md).
+Full rule: [docs/instructions/lifecycle.md](../../lifecycle.md) (tag: `lifecycle`). Status: [docs/Lifecycle.md](../../../Lifecycle.md).
 
 ## Steps
 
-1. Read the tag file in full. For an example, also read [docs/instructions/examples.md](../../../docs/instructions/examples.md) in full first.
+1. Read the tag file in full. For an example, also read [docs/instructions/examples.md](../../examples.md) in full first.
 2. For the platform, look up the public API of each part: the HUD, the error page and CYLRefresh in CYLTableViewPlaceHolder;
    what CYLSearch's core exposes of them; CYLDeallocBlockExecutor. Write down what exists and what does not.
 3. A gap is closed in the library that owns it, in this order: cylplaceholder, then CYLSearch, then CYLDealloc where the

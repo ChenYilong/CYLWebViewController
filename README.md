@@ -12,15 +12,15 @@
 ## ⭐ 首选集成方式：用 Skill 让编码助手集成 / Recommended: integrate with the skill
 
 > **[CN]** 这是**首选**的集成方式，排在 SwiftPM 手动集成之前。Skill 文件：
-> [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md)。
+> [docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md](docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md)。
 > **[EN]** This is the **recommended** way to integrate, ahead of the manual SwiftPM steps. Skill file:
-> [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md).
+> [docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md](docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md).
 
 **Claude Code**（在你的工程根目录执行 / run in your project root）:
 
 ```bash
 mkdir -p .claude/skills/cyl-integrate-webview
-curl -fsSL https://raw.githubusercontent.com/ChenYilong/CYLWebViewController/master/docs/skills/cyl-integrate-webview/SKILL.md \
+curl -fsSL https://raw.githubusercontent.com/ChenYilong/CYLWebViewController/master/docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md \
   -o .claude/skills/cyl-integrate-webview/SKILL.md
 ```
 
@@ -117,7 +117,7 @@ This library includes MIT licensed code; the copyright notice is in `LICENSE`. /
 | [docs/FAQ.md](docs/FAQ.md) | Answers to common questions | 常见问题 |
 | [docs/Enhancements.md](docs/Enhancements.md) | Form submit, cookie, redirect, white screen and pool improvements, with a table for all platforms | 表单提交、Cookie、重定向、白屏、复用池等改进，附所有平台对照表 |
 | [docs/CYLWebViewController-Port.md](docs/CYLWebViewController-Port.md) | Port log and the `KK` to `CYL` name map | 移植记录与改名对照表 |
-| [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md) | The skill for third-party integrators: install, code, use with the sibling projects | 给第三方集成方的 skill：安装、写法、与同系列项目一起使用 |
+| [docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md](docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md) | The skill for third-party integrators: install, code, use with the sibling projects | 给第三方集成方的 skill：安装、写法、与同系列项目一起使用 |
 
 - **[EN]** The page API is `window.CYLJSBridge` (event `CYLJSBridgeReady`, handler `CYLJSBridgeMessage`, prompt key `CYLJSBridge`,
   URL key `CYLJSBridge-RequestId`). There is one name only: the legacy

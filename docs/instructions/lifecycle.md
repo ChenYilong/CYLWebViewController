@@ -18,7 +18,7 @@ its JavaScript, or the dependencies of the core on CYLSearch, CYLTableViewPlaceH
   CYLSearch's core depends on cylplaceholder."
 - Added 2026-12-14 by the owner (rules 9-15); the verbatim prompt is in [docs/Lifecycle.md](../Lifecycle.md), task of
   2026-12-14.
-- Skill: `cyl-webview-lifecycle` (`.agents/skills`).
+- Skill: `cyl-webview-lifecycle` (`docs/instructions/skills`).
 
 ## Rules
 
