@@ -336,7 +336,7 @@
     try {
       parsed = new URL(value, (self.document && self.document.baseURI) || self.location.href);
     } catch (e) {
-      throw new TypeError("Referrer '" + value + "' is not a valid URL")
+      throw new TypeError("Referrer '" + value + "' is not a valid URL", { cause: e })
     }
     if (pageOrigin === 'null' || parsed.origin !== pageOrigin) {
       return 'about:client'
@@ -352,6 +352,8 @@
   var pageOrigin = (function() {
     try {
       return self.origin || new URL(self.location.href).origin
+      // [EN] This file is not transpiled and runs on ES5 engines, which need the binding. [CN] 本文件不经转译并运行于 ES5 引擎，必须保留绑定。
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (e) {
       return 'null'
     }
@@ -408,7 +410,11 @@
     this.mode = options.mode || this.mode || null;
     this.signal = options.signal || this.signal;
     this.keepalive = options.keepalive !== undefined ? !!options.keepalive : !!this.keepalive;
-    this.referrer = options.referrer !== undefined ? parseReferrer(options.referrer) : this.referrer !== undefined ? this.referrer : 'about:client';
+    if (options.referrer !== undefined) {
+      this.referrer = parseReferrer(options.referrer);
+    } else if (this.referrer === undefined) {
+      this.referrer = 'about:client';
+    }
     this.referrerPolicy = options.referrerPolicy !== undefined ? options.referrerPolicy : this.referrerPolicy || '';
 
     if ((this.method === 'GET' || this.method === 'HEAD') && body) {

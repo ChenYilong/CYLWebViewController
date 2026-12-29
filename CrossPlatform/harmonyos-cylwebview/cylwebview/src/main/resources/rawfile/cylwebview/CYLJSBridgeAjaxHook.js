@@ -378,7 +378,7 @@
     try {
       parsed = new URL(value, (self.document && self.document.baseURI) || self.location.href);
     } catch (e) {
-      throw new TypeError("Referrer '" + value + "' is not a valid URL")
+      throw new TypeError("Referrer '" + value + "' is not a valid URL", { cause: e })
     }
     if (pageOrigin === 'null' || parsed.origin !== pageOrigin) {
       return 'about:client'
@@ -394,6 +394,8 @@
   var pageOrigin = (function() {
     try {
       return self.origin || new URL(self.location.href).origin
+      // [EN] This file is not transpiled and runs on ES5 engines, which need the binding. [CN] 本文件不经转译并运行于 ES5 引擎，必须保留绑定。
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (e) {
       return 'null'
     }
@@ -450,7 +452,11 @@
     this.mode = options.mode || this.mode || null;
     this.signal = options.signal || this.signal;
     this.keepalive = options.keepalive !== undefined ? !!options.keepalive : !!this.keepalive;
-    this.referrer = options.referrer !== undefined ? parseReferrer(options.referrer) : this.referrer !== undefined ? this.referrer : 'about:client';
+    if (options.referrer !== undefined) {
+      this.referrer = parseReferrer(options.referrer);
+    } else if (this.referrer === undefined) {
+      this.referrer = 'about:client';
+    }
     this.referrerPolicy = options.referrerPolicy !== undefined ? options.referrerPolicy : this.referrerPolicy || '';
 
     if ((this.method === 'GET' || this.method === 'HEAD') && body) {
@@ -1821,7 +1827,12 @@
                   };
                   // [EN] `sendNow` on the xhr: its callbacks are set already, and the page may be left before a timer runs.
                   // [CN] xhr 上的 `sendNow`：回调已经设置好，而页面可能在定时器执行前就已离开。
-                  config.async === false || this.sendNow ? req() : setTimeout(req);
+                  if (config.async === false || this.sendNow) {
+                      req();
+                  }
+                  else {
+                      setTimeout(req);
+                  }
                   return true;
               }
           },
@@ -1946,6 +1957,8 @@
           var parts = source.getRandomValues(new Uint32Array(2));
           return (parts[0] % 0x100000) * 0x100000000 + parts[1];
       }
+      // [EN] Only without `crypto`; the id keys requests, it is no secret. [CN] 仅在没有 `crypto` 时；id 用于区分请求，并非机密。
+      // eslint-disable-next-line sonarjs/pseudo-random
       return Math.floor(Math.random() * 0x10000000000000);
   }
   var REFERRER_POLICIES = ['no-referrer', 'no-referrer-when-downgrade', 'origin', 'origin-when-cross-origin',
@@ -1963,8 +1976,15 @@
               continue;
           }
           var value = String(metas[i].getAttribute('content') || '').trim().toLowerCase();
-          value = value === 'never' ? 'no-referrer' : value === 'always' ? 'unsafe-url' :
-              value === 'origin-when-crossorigin' ? 'origin-when-cross-origin' : value;
+          if (value === 'never') {
+              value = 'no-referrer';
+          }
+          else if (value === 'always') {
+              value = 'unsafe-url';
+          }
+          else if (value === 'origin-when-crossorigin') {
+              value = 'origin-when-cross-origin';
+          }
           if (REFERRER_POLICIES.indexOf(value) >= 0) {
               policy = value;
           }
@@ -2009,7 +2029,8 @@
           // [EN] As a browser: an address over 4096 characters is cut to the origin. [CN] 与浏览器一致：超过 4096 个字符时只发送源。
           return page.length > 4096 ? own.origin + '/' : page;
       }
-      catch (e) {
+      catch (_a) {
+          // [EN] A page address that does not parse sends no referer. [CN] 无法解析的页面地址不发送 referer。
           return '';
       }
   }
@@ -2115,8 +2136,8 @@
       if (!html && mime !== '' && mime !== 'text/xml' && mime !== 'application/xml' && !/\+xml$/.test(mime)) {
           return null;
       }
-      var type = html || mime === 'text/xml' || mime === 'application/xhtml+xml' || mime === 'image/svg+xml' ?
-          mime : 'application/xml';
+      var type = (html || mime === 'text/xml' || mime === 'application/xhtml+xml' || mime === 'image/svg+xml' ?
+          mime : 'application/xml');
       try {
           var source = trustedText(text);
           var parsed = new DOMParser().parseFromString(source, type);
@@ -2124,7 +2145,8 @@
           // [CN] 浏览器把错误元素放在 XHTML 命名空间中；应答自身可能也有 `parsererror` 元素。
           return !html && parsed.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'parsererror').length ? null : parsed;
       }
-      catch (e) {
+      catch (_a) {
+          // [EN] A document the parser refuses is null, as in a browser. [CN] 解析器拒绝的文档为 null，与浏览器一致。
           return null;
       }
   }
@@ -2445,7 +2467,7 @@
           // [EN] A `<base href>` changes what a relative address means, and native code only knows the page's address.
           // [CN] `<base href>` 改变相对地址的含义，而原生只知道页面地址。
           var based = document.querySelector && document.querySelector('base[href]');
-          if (!based && window.location.protocol !== 'about:' && !/[^\x00-\x7F]/.test(text)) {
+          if (!based && window.location.protocol !== 'about:' && !/[\u0080-\uFFFF]/.test(text)) {
               return text;
           }
           try {
@@ -2711,14 +2733,14 @@
               // [EN] After the events of an abort the state is UNSENT. [CN] abort 的事件之后状态为 UNSENT。
               this.readyState = 0;
           };
-          hookedPrototype.overrideMimeType = function () {
+          hookedPrototype.overrideMimeType = function (mime) {
               // [EN] It holds across `open`, so it is kept on the xhr for the requests opened later. [CN] 它在 `open` 之后仍然有效，因此保存在 xhr 上供之后打开的请求使用。
-              this.cylMimeType = arguments[0];
+              this.cylMimeType = mime;
               var config = nativeConfig(this);
               if (!config) {
                   return engineOverrideMimeType.apply(this, arguments);
               }
-              requestState(config).mimeType = arguments[0];
+              requestState(config).mimeType = mime;
           };
       };
       /**
