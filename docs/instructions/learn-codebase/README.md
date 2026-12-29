@@ -1,6 +1,6 @@
 # Codebase memory: learn-codebase notes, skills and the Swift mirror
 
-> **AI agents: read this whole file, and the two files its sections 3, 4, 7, 9 and 10 point to ([learn-codebase.md](../instructions/learn-codebase.md), [skills-mirror.md](../instructions/skills-mirror.md)), before running `learn-codebase`.** It is written in English only, at the owner's request; this is an exception to the bilingual documentation rule of `AGENTS.md`. Ported from the same guide of another project of the owner (2026-12-16) and adapted to this repository.
+> **AI agents: read this whole file, and the two files its sections 3, 4, 7, 9 and 10 point to ([learn-codebase.md](../learn-codebase.md), [skills-mirror.md](../skills-mirror.md)), before running `learn-codebase`.** It is written in English only, at the owner's request; this is an exception to the bilingual documentation rule of `AGENTS.md`. Ported from the same guide of another project of the owner (2026-12-16) and adapted to this repository.
 >
 > The claude-mem behaviour below was checked by the project it was ported from (claude-mem 17.0.2, 2026-11-29), from its minified source, logs and one real setup. It is not official documentation, and it was **not** re-checked for this repository. Check it again after an upgrade.
 
@@ -13,12 +13,12 @@ Run this check **before the first file is read**. The notes only reach claude-me
 The field is `CLAUDE_MEM_MEMORY_WATCH_ROOTS`: a **string** that holds a JSON array, one entry per project on this computer. It must contain an entry for this repository, and an entry for another project does not count. Example with placeholders (paths and names are yours; this repository's entry is the second one):
 
 ```json
-"CLAUDE_MEM_MEMORY_WATCH_ROOTS": "[{\"path\":\"<other-repo>/docs/learn-codebase\",\"project\":\"<other-project>\"},{\"path\":\"<repo>/docs/learn-codebase\",\"project\":\"CYLWebViewController\"}]"
+"CLAUDE_MEM_MEMORY_WATCH_ROOTS": "[{\"path\":\"<other-repo>/docs/instructions/learn-codebase\",\"project\":\"<other-project>\"},{\"path\":\"<repo>/docs/instructions/learn-codebase\",\"project\":\"CYLWebViewController\"}]"
 ```
 
 An entry belongs to this repository when **both** hold:
 
-- its `path` resolves to `<repo>/docs/learn-codebase` (after `~` expansion), or to a folder that contains `OUTPUT_DIR` when the request names another output folder (section 3);
+- its `path` resolves to `<repo>/docs/instructions/learn-codebase` (after `~` expansion), or to a folder that contains `OUTPUT_DIR` when the request names another output folder (section 3);
 - its `project` is the project name of this repository (section 2, "Project name"; `CYLWebViewController` by default).
 
 Check it with this read-only script. Save it outside the repository, run it **from inside `<repo>`**, with the output folder as an optional first argument and the project name as an optional second one:
@@ -27,7 +27,7 @@ Check it with this read-only script. Save it outside the repository, run it **fr
 import json, os, pathlib, subprocess, sys
 
 repo = pathlib.Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True, encoding="utf-8").strip()).resolve()
-out = (repo / (sys.argv[1] if len(sys.argv) > 1 else "docs/learn-codebase/notes")).resolve()
+out = (repo / (sys.argv[1] if len(sys.argv) > 1 else "docs/instructions/learn-codebase/notes")).resolve()
 project = sys.argv[2] if len(sys.argv) > 2 else repo.name
 data_dir = pathlib.Path(os.environ.get("CLAUDE_MEM_DATA_DIR") or pathlib.Path.home() / ".claude-mem")
 settings = data_dir / "settings.json"
@@ -55,7 +55,7 @@ The check reads a file outside the repository (`~/.claude-mem/settings.json`); t
 
 ## 1. Notes in this folder
 
-**Decision (2026-12-16): keep one set of notes, not one folder per run.** The notes live in `docs/learn-codebase/notes/` with stable file names. Each run updates only the files whose area changed, and no date appears in a folder or file name. The reasons are in section 7. No run has happened yet in this repository, so `notes/` does not exist; the first run creates it. (2026-12-24: run 1 merged in #29 on 2026-12-16, and `notes/` exists.)
+**Decision (2026-12-16): keep one set of notes, not one folder per run.** The notes live in `docs/instructions/learn-codebase/notes/` with stable file names. Each run updates only the files whose area changed, and no date appears in a folder or file name. The reasons are in section 7. No run has happened yet in this repository, so `notes/` does not exist; the first run creates it. (2026-12-24: run 1 merged in #29 on 2026-12-16, and `notes/` exists.)
 
 - `notes/report.md` is the entry point: the commit that was read, the date, the state of each area, and the open leads.
 - `notes/notes-<area>-<n>.md` are the per-area reading notes (one area per agent).
@@ -72,11 +72,11 @@ If the notes are already committed, you do **not** need to run `learn-codebase` 
 
 ## 3. Running `learn-codebase`: where the output goes
 
-Moved verbatim to [docs/instructions/learn-codebase.md](../instructions/learn-codebase.md).
+Moved verbatim to [docs/instructions/learn-codebase.md](../learn-codebase.md).
 
 ## 4. Configure `CLAUDE_MEM_MEMORY_WATCH_ROOTS`
 
-Moved verbatim to [docs/instructions/learn-codebase.md](../instructions/learn-codebase.md). Sections 4.1 to 4.4 are there too.
+Moved verbatim to [docs/instructions/learn-codebase.md](../learn-codebase.md). Sections 4.1 to 4.4 are there too.
 
 ## 5. Remove private information, then commit
 
@@ -94,7 +94,7 @@ Moved verbatim to [docs/instructions/learn-codebase.md](../instructions/learn-co
 | Session IDs, local pipe or socket addresses, process IDs | Remove them |
 | Names and details of unrelated private projects | Remove them |
 
-4. **Scan.** Save this outside the repository as `scan_notes.py` and run `python3 <path>/scan_notes.py docs/learn-codebase`. It reads every file type and exits with 1 when something matches.
+4. **Scan.** Save this outside the repository as `scan_notes.py` and run `python3 <path>/scan_notes.py docs/instructions/learn-codebase`. It reads every file type and exits with 1 when something matches.
 
 ```python
 import pathlib, re, sys
@@ -136,7 +136,7 @@ Check every hit by reading it. If your home folder name is a common word or your
 
 Write and commit the notes **in the same checkout** that the watch root points at. If the notes stay untracked in the main checkout while cleaned copies are committed from a temporary worktree, `git pull` refuses to overwrite the untracked files. To recover:
 
-1. Copy `docs/learn-codebase` to a backup folder outside the repository, check the copy, then remove the folder from the checkout.
+1. Copy `docs/instructions/learn-codebase` to a backup folder outside the repository, check the copy, then remove the folder from the checkout.
 2. Save or commit any other local changes without discarding them.
 3. Pull.
 4. Copy back only files that exist nowhere on the remote and must stay local, and keep them out of every commit.
@@ -145,7 +145,7 @@ Write and commit the notes **in the same checkout** that the watch root points a
 
 - [ ] Preflight (section 0) printed `OK` for this repository and project name; if it printed `MISSING`, the watch root was added and the worker restarted first.
 - [ ] Session started in `<repo>`; project name known; other sessions listed (`ListAgents`, `AGENTS.md`, tag `task-workflow`).
-- [ ] `OUTPUT_DIR` and `SKILLS_DIR` given to every agent (section 3, request format); notes in `docs/learn-codebase/notes/` (in place, no date in names); `CHANGES.md` entry added.
+- [ ] `OUTPUT_DIR` and `SKILLS_DIR` given to every agent (section 3, request format); notes in `docs/instructions/learn-codebase/notes/` (in place, no date in names); `CHANGES.md` entry added.
 - [ ] Every `.md` file is at most 64 KB; the folder is not git-ignored or registered as `work_product`.
 - [ ] Watch root appended (not replaced), worker restarted, import verified in the log.
 - [ ] Owner approved publishing; machine-specific files left out; scan run and files read.
@@ -156,7 +156,7 @@ Write and commit the notes **in the same checkout** that the watch root points a
 
 ## 7. Why one set of notes, not one folder per run (evaluation, 2026-12-16)
 
-Moved verbatim to [docs/instructions/learn-codebase.md](../instructions/learn-codebase.md). The weekly and pre-release routine is there too.
+Moved verbatim to [docs/instructions/learn-codebase.md](../learn-codebase.md). The weekly and pre-release routine is there too.
 
 ## 8. Update the skills while reading
 
@@ -190,8 +190,8 @@ Rules:
 
 ## 9. Sync the skills to the mirror repository
 
-Moved verbatim to [docs/instructions/skills-mirror.md](../instructions/skills-mirror.md).
+Moved verbatim to [docs/instructions/skills-mirror.md](../skills-mirror.md).
 
 ## 10. Use the skills with `claude plugin` (for integrators)
 
-Moved verbatim to [docs/instructions/skills-mirror.md](../instructions/skills-mirror.md).
+Moved verbatim to [docs/instructions/skills-mirror.md](../skills-mirror.md).

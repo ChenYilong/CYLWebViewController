@@ -1,6 +1,6 @@
 # iOS: skills in the Swift mirror and the Claude plugin (tag: `skills-mirror`)
 
-Moved verbatim on 2026-12-27 from [docs/learn-codebase/README.md](../learn-codebase/README.md) (200-line limit: see
+Moved verbatim on 2026-12-27 from [docs/learn-codebase/README.md](learn-codebase/README.md) (200-line limit: see
 [instructions.md](instructions.md)). Section numbers are those of that guide; a section not found here is in the guide.
 
 ## 9. Sync the skills to the mirror repository
