@@ -36,7 +36,7 @@ final class CYLJSBridgeAnswerLimitTests: XCTestCase {
         engine = CYLJSBridgeEngine.injectAjaxHook(into: webView)
         let waiter = CYLNavigationWaiter()
         webView.navigationDelegate = waiter
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page"), in: webView, waiter: waiter)
         return webView
     }
 

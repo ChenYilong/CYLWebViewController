@@ -23,7 +23,8 @@ private final class CYLLocalTLSServer: @unchecked Sendable {
         var items: CFArray?
         guard SecPKCS12Import(data as CFData, [kSecImportExportPassphrase as String: CYLTestOnlyTLSFixtures.password] as CFDictionary, &items) == errSecSuccess,
               let first = (items as? [[String: Any]])?.first, let raw = first[kSecImportItemIdentity as String],
-              let identity = sec_identity_create(raw as! SecIdentity) else { return nil }
+              CFGetTypeID(raw as CFTypeRef) == SecIdentityGetTypeID(),
+              let identity = sec_identity_create(unsafeDowncast(raw as AnyObject, to: SecIdentity.self)) else { return nil }
         let tls = NWProtocolTLS.Options()
         sec_protocol_options_set_local_identity(tls.securityProtocolOptions, identity)
         sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
@@ -123,7 +124,7 @@ final class CYLJSBridgeNetworkEngineTLSTests: XCTestCase {
         engine = CYLJSBridgeEngine.injectAjaxHook(into: webView)
         let waiter = CYLNavigationWaiter()
         webView.navigationDelegate = waiter
-        loadPage(URL(string: "http://127.0.0.1:\(pageServer.port)/page")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(pageServer.port)/page"), in: webView, waiter: waiter)
         return webView
     }
 

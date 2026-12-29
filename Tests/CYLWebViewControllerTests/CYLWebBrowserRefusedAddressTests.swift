@@ -13,7 +13,7 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
     private var server = CYLLocalHTTPServer()
     private var browser = CYLWebBrowserViewController()
     private var window: UIWindow?
-    private var web: CYLWebView!
+    private lazy var web = CYLWebView(frame: .zero)
     private let refused = URL(string: "http://127.0.0.1:9/")!
 
     override func setUpWithError() throws {
@@ -69,7 +69,7 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
     }
 
     func testBackStillReachesThePageBeforeTheRefusedAddress() {
-        _ = web.load(URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/page")!))
+        _ = web.load(URLRequest(url: cylTestURL("http://127.0.0.1:\(server.port)/page")))
         waitFor { self.web.url?.path == "/page" && !self.web.isLoading }
         _ = web.load(URLRequest(url: refused))
         waitFor { self.browser.pageLoadState.showsFailure && !self.web.isLoading }
@@ -80,7 +80,7 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
             browser.tabBar(browser.tabBar, didSelect: browser.backItem)
         } else {
             XCTAssertEqual(web.url?.path, "/page", "the page before it stays on screen")
-            _ = web.load(URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/page")!))
+            _ = web.load(URLRequest(url: cylTestURL("http://127.0.0.1:\(server.port)/page")))
         }
         waitFor { self.web.url?.path == "/page" && !self.web.isLoading && !self.browser.pageLoadState.showsFailure }
         XCTAssertFalse(browser.pageLoadState.showsFailure, "the page before it leaves the error page")
@@ -92,7 +92,7 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
     // [CN] 前进到被拒绝的地址（iOS 26.5，WebKit 为它保留了历史条目）：再次显示错误页，地址栏为被拒绝的地址并有重试，后退仍可到达之前的页面。iOS 27.2 不增加历史条目
     //      （web view 一直停留在之前的页面）：没有前进，也没有任何变化。
     func testForwardToTheRefusedAddressShowsTheErrorPageAndBackStillWorks() throws {
-        let page = URL(string: "http://127.0.0.1:\(server.port)/page")!
+        let page = cylTestURL("http://127.0.0.1:\(server.port)/page")
         _ = web.load(URLRequest(url: page))
         waitFor { self.web.url?.path == "/page" && !self.web.isLoading }
         _ = web.load(URLRequest(url: refused))
@@ -119,7 +119,7 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
     // [EN] Back and Forward to an `about:blank` that the app asked for show no error page.
     // [CN] 后退与前进到 App 请求的 `about:blank` 不显示错误页。
     func testBackAndForwardToAnAboutBlankThatWasAskedForShowNoErrorPage() {
-        let page = URL(string: "http://127.0.0.1:\(server.port)/page")!
+        let page = cylTestURL("http://127.0.0.1:\(server.port)/page")
         _ = web.load(URLRequest(url: page))
         waitFor { self.web.url?.path == "/page" && !self.web.isLoading }
         _ = web.load(URLRequest(url: URL(string: "about:blank")!))
@@ -147,7 +147,7 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
 
     // [EN] A load of `about:blank` that the app or a page asks for is no failure. [CN] App 或页面请求的 `about:blank` 不是失败。
     func testALoadOfAboutBlankThatWasAskedForShowsNoErrorPage() {
-        _ = web.load(URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/page")!))
+        _ = web.load(URLRequest(url: cylTestURL("http://127.0.0.1:\(server.port)/page")))
         waitFor { self.web.url?.path == "/page" && !self.web.isLoading }
         _ = web.load(URLRequest(url: URL(string: "about:blank")!))
         waitFor { self.web.url?.absoluteString == "about:blank" && !self.web.isLoading }
@@ -178,7 +178,7 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
     // [CN] 状态码 503 的页面仍在加载（慢图片）时用户输入了另一个失败的地址：503 页面加载结束不能清除重试所需的地址。
     private func assertRetryKeepsTheAddress(_ address: URL) {
         server.flakyStatus = 503
-        _ = web.load(URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/flakyimg")!))
+        _ = web.load(URLRequest(url: cylTestURL("http://127.0.0.1:\(server.port)/flakyimg")))
         waitFor { self.browser.pageLoadState.failureDescription == "HTTP 503" }
         XCTAssertTrue(web.isLoading, "the 503 page still loads (its image waits at the gate)")
         _ = web.load(URLRequest(url: address))
@@ -201,6 +201,6 @@ final class CYLWebBrowserRefusedAddressTests: XCTestCase {
         XCTAssertTrue(closed.start())
         let port = closed.port
         closed.stop()
-        assertRetryKeepsTheAddress(URL(string: "http://127.0.0.1:\(port)/closed")!)
+        assertRetryKeepsTheAddress(cylTestURL("http://127.0.0.1:\(port)/closed"))
     }
 }

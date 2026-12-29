@@ -108,7 +108,7 @@ final class CYLWebHostMappingTests: XCTestCase {
             lock.lock(); addresses.append(address); lock.unlock()
         }
         defer { CYLWebHostMapping.proxy.connectionLogger = nil }
-        _ = await load(windowedView(), URL(string: "https://\(host):8099/")!)
+        _ = await load(windowedView(), cylTestURL("https://\(host):8099/"))
         lock.lock(); defer { lock.unlock() }
         return addresses.first
     }

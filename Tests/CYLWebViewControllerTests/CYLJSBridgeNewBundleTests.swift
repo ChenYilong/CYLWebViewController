@@ -50,10 +50,10 @@ final class CYLJSBridgeNewBundleTests: XCTestCase {
     // [CN] 请求在途、加载第二个页面、后退：离开第一个页面时被取消的请求以 `error` 事件结束。
     func testARequestCancelledWhenThePageWasLeftEndsWithAnErrorAfterBack() {
         let webView = hookedView()
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page"), in: webView, waiter: waiter)
         evaluate("window.cylDone = ''; var x = new XMLHttpRequest(); x.open('GET', '/gate'); x.addEventListener('error', function () { window.cylDone = 'error:' + x.status; }); x.send(); 1", in: webView)
         waitUntil { (self.engine?.ajaxDispatcher?.pendingRequestCount ?? 0) == 1 }
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page?second")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page?second"), in: webView, waiter: waiter)
         webView.goBack()
         waitUntil(seconds: 60) { webView.url?.query == nil && !webView.isLoading }
         waitUntil { (evaluate("window.cylDone", in: webView) as? String ?? "") != "" }
@@ -64,9 +64,9 @@ final class CYLJSBridgeNewBundleTests: XCTestCase {
     // [CN] 在离开页面时（`pagehide`）发送的带 `keepalive` 的 `fetch`，在下一个页面显示之后到达服务器。
     func testAKeepaliveFetchSentInPagehideReachesTheServer() {
         let webView = hookedView()
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page"), in: webView, waiter: waiter)
         evaluate("window.addEventListener('pagehide', function () { fetch('/echo', { method: 'POST', body: 'a=kept', keepalive: true }); }); 1", in: webView)
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page?second")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page?second"), in: webView, waiter: waiter)
         waitUntil { self.server.requests.contains("POST /echo|a=kept") }
         XCTAssertTrue(server.requests.contains("POST /echo|a=kept"), "the request outlived its page: \(server.requests)")
     }
@@ -93,7 +93,7 @@ final class CYLJSBridgeNewBundleTests: XCTestCase {
     func testThePageSeesTheResponseURLFromState2() {
         server.redirectTarget = "http://127.0.0.1:\(server.port)/big?a=1#frag"
         let webView = hookedView()
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page"), in: webView, waiter: waiter)
         evaluate("window.cylSeen = []; var x = new XMLHttpRequest(); x.open('GET', '/togo'); x.onreadystatechange = function () { window.cylSeen.push(x.readyState + ':' + x.responseURL); }; x.send(); 1", in: webView)
         waitUntil { (evaluate("window.cylSeen.join('|')", in: webView) as? String ?? "").contains("4:") }
         let seen = (evaluate("window.cylSeen.join('|')", in: webView) as? String ?? "").split(separator: "|").map(String.init)

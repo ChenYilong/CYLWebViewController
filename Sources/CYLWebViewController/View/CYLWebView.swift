@@ -325,7 +325,7 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     public var navigationRefusedHandler: ((WKWebView, URL) -> Void)?
 
     @objc(webView:didStartProvisionalNavigation:)
-    open func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    open func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation?) {
         provisionalNavigation = navigation
         provisionalURL = webView.url
         allowedActionsAtStart = allowedMainFrameActions
@@ -339,7 +339,7 @@ open class CYLWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
     // [CN] 供应阶段导航的服务器重定向会再次询问 App 的 delegate（其动作计入 `allowedMainFrameActions`）：导航开始时记下的计数随之移动，因此重定向之后的失败仍会让屏幕上的页面恢复它的规则
     //      （仍是同一次导航；只有更新的导航才会在背后改变计数）。
     @objc(webView:didReceiveServerRedirectForProvisionalNavigation:)
-    open func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+    open func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation?) {
         if navigation === provisionalNavigation { allowedActionsAtStart = allowedMainFrameActions }
         realNavigationDelegate?.webView?(webView, didReceiveServerRedirectForProvisionalNavigation: navigation)
     }

@@ -854,6 +854,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
             bytes = bytes.dropFirst(3)
         }
+        // swiftlint:disable:next optional_data_string_conversion - [EN] the lossy decode is intended. [CN] 有意使用有损解码。
         return String(decoding: bytes, as: UTF8.self)
     }
 
@@ -1572,18 +1573,6 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 extension CYLJSBridgeXMLHttpRequest: CYLJSBridgeAjaxSessionTarget {}
 
 /**
- [EN] The delegate of a preflight session: a preflight does not follow redirects (a browser fails it), so the 3xx
- [EN] answer itself refuses the request.
- [CN] 预检 session 的代理：预检不跟随重定向（浏览器会使其失败），因此 3xx 应答本身即拒绝该请求。
- */
-private final class CYLJSBridgePreflightDelegate: NSObject, URLSessionTaskDelegate {
-    @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
-    }
-}
-
-/**
  [EN] Receives the answer of a preflight that went through the transport: the response and the end of the request, once. A redirect is refused (a preflight does not follow it).
  [CN] 接收经传输层发送的预检的应答：响应与请求结束，只一次。重定向被拒绝（预检不跟随重定向）。
  */
@@ -1613,6 +1602,18 @@ private final class CYLJSBridgePreflightAdapter: NSObject, CYLJSBridgeAjaxDelega
         if !already { finish(answer, error) }
     }
 
+    @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+/**
+ [EN] The delegate of a preflight session: a preflight does not follow redirects (a browser fails it), so the 3xx
+ [EN] answer itself refuses the request.
+ [CN] 预检 session 的代理：预检不跟随重定向（浏览器会使其失败），因此 3xx 应答本身即拒绝该请求。
+ */
+private final class CYLJSBridgePreflightDelegate: NSObject, URLSessionTaskDelegate {
     @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)

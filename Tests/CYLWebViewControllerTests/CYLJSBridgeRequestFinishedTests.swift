@@ -11,7 +11,12 @@ final class CYLJSBridgeRequestFinishedTests: XCTestCase {
     private var window: UIWindow?
     private var engine: CYLJSBridgeEngine?
     private let lock = NSLock()
-    private var events: [(event: CYLJSBridgeAjaxHookEvent, info: [String: Any], onMain: Bool)] = []
+    private struct Recorded {
+        let event: CYLJSBridgeAjaxHookEvent
+        let info: [String: Any]
+        let onMain: Bool
+    }
+    private var events: [Recorded] = []
 
     override func setUp() {
         super.setUp()
@@ -24,7 +29,7 @@ final class CYLJSBridgeRequestFinishedTests: XCTestCase {
             // [CN] handler 是全局的，失败经主队列到达它：较早测试（另一个服务）的请求可能在本测试开始之后才结束。只计本测试的服务与关闭的 1 号端口的请求。
             let address = info["url"] as? String ?? ""
             guard address.hasPrefix("http://127.0.0.1:\(self.server.port)/") || address.hasPrefix("http://localhost:\(self.server.port)/") || address.hasPrefix("http://127.0.0.1:1/") else { return }
-            self.lock.lock(); self.events.append((event, info, Thread.isMainThread)); self.lock.unlock()
+            self.lock.lock(); self.events.append(Recorded(event: event, info: info, onMain: Thread.isMainThread)); self.lock.unlock()
         }
     }
 
@@ -40,7 +45,7 @@ final class CYLJSBridgeRequestFinishedTests: XCTestCase {
         super.tearDown()
     }
 
-    private var recorded: [(event: CYLJSBridgeAjaxHookEvent, info: [String: Any], onMain: Bool)] { lock.lock(); defer { lock.unlock() }; return events }
+    private var recorded: [Recorded] { lock.lock(); defer { lock.unlock() }; return events }
 
     private func hookedPage() -> CYLWebView {
         let webView = makeWebView()
@@ -50,7 +55,7 @@ final class CYLJSBridgeRequestFinishedTests: XCTestCase {
         engine = CYLJSBridgeEngine.injectAjaxHook(into: webView)
         let waiter = CYLNavigationWaiter()
         webView.navigationDelegate = waiter
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page"), in: webView, waiter: waiter)
         return webView
     }
 

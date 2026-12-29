@@ -50,7 +50,7 @@ final class CYLJSBridgeMappingSessionTests: XCTestCase {
 
     private func send(_ url: String) -> Int {
         let probe = Probe()
-        CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: URLRequest(url: URL(string: url)!), for: probe).resume()
+        CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: URLRequest(url: cylTestURL(url)), for: probe).resume()
         wait(for: [probe.done], timeout: 60)
         return probe.status
     }
@@ -99,7 +99,7 @@ final class CYLJSBridgeMappingSessionTests: XCTestCase {
             changed.signal()
         }
         DispatchQueue.global().async {
-            let task = CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: URLRequest(url: URL(string: "http://127.0.0.1:\(self.server.port)/echo")!), for: Probe())
+            let task = CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: URLRequest(url: cylTestURL("http://127.0.0.1:\(self.server.port)/echo")), for: Probe())
             task.cancel()
             started.fulfill()
         }

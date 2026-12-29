@@ -29,7 +29,7 @@ final class CYLLocalServerLoopbackTests: XCTestCase {
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
         guard let url = URL(string: address), let (data, _) = try? await session.data(from: url) else { return "error" }
-        return String(decoding: data, as: UTF8.self)
+        return String(bytes: data, encoding: .utf8) ?? "error"
     }
 
     /// [EN] Whether this system has an IPv6 loopback at all (found without the server). [CN] 系统是否有 IPv6 回环（不经过服务而判断）。
@@ -53,7 +53,7 @@ final class CYLLocalServerLoopbackTests: XCTestCase {
     /// [EN] Another listener that answers "other" on `[::1]:port`; false when the port could not be held (it is taken or this system has no IPv6 loopback). [CN] 在 `[::1]:port` 上回答 "other" 的另一个监听器；端口无法占住时返回 false（已被占用或系统没有 IPv6 回环）。
     private func hold(_ port: UInt16) -> Bool {
         let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv6(.loopback), port: NWEndpoint.Port(rawValue: port)!)
+        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv6(.loopback), port: NWEndpoint.Port(integerLiteral: port))
         parameters.allowLocalEndpointReuse = true
         guard let other = try? NWListener(using: parameters) else { return false }
         let ready = DispatchSemaphore(value: 0)

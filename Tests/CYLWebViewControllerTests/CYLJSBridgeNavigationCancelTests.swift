@@ -34,7 +34,7 @@ final class CYLJSBridgeNavigationCancelTests: XCTestCase {
         window?.isHidden = false
         engine = CYLJSBridgeEngine.injectAjaxHook(into: webView)
         webView.navigationDelegate = waiter
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page"), in: webView, waiter: waiter)
         evaluate("window.cylDone = ''; var x = new XMLHttpRequest(); x.open('GET', '/gate'); x.onloadend = function () { window.cylDone = x.status + ':' + x.responseText; }; x.send(); 1", in: webView)
         waitUntil { (self.engine?.ajaxDispatcher?.pendingRequestCount ?? 0) == 1 }
         XCTAssertEqual(engine?.ajaxDispatcher?.pendingRequestCount, 1, "the request is in flight")
@@ -50,7 +50,7 @@ final class CYLJSBridgeNavigationCancelTests: XCTestCase {
 
     func testAnotherDocumentCancelsTheRequestsOfTheOldPage() {
         let webView = pageWithARequestInFlight()
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page?second")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page?second"), in: webView, waiter: waiter)
         XCTAssertEqual(engine?.ajaxDispatcher?.pendingRequestCount, 0, "the new document cancelled the request of the old page (the gate is still closed)")
     }
 
@@ -86,7 +86,7 @@ final class CYLJSBridgeNavigationCancelTests: XCTestCase {
             dispatcher.send(try XCTUnwrap(engine), params: ["id": NSNumber(value: id)], responseCallback: nil)
         }
         XCTAssertEqual(dispatcher.pendingRequestCount, 3)
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page?second")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page?second"), in: webView, waiter: waiter)
         XCTAssertEqual(dispatcher.pendingRequestCount, 1, "only the keepalive request is left (the page's own request and the other direct one are cancelled)")
     }
 

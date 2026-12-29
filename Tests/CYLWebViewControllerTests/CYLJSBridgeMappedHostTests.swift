@@ -63,8 +63,8 @@ final class CYLJSBridgeMappedHostTests: XCTestCase {
         defer { session.finishTasksAndInvalidate() }
         var outcome = "none"
         do {
-            let (data, response) = try await session.data(from: URL(string: "http://\(host):\(server.port)/echo")!)
-            outcome = "\((response as? HTTPURLResponse)?.statusCode ?? 0):\(String(decoding: data, as: UTF8.self))"
+            let (data, response) = try await session.data(from: cylTestURL("http://\(host):\(server.port)/echo"))
+            outcome = "\((response as? HTTPURLResponse)?.statusCode ?? 0):\(String(bytes: data, encoding: .utf8) ?? "")"
         } catch {
             outcome = "error:\((error as NSError).code)"
         }
@@ -87,13 +87,13 @@ final class CYLJSBridgeMappedHostTests: XCTestCase {
             completionHandler(.allow)
         }
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) { body.append(data) }
-        var outcome: String { errorCode.map { "error:\($0)" } ?? "\(status):\(String(decoding: body, as: UTF8.self))" }
+        var outcome: String { errorCode.map { "error:\($0)" } ?? "\(status):\(String(bytes: body, encoding: .utf8) ?? "")" }
     }
 
     /// [EN] Sends a request through the router (the bridge's session) and waits for its end; the probe is kept alive until then (the router holds it weakly). [CN] 经路由（桥的 session）发送请求并等待结束；在此之前保持接收方存活（路由只弱引用它）。
     private func sendThroughTheRouter(_ method: String, _ url: String, body: String? = nil) async -> Probe {
         let probe = Probe()
-        var request = URLRequest(url: URL(string: url)!)
+        var request = URLRequest(url: cylTestURL(url))
         request.httpMethod = method
         request.httpBody = body.map { Data($0.utf8) }
         let task = CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: request, for: probe)
@@ -133,7 +133,7 @@ final class CYLJSBridgeMappedHostTests: XCTestCase {
         let host = "cyl-bridge-7.invalid"
         CYLWebHostMapping.stop()
         let running = Probe()
-        let task = CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/gate")!), for: running)
+        let task = CYLJSBridgeAjaxSessionRouter.shared.dataTask(with: URLRequest(url: cylTestURL("http://127.0.0.1:\(server.port)/gate")), for: running)
         task.resume()
         // [EN] Until the server has the request (it waits at the gate): the task is in flight, no fixed time. [CN] 直到服务器收到该请求（它在 gate 处等待）：任务确实在进行中，不靠固定时间。
         while !server.requests.contains(where: { $0.contains(" /gate") }) {

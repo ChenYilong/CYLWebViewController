@@ -58,7 +58,7 @@ final class CYLJSBridgeErrorTextTests: XCTestCase {
         engine = CYLJSBridgeEngine.injectAjaxHook(into: webView)
         let waiter = CYLNavigationWaiter()
         webView.navigationDelegate = waiter
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page"), in: webView, waiter: waiter)
         // [EN] A simple request (the error of the request itself) and one with a header (the error of the preflight). [CN] 简单请求（请求本身的错误）与带请求头的请求（预检的错误）。
         XCTAssertEqual(statusText(header: false, in: webView), "0:network error")
         XCTAssertEqual(statusText(header: true, in: webView), "0:network error")

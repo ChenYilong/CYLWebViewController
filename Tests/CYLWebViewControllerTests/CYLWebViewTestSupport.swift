@@ -113,6 +113,21 @@ enum CYLWebKitWarmUp {
     }
 }
 
+/// [EN] The warm-up stops at its limit and does not make a web view per tick while every load fails. [CN] 预热在限时处停止，且在每次加载都失败时不会每个循环周期创建一个 WebView。
+final class CYLWebKitWarmUpTests: XCTestCase {
+    func testTheWarmUpStopsAtItsLimitAndPausesAfterEveryFailedLoad() throws {
+        // [EN] A name that never resolves: every load fails at once. [CN] 永远无法解析的域名：每次加载都立即失败。
+        let url = try XCTUnwrap(URL(string: "http://cyl-warmup.invalid/page"))
+        let start = Date()
+        let result = CYLWebKitWarmUp.warmUp(url: url, limit: 5, attemptLength: 20, pauseAfterFailure: 1)
+        let seconds = Date().timeIntervalSince(start)
+        XCTAssertFalse(result.finished)
+        XCTAssertLessThan(seconds, 7, "the limit of 5 s holds")
+        XCTAssertLessThanOrEqual(result.attempts, 6, "one web view per second at most, not one per run loop tick: \(result.attempts)")
+        XCTAssertGreaterThanOrEqual(result.attempts, 2)
+    }
+}
+
 /// [EN] The configuration of every web view of these tests. On iOS 27 and later `isFraudulentWebsiteWarningEnabled` is off: on the iOS 27.2 simulator
 ///      (24B8117) `prompt()` was answered in the first test process after a boot and, with the default, in none of the later ones (0 of 4); with
 ///      the check off it was answered in 4 of 4, also in a plain `WKWebView` without this library. Synchronous bridge calls are `prompt()` calls.
@@ -120,6 +135,12 @@ enum CYLWebKitWarmUp {
 /// [CN] 这些测试中所有 WebView 的配置。在 iOS 27 及以上，`isFraudulentWebsiteWarningEnabled` 关闭：在 iOS 27.2 模拟器（24B8117）上，`prompt()`
 ///      在开机后的第一个测试进程中得到应答，使用默认值时之后的进程都没有应答（0/4）；关闭该检查后 4/4 得到应答，不含本库的普通 `WKWebView`
 ///      也是如此。同步桥调用就是 `prompt()` 调用。较旧的系统、库和 App 保持默认值。
+/// [EN] The URL of a test address; a text that is no URL stops the run. [CN] 测试地址的 URL；不是 URL 的文本会终止运行。
+func cylTestURL(_ string: String) -> URL {
+    guard let url = URL(string: string) else { preconditionFailure("bad test URL: \(string)") }
+    return url
+}
+
 func cylTestConfiguration() -> WKWebViewConfiguration {
     let configuration = WKWebViewConfiguration()
     if #available(iOS 27.0, *) { configuration.preferences.isFraudulentWebsiteWarningEnabled = false }
@@ -784,20 +805,5 @@ final class CYLLocalHTTPServer {
                 sent += count
             }
         }
-    }
-}
-
-/// [EN] The warm-up stops at its limit and does not make a web view per tick while every load fails. [CN] 预热在限时处停止，且在每次加载都失败时不会每个循环周期创建一个 WebView。
-final class CYLWebKitWarmUpTests: XCTestCase {
-    func testTheWarmUpStopsAtItsLimitAndPausesAfterEveryFailedLoad() throws {
-        // [EN] A name that never resolves: every load fails at once. [CN] 永远无法解析的域名：每次加载都立即失败。
-        let url = try XCTUnwrap(URL(string: "http://cyl-warmup.invalid/page"))
-        let start = Date()
-        let result = CYLWebKitWarmUp.warmUp(url: url, limit: 5, attemptLength: 20, pauseAfterFailure: 1)
-        let seconds = Date().timeIntervalSince(start)
-        XCTAssertFalse(result.finished)
-        XCTAssertLessThan(seconds, 7, "the limit of 5 s holds")
-        XCTAssertLessThanOrEqual(result.attempts, 6, "one web view per second at most, not one per run loop tick: \(result.attempts)")
-        XCTAssertGreaterThanOrEqual(result.attempts, 2)
     }
 }

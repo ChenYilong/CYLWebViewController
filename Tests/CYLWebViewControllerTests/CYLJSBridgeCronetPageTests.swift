@@ -119,16 +119,16 @@ final class CYLJSBridgeCronetPageTests: XCTestCase {
     func testACookieOfACronetAnswerIsCopiedToTheWebView() {
         let origin = "http://cyl-mapped.invalid:\(server.port)"
         _ = run(["var x = new XMLHttpRequest(); x.open('GET', '\(origin)/setc'); x.withCredentials = true; x.onload = function () { window.cylText = x.responseText; }; x.onerror = function () { window.cylText = 'error'; }; x.send();"])
-        let view = webViews.last
+        guard let view = webViews.last else { return XCTFail("no web view") }
         var seen = ""
         for _ in 0..<20 {
-            seen = (evaluate("document.cookie", in: view!) as? String) ?? ""
+            seen = (evaluate("document.cookie", in: view) as? String) ?? ""
             if seen.contains("cylDel=1") { break }
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         }
         var names: [String] = []
         let stored = expectation(description: "cookie store")
-        view!.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+        view.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
             names = cookies.filter { $0.domain.contains("cyl-mapped.invalid") }.map { "\($0.name)=\($0.value)" }
             stored.fulfill()
         }

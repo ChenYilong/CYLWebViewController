@@ -10,8 +10,8 @@ final class CYLWebBrowserBackOnErrorPageTests: XCTestCase {
     private var server = CYLLocalHTTPServer()
     private var browser = CYLWebBrowserViewController()
     private var window: UIWindow?
-    private var web: CYLWebView!
-    private var closed: URL!
+    private lazy var web = CYLWebView(frame: .zero)
+    private var closed = cylTestURL("about:blank")
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -19,7 +19,7 @@ final class CYLWebBrowserBackOnErrorPageTests: XCTestCase {
         XCTAssertTrue(server.start())
         let other = CYLLocalHTTPServer()
         XCTAssertTrue(other.start())
-        closed = URL(string: "http://127.0.0.1:\(other.port)/closed")
+        closed = try XCTUnwrap(URL(string: "http://127.0.0.1:\(other.port)/closed"))
         other.stop()
         browser = CYLWebBrowserViewController()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
@@ -43,7 +43,7 @@ final class CYLWebBrowserBackOnErrorPageTests: XCTestCase {
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)], timeout: timeout)
     }
 
-    private func url(_ path: String) -> URL { URL(string: "http://127.0.0.1:\(server.port)\(path)")! }
+    private func url(_ path: String) -> URL { cylTestURL("http://127.0.0.1:\(server.port)\(path)") }
 
     private func load(_ address: URL, path: String? = nil) {
         _ = web.load(URLRequest(url: address))

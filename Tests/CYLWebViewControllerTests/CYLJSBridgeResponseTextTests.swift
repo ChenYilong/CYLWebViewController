@@ -32,7 +32,7 @@ final class CYLJSBridgeResponseTextTests: XCTestCase {
         engine = CYLJSBridgeEngine.injectAjaxHook(into: webView)
         let waiter = CYLNavigationWaiter()
         webView.navigationDelegate = waiter
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page"), in: webView, waiter: waiter)
         func text(_ path: String) -> [Any] {
             evaluate("window.cylText = null; var x = new XMLHttpRequest(); x.open('GET', '\(path)', true); x.onloadend = function () { window.cylText = JSON.stringify([x.status, x.responseText]); }; x.send(null); 1", in: webView)
             let deadline = Date(timeIntervalSinceNow: 60)

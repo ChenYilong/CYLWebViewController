@@ -18,7 +18,7 @@ final class CYLJSBridgePageRulesLifecycleTests: XCTestCase {
             decided += 1
             decisionHandler(navigationAction.request.url?.scheme == "weixin" ? .cancel : .allow)
         }
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: Error) {
             failed?.fulfill(); failed = nil
         }
     }
@@ -43,7 +43,7 @@ final class CYLJSBridgePageRulesLifecycleTests: XCTestCase {
         showInWindow(webView)
         engine = CYLJSBridgeEngine.injectAjaxHook(into: webView)
         webView.navigationDelegate = waiter
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page"), in: webView, waiter: waiter)
         return webView
     }
 
@@ -79,10 +79,11 @@ final class CYLJSBridgePageRulesLifecycleTests: XCTestCase {
         let webView = showHookedPage()
         XCTAssertEqual(engine?.config.isAjaxHookActive, true)
         let app = AppDelegate()
-        app.failed = expectation(description: "load failed")
+        let failed = expectation(description: "load failed")
+        app.failed = failed
         webView.navigationDelegate = app
-        webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(closedPort)/")!))
-        wait(for: [app.failed!], timeout: 60)
+        webView.load(URLRequest(url: cylTestURL("http://127.0.0.1:\(closedPort)/")))
+        wait(for: [failed], timeout: 60)
         settle(0.5)
         XCTAssertEqual(engine?.config.isAjaxHookActive, true, "the load failed: the page on screen has its own rules again")
         XCTAssertEqual(scriptForTheNextDocument(of: webView), "window.CYLJSBridgeConfig.enableAjaxHook(1, 1)", "the script for the next document is the rules of the page on screen again (a frame added later gets them)")
@@ -102,10 +103,11 @@ final class CYLJSBridgePageRulesLifecycleTests: XCTestCase {
         XCTAssertEqual(engine?.config.isAjaxHookActive, true)
         server.redirectOrigin = "http://127.0.0.1:\(closedPort)"
         let app = AppDelegate()
-        app.failed = expectation(description: "load failed")
+        let failed = expectation(description: "load failed")
+        app.failed = failed
         webView.navigationDelegate = app
-        webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(server.port)/rauth")!))
-        wait(for: [app.failed!], timeout: 60)
+        webView.load(URLRequest(url: cylTestURL("http://127.0.0.1:\(server.port)/rauth")))
+        wait(for: [failed], timeout: 60)
         settle(0.5)
         XCTAssertEqual(engine?.config.isAjaxHookActive, true, "the page on screen is untouched")
         XCTAssertEqual(scriptForTheNextDocument(of: webView), "window.CYLJSBridgeConfig.enableAjaxHook(1, 1)")
@@ -187,9 +189,9 @@ final class CYLJSBridgePageRulesLifecycleTests: XCTestCase {
         showInWindow(webView)
         engine = CYLJSBridgeEngine.injectAjaxHook(into: webView)
         webView.navigationDelegate = waiter
-        loadPage(URL(string: "http://localhost:\(server.port)/page")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://localhost:\(server.port)/page"), in: webView, waiter: waiter)
         XCTAssertEqual(engine?.config.isAjaxHookActive, false, "localhost is excluded")
-        loadPage(URL(string: "http://127.0.0.1:\(server.port)/page")!, in: webView, waiter: waiter)
+        loadPage(cylTestURL("http://127.0.0.1:\(server.port)/page"), in: webView, waiter: waiter)
         XCTAssertEqual(engine?.config.isAjaxHookActive, true)
         recordSwitches(in: webView)
         webView.goBack()

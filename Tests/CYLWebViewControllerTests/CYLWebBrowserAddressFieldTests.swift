@@ -10,7 +10,7 @@ final class CYLWebBrowserAddressFieldTests: XCTestCase {
     private var server = CYLLocalHTTPServer()
     private var browser = CYLWebBrowserViewController()
     private var window: UIWindow?
-    private var web: CYLWebView!
+    private lazy var web = CYLWebView(frame: .zero)
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -35,7 +35,7 @@ final class CYLWebBrowserAddressFieldTests: XCTestCase {
         super.tearDown()
     }
 
-    private func url(_ path: String) -> URL { URL(string: "http://127.0.0.1:\(server.port)\(path)")! }
+    private func url(_ path: String) -> URL { cylTestURL("http://127.0.0.1:\(server.port)\(path)") }
 
     private func waitFor(_ timeout: TimeInterval = 40, _ condition: @escaping () -> Bool) {
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)], timeout: timeout)
