@@ -5,12 +5,12 @@ description: "Use when a task touches CI/CD of CYLWebViewController: a workflow,
 
 # CI/CD and the dry run of local CI
 
-Full rule: [docs/instructions/ci-cd.md](../../../docs/instructions/ci-cd.md) (tag: `ci-cd`). Status: [docs/CI.md](../../../docs/CI.md).
+Full rule: [docs/instructions/ci-cd.md](../../ci-cd.md) (tag: `ci-cd`). Status: [docs/CI.md](../../../CI.md).
 
 ## Steps
 
 1. Read the tag file and docs/CI.md in full, every line, before any CI/CD operation. For an example, also read
-   [docs/instructions/examples.md](../../../docs/instructions/examples.md) in full first.
+   [docs/instructions/examples.md](../../examples.md) in full first.
 2. Run the Linux-type steps of `cross-platform.yml` and `ios.yml` as written (sync check, bundle check, `node --test` lines,
    shellcheck, `scripts/tests/ci-docs-only-test.sh`). No `act`, no Docker.
 3. iOS jobs on the Mac from an APFS copy under `/tmp/xpr` (rsync `--exclude='._*' --exclude=.git`), new derived data, your own

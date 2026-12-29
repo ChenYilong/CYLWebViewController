@@ -1,6 +1,6 @@
 # Codebase memory: learn-codebase notes, skills and the Swift mirror
 
-> **AI agents: read this whole file before running `learn-codebase`.** It is written in English only, at the owner's request; this is an exception to the bilingual documentation rule of `AGENTS.md`. Ported from the same guide of another project of the owner (2026-12-16) and adapted to this repository.
+> **AI agents: read this whole file, and the two files its sections 3, 4, 7, 9 and 10 point to ([learn-codebase.md](../instructions/learn-codebase.md), [skills-mirror.md](../instructions/skills-mirror.md)), before running `learn-codebase`.** It is written in English only, at the owner's request; this is an exception to the bilingual documentation rule of `AGENTS.md`. Ported from the same guide of another project of the owner (2026-12-16) and adapted to this repository.
 >
 > The claude-mem behaviour below was checked by the project it was ported from (claude-mem 17.0.2, 2026-11-29), from its minified source, logs and one real setup. It is not official documentation, and it was **not** re-checked for this repository. Check it again after an upgrade.
 
@@ -72,141 +72,11 @@ If the notes are already committed, you do **not** need to run `learn-codebase` 
 
 ## 3. Running `learn-codebase`: where the output goes
 
-The `learn-codebase` skill has no output path option, and no setting moves only the deliverables folder:
-
-- claude-mem's deliverables bucket is `<data dir>/deliverables/<project>/`. The data folder is `CLAUDE_MEM_DATA_DIR` (default `~/.claude-mem`). Changing it moves **everything** (database, settings, logs), so do not change it for this.
-- **So name the folder in your prompt.** The owner chooses it per request (see "Request format" below); with no path given, use `docs/learn-codebase/notes/`.
-
-#### Request format
-
-The owner's request carries two parameters. Both are read before the first file is read:
-
-| Parameter | Meaning | Default |
-| --- | --- | --- |
-| `OUTPUT_DIR` | Folder, relative to the repository root (or absolute), where the notes, `report.md` and `CHANGES.md` are written | `docs/learn-codebase/notes/` |
-| `SKILLS_DIR` | Folder(s) of the skills that are updated while reading | `.agents/skills/` (maintainer skills) and `docs/skills/` (the integrator skill, see section 8) |
-
-Example request (replace the two values; a mode of `weekly` or `release <tag>` selects the routine in section 7):
-
-```text
-Read AGENTS.md and docs/learn-codebase/README.md, then run learn-codebase for this repository.
-Mode: weekly            (or: release <tag>)
-OUTPUT_DIR: docs/learn-codebase/notes/
-SKILLS_DIR: .agents/skills/ docs/skills/
-Update the notes in OUTPUT_DIR in place (stable file names, no dates in names); re-read only the areas changed since the commit in OUTPUT_DIR/report.md; append one entry to OUTPUT_DIR/CHANGES.md.
-While reading, update the matching skill in SKILLS_DIR as soon as a change is verified (README section 8), not at the end.
-Keep every file under 64 KB. Do not write into ~/.claude-mem/deliverables.
-Do not commit the notes until I approve.
-```
-
-How an agent must handle the parameters:
-
-- The `learn-codebase` skill has no output option of its own, so **every agent in the run gets `OUTPUT_DIR` and `SKILLS_DIR` in its own prompt**, verbatim. An agent never chooses another folder.
-- Check `OUTPUT_DIR` before writing: it must stay inside the repository, must not be `~/.claude-mem/deliverables`, and must not be git-ignored (section 3 rules). If it is outside the repository, tell the owner that the memory watch root (section 4) points at `docs/learn-codebase` and will not import it.
-- If `OUTPUT_DIR` is not `docs/learn-codebase/notes/`, say so in `report.md` and in `CHANGES.md`, and tell the owner to add a watch root for it (section 4.1) if the notes should reach claude-mem.
-- Create `OUTPUT_DIR` when it is missing; never write dates into names.
-
-Rules for the output:
-
-| Rule | Reason |
-| --- | --- |
-| Update the same files in place; never create a dated folder | Git history is the record of old runs; a second copy only adds stale records to search (section 7) |
-| Split files so each is at most 64 KB | The memory watcher skips larger files |
-| Do not write into `~/.claude-mem/deliverables` yourself | Files written there are not recorded as deliverables: the Stop hook rejects paths outside the session folder and the temp folders, and nothing there is watched |
-| Do not add this folder to `.gitignore` or `.git/info/exclude` | By the hook code, an ignored file inside the session folder counts as a deliverable and is copied into the bucket |
-| Do not register the files as `work_product` (or as a work-state value that is just their path) | A registered file is copied into the bucket, which makes a second copy that does not stay in sync |
-| Put the repository name in work-state list names | Sessions with the same project name share lists; a list named only `learn-codebase` was mistaken for another repository's |
-
-How to run it:
-
-- This repository is large (an iOS core in Swift, plus Android, Flutter, React Native, HarmonyOS, a Mini Program, the TypeScript sources and the examples). One context cannot hold it. Split it by platform among read-only agents.
-- Check for saved progress first, and confirm it belongs to **this** repository.
-- Leave out vendored copies and generated files, and list them with the reason. Check that the extension filter includes every source type (`.mjs` was missed once).
-- Make each agent record, per file, the total lines and the lines read, and compare with the real line counts. This is a consistency check, not proof of reading.
-- Read the newest code. If your checkout has unrelated uncommitted changes, leave them alone.
-- Mark every defect claim as unverified, checked in the source, or reproduced.
+Moved verbatim to [docs/instructions/learn-codebase.md](../instructions/learn-codebase.md).
 
 ## 4. Configure `CLAUDE_MEM_MEMORY_WATCH_ROOTS`
 
-This setting makes claude-mem import the Markdown files of a folder as memory records. It is **per computer** and is never committed.
-
-- File: `~/.claude-mem/settings.json` (or `settings.json` in your data folder).
-- Value: a **string** that contains a JSON array, so it is JSON inside JSON:
-
-```json
-"CLAUDE_MEM_MEMORY_WATCH_ROOTS": "[{\"path\":\"~/code/CYLWebViewController/docs/learn-codebase\",\"project\":\"CYLWebViewController\"}]"
-```
-
-- Each entry needs `path` (absolute, or starting with `~/`) and `project`. At most **8** entries. Other projects may already have entries: **append, never replace**. Another session may edit the file at the same time, so read it right before you write.
-- Point at `docs/learn-codebase`, not at all of `docs/`.
-- Per root: only `.md` files, at most 64 KB each, up to 500 files, subfolders about 8 levels deep; symbolic links and names that start with a dot are skipped.
-
-### 4.1 Add the entry
-
-Save this as a temporary file outside the repository (for example `add_watch_root.py`) and run it **from inside `<repo>`**: `python3 <path>/add_watch_root.py`. It backs the file up, keeps other entries and does nothing if the entry exists.
-
-```python
-import json, os, pathlib, re, subprocess, sys, time
-
-repo = pathlib.Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True, encoding="utf-8").strip())
-folder = repo / "docs" / "learn-codebase"
-project = sys.argv[1] if len(sys.argv) > 1 else repo.name
-data_dir = pathlib.Path(os.environ.get("CLAUDE_MEM_DATA_DIR") or pathlib.Path.home() / ".claude-mem")
-settings = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else data_dir / "settings.json"
-assert folder.is_dir(), f"missing folder: {folder}"
-
-raw = settings.read_bytes()
-text = raw.decode("utf-8-sig")
-data = json.loads(text)
-current = data.get("CLAUDE_MEM_MEMORY_WATCH_ROOTS") or ""
-roots = json.loads(current) if current.strip() else []
-if any(pathlib.Path(r["path"]).expanduser() == folder for r in roots):
-    sys.exit("already configured")
-assert len(roots) < 8, "claude-mem allows at most 8 watch roots"
-roots.append({"path": str(folder), "project": project})
-value = json.dumps(json.dumps(roots, separators=(",", ":")))
-
-pattern = r'("CLAUDE_MEM_MEMORY_WATCH_ROOTS"\s*:\s*)"(?:[^"\\]|\\.)*"'
-new_text, count = re.subn(pattern, lambda m: m.group(1) + value, text)
-if count != 1:  # the key is missing: rewrite the whole file with it added
-    data["CLAUDE_MEM_MEMORY_WATCH_ROOTS"] = json.loads(value)
-    new_text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-json.loads(new_text)
-
-backup = settings.with_name(f"{settings.name}.bak-watchroots-{time.strftime('%Y%m%d-%H%M%S')}")
-backup.write_bytes(raw)
-bom = b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b""
-settings.write_bytes(bom + new_text.encode("utf-8"))
-for r in roots:
-    print(r["project"], "->", r["path"])
-print("backup:", backup.name)
-```
-
-The first argument sets another project name; the second sets another settings file (useful for a trial run on a copy).
-
-### 4.2 Restart the worker
-
-The worker reads watch roots only when it starts. The restart affects every session that uses claude-mem.
-
-```sh
-bun "$HOME/.claude/plugins/cache/thedotmack/claude-mem/<version>/scripts/worker-service.cjs" restart
-```
-
-This is the path of a Claude Code plugin install. If `CLAUDE_MEM_WORKER_URL` is set, restart the worker where it runs. Do not kill the process by hand.
-
-### 4.3 Verify
-
-1. `~/.claude-mem/worker.pid` shows a new process ID and a port.
-2. `http://127.0.0.1:<port>/api/health` returns HTTP 200.
-3. `~/.claude-mem/logs/claude-mem-<date>.log` (the date may be the UTC date) has one line per file: `Manual observation saved {... project=<project>, title=Memory file: ...}`.
-4. A memory search with `project=<project>` finds the notes.
-
-Every later edit of a watched file is saved as a **new revision**. We saw no step that replaces the older record, so expect older revisions in searches. This also happens when `git pull` changes the files. We did not test whether deleting a file removes its records, so do not assume it does. Moving or deleting the notes does not remove the observations claude-mem made while the agents were reading code.
-
-### 4.4 What reads the notes
-
-- The watcher imports them into claude-mem's database. We found no sign that claude-mem scans the deliverables folder.
-- An AI agent does not read these files by itself: open them when the task needs them, or name the path in your prompt.
+Moved verbatim to [docs/instructions/learn-codebase.md](../instructions/learn-codebase.md). Sections 4.1 to 4.4 are there too.
 
 ## 5. Remove private information, then commit
 
@@ -286,23 +156,7 @@ Write and commit the notes **in the same checkout** that the watch root points a
 
 ## 7. Why one set of notes, not one folder per run (evaluation, 2026-12-16)
 
-The plan is a run every week and one more before every release, which is 50+ runs a year. Option A is a dated folder per run (`learn-codebase-YYYY-MM-DD/`); option B is one stable set of files updated in place. The sizes below are not measured for this repository yet: record the size of the first run in `CHANGES.md`.
-
-| Criterion | A: dated folder per run | B: one set, updated in place |
-| --- | --- | --- |
-| Repository size | A full copy of the notes per run: grows by the size of the set every week, in a public repository | The size of one set, changing only where code changed |
-| claude-mem search | Every run adds new records with the same file names; a search returns several runs of the same note, and old runs claim things the code no longer does | A file whose content did not change adds nothing; a changed file adds one revision |
-| Staleness | The reader must pick the newest folder; an agent that opens an old one reads stale claims | One path, always the newest; the header names the commit |
-| History | Kept in the folder names | Kept by git (`git log -p -- docs/learn-codebase/notes`) and by `CHANGES.md` |
-| Review cost | The owner reviews the full set again every week | The diff shows only what changed |
-
-**Recommendation: B, one set.** Two cautions apply to B too: claude-mem saves every edit of a watched file as a new revision (section 4.3), so do not rewrite a file that did not change; and keep the watch path and file names stable across computers.
-
-### Weekly and pre-release routine
-
-1. **Weekly (cheap, incremental):** read the commit in `notes/report.md`, run `git diff --stat <that commit>..HEAD`, map the changed paths to areas (section 8), and re-read only those areas with the prompt in section 3. Update the matching notes in place and bump their header commit. Skip the run when nothing under the source folders changed.
-2. **Before every release (full pass on the release commit):** do the weekly steps on the release commit, then re-read every area whose public declarations, `Package.swift`, build scripts or example integration changed since the **previous release tag** (`git diff --stat <last tag>..HEAD`; the first tag is `1.101.2`; the version of a release must not be lower than the CYLTabBarController podspec version). Record the tag name in `report.md` and `CHANGES.md`. Do this before the tag is created, so the skills ship with the release.
-3. Either run ends with sections 8 to 10 and the checklist in section 6.
+Moved verbatim to [docs/instructions/learn-codebase.md](../instructions/learn-codebase.md). The weekly and pre-release routine is there too.
 
 ## 8. Update the skills while reading
 
@@ -336,42 +190,8 @@ Rules:
 
 ## 9. Sync the skills to the mirror repository
 
-The skills integrators use are read from the **mirror repository**, not from the source repository. The mirror is named after the project plus `-Swift`: for `CYLWebViewController` it is `ChenYilong/CYLWebViewController-Swift`.
-
-- **Open owner item (2026-12-16):** that repository did **not exist** when this guide was written (`gh repo view` could not resolve it), and the source repository has no secret for it. The first sync needs it created (public, default branch `master`) and a fine-grained token with contents: write on the mirror only. Until then the sync script has only been run against a local bare repository.
-- **Where the skills are:** edited in the source repository (`.agents/skills/`, `docs/skills/`); published at `https://github.com/ChenYilong/CYLWebViewController-Swift/tree/<branch>` in the mirror. Every link or instruction written for integrators points at the mirror, never at the source repository.
-- **How they get there:** `scripts/sync-spm-mirror.sh <branch>` copies `Package.swift`, `Sources/`, `Tests/`, `LICENSE`, `.agents/skills/`, `docs/skills/` and `.claude-plugin/` of a pushed branch into the mirror. It **replaces everything** in the mirror except `.git`, so never edit the mirror by hand and never copy files into it: the next sync deletes them. No workflow runs it yet: it is run by hand (or by a release workflow once the owner adds one, with the token as a secret).
-- **After a `learn-codebase` run:**
-  1. Open the pull request with the skill edits and the refreshed mirror README and get it merged into `master` (the script only syncs a branch that is already pushed to `origin`).
-  2. Run `scripts/sync-spm-mirror.sh master` from the repository root, with `CYL_SPM_MIRROR_TOKEN` set in the environment (never printed). It never forces a push. Add `CYL_SPM_MIRROR_TAG=<x.y.z>` for a release.
-  3. Verify: `gh api repos/ChenYilong/CYLWebViewController-Swift/contents/.agents/skills --jq '.[].name'` lists the skills, and the latest mirror commit message names the source commit (`Sync from ChenYilong/CYLWebViewController@<sha> (<branch>)`).
-  4. Add the mirror commit to the run's `CHANGES.md` entry.
-- **Update the mirror's README in the same run.** The mirror's `README.md` is generated at every sync from `scripts/spm-mirror-README.md` in the source repository (`@SHA@` and `@BRANCH@` are filled in); never edit the mirror's README directly. After the skills are updated, refresh its "Integrate with the agent skills" section from the verified skills, with four rules:
-  1. The skill table lists exactly the skills in `.claude-plugin/plugin.json`, each with the task it answers and one example request taken from its current `SKILL.md`.
-  2. The install commands, the `#<tag>` pin, the update commands, the minimum iOS version and the Swift tools version match `Package.swift` as read in this run.
-  3. Nothing in it is a lead from the notes: every statement is checked in the code or the skill.
-  4. It goes in the same pull request as the skill edits; after the sync, open the mirror's front page and check that the section renders and the commands match section 10.
-- **Pushing to the mirror is outside the repository and cannot be undone cleanly.** Do it only after the pull request is merged and the owner asked; if the token is missing, stop and tell the owner instead of looking for another way.
+Moved verbatim to [docs/instructions/skills-mirror.md](../instructions/skills-mirror.md).
 
 ## 10. Use the skills with `claude plugin` (for integrators)
 
-The repository is also a Claude Code plugin marketplace: `.claude-plugin/marketplace.json` lists one plugin, `cylwebviewcontroller-skills`, whose `plugin.json` lists the **integrator** skills one by one in `skills` (today: `cyl-integrate-webview`, at `./docs/skills/cyl-integrate-webview`). The maintainer skills in `.agents/skills/` reach the mirror but are not loaded into an integrator's session. **A new skill is not exposed automatically:** when a run adds an integrator skill, add its path to `.claude-plugin/plugin.json` in the same pull request, and its row to the mirror README table.
-
-```sh
-# add the marketplace once (user scope by default; --scope project writes it into the project's settings)
-claude plugin marketplace add ChenYilong/CYLWebViewController-Swift#<tag>
-
-# install the skills
-claude plugin install cylwebviewcontroller-skills@cylwebviewcontroller
-
-# check, update, remove
-claude plugin list
-claude plugin marketplace update cylwebviewcontroller
-claude plugin update cylwebviewcontroller-skills@cylwebviewcontroller
-claude plugin uninstall cylwebviewcontroller-skills@cylwebviewcontroller
-```
-
-In Claude Code the skill appears as `/cylwebviewcontroller-skills:cyl-integrate-webview`. Restart the session after installing. Without the plugin, copy `docs/skills/` (and, if you want the maintainer rules, `.agents/skills/`) from the same tag of the mirror into your project; other agents that read `.agents/skills` use that folder as it is.
-
-- **Match the release you integrate:** each release tag of the mirror carries the skills of that release; update the plugin after every upgrade of the library.
-- **Verified 2026-12-16:** `claude plugin validate .` on the repository and on a clone of the dry-run mirror (a local bare repository). **Not verified:** installing from the real mirror, and the `#<tag>` pin form (documented, not run); record the result in `CHANGES.md` after the first real sync.
+Moved verbatim to [docs/instructions/skills-mirror.md](../instructions/skills-mirror.md).

@@ -1,0 +1,12 @@
+# [EN] yamllint: syntax, duplicated keys and ambiguous values. docs/Lint.md. [CN] 语法、重复键与歧义值。
+extends: default
+rules:
+  # [EN] Off: layout only; `on:` is the GitHub Actions key, so truthy checks values and not keys. [CN] 关闭排版规则；`on:` 是 Actions 关键字。
+  line-length: disable
+  document-start: disable
+  comments: disable
+  comments-indentation: disable
+  brackets: disable
+  braces: disable
+  truthy:
+    check-keys: false

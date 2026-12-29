@@ -5,7 +5,7 @@ description: "Use when a task touches the tab bar or the plus button of CYLWebVi
 
 # Flat CYLTabBar with the CYLWeb plus button
 
-Full rule: [docs/instructions/tabbar.md](../../../docs/instructions/tabbar.md) (tag: `tabbar`).
+Full rule: [docs/instructions/tabbar.md](../../tabbar.md) (tag: `tabbar`).
 
 ## Steps
 
