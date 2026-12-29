@@ -5,11 +5,11 @@ description: "Use when an example, a demo or a container of CYLWebViewController
 
 # URL address field and check list
 
-Full rule: [docs/instructions/examples.md](../../../docs/instructions/examples.md), rules 10 to 17 (tag: `examples`).
+Full rule: [docs/instructions/examples.md](../../examples.md), rules 10 to 17 (tag: `examples`).
 
 ## Steps
 
-1. Read rules 10 to 14 and the status table of [docs/Examples.md](../../../docs/Examples.md).
+1. Read rules 10 to 14 and the status table of [docs/Examples.md](../../../Examples.md).
 2. List what the address field must do (rule 11) and look each item up in the public API of CYLSearch on the platform
    (`CYLSearchBarView`: keyboard type, return key, text, focus, cancel). Write down which items exist and which do not.
 3. A missing item: add it in CYLSearchViewController's core (a URL field style), on a new branch and worktree of that

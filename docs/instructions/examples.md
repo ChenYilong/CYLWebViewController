@@ -42,7 +42,7 @@ work on an example or a demo of any platform** (owner, 2026-12-12; [instructions
 - Prompt (English): "Update the example tag as follows. The URL address field uses CYLSearch. If necessary, update CYLSearch and add a
   URL field style. If necessary, the core of this project may depend on CYLSearch, so that the default address field is shown
   and its behaviour can be inherited later, to meet the full needs of a URL address field. The check list reuses the CVCM component."
-- Skill: `cyl-example-address-field` (`.agents/skills`).
+- Skill: `cyl-example-address-field` (`docs/instructions/skills`).
 
 10. **The URL address field is CYLSearch's field** (`CYLSearchBarView`) on every platform, in every example and in any
     container the core ships. Never a text field of your own, never a system search bar.
@@ -66,7 +66,7 @@ work on an example or a demo of any platform** (owner, 2026-12-12; [instructions
 - Prompt (verbatim, 2026-12-13): "UPDATE EXAMPLE TAG IN AGENT.MD, ALL INPUT BOX SHOULD REUSE CYLSEARCH , AND ALL TAGS SHOULD REUSE CVVM."
 - Reading (this session's, 2026-12-13): "AGENT.MD" is `AGENTS.md` (summary) with this file (full text); "CVVM" is CVCM,
   CollectionViewClassifyMenu, as in the prompts above.
-- Skill: `cyl-example-address-field` (`.agents/skills`).
+- Skill: `cyl-example-address-field` (`docs/instructions/skills`).
 
 15. **Every input box reuses CYLSearch.** In every example, demo and container of every platform, each native box the user
     types into (the address field, a search over the catalog, a filter, a field for an event name or a parameter, any
