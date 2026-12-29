@@ -78,9 +78,9 @@ git add -A; git commit -qm moved
 git push -q origin master
 MOVED="$(git rev-parse HEAD)"
 mirror_files() { git -C "$WORK/mirror.git" ls-tree -r master; }
-real_file() { mirror_files | grep -q "^100644 .*[[:space:]]$1\$"; }
-no_symlinks() { ! mirror_files | grep -q '^120000 '; }
-no_instructions() { ! mirror_files | grep -q 'docs/instructions/'; }
+real_file() { local files; files=$(mirror_files) && grep -q "^100644 .*[[:space:]]$1\$" <<<"$files"; }
+no_symlinks() { local files; files=$(mirror_files) && ! grep -q '^120000 ' <<<"$files"; }
+no_instructions() { local files; files=$(mirror_files) && ! grep -q 'docs/instructions/' <<<"$files"; }
 check "a commit with moved skills syncs" sync "$MOVED" 0.0.4
 check "the maintainer skill is a real file at the old path" real_file .agents/skills/own/SKILL.md
 check "the integrator skill is a real file at the old path" real_file docs/skills/use/SKILL.md
