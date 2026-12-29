@@ -1,6 +1,7 @@
 # [EN] iOS CI on GitHub-hosted runners, following CYLTabBarController's ios.yml (owner, 2026-12-12: "模仿cyltabbarcontroller
 #      结合所有分支的新增功能，追加ci yaml 测试用例", "imitate CYLTabBarController, combine the new features of all branches, add CI
 #      yaml test cases"). See docs/CI.md.
+#      - merge-conflicts: stops the run when the pull request conflicts with its base; every other job needs it.
 #      - changes: a push that changed only documents skips the jobs below (scripts/ci-changes.sh, scripts/ci-docs-only.sh).
 #      - shellcheck: the CI scripts, and the test cases of scripts/ci-docs-only.sh.
 #      - js-bundle: the JavaScript the package ships is what TS/src builds (scripts/ts-bundle-check.sh), and
@@ -13,6 +14,7 @@
 #      Runner: `macos-26`; set the repository variable MACOS_RUNNER to use another one without editing this file.
 # [CN] 在 GitHub 托管 runner 上运行 iOS CI，参照 CYLTabBarController 的 ios.yml（owner，2026-12-12："模仿cyltabbarcontroller
 #      结合所有分支的新增功能，追加ci yaml 测试用例"）。见 docs/CI.md。
+#      - merge-conflicts：PR 与基线冲突时停止运行；其他任务都依赖它。
 #      - changes：只改文档的推送跳过下面的任务（scripts/ci-changes.sh、scripts/ci-docs-only.sh）。
 #      - shellcheck：CI 脚本，以及 scripts/ci-docs-only.sh 的测试用例。
 #      - js-bundle：包内发布的 JavaScript 与 TS/src 的构建结果一致（scripts/ts-bundle-check.sh），
@@ -27,20 +29,75 @@ name: iOS
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [ master ]
   workflow_dispatch:
 
+# [EN] A failed job cancels its own run, which can no longer succeed: each job's last step (docs/instructions/ci-cd.md,
+#      "A failed job stops the run").
+# [CN] 任务失败时取消本次运行（它已无法成功）：见各任务的最后一步（docs/instructions/ci-cd.md，"A failed job stops the run"）。
 permissions:
   contents: read
+  actions: write
 
 jobs:
+  # [EN] Stops the run when the pull request conflicts with its base: every other job needs this one. A backstop: GitHub already
+  #      starts no pull_request run while a pull request has conflicts. Checks the event's base and head commits, so a push or a
+  #      manual run passes without a check.
+  # [CN] PR 与基线有冲突时停止本次运行：其他任务都依赖它。仅作兜底：PR 有冲突时 GitHub 本就不启动 pull_request 运行。检查事件中的
+  #      base 与 head 提交，因此推送与手动运行不检查、直接通过。
+  merge-conflicts:
+    name: merge-conflicts with the base
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      # [EN] The head commit, not the merge ref: there is no merge ref when there are conflicts.
+      # [CN] 检出 head 提交而不是 merge ref：有冲突时 merge ref 不存在。
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Check the pull request for merge conflicts
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # [EN] git merge-tree also exits 1 for a commit it cannot find, so look for both commits first.
+          # [CN] 找不到提交时 git merge-tree 也以 1 退出，因此先确认两个提交都存在。
+          for sha in "$BASE_SHA" "$HEAD_SHA"; do
+            git cat-file -e "$sha^{commit}" || { echo "::error::The merge conflict check itself failed (commit $sha not found); CI stops here."; exit 2; }
+          done
+          rc=0
+          git merge-tree --write-tree "$BASE_SHA" "$HEAD_SHA" || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            echo "::error::The pull request has merge conflicts with its base. Resolve them; CI stops here."
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error::The merge conflict check itself failed (git merge-tree exit $rc); CI stops here."
+          fi
+          exit "$rc"
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
+
   # [EN] Decides per push (before to head) whether the jobs below run: only documents changed since a commit whose run of this workflow
   #      succeeded → skip; every other case runs them. Never use a skip marker in a commit message.
   # [CN] 按每次推送（before 到 head）决定下面的任务是否运行：自某个本 workflow 运行成功的提交以来只改了文档 → 跳过；其他情况都运行。
   #      提交信息中不要使用跳过标记。
   changes:
+    # [EN] A draft pull request runs no job; marking it ready starts the run (docs/instructions/ci-cd.md, "Draft pull requests run no CI").
+    # [CN] 草稿 PR 不运行任何任务；标记为 ready 时开始运行（见 docs/instructions/ci-cd.md，"Draft pull requests run no CI"）。
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     name: changes (documents only?)
+    needs: merge-conflicts
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -66,7 +123,7 @@ jobs:
   #      被跳过的任务使用自己运行的组。从不取消。
   shellcheck:
     name: shellcheck and CI script tests
-    needs: changes
+    needs: [merge-conflicts, changes]
     if: needs.changes.outputs.code == 'true'
     concurrency:
       group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-shellcheck', github.ref) || format('ios-skip-{0}-shellcheck', github.run_id) }}
@@ -78,10 +135,16 @@ jobs:
       - run: shellcheck scripts/*.sh scripts/tests/*.sh
       - name: Test cases of scripts/ci-docs-only.sh
         run: bash scripts/tests/ci-docs-only-test.sh
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   js-bundle:
     name: JavaScript bundle is what TS/src builds
-    needs: changes
+    needs: [merge-conflicts, changes]
     if: needs.changes.outputs.code == 'true'
     concurrency:
       group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-js-bundle', github.ref) || format('ios-skip-{0}-js-bundle', github.run_id) }}
@@ -97,10 +160,16 @@ jobs:
       # [EN] The copies Android, Flutter, React Native and HarmonyOS ship are those of TS/src. [CN] Android、Flutter、React Native、鸿蒙发布的拷贝与 TS/src 一致。
       - name: The bridge script copies of the other platforms are up to date
         run: node scripts/sync-bridge-js.js --check
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   spm:
     name: SwiftPM manifest and library build
-    needs: changes
+    needs: [merge-conflicts, changes]
     if: needs.changes.outputs.code == 'true'
     concurrency:
       group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-spm', github.ref) || format('ios-skip-{0}-spm', github.run_id) }}
@@ -146,10 +215,16 @@ jobs:
             grep -h ': warning: ' build/spm.log 2>/dev/null | grep "Sources/CYLWebViewController" | sed "s|$PWD/||" | sort -u | head -200 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   unit-tests:
     name: Unit tests
-    needs: changes
+    needs: [merge-conflicts, changes]
     if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.code == 'true'
     concurrency:
       group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-unit-tests', github.ref) || format('ios-skip-{0}-unit-tests', github.run_id) }}
@@ -169,10 +244,16 @@ jobs:
           name: unit-tests-log
           path: build/unit-tests.log
           if-no-files-found: ignore
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   demo:
     name: Demo CYLWebViewControllerDemo
-    needs: changes
+    needs: [merge-conflicts, changes]
     if: needs.changes.outputs.code == 'true'
     concurrency:
       group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-demo', github.ref) || format('ios-skip-{0}-demo', github.run_id) }}
@@ -191,3 +272,9 @@ jobs:
             echo "|:---|:---|:---:|---:|"
             cat build/summary.md 2>/dev/null || echo "| CYLWebViewControllerDemo | - | ❌ | - |"
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"

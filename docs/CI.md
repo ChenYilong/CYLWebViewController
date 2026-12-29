@@ -58,6 +58,32 @@ Carthage framework, no release workflow and no screenshot tests yet).
 - **[EN]** Since 2026-12-23 the manual `cross-platform.yml` run also starts the React Native example's three Test panel files (with `react`, `react-test-renderer` and `typescript` installed above the Yarn workspace, Node 22), the Flutter example's tests, the Flutter Android plugin's Kotlin tests (`:cyl_web_view_controller:testDebugUnitTest`) and `scripts/tests/sync-spm-mirror-test.sh`; its concurrency group includes the event name, so a later push does not cancel it.
 - **[CN]** 自 2026-12-23 起，手动触发的 `cross-platform.yml` 还运行 React Native 示例的三个测试面板测试文件（`react`、`react-test-renderer`、`typescript` 装在 Yarn workspace 之上，Node 22）、Flutter 示例的测试、Flutter Android 插件的 Kotlin 测试（`:cyl_web_view_controller:testDebugUnitTest`）与 `scripts/tests/sync-spm-mirror-test.sh`；并发组包含事件名，之后的推送不会取消它。
 
+## Draft pull requests run no CI (2026-12-28) / 草稿 PR 不运行 CI
+- **[EN]** `ios.yml` and `cross-platform.yml` skip every job of a `pull_request` run while the pull request is a draft; marking it ready
+  starts the run. `push` to `master` and `workflow_dispatch` are unchanged. Rule: [ci-cd.md](instructions/ci-cd.md).
+  Checked before the push (Mac): `actionlint`, `shellcheck`, `node --test scripts/ci-config.test.js`, `scripts/tests/ci-docs-only-test.sh`,
+  `scripts/tests/sync-spm-mirror-test.sh`, `claude plugin validate .`. Not run: the iOS, Android, Flutter and React Native builds
+  (no build input changed), and marking a pull request ready.
+- **[CN]** 草稿状态的 PR，`ios.yml` 与 `cross-platform.yml` 的 `pull_request` 运行跳过全部任务；标记为 ready 后开始运行。推送到 `master` 与
+  `workflow_dispatch` 不变。规则见 [ci-cd.md](instructions/ci-cd.md)。推送前在 Mac 上检查了上述命令。未运行：iOS、Android、Flutter、
+  React Native 构建（构建输入未改变），也未验证标记 ready。
+
+## A failed job stops the run (2026-12-28) / 任务失败即停止本次运行
+- **[EN]** The first failed job of an `ios.yml` or `cross-platform.yml` run cancels that run; the other jobs end as cancelled, and the run
+  itself may show "cancelled", not "failure": read the failed step. Not covered: a pull request from a fork (read-only token), and a job
+  that ends at `timeout-minutes`. Checked before the push (Mac): `actionlint`, `node --test scripts/ci-config.test.js`, a parse of both
+  files. Not tested: a real cancel, which needs a failing run.
+- **[CN]** `ios.yml` 或 `cross-platform.yml` 中第一个失败的任务会取消本次运行；其他任务以 cancelled 结束，整个运行可能显示 "cancelled" 而不是
+  "failure"，以失败步骤为准。不覆盖：来自 fork 的 PR（令牌只读）与因 `timeout-minutes` 结束的任务。推送前在 Mac 上检查了 `actionlint`、
+  `node --test scripts/ci-config.test.js` 与两个文件的解析。未测试：真实的取消（需要一次失败的运行）。
+
+## Merge conflicts stop CI (2026-12-28) / 合并冲突时停止 CI
+- **[EN]** Both workflows start with a `merge-conflicts` job that every other job needs. Checked before the push (Mac): `actionlint`,
+  `shellcheck`, `node --test scripts/ci-config.test.js`, `scripts/tests/ci-docs-only-test.sh`, the step's script against a clean and a
+  conflicting branch. Not tested: the job on GitHub.
+- **[CN]** 两个 workflow 都以 `merge-conflicts` 任务开头，其他任务都依赖它。推送前在 Mac 上检查了上述命令，并用干净分支与冲突分支运行了
+  该步骤的脚本。未测试：GitHub 上的实际运行。
+
 ## Dry run of the local CI / 本地 CI 干跑 (2026-12-18, rule: [ci-cd.md](instructions/ci-cd.md))
 
 - **[EN]** Ran on the Mac, on `master` content plus the instruction files: the 11 `node` steps of `cross-platform.yml` and `ios.yml`, `shellcheck`

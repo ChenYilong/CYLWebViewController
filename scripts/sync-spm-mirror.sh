@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage: scripts/sync-spm-mirror.sh [<branch>]     e.g. scripts/sync-spm-mirror.sh master
 #
-# Copies Package.swift, Sources/, Tests/, LICENSE, .agents/skills/, docs/skills/ and .claude-plugin/ (each when the commit has it) of a
+# Copies Package.swift, Sources/, Tests/, LICENSE, the agent skills (published as .agents/skills/ and docs/skills/) and .claude-plugin/ (each when the commit has it) of a
 #      PUSHED branch of this repository into the same-named branch of the source mirror ChenYilong/CYLWebViewController-Swift
 #      (docs/learn-codebase/README.md, sections 9 and 10). A project that depends on the mirror clones the Swift package and the
 #      agent skills, not the Android, Flutter, React Native, HarmonyOS and Mini Program sources. Never forces a push; the
@@ -64,10 +64,23 @@ fi
 # the Claude Code plugin manifests travel with the package (docs/learn-codebase/README.md, sections 9 and 10).
 git cat-file -e "$SHA:Package.swift" || { echo "error: $SHA has no Package.swift" >&2; exit 1; }
 PATHS=(Package.swift)
-for extra in Package.resolved Sources Tests LICENSE .agents/skills docs/skills .claude-plugin; do
+for extra in Package.resolved Sources Tests LICENSE .agents/skills docs/skills docs/instructions/skills docs/instructions/integrator-skills .claude-plugin; do
     if git cat-file -e "$SHA:$extra" 2> /dev/null; then PATHS+=("$extra"); fi
 done
 git archive "$SHA" "${PATHS[@]}" | tar -x -C "$WORK/archive"
+# [EN] The skills live under docs/instructions and the old paths are symlinks to them. The mirror keeps the old paths with real files:
+#      its install commands and plugin.json name those paths. A commit from before the move has no docs/instructions/ skill folders.
+# [CN] 技能文件位于 docs/instructions 下，旧路径是指向它们的符号链接。镜像仓库在旧路径放真实文件：其安装命令与 plugin.json 使用这些路径。
+#      移动之前的提交没有 docs/instructions/ 下的技能目录。
+for pair in docs/instructions/skills:.agents/skills docs/instructions/integrator-skills:docs/skills; do
+    from="$WORK/archive/${pair%%:*}"
+    to="$WORK/archive/${pair#*:}"
+    [ -d "$from" ] || continue
+    rm -rf "$to"
+    mkdir -p "$(dirname "$to")"
+    mv "$from" "$to"
+done
+rmdir "$WORK/archive/docs/instructions" 2> /dev/null || true
 
 if "${MGIT[@]}" ls-remote --exit-code --heads "$MIRROR_URL" "$BRANCH" > /dev/null 2>&1; then
     "${MGIT[@]}" clone -q --depth 1 --branch "$BRANCH" "$MIRROR_URL" "$WORK/mirror"

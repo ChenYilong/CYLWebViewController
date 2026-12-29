@@ -4,8 +4,8 @@
 #        BASE_SHA (github.event.pull_request.base.sha, empty on push)
 # Prints `code=true` or `code=false` (append it to $GITHUB_OUTPUT).
 #
-# [EN] Copied from CYLTabBarController's scripts/ci-changes.sh (2026-12-12, owner: "imitate CYLTabBarController"), unchanged below.
-# [CN] 复制自 CYLTabBarController 的 scripts/ci-changes.sh（2026-12-12，owner："模仿cyltabbarcontroller"），以下内容未改。
+# [EN] Copied from CYLTabBarController's scripts/ci-changes.sh (2026-12-12, owner: "imitate CYLTabBarController"); changed here only in that green() also ignores `merge-conflicts`.
+# [CN] 复制自 CYLTabBarController 的 scripts/ci-changes.sh（2026-12-12，owner："模仿cyltabbarcontroller"）；本仓库只改了一处：green() 同时忽略 `merge-conflicts`。
 # [EN] Decides whether the CI jobs run (owner, 2026-12-02; copied from CollectionViewClassifyMenu's scripts/ci-changes.sh, the approach of
 #      CYLDeallocBlockExecutor's `changes` job; replaces this repository's first version, which needed a completed green `before` run and so
 #      ran the full CI for every documents push while the macOS queue kept that run unfinished): `code=false` only when every file changed since a
@@ -37,11 +37,11 @@ FAILED=0
 green() {
     local ids id n
     ids="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?head_sha=$1&status=success&per_page=5" --jq '.workflow_runs[].id' 2> /dev/null)" || { FAILED=$((FAILED + 1)); return 1; }
-    # [EN] A run whose jobs were all skipped also ends in success but tested nothing: one job besides `changes` must have succeeded.
-    # [CN] 任务全部跳过的运行同样以成功结束，但什么都没测：除 `changes` 外必须至少有一个任务成功。
+    # [EN] A run whose jobs were all skipped also ends in success but tested nothing: one job besides `changes` and `merge-conflicts` must have succeeded.
+    # [CN] 任务全部跳过的运行同样以成功结束，但什么都没测：除 `changes` 与 `merge-conflicts` 外必须至少有一个任务成功。
     for id in $ids; do
         [[ "$id" =~ ^[0-9a-f]+$ ]] || continue
-        n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion == "success" and (.name | startswith("changes") | not))] | length' 2> /dev/null)" || { FAILED=$((FAILED + 1)); continue; }
+        n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion == "success" and (.name | test("^(changes|merge-conflicts)") | not))] | length' 2> /dev/null)" || { FAILED=$((FAILED + 1)); continue; }
         [[ "$n" =~ ^[0-9]+$ ]] && [[ "$n" -gt 0 ]] && return 0
     done
     return 1
