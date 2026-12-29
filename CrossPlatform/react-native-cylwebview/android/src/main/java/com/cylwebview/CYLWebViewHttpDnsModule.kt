@@ -94,9 +94,8 @@ class CYLWebViewHttpDnsModule(reactContext: ReactApplicationContext) : ReactCont
     val it = map?.keySetIterator() ?: return out
     while (it.hasNextKey()) {
       val key = it.nextKey()
-      if (map.getType(key) != ReadableType.Array) continue
-      val array = map.getArray(key) ?: continue
-      out[key] = (0 until array.size()).mapNotNull { i -> if (array.getType(i) == ReadableType.String) array.getString(i) else null }
+      val array = if (map.getType(key) == ReadableType.Array) map.getArray(key) else null
+      if (array != null) out[key] = (0 until array.size()).mapNotNull { i -> if (array.getType(i) == ReadableType.String) array.getString(i) else null }
     }
     return out
   }

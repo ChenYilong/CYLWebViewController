@@ -78,6 +78,30 @@ fun interface CYLLocalAssets {
     fun open(path: String): InputStream?
 }
 
+private val HOST_HEADER = Regex("(\\[[^\\]]*]|[^:\\[\\]]+)(?::\\d*)?")
+private const val MAX_BODY = 8 * 1024 * 1024
+
+private fun cylBindable(address: String, port: Int) =
+    runCatching { ServerSocket().use { it.bind(InetSocketAddress(address, port)) } }.isSuccess
+
+private fun cylMatches(path: String, prefix: String) =
+    if (prefix.endsWith("/")) path.startsWith(prefix) else path == prefix || path.startsWith("$prefix/")
+
+private fun cylAllowsHost(header: String, hosts: Set<String>) = HOST_HEADER.matchEntire(header)?.let { it.groupValues[1].lowercase() in hosts } == true
+
+// [EN] The whole body, or null when it is longer than [MAX_BODY]. [CN] 完整请求体；超过 [MAX_BODY] 时为 null。
+private suspend fun cylReadBody(call: ApplicationCall): ByteArray? {
+    val channel = call.receiveChannel()
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        val count = channel.readAvailable(buffer)
+        if (count < 0) return out.toByteArray()
+        out.write(buffer, 0, count)
+        if (out.size() > MAX_BODY) return null
+    }
+}
+
 /**
  * [EN] A small HTTP/1.1 server on the loopback address, for test pages and scenarios and for pages that need a `http://localhost` origin
  *      (docs/Local-Server.md). Since 2026-12-18 it runs on the Ktor server with the CIO engine (pure Kotlin, no Netty), by the owner's decision; the
@@ -134,7 +158,7 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
 
     // [EN] Whether a route answers [path] with 200: asks its handler with an empty request. [CN] 是否有路由以 200 应答 [path]：用空请求询问其处理器。
     internal fun answers(path: String): Boolean {
-        val route = routes.filter { matches(path, it.prefix) }.maxByOrNull { it.prefix.length } ?: return false
+        val route = routes.filter { cylMatches(path, it.prefix) }.maxByOrNull { it.prefix.length } ?: return false
         return runCatching { route.handler(CYLLocalRequest("GET", path, "", emptyMap(), ByteArray(0))).status == 200 }.getOrDefault(false)
     }
 
@@ -173,26 +197,23 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         val began = System.nanoTime()
         // [EN] `localhost` names both loopback addresses and a browser asks `::1` first: both are held, or the port is not used.
         // [CN] `localhost` 同时指向两个回环地址，浏览器先访问 `::1`：两者都占住，否则不使用该端口。
-        val addresses = if (bindable("::1", 0)) listOf("127.0.0.1", "::1") else listOf("127.0.0.1")
+        val addresses = if (cylBindable("::1", 0)) listOf("127.0.0.1", "::1") else listOf("127.0.0.1")
         var failure: Throwable? = null
         repeat(PORT_ATTEMPTS) {
             val wanted = choosePort().takeIf { it != 0 } ?: ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
-            if (addresses.all { bindable(it, wanted) }) {
-                try {
-                    listen(addresses, wanted)
-                    // [EN] The start cost, for the numbers in docs/Local-Server.md; android.util.Log is a stub that throws in JVM tests. [CN] 启动耗时，供 docs/Local-Server.md 的数字使用；JVM 测试中 android.util.Log 是会抛异常的桩。
-                    runCatching { android.util.Log.i("CYLLocalServer", "started on port $boundPort in ${(System.nanoTime() - began) / 1_000_000} ms") }
-                    return boundPort
-                } catch (error: Exception) {
-                    failure = error
-                }
+            if (addresses.all { cylBindable(it, wanted) }) {
+                // [EN] An `Exception` tries the next port; an `Error` is thrown on. [CN] `Exception` 换下一个端口重试；`Error` 继续抛出。
+                runCatching { listen(addresses, wanted) }
+                    .onSuccess {
+                        // [EN] The start cost, for the numbers in docs/Local-Server.md; android.util.Log is a stub that throws in JVM tests. [CN] 启动耗时，供 docs/Local-Server.md 的数字使用；JVM 测试中 android.util.Log 是会抛异常的桩。
+                        runCatching { android.util.Log.i("CYLLocalServer", "started on port $boundPort in ${(System.nanoTime() - began) / 1_000_000} ms") }
+                        return boundPort
+                    }
+                    .onFailure { failure = it as? Exception ?: throw it }
             }
         }
         throw IllegalStateException("no port is free on ${addresses.joinToString()}", failure)
     }
-
-    private fun bindable(address: String, port: Int) =
-        runCatching { ServerSocket().use { it.bind(InetSocketAddress(address, port)) } }.isSuccess
 
     private fun listen(addresses: List<String>, wanted: Int) {
         val executor = Executors.newFixedThreadPool(maxConnections) { runnable -> Thread(runnable, "CYLLocalServer").apply { isDaemon = true } }
@@ -238,20 +259,6 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
     // [CN] 同时最多读取 [maxConnections] 个请求体，慢速发送者无法让服务无限制地各缓存 8 MiB；其余请求等待。
     private val bodyPermits = kotlinx.coroutines.sync.Semaphore(maxConnections)
 
-    private suspend fun readBody(call: ApplicationCall): ByteArray? = bodyPermits.withPermit { readBodyUnbounded(call) }
-
-    private suspend fun readBodyUnbounded(call: ApplicationCall): ByteArray? {
-        val channel = call.receiveChannel()
-        val out = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            val count = channel.readAvailable(buffer)
-            if (count < 0) return out.toByteArray()
-            out.write(buffer, 0, count)
-            if (out.size() > MAX_BODY) return null
-        }
-    }
-
     private suspend fun serve(call: ApplicationCall) {
         val uri = call.request.uri
         val headers = HashMap<String, String>()
@@ -267,7 +274,7 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         // [CN] 先检查令牌再读取请求体，没有令牌的调用方无法让服务缓存最多 8 MiB 的数据。
         val withoutBody = CYLLocalRequest(method, path, query, headers, ByteArray(0))
         // [EN] FIX: a query token that cannot be decoded (`%zz`) is a wrong one (403), not a failure of the server (500). [CN] FIX: 无法解码的查询令牌（`%zz`）按错误令牌处理（403），而不是服务器故障（500）。
-        val response = if (!allowsHost(headers["host"].orEmpty())) {
+        val response = if (!cylAllowsHost(headers["host"].orEmpty(), hosts)) {
             log(withoutBody)
             CYLLocalResponse("forbidden: host not allowed", 403, "text/plain; charset=utf-8")
         } else if (token != null && runCatching { withoutBody.param("token") }.getOrNull() != token && headers["x-cyl-token"] != token) {
@@ -275,13 +282,13 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
             CYLLocalResponse("forbidden: token missing or wrong", 403, "text/plain; charset=utf-8")
         } else {
             // [EN] A chunked body has no Content-Length, so it is counted while it is read. [CN] 分块请求体没有 Content-Length，所以边读边计数。
-            val body = if ((call.request.contentLength() ?: 0L) > MAX_BODY) null else readBody(call)
+            val body = if ((call.request.contentLength() ?: 0L) > MAX_BODY) null else bodyPermits.withPermit { cylReadBody(call) }
             if (body == null) CYLLocalResponse("body too large", 413, "text/plain; charset=utf-8")
             else {
                 val request = CYLLocalRequest(method, path, query, headers, body)
                 log(request)
                 // [EN] A prefix matches whole path parts, as on iOS: `/echo` answers `/echo` and `/echo/x`, never `/echoes`; a prefix ending in `/` answers what is below it. [CN] 前缀按完整路径段匹配，与 iOS 一致：`/echo` 匹配 `/echo` 与 `/echo/x`，不匹配 `/echoes`；以 `/` 结尾的前缀匹配其下的路径。
-                val route = routes.filter { matches(request.path, it.prefix) }.maxByOrNull { it.prefix.length }
+                val route = routes.filter { cylMatches(request.path, it.prefix) }.maxByOrNull { it.prefix.length }
                 if (route == null) CYLLocalResponse("no route for ${request.path}", 404, "text/plain; charset=utf-8")
                 else runCatching { route.handler(request) }.getOrElse { CYLLocalResponse("handler failed: $it", 500, "text/plain; charset=utf-8") }
             }
@@ -310,11 +317,6 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         }
     }
 
-    private fun matches(path: String, prefix: String) =
-        if (prefix.endsWith("/")) path.startsWith(prefix) else path == prefix || path.startsWith("$prefix/")
-
-    private fun allowsHost(header: String) = HOST_HEADER.matchEntire(header)?.let { it.groupValues[1].lowercase() in hosts } == true
-
     private fun log(request: CYLLocalRequest) {
         if (!logsRequests) return
         val kept = if (request.body.size <= MAX_LOGGED_BODY) request else request.run {
@@ -332,8 +334,6 @@ class CYLLocalServer(private val token: String? = null, private val maxConnectio
         private const val MAX_LOGGED_BODY = 4 * 1024
         private const val PORT_ATTEMPTS = 5
         private val LOOPBACK_HOSTS = listOf("127.0.0.1", "localhost", "[::1]")
-        private val HOST_HEADER = Regex("(\\[[^\\]]*]|[^:\\[\\]]+)(?::\\d*)?")
-        private const val MAX_BODY = 8 * 1024 * 1024
         private const val START_TIMEOUT_MS = 3_000L
         private const val STOP_TIMEOUT_MS = 1_000L
 

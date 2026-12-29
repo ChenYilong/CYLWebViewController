@@ -328,20 +328,17 @@ internal fun cylRunFallback(case: Boolean?): Boolean = case ?: true
 /** [EN] The last answer of one check; [raw] is null when the script gave nothing. [CN] 一项检查的最后一次应答；脚本没有给出结果时 [raw] 为 null。 */
 class CYLPanelAnswer(val raw: String?)
 
+/** [EN] The checks of one run: how many, how to ask one, and whether an answer passes. [CN] 一次运行的检查：数量、如何执行一项、应答是否通过。 */
+class CYLPanelChecks(val count: Int, val ask: (Int, (String?) -> Unit) -> Unit, val passes: (Int, String?) -> Boolean)
+
 /**
- * [EN] Asks [count] checks. One that [passes] says is wrong is asked again (`CYLPanelLogic.asksAgain`). [done] is called once: when every check is
+ * [EN] Asks the [checks]. One that `passes` says is wrong is asked again (`CYLPanelLogic.asksAgain`). [done] is called once: when every check is
  *      settled, or after [limitMs]; it gets the last answer of each, null for a check that never answered.
- * [CN] 执行 [count] 项检查。[passes] 判为不通过的会再次执行（`CYLPanelLogic.asksAgain`）。[done] 只调用一次：所有检查都有定论时，或 [limitMs]
+ * [CN] 执行 [checks] 中的各项检查。`passes` 判为不通过的会再次执行（`CYLPanelLogic.asksAgain`）。[done] 只调用一次：所有检查都有定论时，或 [limitMs]
  *      之后；传入每项的最后一次应答，从未应答的为 null。
  */
-fun cylAskChecks(
-    count: Int,
-    limitMs: Long,
-    post: (Long, () -> Unit) -> Unit,
-    ask: (Int, (String?) -> Unit) -> Unit,
-    passes: (Int, String?) -> Boolean,
-    done: (List<CYLPanelAnswer?>) -> Unit,
-) {
+fun cylAskChecks(checks: CYLPanelChecks, limitMs: Long, post: (Long, () -> Unit) -> Unit, done: (List<CYLPanelAnswer?>) -> Unit) {
+    val count = checks.count
     val last = MutableList<CYLPanelAnswer?>(count) { null }
     var finished = false
     val settled = CYLPanelCollector<Unit>(count) {
@@ -351,10 +348,10 @@ fun cylAskChecks(
     post(limitMs) { settled.expire() }
     fun one(index: Int, askedAgain: Int) {
         if (finished) return
-        ask(index) { raw ->
+        checks.ask(index) { raw ->
             if (!finished) {
                 last[index] = CYLPanelAnswer(raw)
-                if (CYLPanelLogic.asksAgain(passes(index, raw), askedAgain)) post(CYLPanelLogic.ASK_AGAIN_MS) { one(index, askedAgain + 1) }
+                if (CYLPanelLogic.asksAgain(checks.passes(index, raw), askedAgain)) post(CYLPanelLogic.ASK_AGAIN_MS) { one(index, askedAgain + 1) }
                 else settled.put(index, Unit)
             }
         }

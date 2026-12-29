@@ -157,6 +157,17 @@ class CYLPanelRun(val rows: List<CYLPanelRow>, val timedOut: Boolean = false, va
 /** [EN] Result shown to the person: a summary line, whether it is good news (null: neutral) and one column per run. [CN] 展示给使用者的结果：一行总结、是否是好消息（null 为中性）、每次运行一列。 */
 class CYLPanelOutcome(val summary: String, val good: Boolean?, val columns: List<Pair<String, CYLPanelRun>>)
 
+/**
+ * [EN] The rows of a run whose page neither finished nor failed in `CYLPanelLogic.LIMIT_SECONDS` s. That is its own result, never a pass: "timed out" is not "refused",
+ *      so even with [expectLoadFail] it fails (a hanging page proves nothing about the mapping).
+ * [CN] 页面在 `CYLPanelLogic.LIMIT_SECONDS` 秒内既没有结束也没有失败时的各行。这是单独的结果，绝不算通过：“超时”不等于“被拒绝”，因此即使有 [expectLoadFail]
+ *      也算失败（一直挂起的页面什么也证明不了）。
+ */
+fun cylTimedOutRun(expectLoadFail: Boolean, probes: List<CYLPanelRow>): CYLPanelRun {
+    val first = CYLPanelRow("load", CYLPanelWords.of("page_ended", CYLPanelLogic.LIMIT_SECONDS), false, CYLPanelWords.of("neither"))
+    return CYLPanelRun(listOf(first) + if (expectLoadFail) emptyList() else probes.map { CYLPanelRow(it.id, it.label, false, CYLPanelWords.of("page_did_not_load")) }, timedOut = true)
+}
+
 object CYLPanelLogic {
     /** [EN] Seconds a run may take before it counts as timed out. [CN] 一次运行超过多少秒算超时。 */
     const val LIMIT_SECONDS = 30
@@ -186,15 +197,8 @@ object CYLPanelLogic {
      *      With [expectLoadFail] the scenario passes only when the page did NOT load.
      * [CN] 生成一次运行的各行。[loaded] 为 false 表示页面未加载（原因见 [loadError]）；此时检查无法运行，计为失败。
      *      有 [expectLoadFail] 时，只有页面“没有加载”才算通过。
-     *      [timedOut]: the page neither finished nor failed in [LIMIT_SECONDS] s. That is its own result, never a pass: "timed out" is not "refused", so even with
-     *      [expectLoadFail] it fails (a hanging page proves nothing about the mapping). [timedOut]：页面在 [LIMIT_SECONDS] 秒内既没有结束也没有失败。这是单独的结果，
-     *      绝不算通过：“超时”不等于“被拒绝”，因此即使有 [expectLoadFail] 也算失败（一直挂起的页面什么也证明不了）。
      */
-    fun run(expectLoadFail: Boolean, loaded: Boolean, loadError: String?, probes: List<CYLPanelRow>, timedOut: Boolean = false, loadErrorContains: String? = null): CYLPanelRun {
-        if (timedOut) {
-            val first = CYLPanelRow("load", CYLPanelWords.of("page_ended", LIMIT_SECONDS), false, CYLPanelWords.of("neither"))
-            return CYLPanelRun(listOf(first) + if (expectLoadFail) emptyList() else probes.map { CYLPanelRow(it.id, it.label, false, CYLPanelWords.of("page_did_not_load")) }, timedOut = true)
-        }
+    fun run(expectLoadFail: Boolean, loaded: Boolean, loadError: String?, probes: List<CYLPanelRow>, loadErrorContains: String? = null): CYLPanelRun {
         val first = if (expectLoadFail) {
             CYLPanelRow("load", CYLPanelWords.of("not_loaded_expected"), !loaded && (loadErrorContains == null || loadError.orEmpty().contains(loadErrorContains)), if (loaded) CYLPanelWords.of("it_loaded") else loadError ?: CYLPanelWords.of("did_not_load"))
         } else {

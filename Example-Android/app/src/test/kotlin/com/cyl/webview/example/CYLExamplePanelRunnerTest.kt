@@ -137,9 +137,10 @@ class CYLExamplePanelRunnerTest {
     private fun checks(answer: (index: Int, asked: Int) -> String?): Pair<IntArray, ArrayList<List<String?>?>> {
         val asked = IntArray(2)
         val results = ArrayList<List<String?>?>()
-        cylAskChecks(2, 10_000, clock.post,
+        val checks = CYLPanelChecks(2,
             ask = { index, answered -> answer(index, asked[index]++)?.let(answered) },
-            passes = { _, raw -> raw == "right" },
+            passes = { _, raw -> raw == "right" })
+        cylAskChecks(checks, 10_000, clock.post,
             done = { answers -> results.add(answers.map { it?.raw }) })
         return asked to results
     }
@@ -221,7 +222,7 @@ class CYLExamplePanelRunnerTest {
         val scope = CYLPanelRunScope(clock.post)
         val done = scope.open<String, String>({ events.add("restored") }) { result, _ -> events.add(result) }
         var answer: ((String?) -> Unit)? = null
-        cylAskChecks(1, 10_000, scope.post, { _, answered -> answer = answered }, { _, _ -> true }, { done("checked", "") })
+        cylAskChecks(CYLPanelChecks(1, { _, answered -> answer = answered }, { _, _ -> true }), 10_000, scope.post) { done("checked", "") }
         scope.cancel()
         answer!!("late")
         clock.advance(60_000)

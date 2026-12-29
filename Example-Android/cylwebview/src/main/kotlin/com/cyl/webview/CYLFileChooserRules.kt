@@ -17,21 +17,18 @@ internal fun cylAcceptedMimeTypes(acceptTypes: List<String>, mimeOfEnding: (Stri
     val types = LinkedHashSet<String>()
     for (entry in acceptTypes.flatMap { it.split(',') }) {
         val token = entry.substringBefore(';').trim().lowercase()
-        if (token.startsWith(".")) {
-            types += mimeOfEnding(token.substring(1)) ?: return emptyList()
-            if (token == ".csv") types += "text/csv"
-        } else if ('/' in token) {
-            if (token == "*/*") return emptyList()
-            if (token.endsWith("/*")) {
-                types += token
-            } else {
-                val ending = endingOfMime(token) ?: return emptyList()
-                types += token
-                mimeOfEnding(ending)?.let { types += it }
-            }
-        }
+        types += cylMimeTypesOfToken(token, mimeOfEnding, endingOfMime) ?: return emptyList()
     }
     return types.toList()
+}
+
+// [EN] The types one token adds; null means every type. [CN] 单个内容带来的类型；null 表示不限类型。
+private fun cylMimeTypesOfToken(token: String, mimeOfEnding: (String) -> String?, endingOfMime: (String) -> String?): List<String>? = when {
+    token.startsWith(".") -> mimeOfEnding(token.substring(1))?.let { if (token == ".csv") listOf(it, "text/csv") else listOf(it) }
+    '/' !in token -> emptyList()
+    token == "*/*" -> null
+    token.endsWith("/*") -> listOf(token)
+    else -> endingOfMime(token)?.let { listOfNotNull(token, mimeOfEnding(it)) }
 }
 
 /**

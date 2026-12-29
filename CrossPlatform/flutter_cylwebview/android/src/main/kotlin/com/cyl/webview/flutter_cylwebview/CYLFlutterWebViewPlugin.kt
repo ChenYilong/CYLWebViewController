@@ -141,14 +141,11 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
                     val token = call.argument<Any?>("token")
                     val exampleRoutes = call.argument<Any?>("exampleRoutes")
                     val names = call.argument<Any?>("allowedHosts") ?: emptyList<String>()
-                    if (token != null && token !is String || exampleRoutes !is Boolean || names !is List<*> || names.any { it !is String }) {
-                        return result.error("bad_args", "token must be null or a string, exampleRoutes a boolean, allowedHosts a list of strings", null)
-                    }
-                    val started = try {
-                        host.start(token as String?, exampleRoutes, names.filterIsInstance<String>())
-                    } catch (error: Throwable) {
-                        return result.error("start_failed", error.message, null)
-                    }
+                    fun badArgs() = result.error("bad_args", "token must be null or a string, exampleRoutes a boolean, allowedHosts a list of strings", null)
+                    if (token != null && token !is String || exampleRoutes !is Boolean) return badArgs()
+                    if (names !is List<*> || names.any { it !is String }) return badArgs()
+                    val started = runCatching { host.start(token as String?, exampleRoutes, names.filterIsInstance<String>()) }
+                        .getOrElse { return result.error("start_failed", it.message, null) }
                     result.success(mapOf("port" to started.port, "token" to started.token))
                 }
                 "stop" -> {
@@ -220,7 +217,8 @@ class CYLFlutterWebViewPlugin : FlutterPlugin, ActivityAware {
                 "setConnectTimeoutMillis" -> {
                     // [EN] Null is the default of the core; a missing argument or another type is an error. [CN] null 为核心默认值；缺少参数或其他类型是错误。
                     val value = call.argument<Any?>("connectTimeoutMillis")
-                    if (!call.hasArgument("connectTimeoutMillis") || (value != null && (value !is Int || value < 1))) {
+                    val usable = value == null || value is Int && value >= 1
+                    if (!call.hasArgument("connectTimeoutMillis") || !usable) {
                         result.error("bad_args", "connectTimeoutMillis must be null or a whole number from 1 to 2147483647", null)
                     } else {
                         CYLWebViewHttpDns.connectTimeoutMillis = value as Int?

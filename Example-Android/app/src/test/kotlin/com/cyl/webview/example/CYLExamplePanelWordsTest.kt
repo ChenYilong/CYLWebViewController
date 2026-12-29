@@ -61,7 +61,7 @@ class CYLExamplePanelWordsTest {
         assertEquals("<column_result>", CYLPanelLogic.single(loaded, false).columns.single().first)
         assertEquals("<same_result>", CYLPanelLogic.compare(loaded, loaded).summary)
         assertEquals(listOf("<column_on>", "<column_off>"), CYLPanelLogic.compare(loaded, loaded).columns.map { it.first })
-        assertEquals("<neither>", CYLPanelLogic.run(true, false, null, emptyList(), timedOut = true).rows.single().value)
+        assertEquals("<neither>", cylTimedOutRun(true, emptyList()).rows.single().value)
         assertEquals("<why_eventLog>", CYLPanelWords.reason("eventLog", "TODO"))
     }
 }

@@ -65,13 +65,13 @@ class CYLExamplePanelTest {
      */
     @Test
     fun aTimeoutIsNotARefusal() {
-        val expectFail = CYLPanelLogic.run(true, false, "did not finish loading in 30 s", emptyList(), timedOut = true)
+        val expectFail = cylTimedOutRun(true, emptyList())
         assertTrue(expectFail.timedOut)
         assertFalse(expectFail.passed)
         assertEquals("timed out: neither loaded nor refused", expectFail.rows[0].value)
         assertEquals("Timed out after 30 s: the page neither loaded nor was refused, so this is not a pass", CYLPanelLogic.single(expectFail, true).summary)
         assertEquals(CYLPanelStatus.Failed, CYLPanelLogic.statusOf(expectFail))
-        val plain = CYLPanelLogic.run(false, false, "x", listOf(row("host", true)), timedOut = true)
+        val plain = cylTimedOutRun(false, listOf(row("host", true)))
         assertEquals("0/2", plain.score)
         assertEquals("page did not load", plain.rows[1].value)
         // [EN] A refusal still passes a case that expects it. [CN] 被拒绝仍然让期望被拒绝的用例通过。
