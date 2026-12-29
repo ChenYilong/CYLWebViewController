@@ -62,7 +62,8 @@ class CYLLocalServerTest {
         s.route("/boom") { error("bad") }
         s.start()
         assertEquals("long", call(s.origin() + "/a/b/c").second)
-        assertEquals("short", call(s.origin() + "/ax").second)
+        assertEquals("short", call(s.origin() + "/a/x").second)
+        assertEquals(404, call(s.origin() + "/ax").first)
         assertEquals(404, call(s.origin() + "/nothing").first)
         assertEquals(500, call(s.origin() + "/boom").first)
     }
@@ -77,6 +78,20 @@ class CYLLocalServerTest {
         assertEquals(200, call(s.origin() + "/?token=secret").first)
         assertEquals(200, call(s.origin() + "/", headers = mapOf("x-cyl-token" to "secret")).first)
         assertEquals(32, CYLLocalServer.randomToken().length)
+    }
+
+    // [EN] A token that cannot be percent-decoded is a wrong token, not a server error. [CN] 无法百分号解码的令牌是错误的令牌，而不是服务器错误。
+    @Test
+    fun aMalformedTokenIs403() {
+        val s = server(token = "secret")
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        for (bad in listOf("%zz", "%", "secret%2", "%g0")) {
+            val answer = raw(s.port, "GET /?token=$bad HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".toByteArray())
+            assertTrue("$bad: $answer", answer.startsWith("HTTP/1.1 403"))
+        }
+        val header = raw(s.port, "GET /?token=%zz HTTP/1.1\r\nHost: localhost\r\nx-cyl-token: secret\r\nConnection: close\r\n\r\n".toByteArray())
+        assertTrue(header, header.startsWith("HTTP/1.1 200"))
     }
 
     @Test
@@ -104,6 +119,72 @@ class CYLLocalServerTest {
         assertEquals(404, call(s.origin() + "/web/none.js").first)
         assertEquals("text/javascript; charset=utf-8", CYLLocalServer.mimeOf("a.js"))
         assertEquals("application/json; charset=utf-8", CYLLocalServer.mimeOf("a.JSON"))
+    }
+
+    // [EN] A prefix without its closing slash, and a doubled slash, name the same file. [CN] 不带末尾斜杠的前缀以及重复的斜杠指向同一个文件。
+    @Test
+    fun assetRouteAsksForAFileWithoutADoubledSlash() {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val bare = server()
+        bare.assetRoute("/web", everyFile(asked), root = "web")
+        bare.start()
+        assertEquals("HTTP/1.1 200 OK", status(bare, "/web/index.html"))
+        val slashed = server()
+        slashed.assetRoute("/web/", everyFile(asked), root = "web")
+        slashed.start()
+        assertEquals("HTTP/1.1 200 OK", status(slashed, "/web//index.html"))
+        assertEquals("HTTP/1.1 404 Not Found", status(slashed, "/web//../secret"))
+        assertEquals(listOf("web/index.html", "web/index.html"), asked.toList())
+    }
+
+    // [EN] A route matches whole path parts, as on iOS. [CN] 路由按完整路径段匹配，与 iOS 一致。
+    @Test
+    fun aRouteMatchesWholePathPartsOnly() {
+        val s = server()
+        s.route("/echo") { CYLLocalResponse("echo") }
+        s.route("/dir/") { CYLLocalResponse("dir") }
+        s.start()
+        assertEquals("echo", call(s.origin() + "/echo").second)
+        assertEquals("echo", call(s.origin() + "/echo?a=1").second)
+        assertEquals("echo", call(s.origin() + "/echo/").second)
+        assertEquals("echo", call(s.origin() + "/echo/x").second)
+        assertEquals(404, call(s.origin() + "/echoes").first)
+        assertEquals(404, call(s.origin() + "/echo.json").first)
+        assertEquals("dir", call(s.origin() + "/dir/").second)
+        assertEquals("dir", call(s.origin() + "/dir/a").second)
+        assertEquals(404, call(s.origin() + "/dir").first)
+    }
+
+    /** [EN] An asset source that has every file it is asked for, and remembers the names. [CN] 任何被请求的文件都存在的资源来源，并记录文件名。 */
+    private fun everyFile(asked: MutableList<String>) = CYLLocalAssets { path -> asked += path; path.byteInputStream() }
+
+    private fun status(s: CYLLocalServer, path: String) = raw(s.port, "GET $path HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".toByteArray()).substringBefore("\r\n")
+
+    // [EN] Every written form of a parent step is refused before the asset source is asked. [CN] 任何写法的上级目录步骤都在访问资源来源之前被拒绝。
+    @Test
+    fun assetRouteRefusesEveryFormOfAParentStep() {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val s = server()
+        s.assetRoute("/web/", everyFile(asked), root = "web")
+        s.start()
+        for (path in listOf(
+            "/web/../secret", "/web/a/../../secret", "/web/..", "/web/a/..",
+            "/web/%2e%2e/secret", "/web/%2E%2E/secret", "/web/.%2e/secret", "/web/%2e%2e%2fsecret", "/web/..%2Fsecret", "/web/a%2f..%2f..%2fsecret",
+            "/web/..%5csecret", "/web/%2e%2e%5csecret", "/web/a%5cb", "/web/..\\secret", "/web/a%00.html", "/web/%zz", "/web/100%",
+        )) assertEquals(path, "HTTP/1.1 404 Not Found", status(s, path))
+        assertEquals(emptyList<String>(), asked.toList())
+    }
+
+    // [EN] Two dots inside a name are a name; the path is percent-decoded once, so `%252e%252e` is a folder of that name. [CN] 文件名内的两个点只是文件名；路径只做一次百分号解码，因此 `%252e%252e` 是同名文件夹。
+    @Test
+    fun assetRouteServesDotsInNamesAndDecodesOnce() {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val s = server()
+        s.assetRoute("/web/", everyFile(asked), root = "web")
+        s.start()
+        for (path in listOf("/web/a..b.txt", "/web/..a", "/web/a..", "/web/...", "/web/my%20file+1.txt", "/web/%E4%B8%AD.txt", "/web/%252e%252e/x", "/web/sub%2fx.js"))
+            assertEquals(path, "HTTP/1.1 200 OK", status(s, path))
+        assertEquals(listOf("web/a..b.txt", "web/..a", "web/a..", "web/...", "web/my file+1.txt", "web/\u4e2d.txt", "web/%2e%2e/x", "web/sub/x.js"), asked.toList())
     }
 
     @Test
@@ -139,6 +220,84 @@ class CYLLocalServerTest {
         assumeTrue("no non-loopback IPv4 address", other != null)
         val result = runCatching { Socket().use { it.connect(InetSocketAddress(other, s.port), 1000) } }.exceptionOrNull()
         assertTrue("reachable on ${other!!.hostAddress}: $result", result is ConnectException || result is java.net.SocketTimeoutException)
+    }
+
+    // [EN] A page of `localhost` asks `::1` first, so the server holds its port on both loopback addresses. [CN] `localhost` 的页面先访问 `::1`，因此服务在两个回环地址上都占用端口。
+    @Test
+    fun listensOnBothLoopbackAddresses() {
+        assumeTrue("no IPv6 loopback", ipv6Holder(0)?.also { it.close() } != null)
+        val s = server()
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        assertEquals(200, call("http://[::1]:${s.port}/").first)
+        assertEquals(200, call(s.origin("127.0.0.1") + "/").first)
+        assertEquals(null, ipv6Holder(s.port))
+    }
+
+    @Test
+    fun aPortHeldOnTheIpv6LoopbackIsNotUsed() {
+        val held = ipv6Holder(0)
+        assumeTrue("no IPv6 loopback", held != null)
+        held!!.use {
+            val free = java.net.ServerSocket(0).use { socket -> socket.localPort }
+            val ports = ArrayDeque(listOf(it.localPort, free))
+            val s = server().apply { choosePort = { ports.removeFirst() } }
+            assertEquals(free, s.start())
+            val stuck = server().apply { choosePort = { it.localPort } }
+            assertTrue(runCatching { stuck.start() }.isFailure)
+            assertFalse(stuck.isRunning)
+        }
+    }
+
+    private fun ipv6Holder(port: Int): java.net.ServerSocket? = runCatching {
+        java.net.ServerSocket().apply { bind(InetSocketAddress("::1", port)) }
+    }.getOrNull()
+
+    @Test
+    fun theLogKeepsOnlyTheStartOfABody() {
+        val s = server()
+        s.start()
+        assertEquals(404, call(s.origin() + "/nowhere", "POST", "x".repeat(100_000)).first)
+        call(s.origin() + "/nowhere", "POST", "short")
+        assertEquals(4096, s.requests[0].body.size)
+        assertTrue(s.requests[0].bodyCut)
+        assertEquals("short", s.requests[1].bodyText)
+        assertFalse(s.requests[1].bodyCut)
+    }
+
+    @Test
+    fun aHandlerStillGetsTheWholeBody() {
+        val s = server()
+        s.route("/size") { CYLLocalResponse("${it.body.size}") }
+        s.start()
+        assertEquals("100000", call(s.origin() + "/size", "POST", "x".repeat(100_000)).second)
+    }
+
+    @Test
+    fun aServerWithItsLogOffKeepsNothing() {
+        val s = server().apply { logsRequests = false }
+        s.start()
+        call(s.origin() + "/nowhere")
+        assertEquals(0, s.requests.size)
+    }
+
+    // [EN] A web page that points its own name at 127.0.0.1 is refused. [CN] 把自己的域名指向 127.0.0.1 的网页会被拒绝。
+    @Test
+    fun onlyTheLoopbackNamesAndTheAppsNamesAreAnswered() {
+        val s = CYLLocalServer(allowedHosts = listOf("Api.cyl.test")).also { servers += it }
+        s.route("/") { CYLLocalResponse("ok") }
+        s.start()
+        fun status(host: String?): String {
+            val line = if (host == null) "" else "Host: $host\r\n"
+            return raw(s.port, "GET / HTTP/1.1\r\n${line}Connection: close\r\n\r\n".toByteArray()).substringAfter(' ').take(3)
+        }
+        for (host in listOf("127.0.0.1", "127.0.0.1:${s.port}", "LocalHost:80", "[::1]", "[::1]:${s.port}", "api.cyl.test:9")) assertEquals(host, "200", status(host))
+        for (host in listOf("other.example", "other.example:${s.port}", "api.cyl.test.other.example", "[::2]", "", null)) assertEquals("$host", "403", status(host))
+    }
+
+    @Test
+    fun anEmptyTokenIsRefused() {
+        assertTrue(runCatching { CYLLocalServer("") }.exceptionOrNull() is IllegalArgumentException)
     }
 
     @Test
@@ -295,5 +454,49 @@ class CYLLocalServerTest {
         assertTrue(latch.await(10, java.util.concurrent.TimeUnit.SECONDS))
         assertEquals(s.port, result!!.getOrThrow())
         assertTrue(s.isRunning)
+    }
+
+    @Test
+    fun stopDoesNotWaitForARunningHandler() {
+        val s = server()
+        val running = java.util.concurrent.CountDownLatch(1)
+        s.route("/sleep") { running.countDown(); Thread.sleep(5_000); CYLLocalResponse("late") }
+        val port = s.start()
+        kotlin.concurrent.thread(isDaemon = true) { runCatching { java.net.URL("http://127.0.0.1:$port/sleep").readText() } }
+        org.junit.Assert.assertTrue(running.await(3, java.util.concurrent.TimeUnit.SECONDS))
+        val before = System.nanoTime()
+        s.stop()
+        val millis = (System.nanoTime() - before) / 1_000_000
+        org.junit.Assert.assertTrue("stop took $millis ms", millis < 600)
+    }
+
+    private fun answer(s: CYLLocalServer, path: String, cookie: String? = null): HttpURLConnection =
+        (URL(s.origin() + path).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            if (cookie != null) setRequestProperty("Cookie", cookie)
+            responseCode
+        }
+
+    @Test
+    fun theTestCookiesLastAMinute() {
+        val s = server()
+        CYLLocalServerExampleRoutes.addTo(s)
+        s.start()
+        for ((path, cookie) in listOf("/cookie" to "cylLocal=1", "/sso/start" to "sid=chain", "/sso/hop" to "hop=chain")) {
+            assertEquals("$cookie; Path=/; Max-Age=60", answer(s, path).getHeaderField("Set-Cookie"))
+        }
+    }
+
+    // [EN] An app without the example pages gets the values as text, not a 404. [CN] 没有示例页面的应用得到文本形式的值，而不是 404。
+    @Test
+    fun theSignOnChainEndsInTextWithoutItsPage() {
+        val s = server()
+        CYLLocalServerExampleRoutes.addTo(s)
+        s.start()
+        val alone = answer(s, "/sso/final?start=a&hop=b", "sid=chain; hop=chain")
+        assertEquals(200, alone.responseCode)
+        assertEquals("start: a\nhop: b\nfinal: sid=chain; hop=chain", alone.inputStream.bufferedReader().readText())
+        s.assetRoute("/web/", { java.io.ByteArrayInputStream(it.toByteArray()) }, root = "web")
+        assertEquals(302, answer(s, "/sso/final?start=a&hop=b").responseCode)
     }
 }

@@ -317,6 +317,56 @@ function normalizeMethod(method) {
   return methods.indexOf(upcased) > -1 ? upcased : method
 }
 
+// The `referrer` of the options, as a browser takes it: '' sends none; an address of the page's own origin is the claim;
+// another origin or "about:client" means the page's own address (kept as "about:client"); an address that cannot be parsed is a TypeError.
+// 按浏览器的方式处理选项中的 `referrer`：'' 表示不发送；页面自身源的地址作为声明值；其他源或 "about:client" 表示页面自身的地址
+// （保留为 "about:client"）；无法解析的地址抛 TypeError。
+function parseReferrer(value) {
+  value = String(value)
+  if (value === '' || value === 'about:client') {
+    return value
+  }
+  var parsed
+  try {
+    parsed = new URL(value, (self.document && self.document.baseURI) || self.location.href)
+  } catch (e) {
+    throw new TypeError("Referrer '" + value + "' is not a valid URL")
+  }
+  if (pageOrigin === 'null' || parsed.origin !== pageOrigin) {
+    return 'about:client'
+  }
+  parsed.username = ''
+  parsed.password = ''
+  return parsed.href
+}
+
+// The origin of the page, read once at load: a page variable named `origin` must not change it. In an about:srcdoc document
+// `self.origin` is the parent's origin.
+// 页面的源，加载时读取一次：页面中名为 `origin` 的变量不应改变它。about:srcdoc 文档中 `self.origin` 为父页面的源。
+var pageOrigin = (function() {
+  try {
+    return self.origin || new URL(self.location.href).origin
+  } catch (e) {
+    return 'null'
+  }
+})()
+
+// A copy with options of its own starts again from the page's referrer and an empty policy, as in a browser.
+// 带有自身选项的副本重新从页面的 referrer 与空策略开始，与浏览器一致。
+// Only the members of RequestInit count, and only with a value: {signal: undefined} is no option.
+// 只有 RequestInit 的成员且带值时才算：{signal: undefined} 不是选项。
+var REQUEST_INIT_MEMBERS = ['body', 'cache', 'credentials', 'duplex', 'headers', 'integrity', 'keepalive', 'method', 'mode',
+  'priority', 'redirect', 'referrer', 'referrerPolicy', 'signal', 'window']
+
+function hasMembers(options) {
+  for (var i = 0; i < REQUEST_INIT_MEMBERS.length; i++) {
+    if (options[REQUEST_INIT_MEMBERS[i]] !== undefined) {
+      return true
+    }
+  }
+  return false
+}
+
 export function Request(input, options) {
   options = options || {}
   var body = options.body
@@ -333,6 +383,9 @@ export function Request(input, options) {
     this.method = input.method
     this.mode = input.mode
     this.signal = input.signal
+    this.keepalive = input.keepalive
+    this.referrer = hasMembers(options) ? 'about:client' : input.referrer
+    this.referrerPolicy = hasMembers(options) ? '' : input.referrerPolicy
     if (!body && input._bodyInit != null) {
       body = input._bodyInit
       input.bodyUsed = true
@@ -348,7 +401,9 @@ export function Request(input, options) {
   this.method = normalizeMethod(options.method || this.method || 'GET')
   this.mode = options.mode || this.mode || null
   this.signal = options.signal || this.signal
-  this.referrer = null
+  this.keepalive = options.keepalive !== undefined ? !!options.keepalive : !!this.keepalive
+  this.referrer = options.referrer !== undefined ? parseReferrer(options.referrer) : this.referrer !== undefined ? this.referrer : 'about:client'
+  this.referrerPolicy = options.referrerPolicy !== undefined ? options.referrerPolicy : this.referrerPolicy || ''
 
   if ((this.method === 'GET' || this.method === 'HEAD') && body) {
     throw new TypeError('Body not allowed for GET or HEAD requests')
@@ -357,7 +412,10 @@ export function Request(input, options) {
 }
 
 Request.prototype.clone = function() {
-  return new Request(this, {body: this._bodyInit})
+  var copy = new Request(this, {body: this._bodyInit})
+  copy.referrer = this.referrer
+  copy.referrerPolicy = this.referrerPolicy
+  return copy
 }
 
 function decode(body) {
@@ -496,13 +554,35 @@ export function fetch(input, init) {
 
     function fixUrl(url) {
       try {
-        return url === '' && self.location.href ? self.location.href : url
+        // In an about: document (srcdoc) the address of the page is not one a request can go to: the empty text
+        // stays, and resolves against the base address.
+        // A <base href> decides the same way.
+        var based = self.document && self.document.querySelector && self.document.querySelector('base[href]')
+        return url === '' && !based && self.location.protocol !== 'about:' && self.location.href ? self.location.href : url
       } catch (e) {
         return url
       }
     }
 
     xhr.open(request.method, fixUrl(request.url), true)
+
+    var referrerPolicy = request.referrer === '' ? 'no-referrer' : request.referrerPolicy
+    if (referrerPolicy) {
+      xhr.cylReferrerPolicy = referrerPolicy
+    }
+    if (request.referrer && request.referrer !== 'about:client') {
+      xhr.cylReferrer = request.referrer
+    }
+
+    if (request.keepalive) {
+      // The request outlives the page: native code does not cancel it. A page that is being left runs no more timers, so
+      // the hook hands it over inside `send` when the body is text, URLSearchParams, ArrayBuffer or FormData without
+      // files. A Blob or File is read first, and is lost when the page is left before that.
+      // 页面离开后请求继续执行：原生不取消它。正在离开的页面不再执行定时器，因此 body 为文本、URLSearchParams、ArrayBuffer 或不含文件的
+      // FormData 时，hook 在 `send` 内交出请求。Blob 或 File 需先读取，读取完成前离开页面则请求丢失。
+      xhr.cylKeepalive = true
+      xhr.sendNow = true
+    }
 
     if (request.credentials === 'include') {
       xhr.withCredentials = true

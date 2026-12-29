@@ -1,4 +1,4 @@
-// [EN] The ajax module with a fake network, cookie store and codec. UNVERIFIED on a device. [CN] 用替身网络、Cookie 存储与编解码测试 ajax 模块；未在设备上验证。
+// [EN] The ajax module with a fake network, cookie store and codec. The module has run on an emulator, not on a physical device. [CN] 用替身网络、Cookie 存储与编解码测试 ajax 模块；该模块在模拟器上运行过，未在真机上运行。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './cyl-ts-import.mjs';
@@ -919,4 +919,288 @@ test('the headers of another origin are only the safe and the exposed ones', asy
   assert.ok(all.includes('x-shown') && all.includes('x-hidden') && !all.includes('set-cookie'), String(all));
   assert.deepEqual(await names(other, '*', true), ['cache-control', 'content-type']);
   assert.ok((await names('https://app.example/x', null, false)).includes('x-hidden'));
+});
+
+test('an empty referer from the page sends none', async () => {
+  const { cylAjaxReferer } = await import('../src/main/ets/CYLJSBridgeAjaxModule.ts');
+  assert.equal(cylAjaxReferer('', 'https://a.test', 'https://a.test/x'), null);
+  assert.equal(cylAjaxReferer('', 'https://a.test', 'https://b.test/x'), null);
+});
+
+test('the states before the last one name the address after the redirects', async () => {
+  const t = await run((r, n) => n === 1 ? reply(302, { location: '/landing#top' }) : reply(200, {}, 'ok'), { url: 'https://app.example/go' });
+  const named = t.props().filter((p) => p.readyState >= 2).map((p) => [p.readyState, p.responseURL]);
+  assert.deepEqual(named, [2, 3, 4].map((state) => [state, 'https://app.example/landing']));
+});
+
+test('a new page keeps a sent keepalive request running, with no message to the page', async () => {
+  const answers = [];
+  const t = make(() => new Promise((resolve) => answers.push(resolve)));
+  const events = [];
+  t.mod.eventHandler = (event, info) => events.push([event, info]);
+  t.call('open', { id: 1, method: 'GET', url: '/kept', href: page, async: true, keepalive: true });
+  t.call('send', { id: 1 });
+  t.call('open', { id: 2, method: 'GET', url: '/other', href: page, async: true });
+  t.call('send', { id: 2 });
+  t.call('open', { id: 3, method: 'GET', url: '/never-sent', href: page, async: true, keepalive: true });
+  const before = t.scripts.length;
+  t.mod.cancelAll(true);
+  assert.deepEqual(t.aborted, [token(2)]);
+  answers.forEach((resolve) => resolve(reply(200)));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(t.scripts.length, before);
+  // [EN] Only the keepalive request is reported; nothing of its body reaches a page. [CN] 只上报 keepalive 请求；其 body 不交给任何页面。
+  assert.deepEqual(events.map(([event, info]) => [event, info.status, info.size]), [['requestFinished', 200, 0]]);
+});
+
+test('cancelAll of a switched-off hook ends keepalive requests too', () => {
+  const t = make(() => new Promise(() => {}));
+  t.call('open', { id: 1, method: 'GET', url: '/kept', href: page, async: true, keepalive: true });
+  t.call('send', { id: 1 });
+  t.mod.cancelAll();
+  assert.deepEqual(t.aborted, [token(1)]);
+});
+
+// [EN] The pools of the real transport: kept requests to a silent server leave the slots of the new page free.
+// [CN] 真实传输层的并发池：发往无响应服务器的保留请求不占用新页面的名额。
+test('keepalive requests have their own slots, so six silent ones do not block the next page', async () => {
+  const { CYLAjaxPools } = await import('../src/main/ets/CYLAjaxSlots.ts');
+  const pools = new CYLAjaxPools(6, 2);
+  const started = [], flags = [];
+  const transport = {
+    send: (r) => { flags.push(r.keepalive === true); return pools.run(r.token, r.keepalive === true, () => { started.push(r.url); return new Promise(() => {}); }); },
+    abort: (t) => pools.abort(t),
+  };
+  const mod = new m.CYLJSBridgeAjaxModule(() => {}, transport, { cookieHeader: () => null, setCookie: () => {} }, codec);
+  const call = (name, params) => mod.methods.get(name)(params, null, 'https://example.com');
+  const send = (id, url, keepalive) => { call('open', { id, method: 'GET', url, href: page, async: true, keepalive }); call('send', { id }); };
+  for (let id = 1; id <= 6; id++) send(id, '/kept' + id, true);
+  mod.cancelAll(true);
+  send(7, '/next', false);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(started.at(-1), 'https://example.com/next');
+  assert.equal(started.length, 3);
+  assert.deepEqual(flags.slice(0, 6), Array(6).fill(true));
+});
+
+test('the preflight of a keepalive request uses its slots too', async () => {
+  const t = make(() => new Promise(() => {}));
+  t.call('open', { id: 1, method: 'PUT', url: 'https://other.example/x', href: page, async: true, keepalive: true });
+  t.call('send', { id: 1 });
+  assert.deepEqual([t.sent[0].method, t.sent[0].keepalive], ['OPTIONS', true]);
+});
+
+// [EN] `abort` reaches the keepalive slots too: a running request is cancelled, a waiting one never starts. [CN] `abort` 同样作用于 keepalive 名额：运行中的请求被取消，等待中的不会启动。
+test('abort reaches the running and the waiting keepalive requests', async () => {
+  const { CYLAjaxPools } = await import('../src/main/ets/CYLAjaxSlots.ts');
+  const pools = new CYLAjaxPools(6, 2);
+  const log = [];
+  for (const id of ['1', '2', '3', '4']) {
+    pools.run(id, true, (onAbort) => new Promise((resolve, reject) => {
+      log.push('start ' + id);
+      onAbort(() => { log.push('cancel ' + id); reject(new Error('aborted')); });
+    })).catch(() => log.push('end ' + id));
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  pools.abort('3');
+  pools.abort('1');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([...log].sort(), ['cancel 1', 'end 1', 'end 3', 'start 1', 'start 2', 'start 4']);
+});
+
+// [EN] `ajaxMaxResponseBytes` with binary answers: the limit itself passes as bytes, one byte more is an error with no data.
+// [CN] 二进制应答与 `ajaxMaxResponseBytes`：恰好等于上限按字节返回，多一个字节则报错且不带数据。
+test('a binary answer at ajaxMaxResponseBytes arrives whole, one byte above it is refused', async () => {
+  const bytes = (n) => Uint8Array.from({ length: n }, (_, i) => (i * 7 + 200) % 256);
+  for (const responseType of ['arraybuffer', 'blob']) {
+    for (const [size, fits] of [[16, true], [17, false]]) {
+      const t = make(() => ({ ...reply(200, { 'Content-Type': 'application/octet-stream' }), body: bytes(size) }));
+      t.mod.maxResponseBytes = 16;
+      t.call('open', { id: 1, method: 'GET', url: '/bin', href: page, async: true });
+      t.call('send', { id: 1, responseType });
+      await t.done();
+      assert.equal(t.sent[0].maxResponseBytes, 16);
+      const last = t.props().at(-1);
+      const name = responseType + ' ' + size;
+      if (fits) {
+        assert.equal(last.status, 200, name);
+        assert.equal(last.responseText, '', name);
+        assert.deepEqual(Buffer.from(last.responseBase64, 'base64'), Buffer.from(bytes(size)), name);
+      } else {
+        assert.equal(last.errorType, 'error', name);
+        assert.equal(last.status, 0, name);
+        assert.equal('responseBase64' in last, false, name);
+      }
+    }
+  }
+});
+
+// [EN] `requestFinished` / `requestFailed`: one for each hooked request, none for a request the page aborts.
+// [CN] `requestFinished` / `requestFailed`：每个被接管请求恰好一个；页面中止的请求没有。
+const observed = (answer) => {
+  const t = make(answer);
+  const events = [];
+  t.mod.eventHandler = (event, info) => events.push([event, info]);
+  return { ...t, events };
+};
+
+test('a finished request is reported with its method, final address, status, body size and time, and nothing else', async () => {
+  const t = observed((r, n) => n === 1 ? reply(302, { Location: '/home#top' }) : reply(200, {}, 'home'));
+  t.call('open', { id: 1, method: 'post', url: 'https://user:secret@example.com/session', href: page, async: true });
+  t.call('send', { id: 1, bodyType: 'String', value: 'x' });
+  await t.done();
+  assert.equal(t.events.length, 1);
+  const [event, info] = t.events[0];
+  assert.equal(event, 'requestFinished');
+  assert.deepEqual(Object.keys(info).sort(), ['method', 'size', 'status', 'time', 'url']);
+  assert.deepEqual([info.method, info.url, info.status, info.size], ['POST', 'https://example.com/home', 200, 4]);
+  assert.ok(Number.isInteger(info.time) && info.time >= 0);
+});
+
+test('a status of 400 or more is a finished request', async () => {
+  const t = observed(() => reply(503, {}, 'busy'));
+  t.call('open', { id: 1, method: 'GET', url: '/x', href: page, async: true });
+  t.call('send', { id: 1 });
+  await t.done();
+  assert.deepEqual(t.events.map(([event, info]) => [event, info.status]), [['requestFinished', 503]]);
+});
+
+test('every failure and refusal is one requestFailed with the address and a text', async () => {
+  const t = observed(() => Promise.reject(Object.assign(new Error('down'), { code: 7 })));
+  const only = async (id, url) => {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(t.events.length, 1, url);
+    const [event, info] = t.events.pop();
+    assert.equal(event, 'requestFailed');
+    assert.deepEqual(Object.keys(info).sort(), ['error', 'url']);
+    assert.equal(info.url, url);
+    assert.ok(info.error.length > 0, id);
+  };
+  t.call('open', { id: 1, method: 'GET', url: '/down', href: page, async: true });
+  t.call('send', { id: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  // [EN] The app gets the real message, as on iOS; the page keeps its fixed text. [CN] App 得到原始错误消息（同 iOS）；页面仍是固定文本。
+  assert.match(t.events[0][1].error, /down/);
+  assert.equal(t.props().at(-1).statusText, 'network error 7');
+  await only(1, 'https://example.com/down');
+  t.call('open', { id: 2, method: 'BREW', url: '/brew#x', href: page, async: true });
+  await only(2, 'https://example.com/brew');
+  t.call('open', { id: 3, method: 'GET', url: '/sync', href: page, async: false });
+  t.call('send', { id: 3 }, () => {});
+  await only(3, 'https://example.com/sync');
+  t.mod.pageHooked = () => false;
+  t.call('open', { id: 4, method: 'GET', url: '/outside', href: page, async: true });
+  t.call('send', { id: 4 });
+  await only(4, 'https://example.com/outside');
+});
+
+// [EN] The hook's `xhr.timeout` timer ends a request with `abort` and `timedOut`: a failure for the app, as on iOS. [CN] hook 的 `xhr.timeout` 计时器以带 `timedOut` 的 `abort` 结束请求：对 App 而言是失败（同 iOS）。
+test('a page timeout is one failed request; the next request with the same id is not marked', async () => {
+  const answers = [];
+  const t = observed(() => new Promise((resolve) => answers.push(resolve)));
+  t.call('open', { id: 1, method: 'GET', url: '/slow', href: page, async: true });
+  t.call('send', { id: 1 });
+  t.call('abort', { id: 1, timedOut: true });
+  answers[0](reply(200));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(t.events, [['requestFailed', { url: 'https://example.com/slow', error: 'The request timed out.' }]]);
+  t.events.length = 0;
+  t.call('open', { id: 1, method: 'GET', url: '/next', href: page, async: true });
+  t.call('send', { id: 1 });
+  answers[1](reply(200, {}, 'ok'));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(t.events.map(([event]) => event), ['requestFinished']);
+});
+
+// [EN] The native request has the same limit as the page and can give up first. [CN] 原生请求与页面时限相同，可能先放弃。
+test('a native HTTP timeout ends as a timeout, with the same report', async () => {
+  const t = observed(() => { throw Object.assign(new Error('Timeout was reached'), { code: 1007900028 }); });
+  t.call('open', { id: 1, method: 'GET', url: '/slow', href: page, async: true });
+  t.call('send', { id: 1, timeout: 1000 });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(t.events, [['requestFailed', { url: 'https://example.com/slow', error: 'The request timed out.' }]]);
+  assert.equal(t.props().at(-1).errorType, 'timeout');
+});
+
+// [EN] The page's timer can run out while it still reads a large body: `send` never comes. [CN] 页面读取大请求体时计时器可能已到期：`send` 不会到来。
+test('a page timeout before send is one failed request, and nothing is sent afterwards', async () => {
+  let sends = 0;
+  const t = observed(() => { sends++; return reply(200); });
+  t.call('open', { id: 1, method: 'POST', url: '/upload', href: page, async: true });
+  t.call('abort', { id: 1, timedOut: true });
+  t.call('send', { id: 1 });
+  t.call('abort', { id: 1, timedOut: true });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(t.events, [['requestFailed', { url: 'https://example.com/upload', error: 'The request timed out.' }]]);
+  assert.equal(sends, 0);
+});
+
+test('a request the page aborts reports nothing, and a handler that throws does not stop the answer', async () => {
+  const answers = [];
+  const t = observed(() => new Promise((resolve) => answers.push(resolve)));
+  t.call('open', { id: 1, method: 'GET', url: '/a', href: page, async: true });
+  t.call('send', { id: 1 });
+  t.call('abort', { id: 1 });
+  answers[0](reply(200));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(t.events, []);
+  t.mod.eventHandler = () => { throw new Error('the app'); };
+  t.call('open', { id: 2, method: 'GET', url: '/b', href: page, async: true });
+  t.call('send', { id: 2 });
+  answers[1](reply(200, {}, 'ok'));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(t.props().at(-1).responseText, 'ok');
+});
+
+test('a page switch of an allowed page is told to the app, with the page’s address', () => {
+  const t = observed(reply(200, {}, 'ok'));
+  t.mod.pageAddress = () => 'https://user:secret@example.com/a#b';
+  const answers = [];
+  t.call('setAjaxHookEnabled', { enable: 0 }, (r) => answers.push(r.enabled));
+  t.call('setAjaxHookEnabled', { enable: 1 }, (r) => answers.push(r.enabled), 'https://frame.example');
+  assert.deepEqual(answers, [false, true]);
+  assert.deepEqual(t.events, [['pageSwitchedHook', { enabled: false, url: 'https://example.com/a' }], ['pageSwitchedHook', { enabled: true, url: 'https://example.com/a' }]]);
+});
+
+test('a switch of the app, a sync one or one of a page outside the rules is not reported', () => {
+  const t = observed(reply(200, {}, 'ok'));
+  t.mod.pageHooked = (caller) => caller !== 'https://ads.example';
+  const answers = [];
+  const cb = (r) => answers.push(r.enabled);
+  t.call('setAjaxHookEnabled', { enable: 1 }, cb, null);
+  t.call('setAjaxHookEnabled', { enable: 1 }, cb, 'https://ads.example');
+  t.mod.methods.get('setAjaxHookEnabled')({ enable: 1 }, cb, 'https://example.com', true);
+  assert.deepEqual(answers, [false, false]);
+  assert.deepEqual(t.events, []);
+});
+
+// [EN] A page given with loadData: the web view reports `about:blank` for the caller and the page shown, so the top page is asked. [CN] 以 loadData 给出的页面：WebView 对调用方与当前页面都只报告 `about:blank`，因此向顶层页面询问。
+const rules = await import('../src/main/ets/CYLAjaxPageRules.ts');
+async function aboutCall(included, excluded, ask, { anyOrigin = true, caller = 'about:blank' } = {}) {
+  const t = make(() => reply(200, { 'Access-Control-Allow-Origin': '*' }, 'x'), caller);
+  if (ask !== null) t.mod.askTopOrigin = ask;
+  if (anyOrigin) m.cylAjaxServeOtherOrigins?.(t.mod);
+  t.mod.pageAddress = () => 'about:blank';
+  t.mod.pageHooked = (from, shown) => rules.cylAjaxHookApplies(included, excluded, from, shown);
+  t.call('open', { id: 1, method: 'GET', url: 'https://api.example/x', async: true });
+  t.call('send', { id: 1 });
+  await t.done();
+  return t.sent.length;
+}
+
+test('an about: caller of a loadData page is judged by the address of the top page', async () => {
+  const top = async () => '"https://b.example/"';
+  assert.equal(await aboutCall(['https://a.example'], [], top), 0);
+  assert.equal(await aboutCall(['*'], ['https://b.example'], top), 0);
+  assert.equal(await aboutCall(['https://b.example'], [], top), 1);
+  assert.equal(await aboutCall(['https://a.example'], [], async () => 'null'), 0, 'a data: page');
+  assert.equal(await aboutCall(['*'], ['https://b.example'], async () => { throw new Error('no page'); }), 0, 'no answer');
+  assert.equal(await aboutCall(['*'], ['https://b.example'], null), 0, 'nothing to ask');
+});
+
+test('asking for the rules does not refuse a frame of another origin', async () => {
+  const top = async () => '"https://b.example/"';
+  assert.equal(await aboutCall(['*'], ['https://ads.example'], top, { caller: 'https://other.example/f' }), 1);
+  assert.equal(await aboutCall(['*'], ['https://ads.example'], () => new Promise(() => {}), { caller: 'https://other.example/f' }), 1, 'does not wait');
+  assert.equal(await aboutCall(['*'], ['https://ads.example'], top, { anyOrigin: false, caller: 'https://other.example/f' }), 0, 'below API 20');
 });

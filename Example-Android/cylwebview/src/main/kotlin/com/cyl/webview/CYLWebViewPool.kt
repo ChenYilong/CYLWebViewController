@@ -137,6 +137,7 @@ object CYLWebViewPool {
     fun take(context: Context): CYLWebView {
         checkMainThread()
         val webView = poolFor(context).take()
+        webView.pooledHistory.taken()
         (webView.context as? MutableContextWrapper)?.baseContext = context
         return webView
     }
@@ -187,6 +188,9 @@ object CYLWebViewPool {
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.stopLoading()
         webView.onRenderProcessGone = null
+        webView.fileRequest.cancel()
+        webView.activityProvider = null
+        webView.hostFileChooserOpener = null
         webView.webViewClient = CYLWebViewClient()
         webView.webChromeClient = CYLWebChromeClient()
         // [EN] What the last user put on the engine goes away, or it would keep that screen alive: its modules, its
@@ -203,14 +207,14 @@ object CYLWebViewPool {
         webView.engine.bridgeReadyCallback = null
         webView.engine.pageStartedCallback = null
         webView.engine.releasePageResources()
-        // [EN] The old page goes away now; its history entries go when the first page of the next use has finished.
-        // [CN] 旧页面立即离开；其历史条目在下一次使用的第一个页面加载完成时清除。
+        // [EN] The old page goes away now; its history entries go when the first page of the next use is committed.
+        // [CN] 旧页面立即离开；其历史条目在下一次使用的第一个页面提交时清除。
         // [EN] `sessionStorage` belongs to the web view, not to the page: without this the next user's page of the
         //      same origin would read the last user's values.
         // [CN] `sessionStorage` 属于 WebView 而不是页面：不清除的话，下一个使用者的同源页面会读到上一个使用者的值。
         webView.evaluateJavascript("try { sessionStorage.clear() } catch (e) {}", null)
         webView.loadUrl("about:blank")
-        webView.clearsHistoryOnNextPage = true
+        webView.pooledHistory.givenBack()
         wrapper.baseContext = application
         return true
     }

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [EN] The Test panel's result and status words (CYLPanelWords). Quoted, so Android keeps their spaces. [CN] 测试面板的结果与状态文字（CYLPanelWords）。加引号使 Android 保留空格。 -->
+<resources>
+    <string name="cyl_word_not_run">"未运行"</string>
+    <string name="cyl_word_passed">"通过"</string>
+    <string name="cyl_word_failed">"失败"</string>
+    <string name="cyl_word_manual">"手动"</string>
+    <string name="cyl_word_not_ported">"未移植"</string>
+    <string name="cyl_word_summary_line">"通过 %1$d   失败 %2$d   未运行 %3$d"</string>
+    <string name="cyl_word_page_ended">"页面在 %1$d 秒内结束"</string>
+    <string name="cyl_word_neither">"超时：既未加载也未被拒绝"</string>
+    <string name="cyl_word_not_loaded_expected">"页面未加载：符合预期"</string>
+    <string name="cyl_word_it_loaded">"页面加载了"</string>
+    <string name="cyl_word_did_not_load">"未加载"</string>
+    <string name="cyl_word_page_loads">"页面加载"</string>
+    <string name="cyl_word_loaded">"已加载"</string>
+    <string name="cyl_word_page_did_not_load">"页面未加载"</string>
+    <string name="cyl_word_timed_out_after">"%1$d 秒后超时：页面既未加载也未被拒绝，不算通过"</string>
+    <string name="cyl_word_loaded_unexpectedly">"页面加载了，但本场景预期它不应加载"</string>
+    <string name="cyl_word_failed_otherwise">"页面没有加载，但错误不是本场景预期的那一种"</string>
+    <string name="cyl_word_checks_passed">"%1$s 项检查通过"</string>
+    <string name="cyl_word_checks_failed">"%1$s 项检查通过，失败：%2$s"</string>
+    <string name="cyl_word_column_result">"结果"</string>
+    <string name="cyl_word_column_on">"开"</string>
+    <string name="cyl_word_column_off">"关"</string>
+    <string name="cyl_word_same_result">"结果相同（开 %1$s，关 %2$s）：这个开关在这里无影响"</string>
+    <string name="cyl_word_switch_matters">"开 %1$s，关 %2$s：开关有影响（变化：%3$s）"</string>
+    <string name="cyl_word_timed_out">"超时"</string>
+    <string name="cyl_word_load_failed">"加载失败"</string>
+    <string name="cyl_word_load_limit">"%1$d 秒内未加载完成"</string>
+    <string name="cyl_word_no_web_view">"Browser 页没有 WebView"</string>
+    <string name="cyl_word_type_pairs">"请输入 host=ip，多组用逗号分隔"</string>
+    <string name="cyl_word_type_rule">"请输入来源规则，例如 https://github.com"</string>
+    <string name="cyl_word_no_host">"映射中缺少主机 %1$s"</string>
+    <string name="cyl_word_no_proxy">"此 WebView 不支持代理覆盖"</string>
+    <string name="cyl_word_no_switch">"没有开关 %1$s"</string>
+    <string name="cyl_word_side_by_side">"并排示例需要 compareSwitch"</string>
+    <string name="cyl_word_switch_on">"%1$s：已开启，%2$s"</string>
+    <string name="cyl_word_switch_off">"%1$s：已关闭，%2$s"</string>
+    <string name="cyl_word_effect_ajax">"从下次页面加载起生效"</string>
+    <string name="cyl_word_effect_mapping">"从下次加载起生效"</string>
+    <string name="cyl_word_effect_pool">"对下一个创建的 Browser 视图生效，当前视图不变"</string>
+    <string name="cyl_word_effect_events">"被接管请求的完成与失败列在开关下方"</string>
+    <string name="cyl_word_not_available_list">"Android 上不可用："</string>
+    <string name="cyl_word_why_cookieSetHook">"不适用：只有一个 cookie 存储"</string>
+    <string name="cyl_word_why_cookieGetHook">"不适用：只有一个 cookie 存储"</string>
+    <string name="cyl_word_why_cookieHookExcludedPages">"不适用：只有一个 cookie 存储"</string>
+    <string name="cyl_word_why_removeCookiesMissingInWebView">"不适用：只有一个 cookie 存储"</string>
+    <string name="cyl_word_why_cronetTransport">"待办：移植 CYLCURLNetworking"</string>
+    <string name="cyl_word_why_offlinePackage">"不适用：shouldInterceptRequest 由 App 使用"</string>
+    <string name="cyl_word_why_remoteBridgeScript">"待办：核心库尚未实现"</string>
+    <string name="cyl_word_mapping_not_applied">"未应用主机映射：没有输入映射"</string>
+</resources>

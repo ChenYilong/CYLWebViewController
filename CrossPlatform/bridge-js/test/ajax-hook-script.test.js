@@ -16,7 +16,7 @@ const vm = require('vm');
 const root = path.join(__dirname, '..', '..', '..');
 const script = require(path.join(root, 'scripts/sync-bridge-js.js')).buildAjaxHookScript();
 
-function page() {
+function page(options = {}) {
   const sent = [];
   const cookies = [];
   function Doc() {}
@@ -55,10 +55,15 @@ function page() {
     CYLJSBridgeNative: { postMessage(text) { sent.push(JSON.parse(text)); } },
   };
   window.window = window; window.self = window; window.top = window; window.parent = window;
+  if (options.frame) window.top = window.parent = {};
+  if (options.location) window.location = options.location;
+  window.origin = options.origin !== undefined ? options.origin : window.location.origin;
+  const fetch = () => 'the page\'s fetch';
+  window.fetch = fetch;
   document.location = window.location;
-  vm.runInNewContext(script, window, { filename: 'CYLJSBridgeAjaxHook.js' });
+  vm.runInNewContext((options.prefix || '') + script, window, { filename: 'CYLJSBridgeAjaxHook.js' });
   const ajax = () => sent.filter((message) => message.module === 'ajax');
-  return { window, sent, ajax, OriginXhr };
+  return { window, sent, ajax, OriginXhr, fetch };
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -150,4 +155,100 @@ test('a binary answer (responseBase64) reaches the page as an ArrayBuffer', asyn
   assert.ok(loaded);
   assert.ok(xhr.response instanceof ArrayBuffer, typeof xhr.response);
   assert.deepStrictEqual(Array.from(new Uint8Array(xhr.response)), [0, 1, 255]);
+});
+
+// [EN] `ajaxHookIncludedPageRules` / `ajaxHookExcludedPageRules`: native code puts them in front of the script; a page
+//      outside them keeps its own XMLHttpRequest and fetch, and the bridge. [CN] 原生把规则放在脚本前面；规则之外的页面保留自己的
+//      XMLHttpRequest 与 fetch，桥照常可用。
+const rulesPrefix = (included, excluded) => 'window.__CYLAjaxPageRules=' + JSON.stringify({ included, excluded }) + ';\n';
+
+function pageAt(address, included, excluded) {
+  // [EN] A blob: page has the origin of the address inside it. [CN] blob: 页面的源是其内部地址的源。
+  if (address.startsWith('blob:')) {
+    const origin = new URL(address.slice('blob:'.length)).origin;
+    return page({ prefix: rulesPrefix(included, excluded), location: { href: address, protocol: 'blob:', origin }, origin });
+  }
+  const match = /^([a-z]+):\/\/([^/]*)/.exec(address);
+  const file = address.startsWith('file:');
+  const location = match
+    ? { href: file ? address : address + '/p', protocol: match[1] + ':', origin: file ? 'null' : address }
+    : { href: 'data:text/html,x', protocol: 'data:', origin: 'null' };
+  return page({ prefix: rulesPrefix(included, excluded), location, origin: location.origin });
+}
+
+for (const c of require('./cyl_ajax_page_rules_cases.json')) {
+  test('page rules: ' + c.name, () => {
+    const p = pageAt(c.address, c.included, c.excluded);
+    assert.strictEqual(p.window.XMLHttpRequest !== p.OriginXhr, c.hooked);
+    assert.strictEqual(p.window.fetch !== p.fetch, c.hooked, 'fetch');
+    assert.ok(p.window.CYLJSBridge, 'the bridge stays');
+    assert.strictEqual(p.window.__CYLAjaxPageRules, undefined, 'the rules do not stay on the page');
+  });
+}
+
+test('page rules: an about:srcdoc frame is matched by the origin it has', () => {
+  const location = { href: 'about:srcdoc', protocol: 'about:', origin: 'null' };
+  const p = page({ prefix: rulesPrefix(['https://a.example'], []), location, origin: 'https://a.example' });
+  assert.notStrictEqual(p.window.XMLHttpRequest, p.OriginXhr);
+});
+
+// [EN] The page switches its own document at once; native is only told, for the app's `pageSwitchedHook`. [CN] 页面立即切换自己的文档；原生端只被告知，用于 App 的 `pageSwitchedHook`。
+test('page switch: off and on act at once and each tells native once', () => {
+  const p = pageAt('https://a.example', ['*'], []);
+  const told = () => p.sent.map((m) => (typeof m === 'string' ? JSON.parse(m) : m)).filter((m) => m.method === 'setAjaxHookEnabled').map((m) => [m.module, m.data.enable]);
+  assert.deepStrictEqual(told(), []);
+  p.window.CYLJSBridgeConfig.enableAjaxHook(false);
+  assert.strictEqual(p.window.fetch, p.fetch);
+  p.window.CYLJSBridgeConfig.enableAjaxHook(1);
+  assert.notStrictEqual(p.window.fetch, p.fetch);
+  assert.deepStrictEqual(told(), [['ajax', 0], ['ajax', 1]]);
+});
+
+test('page switch: a call marked as the app’s tells native nothing, and neither does an excluded page', () => {
+  const p = pageAt('https://a.example', ['*'], []);
+  p.window.CYLJSBridgeConfig.enableAjaxHook(false, true);
+  const outside = pageAt('https://ads.example', ['*'], ['https://ads.example']);
+  outside.window.CYLJSBridgeConfig.enableAjaxHook(0);
+  for (const each of [p, outside]) assert.ok(!each.sent.some((m) => JSON.stringify(m).includes('setAjaxHookEnabled')));
+});
+
+test('page rules: a page outside them cannot turn the hook on itself', () => {
+  const p = pageAt('https://ads.example', ['*'], ['https://ads.example']);
+  p.window.CYLJSBridgeConfig.enableAjaxHook(1);
+  assert.strictEqual(p.window.XMLHttpRequest, p.OriginXhr);
+  assert.strictEqual(p.window.fetch, p.fetch);
+});
+
+// [EN] HarmonyOS native matches the frame's address, so the script does for a scheme of the app's own, where the origin is "null".
+// [CN] 鸿蒙原生按 frame 地址匹配，因此对 App 自定义 scheme（源为 "null"）脚本也按地址匹配。
+test('page rules: a page of an app scheme is matched by its address where native does so', () => {
+  const at = (included, excluded, extra) => {
+    const location = { href: 'myapp://app/p', protocol: 'myapp:', origin: 'null' };
+    const prefix = 'window.__CYLAjaxPageRules=' + JSON.stringify(Object.assign({ included, excluded }, extra)) + ';\n';
+    const p = page({ prefix, location, origin: 'null' });
+    return p.window.XMLHttpRequest !== p.OriginXhr;
+  };
+  const own = { matchOwnScheme: true };
+  assert.strictEqual(at(['*'], ['myapp://app'], own), false);
+  assert.strictEqual(at(['myapp://app'], [], own), true);
+  // [EN] Android: by the origin. [CN] Android：按源匹配。
+  assert.strictEqual(at(['*'], ['myapp://app']), true);
+  assert.strictEqual(at(['myapp://app'], []), false);
+});
+
+// [EN] Native matches the frame's address. A top page's is known to the script too; a sandboxed frame's may not be its own.
+// [CN] 原生按 frame 地址匹配。顶层页面的地址脚本同样可知；沙盒 frame 的地址未必是它自己的。
+test('page rules: a sandboxed top web page is matched by its address where native does so, a frame is not', () => {
+  const hooked = (protocol, extra, frame) => {
+    const location = { href: protocol + '//ads.example/p', protocol, origin: 'null' };
+    const prefix = 'window.__CYLAjaxPageRules=' + JSON.stringify(Object.assign({ included: ['*'], excluded: [protocol + '//ads.example'] }, extra)) + ';\n';
+    const p = page({ prefix, location, origin: 'null', frame });
+    return p.window.XMLHttpRequest !== p.OriginXhr;
+  };
+  for (const protocol of ['https:', 'http:']) {
+    assert.strictEqual(hooked(protocol, { matchOwnScheme: true }), false, protocol);
+    assert.strictEqual(hooked(protocol, { matchOwnScheme: true }, true), true, protocol + ' frame');
+    // [EN] Android: by the origin. [CN] Android：按源匹配。
+    assert.strictEqual(hooked(protocol, {}), true, protocol + ' Android');
+  }
 });

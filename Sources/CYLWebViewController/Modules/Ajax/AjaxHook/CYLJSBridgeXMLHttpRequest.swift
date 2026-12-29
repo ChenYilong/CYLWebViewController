@@ -113,10 +113,22 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     private var pageOrigin: String?
     private var originHeader: String?
     private var callerHost: String?
+    // [EN] The page is https: it gets no http address (as a browser blocks mixed content), loopback excepted. [CN] 页面是 https：得不到 http 地址（与浏览器拦截混合内容一致），回环地址除外。
+    private var pageIsHTTPS = false
+    /// [EN] Set by the dispatcher from `sealed`: the calling frame belongs to an https page though it has no origin of its own. [CN] 由 dispatcher 依据 `sealed` 设置：调用方 frame 属于 https 页面，尽管它自己没有源。
+    var pageIsHTTPSHint = false
     private var withCredentials = false
     private var responseType = ""
     private var responseBase64: String?
-    var blockedByCors = false
+    // [EN] Read by the session's delegate queue, written by the module queue and (`cancelWithoutAnswer`) the main thread: every access goes through `stateLock`.
+    // [CN] 由 session 的代理队列读取，由模块队列与（`cancelWithoutAnswer`）主线程写入：每次访问都经过 `stateLock`。
+    private var storedBlockedByCors = false
+    var blockedByCors: Bool {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return storedBlockedByCors }
+        set { stateLock.lock(); storedBlockedByCors = newValue; stateLock.unlock() }
+    }
+    /// [EN] A `fetch` with `keepalive: true`: it outlives its page, so a new document does not cancel it (the page script sends it with `open`). [CN] `keepalive: true` 的 `fetch`：它比页面活得更久，新文档不会取消它（页面脚本随 `open` 发送）。
+    var keepalive = false
     /// [EN] The origin of the frame that owns this request (set by the dispatcher from WebKit); every state sent to the page carries it. [CN] 拥有该请求的 frame 的源（由 dispatcher 依据 WebKit 设置）；发给页面的每个状态都带着它。
     var frameOrigin: String?
     /// [EN] The calling frame (from WebKit): every answer to the page is evaluated in it. nil for a native caller (the main frame). [CN] 调用方 frame（来自 WebKit）：给页面的每个应答都在其中执行。原生调用方为 nil（主 frame）。
@@ -146,12 +158,14 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     private var requestOriginHeader: String? { opaqueOrigin && originHeader != nil ? "null" : originHeader }
     // [EN] The headers the page set on the first request (for the preflight of a later hop). [CN] 页面在第一个请求上设置的请求头（供后续跳的预检使用）。
     var pageRequestHeaders: [String: String] = [:]
-    private var storedPreflightTask: URLSessionDataTask?
-    private var preflightTask: URLSessionDataTask? {
+    private var storedPreflightTask: CYLJSBridgeAjaxTask?
+    private var preflightTask: CYLJSBridgeAjaxTask? {
         get { stateLock.lock(); defer { stateLock.unlock() }; return storedPreflightTask }
         set { stateLock.lock(); storedPreflightTask = newValue; stateLock.unlock() }
     }
     private var receiveData: NSMutableData?
+    // [EN] Holds the adapter of a preflight sent through the transport (a transport keeps its delegate weakly). [CN] 持有经传输层发送的预检的适配对象（传输层只弱引用其 delegate）。
+    private var preflightAdapter: AnyObject?
 
     var headerProperties: [String: Any]?
     private var async = false
@@ -280,6 +294,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         // [CN] `file:` 页面保持原规则（与所有地址同源）：内置本地页面仍可使用。这是已知限制（见 CHANGELOG）。
         pageOrigin = (pageUrl == nil || page?.isFileURL == true) ? nil : (CYLJSBridgeXMLHttpRequest.originOf(page) ?? "null")
         callerHost = page?.host
+        pageIsHTTPS = page?.scheme?.lowercased() == "https" || pageIsHTTPSHint
         originHeader = CYLJSBridgeXMLHttpRequest.originHeaderOf(page) ?? (pageUrl == nil ? nil : "null")
         self.withCredentials = withCredentials
         createHttpRequest(withMethod: method, url: url)
@@ -310,6 +325,21 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         self.responseCallback = responseCallback
 
         aborted = false
+        startedAt = Date()
+        stateLock.lock(); endReported = false; stateLock.unlock()
+        lastErrorText = "error"
+
+        // [EN] FIX: [mixed content] An https page does not get an http address, as in a browser (loopback is exempt): the request never goes out (no preflight either).
+        // [CN] FIX: [混合内容] https 页面得不到 http 地址，与浏览器一致（回环地址例外）：请求不会发出（预检也不发）。
+        if pageIsHTTPS, CYLJSBridgeXMLHttpRequest.isInsecureHTTP(request.url) {
+            NSLog("CYLJSBridge Warning: an https page asked for an http address; it was blocked")
+            reportFailed("blocked: an https page cannot request an http address")
+            blockedByCors = true
+            aborted = true
+            returnError(0, statusText: "blocked: an https page cannot request an http address", errorType: "error")
+            notifyFetchFailed()
+            return
+        }
 
         /**
          [EN] The shared understanding: NSHTTPCookieStorage is the only store Cookies are read from and saved to. The
@@ -512,17 +542,37 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         return state == .opened
     }
 
+    /// [EN] Cancels the request and drops what the cancelled task reports: nothing goes to the page (it is gone). [CN] 取消请求并丢弃被取消任务的回报：不向页面发送任何内容（页面已不存在）。
+    func cancelWithoutAnswer() {
+        // [EN] Both flags in one locked step: no thread sees "aborted" without "blocked". [CN] 两个标志在同一次加锁中设置：任何线程都不会看到"已 abort"而没有"已拦截"。
+        stateLock.lock()
+        storedBlockedByCors = true
+        let shouldCancel = !storedAborted && state != .done
+        if shouldCancel { storedAborted = true }
+        stateLock.unlock()
+        if shouldCancel {
+            cancelTask()
+        }
+    }
+
     /**
      [EN] Aborts the request unless it is done.
      [CN] 中止请求（已完成的请求除外）。
      */
     @objc(abort)
     public func abort() {
+        abort(timedOut: false)
+    }
+
+    /// [EN] `timedOut`: the page's `xhr.timeout` ran out, so the end is reported once as a failure (a plain abort reports nothing). [CN] `timedOut`：页面的 `xhr.timeout` 已到，结束作为失败上报一次（普通 abort 不上报）。
+    func abort(timedOut: Bool) {
         stateLock.lock()
         let shouldCancel = !storedAborted && state != .done
         if shouldCancel { storedAborted = true }
         stateLock.unlock()
         if shouldCancel {
+            // [EN] Decided by the same locked step that decides the cancel: a timeout that lost the race to an abort or to the end reports nothing. [CN] 与决定取消的是同一次加锁：在竞争中输给 abort 或请求结束的超时不上报。
+            if timedOut { reportFailed("The request timed out.") }
             cancelTask()
         }
     }
@@ -562,6 +612,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         if blockedByCors || pendingHop != nil {
             return
         }
+        if answerExceedsLimit(adding: data.count) {
+            return
+        }
         receiveData?.append(data)
         returnReadySate(.loading)
     }
@@ -595,6 +648,9 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         if blockedByCors || pendingHop != nil {
             return
         }
+        if answerExceedsLimit(adding: data.count) {
+            return
+        }
         receiveData?.append(data)
         returnReadySate(.loading)
     }
@@ -623,6 +679,21 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         // [EN] The request already ended with an error (a refused redirect hop): the 3xx answer the task delivers now is not for the page.
         // [CN] 请求已因错误结束（被拒绝的重定向跳）：任务此刻交付的 3xx 应答不属于页面。
         if blockedByCors {
+            return
+        }
+        // [EN] A redirect answer whose `Location` is not an http(s) address that the transport left unfollowed (CYLCURLNetworking 1.101.2 delivers it as the answer;
+        //      before, it ended the request with an error) is a network error as for a hop that was refused: a `file:` target never gives the page a 302.
+        // [CN] `Location` 不是 http(s) 地址、传输层未跟随的重定向应答（CYLCURLNetworking 1.101.2 把它作为应答交付；此前它以错误结束请求）和被拒绝的一跳一样是网络错误：
+        //      指向 `file:` 的目标绝不会给页面一个 302。
+        if let http = response as? HTTPURLResponse, [301, 302, 303, 307, 308].contains(http.statusCode),
+           let location = http.value(forHTTPHeaderField: "Location"),
+           let target = URL(string: location, relativeTo: http.url),
+           let scheme = target.scheme?.lowercased(), scheme != "http", scheme != "https" {
+            NSLog("CYLJSBridge Warning: a redirect to a non-http URL (%@) was refused", scheme)
+            blockedByCors = true
+            aborted = true
+            returnError(0, statusText: "blocked: redirect to a non-http URL", errorType: "error")
+            notifyFetchFailed()
             return
         }
         // [EN] As a browser: the answer of another origin reaches the page only when its `Access-Control-Allow-Origin`
@@ -661,22 +732,42 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         returnReadySate(.headerReceived)
     }
 
+    // [EN] FIX: [19] The answer body is counted as it arrives (after decompression). Past `CYLJSBridgeConfig.ajaxMaxResponseBytes` the request ends with status 0 and an error,
+    //      the task is cancelled and later data is dropped. True when it ended the request.
+    // [CN] FIX: [19] 应答体边到达边计数（解压之后）。超过 `CYLJSBridgeConfig.ajaxMaxResponseBytes` 时请求以状态 0 和错误结束，任务被取消，之后的数据丢弃。结束了请求时返回 true。
+    private func answerExceedsLimit(adding count: Int) -> Bool {
+        let limit = CYLJSBridgeConfig.effectiveAjaxMaxResponseBytes
+        guard Int64(receiveData?.length ?? 0) + Int64(count) > limit else { return false }
+        NSLog("CYLJSBridge Warning: an answer larger than %lld bytes was refused", limit)
+        receiveData = nil
+        blockedByCors = true
+        reportFailed("the answer is larger than \(limit) bytes")
+        returnError(0, statusText: "the answer is larger than \(limit) bytes", errorType: "error")
+        aborted = true
+        cancelTask()
+        notifyFetchFailed()
+        return true
+    }
+
     private func handleCompletion(_ responseData: Data?, error: Error?) {
-        if blockedByCors {
+        // [EN] A request the page aborted, or that ended with an error already, reports nothing more (the cancelled task still calls back). [CN] 被页面中止的请求，或已因错误结束的请求，不再上报任何内容（被取消的任务仍会回调）。
+        if blockedByCors { return }
+        if aborted {
+            // [EN] The page aborted: no report, no answer, but the object is freed (the dispatcher keeps it until the end of the request). [CN] 页面已 abort：不上报、不应答，但要释放对象（调度器在请求结束前一直持有它）。
+            delegate?.notifyDispatcherFetchFailed(self)
             return
         }
         if let error = error {
             #if DEBUG
             NSLog("ajax didCompleteWithError %@ %@", request?.url?.absoluteString ?? "(null)", error.localizedDescription)
             #endif
-            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request?.url?.absoluteString ?? "",
-                                                                         "error": error.localizedDescription])
-            returnError(httpResponse?.statusCode ?? 0, statusText: error.localizedDescription, errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
+            reportFailed(error.localizedDescription)
+            returnError(httpResponse?.statusCode ?? 0, statusText: CYLJSBridgeXMLHttpRequest.pageStatusText(of: error), errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
             notifyFetchFailed()
         } else if response == nil && (responseData?.isEmpty ?? true) {
             // [EN] A task that ended without any answer (a refused redirect, a 3xx without `Location`) is a network error, not an empty 200.
             // [CN] 没有任何应答就结束的任务（被拒绝的重定向、没有 `Location` 的 3xx）是网络错误，不是空的 200。
-            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: ["url": request?.url?.absoluteString ?? "", "error": "no response"])
+            reportFailed("no response")
             returnError(0, statusText: "no response", errorType: "error")
             notifyFetchFailed()
         } else {
@@ -697,12 +788,73 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
                 responseText = ""
                 responseBase64 = (responseData ?? Data()).base64EncodedString()
             } else {
-                let responseString = NSString(data: responseData ?? Data(), encoding: stringEncoding)
-                responseText = responseString as String?
+                responseText = CYLJSBridgeXMLHttpRequest.text(of: responseData ?? Data(), encoding: stringEncoding)
             }
+            reportFinished(bodySize: responseData?.count ?? 0)
             returnReadySate(.done)
             notifyFetchComplete()
         }
+    }
+
+    // MARK: - [EN] the end of a request, for the app [CN] 请求的结束，上报给 App
+
+    private var startedAt = Date()
+    private var endReported = false
+    private var lastErrorText = "error"
+
+    /// [EN] True once for each request: a request ends in exactly one of `requestFinished` and `requestFailed`. [CN] 每个请求只有一次为 true：请求恰好以 `requestFinished` 与 `requestFailed` 之一结束。
+    private func claimTheEndReport() -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        if endReported { return false }
+        endReported = true
+        return true
+    }
+
+    /// [EN] `url`: the address that failed when it is not the request's own (a hop of a redirect, the preflight). [CN] `url`：失败的地址，不是请求自己的地址时给出（重定向的某一跳、预检）。
+    private func reportFailed(_ error: String, url: URL? = nil) {
+        guard claimTheEndReport() else { return }
+        let info: [String: Any] = ["url": (url ?? request?.url)?.absoluteString ?? "", "error": error]
+        // [EN] Both end events reach the handler on the main thread, so one handler needs no locking of its own for them. [CN] 两个结束事件都在主线程到达 handler，同一个 handler 处理它们不需要自己加锁。
+        if Thread.isMainThread {
+            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: info)
+        } else {
+            DispatchQueue.main.async { CYLJSBridgeConfig.reportAjaxHookEvent(.requestFailed, info: info) }
+        }
+    }
+
+    private func reportFinished(bodySize: Int) {
+        guard claimTheEndReport() else { return }
+        let info: [String: Any] = [
+            "method": (request?.httpMethod ?? "GET").uppercased(),
+            "url": (httpResponse?.url ?? response?.url ?? request?.url)?.absoluteString ?? "",
+            "status": httpResponse?.statusCode ?? 0,
+            "size": bodySize,
+            "time": Int(Date().timeIntervalSince(startedAt) * 1000)
+        ]
+        if Thread.isMainThread {
+            CYLJSBridgeConfig.reportAjaxHookEvent(.requestFinished, info: info)
+        } else {
+            DispatchQueue.main.async { CYLJSBridgeConfig.reportAjaxHookEvent(.requestFinished, info: info) }
+        }
+    }
+
+    /// [EN] The text of an answer. A body that is not valid in its encoding gives no `NSString`; when the encoding is UTF-8 (the charset says so, or says nothing: the default of a browser) the page still gets the text,
+    ///      with U+FFFD for the bytes that do not decode and a leading BOM taken off, as a browser reads it. Another charset that fails keeps giving nil (the page gets no text), as before.
+    /// [CN] 应答的文本。在其编码中不合法的 body 得不到 `NSString`；编码是 UTF-8（charset 这样说，或没有说：浏览器的默认）时，页面仍得到文本，无法解码的字节显示为 U+FFFD，开头的 BOM 被去掉，与浏览器的读法一致。
+    ///      其他 charset 解码失败时仍然是 nil（页面得不到文本），与之前一致。
+    static func text(of data: Data, encoding: UInt) -> String? {
+        if let string = NSString(data: data, encoding: encoding) {
+            return string as String
+        }
+        guard encoding == String.Encoding.utf8.rawValue else {
+            return nil
+        }
+        var bytes = data
+        if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
+            bytes = bytes.dropFirst(3)
+        }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     // MARK: - js result handle
@@ -711,6 +863,17 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     //      `setProperties`; the string changes on both sides together): `timeout`, `abort`, or `error`.
     // [CN] 请求失败时页面收到的事件，名称与 JavaScript hook 一致（`setProperties` 的 `errorType`；该字符串两端需同时修改）：
     //      `timeout`、`abort` 或 `error`。
+    // [EN] FIX: [173] What the page is told about a failed request: a fixed text. The system message can name the host of a redirect target; the full error goes to
+    //      the app's own log (`ajaxHookEventHandler`, key "error"), never to the page.
+    // [CN] FIX: [173] 页面得知的请求失败信息：固定文本。系统消息可能带出重定向目标的主机；完整错误只交给 App 自己的日志（`ajaxHookEventHandler`，键 "error"），不给页面。
+    static func pageStatusText(of error: Error) -> String {
+        switch errorType(of: error) {
+        case "abort": return "aborted"
+        case "timeout": return "timeout"
+        default: return "network error"
+        }
+    }
+
     static func errorType(of error: Error) -> String {
         let nsError = error as NSError
         if nsError.domain == NSURLErrorDomain {
@@ -725,6 +888,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     }
 
     private func returnError(_ statusCode: Int, statusText: String, errorType: String) {
+        lastErrorText = statusText
         var properties = [String: Any]()
         properties["id"] = objectId
         properties["frameOrigin"] = frameOrigin
@@ -732,6 +896,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         properties["status"] = statusCode
         properties["statusText"] = statusText
         properties["errorType"] = errorType
+        // [EN] No answer reached the page: its `responseURL` is empty. [CN] 页面没有得到应答：其 `responseURL` 为空。
+        properties["responseURL"] = ""
         // [EN] The page passes a message on to its iframes only when it holds `ajaxType`: without it a failed request
         //      of an iframe never ended.
         // [CN] 页面只把含有 `ajaxType` 的消息转发给 iframe：缺少它时 iframe 内失败的请求永远不会结束。
@@ -794,6 +960,16 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         properties["statusText"] = statusText
         properties["ajaxType"] = 1
 
+        // [EN] The `responseURL` of the page: the address after the redirects, without fragment and user info, in every state from 2 on (as a browser,
+        //      the streamed answer has it in its first state). A request that ends in an error or is aborted sends "" (see `returnError`).
+        // [CN] 页面的 `responseURL`：重定向之后的地址，不含 fragment 与用户信息，从状态 2 起每个状态都带（与浏览器一致，流式应答在第一个状态就有）。
+        //      以错误结束或被 abort 的请求发送 ""（见 `returnError`）。
+        // [EN] Native half: the page script reads the field at states 2 and 3 with the new script bundle (the other platform's change); the bundle before it reads `responseURL` at state 4 only. [CN] 原生一侧：页面脚本在新的脚本包中才在状态 2、3 读取该字段（另一平台的改动）；此前的脚本包只在状态 4 读取 `responseURL`。
+        if readyState == .headerReceived || readyState == .loading || readyState == .done,
+           let finalURL = httpResponse?.url ?? response?.url {
+            properties["responseURL"] = CYLJSBridgeModuleXMLHttpRequestDispatcher.withoutFragmentAndUserInfo(finalURL).absoluteString
+        }
+
         if readyState == .headerReceived && headerProperties == nil, let httpResponse = httpResponse {
             // [EN] The response headers were not saved yet: parse and save them.
             // [CN] 如果响应头没有保存过，那么需要解析响应头，并进行保存
@@ -846,10 +1022,6 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             properties["status"] = headerProperties?["status"] ?? properties["status"]
             properties["statusText"] = headerProperties?["statusText"] ?? properties["statusText"]
             properties["responseText"] = responseText
-            // [EN] The URL after the redirects (the page's `responseURL`). [CN] 重定向之后的 URL（页面的 `responseURL`）。
-            if let finalURL = httpResponse?.url ?? response?.url {
-                properties["responseURL"] = finalURL.absoluteString
-            }
             if let responseBase64 = responseBase64 {
                 properties["responseBase64"] = responseBase64
             }
@@ -882,6 +1054,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     }
 
     private func notifyFetchFailed() {
+        // [EN] An end that no site above reported (a refusal by CORS, a non-HTTP answer) still counts as failed, once. [CN] 上面各处都没有上报的结束（被 CORS 拒绝、非 HTTP 应答）同样算失败，且只一次。
+        reportFailed(lastErrorText)
         delegate?.notifyDispatcherFetchFailed(self)
     }
 
@@ -966,6 +1140,13 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         if nextScheme != "http" && nextScheme != "https" {
             NSLog("CYLJSBridge Warning: a redirect to a non-http URL (%@) was refused", nextScheme ?? "none")
             refuseRedirect(statusText: "blocked: redirect to a non-http URL", completionHandler: completionHandler)
+            return
+        }
+        if pageIsHTTPS, CYLJSBridgeXMLHttpRequest.isInsecureHTTP(request.url) {
+            // [EN] Same rule at each hop: a 307 that carries a body never sends it to an http address. [CN] 每一跳同一规则：带请求体的 307 绝不会把请求体发往 http 地址。
+            NSLog("CYLJSBridge Warning: a redirect of an https page to an http address was blocked")
+            reportFailed("blocked: an https page cannot request an http address", url: request.url)
+            refuseRedirect(statusText: "blocked: an https page cannot request an http address", completionHandler: completionHandler)
             return
         }
         if isCrossOrigin(response.url),
@@ -1058,7 +1239,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             return true
         }
         if aborted {
-            // [EN] The page aborted during the hop: it still gets its `abort` event. [CN] 页面在这一跳期间 abort：仍然要给它 `abort` 事件。
+            // [EN] The page aborted during the hop: nothing is reported, the object is freed (`handleCompletion`). [CN] 页面在这一跳期间 abort：不上报，释放对象（`handleCompletion`）。
             handleCompletion(nil, error: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
             return true
         }
@@ -1102,19 +1283,21 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             options.setValue(unsafeHeaders.joined(separator: ","), forHTTPHeaderField: "Access-Control-Request-Headers")
         }
         options.setValue(request.value(forHTTPHeaderField: "User-Agent"), forHTTPHeaderField: "User-Agent")
-        let session = URLSession(configuration: .ephemeral, delegate: CYLJSBridgePreflightDelegate(), delegateQueue: nil)
-        let task = session.dataTask(with: options) { [weak self] _, response, error in
+        let finish: (URLResponse?, Error?) -> Void = { [weak self] response, error in
             guard let self = self else {
                 return
             }
             self.preflightTask = nil
-            if let error = error {
-                self.returnError(0, statusText: error.localizedDescription, errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
-                self.notifyFetchFailed()
+            self.preflightAdapter = nil
+            if self.aborted {
+                // [EN] The page aborted (or left) during the preflight: nothing is reported or answered, the object is freed. [CN] 页面在预检期间 abort（或离开）：不上报、不应答，只释放对象。
+                self.delegate?.notifyDispatcherFetchFailed(self)
                 return
             }
-            if self.aborted {
-                self.returnError(0, statusText: "aborted", errorType: "abort")
+            if let error = error {
+                // [EN] FIX: [173] Same for the preflight: the full error goes to the app's log, the page gets the fixed text. [CN] FIX: [173] 预检同样：完整错误写入 App 日志，页面得到固定文本。
+                reportFailed(error.localizedDescription, url: request.url)
+                self.returnError(0, statusText: CYLJSBridgeXMLHttpRequest.pageStatusText(of: error), errorType: CYLJSBridgeXMLHttpRequest.errorType(of: error))
                 self.notifyFetchFailed()
                 return
             }
@@ -1128,6 +1311,20 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             }
             self.start(request)
         }
+        // [EN] With an engine set as `CYLJSBridgeConfig.ajaxTransport` (libcurl, Cronet) the preflight goes through it, so the mapping given to that engine applies to the OPTIONS request too; redirects are refused
+        //      (an engine that follows them itself, as Cronet, cannot refuse: the answer of the final address is checked then) and no cookies are sent. Otherwise a session of its own is used.
+        // [CN] 设置了 `CYLJSBridgeConfig.ajaxTransport` 的引擎（libcurl、Cronet）时，预检经它发送，因此给该引擎的映射同样适用于 OPTIONS 请求；重定向被拒绝
+        //      （像 Cronet 那样自行跟随的引擎无法拒绝：此时检查最终地址的应答），且不发送 cookie。否则使用它自己的 session。
+        if CYLJSBridgeConfig.ajaxDelegateManager == nil, let transport = CYLJSBridgeConfig.ajaxTransport {
+            let adapter = CYLJSBridgePreflightAdapter(finish: finish)
+            preflightAdapter = adapter
+            let task = transport.task(with: options, callbackDelegate: adapter)
+            preflightTask = task
+            task.resume()
+            return
+        }
+        let session = Self.makePreflightSession()
+        let task = session.dataTask(with: options) { _, response, error in finish(response, error) }
         preflightTask = task
         session.finishTasksAndInvalidate()
         task.resume()
@@ -1175,6 +1372,17 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
 
     static let simpleMethods: Set<String> = ["GET", "HEAD", "POST"]
     static let simpleContentTypes: Set<String> = ["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"]
+
+    // [EN] An `http://` address whose host is not loopback (`localhost`, `::1`, `127.x.x.x`). [CN] 主机不是回环地址（`localhost`、`::1`、`127.x.x.x`）的 `http://` 地址。
+    static func isInsecureHTTP(_ url: URL?) -> Bool {
+        guard let url = url, url.scheme?.lowercased() == "http" else { return false }
+        // [EN] `http:/host/x` and `http:host/x`: Foundation sees no host, URLSession still connects to one, so no host counts as not loopback. [CN] `http:/host/x` 与 `http:host/x`：Foundation 看不到主机，URLSession 仍会连接某个主机，所以没有主机按"非回环"处理。
+        guard let host = url.host?.lowercased(), !host.isEmpty else { return true }
+        if host == "localhost" || host == "::1" || host == "[::1]" { return false }
+        let octets = host.split(separator: ".", omittingEmptySubsequences: false)
+        if octets.count == 4, octets[0] == "127", octets.allSatisfy({ !$0.isEmpty && $0.count <= 3 && $0.allSatisfy(\.isNumber) }) { return false }
+        return true
+    }
 
     // [EN] "scheme://host:port" with the default port made explicit; nil for a URL without a host.
     // [CN] "scheme://host:port"，默认端口写明；没有主机的 URL 返回 nil。
@@ -1292,6 +1500,12 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
         return unsafeHeaders.allSatisfy { allowedHeaders.contains($0) || (!withCredentials && allowedHeaders.contains("*") && $0 != "authorization") }
     }
 
+    /// [EN] The session of one CORS preflight: no cache, no cookies, and the local proxy of `CYLWebHostMapping` when it is active (a mapped name is not known to the system DNS). [CN] 一次 CORS 预检的 session：
+    ///      无缓存、无 cookie，`CYLWebHostMapping` 生效时带本地代理（系统 DNS 不认识映射的域名）。
+    static func makePreflightSession() -> URLSession {
+        URLSession(configuration: CYLJSBridgeAjaxSessionRouter.proxied(.ephemeral), delegate: CYLJSBridgePreflightDelegate(), delegateQueue: nil)
+    }
+
     // MARK: - util
 
     // [EN] In this mode the web view loads pages itself, with its own cookie store: a cookie that a native request
@@ -1363,6 +1577,42 @@ extension CYLJSBridgeXMLHttpRequest: CYLJSBridgeAjaxSessionTarget {}
  [CN] 预检 session 的代理：预检不跟随重定向（浏览器会使其失败），因此 3xx 应答本身即拒绝该请求。
  */
 private final class CYLJSBridgePreflightDelegate: NSObject, URLSessionTaskDelegate {
+    @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+/**
+ [EN] Receives the answer of a preflight that went through the transport: the response and the end of the request, once. A redirect is refused (a preflight does not follow it).
+ [CN] 接收经传输层发送的预检的应答：响应与请求结束，只一次。重定向被拒绝（预检不跟随重定向）。
+ */
+private final class CYLJSBridgePreflightAdapter: NSObject, CYLJSBridgeAjaxDelegate, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var response: URLResponse?
+    private var finished = false
+    private let finish: (URLResponse?, Error?) -> Void
+
+    init(finish: @escaping (URLResponse?, Error?) -> Void) {
+        self.finish = finish
+        super.init()
+    }
+
+    func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didReceive response: URLResponse?) {
+        lock.lock(); self.response = response; lock.unlock()
+    }
+
+    func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didReceive data: Data) {}
+
+    func jsBridgeAjax(_ ajax: CYLJSBridgeAjaxDelegate, didCompleteWithError error: Error?) {
+        lock.lock()
+        let already = finished
+        finished = true
+        let answer = response
+        lock.unlock()
+        if !already { finish(answer, error) }
+    }
+
     @objc(URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:)
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)

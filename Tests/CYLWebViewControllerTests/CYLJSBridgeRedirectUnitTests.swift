@@ -295,17 +295,37 @@ final class CYLJSBridgeRedirectUnitTests: XCTestCase {
         XCTAssertEqual(CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: nil, frameURL: "http://u:p@a.test/reset?token=T#frag", target: "http://a.test/x"), "http://a.test/reset?token=T")
     }
 
+    // [EN] The page script sends "" when its referrer policy forbids a Referer: none at all, also after a hop. No claim (nil) keeps the old rule;
+    //      a claim of another origin never counts. [CN] 页面的 referrer 策略禁止 Referer 时脚本发送 ""：完全不带，重定向之后也不带。没有声明（nil）沿用旧规则；其他源的声明永远无效。
+    func testAnEmptyRefererClaimSendsNoRefererAlsoAfterAHop() throws {
+        let frame = "http://a.test/reset?token=T#frag"
+        XCTAssertNil(CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: "", frameURL: frame, target: "http://a.test/x"))
+        XCTAssertNil(CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: "", frameURL: frame, target: "http://b.test/x"))
+        XCTAssertEqual(CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: nil, frameURL: frame, target: "http://a.test/x"), "http://a.test/reset?token=T", "no claim: the old rule")
+        XCTAssertEqual(CYLJSBridgeModuleXMLHttpRequestDispatcher.referer(claimed: "http://evil.test/p", frameURL: frame, target: "http://a.test/x"), "http://a.test/reset?token=T", "a claim of another origin never counts")
+        let xhr = makeXHR("GET", url: "http://a.test/go", page: "http://a.test/page?x=1")
+        xhr.refererClaim = ""
+        redirect(xhr, from: "http://a.test/go", to: "http://a.test/x", status: 302, newMethod: "GET")
+        let hop = try XCTUnwrap(xhr.pendingHop)
+        XCTAssertNil(hop.value(forHTTPHeaderField: "Referer"), "no Referer on the hop either")
+        let other = makeXHR("GET", url: "http://a.test/go", page: "http://a.test/page?x=1")
+        other.refererClaim = nil
+        redirect(other, from: "http://a.test/go", to: "http://a.test/x", status: 302, newMethod: "GET")
+        XCTAssertEqual(try XCTUnwrap(other.pendingHop).value(forHTTPHeaderField: "Referer"), "http://a.test/page?x=1", "without a claim the hop keeps the page address")
+    }
+
     // [EN] https page, hop down to http (no Referer at all), hop back up to https (the Referer is computed again, not carried over).
     // [CN] https 页面，降到 http 的一跳（完全没有 Referer），再回到 https 的一跳（重新计算 Referer，而不是沿用）。
     func testTheRefererGoesAwayOnADowngradeHopAndComesBackOnTheNext() throws {
         let xhr = makeXHR("GET", url: "https://a.test/go", page: "https://a.test/page?x=1#f")
         xhr.request?.setValue("https://a.test/page?x=1", forHTTPHeaderField: "Referer")
-        redirect(xhr, from: "https://a.test/go", to: "http://a.test/m", status: 302, newMethod: "GET")
+        // [EN] The hop down goes to an http loopback address: an https page gets no other http address (CYLJSBridgeMixedContentTests), the Referer rule is the same. [CN] 降级的一跳指向 http 回环地址：https 页面得不到其他 http 地址（见 CYLJSBridgeMixedContentTests），Referer 规则相同。
+        redirect(xhr, from: "https://a.test/go", to: "http://127.0.0.1/m", status: 302, newMethod: "GET")
         let down = try XCTUnwrap(xhr.pendingHop)
         XCTAssertNil(down.value(forHTTPHeaderField: "Referer"), "no Referer on the way down to http")
         xhr.request = down
         xhr.pendingHop = nil
-        redirect(xhr, from: "http://a.test/m", to: "https://a.test/z", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "https://a.test"])
+        redirect(xhr, from: "http://127.0.0.1/m", to: "https://a.test/z", status: 302, newMethod: "GET", extraHeaders: ["Access-Control-Allow-Origin": "https://a.test"])
         let up = try XCTUnwrap(xhr.pendingHop, "the second hop was made")
         XCTAssertEqual(up.value(forHTTPHeaderField: "Referer"), "https://a.test/page?x=1", "and the Referer is back on the way up to https")
     }

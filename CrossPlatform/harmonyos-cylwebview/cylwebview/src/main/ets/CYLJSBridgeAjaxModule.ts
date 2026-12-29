@@ -10,6 +10,7 @@
 import type { CYLJSBridgeData, CYLJSBridgeMethod, CYLJSBridgeModule, CYLJSBridgeResponseCallback } from './CYLJSBridgeModule';
 import { cylFrameOriginOf, cylOriginHeaderOf, cylPageOf } from './CYLJSBridgeFrameOrigin';
 import { cylJSBridgeError } from './CYLJSBridgeMessageDispatcher';
+import { CYL_AJAX_REDIRECTS, cylAjaxResponseLimit } from './CYLAjaxSizeLimit';
 
 /** [EN] One answer of the network. `headers`: lower-case name to values, `Set-Cookie` as separate values. [CN] 网络的一次应答。 */
 export interface CYLAjaxResponse {
@@ -23,6 +24,8 @@ export interface CYLAjaxResponse {
    *      模块按此 URL 做 CORS 检查，缺少它的应答会被拒绝，因此其他源的应答无法冒充请求的地址。
    */
   url: string | undefined;
+  /** [EN] The transport stopped at `CYLAjaxRequest.maxResponseBytes`; `body` is empty. [CN] 传输层在 `CYLAjaxRequest.maxResponseBytes` 处停止接收；`body` 为空。 */
+  tooLarge?: boolean;
 }
 
 /** [EN] What the transport gets: no redirect is followed by it (the module follows them). [CN] 传给传输层的请求：传输层不得自行跟随重定向。 */
@@ -34,6 +37,10 @@ export interface CYLAjaxRequest {
   headers: Map<string, string>;
   body: Uint8Array | null;
   timeoutMs: number;
+  /** [EN] A transport may stop an answer over this many bytes; the module checks it in any case. [CN] 传输层可在应答超过此字节数时停止接收；模块无论如何都会检查。 */
+  maxResponseBytes?: number;
+  /** [EN] `fetch(…, {keepalive: true})`: it may run after its page was left. [CN] `fetch(…, {keepalive: true})`：可能在页面离开后仍在执行。 */
+  keepalive?: boolean;
 }
 
 /** [EN] The entry point for HTTPDNS and for the network library of the app. [CN] 接入 HTTPDNS 与 App 网络库的位置。 */
@@ -61,7 +68,6 @@ export interface CYLAjaxCodec {
 const METHODS: Array<string> = ['GET', 'POST', 'PUT', 'DELETE', 'HEAD', 'OPTIONS', 'PATCH'];
 const SIMPLE_METHODS: Array<string> = ['GET', 'HEAD', 'POST'];
 const SIMPLE_CONTENT_TYPES: Array<string> = ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'];
-const REDIRECTS: Array<number> = [301, 302, 303, 307, 308];
 const MAX_REDIRECTS = 20;
 const DEFAULT_TIMEOUT_MS = 30000;
 
@@ -97,7 +103,8 @@ export function cylAjaxCallerKey(address: string | null): string {
  * [CN] 页面请求的 `Referer`：页面给出的值属于调用 frame 的源时使用；发往其他源时只发送源；https 到 http 或没有源时不发送。
  */
 export function cylAjaxReferer(candidate: string | null, frame: string | null, target: string): string | null {
-  if (frame === null || frame === 'null' || (frame.startsWith('https:') && !/^https:/i.test(target))) {
+  // [EN] An empty value: the page's referrer policy asks for none. [CN] 空值：页面的 referrer 策略要求不发送。
+  if (candidate === '' || frame === null || frame === 'null' || (frame.startsWith('https:') && !/^https:/i.test(target))) {
     return null;
   }
   if (candidate === null || cylOriginHeaderOf(candidate) !== frame || cylOriginHeaderOf(target) !== frame) {
@@ -556,13 +563,31 @@ class CYLAjaxRequestState {
   pageReferer: string | null = null;
   withCredentials: boolean = false;
   aborted: boolean = false;
+  // [EN] The page's `xhr.timeout` ended this request. [CN] 页面的 `xhr.timeout` 结束了本请求。
+  timedOut: boolean = false;
   done: boolean = false;
   silent: boolean = false;
   sending: boolean = false;
+  // [EN] `fetch(…, {keepalive: true})`: goes on after the page is left. [CN] `fetch(…, {keepalive: true})`：页面离开后继续。
+  keepalive: boolean = false;
+  // [EN] For the app's event: when `send` ran, the address of the hop that was sent, and the body handed to the page. [CN] 供 App 事件使用：`send` 的时间、最后发送那一跳的地址、交给页面的 body 字节数。
+  startedAt: number = 0;
+  finalUrl: string = '';
+  answerBytes: number = 0;
+  // [EN] Its error may quote the body, so the event does not repeat it. [CN] 其错误可能引用 body，事件中不转述。
+  bodyUnreadable: boolean = false;
+  // [EN] A network error's own message, for the app's event only. [CN] 网络错误的原始消息，仅供 App 事件使用。
+  failure: string = '';
 
   constructor(id: string) {
     this.id = id;
   }
+}
+
+// [EN] Modules whose top address is asked for the page rules only: frames of other origins are served. Not exported by the package. [CN] 仅为页面规则询问顶层地址的模块：其他源的 frame 照常服务。包不导出。
+const CYL_AJAX_ANY_ORIGIN: WeakSet<Object> = new WeakSet<Object>();
+export function cylAjaxServeOtherOrigins(module: CYLJSBridgeAjaxModule): void {
+  CYL_AJAX_ANY_ORIGIN.add(module);
 }
 
 /**
@@ -585,17 +610,24 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   moduleName: string = 'ajax';
   methods: Map<string, CYLJSBridgeMethod> = new Map<string, CYLJSBridgeMethod>();
 
-  /** [EN] Called with the page's request properties of every request that ends: for the event log. [CN] 每个结束的请求都调用，供事件日志使用。 */
-  onRequestFinished: ((url: string, status: number, errorType: string | null) => void) | null = null;
+  /** [EN] Where this module's events go; the engine gives them to `CYLJSBridgeConfig.ajaxHookEventHandler`. [CN] 本模块事件的去向；engine 交给 `CYLJSBridgeConfig.ajaxHookEventHandler`。 */
+  eventHandler: ((event: string, info: Record<string, Object>) => void) | null = null;
 
   /** [EN] Hosts that count as one site for cookies. [CN] 视为同一站点的主机。 */
   sameSiteHosts: Array<string> = [];
 
+  /** [EN] Set from `CYLJSBridgeConfig.ajaxMaxResponseBytes`; 0: by the free memory. [CN] 由 `CYLJSBridgeConfig.ajaxMaxResponseBytes` 设置；0 表示按可用内存决定。 */
+  maxResponseBytes: number = 0;
+
+  /** [EN] The bytes of memory the app can still use; null: unknown. [CN] 应用还可使用的内存字节数；null 表示未知。 */
+  freeBytes: () => number | null = (): number | null => null;
+
   /**
    * [EN] Set where only frames of the top page's origin are served (ArkWeb may report a kept proxy object with another
-   *      frame's address): asks the top page for its address. The web view's own URL is not that: it differs
+   *      frame's address), and where page rules need the top address for an `about:` caller: asks the top page for its address. The web view's own URL is not that: it differs
    *      after `loadData` with a base URL and during a pending load. Calls of pages wait for the answer.
-   * [CN] 仅服务与顶层页面同源的 frame 时设置（ArkWeb 可能用其他 frame 的地址报告保留下来的代理对象）：向顶层页面询问其
+   * [CN] 仅服务与顶层页面同源的 frame 时（ArkWeb 可能用其他 frame 的地址报告保留下来的代理对象），以及页面规则需要为 `about:`
+   *      调用方取得顶层地址时设置：向顶层页面询问其
    *      地址。WebView 自身的 URL 并不等同：带 base URL 的 `loadData` 之后以及加载进行中时两者不同。页面的调用等待应答。
    */
   askTopOrigin: (() => Promise<string>) | null = null;
@@ -664,12 +696,23 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       sync?: boolean): void => {
       this.send(params, callback, caller ?? null, sync === true);
     });
+    // [EN] The page switched its own hook (`enableAjaxHook(0 / 1)`): nothing changes here, the app is told. [CN] 页面切换了自己的 hook：原生端无需改变，只告知 App。
+    this.methods.set('setAjaxHookEnabled', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
+      sync?: boolean): void => {
+      if (sync !== true) {
+        this.pageSwitched(params, callback, caller ?? null);
+      }
+    });
     this.methods.set('abort', (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
       sync?: boolean): void => {
       if (sync === true) {
         return;
       }
-      this.abort(this.state(params, caller ?? null, false));
+      const request = this.state(params, caller ?? null, false);
+      if (request !== undefined && !request.done && !request.aborted && params !== null && params['timedOut'] === true) {
+        request.timedOut = true;
+      }
+      this.abort(request);
     });
     // [EN] Calls of a page wait, in order, until the top origin is known. A `prompt()` call never waits: the page is
     //      blocked, so the question could not be answered. [CN] 页面的调用按顺序等待顶层源。`prompt()` 调用从不等待：页面被阻塞，问题无法得到应答。
@@ -677,7 +720,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       const method = this.methods.get(name) as CYLJSBridgeMethod;
       this.methods.set(name, (params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller?: string | null,
         sync?: boolean): void => {
-        if (this.askTopOrigin !== null && this.topOrigin === null && (caller ?? null) !== null && sync !== true) {
+        if (this.askTopOrigin !== null && this.topOrigin === null && this.needsTopAddress(caller ?? null) && sync !== true) {
           // [EN] As in the dispatcher: a method that throws is answered as failed, and the calls behind it still run.
           //      [CN] 与分发器一致：抛出异常的方法按失败应答，其后的调用照常执行。
           this.held.push((): void => {
@@ -727,8 +770,12 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     }
   }
 
-  /** [EN] A new page: its requests end, with no message to the page. [CN] 新页面：旧请求结束，且不向页面发消息。 */
-  cancelAll(): void {
+  /**
+   * [EN] A new page: its requests end, with no message to the page. With `keepsKeepalive` (a page was left) a keepalive
+   *      request that was sent goes on, also with no message.
+   * [CN] 新页面：旧请求结束，且不向页面发消息。`keepsKeepalive` 为 true（页面已离开）时，已发送的 keepalive 请求继续执行，同样不发消息。
+   */
+  cancelAll(keepsKeepalive: boolean = false): void {
     this.pageNumber++;
     this.topOrigin = null;
     this.asking = false;
@@ -737,7 +784,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     this.requests.clear();
     current.forEach((request: CYLAjaxRequestState): void => {
       request.silent = true;
-      this.abort(request);
+      if (!(keepsKeepalive && request.keepalive && request.async && request.sending)) {
+        this.abort(request);
+      }
     });
   }
 
@@ -762,18 +811,64 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     return made;
   }
 
+  private needsTopAddress(caller: string | null): boolean {
+    return caller !== null && (!CYL_AJAX_ANY_ORIGIN.has(this) || caller.toLowerCase().startsWith('about:'));
+  }
+
+  // [EN] The page the rules read an `about:` caller against: the top page's answer where it is asked for, else the web view's address. [CN] 页面规则判断 `about:` 调用方所依据的页面：询问顶层页面时取其应答，否则取 WebView 的地址。
+  private rulesPage(): string {
+    return this.askTopOrigin === null ? this.pageAddress() : this.topOrigin ?? '';
+  }
+
   private refused(caller: string | null): boolean {
-    return this.askTopOrigin !== null && caller !== null &&
+    return this.askTopOrigin !== null && !CYL_AJAX_ANY_ORIGIN.has(this) && caller !== null &&
       (this.topOrigin === null || this.topOrigin === '' || cylAjaxCallerKey(caller) !== cylAjaxCallerKey(this.topOrigin));
   }
 
+  // [EN] The page rules, by the calling frame's address; null: every page. Calls of the app (no caller) pass. [CN] 页面规则，按调用 frame 的地址；null：所有页面。App 的调用（无 caller）不受限。
+  pageHooked: ((caller: string, shownPage: string) => boolean) | null = null;
+
+  // [EN] The page the web view shows, for `pageSwitchedHook`. [CN] WebView 显示的页面，用于 `pageSwitchedHook`。
+  pageAddress: () => string = (): string => '';
+
+  private pageSwitched(params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller: string | null): void {
+    const accepted = caller !== null && (this.pageHooked === null || this.pageHooked(caller, this.rulesPage()));
+    const value: Object | undefined = params === null || params === undefined ? undefined : (params as Record<string, Object>)['enable'];
+    const enabled = accepted && (value === true || value === 1);
+    const handler = this.eventHandler;
+    if (accepted && handler !== null) {
+      const info: Record<string, Object> = { 'enabled': enabled, 'url': this.loggable(this.pageAddress()) };
+      try {
+        handler('pageSwitchedHook', info);
+      } catch (error) {
+        console.warn('CYLJSBridge: ajaxHookEventHandler threw ' + String(error));
+      }
+    }
+    if (callback !== null) {
+      callback({ 'enabled': enabled });
+    }
+  }
+
+  // [EN] An address for the app's log: no user name, no password, no fragment. [CN] 写入 App 日志的地址：不含用户名、密码与片段。
+  private loggable(address: string): string {
+    return (cylAjaxCanonicalUrl(address) ?? address.replace(/\/\/[^\/?#]*@/, '//')).split('#')[0];
+  }
+
   private open(params: CYLJSBridgeData, caller: string | null): void {
-    if (this.refused(caller)) {
+    const outsideRules = caller !== null && this.pageHooked !== null && !this.pageHooked(caller, this.rulesPage());
+    if (outsideRules || this.refused(caller)) {
       const refused = this.state(params, caller, true);
       if (refused !== undefined) {
         refused.frameOrigin = caller === null || caller === 'null' ? null : cylFrameOriginOf(caller);
         refused.done = false;
-        this.finish(refused, this.errorProperties(refused, 0, 'blocked: only frames of the top page are served', 'error'), null);
+        refused.aborted = false;
+        refused.timedOut = false;
+        const target = this.text(params, 'url') ?? '';
+        const base = this.text(params, 'href');
+        refused.url = base === null ? target : cylAjaxResolve(target, base) ?? target;
+        refused.finalUrl = refused.url;
+        this.finish(refused, this.errorProperties(refused, 0,
+          outsideRules ? 'blocked: the Ajax hook is off for this page' : 'blocked: only frames of the top page are served', 'error'), null);
       }
       return;
     }
@@ -797,14 +892,21 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     const given = this.text(params, 'referer');
     request.pageReferer = given !== null && /[\r\n\u0000]/.test(given) ? null : given;
     request.withCredentials = params['withCredentials'] === true;
+    request.keepalive = params['keepalive'] === true;
     if (!METHODS.includes(method) || absolute === null) {
+      request.url = absolute ?? url ?? '';
+      request.finalUrl = request.url;
+      request.aborted = false;
+      request.timedOut = false;
       this.finish(request, this.errorProperties(request, 405, 'Method Not Allowed', 'error'), null);
       return;
     }
     request.method = method;
     request.url = absolute;
+    request.finalUrl = absolute;
     request.done = false;
     request.aborted = false;
+    request.timedOut = false;
     request.sending = false;
     request.headers.clear();
     const userAgent = this.text(params, 'useragent');
@@ -838,7 +940,13 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       return;
     }
     request.aborted = false;
+    request.timedOut = false;
     request.sending = true;
+    request.startedAt = Date.now();
+    request.finalUrl = request.url;
+    request.answerBytes = 0;
+    request.bodyUnreadable = false;
+    request.failure = '';
     if (!request.async || callback !== null) {
       // [EN] A synchronous request is a limit of ArkWeb's onPrompt (see the class comment). [CN] 同步请求受 ArkWeb onPrompt 限制（见类注释）。
       this.finish(request, this.errorProperties(request, 0, 'synchronous XMLHttpRequest is not supported on HarmonyOS', 'error'), callback);
@@ -864,6 +972,11 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       if (this.requests.get(request.key) === request) {
         this.requests.delete(request.key);
       }
+      // [EN] The page's `xhr.timeout` ran out before `send` (a large body still being read): the app is told, the page knows.
+      // [CN] 页面的 `xhr.timeout` 在 `send` 之前到期（大请求体仍在读取）：告知 App，页面自己已知道。
+      if (request.timedOut && request.method !== null) {
+        this.report(request, this.errorProperties(request, 0, '', 'timeout'));
+      }
       return;
     }
     this.transport.abort(request.key);
@@ -883,9 +996,31 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       this.requests.delete(request.key);
       this.evaluateJavaScript('window._CYLJSBridgeXHR&&window._CYLJSBridgeXHR.deleteObject(' + JSON.stringify(request.id) + ')');
     }
-    if (this.onRequestFinished !== null) {
-      const errorType = properties['errorType'];
-      this.onRequestFinished(request.url ?? '', Number(properties['status'] ?? 0), typeof errorType === 'string' ? errorType : null);
+    this.report(request, properties);
+  }
+
+  // [EN] The one event of a request that is over; none when the page aborted it (leaving the page does). [CN] 请求结束时的唯一事件；页面中止（离开页面亦然）时不上报。
+  private report(request: CYLAjaxRequestState, properties: Record<string, Object>): void {
+    const handler = this.eventHandler;
+    if (handler === null || (!request.timedOut && (request.aborted || properties['errorType'] === 'abort'))) {
+      return;
+    }
+    const url = this.loggable(request.finalUrl);
+    try {
+      const tooLong = request.timedOut || properties['errorType'] === 'timeout';
+      if (!tooLong && properties['errorType'] === undefined) {
+        const info: Record<string, Object> = { 'method': request.method ?? '', 'url': url, 'status': Number(properties['status'] ?? 0),
+          'size': request.answerBytes, 'time': Math.max(0, Date.now() - request.startedAt) };
+        handler('requestFinished', info);
+      } else {
+        // [EN] For a timeout, the text iOS reports. [CN] 超时时使用与 iOS 相同的文字。
+        const info: Record<string, Object> = { 'url': url, 'error': tooLong ? 'The request timed out.' :
+          request.bodyUnreadable ? 'the request body could not be read' :
+            request.failure !== '' ? request.failure : String(properties['statusText'] ?? '') };
+        handler('requestFailed', info);
+      }
+    } catch (error) {
+      console.warn('CYLJSBridge: ajaxHookEventHandler threw ' + String(error));
     }
   }
 
@@ -920,7 +1055,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     if (unsafe.length > 0) {
       headers.set('Access-Control-Request-Headers', unsafe.join(','));
     }
-    const answer = await this.transport.send({ token: request.key, method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout });
+    const answer = await this.transport.send({ token: request.key, method: 'OPTIONS', url: url, headers: headers, body: null, timeoutMs: timeout,
+      keepalive: request.keepalive });
     if (request.aborted) {
       return this.errorProperties(request, 0, 'aborted', 'abort');
     }
@@ -973,6 +1109,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     try {
       body = cylAjaxBody(params, this.codec);
     } catch (error) {
+      request.bodyUnreadable = true;
       return this.errorProperties(request, 0, String(error), 'error');
     }
     let status = 0;
@@ -993,6 +1130,8 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           return refusal;
         }
       }
+      // [EN] Once per request, and the memory is read only without a setting. [CN] 每个请求计算一次；仅在未设置时读取内存。
+      const limit = cylAjaxResponseLimit(this.maxResponseBytes, this.maxResponseBytes > 0 ? null : this.freeBytes());
       for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
         if (request.aborted) {
           return this.errorProperties(request, 0, 'aborted', 'abort');
@@ -1032,7 +1171,9 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             outgoing.set('Cookie', cookie);
           }
         }
-        const answer = await this.transport.send({ token: request.key, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout });
+        request.finalUrl = url;
+        const answer = await this.transport.send({ token: request.key, method: method, url: url, headers: outgoing, body: sent === null ? null : sent.bytes, timeoutMs: timeout,
+          maxResponseBytes: limit, keepalive: request.keepalive });
         const answered = answer.url;
         if (answered === undefined || answered === '') {
           return this.blocked(request, 'blocked by CORS', url);
@@ -1043,6 +1184,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           return this.errorProperties(request, 0, 'blocked: answered by an unusable address', 'error');
         }
         url = reached;
+        request.finalUrl = url;
         if (request.secure && cylAjaxIsInsecureHttp(url)) {
           return this.blocked(request, INSECURE_TEXT, url);
         }
@@ -1055,7 +1197,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
           }
         }
         const location = headerValue(answer.headers, 'Location');
-        if (REDIRECTS.includes(status) && location !== null) {
+        if (CYL_AJAX_REDIRECTS.includes(status) && location !== null) {
           if (hop === MAX_REDIRECTS) {
             return this.errorProperties(request, 0, 'too many redirects', 'error');
           }
@@ -1069,6 +1211,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
             return this.errorProperties(request, 0, 'blocked: redirect to an unusable address', 'error');
           }
           url = next;
+          request.finalUrl = url;
           if (request.secure && cylAjaxIsInsecureHttp(url)) {
             return this.blocked(request, INSECURE_TEXT, url);
           }
@@ -1105,6 +1248,10 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         if (foreign && !cylAjaxCorsAllows(answer.headers, corsOrigin, request.withCredentials)) {
           return this.blocked(request, 'blocked by CORS', url);
         }
+        // [EN] Before the body is copied into text or base64. [CN] 在 body 被复制为文本或 base64 之前。
+        if (answer.tooLarge === true || answer.body.byteLength > limit) {
+          return this.errorProperties(request, 0, 'the answer is larger than ' + limit + ' bytes', 'error');
+        }
         const pageHeaders: Record<string, Object> = {};
         let contentType: string | null = null;
         answer.headers.forEach((values: string[], name: string): void => {
@@ -1121,8 +1268,17 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
         const statusText = answer.statusText !== '' ? answer.statusText : cylAjaxStatusText(status);
         const headersProperties = this.stateProperties(request, STATE_HEADERS_RECEIVED, status, statusText);
         headersProperties['headers'] = pageHeaders;
-        this.sendProperties(headersProperties);
-        this.sendProperties(this.stateProperties(request, STATE_LOADING, status, statusText));
+        headersProperties['responseURL'] = url.split('#')[0];
+        if (!request.silent) {
+          this.sendProperties(headersProperties);
+        }
+        const loadingProperties = this.stateProperties(request, STATE_LOADING, status, statusText);
+        loadingProperties['responseURL'] = url.split('#')[0];
+        if (!request.silent) {
+          this.sendProperties(loadingProperties);
+        }
+        // [EN] A left page's `keepalive` answer reaches nobody. [CN] 已离开页面的 `keepalive` 应答不交给任何人。
+        request.answerBytes = request.silent ? 0 : answer.body.byteLength;
         const result = this.stateProperties(request, STATE_DONE, status, statusText);
         result['headers'] = pageHeaders;
         // [EN] The address after the redirects, the page's `responseURL`; only for an answer that passed CORS.
@@ -1143,8 +1299,13 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       // [CN] 网络错误的消息可能包含地址：写入日志，页面只得到错误码。
       console.warn('CYLJSBridge: ' + String(error));
       const code = (error as Record<string, Object> | null)?.['code'];
+      // [EN] Only for errors with a code (the network's): others may quote a header or the body. [CN] 仅限带错误码的（网络）错误：其他错误可能引用请求头或 body。
+      if (typeof code === 'number') {
+        request.failure = 'network error ' + code + ': ' + String((error as Record<string, Object>)['message']);
+      }
       return this.errorProperties(request, 0, typeof code === 'number' ? 'network error ' + code : 'network error',
-        request.aborted ? 'abort' : 'error');
+        // [EN] 1007900028: rcp's own limit, the same as the page's, ran out. [CN] 1007900028：rcp 自身的时限（与页面相同）到期。
+        request.aborted ? 'abort' : code === 1007900028 ? 'timeout' : 'error');
     }
   }
 

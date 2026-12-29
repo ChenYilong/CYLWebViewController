@@ -12,15 +12,15 @@
 ## ⭐ 首选集成方式：用 Skill 让编码助手集成 / Recommended: integrate with the skill
 
 > **[CN]** 这是**首选**的集成方式，排在 SwiftPM 手动集成之前。Skill 文件：
-> [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md)。
+> [docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md](docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md)。
 > **[EN]** This is the **recommended** way to integrate, ahead of the manual SwiftPM steps. Skill file:
-> [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md).
+> [docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md](docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md).
 
 **Claude Code**（在你的工程根目录执行 / run in your project root）:
 
 ```bash
 mkdir -p .claude/skills/cyl-integrate-webview
-curl -fsSL https://raw.githubusercontent.com/ChenYilong/CYLWebViewController/master/docs/skills/cyl-integrate-webview/SKILL.md \
+curl -fsSL https://raw.githubusercontent.com/ChenYilong/CYLWebViewController/master/docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md \
   -o .claude/skills/cyl-integrate-webview/SKILL.md
 ```
 
@@ -32,11 +32,11 @@ of `SKILL.md`.
 
 - **[CN]** Skill 内容：SwiftPM 安装、WebView 复用池、引擎与模块、来源规则、Ajax hook、从上游项目迁移，
   以及与 CYLTabBarController、CollectionViewClassifyMenu、CYLSearchViewController、CYLTableViewPlaceHolder
-  组合使用的写法和检查清单（第 6 节是 2026-12-16 在提交 `a8194f9` 上对照代码核对过的事实）。片段尚未在 Mac 上编译，集成后请自己编译一次。
+  组合使用的写法和检查清单（第 6 节是 2026-12-16 在提交 `a8194f9` 上对照代码核对过的事实）。第 3、4 节的 Swift 代码块在 2026-12-25 用 Xcode 27.2（27B52）编译过（通用 iOS 模拟器目标，Swift 5 语言模式），没有运行；用编码助手执行本 skill 尚未试过。集成后请自己编译一次。
 - **[EN]** What the skill covers: the SwiftPM install, the web view pool, the engine and a module, the origin rules, the
   Ajax hook, the upstream migration, composing it with CYLTabBarController, CollectionViewClassifyMenu,
   CYLSearchViewController and CYLTableViewPlaceHolder, and a checklist (section 6 holds facts checked against the code
-  on 2026-12-16 at commit `a8194f9`). The snippets are not yet compiled on a Mac; build once after integrating.
+  on 2026-12-16 at commit `a8194f9`). The Swift code blocks of sections 3 and 4.1 to 4.4 were compiled on 2026-12-25 with Xcode 27.2 (27B52), for the generic iOS Simulator destination in Swift 5 language mode, and not run; using the skill with a coding assistant is untested. Build once after integrating.
 - **[CN]** 不用编码助手？见下方 [安装](#安装--installation)。**[EN]** No coding assistant? See
   [Installation](#安装--installation) below.
 
@@ -79,8 +79,9 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
    *Success / 成功标志:* a page outside the rules cannot reach a module and the console shows `CYLJSBridge Warning`.
 8. **Register a module / 注册模块.** A module has a static `moduleName()` and methods with the Objective-C selector
    `<method>:params:responseCallback:`; register it with `engine.moduleRegister.registerModuleClass(_:withContext:)`.
-   *Success / 成功标志:* in the page, `window.CYLJSBridge.call('app', 'title', {}, cb)` runs `cb`, the `CYLJSBridgeReady` event
-   fires and `engine.bridgeReadyCallback` is called.
+   *Success / 成功标志:* in the page, `window.CYLJSBridge.call('app', 'title', {}, cb)` runs `cb` with `{title: ...}`, the `CYLJSBridgeReady` event
+   fires and `engine.bridgeReadyCallback` is called. An answer with the key `error` means that the module or method was
+   not found. / 应答带 `error` 键表示未找到该模块或方法。
 9. **Optional: turn the Ajax hook on / 可选：开启 Ajax hook.** It is **off** by default: `engine.config.enableAjaxHook = true`.
    Requests then go out natively, in this order: `CYLJSBridgeConfig.ajaxDelegateManager`, then `ajaxTransport` (Cronet, Swift only,
    optional product `CYLWebViewControllerCronet`, about 20 MB, or the optional product `CYLWebViewControllerNetworkEngine`: libcurl through
@@ -88,10 +89,12 @@ against the code on 2026-12-16 (commit `a8194f9`); nothing was built or run for 
    *Success / 成功标志:* an XHR / fetch POST with a body reaches your server whole.
 10. **Optional: a plain `WKWebView` instead of `CYLWebView` / 可选：用普通 WKWebView.** Forward the JS prompt to
     `webView.cylHandleSyncCall(withPrompt:defaultText:initiatedBy:completionHandler:)` (this is what makes `syncCall` work) and
-    call `engine.config.applyPageRules(forPageURL:)` on every main-frame navigation.
+    call `engine.config.applyPageRules(forPageURL:)` on every main-frame navigation and `engine.config.pageCommitted(forPageURL:)` from
+    `webView(_:didCommit:)`. Call `engine.cancelAjaxRequests()` from
+    `webView(_:didCommit:)`, so the requests of the replaced page end / 在 `webView(_:didCommit:)` 中调用它，结束被取代页面的请求。
 11. **Optional: HTTPDNS, offline packages, tab bar, search field / 可选：HTTPDNS、离线包、Tab、搜索栏.** `CYLWebHostMapping.setHostMappings`,
     `CYLOfflinePackage` (`cyl-offline://` scheme) and the compositions with the sibling libraries are in the skill, sections 3 and 4.
-12. **Build, then run the checklist / 编译并执行清单.** Build once on a Mac (the skill's snippets are not compiled), then go through
+12. **Build, then run the checklist / 编译并执行清单.** Build once on a Mac (the skill's snippets were compiled with Xcode 27.2 only), then go through
     the skill's section 5 checklist. If something fails, read [docs/Issues.md](docs/Issues.md) and [docs/FAQ.md](docs/FAQ.md) first.
 13. **Update the skill later / 以后更新 skill.** Run the same `curl` again after you move to a newer commit of the library, so the
     skill matches the code you build. 升级库之后重新执行同一条 `curl`。
@@ -104,8 +107,8 @@ placeholders). None of them is published to a package registry, so you build the
 **[EN]** Android also has `CYLLocalServer`, a small web server on the phone (127.0.0.1 only, optional token) for test pages and `http://localhost` needs. It runs on the Ktor server (CIO engine, `io.ktor:ktor-server-cio` 3.3.5, about +0.7 MiB in a minified release build); `start()` blocks up to 3 s, `startAsync { result -> }` does not; the library ships `consumer-rules.pro` (`-dontwarn java.lang.management.**`) so R8 needs no rule from the app. See [docs/Local-Server.md](docs/Local-Server.md).  
 **[CN]** Android 另有 `CYLLocalServer`：手机上的小型 Web 服务（仅 127.0.0.1，可选令牌），用于测试页面与 `http://localhost` 需求，运行在 Ktor server（CIO 引擎，`io.ktor:ktor-server-cio` 3.3.5，压缩后的 release 包约增加 0.7 MiB）上；`start()` 最多阻塞 3 秒，`startAsync { result -> }` 不阻塞；库自带 `consumer-rules.pro`（`-dontwarn java.lang.management.**`），App 无需为 R8 写规则。见 [docs/Local-Server.md](docs/Local-Server.md)。
 
-**[EN]** The Android example has a Test panel (switches, scenarios, ON / OFF compare) and a **Showcase**: nine demo sites that make each feature visible; see [docs/Example-Showcase.md](docs/Example-Showcase.md) and [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md).  
-**[CN]** Android 示例带有测试面板（开关、场景、开 / 关对比）和 **Showcase**（九个让功能看得见的演示网站）；见 [docs/Example-Showcase.md](docs/Example-Showcase.md) 与 [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md)。
+**[EN]** The Android example has a Test panel (switches, scenarios, ON / OFF compare) and a **Showcase**: nine demo sites that make each feature visible; see [docs/Example-Showcase.md](docs/Example-Showcase.md) and [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md).   The iOS demo has the Showcase too (eight demos, without `cleartext`).
+**[CN]** Android 示例带有测试面板（开关、场景、开 / 关对比）和 **Showcase**（九个让功能看得见的演示网站）；见 [docs/Example-Showcase.md](docs/Example-Showcase.md) 与 [docs/Example-Test-Panel.md](docs/Example-Test-Panel.md)。 iOS 演示应用同样带有 Showcase（八个示例，没有 `cleartext`）。
 - **[CN]** 不用编码助手？见下方 [安装](#安装--installation)。**[EN]** No coding assistant? See
   [Installation](#安装--installation) below.
 
@@ -117,7 +120,7 @@ This library includes MIT licensed code; the copyright notice is in `LICENSE`. /
 | [docs/FAQ.md](docs/FAQ.md) | Answers to common questions | 常见问题 |
 | [docs/Enhancements.md](docs/Enhancements.md) | Form submit, cookie, redirect, white screen and pool improvements, with a table for all platforms | 表单提交、Cookie、重定向、白屏、复用池等改进，附所有平台对照表 |
 | [docs/CYLWebViewController-Port.md](docs/CYLWebViewController-Port.md) | Port log and the `KK` to `CYL` name map | 移植记录与改名对照表 |
-| [docs/skills/cyl-integrate-webview/SKILL.md](docs/skills/cyl-integrate-webview/SKILL.md) | The skill for third-party integrators: install, code, use with the sibling projects | 给第三方集成方的 skill：安装、写法、与同系列项目一起使用 |
+| [docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md](docs/instructions/integrator-skills/cyl-integrate-webview/SKILL.md) | The skill for third-party integrators: install, code, use with the sibling projects | 给第三方集成方的 skill：安装、写法、与同系列项目一起使用 |
 
 - **[EN]** The page API is `window.CYLJSBridge` (event `CYLJSBridgeReady`, handler `CYLJSBridgeMessage`, prompt key `CYLJSBridge`,
   URL key `CYLJSBridge-RequestId`). There is one name only: the legacy
@@ -165,9 +168,9 @@ This library includes MIT licensed code; the copyright notice is in `LICENSE`. /
 
 - 浏览器 / Browser
 
-    - `CYLWebBrowserViewController`：参考 Chrome 的浏览器页面。TabBar（CYLTabBarController 扁平样式）第 1、2 项为后退、前进，中间是 `CYLWeb` PlusButton（比其他按钮大、与其他按钮中心线对齐，点击新增页面，无 PlusChildViewController；位于宿主 CYLTabBarController 内时为普通按钮），其余由 App 自定义；另一种样式把后退、前进放在地址栏（CYLSearch 的 `CYLSearchBarView`）上。输入时以 CollectionViewClassifyMenu 液态玻璃标签展示备选地址。在导航控制器中，地址栏默认位于导航栏（CYLSearch 的默认行为）；`searchBar` 样式在输入时隐藏后退、前进。见 [docs/TabBar-Navigation.md](docs/TabBar-Navigation.md)、[docs/Address-Field-Suggestions.md](docs/Address-Field-Suggestions.md)。 默认 `CYLWebBrowserViewController()` 在底部 TabBar 上后退、前进：导航栏空间太窄，放不下更多按钮，故由 TabBar 承载操作；只有显式传入 `.searchBar` 时按钮才进导航栏。默认开启边缘滑动后退、前进，`allowsBackForwardNavigationGestures = false` 关闭。`searchBar` 样式中导航栏返回按钮显示 ✕（离开浏览器）。 主框架加载失败时调用 `pageLoadState.pageFailed`，`retry()` 重新加载；每个页面带 CYLSearch 的下拉刷新（`refreshStarted()` 并重新加载）。错误页面视图暂缺（CYLSearch 尚无），见 [docs/Lifecycle.md](docs/Lifecycle.md)。
+    - `CYLWebBrowserViewController`：参考 Chrome 的浏览器页面。TabBar（CYLTabBarController 扁平样式）第 1、2 项为后退、前进，中间是 `CYLWeb` PlusButton（比其他按钮大、与其他按钮中心线对齐，点击新增页面，无 PlusChildViewController；位于宿主 CYLTabBarController 内时为普通按钮），其余由 App 自定义；另一种样式把后退、前进放在地址栏（CYLSearch 的 `CYLSearchBarView`）上。输入时以 CollectionViewClassifyMenu 液态玻璃标签展示备选地址。在导航控制器中，地址栏默认位于导航栏（CYLSearch 的默认行为）；`searchBar` 样式在输入时隐藏后退、前进。见 [docs/TabBar-Navigation.md](docs/TabBar-Navigation.md)、[docs/Address-Field-Suggestions.md](docs/Address-Field-Suggestions.md)。 默认 `CYLWebBrowserViewController()` 在底部 TabBar 上后退、前进：导航栏空间太窄，放不下更多按钮，故由 TabBar 承载操作；只有显式传入 `.searchBar` 时按钮才进导航栏。`keepsServerErrorPage`（默认关闭）保留服务器为 401、403、404 发来的页面并按已加载处理；`Content-Length: 0` 的应答仍显示错误页。默认开启边缘滑动后退、前进，`allowsBackForwardNavigationGestures = false` 关闭。`searchBar` 样式中导航栏返回按钮显示 ✕（离开浏览器）。 主框架加载失败时调用 `pageLoadState.pageFailed`，`retry()` 重新加载；每个页面带 CYLSearch 的下拉刷新（`refreshStarted()` 并重新加载）。加载失败时显示 CYLSearch 的错误页，见 [docs/Lifecycle.md](docs/Lifecycle.md)。
 
-    - [EN] `CYLWebBrowserViewController`: a browser screen after Chrome. Tab bar items 1 and 2 (CYLTabBarController's flat style) go back and forward, then the `CYLWeb` plus button (larger, level with the items, a tap adds a page, no plus child view controller; inside a host's CYLTabBarController it is a flat item), the rest are the app's; a second style puts back and forward on the address field (CYLSearch's `CYLSearchBarView`). While typing, suggested addresses show as CollectionViewClassifyMenu Liquid Glass tags. In a navigation controller the address field is in the navigation bar (CYLSearch's default); the `searchBar` style hides back and forward while typing. The default, `CYLWebBrowserViewController()`, has back and forward on the bottom tab bar, because the navigation bar is too narrow for more buttons; they go into the navigation bar only with `.searchBar`. Swiping from an edge goes back and forward by default; set `allowsBackForwardNavigationGestures = false` to turn it off. In the `searchBar` style the navigation bar's back button shows a cross: it leaves the browser. A main frame failure calls `pageLoadState.pageFailed`, `retry()` reloads, and every page has CYLSearch's pull to refresh (`refreshStarted()` and a reload). The error page view is missing: CYLSearch has none on iOS yet ([docs/Lifecycle.md](docs/Lifecycle.md)).
+    - [EN] `CYLWebBrowserViewController`: a browser screen after Chrome. Tab bar items 1 and 2 (CYLTabBarController's flat style) go back and forward, then the `CYLWeb` plus button (larger, level with the items, a tap adds a page, no plus child view controller; inside a host's CYLTabBarController it is a flat item), the rest are the app's; a second style puts back and forward on the address field (CYLSearch's `CYLSearchBarView`). While typing, suggested addresses show as CollectionViewClassifyMenu Liquid Glass tags. In a navigation controller the address field is in the navigation bar (CYLSearch's default); the `searchBar` style hides back and forward while typing. The default, `CYLWebBrowserViewController()`, has back and forward on the bottom tab bar, because the navigation bar is too narrow for more buttons; they go into the navigation bar only with `.searchBar`. `keepsServerErrorPage` (off by default) keeps the page the server sent for 401, 403 or 404, which then counts as loaded; an answer with `Content-Length: 0` still shows the error page. Swiping from an edge goes back and forward by default; set `allowsBackForwardNavigationGestures = false` to turn it off. In the `searchBar` style the navigation bar's back button shows a cross: it leaves the browser. A main frame failure calls `pageLoadState.pageFailed`, `retry()` reloads, and every page has CYLSearch's pull to refresh (`refreshStarted()` and a reload). A failed load shows CYLSearch's error page ([docs/Lifecycle.md](docs/Lifecycle.md)).
 
 
 
@@ -337,6 +340,7 @@ console.log('receive vc title：', res.title);
 
 ```swift
 // [EN] HTTPDNS for the pages (one call feeds the proxy and, when installed, Cronet) [CN] 网页的 HTTPDNS（一次调用同时供给代理与已安装的 Cronet）
+// [EN] Call it before the first page of the host loads (see the note below) [CN] 请在该域名第一个页面加载之前调用（见下方说明）
 CYLWebHostMapping.setHostMappings(["api.example.com": "203.0.113.10"]) { active in }
 // [EN] Optional product `CYLWebViewControllerCronet`: the requests the Ajax hook takes over go through Cronet [CN] 可选产品：Ajax hook 接管的请求经 Cronet 发出
 CYLJSBridgeCronet.install(hostMappings: ["api.example.com": "203.0.113.10"])
@@ -345,8 +349,14 @@ CYLJSBridgeCronet.install(hostMappings: ["api.example.com": "203.0.113.10"])
 try CYLJSBridgeNetworkEngine.install(hostMappings: ["api.example.com": "203.0.113.10"])
 ```
 
-[EN] `CYLJSBridgeNetworkEngine` (Swift only) sends the hooked requests with a `URLSession` that the engine of [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) installed itself into: HTTPDNS answers, the page gets the real response headers and the streamed body, the local-proxy road and the default path stay as they are until you call it. The package depends on CYLCURLNetworking by revision for now (0.3.0 has no libcurl engine). With the `Cronet` trait of CYLCURLNetworking the engine cannot install into a session and `install` throws; use `CYLJSBridgeCronet`. Notes: [docs/Dual-Platform-Network.md](docs/Dual-Platform-Network.md).
-[CN] `CYLJSBridgeNetworkEngine`（仅 Swift）用 [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) 的引擎自行装入的 `URLSession` 发送被 hook 的请求：支持 HTTPDNS 答案，页面拿到真实响应头与流式响应体；不调用时本地代理路径与默认路径保持不变。包暂按 revision 依赖 CYLCURLNetworking（0.3.0 不含 libcurl 引擎）。使用 CYLCURLNetworking 的 `Cronet` trait 时引擎无法装入 session，`install` 会抛错；请改用 `CYLJSBridgeCronet`。说明：[docs/Dual-Platform-Network.md](docs/Dual-Platform-Network.md)。
+[CN] 请在该域名的第一个页面加载之前调用 `CYLWebHostMapping.setHostMappings`。此前直连加载过的域名，可能经 WebKit 仍打开着的连接继续访问而不使用映射（iOS 26.5 模拟器实测：3 次中 3 次，代理没有收到该域名的 CONNECT）。iOS 17.5（模拟器）上 WebKit 让 `https://` 走代理，明文 `http://` 不走，因此映射的 `http://` 域名在该系统上不生效（`wss://` 未测）；该系统上本库被 hook 的请求发往此类域名同样以 -1003 结束（改用 libcurl 或 Cronet 引擎）；iOS 26.5 上 `http://` 也生效；其他 17.x 与 18.x 版本未测。  
+[EN] Call `CYLWebHostMapping.setHostMappings` before the first page of that host loads. A host that was loaded directly before can go on without the mapping, over a connection WebKit already has open (measured on the iOS 26.5 simulator: 3 of 3 runs, the proxy got no CONNECT for the host). On iOS 17.5 (simulator) WebKit sends `https://` through the proxy and plain `http://` not, so a mapped `http://` host is not mapped there (`wss://` is not measured); the library's hooked requests to such a host end with -1003 there too (use the libcurl or Cronet engine for them); on iOS 26.5 `http://` works too; other 17.x and 18.x versions are not measured.
+
+[CN] `CYLWebHostMapping.setHostAddresses` 每个域名可给多个地址：网页的代理按顺序尝试，不应答的地址占用 10 秒（`CYLLocalProxy.shared.connectTimeout` 默认值）后才试下一个；Cronet 与 libcurl 引擎只用第一个地址。某域名映射的地址全部失败时如何处理由 `CYLWebHostMapping.fallbackToSystemDns`（默认 true）决定；没有映射、或列表中没有有效 IP 字面量的域名总是使用系统 DNS。它就是 `CYLLocalProxy.shared` 的值，没有自己的副本。  
+[EN] `CYLWebHostMapping.setHostAddresses` takes several addresses per host: the proxy of the web pages tries them in order, and a silent one takes 10 s (`CYLLocalProxy.shared.connectTimeout`, the default) before the next; Cronet and the libcurl engine use the first address only. `CYLWebHostMapping.fallbackToSystemDns` (default true) decides what happens when every mapped address of a host fails; a host without a mapping, or without a valid IP literal in its list, always goes to the system DNS. It is the value of `CYLLocalProxy.shared`, not a copy of its own.
+
+[EN] `CYLJSBridgeNetworkEngine` (Swift only) sends the hooked requests with a `URLSession` that the engine of [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) installed itself into: HTTPDNS answers, the page gets the real response headers and the streamed body, the local-proxy road and the default path stay as they are until you call it. The package requires CYLCURLNetworking 1.101.2 or a later 1.101 patch. With the `Cronet` trait of CYLCURLNetworking the engine cannot install into a session and `install` throws; use `CYLJSBridgeCronet`. Notes: [docs/Dual-Platform-Network.md](docs/Dual-Platform-Network.md).
+[CN] `CYLJSBridgeNetworkEngine`（仅 Swift）用 [CYLCURLNetworking](https://github.com/ChenYilong/CYLCURLNetworking) 的引擎自行装入的 `URLSession` 发送被 hook 的请求：支持 HTTPDNS 答案，页面拿到真实响应头与流式响应体；不调用时本地代理路径与默认路径保持不变。包依赖 CYLCURLNetworking 1.101.2 或更高的 1.101 补丁版本。使用 CYLCURLNetworking 的 `Cronet` trait 时引擎无法装入 session，`install` 会抛错；请改用 `CYLJSBridgeCronet`。说明：[docs/Dual-Platform-Network.md](docs/Dual-Platform-Network.md)。
 
 ### 离线包 / Offline packages（iOS 17+）
 

@@ -11,10 +11,15 @@ on:
   push:
     branches: [master]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
+# [EN] A failed job cancels its own run, which can no longer succeed: each job's last step (docs/instructions/ci-cd.md,
+#      "A failed job stops the run").
+# [CN] 任务失败时取消本次运行（它已无法成功）：见各任务的最后一步（docs/instructions/ci-cd.md，"A failed job stops the run"）。
 permissions:
   contents: read
+  actions: write
 
 # [EN] The event is part of the group, so a later push does not cancel a manual test run of the same branch.
 # [CN] 组名包含事件类型，之后的推送不会取消同一分支上手动启动的测试运行。
@@ -23,16 +28,66 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # [EN] As in ios.yml: only documents changed since a commit whose run of this workflow succeeded → the compile jobs are skipped.
-  #      A manual run always runs them.
-  # [CN] 与 ios.yml 相同：自某个本 workflow 运行成功的提交以来只改了文档 → 跳过编译任务。手动运行总是执行。
-  changes:
-    name: changes (documents only?)
+  # [EN] Stops the run when the pull request conflicts with its base: every other job needs this one. A backstop: GitHub already
+  #      starts no pull_request run while a pull request has conflicts. Checks the event's base and head commits, so a push or a
+  #      manual run passes without a check.
+  # [CN] PR 与基线有冲突时停止本次运行：其他任务都依赖它。仅作兜底：PR 有冲突时 GitHub 本就不启动 pull_request 运行。检查事件中的
+  #      base 与 head 提交，因此推送与手动运行不检查、直接通过。
+  merge-conflicts:
+    name: merge-conflicts with the base
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
+      actions: write
+    steps:
+      # [EN] The head commit, not the merge ref: there is no merge ref when there are conflicts.
+      # [CN] 检出 head 提交而不是 merge ref：有冲突时 merge ref 不存在。
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Check the pull request for merge conflicts
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # [EN] git merge-tree also exits 1 for a commit it cannot find, so look for both commits first.
+          # [CN] 找不到提交时 git merge-tree 也以 1 退出，因此先确认两个提交都存在。
+          for sha in "$BASE_SHA" "$HEAD_SHA"; do
+            git cat-file -e "$sha^{commit}" || { echo "::error::The merge conflict check itself failed (commit $sha not found); CI stops here."; exit 2; }
+          done
+          rc=0
+          git merge-tree --write-tree "$BASE_SHA" "$HEAD_SHA" || rc=$?
+          if [ "$rc" -eq 1 ]; then
+            echo "::error::The pull request has merge conflicts with its base. Resolve them; CI stops here."
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error::The merge conflict check itself failed (git merge-tree exit $rc); CI stops here."
+          fi
+          exit "$rc"
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
+
+  # [EN] As in ios.yml: only documents changed since a commit whose run of this workflow succeeded → the compile jobs are skipped.
+  #      A manual run always runs them.
+  # [CN] 与 ios.yml 相同：自某个本 workflow 运行成功的提交以来只改了文档 → 跳过编译任务。手动运行总是执行。
+  changes:
+    # [EN] A draft pull request runs no job; marking it ready starts the run (docs/instructions/ci-cd.md, "Draft pull requests run no CI").
+    # [CN] 草稿 PR 不运行任何任务；标记为 ready 时开始运行（见 docs/instructions/ci-cd.md，"Draft pull requests run no CI"）。
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    name: changes (documents only?)
+    needs: merge-conflicts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
     outputs:
       code: ${{ steps.decide.outputs.code }}
     steps:
@@ -46,9 +101,16 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bash scripts/ci-changes.sh cross-platform.yml >> "$GITHUB_OUTPUT"
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   bridge-script:
     name: Bridge script and JavaScript tests
+    needs: merge-conflicts
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
@@ -108,9 +170,16 @@ jobs:
           npm test
       - name: The release script refuses an unpushed commit (local repositories only)
         run: bash scripts/tests/sync-spm-mirror-test.sh
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   android:
     name: Android unit tests
+    needs: merge-conflicts
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
@@ -127,6 +196,12 @@ jobs:
       #      因此绿色对勾并不能说明它们通过。
       - name: Unit tests of the Android library and of the example app
         run: gradle -p Example-Android --console=plain :cylwebview:testDebugUnitTest :app:testDebugUnitTest
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   # [EN] Added 2026-12-12 (docs/CI.md, after CYLTabBarController's CI): the demo app, the React Native types and the Flutter
   #      package, which no job built or tested before. Each step was run on Linux before it was added (Flutter 3.50.3,
@@ -136,7 +211,7 @@ jobs:
   #      它是任务记录中已运行过的构建。
   android-demo:
     name: Android demo app build
-    needs: changes
+    needs: [merge-conflicts, changes]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -169,12 +244,18 @@ jobs:
             sleep $((attempt * 45))
           done
           exit 1
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   # [EN] Guards cylwebview/consumer-rules.pro: the minified build stops with "Missing class java.lang.management.ManagementFactory" without it.
   # [CN] 守住 cylwebview/consumer-rules.pro：没有它，压缩构建会因 "Missing class java.lang.management.ManagementFactory" 中止。
   android-r8:
     name: Android R8 (minified) build
-    needs: changes
+    needs: [merge-conflicts, changes]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -189,10 +270,16 @@ jobs:
           gradle-version: 9.4.1
       - name: assembleMinified (R8 on)
         run: gradle -p Example-Android --console=plain :app:assembleMinified
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   react-native-types:
     name: React Native typecheck
-    needs: changes
+    needs: [merge-conflicts, changes]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -218,9 +305,17 @@ jobs:
       # [EN] A test, not a compile check: manual runs only. [CN] 这是测试而非编译检查：只在手动运行时执行。
       - run: npm test
         if: github.event_name == 'workflow_dispatch'
+      - name: Stop the run after a failure
+        if: failure()
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   flutter:
     name: Flutter analyze and tests
+    needs: merge-conflicts
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -250,6 +345,13 @@ jobs:
           flutter build apk --config-only
           cd android
           ./gradlew :cyl_web_view_controller:testDebugUnitTest
+      - name: Stop the run after a failure
+        if: failure()
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   # [EN] Compile check: the plugin compiles the Android core's sources itself, so a new dependency of the core breaks only
   #      this build (it did: CYLLocalServer needed Ktor). No test runs here.
@@ -257,7 +359,7 @@ jobs:
   #      这里不运行测试。
   flutter-example-apk:
     name: Flutter example APK build
-    needs: changes
+    needs: [merge-conflicts, changes]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -279,6 +381,12 @@ jobs:
       - name: Compile the Kotlin unit tests of the Android plugin
         working-directory: CrossPlatform/flutter_cylwebview/example/android
         run: ./gradlew :cyl_web_view_controller:compileDebugUnitTestKotlin
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   # [EN] Compile check, as the one above: the React Native plugin compiles the Android core's sources too. One architecture, no test.
   #      The workflow has no path filter, so a change under Example-Android/cylwebview starts it.
@@ -286,7 +394,7 @@ jobs:
   #      因此 Example-Android/cylwebview 的改动也会触发它。
   react-native-example-apk:
     name: React Native example APK build
-    needs: changes
+    needs: [merge-conflicts, changes]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -326,3 +434,10 @@ jobs:
       - name: Compile the device tests of the package
         working-directory: CrossPlatform/react-native-cylwebview/example/android
         run: ./gradlew :cyl-web-view-controller-react-native:compileDebugAndroidTestKotlin -PreactNativeArchitectures=x86_64 --no-daemon
+      - name: Stop the run after a failure
+        if: failure()
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"

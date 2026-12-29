@@ -21,9 +21,9 @@ allprojects {
 rootProject.allprojects {
     repositories {
         maven("https://jitpack.io") { content { includeGroupByRegex("com\\.github\\.ChenYilong(\\..+)?") } }
-        // [EN] CYLLocalProxy (CYLCURLNetworking) for the core's opt-in `CYLWebViewHttpDns`: a static Maven repository, pinned by commit.
-        // [CN] 核心可选启用的 `CYLWebViewHttpDns` 所用的 CYLLocalProxy（CYLCURLNetworking）：静态 Maven 仓库，按提交固定。
-        maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/2358b7bdbdffe733df8b2b5f5b95e96836c324b1/Binaries/android/maven") { content { includeGroup("com.chenyilong") } }
+        // [EN] CYLLocalProxy (CYLCURLNetworking) for the core's opt-in `CYLWebViewHttpDns`: a static Maven repository, pinned by commit. Only that module is asked from it.
+        // [CN] 核心可选启用的 `CYLWebViewHttpDns` 所用的 CYLLocalProxy（CYLCURLNetworking）：静态 Maven 仓库，按提交固定。只有该模块向它请求。
+        maven("https://raw.githubusercontent.com/ChenYilong/CYLCURLNetworking/dc46c8d1532a8065394e45f496620eb0998ece30/Binaries/android/maven") { content { includeModule("io.github.chenyilong", "cyl-curl-networking-local-proxy") } }
     }
 }
 
@@ -99,7 +99,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     // [EN] CYLLocalProxy (CYLCURLNetworking) for the core's opt-in `CYLWebViewHttpDns`: a static Maven repository, pinned by commit.
     // [CN] 核心可选启用的 `CYLWebViewHttpDns` 所用的 CYLLocalProxy（CYLCURLNetworking）：静态 Maven 仓库，按提交固定。
-    implementation("com.chenyilong:cyllocalproxy:0.1.0")
+    implementation("io.github.chenyilong:cyl-curl-networking-local-proxy:1.101.2")
     // [EN] For the core's `CYLLocalServer`, compiled here: versions of Example-Android/gradle/libs.versions.toml. [CN] 这里一并编译的核心 `CYLLocalServer` 所需，版本同 libs.versions.toml。
     implementation("io.ktor:ktor-server-cio:3.3.5")
     implementation("org.slf4j:slf4j-nop:2.0.17")

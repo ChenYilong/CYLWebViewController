@@ -5,18 +5,18 @@
  *      the socket part (`CYLLocalServer.ets`) only feeds bytes in and writes bytes out. ArkTS compiles this file too:
  *      no `any`, no object literal types, no enum, no global TextEncoder / TextDecoder (bytes are converted here).
  *      Same behaviour as the Android `CYLLocalServer`: longest prefix wins, no route is a 404, a handler that throws is a
- *      500, `Connection: close`, `Cache-Control: no-store` unless a handler sets it, an optional token (403). Limits
- *      (Android drops the connection instead): the head is at most 16 KiB (else 431), the body at most 1 MiB (else 413),
- *      `Transfer-Encoding` other than `identity` is 501, a malformed request is 400, and a path with a `..` segment, plain
- *      or percent-encoded, is 400.
+ *      500, `Connection: close`, `Cache-Control: no-store` unless a handler sets it, an optional token (403). Limits here:
+ *      the head at most 16 KiB (else 431), the body at most 1 MiB (else 413; Android answers 413 above 8 MiB),
+ *      `Transfer-Encoding` other than `identity` is 501 (Android accepts a chunked body), a malformed request is 400, and a
+ *      path with a `..` segment, plain or percent-encoded, is 400.
  * [CN] 鸿蒙上手机自带 Web 服务的纯 HTTP 部分（docs/Local-Server.md，docs/Local-Server-CrossPlatform.md 的 H1）：增量请求解析器、
  *      路由器与响应写出。不依赖 ArkUI 与鸿蒙模块，因此可用 `node --test --experimental-strip-types
  *      entry/test/CYLLocalHttp.test.mjs` 运行；socket 部分（`CYLLocalServer.ets`）只负责送入字节、写出字节。ArkTS 同样会编译
  *      本文件：不使用 `any`、对象字面量类型、enum，也不使用全局 TextEncoder / TextDecoder（字节转换在这里完成）。
  *      行为与 Android 的 `CYLLocalServer` 相同：最长前缀优先、无匹配为 404、处理器抛错为 500、`Connection: close`、
- *      除非处理器设置否则加 `Cache-Control: no-store`、可选令牌（403）。限制（Android 是直接断开连接）：请求头最多 16 KiB
- *      （否则 431），请求体最多 1 MiB（否则 413），`Transfer-Encoding` 不是 `identity` 为 501，格式错误为 400，路径含 `..` 段
- *      （明文或百分号编码）为 400。
+ *      除非处理器设置否则加 `Cache-Control: no-store`、可选令牌（403）。本实现的限制：请求头最多 16 KiB（否则 431），请求体最多
+ *      1 MiB（否则 413；Android 超过 8 MiB 时应答 413），`Transfer-Encoding` 不是 `identity` 为 501（Android 接受分块请求体），
+ *      格式错误为 400，路径含 `..` 段（明文或百分号编码）为 400。
  */
 
 /** [EN] The largest head (request line and headers) and body accepted. [CN] 接受的请求头（请求行与头部）与请求体的最大字节数。 */
@@ -181,9 +181,9 @@ export function cylFormEncode(text: string): string {
 
 /**
  * [EN] False when the path, after percent-decoding, has a `..` segment (also with `\` as separator), a NUL byte, or a bad
- *      percent sequence: `/web/../x`, `/web/%2e%2e/x`, `/web/%2E%2E%2Fx`, `/web/..%5cx`. Android checks only the plain text.
+ *      percent sequence: `/web/../x`, `/web/%2e%2e/x`, `/web/%2E%2E%2Fx`, `/web/..%5cx`.
  * [CN] 路径经百分号解码后含 `..` 段（`\` 也算分隔符）、NUL 字节或非法百分号序列时返回 false：`/web/../x`、`/web/%2e%2e/x`、
- *      `/web/%2E%2E%2Fx`、`/web/..%5cx`。Android 只检查明文。
+ *      `/web/%2E%2E%2Fx`、`/web/..%5cx`。
  */
 export function cylIsSafePath(path: string): boolean {
   const bytes = cylPercentDecodeBytes(path, false);
@@ -453,6 +453,11 @@ class CYLLocalRoute {
   }
 }
 
+/** [EN] The route rule of iOS and Android: `/echo` answers `/echo` and `/echo/x`, never `/echoes`. [CN] 与 iOS、Android 相同的路由规则：`/echo` 匹配 `/echo` 与 `/echo/x`，不匹配 `/echoes`。 */
+function cylRouteMatches(path: string, prefix: string): boolean {
+  return prefix.endsWith('/') ? path.startsWith(prefix) : path === prefix || path.startsWith(prefix + '/');
+}
+
 /**
  * [EN] Routes by path prefix, longest prefix first. With a `token`, a request must carry it as the `token` query parameter
  *      or the `x-cyl-token` header, else 403 (checked before the path).
@@ -473,7 +478,7 @@ export class CYLLocalRouter {
     this.allowedHosts = allowedHosts;
   }
 
-  /** [EN] Answers every path that starts with `prefix`; a second call with the same prefix replaces the first. [CN] 处理所有以 `prefix` 开头的路径；相同前缀再次调用会替换。 */
+  /** [EN] Answers `prefix` and the paths below it (whole path parts; a prefix ending in `/` answers what is below it); a second call with the same prefix replaces the first. [CN] 处理 `prefix` 及其下的路径（按完整路径段；以 `/` 结尾的前缀处理其下的路径）；相同前缀再次调用会替换。 */
   route(prefix: string, handler: CYLLocalHandler): void {
     this.routes = this.routes.filter((route: CYLLocalRoute): boolean => route.prefix !== prefix);
     this.routes.push(new CYLLocalRoute(prefix, handler));
@@ -491,7 +496,7 @@ export class CYLLocalRouter {
     }
     let best: CYLLocalRoute | undefined = undefined;
     for (const route of this.routes) {
-      if (request.path.startsWith(route.prefix) && (best === undefined || route.prefix.length > best.prefix.length)) {
+      if (cylRouteMatches(request.path, route.prefix) && (best === undefined || route.prefix.length > best.prefix.length)) {
         best = route;
       }
     }
@@ -576,7 +581,12 @@ export function cylMimeOf(name: string): string {
  */
 export function cylAssetResponse(request: CYLLocalRequest, prefix: string, root: string,
   read: (file: string) => Uint8Array | undefined): CYLLocalResponse {
-  let relative = request.path.substring(prefix.length);
+  // [EN] Percent-decoded once, as on iOS and Android; a backslash is no part of a file name here. [CN] 与 iOS、Android 一致，只做一次百分号解码；反斜杠不作为文件名的一部分。
+  const decoded = cylPercentDecodeBytes(request.path.substring(prefix.length), false);
+  let relative = decoded === undefined ? '' : cylUtf8Decode(decoded);
+  if (decoded === undefined || relative.includes('\\')) {
+    return CYLLocalResponse.text('not found', 404, 'text/plain; charset=utf-8');
+  }
   if (relative.length === 0 || relative.endsWith('/')) {
     relative += 'index.html';
   }

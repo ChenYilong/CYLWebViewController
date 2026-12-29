@@ -209,6 +209,35 @@ final class CYLOfflinePackageTests: XCTestCase {
         XCTAssertTrue(second.requests.isEmpty, "the other origin received no request: \(second.requests)")
     }
 
+    // [EN] A refused redirect of one session is not held against a later session: a task number is only unique within a session and a new session (the mapping changed) counts from 1 again.
+    //      Before, the 4 good requests after a refused redirect and a mapping change ended with -1011 (the refused set held bare task numbers).
+    // [CN] 一个 session 中被拒绝的重定向不会算到之后的 session 头上：任务编号只在一个 session 内唯一，新 session（映射变化）又从 1 开始计数。此前，一次被拒绝的重定向与映射变化之后，
+    //      4 个正常请求以 -1011 结束（被拒集合记的是裸任务编号）。
+    func testARefusedRedirectDoesNotRefuseTheGoodRequestsOfALaterSession() {
+        let first = CYLLocalHTTPServer(), second = CYLLocalHTTPServer()
+        XCTAssertTrue(first.start()); XCTAssertTrue(second.start())
+        defer { first.stop(); second.stop(); CYLWebHostMapping.stop() }
+        first.redirectTarget = "http://127.0.0.1:\(second.port)/echo"
+        let package = CYLOfflinePackage(scheme: "cyl-offline-sessions", directory: nil)
+        package.fallbackScheme = "http"
+        let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
+        func status(_ port: UInt16, _ path: String) -> String {
+            let task = FakeSchemeTask("cyl-offline-sessions://127.0.0.1:\(port)\(path)")
+            package.webView(webView, start: task)
+            let deadline = Date(timeIntervalSinceNow: 90)
+            while task.finished + task.failures.count == 0, deadline.timeIntervalSinceNow > 0 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1)) }
+            if let http = task.responses.first as? HTTPURLResponse { return String(http.statusCode) }
+            return task.failures.isEmpty ? "none" : "error"
+        }
+        XCTAssertEqual(status(first.port, "/togo"), "error", "the redirect to another origin is refused")
+        let mapped = expectation(description: "mapping")
+        CYLWebHostMapping.setHostMappings(["cyl-offline-a.invalid": "127.0.0.1"]) { _ in mapped.fulfill() }
+        wait(for: [mapped], timeout: 30)
+        XCTAssertEqual((0..<4).map { _ in status(second.port, "/echo") }, ["200", "200", "200", "200"], "mapping on, a new session")
+        CYLWebHostMapping.stop()
+        XCTAssertEqual((0..<4).map { _ in status(second.port, "/echo") }, ["200", "200", "200", "200"], "after stop(), a new session again")
+    }
+
     // [EN] cookie-offline-11: the answer of a server keeps its own CORS headers (none here); only files of the package get `*`.
     // [CN] cookie-offline-11：服务器的应答保留其自己的 CORS 头（这里没有）；只有包内文件带 `*`。
     func testOnlyFilesOfThePackageGetAWildcardCorsHeader() {
@@ -250,5 +279,53 @@ final class CYLOfflinePackageTests: XCTestCase {
         let normal = FakeSchemeTask("cyl-offline-sib://h/f.txt")
         offline.webView(webView, start: normal)
         XCTAssertEqual((normal.responses.first as? HTTPURLResponse)?.statusCode, 200)
+    }
+
+    // [EN] FIX: [165] A link inside the package that points to a file outside it is not served; a link to a file inside, and a package folder reached through a link, work.
+    // [CN] FIX: [165] 包内指向包外文件的链接不会被提供；指向包内文件的链接、以及经链接访问的包目录都能正常使用。
+    func testALinkOutOfThePackageIsNotServedButALinkInsideIs() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("cyl-link-\(UUID().uuidString)")
+        defer { try? fileManager.removeItem(at: root) }
+        let real = root.appendingPathComponent("real"), site = real.appendingPathComponent("h"), outside = root.appendingPathComponent("outside")
+        try fileManager.createDirectory(at: site, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: outside, withIntermediateDirectories: true)
+        try "secret".write(to: outside.appendingPathComponent("s.txt"), atomically: true, encoding: .utf8)
+        try "ok".write(to: site.appendingPathComponent("f.txt"), atomically: true, encoding: .utf8)
+        try fileManager.createSymbolicLink(at: site.appendingPathComponent("out.txt"), withDestinationURL: outside.appendingPathComponent("s.txt"))
+        try fileManager.createSymbolicLink(at: site.appendingPathComponent("in.txt"), withDestinationURL: site.appendingPathComponent("f.txt"))
+        let through = root.appendingPathComponent("through")
+        try fileManager.createSymbolicLink(at: through, withDestinationURL: real)
+        let offline = CYLOfflinePackage(scheme: "cyl-offline-link", directory: through)
+        offline.fallsBackToNetwork = false
+        let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
+        func status(_ path: String) -> Int? {
+            let task = FakeSchemeTask("cyl-offline-link://h/\(path)")
+            offline.webView(webView, start: task)
+            return (task.responses.first as? HTTPURLResponse)?.statusCode
+        }
+        XCTAssertEqual(status("f.txt"), 200, "a file of the package, the folder reached through a link")
+        XCTAssertEqual(status("in.txt"), 200, "a link to a file inside the package")
+        XCTAssertEqual(status("out.txt"), 404, "a link to a file outside the package")
+    }
+
+    // [EN] The MIME type comes from the file a link points to, not from the name of the link: `pic.link` -> `p.png` is served as `image/png`.
+    // [CN] MIME 类型取自链接指向的文件，而不是链接的名字：`pic.link` -> `p.png` 以 `image/png` 提供。
+    func testTheTypeOfALinkedFileComesFromTheFileNotTheLinkName() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent("cyl-linktype-\(UUID().uuidString)")
+        defer { try? fileManager.removeItem(at: root) }
+        let site = root.appendingPathComponent("h")
+        try fileManager.createDirectory(at: site, withIntermediateDirectories: true)
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: site.appendingPathComponent("p.png"))
+        try fileManager.createSymbolicLink(at: site.appendingPathComponent("pic.link"), withDestinationURL: site.appendingPathComponent("p.png"))
+        let offline = CYLOfflinePackage(scheme: "cyl-offline-linktype", directory: root)
+        offline.fallsBackToNetwork = false
+        let webView = WKWebView(frame: .zero, configuration: cylTestConfiguration())
+        let task = FakeSchemeTask("cyl-offline-linktype://h/pic.link")
+        offline.webView(webView, start: task)
+        let response = task.responses.first as? HTTPURLResponse
+        XCTAssertEqual(response?.statusCode, 200)
+        XCTAssertEqual(response?.mimeType, "image/png")
     }
 }

@@ -1,0 +1,13 @@
+// [EN] DevEco Code Linter quality profile for ArkTS, used by scripts/lint.sh; the project's own code-linter.json5 stays
+//      what the IDE reads. docs/Lint.md. [CN] ArkTS 的 Code Linter 质量配置，由 scripts/lint.sh 使用；IDE 仍读取工程自身的配置。
+{
+  "files": ["**/*.ets"],
+  "ignore": ["**/oh_modules/**/*", "**/build/**/*", "**/vendor/**/*"],
+  "ruleSet": [
+    "plugin:@typescript-eslint/recommended",
+    "plugin:@performance/recommended",
+    "plugin:@security/all",
+    "plugin:@correctness/all"
+  ],
+  "rules": {}
+}

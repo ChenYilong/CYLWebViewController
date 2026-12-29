@@ -2,6 +2,7 @@ package com.cyl.webview
 
 import android.annotation.SuppressLint
 import android.net.http.SslError
+import android.util.Log
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.view.View
@@ -147,6 +148,29 @@ class CYLWebViewSslErrorInstrumentedTest {
             view.layout(0, 0, 1080, 1920)
             it.loadPage(server.origin() + "/form")
         }
+
+    // [EN] 308: no callback names the target. The log tells which addresses `onPageFinished` carries. [CN] 308：没有回调预告目标地址。日志记录 `onPageFinished` 带的地址。
+    @Test
+    fun aRedirectedFormPostEndedByACertificateErrorShowsTheError() {
+        val target = "https://127.0.0.1:${tls.localPort}/next"
+        val redirecting = CYLTestServer { request ->
+            if (request.method == "POST") CYLTestResponse("", "308 Permanent Redirect", listOf("Location: $target"))
+            else CYLTestResponse("<html><body><form method=\"post\" action=\"/post\"><input name=\"a\" value=\"1\"></form></body></html>")
+        }
+        val failures = CopyOnWriteArrayList<String>()
+        val finished = CopyOnWriteArrayList<String>()
+        val container = onMain { containerOn(failures, finished) }
+        assertTrue("the form page did not load", waitUntil { finished.any { it.endsWith("/form") } })
+        onMain { container.loadPage(redirecting.origin() + "/form307") }
+        assertTrue("the redirecting form did not load", waitUntil { finished.any { it.endsWith("/form307") } })
+        finished.clear()
+        onMain { container.webView.evaluateJavascript("document.forms[0].submit()", null) }
+        val shown = waitUntil { failures.any { it.startsWith("$target SSL:") } }
+        Log.i("CYLSslErrorTest", "finished=$finished failures=$failures view=${onMain { container.webView.url }}")
+        assertTrue("no error was shown, finished=$finished", shown)
+        onMain { container.destroy() }
+        redirecting.close()
+    }
 
     @Test
     fun aFormPostEndedByACertificateErrorShowsTheError() {

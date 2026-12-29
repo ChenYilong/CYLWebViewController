@@ -32,9 +32,12 @@ fun interface CYLJSBridgeAjaxConnectionFactory {
     fun open(url: String): HttpURLConnection?
 
     companion object {
-        /** [EN] `URL(url).openConnection()`. [CN] 即 `URL(url).openConnection()`。 */
+        /** [EN] `URL(url).openConnection()`, through the local proxy with `CYLWebViewHttpDns.proxiesAjax`. [CN] 即 `URL(url).openConnection()`；开启 `CYLWebViewHttpDns.proxiesAjax` 时经由本地代理。 */
         @JvmField
-        val Default = CYLJSBridgeAjaxConnectionFactory { url -> URL(url).openConnection() as? HttpURLConnection }
+        val Default = CYLJSBridgeAjaxConnectionFactory { url ->
+            val proxy = CYLWebViewHttpDns.ajaxProxy(url)
+            (if (proxy == null) URL(url).openConnection() else URL(url).openConnection(proxy)) as? HttpURLConnection
+        }
     }
 }
 
@@ -78,6 +81,9 @@ class CYLJSBridgeXMLHttpRequest(
         /** [EN] Hosts that count as one site for cookies; both the page's and the target must be listed. [CN] 视为同一站点的主机；页面与目标主机都须在列表中。 */
         val sameSiteHosts: Set<String> get() = emptySet()
 
+        /** [EN] Where the app's `ajaxHookEventHandler` is called: the main thread. [CN] 调用 App 的 `ajaxHookEventHandler` 之处：主线程。 */
+        val eventExecutor: Executor get() = Executor { it.run() }
+
         /** [EN] Sends one state to the page (`window._CYLJSBridgeXHR.setProperties`). [CN] 把一个状态发给页面。 */
         fun sendProperties(properties: JSONObject)
 
@@ -85,6 +91,14 @@ class CYLJSBridgeXMLHttpRequest(
         fun requestFinished(request: CYLJSBridgeXMLHttpRequest)
     }
 
+    // [EN] Bytes of the last answer body, for `requestFinished`. [CN] 最近一次应答 body 的字节数，供 `requestFinished` 使用。
+    @Volatile
+    private var responseBytes = 0L
+    // [EN] The address of the hop being sent, and what went wrong in words for the app. [CN] 当前发送这一跳的地址，以及给 App 看的失败原因。
+    @Volatile
+    private var finalUrl = ""
+    @Volatile
+    private var failure: String? = null
     private var method: String? = null
     private var url: String? = null
     private var async = true
@@ -128,13 +142,32 @@ class CYLJSBridgeXMLHttpRequest(
         openedByPage = pageOpens.incrementAndGet()
     }
 
+    // [EN] A frame outside the page rules: the request ends with an error, nothing is sent. [CN] 页面规则之外的 frame：请求以错误结束，不发送任何内容。
+    @Synchronized
+    internal fun refuse(caller: String, reply: ((String) -> Unit)?, url: String?) {
+        this.reply = reply
+        frameOrigin = if (reply != null) null else frameOriginOf(caller)
+        val refusal = errorProperties(0, "blocked: the Ajax hook is off for this page", "error")
+        if (finish(refusal, null)) tell("requestFailed", mapOf("url" to loggable(url.orEmpty()), "error" to refusal.getString("statusText")))
+    }
+
     @Volatile
     private var aborted = false
+    // [EN] The page's `xhr.timeout` ended this request. [CN] 页面的 `xhr.timeout` 结束了本请求。
+    @Volatile
+    private var timedOut = false
 
     // [EN] Cancelled by a new page: the old page is gone, so no message goes to the page any more.
     // [CN] 被新页面取消：旧页面已不存在，因此不再向页面发送任何消息。
     @Volatile
     private var silent = false
+
+    // [EN] `fetch(…, {keepalive: true})`: goes on after the page is left. [CN] `fetch(…, {keepalive: true})`：页面离开后继续。
+    @Volatile
+    internal var isKeepalive = false
+
+    @Volatile
+    private var sent = false
 
     @Volatile
     private var done = false
@@ -175,13 +208,16 @@ class CYLJSBridgeXMLHttpRequest(
         this.refererFromPage = false
         this.withCredentials = withCredentials
         if (upper == null || upper !in METHODS || url == null) {
-            finish(errorProperties(405, "Method Not Allowed", "error"), null)
+            val refusal = errorProperties(405, "Method Not Allowed", "error")
+            if (finish(refusal, null)) tell("requestFailed", mapOf("url" to loggable(url.orEmpty()), "error" to refusal.getString("statusText")))
             return
         }
         this.method = upper
         this.url = url
         done = false
         aborted = false
+        timedOut = false
+        sent = false
         sentByPrompt.set(false)
         headers.clear()
         if (!userAgent.isNullOrEmpty()) headers["User-Agent"] = userAgent
@@ -228,14 +264,21 @@ class CYLJSBridgeXMLHttpRequest(
             requestHeaders = LinkedHashMap(headers)
             async = this.async
             aborted = false
+            timedOut = false
+            sent = true
         }
+        responseBytes = 0
+        failure = null
+        finalUrl = url
+        val started = System.nanoTime()
+        val report = { properties: JSONObject -> report(method, properties, started) }
         val timeout = body?.optLong("timeout", 0L) ?: 0L
         if (async || responseCallback == null) {
-            environment.networkExecutor.execute { answer(null) { perform(method, url, requestHeaders, body, timeout, true, responseType) } }
+            environment.networkExecutor.execute { answer(null, report) { perform(method, url, requestHeaders, body, timeout, true, responseType) } }
             return
         }
         if (!waits) {
-            environment.networkExecutor.execute { answer(responseCallback) { perform(method, url, requestHeaders, body, timeout, false, responseType) } }
+            environment.networkExecutor.execute { answer(responseCallback, report) { perform(method, url, requestHeaders, body, timeout, false, responseType) } }
             return
         }
         // [EN] A synchronous request: the page waits inside `window.prompt`, and the caller's thread waits for the
@@ -253,23 +296,47 @@ class CYLJSBridgeXMLHttpRequest(
             abort()
             failed(e, "timeout")
         }
-        answer(responseCallback) { properties }
+        answer(responseCallback, report) { properties }
     }
 
     // [EN] Ends the request with [result]; building or passing on a large answer can run out of memory, and then a short
     //      error is sent instead, so the page is always answered.
     // [CN] 以 [result] 结束请求；构造或传递大应答可能内存不足，此时改发一个很小的错误，保证页面总能得到应答。
-    private fun answer(responseCallback: CYLJSBridgeResponseCallback?, result: () -> JSONObject) {
+    private fun answer(responseCallback: CYLJSBridgeResponseCallback?, report: (JSONObject) -> Unit, result: () -> JSONObject) {
         try {
-            finish(result(), responseCallback)
+            val properties = result()
+            if (finish(properties, responseCallback)) report(properties)
         } catch (e: OutOfMemoryError) {
             synchronized(this) { done = true }
             try {
                 if (responseCallback != null) responseCallback.invoke(outOfMemory()) else if (!silent) publish(outOfMemory())
             } finally {
                 environment.requestFinished(this)
+                report(outOfMemory())
             }
         }
+    }
+
+    // [EN] The one event of a request that is over (`CYLJSBridgeConfig.ajaxHookEventHandler`). A sync request that waited too long is
+    //      aborted by native code: that is a failure, not the page's abort.
+    // [CN] 请求结束时的唯一事件（`CYLJSBridgeConfig.ajaxHookEventHandler`）。同步请求等待超时由原生中止：这算失败，而不是页面中止。
+    private fun report(method: String, properties: JSONObject, started: Long) {
+        val errorType = properties.optString("errorType")
+        val tooLong = timedOut || errorType == "timeout"
+        if (!tooLong && (errorType == "abort" || aborted)) return
+        if (!tooLong && errorType.isEmpty()) {
+            val time = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+            tell("requestFinished", mapOf("method" to method, "url" to loggable(finalUrl), "status" to properties.optInt("status"), "size" to responseBytes, "time" to time))
+        } else {
+            // [EN] The text iOS reports for a timeout. [CN] 与 iOS 超时时上报的文字相同。
+            val error = if (tooLong) "The request timed out." else failure ?: properties.optString("statusText")
+            tell("requestFailed", mapOf("url" to loggable(finalUrl), "error" to error))
+        }
+    }
+
+    private fun tell(event: String, info: Map<String, Any>) {
+        val handler = CYLJSBridgeConfig.ajaxHookEventHandler ?: return
+        environment.eventExecutor.execute { runCatching { handler(event, info) } }
     }
 
     private fun outOfMemory() = errorProperties(0, "out of memory", "error")
@@ -287,6 +354,38 @@ class CYLJSBridgeXMLHttpRequest(
         abort()
     }
 
+    // [EN] The page was left: as [cancel], but a keepalive request that was sent goes on, with no message to any page.
+    // [CN] 页面已离开：同 [cancel]，但已发送的 keepalive 请求继续执行，且不向任何页面发消息。
+    internal fun leavePage() {
+        silent = true
+        if (!(isKeepalive && async && sent)) abort()
+    }
+
+    // [EN] [abort] for the page's own `xhr.timeout`: the app is told it failed. [CN] 因页面自身的 `xhr.timeout` 而 [abort]：告知 App 请求失败。
+    internal fun timeOut() {
+        if (done || aborted) return
+        timedOut = true
+        // [EN] Opened and not sent yet (the page still reads a large body): nothing would report it, and a late `send` must not go out.
+        // [CN] 已 open 但尚未发送（页面仍在读取大请求体）：没有任何调用会上报它，且迟到的 `send` 不得发出。
+        val unsent = synchronized(this) {
+            val address = url
+            if (sent || method == null || address == null) {
+                null
+            } else {
+                method = null
+                aborted = true
+                done = true
+                address
+            }
+        }
+        if (unsent == null) {
+            abort()
+            return
+        }
+        environment.requestFinished(this)
+        tell("requestFailed", mapOf("url" to loggable(unsent), "error" to "The request timed out."))
+    }
+
     fun abort() {
         if (done || aborted) return
         aborted = true
@@ -298,13 +397,15 @@ class CYLJSBridgeXMLHttpRequest(
 
     // [EN] The last message of a request: once, through the callback (synchronous) or the page message.
     // [CN] 请求的最后一条消息：只发一次，通过回调（同步）或页面消息。
-    private fun finish(properties: JSONObject, responseCallback: CYLJSBridgeResponseCallback?) {
+    // [EN] False when the request had already been answered. [CN] 请求此前已应答时返回 false。
+    private fun finish(properties: JSONObject, responseCallback: CYLJSBridgeResponseCallback?): Boolean {
         synchronized(this) {
-            if (done) return
+            if (done) return false
             done = true
         }
         if (responseCallback != null) responseCallback.invoke(properties) else if (!silent) publish(properties)
         environment.requestFinished(this)
+        return true
     }
 
     // [EN] Runs on a worker thread; returns the DONE message. Redirects are followed here, not by HttpURLConnection:
@@ -323,6 +424,7 @@ class CYLJSBridgeXMLHttpRequest(
         var currentBody = try {
             CYLJSBridgeAjaxBodyHelper.body(body, environment.base64Decoder)
         } catch (e: Exception) {
+            failure = "the request body could not be read"
             return errorProperties(0, e.toString(), "error")
         }
         var statusCode = 0
@@ -350,6 +452,7 @@ class CYLJSBridgeXMLHttpRequest(
             preflightIfNeeded(currentUrl)?.let { return it }
             for (hop in 0..MAX_REDIRECTS) {
                 if (aborted) return errorProperties(0, "aborted", "abort")
+                finalUrl = currentUrl
                 val connection = environment.connectionFactory.open(currentUrl)
                     ?: return blocked("not an HTTP URL", currentUrl)
                 this.connection = connection
@@ -447,7 +550,11 @@ class CYLJSBridgeXMLHttpRequest(
                     if (!foreign || isExposed(name, responseHeaders, credentials)) pageHeaders.put(name, values.joinToString(", "))
                 }
                 val statusText = connection.responseMessage ?: ""
+                // [EN] A keepalive request of a left page: its cookies are saved, nobody takes the answer.
+                // [CN] 已离开页面的 keepalive 请求：Cookie 已保存，应答无人接收。
                 if (aborted) return errorProperties(0, "aborted", "abort")
+                // [EN] Not published (the page is gone); the app's log still learns the status. [CN] 不会发给页面（页面已离开）；App 日志仍得到状态码。
+                if (silent) return stateProperties(STATE_DONE, statusCode, statusText)
                 // [EN] As a browser: the answer of another origin reaches the page only when its
                 //      `Access-Control-Allow-Origin` allows the page (a non-simple request was already allowed by its preflight).
                 // [CN] 与浏览器一致：其他源的应答只有在其 `Access-Control-Allow-Origin` 允许本页面时才交给页面（非简单请求已先通过预检）。
@@ -455,13 +562,16 @@ class CYLJSBridgeXMLHttpRequest(
                     return blocked("blocked by CORS", currentUrl)
                 }
                 if (reportsProgress) {
-                    publish(stateProperties(STATE_HEADERS_RECEIVED, statusCode, statusText).put("headers", pageHeaders))
-                    publish(stateProperties(STATE_LOADING, statusCode, statusText))
+                    val answered = currentUrl.substringBefore('#')
+                    publish(stateProperties(STATE_HEADERS_RECEIVED, statusCode, statusText).put("headers", pageHeaders).put("responseURL", answered))
+                    publish(stateProperties(STATE_LOADING, statusCode, statusText).put("responseURL", answered))
                 }
 
                 val stream: InputStream? = if (statusCode >= 400) connection.errorStream else connection.inputStream
                 val bytes = stream?.use { readAll(it, connection) } ?: ByteArray(0)
                 if (aborted) return errorProperties(0, "aborted", "abort")
+                if (silent) return stateProperties(STATE_DONE, statusCode, statusText)
+                responseBytes = bytes.size.toLong()
                 val result = stateProperties(STATE_DONE, statusCode, statusText).put("headers", pageHeaders)
                     // [EN] The address after the redirects, the page's `responseURL`; only for an answer that passed CORS.
                     // [CN] 重定向之后的地址，即页面的 `responseURL`；只给通过 CORS 检查的应答。
@@ -528,6 +638,11 @@ class CYLJSBridgeXMLHttpRequest(
         while (true) {
             val count = stream.read(buffer)
             if (count < 0) break
+            // [EN] The page was left while the body arrived. [CN] body 接收期间页面已离开。
+            if (silent) {
+                connection.disconnect()
+                break
+            }
             if (out.size() + count.toLong() > limit) {
                 connection.disconnect()
                 throw AnswerTooLargeException("the answer is larger than $limit bytes")
@@ -546,6 +661,8 @@ class CYLJSBridgeXMLHttpRequest(
         .putOpt("frameOrigin", synchronized(this) { frameOrigin })
 
     private fun publish(properties: JSONObject) {
+        // [EN] Every message to the page: a cancelled or left request sends none. [CN] 所有发给页面的消息：已取消或已离开页面的请求一律不发。
+        if (silent) return
         val direct = synchronized(this) { reply }
         if (direct != null) direct(properties.toString()) else environment.sendProperties(properties)
     }
@@ -562,6 +679,8 @@ class CYLJSBridgeXMLHttpRequest(
 
     private fun failed(error: Exception, errorType: String): JSONObject {
         log(error.toString())
+        // [EN] Only a network error's message: others may quote a header value. [CN] 只用网络错误的消息：其他异常的消息可能引用请求头值。
+        failure = if (error is java.io.IOException) error.toString() else error.javaClass.simpleName
         return errorProperties(0, error.javaClass.simpleName, errorType)
     }
 
@@ -617,7 +736,8 @@ class CYLJSBridgeXMLHttpRequest(
          * [CN] 页面请求的 `Referer`：页面给出的值属于调用 frame 的源时使用；发往其他源时只发送源；https 到 http 或没有源时不发送。
          */
         internal fun refererFor(candidate: String?, frame: String?, target: String): String? {
-            if (frame == null || frame == "null") return null
+            // [EN] An empty value: the page's referrer policy asks for none. [CN] 空值：页面的 referrer 策略要求不发送。
+            if (candidate == "" || frame == null || frame == "null") return null
             if (frame.startsWith("https:") && !target.trim().startsWith("https:", ignoreCase = true)) return null
             val own = candidate?.takeIf { originHeaderOf(it) == frame }?.substringBefore('#')
             return if (own != null && originHeaderOf(target) == frame) own else "$frame/"
@@ -662,6 +782,9 @@ class CYLJSBridgeXMLHttpRequest(
         // [EN] Letters `java.net.IDN` (IDNA2003) maps to another host than a browser does. [CN] `java.net.IDN`（IDNA2003）与浏览器映射结果不同的字符。
         private const val DEVIATIONS = "\u00DF\u1E9E\u03C2\u200C\u200D"
 
+        // [EN] An address for the app's log: no user name, no password, no fragment. [CN] 写入 App 日志的地址：不含用户名、密码与片段。
+        internal fun loggable(url: String): String = (canonicalUrl(url) ?: url.replace(USER_INFO, "")).substringBefore('#')
+
         /**
          * [EN] [url] rebuilt as `scheme://host[:port]/…` without user info and with an ASCII host; null when it is not http or
          *      https, or its host has anything but letters, digits, `.`, `-`, `_` (or is not an IPv6 literal).
@@ -684,6 +807,8 @@ class CYLJSBridgeXMLHttpRequest(
             val implied = port.isEmpty() || port.toInt() == (if (protocol == "https") 443 else 80)
             return "$protocol://$host" + (if (implied) "" else ":$port") + suffix
         }
+
+        private val USER_INFO = Regex("(?<=//)[^/?#]*@")
 
         private val NUMBER = Regex("[0-9]+|0x[0-9a-f]*")
 

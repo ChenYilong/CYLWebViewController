@@ -1,3 +1,4 @@
+import { CYLSingleFlight } from './CYLSingleFlight';
 import { socket } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
@@ -46,6 +47,7 @@ class CYLLocalConnection {
  */
 export class CYLLocalServer {
   readonly router: CYLLocalRouter;
+  private starting: CYLSingleFlight<number>;
   private maxConnections: number;
   private server: socket.TCPSocketServer | undefined = undefined;
   private listenPort: number = 0;
@@ -53,6 +55,7 @@ export class CYLLocalServer {
 
   constructor(token: string | undefined = undefined, maxConnections: number = 16, allowedHosts: string[] | undefined = undefined) {
     this.router = new CYLLocalRouter(token, allowedHosts);
+    this.starting = new CYLSingleFlight<number>();
     this.maxConnections = maxConnections;
   }
 
@@ -70,7 +73,7 @@ export class CYLLocalServer {
     return 'http://' + host + ':' + this.port;
   }
 
-  /** [EN] Answers every path that starts with `prefix`. [CN] 处理所有以 `prefix` 开头的路径。 */
+  /** [EN] Answers `prefix` and the paths below it (whole path parts). [CN] 处理 `prefix` 及其下的路径（按完整路径段）。 */
   route(prefix: string, handler: CYLLocalHandler): void {
     this.router.route(prefix, handler);
   }
@@ -84,6 +87,11 @@ export class CYLLocalServer {
     if (this.server !== undefined) {
       return this.listenPort;
     }
+    // [EN] A second call while the first still binds gets its port, not a second server. [CN] 第一次调用仍在绑定时的再次调用得到同一端口，而不是第二个服务器。
+    return this.starting.run((): Promise<number> => this.listen());
+  }
+
+  private async listen(): Promise<number> {
     let lastError = '';
     for (let attempt = 0; attempt < CYL_LISTEN_ATTEMPTS; attempt++) {
       // [EN] First the system's own choice (port 0); then random ports of the dynamic range. [CN] 先让系统选择（端口 0），之后在动态端口段随机选择。

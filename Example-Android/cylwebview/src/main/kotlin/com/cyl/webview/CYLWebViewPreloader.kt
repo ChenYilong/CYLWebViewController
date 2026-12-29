@@ -93,17 +93,20 @@ object CYLWebViewPreloader {
             override fun onPageFinished(view: WebView, url: String?) {
                 // [EN] One step per page: a second `onPageFinished` of the same page (a redirect) is ignored.
                 // [CN] 每个页面只前进一步：同一页面的第二次 `onPageFinished`（重定向）被忽略。
-                if (index !in urls.indices || !step.ends(url) || finishedIndex == index) return
+                if (index !in urls.indices || !step.ends(url, urls[index], urls.getOrNull(index - 1)) || finishedIndex == index) return
                 finishedIndex = index
-                if (!step.failed) loaded.add(urls[index])
+                if (step.succeeded) loaded.add(urls[index])
                 next()
             }
 
             // [EN] A preloader page whose render process is gone ends the whole preload; the app is not ended.
             // [CN] 预加载页的渲染进程退出时结束整个预加载；App 不会因此被结束。
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                index = urls.size - 1
-                next()
+                // [EN] The renderer can go after the last page, when the end is already posted: it is reported once. [CN] 渲染进程可能在最后一页之后退出，此时结束已投递：只上报一次。
+                if (index in urls.indices) {
+                    index = urls.size - 1
+                    next()
+                }
                 return true
             }
         }
@@ -121,6 +124,9 @@ object CYLWebViewPreloader {
         var failed = false
             private set
 
+        /** [EN] Whether the page counts as loaded: it started and had no error. [CN] 页面是否算加载成功：已开始且没有出错。 */
+        val succeeded: Boolean get() = started && !failed
+
         fun reset() {
             started = false
             failed = false
@@ -134,11 +140,27 @@ object CYLWebViewPreloader {
             if (started || sameAddress) failed = true
         }
 
-        /** [EN] Whether this finish ends the current page. [CN] 此次结束是否属于当前页面。 */
-        fun ends(url: String?): Boolean = started && url != "about:blank"
+        /**
+         * [EN] Whether this finish ends the current page: the page has started, or the finish names [address], the page's own (a page that ends
+         *      before its start event would else wait for the time limit). [CN] 此次结束是否属于当前页面：页面已开始，或结束事件给出的就是
+         *      该页面自己的地址 [address]（否则在开始事件之前结束的页面要等到超时）。
+         */
+        fun ends(url: String?, address: String? = null, previous: String? = null): Boolean {
+            // [EN] After the same address, a finish before the start may be the late one of the page before. [CN] 与上一个地址相同时，开始之前的结束可能是上一个页面迟到的结束。
+            val repeated = address != null && previous != null && normalized(address) == normalized(previous)
+            return url != "about:blank" && (started || (!repeated && url != null && address != null && normalized(url) == normalized(address)))
+        }
+
+        /** [EN] Scheme and host in lower case, an empty path as `/`, as the web view reports an address. [CN] 协议与主机小写、空路径记为 `/`，与 WebView 上报的地址一致。 */
+        private fun normalized(address: String): String = runCatching {
+            val uri = java.net.URI(address)
+            val path = uri.rawPath.orEmpty().ifEmpty { "/" }
+            "${uri.scheme.lowercase()}://${uri.rawAuthority.lowercase()}$path${uri.rawQuery?.let { "?$it" }.orEmpty()}${uri.rawFragment?.let { "#$it" }.orEmpty()}"
+        }.getOrDefault(address)
     }
 
     private class Prerendered(val webView: CYLWebView) {
+        val record = CYLPrerenderRecord()
         var finished = false
     }
 
@@ -171,9 +193,41 @@ object CYLWebViewPreloader {
         val webView = CYLWebViewPool.take(context.applicationContext)
         val entry = Prerendered(webView)
         webView.webViewClient = object : CYLWebViewClient() {
+            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                entry.record.pageStarted(url)
+            }
+
+            override fun onPageCommitVisible(view: WebView, url: String?) {
+                super.onPageCommitVisible(view, url)
+                entry.record.pageCommitted(url)
+            }
+
+            // [EN] A web view in no window may report no visible commit. [CN] 不在任何 window 中的 WebView 可能不上报可见的提交。
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                entry.record.historyStepped(url)
+            }
+
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
+                entry.record.pageFinished(url)
                 if (url != null && url != "about:blank") entry.finished = true
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                super.onReceivedError(view, request, error)
+                if (request.isForMainFrame) entry.record.mainFrameFailed()
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: android.webkit.WebResourceResponse) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (request.isForMainFrame) entry.record.mainFrameFailed()
+            }
+
+            override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+                super.onReceivedSslError(view, handler, error)
+                if (CYLSslErrorText.isMainFrame(error.url, url, view.url)) entry.record.mainFrameFailed()
             }
         }
         configure?.invoke(webView)
@@ -195,7 +249,19 @@ object CYLWebViewPreloader {
      *      用完后通过 [CYLWebViewPool.give] 归还。
      */
     @JvmStatic
-    fun takePrerenderedWebView(context: Context, url: String): CYLWebView? {
+    fun takePrerenderedWebView(context: Context, url: String): CYLWebView? = take(context, url)?.webView
+
+    // [EN] For `loadPage`: a page that failed goes back to the pool, so the address is loaded the normal way. [CN] 供 `loadPage` 使用：加载失败的页面归还复用池，按普通方式加载该地址。
+    internal fun takeForPage(context: Context, url: String): Pair<CYLWebView, CYLPrerenderRecord>? {
+        val entry = take(context, url) ?: return null
+        if (entry.record.failed) {
+            CYLWebViewPool.give(entry.webView)
+            return null
+        }
+        return entry.webView to entry.record
+    }
+
+    private fun take(context: Context, url: String): Prerendered? {
         check(Looper.myLooper() == Looper.getMainLooper()) { "CYLWebViewPreloader is used on the main thread only" }
         val entry = prerendered.remove(url) ?: return null
         val webView = entry.webView
@@ -205,7 +271,7 @@ object CYLWebViewPreloader {
         }
         webView.webViewClient = CYLWebViewClient()
         (webView.context as? android.content.MutableContextWrapper)?.baseContext = context
-        return webView
+        return entry
     }
 
     /** [EN] Gives every prerendered page that was not taken back to the pool. [CN] 把所有未被取走的预渲染页面归还复用池。 */

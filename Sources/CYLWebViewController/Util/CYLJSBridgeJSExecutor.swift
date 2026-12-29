@@ -51,7 +51,21 @@ public class CYLJSBridgeJSExecutor: NSObject {
         // [CN] FIX: [147] frame 的地址在 `run` 内读取，即在主线程（WebKit 对象属于主线程；本方法也会在网络回调中被调用）。
         let run = { [weak webView] in
             var script = javaScriptString
-            if let origin = origin, origin != "null" {
+            if origin == "null" {
+                // [EN] FIX: [162] A frame without an origin (sandboxed, `data:`) has no origin to compare: it is compared by the scheme and the host of its address. A frame
+                //      that went to another site since the call gets nothing. Only `location.protocol` and `location.host`, with `===` and no method call (a page can replace
+                //      `String.prototype.split`, and WebKit keeps `{ [ |` raw in `location.href` where `absoluteString` encodes them, so the whole address cannot be compared).
+                //      An address that is empty, `about:` or `javascript:` (a `javascript:` frame has an empty URL, not nil) is still checked: it must be an `about:` document,
+                //      or one that its `file:` parent wrote into (`document.open()`). Limit: an `about:blank` frame that a `data:` page wrote into gets no answer.
+                // [CN] FIX: [162] 没有源的 frame（sandbox、`data:`）无法比较源：改为比较其地址的 scheme 与 host。调用之后已跳转到其他站点的 frame 什么也得不到。
+                //      只用 `location.protocol` 与 `location.host`，用 `===`，不调用任何方法（页面可以替换 `String.prototype.split`；WebKit 在 `location.href` 中保留 `{ [ |`
+                //      原样，而 `absoluteString` 会编码它们，所以不能比较整个地址）。地址为空、`about:` 或 `javascript:`（`javascript:` frame 的地址是空 URL，不是 nil）的 frame 同样检查：
+                //      它必须是 `about:` 文档，或被其 `file:` 父页面写入内容（`document.open()`）的文档。限制：被 `data:` 页面写入内容的 `about:blank` frame 得不到应答。
+                onFrameAddressRead?(Thread.isMainThread)
+                let address = frame.request.url
+                let condition = nullOriginCondition(for: address)
+                script = "if (\(condition)) { \(javaScriptString) }"
+            } else if let origin = origin {
                 let quoted = escapeForSingleQuotedLiteral(origin)
                 // [EN] A frame whose own address is `about:` (srcdoc, about:blank) has the parent's origin in WebKit's frame info, but its
                 //      `location.origin` is "null": there `self.origin` is the inherited one.
@@ -74,6 +88,21 @@ public class CYLJSBridgeJSExecutor: NSObject {
             }
         }
         if Thread.current.isMainThread { run() } else { DispatchQueue.main.async { run() } }
+    }
+
+    /// [EN] The condition that a frame without an origin still shows the document of `address` (see FIX [162]). [CN] 没有源的 frame 仍显示 `address` 对应文档的条件（见 FIX [162]）。
+    static func nullOriginCondition(for address: URL?) -> String {
+        let scheme = address?.scheme?.lowercased()
+        guard let address = address, let scheme = scheme, scheme != "about", scheme != "javascript" else {
+            return "(location.protocol === 'about:' || location.protocol === 'file:')"
+        }
+        let defaultPorts = ["http": 80, "https": 443, "ws": 80, "wss": 443, "ftp": 21]
+        // [EN] WebKit lowercases the host of the schemes it knows (`location.host` of `HTTP://Host/` is `host`); a custom scheme (`myapp://Host/inner`) keeps its case. [CN] WebKit 会把已知 scheme 的 host 转为小写（`HTTP://Host/` 的 `location.host` 是 `host`）；自定义 scheme（`myapp://Host/inner`）保持原样。
+        var host = address.host ?? ""
+        if defaultPorts[scheme] != nil { host = host.lowercased() }
+        if host.contains(":") { host = "[\(host)]" }
+        if let port = address.port, port != defaultPorts[scheme] { host += ":\(port)" }
+        return "(location.protocol === '\(escapeForSingleQuotedLiteral(scheme)):' && location.host === '\(escapeForSingleQuotedLiteral(host))')"
     }
 
     /// [EN] `function(json, true)` in `frame`: the second argument tells the script that it is already in the right frame. [CN] 在 `frame` 中执行 `function(json, true)`：第二个参数告诉脚本已经在正确的 frame 中。

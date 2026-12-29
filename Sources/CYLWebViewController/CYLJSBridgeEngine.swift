@@ -45,6 +45,8 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
     /// [EN] The key of the calling frame itself (`WKFrameInfo`), set by `sealed(_:frame:)` and removed from anything the page sends. The answers
     ///      to the call are evaluated in this frame. [CN] 调用方 frame 本身（`WKFrameInfo`），由 `sealed(_:frame:)` 设置，页面发送的同名内容会被删除；对该调用的应答在此 frame 中执行。
     static let frameInfoKey = "cylFrameInfo"
+    /// [EN] Set by `sealed` (never by the page): the frame belongs to an https page, also when it has no origin of its own (a sandboxed https frame, a `data:` frame of an https page). [CN] 由 `sealed` 设置（页面不能设置）：该 frame 属于 https 页面，即使它自己没有源（sandbox 的 https frame、https 页面中的 `data:` frame）。
+    static let pageIsHTTPSKey = "cylPageIsHTTPS"
 
     /// [EN] Set by `sealed(_:frame:)` when the page sent no data at all; removed again before a module runs, so nil stays nil. [CN] 页面没有发送任何数据时由 `sealed(_:frame:)` 设置；模块执行前会移除，因此 nil 仍是 nil。
     static let noDataKey = "cylNoData"
@@ -126,6 +128,11 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
         result?[frameURLKey] = nil
         result?[frameOriginKey] = nil
         result?[frameInfoKey] = nil
+        result?[pageIsHTTPSKey] = nil
+        if let frame = frame, frameBelongsToHTTPSPage(frame) {
+            result = result ?? [:]
+            result?[pageIsHTTPSKey] = true
+        }
         if let url = trustedFrameURL(frame) {
             result = result ?? [:]
             result?[frameURLKey] = url
@@ -146,6 +153,31 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
             result?[frameOriginKey] = "null"
         }
         return result
+    }
+
+    /// [EN] Whether the frame's own address is https, or (for a `data:` address only) the web view's address is: mixed content is judged by that, not by the frame's origin. A frame with no address,
+    ///      `about:` (`srcdoc`) or `javascript:` is not judged by its page: WebKit lets a sandboxed `srcdoc` frame of an https page send to http. Limit: while another main frame load waits, `webView.url`
+    ///      is the pending address, so a `data:` frame is judged by that one.
+    /// [CN] frame 自己的地址是否为 https，或（仅当地址为 `data:`）web view 的地址是否为 https：混合内容以此判断，而不是以 frame 的源。没有地址、`about:`（`srcdoc`）或 `javascript:` 的 frame
+    ///      不按其页面判断：WebKit 允许 https 页面中带 sandbox 的 `srcdoc` frame 向 http 发送。限制：另一个主框架加载在等待时，`webView.url` 是待加载的地址，`data:` frame 按它判断。
+    static func frameBelongsToHTTPSPage(_ frame: WKFrameInfo) -> Bool {
+        let scheme = frame.request.url?.scheme?.lowercased()
+        if scheme == "https" { return true }
+        if scheme == "data" { return frame.webView?.url?.scheme?.lowercased() == "https" }
+        return false
+    }
+
+    /// [EN] FIX: [18] Another document replaced the page: the requests it started are cancelled (see `CYLJSBridgeModuleXMLHttpRequestDispatcher.cancelAllRequests`).
+    ///      `CYLWebView` calls it from `didCommit`; an app with its own `WKWebView` calls it from `webView(_:didCommit:)` (Android: `onPageStarted`).
+    /// [CN] FIX: [18] 另一个文档取代了页面：它发起的请求被取消（见 `CYLJSBridgeModuleXMLHttpRequestDispatcher.cancelAllRequests`）。
+    ///      `CYLWebView` 在 `didCommit` 中调用它；使用自己 `WKWebView` 的 App 在 `webView(_:didCommit:)` 中调用（Android：`onPageStarted`）。
+    @objc public func cancelAjaxRequests() {
+        ajaxDispatcher?.cancelAllRequests()
+    }
+
+    var ajaxDispatcher: CYLJSBridgeModuleXMLHttpRequestDispatcher? {
+        guard let meta = moduleRegister.getModuleMetaClass(byModuleName: CYLJSBridgeModuleXMLHttpRequestDispatcher.moduleName()) else { return nil }
+        return moduleRegister.generateInstance(from: meta) as? CYLJSBridgeModuleXMLHttpRequestDispatcher
     }
 
     // [EN] The web view that belongs to the bridge.

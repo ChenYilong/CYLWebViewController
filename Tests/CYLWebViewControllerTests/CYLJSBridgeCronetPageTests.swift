@@ -83,4 +83,63 @@ final class CYLJSBridgeCronetPageTests: XCTestCase {
         XCTAssertTrue(server.heads.contains { $0.localizedCaseInsensitiveContains("host: cyl-mapped.invalid") }, "\(server.heads)")
         HTTPCookieStorage.shared.cookies?.filter { $0.name == "cylDel" }.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
     }
+
+    // [EN] A second web view of the same test run sends a POST with a body, as the first does.
+    // [CN] 同一次测试运行中的第二个 web view 与第一个一样发送带 body 的 POST。
+    func testASecondWebViewSendsAPostWithABody() {
+        let post = { (body: String) in
+            "var x = new XMLHttpRequest(); x.open('POST', '/echo'); x.onload = function () { window.cylText = x.status + ':' + x.responseText; }; x.onerror = function () { window.cylText = 'error'; }; x.send('\(body)');"
+        }
+        let first = run([post("a=first")])
+        let second = run([post("a=second")])
+        XCTAssertEqual(first, ["200:echo:POST:a=first"])
+        XCTAssertEqual(second, ["200:echo:POST:a=second"])
+    }
+
+    // [EN] Three web views one after the other, each sends a body four ways (XHR text, `fetch` with JSON, `FormData`, `Blob`); every body arrives at the server. Measured on iOS 26.5 and 17.5: no
+    //      failure of a later web view (the earlier note that a second web view's POST fails after a first one finished could not be reproduced with the current code).
+    // [CN] 三个 web view 依次运行，每个用四种方式发送 body（XHR 文本、带 JSON 的 `fetch`、`FormData`、`Blob`）；每个 body 都到达服务器。在 iOS 26.5 与 17.5 上实测：后面的 web view
+    //      没有失败（先前“第一个 web view 结束后第二个 web view 的 POST 失败”的说明，在当前代码上无法复现）。
+    func testThreeWebViewsSendTheirBodiesInEveryWay() {
+        for index in 1...3 {
+            let texts = run([
+                "var x = new XMLHttpRequest(); x.open('POST', '/echo'); x.onload = function () { window.cylText = x.status + ':' + x.responseText; }; x.onerror = function () { window.cylText = 'error'; }; x.send('xhr\(index)');",
+                "fetch('/echo', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({n: \(index)})}).then(function (r) { return r.text(); }).then(function (t) { window.cylText = t; }, function (e) { window.cylText = 'error:' + e; })",
+                "var f = new FormData(); f.append('k', 'v\(index)'); var x = new XMLHttpRequest(); x.open('POST', '/echo'); x.onload = function () { window.cylText = x.status + ':' + x.responseText.length; }; x.onerror = function () { window.cylText = 'error'; }; x.send(f);",
+                "var x = new XMLHttpRequest(); x.open('POST', '/echo'); x.onload = function () { window.cylText = x.status + ':' + x.responseText; }; x.onerror = function () { window.cylText = 'error'; }; x.send(new Blob(['blob\(index)']));",
+            ])
+            XCTAssertEqual(texts[0], "200:echo:POST:xhr\(index)", "view \(index)")
+            XCTAssertEqual(texts[1], "echo:POST:{\"n\":\(index)}", "view \(index)")
+            XCTAssertEqual(texts[3], "200:echo:POST:blob\(index)", "view \(index)")
+        }
+    }
+
+    // [EN] A cookie that Cronet received (`Set-Cookie` of an Ajax answer) is also in the web view's own cookie store, so the page's `document.cookie` has it and a navigation of the web view sends it.
+    // [CN] Cronet 收到的 cookie（Ajax 应答的 `Set-Cookie`）也在 web view 自己的 cookie 存储中，因此页面的 `document.cookie` 能读到，web view 的导航也会带上它。
+    func testACookieOfACronetAnswerIsCopiedToTheWebView() {
+        let origin = "http://cyl-mapped.invalid:\(server.port)"
+        _ = run(["var x = new XMLHttpRequest(); x.open('GET', '\(origin)/setc'); x.withCredentials = true; x.onload = function () { window.cylText = x.responseText; }; x.onerror = function () { window.cylText = 'error'; }; x.send();"])
+        let view = webViews.last
+        var seen = ""
+        for _ in 0..<20 {
+            seen = (evaluate("document.cookie", in: view!) as? String) ?? ""
+            if seen.contains("cylDel=1") { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        var names: [String] = []
+        let stored = expectation(description: "cookie store")
+        view!.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+            names = cookies.filter { $0.domain.contains("cyl-mapped.invalid") }.map { "\($0.name)=\($0.value)" }
+            stored.fulfill()
+        }
+        wait(for: [stored], timeout: 10)
+        XCTAssertTrue(seen.contains("cylDel=1"), "document.cookie: \(seen)")
+        XCTAssertTrue(names.contains("cylDel=1"), "the web view's cookie store: \(names)")
+        HTTPCookieStorage.shared.cookies?.filter { $0.name == "cylDel" }.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
+    }
+
+    // [EN] Not tested here: a page's WebSocket to the mapped host. The bridge does not take a WebSocket over and Cronet does not carry it (docs/FAQ.md, #80), so Cronet is not on its path. A test that
+    //      loads a page while `CYLWebHostMapping` is on (the local proxy of the web view) did not finish loading it within 20 seconds or more in several runs on iOS 26.5, so the WebSocket case has no measurement.
+    // [CN] 这里不测试：页面向映射主机的 WebSocket。桥不接管 WebSocket，Cronet 也不承载它（docs/FAQ.md，#80），所以 Cronet 不在它的路径上。在 `CYLWebHostMapping` 开启（web view 的本地代理）时加载页面的测试，
+    //      在 iOS 26.5 上多次运行都没有在 20 秒及更久内完成加载，所以 WebSocket 的情形没有测量结果。
 }

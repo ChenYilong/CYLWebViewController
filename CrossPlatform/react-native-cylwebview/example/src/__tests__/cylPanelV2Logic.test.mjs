@@ -157,9 +157,19 @@ test('cards of the shared file', () => {
   assert.ok(cards.dnsCorrectIp.needsRealIp && cards.dnsIpInUrl.needsRealIp);
   assert.ok(!cards.dnsBaseline.needsRealIp);
   // what cannot run here keeps its reason
-  assert.strictEqual(cards.localEcho.kind, 'cannotRun');
-  assert.strictEqual(cards.localEcho.reason, 'needs the local web server, TODO for this platform');
-  assert.ok(!cylAutomated(cards.localEcho) && cylAutomated(cards.githubLogin));
+  // [EN] The local web server is Android's: without it the card says so. [CN] 本地服务是 Android 的：没有时卡片说明原因。
+  const without = Object.fromEntries(cylBuildCards(data, 'en', false).map((card) => [card.id, card]));
+  assert.strictEqual(without.localEcho.kind, 'cannotRun');
+  assert.strictEqual(without.localEcho.reason, 'needs the local web server, which the package has on Android only');
+  assert.ok(!cylAutomated(without.localEcho) && cylAutomated(without.githubLogin));
+  assert.strictEqual(cards.localEcho.kind, 'auto');
+  assert.strictEqual(cards.localEcho.url, 'http://127.0.0.1:{port}/web/local/echo.html?auto=1&token={token}');
+  assert.strictEqual(cards.localCookie.url, 'http://127.0.0.1:{port}/cookie?token={token}');
+  assert.ok(queue.includes('localEcho') && queue.includes('dnsBurst'));
+  // [EN] The page needs routes the built-in server has not: it would report a pass without running a case. [CN] 该页面需要内置服务没有的路由：否则一个用例都不运行也会报告通过。
+  assert.strictEqual(cards.localSelfCheck.kind, 'cannotRun');
+  for (const route of ['/beacon', '/form', '/r302', '/setc']) assert.ok(cards.localSelfCheck.reason.includes(route), route);
+  assert.ok(!queue.includes('localSelfCheck'));
   // Chinese title and the first sentence of the situation
   assert.ok(cylBuildCards(data, 'cn').find((card) => card.id === 'localDnsMapped').title.startsWith('G.'));
   assert.strictEqual(cards.dnsBaseline.summary, 'Nothing is changed.');
@@ -225,4 +235,70 @@ test('the end of a page ends the wait only for a load of the same origin', () =>
   assert.ok(!cylEndBelongsToLoad(undefined, 'https://github.com/login'));
   // the known limit: a late end of an earlier page of the SAME origin looks the same, so the panel loads about:blank first
   assert.ok(cylEndBelongsToLoad('https://github.com/earlier', 'https://github.com/login'));
+});
+
+// [EN] The case with the IP in the url does not run without an IP: its failed load would count as a pass.
+// [CN] URL 中写 IP 的用例没有 IP 时不运行：否则加载失败会被算作通过。
+test('only an IP literal goes into the url, IPv6 in one pair of brackets', async () => {
+  const L = await import('../cylPanelV2Logic.ts');
+  for (const bad of ['', ' ', 'abc', '1.2.3', '1.2.3.256', '<real IP>', ':::', '1.2.3.4:80', '1::2::3', '12345::', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '[::1]']) {
+    assert.equal(L.cylIsIpLiteral(bad), false, bad);
+  }
+  for (const good of ['1.2.3.4', '255.255.255.255', '::', '::1', '2001:db8::1', '1:2:3:4:5:6:7:8', '::ffff:1.2.3.4']) {
+    assert.equal(L.cylIsIpLiteral(good), true, good);
+  }
+  const url = 'https://<real IP>/login';
+  for (const bad of ['', ' ', 'abc', '[]', '[1.2.3.4]', '<real IP>']) assert.equal(L.cylRefusesUrlIp(url, bad), true, bad);
+  for (const good of [' 1.2.3.4 ', '2001:db8::1', '[2001:db8::1]']) assert.equal(L.cylRefusesUrlIp(url, good), false, good);
+  assert.equal(L.cylRefusesUrlIp('https://a.example/', ''), false);
+  assert.equal(L.cylUrlWithIp(url, ' 1.2.3.4 '), 'https://1.2.3.4/login');
+  assert.equal(L.cylUrlWithIp(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
+  assert.equal(L.cylUrlWithIp(url, '[2001:db8::1]'), 'https://[2001:db8::1]/login');
+  const card = { url, mapping: '<real IP>', hasMapping: true };
+  for (const bad of ['', ' ', 'abc']) assert.notEqual(L.cylBlocker(card, bad), null, bad);
+  assert.equal(L.cylBlocker(card, '1.2.3.4'), null);
+  assert.equal(L.cylResolveUrl(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
+});
+
+// [EN] The rule of the Android panel (cylMappingRefusal): a card with a mapping of its own does not run without one for each of its hosts. [CN] 与 Android 面板（cylMappingRefusal）同一规则：自带映射的卡片，缺少任一主机的映射时不运行。
+const cylMappingTable = [
+  ['github.com', 'GitHub.com=1.2.3.4', null],
+  ['github.com', 'github.com=[2001:db8::1]', null],
+  ['github.com', 'github.com=[[::1]]', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com=[1.2.3.4]', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com=example.com', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com', 'type host=ip pairs, separated by commas'],
+  ['github.com', '', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'a.b=1.2.3.4', 'the mapping has no entry for github.com'],
+  ['github.com,c.d,e.f', 'github.com=1.2.3.4', 'the mapping has no entry for c.d, e.f'],
+];
+
+test('a card with a mapping of its own is refused without one for each of its hosts', async () => {
+  const L = await import('../cylPanelV2Logic.ts');
+  for (const [hosts, typed, message] of cylMappingTable) {
+    const card = { url: 'https://github.com/', switches: ['hostMapping'], hasMapping: true, mapping: hosts.split(',').map((host) => host + '=1.1.1.1').join(',') };
+    assert.equal(L.cylBlocker(card, typed), message, typed);
+    // [EN] The half of Compare with the mapping off needs none. [CN] Compare 中关闭映射的一半不需要映射。
+    assert.equal(L.cylBlocker(card, typed, 'hostMapping'), null, typed);
+  }
+  assert.equal(L.cylBlocker({ url: 'https://github.com/', switches: [], hasMapping: true, mapping: 'github.com=1.1.1.1' }, ''), null);
+});
+
+test('an expected failure with another text does not pass', () => {
+  const passed = (error, wanted) => cylRun(true, false, error, [], false, wanted).rows[0].ok;
+  assert.equal(passed('HTTP 503', 'HTTP 503'), true);
+  assert.equal(passed('net::ERR_CONNECTION_REFUSED', 'HTTP 503'), false);
+  assert.equal(passed(null, 'HTTP 503'), false);
+  assert.equal(passed('anything', null), true);
+});
+
+test('an IP part with a leading zero is refused', async () => {
+  for (const text of ['08.8.8.8', '01.2.3.4', '010.0.0.1', '::1.2.3.04']) assert.equal((await import('../cylPanelV2Logic.ts')).cylIsIpLiteral(text), false, text);
+  for (const text of ['0.0.0.0', '10.0.0.1', '::1.2.3.4', '2001:0db8::1']) assert.equal((await import('../cylPanelV2Logic.ts')).cylIsIpLiteral(text), true, text);
+});
+
+test('a failure with another text is not called a load', async () => {
+  const { cylSingle } = await import('../cylPanelV2Logic.ts');
+  const run = cylRun(true, false, 'net::ERR_CONNECTION_REFUSED', [], false, 'HTTP 503');
+  assert.equal(cylSingle(run, true).summary, 'Page did not load, but not with the error this scenario expects');
 });

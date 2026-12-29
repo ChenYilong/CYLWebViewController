@@ -1,0 +1,6 @@
+# [EN] Ruff quality profile: errors (E, F), likely bugs (B), security (S, Bandit), simplifications (SIM, C90, UP). docs/Lint.md.
+# [CN] Ruff 质量配置：错误、潜在缺陷、安全与简化规则。见 docs/Lint.md。
+[lint]
+select = ["E", "F", "W", "B", "S", "SIM", "C90", "UP"]
+# [EN] Off: line length is layout only. [CN] 关闭：行宽只是排版。
+ignore = ["E501"]
