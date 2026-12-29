@@ -41,7 +41,8 @@ object CYLWebViewHttpDns {
         if (!proxiesAjax) return null
         val running = proxy?.takeIf { it.isRunning } ?: return null
         val host = runCatching { URL(url).host.lowercase().removeSurrounding("[", "]") }.getOrNull() ?: return null
-        if (host == "localhost" || host.endsWith(".localhost") || host == "::1" || LOOPBACK_V4.matches(host)) return null
+        val loopbackName = host == "localhost" || host.endsWith(".localhost") || host == "::1"
+        if (loopbackName || LOOPBACK_V4.matches(host)) return null
         return Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", running.port))
     }
 

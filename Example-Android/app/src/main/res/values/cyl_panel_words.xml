@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- [EN] The Test panel's result and status words (CYLPanelWords). Quoted, so Android keeps their spaces. [CN] 测试面板的结果与状态文字（CYLPanelWords）。加引号使 Android 保留空格。 -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="cyl_word_not_run">"Not run"</string>
     <string name="cyl_word_passed">"Passed"</string>
     <string name="cyl_word_failed">"Failed"</string>
     <string name="cyl_word_manual">"Manual"</string>
     <string name="cyl_word_not_ported">"Not ported"</string>
-    <string name="cyl_word_summary_line">"Passed %1$d   Failed %2$d   Not run %3$d"</string>
+    <!-- [EN] Three labelled counts, not a sentence: no plural form applies. [CN] 三个带标签的计数而非句子，不适用复数形式。 -->
+    <string name="cyl_word_summary_line" tools:ignore="PluralsCandidate">"Passed %1$d   Failed %2$d   Not run %3$d"</string>
     <string name="cyl_word_page_ended">"Page ended within %1$d s"</string>
     <string name="cyl_word_neither">"timed out: neither loaded nor refused"</string>
     <string name="cyl_word_not_loaded_expected">"Page did not load: expected"</string>

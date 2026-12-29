@@ -33,7 +33,7 @@ class CYLAjaxLocalProxyTest {
         init {
             thread(isDaemon = true) {
                 while (!socket.isClosed) {
-                    val client = try { socket.accept() } catch (e: Exception) { break }
+                    val client = runCatching { socket.accept() }.getOrNull() ?: break
                     thread(isDaemon = true) { runCatching { client.use { while (serve(it)) Unit } } }
                 }
             }

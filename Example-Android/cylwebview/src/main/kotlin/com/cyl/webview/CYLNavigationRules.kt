@@ -224,7 +224,8 @@ internal class CYLPooledHistory {
     }
 
     fun started(url: String?) {
-        if (!pending || url == null || (url == "about:blank" && !appPageNext)) return
+        if (!pending || url == null) return
+        if (url == "about:blank" && !appPageNext) return
         blankIsAppPage = url == "about:blank"
         appPageNext = false
         started = true
@@ -232,7 +233,9 @@ internal class CYLPooledHistory {
 
     /** [EN] True once: clear the history now. [CN] 仅一次返回 true：现在清除历史。 */
     fun clearsNow(committed: String?): Boolean {
-        if (!started || !(cylClearsHistoryNow(pending, committed) || (blankIsAppPage && pending && committed == "about:blank"))) return false
+        if (!started) return false
+        val clears = cylClearsHistoryNow(pending, committed) || (blankIsAppPage && pending && committed == "about:blank")
+        if (!clears) return false
         pending = false
         return true
     }
@@ -241,8 +244,13 @@ internal class CYLPooledHistory {
 // [EN] An end without a page start (a link answered 204) carries the address that was asked for: the one shown is reported.
 //      The end of a load that [failed] also has no page start left and keeps its own address.
 // [CN] 没有页面开始的结束（应答 204 的链接）带的是请求的地址：上报实际显示的地址。失败（[failed]）加载的结束同样已没有页面开始，保留它自己的地址。
-internal fun cylFinishedAddress(url: String?, shown: String?, dropsProgress: Boolean, pageStarted: Boolean, progress: Int, failed: String? = null): String? =
-    if (dropsProgress || (!pageStarted && progress == 100 && shown != null && shown != BLANK && (failed == null || url != failed))) shown else url
+internal fun cylFinishedAddress(url: String?, shown: String?, end: CYLLoadEnd, failed: String? = null): String? {
+    val withoutStart = !end.pageStarted && end.progress == 100 && shown != null && shown != BLANK && (failed == null || url != failed)
+    return if (end.dropsProgress || withoutStart) shown else url
+}
+
+/** [EN] What the load report and the web view say when a load ends. [CN] 加载结束时加载记录与 WebView 给出的状态。 */
+internal class CYLLoadEnd(val dropsProgress: Boolean, val pageStarted: Boolean, val progress: Int)
 
 /** [EN] The one open question about a form (send it again?): a later one, or the end of its load, drops it. [CN] 唯一未应答的表单询问（是否重新提交）：新的询问或其加载结束会丢弃它。 */
 internal class CYLOpenQuestion {
@@ -331,7 +339,8 @@ class CYLGivenHtmlPage {
         if (isShown && entry < 0 && given) entry = index
         val left = leaving
         leaving = false
-        if (startedElsewhere && url != failedUrl && (left || !given)) {
+        val steppedAway = startedElsewhere && url != failedUrl
+        if (steppedAway && (left || !given)) {
             isShown = false
             if (index == entry) entry = -1
         } else if (index == entry && given) {

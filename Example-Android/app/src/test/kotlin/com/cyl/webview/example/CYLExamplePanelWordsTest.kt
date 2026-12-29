@@ -49,6 +49,11 @@ class CYLExamplePanelWordsTest {
     }
 
     @Test
+    fun everyWordOfTheEnglishFileHasItsStringResource() {
+        assertEquals(resources("values").keys.sorted(), CYLExampleTestPanel.WORD_RESOURCES.keys.sorted())
+    }
+
+    @Test
     fun resultsStatusesAndReasonsUseTheSetWords() {
         CYLPanelWords.source = { key -> "<$key>" + if (key == "summary_line") " %1\$d %2\$d %3\$d" else "" }
         assertEquals("<passed>", CYLPanelStatus.Passed.label)

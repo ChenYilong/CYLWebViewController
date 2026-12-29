@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.isVisible
 import com.cyl.classifymenu.CYLIndexPath
 import com.cyl.classifymenu.CYLMenuDataSource
 import com.cyl.classifymenu.CYLMenuDelegate
@@ -63,11 +64,37 @@ internal val cylExampleMapping = CYLPanelMapping(
  * @param container [EN] The Browser tab's container, while it has a view. [CN] Browser 页的容器（有视图期间）。
  */
 class CYLExampleTestPanel(internal val context: Context, internal val container: () -> CYLWebViewContainer?) {
+    internal companion object {
+        // [EN] The string resource of each `CYLPanelWords` key, named one by one so the build sees that they are used. [CN] 每个 `CYLPanelWords` 键对应的字符串资源，逐一列出，使构建能看出它们被使用。
+        val WORD_RESOURCES: Map<String, Int> = mapOf(
+            "not_run" to R.string.cyl_word_not_run, "passed" to R.string.cyl_word_passed, "failed" to R.string.cyl_word_failed,
+            "manual" to R.string.cyl_word_manual, "not_ported" to R.string.cyl_word_not_ported, "summary_line" to R.string.cyl_word_summary_line,
+            "page_ended" to R.string.cyl_word_page_ended, "neither" to R.string.cyl_word_neither,
+            "not_loaded_expected" to R.string.cyl_word_not_loaded_expected, "it_loaded" to R.string.cyl_word_it_loaded,
+            "did_not_load" to R.string.cyl_word_did_not_load, "page_loads" to R.string.cyl_word_page_loads, "loaded" to R.string.cyl_word_loaded,
+            "page_did_not_load" to R.string.cyl_word_page_did_not_load, "timed_out_after" to R.string.cyl_word_timed_out_after,
+            "loaded_unexpectedly" to R.string.cyl_word_loaded_unexpectedly, "failed_otherwise" to R.string.cyl_word_failed_otherwise,
+            "checks_passed" to R.string.cyl_word_checks_passed, "checks_failed" to R.string.cyl_word_checks_failed,
+            "column_result" to R.string.cyl_word_column_result, "column_on" to R.string.cyl_word_column_on, "column_off" to R.string.cyl_word_column_off,
+            "same_result" to R.string.cyl_word_same_result, "switch_matters" to R.string.cyl_word_switch_matters, "timed_out" to R.string.cyl_word_timed_out,
+            "load_failed" to R.string.cyl_word_load_failed, "load_limit" to R.string.cyl_word_load_limit, "no_web_view" to R.string.cyl_word_no_web_view,
+            "type_pairs" to R.string.cyl_word_type_pairs, "type_rule" to R.string.cyl_word_type_rule, "no_host" to R.string.cyl_word_no_host,
+            "no_proxy" to R.string.cyl_word_no_proxy, "no_switch" to R.string.cyl_word_no_switch, "side_by_side" to R.string.cyl_word_side_by_side,
+            "switch_on" to R.string.cyl_word_switch_on, "switch_off" to R.string.cyl_word_switch_off, "effect_ajax" to R.string.cyl_word_effect_ajax,
+            "effect_mapping" to R.string.cyl_word_effect_mapping, "effect_pool" to R.string.cyl_word_effect_pool,
+            "effect_events" to R.string.cyl_word_effect_events, "not_available_list" to R.string.cyl_word_not_available_list,
+            "why_cookieSetHook" to R.string.cyl_word_why_cookieSetHook, "why_cookieGetHook" to R.string.cyl_word_why_cookieGetHook,
+            "why_cookieHookExcludedPages" to R.string.cyl_word_why_cookieHookExcludedPages,
+            "why_removeCookiesMissingInWebView" to R.string.cyl_word_why_removeCookiesMissingInWebView,
+            "why_cronetTransport" to R.string.cyl_word_why_cronetTransport, "why_offlinePackage" to R.string.cyl_word_why_offlinePackage,
+            "why_remoteBridgeScript" to R.string.cyl_word_why_remoteBridgeScript, "mapping_not_applied" to R.string.cyl_word_mapping_not_applied,
+        )
+    }
+
     // [EN] Before anything that shows a word: the panel's results and messages come from the string resources. [CN] 在显示任何文字之前：面板的结果与提示来自字符串资源。
     init {
         val app = context.applicationContext
-        val names = app.resources.getResourcePackageName(R.string.cyl_panel_title)
-        CYLPanelWords.source = { key -> app.resources.getIdentifier("cyl_word_$key", "string", names).takeIf { it != 0 }?.let { app.getString(it) } }
+        CYLPanelWords.source = { key -> WORD_RESOURCES[key]?.let { app.getString(it) } }
         CYLExampleEventLog.start()
     }
 
@@ -106,7 +133,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
 
     fun show() {
         showEvents()
-        CYLExampleEventLog.onChange = { if (view.visibility == View.VISIBLE) showEvents() }
+        CYLExampleEventLog.onChange = { if (view.isVisible) showEvents() }
         syncSwitches()
         refresh()
         view.visibility = View.VISIBLE
@@ -119,7 +146,7 @@ class CYLExampleTestPanel(internal val context: Context, internal val container:
 
     /** [EN] The system Back key; true when the panel used it. [CN] 系统返回键；面板处理了该键时返回 true。 */
     fun handleBack(): Boolean {
-        when (cylPanelBack(view.visibility == View.VISIBLE, detailCard != null, busy)) {
+        when (cylPanelBack(view.isVisible, detailCard != null, busy)) {
             CYLPanelBack.CloseDetail -> closeDetail()
             CYLPanelBack.HidePanel -> hide()
             CYLPanelBack.Ignore -> Unit

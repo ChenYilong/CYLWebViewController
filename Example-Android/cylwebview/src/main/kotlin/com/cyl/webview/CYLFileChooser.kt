@@ -19,6 +19,7 @@ import android.webkit.WebChromeClient
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -76,12 +77,8 @@ internal const val CYL_FILE_CHOOSER_QUERY_MS = 30_000L
 internal fun <T> cylAnswerWithin(limitMs: Long, fallback: T, cancel: () -> Unit = {}, work: () -> T): T {
     val result = FutureTask(Callable { work() })
     thread(name = "CYLFileChooserQuery", isDaemon = true) { result.run() }
-    return try {
-        result.get(limitMs, TimeUnit.MILLISECONDS)
-    } catch (e: ExecutionException) {
-        fallback
-    } catch (e: TimeoutException) {
-        cancel()
+    return runCatching { result.get(limitMs, TimeUnit.MILLISECONDS) }.getOrElse {
+        if (it is TimeoutException) cancel() else if (it !is ExecutionException) throw it
         fallback
     }
 }
@@ -143,14 +140,15 @@ object CYLFileChooser {
         }
         // [EN] Whatever goes wrong while a chooser is opened, the page still gets its answer.
         // [CN] 打开选择器时无论出现什么错误，页面仍会得到应答。
-        try {
+        runCatching {
             val owner = registryOwnerOf(webView)
             if (owner != null) {
                 openThrough(owner, request, pending, deliver)
             } else if (!cylOpenWithoutActivity(openerWithoutActivity, webView.hostFileChooserOpener) { it.open(webView, request, deliver) }) {
                 pending.answer(null)
             }
-        } catch (e: RuntimeException) {
+        }.onFailure {
+            if (it !is RuntimeException) throw it
             pending.answer(null)
         }
     }
@@ -190,11 +188,9 @@ object CYLFileChooser {
             launcher.unregister()
         }
         lifecycle?.addObserver(observer)
-        try {
-            launcher.launch(request.createIntent())
-        } catch (e: RuntimeException) {
-            release()
-            throw e
+        runCatching { launcher.launch(request.createIntent()) }.onFailure {
+            if (it is RuntimeException) release()
+            throw it
         }
     }
 
@@ -204,7 +200,7 @@ object CYLFileChooser {
         val own = ownAuthorities(context) ?: return emptyList()
         // [EN] The web view gets the text of an address and parses it again: check, and hand on, what that parse gives.
         // [CN] WebView 拿到的是地址文本并重新解析：检查并交出按该文本解析得到的结果。
-        val allowed = files.map { it.toString() }.filter { cylFileChooserAllowsText(it, own) }.map { Uri.parse(it) }
+        val allowed = files.map { it.toString() }.filter { cylFileChooserAllowsText(it, own) }.map { it.toUri() }
             .filter { cylFileChooserAllows(it.scheme, it.authority, own) }
             .filter { cylProvidedByAnotherApp(it.authority, { name -> ownerUid(context, name) }, Process.myUid()) }
         // [EN] The question WebView asks, asked first: a provider that refuses it must not reach WebView. [CN] 先问 WebView 会问的问题：拒绝回答的 provider 不能交给 WebView。
@@ -220,14 +216,16 @@ object CYLFileChooser {
 
     @Suppress("DEPRECATION")
     private fun ownerUid(context: Context, name: String): Int? =
-        context.packageManager.resolveContentProvider(name, PackageManager.MATCH_DISABLED_COMPONENTS)?.applicationInfo?.uid
+        context.packageManager.resolveContentProvider(name, PackageManager.GET_DISABLED_COMPONENTS)?.applicationInfo?.uid
 
     @Suppress("DEPRECATION")
-    private fun ownAuthorities(context: Context): Set<String>? = try {
-        val flags = PackageManager.GET_PROVIDERS or PackageManager.MATCH_DISABLED_COMPONENTS
+    private fun ownAuthorities(context: Context): Set<String>? = runCatching {
+        // [EN] `GET_DISABLED_COMPONENTS` is the pre API 24 name of `MATCH_DISABLED_COMPONENTS`. [CN] 即 `MATCH_DISABLED_COMPONENTS` 在 API 24 之前的名称。
+        val flags = PackageManager.GET_PROVIDERS or PackageManager.GET_DISABLED_COMPONENTS
         context.packageManager.getPackageInfo(context.packageName, flags).providers.orEmpty()
             .flatMap { it.authority?.split(';').orEmpty() }.toSet()
-    } catch (e: Exception) {
+    }.getOrElse {
+        if (it !is Exception) throw it
         null
     }
 

@@ -203,7 +203,7 @@ class CYLJSBridgeEngine private constructor(val webView: WebView, val config: CY
     // [EN] The page rules changed: the script of the next page carries the new ones. [CN] 页面规则已改变：下一个页面的脚本带新规则。
     private fun reinstallScript() {
         bridgeScript = readScript(isAjaxHookEnabled)
-        if (isOriginScoped) {
+        if (isOriginScoped && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             bridgeScriptHandler?.remove()
             bridgeScriptHandler = WebViewCompat.addDocumentStartJavaScript(webView, bridgeScript, config.allowedOriginRules)
         }

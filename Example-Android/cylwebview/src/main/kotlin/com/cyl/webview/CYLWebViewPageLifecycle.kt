@@ -142,7 +142,9 @@ class CYLWebViewPageLifecycle {
         val page = currentPage
         // [EN] A page that failed is not finished either: an error of the same address that arrives now is the next page's.
         // [CN] 已失败的页面同样未结束：此时到达的同一地址的错误属于下一个页面。
-        if (held.url != url || page === held.notFor || !page.isStarted || page.isFinished || page.isFailed) return false
+        val anotherPage = held.url != url || page === held.notFor
+        val ended = page.isFinished || page.isFailed
+        if (anotherPage || !page.isStarted || ended) return false
         heldHttpFailure = null
         controller.pageFailed(url, held.status, held.description)
         return true

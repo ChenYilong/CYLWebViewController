@@ -54,10 +54,8 @@ class CYLLocalServerModule(reactContext: ReactApplicationContext) : ReactContext
   }
 
   private fun answer(promise: Promise, block: () -> Any?) {
-    try {
-      promise.resolve(block())
-    } catch (e: Exception) {
-      promise.reject("E_LOCALSERVER", e)
+    runCatching { promise.resolve(block()) }.onFailure {
+      promise.reject("E_LOCALSERVER", it as? Exception ?: throw it)
     }
   }
 

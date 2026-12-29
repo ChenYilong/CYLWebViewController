@@ -98,12 +98,15 @@ class CYLJSBridgeAjaxModuleTest {
                 out.flush()
                 if (path == "/stall-body") {
                     client.soTimeout = 4000
-                    hungUp.add(try { input.read() < 0 } catch (e: java.net.SocketTimeoutException) { false } catch (e: java.io.IOException) { true })
+                    hungUp.add(runCatching { input.read() < 0 }.getOrElse {
+                        if (it !is java.io.IOException) throw it
+                        it !is java.net.SocketTimeoutException
+                    })
                 } else {
-                    hungUp.add(try {
+                    hungUp.add(runCatching {
                         repeat(40) { Thread.sleep(100); out.write(1); out.flush() }
                         false
-                    } catch (e: java.io.IOException) { true })
+                    }.getOrElse { if (it is java.io.IOException) true else throw it })
                 }
                 return
             }
@@ -401,7 +404,7 @@ class CYLJSBridgeAjaxModuleTest {
     @Test
     fun aFailedRequestIsReportedOnceAndAHandlerThatThrowsDoesNotStopTheAnswer() {
         val events = java.util.concurrent.LinkedBlockingQueue<Pair<String, Map<String, Any>>>()
-        CYLJSBridgeConfig.ajaxHookEventHandler = { event, info -> events.add(event to info); throw IllegalStateException("the app's handler") }
+        CYLJSBridgeConfig.ajaxHookEventHandler = { event, info -> events.add(event to info); error("the app's handler") }
         try {
             val id = open("GET", "http://127.0.0.1:1/nothing")
             send(id)

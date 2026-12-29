@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.http.SslError
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
@@ -19,6 +20,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.annotation.RequiresApi
 import com.cyl.search.CYLSearchBarBackForwardButtonStyle
 import com.cyl.search.CYLSearchBarPreset
 import com.cyl.search.CYLSearchBarView
@@ -325,11 +327,12 @@ open class CYLWebViewContainer(val context: Context) : CYLSearchBarViewDelegate 
                 }
                 // [EN] A load that [stopLoading] or full progress closed is not ended twice; after a stop the address is the one shown. [CN] 已由 [stopLoading] 或满进度结束的加载不再结束第二次；停止之后上报实际显示的地址。
                 if (loadReport.webViewFinished()) {
-                    this@CYLWebViewContainer.onPageFinished(cylFinishedAddress(url, view.url, loadReport.dropsProgress, loadReport.pageStarted, view.progress, failedBefore))
+                    this@CYLWebViewContainer.onPageFinished(cylFinishedAddress(url, view.url, CYLLoadEnd(loadReport.dropsProgress, loadReport.pageStarted, view.progress), failedBefore))
                 }
             }
 
             // [EN] Called for the main frame's link taps and server redirects (API 24+): the target is the address an SSL error may come from, and no `onPageStarted` comes before it. The load goes on (false). [CN] 主 frame 的链接点击与服务器重定向时调用（API 24+）：目标就是 SSL 错误可能来自的地址，且它之前没有 `onPageStarted`。加载继续（返回 false）。
+            @RequiresApi(Build.VERSION_CODES.N)
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (request.isForMainFrame) {
                     startedAddress = request.url?.toString()
