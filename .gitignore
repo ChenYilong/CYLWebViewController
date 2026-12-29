@@ -134,3 +134,6 @@ node_modules/
 
 # lint tools installed by scripts/lint.sh
 lint/node_modules
+
+# CodeGraph indexes (every folder)
+.codegraph/
