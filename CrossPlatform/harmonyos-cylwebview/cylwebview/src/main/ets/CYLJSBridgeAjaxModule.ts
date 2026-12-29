@@ -585,7 +585,7 @@ class CYLAjaxRequestState {
 }
 
 // [EN] Modules whose top address is asked for the page rules only: frames of other origins are served. Not exported by the package. [CN] 仅为页面规则询问顶层地址的模块：其他源的 frame 照常服务。包不导出。
-const CYL_AJAX_ANY_ORIGIN: WeakSet<Object> = new WeakSet<Object>();
+const CYL_AJAX_ANY_ORIGIN: WeakSet<object> = new WeakSet<object>();
 export function cylAjaxServeOtherOrigins(module: CYLJSBridgeAjaxModule): void {
   CYL_AJAX_ANY_ORIGIN.add(module);
 }
@@ -611,6 +611,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   methods: Map<string, CYLJSBridgeMethod> = new Map<string, CYLJSBridgeMethod>();
 
   /** [EN] Where this module's events go; the engine gives them to `CYLJSBridgeConfig.ajaxHookEventHandler`. [CN] 本模块事件的去向；engine 交给 `CYLJSBridgeConfig.ajaxHookEventHandler`。 */
+  // eslint-disable-next-line @typescript-eslint/no-wrapper-object-types -- [EN] ArkTS callers have no `unknown`, and `object` excludes strings and numbers. [CN] ArkTS 调用方没有 `unknown`，`object` 不含字符串与数字。
   eventHandler: ((event: string, info: Record<string, Object>) => void) | null = null;
 
   /** [EN] Hosts that count as one site for cookies. [CN] 视为同一站点的主机。 */
@@ -833,10 +834,12 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
 
   private pageSwitched(params: CYLJSBridgeData, callback: CYLJSBridgeResponseCallback | null, caller: string | null): void {
     const accepted = caller !== null && (this.pageHooked === null || this.pageHooked(caller, this.rulesPage()));
+    // eslint-disable-next-line @typescript-eslint/no-wrapper-object-types -- [EN] ArkTS callers have no `unknown`, and `object` excludes strings and numbers. [CN] ArkTS 调用方没有 `unknown`，`object` 不含字符串与数字。
     const value: Object | undefined = params === null || params === undefined ? undefined : (params as Record<string, Object>)['enable'];
     const enabled = accepted && (value === true || value === 1);
     const handler = this.eventHandler;
     if (accepted && handler !== null) {
+      // eslint-disable-next-line @typescript-eslint/no-wrapper-object-types -- [EN] ArkTS callers have no `unknown`, and `object` excludes strings and numbers. [CN] ArkTS 调用方没有 `unknown`，`object` 不含字符串与数字。
       const info: Record<string, Object> = { 'enabled': enabled, 'url': this.loggable(this.pageAddress()) };
       try {
         handler('pageSwitchedHook', info);
@@ -851,7 +854,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
 
   // [EN] An address for the app's log: no user name, no password, no fragment. [CN] 写入 App 日志的地址：不含用户名、密码与片段。
   private loggable(address: string): string {
-    return (cylAjaxCanonicalUrl(address) ?? address.replace(/\/\/[^\/?#]*@/, '//')).split('#')[0];
+    return (cylAjaxCanonicalUrl(address) ?? address.replace(/\/\/[^/?#]*@/, '//')).split('#')[0];
   }
 
   private open(params: CYLJSBridgeData, caller: string | null): void {
@@ -1000,6 +1003,7 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
   }
 
   // [EN] The one event of a request that is over; none when the page aborted it (leaving the page does). [CN] 请求结束时的唯一事件；页面中止（离开页面亦然）时不上报。
+  // eslint-disable-next-line @typescript-eslint/no-wrapper-object-types -- [EN] ArkTS callers have no `unknown`, and `object` excludes strings and numbers. [CN] ArkTS 调用方没有 `unknown`，`object` 不含字符串与数字。
   private report(request: CYLAjaxRequestState, properties: Record<string, Object>): void {
     const handler = this.eventHandler;
     if (handler === null || (!request.timedOut && (request.aborted || properties['errorType'] === 'abort'))) {
@@ -1009,14 +1013,20 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
     try {
       const tooLong = request.timedOut || properties['errorType'] === 'timeout';
       if (!tooLong && properties['errorType'] === undefined) {
+        // eslint-disable-next-line @typescript-eslint/no-wrapper-object-types -- [EN] ArkTS callers have no `unknown`, and `object` excludes strings and numbers. [CN] ArkTS 调用方没有 `unknown`，`object` 不含字符串与数字。
         const info: Record<string, Object> = { 'method': request.method ?? '', 'url': url, 'status': Number(properties['status'] ?? 0),
           'size': request.answerBytes, 'time': Math.max(0, Date.now() - request.startedAt) };
         handler('requestFinished', info);
       } else {
         // [EN] For a timeout, the text iOS reports. [CN] 超时时使用与 iOS 相同的文字。
-        const info: Record<string, Object> = { 'url': url, 'error': tooLong ? 'The request timed out.' :
-          request.bodyUnreadable ? 'the request body could not be read' :
-            request.failure !== '' ? request.failure : String(properties['statusText'] ?? '') };
+        let error: string = 'The request timed out.';
+        if (!tooLong && request.bodyUnreadable) {
+          error = 'the request body could not be read';
+        } else if (!tooLong) {
+          error = request.failure !== '' ? request.failure : String(properties['statusText'] ?? '');
+        }
+        // eslint-disable-next-line @typescript-eslint/no-wrapper-object-types -- [EN] ArkTS callers have no `unknown`, and `object` excludes strings and numbers. [CN] ArkTS 调用方没有 `unknown`，`object` 不含字符串与数字。
+        const info: Record<string, Object> = { 'url': url, 'error': error };
         handler('requestFailed', info);
       }
     } catch (error) {
@@ -1301,11 +1311,15 @@ export class CYLJSBridgeAjaxModule implements CYLJSBridgeModule {
       const code = (error as Record<string, Object> | null)?.['code'];
       // [EN] Only for errors with a code (the network's): others may quote a header or the body. [CN] 仅限带错误码的（网络）错误：其他错误可能引用请求头或 body。
       if (typeof code === 'number') {
+        // eslint-disable-next-line @typescript-eslint/no-wrapper-object-types -- [EN] ArkTS callers have no `unknown`, and `object` excludes strings and numbers. [CN] ArkTS 调用方没有 `unknown`，`object` 不含字符串与数字。
         request.failure = 'network error ' + code + ': ' + String((error as Record<string, Object>)['message']);
       }
-      return this.errorProperties(request, 0, typeof code === 'number' ? 'network error ' + code : 'network error',
-        // [EN] 1007900028: rcp's own limit, the same as the page's, ran out. [CN] 1007900028：rcp 自身的时限（与页面相同）到期。
-        request.aborted ? 'abort' : code === 1007900028 ? 'timeout' : 'error');
+      // [EN] 1007900028: rcp's own limit, the same as the page's, ran out. [CN] 1007900028：rcp 自身的时限（与页面相同）到期。
+      let errorType: string = code === 1007900028 ? 'timeout' : 'error';
+      if (request.aborted) {
+        errorType = 'abort';
+      }
+      return this.errorProperties(request, 0, typeof code === 'number' ? 'network error ' + code : 'network error', errorType);
     }
   }
 

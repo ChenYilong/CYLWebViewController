@@ -26,12 +26,15 @@
     var separator = text.indexOf('://');
     if (separator <= 0) return null;
     var scheme = text.slice(0, separator).toLowerCase();
-    var authority = text.slice(separator + 3).split(/[\/?#]/)[0];
+    var authority = text.slice(separator + 3).split(/[/?#]/)[0];
     authority = authority.slice(authority.lastIndexOf('@') + 1);
     var host = authority;
-    var port = scheme === 'http' || scheme === 'ws' ? 80 : scheme === 'https' || scheme === 'wss' ? 443 : -1;
+    var port = -1;
+    if (scheme === 'http' || scheme === 'ws') port = 80;
+    else if (scheme === 'https' || scheme === 'wss') port = 443;
     var bracket = authority.indexOf(']:');
-    var colon = authority.charAt(0) === '[' ? (bracket < 0 ? -1 : bracket + 1) : authority.lastIndexOf(':');
+    var colon = authority.lastIndexOf(':');
+    if (authority.charAt(0) === '[') colon = bracket < 0 ? -1 : bracket + 1;
     if (colon >= 0) {
       host = authority.slice(0, colon);
       var digits = authority.slice(colon + 1);

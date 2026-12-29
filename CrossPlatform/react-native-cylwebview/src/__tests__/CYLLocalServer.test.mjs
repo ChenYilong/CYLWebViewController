@@ -45,7 +45,7 @@ test('without a native side there is no server', async () => {
 test('the Android module forwards to the core and is registered', () => {
   const module = read('../../android/src/main/java/com/cylwebview/CYLLocalServerModule.kt');
   assert.match(module, /const val NAME = "CYLLocalServer"/);
-  assert.match(module, /fun start\(options: ReadableMap\?, promise: Promise\)[^}]*[\s\S]*?host\.start\(token, exampleRoutes, /);
+  assert.match(module, /fun start\(options: ReadableMap\?, promise: Promise\)[\s\S]*?host\.start\(token, exampleRoutes, /);
   assert.match(module, /fun stop\(promise: Promise\) = answer\(promise\) \{\s*host\.stop\(\)/);
   assert.match(module, /fun isRunning\(promise: Promise\) = answer\(promise\) \{ host\.isRunning \}/);
   assert.match(module, /override fun invalidate\(\) \{\s*host\.close\(\)/);

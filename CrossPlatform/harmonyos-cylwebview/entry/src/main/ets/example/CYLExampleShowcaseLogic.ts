@@ -17,9 +17,11 @@ import { cylPickText } from './CYLExampleScenarioLogic';
  */
 export class CYLShowcaseDemo {
   id: string = '';
+/* eslint-disable @typescript-eslint/no-wrapper-object-types -- [EN] ArkTS callers have no `unknown`, and `object` excludes strings and numbers. [CN] ArkTS 调用方没有 `unknown`，`object` 不含字符串与数字。 */
   title: Object = '';
   promise: Object = '';
   caption: Object = '';
+/* eslint-enable @typescript-eslint/no-wrapper-object-types */
   url: string = '';
   isLocal: boolean = false;
   switchIds: string[] = [];
@@ -30,11 +32,13 @@ export class CYLShowcaseDemo {
 }
 
 /** [EN] The demos of `platform`, in file order. [CN] `platform` 的示例，按文件顺序。 */
+/* eslint-disable @typescript-eslint/no-wrapper-object-types -- [EN] ArkTS callers have no `unknown`, and `object` excludes strings and numbers. [CN] ArkTS 调用方没有 `unknown`，`object` 不含字符串与数字。 */
 export function cylShowcaseParse(root: Record<string, Object>, platform: string = 'harmonyOS'): CYLShowcaseDemo[] {
   const showcase = root['showcase'] as Record<string, Object> | undefined;
   const list = (showcase === undefined ? [] : showcase['demos'] ?? []) as Record<string, Object>[];
   return list.filter((entry: Record<string, Object>): boolean => (entry['platforms'] as string[]).includes(platform))
     .map((entry: Record<string, Object>): CYLShowcaseDemo => {
+/* eslint-enable @typescript-eslint/no-wrapper-object-types */
       const demo = new CYLShowcaseDemo();
       demo.id = entry['id'] as string;
       demo.title = entry['title'];

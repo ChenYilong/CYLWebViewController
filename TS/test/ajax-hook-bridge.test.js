@@ -667,6 +667,7 @@ function fetchedEmpty(location) {
   XHR.prototype.setRequestHeader = function () {};
   XHR.prototype.send = function () {};
   const self = { location, fetch: null };
+  // eslint-disable-next-line sonarjs/code-eval -- [EN] the test runs the repository's own script. [CN] 测试执行本仓库自己的脚本。
   const fetch = new Function('self', 'XMLHttpRequest', 'setTimeout', fetchSource + '\nreturn fetch;')(self, XHR, (f) => f());
   fetch('');
   return calls[0];
@@ -684,6 +685,7 @@ test('the empty address of an about: document stays empty, so it resolves agains
 function fetchOn(p) {
   const self = { location: p.window.location, origin: p.window.origin, document: p.document, fetch: null };
   return Object.assign({ self },
+    // eslint-disable-next-line sonarjs/code-eval -- [EN] the test runs the repository's own script. [CN] 测试执行本仓库自己的脚本。
     new Function('self', 'XMLHttpRequest', 'setTimeout', fetchSource + '\nreturn { fetch: fetch, Request: Request };')(self, p.window.XMLHttpRequest, setTimeout));
 }
 
@@ -1097,6 +1099,7 @@ test('pageshow persisted: a bridge that throws on abort still leaves the page it
 test('fetch of the empty address follows a <base href>', async () => {
   const p = page({ base: 'https://example.com/v2/' });
   const self = { location: p.window.location, fetch: null, document: { querySelector: (s) => (s === 'base[href]' ? {} : null) } };
+  // eslint-disable-next-line sonarjs/code-eval -- [EN] the test runs the repository's own script. [CN] 测试执行本仓库自己的脚本。
   const { fetch } = new Function('self', 'XMLHttpRequest', 'setTimeout', fetchSource + '\nreturn { fetch: fetch };')(self, p.window.XMLHttpRequest, setTimeout);
   fetch('').catch(() => {});
   await tick();

@@ -241,47 +241,48 @@ test('the end of a page ends the wait only for a load of the same origin', () =>
 // [CN] URL 中写 IP 的用例没有 IP 时不运行：否则加载失败会被算作通过。
 test('only an IP literal goes into the url, IPv6 in one pair of brackets', async () => {
   const L = await import('../cylPanelV2Logic.ts');
-  for (const bad of ['', ' ', 'abc', '1.2.3', '1.2.3.256', '<real IP>', ':::', '1.2.3.4:80', '1::2::3', '12345::', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '[::1]']) {
+  for (const bad of ['', ' ', 'abc', '1.2.3', '1.2.3.256', '<real IP>', ':::', '192.0.2.4:80', '1::2::3', '12345::', '1:2:3:4:5:6:7', '2001:db8:3:4:5:6:7:8:9', '[::1]']) {
     assert.equal(L.cylIsIpLiteral(bad), false, bad);
   }
-  for (const good of ['1.2.3.4', '255.255.255.255', '::', '::1', '2001:db8::1', '1:2:3:4:5:6:7:8', '::ffff:1.2.3.4']) {
+  // eslint-disable-next-line sonarjs/no-hardcoded-ip -- [EN] the address form is the case under test. [CN] 该地址写法就是被测用例。
+  for (const good of ['192.0.2.4', '255.255.255.255', '::', '::1', '2001:db8::1', '2001:db8:3:4:5:6:7:8', '::ffff:192.0.2.4']) {
     assert.equal(L.cylIsIpLiteral(good), true, good);
   }
   const url = 'https://<real IP>/login';
-  for (const bad of ['', ' ', 'abc', '[]', '[1.2.3.4]', '<real IP>']) assert.equal(L.cylRefusesUrlIp(url, bad), true, bad);
-  for (const good of [' 1.2.3.4 ', '2001:db8::1', '[2001:db8::1]']) assert.equal(L.cylRefusesUrlIp(url, good), false, good);
+  for (const bad of ['', ' ', 'abc', '[]', '[192.0.2.4]', '<real IP>']) assert.equal(L.cylRefusesUrlIp(url, bad), true, bad);
+  for (const good of [' 192.0.2.4 ', '2001:db8::1', '[2001:db8::1]']) assert.equal(L.cylRefusesUrlIp(url, good), false, good);
   assert.equal(L.cylRefusesUrlIp('https://a.example/', ''), false);
-  assert.equal(L.cylUrlWithIp(url, ' 1.2.3.4 '), 'https://1.2.3.4/login');
+  assert.equal(L.cylUrlWithIp(url, ' 192.0.2.4 '), 'https://192.0.2.4/login');
   assert.equal(L.cylUrlWithIp(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
   assert.equal(L.cylUrlWithIp(url, '[2001:db8::1]'), 'https://[2001:db8::1]/login');
   const card = { url, mapping: '<real IP>', hasMapping: true };
   for (const bad of ['', ' ', 'abc']) assert.notEqual(L.cylBlocker(card, bad), null, bad);
-  assert.equal(L.cylBlocker(card, '1.2.3.4'), null);
+  assert.equal(L.cylBlocker(card, '192.0.2.4'), null);
   assert.equal(L.cylResolveUrl(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
 });
 
 // [EN] The rule of the Android panel (cylMappingRefusal): a card with a mapping of its own does not run without one for each of its hosts. [CN] 与 Android 面板（cylMappingRefusal）同一规则：自带映射的卡片，缺少任一主机的映射时不运行。
 const cylMappingTable = [
-  ['github.com', 'GitHub.com=1.2.3.4', null],
+  ['github.com', 'GitHub.com=192.0.2.4', null],
   ['github.com', 'github.com=[2001:db8::1]', null],
   ['github.com', 'github.com=[[::1]]', 'type host=ip pairs, separated by commas'],
-  ['github.com', 'github.com=[1.2.3.4]', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com=[192.0.2.4]', 'type host=ip pairs, separated by commas'],
   ['github.com', 'github.com=example.com', 'type host=ip pairs, separated by commas'],
   ['github.com', 'github.com', 'type host=ip pairs, separated by commas'],
   ['github.com', '', 'type host=ip pairs, separated by commas'],
-  ['github.com', 'a.b=1.2.3.4', 'the mapping has no entry for github.com'],
-  ['github.com,c.d,e.f', 'github.com=1.2.3.4', 'the mapping has no entry for c.d, e.f'],
+  ['github.com', 'a.b=192.0.2.4', 'the mapping has no entry for github.com'],
+  ['github.com,c.d,e.f', 'github.com=192.0.2.4', 'the mapping has no entry for c.d, e.f'],
 ];
 
 test('a card with a mapping of its own is refused without one for each of its hosts', async () => {
   const L = await import('../cylPanelV2Logic.ts');
   for (const [hosts, typed, message] of cylMappingTable) {
-    const card = { url: 'https://github.com/', switches: ['hostMapping'], hasMapping: true, mapping: hosts.split(',').map((host) => host + '=1.1.1.1').join(',') };
+    const card = { url: 'https://github.com/', switches: ['hostMapping'], hasMapping: true, mapping: hosts.split(',').map((host) => host + '=192.0.2.1').join(',') };
     assert.equal(L.cylBlocker(card, typed), message, typed);
     // [EN] The half of Compare with the mapping off needs none. [CN] Compare 中关闭映射的一半不需要映射。
     assert.equal(L.cylBlocker(card, typed, 'hostMapping'), null, typed);
   }
-  assert.equal(L.cylBlocker({ url: 'https://github.com/', switches: [], hasMapping: true, mapping: 'github.com=1.1.1.1' }, ''), null);
+  assert.equal(L.cylBlocker({ url: 'https://github.com/', switches: [], hasMapping: true, mapping: 'github.com=192.0.2.1' }, ''), null);
 });
 
 test('an expected failure with another text does not pass', () => {
@@ -294,7 +295,8 @@ test('an expected failure with another text does not pass', () => {
 
 test('an IP part with a leading zero is refused', async () => {
   for (const text of ['08.8.8.8', '01.2.3.4', '010.0.0.1', '::1.2.3.04']) assert.equal((await import('../cylPanelV2Logic.ts')).cylIsIpLiteral(text), false, text);
-  for (const text of ['0.0.0.0', '10.0.0.1', '::1.2.3.4', '2001:0db8::1']) assert.equal((await import('../cylPanelV2Logic.ts')).cylIsIpLiteral(text), true, text);
+  // eslint-disable-next-line sonarjs/no-hardcoded-ip -- [EN] the address form is the case under test. [CN] 该地址写法就是被测用例。
+  for (const text of ['0.0.0.0', '10.0.0.1', '::192.0.2.4', '2001:0db8::1']) assert.equal((await import('../cylPanelV2Logic.ts')).cylIsIpLiteral(text), true, text);
 });
 
 test('a failure with another text is not called a load', async () => {

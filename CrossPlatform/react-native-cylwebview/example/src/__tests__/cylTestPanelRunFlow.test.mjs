@@ -29,7 +29,8 @@ globalThis.cylStubs = {
   'cyl-search-view-controller-react-native': { CYLSearchBarView: 'CYLSearchBarView', cylSearchNavigationBarStandardHeight: () => 44 },
   'cyl-web-view-controller-react-native': {
     CYLLocalServer: {
-      start: async (options) => { native.server.push('start'); if (native.failServer) throw new Error('no port'); await native.holdServer; native.tokens.push(options.token); return { port: 4321 }; },
+      start: async (options) => { native.server.push('start'); if (native.failServer) throw new Error('no port');
+        await native.holdServer; native.tokens.push(options.token); return { port: 4321 }; },
       stop: async () => { native.server.push('stop'); },
     },
     CYLWebViewHostControl: {
@@ -41,8 +42,10 @@ globalThis.cylStubs = {
     },
     CYLWebViewHttpDns: {
       isEnabled: async () => native.hostMapping,
-      enable: async (mappings) => { if (native.failMapping) throw new Error('bad mapping'); native.log.push('hostMapping true'); native.mappings = mappings; native.hostMapping = true; return true; },
-      disable: async () => { if (native.failDisable) throw new Error('stuck'); native.log.push('hostMapping false'); native.hostMapping = false; },
+      enable: async (mappings) => { if (native.failMapping) throw new Error('bad mapping');
+        native.log.push('hostMapping true'); native.mappings = mappings; native.hostMapping = true; return true; },
+      disable: async () => { if (native.failDisable) throw new Error('stuck');
+        native.log.push('hostMapping false'); native.hostMapping = false; },
       fallbackToSystemDns: async () => native.fallback,
       setFallbackToSystemDns: async (value) => { native.fallback = value; native.fallbackLog.push(value); },
     },
@@ -265,7 +268,8 @@ test('a page that loads late with one wrong check ends with its checks, not as t
   let late = 0;
   Date.now = () => now() + late;
   try {
-    const tree = await render(async (url) => { if (url !== 'about:blank') late = 28900; return { loaded: true, error: null }; });
+    const tree = await render(async (url) => { if (url !== 'about:blank') late = 28900;
+      return { loaded: true, error: null }; });
     await open(tree, card);
     Object.assign(logic.cylProbeRetry, { times: 16, everyMs: 200 });
     await tap(tree, 'Run', logic.cylSettleMs(card) + 700);

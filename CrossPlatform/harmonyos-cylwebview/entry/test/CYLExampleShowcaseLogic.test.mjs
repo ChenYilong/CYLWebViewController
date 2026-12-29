@@ -44,7 +44,9 @@ test('the address of a local demo gets this run’s port and token; a real site 
       assert.ok(url.startsWith('https://'), url);
     }
   }
+  // eslint-disable-next-line sonarjs/no-clear-text-protocols -- [EN] a test input URL, never requested. [CN] 测试输入的网址，不会发起请求。
   assert.equal(S.cylShowcaseHalfUrl('http://h/a.html?token=t'), 'http://h/a.html?token=t&compact=1&auto=1');
+  // eslint-disable-next-line sonarjs/no-clear-text-protocols -- [EN] a test input URL, never requested. [CN] 测试输入的网址，不会发起请求。
   assert.equal(S.cylShowcaseHalfUrl('http://h/a.html'), 'http://h/a.html?compact=1&auto=1');
 });
 
@@ -68,6 +70,7 @@ test('the words of the cards and the banner, as Android', () => {
 
 test('the server answers every route the pages use', () => {
   const router = new H.CYLLocalRouter();
+  // eslint-disable-next-line sonarjs/no-clear-text-protocols -- [EN] the local example server speaks plain HTTP. [CN] 本地示例服务器使用明文 HTTP。
   R.cylRegisterExampleRoutes(router, (host) => 'http://' + host + ':1');
   for (const path of ['/echo', '/cookie', '/dns', '/slow', '/status/503', '/sso/start', '/sso/hop', '/sso/final']) {
     const parser = new H.CYLRequestParser();
@@ -92,12 +95,13 @@ test('/echo says who sent the request: a web view adds its own headers, the app�
 function copiedIntoRawfile() {
   const module = fileURLToPath(new URL('../../', import.meta.url));
   const code = readFileSync(join(module, 'entry/hvigorfile.ts'), 'utf8')
-    .replace(/^import .*$/gm, '').replace(/export default[\s\S]*$/, '').replace(/(\w+): string\)/g, '$1)');
+    .replace(/^import .*$/gm, '').replace(/export default[\s\S]*$/, '').replace(/: string\)/g, ')');
   const copied = [];
   const fs = {
     existsSync: () => true, mkdirSync: () => {}, readdirSync,
     copyFileSync: (from, to) => { assert.ok(existsSync(from), from); copied.push(relative(join(module, 'entry/src/main/resources/rawfile'), to).replaceAll('\\', '/')); },
   };
+  // eslint-disable-next-line sonarjs/code-eval -- [EN] the test runs the repository's own script. [CN] 测试执行本仓库自己的脚本。
   new Function('fs', 'path', '__dirname', 'process', code)(fs, path, join(module, 'entry'), process);
   return copied;
 }

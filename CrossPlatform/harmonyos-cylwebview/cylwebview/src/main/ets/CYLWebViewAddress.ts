@@ -25,12 +25,12 @@ function cylHasScheme(text: string): boolean {
     return true;
   }
   const prefix = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(text);
-  return prefix !== null && !/^[0-9]{1,5}([\/?#][\s\S]*)?$/.test(text.substring(prefix[0].length));
+  return prefix !== null && !/^\d{1,5}([/?#][\s\S]*)?$/.test(text.substring(prefix[0].length));
 }
 
 // [EN] The host of a text without a scheme, without user information and port. [CN] 无协议文本中的主机，不含用户信息与端口。
 function cylHostOfInput(text: string): string {
-  const authority = text.split(/[\/?#]/)[0];
+  const authority = text.split(/[/?#]/)[0];
   const host = authority.substring(authority.lastIndexOf('@') + 1);
   return host.startsWith('[') ? host.split(']')[0] + ']' : host.split(':')[0];
 }
@@ -38,7 +38,12 @@ function cylHostOfInput(text: string): string {
 function cylIsLocalOrLiteralHost(host: string): boolean {
   const name = host.toLowerCase();
   return name === 'localhost' || name.endsWith('.localhost') || (name.startsWith('[') && name.endsWith(']')) ||
-    /^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$/.test(name);
+    cylIsIPv4(name);
+}
+
+function cylIsIPv4(name: string): boolean {
+  const parts = name.split('.');
+  return parts.length === 4 && parts.every((part: string): boolean => /^(25[0-5]|2[0-4]\d|1?\d?\d)$/.test(part));
 }
 
 /**

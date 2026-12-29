@@ -87,6 +87,7 @@ const demos = cylShowcaseDemos(cylExampleTestData, locale, Platform.OS === 'andr
 // [EN] One token for the app's JavaScript; the server answers only requests that carry it. `Math.random` is not a cryptographic source: what the
 //      server serves here is test data only. [CN] JavaScript 进程内使用同一个令牌，服务只应答带它的请求。`Math.random` 不是密码学随机源：这里
 //      提供的只是测试数据。
+// eslint-disable-next-line sonarjs/pseudo-random
 const serverToken = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 // [EN] Beside the token on purpose: Fast Refresh runs this module again (a new token) and keeps a component's refs, so the server of
 //      the old token has to be stopped once per module. [CN] 特意与令牌放在一起：Fast Refresh 会重新执行本模块（令牌改变）而保留组件的

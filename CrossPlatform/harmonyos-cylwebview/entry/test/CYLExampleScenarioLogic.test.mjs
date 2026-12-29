@@ -311,8 +311,8 @@ test('switching the mapping reloads the page, unless a card is running or the sw
 
 
 test('a run takes the card\'s own hostMapping switch', () => {
-  assert.equal(L.cylRunMapping(byId('dnsPollutedLoopback'), 'github.com=127.0.0.1', 'x=1.1.1.1'), 'github.com=127.0.0.1');
-  assert.equal(L.cylRunMapping(byId('dnsBaseline'), '', 'x=1.1.1.1'), null);
+  assert.equal(L.cylRunMapping(byId('dnsPollutedLoopback'), 'github.com=127.0.0.1', 'x=192.0.2.1'), 'github.com=127.0.0.1');
+  assert.equal(L.cylRunMapping(byId('dnsBaseline'), '', 'x=192.0.2.1'), null);
   assert.equal(L.cylRunMapping(byId('localDnsUnmapped'), '', ''), null);
 });
 
@@ -494,22 +494,23 @@ test('every way of starting the local server goes through one flight', () => {
 // [CN] URL 中写 IP 的用例没有 IP 时不运行：否则加载失败会被算作通过。
 test('only an IP literal goes into the url, IPv6 in one pair of brackets', async () => {
   const M = await import('../src/main/ets/example/CYLExampleScenarioLogic.ts');
-  for (const bad of ['', ' ', 'abc', '1.2.3', '1.2.3.256', '<real IP>', ':::', '1.2.3.4:80', '1::2::3', '12345::', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '[::1]']) {
+  for (const bad of ['', ' ', 'abc', '1.2.3', '1.2.3.256', '<real IP>', ':::', '192.0.2.4:80', '1::2::3', '12345::', '1:2:3:4:5:6:7', '2001:db8:3:4:5:6:7:8:9', '[::1]']) {
     assert.equal(M.cylIsIpLiteral(bad), false, bad);
   }
-  for (const good of ['1.2.3.4', '255.255.255.255', '::', '::1', '2001:db8::1', '1:2:3:4:5:6:7:8', '::ffff:1.2.3.4']) {
+  // eslint-disable-next-line sonarjs/no-hardcoded-ip -- [EN] the address form is the case under test. [CN] 该地址写法就是被测用例。
+  for (const good of ['192.0.2.4', '255.255.255.255', '::', '::1', '2001:db8::1', '2001:db8:3:4:5:6:7:8', '::ffff:192.0.2.4']) {
     assert.equal(M.cylIsIpLiteral(good), true, good);
   }
   const url = 'https://<real IP>/login';
-  for (const bad of ['', ' ', 'abc', '[]', '[1.2.3.4]', '<real IP>']) assert.equal(M.cylRefusesUrlIp(url, bad), true, bad);
-  for (const good of [' 1.2.3.4 ', '2001:db8::1', '[2001:db8::1]']) assert.equal(M.cylRefusesUrlIp(url, good), false, good);
+  for (const bad of ['', ' ', 'abc', '[]', '[192.0.2.4]', '<real IP>']) assert.equal(M.cylRefusesUrlIp(url, bad), true, bad);
+  for (const good of [' 192.0.2.4 ', '2001:db8::1', '[2001:db8::1]']) assert.equal(M.cylRefusesUrlIp(url, good), false, good);
   assert.equal(M.cylRefusesUrlIp('https://a.example/', ''), false);
-  assert.equal(M.cylUrlWithIp(url, ' 1.2.3.4 '), 'https://1.2.3.4/login');
+  assert.equal(M.cylUrlWithIp(url, ' 192.0.2.4 '), 'https://192.0.2.4/login');
   assert.equal(M.cylUrlWithIp(url, '2001:db8::1'), 'https://[2001:db8::1]/login');
   assert.equal(M.cylUrlWithIp(url, '[2001:db8::1]'), 'https://[2001:db8::1]/login');
   const card = { url, mapping: '' };
   for (const bad of ['', ' ', 'abc']) assert.notEqual(M.cylRefusal(card, bad), '', bad);
-  assert.equal(M.cylRefusal(card, '1.2.3.4'), '');
+  assert.equal(M.cylRefusal(card, '192.0.2.4'), '');
   assert.equal(M.cylRunUrl(card, '2001:db8::1'), 'https://[2001:db8::1]/login');
 });
 
@@ -535,29 +536,30 @@ test('a tap applies only the page rule switch that changed, and the one whose Go
 
 // [EN] The rule of the Android panel (cylMappingRefusal): a card with a mapping of its own does not run without one for each of its hosts. [CN] 与 Android 面板（cylMappingRefusal）同一规则：自带映射的卡片，缺少任一主机的映射时不运行。
 const cylMappingTable = [
-  ['github.com', 'GitHub.com=1.2.3.4', null],
+  ['github.com', 'GitHub.com=192.0.2.4', null],
   ['github.com', 'github.com=[2001:db8::1]', null],
   ['github.com', 'github.com=[[::1]]', 'type host=ip pairs, separated by commas'],
-  ['github.com', 'github.com=[1.2.3.4]', 'type host=ip pairs, separated by commas'],
+  ['github.com', 'github.com=[192.0.2.4]', 'type host=ip pairs, separated by commas'],
   ['github.com', 'github.com=example.com', 'type host=ip pairs, separated by commas'],
   ['github.com', 'github.com', 'type host=ip pairs, separated by commas'],
   ['github.com', '', 'type host=ip pairs, separated by commas'],
-  ['github.com', 'a.b=1.2.3.4', 'the mapping has no entry for github.com'],
-  ['github.com,c.d,e.f', 'github.com=1.2.3.4', 'the mapping has no entry for c.d, e.f'],
+  ['github.com', 'a.b=192.0.2.4', 'the mapping has no entry for github.com'],
+  ['github.com,c.d,e.f', 'github.com=192.0.2.4', 'the mapping has no entry for c.d, e.f'],
 ];
 
 test('a card with a mapping of its own is refused without one for each of its hosts', () => {
   for (const [hosts, typed, message] of cylMappingTable) {
-    const card = { url: 'https://github.com/', switches: ['hostMapping'], mapping: hosts.split(',').map((host) => host + '=1.1.1.1').join(',') };
+    const card = { url: 'https://github.com/', switches: ['hostMapping'], mapping: hosts.split(',').map((host) => host + '=192.0.2.1').join(',') };
     assert.equal(L.cylRefusal(card, typed), message ?? '', typed);
   }
-  assert.equal(L.cylRefusal({ url: 'https://github.com/', switches: [], mapping: 'github.com=1.1.1.1' }, ''), '');
+  assert.equal(L.cylRefusal({ url: 'https://github.com/', switches: [], mapping: 'github.com=192.0.2.1' }, ''), '');
   assert.equal(L.cylRefusal({ url: 'https://github.com/', switches: ['hostMapping'], mapping: '' }, ''), '');
 });
 
 test('an IP part with a leading zero is refused', () => {
   for (const text of ['08.8.8.8', '01.2.3.4', '010.0.0.1', '::1.2.3.04']) assert.equal(L.cylIsIpLiteral(text), false, text);
-  for (const text of ['0.0.0.0', '10.0.0.1', '::1.2.3.4', '2001:0db8::1']) assert.equal(L.cylIsIpLiteral(text), true, text);
+  // eslint-disable-next-line sonarjs/no-hardcoded-ip -- [EN] the address form is the case under test. [CN] 该地址写法就是被测用例。
+  for (const text of ['0.0.0.0', '10.0.0.1', '::192.0.2.4', '2001:0db8::1']) assert.equal(L.cylIsIpLiteral(text), true, text);
 });
 
 // [EN] A load that throws ends the card as "did not run" rather than leaving it waiting. [CN] 抛出异常的加载使卡片以“未运行”结束，而不是一直等待。

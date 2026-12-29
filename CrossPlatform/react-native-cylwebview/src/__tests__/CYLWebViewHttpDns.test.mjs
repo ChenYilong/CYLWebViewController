@@ -16,13 +16,13 @@ test('calls reach the native side with the mappings', async () => {
     isEnabled: async () => true,
     setFallbackToSystemDns: async (v) => void calls.push(['setFallbackToSystemDns', v]),
   });
-  assert.strictEqual(await dns.enable({ 'example.com': '1.2.3.4' }), true);
-  await dns.setHostMappings({ 'example.com': '5.6.7.8' });
+  assert.strictEqual(await dns.enable({ 'example.com': '192.0.2.4' }), true);
+  await dns.setHostMappings({ 'example.com': '192.0.2.8' });
   assert.strictEqual(await dns.isEnabled(), true);
   await dns.disable();
   assert.deepStrictEqual(calls, [
-    ['enable', { 'example.com': '1.2.3.4' }],
-    ['setHostMappings', { 'example.com': '5.6.7.8' }],
+    ['enable', { 'example.com': '192.0.2.4' }],
+    ['setHostMappings', { 'example.com': '192.0.2.8' }],
     ['disable'],
   ]);
 });
@@ -48,7 +48,7 @@ test('fallbackToSystemDns is set only when given, before enable', async () => {
 
 test('without a native side everything is a no-op that reports false', async () => {
   const dns = createCYLWebViewHttpDns(undefined);
-  assert.strictEqual(await dns.enable({ 'example.com': '1.2.3.4' }), false);
+  assert.strictEqual(await dns.enable({ 'example.com': '192.0.2.4' }), false);
   assert.strictEqual(await dns.isEnabled(), false);
   await dns.setHostMappings({});
   await dns.disable();
@@ -138,11 +138,11 @@ test('setConnectTimeoutMillis and setHostAddresses reach the native side', async
   });
   await dns.setConnectTimeoutMillis(3000);
   await dns.setConnectTimeoutMillis(null);
-  await dns.setHostAddresses({ 'example.com': ['1.2.3.4', '5.6.7.8'] });
+  await dns.setHostAddresses({ 'example.com': ['192.0.2.4', '192.0.2.8'] });
   assert.deepStrictEqual(calls, [
     ['setConnectTimeoutMillis', { connectTimeoutMillis: 3000 }],
     ['setConnectTimeoutMillis', { connectTimeoutMillis: null }],
-    ['setHostAddresses', { 'example.com': ['1.2.3.4', '5.6.7.8'] }],
+    ['setHostAddresses', { 'example.com': ['192.0.2.4', '192.0.2.8'] }],
   ]);
 });
 
@@ -150,8 +150,10 @@ test('setConnectTimeoutMillis and setHostAddresses do nothing without the native
   const older = { enable: async () => true, setHostMappings: async () => {}, disable: async () => {}, isEnabled: async () => true };
   for (const native of [undefined, older]) {
     const dns = createCYLWebViewHttpDns(native);
-    await dns.setConnectTimeoutMillis(3000);
-    await dns.setHostAddresses({ 'example.com': ['1.2.3.4'] });
+    await assert.doesNotReject(async () => {
+      await dns.setConnectTimeoutMillis(3000);
+      await dns.setHostAddresses({ 'example.com': ['192.0.2.4'] });
+    });
   }
 });
 

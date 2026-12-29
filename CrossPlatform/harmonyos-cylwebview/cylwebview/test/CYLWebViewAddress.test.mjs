@@ -67,9 +67,12 @@ test('a controller that cannot be asked enables no history button', () => {
 // [EN] The cases of CYLSearchURLCompletionTest (Android): one rule for the address field on every platform. [CN] CYLSearchURLCompletionTest（Android）的用例：各平台地址栏同一规则。
 test('the shared address rule: localhost names and every IP literal get http', () => {
   for (const [typed, address] of [
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- [EN] a test input URL, never requested. [CN] 测试输入的网址，不会发起请求。
     ['app.localhost:3000', 'http://app.localhost:3000'], ['LOCALHOST/x', 'http://LOCALHOST/x'], ['10.0.2.2:8766', 'http://10.0.2.2:8766'],
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- [EN] a test input URL, never requested. [CN] 测试输入的网址，不会发起请求。
     ['192.168.1.20/admin', 'http://192.168.1.20/admin'], ['[::1]:8080/x', 'http://[::1]:8080/x'], ['[fe80::1]', 'http://[fe80::1]'],
     ['user@localhost:9000', 'http://user@localhost:9000'], ['999.1.1.1', 'https://999.1.1.1'], ['1.2.3.example', 'https://1.2.3.example'],
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- [EN] a test input URL, never requested. [CN] 测试输入的网址，不会发起请求。
     ['user@example.com', 'https://user@example.com'], ['[::1', 'http://[::1'],
   ]) assert.equal(cylAddressForInput(typed), address, typed);
 });

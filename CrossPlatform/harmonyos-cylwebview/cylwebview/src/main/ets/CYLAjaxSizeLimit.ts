@@ -31,7 +31,7 @@ export function cylAjaxDeclaredTooLarge(method: string, headers: Map<string, str
     return false;
   }
   const length = (headers.get('content-length') ?? [''])[0].trim();
-  return /^[0-9]+$/.test(length) && Number(length) > limit;
+  return /^\d+$/.test(length) && Number(length) > limit;
 }
 
 /**

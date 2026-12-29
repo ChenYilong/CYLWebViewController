@@ -18,12 +18,12 @@ export function createCYLEventLog(control: CYLEventControl) {
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((listener) => listener());
   const add = (event: string, info: Record<string, unknown>) => {
-    const line =
-      event === 'requestFinished'
-        ? `${event} ${info.method} ${info.status} ${info.size} B ${info.time} ms ${info.url}`
-        : event === 'pageSwitchedHook'
-          ? `${event} ${info.enabled} ${info.url}`
-          : `${event} ${info.url} ${info.error}`;
+    let line = `${event} ${info.url} ${info.error}`;
+    if (event === 'requestFinished') {
+      line = `${event} ${info.method} ${info.status} ${info.size} B ${info.time} ms ${info.url}`;
+    } else if (event === 'pageSwitchedHook') {
+      line = `${event} ${info.enabled} ${info.url}`;
+    }
     lines = [line, ...lines.slice(0, KEPT - 1)];
     changed();
   };

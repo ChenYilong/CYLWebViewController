@@ -5,6 +5,7 @@
  * [CN] 测试面板开关 `eventLog` 显示的内容：来自 `CYLJSBridgeConfig.ajaxHookEventHandler` 的最新被接管请求。启动即开启，直到被关闭。
  *      它只做观察，因此卡片运行与展示示例不会改动它。
  */
+// eslint-disable-next-line @typescript-eslint/no-wrapper-object-types -- [EN] ArkTS callers have no `unknown`, and `object` excludes strings and numbers. [CN] ArkTS 调用方没有 `unknown`，`object` 不含字符串与数字。
 export type CYLExampleEventHandler = (event: string, info: Record<string, Object>) => void;
 
 const KEPT = 20;
@@ -21,11 +22,14 @@ export class CYLExampleEventLog {
 
   constructor(install: (handler: CYLExampleEventHandler | null) => void) {
     this.install = install;
+    // eslint-disable-next-line @typescript-eslint/no-wrapper-object-types -- [EN] ArkTS callers have no `unknown`, and `object` excludes strings and numbers. [CN] ArkTS 调用方没有 `unknown`，`object` 不含字符串与数字。
     this.handler = (event: string, info: Record<string, Object>): void => {
-      const line = event === 'requestFinished' ?
-        event + ' ' + info['method'] + ' ' + info['status'] + ' ' + info['size'] + ' B ' + info['time'] + ' ms ' + info['url'] :
-        (event === 'pageSwitchedHook' ? event + ' ' + info['enabled'] + ' ' + info['url'] :
-          event + ' ' + info['url'] + ' ' + info['error']);
+      let line = event + ' ' + info['url'] + ' ' + info['error'];
+      if (event === 'requestFinished') {
+        line = event + ' ' + info['method'] + ' ' + info['status'] + ' ' + info['size'] + ' B ' + info['time'] + ' ms ' + info['url'];
+      } else if (event === 'pageSwitchedHook') {
+        line = event + ' ' + info['enabled'] + ' ' + info['url'];
+      }
       this.lines = [line].concat(this.lines.slice(0, KEPT - 1));
       this.changed();
     };

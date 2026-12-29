@@ -114,6 +114,40 @@ const CYL_MAX_HTTP_HEAD_BYTES = 64 * 1024;
  *      折行或格式错误的头行、超过 64 KiB 的请求头。
  */
 export function cylParseHttpHead(bytes: Uint8Array): CYLHttpHead | 'incomplete' | 'invalid' {
+  const head = cylHeadLines(bytes);
+  if (head === 'incomplete' || head === 'invalid') {
+    return head;
+  }
+  const lines: string[] = head.lines;
+  const request = /^([!#$%&'*+.^_`|~0-9a-z-]+) http:\/\/(\[[0-9a-f:.]+\]|[^\s:/?#@[\]]+)(?::(\d{1,5}))?([/?][^\s#]*)? (HTTP\/1\.[01])$/i.exec(lines[0]);
+  if (request === null) {
+    return 'invalid';
+  }
+  const written: string | undefined = request[3];
+  const port = written === undefined ? 80 : Number(written);
+  if (port < 1 || port > 65535) {
+    return 'invalid';
+  }
+  const fields = cylHeaderFields(lines);
+  if (fields === null) {
+    return 'invalid';
+  }
+  let path: string = '/';
+  if (request[4] !== undefined) {
+    path = request[4].startsWith('?') ? '/' + request[4] : request[4];
+  }
+  let forward = request[1] + ' ' + path + ' ' + request[5].toUpperCase() + '\r\nHost: ' + request[2] + (written === undefined ? '' : ':' + written) + '\r\n';
+  for (let i = 0; i < fields.names.length; i++) {
+    if (fields.dropped.indexOf(fields.names[i]) < 0) {
+      forward += lines[i + 1] + '\r\n';
+    }
+  }
+  forward += 'Connection: close\r\n\r\n';
+  return { host: request[2].replace(/^\[|\]$/g, '').toLowerCase(), port: port, length: head.length, forward: forward, bodyLength: fields.bodyLength };
+}
+
+// [EN] The lines of a complete head and its length in bytes. [CN] 完整请求头的各行及其字节长度。
+function cylHeadLines(bytes: Uint8Array): { lines: string[]; length: number } | 'incomplete' | 'invalid' {
   const limit = Math.min(bytes.length, CYL_MAX_HTTP_HEAD_BYTES);
   let end = -1;
   for (let i = 3; i < limit; i++) {
@@ -133,21 +167,18 @@ export function cylParseHttpHead(bytes: Uint8Array): CYLHttpHead | 'incomplete' 
   if (lines.some((line: string): boolean => /[\r\n\0]/.test(line))) {
     return 'invalid';
   }
-  const request = /^([!#$%&'*+.^_`|~0-9A-Za-z-]+) http:\/\/(\[[0-9a-fA-F:.]+\]|[^\s:\/?#@\[\]]+)(?::(\d{1,5}))?([\/?][^\s#]*)? (HTTP\/1\.[01])$/i.exec(lines[0]);
-  if (request === null) {
-    return 'invalid';
-  }
-  const written: string | undefined = request[3];
-  const port = written === undefined ? 80 : Number(written);
-  if (port < 1 || port > 65535) {
-    return 'invalid';
-  }
+  return { lines: lines, length: end };
+}
+
+// [EN] The header names (lower case), the ones not passed on, and the body's length; null when a header refuses the request.
+// [CN] 请求头名称（小写）、不转发的名称以及请求体长度；某个头使请求被拒绝时为 null。
+function cylHeaderFields(lines: string[]): { names: string[]; dropped: string[]; bodyLength: number } | null {
   const names: string[] = [];
   const values: string[] = [];
   for (let i = 1; i < lines.length; i++) {
-    const header = /^([!#$%&'*+.^_`|~0-9A-Za-z-]+):[ \t]*(.*)$/.exec(lines[i]);
+    const header = /^([!#$%&'*+.^_`|~0-9A-Za-z-]+):(.*)$/.exec(lines[i]);
     if (header === null) {
-      return 'invalid';
+      return null;
     }
     names.push(header[1].toLowerCase());
     values.push(header[2].trim());
@@ -158,11 +189,11 @@ export function cylParseHttpHead(bytes: Uint8Array): CYLHttpHead | 'incomplete' 
   let lengths = 0;
   for (let i = 0; i < names.length; i++) {
     if (names[i] === 'transfer-encoding') {
-      return 'invalid';
+      return null;
     }
     if (names[i] === 'content-length') {
       if (++lengths > 1 || !/^\d{1,15}$/.test(values[i])) {
-        return 'invalid';
+        return null;
       }
       bodyLength = Number(values[i]);
     } else if (names[i] === 'connection') {
@@ -173,15 +204,7 @@ export function cylParseHttpHead(bytes: Uint8Array): CYLHttpHead | 'incomplete' 
       });
     }
   }
-  const path: string = request[4] === undefined ? '/' : (request[4].startsWith('?') ? '/' + request[4] : request[4]);
-  let forward = request[1] + ' ' + path + ' ' + request[5].toUpperCase() + '\r\nHost: ' + request[2] + (written === undefined ? '' : ':' + written) + '\r\n';
-  for (let i = 0; i < names.length; i++) {
-    if (dropped.indexOf(names[i]) < 0) {
-      forward += lines[i + 1] + '\r\n';
-    }
-  }
-  forward += 'Connection: close\r\n\r\n';
-  return { host: request[2].replace(/^\[|\]$/g, '').toLowerCase(), port: port, length: end, forward: forward, bodyLength: bodyLength };
+  return { names: names, dropped: dropped, bodyLength: bodyLength };
 }
 
 function cylIPv4Bytes(text: string): number[] | null {
@@ -908,7 +931,7 @@ export class CYLConnectSession {
           const upstream = await this.attempt(found[i], port, i < found.length - 1 ? this.addressMs : 0, null);
           this.report(host, port, found[i]);
           return upstream;
-        } catch (error) {
+        } catch {
           // [EN] The next address. [CN] 换下一个地址。
         }
       }
@@ -921,9 +944,9 @@ export class CYLConnectSession {
   private async otherAddresses(fallback: () => Promise<string | string[] | null>, tried: string[]): Promise<string[]> {
     try {
       const answer = await fallback();
-      const found: string[] = answer === null ? [] : (typeof answer === 'string' ? [answer] : answer);
-      return found.filter((ip: string): boolean => tried.indexOf(ip) < 0);
-    } catch (error) {
+      return cylAddressList(answer).filter((ip: string): boolean => tried.indexOf(ip) < 0);
+    } catch {
+      // [EN] A failed lookup adds no address. [CN] 查询失败不增加任何地址。
       return [];
     }
   }
@@ -1060,9 +1083,17 @@ export class CYLConnectSession {
   }
 }
 
+// [EN] A system answer as a list. [CN] 把系统应答转为列表。
+function cylAddressList(answer: string | string[] | null): string[] {
+  if (answer === null) {
+    return [];
+  }
+  return typeof answer === 'string' ? [answer] : answer;
+}
+
 // [EN] A system answer as a list, without local addresses unless they are allowed; null when nothing is left. [CN] 系统应答转为列表，除非允许否则去掉本地地址；没有剩余时返回 null。
 function cylUsableAddresses(answer: string | string[] | null, localAllowed: boolean): string[] | null {
-  const all: string[] = answer === null ? [] : (typeof answer === 'string' ? [answer] : answer);
+  const all: string[] = cylAddressList(answer);
   const usable: string[] = all.filter((ip: string): boolean => localAllowed || !cylIsLocalAddress(ip));
   return usable.length > 0 ? usable : null;
 }

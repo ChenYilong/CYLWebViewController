@@ -403,17 +403,18 @@ function names(rows: CYLRow[]): string {
 /** [EN] The summary of a single run. [CN] 单次运行的总结。 */
 export function cylSingle(run: CYLRun, expectLoadFail: boolean): CYLOutcome {
   const passed = cylPassed(run);
-  const summary = run.timedOut
-    ? 'Timed out after ' + CYL_LIMIT_SECONDS + ' s: the page neither loaded nor was refused, so this is not a pass'
-    : expectLoadFail
-    ? passed
-      ? 'Page did not load: expected'
-      : run.otherError
-      ? 'Page did not load, but not with the error this scenario expects'
-      : 'Page loaded, but this scenario expects it not to load'
-    : passed
-      ? cylScore(run) + ' checks passed'
-      : cylScore(run) + ' checks passed, failed: ' + names(counted(run).filter((row) => !row.ok));
+  let summary: string;
+  if (run.timedOut) {
+    summary = 'Timed out after ' + CYL_LIMIT_SECONDS + ' s: the page neither loaded nor was refused, so this is not a pass';
+  } else if (expectLoadFail && passed) {
+    summary = 'Page did not load: expected';
+  } else if (expectLoadFail) {
+    summary = run.otherError ? 'Page did not load, but not with the error this scenario expects' : 'Page loaded, but this scenario expects it not to load';
+  } else if (passed) {
+    summary = cylScore(run) + ' checks passed';
+  } else {
+    summary = cylScore(run) + ' checks passed, failed: ' + names(counted(run).filter((row) => !row.ok));
+  }
   return { summary, good: passed, columns: [['Result', run]] };
 }
 
@@ -466,7 +467,7 @@ export function cylBareIp(text: string): string {
 // [EN] No leading zero: `010` reads as 8. [CN] 不允许前导零：`010` 会被读成 8。
 function cylIsIpv4(text: string): boolean {
   const parts = text.split('.');
-  return parts.length === 4 && parts.every((part: string): boolean => /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255);
+  return parts.length === 4 && parts.every((part: string): boolean => /^(0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255);
 }
 
 /** [EN] True for an IPv4 or IPv6 address written out, as on Android; no name is looked up. [CN] 文本是写出的 IPv4 或 IPv6 地址时为 true（与 Android 一致）；不做域名解析。 */

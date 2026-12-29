@@ -61,6 +61,7 @@ function page(options = {}) {
   const fetch = () => 'the page\'s fetch';
   window.fetch = fetch;
   document.location = window.location;
+  // eslint-disable-next-line sonarjs/code-eval -- [EN] the test runs the repository's own script. [CN] 测试执行本仓库自己的脚本。
   vm.runInNewContext((options.prefix || '') + script, window, { filename: 'CYLJSBridgeAjaxHook.js' });
   const ajax = () => sent.filter((message) => message.module === 'ajax');
   return { window, sent, ajax, OriginXhr, fetch };

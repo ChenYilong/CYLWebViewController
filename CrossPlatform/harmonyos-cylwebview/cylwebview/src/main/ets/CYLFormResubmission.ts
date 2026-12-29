@@ -27,7 +27,7 @@ export function cylAnswerResubmission(confirm: () => Promise<boolean>, resend: (
   let asked: Promise<boolean>;
   try {
     asked = confirm();
-  } catch (error) {
+  } catch {
     no();
     return;
   }

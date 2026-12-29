@@ -364,6 +364,7 @@ test('burst.html counts ok and failed requests and keeps the concurrency at c', 
   assert.strictEqual(huge.c, 16)
   assert.strictEqual(huge.ok, 500)
   assert.strictEqual(sent.length, 500, 'the page sends all n requests')
+  // eslint-disable-next-line sonarjs/no-clear-text-protocols -- [EN] a dummy base that only parses a relative URL. [CN] 仅用于解析相对网址的占位基址。
   assert.strictEqual(new Set(sent.map((u) => new URL(u, 'http://x').searchParams.get('i'))).size, 500, 'each request once')
   for (const evil of ['https://evil.example/x', '//evil.example/x', 'ping']) {
     const r = await runPage('?n=3&c=1&path=' + encodeURIComponent(evil))

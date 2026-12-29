@@ -46,7 +46,8 @@ export function cylShowcaseDemos(data: unknown, locale: Locale, androidCore: boo
     const halves = raw.compare === 'sideBySide';
     const promise = pick(halves ? (raw.sequentialPromise ?? raw.promise) : raw.promise, locale);
     const caption = pick(halves ? (raw.sequentialCaption ?? raw.caption) : raw.caption, locale);
-    const url = halves ? raw.url + (raw.url.includes('?') ? '&' : '?') + 'auto=1' : raw.url;
+    const separator = raw.url.includes('?') ? '&' : '?';
+    const url = halves ? raw.url + separator + 'auto=1' : raw.url;
     return {
       id: raw.id, title: pick(raw.title, locale), promise, caption, url, isLocal,
       switchIds, switchesOn: switchIds.filter((id) => switches[id] === true),

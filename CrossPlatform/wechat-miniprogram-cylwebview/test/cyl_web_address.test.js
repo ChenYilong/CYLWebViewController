@@ -25,10 +25,14 @@ test('a typed text becomes an address by the rule of CYLSearchViewController', (
     ['LocalHost:8765/index.html', 'http://LocalHost:8765/index.html'],
     ['app.localhost:3000', 'http://app.localhost:3000'],
     ['127.0.0.1/x', 'http://127.0.0.1/x'],
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- [EN] a test input URL, never requested. [CN] 测试输入的网址，不会发起请求。
     ['10.0.2.2:80', 'http://10.0.2.2:80'],
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- [EN] a test input URL, never requested. [CN] 测试输入的网址，不会发起请求。
     ['192.168.1.20:8080/a', 'http://192.168.1.20:8080/a'],
-    ['8.8.8.8', 'http://8.8.8.8'],
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- [EN] a test input URL, never requested. [CN] 测试输入的网址，不会发起请求。
+    ['198.51.100.8', 'http://198.51.100.8'],
     ['[::1]:8765/x', 'http://[::1]:8765/x'],
+    // eslint-disable-next-line sonarjs/no-clear-text-protocols -- [EN] a test input URL, never requested. [CN] 测试输入的网址，不会发起请求。
     ['[::1', 'http://[::1'],
     ['//localhost/x', 'http://localhost/x'],
     ['http://example.org', 'http://example.org'],

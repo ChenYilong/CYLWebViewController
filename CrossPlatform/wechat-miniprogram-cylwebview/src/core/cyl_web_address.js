@@ -26,7 +26,7 @@ function cylAddressForInput(text) {
 function cylHasScheme(text) {
   if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(text)) return true
   const prefix = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(text)
-  return prefix !== null && !/^[0-9]{1,5}([/?#][\s\S]*)?$/.test(text.substring(prefix[0].length))
+  return prefix !== null && !/^\d{1,5}([/?#][\s\S]*)?$/.test(text.substring(prefix[0].length))
 }
 
 // [EN] The host of a text without a scheme, without user information and port. [CN] 无协议文本中的主机，不含用户信息与端口。
@@ -40,7 +40,12 @@ function cylHostOfInput(text) {
 function cylIsLocalOrLiteralHost(host) {
   const name = host.toLowerCase()
   return name === 'localhost' || name.endsWith('.localhost') || (name.startsWith('[') && name.endsWith(']')) ||
-    /^(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}$/.test(name)
+    cylIsIPv4(name)
+}
+
+function cylIsIPv4(name) {
+  const parts = name.split('.')
+  return parts.length === 4 && parts.every((part) => /^(25[0-5]|2[0-4]\d|1?\d?\d)$/.test(part))
 }
 
 /**
