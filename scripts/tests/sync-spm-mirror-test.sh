@@ -69,9 +69,10 @@ check "a pushed commit syncs in a clone with a narrow refspec" sync "$PUSHED" 0.
 
 # [EN] The skills under docs/instructions, with symlinks at the old paths, reach the mirror as real files at the old paths.
 # [CN] 位于 docs/instructions 下、旧路径为符号链接的技能文件，以真实文件出现在镜像仓库的旧路径。
-mkdir -p docs/instructions/skills/own docs/instructions/integrator-skills/use .agents
+mkdir -p docs/instructions/skills/own docs/instructions/integrator-skills/use .agents .claude-plugin
 echo own > docs/instructions/skills/own/SKILL.md
 echo use > docs/instructions/integrator-skills/use/SKILL.md
+echo '{"skills": ["./docs/instructions/integrator-skills/use"]}' > .claude-plugin/plugin.json
 ln -s ../docs/instructions/skills .agents/skills
 ln -s instructions/integrator-skills docs/skills
 git add -A; git commit -qm moved
@@ -86,15 +87,19 @@ check "the maintainer skill is a real file at the old path" real_file .agents/sk
 check "the integrator skill is a real file at the old path" real_file docs/skills/use/SKILL.md
 check "the mirror holds no symlink" no_symlinks
 check "the mirror holds no docs/instructions" no_instructions
+plugin_path() { git -C "$WORK/mirror.git" show master:.claude-plugin/plugin.json | grep -qF '"./docs/skills/use"'; }
+check "the mirror's plugin.json names the mirror's skill path" plugin_path
 # [EN] A commit from before the move still syncs. [CN] 移动之前的提交仍可同步。
 rm .agents/skills docs/skills
 mv docs/instructions/skills .agents/skills
 mv docs/instructions/integrator-skills docs/skills
+echo '{"skills": ["./docs/skills/use"]}' > .claude-plugin/plugin.json
 git add -A; git commit -qm old-layout
 git push -q origin master
 check "a commit with the old layout syncs" sync "$(git rev-parse HEAD)" 0.0.5
 check "the old layout keeps the maintainer skill" real_file .agents/skills/own/SKILL.md
 check "the old layout keeps the integrator skill" real_file docs/skills/use/SKILL.md
+check "the old layout keeps its plugin.json path" plugin_path
 
 if [ "$FAILURES" -ne 0 ]; then
     cat "$WORK/log"

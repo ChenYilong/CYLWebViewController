@@ -69,9 +69,10 @@ for extra in Package.resolved Sources Tests LICENSE .agents/skills docs/skills d
 done
 git archive "$SHA" "${PATHS[@]}" | tar -x -C "$WORK/archive"
 # [EN] The skills live under docs/instructions and the old paths are symlinks to them. The mirror keeps the old paths with real files:
-#      its install commands and plugin.json name those paths. A commit from before the move has no docs/instructions/ skill folders.
-# [CN] 技能文件位于 docs/instructions 下，旧路径是指向它们的符号链接。镜像仓库在旧路径放真实文件：其安装命令与 plugin.json 使用这些路径。
-#      移动之前的提交没有 docs/instructions/ 下的技能目录。
+#      its install commands name those paths, and plugin.json is rewritten to them below. A commit from before the move has no
+#      docs/instructions/ skill folders.
+# [CN] 技能文件位于 docs/instructions 下，旧路径是指向它们的符号链接。镜像仓库在旧路径放真实文件：其安装命令使用这些路径，下面会把
+#      plugin.json 改写为这些路径。移动之前的提交没有 docs/instructions/ 下的技能目录。
 for pair in docs/instructions/skills:.agents/skills docs/instructions/integrator-skills:docs/skills; do
     from="$WORK/archive/${pair%%:*}"
     to="$WORK/archive/${pair#*:}"
@@ -81,6 +82,13 @@ for pair in docs/instructions/skills:.agents/skills docs/instructions/integrator
     mv "$from" "$to"
 done
 rmdir "$WORK/archive/docs/instructions" 2> /dev/null || true
+# [EN] plugin.json names the source path; in the mirror the skill is at docs/skills/. A temporary file: BSD and GNU sed -i differ.
+# [CN] plugin.json 使用源仓库路径；镜像仓库中技能位于 docs/skills/。经临时文件改写：BSD 与 GNU 的 sed -i 不同。
+PLUGIN="$WORK/archive/.claude-plugin/plugin.json"
+if [ -f "$PLUGIN" ]; then
+    sed 's|\./docs/instructions/integrator-skills/|./docs/skills/|g' "$PLUGIN" > "$WORK/plugin.json"
+    cp "$WORK/plugin.json" "$PLUGIN"
+fi
 
 if "${MGIT[@]}" ls-remote --exit-code --heads "$MIRROR_URL" "$BRANCH" > /dev/null 2>&1; then
     "${MGIT[@]}" clone -q --depth 1 --branch "$BRANCH" "$MIRROR_URL" "$WORK/mirror"
