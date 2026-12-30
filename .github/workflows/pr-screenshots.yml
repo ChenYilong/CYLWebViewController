@@ -45,15 +45,18 @@ jobs:
           path: build/screenshots/*.png
           if-no-files-found: error
 
-  # [EN] A separate job, so the build above has no write token. A fork's token is read-only: the comment step is skipped there.
-  # [CN] 单独的任务，使上面的构建拿不到写令牌。fork 的令牌只读：此时不发评论。
+  # [EN] A separate job, so the build above gets no write token or secret. The images go to ChenYilong/ChenYilong with the
+  #      SWIFT_MIRROR_TOKEN secret; a fork's pull request gets no secrets, so the job is skipped there.
+  # [CN] 单独的任务，使上面的构建拿不到写令牌和密钥。图片用 SWIFT_MIRROR_TOKEN 密钥推送到 ChenYilong/ChenYilong；
+  #      fork 的 PR 拿不到密钥，因此跳过该任务。
   publish:
     name: Screenshot comment
     needs: capture
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
       pull-requests: write
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +66,9 @@ jobs:
           path: build/screenshots
       - name: Publish screenshots
         env:
+          # [EN] GH_TOKEN only writes the comment. [CN] GH_TOKEN 只用于写评论。
           GH_TOKEN: ${{ github.token }}
+          SCREENSHOT_TOKEN: ${{ secrets.SWIFT_MIRROR_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: scripts/ci-publish-screenshots.sh build/screenshots

@@ -53,28 +53,31 @@ Carthage framework and no release workflow yet). Screenshots: see [PR screenshot
   ([example comment](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/119#issuecomment-8142608989)): on pull
   requests that need screenshots, capture them, commit them and post them as a pull request comment.
 - **[CN]** 参照 CYLTableViewPlaceHolder 添加截图评论机器人与 GitHub Action：在需要截图的 PR 上截图、提交并以评论发布。
+- Owner decision (2026-12-30): the screenshots go to the `ChenYilong/ChenYilong` repository, pushed with the
+  `SWIFT_MIRROR_TOKEN` secret, which the owner adds to this repository.
+- **[CN]** owner 决定（2026-12-30）：截图放到 `ChenYilong/ChenYilong` 仓库，用 `SWIFT_MIRROR_TOKEN` 密钥推送，由 owner 添加到本仓库。
 - **[EN]** `.github/workflows/pr-screenshots.yml` runs on a ready (not draft) pull request that changes `Sources/**`,
   `Package.swift`, `CYLWebViewControllerDemo/**`, `Example-Shared/**`, or the workflow and its scripts. `capture` (macOS,
   read-only token) builds the demo and `scripts/ci-screenshot-demo.sh` saves the home screen and the browser screen.
-  `publish` (`contents: write`, `pull-requests: write`, `github.token` only) runs `scripts/ci-publish-screenshots.sh`:
-  it commits the PNGs to the `ci-screenshots` branch under `pr-<N>/` and updates one comment in place.
+  `publish` runs `scripts/ci-publish-screenshots.sh`: with `SWIFT_MIRROR_TOKEN` (write access to
+  `ChenYilong/ChenYilong`) it commits the PNGs to that repository's `ci-screenshots` branch under `CYLWebViewController/pr-<N>/ios/`, without
+  force push; with `github.token` (`pull-requests: write`) it updates one comment in place. A missing secret or a
+  rejected push fails the job. A pull request from a fork gets no secrets, so `publish` is skipped there.
 - **[CN]** 上述工作流只在非草稿且改动了上列路径的 PR 上运行。`capture`（macOS，只读令牌）构建 Demo 并截取首页与浏览器页面；
-  `publish`（仅用 `github.token`）把 PNG 提交到 `ci-screenshots` 分支的 `pr-<N>/`，并原地更新一条评论。
-- **[EN]** These CI screenshots are committed to a branch of this repository, unlike the documentation screenshots, which
-  go to the image repository ([documentation.md](instructions/documentation.md)): `github.token` cannot push to another
-  repository, and the reference works this way.
-- **[CN]** 与文档截图（放在图片仓库）不同，CI 截图提交到本仓库的分支：`github.token` 无法推送到其他仓库，参照项目也是如此。
+  `publish` 用 `SWIFT_MIRROR_TOKEN`（对 `ChenYilong/ChenYilong` 有写权限）把 PNG 提交到该仓库 `ci-screenshots` 分支的
+  `CYLWebViewController/pr-<N>/ios/`（不强制推送），并用 `github.token`（`pull-requests: write`）原地更新一条评论。缺少密钥或推送被拒时任务失败；
+  fork 的 PR 拿不到密钥，跳过 `publish`。
 
 | Item / 项目 | Points | Status / 状态 |
 |:---|---:|:---|
 | Workflow and scripts written / 工作流与脚本 | 40 | 40 |
 | Static checks / 静态检查（`actionlint`、`yamllint`、`shellcheck`） | 15 | 15 |
-| Publish script run against a local bare repository / 发布脚本本地裸仓库运行 | 15 | 15: with a stub `gh`, three runs, one with unchanged images |
+| Publish script run against a local bare repository / 发布脚本本地裸仓库运行 | 15 | 0: the script changed; only static checks since |
 | A run on GitHub: screenshots and comment / GitHub 上实际运行 | 30 | 0 |
-| **Total** | **100** | **70** |
+| **Total** | **100** | **55** |
 
-TODO: the first run on GitHub (a draft runs nothing; the simulator steps cannot run on Windows).
-/ 尚未在 GitHub 上运行（草稿不运行；模拟器步骤无法在 Windows 上运行）。
+TODO: the owner adds `SWIFT_MIRROR_TOKEN`; then the first run on GitHub (nothing has run there).
+/ owner 添加 `SWIFT_MIRROR_TOKEN` 后在 GitHub 上首次运行（尚未运行过）。
 
 ## Test jobs are manual (owner, 2026-12-23) / 测试任务改为手动
 - **[EN]** CI keeps only the compile checks: `ios.yml` `shellcheck`, `js-bundle`, `spm`, `demo`; `cross-platform.yml` `android-demo`, `android-r8`, `react-native-types`, `flutter-example-apk`, `react-native-example-apk`. The test jobs `ios.yml` `unit-tests` and `cross-platform.yml` `bridge-script`, `android`, `flutter` run only on a manual trigger (`gh workflow run ios.yml`, `gh workflow run cross-platform.yml`); on a push or pull request they are skipped. The integrator tests on its own machine. Job names are unchanged, so a required check keeps its name. Nothing was deleted. A push that changes only documents skips the compile jobs (`changes` job, `scripts/ci-changes.sh`).
