@@ -43,9 +43,38 @@
 runner 上编译库、运行包测试、编译 Demo。`cross-platform.yml`（PR 2 新增）追加了 Android Demo 构建、React Native 类型检查与 Flutter
 的 analyze / test。表中“Verified here”一列说明哪些步骤已在 Linux 上实际运行过。
 
-Not copied from CYLTabBarController: the Carthage, analyzer, release, publish and screenshot jobs (this package has no
-Carthage framework, no release workflow and no screenshot tests yet).
-未照搬：Carthage、静态分析、发布与截图任务（本包尚无 Carthage framework、发布流程与截图测试）。
+Not copied from CYLTabBarController: the Carthage, analyzer, release and publish jobs (this package has no
+Carthage framework and no release workflow yet). Screenshots: see [PR screenshots](#pr-screenshots-2026-12-30--pr-截图) below.
+未照搬：Carthage、静态分析与发布任务（本包尚无 Carthage framework 与发布流程）。截图见下文。
+
+## PR screenshots (2026-12-30) / PR 截图
+
+- Task (owner, 2026-12-30): add a screenshot-comment bot and GitHub Action, modelled on CYLTableViewPlaceHolder
+  ([example comment](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/119#issuecomment-8142608989)): on pull
+  requests that need screenshots, capture them, commit them and post them as a pull request comment.
+- **[CN]** 参照 CYLTableViewPlaceHolder 添加截图评论机器人与 GitHub Action：在需要截图的 PR 上截图、提交并以评论发布。
+- **[EN]** `.github/workflows/pr-screenshots.yml` runs on a ready (not draft) pull request that changes `Sources/**`,
+  `Package.swift`, `CYLWebViewControllerDemo/**`, `Example-Shared/**`, or the workflow and its scripts. `capture` (macOS,
+  read-only token) builds the demo and `scripts/ci-screenshot-demo.sh` saves the home screen and the browser screen.
+  `publish` (`contents: write`, `pull-requests: write`, `github.token` only) runs `scripts/ci-publish-screenshots.sh`:
+  it commits the PNGs to the `ci-screenshots` branch under `pr-<N>/` and updates one comment in place.
+- **[CN]** 上述工作流只在非草稿且改动了上列路径的 PR 上运行。`capture`（macOS，只读令牌）构建 Demo 并截取首页与浏览器页面；
+  `publish`（仅用 `github.token`）把 PNG 提交到 `ci-screenshots` 分支的 `pr-<N>/`，并原地更新一条评论。
+- **[EN]** These CI screenshots are committed to a branch of this repository, unlike the documentation screenshots, which
+  go to the image repository ([documentation.md](instructions/documentation.md)): `github.token` cannot push to another
+  repository, and the reference works this way.
+- **[CN]** 与文档截图（放在图片仓库）不同，CI 截图提交到本仓库的分支：`github.token` 无法推送到其他仓库，参照项目也是如此。
+
+| Item / 项目 | Points | Status / 状态 |
+|:---|---:|:---|
+| Workflow and scripts written / 工作流与脚本 | 40 | 40 |
+| Static checks / 静态检查（`actionlint`、`yamllint`、`shellcheck`） | 15 | 15 |
+| Publish script run against a local bare repository / 发布脚本本地裸仓库运行 | 15 | 15: with a stub `gh`, three runs, one with unchanged images |
+| A run on GitHub: screenshots and comment / GitHub 上实际运行 | 30 | 0 |
+| **Total** | **100** | **70** |
+
+TODO: the first run on GitHub (a draft runs nothing; the simulator steps cannot run on Windows).
+/ 尚未在 GitHub 上运行（草稿不运行；模拟器步骤无法在 Windows 上运行）。
 
 ## Test jobs are manual (owner, 2026-12-23) / 测试任务改为手动
 - **[EN]** CI keeps only the compile checks: `ios.yml` `shellcheck`, `js-bundle`, `spm`, `demo`; `cross-platform.yml` `android-demo`, `android-r8`, `react-native-types`, `flutter-example-apk`, `react-native-example-apk`. The test jobs `ios.yml` `unit-tests` and `cross-platform.yml` `bridge-script`, `android`, `flutter` run only on a manual trigger (`gh workflow run ios.yml`, `gh workflow run cross-platform.yml`); on a push or pull request they are skipped. The integrator tests on its own machine. Job names are unchanged, so a required check keeps its name. Nothing was deleted. A push that changes only documents skips the compile jobs (`changes` job, `scripts/ci-changes.sh`).
