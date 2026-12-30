@@ -56,9 +56,9 @@ by tag and kept under 200 lines: see [instructions.md](instructions.md)).
   any push that changes `.github/workflows/*` ("refusing to allow an OAuth App to create or update workflow").
 - Branch from the latest `master` for each issue or feature.
 - **Every new branch gets a pull request, automatically (added 2026-11-12)**: after creating a branch and pushing its first commit, open a pull request right away, without asking. Target branch: the branch it was created from (preferred); otherwise `main` or `master`.
-- **Every commit message carries the author line** `By  @ChenYilong <luohanchenyilong@163.com>` (exactly as written,
-  two spaces after `By`) on its own line in the body, after the description and before any trailers such as
-  `Claude-Session:` or `Co-authored-by:`. A commit without it is incomplete: amend it before pushing.
+- **No personal email address in commit text** (owner decision, 2026-12-30): not in the author field, the committer
+  field, the message or the trailers. Commit with an identity whose address is not personal (for example the GitHub
+  no-reply address). A `By` line, if the team keeps one, names the person without an email address.
 - Commit messages are in English, Conventional Commits in the Commitizen format
   (`feat: ✨ …`, `fix: 🐛 …`, `docs: 📝 …`).
 - Follow the Commitizen defaults: emojis are enabled and the format is
