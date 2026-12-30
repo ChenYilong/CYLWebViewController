@@ -79,6 +79,16 @@ Carthage framework, no release workflow and no screenshot tests yet).
 - **[CN]** 两个 workflow 都以 `merge-conflicts` 任务开头，其他任务都依赖它。推送前在 Mac 上检查了上述命令，并用干净分支与冲突分支运行了
   该步骤的脚本。未测试：GitHub 上的实际运行。
 
+## Merge conflict gate matches CYLTableViewPlaceHolder (2026-12-30) / 合并冲突门禁对齐 CYLTableViewPlaceHolder
+
+TODO
+
+- Prompt (verbatim, 2026-12-30): "align the merge-conflict gate in CYLWebViewController iOS CI with the one in CYLTableViewPlaceHolder. Owner order: learn how CYLTableViewPlaceHolder appends its \"Merge conflicts\" check to the CI flow and do the same here."
+- **[CN]** 把 CYLWebViewController iOS CI 的合并冲突门禁与 CYLTableViewPlaceHolder 的对齐：学习它如何把 "Merge conflicts" 检查接入 CI 流程，并在本仓库照做。
+- Rubric / 评分: differences listed 30; gate behaves like the reference 30; docs 10; local checks 10; green run on GitHub 20. 60 = gate and docs done.
+- **[EN]** Result, 80 / 100. The gate now merges against `origin/<base>` instead of the event's `base.sha`, and checks out only on a pull request (both workflows). Checked on the Mac: the step script on a clean branch (exit 0), a conflict after the base moved (exit 1; the old script exit 0), a missing base (exit 2), a YAML parse, `actionlint`, `node --test scripts/ci-config.test.js` (5 of 5), `ci-docs-only-test.sh`. TODO (20): a green run on GitHub.
+- **[CN]** 结果 80 / 100。门禁改为与 `origin/<base>` 合并检查（原为事件中的 `base.sha`），且只在 PR 时检出（两个 workflow）。在 Mac 上检查：步骤脚本在干净分支（退出码 0）、基线移动后冲突（1；旧脚本为 0）、基线缺失（2）三类情况，以及 YAML 解析、`actionlint`、`ci-config.test.js`（5/5）、`ci-docs-only-test.sh`。TODO（20）：GitHub 上的绿色运行。
+
 ## Dry run of the local CI / 本地 CI 干跑 (2026-12-18, rule: [ci-cd.md](instructions/ci-cd.md))
 
 - **[EN]** Ran on the Mac, on `master` content plus the instruction files: the 11 `node` steps of `cross-platform.yml` and `ios.yml`, `shellcheck`
