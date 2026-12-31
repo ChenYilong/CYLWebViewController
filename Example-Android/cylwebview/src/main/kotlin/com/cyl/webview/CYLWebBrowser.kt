@@ -214,12 +214,7 @@ open class CYLWebBrowser(val context: Context, val navigationStyle: CYLWebNaviga
     /**
      * [EN] Forward in the shown page's history. [CN] 在当前页面的历史中前进。
      */
-    fun goForward(): Boolean {
-        val webView = currentPage?.webView ?: return false
-        if (!webView.canGoForward()) return false
-        webView.goForward()
-        return true
-    }
+    fun goForward(): Boolean = currentPage?.goForwardInHistory() ?: false
 
     /**
      * [EN] Releases every page. [CN] 释放所有页面。
@@ -239,8 +234,8 @@ open class CYLWebBrowser(val context: Context, val navigationStyle: CYLWebNaviga
      */
     internal fun updateState() {
         val webView = currentPage?.webView
-        val canGoBack = webView?.canGoBack() ?: false
-        val canGoForward = webView?.canGoForward() ?: false
+        val canGoBack = currentPage?.reportedCanGoBack ?: false
+        val canGoForward = currentPage?.reportedCanGoForward ?: false
         backItem.isEnabled = canGoBack
         forwardItem.isEnabled = canGoForward
         for (item in listOf(backItem, forwardItem, newPageItem, pageCountItem)) item.cyl_iconColor = iconColor(item.isEnabled)
@@ -288,7 +283,7 @@ open class CYLWebBrowser(val context: Context, val navigationStyle: CYLWebNaviga
         // [EN] A tool bar button leaves the address field. [CN] 点底部按钮即离开地址栏。
         addressBar.hideKeyboard()
         when (item) {
-            backItem -> currentPage?.webView?.takeIf { it.canGoBack() }?.goBack()
+            backItem -> goBack()
             forwardItem -> goForward()
             newPageItem -> openPage(null)
             pageCountItem -> showPageList()
@@ -362,11 +357,11 @@ open class CYLWebBrowser(val context: Context, val navigationStyle: CYLWebNaviga
         suggestionCache?.addQuery(text)
         searchBarView.hideKeyboard()
         searchBarView.text = address
-        currentPage?.webView?.loadUrl(address)
+        currentPage?.loadPage(address)
     }
 
     override fun searchBarViewBackButtonClicked(searchBarView: CYLSearchBarView) {
-        currentPage?.webView?.takeIf { it.canGoBack() }?.goBack()
+        goBack()
     }
 
     override fun searchBarViewForwardButtonClicked(searchBarView: CYLSearchBarView) {

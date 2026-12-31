@@ -78,7 +78,14 @@ class CYLWebViewPoolInstrumentedTest {
         view.layout(0, 0, 1080, 1920)
     }
 
-    private fun js(webView: WebView, script: String): String {
+    private fun js(webView: WebView, script: String): String =
+        answer(webView, script, 20) ?: throw AssertionError("no answer for $script")
+
+    // [EN] null: no answer in time. A question asked while a navigation commits can get no callback at all (seen on WebView 158
+    //      right after `give`, which loads about:blank): whoever waits for a page asks again.
+    // [CN] null：超时未应答。在导航提交时发出的问题可能永远收不到回调（在 WebView 158 上 `give` 加载 about:blank 之后出现）：
+    //      等待页面的一方需要重新询问。
+    private fun answer(webView: WebView, script: String, seconds: Long): String? {
         val done = CountDownLatch(1)
         var value = ""
         instrumentation.runOnMainSync {
@@ -87,8 +94,7 @@ class CYLWebViewPoolInstrumentedTest {
                 done.countDown()
             }
         }
-        assertTrue("no answer for $script", done.await(20, TimeUnit.SECONDS))
-        return value
+        return if (done.await(seconds, TimeUnit.SECONDS)) value else null
     }
 
     private fun waitUntil(seconds: Int = 30, condition: () -> Boolean): Boolean {
@@ -100,7 +106,7 @@ class CYLWebViewPoolInstrumentedTest {
         return condition()
     }
 
-    private fun text(webView: WebView): String = js(webView, "document.body ? document.body.innerText : ''")
+    private fun text(webView: WebView): String? = answer(webView, "document.body ? document.body.innerText : ''", 2)
 
     private fun load(webView: WebView, path: String) {
         onMain { webView.loadUrl(origin + path) }

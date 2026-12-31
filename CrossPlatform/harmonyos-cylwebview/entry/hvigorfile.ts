@@ -27,8 +27,15 @@ const cylImages = fs.readdirSync(path.join(cylShared, 'images'))
 //      rawfile/web/local/ 提供在 http://127.0.0.1:<port>/web/local/ 之下。
 const cylLocalPages = fs.readdirSync(path.join(cylShared, 'web/local'))
   .filter((name: string) => name.endsWith('.html')).map((name: string) => 'web/local/' + name);
+// [EN] The pages of the Showcase (docs/Example-Showcase.md), served by the same server. [CN] 展示（Showcase）的页面，由同一服务提供。
+const cylShowcasePages = fs.readdirSync(path.join(cylShared, 'web', 'showcase'))
+  .filter((name: string) => name.endsWith('.html')).map((name: string) => 'web/showcase/' + name);
+// [EN] The DNS pages (the burst card), served by the same server. [CN] DNS 页面（并发请求卡片），由同一服务提供。
+const cylDnsPages = fs.readdirSync(path.join(cylShared, 'web', 'dns'))
+  .filter((name: string) => name.endsWith('.html')).map((name: string) => 'web/dns/' + name);
 for (const file of ['Configurations/cyl_tabbar_configuration.json', 'catalog/cyl_webview_catalog.json',
-  'catalog/cyl_webview_addresses.json', 'catalog/cyl_webview_scenarios.json', ...cylImages, ...cylLocalPages]) {
+  'catalog/cyl_webview_addresses.json', 'catalog/cyl_webview_scenarios.json', ...cylImages, ...cylLocalPages,
+  ...cylShowcasePages, ...cylDnsPages]) {
   const target = path.join(cylEntry, 'src/main/resources/rawfile', file);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.copyFileSync(path.join(cylShared, file), target);

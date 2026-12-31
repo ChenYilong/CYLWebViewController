@@ -28,6 +28,7 @@
     <string name="cyl_panel_running_compare">Running %1$s with the switch ON, then OFF...</string>
     <string name="cyl_panel_running_of">Running %1$d of %2$d: %3$s</string>
     <string name="cyl_panel_run_all_done">Run all finished: %1$d scenarios run</string>
+    <string name="cyl_panel_not_run">Not run: %1$s: %2$s</string>
     <string name="cyl_panel_showcase">Showcase: see what the component does (%1$d)</string>
     <string name="cyl_panel_real_pages">Real pages</string>
     <string name="cyl_panel_local_server">Local server (the app\'s own web server, offline)</string>

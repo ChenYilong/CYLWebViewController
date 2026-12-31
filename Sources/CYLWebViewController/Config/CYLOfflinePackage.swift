@@ -49,7 +49,24 @@ import WebKit
     // [CN] 网络回退不跟随到其他源的重定向：页面请求的是某个主机的地址，不能得到另一个主机的应答，而且重定向后的请求会带上 App
     //      为该主机保存的 cookie（`HTTPCookieStorage.shared`）。
     private let redirectGuard = CYLOfflineRedirectGuard()
-    private lazy var session = URLSession(configuration: .default, delegate: redirectGuard, delegateQueue: nil)
+    private var storedSession: URLSession?
+    private var storedSessionPort: UInt16?
+    private var storedSessionGeneration = 0
+    /// [EN] The session of the network fallback, made for the proxy of `CYLWebHostMapping` as it is now (a new one when it started, stopped or changed port; the old one ends its requests): a mapped name
+    ///      is not known to the system DNS. [CN] 网络回退的 session，按 `CYLWebHostMapping` 当前的代理创建（代理启动、停止或换端口后新建一个；旧的把它的请求做完）：系统 DNS 不认识映射的域名。
+    var session: URLSession {
+        lock.lock(); defer { lock.unlock() }
+        let port = CYLWebHostMapping.activeProxyPort
+        // [EN] Also a new session when the table of `CYLWebHostMapping` changed (its counter): a connection kept to the old address is not used again. [CN] 当 `CYLWebHostMapping` 的表变化（其计数）时也新建 session：不再使用到旧地址的保持连接。
+        let generation = CYLWebHostMapping.generation
+        if let storedSession, storedSessionPort == port, storedSessionGeneration == generation { return storedSession }
+        storedSession?.finishTasksAndInvalidate()
+        let created = URLSession(configuration: CYLJSBridgeAjaxSessionRouter.proxied(.default, port: port), delegate: redirectGuard, delegateQueue: nil)
+        storedSession = created
+        storedSessionPort = port
+        storedSessionGeneration = generation
+        return created
+    }
     /// [EN] The scheme of the fallback request; tests set "http" to reach a local server. [CN] 回退请求的 scheme；测试设为 "http" 以访问本地服务。
     var fallbackScheme = "https"
     private let lock = NSLock()
@@ -130,10 +147,15 @@ import WebKit
         var path = url.path
         if path.isEmpty || path.hasSuffix("/") { path += "index.html" }
         let file = directory.appendingPathComponent(host).appendingPathComponent(path)
-        // [EN] No `..` out of the package folder. [CN] 不允许用 `..` 跳出离线包目录。
-        guard file.standardizedFileURL.path.hasPrefix(directory.standardizedFileURL.path + "/"),
-              let data = try? Data(contentsOf: file) else { return nil }
-        let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        // [EN] No `..` out of the package folder, and no link out of it: FIX: [165] both paths are resolved first (`..` and symbolic links), so a link inside the package
+        //      that points to a file outside it is not served; a link to a file inside keeps working, and so does a package folder that is itself reached through a link.
+        // [CN] 不允许用 `..` 跳出离线包目录，也不允许用链接跳出：FIX: [165] 先解析两个路径（`..` 与符号链接），因此包内指向包外文件的链接不会被提供；
+        //      指向包内文件的链接仍然可用，包目录本身经链接访问时也一样。
+        let resolved = file.standardizedFileURL.resolvingSymlinksInPath()
+        guard resolved.path.hasPrefix(directory.standardizedFileURL.resolvingSymlinksInPath().path + "/"),
+              let data = try? Data(contentsOf: resolved) else { return nil }
+        // [EN] The type comes from the file that is served, not from the name of a link to it. [CN] 类型取自实际提供的文件，而不是指向它的链接的名字。
+        let type = UTType(filenameExtension: resolved.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         return CYLOfflineResource(data: data, mimeType: type)
     }
 
@@ -177,11 +199,12 @@ private func finishNetwork(_ task: WKURLSchemeTask, url: URL, http: HTTPURLRespo
 /// [CN] 拒绝到其他源（scheme、主机或端口）的重定向，并记住被拒绝的任务。
 final class CYLOfflineRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let lock = NSLock()
-    private var refused = Set<Int>()
+    // [EN] The task objects themselves, not their numbers: a task number is only unique within one session and a new session counts from 1 again. [CN] 记任务对象本身而不是编号：任务编号只在一个 session 内唯一，新 session 又从 1 开始计数。
+    private let refused = NSHashTable<URLSessionTask>.weakObjects()
 
     func wasRefused(_ task: URLSessionTask) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        return refused.contains(task.taskIdentifier)
+        return refused.contains(task)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -193,7 +216,7 @@ final class CYLOfflineRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecke
         if origin(task.originalRequest?.url) == origin(request.url) {
             completionHandler(request)
         } else {
-            lock.lock(); refused.insert(task.taskIdentifier); lock.unlock()
+            lock.lock(); refused.add(task); lock.unlock()
             completionHandler(nil)
         }
     }

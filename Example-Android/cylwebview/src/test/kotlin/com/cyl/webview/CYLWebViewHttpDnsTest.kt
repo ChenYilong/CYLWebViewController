@@ -49,6 +49,21 @@ class CYLWebViewHttpDnsTest {
         assertTrue(applied !== running)
     }
 
+    // [EN] 0 would remove the limit and a negative one fail every page: both are refused and the old value stays. [CN] 0 会取消时限，负数会让每个页面失败：两者都拒绝，原值保持不变。
+    @Test
+    fun aConnectLimitBelowOneMillisecondIsRefused() {
+        hooks(accepts = true)
+        assertTrue(CYLWebViewHttpDns.enable())
+        CYLWebViewHttpDns.connectTimeoutMillis = 3000
+        for (value in listOf(0, -1, Int.MIN_VALUE)) {
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { CYLWebViewHttpDns.connectTimeoutMillis = value }
+            assertEquals(3000, CYLWebViewHttpDns.connectTimeoutMillis)
+            assertEquals(3000, applied!!.connectTimeoutMillis)
+        }
+        CYLWebViewHttpDns.connectTimeoutMillis = 1
+        assertEquals(1, applied!!.connectTimeoutMillis)
+    }
+
     // [EN] The limit counts for every address, so it is 10 s unless the app sets another. [CN] 时限作用于所有地址，因此除非 App 另设，否则为 10 秒。
     @Test
     fun theConnectLimitIsTenSecondsUnlessTheAppSetsIt() {

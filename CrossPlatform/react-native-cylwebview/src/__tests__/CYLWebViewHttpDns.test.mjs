@@ -16,13 +16,13 @@ test('calls reach the native side with the mappings', async () => {
     isEnabled: async () => true,
     setFallbackToSystemDns: async (v) => void calls.push(['setFallbackToSystemDns', v]),
   });
-  assert.strictEqual(await dns.enable({ 'example.com': '1.2.3.4' }), true);
-  await dns.setHostMappings({ 'example.com': '5.6.7.8' });
+  assert.strictEqual(await dns.enable({ 'example.com': '192.0.2.4' }), true);
+  await dns.setHostMappings({ 'example.com': '192.0.2.8' });
   assert.strictEqual(await dns.isEnabled(), true);
   await dns.disable();
   assert.deepStrictEqual(calls, [
-    ['enable', { 'example.com': '1.2.3.4' }],
-    ['setHostMappings', { 'example.com': '5.6.7.8' }],
+    ['enable', { 'example.com': '192.0.2.4' }],
+    ['setHostMappings', { 'example.com': '192.0.2.8' }],
     ['disable'],
   ]);
 });
@@ -48,7 +48,7 @@ test('fallbackToSystemDns is set only when given, before enable', async () => {
 
 test('without a native side everything is a no-op that reports false', async () => {
   const dns = createCYLWebViewHttpDns(undefined);
-  assert.strictEqual(await dns.enable({ 'example.com': '1.2.3.4' }), false);
+  assert.strictEqual(await dns.enable({ 'example.com': '192.0.2.4' }), false);
   assert.strictEqual(await dns.isEnabled(), false);
   await dns.setHostMappings({});
   await dns.disable();
@@ -123,4 +123,52 @@ test('the value set natively is read, and a failed enable puts it back', async (
   assert.strictEqual(await dns.fallbackToSystemDns(), false);
   await dns.enable({}, { fallbackToSystemDns: true });
   assert.deepStrictEqual(calls, [true, false]);
+});
+
+// [EN] The connect timeout and several addresses per host, with the names of the Android core. [CN] 连接超时与每个域名的多个地址，名称与 Android 核心一致。
+test('setConnectTimeoutMillis and setHostAddresses reach the native side', async () => {
+  const calls = [];
+  const dns = createCYLWebViewHttpDns({
+    enable: async () => true,
+    setHostMappings: async () => {},
+    disable: async () => {},
+    isEnabled: async () => true,
+    setHostAddresses: async (value) => void calls.push(['setHostAddresses', value]),
+    setConnectTimeoutMillis: async (options) => void calls.push(['setConnectTimeoutMillis', options]),
+  });
+  await dns.setConnectTimeoutMillis(3000);
+  await dns.setConnectTimeoutMillis(null);
+  await dns.setHostAddresses({ 'example.com': ['192.0.2.4', '192.0.2.8'] });
+  assert.deepStrictEqual(calls, [
+    ['setConnectTimeoutMillis', { connectTimeoutMillis: 3000 }],
+    ['setConnectTimeoutMillis', { connectTimeoutMillis: null }],
+    ['setHostAddresses', { 'example.com': ['192.0.2.4', '192.0.2.8'] }],
+  ]);
+});
+
+test('setConnectTimeoutMillis and setHostAddresses do nothing without the native methods', async () => {
+  const older = { enable: async () => true, setHostMappings: async () => {}, disable: async () => {}, isEnabled: async () => true };
+  for (const native of [undefined, older]) {
+    const dns = createCYLWebViewHttpDns(native);
+    await assert.doesNotReject(async () => {
+      await dns.setConnectTimeoutMillis(3000);
+      await dns.setHostAddresses({ 'example.com': ['192.0.2.4'] });
+    });
+  }
+});
+
+test('the native module has both methods', async () => {
+  const { readFileSync } = await import('node:fs');
+  const module = readFileSync(new URL('../../android/src/main/java/com/cylwebview/CYLWebViewHttpDnsModule.kt', import.meta.url), 'utf8');
+  assert.match(module, /@ReactMethod\s+fun setHostAddresses\(/);
+  assert.match(module, /@ReactMethod\s+fun setConnectTimeoutMillis\(/);
+});
+
+// [EN] The native side refuses what Flutter refuses: not whole, not finite, below 1 or above the range of an Int.
+// [CN] 原生侧拒绝的值与 Flutter 相同：非整数、非有限值、小于 1 或超出 Int 范围。
+test('the native module refuses a connect timeout out of range', async () => {
+  const { readFileSync } = await import('node:fs');
+  const module = readFileSync(new URL('../../android/src/main/java/com/cylwebview/CYLWebViewHttpDnsModule.kt', import.meta.url), 'utf8');
+  assert.match(module, /value >= 1 && value <= Int\.MAX_VALUE && value % 1 == 0\.0/);
+  assert.match(module, /from 1 to 2147483647/);
 });

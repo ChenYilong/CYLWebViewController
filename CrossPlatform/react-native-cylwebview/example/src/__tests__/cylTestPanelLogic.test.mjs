@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { cylOrigin, cylParseHostMappings, cylProbeMatches, cylToggleState } from '../cylTestPanelLogic.ts';
 
 const data = JSON.parse(readFileSync(new URL('../../../../../Example-Shared/catalog/cyl_webview_scenarios.json', import.meta.url), 'utf8'));
-const callable = new Set(['ajaxHook', 'webViewPool', 'hostMapping']);
+const callable = new Set(['ajaxHook', 'webViewPool', 'hostMapping', 'eventLog']);
 
 test('operators', () => {
   assert.ok(cylProbeMatches({ op: 'equals', value: true }, true));
@@ -42,7 +42,7 @@ test('every switch of the shared file gets a state; todo and missing api are dis
   }
   assert.deepStrictEqual(
     Object.keys(states).filter((id) => states[id].enabled),
-    ['ajaxHook', 'hostMapping', 'webViewPool']
+    ['ajaxHook', 'hostMapping', 'webViewPool', 'eventLog']
   );
   assert.match(states.remoteBridgeScript.reason, /no library API/);
   assert.match(states.cronetTransport.reason, /TODO/);

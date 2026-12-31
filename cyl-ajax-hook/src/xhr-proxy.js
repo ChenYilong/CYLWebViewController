@@ -302,7 +302,12 @@ function proxyAjax(proxy, win) {
         var req = function () {
           onRequest(config, new RequestHandler(xhr, config));
         }
-        config.async === false ? req() : setTimeout(req)
+        // `sendNow` on the xhr: its callbacks are set already, and the page may be left before a timer runs.
+        if (config.async === false || this.sendNow) {
+          req()
+        } else {
+          setTimeout(req)
+        }
         return true;
       }
     },

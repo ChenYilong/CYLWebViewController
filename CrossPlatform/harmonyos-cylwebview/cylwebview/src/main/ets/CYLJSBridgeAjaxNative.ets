@@ -8,26 +8,33 @@
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { webview } from '@kit.ArkWeb';
 import { util } from '@kit.ArkTS';
+import { hidebug } from '@kit.PerformanceAnalysisKit';
+import { CYLAjaxBodyCollector } from './CYLAjaxSizeLimit';
 import { CYLAjaxCodec, CYLAjaxCookieStore, CYLAjaxRequest, CYLAjaxResponse, CYLAjaxTransport } from './CYLJSBridgeAjaxModule';
-import { CYLAbortRegistrar, CYLAjaxSlots } from './CYLAjaxSlots';
+import { CYLAbortRegistrar, CYLAjaxPools } from './CYLAjaxSlots';
 
 /**
  * [EN] The default transport. Replace it (`CYLJSBridgeConfig.ajaxTransport`) to send through HTTPDNS or an own network library.
  * [CN] 默认传输层。通过 `CYLJSBridgeConfig.ajaxTransport` 替换，可接入 HTTPDNS 或自有网络库。
  */
 export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
-  // [EN] At most `maxConcurrent` sessions live at once; later calls wait in order, and `abort` reaches both (CYLAjaxSlots, test/CYLAjaxSlots.test.mjs).
-  // [CN] 同时最多存在 `maxConcurrent` 个会话，其余调用按顺序等待，`abort` 对两者都有效（CYLAjaxSlots，测试见 test/CYLAjaxSlots.test.mjs）。
+  // [EN] At most `maxConcurrent` sessions live at once for usual requests and `maxKeepalive` for keepalive ones; later calls wait in order, and `abort` reaches both (CYLAjaxSlots, test/CYLAjaxSlots.test.mjs).
+  // [CN] 普通请求最多同时存在 `maxConcurrent` 个会话，keepalive 请求最多 `maxKeepalive` 个，其余调用按顺序等待，`abort` 对两者都有效（CYLAjaxSlots，测试见 test/CYLAjaxSlots.test.mjs）。
   static readonly maxConcurrent: number = 6;
-  private slots: CYLAjaxSlots = new CYLAjaxSlots(CYLNetHttpAjaxTransport.maxConcurrent);
+  // [EN] Keepalive requests have their own slots; 2 is chosen, not measured. [CN] keepalive 请求使用单独的名额；2 是选定值，未经测量。
+  static readonly maxKeepalive: number = 2;
+  private slots: CYLAjaxPools = new CYLAjaxPools(CYLNetHttpAjaxTransport.maxConcurrent, CYLNetHttpAjaxTransport.maxKeepalive);
 
   send(request: CYLAjaxRequest): Promise<CYLAjaxResponse> {
-    return this.slots.run<CYLAjaxResponse>(request.token,
+    return this.slots.run<CYLAjaxResponse>(request.token, request.keepalive === true,
       (onAbort: CYLAbortRegistrar): Promise<CYLAjaxResponse> => this.fetch(request, onAbort));
   }
 
   private async fetch(request: CYLAjaxRequest, onAbort: CYLAbortRegistrar): Promise<CYLAjaxResponse> {
     let session: rcp.Session | null = null;
+    // [EN] The body part by part, and the headers for an answer stopped at the size limit. [CN] 逐段收集的 body；以及因超限而停止时使用的响应头。
+    const collector = new CYLAjaxBodyCollector(request.method, request.maxResponseBytes);
+    let headers = new Map<string, string[]>();
     try {
       const opened: rcp.Session = rcp.createSession();
       session = opened;
@@ -36,28 +43,48 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
       request.headers.forEach((value: string, name: string): void => {
         header[name] = value;
       });
+      // [EN] Headers and bytes as they come: the session is cancelled as soon as the answer is known to be too large. With
+      //      `onDataReceive` registered the response has no `body`. [CN] 逐步接收响应头与字节：一旦确认应答过大就取消会话。
+      //      注册 `onDataReceive` 后应答没有 `body`。
       const configuration: rcp.Configuration = {
-        transfer: { autoRedirect: false, timeout: { connectMs: request.timeoutMs, transferMs: request.timeoutMs } }
+        transfer: { autoRedirect: false, timeout: { connectMs: request.timeoutMs, transferMs: request.timeoutMs } },
+        tracing: {
+          httpEventsHandler: {
+            onHeaderReceive: (incoming: rcp.ResponseHeaders): void => {
+              headers = CYLNetHttpAjaxTransport.headerMap(incoming);
+              if (collector.headers(headers)) {
+                opened.cancel();
+              }
+            },
+            onDataReceive: (data: ArrayBuffer): void => {
+              if (collector.add(new Uint8Array(data))) {
+                opened.cancel();
+              }
+            }
+          }
+        }
       };
       const outgoing = new rcp.Request(request.url, request.method, header as rcp.RequestHeaders,
         request.body === null ? undefined : CYLNetHttpAjaxTransport.exactBuffer(request.body), undefined, undefined, configuration);
       const answer = await session.fetch(outgoing);
-      const headers = new Map<string, string[]>();
-      const raw = (answer.headers ?? {}) as Record<string, string | string[] | undefined>;
-      Object.keys(raw).forEach((name: string): void => {
-        const value = raw[name];
-        if (value !== undefined) {
-          headers.set(name.toLowerCase(), Array.isArray(value) ? value : [value]);
-        }
-      });
+      // [EN] Also when `fetch` resolves after `cancel`: a cut body is never an answer. A redirect's body is not read.
+      // [CN] `cancel` 之后 `fetch` 仍成功时也一样：被截断的 body 绝不作为应答。重定向的 body 不读取。
+      if (collector.cut(answer.statusCode)) {
+        return CYLNetHttpAjaxTransport.stopped(request.url, headers);
+      }
       return {
         status: answer.statusCode,
         statusText: '',
-        headers: headers,
-        body: answer.body === undefined ? new Uint8Array(0) : new Uint8Array(answer.body),
+        headers: CYLNetHttpAjaxTransport.headerMap(answer.headers),
+        body: collector.body(),
         // [EN] Redirects are off, so without an `effectiveUrl` the requested URL answered. [CN] 重定向已关闭，因此没有 `effectiveUrl` 时应答者就是请求的 URL。
         url: answer.effectiveUrl === undefined ? request.url : answer.effectiveUrl.toString()
       };
+    } catch (error) {
+      if (!collector.over) {
+        throw error as Error;
+      }
+      return CYLNetHttpAjaxTransport.stopped(request.url, headers);
     } finally {
       if (session !== null) {
         session.close();
@@ -69,10 +96,43 @@ export class CYLNetHttpAjaxTransport implements CYLAjaxTransport {
     this.slots.abort(token);
   }
 
+  private static stopped(url: string, headers: Map<string, string[]>): CYLAjaxResponse {
+    return { status: 0, statusText: '', headers: headers, body: new Uint8Array(0), url: url, tooLarge: true };
+  }
+
+  // [EN] Lower-case names to values. [CN] 小写名称到值。
+  private static headerMap(received: rcp.ResponseHeaders | undefined): Map<string, string[]> {
+    const headers = new Map<string, string[]>();
+    const raw = (received ?? {}) as Record<string, string | string[] | undefined>;
+    Object.keys(raw).forEach((name: string): void => {
+      const value = raw[name];
+      if (value !== undefined) {
+        headers.set(name.toLowerCase(), Array.isArray(value) ? value : [value]);
+      }
+    });
+    return headers;
+  }
+
   // [EN] The bytes of the view only: `bytes.buffer` alone would include the rest of a larger buffer.
   // [CN] 只取视图范围内的字节：直接用 `bytes.buffer` 会带上更大缓冲区的其余部分。
   private static exactBuffer(bytes: Uint8Array): ArrayBuffer {
     return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  }
+}
+
+/**
+ * [EN] The bytes of memory the app can still use: what is left of its limit, no more than the system has available;
+ *      null when the system does not say. [CN] 应用还可使用的内存字节数：其上限的剩余部分，且不超过系统可用内存；系统未提供时为 null。
+ */
+export function cylAjaxFreeBytes(): number | null {
+  try {
+    const left = Number(hidebug.getAppMemoryLimit().rssLimit) - Number(hidebug.getPss());
+    const system = Number(hidebug.getSystemMemInfo().availableMem);
+    const known = [left, system].filter((value: number): boolean => value > 0);
+    // [EN] Both are in KB. [CN] 两者单位均为 KB。
+    return known.length === 0 ? null : Math.min(...known) * 1024;
+  } catch (error) {
+    return null;
   }
 }
 

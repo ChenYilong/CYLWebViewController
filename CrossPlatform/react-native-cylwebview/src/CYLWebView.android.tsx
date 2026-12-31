@@ -33,6 +33,12 @@ export type CYLWebViewHandle = {
    * [CN] 像在地址栏中输入并按下“前往”一样加载一段文本（核心补全协议）。
    */
   loadAddress: (text: string) => void;
+  /** [EN] One step back in the page's history. Nothing happens without a page to go back to. [CN] 网页历史后退一步。没有可后退的页面时不做任何事。 */
+  goBack: () => void;
+  /** [EN] Loads the page again; while the error page is shown, the address that failed. [CN] 重新加载页面；错误页展示时加载失败的地址。 */
+  reload: () => void;
+  /** [EN] Stops the load, as the stop button of the address field does. [CN] 停止加载，与地址栏的停止按钮相同。 */
+  stopLoading: () => void;
   /** [EN] Sends an event to the page: `window.CYLJSBridge.on(eventName, callback)`. [CN] 向页面发送事件。 */
   dispatchEvent: (eventName: string, data?: CYLJSBridgeData | null) => void;
   /**
@@ -77,6 +83,11 @@ export type CYLWebViewProps = ViewProps & {
   /** [EN] Whether a pull at the top of the page reloads it. Default true. [CN] 在页面顶部下拉是否重新加载。默认 true。 */
   refreshEnabled?: boolean;
   /**
+   * [EN] true keeps the page the server sent with a main frame answer of 401, 403 or 404: it counts as loaded. Default false: every status of 400 or more shows the error page. An answer with `Content-Length: 0` shows the error page. A change counts for the next answer. An empty answer without a `Content-Length` shows WebView's own error page and counts as loaded.
+   * [CN] 为 true 时保留主 frame 的 401、403、404 应答中服务器发来的页面，视为加载成功。默认 false：任何不小于 400 的状态码都显示错误页。`Content-Length: 0` 的应答仍显示错误页。修改从下一个应答起生效。没有 `Content-Length` 的空应答显示 WebView 自带的错误页，并视为加载成功。
+   */
+  keepsServerErrorPage?: boolean;
+  /**
    * [EN] Whether a tap on the native address field edits it. Default true. False makes the field a button that calls
    *      `onAddressBarPress`: show your own address page there and load its result with `loadAddress`.
    * [CN] 点击原生地址栏是否进入编辑。默认 true。为 false 时地址栏是一个调用 `onAddressBarPress` 的按钮：
@@ -90,6 +101,11 @@ export type CYLWebViewProps = ViewProps & {
    * [CN] 地址栏显示的地址发生变化：正在加载或已展示的页面（导航、重定向、后退）。null 表示没有地址。
    */
   onAddressChange?: (url: string | null) => void;
+  /**
+   * [EN] Whether `goBack()` and a step forward can go anywhere, for the system Back key. Also sent when nothing changed.
+   * [CN] `goBack()` 与前进是否有页面可去，用于系统返回键。即使没有变化也会发送。
+   */
+  onHistoryChange?: (history: { canGoBack: boolean; canGoForward: boolean }) => void;
   /** [EN] Every step of a page load: started, progress, finished, failed. [CN] 页面加载的每一步：开始、进度、结束、失败。 */
   onLoadStateChange?: (state: CYLWebViewLoadState) => void;
   ref?: Ref<CYLWebViewHandle>;
@@ -108,6 +124,7 @@ export function CYLWebView({
   onMessage,
   onBridgeReady,
   onAddressChange,
+  onHistoryChange,
   onAddressBarPress,
   onLoadStateChange,
   ref,
@@ -156,6 +173,21 @@ export function CYLWebView({
           Commands.loadAddress(nativeRef.current, text);
         }
       },
+      goBack: () => {
+        if (nativeRef.current) {
+          Commands.goBack(nativeRef.current);
+        }
+      },
+      reload: () => {
+        if (nativeRef.current) {
+          Commands.reload(nativeRef.current);
+        }
+      },
+      stopLoading: () => {
+        if (nativeRef.current) {
+          Commands.stopLoading(nativeRef.current);
+        }
+      },
       dispatchEvent: (eventName, data) => dispatcher.dispatchEvent(eventName, data),
       respond: (callbackId, data) => sendToPage({ messageType: 'callback', callbackId, data: data ?? null }),
     }),
@@ -185,6 +217,11 @@ export function CYLWebView({
       onBridgeReady={onBridgeReady ? () => onBridgeReady() : undefined}
       onAddressBarPress={onAddressBarPress ? () => onAddressBarPress() : undefined}
       onAddressChange={onAddressChange ? (event) => onAddressChange(event.nativeEvent.url || null) : undefined}
+      onHistoryChange={
+        onHistoryChange
+          ? (event) => onHistoryChange({ canGoBack: event.nativeEvent.canGoBack, canGoForward: event.nativeEvent.canGoForward })
+          : undefined
+      }
       onLoadStateChange={
         onLoadStateChange
           ? (event) => {

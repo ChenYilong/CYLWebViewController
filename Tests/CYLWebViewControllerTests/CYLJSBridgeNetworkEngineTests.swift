@@ -85,6 +85,58 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
                       "the connection went to the mapped IP and kept the host name: \(server.heads)")
     }
 
+    // [EN] The engine is installed after `CYLWebHostMapping.setHostMappings`: it gets the table in force at once (`mappingsHandler` hands it over), so the hooked request to the mapped name reaches the server.
+    //      Before, only a later `setHostMappings` reached the engine: the page used the mapping, the hooked request did not.
+    // [CN] 引擎在 `CYLWebHostMapping.setHostMappings` 之后安装：它立即得到生效的表（`mappingsHandler` 交给它），因此被 hook 的、发往映射域名的请求能到达服务器。
+    //      此前只有之后的 `setHostMappings` 才会到达引擎：页面用了映射，被 hook 的请求却没有。
+    func testAnEngineInstalledAfterTheHostMappingGetsTheTableInForce() throws {
+        let active = expectation(description: "mapping")
+        CYLWebHostMapping.setHostMappings([host: "127.0.0.1"]) { _ in active.fulfill() }
+        wait(for: [active], timeout: 30)
+        defer { CYLWebHostMapping.stop() }
+        try CYLJSBridgeNetworkEngine.install()
+        let webView = showHookedPage()
+        let result = post("a=late", to: "http://\(host):\(server.port)/echo", in: webView)
+        XCTAssertTrue(result?.hasPrefix("200:echo:POST:a=late|") == true, "\(String(describing: result))")
+        XCTAssertTrue(server.heads.contains { $0.hasPrefix("POST /echo") && $0.contains("Host: \(host):\(server.port)") }, "\(server.heads)")
+    }
+
+    // [EN] `install(hostMappings:)` after `setHostMappings`: the table in force and the mappings passed to `install` both count, the passed ones winning for a name that is in both, with or without an active proxy.
+    //      Before, the table replaced the passed mappings (they were set again only while the proxy was active).
+    // [CN] 在 `setHostMappings` 之后调用 `install(hostMappings:)`：生效的表与传给 `install` 的映射都有效，同名时传入的优先，不论代理是否已生效。此前表会替换传入的映射（仅在代理已生效时才再次设置）。
+    func testInstallMergesItsOwnMappingsOverTheTableInForce() throws {
+        let done = expectation(description: "table")
+        CYLWebHostMapping.setHostMappings(["a.cyl-merge.invalid": "10.0.0.1", "c.cyl-merge.invalid": "10.0.0.4"]) { _ in done.fulfill() }
+        wait(for: [done], timeout: 30)
+        defer { CYLWebHostMapping.stop() }
+        try CYLJSBridgeNetworkEngine.install(hostMappings: ["a.cyl-merge.invalid": "10.0.0.2", "b.cyl-merge.invalid": "10.0.0.3"])
+        let resolver = CYLJSBridgeNetworkEngineResolver.shared
+        XCTAssertEqual(resolver.resolve(domain: "a.cyl-merge.invalid"), ["10.0.0.2"], "the passed mapping wins")
+        XCTAssertEqual(resolver.resolve(domain: "b.cyl-merge.invalid"), ["10.0.0.3"], "the passed mapping is not dropped")
+        XCTAssertEqual(resolver.resolve(domain: "c.cyl-merge.invalid"), ["10.0.0.4"], "the table in force stays")
+    }
+
+    // [EN] The CORS preflight (OPTIONS) of a cross-origin JSON request goes through the engine too, so the mapping given to the engine applies to it: the request itself is sent after an allowed preflight.
+    //      Before, the preflight used a session of its own and the system DNS did not know the mapped name.
+    // [CN] 跨源 JSON 请求的 CORS 预检（OPTIONS）同样经过引擎，因此给引擎的映射也适用于它：预检被允许后才发送请求本身。此前预检用它自己的 session，系统 DNS 不认识映射的域名。
+    func testTheCorsPreflightOfACrossOriginRequestGoesThroughTheEngine() throws {
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        let webView = showHookedPage()
+        evaluate("""
+        window.cylText = null; var x = new XMLHttpRequest(); x.open('POST', 'http://\(host):\(server.port)/echo', true);
+        x.setRequestHeader('Content-Type', 'application/json');
+        x.onloadend = function () { window.cylText = x.status + ':' + x.responseText; }; x.send('{"a":1}'); 1
+        """, in: webView)
+        var text = ""
+        let deadline = Date(timeIntervalSinceNow: 40)
+        while text.isEmpty, deadline.timeIntervalSinceNow > 0 {
+            text = evaluate("window.cylText || ''", in: webView) as? String ?? ""
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        XCTAssertEqual(text, "200:echo:POST:{\"a\":1}")
+        XCTAssertTrue(server.heads.contains { $0.hasPrefix("OPTIONS /echo") && $0.contains("Host: \(host):\(server.port)") }, "the preflight reached the mapped address with the host name: \(server.heads)")
+    }
+
     // [EN] Review of #67 (redirects): the engine follows them through the bridge (`isBuiltInRedirectionEnabled` is off, the transport answers
     //      each hop), and the page sees the final answer only, never the 3xx. A GET through a 301/302/307 ends on the target; a 302 of a POST
     //      ends as a GET (the browser rule); a POST answered 307 keeps method and body (the browser sends it again). Before 2026-12-23 the
@@ -181,6 +233,11 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
     func testAConnectionErrorEndsWithStatusZero() throws {
         try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
         let webView = showHookedPage()
+        // [EN] First a request that only the libcurl engine can answer: the name exists only in the engine's host mapping, the built-in path cannot resolve it. So the refusal below
+        //      comes from the engine, not from a request that never reached it. [CN] 先发一个只有 libcurl 引擎能应答的请求：该域名只存在于引擎的域名映射中，内置路径无法解析。
+        //      所以下面的拒绝来自引擎，而不是来自一个根本没到达引擎的请求。
+        let mapped = post("a=mapped", to: "http://\(host):\(server.port)/echo", in: webView)
+        XCTAssertTrue(mapped?.hasPrefix("200:echo:POST:a=mapped|") == true, "the engine answers through its host mapping: \(String(describing: mapped))")
         // [EN] An IP literal: no name lookup, so the refusal is immediate (a name would also go through the DNS fallback, which is slow). [CN] 用 IP 字面量：不做域名解析，拒绝立即发生（域名还会走 DNS 回退，很慢）。
         let result = post("a=refused", to: "http://127.0.0.1:1/echo", in: webView)
         XCTAssertTrue(result?.hasPrefix("0:") == true, "port 1 refuses: \(String(describing: result))")
@@ -240,13 +297,15 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         XCTAssertFalse(server.requests.dropFirst(before).contains { $0.hasPrefix("GET /echo") }, "the redirect target was not requested")
     }
 
-    // [EN] engine-empty-200: a 3xx without `Location` ends without any answer; that is a network error, never "200" with an empty body.
-    // [CN] engine-empty-200：没有 `Location` 的 3xx 没有任何应答就结束；这是网络错误，绝不是带空响应体的 "200"。
+    // [EN] engine-empty-200: a 3xx without `Location` is not a redirect: the page gets its real status and body, as in a browser; never "200" with an empty body.
+    //      CYLCURLNetworking 1.101.2 delivers that answer (before it the request ended without any answer, status 0).
+    // [CN] engine-empty-200：没有 `Location` 的 3xx 不是重定向：页面像在浏览器中一样得到它真实的状态码和响应体；绝不是带空响应体的 "200"。
+    //      CYLCURLNetworking 1.101.2 会交付该应答（此前请求没有任何应答就结束，状态码 0）。
     func testAThreeXXWithoutLocationIsNotAnEmpty200() throws {
         try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
         let webView = showHookedPage()
         let result = send("GET", "", to: "http://127.0.0.1:\(server.port)/nolocation", in: webView)
-        XCTAssertFalse(result?.hasPrefix("200:") == true, "a 302 without Location is not a successful empty answer: \(String(describing: result))")
+        XCTAssertTrue(result?.hasPrefix("302:no location|") == true, "a 302 without Location is the page's 302 with its body: \(String(describing: result))")
     }
 
     func testTheDefaultPathIsUnchangedWithoutInstall() {
@@ -307,6 +366,30 @@ final class CYLJSBridgeNetworkEngineTests: XCTestCase {
         XCTAssertEqual(CYLJSBridgeNetworkEngineResolver.shared.resolve(domain: host), ["127.0.0.1"])
         CYLWebHostMapping.stop()
         XCTAssertNil(CYLJSBridgeNetworkEngineResolver.shared.resolve(domain: host), "the engine no longer maps the host")
+    }
+
+    // [EN] Measured with CYLCURLNetworking 1.101.2: after `CYLWebHostMapping.stop()` a request to the mapped name ends as a network error; the old address is not reached
+    //      from a DNS cache. Whether an open connection is reused is not measured here (the test server closes each connection); by the design of `CURLOPT_CONNECT_TO` it is not.
+    // [CN] 用 CYLCURLNetworking 1.101.2 测得：`CYLWebHostMapping.stop()` 之后，向映射域名发出的请求以网络错误结束；不会通过 DNS 缓存到达旧地址。
+    //      已打开的连接是否被复用在这里没有测量（测试服务器会关闭每个连接）；按 `CURLOPT_CONNECT_TO` 的设计不会复用。
+    func testARequestAfterStopDoesNotReachTheOldAddress() throws {
+        try CYLJSBridgeNetworkEngine.install(hostMappings: [host: "127.0.0.1"])
+        defer { CYLJSBridgeNetworkEngine.uninstall() }
+        let webView = showHookedPage()
+        let url = "http://\(host):\(server.port)/echo"
+        let before = post("a=before", to: url, in: webView)
+        XCTAssertTrue(before?.hasPrefix("200:echo:POST:a=before|") == true, "the mapped name is reached before stop(): \(String(describing: before))")
+        CYLWebHostMapping.stop()
+        let reached = server.requests.count
+        let after = post("a=after", to: url, in: webView)
+        NSLog("CYLMEASURE after stop(): \(String(describing: after)) reachedServer=\(server.requests.count > reached)")
+        XCTAssertTrue(after?.hasPrefix("0:") == true, "after stop() the old address is not reached: \(String(describing: after))")
+        XCTAssertFalse(server.requests.contains("POST /echo|a=after"), "the old address received the request")
+        // [EN] Clean-up check: nothing of the mapping is left for the next test class. [CN] 清理检查：不给下一个测试类留下任何映射。
+        CYLJSBridgeNetworkEngine.uninstall()
+        XCTAssertNil(CYLJSBridgeNetworkEngineResolver.shared.resolve(domain: host), "no mapping is left in the engine")
+        XCTAssertNil(CYLWebHostMapping.mappingsHandler, "no handler is left in the host mapping")
+        XCTAssertNil(CYLJSBridgeConfig.ajaxTransport, "no transport is left")
     }
 
     func testUninstallRestoresTheDefaultPath() throws {

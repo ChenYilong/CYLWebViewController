@@ -8,6 +8,7 @@ import android.widget.FrameLayout
 import com.cyl.refresh.layout.CYLRefreshLayout
 import com.cyl.search.CYLSearchBarView
 import com.cyl.search.CYLSearchURLCompletion
+import com.cyl.webview.CYLGivenHtmlPage
 import com.cyl.webview.CYLJSBridgeEngine
 import com.cyl.webview.CYLJSBridgeMessageDispatcher
 import com.cyl.webview.CYLJSBridgeMethod
@@ -53,19 +54,65 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     // [CN] 首个 WebView 以及上一个 WebView 的渲染进程丢失后容器新建的每个 WebView 都会调用：本视图放在 WebView 上的全部内容
     //      都会放到新的 WebView 上，因此恢复后的页面仍能找到它的模块。
     override fun onWebViewCreated(webView: CYLWebView) {
+      givenHtml.newHistory()
       CYLWebViewHost.liveWebViews.add(webView)
+      // [EN] React Native's views do not have the activity as their context: the file chooser asks here.
+      // [CN] React Native 视图的 context 不是 Activity：文件选择器从这里取得。
+      webView.activityProvider = { reactContext.currentActivity }
       CYLWebViewHost.onWebViewCreated?.invoke(webView)
       wire(webView)
     }
 
-    override fun onWebViewRenderProcessGone(didCrash: Boolean) {
-      super.onWebViewRenderProcessGone(didCrash)
-      // [EN] The container loads the last address again. A page given as HTML text has no address to load: it is given again.
-      // [CN] 容器会重新加载最后的地址。以 HTML 文本给出的页面没有可加载的地址：这里重新给出。
-      if (loadedSource?.getOrNull(1) != null) {
+    // [EN] The container loads the last address again. A page given as HTML text has no address to load: it is given again.
+    // [CN] 容器会重新加载最后的地址。以 HTML 文本给出的页面没有可加载的地址：这里重新给出。
+    override fun showPageAfterRenderProcessLoss(address: String?, again: Boolean) {
+      // [EN] Another page may have been opened from the HTML: then that one is loaded. [CN] 可能已从该 HTML 打开了别的页面：此时加载那个页面。
+      if (!givenHtml.isShown) return super.showPageAfterRenderProcessLoss(address, again)
+      // [EN] A page that ends its process every time is not given again without end. [CN] 每次都使进程退出的页面不再无休止地重新给出。
+      if (again) {
+        onPageLoadFailed(loadedSource?.getOrNull(2) ?: "about:blank", "The page ended its process again")
+        retryGivesHtml = true
+      } else {
         loadedSource = null
         loadSourceIfChanged()
       }
+    }
+
+    // [EN] Whether the HTML given by [loadHtml] is the page that is shown: not after another page commits, again after Back to it. [CN] [loadHtml] 给出的 HTML 是否为当前显示的页面：别的页面提交后不是，后退回到它后又是。
+    private val givenHtml = CYLGivenHtmlPage()
+
+    // [EN] The address of the latest failed load: WebView may commit its own error document for it. [CN] 最近一次加载失败的地址：WebView 可能为它提交自己的错误文档。
+    private var lastFailedUrl: String? = null
+
+    override fun onHistoryCommitted(url: String) {
+      val history = webView.copyBackForwardList()
+      givenHtml.committed(url, lastFailedUrl, history.currentIndex, history.size)
+    }
+
+    // [EN] The error page over a page given as HTML: its Retry gives the HTML again. [CN] 盖在 HTML 页面上的错误页：其“重试”重新给出 HTML。
+    private var retryGivesHtml = false
+
+    override fun onRetryLoad() {
+      if (!retryGivesHtml) return super.onRetryLoad()
+      loadedSource = null
+      loadSourceIfChanged()
+    }
+
+    override fun onNewNavigation() {
+      super.onNewNavigation()
+      givenHtml.newNavigation()
+    }
+
+    // [EN] A load that goes to the web view directly is a new navigation too. [CN] 直接交给 WebView 的加载也是一次新的导航。
+    fun loadDirectly(url: String) {
+      onNewNavigation()
+      webView.loadUrl(url)
+    }
+
+    fun loadHtml(html: String, baseUrl: String?) {
+      willLoad()
+      givenHtml.given(baseUrl)
+      webView.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
     }
 
     // [EN] The prop `addressBarEditable` (CYLSearchBarViewDelegate): false makes the field a button that reports its tap.
@@ -81,22 +128,32 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
       dispatch(AddressChangeEvent(surfaceId(), id, url.orEmpty()))
     }
 
+    override fun onHistoryChanged(canGoBack: Boolean, canGoForward: Boolean) {
+      dispatch(HistoryChangeEvent(surfaceId(), id, canGoBack = canGoBack, canGoForward = canGoForward))
+    }
+
     override fun onPageStarted(url: String?) {
       super.onPageStarted(url)
+      retryGivesHtml = false
+      lastFailedUrl = null
+      givenHtml.pageStarted(url)
       sendLoadState("started", url = url)
     }
 
-    override fun onLoadProgressChanged(progress: Int) {
-      super.onLoadProgressChanged(progress)
+    override fun onLoadProgressShown(progress: Int) {
+      super.onLoadProgressShown(progress)
       sendLoadState("progress", progress = progress)
     }
 
     override fun onPageFinished(url: String?) {
       super.onPageFinished(url)
+      givenHtml.ended()
       sendLoadState("finished", url = url)
     }
 
     override fun onPageLoadFailed(url: String?, description: String?) {
+      retryGivesHtml = false
+      lastFailedUrl = url
       super.onPageLoadFailed(url, description)
       sendLoadState("failed", url = url, description = description)
     }
@@ -162,7 +219,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     loadedSource = value
     val (uri, html, baseUrl) = value ?: return
     if (html != null) {
-      webView.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", null)
+      container.loadHtml(html, baseUrl)
     } else if (!uri.isNullOrEmpty()) {
       container.loadPage(uri)
     }
@@ -170,6 +227,26 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
 
   /** [EN] The command `loadUrl`. [CN] 命令 `loadUrl`。 */
   fun loadUrl(url: String) = container.loadPage(url)
+
+  // [EN] The commands of the same names. [CN] 同名命令。
+  fun goBack() {
+    container.goBack()
+  }
+
+  fun reload() {
+    container.reload()
+  }
+
+  fun stopLoading() {
+    container.stopLoading()
+  }
+
+  /** [EN] The prop `keepsServerErrorPage`, kept by the container. [CN] 属性 `keepsServerErrorPage`，由容器保存。 */
+  var keepsServerErrorPage: Boolean
+    get() = container.keepsServerErrorPage
+    set(value) {
+      container.keepsServerErrorPage = value
+    }
 
   /** [EN] The prop `addressBarEditable`. [CN] 属性 `addressBarEditable`。 */
   var addressBarEditable = true
@@ -182,7 +259,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
   fun loadAddress(text: String) {
     val addressBar = container.addressBar
     if (addressBar == null) {
-      webView.loadUrl(CYLSearchURLCompletion.completedURL(text))
+      container.loadDirectly(CYLSearchURLCompletion.completedURL(text))
       return
     }
     addressBar.text = text
@@ -331,6 +408,7 @@ class CylwebviewView(private val reactContext: ThemedReactContext) : FrameLayout
     ajaxSameSiteHosts = emptySet()
     ajaxMaxResponseBytes = 0
     applyAjaxSettings(engine)
+    keepsServerErrorPage = false
     container.destroy()
   }
 
@@ -383,6 +461,16 @@ class AddressBarPressEvent(surfaceId: Int, viewId: Int) : Event<AddressBarPressE
 class AddressChangeEvent(surfaceId: Int, viewId: Int, private val url: String) : Event<AddressChangeEvent>(surfaceId, viewId) {
   override fun getEventName() = "topAddressChange"
   override fun getEventData(): WritableMap = Arguments.createMap().apply { putString("url", url) }
+}
+
+/** [EN] The event `onHistoryChange`: whether there is a page to go back or forward to. [CN] 事件 `onHistoryChange`：能否后退与前进。 */
+class HistoryChangeEvent(surfaceId: Int, viewId: Int, private val canGoBack: Boolean, private val canGoForward: Boolean) :
+  Event<HistoryChangeEvent>(surfaceId, viewId) {
+  override fun getEventName() = "topHistoryChange"
+  override fun getEventData(): WritableMap = Arguments.createMap().apply {
+    putBoolean("canGoBack", canGoBack)
+    putBoolean("canGoForward", canGoForward)
+  }
 }
 
 /**
