@@ -5,7 +5,7 @@ homepage: https://github.com/ChenYilong/CYLWebViewController
 
 environment:
   sdk: ^3.13.7
-  flutter: '>=3.3.0'
+  flutter: '>=3.41.0'
 
 dependencies:
   flutter:
@@ -22,6 +22,5 @@ flutter:
       android:
         package: com.cyl.webview.flutter_cylwebview
         pluginClass: CYLFlutterWebViewPlugin
-      # [EN] The iOS class registers nothing yet (docs/CrossPlatform.md, decision 4). [CN] iOS 类目前不注册任何内容（docs/CrossPlatform.md 决策 4）。
       ios:
         pluginClass: CYLFlutterWebViewPlugin

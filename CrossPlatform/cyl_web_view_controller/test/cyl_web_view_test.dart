@@ -187,10 +187,10 @@ void main() {
     expect(sent, hasLength(1));
   });
 
-  testWidgets('platforms other than Android show a text', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+  testWidgets('platforms other than Android and iOS show a text', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     await tester.pumpWidget(CYLWebView(controller: CYLWebViewController()));
-    expect(find.textContaining('only Android'), findsOneWidget);
+    expect(find.textContaining('only Android and iOS'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -308,7 +308,7 @@ void main() {
   });
 
   // [EN] The page rules of the Ajax hook go to the Android core. [CN] Ajax hook 的页面规则传给 Android 核心。
-  testWidgets('the Ajax hook page rules reach their channel on Android only', (tester) async {
+  testWidgets('the Ajax hook page rules reach their channel on Android and iOS only', (tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     const channel = MethodChannel('com.cyl.webview/CYLJSBridgeConfig');
@@ -316,7 +316,7 @@ void main() {
       calls.add(call);
       return null;
     });
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     await CYLJSBridgeConfig.setAjaxHookIncludedPageRules({'https://a.example'});
     await CYLJSBridgeConfig.setAjaxHookExcludedPageRules({'https://b.example'});
     expect(calls, isEmpty);

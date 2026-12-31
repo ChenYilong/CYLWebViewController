@@ -146,6 +146,17 @@ Swift；Flutter 目录改名为 `cyl_web_view_controller`；页面只有在 App 
 | CI | both iOS builds green in CI | jobs written, their steps run locally |
 | Tests and docs | library tests and demo build pass, documents updated | library tests pass |
 
+Progress: iOS core additions and the Flutter plugin done and run on an iOS 26.5 simulator
+(`scripts/flutter-ios-host.sh`: host app builds, integration test passes). Added to the core: `CYLWebBrowserViewController`
+switches for one embedded page (`showsTabBar`, `showsAddressBar`, `showsSuggestions`, `allowsPullToRefresh`,
+`searchesTypedText`, `addressBarTapHandler`, `submitAddress`, `loadPage`, `goBackInPage`, `reloadPage`,
+`stopLoadingPage`), ordered events (`pageEventHandler`, `CYLWebPageEvent`), modules from closures
+(`CYLJSBridgeModuleRegister.registerModule(name:methods:mapper:handler:)`), and `isPageBridgeReady` /
+`pageBridgeReadyCallback` per page (`bridgeReady` and `bridgeReadyCallback` stay once per engine).
+
+[CN] 进度：iOS 核心新增与 Flutter 插件已完成，并在 iOS 26.5 模拟器上运行（宿主 App 构建通过，集成测试通过）。核心新增：
+单页嵌入开关、有序页面事件、闭包模块、每个页面一次的桥就绪标志（`bridgeReady` 仍是每个 engine 一次）。
+
 ## Rubric / 评分
 
 | | 100 | 60 |

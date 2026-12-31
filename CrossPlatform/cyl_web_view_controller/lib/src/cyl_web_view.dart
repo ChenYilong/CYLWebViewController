@@ -315,17 +315,19 @@ class CYLJSBridgeConfig {
   }
 
   static Future<void> _set(String method, Set<String> rules) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS) return;
     await _channel.invokeMethod<void>(method, {'rules': rules.toList()});
   }
 }
 
-/// [EN] A web view with the JSBridge (Android: the container of the Android library in a platform view: its `CYLWebView`
+/// [EN] A web view with the JSBridge (iOS: one page of `CYLWebBrowserViewController` without tab bar; `ajaxSameSiteHosts`,
+///      `ajaxMaxResponseBytes`, `useWebViewPool` and `usePrerenderedPage` are not applied yet. Android: the container of the Android library in a platform view: its `CYLWebView`
 ///      with the native address field, progress HUD, error page with Retry and pull to refresh). The
 ///      [controller] belongs to one widget and is not exchanged while the widget lives. On other platforms the widget
-///      shows a text: the iOS side is not written yet.
-/// [CN] 带 JSBridge 的 WebView（Android：平台视图中的 Android 库容器：`CYLWebView` 加上原生地址栏、进度 HUD、带“重试”的错误页与下拉刷新）。[controller] 属于一个组件，组件存在期间不可更换。
-///      其他平台上组件只显示一段文字：iOS 侧尚未编写。
+///      shows a text.
+/// [CN] 带 JSBridge 的 WebView（iOS：`CYLWebBrowserViewController` 的单个页面，不带 TabBar；`ajaxSameSiteHosts`、`ajaxMaxResponseBytes`、
+///      `useWebViewPool` 与 `usePrerenderedPage` 尚未生效。Android：平台视图中的 Android 库容器：`CYLWebView` 加上原生地址栏、进度 HUD、带“重试”的错误页与下拉刷新）。[controller] 属于一个组件，组件存在期间不可更换。
+///      其他平台上组件只显示一段文字。
 class CYLWebView extends StatefulWidget {
   const CYLWebView({
     super.key,
@@ -442,13 +444,11 @@ class _CYLWebViewState extends State<CYLWebView> {
 
   @override
   Widget build(BuildContext context) {
-    if (defaultTargetPlatform != TargetPlatform.android) {
-      // TODO: the iOS side (docs/CrossPlatform.md, decision 4). TODO：iOS 侧（docs/CrossPlatform.md 决策 4）。
-      return const Center(child: Text('CYLWebView: only Android is supported', textDirection: TextDirection.ltr));
+    final platform = defaultTargetPlatform;
+    if (platform != TargetPlatform.android && platform != TargetPlatform.iOS) {
+      return const Center(child: Text('CYLWebView: only Android and iOS are supported', textDirection: TextDirection.ltr));
     }
-    return AndroidView(
-      viewType: cylWebViewType,
-      creationParams: {
+    final creationParams = <String, Object?>{
         'allowedOriginRules': widget.allowedOriginRules?.toList(),
         'enableAjaxHook': widget.enableAjaxHook,
         'ajaxSameSiteHosts': widget.ajaxSameSiteHosts.toList(),
@@ -459,14 +459,28 @@ class _CYLWebViewState extends State<CYLWebView> {
         'addressBarPlaceholder': widget.addressBarPlaceholder,
         'addressBarOpensPage': widget.addressBarOpensPage,
         'refreshEnabled': widget.refreshEnabled,
-        'keepsServerErrorPage': widget.keepsServerErrorPage,
-      },
+      'keepsServerErrorPage': widget.keepsServerErrorPage,
+    };
+    void created(int viewId) {
+      _viewId = viewId;
+      widget.controller.attach(viewId);
+    }
+
+    if (platform == TargetPlatform.iOS) {
+      return UiKitView(
+        viewType: cylWebViewType,
+        creationParams: creationParams,
+        creationParamsCodec: const StandardMessageCodec(),
+        gestureRecognizers: widget.gestureRecognizers,
+        onPlatformViewCreated: created,
+      );
+    }
+    return AndroidView(
+      viewType: cylWebViewType,
+      creationParams: creationParams,
       creationParamsCodec: const StandardMessageCodec(),
       gestureRecognizers: widget.gestureRecognizers,
-      onPlatformViewCreated: (viewId) {
-        _viewId = viewId;
-        widget.controller.attach(viewId);
-      },
+      onPlatformViewCreated: created,
     );
   }
 }
