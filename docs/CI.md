@@ -79,6 +79,11 @@ Carthage framework and no release workflow yet). Screenshots: see [PR screenshot
 TODO: the owner adds `SWIFT_MIRROR_TOKEN`; then the first run on GitHub (nothing has run there).
 / owner 添加 `SWIFT_MIRROR_TOKEN` 后在 GitHub 上首次运行（尚未运行过）。
 
+## Lint (2026-12-26) / 静态检查
+
+- **[EN]** `lint.yml` (jobs `lint`, `android`) and `sonar.yml`: see [Lint.md](Lint.md).
+- **[CN]** `lint.yml`（`lint`、`android` 任务）与 `sonar.yml`：见 [Lint.md](Lint.md)。
+
 ## Test jobs are manual (owner, 2026-12-23) / 测试任务改为手动
 - **[EN]** CI keeps only the compile checks: `ios.yml` `shellcheck`, `js-bundle`, `spm`, `demo`; `cross-platform.yml` `android-demo`, `android-r8`, `react-native-types`, `flutter-example-apk`, `react-native-example-apk`. The test jobs `ios.yml` `unit-tests` and `cross-platform.yml` `bridge-script`, `android`, `flutter` run only on a manual trigger (`gh workflow run ios.yml`, `gh workflow run cross-platform.yml`); on a push or pull request they are skipped. The integrator tests on its own machine. Job names are unchanged, so a required check keeps its name. Nothing was deleted. A push that changes only documents skips the compile jobs (`changes` job, `scripts/ci-changes.sh`).
 - **[CN]** CI 只保留编译检查：`ios.yml` 的 `shellcheck`、`js-bundle`、`spm`、`demo`；`cross-platform.yml` 的 `android-demo`、`android-r8`、`react-native-types`、`flutter-example-apk`、`react-native-example-apk`。测试任务 `ios.yml` 的 `unit-tests` 与 `cross-platform.yml` 的 `bridge-script`、`android`、`flutter` 只在手动触发时运行（`gh workflow run ios.yml`、`gh workflow run cross-platform.yml`）；推送或 PR 时被跳过。集成者在自己的机器上测试。任务名未变，必需检查的名称不变。没有删除任何内容。只改文档的推送会跳过编译任务（`changes` 任务，`scripts/ci-changes.sh`）。
