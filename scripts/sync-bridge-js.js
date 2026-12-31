@@ -18,7 +18,7 @@ const targets = [
   'Example-Android/cylwebview/src/main/assets/cylwebview/CYLJSBridge.js',
   'CrossPlatform/harmonyos-cylwebview/cylwebview/src/main/resources/rawfile/cylwebview/CYLJSBridge.js',
   'CrossPlatform/react-native-cylwebview/src/CYLJSBridgeScript.ts',
-  'CrossPlatform/flutter_cylwebview/lib/src/cyl_jsbridge_script.dart',
+  'CrossPlatform/cyl_web_view_controller/lib/src/cyl_jsbridge_script.dart',
 ];
 
 // [EN] The Ajax hook variant: the script of the iOS `.ajaxHook` mode (XMLHttpRequest is sent by native code), with the

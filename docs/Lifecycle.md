@@ -412,7 +412,7 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
     `gradle -p Example-Android :cylwebview:testDebugUnitTest :app:assembleDebug`: `BUILD SUCCESSFUL`; 26 tests, 0 failed
     (`CYLJSBridgeMessageDispatcherTest` 13, `CYLJSBridgeOriginRulesTest` 6, `CYLWebViewPageLifecycleTest` 7).
     `yarn install` in `CrossPlatform/react-native-cylwebview`, then `./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64` in
-    `example/android`: `BUILD SUCCESSFUL in 2m 2s`. `flutter build apk --debug` in `CrossPlatform/flutter_cylwebview/example`:
+    `example/android`: `BUILD SUCCESSFUL in 2m 2s`. `flutter build apk --debug` in `CrossPlatform/cyl_web_view_controller/example`:
     `√ Built build\app\outputs\flutter-apk\app-debug.apk` (Flutter warns that Gradle 9.4.1 and AGP 9.2.1 will soon be too old for it).
   - Emulator (`emulator-5558`, API 37, WebView 145; `scripts/origin-test-server.js` on 8765 with `adb reverse`; it now has `/slow.html`,
     `/tall.html` and prints every request):
@@ -535,7 +535,7 @@ New optional callbacks of `CYLWebView` (no library): `onPageBegin`, `onPageEnd`,
     `CYLWebViewContainer` in another app; the sync script over the network; the workflow on GitHub. The steps before the last build
     (HTTP 404 with Retry) were not repeated with the final build; the change after them is the 100 ms delay of the selection only.
 
-- 2026-12-13, Flutter and React Native, Android side (`CrossPlatform/flutter_cylwebview`, `CrossPlatform/react-native-cylwebview`; branch `feat/cross-platform`, not committed by this session; `Example-Android` unchanged).
+- 2026-12-13, Flutter and React Native, Android side (`CrossPlatform/cyl_web_view_controller`, `CrossPlatform/react-native-cylwebview`; branch `feat/cross-platform`, not committed by this session; `Example-Android` unchanged).
   **[CN]** Flutter 与 React Native 的 Android 侧：两个插件的平台视图改为承载核心的容器 `CYLWebViewContainer`（地址栏、进度 HUD、错误页、下拉刷新、页面生命周期），
   并提供开关与事件；两个示例用 CollectionViewClassifyMenu 的 Flutter / React Native 包把自检结果显示为标签列表。以下各项均在模拟器上看到；未运行的列在最后。
   - Plugins: the platform view of each is the container's view instead of the bare `CYLWebView`. Flutter: `CYLFlutterWebView` holds a subclass of the container; the

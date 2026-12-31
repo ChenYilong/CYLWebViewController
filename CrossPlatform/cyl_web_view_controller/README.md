@@ -1,4 +1,4 @@
-# cyl_web_view_controller (folder `flutter_cylwebview`)
+# cyl_web_view_controller (folder `cyl_web_view_controller`)
 
 **[EN]** CYLWebViewController as a Flutter widget: a web view with the JSBridge of the native libraries. The page uses
 the same script as on iOS and Android (`window.CYLJSBridge`), so one page runs everywhere.

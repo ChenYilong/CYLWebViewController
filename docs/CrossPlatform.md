@@ -128,6 +128,24 @@ WeChat documentation, which could not be fetched.
   - React Native：不处理页面发起的下载。
   - 微信小程序：不处理页面发起的下载。
 
+## iOS side of the Flutter and React Native plugins (2027-01-01) / Flutter 与 React Native 插件的 iOS 部分
+
+Status: TODO. Prompt (owner, approving the plan): "Yes, as planned". Task text (verbatim): "build the iOS side of the
+Flutter and React Native plugins for CYLWebViewController". Done means: both plugins show a page and answer page calls
+on an iOS simulator, and their iOS build runs in CI. Owner decisions: Swift Package Manager only (no Podfile, no
+.xcworkspace, no CocoaPods); Swift only; the Flutter folder is renamed to `cyl_web_view_controller`; a page gets camera
+and microphone only after the app allows it, as on Android.
+
+[CN] 状态：TODO。任务：完成 Flutter 与 React Native 插件的 iOS 部分。完成标准：两个插件在 iOS 模拟器上显示页面并应答页面
+调用，且其 iOS 构建在 CI 中运行。负责人决定：仅使用 Swift Package Manager（不用 Podfile、.xcworkspace、CocoaPods）；仅用
+Swift；Flutter 目录改名为 `cyl_web_view_controller`；页面只有在 App 允许后才能使用摄像头与麦克风，与 Android 一致。
+
+| Rubric / 评分 | 100 | 60 |
+|:---|:---|:---|
+| Both plugins | page shown and page calls answered on a simulator, every call of the plan's API table | one plugin does |
+| CI | both iOS builds green in CI | jobs written, their steps run locally |
+| Tests and docs | library tests and demo build pass, documents updated | library tests pass |
+
 ## Rubric / 评分
 
 | | 100 | 60 |
