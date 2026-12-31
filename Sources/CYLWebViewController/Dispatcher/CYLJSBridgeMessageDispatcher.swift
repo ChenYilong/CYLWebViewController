@@ -116,7 +116,13 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
             return
         }
 
-        guard var metaClass = engine?.moduleRegister.getModuleMetaClass(byModuleName: moduleName) else {
+        // [EN] A module is a class, closures, or both. The class wins: its mapper first, then its methods; the closure module's mapper and
+        //      methods serve only what the class does not have. Mapping is one level.
+        // [CN] 模块可以是类、闭包，或两者兼有。类优先：先用它的映射，再用它的方法；闭包模块的映射与方法只处理类没有的部分。映射只做一层。
+        let register = engine?.moduleRegister
+        var metaClass = register?.getModuleMetaClass(byModuleName: moduleName)
+        var closureModule = register?.closureModule(named: moduleName)
+        guard metaClass != nil || closureModule != nil else {
             #if DEBUG
             NSLog("CYLJSBridge Error: module %@ is not registered", moduleName)
             #endif
@@ -124,30 +130,28 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
             return
         }
 
-        let nativeClass: AnyClass = metaClass.moduleClass
-        let moduleClass: AnyObject = nativeClass
-        /**
-         [EN] Method call mapping: only one level is mapped, never recursively.
-         [CN] 方法调用映射，只做一层映射，不会递归处理
-         */
-        let methodInvokeMapperSEL = NSSelectorFromString("methodInvokeMapper")
-        if moduleClass.responds(to: methodInvokeMapperSEL) {
-            let methodMapper = moduleClass.perform(methodInvokeMapperSEL)?.takeUnretainedValue() as? [String: Any]
-            if let value = methodMapper?[methodName] as? String, value.contains(".") {
-                let components = value.components(separatedBy: ".")
-                if components.count == 2 {
-                    moduleName = components[0]
-                    methodName = components[1]
-
-                    guard let mappedMetaClass = engine?.moduleRegister.getModuleMetaClass(byModuleName: moduleName) else {
-                        #if DEBUG
-                        NSLog("CYLJSBridge Error: module %@ is not registered", moduleName)
-                        #endif
-                        fail(message, "moduleNotFound", moduleName)
-                        return
-                    }
-                    metaClass = mappedMetaClass
-                }
+        var mapped: String?
+        if let metaClass {
+            let moduleClass: AnyObject = metaClass.moduleClass
+            let methodInvokeMapperSEL = NSSelectorFromString("methodInvokeMapper")
+            if moduleClass.responds(to: methodInvokeMapperSEL) {
+                mapped = (moduleClass.perform(methodInvokeMapperSEL)?.takeUnretainedValue() as? [String: Any])?[methodName] as? String
+            }
+        }
+        if mapped == nil, !classModule(metaClass, has: methodName) {
+            mapped = closureModule?.mapper[methodName]
+        }
+        if let components = mapped?.components(separatedBy: "."), components.count == 2 {
+            moduleName = components[0]
+            methodName = components[1]
+            metaClass = register?.getModuleMetaClass(byModuleName: moduleName)
+            closureModule = register?.closureModule(named: moduleName)
+            guard metaClass != nil || closureModule != nil else {
+                #if DEBUG
+                NSLog("CYLJSBridge Error: module %@ is not registered", moduleName)
+                #endif
+                fail(message, "moduleNotFound", moduleName)
+                return
             }
         }
 
@@ -161,6 +165,21 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
             var withURL = params ?? [:]
             withURL[CYLJSBridgeEngine.frameURLKey] = (frameKeys[CYLJSBridgeEngine.frameURLKey] as? String) ?? "null"
             params = withURL
+        }
+
+        if !classModule(metaClass, has: methodName), let closureModule, closureModule.methods.contains(methodName) {
+            let callback = answerCallback(for: message, module: moduleName, method: methodName)
+            let isSync = message.callback != nil
+            let method = methodName
+            CYLJSBridgeLogger.log("Receive", module: moduleName, method: methodName, data: params)
+            OperationQueue.main.addOperation {
+                closureModule.handler(method, params, isSync, callback.map { block in { block($0 as NSDictionary?) } })
+            }
+            return
+        }
+        guard let metaClass else {
+            fail(message, "methodNotFound", "\(moduleName).\(methodName)")
+            return
         }
 
         /**
@@ -194,28 +213,9 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
         // [EN] The actual API is called here.
         // [CN] 在调用实际 API
         if instance.responds(to: apiMethodNameSEL), let apiMethod = class_getInstanceMethod(type(of: instance), apiMethodNameSEL) {
-            var callback: CYLJSBridgeMessageCallback?
+            let callback = answerCallback(for: message, module: moduleName, method: methodName)
             let resolvedModuleName = moduleName
             let resolvedMethodName = methodName
-            if let callbackId = message.callbackId {
-                // [EN] Only when a callback exists does the result need to be handed to H5.
-                // [CN] 当存在 callback 时，才需要把处理结果交给 H5
-                callback = { responseData in
-                    let response = responseData as? [String: Any]
-                    let callbackMessageResponse = CYLJSBridgeMessage()
-                    callbackMessageResponse.messageType = .callback
-                    callbackMessageResponse.callbackId = callbackId
-                    callbackMessageResponse.frameOrigin = message.frameOrigin
-                    callbackMessageResponse.frameInfo = message.frameInfo
-                    callbackMessageResponse.data = response
-                    CYLJSBridgeLogger.log("Send out", module: resolvedModuleName, method: resolvedMethodName, data: response)
-                    self.dispatchMessageResponse(callbackMessageResponse)
-                }
-            } else if let messageCallback = message.callback {
-                callback = { responseData in
-                    messageCallback(responseData as? [String: Any])
-                }
-            }
 
             CYLJSBridgeLogger.log("Receive", module: moduleName, method: methodName, data: params)
             invokeQueue.addOperation {
@@ -245,6 +245,35 @@ public class CYLJSBridgeMessageDispatcher: NSObject {
             NSLog("CYLJSBridge Error: method %@ is not defined in module %@", methodName, moduleName)
             #endif
             fail(message, "methodNotFound", "\(moduleName).\(methodName)")
+        }
+    }
+
+    private func classModule(_ metaClass: CYLJSBridgeModuleMetaClass?, has method: String) -> Bool {
+        guard let metaClass else { return false }
+        return class_respondsToSelector(metaClass.moduleClass, NSSelectorFromString("\(method):params:responseCallback:"))
+    }
+
+    // [EN] The block that carries a module's answer back: to the page's `callbackId`, or to a native caller; nil when nobody waits.
+    // [CN] 把模块应答送回的 block：发往页面的 `callbackId`，或发给原生调用方；无人等待时为 nil。
+    private func answerCallback(for message: CYLJSBridgeMessage, module: String, method: String) -> CYLJSBridgeMessageCallback? {
+        if let callbackId = message.callbackId {
+            // [EN] Only when a callback exists does the result need to be handed to H5.
+            // [CN] 当存在 callback 时，才需要把处理结果交给 H5
+            return { responseData in
+                let response = responseData as? [String: Any]
+                let callbackMessageResponse = CYLJSBridgeMessage()
+                callbackMessageResponse.messageType = .callback
+                callbackMessageResponse.callbackId = callbackId
+                callbackMessageResponse.frameOrigin = message.frameOrigin
+                callbackMessageResponse.frameInfo = message.frameInfo
+                callbackMessageResponse.data = response
+                CYLJSBridgeLogger.log("Send out", module: module, method: method, data: response)
+                self.dispatchMessageResponse(callbackMessageResponse)
+            }
+        }
+        guard let messageCallback = message.callback else { return nil }
+        return { responseData in
+            messageCallback(responseData as? [String: Any])
         }
     }
 

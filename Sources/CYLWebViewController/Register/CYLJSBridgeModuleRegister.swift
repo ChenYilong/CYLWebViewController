@@ -62,6 +62,27 @@ import ObjectiveC
 }
 
 /**
+ [EN] The handler of a module made from closures. `params` is what a class module would get; `isSync` is true for a
+      synchronous page call and for `CYLJSBridgeEngine.dispatchCall` with a callback: answer those at once. `callback`
+      is nil when nobody waits for an answer, and is called at most once otherwise.
+ [CN] 由闭包构成的模块的处理函数。`params` 与类模块得到的相同；页面的同步调用与带回调的 `CYLJSBridgeEngine.dispatchCall`
+      时 `isSync` 为 true：应立即应答。无人等待应答时 `callback` 为 nil，否则最多调用一次。
+ */
+public typealias CYLJSBridgeClosureModuleHandler = (_ method: String, _ params: [String: Any]?, _ isSync: Bool, _ callback: (([String: Any]?) -> Void)?) -> Void
+
+final class CYLJSBridgeClosureModule {
+    let methods: Set<String>
+    let mapper: [String: String]
+    let handler: CYLJSBridgeClosureModuleHandler
+
+    init(methods: [String], mapper: [String: String], handler: @escaping CYLJSBridgeClosureModuleHandler) {
+        self.methods = Set(methods)
+        self.mapper = mapper
+        self.handler = handler
+    }
+}
+
+/**
  [EN] The module register. Every JSBridge has its own register, kept independent.
  [CN] 模块注册者，每个 JSBridge 有自己单独的注册者，保持独立
  */
@@ -76,6 +97,35 @@ public class CYLJSBridgeModuleRegister: NSObject {
     public init(engine: CYLJSBridgeEngine) {
         self.engine = engine
         super.init()
+    }
+
+    private let closureModules = CYLJSBridgeSafeDictionary()
+
+    /**
+     [EN] Registers a module whose names are known only at run time (a script language's module). A class module of the
+          same name keeps its methods and its mapper; this one adds the rest. The built-in `ajax` and `cookie` modules
+          are refused. The handler is called on the main queue. Registering a name again replaces it.
+     [CN] 注册名称仅在运行时可知的模块（脚本语言的模块）。同名的类模块保留它的方法与映射；本模块只补充其余部分。
+          内置的 `ajax` 与 `cookie` 模块会被拒绝。处理函数在主队列调用。重复注册同一名称会替换它。
+     */
+    @objc(registerModuleWithName:methods:mapper:handler:)
+    @discardableResult
+    public func registerModule(name: String, methods: [String], mapper: [String: String]?, handler: @escaping CYLJSBridgeClosureModuleHandler) -> Bool {
+        guard !name.isEmpty, !CYLJSBridgeEngine.modulesReadingFrameKeys.contains(name) else { return false }
+        closureModules.setObject(CYLJSBridgeClosureModule(methods: methods, mapper: mapper ?? [:], handler: handler), forKey: name as NSString)
+        return true
+    }
+
+    /**
+     [EN] Removes a module registered with closures. [CN] 移除以闭包注册的模块。
+     */
+    @objc(unregisterClosureModuleWithName:)
+    public func unregisterClosureModule(name: String) {
+        closureModules.removeObject(forKey: name as NSString)
+    }
+
+    func closureModule(named name: String) -> CYLJSBridgeClosureModule? {
+        closureModules.object(forKey: name) as? CYLJSBridgeClosureModule
     }
 
     /**
