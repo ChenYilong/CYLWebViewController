@@ -40,14 +40,11 @@ export default function App() {
     let key = 0;
     const seen = { report: null as unknown, ready: 0, states: [] as string[], address: null as string | null, canGoBack: false };
     const register = new CYLJSBridgeModuleRegister();
-    register.registerModule({
-      name: 'demo',
-      methods: {
-        echo: (data, callback) => callback({ text: data?.text ?? '' }),
-        ready: () => ref.current?.dispatchEvent('hello', { from: 'js' }),
-        report: (data) => {
-          seen.report = data;
-        },
+    register.registerModule('demo', {
+      echo: (data, callback) => callback?.({ text: data?.text ?? '' }),
+      ready: () => ref.current?.dispatchEvent('hello', { from: 'js' }),
+      report: (data) => {
+        seen.report = data;
       },
     });
 

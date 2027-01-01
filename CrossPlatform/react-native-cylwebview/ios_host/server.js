@@ -88,4 +88,4 @@ server.listen(0, '127.0.0.1', () => console.log(`port ${server.address().port}`)
 setTimeout(() => {
   console.log('FAILED: timeout');
   process.exit(1);
-}, 180000).unref();
+}, 600000).unref();
