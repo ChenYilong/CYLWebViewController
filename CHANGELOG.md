@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** FIX: a prerendered web view that was taken or discarded is released at once, not after `prerenderLifetime`.
+- **[CN]** FIX：已取走或丢弃的预渲染 WebView 立即释放，不再等到 `prerenderLifetime` 之后。
 - **[EN]** iOS: `CYLWebViewPreloader.prerender` returns Bool; new `discardPrerenderedPages()` and `CYLWebBrowserViewController.showLoadedPage(_:)`.
 - **[CN]** iOS：`CYLWebViewPreloader.prerender` 返回 Bool；新增 `discardPrerenderedPages()` 与 `CYLWebBrowserViewController.showLoadedPage(_:)`。
 - **[EN]** FIX: a prerendered `CYLWebView` taken from the preloader (or expired) no longer loses its navigation delegate.

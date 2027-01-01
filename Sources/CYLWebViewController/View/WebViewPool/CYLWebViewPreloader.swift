@@ -145,8 +145,9 @@ public class CYLWebViewPreloader: NSObject, WKNavigationDelegate {
         configure?(webView)
         webView.navigationDelegate = self
         webView.load(request)
-        DispatchQueue.main.asyncAfter(deadline: .now() + prerenderLifetime) { [weak self] in
-            guard let self = self, let current = self.prerendered[key], current === entry else {
+        DispatchQueue.main.asyncAfter(deadline: .now() + prerenderLifetime) { [weak self, weak entry] in
+            // [EN] Weak: a page that was taken must not live on until this timer fires. [CN] 弱引用：已取走的页面不能因这个定时器而一直存活。
+            guard let self = self, let entry = entry, self.prerendered[key] === entry else {
                 return
             }
             self.prerendered[key] = nil

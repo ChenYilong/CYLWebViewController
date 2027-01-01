@@ -20,7 +20,12 @@ enum CYLFlutterPreloader {
             result(CYLWebViewPreloader.shared.prerender(URLRequest(url: url), webViewClass: CYLWebView.self) { webView in
                 guard let webView = webView as? CYLWebView else { return }
                 webView.mediaCapturePermissionHandler = { _, _, _, decide in decide(.deny) }
-                engines[url.absoluteString] = CYLJSBridgeEngine.bridge(for: webView)
+                let engine = CYLJSBridgeEngine.bridge(for: webView)
+                engines[url.absoluteString] = engine
+                // [EN] A page nobody takes expires; its engine goes with it. [CN] 无人取走的页面会过期；其 engine 一并释放。
+                DispatchQueue.main.asyncAfter(deadline: .now() + CYLWebViewPreloader.shared.prerenderLifetime) { [weak engine] in
+                    if let engine, engines[url.absoluteString] === engine { engines[url.absoluteString] = nil }
+                }
             })
         case "hasFinishedPrerendering":
             result(url.map(CYLWebViewPreloader.shared.hasFinishedPrerendering) ?? false)

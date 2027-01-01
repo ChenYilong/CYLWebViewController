@@ -15,10 +15,11 @@ public final class CYLFlutterWebViewPlugin: NSObject, FlutterPlugin {
     static let configChannelName = "com.cyl.webview/CYLJSBridgeConfig"
 
     /**
-     [EN] Called for the web view of every `CYLWebView` widget created afterwards, before its first load. Register native
+     [EN] Called for the web view of every `CYLWebView` widget created afterwards, before its first load (for a prerendered
+          page: when a widget shows it, after it loaded, so the hidden page has no native modules). Register native
           modules on `engine.moduleRegister` here: only they can answer a sync call, and they win over Dart methods of the
           same name. A page gets no camera and no microphone unless this sets `webView.mediaCapturePermissionHandler`.
-     [CN] 之后创建的每个 `CYLWebView` 组件的 WebView 在首次加载前都会调用它。在此用 `engine.moduleRegister` 注册原生模块：
+     [CN] 之后创建的每个 `CYLWebView` 组件的 WebView 在首次加载前都会调用它（预渲染页面则在组件显示它、即加载完成之后调用，因此隐藏页面没有原生模块）。在此用 `engine.moduleRegister` 注册原生模块：
           只有原生模块能应答同步调用，且优先于同名的 Dart 方法。除非在此设置 `webView.mediaCapturePermissionHandler`，
           页面无法使用摄像头与麦克风。
      */

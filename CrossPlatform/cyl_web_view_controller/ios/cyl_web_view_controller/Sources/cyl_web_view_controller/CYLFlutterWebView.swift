@@ -17,6 +17,8 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
     private var engine: CYLJSBridgeEngine?
     private var prepare: ((CYLWebView, CYLJSBridgeEngine) -> Void)?
     private var usesPrerenderedPages = false
+    // [EN] What this widget took from the pool. Kept here because the pool's holder is weak and already nil in `deinit`. [CN] 本组件从复用池取得的 WebView。复用池的持有者是弱引用，在 `deinit` 中已为 nil，因此在此记录。
+    private var pooledViews: [CYLWebView] = []
     // [EN] Dart registers its modules before the page; a hidden page taken later gets them too. [CN] Dart 在页面之前注册模块；之后取到的隐藏页面同样注册。
     private var modules: [(name: String, methods: [String], mapper: [String: String])] = []
 
@@ -35,11 +37,9 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
     deinit {
         channel.setMethodCallHandler(nil)
         engine?.cancelAjaxRequests()
-        if let webView = browser.currentWebView {
-            webView.stopLoading()
-            // [EN] Back to the pool, which drops a web view that showed a page. [CN] 归还复用池；展示过页面的会被丢弃。
-            if webView.cylHolderObject != nil { CYLWebViewPool.sharedInstance().enqueueWebView(webView) }
-        }
+        browser.currentWebView?.stopLoading()
+        // [EN] Back to the pool, which drops a web view that showed a page. [CN] 归还复用池；展示过页面的会被丢弃。
+        pooledViews.forEach { CYLWebViewPool.sharedInstance().enqueueWebView($0) }
         browser.willMove(toParent: nil)
         browser.view.removeFromSuperview()
         browser.removeFromParent()
@@ -83,6 +83,7 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
             let webView: CYLWebView
             if let pooled {
                 webView = pooled
+                self?.pooledViews.append(pooled)
             } else {
                 let configuration = WKWebViewConfiguration()
                 CYLOfflinePackage.installRegistered(in: configuration)
@@ -178,6 +179,7 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
     private func showPrerendered(_ url: URL) -> Bool {
         guard usesPrerenderedPages, let (webView, hidden) = CYLFlutterPreloader.take(url, holder: self) else { return false }
         engine?.cancelAjaxRequests()
+        pooledViews.append(webView)
         prepare?(webView, hidden)
         modules.forEach { register(module: $0.name, methods: $0.methods, mapper: $0.mapper) }
         browser.showLoadedPage(webView)

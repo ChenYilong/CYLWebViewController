@@ -44,6 +44,19 @@ if (window.CYLJSBridge) start(); else document.addEventListener('CYLJSBridgeRead
 </script></body></html>
 ''';
 
+const countPage = '''
+<!doctype html><html><body><script>
+var tries = 0;
+function count() {
+  CYLJSBridge.call('native', 'alive', {}, function (data) {
+    if (data.count > 1 && ++tries < 50) return setTimeout(count, 200);
+    CYLJSBridge.call('demo', 'report', {alive: data.count});
+  });
+}
+if (window.CYLJSBridge) count(); else document.addEventListener('CYLJSBridgeReady', count);
+</script></body></html>
+''';
+
 const hookPage = '''
 <!doctype html><html><body><script>
 function call(name, data) {
@@ -288,6 +301,60 @@ void main() {
     }
     expect(events['requestFinished']?['status'], 200, reason: '$events');
     await CYLJSBridgeConfig.setAjaxHookEventHandler(null);
+    await tester.pumpWidget(const SizedBox());
+    await server.close(force: true);
+  });
+
+  testWidgets('pooled and prerendered web views are released with their widgets', (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) {
+      request.response.headers.contentType = ContentType.html;
+      request.response.write(request.uri.path == '/count' ? countPage : idlePage);
+      request.response.close();
+    });
+    final base = 'http://127.0.0.1:${server.port}';
+
+    Future<void> waitFor(Future<bool> Function() done, String what) async {
+      var ok = false;
+      for (var i = 0; i < 300 && !(ok = await done()); i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(ok, isTrue, reason: what);
+    }
+
+    Future<void> show(String path, {bool pool = false, bool prerendered = false}) async {
+      final controller = CYLWebViewController();
+      var ready = false;
+      controller.onBridgeReady = () => ready = true;
+      await controller.loadUrl('$base$path');
+      await tester.pumpWidget(Directionality(
+          textDirection: TextDirection.ltr,
+          child: CYLWebView(key: ValueKey(path), controller: controller, useWebViewPool: pool, usePrerenderedPage: prerendered)));
+      await waitFor(() async => ready, '$path is ready');
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    for (var i = 0; i < 3; i++) {
+      await show('/pooled$i', pool: true);
+    }
+    expect(await CYLWebViewPreloader.prerender('$base/early'), isTrue);
+    await waitFor(() => CYLWebViewPreloader.hasFinishedPrerendering('$base/early'), 'the hidden page loads');
+    await show('/early', pool: true, prerendered: true);
+
+    // [EN] A plain widget counts: a pooled one would make the pool take the leaked web views back first. [CN] 用普通组件计数：复用池组件会先让池回收泄漏的 WebView。
+    final controller = CYLWebViewController();
+    Map<Object?, Object?>? report;
+    controller.registerModule(CYLJSBridgeModule(name: 'demo', methods: {
+      'report': (data) async {
+        report = data;
+        return null;
+      },
+    }));
+    await controller.loadUrl('$base/count');
+    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: CYLWebView(controller: controller)));
+    await waitFor(() async => report != null, 'the page counts');
+    expect(report, {'alive': 1});
     await tester.pumpWidget(const SizedBox());
     await server.close(force: true);
   });

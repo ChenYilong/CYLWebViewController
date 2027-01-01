@@ -520,9 +520,9 @@ class CYLWebViewPreloader {
 
 /// [EN] Opt-in HTTPDNS / IP direct connection (Android: `CYLWebViewHttpDns` of the Android library, see
 ///      docs/HTTPDNS-Android.md). Nothing starts until [enable] is called. The app supplies the HTTPDNS answers as IP
-///      literals; a host without a mapping uses the system DNS. On iOS it is `CYLWebHostMapping`; for plain http on iOS 17
-///      see docs/HTTPDNS.md. On other platforms the calls do nothing and [enable] and [isEnabled] return false.
-/// [CN] iOS 上为 `CYLWebHostMapping`；iOS 17 的普通 http 见 docs/HTTPDNS.md。
+///      literals; a host without a mapping uses the system DNS. On iOS it is `CYLWebHostMapping`; on iOS 17.5 a plain http
+///      request does not reach its proxy, so a mapping covers https only there. On other platforms the calls do nothing and [enable] and [isEnabled] return false.
+/// [CN] iOS 上为 `CYLWebHostMapping`；iOS 17.5 上普通 http 请求不经过其代理，映射在那里只覆盖 https。
 /// [CN] 可选启用的 HTTPDNS / IP 直连（Android：Android 库的 `CYLWebViewHttpDns`，见 docs/HTTPDNS-Android.md）。
 ///      调用 [enable] 前什么都不启动。HTTPDNS 的结果由 App 以 IP 字面量传入；没有映射的域名使用系统 DNS。
 ///      其他平台上这些调用不做任何事，[enable] 与 [isEnabled] 返回 false。

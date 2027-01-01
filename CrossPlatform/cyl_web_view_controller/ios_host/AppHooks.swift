@@ -13,7 +13,8 @@ enum CYLHostHooks {
         case "echo":
           callback?(["text": params?["text"] ?? ""])
         case "alive":
-          callback?(["count": webViews.filter { $0() != nil }.count])
+          // [EN] A view that never showed a page may wait in the pool; that is not a leak. [CN] 从未展示页面的 WebView 可以在复用池中等待，不算泄漏。
+          callback?(["count": webViews.compactMap { $0() }.filter { !CYLWebViewPool.sharedInstance().isWaitingInPool($0) }.count])
         case "handleMicrophone":
           webView?.mediaCapturePermissionHandler = { _, _, _, decide in
             microphoneRequests += 1
