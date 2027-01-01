@@ -157,6 +157,16 @@ switches for one embedded page (`showsTabBar`, `showsAddressBar`, `showsSuggesti
 [CN] 进度：iOS 核心新增与 Flutter 插件已完成，并在 iOS 26.5 模拟器上运行（宿主 App 构建通过，集成测试通过）。核心新增：
 单页嵌入开关、有序页面事件、闭包模块、每个页面一次的桥就绪标志（`bridgeReady` 仍是每个 engine 一次）。
 
+Verified 2027-01-01 (Xcode 27.3, iOS 26.5 simulator): package tests 436 passed, 0 failed (on master before the change:
+425 passed, 1 failed, `testNoCacheResourcesAreRequestedEveryTimeAndCachedOnesAreNot`); demo build succeeded;
+`scripts/flutter-ios-host.sh` with a UDID: build and integration test passed. The CI job `flutter-ios` has not run on a
+runner yet. TODO: the React Native iOS side (a Fabric view needs an Objective-C++ file, which needs the owner's decision).
+TODO for Flutter: HTTPDNS, local server, preloader, pool, per-view Ajax values, example on iOS.
+
+[CN] 2027-01-01 验证：包测试 436 通过、0 失败；演示构建成功；Flutter 宿主 App 构建与集成测试通过。CI 任务尚未在 runner 上
+运行。TODO：React Native 的 iOS 部分（Fabric 视图需要一个 Objective-C++ 文件，需负责人决定）；Flutter 的 HTTPDNS、本地服务器、
+预加载、复用池、单视图 Ajax 设置、iOS 上的示例。
+
 ## Rubric / 评分
 
 | | 100 | 60 |
