@@ -13,7 +13,7 @@ set -euo pipefail
 SOURCE=$(cd "${1:?usage: scripts/ci-publish-screenshots.sh <folder>}" && pwd)
 IMAGE_REPO=ChenYilong/ChenYilong
 BRANCH=ci-screenshots
-: "${SCREENSHOT_TOKEN:?the SWIFT_MIRROR_TOKEN secret is not set}"
+[[ -n "${SCREENSHOT_TOKEN:-}" ]] || { echo "::error::The secret SWIFT_MIRROR_TOKEN is empty or missing in $GITHUB_REPOSITORY; nothing pushed." >&2; exit 1; }
 MARKER="<!-- cyl-example-screenshots -->"
 RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 FOLDER="CYLWebViewController/pr-${PR_NUMBER:?}/ios"
@@ -22,15 +22,17 @@ mapfile -t SHOT_PATHS < <(find "$SOURCE" -maxdepth 1 -name "*.png" -size +0 | so
 [[ ${#SHOT_PATHS[@]} -gt 0 ]] || { echo "error: no screenshot in $SOURCE" >&2; exit 1; }
 
 # [EN] Leaves the commit that holds the screenshots at HEAD of $work. Its output is never captured: the commit is read
-#      afterwards with `git rev-parse`, so no other text can reach the image URLs.
+#      afterwards with `git rev-parse`, so no other text can reach the image URLs. It is called with `||`, which turns
+#      `set -e` off inside it, so every step returns on failure itself.
 # [CN] 结束时 $work 的 HEAD 即保存截图的提交。不捕获本函数的输出：之后用 `git rev-parse` 读取提交，其他文字不会进入图片地址。
+#      调用处带 `||`，函数内 `set -e` 失效，因此每一步失败时自行返回。
 work=$(mktemp -d)
 publish() {
   local attempt
-  git -C "$work" init -q
-  git -C "$work" config user.name "github-actions[bot]"
-  git -C "$work" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-  git -C "$work" remote add origin "https://x-access-token:$SCREENSHOT_TOKEN@github.com/$IMAGE_REPO.git"
+  git -C "$work" init -q || return 1
+  git -C "$work" config user.name "github-actions[bot]" || return 1
+  git -C "$work" config user.email "41898282+github-actions[bot]@users.noreply.github.com" || return 1
+  git -C "$work" remote add origin "https://x-access-token:$SCREENSHOT_TOKEN@github.com/$IMAGE_REPO.git" || return 1
   for attempt in 1 2 3 4; do
     # The branch is shared with other projects and already exists: a failed fetch never starts a new history.
     if ! git -C "$work" fetch -q --depth 1 origin "$BRANCH"; then
@@ -38,13 +40,13 @@ publish() {
       sleep $((attempt * 2))
       continue
     fi
-    git -C "$work" checkout -q -f -B "$BRANCH" FETCH_HEAD
-    rm -rf "${work:?}/$FOLDER"
-    mkdir -p "$work/$FOLDER"
-    cp "${SHOT_PATHS[@]}" "$work/$FOLDER/"
-    git -C "$work" add -A
+    git -C "$work" checkout -q -f -B "$BRANCH" FETCH_HEAD || return 1
+    rm -rf "${work:?}/$FOLDER" || return 1
+    mkdir -p "$work/$FOLDER" || return 1
+    cp "${SHOT_PATHS[@]}" "$work/$FOLDER/" || return 1
+    git -C "$work" add -A || return 1
     # Unchanged screenshots leave nothing to commit: the branch head already has them.
-    git -C "$work" diff --cached --quiet || git -C "$work" commit -q -m "Screenshots of $FOLDER from run $GITHUB_RUN_ID of $GITHUB_REPOSITORY"
+    git -C "$work" diff --cached --quiet || git -C "$work" commit -q -m "Screenshots of $FOLDER from run $GITHUB_RUN_ID of $GITHUB_REPOSITORY" || return 1
     if git -C "$work" push -q origin "$BRANCH"; then
       return 0
     fi
@@ -54,11 +56,15 @@ publish() {
   return 1
 }
 
-publish || { echo "error: could not push to $BRANCH of $IMAGE_REPO" >&2; exit 1; }
+publish || { echo "::error::Could not push to $BRANCH of $IMAGE_REPO (token access, branch protection, or a git step above)." >&2; exit 1; }
 SHA=$(git -C "$work" rev-parse HEAD)
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "error: not a commit: $SHA" >&2; exit 1; }
 
 BODY="$MARKER"$'\n'"### Demo screenshots"$'\n\n'
+# [EN] No comment with a broken image: every file must be in the commit. [CN] 不发带坏图的评论：每个文件都必须在提交中。
+for path in "${SHOT_PATHS[@]}"; do
+  git -C "$work" cat-file -e "$SHA:$FOLDER/$(basename "$path")" || { echo "::error::$(basename "$path") is not in commit $SHA" >&2; exit 1; }
+done
 header="|" rule="|" row="|"
 for path in "${SHOT_PATHS[@]}"; do
   shot=$(basename "$path")

@@ -72,12 +72,19 @@ Carthage framework and no release workflow yet). Screenshots: see [PR screenshot
 |:---|---:|:---|
 | Workflow and scripts written / 工作流与脚本 | 40 | 40 |
 | Static checks / 静态检查（`actionlint`、`yamllint`、`shellcheck`） | 15 | 15 |
-| Publish script run against a local bare repository / 发布脚本本地裸仓库运行 | 15 | 0: the script changed; only static checks since |
+| Publish script run against a local bare repository / 发布脚本本地裸仓库运行 | 15 | 15: with a stub `gh`: create, unchanged rerun, failing commit, missing secret |
 | A run on GitHub: screenshots and comment / GitHub 上实际运行 | 30 | 0 |
-| **Total** | **100** | **55** |
+| **Total** | **100** | **70** |
 
-TODO: the owner adds `SWIFT_MIRROR_TOKEN`; then the first run on GitHub (nothing has run there).
-/ owner 添加 `SWIFT_MIRROR_TOKEN` 后在 GitHub 上首次运行（尚未运行过）。
+**Why pull request 83 got no comment (checked 2027-01-02).** The publish step never ran. Both runs (52675155244,
+52679211191) waited for a macOS runner and were cancelled by hand, to hold the live push until the secret existed; the
+pull request was then merged without a rerun. The repository also had no Actions secret, so publish would have failed.
+**[CN]** PR 83 没有评论的原因：发布步骤从未运行。两次运行都在等待 macOS runner 时被手动取消（在密钥就绪前暂缓推送），随后 PR 未重跑即合并；
+本仓库当时也没有任何 Actions 密钥，即使运行也会在发布时失败。
+
+TODO: the owner runs `gh secret set SWIFT_MIRROR_TOKEN -R ChenYilong/CYLWebViewController`; if `publish` already
+failed, `gh run rerun <run-id> --failed` reruns it alone with the screenshots already captured.
+/ owner 设置 `SWIFT_MIRROR_TOKEN`；若 `publish` 已失败，用 `gh run rerun <run-id> --failed` 只重跑发布。
 
 ## Lint (2026-12-26) / 静态检查
 
