@@ -18,7 +18,7 @@ The owner's request carries two parameters. Both are read before the first file 
 | Parameter | Meaning | Default |
 | --- | --- | --- |
 | `OUTPUT_DIR` | Folder, relative to the repository root (or absolute), where the notes, `report.md` and `CHANGES.md` are written | `docs/learn-codebase/notes/` |
-| `SKILLS_DIR` | Folder(s) of the skills that are updated while reading | `.agents/skills/` (maintainer skills) and `docs/skills/` (the integrator skill, see section 8) |
+| `SKILLS_DIR` | Folder(s) of the skills that are updated while reading | `.agents/skills/` (maintainer skills) and `docs/instructions/integrator-skills/` (the integrator skill, see section 8) |
 
 Example request (replace the two values; a mode of `weekly` or `release <tag>` selects the routine in section 7):
 
@@ -26,7 +26,7 @@ Example request (replace the two values; a mode of `weekly` or `release <tag>` s
 Read AGENTS.md and docs/learn-codebase/README.md, then run learn-codebase for this repository.
 Mode: weekly            (or: release <tag>)
 OUTPUT_DIR: docs/learn-codebase/notes/
-SKILLS_DIR: .agents/skills/ docs/skills/
+SKILLS_DIR: .agents/skills/ docs/instructions/integrator-skills/
 Update the notes in OUTPUT_DIR in place (stable file names, no dates in names); re-read only the areas changed since the commit in OUTPUT_DIR/report.md; append one entry to OUTPUT_DIR/CHANGES.md.
 While reading, update the matching skill in SKILLS_DIR as soon as a change is verified (README section 8), not at the end.
 Keep every file under 64 KB. Do not write into ~/.claude-mem/deliverables.
