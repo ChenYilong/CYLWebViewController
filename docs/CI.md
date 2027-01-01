@@ -58,26 +58,29 @@ Carthage framework and no release workflow yet). Screenshots: see [PR screenshot
 - **[CN]** owner 决定（2026-12-30）：截图放到 `ChenYilong/ChenYilong` 仓库，用 `SWIFT_MIRROR_TOKEN` 密钥推送，由 owner 添加到本仓库。
 - **[EN]** `.github/workflows/pr-screenshots.yml` runs on a ready (not draft) pull request that changes `Sources/**`,
   `Package.swift`, `CYLWebViewControllerDemo/**`, `Example-Shared/**`, or the workflow and its scripts. `capture` (macOS,
-  read-only token) builds the demo and `scripts/ci-screenshot-demo.sh` saves the home screen and the browser screen.
-  `publish` runs `scripts/ci-publish-screenshots.sh`: with `SWIFT_MIRROR_TOKEN` (write access to
-  `ChenYilong/ChenYilong`) it commits the PNGs to that repository's `ci-screenshots` branch under `CYLWebViewController/pr-<N>/ios/`, without
-  force push; with `github.token` (`pull-requests: write`) it updates one comment in place. A missing secret or a
-  rejected push fails the job. A pull request from a fork gets no secrets, so `publish` is skipped there.
-- **[CN]** 上述工作流只在非草稿且改动了上列路径的 PR 上运行。`capture`（macOS，只读令牌）构建 Demo 并截取首页与浏览器页面；
-  `publish` 用 `SWIFT_MIRROR_TOKEN`（对 `ChenYilong/ChenYilong` 有写权限）把 PNG 提交到该仓库 `ci-screenshots` 分支的
-  `CYLWebViewController/pr-<N>/ios/`（不强制推送），并用 `github.token`（`pull-requests: write`）原地更新一条评论。缺少密钥或推送被拒时任务失败；
-  fork 的 PR 拿不到密钥，跳过 `publish`。
+  read-only token) builds the demo and `scripts/ci-screenshot-demo.sh` saves the home and browser screenshots. `publish`
+  (Linux) runs three steps: `scripts/ci-publish-screenshots.sh push` with `SWIFT_MIRROR_TOKEN` (the only step that gets
+  it) commits the PNGs to master of `ChenYilong/ChenYilong` as `CYLWebViewController/docs/assets/ci-pr-<N>-<name>.png`,
+  without force push; then `comment` creates or updates one comment with `github.token` (`pull-requests: write`). A
+  missing secret or a refused push fails the job. A pull request from a fork gets no secrets, so `publish` is skipped
+  there. The design follows CollectionViewClassifyMenu (see the section below).
+- **[CN]** 上述工作流只在非草稿且改动了上列路径的 PR 上运行。`capture`（macOS，只读令牌）构建 Demo 并保存首页与浏览器截图；
+  `publish`（Linux）分三步：`scripts/ci-publish-screenshots.sh push` 用 `SWIFT_MIRROR_TOKEN`（唯一拿到它的步骤）把 PNG 以
+  `CYLWebViewController/docs/assets/ci-pr-<N>-<名称>.png` 的名字提交到 `ChenYilong/ChenYilong` 的 master（不强制推送）；然后
+  `comment` 用 `github.token`（`pull-requests: write`）创建或原地更新一条评论。缺少密钥或推送被拒时任务失败；fork 的 PR 拿不到密钥，
+  跳过 `publish`。设计与 CollectionViewClassifyMenu 相同（见下文）。
 
 | Item / 项目 | Points | Status / 状态 |
 |:---|---:|:---|
-| Workflow and scripts written / 工作流与脚本 | 40 | 40 |
-| Static checks / 静态检查（`actionlint`、`yamllint`、`shellcheck`） | 15 | 15 |
-| Publish script run against a local bare repository / 发布脚本本地裸仓库运行 | 15 | 0: the script changed; only static checks since |
+| Workflow and scripts written / 工作流与脚本 | 40 | 40: rewritten to the cvcm design, see the section below / 按 cvcm 设计重写，见下文 |
+| Static checks / 静态检查（`actionlint`、`yamllint`、`shellcheck`） | 15 | 15: `actionlint`, `yamllint`, `shellcheck` and the YAML parse, 2027-01-02 |
+| Publish script run against a local bare repository / 发布脚本本地裸仓库运行 | 15 | 15: `scripts/tests/ci-publish-screenshots-test.sh`, 9 of 9 pass, 2027-01-02 |
 | A run on GitHub: screenshots and comment / GitHub 上实际运行 | 30 | 0 |
-| **Total** | **100** | **55** |
+| **Total** | **100** | **70** |
 
-TODO: the owner adds `SWIFT_MIRROR_TOKEN`; then the first run on GitHub (nothing has run there).
-/ owner 添加 `SWIFT_MIRROR_TOKEN` 后在 GitHub 上首次运行（尚未运行过）。
+TODO: the first run on GitHub waits for the owner's approval of a draft pull request (its head, push and opening) and for
+`SWIFT_MIRROR_TOKEN`, which the owner adds. See the section below.
+/ 在 GitHub 上首次运行需要 owner 批准草稿 PR（其 head、推送与创建）以及 owner 添加的 `SWIFT_MIRROR_TOKEN`。见下文。
 
 ## PR screenshot comments, as CollectionViewClassifyMenu does (2027-01-02) / PR 截图评论对齐 cvcm
 
@@ -90,10 +93,11 @@ Rubric / 评分（100 = DONE，never below 60 / 不低于 60）:
 | Item / 项目 | Points | Status / 状态 |
 |:---|---:|:---|
 | Causes found, with run ids / 原因及运行编号 | 20 | 20 |
-| Port matches cvcm (trigger, concurrency, secret step, image path, marker, table, links) / 移植与 cvcm 一致 | 30 | 0: not written yet |
-| Local checks: `actionlint`, `shellcheck`, YAML parse, script tests / 本地检查 | 15 | 0 |
-| Docs in both languages / 双语文档 | 10 | 0 |
+| Port matches cvcm (trigger, concurrency, secret step, image path, marker, table, links) / 移植与 cvcm 一致 | 30 | 30: see the differences below / 见下文差异 |
+| Local checks: `actionlint`, `shellcheck`, YAML parse, script tests / 本地检查 | 15 | 15 |
+| Docs in both languages / 双语文档 | 10 | 10 |
 | First real comment from a draft pull request on GitHub / 草稿 PR 上的首次真实评论 | 25 | 0 |
+| **Total** | **100** | **75** |
 
 Causes / 原因（checked 2027-01-02, read only, with `gh`）:
 
@@ -106,8 +110,39 @@ Causes / 原因（checked 2027-01-02, read only, with `gh`）:
 - **[EN]** Concurrency: the workflow-level group `pr-screenshots-<N>` covers capture and publish together, so a new push waits behind an older run that still waits for a macOS runner. That delays runs; it did not cancel them, because the newest run 52679211191 was canceled too.
 - **[CN]** 并发：workflow 级组 `pr-screenshots-<N>` 同时覆盖截图与发布，因此新推送要等待仍在等 macOS runner 的旧运行。它造成延迟，但不是取消的原因，因为最新的运行 52679211191 也被取消了。
 
-TODO: port cvcm's design, local checks, and the first comment from a draft pull request (owner approval of its head, push and opening); the owner adds `SWIFT_MIRROR_TOKEN`.
-/ 待办：移植 cvcm 设计、本地检查，以及草稿 PR 的首次评论（需 owner 批准其 head、推送与创建）；owner 添加 `SWIFT_MIRROR_TOKEN`。
+Differences from CollectionViewClassifyMenu / 与 cvcm 的差异:
+
+| Item / 项目 | cvcm | This repository / 本仓库 |
+|:---|:---|:---|
+| Place / 位置 | jobs in `ios.yml`, behind `changes` and `merge-conflict-check` | own workflow `pr-screenshots.yml`; not moved into `ios.yml`, so the required checks do not change |
+| Trigger / 触发 | `pull_request` (opened, synchronize, reopened, ready_for_review), `push` to master, `workflow_dispatch` | `pull_request` with the same types and a `paths:` filter |
+| Change check / 改动检查 | a `needed` step reads the pull request's file list | the `paths:` filter; a pull request without those paths has no run |
+| Concurrency / 并发 | job-level groups, never cancel | job-level groups, never cancel (was one workflow-level group) |
+| Secret / 密钥 | `SWIFT_MIRROR_TOKEN` only in the push step | the same name, only in the `push` step |
+| Image place / 图片位置 | `master`, `CollectionViewClassifyMenu/docs/assets/ci-pr-<N>-<name>.png` | `master`, `CYLWebViewController/docs/assets/ci-pr-<N>-<name>.png` (was branch `ci-screenshots`, `CYLWebViewController/pr-<N>/ios/`) |
+| Push / 推送 | sparse clone without blobs, credential helper, 3 tries | the same; no token in a URL |
+| Marker / 标记 | `<!-- cvcm-example-screenshots -->` | `<!-- cyl-example-screenshots -->` (this repository's name) |
+| Table / 表格 | HTML table, four images per row | the same |
+| Links / 链接 | `master` raw links, footer with the image repository commit | the same; footer also names the run and the `demo-screenshots` artifact |
+| Shrink / 缩小 | `scripts/shrink-screenshots.py`, 603 px (Pillow) | not ported: full-size PNGs, and the comment does not say "shrunk" |
+| Runner / 运行器 | `vars.MACOS_RUNNER`, else `macos-26` | the same, unchanged |
+
+Owner decisions / owner 决定:
+
+- **[EN]** The secret keeps the name `SWIFT_MIRROR_TOKEN`; the owner adds it to this repository. Its value is not touched.
+- **[CN]** 密钥名保持 `SWIFT_MIRROR_TOKEN`，由 owner 添加到本仓库；其值不被触碰。
+- **[EN]** The first comment comes from a draft pull request that carries this port. Its head, push and opening need the owner's approval.
+- **[CN]** 首次评论来自携带本移植的草稿 PR。其 head、推送与创建需要 owner 批准。
+- **[EN]** Not built: a no-token option (images on a branch of this repository through `github.token`). It breaks the attachment rule of `docs/instructions/documentation.md`.
+- **[CN]** 未实现：无令牌方案（经 `github.token` 把图片放到本仓库的分支）。它违反 `docs/instructions/documentation.md` 的附件规则。
+
+Local checks, 2027-01-02 (Mac, before the commit) / 本地检查（2027-01-02，Mac，提交前）:
+
+- **[EN]** Run: `actionlint`, `shellcheck` (the CI set), a Ruby YAML parse of both workflows, `scripts/tests/ci-publish-screenshots-test.sh` (9 of 9), `scripts/tests/ci-docs-only-test.sh`, `node --test scripts/ci-config.test.js` (5 of 5), `scripts/lint.sh shell yaml markdown` (no finding on new lines). Not run: the `capture` job (no runner here), a run on GitHub.
+- **[CN]** 已运行：`actionlint`、`shellcheck`（CI 范围）、两个 workflow 的 Ruby YAML 解析、`scripts/tests/ci-publish-screenshots-test.sh`（9/9）、`scripts/tests/ci-docs-only-test.sh`、`node --test scripts/ci-config.test.js`（5/5）、`scripts/lint.sh shell yaml markdown`（新行无发现）。未运行：`capture` 任务（本机无 runner）与 GitHub 上的运行。
+
+TODO: the first comment from the draft pull request (owner approval of its head, push and opening; `SWIFT_MIRROR_TOKEN` added by the owner). The `capture` job has not run since this change.
+/ 待办：草稿 PR 的首次评论（需 owner 批准其 head、推送与创建；owner 添加 `SWIFT_MIRROR_TOKEN`）。自本次改动以来 `capture` 任务尚未运行。
 
 ## Lint (2026-12-26) / 静态检查
 
