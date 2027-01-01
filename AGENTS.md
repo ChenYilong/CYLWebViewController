@@ -132,7 +132,7 @@ table, no other part of this file may contain links.
 
 ## Learn-codebase runs (tag: `learn-codebase`)
 
-- Before a `learn-codebase` run, read `docs/learn-codebase/README.md` in full, and this tag's file (output folder, claude-mem watch roots, routine).
+- Before a `learn-codebase` run, read `docs/instructions/learn-codebase/README.md` in full, and this tag's file (output folder, claude-mem watch roots, routine).
 - Full rule: at reference of this tag (not required; do not read by default).
 
 ## Skills mirror and Claude plugin, iOS (tag: `skills-mirror`)

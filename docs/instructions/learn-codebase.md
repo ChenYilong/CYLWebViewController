@@ -1,15 +1,15 @@
 # Running learn-codebase: output, claude-mem watch roots, routine (tag: `learn-codebase`)
 
-Moved verbatim on 2026-12-27 from [docs/learn-codebase/README.md](../learn-codebase/README.md) (200-line limit: see
+Moved verbatim on 2026-12-27 from [docs/learn-codebase/README.md](learn-codebase/README.md) (200-line limit: see
 [instructions.md](instructions.md)). Section numbers are those of that guide; a section not found here is in the guide. In the text below, "this folder" means
-`docs/learn-codebase/`.
+`docs/instructions/learn-codebase/`.
 
 ## 3. Running `learn-codebase`: where the output goes
 
 The `learn-codebase` skill has no output path option, and no setting moves only the deliverables folder:
 
 - claude-mem's deliverables bucket is `<data dir>/deliverables/<project>/`. The data folder is `CLAUDE_MEM_DATA_DIR` (default `~/.claude-mem`). Changing it moves **everything** (database, settings, logs), so do not change it for this.
-- **So name the folder in your prompt.** The owner chooses it per request (see "Request format" below); with no path given, use `docs/learn-codebase/notes/`.
+- **So name the folder in your prompt.** The owner chooses it per request (see "Request format" below); with no path given, use `docs/instructions/learn-codebase/notes/`.
 
 #### Request format
 
@@ -17,15 +17,15 @@ The owner's request carries two parameters. Both are read before the first file 
 
 | Parameter | Meaning | Default |
 | --- | --- | --- |
-| `OUTPUT_DIR` | Folder, relative to the repository root (or absolute), where the notes, `report.md` and `CHANGES.md` are written | `docs/learn-codebase/notes/` |
+| `OUTPUT_DIR` | Folder, relative to the repository root (or absolute), where the notes, `report.md` and `CHANGES.md` are written | `docs/instructions/learn-codebase/notes/` |
 | `SKILLS_DIR` | Folder(s) of the skills that are updated while reading | `.agents/skills/` (maintainer skills) and `docs/instructions/integrator-skills/` (the integrator skill, see section 8) |
 
 Example request (replace the two values; a mode of `weekly` or `release <tag>` selects the routine in section 7):
 
 ```text
-Read AGENTS.md and docs/learn-codebase/README.md, then run learn-codebase for this repository.
+Read AGENTS.md and docs/instructions/learn-codebase/README.md, then run learn-codebase for this repository.
 Mode: weekly            (or: release <tag>)
-OUTPUT_DIR: docs/learn-codebase/notes/
+OUTPUT_DIR: docs/instructions/learn-codebase/notes/
 SKILLS_DIR: .agents/skills/ docs/instructions/integrator-skills/
 Update the notes in OUTPUT_DIR in place (stable file names, no dates in names); re-read only the areas changed since the commit in OUTPUT_DIR/report.md; append one entry to OUTPUT_DIR/CHANGES.md.
 While reading, update the matching skill in SKILLS_DIR as soon as a change is verified (README section 8), not at the end.
@@ -36,8 +36,8 @@ Do not commit the notes until I approve.
 How an agent must handle the parameters:
 
 - The `learn-codebase` skill has no output option of its own, so **every agent in the run gets `OUTPUT_DIR` and `SKILLS_DIR` in its own prompt**, verbatim. An agent never chooses another folder.
-- Check `OUTPUT_DIR` before writing: it must stay inside the repository, must not be `~/.claude-mem/deliverables`, and must not be git-ignored (section 3 rules). If it is outside the repository, tell the owner that the memory watch root (section 4) points at `docs/learn-codebase` and will not import it.
-- If `OUTPUT_DIR` is not `docs/learn-codebase/notes/`, say so in `report.md` and in `CHANGES.md`, and tell the owner to add a watch root for it (section 4.1) if the notes should reach claude-mem.
+- Check `OUTPUT_DIR` before writing: it must stay inside the repository, must not be `~/.claude-mem/deliverables`, and must not be git-ignored (section 3 rules). If it is outside the repository, tell the owner that the memory watch root (section 4) points at `docs/instructions/learn-codebase` and will not import it.
+- If `OUTPUT_DIR` is not `docs/instructions/learn-codebase/notes/`, say so in `report.md` and in `CHANGES.md`, and tell the owner to add a watch root for it (section 4.1) if the notes should reach claude-mem.
 - Create `OUTPUT_DIR` when it is missing; never write dates into names.
 
 Rules for the output:
@@ -68,11 +68,11 @@ This setting makes claude-mem import the Markdown files of a folder as memory re
 - Value: a **string** that contains a JSON array, so it is JSON inside JSON:
 
 ```json
-"CLAUDE_MEM_MEMORY_WATCH_ROOTS": "[{\"path\":\"~/code/CYLWebViewController/docs/learn-codebase\",\"project\":\"CYLWebViewController\"}]"
+"CLAUDE_MEM_MEMORY_WATCH_ROOTS": "[{\"path\":\"~/code/CYLWebViewController/docs/instructions/learn-codebase\",\"project\":\"CYLWebViewController\"}]"
 ```
 
 - Each entry needs `path` (absolute, or starting with `~/`) and `project`. At most **8** entries. Other projects may already have entries: **append, never replace**. Another session may edit the file at the same time, so read it right before you write.
-- Point at `docs/learn-codebase`, not at all of `docs/`.
+- Point at `docs/instructions/learn-codebase`, not at all of `docs/`.
 - Per root: only `.md` files, at most 64 KB each, up to 500 files, subfolders about 8 levels deep; symbolic links and names that start with a dot are skipped.
 
 ### 4.1 Add the entry
@@ -83,7 +83,7 @@ Save this as a temporary file outside the repository (for example `add_watch_roo
 import json, os, pathlib, re, subprocess, sys, time
 
 repo = pathlib.Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True, encoding="utf-8").strip())
-folder = repo / "docs" / "learn-codebase"
+folder = repo / "docs" / "instructions" / "learn-codebase"
 project = sys.argv[1] if len(sys.argv) > 1 else repo.name
 data_dir = pathlib.Path(os.environ.get("CLAUDE_MEM_DATA_DIR") or pathlib.Path.home() / ".claude-mem")
 settings = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else data_dir / "settings.json"
@@ -151,7 +151,7 @@ The plan is a run every week and one more before every release, which is 50+ run
 | Repository size | A full copy of the notes per run: grows by the size of the set every week, in a public repository | The size of one set, changing only where code changed |
 | claude-mem search | Every run adds new records with the same file names; a search returns several runs of the same note, and old runs claim things the code no longer does | A file whose content did not change adds nothing; a changed file adds one revision |
 | Staleness | The reader must pick the newest folder; an agent that opens an old one reads stale claims | One path, always the newest; the header names the commit |
-| History | Kept in the folder names | Kept by git (`git log -p -- docs/learn-codebase/notes`) and by `CHANGES.md` |
+| History | Kept in the folder names | Kept by git (`git log -p -- docs/instructions/learn-codebase/notes`) and by `CHANGES.md` |
 | Review cost | The owner reviews the full set again every week | The diff shows only what changed |
 
 **Recommendation: B, one set.** Two cautions apply to B too: claude-mem saves every edit of a watched file as a new revision (section 4.3), so do not rewrite a file that did not change; and keep the watch path and file names stable across computers.

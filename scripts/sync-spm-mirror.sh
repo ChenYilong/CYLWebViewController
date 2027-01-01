@@ -3,7 +3,7 @@
 #
 # Copies Package.swift, Sources/, Tests/, LICENSE, the agent skills (published as .agents/skills/ and docs/skills/) and .claude-plugin/ (each when the commit has it) of a
 #      PUSHED branch of this repository into the same-named branch of the source mirror ChenYilong/CYLWebViewController-Swift
-#      (docs/learn-codebase/README.md, sections 9 and 10). A project that depends on the mirror clones the Swift package and the
+#      (docs/instructions/learn-codebase/README.md, sections 9 and 10). A project that depends on the mirror clones the Swift package and the
 #      agent skills, not the Android, Flutter, React Native, HarmonyOS and Mini Program sources. Never forces a push; the
 #      branch must already be on origin, so the mirror never holds a commit the source does not. Everything in the mirror is
 #      replaced by the archive (a file pushed by hand is deleted by the next sync), and its README.md is written from
@@ -61,7 +61,7 @@ if [ -n "$TAG" ]; then
 fi
 # Package.swift is required; everything else only when the commit has it, so an old commit still syncs. Tests/ stays because the
 # manifest declares test targets with those paths (SwiftPM rejects a manifest whose target folder is missing). The agent skills and
-# the Claude Code plugin manifests travel with the package (docs/learn-codebase/README.md, sections 9 and 10).
+# the Claude Code plugin manifests travel with the package (docs/instructions/learn-codebase/README.md, sections 9 and 10).
 git cat-file -e "$SHA:Package.swift" || { echo "error: $SHA has no Package.swift" >&2; exit 1; }
 PATHS=(Package.swift)
 for extra in Package.resolved Sources Tests LICENSE .agents/skills docs/skills docs/instructions/skills docs/instructions/integrator-skills .claude-plugin; do
