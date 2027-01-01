@@ -74,7 +74,7 @@ Carthage framework and no release workflow yet). Screenshots: see [PR screenshot
 |:---|---:|:---|
 | Workflow and scripts written / 工作流与脚本 | 40 | 40: rewritten to the cvcm design, see the section below / 按 cvcm 设计重写，见下文 |
 | Static checks / 静态检查（`actionlint`、`yamllint`、`shellcheck`） | 15 | 15: `actionlint`, `yamllint`, `shellcheck` and the YAML parse, 2027-01-02 |
-| Publish script run against a local bare repository / 发布脚本本地裸仓库运行 | 15 | 15: `scripts/tests/ci-publish-screenshots-test.sh`, 9 of 9 pass, 2027-01-02 |
+| Publish script run against a local bare repository / 发布脚本本地裸仓库运行 | 15 | 15: `scripts/tests/ci-publish-screenshots-test.sh`, 10 of 10 pass, 2027-01-02 |
 | A run on GitHub: screenshots and comment / GitHub 上实际运行 | 30 | 0 |
 | **Total** | **100** | **70** |
 
@@ -120,7 +120,7 @@ Differences from CollectionViewClassifyMenu / 与 cvcm 的差异:
 | Concurrency / 并发 | job-level groups, never cancel | job-level groups, never cancel (was one workflow-level group) |
 | Secret / 密钥 | `SWIFT_MIRROR_TOKEN` only in the push step | the same name, only in the `push` step |
 | Image place / 图片位置 | `master`, `CollectionViewClassifyMenu/docs/assets/ci-pr-<N>-<name>.png` | `master`, `CYLWebViewController/docs/assets/ci-pr-<N>-<name>.png` (was branch `ci-screenshots`, `CYLWebViewController/pr-<N>/ios/`) |
-| Push / 推送 | sparse clone without blobs, credential helper, 3 tries | the same; no token in a URL |
+| Push / 推送 | sparse clone without blobs, credential helper, 3 tries | the same, with a pause before each retry; no token in a URL; a push that fails once is retried |
 | Marker / 标记 | `<!-- cvcm-example-screenshots -->` | `<!-- cyl-example-screenshots -->` (this repository's name) |
 | Table / 表格 | HTML table, four images per row | the same |
 | Links / 链接 | `master` raw links, footer with the image repository commit | the same; footer also names the run and the `demo-screenshots` artifact |
@@ -138,8 +138,8 @@ Owner decisions / owner 决定:
 
 Local checks, 2027-01-02 (Mac, before the commit) / 本地检查（2027-01-02，Mac，提交前）:
 
-- **[EN]** Run: `actionlint`, `shellcheck` (the CI set), a Ruby YAML parse of both workflows, `scripts/tests/ci-publish-screenshots-test.sh` (9 of 9), `scripts/tests/ci-docs-only-test.sh`, `node --test scripts/ci-config.test.js` (5 of 5), `scripts/lint.sh shell yaml markdown` (no finding on new lines). Not run: the `capture` job (no runner here), a run on GitHub.
-- **[CN]** 已运行：`actionlint`、`shellcheck`（CI 范围）、两个 workflow 的 Ruby YAML 解析、`scripts/tests/ci-publish-screenshots-test.sh`（9/9）、`scripts/tests/ci-docs-only-test.sh`、`node --test scripts/ci-config.test.js`（5/5）、`scripts/lint.sh shell yaml markdown`（新行无发现）。未运行：`capture` 任务（本机无 runner）与 GitHub 上的运行。
+- **[EN]** Run: `actionlint`, `shellcheck` (the CI set), a Ruby YAML parse of both workflows, `scripts/tests/ci-publish-screenshots-test.sh` (10 of 10), `scripts/tests/ci-docs-only-test.sh`, `node --test scripts/ci-config.test.js` (5 of 5), `scripts/lint.sh shell yaml markdown` (no finding on new lines). Not run: the `capture` job (no runner here), a run on GitHub.
+- **[CN]** 已运行：`actionlint`、`shellcheck`（CI 范围）、两个 workflow 的 Ruby YAML 解析、`scripts/tests/ci-publish-screenshots-test.sh`（10/10）、`scripts/tests/ci-docs-only-test.sh`、`node --test scripts/ci-config.test.js`（5/5）、`scripts/lint.sh shell yaml markdown`（新行无发现）。未运行：`capture` 任务（本机无 runner）与 GitHub 上的运行。
 
 TODO: the first comment from the draft pull request (owner approval of its head, push and opening; `SWIFT_MIRROR_TOKEN` added by the owner). The `capture` job has not run since this change.
 / 待办：草稿 PR 的首次评论（需 owner 批准其 head、推送与创建；owner 添加 `SWIFT_MIRROR_TOKEN`）。自本次改动以来 `capture` 任务尚未运行。

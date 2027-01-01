@@ -21,6 +21,7 @@ IMAGE_REPO_URL=${IMAGE_REPO_URL:-https://github.com/ChenYilong/ChenYilong.git}
 ASSETS=CYLWebViewController/docs/assets
 RAW=https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/$ASSETS
 MARKER='<!-- cyl-example-screenshots -->'
+PUSH_RETRY_SECONDS=${PUSH_RETRY_SECONDS:-10}
 CLONE=
 trap 'if [[ -n "$CLONE" ]]; then rm -rf "$CLONE"; fi' EXIT
 
@@ -33,8 +34,9 @@ list_shots() {
   [[ ${#SHOT_PATHS[@]} -gt 0 ]] || { echo "::error::No screenshot under $1" >&2; exit 1; }
 }
 
-# [EN] Commits the screenshots to master of the image repository, replacing this pull request's files, and writes that
-#      commit to GITHUB_OUTPUT. [CN] 把截图提交到图片仓库的 master（替换本 PR 的文件），并把该提交写入 GITHUB_OUTPUT。
+# [EN] Commits the screenshots to master of the image repository, overwriting this pull request's files of the same name,
+#      and writes that commit to GITHUB_OUTPUT. Names that a later run no longer makes stay, as in cvcm.
+# [CN] 把截图提交到图片仓库的 master（覆盖本 PR 同名文件），并把该提交写入 GITHUB_OUTPUT。后续运行不再生成的文件名保留，与 cvcm 相同。
 push() {
   [[ -n "${SCREENSHOT_TOKEN:-}" ]] || { echo "::error::The secret SWIFT_MIRROR_TOKEN is empty; nothing pushed." >&2; exit 1; }
   : "${PR_NUMBER:?}" "${HEAD_SHA:?}" "${GITHUB_OUTPUT:?}"
@@ -68,16 +70,16 @@ push() {
       push -q origin HEAD:master >&2; then
       break
     fi
-    # [EN] Same remote head: the push was refused (no access, branch protection). A new head: another run was first.
-    # [CN] 远端提交未变：推送被拒绝（无权限、分支保护）。远端已前进：另一个运行先推送了。
-    git -C "$CLONE/repo" -c http.version=HTTP/1.1 fetch -q origin master >&2
-    if [[ "$(git -C "$CLONE/repo" rev-parse FETCH_HEAD)" == "$base" ]]; then
-      echo "::error::ChenYilong/ChenYilong refused the push (token access or branch protection); nothing pushed." >&2
-      exit 1
-    fi
-    [[ $attempt -lt 3 ]] || { echo "::error::The push lost the race 3 times; nothing pushed." >&2; exit 1; }
+    # [EN] A refused push is retried on the newest head of master after a pause that grows with each attempt. A lost race
+    #      and a network error look the same here, so both are retried; a missing access fails after the last attempt.
+    # [CN] 推送被拒后，在 master 最新提交上重试，每次等待更久。竞争失败与网络错误在这里无法区分，因此两者都重试；
+    #      没有权限则在最后一次尝试后失败。
+    [[ $attempt -lt 3 ]] || { echo "::error::Could not push to master of ChenYilong/ChenYilong after 3 attempts (token access, branch protection or the network); nothing pushed." >&2; exit 1; }
+    echo "Push attempt $attempt failed; retrying on the newest head of master" >&2
     git -C "$CLONE/repo" reset -q --hard "$base" >&2
-    git -C "$CLONE/repo" -c http.version=HTTP/1.1 pull -q --ff-only origin master >&2
+    sleep $((attempt * PUSH_RETRY_SECONDS))
+    git -C "$CLONE/repo" -c http.version=HTTP/1.1 pull -q --ff-only origin master >&2 \
+      || echo "Pull attempt $attempt failed" >&2
   done
   sha=$(git -C "$CLONE/repo" rev-parse HEAD)
   [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit: $sha" >&2; exit 1; }
