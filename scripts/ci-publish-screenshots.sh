@@ -34,9 +34,17 @@ list_shots() {
   [[ ${#SHOT_PATHS[@]} -gt 0 ]] || { echo "::error::No screenshot under $1" >&2; exit 1; }
 }
 
+# [EN] Reports a failed step as an error line on the run page, then stops the job. [CN] 把失败的步骤报告为运行页面上的错误行，然后停止任务。
+fail_step() {
+  echo "::error::$*" >&2
+  exit 1
+}
+
 # [EN] Commits the screenshots to master of the image repository, overwriting this pull request's files of the same name,
 #      and writes that commit to GITHUB_OUTPUT. Names that a later run no longer makes stay, as in cvcm.
+#      push is called without `||`, so set -e stays on inside it: each known step reports its own failure with fail_step.
 # [CN] 把截图提交到图片仓库的 master（覆盖本 PR 同名文件），并把该提交写入 GITHUB_OUTPUT。后续运行不再生成的文件名保留，与 cvcm 相同。
+#      push 不在 `||` 中调用，因此其中 set -e 仍然生效：每个已知步骤都用 fail_step 报告自己的失败。
 push() {
   [[ -n "${SCREENSHOT_TOKEN:-}" ]] || { echo "::error::The secret SWIFT_MIRROR_TOKEN is empty; nothing pushed." >&2; exit 1; }
   : "${PR_NUMBER:?}" "${HEAD_SHA:?}" "${GITHUB_OUTPUT:?}"
@@ -48,22 +56,24 @@ push() {
   # [CN] 图片仓库很大：不下载 blob 地克隆，只检出本 PR 的文件。
   git -c http.version=HTTP/1.1 clone -q --depth 1 --filter=blob:none --no-checkout --single-branch --branch master \
     "$IMAGE_REPO_URL" "$CLONE/repo" >&2
-  git -C "$CLONE/repo" sparse-checkout set --no-cone "/$ASSETS/$prefix*" >&2
-  git -C "$CLONE/repo" checkout -q master >&2
+  git -C "$CLONE/repo" sparse-checkout set --no-cone "/$ASSETS/$prefix*" >&2 \
+    || fail_step "could not restrict the checkout to this pull request's files"
+  git -C "$CLONE/repo" checkout -q master >&2 || fail_step "could not check out master of $IMAGE_REPO_URL"
   for attempt in 1 2 3; do
     base=$(git -C "$CLONE/repo" rev-parse HEAD)
     mkdir -p "$CLONE/repo/$ASSETS"
     for path in "${SHOT_PATHS[@]}"; do
-      cp "$path" "$CLONE/repo/$ASSETS/$prefix$(basename "$path")"
+      cp "$path" "$CLONE/repo/$ASSETS/$prefix$(basename "$path")" || fail_step "could not copy $(basename "$path")"
     done
-    git -C "$CLONE/repo" add -A -- "$ASSETS" >&2
+    git -C "$CLONE/repo" add -A -- "$ASSETS" >&2 || fail_step "git add failed in the image repository checkout"
     if git -C "$CLONE/repo" diff --cached --quiet; then
       echo "No image changed; nothing to push." >&2
       break
     fi
     git -C "$CLONE/repo" -c user.name='github-actions[bot]' \
       -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-      commit -q -m "chore(ci): demo screenshots of PR $PR_NUMBER at $HEAD_SHA" >&2
+      commit -q -m "chore(ci): demo screenshots of PR $PR_NUMBER at $HEAD_SHA" >&2 \
+      || fail_step "could not commit the screenshots"
     # shellcheck disable=SC2016 # git's own shell expands the variable, so the token never reaches an argument
     if git -C "$CLONE/repo" -c http.version=HTTP/1.1 -c credential.helper= \
       -c 'credential.helper=!f() { echo username=x-access-token; echo "password=$SCREENSHOT_TOKEN"; }; f' \
@@ -76,13 +86,18 @@ push() {
     #      没有权限则在最后一次尝试后失败。
     [[ $attempt -lt 3 ]] || { echo "::error::Could not push to master of ChenYilong/ChenYilong after 3 attempts (token access, branch protection or the network); nothing pushed." >&2; exit 1; }
     echo "Push attempt $attempt failed; retrying on the newest head of master" >&2
-    git -C "$CLONE/repo" reset -q --hard "$base" >&2
+    git -C "$CLONE/repo" reset -q --hard "$base" >&2 || fail_step "could not reset to the previous head"
     sleep $((attempt * PUSH_RETRY_SECONDS))
     git -C "$CLONE/repo" -c http.version=HTTP/1.1 pull -q --ff-only origin master >&2 \
       || echo "Pull attempt $attempt failed" >&2
   done
-  sha=$(git -C "$CLONE/repo" rev-parse HEAD)
-  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit: $sha" >&2; exit 1; }
+  sha=$(git -C "$CLONE/repo" rev-parse HEAD) || fail_step "could not read the commit that holds the screenshots"
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail_step "not a commit: $sha"
+  # [EN] Every image must be in that commit before the comment links to it. [CN] 评论链接图片之前，每张图片都必须在该提交中。
+  for path in "${SHOT_PATHS[@]}"; do
+    git -C "$CLONE/repo" cat-file -e "$sha:$ASSETS/$prefix$(basename "$path")" \
+      || fail_step "$(basename "$path") is not in commit $sha"
+  done
   echo "Image repository commit: $sha" >&2
   echo "sha=$sha" >> "$GITHUB_OUTPUT"
 }
