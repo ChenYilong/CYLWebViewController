@@ -60,7 +60,7 @@ final class HomeViewController: UITableViewController {
         },
         // [EN] Keep new rows at the end: `-CYLDemoOpenRow N` counts rows. [CN] 新条目加在末尾：`-CYLDemoOpenRow N` 按行号计数。
         Row(title: "Web self-check page (shared)", detail: "Example-Shared/web/index.html, the page every platform runs; served by the app") { navigation in
-            HomeViewController.openLocalServer(from: navigation, mapping: [:], path: "/web/index.html")
+            HomeViewController.openLocalServer(from: navigation, mapping: [:], path: "/web/index.html") { DemoReportViewController(url: $0) }
         },
     ]
 
@@ -68,7 +68,8 @@ final class HomeViewController: UITableViewController {
     ///      `mapping` the host mapping is set first. The port is read after the start: it is never fixed.
     /// [CN] 启动 App 自己的 `CYLLocalServer`（惰性启动；会等到服务开始监听）并打开 `path` 页面（默认为本地测试首页）；`mapping` 非空时先设置主机映射。
     ///      端口在启动后读取：从不固定。
-    static func openLocalServer(from navigation: UINavigationController, mapping: [String: String], path: String = "/web/local/index.html") {
+    static func openLocalServer(from navigation: UINavigationController, mapping: [String: String], path: String = "/web/local/index.html",
+                                page: @escaping (String) -> UIViewController = { WebViewController(url: $0) }) {
         do {
             try CYLExampleLocalServer.shared.start()
         } catch {
@@ -78,7 +79,7 @@ final class HomeViewController: UITableViewController {
             return
         }
         let url = CYLExampleLocalServer.shared.origin + CYLExampleLocalServer.shared.resolve(path + "?token={token}")
-        func push() { navigation.pushViewController(WebViewController(url: url), animated: true) }
+        func push() { navigation.pushViewController(page(url), animated: true) }
         if mapping.isEmpty {
             push()
         } else {

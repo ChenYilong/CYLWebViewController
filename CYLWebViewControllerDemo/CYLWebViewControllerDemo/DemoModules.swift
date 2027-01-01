@@ -85,6 +85,12 @@ final class ModuleDefault: NSObject, CYLJSBridgeModule {
     }
 }
 
+extension Notification.Name {
+    /// [EN] The page's self-check results arrived: the object is the web view, `userInfo["results"]` is `[String: Bool]`.
+    /// [CN] 页面自检结果到达：object 为 WebView，`userInfo["results"]` 为 `[String: Bool]`。
+    static let demoSelfCheckReport = Notification.Name("CYLDemoSelfCheckReport")
+}
+
 /// [EN] Module "demo": what the shared pages `web/index.html` (self-check) and `bridge.html` (Showcase) call, as the
 ///      Android example has it. [CN] 模块 "demo"：共享页面 `web/index.html`（自检）与 `bridge.html`（展示）调用的模块，与 Android 示例一致。
 @objc(ModuleDemo)
@@ -111,7 +117,8 @@ final class ModuleDemo: NSObject, CYLJSBridgeModule {
     /// [EN] The page's self-check results. [CN] 页面的自检结果。
     @objc(report:params:responseCallback:)
     func report(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
-        let results = (params ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key)=\(($0.value as? NSNumber)?.boolValue == true)" }
-        NSLog("CYLWebViewDemo report %@", results.joined(separator: " "))
+        let results = (params ?? [:]).mapValues { ($0 as? NSNumber)?.boolValue == true }
+        NSLog("CYLWebViewDemo report %@", results.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))
+        NotificationCenter.default.post(name: .demoSelfCheckReport, object: engine.webView, userInfo: ["results": results])
     }
 }

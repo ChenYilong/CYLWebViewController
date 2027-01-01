@@ -1016,5 +1016,16 @@ to the merge commit after pull request 849 merges.
   `syncCall`、`failure`、`event`、`cookie` 全部为 true（“6 of 6 checks pass”）；iOS 对调用不存在的方法以 `{error, message}` 应答
   （docs/CrossPlatform.md「失败」）。共享页面对所有平台做了修改：没有应答的检查计入结果；任一检查失败时汇总行以红色 “FAIL:” 开头，
   日志行说明该检查在等什么。HarmonyOS 的拷贝由 `scripts/sync-bridge-js.js` 重新生成。
-- TODO (iOS): the `report` data as a CollectionViewClassifyMenu tag list (tag `examples`, rule 14); the screenshot in the image
-  repository.
+- **[EN]** Native tag list (2027-01-01, DONE; tag `examples`, rule 14): the row opens `DemoReportViewController`, the page under a
+  CollectionViewClassifyMenu tag list (default Liquid Glass style) with one tag per `report` entry, green for true and red
+  for false; the module `demo` posts the results as `.demoSelfCheckReport` for its own web view only. Verified on an iPhone
+  17e simulator, iOS 27.3: six green tags, "6 of 6 checks pass". The demo built; `CYLDemoInfoPlistTests` and
+  `CYLLocalServerKitTests` passed. A simulator that had been up for a long time stalled the page after the cookie write
+  (also in the plain `WebViewController`); rebooting it fixed that.
+- **[CN]** 原生 tag 列表（2027-01-01，DONE；tag `examples` 规则 14）：该条目打开 `DemoReportViewController`，页面上方是
+  CollectionViewClassifyMenu tag 列表（默认 Liquid Glass 样式），`report` 的每一项对应一个 tag，true 为绿色、false 为红色；
+  模块 `demo` 以 `.demoSelfCheckReport` 发出结果，仅针对自己的 web view。已在 iOS 27.3 的 iPhone 17e 模拟器上验证：六个绿色
+  tag，“6 of 6 checks pass”。示例编译通过，`CYLDemoInfoPlistTests` 与 `CYLLocalServerKitTests` 通过。长时间未重启的模拟器上
+  页面会在写 cookie 之后停住（普通 `WebViewController` 同样如此），重启模拟器后恢复。
+
+<img src="https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/CYLWebViewController/docs/assets/2027-01-01_iOS-27.3_iPhone17e-sim_36a349bb_web-selfcheck-taglist.png" width="320" alt="Web self-check: tag list of results above the shared page / 结果 tag 列表与共享页面">
