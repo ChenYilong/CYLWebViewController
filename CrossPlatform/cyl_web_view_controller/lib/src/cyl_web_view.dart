@@ -300,7 +300,7 @@ class CYLJSBridgeConfig {
   ///      状态码 400 及以上也算）或 `requestFailed`（`url`、`error`）之一结束；页面中止的请求两者都不上报。
   ///      `pageSwitchedHook`（`enabled`、`url`）：页面切换了自己的 hook。不含请求头、Cookie 与 body。
   static Future<void> setAjaxHookEventHandler(void Function(String event, Map<String, Object?> info)? handler) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS) return;
     _ajaxHookEventHandler = handler;
     _channel.setMethodCallHandler(handler == null ? null : _onNativeCall);
     await _channel.invokeMethod<void>('setAjaxHookEventHandlerEnabled', {'enabled': handler != null});
@@ -320,13 +320,13 @@ class CYLJSBridgeConfig {
   }
 }
 
-/// [EN] A web view with the JSBridge (iOS: one page of `CYLWebBrowserViewController` without tab bar; `useWebViewPool` and
-///      `usePrerenderedPage` are not applied yet. Android: the container of the Android library in a platform view: its `CYLWebView`
+/// [EN] A web view with the JSBridge (iOS: one page of `CYLWebBrowserViewController` without tab bar; `usePrerenderedPage` only without
+///      origin rules, Ajax hook and Ajax values. Android: the container of the Android library in a platform view: its `CYLWebView`
 ///      with the native address field, progress HUD, error page with Retry and pull to refresh). The
 ///      [controller] belongs to one widget and is not exchanged while the widget lives. On other platforms the widget
 ///      shows a text.
 /// [CN] 带 JSBridge 的 WebView（iOS：`CYLWebBrowserViewController` 的单个页面，不带 TabBar；
-///      `useWebViewPool` 与 `usePrerenderedPage` 尚未生效。Android：平台视图中的 Android 库容器：`CYLWebView` 加上原生地址栏、进度 HUD、带“重试”的错误页与下拉刷新）。[controller] 属于一个组件，组件存在期间不可更换。
+///      `usePrerenderedPage` 仅在未设置来源规则、Ajax hook 与 Ajax 值时生效。Android：平台视图中的 Android 库容器：`CYLWebView` 加上原生地址栏、进度 HUD、带“重试”的错误页与下拉刷新）。[controller] 属于一个组件，组件存在期间不可更换。
 ///      其他平台上组件只显示一段文字。
 class CYLWebView extends StatefulWidget {
   const CYLWebView({
@@ -491,27 +491,29 @@ class _CYLWebViewState extends State<CYLWebView> {
 ///      do nothing and return false.
 /// [CN] 离屏预渲染（Android：Android 库的 `CYLWebViewPreloader`）。[prerender] 在取自复用池的隐藏 WebView 中加载页面；
 ///      设置了 `usePrerenderedPage: true` 的 [CYLWebView] 在其 controller 加载同一地址时直接显示它。页面脚本在隐藏期间就会运行。
-///      其他平台上这些调用不做任何事并返回 false。
+///      Android 与 iOS 之外的平台上这些调用不做任何事并返回 false。
 class CYLWebViewPreloader {
   CYLWebViewPreloader._();
+
+  static bool get _hasPreloader => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
   static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLWebViewPreloader');
 
   /// [EN] Starts to load [url] off screen. False when it is prerendered already. [CN] 开始离屏加载 [url]；已在预渲染时返回 false。
   static Future<bool> prerender(String url) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!_hasPreloader) return false;
     return await _channel.invokeMethod<bool>('prerender', {'url': url}) ?? false;
   }
 
   /// [EN] True when the hidden page of [url] has finished loading. [CN] [url] 的隐藏页面加载完成后为 true。
   static Future<bool> hasFinishedPrerendering(String url) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!_hasPreloader) return false;
     return await _channel.invokeMethod<bool>('hasFinishedPrerendering', {'url': url}) ?? false;
   }
 
   /// [EN] Gives every page that was not shown back to the pool. [CN] 把所有未被显示的预渲染页面归还复用池。
   static Future<void> discardPrerenderedPages() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasPreloader) return;
     await _channel.invokeMethod<void>('discardPrerenderedPages');
   }
 }

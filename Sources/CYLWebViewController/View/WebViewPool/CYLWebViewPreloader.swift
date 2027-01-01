@@ -130,12 +130,15 @@ public class CYLWebViewPreloader: NSObject, WKNavigationDelegate {
      [CN] 离屏渲染页面：从复用池取出 `webViewClass` 的 WebView，调用 `configure`（创建 bridge、开启 hook），然后加载
      [CN] `request`。`takePrerenderedWebView(for:holder:)` 只发放一次；超过 `prerenderLifetime` 未被取走的 WebView
      [CN] 归还复用池。每个 URL 一个页面。页面在隐藏期间就会执行脚本：只用于可以在用户看到之前启动的页面。
+     [EN] False when nothing was started: the URL is prerendered already, or the pool gave no web view.
+     [CN] 未启动时返回 false：该 URL 已在预渲染，或复用池没有给出 WebView。
      */
     @objc(prerenderRequest:webViewClass:configure:)
-    public func prerender(_ request: URLRequest, webViewClass: AnyClass, configure: ((WKWebView) -> Void)?) {
+    @discardableResult
+    public func prerender(_ request: URLRequest, webViewClass: AnyClass, configure: ((WKWebView) -> Void)?) -> Bool {
         guard let key = request.url?.absoluteString, prerendered[key] == nil,
               let webView = CYLWebViewPool.sharedInstance().dequeueWebView(with: webViewClass, webViewHolder: self) else {
-            return
+            return false
         }
         let entry = Prerendered(webView: webView)
         prerendered[key] = entry
@@ -147,9 +150,26 @@ public class CYLWebViewPreloader: NSObject, WKNavigationDelegate {
                 return
             }
             self.prerendered[key] = nil
-            entry.webView.navigationDelegate = nil
-            CYLWebViewPool.sharedInstance().enqueueWebView(entry.webView)
+            self.release(entry)
         }
+        return true
+    }
+
+    /// [EN] Gives every prerendered web view that was not taken back to the pool. [CN] 把所有未被取走的预渲染 WebView 归还复用池。
+    @objc public func discardPrerenderedPages() {
+        let entries = Array(prerendered.values)
+        prerendered.removeAll()
+        entries.forEach(release)
+    }
+
+    private func release(_ entry: Prerendered) {
+        detach(entry.webView)
+        CYLWebViewPool.sharedInstance().enqueueWebView(entry.webView)
+    }
+
+    // [EN] `CYLWebView` stays its own navigation delegate; nil would cut it off from WebKit. [CN] `CYLWebView` 保持为自己的 navigation delegate；设为 nil 会使它与 WebKit 断开。
+    private func detach(_ webView: WKWebView) {
+        webView.navigationDelegate = (webView as? CYLWebView).map { $0 as WKNavigationDelegate }
     }
 
     /// [EN] Whether the page of `url` is prerendered and has finished loading.
@@ -170,7 +190,7 @@ public class CYLWebViewPreloader: NSObject, WKNavigationDelegate {
         guard let entry = prerendered.removeValue(forKey: url.absoluteString) else {
             return nil
         }
-        entry.webView.navigationDelegate = nil
+        detach(entry.webView)
         entry.webView.cylHolderObject = holder
         return entry.webView
     }

@@ -36,15 +36,52 @@ public final class CYLFlutterWebViewPlugin: NSObject, FlutterPlugin {
             .setMethodCallHandler(CYLFlutterHttpDns.handle)
         FlutterMethodChannel(name: CYLFlutterLocalServer.channelName, binaryMessenger: registrar.messenger())
             .setMethodCallHandler(plugin.localServer.handle)
+        FlutterMethodChannel(name: CYLFlutterPreloader.channelName, binaryMessenger: registrar.messenger())
+            .setMethodCallHandler(CYLFlutterPreloader.handle)
         registrar.publish(plugin)
         registrar.register(CYLFlutterWebViewFactory(messenger: registrar.messenger()), withId: viewType)
     }
 
+    // [EN] Which plugin instance set the library's one handler, so another engine's is not cleared. [CN] 记录库的唯一回调由哪个插件实例设置，避免清除其他引擎的回调。
+    private static weak var eventOwner: CYLFlutterWebViewPlugin?
+
+    private func setAjaxHookEvents(_ enabled: Bool) {
+        guard enabled else {
+            if Self.eventOwner === self { CYLJSBridgeConfig.ajaxHookEventHandler = nil }
+            return
+        }
+        Self.eventOwner = self
+        CYLJSBridgeConfig.ajaxHookEventHandler = { [weak channel = configChannel] event, info in
+            let name: String
+            switch event {
+            case .requestFailed: name = "requestFailed"
+            case .pageSwitchedHook: name = "pageSwitchedHook"
+            case .requestFinished: name = "requestFinished"
+            @unknown default: return
+            }
+            // [EN] A message carries plain values only. [CN] 消息只能携带基本类型。
+            let values = info.mapValues { value -> Any in
+                if value is String || value is NSNumber { return value }
+                return (value as? URL)?.absoluteString ?? (value as? Error)?.localizedDescription ?? "\(value)"
+            }
+            let send = { channel?.invokeMethod("ajaxHookEvent", arguments: ["event": name, "info": values]) }
+            if Thread.isMainThread { send() } else { DispatchQueue.main.async { send() } }
+        }
+    }
+
     public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+        setAjaxHookEvents(false)
         localServer.close()
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        if call.method == "setAjaxHookEventHandlerEnabled" {
+            guard let enabled = (call.arguments as? [String: Any])?["enabled"] as? Bool else {
+                return result(FlutterError(code: "bad_args", message: "enabled must be a boolean", details: nil))
+            }
+            setAjaxHookEvents(enabled)
+            return result(nil)
+        }
         guard call.method == "setAjaxHookIncludedPageRules" || call.method == "setAjaxHookExcludedPageRules" else {
             return result(FlutterMethodNotImplemented)
         }

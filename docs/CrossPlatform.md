@@ -159,17 +159,28 @@ switches for one embedded page (`showsTabBar`, `showsAddressBar`, `showsSuggesti
 [CN] 进度：iOS 核心新增与 Flutter 插件已完成，并在 iOS 26.5 模拟器上运行（宿主 App 构建通过，集成测试通过）。核心新增：
 单页嵌入开关、有序页面事件、闭包模块、每个页面一次的桥就绪标志（`bridgeReady` 仍是每个 engine 一次）。
 
-Verified 2027-01-01 (Xcode 27.3, iOS 26.5 simulator): package tests 436 passed, 0 failed (on master before the change:
-425 passed, 1 failed, `testNoCacheResourcesAreRequestedEveryTimeAndCachedOnesAreNot`); demo build succeeded;
-`scripts/flutter-ios-host.sh` with a UDID: build and integration test passed. The CI job `flutter-ios` has not run on a
-runner yet. TODO: the React Native iOS side, which waits for the owner. Read in React Native 0.88's sources, not built: the CLI
-autolinks an iOS dependency only when it has a podspec, and a Fabric component view is an Objective-C++ class. A
-Swift-only view through the legacy interop layer was not tried.
-TODO for Flutter: HTTPDNS, local server, preloader, pool, per-view Ajax values, example on iOS.
+Later on 2027-01-01, added and run through `scripts/flutter-ios-host.sh` (6 integration tests passed): HTTPDNS, local
+server (`CYLLocalServer.allowedHosts`, `addExampleRoutes()`), Ajax values per web view, pool, prerender
+(`showLoadedPage`, `discardPrerenderedPages`) and Ajax hook events.
 
-[CN] 2027-01-01 验证：包测试 436 通过、0 失败；演示构建成功；Flutter 宿主 App 构建与集成测试通过。CI 任务尚未在 runner 上
-运行。TODO：React Native 的 iOS 部分，等待负责人决定。依据 React Native 0.88 源码（未构建验证）：CLI 仅在依赖带有 podspec 时才在 iOS 上自动链接，且 Fabric 组件视图是 Objective-C++ 类；未尝试经旧版互操作层的纯 Swift 视图。Flutter 的 HTTPDNS、本地服务器、
-预加载、复用池、单视图 Ajax 设置、iOS 上的示例。
+Verified 2027-01-01 (Xcode 27.3, iOS 26.5 simulator): demo build and package tests (count in the task report); the CI job
+`flutter-ios` has not run on a runner yet.
+
+TODO for Flutter: the example app on iOS (it needs Swift packages of the search and tag list sibling plugins, which are
+other repositories).
+
+TODO: the React Native iOS side, which waits for the owner. Read in React Native 0.88's sources, not built: the CLI
+autolinks an iOS dependency only when it has a podspec, and a Fabric component view is an Objective-C++ class. Files it
+would need under `CrossPlatform/react-native-cylwebview/`: `Cylwebview.podspec` (message only),
+`ios/Component/CylwebviewView.h` and `.mm`, a protocol header in `ios/BridgeAPI/`, and an Objective-C file with
+`RCT_EXTERN_REMAP_MODULE` for the native modules; the rest is `ios/Package.swift`, Swift and TypeScript.
+
+[CN] 2027-01-01 之后又完成并经 `scripts/flutter-ios-host.sh` 运行（6 个集成测试通过）：HTTPDNS、本地服务器、单视图 Ajax 设置、
+复用池、预渲染、Ajax hook 事件。CI 任务尚未在 runner 上运行。TODO：Flutter 示例 App 的 iOS 版（需要其他仓库中搜索与标签列表
+插件的 Swift 包）。TODO：React Native 的 iOS 部分，等待负责人决定。依据 React Native 0.88 源码（未构建验证）：CLI 仅在依赖带有
+podspec 时才在 iOS 上自动链接，且 Fabric 组件视图是 Objective-C++ 类。所需文件：仅含说明的 `Cylwebview.podspec`、
+`ios/Component/CylwebviewView.h` 与 `.mm`、`ios/BridgeAPI/` 中的协议头文件、含 `RCT_EXTERN_REMAP_MODULE` 的 Objective-C 文件；
+其余为 `ios/Package.swift`、Swift 与 TypeScript。
 
 ## Rubric / 评分
 

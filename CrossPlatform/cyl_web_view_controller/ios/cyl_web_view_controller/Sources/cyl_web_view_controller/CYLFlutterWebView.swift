@@ -15,6 +15,10 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
     private let hostView: CYLFlutterHostView
     // [EN] The web view holds its engine weakly. [CN] WebView 弱引用它的 engine。
     private var engine: CYLJSBridgeEngine?
+    private var prepare: ((CYLWebView, CYLJSBridgeEngine) -> Void)?
+    private var usesPrerenderedPages = false
+    // [EN] Dart registers its modules before the page; a hidden page taken later gets them too. [CN] Dart 在页面之前注册模块；之后取到的隐藏页面同样注册。
+    private var modules: [(name: String, methods: [String], mapper: [String: String])] = []
 
     init(frame: CGRect, viewId: Int64, params: [String: Any], messenger: FlutterBinaryMessenger) {
         channel = FlutterMethodChannel(name: "\(CYLFlutterWebViewPlugin.viewType)/\(viewId)", binaryMessenger: messenger)
@@ -31,7 +35,11 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
     deinit {
         channel.setMethodCallHandler(nil)
         engine?.cancelAjaxRequests()
-        browser.currentWebView?.stopLoading()
+        if let webView = browser.currentWebView {
+            webView.stopLoading()
+            // [EN] Back to the pool, which drops a web view that showed a page. [CN] 归还复用池；展示过页面的会被丢弃。
+            if webView.cylHolderObject != nil { CYLWebViewPool.sharedInstance().enqueueWebView(webView) }
+        }
         browser.willMove(toParent: nil)
         browser.view.removeFromSuperview()
         browser.removeFromParent()
@@ -55,13 +63,12 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
         let ajaxHook = params["enableAjaxHook"] as? Bool ?? false
         let sameSiteHosts = (params["ajaxSameSiteHosts"] as? [Any])?.compactMap { $0 as? String } ?? []
         let maxResponseBytes = (params["ajaxMaxResponseBytes"] as? NSNumber)?.int64Value ?? 0
-        browser.makeWebView = { [weak self] in
-            let configuration = WKWebViewConfiguration()
-            CYLOfflinePackage.installRegistered(in: configuration)
-            let webView = CYLWebView(frame: .zero, configuration: configuration)
+        let usesPool = params["useWebViewPool"] as? Bool ?? false
+        // [EN] A hidden page was made with the default settings, so it is used only by a widget with those. [CN] 隐藏页面按默认设置创建，因此只有默认设置的组件使用它。
+        usesPrerenderedPages = params["usePrerenderedPage"] as? Bool == true && rules == nil && !ajaxHook && sameSiteHosts.isEmpty && maxResponseBytes == 0
+        prepare = { [weak self] webView, engine in
             // [EN] As on Android, a page gets camera and microphone only when the app allows it. [CN] 与 Android 一致：App 允许后页面才能用摄像头与麦克风。
             webView.mediaCapturePermissionHandler = { _, _, _, decide in decide(.deny) }
-            let engine = CYLJSBridgeEngine.bridge(for: webView)
             if let rules { engine.allowedOriginRules = rules }
             engine.config.enableAjaxHook = ajaxHook
             if !sameSiteHosts.isEmpty { engine.config.ajaxSameSiteHosts = sameSiteHosts }
@@ -69,6 +76,19 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
             engine.pageBridgeReadyCallback = { [weak self] _ in self?.channel.invokeMethod("bridgeReady", arguments: nil) }
             self?.engine = engine
             CYLFlutterWebViewPlugin.onWebViewCreated?(webView, engine)
+        }
+        browser.makeWebView = { [weak self] in
+            // [EN] The pool hands out web views made ahead; one that has shown a page is not used again. [CN] 复用池发放提前创建的 WebView；展示过页面的不再使用。
+            let pooled = usesPool ? CYLWebViewPool.sharedInstance().dequeueWebView(with: CYLWebView.self, webViewHolder: self) as? CYLWebView : nil
+            let webView: CYLWebView
+            if let pooled {
+                webView = pooled
+            } else {
+                let configuration = WKWebViewConfiguration()
+                CYLOfflinePackage.installRegistered(in: configuration)
+                webView = CYLWebView(frame: .zero, configuration: configuration)
+            }
+            self?.prepare?(webView, CYLJSBridgeEngine.bridge(for: webView))
             return webView
         }
         browser.pageEventHandler = { [weak self] in self?.send($0) }
@@ -111,12 +131,13 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
             guard let name = arguments["name"] as? String, !name.isEmpty else { return missing("a name") }
             let methods = (arguments["methods"] as? [Any])?.compactMap { $0 as? String } ?? []
             let mapper = (arguments["mapper"] as? [String: Any])?.compactMapValues { $0 as? String } ?? [:]
+            modules.append((name, methods, mapper))
             register(module: name, methods: methods, mapper: mapper)
             result(nil)
         case "loadUrl":
             guard let text = arguments["url"] as? String else { return missing("a url") }
             if let url = URL(string: text), url.scheme != nil {
-                browser.loadPage(url)
+                if !showPrerendered(url) { browser.loadPage(url) }
             } else {
                 sendLoadState("failed", url: text, description: "not a URL")
                 sendLoadState("finished", url: text)
@@ -152,6 +173,17 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
         default:
             result(FlutterMethodNotImplemented)
         }
+    }
+
+    private func showPrerendered(_ url: URL) -> Bool {
+        guard usesPrerenderedPages, let (webView, hidden) = CYLFlutterPreloader.take(url, holder: self) else { return false }
+        engine?.cancelAjaxRequests()
+        prepare?(webView, hidden)
+        modules.forEach { register(module: $0.name, methods: $0.methods, mapper: $0.mapper) }
+        browser.showLoadedPage(webView)
+        // [EN] Its first message came while it was hidden. [CN] 它的首条消息在隐藏期间已到达。
+        if hidden.isPageBridgeReady { channel.invokeMethod("bridgeReady", arguments: nil) }
+        return true
     }
 
     // [EN] A class module the app registered under the same name keeps its methods (the library's merge rule). A sync call is

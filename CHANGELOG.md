@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** iOS: `CYLWebViewPreloader.prerender` returns Bool; new `discardPrerenderedPages()` and `CYLWebBrowserViewController.showLoadedPage(_:)`.
+- **[CN]** iOS：`CYLWebViewPreloader.prerender` 返回 Bool；新增 `discardPrerenderedPages()` 与 `CYLWebBrowserViewController.showLoadedPage(_:)`。
+- **[EN]** FIX: a prerendered `CYLWebView` taken from the preloader (or expired) no longer loses its navigation delegate.
+- **[CN]** FIX：从预加载器取出（或过期）的预渲染 `CYLWebView` 不再丢失 navigation delegate。
 - **[EN]** iOS local server: `allowedHosts` (other `Host` names get a 403; off by default) and `addExampleRoutes()`, which the demo now uses.
 - **[CN]** iOS 本地服务器：新增 `allowedHosts`（其他 `Host` 名返回 403，默认关闭）与 `addExampleRoutes()`，演示 App 现使用它。
 - **[EN]** iOS: `CYLWebHostMapping.connectTimeout` (seconds, default 10).

@@ -385,7 +385,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  test('the ajax hook event handler receives requestFinished, on Android only', () async {
+  test('the ajax hook event handler receives requestFinished, on Android and iOS only', () async {
     const config = MethodChannel('com.cyl.webview/CYLJSBridgeConfig');
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(config, (call) async {

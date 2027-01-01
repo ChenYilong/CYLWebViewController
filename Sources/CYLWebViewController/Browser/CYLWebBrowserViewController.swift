@@ -444,6 +444,30 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         loadViewIfNeeded()
         isOpeningPage = false
         let webView = makeWebView()
+        addPage(webView)
+        if let url {
+            _ = webView.load(URLRequest(url: url))
+        }
+        return webView
+    }
+
+    /**
+     [EN] Puts a web view that has loaded, or is loading, its page (for example from `CYLWebViewPreloader`) in place of the page on screen. Nothing is requested again.
+     [CN] 用一个已加载或正在加载页面的 WebView（例如来自 `CYLWebViewPreloader`）替换当前页面。不会重新请求。
+     */
+    @objc public func showLoadedPage(_ webView: CYLWebView) {
+        loadViewIfNeeded()
+        let replaced = currentWebView
+        addPage(webView)
+        if let replaced, replaced !== webView { webViews.removeAll { $0 === replaced } }
+        updateState()
+        if !webView.isLoading {
+            reportStarted(webView.url?.absoluteString)
+            reportFinished()
+        }
+    }
+
+    private func addPage(_ webView: CYLWebView) {
         webView.allowsBackForwardNavigationGestures = allowsBackForwardNavigationGestures
         webViews.append(webView)
         // [EN] The browser hears the failures of the page through the web view's failure handler, so the app's own
@@ -465,10 +489,6 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             CYLWebBrowserViewController.pageTeardownCount += 1
         }
         showPage(at: webViews.count - 1)
-        if let url {
-            _ = webView.load(URLRequest(url: url))
-        }
-        return webView
     }
 
     private func applyRefreshHandler(_ webView: CYLWebView) {

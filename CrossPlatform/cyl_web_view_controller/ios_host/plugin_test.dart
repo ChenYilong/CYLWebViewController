@@ -37,6 +37,13 @@ if (window.CYLJSBridge) start(); else document.addEventListener('CYLJSBridgeRead
 </script></body></html>
 ''';
 
+const fetchPage = '''
+<!doctype html><html><body><script>
+function start() { fetch('/data'); }
+if (window.CYLJSBridge) start(); else document.addEventListener('CYLJSBridgeReady', start);
+</script></body></html>
+''';
+
 const hookPage = '''
 <!doctype html><html><body><script>
 function call(name, data) {
@@ -216,5 +223,72 @@ void main() {
     await CYLLocalServer.stop();
     expect(await CYLLocalServer.isRunning(), isFalse);
     client.close();
+  });
+
+  testWidgets('a prerendered page is shown without a second request, and a pooled web view works', (tester) async {
+    var requests = 0;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) {
+      if (request.uri.path == '/hidden') requests++;
+      request.response.headers.contentType = ContentType.html;
+      request.response.write(idlePage);
+      request.response.close();
+    });
+
+    Future<void> waitFor(Future<bool> Function() done, String what) async {
+      var ok = false;
+      for (var i = 0; i < 300 && !(ok = await done()); i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(ok, isTrue, reason: what);
+    }
+
+    Future<void> show(String path, {bool pool = false, bool prerendered = false}) async {
+      final controller = CYLWebViewController();
+      var ready = false;
+      controller.onBridgeReady = () => ready = true;
+      final phases = <CYLWebViewLoadPhase>[];
+      controller.onLoadStateChanged = (state) => phases.add(state.phase);
+      await controller.loadUrl('http://127.0.0.1:${server.port}$path');
+      await tester.pumpWidget(Directionality(
+          textDirection: TextDirection.ltr,
+          child: CYLWebView(key: ValueKey(path), controller: controller, useWebViewPool: pool, usePrerenderedPage: prerendered)));
+      await waitFor(() async => ready && phases.contains(CYLWebViewLoadPhase.finished), '$path is ready; $phases');
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    final hidden = 'http://127.0.0.1:${server.port}/hidden';
+    expect(await CYLWebViewPreloader.prerender(hidden), isTrue);
+    await waitFor(() => CYLWebViewPreloader.hasFinishedPrerendering(hidden), 'the hidden page loads');
+    await show('/hidden', prerendered: true);
+    expect(requests, 1);
+    await show('/pooled-one', pool: true);
+    await show('/pooled-two', pool: true);
+    await CYLWebViewPreloader.discardPrerenderedPages();
+    await server.close(force: true);
+  });
+
+  testWidgets('a hooked request is reported as an Ajax hook event', (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) {
+      request.response.headers.contentType = ContentType.html;
+      request.response.write(request.uri.path == '/data' ? 'data' : fetchPage);
+      request.response.close();
+    });
+    final events = <String, Map<String, Object?>>{};
+    await CYLJSBridgeConfig.setAjaxHookEventHandler((event, info) => events[event] = info);
+    final controller = CYLWebViewController();
+    await controller.loadUrl('http://127.0.0.1:${server.port}/');
+    await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr, child: CYLWebView(controller: controller, enableAjaxHook: true)));
+    for (var i = 0; i < 300 && !events.containsKey('requestFinished'); i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(events['requestFinished']?['status'], 200, reason: '$events');
+    await CYLJSBridgeConfig.setAjaxHookEventHandler(null);
+    await tester.pumpWidget(const SizedBox());
+    await server.close(force: true);
   });
 }
