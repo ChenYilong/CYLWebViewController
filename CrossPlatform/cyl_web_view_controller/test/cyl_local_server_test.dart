@@ -23,7 +23,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  test('start, origin, isRunning and stop on Android', () async {
+  test('start, origin, isRunning and stop on Android and iOS', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final server = await CYLLocalServer.start(token: 't');
     expect(server!.port, 4321);
@@ -42,7 +42,7 @@ void main() {
   });
 
   test('on another platform there is no server and nothing is sent', () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     expect(await CYLLocalServer.start(), isNull);
     expect(await CYLLocalServer.isRunning(), isFalse);
     await CYLLocalServer.stop();

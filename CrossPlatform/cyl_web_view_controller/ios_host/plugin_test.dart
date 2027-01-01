@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cyl_web_view_controller/cyl_web_view_controller.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -197,5 +198,23 @@ void main() {
     expect(await CYLWebViewHttpDns.isEnabled(), isFalse);
     await tester.pumpWidget(const SizedBox());
     await server.close(force: true);
+  });
+
+  testWidgets('the local server answers with its token and a second token is refused', (tester) async {
+    final server = (await CYLLocalServer.start(exampleRoutes: true))!;
+    final client = HttpClient();
+    Future<int> status(String path) async {
+      final response = await (await client.getUrl(Uri.parse('${server.origin()}$path'))).close();
+      await response.drain<void>();
+      return response.statusCode;
+    }
+
+    expect(await status('/status/418'), 403);
+    expect(await status('/status/418?token=${server.token}'), 418);
+    await expectLater(CYLLocalServer.start(token: 'other', exampleRoutes: true), throwsA(isA<PlatformException>()));
+    expect(await CYLLocalServer.isRunning(), isTrue);
+    await CYLLocalServer.stop();
+    expect(await CYLLocalServer.isRunning(), isFalse);
+    client.close();
   });
 }

@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** iOS local server: `allowedHosts` (other `Host` names get a 403; off by default) and `addExampleRoutes()`, which the demo now uses.
+- **[CN]** iOS 本地服务器：新增 `allowedHosts`（其他 `Host` 名返回 403，默认关闭）与 `addExampleRoutes()`，演示 App 现使用它。
 - **[EN]** iOS: `CYLWebHostMapping.connectTimeout` (seconds, default 10).
 - **[CN]** iOS：`CYLWebHostMapping.connectTimeout`（秒，默认 10）。
 - **[EN]** iOS: `engine.config.ajaxSameSiteHosts` and `engine.config.ajaxMaxResponseBytes` set the two Ajax hook values for one web view; unset, the static values apply as before.

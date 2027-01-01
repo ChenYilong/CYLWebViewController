@@ -25,6 +25,7 @@ public final class CYLFlutterWebViewPlugin: NSObject, FlutterPlugin {
     public static var onWebViewCreated: ((CYLWebView, CYLJSBridgeEngine) -> Void)?
 
     private var configChannel: FlutterMethodChannel?
+    private let localServer = CYLFlutterLocalServer()
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         let plugin = CYLFlutterWebViewPlugin()
@@ -33,7 +34,14 @@ public final class CYLFlutterWebViewPlugin: NSObject, FlutterPlugin {
         registrar.addMethodCallDelegate(plugin, channel: channel)
         FlutterMethodChannel(name: CYLFlutterHttpDns.channelName, binaryMessenger: registrar.messenger())
             .setMethodCallHandler(CYLFlutterHttpDns.handle)
+        FlutterMethodChannel(name: CYLFlutterLocalServer.channelName, binaryMessenger: registrar.messenger())
+            .setMethodCallHandler(plugin.localServer.handle)
+        registrar.publish(plugin)
         registrar.register(CYLFlutterWebViewFactory(messenger: registrar.messenger()), withId: viewType)
+    }
+
+    public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+        localServer.close()
     }
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {

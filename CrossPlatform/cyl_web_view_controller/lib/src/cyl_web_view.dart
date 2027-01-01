@@ -608,13 +608,15 @@ class CYLWebViewHttpDns {
   }
 }
 
-/// [EN] The web server on the phone (Android: `CYLLocalServer` of the Android library, see docs/Local-Server.md): loopback only, on a port the
-///      system picks. One server per Flutter engine; it stops with the engine. On other platforms there is none: [start] returns null.
+/// [EN] The web server on the phone (`CYLLocalServer` of the Android and iOS libraries, see docs/Local-Server.md): loopback only, on a port the
+///      system picks. One server per Flutter engine; it stops with the engine. On platforms other than Android and iOS there is none: [start] returns null.
 ///      The app needs a Network Security Config that allows cleartext to `127.0.0.1` / `localhost`.
-/// [CN] 手机上的 Web 服务（Android：Android 库的 `CYLLocalServer`，见 docs/Local-Server.md）：只绑回环，端口由系统分配。每个 Flutter 引擎一个服务，
-///      随引擎停止。其他平台没有：[start] 返回 null。App 需要 Network Security Config 允许对 `127.0.0.1` / `localhost` 的明文流量。
+/// [CN] 手机上的 Web 服务（Android 与 iOS 库的 `CYLLocalServer`，见 docs/Local-Server.md）：只绑回环，端口由系统分配。每个 Flutter 引擎一个服务，
+///      随引擎停止。Android 与 iOS 之外的平台没有：[start] 返回 null。App 需要 Network Security Config 允许对 `127.0.0.1` / `localhost` 的明文流量。
 class CYLLocalServer {
   CYLLocalServer._(this.port, this.token);
+
+  static bool get _hasServer => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
   static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLLocalServer');
 
@@ -630,15 +632,15 @@ class CYLLocalServer {
 
   /// [EN] Starts the server, or returns the running one when [token], [exampleRoutes] and [allowedHosts] are the same; with other ones it
   ///      throws. [exampleRoutes] (off by default): the built-in endpoints (`/echo`, `/sso/*`, `/status/<n>`, `/slow`, `/cookie`, `/dns`) and,
-  ///      under `/web/`, the app's Android assets folder `web`; without them every path answers 404. They always want a token: without a
+  ///      under `/web/`, the app's Android assets folder `web` (iOS: the folder `web` of the app bundle); without them every path answers 404. They always want a token: without a
   ///      [token] one is made and returned as `token`. An empty token is refused. Only the Host names `127.0.0.1`, `localhost`, `[::1]` and
   ///      [allowedHosts] are answered. After a hot restart the old server still runs; call [stop] first when the token is made anew.
   /// [CN] 启动服务；[token]、[exampleRoutes] 与 [allowedHosts] 相同时返回正在运行的服务，不同时抛出异常。[exampleRoutes]（默认关闭）：内置接口
-  ///      （`/echo`、`/sso/*`、`/status/<n>`、`/slow`、`/cookie`、`/dns`），以及在 `/web/` 下提供 App 的 Android assets 目录 `web`；不启用时
+  ///      （`/echo`、`/sso/*`、`/status/<n>`、`/slow`、`/cookie`、`/dns`），以及在 `/web/` 下提供 App 的 Android assets 目录 `web`（iOS：App 包内的 `web` 文件夹）；不启用时
   ///      任何路径都返回 404。这些接口总是需要令牌：未给 [token] 时生成一个并在 `token` 中返回。空令牌会被拒绝。只应答 Host 为 `127.0.0.1`、
   ///      `localhost`、`[::1]` 与 [allowedHosts] 的请求。热重启后旧服务仍在运行；重新生成令牌时请先调用 [stop]。
   static Future<CYLLocalServer?> start({String? token, bool exampleRoutes = false, List<String> allowedHosts = const []}) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return null;
+    if (!_hasServer) return null;
     final started = await _channel
         .invokeMapMethod<String, Object?>('start', {'token': token, 'exampleRoutes': exampleRoutes, 'allowedHosts': allowedHosts});
     return started == null ? null : CYLLocalServer._(started['port']! as int, started['token'] as String?);
@@ -646,13 +648,13 @@ class CYLLocalServer {
 
   /// [EN] Stops the server; also one whose [start] has not answered yet. [CN] 停止服务；也包括 [start] 尚未返回的服务。
   static Future<void> stop() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasServer) return;
     await _channel.invokeMethod<void>('stop');
   }
 
   /// [EN] True while the server listens. [CN] 服务监听中时为 true。
   static Future<bool> isRunning() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!_hasServer) return false;
     return await _channel.invokeMethod<bool>('isRunning') ?? false;
   }
 }

@@ -29,6 +29,7 @@ let package = Package(
             dependencies: [
                 .product(name: "FlutterFramework", package: "FlutterFramework"),
                 .product(name: "CYLWebViewController", package: "CYLWebViewController"),
+                .product(name: "CYLLocalServerKit", package: "CYLWebViewController"),
             ]
         )
     ],
