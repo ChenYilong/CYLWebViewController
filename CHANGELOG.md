@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** iOS: a page without a tab bar and its events, for embedding: `CYLWebBrowserViewController` has `showsTabBar`, `showsAddressBar`, `showsSuggestions`, `allowsPullToRefresh`, `searchesTypedText`, `addressBarTapHandler`, `pageEventHandler` (`CYLWebPageEvent`), `loadPage(_:)`, `submitAddress(_:)`, `goBackInPage()`, `reloadPage()`, `stopLoadingPage()`. Defaults are unchanged.
+- **[CN]** iOS：用于嵌入的无 TabBar 页面及其事件：`CYLWebBrowserViewController` 新增 `showsTabBar`、`showsAddressBar`、`showsSuggestions`、`allowsPullToRefresh`、`searchesTypedText`、`addressBarTapHandler`、`pageEventHandler`（`CYLWebPageEvent`）、`loadPage(_:)`、`submitAddress(_:)`、`goBackInPage()`、`reloadPage()`、`stopLoadingPage()`。默认行为不变。
+- **[EN]** iOS: modules made from closures (`CYLJSBridgeModuleRegister.registerModule(name:methods:mapper:handler:)`, `unregisterClosureModule(name:)`), and a ready flag reset per page (`CYLJSBridgeEngine.isPageBridgeReady`, `pageBridgeReadyCallback`).
+- **[CN]** iOS：以闭包创建的模块（`CYLJSBridgeModuleRegister.registerModule(name:methods:mapper:handler:)`、`unregisterClosureModule(name:)`），以及按页面重置的就绪标志（`CYLJSBridgeEngine.isPageBridgeReady`、`pageBridgeReadyCallback`）。
 - **[EN]** **Behaviour change**, iOS: a call with a callback that cannot be done is answered with {error, message}; check data.error, an answer alone no longer means that the method exists.
 - **[CN]** **行为变化**（iOS）：无法完成的带回调调用现在会得到 {error, message} 应答；请检查 data.error，仅收到应答不再表示方法存在。
 - **[EN]** iOS: page rules of the Ajax hook and of the cookie hooks match an IPv6 host written with brackets, and a rule that is only a scheme matches an address without a host.

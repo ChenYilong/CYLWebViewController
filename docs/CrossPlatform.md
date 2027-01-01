@@ -24,7 +24,7 @@ WeChat Mini Program, Flutter and React Native.
 3. **[EN]** New code uses the `CYL` names the iOS rename (task 3 of the port) will give: `CYLJSBridgeEngine`,
    `CYLJSBridgeModuleRegister`, `CYLWebView`. **[CN]** 新代码使用 iOS 重命名后的 `CYL` 名称。
 4. **[EN]** Flutter and React Native wrap the native cores, as CYLTabBarController's packages do. Their iOS side waits for
-   the iOS rename and is the Mac session's. **[CN]** Flutter 与 React Native 封装原生核心；其 iOS 部分等 iOS 重命名完成，由 Mac 会话负责。
+   the iOS rename and is the Mac session's. Since 2027-01-01 the Flutter iOS side is written; React Native's is not (last section). **[CN]** Flutter 与 React Native 封装原生核心；其 iOS 部分等 iOS 重命名完成，由 Mac 会话负责。2027-01-01 起 Flutter 的 iOS 部分已编写，React Native 的尚未编写（见末节）。
 5. **[EN]** iOS itself is the port on `feat/cylwebview-port` (pull request 1), not this branch.
    **[CN]** iOS 本身即 `feat/cylwebview-port` 上的移植（PR 1），不在本分支。
 6. **[EN]** Where the five packages are new code, they agree with each other, also where iOS does otherwise (review of
@@ -101,7 +101,7 @@ The iOS core has five parts. "n/a" means the problem the part solves does not ex
 **[CN]** iOS 有自己的地址、请求头、SameSite 与应答大小规则，见 [AjaxHook.md](AjaxHook.md) 中“地址、请求头、Cookie 与大小”。
 
 "Yes" means the shared demo page reported it on an emulator (log below). "Not run" means the code is written and has
-not been exercised. iOS for Flutter and React Native is a stub (decision 4).
+not been exercised. iOS for React Native is not written; for Flutter it is (last section), and this table still records the Android runs only.
 
 Mini Program: the `web-view` component delivers the page's `postMessage` only when the user goes back, shares, or the
 component is destroyed, and the Mini Program cannot run script in the page. The package therefore queues the page's
@@ -147,7 +147,9 @@ Swift；Flutter 目录改名为 `cyl_web_view_controller`；页面只有在 App 
 | Tests and docs | library tests and demo build pass, documents updated | library tests pass |
 
 Progress: iOS core additions and the Flutter plugin done and run on an iOS 26.5 simulator
-(`scripts/flutter-ios-host.sh`: host app builds, integration test passes). Added to the core: `CYLWebBrowserViewController`
+(`scripts/flutter-ios-host.sh`: host app builds, both integration tests pass: page calls, a sync call answered by a
+native module registered through `onWebViewCreated`, the microphone refused by default and through the app's handler,
+no web view left alive after 20 widgets). Added to the core: `CYLWebBrowserViewController`
 switches for one embedded page (`showsTabBar`, `showsAddressBar`, `showsSuggestions`, `allowsPullToRefresh`,
 `searchesTypedText`, `addressBarTapHandler`, `submitAddress`, `loadPage`, `goBackInPage`, `reloadPage`,
 `stopLoadingPage`), ordered events (`pageEventHandler`, `CYLWebPageEvent`), modules from closures
@@ -160,11 +162,13 @@ switches for one embedded page (`showsTabBar`, `showsAddressBar`, `showsSuggesti
 Verified 2027-01-01 (Xcode 27.3, iOS 26.5 simulator): package tests 436 passed, 0 failed (on master before the change:
 425 passed, 1 failed, `testNoCacheResourcesAreRequestedEveryTimeAndCachedOnesAreNot`); demo build succeeded;
 `scripts/flutter-ios-host.sh` with a UDID: build and integration test passed. The CI job `flutter-ios` has not run on a
-runner yet. TODO: the React Native iOS side (a Fabric view needs an Objective-C++ file, which needs the owner's decision).
+runner yet. TODO: the React Native iOS side, which waits for the owner. Read in React Native 0.88's sources, not built: the CLI
+autolinks an iOS dependency only when it has a podspec, and a Fabric component view is an Objective-C++ class. A
+Swift-only view through the legacy interop layer was not tried.
 TODO for Flutter: HTTPDNS, local server, preloader, pool, per-view Ajax values, example on iOS.
 
 [CN] 2027-01-01 验证：包测试 436 通过、0 失败；演示构建成功；Flutter 宿主 App 构建与集成测试通过。CI 任务尚未在 runner 上
-运行。TODO：React Native 的 iOS 部分（Fabric 视图需要一个 Objective-C++ 文件，需负责人决定）；Flutter 的 HTTPDNS、本地服务器、
+运行。TODO：React Native 的 iOS 部分，等待负责人决定。依据 React Native 0.88 源码（未构建验证）：CLI 仅在依赖带有 podspec 时才在 iOS 上自动链接，且 Fabric 组件视图是 Objective-C++ 类；未尝试经旧版互操作层的纯 Swift 视图。Flutter 的 HTTPDNS、本地服务器、
 预加载、复用池、单视图 Ajax 设置、iOS 上的示例。
 
 ## Rubric / 评分

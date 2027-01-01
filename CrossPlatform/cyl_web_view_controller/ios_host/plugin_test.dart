@@ -29,6 +29,34 @@ if (window.CYLJSBridge) start(); else document.addEventListener('CYLJSBridgeRead
 </script></body></html>
 ''';
 
+const idlePage = '''
+<!doctype html><html><body><script>
+function start() { CYLJSBridge.call('native', 'echo', {}); }
+if (window.CYLJSBridge) start(); else document.addEventListener('CYLJSBridgeReady', start);
+</script></body></html>
+''';
+
+const hookPage = '''
+<!doctype html><html><body><script>
+function call(name, data) {
+  return new Promise(function (resolve) { CYLJSBridge.call('native', name, data || {}, resolve); });
+}
+function microphone() {
+  return navigator.mediaDevices.getUserMedia({audio: true}).then(function () { return 'granted'; }, function (error) { return error.name; });
+}
+async function start() {
+  var results = {sync: CYLJSBridge.syncCall('native', 'echo', {text: 'native 你好'}).text};
+  results.byDefault = await microphone();
+  await call('handleMicrophone');
+  results.handled = await microphone();
+  results.asked = (await call('asked')).count;
+  results.alive = (await call('alive')).count;
+  CYLJSBridge.call('demo', 'report', results);
+}
+if (window.CYLJSBridge) start(); else document.addEventListener('CYLJSBridgeReady', start);
+</script></body></html>
+''';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -91,6 +119,54 @@ void main() {
     await controller.loadUrl('http://127.0.0.1:$port/');
     await waitFor(() => phases.contains(CYLWebViewLoadPhase.failed) && phases.last == CYLWebViewLoadPhase.finished, 'the failed load');
     expect(phases.where((phase) => phase == CYLWebViewLoadPhase.finished), hasLength(1));
+
+    await tester.pumpWidget(const SizedBox());
+    await server.close(force: true);
+  });
+
+  testWidgets('the native hook answers a sync call, the app decides about the microphone, views are released', (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) {
+      request.response.headers.contentType = ContentType.html;
+      request.response.write(request.uri.path == '/idle' ? idlePage : hookPage);
+      request.response.close();
+    });
+    final url = 'http://127.0.0.1:${server.port}/';
+
+    Future<void> waitFor(bool Function() done, String what) async {
+      for (var i = 0; i < 600 && !done(); i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(done(), isTrue, reason: what);
+    }
+
+    Future<void> show(Key key) async {
+      final controller = CYLWebViewController();
+      var ready = false;
+      controller.onBridgeReady = () => ready = true;
+      await controller.loadUrl('${url}idle');
+      await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: CYLWebView(key: key, controller: controller)));
+      await waitFor(() => ready, 'the page is ready');
+    }
+
+    for (var i = 0; i < 20; i++) {
+      await show(ValueKey(i));
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    final controller = CYLWebViewController();
+    Map<Object?, Object?>? report;
+    controller.registerModule(CYLJSBridgeModule(name: 'demo', methods: {
+      'report': (data) async {
+        report = data;
+        return null;
+      },
+    }));
+    await controller.loadUrl(url);
+    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: CYLWebView(controller: controller)));
+    await waitFor(() => report != null, 'the page reports');
+    expect(report, {'sync': 'native 你好', 'byDefault': 'NotAllowedError', 'handled': 'NotAllowedError', 'asked': 1, 'alive': 1});
 
     await tester.pumpWidget(const SizedBox());
     await server.close(force: true);
