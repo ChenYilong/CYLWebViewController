@@ -149,7 +149,9 @@ internal class CYLExampleShowcase(private val context: Context, private val pane
         if (used.isEmpty()) addView(look.text(if (language == "zh") "无：没有需要开关的功能" else "None: nothing to turn on or off", 13f))
         else addView(cylExampleReadOnlyTags(context, used.map { panel.toggleTitle(it) }, used.indices.filter { demo.switches.getValue(used[it]) }), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(look.text(CYLShowcase.compareLine(demo, language), 12f, look.dim).apply { setPadding(0, look.dp(4), 0, 0) })
-        addView(look.button(if (language == "zh") "打开示例" else "Open demo", true) { panel.say(open(demo)) }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val openDemo = look.button(if (language == "zh") "打开示例" else "Open demo", true) { panel.locks.unlessBusy { panel.say(open(demo)) } }
+        panel.locks.add("showcase") { openDemo.isEnabled = it; openDemo.alpha = if (it) 1f else 0.4f }
+        addView(openDemo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
     /** [EN] Opens [demo]; returns why it could not, or null. [CN] 打开 [demo]；无法打开时返回原因，否则返回 null。 */
@@ -157,7 +159,7 @@ internal class CYLExampleShowcase(private val context: Context, private val pane
         val url = CYLShowcase.urlFor(demo, if (demo.isLocal) CYLExampleLocalServer.start(context) else 0, CYLExampleLocalServer.token)
         val caption = demo.caption.pick(language)
         if (demo.isSideBySide) {
-            val switch = demo.compareSwitch ?: return "a side by side demo needs a compareSwitch"
+            val switch = demo.compareSwitch ?: return CYLPanelWords.of("side_by_side")
             // [EN] Every other live switch off (a host mapping is process wide and would reach both halves); the compared one is set per half. [CN] 其余可用开关全部关闭（主机映射作用于整个进程，会影响两半）；被对比的开关由每一半自己设置。
             panel.applyForShowcase(demo.switches - switch, CYLShowcase.mappingText(demo))?.let { return it }
             panel.hide()
@@ -165,7 +167,7 @@ internal class CYLExampleShowcase(private val context: Context, private val pane
                 .putExtra("url", CYLShowcase.halfUrl(url)).putExtra("title", demo.title.pick(language)).putExtra("caption", caption).putExtra("switchTitle", panel.toggleTitle(switch)))
             return null
         }
-        val web = container()?.webView ?: return "the Browser tab has no web view"
+        val web = container()?.webView ?: return CYLPanelWords.of("no_web_view")
         panel.applyForShowcase(demo.switches, CYLShowcase.mappingText(demo))?.let { return it }
         panel.hide()
         web.loadUrl(url)

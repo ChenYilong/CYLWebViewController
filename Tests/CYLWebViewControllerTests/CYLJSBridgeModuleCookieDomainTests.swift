@@ -42,6 +42,9 @@ final class CYLJSBridgeModuleCookieDomainTests: XCTestCase {
     func testAPageCannotSetACookieForAnotherSite() {
         setCookie("cylDomForeign=attacker; domain=bank.example; path=/", fromPage: "https://a.example/")
         XCTAssertTrue(stored("cylDomForeign").isEmpty, "a cookie for another site is dropped: \(stored("cylDomForeign"))")
+        // [EN] Positive check, same page: its own host's cookie is there, so "dropped" above is not "the module stores nothing at all". [CN] 正向检查，同一页面：它自己主机的 cookie 在存储中，因此上面的"被丢弃"不是"模块什么也不保存"。
+        setCookie("cylDomForeignOwn=1; path=/", fromPage: "https://a.example/")
+        XCTAssertTrue(stored("cylDomForeignOwn").contains { $0.domain.contains("a.example") }, "the cookie for the page's own host is stored: \(stored("cylDomForeignOwn"))")
     }
 
     func testAPageSetsCookiesForItsOwnHostAndItsParentDomain() {
@@ -133,7 +136,10 @@ final class CYLJSBridgeFrameSealTests: XCTestCase {
         loadHTML("<html><body>forge</body></html>", baseURL: "https://a.example/", in: webView, waiter: waiter)
         _ = evaluate("String(window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylDomForged=1; domain=bank.example; path=/', cylFrameURL: 'https://bank.example/' }))", in: webView)
         _ = evaluate("String(window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylDomForgedNoDomain=1; path=/', cylFrameURL: 'https://bank.example/' }))", in: webView)
+        // [EN] Positive check, same page: a cookie for the page's own host is stored, so the refusals below are not "the module stores nothing". [CN] 正向检查，同一页面：页面自己主机的 cookie 被保存，因此下面的拒绝不是"模块什么也不保存"。
+        _ = evaluate("String(window.CYLJSBridge.syncCall('cookie', 'setCookie', { cookie: 'cylDomForgedOwn=1; path=/' }))", in: webView)
         settle()
+        XCTAssertTrue(stored("cylDomForgedOwn").contains { $0.domain.contains("a.example") }, "the cookie for the page's own host is stored: \(stored("cylDomForgedOwn"))")
         XCTAssertTrue(stored("cylDomForged").isEmpty, "a forged frame address does not make a foreign cookie: \(stored("cylDomForged"))")
         XCTAssertTrue(stored("cylDomForgedNoDomain").filter { $0.domain.contains("bank.example") }.isEmpty, "nor a cookie for the forged host: \(stored("cylDomForgedNoDomain"))")
     }

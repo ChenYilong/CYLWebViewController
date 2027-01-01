@@ -38,3 +38,28 @@ internal object CYLSslErrorText {
         return noFragment.substring(0, pathStart).lowercase() + noFragment.substring(pathStart).trimEnd('/')
     }
 }
+
+/**
+ * [EN] SSL errors that are not the main frame's as far as the callbacks told, such as the certificate of the address a form POST was redirected
+ *      to (307, 308): when the page then ends at one of them, it was the main frame after all. A short list, the oldest goes first.
+ * [CN] 按回调所知不属于主 frame 的 SSL 错误，例如表单 POST 被重定向（307、308）到的地址的证书错误：页面随后在其中某个地址结束时，它其实属于主 frame。
+ *      列表很短，最早的先丢弃。
+ */
+internal class CYLHeldSslErrors {
+    private val held = ArrayDeque<Pair<String, String>>()
+
+    fun hold(url: String?, text: String) {
+        if (url.isNullOrEmpty()) return
+        if (held.size == 16) held.removeFirst()
+        held.addLast(url to text)
+    }
+
+    /** [EN] The address and words of the error the page ended at, or null; a match forgets all. [CN] 页面结束处对应错误的地址与文字，没有则为 null；匹配后全部丢弃。 */
+    fun take(finishedUrl: String?, viewUrl: String?): Pair<String, String>? {
+        val match = held.lastOrNull { CYLSslErrorText.isMainFrame(it.first, finishedUrl, viewUrl) } ?: return null
+        held.clear()
+        return match
+    }
+
+    fun clear() = held.clear()
+}

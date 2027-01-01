@@ -268,9 +268,13 @@ class CYLExampleBrowserFragment : CYLWebViewFragment() {
         }
     }
 
+    /** [EN] The system Back key while this tab is shown; true when the Test panel used it. [CN] 本页显示时的系统返回键；测试面板处理了该键时返回 true。 */
+    fun handleBack(): Boolean = testPanel?.handleBack() == true
+
     override fun onDestroyView() {
         addressPage?.remove()
         addressPage = null
+        testPanel?.cancelRuns()
         testPanel = null
         super.onDestroyView()
     }

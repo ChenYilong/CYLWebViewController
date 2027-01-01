@@ -25,6 +25,14 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // [EN] The JVM tests look names up in their own hosts file only, so a test of the system DNS does not depend on the machine.
+    // [CN] JVM 测试只从自带的 hosts 文件解析主机名，使测试系统 DNS 的用例不依赖所在机器。
+    testOptions {
+        unitTests.all {
+            it.jvmArgs("-Djdk.net.hosts.file=${file("src/test/resources/hosts").absolutePath}")
+        }
+    }
 }
 
 dependencies {

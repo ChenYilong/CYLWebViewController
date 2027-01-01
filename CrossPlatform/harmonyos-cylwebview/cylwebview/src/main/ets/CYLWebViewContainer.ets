@@ -19,9 +19,9 @@ import {
   LifecycleRegistry
 } from 'cyl-search-view-controller';
 import { CYLJSBridgeConfig, CYLJSBridgeEngine } from './CYLJSBridgeEngine';
-import { CYLWebView } from './CYLWebView';
+import { CYLWebView, cylAskToResubmit } from './CYLWebView';
 import { cylHistoryStepAllowed } from './CYLWebViewAddress';
-import { CYLWebViewPage, CYLWebViewPageCleanups, CYLWebViewPageLifecycle } from './CYLWebViewPageLifecycle';
+import { CYLWebViewPage, CYLWebViewPageCleanups, CYLWebViewPageLifecycle, cylKeepsServerPage } from './CYLWebViewPageLifecycle';
 
 // [EN] The teardown blocks of a page are those of CYLDeallocBlockExecutor's registry for it (`LifecycleRegistry`,
 //      re-exported by cyl-search-view-controller).
@@ -116,6 +116,14 @@ export function cylWebViewAddressBar(): CYLSearchBarView {
 @Component
 export struct CYLWebViewContainer {
   @Prop src: string | Resource = '';
+  /**
+   * [EN] True keeps the page the server sent with a main frame answer of 401, 403 or 404: it counts as loaded. Default false:
+   *      every status of 400 or more shows the error page. An answer with `Content-Length: 0` shows the error page. A change
+   *      counts for the next answer, not for the page on screen.
+   * [CN] 为 true 时保留主 frame 的 401、403、404 应答中服务器发来的页面，视为加载成功。默认 false：任何不小于 400 的状态码都显示错误页。
+   *      `Content-Length: 0` 的应答仍显示错误页。修改从下一个应答起生效，不影响屏幕上的页面。
+   */
+  @Prop keepsServerErrorPage: boolean = false;
   controller: webview.WebviewController = new webview.WebviewController();
   config: CYLJSBridgeConfig = new CYLJSBridgeConfig();
   onEngineCreated: (engine: CYLJSBridgeEngine) => void = (engine: CYLJSBridgeEngine): void => {};
@@ -188,6 +196,15 @@ export struct CYLWebViewContainer {
   // [EN] The render process ended and no page has started since: Retry then loads the failed address.
   // [CN] 渲染进程已退出且此后没有页面开始加载：此时“重试”加载失败的地址。
   private renderLost: boolean = false;
+  /**
+   * [EN] A page that came from a form POST is loaded again (reload, pull to refresh): resolve true to send the form again. The default is the
+   *      container's dialog; an app gives its own here. The refresh header ends when the question is asked; after a no the page stays.
+   * [CN] 由表单 POST 得到的页面被再次加载（刷新、下拉刷新）：返回 true 则重新发送表单。默认为容器的对话框；应用可在此提供自己的实现。
+   *      询问时刷新头即收起；选择否后页面保持不变。
+   */
+  confirmFormResubmission: () => Promise<boolean> = (): Promise<boolean> => cylAskToResubmit(this.getUIContext());
+  // [EN] The engine of the web view, for what it keeps per page. [CN] WebView 的引擎，用于释放它按页面保存的内容。
+  private engine: CYLJSBridgeEngine | null = null;
   private failedAddress: string = '';
 
   aboutToAppear(): void {
@@ -367,6 +384,7 @@ export struct CYLWebViewContainer {
   private pageBegan(url: string): void {
     // [EN] The page before this one is gone: its cleanups run, then the app hears of the new page. [CN] 上一个页面已离开：先执行其清理动作，再通知应用新页面开始。
     this.pageLifecycle.pageStarted();
+    this.registerEngineCleanup();
     this.renderLost = false;
     if (url !== this.failedBeforeBegin) {
       this.failure = null;
@@ -378,6 +396,14 @@ export struct CYLWebViewContainer {
     this.showAddress(url);
     this.updateBackForwardButtons();
     this.onPageBegin(url);
+  }
+
+  // [EN] What the engine keeps for a page is released with that page, as on Android. [CN] 引擎为页面保留的内容随该页面一起释放，与 Android 相同。
+  private registerEngineCleanup(): void {
+    const engine = this.engine;
+    if (engine !== null) {
+      this.pageLifecycle.addPageCleanup((): void => engine.releasePageResources(), 'com.cyl.webview.engine');
+    }
   }
 
   private pageFailed(url: string, description: string): void {
@@ -409,7 +435,10 @@ export struct CYLWebViewContainer {
               src: this.src,
               controller: this.controller,
               config: this.config,
-              onEngineCreated: this.onEngineCreated,
+              onEngineCreated: (engine: CYLJSBridgeEngine): void => {
+                this.engine = engine;
+                this.onEngineCreated(engine);
+              },
               onTitleChange: this.onTitleChange,
               onProgressChange: (progress: number): void => {
                 this.showProgress(progress);
@@ -434,6 +463,16 @@ export struct CYLWebViewContainer {
               },
               onPageLoadFailed: (url: string, description: string): void => {
                 this.pageFailed(url, description);
+              },
+              keepsServerPage: (status: number, contentLength: string | undefined): boolean =>
+                cylKeepsServerPage(this.keepsServerErrorPage, status, contentLength),
+              confirmFormResubmission: this.confirmFormResubmission,
+              onFormResubmissionAsked: (): void => {
+                // [EN] What a reload had started ends now; after a yes the new load starts it again. [CN] 刷新已开始的状态现在结束；选“是”后新的加载会重新开始。
+                this.setLoading(false);
+                this.progressHUD.dismiss();
+                this.endRefreshing();
+                this.updateBackForwardButtons();
               },
               onRenderProcessGone: (): void => {
                 this.renderLost = true;

@@ -78,7 +78,7 @@ table, no other part of this file may contain links.
 
 - **Before any git operation, read the `git` reference doc in full, then run the git command.**
 - `touch .git/NO_AUTO_SYNC` before every commit; Commitizen style (`feat: ✨`, `fix: 🐛`, `docs: 📝` …), English only,
-  the author line `By  @ChenYilong <luohanchenyilong@163.com>` in the body.
+  no personal email address in author, committer, message or trailers (a `By` line, if kept, has no address).
 - On a branch other than `master` / `main`: commit and push at the end of every turn without asking; every branch with
   commits has an open pull request (ask when more than two are open).
 - Never commit `._*` files, `*.lock` files, or `issues/` (a private export).

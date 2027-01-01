@@ -65,13 +65,13 @@ class CYLExamplePanelTest {
      */
     @Test
     fun aTimeoutIsNotARefusal() {
-        val expectFail = CYLPanelLogic.run(true, false, "did not finish loading in 30 s", emptyList(), timedOut = true)
+        val expectFail = cylTimedOutRun(true, emptyList())
         assertTrue(expectFail.timedOut)
         assertFalse(expectFail.passed)
         assertEquals("timed out: neither loaded nor refused", expectFail.rows[0].value)
         assertEquals("Timed out after 30 s: the page neither loaded nor was refused, so this is not a pass", CYLPanelLogic.single(expectFail, true).summary)
         assertEquals(CYLPanelStatus.Failed, CYLPanelLogic.statusOf(expectFail))
-        val plain = CYLPanelLogic.run(false, false, "x", listOf(row("host", true)), timedOut = true)
+        val plain = cylTimedOutRun(false, listOf(row("host", true)))
         assertEquals("0/2", plain.score)
         assertEquals("page did not load", plain.rows[1].value)
         // [EN] A refusal still passes a case that expects it. [CN] 被拒绝仍然让期望被拒绝的用例通过。
@@ -103,6 +103,16 @@ class CYLExamplePanelTest {
         assertEquals("Passed 0   Failed 0   Not run ${all.count { it == CYLPanelStatus.NotRun }}", CYLPanelLogic.summaryLine(all))
         assertEquals("Passed 1   Failed 1   Not run 0", CYLPanelLogic.summaryLine(listOf(CYLPanelStatus.Passed, CYLPanelStatus.Failed, CYLPanelStatus.Manual)))
         assertEquals(setOf("Not run", "Passed", "Failed", "Manual", "Not ported"), CYLPanelStatus.values().map { it.label }.toSet())
+    }
+
+    @Test
+    fun thePageRuleSwitchesAreLiveAndTakeARule() {
+        val toggles = CYLExampleScenarios.toggles(JSONObject(java.io.File("../../Example-Shared/catalog/cyl_webview_scenarios.json").readText()))
+        for (id in listOf("hookIncludedPages", "hookExcludedPages")) {
+            val toggle = toggles.first { it.id == id }
+            assertEquals(null, toggle.unavailable)
+            assertEquals("origin rule", toggle.input)
+        }
     }
 
     @Test
@@ -141,5 +151,42 @@ class CYLExamplePanelTest {
         assertEquals("什么都不改。", cards.getValue("dnsBaseline").summary.cn)
         assertEquals("Hello world.", CYLPanelCard.firstSentence("Hello world. And more."))
         assertEquals("No full stop", CYLPanelCard.firstSentence("No full stop"))
+    }
+
+    @Test
+    fun aFailedProbeIsAskedAgainForAWhileAndAWrongResultStillFails() {
+        assertFalse(CYLPanelLogic.asksAgain(passed = true, askedAgain = 0))
+        assertTrue(CYLPanelLogic.asksAgain(passed = false, askedAgain = 0))
+        assertFalse(CYLPanelLogic.asksAgain(passed = false, askedAgain = CYLPanelLogic.ASK_AGAIN_TIMES))
+        assertTrue(CYLPanelLogic.ASK_AGAIN_TIMES * CYLPanelLogic.ASK_AGAIN_MS <= 10_000)
+    }
+
+    @Test
+    fun aRunWithAHostMappingStartsFromANewProxy() {
+        assertTrue(CYLPanelLogic.restartsProxy(listOf("hostMapping"), off = null))
+        assertFalse(CYLPanelLogic.restartsProxy(listOf("hostMapping"), off = "hostMapping"))
+        assertFalse(CYLPanelLogic.restartsProxy(listOf("ajaxHook"), off = null))
+    }
+
+    @Test
+    fun anExpectedFailureWithAnotherTextDoesNotPass() {
+        assertTrue(CYLPanelLogic.run(true, false, "HTTP 503", emptyList(), loadErrorContains = "HTTP 503").passed)
+        assertFalse(CYLPanelLogic.run(true, false, "net::ERR_CONNECTION_REFUSED", emptyList(), loadErrorContains = "HTTP 503").passed)
+        assertFalse(CYLPanelLogic.run(true, false, null, emptyList(), loadErrorContains = "HTTP 503").passed)
+        assertTrue(CYLPanelLogic.run(true, false, "anything", emptyList()).passed)
+    }
+
+    // [EN] A part with a leading zero is read as another number, or as no address. [CN] 带前导零的部分会被读成别的数，或根本不是地址。
+    @Test
+    fun anIpPartWithALeadingZeroIsRefused() {
+        for (text in listOf("08.8.8.8", "01.2.3.4", "010.0.0.1", "::1.2.3.04")) assertFalse(text, cylIsIpLiteral(text))
+        for (text in listOf("0.0.0.0", "10.0.0.1", "::1.2.3.4", "2001:0db8::1")) assertTrue(text, cylIsIpLiteral(text))
+    }
+
+    @Test
+    fun aFailureWithAnotherTextIsNotCalledALoad() {
+        val run = CYLPanelLogic.run(true, false, "net::ERR_CONNECTION_REFUSED", emptyList(), loadErrorContains = "HTTP 503")
+        assertEquals("Page did not load, but not with the error this scenario expects", CYLPanelLogic.single(run, true).summary)
+        assertEquals("Page loaded, but this scenario expects it not to load", CYLPanelLogic.single(CYLPanelLogic.run(true, true, null, emptyList()), true).summary)
     }
 }

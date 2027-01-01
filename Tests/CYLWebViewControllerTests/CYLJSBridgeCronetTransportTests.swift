@@ -25,6 +25,47 @@ final class CYLJSBridgeCronetTransportTests: XCTestCase {
         return recorder
     }
 
+    private final class Foreign: CYLJSBridgeAjaxTransport {
+        func task(with request: URLRequest, callbackDelegate: NSObject & CYLJSBridgeAjaxDelegate) -> CYLJSBridgeAjaxTask { fatalError("never asked") }
+    }
+
+    // [EN] `install` refuses while another module's transport is set, and changes nothing then (same rule as the libcurl engine). [CN] 其他模块的传输层已设置时 `install` 拒绝，且不改变任何东西（与 libcurl 引擎同一规则）。
+    func testInstallRefusesWhileAnotherTransportIsSet() {
+        let foreign = Foreign()
+        CYLJSBridgeConfig.ajaxTransport = foreign
+        var foreignHandlerCalls = 0
+        CYLWebHostMapping.mappingsHandler = { _ in foreignHandlerCalls += 1 }
+        defer {
+            CYLJSBridgeConfig.ajaxTransport = nil
+            CYLWebHostMapping.mappingsHandler = nil
+        }
+        XCTAssertFalse(CYLJSBridgeCronet.install(hostMappings: ["cyl-mapped-9.invalid": "127.0.0.1"]), "refused")
+        XCTAssertTrue(CYLJSBridgeConfig.ajaxTransport === foreign, "the other transport stays")
+        CYLWebHostMapping.mappingsHandler?([:])
+        XCTAssertEqual(foreignHandlerCalls, 1, "the other module's mapping handler stays")
+        CYLJSBridgeConfig.ajaxTransport = nil
+        XCTAssertTrue(CYLJSBridgeCronet.install(), "free again after the other one left")
+        XCTAssertTrue(CYLJSBridgeCronet.install(), "a second install of its own is a replace")
+        CYLJSBridgeCronet.uninstall()
+    }
+
+    // [EN] `uninstall` leaves a transport that another module installed afterwards. [CN] `uninstall` 不动之后由其他模块装入的传输层。
+    func testUninstallLeavesAForeignTransport() {
+        CYLJSBridgeCronet.install()
+        let foreign = Foreign()
+        CYLJSBridgeConfig.ajaxTransport = foreign
+        var foreignHandlerCalls = 0
+        CYLWebHostMapping.mappingsHandler = { _ in foreignHandlerCalls += 1 }
+        defer {
+            CYLJSBridgeConfig.ajaxTransport = nil
+            CYLWebHostMapping.mappingsHandler = nil
+        }
+        CYLJSBridgeCronet.uninstall()
+        XCTAssertTrue(CYLJSBridgeConfig.ajaxTransport === foreign)
+        CYLWebHostMapping.mappingsHandler?([:])
+        XCTAssertEqual(foreignHandlerCalls, 1, "the other module's mapping handler stays")
+    }
+
     func testInstallSetsTheTransportAndUninstallRestoresTheBuiltInPath() {
         CYLJSBridgeCronet.install()
         XCTAssertNotNil(CYLJSBridgeConfig.ajaxTransport)
@@ -68,5 +109,24 @@ final class CYLJSBridgeCronetTransportTests: XCTestCase {
         let posted = run("http://cyl-mapped.invalid:8099/", post: "a=1")
         XCTAssertNil(posted.error)
         XCTAssertNotNil(posted.status)
+    }
+
+    // [EN] `install(hostMappings:)` after `setHostMappings`: the mappings passed to `install` are merged over the table in force (they were dropped before), so a request to either name reaches the server.
+    // [CN] 在 `setHostMappings` 之后调用 `install(hostMappings:)`：传给 `install` 的映射合并在生效的表之上（此前被丢弃），因此发往两个域名的请求都能到达服务器。
+    func testInstallMergesItsOwnMappingsOverTheTableInForce() {
+        let server = CYLLocalHTTPServer()
+        XCTAssertTrue(server.start())
+        defer { server.stop() }
+        let done = expectation(description: "table")
+        CYLWebHostMapping.setHostMappings(["cyl-table.invalid": "127.0.0.1"]) { _ in done.fulfill() }
+        wait(for: [done], timeout: 30)
+        defer { CYLWebHostMapping.stop(); CYLJSBridgeCronet.uninstall() }
+        XCTAssertTrue(CYLJSBridgeCronet.install(hostMappings: ["cyl-own.invalid": "127.0.0.1"]))
+        let own = run("http://cyl-own.invalid:\(server.port)/echo")
+        XCTAssertNil(own.error, "the mapping passed to install is used")
+        XCTAssertEqual(own.status, 200)
+        let table = run("http://cyl-table.invalid:\(server.port)/echo")
+        XCTAssertNil(table.error, "the table in force stays")
+        XCTAssertEqual(table.status, 200)
     }
 }

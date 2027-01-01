@@ -63,10 +63,23 @@ Android), `githubRedirect` 3/3 (IP typed); `localSelfCheck` 21/23 with the scena
 both on (an earlier build, host mapping off), the reloaded page shows 23 PASS of 23. `cronetTransport`, `webViewPool`, `eventLog` turn on by tap without a
 crash. `scripts/ios-scenarios-test.sh` 19/19; `node --test scripts/shared-scenarios.test.js` 6/6; the package tests (`CYLWebViewController-Package`)
 162 with 3 skipped and 0 failures, plus 2 in the Objective-C target.
+Since 2026-12-25 the case with nothing typed runs with the mapping off and its result says `hostMapping not applied`, as on Android; the Showcase is the first group of the panel, and `-CYLDemoShowcase <id>` opens a demo. / 自 2026-12-25 起，未输入映射时该用例在映射关闭状态下运行，结果中注明 `hostMapping not applied`，与 Android 一致；展示组是面板的第一组，`-CYLDemoShowcase <id>` 打开某个示例。
 
-**TODO (not verified) / 未验证：** the effect of `cronetTransport`, `webViewPool`, `eventLog` (no event was shown),
-`removeCookiesMissingInWebView`, `offlinePackage` and the three page-rule switches; an origin rule typed into a field;
-the hook on a POST (`githubLoginPost`); a device; screenshots in the image repository.
+**Verified by taps (2026-12-25, own iOS 26.5 iPhone 15 simulator, load average 300 to 1000; screenshots and server log kept outside the repository) / 2026-12-25 用点击验证：**
+
+| Item / 项目 | What was done, what was seen / 做了什么，看到什么 |
+|:---|:---|
+| `cronetTransport` | A hooked POST to a local test server, switch off, on, off: with it on the request headers change (`Accept-Encoding` gains `br`, no `Accept` or `Accept-Language`). / 开关关、开、关各发一次 hook POST：开启时请求头改变。 |
+| `webViewPool` | Reopened the browser 3 times with it on: each time the web view on screen existed before the open. 3 times with it off: each time a new one. / 开启时 3 次重开浏览器，屏幕上的 web view 都是打开前已存在的；关闭时 3 次都是新建的。 |
+| `eventLog` | A request to a closed port: the panel lists `requestFailed http://127.0.0.1:1/x`. / 请求未监听端口后，面板列出该事件。 |
+| `removeCookiesMissingInWebView` | A cookie set by the page, then deleted with the write hook off. Switch off: the app's request still sent it after reloads. Switch on: after a reload it sent no cookie. / 关闭时页面删掉的 cookie 仍随请求发送；开启并重新加载后不再发送。 |
+| `offlinePackage` | Typed `cyl-offline://shop.example.com/` in a new browser: the page shows 4 PASS. / 页面显示 4 项 PASS。 |
+| Page rules, typed into the fields / 在输入框中键入规则 | `hookIncludedPages` = another origin: `fetch` is not hooked; `hookExcludedPages` = the page's origin: not hooked; `cookieHookExcludedPages` = the page's origin: the page's set and get flags are 0. Off again: hooked, flags 1. / 三个开关都按预期生效，关闭后恢复。 |
+| Pull to refresh / 下拉刷新 | A swipe down: the server got a second request and the page's load counter went up. / 服务器收到第二次页面请求。 |
+| Retry | On the error page, after starting the server, a tap on Retry loaded the page. / 错误页上点击 Retry 后页面加载成功。 |
+| A load WebKit refuses / WebKit 拒绝的加载 | `http://127.0.0.1:9/`, once typed and once opened at launch: a blank page, the field shows `about:blank`, no error page (cause not located). / 输入一次、启动时打开一次：空白页，地址栏显示 `about:blank`，没有错误页（原因未定位）。 Measured before the repair; the browser now shows its error page ([Lifecycle.md](Lifecycle.md), not run again here). / 此为修复前的结果；现在浏览器显示错误页（本处未重新运行）。 |
+
+**TODO (not verified) / 未验证：** the hook on a POST of a real login (`githubLoginPost`); a device; screenshots in the image repository.
 The data file's `verified` texts of the two GitHub scenarios still say the native probe was not run.
 
 ## Design / 设计
@@ -158,6 +171,11 @@ Example-Shared/catalog/cyl_webview_scenarios.json, a top-right Test button, one 
 inputs, run a scenario with its runWith switches and show each probe. Public API only; compile check only; record
 evidence in docs/Examples.md."
 
+## A card that could not start / 未能启动的卡片
+
+**[EN]** Android, HarmonyOS, Flutter and React Native (2026-12-25): such a card keeps no older status, and the end line of `Run all automated` counts only the scenarios that ran, followed by one line for each card that did not, with its title and the reason (`Not run: …`; Android takes the text from its string resources).  
+**[CN]** Android、HarmonyOS、Flutter 与 React Native（2026-12-25）：此类卡片不保留旧状态；`Run all automated` 的结束行只计实际运行的场景，之后为每张未运行的卡片给出一行标题与原因（`Not run: …`；Android 的文字来自字符串资源）。
+
 ## Mini Program status / 小程序状态
 
 **[EN]** partial (compile and node tests only, DevTools not run): the Test tag and panel are written (`pages/test`); 13 of 13 switches are disabled with the `notReady.miniProgram` reason (a web-view cannot be scripted; no library API); scenarios open their url; probes are shown as unavailable with the reason, not evaluated. Evidence: 92 node tests pass, details in `docs/Examples.md`.
@@ -167,16 +185,16 @@ evidence in docs/Examples.md."
 | Platform | State | Evidence |
 |:---|:---|:---|
 | HarmonyOS | partial (2026-12-18) | Test button, 13 disabled switches with `notReady`, scenarios with page and cookie probes: `hvigorw assembleHap` (JDK 17, entry default and emulator HAP) BUILD SUCCESSFUL on 2026-12-19; the panel with these switches was run on the emulator (see "Update 2026-12-19" below); the Local server group also ran on the emulator (task 36, section below). [EN] Three switches are live (2026-12-19): `ajaxHook` (PR #59: compiled and run on the emulator), `hostMapping` and `webViewPool` (PR #70: compiled; `hostMapping` run on the emulator); every other switch is disabled with its `notReady` reason (`eventLog` too: the library has the hook, the example has no event tags). [CN] 三个开关可用（2026-12-19）：`ajaxHook`（PR #59：已编译并在模拟器上运行）、`hostMapping` 与 `webViewPool`（PR #70：已编译；`hostMapping` 已在模拟器运行）；其余开关均禁用并显示 `notReady` 原因（`eventLog` 也是：库有该钩子，示例还没有事件标签）。 See [Examples.md](Examples.md), "HarmonyOS: Test panel". **Panel v2: aligned with Android (PR #61) on 2026-12-18** (wording and rules of the Android panel, see "Panel v2: HarmonyOS" below / 措辞与规则与 Android 面板一致，见下文). |
-## Platform matrix of the switches (2026-12-22) / 各平台开关矩阵
+## Platform matrix of the switches (2026-12-25) / 各平台开关矩阵
 
-[EN] Generated from `Example-Shared/catalog/cyl_webview_scenarios.json` (`notReady` per platform, 2026-12-22): **live** = the switch works on that platform, **n/a** = it cannot exist there (the reason is in the file), **TODO** = not written yet; a disabled switch is shown with its reason, never hidden and never faked. Cards with a native probe (`githubLogin`, `githubRedirect`) read the app's cookie store on iOS and Android. Flutter skips that probe and shows "native probe, not read here"; React Native shows "skipped: React Native cannot read the cookie store"; the card still runs its page probes. The Local server group needs the platform's local server. Android and HarmonyOS have one. iOS has one too (`CYLLocalServerKit`), but its panel lists only `scenarios`, so it shows neither the Local server nor the DNS groups (TODO). Flutter and React Native have none (TODO in docs/Local-Server-CrossPlatform.md): those cards are "Not available here" on Flutter and "Not run" on React Native, with the reason.
-[CN] 由 `Example-Shared/catalog/cyl_webview_scenarios.json`（各平台 `notReady`，2026-12-22）生成：**live** = 该平台开关可用，**n/a** = 该平台不可能有（原因见文件），**TODO** = 尚未编写；不可用的开关显示原因，不隐藏也不伪造。带原生检查的卡片（`githubLogin`、`githubRedirect`）在 iOS 与 Android 读取应用的 cookie 存储。Flutter 跳过该检查并显示 “native probe, not read here”，React Native 显示 “skipped: React Native cannot read the cookie store”，卡片仍运行页面检查。本地服务组需要该平台的本地服务。Android 与鸿蒙有。iOS 也有（`CYLLocalServerKit`），但其面板只列出 `scenarios`，因此不显示本地服务组和 DNS 组（待办）。Flutter 与 React Native 没有（见 docs/Local-Server-CrossPlatform.md 的 TODO）：这些卡片在 Flutter 上显示 “Not available here”，在 React Native 上显示 “Not run”，并给出原因。
+[EN] Generated from `Example-Shared/catalog/cyl_webview_scenarios.json` (`notReady` per platform, 2026-12-25; the two page-rule switches are live on Android and HarmonyOS since that day): **live** = the switch works on that platform, **n/a** = it cannot exist there (the reason is in the file), **TODO** = not written yet; a disabled switch is shown with its reason, never hidden and never faked. Cards with a native probe (`githubLogin`, `githubRedirect`) read the app's cookie store on iOS and Android. Flutter skips that probe and shows "native probe, not read here"; React Native shows "skipped: React Native cannot read the cookie store"; the card still runs its page probes. The Local server group needs the platform's local server. Android and HarmonyOS have one. iOS has one too (`CYLLocalServerKit`), and its panel lists both groups. Flutter and React Native have none (TODO in docs/Local-Server-CrossPlatform.md): those cards are "Not available here" on Flutter and "Not run" on React Native, with the reason.
+[CN] 由 `Example-Shared/catalog/cyl_webview_scenarios.json`（各平台 `notReady`，2026-12-25；两个页面规则开关自当日起在 Android 与鸿蒙可用）生成：**live** = 该平台开关可用，**n/a** = 该平台不可能有（原因见文件），**TODO** = 尚未编写；不可用的开关显示原因，不隐藏也不伪造。带原生检查的卡片（`githubLogin`、`githubRedirect`）在 iOS 与 Android 读取应用的 cookie 存储。Flutter 跳过该检查并显示 “native probe, not read here”，React Native 显示 “skipped: React Native cannot read the cookie store”，卡片仍运行页面检查。本地服务组需要该平台的本地服务。Android 与鸿蒙有。iOS 也有（`CYLLocalServerKit`），其面板列出这两组。Flutter 与 React Native 没有（见 docs/Local-Server-CrossPlatform.md 的 TODO）：这些卡片在 Flutter 上显示 “Not available here”，在 React Native 上显示 “Not run”，并给出原因。
 
 | Switch | iOS | Android | Flutter | React Native | HarmonyOS | Mini Program |
 |:---|:---:|:---:|:---:|:---:|:---:|:---:|
 | `ajaxHook` | live | live | live | live | live | n/a |
-| `hookIncludedPages` | live | TODO | TODO | TODO | TODO | n/a |
-| `hookExcludedPages` | live | TODO | TODO | TODO | TODO | n/a |
+| `hookIncludedPages` | live | live | TODO | TODO | live | n/a |
+| `hookExcludedPages` | live | live | TODO | TODO | live | n/a |
 | `cookieSetHook` | live | n/a | TODO | TODO | n/a | n/a |
 | `cookieGetHook` | live | n/a | TODO | TODO | n/a | n/a |
 | `cookieHookExcludedPages` | live | n/a | TODO | TODO | n/a | n/a |
@@ -205,6 +223,9 @@ evidence in docs/Examples.md."
 **[EN]** React Native, Panel v2 (branch `feat/panel-v2-rn`, base `feat/example-test-panel-rn`): **partial, written and statically checked, not run on an emulator or device**. The panel shows 18 cards (4 `scenarios` plus 14 `dnsPollutionCases`; the file has no `localServerScenarios` key yet, a card is built for each entry once it does): 8 automatic (Not run / Passed / Failed), 4 manual (checklist, I saw it / I did not), 3 Not ported, 3 Not available here (`localSelfCheck`, `dnsFailoverNextIp`, `dnsBurst`: needs the local web server, TODO for this platform). Points: 1 cards with chips and the strip (Passed / Failed / Not run, Run all automated, 30 s per scenario) done; 2 detail view (what happens / what you should see / what it proves, the case's switches as live on / off tags, the host mapping in a CYLSearch field prefilled from `mapping`) done; 3 Compare ON vs OFF done (ON as declared, then the key switch off: `ajaxHook` for scenarios, `hostMapping` for DNS cases; two columns with a check or a cross per probe; the verdict line, for example "ON 3/3, OFF 1/3: the switch matters (changed: form, fields)" or "same result: this switch does not matter here"; a switch RN cannot serve disables the half and the button names it); 4 manual checklist and Not ported text done; 5 done. The DNS cases have no probes in the data file, so `cylDnsProbes` derives them (opens: page loaded and host name kept; blocked: page did not load). Android's v2 branch did not exist when this was written, so the wording follows the task spec. Logic: `example/src/cylPanelV2Logic.ts` (no imports). Ran: `node --test --experimental-strip-types example/src/__tests__/cylPanelV2Logic.test.mjs` (6 tests, pass), the v1 test (3, pass), `tsc --strict` on `cylPanelV2Logic.ts` (clean), and `tsc --strict` on `CYLExampleTestPanel.tsx` against the real sources of CollectionViewClassifyMenu (`C:/w/cm-05ba`), CYLSearchViewController (`C:/w/csrn`) and this package (clean; those checkouts are not the pinned commits of `package.json`). Not run: Metro, Gradle, an emulator, so no screenshots; with the DNS cases, the verdict of "page did not open" relies on the load state `failed` for connection errors and certificate errors, unverified.
 
 **[CN]** React Native 面板 v2（分支 `feat/panel-v2-rn`，基于 `feat/example-test-panel-rn`）：**部分完成，已编写并静态检查，未在模拟器或设备上运行**。面板显示 18 张卡片（4 个 `scenarios` 加 14 个 `dnsPollutionCases`；数据文件还没有 `localServerScenarios` 键，有了之后每项各生成一张卡片）：8 个自动（未运行 / 通过 / 失败）、4 个手动（检查清单，I saw it / I did not）、3 个未移植、3 个本平台不可用（`localSelfCheck`、`dnsFailoverNextIp`、`dnsBurst`：需要本地 Web 服务器，本平台待办）。五点：1 卡片、状态标签与顶部统计条（通过 / 失败 / 未运行、Run all automated、每个场景 30 秒）已完成；2 详情页（发生了什么 / 应该看到什么 / 证明了什么、用例的开关以可操作的开 / 关标签显示、CYLSearch 输入框中的主机映射由 `mapping` 预填）已完成；3 Compare ON vs OFF 已完成（先按声明开启，再关掉关键开关：场景用 `ajaxHook`、DNS 用例用 `hostMapping`；两列并排每个探针一个对勾或叉；一行结论，如 "ON 3/3, OFF 1/3: the switch matters (changed: form, fields)" 或 "same result: this switch does not matter here"；RN 不能提供的开关会禁用对应的一半，按钮会说明是哪一半）；4 手动检查清单与未移植文字已完成；5 已完成。DNS 用例在数据文件中没有探针，由 `cylDnsProbes` 推导（应能打开：页面加载完成且主机名不变；应被拦截：页面没有加载）。写作时 Android 的 v2 分支尚不存在，措辞按任务说明。逻辑：`example/src/cylPanelV2Logic.ts`（无任何 import）。已运行：`node --test --experimental-strip-types example/src/__tests__/cylPanelV2Logic.test.mjs`（6 个测试，通过）、v1 测试（3 个，通过）、对 `cylPanelV2Logic.ts` 的 `tsc --strict`（无错误）、以及对 `CYLExampleTestPanel.tsx` 用 CollectionViewClassifyMenu（`C:/w/cm-05ba`）、CYLSearchViewController（`C:/w/csrn`）与本包真实源码做的 `tsc --strict`（无错误；这些检出不是 `package.json` 固定的提交）。未运行：Metro、Gradle、模拟器，因此没有截图；DNS 用例中"页面未打开"的判定依赖连接错误与证书错误时加载状态为 `failed`，尚未验证。
+
+**[EN]** Update 2026-12-25: the local server cards of the Flutter and React Native examples run on Android (not looked at here).
+**[CN]** 2026-12-25 更新：Flutter 与 React Native 示例的本地服务器卡片可在 Android 上运行（此处未实际查看）。
 
 ## Flutter status / Flutter 状态 (2026-12-18, branch `feat/example-test-panel-flutter`)
 
@@ -256,6 +277,9 @@ Ajax hook 关闭，因此这两个标签显示的是该状态，而非数据文�
 
 **[EN]** State: **done for the cards that can run, G not available**. The panel reads `localServerScenarios` (`path` against `http://127.0.0.1:{port}`, `expectLoadFail`); a tap on **Run** starts the example's own `CYLLocalServer` (on `TCPSocketServer`) and loads the page; a card that needs `hostMapping` ON shows 'Not available here' with the switch's reason (G); D and H pass by a failed load; Compare ON vs OFF stays disabled with 'this platform cannot flip this switch' (PR 55's rule: no switch is live). Evidence (Mate 70 Pro emulator, API 21): A 3/3, B 6/6, C 4/4, D pass (HTTP 503 reported as a failed load), E 1/1, F 1/1, H pass (`ERR_NAME_NOT_RESOLVED`), summary Passed 7 / Failed 0; node tests 16 (panel logic) and 15 (HTTP). Details: [Local-Server.md](Local-Server.md). Not run: a real phone, the Ajax hook comparison.
 **[CN]** 状态：**可运行的卡片已完成，G 不可用**。面板读取 `localServerScenarios`（`path` 相对 `http://127.0.0.1:{port}`、`expectLoadFail`）；点击 **Run** 会启动示例自己的 `CYLLocalServer`（基于 `TCPSocketServer`）并加载页面；需要 `hostMapping` 开启的卡片（G）显示 “Not available here” 及该开关的原因；D 与 H 以加载失败为通过；Compare ON vs OFF 仍禁用并写明 “this platform cannot flip this switch”（沿用 PR 55 的规则：没有可用开关）。证据（Mate 70 Pro 模拟器，API 21）：A 3/3、B 6/6、C 4/4、D 通过（HTTP 503 被报告为加载失败）、E 1/1、F 1/1、H 通过（`ERR_NAME_NOT_RESOLVED`），汇总 Passed 7 / Failed 0；node 测试：面板逻辑 16 项、HTTP 15 项。详见 [Local-Server.md](Local-Server.md)。未运行：真机、Ajax 钩子对照。
+
+**[EN]** Update 2026-12-25: HarmonyOS now forwards plain http through its proxy, falls back to the system DNS and reads `fallbackToSystemDns` of a case (read in the code; card G and case B were not run again).
+**[CN]** 2026-12-25 更新：鸿蒙的代理现在也转发明文 http、可回退到系统 DNS，并读取用例的 `fallbackToSystemDns`（依据代码；卡片 G 与用例 B 未重新运行）。
 
 **[EN]** After merging `feat/panel-v2-harmony` (2026-12-18) the local cards use the Android wording and rules of that branch: plain probe words ("Form", "CSRF token"), the first row 'Page loads' / 'Page did not load: expected' (`expectLoadFail`), verdict sentences such as '3/3 checks passed' and 'Page did not load: expected', `about:blank` before each run, and 'Run all automated' runs them (server started on the first local card). Restart server stays as written above. Checked after the merge: `node --test --experimental-strip-types` on `CYLExampleScenarioLogic.test.mjs` and `CYLLocalHttp.test.mjs` (33 tests), `node --test scripts/shared-scenarios.test.js` (11), `hvigorw assembleHap` for `entry@default` (BUILD SUCCESSFUL); not run on the emulator.
 **[CN]** 合并 `feat/panel-v2-harmony`（2026-12-18）后，本地卡片采用该分支与 Android 一致的措辞与规则：白话检查名（“Form”、“CSRF token”）、第一行“Page loads” / “Page did not load: expected”（`expectLoadFail`）、结论句如“3/3 checks passed”、每次运行前加载 `about:blank`，且“Run all automated”会运行它们（第一张本地卡片时启动服务器）。Restart server 保持不变。合并后已检查：两个鸿蒙 node 测试文件（33 项）、`scripts/shared-scenarios.test.js`（11 项）、`entry@default` 的 `hvigorw assembleHap`（BUILD SUCCESSFUL）；未在模拟器上运行。
@@ -312,6 +336,9 @@ The Flutter panel also limits `about:blank` to 5 s and all probes of one run tog
 **[CN]** DNS 用例字段 `fallbackToSystemDns`（可选布尔，任务 37）。面板在运行前把 `CYLWebViewHttpDns.fallbackToSystemDns` 设为该值，运行后无论结果如何都恢复运行前的值（App 未改动时为默认值 true）；
 没有该字段的用例以 true 运行。只有用例 B 把它设为 `false`，使污染不被系统 DNS 回退掩盖；用例 D 有意保持回退开启并在文字中说明。`scripts/shared-scenarios.test.js` 校验它是布尔值，
 且只有 B 把它关闭。小程序没有域名映射，忽略该字段。鸿蒙也不读取它：其代理（`CYLHostMappingProxy`，静态代码，未验证）对已映射的 IP 从不回退到系统 DNS，所以用例 B 本来就等同于 `false`。在模拟器上运行（Mate 70 Pro，API 21，2026-12-19，PR 62 头提交 `0700d7a` 的构建，其鸿蒙代码与本分支相同）：用例 B 使用 `github.com=127.0.0.1` 并开启 `hostMapping` 标签：**Passed**，"Page did not load: expected"，`ERR_TUNNEL_CONNECTION_FAILED`（运行还发现面板忽略了映射输入框，已在 PR 55 修复）。
+
+**[EN]** Update 2026-12-25: HarmonyOS now forwards plain http through its proxy, falls back to the system DNS and reads `fallbackToSystemDns` of a case (read in the code; card G and case B were not run again).
+**[CN]** 2026-12-25 更新：鸿蒙的代理现在也转发明文 http、可回退到系统 DNS，并读取用例的 `fallbackToSystemDns`（依据代码；卡片 G 与用例 B 未重新运行）。
 Flutter 面板还把 `about:blank` 限时 5 秒、一次运行的全部检查合计限时 10 秒（缺失的行显示 “timed out”）。
 
 ### React Native: aligned with Android (PR #61) on 2026-12-18 / 与 Android（PR #61）对齐，2026-12-18
@@ -326,6 +353,9 @@ fallback on by design and says so. `scripts/shared-scenarios.test.js` checks tha
 **[CN]** DNS 用例字段 `fallbackToSystemDns`（可选布尔，任务 37）。面板在运行前把 `CYLWebViewHttpDns.fallbackToSystemDns` 设为该值，运行后无论结果如何都恢复运行前的值（App 未改动时为默认值 true）；
 没有该字段的用例以 true 运行。只有用例 B 把它设为 `false`，使污染不被系统 DNS 回退掩盖；用例 D 有意保持回退开启并在文字中说明。`scripts/shared-scenarios.test.js` 校验它是布尔值，
 且只有 B 把它关闭。鸿蒙有域名映射但不读取该字段（其代理对已映射的 IP 从不回退，见上文）；小程序没有域名映射，忽略该字段。
+
+**[EN]** Update 2026-12-25: HarmonyOS now forwards plain http through its proxy, falls back to the system DNS and reads `fallbackToSystemDns` of a case (read in the code; card G and case B were not run again).
+**[CN]** 2026-12-25 更新：鸿蒙的代理现在也转发明文 http、可回退到系统 DNS，并读取用例的 `fallbackToSystemDns`（依据代码；卡片 G 与用例 B 未重新运行）。
 
 ### The `{token}` placeholder (task 35) / 占位符 `{token}`（任务 35）
 
@@ -353,5 +383,17 @@ fallback on by design and says so. `scripts/shared-scenarios.test.js` checks tha
 
 ## Showcase group (task 38, 2026-12-18) / 展示组（任务 38）
 
-**[EN]** The panel has a first group above the scenarios: the **Showcase** (`showcase` of the shared file, details in [Example-Showcase.md](Example-Showcase.md)). It does not run probes: **Open demo** sets the demo's switches (every other live switch off), loads the page in the Browser tab and shows the **What to look at** banner; the person looks and taps. A demo that compares ON and OFF says how: `sideBySide` (two web views at once, `CYLExampleCompareActivity`) or `sequential` (the banner button flips the switch and reloads). Android only so far; the panel opens scrolled to the top.
-**[CN]** 面板在场景列表之上多了第一组：**展示（Showcase）**（共用文件的 `showcase`，详见 [Example-Showcase.md](Example-Showcase.md)）。它不运行探针：**Open demo** 设置示例的开关（其他可用开关一律关闭）、在 Browser 页加载页面并显示 **What to look at** 横幅，由人来看、来点。会对比开 / 关的示例会说明方式：`sideBySide`（同时两个 WebView，`CYLExampleCompareActivity`）或 `sequential`（横幅按钮切换开关并刷新）。目前只有 Android；面板打开时回到顶部。
+**[EN]** The panel has a first group above the scenarios: the **Showcase** (`showcase` of the shared file, details in [Example-Showcase.md](Example-Showcase.md)). It does not run probes: **Open demo** sets the demo's switches (every other live switch off), loads the page in the Browser tab and shows the **What to look at** banner; the person looks and taps. A demo that compares ON and OFF says how: `sideBySide` (two web views at once, `CYLExampleCompareActivity`) or `sequential` (the banner button flips the switch and reloads). Android and iOS so far; the panel opens scrolled to the top.
+**[CN]** 面板在场景列表之上多了第一组：**展示（Showcase）**（共用文件的 `showcase`，详见 [Example-Showcase.md](Example-Showcase.md)）。它不运行探针：**Open demo** 设置示例的开关（其他可用开关一律关闭）、在 Browser 页加载页面并显示 **What to look at** 横幅，由人来看、来点。会对比开 / 关的示例会说明方式：`sideBySide`（同时两个 WebView，`CYLExampleCompareActivity`）或 `sequential`（横幅按钮切换开关并刷新）。目前有 Android 与 iOS；面板打开时回到顶部。
+
+## iOS run of 2026-12-25 / 2026-12-25 的 iOS 运行
+
+- **[EN]** iOS 26.5 simulator, one run. The panel now lists `localServerScenarios` and `dnsPollutionCases`; the self-check scenario also turns on `cookieSetHook` and `cookieGetHook`. `-CYLDemoRunScenario` also takes a group name and a comma separated list.
+  - Self-check: 23 of 23. Local server: 6 of 8. DNS cases: 4 of 5 run; the other 9 are manual, not ported, left to a JVM test or need a typed IP.
+  - Failed: `localEcho` (the form result stayed empty, fetch and XHR passed; cause not examined), `localStatus` (the 503 page loaded; the iOS browser showed no error page), `dnsPollutedLoopback` (the page loaded; cause not examined). Not run on a device.
+- **[CN]** iOS 26.5 模拟器，运行一次。面板现在列出 `localServerScenarios` 与 `dnsPollutionCases`；自检场景同时开启 `cookieSetHook` 与 `cookieGetHook`。`-CYLDemoRunScenario` 也接受分组名和逗号分隔的列表。
+  - 自检：23/23。本地服务：6/8。DNS 用例：运行 5 个，通过 4 个；另外 9 个为手动、未移植、由 JVM 测试覆盖或需要手填 IP。
+  - 失败：`localEcho`（表单结果一直为空，fetch 与 XHR 通过；原因未排查）、`localStatus`（503 页面正常加载，iOS 浏览器未显示错误页）、`dnsPollutedLoopback`（页面打开了；原因未排查）。未在真机上运行。
+
+- **[EN]** Later the same day, causes measured and the panel changed: a failed probe is now asked again for up to 10 s (the echo form's hidden frame can load after the probes; with the answer delayed 3 s the old check failed the same way, and a lost body still fails), and each DNS case gets its own non-persistent data store (after the baseline, `github.com` loaded without the proxy getting a CONNECT). Local server: 7 of 8 (`localStatus` remains). DNS cases: 5 of 5 run.
+- **[CN]** 同日晚些时候测得原因并修改了面板：失败的检查项现在会重新查询，最长 10 秒（回显表单的隐藏框架可能在检查之后才加载完；把应答延迟 3 秒时旧的检查以同样方式失败，请求体丢失时仍判失败）；每个 DNS 用例使用自己的非持久化数据存储（基线用例之后，`github.com` 不经代理收到 CONNECT 就能加载）。本地服务：7/8（剩 `localStatus`）。DNS 用例：运行的 5 个全部通过。

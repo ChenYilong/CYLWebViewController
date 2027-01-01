@@ -1,0 +1,13 @@
+// [EN] Markdown: rules that find broken documents only; layout rules are off. docs/Lint.md.
+// [CN] Markdown：只启用能发现文档错误的规则，排版规则关闭。见 docs/Lint.md。
+{
+  "config": {
+    "default": false,
+    "MD011": true, // reversed link
+    "MD042": true, // empty link
+    "MD045": true, // image without alt text
+    "MD051": true, // link fragment that matches no heading
+    "MD052": true, // reference link without a definition
+    "MD056": true  // table row with the wrong number of cells
+  }
+}

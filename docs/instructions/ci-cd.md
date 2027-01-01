@@ -65,8 +65,15 @@ the local CI, or reading CI results to decide on a merge. Then do the CI/CD oper
 ## Merge conflicts stop CI (added 2026-12-28)
 
 - **[EN]** In `ios.yml` and `cross-platform.yml` every job needs `merge-conflicts`, which fails when `git merge-tree --write-tree` of the
-  event's base and head commits fails. A new job lists it in `needs`. `scripts/ci-changes.sh` does not count it as a tested job.
+  base branch (`origin/<base>`, as it is when the job runs) and the head commit fails. A new job lists it in `needs`. `scripts/ci-changes.sh` does not count it as a tested job.
   GitHub already starts no `pull_request` run while a pull request has conflicts, so this job is a backstop.
-- **[CN]** `ios.yml` 与 `cross-platform.yml` 中所有任务都依赖 `merge-conflicts`：对事件中的 base 与 head 提交执行 `git merge-tree --write-tree`
-  失败时它失败。新任务要在 `needs` 中列出它。`scripts/ci-changes.sh` 不把它算作已测试的任务。PR 有冲突时 GitHub 本就不启动
+- **[CN]** `ios.yml` 与 `cross-platform.yml` 中所有任务都依赖 `merge-conflicts`：对基线分支（任务运行时的 `origin/<base>`）与 head 提交执行
+  `git merge-tree --write-tree`，失败时它失败。新任务要在 `needs` 中列出它。`scripts/ci-changes.sh` 不把它算作已测试的任务。PR 有冲突时 GitHub 本就不启动
   `pull_request` 运行，因此它只是兜底。
+- **[EN]** Push and `workflow_dispatch`: the gate succeeds with its steps skipped. Do not move that condition to the job: a skipped job also
+  skips every job that needs it.
+- **[CN]** 推送与 `workflow_dispatch`：门禁任务跳过步骤并成功。不要把该条件移到任务上：任务被跳过时，`needs` 它的任务也会跳过。
+- **[EN]** Before a push or any CI step by hand: check that the branch merges with its base (`git merge-tree --write-tree origin/<base> HEAD`
+  exits 0, or `gh pr view <number> --json mergeable`). With a conflict, resolve it first.
+- **[CN]** 推送或手动执行任何 CI 步骤之前：确认分支能与基线合并（`git merge-tree --write-tree origin/<base> HEAD` 退出码为 0，或
+  `gh pr view <number> --json mergeable`）。有冲突时先解决。

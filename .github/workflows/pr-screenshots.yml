@@ -1,0 +1,74 @@
+# [EN] Screenshots of the demo app in one pull request comment, following CYLTableViewPlaceHolder's `screenshots` job. A pull
+#      request needs screenshots when it changes what the demo shows: the paths below. See docs/CI.md.
+# [CN] 把 Demo App 的截图放进一条 PR 评论，参照 CYLTableViewPlaceHolder 的 `screenshots` 任务。改动了 Demo 显示内容（即下列路径）
+#      的 PR 需要截图。见 docs/CI.md。
+name: PR screenshots
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'Sources/**'
+      - 'Package.swift'
+      - 'CYLWebViewControllerDemo/**'
+      - 'Example-Shared/**'
+      - '.github/workflows/pr-screenshots.yml'
+      - 'scripts/ci-build-example.sh'
+      - 'scripts/ci-screenshot-demo.sh'
+      - 'scripts/ci-publish-screenshots.sh'
+
+permissions:
+  contents: read
+
+# [EN] One run per pull request at a time, never cancelled, so an older run cannot overwrite a newer one's screenshots.
+# [CN] 每个 PR 同时只运行一个，从不取消，旧运行不会覆盖新运行的截图。
+concurrency:
+  group: pr-screenshots-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    name: Demo screenshots
+    # [EN] A draft pull request runs no job (docs/instructions/ci-cd.md). [CN] 草稿 PR 不运行任何任务。
+    if: github.event.pull_request.draft == false
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: scripts/ci-build-example.sh CYLWebViewControllerDemo
+      - name: Screenshot
+        run: scripts/ci-screenshot-demo.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-screenshots
+          path: build/screenshots/*.png
+          if-no-files-found: error
+
+  # [EN] A separate job, so the build above gets no write token or secret. The images go to ChenYilong/ChenYilong with the
+  #      SWIFT_MIRROR_TOKEN secret; a fork's pull request gets no secrets, so the job is skipped there.
+  # [CN] 单独的任务，使上面的构建拿不到写令牌和密钥。图片用 SWIFT_MIRROR_TOKEN 密钥推送到 ChenYilong/ChenYilong；
+  #      fork 的 PR 拿不到密钥，因此跳过该任务。
+  publish:
+    name: Screenshot comment
+    needs: capture
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: demo-screenshots
+          path: build/screenshots
+      - name: Publish screenshots
+        env:
+          # [EN] GH_TOKEN only writes the comment. [CN] GH_TOKEN 只用于写评论。
+          GH_TOKEN: ${{ github.token }}
+          SCREENSHOT_TOKEN: ${{ secrets.SWIFT_MIRROR_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/ci-publish-screenshots.sh build/screenshots

@@ -28,6 +28,7 @@
     <string name="cyl_panel_running_compare">正在运行 %1$s：先开启开关，再关闭……</string>
     <string name="cyl_panel_running_of">正在运行第 %1$d / %2$d 个：%3$s</string>
     <string name="cyl_panel_run_all_done">全部运行完成：共运行 %1$d 个场景</string>
+    <string name="cyl_panel_not_run">未运行：%1$s：%2$s</string>
     <string name="cyl_panel_showcase">展示：看看组件能做什么（%1$d）</string>
     <string name="cyl_panel_real_pages">真实页面</string>
     <string name="cyl_panel_local_server">本地服务（App 自带 Web 服务，离线）</string>

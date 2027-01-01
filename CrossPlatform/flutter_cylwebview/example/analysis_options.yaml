@@ -27,6 +27,19 @@ linter:
   # `// ignore_for_file: name_of_lint` syntax on the line or in the file
   # producing the lint.
   rules:
+    # [EN] Lint quality profile: rules that find bugs (docs/Lint.md). [CN] lint 质量配置：发现缺陷的规则（docs/Lint.md）。
+    avoid_empty_else: true
+    cancel_subscriptions: true
+    close_sinks: true
+    empty_statements: true
+    literal_only_boolean_expressions: true
+    no_adjacent_strings_in_list: true
+    test_types_in_equals: true
+    throw_in_finally: true
+    unnecessary_statements: true
+    hash_and_equals: true
+    avoid_slow_async_io: true
+    valid_regexps: true
     # avoid_print: false  # Uncomment to disable the `avoid_print` rule
     # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
 

@@ -5,6 +5,9 @@
 **[EN]** Update 2026-12-24: the native components are merged (PR #51, #60, #57, #62); iOS is compiled and was run on a simulator, not on a device ([Local-Server.md](Local-Server.md)). The paragraph above is the state of 2026-12-19. The two wrappers are still not written.
 **[CN]** 2026-12-24 更新：原生组件已合并（PR #51、#60、#57、#62）；iOS 已编译并在模拟器上运行，未在真机上运行（见 [Local-Server.md](Local-Server.md)）。上一段是 2026-12-19 的状态。两个封装仍未编写。
 
+**[EN]** Update 2026-12-25: the Flutter and React Native wrappers are written (Android only); see the package READMEs.
+**[CN]** 2026-12-25 更新：Flutter 与 React Native 封装已编写（仅 Android），见各包 README。
+
 ## What the repository has today / 现状
 
 | | Flutter (`CrossPlatform/flutter_cylwebview`) | React Native (`CrossPlatform/react-native-cylwebview`) |
@@ -70,7 +73,9 @@ server.port; server.origin(); await CYLLocalServer.stop();
 **[CN]** H0 探针：（a）（b）已在模拟器上运行且可行，（c）未试，（d）已记录 API 级别（[Local-Server.md](Local-Server.md)）。H1 完成（纯解析器、路由器、路由，15 项 node 测试，已进 CI）。H2 完成（基于 `TCPSocketServer` 的 `CYLLocalServer`、`CYLExampleLocalServer`、面板分组；已编译；A 到 F 与 H 已在 Mate 70 Pro 模拟器上运行）。**H3 未做**：（c）未证明可行，因此 `hostMapping` 仍为“未移植”，卡片 G 仍为“Not available here”。H4：Local-Server.md 的鸿蒙行与证据已写；`docs/HTTPDNS-Android.md` 未改，因为鸿蒙上没有 HTTPDNS。下文“没有编译或运行过任何东西”的说法写于本次工作之前。
 
 **[EN]** Update 2026-12-24: the CONNECT proxy of H3 is written (`CYLWebHostMapping`, https only) and `githubLogin` ran through it on the emulator on 2026-12-19; card G loads an http address, so it cannot pass.
+**[EN]** Update 2026-12-25: the proxy also forwards plain http (read in the code, not run on a device).
 **[CN]** 2026-12-24 更新：H3 的 CONNECT 代理已编写（`CYLWebHostMapping`，仅 https），2026-12-19 在模拟器上经它运行了 `githubLogin`；卡片 G 加载 http 地址，因此无法通过。
+**[CN]** 2026-12-25 更新：代理也转发明文 http（依据代码，未在设备上运行）。
 
 ## HarmonyOS (added 2026-12-18) / 鸿蒙（2026-12-18 新增）
 

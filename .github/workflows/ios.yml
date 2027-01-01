@@ -43,10 +43,10 @@ permissions:
 
 jobs:
   # [EN] Stops the run when the pull request conflicts with its base: every other job needs this one. A backstop: GitHub already
-  #      starts no pull_request run while a pull request has conflicts. Checks the event's base and head commits, so a push or a
-  #      manual run passes without a check.
-  # [CN] PR 与基线有冲突时停止本次运行：其他任务都依赖它。仅作兜底：PR 有冲突时 GitHub 本就不启动 pull_request 运行。检查事件中的
-  #      base 与 head 提交，因此推送与手动运行不检查、直接通过。
+  #      starts no pull_request run while a pull request has conflicts. Checks the head against the base branch as it is when the job runs, so a rerun sees a
+  #      base that moved. A push or a manual run passes with the steps skipped: a job skipped by its own `if` would skip every job.
+  # [CN] PR 与基线有冲突时停止本次运行：其他任务都依赖它。仅作兜底：PR 有冲突时 GitHub 本就不启动 pull_request 运行。用任务运行时的
+  #      基线分支检查 head，因此重跑能发现基线已移动。推送与手动运行时跳过步骤、直接通过：任务自身的 `if` 跳过会连带跳过全部任务。
   merge-conflicts:
     name: merge-conflicts with the base
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
@@ -59,22 +59,23 @@ jobs:
       # [EN] The head commit, not the merge ref: there is no merge ref when there are conflicts.
       # [CN] 检出 head 提交而不是 merge ref：有冲突时 merge ref 不存在。
       - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
       - name: Check the pull request for merge conflicts
         if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           # [EN] git merge-tree also exits 1 for a commit it cannot find, so look for both commits first.
           # [CN] 找不到提交时 git merge-tree 也以 1 退出，因此先确认两个提交都存在。
-          for sha in "$BASE_SHA" "$HEAD_SHA"; do
+          for sha in "origin/$BASE_REF" "$HEAD_SHA"; do
             git cat-file -e "$sha^{commit}" || { echo "::error::The merge conflict check itself failed (commit $sha not found); CI stops here."; exit 2; }
           done
           rc=0
-          git merge-tree --write-tree "$BASE_SHA" "$HEAD_SHA" || rc=$?
+          git merge-tree --write-tree "origin/$BASE_REF" "$HEAD_SHA" || rc=$?
           if [ "$rc" -eq 1 ]; then
             echo "::error::The pull request has merge conflicts with its base. Resolve them; CI stops here."
           elif [ "$rc" -ne 0 ]; then
@@ -230,7 +231,9 @@ jobs:
       group: ${{ needs.changes.outputs.code == 'true' && format('ios-{0}-unit-tests', github.ref) || format('ios-skip-{0}-unit-tests', github.run_id) }}
       cancel-in-progress: false
     runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
-    timeout-minutes: 45
+    # [EN] Run 51646107718 passed in 41 minutes (11 before the first test, 30 for the tests), and more tests are coming.
+    # [CN] 运行 51646107718 用 41 分钟通过（第一个测试开始前 11 分钟，测试 30 分钟），且测试还会增加。
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: xcodebuild test

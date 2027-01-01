@@ -23,6 +23,9 @@ type AddressBarPressEvent = Readonly<{}>;
 /** [EN] The address the native address field shows; "" when there is none. [CN] 原生地址栏显示的地址；没有时为 ""。 */
 type AddressChangeEvent = Readonly<{ url: string }>;
 
+/** [EN] Whether there is a page to go back or forward to. [CN] 能否后退与前进。 */
+type HistoryChangeEvent = Readonly<{ canGoBack: boolean; canGoForward: boolean }>;
+
 /**
  * [EN] One step of a page load: `state` is "started", "progress", "finished" or "failed"; `url` and `description` are ""
  *      where they do not apply, `progress` is 0 to 100 (with "progress" only).
@@ -63,6 +66,11 @@ export interface NativeProps extends ViewProps {
   /** [EN] Whether a pull at the top of the page reloads it. [CN] 在页面顶部下拉是否重新加载。 */
   refreshEnabled?: CodegenTypes.WithDefault<boolean, true>;
   /**
+   * [EN] true keeps the page the server sent with a main frame answer of 401, 403 or 404: it counts as loaded. Default false: every status of 400 or more shows the error page. An answer with `Content-Length: 0` shows the error page. A change counts for the next answer. An empty answer without a `Content-Length` shows WebView's own error page and counts as loaded.
+   * [CN] 为 true 时保留主 frame 的 401、403、404 应答中服务器发来的页面，视为加载成功。默认 false：任何不小于 400 的状态码都显示错误页。`Content-Length: 0` 的应答仍显示错误页。修改从下一个应答起生效。没有 `Content-Length` 的空应答显示 WebView 自带的错误页，并视为加载成功。
+   */
+  keepsServerErrorPage?: CodegenTypes.WithDefault<boolean, false>;
+  /**
    * [EN] Whether a tap on the native address field edits it. False makes the field a button: a tap sends `onAddressBarPress`
    *      and the text is not edited (its back, forward and stop buttons work as before).
    * [CN] 点击原生地址栏是否进入编辑。为 false 时地址栏是一个按钮：点击发送 `onAddressBarPress`，文字不可编辑（后退、前进与停止按钮照常工作）。
@@ -71,11 +79,12 @@ export interface NativeProps extends ViewProps {
   /** [EN] The address field was tapped while `addressBarEditable` is false. [CN] `addressBarEditable` 为 false 时地址栏被点击。 */
   onAddressBarPress?: CodegenTypes.DirectEventHandler<AddressBarPressEvent>;
   onAddressChange?: CodegenTypes.DirectEventHandler<AddressChangeEvent>;
+  onHistoryChange?: CodegenTypes.DirectEventHandler<HistoryChangeEvent>;
   onLoadStateChange?: CodegenTypes.DirectEventHandler<LoadStateChangeEvent>;
   onBridgeMessage?: CodegenTypes.DirectEventHandler<BridgeMessageEvent>;
   /**
-   * [EN] The page's first message arrived (the bridge script ran). Once per view, not once per page.
-   * [CN] 收到页面的第一条消息（桥接脚本已运行）。每个视图一次，而不是每个页面一次。
+   * [EN] The page's first message arrived (the bridge script ran). Once per page.
+   * [CN] 收到页面的第一条消息（桥接脚本已运行）。每个页面一次。
    */
   onBridgeReady?: CodegenTypes.DirectEventHandler<BridgeReadyEvent>;
 }
@@ -90,6 +99,12 @@ interface NativeCommands {
    * [CN] 像在地址栏中输入并按下“前往”一样加载一段文本：核心补全协议，地址栏显示该地址。
    */
   loadAddress: (viewRef: React.ElementRef<ComponentType>, text: string) => void;
+  /** [EN] One step back in the page's history; nothing without a page to go back to. [CN] 网页历史后退一步；没有可后退的页面时不做任何事。 */
+  goBack: (viewRef: React.ElementRef<ComponentType>) => void;
+  /** [EN] Loads the page again; on the error page, the address that failed. [CN] 重新加载页面；在错误页上则加载失败的地址。 */
+  reload: (viewRef: React.ElementRef<ComponentType>) => void;
+  /** [EN] Stops the load. [CN] 停止加载。 */
+  stopLoading: (viewRef: React.ElementRef<ComponentType>) => void;
   /** [EN] `data` is JSON text: an object, or "null". [CN] `data` 为 JSON 文本：对象或 "null"。 */
   dispatchEvent: (viewRef: React.ElementRef<ComponentType>, eventName: string, data: string) => void;
   /** [EN] `data` is JSON text: an object, or "null". [CN] `data` 为 JSON 文本：对象或 "null"。 */
@@ -97,7 +112,7 @@ interface NativeCommands {
 }
 
 export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
-  supportedCommands: ['loadUrl', 'loadAddress', 'dispatchEvent', 'respond'],
+  supportedCommands: ['loadUrl', 'loadAddress', 'goBack', 'reload', 'stopLoading', 'dispatchEvent', 'respond'],
 });
 
 export default codegenNativeComponent<NativeProps>('CylwebviewView') as ComponentType;

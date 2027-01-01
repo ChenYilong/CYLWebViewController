@@ -43,9 +43,46 @@
 runner 上编译库、运行包测试、编译 Demo。`cross-platform.yml`（PR 2 新增）追加了 Android Demo 构建、React Native 类型检查与 Flutter
 的 analyze / test。表中“Verified here”一列说明哪些步骤已在 Linux 上实际运行过。
 
-Not copied from CYLTabBarController: the Carthage, analyzer, release, publish and screenshot jobs (this package has no
-Carthage framework, no release workflow and no screenshot tests yet).
-未照搬：Carthage、静态分析、发布与截图任务（本包尚无 Carthage framework、发布流程与截图测试）。
+Not copied from CYLTabBarController: the Carthage, analyzer, release and publish jobs (this package has no
+Carthage framework and no release workflow yet). Screenshots: see [PR screenshots](#pr-screenshots-2026-12-30--pr-截图) below.
+未照搬：Carthage、静态分析与发布任务（本包尚无 Carthage framework 与发布流程）。截图见下文。
+
+## PR screenshots (2026-12-30) / PR 截图
+
+- Task (owner, 2026-12-30): add a screenshot-comment bot and GitHub Action, modelled on CYLTableViewPlaceHolder
+  ([example comment](https://github.com/ChenYilong/CYLTableViewPlaceHolder/pull/119#issuecomment-8142608989)): on pull
+  requests that need screenshots, capture them, commit them and post them as a pull request comment.
+- **[CN]** 参照 CYLTableViewPlaceHolder 添加截图评论机器人与 GitHub Action：在需要截图的 PR 上截图、提交并以评论发布。
+- Owner decision (2026-12-30): the screenshots go to the `ChenYilong/ChenYilong` repository, pushed with the
+  `SWIFT_MIRROR_TOKEN` secret, which the owner adds to this repository.
+- **[CN]** owner 决定（2026-12-30）：截图放到 `ChenYilong/ChenYilong` 仓库，用 `SWIFT_MIRROR_TOKEN` 密钥推送，由 owner 添加到本仓库。
+- **[EN]** `.github/workflows/pr-screenshots.yml` runs on a ready (not draft) pull request that changes `Sources/**`,
+  `Package.swift`, `CYLWebViewControllerDemo/**`, `Example-Shared/**`, or the workflow and its scripts. `capture` (macOS,
+  read-only token) builds the demo and `scripts/ci-screenshot-demo.sh` saves the home screen and the browser screen.
+  `publish` runs `scripts/ci-publish-screenshots.sh`: with `SWIFT_MIRROR_TOKEN` (write access to
+  `ChenYilong/ChenYilong`) it commits the PNGs to that repository's `ci-screenshots` branch under `CYLWebViewController/pr-<N>/ios/`, without
+  force push; with `github.token` (`pull-requests: write`) it updates one comment in place. A missing secret or a
+  rejected push fails the job. A pull request from a fork gets no secrets, so `publish` is skipped there.
+- **[CN]** 上述工作流只在非草稿且改动了上列路径的 PR 上运行。`capture`（macOS，只读令牌）构建 Demo 并截取首页与浏览器页面；
+  `publish` 用 `SWIFT_MIRROR_TOKEN`（对 `ChenYilong/ChenYilong` 有写权限）把 PNG 提交到该仓库 `ci-screenshots` 分支的
+  `CYLWebViewController/pr-<N>/ios/`（不强制推送），并用 `github.token`（`pull-requests: write`）原地更新一条评论。缺少密钥或推送被拒时任务失败；
+  fork 的 PR 拿不到密钥，跳过 `publish`。
+
+| Item / 项目 | Points | Status / 状态 |
+|:---|---:|:---|
+| Workflow and scripts written / 工作流与脚本 | 40 | 40 |
+| Static checks / 静态检查（`actionlint`、`yamllint`、`shellcheck`） | 15 | 15 |
+| Publish script run against a local bare repository / 发布脚本本地裸仓库运行 | 15 | 0: the script changed; only static checks since |
+| A run on GitHub: screenshots and comment / GitHub 上实际运行 | 30 | 0 |
+| **Total** | **100** | **55** |
+
+TODO: the owner adds `SWIFT_MIRROR_TOKEN`; then the first run on GitHub (nothing has run there).
+/ owner 添加 `SWIFT_MIRROR_TOKEN` 后在 GitHub 上首次运行（尚未运行过）。
+
+## Lint (2026-12-26) / 静态检查
+
+- **[EN]** `lint.yml` (jobs `lint`, `android`) and `sonar.yml`: see [Lint.md](Lint.md).
+- **[CN]** `lint.yml`（`lint`、`android` 任务）与 `sonar.yml`：见 [Lint.md](Lint.md)。
 
 ## Test jobs are manual (owner, 2026-12-23) / 测试任务改为手动
 - **[EN]** CI keeps only the compile checks: `ios.yml` `shellcheck`, `js-bundle`, `spm`, `demo`; `cross-platform.yml` `android-demo`, `android-r8`, `react-native-types`, `flutter-example-apk`, `react-native-example-apk`. The test jobs `ios.yml` `unit-tests` and `cross-platform.yml` `bridge-script`, `android`, `flutter` run only on a manual trigger (`gh workflow run ios.yml`, `gh workflow run cross-platform.yml`); on a push or pull request they are skipped. The integrator tests on its own machine. Job names are unchanged, so a required check keeps its name. Nothing was deleted. A push that changes only documents skips the compile jobs (`changes` job, `scripts/ci-changes.sh`).
@@ -78,6 +115,16 @@ Carthage framework, no release workflow and no screenshot tests yet).
   conflicting branch. Not tested: the job on GitHub.
 - **[CN]** 两个 workflow 都以 `merge-conflicts` 任务开头，其他任务都依赖它。推送前在 Mac 上检查了上述命令，并用干净分支与冲突分支运行了
   该步骤的脚本。未测试：GitHub 上的实际运行。
+
+## Merge conflict gate matches CYLTableViewPlaceHolder (2026-12-30) / 合并冲突门禁对齐 CYLTableViewPlaceHolder
+
+TODO
+
+- Prompt (verbatim, 2026-12-30): "align the merge-conflict gate in CYLWebViewController iOS CI with the one in CYLTableViewPlaceHolder. Owner order: learn how CYLTableViewPlaceHolder appends its \"Merge conflicts\" check to the CI flow and do the same here."
+- **[CN]** 把 CYLWebViewController iOS CI 的合并冲突门禁与 CYLTableViewPlaceHolder 的对齐：学习它如何把 "Merge conflicts" 检查接入 CI 流程，并在本仓库照做。
+- Rubric / 评分: differences listed 30; gate behaves like the reference 30; docs 10; local checks 10; green run on GitHub 20. 60 = gate and docs done.
+- **[EN]** Result, 80 / 100. The gate now merges against `origin/<base>` instead of the event's `base.sha`, and checks out only on a pull request (both workflows). Checked on the Mac: the step script on a clean branch (exit 0), a conflict after the base moved (exit 1; the old script exit 0), a missing base (exit 2), a YAML parse, `actionlint`, `node --test scripts/ci-config.test.js` (5 of 5), `ci-docs-only-test.sh`. TODO (20): a green run on GitHub.
+- **[CN]** 结果 80 / 100。门禁改为与 `origin/<base>` 合并检查（原为事件中的 `base.sha`），且只在 PR 时检出（两个 workflow）。在 Mac 上检查：步骤脚本在干净分支（退出码 0）、基线移动后冲突（1；旧脚本为 0）、基线缺失（2）三类情况，以及 YAML 解析、`actionlint`、`ci-config.test.js`（5/5）、`ci-docs-only-test.sh`。TODO（20）：GitHub 上的绿色运行。
 
 ## Dry run of the local CI / 本地 CI 干跑 (2026-12-18, rule: [ci-cd.md](instructions/ci-cd.md))
 

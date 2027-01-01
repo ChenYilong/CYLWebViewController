@@ -53,15 +53,26 @@ CYLWebView(controller: controller)
   page; CYLSearch's back and forward buttons before and after it, enabled from the page's history, also when the field is
   a button), over the page the progress HUD and, after a failed load, the error page with Retry; a pull at the top reloads.
   `CYLWebView(addressBarVisible: false, refreshEnabled: false)` switches the field and the pull off (both default true; they
-  may change while the widget lives). There is no switch for the HUD and the error page.
+  may change while the widget lives). There is no switch for the HUD or to turn the error page off.
+  On Android `keepsServerErrorPage: true` (default false) keeps the server's page for 401, 403 and 404; an answer with
+  `Content-Length: 0` still shows the error page. / Android 上 `keepsServerErrorPage: true`（默认 false）保留服务器为
+  401、403、404 发来的页面；`Content-Length: 0` 的应答仍显示错误页。
   `addressBarPlaceholder` is the field's placeholder text. `addressBarOpensPage: true` uses the field as a button: a tap
   does not edit it and calls `controller.onAddressBarTap`; `controller.submitAddress(text)` then loads what was chosen
   on your page, as Go in the field does (both parameters are read once, when the native view is created).
 - `controller.address` and `controller.onAddressChanged` follow the address the field shows; `controller.loadState` and
   `controller.onLoadStateChanged` give every step of a load (`CYLWebViewLoadState`: `started`, `progress` with 0 to 100,
   `finished`, `failed` with a description; `finished` also follows `failed`).
-- Calls on the controller before the native view exists are kept and sent when it does: the modules first, then the
-  last `loadUrl`. Events sent without a native view are dropped.
+- Modules and the last `loadUrl` set before the native view exists are kept and sent when it does: the modules first.
+  `goBack`, `reload` and `stopLoading` are not kept. Events sent without a native view are dropped.
+- `controller.canGoBack`, `controller.canGoForward` and `controller.onHistoryChanged` (Android) follow the page's
+  history. `await CYLJSBridgeConfig.setAjaxHookIncludedPageRules({'https://*.example.com'})` and
+  `setAjaxHookExcludedPageRules(...)` choose the pages the Ajax hook works for (all web views, from the next page).
+- `controller.goBack()`, `controller.reload()` and `controller.stopLoading()` (Android) answer false without a native
+  view; `goBack()` also when there is no page to go back to, `reload()` also when there is no address to load: `if (!await controller.goBack()) Navigator.of(context).pop();`
+- The transport of hooked requests (Android) is set in Kotlin before the first widget, for example in
+  `FlutterActivity.configureFlutterEngine`: `CYLFlutterWebViewPlugin.ajaxConnectionFactory = myFactory`
+  (a `CYLJSBridgeAjaxConnectionFactory`).
 
 **[CN]**
 
@@ -79,13 +90,20 @@ CYLWebView(controller: controller)
   限制应答大小（0 为库的默认值）。
 - 组件展示 Android 库的容器（`CYLWebViewContainer`）：网页上方是原生地址栏（CYLSearch 的 `CYLSearchBarView`：URL 键盘、“前往”加载输入的文本、
   没有协议的文本自动补上、文本跟随页面；其前后是 CYLSearch 的后退与前进按钮，按页面历史启用，地址栏作为按钮时同样可用），网页之上是进度 HUD，加载失败后是带“重试”的错误页；在顶部下拉会重新加载。
-  `CYLWebView(addressBarVisible: false, refreshEnabled: false)` 关闭地址栏与下拉（默认均为 true，组件存在期间可更改）。HUD 与错误页没有开关。
+  `CYLWebView(addressBarVisible: false, refreshEnabled: false)` 关闭地址栏与下拉（默认均为 true，组件存在期间可更改）。HUD 没有开关，错误页不能关闭。
   `addressBarPlaceholder` 是地址栏的占位文字。`addressBarOpensPage: true` 把地址栏当作按钮：点击不进入编辑，而是调用
   `controller.onAddressBarTap`；随后 `controller.submitAddress(text)` 加载在你的页面中选定的内容，与在地址栏中按“前往”相同
   （两个参数仅在创建原生视图时读取一次）。
 - `controller.address` 与 `controller.onAddressChanged` 跟随地址栏显示的地址；`controller.loadState` 与 `controller.onLoadStateChanged`
   给出加载的每一步（`CYLWebViewLoadState`：`started`、带 0 到 100 的 `progress`、`finished`、带原因的 `failed`；`failed` 之后也会有 `finished`）。
-- 原生视图创建之前对 controller 的调用会被保留，创建后发送：先模块，后最近一次 `loadUrl`。没有原生视图时发送的事件会被丢弃。
+- 原生视图创建之前设置的模块与最近一次 `loadUrl` 会被保留，创建后发送：先模块。`goBack`、`reload` 与 `stopLoading` 不保留。没有原生视图时发送的事件会被丢弃。
+- `controller.canGoBack`、`controller.canGoForward` 与 `controller.onHistoryChanged`（Android）跟随网页历史。
+  `await CYLJSBridgeConfig.setAjaxHookIncludedPageRules({'https://*.example.com'})` 与 `setAjaxHookExcludedPageRules(...)`
+  选择 Ajax hook 生效的页面（对所有 WebView，自下一个页面起）。
+- 没有原生视图时，`controller.goBack()`、`controller.reload()` 与 `controller.stopLoading()`（Android）返回 false；没有可后退的页面时 `goBack()`、没有可加载的地址时 `reload()` 也返回 false：
+  `if (!await controller.goBack()) Navigator.of(context).pop();`
+- 被接管请求的传输层（Android）在第一个组件之前用 Kotlin 设置，例如在 `FlutterActivity.configureFlutterEngine` 中：
+  `CYLFlutterWebViewPlugin.ajaxConnectionFactory = myFactory`（一个 `CYLJSBridgeAjaxConnectionFactory`）。
 
 ## Sync calls need a native module / 同步调用需要原生模块
 
@@ -112,6 +130,11 @@ class MainActivity : FlutterActivity() {
 }
 ```
 
+## Local server (Android) / 本地服务器（Android）
+
+- **[EN]** `CYLLocalServer` serves on the phone itself (loopback only); on other platforms `start` gives null. Use `CYLLocalServer.start()`, `stop()`, `isRunning()` and `origin()`. The built-in routes (`exampleRoutes`) are off by default; with them on there is always a token, made by the host and returned as `token`. Only the Host names `127.0.0.1`, `localhost`, `[::1]` and `allowedHosts` are answered. The app needs a Network Security Config that allows cleartext to these hosts.
+- **[CN]** `CYLLocalServer` 在手机本机提供服务（仅回环）；其他平台 `start` 返回 null。内置接口（`exampleRoutes`）默认关闭；开启时总有令牌，由宿主生成并以 `token` 返回。只应答 Host 为 `127.0.0.1`、`localhost`、`[::1]` 与 `allowedHosts` 的请求。App 需要 Network Security Config 允许对这些主机的明文流量。
+
 ## Limits / 限制
 
 **[EN]**
@@ -124,7 +147,7 @@ class MainActivity : FlutterActivity() {
   once the pool is used; `CYLWebViewPool.prepare` in the host app only makes the very first widget faster too) and gives it back when the widget is disposed; the pool
   is used only when `allowedOriginRules`, `ajaxSameSiteHosts` and `ajaxMaxResponseBytes`, and on the Android side
   `requiresOriginScoping` and `ajaxConnectionFactory`, are those of the pool's configuration.
-- Opt-in HTTPDNS / IP direct connection (Android only; other platforms return false): `await CYLWebViewHttpDns.enable({'example.com': '1.2.3.4'})`, then `setHostMappings(map)`, `disable()`, `await isEnabled()`; optional `await CYLWebViewHttpDns.setFallbackToSystemDns(false)` (or `enable(map, fallbackToSystemDns: false)`) so a polluted answer fails instead of falling back to the system DNS (default true; `await CYLWebViewHttpDns.fallbackToSystemDns` reads the native value); see `docs/HTTPDNS-Android.md`.
+- Opt-in HTTPDNS / IP direct connection (Android only; other platforms return false): `await CYLWebViewHttpDns.enable({'example.com': '1.2.3.4'})`, then `setHostMappings(map)`, `disable()`, `await isEnabled()`; optional `await CYLWebViewHttpDns.setFallbackToSystemDns(false)` (or `enable(map, fallbackToSystemDns: false)`) so a polluted answer fails instead of falling back to the system DNS (default true; `await CYLWebViewHttpDns.fallbackToSystemDns` reads the native value); several addresses per host and the connect timeout: `await CYLWebViewHttpDns.setHostAddresses({'example.com': ['1.2.3.4', '1.2.3.5']})`, `await CYLWebViewHttpDns.setConnectTimeoutMillis(3000)`; see `docs/HTTPDNS-Android.md`.
 - Off-screen prerender: `await CYLWebViewPreloader.prerender(url)` loads a page in a hidden web view of the pool
   (`hasFinishedPrerendering(url)`, `discardPrerenderedPages()`); a `CYLWebView(usePrerenderedPage: true)` whose
   controller loads the same address shows that web view and the page is not requested again (only when
@@ -154,7 +177,7 @@ class MainActivity : FlutterActivity() {
 - Android 上不需要 Cookie 同步（页面与 App 共用 `CookieManager`）。`CYLWebView(useWebViewPool: true)` 从 Android 库的
   `CYLWebViewPool` 取原生 WebView（使用复用池后核心会自行准备一个备用 WebView；宿主 App 调用 `CYLWebViewPool.prepare` 只会让第一个组件也更快），
   组件销毁时归还；仅当 `allowedOriginRules`、`ajaxSameSiteHosts`、`ajaxMaxResponseBytes` 以及 Android 侧的 `requiresOriginScoping`、`ajaxConnectionFactory` 与复用池配置相同时才使用复用池。
-- 可选启用的 HTTPDNS / IP 直连（仅 Android；其他平台返回 false）：`await CYLWebViewHttpDns.enable({'example.com': '1.2.3.4'})`，之后用 `setHostMappings(map)`、`disable()`、`await isEnabled()`；可选 `await CYLWebViewHttpDns.setFallbackToSystemDns(false)`（或 `enable(map, fallbackToSystemDns: false)`），让被污染的答案直接失败而不回退到系统 DNS（默认 true；`await CYLWebViewHttpDns.fallbackToSystemDns` 读取原生侧的值）；见 `docs/HTTPDNS-Android.md`。
+- 可选启用的 HTTPDNS / IP 直连（仅 Android；其他平台返回 false）：`await CYLWebViewHttpDns.enable({'example.com': '1.2.3.4'})`，之后用 `setHostMappings(map)`、`disable()`、`await isEnabled()`；可选 `await CYLWebViewHttpDns.setFallbackToSystemDns(false)`（或 `enable(map, fallbackToSystemDns: false)`），让被污染的答案直接失败而不回退到系统 DNS（默认 true；`await CYLWebViewHttpDns.fallbackToSystemDns` 读取原生侧的值）；每个域名多个地址与连接超时：`await CYLWebViewHttpDns.setHostAddresses({'example.com': ['1.2.3.4', '1.2.3.5']})`、`await CYLWebViewHttpDns.setConnectTimeoutMillis(3000)`；见 `docs/HTTPDNS-Android.md`。
 - 离屏预渲染：`await CYLWebViewPreloader.prerender(url)` 在取自复用池的隐藏 WebView 中加载页面
   （另有 `hasFinishedPrerendering(url)`、`discardPrerenderedPages()`）；设置了 `CYLWebView(usePrerenderedPage: true)` 的组件在其
   controller 加载同一地址时直接显示该 WebView，页面不会再次请求（仅当 `allowedOriginRules`、`enableAjaxHook`、`ajaxSameSiteHosts`、`ajaxMaxResponseBytes` 和复用池配置相同时）。页面在模块注册之前就已运行，因此加载过程中就调用模块的页面需要能够重新调用。
