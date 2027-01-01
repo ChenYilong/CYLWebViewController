@@ -95,6 +95,15 @@ public class CYLJSBridgeConfig: NSObject {
         }
     }
 
+    /// [EN] `ajaxSameSiteHosts` of this web view only; nil (default) takes the static value of all web views. An empty
+    /// [EN] array means no hosts for this web view.
+    /// [CN] 仅本 WebView 的 `ajaxSameSiteHosts`；nil（默认）使用全部 WebView 的静态值。空数组表示本 WebView 不设任何主机。
+    @objc public var ajaxSameSiteHosts: [String]?
+
+    /// [EN] `ajaxMaxResponseBytes` of this web view only; 0 (default) or less takes the static value of all web views.
+    /// [CN] 仅本 WebView 的 `ajaxMaxResponseBytes`；0（默认）或更小时使用全部 WebView 的静态值。
+    @objc public var ajaxMaxResponseBytes: Int64 = 0
+
     /// [EN] Whether the hook works for the page shown now: `enableAjaxHook` is on, no page turned it off, and the
     /// [EN] page is not excluded by the page rules.
     /// [CN] hook 对当前页面是否生效：`enableAjaxHook` 开启、没有页面将其关闭、且页面未被页面规则排除。

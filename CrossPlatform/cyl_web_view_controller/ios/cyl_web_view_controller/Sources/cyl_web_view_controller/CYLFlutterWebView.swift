@@ -53,11 +53,8 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
         }
         let rules = (params["allowedOriginRules"] as? [Any])?.compactMap { $0 as? String }
         let ajaxHook = params["enableAjaxHook"] as? Bool ?? false
-        let sameSiteHosts = params["ajaxSameSiteHosts"] as? [Any] ?? []
-        if !sameSiteHosts.isEmpty || (params["ajaxMaxResponseBytes"] as? NSNumber)?.int64Value ?? 0 != 0 {
-            // [EN] The library has these for all web views only; the stricter side is taken. [CN] 库中这两项仅有全局设置；这里取更严格的一侧。
-            NSLog("cyl_web_view_controller: ajaxSameSiteHosts and ajaxMaxResponseBytes are not applied on iOS yet")
-        }
+        let sameSiteHosts = (params["ajaxSameSiteHosts"] as? [Any])?.compactMap { $0 as? String } ?? []
+        let maxResponseBytes = (params["ajaxMaxResponseBytes"] as? NSNumber)?.int64Value ?? 0
         browser.makeWebView = { [weak self] in
             let configuration = WKWebViewConfiguration()
             CYLOfflinePackage.installRegistered(in: configuration)
@@ -67,6 +64,8 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
             let engine = CYLJSBridgeEngine.bridge(for: webView)
             if let rules { engine.allowedOriginRules = rules }
             engine.config.enableAjaxHook = ajaxHook
+            if !sameSiteHosts.isEmpty { engine.config.ajaxSameSiteHosts = sameSiteHosts }
+            engine.config.ajaxMaxResponseBytes = maxResponseBytes
             engine.pageBridgeReadyCallback = { [weak self] _ in self?.channel.invokeMethod("bridgeReady", arguments: nil) }
             self?.engine = engine
             CYLFlutterWebViewPlugin.onWebViewCreated?(webView, engine)

@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** iOS: `engine.config.ajaxSameSiteHosts` and `engine.config.ajaxMaxResponseBytes` set the two Ajax hook values for one web view; unset, the static values apply as before.
+- **[CN]** iOS：`engine.config.ajaxSameSiteHosts` 与 `engine.config.ajaxMaxResponseBytes` 为单个 WebView 设置这两项 Ajax hook 值；未设置时仍用静态值。
 - **[EN]** iOS: a page without a tab bar and its events, for embedding: `CYLWebBrowserViewController` has `showsTabBar`, `showsAddressBar`, `showsSuggestions`, `allowsPullToRefresh`, `searchesTypedText`, `addressBarTapHandler`, `pageEventHandler` (`CYLWebPageEvent`), `loadPage(_:)`, `submitAddress(_:)`, `goBackInPage()`, `reloadPage()`, `stopLoadingPage()`. Defaults are unchanged.
 - **[CN]** iOS：用于嵌入的无 TabBar 页面及其事件：`CYLWebBrowserViewController` 新增 `showsTabBar`、`showsAddressBar`、`showsSuggestions`、`allowsPullToRefresh`、`searchesTypedText`、`addressBarTapHandler`、`pageEventHandler`（`CYLWebPageEvent`）、`loadPage(_:)`、`submitAddress(_:)`、`goBackInPage()`、`reloadPage()`、`stopLoadingPage()`。默认行为不变。
 - **[EN]** iOS: modules made from closures (`CYLJSBridgeModuleRegister.registerModule(name:methods:mapper:handler:)`, `unregisterClosureModule(name:)`), and a ready flag reset per page (`CYLJSBridgeEngine.isPageBridgeReady`, `pageBridgeReadyCallback`).

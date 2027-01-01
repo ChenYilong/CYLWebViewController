@@ -320,12 +320,12 @@ class CYLJSBridgeConfig {
   }
 }
 
-/// [EN] A web view with the JSBridge (iOS: one page of `CYLWebBrowserViewController` without tab bar; `ajaxSameSiteHosts`,
-///      `ajaxMaxResponseBytes`, `useWebViewPool` and `usePrerenderedPage` are not applied yet. Android: the container of the Android library in a platform view: its `CYLWebView`
+/// [EN] A web view with the JSBridge (iOS: one page of `CYLWebBrowserViewController` without tab bar; `useWebViewPool` and
+///      `usePrerenderedPage` are not applied yet. Android: the container of the Android library in a platform view: its `CYLWebView`
 ///      with the native address field, progress HUD, error page with Retry and pull to refresh). The
 ///      [controller] belongs to one widget and is not exchanged while the widget lives. On other platforms the widget
 ///      shows a text.
-/// [CN] 带 JSBridge 的 WebView（iOS：`CYLWebBrowserViewController` 的单个页面，不带 TabBar；`ajaxSameSiteHosts`、`ajaxMaxResponseBytes`、
+/// [CN] 带 JSBridge 的 WebView（iOS：`CYLWebBrowserViewController` 的单个页面，不带 TabBar；
 ///      `useWebViewPool` 与 `usePrerenderedPage` 尚未生效。Android：平台视图中的 Android 库容器：`CYLWebView` 加上原生地址栏、进度 HUD、带“重试”的错误页与下拉刷新）。[controller] 属于一个组件，组件存在期间不可更换。
 ///      其他平台上组件只显示一段文字。
 class CYLWebView extends StatefulWidget {
