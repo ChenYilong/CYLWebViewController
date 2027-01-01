@@ -79,6 +79,36 @@ Carthage framework and no release workflow yet). Screenshots: see [PR screenshot
 TODO: the owner adds `SWIFT_MIRROR_TOKEN`; then the first run on GitHub (nothing has run there).
 / owner 添加 `SWIFT_MIRROR_TOKEN` 后在 GitHub 上首次运行（尚未运行过）。
 
+## PR screenshot comments, as CollectionViewClassifyMenu does (2027-01-02) / PR 截图评论对齐 cvcm
+
+- Prompt (owner request, 2027-01-02), verbatim: "CHECK WHY NOT our git-bot append screenshot format in PR as comments. Learn from CollectionViewClassifyMenu (cvcm), which works, and make our PR screenshot comment work the same way."
+- **[EN]** Find why the bot's screenshot comment never appeared, then port cvcm's design (`ChenYilong/CollectionViewClassifyMenu`: the `screenshot-comment` job of `ios.yml` and `scripts/ci-screenshot-comment.sh`). Owner decisions: the secret keeps the name `SWIFT_MIRROR_TOKEN`, which the owner adds; the first comment comes from a draft pull request, and its head, push and opening need the owner's approval.
+- **[CN]** 查明机器人截图评论没有出现的原因，然后移植 cvcm 的设计（`ChenYilong/CollectionViewClassifyMenu` 的 `ios.yml` 中 `screenshot-comment` 任务与 `scripts/ci-screenshot-comment.sh`）。owner 决定：密钥名保持 `SWIFT_MIRROR_TOKEN`，由 owner 添加；首次评论来自草稿 PR，其 head、推送与创建需要 owner 批准。
+
+Rubric / 评分（100 = DONE，never below 60 / 不低于 60）:
+
+| Item / 项目 | Points | Status / 状态 |
+|:---|---:|:---|
+| Causes found, with run ids / 原因及运行编号 | 20 | 20 |
+| Port matches cvcm (trigger, concurrency, secret step, image path, marker, table, links) / 移植与 cvcm 一致 | 30 | 0: not written yet |
+| Local checks: `actionlint`, `shellcheck`, YAML parse, script tests / 本地检查 | 15 | 0 |
+| Docs in both languages / 双语文档 | 10 | 0 |
+| First real comment from a draft pull request on GitHub / 草稿 PR 上的首次真实评论 | 25 | 0 |
+
+Causes / 原因（checked 2027-01-02, read only, with `gh`）:
+
+- **[EN]** Runs 52675155244 and 52679211191 (branch `chore/pr-screenshot-bot`, PR 83, merged 2026-12-31) have zero steps and no runner. Their jobs (163015584183, 163029273873) say the run was canceled by the owner's account, at 04:29:36 and 04:29:38 UTC: 44 and 46 seconds after run 52679211191 was created. The workflow never cancels a run (`cancel-in-progress: false`, no `gh run cancel` in it), so the cancel came from outside. The API does not give the reason.
+- **[CN]** 运行 52675155244 与 52679211191（分支 `chore/pr-screenshot-bot`，PR 83，2026-12-31 合并）没有步骤，也没有 runner。其任务（163015584183、163029273873）显示运行被 owner 的账号取消，时间为 UTC 04:29:36 与 04:29:38，即运行 52679211191 创建后 44 与 46 秒。该 workflow 自身从不取消运行（`cancel-in-progress: false`，其中没有 `gh run cancel`），因此取消来自外部。API 不给出原因。
+- **[EN]** The macOS queue of this repository was long. Run 52679211153 (same head `8b1084c6`, created 04:28:52) had its macOS jobs start at 18:03:03 (`SwiftPM`) and 18:11:56 (`Demo`), about 13 hours later. On 2027-01-01, cvcm's `Example screenshots` job in run 52955932933 started 4 seconds after it was created, so the wait is not in every run. Run 53136169977 (`fix/pr-screenshot-comment`, created 2027-01-01 12:07) was still queued when checked.
+- **[CN]** 本仓库的 macOS 排队很长。运行 52679211153（同一 head `8b1084c6`，04:28:52 创建）的 macOS 任务分别于 18:03:03（`SwiftPM`）与 18:11:56（`Demo`）开始，相隔约 13 小时。2027-01-01 cvcm 运行 52955932933 的 `Example screenshots` 在创建后 4 秒开始，因此并非每次都等待。检查时运行 53136169977（`fix/pr-screenshot-comment`，2027-01-01 12:07 创建）仍在排队。
+- **[EN]** Secret: the repository has no `SWIFT_MIRROR_TOKEN`. With an empty token, `scripts/ci-publish-screenshots.sh` stops at its first check ("the SWIFT_MIRROR_TOKEN secret is not set", exit 1) before any network call; checked locally. No run reached that step.
+- **[CN]** 密钥：本仓库没有 `SWIFT_MIRROR_TOKEN`。令牌为空时，`scripts/ci-publish-screenshots.sh` 在第一项检查即退出（"the SWIFT_MIRROR_TOKEN secret is not set"，退出码 1），未发起网络请求；已在本地验证。没有任何运行到达该步骤。
+- **[EN]** Concurrency: the workflow-level group `pr-screenshots-<N>` covers capture and publish together, so a new push waits behind an older run that still waits for a macOS runner. That delays runs; it did not cancel them, because the newest run 52679211191 was canceled too.
+- **[CN]** 并发：workflow 级组 `pr-screenshots-<N>` 同时覆盖截图与发布，因此新推送要等待仍在等 macOS runner 的旧运行。它造成延迟，但不是取消的原因，因为最新的运行 52679211191 也被取消了。
+
+TODO: port cvcm's design, local checks, and the first comment from a draft pull request (owner approval of its head, push and opening); the owner adds `SWIFT_MIRROR_TOKEN`.
+/ 待办：移植 cvcm 设计、本地检查，以及草稿 PR 的首次评论（需 owner 批准其 head、推送与创建）；owner 添加 `SWIFT_MIRROR_TOKEN`。
+
 ## Lint (2026-12-26) / 静态检查
 
 - **[EN]** `lint.yml` (jobs `lint`, `android`) and `sonar.yml`: see [Lint.md](Lint.md).
