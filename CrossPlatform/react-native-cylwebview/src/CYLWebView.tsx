@@ -1,9 +1,9 @@
-import type { CYLWebViewProps } from './CYLWebView.android';
+import type { CYLWebViewProps } from './CYLWebView.native';
 
 /**
- * [EN] Android only for now: the iOS side waits for the iOS rename (ios/README.md).
- * [CN] 目前仅支持 Android：iOS 部分等待 iOS 重命名完成（见 ios/README.md）。
+ * [EN] The fallback for platforms other than Android and iOS (see CYLWebView.native.tsx).
+ * [CN] Android 与 iOS 以外平台的兜底实现（见 CYLWebView.native.tsx）。
  */
 export function CYLWebView(_props: CYLWebViewProps): never {
-  throw new Error("'cyl-web-view-controller-react-native' is only supported on Android for now (see ios/README.md).");
+  throw new Error("'cyl-web-view-controller-react-native' is only supported on Android and iOS.");
 }

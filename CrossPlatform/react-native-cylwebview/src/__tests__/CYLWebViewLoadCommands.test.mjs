@@ -11,7 +11,7 @@ const commands = ['goBack', 'reload', 'stopLoading'];
 
 test('the component declares the three commands and offers them on its ref', () => {
   const component = read('src/CylwebviewViewNativeComponent.ts');
-  const view = read('src/CYLWebView.android.tsx');
+  const view = read('src/CYLWebView.native.tsx');
   for (const name of commands) {
     assert.match(component, new RegExp(`${name}: \\(viewRef: React\\.ElementRef<ComponentType>\\) => void;`), name);
     assert.match(component, new RegExp(`supportedCommands: \\[[^\\]]*'${name}'`), name);
@@ -33,7 +33,7 @@ test('the view manager sends each command to the container of the core', () => {
 // [EN] JavaScript is told whether there is a page to go back to, so hardware Back can use goBack(). [CN] JavaScript 得知能否后退，硬件返回键才能使用 goBack()。
 test('the history is reported in every layer and the example uses it for Back', () => {
   assert.match(read('src/CylwebviewViewNativeComponent.ts'), /onHistoryChange\?: CodegenTypes\.DirectEventHandler<HistoryChangeEvent>;/);
-  assert.match(read('src/CYLWebView.android.tsx'),
+  assert.match(read('src/CYLWebView.native.tsx'),
     /onHistoryChange=\{\s*onHistoryChange\s*\? \(event\) => onHistoryChange\(\{ canGoBack: event\.nativeEvent\.canGoBack, canGoForward: event\.nativeEvent\.canGoForward \}\)\s*: undefined\s*\}/);
   assert.match(read(native + 'CylwebviewViewManager.kt'), /"topHistoryChange" to mapOf\("registrationName" to "onHistoryChange"\)/);
   const view = read(native + 'CylwebviewView.kt');

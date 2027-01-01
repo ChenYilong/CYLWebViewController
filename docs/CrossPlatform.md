@@ -24,7 +24,7 @@ WeChat Mini Program, Flutter and React Native.
 3. **[EN]** New code uses the `CYL` names the iOS rename (task 3 of the port) will give: `CYLJSBridgeEngine`,
    `CYLJSBridgeModuleRegister`, `CYLWebView`. **[CN]** 新代码使用 iOS 重命名后的 `CYL` 名称。
 4. **[EN]** Flutter and React Native wrap the native cores, as CYLTabBarController's packages do. Their iOS side waits for
-   the iOS rename and is the Mac session's. Since 2027-01-01 the Flutter iOS side is written; React Native's is not (last section). **[CN]** Flutter 与 React Native 封装原生核心；其 iOS 部分等 iOS 重命名完成，由 Mac 会话负责。2027-01-01 起 Flutter 的 iOS 部分已编写，React Native 的尚未编写（见末节）。
+   the iOS rename and is the Mac session's. Since 2027-01-01 both iOS sides are written (last section). **[CN]** Flutter 与 React Native 封装原生核心；其 iOS 部分等 iOS 重命名完成，由 Mac 会话负责。2027-01-01 起 Flutter 的 iOS 部分已编写，React Native 的尚未编写（见末节）。
 5. **[EN]** iOS itself is the port on `feat/cylwebview-port` (pull request 1), not this branch.
    **[CN]** iOS 本身即 `feat/cylwebview-port` 上的移植（PR 1），不在本分支。
 6. **[EN]** Where the five packages are new code, they agree with each other, also where iOS does otherwise (review of
@@ -101,7 +101,7 @@ The iOS core has five parts. "n/a" means the problem the part solves does not ex
 **[CN]** iOS 有自己的地址、请求头、SameSite 与应答大小规则，见 [AjaxHook.md](AjaxHook.md) 中“地址、请求头、Cookie 与大小”。
 
 "Yes" means the shared demo page reported it on an emulator (log below). "Not run" means the code is written and has
-not been exercised. iOS for React Native is not written; for Flutter it is (last section), and this table still records the Android runs only.
+not been exercised. iOS for both is written (last section); this table still records the Android runs only.
 
 Mini Program: the `web-view` component delivers the page's `postMessage` only when the user goes back, shares, or the
 component is destroyed, and the Mini Program cannot run script in the page. The package therefore queues the page's
@@ -169,18 +169,14 @@ Verified 2027-01-01 (Xcode 27.3, iOS 26.5 simulator): demo build and package tes
 TODO for Flutter: the example app on iOS (it needs Swift packages of the search and tag list sibling plugins, which are
 other repositories).
 
-TODO: the React Native iOS side, which waits for the owner. Read in React Native 0.88's sources, not built: the CLI
-autolinks an iOS dependency only when it has a podspec, and a Fabric component view is an Objective-C++ class. Files it
-would need under `CrossPlatform/react-native-cylwebview/`: `Cylwebview.podspec` (message only),
-`ios/Component/CylwebviewView.h` and `.mm`, a protocol header in `ios/BridgeAPI/`, and an Objective-C file with
-`RCT_EXTERN_REMAP_MODULE` for the native modules; the rest is `ios/Package.swift`, Swift and TypeScript.
+React Native iOS (2027-01-01; owner decision: a podspec for discovery only and one Objective-C++ file with an
+Objective-C protocol header): `CrossPlatform/react-native-cylwebview/ios/`, checked by `scripts/react-native-ios-host.sh`
+(a throwaway app, React Native 0.88.0, `npx react-native spm add`). The CI job `react-native-ios` compiles it; it has not
+run on a runner yet.
 
-[CN] 2027-01-01 之后又完成并经 `scripts/flutter-ios-host.sh` 运行（6 个集成测试通过）：HTTPDNS、本地服务器、单视图 Ajax 设置、
-复用池、预渲染、Ajax hook 事件。CI 任务尚未在 runner 上运行。TODO：Flutter 示例 App 的 iOS 版（需要其他仓库中搜索与标签列表
-插件的 Swift 包）。TODO：React Native 的 iOS 部分，等待负责人决定。依据 React Native 0.88 源码（未构建验证）：CLI 仅在依赖带有
-podspec 时才在 iOS 上自动链接，且 Fabric 组件视图是 Objective-C++ 类。所需文件：仅含说明的 `Cylwebview.podspec`、
-`ios/Component/CylwebviewView.h` 与 `.mm`、`ios/BridgeAPI/` 中的协议头文件、含 `RCT_EXTERN_REMAP_MODULE` 的 Objective-C 文件；
-其余为 `ios/Package.swift`、Swift 与 TypeScript。
+[CN] React Native iOS（2027-01-01；负责人决定：仅用于发现的 podspec，加一个 Objective-C++ 文件与一个 Objective-C 协议头）：
+`CrossPlatform/react-native-cylwebview/ios/`，由 `scripts/react-native-ios-host.sh` 验证（临时 App，React Native 0.88.0，
+`npx react-native spm add`）。CI 任务 `react-native-ios` 只做编译，尚未在 runner 上运行。
 
 ## Rubric / 评分
 

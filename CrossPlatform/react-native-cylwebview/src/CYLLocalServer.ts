@@ -3,9 +3,9 @@ import { createCYLLocalServer } from './CYLLocalServerCore';
 import type { CYLLocalServerNative } from './CYLLocalServerCore';
 
 /**
- * [EN] See `CYLLocalServerCore.ts`. Android only; on iOS `start` resolves to null until its own implementation lands.
- * [CN] 见 `CYLLocalServerCore.ts`。仅 Android；iOS 在有自己的实现之前 `start` resolve 为 null。
+ * [EN] See `CYLLocalServerCore.ts`. Android and iOS; elsewhere `start` resolves to null.
+ * [CN] 见 `CYLLocalServerCore.ts`。支持 Android 与 iOS；其他平台 `start` resolve 为 null。
  */
 export const CYLLocalServer = createCYLLocalServer(
-  Platform.OS === 'android' ? (NativeModules.CYLLocalServer as CYLLocalServerNative | undefined) : null
+  Platform.OS === 'android' || Platform.OS === 'ios' ? (NativeModules.CYLLocalServer as CYLLocalServerNative | undefined) : null
 );

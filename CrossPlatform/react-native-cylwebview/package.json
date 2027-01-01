@@ -17,6 +17,7 @@
     "lib",
     "android",
     "ios",
+    "*.podspec",
     "react-native.config.js",
     "!ios/build",
     "!android/build",
@@ -98,6 +99,13 @@
     "jsSrcsDir": "src",
     "android": {
       "javaPackageName": "com.cylwebview"
+    },
+    "ios": {
+      "components": {
+        "CylwebviewView": {
+          "className": "CylwebviewView"
+        }
+      }
     }
   },
   "create-react-native-library": {

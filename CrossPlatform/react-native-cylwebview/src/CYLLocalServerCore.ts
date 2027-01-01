@@ -1,6 +1,6 @@
 /**
- * [EN] The native side of `CYLLocalServer` (`NativeModules.CYLLocalServer`, Android only).
- * [CN] `CYLLocalServer` 的原生侧（`NativeModules.CYLLocalServer`，仅 Android）。
+ * [EN] The native side of `CYLLocalServer` (`NativeModules.CYLLocalServer`, Android and iOS).
+ * [CN] `CYLLocalServer` 的原生侧（`NativeModules.CYLLocalServer`，Android 与 iOS）。
  */
 export type CYLLocalServerNative = {
   start(options: { token: string | null; exampleRoutes: boolean; allowedHosts: string[] }): Promise<{ port: number; token: string | null }>;

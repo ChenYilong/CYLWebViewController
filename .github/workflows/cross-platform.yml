@@ -1,8 +1,8 @@
 # [EN] The checks of the packages that are not iOS which need no device: the copies of the bridge script are those the
 #      iOS core ships, the wire protocol holds, and the dispatchers of every platform pass their unit tests.
-# [EN] Owner, 2026-12-23: CI keeps only the compile checks (android-demo, android-r8, react-native-types, flutter-example-apk, flutter-ios, react-native-example-apk); the test jobs
+# [EN] Owner, 2026-12-23: CI keeps only the compile checks (android-demo, android-r8, react-native-types, flutter-example-apk, flutter-ios, react-native-ios, react-native-example-apk); the test jobs
 #      (bridge-script, android, flutter) run only on a manual trigger (workflow_dispatch). Nothing is deleted.
-# [CN] owner，2026-12-23：CI 只保留编译检查（android-demo、android-r8、react-native-types、flutter-example-apk、flutter-ios、react-native-example-apk）；测试任务（bridge-script、android、
+# [CN] owner，2026-12-23：CI 只保留编译检查（android-demo、android-r8、react-native-types、flutter-example-apk、flutter-ios、react-native-ios、react-native-example-apk）；测试任务（bridge-script、android、
 #      flutter）只在手动触发（workflow_dispatch）时运行。没有删除任何任务。
 # [CN] 非 iOS 各包中无需设备的检查：桥接脚本的拷贝与 iOS 核心发布的一致、通信协议成立、各平台分发器的单元测试通过。
 name: Cross-platform
@@ -407,6 +407,31 @@ jobs:
           channel: stable
       - name: Build the plugin for the iOS simulator
         run: scripts/flutter-ios-host.sh "$RUNNER_TEMP/flutter-ios"
+      - name: Stop the run after a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run cancel "$GITHUB_RUN_ID"
+
+  # [EN] Compile check of the React Native plugin's iOS side: a throwaway app with Swift Package Manager (React Native's experimental
+  #      `spm add`, which removes the template's CocoaPods setup and so needs `pod`), built for the simulator. The self-test
+  #      needs a running simulator and is run locally: scripts/react-native-ios-host.sh <folder> <UDID>.
+  # [CN] React Native 插件 iOS 部分的编译检查：使用 Swift Package Manager 的临时 App（React Native 实验性的 `spm add`，会移除模板的
+  #      CocoaPods 设置，因此需要 `pod`），为模拟器构建。自检需要运行中的模拟器，在本地运行：scripts/react-native-ios-host.sh <目录> <UDID>。
+  react-native-ios:
+    name: React Native plugin iOS build
+    needs: [merge-conflicts, changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the plugin for the iOS simulator
+        run: scripts/react-native-ios-host.sh "$RUNNER_TEMP/react-native-ios"
       - name: Stop the run after a failure
         if: failure()
         env:

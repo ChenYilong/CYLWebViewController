@@ -53,5 +53,5 @@ test('the Android module forwards to the core and is registered', () => {
   assert.match(pack, /CYLLocalServerModule\.NAME -> CYLLocalServerModule\(reactContext\)/);
   assert.match(pack, /CYLLocalServerModule\.NAME to ReactModuleInfo\(/);
   assert.match(read('../index.tsx'), /export \{ CYLLocalServer \} from '\.\/CYLLocalServer';/);
-  assert.match(read('../CYLLocalServer.ts'), /Platform\.OS === 'android' \? \(NativeModules\.CYLLocalServer /);
+  assert.match(read('../CYLLocalServer.ts'), /Platform\.OS === 'android' \|\| Platform\.OS === 'ios' \? \(NativeModules\.CYLLocalServer /);
 });
