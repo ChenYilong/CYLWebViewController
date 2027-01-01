@@ -85,8 +85,8 @@ final class ModuleDefault: NSObject, CYLJSBridgeModule {
     }
 }
 
-/// [EN] Module "demo": what the shared Showcase page `bridge.html` calls (the Android example has the same module).
-/// [CN] 模块 "demo"：共享展示页面 `bridge.html` 调用的模块（Android 示例有同样的模块）。
+/// [EN] Module "demo": what the shared pages `web/index.html` (self-check) and `bridge.html` (Showcase) call, as the
+///      Android example has it. [CN] 模块 "demo"：共享页面 `web/index.html`（自检）与 `bridge.html`（展示）调用的模块，与 Android 示例一致。
 @objc(ModuleDemo)
 final class ModuleDemo: NSObject, CYLJSBridgeModule {
     static func moduleName() -> String { "demo" }
@@ -97,6 +97,7 @@ final class ModuleDemo: NSObject, CYLJSBridgeModule {
         responseCallback?(params?.filter { !$0.key.hasPrefix("cyl") })
     }
 
+    /// [EN] The page skips its non-iOS checks when `platform` starts with "ios". [CN] `platform` 以 "ios" 开头时页面跳过非 iOS 检查。
     @objc(deviceInfo:params:responseCallback:)
     func deviceInfo(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
         responseCallback?(["platform": "ios", "model": UIDevice.current.model, "system": UIDevice.current.systemVersion])
@@ -105,5 +106,12 @@ final class ModuleDemo: NSObject, CYLJSBridgeModule {
     @objc(sendEvent:params:responseCallback:)
     func sendEvent(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
         engine.dispatchEvent(params?["name"] as? String ?? "demoEvent", data: ["from": "native"])
+    }
+
+    /// [EN] The page's self-check results. [CN] 页面的自检结果。
+    @objc(report:params:responseCallback:)
+    func report(_ engine: CYLJSBridgeEngine, params: [String: Any]?, responseCallback: (([String: Any]?) -> Void)?) {
+        let results = (params ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key)=\(($0.value as? NSNumber)?.boolValue == true)" }
+        NSLog("CYLWebViewDemo report %@", results.joined(separator: " "))
     }
 }

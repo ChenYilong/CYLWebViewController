@@ -35,6 +35,9 @@ function log(text, ok) {
   document.getElementById('log').appendChild(line);
 }
 var expected = ['globals', 'call', 'syncCall', 'failure', 'event'], reported = false;
+// [EN] What each check waits for: a check without an answer says so. [CN] 每项检查在等什么：没有应答的检查据此说明原因。
+var waitsFor = { globals: 'CYLJSBridgeConfig', call: 'the answer of demo.echo', syncCall: 'the answer of demo.deviceInfo',
+  failure: 'the error answer of demo.noSuchMethod (methodNotFound)', event: 'the demoEvent event' };
 // [EN] Reports once every expected check has an answer (the echo and the event come back in any order), or after a timeout
 //      that counts the missing ones as failures. [CN] 所有预期检查都有结果后上报一次（echo 与事件的返回顺序不定）；超时则把缺少的记为失败。
 function maybeReport(force) {
@@ -42,7 +45,7 @@ function maybeReport(force) {
   var missing = expected.filter(function (n) { return !(n in results); });
   if (missing.length && !force) return;
   reported = true;
-  missing.forEach(function (n) { results[n] = false; log('FAIL ' + n + ': no answer', false); });
+  missing.forEach(function (n) { record(n, false, 'no answer within 8 s, waited for ' + waitsFor[n]); });
   report();
 }
 function record(name, ok, detail) {
@@ -50,7 +53,9 @@ function record(name, ok, detail) {
   log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ': ' + detail : ''), ok);
   var names = Object.keys(results);
   var passed = names.filter(function (n) { return results[n]; }).length;
-  document.getElementById('summary').textContent = passed + ' of ' + names.length + ' checks pass';
+  var summary = document.getElementById('summary');
+  summary.className = passed < names.length ? 'fail' : '';
+  summary.textContent = (passed < names.length ? 'FAIL: ' : '') + passed + ' of ' + names.length + ' checks pass';
   if (window.CYLJSBridge) maybeReport(false);
 }
 function callEcho() {

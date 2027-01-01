@@ -297,6 +297,9 @@ final class ModuleB: NSObject, CYLJSBridgeModule {
 [CN] 完整示例见 `CYLWebViewControllerDemo/`（Swift，使用本地 Swift Package）。  
 [EN] The full example is in `CYLWebViewControllerDemo/` (Swift, uses the local Swift package).
 
+[CN] 首页的 “Web self-check page (shared)” 条目由 App 内的服务提供 `Example-Shared/web/index.html`，用于在本库中测试 web 页面。  
+[EN] The home row "Web self-check page (shared)" serves `Example-Shared/web/index.html` from the app, to test the web page in the library.
+
 [CN] 示例 App 的启动参数：`-CYLDemoOpenURL <url>` 直接用带 hook 的页面打开该地址，`-CYLDemoOpenBrowser <url>` 用带工具栏的浏览器页面打开。  
 [EN] Launch arguments of the demo app: `-CYLDemoOpenURL <url>` opens the address in the page with the hook on, `-CYLDemoOpenBrowser <url>` opens it in the browser screen with the toolbar.
 

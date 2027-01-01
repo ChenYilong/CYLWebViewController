@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** iOS demo: a new row loads the shared web self-check page (`Example-Shared/web/index.html`) through the library, with the `demo` module it calls.
+- **[EN]** Shared self-check page, every platform: a check without an answer is counted as failed in the summary line, which starts with "FAIL:" when any check fails, and says what it waited for.
+- **[CN]** iOS 示例：新增条目，通过本库加载共享的 web 自检页面（`Example-Shared/web/index.html`），并提供其调用的 `demo` 模块。
+- **[CN]** 共享自检页面（所有平台）：没有应答的检查计入汇总行的失败数；任一检查失败时汇总行以 “FAIL:” 开头，并说明该检查在等什么。
 - **[EN]** **Behaviour change**, iOS: a call with a callback that cannot be done is answered with {error, message}; check data.error, an answer alone no longer means that the method exists.
 - **[CN]** **行为变化**（iOS）：无法完成的带回调调用现在会得到 {error, message} 应答；请检查 data.error，仅收到应答不再表示方法存在。
 - **[EN]** iOS: page rules of the Ajax hook and of the cookie hooks match an IPv6 host written with brackets, and a rule that is only a scheme matches an address without a host.

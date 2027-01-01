@@ -4,8 +4,8 @@
 //
 //  Created by karos li on 2019/7/19.
 //
-//  [EN] A page with a pooled CYLWebView, the JSBridge engine, the Ajax hook and four example modules.
-//  [CN] 使用复用池中的 CYLWebView、JSBridge 引擎、Ajax hook 与四个示例模块的页面。
+//  [EN] A page with a pooled CYLWebView, the JSBridge engine, the Ajax hook and five example modules.
+//  [CN] 使用复用池中的 CYLWebView、JSBridge 引擎、Ajax hook 与五个示例模块的页面。
 //
 
 import CYLWebViewController
@@ -105,6 +105,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate {
         engine.moduleRegister.registerModuleClass(ModuleA.self)
         engine.moduleRegister.registerModuleClass(ModuleB.self, withContext: context)
         engine.moduleRegister.registerModuleClass(ModuleC.self)
+        engine.moduleRegister.registerModuleClass(ModuleDemo.self)
     }
 
     override func viewDidLoad() {
