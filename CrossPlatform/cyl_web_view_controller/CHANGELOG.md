@@ -1,7 +1,7 @@
 ## Unreleased
 
-* [EN] iOS side: `CYLWebView` shows a page of the iOS library (Swift Package Manager only, iOS 17, Flutter 3.41). Native hook `CYLFlutterWebViewPlugin.onWebViewCreated`. Not yet: HTTPDNS, local server, preloader, pool, Ajax hook events. The package folder is now `cyl_web_view_controller`.
-* [CN] iOS 侧：`CYLWebView` 显示 iOS 库的页面（仅 Swift Package Manager，iOS 17，Flutter 3.41）。原生钩子 `CYLFlutterWebViewPlugin.onWebViewCreated`。尚未支持：HTTPDNS、本地服务器、预加载、复用池、Ajax hook 事件。包目录现名为 `cyl_web_view_controller`。
+* [EN] iOS side: `CYLWebView` shows a page of the iOS library (Swift Package Manager only, iOS 17, Flutter 3.41). Native hook `CYLFlutterWebViewPlugin.onWebViewCreated`. `CYLWebViewHttpDns` works on iOS. Not yet: local server, preloader, pool, Ajax hook events. The package folder is now `cyl_web_view_controller`.
+* [CN] iOS 侧：`CYLWebView` 显示 iOS 库的页面（仅 Swift Package Manager，iOS 17，Flutter 3.41）。原生钩子 `CYLFlutterWebViewPlugin.onWebViewCreated`。`CYLWebViewHttpDns` 支持 iOS。尚未支持：本地服务器、预加载、复用池、Ajax hook 事件。包目录现名为 `cyl_web_view_controller`。
 * [EN] `CYLWebView(ajaxSameSiteHosts:, ajaxMaxResponseBytes:)` (Android): the two Ajax hook settings of the core. From the core's SameSite rule on, a request to another site no longer carries Strict or Lax cookies unless the hosts are listed.
 * [CN] `CYLWebView(ajaxSameSiteHosts:, ajaxMaxResponseBytes:)`（Android）：核心的两项 Ajax hook 设置。按核心的 SameSite 规则，发往其他站点的请求不再携带 Strict 或 Lax Cookie，除非列出了这些主机。
 * [EN] Android plugin: passes the core's consumer R8 rules to the app.

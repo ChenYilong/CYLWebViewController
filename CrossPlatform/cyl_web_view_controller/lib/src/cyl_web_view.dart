@@ -518,21 +518,24 @@ class CYLWebViewPreloader {
 
 /// [EN] Opt-in HTTPDNS / IP direct connection (Android: `CYLWebViewHttpDns` of the Android library, see
 ///      docs/HTTPDNS-Android.md). Nothing starts until [enable] is called. The app supplies the HTTPDNS answers as IP
-///      literals; a host without a mapping uses the system DNS. On other platforms the calls do nothing and
-///      [enable] and [isEnabled] return false.
+///      literals; a host without a mapping uses the system DNS. On iOS it is `CYLWebHostMapping`; for plain http on iOS 17
+///      see docs/HTTPDNS.md. On other platforms the calls do nothing and [enable] and [isEnabled] return false.
+/// [CN] iOS 上为 `CYLWebHostMapping`；iOS 17 的普通 http 见 docs/HTTPDNS.md。
 /// [CN] 可选启用的 HTTPDNS / IP 直连（Android：Android 库的 `CYLWebViewHttpDns`，见 docs/HTTPDNS-Android.md）。
 ///      调用 [enable] 前什么都不启动。HTTPDNS 的结果由 App 以 IP 字面量传入；没有映射的域名使用系统 DNS。
 ///      其他平台上这些调用不做任何事，[enable] 与 [isEnabled] 返回 false。
 class CYLWebViewHttpDns {
   CYLWebViewHttpDns._();
 
+  static bool get _hasHttpDns => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+
   static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
 
-  /// [EN] The native value (Android), so a value set in Kotlin or before a hot restart is seen; true on other platforms. A caller
+  /// [EN] The native value (Android, iOS), so a value set in Kotlin or before a hot restart is seen; true on other platforms. A caller
   ///      that changes the flag for a while reads it first and puts it back afterwards (the example panel does).
-  /// [CN] 原生侧的值（Android），因此能读到在 Kotlin 中或热重启前设置的值；其他平台为 true。临时修改该开关的调用方先读取，之后恢复（示例面板就是这样做的）。
+  /// [CN] 原生侧的值（Android、iOS），因此能读到在 Kotlin 中或热重启前设置的值；其他平台为 true。临时修改该开关的调用方先读取，之后恢复（示例面板就是这样做的）。
   static Future<bool> get fallbackToSystemDns async {
-    if (defaultTargetPlatform != TargetPlatform.android) return true;
+    if (!_hasHttpDns) return true;
     try {
       return await _channel.invokeMethod<bool>('getFallbackToSystemDns') ?? true;
     } on MissingPluginException {
@@ -547,7 +550,7 @@ class CYLWebViewHttpDns {
   ///      [fallbackToSystemDns]: optional, see [setFallbackToSystemDns]; null leaves it as it is (default true).
   /// [CN] [fallbackToSystemDns]：可选，见 [setFallbackToSystemDns]；null 表示保持现状（默认 true）。
   static Future<bool> enable(Map<String, String> hostMappings, {bool? fallbackToSystemDns}) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!_hasHttpDns) return false;
     return await _channel.invokeMethod<bool>('enable', {
           'hostMappings': hostMappings,
           // [EN] `?value` (null-aware element) needs Dart 3.8; pubspec.yaml requires ^3.13.7. [CN] `?value`（空感知元素）需要 Dart 3.8；pubspec.yaml 要求 ^3.13.7。
@@ -559,18 +562,18 @@ class CYLWebViewHttpDns {
   /// [EN] Whether a mapped host whose IPs all fail is looked up with the system DNS (default true). Set false when a wrong mapping
   ///      must fail visibly instead of being hidden by the system DNS (DNS case B of docs/Example-DNS-Pollution.md). A host without
   ///      a mapping is resolved by the system DNS either way. It reaches the running proxy and one started later, and stays after [disable] and [enable].
-  ///      Android: `CYLWebViewHttpDns.fallbackToSystemDns`; no effect on other platforms.
+  ///      Android: `CYLWebViewHttpDns.fallbackToSystemDns`; no effect on platforms other than Android and iOS.
   /// [CN] 有映射且 IP 全部失败的域名，是否改用系统 DNS 解析（默认 true）。需要让错误的映射明确失败、而不被系统 DNS 掩盖时设为 false
   ///      （docs/Example-DNS-Pollution.md 的 DNS 用例 B）。没有映射的域名无论如何都由系统 DNS 解析。立即作用于正在运行的代理，也作用于之后启动的代理，[disable] 与 [enable] 之后保持不变。
-  ///      Android：`CYLWebViewHttpDns.fallbackToSystemDns`；其他平台无效果。
+  ///      Android：`CYLWebViewHttpDns.fallbackToSystemDns`；Android 与 iOS 之外的平台无效果。
   static Future<void> setFallbackToSystemDns(bool value) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasHttpDns) return;
     await _channel.invokeMethod<void>('setFallbackToSystemDns', {'fallbackToSystemDns': value});
   }
 
   /// [EN] Replaces the mappings when the HTTPDNS answers change; no effect while disabled. [CN] HTTPDNS 结果变化时替换映射；未启用时无效。
   static Future<void> setHostMappings(Map<String, String> hostMappings) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasHttpDns) return;
     await _channel.invokeMethod<void>('setHostMappings', {'hostMappings': hostMappings});
   }
 
@@ -579,28 +582,28 @@ class CYLWebViewHttpDns {
   /// [CN] 每个域名的多个 IP 字面量（按优先顺序）：连接失败时尝试下一个。会替换映射；未启用时无效。
   ///      Android：`CYLWebViewHttpDns.setHostAddresses`。
   static Future<void> setHostAddresses(Map<String, List<String>> hostAddresses) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasHttpDns) return;
     await _channel.invokeMethod<void>('setHostAddresses', {'hostAddresses': hostAddresses});
   }
 
   /// [EN] How long the proxy waits for a connection, in milliseconds; null is the default of the core (10000). It reaches
-  ///      the running proxy and one started later. Android: `CYLWebViewHttpDns.connectTimeoutMillis`; no effect on other platforms.
+  ///      the running proxy and one started later. Android: `CYLWebViewHttpDns.connectTimeoutMillis`; no effect on platforms other than Android and iOS.
   /// [CN] 代理建立连接的超时（毫秒）；null 为核心默认值（10000）。作用于正在运行的代理以及之后启动的代理。
-  ///      Android：`CYLWebViewHttpDns.connectTimeoutMillis`；其他平台无效果。
+  ///      Android：`CYLWebViewHttpDns.connectTimeoutMillis`；Android 与 iOS 之外的平台无效果。
   static Future<void> setConnectTimeoutMillis(int? value) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasHttpDns) return;
     await _channel.invokeMethod<void>('setConnectTimeoutMillis', {'connectTimeoutMillis': value});
   }
 
   /// [EN] Stops the proxy and restores the default routing. [CN] 停止代理并恢复默认路由。
   static Future<void> disable() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasHttpDns) return;
     await _channel.invokeMethod<void>('disable');
   }
 
   /// [EN] True while web views go through the proxy. [CN] WebView 的流量正经由代理时为 true。
   static Future<bool> isEnabled() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!_hasHttpDns) return false;
     return await _channel.invokeMethod<bool>('isEnabled') ?? false;
   }
 }

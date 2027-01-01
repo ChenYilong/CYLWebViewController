@@ -31,6 +31,8 @@ public final class CYLFlutterWebViewPlugin: NSObject, FlutterPlugin {
         let channel = FlutterMethodChannel(name: configChannelName, binaryMessenger: registrar.messenger())
         plugin.configChannel = channel
         registrar.addMethodCallDelegate(plugin, channel: channel)
+        FlutterMethodChannel(name: CYLFlutterHttpDns.channelName, binaryMessenger: registrar.messenger())
+            .setMethodCallHandler(CYLFlutterHttpDns.handle)
         registrar.register(CYLFlutterWebViewFactory(messenger: registrar.messenger()), withId: viewType)
     }
 

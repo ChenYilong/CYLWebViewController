@@ -171,4 +171,31 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await server.close(force: true);
   });
+
+  testWidgets('a mapped host name is reached through HTTPDNS', (tester) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) {
+      request.response.headers.contentType = ContentType.html;
+      request.response.write(idlePage);
+      request.response.close();
+    });
+
+    expect(await CYLWebViewHttpDns.enable({'cyl-mapped.test': '127.0.0.1'}), isTrue);
+    expect(await CYLWebViewHttpDns.isEnabled(), isTrue);
+    final controller = CYLWebViewController();
+    var ready = false;
+    controller.onBridgeReady = () => ready = true;
+    await controller.loadUrl('http://cyl-mapped.test:${server.port}/');
+    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: CYLWebView(controller: controller)));
+    for (var i = 0; i < 300 && !ready; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(ready, isTrue, reason: 'the mapped page ran; load: ${controller.loadState}');
+
+    await CYLWebViewHttpDns.disable();
+    expect(await CYLWebViewHttpDns.isEnabled(), isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await server.close(force: true);
+  });
 }

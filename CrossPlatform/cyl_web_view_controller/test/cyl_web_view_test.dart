@@ -283,7 +283,7 @@ void main() {
   });
 
   // [EN] The connect timeout and several addresses per host, with the names of the Android core. [CN] 连接超时与每个域名的多个地址，名称与 Android 核心一致。
-  testWidgets('HTTPDNS passes connectTimeoutMillis and setHostAddresses on Android only', (tester) async {
+  testWidgets('HTTPDNS passes connectTimeoutMillis and setHostAddresses on Android and iOS only', (tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     const channel = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
@@ -291,7 +291,7 @@ void main() {
       calls.add(call);
       return null;
     });
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     await CYLWebViewHttpDns.setConnectTimeoutMillis(3000);
     await CYLWebViewHttpDns.setHostAddresses({'example.com': ['1.2.3.4']});
     expect(calls, isEmpty);
@@ -330,9 +330,9 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  // [EN] HTTPDNS calls go over their own channel on Android and do nothing elsewhere.
-  // [CN] HTTPDNS 调用在 Android 上走自己的 channel，其他平台不做任何事。
-  testWidgets('HTTPDNS goes to its channel on Android and is a no-op elsewhere', (tester) async {
+  // [EN] HTTPDNS calls go over their own channel on Android and iOS and do nothing elsewhere.
+  // [CN] HTTPDNS 调用在 Android 与 iOS 上走自己的 channel，其他平台不做任何事。
+  testWidgets('HTTPDNS goes to its channel on Android and iOS and is a no-op elsewhere', (tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     const channel = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
@@ -344,7 +344,7 @@ void main() {
       if (call.method == 'setFallbackToSystemDns') nativeFallback = (call.arguments as Map)['fallbackToSystemDns'] as bool;
       return call.method == 'enable' || call.method == 'isEnabled' ? true : null;
     });
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     expect(await CYLWebViewHttpDns.enable({'example.com': '1.2.3.4'}), false);
     expect(await CYLWebViewHttpDns.isEnabled(), false);
     await CYLWebViewHttpDns.setHostMappings({});
@@ -375,7 +375,7 @@ void main() {
     expect(await CYLWebViewHttpDns.fallbackToSystemDns, false);
     await CYLWebViewHttpDns.setFallbackToSystemDns(true);
     calls.clear();
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     await CYLWebViewHttpDns.setFallbackToSystemDns(false);
     expect(calls, isEmpty);
     expect(await CYLWebViewHttpDns.fallbackToSystemDns, true, reason: 'other platforms: nothing was set');
@@ -410,7 +410,7 @@ void main() {
     expect(seen.length, 1);
     expect(calls.map((c) => (c.arguments as Map)['enabled']), [true, false]);
     calls.clear();
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     await CYLJSBridgeConfig.setAjaxHookEventHandler((name, info) {});
     expect(calls, isEmpty);
     debugDefaultTargetPlatformOverride = null;

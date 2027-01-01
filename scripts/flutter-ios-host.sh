@@ -26,7 +26,7 @@ cat "$plugin/ios_host/AppHooks.swift" >> ios/Runner/AppDelegate.swift
 /usr/libexec/PlistBuddy -c 'Add :NSMicrophoneUsageDescription string Test' ios/Runner/Info.plist
 # [EN] The library needs iOS 17; the app template has a lower target. [CN] 库需要 iOS 17；App 模板的版本更低。
 sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 17.0;/' ios/Runner.xcodeproj/project.pbxproj
-/usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity dict' -c 'Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true' ios/Runner/Info.plist
+/usr/libexec/PlistBuddy -c 'Add :NSAppTransportSecurity dict' -c 'Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true' -c 'Add :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent bool true' ios/Runner/Info.plist
 flutter build ios --config-only --simulator --debug
 flutter build ios --simulator --debug
 if [ -n "$udid" ]; then

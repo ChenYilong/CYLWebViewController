@@ -121,6 +121,16 @@ import CYLLocalProxy
         set { proxy.fallbackToSystemDNS = newValue }
     }
 
+    /**
+     [EN] How long the proxy of the web pages waits for a connection to one address, in seconds (default 10). It counts for connections opened afterwards.
+          It is the property `connectTimeout` of `CYLLocalProxy.shared` itself, as `connectTimeoutMillis` on Android.
+     [CN] 网页代理连接一个地址的超时（秒，默认 10）。对之后建立的连接生效。即 `CYLLocalProxy.shared` 的 `connectTimeout` 属性本身，对应 Android 的 `connectTimeoutMillis`。
+     */
+    @objc public static var connectTimeout: TimeInterval {
+        get { proxy.connectTimeout }
+        set { proxy.connectTimeout = newValue }
+    }
+
     private static func startOrAnswer(_ completion: ((Bool) -> Void)?, tableChanged: Bool) {
         if isActive {
             // [EN] The table changed while the proxy runs: the sessions that carry the proxy are made again, so a connection they kept to the old address is not used. [CN] 代理运行期间表变化：
