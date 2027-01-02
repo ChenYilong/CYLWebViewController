@@ -1,87 +1,136 @@
 #!/bin/bash
-# Usage: scripts/ci-publish-screenshots.sh <folder with .png files>
+# Usage: scripts/ci-publish-screenshots.sh push <folder with .png files>
+#        scripts/ci-publish-screenshots.sh comment <folder with .png files> <image repository commit>
+#   (in GitHub Actions: job "Screenshot comment" of .github/workflows/pr-screenshots.yml, after job "Demo screenshots")
+#   push:    env SCREENSHOT_TOKEN (the SWIFT_MIRROR_TOKEN secret), PR_NUMBER, HEAD_SHA. Writes sha=<image repository commit> to GITHUB_OUTPUT.
+#   comment: env GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SERVER_URL, PR_NUMBER, HEAD_SHA.
+#   IMAGE_REPO_URL: tests only (scripts/tests/ci-publish-screenshots-test.sh).
 #
-# [EN] Adapted from CYLTableViewPlaceHolder's scripts/ci-publish-screenshots.sh: commits the screenshots to the
-#      `ci-screenshots` branch of ChenYilong/ChenYilong under CYLWebViewController/pr-<N>/ios/ (replacing that folder's previous ones, never
-#      force pushing), then shows them in the job summary and in one pull request comment that is updated in place.
-#      A missing secret or a rejected push fails the job.
-#      Needs SCREENSHOT_TOKEN (write access to ChenYilong/ChenYilong), GH_TOKEN (the comment), GITHUB_REPOSITORY,
-#      GITHUB_RUN_ID, GITHUB_SERVER_URL, GITHUB_STEP_SUMMARY, PR_NUMBER; HEAD_SHA.
-# [CN] 改编自 CYLTableViewPlaceHolder 的同名脚本：把截图提交到 ChenYilong/ChenYilong 的 `ci-screenshots` 分支的 CYLWebViewController/pr-<N>/ios/
-#      目录（替换该目录原有截图，从不强制推送），再显示在任务摘要和一条原地更新的 PR 评论中。缺少密钥或推送被拒时任务失败。
+# [EN] Shows a pull request's demo screenshots inline, with the design of CollectionViewClassifyMenu's
+#      scripts/ci-screenshot-comment.sh. The images live in the image repository https://github.com/ChenYilong/ChenYilong,
+#      branch master, never in this repository: CYLWebViewController/docs/assets/ci-pr-<number>-<name>.png, one file per
+#      screenshot and pull request, overwritten by each run. One comment per pull request is created or updated. Only `push`
+#      sees SCREENSHOT_TOKEN: git gets it through a credential helper, never through a URL, an argument, a file or the log.
+#      Never force pushes.
+# [CN] 在 PR 中内嵌显示 Demo 截图，设计与 CollectionViewClassifyMenu 的 scripts/ci-screenshot-comment.sh 相同。图片放在图片仓库
+#      https://github.com/ChenYilong/ChenYilong 的 master 分支，从不放入本仓库：CYLWebViewController/docs/assets/ci-pr-<编号>-<名称>.png，
+#      每个 PR 的每张截图一个文件，每次运行覆盖。每个 PR 只创建或更新一条评论。只有 `push` 能看到 SCREENSHOT_TOKEN：git 经由
+#      credential helper 获得它，从不写入 URL、参数、文件或日志。从不强制推送。
 set -euo pipefail
-SOURCE=$(cd "${1:?usage: scripts/ci-publish-screenshots.sh <folder>}" && pwd)
-IMAGE_REPO=ChenYilong/ChenYilong
-BRANCH=ci-screenshots
-[[ -n "${SCREENSHOT_TOKEN:-}" ]] || { echo "::error::The secret SWIFT_MIRROR_TOKEN is empty or missing in $GITHUB_REPOSITORY; nothing pushed." >&2; exit 1; }
-MARKER="<!-- cyl-example-screenshots -->"
-RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-FOLDER="CYLWebViewController/pr-${PR_NUMBER:?}/ios"
+IMAGE_REPO_URL=${IMAGE_REPO_URL:-https://github.com/ChenYilong/ChenYilong.git}
+ASSETS=CYLWebViewController/docs/assets
+RAW=https://raw.githubusercontent.com/ChenYilong/ChenYilong/master/$ASSETS
+MARKER='<!-- cyl-example-screenshots -->'
+PUSH_RETRY_SECONDS=${PUSH_RETRY_SECONDS:-10}
+CLONE=
+trap 'if [[ -n "$CLONE" ]]; then rm -rf "$CLONE"; fi' EXIT
 
-mapfile -t SHOT_PATHS < <(find "$SOURCE" -maxdepth 1 -name "*.png" -size +0 | sort)
-[[ ${#SHOT_PATHS[@]} -gt 0 ]] || { echo "error: no screenshot in $SOURCE" >&2; exit 1; }
-
-# [EN] Leaves the commit that holds the screenshots at HEAD of $work. Its output is never captured: the commit is read
-#      afterwards with `git rev-parse`, so no other text can reach the image URLs. It is called with `||`, which turns
-#      `set -e` off inside it, so every step returns on failure itself.
-# [CN] 结束时 $work 的 HEAD 即保存截图的提交。不捕获本函数的输出：之后用 `git rev-parse` 读取提交，其他文字不会进入图片地址。
-#      调用处带 `||`，函数内 `set -e` 失效，因此每一步失败时自行返回。
-work=$(mktemp -d)
-publish() {
-  local attempt
-  git -C "$work" init -q || return 1
-  git -C "$work" config user.name "github-actions[bot]" || return 1
-  git -C "$work" config user.email "41898282+github-actions[bot]@users.noreply.github.com" || return 1
-  git -C "$work" remote add origin "https://x-access-token:$SCREENSHOT_TOKEN@github.com/$IMAGE_REPO.git" || return 1
-  for attempt in 1 2 3 4; do
-    # The branch is shared with other projects and already exists: a failed fetch never starts a new history.
-    if ! git -C "$work" fetch -q --depth 1 origin "$BRANCH"; then
-      echo "Fetch attempt $attempt failed" >&2
-      sleep $((attempt * 2))
-      continue
-    fi
-    git -C "$work" checkout -q -f -B "$BRANCH" FETCH_HEAD || return 1
-    rm -rf "${work:?}/$FOLDER" || return 1
-    mkdir -p "$work/$FOLDER" || return 1
-    cp "${SHOT_PATHS[@]}" "$work/$FOLDER/" || return 1
-    git -C "$work" add -A || return 1
-    # Unchanged screenshots leave nothing to commit: the branch head already has them.
-    git -C "$work" diff --cached --quiet || git -C "$work" commit -q -m "Screenshots of $FOLDER from run $GITHUB_RUN_ID of $GITHUB_REPOSITORY" || return 1
-    if git -C "$work" push -q origin "$BRANCH"; then
-      return 0
-    fi
-    echo "Push attempt $attempt was rejected; retrying on the new branch head" >&2
-    sleep $((attempt * 2))
-  done
-  return 1
+# [EN] Sets SHOT_PATHS to the non-empty PNG files of a folder, sorted. [CN] 把 SHOT_PATHS 设为目录中非空 PNG 文件的排序结果。
+list_shots() {
+  SHOT_PATHS=()
+  while IFS= read -r path; do
+    SHOT_PATHS+=("$path")
+  done < <(find "$1" -type f -name '*.png' -size +0 | LC_ALL=C sort)
+  [[ ${#SHOT_PATHS[@]} -gt 0 ]] || { echo "::error::No screenshot under $1" >&2; exit 1; }
 }
 
-publish || { echo "::error::Could not push to $BRANCH of $IMAGE_REPO (token access, branch protection, or a git step above)." >&2; exit 1; }
-SHA=$(git -C "$work" rev-parse HEAD)
-[[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "error: not a commit: $SHA" >&2; exit 1; }
+# [EN] Commits the screenshots to master of the image repository, overwriting this pull request's files of the same name,
+#      and writes that commit to GITHUB_OUTPUT. Names that a later run no longer makes stay, as in cvcm.
+# [CN] 把截图提交到图片仓库的 master（覆盖本 PR 同名文件），并把该提交写入 GITHUB_OUTPUT。后续运行不再生成的文件名保留，与 cvcm 相同。
+push() {
+  [[ -n "${SCREENSHOT_TOKEN:-}" ]] || { echo "::error::The secret SWIFT_MIRROR_TOKEN is empty; nothing pushed." >&2; exit 1; }
+  : "${PR_NUMBER:?}" "${HEAD_SHA:?}" "${GITHUB_OUTPUT:?}"
+  list_shots "$1"
+  local prefix="ci-pr-$PR_NUMBER-" attempt base sha path name
+  CLONE=$(mktemp -d)
+  export GIT_TERMINAL_PROMPT=0
+  # [EN] The image repository is large: clone without blobs and check out only this pull request's files.
+  # [CN] 图片仓库很大：不下载 blob 地克隆，只检出本 PR 的文件。
+  git -c http.version=HTTP/1.1 clone -q --depth 1 --filter=blob:none --no-checkout --single-branch --branch master \
+    "$IMAGE_REPO_URL" "$CLONE/repo" >&2
+  git -C "$CLONE/repo" sparse-checkout set --no-cone "/$ASSETS/$prefix*" >&2
+  git -C "$CLONE/repo" checkout -q master >&2
+  for attempt in 1 2 3; do
+    base=$(git -C "$CLONE/repo" rev-parse HEAD)
+    mkdir -p "$CLONE/repo/$ASSETS"
+    for path in "${SHOT_PATHS[@]}"; do
+      cp "$path" "$CLONE/repo/$ASSETS/$prefix$(basename "$path")"
+    done
+    git -C "$CLONE/repo" add -A -- "$ASSETS" >&2
+    if git -C "$CLONE/repo" diff --cached --quiet; then
+      echo "No image changed; nothing to push." >&2
+      break
+    fi
+    git -C "$CLONE/repo" -c user.name='github-actions[bot]' \
+      -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+      commit -q -m "chore(ci): demo screenshots of PR $PR_NUMBER at $HEAD_SHA" >&2
+    # shellcheck disable=SC2016 # git's own shell expands the variable, so the token never reaches an argument
+    if git -C "$CLONE/repo" -c http.version=HTTP/1.1 -c credential.helper= \
+      -c 'credential.helper=!f() { echo username=x-access-token; echo "password=$SCREENSHOT_TOKEN"; }; f' \
+      push -q origin HEAD:master >&2; then
+      break
+    fi
+    # [EN] A refused push is retried on the newest head of master after a pause that grows with each attempt. A lost race
+    #      and a network error look the same here, so both are retried; a missing access fails after the last attempt.
+    # [CN] 推送被拒后，在 master 最新提交上重试，每次等待更久。竞争失败与网络错误在这里无法区分，因此两者都重试；
+    #      没有权限则在最后一次尝试后失败。
+    [[ $attempt -lt 3 ]] || { echo "::error::Could not push to master of ChenYilong/ChenYilong after 3 attempts (token access, branch protection or the network); nothing pushed." >&2; exit 1; }
+    echo "Push attempt $attempt failed; retrying on the newest head of master" >&2
+    git -C "$CLONE/repo" reset -q --hard "$base" >&2
+    sleep $((attempt * PUSH_RETRY_SECONDS))
+    git -C "$CLONE/repo" -c http.version=HTTP/1.1 pull -q --ff-only origin master >&2 \
+      || echo "Pull attempt $attempt failed" >&2
+  done
+  sha=$(git -C "$CLONE/repo" rev-parse HEAD)
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit: $sha" >&2; exit 1; }
+  # [EN] No comment with a broken image: `git add` can leave a file out (an ignore rule in the image repository).
+  # [CN] 不发带坏图的评论：`git add` 可能漏掉文件（图片仓库的忽略规则）。
+  for path in "${SHOT_PATHS[@]}"; do
+    name="$ASSETS/$prefix$(basename "$path")"
+    [[ -n "$(git -C "$CLONE/repo" ls-tree --name-only "$sha" -- "$name")" ]] \
+      || { echo "::error::$name is not in commit $sha" >&2; exit 1; }
+  done
+  echo "Image repository commit: $sha" >&2
+  echo "sha=$sha" >> "$GITHUB_OUTPUT"
+}
 
-BODY="$MARKER"$'\n'"### Demo screenshots"$'\n\n'
-# [EN] No comment with a broken image: every file must be in the commit. [CN] 不发带坏图的评论：每个文件都必须在提交中。
-for path in "${SHOT_PATHS[@]}"; do
-  git -C "$work" cat-file -e "$SHA:$FOLDER/$(basename "$path")" || { echo "::error::$(basename "$path") is not in commit $SHA" >&2; exit 1; }
-done
-header="|" rule="|" row="|"
-for path in "${SHOT_PATHS[@]}"; do
-  shot=$(basename "$path")
-  header+=" ${shot%.png} |"
-  rule+=":---:|"
-  row+=" <img src=\"https://raw.githubusercontent.com/$IMAGE_REPO/$SHA/$FOLDER/$shot\" width=\"240\" alt=\"${shot%.png}\"> |"
-done
-head_sha=${HEAD_SHA:-unknown}
-BODY+="$header"$'\n'"$rule"$'\n'"$row"$'\n\n'"From [run $GITHUB_RUN_ID]($RUN_URL), commit ${head_sha:0:7}. Full size: the \`demo-screenshots\` artifact."$'\n'
-printf '%s' "$BODY" >> "$GITHUB_STEP_SUMMARY"
+# [EN] Creates or updates the one comment of this pull request; the image links point to the pushed commit's files on master.
+# [CN] 创建或更新本 PR 的那一条评论；图片链接指向 master 上已推送的文件。
+comment() {
+  : "${GITHUB_REPOSITORY:?}" "${GITHUB_RUN_ID:?}" "${GITHUB_SERVER_URL:?}" "${PR_NUMBER:?}" "${HEAD_SHA:?}"
+  local image_sha=$2 prefix="ci-pr-$PR_NUMBER-" name column=0 ids id body
+  local table path
+  list_shots "$1"
+  # [EN] Four images per row. [CN] 每行四张。
+  table="<table>"$'\n'
+  for path in "${SHOT_PATHS[@]}"; do
+    name=$(basename "$path" .png)
+    if [[ $column -eq 0 ]]; then table+="<tr>"$'\n'; fi
+    table+="<td><img src=\"$RAW/$prefix$name.png\" width=\"180\" alt=\"$name\"><br>$name</td>"$'\n'
+    column=$(((column + 1) % 4))
+    if [[ $column -eq 0 ]]; then table+="</tr>"$'\n'; fi
+  done
+  if [[ $column -ne 0 ]]; then table+="</tr>"$'\n'; fi
+  table+="</table>"
+  body="$MARKER"$'\n'"### Demo screenshots"$'\n\n'
+  body+="Commit $HEAD_SHA, [run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."$'\n\n'
+  body+="$table"$'\n\n'
+  body+="The image links follow \`master\` of ChenYilong/ChenYilong and are not pinned to a commit: a later run overwrites them. Full size: the \`demo-screenshots\` artifact of the run. Images of this run: [$image_sha](https://github.com/ChenYilong/ChenYilong/commit/$image_sha)."
 
-# [EN] One comment per pull request, updated in place; only the bot's own comment is updated.
-# [CN] 每个 PR 一条评论，原地更新；只更新机器人自己的评论。
-existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \
-  --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id" | head -1) || existing=""
-if [[ -n "$existing" ]]; then
-  gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -f body="$BODY" >/dev/null
-else
-  gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$BODY" >/dev/null
-fi
+  ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+    --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id")
+  id=$(printf '%s\n' "$ids" | sed -n '1p')
+  if [[ -n "$id" ]]; then
+    gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+    echo "Updated comment $id"
+  else
+    gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
+    echo "Created the comment"
+  fi
+}
+
+case "${1:-}" in
+  push) push "${2:?usage: scripts/ci-publish-screenshots.sh push <folder>}" ;;
+  comment) comment "${2:?usage: scripts/ci-publish-screenshots.sh comment <folder> <image repository commit>}" "${3:?image repository commit}" ;;
+  *) echo "usage: scripts/ci-publish-screenshots.sh push <folder> | comment <folder> <image repository commit>" >&2; exit 2 ;;
+esac
