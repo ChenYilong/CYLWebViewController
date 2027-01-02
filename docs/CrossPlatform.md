@@ -24,7 +24,7 @@ WeChat Mini Program, Flutter and React Native.
 3. **[EN]** New code uses the `CYL` names the iOS rename (task 3 of the port) will give: `CYLJSBridgeEngine`,
    `CYLJSBridgeModuleRegister`, `CYLWebView`. **[CN]** 新代码使用 iOS 重命名后的 `CYL` 名称。
 4. **[EN]** Flutter and React Native wrap the native cores, as CYLTabBarController's packages do. Their iOS side waits for
-   the iOS rename and is the Mac session's. Since 2027-01-01 both iOS sides are written (last section). **[CN]** Flutter 与 React Native 封装原生核心；其 iOS 部分等 iOS 重命名完成，由 Mac 会话负责。2027-01-01 起 Flutter 的 iOS 部分已编写，React Native 的尚未编写（见末节）。
+   the iOS rename and is the Mac session's. Since 2027-01-01 both iOS sides are written (last section). **[CN]** Flutter 与 React Native 封装原生核心；其 iOS 部分等 iOS 重命名完成，由 Mac 会话负责。2027-01-01 起两者的 iOS 部分均已编写（见末节）。
 5. **[EN]** iOS itself is the port on `feat/cylwebview-port` (pull request 1), not this branch.
    **[CN]** iOS 本身即 `feat/cylwebview-port` 上的移植（PR 1），不在本分支。
 6. **[EN]** Where the five packages are new code, they agree with each other, also where iOS does otherwise (review of
@@ -177,6 +177,16 @@ run on a runner yet.
 [CN] React Native iOS（2027-01-01；负责人决定：仅用于发现的 podspec，加一个 Objective-C++ 文件与一个 Objective-C 协议头）：
 `CrossPlatform/react-native-cylwebview/ios/`，由 `scripts/react-native-ios-host.sh` 验证（临时 App，React Native 0.88.0，
 `npx react-native spm add`）。CI 任务 `react-native-ios` 只做编译，尚未在 runner 上运行。
+
+**[EN]** Verified 2027-01-02 after merging master (Xcode 27.3, iOS 26.5 simulator, fresh clone): the React Native host
+passes 12 of 12 checks and the Flutter host 7 of 7 integration tests; the demo builds; the package tests ran 406 in the
+main bundle (6 skipped), 3 of which timed out under a machine load of about 500 and pass when run again. Fixed then: the
+React Native view dropped `started` and the address of its first load (props are now applied in `finalizeUpdates`).
+Neither CI job has run on a runner yet.
+
+**[CN]** 2027-01-02 合并 master 后验证（Xcode 27.3、iOS 26.5 模拟器、全新克隆）：React Native 宿主 12/12 项通过，Flutter 宿主
+7/7 个集成测试通过；示例工程构建通过；主测试包运行 406 个（跳过 6 个），其中 3 个在机器负载约 500 时超时，重跑通过。同时修复：
+React Native 视图丢失首次加载的 `started` 与地址事件（属性改在 `finalizeUpdates` 中应用）。两个 CI 任务均尚未在 runner 上运行。
 
 ## Rubric / 评分
 
