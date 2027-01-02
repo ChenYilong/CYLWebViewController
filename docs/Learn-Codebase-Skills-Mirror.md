@@ -47,3 +47,23 @@
 - [EN] Result: `AGENTS.md` and `CLAUDE.md` were already under 200 lines. Guide sections 3, 4, 7 moved to [instructions/learn-codebase.md](instructions/learn-codebase.md), sections 9, 10 to [instructions/skills-mirror.md](instructions/skills-mirror.md). [CN] 结果：根说明文件本就少于 200 行；指南第 3、4、7、9、10 节已原文移出。
 - **TODO** [EN] Not moved, owner decision (20 points): `docs/skills/cyl-integrate-webview/SKILL.md` (`plugin.json` points at it and the mirror sync does not copy `docs/instructions/`) and the four notes over 200 lines in `learn-codebase/notes/` (claude-mem watch root, stable file names). [CN] 未移动，由仓库主人决定：集成 skill（插件与镜像依赖其路径）和四个超过 200 行的笔记（监视目录与固定文件名）。
 
+## DONE: skill path after the move to docs/instructions (2026-12-29, branch `chore/plugin-skills-path`)
+
+- **User prompt (condensed by the agent; it is English):**
+
+  > Update the skills plugin.json and docs after the move of skill files to docs/instructions. Change the skills entry ./docs/skills/cyl-integrate-webview to ./docs/instructions/integrator-skills/cyl-integrate-webview; do not change the version. Update other references to docs/skills in docs, README files, AGENTS.md, CLAUDE.md, skill files and scripts. Do not touch docs/learn-codebase or its watch path. Do not delete the docs/skills symlink. Validate the JSON and run the repository checks the touched files need. Open a pull request; do not merge.
+
+- [CN] 技能文件移到 docs/instructions 后，更新 plugin.json 和文档中的路径；不改版本号，不动 docs/learn-codebase，不删除 docs/skills 符号链接；只开 PR，不合并。
+- **Rubric / 评分:** 100 = source references name the real path, the mirror's plugin.json still resolves, the sync test passes; 60 = path changed and JSON valid. Score / 得分: 100.
+- [EN] Result: the mirror has no `docs/instructions/`, so `scripts/sync-spm-mirror.sh` now rewrites the skill path in the mirror's `plugin.json` to `./docs/skills/`; the sync test checks it. Paths that describe the mirror stay `docs/skills/`. This entry supersedes the `plugin.json` path in the two entries above. [CN] 结果：镜像仓库没有 `docs/instructions/`，同步脚本把镜像中 `plugin.json` 的路径改写为 `./docs/skills/`，并有测试；描述镜像的路径保持不变。
+
+## DONE: move the guide and notes to docs/instructions (2026-12-30, branch `chore/learn-codebase-path`)
+
+- **User prompt (condensed by the agent; it is English):**
+
+  > The other projects watch docs/instructions/learn-codebase, so move docs/learn-codebase there and open a pull request. Use git mv for all files and keep the tag file docs/instructions/learn-codebase.md. Update every reference to the old path; change paths only, not the notes content; history entries about past moves stay. Run the sync test and the checks the touched files need. Do not merge. Do not touch the claude-mem settings.
+
+- [CN] 其他项目监视 docs/instructions/learn-codebase，因此把 docs/learn-codebase 移到该处并开 PR；只改路径，不改笔记内容；历史记录保持原样；不合并，不改 claude-mem 设置。
+- **Rubric / 评分:** 100 = files moved with history, live references and relative links resolve, the sync test passes; 60 = files moved and live references updated. Score / 得分: 100.
+- [EN] Result: moved; older entries in this file, in Merge-Followups.md and in `notes/` keep the old path as history. [CN] 结果：已移动；本文件旧条目、Merge-Followups.md 与 `notes/` 中的旧路径作为历史保留。
+- **TODO** [EN] Owner item: a claude-mem watch root that still points at the old folder must be changed on each computer (guide section 4). [CN] 负责人事项：每台电脑上仍指向旧目录的 claude-mem 监视根需要修改（指南第 4 节）。

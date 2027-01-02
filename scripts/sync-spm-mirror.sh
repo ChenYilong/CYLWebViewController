@@ -3,7 +3,7 @@
 #
 # Copies Package.swift, Sources/, Tests/, LICENSE, the agent skills (published as .agents/skills/ and docs/skills/) and .claude-plugin/ (each when the commit has it) of a
 #      PUSHED branch of this repository into the same-named branch of the source mirror ChenYilong/CYLWebViewController-Swift
-#      (docs/learn-codebase/README.md, sections 9 and 10). A project that depends on the mirror clones the Swift package and the
+#      (docs/instructions/learn-codebase/README.md, sections 9 and 10). A project that depends on the mirror clones the Swift package and the
 #      agent skills, not the Android, Flutter, React Native, HarmonyOS and Mini Program sources. Never forces a push; the
 #      branch must already be on origin, so the mirror never holds a commit the source does not. Everything in the mirror is
 #      replaced by the archive (a file pushed by hand is deleted by the next sync), and its README.md is written from
@@ -61,7 +61,7 @@ if [ -n "$TAG" ]; then
 fi
 # Package.swift is required; everything else only when the commit has it, so an old commit still syncs. Tests/ stays because the
 # manifest declares test targets with those paths (SwiftPM rejects a manifest whose target folder is missing). The agent skills and
-# the Claude Code plugin manifests travel with the package (docs/learn-codebase/README.md, sections 9 and 10).
+# the Claude Code plugin manifests travel with the package (docs/instructions/learn-codebase/README.md, sections 9 and 10).
 git cat-file -e "$SHA:Package.swift" || { echo "error: $SHA has no Package.swift" >&2; exit 1; }
 PATHS=(Package.swift)
 for extra in Package.resolved Sources Tests LICENSE .agents/skills docs/skills docs/instructions/skills docs/instructions/integrator-skills .claude-plugin; do
@@ -69,9 +69,10 @@ for extra in Package.resolved Sources Tests LICENSE .agents/skills docs/skills d
 done
 git archive "$SHA" "${PATHS[@]}" | tar -x -C "$WORK/archive"
 # [EN] The skills live under docs/instructions and the old paths are symlinks to them. The mirror keeps the old paths with real files:
-#      its install commands and plugin.json name those paths. A commit from before the move has no docs/instructions/ skill folders.
-# [CN] 技能文件位于 docs/instructions 下，旧路径是指向它们的符号链接。镜像仓库在旧路径放真实文件：其安装命令与 plugin.json 使用这些路径。
-#      移动之前的提交没有 docs/instructions/ 下的技能目录。
+#      its install commands name those paths, and plugin.json is rewritten to them below. A commit from before the move has no
+#      docs/instructions/ skill folders.
+# [CN] 技能文件位于 docs/instructions 下，旧路径是指向它们的符号链接。镜像仓库在旧路径放真实文件：其安装命令使用这些路径，下面会把
+#      plugin.json 改写为这些路径。移动之前的提交没有 docs/instructions/ 下的技能目录。
 for pair in docs/instructions/skills:.agents/skills docs/instructions/integrator-skills:docs/skills; do
     from="$WORK/archive/${pair%%:*}"
     to="$WORK/archive/${pair#*:}"
@@ -81,6 +82,13 @@ for pair in docs/instructions/skills:.agents/skills docs/instructions/integrator
     mv "$from" "$to"
 done
 rmdir "$WORK/archive/docs/instructions" 2> /dev/null || true
+# [EN] plugin.json names the source path; in the mirror the skill is at docs/skills/. A temporary file: BSD and GNU sed -i differ.
+# [CN] plugin.json 使用源仓库路径；镜像仓库中技能位于 docs/skills/。经临时文件改写：BSD 与 GNU 的 sed -i 不同。
+PLUGIN="$WORK/archive/.claude-plugin/plugin.json"
+if [ -f "$PLUGIN" ]; then
+    sed 's|\./docs/instructions/integrator-skills/|./docs/skills/|g' "$PLUGIN" > "$WORK/plugin.json"
+    cp "$WORK/plugin.json" "$PLUGIN"
+fi
 
 if "${MGIT[@]}" ls-remote --exit-code --heads "$MIRROR_URL" "$BRANCH" > /dev/null 2>&1; then
     "${MGIT[@]}" clone -q --depth 1 --branch "$BRANCH" "$MIRROR_URL" "$WORK/mirror"

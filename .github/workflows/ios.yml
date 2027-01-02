@@ -136,6 +136,10 @@ jobs:
       - run: shellcheck scripts/*.sh scripts/tests/*.sh
       - name: Test cases of scripts/ci-docs-only.sh
         run: bash scripts/tests/ci-docs-only-test.sh
+      # [EN] The PR screenshot comment script, with a stand-in gh and a local image repository (no network).
+      # [CN] PR 截图评论脚本，用假 gh 与本地图片仓库测试（不联网）。
+      - name: Test cases of scripts/ci-publish-screenshots.sh
+        run: bash scripts/tests/ci-publish-screenshots-test.sh
       - name: Stop the run after a failure
         if: failure()
         env:

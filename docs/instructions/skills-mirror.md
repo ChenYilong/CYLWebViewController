@@ -1,6 +1,6 @@
 # iOS: skills in the Swift mirror and the Claude plugin (tag: `skills-mirror`)
 
-Moved verbatim on 2026-12-27 from [docs/learn-codebase/README.md](../learn-codebase/README.md) (200-line limit: see
+Moved verbatim on 2026-12-27 from [docs/learn-codebase/README.md](learn-codebase/README.md) (200-line limit: see
 [instructions.md](instructions.md)). Section numbers are those of that guide; a section not found here is in the guide.
 
 ## 9. Sync the skills to the mirror repository
@@ -8,8 +8,8 @@ Moved verbatim on 2026-12-27 from [docs/learn-codebase/README.md](../learn-codeb
 The skills integrators use are read from the **mirror repository**, not from the source repository. The mirror is named after the project plus `-Swift`: for `CYLWebViewController` it is `ChenYilong/CYLWebViewController-Swift`.
 
 - **Open owner item (2026-12-16):** that repository did **not exist** when this guide was written (`gh repo view` could not resolve it), and the source repository has no secret for it. The first sync needs it created (public, default branch `master`) and a fine-grained token with contents: write on the mirror only. Until then the sync script has only been run against a local bare repository.
-- **Where the skills are:** edited in the source repository (`.agents/skills/`, `docs/skills/`); published at `https://github.com/ChenYilong/CYLWebViewController-Swift/tree/<branch>` in the mirror. Every link or instruction written for integrators points at the mirror, never at the source repository.
-- **How they get there:** `scripts/sync-spm-mirror.sh <branch>` copies `Package.swift`, `Sources/`, `Tests/`, `LICENSE`, `.agents/skills/`, `docs/skills/` and `.claude-plugin/` of a pushed branch into the mirror. It **replaces everything** in the mirror except `.git`, so never edit the mirror by hand and never copy files into it: the next sync deletes them. No workflow runs it yet: it is run by hand (or by a release workflow once the owner adds one, with the token as a secret).
+- **Where the skills are:** edited in the source repository (`docs/instructions/skills/`, `docs/instructions/integrator-skills/`); published at `https://github.com/ChenYilong/CYLWebViewController-Swift/tree/<branch>` in the mirror. Every link or instruction written for integrators points at the mirror, never at the source repository.
+- **How they get there:** `scripts/sync-spm-mirror.sh <branch>` copies `Package.swift`, `Sources/`, `Tests/`, `LICENSE`, `docs/instructions/skills/` (as `.agents/skills/`), `docs/instructions/integrator-skills/` (as `docs/skills/`) and `.claude-plugin/` (with the skill paths in `plugin.json` rewritten to `docs/skills/`) of a pushed branch into the mirror. It **replaces everything** in the mirror except `.git`, so never edit the mirror by hand and never copy files into it: the next sync deletes them. No workflow runs it yet: it is run by hand (or by a release workflow once the owner adds one, with the token as a secret).
 - **After a `learn-codebase` run:**
   1. Open the pull request with the skill edits and the refreshed mirror README and get it merged into `master` (the script only syncs a branch that is already pushed to `origin`).
   2. Run `scripts/sync-spm-mirror.sh master` from the repository root, with `CYL_SPM_MIRROR_TOKEN` set in the environment (never printed). It never forces a push. Add `CYL_SPM_MIRROR_TAG=<x.y.z>` for a release.
@@ -24,7 +24,7 @@ The skills integrators use are read from the **mirror repository**, not from the
 
 ## 10. Use the skills with `claude plugin` (for integrators)
 
-The repository is also a Claude Code plugin marketplace: `.claude-plugin/marketplace.json` lists one plugin, `cylwebviewcontroller-skills`, whose `plugin.json` lists the **integrator** skills one by one in `skills` (today: `cyl-integrate-webview`, at `./docs/skills/cyl-integrate-webview`). The maintainer skills in `.agents/skills/` reach the mirror but are not loaded into an integrator's session. **A new skill is not exposed automatically:** when a run adds an integrator skill, add its path to `.claude-plugin/plugin.json` in the same pull request, and its row to the mirror README table.
+The repository is also a Claude Code plugin marketplace: `.claude-plugin/marketplace.json` lists one plugin, `cylwebviewcontroller-skills`, whose `plugin.json` lists the **integrator** skills one by one in `skills` (today: `cyl-integrate-webview`, at `./docs/instructions/integrator-skills/cyl-integrate-webview`; `./docs/skills/cyl-integrate-webview` in the mirror). The maintainer skills in `.agents/skills/` reach the mirror but are not loaded into an integrator's session. **A new skill is not exposed automatically:** when a run adds an integrator skill, add its path to `.claude-plugin/plugin.json` in the same pull request, and its row to the mirror README table.
 
 ```sh
 # add the marketplace once (user scope by default; --scope project writes it into the project's settings)

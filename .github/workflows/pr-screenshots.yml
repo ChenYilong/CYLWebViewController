@@ -1,7 +1,8 @@
-# [EN] Screenshots of the demo app in one pull request comment, following CYLTableViewPlaceHolder's `screenshots` job. A pull
-#      request needs screenshots when it changes what the demo shows: the paths below. See docs/CI.md.
-# [CN] 把 Demo App 的截图放进一条 PR 评论，参照 CYLTableViewPlaceHolder 的 `screenshots` 任务。改动了 Demo 显示内容（即下列路径）
-#      的 PR 需要截图。见 docs/CI.md。
+# [EN] Demo screenshots in one pull request comment, with the design of CollectionViewClassifyMenu's screenshot comment
+#      (scripts/ci-publish-screenshots.sh). A pull request needs screenshots when it changes what the demo shows: the paths
+#      below. See docs/CI.md.
+# [CN] 把 Demo 截图放进一条 PR 评论，设计与 CollectionViewClassifyMenu 的截图评论相同（scripts/ci-publish-screenshots.sh）。
+#      改动了 Demo 显示内容（即下列路径）的 PR 需要截图。见 docs/CI.md。
 name: PR screenshots
 
 on:
@@ -20,12 +21,6 @@ on:
 permissions:
   contents: read
 
-# [EN] One run per pull request at a time, never cancelled, so an older run cannot overwrite a newer one's screenshots.
-# [CN] 每个 PR 同时只运行一个，从不取消，旧运行不会覆盖新运行的截图。
-concurrency:
-  group: pr-screenshots-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
-
 jobs:
   capture:
     name: Demo screenshots
@@ -33,6 +28,11 @@ jobs:
     if: github.event.pull_request.draft == false
     runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 45
+    # [EN] One run per pull request at a time, never cancelled, so an older run cannot overwrite a newer run's screenshots.
+    # [CN] 每个 PR 同时只运行一个，从不取消，旧运行不会覆盖新运行的截图。
+    concurrency:
+      group: pr-screenshots-capture-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -45,30 +45,38 @@ jobs:
           path: build/screenshots/*.png
           if-no-files-found: error
 
-  # [EN] A separate job, so the build above gets no write token or secret. The images go to ChenYilong/ChenYilong with the
-  #      SWIFT_MIRROR_TOKEN secret; a fork's pull request gets no secrets, so the job is skipped there.
-  # [CN] 单独的任务，使上面的构建拿不到写令牌和密钥。图片用 SWIFT_MIRROR_TOKEN 密钥推送到 ChenYilong/ChenYilong；
-  #      fork 的 PR 拿不到密钥，因此跳过该任务。
+  # [EN] A separate job, so the build above gets no write token or secret. A fork's pull request gets no secrets, so the job
+  #      is skipped there.
+  # [CN] 单独的任务，使上面的构建拿不到写令牌和密钥。fork 的 PR 拿不到密钥，因此跳过该任务。
   publish:
     name: Screenshot comment
     needs: capture
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    concurrency:
+      group: pr-screenshots-comment-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: write
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: demo-screenshots
           path: build/screenshots
-      - name: Publish screenshots
+      # [EN] Only this step gets the secret. [CN] 只有这一步拿到密钥。
+      - id: push
+        name: Push screenshots to the image repository
         env:
-          # [EN] GH_TOKEN only writes the comment. [CN] GH_TOKEN 只用于写评论。
-          GH_TOKEN: ${{ github.token }}
           SCREENSHOT_TOKEN: ${{ secrets.SWIFT_MIRROR_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: scripts/ci-publish-screenshots.sh build/screenshots
+        run: scripts/ci-publish-screenshots.sh push build/screenshots
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_SHA: ${{ steps.push.outputs.sha }}
+        run: scripts/ci-publish-screenshots.sh comment build/screenshots "$IMAGE_SHA"

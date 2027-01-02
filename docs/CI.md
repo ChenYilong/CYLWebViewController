@@ -60,26 +60,86 @@ Carthage framework and no release workflow yet). Screenshots: see [PR screenshot
 - **[CN]** owner 决定（2026-12-30）：截图放到 `ChenYilong/ChenYilong` 仓库，用 `SWIFT_MIRROR_TOKEN` 密钥推送，由 owner 添加到本仓库。
 - **[EN]** `.github/workflows/pr-screenshots.yml` runs on a ready (not draft) pull request that changes `Sources/**`,
   `Package.swift`, `CYLWebViewControllerDemo/**`, `Example-Shared/**`, or the workflow and its scripts. `capture` (macOS,
-  read-only token) builds the demo and `scripts/ci-screenshot-demo.sh` saves the home screen and the browser screen.
-  `publish` runs `scripts/ci-publish-screenshots.sh`: with `SWIFT_MIRROR_TOKEN` (write access to
-  `ChenYilong/ChenYilong`) it commits the PNGs to that repository's `ci-screenshots` branch under `CYLWebViewController/pr-<N>/ios/`, without
-  force push; with `github.token` (`pull-requests: write`) it updates one comment in place. A missing secret or a
-  rejected push fails the job. A pull request from a fork gets no secrets, so `publish` is skipped there.
-- **[CN]** 上述工作流只在非草稿且改动了上列路径的 PR 上运行。`capture`（macOS，只读令牌）构建 Demo 并截取首页与浏览器页面；
-  `publish` 用 `SWIFT_MIRROR_TOKEN`（对 `ChenYilong/ChenYilong` 有写权限）把 PNG 提交到该仓库 `ci-screenshots` 分支的
-  `CYLWebViewController/pr-<N>/ios/`（不强制推送），并用 `github.token`（`pull-requests: write`）原地更新一条评论。缺少密钥或推送被拒时任务失败；
-  fork 的 PR 拿不到密钥，跳过 `publish`。
+  read-only token) builds the demo and `scripts/ci-screenshot-demo.sh` saves the home and browser screenshots. `publish`
+  (Linux) runs three steps: `scripts/ci-publish-screenshots.sh push` with `SWIFT_MIRROR_TOKEN` (the only step that gets
+  it) commits the PNGs to master of `ChenYilong/ChenYilong` as `CYLWebViewController/docs/assets/ci-pr-<N>-<name>.png`,
+  without force push; then `comment` creates or updates one comment with `github.token` (`pull-requests: write`). A
+  missing secret, a failed git step or a refused push stops with an `::error::` line and fails the job; before the comment,
+  `push` checks that every image is in the pushed commit. A pull request from a fork gets no secrets, so `publish` is skipped
+  there. The design follows CollectionViewClassifyMenu (see the section below).
+- **[CN]** 上述工作流只在非草稿且改动了上列路径的 PR 上运行。`capture`（macOS，只读令牌）构建 Demo 并保存首页与浏览器截图；
+  `publish`（Linux）分三步：`scripts/ci-publish-screenshots.sh push` 用 `SWIFT_MIRROR_TOKEN`（唯一拿到它的步骤）把 PNG 以
+  `CYLWebViewController/docs/assets/ci-pr-<N>-<名称>.png` 的名字提交到 `ChenYilong/ChenYilong` 的 master（不强制推送）；然后
+  `comment` 用 `github.token`（`pull-requests: write`）创建或原地更新一条评论。缺少密钥、某个 git 步骤失败或推送被拒时输出 `::error::` 行并使任务失败；评论之前 `push` 确认每张图片都在所推送的提交中；fork 的 PR 拿不到密钥，
+  跳过 `publish`。设计与 CollectionViewClassifyMenu 相同（见下文）。
 
 | Item / 项目 | Points | Status / 状态 |
 |:---|---:|:---|
-| Workflow and scripts written / 工作流与脚本 | 40 | 40 |
-| Static checks / 静态检查（`actionlint`、`yamllint`、`shellcheck`） | 15 | 15 |
-| Publish script run against a local bare repository / 发布脚本本地裸仓库运行 | 15 | 0: the script changed; only static checks since |
+| Workflow and scripts written / 工作流与脚本 | 40 | 40: rewritten to the cvcm design, see the section below / 按 cvcm 设计重写，见下文 |
+| Static checks / 静态检查（`actionlint`、`yamllint`、`shellcheck`） | 15 | 15: `actionlint`, `yamllint`, `shellcheck` and the YAML parse, 2027-01-02 |
+| Publish script run against a local bare repository / 发布脚本本地裸仓库运行 | 15 | 15: `scripts/tests/ci-publish-screenshots-test.sh`, 13 of 13 pass, 2027-01-02 |
 | A run on GitHub: screenshots and comment / GitHub 上实际运行 | 30 | 0 |
-| **Total** | **100** | **55** |
+| **Total** | **100** | **70** |
 
-TODO: the owner adds `SWIFT_MIRROR_TOKEN`; then the first run on GitHub (nothing has run there).
-/ owner 添加 `SWIFT_MIRROR_TOKEN` 后在 GitHub 上首次运行（尚未运行过）。
+TODO: the first run on GitHub waits for the owner's approval of a draft pull request (its head, push and opening) and for
+`SWIFT_MIRROR_TOKEN`, which the owner adds. See the section below.
+/ 在 GitHub 上首次运行需要 owner 批准草稿 PR（其 head、推送与创建）以及 owner 添加的 `SWIFT_MIRROR_TOKEN`。见下文。
+
+## PR screenshot comments, as CollectionViewClassifyMenu does (2027-01-02) / PR 截图评论对齐 cvcm
+
+- Prompt (owner request, 2027-01-02), verbatim: "CHECK WHY NOT our git-bot append screenshot format in PR as comments. Learn from CollectionViewClassifyMenu (cvcm), which works, and make our PR screenshot comment work the same way."
+- **[EN]** Find why the bot's screenshot comment never appeared, then port cvcm's design (`ChenYilong/CollectionViewClassifyMenu`: the `screenshot-comment` job of `ios.yml` and `scripts/ci-screenshot-comment.sh`). Owner decisions: the secret keeps the name `SWIFT_MIRROR_TOKEN`, which the owner adds; the first comment comes from a draft pull request, and its head, push and opening need the owner's approval.
+- **[CN]** 查明机器人截图评论没有出现的原因，然后移植 cvcm 的设计（`ChenYilong/CollectionViewClassifyMenu` 的 `ios.yml` 中 `screenshot-comment` 任务与 `scripts/ci-screenshot-comment.sh`）。owner 决定：密钥名保持 `SWIFT_MIRROR_TOKEN`，由 owner 添加；首次评论来自草稿 PR，其 head、推送与创建需要 owner 批准。
+
+Rubric / 评分（100 = DONE，never below 60 / 不低于 60）:
+
+| Item / 项目 | Points | Status / 状态 |
+|:---|---:|:---|
+| Causes found, with run ids / 原因及运行编号 | 20 | 20 |
+| Port matches cvcm (trigger, concurrency, secret step, image path, marker, table, links) / 移植与 cvcm 一致 | 30 | 30: see the differences below / 见下文差异 |
+| Local checks: `actionlint`, `shellcheck`, YAML parse, script tests / 本地检查 | 15 | 15 |
+| Docs in both languages / 双语文档 | 10 | 10 |
+| First real comment from a draft pull request on GitHub / 草稿 PR 上的首次真实评论 | 25 | 0 |
+| **Total** | **100** | **75** |
+
+**Why pull request 83 got no comment (checked 2027-01-02).** The publish step never ran. Both runs (52675155244,
+52679211191) waited for a macOS runner and were cancelled by hand, to hold the live push until the secret existed; the
+pull request was then merged without a rerun. The repository also had no Actions secret, so publish would have failed.
+**[CN]** PR 83 没有评论的原因：发布步骤从未运行。两次运行都在等待 macOS runner 时被手动取消（在密钥就绪前暂缓推送），随后 PR 未重跑即合并；
+本仓库当时也没有任何 Actions 密钥，即使运行也会在发布时失败。
+
+TODO: the owner runs `gh secret set SWIFT_MIRROR_TOKEN -R ChenYilong/CYLWebViewController`; if `publish` already
+failed, `gh run rerun <run-id> --failed` reruns it alone with the screenshots already captured.
+/ owner 设置 `SWIFT_MIRROR_TOKEN`；若 `publish` 已失败，用 `gh run rerun <run-id> --failed` 只重跑发布。
+>>>>>>> fix/pr-screenshot-comment
+
+Follow-up, 2027-01-02: the fixes of PR 86 folded in / 后续（2027-01-02）：并入 PR 86 的修复
+
+- **[EN]** Prompt (English): fold the fixes of the `fix/pr-screenshot-comment` branch into this port as new local commits on
+  top of the approved head. Keep the CollectionViewClassifyMenu design. Take only `set -e` in the publish function, failing
+  steps that return, a missing secret and a refused push reported as `::error::`, and every image checked in the commit
+  before the comment. Do not push. Do not change that branch's pull request or this branch's pull request.
+- **[CN]** 提示（译文）：把 `fix/pr-screenshot-comment` 分支的修复以新的本地提交并入本移植，基于已批准的 head。保留
+  CollectionViewClassifyMenu 的设计。只采纳发布函数中的 `set -e`、失败步骤返回、缺少密钥与推送被拒时的 `::error::` 行，以及评论
+  之前在提交中检查每张图片。不推送。不改动该分支与本分支的 PR。
+
+| Item / 项目 | Points | Status / 状态 |
+|:---|---:|:---|
+| Fixes taken into the port: `set -e`, `::error::` lines, image check, 13 tests / 并入的修复 | 40 | 40: the fold-in commit, checked by the publish test and the lint gate |
+| `set -e` proven: a clone failure with no guard stops the push with no output / `set -e` 已证明 | 20 | 20: a test case, which fails when `set -e` is removed from the script |
+| Static checks and lint on the new head / 新 head 的静态检查与 lint | 15 | 15: shellcheck, actionlint, YAML parse, docs-only and node tests, lint gate |
+| Task recorded, and what was not taken / 任务记录与未采纳内容 | 10 | 10: this entry |
+| Owner approval of the new head, then push / owner 批准新 head，然后推送 | 15 | 0 |
+| **Total** | **100** | **85** |
+
+- **[EN]** Not taken from that branch: its paragraph on the earlier runs and its TODO lines (the cause is in the diagnosis
+  above). Its `return 1` became `exit 1` through `fail_step`; this port keeps its own push and comment steps. Not run here:
+  the `capture` job, a run on GitHub, and the credential helper (no test runs git through it).
+- **[CN]** 未采纳：该分支关于早期运行的段落与 TODO 行（原因见上文诊断）。其 `return 1` 在此改为经 `fail_step` 的 `exit 1`；本移植保留自己的
+  推送与评论步骤。本地未运行：`capture` 任务、GitHub 上的运行，以及 credential helper（没有测试经它运行 git）。
+
+TODO: owner approval of the new head, then push. Nothing was pushed; the pull request of that branch and the draft pull request were not touched.
+/ 待办：owner 批准新的 head 后推送。未推送；未改动该分支的 PR 与草稿 PR。
 
 ## Lint (2026-12-26) / 静态检查
 
