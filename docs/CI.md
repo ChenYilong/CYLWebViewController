@@ -111,7 +111,6 @@ pull request was then merged without a rerun. The repository also had no Actions
 TODO: the owner runs `gh secret set SWIFT_MIRROR_TOKEN -R ChenYilong/CYLWebViewController`; if `publish` already
 failed, `gh run rerun <run-id> --failed` reruns it alone with the screenshots already captured.
 / owner 设置 `SWIFT_MIRROR_TOKEN`；若 `publish` 已失败，用 `gh run rerun <run-id> --failed` 只重跑发布。
->>>>>>> fix/pr-screenshot-comment
 
 Follow-up, 2027-01-02: the fixes of PR 86 folded in / 后续（2027-01-02）：并入 PR 86 的修复
 
