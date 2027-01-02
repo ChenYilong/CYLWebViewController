@@ -122,7 +122,6 @@ CrossPlatform/LottieWMC/
 ._*
 node_modules/
 # Personal Notion export and saved upstream issue pages (see docs/CYLWebViewController-Port.md)
-issues/
 .build/
 .swiftpm/
 xcuserdata/
@@ -137,3 +136,30 @@ lint/node_modules
 
 # CodeGraph indexes (every folder)
 .codegraph/
+
+# [EN] Owner decision: these instructions.md files under issues/ are untracked and kept on disk. Exact paths only.
+# [CN] 负责人决定：issues/ 下以下 instructions.md 不再跟踪，保留在本地。仅列出确切路径。
+/issues/enhancement/Ajax hook待解决问题总计/assets/instructions.md
+/issues/enhancement/Ajax hook待解决问题总计/instructions.md
+/issues/enhancement/Ajax hook待解决问题总计/sso问题/assets/instructions.md
+/issues/enhancement/Ajax hook待解决问题总计/sso问题/instructions.md
+/issues/enhancement/WKWebView 高度判断KVO法与JS脚本法对比/assets/instructions.md
+/issues/enhancement/WKWebView 高度判断KVO法与JS脚本法对比/instructions.md
+/issues/enhancement/WKWebView适配 基于磁盘文件系统的 Cookie Hook 方案@iTeaTime/assets/instructions.md
+/issues/enhancement/WKWebView适配 基于磁盘文件系统的 Cookie Hook 方案@iTeaTime/instructions.md
+/issues/enhancement/WWDC2021 吃饭、睡觉和敲代码/assets/instructions.md
+/issues/enhancement/WWDC2021 吃饭、睡觉和敲代码/instructions.md
+/issues/enhancement/ajax hook 补充/assets/instructions.md
+/issues/enhancement/ajax hook 补充/instructions.md
+/issues/enhancement/assets/instructions.md
+/issues/enhancement/iOS内存管理/assets/instructions.md
+/issues/enhancement/iOS内存管理/instructions.md
+/issues/enhancement/iOS面试题奇葩排行榜/assets/instructions.md
+/issues/enhancement/iOS面试题奇葩排行榜/instructions.md
+/issues/enhancement/iOS面试题奇葩排行榜/技术分享-面试题4/assets/instructions.md
+/issues/enhancement/iOS面试题奇葩排行榜/技术分享-面试题4/instructions.md
+/issues/enhancement/instructions.md
+/issues/enhancement/「字节跳动技术沙龙」第三期讲师PPT汇总/assets/instructions.md
+/issues/enhancement/「字节跳动技术沙龙」第三期讲师PPT汇总/instructions.md
+/issues/enhancement/离屏幕预加载技术/assets/instructions.md
+/issues/enhancement/离屏幕预加载技术/instructions.md
