@@ -2,6 +2,8 @@ include: package:flutter_lints/flutter.yaml
 
 analyzer:
   exclude:
+    # [EN] Runs inside the host app of scripts/flutter-ios-host.sh, which has integration_test. [CN] 在脚本生成的宿主 App 中运行，那里才有 integration_test。
+    - ios_host/**
     - build/**
     - android/**
     - ios/**

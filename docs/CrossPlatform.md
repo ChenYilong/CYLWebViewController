@@ -24,7 +24,7 @@ WeChat Mini Program, Flutter and React Native.
 3. **[EN]** New code uses the `CYL` names the iOS rename (task 3 of the port) will give: `CYLJSBridgeEngine`,
    `CYLJSBridgeModuleRegister`, `CYLWebView`. **[CN]** 新代码使用 iOS 重命名后的 `CYL` 名称。
 4. **[EN]** Flutter and React Native wrap the native cores, as CYLTabBarController's packages do. Their iOS side waits for
-   the iOS rename and is the Mac session's. **[CN]** Flutter 与 React Native 封装原生核心；其 iOS 部分等 iOS 重命名完成，由 Mac 会话负责。
+   the iOS rename and is the Mac session's. Since 2027-01-01 both iOS sides are written (last section). **[CN]** Flutter 与 React Native 封装原生核心；其 iOS 部分等 iOS 重命名完成，由 Mac 会话负责。2027-01-01 起两者的 iOS 部分均已编写（见末节）。
 5. **[EN]** iOS itself is the port on `feat/cylwebview-port` (pull request 1), not this branch.
    **[CN]** iOS 本身即 `feat/cylwebview-port` 上的移植（PR 1），不在本分支。
 6. **[EN]** Where the five packages are new code, they agree with each other, also where iOS does otherwise (review of
@@ -101,7 +101,7 @@ The iOS core has five parts. "n/a" means the problem the part solves does not ex
 **[CN]** iOS 有自己的地址、请求头、SameSite 与应答大小规则，见 [AjaxHook.md](AjaxHook.md) 中“地址、请求头、Cookie 与大小”。
 
 "Yes" means the shared demo page reported it on an emulator (log below). "Not run" means the code is written and has
-not been exercised. iOS for Flutter and React Native is a stub (decision 4).
+not been exercised. iOS for both is written (last section); this table still records the Android runs only.
 
 Mini Program: the `web-view` component delivers the page's `postMessage` only when the user goes back, shares, or the
 component is destroyed, and the Mini Program cannot run script in the page. The package therefore queues the page's
@@ -127,6 +127,66 @@ WeChat documentation, which could not be fetched.
   - Flutter：不处理页面发起的下载。
   - React Native：不处理页面发起的下载。
   - 微信小程序：不处理页面发起的下载。
+
+## iOS side of the Flutter and React Native plugins (2027-01-01) / Flutter 与 React Native 插件的 iOS 部分
+
+Status: TODO. Prompt (owner, approving the plan): "Yes, as planned". Task text (verbatim): "build the iOS side of the
+Flutter and React Native plugins for CYLWebViewController". Done means: both plugins show a page and answer page calls
+on an iOS simulator, and their iOS build runs in CI. Owner decisions: Swift Package Manager only (no Podfile, no
+.xcworkspace, no CocoaPods); Swift only; the Flutter folder is renamed to `cyl_web_view_controller`; a page gets camera
+and microphone only after the app allows it, as on Android.
+
+[CN] 状态：TODO。任务：完成 Flutter 与 React Native 插件的 iOS 部分。完成标准：两个插件在 iOS 模拟器上显示页面并应答页面
+调用，且其 iOS 构建在 CI 中运行。负责人决定：仅使用 Swift Package Manager（不用 Podfile、.xcworkspace、CocoaPods）；仅用
+Swift；Flutter 目录改名为 `cyl_web_view_controller`；页面只有在 App 允许后才能使用摄像头与麦克风，与 Android 一致。
+
+| Rubric / 评分 | 100 | 60 |
+|:---|:---|:---|
+| Both plugins | page shown and page calls answered on a simulator, every call of the plan's API table | one plugin does |
+| CI | both iOS builds green in CI | jobs written, their steps run locally |
+| Tests and docs | library tests and demo build pass, documents updated | library tests pass |
+
+Progress: iOS core additions and the Flutter plugin done and run on an iOS 26.5 simulator
+(`scripts/flutter-ios-host.sh`: host app builds, both integration tests pass: page calls, a sync call answered by a
+native module registered through `onWebViewCreated`, the microphone refused by default and through the app's handler,
+no web view left alive after 20 widgets). Added to the core: `CYLWebBrowserViewController`
+switches for one embedded page (`showsTabBar`, `showsAddressBar`, `showsSuggestions`, `allowsPullToRefresh`,
+`searchesTypedText`, `addressBarTapHandler`, `submitAddress`, `loadPage`, `goBackInPage`, `reloadPage`,
+`stopLoadingPage`), ordered events (`pageEventHandler`, `CYLWebPageEvent`), modules from closures
+(`CYLJSBridgeModuleRegister.registerModule(name:methods:mapper:handler:)`), and `isPageBridgeReady` /
+`pageBridgeReadyCallback` per page (`bridgeReady` and `bridgeReadyCallback` stay once per engine).
+
+[CN] 进度：iOS 核心新增与 Flutter 插件已完成，并在 iOS 26.5 模拟器上运行（宿主 App 构建通过，集成测试通过）。核心新增：
+单页嵌入开关、有序页面事件、闭包模块、每个页面一次的桥就绪标志（`bridgeReady` 仍是每个 engine 一次）。
+
+Later on 2027-01-01, added and run through `scripts/flutter-ios-host.sh` (6 integration tests passed): HTTPDNS, local
+server (`CYLLocalServer.allowedHosts`, `addExampleRoutes()`), Ajax values per web view, pool, prerender
+(`showLoadedPage`, `discardPrerenderedPages`) and Ajax hook events.
+
+Verified 2027-01-01 (Xcode 27.3, iOS 26.5 simulator): demo build and package tests (count in the task report); the CI job
+`flutter-ios` has not run on a runner yet.
+
+TODO for Flutter: the example app on iOS (it needs Swift packages of the search and tag list sibling plugins, which are
+other repositories).
+
+React Native iOS (2027-01-01; owner decision: a podspec for discovery only and one Objective-C++ file with an
+Objective-C protocol header): `CrossPlatform/react-native-cylwebview/ios/`, checked by `scripts/react-native-ios-host.sh`
+(a throwaway app, React Native 0.88.0, `npx react-native spm add`). The CI job `react-native-ios` compiles it; it has not
+run on a runner yet.
+
+[CN] React Native iOS（2027-01-01；负责人决定：仅用于发现的 podspec，加一个 Objective-C++ 文件与一个 Objective-C 协议头）：
+`CrossPlatform/react-native-cylwebview/ios/`，由 `scripts/react-native-ios-host.sh` 验证（临时 App，React Native 0.88.0，
+`npx react-native spm add`）。CI 任务 `react-native-ios` 只做编译，尚未在 runner 上运行。
+
+**[EN]** Verified 2027-01-02 after merging master (Xcode 27.3, iOS 26.5 simulator, fresh clone): the React Native host
+passes 12 of 12 checks and the Flutter host 7 of 7 integration tests; the demo builds; the package tests ran 406 in the
+main bundle (6 skipped), 3 of which timed out and pass when run alone (cause not confirmed; the machine load was about 500). Fixed then: the
+React Native view dropped `started` and the address of its first load (props are now applied in `finalizeUpdates`).
+Neither CI job has run on a runner yet.
+
+**[CN]** 2027-01-02 合并 master 后验证（Xcode 27.3、iOS 26.5 模拟器、全新克隆）：React Native 宿主 12/12 项通过，Flutter 宿主
+7/7 个集成测试通过；示例工程构建通过；主测试包运行 406 个（跳过 6 个），其中 3 个超时、单独重跑通过（原因未确认；当时机器负载约 500）。同时修复：
+React Native 视图丢失首次加载的 `started` 与地址事件（属性改在 `finalizeUpdates` 中应用）。两个 CI 任务均尚未在 runner 上运行。
 
 ## Rubric / 评分
 

@@ -8,13 +8,13 @@ const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), '
 const native = 'android/src/main/java/com/cylwebview/';
 
 test('the component declares ajaxSameSiteHosts and ajaxMaxResponseBytes', () => {
-  for (const file of ['src/CylwebviewViewNativeComponent.ts', 'src/CYLWebView.android.tsx']) {
+  for (const file of ['src/CylwebviewViewNativeComponent.ts', 'src/CYLWebView.native.tsx']) {
     const text = read(file);
     assert.match(text, /ajaxSameSiteHosts\?: ReadonlyArray<string>;/, file);
   }
   // [EN] A Double: the value may be larger than an Int32. [CN] 使用 Double：数值可能超出 Int32。
   assert.match(read('src/CylwebviewViewNativeComponent.ts'), /ajaxMaxResponseBytes\?: CodegenTypes\.WithDefault<CodegenTypes\.Double, 0>;/);
-  assert.match(read('src/CYLWebView.android.tsx'), /ajaxMaxResponseBytes\?: number;/);
+  assert.match(read('src/CYLWebView.native.tsx'), /ajaxMaxResponseBytes\?: number;/);
 });
 
 test('the view manager passes both settings to the engine, with the defaults of the core', () => {

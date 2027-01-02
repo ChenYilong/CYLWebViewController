@@ -300,7 +300,7 @@ class CYLJSBridgeConfig {
   ///      状态码 400 及以上也算）或 `requestFailed`（`url`、`error`）之一结束；页面中止的请求两者都不上报。
   ///      `pageSwitchedHook`（`enabled`、`url`）：页面切换了自己的 hook。不含请求头、Cookie 与 body。
   static Future<void> setAjaxHookEventHandler(void Function(String event, Map<String, Object?> info)? handler) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS) return;
     _ajaxHookEventHandler = handler;
     _channel.setMethodCallHandler(handler == null ? null : _onNativeCall);
     await _channel.invokeMethod<void>('setAjaxHookEventHandlerEnabled', {'enabled': handler != null});
@@ -315,17 +315,19 @@ class CYLJSBridgeConfig {
   }
 
   static Future<void> _set(String method, Set<String> rules) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS) return;
     await _channel.invokeMethod<void>(method, {'rules': rules.toList()});
   }
 }
 
-/// [EN] A web view with the JSBridge (Android: the container of the Android library in a platform view: its `CYLWebView`
+/// [EN] A web view with the JSBridge (iOS: one page of `CYLWebBrowserViewController` without tab bar; `usePrerenderedPage` only without
+///      origin rules, Ajax hook and Ajax values. Android: the container of the Android library in a platform view: its `CYLWebView`
 ///      with the native address field, progress HUD, error page with Retry and pull to refresh). The
 ///      [controller] belongs to one widget and is not exchanged while the widget lives. On other platforms the widget
-///      shows a text: the iOS side is not written yet.
-/// [CN] 带 JSBridge 的 WebView（Android：平台视图中的 Android 库容器：`CYLWebView` 加上原生地址栏、进度 HUD、带“重试”的错误页与下拉刷新）。[controller] 属于一个组件，组件存在期间不可更换。
-///      其他平台上组件只显示一段文字：iOS 侧尚未编写。
+///      shows a text.
+/// [CN] 带 JSBridge 的 WebView（iOS：`CYLWebBrowserViewController` 的单个页面，不带 TabBar；
+///      `usePrerenderedPage` 仅在未设置来源规则、Ajax hook 与 Ajax 值时生效。Android：平台视图中的 Android 库容器：`CYLWebView` 加上原生地址栏、进度 HUD、带“重试”的错误页与下拉刷新）。[controller] 属于一个组件，组件存在期间不可更换。
+///      其他平台上组件只显示一段文字。
 class CYLWebView extends StatefulWidget {
   const CYLWebView({
     super.key,
@@ -442,13 +444,11 @@ class _CYLWebViewState extends State<CYLWebView> {
 
   @override
   Widget build(BuildContext context) {
-    if (defaultTargetPlatform != TargetPlatform.android) {
-      // TODO: the iOS side (docs/CrossPlatform.md, decision 4). TODO：iOS 侧（docs/CrossPlatform.md 决策 4）。
-      return const Center(child: Text('CYLWebView: only Android is supported', textDirection: TextDirection.ltr));
+    final platform = defaultTargetPlatform;
+    if (platform != TargetPlatform.android && platform != TargetPlatform.iOS) {
+      return const Center(child: Text('CYLWebView: only Android and iOS are supported', textDirection: TextDirection.ltr));
     }
-    return AndroidView(
-      viewType: cylWebViewType,
-      creationParams: {
+    final creationParams = <String, Object?>{
         'allowedOriginRules': widget.allowedOriginRules?.toList(),
         'enableAjaxHook': widget.enableAjaxHook,
         'ajaxSameSiteHosts': widget.ajaxSameSiteHosts.toList(),
@@ -459,14 +459,28 @@ class _CYLWebViewState extends State<CYLWebView> {
         'addressBarPlaceholder': widget.addressBarPlaceholder,
         'addressBarOpensPage': widget.addressBarOpensPage,
         'refreshEnabled': widget.refreshEnabled,
-        'keepsServerErrorPage': widget.keepsServerErrorPage,
-      },
+      'keepsServerErrorPage': widget.keepsServerErrorPage,
+    };
+    void created(int viewId) {
+      _viewId = viewId;
+      widget.controller.attach(viewId);
+    }
+
+    if (platform == TargetPlatform.iOS) {
+      return UiKitView(
+        viewType: cylWebViewType,
+        creationParams: creationParams,
+        creationParamsCodec: const StandardMessageCodec(),
+        gestureRecognizers: widget.gestureRecognizers,
+        onPlatformViewCreated: created,
+      );
+    }
+    return AndroidView(
+      viewType: cylWebViewType,
+      creationParams: creationParams,
       creationParamsCodec: const StandardMessageCodec(),
       gestureRecognizers: widget.gestureRecognizers,
-      onPlatformViewCreated: (viewId) {
-        _viewId = viewId;
-        widget.controller.attach(viewId);
-      },
+      onPlatformViewCreated: created,
     );
   }
 }
@@ -477,48 +491,53 @@ class _CYLWebViewState extends State<CYLWebView> {
 ///      do nothing and return false.
 /// [CN] 离屏预渲染（Android：Android 库的 `CYLWebViewPreloader`）。[prerender] 在取自复用池的隐藏 WebView 中加载页面；
 ///      设置了 `usePrerenderedPage: true` 的 [CYLWebView] 在其 controller 加载同一地址时直接显示它。页面脚本在隐藏期间就会运行。
-///      其他平台上这些调用不做任何事并返回 false。
+///      Android 与 iOS 之外的平台上这些调用不做任何事并返回 false。
 class CYLWebViewPreloader {
   CYLWebViewPreloader._();
+
+  static bool get _hasPreloader => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
   static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLWebViewPreloader');
 
   /// [EN] Starts to load [url] off screen. False when it is prerendered already. [CN] 开始离屏加载 [url]；已在预渲染时返回 false。
   static Future<bool> prerender(String url) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!_hasPreloader) return false;
     return await _channel.invokeMethod<bool>('prerender', {'url': url}) ?? false;
   }
 
   /// [EN] True when the hidden page of [url] has finished loading. [CN] [url] 的隐藏页面加载完成后为 true。
   static Future<bool> hasFinishedPrerendering(String url) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!_hasPreloader) return false;
     return await _channel.invokeMethod<bool>('hasFinishedPrerendering', {'url': url}) ?? false;
   }
 
   /// [EN] Gives every page that was not shown back to the pool. [CN] 把所有未被显示的预渲染页面归还复用池。
   static Future<void> discardPrerenderedPages() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasPreloader) return;
     await _channel.invokeMethod<void>('discardPrerenderedPages');
   }
 }
 
 /// [EN] Opt-in HTTPDNS / IP direct connection (Android: `CYLWebViewHttpDns` of the Android library, see
 ///      docs/HTTPDNS-Android.md). Nothing starts until [enable] is called. The app supplies the HTTPDNS answers as IP
-///      literals; a host without a mapping uses the system DNS. On other platforms the calls do nothing and
-///      [enable] and [isEnabled] return false.
+///      literals; a host without a mapping uses the system DNS. On iOS it is `CYLWebHostMapping`; on iOS 17.5 a plain http
+///      request does not reach its proxy, so a mapping covers https only there. On other platforms the calls do nothing and [enable] and [isEnabled] return false.
+/// [CN] iOS 上为 `CYLWebHostMapping`；iOS 17.5 上普通 http 请求不经过其代理，映射在那里只覆盖 https。
 /// [CN] 可选启用的 HTTPDNS / IP 直连（Android：Android 库的 `CYLWebViewHttpDns`，见 docs/HTTPDNS-Android.md）。
 ///      调用 [enable] 前什么都不启动。HTTPDNS 的结果由 App 以 IP 字面量传入；没有映射的域名使用系统 DNS。
 ///      其他平台上这些调用不做任何事，[enable] 与 [isEnabled] 返回 false。
 class CYLWebViewHttpDns {
   CYLWebViewHttpDns._();
 
+  static bool get _hasHttpDns => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+
   static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLWebViewHttpDns');
 
-  /// [EN] The native value (Android), so a value set in Kotlin or before a hot restart is seen; true on other platforms. A caller
+  /// [EN] The native value (Android, iOS), so a value set in Kotlin or before a hot restart is seen; true on other platforms. A caller
   ///      that changes the flag for a while reads it first and puts it back afterwards (the example panel does).
-  /// [CN] 原生侧的值（Android），因此能读到在 Kotlin 中或热重启前设置的值；其他平台为 true。临时修改该开关的调用方先读取，之后恢复（示例面板就是这样做的）。
+  /// [CN] 原生侧的值（Android、iOS），因此能读到在 Kotlin 中或热重启前设置的值；其他平台为 true。临时修改该开关的调用方先读取，之后恢复（示例面板就是这样做的）。
   static Future<bool> get fallbackToSystemDns async {
-    if (defaultTargetPlatform != TargetPlatform.android) return true;
+    if (!_hasHttpDns) return true;
     try {
       return await _channel.invokeMethod<bool>('getFallbackToSystemDns') ?? true;
     } on MissingPluginException {
@@ -533,7 +552,7 @@ class CYLWebViewHttpDns {
   ///      [fallbackToSystemDns]: optional, see [setFallbackToSystemDns]; null leaves it as it is (default true).
   /// [CN] [fallbackToSystemDns]：可选，见 [setFallbackToSystemDns]；null 表示保持现状（默认 true）。
   static Future<bool> enable(Map<String, String> hostMappings, {bool? fallbackToSystemDns}) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!_hasHttpDns) return false;
     return await _channel.invokeMethod<bool>('enable', {
           'hostMappings': hostMappings,
           // [EN] `?value` (null-aware element) needs Dart 3.8; pubspec.yaml requires ^3.13.7. [CN] `?value`（空感知元素）需要 Dart 3.8；pubspec.yaml 要求 ^3.13.7。
@@ -545,18 +564,18 @@ class CYLWebViewHttpDns {
   /// [EN] Whether a mapped host whose IPs all fail is looked up with the system DNS (default true). Set false when a wrong mapping
   ///      must fail visibly instead of being hidden by the system DNS (DNS case B of docs/Example-DNS-Pollution.md). A host without
   ///      a mapping is resolved by the system DNS either way. It reaches the running proxy and one started later, and stays after [disable] and [enable].
-  ///      Android: `CYLWebViewHttpDns.fallbackToSystemDns`; no effect on other platforms.
+  ///      Android: `CYLWebViewHttpDns.fallbackToSystemDns`; no effect on platforms other than Android and iOS.
   /// [CN] 有映射且 IP 全部失败的域名，是否改用系统 DNS 解析（默认 true）。需要让错误的映射明确失败、而不被系统 DNS 掩盖时设为 false
   ///      （docs/Example-DNS-Pollution.md 的 DNS 用例 B）。没有映射的域名无论如何都由系统 DNS 解析。立即作用于正在运行的代理，也作用于之后启动的代理，[disable] 与 [enable] 之后保持不变。
-  ///      Android：`CYLWebViewHttpDns.fallbackToSystemDns`；其他平台无效果。
+  ///      Android：`CYLWebViewHttpDns.fallbackToSystemDns`；Android 与 iOS 之外的平台无效果。
   static Future<void> setFallbackToSystemDns(bool value) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasHttpDns) return;
     await _channel.invokeMethod<void>('setFallbackToSystemDns', {'fallbackToSystemDns': value});
   }
 
   /// [EN] Replaces the mappings when the HTTPDNS answers change; no effect while disabled. [CN] HTTPDNS 结果变化时替换映射；未启用时无效。
   static Future<void> setHostMappings(Map<String, String> hostMappings) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasHttpDns) return;
     await _channel.invokeMethod<void>('setHostMappings', {'hostMappings': hostMappings});
   }
 
@@ -565,39 +584,41 @@ class CYLWebViewHttpDns {
   /// [CN] 每个域名的多个 IP 字面量（按优先顺序）：连接失败时尝试下一个。会替换映射；未启用时无效。
   ///      Android：`CYLWebViewHttpDns.setHostAddresses`。
   static Future<void> setHostAddresses(Map<String, List<String>> hostAddresses) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasHttpDns) return;
     await _channel.invokeMethod<void>('setHostAddresses', {'hostAddresses': hostAddresses});
   }
 
   /// [EN] How long the proxy waits for a connection, in milliseconds; null is the default of the core (10000). It reaches
-  ///      the running proxy and one started later. Android: `CYLWebViewHttpDns.connectTimeoutMillis`; no effect on other platforms.
+  ///      the running proxy and one started later. Android: `CYLWebViewHttpDns.connectTimeoutMillis`; no effect on platforms other than Android and iOS.
   /// [CN] 代理建立连接的超时（毫秒）；null 为核心默认值（10000）。作用于正在运行的代理以及之后启动的代理。
-  ///      Android：`CYLWebViewHttpDns.connectTimeoutMillis`；其他平台无效果。
+  ///      Android：`CYLWebViewHttpDns.connectTimeoutMillis`；Android 与 iOS 之外的平台无效果。
   static Future<void> setConnectTimeoutMillis(int? value) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasHttpDns) return;
     await _channel.invokeMethod<void>('setConnectTimeoutMillis', {'connectTimeoutMillis': value});
   }
 
   /// [EN] Stops the proxy and restores the default routing. [CN] 停止代理并恢复默认路由。
   static Future<void> disable() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasHttpDns) return;
     await _channel.invokeMethod<void>('disable');
   }
 
   /// [EN] True while web views go through the proxy. [CN] WebView 的流量正经由代理时为 true。
   static Future<bool> isEnabled() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!_hasHttpDns) return false;
     return await _channel.invokeMethod<bool>('isEnabled') ?? false;
   }
 }
 
-/// [EN] The web server on the phone (Android: `CYLLocalServer` of the Android library, see docs/Local-Server.md): loopback only, on a port the
-///      system picks. One server per Flutter engine; it stops with the engine. On other platforms there is none: [start] returns null.
+/// [EN] The web server on the phone (`CYLLocalServer` of the Android and iOS libraries, see docs/Local-Server.md): loopback only, on a port the
+///      system picks. One server per Flutter engine; it stops with the engine. On platforms other than Android and iOS there is none: [start] returns null.
 ///      The app needs a Network Security Config that allows cleartext to `127.0.0.1` / `localhost`.
-/// [CN] 手机上的 Web 服务（Android：Android 库的 `CYLLocalServer`，见 docs/Local-Server.md）：只绑回环，端口由系统分配。每个 Flutter 引擎一个服务，
-///      随引擎停止。其他平台没有：[start] 返回 null。App 需要 Network Security Config 允许对 `127.0.0.1` / `localhost` 的明文流量。
+/// [CN] 手机上的 Web 服务（Android 与 iOS 库的 `CYLLocalServer`，见 docs/Local-Server.md）：只绑回环，端口由系统分配。每个 Flutter 引擎一个服务，
+///      随引擎停止。Android 与 iOS 之外的平台没有：[start] 返回 null。App 需要 Network Security Config 允许对 `127.0.0.1` / `localhost` 的明文流量。
 class CYLLocalServer {
   CYLLocalServer._(this.port, this.token);
+
+  static bool get _hasServer => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
   static const MethodChannel _channel = MethodChannel('com.cyl.webview/CYLLocalServer');
 
@@ -613,15 +634,15 @@ class CYLLocalServer {
 
   /// [EN] Starts the server, or returns the running one when [token], [exampleRoutes] and [allowedHosts] are the same; with other ones it
   ///      throws. [exampleRoutes] (off by default): the built-in endpoints (`/echo`, `/sso/*`, `/status/<n>`, `/slow`, `/cookie`, `/dns`) and,
-  ///      under `/web/`, the app's Android assets folder `web`; without them every path answers 404. They always want a token: without a
+  ///      under `/web/`, the app's Android assets folder `web` (iOS: the folder `web` of the app bundle); without them every path answers 404. They always want a token: without a
   ///      [token] one is made and returned as `token`. An empty token is refused. Only the Host names `127.0.0.1`, `localhost`, `[::1]` and
   ///      [allowedHosts] are answered. After a hot restart the old server still runs; call [stop] first when the token is made anew.
   /// [CN] 启动服务；[token]、[exampleRoutes] 与 [allowedHosts] 相同时返回正在运行的服务，不同时抛出异常。[exampleRoutes]（默认关闭）：内置接口
-  ///      （`/echo`、`/sso/*`、`/status/<n>`、`/slow`、`/cookie`、`/dns`），以及在 `/web/` 下提供 App 的 Android assets 目录 `web`；不启用时
+  ///      （`/echo`、`/sso/*`、`/status/<n>`、`/slow`、`/cookie`、`/dns`），以及在 `/web/` 下提供 App 的 Android assets 目录 `web`（iOS：App 包内的 `web` 文件夹）；不启用时
   ///      任何路径都返回 404。这些接口总是需要令牌：未给 [token] 时生成一个并在 `token` 中返回。空令牌会被拒绝。只应答 Host 为 `127.0.0.1`、
   ///      `localhost`、`[::1]` 与 [allowedHosts] 的请求。热重启后旧服务仍在运行；重新生成令牌时请先调用 [stop]。
   static Future<CYLLocalServer?> start({String? token, bool exampleRoutes = false, List<String> allowedHosts = const []}) async {
-    if (defaultTargetPlatform != TargetPlatform.android) return null;
+    if (!_hasServer) return null;
     final started = await _channel
         .invokeMapMethod<String, Object?>('start', {'token': token, 'exampleRoutes': exampleRoutes, 'allowedHosts': allowedHosts});
     return started == null ? null : CYLLocalServer._(started['port']! as int, started['token'] as String?);
@@ -629,13 +650,13 @@ class CYLLocalServer {
 
   /// [EN] Stops the server; also one whose [start] has not answered yet. [CN] 停止服务；也包括 [start] 尚未返回的服务。
   static Future<void> stop() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return;
+    if (!_hasServer) return;
     await _channel.invokeMethod<void>('stop');
   }
 
   /// [EN] True while the server listens. [CN] 服务监听中时为 true。
   static Future<bool> isRunning() async {
-    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    if (!_hasServer) return false;
     return await _channel.invokeMethod<bool>('isRunning') ?? false;
   }
 }

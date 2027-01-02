@@ -70,6 +70,16 @@ final class CYLJSBridgeAnswerLimitTests: XCTestCase {
         XCTAssertEqual(get("/landing", in: webView), "200:\("landing:GET:".count)", "a small answer is not affected")
     }
 
+    func testAWebViewsOwnLimitWinsAndDoesNotReachOtherWebViews() {
+        let webView = showPage()
+        engine?.config.ajaxMaxResponseBytes = 100_000
+        XCTAssertEqual(get("/big", in: webView), "0:0", "the web view's own limit")
+        let first = engine
+        let other = showPage()
+        XCTAssertEqual(get("/big", in: other), "200:300000", "another web view keeps the static value")
+        first?.config.enableAjaxHook = false
+    }
+
     func testASynchronousRequestIsLimitedToo() {
         let webView = showPage()
         XCTAssertEqual(get("/big", async: false, in: webView), "200:300000", "without a limit the synchronous request gets the 300 000 bytes")

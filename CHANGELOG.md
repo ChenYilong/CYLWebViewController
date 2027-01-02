@@ -1,6 +1,22 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** FIX: a prerendered web view that was taken or discarded is released at once, not after `prerenderLifetime`.
+- **[CN]** FIX：已取走或丢弃的预渲染 WebView 立即释放，不再等到 `prerenderLifetime` 之后。
+- **[EN]** iOS: `CYLWebViewPreloader.prerender` returns Bool; new `discardPrerenderedPages()` and `CYLWebBrowserViewController.showLoadedPage(_:)`.
+- **[CN]** iOS：`CYLWebViewPreloader.prerender` 返回 Bool；新增 `discardPrerenderedPages()` 与 `CYLWebBrowserViewController.showLoadedPage(_:)`。
+- **[EN]** FIX: a prerendered `CYLWebView` taken from the preloader (or expired) no longer loses its navigation delegate.
+- **[CN]** FIX：从预加载器取出（或过期）的预渲染 `CYLWebView` 不再丢失 navigation delegate。
+- **[EN]** iOS local server: `allowedHosts` (other `Host` names get a 403; off by default) and `addExampleRoutes()`, which the demo now uses.
+- **[CN]** iOS 本地服务器：新增 `allowedHosts`（其他 `Host` 名返回 403，默认关闭）与 `addExampleRoutes()`，演示 App 现使用它。
+- **[EN]** iOS: `CYLWebHostMapping.connectTimeout` (seconds, default 10).
+- **[CN]** iOS：`CYLWebHostMapping.connectTimeout`（秒，默认 10）。
+- **[EN]** iOS: `engine.config.ajaxSameSiteHosts` and `engine.config.ajaxMaxResponseBytes` set the two Ajax hook values for one web view; unset, the static values apply as before.
+- **[CN]** iOS：`engine.config.ajaxSameSiteHosts` 与 `engine.config.ajaxMaxResponseBytes` 为单个 WebView 设置这两项 Ajax hook 值；未设置时仍用静态值。
+- **[EN]** iOS: a page without a tab bar and its events, for embedding: `CYLWebBrowserViewController` has `showsTabBar`, `showsAddressBar`, `showsSuggestions`, `allowsPullToRefresh`, `searchesTypedText`, `addressBarTapHandler`, `pageEventHandler` (`CYLWebPageEvent`), `loadPage(_:)`, `submitAddress(_:)`, `goBackInPage()`, `reloadPage()`, `stopLoadingPage()`. Defaults are unchanged.
+- **[CN]** iOS：用于嵌入的无 TabBar 页面及其事件：`CYLWebBrowserViewController` 新增 `showsTabBar`、`showsAddressBar`、`showsSuggestions`、`allowsPullToRefresh`、`searchesTypedText`、`addressBarTapHandler`、`pageEventHandler`（`CYLWebPageEvent`）、`loadPage(_:)`、`submitAddress(_:)`、`goBackInPage()`、`reloadPage()`、`stopLoadingPage()`。默认行为不变。
+- **[EN]** iOS: modules made from closures (`CYLJSBridgeModuleRegister.registerModule(name:methods:mapper:handler:)`, `unregisterClosureModule(name:)`), and a ready flag reset per page (`CYLJSBridgeEngine.isPageBridgeReady`, `pageBridgeReadyCallback`).
+- **[CN]** iOS：以闭包创建的模块（`CYLJSBridgeModuleRegister.registerModule(name:methods:mapper:handler:)`、`unregisterClosureModule(name:)`），以及按页面重置的就绪标志（`CYLJSBridgeEngine.isPageBridgeReady`、`pageBridgeReadyCallback`）。
 - **[EN]** **Behaviour change**, iOS: a call with a callback that cannot be done is answered with {error, message}; check data.error, an answer alone no longer means that the method exists.
 - **[CN]** **行为变化**（iOS）：无法完成的带回调调用现在会得到 {error, message} 应答；请检查 data.error，仅收到应答不再表示方法存在。
 - **[EN]** iOS: page rules of the Ajax hook and of the cookie hooks match an IPv6 host written with brackets, and a rule that is only a scheme matches an address without a host.

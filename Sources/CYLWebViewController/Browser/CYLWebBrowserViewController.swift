@@ -41,6 +41,138 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
      */
     @objc public let suggestionView = CYLSearchView(frame: .zero)
 
+    // MARK: - [EN] One embedded page [CN] 单页嵌入
+
+    /**
+     [EN] Whether the tab bar is shown. Set before the view loads. False: the page fills the view down to its edge, and
+          no plus button is registered. For one page inside another app's screen (the Flutter and React Native views).
+     [CN] 是否显示 TabBar。需在视图加载前设置。false：页面铺满到视图底部，且不注册 PlusButton。用于嵌在其他界面中的单个页面
+          （Flutter 与 React Native 视图）。
+     */
+    @objc public var showsTabBar = true
+    /// [EN] Whether the address field is shown. Default true. [CN] 是否显示地址栏。默认 true。
+    @objc public var showsAddressBar = true { didSet { applyAddressBarVisibility() } }
+    /// [EN] Whether typing lists suggestions and submitted addresses are stored. Default true. [CN] 输入时是否列出备选并保存提交过的地址。默认 true。
+    @objc public var showsSuggestions = true
+    /// [EN] Whether a pull reloads the page. Default true. [CN] 下拉是否重新加载页面。默认 true。
+    @objc public var allowsPullToRefresh = true { didSet { webViews.forEach(applyRefreshHandler) } }
+    /// [EN] Whether typed text that is not an address goes to the search engine. False: it is completed as an address. [CN] 输入的非地址文本是否交给搜索引擎。false：按网址补全。
+    @objc public var searchesTypedText = true
+    /// [EN] Set: a tap on the address field does not edit it but calls this. [CN] 设置后点击地址栏不进入编辑，而是调用它。
+    @objc public var addressBarTapHandler: (() -> Void)?
+    /// [EN] Reports what happens to the page on screen, on the main thread, in order. [CN] 在主线程按顺序报告当前页面发生的事件。
+    @objc public var pageEventHandler: ((CYLWebPageEvent) -> Void)?
+
+    private var addressBarHeight: NSLayoutConstraint?
+
+    private func applyAddressBarVisibility() {
+        addressBar.isHidden = !showsAddressBar
+        addressBarHeight?.constant = showsAddressBar ? 52 : 0
+    }
+
+    // [EN] The last address and history reported, so each is sent only when it changes. [CN] 上次报告的地址与历史，仅在变化时发送。
+    private var reportedAddress: String??
+    private var reportedHistory: [Bool]?
+    private var reportedProgress = -1
+    private var isReportingLoad = false
+
+    private func report(_ event: CYLWebPageEvent) { pageEventHandler?(event) }
+
+    private func reportAddressAndHistory() {
+        guard pageEventHandler != nil else { return }
+        let address = (pageLoadState.showsFailure && statusFailureURL == nil ? failedURL?.absoluteString ?? pageLoadState.url : nil)
+            ?? currentWebView?.url?.absoluteString
+        if reportedAddress != .some(address) {
+            reportedAddress = .some(address)
+            report(CYLWebPageEvent(kind: .addressChanged, url: address))
+        }
+        let history = [(currentWebView?.canGoBack ?? false) || errorPageCoversTheCurrentPage, currentWebView?.canGoForward ?? false]
+        if reportedHistory != history {
+            reportedHistory = history
+            report(CYLWebPageEvent(kind: .historyChanged, canGoBack: history[0], canGoForward: history[1]))
+        }
+    }
+
+    private func reportStarted(_ url: String?) {
+        guard !isReportingLoad else { return }
+        isReportingLoad = true
+        reportedProgress = -1
+        reportAddressAndHistory()
+        report(CYLWebPageEvent(kind: .started, url: url))
+    }
+
+    private func reportFinished() {
+        guard isReportingLoad else { return }
+        isReportingLoad = false
+        reportAddressAndHistory()
+        report(CYLWebPageEvent(kind: .finished, url: currentWebView?.url?.absoluteString))
+    }
+
+    private func reportFailed(_ url: String?, description: String) {
+        isReportingLoad = false
+        reportAddressAndHistory()
+        report(CYLWebPageEvent(kind: .failed, url: url, failureDescription: description))
+        report(CYLWebPageEvent(kind: .finished, url: url))
+    }
+
+    // [EN] The end of a load waits one turn of the main queue: WebKit can end `isLoading` before it calls the failure, and `finished` must not come before `failed`.
+    // [CN] 加载结束等一个主队列周期：WebKit 可能先结束 `isLoading` 再回调失败，而 `finished` 不能早于 `failed`。
+    private func reportFinishedSoon() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.pageLoadState.isLoading else { return }
+            self.reportFinished()
+        }
+    }
+
+    /**
+     [EN] Loads `url` in the page on screen. A `file:` address may read its own folder.
+     [CN] 在当前页面加载 `url`。`file:` 地址可读取其所在目录。
+     */
+    @objc public func loadPage(_ url: URL) {
+        loadViewIfNeeded()
+        if url.isFileURL {
+            _ = currentWebView?.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        } else {
+            _ = currentWebView?.load(URLRequest(url: url))
+        }
+    }
+
+    /**
+     [EN] Goes to what was typed: completed as an address, or searched when `searchesTypedText`.
+     [CN] 前往输入的内容：按网址补全，`searchesTypedText` 时可能走搜索引擎。
+     */
+    @objc public func submitAddress(_ text: String) {
+        loadViewIfNeeded()
+        addressBar.text = text
+        let address = searchesTypedText ? addressBar.submittedAddress : CYLSearchURLCompletion.completedURL(text)
+        guard !address.isEmpty, let url = URL(string: address) else { return }
+        if showsSuggestions { suggestionView.suggestionCache?.addQuery(text) }
+        _ = addressBar.resignFirstResponder()
+        loadPage(url)
+    }
+
+    /// [EN] Back, also off the error page. False when there is nothing to go back to. [CN] 后退（也可退出错误页）。无可后退时返回 false。
+    @objc @discardableResult public func goBackInPage() -> Bool {
+        guard errorPageCoversTheCurrentPage || currentWebView?.canGoBack == true else { return false }
+        goBack()
+        return true
+    }
+
+    /// [EN] Loads the page again, or the failed address. False when no address is known. [CN] 重新加载页面或失败的地址。没有地址时返回 false。
+    @objc @discardableResult public func reloadPage() -> Bool {
+        guard let webView = currentWebView, failedURL != nil || reloadableURL(of: webView) != nil else { return false }
+        if pageLoadState.showsFailure { pageLoadState.retryStarted() }
+        reload(webView)
+        return true
+    }
+
+    /// [EN] Stops the load. False when nothing was loading. [CN] 停止加载。未在加载时返回 false。
+    @objc @discardableResult public func stopLoadingPage() -> Bool {
+        guard let webView = currentWebView, webView.isLoading else { return false }
+        webView.stopLoading()
+        return true
+    }
+
     @objc public private(set) var webViews: [CYLWebView] = []
     @objc public private(set) var currentWebView: CYLWebView?
 
@@ -154,24 +286,29 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             view.addSubview(subview)
         }
         let safeArea = view.safeAreaLayoutGuide
+        let addressBarHeight = addressBar.heightAnchor.constraint(equalToConstant: 52)
+        self.addressBarHeight = addressBarHeight
+        tabBar.isHidden = !showsTabBar
+        let pageBottom = showsTabBar ? tabBar.topAnchor : view.bottomAnchor
         NSLayoutConstraint.activate([
             addressBar.topAnchor.constraint(equalTo: safeArea.topAnchor),
             addressBar.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor),
             addressBar.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
-            addressBar.heightAnchor.constraint(equalToConstant: 52),
+            addressBarHeight,
             pageContainer.topAnchor.constraint(equalTo: addressBar.bottomAnchor),
             pageContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             pageContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            pageContainer.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
+            pageContainer.bottomAnchor.constraint(equalTo: pageBottom),
             suggestionView.topAnchor.constraint(equalTo: addressBar.bottomAnchor),
             suggestionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             suggestionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            suggestionView.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
+            suggestionView.bottomAnchor.constraint(equalTo: pageBottom),
             tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tabBar.topAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: -49),
             tabBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+        applyAddressBarVisibility()
         // [EN] Not while `openPage` is loading the view: it adds its own page. [CN] `openPage` 触发加载视图时不补空白页。
         if webViews.isEmpty && !isOpeningPage {
             openPage(nil)
@@ -196,6 +333,18 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         loadErrorPage = errorPage
         // [EN] The pull to refresh ends where the load ends: finished, failed or left. [CN] 加载结束（完成、失败、离开）时结束下拉刷新。
         loadEndObserver = pageLoadState.addChangeObserver { [weak self] state in
+            if let self, self.pageEventHandler != nil {
+                if state.phase == .loading {
+                    self.reportStarted(self.currentWebView?.url?.absoluteString)
+                    let percent = Int((state.progress * 100).rounded())
+                    if percent != self.reportedProgress {
+                        self.reportedProgress = percent
+                        self.report(CYLWebPageEvent(kind: .progress, url: self.currentWebView?.url?.absoluteString, progress: percent))
+                    }
+                } else if !state.showsFailure {
+                    self.reportFinishedSoon()
+                }
+            }
             // [EN] The address field names the failed address while the error page shows: only when the failure appears or leaves (CYLSearch notifies on every progress step too). [CN] 错误页显示期间地址栏显示失败的地址：只在失败出现或退出时更新（CYLSearch 每个进度步也会通知）。
             if let self, self.fieldShowsFailure != state.showsFailure {
                 self.fieldShowsFailure = state.showsFailure
@@ -205,8 +354,10 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
                   CYLSearchView.isRefreshing(in: scrollView) else { return }
             CYLSearchView.endRefreshing(in: scrollView)
         }
-        _ = Self.registerPlusButtons
-        tabBar.context = plusButton.tabBarContext()
+        if showsTabBar {
+            _ = Self.registerPlusButtons
+            tabBar.context = plusButton.tabBarContext()
+        }
         reloadItems()
     }
 
@@ -293,6 +444,30 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         loadViewIfNeeded()
         isOpeningPage = false
         let webView = makeWebView()
+        addPage(webView)
+        if let url {
+            _ = webView.load(URLRequest(url: url))
+        }
+        return webView
+    }
+
+    /**
+     [EN] Puts a web view that has loaded, or is loading, its page (for example from `CYLWebViewPreloader`) in place of the page on screen. Nothing is requested again.
+     [CN] 用一个已加载或正在加载页面的 WebView（例如来自 `CYLWebViewPreloader`）替换当前页面。不会重新请求。
+     */
+    @objc public func showLoadedPage(_ webView: CYLWebView) {
+        loadViewIfNeeded()
+        let replaced = currentWebView
+        addPage(webView)
+        if let replaced, replaced !== webView { webViews.removeAll { $0 === replaced } }
+        updateState()
+        if !webView.isLoading {
+            reportStarted(webView.url?.absoluteString)
+            reportFinished()
+        }
+    }
+
+    private func addPage(_ webView: CYLWebView) {
         webView.allowsBackForwardNavigationGestures = allowsBackForwardNavigationGestures
         webViews.append(webView)
         // [EN] The browser hears the failures of the page through the web view's failure handler, so the app's own
@@ -304,10 +479,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         webView.navigationRefusedHandler = { [weak self] web, address in self?.navigationRefused(of: web, address: address) }
         webView.navigationActionHandler = { [weak self] web, action in self?.navigationStarted(of: web, action) }
         webView.navigationCommittedHandler = { [weak self] web in self?.navigationCommitted(of: web) }
-        CYLSearchView.setRefreshHandler({ [weak self, weak webView] in
-            guard let self, let webView else { return }
-            self.refresh(webView)
-        }, for: webView.scrollView)
+        applyRefreshHandler(webView)
         // [EN] The page's teardown goes through CYLSearch (CYLDeallocBlockExecutor): when the web view deallocates, its refresh
         //      handler is removed. The closure holds the scroll view, never the web view.
         // [CN] 页面的清理经 CYLSearch（CYLDeallocBlockExecutor）：WebView 释放时移除它的刷新回调。闭包只持有滚动视图，不持有 WebView。
@@ -317,10 +489,17 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             CYLWebBrowserViewController.pageTeardownCount += 1
         }
         showPage(at: webViews.count - 1)
-        if let url {
-            _ = webView.load(URLRequest(url: url))
+    }
+
+    private func applyRefreshHandler(_ webView: CYLWebView) {
+        guard allowsPullToRefresh else {
+            CYLSearchView.setRefreshHandler(nil, for: webView.scrollView)
+            return
         }
-        return webView
+        CYLSearchView.setRefreshHandler({ [weak self, weak webView] in
+            guard let self, let webView else { return }
+            self.refresh(webView)
+        }, for: webView.scrollView)
     }
 
     @objc public func showPage(at index: Int) {
@@ -499,6 +678,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     ///      "服务器正在休息"，400 至 499 为"出了点问题"（见 `responseReceived`）。重写它可让服务器的页面继续显示（与 Android 的 `onPageLoadFailed` 相同）。
     open func pageLoadFailed(url: String?, description: String) {
         pageLoadState.pageFailed(url, description: description)
+        reportFailed(url, description: description)
     }
 
     // [EN] FIX: An answer of the main frame with a status of 400 or more is a failed load, as on Android (`onReceivedHttpError`) and HarmonyOS: the error page covers the page,
@@ -617,6 +797,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
     func navigationCommitted(of webView: WKWebView) {
         guard webView === currentWebView else { return }
         errorCoversShownPage = false
+        report(CYLWebPageEvent(kind: .pageStarted, url: webView.url?.absoluteString))
         let status = (webView as? CYLWebView)?.currentEntryStatus ?? 0
         guard status >= 400, !pageLoadState.showsFailure else {
             updateState()
@@ -643,8 +824,10 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         errorCoversShownPage = false
         // [EN] The page that was on screen before the failed load is shown again, as loaded. [CN] 失败的加载之前屏幕上的页面再次显示，状态为已加载。
         let address = webView.url?.absoluteString
+        isReportingLoad = false
         pageLoadState.pageLeft()
         pageLoadState.pageFinished(address)
+        report(CYLWebPageEvent(kind: .finished, url: address))
         updateState()
     }
 
@@ -687,6 +870,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
             addressBar.text = (pageLoadState.showsFailure && statusFailureURL == nil ? failedURL?.absoluteString : nil) ?? currentWebView?.url?.absoluteString
         }
         updatePopGestures()
+        reportAddressAndHistory()
         pageCountItem.image = UIImage(systemName: "\(min(max(webViews.count, 1), 50)).square")
     }
 
@@ -761,9 +945,21 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
         // [EN] A web address is completed; anything else goes to `addressBar.searchEngineURLTemplate`. [CN] 网址补全；其他内容用默认搜索引擎搜索。
         let address = searchBarView.submittedAddress
         guard !address.isEmpty, let url = URL(string: address) else { return }
-        suggestionView.suggestionCache?.addQuery(searchBarView.text ?? address)
+        guard searchesTypedText else {
+            submitAddress(searchBarView.text ?? address)
+            return
+        }
+        if showsSuggestions { suggestionView.suggestionCache?.addQuery(searchBarView.text ?? address) }
         _ = searchBarView.resignFirstResponder()
         _ = currentWebView?.load(URLRequest(url: url))
+    }
+
+    public func searchBarViewShouldBeginEditing(_ searchBarView: CYLSearchBarView) -> Bool {
+        addressBarTapHandler == nil
+    }
+
+    public func searchBarViewDidTapWhileNotEditable(_ searchBarView: CYLSearchBarView) {
+        addressBarTapHandler?()
     }
 
     public func searchBarViewDidBeginEditing(_ searchBarView: CYLSearchBarView) {
@@ -783,6 +979,7 @@ open class CYLWebBrowserViewController: UIViewController, CYLSearchBarViewDelega
 
     // [EN] With nothing to list, the page stays visible. [CN] 没有可展示的内容时保持网页可见。
     private func showSuggestions(for query: String) {
+        guard showsSuggestions else { return }
         suggestionView.setQuery(query, submit: false)
         suggestionView.isHidden = !suggestionView.listsContent
         // [EN] The list lies outside the bar: a touch on it (a tag, the fold control) must not end editing. [CN] 备选列表在搜索框之外：点击标签或折叠按钮不应结束编辑。

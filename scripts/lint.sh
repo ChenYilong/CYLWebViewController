@@ -118,7 +118,7 @@ step_kotlin() {
 step_dart() {
   command -v flutter >/dev/null || { not_run dart "flutter is needed"; return; }
   local package rc
-  for package in CrossPlatform/flutter_cylwebview CrossPlatform/flutter_cylwebview/example; do
+  for package in CrossPlatform/cyl_web_view_controller CrossPlatform/cyl_web_view_controller/example; do
     (cd "$package" && flutter pub get >&2) || { error "flutter pub get in $package"; continue; }
     # [EN] 1 to 3: findings of severity info, warning, error. [CN] 1 到 3：info、warning、error 级发现。
     (cd "$package" && dart analyze --format=machine .) >"$OUT/dart-${package##*/}.report"

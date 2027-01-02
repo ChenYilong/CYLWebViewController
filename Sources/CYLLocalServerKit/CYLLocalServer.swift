@@ -139,6 +139,22 @@ public final class CYLLocalServer {
     private let workQueue = DispatchQueue(label: "com.cyl.localserver.work", qos: .userInitiated, attributes: .concurrent)
     private var routes: [Route] = []
     private var token: String?
+    private var hosts: Set<String>?
+
+    /// [EN] The `Host` names answered (without port, lower case; `[::1]` with brackets). Others get a 403, which stops DNS rebinding. nil (default): every name.
+    /// [CN] 应答的 `Host` 名（不含端口，小写；`[::1]` 带方括号）。其他返回 403，用于阻止 DNS 重绑定。nil（默认）：任何名称。
+    public var allowedHosts: Set<String>? {
+        get { queue.sync { hosts } }
+        set { queue.sync { hosts = newValue.map { Set($0.map { $0.lowercased() }) } } }
+    }
+
+    private func refusesHost(_ headers: [String: String]) -> Bool {
+        guard let allowed = allowedHosts else { return false }
+        var name = (headers["host"] ?? "").lowercased()
+        // [EN] The port goes; the colons of `[::1]` stay. [CN] 去掉端口；保留 `[::1]` 的冒号。
+        if let colon = name.lastIndex(of: ":"), !name[colon...].contains("]") { name = String(name[..<colon]) }
+        return !allowed.contains(name)
+    }
     private var wantsRunning = false
     private var listener: NWListener?
     private var listenerPort: UInt16 = 0
@@ -581,6 +597,7 @@ public final class CYLLocalServer {
     ///      that time). [CN] FIX: [98] 请求头完整时，请求缺少令牌或令牌错误。在读取请求体之前询问，因此没有令牌的客户端不能让服务器把请求体放进内存或交给路由。403 之后服务器仍会在
     ///      `drainTimeLimit` 秒内读取并丢弃客户端发来的内容（这段时间内没有大小限制）。
     fileprivate func refusesToken(query: String, headers: [String: String]) -> Bool {
+        if refusesHost(headers) { return true }
         guard let required = queue.sync(execute: { token }) else { return false }
         let probe = CYLLocalRequest(method: "", path: "", query: query, headers: headers, body: Data())
         return probe.param("token") != required && headers["x-cyl-token"] != required
@@ -589,6 +606,7 @@ public final class CYLLocalServer {
     fileprivate func response(for request: CYLLocalRequest) -> CYLLocalResponse {
         let plain = "text/plain; charset=utf-8"
         let snapshot: (token: String?, routes: [Route]) = queue.sync { (token, routes) }
+        if refusesHost(request.headers) { return CYLLocalResponse("forbidden: host not allowed", status: 403, contentType: plain) }
         if let required = snapshot.token, request.param("token") != required, request.headers["x-cyl-token"] != required {
             return CYLLocalResponse("forbidden: token missing or wrong", status: 403, contentType: plain)
         }

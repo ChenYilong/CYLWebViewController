@@ -1,4 +1,4 @@
-# Notes: Flutter plugin and React Native package (CrossPlatform/flutter_cylwebview, CrossPlatform/react-native-cylwebview)
+# Notes: Flutter plugin and React Native package (CrossPlatform/cyl_web_view_controller, CrossPlatform/react-native-cylwebview)
 
 Commit read: a8194f9
 Date: 2026-12-16
@@ -8,7 +8,7 @@ Scope: the two cross-platform wrappers of the Android core (`Example-Android/cyl
 
 ## 1. What the area is, files, lines read
 
-Flutter plugin `cyl_web_view_controller` 0.1.0 (folder `CrossPlatform/flutter_cylwebview`): a `CYLWebView` widget (Android platform view) that hosts the core's `CYLWebViewContainer`, plus a Dart module API, a controller, and a preloader. Dart modules are reached over a method channel; sync calls need a Kotlin module.
+Flutter plugin `cyl_web_view_controller` 0.1.0 (folder `CrossPlatform/cyl_web_view_controller`): a `CYLWebView` widget (Android platform view) that hosts the core's `CYLWebViewContainer`, plus a Dart module API, a controller, and a preloader. Dart modules are reached over a method channel; sync calls need a Kotlin module.
 
 React Native package `cyl-web-view-controller-react-native` 0.1.0 (folder `CrossPlatform/react-native-cylwebview`): a Fabric component `CylwebviewView` wrapped by `CYLWebView`; JS modules are reached through events/commands; sync calls need a Kotlin module registered through `CYLWebViewHost`.
 

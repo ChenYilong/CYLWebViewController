@@ -1,6 +1,6 @@
 /**
- * [EN] The native side of `CYLWebViewHostControl` (`NativeModules.CYLWebViewHostControl`, Android only).
- * [CN] `CYLWebViewHostControl` 的原生侧（`NativeModules.CYLWebViewHostControl`，仅 Android）。
+ * [EN] The native side of `CYLWebViewHostControl` (`NativeModules.CYLWebViewHostControl`, Android and iOS).
+ * [CN] `CYLWebViewHostControl` 的原生侧（`NativeModules.CYLWebViewHostControl`，Android 与 iOS）。
  */
 export type CYLWebViewHostControlNative = {
   getState(): Promise<{ ajaxHook: boolean; webViewPool: boolean }>;

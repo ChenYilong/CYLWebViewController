@@ -10,7 +10,7 @@
 
 ## What the repository has today / 现状
 
-| | Flutter (`CrossPlatform/flutter_cylwebview`) | React Native (`CrossPlatform/react-native-cylwebview`) |
+| | Flutter (`CrossPlatform/cyl_web_view_controller`) | React Native (`CrossPlatform/react-native-cylwebview`) |
 |:---|:---|:---|
 | Android | plugin `CYLFlutterWebViewPlugin.kt`; the Android core sources are compiled into the plugin, so a new core dependency (Ktor CIO, the dependency of PR #60) must be added to the plugin's `build.gradle.kts` too (same as `cyllocalproxy`, PR #36) | native modules in `android/src/main/java/com/cylwebview/` (`CYLWebViewHttpDnsModule.kt` is the pattern to copy); same dependency rule in `android/build.gradle` and the example's `android/build.gradle` |
 | iOS | the plugin class registers nothing yet (`docs/CrossPlatform.md`, decision 4) | `ios/README.md` only |

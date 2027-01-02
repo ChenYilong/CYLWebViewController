@@ -207,6 +207,36 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
     // [CN] jsbridge ready callback
     @objc public var bridgeReadyCallback: CYLJSBridgeReadyCallback?
 
+    /// [EN] `bridgeReady` for the page on screen: false again when a new document of the main frame commits (`CYLWebView` does
+    ///      that), true with the first message of that page's main frame. `bridgeReady` and `bridgeReadyCallback` stay once per engine.
+    /// [CN] 当前页面的 `bridgeReady`：主框架的新文档提交时重新变为 false（由 `CYLWebView` 完成），收到该页面主框架的第一条消息后为 true。
+    ///      `bridgeReady` 与 `bridgeReadyCallback` 仍是每个 engine 一次。
+    @objc public private(set) var isPageBridgeReady = false
+
+    /// [EN] Called once for every page that uses the bridge (`isPageBridgeReady` becomes true). [CN] 每个使用桥的页面调用一次（`isPageBridgeReady` 变为 true）。
+    @objc public var pageBridgeReadyCallback: CYLJSBridgeReadyCallback?
+
+    private var committedDocuments = 0
+
+    func markPageBridgeReady() {
+        guard !isPageBridgeReady else { return }
+        isPageBridgeReady = true
+        pageBridgeReadyCallback?(self)
+    }
+
+    /// [EN] A new main frame document committed. A page that returns from the page cache does not run its scripts again, so it sends no
+    ///      first message: it is asked once. A page that is still loading is left to its own first message.
+    /// [CN] 主框架的新文档提交。从页面缓存返回的页面不会再次执行脚本，因此不会发送首条消息：询问它一次。仍在加载的页面由它自己的首条消息决定。
+    func pageCommitted() {
+        isPageBridgeReady = false
+        committedDocuments += 1
+        let document = committedDocuments
+        webView?.evaluateJavaScript("document.readyState === 'complete' && !!window.CYLJSBridge") { [weak self] value, _ in
+            guard let self, document == self.committedDocuments, value as? Bool == true else { return }
+            self.markPageBridgeReady()
+        }
+    }
+
     /// [EN] The pages that may use the bridge, as origin rules: "*" (the default, every frame of every page, as before),
     ///      "https://example.com", "https://*.example.com", or a scheme alone ("https://"). A message or sync call from a
     ///      frame outside them is dropped (a sync call is answered with nil). The same rules as `allowedOriginRules` of the
@@ -413,6 +443,7 @@ public class CYLJSBridgeEngine: NSObject, WKScriptMessageHandler {
             // [EN] The address of the frame that sent the message, from WebKit (a page cannot set it): the cookie and Ajax modules
             //      take the caller's origin from it, for the main frame too.
             // [CN] 发送消息的 frame 的地址，来自 WebKit（页面无法伪造）：cookie 与 Ajax 模块据此取得调用方的源，主 frame 也一样。
+            if message.frameInfo.isMainFrame { markPageBridgeReady() }
             messageJson["data"] = CYLJSBridgeEngine.sealed(messageJson["data"] as? [String: Any], frame: message.frameInfo)
             let messageInstance = dispatcher.convertMessage(fromMessageJson: messageJson)
             dispatcher.dispatchPageMessage(messageInstance)

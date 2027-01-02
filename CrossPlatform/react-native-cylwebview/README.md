@@ -12,7 +12,7 @@ engine of the native core, so the pages written for the iOS library run unchange
 | | |
 |:---|:---|
 | Android | **[EN]** Built and run on an emulator (see "Verified"). **[CN]** 已构建并在模拟器上运行（见「已验证」）。 |
-| iOS | **[EN]** TODO, the Mac session's, after the iOS rename: `ios/README.md`. `CYLWebView` throws on iOS. **[CN]** TODO，由 Mac 会话在 iOS 重命名后完成，见 `ios/README.md`；`CYLWebView` 在 iOS 上抛出错误。 |
+| iOS | **[EN]** Swift Package Manager only (`npx react-native spm`, experimental in React Native 0.88), iOS 17: `ios/README.md`. **[CN]** 仅支持 Swift Package Manager（`npx react-native spm`，React Native 0.88 中为实验功能），iOS 17，见 `ios/README.md`。 |
 | npm | **[EN]** Not publishable yet: the Android core is not on Maven, so `android/build.gradle` compiles its sources from `Example-Android/cylwebview` of this repository (or `-PcylAndroidRoot=<path to Example-Android>`) and fails with a message when they are missing. **[CN]** 尚不能发布：Android 核心未发布到 Maven，`android/build.gradle` 从本仓库的 `Example-Android/cylwebview` 编译其源码（或用 `-PcylAndroidRoot` 指定），找不到时报错。 |
 
 ## Usage / 用法
@@ -116,7 +116,7 @@ method both have, the native one runs.
 
 **[CN]** JavaScript 模块可以与原生模块同名（如示例中的 `demo`）：两者合并，双方都有的方法执行原生的。
 
-## HTTPDNS (Android) / HTTPDNS（Android）
+## HTTPDNS (Android, iOS) / HTTPDNS（Android、iOS）
 
 - **[EN]** Opt-in, off by default. `import { CYLWebViewHttpDns } from 'cyl-web-view-controller-react-native'`; `await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })` (false when the WebView has no proxy override), `setHostMappings(map)`, `disable()`, `await isEnabled()`; several addresses per host and the connect timeout: `await CYLWebViewHttpDns.setHostAddresses({ 'example.com': ['1.2.3.4', '1.2.3.5'] })`, `await CYLWebViewHttpDns.setConnectTimeoutMillis(3000)`. A classic native module `NativeModules.CYLWebViewHttpDns` (the package has no TurboModule spec; the New Architecture loads it through interop); every call runs on the main thread. Other platforms do nothing and report false. See `docs/HTTPDNS-Android.md`.
 - **[CN]** 可选启用，默认关闭。`await CYLWebViewHttpDns.enable({ 'example.com': '1.2.3.4' })`（WebView 不支持代理覆盖时返回 false）、`setHostMappings(map)`、`disable()`、`await isEnabled()`；每个域名多个地址与连接超时：`await CYLWebViewHttpDns.setHostAddresses({ 'example.com': ['1.2.3.4', '1.2.3.5'] })`、`await CYLWebViewHttpDns.setConnectTimeoutMillis(3000)`。经典原生模块 `NativeModules.CYLWebViewHttpDns`（本包没有 TurboModule 规范，新架构经 interop 加载）；每次调用都在主线程运行。其他平台不做任何事并返回 false。见 `docs/HTTPDNS-Android.md`。
@@ -134,7 +134,7 @@ maven {
 }
 ```
 
-## Local server (Android) / 本地服务器（Android）
+## Local server (Android, iOS) / 本地服务器（Android、iOS）
 
 - **[EN]** `CYLLocalServer` serves on the phone itself (loopback only); on other platforms `start` gives null. Use `CYLLocalServer.start()`, `stop()`, `isRunning()` and the handle's `origin()`. The built-in routes (`exampleRoutes`) are off by default; with them on there is always a token, made by the host and returned as `token`. Only the Host names `127.0.0.1`, `localhost`, `[::1]` and `allowedHosts` are answered. The app needs a Network Security Config that allows cleartext to these hosts.
 - **[CN]** `CYLLocalServer` 在手机本机提供服务（仅回环）；其他平台 `start` 返回 null。内置接口（`exampleRoutes`）默认关闭；开启时总有令牌，由宿主生成并以 `token` 返回。只应答 Host 为 `127.0.0.1`、`localhost`、`[::1]` 与 `allowedHosts` 的请求。App 需要 Network Security Config 允许对这些主机的明文流量。

@@ -1,6 +1,6 @@
 /**
- * [EN] The native side of `CYLWebViewHttpDns` (`NativeModules.CYLWebViewHttpDns`, Android only).
- * [CN] `CYLWebViewHttpDns` 的原生侧（`NativeModules.CYLWebViewHttpDns`，仅 Android）。
+ * [EN] The native side of `CYLWebViewHttpDns` (`NativeModules.CYLWebViewHttpDns`, Android and iOS).
+ * [CN] `CYLWebViewHttpDns` 的原生侧（`NativeModules.CYLWebViewHttpDns`，Android 与 iOS）。
  */
 export type CYLWebViewHttpDnsNative = {
   enable(hostMappings: Record<string, string>): Promise<boolean>;

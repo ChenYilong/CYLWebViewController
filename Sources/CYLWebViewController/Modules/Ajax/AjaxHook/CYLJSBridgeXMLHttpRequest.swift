@@ -736,7 +736,8 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
     //      the task is cancelled and later data is dropped. True when it ended the request.
     // [CN] FIX: [19] 应答体边到达边计数（解压之后）。超过 `CYLJSBridgeConfig.ajaxMaxResponseBytes` 时请求以状态 0 和错误结束，任务被取消，之后的数据丢弃。结束了请求时返回 true。
     private func answerExceedsLimit(adding count: Int) -> Bool {
-        let limit = CYLJSBridgeConfig.effectiveAjaxMaxResponseBytes
+        let own = engine?.config.ajaxMaxResponseBytes ?? 0
+        let limit = own > 0 ? own : CYLJSBridgeConfig.effectiveAjaxMaxResponseBytes
         guard Int64(receiveData?.length ?? 0) + Int64(count) > limit else { return false }
         NSLog("CYLJSBridge Warning: an answer larger than %lld bytes was refused", limit)
         receiveData = nil
@@ -1093,7 +1094,7 @@ public class CYLJSBridgeXMLHttpRequest: NSObject, URLSessionDataDelegate, CYLJSB
             // [EN] SameSite: a page's request carries Strict / Lax cookies to another site only by the rule of `ajaxSameSiteHosts`.
             // [CN] SameSite：页面的请求只按 `ajaxSameSiteHosts` 的规则把 Strict / Lax cookie 带到其他站点。
             // [EN] Kept on only when the bridge held no cookie back: else URLSession would add the held-back ones again. [CN] 只有桥没有扣留任何 cookie 时才保持开启，否则 URLSession 会把被扣留的 cookie 再加上。
-            let heldBack = CYLWebViewCookieManager.syncRequestCookie(request, callerHost: pageOrigin == nil ? nil : (callerHost ?? ""), sameSiteHosts: CYLJSBridgeConfig.ajaxSameSiteHosts)
+            let heldBack = CYLWebViewCookieManager.syncRequestCookie(request, callerHost: pageOrigin == nil ? nil : (callerHost ?? ""), sameSiteHosts: engine?.config.ajaxSameSiteHosts ?? CYLJSBridgeConfig.ajaxSameSiteHosts)
             request.httpShouldHandleCookies = usesAjaxDelegateManager && !heldBack
         } else {
             request.httpShouldHandleCookies = false
