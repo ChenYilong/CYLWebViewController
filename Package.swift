@@ -30,9 +30,15 @@ let package = Package(
         //      address bar is in the navigation bar by default since then.
         // [CN] 浏览器的扁平 TabBar（`traits: []`：不带 Lottie）与地址栏。CYLSearch 从 0.1.5 起：地址栏默认位于导航栏。
         .package(url: "https://github.com/ChenYilong/CYLTabBarController-Swift.git", from: "1.101.2", traits: []),
-        // [EN] TODO: by version again once CYLSearch tags a version that contains 0f06d696 (its pull requests 67, 68 and 69 are merged).
-        // [CN] TODO：CYLSearch 发布包含 0f06d696 的版本号（其 PR 67、68、69 已合并）后改回按版本号。
-        .package(url: "https://github.com/ChenYilong/CYLSearchViewController.git", revision: "0f06d696620c00bd4c2dc302531fe1dfe9a06d25"),
+        // [EN] CYLSearch by its `-Swift` mirror (identity `cylsearchviewcontroller-swift`): the main repository's URL gives
+        //      `cylsearchviewcontroller`, which clashes with a project folder of that name (Task 39 in docs/CYLWebViewController-Port.md).
+        //      The revision is the mirror commit of source 36c460b4: it holds 0f06d696 and eight later commits. TODO: by version
+        //      again once the mirror tags a version that contains 0f06d696 (tag 0.1.5 is seven commits behind it).
+        // [CN] CYLSearch 改用它的 `-Swift` 镜像（identity 为 `cylsearchviewcontroller-swift`）：主仓库地址的 identity 为
+        //      `cylsearchviewcontroller`，与名为该名称的项目文件夹冲突（见 docs/CYLWebViewController-Port.md 的任务 39）。
+        //      revision 是源提交 36c460b4 的镜像提交：含 0f06d696 及之后的八个提交。TODO：镜像发布包含 0f06d696 的版本号
+        //      （标签 0.1.5 落后 7 个提交）后改回按版本号。
+        .package(url: "https://github.com/ChenYilong/CYLSearchViewController-Swift.git", revision: "5375d4627d0ee9f121f4c69a69c77b172e40f908"),
         // [EN] Owner, 2026-12-15 (amends lifecycle rule 6): our own network library, only its `CYLLocalProxy` product
         //      (HTTPDNS for the WebView; no Cronet binary). Was by version: 0.3.0.
         // [CN] 所有者 2026-12-15（修订 lifecycle 规则 6）：我们自己的网络库，仅用其 `CYLLocalProxy` 产品（WebView 的 HTTPDNS，
@@ -47,7 +53,7 @@ let package = Package(
             dependencies: [
                 .product(name: "CYLLocalProxy", package: "CYLCURLNetworking"),
                 .product(name: "CYLTabBarController", package: "CYLTabBarController-Swift"),
-                .product(name: "CYLSearchViewController", package: "CYLSearchViewController"),
+                .product(name: "CYLSearchViewController", package: "CYLSearchViewController-Swift"),
             ],
             path: "Sources/CYLWebViewController",
             // [EN] The two JavaScript files built from `TS/src` (`npm run build` in `TS/`); loaded through `Bundle.module`.
