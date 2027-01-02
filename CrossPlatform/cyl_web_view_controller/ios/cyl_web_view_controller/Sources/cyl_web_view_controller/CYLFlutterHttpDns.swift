@@ -50,17 +50,21 @@ enum CYLFlutterHttpDns {
             }
             result(nil)
         case "setConnectTimeoutMillis":
-            guard let value = arguments["connectTimeoutMillis"] else { return bad(Self.timeoutMessage) }
-            if value is NSNull {
-                CYLWebHostMapping.connectTimeout = 10
-            } else {
-                guard let number = value as? NSNumber, number.doubleValue == Double(number.int32Value), number.int32Value >= 1 else { return bad(Self.timeoutMessage) }
-                CYLWebHostMapping.connectTimeout = number.doubleValue / 1000
-            }
-            result(nil)
+            setConnectTimeout(arguments["connectTimeoutMillis"], result: result, bad: bad)
         default:
             result(FlutterMethodNotImplemented)
         }
+    }
+
+    private static func setConnectTimeout(_ value: Any?, result: FlutterResult, bad: (String) -> Void) {
+        guard let value else { return bad(Self.timeoutMessage) }
+        if value is NSNull {
+            CYLWebHostMapping.connectTimeout = 10
+        } else {
+            guard let number = value as? NSNumber, number.doubleValue == Double(number.int32Value), number.int32Value >= 1 else { return bad(Self.timeoutMessage) }
+            CYLWebHostMapping.connectTimeout = number.doubleValue / 1000
+        }
+        result(nil)
     }
 
     private static let timeoutMessage = "connectTimeoutMillis must be null or a whole number from 1 to 2147483647"
