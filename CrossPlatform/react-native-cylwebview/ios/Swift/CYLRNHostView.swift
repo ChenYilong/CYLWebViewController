@@ -155,8 +155,16 @@ final class CYLRNHostView: NSObject, CYLRNHostViewProtocol {
         case "goBack": browser.goBackInPage()
         case "reload": browser.reloadPage()
         case "stopLoading": browser.stopLoadingPage()
-        case "dispatchEvent": if let first { engine?.dispatchEvent(first, data: cylJSONObject(second)) }
-        case "respond": if let first { pending.removeValue(forKey: first)?(cylJSONObject(second)) }
+        default: message(name, first, cylJSONObject(second))
+        }
+    }
+
+    // [EN] The commands that carry data to the page. [CN] 向页面传递数据的命令。
+    private func message(_ name: String, _ first: String?, _ data: [String: Any]?) {
+        guard let first else { return }
+        switch name {
+        case "dispatchEvent": engine?.dispatchEvent(first, data: data)
+        case "respond": pending.removeValue(forKey: first)?(data)
         default: break
         }
     }

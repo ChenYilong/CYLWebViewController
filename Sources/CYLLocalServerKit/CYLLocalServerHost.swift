@@ -20,8 +20,14 @@ public final class CYLLocalServerHost {
         public var description: String { "the local server is already running with another token, other routes or other host names; stop it first" }
     }
 
+    private struct Options {
+        let token: String?
+        let exampleRoutes: Bool
+        let hosts: [String]
+    }
+
     private var server: CYLLocalServer?
-    private var options: (token: String?, exampleRoutes: Bool, hosts: [String])?
+    private var options: Options?
     private var effectiveToken: String?
 
     public init() {}
@@ -46,7 +52,7 @@ public final class CYLLocalServerHost {
         }
         let port = try fresh.start(token: used)
         server = fresh
-        options = (token, exampleRoutes, allowedHosts)
+        options = Options(token: token, exampleRoutes: exampleRoutes, hosts: allowedHosts)
         effectiveToken = used
         return (port, used)
     }

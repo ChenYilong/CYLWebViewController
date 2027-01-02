@@ -1,4 +1,3 @@
-
 // [EN] Appended to the AppDelegate of the throwaway host app: the native hook of the plugin, used as an app would use it.
 // [CN] 追加到临时宿主 App 的 AppDelegate：按 App 的方式使用插件的原生钩子。
 enum CYLHostHooks {

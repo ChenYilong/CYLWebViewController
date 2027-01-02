@@ -21,6 +21,18 @@ enum CYLFlutterHttpDns {
                 if !started { CYLWebHostMapping.fallbackToSystemDns = previous }
                 result(started)
             }
+        case "disable":
+            CYLWebHostMapping.stop()
+            result(nil)
+        case "isEnabled":
+            result(CYLWebHostMapping.isActive)
+        default:
+            handleSetting(call.method, arguments: arguments, result: result, bad: bad)
+        }
+    }
+
+    private static func handleSetting(_ method: String, arguments: [String: Any], result: FlutterResult, bad: (String) -> Void) {
+        switch method {
         case "getFallbackToSystemDns":
             result(CYLWebHostMapping.fallbackToSystemDns)
         case "setFallbackToSystemDns":
@@ -46,11 +58,6 @@ enum CYLFlutterHttpDns {
                 CYLWebHostMapping.connectTimeout = number.doubleValue / 1000
             }
             result(nil)
-        case "disable":
-            CYLWebHostMapping.stop()
-            result(nil)
-        case "isEnabled":
-            result(CYLWebHostMapping.isActive)
         default:
             result(FlutterMethodNotImplemented)
         }

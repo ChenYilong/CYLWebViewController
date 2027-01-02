@@ -20,7 +20,13 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
     // [EN] What this widget took from the pool. Kept here because the pool's holder is weak and already nil in `deinit`. [CN] 本组件从复用池取得的 WebView。复用池的持有者是弱引用，在 `deinit` 中已为 nil，因此在此记录。
     private var pooledViews: [CYLWebView] = []
     // [EN] Dart registers its modules before the page; a hidden page taken later gets them too. [CN] Dart 在页面之前注册模块；之后取到的隐藏页面同样注册。
-    private var modules: [(name: String, methods: [String], mapper: [String: String])] = []
+    private struct Module {
+        let name: String
+        let methods: [String]
+        let mapper: [String: String]
+    }
+
+    private var modules: [Module] = []
 
     init(frame: CGRect, viewId: Int64, params: [String: Any], messenger: FlutterBinaryMessenger) {
         channel = FlutterMethodChannel(name: "\(CYLFlutterWebViewPlugin.viewType)/\(viewId)", binaryMessenger: messenger)
@@ -132,7 +138,7 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
             guard let name = arguments["name"] as? String, !name.isEmpty else { return missing("a name") }
             let methods = (arguments["methods"] as? [Any])?.compactMap { $0 as? String } ?? []
             let mapper = (arguments["mapper"] as? [String: Any])?.compactMapValues { $0 as? String } ?? [:]
-            modules.append((name, methods, mapper))
+            modules.append(Module(name: name, methods: methods, mapper: mapper))
             register(module: name, methods: methods, mapper: mapper)
             result(nil)
         case "loadUrl":
@@ -144,6 +150,13 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
                 sendLoadState("finished", url: text)
             }
             result(nil)
+        default:
+            handlePageCall(call.method, arguments: arguments, result: result, missing: missing)
+        }
+    }
+
+    private func handlePageCall(_ method: String, arguments: [String: Any], result: @escaping FlutterResult, missing: (String) -> Void) {
+        switch method {
         case "goBack":
             result(browser.goBackInPage())
         case "reload":
@@ -158,6 +171,13 @@ final class CYLFlutterWebView: NSObject, FlutterPlatformView {
             guard let name = arguments["eventName"] as? String else { return missing("an eventName") }
             engine?.dispatchEvent(name, data: Self.object(arguments["data"]))
             result(nil)
+        default:
+            handleSettingCall(method, arguments: arguments, result: result, missing: missing)
+        }
+    }
+
+    private func handleSettingCall(_ method: String, arguments: [String: Any], result: FlutterResult, missing: (String) -> Void) {
+        switch method {
         case "setAddressBarVisible":
             browser.showsAddressBar = arguments["visible"] as? Bool ?? true
             result(nil)
