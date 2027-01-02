@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **[EN]** iOS: CYLSearch is its `-Swift` mirror at revision `5375d462` (was the main repository at `0f06d696`). The main repository's URL gave the package identity `cylsearchviewcontroller`, which clashed with a project folder of that name; the mirror's identity is `cylsearchviewcontroller-swift`. Apps that use CYLSearch write the same mirror and revision (integrator skill, section 4). The minimum iOS stays 17 (the CYLSearch package itself is iOS 15).
+- **[CN]** iOS：CYLSearch 改为其 `-Swift` 镜像，revision `5375d462`（原为主仓库的 `0f06d696`）。主仓库地址的包 identity 为 `cylsearchviewcontroller`，与同名项目文件夹冲突；镜像的 identity 为 `cylsearchviewcontroller-swift`。使用 CYLSearch 的 App 同样写该镜像与同一 revision（integrator skill 第 4 节）。最低 iOS 仍为 17（CYLSearch 包本身为 iOS 15）。
 - **[EN]** **Behaviour change**, iOS: a call with a callback that cannot be done is answered with {error, message}; check data.error, an answer alone no longer means that the method exists.
 - **[CN]** **行为变化**（iOS）：无法完成的带回调调用现在会得到 {error, message} 应答；请检查 data.error，仅收到应答不再表示方法存在。
 - **[EN]** iOS: page rules of the Ajax hook and of the cookie hooks match an IPv6 host written with brackets, and a rule that is only a scheme matches an address without a host.
