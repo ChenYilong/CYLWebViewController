@@ -180,12 +180,12 @@ run on a runner yet.
 
 **[EN]** Verified 2027-01-02 after merging master (Xcode 27.3, iOS 26.5 simulator, fresh clone): the React Native host
 passes 12 of 12 checks and the Flutter host 7 of 7 integration tests; the demo builds; the package tests ran 406 in the
-main bundle (6 skipped), 3 of which timed out under a machine load of about 500 and pass when run again. Fixed then: the
+main bundle (6 skipped), 3 of which timed out and pass when run alone (cause not confirmed; the machine load was about 500). Fixed then: the
 React Native view dropped `started` and the address of its first load (props are now applied in `finalizeUpdates`).
 Neither CI job has run on a runner yet.
 
 **[CN]** 2027-01-02 合并 master 后验证（Xcode 27.3、iOS 26.5 模拟器、全新克隆）：React Native 宿主 12/12 项通过，Flutter 宿主
-7/7 个集成测试通过；示例工程构建通过；主测试包运行 406 个（跳过 6 个），其中 3 个在机器负载约 500 时超时，重跑通过。同时修复：
+7/7 个集成测试通过；示例工程构建通过；主测试包运行 406 个（跳过 6 个），其中 3 个超时、单独重跑通过（原因未确认；当时机器负载约 500）。同时修复：
 React Native 视图丢失首次加载的 `started` 与地址事件（属性改在 `finalizeUpdates` 中应用）。两个 CI 任务均尚未在 runner 上运行。
 
 ## Rubric / 评分
