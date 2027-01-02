@@ -52,8 +52,12 @@ static NSArray *CYLStrings(const std::vector<std::string> &values) {
   return self;
 }
 
-- (void)updateProps:(const Props::Shared &)props oldProps:(const Props::Shared &)oldProps {
-  const auto &p = *std::static_pointer_cast<const CylwebviewViewProps>(props);
+// [EN] Not in `updateProps`: on mount that runs before the event emitter is set, and the events of the first load would be lost.
+// [CN] 不放在 `updateProps` 中：挂载时它早于事件发射器的设置，首次加载的事件会丢失。
+- (void)finalizeUpdates:(RNComponentViewUpdateMask)updateMask {
+  [super finalizeUpdates:updateMask];
+  if (!(updateMask & RNComponentViewUpdateMaskProps)) return;
+  const auto &p = *std::static_pointer_cast<const CylwebviewViewProps>(_props);
   [_host applyProps:@{
     @"uri" : RCTNSStringFromString(p.source.uri),
     @"html" : RCTNSStringFromString(p.source.html),
@@ -66,7 +70,6 @@ static NSArray *CYLStrings(const std::vector<std::string> &values) {
     @"ajaxSameSiteHosts" : CYLStrings(p.ajaxSameSiteHosts),
     @"ajaxMaxResponseBytes" : @(p.ajaxMaxResponseBytes),
   }];
-  [super updateProps:props oldProps:oldProps];
 }
 
 - (void)cyl_send:(NSString *)name body:(NSDictionary *)body {
