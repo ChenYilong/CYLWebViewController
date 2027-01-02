@@ -64,12 +64,14 @@ Carthage framework and no release workflow yet). Screenshots: see [PR screenshot
   without force push; then `comment` creates or updates one comment with `github.token` (`pull-requests: write`). A
   missing secret, a failed git step or a refused push stops with an `::error::` line and fails the job; before the comment,
   `push` checks that every image is in the pushed commit. A pull request from a fork gets no secrets, so `publish` is skipped
-  there. The design follows CollectionViewClassifyMenu (see the section below).
+  there, and so is a Dependabot pull request (`dependabot[bot]` gets no Actions secrets). The design follows CollectionViewClassifyMenu (see the section below).
 - **[CN]** 上述工作流只在非草稿且改动了上列路径的 PR 上运行。`capture`（macOS，只读令牌）构建 Demo 并保存首页与浏览器截图；
   `publish`（Linux）分三步：`scripts/ci-publish-screenshots.sh push` 用 `SWIFT_MIRROR_TOKEN`（唯一拿到它的步骤）把 PNG 以
   `CYLWebViewController/docs/assets/ci-pr-<N>-<名称>.png` 的名字提交到 `ChenYilong/ChenYilong` 的 master（不强制推送）；然后
   `comment` 用 `github.token`（`pull-requests: write`）创建或原地更新一条评论。缺少密钥、某个 git 步骤失败或推送被拒时输出 `::error::` 行并使任务失败；评论之前 `push` 确认每张图片都在所推送的提交中；fork 的 PR 拿不到密钥，
-  跳过 `publish`。设计与 CollectionViewClassifyMenu 相同（见下文）。
+  跳过 `publish`。设计与 CollectionViewClassifyMenu 相同（见下文）。 Dependabot 的 PR 同样跳过 `publish`（`dependabot[bot]` 拿不到 Actions 密钥）。
+- **[EN]** Dry run, 2027-01-03: actionlint 1.7.12 on every `.github/workflows/*.yml` (passes); `scripts/tests/ci-publish-screenshots-test.sh` (passes); `node --test scripts/ci-config.test.js` (5 of 5). Not run: the GitHub runs, because the pull request is a draft.
+- **[CN]** 本地干跑，2027-01-03：对所有 `.github/workflows/*.yml` 运行 actionlint 1.7.12（通过）；`scripts/tests/ci-publish-screenshots-test.sh`（通过）；`node --test scripts/ci-config.test.js`（5/5）。未运行：GitHub 上的运行，因为 PR 为草稿。
 
 | Item / 项目 | Points | Status / 状态 |
 |:---|---:|:---|

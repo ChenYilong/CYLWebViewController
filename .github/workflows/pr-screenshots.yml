@@ -51,7 +51,9 @@ jobs:
   publish:
     name: Screenshot comment
     needs: capture
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # [EN] Dependabot pull requests get no Actions secrets, so the job is skipped there too.
+    # [CN] Dependabot 的 PR 拿不到 Actions 密钥，因此同样跳过该任务。
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
