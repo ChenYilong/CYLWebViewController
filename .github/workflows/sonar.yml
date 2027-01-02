@@ -33,7 +33,7 @@ jobs:
       - name: Skipped without SONAR_TOKEN
         if: env.HAS_SONAR_TOKEN != 'true'
         run: echo "SONAR_TOKEN is not available; analysis skipped." >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.HAS_SONAR_TOKEN == 'true'
         with:
           fetch-depth: 0

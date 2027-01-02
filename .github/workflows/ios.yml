@@ -58,7 +58,7 @@ jobs:
     steps:
       # [EN] The head commit, not the merge ref: there is no merge ref when there are conflicts.
       # [CN] 检出 head 提交而不是 merge ref：有冲突时 merge ref 不存在。
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
@@ -107,7 +107,7 @@ jobs:
     outputs:
       code: ${{ steps.decide.outputs.code }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: decide
@@ -132,7 +132,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: shellcheck scripts/*.sh scripts/tests/*.sh
       - name: Test cases of scripts/ci-docs-only.sh
         run: bash scripts/tests/ci-docs-only-test.sh
@@ -157,7 +157,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -182,7 +182,7 @@ jobs:
     runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Versions
         run: |
           sw_vers
@@ -239,10 +239,10 @@ jobs:
     # [CN] 运行 51646107718 用 41 分钟通过（第一个测试开始前 11 分钟，测试 30 分钟），且测试还会增加。
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: xcodebuild test
         run: scripts/unit-tests.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         # [EN] A log that cannot be uploaded (GitHub's artifact service timing out) must not fail the job.
         # [CN] 日志上传失败（GitHub 的 artifact 服务超时）不应让任务失败。
         continue-on-error: true
@@ -268,7 +268,7 @@ jobs:
     runs-on: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build
         run: scripts/ci-build-example.sh CYLWebViewControllerDemo
       - name: Summary
